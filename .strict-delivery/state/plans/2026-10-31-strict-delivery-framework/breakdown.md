@@ -142,6 +142,8 @@ max_depth: 5         # the session runs with CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPT
 
 Revision 1's edges E16 (PR-C2 -> 2b.1) and E40 (PR-B2 -> P4.3) are notes here, not edges: P:1191 and P:5531 make both conditional. Revision 1's E26, whose end was a test name, is replaced by E15b.
 
+`PR-evidence -> 4b.2` (Rq-6-5, owner Q-small-2 (a)) is a note, not an edge: the schedule already orders them (PR-evidence S+10, `rules4` from `merged:cfg4` S+10.5). If `rules4` starts first, Rq-6-5 goes to `residual`.
+
 ---
 
 ## 4. Pre-program PRs, unblock conditions, schedule
@@ -229,7 +231,7 @@ streams:
      paths: [P:3377 row, playbook/decisions.md, skills/strict-delivery/SKILL.md, tests/test_skill.py],   # last three by the Q-BD-8 (a) stream-ownership decision
      tasks: [4a.1, 4a.2, 4a.3], unblock: "4a.1 at program start; 4a.2 after merged:package"}
   - {id: rules4, period: {from: merged:cfg4, until: merged:rules4}, paths: [P:3378 row], tasks: [4b.1, 4b.2],
-     unblock: "after merged:cfg4"}
+     unblock: "after merged:cfg4; 4b.2 lands Rq-6-5 once merged:evidence"}
   - {id: init4, period: {from: program-start, until: merged:init4},
      paths: [P:3379 row,
              {path: gates/__main__.py, from: merged:residual/R2}, {path: gates/producers.py, from: merged:residual/R2},
