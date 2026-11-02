@@ -50,8 +50,8 @@
   - PC4: reviewers have no out-of-scope bucket for this task's own code. A class that seems to exclude a failing whitelist input is a class-narrowing question for the owner. A missing input-domain table is a finding.
   - PC5: the ledger writes each finding's class by input dimension (`class: <dimension>: <members>`), and fix and re-review dispatches quote it verbatim.
 - Input-domain tables. Every task below carries an **Input-domain dimensions** list naming the dimensions its table must cover. Before dispatch the controller drafts the full table at `.superpowers/sdd/2026-10-31-strict-delivery-framework/task-<id>-domain.md`, in the format of `task-1a.1-domain.md` (sections per producer; columns `# | dimension | values | expected verdict | test`; an Oracle section; a section of binding owner rulings).
-- Owner questions are batched (owner, 2026-10-31). Before each task's dispatch, the controller lists every table row whose verdict the specs, this plan and earlier rulings do not settle, and sends them to the owner as one batch with options and costs; dispatch waits for the answers. Questions raised mid-task are held to the next stop (a review verdict or the block end), never asked one at a time. The first batch (OQ-1..OQ-18) is answered; its answers are written into the tasks below and listed in "Owner answers (2026-10-31)".
-- Roles (this repository's dispatch policy, from the strict-delivery skill's roles table; spec §10 states only tiers): implementer sonnet; task reviewer and final reviewer opus; final verifier and exception reviewer the top tier only.
+- Owner questions are batched (owner, 2026-10-31). Before each task's dispatch, the controller lists every table row whose verdict the specs, this plan and earlier rulings do not settle, and sends them to the owner as one batch in the owner-question shape and printed form of spec §7.1 (owner answer SE-Qfmt-1, 2026-11-02: at least three options, exactly one recommended and listed first, the summary table when more than three are open or more than one area, the one reply line); dispatch waits for the answers. Questions raised mid-task are held to the next stop (a review verdict or the block end), never asked one at a time. The first batch (OQ-1..OQ-18) is answered; its answers are written into the tasks below and listed in "Owner answers (2026-10-31)".
+- Roles (this repository's dispatch policy, from the strict-delivery skill's roles table; spec §10 states only tiers): implementer sonnet; task reviewer and final reviewer opus, except that a task re-review meeting spec §10's small re-review conditions runs on sonnet (owner answers Q-COST-1, Q-COST-2 (a), Q-small-1 (a), applied by hand until Task 2c.3's gate); drafting agents sonnet, plan writers and plan reviewers opus (Q-COST-1); final verifier and exception reviewer the top tier only.
 - Rule precision and rule edits (owner answers PC-D30a..d, 2026-11-02; spec §8). They apply to every rule new or changed from 2026-11-02; rules not touched since are not rewritten.
   - PC-D30a, "planned in full" means every decision is made in full. For every new or changed validator, the plan prose carries five parts:
     - (i) its invariant in one sentence;
@@ -358,7 +358,7 @@ Complete: commits `c4f36f1..004854a` (115 tests; closing review clean). Code: `g
 **Interfaces:**
 - Consumes: `schema.load_schema/validate`, `ids.id_problem`, `store.Record`, `gitinfo.tracked_files`, `config.load`.
 - Produces:
-  - `gates/schemas/decision.yml` (`decision/1`, `files: [{dir: decisions, glob: "*.yml", exclude: [index.yml]}]`). Fields (spec §7.1): `id` (`id`, `id_kind: decision`), `status` (`enum [open, answered, withdrawn]`), `class` (`str`), `question` (`str`), `options` (`list`, `min: 2`, items `map {label: str, cost: str}`), `asked_at` (`sha`), `asked_by` (`str`), `topics` (`list` of `str`), `applies_to` (`list` of `glob`), `checked_against` (`list` of `id`, `id_kind: decision`), `effect` (`enum [lasting, one-off]`), `supersedes` (`id`, `id_kind: decision`, `required: false`), `answer` (`str`; `required_when: [{status: [answered]}]`, `absent_when: [{status: [open, withdrawn]}]`), `answered_at` (`map {at: sha, by: str}`; same conditions; OQ-11: `at` checked for shape only, 7-40 lowercase hex, never for existence), `rule` (`str`, `required: false`, `absent_when: [{status: [open, withdrawn]}]`; OQ-12: the one-line rule summary written at `decide`; absent when open or withdrawn: owner-approved call, I4), `withdrawn` (`map {at: sha, by: str, reason: str}`; `required_when: [{status: [withdrawn]}]`, `absent_when: [{status: [open, answered]}]`; OQ-7), `plan` (`str`; `required_when: [{class: [merge-grant]}]`; absent for every other class; OQ-8), `program` and `stream` (`str`, `required: false`; merge grants only; OQ-8), `landed_in` (`list` of `cite`, `min: 1`; `required_when: [{status: [answered], effect: [lasting]}]`, `absent_when: [{effect: [one-off]}, {status: [open]}, {status: [withdrawn]}]`; spec §7.1: on withdrawal `withdrawn{at, by, reason}` "instead of the answer fields"), `asked_at` likewise shape only (OQ-11). `options` has `min: 2` for every class, grants included (spec §7.1: "A decision is an owner question with at least two options and their cost").
+  - `gates/schemas/decision.yml` (`decision/1`, `files: [{dir: decisions, glob: "*.yml", exclude: [index.yml]}]`). Fields (spec §7.1): `id` (`id`, `id_kind: decision`), `status` (`enum [open, answered, withdrawn]`), `class` (`str`), `question` (`str`), `options` (`list`, `min: 2`, items `map {label: str, cost: str}`), `asked_at` (`sha`), `asked_by` (`str`), `topics` (`list` of `str`), `applies_to` (`list` of `glob`), `checked_against` (`list` of `id`, `id_kind: decision`), `effect` (`enum [lasting, one-off]`), `supersedes` (`id`, `id_kind: decision`, `required: false`), `answer` (`str`; `required_when: [{status: [answered]}]`, `absent_when: [{status: [open, withdrawn]}]`), `answered_at` (`map {at: sha, by: str}`; same conditions; OQ-11: `at` checked for shape only, 7-40 lowercase hex, never for existence), `rule` (`str`, `required: false`, `absent_when: [{status: [open, withdrawn]}]`; OQ-12: the one-line rule summary written at `decide`; absent when open or withdrawn: owner-approved call, I4), `withdrawn` (`map {at: sha, by: str, reason: str}`; `required_when: [{status: [withdrawn]}]`, `absent_when: [{status: [open, answered]}]`; OQ-7), `plan` (`str`; `required_when: [{class: [merge-grant]}]`; absent for every other class; OQ-8), `program` and `stream` (`str`, `required: false`; merge grants only; OQ-8), `landed_in` (`list` of `cite`, `min: 1`; `required_when: [{status: [answered], effect: [lasting]}]`, `absent_when: [{effect: [one-off]}, {status: [open]}, {status: [withdrawn]}]`; spec §7.1: on withdrawal `withdrawn{at, by, reason}` "instead of the answer fields"), `asked_at` likewise shape only (OQ-11). `options` has `min: 2` for every class, grants included (spec §7.1 as it read for `decision/1`: "A decision is an owner question with at least two options and their cost"; from `decision/2` an open record needs at least three, owner answers SE-Qfmt-1, Q-Qfmt-1 (a), Task 2a.1).
   - `decisions.py`: `validate(row: dict, cfg: dict) -> list` (schema errors, plus `class: <x> is not in decision_classes.owner_only`, against the merged list of Task 1a.2; for class `merge-grant`: `plan` has no `/` and no whitespace (both rules owner-approved calls, I9), and `program` and `stream` are both present or both absent and each matches `[a-z0-9][a-z0-9-]*`, and `stream` is not `integration` (spec §11); for any other class `plan`, `program` and `stream` are absent); `landed_errors(row: dict, root: str, cfg: dict, tracked: frozenset) -> list` (each `landed_in` cite, anchor stripped, is a tracked file that contains the row's id as a whole token (Global Constraints, "Whole-token match"; owner Q-rev2-2), and is on the allow-list (OQ-9): under `cfg["paths"]["playbooks"]`, exactly `CLAUDE.md`, or exactly `cfg["paths"]["architecture"]`; any other place fails `landed_in: <cite> is not a playbook, CLAUDE.md or architecture.md`; the anchor is not checked here, `gate_cites` checks it in block 5; a cite under `cfg["paths"]["specs"]` always fails `landed_in: <cite> is a spec; specs are cleaned, land the rule in a playbook, CLAUDE.md or architecture.md`); `is_resolved(row) -> bool` (`status != "open"`); `superseded_ids(records: list) -> set` (ids named in `supersedes` by an answered record only; a row that names itself counts nowhere: it is not a superseder for `superseded_ids`, `current`, `in_force` or `fork.<id>`, and its `supersedes.<id>` self error fails the tree; owner Q-1b2r-2); `ref_errors(records: list) -> list` of `(suffix, reason)`: `supersedes.<id>` (target missing, not answered, the row itself, or a cycle), `checked.<id>` (a `checked_against` id with no record); `current(records: list, id: str) -> str` (follows `supersedes` forward through answered records to the newest id); two open or answered records superseding one id is a `ref_errors` failure `fork.<id>`; a withdrawn superseder is ignored (owner Q-decisions-1 (b)); `in_force(records: list) -> list` (answered, `effect: lasting`, not superseded, class not `merge-grant`); `find(records: list, terms: list, path: Optional[str], topic: Optional[str], include_all: bool) -> list` (case-insensitive match of every term over question, answer and topics; `path` matched with `fnmatch.fnmatchcase` against each `applies_to` glob; every match, whatever its status, effect or class, replaced by `current(...)`, without repeats; in force only unless `include_all`, and with `include_all` no replacement; owner Q-1b2r-1).
 
 **Input-domain dimensions:** every field against wrong types (from the schema checker); `status` against the presence of `answer`, `answered_at`, `rule`, `landed_in` and `withdrawn` (full matrix); `class` against `plan`, `program`, `stream` (grant with none, plan only, plan and program only, all three; non-grant with any; `plan` with `/` or space; `stream` with uppercase or `/`, `stream: integration`); `effect` against `landed_in`; `options` count 0, 1, 2 and empty `label` or `cost`; `class` (default list, a config-added class such as `hardware`, unknown, case); `landed_in` cite forms (plain path, `path#anchor`, path under `paths.specs`, absolute, `..`, untracked, tracked but lacking the id, the id only as a prefix of a longer token (fails), directory, a file under `paths.playbooks`, `CLAUDE.md`, `paths.architecture`, `README.md`, `path#missing-anchor` on an allowed file); `supersedes` (self, missing, open target, withdrawn target, chain of 3, cycle, two records superseding one); `checked_against` (empty, unknown id, wrong prefix); `find` terms (empty list, case, unicode, regex metacharacters), `path` glob semantics (`*` across `/`, `**`), `topic` exact or partial; `asked_at` and `answered_at.at` (7, 40, 41 hex characters, uppercase hex, a well-formed sha of no commit: accepted).
@@ -738,13 +738,13 @@ Block 1c started from `block/b1c` at `f39e418` (owner answer (a), 2026-11-02: "s
 
 ## Block 1d: record tools (branch `block/b1d`)
 
-### Task 1d.1: `decisions ask | decide | withdraw | find`
+### Task 1d.1: `decisions ask | decide | withdraw | find | batch`
 
 **Files:**
 - Create: `gates/tools/decisions_cli.py`; Modify: `gates/__main__.py` (register `decisions`), `gates/producers.py` (add `gates.tools.decisions_cli`)
 - Test: `tests/test_decisions_cli.py`
 
-**Owner answers applied:** OQ-7, OQ-8, OQ-11, OQ-12.
+**Owner answers applied:** OQ-7, OQ-8, OQ-11, OQ-12; SE-Qfmt-1 and Q-Qfmt-2 (a) (2026-11-02: `batch` lands here; `ask`'s question-shape flags land in Task 2c.1); U-q1 (the tag `ask` writes).
 
 **Interfaces:**
 - Consumes: `Store`, `ids.mint/utc_today`, `decisions.*`, `gitinfo.head_sha/user_email`, `index.regenerate`, `config.load`.
@@ -753,8 +753,17 @@ Block 1c started from `block/b1c` at `f39e418` (owner answer (a), 2026-11-02: "s
   - `decide ID --answer TEXT [--rule TEXT] [--landed-in CITE]...` (`--rule` writes the optional `rule` field, OQ-12): the human runs it (spec §7.1; the agent refusal is block 3's hook). Refused (exit 1, nothing written) when the record is not `open`, when validation or `landed_errors` fails, or when `user_email` is `None` (OQ-11: message `set git config user.email; the answer records it`). Otherwise sets `status: answered`, `answer`, `answered_at: {at: <HEAD sha>, by: <user.email>}`, `landed_in`, writes with `Store.replace`, and regenerates the indexes in the same run (spec §7.3).
   - `withdraw ID --reason R`: the human runs it; open records only; writes `status: withdrawn` and `withdrawn: {at: <HEAD sha>, by: <user.email>, reason: R}` (OQ-7), refused like `decide` when `user.email` is unset (owner-approved call, I3; spec §7.1); regenerates.
   - `find TERM... [--path P] [--topic T] [--all]`: prints `<id> [<topics>] <question> -> <answer>` lines; exit 0 even with no hits.
+  - The tag `ask` writes (U-q1, owner 2026-11-02): `schema: decision/1`, a literal, the only decision version before PR-D. From Task 2c.1 it writes `decision/<migrations.current_version("decision")>` (Task 2a.1). Between PR-D's merge and Task 2c.1's commit (block 2b), `ask` validates every new record against `decision/2` and refuses it (`schema: expected decision/2, got decision/1`), so the session controller writes open records by hand in the shape of spec §7.1 (allowed until block 3's Edit/Write hook, spec §4; owner answer Q-Qfmt-2 (a)).
+  - `batch [--root R]` (owner answers SE-Qfmt-1, Q-Qfmt-2 (a)): prints the open questions in the printed form of spec §7.1. In the five-part form (PC-D30a):
+    - Invariant: `batch` prints a batch only when every open decision record has the owner-question shape (a one-line `question`, at least three `options`, exactly one with `recommended: true` and it first, every option with a non-empty `effect`, and non-empty `context` of at most three lines holding a `path:line` cite, `why_owner` and `blocks`), and then prints exactly the printed form; otherwise it prints nothing on stdout and exits 1.
+    - Callers and inputs: the session controller (or the program session) at each owner stop (Process for this plan, "Owner questions are batched"; programs design §4.3), and after Task P4.1's `questions ask`. Its one data source is the open records of `Store(root, "decision", cfg)` under `paths.decisions` at `--root` (the integration worktree inside a program, Task P4.1), with `config.load(root)`; it reads no handoff and no report.
+    - The printed form, from `render_batch(rows: list) -> str` (rows sorted by `id`): (1) when more than three rows, or rows of more than one area (a record's area is its `class`; a report question's area is the `<area>` of `Q-<area>-<n>`), the table `| id | question | recommended | blocks |` with one row per question, `recommended` being the first option's `label`; (2) per row a heading line `### <id> (class <class>): <question>`, then `- context: <context>`, `- why_owner: <why_owner>`, `- blocks: <blocks>`, then the options lettered `(a)`, `(b)`, ... in record order, the first written `- **(a) recommended: <label>.** effect: <effect>. cost: <cost>.` and each other `- **(<letter>) <label>.** effect: <effect>. cost: <cost>.`, each followed by its `results` as `  - <class>: <result>` lines; (3) the last line, exactly `Reply: "recommended for all", or "<id> <letter>" per question.` No open record: prints `no open questions`, exit 0.
+    - The shape check is `decisions_cli`'s private `_shape_errors(row) -> list` until Task 2c.1 replaces it with `decisions.open_shape_errors` (Task 2a.1), so one rule holds from PR-2c on. Before PR-D every open record is `decision/1`, whose schema has none of these fields, so `batch` refuses each one and the controller prints the batch by hand (owner answer Q-Qfmt-2 (a)).
+    - Must-accept corpus: the printed-form rule of spec §7.1 (`docs/strict-delivery/specs/2026-10-31-strict-delivery-framework-design.md`, section 7.1, the "printed form" sentence), rendered from literal `decision/2`-shaped rows: three open questions of one class (no table), four open questions of one class (table), two open questions of two classes (table); a question whose options carry `results` (a rule question, PC-D30d); no open record.
+    - Must-refuse examples: an open `decision/1` record with two options and no recommendation; an open row with three options and zero, or two, `recommended`; the recommended option second; an option without `effect`; a `question` holding a newline; `context` of four lines, or with no `path:line` cite; `why_owner` or `blocks` missing or empty. An answered or withdrawn record is never read, so it is never refused here.
+    - Error ids (stderr lines, exit 1): `batch.shape.<id>: <reason>` per refused row, every refused row listed; `batch.input: <reason>` for a missing config or an unreadable register.
 
-**Input-domain dimensions:** each flag missing, repeated, empty; `--option` without `::`, with several `::`, empty label or cost, one option only; `--class` outside the config list; `--supersedes` unknown, open, withdrawn, a target already superseded by an open or answered record (refused) or only by a withdrawn one (accepted); question text with newline, unicode, `: `, leading `-`; `decide` and `withdraw` on a missing id, an answered or withdrawn record, a malformed id; `user.email` unset or empty; grant flags (`--plan` on a non-grant, a grant without `--plan`, `--program` without `--stream`); `--rule` empty or multi-line; `--landed-in` forms as Task 1b.2; register directory missing (created by `Store.create`), write failures after validation (read-only); mint collision forced by a seeded generator in the test.
+**Input-domain dimensions:** each flag missing, repeated, empty; `--option` without `::`, with several `::`, empty label or cost, one option only; `--class` outside the config list; `--supersedes` unknown, open, withdrawn, a target already superseded by an open or answered record (refused) or only by a withdrawn one (accepted); question text with newline, unicode, `: `, leading `-`; `decide` and `withdraw` on a missing id, an answered or withdrawn record, a malformed id; `user.email` unset or empty; grant flags (`--plan` on a non-grant, a grant without `--plan`, `--program` without `--stream`); `--rule` empty or multi-line; `--landed-in` forms as Task 1b.2; register directory missing (created by `Store.create`), write failures after validation (read-only); mint collision forced by a seeded generator in the test. `ask`'s tag: `decision/1` written (U-q1). `batch` (SE-Qfmt-1): open rows 0, 1, 3 (no table), 4 (table), 2 of two classes (table), 3 of one class plus 1 answered (no table: resolved rows are not read); per row the shape refusals above, each alone; `recommended` as `true`, `false`, `"yes"`, absent; `context` of 3 and 4 lines, a cite `a.py:12` (passes), `a.py:0`, `a.py:` and none (refused; a cite is a token matching `\S+:[1-9][0-9]*`); `results` absent, empty, two rows; question text holding `|` (escaped as `\|` in the table) and a newline (refused: the title is one line); the reply line byte-exact; ordering by id; two refused rows (both listed).
 
 - [ ] **Step 1: Write the failing tests** (`tests/test_decisions_cli.py`; `code, out, err = cli(root, "ask", ...)` calls `decisions_cli.main`; `rec(id)` loads the record):
   ```python
@@ -788,11 +797,23 @@ Block 1c started from `block/b1c` at `f39e418` (owner answer (a), 2026-11-02: "s
       assert ids(find_out) == [CURRENT] and {CURRENT, WITHDRAWN_ID} <= set(ids(find_all_out))
   def test_gates_pass_after_ask_and_decide():
       assert gate_decisions.check(["--root", root]).ok() and gate_schema.check(["--root", root]).ok()
+  def test_ask_writes_decision_1_tag():       # U-q1
+      assert rec(new)["schema"] == "decision/1"
+  def test_render_batch_table_threshold():    # SE-Qfmt-1; literal decision/2-shaped rows; subTest per count and class mix
+      assert ("| id | question | recommended | blocks |" in render_batch(rows)) == (len(rows) > 3 or len({r["class"] for r in rows}) > 1)
+  def test_render_batch_recommended_first_and_reply_line():
+      assert "- **(a) recommended: " + REC + ".**" in out and out.splitlines()[-1] == 'Reply: "recommended for all", or "<id> <letter>" per question.'
+  def test_batch_refuses_decision_1_open_record():   # Q-Qfmt-2 (a): before PR-D every open record is refused
+      assert code == 1 and out == "" and err.startswith("batch.shape." + ID + ":")
+  def test_batch_shape_refusals():             # subTest per must-refuse example
+      assert code == 1 and "batch.shape." in err
+  def test_batch_no_open_record():
+      assert code == 0 and out == "no open questions\n"
   ```
 - [ ] **Step 2: Run the test command; expect FAIL.**
 - [ ] **Step 3: Implement `decisions_cli.py`.**
 - [ ] **Step 4: Run the test command on both interpreters and every enabled gate; expect PASS.**
-- [ ] **Step 5: Commit** `feat(tools): decisions ask, decide, withdraw, find`, then checkpoint.
+- [ ] **Step 5: Commit** `feat(tools): decisions ask, decide, withdraw, find, batch`, then checkpoint.
 
 ### Task 1d.2: `findings new | move`
 
@@ -902,13 +923,13 @@ Owner answers on the controller tree, recorded since the first draft, are bindin
 **Files:**
 - Create: `gates/lib/migrations.py`, `tests/test_playbook_drift.py` (stream D's file while D is live, then A's (DS-3); see "Drift tests" below)
 - Modify:
-  - `gates/schemas/decision.yml`: version 2, `overrides`.
-  - `gates/lib/decisions.py`: `FIXED_RULES`; `KNOWN_RULES` under Q-B2plan-8 (a); the current tag; the `overrides` rules.
+  - `gates/schemas/decision.yml`: version 2, `overrides`, the owner-question shape fields (SE-Qfmt-1).
+  - `gates/lib/decisions.py`: `FIXED_RULES`; `KNOWN_RULES` under Q-B2plan-8 (a); the current tag; the `overrides` rules; `open_shape_errors` (Q-Qfmt-1 (a)).
   - `gates/lib/store.py`: `base_errors` migrates rows before comparing. Order rule O2 (stream breakdown): `store.py` and `tests/test_store.py` change only after `block/sd1` has merged `main` containing block 1c's pull request (Task 1c.2's store helpers); until then the task works in its other files.
 - Records: every record under this repository's `paths.decisions` has its tag migrated in the same commit. The session controller writes them (F-B2p-10; Step 5).
 - Test: `tests/test_migrations.py`, `tests/test_decisions_lib.py`, `tests/test_store.py`, `tests/test_playbook_drift.py`. `tests/test_playbook.py` is not stream D's file, so this task writes no `FIXED_RULES` test: the stream rules' "Cross-stream order" gives it to B (the `decision/2` task on `main` before B2 merges) or to A in Task 2b.1 (B2 merged first, the scheduled order: B2 merges before PR-D, stream breakdown section 4).
 
-**Owner answers applied:** DB-6, DB-9, F-1, F-2, F-r3-3 (cross-stream order), DS-3, OQ-16; Q-B2plan-8; Q-BDr-1 (a) (runs in stream D). `ask --overrides` (Q-B2plan-7) is in Task 2c.1 (Q-2a1-1 (a), owner 2026-11-02 "recommended for all": `decisions_cli`'s `ask --overrides` leaves this task, which then needs no Task 1d.1 tool; controller ruling Q-BD-1: it goes to A, after block 1d's pull request).
+**Owner answers applied:** DB-6, DB-9, F-1, F-2, F-r3-3 (cross-stream order), DS-3, OQ-16; Q-B2plan-8; Q-BDr-1 (a) (runs in stream D); SE-Qfmt-1 and Q-Qfmt-1 (a) (2026-11-02: the owner-question shape binds open records only; resolved `decision/1` records stay valid). `ask --overrides` (Q-B2plan-7) is in Task 2c.1 (Q-2a1-1 (a), owner 2026-11-02 "recommended for all": `decisions_cli`'s `ask --overrides` leaves this task, which then needs no Task 1d.1 tool; controller ruling Q-BD-1: it goes to A, after block 1d's pull request).
 
 **Drift tests (F-B2p-5; the owner-of-the-constants route).**
 - **Where.** `tests/test_playbook_drift.py` is a new file owned by stream D while D is live, then by A (DS-3). It reads `playbook/rules.md` and, from Task 2c.3, `playbook/roles.md`, and never edits them. Reading another stream's file is allowed; only editing is refused (design §6).
@@ -935,11 +956,13 @@ Owner answers on the controller tree, recorded since the first draft, are bindin
     - Every `decision/1` field is unchanged.
     - New field `overrides` (`str`, `required: false`). Spec §7.1: "A decision of class `rule-override` may carry the optional `overrides: SD-R<n>` ... matching `SD-R[1-9][0-9]*`; no other class carries it".
     - The class rule lives in `decisions.validate`, because `required_when`/`absent_when` match listed values only and the class list is open (config union, Task 1a.2).
+    - The owner-question shape (SE-Qfmt-1; spec §7.1): new fields `context`, `why_owner` and `blocks` (`str`, each `required_when: [{status: [open]}]`, optional otherwise); each `options` item gains `effect` (`str`, `required: false`), `recommended` (`bool`, `required: false`) and `results` (`list`, `min: 1`, `required: false`, items `map {class: str, result: str}`: the option's result per input class, for a question about a rule, PC-D30d). `options` keeps `min: 2` in the schema; the minimum of three for an open record is `open_shape_errors`' (the schema's `min` cannot depend on `status`).
   - `migrations.py`:
     - `MIGRATIONS: dict` maps `(kind: str, from_version: int)` to a pure function `row -> new row` that never mutates its argument. Entry `("decision", 1)` sets `schema: decision/2` and changes nothing else. Task 2c.2 adds `("config", 1)`.
     - `current_version(kind: str) -> int` returns the `version` of `gates/schemas/<kind>.yml`; a `SchemaError` passes through.
     - `migrate(kind: str, row: object) -> object` applies the registered steps in order when `row` is a `dict` whose `schema` is exactly `<kind>/<n>`, `n` is below `current_version(kind)`, and every step from `n` up is registered.
     - In every other case `migrate` returns `row` unchanged: non-dict, missing or malformed tag, another kind, `n` at or above current, or a missing step. An unmigratable base row is then compared as it stands, and any change still fails `immutable.<id>` (fail-closed).
+    - Migration rule for the question shape (owner answer Q-Qfmt-1 (a)): `("decision", 1)` stays tag-only and invents no option, recommendation or context. A resolved `decision/1` record (answered or withdrawn, two options, no `recommended`) migrates to a valid `decision/2` record, because the shape binds open records only. An open `decision/1` record migrates to a `decision/2` row that `open_shape_errors` refuses; Step 5 completes it.
   - `decisions.py`:
     - `FIXED_RULES: tuple = ("SD-R3", "SD-R12", "SD-R18")` (owner F-2).
     - Under Q-B2plan-8 (a), `KNOWN_RULES: tuple` = `("SD-R1", ..., "SD-R19")`, nineteen ids (DB-6).
@@ -949,6 +972,12 @@ Owner answers on the controller tree, recorded since the first draft, are bindin
       - `overrides: only class rule-override carries it`;
       - `overrides: <v> is a fixed rule and cannot be overridden`;
       - under Q-B2plan-8 (a), `overrides: <v> is not a base playbook rule`.
+    - `open_shape_errors(row: dict) -> list` (SE-Qfmt-1, Q-Qfmt-1 (a)); `validate` adds its errors when the tag is current and `status` is `open`. In the five-part form (PC-D30a):
+      - Invariant: an open decision record carries the owner-question shape of spec §7.1: a one-line `question`, non-empty `context` of at most three lines holding at least one `path:line` cite (a token matching `\S+:[1-9][0-9]*`), non-empty `why_owner` and `blocks`, at least three `options`, exactly one option with `recommended: true` and it first, and a non-empty `effect` on every option; an answered or withdrawn record is not checked for the shape (its shape fields, when present, are type-checked by the schema only).
+      - Callers and inputs: `decisions.validate` (so `gate_decisions` and `gate_schema` over every record under `paths.decisions`, Tasks 1b.1 and 1c.1, and `decisions_cli` `ask` and `decide` before writing, Tasks 1d.1 and 2c.1); `decisions_cli` `batch` from Task 2c.1 (replacing its private `_shape_errors`); `checkpoints.handoff_errors` for a handoff's `questions` (Task P1.2, the same rule over a question map). The row is the parsed record (or question map) and nothing else.
+      - Must-accept corpus: this repository has no decision record (`.strict-delivery/state/decisions/` absent at a86c101); the `OPEN` fixture of `tests/test_decisions_lib.py` (line 26 at a86c101), amended in this task with a third option, `recommended: true` on the first, an `effect` on each, and `context`, `why_owner` and `blocks`; the answered fixture rows of `tests/test_decisions_lib.py` and of `dec()` in `tests/test_findings_lib.py` (line 63-65 at a86c101: answered, two options, no recommendation; not edited, since resolved records are not shape-checked); the shape of spec §7.1.
+      - Must-refuse examples: the `OPEN` fixture as it stands at a86c101 (open, two options); an open row with three options and zero, or two, `recommended`; the recommended option second; an option without `effect`; `context` of four lines or with no cite (`see the plan`); `context`, `why_owner` or `blocks` absent or empty; a `question` holding a newline.
+      - Error ids (reasons in `validate`'s list, so `decisions.record.<id>` under `gate_decisions`): `options: an open decision needs at least 3 options`; `options: an open decision marks exactly one option recommended: true and lists it first`; `options.<i>.effect: required on an open decision`; `question: must be one line`; `context: at most 3 lines`; `context: needs a path:line cite`; the schema's own `context: required key is missing` (and likewise for `why_owner` and `blocks`).
   - `store.base_errors`:
     - The signature is unchanged.
     - Each row at the merge base and each row at the tip of `base` is passed through `migrations.migrate(store.kind, row)` before comparing.
@@ -969,6 +998,7 @@ Owner answers on the controller tree, recorded since the first draft, are bindin
   - a base row with a malformed tag, changed;
   - a `decision/1` tip row with the same content as a `decision/2` branch row.
 - Record migration of this repository: no records; open, answered and withdrawn records.
+- Question shape (SE-Qfmt-1, Q-Qfmt-1 (a)), each against `status` open, answered and withdrawn: `options` 2, 3, 4; `recommended` on none, the first, the second, two; `recommended` `false`, `"true"`, `1`; `effect` absent, empty, on all; `results` absent, `[]` (refused by `min: 1`), one row, an item missing `result`; `context` 1, 3, 4 lines, cite `a.py:12`, `a.py:0`, `a.py:`, none; `why_owner` and `blocks` absent, empty; `question` one line and two lines; a migrated resolved `decision/1` row (valid); a migrated open `decision/1` row (refused until Step 5).
 
 - [ ] **Step 1: Write the failing tests:**
   ```python
@@ -997,6 +1027,15 @@ Owner answers on the controller tree, recorded since the first draft, are bindin
       assert "overrides: SD-R20 is not a base playbook rule" in validate({**OVERRIDE, "overrides": "SD-R20"}, cfg)
   def test_decision_1_tag_names_upgrade():
       assert "schema: expected decision/2, got decision/1; run /strict-delivery:upgrade" in validate({**OPEN, "schema": "decision/1"}, cfg)
+  # OPEN (line 26 at a86c101) gains a third option, recommended: true on the first, an effect on each, context, why_owner, blocks
+  def test_open_shape_required():              # SE-Qfmt-1; subTest per must-refuse example
+      assert bad_reason in validate(bad_open_row, cfg)
+  def test_open_shape_valid_row():
+      assert validate(OPEN, cfg) == [] and open_shape_errors(OPEN) == []
+  def test_resolved_two_option_row_stays_valid():   # Q-Qfmt-1 (a): answered and withdrawn, two options, no recommendation
+      assert validate(migrate("decision", {**ANSWERED_V1_TWO_OPTIONS}), cfg) == []
+  def test_migrated_open_two_option_row_refused():  # Q-Qfmt-1 (a): Step 5 completes it
+      assert "options: an open decision needs at least 3 options" in validate(migrate("decision", {**OPEN_V1_TWO_OPTIONS}), cfg)
   # test_store.py
   def test_migrated_answered_record_is_not_immutable():   # F-1
       assert not any(s.startswith("immutable.") for s, _ in base_errors(root, store, "HEAD", is_resolved, never))
@@ -1015,7 +1054,7 @@ Owner answers on the controller tree, recorded since the first draft, are bindin
 - [ ] **Step 2: Run the test command; expect FAIL** (`ModuleNotFoundError: gates.lib.migrations`).
 - [ ] **Step 3: Implement** `migrations.py`, the schema version, the `decisions.py` and `store.py` changes.
 - [ ] **Step 4: No `FIXED_RULES` test here.** `tests/test_playbook.py` is not stream D's file (stream rules, "File ownership"). Ledger who writes `test_fixed_rules_match_decisions_constant` under "Cross-stream order": A in Task 2b.1 when B2 has merged first, else B on `block/sb2`.
-- [ ] **Step 5: Migrate the records (session controller)**, on `block/sd1` after it has merged `main` containing block 1c's pull request (`check register`, Task 1c.2). The implementer stops before the commit with status DONE and the code uncommitted. The session controller, the only writer of decision records (stream rules, "Shared files"), migrates every record under `paths.decisions` with `migrations.migrate` and `Store.replace`, never by hand. It then runs the test command on both interpreters and every enabled gate (`check schema`, `check decisions`, `check register`), expects PASS, and makes the commit.
+- [ ] **Step 5: Migrate the records (session controller)**, on `block/sd1` after it has merged `main` containing block 1c's pull request (`check register`, Task 1c.2). The implementer stops before the commit with status DONE and the code uncommitted. The session controller, the only writer of decision records (stream rules, "Shared files"), migrates every record under `paths.decisions` with `migrations.migrate` and `Store.replace`, never by hand. Before that it lists every open `decision/1` record and completes each to the owner-question shape (a third option, or "defer: gather more evidence first" with its cost when only two real options exist, `recommended: true` on its own recommendation listed first, an `effect` per option, `context`, `why_owner`, `blocks`) with `Store.replace` in the same commit: an open record is mutable, and the recommendation is the asker's, not an owner answer (owner answer Q-Qfmt-1 (a)). It then runs the test command on both interpreters and every enabled gate (`check schema`, `check decisions`, `check register`), expects PASS, and makes the commit.
 - [ ] **Step 6: Commit** `feat(lib): decision/2 with overrides, FIXED_RULES, schema migration registry` (code and migrated records together, so `check schema` and `check decisions` stay green), then checkpoint.
 
 ### Task 2a.2: claim schema and claim rules
@@ -1405,13 +1444,13 @@ Runs in sub-block 2c, after 2b's pull request has merged (stream breakdown). It 
 
 **Files:**
 - Create: `gates/tools/claims_cli.py`
-- Modify: `gates/__main__.py` (`COMMANDS["claims"]`), `gates/producers.py` (add `gates.tools.claims_cli`), `gates/tools/decisions_cli.py` (`ask --overrides`, Q-B2plan-7; moved from Task 2a.1 by Q-2a1-1 (a) and controller ruling Q-BD-1)
+- Modify: `gates/__main__.py` (`COMMANDS["claims"]`), `gates/producers.py` (add `gates.tools.claims_cli`), `gates/tools/decisions_cli.py` (`ask --overrides`, Q-B2plan-7; moved from Task 2a.1 by Q-2a1-1 (a) and controller ruling Q-BD-1; `ask`'s question-shape flags and current tag, and `batch` on `decisions.open_shape_errors`, owner answer Q-Qfmt-2 (a))
 - Test: `tests/test_claims_cli.py`, `tests/test_decisions_cli.py`
 
-**Owner answers applied:** controller ruling on claim shape; Q-B2plan-2, Q-B2plan-4, Q-B2plan-6, Q-B2plan-7 (a).
+**Owner answers applied:** controller ruling on claim shape; Q-B2plan-2, Q-B2plan-4, Q-B2plan-6, Q-B2plan-7 (a); SE-Qfmt-1, Q-Qfmt-1 (a), Q-Qfmt-2 (a), U-q1 (2026-11-02).
 
 **Interfaces:**
-- Consumes: `claims.*`, `ids.mint/utc_today`, `gitinfo.head_sha`, `gitinfo.blob_id` (Q-B2plan-4 (a)), `yamlsub.emit`, `config.load`, `decisions_cli.main` (Task 1d.1), `decision/2` and `decisions.validate` (Task 2a.1), and the ids of every register.
+- Consumes: `claims.*`, `ids.mint/utc_today`, `gitinfo.head_sha`, `gitinfo.blob_id` (Q-B2plan-4 (a)), `yamlsub.emit`, `config.load`, `decisions_cli.main` (Task 1d.1), `decision/2`, `decisions.validate/open_shape_errors` and `migrations.current_version` (Task 2a.1), and the ids of every register.
 - Produces: `PRODUCES = ("claim",)`; `main(argv: list) -> int`:
   - `add --document D --text T --cite C (at least once) --direct CMD --contradiction CMD --by WHO [--root R]`:
     - mints `C-<YYYYMMDD>-<xxxx>` with `random.SystemRandom()`;
@@ -1423,6 +1462,8 @@ Runs in sub-block 2c, after 2b's pull request has merged (stream breakdown). It 
     - refuses when a cited path has unstaged changes, so the recorded reference holds the verified text;
     - otherwise re-records freshness as `add` does.
   - `decisions_cli`: `ask` gains `[--overrides SD-R<n>]` (Q-B2plan-7 (a)), written into the open record and validated before writing; `decide` takes no `--overrides`.
+  - `decisions_cli` `ask` takes the owner-question shape (SE-Qfmt-1; Q-Qfmt-2 (a)): `--option "LABEL::EFFECT::COST"` (at least three; exactly two `::` each, every part non-empty; Task 1d.1's `LABEL::COST` form is refused), `--recommended LABEL` (required, once; it must name the first `--option`, so the recommended option is listed first), `--context TEXT`, `--why-owner TEXT`, `--blocks TEXT` (each required, once), and `[--result "LABEL::CLASS::RESULT"]...` (written into that option's `results`, in order; a `LABEL` naming no option is refused). It writes `schema: decision/<migrations.current_version("decision")>` instead of Task 1d.1's literal `decision/1` (U-q1), and validates before writing, so `decisions.open_shape_errors` (Task 2a.1) decides the shape.
+  - `decisions_cli` `batch` replaces its private `_shape_errors` with `decisions.open_shape_errors`; the printed form and error ids of Task 1d.1 are unchanged.
 
 **Input-domain dimensions:**
 - Each flag missing, repeated, empty.
@@ -1432,6 +1473,8 @@ Runs in sub-block 2c, after 2b's pull request has merged (stream breakdown). It 
 - A mint collision across the three registers.
 - The claims directory missing.
 - `ask --overrides`: missing, repeated, empty, with `--class rule-override`, with any other class, naming a fixed rule.
+- `ask` shape (SE-Qfmt-1): `--option` 2, 3, 4 times; the 1d.1 form `LABEL::COST`; an empty part; four parts; `--recommended` missing, repeated, naming the second option, naming no option; `--context` of 4 lines or with no `path:line` cite; `--why-owner`, `--blocks` missing or empty; `--result` naming no option, with an empty part; the tag written (`decision/2`).
+- `batch` after the switch: the Task 1d.1 rows, unchanged results, on records written by `ask`.
 
 - [ ] **Step 1: Write the failing tests:**
   ```python
@@ -1450,19 +1493,26 @@ Runs in sub-block 2c, after 2b's pull request has merged (stream breakdown). It 
       assert rec(new)["overrides"] == "SD-R2" and rec(new)["class"] == "rule-override"
   def test_ask_fixed_override_writes_nothing():
       assert code == 1 and "fixed rule" in err and listdir(decisions_dir) == before
+  def test_ask_writes_question_shape_and_current_tag():   # SE-Qfmt-1, U-q1
+      assert rec(new)["schema"] == "decision/2" and rec(new)["options"][0]["recommended"] is True and len(rec(new)["options"]) == 3
+  def test_ask_shape_refusals_write_nothing():  # subTest per row above
+      assert code == 1 and listdir(decisions_dir) == before
+  def test_batch_prints_records_asked():        # ask three, then batch
+      assert out.splitlines()[-1] == 'Reply: "recommended for all", or "<id> <letter>" per question.'
   ```
 - [ ] **Step 2: Run the test command; expect FAIL.**
-- [ ] **Step 3: Implement `claims_cli.py` and `ask --overrides`.**
+- [ ] **Step 3: Implement `claims_cli.py`, `ask --overrides`, `ask`'s question-shape flags and tag, and `batch`'s switch to `decisions.open_shape_errors`.**
 - [ ] **Step 4: Run the test command on both interpreters and `python3 -m gates run_all`; expect PASS.**
 - [ ] **Step 5: Commit** `feat(tools): claims add and verify`, then checkpoint.
 
-### Task 2c.2: `config/2` with `limits`, `merge` and `escape_cost`, and its migration
+### Task 2c.2: `config/2` with `limits`, `merge`, `escape_cost` and `reviews`, and its migration
 
 **Files:**
 - Modify:
-  - `gates/schemas/config.yml`: version 2, `limits`, `merge` (owner Q-Pplan-14 (a), 2026-11-02), `escape_cost` (owner Q-B6plan-3 (a), 2026-11-02) and `ledger` (owner Q-docs3-3 (a), 2026-11-02).
+  - `gates/schemas/config.yml`: version 2, `limits`, `merge` (owner Q-Pplan-14 (a), 2026-11-02), `escape_cost` (owner Q-B6plan-3 (a), 2026-11-02), `ledger` (owner Q-docs3-3 (a), 2026-11-02) and `reviews` (owner Q-COST-1, Q-COST-2 (a), 2026-11-02).
   - `gates/lib/config.py`: `CONFIG_KEYS` gains `limits`, `merge`, `escape_cost` and `ledger`; `DEFAULTS["merge"] = {"mode": "host"}`; `DEFAULTS["ledger"] = {"merged_fields_from_pr": 1}` (Q-docs3-3 (a)); the tag check uses the current version; the `limits` and `escape_cost` checks (no `DEFAULTS["limits"]` and no `DEFAULTS["escape_cost"]`: both are absent by default).
   - `gates/lib/migrations.py`: the `("config", 1)` step.
+  - `gates/lib/config.py` also: `CONFIG_KEYS` gains `reviews`; `DEFAULTS["reviews"] = {"small": {"max_lines": 150, "max_files": 4, "excluded": [...]}}` (owner answers Q-COST-1, Q-COST-2 (a); the list below).
   - `.strict-delivery/config.yml`: tag `config/2`, migrated in the same commit; then `ledger: {merged_fields_from_pr: 4}` added by hand in the same commit (this repository's PRs #1-#3 merged before `MERGED` lines carried `stream` and `block`; owner answer Q-docs3-3 (a)).
   - `tests/helpers.py` (A's shared file): `minimal_config()` returns `schema: config/2`. Otherwise every `make_repo` test fails once `config.load` refuses `config/1`. Measured by the reviewer: no `config/1` literal exists on `block/sb1`, `block/sc1` or `block/sc2` outside A's files.
   - `tests/test_decisions_lib.py`: its `config/1` literal becomes `config/2`.
@@ -1470,11 +1520,12 @@ Runs in sub-block 2c, after 2b's pull request has merged (stream breakdown). It 
 - Test: `tests/test_config.py`, `tests/test_migrations.py`, `tests/test_gate_schema.py`
 - **Spec and plan edits, made before dispatch by the session controller with the owner's approval.** These are Q-H2's consequence; the plan and specs belong to the session controller and the owner.
   - Spec §6 gains the `limits` key: `max_children`, `max_depth`, `max_concurrent`, with their units; every limit is absent by default (no default value). It also gains `merge` (`mode: host | controller`, default `host`; owner Q-M1, Q-Pplan-14 (a)) and `escape_cost` (unset by default; spec edit SE6-2, owner Q-B6plan-3 (a); applied 2026-11-02), and `ledger.merged_fields_from_pr` (default 1; owner Q-docs3-3 (a); applied 2026-11-02).
-  - Plan Task 1a.2 changes in three places: `CONFIG_KEYS` ("the spec §6 key set plus `schema`") gains `limits`, `merge`, `escape_cost` and `ledger`; `DEFAULTS` gains only `merge: {mode: host}` and `ledger: {merged_fields_from_pr: 1}` (no `limits` or `escape_cost` default); and "`schema` equal to `config/1`" becomes "equal to the current config version".
+  - Spec §6 gains `reviews.small` (owner Q-COST-1, Q-COST-2 (a); applied 2026-11-02 with the small re-review rule of spec §10).
+  - Plan Task 1a.2 changes in three places: `CONFIG_KEYS` ("the spec §6 key set plus `schema`") gains `limits`, `merge`, `escape_cost`, `ledger` and `reviews`; `DEFAULTS` gains only `merge: {mode: host}`, `ledger: {merged_fields_from_pr: 1}` and `reviews: {small: ...}` (no `limits` or `escape_cost` default); and "`schema` equal to `config/1`" becomes "equal to the current config version".
 
 **Why a new config version.** Q-H2 puts `limits.max_children.<role>` in config. `config.load` refuses a top-level key outside `CONFIG_KEYS` (OQ-16), and `config/1`'s schema refuses unknown keys. So adding `limits` is a shape change, and spec §15 requires "a new schema version plus a migration from the old version". The migration is placed here, in the registry Task 2a.1 created, before Task 2c.3 reads the key.
 
-**Owner answers applied:** Q-H2, OQ-1, OQ-16; Q-B2plan-22, Q-B2plan-23; Q-M1, Q-Pplan-14 (a); Q-B6plan-3 (a).
+**Owner answers applied:** Q-H2, OQ-1, OQ-16; Q-B2plan-22, Q-B2plan-23; Q-M1, Q-Pplan-14 (a); Q-B6plan-3 (a); Q-COST-1, Q-COST-2 (a) (`reviews.small`).
 
 **Interfaces:**
 - Consumes: `migrations.MIGRATIONS/migrate/current_version`, `config.load/DEFAULTS/CONFIG_KEYS`, `schema.validate`.
@@ -1488,6 +1539,13 @@ Runs in sub-block 2c, after 2b's pull request has merged (stream breakdown). It 
   - `config/2` also adds the optional `merge` (`map {mode: enum [host, controller]}`), default `host` (fail-closed: no agent merges unless the project says so). Its reader is programs Task P3.1; this repository sets `controller` there.
   - `config/2` also adds the optional `escape_cost` (`map {CRITICAL, HIGH, MEDIUM, LOW}`, each an `int` with `min: 0`), unset by default (no `DEFAULTS` entry). When the map is present all four severities are required, and an unknown key is refused (OQ-16). Its reader is block 6 Task 6E.3 (`loopstats`), which only reads it (Q-B6plan-3 (a)).
   - `config/2` also adds the optional `ledger` (`map {merged_fields_from_pr: int min 1}`; owner Q-docs3-3 (a)), default `{merged_fields_from_pr: 1}`: a `MERGED` ledger line whose `pr` is at least this value must carry `stream` and `block` (Task P1.2's `ledger_errors`). The default 1 requires them on every line; this repository sets 4, since its PRs #1-#3 merged before the fields existed. An unknown key, a non-`int`, a `bool` or a value below 1 is refused by `config.load` (fail closed, OQ-16).
+  - `config/2` also adds the optional `reviews` (`map {small: map {max_lines: int min 1, max_files: int min 1, excluded: list of glob}}`, every key optional; owner answers Q-COST-1, Q-COST-2 (a)): the thresholds of spec §10's small re-review. Its reader is Task 2c.3 (`dispatch.small_review_errors`). In the five-part form (PC-D30a):
+    - Invariant: `config.load` returns `reviews.small` with all three keys, each absent key taking its default (`max_lines` 150, `max_files` 4, `excluded` the list below), and refuses (fail closed, OQ-16) a value that is not of its type and minimum or a key not declared.
+    - Default `excluded` (`fnmatch.fnmatchcase` globs, where `*` crosses `/`): `gates/lib/*` (the library, git operations in `gitinfo.py` included), `gates/hook.py`, `gates/hooks/*`, `hooks/*`, `gates/tools/githooks.py` (hooks and their installer), `gates/gate_dispatch.py` (dispatch), `gates/__main__.py`, `gates/producers.py`, `gates/run_all.py` (registry), `gates/schemas/*` (schemas). These are the framework's own paths; a target repository sets its own list.
+    - Callers and inputs: `dispatch.small_review_errors` (Task 2c.3) reads `cfg["reviews"]["small"]` from `config.load(root)` at the dispatch's `--root`; no other reader.
+    - Must-accept corpus: `reviews` absent (the defaults); `{small: {max_lines: 150, max_files: 4}}` (default `excluded`); `{small: {excluded: []}}` (nothing excluded); this repository's config, which sets no `reviews` (the defaults hold).
+    - Must-refuse examples: `max_lines: 0`, `-1`, `True`, `"150"`; `max_files: 0`; `excluded: "gates/lib/*"` (not a list); `excluded: [""]`; `reviews: {small: {x: 1}}`; `reviews: {large: {}}`; `reviews: []`.
+    - Error ids: `config.load` raises `GateError` naming the dotted key (`reviews.small.max_lines: ...`), reported by every gate as `<gate>.input` and by `gate_schema` as `schema.config`.
   - `MIGRATIONS[("config", 1)]` sets `schema: config/2` and nothing else.
   - `config.load` accepts only `config/<current>` and refuses the older tag. It names `run /strict-delivery:upgrade`, as `gate_schema` does.
 
@@ -1503,6 +1561,7 @@ Runs in sub-block 2c, after 2b's pull request has merged (stream breakdown). It 
 - `escape_cost`: absent (unset); all four `0`; all four set; one severity missing; an unknown key (`INFO`); values `-1`, `True`, `"2"`; not a mapping.
 - `ledger` (Q-docs3-3 (a)): absent (default `merged_fields_from_pr` 1); `{merged_fields_from_pr: 1}`; `{merged_fields_from_pr: 4}` (this repository); `0`, `-1`, `True`, `"4"`, `4.0` (each refused, fail closed); an unknown key; not a mapping.
 - This repository's config migrated, with `ledger.merged_fields_from_pr: 4`.
+- `reviews` (Q-COST-1, Q-COST-2 (a)): absent; `{}`; `{small: {}}`; each of `max_lines`, `max_files`, `excluded` alone (the other two default); every must-accept and must-refuse value above; `excluded` holding a glob with `**` (as `*`).
 
 - [ ] **Step 1: Write the failing tests:**
   ```python
@@ -1524,6 +1583,8 @@ Runs in sub-block 2c, after 2b's pull request has merged (stream breakdown). It 
       assert config.load(root)["ledger"]["merged_fields_from_pr"] == 1
   def test_this_repo_config_is_current():
       assert "PASS schema.config" in out
+  def test_reviews_small_defaults_and_checked():   # Q-COST-1, Q-COST-2 (a); subTests per value
+      assert config.load(root)["reviews"]["small"] == {"max_lines": 150, "max_files": 4, "excluded": DEFAULT_EXCLUDED}
   ```
 - [ ] **Step 2: Run the test command; expect FAIL.**
 - [ ] **Step 3: Implement**, and migrate this repository's `.strict-delivery/config.yml` with `migrations.migrate` (a config file, not a global record, so the implementer writes it).
@@ -1536,13 +1597,13 @@ Starts only after block B1 merges into `main` and A updates from `main`.
 
 **Files:**
 - Create: `gates/lib/dispatch.py`, `gates/gate_dispatch.py`
-- Modify: `gates/__main__.py` (`GATES["dispatch"]`), `tests/test_playbook_drift.py` (the `MIN_TIERS` drift test; see Task 2a.1, "Drift tests")
-- Test: `tests/test_dispatch_lib.py`, `tests/test_gate_dispatch.py`, `tests/test_playbook_drift.py`
+- Modify: `gates/__main__.py` (`GATES["dispatch"]`), `tests/test_playbook_drift.py` (the `MIN_TIERS` drift test; see Task 2a.1, "Drift tests"), `gates/lib/gitinfo.py` (additive: `fix_diff`, for the small re-review; order rule O1 holds, since A is its only writer after PR-D)
+- Test: `tests/test_dispatch_lib.py`, `tests/test_gate_dispatch.py`, `tests/test_playbook_drift.py`, `tests/test_gitinfo.py`
 
-**Owner answers applied:** DB-1, DB-2, Q-H1, Q-H2, Q-H3, Q-H4, Q-H5 (a); stream rules "Cross-stream order"; Q-B2plan-16, Q-B2plan-17, Q-B2plan-18, Q-B2plan-19, Q-B2plan-22, Q-B2plan-23.
+**Owner answers applied:** DB-1, DB-2, Q-H1, Q-H2, Q-H3, Q-H4, Q-H5 (a); stream rules "Cross-stream order"; Q-B2plan-16, Q-B2plan-17, Q-B2plan-18, Q-B2plan-19, Q-B2plan-22, Q-B2plan-23; Q-COST-1, Q-COST-2 (a), Q-small-1 (a), Q-small-2 (a) (the small re-review, 2026-11-02).
 
 **Interfaces:**
-- Consumes: Task B1.1's prompt-block format; `config.load` (`models.tiers`, `top_tier_roles`, `limits`); `result.*`; and, under Q-B2plan-19 (a), `decisions.in_force` and `claims.load/stale_errors`.
+- Consumes: Task B1.1's prompt-block format; `config.load` (`models.tiers`, `top_tier_roles`, `limits`, `reviews.small`); `result.*`; and, under Q-B2plan-19 (a), `decisions.in_force` and `claims.load/stale_errors`; for the small re-review, `store.Store` (findings and decisions), `findings.validate`, `gitinfo.commit_exists`, and `gitinfo.fix_diff` (added here).
 - Produces:
   - `dispatch.HEADINGS: tuple`: the spec §10 headings, in order. The budget heading is matched as `## Budget: tokens=<n> minutes=<n>`, where `n` is a positive decimal integer with no leading zero.
   - `dispatch.ROLES: tuple`: the spec §10 roles in spec order, `program_controller` kept (Q-H1). Plus the project roles Q-B2plan-16 admits.
@@ -1564,6 +1625,16 @@ Starts only after block B1 merges into `main` and A updates from `main`.
   - `block_errors(body: str, role: str, prompts_dir: str) -> list` (Q-B2plan-18 (a)): the body equals `"\n" + <file> + "\n"`.
   - `tier_of(model: str, cfg: dict) -> Optional[int]` (Q-B2plan-17 (a)). A model named by two tiers raises `ValueError`, reported as `FAIL dispatch.tier`.
   - **Top tier when `tier4` is unset** (owner Q-B2plan-21, amending Q-B2plan-17 (a)): a `top_tier_roles` role is checked against the tier named by `models.top_tier_fallback`, which defaults to `tier3`; a project raises the top tier by setting `tier4`. `top_tier_fallback` naming a tier that is unset or not `tier1`-`tier4` fails `dispatch.tier`. Input rows: `tier4` unset with fallback default; fallback set to `tier2`; fallback naming `tier9`; `tier4` set (fallback ignored).
+  - **Small re-review** (spec §10; owner answers Q-COST-1, Q-COST-2 (a), Q-small-1 (a)). `SMALL_REVIEW_ROLES: tuple = ("task_reviewer",)`. A `task_reviewer` dispatch whose tool model resolves to tier2 (one below its minimum) passes `dispatch.tier` only when `small_review_errors` is empty; every other role, and `task_reviewer` at tier1, keeps `MIN_TIERS` unchanged.
+    - The dispatch's own line (the plan's choice of form, design §17): in `## Task`, exactly one line `re-review: plan=<slug> task=<task id> round=<n> fixes=<base sha>..<head sha>`, `<slug>` matching `[a-z0-9][a-z0-9-]*`, `<n>` the number of the review being dispatched (a decimal integer, no leading zero; the first review is 1, the re-review after fix round `f` is `f + 1`), each sha 7-40 lowercase hex.
+    - `gitinfo.fix_diff(root: str, base: str, head: str) -> list` of `(path, changed)` from `git diff --numstat -z <base> <head>`, where `changed` is added plus deleted lines and `None` for a binary file; it raises `GateError` when either sha names no commit or `base` is not an ancestor of `head` (`git merge-base --is-ancestor`).
+    - `small_review_errors(sections: dict, root: str, cfg: dict) -> list` of reasons, each led by its condition number. In the five-part form (PC-D30a):
+      - Invariant: a tier2 `task_reviewer` dispatch passes only when every condition of spec §10 whose input exists holds: (c1) its `## Task` carries one well-formed `re-review:` line with `round` at least 2; (c2) `fix_diff` over its `fixes` range has at most `reviews.small.max_lines` changed lines in total, at most `reviews.small.max_files` files, and no binary file; (c3) no path of that diff matches a `reviews.small.excluded` glob (`fnmatch.fnmatchcase`); (c4) every finding id in `## Findings` names a finding record whose `severity` is `LOW` or `MEDIUM`, and no decision id in the prompt names an open decision record; (c9) `round` is at most 5 (the re-review after fix round 5, `round=6`, always runs at the reviewer tier). Conditions 5-8 are not computed here: (c5) has no recorded input (no finding field records "caused by the fix", plan section Programs block, "Owner Q-ES"), so the controller checks it by hand from the previous review report; (c6)-(c8) come from `loopstats` (Task 6E.3) through request Rq-6-5 (owner answer Q-small-2 (a)); until Rq-6-5 is on `main`, the controller checks (c6) by hand from the recorded `dimension` fields, and from review 3 on (c7) and (c8) from the `loopstats` output.
+      - Callers and inputs: `gate_dispatch.check` only, for a `task_reviewer` dispatch at tier2. `sections` is `parse(prompt)`'s (the dispatch's own lines: `## Task` for c1-c3 and c9, `## Findings` and the whole prompt for c4); `root` is `--root`; `cfg` is `config.load(root)` (`reviews.small`, Task 2c.2); finding and decision records come from `Store(root, "finding", cfg)` and `Store(root, "decision", cfg)`; the diff from `gitinfo.fix_diff` at `root`. The caller (block 3's PreToolUse Agent hook) supplies nothing more.
+      - Must-accept corpus: the brief's inputs, as fixtures: a re-review (`round=2`) whose diff is 150 changed lines in 4 files outside every excluded glob, with LOW and MEDIUM findings and no open decision named; the same at `round=5`; spec §10's rule text (section 10, "Small re-review").
+      - Must-refuse examples: 151 changed lines; 5 files; a diff touching `gates/lib/x.py`; a binary file; `round=1`; `round=6`; no `re-review:` line; two `re-review:` lines; `fixes=<head>..<base>` (base not an ancestor); a sha naming no commit; a HIGH finding; a finding id with no record; an open decision id in `## Brief`.
+      - Error ids: the line `dispatch.small-review`, printed only for a `task_reviewer` dispatch at tier2, `PASS` or `FAIL` with every failing reason joined by `; `: `c1 no re-review line in ## Task`, `c1 re-review line malformed: <text>`, `c1 round <n> is a first review`, `c2 <n> changed lines exceed reviews.small.max_lines <m>`, `c2 <n> files exceed reviews.small.max_files <m>`, `c2 binary file <path>`, `c2 fixes range <a>..<b>: <reason>`, `c3 <path> matches excluded <glob>`, `c4 finding <id> has severity <s>`, `c4 finding <id> has no record`, `c4 decision <id> is open`, `c9 round <n>: the re-review after fix round 5 runs at the reviewer tier`; `dispatch.tier` then fails with `task_reviewer at tier2 needs a passing dispatch.small-review`.
+    - Escalation (spec §10: a tier2 re-review that finds a defect, needs a decision or is uncertain escalates to the reviewer tier) is the controller's judgment on the report; no gate reads it.
   - `limits_of(cfg: dict, env: Mapping[str, str]) -> tuple` of `(max_depth, max_concurrent)` (F-B2p2-3: fails closed when a variable is unset).
     - **The Claude Code value.**
       - Depth is `N + 1` when `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` is set to `N`, else `CLAUDE_DEFAULT_DEPTH = 3`.
@@ -1594,6 +1665,7 @@ Starts only after block B1 merges into `main` and A updates from `main`.
       - `dispatch.children`: FAIL when the cap of Q-B2plan-23 is set and `live_children + 1` exceeds it (Q-H2);
       - `dispatch.model`: the tool's `model` equals the `## Model` body's single line; an absent tool model fails (spec §10);
       - `dispatch.tier`;
+      - `dispatch.small-review`: only for a `task_reviewer` dispatch at tier2 (the small re-review above);
       - `dispatch.top-tier`;
       - `dispatch.block`;
       - under Q-B2plan-19 (a): `dispatch.claims`, `dispatch.decisions`, and one `PASS dispatch.in-force.<id>` per in-force decision whose `applies_to` matches a path named in `## Brief`.
@@ -1609,7 +1681,7 @@ Starts only after block B1 merges into `main` and A updates from `main`.
     - `dispatcher` and `program_live` supplied.
   - The current dispatches use a bare `## Budget`, no `## Task`, prose roles and edited strict blocks, so they fail.
   - Final reviewers, final verifiers and investigators map onto their spec roles unchanged.
-  - Plan writers, drafting agents and plan reviewers are not mapped onto `implementer` or `task_reviewer`. Those blocks override every other instruction and impose TDD, mutation transcripts and commits (Task B1.1's `implementer.md`), and the reviewer block reviews task code. A draft-only Brief cannot limit them. Q-B2plan-16 decides the roles these dispatches use.
+  - Plan writers, drafting agents and plan reviewers are not mapped onto `implementer` or `task_reviewer`. Those blocks override every other instruction and impose TDD, mutation transcripts and commits (Task B1.1's `implementer.md`), and the reviewer block reviews task code. A draft-only Brief cannot limit them. Q-B2plan-16 decides the roles these dispatches use; their tiers are spec §10's (owner answer Q-COST-1): drafting agents tier2, plan writers and plan reviewers tier3.
 
 **Input-domain dimensions:**
 - Input file: missing; a directory; invalid JSON; a list; `prompt` absent or non-str.
@@ -1638,6 +1710,7 @@ Starts only after block B1 merges into `main` and A updates from `main`.
 - Strict block: byte-equal; a trailing space; a missing final empty line; CRLF; another role's block; the file missing.
 - Limits: config only; env only; both; neither (Q-B2plan-22).
 - Config: missing.
+- Small re-review (Q-COST-1, Q-COST-2 (a), Q-small-1 (a)): role `task_reviewer` at tier2 (checked), tier3 (no line), tier1 (`dispatch.tier` fails, no line); `final_reviewer` and every other role at tier2 (`dispatch.tier` fails, no line); changed lines 149, 150, 151; files 4, 5; a binary file; a renamed file (counted once); a path matching each default `excluded` glob, and `gates/libx.py` (not `gates/lib/*`: passes); `excluded: []`; `round` 1, 2, 5, 6, `02`, absent; the `re-review:` line absent, twice, outside `## Task`, with an unknown key, with `fixes` reversed, with a sha of no commit, with a 6-hex sha; `## Findings` empty, with LOW, MEDIUM, HIGH, CRITICAL, INFO, an unknown id; a decision id in the prompt that is open, answered, unknown.
 
 - [ ] **Step 1: Write the failing tests** (fixture prompt files in temp directories; B's paths are never read except by the drift test):
   ```python
@@ -1690,6 +1763,15 @@ Starts only after block B1 merges into `main` and A updates from `main`.
       assert "FAIL dispatch.top-tier" in out
   def test_prompts_never_read_from_root():
       assert "PASS dispatch.block" in out
+  def test_small_re_review_boundaries():       # Q-COST-1; subTest per row: 150 lines in 4 files passes, 151 lines, 5 files, gates/lib/ fail
+      assert ("PASS dispatch.small-review" in out) == expected and ("PASS dispatch.tier" in out) == expected
+  def test_small_re_review_only_task_reviewer():   # Q-small-1 (a)
+      assert "FAIL dispatch.tier" in final_reviewer_tier2_out and "dispatch.small-review" not in final_reviewer_tier2_out
+  def test_round_six_always_reviewer_tier():   # spec §10: the re-review after fix round 5
+      assert "FAIL dispatch.small-review" in out and "c9 round 6" in out
+  # test_gitinfo.py
+  def test_fix_diff_numstat_and_binary():
+      assert fix_diff(root, a, b) == [("x.py", 3), ("img.bin", None)]
   # test_playbook_drift.py
   def test_min_tiers_match_roles_md():         # skipTest only when playbook/roles.md is absent (Task 2a.1, Drift tests)
       assert {r: "tier%d" % t for r, t in MIN_TIERS.items()} == tiers_column(read("playbook/roles.md"))
@@ -1739,7 +1821,7 @@ Owner answers (2026-11-02): every question of the programs batch was answered (a
 - **Q-16 (a) (binding, 2026-11-01):** block 3's hook refuses any agent Edit or Write under `paths.decisions`; only the `decisions` tool writes there, and it refuses answers from agents (cross-block notes; spec edit SE-19).
 - **Owner Q-ES (2026-11-01):** the optional finding fields `review_round`, `caused_by_change` and `dimension` (Task 1b.3 fix round) and the Block 6 `loopstats` tool with optional `escape_cost`. Tasks P3.2 and P3.3 read findings only for `status`, `resolved_by` and `owner`, and pass the other fields through untouched; nothing here writes or checks the Q-ES fields.
 
-**Interfaces consumed from block 2 (the approved draft, by exact name):** `migrations.MIGRATIONS/migrate/current_version`; `config.load` with `config/2` `limits.max_children/max_depth/max_concurrent`; `run_all.PROFILE_GATES/BASE_GATES/check/main`; `githook pre-commit|pre-push` and `githooks install|status`; `gitinfo.unstaged_paths/hooks_dir/blob_id`; `claims.load/slug/stale_errors/base_errors`, `ClaimFile`; `dispatch.HEADINGS/ROLES/CONTROLLER_ROLES/MIN_TIERS/DISPATCHERS/LEVELS_BELOW/depth_ok/parse/role_of/block_errors/tier_of/limits_of`; `gate_dispatch.check` with its input object (`prompt`, `subagent_type`, `model`, `dispatcher {id, depth, live_children, live_total}`, `program_live`) and its lines `dispatch.input|fork|grammar|role|dispatcher|depth|concurrency|children|model|tier|top-tier|block|claims|decisions|in-force.<id>`. From block 1: `schema.*`, `store.Record/store_errors`, `ids.mint/id_problem/utc_today`, `decisions.validate/is_resolved/in_force/landed_errors/find`, `findings.may_delete/is_resolved/RESOLVED`, `gitinfo.toplevel/head_sha/commit_exists/show/ls_tree/merge_base/tracked_files/user_email`, `result.Result/GateError/gate_args/run_check/run_gate`, `decisions_cli.main`, `index.regenerate`, `helpers.make_repo/commit_all/write_record/GitIsolatedTestCase`.
+**Interfaces consumed from block 2 (the approved draft, by exact name):** `migrations.MIGRATIONS/migrate/current_version`; `config.load` with `config/2` `limits.max_children/max_depth/max_concurrent`; `run_all.PROFILE_GATES/BASE_GATES/check/main`; `githook pre-commit|pre-push` and `githooks install|status`; `gitinfo.unstaged_paths/hooks_dir/blob_id`; `claims.load/slug/stale_errors/base_errors`, `ClaimFile`; `dispatch.HEADINGS/ROLES/CONTROLLER_ROLES/MIN_TIERS/DISPATCHERS/LEVELS_BELOW/SMALL_REVIEW_ROLES/depth_ok/parse/role_of/block_errors/tier_of/limits_of/small_review_errors`; `gitinfo.fix_diff`; `gate_dispatch.check` with its input object (`prompt`, `subagent_type`, `model`, `dispatcher {id, depth, live_children, live_total}`, `program_live`) and its lines `dispatch.input|fork|grammar|role|dispatcher|depth|concurrency|children|model|tier|small-review|top-tier|block|claims|decisions|in-force.<id>`; `config/2` `reviews.small`. From block 1: `schema.*`, `store.Record/store_errors`, `ids.mint/id_problem/utc_today`, `decisions.validate/is_resolved/in_force/landed_errors/find`, `findings.may_delete/is_resolved/RESOLVED`, `gitinfo.toplevel/head_sha/commit_exists/show/ls_tree/merge_base/tracked_files/user_email`, `result.Result/GateError/gate_args/run_check/run_gate`, `decisions_cli.main`, `index.regenerate`, `helpers.make_repo/commit_all/write_record/GitIsolatedTestCase`.
 
 **Controller rulings (spec settles each; ledgered in this form in the sub-block named, at most five per sub-block):**
 - (P1) Controller ruling: `gate_checkpoint` and (P3) `gate_cleanup` are not in `run_all`'s lists; the checkpoint step runs `check checkpoint --plan <plan>`, and the cleanup change (Q-Pplan-9) runs `check cleanup` -- both gates need the plan or program they judge, which a commit does not name, and the spec places them at a checkpoint and after a merge -- cost if wrong: one `PROFILE_GATES` edit and a plan argument source -- spec §8 "clean worktree at every checkpoint", §9 "`gate_cleanup` (after a merge and at a program's close ...)".
@@ -1842,14 +1924,14 @@ Owner answers (2026-11-02): every question of the programs batch was answered (a
 **Owner answers applied:** OQ-16; Q-Pplan-1; Process for this plan, "Checkpoint after every task" (the `CHECKPOINT` line, the resume line, the spec §9 field list); stream rules ("Request:" and `UPDATE` lines).
 
 **Interfaces:**
-- Consumes: `schema.load_schema/validate_front_matter/validate_markdown/SCHEMAS_DIR` (Task P1.1), `ids.id_problem`, `dispatch.ROLES` (block 2), `config.load` (with `ledger.merged_fields_from_pr`, Task 2c.2).
+- Consumes: `schema.load_schema/validate_front_matter/validate_markdown/SCHEMAS_DIR` (Task P1.1), `ids.id_problem`, `dispatch.ROLES` (block 2), `decisions.open_shape_errors` (Task 2a.1; U-q2), `config.load` (with `ledger.merged_fields_from_pr`, Task 2c.2).
 - Produces:
   - `gates/schemas/handoff.yml` (`handoff/1`, `format: front-matter`, `files: [{dir: plan_state, glob: "*/handoff.md"}]`). Fields, the spec §9 list plus what continuation and the upward path need (names are the plan's choice, I7):
     - `schema`; `plan` (`str`); `spec` (`list` of `str`, `min: 1`); `branch` (`str`); `head` (`sha`); `base` (`sha`); `ledger` (`str`); `resume` (`str`); `block` (`str`); `next_task` (`str`);
     - `findings_in_flight` (`list` of `id`, `id_kind: finding`); `open_decisions` (`list` of `id`, `id_kind: decision`); `rulings` (`int`, `min: 0`, rulings used in this block); `grant` (`str`, `nullable`: the PR approval awaited or given, `pr=<n> head=<40 hex>`; under Q-15 (a) approvals are not decision records); `live_subagents` (`list` of `str`);
     - `role` (`str`); `budget` (`map {tokens: int min 1, minutes: int min 1}`);
     - `program`, `stream` (`str`, `required: false`);
-    - `questions` (`list`; items `map {qid: str, class: str, question: str, effect: enum [lasting, one-off], options: list min 2 of map {label: str, cost: str}}`). Programs design §4.3: "A blocked agent writes its question (options and cost) into its handoff".
+    - `questions` (`list`; items `map {qid: str, class: str, question: str, context: str, why_owner: str, blocks: str, effect: enum [lasting, one-off], options: list min 3 of map {label: str, effect: str, cost: str, recommended: bool (required: false), results: list min 1 of map {class: str, result: str} (required: false)}}`). Programs design §4.3: a blocked agent writes its question, in the owner-question shape of main spec §7.1, into its handoff (owner answers SE-Qfmt-1, U-q2). A handoff question is a pending, so open, question: under Q-Qfmt-1 (a) its option minimum is three, the open-record minimum, and `handoff_errors` adds `decisions.open_shape_errors` (Task 2a.1) for each question, as `questions.<qid>: <reason>`.
   - `gates/schemas/ledger.yml` (`ledger/1`, markdown, `first_line: "<!-- schema: ledger/1 -->"`, `files: [{dir: plan_state, glob: "*/ledger.md"}]`, `lines`), patterns per Q-Pplan-1 (a):
     - `CHECKPOINT`: `CHECKPOINT <block> <task> head=<7-40 lowercase hex> tests=<n>/<n> gates=<PASS|n/a> next=<task>`, each `<...>` one token with no space;
     - `Ruling`: `Ruling: <what> -- <why> -- <cost if wrong> -- <spec cite>`, exactly three ` -- ` separators, each part non-empty (spec §7.1);
@@ -1884,9 +1966,11 @@ Owner answers (2026-11-02): every question of the programs batch was answered (a
       - Must-accept corpus:
         - this section's `MERGED` examples above: `a` `1c`, `a` `2b`, `a` `P3`, `b` `B2`, `c` `C2`, `d` `2a` (this plan's tables), and `residual` `R2`, `init4` `4e` (`streams.yml` ids, Part II of `.strict-delivery/state/plans/2026-10-31-strict-delivery-framework/breakdown.md` section 6);
         - `stream=residual block=R1|R2|R3` (Stream `residual`, its intro and the R1, R2 and R3 block ends), whose block headings are in the plan the line's ledger belongs to;
+        - a program stream's own plan (a fixture whose text holds `## Block 3a: ...`) with a line `stream=runtime block=3a` and `program_ids` holding `runtime`;
         - this repository's ledger lines for PRs #1-#3, which lack the pair below the threshold 4 (their form errors are U-r2, Task P1.3);
         - after `program create --plan 2026-10-31-strict-delivery-framework`, this plan's own `stream=a|b|c|d` lines, which pass through the tables.
-      - Must-refuse examples: `stream=x`; `block=sb2`; PR 4 with no pair, or with one field only, at threshold 4; a PR twice; a second `final=yes`; `stream=residual` in a plain plan with no program; `stream=a` in a program stream's plan (no table, and `a` is not in `streams.yml`).
+      - A program stream's plan (Work C, 2026-11-02; a consequence of `block_ids` and Q-docs4-2 (a), stated so no reader infers otherwise): its `MERGED` line's `block=` must be the id of a block heading in that stream plan's own text, since `plan_text` is the plan the handoff names (Task P1.3's `checkpoint.handoff` and `checkpoint.ledger`); a block heading of the program plan or of another stream's plan does not count, even when that stream's id is in `program_ids`.
+      - Must-refuse examples: `stream=x`; `block=sb2`; in the program stream plan fixture above, `stream=runtime block=3b` (`3b`'s heading is in another stream's plan) and `stream=residual block=R2` (no `### Block R2` in that plan, though `residual` is in `program_ids`); PR 4 with no pair, or with one field only, at threshold 4; a PR twice; a second `final=yes`; `stream=residual` in a plain plan with no program; `stream=a` in a program stream's plan (no table, and `a` is not in `streams.yml`).
       - Known hole (owner answer Q-docs4-2 (a)): a program plan's line written after program start that names a table stream (`stream=a`) passes. `held_events` gives it no event, because `a` names no program stream, so the window it was meant to close stays open, and the next owner's commit fails `streams.owned` in `gate_streams` (Tasks P2.3, P3.1).
       - Error ids (reasons under `checkpoint.ledger`): `pr <p> has no stream and block`, `pr <n> recorded twice`, `final=yes after a final line`, `unknown stream <s>`, `block <b> has no block heading`; `'MERGED' line does not match` (schema).
   - No module declares `handoff` or `ledger` yet, so `gate_schema` does not check these files (Appendix A).
@@ -1897,10 +1981,11 @@ Owner answers (2026-11-02): every question of the programs batch was answered (a
 - `plan` outside `paths.plans`, not `.md`, `..`; `ledger` another plan's.
 - `ledger` workspace (owner answer U-w1): the plan's own folder (passes, with and without `plan_text`); `<slug>-b/ledger.md` with `b` in the plan's tables (passes); `<slug>-x/ledger.md` with `x` in no table (refused); `<slug>-b/ledger.md` with no `plan_text` given (refused, fail closed); `<slug>-B/` and `<slug>-/` (refused); this repository's handoff (passes).
 - `role` each `ROLES` id and an unknown one; `program` without `stream`.
-- `questions`: empty; one option; repeated `qid`; `qid` with `/`; `class` outside `owner_only`; `effect` other.
+- `questions`: empty; one option; two options (refused: a pending question is open, U-q2); three with the first recommended (passes); zero or two recommended; the recommended second; an option without `effect`; `context` of four lines or with no `path:line` cite; `why_owner` or `blocks` missing; repeated `qid`; `qid` with `/`; `class` outside `owner_only`; `effect` other.
 - Ledger lines: each keyword with a conforming line, a trailing word, a missing field, `gates=FAIL`, `tests=5/4`, uppercase hex, a 6-hex sha; `Ruling:` with two and with four separators, an empty part; `Ruling (x):` (refused under Q-Pplan-1 (a)); `Request:` with another prefix; a keyword mid-line; the first line missing.
 - `MERGED` lines: conforming host and chat forms; short sha; `final=maybe`; `approval=other`; `chat` with empty `words`; `chat` without `pr=` or `head=`; words holding `=`, quotes, non-ASCII; `by=` instead of `merged_by=`; `at` without `Z`; one PR twice; two `final=yes` lines; `stream=`/`block=` present and absent; with `ledger.merged_fields_from_pr` absent (default 1: both absent on pr 1 fails), 1, and 4 (both absent on pr 1, 2 and 3 pass, on pr 4 fail `line <n>: pr 4 has no stream and block`); only one of the two present at or above the threshold (fails); `plan_text` absent (no stream or block check) and given; an unknown stream; a block with no heading (`sb2` fails, `B2` passes, `2a` passes); two lines for one block.
 - `plan_stream_ids` (Q-docs3-2 (a)): a `| Stream | Owns |` table with rows `` `cfg4` `` and `A` (gives `cfg4`, `a`); an indented table whose header cell reads `Owns (exact paths; ...)` (counted); a table with another header (`| Stream | Sub-block, tasks |`, not counted); no table (empty set: `stream=a` is unknown); this plan's text (contains `a`, `b`, `c`, `d`, not `sb2`).
+- `ledger_errors` block ids in a program stream's plan (Work C): `block=3a` with `## Block 3a:` in the plan text (passes); `block=3b` whose heading is only in another plan (fails `block 3b has no block heading`); `block=R2` with `residual` in `program_ids` and no `R2` heading (fails).
 - `ledger_errors` stream ids (Q-docs4-2 (a), PC1 rows): this plan's text with `program_ids` from Part II (`residual`, `init4`, `context`, `docs` pass; `a`, `b`, `c`, `d` still pass through the tables; `x` fails); a program stream's plan with no table and `program_ids` from Part II (`residual` passes; `a` fails); `program_ids` empty (a plain plan: the tables alone).
 - The must-accept corpus of `ledger_errors` above, each line as a fixture under its plan kind.
 - `block_ids`: `## Block 2a:` (`2a`); `### Block B2:` inside `## Stream B` (`B2`) and outside a `## Stream` section (not counted); `## Stream \`runtime\`, sub-block 3a (` (`3a`); `### Block 3 end (` (not counted: `end` follows the id).
@@ -1918,6 +2003,8 @@ Owner answers (2026-11-02): every question of the programs batch was answered (a
       assert any(e.startswith("stream:") for e in handoff_errors({**ROW, "program": "20261101-x"}, cfg))
   def test_question_class_must_be_owner_only():
       assert any("class" in e for e in handoff_errors({**ROW, "questions": [{**Q1, "class": "chat"}]}, cfg))
+  def test_pending_question_has_owner_question_shape():   # U-q2, Q-Qfmt-1 (a); subTest per row above
+      assert any(e.startswith("questions.q1:") for e in handoff_errors({**ROW, "questions": [{**Q1, "options": [Q1["options"][1], Q1["options"][0], Q1["options"][2]]}]}, cfg))
   def test_checkpoint_line_forms():            # subTests per form above
       assert bool(errs(LEDGER_HEAD + line)) == expected_bad
   def test_ruling_needs_four_parts():
@@ -1931,6 +2018,9 @@ Owner answers (2026-11-02): every question of the programs batch was answered (a
   def test_merged_stream_ids_union_program_ids():   # Q-docs4-2 (a); subTest per plan kind and corpus line
       assert ledger_errors(LEDGER_HEAD + merged(pr=5, stream="residual", block="R2") + merged(pr=6, stream="a", block="P3"), cfg, PLAN_TEXT, PART_II_IDS) == []
       assert "line 2: unknown stream a" in ledger_errors(LEDGER_HEAD + merged(pr=5, stream="a", block="R2"), cfg, STREAM_PLAN_TEXT, PART_II_IDS)
+  def test_stream_plan_block_must_be_its_own_heading():   # Work C; STREAM_PLAN_TEXT holds "## Block 3a: x" only
+      assert ledger_errors(LEDGER_HEAD + merged(pr=5, stream="runtime", block="3a"), cfg, STREAM_PLAN_TEXT, PART_II_IDS) == []
+      assert "line 2: block 3b has no block heading" in ledger_errors(LEDGER_HEAD + merged(pr=5, stream="runtime", block="3b"), cfg, STREAM_PLAN_TEXT, PART_II_IDS)
   def test_handoff_side_stream_ledger():   # U-w1; subTest per row
       assert handoff_errors({**ROW, "ledger": SLUG_DIR + "-b/ledger.md"}, cfg, PLAN_TEXT) == []
       assert any(e.startswith("ledger:") for e in handoff_errors({**ROW, "ledger": SLUG_DIR + "-b/ledger.md"}, cfg))
@@ -1963,7 +2053,7 @@ Owner answers (2026-11-02): every question of the programs batch was answered (a
   - `gitinfo.current_branch(root: str) -> Optional[str]`: `git symbolic-ref --quiet --short HEAD`; `None` when HEAD is detached.
   - `gitinfo.dirty_paths(root: str) -> list`: `git status --porcelain=v1 -z --untracked-files=all --ignored=no` paths of the worktree at `root` only, with `GIT_INDEX_FILE` inherited as every gitinfo call. A path in another linked worktree is never listed.
   - `gitinfo.is_ancestor(root: str, a: str, b: str) -> bool`: `git merge-base --is-ancestor`; exit 1 is `False`; any other failure raises `GateError`.
-  - `gate_checkpoint`: `PRODUCES = ("handoff", "ledger")`, or `()` while stream B or C is live under Q-Pplan-2 (a) (the gate then validates only the plan it is run for). Stream D is never live here: block 2b starts after PR-D (Block 2, "Order"), so its workspace is already on `main` at P1.3. The deferred declaration is scheduled: from P1.3's checkpoint, every A checkpoint writes the prose ledger line `Open: handoff/ledger producer declaration waits for B and C to merge` (prose, not a keyword line); the block-end step of the first programs sub-block (P1-P4) that ends after the last of B and C has merged into `main` makes the one-line `producers.py` commit with the migration of B's and C's workspaces (DS-3; D's is migrated in Step 5), runs `run_all`, and ledgers `Closed: handoff/ledger producer declared at <sha>`. If B or C is still live when P4 ends, the item carries into the program run and the first A block end after their merge makes it. `check(args: list) -> Result` (gate `checkpoint`), `main(argv=None) -> int`. Arguments `--root`, `--plan SLUG` (required; absent or not matching `[a-z0-9][a-z0-9-]*` fails `checkpoint.input`). Lines, each with one `PASS` when clean:
+  - `gate_checkpoint`: `PRODUCES = ("handoff", "ledger")`, or `()` while stream B or C is live under Q-Pplan-2 (a) (the gate then validates only the plan it is run for). Stream D is never live here: block 2b starts after PR-D (Block 2, "Order"), so its workspace is already on `main` at P1.3. Stream B is never live here either: block 2b starts after PR-B2 too (Block 2, "Order"; stream breakdown, E15b), so B's workspace is on `main` at P1.3 and Step 5 migrates it (controller ruling U-w3, 2026-11-02: the breakdown is the settled schedule). Only C can still be live: PR-C2 before 2b.1 is a note in the breakdown, not an edge. The deferred declaration is scheduled: from P1.3's checkpoint, while C is live, every A checkpoint writes the prose ledger line `Open: handoff/ledger producer declaration waits for C to merge` (prose, not a keyword line); the block-end step of the first programs sub-block (P1-P4) that ends after C has merged into `main` makes the one-line `producers.py` commit with the migration of C's workspace (DS-3; B's and D's are migrated in Step 5), runs `run_all`, and ledgers `Closed: handoff/ledger producer declared at <sha>`. If C is still live when P4 ends, the item carries into the program run and the first A block end after its merge makes it. If C has merged before P1.3, P1.3 declares both kinds itself and Step 5 migrates C's workspace too. `check(args: list) -> Result` (gate `checkpoint`), `main(argv=None) -> int`. Arguments `--root`, `--plan SLUG` (required; absent or not matching `[a-z0-9][a-z0-9-]*` fails `checkpoint.input`). Lines, each with one `PASS` when clean:
     - `checkpoint.handoff`: `<paths.plan_state>/<plan>/handoff.md` present, a regular file, valid against `handoff/1` and `handoff_errors(row, cfg, plan_text)`, where `plan_text` is the working-tree text of the file the handoff's `plan` names (F-docs4-1, U-w1). An absent plan file fails this line, naming the path. (spec §9: "the continuation handoff is present");
     - `checkpoint.ledger`: the ledger the handoff names is present and valid against `ledger/1` and `ledger_errors(text, cfg, plan_text)`, with the same `plan_text` (F-docs4-1: the stream and block checks run in production from here; Task P3.1 adds `program_ids`). It holds at least one `CHECKPOINT` line (spec §9: "the ledger carries the `CHECKPOINT` line");
     - `checkpoint.agree`: the last `CHECKPOINT` line's `block` equals the handoff's `block`, its `next` equals `next_task`, and its `head` and the handoff's `head` name the same commit;
@@ -2016,7 +2106,7 @@ Owner answers (2026-11-02): every question of the programs batch was answered (a
 - [ ] **Step 2: Run the test command; expect FAIL.**
 - [ ] **Step 3: Implement** `gate_checkpoint.py` and the three gitinfo functions.
 - [ ] **Step 4: Run the test command on both interpreters and `python3 -m gates run_all`; expect PASS.**
-- [ ] **Step 5: Migrate this repository's plan workspace (session controller).** The implementer stops before the commit with status DONE. The session controller rewrites `handoff.md` to `handoff/1` (every field; `role: controller`; the unknown key `in_progress_outside_plan` moves into the body) and gives `ledger.md` the first line `<!-- schema: ledger/1 -->`; keyword lines that do not conform are rewritten per Q-Pplan-1, keeping their text. Under Q-Pplan-2 (a), stream D's workspace (`...-framework-d/`, on `main` since PR-D) and, when it is on this branch (their last block merged, DS-3), stream B's or C's workspace are migrated the same way.
+- [ ] **Step 5: Migrate this repository's plan workspace (session controller).** The implementer stops before the commit with status DONE. The session controller rewrites `handoff.md` to `handoff/1` (every field; `role: controller`; the unknown key `in_progress_outside_plan` moves into the body) and gives `ledger.md` the first line `<!-- schema: ledger/1 -->`; keyword lines that do not conform are rewritten per Q-Pplan-1, keeping their text. Under Q-Pplan-2 (a), stream D's workspace (`...-framework-d/`, on `main` since PR-D), stream B's workspace (`...-framework-b/`, on `main` since PR-B2, before block 2b; U-w3) and, when it is on this branch (its last block merged, DS-3), stream C's workspace are migrated the same way.
   - Open finding U-r2, which this step settles; recorded 2026-11-02, not fixed now. Reproducer: `grep -n '^MERGED' .strict-delivery/state/plans/2026-10-31-strict-delivery-framework/ledger.md`. The working-copy `MERGED` lines for PRs #1-#3 do not match Task P1.2's form: `approval=` comes before `final=`, the chat `head=` has 7 hex where the form needs 40, and the PR #3 line has extra text before `words=`. "Keeping their text" conflicts with the form, because the owner's chat words named a 7-hex head. Class: ledger lines written before their keyword form existed, whose verbatim text cannot match it. This step states the rewrite rule, or keeps the lines as prose with a note, and its PC1 table lists the three lines. It then runs the suite on both interpreters, `run_all`, and, after the commit, `check checkpoint --plan 2026-10-31-strict-delivery-framework`; expects PASS.
 - [ ] **Step 6: Commit** `feat(gates): basic gate_checkpoint; handoff and ledger schemas checked`, then checkpoint with `gates=PASS`. **Block P1 end:** as block 1d.
 
@@ -2512,7 +2602,7 @@ Owner answers (2026-11-02): every question of the programs batch was answered (a
 - Modify: `gates/__main__.py` (`COMMANDS["questions"]`)
 - Test: `tests/test_questions_cli.py`
 
-**Owner answers applied:** Q-H5 (a); Q-Pplan-8; spec §7.1 (answers from the human only).
+**Owner answers applied:** Q-H5 (a); Q-Pplan-8; spec §7.1 (answers from the human only; the owner-question shape, SE-Qfmt-1, U-q2).
 
 **Interfaces:**
 - Consumes: `checkpoints.parse_handoff/handoff_errors/plan_slug`, `programs.load_program/branch_of/live_programs`, `decisions_cli.main` (`ask`), `store.Store("decision")`, `gitinfo.show/current_branch`, `config.load`.
@@ -2520,7 +2610,7 @@ Owner answers (2026-11-02): every question of the programs batch was answered (a
   - Sources, per Q-Pplan-8 (a): with `--program P`, the committed `handoff.md` at the tip of each stream branch `branch_of(P, s)`, at the path `<paths.plan_state>/<plan slug of s>/handoff.md`; with `--plan SLUG --ref REF`, that one handoff at `REF`. A missing branch or handoff is an error line and exit 1. Each handoff passes `parse_handoff` and `handoff_errors(row, cfg, plan_text)`, where `plan_text` is the text, at the same ref, of the file the handoff's `plan` names (`gitinfo.show`). So a side stream's `<slug>-<s>/` workspace given with `--plan` is accepted (owner answer U-w1).
   - The tag: a question `qid` of plan `x` is tied to its decision by the topic `q:<x>:<qid>` (a topic string; no schema change).
   - `list (--program P | --plan SLUG --ref REF)`: one line per question: `pending <x>:<qid> <stream or plan>: <question>` when no decision carries the tag; `asked <x>:<qid> -> <DEC id>` when an open one does; `answered <x>:<qid> -> <DEC id>` when an answered one does; withdrawn decisions are ignored. Exit 0.
-  - `ask (--program P | --plan SLUG --ref REF) --by WHO`: for each pending question, calls `decisions_cli.main(["ask", "--class", class, "--question", text, "--option", "label::cost", ..., "--effect", effect, "--topic", tag, "--by", WHO])`, so the session asks every new question as one batch, each a decision record (programs design §4.3: "The session batches the questions for the owner. Answers go down as decision records"). Prints `asked <x>:<qid> -> <id>` per question; a failing `ask` stops with exit 1 after reporting what was asked.
+  - `ask (--program P | --plan SLUG --ref REF) --by WHO`: for each pending question, calls `decisions_cli.main(["ask", "--class", class, "--question", text, "--context", context, "--why-owner", why_owner, "--blocks", blocks, "--option", "label::effect::cost", ... (each option, in order, at least three: the open-record minimum, owner answer Q-Qfmt-1 (a)), "--recommended", <the first option's label>, "--result", "label::class::result", ... (each option's `results`), "--effect", effect, "--topic", tag, "--by", WHO])` (Task 2c.1's question-shape flags; owner answers SE-Qfmt-1, U-q2), so the session asks every new question as one batch, each a decision record (programs design §4.3: "The session batches the questions for the owner. Answers go down as decision records"). Prints `asked <x>:<qid> -> <id>` per question; a failing `ask` stops with exit 1 after reporting what was asked.
   - Who runs it: the session acting as program controller (Q-H5 (a)), or a separate `program_controller` when one is used, with `--root` the integration worktree under Q-Pplan-11 (a), so the decision records it writes are program commits on `<program>/integration` (controller ruling on ownership); the human answers with `decisions decide` (spec §7.1). Relaying the answer down by `SendMessage` is prompt prose (Task P4.3).
 
 **Input-domain dimensions:**
@@ -2528,6 +2618,7 @@ Owner answers (2026-11-02): every question of the programs batch was answered (a
 - Tags: no decision; open; answered; withdrawn then re-asked; two decisions with one tag (error naming both).
 - `ask`: zero pending (exit 0, nothing asked); two pending; `decisions ask` refusing one (an unknown class); `--by` missing.
 - Question text holding newlines, `::`, non-ASCII.
+- Question shape (U-q2): a handoff question with three options, the first recommended (asked, and `decisions batch` then prints it); with `results` on one option; a question that `decisions ask` refuses for its shape (exit 1 after reporting what was asked).
 
 - [ ] **Step 1: Write the failing tests:**
   ```python
@@ -3798,7 +3889,7 @@ Starts when block 3's Task 3d.1 (`gates/lib/plugin.py`) is on `main` and `cfg4` 
 **Owner answers applied:** spec §10 ("projects may add roles with their own prompt block"); Q-B2plan-16 (a), Q-B2plan-18 (a), Q-H4; Q-B4plan-6 (a).
 
 **Interfaces:**
-- Consumes: `dispatch.ROLES/CONTROLLER_ROLES/MIN_TIERS/DISPATCHERS/parse/role_of/block_errors/tier_of`, `config.load` (`roles`, `budgets`, `dispatch`).
+- Consumes: `dispatch.ROLES/CONTROLLER_ROLES/MIN_TIERS/DISPATCHERS/parse/role_of/block_errors/tier_of`, `config.load` (`roles`, `budgets`, `dispatch`); under Rq-6-5, `dispatch.small_review_errors` (Task 2c.3) and `loopstats.dispatch_view` (Task 6E.3).
 - Produces:
   - `dispatch.roles_of(cfg: dict) -> tuple`: `ROLES` plus the project role ids, in sorted order.
     - A project id equal to a framework role raises `ValueError`, reported as `FAIL dispatch.role: <id>: a project role may not reuse a framework role id`.
@@ -3809,6 +3900,7 @@ Starts when block 3's Task 3d.1 (`gates/lib/plugin.py`) is on `main` and `cfg4` 
     - `dispatch.budget`: FAIL when `budgets.<role>` is set and the `## Budget` tokens or minutes exceed it, naming both numbers.
     - `dispatch.size`: FAIL when `dispatch.max_prompt_chars` is set and `len(prompt)` (Python characters) exceeds it.
   - The order of every existing line is unchanged. The new lines follow `dispatch.block`.
+  - Request Rq-6-5 (Block 6, "Requests"; owner answer Q-small-2 (a)), when PR-evidence has merged before this task starts, as scheduled: `small_review_errors` gains conditions 6-8 from `loopstats.dispatch_view`, with the rows and error ids Rq-6-5 lists; the controller marks the request done with its sha.
 
 **Input-domain dimensions:**
 - Project role: absent; one; id colliding with a framework role; dispatched by `session`, a controller, and another project role (refused); prompt file missing, symlink, byte-different from `## Strict block`.
@@ -4955,6 +5047,11 @@ Blocks 3-6 run as one program after the programs block. The program plan names t
   - The test asserts full literal tuples in the order the program plan fixes once for every block's `run_all` request (Task 2b.1's style). No test asserts a position such as "last".
 - **Rq-6-4 `tests/test_run_all.py`:** `run_all --base x` forwards `--base` to `evidence` (Q-B6plan-1 (a)).
 
+**Request Rq-6-5, to the owner of `gates/lib/dispatch.py` (owner answer Q-small-2 (a), 2026-11-02).** Not a registry line, so not stream `package`'s. Stream `evidence` raises it when its PR (with Task 6E.3's `loopstats.dispatch_view`) has merged into `main`.
+- **Rq-6-5 `gates/lib/dispatch.py`, `tests/test_dispatch_lib.py`, `tests/test_gate_dispatch.py`:** `small_review_errors` (Task 2c.3) gains conditions 6-8 from `loopstats.dispatch_view`, exactly as Task 6E.3 states them (`c6 Rule N fires`; `c7 Rule T not converging (p=<p>)` or `c7 remainder unbounded`; `c8 expected next-round cost <v> is not below one round`; `c6-c8 loopstats: <reason>`), with tests at each boundary (`p` 0.10 and above; `ev_value` just below 1 and equal to 1; `round` 2, where 7 and 8 do not apply, and 3).
+- Receiver: stream `rules4`, in Task 4b.2, when PR-evidence has merged before 4b.2 starts, as the stream breakdown schedules (PR-evidence at S+10, `rules4` from `merged:cfg4` at S+10.5); else stream `residual`, which owns `gates/lib/dispatch.py` once `rules4` has merged, in a task added for it (stream rules, "Requests"). Breakdown edge note (the controller adds it to `breakdown.md`): `PR-evidence -> 4b.2 (Rq-6-5)`, a note like E16, not an edge, since the schedule already orders the two.
+- Until Rq-6-5 is on `main`, conditions 6-8 are checked by hand (spec §10).
+
 The owner answered this block's questions Q-B6plan-1..6 on 2026-11-02 (section "Owner answers", "Blocks 3-6 (2026-11-02)"); the task text states each answer.
 
 **Owner answers applied across the block (binding):**
@@ -5211,7 +5308,7 @@ The owner answered this block's questions Q-B6plan-1..6 on 2026-11-02 (section "
 - Test: `tests/test_loopstats.py`
 - Request: Rq-6-1 (`COMMANDS["loopstats"]`), raised with the stream's others.
 
-**Owner answers applied:** Q-ES (a), Q-ES2 (a); Q-B6plan-3 (a) (`escape_cost` declared in `config/2`); controller ruling 6E (refusals, advisory exit). The research and its formulas are in `.superpowers/sdd/2026-10-31-strict-delivery-framework-plans/edgecase-stopping-research.md`, §1 and §3.1-§3.3, with its sources cited there. Nothing is copied from another project.
+**Owner answers applied:** Q-ES (a), Q-ES2 (a); Q-B6plan-3 (a) (`escape_cost` declared in `config/2`); controller ruling 6E (refusals, advisory exit); Q-COST-2 (a), Q-small-2 (a) (`dispatch_view` for the small re-review, connected by Rq-6-5). The research and its formulas are in `.superpowers/sdd/2026-10-31-strict-delivery-framework-plans/edgecase-stopping-research.md`, §1 and §3.1-§3.3, with its sources cited there. Nothing is copied from another project.
 
 **Definitions (research §1, as adopted):**
 - Counted findings for a task: those with `owner.kind == plan`, `owner.plan == <plan slug>`, `owner.task == <task>`, `caused_by_change: true`, and `severity` in `CRITICAL, HIGH, MEDIUM, LOW`.
@@ -5245,6 +5342,12 @@ The owner answered this block's questions Q-B6plan-1..6 on 2026-11-02 (section "
     - `verdict` is `continue` when `value > 1` (one fix round, the unit of `escape_cost`, Q-ES2), else `stop`.
     - It is `None` when `escape_cost` is unset or `geo_fit` is `None`.
   - `report(rows: list, plan: str, task: str, rounds: int, narrowed: list, cfg: dict) -> dict`. It raises `GateError` per the controller ruling, and on `review_round > rounds`, `rounds < 1`, or a narrowing outside `1..rounds-1`.
+  - `dispatch_view(rows: list, plan: str, task: str, rounds: int, cfg: dict) -> dict` (owner answers Q-COST-2 (a), Q-small-2 (a)): what the small re-review's conditions 6-8 (spec §10) need, for a re-review dispatched after `rounds` reviews: `{"rule_n": bool, "converging": Optional[bool], "finite": Optional[bool], "ev_value": Optional[Fraction]}`. `rule_n` is `rule_n(counts, novelty)`; `converging` is `trend(counts)["p"] <= ALPHA` and `finite` is `geo_fit(counts)` not `None` and not at the boundary, both `None` when `rounds < 2`; `ev_value` is `ev(...)["value"]`, `None` when `escape_cost` is unset or there is no fit. It reads rows and raises exactly as `report` does (same counted findings, same refusals) and never prints. In the five-part form (PC-D30a):
+    - Invariant: `dispatch_view` returns the same Rule N, Rule T and expected-value numbers that `report` prints for the same `rows`, `plan`, `task` and `rounds`, with no narrowing (narrowing changes only `VERDICT`, which the small re-review does not read).
+    - Callers and inputs: `dispatch.small_review_errors` once request Rq-6-5 lands (Block 6, "Requests"): `rows` from `Store(root, "finding", cfg)` at the dispatch's `--root`, `plan` and `task` from the `re-review:` line, `rounds` = its `round` minus 1, `cfg` from `config.load(root)`. Condition 6 fails when `rule_n`; condition 7, from `round` 3 on, fails unless `converging` and `finite`; condition 8, from `round` 3 on and when `ev_value` is not `None`, fails unless `ev_value < 1`. A `GateError` fails the dispatch line with its reason (fail closed).
+    - Must-accept corpus: every row of this task's `RESEARCH` table and `test_decision_table_rows`, with `dispatch_view` equal to the numbers `report` gives.
+    - Must-refuse examples: the `report` refusals (a finding without `review_round` or `caused_by_change`, a counted one without `dimension`, a bad `escape_cost`, `rounds < 1`).
+    - Error ids: `GateError` reasons as `report`'s (`loopstats: <reason>`); in `gate_dispatch` they appear as `c6-c8 loopstats: <reason>` on `dispatch.small-review`.
 - Produces (`gates/loopstats.py`, the CLI): `main(argv) -> int` for `[--plan SLUG] --task TASK --rounds K [--narrowed R]... [--root R] [--json]`, with `--plan` required and matching `[a-z0-9][a-z0-9-]*`. On a refusal it exits 1 with `loopstats: <reason>`. Otherwise it exits 0 and prints exactly the lines below, with numbers rounded by `Fraction` (half to even) to 3 places:
   ```
   LOOPSTATS plan=<slug> task=<task> rounds=<k> X=<x1,...,xk> N=<n> S=<s> narrowed=<r1,..|none>
@@ -5269,6 +5372,7 @@ The owner answered this block's questions Q-B6plan-1..6 on 2026-11-02 (section "
 - Novelty: all new; exactly half new (fires); none new; a dimension first seen on an uncounted finding (still new).
 - Narrowings: none, one, two; the Makefile walk-through of research §3.3.
 - `escape_cost`: unset; all four; one missing; `INFO` present; a negative; `bool`; a string; all zero (`stop`); a boundary fit (`E_next = N/k`).
+- `dispatch_view` (Q-small-2 (a)): `rounds` 1 (`converging` and `finite` `None`), 2, 3; a boundary fit (`finite` false); `escape_cost` unset (`ev_value` `None`) and set; every `report` refusal; agreement with `report` on every research row.
 - Determinism: one golden output, asserted byte for byte on every interpreter the CI matrix runs (Task 2b.3: 3.9 and 3.13 on two operating systems), and by both interpreters of the local test command.
 
 - [ ] **Step 1: Write the failing tests** (`tests/test_loopstats.py`; the CLI tests call `gates.loopstats.main` directly):
@@ -5304,6 +5408,9 @@ The owner answered this block's questions Q-B6plan-1..6 on 2026-11-02 (section "
       assert out == GOLDEN
   def test_escape_cost_shape_refused():        # subTests: missing LOW, INFO present, -1, True, "2"
       assert code == 1 and "escape_cost" in err
+  def test_dispatch_view_matches_report():     # Q-small-2 (a); subTest per research row
+      v = dispatch_view(rows, "p", "1x.1", k, cfg)
+      assert v["rule_n"] == rule_n(counts, novelty) and v["converging"] == (trend(counts)["p"] <= ALPHA)
   def test_loopstats_command_registered():     # skipped "Rq-6-1 not on this branch" while "loopstats" not in COMMANDS
       assert subprocess_out("python3 -m gates loopstats ...") == GOLDEN
   ```
@@ -5922,7 +6029,7 @@ Stream B writes the prose of spec §17 block 3: the role prompt blocks, the base
     | Label | Must contain |
     |---|---|
     | `Verification method.` | `directly`, `by contradiction`, `Record both commands` (spec §8: "verify directly and by contradiction, record both commands") |
-    | `Owner-only decisions.` | `decision_classes.owner_only`, `NEEDS_DECISION`, `at least two options` |
+    | `Owner-only decisions.` | `decision_classes.owner_only`, `NEEDS_DECISION`, `at least two options` (Task B2.2 changes this row to `at least three options`, `recommended`; SE-Qfmt-1) |
     | `Report contract.` | `STATUS_LINE` |
     | `Budget.` | `80 %` |
     | `Background work.` | `reaps` or `killed` |
@@ -6201,9 +6308,9 @@ Stream B writes the prose of spec §17 block 3: the role prompt blocks, the base
 
 **Files:**
 - Create: `playbook/roles.md`, `playbook/decisions.md`, `playbook/sessions.md`, `playbook/streams.md`, `playbook/review.md`
-- Modify: `tests/test_playbook.py`, `tests/prose_check.py` (adds `section`)
+- Modify: `tests/test_playbook.py`, `tests/prose_check.py` (adds `section`; its `REQUIRED` row for `Owner-only decisions.`, SE-Qfmt-1); the `Owner-only decisions.` paragraph of every prompt file in `skills/strict-delivery/prompts/` that carries it (Task B1.1's `LABELS`: all ten B1 roles), stream B's files while B is live (stream rules, "File ownership"); `tests/test_prompt_blocks.py` where it quotes that paragraph
 
-**Owner answers applied:** DB-2 (minimum tier per role, the table below).
+**Owner answers applied:** DB-2 (minimum tier per role, the table below); SE-Qfmt-1 (2026-11-02: the owner-question shape in `playbook/decisions.md` and in the prompt blocks' `Owner-only decisions.` paragraph; a B2 task change, since the prompt files are B's while B is live); Q-COST-1, Q-COST-2 (a), Q-small-1 (a) (the small re-review in `playbook/review.md`).
 
 **Interfaces:**
 - Consumes: Tasks B1.1-B1.3 (prompt files), B2.1.
@@ -6220,10 +6327,11 @@ Stream B writes the prose of spec §17 block 3: the role prompt blocks, the base
     | tier4 | `final_verifier`, `exception_reviewer` |
 
     The table covers spec §10: "Each role names its prompt block, minimum tier, budget cap, whether it needs a brief, and which finding states it may take". The budget cap is config `budgets` (no default in the spec), so the table names the key, not a number.
-  - `decisions.md`: spec §7 in operating terms, covering `ask` / `decide` / `find` / `withdraw`, the human-only answer rule, search before asking, and `landed_in` (spec §7.2: "a decision's `landed_in` is never a spec").
+  - `decisions.md`: spec §7 in operating terms, covering `ask` / `decide` / `find` / `withdraw` / `batch`, the human-only answer rule, search before asking, and `landed_in` (spec §7.2: "a decision's `landed_in` is never a spec"); and the owner-question shape and printed form of spec §7.1 (SE-Qfmt-1) in a section `Question shape`: the fields, at least three options with exactly one recommended listed first, the "defer: gather more evidence first" third option, each option's result per input class for a question about a rule, the summary table when more than three are open or more than one area, and the reply line.
+  - The prompt blocks' `Owner-only decisions.` paragraph (SE-Qfmt-1): "write the question with at least two options and their cost under Decision needed" becomes "write the question in the owner-question shape of spec §7.1 (context with a file:line cite, why it is the owner's, what it blocks, at least three options with exactly one recommended and listed first, each with its effect and cost) under Decision needed". Task B1.1's `REQUIRED` row for `Owner-only decisions.` becomes `decision_classes.owner_only`, `NEEDS_DECISION`, `at least three options`, `recommended`. Every other byte of each prompt file is unchanged; the files are byte-checked by `gate_dispatch` (Task 2c.3) from the commit that lands this.
   - `sessions.md`: session kinds, start order, blocks, checkpoints, handoffs and continuation (spec §9, design §4.4, §10), and the planning steps for agents: plan in full before code, the stream breakdown plan (`breakdown/1`) as the last planning step, streams run as they unblock (spec §8 as edited for owner answer Q-PL-1 (a); no request); and the default agent tree (owner answer Q-BD-5 (a), from the former Task 3d.2): the session acting as program controller by default, the levels (stream controller 1, sub-controller 2, workers at level 3; deeper only within the configured depth), and workers never dispatch (Q-H4: "`gate_dispatch` refuses any dispatch from a worker role").
   - `streams.md`: design §4-§6 and §10-§12 in operating terms, and the pull-request flow (Q-BD-5 (a)): one PR to `main` per finished stream, the owner's approval naming the PR and its head sha, `gh pr merge --merge --match-head-commit`, the `MERGED` line, and the Bash hook refusing agents' pushes and merges to the base branch.
-  - `review.md`: task and final review, the verifier, the fix loop and the process-defect stop (spec §8, §10), and Rules N and T (owner answers Q-ES (a), Q-B22-3 (a)): the advisory novelty and trend signals of Task 6E.3, naming `python3 -m gates loopstats` and the `Loopstats:` ledger line.
+  - `review.md`: task and final review, the verifier, the fix loop and the process-defect stop (spec §8, §10), the small re-review of spec §10 (its eight conditions, its config `reviews.small`, `task_reviewer` only, escalation to the reviewer tier, the re-review after fix round 5 always at the reviewer tier), and Rules N and T (owner answers Q-ES (a), Q-B22-3 (a)): the advisory novelty and trend signals of Task 6E.3, naming `python3 -m gates loopstats` and the `Loopstats:` ledger line.
 
 **Input-domain dimensions:**
 - `roles.md`: a role missing, a role extra, a prompt path to a file that does not exist (B roles only; `PROGRAM_ROLES` paths may be absent until P4), a tier outside `tier1`-`tier4`, any role at a tier other than DB-2's.
@@ -6231,6 +6339,7 @@ Stream B writes the prose of spec §17 block 3: the role prompt blocks, the base
 - Each file: line 1, forbidden strings.
 - `PLAYBOOK_SECTIONS`: a heading missing, reordered, duplicated or extra; each key phrase absent, or present only in another section.
 - `section`: the heading absent, the heading twice, the last section (no following `## `).
+- Prompt blocks (SE-Qfmt-1): each of the ten files' `Owner-only decisions.` paragraph holding the new `REQUIRED` strings, and none still holding `at least two options`; every other line of each file byte-equal to its `main` version (the paragraph is the only change); the B1.1 format rules (printable ASCII, no trailing whitespace) still holding.
 
 - [ ] **Step 1: Extend the tests:**
   ```python
@@ -6257,7 +6366,9 @@ Stream B writes the prose of spec §17 block 3: the role prompt blocks, the base
   PLAYBOOK_SECTIONS = {   # file stem -> [(heading, key phrases)]; each phrase is quoted from the source cited on its line
       "decisions": [("Asking", ["`decisions ask`", "decisions find", "search before asking"]),              # spec §7.4
                     ("Answering", ["`decisions decide`", "`decisions withdraw`", "human"]),                  # spec §7.1
-                    ("Lasting decisions", ["`landed_in`", "never a spec"])],                                 # spec §7.2, §7.4
+                    ("Lasting decisions", ["`landed_in`", "never a spec"]),                                  # spec §7.2, §7.4
+                    ("Question shape", ["at least three options", "recommended", "defer: gather more evidence first",
+                                        "`decisions batch`", 'Reply: "recommended for all", or "<id> <letter>" per question.'])],  # spec §7.1, SE-Qfmt-1
       "sessions": [("Session kinds", ["`program`", "`program-controller`", "`sync`"]),                       # design §10
                    ("Start order", ["`in-force.md`", "`python3 -m gates context"]),                          # design §10, spec §9
                    ("Blocks and checkpoints", ["`block.max_tasks`", "`CHECKPOINT`"]),                        # spec §8, §9
@@ -6273,6 +6384,7 @@ Stream B writes the prose of spec §17 block 3: the role prompt blocks, the base
                  ("Final review", ["whole branch"]),                                                   # Task B1.2
                  ("Verifier", ["`final_verifier`", "tier4"]),                                                # DB-2
                  ("Fix loop", ["rounds 1-3", "rounds 4-5", "owner question"]),                               # spec §10
+                 ("Small re-review", ["`reviews.small`", "`task_reviewer`", "tier2", "fix round 5"]),         # spec §10, Q-COST-1, Q-small-1 (a)
                  ("Process-defect stop", ["process defect", "stop fixing"]),                                # spec §8
                  ("Rules N and T", ["Rules N (novelty) and T (trend)", "`python3 -m gates loopstats`"])],  # spec §10, Q-ES (a), Q-B22-3 (a)
   }
@@ -7264,3 +7376,14 @@ Stream breakdown answers (2026-11-02; section "Stream breakdown (2026-11-02)"):
 - **PC-D30a..d** (owner "recommended", 2026-11-02) rule precision and rule edits, and the session-start reads (owner, 2026-11-02): "Process for this plan"; spec §8.
 - **Q-2c2-2 (a)** A builds test configs only with `tests/helpers.minimal_config()`; Task 2c.2 rewrites any `config/1` literal left in A's tests (stream D's included) at its last update from `main`.
 - Controller rulings recorded with them: Q-BD-1, Q-BD-2, Q-BD-3, Q-BD-6 (section "Stream breakdown (2026-11-02)"); stream D's checkpoint workspace `.strict-delivery/state/plans/2026-10-31-strict-delivery-framework-d/` (controller ruling 2026-11-02 (F-docs3-15, corrected)); final re-review corrections F-BDr3-1 (no ledger check for `done` tasks) and F-BDr3-2 (`merged:<stream>` is the stream's last sub-block merge).
+
+### Owner-question shape and the small re-review (2026-11-02)
+
+- **SE-Qfmt-1** (owner "approve", 2026-11-02) the owner-question shape and printed form: spec §7.1 and Appendix A; Tasks 1d.1 (`batch`), 2a.1 (`decision/2` fields), 2c.1 (`ask` flags), P1.2 (handoff `questions`), P4.1 (`ask` call), B2.2 (`playbook/decisions.md`, the prompt blocks); programs design §4.3 and §5 step 3.
+- **Q-Qfmt-1 (a)** (owner "recommended for all is good", 2026-11-02) the shape binds open records only; resolved `decision/1` records stay valid; the migration stays tag-only and the session controller completes open `decision/1` records in Task 2a.1 Step 5.
+- **Q-Qfmt-2 (a)** `batch` lands in Task 1d.1 as approved and refuses rows without the shape; `ask`'s shape flags and current tag land in Task 2c.1; between PR-D and 2c.1 open records are written by hand.
+- **Q-COST-1, Q-COST-2 (a)** (owner, 2026-11-02) the small re-review rule as a framework default, with conditions 6-8: spec §6 (`reviews.small`), §10; Tasks 2c.2, 2c.3, 6E.3; drafting agents tier2, plan writers and plan reviewers tier3.
+- **Q-small-1 (a)** only `task_reviewer` takes the tier2 small re-review.
+- **Q-small-2 (a)** `loopstats.dispatch_view` (Task 6E.3) reaches `gate_dispatch` through request Rq-6-5 (Block 6, "Requests"; Task 4b.2).
+- **U-q1** Task 1d.1 states the tag `ask` writes: `decision/1` until PR-D, then the current version through Task 2c.1. **U-q2** Task P1.2's handoff `questions` and Task P4.1's `ask` call take the shape, with three options as the open-question minimum.
+- Controller ruling U-w3 (2026-11-02): Task P1.3 aligns with the stream breakdown (B merges before block 2b); Q-Pplan-2 (a) stands verbatim. Work C: Task P1.2 states that a program stream plan's `MERGED` `block=` must be a block heading of that stream plan.

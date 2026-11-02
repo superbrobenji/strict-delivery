@@ -109,8 +109,9 @@ A stream is not one agent at a time. It runs as a tree of worktrees:
 
 ### 4.3 Questions and reports flow up
 
-A blocked agent writes its question (options and cost) into its handoff, then messages its
-parent: sub-controller to stream controller, stream controller to program controller, program controller to the program session (directly to the program session when it acts as program controller). The session batches the questions for the owner. Answers go
+A blocked agent writes its question, in the owner-question shape of main spec section 7.1 (at least three options,
+exactly one recommended and listed first, each with its effect and cost), into its handoff, then messages its
+parent: sub-controller to stream controller, stream controller to program controller, program controller to the program session (directly to the program session when it acts as program controller). The session batches the questions for the owner and shows them in the printed form of main spec section 7.1 (`python3 -m gates decisions batch`; owner answer SE-Qfmt-1). Answers go
 down as decision records, and the waiting agent is told to continue. Completion and checkpoint
 reports travel the same path.
 
@@ -135,8 +136,8 @@ checkpoint" is removed; one block per agent context stays.
    and a `## Deferred` table. Approving it is an owner decision of class `program-create`.
    Everything in the program's spec and plan is planned in full before any code; no block that is only an outline may start implementation. The last planning step is the stream breakdown plan, `.strict-delivery/state/plans/<plan>/breakdown.yml` (kind `breakdown/1`, main spec section 8 and appendix A): streams with owned paths, tasks per stream, dependency edges from task to task, unblock conditions, and parallel groups within the concurrency limit, with the concurrency and depth limits it assumes, the tasks already done, and stream periods and path windows for ownership that moves during the program (owner answers Q-BD-7 (a), Q-BDr2-1 (a)). `program create` refuses a plan with an outline-only block or without a valid breakdown (a breakdown is valid only within the effective concurrency and depth limits and with the same streams and owned paths as `streams.yml`), and streams start as their unblock conditions hold (owner answer Q-PL-1 (a), 2026-11-02).
 2. The program controller (the program session itself by default, section 4; a separate program_controller only when the configured depth allows) creates the integration branch `<program>/integration` from main, with its own worktree, and the program folder on it (section 7), then dispatches one stream controller per ready stream. Each stream branch starts from main (owner answer Q-M4 (a)).
-3. Streams run. Owner questions flow up and are asked as one batch; answers flow down as decision
-   records. Cross-stream needs flow as requests (section 6). Progress, estimate use and blockers
+3. Streams run. Owner questions flow up and are asked as one batch, in the printed form of main spec section 7.1
+   (section 4.3); answers flow down as decision records. Cross-stream needs flow as requests (section 6). Progress, estimate use and blockers
    show on the status page.
 4. Blocks accumulate on the stream branch. A finished stream opens its own pull request to the base branch, merged by merge commit on the owner's approval (main spec section 8; owner answers Q-M4 (a), Q-15 (a)): in `controller` mode the owner approves in chat naming the PR and its head sha and the controller runs `gh pr merge --merge --match-head-commit`; in `host` mode the owner merges on the host. The stream plan's ledger records the merge as a `MERGED` line; the approval is not a decision record. After every merge a sync runs (section 10). The integration branch holds only program records and combined testing; it never merges into the base branch, and the program's global records reach the base branch by one records pull request at close (owner answer Q-Pplan-12 (a)). Only the program controller commits on the integration branch, apart from the sync's merges.
 5. When every stream is done, the program closes: an owner decision of class `program-close`.

@@ -218,7 +218,7 @@ Lean tree. Three kinds of path:
 
 `config.yml` keys. Only `schema`, `framework_version` and `profile` are required in the file;
 every other key may be omitted. The keys with a fixed default are `paths`, `ids`,
-`models.tiers`, `decision_classes.owner_only`, `drift.estimate_factor_pct`, `base_branch`, `decisions.scan` and `merge.mode`, as listed below; a profile presets some others, such as the block size cap
+`models.tiers`, `decision_classes.owner_only`, `drift.estimate_factor_pct`, `base_branch`, `decisions.scan`, `merge.mode` and `reviews.small`, as listed below; a profile presets some others, such as the block size cap
 (section 12). A key whose reader has not landed yet is optional in `config/1` and becomes
 required, if at all, in a later schema version with a migration (owner answer 2026-10-31).
 
@@ -246,6 +246,7 @@ required, if at all, in a later schema version with a migration (owner answer 20
   the state directory are never scanned (section 7.1; owner answer 2026-10-31).
 - `merge.mode` (optional, default `host`; in `config/2`, owner answers Q-M1 and Q-Pplan-14 (a)): who presses merge on an approved pull request: `host` (the owner, on the host) or `controller` (the controller, after the owner's approval in chat, section 8).
 - `escape_cost` (optional, unset by default; in `config/2`, owner answer Q-B6plan-3 (a)): per counted severity (`CRITICAL`, `HIGH`, `MEDIUM`, `LOW`), the relative cost of an escaped defect in fix rounds; read only by `loopstats`.
+- `reviews.small` (optional; in `config/2`, owner answers Q-COST-1, Q-COST-2 (a)): the thresholds of the small re-review (section 10): `max_lines` (default 150 changed lines), `max_files` (default 4) and `excluded` (path globs no small re-review may touch; the default names the framework's own library, git-operation, hook, dispatch, registry and schema paths). Each key left out takes its default.
 - `ledger.merged_fields_from_pr` (optional, default 1; in `config/2`, owner answer Q-docs3-3 (a)): a plan ledger's `MERGED` line whose pull-request number is at least this value must name its `stream` and `block` (appendix A, `ledger`); a repository whose earlier merges were ledgered before those fields existed sets the first number that carries them.
 - `overrides`: changes to a profile's `policy` keys, or to `limits` keys, for this repository (section 12); an entry is `<dotted key>: {value, decision}`, and the decision is an answered, in-force decision of class `profile-override` (section 7.1).
 
@@ -266,7 +267,19 @@ for every value the parser accepts.
 
 ### 7.1 Decision log
 
-A decision is an owner question with at least two options and their cost. The owner is the
+A decision is an owner question in a fixed shape (owner answer SE-Qfmt-1, 2026-11-02). Its fields: `id` (in a report
+`Q-<area>-<n>`; once recorded, the record's `DEC-...` id); `class`; a one-line title (the record's `question`);
+`context`, at most three lines with at least one `path:line` cite; `why_owner`, the owner-only reason; `blocks`, what
+waits on the answer; and `options`, at least three, exactly one marked `recommended` and listed first, each with its
+`label`, `effect` and `cost` (tokens or hours, rows, risk) and, for a question about a rule, its result per input class
+(plain plan, program plan, program-stream plan, documented examples). When only two real options exist, the third is
+"defer: gather more evidence first" with its cost. The printed form, in order: (1) a summary table
+`id | question | recommended | blocks` when more than three questions are open or the batch spans more than one area;
+(2) each question in full, the recommended option first and marked; (3) one reply line, exactly
+`Reply: "recommended for all", or "<id> <letter>" per question.` `python3 -m gates decisions batch` prints it from the
+open records (section 7.3). The shape binds open records only: an answered or withdrawn record, among them every
+record written under `decision/1` with two options and no recommendation, stays valid (owner answer Q-Qfmt-1 (a)).
+The owner is the
 human driving the effort; there is no global owner setting. Answers and withdrawals come only
 from that human: the PreToolUse Bash hook refuses `decisions decide` and `decisions withdraw`
 from any subagent; the human runs them (`!` prefix), or the main session (the program session, or the controller's session in a plain plan) records the owner's exact words. Each answer
@@ -283,7 +296,9 @@ approved plan, only plan-vs-spec or task-vs-task conflicts the spec settles, at 
 `rulings.max_per_block`, ledgered as `Ruling: what -- why -- cost if wrong -- spec cite`.
 
 Row fields: `id`, `status` (open | answered | withdrawn), `class`, `question`,
-`options[{label, cost}]`, `asked_at`, `asked_by`, `topics`, `applies_to` (path globs),
+`options[{label, effect, cost, recommended, results}]`, `context`, `why_owner`, `blocks` (the last three, the
+option `effect`, the `recommended` mark and the minimum of three options required on an open record from
+`decision/2`, optional on a resolved one, owner answer Q-Qfmt-1 (a)), `asked_at`, `asked_by`, `topics`, `applies_to` (path globs),
 `checked_against` (ids), `effect` (lasting | one-off), `supersedes` (optional id), then on
 answer `answer`, `answered_at{at, by}`, `landed_in` (required when `effect: lasting`) and the
 optional `rule` (a one-line rule summary, written at `decide`); on withdrawal
@@ -344,7 +359,8 @@ stream, as the fields `plan`, `program` and `stream` (`plan` required on a grant
 
 ### 7.3 Tools
 
-`python3 -m gates decisions ask|decide|find|withdraw`, `findings new|move`, `index`.
+`python3 -m gates decisions ask|decide|find|withdraw|batch`, `findings new|move`, `index`. `decisions batch`
+prints the open questions in the printed form of section 7.1.
 `decisions ask` and `findings new` mint ids (section 7.2). `decide` (the human only,
 section 7.1) writes the answer, sets `status: answered` and regenerates the indexes in one
 step. Hand edits remain valid when the schema holds; gates check them.
@@ -471,7 +487,20 @@ loop rounds 1-3 resume the implementer,
 rounds 4-5 a fresh agent one tier up, then an owner question; every report starts with
 `status: DONE|DONE_WITH_FINDINGS|NEEDS_DECISION|BLOCKED|DENIED`. A controller never returns
 while its children run: questions and progress go up to its parent as messages, and answers
-come down as decision records (section 11). After each review the controller may run `python3 -m gates loopstats`, which prints the advisory Rules N (novelty) and T (trend) and, when `escape_cost` is set, an expected-value verdict; it never blocks and never decides whether a found defect is fixed.
+come down as decision records (section 11).
+
+Tiers outside the role map (owner answer Q-COST-1, 2026-11-02): drafting agents run at tier2; plan writers and plan
+reviewers at tier3. Small re-review (owner answers Q-COST-1, Q-COST-2 (a), Q-small-1 (a)): a `task_reviewer`
+re-review may run at tier2, below its minimum tier, only when (1) it is a re-review; (2) the fix diff is at most
+`reviews.small.max_lines` changed lines (default 150) in at most `reviews.small.max_files` files (default 4); (3) it
+touches no path matching `reviews.small.excluded` (library, git-operation, hook, dispatch, registry and schema paths);
+(4) the findings it re-reviews are LOW or MEDIUM only and no owner question is open; (5) the previous round found no
+defect the fix caused; (6) Rule N is not firing; (7) from review 3 on, Rule T is converging (p <= 0.10) with a finite
+remainder; (8) with `escape_cost` set, the expected next-round cost is below one fix round. Before review 3,
+conditions 1-6 decide; until `loopstats` exists, conditions 1-5 decide, with 6 checked by hand from the recorded
+dimensions. A tier2 re-review that finds a defect, needs a decision, or is uncertain escalates to the reviewer tier
+(tier3); the re-review after fix round 5 always runs at the reviewer tier. No other role takes a tier2 re-review.
+`gate_dispatch` checks conditions 1-3 from the dispatch itself and conditions 4-8 where their inputs exist. After each review the controller may run `python3 -m gates loopstats`, which prints the advisory Rules N (novelty) and T (trend) and, when `escape_cost` is set, an expected-value verdict; it never blocks and never decides whether a found defect is fixed.
 
 ## 11. Programs and streams
 
@@ -615,7 +644,7 @@ freezes the config and state schemas.
    registers with the id format of section 7.2 and the no-delete rule, `gate_register`,
    `gate_decisions`, decisions/findings tools (`ask`,
    `decide`, `find`, indexes, `in-force.md`).
-2. `gate_claims`, `gate_dispatch`, `run_all`, git hook shims and installer, self-adoption, and the decision schema `decision/2` (the optional `overrides`, section 7.1) with its migration; `config/2` with its migration carries `merge.mode` (owner answer Q-Pplan-14 (a)) and the optional `escape_cost` (owner answer Q-B6plan-3 (a)).
+2. `gate_claims`, `gate_dispatch`, `run_all`, git hook shims and installer, self-adoption, and the decision schema `decision/2` (the optional `overrides` and the owner-question shape, section 7.1) with its migration; `config/2` with its migration carries `merge.mode` (owner answer Q-Pplan-14 (a)) and the optional `escape_cost` (owner answer Q-B6plan-3 (a)).
 
 Programs block, placed after block 2 so this repository can run its remaining blocks as a
 program: the program_controller and stream_controller prompt blocks, automatic continuation,
@@ -690,7 +719,9 @@ produces it before `init` (owner answer 2026-10-31). Every schema refuses a key 
 declare. A generated file (in-force, decision-index, finding-index, overview) that is absent on
 disk is skipped, since it is regenerated before use (owner answers 2026-10-31). The decision
 schema carries the optional `rule`, the `withdrawn{at, by, reason}` map and the grant fields `plan`, `program` and `stream` (section 7.1; kept for records already written, since pull-request merge approvals are ledger `MERGED` lines, not records, owner answer Q-15 (a)). From `decision/2` it also carries the optional
-`overrides` (section 7.1), with a tested migration from `decision/1` that lands before block 3's
+`overrides` (section 7.1) and the owner-question shape (`context`, `why_owner`, `blocks`, and per option `effect`,
+`recommended` and `results`; required, with at least three options and exactly one recommended listed first, on an
+open record only, so resolved `decision/1` records stay valid; owner answer Q-Qfmt-1 (a)), with a tested migration from `decision/1` that lands before block 3's
 SessionStart reads the field (owner answer 2026-10-31). The first overview version, `overview/1`, holds
 only the sections block 1 can fill (architecture, open findings, in-force decisions); the specs-and-plans and live-program sections come in `overview/2`; being generated and git-ignored, an `overview/1` file is migrated by regenerating it (`python3 -m gates index`) (owner answer 2026-10-31).
 Block 1 carries the config, decision and finding schemas, plus the generated in-force,
@@ -700,7 +731,7 @@ decision-index, finding-index and overview kinds, because block 1's tools produc
 | Kind | Schema file | Purpose |
 |---|---|---|
 | config | `gates/schemas/config.yml` | `.strict-delivery/config.yml`, the repository settings (section 6) |
-| decision | `gates/schemas/decision.yml` | one decision record (section 7.1) |
+| decision | `gates/schemas/decision.yml` | one decision record (section 7.1); from `decision/2` an open record carries the owner-question shape: `context`, `why_owner`, `blocks`, at least three `options`, exactly one `recommended` and listed first, each option with `label`, `effect`, `cost` and optional `results`; an answered or withdrawn record keeps `decision/1`'s minimum of two options (owner answers SE-Qfmt-1, Q-Qfmt-1 (a)) |
 | finding | `gates/schemas/finding.yml` | one finding record (section 7.2) |
 | claim | `gates/schemas/claim.yml` | the claims about one document (section 7.2) |
 | request | `gates/schemas/request.yml` | one cross-stream request record (section 11) |
