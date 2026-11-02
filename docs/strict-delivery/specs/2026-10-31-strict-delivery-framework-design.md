@@ -246,6 +246,7 @@ required, if at all, in a later schema version with a migration (owner answer 20
   the state directory are never scanned (section 7.1; owner answer 2026-10-31).
 - `merge.mode` (optional, default `host`; in `config/2`, owner answers Q-M1 and Q-Pplan-14 (a)): who presses merge on an approved pull request: `host` (the owner, on the host) or `controller` (the controller, after the owner's approval in chat, section 8).
 - `escape_cost` (optional, unset by default; in `config/2`, owner answer Q-B6plan-3 (a)): per counted severity (`CRITICAL`, `HIGH`, `MEDIUM`, `LOW`), the relative cost of an escaped defect in fix rounds; read only by `loopstats`.
+- `ledger.merged_fields_from_pr` (optional, default 1; in `config/2`, owner answer Q-docs3-3 (a)): a plan ledger's `MERGED` line whose pull-request number is at least this value must name its `stream` and `block` (appendix A, `ledger`); a repository whose earlier merges were ledgered before those fields existed sets the first number that carries them.
 - `overrides`: changes to a profile's `policy` keys, or to `limits` keys, for this repository (section 12); an entry is `<dotted key>: {value, decision}`, and the decision is an answered, in-force decision of class `profile-override` (section 7.1).
 
 Streams are not configured here: each program carries its own ownership map in its
@@ -706,7 +707,7 @@ decision-index, finding-index and overview kinds, because block 1's tools produc
 | streams | `gates/schemas/streams.yml` | a program's ownership map (section 11) |
 | context | `gates/schemas/context.yml` | required reads per session kind and role (section 9) |
 | handoff | `gates/schemas/handoff.yml` | a plan's handoff front matter (section 9) |
-| ledger | `gates/schemas/ledger.yml` | a plan ledger's line formats (`CHECKPOINT`, `Ruling:`, `Request:`, `UPDATE`, `MERGED`); a line led by one of these words must match its form, any other line is prose (owner answer Q-Pplan-1 (a)); a `MERGED` line also names the `stream` and sub-`block` whose pull request it records (the lines of this repository's PRs #1-#3, written before that field, are read as naming none; any later line without it fails) |
+| ledger | `gates/schemas/ledger.yml` | a plan ledger's line formats (`CHECKPOINT`, `Ruling:`, `Request:`, `UPDATE`, `MERGED`); a line led by one of these words must match its form, any other line is prose (owner answer Q-Pplan-1 (a)); a `MERGED` line also names the `stream` and sub-`block` whose pull request it records (a line whose pull-request number is below config `ledger.merged_fields_from_pr`, section 6, is read as naming none when it lacks them; any other line without them fails; owner answer Q-docs3-3 (a)) |
 | status | `gates/schemas/status.yml` | a program's status page table (section 11) |
 | sync-log | `gates/schemas/sync-log.yml` | a program's sync log (section 11) |
 | overview | `gates/schemas/overview.yml` | the sections of `INDEX.md` (section 5) |
