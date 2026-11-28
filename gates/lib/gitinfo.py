@@ -16,6 +16,7 @@ import shutil
 import stat
 import subprocess
 import tempfile
+import threading
 from typing import List, Optional
 
 from gates.lib.result import GateError, GitNotFound
@@ -97,9 +98,90 @@ def _ensure_repo(root: str) -> None:
     _run(root, "rev-parse --git-dir", ["rev-parse", "--git-dir"])
 
 
+_TOPLEVEL_CACHE: dict = {}  # CI2b.1: _toplevel_key -> True for each positive top-level check; never a refusal
+_TOPLEVEL_LOCK = threading.Lock()
+_KEYED_MAX = 1 << 20  # a HEAD or config larger than this is not keyed
+_UNKEYED_WORDS = (b"worktree", b"include")  # config naming these (core.worktree, include.path, includeIf) is not keyed
+
+
+def _clear_toplevel_cache() -> None:
+    with _TOPLEVEL_LOCK:
+        _TOPLEVEL_CACHE.clear()
+
+
+def _keyed_file(path: str) -> Optional[bytes]:
+    """The bytes of the regular file at ``path``, None when it is absent; OSError for any other kind or size."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except FileNotFoundError:
+        return None
+    with os.fdopen(fd, "rb") as fh:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise OSError("not a regular file")
+        data = fh.read(_KEYED_MAX + 1)
+    if len(data) > _KEYED_MAX:
+        raise OSError("too large")
+    return data
+
+
+def _toplevel_key(root: str) -> Optional[tuple]:
+    """The cache key of the top-level check of ``root``, or None where the state is not keyed (the check then runs
+    as before and its verdict is not stored). Keyed only: an exact non-empty str whose .git is a real directory
+    (lstat) holding real ``objects`` and ``refs`` directories git can search, a regular HEAD, no ``commondir`` and a
+    config that is absent or regular and names no worktree or include, root and .git owned by this user, and the
+    real git runners. The key holds realpath(root), (st_dev, st_ino) of root, (st_dev, st_ino, st_mtime_ns,
+    st_ctime_ns) of root/.git, the bytes of HEAD and config, git's environment and the git program's identity."""
+    if type(root) is not str or root == "":
+        return None
+    if subprocess.run is not _SUBPROCESS_RUN or _run is not _RUN or toplevel is not _TOPLEVEL:
+        return None  # a replaced git runner is a state the key cannot hold
+    env = _env()
+    try:
+        real = os.path.realpath(root)
+        top = os.stat(root)
+        dot = os.path.join(real, ".git")
+        gst = os.lstat(dot)
+        uid = os.geteuid()
+        if not stat.S_ISDIR(top.st_mode) or not stat.S_ISDIR(gst.st_mode):
+            return None
+        if top.st_uid != uid or gst.st_uid != uid:
+            return None
+        for name in ("objects", "refs"):
+            sub = os.path.join(dot, name)
+            if not stat.S_ISDIR(os.lstat(sub).st_mode) or not os.access(sub, os.X_OK):
+                return None
+        try:
+            os.lstat(os.path.join(dot, "commondir"))
+        except FileNotFoundError:
+            pass
+        else:
+            return None
+        head = _keyed_file(os.path.join(dot, "HEAD"))
+        config = _keyed_file(os.path.join(dot, "config"))
+        if head is None:
+            return None
+        if config is not None and any(word in config.lower() for word in _UNKEYED_WORDS):
+            return None
+        prog = shutil.which("git")  # os.environ's PATH, the PATH _env() passes on
+        if prog is None:
+            return None
+        pst = os.stat(prog)
+    except (OSError, ValueError):
+        return None
+    return (real, top.st_dev, top.st_ino, gst.st_dev, gst.st_ino, gst.st_mtime_ns, gst.st_ctime_ns, head, config,
+            tuple(sorted(env.items())), prog, pst.st_dev, pst.st_ino, pst.st_ctime_ns)
+
+
 def _require_toplevel(root: str) -> None:
     """Every function that maps a repo-relative path goes through here (owner Q-1a-fin-1): git reads
-    ``--full-tree`` paths from the top level, so a root that is a subdirectory would silently see another tree."""
+    ``--full-tree`` paths from the top level, so a root that is a subdirectory would silently see another tree.
+    A positive verdict is kept for the process under ``_toplevel_key`` when the key is the same before and after
+    the check; a refusal is never kept (CI2b.1, owner Q-CI2b-2 (A))."""
+    key = _toplevel_key(root)
+    if key is not None:
+        with _TOPLEVEL_LOCK:
+            if key in _TOPLEVEL_CACHE:
+                return
     top = toplevel(root)  # a missing or non-repository root is a GateError here
     try:
         same = os.path.samefile(root, top)
@@ -107,6 +189,9 @@ def _require_toplevel(root: str) -> None:
         same = False
     if not same:
         raise GateError("git rev-parse --show-toplevel: root must be the repository top level")
+    if key is not None and _toplevel_key(root) == key:
+        with _TOPLEVEL_LOCK:
+            _TOPLEVEL_CACHE[key] = True
 
 
 def _check_norm(path: str, what: str, allow_empty: bool = False) -> None:
@@ -139,6 +224,9 @@ def _entries(stdout: bytes, what: str) -> list:
 def toplevel(root: str) -> str:
     p = _run(root, "rev-parse --show-toplevel", ["rev-parse", "--show-toplevel"])
     return _text(p.stdout, "rev-parse --show-toplevel").rstrip("\n")
+
+
+_SUBPROCESS_RUN, _RUN, _TOPLEVEL = subprocess.run, _run, toplevel  # the real git runners (_toplevel_key)
 
 
 def head_sha(root: str) -> str:
