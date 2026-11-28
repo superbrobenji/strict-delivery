@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261128-xe35
+status: open
+source: L1.1 review 1 (residual/L1.1-review-1.md) F2
+severity: LOW
+class: "placement kind x side where a glued sentence is not detected: after trailing side (A4 controller, A4 stream_controller), in trailing side (A2 implementer)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: L1.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: ff98b8b99a5efaad9e2e79c79de6c46313eef54e
+    by: residual-controller-9
+review_round: 1
+caused_by_change: true
+dimension: placement kind x side of a glued sentence

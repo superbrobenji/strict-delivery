@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261128-3qvg
+status: open
+source: L1.1 review 1 (residual/L1.1-review-1.md) F1
+severity: MEDIUM
+class: "Q-L-5 (c) applies_to members: DELTA_CTRL, DELTA_FR, SE-L1-1, PB-L1-1 (fixed at ff98b8b), PE-L1-1 (PE_NEW, tests/test_prompt_learnings.py:169-174, still the (a) wording)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: L1.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: ff98b8b99a5efaad9e2e79c79de6c46313eef54e
+    by: residual-controller-9
+review_round: 1
+caused_by_change: true
+dimension: Q-L-5 (c) applies_to members
