@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261128-3cbb
-status: open
+status: closed
 source: task-CI2-delta-review-8.md U-GITEDITOR (from 423a6ed; not caused by round 8)
 severity: LOW
 class: "test verdicts that depend on a GIT_* name the test process inherits: test_f4_environment_takes_the_slow_path GIT_SOMETHING_ELSE, GIT_OPTIONAL_LOCKS, GIT_EDITOR members; test_f11_builds_once_per_key GIT_FIXTURE_PROBE; the local-vs-CI verdict of ci2-make-repo-key-git-values-dropped"
@@ -19,11 +19,16 @@ owner:
   task: CI2
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 90bd86e
 history:
   - status: open
     sha: 064aa19def51ec12e4d6cd33b7a92771e75403a6
     by: stream-ci
+  - status: closed
+    sha: 7051f0de70dd10955cdc597c262ac14f9015814d
+    by: stream-ci
 review_round: 9
 caused_by_change: false
 dimension: isolation
+resolved_by: 2026-10-31-strict-delivery-framework
