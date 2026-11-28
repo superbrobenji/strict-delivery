@@ -323,6 +323,11 @@ BASE_EXPRESSION = ("github.event_name == 'pull_request' && github.base_ref || "
                    "github.event.repository.default_branch")
 SUITE = "python -m tests.ci_shards --shards 5 --index ${{ matrix.shard }}"  # Task CI1: the suite runs as five shard jobs
 RUN_ALL = "python -m gates run_all --base origin/${{ %s }}" % BASE_EXPRESSION
+# Task CI2b.7: the exclude entry of the shard and gates matrices (owner answer 2026-11-28): the value is the Python 3.9 cell on an
+# unlabelled pull request and a string no cell has otherwise
+EXCLUDE_EXPRESSION = ("github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'full-matrix') "
+                      "&& '3.9' || 'none'")
+EXCLUDE_LINES = ["        exclude:", "          - python-version: ${{ %s }}" % EXCLUDE_EXPRESSION]
 
 
 # ---- the workflow is read as text: it is not a framework data file (no strict YAML subset) ----------------------
@@ -440,6 +445,8 @@ GATES_JOB = (
     "      matrix:\n"
     "        os: [ubuntu-24.04, macos-15]\n"
     "        python-version: [\"3.9\", \"3.13\"]\n"
+    "        exclude:\n"
+    "          - python-version: ${{ " + EXCLUDE_EXPRESSION + " }}\n"
     "    steps:\n"
     "      - name: Require every shard\n"
     "        env:\n"
@@ -474,6 +481,8 @@ SHARD_JOB = (
     "        os: [ubuntu-24.04, macos-15]\n"
     "        python-version: [\"3.9\", \"3.13\"]\n"
     "        shard: [1, 2, 3, 4, 5]\n"
+    "        exclude:\n"
+    "          - python-version: ${{ " + EXCLUDE_EXPRESSION + " }}\n"
     "    steps:\n"
     "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1\n"
     "        with:\n"
@@ -534,13 +543,50 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual([ln for ln in code_lines(self.shard) if "runs-on:" in ln], ["    runs-on: ${{ matrix.os }}"])
         self.assertEqual([ln for ln in code_lines(self.gates) if ln.startswith("    name:")], [])  # CI1 W1: no job name
         self.assertNotIn("latest", self.text)
-        for word in ("include:", "exclude:"):
-            self.assertNotIn(word, self.text)
+        self.assertNotIn("include:", self.text)
+        self.assertEqual(self.text.count("exclude:"), 2)  # Task CI2b.7 (edited on purpose): one entry per matrix job, pinned below
         self.assertEqual([ln.strip() for ln in code_lines(self.text) if "fail-fast" in ln], ["fail-fast: false"] * 2)
         self.assertEqual([st["python-version"] for st in steps(self.gates) if "python-version" in st],
                          ["${{ matrix.python-version }}"])
         self.assertEqual([st["python-version"] for st in steps(self.shard) if "python-version" in st],
                          ["${{ matrix.python-version }}"])
+
+    def test_workflow_matrix_exclude(self):  # Task CI2b.7, M1-M3, M5, M6: the 3.9 cells only off an unlabelled pull request
+        for job in (self.shard, self.gates):  # the one entry of each matrix job, the same expression text
+            self.assertEqual([ln for ln in code_lines(job) if "exclude:" in ln or "- python-version:" in ln], EXCLUDE_LINES)
+            at = code_lines(job).index(EXCLUDE_LINES[0])
+            self.assertEqual(code_lines(job)[at + 2], "    steps:")  # the entry ends the matrix block
+        self.assertEqual(sum("exclude:" in ln for ln in code_lines(self.text)), 2)  # no other job has one
+        self.assertEqual(top_block(self.text, "on"), ["  push:", "    branches: [main]", "  pull_request:"])  # M6: not widened
+
+    def test_workflow_matrix_exclude_truth_table(self):  # Task CI2b.7, M1, M1L, M2, M3
+        # A model of GitHub's documented semantics: contains() on an array tests element equality and ignores case; `&&` and
+        # `||` return an operand, and a string operand is truthy. The live check of the real evaluator is the CI run itself.
+        m = re.fullmatch(r"github\.event_name == '(\w+)' && !contains\(github\.event\.pull_request\.labels\.\*\.name, '([\w-]+)'\) "
+                         r"&& '([\d.]+)' \|\| '(\w+)'", EXCLUDE_EXPRESSION)
+        self.assertIsNotNone(m, EXCLUDE_EXPRESSION)
+        event, label, hit, miss = m.groups()
+        self.assertEqual((event, label, hit, miss), ("pull_request", "full-matrix", "3.9", "none"))
+
+        def value(event_name, labels):
+            if event_name == event and not any(name.lower() == label.lower() for name in labels):
+                return hit
+            return miss
+
+        for name, event_name, labels, kept in (
+                ("unlabelled pull request", "pull_request", [], 1), ("other labels only", "pull_request", ["bug", "ci"], 1),
+                ("labelled", "pull_request", ["full-matrix"], 2), ("labelled beside others", "pull_request", ["a", "full-matrix"], 2),
+                ("case-insensitive", "pull_request", ["Full-Matrix"], 2), ("a longer name is another label", "pull_request",
+                                                                         ["full-matrix-x"], 1),
+                ("a prefix is another label", "pull_request", ["full"], 1), ("push", "push", [], 2),
+                ("push with a label list", "push", ["full-matrix"], 2)):
+            with self.subTest(name):
+                out = value(event_name, labels)
+                pythons_kept = [py for py in ("3.9", "3.13") if py != out]
+                self.assertEqual(len(pythons_kept), kept)
+                self.assertEqual(len(pythons_kept) * 2 * 5, 10 * kept)  # shard jobs: 2 os x pythons x 5 shards = 10 or 20
+                self.assertEqual(len(pythons_kept) * 2, 2 * kept)  # gates jobs: 2 or 4
+                self.assertIn("3.13", pythons_kept)  # the 3.13 cells are never excluded
 
     def test_workflow_runs_suite_index_run_all_in_order(self):  # W6, W11 (scoped to the matrix job, edited on purpose)
         self.assertEqual(step_order(self.gates), ["require", "checkout", "setup-python", "index", "base", "run_all"])
@@ -605,6 +651,16 @@ class WorkflowTest(unittest.TestCase):
 
     def test_workflow_permissions(self):  # W12
         self.assertEqual(top_block(self.text, "permissions"), ["  contents: read"])
+
+    def test_workflow_concurrency(self):  # Task CI2b.6, C1-C6: a superseded pull request run is cancelled, a push never
+        self.assertEqual(top_block(self.text, "concurrency"), [
+            "  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}",  # C1, C3, C4
+            "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}"])  # C1, C2
+        lines = self.text.split("\n")
+        self.assertEqual(lines.count("concurrency:"), 1)  # C6: at column 0, once, not under a job
+        self.assertEqual(sum("concurrency:" in ln for ln in code_lines(self.text)), 1)
+        self.assertTrue(lines.index("permissions:") < lines.index("concurrency:") < lines.index("jobs:"))  # C6: between the two
+        self.assertNotIn("concurrency:", self.gates + self.shard + job_text(self.text, "pull-request"))
 
     def test_workflow_parsers_text_only(self):  # K1, K2
         base = (pythons(self.text), oses(self.text), uses(self.text), steps(self.text), step_order(self.text),

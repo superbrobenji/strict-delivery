@@ -216,7 +216,7 @@ class ModuleSetTest(FixtureCase):
         self.tree({"test_hookio.py": PASSING, "test_yamlsub.py": PASSING})
         shard, out = self.shard_of(1, 1)
         self.assertEqual(shard, ["test_hookio", "test_yamlsub"])
-        self.assertEqual(out.splitlines()[0], "ci_shards: shard 1 of 1: 2 modules, weight 5")  # 1 + 4 seconds, by table
+        self.assertEqual(out.splitlines()[0], "ci_shards: shard 1 of 1: 2 modules, weight 4")  # 1 + 3 seconds, by table (CI2b.5, edited on purpose)
 
     def test_test_file_inside_a_package(self):  # M4
         cases = {"fixtures/test_a.py": "fixtures/__init__.py", "fixtures/deep/more/test_b.py": "fixtures/deep/more/__init__.py"}
@@ -278,29 +278,66 @@ class ModuleSetTest(FixtureCase):
         self.refused(["--shards", "1", "--index", "1"], message="is not named test[A-Za-z0-9_]*.py in ASCII")
 
     def test_split_is_pinned_and_independent_of_creation_order(self):  # M7: weights from the table, worked by hand
-        # 265 gate_streams, 226 gate_streams_rows, 148 gitinfo, 110 githooks, 103 index, 1 hookio: s1=265; s2=226+103;
-        # s3=148+110+1 (hookio goes to the lighter of 265 and 258)
+        # Task CI2b.5 (edited on purpose, new table): 281 gate_streams_rows, 271 gate_streams, 137 gitinfo, 121 index, 106
+        # githooks, 1 hookio: s1=281; s2=271; s3=137; index to s3 (258); githooks to s3 (364); hookio to s2 (272 < 281)
         names = ["test_gate_streams", "test_gate_streams_rows", "test_gitinfo", "test_githooks", "test_index", "test_hookio"]
         for order in (names, list(reversed(names))):
             self.new_root()
             self.tree({n + ".py": PASSING for n in order})
-            want = [["test_gate_streams"], ["test_gate_streams_rows", "test_index"],
-                    ["test_githooks", "test_gitinfo", "test_hookio"]]
+            want = [["test_gate_streams_rows"], ["test_gate_streams", "test_hookio"],
+                    ["test_githooks", "test_gitinfo", "test_index"]]
             self.assertEqual([self.shard_of(3, k)[0] for k in (1, 2, 3)], want)
             self.assertEqual(self.shard_of(3, 3)[1].splitlines()[:4],
-                             ["ci_shards: shard 3 of 3: 3 modules, weight 259", "  %s.test_githooks" % self.package,
-                              "  %s.test_gitinfo" % self.package, "  %s.test_hookio" % self.package])
+                             ["ci_shards: shard 3 of 3: 3 modules, weight 364", "  %s.test_githooks" % self.package,
+                              "  %s.test_gitinfo" % self.package, "  %s.test_index" % self.package])
 
     def test_equal_weights_break_by_name(self):  # M7: four modules of weight 1 (table 0 s), two shards
-        self.tree({n + ".py": PASSING for n in ("test_migrations", "test_batch", "test_breakdown_d", "test_breakdown")})
+        # Task CI2b.5 (edited on purpose): the table has four 0 s modules now (test_batch and test_breakdown are 1 s)
+        self.tree({n + ".py": PASSING for n in ("test_transcript", "test_migrations", "test_playbook_drift", "test_nested_selection")})
         self.assertEqual([self.shard_of(2, k)[0] for k in (1, 2)],
-                         [["test_batch", "test_breakdown_d"], ["test_breakdown", "test_migrations"]])
+                         [["test_migrations", "test_playbook_drift"], ["test_nested_selection", "test_transcript"]])
 
     def test_real_tree_split_is_the_hand_computed_greedy_split(self):  # M7 on the real tree, N=2: the two heavy modules apart
         a, b = (self.shard_of(2, k, TESTS)[0] for k in (1, 2))
-        self.assertIn("test_gate_streams", a)  # 265 s, the heaviest module of the table, opens shard 1
-        self.assertIn("test_gate_streams_rows", b)  # 226 s goes to the empty shard
-        self.assertIn("test_self_adoption", b)  # 185 s goes to the lighter shard (226 against 265)
+        # Task CI2b.5 (edited on purpose, new table): 393 gate_checkpoint, the heaviest module of the table, opens shard 1;
+        # 306 self_adoption goes to the empty shard; 281 gate_streams_rows to the lighter (306 against 393); 271 gate_streams
+        # to shard 1 (393 against 587)
+        self.assertIn("test_gate_checkpoint", a)
+        self.assertIn("test_self_adoption", b)
+        self.assertIn("test_gate_streams_rows", b)
+        self.assertIn("test_gate_streams", a)
+
+
+class WeightTableTest(FixtureCase):
+    """Task CI2b.5: the table of seconds measured on the macOS cells of the CI runs 46155788043 and 46168960731."""
+
+    def test_table_values_are_exact_ints_and_names_are_module_names(self):  # W4
+        for name, value in ci_shards.WEIGHTS.items():
+            with self.subTest(name):
+                self.assertIs(type(value), int)  # not a bool, not a float
+                self.assertGreaterEqual(value, 0)
+                self.assertIs(type(name), str)
+                self.assertIsNotNone(re.fullmatch(r"test[A-Za-z0-9_]*", name), name)  # the grammar of ci_shards.MODULE_FILE
+
+    def test_table_holds_the_measured_means(self):  # W5: hand-copied from the measurement report, the three heaviest and three light
+        w = ci_shards.WEIGHTS
+        self.assertEqual((w["test_gate_checkpoint"], w["test_self_adoption"], w["test_gate_streams_rows"]), (393, 306, 281))
+        self.assertEqual((w["test_ci_mutants"], w["test_drift_lib"], w["test_program_rows"]), (125, 116, 65))
+        self.assertEqual((w["test_migrations"], w["test_nested_selection"], w["test_batch"]), (0, 0, 1))
+        self.assertEqual(len(w), 90)  # every module of the tree at the measured runs
+
+    def test_zero_seconds_weigh_one(self):  # W2: the table says 0, the shard counts 1 for each
+        self.tree({"test_migrations.py": PASSING, "test_transcript.py": PASSING})
+        shard, out = self.shard_of(1, 1)
+        self.assertEqual(shard, ["test_migrations", "test_transcript"])
+        self.assertEqual(out.splitlines()[0], "ci_shards: shard 1 of 1: 2 modules, weight 2")
+        self.assertEqual((ci_shards.WEIGHTS["test_migrations"], ci_shards.WEIGHTS["test_transcript"]), (0, 0))
+
+    def test_table_names_missing_from_the_tree_are_never_listed(self):  # W3 (M3 pins the same on a two-module tree)
+        self.tree({"test_hookio.py": PASSING})  # the other 89 names of the table have no file
+        shard, out = self.shard_of(1, 1)
+        self.assertEqual(shard, ["test_hookio"])
+        self.assertEqual(out.splitlines(), ["ci_shards: shard 1 of 1: 1 modules, weight 1", "  %s.test_hookio" % self.package])
 
 
 class HardeningTest(FixtureCase):
