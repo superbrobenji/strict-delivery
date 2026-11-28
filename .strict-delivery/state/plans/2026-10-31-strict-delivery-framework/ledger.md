@@ -1529,3 +1529,5 @@ DENIAL 3 (runtime 3 fix implementer, runtime/3a2-fix-r5-impl.md:43, [Destructive
 - 2026-11-29 Owner going to sleep: "keep everything running and keep questions for when I'm done. if the point for enabling the plugin comes before I'm back, continue on without enabling it and ask me when I'm back". Owner questions queue until they return; merges continue under the grant; plugin enablement waits for the owner even after PR-bash merges.
 
 - 2026-11-29 Main push run 46195302214 on 7c37b9f (after #52): success, all four cells.
+
+- 2026-11-29 Usage-limit stop: hooks 9, config 20, records 19, residual 10 and two config children (4d.3 part B finish, PR-4d Step A merge fixes) cut off ("You've hit your 5-hour limit · resets 1:40am"). After the reset all four controllers were resumed by SendMessage (children resumed by their controllers, not re-dispatched). Owner still away.
