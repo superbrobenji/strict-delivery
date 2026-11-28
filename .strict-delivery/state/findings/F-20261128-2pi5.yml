@@ -1,0 +1,28 @@
+schema: finding/1
+id: F-20261128-2pi5
+status: closed
+source: task-CI2b-delta-review-1.md D-1
+severity: CRITICAL
+class: "key members whose change is witnessed only by a timestamp, undone within one coarse timestamp tick: .git/HEAD in place, .git/config in place, .git directory mtime/ctime, git program ctime"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: CI2b.1
+pin: null
+ruling: null
+evidence:
+  - f987a74
+history:
+  - status: open
+    sha: d8800aa60da51aa0d8c743f2d9b18c713581a483
+    by: stream-ci
+  - status: closed
+    sha: d5c118186672ca618c9e0b9901df1b9d64af2f3c
+    by: stream-ci
+review_round: 2
+caused_by_change: true
+dimension: stale-key
+resolved_by: 2026-10-31-strict-delivery-framework
