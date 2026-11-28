@@ -2429,16 +2429,44 @@ class ExactTypeTest(Base):
 
     def test_e3_cached_history_key(self):
         n = 0
-        for good in ("k", 3, True, None, ("a", 1, (None, False)), ()):
+        for good in ("k", 3, 0, None, ("a", 1, (None, "x")), (), 10 ** 4300, 10 ** 4300 - 1):  # K1: ints of 4301, 4300 digits
             n += 1
-            with self.subTest(key=repr(good)):
+            with self.subTest(key=n):  # never repr: a 4301-digit int has no text under the int limit
                 helpers.cached_history(good, self.fresh("ok%d" % n), lambda root: {})
         d = os.path.join(self.tmp, "bad")
         os.mkdir(d)
-        for bad in (Str("k"), 1.5, [1], {"a": 1}, ("a", Str("b")), ("a", ["b"]), b"k", frozenset()):
+        for bad in (Str("k"), 1.5, [1], {"a": 1}, ("a", Str("b")), ("a", ["b"]), b"k", frozenset(),
+                    True, False, ("a", True), ("x", (1, (False,))), ((True,),)):  # F-20261128-2srf: bool at any depth
             with self.subTest(key=repr(bad)):
                 self.refused(helpers.cached_history, "cached_history: key must be built of exact", bad, d,
                              lambda root: {})
+
+    def test_e3_bool_key_never_shares_an_int_keys_history(self):
+        """F-20261128-2srf (row E3): ``True == 1`` and ``hash(True) == hash(1)``, so a bool key would be handed the
+        history built for the int key (and 0 for False), at any tuple depth. Each bool form is refused with the named
+        TypeError before its build runs; the int and str keys keep their own histories, each built once."""
+        self.sandbox()
+        for i, k in enumerate((1, 0, ("x", 1), ("x", (0,)), "1")):
+            with self.subTest(key=repr(k)):
+                calls = []
+
+                def build(root, k=k):
+                    calls.append(root)
+                    return {"key": k}
+                self.assertEqual(helpers.cached_history(k, self.fresh("first%d" % i), build)[1], {"key": k})
+                self.assertEqual(helpers.cached_history(k, self.fresh("again%d" % i), build)[1], {"key": k})
+                self.assertEqual(len(calls), 1)  # the second call copies
+        built = []
+        for i, bad in enumerate((True, False, ("x", True), ("x", (False,)))):
+            with self.subTest(key=repr(bad)):
+                d = self.fresh("bad%d" % i)
+                with self.assertRaises(TypeError) as cm:
+                    helpers.cached_history(bad, d, lambda root: built.append(root) or {"key": bad})
+                self.assertEqual(str(cm.exception),
+                                 "cached_history: key must be built of exact str, int, None and tuple, not %s"
+                                 % type(bad).__name__)
+                self.assertEqual(os.listdir(d), [])
+        self.assertEqual(built, [])
 
 
 class InheritedEnvTest(Base):

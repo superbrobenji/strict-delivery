@@ -86,8 +86,8 @@ def _exact(fn: str, name: str, value, typ) -> None:
         raise TypeError("%s: %s must be exactly %s, not %s" % (fn, name, typ.__name__, type(value).__name__))
 
 
-def _key_ok(key) -> bool:
-    return type(key) in (str, int, bool, type(None)) or (type(key) is tuple and all(_key_ok(k) for k in key))
+def _key_ok(key) -> bool:  # F-20261128-2srf: no bool at any depth (True == 1 and hash(True) == hash(1) share a history)
+    return type(key) in (str, int, type(None)) or (type(key) is tuple and all(_key_ok(k) for k in key))
 
 
 def git(root: str, *args: str, env: Optional[dict] = None, check: bool = True) -> str:
@@ -247,13 +247,13 @@ def cached_history(key, dest: str, build):
     the isolated git environment) the build runs once per key, PATH, umask and GIT_* environment; otherwise ``build(dest)``
     runs on ``dest`` itself. Use only for a test that never depends on fresh history (the commit dates are the fixed
     ``_IDENTITY`` ones; the copy keeps every mtime, the index included).
-    Row E3: ``dest`` is exactly ``str``, ``build`` is callable, ``key`` is built of exact ``str``, ``int``, ``bool``,
-    ``None`` and ``tuple`` only."""
+    Row E3: ``dest`` is exactly ``str``, ``build`` is callable, ``key`` is built of exact ``str``, ``int``, ``None``
+    and ``tuple`` only (never ``bool``, at any depth: ``True == 1`` would share the int key's history)."""
     _exact("cached_history", "dest", dest, str)
     if not callable(build):
         raise TypeError("cached_history: build must be callable, not %s" % type(build).__name__)
     if not _key_ok(key):
-        raise TypeError("cached_history: key must be built of exact str, int, bool, None and tuple, not %s" % type(key).__name__)
+        raise TypeError("cached_history: key must be built of exact str, int, None and tuple, not %s" % type(key).__name__)
     root = _template_root()
     real = os.path.realpath(dest)
     for rroot in (os.path.realpath(root), os.path.realpath(_private_root(_HISTORY_ROOT, "sd-fixture-history-"))):
