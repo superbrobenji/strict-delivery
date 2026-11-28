@@ -1,0 +1,21 @@
+schema: finding/1
+id: F-20261128-76jn
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/4d3-partb.md (Amendment P matrix probe); owner answer Q-CFG20-1 (a) 2026-11-28
+severity: LOW
+class: "doctor's library reads by path follow a symlink to an outside object (4d.3 Amendment P open cells): F7.S5.W, F9.S5.W, F10.S5.W, P5.S5.W, P6.S5.W, P7.S5.W, P8.S5.W, P9.S5.W (swapped after the check), F7.S4.C, F7.S5.C (FS7 task-4d.3-domain.md:489 'S3 loads' against Amendment P :736 and H4 'never reads outside the root'); readers config.load, gate_schema, index._architecture"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 2bbf1592b3b31325c7f911b5992d3f767fbca683
+    by: stream-config-20
+dimension: file state x moment of doctor's library reads by path
