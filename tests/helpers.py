@@ -224,8 +224,8 @@ def make_repo(tmp: str, config: Optional[dict] = None) -> str:
     with _TEMPLATE_LOCK:
         tpl = _TEMPLATES.get(key)
         if tpl is None:
-            tpl = os.path.join(root, "t%d" % len(_TEMPLATES))
-            os.mkdir(tpl)
+            # F-20261128-n9fa: a fresh name per build, never reused: a failed build's directory stays apart until exit
+            tpl = tempfile.mkdtemp(prefix="t", dir=root)
             _make_repo_slow(tpl, config)
             _TEMPLATES[key] = tpl
     for name in os.listdir(tpl):

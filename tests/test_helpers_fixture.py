@@ -828,6 +828,217 @@ class InputDomainTest(Base):
             self.assertTrue(tpl.startswith(root + os.sep))
 
 
+def entry_state(path):
+    """``(kind, mode, body)`` of the entry at ``path`` without following a final symbolic link and without opening a
+    FIFO: the bytes of a regular file, the target of a link, the ``tree_state`` of a directory; ``None`` when absent."""
+    try:
+        st = os.lstat(path)
+    except FileNotFoundError:
+        return None
+    if stat.S_ISREG(st.st_mode):
+        with open(path, "rb") as fh:
+            body = fh.read()
+    elif stat.S_ISLNK(st.st_mode):
+        body = os.readlink(path)
+    elif stat.S_ISDIR(st.st_mode):
+        body = tree_state(path)
+    else:
+        body = None
+    return stat.S_IFMT(st.st_mode), stat.S_IMODE(st.st_mode), body
+
+
+class FailedBuildTest(Base):
+    """F-20261128-n9fa, rows F1, F7 and H8: a template build that raises leaves its half-built directory under a name no
+    later build uses; the exception reaches the caller unchanged, no key is stored for it, and every later ``make_repo``
+    (the same key or another) equals a slow build made here with raw git. The failing builds: a ``git`` on PATH that
+    fails at ``add`` (a shim, so the key differs from the clean one) and a ``write_record`` that raises (the same key)."""
+    OTHER = {"schema": "config/2", "framework_version": "1.2.3", "profile": "light"}
+
+    def shim(self):
+        """A directory holding a ``git`` that runs the real one but fails at ``add`` with ``ci2 shim`` on stderr."""
+        d = self.fresh("shimbin")
+        real = helpers.shutil.which("git")
+        self.write(d, "git", ("#!/bin/sh\ncase \" $* \" in *\" add \"*) echo 'ci2 shim' >&2; exit 3;; esac\n"
+                              "exec %s \"$@\"\n" % real).encode())
+        os.chmod(os.path.join(d, "git"), 0o755)
+        return d
+
+    def expected(self, name, cfg=None):
+        return facts(slow_build(self.fresh(name), helpers.emit(cfg if cfg is not None else minimal_config())))
+
+    def test_f1_a_failed_build_under_another_key_leaves_the_next_builds_alone(self):  # F1
+        self.sandbox()
+        shim = self.shim()
+        with mock.patch.dict(os.environ, {"PATH": shim + os.pathsep + os.environ["PATH"]}):
+            with self.assertRaises(AssertionError) as cm:
+                make_repo(self.fresh("failed"))
+        self.assertEqual(str(cm.exception), "git add -A failed: ci2 shim\n")  # the build's own exception, unchanged
+        self.assertEqual(helpers._TEMPLATES, {})  # no key for a failed build
+        root = helpers._TEMPLATE_ROOT[0]
+        (half,) = os.listdir(root)
+        left = entry_state(os.path.join(root, half))
+        self.assertTrue(os.path.isdir(os.path.join(root, half, ".git")))  # really half-built
+        for label, cfg in (("same text", None), ("other text", self.OTHER), ("same text again", None)):
+            with self.subTest(label):
+                self.assertEqual(facts(make_repo(self.fresh("a " + label), cfg)), self.expected("s " + label, cfg))
+        self.assertEqual(len(helpers._TEMPLATES), 2)
+        self.assertNotIn(os.path.join(root, half), helpers._TEMPLATES.values())  # never copied from
+        self.assertEqual(entry_state(os.path.join(root, half)), left)  # never written into
+
+    def test_f1_a_failed_build_under_the_same_key_leaves_the_next_builds_alone(self):  # F1
+        self.sandbox()
+        boom = OSError("ci2 planted failure")
+        with mock.patch.object(helpers, "write_record", side_effect=boom):
+            with self.assertRaises(OSError) as cm:
+                make_repo(self.fresh("failed"))
+        self.assertIs(cm.exception, boom)  # propagated unchanged
+        self.assertEqual(helpers._TEMPLATES, {})
+        root = helpers._TEMPLATE_ROOT[0]
+        (half,) = os.listdir(root)
+        left = entry_state(os.path.join(root, half))
+        for label, cfg in (("same key", None), ("other key", self.OTHER)):
+            with self.subTest(label):
+                self.assertEqual(facts(make_repo(self.fresh("a " + label), cfg)), self.expected("s " + label, cfg))
+        self.assertEqual(sorted(os.path.dirname(t) for t in helpers._TEMPLATES.values()), [root, root])
+        self.assertNotIn(os.path.join(root, half), helpers._TEMPLATES.values())
+        self.assertEqual(entry_state(os.path.join(root, half)), left)
+
+    def test_f1_a_failed_history_build_leaves_the_next_alone(self):  # F1, the class's cached_history member
+        self.sandbox()
+        calls = []
+
+        def failing(root):
+            calls.append(root)
+            raise KeyError("ci2 planted history failure")
+        with self.assertRaises(KeyError):
+            helpers.cached_history("k-failed", self.fresh("failed"), failing)
+        self.assertEqual(helpers._HISTORIES, {})
+        fast, got = helpers.cached_history("k-failed", self.fresh("again"), history_build)
+        direct = self.fresh("direct")
+        self.assertEqual(got, history_build(direct))
+        self.assertEqual(facts(fast), facts(direct))
+        self.assertNotIn(calls[0], [h[0] for h in helpers._HISTORIES.values()])
+
+    STATES = ("absent", "regular file", "directory", "symlink to inside", "symlink to outside", "fifo", "non-UTF-8 name")
+    MOMENTS = ("at the check", "between check and use")
+    SEED_COUNT = 28  # every (state, moment) pair twice, with a drawn config text
+
+    def plant(self, root, state):
+        """Put ``state`` at ``root``/t0 (the first name the old scheme used); returns the paths whose state must not
+        change, or None when the file system refuses the entry (non-UTF-8 name)."""
+        old = os.path.join(root, "t0")
+        outside = tempfile.mkdtemp(prefix="outside-", dir=self.tmp)
+        self.write(outside, "marker", b"outside\n")
+        if state == "regular file":
+            self.write(root, "t0", b"planted\n")
+        elif state == "directory":
+            self.write(old, "marker", b"planted\n")
+        elif state == "symlink to inside":
+            self.write(os.path.join(root, "inside-target"), "marker", b"inside\n")
+            os.symlink(os.path.join(root, "inside-target"), old)
+        elif state == "symlink to outside":
+            os.symlink(outside, old)
+        elif state == "fifo":
+            os.mkfifo(old)
+        elif state == "non-UTF-8 name":
+            try:
+                for raw_name in (b"t0\xff", b"t\xff"):
+                    os.mkdir(os.path.join(os.fsencode(root), raw_name))
+                    with open(os.path.join(os.fsencode(root), raw_name, b"marker"), "wb") as fh:
+                        fh.write(b"planted\n")
+            except OSError:
+                return None
+            return [os.path.join(os.fsencode(root), b"t0\xff"), os.path.join(os.fsencode(root), b"t\xff"), outside]
+        return [old, os.path.join(root, "inside-target"), outside]
+
+    def test_h8_an_entry_at_the_old_name_is_never_written_into_or_copied_from(self):  # H8, generated
+        pairs = [(s, m) for s in self.STATES for m in self.MOMENTS]
+        refused = []
+        for seed in range(self.SEED_COUNT):
+            rng = random.Random(seed)
+            state, moment = pairs[seed % len(pairs)]
+            cfg = rng.choice((None, self.OTHER, dict(minimal_config(), note="é " + "\U0001fae0")))
+            where = "seed %d, state %r, moment %r, config %r" % (seed, state, moment, cfg)
+            with self.subTest(seed=seed, state=state, moment=moment):
+                self.sandbox()
+                root = helpers._template_root()
+                planted = {}
+
+                def plant_now():
+                    paths = self.plant(root, state)
+                    planted["paths"] = paths
+                    planted["before"] = None if paths is None else {p: entry_state(p) for p in paths}
+                if moment == "at the check":
+                    plant_now()
+                    patch = contextlib.nullcontext()
+                else:
+                    real_write = helpers.write_record
+
+                    def planting(*args, **kw):  # the template directory exists now: t0 appears before the build writes
+                        if not planted:
+                            plant_now()
+                        return real_write(*args, **kw)
+                    patch = mock.patch.object(helpers, "write_record", side_effect=planting)
+                if planted and planted["paths"] is None:
+                    refused.append(where)
+                    continue
+                names_before = set(os.listdir(os.fsencode(root)))
+                a = self.fresh("a%d" % seed)
+                with patch:
+                    kind, val = helpers.watched(lambda: make_repo(a, cfg), 60)
+                if planted and planted["paths"] is None:
+                    refused.append(where)
+                    continue
+                self.assertEqual(kind, "ok", "%s: %r" % (where, val))
+                self.assertIn("paths", planted, where)  # the entry was planted
+                self.assertEqual(facts(a), self.expected("s%d" % seed, cfg), where)  # never copied from
+                self.assertEqual({p: entry_state(p) for p in planted["paths"]}, planted["before"], where)  # never written into
+                (tpl,) = helpers._TEMPLATES.values()
+                self.assertEqual(os.path.dirname(tpl), root, where)
+                self.assertNotIn(os.fsencode(os.path.basename(tpl)), names_before, where)  # a fresh name
+                self.assertNotEqual(os.path.basename(tpl), "t0", where)
+                self.assertFalse(os.path.exists(os.path.join(a, "marker")), where)
+        self.assertEqual([r for r in refused if "non-UTF-8" not in r], [])  # only the file system may refuse, that name only
+        self.assertLess(len(refused), self.SEED_COUNT)
+
+    F7_SCRIPT = ("import os, sys\n"
+                 "sys.path.insert(0, %r)\n"
+                 "from tests import helpers\n"
+                 "shim, top = sys.argv[1], sys.argv[2]\n"
+                 "plain = os.environ['PATH']\n"
+                 "os.environ['PATH'] = shim + os.pathsep + plain\n"
+                 "os.mkdir(os.path.join(top, 'failed'))\n"
+                 "try:\n"
+                 "    helpers.make_repo(os.path.join(top, 'failed'))\n"
+                 "except AssertionError as e:\n"
+                 "    print('failed', str(e).splitlines()[0])\n"
+                 "os.environ['PATH'] = plain\n"
+                 "print(helpers._TEMPLATE_ROOT[0])\n"
+                 "print(len(os.listdir(helpers._TEMPLATE_ROOT[0])))\n"
+                 "os.mkdir(os.path.join(top, 'clean'))\n"
+                 "helpers.make_repo(os.path.join(top, 'clean'))\n"
+                 "print(helpers.git(os.path.join(top, 'clean'), 'rev-parse', 'HEAD'))\n"
+                 "print(len(os.listdir(helpers._TEMPLATE_ROOT[0])))\n")
+
+    def test_f7_the_root_with_a_half_built_template_is_removed_at_exit(self):  # F7 (and F1 in a fresh process)
+        want = self.expected("expected")["head"]
+        script = os.path.join(self.tmp, "f7.py")
+        with open(script, "w", encoding="utf-8") as fh:
+            fh.write(self.F7_SCRIPT % REPO)
+        tmpdir = tempfile.mkdtemp(prefix="f7-tmpdir-", dir=self.tmp)  # the subprocess's template root lies in this test
+        top = tempfile.mkdtemp(prefix="f7-top-", dir=self.tmp)
+        p = subprocess.run([sys.executable, script, self.shim(), top], cwd=self.tmp, env=dict(os.environ, TMPDIR=tmpdir),
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=300)
+        self.assertEqual((p.returncode, p.stderr), (0, b""), p.stderr)
+        lines = p.stdout.decode().splitlines()
+        self.assertEqual(lines[0], "failed git add -A failed: ci2 shim")
+        root = lines[1]
+        self.assertEqual(os.path.dirname(root), os.path.realpath(tmpdir))
+        self.assertEqual(lines[2:], ["1", want, "2"])  # the half-built directory, then the clean template beside it
+        self.assertFalse(os.path.exists(root), root)  # F7: gone at exit, the half-built directory with it
+        self.assertEqual(os.listdir(tmpdir), [])
+
+
 GUARD_ARGS = {"make_repo": ("tmp", 0), "_make_repo_slow": ("tmp", 0), "cached_history": ("dest", 1)}  # name -> (keyword, position) of the path
 OWN_FILE = "test_helpers_fixture.py"
 DYNAMIC = ("getattr", "globals", "vars", "__dict__", "__getattribute__", "attrgetter")  # ways to reach a name given as a string
