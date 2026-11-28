@@ -3114,13 +3114,12 @@ class SurvivorTest(Base):
 
 
 class FastPathProbeTest(Base):
-    """Diagnostic for PR #50 (F-20261128-7i99, F-20261128-w5wd; to be dropped or kept in CI2b): writes one line to
-    stderr, shown in each CI job log, saying whether ``make_repo``'s fast path is taken in that cell and, if not, which
-    of ``_fast_path_ok``'s conditions refuses it. ``taken`` comes from behaviour: two ``make_repo`` calls on fresh empty
-    sandboxed directories under one config, taken when ``_TEMPLATES`` grew by exactly one (it stays empty on the slow
-    path). The other fields are the conditions, evaluated in this test's own environment; ``outer_xdg`` is the
-    environment at import. It never fails on the verdict, only when the line is malformed or ``taken`` disagrees
-    with the conditions (a real defect)."""
+    """Diagnostic for PR #50 (F-20261128-7i99, F-20261128-w5wd), kept by CI2b.8: writes one line to stderr, shown in
+    each CI job log, saying whether ``make_repo``'s fast path is taken in that cell and the three things it depends on
+    (``_in_sandbox``, a PATH of absolute entries, the template's file system). ``taken`` comes from behaviour: two
+    ``make_repo`` calls on fresh empty sandboxed directories under one config, taken when ``_TEMPLATES`` grew by
+    exactly one (it stays empty on the slow path); ``outer_xdg`` is the environment at import. It fails when the line
+    is malformed, when ``taken`` disagrees with the three, or when the test is not in its sandbox (Q-RS10-1)."""
     LINE = re.compile(r"CI2-FASTPATH platform=\S+ python=\d+\.\d+ taken=(True|False) outer_xdg=(set|unset) "
                       r"in_sandbox=(True|False) path_relative=\[.*\] same_dev=(True|False)")
 
