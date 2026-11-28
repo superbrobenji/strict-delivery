@@ -606,6 +606,16 @@ class WorkflowTest(unittest.TestCase):
     def test_workflow_permissions(self):  # W12
         self.assertEqual(top_block(self.text, "permissions"), ["  contents: read"])
 
+    def test_workflow_concurrency(self):  # Task CI2b.6, C1-C6: a superseded pull request run is cancelled, a push never
+        self.assertEqual(top_block(self.text, "concurrency"), [
+            "  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}",  # C1, C3, C4
+            "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}"])  # C1, C2
+        lines = self.text.split("\n")
+        self.assertEqual(lines.count("concurrency:"), 1)  # C6: at column 0, once, not under a job
+        self.assertEqual(sum("concurrency:" in ln for ln in code_lines(self.text)), 1)
+        self.assertTrue(lines.index("permissions:") < lines.index("concurrency:") < lines.index("jobs:"))  # C6: between the two
+        self.assertNotIn("concurrency:", self.gates + self.shard + job_text(self.text, "pull-request"))
+
     def test_workflow_parsers_text_only(self):  # K1, K2
         base = (pythons(self.text), oses(self.text), uses(self.text), steps(self.text), step_order(self.text),
                 top_block(self.text, "on"), top_block(self.text, "permissions"))

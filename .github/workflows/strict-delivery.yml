@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+# Task CI2b.6: a newer push to a pull request cancels the older head's run; a push (keyed by its sha) is never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # Task CI1: the full suite runs as parallel shards of the test modules (tests/ci_shards.py); the gates job below waits for all of them.
   shard:
