@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261128-e7sk
-status: open
+status: fixed-unpinned
 source: 6R.2 review 2 (residual/6R.2-review-2.md) Finding 4
 severity: LOW
 class: "mutation-transcript RUN lines of round 1: the 15 RUN lines of F-20261126-3pka, -eh2g, -yr5b, -8meb, -n924 name modules that did not match what ran"
@@ -18,6 +18,15 @@ history:
   - status: open
     sha: ce24492aff79a9c418cf98e1672d0a99de8898b8
     by: residual-controller-9
+  - status: planned
+    sha: f620f0ca9aa5069dfd4d8b8181664906e612ef5a
+    by: residual-implementer-r2b
+  - status: in-progress
+    sha: f620f0ca9aa5069dfd4d8b8181664906e612ef5a
+    by: residual-implementer-r2b
+  - status: fixed-unpinned
+    sha: f620f0ca9aa5069dfd4d8b8181664906e612ef5a
+    by: residual-implementer-r2b
 review_round: 2
 caused_by_change: true
 dimension: mutation-transcript RUN lines
