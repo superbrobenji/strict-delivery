@@ -1625,6 +1625,24 @@ class Versions(Base):
             self_adoption_base(r4)
         self.assertIn("origin/main", str(cm.exception))
         self.assertIn("neither origin/main nor main", str(cm.exception))
+        # F-20261128-kc84, forms (v) and (vi): neither ref, but a path named like the branch in the root. Without
+        # --verify, `git rev-parse -q main` answers that path (rc 0, prints the name), so a probe without the flag would
+        # return `main` for a base that does not exist; with --verify the probe must fail, naming both refs as in (iv).
+        for form, name in (("v", "directory"), ("vi", "regular file")):
+            with self.subTest(form=form, path=name):
+                r = fixture("f6-" + form)
+                git(r, "branch", "-m", "main", "other")
+                if name == "directory":
+                    os.mkdir(os.path.join(r, "main"))
+                else:
+                    with open(os.path.join(r, "main"), "w") as fh:
+                        fh.write("a file, not a ref\n")
+                self.assertEqual(git(r, "rev-parse", "-q", "main", check=False), "main")   # the flag-less probe says yes
+                self.assertEqual(git(r, "rev-parse", "--verify", "-q", "main", check=False), "")   # a ref probe says no
+                with self.assertRaises(AssertionError) as cm:
+                    self_adoption_base(r)
+                self.assertIn("origin/main", str(cm.exception))
+                self.assertIn("neither origin/main nor main", str(cm.exception))
         tcfg = {"schema": "config/2", "framework_version": "0.0.0", "profile": "strict", "base_branch": "trunk"}
         r5 = fixture("f5", tcfg)                     # <b> is base_branch, not the literal main
         git(r5, "branch", "-m", "main", "trunk")
