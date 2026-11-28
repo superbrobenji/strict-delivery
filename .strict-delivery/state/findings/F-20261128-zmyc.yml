@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261128-zmyc
+status: open
+source: PR-5c4 final review (records/PR-5c4-final-review.md, R3-F2)
+severity: LOW
+class: "buildable siblings of r9xe and p3y9 with no test: pair cells gitgone, file and fifo x folded-linked and folded-root for below-root, outside, below-linked, above-linked, equal-linked (30); root-below gitgone x both folded modes (2); nested both admin-name orders bu, ub, bb x both folded modes (12); the base-branch entry and a side worktree listed at one path, both listing orders (2); root R and a side worktree B: B below R with A below B, R below B, B listed at R's path, each usable and gitgone (6); respellings: root renamed NFD to NFC (called by new and old spelling), root made NFD and called in NFC, a parent of both root and worktree renamed by case; generator pairs each position only with classes of the same index parity (j mod 14 with j mod 4)"
+siblings: []
+cites:
+  - file: tests/test_drift_lib.py
+    lines: 692-713
+    sha: 5482ec9164da2e52b50b735edecf4539f9d02941
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 5c.4
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 5482ec9164da2e52b50b735edecf4539f9d02941
+    by: stream-records
+review_round: 3
+caused_by_change: true
+dimension: H5 pair cells and respelled components (tests)
