@@ -20,8 +20,8 @@ from gates.lib import config, programs, schema, yamlsub
 from gates.lib.result import GateError
 from gates.lib.store import Store
 from gates.tools import decisions_cli, index
-from tests.helpers import (INT_LIMITS, GitIsolatedTestCase, commit_all, git, int_limit, make_repo, minimal_config,
-                           write_record)
+from tests.helpers import (INT_LIMITS, GitIsolatedTestCase, cached_history, commit_all, git, int_limit, make_repo,
+                           minimal_config, write_record)
 from tests.test_cleanup_lib import mline
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -140,21 +140,24 @@ class Base(GitIsolatedTestCase):
         self.n = getattr(self, "n", 0) + 1
         self.work = os.path.join(self.tmp, "w%d" % self.n)
         os.mkdir(self.work)
-        root = make_repo(self.work, cfg)
-        c = config.load(root)
-        for r in decs:
-            write_record(root, "%s/%s.yml" % (c["paths"]["decisions"], r["id"]), r)
-        for r in fins:
-            write_record(root, "%s/%s.yml" % (c["paths"]["findings"], r["id"]), r)
-        for rel, data in (files or {}).items():
-            self.put(rel, data)
-        if commit:
-            commit_all(root, "fixture")
+
+        def make(root):  # built once per process and copied (row F11: no test here reads dates, the reflog or mtimes)
+            make_repo(root, cfg)
+            c = config.load(root)
+            for r in decs:
+                write_record(root, "%s/%s.yml" % (c["paths"]["decisions"], r["id"]), r)
+            for r in fins:
+                write_record(root, "%s/%s.yml" % (c["paths"]["findings"], r["id"]), r)
+            for rel, data in (files or {}).items():
+                self.put(rel, data, root)
+            if commit:
+                commit_all(root, "fixture")
+        root, _ = cached_history(("test_index.build", repr((decs, fins, files, cfg, commit))), self.work, make)
         self.cfg = config.load(root)
         return root
 
-    def put(self, rel, data):
-        path = os.path.join(self.work, rel)
+    def put(self, rel, data, root=None):
+        path = os.path.join(root or self.work, rel)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "wb") as fh:
             fh.write(data if isinstance(data, bytes) else data.encode("utf-8"))
@@ -175,6 +178,43 @@ class Base(GitIsolatedTestCase):
     def assert_nothing_written(self):
         for rel in ORDER:
             self.assertFalse(os.path.lexists(os.path.join(self.work, rel)), rel)
+
+
+class CachedKeyTests(Base):
+    """F-20261126-yga8, row F11: every part of the ``cached_history`` key of ``Base.build`` (decs, fins, files, cfg,
+    commit) is pinned: two builds that differ only in that part get different histories (a key without the part
+    would hand the second call the first call's history)."""
+
+    def fingerprint(self, root):
+        data = {}
+        for base, dirs, names in os.walk(root):
+            dirs[:] = [d for d in dirs if d != ".git"]
+            for n in names:
+                with open(os.path.join(base, n), "rb") as fh:
+                    data[os.path.relpath(os.path.join(base, n), root)] = fh.read()
+        return (data, git(root, "status", "--porcelain", "--untracked-files=all"), git(root, "rev-list", "--count", "HEAD"))
+
+    def differ(self, a, b):
+        one = self.fingerprint(self.build(**a))
+        two = self.fingerprint(self.build(**b))
+        self.assertNotEqual(one, two)
+        self.assertEqual(self.fingerprint(self.build(**a)), one)  # each call alone is stable
+
+    def test_key_part_decs(self):
+        self.differ({"decs": [dec("Q-AAA-1")]}, {"decs": [dec("Q-BBB-1")]})
+
+    def test_key_part_fins(self):
+        self.differ({"fins": [fnd("F-20260101-aaaa")]}, {"fins": [fnd("F-20260101-bbbb")]})
+
+    def test_key_part_files(self):
+        self.differ({"files": {"a.txt": "a\n"}}, {"files": {"b.txt": "b\n"}})
+
+    def test_key_part_cfg(self):
+        self.differ({"cfg": None}, {"cfg": {**minimal_config(), "decision_classes": {"owner_only": ["hardware"]}}})
+
+    def test_key_part_commit(self):
+        rows = [fnd("F-20260101-aaaa")]
+        self.differ({"fins": rows, "commit": True}, {"fins": rows, "commit": False})
 
 
 def run_main(argv):

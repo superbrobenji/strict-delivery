@@ -1,6 +1,10 @@
 """Shared test helpers: fixture repositories built with plain git, isolated from the user's git config."""
+import atexit
 import contextlib
+import copy
 import os
+import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -76,11 +80,36 @@ def minimal_config() -> dict:
     return {"schema": "config/2", "framework_version": "0.0.0", "profile": "strict"}
 
 
+def _exact(fn: str, name: str, value, typ) -> None:
+    """Row E (owner Q-RS4-1 (A), 2026-11-26): exact types are accepted, subclasses (and every other type) are refused with
+    a named TypeError before the function writes, runs git or calls a build."""
+    if type(value) is not typ:
+        raise TypeError("%s: %s must be exactly %s, not %s" % (fn, name, typ.__name__, type(value).__name__))
+
+
+def _key_ok(key) -> bool:  # F-20261128-2srf: no bool at any depth (True == 1 and hash(True) == hash(1) share a history)
+    return type(key) in (str, int, type(None)) or (type(key) is tuple and all(_key_ok(k) for k in key))
+
+
 def git(root: str, *args: str, env: Optional[dict] = None, check: bool = True) -> str:
-    """Run git in root with a fixed identity and date; return stripped stdout."""
+    """Run git in root with a fixed identity and date; return stripped stdout. ``GIT_OPTIONAL_LOCKS=0`` is the
+    default, as in ``gates/lib/gitinfo.py``: a probe such as ``git status`` never rewrites ``.git/index`` (a test that
+    compares the index across its own probe would see the probe's write); an explicit ``env`` entry wins.
+    Row E1: ``root`` and every argument are exactly ``str``, ``env`` is ``None`` or exactly ``dict`` whose keys and values
+    are exactly ``str``, ``check`` is exactly ``bool``."""
+    _exact("git", "root", root, str)
+    for i, a in enumerate(args):
+        _exact("git", "argument %d" % i, a, str)
+    if env is not None:
+        _exact("git", "env", env, dict)
+        for k, v in env.items():
+            _exact("git", "env key", k, str)
+            _exact("git", "env value", v, str)
+    _exact("git", "check", check, bool)
     full_env = dict(os.environ)
     full_env.update(_IDENTITY)
     full_env["LC_ALL"] = "C"
+    full_env["GIT_OPTIONAL_LOCKS"] = "0"
     if env:
         full_env.update(env)
     p = subprocess.run(["git", "-C", root] + list(args), env=full_env, check=False,
@@ -90,8 +119,7 @@ def git(root: str, *args: str, env: Optional[dict] = None, check: bool = True) -
     return p.stdout.decode("utf-8").strip()
 
 
-def make_repo(tmp: str, config: Optional[dict] = None) -> str:
-    """Make tmp a git repository whose first branch is main, with the config and a minimal context.yml committed; return tmp."""
+def _make_repo_slow(tmp: str, config: Optional[dict]) -> str:
     git(tmp, "init", "-q", "-b", "main")
     git(tmp, "config", "user.email", "fixture@example.invalid")
     git(tmp, "config", "user.name", "Fixture")
@@ -102,34 +130,6 @@ def make_repo(tmp: str, config: Optional[dict] = None) -> str:
     write_record(tmp, ".strict-delivery/context.yml", {"schema": "context/1"})  # the gate_context producer makes this file required (Rq-5-2)
     commit_all(tmp, "fixture")
     return tmp
-
-
-def commit_all(root: str, msg: str) -> str:
-    git(root, "add", "-A")
-    git(root, "commit", "-q", "--allow-empty", "-m", msg)
-    return git(root, "rev-parse", "HEAD")
-
-
-def write_record(root: str, rel: str, row: dict) -> str:
-    path = os.path.join(root, rel)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8") as fh:
-        fh.write(emit(row))
-    return path
-
-
-# Every git name gitinfo._env clears, plus GIT_INDEX_FILE (production inherits it for the pre-commit hook;
-# fixture git must not write a parent's index, and the tests that need it set it themselves) and
-# CLAUDE_PROJECT_DIR (read by result.repo_root).
-CLEARED_ENV = ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY",
-               "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE", "GIT_CEILING_DIRECTORIES",
-               "GIT_INDEX_FILE", "CLAUDE_PROJECT_DIR")
-
-
-# The names through which an inherited environment puts git configuration in front of every config file (the fixture
-# global file and a repository's own keys included): ``GitIsolatedTestCase.setUp`` removes them (F-20261128-i4zg).
-CONFIG_INJECTION_ENV = ("GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_SYSTEM")
-CONFIG_INJECTION_PREFIXES = ("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_")
 
 
 # The global git config of every GitIsolatedTestCase: no detached auto-maintenance and no auto-gc writes into a
@@ -172,10 +172,216 @@ def fixture_gitconfig(home: str) -> str:
     return path
 
 
+# The sandbox of every GitIsolatedTestCase test (owner answer Q-RS10-1, option D): ``setUp`` pushes
+# ``(HOME, GIT_CONFIG_GLOBAL, (st_dev, st_ino) of that file)`` and its cleanup pops it. A fixture is copied from a
+# template only inside the sandbox of the current test, exactly as its setUp made it (``_in_sandbox``).
+_SANDBOX: list = []
+_TEMPLATE_LOCK = threading.Lock()
+_TEMPLATES: dict = {}  # (emitted config text, PATH, umask) -> directory of the template repository
+_TEMPLATE_ROOT: list = []  # [private temporary directory], created on first use, removed at process exit
+_HISTORY_ROOT: list = []  # the same for ``cached_history`` (a build runs there, so ``make_repo`` inside it is not an overlap)
+
+
+def _private_root(holder: list, prefix: str) -> str:
+    """A private temporary directory made on first use and removed at process exit (git objects are read-only)."""
+    if not holder:
+        root = os.path.realpath(tempfile.mkdtemp(prefix=prefix))
+        holder.append(root)
+
+        def _remove() -> None:
+            def _writable(fn, path, _exc):
+                os.chmod(os.path.dirname(path), 0o700)
+                os.chmod(path, 0o700)
+                fn(path)
+            shutil.rmtree(root, onerror=_writable)
+        atexit.register(_remove)
+    return holder[0]
+
+
+def _template_root() -> str:
+    return _private_root(_TEMPLATE_ROOT, "sd-fixture-template-")
+
+
+def _overlaps(real: str, root: str) -> bool:
+    """True when the real paths ``real`` and ``root`` are equal, or one lies inside the other, compared case-folded:
+    on a case-insensitive file system ``/T/SD-FIXTURE`` is the same directory as ``/T/sd-fixture``, and ``realpath``
+    does not fold case. A case-folded alias is refused on a case-sensitive file system too (fail closed; no such
+    path is a legitimate fixture directory). The filesystem root contains every root."""
+    real, root = real.casefold().rstrip(os.sep), root.casefold().rstrip(os.sep)
+    return real == root or real.startswith(root + os.sep) or root.startswith(real + os.sep)
+
+
+_UMASK_LOCK = threading.Lock()
+
+
+def _umask() -> int:
+    """The process umask (no read-only getter exists: set it to 0 and put it back at once, under a lock, so that two
+    threads cannot interleave and leave the umask at 0)."""
+    with _UMASK_LOCK:
+        old = os.umask(0)
+        os.umask(old)
+    return old
+
+
+def _in_sandbox() -> bool:
+    """True exactly when the environment is the one the current GitIsolatedTestCase's setUp made (the last entry of
+    ``_SANDBOX``): HOME and GIT_CONFIG_GLOBAL equal to the recorded paths, GIT_CONFIG_NOSYSTEM ``1``, XDG_CONFIG_HOME
+    absent, no other GIT_* name; HOME still a real (not symlinked) empty directory; the fixture file still the regular
+    file setUp wrote (same device and inode, not symlinked) holding exactly ``GITCONFIG_TEXT``. Both paths are their own
+    real paths (a parent swapped for a link is refused). Anything else, an OSError included, is False (fail closed).
+    The fixture file is opened with ``O_NOFOLLOW | O_NONBLOCK`` and read only after ``fstat`` shows the same file."""
+    if not _SANDBOX:
+        return False
+    home, cfg, ident = _SANDBOX[-1]
+    env = os.environ
+    if sorted(k for k in env if k.startswith("GIT_")) != ["GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM"]:
+        return False
+    if env.get("HOME") != home or env.get("GIT_CONFIG_GLOBAL") != cfg or env.get("GIT_CONFIG_NOSYSTEM") != "1":
+        return False
+    if "XDG_CONFIG_HOME" in env:
+        return False
+    want = GITCONFIG_TEXT.encode("utf-8")
+    try:
+        if os.path.realpath(home) != home or os.path.realpath(cfg) != cfg:
+            return False
+        if not stat.S_ISDIR(os.lstat(home).st_mode) or os.listdir(home):
+            return False
+        st = os.lstat(cfg)
+        if not stat.S_ISREG(st.st_mode) or (st.st_dev, st.st_ino) != ident:
+            return False
+        fd = os.open(cfg, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+        try:
+            st = os.fstat(fd)
+            if not stat.S_ISREG(st.st_mode) or (st.st_dev, st.st_ino) != ident:
+                return False
+            data = os.read(fd, len(want) + 1)
+        finally:
+            os.close(fd)
+    except OSError:
+        return False
+    return data == want
+
+
+def _fast_path_ok(tmp: str, root: str) -> bool:
+    """True for a real (not symlinked), empty tmp on the template's file system, exactly inside the current test's
+    sandbox (``_in_sandbox``) and under a PATH of absolute entries only."""
+    if not _in_sandbox():
+        return False
+    if not all(os.path.isabs(p) for p in os.environ.get("PATH", "").split(os.pathsep)):  # unset, empty, a relative entry (row G1)
+        return False
+    try:
+        if os.path.islink(tmp) or not os.path.isdir(tmp) or os.listdir(tmp):
+            return False
+        return os.stat(tmp).st_dev == os.stat(root).st_dev
+    except OSError:
+        return False
+
+
+def make_repo(tmp: str, config: Optional[dict] = None) -> str:
+    """Make tmp a git repository whose first branch is main, with the config and a minimal context.yml committed; return tmp.
+    ``maintenance.auto`` is ``false`` and ``gc.auto`` is ``0`` in every repository returned. An empty tmp exactly inside
+    the current GitIsolatedTestCase's sandbox (``_in_sandbox``) and under an absolute PATH is a copy of a per-process
+    template (one per emitted config text, PATH and umask, built the slow way inside a sandbox, private temporary
+    directory, removed at exit); any other tmp, and any tmp outside a sandbox, gets ``git init`` and the commit (fail
+    closed). The sandbox's own per-test paths (HOME, GIT_CONFIG_GLOBAL) are not in the key: every sandbox is the same
+    git environment by construction (an empty HOME, the same fixture config text, no other GIT_* name), so one template
+    serves every test of the process. Row E2: ``tmp`` is exactly ``str``, ``config`` is ``None`` or exactly ``dict``."""
+    _exact("make_repo", "tmp", tmp, str)
+    if config is not None:
+        _exact("make_repo", "config", config, dict)
+    text = emit(config if config is not None else minimal_config())
+    root = _template_root()
+    if _overlaps(os.path.realpath(tmp), os.path.realpath(root)):
+        raise ValueError("make_repo: %s overlaps the fixture template directory" % tmp)
+    if not _fast_path_ok(tmp, root):
+        return _make_repo_slow(tmp, config)
+    key = (text, os.environ.get("PATH", ""), _umask())
+    with _TEMPLATE_LOCK:
+        tpl = _TEMPLATES.get(key)
+        if tpl is None:
+            tpl = tempfile.mkdtemp(prefix="t", dir=root)  # F-20261128-n9fa: a fresh name, never reused after a failed build
+            _make_repo_slow(tpl, config)
+            _TEMPLATES[key] = tpl
+    for name in os.listdir(tpl):
+        shutil.copytree(os.path.join(tpl, name), os.path.join(tmp, name), symlinks=True)
+    return tmp
+
+
+_HISTORY_LOCK = threading.Lock()
+_HISTORIES: dict = {}  # (key, PATH, umask) -> (directory of the built history, facts)
+
+
+def cached_history(key, dest: str, build):
+    """Row F11: a history built once per process and copied for every caller. ``build(root)`` is called on an empty
+    directory (inside a private history root, apart from the template root) and builds the whole repository there, with ``make_repo``,
+    ``commit_all`` and plain file writes, and returns *facts* (plain data without paths, such as commit ids); ``key`` names the
+    content (the same key must mean the same ``build``). Returns ``(dest, facts)``: ``dest`` is a real copy of the
+    built directory (``copytree``: no hard links, no alternates, no shared object store), the facts a deep copy.
+    Under the same conditions as ``make_repo``'s fast path (an empty, real ``dest`` on the template's file system,
+    exactly inside the current test's sandbox, an absolute PATH) the build runs once per key, PATH and umask (shared
+    across tests, as ``make_repo``'s templates are); otherwise ``build(dest)`` runs on ``dest`` itself (fail closed). Use only for a test that never depends on fresh history (the commit dates are the fixed
+    ``_IDENTITY`` ones; the copy keeps every mtime, the index included).
+    Row E3: ``dest`` is exactly ``str``, ``build`` is callable, ``key`` is built of exact ``str``, ``int``, ``None``
+    and ``tuple`` only (never ``bool``, at any depth: ``True == 1`` would share the int key's history)."""
+    _exact("cached_history", "dest", dest, str)
+    if not callable(build):
+        raise TypeError("cached_history: build must be callable, not %s" % type(build).__name__)
+    if not _key_ok(key):
+        raise TypeError("cached_history: key must be built of exact str, int, None and tuple, not %s" % type(key).__name__)
+    root = _template_root()
+    real = os.path.realpath(dest)
+    for rroot in (os.path.realpath(root), os.path.realpath(_private_root(_HISTORY_ROOT, "sd-fixture-history-"))):
+        if _overlaps(real, rroot):
+            raise ValueError("cached_history: %s overlaps the fixture template directory" % dest)
+    if not _fast_path_ok(dest, root):
+        return dest, build(dest)
+    full = (key, os.environ.get("PATH", ""), _umask())
+    with _HISTORY_LOCK:  # not _TEMPLATE_LOCK: a build calls make_repo
+        hit = _HISTORIES.get(full)
+        if hit is None:
+            built = tempfile.mkdtemp(prefix="h", dir=_private_root(_HISTORY_ROOT, "sd-fixture-history-"))
+            hit = (built, build(built))
+            _HISTORIES[full] = hit
+    for name in os.listdir(hit[0]):
+        src, dst = os.path.join(hit[0], name), os.path.join(dest, name)
+        if os.path.isdir(src) and not os.path.islink(src):
+            shutil.copytree(src, dst, symlinks=True)
+        else:
+            shutil.copy2(src, dst, follow_symlinks=False)
+    return dest, copy.deepcopy(hit[1])
+
+
+def commit_all(root: str, msg: str) -> str:
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "--allow-empty", "-m", msg)
+    return git(root, "rev-parse", "HEAD")
+
+
+def write_record(root: str, rel: str, row: dict) -> str:
+    path = os.path.join(root, rel)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(emit(row))
+    return path
+
+
+# Every git name gitinfo._env clears, plus GIT_INDEX_FILE (production inherits it for the pre-commit hook;
+# fixture git must not write a parent's index, and the tests that need it set it themselves) and
+# CLAUDE_PROJECT_DIR (read by result.repo_root).
+CLEARED_ENV = ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY",
+               "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE", "GIT_CEILING_DIRECTORIES",
+               "GIT_INDEX_FILE", "CLAUDE_PROJECT_DIR")
+
+
 class GitIsolatedTestCase(unittest.TestCase):
-    """Base class of every test that runs git: no system or global git config, a private HOME,
-    none of the CLEARED_ENV names and none of the config-injection names (GIT_CONFIG_COUNT, GIT_CONFIG_KEY_<n>,
-    GIT_CONFIG_VALUE_<n>, GIT_CONFIG_PARAMETERS, GIT_CONFIG_SYSTEM) inherited, and a temp directory as self.tmp."""
+    """Base class of every test that runs git, in a sandbox git environment (owner answer Q-RS10-1, option D): HOME is
+    a fresh empty directory ``home`` inside the test's private root ``self.tmp``; GIT_CONFIG_GLOBAL is the fixture file
+    ``self.tmp/gitconfig`` (``fixture_gitconfig``: exactly ``maintenance.auto=false`` and ``gc.auto=0``; a test that
+    runs ``git config --global`` writes only its own copy); GIT_CONFIG_NOSYSTEM is ``1``; XDG_CONFIG_HOME is removed
+    (F-20261128-w5wd), and so is every other inherited GIT_* name (F-20261128-3cbb) and the CLEARED_ENV names. The
+    whole environment is back after the test exactly as it was before, absent names included (a test that needs one of
+    the names sets it itself). The sandbox is recorded in ``_SANDBOX`` until the test's cleanup; ``make_repo`` and
+    ``cached_history`` copy templates only while the environment is still exactly the recorded one."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -186,18 +392,23 @@ class GitIsolatedTestCase(unittest.TestCase):
         os.mkdir(home)
         self.work = os.path.join(self.tmp, "work")
         os.mkdir(self.work)
-        patcher = mock.patch.dict(os.environ, {
-            "HOME": home,
-            "GIT_CONFIG_NOSYSTEM": "1",
-            "GIT_CONFIG_GLOBAL": fixture_gitconfig(home),
-        })
+        cfg = fixture_gitconfig(home)
+        st = os.lstat(cfg)
+        patcher = mock.patch.dict(os.environ)
         patcher.start()
         self.addCleanup(patcher.stop)
-        for name in CLEARED_ENV:
-            os.environ.pop(name, None)
-        for name in list(os.environ):  # git configuration given through the environment outranks every config file
-            if name in CONFIG_INJECTION_ENV or name.startswith(CONFIG_INJECTION_PREFIXES):
-                os.environ.pop(name)
+        for name in [k for k in os.environ if k.startswith("GIT_")] + list(CLEARED_ENV) + ["XDG_CONFIG_HOME"]:
+            os.environ.pop(name, None)  # restored by patcher.stop
+        os.environ.update({"HOME": home, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": cfg})
+        entry = (home, cfg, (st.st_dev, st.st_ino))
+        _SANDBOX.append(entry)
+
+        def _leave() -> None:
+            for i in range(len(_SANDBOX) - 1, -1, -1):
+                if _SANDBOX[i] is entry:
+                    del _SANDBOX[i]
+                    return
+        self.addCleanup(_leave)
 
 
 def root_forms(tmp: str, top: str) -> list:

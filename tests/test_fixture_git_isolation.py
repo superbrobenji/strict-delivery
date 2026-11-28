@@ -302,8 +302,8 @@ class FixtureGitConfigTest(GitIsolatedTestCase):
                 self.assertEqual(os.environ["GIT_CONFIG_NOSYSTEM"], "1")
                 for name in CLEARED_ENV:
                     self.assertNotIn(name, os.environ)
-                for name, value in noise.items():
-                    self.assertEqual(os.environ[name], value)  # inherited, and not harmful
+                for name in noise:
+                    self.assertNotIn(name, os.environ)  # main's setUp removes every inherited GIT_* name (F-20261128-3cbb)
 
                 def run(_e):
                     r = make_repo(probe.work)
@@ -372,7 +372,7 @@ class FixtureGitConfigTest(GitIsolatedTestCase):
         self.assertGreaterEqual(len(calls), 100)
         problems = []
         for rel, line, cls, func in calls:
-            if rel == "tests/helpers.py" and func in ("make_repo", "root_forms"):
+            if rel == "tests/helpers.py" and func in ("make_repo", "_make_repo_slow", "root_forms"):  # _make_repo_slow: make_repo's old body, called only by make_repo
                 continue
             if (rel, cls) in EXEMPT:
                 continue
