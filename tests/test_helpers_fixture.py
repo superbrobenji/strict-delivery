@@ -2692,7 +2692,8 @@ class MemberOracleTest(Base):
     def test_member_list_is_exact_about_its_labels(self):  # every label is a member number or a checked non-member reason
         for key, label in LISTED_TESTS.items():
             with self.subTest(key):
-                self.assertRegex(label, r"^(M\d+|N-(env|own-mtime|plain-dir|tree-without-git|exists|state-file))$")
+                self.assertRegex(label, r"^(M\d+|N-(env|own-mtime|plain-dir|tree-without-git|exists|state-file"
+                                        r"|writes-index|name-match))$")
         self.assertEqual(sorted({int(v[1:]) for v in LISTED_TESTS.values() if v.startswith("M")}), list(range(1, 24)))
 
     def test_oracle_closure_has_teeth_for_every_branch(self):
@@ -2831,7 +2832,11 @@ def unlisted_oracle_tests(tests_dir):
 # N-own-mtime: the test sets the mtime itself; N-plain-dir: snapshot of a plain directory or of a tree without ``.git``;
 # N-tree-without-git: a snapshot that skips ``.git``; N-exists: only the existence of a file in a repository of its own;
 # N-state-file: compares the bytes, mtime and directory listing of a hook state file in the test's data directory (its
-# snap() never reads ``.git``), so a probe's rewrite of the repository's index cannot change what it compares.
+# snap() never reads ``.git``), so a probe's rewrite of the repository's index cannot change what it compares;
+# N-writes-index: sets ``GIT_OPTIONAL_LOCKS=1`` (test_githooks ``fsmon_prime``) so that a setup ``git status`` writes
+# ``.git/index`` on purpose, and compares no index bytes or mtimes across a probe; N-name-match: reaches a pattern only
+# because ``oracle_tests`` matches a nested function by its simple name (the test's own nested ``setup`` shares the
+# name of the one in test_pre_push_refuses_fsmonitor_hidden_change), and calls no oracle pattern itself.
 LISTED_TESTS = {
     "test_gate_index.py::Writes.test_gate_writes_nothing": "M1",
     "test_hook_entry.py::PostReadTest.test_post_read_writes_nothing": "M2",
@@ -2888,6 +2893,12 @@ LISTED_TESTS = {
     "test_githooks.py::PreCommitTest.test_shim_under_each_posix_shell": "N-env",
     "test_githooks.py::UnstagedPathsTest.test_unstaged_paths_git_failure": "N-env",
     "test_githooks.py::UnstagedPathsTest.test_unstaged_paths_index_file": "N-env",
+    "test_githooks.py::FlaggedPathsTest.test_flagged_paths_ignore_fsmonitor": "N-writes-index",
+    "test_githooks.py::PrePushTest.test_pre_push_refuses_fsmonitor_hidden_change": "N-writes-index",
+    "test_githooks.py::UnstagedPathsTest.test_unstaged_paths_ignore_fsmonitor": "N-writes-index",
+    "test_githooks.py::PrePushTest.test_pre_push_refuses_dirty_tree_or_other_sha": "N-name-match",
+    "test_githooks.py::PrePushTest.test_pre_push_refuses_flagged_file": "N-name-match",
+    "test_githooks.py::PrePushTest.test_pre_push_staged_submodule_ignore_config": "N-name-match",
     "test_gitinfo.py::DirtyPaths.test_dirty_paths_call_form": "N-env",
     "test_gitinfo.py::DirtyPaths.test_dirty_paths_inherits_git_index_file": "N-env",
     "test_gitinfo.py::EnvAndFlagsTest.test_repository_env_names_cleared": "N-env",
