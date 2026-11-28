@@ -862,7 +862,9 @@ class MergeTest(MergeCase):
         with mock.patch.object(builtins, "open", fake_open), mock.patch.object(os, "open", fake_os_open):
             config.load(self.root)
         self.assertEqual(set(seen), {self.path, os.path.join(REPO, "profiles", "strict.yml"),
-                                     os.path.join(REPO, "gates", "schemas", "profile.yml")})
+                                     os.path.join(REPO, "gates", "schemas", "profile.yml"),
+                                     # CI2b.1: the top-level cache key reads the repository's HEAD and config
+                                     os.path.join(self.root, ".git", "HEAD"), os.path.join(self.root, ".git", "config")})
 
     def test_this_repo_config_loads(self):  # FL10, RP1
         self.assertEqual(config.load(REPO)["block"]["max_tasks"], 3)

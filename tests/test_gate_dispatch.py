@@ -1444,7 +1444,15 @@ class ProjectPromptTest(ProjectCase):
     def test_project_prompt_huge_file_not_read(self):              # PP17
         path = self.write_prompt("p.md", b"")
         os.truncate(path, 2 * 1024 ** 3)
-        with mock.patch.object(os, "fdopen", side_effect=AssertionError("read")):
+        prompt = os.stat(path)
+        real_fdopen = os.fdopen
+
+        def guard(fd, *a, **k):  # fails on any open of the prompt file; CI2b.1's key reads of .git files pass
+            st = os.fstat(fd)
+            if (st.st_dev, st.st_ino) == (prompt.st_dev, prompt.st_ino):
+                raise AssertionError("read")
+            return real_fdopen(fd, *a, **k)
+        with mock.patch.object(os, "fdopen", side_effect=guard):
             self.assertEqual(self.only(self.proj(), "block"), BLOCK_ERR)
 
     def test_project_prompt_swap_to_symlink_refused(self):         # PP18, V4

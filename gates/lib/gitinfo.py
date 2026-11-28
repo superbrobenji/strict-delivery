@@ -101,7 +101,9 @@ def _ensure_repo(root: str) -> None:
 _TOPLEVEL_CACHE: dict = {}  # CI2b.1: _toplevel_key -> True for each positive top-level check; never a refusal
 _TOPLEVEL_LOCK = threading.Lock()
 _KEYED_MAX = 1 << 20  # a HEAD or config larger than this is not keyed
-_UNKEYED_WORDS = (b"worktree", b"include")  # config naming these (core.worktree, include.path, includeIf) is not keyed
+# A config naming these in any letter case (core.worktree, include.path, includeIf) is not keyed; the letter classes
+# avoid a case mapping on the gate path (test_gate_claims K7) and match exactly the ASCII spellings git accepts.
+_UNKEYED_WORDS = re.compile(rb"[Ww][Oo][Rr][Kk][Tt][Rr][Ee][Ee]|[Ii][Nn][Cc][Ll][Uu][Dd][Ee]")
 
 
 def _clear_toplevel_cache() -> None:
@@ -160,7 +162,7 @@ def _toplevel_key(root: str) -> Optional[tuple]:
         config = _keyed_file(os.path.join(dot, "config"))
         if head is None:
             return None
-        if config is not None and any(word in config.lower() for word in _UNKEYED_WORDS):
+        if config is not None and _UNKEYED_WORDS.search(config):
             return None
         prog = shutil.which("git")  # os.environ's PATH, the PATH _env() passes on
         if prog is None:

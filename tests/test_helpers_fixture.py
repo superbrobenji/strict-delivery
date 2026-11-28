@@ -4021,6 +4021,7 @@ LISTED_TESTS = {
     "test_claims_lib.py::StagedBlobIdTests.test_racy_entry_is_rehashed": "N-own-mtime",
     "test_claims_lib.py::StagedBlobIdTests.test_repository_without_index_file": "N-exists",
     "test_claims_cli.py::VerifyTests.test_verify_idempotent": "N-own-mtime",
+    "test_toplevel_cache.py::ChangeBetweenCallsTest.test_core_bare_written_in_place_same_size_and_times": "N-own-mtime",
     "test_claims_cli.py::AddFlagTests.test_add_without_contradiction_writes_nothing": "N-tree-without-git",
     "test_decisions_cli.py::Batch.test_batch_writes_nothing": "N-tree-without-git",
     "test_decisions_cli.py::Overrides.test_ask_fixed_override_writes_nothing": "N-tree-without-git",

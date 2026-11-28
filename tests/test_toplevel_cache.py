@@ -195,16 +195,30 @@ class NarrowingTest(CacheCase):
                 self.calls_start(self.root, "ok", n)
 
     def test_core_worktree_through_a_symlink_retargeted(self):  # config is unchanged, the verdict changes
-        link = os.path.join(self.tmp, "wtlink")
-        os.symlink(self.root, link)
-        with open(os.path.join(self.root, ".git", "config"), "a", encoding="utf-8") as fh:
-            fh.write("[core]\n\tWorkTree = %s\n" % link)
-        self.calls_start(self.root, "ok", 3)
         elsewhere = os.path.join(self.tmp, "elsewhere")
         os.mkdir(elsewhere)
-        self.aside(link)
-        os.symlink(elsewhere, link)
-        self.assert_calls(self.root, TOP, 2)
+        for n, spelling in enumerate(("worktree", "WORKTREE", "WorkTree")):  # every letter in both cases
+            with self.subTest(spelling=spelling):
+                root = self.repo(os.path.join(self.tmp, "wt%d" % n, "r"))
+                link = os.path.join(self.tmp, "wtlink%d" % n)
+                os.symlink(root, link)
+                with open(os.path.join(root, ".git", "config"), "a", encoding="utf-8") as fh:
+                    fh.write("[core]\n\t%s = %s\n" % (spelling, link))
+                self.calls_start(root, "ok", 3)
+                self.aside(link)
+                os.symlink(elsewhere, link)
+                self.assert_calls(root, TOP, 2)
+
+    def test_config_naming_include_is_not_cached(self):
+        empty = os.path.join(self.tmp, "empty.cfg")
+        with open(empty, "w", encoding="utf-8") as fh:
+            fh.write("")
+        for n, spelling in enumerate(("include", "INCLUDE", "IncLude")):  # every letter in both cases
+            with self.subTest(spelling=spelling):
+                root = self.repo(os.path.join(self.tmp, "inc%d" % n, "r"))
+                with open(os.path.join(root, ".git", "config"), "a", encoding="utf-8") as fh:
+                    fh.write("[%s]\n\tpath = %s\n" % (spelling, empty))
+                self.calls_start(root, "ok", 3)
 
     def test_another_owner_is_not_cached(self):
         """The owner is faked by a wrapped lstat or stat for one path (chown needs root): root or .git owned by
