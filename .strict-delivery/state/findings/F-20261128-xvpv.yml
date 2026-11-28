@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261128-xvpv
-status: open
+status: closed
 source: task-CI2b-final-review.md F-1
 severity: CRITICAL
 class: "in-place rewrite of a key member kept as bytes, undone during the check: .git/HEAD bytes, .git/config bytes"
@@ -16,11 +16,16 @@ owner:
   task: CI2b.1
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 222b49e
 history:
   - status: open
     sha: 962a7e79ce0ce5291206eed5e290d6502fa7426a
     by: stream-ci
+  - status: closed
+    sha: 592709a4fe9edb46a73a2d632ed2d8899e8869da
+    by: stream-ci
 review_round: 1
 caused_by_change: true
 dimension: stale-key
+resolved_by: 2026-10-31-strict-delivery-framework

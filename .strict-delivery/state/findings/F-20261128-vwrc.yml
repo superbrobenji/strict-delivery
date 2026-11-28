@@ -1,0 +1,28 @@
+schema: finding/1
+id: F-20261128-vwrc
+status: closed
+source: "task-CI2b1-fix-1-report.md Decision needed (fix round 1 of CI2b.1); resolved by owner decision Q-CI2b1-r1 (C), 2026-11-28, 'Accept as stated limit': the rename-away-and-back during the check's git call is the existing check-then-use race, now lasting for the process; stated in gitinfo's docstring and pinned by StatedLimitTest (row R3)"
+severity: CRITICAL
+class: "concurrent rename of a path component during the check's git call: root, each parent of root"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: CI2b.1
+pin: null
+ruling: null
+evidence:
+  - ac13218
+history:
+  - status: open
+    sha: 592709a4fe9edb46a73a2d632ed2d8899e8869da
+    by: stream-ci
+  - status: closed
+    sha: 592709a4fe9edb46a73a2d632ed2d8899e8869da
+    by: stream-ci
+review_round: 1
+caused_by_change: true
+dimension: stale-key
+resolved_by: 2026-10-31-strict-delivery-framework

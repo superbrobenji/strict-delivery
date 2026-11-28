@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261128-i63m
-status: open
+status: closed
 source: CI run 46181264128 (962a7e7) tests.test_profiles MergeTest.test_load_reads_only_expected_files and tests.test_gate_dispatch ProjectPromptTest.test_project_prompt_huge_file_not_read
 severity: MEDIUM
 class: "tests that pin or guard the files a gate opens: test_profiles MergeTest.test_load_reads_only_expected_files, test_gate_dispatch ProjectPromptTest.test_project_prompt_huge_file_not_read (key reads .git/HEAD and .git/config)"
@@ -13,11 +13,16 @@ owner:
   task: CI2b.1
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 2bdad24
 history:
   - status: open
     sha: 962a7e79ce0ce5291206eed5e290d6502fa7426a
     by: stream-ci
+  - status: closed
+    sha: 592709a4fe9edb46a73a2d632ed2d8899e8869da
+    by: stream-ci
 review_round: 1
 caused_by_change: true
 dimension: io-reads
+resolved_by: 2026-10-31-strict-delivery-framework
