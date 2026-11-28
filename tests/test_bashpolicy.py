@@ -376,18 +376,19 @@ WAY = "run it with the ! prefix if you must, or ask the owner"  # hand-written, 
 BANG = "the human can run the command with the ! prefix"
 
 
-class Recorder:
-    def __init__(self, fails=()):
-        self.calls = []
-        self.fails = fails
+def Recorder(fails=()):   # F4d-3h (R4d-3, option (a)): a function of one argument, the kind run_gates must be
+    calls = []
 
-    def __call__(self, root):
-        self.calls.append(root)
+    def run(root):
+        calls.append(root)
         res = Result("g")
         res.passed("a.pass")
-        for gid, why in self.fails:
+        for gid, why in fails:
             res.fail(gid, why)
         return res
+    run.calls = calls
+    run.fails = fails
+    return run
 
 
 class ConstantsTest(unittest.TestCase):
@@ -2840,7 +2841,8 @@ class ExactTypesPolicyTest(unittest.TestCase):
         self.assertIs(type(p), bp.Policy)
         for kw in ({"cfg": None}, {"cfg_error": "bad config"}, {"branch": None}, {"env": _DictSub(K="v")},
                    {"env": types.MappingProxyType({"K": "v"})}, {"aliases": {"ci": "commit"}}, {"agent_key": "a1"},
-                   {"base": "trunk"}, {"root": "/", "cwd": "/x/y"}, {"state_access": dict}):
+                   {"base": "trunk"}, {"root": "/", "cwd": "/x/y"},
+                   {"state_access": lambda: (frozenset(), [], None)}):   # R4d-3: `dict` has no readable signature
             with self.subTest(kw=repr(kw)):
                 p = pol(**kw)
                 for k, v in kw.items():
@@ -3057,6 +3059,495 @@ class ExactTypesHandleTest(Repo):
                 self.assertEqual(pre_bash.handle(self.ctx(d, bad)), hookio.Outcome(deny=[_INPUT_LINE]))
         for command in ("echo " + _DIGITS, "echo " + _NEW_CP):
             self.assertEqual(pre_bash.handle(self.ctx(d, command)), hookio.Outcome(), command[:8])
+
+
+# Task 3b.2 fix round 4 part d (review 4d: R4d-1 to R4d-6)
+import functools  # noqa: E402
+
+_CALL_ERR = "call must be a GitCall"   # rows F4d-1a, F4d-1b (hand-written)
+_STATE_ARITY = "Policy.state_access must be a function or method of no arguments"   # row F4d-3 (ET25, R4d-3 ruling)
+_AGENT_EMPTY = "Policy.agent_key must be a non-empty str"   # row F4d-2
+_ALIAS_NOVERIFY = "FAIL hook.bash.bypass.no-verify: an alias holds --no-verify; " + BANG
+
+
+class _GitCallSub(bp.GitCall):
+    pass
+
+
+def _gc_fields(**kw):
+    d = dict(lines=[], argv_C=None, sub="status", args=[], expansion_words=[], expansions=[], env_refused=False)
+    d.update(kw)
+    return d
+
+
+def _bad_aliases():
+    """ET12's refused cases with their errors (hand-written)."""
+    return ((_DictSub(), "aliases must be a dict"), (types.MappingProxyType({}), "aliases must be a dict"),
+            (None, "aliases must be a dict"), ([], "aliases must be a dict"),
+            ({_StrSub("ci"): "commit"}, "aliases must map str to str"), ({"ci": _StrSub("commit")}, "aliases must map str to str"),
+            ({"ci": None}, "aliases must map str to str"), ({1: "commit"}, "aliases must map str to str"))
+
+
+class _Call0:
+    def __call__(self):
+        return frozenset(), [], None
+
+
+def _unreadable_signature():   # inspect.signature raises TypeError on 3.9 and 3.13 (row F4d-3)
+    return frozenset(), [], None
+
+
+_unreadable_signature.__signature__ = 3
+
+
+def _wrapper_loop():   # inspect.signature raises ValueError ("wrapper loop") on 3.9 and 3.13 (row F4d-3)
+    return frozenset(), [], None
+
+
+_wrapper_loop.__wrapped__ = _wrapper_loop
+
+
+class ExactTypesRound4dTest(unittest.TestCase):
+    """Rows F4d-1 to F4d-5 of fix round 4 part d: ``shell_alias_texts`` and ``expansion_c_option`` take an exact
+    ``GitCall`` (R4d-1); ``GitCall.__post_init__`` checks every field; ``Policy.agent_key`` is a non-empty ``str`` (R4d-2,
+    the stricter row ET10) and each Policy field has the verdict of the function that reads it; ``state_access`` is a
+    Python function or method binding no arguments (ET25's accepted column, R4d-3 ruling); ``Policy`` and ``GitCall`` are
+    frozen (R4d-5, F4d-5b)."""
+
+    def raises(self, call, msg, label="", exc=TypeError):
+        with self.subTest(case=label):
+            with self.assertRaises(exc) as cm:
+                call()
+            self.assertEqual(str(cm.exception), msg)
+
+    def test_shell_alias_texts_exact_types(self):  # F4d-1a
+        al = {"ci": "!git commit"}
+        call = bp.git_call(shellscan.scan("git ci"), al)
+        self.assertIs(type(call), bp.GitCall)
+        self.assertEqual(bp.shell_alias_texts(call, al), ["git commit"])
+        sub = _GitCallSub(**{f.name: getattr(call, f.name) for f in dataclasses.fields(call)})
+        for bad in (sub, types.SimpleNamespace(expansions=["!x y"]), None, "git ci"):
+            self.raises(lambda: bp.shell_alias_texts(bad, al), _CALL_ERR, "call " + type(bad).__name__)
+        for bad, msg in _bad_aliases():
+            self.raises(lambda: bp.shell_alias_texts(call, bad), msg, "aliases " + repr(bad))
+
+    def test_expansion_c_option_exact_types(self):  # F4d-1b
+        call = bp.git_call(shellscan.scan("git st"), {"st": "-c a=b status"})
+        self.assertIs(bp.expansion_c_option(call), True)
+        self.assertIs(bp.expansion_c_option(bp.git_call(shellscan.scan("git status"), {})), False)
+        sub = _GitCallSub(**{f.name: getattr(call, f.name) for f in dataclasses.fields(call)})
+        for bad in (sub, types.SimpleNamespace(expansions=["-c a=b status"]), None, "-c a=b status"):
+            self.raises(lambda: bp.expansion_c_option(bad), _CALL_ERR, type(bad).__name__)
+
+    def test_git_call_fields_exact_types(self):  # F4d-1c
+        accepted = (_gc_fields(), _gc_fields(argv_C="", sub=""), _gc_fields(argv_C="d", sub=None, env_refused=True),
+                    _gc_fields(lines=["FAIL x"], args=["-m", _DIGITS], expansion_words=[_NEW_CP], expansions=["a"]))
+        for kw in accepted:
+            with self.subTest(kw=repr(kw)[:60]):
+                self.assertEqual(dataclasses.asdict(bp.GitCall(**kw)), kw)
+        self.assertEqual(bp.GitCall([], None, None, [], []).expansions, [])   # the two defaults
+        for field in ("lines", "args", "expansion_words", "expansions"):
+            for bad in (_ListSub(), (), None, "x", ["x", 1], [_StrSub("x")], [b"x"], [None]):
+                self.raises(lambda: bp.GitCall(**_gc_fields(**{field: bad})), "GitCall.%s must be a list of str" % field,
+                            field + " " + repr(bad))
+        for field in ("argv_C", "sub"):
+            for bad in (_StrSub("d"), b"d", 3, ["d"]):
+                self.raises(lambda: bp.GitCall(**_gc_fields(**{field: bad})), "GitCall.%s must be None or a str" % field,
+                            field + " " + repr(bad))
+        for bad in (0, 1, None, "yes", []):
+            self.raises(lambda: bp.GitCall(**_gc_fields(env_refused=bad)), "GitCall.env_refused must be a bool", repr(bad))
+
+    def test_git_call_construction_sites(self):  # F4d-1c: each GitCall(...) of git_call passes the exact types
+        al = {"ci": "commit -m " + _DIGITS}
+        for text, want in (("env -i", (None, None, False)), ("ls", (None, None, False)),
+                           ("env -x git commit", (None, None, True)), ("git -C d", ("d", None, False)),
+                           ("git -C d ci", ("d", "commit", False)), ("git '' commit", (None, "", False))):
+            with self.subTest(text=text):
+                call = bp.git_call(shellscan.scan(text), al)
+                self.assertIs(type(call), bp.GitCall)
+                self.assertEqual((call.argv_C, call.sub, call.env_refused), want)
+        call = bp.git_call(shellscan.scan("git -C d ci"), al)
+        self.assertEqual((call.args, call.expansion_words, call.expansions),
+                         (["-m", _DIGITS], ["-m", _DIGITS], ["commit -m " + _DIGITS]))
+
+    def test_policy_agent_key_non_empty(self):  # F4d-2 (ET24 narrowed to ET10's verdict on "")
+        self.raises(lambda: pol(agent_key=""), _AGENT_EMPTY, "empty")
+        self.assertEqual(pol(base="").base, "")   # base keeps ET24 (no stricter reader)
+
+    def test_policy_agent_key_reader_relation(self):  # F4d-2: Policy.agent_key against text_refusals.agent_id (ET10)
+        for bad in ("", _StrSub("a1"), b"a1", 3, True):
+            with self.subTest(agent=repr(bad)):
+                with self.assertRaises(TypeError) as reader:
+                    bp.text_refusals("ls", bad)
+                self.assertEqual(str(reader.exception), "agent_id must be None or a non-empty str")
+                with self.assertRaises(TypeError):
+                    pol(agent_key=bad)
+        for key in ("session", "a1", _DIGITS, _NEW_CP):   # accepted at construction: the reader runs, no exception
+            with self.subTest(agent=key[:8]):
+                p = pol(agent_key=key, aliases={"ci": "commit --no-verify"})
+                self.assertEqual(bp.commit_refusals("git ci", p, lambda r: None, True), [_ALIAS_NOVERIFY])
+
+    def test_policy_aliases_reader_relation(self):  # F4d-2: Policy.aliases against effective_words and git_call (ET12)
+        for bad, msg in _bad_aliases():
+            for label, call in (("Policy", lambda: pol(aliases=bad)),
+                                ("effective_words", lambda: bp.effective_words("git ci", bad)),
+                                ("git_call", lambda: bp.git_call(shellscan.scan("git ci"), bad))):
+                self.raises(call, msg, label + " " + repr(bad))
+
+    def test_policy_root_reader_relation(self):  # F4d-2: Policy.root refused at construction (gitinfo's reader: UF-A/ET36)
+        for bad in (_StrSub("/r"), b"/r", None, 3, ""):
+            self.raises(lambda: pol(root=bad), "Policy.root must be a str", "Policy " + repr(bad))
+
+    def test_policy_cwd_reader_relation(self):  # F4d-2: Policy.cwd has no stricter reader: target_root reads it
+        for cwd, shown in (("/nonexistent-" + _DIGITS[:200], "/nonexistent-" + _DIGITS[:200]),
+                           ("/nonexistent-" + _NEW_CP, "/nonexistent-\\ua7c0")):   # safe_text's table escapes U+A7C0
+            with self.subTest(cwd=cwd[:16]):
+                self.assertEqual(bp.target_root(shellscan.scan("git commit"), None, pol(cwd=cwd)),
+                                 (None, ["FAIL hook.bash.target: %s has no git top level; %s" % (shown, WAY)]))
+
+    def test_policy_state_access_arity(self):  # F4d-3 (ET25: "a callable of no arguments"; R4d-3 ruling: a Python
+        #                                           function or method, so the verdict is the same on 3.9 and 3.13)
+        def nested():
+            return frozenset(), [], None
+        for label, ok in (("lambda", lambda: (frozenset(), [], None)), ("default", lambda x=1: (frozenset(), [], x)),
+                          ("varargs", lambda *a: (frozenset(), [], None)), ("nested function", nested),
+                          ("bound method", _Call0().__call__), ("pre_bash._state_access", pre_bash._state_access(None))):
+            with self.subTest(ok=label):
+                self.assertIs(pol(state_access=ok).state_access, ok)
+        for label, bad in (("one argument", lambda x: x), ("keyword-only", lambda *, k: k),
+                           ("bound method of one argument", Recorder().__call__), ("callable object", _Call0()),
+                           ("callable object of one argument", Recorder()), ("class", _Call0),
+                           ("partial", functools.partial(nested)), ("builtin dict", dict), ("builtin str", str),
+                           ("builtin print", print), ("builtin frozenset", frozenset), ("builtin method", [].copy),
+                           ("method of a builtin print", types.MethodType(print, 1)),
+                           ("method of a builtin len", types.MethodType(len, 1)),
+                           ("unreadable signature (TypeError)", _unreadable_signature),
+                           ("unreadable signature (ValueError)", _wrapper_loop)):
+            self.raises(lambda: pol(state_access=bad), _STATE_ARITY, label)
+        for bad in (None, "access"):   # ET25's refused cases keep their error
+            self.raises(lambda: pol(state_access=bad), "Policy.state_access must be callable", repr(bad))
+
+    def test_git_call_frozen(self):  # F4d-5b: every GitCall field, after construction
+        call = bp.git_call(shellscan.scan("git -C d ci -m m"), {"ci": "commit"})
+        names = [f.name for f in dataclasses.fields(bp.GitCall)]
+        self.assertEqual(names, ["lines", "argv_C", "sub", "args", "expansion_words", "expansions", "env_refused"])
+        for name in names:
+            before = getattr(call, name)
+            for value in (before, None, 3):
+                with self.subTest(field=name, value=repr(value)[:20]):
+                    with self.assertRaises(dataclasses.FrozenInstanceError):
+                        setattr(call, name, value)
+                    self.assertIs(getattr(call, name), before)
+            with self.subTest(field=name, op="del"):
+                with self.assertRaises(dataclasses.FrozenInstanceError):
+                    delattr(call, name)
+
+    def test_policy_frozen(self):  # F4d-5: every field, after construction
+        p = pol()
+        names = [f.name for f in dataclasses.fields(bp.Policy)]
+        self.assertEqual(names, ["root", "cfg", "cfg_error", "env", "aliases", "branch", "base", "agent_key", "cwd",
+                                 "state_access"])
+        for name in names:
+            before = getattr(p, name)
+            for value in (before, None, 3):
+                with self.subTest(field=name, value=repr(value)[:20]):
+                    with self.assertRaises(dataclasses.FrozenInstanceError):
+                        setattr(p, name, value)
+                    self.assertIs(getattr(p, name), before)
+            with self.subTest(field=name, op="del"):
+                with self.assertRaises(dataclasses.FrozenInstanceError):
+                    delattr(p, name)
+
+
+class V1Round4dTest(Repo):
+    """Row F4d-4 (V1, R4d-4): a 4301-digit string and U+A7C0 (``Cn`` on 3.9, ``Lu`` on 3.13) through the githooks result
+    functions, ``git_call`` and ``effective_words``; each verdict is written by hand, so both interpreters (the runner)
+    give the same one; the ``str`` subclass of each accepted value is refused."""
+
+    def test_v1_status_result_and_status(self):
+        d = self.repo(name="r" + _NEW_CP)
+        for fn in (githooks.status_result, githooks.status):
+            with self.subTest(fn=fn.__name__):
+                self.assertEqual(fn(d, FRAMEWORK).render(False),
+                                 "FAIL githooks.pre-commit: missing\nFAIL githooks.pre-push: missing\n")
+                self.raises_gate(lambda: fn("/" + _DIGITS, FRAMEWORK), "git rev-parse --show-toplevel failed (exit 128)")
+                for bad in (_StrSub(d), _StrSub("/" + _DIGITS)):
+                    self.raises_gate(lambda: fn(bad, FRAMEWORK), _ROOT_ERR)
+
+    def raises_gate(self, call, msg):
+        with self.subTest(msg=msg):
+            with self.assertRaises(GateError) as cm:
+                call()
+            self.assertEqual(str(cm.exception), msg)
+
+    def test_v1_pre_commit_result(self):
+        d = self.repo(name="r" + _NEW_CP, profile="standard")
+        self.assertTrue(githooks.pre_commit_result(d).ok(), githooks.pre_commit_result(d).render(False))
+        self.raises_gate(lambda: githooks.pre_commit_result("/" + _DIGITS), "git rev-parse --show-toplevel failed (exit 128)")
+        for bad in (_StrSub(d), _StrSub("/" + _DIGITS)):
+            self.raises_gate(lambda: githooks.pre_commit_result(bad), _ROOT_ERR)
+
+    def test_v1_pre_push_result(self):
+        d = self.repo(name="r" + _NEW_CP)
+        head = git(d, "rev-parse", "HEAD")
+        self.assertTrue(githooks.pre_push_result(d, []).ok())
+        self.raises_gate(lambda: githooks.pre_push_result("/" + _DIGITS, []),
+                         "git rev-parse --show-toplevel failed (exit 128)")
+        self.raises_gate(lambda: githooks.pre_push_result(_StrSub(d), []), _ROOT_ERR)
+        ref = "refs/heads/f" + _DIGITS[:200]
+        self.assertTrue(githooks.pre_push_result(d, [(ref, head, ref)]).ok())
+        self.assertEqual(githooks.pre_push_result(d, [("refs/heads/f" + _NEW_CP, head, "refs/heads/main")]).render(False),
+                         "FAIL githook.base: main is protected; open a pull request\n")
+        self.assertEqual(githooks.pre_push_result(d, [("refs/heads/feat", _DIGITS, "refs/heads/feat")]).render(False),
+                         "FAIL githook.push-sha: refs/heads/feat: pushes %s, not HEAD %s; check out the branch to push it\n"
+                         % (_DIGITS, head))
+        for bad in ([("refs/heads/feat", _StrSub(_DIGITS), "refs/heads/feat")],
+                    [(_StrSub("refs/heads/f" + _NEW_CP), head, "refs/heads/main")]):
+            self.raises_gate(lambda: githooks.pre_push_result(d, bad), _UPDATES_ERR)
+
+    def test_v1_git_call(self):
+        al = {"ci": "commit -m " + _DIGITS, _NEW_CP: "push"}
+        call = bp.git_call(shellscan.scan("git ci"), al)
+        self.assertEqual((call.sub, call.args, call.expansions), ("commit", ["-m", _DIGITS], ["commit -m " + _DIGITS]))
+        self.assertEqual(bp.git_call(shellscan.scan("git " + _DIGITS), {}).sub, _DIGITS)
+        self.assertIsNone(bp.git_call(shellscan.scan("git " + _NEW_CP), al))   # not plain (character): no argv
+        for bad in (_scan_sub("git " + _DIGITS), _scan_sub("git " + _NEW_CP)):
+            with self.subTest(scan="subclass"):
+                with self.assertRaises(TypeError) as cm:
+                    bp.git_call(bad, al)
+                self.assertEqual(str(cm.exception), "scan must be a shellscan.Scan")
+        for bad, msg in ((_DictSub(al), "aliases must be a dict"), ({"ci": _StrSub(_DIGITS)}, "aliases must map str to str"),
+                         ({_StrSub(_NEW_CP): "push"}, "aliases must map str to str")):
+            with self.subTest(aliases=type(bad).__name__):
+                with self.assertRaises(TypeError) as cm:
+                    bp.git_call(shellscan.scan("git ci"), bad)
+                self.assertEqual(str(cm.exception), msg)
+
+    def test_v1_effective_words(self):
+        self.assertEqual(bp.effective_words("git commit " + _DIGITS, {}), {"commit"})
+        self.assertEqual(bp.effective_words("git " + _NEW_CP + " ci", {"ci": "push"}), {"push"})
+        self.assertEqual(bp.effective_words("git ci", {"ci": "merge " + _DIGITS}), {"merge"})
+        self.assertEqual(bp.effective_words("git " + _NEW_CP, {_NEW_CP: "push"}), set())   # not an ASCII token
+        for bad, msg in ((_StrSub("git commit " + _DIGITS), "text must be str, not _StrSub"),
+                         (_StrSub("git " + _NEW_CP), "text must be str, not _StrSub")):
+            with self.subTest(text="subclass"):
+                with self.assertRaises(TypeError) as cm:
+                    bp.effective_words(bad, {})
+                self.assertEqual(str(cm.exception), msg)
+        for bad, msg in ((_DictSub({"ci": "merge " + _DIGITS}), "aliases must be a dict"),
+                         ({"ci": _StrSub("merge " + _DIGITS)}, "aliases must map str to str"),
+                         ({_StrSub(_NEW_CP): "push"}, "aliases must map str to str")):
+            with self.subTest(aliases=type(bad).__name__):
+                with self.assertRaises(TypeError) as cm:
+                    bp.effective_words("git ci", bad)
+                self.assertEqual(str(cm.exception), msg)
+
+
+# Task 3b.2 fix round 4 part d, run_gates (R4d-3)
+import inspect  # noqa: E402
+
+_RUN_ARITY = "run_gates must be a function or method of one argument"   # row F4d-3r-x (R4d-3 ruling; hand-written)
+_GATE_FAIL = "FAIL hook.bash.gates: x.fail: bad"   # hand-written: the one FAIL line of the accepted members' Result
+
+
+class _ClassRecorder:
+    """The class ``Recorder`` of b1e0b47, kept as a scratch class: a callable object of one argument."""
+
+    def __init__(self, fails=()):
+        self.calls = []
+        self.fails = fails
+
+    def __call__(self, root):
+        self.calls.append(root)
+        res = Result("g")
+        res.passed("a.pass")
+        for gid, why in self.fails:
+            res.fail(gid, why)
+        return res
+
+
+def _gate_result(calls, root):
+    calls.append(root)
+    res = Result("g")
+    res.fail("x.fail", "bad")
+    return res
+
+
+class _GateHolder:
+    def __init__(self):
+        self.calls = []
+
+    def method(self, root):
+        return _gate_result(self.calls, root)
+
+
+def _g0():
+    return None
+
+
+def _g1(root):
+    return root
+
+
+def _g2(self, root):
+    return root
+
+
+def _with(fn, name, value):
+    """A fresh copy of the function ``fn`` that carries the attribute ``name`` (``value`` None: the copy itself)."""
+    copy = types.FunctionType(fn.__code__, fn.__globals__, fn.__name__, fn.__defaults__, fn.__closure__)
+    setattr(copy, name, copy if value is None else value)
+    return copy
+
+
+def _refused_run_gates():
+    """Row F4d-3r-x: callables outside ET31's accepted column as the R4d-3 ruling reads it, then the signature-source
+    narrowing (an attribute that inspect reads instead of the function's own code; probe2.py of ch/hk8-3b2-fix4d3.md: each
+    one marked "3.9 only" or "3.13 only" binds one argument on that interpreter alone without the narrowing)."""
+    def none():
+        return None
+
+    def two(a, b):
+        return None
+    one = inspect.Signature([inspect.Parameter("root", inspect.Parameter.POSITIONAL_ONLY)])
+    return (("no parameter", none), ("no-parameter lambda", lambda: None), ("two required parameters", two),
+            ("keyword-only", lambda *, root: None), ("builtin print", print), ("builtin len", len),
+            ("class", _ClassRecorder), ("partial of two parameters", functools.partial(two, 1)),
+            ("callable object (the old class Recorder)", _ClassRecorder()),
+            ("bound __call__ of __call__(self)", _Call0().__call__),
+            ("MethodType(print, 1)", types.MethodType(print, 1)), ("MethodType(len, 1)", types.MethodType(len, 1)),
+            ("method of a function of no parameter (ValueError)", types.MethodType(none, 1)),
+            ("method of a keyword-only function (ValueError)", types.MethodType(lambda *, k: None, 1)),
+            ("__signature__ 3", _with(_g1, "__signature__", 3)),
+            ("__wrapped__ loop", _with(_g1, "__wrapped__", None)),
+            ("__signature__ of one parameter on a function of none", _with(_g0, "__signature__", one)),
+            ("__signature__ a str (3.13 only)", _with(_g0, "__signature__", "(root)")),
+            ("__wrapped__ of one parameter on a function of none", _with(_g0, "__wrapped__", lambda root: None)),
+            ("__wrapped__ print (3.13 only)", _with(_g1, "__wrapped__", print)),
+            ("_partialmethod of *a (3.9 only)", _with(_g0, "_partialmethod", functools.partialmethod(lambda *a: None))),
+            ("_partialmethod of three (3.13 only)",
+             _with(_g1, "_partialmethod", functools.partialmethod(lambda s, a, b: None))),
+            ("__partialmethod__ of *a (3.13 only)",
+             _with(_g0, "__partialmethod__", functools.partialmethod(lambda *a: None))),
+            ("__partialmethod__ of three (3.9 only)",
+             _with(_g1, "__partialmethod__", functools.partialmethod(lambda s, a, b: None))),
+            ("method of a function whose __wrapped__ is print (3.13 only)",
+             types.MethodType(_with(_g2, "__wrapped__", print), 1)))
+
+
+class RunGatesRound4dTest(Repo):
+    """Rows F4d-3r, F4d-3r-x, F4d-3r-n and F4d-3h (R4d-3, the run_gates member; ET31's accepted column "a callable taking
+    one `str` and returning `Result`"): ``commit_refusals`` takes as ``run_gates`` a Python function, or a method of one,
+    that binds one positional argument, checked at the entry; every verdict is hand-written, so both interpreters (the
+    runner) give the same one."""
+
+    def raises(self, call, msg, label=""):
+        with self.subTest(case=label):
+            with self.assertRaises(TypeError) as cm:
+                call()
+            self.assertEqual(str(cm.exception), msg)
+
+    def test_run_gates_accepted(self):  # F4d-3r: the text's normal verdict; called once on a commit with no refusal
+        d = self.repo()
+        calls = []
+
+        def nested(root):
+            return _gate_result(calls, root)
+        holder = _GateHolder()
+        rec = Recorder([("x.fail", "bad")])
+        for label, run, seen in (("lambda", lambda root: _gate_result(calls, root), calls),
+                                 ("nested function", nested, calls),
+                                 ("defaulted second parameter", lambda root, x=1: _gate_result(calls, root), calls),
+                                 ("varargs", lambda *a: _gate_result(calls, *a), calls),
+                                 ("bound method", holder.method, holder.calls), ("Recorder()", rec, rec.calls),
+                                 ("bound __call__ of the old class Recorder", _ClassRecorder([("x.fail", "bad")]).__call__,
+                                  None)):
+            with self.subTest(ok=label):
+                seen = run.__self__.calls if seen is None else seen
+                del seen[:]
+                self.assertEqual(bp.commit_refusals("ls", pol(root=d, cwd=d), run), [])
+                self.assertEqual(seen, [])
+                self.assertEqual(bp.commit_refusals("git commit -m m", pol(root=d, cwd=d), run), [_GATE_FAIL])
+                self.assertEqual(seen, [d])
+                self.assertEqual(bp.commit_refusals("git commit -n -m m", pol(root=d, cwd=d), run),
+                                 ["FAIL hook.bash.bypass.n-flag: git commit -n skips the hooks; " + BANG])
+                self.assertEqual(seen, [d])   # not called after a refusal
+        self.assertEqual(bp.commit_refusals("ls", pol(), pre_bash._run_gates(None)), [])   # F4d-3w: the hook's kind
+
+    def test_run_gates_refused(self):  # F4d-3r-x: at the entry, also when no commit word is read (ET31)
+        for text in ("ls", "git commit -m m"):
+            for label, bad in _refused_run_gates():
+                self.raises(lambda: bp.commit_refusals(text, pol(), bad), _RUN_ARITY, text + ": " + label)
+
+    def test_run_gates_not_callable(self):  # F4d-3r-n: ET31's refused column keeps its error
+        for text in ("ls", "git commit -m m"):
+            for bad in (None, "x", 3):
+                self.raises(lambda: bp.commit_refusals(text, pol(), bad), "run_gates must be callable", text + repr(bad))
+
+    def test_state_access_old_recorder(self):  # F4d-3 invariant: b1e0b47's two Recorder members, as they were
+        for label, bad in (("callable object of one argument", _ClassRecorder()),
+                           ("bound method of one argument", _ClassRecorder().__call__)):
+            self.raises(lambda: pol(state_access=bad), _STATE_ARITY, label)
+
+
+# Task 3b.2 F-20261128-b4pm: state_access V1 narrowing
+_U1_ERR = "Policy.state_access must be a function or method of no arguments"   # row U1 (hand-written)
+
+
+def _u1_f0():
+    return frozenset(), [], None
+
+
+def _u1_m0(self):
+    return frozenset(), [], None
+
+
+class _U1Holder:
+    pass
+
+
+def _u1_carrying(fn, name, value):
+    """A fresh copy of the function ``fn`` whose attribute ``name`` is ``value`` (``None`` included, as it is)."""
+    copy = types.FunctionType(fn.__code__, fn.__globals__, fn.__name__, fn.__defaults__, fn.__closure__)
+    setattr(copy, name, value)
+    return copy
+
+
+def _u1_members():
+    """Row U1: each of the ten (attribute, value) pairs on a function of no arguments and on a bound method of a method
+    of no parameter (the attribute set on its ``__func__``); twenty members."""
+    pairs = (("__wrapped__", "print", print), ("__wrapped__", "a no-argument lambda", lambda: None),
+             ("__wrapped__", "None", None), ("__signature__", '"x"', "x"),
+             ("__signature__", "inspect.Signature()", inspect.Signature()), ("__signature__", "None", None),
+             ("_partialmethod", "1", 1), ("_partialmethod", "a partialmethod", functools.partialmethod(lambda *a: None)),
+             ("__partialmethod__", "1", 1),
+             ("__partialmethod__", "a partialmethod", functools.partialmethod(lambda *a: None)))
+    out = []
+    for name, shown, value in pairs:
+        out.append(("function, %s = %s" % (name, shown), _u1_carrying(_u1_f0, name, value)))
+        out.append(("bound method, %s = %s" % (name, shown),
+                    types.MethodType(_u1_carrying(_u1_m0, name, value), _U1Holder())))
+    return out
+
+
+class StateAccessV1Test(unittest.TestCase):
+    """Row U1 of F-20261128-b4pm (V1; R4d-3 ruling: "the same TypeError on both interpreters"): a ``Policy.state_access``
+    that carries ``__wrapped__``, ``__signature__``, ``_partialmethod`` or ``__partialmethod__`` is refused on 3.9 and
+    3.13 alike, with the error written by hand; the same two shapes without the attribute stay accepted."""
+
+    def test_state_access_signature_sources_refused(self):  # U1, V1
+        members = _u1_members()
+        self.assertEqual(len(members), 20)
+        for label, bad in members:
+            with self.subTest(case=label):
+                with self.assertRaises(TypeError) as cm:
+                    pol(state_access=bad)
+                self.assertEqual(str(cm.exception), _U1_ERR)
+
+    def test_state_access_plain_shapes_accepted(self):  # U1-a: the two shapes of U1 without the attribute
+        for label, ok in (("function", _u1_f0), ("bound method", types.MethodType(_u1_m0, _U1Holder()))):
+            with self.subTest(ok=label):
+                self.assertIs(pol(state_access=ok).state_access, ok)
 
 
 if __name__ == "__main__":
