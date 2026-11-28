@@ -5,8 +5,14 @@
 #   spans two operations, so a null lock gives the same results (both interpreters are GIL builds)
 # dropped b1-open-nonblock: equivalent: a FIFO HEAD or config blocks git's own open the same way (measured, git 2.50.1:
 #   rev-parse --show-toplevel blocks on a FIFO HEAD and on a FIFO config)
-# dropped b1-absent-empty: equivalent: `return None` for `return b""` when absent: an absent and an empty config give
-#   git the same verdict, and a root whose HEAD is absent or empty is never positive, so never stored
+# round 2 (D-3): b1-absent-empty is an id again (since 222b49e `return b""` makes an absent config fail on config[0];
+#   killed by RacyTest.test_config_absent_is_cached). Re-checked against _keyed_file's tuple return: b1-read-plus2,
+#   b1-msg-not-regular, b1-msg-too-large and b1-open-nonblock keep their reasons (they do not touch the return value).
+# round 2 (D-1): dropped b1-racy-le: equivalent: `<=` for `<`: a keyed timestamp equal to start - _RACY_NS to the
+#   nanosecond is as old as the margin; either verdict is outside every coarse tick
+# round 2 (D-1): dropped b1-stamp-git-mtime, b1-stamp-head-mtime, b1-stamp-config-mtime: equivalent one at a time: every
+#   write or utime that moves st_mtime_ns also sets st_ctime_ns to now, which stays among the stamps (the fresh tests
+#   set the mtime back, so only st_ctime_ns is fresh and each ctime id is killed)
 # dropped b1-read-plus2: equivalent: `_KEYED_MAX + 2` for `+ 1`: any file over _KEYED_MAX still reads over it
 # dropped b1-msg-not-regular, b1-msg-too-large: equivalent: both OSError texts are caught in _toplevel_key and never
 #   leave the module
@@ -114,13 +120,25 @@ M = {
     "b1-key-head": ("gates/lib/gitinfo.py", "gst.st_ctime_ns, head, config,", "gst.st_ctime_ns, config,"),
     "b1-key-config": ("gates/lib/gitinfo.py", "head, config,\n            tuple(", "head,\n            tuple("),
     "b1-key-env": ("gates/lib/gitinfo.py", "            tuple(sorted(env.items())), prog,", "            prog,"),
-    "b1-key-prog": ("gates/lib/gitinfo.py", "tuple(sorted(env.items())), prog, pst.st_dev, pst.st_ino, pst.st_ctime_ns)", "tuple(sorted(env.items())))"),
+    "b1-key-prog": ("gates/lib/gitinfo.py", "tuple(sorted(env.items())), prog, pst.st_dev, pst.st_ino, pst.st_ctime_ns, max", "tuple(sorted(env.items())), max"),
     "b1-lookup-none": ("gates/lib/gitinfo.py", "    key = _toplevel_key(root)\n    if key is not None:", "    key = _toplevel_key(root)\n    if key is None:"),
     "b1-lookup-not-in": ("gates/lib/gitinfo.py", "if key in _TOPLEVEL_CACHE:", "if key not in _TOPLEVEL_CACHE:"),
-    "b1-store-or": ("gates/lib/gitinfo.py", "if key is not None and _toplevel_key(root) == key:", "if key is not None or _toplevel_key(root) == key:"),
+    "b1-store-or": ("gates/lib/gitinfo.py", "if key is not None and key[-1] <", "if key is not None or key[-1] <"),
     "b1-store-ne": ("gates/lib/gitinfo.py", "and _toplevel_key(root) == key:", "and _toplevel_key(root) != key:"),
-    "b1-store-unrechecked": ("gates/lib/gitinfo.py", "if key is not None and _toplevel_key(root) == key:", "if key is not None:"),
+    "b1-store-unrechecked": ("gates/lib/gitinfo.py", "_RACY_NS and _toplevel_key(root) == key:", "_RACY_NS:"),
     "b1-store-value": ("gates/lib/gitinfo.py", "_TOPLEVEL_CACHE[key] = True", "_TOPLEVEL_CACHE[key] = False"),
+    "b1-absent-empty": ("gates/lib/gitinfo.py", "    except FileNotFoundError:\n        return None\n    with os.fdopen", '    except FileNotFoundError:\n        return b""\n    with os.fdopen'),
+    "b1-racy-zero": ("gates/lib/gitinfo.py", "_RACY_NS = 20_000_000", "_RACY_NS = 0"),
+    "b1-racy-gt": ("gates/lib/gitinfo.py", "key[-1] < start - _RACY_NS", "key[-1] > start - _RACY_NS"),
+    "b1-racy-plus": ("gates/lib/gitinfo.py", "key[-1] < start - _RACY_NS", "key[-1] < start + _RACY_NS"),
+    "b1-racy-dropped": ("gates/lib/gitinfo.py", "key is not None and key[-1] < start - _RACY_NS and _toplevel_key", "key is not None and _toplevel_key"),
+    "b1-stamp-git-ctime": ("gates/lib/gitinfo.py", "stamps = [gst.st_mtime_ns, gst.st_ctime_ns, head[3]", "stamps = [gst.st_mtime_ns, head[3]"),
+    "b1-stamp-head-ctime": ("gates/lib/gitinfo.py", "head[3], head[4], pst.st_ctime_ns]", "head[3], pst.st_ctime_ns]"),
+    "b1-stamp-prog": ("gates/lib/gitinfo.py", "head[4], pst.st_ctime_ns]", "head[4]]"),
+    "b1-stamp-config-ctime": ("gates/lib/gitinfo.py", "stamps += [config[3], config[4]]", "stamps += [config[3]]"),
+    "b1-stamp-config-is": ("gates/lib/gitinfo.py", "    if config is not None:\n        stamps", "    if config is None:\n        stamps"),
+    "b1-stamp-min": ("gates/lib/gitinfo.py", "pst.st_ctime_ns, max(stamps))", "pst.st_ctime_ns, min(stamps))"),
+    "b1-racy-start-late": ("gates/lib/gitinfo.py", "    start = time.time_ns()\n", "    start = time.time_ns() + 10 ** 9\n"),
     "b1-store-on-refusal": ("gates/lib/gitinfo.py", '    if not same:\n        raise GateError("git rev-parse --show-toplevel: root must be the repository top level")\n    if key is not None and', '    if key is not None and _toplevel_key(root) == key:\n        _TOPLEVEL_CACHE[key] = True\n    if not same:\n        raise GateError("git rev-parse --show-toplevel: root must be the repository top level")\n    if key is not None and'),
     "b1-msg-top": ("gates/lib/gitinfo.py", 'raise GateError("git rev-parse --show-toplevel: root must be the repository top level")\n    if key', 'raise GateError("root must be the repository top level")\n    if key'),
 }
@@ -217,6 +235,18 @@ KILL = {
     "b1-store-ne": ("tests.test_toplevel_cache",),
     "b1-store-unrechecked": ("tests.test_toplevel_cache",),
     "b1-store-value": ("tests.test_toplevel_cache",),
+    "b1-absent-empty": ("tests.test_toplevel_cache",),
+    "b1-racy-zero": ("tests.test_toplevel_cache",),
+    "b1-racy-gt": ("tests.test_toplevel_cache",),
+    "b1-racy-plus": ("tests.test_toplevel_cache",),
+    "b1-racy-dropped": ("tests.test_toplevel_cache",),
+    "b1-stamp-git-ctime": ("tests.test_toplevel_cache",),
+    "b1-stamp-head-ctime": ("tests.test_toplevel_cache",),
+    "b1-stamp-prog": ("tests.test_toplevel_cache",),
+    "b1-stamp-config-ctime": ("tests.test_toplevel_cache",),
+    "b1-stamp-config-is": ("tests.test_toplevel_cache",),
+    "b1-stamp-min": ("tests.test_toplevel_cache",),
+    "b1-racy-start-late": ("tests.test_toplevel_cache",),
     "b1-store-on-refusal": ("tests.test_toplevel_cache",),
     "b1-msg-top": ("tests.test_toplevel_cache",),
 }

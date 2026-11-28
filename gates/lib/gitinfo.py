@@ -17,6 +17,7 @@ import stat
 import subprocess
 import tempfile
 import threading
+import time
 from typing import List, Optional
 
 from gates.lib.result import GateError, GitNotFound
@@ -101,6 +102,10 @@ def _ensure_repo(root: str) -> None:
 _TOPLEVEL_CACHE: dict = {}  # CI2b.1: _toplevel_key -> True for each positive top-level check; never a refusal
 _TOPLEVEL_LOCK = threading.Lock()
 _KEYED_MAX = 1 << 20  # a HEAD or config larger than this is not keyed
+# D-1: file timestamps on Linux before 6.13 advance once per kernel tick (10 ms at HZ=100, the coarsest setting), and the
+# coarse clock lags time.time_ns() by at most one tick; 20 ms is larger than any tick, so a timestamp older than the
+# check's start by more than this cannot share a tick with a write during the check.
+_RACY_NS = 20_000_000
 # A config naming these in any letter case (core.worktree, include.path, includeIf) is not keyed; the letter classes
 # avoid a case mapping on the gate path (test_gate_claims K7) and match exactly the ASCII spellings git accepts.
 _UNKEYED_WORDS = re.compile(rb"[Ww][Oo][Rr][Kk][Tt][Rr][Ee][Ee]|[Ii][Nn][Cc][Ll][Uu][Dd][Ee]")
@@ -174,8 +179,12 @@ def _toplevel_key(root: str) -> Optional[tuple]:
         pst = os.stat(prog)
     except (OSError, ValueError):
         return None
+    stamps = [gst.st_mtime_ns, gst.st_ctime_ns, head[3], head[4], pst.st_ctime_ns]
+    if config is not None:
+        stamps += [config[3], config[4]]
+    # The last member is the newest keyed timestamp; _require_toplevel stores nothing while it is racy (D-1).
     return (real, top.st_dev, top.st_ino, gst.st_dev, gst.st_ino, gst.st_mtime_ns, gst.st_ctime_ns, head, config,
-            tuple(sorted(env.items())), prog, pst.st_dev, pst.st_ino, pst.st_ctime_ns)
+            tuple(sorted(env.items())), prog, pst.st_dev, pst.st_ino, pst.st_ctime_ns, max(stamps))
 
 
 def _require_toplevel(root: str) -> None:
@@ -188,7 +197,11 @@ def _require_toplevel(root: str) -> None:
     good repository is put at the path and the original is renamed back, the key is equal before and after, so a
     positive is stored that a later uncached check of the same state would refuse. This is the existing
     check-then-use race, now lasting for the process; it is not closed here. Pinned by
-    tests/test_toplevel_cache.py StatedLimitTest."""
+    tests/test_toplevel_cache.py StatedLimitTest.
+
+    Racy timestamps (D-1, git's racy-clean rule): a positive is stored only when every keyed timestamp is older than
+    the check's start by more than _RACY_NS, so a rewrite undone within one coarse clock tick cannot hide."""
+    start = time.time_ns()
     key = _toplevel_key(root)
     if key is not None:
         with _TOPLEVEL_LOCK:
@@ -201,7 +214,7 @@ def _require_toplevel(root: str) -> None:
         same = False
     if not same:
         raise GateError("git rev-parse --show-toplevel: root must be the repository top level")
-    if key is not None and _toplevel_key(root) == key:
+    if key is not None and key[-1] < start - _RACY_NS and _toplevel_key(root) == key:
         with _TOPLEVEL_LOCK:
             _TOPLEVEL_CACHE[key] = True
 

@@ -12,6 +12,7 @@ import sys
 import tempfile
 import threading
 import time
+import types
 import unicodedata
 import unittest
 from unittest import mock
@@ -28,6 +29,9 @@ SHIM = """#!/bin/sh
 printf '%%s\\n' "$*" >> '%s'
 if [ -n "$CI2B1_BEFORE_SRC" ] && [ -f "$CI2B1_BEFORE_SRC" ]; then
   cat "$CI2B1_BEFORE_SRC" > "$CI2B1_BEFORE_DST"; mv "$CI2B1_BEFORE_SRC" "$CI2B1_BEFORE_SRC.done"
+fi
+if [ -n "$CI2B1_SWAP_IN" ] && [ -d "$CI2B1_SWAP_IN" ]; then
+  mv "$CI2B1_SWAP_ROOT" "$CI2B1_SWAP_AWAY"; mv "$CI2B1_SWAP_IN" "$CI2B1_SWAP_ROOT"
 fi
 aba=
 if [ -n "$CI2B1_ABA_GOOD" ] && [ -f "$CI2B1_ABA_GOOD" ]; then
@@ -78,7 +82,15 @@ class CacheCase(GitIsolatedTestCase):
 
     def repo(self, path):
         os.makedirs(path)
-        return make_repo(path)
+        root = make_repo(path)
+        self.settle()
+        return root
+
+    @staticmethod
+    def settle():
+        """Wait until every timestamp written so far is older than gitinfo's racy margin (D-1; 20 ms, pinned by
+        RacyTest.test_margin_is_20_ms)."""
+        time.sleep(0.03)
 
     def starts(self):
         """The number of ``rev-parse --show-toplevel`` git starts so far."""
@@ -201,6 +213,7 @@ class NarrowingTest(CacheCase):
                 with open(cfg, "wb") as fh:
                     fh.write(text + pad)
                 self.assertEqual(os.stat(cfg).st_size, size)
+                self.settle()
                 self.calls_start(self.root, "ok", n)
 
     def test_core_worktree_through_a_symlink_retargeted(self):  # config is unchanged, the verdict changes
@@ -284,6 +297,7 @@ class RootFormsTest(CacheCase):  # row R1
 
 class ChangeBetweenCallsTest(CacheCase):  # row R2
     def cached(self):
+        self.settle()
         self.assert_calls(self.root, "ok", 2)
         self.assertEqual(len(gitinfo._TOPLEVEL_CACHE), 1)
 
@@ -332,6 +346,7 @@ class ChangeBetweenCallsTest(CacheCase):  # row R2
         old = self.aside(self.root)
         os.mkdir(self.root)
         os.rename(os.path.join(old, ".git"), os.path.join(self.root, ".git"))
+        self.settle()
         before = self.starts()
         self.assert_calls(self.root, "ok", 2)
         self.assertEqual(self.starts() - before, 1)
@@ -435,6 +450,7 @@ class ChangeBetweenCallsTest(CacheCase):  # row R2
         self.cached()
         dot = os.path.join(self.root, ".git")
         os.chmod(dot, stat.S_IMODE(os.lstat(dot).st_mode))
+        self.settle()
         before = self.starts()
         self.assert_calls(self.root, "ok", 2)
         self.assertEqual(self.starts() - before, 1)
@@ -689,6 +705,136 @@ class PathMatrixTest(CacheCase):  # row R3
                     self.assertEqual(gitinfo._TOPLEVEL_CACHE, stored)  # a refusal is never stored
                 if checked != paths["root"]:  # the old spelling after a rename to a non-UTF-8 name
                     self.assert_calls(paths["root"], "ok" if DARWIN else E128, 2)
+
+
+class RacyTest(CacheCase):
+    """D-1: a positive is not stored while a keyed timestamp is within gitinfo._RACY_NS of the check's start (a rewrite
+    undone inside one coarse tick would leave bytes, inode, size and times as they were); once settled it is."""
+
+    def test_margin_is_20_ms(self):  # larger than the coarsest Linux tick (10 ms at HZ=100)
+        self.assertEqual(gitinfo._RACY_NS, 20_000_000)
+
+    def fresh_then_settled(self, touch):
+        touch()  # a keyed timestamp is now fresh
+        now = time.time_ns()  # gitinfo's clock is held at the touch, so a slow machine cannot age the stamp
+        before = self.starts()
+        with mock.patch.object(gitinfo, "time", types.SimpleNamespace(time_ns=lambda: now), create=True):
+            self.assert_calls(self.root, "ok", 2)
+        self.assertEqual(self.starts() - before, 2)  # neither call stored the positive
+        self.assertEqual(gitinfo._TOPLEVEL_CACHE, {})
+        self.settle()
+        before = self.starts()
+        self.assert_calls(self.root, "ok", 3)
+        self.assertEqual(self.starts() - before, 1)  # settled: stored once, then hits
+
+    def rewrite(self, path):
+        with open(path, "rb") as fh:
+            data = fh.read()
+        st = os.stat(path)
+        with open(path, "r+b") as fh:  # in place, the same bytes, the old mtime set back: only st_ctime_ns moves
+            fh.write(data)
+        os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns))
+        self.assertEqual(os.stat(path).st_mtime_ns, st.st_mtime_ns)
+
+    def test_fresh_head(self):
+        self.fresh_then_settled(lambda: self.rewrite(os.path.join(self.root, ".git", "HEAD")))
+
+    def test_fresh_config(self):
+        self.fresh_then_settled(lambda: self.rewrite(os.path.join(self.root, ".git", "config")))
+
+    def test_fresh_dot_git_ctime(self):  # chmod to its own mode: st_ctime_ns only
+        dot = os.path.join(self.root, ".git")
+        self.fresh_then_settled(lambda: os.chmod(dot, stat.S_IMODE(os.lstat(dot).st_mode)))
+
+    def test_fresh_dot_git_mtime(self):  # an entry made in .git moves its st_mtime_ns (and st_ctime_ns)
+        dot = os.path.join(self.root, ".git")
+        self.fresh_then_settled(lambda: os.mkdir(os.path.join(dot, "fresh-entry")))
+
+    def test_fresh_git_program(self):  # chmod of the git program found on PATH: its st_ctime_ns
+        shim = os.path.join(self.bin, "git")
+        self.fresh_then_settled(lambda: os.chmod(shim, 0o755))
+
+    def test_undoing_writer_with_no_sleep(self):  # the restore may share the bad write's tick on coarse clocks
+        head = os.path.join(self.root, ".git", "HEAD")
+        with open(head, "rb") as fh:
+            good = fh.read()
+        with open(head, "r+b") as fh:
+            fh.write(b"garbage\n")
+            fh.truncate()
+        src = os.path.join(self.tmp, "good.bytes")
+        with open(src, "wb") as fh:
+            fh.write(good)
+        with mock.patch.dict(os.environ, {"CI2B1_ABA_GOOD": src, "CI2B1_ABA_FILE": head,
+                                          "CI2B1_ABA_REF": os.path.join(self.tmp, "ref.bytes")}):
+            self.assertEqual(verdict(self.root), "ok")  # git saw the good bytes
+            self.assertEqual(gitinfo._TOPLEVEL_CACHE, {})
+            self.assert_calls(self.root, E128, 2)
+
+    def test_one_way_root_swap_during_the_check_is_not_stored(self):  # the key after the check must equal the one before
+        git(self.root, "config", "core.bare", "true")  # the refused state A, keyed
+        good = self.repo(os.path.join(self.tmp, "good"))  # settles A's timestamps too
+        self.assert_calls(self.root, E128, 1)
+        away = os.path.join(self.tmp, "away")
+        with mock.patch.dict(os.environ, {"CI2B1_SWAP_IN": good, "CI2B1_SWAP_ROOT": self.root,
+                                          "CI2B1_SWAP_AWAY": away}):
+            self.assertEqual(verdict(self.root), "ok")  # git saw the good repository put at the path
+            self.assertEqual(gitinfo._TOPLEVEL_CACHE, {})
+            self.aside(self.root)
+            os.rename(away, self.root)  # A is back, its .git, HEAD and config untouched
+            self.assert_calls(self.root, E128, 2)
+
+    def test_config_absent_is_cached(self):  # D-3: an absent config is keyed as absent
+        self.aside(os.path.join(self.root, ".git", "config"))
+        self.settle()
+        before = self.starts()
+        self.assert_calls(self.root, "ok", 3)
+        self.assertEqual(self.starts() - before, 1)
+
+
+def unkeyed_oracle(data):
+    """The words test written independently of gitinfo: ASCII case folding by bytes.lower()."""
+    low = data.lower()
+    return b"worktree" in low or b"include" in low
+
+
+class UnkeyedWordsTest(unittest.TestCase):  # D-2: seeded generated inputs over the whole class
+    SEED = 20261129
+
+    def test_generated(self):
+        rng = random.Random(self.SEED)
+        print("CI2b.1 _UNKEYED_WORDS seed %d" % self.SEED, file=sys.stderr)
+        cases = []
+        for word in (b"worktree", b"include"):
+            for mask in range(1 << len(word)):  # every case spelling
+                cases.append(bytes(c - 32 if mask >> i & 1 else c for i, c in enumerate(word)))
+        for _ in range(3000):
+            word = rng.choice((b"worktree", b"include"))
+            spelled = bytes(c - 32 if rng.random() < 0.5 else c for c in word)
+            kind = rng.randrange(5)
+            if kind == 1:  # a letter dropped
+                i = rng.randrange(len(spelled))
+                spelled = spelled[:i] + spelled[i + 1:]
+            elif kind == 2:  # a letter replaced by any byte
+                i = rng.randrange(len(spelled))
+                spelled = spelled[:i] + bytes([rng.randrange(256)]) + spelled[i + 1:]
+            elif kind == 3:  # a byte put inside
+                i = rng.randrange(1, len(spelled))
+                spelled = spelled[:i] + bytes([rng.randrange(256)]) + spelled[i:]
+            elif kind == 4:  # a neighbour of a letter (one off in the byte value, both cases)
+                i = rng.randrange(len(spelled))
+                spelled = spelled[:i] + bytes([(spelled[i] + rng.choice((-1, 1, 31, -31, 33, -33))) % 256]) + spelled[i + 1:]
+            pad = lambda: bytes(rng.randrange(256) for _ in range(rng.randrange(12)))  # noqa: E731
+            cases.append(pad() + spelled + pad())
+        for _ in range(500):
+            cases.append(bytes(rng.randrange(256) for _ in range(rng.randrange(40))))
+        hits = 0
+        for data in cases:
+            with self.subTest(data=data):
+                expected = unkeyed_oracle(data)
+                hits += expected
+                self.assertEqual(bool(gitinfo._UNKEYED_WORDS.search(data)), expected)
+        self.assertGreater(hits, 500)  # both verdicts are well represented
+        self.assertGreater(len(cases) - hits, 500)
 
 
 class ThreadsTest(CacheCase):  # row R4

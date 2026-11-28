@@ -4025,6 +4025,9 @@ LISTED_TESTS = {
     "test_toplevel_cache.py::ChangeBetweenCallsTest.test_aba_head_rewritten_and_restored_during_the_check": "N-own-mtime",
     "test_toplevel_cache.py::ChangeBetweenCallsTest.test_aba_config_rewritten_and_restored_during_the_check":
         "N-own-mtime",
+    "test_toplevel_cache.py::RacyTest.test_fresh_head": "N-own-mtime",
+    "test_toplevel_cache.py::RacyTest.test_fresh_config": "N-own-mtime",
+    "test_toplevel_cache.py::RacyTest.test_fresh_dot_git_mtime": "N-own-mtime",
     "test_claims_cli.py::AddFlagTests.test_add_without_contradiction_writes_nothing": "N-tree-without-git",
     "test_decisions_cli.py::Batch.test_batch_writes_nothing": "N-tree-without-git",
     "test_decisions_cli.py::Overrides.test_ask_fixed_override_writes_nothing": "N-tree-without-git",
