@@ -4,6 +4,7 @@ import contextlib
 import copy
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -131,18 +132,43 @@ def _make_repo_slow(tmp: str, config: Optional[dict]) -> str:
     return tmp
 
 
-# The git environment ``GitIsolatedTestCase`` gives every test: no system or global git config. A fixture is copied from
-# a template only under it: both names set to these values, none of the names that move or reshape a repository
-# (the CLEARED_ENV names, a template directory, a hash or ref format, GIT_EXEC_PATH, any other GIT_CONFIG_* name);
-# every other GIT_* name is part of the template's key, so a template is always built under the environment it serves.
-_ISOLATED_GIT_ENV = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null"}
-_REPO_SHAPING = frozenset(("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY",
-                           "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE", "GIT_CEILING_DIRECTORIES",
-                           "GIT_INDEX_FILE", "GIT_TEMPLATE_DIR", "GIT_DEFAULT_HASH", "GIT_DEFAULT_REF_FORMAT",
-                           "GIT_EXEC_PATH", "GIT_CONFIG", "GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS",
-                           "GIT_CONFIG_SYSTEM"))
+# The global git config of every GitIsolatedTestCase: no detached auto-maintenance and no auto-gc writes into a
+# fixture repository while a test reads it (process learnings B5).
+GITCONFIG_TEXT = "[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n"
+
+
+class FixtureGitConfigRefused(Exception):
+    """``fixture_gitconfig`` refused its argument or its target and wrote nothing."""
+
+
+def fixture_gitconfig(home: str) -> str:
+    """Write ``<home>/../gitconfig`` (the file beside ``home``) holding exactly ``GITCONFIG_TEXT`` and return its path.
+    ``home`` must be an exact ``str`` naming an absolute path with a name of its own (never ``/``, ``.`` or ``..``). The
+    file is created by one ``os.open`` with ``O_CREAT | O_EXCL | O_NOFOLLOW``: an existing entry of any kind (a file, a
+    symlink, a dangling symlink, a directory, a FIFO) refuses, nothing is written through a link, nothing blocks. A
+    symlinked parent directory is followed (the file lands in its target)."""
+    if type(home) is not str:
+        raise TypeError("home must be an exact str, got %s" % type(home).__name__)
+    trimmed = home.rstrip("/")
+    holder, name = os.path.split(trimmed)
+    if not os.path.isabs(home) or not trimmed or name in (".", ".."):
+        raise FixtureGitConfigRefused("home must be an absolute path with a name of its own: %s" % home)
+    path = os.path.join(holder, "gitconfig")
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+    except OSError as e:
+        raise FixtureGitConfigRefused("%s: %s" % (path, e.strerror)) from None
+    with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
+        fh.write(GITCONFIG_TEXT)
+    return path
+
+
+# The sandbox of every GitIsolatedTestCase test (owner answer Q-RS10-1, option D): ``setUp`` pushes
+# ``(HOME, GIT_CONFIG_GLOBAL, (st_dev, st_ino) of that file)`` and its cleanup pops it. A fixture is copied from a
+# template only inside the sandbox of the current test, exactly as its setUp made it (``_in_sandbox``).
+_SANDBOX: list = []
 _TEMPLATE_LOCK = threading.Lock()
-_TEMPLATES: dict = {}  # (emitted config text, PATH, umask, GIT_* environment) -> directory of the template repository
+_TEMPLATES: dict = {}  # (emitted config text, PATH, umask) -> directory of the template repository
 _TEMPLATE_ROOT: list = []  # [private temporary directory], created on first use, removed at process exit
 _HISTORY_ROOT: list = []  # the same for ``cached_history`` (a build runs there, so ``make_repo`` inside it is not an overlap)
 
@@ -188,29 +214,69 @@ def _umask() -> int:
     return old
 
 
-def _fast_path_ok(tmp: str, root: str) -> bool:
-    """True for a real (not symlinked), empty tmp on the template's file system outside its root, under the isolated git env, an absolute PATH and no per-user git file."""
-    names = {k for k in os.environ if k.startswith("GIT_")}
-    if any(os.environ.get(k) != v for k, v in _ISOLATED_GIT_ENV.items()):
+def _in_sandbox() -> bool:
+    """True exactly when the environment is the one the current GitIsolatedTestCase's setUp made (the last entry of
+    ``_SANDBOX``): HOME and GIT_CONFIG_GLOBAL equal to the recorded paths, GIT_CONFIG_NOSYSTEM ``1``, XDG_CONFIG_HOME
+    absent, no other GIT_* name; HOME still a real (not symlinked) empty directory; the fixture file still the regular
+    file setUp wrote (same device and inode, not symlinked) holding exactly ``GITCONFIG_TEXT``. Both paths are their own
+    real paths (a parent swapped for a link is refused). Anything else, an OSError included, is False (fail closed).
+    The fixture file is opened with ``O_NOFOLLOW | O_NONBLOCK`` and read only after ``fstat`` shows the same file."""
+    if not _SANDBOX:
         return False
-    if names & _REPO_SHAPING or any(k.startswith("GIT_CONFIG_KEY_") or k.startswith("GIT_CONFIG_VALUE_") for k in names):
+    home, cfg, ident = _SANDBOX[-1]
+    env = os.environ
+    if sorted(k for k in env if k.startswith("GIT_")) != ["GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM"]:
+        return False
+    if env.get("HOME") != home or env.get("GIT_CONFIG_GLOBAL") != cfg or env.get("GIT_CONFIG_NOSYSTEM") != "1":
+        return False
+    if "XDG_CONFIG_HOME" in env:
+        return False
+    want = GITCONFIG_TEXT.encode("utf-8")
+    try:
+        if os.path.realpath(home) != home or os.path.realpath(cfg) != cfg:
+            return False
+        if not stat.S_ISDIR(os.lstat(home).st_mode) or os.listdir(home):
+            return False
+        st = os.lstat(cfg)
+        if not stat.S_ISREG(st.st_mode) or (st.st_dev, st.st_ino) != ident:
+            return False
+        fd = os.open(cfg, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+        try:
+            st = os.fstat(fd)
+            if not stat.S_ISREG(st.st_mode) or (st.st_dev, st.st_ino) != ident:
+                return False
+            data = os.read(fd, len(want) + 1)
+        finally:
+            os.close(fd)
+    except OSError:
+        return False
+    return data == want
+
+
+def _fast_path_ok(tmp: str, root: str) -> bool:
+    """True for a real (not symlinked), empty tmp on the template's file system, exactly inside the current test's
+    sandbox (``_in_sandbox``) and under a PATH of absolute entries only."""
+    if not _in_sandbox():
         return False
     if not all(os.path.isabs(p) for p in os.environ.get("PATH", "").split(os.pathsep)):  # unset, empty, a relative entry (row G1)
         return False
     try:
         if os.path.islink(tmp) or not os.path.isdir(tmp) or os.listdir(tmp):
             return False
-        return os.stat(tmp).st_dev == os.stat(root).st_dev and _user_git_files_absent()  # F-20261128-fwtc (row F4a)
+        return os.stat(tmp).st_dev == os.stat(root).st_dev
     except OSError:
         return False
 
 
 def make_repo(tmp: str, config: Optional[dict] = None) -> str:
     """Make tmp a git repository whose first branch is main, with the config and a minimal context.yml committed; return tmp.
-    ``maintenance.auto`` is ``false`` and ``gc.auto`` is ``0`` in every repository returned. An empty tmp under the
-    isolated git environment, an absolute PATH and no per-user git ignore or attributes file (row F4a) is a copy of a per-process template (one per emitted config text, PATH, umask and GIT_*
-    environment, built the slow way, private temporary directory, removed at exit); any other tmp gets ``git init`` and the commit.
-    Row E2: ``tmp`` is exactly ``str``, ``config`` is ``None`` or exactly ``dict``."""
+    ``maintenance.auto`` is ``false`` and ``gc.auto`` is ``0`` in every repository returned. An empty tmp exactly inside
+    the current GitIsolatedTestCase's sandbox (``_in_sandbox``) and under an absolute PATH is a copy of a per-process
+    template (one per emitted config text, PATH and umask, built the slow way inside a sandbox, private temporary
+    directory, removed at exit); any other tmp, and any tmp outside a sandbox, gets ``git init`` and the commit (fail
+    closed). The sandbox's own per-test paths (HOME, GIT_CONFIG_GLOBAL) are not in the key: every sandbox is the same
+    git environment by construction (an empty HOME, the same fixture config text, no other GIT_* name), so one template
+    serves every test of the process. Row E2: ``tmp`` is exactly ``str``, ``config`` is ``None`` or exactly ``dict``."""
     _exact("make_repo", "tmp", tmp, str)
     if config is not None:
         _exact("make_repo", "config", config, dict)
@@ -220,8 +286,7 @@ def make_repo(tmp: str, config: Optional[dict] = None) -> str:
         raise ValueError("make_repo: %s overlaps the fixture template directory" % tmp)
     if not _fast_path_ok(tmp, root):
         return _make_repo_slow(tmp, config)
-    key = (text, os.environ.get("PATH", ""), _umask(),
-           tuple(sorted((k, v) for k, v in os.environ.items() if k.startswith("GIT_"))))
+    key = (text, os.environ.get("PATH", ""), _umask())
     with _TEMPLATE_LOCK:
         tpl = _TEMPLATES.get(key)
         if tpl is None:
@@ -234,7 +299,7 @@ def make_repo(tmp: str, config: Optional[dict] = None) -> str:
 
 
 _HISTORY_LOCK = threading.Lock()
-_HISTORIES: dict = {}  # (key, PATH, umask, GIT_* environment) -> (directory of the built history, facts)
+_HISTORIES: dict = {}  # (key, PATH, umask) -> (directory of the built history, facts)
 
 
 def cached_history(key, dest: str, build):
@@ -244,8 +309,8 @@ def cached_history(key, dest: str, build):
     content (the same key must mean the same ``build``). Returns ``(dest, facts)``: ``dest`` is a real copy of the
     built directory (``copytree``: no hard links, no alternates, no shared object store), the facts a deep copy.
     Under the same conditions as ``make_repo``'s fast path (an empty, real ``dest`` on the template's file system,
-    the isolated git environment) the build runs once per key, PATH, umask and GIT_* environment; otherwise ``build(dest)``
-    runs on ``dest`` itself. Use only for a test that never depends on fresh history (the commit dates are the fixed
+    exactly inside the current test's sandbox, an absolute PATH) the build runs once per key, PATH and umask (shared
+    across tests, as ``make_repo``'s templates are); otherwise ``build(dest)`` runs on ``dest`` itself (fail closed). Use only for a test that never depends on fresh history (the commit dates are the fixed
     ``_IDENTITY`` ones; the copy keeps every mtime, the index included).
     Row E3: ``dest`` is exactly ``str``, ``build`` is callable, ``key`` is built of exact ``str``, ``int``, ``None``
     and ``tuple`` only (never ``bool``, at any depth: ``True == 1`` would share the int key's history)."""
@@ -261,8 +326,7 @@ def cached_history(key, dest: str, build):
             raise ValueError("cached_history: %s overlaps the fixture template directory" % dest)
     if not _fast_path_ok(dest, root):
         return dest, build(dest)
-    full = (key, os.environ.get("PATH", ""), _umask(),
-            tuple(sorted((k, v) for k, v in os.environ.items() if k.startswith("GIT_"))))
+    full = (key, os.environ.get("PATH", ""), _umask())
     with _HISTORY_LOCK:  # not _TEMPLATE_LOCK: a build calls make_repo
         hit = _HISTORIES.get(full)
         if hit is None:
@@ -276,34 +340,6 @@ def cached_history(key, dest: str, build):
         else:
             shutil.copy2(src, dst, follow_symlinks=False)
     return dest, copy.deepcopy(hit[1])
-
-
-_USER_GIT_FILES = ("/.config/git/ignore", "/.config/git/attributes")  # git's default core.excludesFile, core.attributesFile under HOME
-
-
-def _user_git_files_absent() -> bool:
-    """F-20261128-fwtc (row F4a), a condition of ``_fast_path_ok``: git reads a per-user ignore and attributes file
-    whatever GIT_CONFIG_GLOBAL says, and neither is in a key. False (the slow path) when XDG_CONFIG_HOME is set (any
-    value, empty included), when HOME is set but not absolute (git would resolve it from the repository, not from here),
-    or when ``$HOME/.config/git/ignore`` or ``$HOME/.config/git/attributes`` is anything ``lstat`` does not report absent
-    (any file state; an error other than FileNotFoundError counts as present). Only ``lstat`` is called: the files are
-    never opened. HOME unset: git reads neither file."""
-    if "XDG_CONFIG_HOME" in os.environ:
-        return False
-    home = os.environ.get("HOME")
-    if home is None:
-        return True
-    if not os.path.isabs(home):
-        return False
-    for rel in _USER_GIT_FILES:
-        try:
-            os.lstat(home + rel)  # git's own spelling: HOME, then "/.config/git/<name>"
-        except FileNotFoundError:
-            continue
-        except (OSError, ValueError):
-            return False
-        return False
-    return True
 
 
 def commit_all(root: str, msg: str) -> str:
@@ -329,10 +365,14 @@ CLEARED_ENV = ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTO
 
 
 class GitIsolatedTestCase(unittest.TestCase):
-    """Base class of every test that runs git: no system or global git config, a private HOME,
-    none of the CLEARED_ENV names inherited, and a temp directory as self.tmp. XDG_CONFIG_HOME is not inherited
-    either (F-20261128-w5wd): under it git reads its per-user ignore and attributes files from outside the private
-    HOME. Each name is back after the test as it was before (a test that needs XDG_CONFIG_HOME sets it itself)."""
+    """Base class of every test that runs git, in a sandbox git environment (owner answer Q-RS10-1, option D): HOME is
+    a fresh empty directory ``home`` inside the test's private root ``self.tmp``; GIT_CONFIG_GLOBAL is the fixture file
+    ``self.tmp/gitconfig`` (``fixture_gitconfig``: exactly ``maintenance.auto=false`` and ``gc.auto=0``; a test that
+    runs ``git config --global`` writes only its own copy); GIT_CONFIG_NOSYSTEM is ``1``; XDG_CONFIG_HOME is removed
+    (F-20261128-w5wd), and so is every other inherited GIT_* name (F-20261128-3cbb) and the CLEARED_ENV names. The
+    whole environment is back after the test exactly as it was before, absent names included (a test that needs one of
+    the names sets it itself). The sandbox is recorded in ``_SANDBOX`` until the test's cleanup; ``make_repo`` and
+    ``cached_history`` copy templates only while the environment is still exactly the recorded one."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -343,16 +383,23 @@ class GitIsolatedTestCase(unittest.TestCase):
         os.mkdir(home)
         self.work = os.path.join(self.tmp, "work")
         os.mkdir(self.work)
-        patcher = mock.patch.dict(os.environ, {
-            "HOME": home,
-            "GIT_CONFIG_NOSYSTEM": "1",
-            "GIT_CONFIG_GLOBAL": "/dev/null",
-        })
+        cfg = fixture_gitconfig(home)
+        st = os.lstat(cfg)
+        patcher = mock.patch.dict(os.environ)
         patcher.start()
         self.addCleanup(patcher.stop)
-        for name in CLEARED_ENV:
-            os.environ.pop(name, None)
-        os.environ.pop("XDG_CONFIG_HOME", None)  # restored by patcher.stop, as the names above are
+        for name in [k for k in os.environ if k.startswith("GIT_")] + list(CLEARED_ENV) + ["XDG_CONFIG_HOME"]:
+            os.environ.pop(name, None)  # restored by patcher.stop
+        os.environ.update({"HOME": home, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": cfg})
+        entry = (home, cfg, (st.st_dev, st.st_ino))
+        _SANDBOX.append(entry)
+
+        def _leave() -> None:
+            for i in range(len(_SANDBOX) - 1, -1, -1):
+                if _SANDBOX[i] is entry:
+                    del _SANDBOX[i]
+                    return
+        self.addCleanup(_leave)
 
 
 def root_forms(tmp: str, top: str) -> list:
