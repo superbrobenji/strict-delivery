@@ -2584,7 +2584,7 @@ class G1RuleAHookGeneratedTest(GeneratedHookCase):
         dvals = {"R": self.R, "W": self.W, "X": X, "sub": "sub"}
         rng = random.Random(gl.GEN_SEED)
         inherit = set(rng.sample(range(G1_H_CALLS), 3))
-        bad, start, n = [], time.time(), 0
+        bad, start, n, classes = [], time.time(), 0, set()
         for fam, actor in [(f, a) for f in G1_FAMILIES for a in self.actors()]:
             while True:
                 dname = rng.choice(fam)
@@ -2599,21 +2599,33 @@ class G1RuleAHookGeneratedTest(GeneratedHookCase):
             g = rng.choice(gl.G1_G[1:]) if n in inherit else None
             env = dict(self.env, **{g[0]: os.path.join(self.R, ".git") if g[1] else ""}) if g else None
             want = h_rule_a(text, dname, g[0] if g else None, gl.G1_ALIASES)
+            classes.add(gl.o1_class(text, dname, gl.o1_lines(text, dname)))   # R5f-3: the oracle class, from O1
             self.check_lines(self.answer(text, actor, env), want, "seed=%d call %d dims=%r actor=%r text=%r" % (
                 gl.GEN_SEED, n, (a, b, c, k, dname, tpls.index(tpl), e, dv, g), actor[0], text), bad)
             n += 1
         actor = self.actors()[1]
         for word in G1_H_REFERENCE:   # RULE-A is NP-only: the plain form keeps the target line and no compound line
             r = self.run_actor("git " + word, actor)
+            classes.add(gl.o1_class("git " + word, None, gl.o1_lines("git " + word, None)))
             if r.returncode != 2 or self.outside() not in r.stderr or "FAIL hook.bash.compound" in r.stderr:
                 bad.append("reference git %s: %r" % (word, (r.returncode, r.stderr)))
         sys.stderr.write("G1 H tier: %d calls in %.1f s\n" % (n + len(G1_H_REFERENCE), time.time() - start))
         self.assertEqual(n, G1_H_CALLS)
         gl.gen_fail(self, "G1 H", gl.GEN_SEED, bad, n + len(G1_H_REFERENCE))
+        self.assertEqual(classes, set(gl.G1_CLASSES))   # R5f-3 (F-20261128-4n53): every oracle class of G1 occurs
 
 
 G2_H_V1 = ("commit", "commit -n", "-c core.hooksPath=x commit", "reset --hard", "branch -D", "checkout -b", "status", "")
 G2_H_BODIES = tuple(gl.g2_body("git", "reset", t) for t in gl.G2_V2_TARGET)
+
+
+def g2_h_class(text, aliases, sub):
+    """R5f-3 (F-20261128-4n53): the oracle class of a G2 H call, from O2 (``o_effective``, ``o_rule_a``), as the L tier's
+    ``g2_check`` names it; ``sub`` is the alias name of a plain ``git <name>`` (its ``!`` bodies are judged), else None."""
+    want_words, want = gl.o_effective(text, aliases), gl.o_rule_a(text, aliases, sub)
+    if want:
+        return "refused, text" if sub is None else "refused, body"
+    return "commit text" if "commit" in want_words else "no indicator"
 
 
 class G2AliasHookGeneratedTest(GeneratedHookCase):
@@ -2628,33 +2640,43 @@ class G2AliasHookGeneratedTest(GeneratedHookCase):
     def test_seeded_hook_calls(self):
         rng = random.Random(gl.GEN_SEED)
         actors = self.actors()
-        bad, start, calls = [], time.time(), 0
+        bad, start, calls, classes, cfg = [], time.time(), 0, set(), {}
         for i, value in enumerate(G2_H_V1):
             git(self.R, "config", "alias.a", value)
+            cfg["a"] = value
             tpl = rng.choice(gl.G2_V4_PLAIN).replace("-C d", "-C " + self.W)
             actor = actors[i % 3]
             spelled = tpl.replace('"@"', "@").replace("@", value).rstrip()   # the expansion's words, unquoted
             got, ref = self.run_actor(tpl.replace("@", "a"), actor), self.run_actor(spelled, actor)
+            classes.add(g2_h_class(tpl.replace("@", "a"), dict(cfg), "a"))
             calls += 2
             if self.verdict(got) != self.verdict(ref):
                 bad.append("V1 %r form %r actor %r: alias %r spelled out %r" % (value, tpl, actor[0], self.verdict(got),
                                                                                self.verdict(ref)))
         for i, body in enumerate(G2_H_BODIES + ('!git -c a=b reset', '!gi""t tag t')):
             git(self.R, "config", "alias.b", body)
+            cfg["b"] = body
             want = ([gl.O_CLINE] if "-c" in body else []) + [gl.O_WLINE % gl.O_NOT_GIT]
+            classes.add(g2_h_class("git b", dict(cfg), "b"))
             self.check_lines(self.answer("git b", actors[i % 3]), (2, want), "body %r" % body, bad)
             calls += 1
         git(self.R, "config", "alias.c", "!git status")
         git(self.R, "config", "alias.e", "!echo hi")
+        cfg.update(c="!git status", e="!echo hi")
         got, ref = self.answer("git c", actors[0]), self.answer("git e", actors[0])
+        classes.update(g2_h_class("git " + name, dict(cfg), name) for name in ("c", "e"))
         calls += 2
         if got != ref:
             bad.append("a body without an indicator %r differs from !echo hi %r" % (got, ref))
         git(self.R, "config", "alias.a", "reset --hard")
+        cfg["a"] = "reset --hard"
         for i, form in enumerate(("git a; ls", "ls | git A", "GIT a")):
+            classes.add(g2_h_class(form, dict(cfg), None))
             self.check_lines(self.answer(form, actors[i]), (2, [gl.O_WLINE % gl.o_reason(form)]), "V4 %r" % form, bad)
             calls += 1
         git(self.R, "config", "alias.b", "!git reset")
+        cfg["b"] = "!git reset"
+        classes.add(g2_h_class("git b", dict(cfg), "b"))
         env = dict(self.env, GIT_DIR=os.path.join(self.R, ".git"))
         self.check_lines(self.answer("git b", actors[1], env),
                          (2, ["FAIL hook.bash.target: the hook inherited GIT_DIR; " + WAY, gl.O_WLINE % gl.O_NOT_GIT]),
@@ -2668,6 +2690,13 @@ class G2AliasHookGeneratedTest(GeneratedHookCase):
         sys.stderr.write("G2 H tier: %d calls in %.1f s\n" % (calls, time.time() - start))
         self.assertEqual(calls, 30)
         gl.gen_fail(self, "G2 H", gl.GEN_SEED, bad, calls)
+        # R5f-3 (F-20261128-4n53): every oracle class of G2 occurs (the stated-limit call is the limit, not classed)
+        self.assertEqual(classes, set(gl.G2_CLASSES))
+
+
+# R5f-3 (F-20261128-4n53): the oracle classes of G3's H tier (N1's -c line; O3's target matrix, refused or allowed; the -n
+# cluster of O_N; the env forms, accepted or refused), each from the oracle value of its call
+G3_H_CLASSES = {"N1 -c line", "target refused", "target allowed", "n flag", "env accepted", "env refused"}
 
 
 class G3GrammarHookGeneratedTest(GeneratedHookCase):
@@ -2676,9 +2705,11 @@ class G3GrammarHookGeneratedTest(GeneratedHookCase):
 
     def test_seeded_hook_calls(self):
         actors = self.actors()
-        bad, start, calls = [], time.time(), 0
+        bad, start, calls, classes = [], time.time(), 0, set()
         for i, key in enumerate(gl.G3A_C_KEYS):
-            self.check_lines(self.answer("git -c %s=v status" % key, actors[i % 3]), (2, [gl.O_CLINE]), "N1 %r" % key, bad)
+            want = (2, [gl.O_CLINE])
+            classes.add("N1 -c line" if want[1] == [gl.O_CLINE] else "other")   # R5f-3: the class of the oracle value
+            self.check_lines(self.answer("git -c %s=v status" % key, actors[i % 3]), want, "N1 %r" % key, bad)
             calls += 1
         X = os.path.join(self.tmp, "X")
         os.mkdir(X)
@@ -2690,12 +2721,14 @@ class G3GrammarHookGeneratedTest(GeneratedHookCase):
                         "-C and cd": "cd %s && git -C %s reset --hard" % (d, d)}[form]
                 top = gl.o_toplevel(d)
                 refused = form == "-C and cd" or top != os.path.realpath(self.W)
+                classes.add("target refused" if refused else "target allowed")
                 r = self.B(text, cwd=d if form is None else self.R, timeout=HOOK_BOUND, **agent)
                 calls += 1
                 if (r.returncode == 2 and "FAIL hook.bash.target" in r.stderr) != refused or (
                         not refused and (r.returncode, r.stderr) != (0, "")):
                     bad.append("matrix form=%r d=%r: refused %r, got %r" % (form, d, refused, (r.returncode, r.stderr)))
         for flags in ("-n", "-an", "-sn"):
+            classes.add("n flag" if gl.o_n_flag([flags, "-m", "x"]) else "no n flag")
             self.check_lines(self.answer("git commit %s -m x" % flags, actors[0]), (2, [N_FLAG_LINE.rstrip("\n")]),
                              "n cluster %r" % flags, bad)
             calls += 1
@@ -2704,11 +2737,13 @@ class G3GrammarHookGeneratedTest(GeneratedHookCase):
                                                             gl.O_WLINE % gl.O_NOT_GIT])),
                            ("env -i FOO=1 git reset --hard", (2, ["FAIL hook.bash.not-git: env operand FOO is refused; " + WAY,
                                                                   gl.O_WLINE % gl.O_NOT_GIT]))):
+            classes.add("env accepted" if want[0] == 0 else "env refused")
             self.check_lines(self.answer(text, actors[0]), want, "env %r" % text, bad)
             calls += 1
         sys.stderr.write("G3 H tier: %d calls in %.1f s\n" % (calls, time.time() - start))
         self.assertEqual(calls, 24)
         gl.gen_fail(self, "G3 H", gl.GEN_SEED, bad, calls)
+        self.assertEqual(classes, G3_H_CLASSES)   # R5f-3 (F-20261128-4n53): every oracle class of G3 H occurs
 
 
 G4_H_POSITIVE = {"no-verify": gl.G4_NO_VERIFY[:7], "hooks-path": gl.G4_HOOKS[:8], "git-config-env": gl.G4_CONFIG[:7],
@@ -2728,14 +2763,144 @@ class G4TextTokenHookGeneratedTest(GeneratedHookCase):
         texts += [("echo " + gl.g4_quote(rng.choice(negatives), rng.choice(gl.G4_QUOTES)), actors[k % 3]) for k in range(6)]
         texts += [("echo --no-verify core.hooksPath", actors[0]), ("echo GIT_CONFIG_COUNT=1; export HOME=x", actors[1]),
                   ("python3 -m gates decisions decide X --no-verify", actors[2])]
-        bad, start = [], time.time()
+        bad, start, classes = [], time.time(), set()
         for text, actor in texts:
             lines = gl.o5_lines(text, None if actor[0] == "session at R" else "a1")
+            classes.update(k for k in gl.G4_LINES if gl.G4_LINES[k] in lines)   # R5f-3: the classes of the O5 value
+            classes.update(() if lines else ("no line",))
             self.check_lines(self.answer(text, actor), (2 if lines else 0, lines), "seed=%d actor=%r text=%r" % (
                 gl.GEN_SEED, actor[0], text), bad)
         sys.stderr.write("G4 H tier: %d calls in %.1f s\n" % (len(texts), time.time() - start))
         self.assertEqual(len(texts), 24)
         gl.gen_fail(self, "G4 H", gl.GEN_SEED, bad, len(texts))
+        # R5f-3 (F-20261128-4n53): every oracle class of G4 (each of the five lines, and no line) occurs in the calls
+        self.assertEqual(classes, set(gl.G4_LINES) | {"no line"})
+
+
+# Task 3b.2 fix round 4 (review 4: R4-2 to R4-5)
+# Hook rows F4-1, F4-2, F4-3 and V1 of the round's input-domain table, through the production hook (tests.hookrun.run_hook);
+# every repository and directory is in the test's own mkdtemp sandbox (GitIsolatedTestCase). Expected lines hand-written.
+F4_ENV_NAMES = ("GIT_INDEX_FILE", "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "LANG", "LC_ALL", "TZ")
+F4_ENV_HARMLESS = ("LANG", "LC_ALL", "TZ")
+F5_TARGET_LINE = "FAIL hook.bash.target: %s is refused; " + WAY + "\n"   # fix round 5, R5f-2: the line texts by hand
+F5_INDEX_LINE = "FAIL hook.bash.index: GIT_INDEX_FILE is refused for a commit; " + WAY + "\n"
+
+
+class EnvOperandThenOptionHookTest(ActorCase):
+    """F4-1 (R4-2, F-20261128-safn; controller decision Q2): ``env NAME=V -i git <sub>`` is judged as git: the hook's answer
+    is the answer to the same text without ``-i`` (a write fails closed); for LANG, LC_ALL and TZ a read passes and a
+    write of a subagent at cwd R gets the cwd-target line. The operands off the allow-list stay refused."""
+
+    def test_allowed_names_judged_as_git(self):
+        # Fix round 5 (R5f-2, F-20261128-ya65): the three actors, and the exact (returncode, stdout, stderr) of the text
+        # and of the same text without `-i`, written by hand: a read is not judged (exit 0, nothing); a write gets the
+        # operand's target or index line (none for LANG, LC_ALL, TZ), then the actor's cwd-target line (outside() for the
+        # subagent bound to W at cwd R, none for the others). Implies round 4's checks (r equal to r0; a harmless write
+        # of the subagent at R is (2, "", outside()); a GIT_* write exits 2 with its line).
+        for actor in self.actors():
+            for name in F4_ENV_NAMES:
+                for sub in ("status", "reset --hard"):
+                    command, without = "env %s=x -i git %s" % (name, sub), "env %s=x git %s" % (name, sub)
+                    line = ("" if name in F4_ENV_HARMLESS else F5_INDEX_LINE if name == "GIT_INDEX_FILE"
+                            else F5_TARGET_LINE % name)
+                    err = "" if sub == "status" else line + actor[3]
+                    want = (2 if err else 0, "", err)
+                    with self.subTest(command=command, actor=actor[0]):
+                        r, r0 = self.run_actor(command, actor), self.run_actor(without, actor)
+                        self.assertEqual((r.returncode, r.stdout, r.stderr), want)
+                        self.assertEqual((r0.returncode, r0.stdout, r0.stderr), want)
+                        self.assertNotIn("env option", r.stderr)
+
+    def test_operands_off_the_list(self):
+        actor = self.actors()[1]
+        for name in ("PATH", "GIT_EXEC_PATH", "LD_PRELOAD", "FOO"):
+            for form in ("", "-i "):
+                with self.subTest(name=name, form=form):
+                    r = self.run_actor("env %s=x %sgit reset --hard" % (name, form), actor)
+                    self.assertEqual((r.returncode, r.stdout, r.stderr),
+                                     (2, "", "FAIL hook.bash.not-git: env operand %s is refused; %s\n" % (name, WAY)
+                                      + WLINE % NOT_GIT))
+                    self.passes(self.run_actor("env %s=x %sgit status" % (name, form), actor))
+        for form in ("", "-i "):   # the non-ASCII operand: the scanner refuses the text, RULE-A's line
+            r = self.run_actor("env É=x %sgit reset --hard" % form, actor)
+            self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", WLINE % "character"))
+            self.passes(self.run_actor("env É=x %sgit status" % form, actor))
+
+    def test_V1_digits_as_an_env_value(self):   # 4300 and 4301 digits (int() is limited at 4300 from 3.11)
+        actor = self.actors()[1]
+        for n in (4300, 4301):
+            with self.subTest(n=n):
+                self.passes(self.run_actor("env LANG=%s -i git status" % ("9" * n), actor))
+                r = self.run_actor("env LANG=%s -i git reset --hard" % ("9" * n), actor)
+                self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", self.outside()))
+
+
+# F4-2 (R4-3, F-20261128-kk36), controller decision Q3 (logged): an alias name with a non-token character is matched as a
+# bounded substring (refuse more). git config takes `alias.<subsection>.<key>` (the key part is lowercased) and refuses a
+# key with `/`, `=`, `:` or a non-ASCII character without a subsection ('error: invalid key: alias.a/b'), so such a listed
+# name is held at the hook as `<name>.x`; `a.b` and `A.B` (held as `A.b`) are held as written.
+F4_HOOK_NAMES = ("a.b", "A.B", "a/b.x", "a=b.x", "a:b.x", "é.x", "Ꟁ.x")
+F4_HOOK_BOUNDED = ("git @; ls", "echo git @", "ls; git @", "git @.c; ls")
+F4_HOOK_NEIGHBOURS = ("git x@; ls", "git @x; ls")
+
+
+def f4_reason(command):   # the scanner's reason for these forms: the construct at the smallest position
+    if command.startswith("ls;"):
+        return "operator ;"
+    if not command.isascii():
+        return "character"
+    return NOT_GIT if command.startswith("echo") else "operator ;"
+
+
+class NonTokenAliasNameHookTest(HookCase):
+    def test_each_listed_name(self):
+        for name in F4_HOOK_NAMES:
+            git(self.R, "config", "alias." + name, "log")
+        for name in F4_HOOK_NAMES:
+            for tpl in F4_HOOK_BOUNDED + F4_HOOK_NEIGHBOURS:
+                command = tpl.replace("@", name)
+                with self.subTest(command=command):
+                    r = self.B(command, timeout=HOOK_BOUND)
+                    if tpl in F4_HOOK_BOUNDED:
+                        self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", WLINE % f4_reason(command)))
+                    else:
+                        self.passes(r, command)
+
+
+# F4-3 (R4-5, F-20261128-q4p5): the empty subcommand reached through an alias whose value is `''` (the expansion's one
+# word is empty: bashpolicy.is_git_write raises GateError, pre_bash refuses `hook.bash.git`, as test_empty_git_subcommand
+# asserts for `git ''`); in text that is not one plain command RULE-A refuses first (the alias name is an indicator).
+EMPTY_SUB_LINE = "FAIL hook.bash.git: an empty git subcommand; " + WAY + "\n"
+EMPTY_SUB_MEMBERS = (("alias", "git em"), ("alias_and_args", "git em x y"), ("no_pager", "git --no-pager em"),
+                     ("dash_C", "git -C <D> em"), ("chain", "git ea"))
+
+
+class EmptyAliasSubcommandHookTest(HookCase):
+    def setUp(self):
+        super().setUp()
+        git(self.R, "config", "alias.em", "''")
+        git(self.R, "config", "alias.ea", "eb")   # a chain whose last value is the empty word
+        git(self.R, "config", "alias.eb", "''")
+        self.D = os.path.join(self.R, "sub")
+        os.mkdir(self.D)
+
+    def member(self, command, plain):
+        self.assertTrue(self.D.startswith(self.tmp + os.sep))   # F4-6: the named directory is inside the sandbox
+        command = command.replace("<D>", self.D)
+        r = self.B(command if plain else command + "; ls", timeout=HOOK_BOUND)
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", EMPTY_SUB_LINE if plain else WLINE % "operator ;"))
+
+
+def _empty_sub_tests():
+    for label, command in EMPTY_SUB_MEMBERS:
+        for plain in (True, False):
+            def test(self, command=command, plain=plain):
+                self.member(command, plain)
+            test.__doc__ = "F4-3 %s: %s" % ("plain" if plain else "not plain", command)
+            setattr(EmptyAliasSubcommandHookTest, "test_%s_%s" % (label, "plain" if plain else "not_plain"), test)
+
+
+_empty_sub_tests()
 
 
 # Task 3b.2 fix round 3 part D: exact-type rows (Q-RS4-1 (A))
