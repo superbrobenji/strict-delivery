@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261128-yvuy
+status: open
+source: CI run 46181264128 (962a7e7) tests.test_gate_claims SkeletonTests.test_K7_no_case_mapping_on_the_gate_path
+severity: MEDIUM
+class: "case mapping on the gate path: .lower( in gates/lib/gitinfo.py"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: CI2b.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 962a7e79ce0ce5291206eed5e290d6502fa7426a
+    by: stream-ci
+review_round: 1
+caused_by_change: true
+dimension: case-mapping
