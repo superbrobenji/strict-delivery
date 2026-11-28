@@ -5,6 +5,7 @@ X (exact types), G (generated inputs) and PM (the generated path matrix). Every 
 production path ``python3 -m gates.gate_pr_body`` in a fresh interpreter on a real fixture repository; the generated
 tests G1 and G2 call ``gate_pr_body.main`` in the test's process (stdout captured), with the root and config reads
 replaced (the root rows are A2). Expected lines are typed by hand; no expectation is computed by prbody."""
+import ast
 import contextlib
 import errno
 import io
@@ -36,19 +37,6 @@ POISON = b"TODO {{x}}\n"
 SKIP_FF = "APFS refuses non-UTF-8 names (EILSEQ)"
 
 
-def ff_or_skip(test, directory):
-    """Create a directory named with byte 0xff under ``directory`` and return its path; the test is skipped when the
-    file system raises ``OSError`` with errno ``EILSEQ`` (APFS), and any other error fails."""
-    path = os.path.join(directory, "probe" + FF)
-    try:
-        os.mkdir(path)
-    except OSError as e:
-        if e.errno == errno.EILSEQ:
-            test.skipTest(SKIP_FF)
-        raise
-    return path
-
-
 class SubGate(GitIsolatedTestCase):
     """A fixture repository, a body file path, and the gate run in a fresh interpreter."""
 
@@ -57,14 +45,18 @@ class SubGate(GitIsolatedTestCase):
         self.root = make_repo(self.work)
         self.body = os.path.join(self.tmp, "body.md")
 
-    def run_full(self, *argv, cwd=REPO):
-        """``(exit code, stdout, stderr)`` of the production path; a hang is killed after 60 s (TimeoutExpired)."""
+    def run_full(self, *argv, cwd=REPO, path=None):
+        """``(exit code, stdout, stderr)`` of the production path; a hang is killed after 60 s (TimeoutExpired). ``path``
+        replaces PATH in the child's environment."""
+        env = dict(os.environ, PYTHONPATH=REPO)
+        if path is not None:
+            env["PATH"] = path
         p = subprocess.run([sys.executable, "-m", "gates.gate_pr_body"] + list(argv), cwd=cwd, timeout=60,
-                           env=dict(os.environ, PYTHONPATH=REPO), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                           env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         return p.returncode, p.stdout.decode("utf-8"), p.stderr.decode("utf-8")
 
-    def run_args(self, *argv, cwd=REPO):
-        code, out, _err = self.run_full(*argv, cwd=cwd)
+    def run_args(self, *argv, cwd=REPO, path=None):
+        code, out, _err = self.run_full(*argv, cwd=cwd, path=path)
         return code, out
 
     def run_gate(self, *args, body=None):
@@ -91,6 +83,37 @@ class PrBodyGateTest(SubGate):
         self.assertEqual(self.run_args("--root", self.root, "--body-file", self.body, "--body-file=" + self.body)[0], 1)
         self.assertEqual(self.run_args("--root", self.root, "--body-file", self.body, "extra"),
                          (1, "FAIL pr-body.input: invalid arguments: unrecognized arguments: extra\n"))
+
+    def test_input_order_with_two_faults(self):  # F2: body-file arguments, then the root, then the config, then the read
+        self.put("ok\n")
+        plain = os.path.join(self.tmp, "plain-dir")
+        os.mkdir(plain)
+        noconfig = os.path.join(self.tmp, "noconfig")
+        os.mkdir(noconfig)
+        subprocess.run(["git", "-C", noconfig, "init", "-q", "-b", "main"], check=True)
+        bad_root = "FAIL pr-body.input: %s; run /strict-delivery:init\n" % E128
+        # a bad --body-file together with a bad root: the --body-file line
+        self.assertEqual(self.run_args("--root", plain), (1, "FAIL pr-body.input: --body-file is required\n"))
+        self.assertEqual(self.run_args("--root", plain, "--body-file="), (1, "FAIL pr-body.input: --body-file: empty\n"))
+        self.assertEqual(self.run_args("--root", plain, "--body-file", "-"),
+                         (1, "FAIL pr-body.input: --body-file -: standard input is not read\n"))
+        # a bad root together with a missing config: the root line
+        self.assertEqual(self.run_args("--root", plain, "--body-file", self.body), (1, bad_root))
+        # a missing config together with an unreadable body: the config line
+        missing = os.path.join(self.tmp, "no-such-body.md")
+        self.assertEqual(self.run_args("--root", noconfig, "--body-file", missing), (1, CONFIG_MISSING))
+        # a bad root together with an unreadable body: the root line (the read is last)
+        self.assertEqual(self.run_args("--root", plain, "--body-file", missing), (1, bad_root))
+        # the config is read before the file: a good root and an unreadable body gives the body line
+        self.assertEqual(self.run_args("--root", self.root, "--body-file", missing),
+                         (1, "FAIL pr-body.input: --body-file %s: missing\n" % missing))
+
+    def test_git_absent(self):  # F3: no git on PATH
+        self.put("ok\n")
+        nogit = os.path.join(self.tmp, "nogit")
+        os.mkdir(nogit)
+        self.assertEqual(self.run_args("--root", self.root, "--body-file", self.body, path=nogit),
+                         (1, "FAIL pr-body.input: git not found on PATH; install git\n"))
 
     def test_root_forms(self):  # A2
         self.put("ok\n")
@@ -157,24 +180,15 @@ class PrBodyGateTest(SubGate):
                 self.assertEqual(self.run_gate(), (0, PASS))
 
     def test_markers_whole_tokens(self):  # T2
-        for body, n in (("TBD\n", 1), ("x TODO\n", 1), ("TODO: y\n", 1), ("(TBD)\n", 1), ("XTODO\n", 0), ("TODOs\n", 0),
-                        ("todo\n", 0), ("TODO_x\n", 0), ("TODO-x\n", 0), ("x-TBD\n", 0), ("9TBD\n", 0), ("TBDTODO\n", 0),
-                        ("a TBD, TODO.\n", 2), ("Tbd\n", 0), ("TBD", 1), ("x TODO", 1), ("TBD x", 1), ("TBD\nx", 1)):
+        tbd, todo = "FAIL pr-body.placeholder.1: TBD\n", "FAIL pr-body.placeholder.1: TODO\n"
+        for body, want in (("TBD\n", tbd), ("x TODO\n", todo), ("TODO: y\n", todo), ("(TBD)\n", tbd),
+                           ("XTODO\n", None), ("TODOs\n", None), ("todo\n", None), ("TODO_x\n", None), ("TODO-x\n", None),
+                           ("x-TBD\n", None), ("9TBD\n", None), ("TBDTODO\n", None),
+                           ("a TBD, TODO.\n", "FAIL pr-body.placeholder.1: TBD, TODO\n"), ("Tbd\n", None),
+                           ("TBD", tbd), ("x TODO", todo), ("TBD x", tbd), ("TBD\nx", tbd)):
             with self.subTest(body=body):
                 self.put(body)
-                code, out = self.run_gate()
-                if n == 0:
-                    self.assertEqual((code, out), (0, PASS))
-                elif n == 2:
-                    self.assertEqual((code, out), (1, "FAIL pr-body.placeholder.1: TBD, TODO\n"))
-                else:
-                    self.assertEqual(code, 1)
-                    self.assertEqual(out.count("FAIL pr-body.placeholder.1: "), 1)
-                    self.assertIn(out, ("FAIL pr-body.placeholder.1: TBD\n", "FAIL pr-body.placeholder.1: TODO\n"))
-        self.put("TBD\n")
-        self.assertEqual(self.run_gate(), (1, "FAIL pr-body.placeholder.1: TBD\n"))
-        self.put("x TODO\n")
-        self.assertEqual(self.run_gate(), (1, "FAIL pr-body.placeholder.1: TODO\n"))
+                self.assertEqual(self.run_gate(), (0, PASS) if want is None else (1, want))
 
     def test_hit_lines_ordered_and_unique(self):  # T3
         self.put("x\nTODO {{a}}\nTBD\n")
@@ -340,6 +354,13 @@ class PrBodyGateTest(SubGate):
             with self.subTest(profile=profile):
                 self.assertNotIn("pr-body", gates)
 
+    def test_no_unused_module_function(self):  # F10: every module-level function of this file is called somewhere in it
+        with open(os.path.abspath(__file__), encoding="utf-8") as fh:
+            tree = ast.parse(fh.read())
+        defined = {n.name for n in tree.body if isinstance(n, ast.FunctionDef)}
+        used = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}
+        self.assertEqual(sorted(defined - used), [])
+
     def test_main_module_runs_as_script(self):  # O1: the module's own entry point
         self.put("ok\n")
         self.assertEqual(self.run_gate(), (0, PASS))
@@ -378,12 +399,15 @@ class ExactTypesTest(GitIsolatedTestCase):
         class L(list):
             pass
 
-        for bad, name in (((), "tuple"), (L(), "L"), (["--root", S("x")], "S"), ([b"--root"], "bytes"), (None, "NoneType")):
-            with self.subTest(fn="check", value=name):
+        for bad, what in (((), "an object of type tuple"), (L(), "an object of type L"),
+                          (["--root", S("x")], "an object of type list"), ([b"--root"], "an object of type list"),
+                          (None, "None")):
+            with self.subTest(fn="check", value=what):
                 with mock.patch("os.open", side_effect=AssertionError("os.open must not run")):
                     with self.assertRaises(result.ParseEntryRefused) as cm:
                         gate_pr_body.check(bad)
-                self.assertIn("a list of str is required", str(cm.exception))
+                self.assertEqual(str(cm.exception), "parse_args with %s (a list of str is required; sys.argv is not read)"
+                                                    " (refused: F1 rule E10)" % what)
         for bad, name in (((), "tuple"), (L(), "L"), (["--root", S("x")], "list"), ([b"--root"], "list")):
             with self.subTest(fn="main", value=name):
                 with self.assertRaises(TypeError) as cm:
@@ -683,22 +707,27 @@ class PathMatrixTest(GitIsolatedTestCase):
                 want = verdict
                 if not created:
                     self.skipTest(SKIP_FF)
-                swaps = []
+                swaps, flag_sets = [], []
 
                 def hooked(p, flags, *a, **k):
+                    if p == path:
+                        flag_sets.append(flags)
                     fd = real_open(p, flags, *a, **k)
-                    if p == path and not swaps:
+                    if moment == "between" and p == path and not swaps:
                         swaps.append(1)
                         swap_entry(entry, rest, swap, outside)
                     return fd
 
-                with mock.patch("os.open", hooked if moment == "between" else real_open):
+                with mock.patch("os.open", hooked):
                     try:
                         got = within(lambda: prbody.read_raw(path))
                         outcome = "read" if got == CLEAN else "WRONG BYTES %r" % got
                     except GateError as e:
                         outcome = str(e)
                 self.assertEqual(outcome, want)
+                # F5: the one os.open of the call carries exactly the documented flag set (O_CLOEXEC is not observable
+                # on the descriptor: Python makes every descriptor non-inheritable)
+                self.assertEqual(flag_sets, [os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC])
                 if moment == "between" and want == "read":
                     self.assertEqual(swaps, [1])  # the swap happened after the successful open
 

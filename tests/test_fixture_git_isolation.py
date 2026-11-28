@@ -61,29 +61,73 @@ def creation_calls(tests_dir):
     return out
 
 
+def _const(node, *values):
+    return isinstance(node, ast.Constant) and node.value in values
+
+
+def _creation_items(items):
+    """Whether the nodes after ``git`` (and after the root, for the helper) name an ``init`` or a ``clone``, with an
+    optional ``-C <dir>`` before the subcommand."""
+    i = 2 if items and _const(items[0], "-C") else 0
+    return len(items) > i and _const(items[i], "init", "clone")
+
+
 def is_creation(call):
     f = call.func
     if isinstance(f, ast.Name) and f.id == "git":
-        return len(call.args) >= 2 and isinstance(call.args[1], ast.Constant) and call.args[1].value in ("init", "clone")
+        return len(call.args) >= 2 and _creation_items(call.args[1:])
     if isinstance(f, ast.Attribute) and isinstance(f.value, ast.Name) and f.value.id == "subprocess":
         if call.args and isinstance(call.args[0], ast.List):
             el = call.args[0].elts
-            return (len(el) >= 2 and isinstance(el[0], ast.Constant) and el[0].value == "git"
-                    and isinstance(el[1], ast.Constant) and el[1].value in ("init", "clone"))
+            return len(el) >= 2 and _const(el[0], "git") and _creation_items(el[1:])
     return False
 
 
+def _fixture_call(node):
+    return isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "fixture_gitconfig"
+
+
+def _is_environ(node):
+    return isinstance(node, ast.Attribute) and node.attr == "environ" and isinstance(node.value, ast.Name) and node.value.id == "os"
+
+
+def _is_patch_dict(call):
+    """``mock.patch.dict(os.environ, {..., "GIT_CONFIG_GLOBAL": fixture_gitconfig(...), ...})``: returns True for it."""
+    f = call.func
+    if not (isinstance(f, ast.Attribute) and f.attr == "dict" and isinstance(f.value, ast.Attribute) and f.value.attr == "patch"):
+        return False
+    if len(call.args) < 2 or not _is_environ(call.args[0]) or not isinstance(call.args[1], ast.Dict):
+        return False
+    d = call.args[1]
+    return any(_const(k, "GIT_CONFIG_GLOBAL") and _fixture_call(v) for k, v in zip(d.keys, d.values))
+
+
 def source_sets_up_fixture(src):
-    """Whether the module source has a ``setUpModule`` that calls ``fixture_gitconfig`` (what Rq-L2-2 makes
-    ``tests/test_drift_lib.py`` do): every test of that module then runs under the fixture global config."""
-    for node in ast.parse(src).body:
-        if isinstance(node, ast.FunctionDef) and node.name == "setUpModule":
-            for call in ast.walk(node):
-                if isinstance(call, ast.Call):
-                    f = call.func
-                    if (isinstance(f, ast.Name) and f.id == "fixture_gitconfig") or (
-                            isinstance(f, ast.Attribute) and f.attr == "fixture_gitconfig"):
-                        return True
+    """Whether the module source sets ``GIT_CONFIG_GLOBAL`` to ``fixture_gitconfig(...)`` in the one exact form a working
+    ``setUpModule`` needs (what Rq-L2-2 makes ``tests/test_drift_lib.py`` do): the name imported by ``from tests.helpers
+    import fixture_gitconfig``, and, at the top level of ``setUpModule`` (not under a condition, not in a nested
+    function), either ``os.environ["GIT_CONFIG_GLOBAL"] = fixture_gitconfig(...)`` or a patch ``x = mock.patch.dict(
+    os.environ, {"GIT_CONFIG_GLOBAL": fixture_gitconfig(...), ...})`` that the same top level starts with ``x.start()``.
+    Every other form is not covered."""
+    tree = ast.parse(src)
+    if not any(isinstance(n, ast.ImportFrom) and n.level == 0 and n.module == "tests.helpers"
+               and any(a.name == "fixture_gitconfig" and a.asname is None for a in n.names) for n in tree.body):
+        return False
+    for node in tree.body:
+        if not (isinstance(node, ast.FunctionDef) and node.name == "setUpModule"):
+            continue
+        patches, started = set(), set()
+        for stmt in node.body:
+            if isinstance(stmt, ast.Assign) and _fixture_call(stmt.value) and any(
+                    isinstance(t, ast.Subscript) and _is_environ(t.value) and _const(t.slice, "GIT_CONFIG_GLOBAL")
+                    for t in stmt.targets):
+                return True
+            if isinstance(stmt, ast.Assign) and isinstance(stmt.value, ast.Call) and _is_patch_dict(stmt.value):
+                patches.update(t.id for t in stmt.targets if isinstance(t, ast.Name))
+            if (isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Call) and isinstance(stmt.value.func, ast.Attribute)
+                    and stmt.value.func.attr == "start" and isinstance(stmt.value.func.value, ast.Name)):
+                started.add(stmt.value.func.value.id)
+        return bool(patches & started)
     return False
 
 
@@ -270,6 +314,59 @@ class FixtureGitConfigTest(GitIsolatedTestCase):
             finally:
                 probe.doCleanups()
 
+    def test_generated_inherited_config_injection(self):  # G3, F7: real GIT_CONFIG_* variables, not only random names
+        rng = random.Random(20261128)
+        cases = 60
+        settings = [("maintenance.auto", "true"), ("gc.auto", "1"), ("color.ui", "always"), ("core.abbrev", "12")]
+        system_file = os.path.join(self.tmp, "system.cfg")
+        with open(system_file, "w", encoding="utf-8") as fh:
+            fh.write("[maintenance]\n\tauto = true\n")
+        sample = {"count": 0, "parameters": 0, "system": 0}
+
+        class Probe(GitIsolatedTestCase):
+            def runTest(self):
+                pass
+
+        for n in range(cases):
+            env = {}
+            kinds = [k for k in ("count", "parameters", "system") if rng.random() < 0.5] or ["count"]
+            if "count" in kinds:
+                entries = [rng.choice(settings) for _ in range(rng.randint(0, 3))]
+                entries.insert(rng.randint(0, len(entries)), ("maintenance.auto", "true"))
+                env["GIT_CONFIG_COUNT"] = str(len(entries))
+                for i, (k, v) in enumerate(entries):
+                    env["GIT_CONFIG_KEY_%d" % i] = k
+                    env["GIT_CONFIG_VALUE_%d" % i] = v
+                if rng.random() < 0.5:  # a pair beyond the count: git ignores it, the fixture still removes it
+                    env["GIT_CONFIG_KEY_%d" % (len(entries) + 2)] = "maintenance.auto"
+                    env["GIT_CONFIG_VALUE_%d" % (len(entries) + 2)] = "true"
+            if "parameters" in kinds:
+                env["GIT_CONFIG_PARAMETERS"] = "'maintenance.auto=true'" + (" 'gc.auto=1'" if rng.random() < 0.5 else "")
+            if "system" in kinds:
+                env["GIT_CONFIG_SYSTEM"] = system_file
+            for k in kinds:
+                sample[k] += 1
+            with self.subTest(case=n, kinds=kinds):
+                inherited = dict(env, GIT_CONFIG_GLOBAL="/dev/null")
+                with mock.patch.dict(os.environ, inherited):
+                    # the oracle can fail: without the fixture the injected key wins (system file read as well)
+                    if "system" in kinds and "count" not in kinds and "parameters" not in kinds:
+                        raw = git(self.work, "config", "--get", "maintenance.auto", env={"GIT_CONFIG_NOSYSTEM": "0"})
+                    else:
+                        raw = git(self.work, "config", "--get", "maintenance.auto")
+                    self.assertEqual(raw, "true")
+                    probe = Probe()
+                    probe.setUp()
+                    try:
+                        for name in env:
+                            self.assertNotIn(name, os.environ)
+                        self.assertEqual(os.environ["GIT_CONFIG_GLOBAL"], os.path.join(probe.tmp, "gitconfig"))
+                        self.assertEqual(git(probe.work, "config", "--get", "maintenance.auto"), "false")
+                        self.assertEqual(git(probe.work, "config", "--get", "gc.auto"), "0")
+                    finally:
+                        probe.doCleanups()
+        self.assertGreater(min(sample.values()), 5, sample)  # each real variable was generated many times
+
     def test_every_repository_creation_is_covered(self):  # B6, the whole class
         calls = creation_calls(TESTS_DIR)
         self.assertGreaterEqual(len(calls), 100)
@@ -305,11 +402,68 @@ class FixtureGitConfigTest(GitIsolatedTestCase):
         self.assertFalse(covered("tests/x.py", "nothere", load, no))
         self.assertFalse(covered("tests/x.py", None, load, no))
         self.assertTrue(covered("tests/x.py", "Plain", load, yes))
-        src = "def setUpModule():\n    env = {'GIT_CONFIG_GLOBAL': fixture_gitconfig(home)}\n"
-        self.assertTrue(source_sets_up_fixture(src))
-        self.assertTrue(source_sets_up_fixture("def setUpModule():\n    helpers.fixture_gitconfig(home)\n"))
-        self.assertFalse(source_sets_up_fixture("def setUpModule():\n    env = {'GIT_CONFIG_GLOBAL': '/dev/null'}\n"))
-        self.assertFalse(source_sets_up_fixture("def other():\n    fixture_gitconfig(home)\n"))
+        imp = "from tests.helpers import fixture_gitconfig\n"
+        patch = "_P = mock.patch.dict(os.environ, {'HOME': home, 'GIT_CONFIG_GLOBAL': fixture_gitconfig(home)})\n"
+        for name, src, want in (  # F1: covered only for the exact form
+                ("assignment", imp + "def setUpModule():\n    os.environ['GIT_CONFIG_GLOBAL'] = fixture_gitconfig(home)\n", True),
+                ("started patch", imp + "def setUpModule():\n    " + patch + "    _P.start()\n", True),
+                ("call without the assignment", imp + "def setUpModule():\n    env = {'GIT_CONFIG_GLOBAL': '/dev/null'}\n"
+                 "    fixture_gitconfig(home)\n", False),
+                ("under if False", imp + "def setUpModule():\n    if False:\n"
+                 "        os.environ['GIT_CONFIG_GLOBAL'] = fixture_gitconfig(home)\n", False),
+                ("attribute call on another object", imp + "def setUpModule():\n"
+                 "    os.environ['GIT_CONFIG_GLOBAL'] = x.fixture_gitconfig(home)\n", False),
+                ("attribute call through helpers", "from tests import helpers\ndef setUpModule():\n"
+                 "    os.environ['GIT_CONFIG_GLOBAL'] = helpers.fixture_gitconfig(home)\n", False),
+                ("nested function never called", imp + "def setUpModule():\n    def f():\n"
+                 "        os.environ['GIT_CONFIG_GLOBAL'] = fixture_gitconfig(home)\n", False),
+                ("another value", imp + "def setUpModule():\n    os.environ['GIT_CONFIG_GLOBAL'] = '/dev/null'\n"
+                 "    y = fixture_gitconfig(home)\n", False),
+                ("another variable", imp + "def setUpModule():\n    os.environ['HOME'] = fixture_gitconfig(home)\n", False),
+                ("patch never started", imp + "def setUpModule():\n    " + patch, False),
+                ("patch under if", imp + "def setUpModule():\n    if cond:\n        " + patch + "        _P.start()\n", False),
+                ("dict of another call", imp + "def setUpModule():\n    print({'GIT_CONFIG_GLOBAL': fixture_gitconfig(home)})\n",
+                 False),
+                ("name not imported", "def setUpModule():\n    os.environ['GIT_CONFIG_GLOBAL'] = fixture_gitconfig(home)\n", False),
+                ("name imported from another module", "from other import fixture_gitconfig\ndef setUpModule():\n"
+                 "    os.environ['GIT_CONFIG_GLOBAL'] = fixture_gitconfig(home)\n", False),
+                ("name imported under an alias", "from tests.helpers import fixture_gitconfig as g\ndef setUpModule():\n"
+                 "    os.environ['GIT_CONFIG_GLOBAL'] = fixture_gitconfig(home)\n", False),
+                ("not in setUpModule", imp + "def other():\n    os.environ['GIT_CONFIG_GLOBAL'] = fixture_gitconfig(home)\n",
+                 False)):
+            with self.subTest(source=name):
+                self.assertEqual(source_sets_up_fixture(src), want)
+
+    def test_no_unused_module_function(self):  # F10: every module-level function of this file is called somewhere in it
+        with open(os.path.abspath(__file__), encoding="utf-8") as fh:
+            tree = ast.parse(fh.read())
+        defined = {n.name for n in tree.body if isinstance(n, ast.FunctionDef)}
+        used = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}
+        self.assertEqual(sorted(defined - used), [])
+
+    def test_creation_scan_forms(self):  # B6 scan: every form of a creation call, found on a typed source file
+        os.mkdir(os.path.join(self.tmp, "scan"))
+        lines = [
+            'git(r, "init", "-q")',                                   # 1: found (the old forms)
+            'git(r, "clone", "-q", a, b)',                            # 2
+            'subprocess.run(["git", "init", "-q", r])',               # 3
+            'subprocess.run(["git", "clone", a, b])',                 # 4
+            'git(r, "-C", d, "init")',                                # 5: found (-C before the subcommand)
+            'git(r, "-C", d, "clone", a, b)',                         # 6
+            'subprocess.run(["git", "-C", d, "init", "-q"])',         # 7
+            'subprocess.check_call(["git", "-C", d, "clone", a, b])', # 8
+            'git(r, "-C", d, "status")',                              # 9: not a creation
+            'git(r, "status", "init")',                               # 10
+            'subprocess.run(["git", "-C", d, "commit"])',             # 11
+            'subprocess.run(["git", "commit", "init"])',              # 12
+            'git(r, "-C", "init")',                                   # 13: -C takes the directory "init"; no subcommand
+            'subprocess.run(["git", "-C"])',                          # 14
+            'git(r)',                                                 # 15
+        ]
+        with open(os.path.join(self.tmp, "scan", "x.py"), "w", encoding="utf-8") as fh:
+            fh.write("\n".join(lines) + "\n")
+        self.assertEqual([line for _rel, line, _cls, _func in creation_calls(os.path.join(self.tmp, "scan"))],
+                         [1, 2, 3, 4, 5, 6, 7, 8])
 
 
 class NoWrite(object):
@@ -389,6 +543,16 @@ class FixtureGitConfigFunctionTest(GitIsolatedTestCase):
                         fixture_gitconfig(bad)
                     self.assertEqual(str(cm.exception), "home must be an absolute path with a name of its own: %s" % bad)
         self.assertEqual(os.path.dirname("/"), "/")  # the parent of / is /
+        with NoWrite():  # F14: a NUL or a lone surrogate is refused by name, before any write
+            for bad, shown in ((self.tmp + "/box/ho\x00me", "'" + self.tmp + "/box/ho\\x00me'"),
+                               (self.tmp + "/box/ho\ud800me", "'" + self.tmp + "/box/ho\\ud800me'"),
+                               (self.tmp + "/bo\x00x/home", "'" + self.tmp + "/bo\\x00x/home'")):
+                with self.subTest(home=shown):
+                    with self.assertRaises(FixtureGitConfigRefused) as cm:
+                        fixture_gitconfig(bad)
+                    self.assertEqual(str(cm.exception), "home must not hold a NUL or a character the file system encoding "
+                                                        "cannot encode: %s" % shown)
+        self.assertEqual(snapshot(os.path.join(self.tmp, "box")), {})
 
     def test_fixture_gitconfig_trailing_slash(self):  # FG2: a trailing slash names the same home
         got = fixture_gitconfig(self.home() + "/")
@@ -416,7 +580,7 @@ class FixtureGitConfigFunctionTest(GitIsolatedTestCase):
 PM2_ROLES = ("p1", "p2", "holder", "target")
 PM2_DIR_VERDICT = {  # typed by hand: the holder and each parent above it
     "absent": "refused", "file": "refused", "dir": "written", "symlink_dir_in": "written", "symlink_dir_out": "written",
-    "symlink_file_in": "refused", "symlink_file_out": "refused", "fifo": "refused", "ff": "written"}
+    "symlink_file_in": "refused", "symlink_file_out": "refused", "dangling": "refused", "fifo": "refused", "ff": "written"}
 PM2_TARGET_VERDICT = {  # typed by hand: the entry <holder>/gitconfig exists already (a neighbour named with 0xff does not matter)
     "absent": "written", "file": "refused", "dir": "refused", "symlink_file_in": "refused", "symlink_file_out": "refused",
     "dangling": "refused", "fifo": "refused", "ff": "written"}
@@ -479,6 +643,8 @@ class PathMatrixFixtureTest(GitIsolatedTestCase):
             os.mkfifo(entry)
         elif state.startswith("symlink_file"):
             os.symlink(self.original if state.endswith("_in") else self.outside_file, entry)
+        elif state == "dangling":
+            os.symlink(os.path.join(cell, "nowhere"), entry)
         elif state.startswith("symlink_dir"):
             where = os.path.join(cell if state.endswith("_in") else outside, "dir%d" % next(self.count))
             os.mkdir(where)
@@ -535,7 +701,7 @@ class PathMatrixFixtureTest(GitIsolatedTestCase):
         os.mkdir(outside)
         cells = pm2_cells()
         random.Random(20261126).shuffle(cells)
-        self.assertEqual(len(cells), (9 * 3 + 8) * 2)  # three directory roles of 9 states, the target of 8, two moments
+        self.assertEqual(len(cells), (10 * 3 + 8) * 2)  # three directory roles of 10 states, the target of 8, two moments
         real_open = os.open
         for n, (role, state, moment, verdict) in enumerate(cells):
             cell = os.path.join(self.tmp, "cell%d" % n)
@@ -549,9 +715,11 @@ class PathMatrixFixtureTest(GitIsolatedTestCase):
                             self.skipTest(SKIP_FF)
                         raise
                 home, target, box, inject = self.build(cell, outside, role, state, moment)
-                injected = []
+                injected, flag_sets = [], []
 
                 def hooked(p, flags, *a, **k):
+                    if p == target:
+                        flag_sets.append(flags)
                     if inject is not None and p == target and not injected:
                         inject()
                         injected.append(snapshot(self.tmp))
@@ -565,6 +733,9 @@ class PathMatrixFixtureTest(GitIsolatedTestCase):
                     except FixtureGitConfigRefused:
                         outcome = "refused"
                 self.assertEqual(outcome, verdict)
+                # F5: the one os.open of the call carries exactly the documented flag set (O_CLOEXEC is not observable
+                # on the descriptor: Python makes every descriptor non-inheritable)
+                self.assertEqual(flag_sets, [os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC])
                 if inject is not None:
                     self.assertEqual(len(injected), 1)  # the swap happened, before the open
                     before = injected[0]

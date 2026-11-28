@@ -126,6 +126,12 @@ CLEARED_ENV = ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTO
                "GIT_INDEX_FILE", "CLAUDE_PROJECT_DIR")
 
 
+# The names through which an inherited environment puts git configuration in front of every config file (the fixture
+# global file and a repository's own keys included): ``GitIsolatedTestCase.setUp`` removes them (F-20261128-i4zg).
+CONFIG_INJECTION_ENV = ("GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_SYSTEM")
+CONFIG_INJECTION_PREFIXES = ("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_")
+
+
 # The global git config of every GitIsolatedTestCase: no detached auto-maintenance and no auto-gc writes into a
 # fixture repository while a test reads it (process learnings B5).
 GITCONFIG_TEXT = "[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n"
@@ -143,6 +149,15 @@ def fixture_gitconfig(home: str) -> str:
     symlinked parent directory is followed (the file lands in its target)."""
     if type(home) is not str:
         raise TypeError("home must be an exact str, got %s" % type(home).__name__)
+    unencodable = "\x00" in home
+    if not unencodable:
+        try:
+            os.fsencode(home)
+        except UnicodeEncodeError:  # a lone surrogate that is not a byte of a name (U+DC80-U+DCFF)
+            unencodable = True
+    if unencodable:
+        raise FixtureGitConfigRefused("home must not hold a NUL or a character the file system encoding cannot encode: %s"
+                                      % ascii(home))
     trimmed = home.rstrip("/")
     holder, name = os.path.split(trimmed)
     if not os.path.isabs(home) or not trimmed or name in (".", ".."):
@@ -159,7 +174,8 @@ def fixture_gitconfig(home: str) -> str:
 
 class GitIsolatedTestCase(unittest.TestCase):
     """Base class of every test that runs git: no system or global git config, a private HOME,
-    none of the CLEARED_ENV names inherited, and a temp directory as self.tmp."""
+    none of the CLEARED_ENV names and none of the config-injection names (GIT_CONFIG_COUNT, GIT_CONFIG_KEY_<n>,
+    GIT_CONFIG_VALUE_<n>, GIT_CONFIG_PARAMETERS, GIT_CONFIG_SYSTEM) inherited, and a temp directory as self.tmp."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -179,6 +195,9 @@ class GitIsolatedTestCase(unittest.TestCase):
         self.addCleanup(patcher.stop)
         for name in CLEARED_ENV:
             os.environ.pop(name, None)
+        for name in list(os.environ):  # git configuration given through the environment outranks every config file
+            if name in CONFIG_INJECTION_ENV or name.startswith(CONFIG_INJECTION_PREFIXES):
+                os.environ.pop(name)
 
 
 def root_forms(tmp: str, top: str) -> list:
