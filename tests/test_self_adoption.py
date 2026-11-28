@@ -39,6 +39,32 @@ CLEAN = "hookfixture-clean.txt"
 STAGED = "hookfixture-staged.txt"
 
 
+# Task CI2: a test of tests.test_run_all or tests.test_self_adoption whose source runs git or the gates on this checkout
+# (``cwd=REPO``, ``-C REPO``, ``git(REPO``, ``self.sub(``) or on a clone of it (``clone_copy``, ``gates_run_all``), or asks
+# whether it has a local main, can resolve a base branch or ``main`` of the clone; every other test of the two modules
+# builds its own fixture repository under a temporary directory and never reads the clone's refs.
+NESTED_MODULES = ("tests.test_run_all", "tests.test_self_adoption")
+NESTED_SELECT = re.compile(r"clone_copy|gates_run_all|self\.sub\(|has_local_main|cwd=REPO|\"-C\", REPO|git\(REPO")
+
+
+def nested_ids(modules=NESTED_MODULES, select=NESTED_SELECT):
+    """The test ids of ``modules`` whose method source matches ``select`` (inherited methods included), in load order."""
+    import importlib
+    ids = []
+
+    def walk(suite):
+        for item in suite:
+            if isinstance(item, unittest.TestSuite):
+                walk(item)
+            else:
+                fn = getattr(type(item), item._testMethodName)
+                if select.search(inspect.getsource(fn)):
+                    ids.append(item.id())
+    for name in modules:
+        walk(unittest.defaultTestLoader.loadTestsFromModule(importlib.import_module(name)))
+    return ids
+
+
 def read_text(path):
     with open(path, encoding="utf-8") as fh:
         return fh.read()
@@ -252,10 +278,18 @@ class CopyTest(CopyCase):
         self.assertFalse(self.has_local_main(clone))
         env = self.env()
         env[NESTED] = "1"
-        p = subprocess.run([sys.executable, "-m", "unittest", "tests.test_run_all", "tests.test_self_adoption"],
+        # CI2 (suite speed): the nested run holds the tests whose path runs git or the gates on this checkout or on a
+        # clone of it (nested_ids), not the fixture-only tests of the two modules, which never read the clone's refs
+        ids = nested_ids()
+        self.assertTrue(ids)  # an empty list would make unittest discover and run everything
+        from tests.test_nested_selection import EXPECTED  # row N1: the whole selection runs, this test included
+        self.assertEqual(sorted(ids), EXPECTED)  # (a slice would still exit 0 and "Ran" its own length)
+        p = subprocess.run([sys.executable, "-m", "unittest"] + ids,
                            cwd=clone, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                            stderr=subprocess.STDOUT)
-        self.assertEqual(p.returncode, 0, p.stdout.decode("utf-8", "replace")[-3000:])
+        text = p.stdout.decode("utf-8", "replace")
+        self.assertEqual(p.returncode, 0, text[-3000:])
+        self.assertIn("\nRan %d test%s in " % (len(ids), "" if len(ids) == 1 else "s"), text)
 
     def test_run_all_shallow_clone_fails_closed(self):  # H7
         full = self.clone_copy("full", main=True)
@@ -560,7 +594,14 @@ class WorkflowTest(unittest.TestCase):
                                                                                   "actions/setup-python")])
             for repo, (sha, tag) in PINS.items():  # the trailing comment names the tag
                 self.assertIn("uses: %s@%s  # %s\n" % (repo, sha, tag), scope)
-        self.assertEqual(len(uses(self.text)), 6)  # no other action anywhere (CI1 W6: six in all)
+        # no other action anywhere (CI1 W6: six in all); Task CI3 (edited on purpose) adds checkout and two setup-python in each
+        # of the mutation jobs and checkout and one setup-python in the summary job, pinned to the same two shas; Task CIcap
+        # (edited on purpose): twelve mutation jobs instead of four
+        self.assertEqual(len(uses(self.text)), 6 + 12 * 3 + 2)
+        for scope in [job_text(self.text, "mutants-%d" % k) for k in range(1, 13)] + [job_text(self.text, "mutants-summary")]:
+            for value in uses(scope):
+                self.assertRegex(value, r"[^@\s]+@[0-9a-f]{40}")
+                self.assertIn(value, ["%s@%s" % (repo, PINS[repo][0]) for repo in PINS])
 
     def test_workflow_permissions(self):  # W12
         self.assertEqual(top_block(self.text, "permissions"), ["  contents: read"])
@@ -655,7 +696,10 @@ class WorkflowTest(unittest.TestCase):
 
     def test_pr_job_only_on_pull_request(self):  # WF8: github.head_ref is empty on a push, and --branch "" is refused
         self.assertIn("    if: github.event_name == 'pull_request'", code_lines(self.pr()))
-        self.assertEqual(sum("if:" in ln for ln in code_lines(self.text)), 3)  # Task CI1: and the gates job's `if: always()`
+        # Task CI1: and the gates job's `if: always()`; Task CI3 (edited on purpose): and one `if` in each of the mutation
+        # jobs and the summary job's, each pinned byte for byte in tests/test_ci_mutants.py; Task CIcap (edited on purpose):
+        # twelve mutation jobs instead of four
+        self.assertEqual(sum("if:" in ln for ln in code_lines(self.text)), 3 + 12 + 1)
         self.assertEqual(code_lines(self.gates).count("        if: github.event_name == 'pull_request'"), 1)  # FR-P3-1
 
     def test_pr_job_runner(self):  # WF13 and the table's D-Q6: ubuntu-24.04, one Python 3.13, nothing else
