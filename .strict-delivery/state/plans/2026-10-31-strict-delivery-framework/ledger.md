@@ -1527,3 +1527,5 @@ DENIAL 3 (runtime 3 fix implementer, runtime/3a2-fix-r5-impl.md:43, [Destructive
 - 2026-11-29 PR-5c4 opened by records 19 as draft #54, head 5482ec9164da2e52b50b735edecf4539f9d02941 (merges of main 8259c9e and 7c37b9f, both gated, no conflict); fix-round mutants at 24719c5 13/13 KILLED. full-matrix label added by me and the draft closed and reopened (gh pr close/reopen, so the label applies at the event); new run 46196456749 (all four cells); the earlier run 46196435241 is superseded. Final review (tier3) in parallel.
 
 - 2026-11-29 Owner going to sleep: "keep everything running and keep questions for when I'm done. if the point for enabling the plugin comes before I'm back, continue on without enabling it and ask me when I'm back". Owner questions queue until they return; merges continue under the grant; plugin enablement waits for the owner even after PR-bash merges.
+
+- 2026-11-29 Main push run 46195302214 on 7c37b9f (after #52): success, all four cells.
