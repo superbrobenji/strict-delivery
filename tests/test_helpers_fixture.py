@@ -2354,10 +2354,19 @@ class InheritedEnvTest(Base):
 
 
 class TranscriptCiteTest(unittest.TestCase):
-    """F-20261126-i27y, F-20261128-uu6c (row C1): in every CI2 mutation transcript (``TRANSCRIPTS``, by hand; every
-    transcript whose TEST line names this module is one of them), each ``path:line`` cite is listed in ``CITES`` and
-    its line on this head holds the listed text; a line number in prose is refused (a cite is the only checked form).
-    Rows K1/K2: a line number of more than six digits is reported, never passed to ``int()``; the patterns are ASCII."""
+    """F-20261126-i27y, F-20261128-uu6c, F-20261128-kcwz (rows C1-C3, K1, K2, N1): in every CI2 mutation transcript
+    (``TRANSCRIPTS``, by hand; every transcript whose TEST line names this module is one of them) a line reference has
+    one accepted form, a cite: the full repo-relative path of a tracked file in its exact spelling, ``:``, ASCII digits,
+    then a non-digit or the end. Each cite is listed in ``CITES`` and its line on this head holds the listed text.
+    Every other line-reference spelling is refused for the whole class (stream-common :64), with a named message:
+    (i) a file-name-like token (``<name>.<ext>``, any directories, any case) with optional whitespace around ``:``,
+    ``#``, ``#L`` or ``L`` and a digit, unless it is the accepted form (``CITE_FORM``); (ii) a line word (``line``,
+    ``lines``, ``ln``, ``l.``, ``no``, ``no.``, and ``L`` directly before two or more digits) with up to three
+    separators (whitespace, ``#``, ``:``, ``(``, ``.``) and a digit, and the earlier refused forms ``line is|was|at|
+    number|no N`` (``PROSE``); (iii) an ordinal followed by ``line`` (``ORDINAL``). A digit is a Unicode decimal (Nd)
+    of either interpreter's Unicode version (``NEW_DIGITS``), a space any Unicode space; a range after the number is
+    reported whole, and word boundaries are ASCII (row K2). Row K1: a number is passed to ``int()`` only when it is
+    ASCII and at most six digits."""
     MUTATIONS = os.path.join(REPO, ".strict-delivery", "state", "plans", "2026-10-31-strict-delivery-framework", "mutations")
     TRANSCRIPTS = ("F-20261125-hqt5.md", "F-20261125-765j.md", "F-20261125-ix2g.md", "F-20261125-fiw5.md",
                    "F-20261125-zgnj.md", "F-20261126-hk6k.md", "F-20261126-yga8.md", "F-20261126-jth9.md",
@@ -2365,33 +2374,74 @@ class TranscriptCiteTest(unittest.TestCase):
                    "F-20261128-bd56.md", "F-20261128-uu6c.md")
     COPY_LINE = "if os.path.isdir(src) and not os.path.islink(src):"
     CITES = {"F-20261125-fiw5.md": [("tests/helpers.py", COPY_LINE)], "F-20261126-i27y.md": [("tests/helpers.py", COPY_LINE)]}
+    _SCAN = []
 
-    def cites(self, text):
-        return re.findall(r"\b((?:tests|gates)/[A-Za-z0-9_/.]+\.py):([0-9]+)\b", text, re.ASCII)
-
-    def prose(self, text):
-        return re.findall(r"\b(?:lines?|l\.)\s+(?:is\s+|was\s+|at\s+|number\s+|no\.\s+)?[0-9]+\b", text,
-                          re.IGNORECASE | re.ASCII)
+    @classmethod
+    def scan(cls):
+        """``(tracked paths, cite pattern, [(prose pattern, message)])``, built once per process."""
+        if not cls._SCAN:
+            points = sorted({c for c in range(sys.maxunicode + 1) if chr(c).isdecimal()}
+                            | {c for lo, hi in cls.NEW_DIGITS for c in range(lo, hi + 1)})
+            runs = []
+            for c in points:
+                if runs and runs[-1][1] == c - 1:
+                    runs[-1][1] = c
+                else:
+                    runs.append([c, c])
+            digits = "".join("\\U%08x-\\U%08x" % (lo, hi) for lo, hi in runs)
+            d = "[%s]" % digits
+            delim = r"\s:#()\[\]{}<>\"'`,;|*=!?&"
+            token, ext = "[^%s]" % delim, "[^%s./\\\\%s]" % (delim, digits)
+            dash = r"(?:\s*[-‐-―−]\s*%s+)?" % d
+            span = d + "+" + dash
+            word = r"(?<![A-Za-z0-9_])"
+            cite = re.compile(r"(?<!%s)(%s*\.%s%s*?)(\s*)(:|#L|#|L)(\s*)(%s+)(%s)" % (token, token, ext, token, d, dash),
+                              re.IGNORECASE)
+            prose = [(re.compile(word + r"(?:(?i:lines?|ln|l\.|no\.?)[\s#:(.]{0,3}|(?i:l)(?=%s{2}))%s" % (d, span)),
+                      cls.PROSE),
+                     (re.compile(word + r"(?i:lines?|l\.)\s+(?:(?i:is|was|at|number|no\.?)\s+)?%s" % span), cls.PROSE),
+                     (re.compile(r"(?<!%s)%s+(?i:st|nd|rd|th)\s{0,3}(?i:lines?)" % (d, d)), cls.ORDINAL)]
+            out = subprocess.run(["git", "-C", REPO, "ls-files", "-z"], stdout=subprocess.PIPE, check=True).stdout
+            cls._SCAN.append((frozenset(os.fsdecode(p) for p in out.split(b"\0") if p), cite, prose))
+        return cls._SCAN[0]
 
     def read(self, path):
         with open(path, encoding="utf-8") as fh:
             return fh.read()
 
     def problems(self, name, text, wanted):
-        """Every problem of one transcript's ``text`` against its listed cites ``wanted`` ([(path, text at the line)])."""
-        found = self.cites(text)
-        if [c[0] for c in found] != [w[0] for w in wanted]:
-            return ["%s: cites %r, listed %r" % (name, found, [w[0] for w in wanted])]
+        """Every problem of one transcript's ``text`` against its listed cites ``wanted`` ([(path, text at the line)]),
+        in text order after the cite comparison."""
+        tracked, cite, prose = self.scan()
+        found, refused, masked, last = [], [], [], 0
+        for m in cite.finditer(text):
+            path, before, sep, after, number, _ = m.groups()
+            if path in tracked and sep == ":" and not before and not after and number.isascii():
+                found.append((path, number))
+            else:
+                refused.append((m.start(), "%s: %s: %r" % (name, self.CITE_FORM, m.group(0))))
+            masked += [text[last:m.start()], "\0" * (m.end() - m.start())]
+            last = m.end()
+        masked = "".join(masked) + text[last:]
+        end = -1
+        for start, stop, what, got in sorted((m.start(), -m.end(), what, m.group(0))
+                                             for pattern, what in prose for m in pattern.finditer(masked)):
+            if start >= end:
+                refused.append((start, "%s: %s: %r" % (name, what, got)))
+                end = -stop
         out = []
-        for (path, line), (_, want) in zip(found, wanted):
-            if len(line) > 6:
-                out.append("%s: %s: a line number of %d digits" % (name, path, len(line)))
-                continue
-            lines = self.read(os.path.join(REPO, path)).split("\n")
-            n = int(line)
-            if not 1 <= n <= len(lines) or want not in lines[n - 1]:
-                out.append("%s: %s:%d does not hold %r" % (name, path, n, want))
-        return out + ["%s: a line number in prose: %r" % (name, p) for p in self.prose(text)]
+        if [c[0] for c in found] != [w[0] for w in wanted]:
+            out.append("%s: cites %r, listed %r" % (name, found, [w[0] for w in wanted]))
+        else:
+            for (path, line), (_, want) in zip(found, wanted):
+                if len(line) > 6:
+                    out.append("%s: %s: a line number of %d digits" % (name, path, len(line)))
+                    continue
+                lines = self.read(os.path.join(REPO, path)).split("\n")
+                n = int(line)
+                if not 1 <= n <= len(lines) or want not in lines[n - 1]:
+                    out.append("%s: %s:%d does not hold %r" % (name, path, n, want))
+        return out + [r for _, r in sorted(refused)]
 
     def test_every_cite_in_the_ci2_transcripts_is_listed_and_points_at_its_line(self):
         self.assertEqual(set(self.CITES) - set(self.TRANSCRIPTS), set())
@@ -2408,10 +2458,12 @@ class TranscriptCiteTest(unittest.TestCase):
         self.assertEqual(len(set(self.TRANSCRIPTS)), len(self.TRANSCRIPTS))
 
     def test_scan_teeth(self):
-        self.assertEqual(self.cites("x tests/helpers.py:218; y gates/lib/a.py:3 and tests/b.py 4"),
-                         [("tests/helpers.py", "218"), ("gates/lib/a.py", "3")])
-        self.assertEqual(self.prose("the line is 269 on this head; lines 3; Line 4; at line number 5; l. 6; 102 tests"),
-                         ["line is 269", "lines 3", "Line 4", "line number 5", "l. 6"])
+        self.assertEqual(self.problems("t", "x tests/helpers.py:218; y gates/run_all.py:3 and tests/b.py 4", []),
+                         ["t: cites [('tests/helpers.py', '218'), ('gates/run_all.py', '3')], listed []"])
+        self.assertEqual(self.problems("t", "the line is 269 on this head; lines 3; Line 4; at line number 5; l. 6; "
+                                       "102 tests", []),
+                         [self.message("t", "prose", p) for p in ("line is 269", "lines 3", "Line 4", "line number 5",
+                                                                  "l. 6")])
         copy = [("tests/helpers.py", self.COPY_LINE)]
         at = self.read(os.path.join(REPO, "tests", "helpers.py")).split("\n").index("        " + self.COPY_LINE) + 1
         self.assertEqual(self.problems("t", "tests/helpers.py:%d" % at, copy), [])
@@ -2431,12 +2483,178 @@ class TranscriptCiteTest(unittest.TestCase):
                 self.assertEqual(self.problems("t", text, [("tests/helpers.py", self.COPY_LINE)]),
                                  ["t: tests/helpers.py: a line number of %d digits" % digits])
 
-    def test_k2_code_points_new_since_3_9_do_not_change_a_word_boundary(self):
-        """Row K2: U+1E030 is a letter (Lm) in Unicode 15 (3.13) and unassigned in 3.9's Unicode 13; next to a cite or a
-        prose line number it gives the same matches on both (the patterns are ASCII)."""
-        ch = "\U0001E030"
-        self.assertEqual(self.cites(ch + "tests/helpers.py:274" + ch), [("tests/helpers.py", "274")])
-        self.assertEqual(self.prose(ch + "line 5" + ch), ["line 5"])
+    CITE_FORM = "a cite not in the accepted form <tracked path>:<ASCII digits>"
+    PROSE = "a line number in prose"
+    ORDINAL = "an ordinal line number in prose"
+    # Row K2: the Nd code points of Unicode 15.1.0 (3.13) that 13.0.0 (3.9) lacks: Kawi, Tangsa, Nag Mundari digits.
+    NEW_DIGITS = ((0x11F50, 0x11F59), (0x16AC0, 0x16AC9), (0x1E4F0, 0x1E4F9))
+
+    # F-20261128-kcwz: (spelling as planted, expected problems of "x <spelling> ok" with no listed cite); review 4's
+    # list (F-R4-3) of unflagged and flagged spellings, one member each, and the one-digit table row ids.
+    SPELLINGS = (
+        ("helpers.py:274", "cite", "helpers.py:274"),
+        ("test_helpers_fixture.py:2204", "cite", "test_helpers_fixture.py:2204"),
+        ("tests/helpers.py#L274", "cite", "tests/helpers.py#L274"),
+        ("tests/helpers.py: 274", "cite", "tests/helpers.py: 274"),
+        ("tests/helpers.py :274", "cite", "tests/helpers.py :274"),
+        ("Tests/Helpers.py:274", "cite", "Tests/Helpers.py:274"),
+        ("./tests/helpers.py:274", "cite", "./tests/helpers.py:274"),
+        ("tests/helpers\udcff.py:274", "cite", "tests/helpers\udcff.py:274"),
+        ("tests/helpers.py:27４", "cite", "tests/helpers.py:27４"),
+        ("line #5", "prose", "line #5"),
+        ("line:5", "prose", "line:5"),
+        ("line (5)", "prose", "line (5"),
+        ("L218", "prose", "L218"),
+        ("ln 5", "prose", "ln 5"),
+        ("the 269th line", "ordinal", "269th line"),
+        ("line no 5", "prose", "line no 5"),
+        ("line\xa05", "prose", "line\xa05"),
+        ("line ５", "prose", "line ５"),
+        ("lines 3-5", "prose", "lines 3-5"),
+        ("line is 269", "prose", "line is 269"),
+        ("at line 269", "prose", "line 269"),
+        ("lines 3", "prose", "lines 3"),
+        ("line number 5", "prose", "line number 5"),
+        ("l. 6", "prose", "l. 6"),
+        ("rows L1 and L9", None, None),
+    )
+
+    def message(self, name, kind, got):
+        return "%s: %s: %r" % (name, {"cite": self.CITE_FORM, "prose": self.PROSE, "ordinal": self.ORDINAL}[kind], got)
+
+    def test_c2_each_listed_spelling_is_refused_with_its_named_message(self):
+        for spelling, kind, got in self.SPELLINGS:
+            with self.subTest(spelling=spelling):
+                want = [] if kind is None else [self.message("t", kind, got)]
+                self.assertEqual(self.problems("t", "x %s ok" % spelling, []), want)
+
+    def test_c2_an_unlisted_tracked_cite_is_reported(self):
+        self.assertEqual(self.problems("t", "x .strict-delivery/mutants/CI2.py:12 ok", []),
+                         ["t: cites [('.strict-delivery/mutants/CI2.py', '12')], listed []"])
+
+    def test_k1_long_numbers_in_refused_forms_are_reported_without_int(self):
+        """Row K1 for the refused forms: 4300 and 4301 digits, reported whole on both interpreters."""
+        for digits in (4300, 4301):
+            n = "1" * digits
+            for text, kind in (("tests/helpers.py#L" + n, "cite"), ("line " + n, "prose"), (n + "th line", "ordinal")):
+                with self.subTest(digits=digits, kind=kind):
+                    self.assertEqual(self.problems("t", "x %s ok" % text, []), [self.message("t", kind, text)])
+
+    def test_k2_a_digit_new_in_unicode_15_is_a_digit_on_both(self):
+        """Row K2: U+1E4F0 NAG MUNDARI DIGIT ZERO is ``Nd`` in 3.13's Unicode 15.1.0 and unassigned (``Cn``) in 3.9's
+        13.0.0; ``NEW_DIGITS`` (the 30 Nd code points of 15.1.0 that 13.0.0 lacks, compared on both interpreters) makes
+        it a digit on both, so the verdict is the same. U+1E030 (``Lm`` in 15.1.0, ``Cn`` in 13.0.0) next to a word does
+        not change a word boundary (the boundaries are ASCII)."""
+        import unicodedata
+        nd, cn = "\U0001E4F0", "\U0001E030"
+        version = unicodedata.unidata_version
+        self.assertIn(version, ("13.0.0", "15.1.0"))
+        self.assertEqual(unicodedata.category(nd), "Nd" if version == "15.1.0" else "Cn")
+        self.assertEqual(unicodedata.category(cn), "Lm" if version == "15.1.0" else "Cn")
+        new = {c for lo, hi in self.NEW_DIGITS for c in range(lo, hi + 1)}
+        decimal = {c for c in range(sys.maxunicode + 1) if chr(c).isdecimal()}
+        self.assertEqual((len(new), len(decimal | new)), (30, 680))
+        self.assertEqual(new & decimal, new if version == "15.1.0" else set())
+        for text, kind, got in (("line " + nd, "prose", "line " + nd), ("tests/helpers.py:27" + nd, "cite", None),
+                                (cn + "line 5" + cn, "prose", "line 5"),
+                                (cn + "tests/helpers.py:274" + cn, "cite", cn + "tests/helpers.py:274")):
+            with self.subTest(text=text):
+                self.assertEqual(self.problems("t", "x %s ok" % text, []), [self.message("t", kind, got or text)])
+
+    # The generator's dimensions (F-20261128-kcwz; stream-common :64, :72). Digit scripts: ASCII, fullwidth,
+    # Arabic-Indic, Devanagari, mathematical bold, Nag Mundari (Unicode 15, row K2).
+    SCRIPTS = tuple("".join(chr(z + i) for i in range(10)) for z in (0x30, 0xFF10, 0x660, 0x966, 0x1D7CE, 0x1E4F0))
+    SPACES = (" ", "\xa0", "\t", " ", " ", "　")
+    TRACKED = ("tests/helpers.py", "tests/test_helpers_fixture.py", ".strict-delivery/mutants/CI2.py")
+    SEEDS = 480
+
+    def flip(self, rng, text):
+        return "".join(c.upper() if rng.random() < 0.5 else c.lower() for c in text)
+
+    def number(self, rng, script=None):
+        script = script or rng.choice(self.SCRIPTS)
+        size = rng.choice((1, 2, 3, 6, rng.randint(1, 6), 4300, 4301)) if rng.random() < 0.1 else rng.randint(1, 6)
+        n = "".join(rng.choice(script) for _ in range(size))
+        if rng.random() < 0.3:
+            n += rng.choice(("-", " - ", "–", "\xa0— ")) + "".join(rng.choice(script) for _ in range(3))
+        return n
+
+    def generated_paths(self):
+        """Path parts (row N1): every one but a tracked file's exact spelling; ``draw`` also case-flips them."""
+        base = os.path.basename(REPO)
+        return ("helpers.py", "test_helpers_fixture.py", "CI2.py", "tests/helpers.py", "Tests/Helpers.py",
+                "TESTS/HELPERS.PY", "tests/helpers.PY", "./tests/helpers.py", "../%s/tests/helpers.py" % base,
+                "tests/../tests/helpers.py", "tests//helpers.py", "tests\\helpers.py", REPO + "/tests/helpers.py",
+                os.fsdecode(b"tests/helpers\xff.py"), "tests/hеlpers.py", "ｔests/helpers.py",
+                "tests/helpers.py​", "other/dir/helpers.py", "docs/notes.md", ".strict-delivery/mutants/CI2.py")
+
+    def families(self):
+        """``{label: function(rng) -> (spelling, kind)}``; kind None marks the accepted form."""
+        def cite(rng, path=None, sep=None, script=None):
+            path = path if path is not None else rng.choice(self.generated_paths())
+            if rng.random() < 0.5:
+                path = self.flip(rng, path)
+            ws = lambda: rng.choice(("",) * 3 + self.SPACES)  # noqa: E731
+            parts = [path, ws(), sep or rng.choice((":", "#", "#L", "L", "#l", "l")), ws(), self.number(rng, script)]
+            if parts[0] in self.TRACKED and parts[1:4] == ["", ":", ""] and parts[4].isascii():
+                parts[2] = "#"  # the accepted form exactly: make it one refused spelling
+            return "".join(parts), "cite"
+
+        def word(rng, w):
+            seps = "".join(rng.choice(self.SPACES + ("#", ":", "(", ".")) for _ in range(rng.randint(0, 3)))
+            return self.flip(rng, w) + seps + self.number(rng), "prose"
+
+        out = {}
+        for sep in (":", "#", "#L", "L"):
+            out["i sep %s" % sep] = lambda rng, sep=sep: cite(rng, sep=sep)
+        for k, script in enumerate(self.SCRIPTS):
+            out["i script %d" % k] = lambda rng, script=script: cite(rng, script=script)
+        out["i tracked path"] = lambda rng: cite(rng, path=rng.choice(self.TRACKED))
+        for w in ("line", "lines", "ln", "l.", "no", "no."):
+            out["ii word %s" % w] = lambda rng, w=w: word(rng, w)
+        out["ii L"] = lambda rng: (self.flip(rng, "L") + self.number(rng)[:1] * 2 + self.number(rng), "prose")
+        for w in ("is", "was", "at", "number", "no", "no."):
+            out["ii after %s" % w] = lambda rng, w=w: (self.flip(rng, rng.choice(("line", "lines", "l."))) + rng.choice(
+                self.SPACES) + self.flip(rng, w) + rng.choice(self.SPACES) + self.number(rng), "prose")
+        for s in ("st", "nd", "rd", "th"):
+            out["iii %s" % s] = lambda rng, s=s: ("".join(rng.choice(rng.choice(self.SCRIPTS)) for _ in range(
+                rng.choice((1, 3, 6, 4301)))) + self.flip(rng, s) + "".join(rng.choice(self.SPACES) for _ in range(
+                    rng.randint(0, 3))) + self.flip(rng, rng.choice(("line", "lines"))), "ordinal")
+        out["accepted"] = lambda rng: (None, None)
+        return out
+
+    def test_c2_generated_spellings_are_refused_and_the_accepted_form_is_accepted(self):
+        """The seeded generated-input test over families (i)-(iii) x separators x digit scripts x case (rows C1, C2,
+        K1, K2, N1): seed ``s`` draws family ``s`` mod the family count, plants the drawn spelling as a new line of a
+        copy of one real transcript (between two of its lines, after a non-separator lead, before a non-digit tail)
+        and checks the copy with ``problems``, the check the real-transcript test runs. A refused draw gives exactly
+        its named message; an accepted draw (a listed cite of ``tests/helpers.py`` at the copy line, planted in a
+        transcript with no cite) gives none, alone or next to a refused draw. The seed is in every failure text."""
+        families = self.families()
+        labels = sorted(families)
+        at = self.read(os.path.join(REPO, "tests", "helpers.py")).split("\n").index("        " + self.COPY_LINE) + 1
+        plain = sorted(set(self.TRANSCRIPTS) - set(self.CITES))
+        for seed in range(self.SEEDS):
+            rng = random.Random(seed)
+            label = labels[seed % len(labels)]
+            spelling, kind = families[label](rng)
+            name = rng.choice(plain if spelling is None else self.TRANSCRIPTS)
+            wanted, want, plants = self.CITES.get(name, []), [], []
+            if spelling is None:
+                wanted, plants = [("tests/helpers.py", self.COPY_LINE)], ["tests/helpers.py:%d" % at]
+                if rng.random() < 0.5:
+                    spelling, kind = families[rng.choice([b for b in labels if b != "accepted"])](rng)
+            if spelling is not None:
+                plants.append(spelling)
+                want = [self.message(name, kind, spelling)]
+            lines = self.read(os.path.join(self.MUTATIONS, name)).split("\n")
+            for plant in plants:
+                lines.insert(rng.randint(1, len(lines)), rng.choice(("`", "- ", "x ", "> ")) + plant
+                             + rng.choice(("`", " ok", ").", ",", " x")))
+            text = "\n".join(lines)
+            with self.subTest(seed=seed, family=label, transcript=name, plants=plants):
+                self.assertEqual(self.problems(name, text, wanted), want,
+                                 "seed %d family %s transcript %s plants %r" % (seed, label, name, plants))
 
 
 class MemberOracleTest(Base):
