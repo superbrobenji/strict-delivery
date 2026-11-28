@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261128-w5wd
-status: open
+status: closed
 source: task-CI2-fix-6-report.md U-XDG (pre-existing on main 9b6778a)
 severity: LOW
 class: "per-user git inputs outside GitIsolatedTestCase's private HOME: XDG_CONFIG_HOME/git/ignore, XDG_CONFIG_HOME/git/attributes (XDG_CONFIG_HOME not cleared)"
@@ -16,11 +16,16 @@ owner:
   task: CI2
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 7a955c1
 history:
   - status: open
     sha: 4e0d21b38e547d62038a8338fca38142db97055e
     by: stream-ci
+  - status: closed
+    sha: 064aa19def51ec12e4d6cd33b7a92771e75403a6
+    by: stream-ci
 review_round: 6
 caused_by_change: false
 dimension: isolation
+resolved_by: 2026-10-31-strict-delivery-framework
