@@ -189,12 +189,13 @@ def _umask() -> int:
 
 
 def _fast_path_ok(tmp: str, root: str) -> bool:
-    """True when ``tmp`` is a real (not symlinked), empty directory on the template's file system, outside the
-    template root, under the isolated git environment."""
+    """True for a real (not symlinked), empty tmp on the template's file system outside its root, under the isolated git env and an absolute PATH."""
     names = {k for k in os.environ if k.startswith("GIT_")}
     if any(os.environ.get(k) != v for k, v in _ISOLATED_GIT_ENV.items()):
         return False
     if names & _REPO_SHAPING or any(k.startswith("GIT_CONFIG_KEY_") or k.startswith("GIT_CONFIG_VALUE_") for k in names):
+        return False
+    if not all(os.path.isabs(p) for p in os.environ.get("PATH", "").split(os.pathsep)):  # unset, empty, a relative entry (row G1)
         return False
     try:
         if os.path.islink(tmp) or not os.path.isdir(tmp) or os.listdir(tmp):
@@ -207,8 +208,8 @@ def _fast_path_ok(tmp: str, root: str) -> bool:
 def make_repo(tmp: str, config: Optional[dict] = None) -> str:
     """Make tmp a git repository whose first branch is main, with the config and a minimal context.yml committed; return tmp.
     ``maintenance.auto`` is ``false`` and ``gc.auto`` is ``0`` in every repository returned. An empty tmp under the
-    isolated git environment is a copy of a per-process template (one per emitted config text, PATH, umask and GIT_* environment, built the slow
-    way, private temporary directory, removed at exit); any other tmp gets ``git init`` and the commit.
+    isolated git environment and an absolute PATH is a copy of a per-process template (one per emitted config text, PATH, umask and GIT_*
+    environment, built the slow way, private temporary directory, removed at exit); any other tmp gets ``git init`` and the commit.
     Row E2: ``tmp`` is exactly ``str``, ``config`` is ``None`` or exactly ``dict``."""
     _exact("make_repo", "tmp", tmp, str)
     if config is not None:
@@ -224,8 +225,7 @@ def make_repo(tmp: str, config: Optional[dict] = None) -> str:
     with _TEMPLATE_LOCK:
         tpl = _TEMPLATES.get(key)
         if tpl is None:
-            # F-20261128-n9fa: a fresh name per build, never reused: a failed build's directory stays apart until exit
-            tpl = tempfile.mkdtemp(prefix="t", dir=root)
+            tpl = tempfile.mkdtemp(prefix="t", dir=root)  # F-20261128-n9fa: a fresh name, never reused after a failed build
             _make_repo_slow(tpl, config)
             _TEMPLATES[key] = tpl
     for name in os.listdir(tpl):

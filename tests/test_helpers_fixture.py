@@ -2436,15 +2436,20 @@ class InheritedEnvTest(Base):
     """Rows G1 and G1a (owner Q-HK5-2 (a), 2026-11-26; F-20261128-bd56): F4's inherited environment, pinned by a seeded
     generated-input test over the whole class. The members (``members``): every name of the guard's set, written here by
     hand (``SHAPING``, an oracle independent of ``helpers._REPO_SHAPING``; ``test_g1a_...`` pins the two equal),
-    GIT_CONFIG_KEY_n and GIT_CONFIG_VALUE_n for n = 0 and a generated n >= 1, PATH and HOME values (HOME also unset),
+    GIT_CONFIG_KEY_n and GIT_CONFIG_VALUE_n for n = 0 and a generated n >= 1, PATH values (an absolute entry before the
+    inherited PATH; F-20261128-n9fa: PATH empty, unset, relative entries only, a relative entry with the K2 code point,
+    and a relative entry before the inherited PATH) and HOME values (HOME also unset),
     GIT_CONFIG_GLOBAL empty, unset and with unusual characters, GIT_CONFIG_NOSYSTEM other than "1" and unset, other GIT_*
     names, and the K1 / K2 texts (names and values of 4300 and 4301 digits, the code point U+1FAE0). Seed ``s`` draws the
     member ``s`` mod the member count and, from the second round on, up to two more of other names, each with a
     generated value. Expected decision (row G1, written here, not read from helpers): never the fast path for a SHAPING
     name or a GIT_CONFIG_KEY_ / GIT_CONFIG_VALUE_ name (checked through ``_fast_path_ok`` alone: git never runs under
     them); otherwise the fast path exactly under the isolated pair (GIT_CONFIG_GLOBAL=/dev/null, GIT_CONFIG_NOSYSTEM=1),
-    and the result equals a slow build made with raw git under the same environment. The seed, the drawn members and
-    the environment are in every failure text."""
+    and a PATH that is set and holds absolute entries only (git's lookup of an unset, empty or relative PATH is not
+    part of the template key: it depends on the working directory or on the default path); the result equals a slow
+    build made with raw git under the same environment, or both raise the same exception type, after which a build in
+    the clean environment still equals a slow build. The seed, the drawn members and the environment are in every
+    failure text."""
     SHAPING = ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES",
                "GIT_NAMESPACE", "GIT_CEILING_DIRECTORIES", "GIT_INDEX_FILE", "GIT_TEMPLATE_DIR", "GIT_DEFAULT_HASH",
                "GIT_DEFAULT_REF_FORMAT", "GIT_EXEC_PATH", "GIT_CONFIG", "GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS",
@@ -2475,6 +2480,11 @@ class InheritedEnvTest(Base):
             "GIT_CONFIG_VALUE_n": lambda rng: {"GIT_CONFIG_VALUE_" + number(rng): rng.choice(texts)},
             "PATH value": lambda rng: {"PATH": rng.choice((odd, missing, os.path.dirname(helpers.shutil.which("git"))))
                                        + os.pathsep + os.environ["PATH"]},
+            "PATH empty": lambda rng: {"PATH": ""},  # F-20261128-n9fa: git unreachable
+            "PATH unset": lambda rng: {"PATH": None},  # the exec lookup falls back to the default path
+            "PATH relative": lambda rng: {"PATH": rng.choice(("bin", ".", "..", "~/bin", "rel dir é/bin", "bin:sub/bin"))},
+            "PATH relative K2": lambda rng: {"PATH": "rel" + self.K2 + ":" + rng.choice(("bin", "."))},
+            "PATH mixed": lambda rng: {"PATH": rng.choice(("bin", "", ".", "rel" + self.K2)) + ":" + os.environ["PATH"]},
             "HOME value": lambda rng: {"HOME": rng.choice((odd, "", missing))},
             "HOME unset": lambda rng: {"HOME": None},
             "GIT_CONFIG_GLOBAL empty": lambda rng: {"GIT_CONFIG_GLOBAL": ""},
@@ -2513,7 +2523,18 @@ class InheritedEnvTest(Base):
         moved = any(k in self.SHAPING or k.startswith("GIT_CONFIG_KEY_") or k.startswith("GIT_CONFIG_VALUE_")
                     for k in present)
         isolated = os.environ.get("GIT_CONFIG_GLOBAL") == "/dev/null" and os.environ.get("GIT_CONFIG_NOSYSTEM") == "1"
-        return moved, not moved and isolated
+        path = os.environ.get("PATH")  # F-20261128-n9fa: unset, empty or any relative entry: the lookup is not in the key
+        absolute = path is not None and all(p.startswith("/") for p in path.split(":"))
+        return moved, not moved and isolated and absolute
+
+    @staticmethod
+    def outcome(fn):
+        """``("ok", None)`` or ``("err", the exception's exact type)`` of ``fn()``."""
+        try:
+            fn()
+        except Exception as e:  # noqa: BLE001 -- row G1 compares the failure types of the two paths
+            return "err", type(e)
+        return "ok", None
 
     def test_g1_generated_environments_equal_a_slow_build(self):
         members = self.members()
@@ -2523,6 +2544,7 @@ class InheritedEnvTest(Base):
             labels, env = self.draw(seed, members)
             where = "seed %d, members %r, environment %r" % (seed, labels, env)
             drawn.update(labels)
+            got = None
             with self.subTest(seed=seed), mock.patch.dict(os.environ, {k: v for k, v in env.items() if v is not None}):
                 for k in [k for k, v in env.items() if v is None]:
                     os.environ.pop(k, None)
@@ -2536,14 +2558,20 @@ class InheritedEnvTest(Base):
                 built.update(labels)
                 if fast:
                     with mock.patch.object(helpers.shutil, "copytree", wraps=helpers.shutil.copytree) as copied:
-                        make_repo(a)
-                    self.assertGreater(copied.call_count, 0, where)
+                        got = self.outcome(lambda: make_repo(a))
+                    self.assertTrue(got[0] == "err" or copied.call_count > 0, where)
                 else:
                     with self.no_copy():
-                        make_repo(a)
+                        got = self.outcome(lambda: make_repo(a))
                 b = self.fresh("b%d" % seed)
-                slow_build(b)
-                self.assertEqual(facts(a), facts(b), where)
+                want = self.outcome(lambda: slow_build(b))
+                self.assertEqual(got, want, where)  # both end the same: the same failure type, or both built
+                if got[0] == "ok":
+                    self.assertEqual(facts(a), facts(b), where)
+            if got is not None and got[0] == "err":  # a later build in the clean environment still succeeds and equals a slow build
+                with self.subTest(seed=seed, after="clean"):
+                    self.assertEqual(facts(make_repo(self.fresh("c%d" % seed))), facts(slow_build(self.fresh("d%d" % seed))),
+                                     where)
         moving = [m for m in members if m in self.SHAPING or m.startswith(("GIT_CONFIG_KEY", "GIT_CONFIG_VALUE", "K1 GIT_CONFIG"))
                   or m == "K2 GIT_DIR value"]
         self.assertEqual(sorted(drawn), sorted(members))  # every member is drawn
@@ -2551,6 +2579,40 @@ class InheritedEnvTest(Base):
         self.assertEqual(sorted(m for m in members if m not in moving and built[m] == 0), [])  # each other one a build
         self.assertGreater(decisions["slow"], 0)
         self.assertGreater(decisions["fast"], 0)
+
+    def unset_path(self):
+        p = mock.patch.dict(os.environ)
+        p.start()
+        self.addCleanup(p.stop)
+        os.environ.pop("PATH")
+
+    def test_g1_path_unset_then_empty_end_as_their_slow_builds(self):  # G1: unset and empty PATH read the same ""
+        self.sandbox()
+        self.unset_path()
+        self.assertEqual(facts(make_repo(self.fresh("unset"))), facts(slow_build(self.fresh("unset-slow"))))
+        os.environ["PATH"] = ""
+        got = self.outcome(lambda: make_repo(self.fresh("empty")))
+        self.assertEqual(got, ("err", FileNotFoundError))  # git is not reachable: no copy of the unset-PATH template
+        self.assertEqual(got, self.outcome(lambda: slow_build(self.fresh("empty-slow"))))
+
+    def test_g1_cached_history_under_a_path_not_in_the_key_builds_in_place(self):  # G1, the cached_history member
+        for label, value in (("empty", ""), ("unset", None), ("relative", "bin"), ("relative K2", "rel" + self.K2),
+                             ("mixed", "bin:" + os.environ["PATH"]), ("empty entry", ":" + os.environ["PATH"])):
+            with self.subTest(label), mock.patch.dict(os.environ):
+                self.sandbox()
+                if value is None:
+                    os.environ.pop("PATH")
+                else:
+                    os.environ["PATH"] = value
+                calls = []
+
+                def build(root):
+                    calls.append(root)
+                    return {"n": len(calls)}
+                dest = self.fresh("dest " + label)
+                self.assertEqual(helpers.cached_history(("g1", label), dest, build), (dest, {"n": 1}))
+                self.assertEqual(calls, [dest])  # the slow path: the build ran on dest itself
+                self.assertEqual(helpers._HISTORIES, {})
 
     def test_g1_the_draw_is_a_function_of_the_seed(self):
         members = self.members()
