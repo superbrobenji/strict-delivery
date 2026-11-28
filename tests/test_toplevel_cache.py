@@ -400,6 +400,14 @@ class ChangeBetweenCallsTest(CacheCase):  # row R2
             fh.write(os.path.join(self.tmp, "elsewhere") + "\n")
         self.assert_calls(self.root, E128, 2)
 
+    def test_commondir_present_before_the_first_call_is_never_cached(self):  # a state that is not keyed at all
+        with open(os.path.join(self.root, ".git", "commondir"), "w", encoding="utf-8") as fh:
+            fh.write(".\n")
+        before = self.starts()
+        self.assert_calls(self.root, "ok", 3)
+        self.assertEqual(self.starts() - before, 3)
+        self.assertEqual(gitinfo._TOPLEVEL_CACHE, {})
+
     def test_dot_git_ctime_change_starts_git(self):  # a chmod to the same mode changes st_ctime_ns only
         self.cached()
         dot = os.path.join(self.root, ".git")

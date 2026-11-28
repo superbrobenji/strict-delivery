@@ -1,0 +1,153 @@
+# CI2b.1 mutant table (stream-common :70 as narrowed by the owner on 2026-11-28): per operand on every changed line of
+# gates/lib/gitinfo.py (_toplevel_key, _keyed_file, _require_toplevel, the cache constants: risky code, it walks paths
+# and runs git); one mutant per distinct message. Every id is killed by tests.test_toplevel_cache (Task CI2b.1).
+# dropped b1-lock-null: equivalent: under the GIL each dict operation the lock guards is atomic and no guarded block
+#   spans two operations, so a null lock gives the same results (both interpreters are GIL builds)
+# dropped b1-open-nonblock: equivalent: a FIFO HEAD or config blocks git's own open the same way (measured, git 2.50.1:
+#   rev-parse --show-toplevel blocks on a FIFO HEAD and on a FIFO config)
+# dropped b1-absent-empty: equivalent: `return None` for `return b""` when absent: an absent and an empty config give
+#   git the same verdict, and a root whose HEAD is absent or empty is never positive, so never stored
+# dropped b1-read-plus2: equivalent: `_KEYED_MAX + 2` for `+ 1`: any file over _KEYED_MAX still reads over it
+# dropped b1-msg-not-regular, b1-msg-too-large: equivalent: both OSError texts are caught in _toplevel_key and never
+#   leave the module
+# dropped b1-empty-x: equivalent: `root == "x"` for `root == ""`: os.stat("") raises FileNotFoundError, so "" is not
+#   keyed either way
+# dropped b1-euid-uid: equivalent: `os.getuid()` for `os.geteuid()`: the test process is not set-uid (equal ids)
+# dropped b1-key-real: equivalent: (st_dev, st_ino) of root names the same directory whatever its spelling, and git's
+#   verdict for a directory with a real .git does not depend on the spelling (symlink and relative forms tested)
+# dropped b1-key-root-id: equivalent: a directory has one parent; moving root/.git under another directory sets its
+#   st_ctime_ns (measured on APFS; Linux rename sets ctime too), which stays in the key
+# dropped b1-key-git-id: equivalent: a new .git inode gets a new st_ctime_ns, which stays in the key
+# dropped b1-key-git-mtime: equivalent: every change of st_mtime_ns also sets st_ctime_ns, which stays in the key
+# dropped b1-key-prog-path, b1-key-prog-dev, b1-key-prog-ino, b1-key-prog-ctime: equivalent one at a time: PATH is in
+#   the keyed environment, and a replaced program has a new inode and a new ctime (b1-key-prog drops all four)
+# dropped b1-words-no-include: equivalent: measured, git 2.50.1 does not read core.worktree, core.bare or extensions
+#   through include.path for this check (the word stays as a narrowing)
+M = {
+    "b1-max-zero": ("gates/lib/gitinfo.py", "_KEYED_MAX = 1 << 20  #", "_KEYED_MAX = 0  #"),
+    "b1-words-no-worktree": ("gates/lib/gitinfo.py", '_UNKEYED_WORDS = (b"worktree", b"include")', '_UNKEYED_WORDS = (b"include",)'),
+    "b1-clear-noop": ("gates/lib/gitinfo.py", "        _TOPLEVEL_CACHE.clear()", "        pass"),
+    "b1-open-follow": ("gates/lib/gitinfo.py", "os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK", "os.O_RDONLY | os.O_NONBLOCK"),
+    "b1-absent-oserror": ("gates/lib/gitinfo.py", "    except FileNotFoundError:\n        return None\n    with os.fdopen", "    except OSError:\n        return None\n    with os.fdopen"),
+    "b1-isreg-not": ("gates/lib/gitinfo.py", "if not stat.S_ISREG(os.fstat(fd).st_mode):", "if stat.S_ISREG(os.fstat(fd).st_mode):"),
+    "b1-read-bound": ("gates/lib/gitinfo.py", "fh.read(_KEYED_MAX + 1)", "fh.read(_KEYED_MAX)"),
+    "b1-len-ge": ("gates/lib/gitinfo.py", "if len(data) > _KEYED_MAX:", "if len(data) >= _KEYED_MAX:"),
+    "b1-fdopen-text": ("gates/lib/gitinfo.py", 'os.fdopen(fd, "rb")', 'os.fdopen(fd, "r")'),
+    "b1-type-is": ("gates/lib/gitinfo.py", '    if type(root) is not str or root == "":\n        return None\n    if subprocess.run', '    if type(root) is str or root == "":\n        return None\n    if subprocess.run'),
+    "b1-type-and": ("gates/lib/gitinfo.py", '    if type(root) is not str or root == "":\n        return None\n    if subprocess.run', '    if type(root) is not str and root == "":\n        return None\n    if subprocess.run'),
+    "b1-guard-is": ("gates/lib/gitinfo.py", "if subprocess.run is not _SUBPROCESS_RUN or", "if subprocess.run is _SUBPROCESS_RUN or"),
+    "b1-guard-and": ("gates/lib/gitinfo.py", "_SUBPROCESS_RUN or _run is not _RUN or", "_SUBPROCESS_RUN and _run is not _RUN or"),
+    "b1-guard-no-subprocess": ("gates/lib/gitinfo.py", "if subprocess.run is not _SUBPROCESS_RUN or _run", "if _run"),
+    "b1-guard-no-run": ("gates/lib/gitinfo.py", "_SUBPROCESS_RUN or _run is not _RUN or toplevel", "_SUBPROCESS_RUN or toplevel"),
+    "b1-guard-no-toplevel": ("gates/lib/gitinfo.py", "_run is not _RUN or toplevel is not _TOPLEVEL:", "_run is not _RUN:"),
+    "b1-originals": ("gates/lib/gitinfo.py", "= subprocess.run, _run, toplevel  #", "= subprocess.run, _run, _run  #"),
+    "b1-root-lstat": ("gates/lib/gitinfo.py", "        top = os.stat(root)", "        top = os.lstat(root)"),
+    "b1-dotgit-name": ("gates/lib/gitinfo.py", 'dot = os.path.join(real, ".git")', 'dot = os.path.join(real, ".gitx")'),
+    "b1-dotgit-stat": ("gates/lib/gitinfo.py", "gst = os.lstat(dot)", "gst = os.stat(dot)"),
+    "b1-isdir-root-not": ("gates/lib/gitinfo.py", "if not stat.S_ISDIR(top.st_mode) or", "if stat.S_ISDIR(top.st_mode) or"),
+    "b1-isdir-git-not": ("gates/lib/gitinfo.py", "or not stat.S_ISDIR(gst.st_mode):", "or stat.S_ISDIR(gst.st_mode):"),
+    "b1-isdir-and": ("gates/lib/gitinfo.py", "S_ISDIR(top.st_mode) or not", "S_ISDIR(top.st_mode) and not"),
+    "b1-uid-root-eq": ("gates/lib/gitinfo.py", "if top.st_uid != uid or", "if top.st_uid == uid or"),
+    "b1-uid-git-eq": ("gates/lib/gitinfo.py", "or gst.st_uid != uid:", "or gst.st_uid == uid:"),
+    "b1-uid-and": ("gates/lib/gitinfo.py", "if top.st_uid != uid or gst", "if top.st_uid != uid and gst"),
+    "b1-no-objects": ("gates/lib/gitinfo.py", 'for name in ("objects", "refs"):', 'for name in ("refs",):'),
+    "b1-no-refs": ("gates/lib/gitinfo.py", 'for name in ("objects", "refs"):', 'for name in ("objects",):'),
+    "b1-sub-isdir-not": ("gates/lib/gitinfo.py", "if not stat.S_ISDIR(os.lstat(sub).st_mode) or", "if stat.S_ISDIR(os.lstat(sub).st_mode) or"),
+    "b1-sub-and": ("gates/lib/gitinfo.py", "S_ISDIR(os.lstat(sub).st_mode) or not os.access", "S_ISDIR(os.lstat(sub).st_mode) and not os.access"),
+    "b1-sub-access-not": ("gates/lib/gitinfo.py", "or not os.access(sub, os.X_OK):", "or os.access(sub, os.X_OK):"),
+    "b1-sub-access-read": ("gates/lib/gitinfo.py", "os.access(sub, os.X_OK)", "os.access(sub, os.R_OK)"),
+    "b1-sub-stat": ("gates/lib/gitinfo.py", "os.lstat(sub).st_mode", "os.stat(sub).st_mode"),
+    "b1-commondir-name": ("gates/lib/gitinfo.py", '"commondir"))', '"commondirx"))'),
+    "b1-commondir-absent-refused": ("gates/lib/gitinfo.py", "        except FileNotFoundError:\n            pass\n", "        except FileNotFoundError:\n            return None\n"),
+    "b1-commondir-present-kept": ("gates/lib/gitinfo.py", "            pass\n        else:\n            return None\n", "            pass\n        else:\n            pass\n"),
+    "b1-head-name": ("gates/lib/gitinfo.py", 'head = _keyed_file(os.path.join(dot, "HEAD"))', 'head = _keyed_file(os.path.join(dot, "config"))'),
+    "b1-config-name": ("gates/lib/gitinfo.py", 'config = _keyed_file(os.path.join(dot, "config"))', 'config = _keyed_file(os.path.join(dot, "HEAD"))'),
+    "b1-head-is-not": ("gates/lib/gitinfo.py", "        if head is None:", "        if head is not None:"),
+    "b1-config-or": ("gates/lib/gitinfo.py", "if config is not None and any(", "if config is not None or any("),
+    "b1-config-is": ("gates/lib/gitinfo.py", "if config is not None and any(", "if config is None and any("),
+    "b1-config-all": ("gates/lib/gitinfo.py", "and any(word in config", "and all(word in config"),
+    "b1-config-not-in": ("gates/lib/gitinfo.py", "any(word in config.lower()", "any(word not in config.lower()"),
+    "b1-config-no-lower": ("gates/lib/gitinfo.py", "word in config.lower() for", "word in config for"),
+    "b1-which-name": ("gates/lib/gitinfo.py", 'prog = shutil.which("git")', 'prog = shutil.which("gitx")'),
+    "b1-prog-is-not": ("gates/lib/gitinfo.py", "        if prog is None:", "        if prog is not None:"),
+    "b1-prog-unchecked": ("gates/lib/gitinfo.py", "        if prog is None:\n            return None\n        pst", "        pst"),
+    "b1-except-no-value": ("gates/lib/gitinfo.py", "        pst = os.stat(prog)\n    except (OSError, ValueError):", "        pst = os.stat(prog)\n    except OSError:"),
+    "b1-except-no-oserror": ("gates/lib/gitinfo.py", "        pst = os.stat(prog)\n    except (OSError, ValueError):", "        pst = os.stat(prog)\n    except ValueError:"),
+    "b1-key-git-ctime": ("gates/lib/gitinfo.py", "gst.st_mtime_ns, gst.st_ctime_ns, head,", "gst.st_mtime_ns, head,"),
+    "b1-key-head": ("gates/lib/gitinfo.py", "gst.st_ctime_ns, head, config,", "gst.st_ctime_ns, config,"),
+    "b1-key-config": ("gates/lib/gitinfo.py", "head, config,\n            tuple(", "head,\n            tuple("),
+    "b1-key-env": ("gates/lib/gitinfo.py", "            tuple(sorted(env.items())), prog,", "            prog,"),
+    "b1-key-prog": ("gates/lib/gitinfo.py", "tuple(sorted(env.items())), prog, pst.st_dev, pst.st_ino, pst.st_ctime_ns)", "tuple(sorted(env.items())))"),
+    "b1-lookup-none": ("gates/lib/gitinfo.py", "    key = _toplevel_key(root)\n    if key is not None:", "    key = _toplevel_key(root)\n    if key is None:"),
+    "b1-lookup-not-in": ("gates/lib/gitinfo.py", "if key in _TOPLEVEL_CACHE:", "if key not in _TOPLEVEL_CACHE:"),
+    "b1-store-or": ("gates/lib/gitinfo.py", "if key is not None and _toplevel_key(root) == key:", "if key is not None or _toplevel_key(root) == key:"),
+    "b1-store-ne": ("gates/lib/gitinfo.py", "and _toplevel_key(root) == key:", "and _toplevel_key(root) != key:"),
+    "b1-store-unrechecked": ("gates/lib/gitinfo.py", "if key is not None and _toplevel_key(root) == key:", "if key is not None:"),
+    "b1-store-value": ("gates/lib/gitinfo.py", "_TOPLEVEL_CACHE[key] = True", "_TOPLEVEL_CACHE[key] = False"),
+    "b1-store-on-refusal": ("gates/lib/gitinfo.py", '    if not same:\n        raise GateError("git rev-parse --show-toplevel: root must be the repository top level")\n    if key is not None and', '    if key is not None and _toplevel_key(root) == key:\n        _TOPLEVEL_CACHE[key] = True\n    if not same:\n        raise GateError("git rev-parse --show-toplevel: root must be the repository top level")\n    if key is not None and'),
+    "b1-msg-top": ("gates/lib/gitinfo.py", 'raise GateError("git rev-parse --show-toplevel: root must be the repository top level")\n    if key', 'raise GateError("root must be the repository top level")\n    if key'),
+}
+KILL = {
+    "b1-max-zero": ("tests.test_toplevel_cache",),
+    "b1-words-no-worktree": ("tests.test_toplevel_cache",),
+    "b1-clear-noop": ("tests.test_toplevel_cache",),
+    "b1-open-follow": ("tests.test_toplevel_cache",),
+    "b1-absent-oserror": ("tests.test_toplevel_cache",),
+    "b1-isreg-not": ("tests.test_toplevel_cache",),
+    "b1-read-bound": ("tests.test_toplevel_cache",),
+    "b1-len-ge": ("tests.test_toplevel_cache",),
+    "b1-fdopen-text": ("tests.test_toplevel_cache",),
+    "b1-type-is": ("tests.test_toplevel_cache",),
+    "b1-type-and": ("tests.test_toplevel_cache",),
+    "b1-guard-is": ("tests.test_toplevel_cache",),
+    "b1-guard-and": ("tests.test_toplevel_cache",),
+    "b1-guard-no-subprocess": ("tests.test_toplevel_cache",),
+    "b1-guard-no-run": ("tests.test_toplevel_cache",),
+    "b1-guard-no-toplevel": ("tests.test_toplevel_cache",),
+    "b1-originals": ("tests.test_toplevel_cache",),
+    "b1-root-lstat": ("tests.test_toplevel_cache",),
+    "b1-dotgit-name": ("tests.test_toplevel_cache",),
+    "b1-dotgit-stat": ("tests.test_toplevel_cache",),
+    "b1-isdir-root-not": ("tests.test_toplevel_cache",),
+    "b1-isdir-git-not": ("tests.test_toplevel_cache",),
+    "b1-isdir-and": ("tests.test_toplevel_cache",),
+    "b1-uid-root-eq": ("tests.test_toplevel_cache",),
+    "b1-uid-git-eq": ("tests.test_toplevel_cache",),
+    "b1-uid-and": ("tests.test_toplevel_cache",),
+    "b1-no-objects": ("tests.test_toplevel_cache",),
+    "b1-no-refs": ("tests.test_toplevel_cache",),
+    "b1-sub-isdir-not": ("tests.test_toplevel_cache",),
+    "b1-sub-and": ("tests.test_toplevel_cache",),
+    "b1-sub-access-not": ("tests.test_toplevel_cache",),
+    "b1-sub-access-read": ("tests.test_toplevel_cache",),
+    "b1-sub-stat": ("tests.test_toplevel_cache",),
+    "b1-commondir-name": ("tests.test_toplevel_cache",),
+    "b1-commondir-absent-refused": ("tests.test_toplevel_cache",),
+    "b1-commondir-present-kept": ("tests.test_toplevel_cache",),
+    "b1-head-name": ("tests.test_toplevel_cache",),
+    "b1-config-name": ("tests.test_toplevel_cache",),
+    "b1-head-is-not": ("tests.test_toplevel_cache",),
+    "b1-config-or": ("tests.test_toplevel_cache",),
+    "b1-config-is": ("tests.test_toplevel_cache",),
+    "b1-config-all": ("tests.test_toplevel_cache",),
+    "b1-config-not-in": ("tests.test_toplevel_cache",),
+    "b1-config-no-lower": ("tests.test_toplevel_cache",),
+    "b1-which-name": ("tests.test_toplevel_cache",),
+    "b1-prog-is-not": ("tests.test_toplevel_cache",),
+    "b1-prog-unchecked": ("tests.test_toplevel_cache",),
+    "b1-except-no-value": ("tests.test_toplevel_cache",),
+    "b1-except-no-oserror": ("tests.test_toplevel_cache",),
+    "b1-key-git-ctime": ("tests.test_toplevel_cache",),
+    "b1-key-head": ("tests.test_toplevel_cache",),
+    "b1-key-config": ("tests.test_toplevel_cache",),
+    "b1-key-env": ("tests.test_toplevel_cache",),
+    "b1-key-prog": ("tests.test_toplevel_cache",),
+    "b1-lookup-none": ("tests.test_toplevel_cache",),
+    "b1-lookup-not-in": ("tests.test_toplevel_cache",),
+    "b1-store-or": ("tests.test_toplevel_cache",),
+    "b1-store-ne": ("tests.test_toplevel_cache",),
+    "b1-store-unrechecked": ("tests.test_toplevel_cache",),
+    "b1-store-value": ("tests.test_toplevel_cache",),
+    "b1-store-on-refusal": ("tests.test_toplevel_cache",),
+    "b1-msg-top": ("tests.test_toplevel_cache",),
+}
