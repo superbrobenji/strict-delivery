@@ -25,11 +25,12 @@ DELTA_CTRL = (
     "review of the whole branch: it covers the merge commit's diff, the base branch's changes to each module a "
     "`Consumes:` line of the branch's tasks names and the branch's uses of them, and one full suite on the new head; "
     "dispatch a fresh review of the whole branch only when the branch's own code changed beyond fix diffs that were "
-    "reviewed.")
+    "reviewed, or a gate is red.")
 DELTA_FR = (
     "When the brief names a delta review after an update from the base branch, review the update instead of the "
     "whole branch: the merge commit's diff, the base branch's changes to each module a `Consumes:` line of the "
-    "branch's tasks names and each place the branch uses them, and one full suite you run on the new head.",
+    "branch's tasks names and each place the branch uses them, and the full suite on the new head, which is CI on "
+    "that head.",
     "First check that the only commits after the reviewed head are that merge and fix commits whose diffs were "
     "reviewed; otherwise report BLOCKED naming the commit, since only a review of the whole branch can judge it.")
 A2_FIND = (
@@ -56,8 +57,8 @@ ESCALATE_CTRL = ("ESCALATE stops the loop: open LOW and MEDIUM findings are regi
 SC_LOOPSTATS = "compute it after each review and ledger it as the `Loopstats:` line."
 
 # (id, role, label, text, (where, anchor)): "before" -> " " + text + " " + anchor in the paragraph; "after" -> anchor + " " +
-# text; "last" -> the paragraph ends with " " + text; "in" -> " " + text in the paragraph; every row also needs the text
-# once in the whole file
+# text + " " (or the paragraph ends there); "last" -> the paragraph ends with " " + text; "in" -> " " + text + " " in the
+# paragraph (or the paragraph ends there); every row also needs the text once in the whole file
 L1_SENTENCES = (
     tuple(("A1", r, "Merge and checkpoint.", DELTA_CTRL, ("before", HANDOFF_ANCHOR)) for r in L1_CONTROLLERS)
     + (("A1", "final_reviewer", "Branch scope.", " ".join(DELTA_FR), ("last", None)),)
@@ -166,18 +167,19 @@ STREAM_END = re.compile(r"stream-end final verifier|final verifier(?: \(where[^)
 
 PE_NOW = ("Any other update after the final review (a conflict, a shared path, a consumed module or a skip dependency "
           "in `M`, a red gate, or any later commit on the branch) restarts the pull request's end at the final review.")
-PE_NEW = ("An update after the final review that is not clean only because `M` holds a shared path, a consumed module "
-          "or a skip dependency, with no conflict and no commit of the branch's own beyond reviewed fix diffs, gets a "
-          "delta final review of the update (owner answer 2026-11-24, delta review, L:1056; spec §10 \"Verifier "
-          "and merges\"): the merge's diff, `main`'s changes to the consumed modules and the branch's uses of them, and "
-          "both full suites on the new head. Any other update after the final review (a conflict, a red gate, or any "
-          "later commit on the branch beyond reviewed fix diffs) restarts the pull request's end at the final review.")
+PE_NEW = ("An update after the final review that is not clean gets a delta final review of the update (owner answer "
+          "2026-11-24, delta review, L:1056; spec §10 \"Verifier and merges\"; Q-L-5 (c)): the merge's diff with any "
+          "conflict resolution, main's changes to the consumed modules and the branch's uses of them, and the full "
+          "suite on the new head, which is CI on that head; an update whose only conflicts are in test literals, each "
+          "resolved as the exact union, gets a short review of the merge plus CI. A fresh final review of the whole "
+          "branch runs only when the branch's own code changed beyond reviewed fix diffs, or when a gate is red.")
 SE1_NOW = ("blocks no other stream waits on stay on the stream branch and go out with the stream's final pull "
            "request.")
 SE1_ADD = ("An update from the base branch after the final review is reviewed as a delta (process learnings A1; owner "
            "2026-11-24): the review covers the merge's diff, the base branch's changes to the modules the branch's "
            "tasks consume and the branch's uses of them, and one full suite on the new head; a fresh review of the "
-           "whole branch runs only when the branch's own code changed beyond fix diffs that were reviewed.")
+           "whole branch runs only when the branch's own code changed beyond fix diffs that were reviewed, or a gate is "
+           "red.")
 SE2_NOW = "the `final_verifier` tries to break the branch."
 SE2_ADD = ("A reviewer lists in each finding's class statement every member a search of the code finds and records "
            "the search; the implementer's fix tests each listed member; a re-review first runs each search again and "
@@ -196,7 +198,7 @@ PB1_NOW = "and that the branch matches the plan section it was built from."
 PB1_ADD = ("An update from the base branch after this review is reviewed as a delta: the merge's diff, the base "
            "branch's changes to the modules the branch's tasks consume and the branch's uses of them, and one full "
            "suite on the new head; a fresh review of the whole branch runs only when the branch's own code changed "
-           "beyond reviewed fix diffs.")
+           "beyond reviewed fix diffs, or a gate is red.")
 PB2_NOW = ("A class of findings is an epic with child rows, signed off only when every child is resolved and the whole "
            "class is tested and reviewed.")
 PB2_ADD = ("A finding's class statement lists every member a search of the code finds, with the search recorded; the "
@@ -250,9 +252,9 @@ def l1_problems(role, text, rows=None):
         if text.count(s) != 1:
             out.append("%s %s: %d times in the file" % (ident, label, text.count(s)))
         ok = {"before": anchor is not None and (" " + s + " " + anchor) in p,
-              "after": anchor is not None and (anchor + " " + s) in p,
+              "after": anchor is not None and ((anchor + " " + s + " ") in p or p.endswith(anchor + " " + s)),
               "last": p.endswith(" " + s),
-              "in": (" " + s) in p}[where]
+              "in": (" " + s + " ") in p or p.endswith(" " + s)}[where]
         if not ok:
             out.append("%s %s: not in place" % (ident, label))
     for role_, label, token in L1_TOKENS:
@@ -304,6 +306,30 @@ class LearningsPromptTest(unittest.TestCase):
                               ("glued", in_para(t, label, lambda p: p.replace(" " + s, s)))):
                 with self.subTest(id=ident, role=role, case=name):
                     self.assertTrue(l1_problems(role, bad))
+
+    def test_sentence_glued_to_the_text_after_it_refused(self):           # R3 R4 (F-20261128-xe35)
+        seen = []
+        for ident, role, label, s, (where, anchor) in L1_SENTENCES:
+            if where == "last" or not _has_denial(role):
+                continue                              # a `last` sentence has no text after it
+            bad = in_para(disk(role), label, lambda p: p.replace(s + " ", s, 1))
+            with self.subTest(id=ident, role=role, where=where):
+                self.assertTrue(l1_problems(role, bad))
+            seen.append((ident, role, where))
+        for member in (("A4", "controller", "after"), ("A4", "stream_controller", "after"), ("A2", "implementer", "in")):
+            self.assertIn(member, seen)
+
+    def test_sentence_ending_its_paragraph_is_in_place(self):             # R3: the paragraph's end is no glue
+        t = disk("controller")
+        for where, anchor in (("in", None), ("after", "Alpha beta.")):
+            row = ("X", "controller", "Budget.", "Gamma delta.", (where, anchor))
+            with self.subTest(where=where):
+                at_end = in_para(t, "Budget.", lambda p: p + " Alpha beta. Gamma delta.")
+                self.assertEqual(l1_problems("controller", at_end, (row,)), [])
+                followed = in_para(t, "Budget.", lambda p: p + " Alpha beta. Gamma delta. Tail end.")
+                self.assertEqual(l1_problems("controller", followed, (row,)), [])
+                glued = in_para(t, "Budget.", lambda p: p + " Alpha beta. Gamma delta.Tail end.")
+                self.assertEqual(l1_problems("controller", glued, (row,)), ["X Budget.: not in place"])
 
     def test_misplaced_refused(self):                                      # P7
         for ident, role, label, s, (where, anchor) in L1_SENTENCES:

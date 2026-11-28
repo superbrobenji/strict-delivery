@@ -21,6 +21,9 @@
 # L1-PB2-rerun: PB-L1-2 (review.md): the re-review no longer runs the search first
 # L1-PB3-new: PB-L1-3 (review.md): a new task is recommended also when a planned task exists
 # L1-PB4-waits: PB-L1-4 (sessions.md): the same effect by another tool no longer waits for the owner's answer
+# Fix round 1 (PE-L1-1 consistency, owner Q-L-5 (c)) adds one R1-* id per sentence it edits (5 ids, none in a test module):
+# R1-DELTA_CTRL-controller, R1-DELTA_CTRL-stream_controller, R1-SE-L1-1-gate, R1-PB-L1-1-gate: the clause ", or a gate is red"
+# deleted; R1-DELTA_FR-suite: "the full suite on the new head, which is CI on that head" turned back to "one full suite you run".
 M = {
     'L1-A1-ctrl-uses': ('skills/strict-delivery/prompts/stream_controller.md', "names and the branch's uses of them, and one full suite on the new head; dispatch a fresh review", 'names, and one full suite on the new head; dispatch a fresh review'),
     'L1-A1-fr-blocked': ('skills/strict-delivery/prompts/final_reviewer.md', 'otherwise report BLOCKED naming the commit', 'otherwise report DONE naming the commit'),
@@ -36,6 +39,11 @@ M = {
     'L1-PB2-rerun': ('playbook/review.md', 'the fix tests each member, and a re-review first runs the search again', 'the fix tests each member, and a re-review runs the search again'),
     'L1-PB3-new': ('playbook/review.md', 'and a new task only when no such task exists or the fix is too large for that task', 'and a new task when no such task exists or the fix is too large for that task'),
     'L1-PB4-waits': ('playbook/sessions.md', "is the same action and waits for the owner's answer too; a resumed agent", 'is the same action; a resumed agent'),
+    'R1-DELTA_CTRL-controller': ('skills/strict-delivery/prompts/controller.md', 'changed beyond fix diffs that were reviewed, or a gate is red. Write the ledger', 'changed beyond fix diffs that were reviewed. Write the ledger'),
+    'R1-DELTA_CTRL-stream_controller': ('skills/strict-delivery/prompts/stream_controller.md', 'changed beyond fix diffs that were reviewed, or a gate is red. Write the ledger', 'changed beyond fix diffs that were reviewed. Write the ledger'),
+    'R1-DELTA_FR-suite': ('skills/strict-delivery/prompts/final_reviewer.md', 'and the full suite on the new head, which is CI on that head. First check', 'and one full suite you run on the new head. First check'),
+    'R1-SE-L1-1-gate': ('docs/strict-delivery/specs/2026-10-31-strict-delivery-framework-design.md', 'changed beyond fix diffs that were reviewed, or a gate is red. A defect the stream-end', 'changed beyond fix diffs that were reviewed. A defect the stream-end'),
+    'R1-PB-L1-1-gate': ('playbook/review.md', 'changed beyond reviewed fix diffs, or a gate is red. A branch ends', 'changed beyond reviewed fix diffs. A branch ends'),
 }
 KILL = {
     'L1-A1-ctrl-uses': ('tests.test_prompt_learnings',),
@@ -52,4 +60,9 @@ KILL = {
     'L1-PB2-rerun': ('tests.test_prompt_learnings',),
     'L1-PB3-new': ('tests.test_prompt_learnings',),
     'L1-PB4-waits': ('tests.test_prompt_learnings',),
+    'R1-DELTA_CTRL-controller': ('tests.test_prompt_learnings',),
+    'R1-DELTA_CTRL-stream_controller': ('tests.test_prompt_learnings',),
+    'R1-DELTA_FR-suite': ('tests.test_prompt_learnings',),
+    'R1-SE-L1-1-gate': ('tests.test_prompt_learnings',),
+    'R1-PB-L1-1-gate': ('tests.test_prompt_learnings',),
 }
