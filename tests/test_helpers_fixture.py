@@ -3783,7 +3783,7 @@ class TranscriptCiteTest(unittest.TestCase):
                    "F-20261126-eid2.md", "F-20261126-djav.md", "F-20261126-i27y.md", "F-20261128-jkth.md",
                    "F-20261128-bd56.md", "F-20261128-uu6c.md", "F-20261128-n9fa.md", "F-20261128-kcwz.md",
                    "F-20261128-8yt6.md", "F-20261128-fwtc.md", "F-20261128-2srf.md", "F-20261128-m9d8.md",
-                   "F-20261128-w5wd.md", "F-20261128-7i99.md")
+                   "F-20261128-w5wd.md", "F-20261128-7i99.md", "F-20261128-3cbb.md")
     COPY_LINE = "if os.path.isdir(src) and not os.path.islink(src):"
     CITES = {"F-20261125-fiw5.md": [("tests/helpers.py", COPY_LINE)], "F-20261126-i27y.md": [("tests/helpers.py", COPY_LINE)]}
     _SCAN = []
