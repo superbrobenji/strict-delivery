@@ -111,19 +111,22 @@ def _clear_toplevel_cache() -> None:
         _TOPLEVEL_CACHE.clear()
 
 
-def _keyed_file(path: str) -> Optional[bytes]:
-    """The bytes of the regular file at ``path``, None when it is absent; OSError for any other kind or size."""
+def _keyed_file(path: str) -> Optional[tuple]:
+    """(bytes, st_ino, st_size, st_mtime_ns, st_ctime_ns) of the regular file at ``path``, the stat taken on the fd
+    the bytes are read from (F-1: a rewrite undone during the check still moves st_ctime_ns); None when it is absent;
+    OSError for any other kind or size."""
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     except FileNotFoundError:
         return None
     with os.fdopen(fd, "rb") as fh:
-        if not stat.S_ISREG(os.fstat(fd).st_mode):
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
             raise OSError("not a regular file")
         data = fh.read(_KEYED_MAX + 1)
     if len(data) > _KEYED_MAX:
         raise OSError("too large")
-    return data
+    return (data, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
 
 
 def _toplevel_key(root: str) -> Optional[tuple]:
@@ -132,7 +135,8 @@ def _toplevel_key(root: str) -> Optional[tuple]:
     (lstat) holding real ``objects`` and ``refs`` directories git can search, a regular HEAD, no ``commondir`` and a
     config that is absent or regular and names no worktree or include, root and .git owned by this user, and the
     real git runners. The key holds realpath(root), (st_dev, st_ino) of root, (st_dev, st_ino, st_mtime_ns,
-    st_ctime_ns) of root/.git, the bytes of HEAD and config, git's environment and the git program's identity."""
+    st_ctime_ns) of root/.git, the bytes and (st_ino, st_size, st_mtime_ns, st_ctime_ns) of HEAD and config, git's
+    environment and the git program's identity."""
     if type(root) is not str or root == "":
         return None
     if subprocess.run is not _SUBPROCESS_RUN or _run is not _RUN or toplevel is not _TOPLEVEL:
@@ -162,7 +166,7 @@ def _toplevel_key(root: str) -> Optional[tuple]:
         config = _keyed_file(os.path.join(dot, "config"))
         if head is None:
             return None
-        if config is not None and _UNKEYED_WORDS.search(config):
+        if config is not None and _UNKEYED_WORDS.search(config[0]):
             return None
         prog = shutil.which("git")  # os.environ's PATH, the PATH _env() passes on
         if prog is None:

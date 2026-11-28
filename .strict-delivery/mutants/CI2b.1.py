@@ -24,6 +24,10 @@
 # fix round 1 (CI run 46181264128): the case mapping is gone; b1-config-all, b1-config-not-in and b1-config-no-lower
 #   lost their operands (the any/in/lower expression), and the letter classes of _UNKEYED_WORDS get one mutant per case
 #   of each class (b1-re-*); b1-words-no-include is now killed (test_config_naming_include_is_not_cached).
+# F-1 (file identity of HEAD and config in the key): b1-file-ctime and b1-file-identity are killed by the ABA tests.
+# dropped b1-file-ino, b1-file-size, b1-file-mtime: equivalent one at a time: a write that changes st_size or
+#   st_mtime_ns, a utime that sets st_mtime_ns back, and a rename that brings another inode all set st_ctime_ns, which
+#   stays in the key (the ABA tests restore bytes, inode, size and mtime, so only st_ctime_ns tells the states apart)
 M = {
     "b1-max-zero": ("gates/lib/gitinfo.py", "_KEYED_MAX = 1 << 20  #", "_KEYED_MAX = 0  #"),
     "b1-words-no-worktree": ("gates/lib/gitinfo.py", 'rb"[Ww][Oo][Rr][Kk][Tt][Rr][Ee][Ee]|[Ii]', 'rb"[Ii]'),
@@ -58,11 +62,14 @@ M = {
     "b1-re-d-lower": ("gates/lib/gitinfo.py", "[Dd]", "D"),
     "b1-re-e3-upper": ("gates/lib/gitinfo.py", "[Dd][Ee]", "[Dd]e"),
     "b1-re-e3-lower": ("gates/lib/gitinfo.py", "[Dd][Ee]", "[Dd]E"),
-    "b1-config-match": ("gates/lib/gitinfo.py", "_UNKEYED_WORDS.search(config)", "_UNKEYED_WORDS.match(config)"),
+    "b1-config-match": ("gates/lib/gitinfo.py", "_UNKEYED_WORDS.search(config[0])", "_UNKEYED_WORDS.match(config[0])"),
     "b1-clear-noop": ("gates/lib/gitinfo.py", "        _TOPLEVEL_CACHE.clear()", "        pass"),
     "b1-open-follow": ("gates/lib/gitinfo.py", "os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK", "os.O_RDONLY | os.O_NONBLOCK"),
     "b1-absent-oserror": ("gates/lib/gitinfo.py", "    except FileNotFoundError:\n        return None\n    with os.fdopen", "    except OSError:\n        return None\n    with os.fdopen"),
-    "b1-isreg-not": ("gates/lib/gitinfo.py", "if not stat.S_ISREG(os.fstat(fd).st_mode):", "if stat.S_ISREG(os.fstat(fd).st_mode):"),
+    "b1-isreg-not": ("gates/lib/gitinfo.py", "if not stat.S_ISREG(st.st_mode):", "if stat.S_ISREG(st.st_mode):"),
+    "b1-file-ctime": ("gates/lib/gitinfo.py", "st.st_mtime_ns, st.st_ctime_ns)", "st.st_mtime_ns)"),
+    "b1-file-identity": ("gates/lib/gitinfo.py", "return (data, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)", "return (data, 0)"),
+    "b1-config-bytes-index": ("gates/lib/gitinfo.py", "_UNKEYED_WORDS.search(config[0])", "_UNKEYED_WORDS.search(config[1])"),
     "b1-read-bound": ("gates/lib/gitinfo.py", "fh.read(_KEYED_MAX + 1)", "fh.read(_KEYED_MAX)"),
     "b1-len-ge": ("gates/lib/gitinfo.py", "if len(data) > _KEYED_MAX:", "if len(data) >= _KEYED_MAX:"),
     "b1-fdopen-text": ("gates/lib/gitinfo.py", 'os.fdopen(fd, "rb")', 'os.fdopen(fd, "r")'),
@@ -124,6 +131,9 @@ KILL = {
     "b1-open-follow": ("tests.test_toplevel_cache",),
     "b1-absent-oserror": ("tests.test_toplevel_cache",),
     "b1-isreg-not": ("tests.test_toplevel_cache",),
+    "b1-file-ctime": ("tests.test_toplevel_cache",),
+    "b1-file-identity": ("tests.test_toplevel_cache",),
+    "b1-config-bytes-index": ("tests.test_toplevel_cache",),
     "b1-read-bound": ("tests.test_toplevel_cache",),
     "b1-len-ge": ("tests.test_toplevel_cache",),
     "b1-fdopen-text": ("tests.test_toplevel_cache",),

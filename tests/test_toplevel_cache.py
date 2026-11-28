@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unicodedata
 import unittest
 from unittest import mock
@@ -28,10 +29,18 @@ printf '%%s\\n' "$*" >> '%s'
 if [ -n "$CI2B1_BEFORE_SRC" ] && [ -f "$CI2B1_BEFORE_SRC" ]; then
   cat "$CI2B1_BEFORE_SRC" > "$CI2B1_BEFORE_DST"; mv "$CI2B1_BEFORE_SRC" "$CI2B1_BEFORE_SRC.done"
 fi
+aba=
+if [ -n "$CI2B1_ABA_GOOD" ] && [ -f "$CI2B1_ABA_GOOD" ]; then
+  cp -p "$CI2B1_ABA_FILE" "$CI2B1_ABA_REF"; cat "$CI2B1_ABA_GOOD" > "$CI2B1_ABA_FILE"
+  mv "$CI2B1_ABA_GOOD" "$CI2B1_ABA_GOOD.done"; aba=1
+fi
 '%s' "$@"
 rc=$?
 if [ -n "$CI2B1_AFTER_SRC" ] && [ -f "$CI2B1_AFTER_SRC" ]; then
   cat "$CI2B1_AFTER_SRC" > "$CI2B1_AFTER_DST"; mv "$CI2B1_AFTER_SRC" "$CI2B1_AFTER_SRC.done"
+fi
+if [ -n "$aba" ]; then
+  cat "$CI2B1_ABA_REF" > "$CI2B1_ABA_FILE"; touch -r "$CI2B1_ABA_REF" "$CI2B1_ABA_FILE"
 fi
 exit $rc
 """
@@ -506,6 +515,40 @@ class ChangeBetweenCallsTest(CacheCase):  # row R2
         with mock.patch.dict(os.environ, {"CI2B1_AFTER_SRC": src, "CI2B1_AFTER_DST": cfg}):
             self.assertEqual(verdict(self.root), "ok")
             self.assert_calls(self.root, E128, 2)
+
+    def aba(self, path, bad):
+        """F-1: ``path`` holds ``bad`` (a refused state); during the first check a writer (the git shim) makes it good,
+        then writes the bad bytes back in place and sets the old mtime back (touch -r). Only st_ctime_ns moves."""
+        with open(path, "rb") as fh:
+            good = fh.read()
+        with open(path, "r+b") as fh:  # in place: the .git directory's times do not change
+            fh.write(bad)
+            fh.truncate()
+        self.assert_calls(self.root, E128, 1)  # the refused state, uncached
+        time.sleep(0.05)  # the restore lands in a later timestamp tick than this write (coarse Linux clocks)
+        src = os.path.join(self.tmp, "good.bytes")
+        with open(src, "wb") as fh:
+            fh.write(good)
+        before = os.stat(path)
+        with mock.patch.dict(os.environ, {"CI2B1_ABA_GOOD": src, "CI2B1_ABA_FILE": path,
+                                          "CI2B1_ABA_REF": os.path.join(self.tmp, "ref.bytes")}):
+            self.assertEqual(verdict(self.root), "ok")  # git saw the good bytes
+            after = os.stat(path)
+            self.assertEqual((after.st_ino, after.st_size, after.st_mtime_ns),
+                             (before.st_ino, before.st_size, before.st_mtime_ns))
+            with open(path, "rb") as fh:
+                self.assertEqual(fh.read(), bad)
+            self.assert_calls(self.root, E128, 2)  # never the stale positive
+        self.assertEqual(gitinfo._TOPLEVEL_CACHE, {})
+
+    def test_aba_head_rewritten_and_restored_during_the_check(self):  # F-1, member .git/HEAD
+        self.aba(os.path.join(self.root, ".git", "HEAD"), b"garbage\n")
+
+    def test_aba_config_rewritten_and_restored_during_the_check(self):  # F-1, member .git/config
+        cfg = self.config_path()
+        with open(cfg, "rb") as fh:
+            text = fh.read()
+        self.aba(cfg, text.replace(b"\tbare = false\n", b"\tbare = true \n"))
 
 
 ROLES = ("root", "parent1", "parent2", "dotgit")
