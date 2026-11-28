@@ -2920,5 +2920,169 @@ class FixRound4InterpreterRowsTest(unittest.TestCase):
                 self.assertNotIn("ExceptionGroup", fh.read(), path)
 
 
+# Task 3b.2 fix round 5 (review 5 half f4: R5f-1 to R5f-3)
+# Library row F5-1 of the round's input-domain table (R5f-1, F-20261128-yim3; controller decision Q2 of round 4 stands):
+# F4-1's generator extended with the operand count (1, 2, 3) and the position of `-i` (before, between each pair of, and
+# after the operands; one and two `-i`), exhaustive over the 8 allowed names x `git status` / `git reset --hard`, a seeded
+# part over the values (seed GEN_SEED), the refused later operands, `-u A` and `--` after an operand, and the reviewer's
+# reproducer texts as anchors. Expected values hand-written from the row and the existing line texts.
+F5_SUBS = (("status", (), False), ("reset", ("--hard",), True))   # (sub, args, write verdict)
+F5_TARGET_LINE = "FAIL hook.bash.target: %s is refused; " + O_WAY
+F5_INDEX_LINE = "FAIL hook.bash.index: GIT_INDEX_FILE is refused for a commit; " + O_WAY
+F5_OPTION_LINE = "FAIL hook.bash.not-git: env option %s is refused; " + O_WAY
+F5_CODE_POINTS = ("É", "Ꟁ")   # U+A7C0: its category differs between 3.9 (unassigned) and 3.13 (Lu)
+
+
+def f5_placements(k):
+    """The `-i` placements over ``k`` operands: slot j (0..k) is before operand j + 1, slot k after the last operand; one
+    `-i` in each slot, and two `-i` in each pair of slots (the same slot twice is `-i -i`)."""
+    slots = range(k + 1)
+    return [(j,) for j in slots] + list(itertools.combinations_with_replacement(slots, 2))
+
+
+def f5_text(operands, placement, sub, args):
+    words = ["env"]
+    for j in range(len(operands) + 1):
+        words += ["-i"] * placement.count(j)
+        if j < len(operands):
+            words.append(operands[j])
+    return " ".join(words + ["git", sub] + list(args))
+
+
+def f5_lines(names):   # row F5-1: each GIT_* operand adds its target or index line, in operand order
+    return [F5_INDEX_LINE if n == "GIT_INDEX_FILE" else F5_TARGET_LINE % n for n in names
+            if n == "GIT_INDEX_FILE" or n in O_TARGET_NAMES]
+
+
+def f5_later(k):   # `-i` right before the last operand, or (k = 2) also before the second allowed one
+    return ((k,), (k - 1,)) if k == 2 else ((k,),)
+
+
+class EnvOperandsThenOptionGeneratedTest(unittest.TestCase):
+    """F5-1 (R5f-1): ``env`` with 1 to 3 allowed operands and `-i` at any position is judged as git: ``env_refused``
+    false, the subcommand and its words read as without `env`, the GIT_* operands' lines, and the same reading at every
+    `-i` position (the text with no `-i` included). A refused later operand, `-u A` or `--` after an operand: refused."""
+
+    def check(self, names, values, placement, sub, args, write, bad, why):
+        operands = ["%s=%s" % nv for nv in zip(names, values)]
+        text, text0 = f5_text(operands, placement, sub, args), f5_text(operands, (), sub, args)
+        scan, scan0 = shellscan.scan(text), shellscan.scan(text0)
+        if not (scan.plain and scan0.plain):
+            bad.append("%s: not plain %r" % (why, text[:80]))
+            return
+        call, call0 = bp.git_call(scan, {}), bp.git_call(scan0, {})
+        want = (False, f5_lines(names), sub, list(args), write)
+        got = (call.env_refused, call.lines, call.sub, call.args, bp.is_git_write(call.sub, call.args))
+        got0 = (call0.env_refused, call0.lines, call0.sub, call0.args, bp.is_git_write(call0.sub, call0.args))
+        if (got, got0) != (want, want):
+            bad.append("%s text=%r want=%r got=%r without -i=%r" % (why, text[:80], want, got, got0))
+
+    def test_exhaustive_counts_positions_names(self):
+        bad, n, shapes = [], 0, set()
+        for k in (1, 2, 3):
+            for names in itertools.product(O_ALLOW, repeat=k):
+                for placement in f5_placements(k):
+                    for sub, args, write in F5_SUBS:
+                        self.check(names, ("1",) * k, placement, sub, args, write, bad, "exhaustive k=%d %r" % (k, placement))
+                        shapes.add((k, placement))
+                        n += 1
+        self.assertEqual(n, 2 * (8 * 5 + 64 * 9 + 512 * 14))   # 15568: placements 5, 9, 14 for k = 1, 2, 3
+        self.assertEqual(len(shapes), 5 + 9 + 14)
+        sys.stderr.write("F5-1 exhaustive: %d cases\n" % n)
+        gen_fail(self, "F5-1 exhaustive", GEN_SEED, bad, n)
+
+    def test_seeded_values(self):
+        rng = random.Random(GEN_SEED)
+        bad, ks = [], set()
+        for i in range(3000):
+            k = rng.randint(1, 3)
+            names = tuple(rng.choice(O_ALLOW) for _ in range(k))
+            values = tuple(rng.choice(F4_VALUES) for _ in range(k))
+            sub, args, write = rng.choice(F5_SUBS)
+            ks.add(k)
+            self.check(names, values, rng.choice(f5_placements(k)), sub, args, write, bad, "seed=%d case %d" % (GEN_SEED, i))
+        self.assertEqual(ks, {1, 2, 3})
+        gen_fail(self, "F5-1 seeded", GEN_SEED, bad, 3000)
+
+    def test_refused_later_operand(self):   # PATH, GIT_EXEC_PATH, LD_PRELOAD, FOO as the second or third operand after -i
+        bad, n = [], 0
+        for k in (1, 2):
+            for names in itertools.product(O_ALLOW, repeat=k):
+                for other in F4_OTHER_OPERANDS:
+                    operands = ["%s=1" % m for m in names] + ["%s=1" % other]
+                    for placement in f5_later(k):
+                        for sub, args, _write in F5_SUBS:
+                            text = f5_text(operands, placement, sub, args)
+                            call = bp.git_call(shellscan.scan(text), {})
+                            want = (True, None, [F4_OPERAND_LINE % other] + f5_lines(names))
+                            if (call.env_refused, call.sub, call.lines) != want:
+                                bad.append("text=%r want=%r got=%r" % (text, want, (call.env_refused, call.sub, call.lines)))
+                            n += 1
+        self.assertEqual(n, (8 * 4 * 1 + 64 * 4 * 2) * 2)
+        gen_fail(self, "F5-1 refused later operand", GEN_SEED, bad, n)
+
+    def test_option_after_an_operand(self):   # `-u A` and `--` after one or two operands, with or without -i before it
+        bad, n = [], 0
+        for k in (1, 2):
+            for names in itertools.product(O_ALLOW, repeat=k):
+                for opt, word in (("-u A", "-u"), ("--", "--")):
+                    for i_form in ("", "-i "):
+                        for sub, args, _write in F5_SUBS:
+                            text = "env %s %s%s git %s" % (" ".join("%s=1" % m for m in names), i_form, opt,
+                                                           " ".join((sub,) + args))
+                            call = bp.git_call(shellscan.scan(text), {})
+                            want = (True, None, [F5_OPTION_LINE % word] + f5_lines(names))
+                            if (call.env_refused, call.sub, call.lines) != want:
+                                bad.append("text=%r want=%r got=%r" % (text, want, (call.env_refused, call.sub, call.lines)))
+                            n += 1
+        self.assertEqual(n, (8 + 64) * 2 * 2 * 2)
+        gen_fail(self, "F5-1 option after an operand", GEN_SEED, bad, n)
+
+    def test_non_ascii_later_operand(self):   # row V1: the scanner refuses the text (reason "character"), RULE-A's line
+        bad, n = [], 0
+        for cp in F5_CODE_POINTS:
+            for k in (1, 2):
+                for names in itertools.product(O_ALLOW, repeat=k):
+                    operands = ["%s=1" % m for m in names] + ["%s=1" % cp]
+                    for placement in f5_later(k):
+                        for sub, args, write in F5_SUBS:
+                            text = f5_text(operands, placement, sub, args)
+                            scan = shellscan.scan(text)
+                            want = (False, "character", [O_WLINE % "character"] if write else [])
+                            got = (scan.plain, scan.reason, bp.write_text_refusals(text, {}, "session"))
+                            if got != want:
+                                bad.append("text=%r want=%r got=%r" % (text, want, got))
+                            n += 1
+        self.assertEqual(n, 2 * (8 + 64 * 2) * 2)
+        gen_fail(self, "F5-1 non-ASCII later operand", GEN_SEED, bad, n)
+
+    def test_anchors(self):   # hand-written: the reviewer's reproducer texts (review 5 half f4, R5f-1) and row V1's values
+        d300, d301 = "9" * 4300, "9" * 4301
+        for text, want in (
+                ("env LANG=C TZ=1 -i git status", (False, [], "status", [])),
+                ("env LANG=C TZ=1 -i git reset --hard", (False, [], "reset", ["--hard"])),
+                ("env -i LANG=C -i git reset --hard", (False, [], "reset", ["--hard"])),
+                ("env LANG=C -i TZ=1 -i git reset", (False, [], "reset", [])),
+                ("env GIT_DIR=x LANG=C -i git status", (False, [F5_TARGET_LINE % "GIT_DIR"], "status", [])),
+                ("env LANG=C -i GIT_DIR=x git reset --hard", (False, [F5_TARGET_LINE % "GIT_DIR"], "reset", ["--hard"])),
+                ("env LANG=C -i FOO=1 git status", (True, [F4_OPERAND_LINE % "FOO"], None, [])),
+                ("env LANG=C -i -u A git status", (True, [F5_OPTION_LINE % "-u"], None, [])),
+                ("env LANG=C -- git status", (True, [F5_OPTION_LINE % "--"], None, [])),
+                ("env LANG=C -i TZ=%s git reset --hard" % d300, (False, [], "reset", ["--hard"])),
+                ("env LANG=C -i TZ=%s git reset --hard" % d301, (False, [], "reset", ["--hard"])),
+                ("env GIT_INDEX_FILE=%s TZ=1 -i GIT_WORK_TREE=x git status" % d301,
+                 (False, [F5_INDEX_LINE, F5_TARGET_LINE % "GIT_WORK_TREE"], "status", [])),
+                ("env GIT_DIR=x -i LD_PRELOAD=%s git reset --hard" % d301,
+                 (True, [F4_OPERAND_LINE % "LD_PRELOAD", F5_TARGET_LINE % "GIT_DIR"], None, []))):
+            with self.subTest(text=text[:60]):
+                call = bp.git_call(shellscan.scan(text), {})
+                self.assertEqual((call.env_refused, call.lines, call.sub, call.args), want)
+        for text, want in (("env LANG=C -i Ꟁ=1 git reset --hard", [O_WLINE % "character"]),
+                           ("env LANG=C TZ=1 -i Ꟁ=1 git status", [])):
+            with self.subTest(text=text):
+                self.assertFalse(shellscan.scan(text).plain)
+                self.assertEqual(bp.write_text_refusals(text, {}, "session"), want)
+
+
 if __name__ == "__main__":
     unittest.main()
