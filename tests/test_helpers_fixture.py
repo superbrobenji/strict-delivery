@@ -2717,6 +2717,27 @@ class InheritedEnvTest(Base):
         self.assertEqual(sorted(helpers._REPO_SHAPING), sorted(self.SHAPING))
 
 
+class PrivateRootRemoveTest(Base):
+    """F-20261128-g8fj (rows F7, H7): the exit handler ``_private_root`` registers removes the whole root even where a
+    test left a read-only directory holding a file (``rmtree`` alone cannot unlink inside it: its ``onerror`` handler
+    makes the directory writable and retries). Run through the production function on a root inside this test's
+    sandbox (``tempfile.tempdir`` is the box), with the exit handler captured instead of registered."""
+
+    def test_f7_a_read_only_directory_with_a_file_is_removed_at_exit(self):
+        box = self.sandbox()
+        exits = []
+        with mock.patch.object(helpers, "atexit", types.SimpleNamespace(register=exits.append)):
+            root = helpers._private_root([], "sd-remove-")
+        self.assertEqual(os.path.dirname(self.inside(root)), box)
+        ro = os.path.join(root, "ro")
+        self.write(ro, "f", b"x\n")
+        os.chmod(ro, 0o500)
+        self.addCleanup(lambda: os.path.isdir(ro) and os.chmod(ro, 0o700))  # before this test's directory is removed
+        self.assertEqual(len(exits), 1)
+        exits[0]()
+        self.assertFalse(os.path.lexists(root))
+
+
 @contextlib.contextmanager
 def fed(fifos):
     """While the body runs, each FIFO in ``fifos`` is opened for writing and closed again and again, so a git that opens

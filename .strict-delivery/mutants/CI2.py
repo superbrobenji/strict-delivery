@@ -11,6 +11,12 @@
 # default (for an absolute text), `os.pathsep` (for another separator) and its `return False` (each lets a PATH whose
 # lookup is not in the key through to the fast path). _umask is risky code: its lock keeps ci2-umask-lock-null (not an
 # equivalent mutant: UmaskThreadTest kills it).
+# Excluded operands, F-20261128-fwtc's lines (each lets a per-user git file through to a fast path): in _fast_path_ok the
+# `and` (for `or`) and the `_user_git_files_absent()` call dropped; in _user_git_files_absent the `in` (for `not in`),
+# the "XDG_CONFIG_HOME" and "HOME" names, the `not` of the isabs check and its `return False` (for `return True`),
+# `home + rel` (for `rel`), `lstat` (for `stat`: a dangling link would read absent), the `return False` of the present
+# branch and of the error branch (for `continue`), and `_USER_GIT_FILES[:1]` in the loop. F-20261128-2srf's line in
+# _key_ok: `bool` put back in the type set (it would accept a refused key).
 # dropped ci2-ch-dest-fn: same message as ci2-ch-dest-name (owner 2026-11-28: one mutant per distinct message in a risky function)
 # dropped ci2-exact-msg-actual-type: _exact is not risky code: one hand-picked mutant for its one condition (ci2-exact-raises-valueerror)
 # dropped ci2-exact-msg-expected-type: _exact is not risky code: one hand-picked mutant for its one condition (ci2-exact-raises-valueerror)
@@ -25,15 +31,20 @@
 # dropped ci2-git-env-value-fn: same message as ci2-git-env-value-name (owner 2026-11-28: one mutant per distinct message in a risky function)
 # dropped ci2-git-root-fn: same message as ci2-git-root-name (owner 2026-11-28: one mutant per distinct message in a risky function)
 # dropped ci2-history-lock-null: lock objects are not risky code and hold no condition: one hand-picked lock mutant (ci2-template-lock-null)
-# dropped ci2-key-ok-bool-dropped: _key_ok is not risky code: its type-set condition keeps ci2-key-ok-str-dropped
+# dropped ci2-key-ok-bool-dropped: its operand is gone (F-20261128-2srf: bool is no longer in the type set)
 # dropped ci2-key-ok-int-dropped: _key_ok is not risky code: its type-set condition keeps ci2-key-ok-str-dropped
 # dropped ci2-key-ok-none-dropped: _key_ok is not risky code: its type-set condition keeps ci2-key-ok-str-dropped
 # dropped ci2-key-ok-or-and: _key_ok is not risky code: its two conditions keep ci2-key-ok-str-dropped and ci2-key-ok-tuple-only-empty
 # dropped ci2-make-repo-config-fn: same message as ci2-make-repo-config-name (owner 2026-11-28: one mutant per distinct message in a risky function)
+# dropped ci2-make-repo-copy-symlinks: equivalent: a template is made only by _make_repo_slow under the fast path's own conditions (no GIT_TEMPLATE_DIR, no global or system config), and git init plus the two records hold no symlink, so symlinks=True and False copy the same tree
 # dropped ci2-make-repo-template-mkdir-dropped: its line is gone (F-20261128-n9fa: the template directory is made by mkdtemp)
 # dropped ci2-make-repo-template-mkdtemp-prefix: equivalent: no code reads a template's name, and mkdtemp makes a fresh name whatever the prefix
 # dropped ci2-make-repo-template-name: its line is gone (F-20261128-n9fa); the old naming is ci2-make-repo-template-name-reused
 # dropped ci2-make-repo-tmp-fn: same message as ci2-make-repo-tmp-name (owner 2026-11-28: one mutant per distinct message in a risky function)
+# dropped ci2-private-root-chmod-path: equivalent: for every entry the handler can remove its fn is os.unlink or os.rmdir, which need write permission on the parent only, never on the entry; for an unreadable directory fn is os.open or os.scandir and the handler fails the same way whatever mode it sets (a finding of its own)
+# dropped ci2-umask-probe-value: equivalent: the probe value is in force only between the two os.umask calls under _UMASK_LOCK; _umask returns the first call's value and puts it back with the second whatever the probe is, and no helper creates a file inside that window
+# dropped ci2-user-files-oserror-dropped: equivalent: an OSError that escapes _user_git_files_absent is caught by _fast_path_ok's `except OSError: return False`, so the slow path is taken either way
+# dropped ci2-user-files-valueerror-dropped: never reached: an os.environ value holds no NUL and is surrogate-escaped on POSIX, so lstat of HOME plus a constant raises no ValueError
 M = {
     "ci2-ch-always-slow": ("tests/helpers.py", "if not _fast_path_ok(dest, root):\n        return dest, build(dest)", "if True:\n        return dest, build(dest)"),
     "ci2-ch-build-in-dest": ("tests/helpers.py", "hit = (built, build(built))", "hit = (built, build(dest))"),
@@ -88,12 +99,11 @@ M = {
     "ci2-isolated-global-value": ("tests/helpers.py", "\"1\", \"GIT_CONFIG_GLOBAL\": \"/dev/null\"}", "\"1\", \"GIT_CONFIG_GLOBAL\": \"/dev/nul\"}"),
     "ci2-isolated-nosystem-key": ("tests/helpers.py", "_ISOLATED_GIT_ENV = {\"GIT_CONFIG_NOSYSTEM\": \"1\"", "_ISOLATED_GIT_ENV = {\"GIT_CONFIG_NOSYSTE\": \"1\""),
     "ci2-isolated-nosystem-value": ("tests/helpers.py", "_ISOLATED_GIT_ENV = {\"GIT_CONFIG_NOSYSTEM\": \"1\"", "_ISOLATED_GIT_ENV = {\"GIT_CONFIG_NOSYSTEM\": \"11\""),
-    "ci2-key-ok-str-dropped": ("tests/helpers.py", "type(key) in (str, int, bool, type(None))", "type(key) in (int, bool, type(None))"),
+    "ci2-key-ok-str-dropped": ("tests/helpers.py", "type(key) in (str, int, type(None))", "type(key) in (int, type(None))"),
     "ci2-key-ok-tuple-only-empty": ("tests/helpers.py", "type(key) is tuple and all(_key_ok(k) for k in key)", "type(key) is tuple and not key and all(_key_ok(k) for k in key)"),
     "ci2-make-repo-always-slow": ("tests/helpers.py", "if not _fast_path_ok(tmp, root):\n        return _make_repo_slow(tmp, config)", "if True:\n        return _make_repo_slow(tmp, config)"),
     "ci2-make-repo-config-name": ("tests/helpers.py", "_exact(\"make_repo\", \"config\", config, dict)", "_exact(\"make_repo\", \"confi\", config, dict)"),
     "ci2-make-repo-copy-names": ("tests/helpers.py", "for name in os.listdir(tpl):", "for name in [\".git\"]:"),
-    "ci2-make-repo-copy-symlinks": ("tests/helpers.py", "shutil.copytree(os.path.join(tpl, name), os.path.join(tmp, name), symlinks=True)", "shutil.copytree(os.path.join(tpl, name), os.path.join(tmp, name), symlinks=False)"),
     "ci2-make-repo-key-git-dropped": ("tests/helpers.py", "_umask(),\n           tuple(sorted((k, v) for k, v in os.environ.items() if k.startswith(\"GIT_\"))))\n", "_umask())\n"),
     "ci2-make-repo-key-git-unsorted": ("tests/helpers.py", "_umask(),\n           tuple(sorted((k, v) for k, v in os.environ.items() if k.startswith(\"GIT_\"))))\n", "_umask(),\n           tuple((k, v) for k, v in os.environ.items() if k.startswith(\"GIT_\")))\n"),
     "ci2-make-repo-key-git-values-dropped": ("tests/helpers.py", "_umask(),\n           tuple(sorted((k, v) for k, v", "_umask(),\n           tuple(sorted((k, \"\") for k, v"),
@@ -118,7 +128,6 @@ M = {
     "ci2-overlaps-eq-le": ("tests/helpers.py", "return real == root or", "return real <= root or"),
     "ci2-private-root-atexit-dropped": ("tests/helpers.py", "        atexit.register(_remove)\n", "        pass\n"),
     "ci2-private-root-chmod-dir": ("tests/helpers.py", "os.chmod(os.path.dirname(path), 0o700)", "os.chmod(os.path.dirname(path), 0o500)"),
-    "ci2-private-root-chmod-path": ("tests/helpers.py", "os.chmod(path, 0o700)", "os.chmod(path, 0o000)"),
     "ci2-private-root-first-call": ("tests/helpers.py", "    if not holder:\n", "    if holder:\n"),
     "ci2-private-root-holder-append": ("tests/helpers.py", "        holder.append(root)\n", "        pass\n"),
     "ci2-private-root-prefix-arg": ("tests/helpers.py", "tempfile.mkdtemp(prefix=prefix)", "tempfile.mkdtemp()"),
@@ -129,9 +138,16 @@ M = {
     "ci2-template-root-initial": ("tests/helpers.py", "_TEMPLATE_ROOT: list = []", "_TEMPLATE_ROOT: list = [None]"),
     "ci2-template-root-prefix": ("tests/helpers.py", "_private_root(_TEMPLATE_ROOT, \"sd-fixture-template-\")", "_private_root(_TEMPLATE_ROOT, \"sd-fixture-templat-\")"),
     "ci2-umask-lock-null": ("tests/helpers.py", "_UMASK_LOCK = threading.Lock()", "_UMASK_LOCK = contextlib.nullcontext()"),
-    "ci2-umask-probe-value": ("tests/helpers.py", "old = os.umask(0)\n", "old = os.umask(0o77)\n"),
     "ci2-umask-restore-dropped": ("tests/helpers.py", "        os.umask(old)\n", "        pass\n"),
     "ci2-umask-returns-constant": ("tests/helpers.py", "        os.umask(old)\n    return old\n", "        os.umask(old)\n    return 0o022\n"),
+    "ci2-user-files-absent-slow": ("tests/helpers.py", "        except FileNotFoundError:\n            continue\n", "        except FileNotFoundError:\n            return False\n"),
+    "ci2-user-files-always-slow": ("tests/helpers.py", "and _user_git_files_absent()", "and False"),
+    "ci2-user-files-attributes-name": ("tests/helpers.py", "\"/.config/git/attributes\")", "\"\")"),
+    "ci2-user-files-final-slow": ("tests/helpers.py", "        return False\n    return True\n\n\ndef commit_all", "        return False\n    return False\n\n\ndef commit_all"),
+    "ci2-user-files-home-unset-slow": ("tests/helpers.py", "    if home is None:\n        return True\n", "    if home is None:\n        return False\n"),
+    "ci2-user-files-ignore-name": ("tests/helpers.py", "(\"/.config/git/ignore\", ", "(\"\", "),
+    "ci2-user-files-isabs-arg": ("tests/helpers.py", "if not os.path.isabs(home):", "if not os.path.isabs(\"\"):"),
+    "ci2-user-files-xdg-always": ("tests/helpers.py", "if \"XDG_CONFIG_HOME\" in os.environ:", "if True:"),
 }
 KILL = {
     "ci2-ch-always-slow": ("tests.test_helpers_fixture",),
@@ -192,7 +208,6 @@ KILL = {
     "ci2-make-repo-always-slow": ("tests.test_helpers_fixture",),
     "ci2-make-repo-config-name": ("tests.test_helpers_fixture",),
     "ci2-make-repo-copy-names": ("tests.test_helpers_fixture",),
-    "ci2-make-repo-copy-symlinks": ("tests.test_helpers_fixture",),
     "ci2-make-repo-key-git-dropped": ("tests.test_helpers_fixture",),
     "ci2-make-repo-key-git-unsorted": ("tests.test_helpers_fixture",),
     "ci2-make-repo-key-git-values-dropped": ("tests.test_helpers_fixture",),
@@ -217,7 +232,6 @@ KILL = {
     "ci2-overlaps-eq-le": ("tests.test_helpers_fixture",),
     "ci2-private-root-atexit-dropped": ("tests.test_helpers_fixture",),
     "ci2-private-root-chmod-dir": ("tests.test_helpers_fixture",),
-    "ci2-private-root-chmod-path": ("tests.test_helpers_fixture",),
     "ci2-private-root-first-call": ("tests.test_helpers_fixture",),
     "ci2-private-root-holder-append": ("tests.test_helpers_fixture",),
     "ci2-private-root-prefix-arg": ("tests.test_helpers_fixture",),
@@ -228,7 +242,14 @@ KILL = {
     "ci2-template-root-initial": ("tests.test_helpers_fixture",),
     "ci2-template-root-prefix": ("tests.test_helpers_fixture",),
     "ci2-umask-lock-null": ("tests.test_helpers_fixture",),
-    "ci2-umask-probe-value": ("tests.test_helpers_fixture",),
     "ci2-umask-restore-dropped": ("tests.test_helpers_fixture",),
     "ci2-umask-returns-constant": ("tests.test_helpers_fixture",),
+    "ci2-user-files-absent-slow": ("tests.test_helpers_fixture",),
+    "ci2-user-files-always-slow": ("tests.test_helpers_fixture",),
+    "ci2-user-files-attributes-name": ("tests.test_helpers_fixture",),
+    "ci2-user-files-final-slow": ("tests.test_helpers_fixture",),
+    "ci2-user-files-home-unset-slow": ("tests.test_helpers_fixture",),
+    "ci2-user-files-ignore-name": ("tests.test_helpers_fixture",),
+    "ci2-user-files-isabs-arg": ("tests.test_helpers_fixture",),
+    "ci2-user-files-xdg-always": ("tests.test_helpers_fixture",),
 }
