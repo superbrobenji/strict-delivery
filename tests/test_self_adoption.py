@@ -561,9 +561,10 @@ class WorkflowTest(unittest.TestCase):
             for repo, (sha, tag) in PINS.items():  # the trailing comment names the tag
                 self.assertIn("uses: %s@%s  # %s\n" % (repo, sha, tag), scope)
         # no other action anywhere (CI1 W6: six in all); Task CI3 (edited on purpose) adds checkout and two setup-python in each
-        # of four mutation jobs and checkout and one setup-python in the summary job, pinned to the same two shas
-        self.assertEqual(len(uses(self.text)), 6 + 4 * 3 + 2)
-        for scope in [job_text(self.text, "mutants-%d" % k) for k in (1, 2, 3, 4)] + [job_text(self.text, "mutants-summary")]:
+        # of the mutation jobs and checkout and one setup-python in the summary job, pinned to the same two shas; Task CIcap
+        # (edited on purpose): twelve mutation jobs instead of four
+        self.assertEqual(len(uses(self.text)), 6 + 12 * 3 + 2)
+        for scope in [job_text(self.text, "mutants-%d" % k) for k in range(1, 13)] + [job_text(self.text, "mutants-summary")]:
             for value in uses(scope):
                 self.assertRegex(value, r"[^@\s]+@[0-9a-f]{40}")
                 self.assertIn(value, ["%s@%s" % (repo, PINS[repo][0]) for repo in PINS])
@@ -661,9 +662,10 @@ class WorkflowTest(unittest.TestCase):
 
     def test_pr_job_only_on_pull_request(self):  # WF8: github.head_ref is empty on a push, and --branch "" is refused
         self.assertIn("    if: github.event_name == 'pull_request'", code_lines(self.pr()))
-        # Task CI1: and the gates job's `if: always()`; Task CI3 (edited on purpose): and one `if` in each of the four mutation
-        # jobs and the summary job's, each pinned byte for byte in tests/test_ci_mutants.py
-        self.assertEqual(sum("if:" in ln for ln in code_lines(self.text)), 3 + 4 + 1)
+        # Task CI1: and the gates job's `if: always()`; Task CI3 (edited on purpose): and one `if` in each of the mutation
+        # jobs and the summary job's, each pinned byte for byte in tests/test_ci_mutants.py; Task CIcap (edited on purpose):
+        # twelve mutation jobs instead of four
+        self.assertEqual(sum("if:" in ln for ln in code_lines(self.text)), 3 + 12 + 1)
         self.assertEqual(code_lines(self.gates).count("        if: github.event_name == 'pull_request'"), 1)  # FR-P3-1
 
     def test_pr_job_runner(self):  # WF13 and the table's D-Q6: ubuntu-24.04, one Python 3.13, nothing else
