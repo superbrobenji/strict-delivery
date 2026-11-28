@@ -155,6 +155,24 @@ M = {
     # K tests.test_bashpolicy.RunGatesRound4dTest (test_run_gates_refused)
     "MD4-68": ("gates/lib/bashpolicy.py", '"run_gates must be a function or method of one argument"', '"run_gates must be callable"'),
     # K tests.test_bashpolicy.RunGatesRound4dTest (test_run_gates_refused: message)
+    # --- F-20261128-b4pm (row U1, ch/hk9-3b2-fix-b4pm.md): the _SIGNATURE_SOURCES check in _function_of_no_arguments,
+    # one entry per operand of the one changed production line (fix commit 91e7b51). No new message: the refusal reuses
+    # "Policy.state_access must be a function or method of no arguments" (MD4-9). MD4-45 to MD4-48 (the tuple) now also
+    # reach state_access; StateAccessV1Test kills each of them on both interpreters (members __signature__ = None,
+    # function __wrapped__ = a no-argument lambda, _partialmethod = 1, __partialmethod__ = 1: each accepted on both without it).
+    # dropped hasattr(target, name) -> hasattr(fn, name) in _function_of_no_arguments: fn is target, or a bound method that forwards the four attribute reads to target
+    "MD4-69": ("gates/lib/bashpolicy.py", "    if any(hasattr(target, name) for name in _SIGNATURE_SOURCES):   # row U1", "    if False:   # row U1"),
+    # K tests.test_bashpolicy.StateAccessV1Test (test_state_access_signature_sources_refused: 12 members on 3.9, 15 on 3.13 accepted)
+    "MD4-70": ("gates/lib/bashpolicy.py", "    if any(hasattr(target, name) for name in _SIGNATURE_SOURCES):   # row U1", "    if not any(hasattr(target, name) for name in _SIGNATURE_SOURCES):   # row U1"),
+    # K tests.test_bashpolicy.StateAccessV1Test (test_state_access_plain_shapes_accepted), tests.test_bashpolicy.ExactTypesRound4dTest (every plain state_access refused)
+    "MD4-71": ("gates/lib/bashpolicy.py", "any(hasattr(target, name) for name in _SIGNATURE_SOURCES):   # row U1", "all(hasattr(target, name) for name in _SIGNATURE_SOURCES):   # row U1"),
+    # K tests.test_bashpolicy.StateAccessV1Test (test_state_access_signature_sources_refused: each member carries one attribute only)
+    "MD4-72": ("gates/lib/bashpolicy.py", "hasattr(target, name) for name in _SIGNATURE_SOURCES):   # row U1", 'hasattr(target, "__wrapped__") for name in _SIGNATURE_SOURCES):   # row U1'),
+    # K tests.test_bashpolicy.StateAccessV1Test (test_state_access_signature_sources_refused: __signature__ = None, _partialmethod = 1, __partialmethod__ = 1 accepted)
+    "MD4-73": ("gates/lib/bashpolicy.py", "for name in _SIGNATURE_SOURCES):   # row U1", "for name in ()):   # row U1"),
+    # K tests.test_bashpolicy.StateAccessV1Test (test_state_access_signature_sources_refused)
+    "MD4-74": ("gates/lib/bashpolicy.py", "_SIGNATURE_SOURCES):   # row U1 (F-20261128-b4pm)\n        return False\n", "_SIGNATURE_SOURCES):   # row U1 (F-20261128-b4pm)\n        return True\n"),
+    # K tests.test_bashpolicy.StateAccessV1Test (test_state_access_signature_sources_refused: every member accepted), tests.test_bashpolicy.ExactTypesRound4dTest (_unreadable_signature, _wrapper_loop accepted)
 }
 KILL = {
     "MD4-1": ("tests.test_bashpolicy",),
@@ -225,4 +243,10 @@ KILL = {
     "MD4-66": ("tests.test_bashpolicy",),
     "MD4-67": ("tests.test_bashpolicy",),
     "MD4-68": ("tests.test_bashpolicy",),
+    "MD4-69": ("tests.test_bashpolicy",),
+    "MD4-70": ("tests.test_bashpolicy",),
+    "MD4-71": ("tests.test_bashpolicy",),
+    "MD4-72": ("tests.test_bashpolicy",),
+    "MD4-73": ("tests.test_bashpolicy",),
+    "MD4-74": ("tests.test_bashpolicy",),
 }
