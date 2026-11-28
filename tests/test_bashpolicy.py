@@ -2423,5 +2423,65 @@ class RunGatesRound4dTest(Repo):
             self.raises(lambda: pol(state_access=bad), _STATE_ARITY, label)
 
 
+# Task 3b.2 F-20261128-b4pm: state_access V1 narrowing
+_U1_ERR = "Policy.state_access must be a function or method of no arguments"   # row U1 (hand-written)
+
+
+def _u1_f0():
+    return frozenset(), [], None
+
+
+def _u1_m0(self):
+    return frozenset(), [], None
+
+
+class _U1Holder:
+    pass
+
+
+def _u1_carrying(fn, name, value):
+    """A fresh copy of the function ``fn`` whose attribute ``name`` is ``value`` (``None`` included, as it is)."""
+    copy = types.FunctionType(fn.__code__, fn.__globals__, fn.__name__, fn.__defaults__, fn.__closure__)
+    setattr(copy, name, value)
+    return copy
+
+
+def _u1_members():
+    """Row U1: each of the ten (attribute, value) pairs on a function of no arguments and on a bound method of a method
+    of no parameter (the attribute set on its ``__func__``); twenty members."""
+    pairs = (("__wrapped__", "print", print), ("__wrapped__", "a no-argument lambda", lambda: None),
+             ("__wrapped__", "None", None), ("__signature__", '"x"', "x"),
+             ("__signature__", "inspect.Signature()", inspect.Signature()), ("__signature__", "None", None),
+             ("_partialmethod", "1", 1), ("_partialmethod", "a partialmethod", functools.partialmethod(lambda *a: None)),
+             ("__partialmethod__", "1", 1),
+             ("__partialmethod__", "a partialmethod", functools.partialmethod(lambda *a: None)))
+    out = []
+    for name, shown, value in pairs:
+        out.append(("function, %s = %s" % (name, shown), _u1_carrying(_u1_f0, name, value)))
+        out.append(("bound method, %s = %s" % (name, shown),
+                    types.MethodType(_u1_carrying(_u1_m0, name, value), _U1Holder())))
+    return out
+
+
+class StateAccessV1Test(unittest.TestCase):
+    """Row U1 of F-20261128-b4pm (V1; R4d-3 ruling: "the same TypeError on both interpreters"): a ``Policy.state_access``
+    that carries ``__wrapped__``, ``__signature__``, ``_partialmethod`` or ``__partialmethod__`` is refused on 3.9 and
+    3.13 alike, with the error written by hand; the same two shapes without the attribute stay accepted."""
+
+    def test_state_access_signature_sources_refused(self):  # U1, V1
+        members = _u1_members()
+        self.assertEqual(len(members), 20)
+        for label, bad in members:
+            with self.subTest(case=label):
+                with self.assertRaises(TypeError) as cm:
+                    pol(state_access=bad)
+                self.assertEqual(str(cm.exception), _U1_ERR)
+
+    def test_state_access_plain_shapes_accepted(self):  # U1-a: the two shapes of U1 without the attribute
+        for label, ok in (("function", _u1_f0), ("bound method", types.MethodType(_u1_m0, _U1Holder()))):
+            with self.subTest(ok=label):
+                self.assertIs(pol(state_access=ok).state_access, ok)
+
+
 if __name__ == "__main__":
     unittest.main()

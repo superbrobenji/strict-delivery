@@ -57,9 +57,13 @@ def _function_of_no_arguments(fn) -> bool:
     """Row F4d-3 (ET25's accepted column "a callable of no arguments", R4d-3 ruling): a Python function
     (``types.FunctionType``) or a method of one (``types.MethodType`` whose ``__func__`` is a ``types.FunctionType``), each
     exact, whose signature binds no arguments. A builtin, a class, a ``functools.partial`` and a callable object are
-    refused, so the verdict is the same on 3.9 and 3.13 (``inspect.signature(print)`` is unreadable on 3.9 only)."""
+    refused, so the verdict is the same on 3.9 and 3.13 (``inspect.signature(print)`` is unreadable on 3.9 only). Row U1
+    (F-20261128-b4pm, V1 narrowing as in ``_function_of_one_argument``): a function that carries one of
+    ``_SIGNATURE_SOURCES`` is refused too, since inspect reads those in place of its code, differently on 3.9 and 3.13."""
     target = fn.__func__ if type(fn) is types.MethodType else fn
     if type(target) is not types.FunctionType:
+        return False
+    if any(hasattr(target, name) for name in _SIGNATURE_SOURCES):   # row U1 (F-20261128-b4pm)
         return False
     try:
         inspect.signature(fn).bind()
