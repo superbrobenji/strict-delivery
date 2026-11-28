@@ -2011,9 +2011,12 @@ def fsmon_env(tmp, d, hook, source):
 
 
 def fsmon_prime(d, env):
-    """Two ``git status`` runs: the first stores the token, the second marks every entry fsmonitor-valid."""
-    git(d, "status", "--porcelain", env=env)
-    git(d, "status", "--porcelain", env=env)
+    """Two ``git status`` runs: the first stores the token, the second marks every entry fsmonitor-valid. Both must
+    write ``.git/index``, so they pass ``GIT_OPTIONAL_LOCKS=1`` over ``helpers.git``'s default of 0, in a new dict
+    (the caller's ``env`` is left as it is)."""
+    locked = dict(env, GIT_OPTIONAL_LOCKS="1")
+    git(d, "status", "--porcelain", env=locked)
+    git(d, "status", "--porcelain", env=locked)
 
 
 def fsmon_hidden(tmp, d, source="repository config", body="printf 'tok\\0'\n", mode=0o755):
@@ -2238,6 +2241,7 @@ class UnstagedPathsTest(Repos):
             env["GIT_INDEX_FILE"] = alt
             git(d, "update-index", "--refresh", env=env)
             fsmon_prime(d, env)
+            self.assertNotIn("GIT_OPTIONAL_LOCKS", env)  # row L4: fsmon_prime builds its own dict
             write_file(d, "a.txt", "hidden change\n")
             self.assertEqual(git(d, "diff", "--name-only", env=env), "")
             for value in (alt, "alt-index"):

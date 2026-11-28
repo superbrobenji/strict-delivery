@@ -1,0 +1,31 @@
+schema: finding/1
+id: F-20261128-2srf
+status: closed
+source: task-CI2-final-review.md F-FR-3 (CI2 final review, r5)
+severity: LOW
+class: "cached_history key equality across types: 1 and True, 0 and False, at any tuple depth"
+siblings: []
+cites:
+  - file: tests/helpers.py
+    lines: 89-90
+    sha: c57ed33a45a90a9cc80579b568affda2979c486f
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: CI2
+pin: null
+ruling: null
+evidence:
+  - 0cd1ea2
+history:
+  - status: open
+    sha: bfb21a7adcfd4b19d79b686ac7c6d5efc9f2a761
+    by: stream-ci
+  - status: closed
+    sha: 6c965f022bb16ab8b01b2fe4f3424585cc66e1d6
+    by: stream-ci
+review_round: 5
+caused_by_change: true
+dimension: E3 exact types
+resolved_by: 2026-10-31-strict-delivery-framework
