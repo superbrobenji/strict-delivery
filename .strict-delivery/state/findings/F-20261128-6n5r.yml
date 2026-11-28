@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261128-6n5r
+status: open
+source: task-CI2-delta-review-5.md F-DR5-1 (CI2 r6)
+severity: LOW
+class: "CI2 transcripts missing from TranscriptCiteTest.TRANSCRIPTS: F-20261128-8yt6.md"
+siblings: []
+cites:
+  - file: tests/test_helpers_fixture.py
+    lines: "1"
+    sha: e15f24da66dff29032cd15e1fee9a7764574ad5f
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: CI2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 4e0d21b38e547d62038a8338fca38142db97055e
+    by: stream-ci
+review_round: 6
+caused_by_change: true
+dimension: C1 transcript cites
