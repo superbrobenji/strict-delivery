@@ -63,15 +63,15 @@
 # dropped ci2-key-ok-none-dropped: _key_ok is not risky code: its type-set condition keeps ci2-key-ok-str-dropped
 # dropped ci2-key-ok-or-and: _key_ok is not risky code: its two conditions keep ci2-key-ok-str-dropped and ci2-key-ok-tuple-only-empty
 # dropped ci2-make-repo-config-fn: same message as ci2-make-repo-config-name (owner 2026-11-28: one mutant per distinct message in a risky function)
-# dropped ci2-make-repo-copy-symlinks: equivalent: a template is made only by _make_repo_slow under the fast path's own conditions (no GIT_TEMPLATE_DIR, no global or system config), and git init plus the two records hold no symlink, so symlinks=True and False copy the same tree
+# dropped ci2-make-repo-copy-symlinks: equivalent: a template is made only by _make_repo_slow inside a test's sandbox (_in_sandbox: no GIT_* name but GIT_CONFIG_NOSYSTEM=1 and GIT_CONFIG_GLOBAL, the fixture file holding only maintenance.auto=false and gc.auto=0, so no GIT_TEMPLATE_DIR and no system config; HOME empty), and git init plus the two records hold no symlink, so symlinks=True and False copy the same tree
 # dropped ci2-make-repo-template-mkdir-dropped: its line is gone (F-20261128-n9fa: the template directory is made by mkdtemp)
 # dropped ci2-make-repo-template-mkdtemp-prefix: equivalent: no code reads a template's name, and mkdtemp makes a fresh name whatever the prefix
 # dropped ci2-make-repo-template-name: its line is gone (F-20261128-n9fa); the old naming is ci2-make-repo-template-name-reused
 # dropped ci2-make-repo-tmp-fn: same message as ci2-make-repo-tmp-name (owner 2026-11-28: one mutant per distinct message in a risky function)
 # dropped ci2-private-root-chmod-path: equivalent: for every entry the handler can remove its fn is os.unlink or os.rmdir, which need write permission on the parent only, never on the entry; for an unreadable directory fn is os.open or os.scandir and the handler fails the same way whatever mode it sets (a finding of its own)
 # dropped ci2-umask-probe-value: equivalent: the probe value is in force only between the two os.umask calls under _UMASK_LOCK; _umask returns the first call's value and puts it back with the second whatever the probe is, and no helper creates a file inside that window
-# dropped ci2-user-files-oserror-dropped: equivalent: an OSError that escapes _user_git_files_absent is caught by _fast_path_ok's `except OSError: return False`, so the slow path is taken either way
-# dropped ci2-user-files-valueerror-dropped: never reached: an os.environ value holds no NUL and is surrogate-escaped on POSIX, so lstat of HOME plus a constant raises no ValueError
+# dropped ci2-user-files-oserror-dropped: no subject: _user_git_files_absent was removed by CI2b.8 (90bd86e)
+# dropped ci2-user-files-valueerror-dropped: no subject: _user_git_files_absent was removed by CI2b.8 (90bd86e)
 M = {
     "ci2-ch-always-slow": ("tests/helpers.py", "if not _fast_path_ok(dest, root):\n        return dest, build(dest)", "if True:\n        return dest, build(dest)"),
     "ci2-ch-build-in-dest": ("tests/helpers.py", "hit = (built, build(built))", "hit = (built, build(dest))"),
