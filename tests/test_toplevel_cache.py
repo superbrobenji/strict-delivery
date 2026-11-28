@@ -551,6 +551,57 @@ class ChangeBetweenCallsTest(CacheCase):  # row R2
         self.aba(cfg, text.replace(b"\tbare = false\n", b"\tbare = true \n"))
 
 
+SWAP_SHIM = """#!/bin/sh
+if [ -e '%(flag)s' ]; then
+  mv '%(away)s' '%(moved)s'; mv '%(good)s' '%(away)s'
+  '%(git)s' "$@"; rc=$?
+  mv '%(away)s' '%(good)s'; mv '%(moved)s' '%(away)s'
+  exit $rc
+fi
+exec '%(git)s' "$@"
+"""
+
+
+class StatedLimitTest(CacheCase):  # row R3-limit
+    """Owner Q-CI2b1-r1 (C), 2026-11-28, "Accept as stated limit": the rename-away-and-back during the check's git call
+    is the existing check-then-use race, now lasting for the process. These tests pin that stated verdict (it is not
+    a fix): root, or a parent of root, is renamed away while the check's git call runs, a good repository is put at
+    the path, and the original is renamed back; the key before and after the check is equal, so the positive is
+    stored, and the same state later gives "ok" from the cache where an uncached check refuses."""
+
+    def limit(self, which):
+        sandbox = tempfile.mkdtemp(dir=self.tmp)  # every path of the test lies in its own sandbox
+        p = os.path.join(sandbox, "p")
+        root = self.repo(os.path.join(p, "r"))
+        git(root, "config", "core.bare", "true")  # the state at root refuses: E128
+        q = os.path.join(sandbox, "q")
+        self.repo(os.path.join(q, "r"))  # a good repository at the same relative path
+        away, good = (root, os.path.join(q, "r")) if which == "root" else (p, q)
+        flag = os.path.join(sandbox, "flag")
+        bindir = os.path.join(sandbox, "writer")
+        os.mkdir(bindir)
+        with open(os.path.join(bindir, "git"), "w", encoding="utf-8") as fh:
+            fh.write(SWAP_SHIM % {"flag": flag, "away": away, "moved": os.path.join(sandbox, "moved"), "good": good,
+                                  "git": REAL_GIT})
+        os.chmod(os.path.join(bindir, "git"), 0o755)
+        with mock.patch.dict(os.environ, {"PATH": bindir + os.pathsep + os.environ["PATH"]}):
+            gitinfo._clear_toplevel_cache()
+            self.assertEqual(verdict(root), "git rev-parse --show-toplevel failed (exit 128)")  # call 0: no writer
+            open(flag, "w").close()
+            self.assertEqual(verdict(root), "ok")  # call 1: the swap during the check's git call
+            os.rename(flag, flag + ".off")
+            self.assertEqual(len(gitinfo._TOPLEVEL_CACHE), 1)  # the positive was stored
+            self.assertEqual(verdict(root), "ok")  # call 2: the same state as call 0; the stated limit
+            gitinfo._clear_toplevel_cache()
+            self.assertEqual(verdict(root), "git rev-parse --show-toplevel failed (exit 128)")  # call 3: uncached
+
+    def test_r3_stated_limit_root_renamed_away_and_back_during_the_check(self):
+        self.limit("root")
+
+    def test_r3_stated_limit_parent_renamed_away_and_back_during_the_check(self):
+        self.limit("parent")
+
+
 ROLES = ("root", "parent1", "parent2", "dotgit")
 STATES = ("absent", "regular", "directory", "symlink-inside", "symlink-outside", "fifo", "non-utf8")
 MOMENTS = ("check", "use")

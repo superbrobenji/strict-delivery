@@ -182,7 +182,13 @@ def _require_toplevel(root: str) -> None:
     """Every function that maps a repo-relative path goes through here (owner Q-1a-fin-1): git reads
     ``--full-tree`` paths from the top level, so a root that is a subdirectory would silently see another tree.
     A positive verdict is kept for the process under ``_toplevel_key`` when the key is the same before and after
-    the check; a refusal is never kept (CI2b.1, owner Q-CI2b-2 (A))."""
+    the check; a refusal is never kept (CI2b.1, owner Q-CI2b-2 (A)).
+
+    Stated limit (owner Q-CI2b1-r1 (C)): if root, or a parent of root, is renamed away during the check's git call, a
+    good repository is put at the path and the original is renamed back, the key is equal before and after, so a
+    positive is stored that a later uncached check of the same state would refuse. This is the existing
+    check-then-use race, now lasting for the process; it is not closed here. Pinned by
+    tests/test_toplevel_cache.py StatedLimitTest."""
     key = _toplevel_key(root)
     if key is not None:
         with _TOPLEVEL_LOCK:
