@@ -20,26 +20,32 @@ import sys
 import traceback
 import unittest
 
-# Seconds per test module measured on `gates (macos-15, 3.9)` in the CI run 45445519707 (total 3079 s over the
-# modules of that run; owner scope 2026-11-24). The three modules at 0 s are weighted 1 (see weight()).
+# Task CI2b.5: seconds per test module, the rounded mean (half up) over the four macOS cells (macos-15 with Python 3.9 and
+# 3.13) of the CI runs 46155788043 (merge base) and 46168960731 (CI2 head), the cells and runs that have the module (a
+# module new in the second run has two samples). Each test's seconds are the time between its result line and the previous
+# one in the verbose job log; the sums match the logs' "Ran N tests in X s" within 2 s. A module at 0 s weighs 1 (see weight()).
 WEIGHTS = {
-    "test_argparse_text": 105, "test_batch": 0, "test_breakdown": 0, "test_breakdown_c": 3, "test_breakdown_d": 0,
-    "test_checkpoints_lib": 14, "test_cites_lib": 9, "test_cites_perf": 7, "test_claims_cli": 36,
-    "test_claims_lib": 37, "test_cleanup_lib": 83, "test_config": 11, "test_context_cli": 12, "test_context_lib": 11,
-    "test_continue_cli": 46, "test_decisions_cli": 60, "test_decisions_lib": 5, "test_detect": 1,
-    "test_dispatch_lib": 28, "test_evidence_lib": 15, "test_findings_cli": 113, "test_findings_lib": 18,
-    "test_fold_table": 1, "test_gate_checkpoint": 165, "test_gate_cites": 10, "test_gate_claims": 46,
-    "test_gate_cleanup": 130, "test_gate_context": 31, "test_gate_decisions": 26, "test_gate_dispatch": 33,
-    "test_gate_evidence": 97, "test_gate_index": 33, "test_gate_register": 56, "test_gate_schema": 13,
-    "test_gate_streams": 265, "test_gate_streams_rows": 226, "test_githooks": 110, "test_gitinfo": 148,
-    "test_hook_entry": 14, "test_hook_session_start": 24, "test_hookio": 1, "test_ids": 11, "test_index": 103,
-    "test_loopstats": 9, "test_loopstats_command": 2, "test_merge_lib": 16, "test_migrations": 0, "test_playbook": 10,
-    "test_playbook_drift": 0, "test_plugin_manifest": 3, "test_print_table": 2, "test_program_cli": 64,
-    "test_program_merged": 14, "test_program_rows": 39, "test_program_rows_c": 11, "test_program_rows_c2": 23,
-    "test_program_rows_d": 15, "test_program_schemas": 1, "test_programs_lib": 53, "test_prompt_blocks": 16,
-    "test_questions_cli": 178, "test_receipt_cli": 3, "test_receipts_lib": 25, "test_result": 4, "test_run_all": 97,
-    "test_schema_lib": 8, "test_self_adoption": 185, "test_session_store": 5, "test_shellscan": 81, "test_skill": 17,
-    "test_store": 32, "test_transcript": 0, "test_worktrees": 7, "test_yamlsub": 4,
+    "test_argparse_text": 120, "test_batch": 1, "test_breakdown": 1, "test_breakdown_c": 3, "test_breakdown_d": 1,
+    "test_checkpoints_lib": 14, "test_ci_mutants": 125, "test_ci_shards": 2, "test_cites_lib": 11,
+    "test_cites_perf": 7, "test_claims_cli": 43, "test_claims_lib": 51, "test_cleanup_lib": 94, "test_config": 24,
+    "test_context_cli": 11, "test_context_lib": 8, "test_context_load_text": 6, "test_context_registry": 2,
+    "test_continue_cli": 46, "test_decisions_cli": 71, "test_decisions_lib": 5, "test_detect": 1,
+    "test_dispatch_lib": 40, "test_drift_cli": 26, "test_drift_lib": 116, "test_evidence_lib": 14,
+    "test_findings_cli": 128, "test_findings_lib": 22, "test_fold_table": 1, "test_gate_checkpoint": 393,
+    "test_gate_cites": 10, "test_gate_claims": 62, "test_gate_cleanup": 172, "test_gate_context": 29,
+    "test_gate_decisions": 65, "test_gate_dispatch": 51, "test_gate_drift": 41, "test_gate_drift_rows": 93,
+    "test_gate_evidence": 113, "test_gate_index": 30, "test_gate_register": 51, "test_gate_schema": 15,
+    "test_gate_streams": 271, "test_gate_streams_rows": 281, "test_githooks": 106, "test_gitinfo": 137,
+    "test_helpers_fixture": 100, "test_hook_agent": 69, "test_hook_edit": 52, "test_hook_entry": 15,
+    "test_hook_session_start": 26, "test_hookio": 1, "test_ids": 9, "test_index": 121, "test_loopstats": 7,
+    "test_loopstats_command": 2, "test_managed": 5, "test_merge_lib": 13, "test_migrations": 0,
+    "test_nested_selection": 0, "test_playbook": 9, "test_playbook_drift": 0, "test_plugin_manifest": 4,
+    "test_print_table": 1, "test_profiles": 7, "test_program_cli": 55, "test_program_merged": 15,
+    "test_program_rows": 65, "test_program_rows_c": 11, "test_program_rows_c2": 26, "test_program_rows_d": 17,
+    "test_program_schemas": 1, "test_programs_lib": 62, "test_prompt_blocks": 16, "test_questions_cli": 200,
+    "test_receipt_cli": 2, "test_receipts_lib": 15, "test_result": 3, "test_run_all": 88, "test_schema_lib": 7,
+    "test_self_adoption": 306, "test_session_store": 5, "test_shellscan": 79, "test_skill": 19, "test_store": 30,
+    "test_templates": 2, "test_tipread": 61, "test_transcript": 0, "test_worktrees": 7, "test_yamlsub": 3,
 }
 # A module absent from the table weighs its file size in bytes over this many bytes per second, at least 1: 1700 is
 # the median of file size / measured seconds over the 57 modules of the table that took 5 s or more (1665 bytes per
