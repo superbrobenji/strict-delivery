@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261126-jth9
-status: open
+status: closed
 source: task-CI2-review-2.md finding 3 (CI2 r2)
 severity: LOW
 class: "process-state reads without a lock: tests/helpers.py _umask (concurrent callers leave the umask at 0)"
@@ -16,11 +16,16 @@ owner:
   task: CI2
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - b72512a
 history:
   - status: open
     sha: e8463b42f6a4528974aa16ec8ae4c04ac908121c
     by: stream-ci
+  - status: closed
+    sha: 14754e593140367455b9c2524ffa002f55e915cc
+    by: stream-ci
 review_round: 2
 caused_by_change: true
 dimension: F4 template key umask
+resolved_by: 2026-10-31-strict-delivery-framework

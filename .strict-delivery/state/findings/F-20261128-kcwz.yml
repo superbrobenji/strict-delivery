@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261128-kcwz
-status: open
+status: closed
 source: task-CI2-review-4.md F-R4-3 (CI2 r4)
 severity: LOW
 class: "C1 cite/prose spellings: bare file.py:N, other directories, #L, ': N', ' :N', line #N, line:N, line (N), LN, ln N, Nth line, line no N, NBSP, fullwidth digits, ranges after the first number"
@@ -16,11 +16,16 @@ owner:
   task: CI2
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 46102d8
 history:
   - status: open
     sha: f35daf98d181ac08b8cbb0af5d2d110efb3c38f7
     by: stream-ci
+  - status: closed
+    sha: 14754e593140367455b9c2524ffa002f55e915cc
+    by: stream-ci
 review_round: 4
 caused_by_change: true
 dimension: C1 transcript cites
+resolved_by: 2026-10-31-strict-delivery-framework

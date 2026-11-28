@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261128-jkth
-status: open
+status: closed
 source: task-CI2-review-3.md F-R3-3 (CI2 r3)
 severity: LOW
 class: "E1 env contents of git: key str subclass, value str subclass, bytes value, int key or value, None value"
@@ -16,11 +16,16 @@ owner:
   task: CI2
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - "5241249"
 history:
   - status: open
     sha: 6349460e5daf16605481fe71d58535fc9d527212
     by: stream-ci
+  - status: closed
+    sha: 14754e593140367455b9c2524ffa002f55e915cc
+    by: stream-ci
 review_round: 3
 caused_by_change: false
 dimension: E1 exact types of git
+resolved_by: 2026-10-31-strict-delivery-framework

@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261126-yga8
-status: open
+status: closed
 source: task-CI2-review-2.md finding 2 (CI2 r2)
 severity: LOW
 class: "cached_history key completeness, commit part unpinned (mutants R6, R8 survive): tests/test_gate_register.py:121 commit, tests/test_index.py:155 commit"
@@ -16,11 +16,16 @@ owner:
   task: CI2
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 5f36fe9
 history:
   - status: open
     sha: e8463b42f6a4528974aa16ec8ae4c04ac908121c
     by: stream-ci
+  - status: closed
+    sha: 14754e593140367455b9c2524ffa002f55e915cc
+    by: stream-ci
 review_round: 2
 caused_by_change: false
 dimension: F11 cached_history keys
+resolved_by: 2026-10-31-strict-delivery-framework

@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261128-ijkg
-status: open
+status: closed
 source: task-CI2-review-3.md F-R3-2 (CI2 r3)
 severity: LOW
 class: "scan spellings of a shared root or of the checker (D2): import-as alias of make_repo, cached_history (function level, module level); string lookup beside eval, exec, locals, operator.methodcaller, inspect.getattr_static; shadowing of inside, fresh, sandbox, Str (def, attribute assignment, setattr, patch.object); self.tmp / self.work rebinding through an alias of self, __dict__ item or update, vars(self).update, patch.dict(self.__dict__)"
@@ -16,11 +16,16 @@ owner:
   task: CI2
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 01f05ce
 history:
   - status: open
     sha: 6349460e5daf16605481fe71d58535fc9d527212
     by: stream-ci
+  - status: closed
+    sha: 14754e593140367455b9c2524ffa002f55e915cc
+    by: stream-ci
 review_round: 3
 caused_by_change: false
 dimension: D2 closed grammar of a sandboxed path
+resolved_by: 2026-10-31-strict-delivery-framework

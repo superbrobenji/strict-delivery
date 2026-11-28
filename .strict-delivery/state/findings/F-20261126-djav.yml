@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261126-djav
-status: open
+status: closed
 source: task-CI2-review-2.md finding 5 (CI2 r2)
 severity: LOW
 class: "unsandboxed_guard_tests scan spellings of a shared root: os.path.dirname(self.tmp), '/', tempfile.tempdir, os.environ TMPDIR, os.getcwd(), os.path.dirname(__file__), helper-method return values"
@@ -16,11 +16,16 @@ owner:
   task: CI2
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 01f05ce
 history:
   - status: open
     sha: e8463b42f6a4528974aa16ec8ae4c04ac908121c
     by: stream-ci
+  - status: closed
+    sha: 14754e593140367455b9c2524ffa002f55e915cc
+    by: stream-ci
 review_round: 2
 caused_by_change: true
 dimension: H5 guard tests sandboxed
+resolved_by: 2026-10-31-strict-delivery-framework

@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261128-uu6c
-status: open
+status: closed
 source: task-CI2-review-3.md F-R3-4 (CI2 r3)
 severity: LOW
 class: "transcript line cites: F-20261126-i27y (269 prose, :218 cite); unpinned F-20261126-hk6k, yga8, jth9, eid2, djav"
@@ -16,11 +16,16 @@ owner:
   task: CI2
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - ec33c30
 history:
   - status: open
     sha: 6349460e5daf16605481fe71d58535fc9d527212
     by: stream-ci
+  - status: closed
+    sha: 14754e593140367455b9c2524ffa002f55e915cc
+    by: stream-ci
 review_round: 3
 caused_by_change: true
 dimension: transcript line cites
+resolved_by: 2026-10-31-strict-delivery-framework
