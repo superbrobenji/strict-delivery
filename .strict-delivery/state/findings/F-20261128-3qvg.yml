@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261128-3qvg
-status: open
+status: fixed-unpinned
 source: L1.1 review 1 (residual/L1.1-review-1.md) F1
 severity: MEDIUM
 class: "Q-L-5 (c) applies_to members: DELTA_CTRL, DELTA_FR, SE-L1-1, PB-L1-1 (fixed at ff98b8b), PE-L1-1 (PE_NEW, tests/test_prompt_learnings.py:169-174, still the (a) wording)"
@@ -13,11 +13,22 @@ owner:
   task: L1.1
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - a189601
+  - e32bdd2ad28c897f74a738524190d327ac9f39e7:.strict-delivery/state/plans/2026-10-31-strict-delivery-framework/mutations/F-20261128-3qvg.md
 history:
   - status: open
     sha: ff98b8b99a5efaad9e2e79c79de6c46313eef54e
     by: residual-controller-9
+  - status: planned
+    sha: e32bdd2ad28c897f74a738524190d327ac9f39e7
+    by: implementer-L1.1-fix1
+  - status: in-progress
+    sha: e32bdd2ad28c897f74a738524190d327ac9f39e7
+    by: implementer-L1.1-fix1
+  - status: fixed-unpinned
+    sha: e32bdd2ad28c897f74a738524190d327ac9f39e7
+    by: implementer-L1.1-fix1
 review_round: 1
 caused_by_change: true
 dimension: Q-L-5 (c) applies_to members
