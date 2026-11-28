@@ -26,6 +26,7 @@ from tests import helpers
 from tests.helpers import GitIsolatedTestCase, git, make_repo, minimal_config
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUTER_XDG = "XDG_CONFIG_HOME" in os.environ  # at import, before any setUp (FastPathProbeTest, the PR #50 diagnostic)
 MINIMAL_TEXT = "schema: config/2\nframework_version: 0.0.0\nprofile: strict\n"
 # The second committed file of every fixture, as main's make_repo writes it (14b518a, tests/helpers.py: the line
 # `write_record(tmp, ".strict-delivery/context.yml", {"schema": "context/1"})  # the gate_context producer makes this file
@@ -3111,6 +3112,54 @@ class SurvivorTest(Base):
                          ({0: ("ok", targets[0]), 1: ("ok", targets[1])}, 1, 1))
         want = facts(slow_build(self.fresh("slow")))
         self.assertEqual([facts(t) for t in targets], [want, want])
+
+
+class FastPathProbeTest(Base):
+    """Diagnostic for PR #50 (F-20261128-7i99, F-20261128-w5wd; to be dropped or kept in CI2b): writes one line to
+    stderr, shown in each CI job log, saying whether ``make_repo``'s fast path is taken in that cell and, if not, which
+    of ``_fast_path_ok``'s conditions refuses it. ``taken`` comes from behaviour: two ``make_repo`` calls on fresh empty
+    sandboxed directories under one config, taken when ``_TEMPLATES`` grew by exactly one (it stays empty on the slow
+    path). The other fields are the conditions, evaluated in this test's own environment; ``outer_xdg`` is the
+    environment at import. It never fails on the verdict, only when the line is malformed or ``taken`` disagrees
+    with the conditions (a real defect)."""
+    LINE = re.compile(r"CI2-FASTPATH platform=\S+ python=\d+\.\d+ taken=(True|False) outer_xdg=(set|unset) "
+                      r"isolated_env=(True|False) shaping=\S+ path_relative=\[.*\] user_files_absent=(True|False) "
+                      r"home_files=\S+ same_dev=(True|False)")
+
+    def test_print_fast_path_verdict(self):
+        self.sandbox()
+        root = helpers._template_root()
+        a, b = self.fresh("a"), self.fresh("b")
+        env = os.environ
+        shaping = sorted(k for k in env if k.startswith("GIT_") and (
+            k in helpers._REPO_SHAPING or k.startswith("GIT_CONFIG_KEY_") or k.startswith("GIT_CONFIG_VALUE_")))
+        isolated = all(env.get(k) == v for k, v in helpers._ISOLATED_GIT_ENV.items())
+        relative = [p for p in env.get("PATH", "").split(os.pathsep) if not os.path.isabs(p)]
+        if "PATH" not in env:
+            relative = ["<PATH unset>"]
+        absent = helpers._user_git_files_absent()
+        found = []  # what lstat finds (an error other than FileNotFoundError counts as found, as in the helper)
+        for name in ("ignore", "attributes") if "HOME" in env else ():
+            try:
+                os.lstat(env["HOME"] + "/.config/git/" + name)
+            except FileNotFoundError:
+                continue
+            except OSError:
+                pass
+            found.append(name)
+        same_dev = os.stat(a).st_dev == os.stat(root).st_dev
+        before = len(helpers._TEMPLATES)
+        make_repo(a)
+        make_repo(b)
+        taken = len(helpers._TEMPLATES) - before == 1
+        line = ("CI2-FASTPATH platform=%s python=%d.%d taken=%s outer_xdg=%s isolated_env=%s shaping=%s path_relative=%r "
+                "user_files_absent=%s home_files=%s same_dev=%s" % (
+                    sys.platform, sys.version_info[0], sys.version_info[1], taken, "set" if OUTER_XDG else "unset",
+                    isolated, ",".join(shaping) or "none", relative, absent, ",".join(found) or "none", same_dev))
+        sys.stderr.write("\n" + line + "\n")
+        sys.stderr.flush()
+        self.assertRegex(line, self.LINE)
+        self.assertEqual(taken, isolated and not shaping and not relative and absent and same_dev, line)
 
 
 class _XdgPlain(GitIsolatedTestCase):
