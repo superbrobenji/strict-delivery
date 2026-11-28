@@ -2492,7 +2492,7 @@ class ExactTypeTest(Base):
 class InheritedEnvTest(Base):
     """Rows G1 and G1a (owner Q-HK5-2 (a), 2026-11-26; F-20261128-bd56): F4's inherited environment, pinned by a seeded
     generated-input test over the whole class. The members (``members``): every name of the guard's set, written here by
-    hand (``SHAPING``, an oracle independent of ``helpers._REPO_SHAPING``; ``test_g1a_...`` pins the two equal),
+    hand (``SHAPING``; since CI2b.8 helpers holds no such set, each of them is outside the sandbox: the slow path),
     GIT_CONFIG_KEY_n and GIT_CONFIG_VALUE_n for n = 0 and a generated n >= 1, PATH values (an absolute entry before the
     inherited PATH; F-20261128-n9fa: PATH empty, unset, relative entries only, a relative entry with the K2 code point,
     and a relative entry before the inherited PATH) and HOME values (HOME also unset; F-20261128-fwtc: HOMEs holding a

@@ -1,8 +1,20 @@
 # CI2b.8 mutant table (stream-common :70 as narrowed by the owner on 2026-11-28; Q-RS9-1): per-operand ids on the lines
 # CI2b.8 adds or changes in tests/helpers.py, all risky code (_in_sandbox and _fast_path_ok read the environment and walk
 # paths, fixture_gitconfig writes a path, GitIsolatedTestCase.setUp sets the environment, make_repo and cached_history
-# key their templates); one mutant per distinct message. Refuse-more only (SAFETY, stream-common :65): no id weakens a
-# guard or refusal of tests/helpers.py; each guard's strength is red-on-parent instead (task-CI2b8-impl-report.md).
+# key their templates); one mutant per distinct message. SAFETY (stream-common :65, :74): no id weakens a guard or
+# refusal of tests/helpers.py, and none lets a write leave the sandbox; each guard's strength is red-on-parent instead
+# (task-CI2b8-impl-report.md). Most ids refuse more (the slow path, or a refusal, where the code took the fast path or
+# wrote); nine change a key or the output instead, none of them a guard: the six key ids (ci2b8-make-repo-key-*,
+# ci2b8-ch-key-*: a template or history shared across a config text, key, PATH or umask, still copied only inside a
+# sandbox), ci2b8-gitconfig-target-name (the file written beside home under another name, still O_EXCL | O_NOFOLLOW),
+# ci2b8-gitconfig-mode (0644 for 0600, the same file) and ci2b8-gitconfig-text-newline (one extra newline, the same two
+# keys; it replaces ci2b8-gitconfig-write-empty, below).
+# Refuse-more ids of review fix round 1 (R1, R2): ci2b8-setup-leave-is-not, -range-start and -range-step leave a stale
+# entry on the stack or remove another test's (the next check of that test refuses); ci2b8-names-unsorted refuses
+# every sandbox (setUp sets GIT_CONFIG_NOSYSTEM before GIT_CONFIG_GLOBAL); ci2b8-names-prefix-git refuses a sandbox
+# that holds any name starting GIT without the underscore (GITHUB_* on every CI runner, where the table runs; it can
+# survive in a shell that has none) and never lets an inherited name past setUp's clearing, which is another line.
+# dropped ci2b8-gitconfig-write-empty: weakens a guard: an empty fixture file drops maintenance.auto=false and gc.auto=0, the sandbox's guard against auto-maintenance writes (process learnings B5)
 # Excluded operands (each weakens a guard, a refusal or the sandbox): in GitIsolatedTestCase.setUp the "GIT_" prefix
 # of the clearing loop, its CLEARED_ENV and "XDG_CONFIG_HOME" members, the `pop` call, and the three values set
 # (HOME, "1", the fixture path); in fixture_gitconfig `O_EXCL` and `O_NOFOLLOW` dropped, the `not` of the isabs check,
@@ -11,7 +23,6 @@
 # "XDG_CONFIG_HOME" name and `in` for `not in`, the `or os.listdir(home)` operand, `len(want) + 1` for `len(want)`
 # (accepts a file with trailing bytes), `O_NOFOLLOW` and `O_NONBLOCK` dropped (a link followed, a FIFO opened), the
 # "GIT_" prefix for a longer one (accepts other GIT_ names).
-# dropped ci2b8-names-prefix-git: environment-dependent: the only refuse-more spelling, "GIT" for "GIT_", differs only for a name that starts GIT without the underscore (GITHUB_* on CI, none locally), which git never reads
 # dropped ci2b8-read-plus-two: equivalent: `len(want) + 2` reads the same bytes as `+ 1` for a file of the right text, and a longer file is still unequal
 # dropped ci2b8-open-cloexec: equivalent: no exec runs while the fd is open (subprocess closes inherited fds by default, close_fds=True)
 # dropped ci2b8-gitconfig-cloexec: equivalent: as ci2b8-open-cloexec
@@ -58,13 +69,18 @@ M = {
     "ci2b8-gitconfig-mode": ("tests/helpers.py", "os.O_CLOEXEC, 0o600)", "os.O_CLOEXEC, 0o644)"),
     "ci2b8-gitconfig-target-msg": ("tests/helpers.py", "(\"%s: %s\" % (path, e.strerror))", "(\"%s - %s\" % (path, e.strerror))"),
     "ci2b8-gitconfig-target-class": ("tests/helpers.py", "raise FixtureGitConfigRefused(\"%s: %s\"", "raise ValueError(\"%s: %s\""),
-    "ci2b8-gitconfig-write-empty": ("tests/helpers.py", "fh.write(GITCONFIG_TEXT)", "fh.write(\"\")"),
+    "ci2b8-gitconfig-text-newline": ("tests/helpers.py", "fh.write(GITCONFIG_TEXT)", "fh.write(GITCONFIG_TEXT + \"\\n\")"),
     "ci2b8-gitconfig-text-maintenance": ("tests/helpers.py", "GITCONFIG_TEXT = \"[maintenance]\\n\\tauto = false\\n", "GITCONFIG_TEXT = \"[maintenance]\\n\\tauto = False\\n"),
     "ci2b8-gitconfig-text-gc": ("tests/helpers.py", "[gc]\\n\\tauto = 0\\n\"", "[gc]\\n\\tauto = 00\\n\""),
     "ci2b8-setup-no-record": ("tests/helpers.py", "        _SANDBOX.append(entry)\n", "        pass\n"),
     "ci2b8-setup-ident-swapped": ("tests/helpers.py", "entry = (home, cfg, (st.st_dev, st.st_ino))", "entry = (home, cfg, (st.st_ino, st.st_dev))"),
     "ci2b8-setup-lstat-home": ("tests/helpers.py", "st = os.lstat(cfg)\n        patcher", "st = os.lstat(home)\n        patcher"),
     "ci2b8-setup-leave-keeps": ("tests/helpers.py", "                    del _SANDBOX[i]\n", "                    pass\n"),
+    "ci2b8-setup-leave-is-not": ("tests/helpers.py", "if _SANDBOX[i] is entry:", "if _SANDBOX[i] is not entry:"),
+    "ci2b8-setup-leave-range-start": ("tests/helpers.py", "range(len(_SANDBOX) - 1, -1, -1)", "range(len(_SANDBOX) - 2, -1, -1)"),
+    "ci2b8-setup-leave-range-step": ("tests/helpers.py", "range(len(_SANDBOX) - 1, -1, -1)", "range(len(_SANDBOX) - 1, -1, 1)"),
+    "ci2b8-names-unsorted": ("tests/helpers.py", "if sorted(k for k in env if k.startswith(\"GIT_\")) !=", "if list(k for k in env if k.startswith(\"GIT_\")) !="),
+    "ci2b8-names-prefix-git": ("tests/helpers.py", "if sorted(k for k in env if k.startswith(\"GIT_\")) !=", "if sorted(k for k in env if k.startswith(\"GIT\")) !="),
 }
 KILL = {
     "ci2b8-sandbox-empty-always": ("tests.test_helpers_fixture",),
@@ -106,11 +122,16 @@ KILL = {
     "ci2b8-gitconfig-mode": ("tests.test_helpers_fixture",),
     "ci2b8-gitconfig-target-msg": ("tests.test_helpers_fixture",),
     "ci2b8-gitconfig-target-class": ("tests.test_helpers_fixture",),
-    "ci2b8-gitconfig-write-empty": ("tests.test_helpers_fixture",),
+    "ci2b8-gitconfig-text-newline": ("tests.test_helpers_fixture",),
     "ci2b8-gitconfig-text-maintenance": ("tests.test_helpers_fixture",),
     "ci2b8-gitconfig-text-gc": ("tests.test_helpers_fixture",),
     "ci2b8-setup-no-record": ("tests.test_helpers_fixture",),
     "ci2b8-setup-ident-swapped": ("tests.test_helpers_fixture",),
     "ci2b8-setup-lstat-home": ("tests.test_helpers_fixture",),
     "ci2b8-setup-leave-keeps": ("tests.test_helpers_fixture",),
+    "ci2b8-setup-leave-is-not": ("tests.test_helpers_fixture",),
+    "ci2b8-setup-leave-range-start": ("tests.test_helpers_fixture",),
+    "ci2b8-setup-leave-range-step": ("tests.test_helpers_fixture",),
+    "ci2b8-names-unsorted": ("tests.test_helpers_fixture",),
+    "ci2b8-names-prefix-git": ("tests.test_helpers_fixture",),
 }
