@@ -3475,7 +3475,7 @@ class MemberOracleTest(Base):
         for key, label in LISTED_TESTS.items():
             with self.subTest(key):
                 self.assertRegex(label, r"^(M\d+|N-(env|own-mtime|plain-dir|tree-without-git|exists|state-file"
-                                        r"|writes-index|name-match))$")
+                                        r"|writes-index))$")
         self.assertEqual(sorted({int(v[1:]) for v in LISTED_TESTS.values() if v.startswith("M")}), list(range(1, 24)))
 
     def test_oracle_closure_has_teeth_for_every_branch(self):
@@ -3512,6 +3512,36 @@ class MemberOracleTest(Base):
             "test_module_calls_module", "test_module_calls_method", "T.test_same_class", "T.test_module_level_helper",
             "T.test_two_links", "T.test_cycle")}
         self.assertEqual(got, want)
+
+    def test_oracle_nested_names_resolve_per_enclosing_function(self):
+        """F-20261128-m9d8 (row O1): a nested function is reached only from inside the function that defines it, so a
+        nested ``setup`` in one test never makes another test's own ``setup(...)`` (or a test with none) reach it;
+        a nested function still reaches its sibling, a module-level helper and a method of its class."""
+        body = (
+            "def mod_helper():\n    return 'st_mtime'\n"
+            "def test_mod_own_nested():\n    def h():\n        return 'st_mtime'\n    h()\n"
+            "def test_mod_other_nested():\n    h()\n"
+            "class T:\n"
+            "    def meth(self):\n        return 'st_mtime'\n"
+            "    def test_a_own_nested(self):\n        def setup():\n            return 'st_mtime'\n        setup()\n"
+            "    def test_b_own_quiet_nested(self):\n        def setup():\n            return 0\n        setup()\n"
+            "    def test_c_no_nested_of_its_own(self):\n        setup()\n"
+            "    def test_d_nested_reaches_its_sibling(self):\n        def inner():\n            return helper2()\n"
+            "        def helper2():\n            return 'st_mtime'\n        inner()\n"
+            "    def test_e_nested_reaches_module_helper(self):\n        def outer():\n            mod_helper()\n"
+            "        outer()\n"
+            "    def test_f_nested_reaches_method(self):\n        def via():\n            self.meth()\n        via()\n"
+            "    def test_g_calls_another_tests_nested(self):\n        helper2()\n        inner()\n"
+            "class U:\n"
+            "    def test_u_other_class_same_nested_name(self):\n        def setup():\n            return 0\n"
+            "        setup()\n"
+        )
+        with tempfile.TemporaryDirectory(dir=self.tmp) as d:
+            self.write(d, "test_nested.py", body.encode())
+            got = set(oracle_tests(d))
+        self.assertEqual(got, {"test_nested.py::" + n for n in (
+            "test_mod_own_nested", "T.test_a_own_nested", "T.test_d_nested_reaches_its_sibling",
+            "T.test_e_nested_reaches_module_helper", "T.test_f_nested_reaches_method")})
 
     def test_member_list_has_teeth(self):  # a new test that names a pattern is found, in a new file or a listed one
         for pattern in ORACLE_PATTERNS:
@@ -3556,7 +3586,8 @@ def dirty(root):
 def oracle_tests(tests_dir):
     """``{"file::Class.test": patterns}``: every test function of every ``test_*.py`` under ``tests_dir`` (this file
     excepted) whose own source, or the source of any function of the same file it calls by name (transitively, helpers
-    of its class or of the module), names an oracle pattern (an mtime, ``.git/index``, ``GIT_OPTIONAL_LOCKS``, a
+    of its class or of the module; a nested function only from inside the function that defines it, so a nested name
+    another test shares is never reached), names an oracle pattern (an mtime, ``.git/index``, ``GIT_OPTIONAL_LOCKS``, a
     "writes nothing" test) or, in a file importing ``tests.drift_fx``, calls its ``snapshot`` (a hash of ``.git``)."""
     out = {}
     for name in sorted(os.listdir(tests_dir)):
@@ -3567,19 +3598,19 @@ def oracle_tests(tests_dir):
         lines = text.split("\n")
         defs = []
 
-        def walk(node, prefix, cls):
+        def walk(node, prefix, cls, fn):  # fn: the qualified name of the nearest enclosing function, or None
             for ch in ast.iter_child_nodes(node):
                 if isinstance(ch, ast.ClassDef):
-                    walk(ch, prefix + ch.name + ".", ch.name)
+                    walk(ch, prefix + ch.name + ".", ch.name, fn)
                 elif isinstance(ch, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                    defs.append((prefix + ch.name, cls, ch))
-                    walk(ch, prefix + ch.name + ".", cls)
-        walk(ast.parse(text), "", None)
+                    defs.append((prefix + ch.name, cls, ch, fn))
+                    walk(ch, prefix + ch.name + ".", cls, prefix + ch.name)
+        walk(ast.parse(text), "", None, None)
         by_simple = {}
-        for q, c, n in defs:
-            by_simple.setdefault(n.name, []).append((q, c))
+        for q, c, n, f in defs:
+            by_simple.setdefault(n.name, []).append((q, c, f))
         direct, calls = {}, {}
-        for q, c, n in defs:
+        for q, c, n, f in defs:
             seg = "\n".join(lines[n.lineno - 1:n.end_lineno])
             direct[q] = [p for p in ORACLE_PATTERNS if p in seg]
             calls[q] = set()
@@ -3588,7 +3619,7 @@ def oracle_tests(tests_dir):
                     calls[q].add(getattr(sub.func, "attr", getattr(sub.func, "id", "")))
             if "snapshot" in calls[q] and "tests.drift_fx" in text:
                 direct[q].append("drift_fx.snapshot")
-        for q, c, n in defs:
+        for q, c, n, f in defs:
             if not n.name.startswith("test"):
                 continue
             seen, todo, hit = set(), [q], set()
@@ -3598,8 +3629,9 @@ def oracle_tests(tests_dir):
                     continue
                 seen.add(cur)
                 hit.update(direct[cur])
-                for called in calls[cur]:
-                    todo.extend(q2 for q2, c2 in by_simple.get(called, []) if c2 == c or c2 is None or c is None)
+                for called in calls[cur]:  # F-20261128-m9d8: a nested function only from inside its enclosing function
+                    todo.extend(q2 for q2, c2, f2 in by_simple.get(called, []) if (c2 == c or c2 is None or c is None)
+                                and (f2 is None or cur == f2 or cur.startswith(f2 + ".")))
             if hit:
                 out[name + "::" + q] = sorted(hit)
     return out
@@ -3616,9 +3648,7 @@ def unlisted_oracle_tests(tests_dir):
 # N-state-file: compares the bytes, mtime and directory listing of a hook state file in the test's data directory (its
 # snap() never reads ``.git``), so a probe's rewrite of the repository's index cannot change what it compares;
 # N-writes-index: sets ``GIT_OPTIONAL_LOCKS=1`` (test_githooks ``fsmon_prime``) so that a setup ``git status`` writes
-# ``.git/index`` on purpose, and compares no index bytes or mtimes across a probe; N-name-match: reaches a pattern only
-# because ``oracle_tests`` matches a nested function by its simple name (the test's own nested ``setup`` shares the
-# name of the one in test_pre_push_refuses_fsmonitor_hidden_change), and calls no oracle pattern itself.
+# ``.git/index`` on purpose, and compares no index bytes or mtimes across a probe.
 LISTED_TESTS = {
     "test_gate_index.py::Writes.test_gate_writes_nothing": "M1",
     "test_hook_entry.py::PostReadTest.test_post_read_writes_nothing": "M2",
@@ -3678,9 +3708,6 @@ LISTED_TESTS = {
     "test_githooks.py::FlaggedPathsTest.test_flagged_paths_ignore_fsmonitor": "N-writes-index",
     "test_githooks.py::PrePushTest.test_pre_push_refuses_fsmonitor_hidden_change": "N-writes-index",
     "test_githooks.py::UnstagedPathsTest.test_unstaged_paths_ignore_fsmonitor": "N-writes-index",
-    "test_githooks.py::PrePushTest.test_pre_push_refuses_dirty_tree_or_other_sha": "N-name-match",
-    "test_githooks.py::PrePushTest.test_pre_push_refuses_flagged_file": "N-name-match",
-    "test_githooks.py::PrePushTest.test_pre_push_staged_submodule_ignore_config": "N-name-match",
     "test_gitinfo.py::DirtyPaths.test_dirty_paths_call_form": "N-env",
     "test_gitinfo.py::DirtyPaths.test_dirty_paths_inherits_git_index_file": "N-env",
     "test_gitinfo.py::EnvAndFlagsTest.test_repository_env_names_cleared": "N-env",
