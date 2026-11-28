@@ -2422,6 +2422,20 @@ class ExactTypeTest(Base):
             with self.subTest(build=type(bad).__name__):
                 self.refused(helpers.cached_history, "cached_history: build must be callable", "k", d, bad)
 
+    def test_e3_cached_history_build_message_names_the_type(self):  # E3 (F-20261128-7i99: ci2-ch-build-msg-actual)
+        """The refusal of a non-callable ``build`` names its type, never its repr; each value's repr differs from its
+        type name. Texts by hand."""
+        d = os.path.join(self.tmp, "bad")
+        os.mkdir(d)
+        for bad, text in ((None, "NoneType"), ("build", "str"), (3, "int"), ([1], "list")):
+            with self.subTest(build=text):
+                want = "cached_history: build must be callable, not " + text
+                self.refused(helpers.cached_history, want, "k", d, bad)
+                with self.assertRaises(TypeError) as cm:
+                    helpers.cached_history("k", d, bad)
+                self.assertEqual(str(cm.exception), want)
+        self.assertEqual(os.listdir(d), [])
+
     def test_e3_cached_history_key(self):
         n = 0
         for good in ("k", 3, 0, None, ("a", 1, (None, "x")), (), 10 ** 4300, 10 ** 4300 - 1):  # K1: ints of 4301, 4300 digits
@@ -2931,6 +2945,172 @@ class UserGitFilesTest(Base):
                     make_repo(a)
                 self.assertGreater(copied.call_count, 0)
                 self.assertEqual(facts(a), facts(slow_build(self.fresh("slow-" + label.replace(" ", "-")))))
+
+
+class SurvivorTest(Base):
+    """F-20261128-7i99: the CI2.py ids that SURVIVED on CI, each killed here through ``make_repo`` or ``cached_history``
+    with its expected value written by hand from its table row (F2, F3, F6, F7, F11, G1, H5, H7). Every path lies in
+    this test's own sandbox (row S1). ``git_inits`` counts the builds: the slow path is ``git init`` plus the commit."""
+
+    def counting(self):
+        calls = []
+
+        def build(root):
+            calls.append(root)
+            return history_build(root)
+        return calls, build
+
+    def test_f2_f11_the_git_environment_key_is_its_sorted_names_with_values(self):
+        """Rows F2, F11 (ci2-make-repo-key-git-unsorted, -values-dropped, ci2-ch-key-git-unsorted, -values-dropped): one
+        GIT_* environment set in either order is one key; another value of one name is another key. Builds by hand:
+        1, then 0 (the same names and values in the other order), then 1 (GIT_CI2_A changed), for both helpers."""
+        self.sandbox()
+        calls, build = self.counting()
+        steps = (("A then B", (("GIT_CI2_A", "1"), ("GIT_CI2_B", "1"))),
+                 ("B then A", (("GIT_CI2_B", "1"), ("GIT_CI2_A", "1"))),
+                 ("A changed", (("GIT_CI2_B", "1"), ("GIT_CI2_A", "2"))))
+        got = []
+        for i, (label, pairs) in enumerate(steps):
+            with mock.patch.dict(os.environ):
+                for name, value in pairs:
+                    os.environ.pop(name, None)
+                for name, value in pairs:
+                    os.environ[name] = value
+                self.assertEqual([k for k in os.environ if k.startswith("GIT_CI2_")], [n for n, _ in pairs], label)
+                before = len(calls)
+                with mock.patch.object(helpers.subprocess, "run", wraps=subprocess.run) as run:
+                    a = make_repo(self.fresh("r%d" % i))
+                got.append((label, len(git_inits(run)), None))
+                helpers.cached_history("k-env", self.fresh("h%d" % i), build)
+                got[-1] = (label, got[-1][1], len(calls) - before)
+                self.assertEqual(facts(a), facts(slow_build(self.fresh("s%d" % i))), label)
+        self.assertEqual(got, [("A then B", 1, 1), ("B then A", 0, 0), ("A changed", 1, 1)])
+
+    def test_f3_the_slow_path_commits_the_callers_config(self):  # F3 (ci2-make-repo-slow-config)
+        other = {"schema": "config/2", "framework_version": "1.2.3", "profile": "light"}
+        text = "schema: config/2\nframework_version: 1.2.3\nprofile: light\n"  # by hand
+        a, b = self.fresh("a"), self.fresh("b")
+        for d in (a, b):
+            self.write(d, "keep.txt", b"k\n")
+        with self.no_copy():
+            make_repo(a, other)
+        self.assertEqual(facts(a), facts(slow_build(b, text)))
+        with open(os.path.join(a, ".strict-delivery", "config.yml"), "rb") as fh:
+            self.assertEqual(fh.read(), text.encode())
+
+    def test_g1_an_oserror_of_the_probes_ends_as_the_slow_path(self):  # G1 (ci2-fast-path-oserror-class)
+        """An empty tmp this process cannot list: ``os.listdir`` raises PermissionError inside the fast path's probes.
+        Fast and slow end the same: ``make_repo`` fails as a raw-git build there fails (git cannot enter it), and
+        ``cached_history`` runs the build on ``dest`` itself."""
+        self.sandbox()
+        a, b, h = self.fresh("a"), self.fresh("b"), self.fresh("h")
+        for d in (a, b, h):
+            os.chmod(d, 0)
+            self.addCleanup(os.chmod, d, 0o700)
+        try:
+            os.listdir(a)
+        except PermissionError:
+            pass
+        else:
+            self.skipTest("this process lists a mode 0 directory (root): no OSError to probe")
+        got = InheritedEnvTest.outcome(lambda: make_repo(a))
+        self.assertEqual(got, InheritedEnvTest.outcome(lambda: slow_build(b)))
+        self.assertEqual(got, ("err", AssertionError))  # rawok's and helpers.git's failure type
+        built = []
+        self.assertEqual(helpers.cached_history("k-g1", h, lambda root: built.append(root) or {"x": 1}), (h, {"x": 1}))
+        self.assertEqual(built, [h])
+
+    def test_h5_a_sibling_sharing_a_roots_name_is_not_an_overlap(self):  # H5 (ci2-overlaps-below-prefix)
+        """Pair-matrix relation "sibling whose name has the root's name as a prefix", exact and case-folded, for both
+        roots and both guards: accepted (not equal, not below, not above), each result equal to a direct build."""
+        self.sandbox()
+        make_repo(self.fresh("warm"))
+        helpers.cached_history("k-warm", self.fresh("warm2"), lambda root: {})
+        roots = {"template": helpers._TEMPLATE_ROOT[0], "history": helpers._HISTORY_ROOT[0]}
+        want = facts(slow_build(self.fresh("slow")))
+        for rname in sorted(roots):
+            root = roots[rname]
+            for guard in ("make_repo", "cached_history"):
+                for spelling in ("exact", "folded"):
+                    name = os.path.basename(root) + "-" + guard + "-" + spelling  # apart on a case-insensitive system
+                    path = os.path.join(os.path.dirname(root), name if spelling == "exact" else name.upper())
+                    with self.subTest(root=rname, guard=guard, spelling=spelling):
+                        self.assertTrue(path.casefold().startswith(root.casefold()), path)
+                        os.mkdir(self.inside(path))
+                        if guard == "make_repo":
+                            self.assertEqual(facts(make_repo(self.inside(path))), want)
+                        else:
+                            calls, build = self.counting()
+                            self.assertEqual(helpers.cached_history(("sib", rname, spelling), self.inside(path), build)[0],
+                                             path)
+                            self.assertEqual(len(calls), 1)
+                            self.assertEqual(rawok(path, "rev-list", "--count", "HEAD"), "3")
+
+    def test_f7_h7_a_tempdir_reached_through_a_link_keeps_the_real_roots(self):  # ci2-private-root-realpath-dropped
+        """Rows F6, F7, H7: the private roots are real paths, made once. ``tempfile.tempdir`` is a link inside this
+        test's sandbox; after the roots are made the link is pointed at another empty directory. Expected by hand:
+        the second ``make_repo`` copies the first template (one ``git init`` in all), the second ``cached_history``
+        copies the first history (one build), and the exit functions remove both roots from the first directory,
+        leaving both directories empty."""
+        self.sandbox()
+        first, other = self.fresh("tmp-a"), self.fresh("tmp-b")
+        link, swap = os.path.join(self.tmp, "tmp-link"), os.path.join(self.tmp, "tmp-swap")
+        os.symlink(first, link)
+        os.symlink(other, swap)
+        exits = []
+        calls, build = self.counting()
+        with mock.patch.object(tempfile, "tempdir", link), \
+                mock.patch.object(helpers, "atexit", types.SimpleNamespace(register=exits.append)), \
+                mock.patch.object(helpers.subprocess, "run", wraps=subprocess.run) as run:
+            make_repo(self.fresh("r1"))
+            helpers.cached_history("k-link", self.fresh("h1"), build)
+            os.replace(swap, link)  # the link now points at the other directory
+            second = make_repo(self.fresh("r2"))
+            dest, _ = helpers.cached_history("k-link", self.fresh("h2"), build)
+        self.assertEqual((len(git_inits(run)), len(calls)), (1, 1))
+        self.assertEqual(facts(second), facts(slow_build(self.fresh("slow"))))
+        self.assertEqual(rawok(dest, "rev-list", "--count", "HEAD"), "3")
+        self.assertEqual(len(exits), 2)
+        for fn in exits:
+            fn()
+        self.assertEqual((os.listdir(first), os.listdir(other)), ([], []))
+
+    def test_f6_two_threads_making_the_first_repository_of_one_key_build_it_once(self):  # F6 (ci2-template-lock-null)
+        """Two threads call ``make_repo`` at once for the first repository of one key. The first ``git init`` waits up
+        to three seconds for a second one; expected by hand: one ``git init`` (the template), both results equal to a
+        raw-git build, one template."""
+        self.sandbox()
+        targets = [self.fresh("t0"), self.fresh("t1")]
+        real_run, second, inits, lock = subprocess.run, threading.Event(), [], threading.Lock()
+
+        def run(argv, *a, **k):
+            if argv[:2] == ["git", "-C"] and argv[3:4] == ["init"]:
+                with lock:
+                    inits.append(argv[2])
+                    n = len(inits)
+                if n == 1:
+                    second.wait(3)
+                else:
+                    second.set()
+            return real_run(argv, *a, **k)
+        gate, results = threading.Barrier(2), {}
+
+        def work(i):
+            gate.wait(10)
+            try:
+                results[i] = ("ok", make_repo(self.inside(targets[i])))
+            except Exception as e:  # noqa: BLE001 -- reported below
+                results[i] = ("err", repr(e))
+        with mock.patch.object(helpers.subprocess, "run", side_effect=run):
+            threads = [threading.Thread(target=work, args=(i,)) for i in (0, 1)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join(120)
+        self.assertEqual((results, len(inits), len(helpers._TEMPLATES)),
+                         ({0: ("ok", targets[0]), 1: ("ok", targets[1])}, 1, 1))
+        want = facts(slow_build(self.fresh("slow")))
+        self.assertEqual([facts(t) for t in targets], [want, want])
 
 
 class _XdgPlain(GitIsolatedTestCase):

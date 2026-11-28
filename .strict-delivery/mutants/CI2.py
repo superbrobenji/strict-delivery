@@ -17,7 +17,12 @@
 # `home + rel` (for `rel`), `lstat` (for `stat`: a dangling link would read absent), the `return False` of the present
 # branch and of the error branch (for `continue`), and `_USER_GIT_FILES[:1]` in the loop. F-20261128-2srf's line in
 # _key_ok: `bool` put back in the type set (it would accept a refused key).
+# Excluded operands, F-20261128-w5wd's line in GitIsolatedTestCase.setUp: the `os.environ.pop("XDG_CONFIG_HOME", None)`
+# call removed and the "XDG_CONFIG_HOME" name misspelled (each lets an inherited XDG_CONFIG_HOME into every test, so
+# git reads per-user files outside the private HOME and both fast paths are refused: weakens the isolation; no
+# mutant; its strength is red-on-parent, XdgIsolationTest on 022ed41).
 # dropped ci2-ch-dest-fn: same message as ci2-ch-dest-name (owner 2026-11-28: one mutant per distinct message in a risky function)
+# dropped ci2-ch-mkdtemp-prefix: equivalent: no code reads a history directory's name (cached_history reaches it only through the path _HISTORIES holds, by os.listdir and os.path.join), and mkdtemp makes a fresh name whatever the prefix inside the private history root, which holds nothing else
 # dropped ci2-exact-msg-actual-type: _exact is not risky code: one hand-picked mutant for its one condition (ci2-exact-raises-valueerror)
 # dropped ci2-exact-msg-expected-type: _exact is not risky code: one hand-picked mutant for its one condition (ci2-exact-raises-valueerror)
 # dropped ci2-exact-msg-fn-dropped: _exact is not risky code: one hand-picked mutant for its one condition (ci2-exact-raises-valueerror)
@@ -70,7 +75,6 @@ M = {
     "ci2-ch-key-raise-class": ("tests/helpers.py", "raise TypeError(\"cached_history: key must be built", "raise ValueError(\"cached_history: key must be built"),
     "ci2-ch-key-umask-dropped": ("tests/helpers.py", "full = (key, os.environ.get(\"PATH\", \"\"), _umask(),\n", "full = (key, os.environ.get(\"PATH\", \"\"),\n"),
     "ci2-ch-mkdtemp-dir": ("tests/helpers.py", "tempfile.mkdtemp(prefix=\"h\", dir=_private_root(_HISTORY_ROOT, \"sd-fixture-history-\"))", "tempfile.mkdtemp(prefix=\"h\")"),
-    "ci2-ch-mkdtemp-prefix": ("tests/helpers.py", "tempfile.mkdtemp(prefix=\"h\", dir=", "tempfile.mkdtemp(prefix=\"x\", dir="),
     "ci2-ch-overlap-always": ("tests/helpers.py", "        if _overlaps(real, rroot):\n", "        if True:\n"),
     "ci2-ch-overlap-raise-class": ("tests/helpers.py", "raise ValueError(\"cached_history: %s overlaps", "raise RuntimeError(\"cached_history: %s overlaps"),
     "ci2-ch-slow-facts": ("tests/helpers.py", "        return dest, build(dest)\n", "        return dest, None\n"),
@@ -174,7 +178,6 @@ KILL = {
     "ci2-ch-key-raise-class": ("tests.test_helpers_fixture",),
     "ci2-ch-key-umask-dropped": ("tests.test_helpers_fixture",),
     "ci2-ch-mkdtemp-dir": ("tests.test_helpers_fixture",),
-    "ci2-ch-mkdtemp-prefix": ("tests.test_helpers_fixture",),
     "ci2-ch-overlap-always": ("tests.test_helpers_fixture",),
     "ci2-ch-overlap-raise-class": ("tests.test_helpers_fixture",),
     "ci2-ch-slow-facts": ("tests.test_helpers_fixture",),
