@@ -1890,7 +1890,59 @@ def o_names_after_git(text, aliases):
     return out
 
 
-def o_effective(text, aliases):   # decision Q2: words with a git token; alias names after it, chains, `!` adds three
+O_SEPARATORS = (";", ";;", "&&", "||", "|", "|&", "&", "(", ")", "\n")   # the scanner's command boundaries (its ops)
+O_NEST_DEPTH = 4   # Q-HK6-1 (a), controller decision D2: the outer text is depth 0, a text at depth 4 holds no further one
+
+
+def o_operands(text):
+    """Q-HK6-1 (a), controller decision D1 (R4-1): the nested texts one level below ``text``, read from its quote-removed
+    words, one simple command at a time (cut at the scanner's operators that end a command): every word after the first
+    single-dash option word holding ``c`` (``-c``, ``-ec``, ``-c`` after other options; not ``--x``); every word after a
+    single-dash option word holding ``S`` (``env -S``) and the rest of that word after the ``S``; every word after a
+    ``--`` word whose name is a prefix of ``split-string`` and its ``=`` value; the space-joined words after ``eval``.
+    The first of these in a command takes the rest of the command."""
+    out, cmd = [], []
+    for w in list(o_scan(text).words) + [";"]:
+        if w not in O_SEPARATORS:
+            cmd.append(w)
+            continue
+        for i, x in enumerate(cmd):
+            name = x[2:].split("=", 1)[0]
+            if x == "eval":
+                out.append(" ".join(cmd[i + 1:]))
+            elif x[:1] == "-" and x[1:2] != "-" and ("c" in x or "S" in x):
+                out += ([x[x.index("S") + 1:]] if "S" in x else []) + cmd[i + 1:]
+            elif x[:2] == "--" and name and "split-string".startswith(name):
+                out += [x.split("=", 1)[1] if "=" in x else ""] + cmd[i + 1:]
+            else:
+                continue
+            break
+        cmd = []
+    return out
+
+
+def o_texts(text):
+    """D1 and D2: ``text`` and its nested texts down to depth ``O_NEST_DEPTH``; and whether one more level exists."""
+    texts, level = [], [text]
+    for _depth in range(O_NEST_DEPTH + 1):
+        texts += level
+        level = [n for t in level for n in o_operands(t)]
+    return texts, bool(level)
+
+
+def o_indicated_deep(text, aliases):   # Q-HK6-1 (a): each nested text with its own two views; past the bound refused (D2)
+    texts, deeper = o_texts(text)
+    return deeper or any(o_indicated(t, aliases) for t in texts)
+
+
+def o_effective(text, aliases):   # controller decision N7 (Q-HK6-1 (a)): every nested text of D1 and D2 adds its words
+    found = set()
+    for t in o_texts(text)[0]:
+        found |= o_effective_one(t, aliases)
+    return found
+
+
+def o_effective_one(text, aliases):   # decision Q2: words with a git token; alias names after it, chains, `!` adds three
     found = set()
     for v in o_views(text):
         toks = o_tokens(v)
@@ -1967,7 +2019,7 @@ def o_rule_a(text, aliases, sub=None):
         if any(o_has_commit(t) for t in texts):
             return []
         reason = O_NOT_GIT
-    if not any(o_indicated(t, aliases) for t in texts):
+    if not any(o_indicated_deep(t, aliases) for t in texts):   # R4-1 (Q-HK6-1 (a)): the nested texts too (D5)
         return []
     return ([O_CLINE] if any(o_c_after_git(t) for t in texts) else []) + [O_WLINE % reason]
 
@@ -2139,7 +2191,7 @@ def o1_class(text, dname, want):
         return "one plain git command"
     if want:
         return "refused with -c" if len(want) == 2 else "refused"
-    return "commit text" if o_indicated(text, G1_ALIASES) else "no git token or no indicator"
+    return "commit text" if o_indicated_deep(text, G1_ALIASES) else "no git token or no indicator"
 
 
 def g1_case(rng):
@@ -3057,6 +3109,288 @@ class ExactTypesHandleTest(Repo):
                 self.assertEqual(pre_bash.handle(self.ctx(d, bad)), hookio.Outcome(deny=[_INPUT_LINE]))
         for command in ("echo " + _DIGITS, "echo " + _NEW_CP):
             self.assertEqual(pre_bash.handle(self.ctx(d, command)), hookio.Outcome(), command[:8])
+
+
+# Task 3b.2 R4-1 (Q-HK6-1 (a)): nested shell -c operands
+# F-20261128-pqc4. Owner answer Q-HK6-1 (a): "RULE-A judges each `-c` operand recursively, so a git write inside it is
+# refused as in plain text; nothing allowed today becomes allowed." Controller decisions D1-D6 and N7 (hooks stream
+# controller 9). Expected lines are written by hand from the input-domain table rows N1-N10 and the draft's section 0 line;
+# G6 also compares each case with the G-ORACLE (``o_rule_a``, whose D1 reading is ``o_operands``).
+R41_SEED = 20261128
+R41_ALIASES = {"zz": "log"}
+R41_W = RA_LINE % RA_NOT_GIT
+# N1: the program words before the option (26 members)
+R41_PROGRAMS = ("bash", "sh", "zsh", "dash", "ksh", "mksh", "ash", "fish", "csh", "tcsh", "busybox sh", "/bin/bash",
+                "/usr/bin/sh", "env bash", "env A=1 bash", "exec bash", "command bash", "nohup bash", "xargs bash",
+                "sudo bash", '"$SHELL"', "su", "script", "flock F", "python3", "git")
+R41_OPTIONS = ("-c", "-ec", "-xc", "-lc", "-ce", "-ic", "-x -c", "-o pipefail -c", "-c -e", "-- -c")   # N2, identified
+R41_C_TOKEN = ("-c", "-x -c", "-o pipefail -c", "-c -e", "-- -c")   # the N2 forms holding a whole `-c` token (ruling N1)
+R41_LONG = "--command"   # N2: a long option is not identified
+R41_WORDS = RA_INDICATORS   # N3: the 13 GIT_WRITES, branch, checkout, switch, fetch, the alias name zz
+R41_SPLITS = (None, '""', "''", "\\")   # N3: unsplit, and the three split forms
+R41_QUOTES = ("single", "double", "ansi", "unquoted", "args")   # N4
+R41_OUTER = ("", "; ls")   # the outer text plain, or not plain (operator ;)
+R41_NEG = ("git status", "git log", "ls", 'echo p""ush', "echo git")   # N6: nested texts with no git write
+R41_REASON = {"exec bash": "reserved word", "command bash": "reserved word", '"$SHELL"': "command word"}
+R41_UNQUOTED = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-./=")
+
+
+def r41_split(word, split, k):   # N3: the split form at inner position k (1 .. len - 1)
+    return word if split is None else word[:k] + split + word[k:]
+
+
+def r41_render(text, quote):
+    """N4: one outer word whose quote removal is exactly ``text`` (``ansi`` gives ``$`` + text: the scanner keeps the
+    ``$``, the real shell drops it; used only for a text with no quote or backslash)."""
+    if quote in ("single", "args"):
+        out = "'%s'" % text.replace("'", "'\\''")
+        return out + " arg0 x" if quote == "args" else out
+    if quote == "double":
+        return '"%s"' % "".join("\\" + ch if ch in '\\"$`' else ch for ch in text)
+    if quote == "ansi":
+        return "$'%s'" % text
+    return "".join(ch if ch in R41_UNQUOTED else "\\" + ch for ch in text)
+
+
+def r41_nest(text, depth):   # N5: ``text`` at depth ``depth`` (each level one `bash -c '...'`)
+    for _ in range(depth):
+        text = "bash -c " + r41_render(text, "single")
+    return text
+
+
+def r41_want(prog, opt, word, quote, outer, positive):
+    """The expected lines by construction (rows N1-N6, draft section 0): a positive nested text (a git token and an
+    INDICATOR after the split) under an identified option is refused with the RULE-A line of the outer text; a commit
+    keeps its own line (N7, ``[]`` here); one plain git command is not RULE-A's (section 0 "Unchanged")."""
+    if not positive or opt == R41_LONG or word == "commit":
+        return []
+    reason = R41_REASON.get(prog) or ("expansion" if quote == "ansi" else None) or ("operator ;" if outer else None)
+    if reason is None and prog == "git":
+        return []
+    c_line = [RA_C_LINE] if prog == "git" and opt in R41_C_TOKEN else []
+    return c_line + [RA_LINE % (reason or RA_NOT_GIT)]
+
+
+def r41_case(rng):
+    prog, opt, outer = rng.choice(R41_PROGRAMS), rng.choice(R41_OPTIONS + (R41_LONG,)), rng.choice(R41_OUTER)
+    quote, split = rng.choice(R41_QUOTES), rng.choice(R41_SPLITS)
+    if opt == R41_LONG and prog == "git":
+        prog = "bash"   # `git --command` with an unsplit indicator is refused by the outer views today (no nested case)
+    if opt == R41_LONG and split is None:
+        split = '""'   # an unsplit text under `--command` is refused by the outer views today: not the long-option case
+    if rng.random() < 0.25:   # the N6 negative half
+        nested, word, positive = rng.choice(R41_NEG), None, False
+    else:
+        word, part = rng.choice(R41_WORDS), rng.choice(("git", "indicator"))
+        k = rng.randrange(1, len(word if part == "indicator" else "git"))
+        g = r41_split("git", split, k) if part == "git" else "git"
+        nested, positive = g + " " + (r41_split(word, split, k) if part == "indicator" else word), True
+    if quote == "ansi" and any(ch in nested for ch in "'\\"):
+        quote = "single"   # N4 `$'...'` holds no quote or backslash here (the ANSI-C escapes: Unrelated findings)
+    text = "%s %s %s%s" % (prog, opt, r41_render(nested, quote), outer)
+    return (prog, opt, nested, quote, outer), text, r41_want(prog, opt, word, quote, outer, positive)
+
+
+class R41NestedOperandTest(unittest.TestCase):
+    """R4-1, L tier (``write_text_refusals`` and ``effective_words``): rows N1-N10, V1. G6: seed 20261128."""
+
+    def check(self, text, want, aliases=R41_ALIASES):
+        for key in ("session", "a1"):   # every actor: RULE-A does not read the caller
+            with self.subTest(text=text, key=key):
+                self.assertEqual(bp.write_text_refusals(text, dict(aliases), key), want)
+
+    def test_N3_record_anchors(self):   # F-20261128-pqc4's four reproducers
+        for text in ("bash -c 'git p\"\"ush'", "bash -c 'gi\"\"t push'", 'sh -c "git p\\ush"', "bash -c 'g\\it reset --hard'"):
+            self.check(text, [R41_W])
+
+    def test_N1_every_program_word(self):   # one anchor per member, `-c`, the split push; plain and not plain
+        for prog in R41_PROGRAMS:
+            for outer in R41_OUTER:
+                text = "%s -c 'git p\"\"ush'%s" % (prog, outer)
+                self.check(text, r41_want(prog, "-c", "push", "single", outer, True))
+        self.check("git -c 'git p\"\"ush'", [])   # one plain git command: judged as today (its -c line is the hook's)
+
+    def test_N2_every_option_form(self):
+        for opt in R41_OPTIONS:
+            self.check("bash %s 'git p\"\"ush'" % opt, [R41_W])
+            self.check("git %s 'git p\"\"ush'; ls" % opt,
+                       ([RA_C_LINE] if opt in R41_C_TOKEN else []) + [RA_LINE % "operator ;"])
+        self.check("bash --command 'git p\"\"ush'", [])   # not identified: today's verdict
+        self.check("bash -c -o pipefail 'git p\"\"ush'", [R41_W])   # every word after the option (D1 reading, logged)
+
+    def test_N3_every_indicator_split_and_position(self):   # exhaustive over N3 (the git token and each indicator)
+        n = 0
+        for word in R41_WORDS:
+            for split in R41_SPLITS[1:]:
+                for k in range(1, len(word)):
+                    want = [] if word == "commit" else [R41_W]
+                    self.check("bash -c %s" % r41_render("git " + r41_split(word, split, k), "single"), want)
+                    n += 1
+        for split in R41_SPLITS[1:]:
+            for k in (1, 2):
+                for word in ("push", "zz", "reset --hard", "commit -m m"):
+                    want = [] if word.startswith("commit") else [R41_W]
+                    self.check("bash -c %s" % r41_render(r41_split("git", split, k) + " " + word, "single"), want)
+                    n += 1
+        self.assertEqual(n, 3 * sum(len(w) - 1 for w in R41_WORDS) + 3 * 2 * 4)
+
+    def test_N4_every_quoting(self):
+        for quote in R41_QUOTES:
+            for split in ('""',) + (("''", "\\") if quote != "ansi" else ()):
+                text = "bash -c " + r41_render("git " + r41_split("push", split, 1), quote)
+                self.check(text, [RA_LINE % ("expansion" if quote == "ansi" else RA_NOT_GIT)])
+        self.check("bash -c $'git p\"\"ush'", [RA_LINE % "expansion"])
+
+    def test_N5_depths(self):
+        for depth in (1, 2, 3, 4):
+            self.check(r41_nest('git p""ush', depth), [R41_W])
+            self.check(r41_nest('gi""t reset --hard', depth), [R41_W])
+            self.check(r41_nest("ls", depth), [])   # no further nested text: no refusal
+            self.check(r41_nest("git status", depth), [])
+        for inner in ('git p""ush', "ls", "true"):   # D2: a depth-4 text that holds one more is refused, git or not
+            self.check(r41_nest(inner, 5), [R41_W])
+        self.check(r41_nest("ls", 4) + "; ls", [])
+        self.check(r41_nest("ls", 5) + "; ls", [RA_LINE % "operator ;"])
+
+    def test_N6_negatives(self):   # today's verdict ([] here; the hook tier checks exit 0)
+        for nested in R41_NEG:
+            for prog in ("bash", "sh", "zsh"):
+                self.check("%s -c %s" % (prog, r41_render(nested, "single")), [])
+        for text in ("bash script.sh", "wc -c f", "python3 -c x", "bash -c 'git status'; echo 'git p\"\"ush'"):
+            self.check(text, [])
+
+    def test_N7_commit_family(self):   # the lines the unsplit nested commit gets today: [] here, {commit} for the hook
+        for text in ("bash -c 'git co\"\"mmit -m m'", "bash -c 'gi\"\"t commit -m m'", "bash -c 'git commit -m m'",
+                     "bash -c 'git co\"\"mmit -m m'; ls", "bash -c 'gi\"\"t commit -m m'; ls"):
+            self.check(text, [])
+            self.assertEqual(bp.effective_words(text, {}), {"commit"}, text)
+        self.assertEqual(bp.effective_words(r41_nest('git co""mmit', 4), {}), {"commit"})
+        self.assertEqual(bp.effective_words(r41_nest('git co""mmit', 5), {}), set())   # past the bound: RULE-A refuses
+        self.check(r41_nest('git co""mmit', 5), [R41_W])
+        self.assertEqual(bp.effective_words("bash -c 'git p\"\"ush'", {}), {"push"})
+        self.assertEqual(bp.effective_words("bash -c 'git zz'", {"zz": 'co""mmit'}), {"commit"})
+
+    def test_N10_other_text_taking_forms(self):
+        self.check("eval 'git p\"\"ush'", [R41_W])
+        self.check("eval git 'p\"\"ush'", [R41_W])   # eval joins its words: `git p""ush`
+        self.check('eval git p""ush', [RA_LINE % "quoting"])   # refused today: kept
+        self.check("env -S 'git p\"\"ush'", [R41_W])
+        self.check("env -S'git p\"\"ush'", [RA_LINE % "quoting"])   # `-S'g`: the scanner's reason for the outer text
+        for text in ("env -iS 'git p\"\"ush'", "env --split-string='git p\"\"ush'",
+                     "env --split-string 'git p\"\"ush'", "env --split 'git p\"\"ush'"):
+            self.check(text, [R41_W])
+        self.check("env --chdir 'git p\"\"ush'", [])   # another long option: not identified
+
+    def test_boundaries(self):   # D1: one simple command at a time; a redirection does not end the command
+        self.check("bash -c > f 'git p\"\"ush'", [RA_LINE % "redirection"])
+        self.check("ls; bash -c 'git p\"\"ush'", [RA_LINE % "operator ;"])
+        self.check("bash -c x; echo 'git p\"\"ush'", [])
+        self.check("bash -c 'git p\"\"ush' | cat", [RA_LINE % "operator |"])
+        for sep in (";", ";;", "&&", "||", "|", "|&", "&", "(", ")", "\n"):   # every operator that ends a command
+            self.check("bash -c x %s echo 'git p\"\"ush'" % sep, [])
+        self.check("bash -- 'git p\"\"ush'", [])   # `--` alone names no option (a script file)
+        self.check("bash -x 'git p\"\"ush'", [])
+        self.check("echo 'git p\"\"ush'", [])   # no option and no eval: nothing nested
+        self.assertEqual(bp.effective_words("bash -c 'GIT co\"\"mmit'", {}), {"commit"})   # ASCII fold in a nested text
+
+    def test_unstated_a_and_b(self):   # accepted by controller 9: pinned as they are
+        self.check("bash -c 'gi\"\"t -c a=b push'", [R41_W])   # (a) no N1 -c line from inside the nested operand
+        self.check("git zc", [R41_W], {"zc": "!bash -c 'git co\"\"mmit -m m'"})   # (b) the RULE-A line, not R2-2's
+
+    def test_D9_ansi_c_nested_text(self):   # controller decision D9 (row N4): refused unconditionally, no decoding
+        for text in ("bash -c $'g\\\\it reset --hard'", "bash -c $'git p\\x75sh'", "eval $'git p\\x75sh'",
+                     "bash -c $'echo a\\tb'"):   # the last: over-refusal accepted by D9
+            self.check(text, [RA_LINE % "expansion"])
+        self.check("bash -c $'echo ab'", [])   # ANSI-C quoting with no backslash: judged as other text
+        self.check("echo $'a\\tb'", [])   # no nested text: not D9's
+        self.check("bash -c x $'a\\tb'", [RA_LINE % "expansion"])   # the backslash after `$'` anywhere in that text
+
+    def test_N11_shell_reading_stdin(self):   # controller decision D10: a git token in any view, with the RULE-A line
+        for text, reason in (("echo 'git p\"\"ush' | bash", "operator |"), ("printf 'git p\\x75sh' | sh", "operator |"),
+                             ("bash <<< 'git p\"\"ush'", "redirection"), ("echo 'git status' | sudo -u root /bin/bash",
+                                                                         "operator |"),
+                             ("echo 'git log' | bash -o pipefail", "operator |"), ("echo 'git log' | bash -s x", "operator |"),
+                             ("echo 'git log' | \"$SHELL\"", "operator |"), ("echo 'git log' | env A=1 zsh", "operator |"),
+                             ("echo 'git log' | bash --rcfile r", "operator |"), ("echo 'git log' | bash +O x", "operator |"),
+                             ("bash < f; git log", "redirection")):
+            self.check(text, [RA_LINE % reason])
+        for text in ("echo hi | bash", "bash script.sh", "ls | sh -c 'wc -l'", "git log | sh x.sh", "cat f | bash < g",
+                     "git log | nice bash", "echo git | bash x"):   # today's verdict
+            self.check(text, [])
+        self.check("echo 'git commit -m m' | bash", [])   # commit text keeps its own line (T:691)
+        for shell in ("bash", "sh", "zsh", "dash", "ksh", "mksh", "ash", "fish", "csh", "tcsh", "/usr/bin/fish"):
+            self.check("echo 'git log' | %s" % shell, [RA_LINE % "operator |"])
+        for wrapper in ("env", "exec", "command", "nohup", "xargs", "sudo", "busybox"):
+            self.check("echo 'git log' | %s sh" % wrapper, [RA_LINE % "operator |"])
+        for redirect in ("<", ">", ">>", "<<", "<<<", "<<-", "<>", "<&", ">&", ">|", "&>", "&>>"):
+            self.check("bash %s f; git log" % redirect, [RA_LINE % "redirection"])
+        for option in ("-o", "-O", "+o", "+O", "--rcfile", "--init-file"):
+            self.check("echo 'git log' | bash %s x" % option, [RA_LINE % "operator |"])
+        self.check("echo 'git log' | bash -e x", [])   # a script operand after an option with no value
+
+    def test_N12_watch_and_parallel(self):   # D10: their words are one nested text
+        for text in ("watch 'git p\"\"ush'", "watch -n 2 'git p\"\"ush'", "parallel ::: 'git p\"\"ush'",
+                     "parallel 'git {}' ::: 'p\"\"ush'"):
+            self.check(text, [R41_W])
+        self.check("watch 'git status'", [])
+
+    def test_D10_state_resets(self):   # D10: the per-command state starts clean at each command and at the text's start
+        for text, want in (("bash; git log", [RA_LINE % "operator ;"]), ("env; git log", []), ("bash x; git log", []),
+                           ("bash x; env; git log", []), ("bash x; bash; git log", [RA_LINE % "operator ;"]),
+                           ("ls -s; bash x; git log", []), ("ls -o; x bash; git log", []),
+                           ("sudo -u; bash; git log", [RA_LINE % "operator ;"]),
+                           ("echo 'git log' | bash -o pipefail x", []), ("echo git | sh -c", []),
+                           ("echo git | bash x -e", []), ("echo git | bash -s -e x", [RA_LINE % "operator |"]),
+                           ("echo 'git log' | bash; bash -c ls", [RA_C_LINE, RA_LINE % "operator |"]),   # N1: -c after git
+                           ("echo 'GIT log' | bash", [RA_LINE % "operator |"]),
+                           ("echo 'git log' | ${SHELL}", [RA_LINE % "operator |"]), ("echo git | $x", []),
+                           ("echo 'git log' | bash --norc", [RA_LINE % "operator |"]),
+                           ("$'a\\tb' -c ls", [RA_LINE % "expansion"]), ("echo a\\\\b; bash -c $'ls'", [])):
+            self.check(text, want)
+
+    def test_G6_seeded(self):   # rows N1-N6 over the whole class; construction and the G-ORACLE must agree with the code
+        rng = random.Random(R41_SEED)
+        bad, counts = [], {"refused": 0, "not refused": 0}
+        for _ in range(4000):
+            dims, text, want = r41_case(rng)
+            oracle = o1_lines(text, None, R41_ALIASES)
+            got = bp.write_text_refusals(text, dict(R41_ALIASES), "session")
+            counts["refused" if want else "not refused"] += 1
+            if not (got == want == oracle):
+                bad.append("seed=%d dims=%r text=%r want=%r oracle=%r got=%r" % (R41_SEED, dims, text, want, oracle, got))
+        gen_fail(self, "G6", R41_SEED, bad, 4000)
+        self.assertGreater(min(counts.values()), 500, counts)
+
+    def test_G6_N1_x_N2_exhaustive(self):
+        bad = []
+        for prog in R41_PROGRAMS:
+            for opt in R41_OPTIONS + (R41_LONG,):
+                for outer in R41_OUTER:
+                    text = "%s %s 'git re\"\"set'%s" % (prog, opt, outer)
+                    want = r41_want(prog, opt, "reset", "single", outer, True)
+                    got = bp.write_text_refusals(text, {}, "session")
+                    if not (got == want == o1_lines(text, None, {})):
+                        bad.append("text=%r want=%r got=%r" % (text, want, got))
+        gen_fail(self, "G6 N1 x N2", R41_SEED, bad, 26 * 11 * 2)
+
+    def test_N9_linear(self):   # C4-1 / D4: each nested text scanned once, 10**5 words and 10**4 nested operands
+        for text, want in (("bash -c " + "a " * 10 ** 5, []), ("bash -c " + "'gi\"\"t st' " * 10 ** 4, []),
+                           ("bash -c " + "'git p\"\"ush' " * 10 ** 4, [R41_W]), ("-c " * 10 ** 5, []),
+                           ("eval " * 10 ** 5 + "ls", [R41_W]), (("bash -c 'git status' x; " * 10 ** 4), [])):
+            got = bounded(lambda: bp.write_text_refusals(text, {"zz": "log"}, "session"), 30,
+                          "write_text_refusals is not linear in the nested operands")
+            self.assertEqual(got, want, text[:40])
+            bounded(lambda: bp.effective_words(text, {"zz": "log"}), 30, "effective_words is not linear in the operands")
+
+    def test_V1_digits_code_point_exception_group(self):   # both interpreters through the runner
+        for n in (4300, 4301):
+            self.check("bash -c 'git re\"\"set %s'" % ("9" * n), [R41_W])
+            self.check("bash -c 'git status %s'" % ("9" * n), [])
+        for text in ("bash -c 'git re\"\"setꟀ'", "bash -c 'git Ꟁre\"\"set'", "bash -c 'g\\itꟀ reset'"):
+            self.check(text, [R41_W])
+        self.check("bash -c 'git sta\"\"tusꟀ'", [])
+        with open(os.path.join(SRC, "gates/lib/bashpolicy.py"), encoding="utf-8") as fh:
+            self.assertNotIn("ExceptionGroup", fh.read())
 
 
 if __name__ == "__main__":

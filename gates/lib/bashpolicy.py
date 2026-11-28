@@ -194,6 +194,113 @@ def _words_of(text: str) -> set:
     return {w for w in COMMIT_WORDS + PUSH_WORDS + MERGE_WORDS if shellscan.token_in(text, w)}
 
 
+# Owner answer Q-HK6-1 (a) (F-20261128-pqc4, R4-1): "RULE-A judges each `-c` operand recursively, so a git write inside it
+# is refused as in plain text; nothing allowed today becomes allowed." Controller decisions D1 (the nested texts), D2 (the
+# depth bound: the outer text is depth 0; a text at this depth that holds one more is refused, fail closed), N7 (the
+# effective words read them too), D9 (ANSI-C quoting in a nested text), D10 (a shell reading stdin; watch, parallel).
+NESTED_C_DEPTH = 4
+_COMMAND_ENDS = frozenset((";", ";;", "&&", "||", "|", "|&", "&", "(", ")", "\n"))   # shellscan's operators ending a command
+_SPLIT_STRING = "split-string"
+_JOINERS = ("eval", "watch", "parallel")   # D1, D10: their words, space-joined, are one command text
+# D10: a shell program word (a D1 shell by basename, or "$SHELL") after the wrappers env, exec, command, nohup, xargs, sudo
+# and busybox; the redirections (their target is no script operand); the shell options taking a value.
+_SHELLS = frozenset(("bash", "sh", "zsh", "dash", "ksh", "mksh", "ash", "fish", "csh", "tcsh"))
+_SHELL_VARIABLES = ("$SHELL", "${SHELL}")
+_WRAPPERS = frozenset(("env", "exec", "command", "nohup", "xargs", "sudo", "busybox"))
+_REDIRECTS = frozenset(("<", ">", ">>", "<<", "<<<", "<<-", "<>", "<&", ">&", ">|", "&>", "&>>"))
+_SHELL_VALUE_OPTIONS = frozenset(("-o", "-O", "+o", "+O", "--rcfile", "--init-file"))
+
+
+def _operands(words: tuple) -> list:
+    """The nested texts one level below a text whose quote-removed words are ``words`` (decision D1), one simple command
+    at a time: every word after a single-dash option word holding ``c`` or ``S`` (and the rest of that word after its
+    ``S``: ``env -S'...'``), every word after a ``--`` word naming a prefix of ``--split-string`` (and its ``=`` value), the
+    space-joined words after ``eval``, ``watch`` or ``parallel`` (decision D10). The first of these in a command takes the
+    rest of it. One pass over the words."""
+    out: list = []
+    armed = False
+    joined = None
+    for word in words + (";",):
+        if word in _COMMAND_ENDS:
+            if joined is not None:
+                out.append(" ".join(joined))
+            armed, joined = False, None
+        elif joined is not None:
+            joined.append(word)
+        elif armed:
+            out.append(word)
+        elif word in _JOINERS:
+            joined = []
+        elif word[:1] == "-" and word[1:2] != "-":
+            armed = "c" in word or "S" in word
+            if "S" in word:
+                out.append(word[word.index("S") + 1:])
+        elif word[:2] == "--":
+            name, _eq, value = word[2:].partition("=")
+            if name and _SPLIT_STRING.startswith(name):
+                armed = True
+                out.append(value)
+    return out
+
+
+def _stdin_shell(words: tuple) -> bool:
+    """Decision D10: whether a simple command of ``words`` runs a shell that reads its commands from stdin: a shell program
+    word (``_SHELLS`` by basename, or ``_SHELL_VARIABLES``) after the wrappers, assignments and their options, then no
+    single-dash ``c`` option and no script operand (a redirection's target and a ``_SHELL_VALUE_OPTIONS`` value are none),
+    or an ``s`` option."""
+    lead = True   # still before the program word
+    shell = operand = forced = skip = after_option = False
+    for word in words + (";",):
+        if word in _COMMAND_ENDS:
+            if shell and (forced or not operand):
+                return True
+            lead = True
+            shell = operand = forced = skip = after_option = False
+        elif skip:
+            skip = False
+        elif word in _REDIRECTS:
+            skip = True
+        elif lead:
+            if not (word in _WRAPPERS or "=" in word or word[:1] == "-" or after_option):
+                shell = _basename(word) in _SHELLS or word in _SHELL_VARIABLES
+                lead = False
+            after_option = word[:1] == "-"
+        elif word[:1] in ("-", "+"):
+            operand = operand or ("c" in word and word[:2] != "--")
+            forced = forced or "s" in word
+            skip = word in _SHELL_VALUE_OPTIONS
+        else:
+            operand = True
+    return False
+
+
+def _ansi_escape(text: str) -> bool:
+    """Decision D9: whether ``text`` holds ANSI-C quoting ``$'`` with a backslash after it (not decoded: fail closed)."""
+    at = text.find("$'")
+    return at >= 0 and text.find("\\", at) >= 0
+
+
+def _nested_views(text: str) -> tuple:
+    """``(views, refused, stdin)``: the two views (the raw text, its space-joined quote-removed words; ruling R1) of ``text``
+    and of each nested text down to depth ``NESTED_C_DEPTH`` (each text scanned once, decision D4); ``refused``: a text at
+    that depth holds one more (decision D2), or a text with a nested text holds ANSI-C quoting with a backslash (decision
+    D9); ``stdin``: a text runs a shell reading stdin (decision D10)."""
+    views: list = []
+    level = [text]
+    refused = stdin = False
+    for _depth in range(NESTED_C_DEPTH + 1):
+        below: list = []
+        for one in level:
+            words = shellscan.scan(one).words
+            views.append((one, " ".join(words)))
+            nested = _operands(words)
+            refused = refused or (bool(nested) and _ansi_escape(one))
+            stdin = stdin or _stdin_shell(words)
+            below.extend(nested)
+        level = below
+    return views, refused or bool(level), stdin
+
+
 def effective_words(text: str, aliases: dict) -> set:
     """The whole-token ``commit``, ``push``, ``merge`` and ``pull`` words of ``text`` that count (decisions Q2, R1): only
     when ``text`` also holds a ``git`` token (ASCII-folded); an alias name after it adds the words of its expansion
@@ -201,8 +308,8 @@ def effective_words(text: str, aliases: dict) -> set:
     shellscan._check_str(text, "text")
     _check_aliases(aliases)
     found: set = set()
-    for raw, view in zip((text, " ".join(shellscan.scan(text).words)), _views(text)):
-        toks = _runs(view)
+    for raw in [view for pair in _nested_views(text)[0] for view in pair]:   # Q-HK6-1 (a), decision N7: nested texts too
+        toks = _runs(_fold(raw))
         if "git" not in toks:
             continue
         found |= _words_of(raw)
@@ -566,9 +673,18 @@ _NOT_GIT_ID = "hook.bash.not-git"   # the id of git_call's lines for a program t
 
 
 def _write_indicated(text: str, aliases: dict) -> bool:
-    """Whether ``text`` holds, in its raw view or its quote-removed words (ruling R1), a ``git`` token (ASCII fold) and an
+    """Whether ``text`` or one of its nested texts (Q-HK6-1 (a), ``_nested_views``), each read alone, holds a ``git`` token
+    and an INDICATOR; a nesting past ``NESTED_C_DEPTH`` (decision D2) or an ANSI-C nested text (D9) counts as one, and so
+    does a ``git`` token in any view of a text that runs a shell reading stdin (D10), fail closed."""
+    views, refused, stdin = _nested_views(text)
+    if refused or (stdin and any(shellscan.token_in(view, "git", True) for pair in views for view in pair)):
+        return True
+    return any(_views_indicated(pair, aliases) for pair in views)
+
+
+def _views_indicated(views: tuple, aliases: dict) -> bool:
+    """Whether ``views`` (a raw text and its quote-removed words, ruling R1) hold a ``git`` token (ASCII fold) and an
     INDICATOR: a ``WRITE_TEXT_WORDS`` token (case-sensitive) or an alias name of ``aliases`` (ASCII fold)."""
-    views = (text, " ".join(shellscan.scan(text).words))
     if not any(shellscan.token_in(view, "git", True) for view in views):
         return False
     return (any(shellscan.token_in(view, word) for view in views for word in WRITE_TEXT_WORDS)
