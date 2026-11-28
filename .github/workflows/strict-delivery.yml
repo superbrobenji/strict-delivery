@@ -8,8 +8,16 @@ on:
 permissions:
   contents: read
 
+# Task CI2b.6: a newer push to a pull request cancels the older head's run; a push (keyed by its sha) is never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # Task CI1: the full suite runs as parallel shards of the test modules (tests/ci_shards.py); the gates job below waits for all of them.
+  # Task CI2b.7 (owner answer 2026-11-28): a pull request runs the two Python 3.13 cells only; the exclude entry below drops the 3.9 cells
+  # unless the pull request carries the label full-matrix (the label is read from the event: it takes effect at the next push or reopen);
+  # a push runs all four cells (the entry's value 'none' matches no cell). The gates job has the same entry.
   shard:
     runs-on: ${{ matrix.os }}
     strategy:
@@ -18,6 +26,8 @@ jobs:
         os: [ubuntu-24.04, macos-15]
         python-version: ["3.9", "3.13"]
         shard: [1, 2, 3, 4, 5]
+        exclude:
+          - python-version: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'full-matrix') && '3.9' || 'none' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -38,6 +48,8 @@ jobs:
       matrix:
         os: [ubuntu-24.04, macos-15]
         python-version: ["3.9", "3.13"]
+        exclude:
+          - python-version: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'full-matrix') && '3.9' || 'none' }}
     steps:
       - name: Require every shard
         env:
