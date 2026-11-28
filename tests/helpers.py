@@ -330,7 +330,9 @@ CLEARED_ENV = ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTO
 
 class GitIsolatedTestCase(unittest.TestCase):
     """Base class of every test that runs git: no system or global git config, a private HOME,
-    none of the CLEARED_ENV names inherited, and a temp directory as self.tmp."""
+    none of the CLEARED_ENV names inherited, and a temp directory as self.tmp. XDG_CONFIG_HOME is not inherited
+    either (F-20261128-w5wd): under it git reads its per-user ignore and attributes files from outside the private
+    HOME. Each name is back after the test as it was before (a test that needs XDG_CONFIG_HOME sets it itself)."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -350,6 +352,7 @@ class GitIsolatedTestCase(unittest.TestCase):
         self.addCleanup(patcher.stop)
         for name in CLEARED_ENV:
             os.environ.pop(name, None)
+        os.environ.pop("XDG_CONFIG_HOME", None)  # restored by patcher.stop, as the names above are
 
 
 def root_forms(tmp: str, top: str) -> list:

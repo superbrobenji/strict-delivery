@@ -119,13 +119,8 @@ def index_state(root):
 
 
 class Base(GitIsolatedTestCase):
-    def setUp(self):
-        """F-20261128-fwtc (row F4a): an inherited XDG_CONFIG_HOME moves git's per-user ignore and attributes files out
-        of the private HOME, so both fast paths are refused under it; it is removed here (GitIsolatedTestCase's patch of
-        ``os.environ`` restores it), so that the fast-path rows of this module run on every host. A test that needs it
-        sets it itself."""
-        super().setUp()
-        os.environ.pop("XDG_CONFIG_HOME", None)
+    # F-20261128-fwtc (row F4a) and F-20261128-w5wd: an inherited XDG_CONFIG_HOME refuses both fast paths;
+    # GitIsolatedTestCase.setUp removes it for every test (XdgIsolationTest), so no setUp of its own here.
 
     @staticmethod
     def write(d, rel, data):
@@ -2936,6 +2931,100 @@ class UserGitFilesTest(Base):
                     make_repo(a)
                 self.assertGreater(copied.call_count, 0)
                 self.assertEqual(facts(a), facts(slow_build(self.fresh("slow-" + label.replace(" ", "-")))))
+
+
+class _XdgPlain(GitIsolatedTestCase):
+    """Inner test of ``XdgIsolationTest``: a plain GitIsolatedTestCase (not ``Base``), so the removal is the helper's.
+    It has no ``test`` method (the loader never collects it); it is run by name, ``body``."""
+
+    def body(self):
+        self.report["environment"] = {n: os.environ.get(n) for n in ("XDG_CONFIG_HOME", "GIT_CONFIG_NOSYSTEM",
+                                                                       "GIT_CONFIG_GLOBAL") + helpers.CLEARED_ENV}
+        self.report["home"] = os.environ.get("HOME") == os.path.join(self.tmp, "home")
+
+
+def git_inits(run):
+    """The directories ``git -C <dir> init`` ran in, from the calls of a ``mock`` wrapping ``helpers.subprocess.run``."""
+    return [c[0][0][2] for c in run.call_args_list if c[0][0][:2] == ["git", "-C"] and c[0][0][3:4] == ["init"]]
+
+
+class _XdgInner(Base):
+    """Inner test of ``XdgIsolationTest``, run by name (``body``): records what the test body sees, the fast-path
+    observables (one ``git init`` for two ``make_repo`` calls, in a template directory of the template root, never in
+    a target; the history build runs once, inside the history root) and the F1 equality with raw-git builds made here."""
+
+    def body(self):
+        r = self.report
+        r["xdg in body"] = "XDG_CONFIG_HOME" in os.environ
+        self.sandbox()
+        with mock.patch.object(helpers.subprocess, "run", wraps=subprocess.run) as run:
+            a = make_repo(self.fresh("a"))
+            b = make_repo(self.fresh("b"))
+        r["slow builds"] = [os.path.dirname(d) == helpers._TEMPLATE_ROOT[0] for d in git_inits(run)]
+        want = facts(slow_build(self.fresh("slow")))
+        r["make_repo equal"] = (facts(a) == want, facts(b) == want)
+        calls = []
+
+        def build(root):
+            calls.append(root)
+            return history_build(root)
+        h1 = helpers.cached_history("w5wd", self.fresh("h1"), build)
+        h2 = helpers.cached_history("w5wd", self.fresh("h2"), build)
+        r["history builds"] = [os.path.dirname(p) == helpers._HISTORY_ROOT[0] for p in calls]
+        direct = self.fresh("direct")
+        dfacts = history_build(direct)
+        r["history equal"] = (h1[1] == dfacts, h2[1] == dfacts, facts(h1[0]) == facts(direct),
+                              facts(h2[0]) == facts(direct))
+
+
+class XdgIsolationTest(Base):
+    """F-20261128-w5wd (rows W1, W3, F1): an XDG_CONFIG_HOME inherited from outside (the CI runner exports one) is
+    absent inside every GitIsolatedTestCase test, so ``make_repo`` and ``cached_history`` take their fast paths there,
+    each result equal to a raw-git build; the outer value, or its absence, is back after the test. Each W1 value is set
+    around an inner test (``_XdgInner``, ``_XdgPlain``) run with a ``unittest`` result object. Expected values by hand:
+    the template built once, from a directory of the template root; the history built once, in the history root."""
+    EXPECTED = {"xdg in body": False, "slow builds": [True], "make_repo equal": (True, True),
+                "history builds": [True], "history equal": (True, True, True, True)}
+
+    def values(self):
+        full = self.fresh("xdg-full")
+        self.write(os.path.join(full, "git"), "ignore", UserGitFilesTest.RULES["ignore"])
+        self.write(os.path.join(full, "git"), "attributes", UserGitFilesTest.RULES["attributes"])
+        return (("unset", None), ("empty", ""), ("holding git/ignore and git/attributes", full),
+                ("empty directory", self.fresh("xdg-none")), ("missing", os.path.join(self.tmp, "xdg-missing")),
+                ("relative", "rel-xdg"))
+
+    def run_inner(self, cls, label, value, extra=None):
+        with mock.patch.dict(os.environ, extra or {}):
+            if value is None:
+                os.environ.pop("XDG_CONFIG_HOME", None)
+            else:
+                os.environ["XDG_CONFIG_HOME"] = value
+            inner = cls("body")
+            inner.report = {}
+            result = unittest.TestResult()
+            inner.run(result)
+            problems = [text for _, text in result.errors + result.failures]
+            self.assertEqual(("XDG_CONFIG_HOME" in os.environ, os.environ.get("XDG_CONFIG_HOME")),
+                             (value is not None, value), label)  # the outer value, or its absence, is back
+            for name, v in (extra or {}).items():
+                self.assertEqual(os.environ.get(name), v, label)
+        return inner.report, problems
+
+    def test_w1_inherited_xdg_config_home_is_absent_and_both_fast_paths_run(self):
+        for label, value in self.values():
+            with self.subTest(label):
+                self.assertEqual(self.run_inner(_XdgInner, label, value), (self.EXPECTED, []), label)
+
+    def test_w3_the_other_isolated_names_are_unchanged(self):
+        outer = {"GIT_CONFIG_NOSYSTEM": "0", "GIT_CONFIG_GLOBAL": os.path.join(self.tmp, "gcfg")}
+        outer.update({n: "w3-" + n for n in helpers.CLEARED_ENV})
+        want = {n: None for n in ("XDG_CONFIG_HOME",) + helpers.CLEARED_ENV}
+        want.update({"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null"})
+        for label, value in self.values():
+            with self.subTest(label):
+                self.assertEqual(self.run_inner(_XdgPlain, label, value, outer),
+                                 ({"environment": want, "home": True}, []), label)
 
 
 class TranscriptCiteTest(unittest.TestCase):
