@@ -21,6 +21,7 @@ from gates.lib.checkpoints import (cap_errors, last_line_errors, ledger_rulings,
                                    records_at)
 from gates.lib.result import GateError
 from tests.helpers import INT_LIMITS, GitIsolatedTestCase, commit_all, git, int_limit, make_repo, minimal_config, write_record
+from tests.tipkinds import BAD_KINDS, set_entry
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HANDOFF_YML = os.path.join(schema.SCHEMAS_DIR, "handoff.yml")
@@ -33,7 +34,7 @@ def cfg() -> dict:
     """``config.load`` of a fixture repository whose config is ``minimal_config()`` (built once, copied per call)."""
     if not _CFG:
         with tempfile.TemporaryDirectory() as d:
-            make_repo(d, minimal_config())
+            make_repo(d, {**minimal_config(), "profile": "light"})  # light presets nothing; strict presets block.max_tasks 3
             _CFG.update(config.load(d))
     return copy.deepcopy(_CFG)
 
@@ -50,7 +51,7 @@ ROLE_IDS = ("program_controller", "stream_controller", "controller", "implemente
             "task_reviewer", "final_reviewer", "final_verifier", "exception_reviewer", "audit_reviewer",
             "audit_verifier", "investigator", "plan_writer", "plan_reviewer", "drafter")
 OWNER_ONLY = ("triage", "spec-direction", "scope", "merge-grant", "model-policy", "issue-close", "rule-override",
-              "program-create", "stream-ownership", "stream-merge", "request-dispute", "program-close")
+              "profile-override", "program-create", "stream-ownership", "stream-merge", "request-dispute", "program-close")
 
 
 def resume(ids_=()):
@@ -1311,6 +1312,13 @@ class CheckpointLines(unittest.TestCase):
                     t = LH + "CHECKPOINT a b head=abcdef1 tests=%s/1 gates=n/a next=c\n" % ("9" * n)
                     self.assertEqual(checkpoint_lines(t), [])
                     self.assertEqual(len(ledger_errors(t, cfg())), 1)
+                    t = LH + "CHECKPOINT a b head=abcdef1 tests=1/%s gates=n/a next=c\n" % ("9" * n)  # V1b `tests=1/<n>` (F-20261124-v88h)
+                    self.assertEqual(checkpoint_lines(t), [])
+                    self.assertEqual(len(ledger_errors(t, cfg())), 1)
+                got = checkpoint_lines(LH + "CHECKPOINT a b head=abcdef1 tests=%s/1 gates=n/a next=c\n" % big)  # n = 600: conforms
+                self.assertEqual((got[0]["passed"], got[0]["total"]), (int(big), 1))
+                got = checkpoint_lines(LH + "CHECKPOINT a b head=abcdef1 tests=1/%s gates=n/a next=c\n" % big)
+                self.assertEqual((got[0]["passed"], got[0]["total"]), (1, int(big)))
 
     def test_checkpoint_lines_real_ledger(self):  # CP9, LE16
         path = os.path.join(REPO, ".strict-delivery", "state", "plans", "2026-10-31-strict-delivery-framework", "ledger.md")
@@ -1591,10 +1599,11 @@ class Repository(unittest.TestCase):
 
     def test_schema_files_load(self):  # GS2
         sch = schema.schemas()
-        self.assertEqual(sorted(sch), ["breakdown", "claim", "config", "context", "decision", "decision-index", "finding", "finding-index", "handoff",
-                                       "in-force", "ledger", "merged-log", "mutation-transcript", "overview", "receipt", "request",
-                                       "review-report", "status", "streams",
-                                       "sync-log"])  # Task P2.1 part i adds the five program schemas; 6E.1 the two evidence kinds
+        self.assertEqual(sorted(sch), ["breakdown", "claim", "claude-block", "config", "context", "decision", "decision-index",
+                                       "finding", "finding-index", "gitignore-block", "handoff", "in-force",
+                                       "init-answers", "ledger", "merged-log", "mutation-transcript", "overview", "profile", "receipt",
+                                       "request", "review-report", "status", "streams",
+                                       "sync-log"])  # Task P2.1 part i adds the five program schemas; Task 4a.1 adds four; 6E.1 the two evidence kinds; 5a context and receipt
         for k in ("handoff", "ledger"):
             self.assertIn(k, schema.KNOWN_KINDS)
 
@@ -2234,12 +2243,25 @@ class CapErrors(unittest.TestCase):
 
     def test_cap_end_to_end_with_config_load(self):  # CE16: config.load of a fixture, hand-typed texts
         with tempfile.TemporaryDirectory() as d:
-            make_repo(d, {**minimal_config(), "block": {"max_tasks": 3}, "rulings": {"max_per_block": 1}})
+            make_repo(d, {**minimal_config(), "profile": "light", "block": {"max_tasks": 3}, "rulings": {"max_per_block": 1}})
             c = config.load(d)
         text = LH + "".join(L6("1a", "1a.%d" % i) + "\n" for i in range(1, 5)) + R0 + "\n" + R0 + "\n"
         errs = cap_errors(H6(rulings=2), checkpoint_lines(text), PLAN_FOUR, c, ledger_rulings(text, "1a"))
         self.assertEqual(errs, ["block: 4 tasks in ledger exceed block.max_tasks 3", "block: 4 tasks in plan exceed block.max_tasks 3",
                                 "rulings: 2 Ruling lines in the ledger exceed rulings.max_per_block 1"])
+
+    def test_cap_strict_profile_preset_and_project_refusal(self):  # seam with 4a.2: strict presets block.max_tasks 3
+        with tempfile.TemporaryDirectory() as d:
+            make_repo(d, minimal_config())
+            c = config.load(d)
+        self.assertEqual(cap_errors(H6(), FOUR, PLAN_FOUR, c, 0),
+                         ["block: 4 tasks in ledger exceed block.max_tasks 3", "block: 4 tasks in plan exceed block.max_tasks 3"])
+        with tempfile.TemporaryDirectory() as d:
+            make_repo(d, {**minimal_config(), "block": {"max_tasks": 3}})
+            with self.assertRaises(GateError) as cm:
+                config.load(d)
+        self.assertEqual(str(cm.exception), ".strict-delivery/config.yml: block.max_tasks: preset by profile strict; "
+                         "change it under overrides with the authorising decision")
 
     def test_cap_real_plan_block(self):  # CE17
         text = slurp(os.path.join(REPO, "docs", "strict-delivery", "plans", "2026-10-31-strict-delivery-framework.md"))
@@ -2570,6 +2592,23 @@ class RecordsAt(GitIsolatedTestCase):
                         commit_all(root, "c")
                         with self.assertRaisesRegex(GateError, "%s: not a directory" % re.escape(rel)):
                             records_at(root, config.load(root), "HEAD", "decision")
+
+    def test_ref_listing_entry_kinds(self):  # 5b.3 F23: records_at is mode-aware already; a non-regular record name is a refusal
+        name = "%s/%s.yml" % (self.dir, D6)
+        ref = "refs/heads/main"
+        text = "id: %s\nstatus: open\n" % D6
+        with self.subTest("regular"):
+            set_entry(self.root, ref, name, "regular", text)
+            self.assertEqual([r.file for r in self.read(ref)], [name])
+        with self.subTest("absent"):
+            set_entry(self.root, ref, name, "absent")
+            self.assertEqual(self.read(ref), [])
+        for kind, mode in BAD_KINDS:
+            with self.subTest(kind):
+                set_entry(self.root, ref, name, kind, text)
+                with self.assertRaises(GateError) as cm:
+                    self.read(ref)
+                self.assertEqual(str(cm.exception), "%s:%s: not a regular file named <id>.yml" % (ref, name))
 
     def test_records_at_unparsable_file(self):  # RA7
         cases = (("a: [\n", "unterminated flow sequence"), ("", "the top level must be a mapping"),
