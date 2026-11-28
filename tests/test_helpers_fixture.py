@@ -119,6 +119,14 @@ def index_state(root):
 
 
 class Base(GitIsolatedTestCase):
+    def setUp(self):
+        """F-20261128-fwtc (row F4a): an inherited XDG_CONFIG_HOME moves git's per-user ignore and attributes files out
+        of the private HOME, so both fast paths are refused under it; it is removed here (GitIsolatedTestCase's patch of
+        ``os.environ`` restores it), so that the fast-path rows of this module run on every host. A test that needs it
+        sets it itself."""
+        super().setUp()
+        os.environ.pop("XDG_CONFIG_HOME", None)
+
     @staticmethod
     def write(d, rel, data):
         p = os.path.join(d, rel)
@@ -2178,7 +2186,7 @@ def process_state_sites(text):
 
 class ProcessStateTest(Base):
     """F-20261126-jth9, the class: process-state reads and writes in ``tests/helpers.py``. The one member is
-    ``_umask`` (locked). Non-members: ``_fast_path_ok``, ``make_repo`` and ``cached_history`` only read ``os.environ``
+    ``_umask`` (locked). Non-members: ``_fast_path_ok``, ``_user_git_files_absent``, ``make_repo`` and ``cached_history`` only read ``os.environ``
     (nothing in helpers.py writes it from a thread); ``GitIsolatedTestCase.setUp`` patches and pops ``os.environ``
     once per test, on the thread that runs the test, restored by its cleanup."""
     EXPECTED = {
@@ -2188,6 +2196,7 @@ class ProcessStateTest(Base):
         ("cached_history", "os.environ"): False,  # non-member: reads
         ("GitIsolatedTestCase.setUp", "os.environ"): False,  # non-member: one thread per test, restored by cleanup
         ("git", "os.environ"): False,  # non-member: reads
+        ("_user_git_files_absent", "os.environ"): False,  # non-member: reads (F-20261128-fwtc)
     }
 
     def test_helpers_touches_process_state_only_where_listed(self):
@@ -2438,7 +2447,10 @@ class InheritedEnvTest(Base):
     hand (``SHAPING``, an oracle independent of ``helpers._REPO_SHAPING``; ``test_g1a_...`` pins the two equal),
     GIT_CONFIG_KEY_n and GIT_CONFIG_VALUE_n for n = 0 and a generated n >= 1, PATH values (an absolute entry before the
     inherited PATH; F-20261128-n9fa: PATH empty, unset, relative entries only, a relative entry with the K2 code point,
-    and a relative entry before the inherited PATH) and HOME values (HOME also unset),
+    and a relative entry before the inherited PATH) and HOME values (HOME also unset; F-20261128-fwtc: HOMEs holding a
+    per-user git ignore or attributes file in each file state but a FIFO, a ``.config`` that is a file, a relative
+    HOME), XDG_CONFIG_HOME values (empty, holding git/ignore or git/attributes, an empty directory, missing, relative,
+    K1 digits, the K2 code point),
     GIT_CONFIG_GLOBAL empty, unset and with unusual characters, GIT_CONFIG_NOSYSTEM other than "1" and unset, other GIT_*
     names, and the K1 / K2 texts (names and values of 4300 and 4301 digits, the code point U+1FAE0). Seed ``s`` draws the
     member ``s`` mod the member count and, from the second round on, up to two more of other names, each with a
@@ -2446,7 +2458,9 @@ class InheritedEnvTest(Base):
     name or a GIT_CONFIG_KEY_ / GIT_CONFIG_VALUE_ name (checked through ``_fast_path_ok`` alone: git never runs under
     them); otherwise the fast path exactly under the isolated pair (GIT_CONFIG_GLOBAL=/dev/null, GIT_CONFIG_NOSYSTEM=1),
     and a PATH that is set and holds absolute entries only (git's lookup of an unset, empty or relative PATH is not
-    part of the template key: it depends on the working directory or on the default path); the result equals a slow
+    part of the template key: it depends on the working directory or on the default path), XDG_CONFIG_HOME unset and
+    HOME unset, or absolute with both ``.config/git/ignore`` and ``.config/git/attributes`` under it absent as ``lstat``
+    reports them (row F4a); the result equals a slow
     build made with raw git under the same environment, or both raise the same exception type, after which a build in
     the clean environment still equals a slow build. The seed, the drawn members and the environment are in every
     failure text."""
@@ -2466,6 +2480,37 @@ class InheritedEnvTest(Base):
         cfg = os.path.join(odd, "global config é" + self.K2)
         self.write(odd, os.path.basename(cfg), b"[core]\n\tautocrlf = true\n")
         missing = os.path.join(self.tmp, "missing")
+        # F-20261128-fwtc (row F4a): HOMEs holding a per-user git file in each state but a FIFO (git would block on it
+        # in the slow build; UserGitFilesTest feeds the FIFO members), and XDG_CONFIG_HOME values
+        homes = []
+        for i, (name, state) in enumerate((("ignore", "regular"), ("attributes", "regular"), ("ignore", "directory"),
+                                           ("attributes", "dangling"), ("ignore", "outside link"), (".config", "file"))):
+            h = self.fresh("g1 home %d %s" % (i, self.K2))
+            gdir = os.path.join(h, ".config", "git")
+            rule = UserGitFilesTest.RULES.get(name, b"x\n")
+            if state == "regular":
+                self.write(gdir, name, rule)
+            elif state == "directory":
+                os.makedirs(os.path.join(gdir, name))
+            elif state == "dangling":
+                os.makedirs(gdir)
+                os.symlink(os.path.join(self.tmp, "missing-g1"), os.path.join(gdir, name))
+            elif state == "outside link":
+                self.write(self.tmp, "g1-outside-" + name, rule)
+                os.makedirs(gdir)
+                os.symlink(os.path.join(self.tmp, "g1-outside-" + name), os.path.join(gdir, name))
+            else:
+                self.write(h, name, b"not a directory\n")
+            homes.append(h)
+        xdgs = []
+        for i, (name, rule) in enumerate((("ignore", b"context.yml\n"), ("attributes", UserGitFilesTest.RULES["attributes"]),
+                                          (None, None))):
+            x = self.fresh("g1 xdg %d" % i)
+            if name:
+                self.write(os.path.join(x, "git"), name, rule)
+            xdgs.append(x)
+        xdgs += [missing, "rel-xdg", os.path.join(self.tmp, "9" * 4300), os.path.join(self.tmp, "1" + "0" * 4300),
+                 os.path.join(self.tmp, "x" + self.K2)]
         texts = self.TEXTS + (odd,)
         number = lambda rng: rng.choice(("1", "7", str(rng.randint(2, 10 ** 9)), "9" * 4300, "1" + "0" * 4300))  # noqa: E731
         other = {"GIT_SOMETHING_ELSE": texts, "GIT_EDITOR": texts, "GIT_OPTIONAL_LOCKS": ("0", "1"),
@@ -2487,6 +2532,10 @@ class InheritedEnvTest(Base):
             "PATH mixed": lambda rng: {"PATH": rng.choice(("bin", "", ".", "rel" + self.K2)) + ":" + os.environ["PATH"]},
             "HOME value": lambda rng: {"HOME": rng.choice((odd, "", missing))},
             "HOME unset": lambda rng: {"HOME": None},
+            "HOME git file": lambda rng: {"HOME": rng.choice(homes)},  # F-20261128-fwtc
+            "HOME relative": lambda rng: {"HOME": rng.choice(("rel-home", "."))},
+            "XDG_CONFIG_HOME value": lambda rng: {"XDG_CONFIG_HOME": rng.choice(xdgs)},
+            "XDG_CONFIG_HOME empty": lambda rng: {"XDG_CONFIG_HOME": ""},
             "GIT_CONFIG_GLOBAL empty": lambda rng: {"GIT_CONFIG_GLOBAL": ""},
             "GIT_CONFIG_GLOBAL unset": lambda rng: {"GIT_CONFIG_GLOBAL": None},
             "GIT_CONFIG_GLOBAL unusual": lambda rng: {"GIT_CONFIG_GLOBAL": rng.choice((cfg, missing + " \n" + self.K2,
@@ -2525,7 +2574,21 @@ class InheritedEnvTest(Base):
         isolated = os.environ.get("GIT_CONFIG_GLOBAL") == "/dev/null" and os.environ.get("GIT_CONFIG_NOSYSTEM") == "1"
         path = os.environ.get("PATH")  # F-20261128-n9fa: unset, empty or any relative entry: the lookup is not in the key
         absolute = path is not None and all(p.startswith("/") for p in path.split(":"))
-        return moved, not moved and isolated and absolute
+        home = os.environ.get("HOME")  # F-20261128-fwtc (row F4a): git's per-user ignore and attributes files
+        user = "XDG_CONFIG_HOME" in os.environ or (home is not None and (not home.startswith("/") or any(
+            self.not_absent(home + "/.config/git/" + n) for n in ("ignore", "attributes"))))
+        return moved, not moved and isolated and absolute and not user
+
+    @staticmethod
+    def not_absent(path):
+        """True unless ``lstat`` says ``path`` does not exist (a link, a FIFO, an unreadable parent all count)."""
+        try:
+            os.lstat(path)
+        except FileNotFoundError:
+            return False
+        except OSError:
+            return True
+        return True
 
     @staticmethod
     def outcome(fn):
@@ -2624,6 +2687,206 @@ class InheritedEnvTest(Base):
         self.assertEqual(len(set(self.SHAPING)), 16)
         self.assertIs(type(helpers._REPO_SHAPING), frozenset)
         self.assertEqual(sorted(helpers._REPO_SHAPING), sorted(self.SHAPING))
+
+
+@contextlib.contextmanager
+def fed(fifos):
+    """While the body runs, each FIFO in ``fifos`` is opened for writing and closed again and again, so a git that opens
+    one for reading reads an empty file instead of blocking; at the end each writer is released by a non-blocking read
+    open of its FIFO. Only the test's own threads open the FIFOs."""
+    stop = threading.Event()
+
+    def feed(p):
+        while not stop.is_set():
+            os.close(os.open(p, os.O_WRONLY))
+    threads = [threading.Thread(target=feed, args=(p,), daemon=True) for p in fifos]
+    for t in threads:
+        t.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        for p, t in zip(fifos, threads):
+            for _ in range(200):
+                if not t.is_alive():
+                    break
+                os.close(os.open(p, os.O_RDONLY | os.O_NONBLOCK))
+                t.join(0.05)
+
+
+class UserGitFilesTest(Base):
+    """Row F4a (F-20261128-fwtc): git reads core.excludesFile and core.attributesFile from their default places,
+    ``$XDG_CONFIG_HOME/git/ignore`` and ``.../attributes`` when XDG_CONFIG_HOME is set and not empty, else
+    ``$HOME/.config/git/ignore`` and ``.../attributes``, whatever GIT_CONFIG_GLOBAL says; neither file is in a template or
+    history key. Expected (written here): both fast paths are refused when XDG_CONFIG_HOME is set (any value, empty
+    included), when HOME is set but not absolute, and when ``$HOME/.config/git/ignore`` or ``$HOME/.config/git/attributes``
+    is anything but absent (a regular file, a directory, a symlink to inside or outside, a dangling symlink, a FIFO; a
+    ``.config`` that is not a directory cannot be told absent either); the helpers never open those files. Each member
+    compares ``make_repo``'s result with a slow build made with raw git under the same environment (the same failure
+    type, or equal facts), checks that no copy is made and that ``cached_history`` builds on ``dest`` itself. A template
+    is first built under the clean environment, so a fast path taken would copy it. Every path lies in this test's
+    sandbox: HOME and XDG_CONFIG_HOME point into it."""
+    RULES = {"ignore": b".strict-delivery/\n", "attributes": b"*.yml working-tree-encoding=UTF-16LE\n"}
+    STATES = ("regular", "directory", "symlink to inside", "symlink to outside", "dangling symlink", "fifo")
+    K2 = "\U0001fae0"  # unassigned in 3.9's Unicode, a symbol in 3.13's
+
+    def setUp(self):
+        super().setUp()
+        self.sandbox()
+        make_repo(self.fresh("warm"))  # the template a wrongly taken fast path would copy
+        self.assertEqual(len(helpers._TEMPLATES), 1)
+
+    def place(self, path, name, state, label):
+        """Make ``path`` (git's file ``name``, ``ignore`` or ``attributes``) in ``state``; returns the FIFOs made."""
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        rule = self.RULES[name]
+        if state == "regular":
+            self.write(os.path.dirname(path), name, rule)
+        elif state == "directory":
+            os.mkdir(path)
+        elif state == "symlink to inside":
+            self.write(os.path.dirname(path), "real-" + name, rule)
+            os.symlink("real-" + name, path)
+        elif state == "symlink to outside":
+            target = os.path.join(self.fresh("outside-" + label), name)
+            self.write(os.path.dirname(target), name, rule)
+            os.symlink(target, path)
+        elif state == "dangling symlink":
+            os.symlink(os.path.join(self.tmp, "missing-" + label), path)
+        else:
+            os.mkfifo(path)
+            return [path]
+        return []
+
+    @contextlib.contextmanager
+    def never_opened(self, paths):
+        """Fails the test if this thread opens one of ``paths`` (by ``open`` or ``os.open``) while the body runs."""
+        me, real_open, real_os_open = threading.get_ident(), open, os.open
+        bad = {os.path.abspath(p) for p in paths}
+
+        def check(p):
+            if threading.get_ident() == me and type(p) in (str, bytes) and os.path.abspath(os.fsdecode(p)) in bad:
+                raise AssertionError("a per-user git file was opened: %r" % (p,))
+
+        def guarded_open(f, *a, **k):
+            check(f)
+            return real_open(f, *a, **k)
+
+        def guarded_os_open(f, *a, **k):
+            check(f)
+            return real_os_open(f, *a, **k)
+        with mock.patch("builtins.open", side_effect=guarded_open), mock.patch.object(os, "open", side_effect=guarded_os_open):
+            yield
+
+    def check(self, label, env, files=(), fifos=()):
+        """Under ``env`` (its state already made): never a fast path, the result equal to a raw-git slow build, the
+        ``files`` never opened by the helpers."""
+        where = "member %r, environment %r" % (label, env)
+        with mock.patch.dict(os.environ, env):
+            a = self.fresh("a-" + label)
+            self.assertEqual(helpers.watched(lambda: helpers._fast_path_ok(a, helpers._template_root())), ("ok", False),
+                             where)  # watched: an open of a FIFO by name would block and fail here by name
+            with fed(list(fifos)):
+                with self.no_copy(), self.never_opened(files):
+                    got = InheritedEnvTest.outcome(lambda: make_repo(a))
+                b = self.fresh("b-" + label)
+                want = InheritedEnvTest.outcome(lambda: slow_build(b))
+                self.assertEqual(got, want, where)
+                if got[0] == "ok":
+                    self.assertEqual(facts(a), facts(b), where)
+            calls, dest, before = [], self.fresh("h-" + label), dict(helpers._HISTORIES)
+            with self.never_opened(files):
+                self.assertEqual(helpers.cached_history(("f4a", label), dest, lambda root: calls.append(root) or {}),
+                                 (dest, {}), where)
+            self.assertEqual((calls, helpers._HISTORIES), ([dest], before), where)  # built on dest itself
+        self.assertEqual(len(helpers._TEMPLATES), 1, where)
+
+    def each_state(self, name, env_for):
+        """One sub-test per file state of git's file ``name`` in the directory ``env_for(label)`` returns."""
+        for state in self.STATES:
+            label = "%s %s %s" % (env_for.__name__, name, state)
+            with self.subTest(state=state):
+                base, env = env_for(label)
+                path = os.path.join(base, name)
+                fifos = self.place(path, name, state, label.replace(" ", "-"))
+                self.check(label, env, files=[path], fifos=fifos)
+
+    def home(self, label):
+        h = self.fresh("home-" + label.replace(" ", "-"))
+        return os.path.join(h, ".config", "git"), {"HOME": h}
+
+    def xdg(self, label):
+        x = self.fresh("xdg-" + label.replace(" ", "-"))
+        return os.path.join(x, "git"), {"XDG_CONFIG_HOME": x}
+
+    def test_f4a_home_ignore(self):
+        self.each_state("ignore", self.home)
+
+    def test_f4a_home_attributes(self):
+        self.each_state("attributes", self.home)
+
+    def test_f4a_xdg_config_home_ignore(self):
+        self.each_state("ignore", self.xdg)
+
+    def test_f4a_xdg_config_home_attributes(self):
+        self.each_state("attributes", self.xdg)
+
+    def test_f4a_xdg_config_home_set_but_empty(self):
+        self.check("xdg empty", {"XDG_CONFIG_HOME": ""})
+        base, env = self.home("xdg empty with home ignore")  # git falls back to HOME's file under an empty value
+        self.place(os.path.join(base, "ignore"), "ignore", "regular", "xe")
+        self.check("xdg empty with home ignore", dict(env, XDG_CONFIG_HOME=""), files=[os.path.join(base, "ignore")])
+
+    def test_f4a_xdg_config_home_set_without_files(self):
+        for label, value in (("empty dir", self.fresh("xdg-none")), ("missing", os.path.join(self.tmp, "xdg-missing")),
+                             ("relative", "rel-xdg"), ("K1 4300 digits", os.path.join(self.tmp, "9" * 4300)),
+                             ("K1 4301 digits", os.path.join(self.tmp, "1" + "0" * 4300)),
+                             ("K2", os.path.join(self.tmp, "x" + self.K2))):
+            with self.subTest(label):
+                self.check("xdg " + label, {"XDG_CONFIG_HOME": value})
+
+    def test_f4a_home_config_is_not_a_directory(self):  # lstat fails with ENOTDIR: not known absent, refused
+        h = self.fresh("home-file-config")
+        self.write(h, ".config", b"not a directory\n")
+        self.check("home .config file", {"HOME": h})
+
+    def test_f4a_home_not_absolute(self):  # git would read the file relative to the repository, not to this process
+        for value in ("", "rel-home"):
+            with self.subTest(home=value):
+                self.check("home %r" % value, {"HOME": value})
+
+    def test_f4a_k2_code_point_in_home(self):
+        h = self.fresh("home " + self.K2)
+        self.place(os.path.join(h, ".config", "git", "ignore"), "ignore", "regular", "k2")
+        self.check("home K2", {"HOME": h}, files=[os.path.join(h, ".config", "git", "ignore")])
+
+    def test_f4a_non_utf8_name_in_home(self):  # skipped where the file system refuses the name
+        h = os.path.join(self.tmp, os.fsdecode(b"home-\xff"))
+        try:
+            os.mkdir(h)
+        except OSError as e:
+            self.skipTest("the file system refuses a non-UTF-8 name: %s" % e)
+        self.place(os.path.join(h, ".config", "git", "ignore"), "ignore", "regular", "nu")
+        self.check("home non-UTF-8", {"HOME": h}, files=[os.path.join(h, ".config", "git", "ignore")])
+
+    def test_f4a_absent_files_keep_the_fast_path(self):  # the replaced code's invariant: nothing to read, a copy
+        h1 = self.fresh("home-git-dir-only")
+        os.makedirs(os.path.join(h1, ".config", "git"))
+        h2 = self.fresh("home-git-config-only")  # GIT_CONFIG_GLOBAL=/dev/null: git reads no per-user config file
+        self.write(os.path.join(h2, ".config", "git"), "config", b"[core]\n\tautocrlf = true\n")
+        for label, home in (("private", os.environ["HOME"]), ("git dir only", h1), ("config only", h2),
+                            ("missing", os.path.join(self.tmp, "home-missing")), ("unset", None)):
+            with self.subTest(label), mock.patch.dict(os.environ):
+                if home is None:
+                    os.environ.pop("HOME")
+                else:
+                    os.environ["HOME"] = home
+                a = self.fresh("fast-" + label.replace(" ", "-"))
+                self.assertTrue(helpers._fast_path_ok(a, helpers._template_root()))
+                with mock.patch.object(helpers.shutil, "copytree", wraps=helpers.shutil.copytree) as copied:
+                    make_repo(a)
+                self.assertGreater(copied.call_count, 0)
+                self.assertEqual(facts(a), facts(slow_build(self.fresh("slow-" + label.replace(" ", "-")))))
 
 
 class TranscriptCiteTest(unittest.TestCase):

@@ -189,7 +189,7 @@ def _umask() -> int:
 
 
 def _fast_path_ok(tmp: str, root: str) -> bool:
-    """True for a real (not symlinked), empty tmp on the template's file system outside its root, under the isolated git env and an absolute PATH."""
+    """True for a real (not symlinked), empty tmp on the template's file system outside its root, under the isolated git env, an absolute PATH and no per-user git file."""
     names = {k for k in os.environ if k.startswith("GIT_")}
     if any(os.environ.get(k) != v for k, v in _ISOLATED_GIT_ENV.items()):
         return False
@@ -200,7 +200,7 @@ def _fast_path_ok(tmp: str, root: str) -> bool:
     try:
         if os.path.islink(tmp) or not os.path.isdir(tmp) or os.listdir(tmp):
             return False
-        return os.stat(tmp).st_dev == os.stat(root).st_dev
+        return os.stat(tmp).st_dev == os.stat(root).st_dev and _user_git_files_absent()  # F-20261128-fwtc (row F4a)
     except OSError:
         return False
 
@@ -208,7 +208,7 @@ def _fast_path_ok(tmp: str, root: str) -> bool:
 def make_repo(tmp: str, config: Optional[dict] = None) -> str:
     """Make tmp a git repository whose first branch is main, with the config and a minimal context.yml committed; return tmp.
     ``maintenance.auto`` is ``false`` and ``gc.auto`` is ``0`` in every repository returned. An empty tmp under the
-    isolated git environment and an absolute PATH is a copy of a per-process template (one per emitted config text, PATH, umask and GIT_*
+    isolated git environment, an absolute PATH and no per-user git ignore or attributes file (row F4a) is a copy of a per-process template (one per emitted config text, PATH, umask and GIT_*
     environment, built the slow way, private temporary directory, removed at exit); any other tmp gets ``git init`` and the commit.
     Row E2: ``tmp`` is exactly ``str``, ``config`` is ``None`` or exactly ``dict``."""
     _exact("make_repo", "tmp", tmp, str)
@@ -276,6 +276,34 @@ def cached_history(key, dest: str, build):
         else:
             shutil.copy2(src, dst, follow_symlinks=False)
     return dest, copy.deepcopy(hit[1])
+
+
+_USER_GIT_FILES = ("/.config/git/ignore", "/.config/git/attributes")  # git's default core.excludesFile, core.attributesFile under HOME
+
+
+def _user_git_files_absent() -> bool:
+    """F-20261128-fwtc (row F4a), a condition of ``_fast_path_ok``: git reads a per-user ignore and attributes file
+    whatever GIT_CONFIG_GLOBAL says, and neither is in a key. False (the slow path) when XDG_CONFIG_HOME is set (any
+    value, empty included), when HOME is set but not absolute (git would resolve it from the repository, not from here),
+    or when ``$HOME/.config/git/ignore`` or ``$HOME/.config/git/attributes`` is anything ``lstat`` does not report absent
+    (any file state; an error other than FileNotFoundError counts as present). Only ``lstat`` is called: the files are
+    never opened. HOME unset: git reads neither file."""
+    if "XDG_CONFIG_HOME" in os.environ:
+        return False
+    home = os.environ.get("HOME")
+    if home is None:
+        return True
+    if not os.path.isabs(home):
+        return False
+    for rel in _USER_GIT_FILES:
+        try:
+            os.lstat(home + rel)  # git's own spelling: HOME, then "/.config/git/<name>"
+        except FileNotFoundError:
+            continue
+        except (OSError, ValueError):
+            return False
+        return False
+    return True
 
 
 def commit_all(root: str, msg: str) -> str:
