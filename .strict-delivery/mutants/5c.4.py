@@ -79,6 +79,15 @@ M = {
     "5c.4-B-arg1": ("gates/lib/drift.py", '% (_shown(bb), _shown(gitinfo._text(p.stdout, "rev-parse").strip()),', '% (_shown(remote), _shown(gitinfo._text(p.stdout, "rev-parse").strip()),'),
     "5c.4-B-strip": ("gates/lib/drift.py", '_shown(gitinfo._text(p.stdout, "rev-parse").strip())', '_shown(gitinfo._text(p.stdout, "rev-parse"))'),
     "5c.4-B-arg4": ("gates/lib/drift.py", 'else _shown(remote), _shown(bb)))]', 'else _shown(remote), _shown(remote)))]'),
+    "5c.4-top-or": ("gates/lib/drift.py", 'if top is None or not _same_dir(top, path):', 'if top is None and not _same_dir(top, path):'),
+    "5c.4-top-isnot": ("gates/lib/drift.py", 'if top is None or not _same_dir(top, path):', 'if top is not None or not _same_dir(top, path):'),
+    "5c.4-own-or": ("gates/lib/drift.py", 'if own is None or not _same_dir(own, common):', 'if own is None and not _same_dir(own, common):'),
+    "5c.4-own-isnot": ("gates/lib/drift.py", 'if own is None or not _same_dir(own, common):', 'if own is not None or not _same_dir(own, common):'),
+    "5c.4-same-arg-a": ("gates/lib/drift.py", 'return os.path.samefile(a, b)', 'return os.path.samefile(a, a)'),
+    "5c.4-same-arg-b": ("gates/lib/drift.py", 'return os.path.samefile(a, b)', 'return os.path.samefile(b, b)'),
+    "5c.4-same-type": ("gates/lib/drift.py", '        return os.path.samefile(a, b)\n    except OSError:', '        return os.path.samefile(a, b)\n    except ValueError:'),
+    "5c.4-own-msg-run": ("gates/lib/drift.py", 'p = gitinfo._run(path, "rev-parse " + what, ["rev-parse", "--path-format=absolute", what], ok=ok)', 'p = gitinfo._run(path, "rev-parse", ["rev-parse", "--path-format=absolute", what], ok=ok)'),
+    "5c.4-own-msg-text": ("gates/lib/drift.py", 'text = gitinfo._text(p.stdout, "rev-parse " + what)', 'text = gitinfo._text(p.stdout, "rev-parse")'),
 }
 KILL = {
     "5c.4-X1": ("tests.test_drift_lib",),
@@ -161,4 +170,18 @@ KILL = {
     "5c.4-B-arg1": ("tests.test_drift_lib",),
     "5c.4-B-strip": ("tests.test_drift_lib",),
     "5c.4-B-arg4": ("tests.test_drift_lib",),
+    "5c.4-top-or": ("tests.test_drift_lib",),
+    "5c.4-top-isnot": ("tests.test_drift_lib",),
+    "5c.4-own-or": ("tests.test_drift_lib",),
+    "5c.4-own-isnot": ("tests.test_drift_lib",),
+    "5c.4-same-arg-a": ("tests.test_drift_lib",),
+    "5c.4-same-arg-b": ("tests.test_drift_lib",),
+    "5c.4-same-type": ("tests.test_drift_lib",),
+    "5c.4-own-msg-run": ("tests.test_drift_lib",),
+    "5c.4-own-msg-text": ("tests.test_drift_lib",),
 }
+# dropped 5c.4-head-rc-drop (`p.returncode == 0 and` removed in _is_checkout): equivalent, exit 1 of `symbolic-ref -q HEAD` prints nothing and "" != refs/heads/<bb>
+# dropped 5c.4-own-else (`else text` of _own_path): equivalent, git always ends the printed path with a line end
+# dropped 5c.4-is-checkout-branch (`_is_checkout(path, branch, common)` for bb): equivalent, `branch != bb: continue` precedes, so branch == bb
+# dropped 5c.4-remote-dot-drop (`or remote == "."` removed in _same_name_upstream): equivalent, the resolved upstream of a `.` remote is never refs/remotes/./<bb>
+# dropped 5c.4-same-exception (`except OSError` -> `except Exception` in _same_dir): equivalent, samefile of two git-printed paths raises only OSError (a path cannot hold NUL, both are str)

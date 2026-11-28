@@ -6,6 +6,7 @@ import json
 import os
 import random
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -702,9 +703,12 @@ def pair_cells():
         cells += [(layout, "usable", "folded-linked"), (layout, "usable", "folded-root")]
     for layout in ("above-linked", "root-below", "equal-linked"):
         cells += [(layout, s, "exact") for s in ("usable", "gitgone")]
-    cells.append(("equal-root", "usable", "exact"))
+        cells += [(layout, "usable", "folded-linked"), (layout, "usable", "folded-root")]
+    cells += [(layout, s, "exact") for layout in ("above-linked", "equal-linked") for s in ("missing", "file", "fifo")]
+    cells += [("equal-root", "usable", m) for m in ("exact", "folded-linked", "folded-root")]
     for layout in ("nested-parent-first-name", "nested-child-first-name"):
         cells += [(layout, s, "exact") for s in ("uu", "bu", "ub", "bb")]
+        cells += [(layout, "uu", "folded-linked"), (layout, "uu", "folded-root")]
     return cells
 
 
@@ -1664,17 +1668,13 @@ class Fresh(GitIsolatedTestCase):
                 a = os.path.join(d, "b", "a")
             git(root, "worktree", "add", "-q", a, "main")
             self.break_entry(root, a, state)
-            if mode == "folded-linked":  # the directory is now called in another case, the listing keeps the old one
-                os.rename(a, os.path.join(os.path.dirname(a), os.path.basename(a).upper()))
-            if mode == "folded-root":
-                call = os.path.join(os.path.dirname(root), os.path.basename(root).upper())
-            return call, a if state == "usable" else None
+            return self.fold_cell(mode, call, a), a if state == "usable" else None
         if layout == "above-linked":
             a = os.path.join(d, "a")
             git(root, "worktree", "add", "-q", a, "main")
             git(root, "worktree", "add", "-q", "-b", "side", os.path.join(a, "b"))
             self.break_entry(root, a, state)
-            return call, a if state == "usable" else None
+            return self.fold_cell(mode, call, a), a if state == "usable" else None
         if layout == "root-below":  # the main checkout lives inside the linked worktree that has main
             a = os.path.join(d, "a")
             git(root, "worktree", "add", "-q", a, "main")
@@ -1682,14 +1682,14 @@ class Fresh(GitIsolatedTestCase):
             os.rename(root, moved)
             git(moved, "worktree", "repair", a)
             self.break_entry(moved, a, state)
-            return moved, a if state == "usable" else None
+            return self.fold_cell(mode, moved, a), a if state == "usable" else None
         if layout == "equal-root":  # the entry on main is listed at the path of the main checkout itself
             a = os.path.join(d, "a")
             git(root, "worktree", "add", "-q", a, "main")
             with open(os.path.join(root, ".git", "worktrees", "a", "gitdir"), "w") as fh:
                 fh.write(os.path.join(root, ".git") + "\n")
             self.assertEqual(git(root, "worktree", "list", "--porcelain").count("worktree " + root + "\n"), 2)
-            return call, None  # the checkout at that path is on elsewhere
+            return self.fold_cell(mode, call, root), None  # the checkout at that path is on elsewhere
         if layout == "equal-linked":  # two entries on main listed at one path
             a, b = os.path.join(d, "a"), os.path.join(d, "b")
             git(root, "worktree", "add", "-q", a, "main")
@@ -1697,7 +1697,7 @@ class Fresh(GitIsolatedTestCase):
             with open(os.path.join(root, ".git", "worktrees", "b", "gitdir"), "w") as fh:
                 fh.write(os.path.join(a, ".git") + "\n")
             self.break_entry(root, a, state)
-            return call, a if state == "usable" else None
+            return self.fold_cell(mode, call, a), a if state == "usable" else None
         # nested: two entries on main, the child directory inside the parent's; ``state`` is the pair (parent, child)
         parent_name, child_name = ("a", "b") if layout == "nested-parent-first-name" else ("b", "a")
         parent = os.path.join(d, parent_name)
@@ -1706,9 +1706,23 @@ class Fresh(GitIsolatedTestCase):
         git(root, "worktree", "add", "-q", "-f", child, "main")
         self.break_entry(root, parent, "usable" if state[0] == "u" else "gitgone")
         self.break_entry(root, child, "usable" if state[1] == "u" else "gitgone")
+        call = self.fold_cell(mode, call, child)
         if state == "uu":
             return call, ("first", [parent, child])
         return call, {"bu": child, "ub": parent, "bb": None}[state]
+
+    @staticmethod
+    def fold_cell(mode, call, entry):
+        """The spelling of a cell: ``folded-linked`` renames the directory ``entry`` by case only (the listing keeps the old
+        spelling; ``call`` follows when it lies in or is ``entry``), ``folded-root`` calls ``call`` in another case."""
+        if mode == "folded-linked":
+            new = os.path.join(os.path.dirname(entry), os.path.basename(entry).upper())
+            os.rename(entry, new)
+            if call == entry or call.startswith(entry + os.sep):
+                call = new + call[len(entry):]
+        elif mode == "folded-root":
+            call = os.path.join(os.path.dirname(call), os.path.basename(call).upper())
+        return call
 
     def test_base_worktree_pair_matrix(self):
         """H5: the cross product of the checkouts (the main checkout, the linked worktree that has main, another linked
@@ -1793,6 +1807,46 @@ class Fresh(GitIsolatedTestCase):
             os.rename(wt, wt + ".moved")
             os.symlink(foreign, wt)
             self.verdict(root, [("base", self.NOCO)])
+        # F-20261128-r9xe: a component other than the last one respelled (each is the same directory: a usable checkout,
+        # the command with the path as git lists it)
+        nfc, nfd = "café", "café"
+        norm_ci = self.norm_insensitive()
+        for label, ci, old, new in (("parent-renamed-by-case", insensitive, "Par", "par"),
+                                    ("parent-renamed-nfc-to-nfd", norm_ci, nfc, nfd)):
+            with self.subTest(label, case_insensitive=insensitive, norm_insensitive=norm_ci):
+                if ci:
+                    root = self.wcase("nf-" + label)
+                    base = os.path.join(self.tmp, "nf-%s-d" % label)
+                    wt = os.path.join(base, old, "a")
+                    git(root, "worktree", "add", "-q", wt, "main")
+                    os.rename(os.path.join(base, old), os.path.join(base, new))
+                    self.verdict(root, [("base", self.cmd(wt))], follow=True)
+        with self.subTest("root-renamed-by-case", case_insensitive=insensitive):
+            # drift is called by the old spelling (an alias now) and by the new one: the same verdict
+            if insensitive:
+                root = self.wcase("nf-rcase")
+                wt = os.path.join(self.tmp, "nf-rcase-d", "w")
+                git(root, "worktree", "add", "-q", wt, "main")
+                new = os.path.join(self.tmp, "NF-RCASE")
+                os.rename(root, new)
+                got = drift.base_errors(root, dict(config.load(root), base_branch="main"))
+                self.assertEqual(got, [("base", self.cmd(wt))])
+                self.verdict(new, [("base", self.cmd(wt))], follow=True)
+        with self.subTest("gitfile-common-dir-nfd", norm_insensitive=norm_ci):
+            # the .git file names the admin directory through the NFD spelling of the root: git prints that spelling
+            if norm_ci:
+                root = self.wcase("nf-gfn-" + nfc)
+                wt = os.path.join(self.tmp, "nf-gfn-d", "w")
+                git(root, "worktree", "add", "-q", wt, "main")
+                with open(os.path.join(wt, ".git"), "w") as fh:
+                    fh.write("gitdir: %s\n" % os.path.join(self.tmp, "nf-gfn-" + nfd, ".git", "worktrees", "w"))
+                self.verdict(root, [("base", self.cmd(wt))], follow=True)
+        with self.subTest("root-called-nfd", norm_insensitive=norm_ci):
+            if norm_ci:
+                root = self.wcase("nf-rnfd-" + nfc)
+                wt = os.path.join(self.tmp, "nf-rnfd-d", "w")
+                git(root, "worktree", "add", "-q", wt, "main")
+                self.verdict(os.path.join(self.tmp, "nf-rnfd-" + nfd), [("base", self.cmd(wt))], follow=True)
         with self.subTest("vanished-between-calls"):
             # the directory is gone after git printed its top level: the comparison cannot stat it, the entry is skipped
             root, wt = self.linked("nf-vanish")
@@ -1861,9 +1915,137 @@ class Fresh(GitIsolatedTestCase):
                     if label != "nfd":
                         self.assertEqual(listed, wt)
                     self.verdict(root, [("base", self.cmd(listed))], follow=True)
+        # the dimension "which component is respelled" (F-20261128-r9xe): the loop above respells the last component of the
+        # linked worktree's path; here a parent directory of it, the root directory (renamed after ``git worktree add`` and
+        # called by the new and by the old spelling), the common dir written in the worktree's .git file, and the root as
+        # called (the root called in another spelling)
+        positions = ("parent", "root", "common", "call")
+        seen_where, respelled = {"last"}, set()
+        extra = 28
+        print("test_base_worktree_name_generated: respelled components %s over %d more cases" % (positions, extra),
+              file=sys.stderr)
+        for j in range(extra):
+            where = positions[j % len(positions)]
+            label = order[j % len(order)]
+            name = classes[label]
+            if where != "parent" and label in ("newline-trail", "newline-trail-2", "non-utf8"):
+                where = "parent"  # a root path ending in newlines is refused by gitinfo.toplevel (rstrip), not by drift
+            options = ["none"]
+            if case_ci and name.swapcase() != name:
+                options.append("case")
+            if norm_ci and label in ("nfc", "nfd"):
+                options.append("norm")
+            move = rnd.choice(options)
+            if move == "case":
+                new_name = name.swapcase()
+            elif move == "norm":
+                new_name = unicodedata.normalize("NFD" if label == "nfc" else "NFC", name)
+            else:
+                new_name = name
+            seen_where.add(where)
+            if move != "none":
+                respelled.add(where)
+            drawn.append(label)
+            moves.add(move)
+            tag = "gp%d" % j
+            wt = os.path.join(self.tmp, tag + "-d", name, "a") if where == "parent" else os.path.join(self.tmp, tag + "-d", "w")
+            root = self.wcase(tag if where == "parent" else tag + "-" + name)
+            try:
+                git(root, "worktree", "add", "-q", wt, "main")
+            except AssertionError:
+                refused.append(label)
+                continue
+            others = []  # the other spellings of the root that must give the same verdict
+            now = root
+            if where == "parent" and move != "none":
+                os.rename(os.path.dirname(wt), os.path.join(self.tmp, tag + "-d", new_name))
+            elif where == "root" and move != "none":
+                now = os.path.join(self.tmp, tag + "-" + new_name)
+                os.rename(root, now)
+                others = [root]
+            elif where == "common" and move != "none":
+                with open(os.path.join(wt, ".git"), "w") as fh:
+                    fh.write("gitdir: %s\n" % os.path.join(self.tmp, tag + "-" + new_name, ".git", "worktrees", "a"
+                                                          if where == "parent" else os.path.basename(wt)))
+            elif where == "call" and move != "none":
+                now = os.path.join(self.tmp, tag + "-" + new_name)
+            with self.subTest(seed=seed, extra=j, name=label, where=where, move=move):
+                if label == "non-utf8":
+                    self.verdict(now, [("base", "update main from the remote: the worktrees cannot be listed: git worktree "
+                                                "list gave output that is not valid UTF-8, so no update command is given")])
+                    continue
+                raw = subprocess.run(["git", "-C", now, "worktree", "list", "--porcelain", "-z"],
+                                     stdout=subprocess.PIPE, check=True).stdout.decode().split("\0")
+                listed = [f[len("worktree "):] for f in raw if f.startswith("worktree ")][1]
+                self.assertEqual(unicodedata.normalize("NFC", listed), unicodedata.normalize("NFC", wt))
+                for other in others:
+                    got = drift.base_errors(other, dict(config.load(other), base_branch="main"))
+                    self.assertEqual(got, [("base", self.cmd(listed))])
+                self.verdict(now, [("base", self.cmd(listed))], follow=True)
+        self.assertEqual(seen_where, {"last", "parent", "root", "common", "call"})
+        self.assertTrue(not (case_ci or norm_ci) or respelled == set(positions), respelled)
         self.assertEqual(set(drawn), set(classes))
         self.assertEqual(refused, [x for x in refused if x == "non-utf8"])
         self.assertTrue({"none"} <= moves and (not case_ci or "case" in moves) and (not norm_ci or "norm" in moves), moves)
+
+    def test_base_worktree_unexaminable(self):
+        """F-20261128-jvdb: a path git printed that this process cannot examine, or a directory gone between two git calls,
+        is never taken as the checkout: the entry is skipped (the refusal), whichever of the two comparisons it is in."""
+        real = gitinfo._run
+
+        def fake_path(where, call, fake):
+            "A ``gitinfo._run`` stand-in: the call ``call`` (a ``rev-parse --path-format=absolute`` argument) run in ``where`` prints ``fake``."
+            def run(r, name, args, *a, **k):
+                if r == where and "--path-format=absolute" in args and args[-1] == call:
+                    return subprocess.CompletedProcess(args, 0, (fake + "\n").encode("utf-8"), b"")
+                return real(r, name, args, *a, **k)
+            return run
+
+        nowhere = os.path.join(self.tmp, "no-such-dir")
+        with self.subTest("toplevel-unreadable"):  # kills the dropped second operand and `except OSError: return True`
+            root, wt = self.linked("ux-top")
+            with mock.patch("gates.lib.gitinfo._run", side_effect=fake_path(wt, "--show-toplevel", nowhere)):
+                self.verdict(root, [("base", self.NOCO)])
+        with self.subTest("root-common-dir-unreadable"):
+            root, wt = self.linked("ux-common")
+            with mock.patch("gates.lib.gitinfo._run", side_effect=fake_path(root, "--git-common-dir", nowhere)):
+                self.verdict(root, [("base", self.NOCO)])
+        with self.subTest("vanished-before-common-dir"):  # git then exits 128 in the entry: not an entry whose dir is the same
+            root, wt = self.linked("ux-vanish")
+
+            def run(r, name, args, *a, **k):
+                if r == wt and "--path-format=absolute" in args and args[-1] == "--git-common-dir":
+                    os.rename(wt, wt + ".gone")
+                return real(r, name, args, *a, **k)
+            with mock.patch("gates.lib.gitinfo._run", side_effect=run):
+                self.verdict(root, [("base", self.NOCO)])
+
+    def test_base_rev_parse_messages(self):
+        """The text of a failing ``git rev-parse --path-format=absolute`` reaches the user (git before 2.31 exits 129, a
+        GateError named by the call and the argument): a fake ``git`` first on the PATH, in this test's sandbox, fails the
+        call as an old git would, or prints bytes that are not UTF-8; every other call runs the real git."""
+        real_git = shutil.which("git")
+        bin_dir = os.path.join(self.tmp, "fakebin")
+        os.mkdir(bin_dir)
+        listed = "update main from the remote: the worktrees cannot be listed: %s, so no update command is given"
+        for label, entry, what, action, want in (
+                ("exit-129-root", False, "--git-common-dir", "exit 129", "git rev-parse --git-common-dir failed (exit 129)"),
+                ("exit-129-entry", True, "--show-toplevel", "exit 129", "git rev-parse --show-toplevel failed (exit 129)"),
+                ("exit-129-entry-common", True, "--git-common-dir", "exit 129",
+                 "git rev-parse --git-common-dir failed (exit 129)"),
+                ("not-utf8-entry", True, "--show-toplevel", "printf '\\377\\n'", "git rev-parse --show-toplevel gave output "
+                                                                              "that is not valid UTF-8")):
+            with self.subTest(label):
+                root, wt = self.linked("rm-" + label)
+                script = ("#!/bin/sh\nif [ \"$2\" = \"%s\" ]; then\n  case \"$*\" in\n    *--path-format=absolute*%s) %s;;\n"
+                          "  esac\nfi\nexec %s \"$@\"\n" % (wt if entry else root, what, action, real_git))
+                fake = os.path.join(bin_dir, "git")
+                with open(fake, "w") as fh:
+                    fh.write(script)
+                os.chmod(fake, 0o755)
+                with mock.patch.dict(os.environ, {"PATH": bin_dir + os.pathsep + os.environ["PATH"]}):
+                    self.assertEqual(drift.base_errors(root, dict(config.load(root), base_branch="main")),
+                                     [("base", listed % want)])
 
     def test_base_worktree_nonutf8_path(self):
         "H6: a worktree path that is not UTF-8 text keeps the existing GateError text (macOS refuses such a name: skipped)"
