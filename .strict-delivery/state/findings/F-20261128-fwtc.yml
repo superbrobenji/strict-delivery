@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261128-fwtc
+status: open
+source: task-CI2-final-review.md F-FR-1 (CI2 final review, r5)
+severity: MEDIUM
+class: "per-user git ignore/attributes files the fast paths ignore: HOME/.config/git/ignore, HOME/.config/git/attributes, XDG_CONFIG_HOME/git/ignore, XDG_CONFIG_HOME/git/attributes, XDG_CONFIG_HOME set; in make_repo and cached_history; G1 HOME member never writes them"
+siblings: []
+cites:
+  - file: tests/helpers.py
+    lines: 190-200
+    sha: c57ed33a45a90a9cc80579b568affda2979c486f
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: CI2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: bfb21a7adcfd4b19d79b686ac7c6d5efc9f2a761
+    by: stream-ci
+review_round: 5
+caused_by_change: true
+dimension: F4 environment
