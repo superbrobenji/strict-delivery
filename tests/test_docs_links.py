@@ -10,7 +10,9 @@ the heading text lowercased, every character dropped except letters, numbers, ``
 into hyphens, and a repeated slug getting ``-1``, ``-2``. The slug is computed for a stated character set only: ASCII letters,
 digits, space, hyphen, underscore and the ASCII punctuation GitHub drops. A heading or an anchor with any other character
 (a control character, a tab, a non-ASCII character) is a named problem, never a guess, because the Unicode tables behind
-``str.lower`` and ``unicodedata`` differ between Python 3.9 and 3.13. Fail closed: a scheme other than http, https and mailto, an absolute
+``str.lower`` and ``unicodedata`` differ between Python 3.9 and 3.13. The check runs on the whole heading text before html
+tags and link or image URLs are dropped, so such a character anywhere in the heading line is a problem, and the problem text
+quotes the heading or anchor with ascii(), the same on 3.9 and 3.13. Fail closed: a scheme other than http, https and mailto, an absolute
 path, an empty target, an empty anchor, a path that leaves the repository, a directory, a missing file, an unreadable target
 and an anchor that matches no heading (a setext heading and an html id are not read) are each a named problem. Links inside
 fenced code blocks and code spans are examples, not links, and are not read. A reference definition is read at any indentation.
@@ -40,13 +42,23 @@ Input-domain table (row: input -> verdict -> test):
       '`' 'a' 'z' '{' are in the generated range; U+0080, U+00A0, U+00E9, U+0130, U+0870 (Cn on 3.9, Lo on 3.13), U+2003, U+212A,
       U+3000, U+FF21 are refused, so 3.9 and 3.13 give one verdict) in a heading, in an anchor, and through link_problems ->
       "outside the stated character set" -> test_slug_character_set, test_slug_refusal_in_links
+  A4  a non-ASCII character in heading text the slug drops (html tag attribute, inline-link URL, image URL; generated as
+      contexts x characters) -> the same named problem -> test_dropped_markup_is_checked_too
+  A5  the problem text for U+0870 and U+00E9, asserted exactly (ascii() quoting, not repr()), for a heading and for an anchor
+      -> test_problem_text_is_the_same_on_every_interpreter
   T1  the texts of fix round 1 (security reporting not enabled yet, the estimate's label, the merged list, CI routing,
       unmerged parts marked in progress, the profile summary) occur once and their flagged old texts are gone -> TextPinsTest
   H1  path rows (symlink, FIFO, parent swapped, outside the root): the check opens only the six fixed documents, by name, and
-      the targets of anchor links that ``git ls-files`` lists; it never follows a symlink. A target that leaves the root is row
-      L3. A directory is never in the index (L2). A link target (or document) that is a tracked symlink (``git ls-files -s``
-      mode 120000) or a symlink on disk (``os.path.islink``) is a named problem "is a symlink" and is not read, with or without
-      an anchor, a symlink to a file inside or outside the root -> test_symlink_targets_are_refused
+      the targets of anchor links that ``git ls-files`` lists. A target that leaves the root is row L3. A directory is never
+      in the index (L2). A link target (or document) is a named problem "is a symlink" and is not read, with or without an
+      anchor, when it is a tracked symlink (``git ls-files -s`` mode 120000), when any component of its path below the root
+      (the last one included) is a symlink on disk (``os.path.islink`` on each component), or when its ``os.path.realpath``
+      is outside the realpath of the root; a symlink to a file inside or outside the root, and a tracked file under a
+      directory that was replaced by a symlink to a directory inside or outside the root, are each refused
+      -> test_symlink_targets_are_refused, test_symlinked_parent_is_refused, test_path_that_resolves_outside_the_root_is_refused.
+      The last component is opened with O_NOFOLLOW where the platform has it, so a link put there after the check gives
+      "cannot be read", never its content -> test_final_component_is_opened_without_following. Not checked: a parent directory
+      swapped between the check and the open; a FIFO (not tested here)
   PC1 numeric text of 4300 and 4301 digits (a target that is a long number resolves to a missing file, no int() is called),
       Unicode look-alikes (compared exactly, no str.lower on a path), BaseExceptionGroup (absent on 3.9; nothing here raises
       one) -> test_long_and_unicode_targets"""
@@ -55,8 +67,10 @@ import posixpath
 import re
 import string
 import subprocess
+import sys
 import tempfile
 import unittest
+from unittest import mock
 from urllib.parse import unquote
 
 from tests import prose_check as pc
@@ -114,11 +128,12 @@ def check_slug_characters(text, what):
 
 
 def slug_base(heading):
-    """GitHub's slug of one heading text, before the duplicate suffix."""
+    """GitHub's slug of one heading text, before the duplicate suffix. The character check runs on the whole heading text first,
+    before html tags and link or image URLs are dropped, so a character outside the set anywhere in the line is refused."""
+    check_slug_characters(heading, "heading %a" % heading)
     for pattern, repl in MARKUP:
         heading = pattern.sub(repl, heading)
     heading = CLOSING_HASHES.sub("", heading).strip(" ")
-    check_slug_characters(heading, "heading %r" % heading)
     return "".join(c for c in heading.lower() if c in SLUG_KEPT).replace(" ", "-")
 
 
@@ -192,7 +207,7 @@ def link_problems(rel, text, tracked, read, symlinks=frozenset()):
             out.append("%s: %s: empty anchor" % (rel, target))
             continue
         try:
-            check_slug_characters(anchor, "anchor %r" % anchor)
+            check_slug_characters(anchor, "anchor %a" % anchor)
             body = text if full == rel else read(full)
             if body is None:
                 out.append("%s: %s: target cannot be read" % (rel, target))
@@ -211,8 +226,32 @@ def tracked_files(root=None):
     return {os.fsdecode(n) for n in p.stdout.split(b"\0") if n}
 
 
+islink = os.path.islink   # one name, so a test can switch this check off without also changing what os.path.realpath sees
+
+
+def symlink_problem(rel, root=None):
+    """Why the checker refuses to read the repository path ``rel`` (a /-separated path below the root), or None.
+
+    Checked, in this order: (1) each component of ``rel`` below the root, from the first to the last, with os.path.islink
+    (the root itself and the directories above it are not checked, so a root under a symlink such as /tmp is fine); (2) that
+    os.path.realpath of the path lies inside os.path.realpath of the root. Not checked: a swap of a component between this
+    check and the open (read_real opens the last component with O_NOFOLLOW, where the platform has it; a swapped parent
+    directory is not caught)."""
+    root = root or pc.REPO_ROOT
+    parts = rel.split("/")
+    for i in range(len(parts)):
+        part = "/".join(parts[:i + 1])
+        if islink(os.path.join(root, part)):
+            return "%s: is a symlink; the checker does not follow symlinks" % part
+    inside = os.path.realpath(root)
+    if os.path.commonpath([inside, os.path.realpath(os.path.join(root, rel))]) != inside:
+        return "%s: resolves outside the repository" % rel
+    return None
+
+
 def tracked_symlinks(root=None):
-    """The set of tracked paths whose index mode is 120000 (``git ls-files -s``)."""
+    """The set of tracked paths the checker refuses to read: those whose index mode is 120000 (``git ls-files -s``) and those
+    for which ``symlink_problem`` finds a symlink component or a real path outside the root on disk."""
     p = subprocess.run(["git", "-C", root or pc.REPO_ROOT, "ls-files", "-s", "-z"], stdout=subprocess.PIPE,
                        stderr=subprocess.PIPE)
     if p.returncode != 0:
@@ -220,22 +259,28 @@ def tracked_symlinks(root=None):
     out = set()
     for entry in p.stdout.split(b"\0"):
         meta, _, name = entry.partition(b"\t")
-        if name and meta.split(b" ")[0] == b"120000":
+        if name and (meta.split(b" ")[0] == b"120000" or symlink_problem(os.fsdecode(name), root)):
             out.add(os.fsdecode(name))
     return out
 
 
 class SymlinkError(AssertionError):
-    """The checker was asked to read a symlink; it does not follow symlinks."""
+    """The checker was asked to read a symlink, a path with a symlink component or a path that resolves outside the root."""
+
+
+NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
 
 
 def read_real(rel, root=None):
-    """UTF-8 text of a repository file, or None when it is not UTF-8. A symlink is refused (SymlinkError)."""
-    path = os.path.join(root or pc.REPO_ROOT, rel)
-    if os.path.islink(path):
-        raise SymlinkError("%s: is a symlink; the checker does not follow symlinks" % rel)
+    """UTF-8 text of a repository file, or None when it is not UTF-8 or cannot be opened. A path ``symlink_problem`` names
+    is refused (SymlinkError); the last component is then opened with O_NOFOLLOW (where the platform has it), so a link put
+    there after the check gives None, never its content."""
+    root = root or pc.REPO_ROOT
+    problem = symlink_problem(rel, root)
+    if problem:
+        raise SymlinkError(problem)
     try:
-        with open(path, "rb") as f:
+        with open(os.path.join(root, rel), "rb", opener=lambda path, flags: os.open(path, flags | NOFOLLOW)) as f:
             return f.read().decode("utf-8")
     except (UnicodeDecodeError, OSError):
         return None
@@ -352,6 +397,34 @@ class LinkProblemsTest(unittest.TestCase):
         self.assertEqual(len(got), 1)
         self.assertIn("U+00E9, outside the stated character set", got[0])
 
+    def test_dropped_markup_is_checked_too(self):
+        # the members of the class "heading text the slug drops": generated as the product of context x character
+        contexts = ('A <span title="%s">B</span>', "A [t](caf%s.md)", "A ![i](x%s.png)", "A <%s>b", "A [t%s](x.md)", "A `%s` b")
+        chars = ("é", "ࡰ", "\u0080", " ", "\U0001f600")
+        for context in contexts:
+            for char in chars:
+                heading = context % char
+                with self.subTest(heading=ascii(heading)):
+                    with self.assertRaisesRegex(SlugCharacterError, "U\\+%04X, outside the stated character set" % ord(char)):
+                        slug_base(heading)
+                    # a link in the heading is also a link of the document (it may name a missing file): pick the heading problem
+                    got = [p for p in self.check("# %s\n\n[x](#a)" % heading) if p.startswith("README.md: #a: heading ")]
+                    self.assertEqual(len(got), 1)
+                    self.assertIn("U+%04X, outside the stated character set" % ord(char), got[0])
+        self.assertEqual(slug_base('A <span title="e">B</span>'), "a-b")   # the ASCII twin is still dropped
+
+    def test_problem_text_is_the_same_on_every_interpreter(self):
+        tail = "outside the stated character set (ASCII letters, digits, space, hyphen, underscore and ASCII punctuation)"
+        for char, shown, cp in (("ࡰ", "\\u0870", "U+0870"), ("é", "\\xe9", "U+00E9")):
+            with self.subTest(cp=cp):
+                with self.assertRaises(SlugCharacterError) as ctx:
+                    slug_base("a%sb" % char)
+                self.assertEqual(str(ctx.exception), "heading 'a%sb' has %s, %s" % (shown, cp, tail))
+                self.assertEqual(self.check("# a%sb\n\n[x](#ab)" % char),
+                                 ["README.md: #ab: heading 'a%sb' has %s, %s" % (shown, cp, tail)])
+                self.assertEqual(self.check("[x](docs/a.md#a%sb)" % char),
+                                 ["README.md: docs/a.md#a%sb: anchor 'a%sb' has %s, %s" % (char, shown, cp, tail)])
+
     def test_link_forms(self):
         self.assertEqual(self.check("[x][1]\n\n[1]: docs/a.md\n[2]: <docs/with space.md>\n"), [])
         self.assertEqual(self.check("[1]: docs/gone.md \"t\"\n"), ["README.md: docs/gone.md: not a tracked file"])
@@ -393,6 +466,63 @@ PUNCTUATION = """!"#$%&'()*+,./:;<=>?@[\\]^`{|}~"""
 
 
 class SymlinkFixtureTest(unittest.TestCase):
+    def make_swapped(self, tmp, where):
+        """A repo whose tracked docs/real.md sits under ``docs``, a directory that is then replaced by a symlink to a
+        directory inside the root (``where`` is "inside") or outside it ("outside"); the index still lists docs/real.md."""
+        root = os.path.join(tmp, "repo")
+        os.makedirs(os.path.join(root, "docs"))
+        with open(os.path.join(root, "docs", "real.md"), "w", encoding="utf-8") as f:
+            f.write("# Moved heading\n")
+        for cmd in (["init", "-q"], ["add", "-A"]):
+            p = subprocess.run(["git", "-C", root] + cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            self.assertEqual(p.returncode, 0, p.stderr)
+        moved = os.path.join(root, "store") if where == "inside" else os.path.join(tmp, "elsewhere")
+        os.rename(os.path.join(root, "docs"), moved)
+        os.symlink(moved, os.path.join(root, "docs"))
+        return root
+
+    def test_symlinked_parent_is_refused(self):
+        for where in ("inside", "outside"):
+            with self.subTest(where=where), tempfile.TemporaryDirectory() as tmp:
+                root = self.make_swapped(tmp, where)
+                tracked, symlinks = tracked_files(root), tracked_symlinks(root)
+                self.assertEqual(tracked, {"docs/real.md"})
+                self.assertEqual(symlinks, {"docs/real.md"})
+
+                def read(path):
+                    return read_real(path, root)
+                for anchor in ("", "#moved-heading", "#nope"):
+                    target = "docs/real.md" + anchor
+                    self.assertEqual(link_problems("README.md", "[x](%s)" % target, tracked, read, symlinks),
+                                     ["README.md: %s: is a symlink" % target])
+                with self.assertRaisesRegex(SymlinkError, "^docs: is a symlink; the checker does not follow symlinks$"):
+                    read_real("docs/real.md", root)
+
+    def test_path_that_resolves_outside_the_root_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self.make_swapped(tmp, "outside")
+            # the islink check is switched off: the realpath check alone must still refuse the read
+            with mock.patch.object(sys.modules[__name__], "islink", return_value=False):
+                with self.assertRaisesRegex(SymlinkError, "^docs/real.md: resolves outside the repository$"):
+                    read_real("docs/real.md", root)
+                self.assertEqual(tracked_symlinks(root), {"docs/real.md"})
+            second = os.path.join(tmp, "second")
+            os.makedirs(second)
+            inside = self.make_swapped(second, "inside")
+            with mock.patch.object(sys.modules[__name__], "islink", return_value=False):
+                self.assertEqual(read_real("docs/real.md", inside), "# Moved heading\n")   # inside the root: not refused
+
+    @unittest.skipUnless(hasattr(os, "O_NOFOLLOW"), "this platform has no O_NOFOLLOW")
+    def test_final_component_is_opened_without_following(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self.make_root(tmp)
+            # both checks are switched off (a swap after the check): the open itself must not follow the link
+            with mock.patch.object(sys.modules[__name__], "islink", return_value=False), \
+                    mock.patch.object(os.path, "realpath", side_effect=lambda p: p):
+                self.assertIsNone(read_real("docs/inside.md", root))
+                self.assertIsNone(read_real("docs/outside.md", root))
+                self.assertEqual(read_real("docs/real.md", root), "# Real heading\n")
+
     def make_root(self, tmp):
         root = os.path.join(tmp, "repo")
         os.makedirs(os.path.join(root, "docs"))
