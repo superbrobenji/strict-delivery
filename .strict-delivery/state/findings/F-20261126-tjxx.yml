@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261126-tjxx
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/4d2-review-2a.md R2A-4
 severity: LOW
 class: "subclasses without a test: state_dirs list, state_dirs element str, moves item tuple and namedtuple, moves dst str, changes item tuple, changes path and text str, cfg dict, cfg paths dict"
@@ -13,11 +13,17 @@ owner:
   task: 4d.2
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 4ea931e
+  - 0054652
 history:
   - status: open
     sha: 8e67dd40a8a4c5e6f4b64faac7c6766e31f05c23
     by: stream-config
+  - status: closed
+    sha: 15c31952dc07fc9a29f638e085844a616b450bae
+    by: stream-config-20
 review_round: 2
+resolved_by: 2026-10-31-strict-delivery-framework
 caused_by_change: false
 dimension: exact-type rows

@@ -274,16 +274,18 @@ class EquivalenceTest(Base):
             os.environ.pop("GIT_CONFIG_NOSYSTEM")
             with self.no_copy():
                 make_repo(self.fresh("nosys"))
-        # any other GIT_* name is part of the key: a template built under that environment, equal to a slow build in it
+        # any other GIT_* name leaves the sandbox: the slow path, no template, equal to a slow build in that environment
         for name, value in (("GIT_SOMETHING_ELSE", "1"), ("GIT_OPTIONAL_LOCKS", "1"), ("GIT_EDITOR", "ci2-editor")):
             with self.subTest(name), mock.patch.dict(os.environ, {name: value}):
                 before = len(helpers._TEMPLATES)
-                a = make_repo(self.fresh("k-" + name))
-                self.assertEqual(len(helpers._TEMPLATES), before + 1)
+                with self.no_copy():
+                    a = make_repo(self.fresh("k-" + name))
+                self.assertEqual(len(helpers._TEMPLATES), before)
                 self.assertEqual(facts(a), facts(slow_build(self.fresh("ks-" + name))))
-        with mock.patch.dict(os.environ):  # HOME other than the isolated one: the global file is /dev/null
+        with mock.patch.dict(os.environ):  # HOME other than the sandbox's: the slow path
             os.environ["HOME"] = self.tmp
-            a = make_repo(self.fresh("home2"))
+            with self.no_copy():
+                a = make_repo(self.fresh("home2"))
             self.assertEqual(facts(a), facts(slow_build(self.fresh("home2-slow"))))
 
     def test_f4_path_is_part_of_the_template_key(self):  # F4 (a test-set PATH)
@@ -446,7 +448,7 @@ class HistoryTemplateTest(Base):
         self.assertEqual((a[1], facts(a[0])), (b[1], facts(b[0])))
         helpers.cached_history("k-once-other", self.fresh("c"), build)
         self.assertEqual(len(calls), 2)
-        with mock.patch.dict(os.environ, {"GIT_FIXTURE_PROBE": "1"}):  # another GIT_* environment: another template
+        with mock.patch.dict(os.environ, {"GIT_FIXTURE_PROBE": "1"}):  # another GIT_* name: outside the sandbox, in place
             helpers.cached_history("k-once", self.fresh("d"), build)
         self.assertEqual(len(calls), 3)
         with mock.patch.dict(os.environ, {"PATH": os.environ.get("PATH", "") + os.pathsep + self.tmp}):
@@ -640,10 +642,12 @@ class HistoryTemplateTest(Base):
         script = os.path.join(self.tmp, "hscript.py")
         with open(script, "w", encoding="utf-8") as fh:
             fh.write("import os, sys\nsys.path.insert(0, %r)\nfrom tests import helpers\n"
+                     "tc = helpers.GitIsolatedTestCase()\ntc.setUp()\n"  # Q-RS10-1: the fast path only in a sandbox
                      "n = []\n"
                      "def build(root):\n    n.append(1)\n    helpers.make_repo(root)\n    return {'x': 1}\n"
                      "for name in sys.argv[1:]:\n    os.mkdir(name)\n    helpers.cached_history('k', name, build)\n"
-                     "print(len(n))\nprint(helpers._HISTORY_ROOT[0])\nprint(helpers._TEMPLATE_ROOT[0])\n" % REPO)
+                     "print(len(n))\nprint(helpers._HISTORY_ROOT[0])\nprint(helpers._TEMPLATE_ROOT[0])\n"
+                     "tc.doCleanups()\n" % REPO)
         procs = [subprocess.Popen([sys.executable, script] + [os.path.join(self.tmp, "p%d%s" % (i, k)) for k in "ab"],
                                   cwd=self.tmp, stdout=subprocess.PIPE, stderr=subprocess.PIPE) for i in (1, 2)]
         roots = []
@@ -678,6 +682,7 @@ class InterfaceTest(unittest.TestCase):
         "watched": "(fn, secs=10)",
         "within": "(fn, secs=10)",
         "int_limit": "(value)",
+        "fixture_gitconfig": "(home: str) -> str",
     }
 
     def test_f10_public_names_and_signatures(self):  # F10
@@ -694,6 +699,8 @@ class InterfaceTest(unittest.TestCase):
             "GIT_AUTHOR_DATE": "2026-01-01T00:00:00+0000", "GIT_COMMITTER_NAME": "Fixture Committer",
             "GIT_COMMITTER_EMAIL": "committer@example.invalid", "GIT_COMMITTER_DATE": "2026-01-01T00:00:00+0000"})
         self.assertEqual(helpers.INT_LIMITS, (None, 640, 0) if hasattr(sys, "set_int_max_str_digits") else (None,))
+        self.assertEqual(helpers.GITCONFIG_TEXT, "[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n")
+        self.assertEqual(helpers.FixtureGitConfigRefused.__mro__[1:], (Exception, BaseException, object))
 
     def test_k3_no_exception_group_in_the_changed_files(self):  # K3
         word = "Exception" + "Group"
@@ -1008,6 +1015,8 @@ class FailedBuildTest(Base):
     F7_SCRIPT = ("import os, sys\n"
                  "sys.path.insert(0, %r)\n"
                  "from tests import helpers\n"
+                 "tc = helpers.GitIsolatedTestCase()\n"  # Q-RS10-1: the fast path is taken only inside a sandbox
+                 "tc.setUp()\n"
                  "shim, top = sys.argv[1], sys.argv[2]\n"
                  "plain = os.environ['PATH']\n"
                  "os.environ['PATH'] = shim + os.pathsep + plain\n"
@@ -1022,7 +1031,8 @@ class FailedBuildTest(Base):
                  "os.mkdir(os.path.join(top, 'clean'))\n"
                  "helpers.make_repo(os.path.join(top, 'clean'))\n"
                  "print(helpers.git(os.path.join(top, 'clean'), 'rev-parse', 'HEAD'))\n"
-                 "print(len(os.listdir(helpers._TEMPLATE_ROOT[0])))\n")
+                 "print(len(os.listdir(helpers._TEMPLATE_ROOT[0])))\n"
+                 "tc.doCleanups()\n")
 
     def test_f7_the_root_with_a_half_built_template_is_removed_at_exit(self):  # F7 (and F1 in a fresh process)
         want = self.expected("expected")["head"]
@@ -2182,17 +2192,17 @@ def process_state_sites(text):
 
 class ProcessStateTest(Base):
     """F-20261126-jth9, the class: process-state reads and writes in ``tests/helpers.py``. The one member is
-    ``_umask`` (locked). Non-members: ``_fast_path_ok``, ``_user_git_files_absent``, ``make_repo`` and ``cached_history`` only read ``os.environ``
+    ``_umask`` (locked). Non-members: ``_fast_path_ok``, ``_in_sandbox``, ``make_repo`` and ``cached_history`` only read ``os.environ``
     (nothing in helpers.py writes it from a thread); ``GitIsolatedTestCase.setUp`` patches and pops ``os.environ``
     once per test, on the thread that runs the test, restored by its cleanup."""
     EXPECTED = {
         ("_umask", "os.umask"): True,  # member
         ("_fast_path_ok", "os.environ"): False,  # non-member: reads
+        ("_in_sandbox", "os.environ"): False,  # non-member: reads (Q-RS10-1)
         ("make_repo", "os.environ"): False,  # non-member: reads
         ("cached_history", "os.environ"): False,  # non-member: reads
         ("GitIsolatedTestCase.setUp", "os.environ"): False,  # non-member: one thread per test, restored by cleanup
         ("git", "os.environ"): False,  # non-member: reads
-        ("_user_git_files_absent", "os.environ"): False,  # non-member: reads (F-20261128-fwtc)
     }
 
     def test_helpers_touches_process_state_only_where_listed(self):
@@ -2482,7 +2492,7 @@ class ExactTypeTest(Base):
 class InheritedEnvTest(Base):
     """Rows G1 and G1a (owner Q-HK5-2 (a), 2026-11-26; F-20261128-bd56): F4's inherited environment, pinned by a seeded
     generated-input test over the whole class. The members (``members``): every name of the guard's set, written here by
-    hand (``SHAPING``, an oracle independent of ``helpers._REPO_SHAPING``; ``test_g1a_...`` pins the two equal),
+    hand (``SHAPING``; since CI2b.8 helpers holds no such set, each of them is outside the sandbox: the slow path),
     GIT_CONFIG_KEY_n and GIT_CONFIG_VALUE_n for n = 0 and a generated n >= 1, PATH values (an absolute entry before the
     inherited PATH; F-20261128-n9fa: PATH empty, unset, relative entries only, a relative entry with the K2 code point,
     and a relative entry before the inherited PATH) and HOME values (HOME also unset; F-20261128-fwtc: HOMEs holding a
@@ -2494,11 +2504,10 @@ class InheritedEnvTest(Base):
     member ``s`` mod the member count and, from the second round on, up to two more of other names, each with a
     generated value. Expected decision (row G1, written here, not read from helpers): never the fast path for a SHAPING
     name or a GIT_CONFIG_KEY_ / GIT_CONFIG_VALUE_ name (checked through ``_fast_path_ok`` alone: git never runs under
-    them); otherwise the fast path exactly under the isolated pair (GIT_CONFIG_GLOBAL=/dev/null, GIT_CONFIG_NOSYSTEM=1),
+    them); otherwise the fast path exactly in this test's sandbox (Q-RS10-1, option D: GIT_CONFIG_GLOBAL this test's
+    ``gitconfig``, GIT_CONFIG_NOSYSTEM=1, HOME this test's ``home``, XDG_CONFIG_HOME unset, no other GIT_* name; row F2)
     and a PATH that is set and holds absolute entries only (git's lookup of an unset, empty or relative PATH is not
-    part of the template key: it depends on the working directory or on the default path), XDG_CONFIG_HOME unset and
-    HOME unset, or absolute with both ``.config/git/ignore`` and ``.config/git/attributes`` under it absent as ``lstat``
-    reports them (row F4a); the result equals a slow
+    part of the template key: it depends on the working directory or on the default path); the result equals a slow
     build made with raw git under the same environment, or both raise the same exception type, after which a build in
     the clean environment still equals a slow build. The seed, the drawn members and the environment are in every
     failure text."""
@@ -2605,28 +2614,19 @@ class InheritedEnvTest(Base):
         return chosen, env
 
     def expected_fast(self):
-        """Row G1 by hand, on the environment as it now is: ``(moved, fast)``."""
+        """Row G1 by hand, on the environment as it now is: ``(moved, fast)``. Q-RS10-1 (option D): fast exactly in
+        this test's sandbox (the two GIT_CONFIG_ names alone among GIT_* names, GIT_CONFIG_GLOBAL this test's
+        ``gitconfig``, GIT_CONFIG_NOSYSTEM ``1``, HOME this test's ``home``, XDG_CONFIG_HOME absent) under a PATH of
+        absolute entries."""
         present = {k for k in os.environ if k.startswith("GIT_")}
         moved = any(k in self.SHAPING or k.startswith("GIT_CONFIG_KEY_") or k.startswith("GIT_CONFIG_VALUE_")
                     for k in present)
-        isolated = os.environ.get("GIT_CONFIG_GLOBAL") == "/dev/null" and os.environ.get("GIT_CONFIG_NOSYSTEM") == "1"
+        sandbox = (present == {"GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM"} and "XDG_CONFIG_HOME" not in os.environ
+                   and os.environ.get("GIT_CONFIG_GLOBAL") == self.tmp + "/gitconfig"
+                   and os.environ.get("GIT_CONFIG_NOSYSTEM") == "1" and os.environ.get("HOME") == self.tmp + "/home")
         path = os.environ.get("PATH")  # F-20261128-n9fa: unset, empty or any relative entry: the lookup is not in the key
         absolute = path is not None and all(p.startswith("/") for p in path.split(":"))
-        home = os.environ.get("HOME")  # F-20261128-fwtc (row F4a): git's per-user ignore and attributes files
-        user = "XDG_CONFIG_HOME" in os.environ or (home is not None and (not home.startswith("/") or any(
-            self.not_absent(home + "/.config/git/" + n) for n in ("ignore", "attributes"))))
-        return moved, not moved and isolated and absolute and not user
-
-    @staticmethod
-    def not_absent(path):
-        """True unless ``lstat`` says ``path`` does not exist (a link, a FIFO, an unreadable parent all count)."""
-        try:
-            os.lstat(path)
-        except FileNotFoundError:
-            return False
-        except OSError:
-            return True
-        return True
+        return moved, not moved and sandbox and absolute
 
     @staticmethod
     def outcome(fn):
@@ -2721,11 +2721,6 @@ class InheritedEnvTest(Base):
         self.assertEqual([self.draw(s, members) for s in seeds], [self.draw(s, members) for s in seeds])
         self.assertGreater(len({repr(self.draw(s, members)) for s in seeds}), len(members))
 
-    def test_g1a_the_guard_set_is_the_hand_list(self):
-        self.assertEqual(len(set(self.SHAPING)), 16)
-        self.assertIs(type(helpers._REPO_SHAPING), frozenset)
-        self.assertEqual(sorted(helpers._REPO_SHAPING), sorted(self.SHAPING))
-
 
 class PrivateRootRemoveTest(Base):
     """F-20261128-g8fj (rows F7, H7): the exit handler ``_private_root`` registers removes the whole root even where a
@@ -2784,7 +2779,8 @@ class UserGitFilesTest(Base):
     compares ``make_repo``'s result with a slow build made with raw git under the same environment (the same failure
     type, or equal facts), checks that no copy is made and that ``cached_history`` builds on ``dest`` itself. A template
     is first built under the clean environment, so a fast path taken would copy it. Every path lies in this test's
-    sandbox: HOME and XDG_CONFIG_HOME point into it."""
+    sandbox: HOME and XDG_CONFIG_HOME point into it. Since Q-RS10-1 (option D) each member is refused by the sandbox
+    identity (another HOME, XDG_CONFIG_HOME set; a file in the sandbox's own HOME is SandboxTest's F2 member)."""
     RULES = {"ignore": b".strict-delivery/\n", "attributes": b"*.yml working-tree-encoding=UTF-16LE\n"}
     STATES = ("regular", "directory", "symlink to inside", "symlink to outside", "dangling symlink", "fifo")
     K2 = "\U0001fae0"  # unassigned in 3.9's Unicode, a symbol in 3.13's
@@ -2929,23 +2925,25 @@ class UserGitFilesTest(Base):
         self.check("home non-UTF-8", {"HOME": h}, files=[os.path.join(h, ".config", "git", "ignore")])
 
     def test_f4a_absent_files_keep_the_fast_path(self):  # the replaced code's invariant: nothing to read, a copy
+        a = self.fresh("fast-private")  # the sandbox's own HOME, untouched: the fast path
+        self.assertTrue(helpers._fast_path_ok(a, helpers._template_root()))
+        with mock.patch.object(helpers.shutil, "copytree", wraps=helpers.shutil.copytree) as copied:
+            make_repo(a)
+        self.assertGreater(copied.call_count, 0)
+        self.assertEqual(facts(a), facts(slow_build(self.fresh("slow-private"))))
+
+    def test_f4a_another_home_without_files_is_outside_the_sandbox(self):  # Q-RS10-1: HOME is part of the identity
         h1 = self.fresh("home-git-dir-only")
         os.makedirs(os.path.join(h1, ".config", "git"))
-        h2 = self.fresh("home-git-config-only")  # GIT_CONFIG_GLOBAL=/dev/null: git reads no per-user config file
+        h2 = self.fresh("home-git-config-only")
         self.write(os.path.join(h2, ".config", "git"), "config", b"[core]\n\tautocrlf = true\n")
-        for label, home in (("private", os.environ["HOME"]), ("git dir only", h1), ("config only", h2),
-                            ("missing", os.path.join(self.tmp, "home-missing")), ("unset", None)):
-            with self.subTest(label), mock.patch.dict(os.environ):
-                if home is None:
-                    os.environ.pop("HOME")
-                else:
-                    os.environ["HOME"] = home
-                a = self.fresh("fast-" + label.replace(" ", "-"))
-                self.assertTrue(helpers._fast_path_ok(a, helpers._template_root()))
-                with mock.patch.object(helpers.shutil, "copytree", wraps=helpers.shutil.copytree) as copied:
-                    make_repo(a)
-                self.assertGreater(copied.call_count, 0)
-                self.assertEqual(facts(a), facts(slow_build(self.fresh("slow-" + label.replace(" ", "-")))))
+        for label, home in (("git dir only", h1), ("config only", h2), ("empty", self.fresh("home-empty")),
+                            ("missing", os.path.join(self.tmp, "home-missing"))):
+            with self.subTest(label):
+                self.check("other home " + label, {"HOME": home})
+        with mock.patch.dict(os.environ):
+            os.environ.pop("HOME")
+            self.check("home unset", {})
 
 
 class SurvivorTest(Base):
@@ -2961,10 +2959,10 @@ class SurvivorTest(Base):
             return history_build(root)
         return calls, build
 
-    def test_f2_f11_the_git_environment_key_is_its_sorted_names_with_values(self):
-        """Rows F2, F11 (ci2-make-repo-key-git-unsorted, -values-dropped, ci2-ch-key-git-unsorted, -values-dropped): one
-        GIT_* environment set in either order is one key; another value of one name is another key. Builds by hand:
-        1, then 0 (the same names and values in the other order), then 1 (GIT_CI2_A changed), for both helpers."""
+    def test_f2_f11_a_git_environment_outside_the_sandbox_is_never_a_key(self):
+        """Rows F2, F11 (Q-RS10-1, option D: the GIT_* environment left the keys): an extra GIT_* name, in either order
+        or with another value, is outside the sandbox, so every call builds in place and no template or history is
+        made. Builds by hand: 1, 1, 1, for both helpers."""
         self.sandbox()
         calls, build = self.counting()
         steps = (("A then B", (("GIT_CI2_A", "1"), ("GIT_CI2_B", "1"))),
@@ -2985,7 +2983,8 @@ class SurvivorTest(Base):
                 helpers.cached_history("k-env", self.fresh("h%d" % i), build)
                 got[-1] = (label, got[-1][1], len(calls) - before)
                 self.assertEqual(facts(a), facts(slow_build(self.fresh("s%d" % i))), label)
-        self.assertEqual(got, [("A then B", 1, 1), ("B then A", 0, 0), ("A changed", 1, 1)])
+        self.assertEqual(got, [("A then B", 1, 1), ("B then A", 1, 1), ("A changed", 1, 1)])
+        self.assertEqual((helpers._TEMPLATES, helpers._HISTORIES), ({}, {}))
 
     def test_f3_the_slow_path_commits_the_callers_config(self):  # F3 (ci2-make-repo-slow-config)
         other = {"schema": "config/2", "framework_version": "1.2.3", "profile": "light"}
@@ -3115,51 +3114,37 @@ class SurvivorTest(Base):
 
 
 class FastPathProbeTest(Base):
-    """Diagnostic for PR #50 (F-20261128-7i99, F-20261128-w5wd; to be dropped or kept in CI2b): writes one line to
-    stderr, shown in each CI job log, saying whether ``make_repo``'s fast path is taken in that cell and, if not, which
-    of ``_fast_path_ok``'s conditions refuses it. ``taken`` comes from behaviour: two ``make_repo`` calls on fresh empty
-    sandboxed directories under one config, taken when ``_TEMPLATES`` grew by exactly one (it stays empty on the slow
-    path). The other fields are the conditions, evaluated in this test's own environment; ``outer_xdg`` is the
-    environment at import. It never fails on the verdict, only when the line is malformed or ``taken`` disagrees
-    with the conditions (a real defect)."""
+    """Diagnostic for PR #50 (F-20261128-7i99, F-20261128-w5wd), kept by CI2b.8: writes one line to stderr, shown in
+    each CI job log, saying whether ``make_repo``'s fast path is taken in that cell and the three things it depends on
+    (``_in_sandbox``, a PATH of absolute entries, the template's file system). ``taken`` comes from behaviour: two
+    ``make_repo`` calls on fresh empty sandboxed directories under one config, taken when ``_TEMPLATES`` grew by
+    exactly one (it stays empty on the slow path); ``outer_xdg`` is the environment at import. It fails when the line
+    is malformed, when ``taken`` disagrees with the three, or when the test is not in its sandbox (Q-RS10-1)."""
     LINE = re.compile(r"CI2-FASTPATH platform=\S+ python=\d+\.\d+ taken=(True|False) outer_xdg=(set|unset) "
-                      r"isolated_env=(True|False) shaping=\S+ path_relative=\[.*\] user_files_absent=(True|False) "
-                      r"home_files=\S+ same_dev=(True|False)")
+                      r"in_sandbox=(True|False) path_relative=\[.*\] same_dev=(True|False)")
 
     def test_print_fast_path_verdict(self):
         self.sandbox()
         root = helpers._template_root()
         a, b = self.fresh("a"), self.fresh("b")
         env = os.environ
-        shaping = sorted(k for k in env if k.startswith("GIT_") and (
-            k in helpers._REPO_SHAPING or k.startswith("GIT_CONFIG_KEY_") or k.startswith("GIT_CONFIG_VALUE_")))
-        isolated = all(env.get(k) == v for k, v in helpers._ISOLATED_GIT_ENV.items())
+        inside = helpers._in_sandbox()
         relative = [p for p in env.get("PATH", "").split(os.pathsep) if not os.path.isabs(p)]
         if "PATH" not in env:
             relative = ["<PATH unset>"]
-        absent = helpers._user_git_files_absent()
-        found = []  # what lstat finds (an error other than FileNotFoundError counts as found, as in the helper)
-        for name in ("ignore", "attributes") if "HOME" in env else ():
-            try:
-                os.lstat(env["HOME"] + "/.config/git/" + name)
-            except FileNotFoundError:
-                continue
-            except OSError:
-                pass
-            found.append(name)
         same_dev = os.stat(a).st_dev == os.stat(root).st_dev
         before = len(helpers._TEMPLATES)
         make_repo(a)
         make_repo(b)
         taken = len(helpers._TEMPLATES) - before == 1
-        line = ("CI2-FASTPATH platform=%s python=%d.%d taken=%s outer_xdg=%s isolated_env=%s shaping=%s path_relative=%r "
-                "user_files_absent=%s home_files=%s same_dev=%s" % (
-                    sys.platform, sys.version_info[0], sys.version_info[1], taken, "set" if OUTER_XDG else "unset",
-                    isolated, ",".join(shaping) or "none", relative, absent, ",".join(found) or "none", same_dev))
+        line = ("CI2-FASTPATH platform=%s python=%d.%d taken=%s outer_xdg=%s in_sandbox=%s path_relative=%r "
+                "same_dev=%s" % (sys.platform, sys.version_info[0], sys.version_info[1], taken,
+                                 "set" if OUTER_XDG else "unset", inside, relative, same_dev))
         sys.stderr.write("\n" + line + "\n")
         sys.stderr.flush()
         self.assertRegex(line, self.LINE)
-        self.assertEqual(taken, isolated and not shaping and not relative and absent and same_dev, line)
+        self.assertEqual(taken, inside and not relative and same_dev, line)
+        self.assertTrue(inside, line)  # Q-RS10-1: every GitIsolatedTestCase test runs in its sandbox
 
 
 class _XdgPlain(GitIsolatedTestCase):
@@ -3169,6 +3154,8 @@ class _XdgPlain(GitIsolatedTestCase):
     def body(self):
         self.report["environment"] = {n: os.environ.get(n) for n in ("XDG_CONFIG_HOME", "GIT_CONFIG_NOSYSTEM",
                                                                        "GIT_CONFIG_GLOBAL") + helpers.CLEARED_ENV}
+        if self.report["environment"]["GIT_CONFIG_GLOBAL"] == os.path.join(self.tmp, "gitconfig"):
+            self.report["environment"]["GIT_CONFIG_GLOBAL"] = "<self.tmp>/gitconfig"
         self.report["home"] = os.environ.get("HOME") == os.path.join(self.tmp, "home")
 
 
@@ -3249,11 +3236,530 @@ class XdgIsolationTest(Base):
         outer = {"GIT_CONFIG_NOSYSTEM": "0", "GIT_CONFIG_GLOBAL": os.path.join(self.tmp, "gcfg")}
         outer.update({n: "w3-" + n for n in helpers.CLEARED_ENV})
         want = {n: None for n in ("XDG_CONFIG_HOME",) + helpers.CLEARED_ENV}
-        want.update({"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null"})
+        want.update({"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "<self.tmp>/gitconfig"})
         for label, value in self.values():
             with self.subTest(label):
                 self.assertEqual(self.run_inner(_XdgPlain, label, value, outer),
                                  ({"environment": want, "home": True}, []), label)
+
+
+# Every GIT_* name git 2.50.1 documents in git(1) (its ENVIRONMENT VARIABLES section; listed from the man page of the
+# CommandLineTools git by a scratch grep), plus git-config(1)'s GIT_CONFIG_COUNT / GIT_CONFIG_PARAMETERS / GIT_CONFIG
+# and git-init(1)'s GIT_TEMPLATE_DIR (row S2).
+DOCUMENTED_GIT_NAMES = (
+    "GIT_ADVICE", "GIT_ALLOW_PROTOCOL", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_ASKPASS", "GIT_ATTR_SOURCE",
+    "GIT_AUTHOR_DATE", "GIT_AUTHOR_EMAIL", "GIT_AUTHOR_NAME", "GIT_CEILING_DIRECTORIES", "GIT_COMMIT_GRAPH_PARANOIA",
+    "GIT_COMMITTER_DATE", "GIT_COMMITTER_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMON_DIR", "GIT_CONFIG_GLOBAL",
+    "GIT_CONFIG_NOSYSTEM", "GIT_CONFIG_SYSTEM", "GIT_DEFAULT_HASH", "GIT_DEFAULT_REF_FORMAT", "GIT_DIFF_OPTS",
+    "GIT_DIFF_PATH_COUNTER", "GIT_DIFF_PATH_TOTAL", "GIT_DIR", "GIT_DISCOVERY_ACROSS_FILESYSTEM", "GIT_EDITOR",
+    "GIT_EXEC_PATH", "GIT_EXTERNAL_DIFF", "GIT_EXTERNAL_DIFF_TRUST_EXIT_CODE", "GIT_FLUSH", "GIT_GLOB_PATHSPECS",
+    "GIT_ICASE_PATHSPECS", "GIT_INDEX_FILE", "GIT_INDEX_VERSION", "GIT_LITERAL_PATHSPECS", "GIT_MERGE_VERBOSITY",
+    "GIT_NAMESPACE", "GIT_NO_LAZY_FETCH", "GIT_NO_REPLACE_OBJECTS", "GIT_NOGLOB_PATHSPECS", "GIT_OBJECT_DIRECTORY",
+    "GIT_OPTIONAL_LOCKS", "GIT_PAGER", "GIT_PRINT_SHA1_ELLIPSIS", "GIT_PROGRESS_DELAY", "GIT_PROTOCOL",
+    "GIT_PROTOCOL_FROM_USER", "GIT_REDIRECT_STDERR", "GIT_REDIRECT_STDIN", "GIT_REDIRECT_STDOUT", "GIT_REF_PARANOIA",
+    "GIT_REFLOG_ACTION", "GIT_SEQUENCE_EDITOR", "GIT_SSH", "GIT_SSH_COMMAND", "GIT_SSH_VARIANT", "GIT_SSL_NO_VERIFY",
+    "GIT_TERMINAL_PROMPT", "GIT_TRACE", "GIT_TRACE_CURL", "GIT_TRACE_CURL_NO_DATA", "GIT_TRACE_FSMONITOR",
+    "GIT_TRACE_PACK_ACCESS", "GIT_TRACE_PACKET", "GIT_TRACE_PACKFILE", "GIT_TRACE_PERFORMANCE", "GIT_TRACE_REDACT",
+    "GIT_TRACE_REFS", "GIT_TRACE_SETUP", "GIT_TRACE_SHALLOW", "GIT_TRACE2", "GIT_TRACE2_EVENT", "GIT_TRACE2_PERF",
+    "GIT_WORK_TREE", "GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG", "GIT_TEMPLATE_DIR")
+SANDBOX_TEXT = "[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n"  # by hand (row S1), not read from helpers
+PROBE_EXPECTED = {"git names": ["GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM"], "GIT_CONFIG_GLOBAL": True,
+                  "GIT_CONFIG_NOSYSTEM": "1", "HOME": True, "XDG_CONFIG_HOME": False, "cleared": [], "in sandbox": True}
+
+
+def run_inner(cls, outer, action=None):
+    """Run ``cls("body")`` (a GitIsolatedTestCase whose ``body`` fills ``self.report``) under the outer environment
+    ``outer`` (name -> value, or None to unset), with ``action(test)`` called by the body where it calls it. Returns
+    ``(report, problems, environment before, environment after)``; the outer environment is put back afterwards."""
+    with mock.patch.dict(os.environ):
+        for name, value in outer.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
+        before = dict(os.environ)
+        inner = cls("body")
+        inner.report, inner.action = {}, action
+        result = unittest.TestResult()
+        inner.run(result)
+        after = dict(os.environ)
+    return inner.report, [text for _, text in result.errors + result.failures], before, after
+
+
+class _EnvProbe(GitIsolatedTestCase):
+    """Inner test of ``SandboxTest`` (run by name, ``body``): what the test body sees of its environment."""
+
+    def body(self):
+        env = dict(os.environ)
+        self.report["tmp"] = self.tmp
+        self.report.update({
+            "git names": sorted(k for k in env if k.startswith("GIT_")),
+            "GIT_CONFIG_GLOBAL": env.get("GIT_CONFIG_GLOBAL") == os.path.join(self.tmp, "gitconfig"),
+            "GIT_CONFIG_NOSYSTEM": env.get("GIT_CONFIG_NOSYSTEM"),
+            "HOME": env.get("HOME") == os.path.join(self.tmp, "home"),
+            "XDG_CONFIG_HOME": "XDG_CONFIG_HOME" in env,
+            "cleared": sorted(n for n in helpers.CLEARED_ENV if n in env),
+        })
+        self.report["in sandbox"] = helpers._in_sandbox()
+        if self.action is not None:
+            self.action(self)
+
+
+class _Mutated(Base):
+    """Inner test of ``SandboxTest.test_f2_...`` (run by name, ``body``): ``action(self)`` changes one member of the
+    sandbox, then the body records the decision and, unless ``self.decision_only``, both helpers' slow paths: no copy,
+    no template or history made, ``make_repo`` ending as a raw-git build in the same environment ends."""
+    decision_only = False
+
+    def body(self):
+        self.action(self)
+        r = self.report
+        r["in sandbox"] = helpers._in_sandbox()
+        a = self.fresh("a")
+        r["fast"] = helpers.watched(lambda: helpers._fast_path_ok(a, helpers._template_root()))
+        if self.decision_only:
+            return
+        before = (len(helpers._TEMPLATES), len(helpers._HISTORIES))
+        with self.no_copy():
+            got = InheritedEnvTest.outcome(lambda: make_repo(self.fresh("m")))
+        b = self.fresh("b")
+        want = InheritedEnvTest.outcome(lambda: slow_build(b))
+        r["same end"] = got == want
+        r["equal"] = got[0] != "ok" or facts(os.path.join(self.tmp, "m")) == facts(b)
+        calls = []
+        dest = self.fresh("h")
+        r["history"] = InheritedEnvTest.outcome(lambda: helpers.cached_history(("f2",), dest, lambda root: calls.append(root) or {}))
+        r["history in place"] = calls == [dest]
+        r["made"] = (len(helpers._TEMPLATES), len(helpers._HISTORIES)) == before
+
+
+class _OneRepo(Base):
+    """Inner test of ``SandboxTest.test_f4_...``: one ``make_repo`` and one ``cached_history``, counting git inits."""
+
+    def body(self):
+        with mock.patch.object(helpers.subprocess, "run", wraps=subprocess.run) as run:
+            a = make_repo(self.fresh("a"))
+        self.report["inits"] = len(git_inits(run))
+        self.report["facts"] = facts(a)
+        calls = []
+        h = helpers.cached_history("f4-share", self.fresh("h"), lambda root: calls.append(root) or history_build(root))
+        self.report["history builds"] = len(calls)
+        self.report["history facts"] = facts(h[0])
+
+
+class SandboxTest(Base):
+    """Owner answer Q-RS10-1, option D (Task CI2b.8; rows S1-S4, F1-F4, H, E, PC1; F-20261128-3cbb). Every
+    GitIsolatedTestCase test runs in a sandbox git environment: HOME a fresh empty directory of its private root, the
+    fixture file ``gitconfig`` beside it as GIT_CONFIG_GLOBAL (exactly maintenance.auto=false and gc.auto=0),
+    GIT_CONFIG_NOSYSTEM=1, XDG_CONFIG_HOME and every other inherited GIT_* name removed, the outer environment back
+    exactly after the test. ``make_repo`` and ``cached_history`` copy a template only exactly inside that sandbox.
+    Expected values are written here by hand. Inner tests run with a ``unittest`` result object (``run_inner``); the
+    outer test's registries are sandboxed (``self.sandbox()``) wherever an inner test builds."""
+    K1 = ("9" * 4300, "1" + "0" * 4300)
+    K2 = "\U0001fae0"  # unassigned in 3.9's Unicode, a symbol in 3.13's
+    ROUNDS = 40
+
+    # S1: one test per variable
+    def test_s1_home_is_a_fresh_empty_directory_of_the_private_root(self):
+        home = os.environ["HOME"]
+        self.assertEqual(home, os.path.join(self.tmp, "home"))
+        self.assertTrue(stat.S_ISDIR(os.lstat(home).st_mode))
+        self.assertEqual((os.listdir(home), os.path.realpath(home)), ([], home))
+
+    def test_s1_git_config_global_is_the_fixture_file_with_exactly_two_keys(self):
+        cfg = os.environ["GIT_CONFIG_GLOBAL"]
+        self.assertEqual(cfg, os.path.join(self.tmp, "gitconfig"))
+        self.assertTrue(stat.S_ISREG(os.lstat(cfg).st_mode))
+        with open(cfg, "rb") as fh:
+            self.assertEqual(fh.read(), SANDBOX_TEXT.encode())
+        self.assertEqual(rawok(self.tmp, "config", "--file", cfg, "--list"), "maintenance.auto=false\ngc.auto=0")
+        self.assertEqual(rawok(self.tmp, "config", "--global", "--list"), "maintenance.auto=false\ngc.auto=0")
+
+    def test_s1_git_config_nosystem_is_1(self):
+        self.assertEqual(os.environ.get("GIT_CONFIG_NOSYSTEM"), "1")
+
+    def test_s1_xdg_config_home_is_absent(self):
+        self.assertNotIn("XDG_CONFIG_HOME", os.environ)
+        report, problems, _, _ = run_inner(_EnvProbe, {"XDG_CONFIG_HOME": self.fresh("xdg")})
+        self.assertEqual((report["XDG_CONFIG_HOME"], problems), (False, []))
+
+    # S2, PC1: generated inherited environments
+    def outer_env(self, seed):
+        """The outer environment of seed ``seed`` (a function of the seed and this test's directory): seed 0 holds
+        every documented name at once; any other seed one to six GIT_* names drawn from the documented ones,
+        GIT_CONFIG_KEY_n / GIT_CONFIG_VALUE_n (n of 1, 2 or 4300 / 4301 digits) and random GIT_ names (ASCII, the K2
+        code point, a surrogate-escaped byte, digits of K1 length), plus XDG_CONFIG_HOME and HOME half of the time;
+        values empty, non-UTF-8 (surrogate-escaped), long, of K1 digits, the K2 code point, a path of this test."""
+        rng = random.Random(seed)
+        values = ("", "1", "0", "a\udcff", "x" * 5000, self.K1[0], self.K1[1], "k2" + self.K2, self.tmp, "/")
+        if seed == 0:
+            return {n: values[i % len(values)] for i, n in enumerate(DOCUMENTED_GIT_NAMES)}
+        names = []
+        for _ in range(rng.randint(1, 6)):
+            kind = rng.randrange(4)
+            if kind == 0:
+                names.append(rng.choice(DOCUMENTED_GIT_NAMES))
+            elif kind == 1:
+                names.append("GIT_CONFIG_%s_%s" % (rng.choice(("KEY", "VALUE")), rng.choice(("0", "1", "17") + self.K1)))
+            else:
+                names.append("GIT_" + rng.choice(("X", "FIXTURE_PROBE", "CI2B_" + str(rng.randint(0, 10 ** 6)),
+                                                  "K2" + self.K2, "NU\udcff", self.K1[rng.randrange(2)], "lower")))
+        env = {n: rng.choice(values) for n in names}
+        if rng.random() < 0.5:
+            env["XDG_CONFIG_HOME"] = rng.choice(values)
+        if rng.random() < 0.5:
+            env["HOME"] = rng.choice(values)
+        return env
+
+    def test_s2_no_inherited_git_xdg_or_home_value_reaches_a_test(self):
+        seen = set()
+        for seed in range(self.ROUNDS):
+            outer = self.outer_env(seed)
+            seen.update(outer)
+            where = "seed %d, outer names %r" % (seed, sorted(outer))
+            with self.subTest(seed=seed):
+                report, problems, before, after = run_inner(_EnvProbe, outer)
+                report.pop("tmp")
+                seen_env = {k: report.get(k) for k in PROBE_EXPECTED if k != "in sandbox"}
+                self.assertEqual(seen_env, {k: v for k, v in PROBE_EXPECTED.items() if k != "in sandbox"}, where)
+                self.assertEqual((report, problems), (PROBE_EXPECTED, []), where)
+                self.assertEqual(after, before, where)  # S3 on every seed
+        self.assertEqual(sorted(set(DOCUMENTED_GIT_NAMES) - seen), [])
+        self.assertTrue(any(k.startswith("GIT_CONFIG_KEY_") and len(k) > 4000 for k in seen))
+        self.assertIn("XDG_CONFIG_HOME", seen)
+        self.assertIn("HOME", seen)
+
+    def test_s2_the_draw_is_a_function_of_the_seed(self):
+        self.assertEqual([self.outer_env(s) for s in range(self.ROUNDS)], [self.outer_env(s) for s in range(self.ROUNDS)])
+        self.assertGreater(len({repr(sorted(self.outer_env(s).items())) for s in range(self.ROUNDS)}), self.ROUNDS - 2)
+
+    def test_s2_f_3cbb_members_pass_under_inherited_git_names(self):  # F-20261128-3cbb, through the real tests
+        self.sandbox()  # fresh registries: the inner tests' keys are not shared with their own earlier runs
+        outer = {"GIT_OPTIONAL_LOCKS": "1", "GIT_EDITOR": "ci2-editor", "GIT_SOMETHING_ELSE": "1",
+                 "GIT_FIXTURE_PROBE": "1"}
+        for cls, name in ((EquivalenceTest, "test_f4_environment_takes_the_slow_path"),
+                          (HistoryTemplateTest, "test_f11_builds_once_per_key")):
+            with self.subTest(name), mock.patch.dict(os.environ, outer):
+                result = unittest.TestResult()
+                cls(name).run(result)
+                self.assertEqual((result.testsRun, [t for _, t in result.errors + result.failures], result.skipped),
+                                 (1, [], []))
+
+    def test_s2_the_fast_path_runs_under_every_documented_name_inherited(self):
+        self.sandbox()
+        outer = self.outer_env(0)
+        outer.update({"XDG_CONFIG_HOME": self.tmp, "HOME": self.tmp})
+        report, problems, before, after = run_inner(_XdgInner, outer)
+        self.assertEqual((report, problems), (XdgIsolationTest.EXPECTED, []))
+        self.assertEqual(after, before)
+
+    # S3, S4
+    def test_s3_the_environment_is_back_exactly_absent_names_included(self):
+        outer = {"GIT_DIR": None, "GIT_EDITOR": "e", "XDG_CONFIG_HOME": None, "HOME": self.tmp, "CLAUDE_PROJECT_DIR": None,
+                 "GIT_CONFIG_GLOBAL": None, "GIT_CONFIG_NOSYSTEM": "0", "GIT_INDEX_FILE": "idx"}
+        report, problems, before, after = run_inner(_EnvProbe, outer)
+        self.assertEqual(problems, [])
+        self.assertEqual(after, before)
+        for name in ("GIT_DIR", "XDG_CONFIG_HOME", "CLAUDE_PROJECT_DIR", "GIT_CONFIG_GLOBAL"):
+            self.assertNotIn(name, after)
+        self.assertEqual((after["GIT_EDITOR"], after["HOME"], after["GIT_CONFIG_NOSYSTEM"]), ("e", self.tmp, "0"))
+        mine = os.path.join(self.tmp, "gitconfig")  # this (outer) test's sandbox is back as well
+        self.assertEqual((os.environ["GIT_CONFIG_GLOBAL"], helpers._in_sandbox()), (mine, True))
+
+    def test_s4_git_config_global_writes_only_the_tests_own_copy(self):
+        def write_global(tc):
+            rawok(tc.tmp, "config", "--global", "ci2b.key", "v")
+            tc.report["own"] = rawok(tc.tmp, "config", "--file", os.path.join(tc.tmp, "gitconfig"), "--list")
+            tc.report["in sandbox after"] = helpers._in_sandbox()
+
+        def read_global(tc):
+            tc.report["own"] = rawok(tc.tmp, "config", "--global", "--list")
+        first, p1, _, _ = run_inner(_EnvProbe, {}, write_global)
+        second, p2, _, _ = run_inner(_EnvProbe, {}, read_global)
+        self.assertEqual((p1, p2), ([], []))
+        self.assertEqual(first["own"], "maintenance.auto=false\ngc.auto=0\nci2b.key=v")
+        self.assertIs(first["in sandbox after"], False)  # its fixture file changed: the slow path for the rest of it
+        self.assertEqual(second["own"], "maintenance.auto=false\ngc.auto=0")
+        self.assertNotEqual(first["tmp"], second["tmp"])
+        with open(os.environ["GIT_CONFIG_GLOBAL"], "rb") as fh:
+            self.assertEqual(fh.read(), SANDBOX_TEXT.encode())
+
+    # F1
+    def test_f1_a_copy_starts_no_git_and_equals_the_slow_build(self):
+        self.sandbox()
+        make_repo(self.fresh("warm"))
+        with mock.patch.object(helpers.subprocess, "run", wraps=subprocess.run) as run:
+            a = make_repo(self.fresh("copy"))
+        self.assertEqual(run.call_count, 0)
+        self.assertEqual(facts(a), facts(slow_build(self.fresh("slow"))))
+
+    # F2, F3: one member of the sandbox changed (or no sandbox): the slow path
+    def members(self):
+        """``{label: (action(test, rng), decision only)}``. Every path an action writes lies in the inner test's own
+        private root (``tc.tmp``; the fixture file is reached as ``tc.tmp/gitconfig``, never through the environment)."""
+        rules = {"ignore": b".strict-delivery/\n", "attributes": b"*.yml working-tree-encoding=UTF-16LE\n"}
+
+        def env(name, value):
+            def act(tc, rng):
+                if value is None:
+                    os.environ.pop(name, None)
+                else:
+                    os.environ[name] = value(tc, rng) if callable(value) else value
+            return act
+
+        def home_file(rel, data):
+            def act(tc, rng):
+                tc.write(os.path.join(tc.tmp, "home"), rel, data)
+            return act
+
+        def swap(rel, make):
+            def act(tc, rng):
+                p = os.path.join(tc.tmp, rel)
+                os.rename(p, p + ".old")
+                make(tc, p)
+            return act
+
+        def copy_of(tc, p):
+            with open(p + ".old", "rb") as src, open(p, "xb") as dst:
+                dst.write(src.read())
+
+        def no_sandbox(tc, rng):
+            patcher = mock.patch.object(helpers, "_SANDBOX", [])
+            patcher.start()
+            tc.addCleanup(patcher.stop)
+
+        def drawn_name(tc, rng):
+            os.environ[rng.choice(("GIT_EDITOR", "GIT_OPTIONAL_LOCKS", "GIT_PAGER", "GIT_TERMINAL_PROMPT", "GIT_X",
+                                   "GIT_" + self.K1[1], "GIT_K2" + self.K2))] = rng.choice(("", "1", "a\udcff", self.K1[0]))
+
+        def moving_name(tc, rng):
+            os.environ[rng.choice(DOCUMENTED_GIT_NAMES)] = os.path.join(tc.tmp, "w")
+
+        def config_set(tc, rng):
+            rawok(tc.tmp, "config", "--file", os.path.join(tc.tmp, "gitconfig"), "a.b", "c")
+
+        def appended(tc, rng):
+            with open(os.path.join(tc.tmp, "gitconfig"), "a", encoding="utf-8") as fh:
+                fh.write("\n")
+
+        return {
+            "no sandbox (not a GitIsolatedTestCase)": (no_sandbox, False),
+            "HOME another directory": (env("HOME", lambda tc, rng: tc.fresh("other-home")), False),
+            "HOME unset": (env("HOME", None), False),
+            "HOME relative": (env("HOME", "home"), False),
+            "HOME .gitconfig": (home_file(".gitconfig", b"[core]\n\tautocrlf = true\n"), False),
+            "HOME .config/git/ignore": (home_file(".config/git/ignore", rules["ignore"]), False),
+            "HOME .config/git/attributes": (home_file(".config/git/attributes", rules["attributes"]), False),
+            "HOME any file": (home_file("x" + self.K2, b"x\n"), False),
+            "HOME empty subdirectory": (lambda tc, rng: os.mkdir(os.path.join(tc.tmp, "home", ".config")), False),
+            "HOME symlink to an empty directory": (swap("home", lambda tc, p: os.symlink("home.old", p)), False),
+            "HOME a regular file": (swap("home", lambda tc, p: tc.write(tc.tmp, "home", b"")), False),
+            "GIT_CONFIG_GLOBAL another file, same text": (env("GIT_CONFIG_GLOBAL", lambda tc, rng: (
+                tc.write(tc.tmp, "other-gitconfig", SANDBOX_TEXT.encode()), os.path.join(tc.tmp, "other-gitconfig"))[1]),
+                False),
+            "GIT_CONFIG_GLOBAL /dev/null": (env("GIT_CONFIG_GLOBAL", "/dev/null"), False),
+            "GIT_CONFIG_GLOBAL unset": (env("GIT_CONFIG_GLOBAL", None), False),
+            "GIT_CONFIG_GLOBAL empty": (env("GIT_CONFIG_GLOBAL", ""), False),
+            "GIT_CONFIG_NOSYSTEM 0": (env("GIT_CONFIG_NOSYSTEM", "0"), False),
+            "GIT_CONFIG_NOSYSTEM unset": (env("GIT_CONFIG_NOSYSTEM", None), False),
+            "XDG_CONFIG_HOME empty": (env("XDG_CONFIG_HOME", ""), False),
+            "XDG_CONFIG_HOME a directory": (env("XDG_CONFIG_HOME", lambda tc, rng: tc.fresh("xdg")), False),
+            "GIT_ name, a harmless one": (drawn_name, False),
+            "GIT_ name, any documented one": (moving_name, True),
+            "fixture: git config --file a.b c": (config_set, False),
+            "fixture: one byte appended": (appended, False),
+            "fixture: same text, another inode": (swap("gitconfig", copy_of), False),
+            "fixture: symlink to the same text": (swap("gitconfig", lambda tc, p: os.symlink("gitconfig.old", p)), False),
+            "fixture: a directory": (swap("gitconfig", lambda tc, p: os.mkdir(p)), False),
+            "fixture: a FIFO": (swap("gitconfig", lambda tc, p: os.mkfifo(p)), True),  # git would block reading it
+            "fixture: missing": (swap("gitconfig", lambda tc, p: None), False),
+        }
+
+    def test_f2_f3_any_member_changed_takes_the_slow_path(self):
+        self.sandbox()
+        members = self.members()
+        labels = sorted(members)
+        want_build = {"in sandbox": False, "fast": ("ok", False), "same end": True, "equal": True,
+                      "history": ("ok", None), "history in place": True, "made": True}
+        want_decision = {"in sandbox": False, "fast": ("ok", False)}
+        drawn = collections.Counter()
+        for seed in range(2 * len(labels)):
+            rng = random.Random(seed)
+            label = labels[seed % len(labels)] if seed < len(labels) else rng.choice(labels)
+            drawn[label] += 1
+            action, decision_only = members[label]
+            where = "seed %d, member %r" % (seed, label)
+            cls = type("_M", (_Mutated,), {"decision_only": decision_only})
+            with self.subTest(seed=seed, member=label):
+                report, problems, before, after = run_inner(cls, {}, lambda tc, a=action, r=rng: a(tc, r))
+                self.assertEqual((report, problems), (want_decision if decision_only else want_build, []), where)
+                self.assertEqual(after, before, where)
+        self.assertEqual(sorted(drawn), labels)
+
+    def test_f2_the_untouched_sandbox_takes_the_fast_path(self):  # the members' control: the same probes, a copy
+        self.sandbox()
+        report, problems, _, _ = run_inner(_EnvProbe, {})
+        self.assertEqual((report["in sandbox"], problems), (True, []))
+        a = self.fresh("a")
+        self.assertTrue(helpers._fast_path_ok(a, helpers._template_root()))
+        with mock.patch.object(helpers.shutil, "copytree", wraps=helpers.shutil.copytree) as copied:
+            make_repo(a)
+        self.assertGreater(copied.call_count, 0)
+
+    def test_f2_a_parent_of_the_recorded_paths_swapped_for_a_link_is_refused(self):  # H: realpath of HOME and the file
+        real = self.fresh("real")
+        os.mkdir(os.path.join(real, "home"))
+        cfg = helpers.fixture_gitconfig(os.path.join(real, "home"))
+        link = os.path.join(self.tmp, "link")
+        os.symlink(real, link)
+        st = os.lstat(cfg)
+        entry = (os.path.join(link, "home"), os.path.join(link, "gitconfig"), (st.st_dev, st.st_ino))
+        with mock.patch.object(helpers, "_SANDBOX", [entry]), \
+                mock.patch.dict(os.environ, {"HOME": entry[0], "GIT_CONFIG_GLOBAL": entry[1]}):
+            self.assertFalse(helpers._in_sandbox())
+        entry = (os.path.join(real, "home"), cfg, (st.st_dev, st.st_ino))  # the same files by their real paths
+        with mock.patch.object(helpers, "_SANDBOX", [entry]), \
+                mock.patch.dict(os.environ, {"HOME": entry[0], "GIT_CONFIG_GLOBAL": entry[1]}):
+            self.assertTrue(helpers._in_sandbox())
+
+    def test_f2_f3_outside_any_test_both_helpers_build_in_place(self):  # a process with no GitIsolatedTestCase
+        box = self.sandbox()
+        script = os.path.join(self.tmp, "outside.py")
+        self.write(self.tmp, "outside.py", (
+            "import sys\nsys.path.insert(0, sys.argv[1])\nfrom tests import helpers\n"
+            "helpers.make_repo(sys.argv[2])\ncalls = []\n"
+            "helpers.cached_history('k', sys.argv[3], lambda root: calls.append(root) or {})\n"
+            "print(len(helpers._TEMPLATES), len(helpers._HISTORIES), calls == [sys.argv[3]])\n").encode())
+        a, h = self.fresh("a"), self.fresh("h")
+        env = dict(os.environ, TMPDIR=box)
+        p = subprocess.run([sys.executable, script, REPO, a, h], cwd=self.tmp, env=env, stdout=subprocess.PIPE,
+                           stderr=subprocess.PIPE, timeout=120)
+        self.assertEqual((p.returncode, p.stdout.decode(), p.stderr.decode()), (0, "0 0 True\n", ""))
+        self.assertEqual(facts(a), facts(slow_build(self.fresh("slow"))))
+
+    # F4
+    def test_f4_two_tests_in_one_process_share_one_template_and_one_history(self):
+        self.sandbox()
+        first, p1, _, _ = run_inner(_OneRepo, {})
+        second, p2, _, _ = run_inner(_OneRepo, {})
+        self.assertEqual((p1, p2), ([], []))
+        self.assertEqual((first["inits"], second["inits"]), (1, 0))  # the template's init, then a copy only
+        self.assertEqual((first["history builds"], second["history builds"]), (1, 0))
+        self.assertEqual(first["facts"], second["facts"])
+        self.assertEqual(first["history facts"], second["history facts"])
+        self.assertEqual((len(helpers._TEMPLATES), len(helpers._HISTORIES)), (1, 1))
+
+    # H, E: fixture_gitconfig
+    def test_h_fixture_gitconfig_path_matrix(self):
+        """Generated matrix (stream-common :69): role (the target ``<holder>/gitconfig``, the holder, ``home``) x state
+        (absent, regular, directory, symlink to inside, symlink to outside the case, dangling symlink, FIFO, non-UTF-8
+        name), each case in its own mkdtemp sandbox under this test's directory. Expected by hand: the target absent and
+        the holder a directory (or a link to one): the file, exactly SANDBOX_TEXT, mode 0600; any existing target:
+        FixtureGitConfigRefused and the entry unchanged (a FIFO never opened); the holder absent or a file: refused.
+        ``home`` itself is never read. Nothing is written outside the case's sandbox."""
+        states = ("absent", "regular", "directory", "symlink to inside", "symlink to outside", "dangling symlink",
+                  "fifo", "non-utf8")
+        seed = 20261128
+        rng = random.Random(seed)
+        cases = [(role, st) for role in ("target", "holder", "home") for st in states]
+        rng.shuffle(cases)
+        for role, st in cases:
+            where = "seed %d, %s %s" % (seed, role, st)
+            with self.subTest(role=role, state=st):
+                case = os.path.realpath(tempfile.mkdtemp(prefix="case-", dir=self.tmp))
+                outside = os.path.join(case, "outside")
+                os.mkdir(outside)
+                holder = os.path.join(case, "holder")
+                if role == "holder" and st == "non-utf8":  # the holder's own name is not UTF-8
+                    holder = os.path.join(case, os.fsdecode(b"holder-\xff"))
+                    try:
+                        os.mkdir(holder)
+                    except OSError:
+                        continue  # the file system refuses the name (APFS): nothing to test in this cell
+                elif role == "holder":
+                    self.make_state(holder, st, case, outside)
+                else:
+                    os.mkdir(holder)
+                home = os.path.join(holder, "home")
+                target = os.path.join(holder, "gitconfig")
+                if role != "holder":
+                    self.make_state({"target": target, "home": home}[role], st, case, outside)
+                snap = tree_state(case)
+                expect_ok = (role == "home" or role == "target" and st in ("absent", "non-utf8")
+                             or role == "holder" and st in ("directory", "symlink to inside", "symlink to outside",
+                                                             "non-utf8"))
+                if expect_ok:
+                    got = helpers.watched(lambda: helpers.fixture_gitconfig(home))
+                    self.assertEqual(got, ("ok", target), where)
+                    real = os.path.realpath(target)
+                    self.assertTrue(real.startswith(case + os.sep), where)
+                    with open(target, "rb") as fh:
+                        self.assertEqual(fh.read(), SANDBOX_TEXT.encode(), where)
+                    self.assertEqual(stat.S_IMODE(os.lstat(real).st_mode), 0o600, where)
+                else:
+                    got = helpers.watched(lambda: helpers.fixture_gitconfig(home))
+                    self.assertEqual(got[0], "err", where)
+                    self.assertIs(type(got[1]), helpers.FixtureGitConfigRefused, where)
+                    self.assertTrue(str(got[1]).startswith(target + ": "), (where, str(got[1])))
+                    self.assertEqual(tree_state(case), snap, where)
+
+    def make_state(self, path, st, case, outside):
+        if st == "absent":
+            return
+        if st == "regular":
+            self.write(os.path.dirname(path), os.path.basename(path), b"[core]\n\tbare = true\n")
+        elif st == "directory":
+            os.mkdir(path)
+        elif st == "symlink to inside":
+            os.mkdir(os.path.join(case, "inside"))
+            os.symlink(os.path.join(case, "inside"), path)
+        elif st == "symlink to outside":
+            os.symlink(outside, path)
+        elif st == "dangling symlink":
+            os.symlink(os.path.join(case, "missing"), path)
+        elif st == "fifo":
+            os.mkfifo(path)
+        elif st == "non-utf8":  # a sibling with a non-UTF-8 name beside ``path`` (path itself stays absent)
+            try:
+                os.mkdir(os.path.join(os.path.dirname(path), os.fsdecode(b"x-\xff")))
+            except OSError:
+                pass
+
+    def test_h_fixture_gitconfig_refuses_home_spellings(self):
+        box = os.path.realpath(tempfile.mkdtemp(prefix="spell-", dir=self.tmp))
+        for home in ("", "/", "//", "rel/home", "home", ".", "..", box + "/.", box + "/..", box + "/./",
+                     box + "/../"):
+            with self.subTest(home=home):
+                with self.assertRaises(helpers.FixtureGitConfigRefused) as cm:
+                    helpers.fixture_gitconfig(home)
+                self.assertIn("home must be an absolute path with a name of its own", str(cm.exception))
+        self.assertEqual(os.listdir(box), [])
+        self.assertEqual(helpers.fixture_gitconfig(box + "/h///"), box + "/gitconfig")  # trailing slashes trimmed
+
+    def test_e_fixture_gitconfig_exact_str_only(self):
+        box = os.path.realpath(tempfile.mkdtemp(prefix="types-", dir=self.tmp))
+        home = os.path.join(box, "home")
+        for bad in (Str(home), os.fsencode(home), None, 1, types.SimpleNamespace(), _PathLike(home)):
+            with self.subTest(type=type(bad).__name__):
+                with self.assertRaises(TypeError) as cm:
+                    helpers.fixture_gitconfig(bad)
+                self.assertEqual(str(cm.exception), "home must be an exact str, got %s" % type(bad).__name__)
+                self.assertEqual(os.listdir(box), [])
+        self.assertEqual(helpers.fixture_gitconfig(home), os.path.join(box, "gitconfig"))
+
+    def test_pc1_no_int_of_env_text_and_no_exception_group(self):  # PC1 (K1, K3); K2 is in S2's draws
+        src = inspect.getsource(helpers._in_sandbox) + inspect.getsource(helpers.GitIsolatedTestCase.setUp) + \
+            inspect.getsource(helpers.fixture_gitconfig)
+        self.assertNotIn("int(", src)
+        self.assertNotIn("Exception" + "Group", src)
+
+
+class _PathLike:
+    def __init__(self, p):
+        self.p = p
+
+    def __fspath__(self):
+        return self.p
 
 
 class TranscriptCiteTest(unittest.TestCase):
@@ -3276,7 +3782,7 @@ class TranscriptCiteTest(unittest.TestCase):
                    "F-20261126-eid2.md", "F-20261126-djav.md", "F-20261126-i27y.md", "F-20261128-jkth.md",
                    "F-20261128-bd56.md", "F-20261128-uu6c.md", "F-20261128-n9fa.md", "F-20261128-kcwz.md",
                    "F-20261128-8yt6.md", "F-20261128-fwtc.md", "F-20261128-2srf.md", "F-20261128-m9d8.md",
-                   "F-20261128-w5wd.md", "F-20261128-7i99.md")
+                   "F-20261128-w5wd.md", "F-20261128-7i99.md", "F-20261128-3cbb.md")
     COPY_LINE = "if os.path.isdir(src) and not os.path.islink(src):"
     CITES = {"F-20261125-fiw5.md": [("tests/helpers.py", COPY_LINE)], "F-20261126-i27y.md": [("tests/helpers.py", COPY_LINE)]}
     _SCAN = []
@@ -3593,7 +4099,15 @@ class MemberOracleTest(Base):
         test_index_from_git_index_file_is_read_and_unchanged, test_temp_index_removed_on_every_exit (index bytes
         before and after the production call, ``index_bytes``/``verdict``)
      23 test_context_cli.py Process.test_cli_leaves_index_alone (C46: ``ls-files --stage`` and the GIT_INDEX_FILE copy)
-     Members 15-23 are checked by running the real test itself on a stat-dirty fixture (``run_real``). The complete list,
+     24 test_init.py TestPieces.test_hooks_idempotent_mtime (ID2, HK7: st_mtime_ns of ``.git/hooks/pre-commit`` across two
+        ``init apply`` runs; F-20261129-w4en)
+     25 test_docmove.py snap(): the tree without ``.git`` plus ``ls-files -s`` as ``.git/index`` (12 tests, content-level)
+     26 test_docmove_path_matrix.py PathMatrixTest.snap(top, git_index=True): the same shape (18 tests, which run or read the
+        shared cells; content-level)
+     27 test_init.py snapshot(): path, mode and bytes of every entry of the root, ``.git`` included (3 tests)
+     28 test_doctor_registers.py TestProtection.test_doctor_writes_nothing (doctor_base.snap: size, sha256 and mtime_ns of
+        every entry of the repository, ``.git`` included)
+     Members 15-24 are checked by running the real test itself on a stat-dirty fixture (``run_real``). The complete list,
      per test with the checked non-members and their reasons, is LISTED_TESTS; ``test_member_list_is_complete`` compares
      it per test (a test that names an oracle pattern itself or through a helper of its file), not per file.
      Member 8 is also pinned to its real test's source and teeth by test_member8_real_test_is_the_measured_one.
@@ -3758,8 +4272,38 @@ class MemberOracleTest(Base):
     def test_member23_context_cli_leaves_index_alone(self):
         self.run_member(23)
 
+    def test_member24_init_hooks_idempotent_mtime(self):  # F-20261129-w4en: the measurement lives inside the real test
+        self.run_member(24)
+
+    # Members 25-28 (F-20261129-w4en): module-level measurements, checked as members 1-14 are.
+    def index_teeth(self, measure):
+        """Teeth of a content-level member (an ``ls-files -s`` text, which no probe changes): the measurement does see a
+        change of the index's content (a tracked path dropped from the index, the file kept in the work tree)."""
+        root = self.stat_dirty_repo("teeth")
+        before = measure(root)
+        git(root, "rm", "--cached", "-q", "--", ".strict-delivery/config.yml")
+        self.assertNotEqual(measure(root), before, "the measurement does not see the index's content")
+
+    def test_member25_docmove_snap_ls_files_stage(self):  # tests/test_docmove.py snap(root)
+        from tests import test_docmove
+        self.immune(test_docmove.snap, teeth=False)
+        self.index_teeth(test_docmove.snap)
+
+    def test_member26_docmove_path_matrix_snap_ls_files_stage(self):  # tests/test_docmove_path_matrix.py snap(top, True)
+        from tests import test_docmove_path_matrix
+        self.immune(test_docmove_path_matrix.PathMatrixTest.snap, teeth=False)
+        self.index_teeth(test_docmove_path_matrix.PathMatrixTest.snap)
+
+    def test_member27_init_snapshot_bytes_of_every_entry(self):  # tests/test_init.py snapshot(root), .git included
+        from tests import test_init
+        self.immune(test_init.snapshot)
+
+    def test_member28_doctor_base_snap(self):  # tests/doctor_base.py snap(path): sha256, size and mtime_ns, .git included
+        from tests import doctor_base
+        self.immune(doctor_base.snap)
+
     def run_member(self, number):
-        """Members 15-23: the real test, by the table ``REAL_MEMBERS`` (module, class, test method)."""
+        """Members 15-24: the real test, by the table ``REAL_MEMBERS`` (module, class, test method)."""
         module, cls, name = REAL_MEMBERS[number]
         self.run_real(importlib.import_module("tests." + module), cls, name)
 
@@ -3788,8 +4332,8 @@ class MemberOracleTest(Base):
             with self.subTest(mode=mode), self.assertRaises(AssertionError):
                 self.run_real(self.probe_module(mode), "Probe", "test_body")
 
-    def test_each_of_members_15_23_fails_when_its_real_test_fails(self):
-        self.assertEqual(sorted(REAL_MEMBERS), list(range(15, 24)))
+    def test_each_of_members_15_23_fails_when_its_real_test_fails(self):  # members 15-24 (24: F-20261129-w4en)
+        self.assertEqual(sorted(REAL_MEMBERS), list(range(15, 25)))
         for number, (module, cls, name) in sorted(REAL_MEMBERS.items()):
             mod = importlib.import_module("tests." + module)
             for mode in ("failure", "error", "skip"):
@@ -3817,7 +4361,7 @@ class MemberOracleTest(Base):
             with self.subTest(key):
                 self.assertRegex(label, r"^(M\d+|N-(env|own-mtime|plain-dir|tree-without-git|exists|state-file"
                                         r"|writes-index))$")
-        self.assertEqual(sorted({int(v[1:]) for v in LISTED_TESTS.values() if v.startswith("M")}), list(range(1, 24)))
+        self.assertEqual(sorted({int(v[1:]) for v in LISTED_TESTS.values() if v.startswith("M")}), list(range(1, 29)))
 
     def test_oracle_closure_has_teeth_for_every_branch(self):
         """F-20261126-eid2: every branch of the call closure of ``oracle_tests`` (which functions a test reaches by name):
@@ -3913,6 +4457,7 @@ REAL_MEMBERS = {
     21: ("test_claims_lib", "StagedBlobIdTests", "test_index_from_git_index_file_is_read_and_unchanged"),
     22: ("test_claims_lib", "StagedBlobIdTests", "test_temp_index_removed_on_every_exit"),
     23: ("test_context_cli", "Process", "test_cli_leaves_index_alone"),
+    24: ("test_init", "TestPieces", "test_hooks_idempotent_mtime"),
 }
 
 ORACLE_PATTERNS = ("st_mtime", "getmtime", ".git/index", '".git", "index"', "GIT_OPTIONAL_LOCKS", "writes_nothing")
@@ -4076,4 +4621,62 @@ LISTED_TESTS = {
     "test_ci_mutants.py::SwapAfterCheckTest.test_the_regular_file_check_on_the_opened_file": "N-own-mtime",
     "test_ci_mutants.py::SwapAfterCheckTest.test_the_write_open_before_the_run_never_follows_a_swap": "N-own-mtime",
     "test_ci_mutants.py::SwapAfterCheckTest.test_the_write_open_of_the_restore_never_follows_a_swap": "N-own-mtime",
+    # from PR-4d (F-20261129-w4en). test_init: M24 compares the mtime of .git/hooks/pre-commit across two applies; M27's
+    # snapshot() reads every entry of the root, .git included; test_apply_after_partial_run_completes compares the mtime
+    # of a work-tree file (config.yml), no .git; test_apply_status_call_form pins the call form (GIT_OPTIONAL_LOCKS in
+    # extra_env), no bytes or mtimes
+    "test_init.py::TestPieces.test_hooks_idempotent_mtime": "M24",
+    "test_init.py::TestPlanApplyRows.test_apply_after_partial_run_completes": "N-own-mtime",
+    "test_init.py::TestPlanApplyRows.test_apply_status_call_form": "N-env",
+    "test_init.py::TestStep1.test_conflict_writes_nothing": "M27",
+    "test_init.py::TestStep1.test_plan_writes_nothing": "M27",
+    "test_init.py::TestStep1.test_questions_writes_nothing_and_json": "M27",
+    # test_doctor_registers: M28's doctor_base.snap reads every entry of the repository, .git included; the three
+    # generated_git_index_file tests copy .git/index and name it in GIT_INDEX_FILE (an input), comparing no bytes
+    "test_doctor_registers.py::TestProtection.test_doctor_writes_nothing": "M28",
+    "test_doctor_registers.py::TestRowsLate.test_doctor_generated_git_index_file": "N-env",
+    "test_doctor_registers.py::TestRowsLate.test_doctor_generated_git_index_file_not_regular": "N-env",
+    "test_doctor_registers.py::TestRowsLate.test_doctor_generated_git_index_file_relative": "N-env",
+    # test_docmove: snap(top) = the tree without .git plus ``ls-files -s`` (M25); the dn1 tests (through ParentSwapTest.fresh)
+    # and test_oq3 snapshot only a plain outside directory (snap(out, index=False): no repository, no .git read)
+    "test_docmove.py::ApplyRowsTest.test_ra1_os_errors_are_named": "M25",
+    "test_docmove.py::ApplyRowsTest.test_ra4_holder_swapped_after_plan": "M25",
+    "test_docmove.py::HolderKindsTest.test_rw_f8_socket_and_device": "M25",
+    "test_docmove.py::HolderKindsTest.test_rw_f_holder_kinds": "M25",
+    "test_docmove.py::PlanMovesTest.test_pm_s_basic_moves": "M25",
+    "test_docmove.py::PlanMovesTest.test_pm_t_target_conflicts": "M25",
+    "test_docmove.py::Round2Test.test_r2a1_lone_surrogate_members": "M25",
+    "test_docmove.py::SourceStateTest.test_rb1_apply_parent_swapped_after_plan": "M25",
+    "test_docmove.py::SourceStateTest.test_rb1_parent_swapped_for_a_file": "M25",
+    "test_docmove.py::SourceStateTest.test_rb1_plan_parent_symlink_is_conflict": "M25",
+    "test_docmove.py::SourceStateTest.test_rb2_rb3_plan_and_apply_special_source": "M25",
+    "test_docmove.py::StateRecordTest.test_rw_x1_state_record_conflicts": "M25",
+    "test_docmove.py::ParentSwapTest.test_dn1_base_exception_group_passes_through": "N-plain-dir",
+    "test_docmove.py::ParentSwapTest.test_dn1_moves_done_before_the_swap_stay": "N-plain-dir",
+    "test_docmove.py::ParentSwapTest.test_dn1_only_not_directory_is_named": "N-plain-dir",
+    "test_docmove.py::ParentSwapTest.test_dn1_other_exceptions_pass_through_unchanged": "N-plain-dir",
+    "test_docmove.py::ParentSwapTest.test_dn1_parent_removed_is_recreated_inside_the_root": "N-plain-dir",
+    "test_docmove.py::ParentSwapTest.test_dn1_parent_swapped_before_write": "N-plain-dir",
+    "test_docmove.py::ParentSwapTest.test_dn1_tail_names_only_the_written_changes": "N-plain-dir",
+    "test_docmove.py::Round2Test.test_oq3_holder_parent_swapped_before_open": "N-plain-dir",
+    # test_docmove_path_matrix: every test runs or reads the shared cells, which take snap(root) (``ls-files -s``, M26)
+    # of the repository around each production call; the outside tree is a plain directory
+    "test_docmove_path_matrix.py::PathMatrixTest.test_pm_matrix_between_moves": "M26",
+    "test_docmove_path_matrix.py::PathMatrixTest.test_pm_matrix_controls": "M26",
+    "test_docmove_path_matrix.py::PathMatrixTest.test_pm_matrix_digest": "M26",
+    "test_docmove_path_matrix.py::PathMatrixTest.test_pm_matrix_holder_parents": "M26",
+    "test_docmove_path_matrix.py::PathMatrixTest.test_pm_matrix_holders": "M26",
+    "test_docmove_path_matrix.py::PathMatrixTest.test_pm_matrix_init_cells": "M26",
+    "test_docmove_path_matrix.py::PathMatrixTest.test_pm_matrix_named_review2_cells": "M26",
+    "test_docmove_path_matrix.py::PathMatrixTest.test_pm_matrix_names_args": "M26",
+    "test_docmove_path_matrix.py::PathMatrixTest.test_pm_matrix_names_index": "M26",
+    "test_docmove_path_matrix.py::PathMatrixTest.test_pm_matrix_names_index_init": "M26",
+    "test_docmove_path_matrix.py::PathMatrixTest.test_pm_matrix_source_last": "M26",
+    "test_docmove_path_matrix.py::PathMatrixTest.test_pm_matrix_source_parents": "M26",
+    "test_docmove_path_matrix.py::PathMatrixTest.test_pm_matrix_state_dirs": "M26",
+    "test_docmove_path_matrix.py::PathMatrixTest.test_pm_matrix_state_keys": "M26",
+    "test_docmove_path_matrix.py::PathMatrixTest.test_pm_matrix_target_last": "M26",
+    "test_docmove_path_matrix.py::PathMatrixTest.test_pm_matrix_target_parents": "M26",
+    "test_docmove_path_matrix.py::PathMatrixTest.test_pm_matrix_windows_recorded": "M26",
+    "test_docmove_path_matrix.py::PathMatrixTest.test_pm_matrix_write_window": "M26",
 }

@@ -1,0 +1,22 @@
+schema: finding/1
+id: F-20261129-w4en
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c21-member-oracle-unlisted.txt (PR-4d octopus merge gate, stream-config-21 05:14)
+severity: LOW
+class: "PR-4d tests that main's MemberOracleTest (PR #52, tests/test_helpers_fixture.py oracle_tests) finds by an oracle pattern but LISTED_TESTS does not label: 48 members, listed in the source file (test_docmove.py 20, test_docmove_path_matrix.py 18, test_init.py 6, test_doctor_registers.py 4); red on both interpreters as test_member_list_is_complete"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 4ff8adcd27bd788225ea42afeff720f03f3281a3
+    by: stream-config-21
+caused_by_change: true
+dimension: "integration: main's oracle member list (PR #52)"
