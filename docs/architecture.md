@@ -26,8 +26,9 @@ How the framework is being built (process for this repository only):
 
 ## What lands in a project (v0.1)
 
-`init` writes these files into the target repository (it never overwrites yours; see the
-[README](../README.md) for how it is used):
+This section is the design for v0.1, not what is on `main` today: `init` and `doctor` are in progress (#59, open) and
+`upgrade` is not merged (see [status](status.md)). When `init` ships it will write these files into the
+target repository (it never overwrites yours; see the [README](../README.md) for how it is used):
 
 ```
 .strict-delivery/config.yml      settings: profile, commands, model tiers, budgets
@@ -38,9 +39,9 @@ CLAUDE.md, .gitignore            a managed block each; your own text is untouche
 .git/hooks/, .github/workflows/  optional extras
 ```
 
-`init` can move existing superpowers docs under `docs/strict-delivery/` (with `git mv`, rewriting
-references to them). It refuses path settings that `doctor` would then report as broken, and it
-ends by running `doctor`.
+By the same design `init` can move existing superpowers docs under `docs/strict-delivery/` (with `git mv`,
+rewriting references to them), refuses path settings that `doctor` would then report as broken, and ends
+by running `doctor`; the last step is the open high finding in #59.
 
 The gates engine, base playbook, agent prompt blocks and Claude Code hooks stay inside the
 plugin and update with it. Gates run as `python3 -m gates` (Python 3.9+, standard library
@@ -52,7 +53,9 @@ only), so the target project can be in any language.
   dispatched under, and the rules of the playbook.
 - The Claude Code hooks (`hooks/hooks.json`) run `python3 -m gates hook <event>` from the plugin
   directory at session start, on each prompt, before agent, Bash and edit tool calls, after reads
-  and when a subagent stops; they refuse what the rules refuse.
+  and when a subagent stops; they refuse what the rules refuse. On `main` the agent, edit, prompt,
+  session, read and subagent hooks are merged; the Bash hook is in progress (#58, open), so until it
+  merges `main` has no Bash handler (`gates/hook.py` names `gates.hooks.pre_bash`, which is not in `gates/hooks/`).
 - The gates (`python3 -m gates check <gate>`) read the project's records and files and report
   PASS or FAIL; `python3 -m gates run_all` runs every gate the profile enables. The same command
   runs in a Claude session, in an optional git hook and in an optional CI workflow, so the three

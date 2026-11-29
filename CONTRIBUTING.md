@@ -66,5 +66,6 @@ that a pull request adds or changes: deliberate defects that each test must catc
 ## Where things are
 
 The layout of the repository is on the [architecture](docs/architecture.md) page and the plans
-for what comes next are on the [roadmap](docs/roadmap.md). Report a security problem as described
-in [SECURITY.md](SECURITY.md), not in a public issue.
+for what comes next are on the [roadmap](docs/roadmap.md). Do not describe a security problem in a
+public issue or pull request: follow [SECURITY.md](SECURITY.md). Today private vulnerability reporting is not enabled yet,
+so open an issue titled "Security contact request" with no details, and a private channel is arranged.

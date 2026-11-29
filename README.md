@@ -32,8 +32,9 @@ Three profiles, `light`, `standard` and `strict`, choose how much (the table is 
 
 - every profile: a register row per change, binding owner decisions, no gate bypass;
 - standard and strict: doc statements checked as claims, agents dispatched by role under a
-  contract with model tiers, and `run_all` before every commit;
-- strict: an adversarial top-tier verifier per stream and mutation proof that tests can fail.
+  contract with model tiers, `run_all` before every commit, and
+  mutation proof that tests can fail (per finding in standard, for every pin in strict);
+- strict only: an adversarial top-tier verifier per stream.
 
 ## What it will look like in your project (v0.1)
 

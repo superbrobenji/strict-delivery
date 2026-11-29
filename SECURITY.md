@@ -31,11 +31,13 @@ None yet: the framework is pre-release and has no tagged version (see the
 
 ## Reporting a vulnerability
 
-Use GitHub's private vulnerability reporting for this repository: open the repository's
-"Security" tab and choose "Report a vulnerability". Do not open a public issue or pull request
-for a vulnerability. Include what you did, what you expected and what happened, and the commit
-or version you tested.
+The intended channel is GitHub's private vulnerability reporting for this repository (the
+"Security" tab, then "Report a vulnerability"), but private vulnerability reporting is not enabled yet:
+the repository owner turns it on in the open-source setup after the v0.1 tag.
 
-You will get a reply on the same report. How quickly, and how fixes and disclosure are handled,
-will be set in the open-source setup after the v0.1 tag; until then reports are handled on a
-best-effort basis.
+Until then, open a public issue titled "Security contact request" and put no details in it: no
+description of the problem, no reproduction, no affected code. A maintainer will arrange a private
+channel for the details. Do not describe a vulnerability in a public issue or pull request.
+
+No reply time is promised. How quickly, and how fixes and disclosure are handled, will be set in the
+open-source setup after the v0.1 tag.

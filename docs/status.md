@@ -31,7 +31,7 @@ enabled in this repository once its Bash hook lands (see "Where v0.1 stands").
   - faster local fixtures through shared templates (#50);
   - a pull request that changes only documentation runs only a docs workflow (`docs.yml`: the gates and the test suite on ubuntu with Python 3.13), and the main workflow (the shards and the mutation jobs) does not start, chosen by path filters; the gates jobs of the main workflow now run on ubuntu, so they no longer wait for a macOS slot (#64).
 
-Merged pull requests: #1-#46, #48-#52, #54-#56 and #61-#64.
+Merged pull requests: #1-#52, #54-#56 and #61-#64.
 
 Since the previous update of this page (also 2026-11-29): #54, #55, #61, #62 (the README), #63 and #64 merged.
 
@@ -47,14 +47,14 @@ it merges.
 | hooks | runtime, Edit/Write and Agent hooks (#36, #42) | the Bash hook (3b.2, #58): paused before its final review; dead-code removal and an update from main remain | the push, base, ref and `gh` refusal lists (3b.3) as a later pull request, with the 3b.2 follow-ups; then the plugin is enabled here |
 | records | overview, checkpoints, drift (#37, #39, #41, #43), drift hardening (5c.4, #54) | none | the 5c.4 follow-ups and the tip-reader hardening, as one batch |
 | residual | registry requests (#44), process learnings (#56), the `load` rel guard (#55) | the release script (6R.2, #57), the pull-request placeholder gate and git-quiet fixtures (L2.1a, #60) | one batch: L2.1b, L2.2, the release-script write race (6R.2-F), the rel-guard follow-up and the registry rows |
-| ci | everything listed under CI above, including larger mutation jobs (CIcap2, #63) and docs-only CI (#64) | none | CImut first (see "Pause and run order"); wave 2 after v0.1: cheaper fixtures in the heaviest test modules, batched git queries in the gates, a mutation split by expected run time |
+| ci | everything listed under CI above, including larger mutation jobs (CIcap2, #63) and docs-only CI (#64) | none | CImut first (see "Pause and run order"), with the CI review's items 2 to 5; wave 2 after v0.1: cheaper fixtures in the heaviest test modules, batched git queries in the gates, a mutation split by expected run time |
 | docs | the plan rows for every task added during the build (#61), the README status (#62) | the README split and the first open-source documents (this change) | |
 
 After the streams: one adversarial verifier pass over everything each stream delivered,
 then the `release` stream (end-to-end tests of the three profiles, the release script,
 the changelog) and the 0.1.0 tag.
 
-Estimate (ledger, 2026-11-29 17:00): the plugin enabled in this repository around 2026-12-04
+Estimate (program controller, 2026-11-29): the plugin enabled in this repository around 2026-12-04
 to 2026-12-05, and the v0.1.0 tag around 2026-12-07 to 2026-12-09. Work pauses until the weekly
 usage limit resets on 2026-12-03; no date is committed. Progress and every decision are in the
 ledger under `.strict-delivery/state/plans/`.
@@ -98,9 +98,9 @@ minutes wall time uncontended, the macOS shards the critical path) ranked these:
 1. Gates jobs on ubuntu instead of macOS (they waited 12 to 28 minutes for a macOS slot and held
    slots on cancelled runs): done in #64.
 2. Parallel workers inside the macOS shards: about 8 minutes of wall time per pull request, an
-   estimate not yet verified; next CI task.
-3. Recomputed shard weights: 1.9 to 3.3 minutes; next CI task.
-4. Fail fast on pull requests only: saves time on red runs only; next CI task.
+   estimate not yet verified; CImut (the controller's decision, ledger 2026-11-29).
+3. Recomputed shard weights: 1.9 to 3.3 minutes; CImut.
+4. Fail fast on pull requests only: saves time on red runs only; CImut.
 5. Mutation jobs as a planned job with a dynamic matrix, so a pull request with no table runs none:
    CImut.
 6. Shallower checkouts and caching: not worth doing now.
@@ -175,7 +175,9 @@ Writing code and reviewing together are under 10 % of agent time, against a targ
   lowering the quality or safety bar; the block cap per profile (see the profiles table in the
   [architecture](architecture.md) page) is under review (v0.2, V2-63).
 - CImut (planted bugs that run only the tests that cover their line, only when their dependencies
-  changed, sampled on pull requests), then wave 2 after v0.1: cheaper fixtures in the heaviest
+  changed, sampled on pull requests; plus the CI review's items 2 to 5: parallel workers in the macOS
+  shards, recomputed shard weights, fail fast on pull requests, a planning job for the mutation
+  jobs), then wave 2 after v0.1: cheaper fixtures in the heaviest
   test modules, batched git queries in the gates, and a mutation split by expected run time.
 - A monitor that reads these shares during a build and adjusts safe settings (how many test runs
   and streams run at once) toward the targets; in v0.2, `gates timeuse` compares each share with
