@@ -28,7 +28,8 @@
 # dropped RG-X-01..04: the 4 operands of the X6 line of tests/test_gate_evidence.py (1592 at dc6dd31): test module (Q-RS9-1)
 # Of the RG-B ids four are also equivalent mutants (changes no observable behaviour of the probe; the exit code is all the
 # helper reads):
-# RG-B-14 (`--short` for `--verify`): `--short` implies `--verify` (git rev-parse: "--short[=length] ... implies --verify"),
+# RG-B-14 (`--short` for `--verify`): `--short` is `--verify` with a shortened name (man git-rev-parse, git 2.50.1:
+#   "--short[=<length>] Same as --verify but shortens the object name to a unique prefix with at least length characters."),
 #   so `rev-parse --short -q <ref>` exits 0 with the short hash for a known ref and 1 for an unknown one, the same exit
 #   code as `rev-parse --verify -q <ref>`; the helper reads only `returncode == 0`. (The earlier note "without --verify an
 #   unknown ref still exits 128" was imprecise: --short keeps --verify's behaviour; review 1 note N-3.)
