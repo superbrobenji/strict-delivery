@@ -444,7 +444,7 @@ GATES_JOB = (
     "  gates:\n"
     "    needs: shard\n"
     "    if: always()\n"
-    "    runs-on: ${{ matrix.os }}\n"
+    "    runs-on: ubuntu-24.04\n"  # Task CIdocs (edited on purpose): was ${{ matrix.os }}; the matrix stays for the check names
     "    strategy:\n"
     "      fail-fast: false\n"
     "      matrix:\n"
@@ -458,23 +458,7 @@ GATES_JOB = (
     "          SHARD_RESULT: ${{ needs.shard.result }}\n"
     "        run: |\n"
     "          [ \"$SHARD_RESULT\" = success ] || { echo \"the shard jobs did not all succeed (result: $SHARD_RESULT)\" >&2; "
-    "exit 1; }\n"
-    "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1\n"
-    "        with:\n"
-    "          fetch-depth: 0\n"
-    "      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0\n"
-    "        with:\n"
-    "          python-version: ${{ matrix.python-version }}\n"
-    "      - run: python -m gates index\n"
-    "      - name: Create the local base branch\n"
-    "        if: github.event_name == 'pull_request'\n"
-    "        env:\n"
-    "          BASE_REF: ${{ github.base_ref }}\n"
-    "        run: |\n"
-    "          git rev-parse --verify --quiet \"refs/heads/$BASE_REF\" > /dev/null || git branch \"$BASE_REF\" "
-    "\"origin/$BASE_REF\"\n"
-    "      - run: python -m gates run_all --base origin/${{ github.event_name == 'pull_request' && github.base_ref || "
-    "github.event.repository.default_branch }}\n")
+    "exit 1; }\n")  # Task CIdocs (edited on purpose): checkout, setup-python, index, base branch and run_all moved to the shard job
 
 # Task CI1: the shard job, byte for byte (W4, W6, W7, W8)
 SHARD_JOB = (
@@ -495,7 +479,25 @@ SHARD_JOB = (
     "      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0\n"
     "        with:\n"
     "          python-version: ${{ matrix.python-version }}\n"
-    "      - run: python -m tests.ci_shards --shards 5 --index ${{ matrix.shard }}\n")
+    "      - run: python -m tests.ci_shards --shards 5 --index ${{ matrix.shard }}\n"
+    # Task CIdocs (edited on purpose): the gates run in the lightest shard of each cell, after the suite
+    "      # Task CIdocs (owner 2026-11-29, ci-workflow-review.md item 1): the gates run here, in the lightest shard of each cell (shard 3,\n"
+    "      # weight 898 against 898 to 899 for the others), after the suite and unless the run was cancelled; they no longer run in a\n"
+    "      # macOS job that waited 12 to 28 minutes for a slot after the shards.\n"
+    "      - name: Index the generated files\n"
+    "        if: ${{ !cancelled() && matrix.shard == 3 }}\n"
+    "        run: python -m gates index\n"
+    "      - name: Create the local base branch\n"
+    "        if: ${{ !cancelled() && matrix.shard == 3 && github.event_name == 'pull_request' }}\n"
+    "        env:\n"
+    "          BASE_REF: ${{ github.base_ref }}\n"
+    "        run: |\n"
+    "          git rev-parse --verify --quiet \"refs/heads/$BASE_REF\" > /dev/null || git branch \"$BASE_REF\" "
+    "\"origin/$BASE_REF\"\n"
+    "      - name: Run the gates\n"
+    "        if: ${{ !cancelled() && matrix.shard == 3 }}\n"
+    "        run: python -m gates run_all --base origin/${{ github.event_name == 'pull_request' && github.base_ref || "
+    "github.event.repository.default_branch }}\n")
 
 
 def lookup(payload, path):
@@ -544,15 +546,15 @@ class WorkflowTest(unittest.TestCase):
     def test_workflow_matrix(self):  # W3, W4, W5 (W3 scoped to the matrix job, edited on purpose); CI1 W1: two matrix jobs
         self.assertEqual(oses(self.text), [["ubuntu-24.04", "macos-15"]] * 2)  # the shard job and the gates job
         self.assertEqual(pythons(self.text), [['"3.9"', '"3.13"']] * 2)
-        self.assertEqual([ln for ln in code_lines(self.gates) if "runs-on:" in ln], ["    runs-on: ${{ matrix.os }}"])
+        # Task CIdocs (edited on purpose): the gates job is an ubuntu job in every cell (the matrix stays for the check names)
+        self.assertEqual([ln for ln in code_lines(self.gates) if "runs-on:" in ln], ["    runs-on: ubuntu-24.04"])
         self.assertEqual([ln for ln in code_lines(self.shard) if "runs-on:" in ln], ["    runs-on: ${{ matrix.os }}"])
         self.assertEqual([ln for ln in code_lines(self.gates) if ln.startswith("    name:")], [])  # CI1 W1: no job name
         self.assertNotIn("latest", self.text)
         self.assertNotIn("include:", self.text)
         self.assertEqual(self.text.count("exclude:"), 2)  # Task CI2b.7 (edited on purpose): one entry per matrix job, pinned below
         self.assertEqual([ln.strip() for ln in code_lines(self.text) if "fail-fast" in ln], ["fail-fast: false"] * 2)
-        self.assertEqual([st["python-version"] for st in steps(self.gates) if "python-version" in st],
-                         ["${{ matrix.python-version }}"])
+        self.assertEqual([st["python-version"] for st in steps(self.gates) if "python-version" in st], [])  # Task CIdocs: no setup
         self.assertEqual([st["python-version"] for st in steps(self.shard) if "python-version" in st],
                          ["${{ matrix.python-version }}"])
 
@@ -594,16 +596,21 @@ class WorkflowTest(unittest.TestCase):
                 self.assertIn("3.13", pythons_kept)  # the 3.13 cells are never excluded
 
     def test_workflow_runs_suite_index_run_all_in_order(self):  # W6, W11 (scoped to the matrix job, edited on purpose)
-        self.assertEqual(step_order(self.gates), ["require", "checkout", "setup-python", "index", "base", "run_all"])
-        self.assertEqual(step_order(self.shard), ["checkout", "setup-python", "shard"])  # CI1 W7: the suite runs in the shards only
-        self.assertEqual([st["run"] for st in steps(self.gates) if "run" in st],
-                         ["|", "python -m gates index", "|", RUN_ALL])
-        self.assertEqual([st["run"] for st in steps(self.shard) if "run" in st], [SUITE])
+        # Task CIdocs (edited on purpose): the gates job only checks the shards; index, base branch and run_all follow the suite in
+        # the shard job, each only in shard 3 (the base branch step also only on a pull request), and not on a cancelled run
+        self.assertEqual(step_order(self.gates), ["require"])
+        self.assertEqual(step_order(self.shard), ["checkout", "setup-python", "shard", "index", "base", "run_all"])
+        self.assertEqual([st["run"] for st in steps(self.gates) if "run" in st], ["|"])
+        self.assertEqual([st["run"] for st in steps(self.shard) if "run" in st], [SUITE, "python -m gates index", "|", RUN_ALL])
+        self.assertEqual([st["if"] for st in steps(self.shard) if "if" in st], [
+            "${{ !cancelled() && matrix.shard == 3 }}",
+            "${{ !cancelled() && matrix.shard == 3 && github.event_name == 'pull_request' }}",
+            "${{ !cancelled() && matrix.shard == 3 }}"])
+        self.assertEqual(code_lines(self.gates).count("    if: always()"), 1)
         self.assertNotIn("unittest", self.text)  # the discover step is gone: the shards' union is the suite
 
     def test_workflow_full_history(self):  # W7 (scoped to the matrix job, edited on purpose)
-        self.assertEqual(steps(self.gates)[1]["fetch-depth"], "0")  # the first step is the shard check (Task CI1)
-        self.assertEqual(sum("fetch-depth" in ln for ln in code_lines(self.gates)), 1)
+        self.assertEqual(sum("fetch-depth" in ln for ln in code_lines(self.gates)), 0)  # Task CIdocs (edited on purpose): no checkout
         self.assertEqual(steps(self.shard)[0]["fetch-depth"], "0")  # CI1 W8: the shards read the history too
         self.assertEqual(sum("fetch-depth" in ln for ln in code_lines(self.shard)), 1)
 
@@ -635,7 +642,8 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(evaluate(expr, payload("push", "", "dev")), "dev")
 
     def test_actions_pinned(self):  # W10 (the matrix job's two; the pull-request job's are pinned below), WF12
-        for scope in (self.shard, self.gates, job_text(self.text, "pull-request")):  # Task CI1: the shard job's two as well
+        self.assertEqual(uses(self.gates), [])  # Task CIdocs (edited on purpose): the gates job uses no action
+        for scope in (self.shard, job_text(self.text, "pull-request")):  # Task CI1: the shard job's two as well
             found = uses(scope)
             self.assertEqual(len(found), 2)
             for value in found:
@@ -649,7 +657,8 @@ class WorkflowTest(unittest.TestCase):
         # of the mutation jobs and checkout and one setup-python in the summary job, pinned to the same two shas; Task CIcap
         # (edited on purpose): twelve mutation jobs instead of four; Task CIcap2 (edited on purpose): twenty mutation jobs
         # instead of twelve
-        self.assertEqual(len(uses(self.text)), 6 + 20 * 3 + 2)
+        # Task CIdocs (edited on purpose): four before the mutation jobs, the gates job's two moved to the shard job's steps (none new)
+        self.assertEqual(len(uses(self.text)), 4 + 20 * 3 + 2)
         for scope in [job_text(self.text, "mutants-%d" % k) for k in range(1, 21)] + [job_text(self.text, "mutants-summary")]:
             for value in uses(scope):
                 self.assertRegex(value, r"[^@\s]+@[0-9a-f]{40}")
@@ -761,8 +770,10 @@ class WorkflowTest(unittest.TestCase):
         # Task CI1: and the gates job's `if: always()`; Task CI3 (edited on purpose): and one `if` in each of the mutation
         # jobs and the summary job's, each pinned byte for byte in tests/test_ci_mutants.py; Task CIcap (edited on purpose):
         # twelve mutation jobs instead of four; Task CIcap2 (edited on purpose): twenty mutation jobs instead of twelve
-        self.assertEqual(sum("if:" in ln for ln in code_lines(self.text)), 3 + 20 + 1)
-        self.assertEqual(code_lines(self.gates).count("        if: github.event_name == 'pull_request'"), 1)  # FR-P3-1
+        # Task CIdocs (edited on purpose): the gates job's base-branch `if` moved to the shard job, which has three (index, base
+        # branch, run_all), pinned in test_workflow_runs_suite_index_run_all_in_order
+        self.assertEqual(sum("if:" in ln for ln in code_lines(self.text)), 2 + 20 + 1 + 3)
+        self.assertEqual(code_lines(self.gates).count("        if: github.event_name == 'pull_request'"), 0)  # FR-P3-1: not here
 
     def test_pr_job_runner(self):  # WF13 and the table's D-Q6: ubuntu-24.04, one Python 3.13, nothing else
         self.assertIn("    runs-on: ubuntu-24.04", code_lines(self.pr()))
@@ -956,7 +967,8 @@ class MatrixJobBaseBranchTest(GitIsolatedTestCase):
 
     @classmethod
     def setUpClass(cls):
-        job = job_text(read_text(os.path.join(REPO, WORKFLOW)), "gates")
+        # Task CIdocs (edited on purpose): the step moved from the gates job to the shard job (the lightest shard runs run_all)
+        job = job_text(read_text(os.path.join(REPO, WORKFLOW)), "shard")
         cls.script = PullRequestJobTest.step_script(job, cls.BASE)
 
     def ci_clone(self):

@@ -1284,9 +1284,13 @@ class TestCiWorkflow(TplCase):
                 "        env:", "          BASE_REF: ${{ github.base_ref }}", "        run: |",
                 '          git rev-parse --verify --quiet "refs/heads/$BASE_REF" > /dev/null || '
                 'git branch "$BASE_REF" "origin/$BASE_REF"']
-        repo_gates = job_lines(read(WF_PATH), "gates")
-        j = repo_gates.index(step[0])
-        self.assertEqual(repo_gates[j:j + 6], step)  # byte for byte as this repository's matrix job
+        # Task CIdocs (edited on purpose): this repository's step moved from the gates job to the shard job, where it runs only in
+        # the lightest shard (shard 3) and not on a cancelled run, so its `if:` line is longer; the other five lines are the same
+        repo_shard = job_lines(read(WF_PATH), "shard")
+        j = repo_shard.index(step[0])
+        self.assertEqual(repo_shard[j + 1], "        if: ${{ !cancelled() && matrix.shard == 3 && github.event_name == 'pull_request' }}")
+        self.assertEqual(repo_shard[j:j + 1] + repo_shard[j + 2:j + 6], step[:1] + step[2:])  # as this repository's matrix job
+        self.assertEqual(job_lines(read(WF_PATH), "gates").count(step[0]), 0)
         gates = job_lines(wf(), "gates")
         i = gates.index(step[0])
         self.assertEqual(gates[i:i + 6], step)

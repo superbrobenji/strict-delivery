@@ -34,6 +34,7 @@ import os
 import re
 import unittest
 
+from tests import ci_shards
 from tests import test_self_adoption as sa
 
 REPO = sa.REPO
@@ -78,20 +79,17 @@ DOCS_ON = [
     "      - '!playbook/**.md'",
     "      - '!profiles/**.md'",
 ]
-# the test modules that pin docs text (git grep of tests/ for README.md, the plan, the spec and playbook paths, the repo skill,
-# the templates and the plan state files): the brief's five first, then the ones found by the same search
-DOCS_MODULES = ["tests.test_playbook", "tests.test_breakdown", "tests.test_prompt_learnings", "tests.test_checkpoints_lib",
-                "tests.test_index", "tests.test_skill", "tests.test_templates", "tests.test_managed",
-                "tests.test_helpers_fixture"]
-BRIEF_MODULES = ["tests.test_playbook", "tests.test_breakdown", "tests.test_prompt_learnings", "tests.test_checkpoints_lib",
-                 "tests.test_index"]
+# the brief's test modules that pin docs text: the five shards of the whole suite run them (and the rest), so no list is kept
+BRIEF_MODULES = ["test_playbook", "test_breakdown", "test_prompt_learnings", "test_checkpoints_lib", "test_index"]
 
-DOCS_WORKFLOW = (
+# docs.yml up to the end of its docs job; the rest of the file is the pull-request job of strict-delivery.yml (a comment and the job)
+DOCS_HEAD = (
     "name: strict-delivery-docs\n"
     "\n"
-    "# Task CIdocs (owner 2026-11-29): a pull request that changes a docs path runs the gates and the tests that pin docs text. The\n"
-    "# list below is the one strict-delivery.yml removes from its own pull_request filter (a test pins that the two agree); a pull\n"
-    "# request that changes both docs and code runs both workflows. A push is never filtered here: it has no trigger.\n"
+    "# Task CIdocs (owner 2026-11-29): a pull request that changes a docs path runs the gates, the whole test suite on ubuntu with Python 3.13\n"
+    "# (the same five shards as strict-delivery.yml, so no list of test modules can drift) and the pull-request job. The list below is the\n"
+    "# one strict-delivery.yml removes from its own pull_request filter (a test pins that the two agree); a pull request that changes both\n"
+    "# docs and code runs both workflows. A push is never filtered here: it has no trigger.\n"
     "on:\n" + "\n".join(DOCS_ON) + "\n"
     "\n"
     "permissions:\n"
@@ -104,6 +102,10 @@ DOCS_WORKFLOW = (
     "jobs:\n"
     "  docs:\n"
     "    runs-on: ubuntu-24.04\n"
+    "    strategy:\n"
+    "      fail-fast: false\n"
+    "      matrix:\n"
+    "        shard: [1, 2, 3, 4, 5]\n"
     "    steps:\n"
     "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1\n"
     "        with:\n"
@@ -111,14 +113,23 @@ DOCS_WORKFLOW = (
     "      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0\n"
     "        with:\n"
     "          python-version: \"3.13\"\n"
-    "      - run: python3 -m gates index\n"
+    "      - run: python -m tests.ci_shards --shards 5 --index ${{ matrix.shard }}\n"
+    "      # the gates run in the lightest shard, as in strict-delivery.yml\n"
+    "      - name: Index the generated files\n"
+    "        if: ${{ !cancelled() && matrix.shard == 3 }}\n"
+    "        run: python -m gates index\n"
     "      - name: Create the local base branch\n"
+    "        if: ${{ !cancelled() && matrix.shard == 3 }}\n"
     "        env:\n"
     "          BASE_REF: ${{ github.base_ref }}\n"
     "        run: |\n"
     "          git rev-parse --verify --quiet \"refs/heads/$BASE_REF\" > /dev/null || git branch \"$BASE_REF\" \"origin/$BASE_REF\"\n"
-    "      - run: python3 -m gates run_all --base origin/${{ github.base_ref }}\n"
-    "      - run: python3 -m unittest " + " ".join(DOCS_MODULES) + "\n")
+    "      - name: Run the gates\n"
+    "        if: ${{ !cancelled() && matrix.shard == 3 }}\n"
+    "        run: python -m gates run_all --base origin/${{ github.base_ref }}\n"
+    "\n"
+    "  # Task P3.1: a pull request is also checked at its head sha, with every integration branch of a program present.\n"
+    "  # (the job of strict-delivery.yml, byte for byte: a docs-only pull request that edits the ledger or the plans is still checked)\n")
 
 
 def is_docs(path):
@@ -374,8 +385,8 @@ class TextPinsTest(unittest.TestCase):
         self.assertEqual(trigger_lines(self.docs), DOCS_ON)
         self.assertEqual(MAIN_ON, sa.ON_BLOCK)  # the pin in test_self_adoption is the same text
 
-    def test_docs_yml_byte_for_byte(self):  # P9
-        self.assertEqual(self.docs, DOCS_WORKFLOW)
+    def test_docs_yml_byte_for_byte(self):  # P9: its own text, then the pull-request job of strict-delivery.yml as it stands
+        self.assertEqual(self.docs, DOCS_HEAD + sa.job_text(self.main, "pull-request"))
 
     def test_a_push_is_not_filtered_and_docs_yml_has_no_push(self):  # P9
         on = trigger_lines(self.main)
@@ -415,35 +426,55 @@ class DocsJobTest(unittest.TestCase):
     def test_the_job_runs_on_ubuntu_with_python_313(self):  # P10
         self.assertIn("    runs-on: ubuntu-24.04", sa.code_lines(self.job))
         self.assertEqual([st["python-version"] for st in sa.steps(self.job) if "python-version" in st], ['"3.13"'])
-        self.assertNotIn("matrix", self.docs)
+        self.assertEqual(sa.flow_items(self.job, "os"), [])  # no OS matrix: no macOS slot
+        self.assertEqual(sa.flow_items(self.job, "python-version"), [])
         self.assertEqual(self.docs.count("  docs:\n"), 1)
 
-    def test_the_job_runs_gates_and_the_doc_pinning_modules(self):  # P10
+    def test_the_job_runs_the_same_five_shards_as_the_main_workflow(self):  # P10 (owner addition 2): no module list
+        main = sa.read_text(os.path.join(REPO, MAIN_WF))
+        self.assertEqual(sa.flow_items(self.job, "shard"), sa.flow_items(sa.job_text(main, "shard"), "shard"))
+        self.assertEqual(sa.flow_items(self.job, "shard"), [["1", "2", "3", "4", "5"]])
         runs_ = [st["run"] for st in sa.steps(self.job) if "run" in st]
-        self.assertEqual(runs_, ["python3 -m gates index", "|", "python3 -m gates run_all --base origin/${{ github.base_ref }}",
-                                 "python3 -m unittest " + " ".join(DOCS_MODULES)])
+        self.assertEqual(runs_[0], sa.SUITE)  # the very command of the main workflow's shard job
+        self.assertEqual([st["run"] for st in sa.steps(sa.job_text(main, "shard")) if "run" in st][0], sa.SUITE)
+        self.assertNotIn("unittest", self.docs)  # no hand-picked list of modules that could drift
+        self.assertNotIn("tests.test_", self.docs)
 
-    def test_the_brief_modules_are_there_and_every_module_exists(self):  # P10
+    def test_the_gates_run_in_the_lightest_shard_after_the_suite(self):  # P10 (owner addition 1 for this file too)
+        main_shard = sa.job_text(sa.read_text(os.path.join(REPO, MAIN_WF)), "shard")
+        runs_ = [st["run"] for st in sa.steps(self.job) if "run" in st]
+        self.assertEqual(runs_, [sa.SUITE, "python -m gates index", "|", "python -m gates run_all --base origin/${{ github.base_ref }}"])
+        self.assertEqual([st["if"] for st in sa.steps(self.job) if "if" in st], ["${{ !cancelled() && matrix.shard == 3 }}"] * 3)
+        self.assertEqual([st["if"] for st in sa.steps(main_shard) if "if" in st][0], "${{ !cancelled() && matrix.shard == 3 }}")  # the same shard
+        self.assertEqual(sa.step_order(self.job), ["checkout", "setup-python", "shard", "index", "base", "run_all"])
+
+    def test_the_pull_request_job_is_the_one_of_the_main_workflow(self):  # P10 (owner addition 3)
+        main = sa.read_text(os.path.join(REPO, MAIN_WF))
+        self.assertEqual(sa.job_text(self.docs, "pull-request"), sa.job_text(main, "pull-request"))
+        self.assertIn("python -m gates check streams --branch", sa.job_text(self.docs, "pull-request"))
+        self.assertIn("gates check cleanup --plan", sa.job_text(self.docs, "pull-request"))
+
+    def test_the_brief_modules_exist_and_are_in_the_shards(self):  # P10
+        listed = ci_shards.list_modules(os.path.join(REPO, "tests"))
         for name in BRIEF_MODULES:
-            self.assertIn(name, DOCS_MODULES)
-        self.assertEqual(len(set(DOCS_MODULES)), len(DOCS_MODULES))
-        for name in DOCS_MODULES:
-            self.assertRegex(name, r"tests\.test_[a-z0-9_]+")
-            self.assertTrue(os.path.isfile(os.path.join(REPO, "tests", name.split(".")[1] + ".py")), name)
+            self.assertIn(name, listed)
+            self.assertTrue(os.path.isfile(os.path.join(REPO, "tests", name + ".py")), name)
+        placed = [m for shard in ci_shards.split({n: ci_shards.weight(os.path.join(REPO, "tests"), n) for n in listed}, 5) for m in shard]
+        self.assertEqual(sorted(placed), sorted(listed))  # every module, once: the five shards are the whole suite
 
     def test_actions_are_the_pinned_ones(self):  # P10
-        self.assertEqual(sa.uses(self.docs), ["%s@%s" % (repo, sa.PINS[repo][0]) for repo in ("actions/checkout", "actions/setup-python")])
+        expect = ["%s@%s" % (repo, sa.PINS[repo][0]) for repo in ("actions/checkout", "actions/setup-python")] * 2  # docs job, pr job
+        self.assertEqual(sa.uses(self.docs), expect)
         for repo, (sha, tag) in sa.PINS.items():
             self.assertIn("uses: %s@%s  # %s\n" % (repo, sha, tag), self.docs)
         self.assertEqual(sa.steps(self.job)[0]["fetch-depth"], "0")
 
-    def test_every_module_that_reads_a_docs_file_is_listed(self):  # P10: the search the list comes from, rerun on the tree
-        want = {"test_playbook": "README.md", "test_checkpoints_lib": "strict-delivery-framework.md", "test_breakdown": "strict-delivery-framework.md",
-                "test_skill": "strict-delivery-repo", "test_templates": "templates", "test_helpers_fixture": "mutations"}
-        for module, needle in want.items():
-            with open(os.path.join(REPO, "tests", module + ".py"), encoding="utf-8") as fh:
-                self.assertIn(needle, fh.read(), module)
-            self.assertIn("tests." + module, DOCS_MODULES)
+    def test_the_lightest_shard_is_a_shard_of_the_split(self):  # P10: shard 3 exists; its load is within one module of the lightest
+        root = os.path.join(REPO, "tests")
+        weights = {n: ci_shards.weight(root, n) for n in ci_shards.list_modules(root)}
+        loads = [sum(weights[n] for n in shard) for shard in ci_shards.split(weights, 5)]
+        self.assertEqual(len(loads), 5)
+        self.assertLessEqual(loads[2] - min(loads), max(weights.values()))  # the greedy split keeps every shard within one module
 
 
 class PC1Test(unittest.TestCase):
