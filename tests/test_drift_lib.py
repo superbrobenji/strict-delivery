@@ -1630,7 +1630,7 @@ class Fresh(GitIsolatedTestCase):
         for want in ((root, absolute + ["--git-common-dir"], (0,)),
                      (wt, absolute + ["--show-toplevel"], (0, 128)),
                      (wt, absolute + ["--git-common-dir"], (0, 128)),
-                     (wt, ["symbolic-ref", "-q", "HEAD"], (0, 1)),
+                     (wt, ["symbolic-ref", "-q", "HEAD"], (0, 1, 128)),
                      (root, ["rev-parse", "--verify", "--quiet", "--symbolic-full-name", "--end-of-options", "origin/main"],
                       (0,))):
             with self.subTest(want[1][-1], where=want[0]):
@@ -2020,6 +2020,55 @@ class Fresh(GitIsolatedTestCase):
                 return real(r, name, args, *a, **k)
             with mock.patch("gates.lib.gitinfo._run", side_effect=run):
                 self.verdict(root, [("base", self.NOCO)])
+
+    def test_base_worktree_moment(self):
+        """F-20261128-5vz9 (class: the entry changes between the git calls of ``_is_checkout``): Rule C, "An entry that
+        fails any of these is skipped like a prunable one; with none left, the existing refusal ... no worktree has <bb>
+        checked out". Whichever call the directory changes before (``--show-toplevel``, ``symbolic-ref``), by being renamed
+        away, losing its ``.git`` or being replaced by a regular file, git then exits 128 and the entry is skipped; with a
+        second usable entry on the base branch listed after it (P3) that entry's command is given. The change is made once,
+        by a ``gitinfo._run`` stand-in, just before the named call in the entry's directory."""
+        real = gitinfo._run
+        before = {"toplevel": lambda args: "--path-format=absolute" in args and args[-1] == "--show-toplevel",
+                  "symbolic-ref": lambda args: args[0] == "symbolic-ref"}
+
+        def change(wt, how):
+            if how == "renamed":
+                os.rename(wt, wt + ".gone")
+            elif how == "git-removed":
+                os.rename(os.path.join(wt, ".git"), os.path.join(wt, ".git.gone"))
+            else:
+                os.rename(wt, wt + ".gone")
+                open(wt, "w").close()
+
+        def seam(wt, call, how):
+            done = []
+
+            def run(r, name, args, *a, **k):
+                if r == wt and not done and before[call](args):
+                    done.append(1)
+                    change(wt, how)
+                return real(r, name, args, *a, **k)
+            return run
+
+        for call, how in (("toplevel", "renamed"), ("symbolic-ref", "renamed"), ("symbolic-ref", "git-removed"),
+                          ("symbolic-ref", "file")):
+            with self.subTest("single-entry", before=call, change=how):
+                root, wt = self.linked("mo-%s-%s" % (call, how))
+                with mock.patch("gates.lib.gitinfo._run", side_effect=seam(wt, call, how)):
+                    self.verdict(root, [("base", self.NOCO)])
+        for how in ("renamed", "git-removed", "file"):
+            with self.subTest("second-entry-listed-after", before="symbolic-ref", change=how):
+                root = self.wcase("mo2-" + how)
+                one, two = os.path.join(self.tmp, "mo2-%s-d" % how, "a"), os.path.join(self.tmp, "mo2-%s-d" % how, "b")
+                git(root, "worktree", "add", "-q", one, "main")
+                git(root, "worktree", "add", "-q", "-f", two, "main")
+                raw = subprocess.run(["git", "-C", root, "worktree", "list", "--porcelain", "-z"],
+                                     stdout=subprocess.PIPE, check=True).stdout.decode().split("\0")
+                first, second = [f[len("worktree "):] for f in raw if f.startswith("worktree ")][1:3]
+                self.assertEqual({first, second}, {one, two})
+                with mock.patch("gates.lib.gitinfo._run", side_effect=seam(first, "symbolic-ref", how)):
+                    self.verdict(root, [("base", self.cmd(second))], follow=True)
 
     def test_base_rev_parse_messages(self):
         """The text of a failing ``git rev-parse --path-format=absolute`` reaches the user (git before 2.31 exits 129, a

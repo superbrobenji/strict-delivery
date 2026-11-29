@@ -27,7 +27,10 @@ M = {
     "5c.4-head-rc": ("gates/lib/drift.py", 'return p.returncode == 0 and', 'return p.returncode != 0 and'),
     "5c.4-head-cmp": ("gates/lib/drift.py", '.rstrip("\\n") == _HEADS + bb', '.rstrip("\\n") != _HEADS + bb'),
     "5c.4-head-strip": ("gates/lib/drift.py", '"symbolic-ref").rstrip("\\n") == _HEADS + bb', '"symbolic-ref").rstrip("x") == _HEADS + bb'),
-    "5c.4-head-ok": ("gates/lib/drift.py", '["symbolic-ref", "-q", "HEAD"], ok=(0, 1))', '["symbolic-ref", "-q", "HEAD"], ok=(0,))'),
+    "5c.4-head-ok": ("gates/lib/drift.py", '["symbolic-ref", "-q", "HEAD"], ok=(0, 1, 128))', '["symbolic-ref", "-q", "HEAD"], ok=(0, 128))'),
+    "5c.4-head-ok-128": ("gates/lib/drift.py", '["symbolic-ref", "-q", "HEAD"], ok=(0, 1, 128))', '["symbolic-ref", "-q", "HEAD"], ok=(0, 1))'),
+    "5c.4-head-ok-const": ("gates/lib/drift.py", '["symbolic-ref", "-q", "HEAD"], ok=(0, 1, 128))', '["symbolic-ref", "-q", "HEAD"], ok=(0, 1, 129))'),
+    "5c.4-head-ok-0": ("gates/lib/drift.py", '["symbolic-ref", "-q", "HEAD"], ok=(0, 1, 128))', '["symbolic-ref", "-q", "HEAD"], ok=(1, 128))'),
     "5c.4-sym-q": ("gates/lib/drift.py", '["symbolic-ref", "-q", "HEAD"]', '["symbolic-ref", "HEAD"]'),
     "5c.4-same-eq": ("gates/lib/drift.py", 'return os.path.samefile(a, b)', 'return a == b'),
     "5c.4-same-real": ("gates/lib/drift.py", 'return os.path.samefile(a, b)', 'return os.path.realpath(a) == os.path.realpath(b)'),
@@ -119,6 +122,9 @@ KILL = {
     "5c.4-head-cmp": ("tests.test_drift_lib",),
     "5c.4-head-strip": ("tests.test_drift_lib",),
     "5c.4-head-ok": ("tests.test_drift_lib",),
+    "5c.4-head-ok-128": ("tests.test_drift_lib",),
+    "5c.4-head-ok-const": ("tests.test_drift_lib",),
+    "5c.4-head-ok-0": ("tests.test_drift_lib",),
     "5c.4-sym-q": ("tests.test_drift_lib",),
     "5c.4-same-eq": ("tests.test_drift_lib",),
     "5c.4-same-real": ("tests.test_drift_lib",),
@@ -180,7 +186,7 @@ KILL = {
     "5c.4-own-msg-run": ("tests.test_drift_lib",),
     "5c.4-own-msg-text": ("tests.test_drift_lib",),
 }
-# dropped 5c.4-head-rc-drop (`p.returncode == 0 and` removed in _is_checkout): equivalent, exit 1 of `symbolic-ref -q HEAD` prints nothing and "" != refs/heads/<bb>
+# dropped 5c.4-head-rc-drop (`p.returncode == 0 and` removed in _is_checkout): equivalent, exit 1 or 128 of `symbolic-ref -q HEAD` prints nothing on stdout and "" != refs/heads/<bb>
 # dropped 5c.4-own-else (`else text` of _own_path): equivalent, git always ends the printed path with a line end
 # dropped 5c.4-is-checkout-branch (`_is_checkout(path, branch, common)` for bb): equivalent, `branch != bb: continue` precedes, so branch == bb
 # dropped 5c.4-remote-dot-drop (`or remote == "."` removed in _same_name_upstream): equivalent, the resolved upstream of a `.` remote is never refs/remotes/./<bb>

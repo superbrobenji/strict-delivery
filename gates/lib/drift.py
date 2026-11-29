@@ -201,7 +201,8 @@ def _is_checkout(path: str, bb: str, common: str) -> bool:
     came from; both compared as the same directory, ``_same_dir``) and ``HEAD`` is ``refs/heads/<bb>``. A directory whose ``.git``
     is gone, a git file naming a missing, foreign or other worktree's directory, a ``.git`` that is a directory of another
     repository or a FIFO, all fail: git then finds nothing, another repository, or a repository above the path
-    (F-20261126-hmyt). Read-only plumbing only (``rev-parse``, ``symbolic-ref``): no hook, fsmonitor or configured program
+    (F-20261126-hmyt). A directory that changes between the calls (git then exits 128 in it) is skipped too
+    (F-20261128-5vz9). Read-only plumbing only (``rev-parse``, ``symbolic-ref``): no hook, fsmonitor or configured program
     runs. Needs git 2.31 (``--path-format``): an older git exits 129, a GateError."""
     top = _own_path(path, "--show-toplevel")
     if top is None or not _same_dir(top, path):
@@ -209,7 +210,8 @@ def _is_checkout(path: str, bb: str, common: str) -> bool:
     own = _own_path(path, "--git-common-dir")
     if own is None or not _same_dir(own, common):
         return False
-    p = gitinfo._run(path, "symbolic-ref", ["symbolic-ref", "-q", "HEAD"], ok=(0, 1))
+    # exit 1: HEAD is detached; exit 128: the directory is no longer a repository (it changed since the calls above): skipped
+    p = gitinfo._run(path, "symbolic-ref", ["symbolic-ref", "-q", "HEAD"], ok=(0, 1, 128))
     return p.returncode == 0 and gitinfo._text(p.stdout, "symbolic-ref").rstrip("\n") == _HEADS + bb
 
 
