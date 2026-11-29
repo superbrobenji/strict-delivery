@@ -9,13 +9,15 @@ import os
 from typing import Optional
 
 from gates.lib import config, gitinfo, session, shellscan, transcript, worktrees
-from gates.lib.bashpolicy import (GIT_WRITES, INHERITED_GIT_ENV, Policy, commit_refusals, effective_words, git_call,
-                                  is_git_write, target_root, text_refusals)
+from gates.lib.bashpolicy import (INHERITED_GIT_ENV, Policy, c_option_in_text, commit_refusals, effective_words,
+                                  expansion_c_option, git_call, is_git_write, shell_alias_texts, target_root, text_refusals,
+                                  write_text_refusals)
 from gates.lib.hookio import HookContext, Outcome
 from gates.lib.result import GateError, Result, safe_text
 from gates.tools import githooks
 
 _WAY = "run it with the ! prefix if you must, or ask the owner"
+_C_OPTION = "FAIL hook.bash.global-option.-c: git option -c before the subcommand is refused; %s" % _WAY  # bashpolicy.py:386's format
 
 
 def _state_access(ctx: HookContext):
@@ -84,22 +86,26 @@ def _has(views: tuple, word: str, casefold: bool = False) -> bool:
     return any(shellscan.token_in(v, word, casefold) for v in views)
 
 
-def _write_words(views: tuple, aliases: dict) -> bool:
-    """Whether the text names a git write: a ``GIT_WRITES`` token, or an alias that resolves to a write or a write option
-    (table GW11: "the subcommand is alias-resolved before the membership test", plain or not)."""
-    if any(_has(views, w) for w in GIT_WRITES):
-        return True
-    for name in aliases:
-        if _has(views, name, True):
-            call = git_call(shellscan.scan("git " + name), aliases)
-            if call is not None and call.sub is not None and is_git_write(call.sub, call.args):
-                return True
-    return False
+def _inherited_lines(ctx: HookContext) -> list:
+    """Ruling R3-4 (F-20261126-xevm): a line for each of ``GIT_INDEX_FILE``, ``GIT_DIR`` and ``GIT_WORK_TREE`` the hook
+    inherited (an inherited variable reaches the Bash tool too: the target of a write cannot be checked), on every branch
+    that judges a git write."""
+    return ["FAIL hook.bash.target: the hook inherited %s; %s" % (name, _WAY) for name in INHERITED_GIT_ENV if name in ctx.env]
+
+
+def _c_option(scan, call, other_program: bool, command: str, aliases: dict) -> bool:
+    """Ruling N1 (F-20261126-2z9y): whether ``git -c`` is in play. A plain git command: its global options (before the
+    subcommand, after alias resolution) hold ``-c``, or a ``!`` body it reaches holds a whole token ``-c`` after ``git``. Any
+    other text (not plain, or a program that is not git): a whole token ``-c`` after a ``git`` token, either view."""
+    if scan.plain and not other_program:
+        return call is not None and (any(ln.startswith("FAIL hook.bash.global-option.-c:") for ln in call.lines)
+                                     or expansion_c_option(call)
+                                     or any(c_option_in_text(t) for t in shell_alias_texts(call, aliases)))
+    return c_option_in_text(command)
 
 
 def _git_lines(ctx: HookContext, command: str) -> list:
     scan = shellscan.scan(command)
-    views = _views(command)
     aliases = dict(gitinfo.aliases(ctx.root))
     p0 = _policy(ctx, ctx.root, aliases)
     call = git_call(scan, aliases) if scan.plain else None
@@ -111,27 +117,41 @@ def _git_lines(ctx: HookContext, command: str) -> list:
         aliases = {**aliases, **dict(gitinfo.aliases(top))}
         call = git_call(scan, aliases)
         p0 = _policy(ctx, ctx.root, aliases)
+    # A plain command whose program is not git (`bash -c 'git -C X reset --hard'`, `zsh -c '...'`, `env -S '...'`) runs a
+    # text this hook cannot parse: its git words are read as the text of a non-plain command is (ruling (3b) on text
+    # checks: "a command that mentions `git` with ... is refused unless it is exactly one plain simple command whose
+    # program is `git`"; decision Q3 for the target of a non-plain write).
+    other_program = scan.plain and call is not None and any(ln.startswith("FAIL hook.bash.not-git") for ln in call.lines)
+    rule = write_text_refusals(command, aliases, p0.agent_key)
+    if rule:
+        # RULE-A (Q-HK5-1 (a), T:690): a git write in text that is not one plain git command is refused for every actor,
+        # with no target step; the lines in the order of CDP2: the U1 not-git line of a refused env wrapper, the inherited
+        # GIT_* lines (ruling R3-4), the -c line (ruling N1), the compound write line
+        env_lines = []
+        if call is not None and call.env_refused:
+            env_lines = [ln for ln in call.lines if ln.startswith("FAIL hook.bash.not-git")]
+        c_line = [_C_OPTION] if _c_option(scan, call, other_program, command, aliases) else []
+        return env_lines + _inherited_lines(ctx) + c_line + [ln for ln in rule if ln != _C_OPTION]
+    lines = _judged(ctx, command, scan, aliases, p0, call)
+    if _c_option(scan, call, other_program, command, aliases) and _C_OPTION not in lines:
+        lines.append(_C_OPTION)   # N1: on every git command, after the lines it gets otherwise
+    return lines
+
+
+def _judged(ctx: HookContext, command: str, scan, aliases: dict, p0: Policy, call) -> list:
+    """The lines of the commit and write judgment of ``command`` (``[]`` for a command that is neither). A text that is not
+    one plain git command is judged here for ``commit`` only: its writes are RULE-A's (``write_text_refusals``)."""
     words = effective_words(command, aliases)
     is_commit = "commit" in words
-    if scan.plain:
-        is_write = call is not None and call.sub is not None and is_git_write(call.sub, call.args)
-    else:
-        is_write = _has(views, "git", True) and _write_words(views, aliases)
+    is_write = scan.plain and call is not None and call.sub is not None and is_git_write(call.sub, call.args)
     if not (is_commit or is_write):
         return []
     run = _run_gates(ctx)
     if not scan.plain:
-        if is_commit:
-            return commit_refusals(command, p0, run)
-        if any(_has(views, w) for w in ("-C", "--git-dir", "--work-tree", "cd")):
-            return ["FAIL hook.bash.target: a git write names its worktree only as one plain command "
-                    "(git -C <dir> ... or cd <dir> && git ...); %s" % _WAY]
-        return target_root(scan, None, p0)[1]
+        return commit_refusals(command, p0, run)
     if is_write and not is_commit:
         lines = [ln for ln in call.lines if not ln.startswith("FAIL hook.bash.not-git")] if call is not None else []
-        for name in INHERITED_GIT_ENV:
-            if name in ctx.env:
-                lines.append("FAIL hook.bash.target: the hook inherited %s; %s" % (name, _WAY))
+        lines += _inherited_lines(ctx)
         root, fails = target_root(scan, call.argv_C if call is not None else None, p0)
         return lines + fails
     root, fails = target_root(scan, call.argv_C if call is not None else None, p0)
@@ -141,6 +161,10 @@ def _git_lines(ctx: HookContext, command: str) -> list:
 
 
 def handle(ctx: HookContext) -> Outcome:
+    if type(ctx) is not HookContext:   # row ET33 (Q-RS4-1 (A))
+        raise TypeError("ctx must be a HookContext")
+    if type(ctx.tool_input) is not dict:   # row ET34: the input line, never an exception
+        return Outcome(deny=["FAIL hook.bash.input: command must be a string; %s" % _WAY])
     command = ctx.tool_input.get("command")
     if type(command) is not str:
         return Outcome(deny=["FAIL hook.bash.input: command must be a string; %s" % _WAY])

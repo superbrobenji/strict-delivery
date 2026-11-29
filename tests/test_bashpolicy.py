@@ -225,7 +225,7 @@ class ResultFunctionsTest(Repo):
         res = githooks.status_result(d, FRAMEWORK)
         self.assertEqual(res.render(False), "FAIL githooks.pre-commit: missing\nFAIL githooks.pre-push: missing\n")
         self.assertEqual(githooks.install(d, FRAMEWORK), [])
-        self.assertEqual(githooks.status_result(d, FRAMEWORK).render(False),
+        self.assertEqual(status_text(d),
                          "PASS githooks.pre-commit\nPASS githooks.pre-push\n")
         hooks = gitinfo.hooks_dir(d)
         with open(os.path.join(hooks, "pre-commit"), "ab") as fh:
@@ -233,19 +233,19 @@ class ResultFunctionsTest(Repo):
         with open(os.path.join(hooks, "pre-push"), "wb") as fh:
             fh.write(b"#!/bin/sh\nexit 0\n")
         os.chmod(os.path.join(hooks, "pre-push"), 0o755)
-        self.assertEqual(githooks.status_result(d, FRAMEWORK).render(False),
+        self.assertEqual(status_text(d),
                          "FAIL githooks.pre-commit: stale\nFAIL githooks.pre-push: foreign\n")
         empty = os.path.join(self.tmp, "emptyhooks")
         os.mkdir(empty)
         git(d, "config", "core.hooksPath", empty)
-        self.assertEqual(githooks.status_result(d, FRAMEWORK).render(False),
+        self.assertEqual(status_text(d),
                          "FAIL githooks.pre-commit: missing\nFAIL githooks.pre-push: missing\n")
 
     def test_status_result_equals_status(self):  # GH1
         d = self.repo()
         for step in ("missing", "installed"):
             with self.subTest(step):
-                self.assertEqual(githooks.status_result(d, FRAMEWORK).render(False),
+                self.assertEqual(status_text(d),
                                  githooks.status(d, FRAMEWORK).render(False))
                 githooks.install(d, FRAMEWORK)
 
@@ -376,18 +376,19 @@ WAY = "run it with the ! prefix if you must, or ask the owner"  # hand-written, 
 BANG = "the human can run the command with the ! prefix"
 
 
-class Recorder:
-    def __init__(self, fails=()):
-        self.calls = []
-        self.fails = fails
+def Recorder(fails=()):   # F4d-3h (R4d-3, option (a)): a function of one argument, the kind run_gates must be
+    calls = []
 
-    def __call__(self, root):
-        self.calls.append(root)
+    def run(root):
+        calls.append(root)
         res = Result("g")
         res.passed("a.pass")
-        for gid, why in self.fails:
+        for gid, why in fails:
             res.fail(gid, why)
         return res
+    run.calls = calls
+    run.fails = fails
+    return run
 
 
 class ConstantsTest(unittest.TestCase):
@@ -518,7 +519,29 @@ class EffectiveWordsTest(unittest.TestCase):
                      ("git x", {"commit", "push", "merge"}), ("git y", {"commit", "push", "merge"}),
                      ("git a", {"commit"}), ("git pp", {"pull"}), ("git mg", {"merge"}), ("git gg", {"commit"}),
                      ("echo ci", set()), ("ci", set()), ("git c1", set()), ("git commit", {"commit"})):
-            self.assertEqual(bp.effective_words(t, al), w, t)
+            self.assertEqual(bounded(lambda: bp.effective_words(t, al), CYCLE_BOUND, CYCLE_WHAT), w, t)   # c1: a cycle (R3-5)
+
+    def test_alias_cycles_end(self):  # R3-5 (F-20261126-9r6e), mutant M-R3-b: the ``seen`` guard of ``effective_words``
+        shell = {"commit", "push", "merge"}   # EW7: a ``!`` alias adds these
+        for al, want in (({"c1": "c1"}, set()), ({"a": "b", "b": "a"}, set()), ({"a": "!git a"}, shell),
+                         ({"a": "!git b", "b": "!git a"}, shell), ({"a": "b c", "b": "c", "c": "a"}, set())):
+            with self.subTest(aliases=al):
+                self.assertEqual(bounded(lambda: bp.effective_words("git a c1", al), CYCLE_BOUND, CYCLE_WHAT), want)
+
+    def test_alias_expansion_read_through_both_views(self):  # R2-3 (F-20261126-yfpy), ruling R1: raw and quote-removed
+        for expansion, w in (('com""mit', {"commit"}), ("com\\mit", {"commit"}), ('com""mit -n', {"commit"}),
+                             ("co'mm'it", {"commit"}), ('pu""sh', {"push"}), ("pu\\ll", {"pull"}), ('me""rge', {"merge"}),
+                             ("com\\\nmit", {"commit"}), ('log --grep com""mit', {"commit"})):
+            with self.subTest(expansion=expansion):
+                self.assertEqual(bp.effective_words("git q5", {"q5": expansion}), w)
+                self.assertEqual(bp.effective_words("git q6", {"q6": "q5", "q5": expansion}), w)  # a chain
+                self.assertEqual(bp.effective_words("git q7", {"q7": "q6", "q6": "q5", "q5": expansion}), w)
+        # an alias name split by a quote inside an expansion is followed (the raw text holds q and 5, not q5)
+        self.assertEqual(bp.effective_words("git q6", {"q6": 'q""5', "q5": "commit"}), {"commit"})
+        self.assertEqual(bp.effective_words("git q6", {"q6": "q\\5", "q5": 'pu""sh'}), {"push"})
+        # unchanged: no word, no alias, a cycle
+        for al in ({"q5": 'com""mitx'}, {"q5": 'x""y'}, {"q5": 'q5'}, {"q5": 'q""5'}):
+            self.assertEqual(bounded(lambda: bp.effective_words("git q5", al), CYCLE_BOUND, CYCLE_WHAT), set(), al)  # R3-5
 
     def test_bad_aliases(self):  # EW14
         self.assertEqual(bp.effective_words("git commit", {}), {"commit"})
@@ -1009,6 +1032,11 @@ import ast  # noqa: E402
 import signal  # noqa: E402
 import time  # noqa: E402
 
+# R3-5 (F-20261126-9r6e), decision of hooks controller 5: every cycle-guard call runs under ``bounded`` for this many seconds,
+# so a guard that stops ending the loop FAILS the test (a hang would end as a TIMEOUT of the whole module).
+CYCLE_BOUND = 60
+CYCLE_WHAT = "an alias cycle did not end: a loop guard is broken"
+
 ALIAS_LINE = ("FAIL hook.bash.alias: a git alias that runs a shell command holding commit is refused, its commit "
               "cannot be checked; " + BANG)
 
@@ -1024,7 +1052,8 @@ class AliasExpansionTest(Repo):
         d = self.clean
         self.assertEqual(git(d, "status", "--porcelain"), "")
         rec = Recorder()
-        out = bp.commit_refusals(text, pol(root=d, cwd=d, aliases=aliases, agent_key=agent), rec)
+        out = bounded(lambda: bp.commit_refusals(text, pol(root=d, cwd=d, aliases=aliases, agent_key=agent), rec),
+                      CYCLE_BOUND, CYCLE_WHAT)   # R3-5: a broken cycle guard fails here instead of hanging the module
         return out, rec
 
     def refused(self, text, aliases, want, agent="session"):
@@ -1086,6 +1115,80 @@ class AliasExpansionTest(Repo):
         self.assertEqual(ids(out).count("hook.bash.bypass.no-verify"), 0)  # the option line is global-option, once
         self.assertIn("hook.bash.global-option.--no-verify", ids(out))
 
+    # R2-2 (F-20261126-zapk): a ``!`` alias whose body names another git alias that reaches ``commit`` ----
+    CHAIN = {"ci": "commit", "x1": "!git commit -n -m m", "x2": "!git ci -n -m m", "y1": "x2", "y2": "!git x1",
+             "y3": "!git x2", "v4": "!GIT_DIR=/x git ci", "y5": "!git x6", "x6": "!git -c core.hooksPath=/dev/null commit"}
+    N_FLAG = "FAIL hook.bash.bypass.n-flag: git commit -n skips the hooks; " + BANG
+
+    def test_shell_alias_through_an_alias_keeps_the_n_flag_and_is_refused(self):  # R2-2
+        for text, want in (("git x1 -m m", [self.N_FLAG, ALIAS_LINE]),   # the direct form, for comparison
+                           ("git x2 -m m", [self.N_FLAG, ALIAS_LINE]),   # !git ci -n: ci = commit
+                           ("git y1 -m m", [self.N_FLAG, ALIAS_LINE]),   # y1 = x2
+                           ("git y2 -m m", [self.N_FLAG, ALIAS_LINE]),   # !git x1: x1 = !git commit -n
+                           ("git y3 -m m", [self.N_FLAG, ALIAS_LINE]),   # !git x2
+                           ("git v4 -m m", [ALIAS_LINE]),                # !GIT_DIR=/x git ci
+                           ("git Y3 -m m", [self.N_FLAG, ALIAS_LINE])):  # alias names are case-insensitive
+            with self.subTest(text=text):
+                out, rec = self.lines(text, self.CHAIN)
+                self.assertEqual((out, rec.calls), (want, []))
+
+    def test_shell_alias_through_an_alias_is_read_by_the_text_checks(self):  # R2-2: the values reached are read as the text is
+        out, rec = self.lines("git y5", self.CHAIN)
+        self.assertEqual((out, rec.calls), (["FAIL hook.bash.bypass.hooks-path: core.hooksPath is refused; " + BANG,
+                                             ALIAS_LINE], []))
+
+    def test_shell_alias_through_an_alias_without_commit_is_unchanged(self):  # R2-2: only a body that reaches commit
+        for al in ({"x": "!echo hi", "y": "!git x"}, {"a": "!git b", "b": "!git a"}, {"y": "!git x", "x": "status"}):
+            with self.subTest(aliases=al):
+                out, rec = self.lines("git y" if "y" in al else "git a", al)
+                self.assertEqual((out, len(rec.calls)), ([], 1))
+
+    def test_shell_alias_through_an_alias_cycle_ends(self):  # R2-2: cycles end
+        al = {"a": "!git b commit", "b": "!git a"}
+        out, rec = self.lines("git a", al)
+        self.assertEqual((out, rec.calls), ([ALIAS_LINE], []))
+
+    # R2-3 member (controller's mutant A8, _has_word reading the raw view only): the commit word of a ``!`` body, or the
+    # alias name it holds, appears only quote-removed
+    SPLIT_SHELL = {"ci": "commit", "s1": '!git com""mit -m m', "s2": "!git com\\mit -n", "s3": '!git c""i -n -m m',
+                   "s4": "!git p1", "p1": "x2", "x2": "!git ci -n -m m", "s5": '!git p""1'}
+
+    def test_shell_alias_with_a_split_commit_word_or_alias_name(self):  # R2-3, R2-2
+        for text, want in (("git s1 -m m", [ALIAS_LINE]),                      # !git com""mit
+                           ("git s2 -m m", [self.N_FLAG, ALIAS_LINE]),         # !git com\mit -n
+                           ("git s3 -m m", [self.N_FLAG, ALIAS_LINE]),         # !git c""i -n: the name ci, quote-removed
+                           ("git s4 -m m", [self.N_FLAG, ALIAS_LINE]),         # !git p1; p1 = x2 (a plain value); x2 = !git ci -n
+                           ("git s5 -m m", [self.N_FLAG, ALIAS_LINE])):        # !git p""1
+            with self.subTest(text=text):
+                out, rec = self.lines(text, self.SPLIT_SHELL)
+                self.assertEqual((out, rec.calls), (want, []))
+
+    # R2-3 (F-20261126-yfpy): an alias expansion is read through the raw text and the quote-removed words ----
+    SPLIT = {"q1": 'com""mit -n', "q3": "com\\mit -n", "q5": 'com""mit', "q6": "q5", "q7": 'q""5 -n'}
+
+    def test_split_commit_alias_keeps_the_n_flag(self):  # R2-3
+        for name in ("q1", "q3", "q7"):
+            with self.subTest(alias=name):
+                out, rec = self.lines("git %s -m m" % name, self.SPLIT)
+                self.assertEqual((out, rec.calls), ([self.N_FLAG], []))
+        out, rec = self.lines("git q6 -n -m m", self.SPLIT)
+        self.assertEqual((out, rec.calls), ([self.N_FLAG], []))
+
+    def test_split_commit_alias_runs_the_unstaged_check_and_the_gates(self):  # R2-3
+        for name in ("q5", "q6", "q1x"):
+            al = dict(self.SPLIT, q1x='com""mit')
+            with self.subTest(alias=name):
+                out, rec = self.lines("git %s -m m" % name, al)
+                self.assertEqual((out, rec.calls), ([], [self.clean]))   # the gates ran on the clean tree
+                with open(os.path.join(self.clean, "a.txt"), "w", encoding="utf-8") as fh:
+                    fh.write("two\n")
+                try:
+                    rec = Recorder()
+                    out = bp.commit_refusals("git %s -m m" % name, pol(root=self.clean, cwd=self.clean, aliases=al), rec)
+                    self.assertEqual((out, rec.calls), (["FAIL hook.bash.unstaged: a.txt: " + bp.UNSTAGED_REASON], []))
+                finally:
+                    git(self.clean, "checkout", "--", "a.txt")
+
 
 class UnicodeEnvNameTest(Repo):
     """R1-5 (F-20261125-tsuc): ``env NAME=V`` reads NAME with an ASCII-only test, so the line is the same on every
@@ -1102,6 +1205,26 @@ class UnicodeEnvNameTest(Repo):
                 out, rec = self.run_lines('env "%s=1" git commit -m m' % name)
                 self.assertEqual((out, rec.calls), (want, []))
                 self.assertNotIn(name, "".join(out))
+
+    def test_every_ascii_alphanumeric_is_a_name_character(self):  # R2-5 (F-20261126-duce): all 62, hand-written ranges
+        chars = [chr(c) for c in range(ord("0"), ord("9") + 1)] + [chr(c) for c in range(ord("A"), ord("Z") + 1)] + \
+                [chr(c) for c in range(ord("a"), ord("z") + 1)]
+        self.assertEqual(len(chars), 62)
+        for ch in chars:
+            with self.subTest(ch=ch):
+                out, rec = self.run_lines("env %s_=1 git commit -m m" % ch)   # a name holding the character, after env
+                self.assertEqual((out, rec.calls), (["FAIL hook.bash.not-git: env operand %s_ is refused; %s" % (ch, WAY)], []))
+                out, rec = self.run_lines("env _%s=1 git commit -m m" % ch)   # and as the last character
+                self.assertEqual((out, rec.calls), (["FAIL hook.bash.not-git: env operand _%s is refused; %s" % (ch, WAY)], []))
+
+    def test_characters_next_to_the_ascii_alphanumerics_are_not_name_characters(self):  # R2-5: the edges of the ranges
+        want = ["FAIL hook.bash.not-git: the program is not git; " + WAY]
+        for ch in ("/", ":", "@", "[", "`", "{", ".", "~"):   # the neighbours of 0-9, A-Z, a-z and a few more
+            with self.subTest(ch=ch):
+                out, rec = self.run_lines("env '%s_=1' git commit -m m" % ch)   # single quotes: the character stays literal
+                self.assertEqual((out, rec.calls), (want, []))
+                out, rec = self.run_lines("env '_%s=1' git commit -m m" % ch)
+                self.assertEqual((out, rec.calls), (want, []))
 
     def test_env_operand_ascii_names_are_unchanged(self):
         out, _rec = self.run_lines("env FOO_1=1 git commit -m m")
@@ -1167,6 +1290,28 @@ class UnstagedNonUtf8Test(Repo):
         out = bp.commit_refusals("git commit -m m", pol(root=d, cwd=d), Recorder())
         self.assertEqual(out, [self.unstaged("bad\\udcffname.txt"), self.unstaged("sub")])
 
+    def test_fallback_only_for_the_not_utf8_error(self):  # R2-1 (F-20261126-5xx3): any other first error is the line
+        d = self.repo()
+        os.mkdir(os.path.join(d, "sub"))
+        with open(os.path.join(d, "sub", "f.txt"), "w", encoding="utf-8") as fh:
+            fh.write("one\n")
+        commit_all(d, "sub")
+        toplevel = "git rev-parse --show-toplevel: root must be the repository top level"
+        failed = "git rev-parse --show-toplevel failed (exit 128)"
+        for dirty in (False, True):   # the subdirectory root reads the same with or without a dirty path below it
+            if dirty:
+                with open(os.path.join(d, "sub", "f.txt"), "w", encoding="utf-8") as fh:
+                    fh.write("two\n")
+            for name, root, why in (("subdirectory", os.path.join(d, "sub"), toplevel),
+                                    ("missing", os.path.join(d, "missing"), failed),
+                                    ("not a repository", self.tmp, failed),
+                                    ("a file", os.path.join(d, "a.txt"), failed)):
+                with self.subTest(root=name, dirty=dirty):
+                    rec = Recorder()
+                    out = bp.commit_refusals("git commit -m m", pol(root=root, cwd=root), rec)
+                    self.assertEqual(out, ["FAIL hook.bash.gates: %s; %s" % (why, BANG)])
+                    self.assertEqual(rec.calls, [])
+
     def test_git_failure_is_still_a_gates_line(self):
         out = bp.commit_refusals("git commit -m m", pol(root=os.path.join(self.repo(), "a.txt")), Recorder())
         self.assertEqual(len(out), 1)
@@ -1231,6 +1376,12 @@ class WayOutTailTest(Repo):
         self.assertEqual(checked.count("FAIL hook.bash.gates: %s: %s"), 1)
 
 
+def status_text(d):
+    """``githooks.status_result(d, FRAMEWORK).render(False)`` under a bound that fails the test when the call blocks (C4-2:
+    a hook path that is a FIFO must not be opened for reading)."""
+    return bounded(lambda: githooks.status_result(d, FRAMEWORK).render(False), 10, "githooks.status_result blocked")
+
+
 def _shim_bytes(name):
     return githooks.shim(name, FRAMEWORK)
 
@@ -1249,18 +1400,11 @@ class HooksDirPathsTest(Repo):
         return run
 
     def commit(self, d, rec):
-        """``commit_refusals`` on ``d``, guarded: a call that blocks (a FIFO opened for reading) fails the test."""
-        def alarm(_sig, _frm):
-            raise AssertionError("the commit check blocked for 10 s")
-        old = signal.signal(signal.SIGALRM, alarm)
-        signal.alarm(10)
-        began = time.monotonic()
-        try:
-            out = bp.commit_refusals("git commit -m m", pol(root=d, cwd=d), self.runner(rec))
-        finally:
-            signal.alarm(0)
-            signal.signal(signal.SIGALRM, old)
-        self.assertLess(time.monotonic() - began, 5)
+        """``commit_refusals`` on ``d``, guarded: a call that blocks (a FIFO opened for reading) fails the test (C4-2)."""
+        began = time.process_time()   # R3-6: CPU time, so a loaded machine cannot fail "within 5 s"; the alarm of
+        out = bounded(lambda: bp.commit_refusals("git commit -m m", pol(root=d, cwd=d), self.runner(rec)), 10,
+                      "the commit check blocked")   # ``bounded`` stays the wall-clock bound that fails a blocked call
+        self.assertLess(time.process_time() - began, 5)
         return out
 
     def install(self, hooks, name, mode=0o755):
@@ -1291,7 +1435,7 @@ class HooksDirPathsTest(Repo):
                 hooks = gitinfo.hooks_dir(d)
                 self.install(hooks, "pre-push")
                 self.make_form(hooks, "pre-commit", form)
-                status = githooks.status_result(d, FRAMEWORK).render(False)
+                status = status_text(d)
                 self.assertEqual(status, "FAIL githooks.pre-commit: foreign\nPASS githooks.pre-push\n")
                 rec = Recorder()
                 self.assertEqual(self.commit(d, rec), [])
@@ -1306,7 +1450,7 @@ class HooksDirPathsTest(Repo):
                 hooks = gitinfo.hooks_dir(d)
                 self.install(hooks, "pre-commit")
                 self.make_form(hooks, "pre-push", form)
-                status = githooks.status_result(d, FRAMEWORK).render(False)
+                status = status_text(d)
                 self.assertEqual(status, "PASS githooks.pre-commit\nFAIL githooks.pre-push: foreign\n")
                 rec = Recorder([("run_all.x", "bad")])
                 self.assertEqual(self.commit(d, rec), [])
@@ -1327,21 +1471,21 @@ class HooksDirPathsTest(Repo):
                 d = self.repo(spelling)
                 default = os.path.join(d, ".git", "hooks")
                 value = default if spelling == "absolute" else ".git/hooks"
-                unset = githooks.status_result(d, FRAMEWORK).render(False)
+                unset = status_text(d)
                 git(d, "config", "core.hooksPath", value)
-                self.assertEqual(githooks.status_result(d, FRAMEWORK).render(False), unset)
+                self.assertEqual(status_text(d), unset)
                 rec = Recorder()
                 self.assertEqual(self.commit(d, rec), [])
                 self.assertEqual(rec.calls, [d])  # nothing installed: the gates run
                 self.install(default, "pre-commit")
                 self.install(default, "pre-push")
-                self.assertEqual(githooks.status_result(d, FRAMEWORK).render(False),
+                self.assertEqual(status_text(d),
                                  "PASS githooks.pre-commit\nPASS githooks.pre-push\n")
                 rec = Recorder([("run_all.x", "bad")])
                 self.assertEqual(self.commit(d, rec), [])
                 self.assertEqual(rec.calls, [])  # installed there: git runs them itself
                 git(d, "config", "--unset", "core.hooksPath")
-                self.assertEqual(githooks.status_result(d, FRAMEWORK).render(False),
+                self.assertEqual(status_text(d),
                                  "PASS githooks.pre-commit\nPASS githooks.pre-push\n")
 
     def test_hooks_path_nested_in_the_default_is_judged_at_that_path(self):  # HR9
@@ -1351,7 +1495,7 @@ class HooksDirPathsTest(Repo):
         git(d, "config", "core.hooksPath", nested)
         self.install(default, "pre-commit")  # installed in the default directory only: not where git looks
         self.install(default, "pre-push")
-        self.assertEqual(githooks.status_result(d, FRAMEWORK).render(False),
+        self.assertEqual(status_text(d),
                          "FAIL githooks.pre-commit: missing\nFAIL githooks.pre-push: missing\n")
         rec = Recorder([("run_all.x", "bad")])
         self.assertEqual(self.commit(d, rec), ["FAIL hook.bash.gates: run_all.x: bad"])
@@ -1360,6 +1504,2779 @@ class HooksDirPathsTest(Repo):
         rec = Recorder([("run_all.x", "bad")])
         self.assertEqual(self.commit(d, rec), [])
         self.assertEqual(rec.calls, [])
+
+
+# ---- fix round 2, C4-1 (F-20261126-mqie): linear time in the command length (rows TX53, PB5) ----
+HOME_LINE = ("FAIL hook.bash.bypass.home: moving HOME or XDG_CONFIG_HOME is refused; the human can run the command "
+             "with the ! prefix")
+
+
+def bounded(fn, seconds=30, what="the check is not linear in the command length"):
+    """``fn()`` under a hard wall-clock bound that FAILS the test when the call does not return (C4-2, F-20261126-d2cx): the
+    alarm handler raises in the calling thread, so a call blocked in ``open`` of a FIFO is interrupted (PEP 475 re-raises
+    the handler's exception) and the test ends with an AssertionError within ``seconds``. Linear code takes well under 1 s
+    at 10**5 tokens, the quadratic scan of every remaining token took tens of minutes."""
+    def alarm(_sig, _frm):
+        raise AssertionError("no answer within %d s: %s" % (seconds, what))
+    old = signal.signal(signal.SIGALRM, alarm)
+    signal.alarm(seconds)
+    try:
+        return fn()
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, old)
+
+
+class LinearTimeTest(unittest.TestCase):
+    N = 100000
+    # Every shape of the per-token and per-occurrence scan in ``_home_moved`` (the tail slice and list per token, the
+    # ``tail.index("-v")`` per ``printf``, the ``env`` tail loop, the remaining-text slice per name occurrence).
+    SHAPES = ("a ", "home ", "xdg_config_home ", "printf ", "printf -v ", "env ", "env -u ", "export ", "unset ",
+              "git ", "git commit ", "git a ", "'a' ", "a\"\" ", "--no-v ", "decision ")
+
+    def test_text_refusals_linear(self):  # TX53, PB5
+        for unit in self.SHAPES:
+            out = bounded(lambda: bp.text_refusals(unit * self.N, "a1"))
+            self.assertIs(type(out), list, unit)
+
+    def test_text_refusals_linear_when_refusing(self):  # TX53, PB5: the refusing tail is read in linear time too
+        for unit, tail in (("a ", "; export HOME"), ("home ", "; printf -v HOME x"), ("env ", "; env HOME=x ls"),
+                           ("export ", "; export HOME"), ("printf ", "; printf -v XDG_CONFIG_HOME x"),
+                           ("a ", "; env -uHOME ls"), ("a ", "; home=x")):
+            self.assertEqual(bounded(lambda: bp.text_refusals(unit * self.N + tail)), [HOME_LINE], unit + tail)
+
+    def test_commit_refusals_linear(self):  # TX53, PB5
+        for unit in ("git commit ", "git ", "a "):
+            out = bounded(lambda: bp.commit_refusals(unit * self.N, pol(), Recorder()))
+            self.assertIs(type(out), list, unit)
+        out = bounded(lambda: bp.commit_refusals("git commit -n " * self.N, pol(), Recorder()))
+        self.assertIn("hook.bash.bypass.n-flag", ids(out))
+
+    def test_short_verdicts_unchanged(self):  # TX26-TX30, TX32, TX34, TX35: the shapes still refuse (hand-written rows)
+        for t in ("printf -v HOME x", "printf -v XDG_CONFIG_HOME x", "printf %s -v HOME x", "env HOME=x ls", "env -u HOME ls",
+                  "env -uHOME ls", "env -u XDG_CONFIG_HOME ls", "export HOME=x", "export A=1 HOME=x", "unset HOME",
+                  "declare -x HOME", "read HOME", "for HOME in a; do :; done", "home=x", "xdg_config_home+=x",
+                  "echo ok; env HOME=x ls", "echo ok; export A HOME"):
+            self.assertEqual(bp.text_refusals(t), [HOME_LINE], t)
+        for t in ("printf -v A -v HOME x", "printf -v", "printf x -v", "printf %s HOME", "env A=1 ls", "env -u A ls",
+                  "export A", "echo HOME; export A", "env; echo HOME", "export; HOME", "echo $HOME", "a home b"):
+            self.assertEqual(bp.text_refusals(t), [], t)
+
+
+# ---- fix round 3, part A (rulings N1 and U-1 of hooks controller 5): the helpers of the `-c` rule and of the `!` bodies ----
+class GlobalCRuleTest(unittest.TestCase):
+    """L rows A6-A8: ``c_option_in_text`` (a whole token ``-c`` after a ``git`` token, either view), ``expansion_c_option``
+    (a ``-c`` among the leading options of an alias expansion) and ``shell_alias_texts`` (the ``!`` texts a plain call
+    reaches). Expected values are written by hand from the ruling."""
+
+    def test_c_option_in_text_true(self):   # A6, A7
+        for text in ("git -c a=b log; ls", "ls | git -c a=b log", "bash -c 'git -c a=b log'", "git log; wc -c f",
+                     'git "-c" a=b log', "GIT -c a=b log", "git -c", "git -C x -c a=b status", "git --no-pager -c a=b log",
+                     "ls\ngit -c a=b log", "git 'x' -\\c y", "git -c\ta=b log", "echo git; ls -c x", "git -c Ꟁ=1 log",
+                     "ls; gi\"\"t -c a=b log"):
+            with self.subTest(text=text):
+                self.assertIs(bp.c_option_in_text(text), True)
+
+    def test_c_option_in_text_false(self):   # A8: no git token, `-c` before the git token, or not the whole token `-c`
+        for text in ("bash -c 'ls'", "wc -c f", "ls; wc -c f", "git commit -m m", "git -C x status", "git log --cc",
+                     "bash -c 'git status'", "git x-c", "echo -c; git status", "git status --c", "git status -cc", "", "git",
+                     "sh -c 'cd x && git reset --hard'", "git log -C"):
+            with self.subTest(text=text):
+                self.assertIs(bp.c_option_in_text(text), False)
+
+    def test_c_option_in_text_linear(self):   # C4-1: one pass, no slice per token
+        for unit, want in (("git ", False), ("-c ", False), ("a ", False), ("git -c ", True)):
+            out = bounded(lambda: bp.c_option_in_text(unit * 100000), 30, "the -c scan is not linear")
+            self.assertIs(out, want, unit)
+
+    def test_c_option_in_text_bad_input(self):
+        for bad in (None, b"git -c", 3, ["git"]):
+            with self.assertRaises(TypeError):
+                bp.c_option_in_text(bad)
+
+    def test_expansion_c_option(self):   # A6: a -c among the leading options of the alias expansion (after alias resolution)
+        def call(aliases, name="a"):
+            return bp.git_call(shellscan.scan("git " + name), aliases)
+        for aliases in ({"a": "-c a=b status"}, {"a": "-C x -c a=b status"}, {"a": "ac", "ac": "-c a=b status"},
+                        {"a": "--no-pager -c a=b log"}, {"a": "-c a=b"}):
+            with self.subTest(aliases=aliases):
+                self.assertIs(bp.expansion_c_option(call(aliases)), True)
+        for aliases in ({"a": "status"}, {"a": "log -c"}, {"a": "--no-pager status"}, {"a": "!git -c a=b status"},
+                        {"a": "-C x status"}, {"a": "commit -c HEAD"}, {}):
+            with self.subTest(aliases=aliases):
+                self.assertIs(bp.expansion_c_option(call(aliases)), False)
+
+    def test_shell_alias_texts(self):   # U-1: the `!` bodies of the chain, and the texts the bodies reach
+        chain = {"g6": "g2", "g2": "!git g3 x", "g3": "!git reset --hard", "eh": "!echo hi", "ci": "commit"}
+        for name, want in (("g6", ["git g3 x", "git reset --hard"]), ("g2", ["git g3 x", "git reset --hard"]),
+                           ("g3", ["git reset --hard"]), ("eh", ["echo hi"]), ("ci", [])):
+            with self.subTest(alias=name):
+                self.assertEqual(bp.shell_alias_texts(bp.git_call(shellscan.scan("git " + name), chain), chain), want)
+
+    def test_shell_alias_texts_cycles_end(self):   # R3-5 (the same guard as ``_reached_texts``): bounded
+        al = {"a": "!git b", "b": "!git a"}
+        out = bounded(lambda: bp.shell_alias_texts(bp.git_call(shellscan.scan("git a"), al), al), CYCLE_BOUND, CYCLE_WHAT)
+        self.assertEqual(out, ["git b", "git a", "git b"])   # the body, then the values of b and a it reaches (each once)
+
+
+# ---- fix round 3, part B (hooks stream controller 6; table revision 2): RULE-A as ``write_text_refusals`` (CDP4), its
+# exact types (ET37-ET39), the batch-1 survivor P19. Expected lines are written by hand from the table (draft section 0).
+RA_WAY = "run it with the ! prefix if you must, or ask the owner"
+RA_LINE = "FAIL hook.bash.compound: a git write runs as its own command (%s); " + RA_WAY
+RA_C_LINE = "FAIL hook.bash.global-option.-c: git option -c before the subcommand is refused; " + RA_WAY
+RA_NOT_GIT = "the program is not git"
+# the 13 GIT_WRITES names of ruling (3b), branch, checkout and switch, fetch (owner answer Q-HK5-4 (a)), an alias name
+RA_INDICATORS = ("commit", "push", "merge", "pull", "rebase", "cherry-pick", "revert", "am", "reset", "update-ref", "tag",
+                 "stash", "worktree", "branch", "checkout", "switch", "fetch", "zz")
+RA_ALIASES = {"zz": "log"}   # an alias of a read: its NAME is the indicator, whatever it expands to (GW11, revision 2)
+# one text form per reason of the scanner (draft section 0 `<reason>`), and the plain other-program form; X is the indicator
+RA_FORMS = (("git X; ls", "operator ;"), ("ls && git X", "operator &&"), ("ls || git X", "operator ||"),
+            ("git X | cat", "operator |"), ("git X &", "operator &"), ("ls\ngit X", "operator newline"),
+            ("(git X)", "grouping"), ("echo $(git X)", "substitution"), ("git X > f", "redirection"),
+            ("git X $y", "expansion"), ("git X # c", "comment"), ("if git X", "reserved word"), ('git X a""b', "quoting"),
+            ("FOO=1 git X", "assignment"), ('gi""t X', "command word"), ("git X é", "character"),
+            ("git X 'a", "unbalanced quote"), ("git X \x00", "nul character"), ("echo git X", RA_NOT_GIT))
+
+
+class WriteTextRefusalsTest(unittest.TestCase):
+    """B1 (L tier, hand-written): ``write_text_refusals`` over every INDICATOR member whole crossed with one text form per
+    scanner reason, the negatives, the ``!`` bodies of a plain git command (B2) and the lines that go with the rule."""
+
+    def test_every_indicator_in_every_form(self):
+        for word in RA_INDICATORS:
+            for form, reason in RA_FORMS:
+                text = form.replace("X", word)
+                # T:691: a text whose effective words hold `commit` keeps its own compound line (commit_refusals), no second
+                want = [] if word == "commit" else [RA_LINE % reason]
+                for agent_key in ("session", "a1"):   # every actor: the rule does not read the caller
+                    with self.subTest(text=text, agent_key=agent_key):
+                        self.assertEqual(bp.write_text_refusals(text, RA_ALIASES, agent_key), want)
+
+    def test_the_git_token_spellings(self):   # draft 3.2 dimension B, positive members (either view, ASCII fold)
+        for git_word in ("git", "GIT", "/usr/bin/git", 'gi""t', "'git'", '"git"', "g\\it", '"git"x'):
+            text = "ls; %s reset --hard" % git_word
+            with self.subTest(text=text):
+                self.assertEqual(bp.write_text_refusals(text, {}, "session"), [RA_LINE % "operator ;"])
+
+    def test_no_git_token_or_no_indicator(self):   # negatives: exit 0 at the hook, nothing here
+        for text in ("gitk reset; ls", "legit reset; ls", "git-x reset; ls", "git_x reset; ls", "ls; reset --hard",
+                     "git status; git log -1", "git log --oneline | head -5", "git resetx; ls", "git xreset; ls",
+                     "git reset-x; ls", "git reset_x; ls", "git reset9; ls", "git RESET; ls", "git Branch; ls",
+                     "echo git status", "grep -n \"git status\" notes.md", "ls", "", "git zzz; ls", "git status",
+                     "git reset --hard", "git branch -D x", "git -C x reset --hard", "git fetch", "git tag t"):
+            with self.subTest(text=text):
+                self.assertEqual(bp.write_text_refusals(text, RA_ALIASES, "session"), [])
+
+    def test_indicator_neighbours(self):   # a token ends at a character outside [0-9A-Za-z_-]: `reset.txt` holds `reset`
+        for text in ("git log reset.txt; ls", "git log a/reset; ls", "git log x=reset; ls", "git log a:reset; ls"):
+            with self.subTest(text=text):
+                self.assertEqual(bp.write_text_refusals(text, {}, "session"), [RA_LINE % "operator ;"])
+
+    def test_alias_names_fold_ascii(self):   # alias names with the ASCII fold; the fixed words are case-sensitive
+        for text in ("git ZZ; ls", "git Zz | cat"):
+            with self.subTest(text=text):
+                self.assertEqual(len(bp.write_text_refusals(text, RA_ALIASES, "session")), 1)
+        self.assertEqual(bp.write_text_refusals("git ZZ; ls", {}, "session"), [])
+
+    def test_the_c_line_goes_before_the_rule_line(self):   # CDP2 and ruling N1: a `-c` after `git` in the same text
+        self.assertEqual(bp.write_text_refusals("git -c a=b reset --hard; ls", {}, "session"),
+                         [RA_C_LINE, RA_LINE % "operator ;"])
+        self.assertEqual(bp.write_text_refusals("git switch -c z; ls", {}, "session"), [RA_C_LINE, RA_LINE % "operator ;"])
+        self.assertEqual(bp.write_text_refusals("git -c a=b log; ls", {}, "session"), [])   # no indicator: N1 alone, elsewhere
+
+    def test_commit_text_keeps_its_own_line(self):   # T:691 and draft Q4: no second compound line
+        for text in ("git commit -m m; ls", "git commit -m m; git reset --hard", "bash -c 'git commit -m m'", "git ci; ls"):
+            with self.subTest(text=text):
+                self.assertEqual(bp.write_text_refusals(text, {"ci": "commit"}, "session"), [])
+
+    def test_shell_alias_bodies(self):   # B2, T:690: a `!` body holding `git` and an INDICATOR, whatever the actor
+        aliases = {"g3": "!git reset --hard", "gb": "!git branch -D x", "gf": "!git fetch", "g6": "g3", "gn": "!git g3",
+                   "gm": '!git g""3', "gr": "!git rs", "rs": "reset --hard", "eh": "!echo hi", "gs": "!git status",
+                   "gt": "!git -C /x status", "gk": "!git commit -m m && git reset --hard", "gy": "!git eh",
+                   "gc": "!git -c a=b reset --hard", "gd": "!gi\"\"t tag t"}
+        for name in ("g3", "gb", "gf", "g6", "gn", "gm", "gr", "gy", "gd"):
+            with self.subTest(alias=name):
+                self.assertEqual(bp.write_text_refusals("git " + name, aliases, "session"), [RA_LINE % RA_NOT_GIT])
+        self.assertEqual(bp.write_text_refusals("git gc", aliases, "a1"), [RA_C_LINE, RA_LINE % RA_NOT_GIT])
+        for name in ("eh", "gs", "gt", "gk", "rs"):   # no git token, no indicator, or a commit (R2-2's alias line refuses it)
+            with self.subTest(alias=name):
+                self.assertEqual(bp.write_text_refusals("git " + name, aliases, "session"), [])
+
+    def test_shell_alias_bodies_of_the_pins(self):   # draft 1.2 P-f: the library `commit_refusals` pins keep their meaning
+        for aliases, name in (({"x": "!echo hi", "y": "!git x"}, "y"), ({"a": "!git b", "b": "!git a"}, "a"),
+                              ({"y": "!git x", "x": "status"}, "y")):
+            with self.subTest(aliases=aliases):
+                out = bounded(lambda: bp.write_text_refusals("git " + name, aliases, "session"), CYCLE_BOUND, CYCLE_WHAT)
+                self.assertEqual(out, [RA_LINE % RA_NOT_GIT])
+        self.assertEqual(bp.write_text_refusals("git x", {"x": "!echo hi"}, "session"), [])   # P-e: no git token
+
+    def test_no_program_word(self):   # assignments alone are not plain (the scanner's `assignment`); empty text holds nothing
+        self.assertEqual(bp.write_text_refusals("A=git B=reset", {}, "session"), [RA_LINE % "assignment"])
+        for text in ("A=1 B=2", "", " "):
+            with self.subTest(text=text):
+                self.assertEqual(bp.write_text_refusals(text, {}, "session"), [])
+
+    def test_version_digits_and_code_points(self):   # V1: the same verdict on both interpreters (the runner runs both)
+        for n in (4300, 4301):
+            digits = "9" * n
+            self.assertEqual(bp.write_text_refusals("git reset --hard %s; ls" % digits, {}, "session"),
+                             [RA_LINE % "operator ;"])
+            self.assertEqual(bp.write_text_refusals("git dg; ls", {"dg": "reset --hard " + digits}, "session"),
+                             [RA_LINE % "operator ;"])
+            self.assertEqual(bp.write_text_refusals("git dh", {"dh": "!git reset --hard " + digits}, "session"),
+                             [RA_LINE % RA_NOT_GIT])
+            self.assertEqual(bp.write_text_refusals("git status %s; ls" % digits, {}, "session"), [])
+        cp = "Ꟁ"   # unassigned in Unicode 13 (3.9), Lu in 14+ (3.13)
+        for text, want in (("git %sx; ls" % cp, []), ("git %sx reset --hard" % cp, [RA_LINE % "character"]),
+                           ("git -c %s=1 reset --hard" % cp, [RA_C_LINE, RA_LINE % "character"]),
+                           ('env "%s=1" git reset --hard' % cp, [RA_LINE % RA_NOT_GIT]),
+                           ("env %s=1 git reset --hard" % cp, [RA_LINE % "character"])):
+            with self.subTest(text=text):
+                self.assertEqual(bp.write_text_refusals(text, {}, "session"), want)
+        # the code point in an alias NAME (in process: git config refuses a non-ASCII alias name, so no hook row can hold one):
+        # the name is an indicator; the same texts without the alias hold none
+        for text, reason in (("git %sx; ls" % cp, "character"), ("git %sx" % cp, "character"),
+                             ("ls | git %sx" % cp, "operator |")):   # the construct at the smallest position names the reason
+            with self.subTest(alias_name=text):
+                self.assertEqual(bp.write_text_refusals(text, {cp + "x": "log"}, "session"), [RA_LINE % reason])
+                self.assertEqual(bp.write_text_refusals(text, {}, "session"), [])
+
+    def test_linear(self):   # C4-1 / HR3: one pass over the text per indicator and alias name
+        for unit in ("git ", "reset ", "a; ", "git reset; "):
+            bounded(lambda: bp.write_text_refusals(unit * 20000, {"zz": "log"}, "session"), 30,
+                    "write_text_refusals is not linear in the command length")
+
+
+class WriteTextRefusalsTypesTest(unittest.TestCase):
+    """B6 (Q-RS4-1 (A)): rows ET37-ET39, one test per parameter, exact types accepted, both kinds refused."""
+
+    class S(str):
+        pass
+
+    class D(dict):
+        pass
+
+    def test_ET37_text(self):
+        self.assertEqual(bp.write_text_refusals("git reset; ls", {}, "session"), [RA_LINE % "operator ;"])
+        for bad in (self.S("git reset; ls"), None, b"git reset; ls"):
+            with self.subTest(bad=type(bad).__name__):
+                with self.assertRaisesRegex(TypeError, "^text must be str, not "):
+                    bp.write_text_refusals(bad, {}, "session")
+
+    def test_ET38_aliases(self):
+        self.assertEqual(bp.write_text_refusals("git zz; ls", {"zz": "log"}, "session"), [RA_LINE % "operator ;"])
+        for bad in (self.D(zz="log"), None, b"zz", [("zz", "log")]):
+            for text in ("git zz; ls", "git status", "echo hi"):   # each branch of the rule: not plain, plain git, other program
+                with self.subTest(bad=type(bad).__name__, text=text):
+                    with self.assertRaisesRegex(TypeError, "^aliases must be a dict$"):
+                        bp.write_text_refusals(text, bad, "session")
+        for bad in ({self.S("zz"): "log"}, {"zz": self.S("log")}, {"zz": None}, {b"zz": "log"}, {"zz": b"log"}):
+            with self.subTest(bad=repr(bad)):
+                with self.assertRaisesRegex(TypeError, "^aliases must map str to str$"):
+                    bp.write_text_refusals("git zz; ls", bad, "session")
+
+    def test_ET39_agent_key(self):
+        self.assertEqual(bp.write_text_refusals("git reset; ls", {}, "a1"), [RA_LINE % "operator ;"])
+        for bad in (self.S("session"), None, b"session"):
+            with self.subTest(bad=type(bad).__name__):
+                with self.assertRaisesRegex(TypeError, "^agent_key must be str, not "):
+                    bp.write_text_refusals("git reset; ls", {}, bad)
+
+
+class EnvUnwrapSurvivorTest(unittest.TestCase):
+    """B10, batch-1 survivor P19 (``_env_unwrap``'s final ``False``): a wrapper that consumes every word with accepted
+    options and operands is not refused (its docstring: ``refused`` is true only for an option, an operand off the
+    allow-list and an operand-shaped word that is not accepted)."""
+
+    def test_all_words_consumed_is_not_refused(self):
+        for text in ("env -i", "env TZ=x", "env -u FOO", "env -i TZ=x", "env"):
+            with self.subTest(text=text):
+                call = bp.git_call(shellscan.scan(text), {})
+                self.assertIs(call.env_refused, False)
+                self.assertEqual(call.lines, [])
+        self.assertIs(bp.git_call(shellscan.scan("env -x"), {}).env_refused, True)
+
+
+# ---- fix round 3, part C (hooks stream controller 6; table revision 2, draft section 3.2; owner answer Q-HK5-2 (a)): the
+# seeded generators G1-G5, L tier (the public functions in process). Every dimension is listed whole below; the draw is
+# random.Random(GEN_SEED) (CDP7); a failure prints the seed, the dimension values and the command, so one line reproduces
+# it. The oracle code between the two G-ORACLE markers names neither the code under test nor the hook (row C6,
+# GeneratorReviewChecksTest); its sources are the rule's sentences (draft section 0, T:690, T:691, P:3670, P:3672,
+# P:3673), shellscan (3b.1's closed grammar: the R1 views and the `<reason>`), and git itself (O3, O6).
+import functools  # noqa: E402
+import itertools  # noqa: E402
+import random  # noqa: E402
+import re  # noqa: E402
+
+GEN_SEED = 20261126
+GEN_SEED_2 = 20261127
+GEN_SHOW = 12   # mismatches printed by a failing generator
+# Q-HK4-1 (a), Q-HK5-3 (a): the stated limits beside plan P:3792; a member of them is pinned PASS, never refused
+GEN_STATED_LIMIT = ("stated limit (plan P:3792; owner answers Q-HK4-1 (a), Q-HK5-3 (a)): a text with no git token (a "
+                    "shell alias of git defined before the session), and an alias defined only in the repository named by "
+                    "-C or cd used in text that is not plain, are not recognised")
+
+# ---- G-ORACLE BEGIN
+O_WAY = "run it with the ! prefix if you must, or ask the owner"
+O_BANG = "the human can run the command with the ! prefix"
+O_WLINE = "FAIL hook.bash.compound: a git write runs as its own command (%s); " + O_WAY
+O_CLINE = "FAIL hook.bash.global-option.-c: git option -c before the subcommand is refused; " + O_WAY
+O_NOT_GIT = "the program is not git"
+O_WRITES = ("commit", "push", "merge", "pull", "rebase", "cherry-pick", "revert", "am", "reset", "update-ref", "tag",
+            "stash", "worktree")                                                  # ruling (3b), plan :3336
+O_WORDS = O_WRITES + ("branch", "checkout", "switch", "fetch")                    # section 0 INDICATOR; Q-HK5-4 (a)
+O_EWORDS = ("commit", "push", "merge", "pull")                                    # decision Q2's effective words
+O_VALUE_OPTIONS = ("-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--attr-source")
+O_ALLOW = ("GIT_INDEX_FILE", "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "LANG", "LC_ALL", "TZ")
+O_TARGET_NAMES = ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY")
+O_N_LONG = ("message", "file", "author", "date", "template", "reuse-message", "reedit-message", "fixup", "squash",
+            "cleanup", "pathspec-from-file", "trailer")
+
+
+def o_fold(s):
+    return "".join(chr(ord(ch) + 32) if "A" <= ch <= "Z" else ch for ch in s)
+
+
+def o_tokens(text):
+    return [t for t in re.split(r"[^0-9A-Za-z_-]+", text) if t]
+
+
+@functools.lru_cache(maxsize=4096)
+def o_scan(text):
+    return shellscan.scan(text)
+
+
+def o_views(text):   # ruling R1: the raw text and the space-joined quote-removed words of the scanner
+    return (text, " ".join(o_scan(text).words))
+
+
+def o_git_in(text):
+    return any("git" in [o_fold(t) for t in o_tokens(v)] for v in o_views(text))
+
+
+def o_indicated(text, aliases):   # section 0: a `git` token (ASCII fold) and an INDICATOR token, either view
+    names = {o_fold(n) for n in aliases}
+    return o_git_in(text) and any(t in O_WORDS or o_fold(t) in names for v in o_views(text) for t in o_tokens(v))
+
+
+def o_c_after_git(text):   # ruling N1: a whole token `-c` after a `git` token, either view
+    for v in o_views(text):
+        toks = o_tokens(v)
+        folded = [o_fold(t) for t in toks]
+        if "git" in folded and "-c" in toks[folded.index("git") + 1:]:
+            return True
+    return False
+
+
+def o_plain_git(text):   # section 0: NP is not this: scanner-plain text whose program word is `git` by basename
+    s = o_scan(text)
+    return s.plain and bool(s.argv) and s.argv[0].rsplit("/", 1)[-1] == "git"
+
+
+def o_reason(text):   # section 0 `<reason>`: the scanner's reason, `the program is not git` for plain text
+    s = o_scan(text)
+    return s.reason if not s.plain else O_NOT_GIT
+
+
+def o_has_commit(text):
+    return any("commit" in [o_fold(t) for t in o_tokens(v)] for v in o_views(text))
+
+
+def o_names_after_git(text, aliases):
+    out = []
+    for v in o_views(text):
+        folded = [o_fold(t) for t in o_tokens(v)]
+        if "git" in folded:
+            out += [t for t in folded[folded.index("git") + 1:] if t in aliases]
+    return out
+
+
+O_SEPARATORS = (";", ";;", "&&", "||", "|", "|&", "&", "(", ")", "\n")   # the scanner's command boundaries (its ops)
+O_NEST_DEPTH = 4   # Q-HK6-1 (a), controller decision D2: the outer text is depth 0, a text at depth 4 holds no further one
+
+
+def o_operands(text):
+    """Q-HK6-1 (a), controller decision D1 (R4-1): the nested texts one level below ``text``, read from its quote-removed
+    words, one simple command at a time (cut at the scanner's operators that end a command): every word after the first
+    single-dash option word holding ``c`` (``-c``, ``-ec``, ``-c`` after other options; not ``--x``); every word after a
+    single-dash option word holding ``S`` (``env -S``) and the rest of that word after the ``S``; every word after a
+    ``--`` word whose name is a prefix of ``split-string`` and its ``=`` value; the space-joined words after ``eval``.
+    The first of these in a command takes the rest of the command."""
+    out, cmd = [], []
+    for w in list(o_scan(text).words) + [";"]:
+        if w not in O_SEPARATORS:
+            cmd.append(w)
+            continue
+        for i, x in enumerate(cmd):
+            name = x[2:].split("=", 1)[0]
+            if x == "eval":
+                out.append(" ".join(cmd[i + 1:]))
+            elif x[:1] == "-" and x[1:2] != "-" and ("c" in x or "S" in x):
+                out += ([x[x.index("S") + 1:]] if "S" in x else []) + cmd[i + 1:]
+            elif x[:2] == "--" and name and "split-string".startswith(name):
+                out += [x.split("=", 1)[1] if "=" in x else ""] + cmd[i + 1:]
+            else:
+                continue
+            break
+        cmd = []
+    return out
+
+
+def o_texts(text):
+    """D1 and D2: ``text`` and its nested texts down to depth ``O_NEST_DEPTH``; and whether one more level exists."""
+    texts, level = [], [text]
+    for _depth in range(O_NEST_DEPTH + 1):
+        texts += level
+        level = [n for t in level for n in o_operands(t)]
+    return texts, bool(level)
+
+
+def o_indicated_deep(text, aliases):   # Q-HK6-1 (a): each nested text with its own two views; past the bound refused (D2)
+    texts, deeper = o_texts(text)
+    return deeper or any(o_indicated(t, aliases) for t in texts)
+
+
+def o_effective(text, aliases):   # controller decision N7 (Q-HK6-1 (a)): every nested text of D1 and D2 adds its words
+    found = set()
+    for t in o_texts(text)[0]:
+        found |= o_effective_one(t, aliases)
+    return found
+
+
+def o_effective_one(text, aliases):   # decision Q2: words with a git token; alias names after it, chains, `!` adds three
+    found = set()
+    for v in o_views(text):
+        toks = o_tokens(v)
+        folded = [o_fold(t) for t in toks]
+        if "git" not in folded:
+            continue
+        found |= {w for w in O_EWORDS if w in toks}
+        todo = [t for t in folded[folded.index("git") + 1:] if t in aliases]
+        seen = set()
+        while todo:
+            name = todo.pop()
+            if name in seen:
+                continue
+            seen.add(name)
+            value = aliases[name]
+            if value.startswith("!"):
+                found |= {"commit", "push", "merge"}
+                continue
+            for vv in o_views(value):
+                vt = o_tokens(vv)
+                found |= {w for w in O_EWORDS if w in vt}
+                todo += [o_fold(t) for t in vt if o_fold(t) in aliases]
+    return found
+
+
+def o_followed(sub, aliases):   # the alias values a plain `git <sub>` follows (decision R1-3), cycles end
+    out, seen = [], set()
+    while sub != "commit" and o_fold(sub) in aliases and o_fold(sub) not in seen:
+        seen.add(o_fold(sub))
+        value = aliases[o_fold(sub)]
+        out.append(value)
+        if value.startswith("!"):
+            break
+        words = list(o_scan(value).words)
+        n = 0
+        while n < len(words) and words[n].startswith("-"):
+            n += 2 if words[n] in O_VALUE_OPTIONS else 1
+        if n >= len(words):
+            break
+        sub = words[n]
+    return out
+
+
+def o_reached(body, aliases):   # decision R2-2: the alias texts a `!` body names after its git token, chains followed
+    out, seen = [], set()
+    todo = o_names_after_git(body, aliases)
+    while todo:
+        name = todo.pop()
+        if name in seen:
+            continue
+        seen.add(name)
+        value = aliases[name]
+        if value.startswith("!"):
+            out.append(value[1:])
+            todo += o_names_after_git(value[1:], aliases)
+        else:
+            out.append(value)
+            todo += [o_fold(t) for v in o_views(value) for t in o_tokens(v) if o_fold(t) in aliases]
+    return out
+
+
+def o_rule_a(text, aliases, sub=None):
+    """The expected ``write_text_refusals``: section 0 (RULE-A) for text that is not one plain git command (``sub`` None),
+    T:690 for the ``!`` bodies a plain ``git <sub>`` reaches; T:691: commit text keeps its own line (here ``[]``)."""
+    if sub is None:
+        if "commit" in o_effective(text, aliases):
+            return []
+        texts, reason = [text], o_reason(text)
+    else:
+        texts = []
+        for value in o_followed(sub, aliases):
+            if value.startswith("!"):
+                texts += [value[1:]] + o_reached(value[1:], aliases)
+        if any(o_has_commit(t) for t in texts):
+            return []
+        reason = O_NOT_GIT
+    if not any(o_indicated_deep(t, aliases) for t in texts):   # R4-1 (Q-HK6-1 (a)): the nested texts too (D5)
+        return []
+    return ([O_CLINE] if any(o_c_after_git(t) for t in texts) else []) + [O_WLINE % reason]
+
+
+def o_unquote(text):   # O5: the test's own quote remover (single quotes literal; double quotes and backslash escapes)
+    out, i, q = [], 0, None
+    while i < len(text):
+        ch = text[i]
+        if q == "'":
+            q = None if ch == "'" else q
+            out += [] if ch == "'" else [ch]
+        elif ch == "\\" and i + 1 < len(text) and (q is None or text[i + 1] in '$`"\\\n'):
+            i += 1
+            out += [] if text[i] == "\n" else [text[i]]
+        elif q == '"':
+            q = None if ch == '"' else q
+            out += [] if ch == '"' else [ch]
+        elif ch in "'\"":
+            q = ch
+        else:
+            out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def o_n_flag(args):   # P:3672-P:3673: clusters read left to right; m F c C t take the rest or the next word
+    n = 0
+    while n < len(args):
+        word = args[n]
+        n += 1
+        if word.startswith("--"):
+            name = word[2:].split("=", 1)[0]
+            if "=" not in word and name and any(v.startswith(name) for v in O_N_LONG):
+                n += 1
+        elif word.startswith("-") and len(word) > 1:
+            for k, ch in enumerate(word[1:]):
+                if ch == "n":
+                    return True
+                if ch in "mFcCt":
+                    n += 1 if k == len(word) - 2 else 0
+                    break
+    return False
+
+
+def o_global_ids(words):   # P:3672: -C first and with one directory; any option but --no-pager, -P, -C refused by name
+    ids, n, seen, named = [], 0, False, False
+    while n < len(words) and words[n].startswith("-"):
+        word = words[n]
+        if word == "-C":
+            if n + 1 >= len(words) or seen or named:
+                ids.append("hook.bash.global-option.-C")
+                if seen or named:
+                    ids.append("hook.bash.target")
+            named = named or (n + 1 < len(words) and not seen)
+            n += 2
+            continue
+        if word not in ("--no-pager", "-P"):
+            ids.append("hook.bash.global-option." + word.split("=", 1)[0])
+            n += 1 if word in O_VALUE_OPTIONS else 0
+        seen = True
+        n += 1
+    return ids
+
+
+def o_toplevel(where):   # O3: git itself
+    p = subprocess.run(["git", "-C", os.path.realpath(where), "rev-parse", "--show-toplevel"], stdout=subprocess.PIPE,
+                       stderr=subprocess.PIPE)
+    return os.path.realpath(p.stdout.decode().rstrip("\n")) if p.returncode == 0 else None
+
+
+def o_git_aliases(root):   # O6: git itself, the table's U7 model (first newline splits, last wins, not UTF-8 refused)
+    p = subprocess.run(["git", "-C", root, "config", "-z", "--get-regexp", "^alias\\."], stdout=subprocess.PIPE,
+                       stderr=subprocess.PIPE)
+    if p.returncode == 1 and not p.stdout:
+        return {}
+    out = {}
+    for raw in p.stdout.split(b"\0"):
+        if raw:
+            key, _sep, value = raw.decode("utf-8").partition("\n")   # UnicodeDecodeError: the reader must refuse
+            out[key[len("alias."):]] = value
+    return out
+
+
+def o_git_config(root, key):   # O6: git itself, `--null --get`, only the trailing NUL removed; exit 1 is unset
+    p = subprocess.run(["git", "-C", root, "config", "--null", "--get", "--", key], stdout=subprocess.PIPE,
+                       stderr=subprocess.PIPE)
+    if p.returncode == 1 and not p.stdout:
+        return None
+    text = p.stdout.decode("utf-8")
+    return text[:-1] if text.endswith("\0") else text
+# ---- G-ORACLE END
+
+
+def gen_fail(test, name, seed, bad, total):
+    if bad:
+        test.fail("%s seed %d: %d of %d cases differ; first %d:\n%s" % (name, seed, len(bad), total, min(len(bad), GEN_SHOW),
+                                                                    "\n".join(bad[:GEN_SHOW])))
+
+
+# G1 (draft 3.2): write text that is not one plain git command (RULE-A); dimensions A-G whole
+G1_A = O_WRITES + ("branch", "checkout", "switch", "fetch", "br", "co", "sw", "st", "rs", "bl", "ci", "pp", "xx", None)
+G1_NONE = "status"   # the subcommand of the A member `none`
+G1_ALIASES = {"br": "branch", "co": "checkout", "sw": "switch", "st": "status", "rs": "reset --hard", "bl": "branch --list",
+              "ci": "commit", "pp": "pull --rebase", "xx": "log"}
+G1_B = ("git", "GIT", "/usr/bin/git", 'gi""t', "'git'", '"git"', "g\\it", '"git"x', None)   # None: no git token
+G1_B_NEG = ("gitk", "legit", "git-x", "git_x")
+G1_C = ("plain", "single", "double", "split", "backslash", "ansi", "backslash-newline", "suffix", "prefix", "neighbour")
+G1_C_NEG = ("suffix", "prefix")
+G1_D = (("operator ;", ("@; ls", "ls; @", "@;")), ("operator &&", ("@ && ls", "ls && @", "@ &&")),
+        ("operator ||", ("@ || ls", "ls || @", "@ ||")), ("operator |", ("@ | cat", "ls | @", "@ |")),
+        ("operator &", ("@ &", "ls & @", "@ & ls")), ("newline", ("@\nls", "ls\n@", "@\n")),
+        ("subshell", ("(@)",)), ("substitution", ("echo $(@)",)), ("backticks", ("echo `@`",)), ("group", ("{ @; }",)),
+        ("comment", ("@ # c",)), ("redirection", ("@ > f",)), ("2>&1", ("@ 2>&1",)), ("heredoc", ("@ <<EOF\nx\nEOF",)),
+        ("$x", ("@ $x",)), ("*", ("@ *",)), ("{a,b}", ("@ {a,b}",)), ("~", ("@ ~",)), ("unbalanced quote", ("@ 'a",)),
+        ("NUL", ("@ \x00",)), ("non-ASCII", ("@ \u00e9",)), ("FOO=1", ("FOO=1 @",)), ("PATH=x", ("PATH=x @",)),
+        ("SHELL=", ("SHELL=/bin/bash @",)), ("if", ("if @; then :; fi",)), ("time", ("time @",)),
+        ("command", ("command @",)), ("exec", ("exec @",)), ("coproc", ("coproc @",)), ("builtin", ("builtin @",)),
+        ("echo", ("echo @",)), ("grep", ('grep -n "@" notes.md',)), ("bash -c", ("bash -c '@'",)), ("sh -c", ('sh -c "@"',)),
+        ("zsh -c", ("zsh -c '@'",)), ("nice", ("nice @",)), ("nohup", ("nohup @",)), ("xargs", ("xargs @",)),
+        ("sudo", ("sudo @",)), ("env -S", ("env -S '@'",)), ("env FOO=1", ("env FOO=1 @",)))
+G1_WRAPPERS = ("echo", "grep", "bash -c", "sh -c", "zsh -c", "nice", "nohup", "xargs", "sudo", "env -S", "env FOO=1")
+G1_E = (None, "-C", "--git-dir", "--work-tree", "cd", "pushd", "export GIT_DIR", "GIT_DIR=", "-c")
+G1_DVAL = ("R", "W", "X", "sub")
+G1_F = (("session at R", "session"), ("subagent bound to W at R", "a1"), ("subagent bound to W at W", "a1"))
+G1_G = (None, ("GIT_DIR", "v"), ("GIT_DIR", ""), ("GIT_WORK_TREE", "v"), ("GIT_WORK_TREE", ""), ("GIT_INDEX_FILE", "v"),
+        ("GIT_INDEX_FILE", ""))
+G1_CLASSES = ("refused", "refused with -c", "commit text", "no git token or no indicator", "one plain git command")
+
+
+def g1_members(kind, word):
+    return {"split": len(word) - 1, "backslash": len(word) - 1, "backslash-newline": len(word) - 1, "suffix": 4,
+            "prefix": 4, "neighbour": 4}.get(kind, 1)
+
+
+def g1_render(word, kind, k):
+    cut = k + 1
+    return {"plain": word, "single": "'%s'" % word, "double": '"%s"' % word,
+            "split": word[:cut] + '""' + word[cut:], "backslash": word[:cut] + "\\" + word[cut:], "ansi": "$'%s'" % word,
+            "backslash-newline": word[:cut] + "\\\n" + word[cut:], "suffix": word + "x-_9"[k % 4],
+            "prefix": "x-_9"[k % 4] + word,
+            "neighbour": (word + ".txt", "a/" + word, "x=" + word, "a:" + word)[k % 4]}[kind]
+
+
+def g1_text(word, b, c, k, tpl, e, dv):
+    pre, opt = "", ""
+    if e in ("-C", "--git-dir", "--work-tree"):
+        opt = ("-C %s " if e == "-C" else e + "=%s ") % dv
+    elif e == "-c":
+        opt = "-c a=b "
+    elif e in ("cd", "pushd"):
+        pre = "%s %s && " % (e, dv)
+    elif e == "export GIT_DIR":
+        pre = "export GIT_DIR=%s; " % dv
+    elif e == "GIT_DIR=":
+        pre = "GIT_DIR=%s " % dv
+    return tpl.replace("@", pre + (b + " " if b else "") + opt + g1_render(word, c, k))
+
+
+def o1_lines(text, dname, aliases=G1_ALIASES):
+    """O1 for the L tier: NP (scanner not plain, or a plain other program by construction) and a git token and an
+    INDICATOR -> the -c line (N1) and the compound write line; commit text -> [] (its own line, T:691)."""
+    if o_plain_git(text):
+        return []   # the scanner accepts it as one plain git command (`git reset\n`): not RULE-A's
+    return o_rule_a(text, aliases)
+
+
+def o1_class(text, dname, want):
+    if o_plain_git(text):
+        return "one plain git command"
+    if want:
+        return "refused with -c" if len(want) == 2 else "refused"
+    return "commit text" if o_indicated_deep(text, G1_ALIASES) else "no git token or no indicator"
+
+
+def g1_case(rng):
+    a = rng.choice(G1_A)
+    b = rng.choice(G1_B + G1_B_NEG)
+    c = rng.choice(G1_C)
+    word = a or G1_NONE
+    k = rng.randrange(g1_members(c, word))
+    dname, tpls = rng.choice(G1_D)
+    tpl = rng.choice(tpls)
+    e, dv, f, g = rng.choice(G1_E), rng.choice(G1_DVAL), rng.choice(G1_F), rng.choice(G1_G)
+    return (a, b, c, k, dname, tpls.index(tpl), e, dv, f[0], g), g1_text(word, b, c, k, tpl, e, dv), dname, f[1]
+
+
+def g1_run(test, seed, n):
+    rng = random.Random(seed)
+    bad, classes = [], {}
+    for _ in range(n):
+        dims, text, dname, key = g1_case(rng)
+        want = o1_lines(text, dname)
+        got = bp.write_text_refusals(text, dict(G1_ALIASES), key)
+        classes.setdefault(o1_class(text, dname, want), set()).add(got == want)
+        if got != want:
+            bad.append("seed=%d dims=%r text=%r want=%r got=%r" % (seed, dims, text, want, got))
+    gen_fail(test, "G1", seed, bad, n)
+    return classes
+
+
+class G1RuleAGeneratedTest(unittest.TestCase):
+    """G1, L tier: 20000 cases drawn over A x B x C x D x E x F x G (G does not reach ``write_text_refusals``: the
+    inherited lines are the hook's, H tier), and the exhaustive stratum A x D at plain rendering with `git`."""
+
+    def test_seeded(self):
+        classes = g1_run(self, GEN_SEED, 20000)
+        self.assertEqual(classes, {k: {True} for k in G1_CLASSES})
+
+    def test_exhaustive_A_x_D(self):
+        bad, n = [], 0
+        for a in G1_A:
+            for dname, tpls in G1_D:
+                for tpl in tpls:
+                    text = g1_text(a or G1_NONE, "git", "plain", 0, tpl, None, "R")
+                    want, got = o1_lines(text, dname), bp.write_text_refusals(text, dict(G1_ALIASES), "session")
+                    n += 1
+                    if got != want:
+                        bad.append("stratum A x D: a=%r d=%r text=%r want=%r got=%r" % (a, dname, text, want, got))
+        gen_fail(self, "G1 A x D", GEN_SEED, bad, n)
+        self.assertEqual(n, 27 * 35 + 27 * 18)
+
+    def test_member_labels_of_the_draft(self):   # O1's construction labels: B and C positives and negatives (draft 3.2)
+        for b in G1_B + G1_B_NEG:
+            for c in G1_C:
+                for k in range(g1_members(c, "reset")):
+                    text = g1_text("reset", b, c, k, "@; ls", None, "R")
+                    label = b in G1_B[:8] and c not in G1_C_NEG
+                    with self.subTest(text=text):
+                        self.assertEqual(o_indicated(text, {}), label)
+                        self.assertEqual(bp.write_text_refusals(text, {}, "session"),
+                                         [O_WLINE % o_reason(text)] if label else [])
+
+    def test_second_seed(self):   # row C7 (CDP7): the same verdict per oracle class with seed 20261127
+        classes = g1_run(self, GEN_SEED_2, 20000)
+        self.assertEqual(classes, {k: {True} for k in G1_CLASSES})
+
+    def test_V1_digits_in_a_command(self):   # row V1: 4300/4301-digit words (int-max-str-digits differs by version)
+        for n in (4300, 4301):
+            self.assertEqual(bp.write_text_refusals("git reset %s; ls" % ("9" * n), {}, "session"), [O_WLINE % "operator ;"])
+            self.assertEqual(bp.write_text_refusals("git %s; ls" % ("9" * n), {}, "session"), [])
+
+
+# G2 (draft 3.2): aliases (resolution, chains, `!` bodies, the alias NAME as indicator)
+G2_V1 = ("commit", "commit -n", "commit --no-verify", "-c core.hooksPath=x commit", "reset --hard", "branch -D", "checkout -b",
+         "switch -c", "tag", "status", "log --oneline", "branch --list", "", "")   # the last: valueless, read as "" (G5)
+G2_V2_GIT = ("git", None, 'gi""t')
+G2_V2_IND = ("reset", "branch", "b", None)   # a GIT_WRITES name, bare branch, an alias name of the dict, none
+G2_V2_TARGET = (None, "-C", "--git-dir", "cd", "GIT_DIR=")
+G2_NAMES = ("a", "b", "c")
+G2_V4 = ("git @", "git @ zq", "git --no-pager @", "git -C d @", "GIT @", 'git "@"', "git @; ls", "ls | git @")
+G2_V4_PLAIN = ("git @", "git @ zq", "git --no-pager @", "git -C d @", 'git "@"')
+G2_CYCLES = ({"a": "a", "b": "b", "c": "c"}, {"a": "b", "b": "a", "c": "status"}, {"a": "!git b", "b": "!git a", "c": "c"},
+             {"a": "!git b", "b": "c", "c": "!git a"}, {"a": "b", "b": "!git c", "c": "a"})
+
+
+def g2_body(g, ind, target):
+    head = (g or "echo") + " "
+    word = ind or "status"
+    return "!" + {None: head + word, "-C": head + "-C d " + word, "--git-dir": head + "--git-dir=d " + word,
+                  "cd": "cd d && " + head + word, "GIT_DIR=": "GIT_DIR=d " + head + word}[target]
+
+
+G2_V2 = tuple(g2_body(g, i, t) for g in G2_V2_GIT for i in G2_V2_IND for t in G2_V2_TARGET)
+
+
+def g2_check(aliases, tpl, name, key, why, bad):
+    text = tpl.replace("@", name)
+    sub = name if tpl in G2_V4_PLAIN else None
+    want_words, want = o_effective(text, aliases), o_rule_a(text, aliases, sub)
+    got_words, got = bp.effective_words(text, dict(aliases)), bp.write_text_refusals(text, dict(aliases), key)
+    if (got_words, got) != (want_words, want):
+        bad.append("%s aliases=%r text=%r want=%r %r got=%r %r" % (why, aliases, text, sorted(want_words), want,
+                                                                 sorted(got_words), got))
+    # R4-4 (F-20261128-k98v): the oracle class of the case, for the coverage assertion of each G2 test
+    if want:
+        return "refused, text" if sub is None else "refused, body"
+    return "commit text" if "commit" in want_words else "no indicator"
+
+
+G2_CLASSES = ("refused, text", "refused, body", "commit text", "no indicator")
+
+
+class G2AliasGeneratedTest(unittest.TestCase):
+    """G2, L tier: the 2744 dicts of 3 names over the 14 V1 values x the 8 invocations (21952 cases), 5000 seeded V2/V3
+    chains, and the cycles under the 60 s bound (R3-5). Oracle O2: ``effective_words`` and ``write_text_refusals``."""
+
+    def test_V1_dicts_x_V4(self):
+        bad, n, classes = [], 0, set()
+        for i, values in enumerate(itertools.product(G2_V1, repeat=3)):
+            aliases = dict(zip(G2_NAMES, values))
+            for tpl in G2_V4:
+                classes.add(g2_check(aliases, tpl, "A" if i % 2 else "a", ("session", "a1")[i % 2], "V1 dict %d" % i, bad))
+                n += 1
+        self.assertEqual(n, 21952)
+        gen_fail(self, "G2 V1 x V4", GEN_SEED, bad, n)
+        # R4-4: V1 holds no `!` value, so no body is refused here (the seeded chains and the cycles hold that class)
+        self.assertEqual(classes, set(G2_CLASSES) - {"refused, body"})
+
+    def test_seeded_chains(self):
+        rng = random.Random(GEN_SEED)
+        bad, classes = [], set()
+        for i in range(5000):
+            pool = G2_V1 + tuple(rng.sample(G2_V2, 6)) + G2_NAMES
+            aliases = {name: rng.choice(pool) for name in G2_NAMES}
+            name = rng.choice(G2_NAMES)
+            classes.add(g2_check(aliases, rng.choice(G2_V4), name.upper() if rng.random() < 0.5 else name,
+                                 rng.choice(("session", "a1")), "seed=%d case %d" % (GEN_SEED, i), bad))
+        gen_fail(self, "G2 V2/V3", GEN_SEED, bad, 5000)
+        self.assertEqual(classes, set(G2_CLASSES))   # R4-4: every oracle class of G2 occurs
+
+    def test_cycles_end(self):   # V3 cycles a->a, a->b->a, `!git b` <-> `!git a`, under the R3-5 bound
+        bad, classes = [], set()
+
+        def run():
+            for aliases in G2_CYCLES:
+                for tpl in G2_V4:
+                    for name in G2_NAMES:
+                        classes.add(g2_check(aliases, tpl, name, "session", "cycle", bad))
+        bounded(run, CYCLE_BOUND, CYCLE_WHAT)
+        gen_fail(self, "G2 cycles", GEN_SEED, bad, len(G2_CYCLES) * 24)
+        self.assertEqual(classes, set(G2_CLASSES))   # R4-4: every oracle class of G2 occurs
+
+
+# G3 (draft 3.2): the plain git command grammar and the target matrix
+G3A_OPTIONS = ("-c a=b", "--config-env=a=B", "--git-dir=x", "--git-dir x", "--work-tree=x", "--namespace=x",
+               "--super-prefix=x", "--exec-path", "--exec-path=x", "--bare", "--paginate", "-p", "--no-replace-objects",
+               "--no-optional-locks", "--literal-pathspecs", "--glob-pathspecs", "--noglob-pathspecs", "--icase-pathspecs",
+               "--no-lazy-fetch", "--attr-source=x", "--list-cmds=x", "--html-path", "--man-path", "--info-path",
+               "--version", "--help", "-h", "-v", "--no-advice", "--no-pager=x")   # CG5, the 30 refused options
+G3A_C_KEYS = ("color.ui", "alias.zz", "include.path", "includeIf.onbranch:feat.path", "core.x", "")
+G3A_OTHER = ("-CW", "-C=W", "-cx=y", "-C W", "--no-pager -C W", "-P --no-pager -C W", "-P -P --no-pager -C W", "-C W -C W",
+             "--no-pager -c a=b -C W", "-c --no-verify", "--no-pager", "-P")
+G3B_ACTORS = ("session, no program", "session, program live", "subagent bound to W", "subagent bound to R",
+              "unbound (no record)", "store unavailable")
+G3B_FORMS = (None, "-C", "cd", "-C and cd")
+G3B_DIRS = ("R", "R/sub", "W", "W/sub", "W2", "X", "X/sub", "link to W", "link to X", "../W", "missing", "file", "fifo",
+            "", ".")
+G3C_OPTIONS = ("-i", "-u A", "-S", "-C", "-0", "-v", "-P", "--", "-iu", "--ignore-environment", "--unset=A", "-uA", "-h")
+G3C_OPERANDS = O_ALLOW + ("PATH", "GIT_EXEC_PATH", "LD_PRELOAD", "FOO", "\u00c9")
+G3C_POSITIONS = ("before", "after NAME=V", "nested env env")
+# Fix round 4 (R4-2, F-20261128-safn; controller decision Q2): `-i` after a NAME=V operand is read as an option by the code,
+# so `env NAME=V -i git <sub>` with NAME on the allow-list is judged as git (env(1) reads options only before the first
+# operand: `env A=1 -i true` gives 'env: -i: No such file or directory', rc 127, git never runs); a write gets the verdict
+# of the same text without `-i`, which fails closed. Asserted, no longer skipped; the 5 operands off the list stay refused.
+G3C_OPERAND_THEN_I = ("-i", "after NAME=V")
+# R4-4 (F-20261128-k98v): the oracle classes each G3 test asserts to occur in its cases
+G3B_CLASSES = {"not plain", "allowed", "no top level", "not allowed"}
+G3EF_CLASSES = {"G3e not plain", "G3e target", "G3e index", "G3e no line", "G3f not plain", "G3f not git", "G3f git"}
+G3D_LETTERS = "nmFcCtasN1"
+G3D_CONTEXTS = ((), ("-m", "x"), ("-m",), ("--",), ("-F", "f"))
+G3E_NAMES = O_ALLOW + ("GIT_CONFIG_X", "FOO", "git_dir")
+G3F_PROGRAMS = ("git", "/usr/bin/git", "./git", "GIT", "Git", "git.exe", "gitk", "'git'", '"git"', "g\\it")
+
+
+class G3GrammarGeneratedTest(Repo):
+    """G3, L tier: G3a global options (each member before status and log, and a 3000-case seeded draw of sequences), G3b
+    the target matrix (6 x 4 x 15 = 360 cells through ``target_root``, hand-built Policy, stub ``state_access``), G3c the
+    ``env`` unwrap (13 x 13 x 3), G3d the ``-n`` clusters (1110 x 5 = 5550), G3e leading assignments, G3f the program
+    word. Oracles O3 (git itself for the top level) and O4 (second implementations from P:3670, P:3672, P:3673)."""
+
+    def test_G3a_global_options(self):
+        members = G3A_OPTIONS + tuple("-c %s=v" % k for k in G3A_C_KEYS) + G3A_OTHER
+        rng = random.Random(GEN_SEED)
+        cases = [(m, s) for m in members for s in ("status", "log")]
+        cases += [(" ".join(rng.choice(members) for _ in range(rng.randint(1, 3))), rng.choice(("status", "log", "reset")))
+                  for _ in range(3000)]
+        bad, classes = [], set()
+        for opts, sub in cases:
+            text = "git %s %s" % (opts, sub)
+            scan = shellscan.scan(text)
+            if not scan.plain:   # the scanner's grammar refuses it as one plain command (`-c =v`): RULE-A's (G1)
+                want, got = o_rule_a(text, {}), bp.write_text_refusals(text, {}, "session")
+                classes.add("not plain")
+            else:
+                want, got = o_global_ids(text.split()[1:]), ids(bp.git_call(scan, {}).lines)
+                classes.add("option refused" if want else "accepted")
+            if got != want:
+                bad.append("seed=%d opts=%r text=%r want=%r got=%r" % (GEN_SEED, opts, text, want, got))
+        gen_fail(self, "G3a", GEN_SEED, bad, len(cases))
+        self.assertEqual(classes, {"not plain", "option refused", "accepted"})   # R4-4: every oracle class of G3a occurs
+
+    def g3b_tree(self):
+        R = self.repo("R")
+        W, W2 = os.path.join(self.tmp, "W"), os.path.join(self.tmp, "W2")
+        git(R, "worktree", "add", "-q", "-b", "wb", W)
+        git(R, "worktree", "add", "-q", "-b", "wb2", W2)
+        X = self.repo("X")
+        for d in (R, W, X):
+            os.mkdir(os.path.join(d, "sub"))
+        os.symlink(W, os.path.join(self.tmp, "lw"))
+        os.symlink(X, os.path.join(self.tmp, "lx"))
+        with open(os.path.join(self.tmp, "file"), "w") as fh:
+            fh.write("x\n")
+        os.mkfifo(os.path.join(self.tmp, "fifo"))
+        path = {"R": R, "R/sub": R + "/sub", "W": W, "W/sub": W + "/sub", "W2": W2, "X": X, "X/sub": X + "/sub",
+                "link to W": self.tmp + "/lw", "link to X": self.tmp + "/lx", "../W": "../W", "missing": self.tmp + "/no",
+                "file": self.tmp + "/file", "fifo": self.tmp + "/fifo", "": "", ".": "."}
+        access = {"session, no program": ({R, W, W2}, []), "session, program live": ({R}, []),
+                  "subagent bound to W": ({W}, []), "subagent bound to R": ({R}, []),
+                  "unbound (no record)": (set(), ["no dispatch record names this subagent"]),
+                  "store unavailable": (set(), ["the session store is unavailable"])}
+        return R, path, access
+
+    def test_G3b_target_matrix(self):
+        R, path, access = self.g3b_tree()
+        bad, n, classes = [], 0, set()
+
+        def run():
+            nonlocal n
+            for actor, form, dname in itertools.product(G3B_ACTORS, G3B_FORMS, G3B_DIRS):
+                n += 1
+                tops, why = access[actor]
+                real = {os.path.realpath(t) for t in tops}
+                d = path[dname]
+                cwd = os.path.join(R, d) if form is None else R
+                p = pol(root=R, cwd=cwd, state_access=lambda real=real, why=why: (frozenset(real), list(why), None))
+                q = d or "''"
+                text = {None: "git reset --hard", "-C": "git -C %s reset --hard" % q, "cd": "cd %s && git reset --hard" % q,
+                        "-C and cd": "cd %s && git -C %s reset --hard" % (q, q)}[form]
+                scan = shellscan.scan(text)
+                if not scan.plain:   # the scanner's grammar refuses it as one plain command: RULE-A's (G1)
+                    got, want = bp.write_text_refusals(text, {}, "a1"), [O_WLINE % scan.reason]
+                    classes.add("not plain")
+                else:
+                    root, fails = bp.target_root(scan, d if form in ("-C", "-C and cd") else None, p)
+                    top = None if form == "-C and cd" or (form and d == "") else o_toplevel(
+                        cwd if form is None else os.path.join(R, d))
+                    ok = top is not None and top in real
+                    want = (top if ok else None, not ok, top is not None and not ok)
+                    got = (root, bool(fails), all(w in " ".join(fails) for w in why) and bool(fails) and top is not None)
+                    classes.add("allowed" if ok else "no top level" if top is None else "not allowed")
+                if got != want:
+                    bad.append("actor=%r form=%r d=%r text=%r want=%r got=%r" % (actor, form, dname, text, want, got))
+        bounded(run, 120, "a target check blocked")
+        self.assertEqual(n, 360)
+        gen_fail(self, "G3b", GEN_SEED, bad, n)
+        self.assertEqual(classes, G3B_CLASSES)   # R4-4: every oracle class of G3b occurs
+
+    def test_G3c_env_unwrap(self):
+        bad, n, classes = [], 0, set()
+        for opt, name, pos in itertools.product(G3C_OPTIONS, G3C_OPERANDS, G3C_POSITIONS):
+            n += 1
+            operand = name + "=1"
+            text = {"before": "env %s %s git reset", "after NAME=V": "env %s %s git reset", "nested env env":
+                    "env env %s %s git reset"}[pos] % ((operand, opt) if pos == "after NAME=V" else (opt, operand))
+            scan = shellscan.scan(text)
+            if not scan.plain:
+                got, want = bp.write_text_refusals(text, {}, "session"), [O_WLINE % scan.reason]
+                classes.add("not plain")
+            else:
+                # P:3670: any env option other than -i, -u NAME and NAME=V is refused; env(1) reads its options before
+                # the first operand only; a NAME off the allow-list is refused; one level (`env env` runs env, not git);
+                # G3C_OPERAND_THEN_I: judged as git (decision Q2, above), the subcommand read
+                accepted = name in O_ALLOW and ((opt in ("-i", "-u A") and pos == "before")
+                                                or (opt, pos) == G3C_OPERAND_THEN_I)
+                call = bp.git_call(scan, {})
+                refused = call.env_refused or any(ln.startswith("FAIL hook.bash.not-git") for ln in call.lines)
+                want = (not accepted, ["hook.bash.target"] if accepted and name in O_TARGET_NAMES
+                        else ["hook.bash.index"] if accepted and name == "GIT_INDEX_FILE" else [],
+                        "reset" if accepted else None)
+                got = (refused, ids(call.lines) if accepted else [], call.sub if accepted else None)
+                classes.add("accepted %s" % (want[1] or "no line") if accepted else "refused")
+                if accepted and (opt, pos) == G3C_OPERAND_THEN_I:
+                    classes.add("operand then -i, judged as git")
+            if got != want:
+                bad.append("opt=%r operand=%r pos=%r text=%r want=%r got=%r" % (opt, name, pos, text, want, got))
+        self.assertEqual(n, 13 * 13 * 3)
+        gen_fail(self, "G3c", GEN_SEED, bad, n)
+        # R4-4 (F-20261128-k98v): every oracle class of G3c occurs in its cases
+        self.assertEqual(classes, {"not plain", "refused", "accepted no line", "accepted ['hook.bash.target']",
+                                   "accepted ['hook.bash.index']", "operand then -i, judged as git"})
+
+    def test_G3d_n_clusters(self):
+        bad, n, classes = [], 0, set()
+        for size in (1, 2, 3):
+            for letters in itertools.product(G3D_LETTERS, repeat=size):
+                for ctx in G3D_CONTEXTS:
+                    args = list(ctx) + ["-" + "".join(letters)]
+                    n += 1
+                    classes.add(o_n_flag(args))
+                    if bp.n_flag(args) != o_n_flag(args):
+                        bad.append("args=%r want=%r" % (args, o_n_flag(args)))
+        self.assertEqual(n, 5550)
+        gen_fail(self, "G3d", GEN_SEED, bad, n)
+        self.assertEqual(classes, {True, False})   # R4-4: both oracle classes of G3d occur
+
+    def test_G3e_assignments_and_G3f_program_word(self):
+        bad, classes = [], set()
+        for name, value, before in itertools.product(G3E_NAMES, ("v", ""), ("git", "env git")):
+            text = "%s=%s %s reset" % (name, value, before)
+            scan = shellscan.scan(text)
+            classes.add("G3e not plain" if name not in O_ALLOW else "G3e target" if name in O_TARGET_NAMES
+                        else "G3e index" if name == "GIT_INDEX_FILE" else "G3e no line")
+            if (name in O_ALLOW) != scan.plain:
+                bad.append("the scanner's allow-list: %r plain=%r" % (text, scan.plain))
+            elif not scan.plain:
+                if bp.write_text_refusals(text, {}, "session") != [O_WLINE % "assignment"]:
+                    bad.append("RULE-A: %r" % text)
+            else:
+                want = (["hook.bash.target"] if name in O_TARGET_NAMES else ["hook.bash.index"] if name == "GIT_INDEX_FILE"
+                        else [])
+                call = bp.git_call(scan, {})
+                if (ids(call.lines), call.sub) != (want, "reset"):
+                    bad.append("%r want=%r got=%r" % (text, want, (ids(call.lines), call.sub)))
+        for prog in G3F_PROGRAMS:
+            text = prog + " reset"
+            scan = shellscan.scan(text)
+            if not scan.plain:
+                classes.add("G3f not plain")
+                if bp.write_text_refusals(text, {}, "session") != [O_WLINE % scan.reason]:
+                    bad.append("RULE-A: %r" % text)
+                continue
+            not_git = scan.argv[0].rsplit("/", 1)[-1] != "git"
+            classes.add("G3f not git" if not_git else "G3f git")
+            call = bp.git_call(scan, {})
+            if any(ln.startswith("FAIL hook.bash.not-git") for ln in call.lines) != not_git:
+                bad.append("program word %r: not git %r, lines %r" % (text, not_git, call.lines))
+        gen_fail(self, "G3e/G3f", GEN_SEED, bad, len(G3E_NAMES) * 4 + len(G3F_PROGRAMS))
+        self.assertEqual(classes, G3EF_CLASSES)   # R4-4: every oracle class of G3e and G3f occurs
+
+
+# G4 (draft 3.2): the text-token refusals; O5: one matcher per id on the raw text and the test's own quote removal
+G4_LINES = {
+    "no-verify": "FAIL hook.bash.bypass.no-verify: --no-verify and its abbreviations are refused; " + O_BANG,
+    "hooks-path": "FAIL hook.bash.bypass.hooks-path: core.hooksPath is refused; " + O_BANG,
+    "git-config-env": "FAIL hook.bash.bypass.git-config-env: GIT_CONFIG_* and --config-env are refused; " + O_BANG,
+    "home": "FAIL hook.bash.bypass.home: moving HOME or XDG_CONFIG_HOME is refused; " + O_BANG,
+    "decide": ("FAIL hook.bash.decide: decisions decide and withdraw come only from the human, who runs them with the ! "
+               "prefix, or from the main session recording the owner's exact words (spec \u00a77.1)")}
+G4_NO_VERIFY = ("--no-verify", "--no-veri", "--no-ver", "--no-v", "--no-verbose", "--no-valid", "--no-verify=1",
+                "--no-edit", "--no-pager", "--no-color", "--no-ff", "x--no-verify", "---no-verify")
+G4_HOOKS = ("core.hooksPath", "core.HooksPath", "core.hookspath", "CORE.HOOKSPATH", "hooksPath", "HOOKSPATH", "xhookspath",
+            "hookspathx", "hoo\u212aspath", "hook\u017fpath")
+G4_CONFIG = tuple("GIT_CONFIG_" + s for s in ("COUNT", "GLOBAL", "SYSTEM", "NOSYSTEM", "KEY_0", "PARAMETERS")) + (
+    "--config-env", "GIT_CONFIG", "GIT_CONFIGX")
+G4_HOME_FORMS = ("%s=x", "%s+=x", "export %s=x", "unset %s", "declare %s=x", "typeset %s=x", "readonly %s=x", "local %s=x",
+                 "env -u %s true", "env --unset %s true", "read %s", "printf -v %s x", "mapfile %s", "readarray %s",
+                 "getopts ab %s", "for %s in a; do :; done", "select %s in a; do :; done")
+G4_HOME_NAMES = ("HOME", "XDG_CONFIG_HOME", "home", "Home")
+G4_HOME = tuple(f % nm for f in G4_HOME_FORMS for nm in G4_HOME_NAMES) + ("MYHOME=x", "HOME_DIR=x", "echo $HOME", "echo ~")
+G4_DECIDE = tuple("python3 -m gates %s %s X" % (d, w) for w in ("decide", "withdraw")
+                  for d in ("decisions", "decision", "DECISIONS", "decisions_cli")) + (
+    "grep decide notes.md", "echo withdraw", 'git commit -m "decide"')
+G4_SPELLINGS = G4_NO_VERIFY + G4_HOOKS + G4_CONFIG + G4_HOME + G4_DECIDE
+G4_PREFIXES = ("git commit", "echo", "env", "cd /w &&", None)
+G4_QUOTES = ("none", "single", "double", "split", "backslash", "ansi", "backslash-newline")
+G4_NEIGHBOURS = (None, "x", ".")
+G4_SUFFIXES = (None, " ; ls", "x")
+G4_AGENTS = (None, "a1")
+G4_BINDERS = ("export", "unset", "declare", "typeset", "readonly", "local", "read", "mapfile", "readarray", "getopts",
+              "for", "select")
+
+
+# ---- G-ORACLE BEGIN
+def o_home_moved(v):   # TX26-TX37: an assignment, a binder or `env -u` / `printf -v` naming HOME or XDG_CONFIG_HOME
+    names = ("home", "xdg_config_home")
+    if re.search(r"(?<![0-9a-z_$-])(home|xdg_config_home)\+?=", v):
+        return True
+    for seg in re.split(r"[;&|\n()]", v):
+        toks = o_tokens(seg)
+        for i, t in enumerate(toks):
+            later = toks[i + 1:]
+            if t in G4_BINDERS and any(x in names for x in later):
+                return True
+            if t == "env" and any(x in names or (x.startswith("-u") and x[2:] in names) for x in later):
+                return True
+            if t == "printf" and any(later[j] == "-v" and later[j + 1:j + 2] and later[j + 1] in names
+                                     for j in range(len(later))):
+                return True
+    return False
+
+
+def o5_lines(text, agent):
+    views = [o_fold(text), o_fold(o_unquote(text))]
+    hit = {"no-verify": any(re.search(r"(?<![0-9a-z_-])--no-v", v) for v in views),
+           "hooks-path": any("hookspath" in v for v in views),
+           "git-config-env": any("git_config_" in v or "--config-env" in v for v in views),
+           "home": any(o_home_moved(v) for v in views),
+           "decide": agent is not None and any("decision" in v and ({"decide", "withdraw"} & set(o_tokens(v)))
+                                               for v in views)}
+    return [G4_LINES[k] for k in G4_LINES if hit[k]]
+# ---- G-ORACLE END
+
+
+def g4_quote(s, kind):
+    mid = max(1, len(s) // 2)
+    return {"none": s, "single": "'%s'" % s, "double": '"%s"' % s, "split": s[:mid] + '""' + s[mid:],
+            "backslash": s[:mid] + "\\" + s[mid:], "ansi": "$'%s'" % s, "backslash-newline": s[:mid] + "\\\n" + s[mid:]}[kind]
+
+
+def g4_text(spelling, prefix, quote, neighbour, suffix):
+    body = (neighbour or "") + g4_quote(spelling, quote) + (suffix or "")
+    return body if prefix is None else prefix + " " + body
+
+
+class G4TextTokenGeneratedTest(unittest.TestCase):
+    """G4, L tier: ``text_refusals`` over the exhaustive stratum spellings x prefixes x agents, and 20000 seeded cases
+    over spelling x prefix x quote form x neighbour x suffix x agent. TextRefusalsTest stays as written."""
+
+    def check(self, cases, name):
+        bad, classes = [], set()
+        for dims, text, agent in cases:
+            want, got = o5_lines(text, agent), bp.text_refusals(text, agent)
+            classes.update(k for k in G4_LINES if G4_LINES[k] in want)
+            classes.update(() if want else ("no line",))
+            if got != want:
+                bad.append("seed=%d dims=%r text=%r want=%r got=%r" % (GEN_SEED, dims, text, want, got))
+        gen_fail(self, name, GEN_SEED, bad, len(cases))
+        # R4-4 (F-20261128-k98v): every oracle class of G4 (each of the five lines, and no line) occurs in the cases
+        self.assertEqual(classes, set(G4_LINES) | {"no line"}, name)
+
+    def test_exhaustive_stratum(self):
+        cases = [((s, p, a), g4_text(s, p, "none", None, None), a)
+                 for s in G4_SPELLINGS for p in G4_PREFIXES for a in G4_AGENTS]
+        self.assertEqual(len(cases), len(G4_SPELLINGS) * 10)
+        self.check(cases, "G4 stratum")
+
+    def test_seeded(self):
+        rng = random.Random(GEN_SEED)
+        cases = []
+        for _ in range(20000):
+            dims = (rng.choice(G4_SPELLINGS), rng.choice(G4_PREFIXES), rng.choice(G4_QUOTES), rng.choice(G4_NEIGHBOURS),
+                    rng.choice(G4_SUFFIXES), rng.choice(G4_AGENTS))
+            cases.append((dims, g4_text(*dims[:5]), dims[5]))
+        self.check(cases, "G4 seeded")
+
+    def test_the_draft_members_are_classified(self):   # the draft's positives and negatives, through the oracle
+        for s, want in (("--no-verify", 1), ("--no-edit", 0), ("x--no-verify", 0), ("---no-verify", 0), ("xhookspath", 1),
+                        ("hoo\u212aspath", 0), ("hook\u017fpath", 0), ("GIT_CONFIG", 0), ("GIT_CONFIGX", 0),
+                        ("--config-env", 1), ("MYHOME=x", 0), ("HOME_DIR=x", 0), ("echo $HOME", 0), ("echo ~", 0),
+                        ("getopts ab HOME", 1), ("grep decide notes.md", 0)):
+            with self.subTest(spelling=s):
+                self.assertEqual(len(o5_lines(s, "a1")), want)
+
+
+# G5 (draft 3.2): the git config reader; O6: git itself through subprocess, each repository in this test's mkdtemp sandbox
+G5_NAMES = ("ci", "Cx", "dup", "e", "v", "ml", "a.b")
+G5_VALUES = ("plain", "with spaces", "with a newline", '""', "valueless", "duplicate-last", "non-UTF-8 0xff", "4301 digits")
+G5_SOURCES = ("local", "GIT_CONFIG_GLOBAL", "both")
+G5_KEYS = ("core.hooksPath", "Core.HooksPath", "x.empty", "x.bare", "x.nl", "x.dup")
+
+
+def g5_lines(name, kind):
+    """Config-file text (bytes) of one alias record."""
+    sect, _dot, key = name.rpartition(".")
+    head = b'[alias "%s"]\n' % sect.encode() if sect else b"[alias]\n"
+    k = key.encode()
+    if kind == "valueless":
+        return head + b"\t" + k + b"\n"
+    if kind == "duplicate-last":
+        return head + b"\t" + k + b" = first\n\t" + k + b" = last\n"
+    value = {"plain": b"commit", "with spaces": b"log --oneline -1", "with a newline": b'"a\\nb"', '""': b'""',
+             "non-UTF-8 0xff": b"x\xffy", "4301 digits": b"9" * 4301}[kind]
+    return head + b"\t" + k + b" = " + value + b"\n"
+
+
+class G5ConfigReaderGeneratedTest(Repo):
+    """G5: 40 seeded repositories, each with 1-4 alias records drawn over names x values x sources and the config keys
+    of ``config_value``; ``gitinfo.aliases`` and ``gitinfo.config_value`` against git itself (O6)."""
+
+    def test_seeded_repositories(self):
+        rng = random.Random(GEN_SEED)
+        bad = []
+        for i in range(40):
+            d = os.path.join(self.tmp, "g5-%d" % i)
+            os.mkdir(d)
+            git(d, "init", "-q")
+            glob = os.path.join(self.tmp, "global-%d" % i)
+            local_text, global_text = b"", b""
+            records = [(rng.choice(G5_NAMES), rng.choice(G5_VALUES), rng.choice(G5_SOURCES))
+                       for _ in range(rng.randint(1, 4))]
+            for name, kind, source in records:
+                if source in ("local", "both"):
+                    local_text += g5_lines(name, kind)
+                if source in ("GIT_CONFIG_GLOBAL", "both"):
+                    global_text += g5_lines(name, kind)
+            local_text += b'[x]\n\tempty = ""\n\tbare\n\tnl = "a\\nb"\n\tdup = 1\n\tdup = 2\n'
+            if rng.random() < 0.5:
+                local_text += b"[core]\n\thooksPath = /h\n"
+            append_config(d, local_text)
+            with open(glob, "wb") as fh:
+                fh.write(global_text)
+            with mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": glob}):
+                try:
+                    want = o_git_aliases(d)
+                except UnicodeDecodeError:
+                    want = GateError
+                try:
+                    got = gitinfo.aliases(d)
+                except GateError:
+                    got = GateError
+                if got != want:
+                    bad.append("seed=%d repo %d records=%r want=%r got=%r" % (GEN_SEED, i, records, want, got))
+                for key in G5_KEYS:
+                    want_v, got_v = o_git_config(d, key), gitinfo.config_value(d, key)
+                    if got_v != want_v:
+                        bad.append("seed=%d repo %d key=%r want=%r got=%r" % (GEN_SEED, i, key, want_v, got_v))
+        gen_fail(self, "G5", GEN_SEED, bad, 40)
+
+
+class GeneratorReviewChecksTest(unittest.TestCase):
+    """Row C6 (draft 3.3): the dimension lists whole (their lengths), the oracle's independence from the code under test,
+    and the named rows and tests of the subsumed classes still present (none deleted); row V1's interpreter members."""
+
+    def test_dimension_lengths(self):
+        # the members the draft lists, counted here; where the draft's own number differs (A "26 + none", C "(11)",
+        # D "(30)", V2 "(24)") the report quotes both (divergence; the listed members are binding)
+        for lst, size in ((G1_A, 27), (G1_B, 9), (G1_B_NEG, 4), (G1_C, 10), (G1_D, 41), (G1_E, 9), (G1_DVAL, 4), (G1_F, 3),
+                          (G1_G, 7), (G2_V1, 14), (G2_V2, 60), (G2_V4, 8), (G2_NAMES, 3), (G3A_OPTIONS, 30),
+                          (G3A_C_KEYS, 6), (G3B_ACTORS, 6), (G3B_FORMS, 4), (G3B_DIRS, 15), (G3C_OPTIONS, 13),
+                          (G3C_OPERANDS, 13), (G3C_POSITIONS, 3), (G3E_NAMES, 11), (G3F_PROGRAMS, 10), (G4_HOME_FORMS, 17),
+                          (G4_PREFIXES, 5), (G4_QUOTES, 7), (G5_NAMES, 7), (G5_VALUES, 8), (G5_SOURCES, 3), (G5_KEYS, 6)):
+            with self.subTest(members=lst[:3]):
+                self.assertEqual(len(lst), size)
+        self.assertIn("fetch", G1_A)   # owner answer Q-HK5-4 (a)
+
+    def test_oracle_names_no_code_under_test(self):
+        with open(os.path.abspath(__file__), encoding="utf-8") as fh:
+            src = fh.read()
+        with open(os.path.join(SRC, "tests", "test_hook_bash.py"), encoding="utf-8") as fh:
+            hsrc = fh.read()
+        for text, tag, count in ((src, "G", 2), (hsrc, "H", 1)):
+            blocks = re.findall(r"(?ms)^# ---- %s-ORACLE BEGIN$(.*?)^# ---- %s-ORACLE END$" % (tag, tag), text)
+            self.assertEqual(len(blocks), count)
+            for block in blocks:
+                for name in ("bashpolicy", "bp.", "pre_bash", "gitinfo", "import "):
+                    self.assertNotIn(name, block)
+
+    def test_named_rows_and_tests_still_exist(self):
+        named = {"tests/test_bashpolicy.py": ("TextRefusalsTest", "test_no_verify_forms", "test_hookspath_forms",
+                                              "test_git_config_env", "test_home_moves", "test_decide_agent_only",
+                                              "EffectiveWordsTest", "AliasExpansionTest", "WriteTextRefusalsTest",
+                                              "test_shell_alias_bodies", "test_alias_cycles_end", "GlobalCRuleTest"),
+                 "tests/test_hook_bash.py": ("RuleAHookTest", "ShellAliasBodyHookTest", "StatedLimitHookTest",
+                                             "test_non_plain_write_names_no_other_worktree", "test_alias_to_write_non_plain",
+                                             "test_global_options_refused", "test_decide_and_withdraw_refused_from_subagents",
+                                             "InheritedEnvWriteTest", "InheritedClassesTest", "QuoteSplitTest",
+                                             "OptionWriteHookTest", "RefusedEnvWriteTest", "HookAliasCycleTest")}
+        for path, names in named.items():
+            with open(os.path.join(SRC, path), encoding="utf-8") as fh:
+                src = fh.read()
+            for name in names:
+                with self.subTest(path=path, name=name):
+                    self.assertRegex(src, r"(?m)^\s*(def|class) %s\b" % re.escape(name))
+
+    def test_V1_base_exception_group(self):   # row V1: BaseExceptionGroup is absent on 3.9; no production path names it
+        import builtins
+        self.assertEqual(hasattr(builtins, "BaseExceptionGroup"), sys.version_info >= (3, 11))
+        for path in ("gates/lib/bashpolicy.py", "gates/hooks/pre_bash.py", "gates/lib/gitinfo.py"):
+            with open(os.path.join(SRC, path), encoding="utf-8") as fh:
+                self.assertNotIn("ExceptionGroup", fh.read())
+
+    def test_V1_code_points(self):   # row V1: U+A7C0 (category differs between 3.9 and 3.13) in a -c key and an env operand
+        cp = "\ua7c0"
+        self.assertEqual(bp.write_text_refusals("git -c %s.x=1 reset" % cp, {}, "session"), [O_CLINE, O_WLINE % "character"])
+        self.assertEqual(bp.write_text_refusals("env %s=1 git reset" % cp, {}, "session"), [O_WLINE % "character"])
+
+
+# Task 3b.2 fix round 3 part D: exact-type rows (Q-RS4-1 (A))
+from gates.lib import config as _config  # noqa: E402
+
+_ROOT_ERR = "root must be a string"   # rows ET4, ET6, ET7 (as gitinfo._need_root); hand-written
+_TOP_ERR = "git rev-parse --show-toplevel: root must be the repository top level"
+_UPDATES_ERR = "updates must be a list of (ref, sha, ref) tuples of str"   # row ET8
+_DIGITS = "9" * 4301   # V1: past 3.11's default int digit limit; text, never an int()
+_NEW_CP = "Ꟁ"   # V1: Cn in 3.9's Unicode 13, Lu in 3.13's Unicode 15
+
+
+class _ListSub(list):
+    pass
+
+
+class _TupleSub(tuple):
+    pass
+
+
+class _DictSub(dict):
+    pass
+
+
+class ExactTypesGithooksTest(Repo):
+    """Rows ET4-ET8 and ET19 (table revision 2, draft section 4, "today" NO), the ET5 pin and the ET1-ET3 cases no
+    earlier test pins (ET1/ET2: ``None``, ``int``; ET3: every case): the exact type is accepted, every listed other case
+    is refused with the row's error. D-H: the hardening rows of these roots stay pinned by HooksDirPathsTest (HR8, HR9)
+    and tests/test_hook_bash.py ``test_hardening_*`` (HR1-HR7), unchanged."""
+
+    def run_main(self, argv):
+        out = io.StringIO()
+        with mock.patch.object(sys, "stdin", io.TextIOWrapper(io.BytesIO(b""))), contextlib.redirect_stdout(out):
+            code = githooks.main(argv)
+        return code, out.getvalue()
+
+    def bad_roots(self, d):
+        return (("str subclass", _StrSub(d)), ("bytes", d.encode("utf-8")), ("None", None), ("empty", ""))
+
+    def assert_root_refused(self, call, d):
+        for label, bad in self.bad_roots(d):
+            with self.subTest(root=label):
+                with self.assertRaises(GateError) as cm:
+                    call(bad)
+                self.assertEqual(str(cm.exception), _ROOT_ERR)
+        sub = os.path.join(d, "sub")
+        os.makedirs(sub, exist_ok=True)
+        with self.subTest(root="subdirectory"):   # as today
+            with self.assertRaises(GateError) as cm:
+                call(sub)
+            self.assertEqual(str(cm.exception), _TOP_ERR)
+
+    def test_exact_types_status_result(self):  # ET4 (status returns status_result)
+        d = self.repo()
+        for fn in (githooks.status_result, githooks.status):
+            with self.subTest(fn=fn.__name__):
+                self.assertEqual(fn(d, FRAMEWORK).render(False),
+                                 "FAIL githooks.pre-commit: missing\nFAIL githooks.pre-push: missing\n")
+                self.assert_root_refused(lambda r: fn(r, FRAMEWORK), d)
+
+    def test_exact_types_status_framework_pin(self):  # ET5 (pin): the framework path, as today
+        d = self.repo()
+        for bad in (_StrSub(FRAMEWORK), FRAMEWORK.encode("utf-8"), None, "relative/path"):
+            for fn in (githooks.status_result, githooks.status):
+                with self.subTest(fn=fn.__name__, framework=repr(bad)):
+                    with self.assertRaises(githooks._FrameworkError) as cm:
+                        fn(d, bad)
+                    self.assertEqual(str(cm.exception), "the framework path must be absolute and hold no control character")
+
+    def test_exact_types_pre_commit_result(self):  # ET6
+        d = self.repo(profile="standard")
+        code, out = self.run_main(["pre-commit", "--root", d])
+        self.assertEqual((code, githooks.pre_commit_result(d).render(False)), (0, out))
+        self.assert_root_refused(githooks.pre_commit_result, d)
+
+    def test_exact_types_pre_push_result_root(self):  # ET7
+        d = self.repo()
+        self.assertTrue(githooks.pre_push_result(d, []).ok())
+        self.assert_root_refused(lambda r: githooks.pre_push_result(r, []), d)
+
+    def test_exact_types_pre_push_result_updates(self):  # ET8
+        d = self.repo()
+        head = git(d, "rev-parse", "HEAD")
+        good = [("refs/heads/feat", head, "refs/heads/feat")]
+        self.assertEqual(githooks.pre_push_result(d, good).render(False), githooks.pre_push_result(d, []).render(False))
+        self.assertEqual(githooks.pre_push_result(d, [("refs/heads/feat", head, "refs/heads/main")]).render(False),
+                         "FAIL githook.base: main is protected; open a pull request\n")
+        for label, bad in (("list subclass", _ListSub(good)), ("tuple for the list", tuple(good)), ("None", None),
+                           ("str", "refs/heads/feat %s refs/heads/feat" % head),
+                           ("tuple subclass element", [_TupleSub(good[0])]), ("list element", [list(good[0])]),
+                           ("2-tuple", [("refs/heads/feat", head)]), ("4-tuple", [good[0] + ("x",)]),
+                           ("int field", [("refs/heads/feat", 1, "refs/heads/feat")]),
+                           ("bytes field", [(b"refs/heads/feat", head, "refs/heads/feat")]),
+                           ("None field", [("refs/heads/feat", head, None)]),
+                           ("str subclass field", [("refs/heads/feat", _StrSub(head), "refs/heads/feat")]),
+                           ("one good, one bad", good + [("refs/heads/x", head)])):
+            with self.subTest(updates=label):
+                with self.assertRaises(GateError) as cm:
+                    githooks.pre_push_result(d, bad)
+                self.assertEqual(str(cm.exception), _UPDATES_ERR)
+
+    def test_exact_types_run_commands_test(self):  # ET19 (private): one direct call per case, and its two callers' paths
+        d = self.repo(profile="strict", commands={"test": "true"})
+        cfg = _config.load(d)
+        for capture in (True, False):
+            line = githooks._run_commands_test(d, cfg, capture)
+            self.assertEqual((line.status, line.id), ("PASS", "githook.test"), capture)
+        line = githooks._run_commands_test(d, cfg)
+        self.assertEqual((line.status, line.id), ("PASS", "githook.test"))
+        for bad in (1, 0, None, "x", ""):
+            with self.subTest(capture=repr(bad)):
+                with self.assertRaises(TypeError) as cm:
+                    githooks._run_commands_test(d, cfg, bad)
+                self.assertEqual(str(cm.exception), "capture must be a bool")
+        last = githooks.pre_commit_result(d).lines[-1]   # caller 1: capture=True
+        self.assertEqual((last.status, last.id), ("PASS", "githook.test"))
+        code, out = self.run_main(["pre-commit", "--root", d])   # caller 2: main, capture=False
+        self.assertEqual(code, 0)
+        self.assertTrue(out.endswith("PASS githook.test\n"), out)
+
+    def test_exact_types_gitinfo_pins(self):  # ET1, ET2 (None, int), ET3 (every case): already refused, pinned here
+        d = self.repo()
+        git(d, "config", "x.k", "v")
+        for bad in (None, 3):
+            with self.subTest(root=repr(bad)):
+                for call in (gitinfo.aliases, lambda r: gitinfo.config_value(r, "x.k")):
+                    with self.assertRaises(GateError) as cm:
+                        call(bad)
+                    self.assertEqual(str(cm.exception), _ROOT_ERR)
+        self.assertEqual(gitinfo.config_value(d, "x.k"), "v")
+        for bad in (_StrSub("x.k"), b"x.k", None, 3, True):
+            with self.subTest(key=repr(bad)):
+                with self.assertRaises(GateError) as cm:
+                    gitinfo.config_value(d, bad)
+                self.assertEqual(str(cm.exception), "config key must be a string of the form section.name")
+
+
+import collections  # noqa: E402
+import types  # noqa: E402
+
+
+class ExactTypesPolicyTest(unittest.TestCase):
+    """Rows ET20-ET25 (CDP6: the checks live in ``Policy.__post_init__``): each field's exact type is accepted, every
+    listed other case is refused with ``TypeError`` naming the field; ET22's read-only mapping (T:101 PO7) is the one
+    named exception (a ``dict`` subclass and ``types.MappingProxyType`` accepted)."""
+
+    def refused(self, field, value, msg):
+        with self.subTest(field=field, value=repr(value)):
+            with self.assertRaises(TypeError) as cm:
+                pol(**{field: value})
+            self.assertEqual(str(cm.exception), msg)
+
+    def test_exact_types_policy_accepted(self):
+        p = pol()
+        self.assertIs(type(p), bp.Policy)
+        for kw in ({"cfg": None}, {"cfg_error": "bad config"}, {"branch": None}, {"env": _DictSub(K="v")},
+                   {"env": types.MappingProxyType({"K": "v"})}, {"aliases": {"ci": "commit"}}, {"agent_key": "a1"},
+                   {"base": "trunk"}, {"root": "/", "cwd": "/x/y"},
+                   {"state_access": lambda: (frozenset(), [], None)}):   # R4d-3: `dict` has no readable signature
+            with self.subTest(kw=repr(kw)):
+                p = pol(**kw)
+                for k, v in kw.items():
+                    self.assertIs(getattr(p, k), v)
+
+    def test_exact_types_policy_root_cwd(self):  # ET20
+        for field in ("root", "cwd"):
+            for bad in (_StrSub("/r"), 3, None, "relative", "", b"/r"):
+                self.refused(field, bad, "Policy.%s must be a str" % field)
+
+    def test_exact_types_policy_cfg_fields(self):  # ET21
+        for bad in (_DictSub(), [], "cfg", 0):
+            self.refused("cfg", bad, "Policy.cfg must be None or a dict")
+        for field in ("cfg_error", "branch"):
+            for bad in (_StrSub("x"), b"x", 3, ["x"]):
+                self.refused(field, bad, "Policy.%s must be None or a str" % field)
+
+    def test_exact_types_policy_env(self):  # ET22
+        for bad in (None, "K=v", [("K", "v")], collections.ChainMap({}), 0):
+            self.refused("env", bad, "Policy.env must be a dict or a read-only mapping")
+
+    def test_exact_types_policy_aliases(self):  # ET23 (as ET12)
+        for bad in (_DictSub(), types.MappingProxyType({}), None, []):
+            self.refused("aliases", bad, "aliases must be a dict")
+        for bad in ({_StrSub("ci"): "commit"}, {"ci": _StrSub("commit")}, {"ci": None}, {1: "commit"}):
+            self.refused("aliases", bad, "aliases must map str to str")
+
+    def test_exact_types_policy_base_agent_key(self):  # ET24
+        for field in ("base", "agent_key"):
+            for bad in (_StrSub("main"), None, 3, b"main"):
+                self.refused(field, bad, "Policy.%s must be a str" % field)
+
+    def test_exact_types_policy_state_access(self):  # ET25
+        for bad in (None, "access", (frozenset(), [], None)):
+            self.refused("state_access", bad, "Policy.state_access must be callable")
+
+    def test_exact_types_policy_v1(self):  # V1: digits and a code point new in Unicode 14, exact str and a subclass
+        for value in (_DIGITS, _NEW_CP, "/" + _DIGITS):
+            with self.subTest(value=value[:8]):
+                self.assertEqual(pol(base=value, agent_key=value, branch=value, cfg_error=value).base, value)
+                self.refused("base", _StrSub(value), "Policy.base must be a str")
+        self.assertEqual(pol(root="/" + _NEW_CP, cwd="/" + _DIGITS).root, "/" + _NEW_CP)
+
+
+import dataclasses  # noqa: E402
+
+
+class _PolicySub(bp.Policy):
+    pass
+
+
+def _duck_policy():
+    return types.SimpleNamespace(**dataclasses.asdict(pol()))
+
+
+def _scan_sub(text):
+    s = shellscan.scan(text)
+    return type("_ScanSub", (shellscan.Scan,), {})(*[getattr(s, f.name) for f in dataclasses.fields(s)])
+
+
+def _scan_duck(text):
+    s = shellscan.scan(text)
+    return types.SimpleNamespace(**{f.name: getattr(s, f.name) for f in dataclasses.fields(s)})
+
+
+_NO_TOP = "FAIL hook.bash.target: /nonexistent-root has no git top level; " + WAY
+
+
+class ExactTypesFunctionsTest(unittest.TestCase):
+    """Rows ET10, ET14-ET18, ET26-ET28, ET30-ET32 (each "NO" row narrowed at the function's entry) and the cases of the
+    "yes" rows ET9, ET11-ET13, ET29 no earlier test pins (ET9/ET11/ET29: a ``str`` subclass text; ET29 also ``bytes`` and
+    ``None``; ET12: a ``dict`` subclass, a mappingproxy, a ``str``-subclass key or value, a ``None`` value; ET13: a ``str``
+    subclass). Expected errors are the rows' texts, written by hand."""
+
+    def raises(self, call, msg, label=""):
+        with self.subTest(case=label):
+            with self.assertRaises(TypeError) as cm:
+                call()
+            self.assertEqual(str(cm.exception), msg)
+
+    def test_exact_types_text_refusals_agent_id(self):  # ET10
+        text = "decision decide x"
+        self.assertEqual(ids(bp.text_refusals(text)), [])
+        self.assertEqual(ids(bp.text_refusals(text, None)), [])
+        for agent in ("a1", _DIGITS, _NEW_CP):
+            self.assertEqual(ids(bp.text_refusals(text, agent)), ["hook.bash.decide"], agent[:8])
+        for bad in (b"a1", 1, 0, True, False, "", _StrSub("a1"), ["a1"]):
+            self.raises(lambda: bp.text_refusals(text, bad), "agent_id must be None or a non-empty str", repr(bad))
+            self.raises(lambda: bp.text_refusals("ls", bad), "agent_id must be None or a non-empty str", repr(bad))
+
+    def test_exact_types_yes_row_pins(self):  # ET9, ET11, ET12, ET13, ET29: already refused, pinned here
+        self.raises(lambda: bp.text_refusals(_StrSub("ls")), "text must be str, not _StrSub", "ET9")
+        self.raises(lambda: bp.effective_words(_StrSub("git commit"), {}), "text must be str, not _StrSub", "ET11")
+        for bad in (_DictSub(), types.MappingProxyType({})):
+            self.raises(lambda: bp.effective_words("git commit", bad), "aliases must be a dict", "ET12 " + repr(bad))
+        for bad in ({_StrSub("ci"): "commit"}, {"ci": _StrSub("commit")}, {"ci": None}):
+            self.raises(lambda: bp.effective_words("git ci", bad), "aliases must map str to str", "ET12 " + repr(bad))
+        self.raises(lambda: bp.is_git_write(_StrSub("commit"), []), "subcommand must be a str", "ET13")
+        for bad in (_StrSub("git commit"), b"git commit", None):
+            self.raises(lambda: bp.commit_refusals(bad, pol(), lambda r: None),
+                        "text must be str, not %s" % type(bad).__name__, "ET29 " + repr(bad))
+
+    def test_exact_types_is_git_write(self):  # ET14
+        self.assertIs(bp.is_git_write("branch", ["-D", "x"]), True)
+        self.assertIs(bp.is_git_write("branch", ["--list"]), False)
+        self.assertIs(bp.is_git_write("commit", []), True)
+        self.assertIs(bp.is_git_write("branch", [_DIGITS, _NEW_CP]), False)
+        for bad in (("-D",), _ListSub(["-D"]), (w for w in ["-D"]), "-D", None, [_StrSub("-D")], [b"-D"], ["-D", None],
+                    [_StrSub(_DIGITS)]):
+            self.raises(lambda: bp.is_git_write("branch", bad), "git words must be a list of str", repr(bad))
+            self.raises(lambda: bp.is_git_write("commit", bad), "git words must be a list of str", repr(bad))
+
+    def test_exact_types_write_option_in_text(self):  # ET15
+        self.assertIs(bp.write_option_in_text(("git branch -D x", "git branch -D x")), True)
+        self.assertIs(bp.write_option_in_text(("git branch --list", "git branch --list")), False)
+        self.assertIs(bp.write_option_in_text((_DIGITS, _NEW_CP)), False)
+        for bad in (["git branch -D x", "git branch -D x"], "git branch -D x", None,
+                    _TupleSub(("git branch -D x", "git branch -D x")), (b"git branch -D x", "git branch -D x"),
+                    ("git branch -D x", _StrSub("git branch -D x")), (), ("git branch -D x",),
+                    ("a", "b", "c"), ("a", None)):
+            self.raises(lambda: bp.write_option_in_text(bad), "views must be a tuple of two str", repr(bad))
+
+    def test_exact_types_n_flag(self):  # ET16
+        self.assertIs(bp.n_flag(["-n"]), True)
+        self.assertIs(bp.n_flag(["-m", "-n"]), False)
+        self.assertIs(bp.n_flag([]), False)
+        self.assertIs(bp.n_flag(["-m", _DIGITS, _NEW_CP]), False)
+        for bad in (("-n",), _ListSub(["-n"]), "-n", None, [b"-n"], [None], [_StrSub("-n")], ["-m", _StrSub("x")]):
+            self.raises(lambda: bp.n_flag(bad), "args must be a list of str", repr(bad))
+
+    def test_exact_types_git_call(self):  # ET17, ET18
+        call = bp.git_call(shellscan.scan("git -C w ci -n"), {"ci": "commit"})
+        self.assertEqual((call.argv_C, call.sub, call.args), ("w", "commit", ["-n"]))
+        self.assertIsNone(bp.git_call(shellscan.scan(""), {}))
+        for bad in (_scan_sub("git commit"), _scan_duck("git commit"), None, "git commit"):
+            self.raises(lambda: bp.git_call(bad, {}), "scan must be a shellscan.Scan", repr(bad))
+        for bad in (_DictSub(), types.MappingProxyType({}), None, [], [("ci", "commit")]):
+            self.raises(lambda: bp.git_call(shellscan.scan("git status"), bad), "aliases must be a dict", repr(bad))
+        for bad in ({_StrSub("ci"): "commit"}, {"ci": _StrSub("commit")}, {"ci": None}, {1: "commit"}):
+            self.raises(lambda: bp.git_call(shellscan.scan("git status"), bad), "aliases must map str to str", repr(bad))
+
+    def test_exact_types_target_root(self):  # ET26, ET27, ET28
+        scan = shellscan.scan("git commit")
+        self.assertEqual(bp.target_root(scan, None, pol()), (None, [_NO_TOP]))
+        self.assertEqual(bp.target_root(scan, "", pol()),   # T:139, kept
+                         (None, ["FAIL hook.bash.target: an empty directory has no git top level; " + WAY]))
+        self.assertEqual(bp.target_root(scan, _DIGITS, pol()),
+                         (None, ["FAIL hook.bash.target: /nonexistent-root/%s has no git top level; %s" % (_DIGITS, WAY)]))
+        root, fails = bp.target_root(scan, _NEW_CP, pol())
+        self.assertEqual((root, len(fails), fails[0].startswith("FAIL hook.bash.target: /nonexistent-root/")), (None, 1, True))
+        for bad in (_scan_sub("git commit"), _scan_duck("git commit"), None, "git commit"):
+            self.raises(lambda: bp.target_root(bad, None, pol()), "scan must be a shellscan.Scan", repr(bad))
+        for bad in (_StrSub("w"), b"w", 3, _StrSub(_DIGITS)):
+            self.raises(lambda: bp.target_root(scan, bad, pol()), "argv_C must be None or a str", repr(bad))
+        for bad in (_PolicySub(**dataclasses.asdict(pol())), _duck_policy(), None):
+            self.raises(lambda: bp.target_root(scan, None, bad), "p must be a Policy", repr(type(bad)))
+
+    def test_exact_types_commit_refusals(self):  # ET30, ET31, ET32
+        def run(root):
+            raise AssertionError("the gates must not run")
+        n_line = ("FAIL hook.bash.bypass.n-flag: git commit -n skips the hooks; the human can run the command with the ! "
+                  "prefix")
+        self.assertEqual(bp.commit_refusals("ls", pol(), run), [])
+        self.assertEqual(bp.commit_refusals("ls", pol(), run, False), [])
+        self.assertEqual(bp.commit_refusals("git commit -n -m m", pol(), run, True), [n_line])
+        self.assertEqual(bp.commit_refusals("git commit -m " + _DIGITS, pol(), run, True), [])
+        self.assertEqual(ids(bp.commit_refusals("git commit -m " + _NEW_CP, pol(), run, True)), ["hook.bash.compound"])
+        for text in ("ls", "git commit -n -m m"):   # every check runs at the entry, also when no commit word is read
+            for bad in (_PolicySub(**dataclasses.asdict(pol())), _duck_policy(), None):
+                self.raises(lambda: bp.commit_refusals(text, bad, run), "p must be a Policy", text + repr(type(bad)))
+            for bad in (None, "run"):
+                self.raises(lambda: bp.commit_refusals(text, pol(), bad), "run_gates must be callable", text + repr(bad))
+            for bad in (1, 0, None, "yes", ""):
+                self.raises(lambda: bp.commit_refusals(text, pol(), run, bad), "stop must be a bool", text + repr(bad))
+
+
+_INPUT_LINE = "FAIL hook.bash.input: command must be a string; " + WAY   # rows ET34, ET35 (hand-written)
+
+
+class ExactTypesHandleTest(Repo):
+    """Rows ET33, ET34 (in process; ET34 through the hook in tests/test_hook_bash.py) and the cases of the "yes" row ET35
+    no earlier test pins in process (a ``str`` subclass, ``None``, ``int``, a ``list`` command)."""
+
+    def ctx(self, root, command):
+        raw = {"tool_name": "Bash", "tool_input": {"command": command, "description": "d"}, "session_id": "s1",
+               "cwd": root}
+        return hookio.context("PreToolUse", raw, {"PATH": os.environ["PATH"]}, githooks.framework_dir())
+
+    def test_exact_types_handle_ctx(self):  # ET33
+        d = self.repo()
+        c = self.ctx(d, "ls")
+        self.assertIs(type(c), hookio.HookContext)
+        self.assertEqual(pre_bash.handle(c), hookio.Outcome())
+        values = {f.name: getattr(c, f.name) for f in dataclasses.fields(c)}
+        sub = type("_CtxSub", (hookio.HookContext,), {})(**values)
+        for bad in (sub, types.SimpleNamespace(**values), None, values):
+            with self.subTest(ctx=type(bad).__name__):
+                with self.assertRaises(TypeError) as cm:
+                    pre_bash.handle(bad)
+                self.assertEqual(str(cm.exception), "ctx must be a HookContext")
+
+    def test_exact_types_handle_tool_input(self):  # ET34 (in process): never an exception
+        d = self.repo()
+        for bad in (_DictSub(command="ls"), None, [], ["ls"], _DictSub(command="git commit --no-verify")):
+            with self.subTest(tool_input=repr(bad)):
+                c = self.ctx(d, "ls")
+                c.tool_input = bad
+                self.assertEqual(pre_bash.handle(c), hookio.Outcome(deny=[_INPUT_LINE]))
+
+    def test_exact_types_handle_command_pins(self):  # ET35 (in process), V1
+        d = self.repo()
+        for bad in (_StrSub("ls"), None, 3, ["ls"], b"ls", _StrSub("echo " + _DIGITS)):
+            with self.subTest(command=repr(bad)[:20]):
+                self.assertEqual(pre_bash.handle(self.ctx(d, bad)), hookio.Outcome(deny=[_INPUT_LINE]))
+        for command in ("echo " + _DIGITS, "echo " + _NEW_CP):
+            self.assertEqual(pre_bash.handle(self.ctx(d, command)), hookio.Outcome(), command[:8])
+
+
+# Task 3b.2 fix round 4 part d (review 4d: R4d-1 to R4d-6)
+import functools  # noqa: E402
+
+_CALL_ERR = "call must be a GitCall"   # rows F4d-1a, F4d-1b (hand-written)
+_STATE_ARITY = "Policy.state_access must be a function or method of no arguments"   # row F4d-3 (ET25, R4d-3 ruling)
+_AGENT_EMPTY = "Policy.agent_key must be a non-empty str"   # row F4d-2
+_ALIAS_NOVERIFY = "FAIL hook.bash.bypass.no-verify: an alias holds --no-verify; " + BANG
+
+
+class _GitCallSub(bp.GitCall):
+    pass
+
+
+def _gc_fields(**kw):
+    d = dict(lines=[], argv_C=None, sub="status", args=[], expansion_words=[], expansions=[], env_refused=False)
+    d.update(kw)
+    return d
+
+
+def _bad_aliases():
+    """ET12's refused cases with their errors (hand-written)."""
+    return ((_DictSub(), "aliases must be a dict"), (types.MappingProxyType({}), "aliases must be a dict"),
+            (None, "aliases must be a dict"), ([], "aliases must be a dict"),
+            ({_StrSub("ci"): "commit"}, "aliases must map str to str"), ({"ci": _StrSub("commit")}, "aliases must map str to str"),
+            ({"ci": None}, "aliases must map str to str"), ({1: "commit"}, "aliases must map str to str"))
+
+
+class _Call0:
+    def __call__(self):
+        return frozenset(), [], None
+
+
+def _unreadable_signature():   # inspect.signature raises TypeError on 3.9 and 3.13 (row F4d-3)
+    return frozenset(), [], None
+
+
+_unreadable_signature.__signature__ = 3
+
+
+def _wrapper_loop():   # inspect.signature raises ValueError ("wrapper loop") on 3.9 and 3.13 (row F4d-3)
+    return frozenset(), [], None
+
+
+_wrapper_loop.__wrapped__ = _wrapper_loop
+
+
+class ExactTypesRound4dTest(unittest.TestCase):
+    """Rows F4d-1 to F4d-5 of fix round 4 part d: ``shell_alias_texts`` and ``expansion_c_option`` take an exact
+    ``GitCall`` (R4d-1); ``GitCall.__post_init__`` checks every field; ``Policy.agent_key`` is a non-empty ``str`` (R4d-2,
+    the stricter row ET10) and each Policy field has the verdict of the function that reads it; ``state_access`` is a
+    Python function or method binding no arguments (ET25's accepted column, R4d-3 ruling); ``Policy`` and ``GitCall`` are
+    frozen (R4d-5, F4d-5b)."""
+
+    def raises(self, call, msg, label="", exc=TypeError):
+        with self.subTest(case=label):
+            with self.assertRaises(exc) as cm:
+                call()
+            self.assertEqual(str(cm.exception), msg)
+
+    def test_shell_alias_texts_exact_types(self):  # F4d-1a
+        al = {"ci": "!git commit"}
+        call = bp.git_call(shellscan.scan("git ci"), al)
+        self.assertIs(type(call), bp.GitCall)
+        self.assertEqual(bp.shell_alias_texts(call, al), ["git commit"])
+        sub = _GitCallSub(**{f.name: getattr(call, f.name) for f in dataclasses.fields(call)})
+        for bad in (sub, types.SimpleNamespace(expansions=["!x y"]), None, "git ci"):
+            self.raises(lambda: bp.shell_alias_texts(bad, al), _CALL_ERR, "call " + type(bad).__name__)
+        for bad, msg in _bad_aliases():
+            self.raises(lambda: bp.shell_alias_texts(call, bad), msg, "aliases " + repr(bad))
+
+    def test_expansion_c_option_exact_types(self):  # F4d-1b
+        call = bp.git_call(shellscan.scan("git st"), {"st": "-c a=b status"})
+        self.assertIs(bp.expansion_c_option(call), True)
+        self.assertIs(bp.expansion_c_option(bp.git_call(shellscan.scan("git status"), {})), False)
+        sub = _GitCallSub(**{f.name: getattr(call, f.name) for f in dataclasses.fields(call)})
+        for bad in (sub, types.SimpleNamespace(expansions=["-c a=b status"]), None, "-c a=b status"):
+            self.raises(lambda: bp.expansion_c_option(bad), _CALL_ERR, type(bad).__name__)
+
+    def test_git_call_fields_exact_types(self):  # F4d-1c
+        accepted = (_gc_fields(), _gc_fields(argv_C="", sub=""), _gc_fields(argv_C="d", sub=None, env_refused=True),
+                    _gc_fields(lines=["FAIL x"], args=["-m", _DIGITS], expansion_words=[_NEW_CP], expansions=["a"]))
+        for kw in accepted:
+            with self.subTest(kw=repr(kw)[:60]):
+                self.assertEqual(dataclasses.asdict(bp.GitCall(**kw)), kw)
+        self.assertEqual(bp.GitCall([], None, None, [], []).expansions, [])   # the two defaults
+        for field in ("lines", "args", "expansion_words", "expansions"):
+            for bad in (_ListSub(), (), None, "x", ["x", 1], [_StrSub("x")], [b"x"], [None]):
+                self.raises(lambda: bp.GitCall(**_gc_fields(**{field: bad})), "GitCall.%s must be a list of str" % field,
+                            field + " " + repr(bad))
+        for field in ("argv_C", "sub"):
+            for bad in (_StrSub("d"), b"d", 3, ["d"]):
+                self.raises(lambda: bp.GitCall(**_gc_fields(**{field: bad})), "GitCall.%s must be None or a str" % field,
+                            field + " " + repr(bad))
+        for bad in (0, 1, None, "yes", []):
+            self.raises(lambda: bp.GitCall(**_gc_fields(env_refused=bad)), "GitCall.env_refused must be a bool", repr(bad))
+
+    def test_git_call_construction_sites(self):  # F4d-1c: each GitCall(...) of git_call passes the exact types
+        al = {"ci": "commit -m " + _DIGITS}
+        for text, want in (("env -i", (None, None, False)), ("ls", (None, None, False)),
+                           ("env -x git commit", (None, None, True)), ("git -C d", ("d", None, False)),
+                           ("git -C d ci", ("d", "commit", False)), ("git '' commit", (None, "", False))):
+            with self.subTest(text=text):
+                call = bp.git_call(shellscan.scan(text), al)
+                self.assertIs(type(call), bp.GitCall)
+                self.assertEqual((call.argv_C, call.sub, call.env_refused), want)
+        call = bp.git_call(shellscan.scan("git -C d ci"), al)
+        self.assertEqual((call.args, call.expansion_words, call.expansions),
+                         (["-m", _DIGITS], ["-m", _DIGITS], ["commit -m " + _DIGITS]))
+
+    def test_policy_agent_key_non_empty(self):  # F4d-2 (ET24 narrowed to ET10's verdict on "")
+        self.raises(lambda: pol(agent_key=""), _AGENT_EMPTY, "empty")
+        self.assertEqual(pol(base="").base, "")   # base keeps ET24 (no stricter reader)
+
+    def test_policy_agent_key_reader_relation(self):  # F4d-2: Policy.agent_key against text_refusals.agent_id (ET10)
+        for bad in ("", _StrSub("a1"), b"a1", 3, True):
+            with self.subTest(agent=repr(bad)):
+                with self.assertRaises(TypeError) as reader:
+                    bp.text_refusals("ls", bad)
+                self.assertEqual(str(reader.exception), "agent_id must be None or a non-empty str")
+                with self.assertRaises(TypeError):
+                    pol(agent_key=bad)
+        for key in ("session", "a1", _DIGITS, _NEW_CP):   # accepted at construction: the reader runs, no exception
+            with self.subTest(agent=key[:8]):
+                p = pol(agent_key=key, aliases={"ci": "commit --no-verify"})
+                self.assertEqual(bp.commit_refusals("git ci", p, lambda r: None, True), [_ALIAS_NOVERIFY])
+
+    def test_policy_aliases_reader_relation(self):  # F4d-2: Policy.aliases against effective_words and git_call (ET12)
+        for bad, msg in _bad_aliases():
+            for label, call in (("Policy", lambda: pol(aliases=bad)),
+                                ("effective_words", lambda: bp.effective_words("git ci", bad)),
+                                ("git_call", lambda: bp.git_call(shellscan.scan("git ci"), bad))):
+                self.raises(call, msg, label + " " + repr(bad))
+
+    def test_policy_root_reader_relation(self):  # F4d-2: Policy.root refused at construction (gitinfo's reader: UF-A/ET36)
+        for bad in (_StrSub("/r"), b"/r", None, 3, ""):
+            self.raises(lambda: pol(root=bad), "Policy.root must be a str", "Policy " + repr(bad))
+
+    def test_policy_cwd_reader_relation(self):  # F4d-2: Policy.cwd has no stricter reader: target_root reads it
+        for cwd, shown in (("/nonexistent-" + _DIGITS[:200], "/nonexistent-" + _DIGITS[:200]),
+                           ("/nonexistent-" + _NEW_CP, "/nonexistent-\\ua7c0")):   # safe_text's table escapes U+A7C0
+            with self.subTest(cwd=cwd[:16]):
+                self.assertEqual(bp.target_root(shellscan.scan("git commit"), None, pol(cwd=cwd)),
+                                 (None, ["FAIL hook.bash.target: %s has no git top level; %s" % (shown, WAY)]))
+
+    def test_policy_state_access_arity(self):  # F4d-3 (ET25: "a callable of no arguments"; R4d-3 ruling: a Python
+        #                                           function or method, so the verdict is the same on 3.9 and 3.13)
+        def nested():
+            return frozenset(), [], None
+        for label, ok in (("lambda", lambda: (frozenset(), [], None)), ("default", lambda x=1: (frozenset(), [], x)),
+                          ("varargs", lambda *a: (frozenset(), [], None)), ("nested function", nested),
+                          ("bound method", _Call0().__call__), ("pre_bash._state_access", pre_bash._state_access(None))):
+            with self.subTest(ok=label):
+                self.assertIs(pol(state_access=ok).state_access, ok)
+        for label, bad in (("one argument", lambda x: x), ("keyword-only", lambda *, k: k),
+                           ("bound method of one argument", Recorder().__call__), ("callable object", _Call0()),
+                           ("callable object of one argument", Recorder()), ("class", _Call0),
+                           ("partial", functools.partial(nested)), ("builtin dict", dict), ("builtin str", str),
+                           ("builtin print", print), ("builtin frozenset", frozenset), ("builtin method", [].copy),
+                           ("method of a builtin print", types.MethodType(print, 1)),
+                           ("method of a builtin len", types.MethodType(len, 1)),
+                           ("unreadable signature (TypeError)", _unreadable_signature),
+                           ("unreadable signature (ValueError)", _wrapper_loop)):
+            self.raises(lambda: pol(state_access=bad), _STATE_ARITY, label)
+        for bad in (None, "access"):   # ET25's refused cases keep their error
+            self.raises(lambda: pol(state_access=bad), "Policy.state_access must be callable", repr(bad))
+
+    def test_git_call_frozen(self):  # F4d-5b: every GitCall field, after construction
+        call = bp.git_call(shellscan.scan("git -C d ci -m m"), {"ci": "commit"})
+        names = [f.name for f in dataclasses.fields(bp.GitCall)]
+        self.assertEqual(names, ["lines", "argv_C", "sub", "args", "expansion_words", "expansions", "env_refused"])
+        for name in names:
+            before = getattr(call, name)
+            for value in (before, None, 3):
+                with self.subTest(field=name, value=repr(value)[:20]):
+                    with self.assertRaises(dataclasses.FrozenInstanceError):
+                        setattr(call, name, value)
+                    self.assertIs(getattr(call, name), before)
+            with self.subTest(field=name, op="del"):
+                with self.assertRaises(dataclasses.FrozenInstanceError):
+                    delattr(call, name)
+
+    def test_policy_frozen(self):  # F4d-5: every field, after construction
+        p = pol()
+        names = [f.name for f in dataclasses.fields(bp.Policy)]
+        self.assertEqual(names, ["root", "cfg", "cfg_error", "env", "aliases", "branch", "base", "agent_key", "cwd",
+                                 "state_access"])
+        for name in names:
+            before = getattr(p, name)
+            for value in (before, None, 3):
+                with self.subTest(field=name, value=repr(value)[:20]):
+                    with self.assertRaises(dataclasses.FrozenInstanceError):
+                        setattr(p, name, value)
+                    self.assertIs(getattr(p, name), before)
+            with self.subTest(field=name, op="del"):
+                with self.assertRaises(dataclasses.FrozenInstanceError):
+                    delattr(p, name)
+
+
+class V1Round4dTest(Repo):
+    """Row F4d-4 (V1, R4d-4): a 4301-digit string and U+A7C0 (``Cn`` on 3.9, ``Lu`` on 3.13) through the githooks result
+    functions, ``git_call`` and ``effective_words``; each verdict is written by hand, so both interpreters (the runner)
+    give the same one; the ``str`` subclass of each accepted value is refused."""
+
+    def test_v1_status_result_and_status(self):
+        d = self.repo(name="r" + _NEW_CP)
+        for fn in (githooks.status_result, githooks.status):
+            with self.subTest(fn=fn.__name__):
+                self.assertEqual(fn(d, FRAMEWORK).render(False),
+                                 "FAIL githooks.pre-commit: missing\nFAIL githooks.pre-push: missing\n")
+                self.raises_gate(lambda: fn("/" + _DIGITS, FRAMEWORK), "git rev-parse --show-toplevel failed (exit 128)")
+                for bad in (_StrSub(d), _StrSub("/" + _DIGITS)):
+                    self.raises_gate(lambda: fn(bad, FRAMEWORK), _ROOT_ERR)
+
+    def raises_gate(self, call, msg):
+        with self.subTest(msg=msg):
+            with self.assertRaises(GateError) as cm:
+                call()
+            self.assertEqual(str(cm.exception), msg)
+
+    def test_v1_pre_commit_result(self):
+        d = self.repo(name="r" + _NEW_CP, profile="standard")
+        self.assertTrue(githooks.pre_commit_result(d).ok(), githooks.pre_commit_result(d).render(False))
+        self.raises_gate(lambda: githooks.pre_commit_result("/" + _DIGITS), "git rev-parse --show-toplevel failed (exit 128)")
+        for bad in (_StrSub(d), _StrSub("/" + _DIGITS)):
+            self.raises_gate(lambda: githooks.pre_commit_result(bad), _ROOT_ERR)
+
+    def test_v1_pre_push_result(self):
+        d = self.repo(name="r" + _NEW_CP)
+        head = git(d, "rev-parse", "HEAD")
+        self.assertTrue(githooks.pre_push_result(d, []).ok())
+        self.raises_gate(lambda: githooks.pre_push_result("/" + _DIGITS, []),
+                         "git rev-parse --show-toplevel failed (exit 128)")
+        self.raises_gate(lambda: githooks.pre_push_result(_StrSub(d), []), _ROOT_ERR)
+        ref = "refs/heads/f" + _DIGITS[:200]
+        self.assertTrue(githooks.pre_push_result(d, [(ref, head, ref)]).ok())
+        self.assertEqual(githooks.pre_push_result(d, [("refs/heads/f" + _NEW_CP, head, "refs/heads/main")]).render(False),
+                         "FAIL githook.base: main is protected; open a pull request\n")
+        self.assertEqual(githooks.pre_push_result(d, [("refs/heads/feat", _DIGITS, "refs/heads/feat")]).render(False),
+                         "FAIL githook.push-sha: refs/heads/feat: pushes %s, not HEAD %s; check out the branch to push it\n"
+                         % (_DIGITS, head))
+        for bad in ([("refs/heads/feat", _StrSub(_DIGITS), "refs/heads/feat")],
+                    [(_StrSub("refs/heads/f" + _NEW_CP), head, "refs/heads/main")]):
+            self.raises_gate(lambda: githooks.pre_push_result(d, bad), _UPDATES_ERR)
+
+    def test_v1_git_call(self):
+        al = {"ci": "commit -m " + _DIGITS, _NEW_CP: "push"}
+        call = bp.git_call(shellscan.scan("git ci"), al)
+        self.assertEqual((call.sub, call.args, call.expansions), ("commit", ["-m", _DIGITS], ["commit -m " + _DIGITS]))
+        self.assertEqual(bp.git_call(shellscan.scan("git " + _DIGITS), {}).sub, _DIGITS)
+        self.assertIsNone(bp.git_call(shellscan.scan("git " + _NEW_CP), al))   # not plain (character): no argv
+        for bad in (_scan_sub("git " + _DIGITS), _scan_sub("git " + _NEW_CP)):
+            with self.subTest(scan="subclass"):
+                with self.assertRaises(TypeError) as cm:
+                    bp.git_call(bad, al)
+                self.assertEqual(str(cm.exception), "scan must be a shellscan.Scan")
+        for bad, msg in ((_DictSub(al), "aliases must be a dict"), ({"ci": _StrSub(_DIGITS)}, "aliases must map str to str"),
+                         ({_StrSub(_NEW_CP): "push"}, "aliases must map str to str")):
+            with self.subTest(aliases=type(bad).__name__):
+                with self.assertRaises(TypeError) as cm:
+                    bp.git_call(shellscan.scan("git ci"), bad)
+                self.assertEqual(str(cm.exception), msg)
+
+    def test_v1_effective_words(self):
+        self.assertEqual(bp.effective_words("git commit " + _DIGITS, {}), {"commit"})
+        self.assertEqual(bp.effective_words("git " + _NEW_CP + " ci", {"ci": "push"}), {"push"})
+        self.assertEqual(bp.effective_words("git ci", {"ci": "merge " + _DIGITS}), {"merge"})
+        self.assertEqual(bp.effective_words("git " + _NEW_CP, {_NEW_CP: "push"}), set())   # not an ASCII token
+        for bad, msg in ((_StrSub("git commit " + _DIGITS), "text must be str, not _StrSub"),
+                         (_StrSub("git " + _NEW_CP), "text must be str, not _StrSub")):
+            with self.subTest(text="subclass"):
+                with self.assertRaises(TypeError) as cm:
+                    bp.effective_words(bad, {})
+                self.assertEqual(str(cm.exception), msg)
+        for bad, msg in ((_DictSub({"ci": "merge " + _DIGITS}), "aliases must be a dict"),
+                         ({"ci": _StrSub("merge " + _DIGITS)}, "aliases must map str to str"),
+                         ({_StrSub(_NEW_CP): "push"}, "aliases must map str to str")):
+            with self.subTest(aliases=type(bad).__name__):
+                with self.assertRaises(TypeError) as cm:
+                    bp.effective_words("git ci", bad)
+                self.assertEqual(str(cm.exception), msg)
+
+
+# Task 3b.2 fix round 4 part d, run_gates (R4d-3)
+import inspect  # noqa: E402
+
+_RUN_ARITY = "run_gates must be a function or method of one argument"   # row F4d-3r-x (R4d-3 ruling; hand-written)
+_GATE_FAIL = "FAIL hook.bash.gates: x.fail: bad"   # hand-written: the one FAIL line of the accepted members' Result
+
+
+class _ClassRecorder:
+    """The class ``Recorder`` of b1e0b47, kept as a scratch class: a callable object of one argument."""
+
+    def __init__(self, fails=()):
+        self.calls = []
+        self.fails = fails
+
+    def __call__(self, root):
+        self.calls.append(root)
+        res = Result("g")
+        res.passed("a.pass")
+        for gid, why in self.fails:
+            res.fail(gid, why)
+        return res
+
+
+def _gate_result(calls, root):
+    calls.append(root)
+    res = Result("g")
+    res.fail("x.fail", "bad")
+    return res
+
+
+class _GateHolder:
+    def __init__(self):
+        self.calls = []
+
+    def method(self, root):
+        return _gate_result(self.calls, root)
+
+
+def _g0():
+    return None
+
+
+def _g1(root):
+    return root
+
+
+def _g2(self, root):
+    return root
+
+
+def _with(fn, name, value):
+    """A fresh copy of the function ``fn`` that carries the attribute ``name`` (``value`` None: the copy itself)."""
+    copy = types.FunctionType(fn.__code__, fn.__globals__, fn.__name__, fn.__defaults__, fn.__closure__)
+    setattr(copy, name, copy if value is None else value)
+    return copy
+
+
+def _refused_run_gates():
+    """Row F4d-3r-x: callables outside ET31's accepted column as the R4d-3 ruling reads it, then the signature-source
+    narrowing (an attribute that inspect reads instead of the function's own code; probe2.py of ch/hk8-3b2-fix4d3.md: each
+    one marked "3.9 only" or "3.13 only" binds one argument on that interpreter alone without the narrowing)."""
+    def none():
+        return None
+
+    def two(a, b):
+        return None
+    one = inspect.Signature([inspect.Parameter("root", inspect.Parameter.POSITIONAL_ONLY)])
+    return (("no parameter", none), ("no-parameter lambda", lambda: None), ("two required parameters", two),
+            ("keyword-only", lambda *, root: None), ("builtin print", print), ("builtin len", len),
+            ("class", _ClassRecorder), ("partial of two parameters", functools.partial(two, 1)),
+            ("callable object (the old class Recorder)", _ClassRecorder()),
+            ("bound __call__ of __call__(self)", _Call0().__call__),
+            ("MethodType(print, 1)", types.MethodType(print, 1)), ("MethodType(len, 1)", types.MethodType(len, 1)),
+            ("method of a function of no parameter (ValueError)", types.MethodType(none, 1)),
+            ("method of a keyword-only function (ValueError)", types.MethodType(lambda *, k: None, 1)),
+            ("__signature__ 3", _with(_g1, "__signature__", 3)),
+            ("__wrapped__ loop", _with(_g1, "__wrapped__", None)),
+            ("__signature__ of one parameter on a function of none", _with(_g0, "__signature__", one)),
+            ("__signature__ a str (3.13 only)", _with(_g0, "__signature__", "(root)")),
+            ("__wrapped__ of one parameter on a function of none", _with(_g0, "__wrapped__", lambda root: None)),
+            ("__wrapped__ print (3.13 only)", _with(_g1, "__wrapped__", print)),
+            ("_partialmethod of *a (3.9 only)", _with(_g0, "_partialmethod", functools.partialmethod(lambda *a: None))),
+            ("_partialmethod of three (3.13 only)",
+             _with(_g1, "_partialmethod", functools.partialmethod(lambda s, a, b: None))),
+            ("__partialmethod__ of *a (3.13 only)",
+             _with(_g0, "__partialmethod__", functools.partialmethod(lambda *a: None))),
+            ("__partialmethod__ of three (3.9 only)",
+             _with(_g1, "__partialmethod__", functools.partialmethod(lambda s, a, b: None))),
+            ("method of a function whose __wrapped__ is print (3.13 only)",
+             types.MethodType(_with(_g2, "__wrapped__", print), 1)))
+
+
+class RunGatesRound4dTest(Repo):
+    """Rows F4d-3r, F4d-3r-x, F4d-3r-n and F4d-3h (R4d-3, the run_gates member; ET31's accepted column "a callable taking
+    one `str` and returning `Result`"): ``commit_refusals`` takes as ``run_gates`` a Python function, or a method of one,
+    that binds one positional argument, checked at the entry; every verdict is hand-written, so both interpreters (the
+    runner) give the same one."""
+
+    def raises(self, call, msg, label=""):
+        with self.subTest(case=label):
+            with self.assertRaises(TypeError) as cm:
+                call()
+            self.assertEqual(str(cm.exception), msg)
+
+    def test_run_gates_accepted(self):  # F4d-3r: the text's normal verdict; called once on a commit with no refusal
+        d = self.repo()
+        calls = []
+
+        def nested(root):
+            return _gate_result(calls, root)
+        holder = _GateHolder()
+        rec = Recorder([("x.fail", "bad")])
+        for label, run, seen in (("lambda", lambda root: _gate_result(calls, root), calls),
+                                 ("nested function", nested, calls),
+                                 ("defaulted second parameter", lambda root, x=1: _gate_result(calls, root), calls),
+                                 ("varargs", lambda *a: _gate_result(calls, *a), calls),
+                                 ("bound method", holder.method, holder.calls), ("Recorder()", rec, rec.calls),
+                                 ("bound __call__ of the old class Recorder", _ClassRecorder([("x.fail", "bad")]).__call__,
+                                  None)):
+            with self.subTest(ok=label):
+                seen = run.__self__.calls if seen is None else seen
+                del seen[:]
+                self.assertEqual(bp.commit_refusals("ls", pol(root=d, cwd=d), run), [])
+                self.assertEqual(seen, [])
+                self.assertEqual(bp.commit_refusals("git commit -m m", pol(root=d, cwd=d), run), [_GATE_FAIL])
+                self.assertEqual(seen, [d])
+                self.assertEqual(bp.commit_refusals("git commit -n -m m", pol(root=d, cwd=d), run),
+                                 ["FAIL hook.bash.bypass.n-flag: git commit -n skips the hooks; " + BANG])
+                self.assertEqual(seen, [d])   # not called after a refusal
+        self.assertEqual(bp.commit_refusals("ls", pol(), pre_bash._run_gates(None)), [])   # F4d-3w: the hook's kind
+
+    def test_run_gates_refused(self):  # F4d-3r-x: at the entry, also when no commit word is read (ET31)
+        for text in ("ls", "git commit -m m"):
+            for label, bad in _refused_run_gates():
+                self.raises(lambda: bp.commit_refusals(text, pol(), bad), _RUN_ARITY, text + ": " + label)
+
+    def test_run_gates_not_callable(self):  # F4d-3r-n: ET31's refused column keeps its error
+        for text in ("ls", "git commit -m m"):
+            for bad in (None, "x", 3):
+                self.raises(lambda: bp.commit_refusals(text, pol(), bad), "run_gates must be callable", text + repr(bad))
+
+    def test_state_access_old_recorder(self):  # F4d-3 invariant: b1e0b47's two Recorder members, as they were
+        for label, bad in (("callable object of one argument", _ClassRecorder()),
+                           ("bound method of one argument", _ClassRecorder().__call__)):
+            self.raises(lambda: pol(state_access=bad), _STATE_ARITY, label)
+
+
+# Task 3b.2 F-20261128-b4pm: state_access V1 narrowing
+_U1_ERR = "Policy.state_access must be a function or method of no arguments"   # row U1 (hand-written)
+
+
+def _u1_f0():
+    return frozenset(), [], None
+
+
+def _u1_m0(self):
+    return frozenset(), [], None
+
+
+class _U1Holder:
+    pass
+
+
+def _u1_carrying(fn, name, value):
+    """A fresh copy of the function ``fn`` whose attribute ``name`` is ``value`` (``None`` included, as it is)."""
+    copy = types.FunctionType(fn.__code__, fn.__globals__, fn.__name__, fn.__defaults__, fn.__closure__)
+    setattr(copy, name, value)
+    return copy
+
+
+def _u1_members():
+    """Row U1: each of the ten (attribute, value) pairs on a function of no arguments and on a bound method of a method
+    of no parameter (the attribute set on its ``__func__``); twenty members."""
+    pairs = (("__wrapped__", "print", print), ("__wrapped__", "a no-argument lambda", lambda: None),
+             ("__wrapped__", "None", None), ("__signature__", '"x"', "x"),
+             ("__signature__", "inspect.Signature()", inspect.Signature()), ("__signature__", "None", None),
+             ("_partialmethod", "1", 1), ("_partialmethod", "a partialmethod", functools.partialmethod(lambda *a: None)),
+             ("__partialmethod__", "1", 1),
+             ("__partialmethod__", "a partialmethod", functools.partialmethod(lambda *a: None)))
+    out = []
+    for name, shown, value in pairs:
+        out.append(("function, %s = %s" % (name, shown), _u1_carrying(_u1_f0, name, value)))
+        out.append(("bound method, %s = %s" % (name, shown),
+                    types.MethodType(_u1_carrying(_u1_m0, name, value), _U1Holder())))
+    return out
+
+
+class StateAccessV1Test(unittest.TestCase):
+    """Row U1 of F-20261128-b4pm (V1; R4d-3 ruling: "the same TypeError on both interpreters"): a ``Policy.state_access``
+    that carries ``__wrapped__``, ``__signature__``, ``_partialmethod`` or ``__partialmethod__`` is refused on 3.9 and
+    3.13 alike, with the error written by hand; the same two shapes without the attribute stay accepted."""
+
+    def test_state_access_signature_sources_refused(self):  # U1, V1
+        members = _u1_members()
+        self.assertEqual(len(members), 20)
+        for label, bad in members:
+            with self.subTest(case=label):
+                with self.assertRaises(TypeError) as cm:
+                    pol(state_access=bad)
+                self.assertEqual(str(cm.exception), _U1_ERR)
+
+    def test_state_access_plain_shapes_accepted(self):  # U1-a: the two shapes of U1 without the attribute
+        for label, ok in (("function", _u1_f0), ("bound method", types.MethodType(_u1_m0, _U1Holder()))):
+            with self.subTest(ok=label):
+                self.assertIs(pol(state_access=ok).state_access, ok)
+# Task 3b.2 fix round 4 (review 4: R4-2 to R4-5)
+# Library rows F4-1, F4-2 and V1 of the round's input-domain table, through bashpolicy's public functions; the expected
+# values are hand-written from the rows and the controller's decisions Q2 and Q3 (owner answer Q-HK5-2 (a): a seeded
+# generated-input test over the whole class, seed GEN_SEED, counts asserted, plus hand-written anchors).
+F4_SUBS = O_WORDS + ("status", "log", "diff", "show", "stash", "describe")
+F4_ARGS = ((), ("--hard",), ("-D", "x"), ("-b", "y"), ("-c", "z"), ("-m", "m"), ("--list",), ("-n",))
+F4_I_FORMS = ("-i", "-i -i")
+F4_VALUES = ("1", "", "C", "/x", "a:b", "9" * 4301)
+F4_OTHER_OPERANDS = ("PATH", "GIT_EXEC_PATH", "LD_PRELOAD", "FOO")   # the ASCII operands of G3C_OPERANDS off the allow-list
+F4_OPERAND_LINE = "FAIL hook.bash.not-git: env operand %s is refused; " + O_WAY
+
+
+def f4_env_text(name, value, form, sub, args):
+    return " ".join(["env", "%s=%s" % (name, value)] + ([form] if form else []) + ["git", sub] + list(args))
+
+
+class EnvOperandThenOptionGeneratedTest(unittest.TestCase):
+    """F4-1 (R4-2, F-20261128-safn; controller decision Q2, logged): ``env NAME=V -i git <sub>`` with NAME one of the 8
+    allowed names is judged as git (env(1) would run ``-i`` as the program, so git never runs; the code reads ``-i`` as
+    an option): ``env_refused`` false, no not-git line, the subcommand and its words read, and the lines and the write
+    verdict the same text without ``-i`` gets (a write fails closed). The operands off the allow-list stay refused by
+    the operand check, with ``-i`` after them or not."""
+
+    def check(self, name, value, form, sub, args, bad, why):
+        text, text0 = f4_env_text(name, value, form, sub, args), f4_env_text(name, value, None, sub, args)
+        scan, scan0 = shellscan.scan(text), shellscan.scan(text0)
+        if not (scan.plain and scan0.plain):
+            bad.append("%s: not plain %r" % (why, text))
+            return
+        call, call0 = bp.git_call(scan, {}), bp.git_call(scan0, {})
+        want_ids = (["hook.bash.target"] if name in O_TARGET_NAMES else ["hook.bash.index"] if name == "GIT_INDEX_FILE"
+                    else [])
+        got = (call.env_refused, ids(call.lines), call.sub, call.args, bp.is_git_write(call.sub, call.args))
+        want = (False, want_ids, sub, list(args), bp.is_git_write(sub, list(args)))
+        if got != want or (call.lines, call.sub, call.args, call.env_refused) != (call0.lines, call0.sub, call0.args,
+                                                                                  call0.env_refused):
+            bad.append("%s text=%r want=%r got=%r without -i=%r" % (why, text[:80], want, got, (call0.lines, call0.sub)))
+
+    def test_exhaustive_names_x_subcommands(self):
+        bad, n = [], 0
+        for name, form, sub, args in itertools.product(O_ALLOW, F4_I_FORMS, F4_SUBS, F4_ARGS):
+            self.check(name, "1", form, sub, args, bad, "exhaustive")
+            n += 1
+        self.assertEqual((len(O_ALLOW), len(F4_SUBS), n), (8, 23, 8 * 2 * 23 * 8))
+        gen_fail(self, "F4-1 exhaustive", GEN_SEED, bad, n)
+
+    def test_seeded(self):
+        rng = random.Random(GEN_SEED)
+        bad = []
+        for i in range(3000):
+            self.check(rng.choice(O_ALLOW), rng.choice(F4_VALUES), rng.choice(F4_I_FORMS), rng.choice(F4_SUBS),
+                       rng.choice(F4_ARGS), bad, "seed=%d case %d" % (GEN_SEED, i))
+        gen_fail(self, "F4-1 seeded", GEN_SEED, bad, 3000)
+
+    def test_anchors(self):   # hand-written: the subcommand read and the write verdict, the reproducer's texts
+        for text, sub, write, lines in (("env LANG=C -i git status", "status", False, []),
+                                        ("env TZ=1 -i git reset --hard", "reset", True, []),
+                                        ("env LANG=C -i -i git status", "status", False, []),
+                                        ("env LC_ALL=C -i git branch -D x", "branch", True, []),
+                                        ("env LC_ALL=C -i git branch --list", "branch", False, []),
+                                        ("env GIT_DIR=x -i git reset --hard", "reset", True, ["hook.bash.target"]),
+                                        ("env GIT_INDEX_FILE=x -i git commit -m m", "commit", True, ["hook.bash.index"])):
+            with self.subTest(text=text):
+                call = bp.git_call(shellscan.scan(text), {})
+                self.assertEqual((call.env_refused, ids(call.lines), call.sub, bp.is_git_write(call.sub, call.args)),
+                                 (False, lines, sub, write))
+                self.assertEqual(bp.write_text_refusals(text, {}, "session"), [])   # one plain git command: not RULE-A's
+
+    def test_operands_off_the_list_stay_refused(self):
+        n = 0
+        for name, form, (sub, args) in itertools.product(F4_OTHER_OPERANDS, (None,) + F4_I_FORMS,
+                                                         (("reset", ("--hard",)), ("status", ()), ("commit", ("-m", "m")))):
+            text = f4_env_text(name, "1", form, sub, args)
+            with self.subTest(text=text):
+                call = bp.git_call(shellscan.scan(text), {})
+                self.assertEqual((call.env_refused, call.lines, call.sub), (True, [F4_OPERAND_LINE % name], None))
+            n += 1
+        for form, (sub, want) in itertools.product((None,) + F4_I_FORMS, (("reset --hard", [O_WLINE % "character"]),
+                                                                          ("status", []))):
+            text = f4_env_text("É", "1", form, sub, ())   # the non-ASCII operand: the scanner refuses the text
+            with self.subTest(text=text):
+                self.assertFalse(shellscan.scan(text).plain)
+                self.assertEqual(bp.write_text_refusals(text, {}, "session"), want)
+            n += 1
+        self.assertEqual(n, 4 * 3 * 3 + 3 * 2)
+
+
+# F4-2 (R4-3, F-20261128-kk36). Controller decision Q3 (logged): an alias name holding a character outside the token class
+# ([0-9A-Za-z_-]) is matched as a bounded substring (shellscan.token_in(view, name, True): no token character on either
+# side), so more texts are refused (fail closed); a token character beside the name breaks the match.
+F4_NAMES = ("a.b", "a/b", "a=b", "A.B", "é", "Ꟁ", "a:b")
+F4_BOUNDED = ("git @; ls", "echo git @", "ls; git @", "git @.c; ls")
+F4_TOKEN_NEIGHBOURS = ("git x@; ls", "git @x; ls")
+F4_ALIAS_VALUES = ("log", "status", "reset --hard", "tag", "branch --list", "")
+F4_PARTS = "abdqz0_"   # no letter of git, ls, x or of a write word's spelling can form one
+F4_SEPS = (".", "/", "=", ":")
+F4_NON_ASCII = ("é", "É", "Ꟁ", "K", "١")
+
+
+def f4_name(rng):
+    def part():
+        return "".join(rng.choice(F4_PARTS) for _ in range(rng.randint(1, 3)))
+    if rng.random() < 0.5:
+        return part() + rng.choice(F4_SEPS) + part() + ("" if rng.random() < 0.5 else rng.choice(F4_SEPS) + part())
+    base = part()
+    k = rng.randint(0, len(base))
+    return base[:k] + rng.choice(F4_NON_ASCII) + base[k:]
+
+
+class G2NonTokenAliasNameGeneratedTest(unittest.TestCase):
+    """F4-2: G2's alias-name dimension extended to names with a non-token character (the listed names, and 3000 seeded
+    names holding ``.``, ``/``, ``=``, ``:`` or a non-ASCII character). The bounded forms get RULE-A's compound line
+    (the scanner's reason; for an ASCII name the same lines as the text with a token name in its place), the forms with
+    a token character beside the name get none."""
+
+    def check(self, name, key_name, tpl, value, key, bad, why):
+        text = tpl.replace("@", name)
+        got = bp.write_text_refusals(text, {key_name: value}, key)
+        want = [O_WLINE % o_reason(text)] if tpl in F4_BOUNDED else []
+        if got != want:
+            bad.append("%s name=%r key=%r text=%r want=%r got=%r" % (why, name, key_name, text, want, got))
+        elif name.isascii() and got != bp.write_text_refusals(tpl.replace("@", "zq"), {"zq": value}, key):
+            bad.append("%s name=%r differs from the token name zq" % (why, name))
+
+    def test_listed_names(self):
+        bad, n = [], 0
+        for name, tpl, value in itertools.product(F4_NAMES, F4_BOUNDED + F4_TOKEN_NEIGHBOURS, F4_ALIAS_VALUES):
+            for spelled in (name, name.swapcase()) if name.isascii() else (name,):   # ASCII fold: A.B matches a.b
+                self.check(spelled, name, tpl, value, ("session", "a1")[n % 2], bad, "listed")
+                n += 1
+        self.assertEqual(n, (5 * 2 + 2) * 6 * 6)
+        gen_fail(self, "F4-2 listed", GEN_SEED, bad, n)
+
+    def test_seeded_names(self):
+        rng = random.Random(GEN_SEED)
+        bad, kinds = [], set()
+        for i in range(3000):
+            name = f4_name(rng)
+            self.assertTrue(any(ch in name for ch in F4_SEPS) or not name.isascii(), name)
+            kinds.add("ascii" if name.isascii() else "non-ASCII")
+            self.check(name, name, rng.choice(F4_BOUNDED + F4_TOKEN_NEIGHBOURS), rng.choice(F4_ALIAS_VALUES),
+                       rng.choice(("session", "a1")), bad, "seed=%d case %d" % (GEN_SEED, i))
+        self.assertEqual(kinds, {"ascii", "non-ASCII"})
+        gen_fail(self, "F4-2 seeded", GEN_SEED, bad, 3000)
+
+    def test_anchors(self):   # hand-written lines, the reproducer's texts
+        for name, text, reason in (("a.b", "git a.b; ls", "operator ;"), ("a.b", "git a.b.c; ls", "operator ;"),
+                                   ("a.b", "echo git a.b", O_NOT_GIT), ("a/b", "ls; git a/b", "operator ;"),
+                                   ("A.B", "git a.b; ls", "operator ;"), ("é", "git é; ls", "character"),
+                                   ("é", "ls; git é", "operator ;"), ("Ꟁ", "echo git Ꟁ", "character"),
+                                   ("a.b", "git xa.b; ls", None), ("a.b", "git a.bx; ls", None),
+                                   ("Ꟁ", "git xꟀ; ls", None)):
+            with self.subTest(name=name, text=text):
+                self.assertEqual(bp.write_text_refusals(text, {name: "log"}, "session"),
+                                 [O_WLINE % reason] if reason else [])
+                self.assertEqual(bp.write_text_refusals(text, {}, "session"), [])   # no indicator without the alias
+
+
+class FixRound4InterpreterRowsTest(unittest.TestCase):
+    """Row V1 of fix round 4 (both interpreters through the runner): 4300 and 4301 digits as an env value and as an alias
+    name (int() is limited at 4300 digits from 3.11); U+A7C0 as an alias name (unassigned in Unicode 13, Lu from 14) is
+    in F4-2's lists; BaseExceptionGroup (absent on 3.9): no file this round's rows reach names it."""
+
+    def test_digits_as_an_env_value(self):
+        for n in (4300, 4301):
+            d = "9" * n
+            call = bp.git_call(shellscan.scan("env LANG=%s -i git reset --hard" % d), {})
+            self.assertEqual((call.env_refused, call.lines, call.sub, call.args), (False, [], "reset", ["--hard"]))
+            self.assertEqual(bp.write_text_refusals("env LANG=%s git reset --hard; ls" % d, {}, "session"),
+                             [O_WLINE % "operator ;"])
+
+    def test_digits_as_an_alias_name(self):
+        for n in (4300, 4301):
+            d = "9" * n
+            self.assertEqual(bp.write_text_refusals("git %s; ls" % d, {d: "log"}, "session"), [O_WLINE % "operator ;"])
+            self.assertEqual(bp.write_text_refusals("git %sx; ls" % d, {d: "log"}, "session"), [])
+            self.assertEqual(bp.write_text_refusals("git %s; ls" % d, {}, "session"), [])
+            self.assertEqual(bp.git_call(shellscan.scan("git " + d), {d: "reset --hard"}).sub, "reset")
+
+    def test_code_point_as_an_alias_name(self):
+        cp = "Ꟁ"
+        for text, want in (("git %s; ls" % cp, [O_WLINE % "character"]), ("git %sx; ls" % cp, []),
+                           ("ls | git %s" % cp, [O_WLINE % "operator |"])):
+            with self.subTest(text=text):
+                self.assertEqual(bp.write_text_refusals(text, {cp: "log"}, "session"), want)
+
+    def test_base_exception_group(self):
+        import builtins
+        self.assertEqual(hasattr(builtins, "BaseExceptionGroup"), sys.version_info >= (3, 11))
+        for path in ("gates/lib/bashpolicy.py", "gates/hooks/pre_bash.py", "gates/lib/gitinfo.py", "gates/lib/shellscan.py"):
+            with open(os.path.join(SRC, path), encoding="utf-8") as fh:
+                self.assertNotIn("ExceptionGroup", fh.read(), path)
+
+
+# Task 3b.2 fix round 5 (review 5 half f4: R5f-1 to R5f-3)
+# Library row F5-1 of the round's input-domain table (R5f-1, F-20261128-yim3; controller decision Q2 of round 4 stands):
+# F4-1's generator extended with the operand count (1, 2, 3) and the position of `-i` (before, between each pair of, and
+# after the operands; one and two `-i`), exhaustive over the 8 allowed names x `git status` / `git reset --hard`, a seeded
+# part over the values (seed GEN_SEED), the refused later operands, `-u A` and `--` after an operand, and the reviewer's
+# reproducer texts as anchors. Expected values hand-written from the row and the existing line texts.
+F5_SUBS = (("status", (), False), ("reset", ("--hard",), True))   # (sub, args, write verdict)
+F5_TARGET_LINE = "FAIL hook.bash.target: %s is refused; " + O_WAY
+F5_INDEX_LINE = "FAIL hook.bash.index: GIT_INDEX_FILE is refused for a commit; " + O_WAY
+F5_OPTION_LINE = "FAIL hook.bash.not-git: env option %s is refused; " + O_WAY
+F5_CODE_POINTS = ("É", "Ꟁ")   # U+A7C0: its category differs between 3.9 (unassigned) and 3.13 (Lu)
+
+
+def f5_placements(k):
+    """The `-i` placements over ``k`` operands: slot j (0..k) is before operand j + 1, slot k after the last operand; one
+    `-i` in each slot, and two `-i` in each pair of slots (the same slot twice is `-i -i`)."""
+    slots = range(k + 1)
+    return [(j,) for j in slots] + list(itertools.combinations_with_replacement(slots, 2))
+
+
+def f5_text(operands, placement, sub, args):
+    words = ["env"]
+    for j in range(len(operands) + 1):
+        words += ["-i"] * placement.count(j)
+        if j < len(operands):
+            words.append(operands[j])
+    return " ".join(words + ["git", sub] + list(args))
+
+
+def f5_lines(names):   # row F5-1: each GIT_* operand adds its target or index line, in operand order
+    return [F5_INDEX_LINE if n == "GIT_INDEX_FILE" else F5_TARGET_LINE % n for n in names
+            if n == "GIT_INDEX_FILE" or n in O_TARGET_NAMES]
+
+
+def f5_later(k):   # `-i` right before the last operand, or (k = 2) also before the second allowed one
+    return ((k,), (k - 1,)) if k == 2 else ((k,),)
+
+
+class EnvOperandsThenOptionGeneratedTest(unittest.TestCase):
+    """F5-1 (R5f-1): ``env`` with 1 to 3 allowed operands and `-i` at any position is judged as git: ``env_refused``
+    false, the subcommand and its words read as without `env`, the GIT_* operands' lines, and the same reading at every
+    `-i` position (the text with no `-i` included). A refused later operand, `-u A` or `--` after an operand: refused."""
+
+    def check(self, names, values, placement, sub, args, write, bad, why):
+        operands = ["%s=%s" % nv for nv in zip(names, values)]
+        text, text0 = f5_text(operands, placement, sub, args), f5_text(operands, (), sub, args)
+        scan, scan0 = shellscan.scan(text), shellscan.scan(text0)
+        if not (scan.plain and scan0.plain):
+            bad.append("%s: not plain %r" % (why, text[:80]))
+            return
+        call, call0 = bp.git_call(scan, {}), bp.git_call(scan0, {})
+        want = (False, f5_lines(names), sub, list(args), write)
+        got = (call.env_refused, call.lines, call.sub, call.args, bp.is_git_write(call.sub, call.args))
+        got0 = (call0.env_refused, call0.lines, call0.sub, call0.args, bp.is_git_write(call0.sub, call0.args))
+        if (got, got0) != (want, want):
+            bad.append("%s text=%r want=%r got=%r without -i=%r" % (why, text[:80], want, got, got0))
+
+    def test_exhaustive_counts_positions_names(self):
+        bad, n, shapes = [], 0, set()
+        for k in (1, 2, 3):
+            for names in itertools.product(O_ALLOW, repeat=k):
+                for placement in f5_placements(k):
+                    for sub, args, write in F5_SUBS:
+                        self.check(names, ("1",) * k, placement, sub, args, write, bad, "exhaustive k=%d %r" % (k, placement))
+                        shapes.add((k, placement))
+                        n += 1
+        self.assertEqual(n, 2 * (8 * 5 + 64 * 9 + 512 * 14))   # 15568: placements 5, 9, 14 for k = 1, 2, 3
+        self.assertEqual(len(shapes), 5 + 9 + 14)
+        sys.stderr.write("F5-1 exhaustive: %d cases\n" % n)
+        gen_fail(self, "F5-1 exhaustive", GEN_SEED, bad, n)
+
+    def test_seeded_values(self):
+        rng = random.Random(GEN_SEED)
+        bad, ks = [], set()
+        for i in range(3000):
+            k = rng.randint(1, 3)
+            names = tuple(rng.choice(O_ALLOW) for _ in range(k))
+            values = tuple(rng.choice(F4_VALUES) for _ in range(k))
+            sub, args, write = rng.choice(F5_SUBS)
+            ks.add(k)
+            self.check(names, values, rng.choice(f5_placements(k)), sub, args, write, bad, "seed=%d case %d" % (GEN_SEED, i))
+        self.assertEqual(ks, {1, 2, 3})
+        gen_fail(self, "F5-1 seeded", GEN_SEED, bad, 3000)
+
+    def test_refused_later_operand(self):   # PATH, GIT_EXEC_PATH, LD_PRELOAD, FOO as the second or third operand after -i
+        bad, n = [], 0
+        for k in (1, 2):
+            for names in itertools.product(O_ALLOW, repeat=k):
+                for other in F4_OTHER_OPERANDS:
+                    operands = ["%s=1" % m for m in names] + ["%s=1" % other]
+                    for placement in f5_later(k):
+                        for sub, args, _write in F5_SUBS:
+                            text = f5_text(operands, placement, sub, args)
+                            call = bp.git_call(shellscan.scan(text), {})
+                            want = (True, None, [F4_OPERAND_LINE % other] + f5_lines(names))
+                            if (call.env_refused, call.sub, call.lines) != want:
+                                bad.append("text=%r want=%r got=%r" % (text, want, (call.env_refused, call.sub, call.lines)))
+                            n += 1
+        self.assertEqual(n, (8 * 4 * 1 + 64 * 4 * 2) * 2)
+        gen_fail(self, "F5-1 refused later operand", GEN_SEED, bad, n)
+
+    def test_option_after_an_operand(self):   # `-u A` and `--` after one or two operands, with or without -i before it
+        bad, n = [], 0
+        for k in (1, 2):
+            for names in itertools.product(O_ALLOW, repeat=k):
+                for opt, word in (("-u A", "-u"), ("--", "--")):
+                    for i_form in ("", "-i "):
+                        for sub, args, _write in F5_SUBS:
+                            text = "env %s %s%s git %s" % (" ".join("%s=1" % m for m in names), i_form, opt,
+                                                           " ".join((sub,) + args))
+                            call = bp.git_call(shellscan.scan(text), {})
+                            want = (True, None, [F5_OPTION_LINE % word] + f5_lines(names))
+                            if (call.env_refused, call.sub, call.lines) != want:
+                                bad.append("text=%r want=%r got=%r" % (text, want, (call.env_refused, call.sub, call.lines)))
+                            n += 1
+        self.assertEqual(n, (8 + 64) * 2 * 2 * 2)
+        gen_fail(self, "F5-1 option after an operand", GEN_SEED, bad, n)
+
+    def test_non_ascii_later_operand(self):   # row V1: the scanner refuses the text (reason "character"), RULE-A's line
+        bad, n = [], 0
+        for cp in F5_CODE_POINTS:
+            for k in (1, 2):
+                for names in itertools.product(O_ALLOW, repeat=k):
+                    operands = ["%s=1" % m for m in names] + ["%s=1" % cp]
+                    for placement in f5_later(k):
+                        for sub, args, write in F5_SUBS:
+                            text = f5_text(operands, placement, sub, args)
+                            scan = shellscan.scan(text)
+                            want = (False, "character", [O_WLINE % "character"] if write else [])
+                            got = (scan.plain, scan.reason, bp.write_text_refusals(text, {}, "session"))
+                            if got != want:
+                                bad.append("text=%r want=%r got=%r" % (text, want, got))
+                            n += 1
+        self.assertEqual(n, 2 * (8 + 64 * 2) * 2)
+        gen_fail(self, "F5-1 non-ASCII later operand", GEN_SEED, bad, n)
+
+    def test_anchors(self):   # hand-written: the reviewer's reproducer texts (review 5 half f4, R5f-1) and row V1's values
+        d300, d301 = "9" * 4300, "9" * 4301
+        for text, want in (
+                ("env LANG=C TZ=1 -i git status", (False, [], "status", [])),
+                ("env LANG=C TZ=1 -i git reset --hard", (False, [], "reset", ["--hard"])),
+                ("env -i LANG=C -i git reset --hard", (False, [], "reset", ["--hard"])),
+                ("env LANG=C -i TZ=1 -i git reset", (False, [], "reset", [])),
+                ("env GIT_DIR=x LANG=C -i git status", (False, [F5_TARGET_LINE % "GIT_DIR"], "status", [])),
+                ("env LANG=C -i GIT_DIR=x git reset --hard", (False, [F5_TARGET_LINE % "GIT_DIR"], "reset", ["--hard"])),
+                ("env LANG=C -i FOO=1 git status", (True, [F4_OPERAND_LINE % "FOO"], None, [])),
+                ("env LANG=C -i -u A git status", (True, [F5_OPTION_LINE % "-u"], None, [])),
+                ("env LANG=C -- git status", (True, [F5_OPTION_LINE % "--"], None, [])),
+                ("env LANG=C -i TZ=%s git reset --hard" % d300, (False, [], "reset", ["--hard"])),
+                ("env LANG=C -i TZ=%s git reset --hard" % d301, (False, [], "reset", ["--hard"])),
+                ("env GIT_INDEX_FILE=%s TZ=1 -i GIT_WORK_TREE=x git status" % d301,
+                 (False, [F5_INDEX_LINE, F5_TARGET_LINE % "GIT_WORK_TREE"], "status", [])),
+                ("env GIT_DIR=x -i LD_PRELOAD=%s git reset --hard" % d301,
+                 (True, [F4_OPERAND_LINE % "LD_PRELOAD", F5_TARGET_LINE % "GIT_DIR"], None, []))):
+            with self.subTest(text=text[:60]):
+                call = bp.git_call(shellscan.scan(text), {})
+                self.assertEqual((call.env_refused, call.lines, call.sub, call.args), want)
+        for text, want in (("env LANG=C -i Ꟁ=1 git reset --hard", [O_WLINE % "character"]),
+                           ("env LANG=C TZ=1 -i Ꟁ=1 git status", [])):
+            with self.subTest(text=text):
+                self.assertFalse(shellscan.scan(text).plain)
+                self.assertEqual(bp.write_text_refusals(text, {}, "session"), want)
+# Task 3b.2 R4-1 (Q-HK6-1 (a)): nested shell -c operands
+# F-20261128-pqc4. Owner answer Q-HK6-1 (a): "RULE-A judges each `-c` operand recursively, so a git write inside it is
+# refused as in plain text; nothing allowed today becomes allowed." Controller decisions D1-D6 and N7 (hooks stream
+# controller 9). Expected lines are written by hand from the input-domain table rows N1-N10 and the draft's section 0 line;
+# G6 also compares each case with the G-ORACLE (``o_rule_a``, whose D1 reading is ``o_operands``).
+R41_SEED = 20261128
+R41_ALIASES = {"zz": "log"}
+R41_W = RA_LINE % RA_NOT_GIT
+# N1: the program words before the option (26 members)
+R41_PROGRAMS = ("bash", "sh", "zsh", "dash", "ksh", "mksh", "ash", "fish", "csh", "tcsh", "busybox sh", "/bin/bash",
+                "/usr/bin/sh", "env bash", "env A=1 bash", "exec bash", "command bash", "nohup bash", "xargs bash",
+                "sudo bash", '"$SHELL"', "su", "script", "flock F", "python3", "git")
+R41_OPTIONS = ("-c", "-ec", "-xc", "-lc", "-ce", "-ic", "-x -c", "-o pipefail -c", "-c -e", "-- -c")   # N2, identified
+R41_C_TOKEN = ("-c", "-x -c", "-o pipefail -c", "-c -e", "-- -c")   # the N2 forms holding a whole `-c` token (ruling N1)
+R41_LONG = "--command"   # N2: a long option is not identified
+R41_WORDS = RA_INDICATORS   # N3: the 13 GIT_WRITES, branch, checkout, switch, fetch, the alias name zz
+R41_SPLITS = (None, '""', "''", "\\")   # N3: unsplit, and the three split forms
+R41_QUOTES = ("single", "double", "ansi", "unquoted", "args")   # N4
+R41_OUTER = ("", "; ls")   # the outer text plain, or not plain (operator ;)
+R41_NEG = ("git status", "git log", "ls", 'echo p""ush', "echo git")   # N6: nested texts with no git write
+R41_REASON = {"exec bash": "reserved word", "command bash": "reserved word", '"$SHELL"': "command word"}
+R41_UNQUOTED = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-./=")
+
+
+def r41_split(word, split, k):   # N3: the split form at inner position k (1 .. len - 1)
+    return word if split is None else word[:k] + split + word[k:]
+
+
+def r41_render(text, quote):
+    """N4: one outer word whose quote removal is exactly ``text`` (``ansi`` gives ``$`` + text: the scanner keeps the
+    ``$``, the real shell drops it; used only for a text with no quote or backslash)."""
+    if quote in ("single", "args"):
+        out = "'%s'" % text.replace("'", "'\\''")
+        return out + " arg0 x" if quote == "args" else out
+    if quote == "double":
+        return '"%s"' % "".join("\\" + ch if ch in '\\"$`' else ch for ch in text)
+    if quote == "ansi":
+        return "$'%s'" % text
+    return "".join(ch if ch in R41_UNQUOTED else "\\" + ch for ch in text)
+
+
+def r41_nest(text, depth):   # N5: ``text`` at depth ``depth`` (each level one `bash -c '...'`)
+    for _ in range(depth):
+        text = "bash -c " + r41_render(text, "single")
+    return text
+
+
+def r41_want(prog, opt, word, quote, outer, positive):
+    """The expected lines by construction (rows N1-N6, draft section 0): a positive nested text (a git token and an
+    INDICATOR after the split) under an identified option is refused with the RULE-A line of the outer text; a commit
+    keeps its own line (N7, ``[]`` here); one plain git command is not RULE-A's (section 0 "Unchanged")."""
+    if not positive or opt == R41_LONG or word == "commit":
+        return []
+    reason = R41_REASON.get(prog) or ("expansion" if quote == "ansi" else None) or ("operator ;" if outer else None)
+    if reason is None and prog == "git":
+        return []
+    c_line = [RA_C_LINE] if prog == "git" and opt in R41_C_TOKEN else []
+    return c_line + [RA_LINE % (reason or RA_NOT_GIT)]
+
+
+def r41_case(rng):
+    prog, opt, outer = rng.choice(R41_PROGRAMS), rng.choice(R41_OPTIONS + (R41_LONG,)), rng.choice(R41_OUTER)
+    quote, split = rng.choice(R41_QUOTES), rng.choice(R41_SPLITS)
+    if opt == R41_LONG and prog == "git":
+        prog = "bash"   # `git --command` with an unsplit indicator is refused by the outer views today (no nested case)
+    if opt == R41_LONG and split is None:
+        split = '""'   # an unsplit text under `--command` is refused by the outer views today: not the long-option case
+    if rng.random() < 0.25:   # the N6 negative half
+        nested, word, positive = rng.choice(R41_NEG), None, False
+    else:
+        word, part = rng.choice(R41_WORDS), rng.choice(("git", "indicator"))
+        k = rng.randrange(1, len(word if part == "indicator" else "git"))
+        g = r41_split("git", split, k) if part == "git" else "git"
+        nested, positive = g + " " + (r41_split(word, split, k) if part == "indicator" else word), True
+    if quote == "ansi" and any(ch in nested for ch in "'\\"):
+        quote = "single"   # N4 `$'...'` holds no quote or backslash here (the ANSI-C escapes: Unrelated findings)
+    text = "%s %s %s%s" % (prog, opt, r41_render(nested, quote), outer)
+    return (prog, opt, nested, quote, outer), text, r41_want(prog, opt, word, quote, outer, positive)
+
+
+class R41NestedOperandTest(unittest.TestCase):
+    """R4-1, L tier (``write_text_refusals`` and ``effective_words``): rows N1-N10, V1. G6: seed 20261128."""
+
+    def check(self, text, want, aliases=R41_ALIASES):
+        for key in ("session", "a1"):   # every actor: RULE-A does not read the caller
+            with self.subTest(text=text, key=key):
+                self.assertEqual(bp.write_text_refusals(text, dict(aliases), key), want)
+
+    def test_N3_record_anchors(self):   # F-20261128-pqc4's four reproducers
+        for text in ("bash -c 'git p\"\"ush'", "bash -c 'gi\"\"t push'", 'sh -c "git p\\ush"', "bash -c 'g\\it reset --hard'"):
+            self.check(text, [R41_W])
+
+    def test_N1_every_program_word(self):   # one anchor per member, `-c`, the split push; plain and not plain
+        for prog in R41_PROGRAMS:
+            for outer in R41_OUTER:
+                text = "%s -c 'git p\"\"ush'%s" % (prog, outer)
+                self.check(text, r41_want(prog, "-c", "push", "single", outer, True))
+        self.check("git -c 'git p\"\"ush'", [])   # one plain git command: judged as today (its -c line is the hook's)
+
+    def test_N2_every_option_form(self):
+        for opt in R41_OPTIONS:
+            self.check("bash %s 'git p\"\"ush'" % opt, [R41_W])
+            self.check("git %s 'git p\"\"ush'; ls" % opt,
+                       ([RA_C_LINE] if opt in R41_C_TOKEN else []) + [RA_LINE % "operator ;"])
+        self.check("bash --command 'git p\"\"ush'", [])   # not identified: today's verdict
+        self.check("bash -c -o pipefail 'git p\"\"ush'", [R41_W])   # every word after the option (D1 reading, logged)
+
+    def test_N3_every_indicator_split_and_position(self):   # exhaustive over N3 (the git token and each indicator)
+        n = 0
+        for word in R41_WORDS:
+            for split in R41_SPLITS[1:]:
+                for k in range(1, len(word)):
+                    want = [] if word == "commit" else [R41_W]
+                    self.check("bash -c %s" % r41_render("git " + r41_split(word, split, k), "single"), want)
+                    n += 1
+        for split in R41_SPLITS[1:]:
+            for k in (1, 2):
+                for word in ("push", "zz", "reset --hard", "commit -m m"):
+                    want = [] if word.startswith("commit") else [R41_W]
+                    self.check("bash -c %s" % r41_render(r41_split("git", split, k) + " " + word, "single"), want)
+                    n += 1
+        self.assertEqual(n, 3 * sum(len(w) - 1 for w in R41_WORDS) + 3 * 2 * 4)
+
+    def test_N4_every_quoting(self):
+        for quote in R41_QUOTES:
+            for split in ('""',) + (("''", "\\") if quote != "ansi" else ()):
+                text = "bash -c " + r41_render("git " + r41_split("push", split, 1), quote)
+                self.check(text, [RA_LINE % ("expansion" if quote == "ansi" else RA_NOT_GIT)])
+        self.check("bash -c $'git p\"\"ush'", [RA_LINE % "expansion"])
+
+    def test_N5_depths(self):
+        for depth in (1, 2, 3, 4):
+            self.check(r41_nest('git p""ush', depth), [R41_W])
+            self.check(r41_nest('gi""t reset --hard', depth), [R41_W])
+            self.check(r41_nest("ls", depth), [])   # no further nested text: no refusal
+            self.check(r41_nest("git status", depth), [])
+        for inner in ('git p""ush', "ls", "true"):   # D2: a depth-4 text that holds one more is refused, git or not
+            self.check(r41_nest(inner, 5), [R41_W])
+        self.check(r41_nest("ls", 4) + "; ls", [])
+        self.check(r41_nest("ls", 5) + "; ls", [RA_LINE % "operator ;"])
+
+    def test_N6_negatives(self):   # today's verdict ([] here; the hook tier checks exit 0)
+        for nested in R41_NEG:
+            for prog in ("bash", "sh", "zsh"):
+                self.check("%s -c %s" % (prog, r41_render(nested, "single")), [])
+        for text in ("bash script.sh", "wc -c f", "python3 -c x", "bash -c 'git status'; echo 'git p\"\"ush'"):
+            self.check(text, [])
+
+    def test_N7_commit_family(self):   # the lines the unsplit nested commit gets today: [] here, {commit} for the hook
+        for text in ("bash -c 'git co\"\"mmit -m m'", "bash -c 'gi\"\"t commit -m m'", "bash -c 'git commit -m m'",
+                     "bash -c 'git co\"\"mmit -m m'; ls", "bash -c 'gi\"\"t commit -m m'; ls"):
+            self.check(text, [])
+            self.assertEqual(bp.effective_words(text, {}), {"commit"}, text)
+        self.assertEqual(bp.effective_words(r41_nest('git co""mmit', 4), {}), {"commit"})
+        self.assertEqual(bp.effective_words(r41_nest('git co""mmit', 5), {}), set())   # past the bound: RULE-A refuses
+        self.check(r41_nest('git co""mmit', 5), [R41_W])
+        self.assertEqual(bp.effective_words("bash -c 'git p\"\"ush'", {}), {"push"})
+        self.assertEqual(bp.effective_words("bash -c 'git zz'", {"zz": 'co""mmit'}), {"commit"})
+
+    def test_N10_other_text_taking_forms(self):
+        self.check("eval 'git p\"\"ush'", [R41_W])
+        self.check("eval git 'p\"\"ush'", [R41_W])   # eval joins its words: `git p""ush`
+        self.check('eval git p""ush', [RA_LINE % "quoting"])   # refused today: kept
+        self.check("env -S 'git p\"\"ush'", [R41_W])
+        self.check("env -S'git p\"\"ush'", [RA_LINE % "quoting"])   # `-S'g`: the scanner's reason for the outer text
+        for text in ("env -iS 'git p\"\"ush'", "env --split-string='git p\"\"ush'",
+                     "env --split-string 'git p\"\"ush'", "env --split 'git p\"\"ush'"):
+            self.check(text, [R41_W])
+        self.check("env --chdir 'git p\"\"ush'", [])   # another long option: not identified
+
+    def test_boundaries(self):   # D1: one simple command at a time; a redirection does not end the command
+        self.check("bash -c > f 'git p\"\"ush'", [RA_LINE % "redirection"])
+        self.check("ls; bash -c 'git p\"\"ush'", [RA_LINE % "operator ;"])
+        self.check("bash -c x; echo 'git p\"\"ush'", [])
+        self.check("bash -c 'git p\"\"ush' | cat", [RA_LINE % "operator |"])
+        for sep in (";", ";;", "&&", "||", "|", "|&", "&", "(", ")", "\n"):   # every operator that ends a command
+            self.check("bash -c x %s echo 'git p\"\"ush'" % sep, [])
+        self.check("bash -- 'git p\"\"ush'", [])   # `--` alone names no option (a script file)
+        self.check("bash -x 'git p\"\"ush'", [])
+        self.check("echo 'git p\"\"ush'", [])   # no option and no eval: nothing nested
+        self.assertEqual(bp.effective_words("bash -c 'GIT co\"\"mmit'", {}), {"commit"})   # ASCII fold in a nested text
+
+    def test_unstated_a_and_b(self):   # accepted by controller 9: pinned as they are
+        self.check("bash -c 'gi\"\"t -c a=b push'", [R41_W])   # (a) no N1 -c line from inside the nested operand
+        self.check("git zc", [R41_W], {"zc": "!bash -c 'git co\"\"mmit -m m'"})   # (b) the RULE-A line, not R2-2's
+
+    def test_D9_ansi_c_nested_text(self):   # controller decision D9 (row N4): refused unconditionally, no decoding
+        for text in ("bash -c $'g\\\\it reset --hard'", "bash -c $'git p\\x75sh'", "eval $'git p\\x75sh'",
+                     "bash -c $'echo a\\tb'"):   # the last: over-refusal accepted by D9
+            self.check(text, [RA_LINE % "expansion"])
+        self.check("bash -c $'echo ab'", [])   # ANSI-C quoting with no backslash: judged as other text
+        self.check("echo $'a\\tb'", [])   # no nested text: not D9's
+        self.check("bash -c x $'a\\tb'", [RA_LINE % "expansion"])   # the backslash after `$'` anywhere in that text
+
+    def test_N11_shell_reading_stdin(self):   # controller decision D10: a git token in any view, with the RULE-A line
+        for text, reason in (("echo 'git p\"\"ush' | bash", "operator |"), ("printf 'git p\\x75sh' | sh", "operator |"),
+                             ("bash <<< 'git p\"\"ush'", "redirection"), ("echo 'git status' | sudo -u root /bin/bash",
+                                                                         "operator |"),
+                             ("echo 'git log' | bash -o pipefail", "operator |"), ("echo 'git log' | bash -s x", "operator |"),
+                             ("echo 'git log' | \"$SHELL\"", "operator |"), ("echo 'git log' | env A=1 zsh", "operator |"),
+                             ("echo 'git log' | bash --rcfile r", "operator |"), ("echo 'git log' | bash +O x", "operator |"),
+                             ("bash < f; git log", "redirection")):
+            self.check(text, [RA_LINE % reason])
+        for text in ("echo hi | bash", "bash script.sh", "ls | sh -c 'wc -l'", "git log | sh x.sh", "cat f | bash < g",
+                     "git log | nice bash", "echo git | bash x"):   # today's verdict
+            self.check(text, [])
+        self.check("echo 'git commit -m m' | bash", [])   # commit text keeps its own line (T:691)
+        for shell in ("bash", "sh", "zsh", "dash", "ksh", "mksh", "ash", "fish", "csh", "tcsh", "/usr/bin/fish"):
+            self.check("echo 'git log' | %s" % shell, [RA_LINE % "operator |"])
+        for wrapper in ("env", "exec", "command", "nohup", "xargs", "sudo", "busybox"):
+            self.check("echo 'git log' | %s sh" % wrapper, [RA_LINE % "operator |"])
+        for redirect in ("<", ">", ">>", "<<", "<<<", "<<-", "<>", "<&", ">&", ">|", "&>", "&>>"):
+            self.check("bash %s f; git log" % redirect, [RA_LINE % "redirection"])
+        for option in ("-o", "-O", "+o", "+O", "--rcfile", "--init-file"):
+            self.check("echo 'git log' | bash %s x" % option, [RA_LINE % "operator |"])
+        self.check("echo 'git log' | bash -e x", [])   # a script operand after an option with no value
+
+    def test_N12_watch_and_parallel(self):   # D10: their words are one nested text
+        for text in ("watch 'git p\"\"ush'", "watch -n 2 'git p\"\"ush'", "parallel ::: 'git p\"\"ush'",
+                     "parallel 'git {}' ::: 'p\"\"ush'"):
+            self.check(text, [R41_W])
+        self.check("watch 'git status'", [])
+
+    def test_D10_state_resets(self):   # D10: the per-command state starts clean at each command and at the text's start
+        for text, want in (("bash; git log", [RA_LINE % "operator ;"]), ("env; git log", []), ("bash x; git log", []),
+                           ("bash x; env; git log", []), ("bash x; bash; git log", [RA_LINE % "operator ;"]),
+                           ("ls -s; bash x; git log", []), ("ls -o; x bash; git log", []),
+                           ("sudo -u; bash; git log", [RA_LINE % "operator ;"]),
+                           ("echo 'git log' | bash -o pipefail x", []), ("echo git | sh -c", []),
+                           ("echo git | bash x -e", []), ("echo git | bash -s -e x", [RA_LINE % "operator |"]),
+                           ("echo 'git log' | bash; bash -c ls", [RA_C_LINE, RA_LINE % "operator |"]),   # N1: -c after git
+                           ("echo 'GIT log' | bash", [RA_LINE % "operator |"]),
+                           ("echo 'git log' | ${SHELL}", [RA_LINE % "operator |"]), ("echo git | $x", []),
+                           ("echo 'git log' | bash --norc", [RA_LINE % "operator |"]),
+                           ("$'a\\tb' -c ls", [RA_LINE % "expansion"]), ("echo a\\\\b; bash -c $'ls'", [])):
+            self.check(text, want)
+
+    def test_G6_seeded(self):   # rows N1-N6 over the whole class; construction and the G-ORACLE must agree with the code
+        rng = random.Random(R41_SEED)
+        bad, counts = [], {"refused": 0, "not refused": 0}
+        for _ in range(4000):
+            dims, text, want = r41_case(rng)
+            oracle = o1_lines(text, None, R41_ALIASES)
+            got = bp.write_text_refusals(text, dict(R41_ALIASES), "session")
+            counts["refused" if want else "not refused"] += 1
+            if not (got == want == oracle):
+                bad.append("seed=%d dims=%r text=%r want=%r oracle=%r got=%r" % (R41_SEED, dims, text, want, oracle, got))
+        gen_fail(self, "G6", R41_SEED, bad, 4000)
+        self.assertGreater(min(counts.values()), 500, counts)
+
+    def test_G6_N1_x_N2_exhaustive(self):
+        bad = []
+        for prog in R41_PROGRAMS:
+            for opt in R41_OPTIONS + (R41_LONG,):
+                for outer in R41_OUTER:
+                    text = "%s %s 'git re\"\"set'%s" % (prog, opt, outer)
+                    want = r41_want(prog, opt, "reset", "single", outer, True)
+                    got = bp.write_text_refusals(text, {}, "session")
+                    if not (got == want == o1_lines(text, None, {})):
+                        bad.append("text=%r want=%r got=%r" % (text, want, got))
+        gen_fail(self, "G6 N1 x N2", R41_SEED, bad, 26 * 11 * 2)
+
+    def test_N9_linear(self):   # C4-1 / D4: each nested text scanned once, 10**5 words and 10**4 nested operands
+        for text, want in (("bash -c " + "a " * 10 ** 5, []), ("bash -c " + "'gi\"\"t st' " * 10 ** 4, []),
+                           ("bash -c " + "'git p\"\"ush' " * 10 ** 4, [R41_W]), ("-c " * 10 ** 5, []),
+                           ("eval " * 10 ** 5 + "ls", [R41_W]), (("bash -c 'git status' x; " * 10 ** 4), [])):
+            got = bounded(lambda: bp.write_text_refusals(text, {"zz": "log"}, "session"), 30,
+                          "write_text_refusals is not linear in the nested operands")
+            self.assertEqual(got, want, text[:40])
+            bounded(lambda: bp.effective_words(text, {"zz": "log"}), 30, "effective_words is not linear in the operands")
+
+    def test_V1_digits_code_point_exception_group(self):   # both interpreters through the runner
+        for n in (4300, 4301):
+            self.check("bash -c 'git re\"\"set %s'" % ("9" * n), [R41_W])
+            self.check("bash -c 'git status %s'" % ("9" * n), [])
+        for text in ("bash -c 'git re\"\"setꟀ'", "bash -c 'git Ꟁre\"\"set'", "bash -c 'g\\itꟀ reset'"):
+            self.check(text, [R41_W])
+        self.check("bash -c 'git sta\"\"tusꟀ'", [])
+        with open(os.path.join(SRC, "gates/lib/bashpolicy.py"), encoding="utf-8") as fh:
+            self.assertNotIn("ExceptionGroup", fh.read())
 
 
 if __name__ == "__main__":

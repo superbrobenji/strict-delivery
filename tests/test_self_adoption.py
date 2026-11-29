@@ -39,6 +39,32 @@ CLEAN = "hookfixture-clean.txt"
 STAGED = "hookfixture-staged.txt"
 
 
+# Task CI2: a test of tests.test_run_all or tests.test_self_adoption whose source runs git or the gates on this checkout
+# (``cwd=REPO``, ``-C REPO``, ``git(REPO``, ``self.sub(``) or on a clone of it (``clone_copy``, ``gates_run_all``), or asks
+# whether it has a local main, can resolve a base branch or ``main`` of the clone; every other test of the two modules
+# builds its own fixture repository under a temporary directory and never reads the clone's refs.
+NESTED_MODULES = ("tests.test_run_all", "tests.test_self_adoption")
+NESTED_SELECT = re.compile(r"clone_copy|gates_run_all|self\.sub\(|has_local_main|cwd=REPO|\"-C\", REPO|git\(REPO")
+
+
+def nested_ids(modules=NESTED_MODULES, select=NESTED_SELECT):
+    """The test ids of ``modules`` whose method source matches ``select`` (inherited methods included), in load order."""
+    import importlib
+    ids = []
+
+    def walk(suite):
+        for item in suite:
+            if isinstance(item, unittest.TestSuite):
+                walk(item)
+            else:
+                fn = getattr(type(item), item._testMethodName)
+                if select.search(inspect.getsource(fn)):
+                    ids.append(item.id())
+    for name in modules:
+        walk(unittest.defaultTestLoader.loadTestsFromModule(importlib.import_module(name)))
+    return ids
+
+
 def read_text(path):
     with open(path, encoding="utf-8") as fh:
         return fh.read()
@@ -252,10 +278,18 @@ class CopyTest(CopyCase):
         self.assertFalse(self.has_local_main(clone))
         env = self.env()
         env[NESTED] = "1"
-        p = subprocess.run([sys.executable, "-m", "unittest", "tests.test_run_all", "tests.test_self_adoption"],
+        # CI2 (suite speed): the nested run holds the tests whose path runs git or the gates on this checkout or on a
+        # clone of it (nested_ids), not the fixture-only tests of the two modules, which never read the clone's refs
+        ids = nested_ids()
+        self.assertTrue(ids)  # an empty list would make unittest discover and run everything
+        from tests.test_nested_selection import EXPECTED  # row N1: the whole selection runs, this test included
+        self.assertEqual(sorted(ids), EXPECTED)  # (a slice would still exit 0 and "Ran" its own length)
+        p = subprocess.run([sys.executable, "-m", "unittest"] + ids,
                            cwd=clone, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                            stderr=subprocess.STDOUT)
-        self.assertEqual(p.returncode, 0, p.stdout.decode("utf-8", "replace")[-3000:])
+        text = p.stdout.decode("utf-8", "replace")
+        self.assertEqual(p.returncode, 0, text[-3000:])
+        self.assertIn("\nRan %d test%s in " % (len(ids), "" if len(ids) == 1 else "s"), text)
 
     def test_run_all_shallow_clone_fails_closed(self):  # H7
         full = self.clone_copy("full", main=True)
@@ -270,10 +304,10 @@ class CopyTest(CopyCase):
         code, out = self.gates_run_all(shallow, "--base", "origin/main")
         self.assertEqual(code, 1, out)
         lines = out.splitlines(True)
-        for gate in ("register", "decisions", "claims"):  # measured 2026-11-17: the three base gates, in this order
+        for gate in ("register", "decisions", "claims", "evidence"):  # measured 2026-11-17: the three base gates, in this order; Rq-6-3 appends evidence
             self.assertIn(SHALLOW % gate, lines)
         self.assertEqual([ln for ln in lines if ln.startswith("FAIL")],
-                         [SHALLOW % g for g in ("register", "decisions", "claims")])
+                         [SHALLOW % g for g in ("register", "decisions", "claims", "evidence")])
 
     def test_no_exception_group_in_task_files(self):  # K3: the files of this task use no exception group
         word = "Exception" + "Group"
@@ -287,8 +321,13 @@ PINS = {"actions/checkout": ("3d3c42e5aac5ba805825da76410c181273ba90b1", "v7.0.1
         "actions/setup-python": ("6d4fd22b20465ccc0f7354476588e8df7c9ca0e0", "v7.1.0")}
 BASE_EXPRESSION = ("github.event_name == 'pull_request' && github.base_ref || "
                    "github.event.repository.default_branch")
-SUITE = "python -m unittest discover -s tests -t . -v"
+SUITE = "python -m tests.ci_shards --shards 5 --index ${{ matrix.shard }}"  # Task CI1: the suite runs as five shard jobs
 RUN_ALL = "python -m gates run_all --base origin/${{ %s }}" % BASE_EXPRESSION
+# Task CI2b.7: the exclude entry of the shard and gates matrices (owner answer 2026-11-28): the value is the Python 3.9 cell on an
+# unlabelled pull request and a string no cell has otherwise
+EXCLUDE_EXPRESSION = ("github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'full-matrix') "
+                      "&& '3.9' || 'none'")
+EXCLUDE_LINES = ["        exclude:", "          - python-version: ${{ %s }}" % EXCLUDE_EXPRESSION]
 
 
 # ---- the workflow is read as text: it is not a framework data file (no strict YAML subset) ----------------------
@@ -343,6 +382,9 @@ def steps(text):
             continue
         if not inside or not ln:
             continue
+        if len(ln) - len(ln.lstrip()) <= 4:  # Task CI1: the next key of the job or the next job ends the steps (two matrix jobs)
+            inside = False
+            continue
         m = re.fullmatch(r"\s+-\s+(.*)", ln)
         if m and len(ln) - len(ln.lstrip()) == 6:
             out.append({})
@@ -358,8 +400,10 @@ def step_order(text):
     for st in steps(text):
         if "uses" in st:
             kinds.append(st["uses"].split("@")[0].split("/")[-1])
-        elif st.get("run", "").startswith("python -m unittest"):
-            kinds.append("unittest")
+        elif st.get("run", "").startswith("python -m tests.ci_shards"):
+            kinds.append("shard")
+        elif st.get("name") == "Require every shard":
+            kinds.append("require")
         elif st.get("run", "") == "python -m gates index":
             kinds.append("index")
         elif st.get("name") == "Create the local base branch":
@@ -390,22 +434,32 @@ def job_text(text, name):
 
 # the matrix job as Task 2b.3 wrote it plus the base branch step before run_all (FR-P3-1, plan :3038: a cleanup pull
 # request must pass CI, and the register gate needs a local base branch); the table's WF10 pins it byte for byte
+# Task CI1 (edited on purpose): the suite moved to the shard job below, the gates job gains needs, if and a first step
 GATES_JOB = (
     "  gates:\n"
+    "    needs: shard\n"
+    "    if: always()\n"
     "    runs-on: ${{ matrix.os }}\n"
     "    strategy:\n"
     "      fail-fast: false\n"
     "      matrix:\n"
     "        os: [ubuntu-24.04, macos-15]\n"
     "        python-version: [\"3.9\", \"3.13\"]\n"
+    "        exclude:\n"
+    "          - python-version: ${{ " + EXCLUDE_EXPRESSION + " }}\n"
     "    steps:\n"
+    "      - name: Require every shard\n"
+    "        env:\n"
+    "          SHARD_RESULT: ${{ needs.shard.result }}\n"
+    "        run: |\n"
+    "          [ \"$SHARD_RESULT\" = success ] || { echo \"the shard jobs did not all succeed (result: $SHARD_RESULT)\" >&2; "
+    "exit 1; }\n"
     "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1\n"
     "        with:\n"
     "          fetch-depth: 0\n"
     "      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0\n"
     "        with:\n"
     "          python-version: ${{ matrix.python-version }}\n"
-    "      - run: python -m unittest discover -s tests -t . -v\n"
     "      - run: python -m gates index\n"
     "      - name: Create the local base branch\n"
     "        if: github.event_name == 'pull_request'\n"
@@ -416,6 +470,27 @@ GATES_JOB = (
     "\"origin/$BASE_REF\"\n"
     "      - run: python -m gates run_all --base origin/${{ github.event_name == 'pull_request' && github.base_ref || "
     "github.event.repository.default_branch }}\n")
+
+# Task CI1: the shard job, byte for byte (W4, W6, W7, W8)
+SHARD_JOB = (
+    "  shard:\n"
+    "    runs-on: ${{ matrix.os }}\n"
+    "    strategy:\n"
+    "      fail-fast: false\n"
+    "      matrix:\n"
+    "        os: [ubuntu-24.04, macos-15]\n"
+    "        python-version: [\"3.9\", \"3.13\"]\n"
+    "        shard: [1, 2, 3, 4, 5]\n"
+    "        exclude:\n"
+    "          - python-version: ${{ " + EXCLUDE_EXPRESSION + " }}\n"
+    "    steps:\n"
+    "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1\n"
+    "        with:\n"
+    "          fetch-depth: 0\n"
+    "      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0\n"
+    "        with:\n"
+    "          python-version: ${{ matrix.python-version }}\n"
+    "      - run: python -m tests.ci_shards --shards 5 --index ${{ matrix.shard }}\n")
 
 
 def lookup(payload, path):
@@ -449,6 +524,7 @@ class WorkflowTest(unittest.TestCase):
     def setUpClass(cls):
         cls.text = read_text(os.path.join(REPO, WORKFLOW))
         cls.gates = job_text(cls.text, "gates")  # the matrix job: W3, W6, W7, W10 read it alone (Task P3.1, D-Q6)
+        cls.shard = job_text(cls.text, "shard")  # Task CI1: the suite's matrix job
 
     def test_workflow_is_not_a_data_file(self):  # W1
         self.assertNotIn("schema:", self.text)
@@ -460,25 +536,71 @@ class WorkflowTest(unittest.TestCase):
     def test_workflow_triggers(self):  # W2: pull_request plus push to main only (owner answer 2026-11-22), nothing looser
         self.assertEqual(top_block(self.text, "on"), ["  push:", "    branches: [main]", "  pull_request:"])
 
-    def test_workflow_matrix(self):  # W3, W4, W5 (W3 scoped to the matrix job, edited on purpose)
-        self.assertEqual(oses(self.text), [["ubuntu-24.04", "macos-15"]])
-        self.assertEqual(pythons(self.text), [['"3.9"', '"3.13"']])
+    def test_workflow_matrix(self):  # W3, W4, W5 (W3 scoped to the matrix job, edited on purpose); CI1 W1: two matrix jobs
+        self.assertEqual(oses(self.text), [["ubuntu-24.04", "macos-15"]] * 2)  # the shard job and the gates job
+        self.assertEqual(pythons(self.text), [['"3.9"', '"3.13"']] * 2)
         self.assertEqual([ln for ln in code_lines(self.gates) if "runs-on:" in ln], ["    runs-on: ${{ matrix.os }}"])
+        self.assertEqual([ln for ln in code_lines(self.shard) if "runs-on:" in ln], ["    runs-on: ${{ matrix.os }}"])
+        self.assertEqual([ln for ln in code_lines(self.gates) if ln.startswith("    name:")], [])  # CI1 W1: no job name
         self.assertNotIn("latest", self.text)
-        for word in ("include:", "exclude:"):
-            self.assertNotIn(word, self.text)
-        self.assertEqual([ln.strip() for ln in code_lines(self.text) if "fail-fast" in ln], ["fail-fast: false"])
+        self.assertNotIn("include:", self.text)
+        self.assertEqual(self.text.count("exclude:"), 2)  # Task CI2b.7 (edited on purpose): one entry per matrix job, pinned below
+        self.assertEqual([ln.strip() for ln in code_lines(self.text) if "fail-fast" in ln], ["fail-fast: false"] * 2)
         self.assertEqual([st["python-version"] for st in steps(self.gates) if "python-version" in st],
                          ["${{ matrix.python-version }}"])
+        self.assertEqual([st["python-version"] for st in steps(self.shard) if "python-version" in st],
+                         ["${{ matrix.python-version }}"])
+
+    def test_workflow_matrix_exclude(self):  # Task CI2b.7, M1-M3, M5, M6: the 3.9 cells only off an unlabelled pull request
+        for job in (self.shard, self.gates):  # the one entry of each matrix job, the same expression text
+            self.assertEqual([ln for ln in code_lines(job) if "exclude:" in ln or "- python-version:" in ln], EXCLUDE_LINES)
+            at = code_lines(job).index(EXCLUDE_LINES[0])
+            self.assertEqual(code_lines(job)[at + 2], "    steps:")  # the entry ends the matrix block
+        self.assertEqual(sum("exclude:" in ln for ln in code_lines(self.text)), 2)  # no other job has one
+        self.assertEqual(top_block(self.text, "on"), ["  push:", "    branches: [main]", "  pull_request:"])  # M6: not widened
+
+    def test_workflow_matrix_exclude_truth_table(self):  # Task CI2b.7, M1, M1L, M2, M3
+        # A model of GitHub's documented semantics: contains() on an array tests element equality and ignores case; `&&` and
+        # `||` return an operand, and a string operand is truthy. The live check of the real evaluator is the CI run itself.
+        m = re.fullmatch(r"github\.event_name == '(\w+)' && !contains\(github\.event\.pull_request\.labels\.\*\.name, '([\w-]+)'\) "
+                         r"&& '([\d.]+)' \|\| '(\w+)'", EXCLUDE_EXPRESSION)
+        self.assertIsNotNone(m, EXCLUDE_EXPRESSION)
+        event, label, hit, miss = m.groups()
+        self.assertEqual((event, label, hit, miss), ("pull_request", "full-matrix", "3.9", "none"))
+
+        def value(event_name, labels):
+            if event_name == event and not any(name.lower() == label.lower() for name in labels):
+                return hit
+            return miss
+
+        for name, event_name, labels, kept in (
+                ("unlabelled pull request", "pull_request", [], 1), ("other labels only", "pull_request", ["bug", "ci"], 1),
+                ("labelled", "pull_request", ["full-matrix"], 2), ("labelled beside others", "pull_request", ["a", "full-matrix"], 2),
+                ("case-insensitive", "pull_request", ["Full-Matrix"], 2), ("a longer name is another label", "pull_request",
+                                                                         ["full-matrix-x"], 1),
+                ("a prefix is another label", "pull_request", ["full"], 1), ("push", "push", [], 2),
+                ("push with a label list", "push", ["full-matrix"], 2)):
+            with self.subTest(name):
+                out = value(event_name, labels)
+                pythons_kept = [py for py in ("3.9", "3.13") if py != out]
+                self.assertEqual(len(pythons_kept), kept)
+                self.assertEqual(len(pythons_kept) * 2 * 5, 10 * kept)  # shard jobs: 2 os x pythons x 5 shards = 10 or 20
+                self.assertEqual(len(pythons_kept) * 2, 2 * kept)  # gates jobs: 2 or 4
+                self.assertIn("3.13", pythons_kept)  # the 3.13 cells are never excluded
 
     def test_workflow_runs_suite_index_run_all_in_order(self):  # W6, W11 (scoped to the matrix job, edited on purpose)
-        self.assertEqual(step_order(self.gates), ["checkout", "setup-python", "unittest", "index", "base", "run_all"])
+        self.assertEqual(step_order(self.gates), ["require", "checkout", "setup-python", "index", "base", "run_all"])
+        self.assertEqual(step_order(self.shard), ["checkout", "setup-python", "shard"])  # CI1 W7: the suite runs in the shards only
         self.assertEqual([st["run"] for st in steps(self.gates) if "run" in st],
-                         [SUITE, "python -m gates index", "|", RUN_ALL])
+                         ["|", "python -m gates index", "|", RUN_ALL])
+        self.assertEqual([st["run"] for st in steps(self.shard) if "run" in st], [SUITE])
+        self.assertNotIn("unittest", self.text)  # the discover step is gone: the shards' union is the suite
 
     def test_workflow_full_history(self):  # W7 (scoped to the matrix job, edited on purpose)
-        self.assertEqual(steps(self.gates)[0]["fetch-depth"], "0")
+        self.assertEqual(steps(self.gates)[1]["fetch-depth"], "0")  # the first step is the shard check (Task CI1)
         self.assertEqual(sum("fetch-depth" in ln for ln in code_lines(self.gates)), 1)
+        self.assertEqual(steps(self.shard)[0]["fetch-depth"], "0")  # CI1 W8: the shards read the history too
+        self.assertEqual(sum("fetch-depth" in ln for ln in code_lines(self.shard)), 1)
 
     def test_workflow_names_no_branch(self):  # W8: no branch name literal outside the on: block (W2 pins that block exactly)
         lines, skip = [], False
@@ -508,7 +630,7 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(evaluate(expr, payload("push", "", "dev")), "dev")
 
     def test_actions_pinned(self):  # W10 (the matrix job's two; the pull-request job's are pinned below), WF12
-        for scope in (self.gates, job_text(self.text, "pull-request")):
+        for scope in (self.shard, self.gates, job_text(self.text, "pull-request")):  # Task CI1: the shard job's two as well
             found = uses(scope)
             self.assertEqual(len(found), 2)
             for value in found:
@@ -518,17 +640,34 @@ class WorkflowTest(unittest.TestCase):
                                                                                   "actions/setup-python")])
             for repo, (sha, tag) in PINS.items():  # the trailing comment names the tag
                 self.assertIn("uses: %s@%s  # %s\n" % (repo, sha, tag), scope)
-        self.assertEqual(len(uses(self.text)), 4)  # no other action anywhere
+        # no other action anywhere (CI1 W6: six in all); Task CI3 (edited on purpose) adds checkout and two setup-python in each
+        # of the mutation jobs and checkout and one setup-python in the summary job, pinned to the same two shas; Task CIcap
+        # (edited on purpose): twelve mutation jobs instead of four
+        self.assertEqual(len(uses(self.text)), 6 + 12 * 3 + 2)
+        for scope in [job_text(self.text, "mutants-%d" % k) for k in range(1, 13)] + [job_text(self.text, "mutants-summary")]:
+            for value in uses(scope):
+                self.assertRegex(value, r"[^@\s]+@[0-9a-f]{40}")
+                self.assertIn(value, ["%s@%s" % (repo, PINS[repo][0]) for repo in PINS])
 
     def test_workflow_permissions(self):  # W12
         self.assertEqual(top_block(self.text, "permissions"), ["  contents: read"])
+
+    def test_workflow_concurrency(self):  # Task CI2b.6, C1-C6: a superseded pull request run is cancelled, a push never
+        self.assertEqual(top_block(self.text, "concurrency"), [
+            "  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}",  # C1, C3, C4
+            "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}"])  # C1, C2
+        lines = self.text.split("\n")
+        self.assertEqual(lines.count("concurrency:"), 1)  # C6: at column 0, once, not under a job
+        self.assertEqual(sum("concurrency:" in ln for ln in code_lines(self.text)), 1)
+        self.assertTrue(lines.index("permissions:") < lines.index("concurrency:") < lines.index("jobs:"))  # C6: between the two
+        self.assertNotIn("concurrency:", self.gates + self.shard + job_text(self.text, "pull-request"))
 
     def test_workflow_parsers_text_only(self):  # K1, K2
         base = (pythons(self.text), oses(self.text), uses(self.text), steps(self.text), step_order(self.text),
                 top_block(self.text, "on"), top_block(self.text, "permissions"))
         for digits in (4300, 4301):  # K1: a version of that many digits is text; nothing here reads a number
             text = self.text.replace('["3.9", "3.13"]', '["%s"]' % ("9" * digits))
-            self.assertEqual(pythons(text), [['"%s"' % ("9" * digits)]])
+            self.assertEqual(pythons(text), [['"%s"' % ("9" * digits)]] * 2)  # CI1: two matrix jobs
             self.assertEqual(steps(text), steps(self.text))
         text = "\n".join(ln + "  # \U0001F6DD" if ln else ln for ln in self.text.split("\n"))  # K2
         self.assertEqual((pythons(text), oses(text), uses(text), steps(text), step_order(text),
@@ -613,7 +752,10 @@ class WorkflowTest(unittest.TestCase):
 
     def test_pr_job_only_on_pull_request(self):  # WF8: github.head_ref is empty on a push, and --branch "" is refused
         self.assertIn("    if: github.event_name == 'pull_request'", code_lines(self.pr()))
-        self.assertEqual(sum("if:" in ln for ln in code_lines(self.text)), 2)
+        # Task CI1: and the gates job's `if: always()`; Task CI3 (edited on purpose): and one `if` in each of the mutation
+        # jobs and the summary job's, each pinned byte for byte in tests/test_ci_mutants.py; Task CIcap (edited on purpose):
+        # twelve mutation jobs instead of four
+        self.assertEqual(sum("if:" in ln for ln in code_lines(self.text)), 3 + 12 + 1)
         self.assertEqual(code_lines(self.gates).count("        if: github.event_name == 'pull_request'"), 1)  # FR-P3-1
 
     def test_pr_job_runner(self):  # WF13 and the table's D-Q6: ubuntu-24.04, one Python 3.13, nothing else
@@ -623,7 +765,10 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(top_block(self.text, "permissions"), ["  contents: read"])
 
     def test_gates_job_unchanged(self):  # WF10: the run_all job is byte for byte Task 2b.3's plus the base branch step (FR-P3-1)
-        self.assertEqual(self.gates, GATES_JOB)
+        self.assertEqual(self.gates, GATES_JOB)  # Task CI1: and its needs, if and first step; W1, W3, W5
+        self.assertEqual(self.shard, SHARD_JOB)  # CI1 W4, W6, W7, W8
+        self.assertEqual(code_lines(self.gates)[1:3], ["    needs: shard", "    if: always()"])
+        self.assertFalse([ln for ln in self.gates.split("\n") if ln.startswith("    name:")])  # W1: no name, so the check is `gates (os, py)`
         self.assertEqual(self.text.count("  gates:\n"), 1)
 
 

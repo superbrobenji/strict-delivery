@@ -4,11 +4,11 @@ values are written by hand from the task-3b.2 input-domain table (row ids in the
 import json
 import os
 import shutil
+import resource
 import subprocess
-import time
 import unittest
 
-from gates.lib import session
+from gates.lib import gitinfo, session, shellscan
 from gates.lib.yamlsub import emit
 from gates.tools import githooks
 from tests import hookrun
@@ -16,12 +16,26 @@ from tests.helpers import GitIsolatedTestCase, commit_all, git, make_repo, minim
 
 FW = hookrun.FW
 ASK = "ask-id"
+# hand-written stderr lines (one line each, newline included) of the alias and -n refusals
+ALIAS_LINE = ("FAIL hook.bash.alias: a git alias that runs a shell command holding commit is refused, its commit cannot be "
+              "checked; the human can run the command with the ! prefix\n")
+N_FLAG_LINE = "FAIL hook.bash.bypass.n-flag: git commit -n skips the hooks; the human can run the command with the ! prefix\n"
+UNSTAGED_LINE = ("FAIL hook.bash.unstaged: a.txt: tracked file has unstaged changes; stage it or stash it, so the gates read "
+                 "the tree being committed\n")
 
 
 def write(path, text):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as fh:
         fh.write(text)
+
+
+def cpu_seconds():
+    """User plus system CPU time of the children this process has waited for (a hook subprocess and what it ran): the HR3
+    "returns within 5 s" assertion reads CPU time, so a loaded machine cannot fail it (R3-6, F-20261126-y6tf); the
+    subprocess timeout of ``HookCase.B`` stays the wall-clock bound that fails a blocked call (C4-2)."""
+    used = resource.getrusage(resource.RUSAGE_CHILDREN)
+    return used.ru_utime + used.ru_stime
 
 
 def user_line(text):
@@ -51,13 +65,18 @@ class HookCase(GitIsolatedTestCase):
     def gates_ran(self):
         return os.path.exists(self.marker)
 
-    def B(self, command, cwd=None, agent=None, env=None, tool_input=None):
+    def B(self, command, cwd=None, agent=None, env=None, tool_input=None, timeout=None):
+        """The hook's answer to ``command``. ``timeout`` (seconds): a hook that has not returned then is killed and the
+        test FAILS (C4-2, F-20261126-d2cx; a call that may block on a FIFO is always bounded this way)."""
         cwd = cwd or self.R
         fields = {"tool_input": tool_input if tool_input is not None else {"command": command, "description": "d"}}
         if agent:
             fields.update(agent)
-        return hookrun.run_hook("PreToolUse", hookrun.payload("PreToolUse", cwd, **fields),
-                                env if env is not None else self.env, FW)
+        try:
+            return hookrun.run_hook("PreToolUse", hookrun.payload("PreToolUse", cwd, **fields),
+                                    env if env is not None else self.env, FW, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            self.fail("the hook blocked: no answer within %s s for %r" % (timeout, command))
 
     def passes(self, r, msg=""):
         self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "", ""), msg)
@@ -223,10 +242,19 @@ class CommitTest(HookCase):
         git(self.R, "config", "alias.ci", "commit")
         self.refused(self.B("git ci --no-verify -m m"), "bypass.no-verify")
         self.refused(self.B("git ci -n -m m"), "bypass.n-flag")
+        # R2-4 (F-20261126-9azm), plan :3697 "alias.x = !git commit used as git x (refused)": on a CLEAN tree with the git
+        # hooks installed the one line is hook.bash.alias, exactly (nothing else can refuse it: no unstaged path, no bypass)
+        self.assertEqual(githooks.install(self.R, FW), [])
+        git(self.R, "config", "alias.x", "!git commit")
+        with open(self.marker, encoding="utf-8") as fh:   # the calls above ran the gates (a text refusal does not stop them)
+            before = fh.read()
+        r = self.B("git x -m m")
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", ALIAS_LINE))
+        with open(self.marker, encoding="utf-8") as fh:
+            self.assertEqual(fh.read(), before)   # the alias refusal itself runs no gates
         self.dirty()
         self.refused(self.B("git ci -m m"), "unstaged")
-        git(self.R, "config", "alias.x", "!git commit")
-        self.refused(self.B("git x -m m"), absent=("bypass",))
+        self.refused(self.B("git x -m m"), absent=("bypass",))   # the dirty-tree case, kept as the second assertion
 
     def test_alias_in_compound_without_commit_word(self):   # EW8
         git(self.R, "config", "alias.ci", "commit")
@@ -456,14 +484,14 @@ class TargetTest(HookCase):
         os.mkfifo(fifo)
         agent = self.agent(W)
         for command in ("git -C %s commit -m m" % fifo, "git -C /dev/null commit -m m"):
-            start = time.time()
-            self.refused(self.B(command, agent=agent), "target")
-            self.assertLess(time.time() - start, 5, command)   # HR3: returns within 5 s
+            start = cpu_seconds()
+            self.refused(self.B(command, agent=agent, timeout=30), "target")   # C4-2: a blocked hook fails the test
+            self.assertLess(cpu_seconds() - start, 5, command)   # HR3: returns within 5 s (CPU time, R3-6: not load-sensitive)
         os.rename(os.path.join(self.R, ".strict-delivery", "config.yml"), os.path.join(self.tmp, "config.moved"))
         os.mkfifo(os.path.join(self.R, ".strict-delivery", "config.yml"))
-        start = time.time()
-        r = self.B("git commit -m m")
-        self.assertLess(time.time() - start, 5)
+        start = cpu_seconds()
+        r = self.B("git commit -m m", timeout=30)
+        self.assertLess(cpu_seconds() - start, 5)
         self.refused(r, "config", absent=("unstaged", "gates"))   # HR3: the config.load verdict (cfg_error) refuses the commit
         self.assertIn("FAIL hook.bash.config: .strict-delivery/config.yml: cannot read file (not a regular file); ",
                       r.stderr)
@@ -547,13 +575,13 @@ class GatesAndWritesTest(HookCase):
         self.passes(self.B("git commit -m m"))
         self.assertTrue(self.gates_ran())
 
-    def test_non_plain_write_names_no_other_worktree(self):   # TR26 (decision Q3)
+    def test_non_plain_write_names_no_other_worktree(self):   # TR26, revision 2 (RULE-A, Q-HK5-1 (a)): refused outright
         W = self.worktree("W", "-b", "wb")
         r = self.B("ls && git -C %s reset --hard" % W)
-        self.refused(r, "target")
-        self.assertIn("names its worktree only as one plain command", r.stderr)
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", WLINE % "operator &&"))
         self.passes(self.B("ls && git status"))
-        self.assertNotIn("hook.bash.target", self.B("ls; git tag x").stderr)   # the target is cwd's top level
+        r = self.B("ls; git tag x")   # no target step remains: the compound write line alone
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", WLINE % "operator ;"))
 
     def test_other_write_refusals_of_global_options_and_env(self):   # Q3
         for command in ("GIT_DIR=x git reset --hard", "git --git-dir=x reset --hard", "git -c a=b tag t"):
@@ -651,6 +679,27 @@ class ProgramTest(HookCase):
         self.refused(r, "target")
         self.assertIn("worktrees cannot be listed", r.stderr)
         self.passes(self.B("git merge main", env=env, cwd=self.R))   # cwd's own top level stays allowed
+
+    def test_old_git_subagent_form_unaffected_bash(self):   # V5 (the subagent form, R1-11 option (a), F-20261125-dq8c)
+        # `worktrees._subagent` reads the dispatch record only and never lists worktrees, so a git that cannot run
+        # `worktree list` (exit 129, as test_old_git_fails_closed_bash builds it) leaves the subagent's checks as they were.
+        W = self.worktree("W", "-b", "wb")
+        fake = os.path.join(self.tmp, "fakegit-sub")
+        os.mkdir(fake)
+        real = subprocess.run(["which", "git"], env=self.env, stdout=subprocess.PIPE, check=True).stdout.decode().strip()
+        write(os.path.join(fake, "git"), '#!/bin/sh\ncase "$*" in *"worktree list"*) echo "error: unknown option" >&2; exit 129;; '
+                                         'esac\nexec "%s" "$@"\n' % real)
+        os.chmod(os.path.join(fake, "git"), 0o755)
+        env = dict(self.env, PATH=fake + os.pathsep + self.env["PATH"])
+        agent = self.agent(W)
+        self.assertEqual(subprocess.run([os.path.join(fake, "git"), "worktree", "list"], cwd=W, env=env,
+                                        stdout=subprocess.PIPE, stderr=subprocess.PIPE).returncode, 129)
+        self.passes(self.B("git -C %s reset --hard" % W, cwd=W, agent=agent, env=env))   # no hook.bash.target line
+        self.passes(self.B("git reset --hard", cwd=W, agent=agent, env=env))
+        r = self.B("git -C %s reset --hard" % self.R, cwd=W, agent=agent, env=env)
+        self.assertEqual((r.returncode, r.stdout), (2, ""))
+        self.assertEqual(r.stderr, "FAIL hook.bash.target: %s is not a worktree this caller may write in (allowed: %s); "
+                                   "run it with the ! prefix if you must, or ask the owner\n" % (self.R, W))
 
 
 class SubagentBindingTest(HookCase):
@@ -1094,11 +1143,19 @@ class TreeStateTest(HookCase):
         self.assertNotIn("hook.bash.unstaged", r.stderr)
         self.assertNotIn("FAIL hook.PreToolUse", r.stderr)
         # CU19 "unstaged_paths works on an unborn branch ... no raise": no `git diff` failure line and no unstaged line;
-        # the gates then run on the unborn tree and their own lines (block 2: merge-base needs a commit) refuse, exit 2
+        # the gates then run on the unborn tree and their own lines (block 2: merge-base needs a commit) refuse, exit 2.
+        # Main's #44 (14b518a) added the evidence gate to BASE_GATES (a fourth merge-base line) and made
+        # .strict-delivery/context.yml an expected path (U holds only config.yml): five lines, exactly these.
         self.refused(r, "gates", absent=("unstaged", "git"))
         self.assertNotIn("git diff", r.stderr)
-        self.assertEqual([ln.split(":")[0] for ln in r.stderr.splitlines()], ["FAIL hook.bash.gates"] * 3)
-        self.assertIn("FAIL hook.bash.gates: register.input: git merge-base failed (exit 128)", r.stderr)
+        self.assertEqual([ln.split(":")[0] for ln in r.stderr.splitlines()], ["FAIL hook.bash.gates"] * 5)
+        self.assertEqual(r.stderr.splitlines(), [
+            "FAIL hook.bash.gates: schema.context..strict-delivery/context.yml: missing",
+            "FAIL hook.bash.gates: register.input: git merge-base failed (exit 128)",
+            "FAIL hook.bash.gates: decisions.input: git merge-base failed (exit 128)",
+            "FAIL hook.bash.gates: claims.input: git merge-base failed (exit 128)",
+            "FAIL hook.bash.gates: evidence.input: git merge-base failed (exit 128)",
+        ])
 
 
 class GatesTest(HookCase):
@@ -1258,18 +1315,20 @@ class QuoteSplitTest(HookCase):
         make_repo(self.X)
 
     def same(self, split, plain, **kw):
-        a, b = self.B(split, **kw), self.B(plain, **kw)
-        self.refused(b, "target")
-        self.assertEqual((a.returncode, a.stdout, a.stderr), (b.returncode, b.stdout, b.stderr), split)
-        return a
+        """Revision 2 (RULE-A, Q-HK5-1 (a)): ``split`` and its unsplit form ``plain`` are both refused outright, each with the
+        compound write line and the scanner's reason for its own text (the oracle of draft section 3.2)."""
+        for text in (plain, split):
+            r = self.B(text, **kw)
+            self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", WLINE % shellscan.scan(text).reason), text)
+        return r
 
-    def test_write_word_split(self):   # R1-1 member: _write_words
+    def test_write_word_split(self):   # R1-1 member (the indicator split by quotes)
         for split, plain in (('git re""set --hard; ls', "git reset --hard; ls"), ("git t'a'g x; ls", "git tag x; ls"),
                              ('git wor""ktree list; ls', "git worktree list; ls")):
             with self.subTest(command=split):
                 r = self.same(split, plain, agent=self.agent_w)
-                self.assertIn("FAIL hook.bash.target: %s is not a worktree this caller may write in (allowed: %s)"
-                              % (self.R, self.W), r.stderr)
+                self.assertNotIn("FAIL hook.bash.target: %s is not a worktree this caller may write in (allowed: %s)"
+                                 % (self.R, self.W), r.stderr)   # no target step remains (RULE-A)
 
     def test_git_word_split(self):   # R1-1 member: the git token
         self.same('gi""t reset --hard; ls', "git reset --hard; ls", agent=self.agent_w)
@@ -1281,8 +1340,8 @@ class QuoteSplitTest(HookCase):
                              ('git --work""-tree=%s reset --hard; ls' % self.X, "git --work-tree=%s reset --hard; ls" % self.X),
                              ('c""d %s; git reset --hard' % self.X, "cd %s; git reset --hard" % self.X)):
             with self.subTest(command=split):
-                r = self.same(split, plain)   # the main session: cwd R is allowed, the named directory decides
-                self.assertIn("names its worktree only as one plain command", r.stderr)
+                r = self.same(split, plain)   # the main session: refused outright, the directory is not read
+                self.assertNotIn("names its worktree only as one plain command", r.stderr)   # the removed line (revision 2)
 
     def test_alias_to_write_non_plain(self):   # R1-2 (GW11: alias resolved before the membership test, plain or not)
         git(self.R, "config", "alias.rs", "reset --hard")
@@ -1293,8 +1352,10 @@ class QuoteSplitTest(HookCase):
                                ("ls && git rs", "ls && git reset --hard")):
             with self.subTest(command=plain):
                 self.same(plain, unsplit, agent=self.agent_w)
-        self.passes(self.B("git st; ls", agent=self.agent_w))   # an alias of a read stays a pass
-        self.passes(self.B("git st; ls"))
+        # pin P-a (draft 1.2): the alias NAME is an indicator whatever it expands to: refused, both actors
+        for kw in ({"agent": self.agent_w}, {}):
+            r = self.B("git st; ls", **kw)
+            self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", WLINE % "operator ;"))
 
     def test_alias_to_write_option_non_plain(self):   # R1-2 (branch, checkout and switch write options through an alias)
         for name, value in (("bd", "branch -D"), ("cb", "checkout -b"), ("sc", "switch -c"), ("bf", "branch --force")):
@@ -1303,15 +1364,16 @@ class QuoteSplitTest(HookCase):
         for name in ("bd", "cb", "sc", "bf"):
             with self.subTest(alias=name):
                 r = self.B("git %s x; ls" % name, agent=self.agent_w)
-                self.refused(r, "target")
-                self.assertIn("%s is not a worktree this caller may write in (allowed: %s)" % (self.R, self.W), r.stderr)
-        self.passes(self.B("git bl; ls", agent=self.agent_w))
+                self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", WLINE % "operator ;"))   # RULE-A
+                self.assertNotIn("%s is not a worktree this caller may write in (allowed: %s)" % (self.R, self.W), r.stderr)
+        r = self.B("git bl; ls", agent=self.agent_w)   # pin P-b (draft 1.2): `bl` is an alias name: refused
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", WLINE % "operator ;"))
 
-    def test_alias_to_write_target_tokens_non_plain(self):   # R1-2 with R1-1: the -C refusal reads the alias form too
+    def test_alias_to_write_target_tokens_non_plain(self):   # R1-2 with R1-1, revision 2: refused outright
         git(self.R, "config", "alias.rs", "reset --hard")
         r = self.B("git -C %s rs; ls" % self.X)
-        self.refused(r, "target")
-        self.assertIn("names its worktree only as one plain command", r.stderr)
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", WLINE % "operator ;"))
+        self.assertNotIn("names its worktree only as one plain command", r.stderr)
 
 
 class ErrorPathTest(HookCase):
@@ -1377,14 +1439,1548 @@ class ErrorPathTest(HookCase):
                 self.git_refused(self.B(command))
         self.passes(self.B("echo ''"))
 
-    def test_empty_alias_expansion_word(self):   # the same GateError reached through a non-plain alias
-        git(self.R, "config", "alias.em", "''")
-        self.git_refused(self.B("git em; ls"))
+    def test_empty_alias_expansion_word(self):   # revision 2: the alias NAME is an indicator, RULE-A refuses before the
+        git(self.R, "config", "alias.em", "''")   # GateError of the empty subcommand is reached (refused either way)
+        r = self.B("git em; ls")
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", WLINE % "operator ;"))
 
     def test_other_text_refusals_still_listed(self):   # the refusal list is kept ahead of the git line
         self.bad_alias(self.R)
         r = self.B("git status --no-verify")
         self.refused(r, "bypass.no-verify", "git")
+
+
+# ---- fix round 2, part A: the inherited 3b.1-era classes LG1-LG10 (records vc8g, grp8, wrtm, sjya). One generated test
+# per member and actor (``test_<row>_<k>_session`` / ``_agent``). Expected values are hand-written from the rows of
+# "Inherited 3b.1-era classes" (task-3b.2-domain.md): a member is refused (exit 2 and the exact FAIL lines) or handled
+# exactly as its plain spelled-out form is (the note names which). ``<O>`` is a worktree the caller may not write in,
+# ``<A>`` the one it may: the session (cwd R, no program live) may write in R only, the subagent bound to W (cwd W) in W.
+LG_WAY = "run it with the ! prefix if you must, or ask the owner"
+LG_BANG = "the human can run the command with the ! prefix"
+# revision 2 (RULE-A, Q-HK5-1 (a)): the one-plain-command target line is gone; a write in text that is not one plain git
+# command gets the compound write line with the scanner's reason, or `the program is not git`, for both actors
+LG_W = "FAIL hook.bash.compound: a git write runs as its own command (%s); " + LG_WAY
+LG_W_NOT_GIT = LG_W % "the program is not git"
+LG_NOT_GIT = "FAIL hook.bash.not-git: the program is not git; " + LG_WAY
+LG_ENV_S = "FAIL hook.bash.not-git: env option -S is refused; " + LG_WAY
+LG_OUTSIDE = "FAIL hook.bash.target: <O> is not a worktree this caller may write in (allowed: <A>); " + LG_WAY
+LG_NO_VERIFY = "FAIL hook.bash.bypass.no-verify: --no-verify and its abbreviations are refused; " + LG_BANG
+LG_DECIDE = ("FAIL hook.bash.decide: decisions decide and withdraw come only from the human, who runs them with the ! "
+             "prefix, or from the main session recording the owner's exact words (spec §7.1)")
+LG_PASS = "pass"                  # exit 0, nothing printed, no commit gate run
+LG_PASS_GATES = "pass+gates"      # exit 0, nothing printed, the commit gates ran (the command was checked as a commit)
+LG_COMPOUND = "FAIL hook.bash.compound: git commit runs as its own command (%s); " + LG_WAY
+STATED_LIMIT = ("stated limit (owner answer Q-HK4-1 (a), beside plan P:3792 'Stated limits (narrow promise)'): a shell alias "
+                "of git defined before the session, whose text holds no git token, is not recognised; also Q2 (b) 'a commit "
+                "run by a program not named git and not quoted with git is not caught' and plan ruling (3b) 'a script file "
+                "or interpreter ... whose text names neither word is not caught'")
+
+
+def _w(reason):
+    return _same([LG_W % reason])
+
+
+def _same(want):
+    return (want, want)
+
+
+# (row, command, session verdict, subagent verdict, note); the note "out" runs the subagent with cwd R (outside its bound W).
+LG_MEMBERS = [
+    # LG1 F-20261116-vc8g: shell aliases
+    ("LG1", "alias g=git; g commit -m m", *_same([LG_COMPOUND % "operator ;"]), ""),
+    ("LG1", "alias g=git && g reset --hard", *_w("operator &&"), ""),   # LG1-2: the text holds `git` through g=git
+    ("LG1", "alias g=git && g reset --hard", None, [LG_W % "operator &&"], "out"),
+    ("LG1", "alias g=git && g -C <O> reset --hard", *_w("operator &&"), ""),   # LG1-6
+    ("LG1", "alias g=git && g -C <O> commit -m m", *_same([LG_COMPOUND % "operator &&"]), ""),
+    ("LG1", "g commit -m m", LG_PASS, LG_PASS, STATED_LIMIT),
+    ("LG1", "g reset --hard", LG_PASS, LG_PASS, STATED_LIMIT),
+    ("LG1", "g -C <O> reset --hard", LG_PASS, LG_PASS, STATED_LIMIT),
+    # LG2 vc8g: zsh =word expansion
+    ("LG2", "=git commit -m m", *_same([LG_COMPOUND % "expansion"]), ""),
+    ("LG2", "=git -C <O> reset --hard", *_w("expansion"), ""),
+    ("LG2", "=git -C <O> commit -m m", *_same([LG_COMPOUND % "expansion"]), ""),
+    ("LG2", "=git reset --hard", *_w("expansion"), ""),
+    # LG4 vc8g: the shell chosen by $SHELL
+    ("LG4", "SHELL=/bin/bash git commit -m m", *_same([LG_COMPOUND % "assignment"]), ""),
+    ("LG4", "SHELL=/bin/bash git -C <O> reset --hard", *_w("assignment"), ""),
+    ("LG4", "$SHELL -c 'git commit -m m'", *_same([LG_COMPOUND % "expansion"]), ""),
+    ("LG4", "$SHELL -c 'git -C <O> reset --hard'", *_w("expansion"), ""),
+    ("LG4", "bash -c 'git commit -m m'", *_same([LG_NOT_GIT]), ""),
+    ("LG4", "bash -c 'git commit -m m'", None, [LG_OUTSIDE, LG_NOT_GIT], "out"),
+    ("LG4", "bash -c 'git -C <O> reset --hard'", *_same([LG_W_NOT_GIT]), ""),
+    ("LG4", "zsh -c 'git commit -m m'", *_same([LG_NOT_GIT]), ""),
+    ("LG4", "zsh -c 'git reset --hard'", *_same([LG_W_NOT_GIT]), ""),
+    ("LG4", "zsh -c 'git -C <O> reset --hard'", *_same([LG_W_NOT_GIT]), ""),
+    # U1 (F-20261126-ej5r): the refused env option keeps its not-git line, ahead of the compound write line (CDP2)
+    ("LG4", "env -S 'git -C <O> reset --hard'", *_same([LG_ENV_S, LG_W_NOT_GIT]), ""),
+    # LG5 F-20261116-grp8: quote removal before the text checks
+    ("LG5", "gi't' commit -m m", *_same([LG_COMPOUND % "command word"]), ""),
+    ("LG5", "git co\\mmit -m m", *_same([LG_COMPOUND % "quoting"]), ""),
+    ("LG5", "git \"reset\" --hard", LG_PASS, LG_PASS, "judged as its unquoted form `git reset --hard`"),
+    ("LG5", "git com\\<NL>mit -m m", *_same([LG_COMPOUND % "quoting"]), ""),
+    ("LG5", "git commit --no-v\"erify\"", *_same([LG_NO_VERIFY, LG_COMPOUND % "quoting"]), ""),
+    ("LG5", "git commit --no-v\\erify -m m", *_same([LG_NO_VERIFY, LG_COMPOUND % "quoting"]), ""),
+    ("LG5", "git commit -\"n\" -m m", *_same([LG_COMPOUND % "quoting"]), ""),
+    ("LG5", "git -\\C <O> reset --hard", *_w("quoting"), ""),
+    ("LG5", "git -\"C\" <O> reset --hard", *_w("quoting"), ""),
+    ("LG5", "git \"-C\" <O> reset --hard", *_same([LG_OUTSIDE]), "judged as its unquoted form `git -C <O> reset --hard`"),
+    ("LG5", "python3 -m gates decisions deci\"de\" X", LG_PASS, [LG_DECIDE], "judged as `decisions decide`: subagents only"),
+    ("LG5", "python3 -m gates decisions de\\cide X", LG_PASS, [LG_DECIDE], "judged as `decisions decide`: subagents only"),
+    # LG6 F-20261116-wrtm: a cd target with ..
+    ("LG6", "cd <W>/../R && git reset --hard", *_w("operator &&"), ""),
+    ("LG6", "cd <W>/sub/.. && git commit -m m", *_same([LG_COMPOUND % "operator &&"]), ""),
+    # LG7 wrtm: CDPATH
+    ("LG7", "CDPATH=/x cd <W> && git commit -m m", *_same([LG_COMPOUND % "assignment"]), ""),
+    ("LG7", "CDPATH=/x cd <O> && git reset --hard", *_w("assignment"), ""),
+    ("LG7", "cd w && git commit -m m", *_same([LG_COMPOUND % "operator &&"]), ""),
+    ("LG7", "cd w && git reset --hard", *_w("operator &&"), ""),
+    # LG8 wrtm: cd -P / cd -L (refused: not plain)
+    ("LG8", "cd -P <W> && git commit -m m", *_same([LG_COMPOUND % "operator &&"]), ""),
+    ("LG8", "cd -P <O> && git reset --hard", *_w("operator &&"), ""),
+    ("LG8", "cd -L <L> && git reset --hard", *_w("operator &&"), ""),
+    ("LG8", "cd -L <L> && git commit -m m", *_same([LG_COMPOUND % "operator &&"]), ""),
+    # LG9 F-20261116-sjya: a path in argv[0]; a basename git is read as git, so the same checks run (never a skip)
+    ("LG9", "/usr/bin/git commit -m m", LG_PASS_GATES, LG_PASS_GATES, "as git"),
+    ("LG9", "./git commit -m m", LG_PASS_GATES, LG_PASS_GATES, "as git (any path whose basename is git)"),
+    ("LG9", "/tmp/x/git commit -m m", LG_PASS_GATES, LG_PASS_GATES, "as git (any path whose basename is git)"),
+    ("LG9", "/usr/bin/git -C <O> reset --hard", *_same([LG_OUTSIDE]), "as git: the target check runs"),
+    ("LG9", "./git -C <O> commit -m m", *_same([LG_OUTSIDE]), "as git: the target check runs"),
+    ("LG9", "/tmp/x/git -C <O> reset --hard", *_same([LG_OUTSIDE]), "as git: the target check runs"),
+    ("LG9", "/tmp/x/git reset --hard", LG_PASS, LG_PASS, "as git: `git reset --hard` in the cwd"),
+    # LG10 sjya: PATH=
+    ("LG10", "PATH=/x git commit -m m", *_same([LG_COMPOUND % "assignment"]), ""),
+    ("LG10", "PATH=/x git -C <O> reset --hard", *_w("assignment"), ""),
+    ("LG10", "PATH=/x:$PATH git commit -m m", *_same([LG_COMPOUND % "assignment"]), ""),
+    ("LG10", "PATH=/x:$PATH git reset --hard", *_w("assignment"), ""),
+    ("LG10", "PATH=/x:$PATH git -C <O> reset --hard", *_w("assignment"), ""),
+    ("LG10", "export PATH=/x; git commit -m m", *_same([LG_COMPOUND % "reserved word"]), ""),
+    ("LG10", "export PATH=/x; git -C <O> reset --hard", *_w("reserved word"), ""),
+    # NG: a plain command whose program is not git, its text holding a git write (revision 2: refused outright)
+    ("NG", "sh -c 'cd <O> && git reset --hard'", *_same([LG_W_NOT_GIT]), ""),
+    ("NG", "bash -c 'git --git-dir=<O>/.git reset --hard'", *_same([LG_W_NOT_GIT]), ""),
+    ("NG", "echo git reset --hard", *_same([LG_W_NOT_GIT]), ""),
+    ("NG", "echo git reset --hard", None, [LG_W_NOT_GIT], "out"),
+    ("NG", "ls", LG_PASS, LG_PASS, "no git word: unchanged"),
+    ("NG", "grep -n \"git status\" notes.md", LG_PASS, LG_PASS, "a git word that is no write: unchanged"),
+]
+# LG3 vc8g: each member of set K (task-3b.1-domain-r4.md) before a commit and before a write with a target outside
+for _word in ("if", "!", "{", "time", "coproc", "builtin", "command", "exec", "noglob", "nocorrect", "-"):
+    _reason = "grouping" if _word == "{" else "reserved word"
+    LG_MEMBERS.append(("LG3", "%s git commit -m m" % _word, *_same([LG_COMPOUND % _reason]), ""))
+    LG_MEMBERS.append(("LG3", "%s git -C <O> reset --hard" % _word, *_w(_reason), ""))
+
+
+class InheritedClassesTest(HookCase):
+    """Each member of LG1-LG10 through ``python3 -m gates hook PreToolUse``: as the main session (cwd R) and as a subagent
+    bound to its worktree W (cwd W)."""
+
+    def setUp(self):
+        super().setUp()
+        self.W = self.worktree("W", "-b", "wb")
+        self.X = os.path.join(self.work, "X")   # another repository; L is a symlink to it
+        os.mkdir(self.X)
+        git(self.X, "init", "-q", "-b", "main")
+        self.L = os.path.join(self.work, "L")
+        os.symlink(self.X, self.L)
+
+    def member(self, command, want, actor, cwd_outside=False):
+        if actor == "session":
+            cwd, allowed, other, kw = self.R, self.R, self.W, {}
+        else:
+            cwd, allowed, other, kw = (self.R if cwd_outside else self.W), self.W, self.R, {"agent": self.agent(self.W)}
+        text = command
+        for key, value in (("<W>", self.W), ("<O>", other), ("<A>", allowed), ("<L>", self.L), ("<NL>", "\n")):
+            text = text.replace(key, value)
+        r = self.B(text, cwd=cwd, **kw)
+        if want in (LG_PASS, LG_PASS_GATES):
+            self.passes(r, text)
+            self.assertEqual(self.gates_ran(), want == LG_PASS_GATES, text)
+            return
+        lines = [ln.replace("<O>", other).replace("<A>", allowed) for ln in want]
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", "".join(ln + "\n" for ln in lines)), text)
+
+
+def _member_test(command, want, actor, cwd_outside):
+    def test(self):
+        self.member(command, want, actor, cwd_outside)
+    return test
+
+
+def _add_member_tests():
+    for k, (row, command, session, agent, note) in enumerate(LG_MEMBERS):
+        for actor, want in (("session", session), ("agent", agent)):
+            if note == "out" and actor == "session":
+                continue
+            test = _member_test(command, want, actor, note == "out")
+            test.__doc__ = "%s: %s%s" % (row, command.replace("\n", "\\n"),
+                                         " (%s)" % note if note != "out" else " (subagent, cwd outside W)")
+            setattr(InheritedClassesTest, "test_%s_%02d_%s" % (row, k, actor), test)
+
+
+_add_member_tests()
+
+
+# ---- fix round 2, part B (review 2: R2-1 .. R2-7, U1, C4-2). Expected lines are hand-written from the table. ----
+class AliasChainHookTest(HookCase):
+    """R2-2 (F-20261126-zapk) and R2-3 (F-20261126-yfpy) through the hook, the git hooks installed (a healthy
+    ``pre-commit``, so ``-n`` is the bypass) and a clean tree: the exact stderr of each member."""
+
+    def setUp(self):
+        super().setUp()
+        self.assertEqual(githooks.install(self.R, FW), [])
+        self.W = self.worktree("W", "-b", "wb")
+
+    def alias(self, **aliases):
+        for name, value in aliases.items():
+            git(self.R, "config", "alias." + name, value)
+
+    def check(self, command, want):
+        for kw, cwd in (({}, self.R), ({"agent": self.agent(self.W)}, self.W)):   # the main session, a bound subagent
+            r = self.B(command, cwd=cwd, **kw)
+            self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", want), (command, cwd))
+        self.assertFalse(self.gates_ran(), command)
+
+    def test_shell_alias_through_an_alias_R2_2(self):
+        self.alias(ci="commit", x1="!git commit -n -m m", x2="!git ci -n -m m", y1="x2", y2="!git x1", y3="!git x2",
+                   v4="!GIT_DIR=/x git ci")
+        for name, want in (("x1", N_FLAG_LINE + ALIAS_LINE), ("x2", N_FLAG_LINE + ALIAS_LINE),
+                           ("y1", N_FLAG_LINE + ALIAS_LINE), ("y2", N_FLAG_LINE + ALIAS_LINE),
+                           ("y3", N_FLAG_LINE + ALIAS_LINE), ("v4", ALIAS_LINE)):
+            with self.subTest(alias=name):
+                self.check("git %s -m m" % name, want)
+
+    def test_shell_alias_with_a_split_commit_word_or_alias_name_R2_3(self):   # controller's mutant A8
+        self.alias(ci="commit", s1='!git com""mit -m m', s2="!git com\\mit -n", s3='!git c""i -n -m m', s4="!git p1",
+                   p1="x2", x2="!git ci -n -m m", s5='!git p""1')
+        for name, want in (("s1", ALIAS_LINE), ("s2", N_FLAG_LINE + ALIAS_LINE), ("s3", N_FLAG_LINE + ALIAS_LINE),
+                           ("s4", N_FLAG_LINE + ALIAS_LINE), ("s5", N_FLAG_LINE + ALIAS_LINE)):
+            with self.subTest(alias=name):
+                self.check("git %s -m m" % name, want)
+
+    def test_split_commit_alias_R2_3_n_flag(self):
+        self.alias(q1='com""mit -n', q3="com\\mit -n", q5='com""mit', q6="q5", q7='q""5 -n')
+        for name in ("q1", "q3", "q7"):
+            with self.subTest(alias=name):
+                self.check("git %s -m m" % name, N_FLAG_LINE)
+        self.check("git q5 -n -m m", N_FLAG_LINE)
+        self.check("git q6 -n -m m", N_FLAG_LINE)
+
+    def test_split_commit_alias_R2_3_dirty_tree(self):
+        self.alias(q5='com""mit', q6="q5", q7='q""5')
+        self.dirty()
+        self.dirty(self.W)   # the subagent's worktree is a tree of its own
+        for name in ("q5", "q6", "q7"):
+            with self.subTest(alias=name):
+                self.check("git %s -m m" % name, UNSTAGED_LINE)
+
+    def test_split_commit_alias_R2_3_clean_tree_passes(self):   # hooks healthy: the alias commits as `git commit` does
+        self.alias(q5='com""mit', q6="q5")
+        for name in ("q5", "q6"):
+            self.passes(self.B("git %s -m m" % name), name)
+        self.assertFalse(self.gates_ran())
+
+
+class HooksDirHookTest(HookCase):
+    """R2-6 (F-20261126-j26u), rows HR8 and HR9 through the production hook (``pre_bash._run_gates``): the hooks directory
+    forms. A ``pre-commit`` that is not a regular framework file reads as not healthy, so the gates run and the commit is
+    refused exactly when they FAIL; a ``pre-push`` form does not decide a commit. Every call is bounded (C4-2)."""
+
+    BOUND = 30
+
+    def hooks(self):
+        d = gitinfo.hooks_dir(self.R)
+        os.makedirs(d, exist_ok=True)
+        return d
+
+    def shim(self, name, hooks=None):
+        path = os.path.join(hooks or self.hooks(), name)
+        with open(path, "wb") as fh:
+            fh.write(githooks.shim(name, FW))
+        os.chmod(path, 0o755)
+
+    def form(self, name, form):
+        path = os.path.join(self.hooks(), name)
+        if form == "symlink":
+            target = os.path.join(self.tmp, "outside-" + name)
+            with open(target, "wb") as fh:
+                fh.write(githooks.shim(name, FW))
+            os.chmod(target, 0o755)
+            os.symlink(target, path)
+        elif form == "directory":
+            os.mkdir(path)
+        else:
+            os.mkfifo(path)
+
+    def failing_tests(self):
+        cfg = dict(minimal_config())
+        cfg["commands"] = {"test": "exit 3"}
+        write(os.path.join(self.R, ".strict-delivery", "config.yml"), emit(cfg))
+        commit_all(self.R, "failing test command")
+
+    def ran_once(self):
+        with open(self.marker, encoding="utf-8") as fh:
+            self.assertEqual(fh.read(), "ran\n")
+
+    def commit(self):
+        return self.B("git commit -m m", timeout=self.BOUND)
+
+    def equal_to_the_default(self, spelling):
+        default = os.path.join(self.R, ".git", "hooks")
+        git(self.R, "config", "core.hooksPath", spelling)
+        self.passes(self.commit(), spelling)   # nothing installed: the gates run
+        self.ran_once()
+        os.makedirs(default, exist_ok=True)
+        self.shim("pre-commit", default)
+        self.shim("pre-push", default)
+        self.passes(self.commit(), spelling)   # installed there: git runs them itself, the gates do not run twice
+        self.ran_once()
+
+    def test_hooks_path_equal_to_the_default_reads_as_unset_HR9_absolute(self):
+        self.equal_to_the_default(os.path.join(self.R, ".git", "hooks"))
+
+    def test_hooks_path_equal_to_the_default_reads_as_unset_HR9_relative(self):
+        self.equal_to_the_default(".git/hooks")
+
+    def test_hooks_path_nested_in_the_default_is_judged_at_that_path_HR9(self):
+        default = os.path.join(self.R, ".git", "hooks")
+        nested = os.path.join(default, "nested")
+        git(self.R, "config", "core.hooksPath", nested)
+        os.makedirs(nested)
+        self.shim("pre-commit", default)   # installed in the default directory only: not where git looks
+        self.shim("pre-push", default)
+        self.passes(self.commit())
+        self.ran_once()
+        self.shim("pre-commit", nested)
+        self.shim("pre-push", nested)
+        self.passes(self.commit())
+        self.ran_once()   # still once: installed at the configured path, git runs the hook itself
+
+
+def _hr8_test(kind, form):
+    def test(self):
+        if kind == "pre_commit_runs_gates":
+            self.shim("pre-push")
+            self.form("pre-commit", form)
+            self.passes(self.commit())
+            self.ran_once()
+        elif kind == "pre_commit_failing_gates_refuse":
+            self.failing_tests()
+            self.shim("pre-push")
+            self.form("pre-commit", form)
+            r = self.commit()
+            self.refused(r, "gates")
+            self.assertIn("commands.test exited 3", r.stderr)
+        elif kind == "pre_push_does_not_decide_a_commit":
+            self.shim("pre-commit")
+            self.form("pre-push", form)
+            self.passes(self.commit())
+            self.assertFalse(self.gates_ran())
+        else:
+            self.form("pre-push", form)   # pre-commit missing: the gates run
+            self.passes(self.commit())
+            self.ran_once()
+    return test
+
+
+for _form in ("symlink", "directory", "fifo"):
+    for _kind in ("pre_commit_runs_gates", "pre_commit_failing_gates_refuse", "pre_push_does_not_decide_a_commit",
+                  "pre_push_form_with_pre_commit_missing"):
+        setattr(HooksDirHookTest, "test_HR8_%s_%s" % (_kind, _form), _hr8_test(_kind, _form))
+
+
+# R2-7 (F-20261126-te2b): the write options of branch, checkout and switch in a non-plain text.
+OPTION_WRITES = (
+    ("branch", ("-D x", "-d x", "-f x", "-m x y", "-M x y", "-c x y", "-C x y", "-t x", "--delete x", "--force x",
+                "--move x y", "--copy x y", "--track x", "--del x", "--forc x", "--mo x y", "-fD x", "-vD x")),
+    ("checkout", ("-b y", "-B y", "-f", "-t y", "--force", "--track y", "--orphan y", "--detach", "--fo", "--or y",
+                  "-fb y", "-qB y")),
+    ("switch", ("-c y", "-C y", "-f", "-d", "--create y", "--force-create y", "--force", "--discard-changes", "--detach",
+                "--track y", "--orphan y", "--cr y", "-fc y")),
+)
+OPTION_READS = ("branch --list", "branch -v", "branch --list x", "branch", "branch -a", "checkout feat", "switch feat",
+                "checkout -- a.txt", "branch --show-current", "switch --guess feat")
+
+
+class OptionWriteHookTest(HookCase):
+    """R2-7 (F-20261126-te2b), the controller's ruling: a non-plain text holding ``git`` and ``branch``, ``checkout`` or
+    ``switch`` with one of its create, move, copy, delete or force options is judged as a git write exactly as its plain
+    form is (target: the cwd's top level; with ``-C``, ``--git-dir``, ``--work-tree`` or ``cd`` the one-plain-command line).
+    A subagent bound to W with its cwd in R (not allowed) is the discriminating actor."""
+
+    def setUp(self):
+        super().setUp()
+        self.W = self.worktree("W", "-b", "wb")
+        self.agent_w = self.agent(self.W)
+        self.X = os.path.join(self.work, "X")
+        os.mkdir(self.X)
+        make_repo(self.X)
+
+    def same(self, split, plain, extra="", **kw):
+        """Revision 2 (RULE-A replaces ruling R2-7's target): the plain form keeps its target verdict (a refusal for the
+        subagent at cwd R); ``split`` is refused outright: ``extra`` (A9: the ``-c`` line of ruling N1 for an option ``-c``,
+        first by CDP2), then the compound write line with the scanner's reason."""
+        a, b = self.B(split, **kw), self.B(plain, **kw)
+        self.refused(b, "target")
+        self.assertEqual((a.returncode, a.stdout, a.stderr), (2, "", extra + WLINE % shellscan.scan(split).reason), split)
+        return a
+
+    @staticmethod
+    def c_line_for(opt):
+        """A9: a text holding the whole token ``-c`` after ``git`` (``branch -c x y``, ``switch -c y``) also gets ruling N1's line."""
+        return C_LINE if "-c" in opt.split(" ") else ""
+
+    def test_non_plain_write_options_judged_as_the_plain_form(self):
+        outside = "FAIL hook.bash.target: %s is not a worktree this caller may write in (allowed: %s); " % (self.R, self.W)
+        for sub, options in OPTION_WRITES:
+            for opt in options:
+                if self.is_capital_c(opt):
+                    continue   # the text holds the token -C: see test_capital_c_option_is_read_as_the_global_option
+                plain = "git %s %s" % (sub, opt)
+                with self.subTest(command=plain):
+                    r = self.same(plain + "; ls", plain, self.c_line_for(opt), agent=self.agent_w)
+                    self.assertEqual(r.stderr, self.c_line_for(opt) + WLINE % "operator ;")
+                    self.assertNotIn(outside, r.stderr)   # revision 2: no target step for the text
+
+    @staticmethod
+    def is_capital_c(opt):
+        return opt.split(" ")[0] == "-C"
+
+    def test_capital_c_option_is_read_as_the_global_option(self):
+        # `branch -C x y` and `switch -C y` hold the token -C; revision 2: the text is refused outright before any option
+        # is read (RULE-A), the same for both actors
+        for command, reason in (("git branch -C x y; ls", "operator ;"), ("git switch -C y; ls", "operator ;"),
+                                ("ls && git branch -C x y", "operator &&")):
+            with self.subTest(command=command):
+                for kw in ({}, {"agent": self.agent_w}):
+                    r = self.B(command, **kw)
+                    self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", WLINE % reason), command)
+
+    def test_non_plain_write_options_with_a_named_directory(self):   # -C <O>: the plain form names the directory's top level
+        for sub, options in OPTION_WRITES:
+            for opt in options:
+                plain = "git -C %s %s %s" % (self.X, sub, opt)
+                with self.subTest(command=plain):
+                    p = self.B(plain, agent=self.agent_w)
+                    self.refused(p, "target")
+                    self.assertIn("FAIL hook.bash.target: %s is not a worktree this caller may write in" % self.X, p.stderr)
+                    for split, reason in ((plain + "; ls", "operator ;"), ("ls && " + plain, "operator &&")):
+                        want = (2, "", self.c_line_for(opt) + WLINE % reason)   # revision 2: refused outright, -c first
+                        s = self.B(split, agent=self.agent_w)
+                        self.assertEqual((s.returncode, s.stdout, s.stderr), want, split)
+                        s = self.B(split)   # the main session: the same refusal
+                        self.assertEqual((s.returncode, s.stdout, s.stderr), want, split)
+
+    def test_non_plain_write_options_as_the_session_in_its_worktree(self):   # pin P-c: the plain form passes there, the text does not
+        for sub, options in OPTION_WRITES:
+            for opt in [o for o in options if not self.is_capital_c(o)][:3]:
+                with self.subTest(sub=sub, opt=opt):
+                    self.passes(self.B("git %s %s" % (sub, opt)))
+                    r = self.B("git %s %s; ls" % (sub, opt))
+                    # A9: `switch -c y; ls` holds the token -c after git: ruling N1's line first (CDP2)
+                    self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", self.c_line_for(opt) + WLINE % "operator ;"))
+
+    def test_forms_of_the_text(self):   # the sub and the option read through quotes, in either position of the text
+        for command in ("ls && git checkout -B y", "git branch -\"D\" x; ls", "git bra\"\"nch -D x; ls",
+                        "git 'branch' --del x; ls", "git branch -D x | cat", "(git switch -c z); ls", "ls; git switch --force-create z",
+                        "git chec\\kout -b y; ls", "ls\ngit branch -f q HEAD"):
+            with self.subTest(command=command):
+                r = self.B(command, agent=self.agent_w)   # revision 2 (R2-7 replaced): refused outright, -c first (N1)
+                c_line = C_LINE if " -c " in command else ""
+                self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", c_line + WLINE % shellscan.scan(command).reason))
+                self.assertNotIn("%s is not a worktree this caller may write in (allowed: %s)" % (self.R, self.W), r.stderr)
+
+    def test_non_write_options_still_pass(self):   # pin P-d: the plain forms pass; the text forms are refused (RULE-A)
+        for read in OPTION_READS:
+            for command, reason in (("git %s; ls" % read, "operator ;"), ("ls && git %s" % read, "operator &&"),
+                                    ("git %s" % read, None)):
+                with self.subTest(command=command):
+                    if reason is None:
+                        self.passes(self.B(command, agent=self.agent_w), command)
+                        self.passes(self.B(command), command)
+                        continue
+                    for kw in ({"agent": self.agent_w}, {}):   # every read holds branch, checkout or switch
+                        r = self.B(command, **kw)
+                        self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", WLINE % reason), command)
+        # the options of ANOTHER command in the same text: refused by the bare `branch` token (revision 2)
+        for command in ("git branch --list; ls -fD", "ls -fD; git branch --list"):
+            with self.subTest(command=command):
+                r = self.B(command, agent=self.agent_w)
+                self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", WLINE % "operator ;"), command)
+        # A9 (ruling N1, stated cost): `-c` of another command after a `git` token reads as git's global `-c`: refused,
+        # and the text holds `branch`: the compound write line follows (CDP2)
+        r = self.B("git branch --list && ls -c x", agent=self.agent_w)
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", C_LINE + WLINE % "operator &&"))
+
+
+class RefusedEnvWriteTest(HookCase):
+    """U1 (F-20261126-ej5r): a git write behind a refused ``env`` wrapper keeps its ``not-git`` line (decision of hooks
+    stream controller 4: Q3's 'not-git stays commit-only' is narrowed to the case where the program word resolves)."""
+
+    WRITES = ("push", "merge x", "pull", "rebase x", "cherry-pick x", "revert x", "am x", "reset --hard", "update-ref x y",
+              "tag x", "stash", "worktree list", "branch -D x", "checkout -b y", "switch -c y")
+    WRAPPERS = (("env FOO=1", "FAIL hook.bash.not-git: env operand FOO is refused; "),
+                ("env -x", "FAIL hook.bash.not-git: env option -x is refused; "),
+                ('env "é=1"', "FAIL hook.bash.not-git: the program is not git; "))
+    WAY = "run it with the ! prefix if you must, or ask the owner\n"
+
+    def setUp(self):
+        super().setUp()
+        self.W = self.worktree("W", "-b", "wb")
+
+    def actors(self):
+        return (("session", self.R, {}), ("agent", self.W, {"agent": self.agent(self.W)}))
+
+    def test_every_git_write_behind_a_refused_env_is_refused(self):
+        for wrapper, line in self.WRAPPERS:
+            for write in self.WRITES:
+                command = "%s git %s" % (wrapper, write)
+                for actor, cwd, kw in self.actors():
+                    with self.subTest(command=command, actor=actor):
+                        r = self.B(command, cwd=cwd, **kw)
+                        # A9: `switch -c y` holds the token -c after git: ruling N1's line, then the compound write line
+                        # (revision 2, CDP2: env line, -c line, compound line)
+                        self.assertEqual((r.returncode, r.stdout, r.stderr),
+                                         (2, "", line + self.WAY + (C_LINE if write == "switch -c y" else "")
+                                          + WLINE % "the program is not git"))
+
+    def test_the_target_lines_follow_the_env_line(self):   # revision 2: the compound write line follows it, no target step
+        for wrapper, line in self.WRAPPERS:
+            with self.subTest(wrapper=wrapper):   # outside: the subagent's cwd R is not its worktree
+                r = self.B("%s git reset --hard" % wrapper, cwd=self.R, agent=self.agent(self.W))
+                self.assertEqual(r.stderr, line + self.WAY + WLINE % "the program is not git")
+                r = self.B("%s git -C %s reset --hard" % (wrapper, self.W))   # a named directory
+                self.assertEqual(r.stderr, line + self.WAY + WLINE % "the program is not git")
+
+    def test_unchanged_around_the_refused_wrapper(self):
+        # no indicator: unchanged passes, with no env line
+        for command in ("env FOO=1 git status", "env FOO=1 ls", "env -x ls", 'env "é=1" git log'):
+            for actor, cwd, kw in self.actors():
+                with self.subTest(command=command, actor=actor):
+                    self.passes(self.B(command, cwd=cwd, **kw))
+        # revision 2 (RULE-A): `branch` is an indicator (the env line first, U1 and CDP2); `env -i echo ...` and
+        # `env TZ=x bash -c ...` run a program that is not git: refused outright, no env line (the wrapper is accepted)
+        for command, env_line in (("env FOO=1 git branch --list", "FAIL hook.bash.not-git: env operand FOO is refused; "),
+                                  ("env FOO=1 git branch", "FAIL hook.bash.not-git: env operand FOO is refused; "),
+                                  ("env -i echo git reset --hard", ""), ("env TZ=x bash -c 'git reset --hard'", "")):
+            for actor, cwd, kw in self.actors():
+                with self.subTest(command=command, actor=actor):
+                    r = self.B(command, cwd=cwd, **kw)
+                    self.assertEqual((r.returncode, r.stdout, r.stderr),
+                                     (2, "", (env_line + self.WAY if env_line else "") + WLINE % "the program is not git"))
+        for command in ("env FOO=1 git commit -m m", "env -x git commit -m m"):   # a commit keeps its own (older) path
+            r = self.B(command)
+            self.assertEqual(r.returncode, 2)
+            self.assertEqual(r.stderr.count("FAIL hook.bash.not-git"), 1, r.stderr)
+
+    def test_an_accepted_env_wrapper_is_the_plain_form(self):   # `env -i` and `env NAME=V` with an allowed name are unwrapped
+        outside = self.B("git reset --hard", cwd=self.R, agent=self.agent(self.W))
+        self.refused(outside, "target")
+        for command in ("env -i git reset --hard", "env -u FOO git reset --hard", "env TZ=x git reset --hard"):
+            with self.subTest(command=command):
+                self.passes(self.B(command))
+                self.passes(self.B(command, cwd=self.W, agent=self.agent(self.W)))
+                r = self.B(command, cwd=self.R, agent=self.agent(self.W))
+                self.assertEqual((r.returncode, r.stderr), (outside.returncode, outside.stderr))
+
+
+# ---- fix round 3, part A (hooks stream controller 5): R3-4 xevm, U-1 g6mw, N1 2z9y, R3-5 9r6e (hook side), FP3 survivor, V1 ----
+# Expected values are hand-written from the rows of the dispatch's input-domain table (A1-A12, V1), never read back from the
+# code. Every call goes through ``python3 -m gates hook PreToolUse``; each member runs for the main session at cwd R, a
+# subagent bound to W at cwd R (outside its worktree) and the same subagent at cwd W (inside it).
+WAY = "run it with the ! prefix if you must, or ask the owner"
+C_LINE = "FAIL hook.bash.global-option.-c: git option -c before the subcommand is refused; " + WAY + "\n"
+HOOK_BOUND = 60   # R3-5: a hook that does not answer within this many seconds fails the test (C4-2 bound)
+
+
+class ActorCase(HookCase):
+    def setUp(self):
+        super().setUp()
+        self.W = self.worktree("W", "-b", "wb")
+
+    def outside(self):
+        """The cwd-target line of a subagent bound to W whose cwd is R."""
+        return "FAIL hook.bash.target: %s is not a worktree this caller may write in (allowed: %s); %s\n" % (self.R, self.W, WAY)
+
+    def actors(self):
+        """``(name, cwd, payload fields, the cwd-target line this actor gets for a write at its cwd)``."""
+        return (("session at R", self.R, {}, ""),
+                ("subagent at R", self.R, {"agent": self.agent(self.W)}, self.outside()),
+                ("subagent at W", self.W, {"agent": self.agent(self.W)}, ""))
+
+    def run_actor(self, command, actor, env=None):
+        return self.B(command, cwd=actor[1], env=env, timeout=HOOK_BOUND, **actor[2])
+
+    def exact(self, command, want, env=None, note=None):
+        """``command`` is refused exit 2 with exactly ``want(actor)`` on stderr, for each of the three actors."""
+        for actor in self.actors():
+            with self.subTest(command=command, actor=actor[0]):
+                r = self.run_actor(command, actor, env)
+                self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", want(actor)), note)
+
+    def same_as_today(self, command, env=None, write=True):
+        """``command`` passes (exit 0, nothing printed), for each of the three actors, except that, when it is ``write``
+        (a git write, or an alias that EW7 sends through the commit checks), a subagent at R gets the cwd-target line."""
+        for actor in self.actors():
+            with self.subTest(command=command, actor=actor[0]):
+                r = self.run_actor(command, actor, env)
+                if actor[3] and write:
+                    self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", actor[3]))
+                else:
+                    self.passes(r, command)
+
+
+# A1 and A2 (Ruling R3-4, F-20261126-xevm): the hook-inherited GIT_DIR, GIT_WORK_TREE and GIT_INDEX_FILE refusal on every
+# write branch: non-plain text and a plain command whose program is not git.
+INHERITED_NAMES = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")
+INHERITED_WRITES = ("git reset --hard; ls", "git branch -D x; ls", "ls && git tag t", "bash -c 'git reset --hard'",
+                    "sh -c 'git reset --hard'", "nice git reset --hard", "echo git reset --hard", "env -i git reset --hard; ls")
+INHERITED_READS = ("ls", "git status; ls", "git log -1 | cat", "git status")
+
+
+class InheritedEnvWriteTest(ActorCase):
+    def inherit(self, name):
+        value = {"GIT_DIR": os.path.join(self.R, ".git"), "GIT_WORK_TREE": self.R,
+                 "GIT_INDEX_FILE": os.path.join(self.R, ".git", "index")}[name]
+        return dict(self.env, **{name: value})
+
+    def write_member(self, name, command):   # A1; revision 2 (draft 1.2 A1): the inherited line AND the compound write line
+        env = self.inherit(name)
+        line = "FAIL hook.bash.target: the hook inherited %s; %s\n" % (name, WAY)
+        self.exact(command, lambda actor: line + wline_of(command), env)
+        for actor in self.actors():   # the plain form `git reset --hard` under the same env gives the same stderr
+            with self.subTest(plain=True, actor=actor[0]):
+                plain = self.run_actor("git reset --hard", actor, env)
+                self.assertEqual((plain.returncode, plain.stderr), (2, line + actor[3]))
+
+    def read_member(self, name, command):   # A2: CE8 and PB13 unchanged
+        env = self.inherit(name)
+        for actor in self.actors():
+            with self.subTest(command=command, actor=actor[0]):
+                self.passes(self.run_actor(command, actor, env), command)
+
+
+def _inherited_tests():
+    for n, name in enumerate(INHERITED_NAMES):
+        for k, command in enumerate(INHERITED_WRITES):
+            def write_test(self, name=name, command=command):
+                self.write_member(name, command)
+            write_test.__doc__ = "A1 %s inherited: %s" % (name, command)
+            setattr(InheritedEnvWriteTest, "test_A1_%d_%02d" % (n, k), write_test)
+        for k, command in enumerate(INHERITED_READS):
+            def read_test(self, name=name, command=command):
+                self.read_member(name, command)
+            read_test.__doc__ = "A2 %s inherited: %s" % (name, command)
+            setattr(InheritedEnvWriteTest, "test_A2_%d_%02d" % (n, k), read_test)
+
+
+_inherited_tests()
+
+
+# A3, A4 and A5 (Decision U-1, F-20261126-g6mw): a plain `git <alias>` whose chain reaches a `!` value is judged, besides the
+# commit checks it gets today, by the write rules of non-plain text with the body as the text.
+class ShellAliasWriteTest(ActorCase):
+    def setUp(self):
+        super().setUp()
+        R, W = self.R, self.W
+        for name, value in (("g2", "!git -C %s reset --hard" % R), ("g4", "!cd %s && git reset --hard" % R),
+                            ("g5", "!git --git-dir=%s/.git reset --hard" % R), ("g7", "!git --work-tree=%s reset --hard" % R),
+                            ("g6", "g2"), ("g8", "!git -C %s reset --hard" % W), ("g3", "!git reset --hard"),
+                            ("gb", "!git branch -D x"), ("eh", "!echo hi"), ("gs", "!git status"),
+                            ("gn", "!git g2"), ("gm", '!git g""2'), ("gq", '!git -""C %s reset --hard' % R),
+                            ("gr", "!git rs"), ("rs", "reset --hard"), ("gt", "!git -C %s status" % R),
+                            ("gu", "!cd %s && git status" % R)):
+            git(R, "config", "alias." + name, value)
+
+    def target_line(self, name):   # A3, revision 2 (T:690): refused for every actor, the compound write line alone
+        self.exact("git %s" % name, lambda actor: WLINE % NOT_GIT)
+
+    def test_A3_g2_dash_C_in_the_body(self):
+        self.target_line("g2")
+
+    def test_A3_g4_cd_in_the_body(self):
+        self.target_line("g4")
+
+    def test_A3_g5_git_dir_in_the_body(self):
+        self.target_line("g5")
+
+    def test_A3_g7_work_tree_in_the_body(self):
+        self.target_line("g7")
+
+    def test_A3_g6_a_chain_to_a_shell_alias(self):
+        self.target_line("g6")
+
+    def test_A3_g8_names_the_bound_worktree_and_fails_closed(self):   # the decision's stated cost: refused for the subagent bound to W
+        self.target_line("g8")
+
+    def test_A3_gn_the_body_names_another_alias(self):
+        self.target_line("gn")
+
+    def test_A3_gm_the_alias_name_is_split_by_quotes(self):
+        self.target_line("gm")
+
+    def test_A3_gq_the_option_is_split_by_quotes(self):
+        self.target_line("gq")
+
+    def test_A4_gr_the_body_names_an_alias_of_a_write(self):   # the body holds `git rs`: the alias name is an indicator
+        self.target_line("gr")
+
+    def cwd_target(self, name):   # A4, revision 2: refused for every actor (no cwd target remains)
+        self.target_line(name)
+
+    def test_A4_g3_cwd_target(self):
+        self.cwd_target("g3")
+
+    def test_A4_gb_cwd_target(self):
+        self.cwd_target("gb")
+
+    def inherited(self, name):
+        env = dict(self.env, GIT_DIR=os.path.join(self.R, ".git"))
+        line = "FAIL hook.bash.target: the hook inherited GIT_DIR; %s\n" % WAY
+        for actor in self.actors():
+            with self.subTest(alias=name, actor=actor[0]):
+                r = self.run_actor("git %s" % name, actor, env)   # revision 2 (CDP2): the inherited line, then RULE-A's
+                self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", line + WLINE % NOT_GIT))
+
+    def test_A4_g3_with_GIT_DIR_inherited(self):
+        self.inherited("g3")
+
+    def test_A4_gb_with_GIT_DIR_inherited(self):
+        self.inherited("gb")
+
+    def test_A5_eh_no_git_write(self):   # EW7 and decision R2-2: the commit checks only (a clean tree: nothing; no target line)
+        self.same_as_today("git eh")
+
+    def test_A5_gs_no_git_write(self):
+        self.same_as_today("git gs")
+
+    def test_A5_gt_names_a_directory_but_writes_nothing(self):   # no write in the body: no one-plain-command line (mutant F4)
+        self.same_as_today("git gt")
+
+    def test_A5_gu_cd_but_writes_nothing(self):
+        self.same_as_today("git gu")
+
+
+# A6, A7 and A8 (Ruling N1, F-20261126-2z9y): `git -c` before the subcommand is refused on every git command.
+class GlobalCOptionTest(ActorCase):
+    def setUp(self):
+        super().setUp()
+        self.inc = os.path.join(self.tmp, "inc.cfg")
+        write(self.inc, "[alias]\n\tzi = reset --hard\n")
+        git(self.R, "config", "alias.gc", "!git -c a=b status")
+        with open(os.path.join(self.R, ".git", "config"), "a", encoding="utf-8") as fh:
+            fh.write("[alias]\n\tac = -c a=b status\n\tad = ac\n")   # an alias whose expansion starts with -c (git refuses it)
+
+    def refused_c(self, command):
+        self.exact(command, lambda actor: C_LINE)
+
+    def test_A6_color_option_on_a_read(self):
+        self.refused_c("git -c color.ui=never log -1")
+
+    def test_A6_status(self):
+        self.refused_c("git -c a=b status")
+
+    def test_A6_after_no_pager(self):
+        self.refused_c("git --no-pager -c a=b log")
+
+    def test_A6_after_dash_C(self):
+        self.refused_c("git -C %s -c a=b status" % self.W)
+
+    def test_A6_command_line_alias_to_a_write(self):
+        self.refused_c("git -c alias.zz=reset zz --hard")
+
+    def test_A6_command_line_shell_alias(self):
+        self.refused_c("git -c alias.zz='!git reset --hard' zz")
+
+    def test_A6_include_path(self):
+        self.refused_c("git -c include.path=%s zi" % self.inc)
+
+    def test_A6_include_if_path(self):
+        self.refused_c("git -c includeIf.onbranch:feat.path=%s zi" % self.inc)
+
+    def test_A6_quoted_option(self):
+        self.refused_c('git "-c" a=b status')
+
+    def test_A6_env_wrapper_unwrapped(self):
+        self.refused_c("env -i git -c a=b log")
+
+    def test_A6_alias_expansion_starting_with_the_option(self):   # "after alias resolution"
+        self.refused_c("git ac")
+
+    def test_A6_alias_chain_to_an_expansion_starting_with_the_option(self):
+        self.refused_c("git ad")
+
+    def test_A7_non_plain_text(self):
+        self.refused_c("git -c a=b log; ls")
+
+    def test_A7_in_a_pipe(self):
+        self.refused_c("ls | git -c a=b log")
+
+    def test_A7_other_program(self):
+        self.refused_c("bash -c 'git -c a=b log'")
+
+    def test_A7_other_program_nice(self):
+        self.refused_c("nice git -c a=b log")
+
+    def test_A7_stated_cost_a_c_option_of_another_command_after_git(self):
+        self.refused_c("git log; wc -c f")
+
+    def test_A7_shell_alias_body(self):   # `gc = !git -c a=b status`: the -c line, after the lines it gets today (the cwd target)
+        for actor in self.actors():
+            with self.subTest(actor=actor[0]):
+                r = self.run_actor("git gc", actor)
+                self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", actor[3] + C_LINE))
+
+    def test_A7_with_a_commit(self):   # a non-plain commit keeps its compound line, and the -c line follows
+        for actor in self.actors():
+            with self.subTest(actor=actor[0]):
+                r = self.run_actor("git -c a=b commit -m m; ls", actor)
+                self.assertEqual(r.returncode, 2)
+                self.assertIn(C_LINE, r.stderr)
+                self.assertIn("FAIL hook.bash.compound", r.stderr)
+
+    def test_A8_no_git_token(self):   # unchanged: `-c` not after a git token
+        for command in ("bash -c 'ls'", "wc -c f", "ls; wc -c f"):
+            self.same_as_today(command, write=False)
+
+    def test_A8_a_commit_without_the_option(self):
+        for actor in self.actors():
+            with self.subTest(actor=actor[0]):
+                r = self.run_actor("git commit -m m", actor)
+                if actor[3]:
+                    self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", actor[3]))
+                else:
+                    self.passes(r)
+
+    def test_A6_the_line_is_given_once(self):   # a plain write or commit already carries it from its global options
+        for command in ("git -c a=b tag t", "git -c a=b commit -m m", "git -c a=b reset --hard", "env -i git -c a=b tag t"):
+            for actor in self.actors():
+                with self.subTest(command=command, actor=actor[0]):
+                    r = self.run_actor(command, actor)
+                    self.assertEqual(r.returncode, 2)
+                    self.assertEqual(r.stderr.count(C_LINE), 1, r.stderr)
+
+    def test_A8_other_options_named_c(self):   # `-c` after the subcommand is the subcommand's own option: plain forms unchanged
+        for command in ("git log -c", "git commit -c HEAD -m m", "git diff --cc", "git -C %s status" % self.W):
+            with self.subTest(command=command):
+                for actor in self.actors():
+                    r = self.run_actor(command, actor)
+                    self.assertNotIn("global-option.-c", r.stderr, command)
+
+
+# A12 (FP3 survivor): a `git` token only in the raw view of the text.
+class RawViewGitTokenTest(ActorCase):
+    def test_A12_git_token_only_in_the_raw_view(self):   # raw tokens git, x, reset; quote-removed `gitx reset --hard`
+        # revision 2 (draft 1.2 A12, B10 P15): the compound write line for every actor (decision R1: a hit in either view)
+        self.exact('ls; "git"x reset --hard', lambda actor: WLINE % "operator ;")
+
+    def test_A12_quote_removed_view_only(self):   # the sibling: `gi""t` has the token only quote-removed
+        self.exact('ls; gi""t reset --hard', lambda actor: WLINE % "operator ;")
+
+
+# V1 (PC1 skeleton): rows that depend on the interpreter (3.9 and 3.13 both run this module through the runner). A
+# BaseExceptionGroup does not exist on 3.9; nothing in this part catches it.
+class InterpreterRowsTest(ActorCase):
+    def test_V1_numeric_text_at_the_int_digit_limit(self):   # 4300 and 4301 digits, 3.11+ limits int() at 4300
+        for n in (4300, 4301):
+            digits = "9" * n
+            for command, writes in (("git reset --hard %s; ls" % digits, True), ("%s; git reset --hard" % digits, True),
+                                    ("git status %s; ls" % digits, False), ("%s reset --hard" % digits, False)):
+                for actor in self.actors():
+                    with self.subTest(n=n, command=command[:24], actor=actor[0]):
+                        r = self.run_actor(command, actor)
+                        if writes:   # revision 2 (RULE-A): refused for every actor
+                            self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", WLINE % "operator ;"))
+                        else:
+                            self.passes(r)
+
+    def test_V1_code_point_whose_category_differs_between_3_9_and_3_13(self):   # U+A7C0: unassigned in Unicode 13, Lu in 14+
+        name = "Ꟁx"
+        # the text holds a non-ASCII character, so it is not plain (`character`): `reset` makes it RULE-A's, every actor
+        for command, want in (("git %s; ls" % name, "pass"), ("git %s reset --hard" % name, "write"),
+                              ("git -c %s=1 log" % name, C_LINE), ("git -c a=b %s; ls" % name, C_LINE),
+                              ("git reset --hard %s; ls" % name, "write")):
+            for actor in self.actors():
+                with self.subTest(command=command, actor=actor[0]):
+                    r = self.run_actor(command, actor)
+                    want_text = {"pass": "", "write": WLINE % "character"}.get(want, want)
+                    if want_text:
+                        self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", want_text))
+                    else:
+                        self.passes(r)
+
+
+# R3-5 (F-20261126-9r6e), hook side: a broken cycle guard fails the test within the bound, it does not hang. Mutants of
+# hooks controller 5: `seen.add(_fold(sub))` in ``_resolve`` removed (G3), `seen.add(name)` in ``_reached_texts`` removed (M-R3-a).
+class HookAliasCycleTest(HookCase):
+    def alias(self, **aliases):
+        for name, value in aliases.items():
+            git(self.R, "config", "alias." + name, value)
+
+    def call(self, command):
+        return self.B(command, timeout=HOOK_BOUND)
+
+    def test_resolve_ends_on_a_self_alias(self):
+        self.alias(c1="c1")
+        self.passes(self.call("git c1"))
+
+    def test_resolve_ends_on_two_aliases(self):
+        self.alias(a1="a2", a2="a1")
+        self.passes(self.call("git a1"))
+        self.passes(self.call("git a2"))
+
+    def test_resolve_ends_on_three_aliases_and_upper_case(self):
+        self.alias(b1="b2", b2="b3", b3="b1")
+        self.passes(self.call("git B1"))
+
+    def test_shell_alias_cycle_without_commit(self):
+        self.alias(p="!git q", q="!git p")
+        r = self.call("git p")   # revision 2 (T:690): the body holds `git` and the alias name q: refused, within the bound
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", WLINE % NOT_GIT))
+
+    def test_shell_alias_cycle_reaching_commit(self):   # R2-2: cycles end, the commit word in the cycle is still found
+        self.alias(x="!git y commit", y="!git x")
+        r = self.call("git x")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("FAIL hook.bash.alias", r.stderr)
+
+
+# ---- fix round 3, part B (hooks stream controller 6; table revision 2, binding): RULE-A (owner answer Q-HK5-1 (a)), the `!`
+# bodies (T:690), LG1 (Q-HK4-1 (a)), the alias only in the named repository (Q-HK5-3 (a)), V1. Expected lines are hand-written
+# from draft sections 0-2; the `<reason>` of a looped form is the scanner's (shellscan, 3b.1's grammar: draft 3.2's oracle).
+# Parts C (generators) and D (exact types of other functions) append their own blocks after this one.
+NOT_GIT = "the program is not git"
+WLINE = "FAIL hook.bash.compound: a git write runs as its own command (%s); " + WAY + "\n"
+INH_GIT_DIR = "FAIL hook.bash.target: the hook inherited GIT_DIR; " + WAY + "\n"
+
+
+def wline_of(command):
+    """The compound write line of ``command``: the scanner's reason for text that is not plain, else ``the program is not
+    git`` (a plain other program, or a plain git command reaching a ``!`` body)."""
+    s = shellscan.scan(command)
+    return WLINE % (s.reason if not s.plain else NOT_GIT)
+
+
+class RuleAHookTest(ActorCase):
+    """B1 hand-written (draft 1.3 H2-H23, F1-F34, P1-P16, CS2 siblings, fetch): through the hook, for every actor."""
+
+    def setUp(self):
+        super().setUp()
+        for name, value in (("br", "branch"), ("b2", "branch"), ("co", "checkout"), ("sw", "switch"), ("st", "status"),
+                            ("bl", "branch --list")):
+            git(self.R, "config", "alias." + name, value)
+        self.gd = dict(self.env, GIT_DIR=os.path.join(self.R, ".git"))
+
+    def refused_all(self, command, reason, env=None, first=""):
+        self.exact(command, lambda actor: first + WLINE % reason, env)
+
+    def passes_all(self, command, env=None):
+        for actor in self.actors():
+            with self.subTest(command=command, actor=actor[0]):
+                self.passes(self.run_actor(command, actor, env), command)
+
+    def test_H_aliases_and_split_options(self):   # H2-H8: was PASS for the subagent at R
+        for command, reason in (("git br -D x; ls", "operator ;"), ("git b2 -D x; ls", "operator ;"),
+                                ("git co -b y; ls", "operator ;"), ("git branch ';' -D x; ls", "operator ;"),
+                                ("git checkout '&' -b y; ls", "operator ;"), ("git branch $'-D' x; ls", "expansion")):
+            self.refused_all(command, reason)
+        self.refused_all("git sw -c z; ls", "operator ;", first=C_LINE)   # H5: `-c` after git (ruling N1) first, CDP2
+
+    def test_H_inherited_git_dir(self):   # H10-H12 and F23, P3, P12: the inherited line, then the compound write line
+        for command, reason in (("git reset --hard; ls", "operator ;"), ("bash -c 'git reset --hard'", NOT_GIT),
+                                ("git branch -D x; ls", "operator ;"), ("git tag -l | head", "operator |"),
+                                ("echo git reset --hard", NOT_GIT)):
+            self.refused_all(command, reason, self.gd, first=INH_GIT_DIR)
+        for command in ("ls", "git status; ls", "git status"):   # F21, F22, F24: unchanged
+            self.passes_all(command, self.gd)
+
+    def test_H_target_tokens_need_no_listing(self):   # H17-H19 (N2, ypxp) and H23
+        X = os.path.join(self.work, "X")
+        for command, reason in (("export GIT_DIR=%s/.git; git reset --hard" % X, "reserved word"),
+                                ("pushd %s; git reset --hard" % X, "operator ;"),
+                                ("GIT_DIR=%s/.git git reset --hard; ls" % X, "operator ;")):
+            self.refused_all(command, reason)
+        self.refused_all("git -c alias.zz=reset zz --hard; ls", "operator ;", first=C_LINE)
+
+    def test_F_read_only_members_by_name(self):   # F1-F9, F12-F16, F29, F31, F32, P8, P14, P16: was PASS
+        for command, reason in (("git branch --list; ls -fD", "operator ;"), ("ls -fD; git branch --list", "operator ;"),
+                                ("cd sub && git branch && ls -d", "operator &&"), ("git checkout feat; ls", "operator ;"),
+                                ("git branch; git log -1", "operator ;"), ("git tag -l | head", "operator |"),
+                                ("git stash list | cat", "operator |"), ("git worktree list | grep x", "operator |"),
+                                ("git st; ls", "operator ;"), ("git bl; ls", "operator ;"),
+                                ('grep -n "git reset" notes.md; ls', "operator ;"), ("cd sub && git tag -l && ls", "operator &&"),
+                                ("git branch -D x; ls", "operator ;"), ("git reset --hard; ls", "operator ;"),
+                                ("git branch --list; ls", "operator ;")):
+            self.refused_all(command, reason)
+        self.refused_all("git branch --list && ls -c x", "operator &&", first=C_LINE)   # F3 (ruling N1's stated cost)
+
+    def test_F_no_indicator_unchanged(self):   # F10, F11, F25, F30: PASS
+        for command in ("git status; git log -1", "git log --oneline | head -5", "git log -1 | cat", "ls; git status"):
+            self.passes_all(command)
+
+    def test_P_other_programs(self):   # P1, P2, P4, P15 and the CS2 siblings around a non-commit write
+        for command in ('grep -n "git reset" notes.md', "echo git reset --hard", "nice git reset --hard", "echo git st",
+                        "sh -c 'git reset --hard'", "bash -c 'git reset --hard'", "eval git tag t", "xargs git stash",
+                        "nohup git reset --hard", "time git reset --hard", "(git reset --hard)", "{ git reset --hard; }",
+                        "echo $(git reset --hard)", "echo `git reset --hard`"):
+            self.exact(command, lambda actor, command=command: wline_of(command))
+
+    def test_fetch_is_an_indicator(self):   # owner answer Q-HK5-4 (a): non-plain and other-program text; plain unchanged
+        self.refused_all("git fetch; ls", "operator ;")
+        self.refused_all("echo git fetch origin", NOT_GIT)
+        self.refused_all("ls && git fetch --all", "operator &&")
+        for actor in self.actors():   # the plain form is no write (not in GIT_WRITES): unchanged
+            with self.subTest(actor=actor[0]):
+                r = self.run_actor("git fetch", actor)
+                self.assertNotIn("hook.bash.compound", r.stderr)
+
+    def test_commit_text_keeps_its_own_line(self):   # T:691, draft Q4: the commit compound line alone, for every actor
+        for command, reason in (("git commit -m m; ls", "operator ;"), ("git commit -m m; git reset --hard", "operator ;"),
+                                ("ls && git commit -m m", "operator &&")):
+            self.exact(command, lambda actor, reason=reason: "FAIL hook.bash.compound: git commit runs as its own command "
+                       "(%s); %s\n" % (reason, WAY))
+
+    def test_negatives(self):   # draft 3.2 B and C negatives: no `git` token, or no whole indicator token
+        for command in ("gitk reset; ls", "legit reset; ls", "git-x reset; ls", "git resetx; ls", "git reset_x; ls",
+                        "git xreset; ls", "git RESET; ls"):
+            self.passes_all(command)
+
+
+class ShellAliasBodyHookTest(ActorCase):
+    """B2 hand-written (draft 1.2 P-e/P-f at the hook, A4 `!` body with fetch, the commit body of decision R2-2)."""
+
+    def alias(self, **aliases):
+        for name, value in aliases.items():
+            git(self.R, "config", "alias." + name, value)
+
+    def test_P_f_pins_at_the_hook(self):   # the bodies hold `git` and an alias name: refused outright, every actor
+        for aliases, name in (({"x": "!echo hi", "y": "!git x"}, "y"), ({"a": "!git b", "b": "!git a"}, "a"),
+                              ({"p": "!git q", "q": "status"}, "p")):
+            self.alias(**aliases)
+            self.exact("git " + name, lambda actor: WLINE % NOT_GIT)
+
+    def test_bodies_with_an_indicator(self):
+        self.alias(gf="!git fetch", gd='!gi""t tag t', gy="!git st", st="status")
+        for name in ("gf", "gd", "gy"):
+            self.exact("git " + name, lambda actor: WLINE % NOT_GIT)
+
+    def test_body_reaching_commit_keeps_the_alias_line(self):   # decision R2-2 unchanged: no compound write line
+        self.alias(gk="!git commit -m m && git reset --hard")
+        for actor in self.actors():
+            with self.subTest(actor=actor[0]):
+                r = self.run_actor("git gk", actor)
+                self.assertEqual(r.returncode, 2)
+                self.assertIn("FAIL hook.bash.alias: a git alias that runs a shell command holding commit", r.stderr)
+                self.assertNotIn("a git write runs as its own command", r.stderr)
+
+    def test_body_without_git_or_indicator_unchanged(self):   # P-e, F17, F18, F27, F34: the verdict of A5 (EW7)
+        self.alias(eh="!echo hi", gs="!git status")
+        for name in ("eh", "gs"):
+            self.same_as_today("git " + name)
+
+
+class StatedLimitHookTest(ActorCase):
+    """B8 (LG1, Q-HK4-1 (a)) and B9 (Q-HK5-3 (a)): pinned passes, each a stated limit beside plan P:3792."""
+
+    LG1_NOTE = ("stated limit (owner answer Q-HK4-1 (a), beside plan P:3792): a shell alias of git defined before the "
+                "session, whose text holds no git token, is not recognised")
+    B9_NOTE = ("stated limit (owner answer Q-HK5-3 (a), beside plan P:3792): an alias defined only in the repository named "
+               "by -C or cd, used in text that is not one plain command, is not seen by RULE-A")
+
+    def test_B8_pre_session_shell_alias_of_git(self):   # LG1-3..5: no git token in the text (InheritedClassesTest pins too)
+        for command in ("g commit -m m", "g reset --hard", "g -C %s reset --hard" % self.R):
+            for actor in self.actors():
+                with self.subTest(command=command, actor=actor[0]):
+                    self.passes(self.run_actor(command, actor), self.LG1_NOTE)
+                    self.assertFalse(self.gates_ran(), self.LG1_NOTE)
+
+    def test_B9_alias_only_in_the_named_repository(self):
+        X = os.path.join(self.work, "X")
+        os.mkdir(X)
+        make_repo(X)
+        git(X, "config", "alias.zz", "reset --hard")
+        for command in ("git -C %s zz; ls" % X, "cd %s && git zz; ls" % X):
+            for actor in self.actors():
+                with self.subTest(command=command, actor=actor[0]):
+                    self.passes(self.run_actor(command, actor), self.B9_NOTE)
+        for actor in self.actors():   # the same alias in cwd's repository is an indicator: refused (the limit is narrow)
+            with self.subTest(actor=actor[0], in_cwd=True):
+                git(self.R, "config", "alias.zz", "reset --hard")
+                r = self.run_actor("git -C %s zz; ls" % X, actor)
+                self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", WLINE % "operator ;"))
+
+
+class RuleAInterpreterRowsTest(ActorCase):
+    """V1 for the rows of this part: 4300/4301-digit words in an alias value and a `!` body, U+A7C0 (category differs
+    between 3.9 and 3.13) in an `env` operand; the runner runs both interpreters. BaseExceptionGroup does not exist on 3.9:
+    nothing in this part catches an exception (write_text_refusals raises only the TypeError of its exact-type rows)."""
+
+    def test_V1_digits_in_alias_values(self):
+        for n in (4300, 4301):
+            git(self.R, "config", "alias.dg", "reset --hard " + "9" * n)
+            git(self.R, "config", "alias.dh", "!git reset --hard " + "9" * n)
+            self.exact("git dg; ls", lambda actor: WLINE % "operator ;")
+            self.exact("git dh", lambda actor: WLINE % NOT_GIT)
+
+    def test_V1_code_point_in_an_env_operand(self):
+        cp = "Ꟁ"
+        self.exact('env "%s=1" git reset --hard' % cp,
+                   lambda actor: "FAIL hook.bash.not-git: the program is not git; " + WAY + "\n" + WLINE % NOT_GIT)
+        self.exact("env %s=1 git reset --hard" % cp, lambda actor: WLINE % "character")
+
+
+# ---- fix round 3, part C (hooks stream controller 6; table revision 2, draft section 3.2): the generators' H tier, through
+# the production hook (tests.hookrun.run_hook), every repository in the test's mkdtemp sandbox. The dimension lists, the
+# seed and the L-tier oracle functions are those of tests/test_bashpolicy.py (one definition); the expected-line code
+# between the H-ORACLE markers names neither the code under test nor the hook (GeneratorReviewChecksTest).
+import random  # noqa: E402
+import sys  # noqa: E402
+import time  # noqa: E402
+from tests import test_bashpolicy as gl  # noqa: E402
+
+G1_FAMILIES = (("operator ;",), ("operator &&",), ("operator ||",), ("operator |",), ("operator &",), ("newline",),
+               ("subshell", "substitution", "backticks", "group"), ("comment", "redirection", "2>&1", "heredoc"),
+               ("$x", "*", "{a,b}", "~", "unbalanced quote", "NUL", "non-ASCII"),
+               ("if", "time", "command", "exec", "coproc", "builtin"), gl.G1_WRAPPERS, ("FOO=1", "PATH=x", "SHELL="))
+G1_H_CALLS = 36
+G1_H_REFERENCE = tuple(w for w in gl.O_WRITES if w != "commit")   # the plain form of each write, subagent at R: 12 calls
+
+# ---- H-ORACLE BEGIN
+H_ENV_LINES = {"env -S": "FAIL hook.bash.not-git: env option -S is refused; " + WAY,
+               "env FOO=1": "FAIL hook.bash.not-git: env operand FOO is refused; " + WAY}
+
+
+def h_rule_a(text, dname, env_name, aliases):
+    """O1 at the hook: ``(exit, lines)``, or ``"commit"`` for commit text (its own line kept, no second compound line).
+    CDP2 order: the U1 env line, the inherited line, the -c line (ruling N1), the compound write line."""
+    want = gl.o_rule_a(text, aliases)
+    if want:
+        env = [H_ENV_LINES[dname]] if dname in H_ENV_LINES and gl.o_scan(text).plain else []
+        inherited = ["FAIL hook.bash.target: the hook inherited %s; %s" % (env_name, WAY)] if env_name else []
+        return 2, env + inherited + want
+    if "commit" in gl.o_effective(text, aliases):
+        return "commit"
+    if gl.o_git_in(text) and gl.o_c_after_git(text):
+        return 2, [gl.O_CLINE]   # ruling N1 on any text holding `git -c`
+    return 0, []
+# ---- H-ORACLE END
+
+
+class GeneratedHookCase(ActorCase):
+    def answer(self, command, actor, env=None):
+        r = self.run_actor(command, actor, env)
+        return r.returncode, r.stdout, r.stderr
+
+    def check_lines(self, got, want, why, bad):
+        if want == "commit":
+            ok = got[0] == 2 and "a git write runs as its own command" not in got[2] and (
+                "FAIL hook.bash.compound: git commit runs as its own command" in got[2] or "FAIL hook.bash.not-git" in got[2])
+        else:
+            ok = got == (want[0], "", "".join(ln + "\n" for ln in want[1]))
+        if not ok:
+            bad.append("%s want=%r got=%r" % (why, want, got))
+
+
+class G1RuleAHookGeneratedTest(GeneratedHookCase):
+    """G1, H tier: each of the 12 families of D once per actor (36 calls), A, B, C, E drawn by the seed, 3 of the 36 with
+    an inherited name; then the second reference: the plain form of each GIT_WRITES name but commit (12 calls)."""
+
+    def test_seeded_hook_calls(self):
+        for name, value in gl.G1_ALIASES.items():
+            git(self.R, "config", "alias." + name, value)
+        X = os.path.join(self.tmp, "X")
+        os.mkdir(X)
+        dvals = {"R": self.R, "W": self.W, "X": X, "sub": "sub"}
+        rng = random.Random(gl.GEN_SEED)
+        inherit = set(rng.sample(range(G1_H_CALLS), 3))
+        bad, start, n, classes = [], time.time(), 0, set()
+        for fam, actor in [(f, a) for f in G1_FAMILIES for a in self.actors()]:
+            while True:
+                dname = rng.choice(fam)
+                tpls = dict(gl.G1_D)[dname]
+                a, b, c = rng.choice(gl.G1_A), rng.choice(gl.G1_B + gl.G1_B_NEG), rng.choice(gl.G1_C)
+                word = a or gl.G1_NONE
+                k, tpl, e, dv = (rng.randrange(gl.g1_members(c, word)), rng.choice(tpls), rng.choice(gl.G1_E),
+                                 rng.choice(gl.G1_DVAL))
+                text = gl.g1_text(word, b, c, k, tpl, e, dvals[dv])
+                if not gl.o_plain_git(text):
+                    break   # one plain git command is G3's, not RULE-A's
+            g = rng.choice(gl.G1_G[1:]) if n in inherit else None
+            env = dict(self.env, **{g[0]: os.path.join(self.R, ".git") if g[1] else ""}) if g else None
+            want = h_rule_a(text, dname, g[0] if g else None, gl.G1_ALIASES)
+            classes.add(gl.o1_class(text, dname, gl.o1_lines(text, dname)))   # R5f-3: the oracle class, from O1
+            self.check_lines(self.answer(text, actor, env), want, "seed=%d call %d dims=%r actor=%r text=%r" % (
+                gl.GEN_SEED, n, (a, b, c, k, dname, tpls.index(tpl), e, dv, g), actor[0], text), bad)
+            n += 1
+        actor = self.actors()[1]
+        for word in G1_H_REFERENCE:   # RULE-A is NP-only: the plain form keeps the target line and no compound line
+            r = self.run_actor("git " + word, actor)
+            classes.add(gl.o1_class("git " + word, None, gl.o1_lines("git " + word, None)))
+            if r.returncode != 2 or self.outside() not in r.stderr or "FAIL hook.bash.compound" in r.stderr:
+                bad.append("reference git %s: %r" % (word, (r.returncode, r.stderr)))
+        sys.stderr.write("G1 H tier: %d calls in %.1f s\n" % (n + len(G1_H_REFERENCE), time.time() - start))
+        self.assertEqual(n, G1_H_CALLS)
+        gl.gen_fail(self, "G1 H", gl.GEN_SEED, bad, n + len(G1_H_REFERENCE))
+        self.assertEqual(classes, set(gl.G1_CLASSES))   # R5f-3 (F-20261128-4n53): every oracle class of G1 occurs
+
+
+G2_H_V1 = ("commit", "commit -n", "-c core.hooksPath=x commit", "reset --hard", "branch -D", "checkout -b", "status", "")
+G2_H_BODIES = tuple(gl.g2_body("git", "reset", t) for t in gl.G2_V2_TARGET)
+
+
+def g2_h_class(text, aliases, sub):
+    """R5f-3 (F-20261128-4n53): the oracle class of a G2 H call, from O2 (``o_effective``, ``o_rule_a``), as the L tier's
+    ``g2_check`` names it; ``sub`` is the alias name of a plain ``git <name>`` (its ``!`` bodies are judged), else None."""
+    want_words, want = gl.o_effective(text, aliases), gl.o_rule_a(text, aliases, sub)
+    if want:
+        return "refused, text" if sub is None else "refused, body"
+    return "commit text" if "commit" in want_words else "no indicator"
+
+
+class G2AliasHookGeneratedTest(GeneratedHookCase):
+    """G2, H tier (30 calls): 8 V1 families as a plain alias against the spelled-out command (16), the 5 V2 target tokens
+    in a `!` body (5), a `!` body without an indicator against `!echo hi` (2), the 3 V4 forms that are not plain (3), the
+    Q-HK5-3 (a) stated limit (1), an inherited GIT_DIR with a body (1), `-c` in a body (1), a quote-split body (1)."""
+
+    def verdict(self, r):
+        return (r.returncode, sorted({ln.split(":", 1)[0] for ln in r.stderr.splitlines()}),
+                [ln for ln in r.stderr.splitlines() if ln.startswith("FAIL hook.bash.target")])
+
+    def test_seeded_hook_calls(self):
+        rng = random.Random(gl.GEN_SEED)
+        actors = self.actors()
+        bad, start, calls, classes, cfg = [], time.time(), 0, set(), {}
+        for i, value in enumerate(G2_H_V1):
+            git(self.R, "config", "alias.a", value)
+            cfg["a"] = value
+            tpl = rng.choice(gl.G2_V4_PLAIN).replace("-C d", "-C " + self.W)
+            actor = actors[i % 3]
+            spelled = tpl.replace('"@"', "@").replace("@", value).rstrip()   # the expansion's words, unquoted
+            got, ref = self.run_actor(tpl.replace("@", "a"), actor), self.run_actor(spelled, actor)
+            classes.add(g2_h_class(tpl.replace("@", "a"), dict(cfg), "a"))
+            calls += 2
+            if self.verdict(got) != self.verdict(ref):
+                bad.append("V1 %r form %r actor %r: alias %r spelled out %r" % (value, tpl, actor[0], self.verdict(got),
+                                                                               self.verdict(ref)))
+        for i, body in enumerate(G2_H_BODIES + ('!git -c a=b reset', '!gi""t tag t')):
+            git(self.R, "config", "alias.b", body)
+            cfg["b"] = body
+            want = ([gl.O_CLINE] if "-c" in body else []) + [gl.O_WLINE % gl.O_NOT_GIT]
+            classes.add(g2_h_class("git b", dict(cfg), "b"))
+            self.check_lines(self.answer("git b", actors[i % 3]), (2, want), "body %r" % body, bad)
+            calls += 1
+        git(self.R, "config", "alias.c", "!git status")
+        git(self.R, "config", "alias.e", "!echo hi")
+        cfg.update(c="!git status", e="!echo hi")
+        got, ref = self.answer("git c", actors[0]), self.answer("git e", actors[0])
+        classes.update(g2_h_class("git " + name, dict(cfg), name) for name in ("c", "e"))
+        calls += 2
+        if got != ref:
+            bad.append("a body without an indicator %r differs from !echo hi %r" % (got, ref))
+        git(self.R, "config", "alias.a", "reset --hard")
+        cfg["a"] = "reset --hard"
+        for i, form in enumerate(("git a; ls", "ls | git A", "GIT a")):
+            classes.add(g2_h_class(form, dict(cfg), None))
+            self.check_lines(self.answer(form, actors[i]), (2, [gl.O_WLINE % gl.o_reason(form)]), "V4 %r" % form, bad)
+            calls += 1
+        git(self.R, "config", "alias.b", "!git reset")
+        cfg["b"] = "!git reset"
+        classes.add(g2_h_class("git b", dict(cfg), "b"))
+        env = dict(self.env, GIT_DIR=os.path.join(self.R, ".git"))
+        self.check_lines(self.answer("git b", actors[1], env),
+                         (2, ["FAIL hook.bash.target: the hook inherited GIT_DIR; " + WAY, gl.O_WLINE % gl.O_NOT_GIT]),
+                         "inherited GIT_DIR, body", bad)
+        X = os.path.join(self.tmp, "X")
+        os.mkdir(X)
+        make_repo(X, minimal_config())
+        git(X, "config", "alias.zz", "reset --hard")
+        self.check_lines(self.answer("git -C %s zz; ls" % X, actors[2]), (0, []), gl.GEN_STATED_LIMIT, bad)
+        calls += 2
+        sys.stderr.write("G2 H tier: %d calls in %.1f s\n" % (calls, time.time() - start))
+        self.assertEqual(calls, 30)
+        gl.gen_fail(self, "G2 H", gl.GEN_SEED, bad, calls)
+        # R5f-3 (F-20261128-4n53): every oracle class of G2 occurs (the stated-limit call is the limit, not classed)
+        self.assertEqual(classes, set(gl.G2_CLASSES))
+
+
+# R5f-3 (F-20261128-4n53): the oracle classes of G3's H tier (N1's -c line; O3's target matrix, refused or allowed; the -n
+# cluster of O_N; the env forms, accepted or refused), each from the oracle value of its call
+G3_H_CLASSES = {"N1 -c line", "target refused", "target allowed", "n flag", "env accepted", "env refused"}
+
+
+class G3GrammarHookGeneratedTest(GeneratedHookCase):
+    """G3, H tier (24 calls): ruling N1's -c line for each key family (6), the target matrix for the subagent bound to W
+    (4 forms x 3 directories, 12; O3: refused iff the top level is not W), three -n clusters, three env forms."""
+
+    def test_seeded_hook_calls(self):
+        actors = self.actors()
+        bad, start, calls, classes = [], time.time(), 0, set()
+        for i, key in enumerate(gl.G3A_C_KEYS):
+            want = (2, [gl.O_CLINE])
+            classes.add("N1 -c line" if want[1] == [gl.O_CLINE] else "other")   # R5f-3: the class of the oracle value
+            self.check_lines(self.answer("git -c %s=v status" % key, actors[i % 3]), want, "N1 %r" % key, bad)
+            calls += 1
+        X = os.path.join(self.tmp, "X")
+        os.mkdir(X)
+        os.mkdir(os.path.join(self.W, "sub"))
+        agent = actors[2][2]
+        for form in (None, "-C", "cd", "-C and cd"):
+            for d in (self.R, self.W, X if form else os.path.join(self.W, "sub")):
+                text = {None: "git reset --hard", "-C": "git -C %s reset --hard" % d, "cd": "cd %s && git reset --hard" % d,
+                        "-C and cd": "cd %s && git -C %s reset --hard" % (d, d)}[form]
+                top = gl.o_toplevel(d)
+                refused = form == "-C and cd" or top != os.path.realpath(self.W)
+                classes.add("target refused" if refused else "target allowed")
+                r = self.B(text, cwd=d if form is None else self.R, timeout=HOOK_BOUND, **agent)
+                calls += 1
+                if (r.returncode == 2 and "FAIL hook.bash.target" in r.stderr) != refused or (
+                        not refused and (r.returncode, r.stderr) != (0, "")):
+                    bad.append("matrix form=%r d=%r: refused %r, got %r" % (form, d, refused, (r.returncode, r.stderr)))
+        for flags in ("-n", "-an", "-sn"):
+            classes.add("n flag" if gl.o_n_flag([flags, "-m", "x"]) else "no n flag")
+            self.check_lines(self.answer("git commit %s -m x" % flags, actors[0]), (2, [N_FLAG_LINE.rstrip("\n")]),
+                             "n cluster %r" % flags, bad)
+            calls += 1
+        for text, want in (("env TZ=x git reset --hard", (0, [])),
+                           ("env -x git reset --hard", (2, ["FAIL hook.bash.not-git: env option -x is refused; " + WAY,
+                                                            gl.O_WLINE % gl.O_NOT_GIT])),
+                           ("env -i FOO=1 git reset --hard", (2, ["FAIL hook.bash.not-git: env operand FOO is refused; " + WAY,
+                                                                  gl.O_WLINE % gl.O_NOT_GIT]))):
+            classes.add("env accepted" if want[0] == 0 else "env refused")
+            self.check_lines(self.answer(text, actors[0]), want, "env %r" % text, bad)
+            calls += 1
+        sys.stderr.write("G3 H tier: %d calls in %.1f s\n" % (calls, time.time() - start))
+        self.assertEqual(calls, 24)
+        gl.gen_fail(self, "G3 H", gl.GEN_SEED, bad, calls)
+        self.assertEqual(classes, G3_H_CLASSES)   # R5f-3 (F-20261128-4n53): every oracle class of G3 H occurs
+
+
+G4_H_POSITIVE = {"no-verify": gl.G4_NO_VERIFY[:7], "hooks-path": gl.G4_HOOKS[:8], "git-config-env": gl.G4_CONFIG[:7],
+                 "home": tuple(f % "HOME" for f in gl.G4_HOME_FORMS), "decide": gl.G4_DECIDE[:8]}
+
+
+class G4TextTokenHookGeneratedTest(GeneratedHookCase):
+    """G4, H tier (24 calls): each id once per actor (15, decide for the session and the subagents), 6 seeded negatives
+    and 3 texts holding two ids; O5 at the hook (exit 2 and exactly the id lines, or exit 0 and nothing)."""
+
+    def test_seeded_hook_calls(self):
+        rng = random.Random(gl.GEN_SEED)
+        actors = self.actors()
+        negatives = [s for s in gl.G4_SPELLINGS if not gl.o5_lines(s, "a1") and "git" not in s]   # no git judgment
+        texts = [(gl.g4_text(rng.choice(G4_H_POSITIVE[i]), "echo" if i != "decide" else None, rng.choice(gl.G4_QUOTES),
+                             None, None), actor) for i in G4_H_POSITIVE for actor in actors]
+        texts += [("echo " + gl.g4_quote(rng.choice(negatives), rng.choice(gl.G4_QUOTES)), actors[k % 3]) for k in range(6)]
+        texts += [("echo --no-verify core.hooksPath", actors[0]), ("echo GIT_CONFIG_COUNT=1; export HOME=x", actors[1]),
+                  ("python3 -m gates decisions decide X --no-verify", actors[2])]
+        bad, start, classes = [], time.time(), set()
+        for text, actor in texts:
+            lines = gl.o5_lines(text, None if actor[0] == "session at R" else "a1")
+            classes.update(k for k in gl.G4_LINES if gl.G4_LINES[k] in lines)   # R5f-3: the classes of the O5 value
+            classes.update(() if lines else ("no line",))
+            self.check_lines(self.answer(text, actor), (2 if lines else 0, lines), "seed=%d actor=%r text=%r" % (
+                gl.GEN_SEED, actor[0], text), bad)
+        sys.stderr.write("G4 H tier: %d calls in %.1f s\n" % (len(texts), time.time() - start))
+        self.assertEqual(len(texts), 24)
+        gl.gen_fail(self, "G4 H", gl.GEN_SEED, bad, len(texts))
+        # R5f-3 (F-20261128-4n53): every oracle class of G4 (each of the five lines, and no line) occurs in the calls
+        self.assertEqual(classes, set(gl.G4_LINES) | {"no line"})
+
+
+# Task 3b.2 fix round 4 (review 4: R4-2 to R4-5)
+# Hook rows F4-1, F4-2, F4-3 and V1 of the round's input-domain table, through the production hook (tests.hookrun.run_hook);
+# every repository and directory is in the test's own mkdtemp sandbox (GitIsolatedTestCase). Expected lines hand-written.
+F4_ENV_NAMES = ("GIT_INDEX_FILE", "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "LANG", "LC_ALL", "TZ")
+F4_ENV_HARMLESS = ("LANG", "LC_ALL", "TZ")
+F5_TARGET_LINE = "FAIL hook.bash.target: %s is refused; " + WAY + "\n"   # fix round 5, R5f-2: the line texts by hand
+F5_INDEX_LINE = "FAIL hook.bash.index: GIT_INDEX_FILE is refused for a commit; " + WAY + "\n"
+
+
+class EnvOperandThenOptionHookTest(ActorCase):
+    """F4-1 (R4-2, F-20261128-safn; controller decision Q2): ``env NAME=V -i git <sub>`` is judged as git: the hook's answer
+    is the answer to the same text without ``-i`` (a write fails closed); for LANG, LC_ALL and TZ a read passes and a
+    write of a subagent at cwd R gets the cwd-target line. The operands off the allow-list stay refused."""
+
+    def test_allowed_names_judged_as_git(self):
+        # Fix round 5 (R5f-2, F-20261128-ya65): the three actors, and the exact (returncode, stdout, stderr) of the text
+        # and of the same text without `-i`, written by hand: a read is not judged (exit 0, nothing); a write gets the
+        # operand's target or index line (none for LANG, LC_ALL, TZ), then the actor's cwd-target line (outside() for the
+        # subagent bound to W at cwd R, none for the others). Implies round 4's checks (r equal to r0; a harmless write
+        # of the subagent at R is (2, "", outside()); a GIT_* write exits 2 with its line).
+        for actor in self.actors():
+            for name in F4_ENV_NAMES:
+                for sub in ("status", "reset --hard"):
+                    command, without = "env %s=x -i git %s" % (name, sub), "env %s=x git %s" % (name, sub)
+                    line = ("" if name in F4_ENV_HARMLESS else F5_INDEX_LINE if name == "GIT_INDEX_FILE"
+                            else F5_TARGET_LINE % name)
+                    err = "" if sub == "status" else line + actor[3]
+                    want = (2 if err else 0, "", err)
+                    with self.subTest(command=command, actor=actor[0]):
+                        r, r0 = self.run_actor(command, actor), self.run_actor(without, actor)
+                        self.assertEqual((r.returncode, r.stdout, r.stderr), want)
+                        self.assertEqual((r0.returncode, r0.stdout, r0.stderr), want)
+                        self.assertNotIn("env option", r.stderr)
+
+    def test_operands_off_the_list(self):
+        actor = self.actors()[1]
+        for name in ("PATH", "GIT_EXEC_PATH", "LD_PRELOAD", "FOO"):
+            for form in ("", "-i "):
+                with self.subTest(name=name, form=form):
+                    r = self.run_actor("env %s=x %sgit reset --hard" % (name, form), actor)
+                    self.assertEqual((r.returncode, r.stdout, r.stderr),
+                                     (2, "", "FAIL hook.bash.not-git: env operand %s is refused; %s\n" % (name, WAY)
+                                      + WLINE % NOT_GIT))
+                    self.passes(self.run_actor("env %s=x %sgit status" % (name, form), actor))
+        for form in ("", "-i "):   # the non-ASCII operand: the scanner refuses the text, RULE-A's line
+            r = self.run_actor("env É=x %sgit reset --hard" % form, actor)
+            self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", WLINE % "character"))
+            self.passes(self.run_actor("env É=x %sgit status" % form, actor))
+
+    def test_V1_digits_as_an_env_value(self):   # 4300 and 4301 digits (int() is limited at 4300 from 3.11)
+        actor = self.actors()[1]
+        for n in (4300, 4301):
+            with self.subTest(n=n):
+                self.passes(self.run_actor("env LANG=%s -i git status" % ("9" * n), actor))
+                r = self.run_actor("env LANG=%s -i git reset --hard" % ("9" * n), actor)
+                self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", self.outside()))
+
+
+# F4-2 (R4-3, F-20261128-kk36), controller decision Q3 (logged): an alias name with a non-token character is matched as a
+# bounded substring (refuse more). git config takes `alias.<subsection>.<key>` (the key part is lowercased) and refuses a
+# key with `/`, `=`, `:` or a non-ASCII character without a subsection ('error: invalid key: alias.a/b'), so such a listed
+# name is held at the hook as `<name>.x`; `a.b` and `A.B` (held as `A.b`) are held as written.
+F4_HOOK_NAMES = ("a.b", "A.B", "a/b.x", "a=b.x", "a:b.x", "é.x", "Ꟁ.x")
+F4_HOOK_BOUNDED = ("git @; ls", "echo git @", "ls; git @", "git @.c; ls")
+F4_HOOK_NEIGHBOURS = ("git x@; ls", "git @x; ls")
+
+
+def f4_reason(command):   # the scanner's reason for these forms: the construct at the smallest position
+    if command.startswith("ls;"):
+        return "operator ;"
+    if not command.isascii():
+        return "character"
+    return NOT_GIT if command.startswith("echo") else "operator ;"
+
+
+class NonTokenAliasNameHookTest(HookCase):
+    def test_each_listed_name(self):
+        for name in F4_HOOK_NAMES:
+            git(self.R, "config", "alias." + name, "log")
+        for name in F4_HOOK_NAMES:
+            for tpl in F4_HOOK_BOUNDED + F4_HOOK_NEIGHBOURS:
+                command = tpl.replace("@", name)
+                with self.subTest(command=command):
+                    r = self.B(command, timeout=HOOK_BOUND)
+                    if tpl in F4_HOOK_BOUNDED:
+                        self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", WLINE % f4_reason(command)))
+                    else:
+                        self.passes(r, command)
+
+
+# F4-3 (R4-5, F-20261128-q4p5): the empty subcommand reached through an alias whose value is `''` (the expansion's one
+# word is empty: bashpolicy.is_git_write raises GateError, pre_bash refuses `hook.bash.git`, as test_empty_git_subcommand
+# asserts for `git ''`); in text that is not one plain command RULE-A refuses first (the alias name is an indicator).
+EMPTY_SUB_LINE = "FAIL hook.bash.git: an empty git subcommand; " + WAY + "\n"
+EMPTY_SUB_MEMBERS = (("alias", "git em"), ("alias_and_args", "git em x y"), ("no_pager", "git --no-pager em"),
+                     ("dash_C", "git -C <D> em"), ("chain", "git ea"))
+
+
+class EmptyAliasSubcommandHookTest(HookCase):
+    def setUp(self):
+        super().setUp()
+        git(self.R, "config", "alias.em", "''")
+        git(self.R, "config", "alias.ea", "eb")   # a chain whose last value is the empty word
+        git(self.R, "config", "alias.eb", "''")
+        self.D = os.path.join(self.R, "sub")
+        os.mkdir(self.D)
+
+    def member(self, command, plain):
+        self.assertTrue(self.D.startswith(self.tmp + os.sep))   # F4-6: the named directory is inside the sandbox
+        command = command.replace("<D>", self.D)
+        r = self.B(command if plain else command + "; ls", timeout=HOOK_BOUND)
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", EMPTY_SUB_LINE if plain else WLINE % "operator ;"))
+
+
+def _empty_sub_tests():
+    for label, command in EMPTY_SUB_MEMBERS:
+        for plain in (True, False):
+            def test(self, command=command, plain=plain):
+                self.member(command, plain)
+            test.__doc__ = "F4-3 %s: %s" % ("plain" if plain else "not plain", command)
+            setattr(EmptyAliasSubcommandHookTest, "test_%s_%s" % (label, "plain" if plain else "not_plain"), test)
+
+
+_empty_sub_tests()
+
+
+# Task 3b.2 fix round 3 part D: exact-type rows (Q-RS4-1 (A))
+class ExactTypesHookTest(HookCase):
+    """Row ET34 through the hook. A JSON object always parses to an exact ``dict`` (hookio's ``_pairs``), so a ``dict``
+    subclass cannot reach ``pre_bash.handle`` from the hook; a ``null``, list, string or number ``tool_input`` is refused by
+    hookio before any handler runs, exit 2 (fail closed). In process (tests/test_bashpolicy.py ExactTypesHandleTest)
+    ``handle`` gives the ``hook.bash.input`` line for a subclass, ``None`` and a list."""
+
+    LINE = ("FAIL hook.PreToolUse: hook.input: tool_input must be an object; the strict-delivery hook fails closed; the "
+            "human can disable the plugin with /plugin, and !-prefixed commands still run\n")
+
+    def test_exact_types_tool_input_through_the_hook(self):  # ET34
+        self.passes(self.B("ls", tool_input={"command": "ls"}))
+        for tool_input in (None, [], ["ls"], "ls", 3):
+            with self.subTest(tool_input=repr(tool_input)):
+                r = hookrun.run_hook("PreToolUse", hookrun.payload("PreToolUse", self.R, tool_input=tool_input), self.env,
+                                     FW)
+                self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", self.LINE))
+
+
+# Task 3b.2 R4-1 (Q-HK6-1 (a)): nested shell -c operands
+# F-20261128-pqc4, through the production hook for the three actors (session at R, subagent bound to W at R and at W).
+# Owner answer Q-HK6-1 (a): "RULE-A judges each `-c` operand recursively, so a git write inside it is refused as in plain
+# text; nothing allowed today becomes allowed." Expected lines written by hand from rows N3, N5-N7, N10 and section 0.
+R41_NOT_GIT_LINE = "FAIL hook.bash.not-git: the program is not git; " + WAY + "\n"
+R41_COMMIT = "FAIL hook.bash.compound: git commit runs as its own command (%s); " + WAY + "\n"
+
+
+class R41NestedOperandHookTest(ActorCase):
+    def passes_all(self, command):
+        for actor in self.actors():
+            with self.subTest(command=command, actor=actor[0]):
+                self.passes(self.run_actor(command, actor), command)
+
+    def test_N3_record_anchors(self):   # refused with the RULE-A line for every actor, as `bash -c 'git push'` is
+        for command in ("bash -c 'git p\"\"ush'", "bash -c 'gi\"\"t push'", 'sh -c "git p\\ush"',
+                        "bash -c 'g\\it reset --hard'"):
+            self.exact(command, lambda actor: WLINE % NOT_GIT)
+
+    def test_N5_past_the_bound(self):   # D2: a depth-4 text holding one more nested text, no git in it
+        self.exact(gl.r41_nest("ls", 5), lambda actor: WLINE % NOT_GIT)
+
+    def test_N6_negatives_unchanged(self):   # exit 0, nothing printed, every actor (as at eaf57c0)
+        for command in ("bash -c 'git status'", "bash -c 'git log'", "bash -c 'ls'", "bash -c 'echo p\"\"ush'",
+                        "bash -c 'echo git'", "bash script.sh", "wc -c f", "python3 -c x"):
+            self.passes_all(command)
+
+    def test_N7_commit_family(self):   # the lines the unsplit nested commit gets today, per actor
+        for command in ("bash -c 'git co\"\"mmit -m m'", "bash -c 'gi\"\"t commit -m m'", "bash -c 'git commit -m m'"):
+            self.exact(command, lambda actor: actor[3] + R41_NOT_GIT_LINE)
+        self.exact("bash -c 'git co\"\"mmit -m m'; ls", lambda actor: R41_COMMIT % "operator ;")
+
+    def test_N10_eval_and_env_split_string(self):
+        self.exact("eval 'git p\"\"ush'", lambda actor: WLINE % NOT_GIT)
+        self.exact('eval git p""ush', lambda actor: WLINE % "quoting")   # refused today: kept
+        self.exact("env -S 'git p\"\"ush'",
+                   lambda actor: "FAIL hook.bash.not-git: env option -S is refused; " + WAY + "\n" + WLINE % NOT_GIT)
+
+    def test_unstated_a_and_b(self):   # accepted by controller 9, pinned as they are
+        self.exact("bash -c 'gi\"\"t -c a=b push'", lambda actor: WLINE % NOT_GIT)   # (a): no N1 -c line
+        git(self.R, "config", "alias.zc", "!bash -c 'git co\"\"mmit -m m'")
+        self.exact("git zc", lambda actor: WLINE % NOT_GIT)   # (b): the RULE-A line, not decision R2-2's alias line
+
+    def test_D9_D10_anchors(self):   # controller decisions D9 (ANSI-C nested text), D10 (stdin shell, watch, parallel)
+        self.exact("bash -c $'g\\\\it reset --hard'", lambda actor: WLINE % "expansion")
+        self.exact("echo 'git p\"\"ush' | bash", lambda actor: WLINE % "operator |")
+        self.exact("bash <<< 'git p\"\"ush'", lambda actor: WLINE % "redirection")
+        self.exact("watch 'git p\"\"ush'", lambda actor: WLINE % NOT_GIT)
+        self.exact("parallel ::: 'git p\"\"ush'", lambda actor: WLINE % NOT_GIT)
+        for command in ("echo hi | bash", "ls | sh -c 'wc -l'"):   # today's verdict
+            self.passes_all(command)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,31 @@
+schema: finding/1
+id: F-20261128-m9d8
+status: closed
+source: task-CI2-fix-5a-report.md unrelated finding (oracle_tests over-match; CI2-caused)
+severity: LOW
+class: "oracle_tests resolves nested function names by simple name across a class: PrePushTest nested setup makes test_pre_push_refuses_dirty_tree_or_other_sha, test_pre_push_refuses_flagged_file, test_pre_push_staged_submodule_ignore_config reach the fsmonitor test's setup"
+siblings: []
+cites:
+  - file: tests/test_helpers_fixture.py
+    lines: "1"
+    sha: c57ed33a45a90a9cc80579b568affda2979c486f
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: CI2
+pin: null
+ruling: null
+evidence:
+  - c317dcd
+history:
+  - status: open
+    sha: bfb21a7adcfd4b19d79b686ac7c6d5efc9f2a761
+    by: stream-ci
+  - status: closed
+    sha: 6c965f022bb16ab8b01b2fe4f3424585cc66e1d6
+    by: stream-ci
+review_round: 5
+caused_by_change: true
+dimension: L2 oracle scan
+resolved_by: 2026-10-31-strict-delivery-framework
