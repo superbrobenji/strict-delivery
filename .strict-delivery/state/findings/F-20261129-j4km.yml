@@ -1,0 +1,29 @@
+schema: finding/1
+id: F-20261129-j4km
+status: open
+source: PR-5c4 delta final review r3 (records/PR-5c4-delta-review-r3.md, R4-F1)
+severity: LOW
+class: "docs: docstring/comment claims of fix round 3: the _is_checkout docstring sentence on changed directories (a .git re-pointed to a foreign checkout on main, or removed under an outer repository on main, just before symbolic-ref, is not skipped), the exit-128 comment (exit 128 also comes from an unchanged entry, e.g. a broken reftable store)"
+siblings: []
+cites:
+  - file: gates/lib/drift.py
+    lines: 204-205
+    sha: b23d2dcde41f28d77091870852fee312557832be
+  - file: gates/lib/drift.py
+    lines: "213"
+    sha: b23d2dcde41f28d77091870852fee312557832be
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 5c.4
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: b23d2dcde41f28d77091870852fee312557832be
+    by: stream-records
+review_round: 4
+caused_by_change: true
+dimension: "docs: docstring/comment claims of the fix"
