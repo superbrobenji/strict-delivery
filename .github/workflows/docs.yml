@@ -1,0 +1,45 @@
+name: strict-delivery-docs
+
+# Task CIdocs (owner 2026-11-29): a pull request that changes a docs path runs the gates and the tests that pin docs text. The
+# list below is the one strict-delivery.yml removes from its own pull_request filter (a test pins that the two agree); a pull
+# request that changes both docs and code runs both workflows. A push is never filtered here: it has no trigger.
+on:
+  pull_request:
+    paths:
+      - 'README.md'
+      - 'LICENSE'
+      - 'docs/**'
+      - '.strict-delivery/state/plans/**'
+      - '.superpowers/**'
+      - '**.md'
+      - '!gates/**.md'
+      - '!tests/**.md'
+      - '!skills/**.md'
+      - '!playbook/**.md'
+      - '!profiles/**.md'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  docs:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: python3 -m gates index
+      - name: Create the local base branch
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git rev-parse --verify --quiet "refs/heads/$BASE_REF" > /dev/null || git branch "$BASE_REF" "origin/$BASE_REF"
+      - run: python3 -m gates run_all --base origin/${{ github.base_ref }}
+      - run: python3 -m unittest tests.test_playbook tests.test_breakdown tests.test_prompt_learnings tests.test_checkpoints_lib tests.test_index tests.test_skill tests.test_templates tests.test_managed tests.test_helpers_fixture

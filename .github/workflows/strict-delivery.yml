@@ -1,9 +1,26 @@
 name: strict-delivery
 
+# Task CIdocs (owner 2026-11-29): a pull request whose changed files are all docs paths does not run this workflow
+# (.github/workflows/docs.yml runs the docs checks instead). Order matters in a paths list: the first line includes every
+# file, each line starting with ! removes the docs paths, and the last lines put back the directories whose own *.md files
+# are not docs. A push is not filtered.
 on:
   push:
     branches: [main]
   pull_request:
+    paths:
+      - '**'
+      - '!README.md'
+      - '!LICENSE'
+      - '!docs/**'
+      - '!.strict-delivery/state/plans/**'
+      - '!.superpowers/**'
+      - '!**.md'
+      - 'gates/**'
+      - 'tests/**'
+      - 'skills/**'
+      - 'playbook/**'
+      - 'profiles/**'
 
 permissions:
   contents: read

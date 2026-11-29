@@ -327,6 +327,11 @@ RUN_ALL = "python -m gates run_all --base origin/${{ %s }}" % BASE_EXPRESSION
 # unlabelled pull request and a string no cell has otherwise
 EXCLUDE_EXPRESSION = ("github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'full-matrix') "
                       "&& '3.9' || 'none'")
+# Task CIdocs (owner 2026-11-29): a pull request whose changed files are all docs paths does not run the workflow; a push is unfiltered.
+# The list and its twin in docs.yml are pinned and compared in tests/test_ci_changes.py.
+ON_BLOCK = ["  push:", "    branches: [main]", "  pull_request:", "    paths:", "      - '**'", "      - '!README.md'", "      - '!LICENSE'",
+            "      - '!docs/**'", "      - '!.strict-delivery/state/plans/**'", "      - '!.superpowers/**'", "      - '!**.md'",
+            "      - 'gates/**'", "      - 'tests/**'", "      - 'skills/**'", "      - 'playbook/**'", "      - 'profiles/**'"]
 EXCLUDE_LINES = ["        exclude:", "          - python-version: ${{ %s }}" % EXCLUDE_EXPRESSION]
 
 
@@ -534,7 +539,7 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(code, 0, out.getvalue())
 
     def test_workflow_triggers(self):  # W2: pull_request plus push to main only (owner answer 2026-11-22), nothing looser
-        self.assertEqual(top_block(self.text, "on"), ["  push:", "    branches: [main]", "  pull_request:"])
+        self.assertEqual(top_block(self.text, "on"), ON_BLOCK)  # Task CIdocs (edited on purpose): the pull_request paths filter
 
     def test_workflow_matrix(self):  # W3, W4, W5 (W3 scoped to the matrix job, edited on purpose); CI1 W1: two matrix jobs
         self.assertEqual(oses(self.text), [["ubuntu-24.04", "macos-15"]] * 2)  # the shard job and the gates job
@@ -557,7 +562,7 @@ class WorkflowTest(unittest.TestCase):
             at = code_lines(job).index(EXCLUDE_LINES[0])
             self.assertEqual(code_lines(job)[at + 2], "    steps:")  # the entry ends the matrix block
         self.assertEqual(sum("exclude:" in ln for ln in code_lines(self.text)), 2)  # no other job has one
-        self.assertEqual(top_block(self.text, "on"), ["  push:", "    branches: [main]", "  pull_request:"])  # M6: not widened
+        self.assertEqual(top_block(self.text, "on"), ON_BLOCK)  # M6: not widened (Task CIdocs, edited on purpose: the filter)
 
     def test_workflow_matrix_exclude_truth_table(self):  # Task CI2b.7, M1, M1L, M2, M3
         # A model of GitHub's documented semantics: contains() on an array tests element equality and ignores case; `&&` and
