@@ -1157,7 +1157,8 @@ class AskTests(Fx):
 
 
 # FLAKEq3 (main CI run 46291183566): the four sites that checked a short question id absent by bare substring. Each row is
-# (site, slug the code prints before the id, the id, a real output of that test that holds other ids only).
+# (site, slug the code prints before the id, the id, a real output of that test that holds other ids only; the minted id
+# in row 4 stands in for a random one, every other text is copied from the code's format strings and a run of the test).
 QID_ABSENCE_SITES = (
     ("tests/test_continue_cli.py test_mixed_questions_all_unanswered_named", "x-plan", "q3",
      "continue: question q1: unanswered (no decision carries q:x-plan:q1)\n"
@@ -1165,9 +1166,10 @@ QID_ABSENCE_SITES = (
     ("tests/test_questions_cli.py test_uncommitted_question_not_read", "a-plan", "q9",
      "pending a-plan:q1 a: Which?\n"),
     ("tests/test_questions_cli.py test_invalid_handoff_is_error", "b-plan", "q7",
-     "questions list: stream a: .strict-delivery/state/plans/a-plan/handoff.md: not a handoff\n"),
+     "questions list: stream a: .strict-delivery/state/plans/a-plan/handoff.md: front matter: first line must be '---'\n"),
     ("tests/test_questions_cli.py test_ask_failure_stops_after_reporting", "a-plan", "q3",
-     "asked a-plan:q1 -> DEC-20261110-k7mn\nquestions ask: a-plan:q2: decisions ask: refused\n"),
+     "asked a-plan:q1 -> DEC-20261110-k7mn\n"
+     "questions ask: a-plan:q2: decisions ask: plan: required key is missing (required_when matches)\n"),
 )
 
 
