@@ -3089,6 +3089,46 @@ class R6StdinShellHookTest(ActorCase):
         self.passes_all("echo 'git log' | b%ssh" % cp)
 
 
+# Task 3b.2 fix round 7a (hooks stream controller 11): U-1 (F-20261129-yfwb) and U-2 (F-20261129-kdtx) through the production
+# hook for the three actors. U-1: a stdin shell fed a text whose `git` token is split inside its quotes is refused with the
+# RULE-A line (decisions D10/D11, "text a shell reads"). U-2: after a stdin shell, a file-descriptor redirection and a word that
+# only expands at run time are no script operand. Expected lines are written by hand.
+class R7StdinShellHookTest(ActorCase):
+    def passes_all(self, command):
+        for actor in self.actors():
+            with self.subTest(command=command, actor=actor[0]):
+                self.passes(self.run_actor(command, actor), command)
+
+    def test_U1_echo_split_in_single_quotes(self):
+        self.exact("echo 'gi\"\"t push' | bash", lambda actor: R6_LINE)
+
+    def test_U1_printf_backslash_split(self):
+        self.exact("printf 'g\\it reset --hard' | sh", lambda actor: R6_LINE)
+
+    def test_U1_here_string(self):
+        self.exact("bash <<< 'gi\"\"t push'", lambda actor: WLINE % "redirection")
+
+    def test_U1_after_a_prefix(self):
+        self.exact("echo 'gi\"\"t push' | nice bash", lambda actor: R6_LINE)
+
+    def test_U1_negatives(self):   # no `git` token after quote removal: exit 0, nothing printed
+        self.passes_all("echo 'digit push' | bash")
+        self.passes_all("echo 'gi\"\"thub' | bash")
+
+    def test_U2_fd_redirection_to_a_stream(self):
+        self.exact("echo 'git p\"\"ush' | bash 2>&1", lambda actor: R6_LINE)
+
+    def test_U2_fd_redirection_to_a_file_after_a_prefix_and_option(self):
+        self.exact("git log | nice bash -x 2>/dev/null", lambda actor: R6_LINE)
+
+    def test_U2_expansion_word(self):
+        self.exact("echo 'git p\"\"ush' | bash $x", lambda actor: R6_LINE)
+
+    def test_U2_negatives(self):   # a real script operand before the redirection keeps its verdict
+        self.passes_all("echo 'git p\"\"ush' | bash x 2>&1")
+        self.passes_all("echo hi | bash 2>&1")
+
+
 def _r6_prefix_test(prefix):
     def test(self):
         c_line = C_LINE if "-c" in prefix else ""

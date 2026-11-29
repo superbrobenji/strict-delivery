@@ -4307,7 +4307,7 @@ class R41NestedOperandTest(unittest.TestCase):
 # from stdin: when the whole text holds a `git` token in any view (nested views included), it gets the RULE-A line." Owner
 # answer Q-HK6-1 (a): "nothing allowed today becomes allowed". Expected lines are written by hand from rows S1-S6, V1.
 R6_SEED = 20261129
-R6_DRAWS = 2400
+R6_DRAWS = 3600
 R6_OPERATOR = RA_LINE % "operator |"
 R6_XS = ("echo 'git p\"\"ush'", "git log", "printf 'git p\\x75sh'")   # S1: the text that feeds the shell
 # S1: the prefixes of the class with their usual options (a prefix holding `-c` also gets ruling N1's line: `-c` after git)
@@ -4332,18 +4332,34 @@ R6_OPTIONS = (("-e",), ("-x",), ("-s",), ("-l",), ("-i",), ("-v",), ("--norc",),
 R6_CONNECTORS = (("|", "operator |"), ("|", "operator |"), (";", "operator ;"), ("&&", "operator &&"))
 
 
+# R6b-1 (fix round 7a, row B1): the D11 negatives, a script operand or a `-c` cluster after the shell word; the options
+# before the operand are none of `-s` (an `s` option reads stdin whatever follows); a `-c` cluster takes the next word
+R6_NEG_TAILS = (("x.sh",), ("-x", "x.sh"), ("x.sh", "arg"), ("-e", "x.sh", "-x"), ("--norc", "x.sh"), ("-o", "pipefail", "x.sh"),
+                ("--rcfile", "f", "x.sh"), ("-c", "'wc -l'"), ("-ec", "'wc -l'"), ("-xc", "'wc -l'"), ("-lc", "'wc -l'"),
+                ("-x", "-c", "'wc -l'"))
+
+
 def r6_case(rng):
-    """One S2 draw: ``(shell name, text, want)``; the expected lines by construction: the RULE-A line of the text (the
+    """One S2 draw: ``(half, shell name, text, want)``. A positive half (75 %, ``half`` ``"+"``): the shell word is followed
+    by no script operand and no `-c` cluster; the expected lines by construction: the RULE-A line of the text (the
     scanner's reason is its first operator), ruling N1's `-c` line first when the chain holds `-c` (it follows the git
-    token of the feeding text)."""
+    token of the feeding text). A negative half (25 %, ``"-"``, row B1 of fix round 7a): a script operand or a `-c` cluster
+    after the shell word keeps ``[]``, except that a `-c` in the chain (``ionice -c 3``) arms the shell word itself as a
+    nested text (decision D1), so that draw has the positive lines."""
     x = rng.choice(R6_XS)
     connector, reason = rng.choice(R6_CONNECTORS)
     chain = [word for _ in range(rng.randrange(5)) for word in rng.choice(R6_CHAIN)]
     name = rng.choice(R6_SHELLS + R6_SHELL_VARIABLES)
     shell = name if name in R6_SHELL_VARIABLES else rng.choice(R6_DIRS) + name
-    opts = [word for _ in range(rng.randrange(3)) for word in rng.choice(R6_OPTIONS)]
+    negative = rng.random() < 0.25
+    if negative:
+        opts = list(rng.choice(R6_NEG_TAILS))
+    else:
+        opts = [word for _ in range(rng.randrange(3)) for word in rng.choice(R6_OPTIONS)]
     text = " ".join([x, connector] + chain + [shell] + opts)
-    return name, text, ([RA_C_LINE] if "-c" in chain else []) + [RA_LINE % reason]
+    if negative and "-c" not in chain:
+        return "-", name, text, []
+    return ("-" if negative else "+"), name, text, ([RA_C_LINE] if "-c" in chain else []) + [RA_LINE % reason]
 
 
 class R6StdinShellTest(unittest.TestCase):
@@ -4354,17 +4370,21 @@ class R6StdinShellTest(unittest.TestCase):
             with self.subTest(text=text, key=key):
                 self.assertEqual(bp.write_text_refusals(text, dict(aliases or {}), key), want)
 
-    def test_S2_generated_prefix_chains(self):   # G7: 0-4 chain words, a shell word of every kind, 0-2 non-`-c` options
+    def test_S2_generated_prefix_chains(self):   # G7: 0-4 chain words, a shell word of every kind, 0-2 non-`-c` options;
+        #                                           R6b-1 (row B1): a 25 % negative half (a script operand or a `-c` cluster)
         rng = random.Random(R6_SEED)
-        bad, counts = [], {name: 0 for name in R6_SHELLS + R6_SHELL_VARIABLES}
+        names = R6_SHELLS + R6_SHELL_VARIABLES
+        bad, counts = [], {(half, name): 0 for half in "+-" for name in names}
         for _ in range(R6_DRAWS):
-            name, text, want = r6_case(rng)
-            counts[name] += 1
+            half, name, text, want = r6_case(rng)
+            counts[half, name] += 1
             got = bp.write_text_refusals(text, {}, "session")
             if got != want:
                 bad.append("seed=%d text=%r want=%r got=%r" % (R6_SEED, text, want, got))
         gen_fail(self, "G7", R6_SEED, bad, R6_DRAWS)
-        self.assertGreaterEqual(min(counts.values()), 100, counts)
+        self.assertGreaterEqual(min(counts[("+", name)] for name in names), 100, counts)   # per shell, positive half
+        self.assertGreaterEqual(min(counts[("-", name)] for name in names), 30, counts)   # per shell, negative half
+        self.assertGreaterEqual(sum(n for (half, _name), n in counts.items() if half == "-"), R6_DRAWS // 5, counts)
 
     def test_S2_every_shell_word_after_a_prefix(self):   # exhaustive: each shell word, path form and option, one prefix
         n = 0
@@ -4467,6 +4487,551 @@ class R6StdinShellTest(unittest.TestCase):
     def test_V1_exception_group(self):   # BaseExceptionGroup is absent on 3.9: no except clause of the module names it
         with open(os.path.join(SRC, "gates/lib/bashpolicy.py"), encoding="utf-8") as fh:
             self.assertNotIn("ExceptionGroup", fh.read())
+
+
+# ----------------------------------------------------------------------------------------------------------------------
+# Task 3b.2 fix round 7a (hooks stream controller 11; dispatch hk11-3b2-fix7a): R6a-2 (A2), R6a-3 (A3, H), R6b-1 (B1, above),
+# R6b-2 (B2), R6b-3 (B3), U-1 (U1), U-2 (U2), V1, ET. Expected values are written by hand from the controller decisions of
+# the dispatch (04:36 and decision 11), never read back from the code under test.
+R7_SEED = 20261130
+
+
+def _r7_f0():   # a function of no arguments (the state_access shape)
+    return frozenset(), [], None
+
+
+def _r7_f1(root):   # a function of one argument (the run_gates shape)
+    return None
+
+
+class _R7Holder:
+    def m0(self):
+        return frozenset(), [], None
+
+    def m1(self, root):
+        return None
+
+
+class _R7Call0:
+    def __call__(self):
+        return frozenset(), [], None
+
+
+class _R7Call1:
+    def __call__(self, root):
+        return None
+
+
+class _R7Static(staticmethod):
+    pass
+
+
+class _R7Class(classmethod):
+    pass
+
+
+# A2: the wrappers that "must be callable" on both interpreters: callable() is False for a staticmethod object on 3.9 and
+# True on 3.10 and later, and False for a classmethod object on both (the probe of the dispatch lists 28 members; these are
+# the ones that are not callable on 3.9)
+R7_WRAPPERS = (("staticmethod of a function of no arguments", staticmethod(_r7_f0)),
+               ("staticmethod of a function of one argument", staticmethod(_r7_f1)),
+               ("classmethod of a function of no arguments", classmethod(_r7_f0)),
+               ("classmethod of a function of one argument", classmethod(_r7_f1)),
+               ("staticmethod subclass", _R7Static(_r7_f0)), ("classmethod subclass", _R7Class(_r7_f0)),
+               ("staticmethod of a staticmethod", staticmethod(staticmethod(_r7_f0))),
+               ("property", property(_r7_f0)), ("partialmethod", functools.partialmethod(_r7_f0)))
+# A2: every other probe member: the verdict is the one 999a2e6 gave on 3.9 and 3.13 (both agree): "0" accepted as
+# state_access and refused (arity) as run_gates, "1" the reverse, "x" refused (arity) as both
+R7_OTHERS = (("function of no arguments", _r7_f0, "0"), ("lambda of no arguments", lambda: (frozenset(), [], None), "0"),
+             ("bound method of no arguments", _R7Holder().m0, "0"), ("function of one argument", _r7_f1, "1"),
+             ("lambda of one argument", lambda root: None, "1"), ("bound method of one argument", _R7Holder().m1, "1"),
+             ("partial of a function of no arguments", functools.partial(_r7_f0), "x"),
+             ("partial of a function of one argument", functools.partial(_r7_f1), "x"),
+             ("callable instance of no arguments", _R7Call0(), "x"), ("callable instance of one argument", _R7Call1(), "x"),
+             ("builtin len", len, "x"), ("builtin print", print, "x"), ("builtin method", [].copy, "x"),
+             ("builtin class dict", dict, "x"), ("method of a builtin", types.MethodType(len, 1), "x"))
+
+
+class R7CallableTest(unittest.TestCase):
+    """Rows A2 (R6a-2, F-20261129-4sgv) and ET (``Policy.state_access``, ``commit_refusals``' ``run_gates``): one test per
+    member and parameter, run on both interpreters through the runner."""
+
+    def test_A2_probe_has_every_member(self):
+        self.assertEqual(len(R7_WRAPPERS) + len(R7_OTHERS), 24)
+
+
+def _r7_callable_test(param, label, obj, want):
+    def test(self):
+        if param == "state_access":
+            call = lambda: pol(state_access=obj)   # noqa: E731
+        else:
+            call = lambda: bp.commit_refusals("ls", pol(), obj)   # noqa: E731
+        if want is None:
+            if param == "state_access":
+                self.assertIs(call().state_access, obj)
+            else:
+                self.assertEqual(call(), [])
+        else:
+            with self.assertRaises(TypeError) as cm:
+                call()
+            self.assertEqual(str(cm.exception), want, label)
+    return test
+
+
+for _param, _callable, _arity in (("state_access", "Policy.state_access must be callable", _STATE_ARITY),
+                                  ("run_gates", "run_gates must be callable", _RUN_ARITY)):
+    for _label, _obj in R7_WRAPPERS:
+        setattr(R7CallableTest, "test_A2_%s_%s" % (_param, re.sub(r"\W+", "_", _label)),
+                _r7_callable_test(_param, _label, _obj, _callable))
+    for _label, _obj, _shape in R7_OTHERS:
+        _accepted = _shape == ("0" if _param == "state_access" else "1")
+        setattr(R7CallableTest, "test_A2_%s_%s" % (_param, re.sub(r"\W+", "_", _label)),
+                _r7_callable_test(_param, _label, _obj, None if _accepted else _arity))
+
+
+# A3: a NUL in a path input of target_root (decision 04:36: the line 3.9 printed, refused before any os call)
+R7_TARGET = "FAIL hook.bash.target: %s has no git top level; " + WAY
+
+
+def _r7_shown(path):
+    """The path as the refusal line shows it (hand-written: the NUL as ``\\x00``, a lone surrogate as ``\\udcNN``)."""
+    return "".join("\\x00" if ch == "\0" else ("\\u%04x" % ord(ch) if 0xD800 <= ord(ch) <= 0xDFFF else ch) for ch in path)
+
+
+class R7NulTest(unittest.TestCase):
+    """Row A3 (R6a-3, F-20261129-v2ri), one test per named member."""
+
+    def target(self, argv_C, cwd="/nonexistent-root", scan=None):
+        return bp.target_root(scan or shellscan.scan("git commit"), argv_C, pol(cwd=cwd))
+
+    def refused(self, where, argv_C, cwd="/nonexistent-root"):
+        self.assertEqual(self.target(argv_C, cwd), (None, [R7_TARGET % _r7_shown(where)]), repr((argv_C, cwd)))
+
+    def test_A3_cwd_start(self):
+        self.refused("/\0r", None, "/\0r")
+
+    def test_A3_cwd_middle(self):
+        self.refused("/r\0y", None, "/r\0y")
+
+    def test_A3_cwd_end(self):
+        self.refused("/r\0", None, "/r\0")
+
+    def test_A3_cwd_with_a_relative_argv_C(self):
+        self.refused("/r\0y/w", "w", "/r\0y")
+
+    def test_A3_cwd_with_a_clean_absolute_argv_C(self):   # "a NUL in Policy.cwd ... alone": the line names the cwd
+        self.refused("/r\0y", "/w", "/r\0y")
+
+    def test_A3_argv_C_relative_start(self):
+        self.refused("/nonexistent-root/\0w", "\0w")
+
+    def test_A3_argv_C_relative_middle(self):
+        self.refused("/nonexistent-root/w\0x", "w\0x")
+
+    def test_A3_argv_C_relative_end(self):
+        self.refused("/nonexistent-root/w\0", "w\0")
+
+    def test_A3_argv_C_absolute_start(self):
+        self.refused("/\0w", "/\0w")
+
+    def test_A3_argv_C_absolute_middle(self):
+        self.refused("/w\0x", "/w\0x")
+
+    def test_A3_argv_C_absolute_end(self):
+        self.refused("/w\0", "/w\0")
+
+    def test_A3_cwd_and_argv_C_relative_together(self):
+        self.refused("/r\0y/w\0x", "w\0x", "/r\0y")
+
+    def test_A3_cwd_and_argv_C_absolute_together(self):
+        self.refused("/w\0x", "/w\0x", "/r\0y")
+
+    def test_A3_scan_cd(self):   # the other source of the named directory: the scanner's `cd` (a Scan built by hand)
+        scan = dataclasses.replace(shellscan.scan("git commit"), cd="w\0x")
+        self.assertEqual(self.target(None, scan=scan), (None, [R7_TARGET % "/nonexistent-root/w\\x00x"]))
+
+    def test_A3_no_os_call(self):   # refused before any os call: nothing resolves the path, nothing runs git
+        def fail(*args, **kwargs):
+            raise AssertionError("an os or git call was made")
+        with mock.patch.object(os.path, "realpath", fail), mock.patch.object(gitinfo, "toplevel", fail):
+            for argv_C, cwd in ((None, "/r\0y"), ("w\0x", "/nonexistent-root"), ("/w\0x", "/r\0y"), ("/w", "/r\0y")):
+                self.assertEqual(self.target(argv_C, cwd)[0], None)
+
+    def test_A3_without_a_nul_the_verdict_is_unchanged(self):   # the 999a2e6 verdicts of the same shapes
+        self.refused("/nonexistent-root", None)
+        self.refused("/nonexistent-root/w", "w")
+        self.refused("/w", "/w")
+        self.assertEqual(self.target("", "/nonexistent-root"),
+                         (None, ["FAIL hook.bash.target: an empty directory has no git top level; " + WAY]))
+
+    def test_ET_argv_C_and_cwd_subclasses_with_a_nul(self):   # exact types: a subclass is refused whatever it holds
+        with self.assertRaises(TypeError) as cm:
+            self.target(_StrSub("w\0"))
+        self.assertEqual(str(cm.exception), "argv_C must be None or a str")
+        with self.assertRaises(TypeError) as cm:
+            pol(cwd=_StrSub("/r\0"))
+        self.assertEqual(str(cm.exception), "Policy.cwd must be a str")
+
+    def test_A3_policy_cwd_with_a_nul_is_built(self):   # the Policy keeps ET20; target_root reads cwd and refuses
+        self.assertEqual(pol(cwd="/r\0y").cwd, "/r\0y")
+
+
+R7_NUL_DRAWS = 420
+R7_STATES = ("absent", "regular", "directory", "symlink inside", "symlink outside", "fifo", "non-UTF-8 name")
+R7_ROLES = ("cwd", "argv_C relative", "argv_C absolute", "parent of cwd", "parent of argv_C")
+R7_POSITIONS = ("start", "middle", "end", "parent component")
+
+
+class R7NulGeneratedTest(Repo):
+    """Rows A3 and H (stream-common line 69): path role x file state x NUL position, the NUL inserted; the same draw without
+    the NUL keeps its 999a2e6 verdict. H: the existing tests that pin the rows without a NUL are
+    TargetRealpathTest.test_target_realpath_applied_to_the_path_and_to_the_top and
+    test_symlinked_parent_and_link_with_real_git (symlink inside and outside the root, a swapped parent through a symlink,
+    a dangling link, a directory); the FIFO, the regular file and the non-UTF-8 name are pinned here (the control half)."""
+
+    def layout(self):
+        d = os.path.join(self.tmp, "t")
+        out = os.path.join(self.tmp, "out")
+        os.mkdir(d)
+        os.mkdir(out)
+        paths = {"absent": os.path.join(d, "absent"), "regular": os.path.join(d, "regular"),
+                 "directory": os.path.join(d, "directory"), "symlink inside": os.path.join(d, "link_in"),
+                 "symlink outside": os.path.join(d, "link_out"), "fifo": os.path.join(d, "fifo"),
+                 "non-UTF-8 name": os.path.join(d, os.fsdecode(b"n\xffm"))}
+        with open(paths["regular"], "w", encoding="utf-8") as fh:
+            fh.write("x")
+        os.mkdir(paths["directory"])
+        os.symlink(paths["directory"], paths["symlink inside"])
+        os.symlink(out, paths["symlink outside"])
+        os.mkfifo(paths["fifo"])
+        try:
+            os.mkdir(paths["non-UTF-8 name"])
+        except OSError:   # macOS refuses a name that is not UTF-8: the path string alone is the member there
+            pass
+        return d, paths
+
+    def test_A3_generated(self):
+        d, paths = self.layout()
+        rng = random.Random(R7_SEED)
+        bad, seen = [], {"states": set(), "roles": set(), "positions": set()}
+        for _ in range(R7_NUL_DRAWS):
+            role, state, position = rng.choice(R7_ROLES), rng.choice(R7_STATES), rng.choice(R7_POSITIONS)
+            seen["states"].add(state)
+            seen["roles"].add(role)
+            seen["positions"].add(position)
+            entity = paths[state]
+            if role == "cwd":
+                varying, cwd, rel = entity, None, False
+            elif role == "parent of cwd":
+                varying, cwd, rel = entity + "/c", None, False
+            elif role == "argv_C relative":
+                varying, cwd, rel = os.path.relpath(entity, d) if state != "non-UTF-8 name" else os.path.basename(entity), d, True
+            elif role == "argv_C absolute":
+                varying, cwd, rel = entity, d, False
+            else:
+                varying, cwd, rel = entity + "/c", d, False
+            floor = 0 if rel else 1   # the first character of an absolute path stays the slash
+            at = {"start": floor, "middle": max(floor, len(varying) // 2), "end": len(varying),
+                  "parent component": varying.rindex("/") + 1 if "/" in varying else 0}[position]
+            for nul in ("\0", ""):
+                text = varying[:at] + nul + varying[at:]
+                argv_C = None if cwd is None else text
+                real_cwd = text if cwd is None else cwd
+                where = real_cwd if argv_C is None else (d + "/" + text if rel else text)
+                try:
+                    got = bp.target_root(shellscan.scan("git commit"), argv_C, pol(cwd=real_cwd))
+                except Exception as exc:   # no exception, whatever the input
+                    got = "RAISED %s %s" % (type(exc).__name__, exc)
+                want = (None, [R7_TARGET % _r7_shown(where)])
+                if got != want:
+                    bad.append("seed=%d role=%s state=%s position=%s nul=%r text=%r want=%r got=%r"
+                               % (R7_SEED, role, state, position, nul, text, want, got))
+        gen_fail(self, "A3", R7_SEED, bad, 2 * R7_NUL_DRAWS)
+        self.assertEqual((seen["states"], seen["roles"], seen["positions"]),
+                         (set(R7_STATES), set(R7_ROLES), set(R7_POSITIONS)))
+
+
+# B2 (R6b-2, F-20261129-gkgs): the outer text holds no `$'`, quote removal builds it (the dropped mutant
+# `_ansi_escape(one)` -> `_ansi_escape(text)` is killed by these)
+R7_DOLLAR_QUOTE = ("\\$\\'", '"$"\\\'', "\\$\"'\"", '"$""\'"', '$""\\\'', '"$"\'\'\\\'', "\\$''\\'")
+
+
+# the scanner's reason of the outer text: an unescaped `$` is an expansion, an escaped one (`\$`) is plain text
+R7_DOLLAR_REASON = (RA_NOT_GIT, "expansion", RA_NOT_GIT, "expansion", "expansion", "expansion", RA_NOT_GIT)
+
+
+def _r7_ansi_test(n, outer):
+    def test(self):
+        text = outer % (R7_DOLLAR_QUOTE[n] + "git\\ p\\\\x75sh")
+        if "$'" not in R7_DOLLAR_QUOTE[n]:   # the outer text itself holds no `$'`: quote removal builds it (the last form holds `$''`)
+            self.assertNotIn("$'", text)
+        self.assertEqual(bp.write_text_refusals(text, {}, "session"), [RA_LINE % R7_DOLLAR_REASON[n]], text)
+    return test
+
+
+class R7AnsiTest(unittest.TestCase):
+    """Row B2: ANSI-C text built by quote removal in the outer text, for `-c` and for `eval`."""
+
+    def test_B2_no_backslash_after_the_built_quote_is_judged_as_other_text(self):
+        for outer in ("bash -c bash\\ -c\\ %s", "eval eval\\ %s"):
+            self.assertEqual(bp.write_text_refusals(outer % ("\\$\\'echo\\ ab"), {}, "session"), [])
+
+    def test_B2_ansi_escape_of_the_text_with_the_nested_text(self):   # the table id: `_ansi_escape(one)` is not `(text)`
+        self.assertEqual(bp.write_text_refusals(r"bash -c bash\ -c\ \$\'git\ p\\x75sh", {}, "session"), [R41_W])
+        self.assertEqual(bp.write_text_refusals(r"eval eval\ \$\'git\ p\\x75sh", {}, "session"), [R41_W])
+
+
+for _n, _form in enumerate(R7_DOLLAR_QUOTE):
+    setattr(R7AnsiTest, "test_B2_c_form%d" % _n, _r7_ansi_test(_n, "bash -c bash\\ -c\\ %s"))
+    setattr(R7AnsiTest, "test_B2_eval_form%d" % _n, _r7_ansi_test(_n, "eval eval\\ %s"))
+
+
+# B3 (R6b-3, F-20261129-845m): `_SHELLS` keeps its ten members; pinned, no side picked. D1 (R4-1 brief): "every word whose
+# basename ... is one of `bash`, `sh`, `zsh`, `dash`, `ksh`"; `_SHELLS` = bash, sh, zsh, dash, ksh, mksh, ash, fish, csh, tcsh.
+class R7ShellsTest(unittest.TestCase):
+    pass
+
+
+def _r7_shell_test(name, form):
+    def test(self):
+        text = "git log | grep %s" % name if form == "argument" else "git log | %s" % name
+        self.assertEqual(bp.write_text_refusals(text, {}, "session"), [R6_OPERATOR])
+    return test
+
+
+for _name in ("mksh", "ash", "fish", "csh", "tcsh"):
+    for _form in ("argument", "stdin"):
+        setattr(R7ShellsTest, "test_B3_%s_%s_form" % (_name, _form), _r7_shell_test(_name, _form))
+
+
+# U1 (U-1, F-20261129-yfwb): a stdin shell fed a text whose `git` token is split inside its quotes. The oracle is the class:
+# the feed, quote-removed word by word (`""`, `''` and the backslash removed), holds `git` and a RULE-A indicator.
+R7_DRAWS = 3000
+R7_SPLITS = ('""', "''", "\\")
+R7_WRITES = ("push", "reset --hard", "merge", "tag", "rebase", "branch -D", "checkout -b")
+R7_FEEDS = ("echo", "printf", "here-string")
+R7_PREFIXES = ("", "nice", "env") + tuple(prefix for _name, prefix in R6_PREFIXES)
+R7_NEGATIVE_FEEDS = ("digit push", "gi{s}thub", "le{s}git reset --hard", "g{s}itk push", "digit{s}al merge", "git{s}hub tag")
+
+
+def r7_feed_holds_a_write(content):
+    """The oracle of the class (U1), from the sentence of the dispatch, not from the code: the feed, quote-removed word by
+    word (the `""`, `''` and the backslash removed), holds the whole token `git` and a RULE-A indicator; ruling R1 reads two
+    views, so the feed as it stands counts too (`le""git` holds the token `git` there: the characters split the tokens)."""
+    removed = content.replace('""', "").replace("''", "").replace("\\", "")
+    raw, quote_removed = (re.findall(r"[0-9A-Za-z_-]+", view) for view in (content, removed))
+    return any("git" in tokens and any(word in tokens for word in RA_INDICATORS) for tokens in (raw, quote_removed))
+
+
+def r7_split_case(rng):
+    """One U1 draw: ``(feed kind, split, shell name, text, want)``."""
+    kind, split = rng.choice(R7_FEEDS), rng.choice(R7_SPLITS)
+    if rng.random() < 0.2:
+        content = rng.choice(R7_NEGATIVE_FEEDS).replace("{s}", split)
+    else:
+        position = rng.randrange(2)
+        word = ("g" + split + "it", "gi" + split + "t")[position]
+        content = word + " " + rng.choice(R7_WRITES)
+    name = rng.choice(R6_SHELLS + R6_SHELL_VARIABLES)
+    shell = name if name in R6_SHELL_VARIABLES else rng.choice(R6_DIRS) + name
+    prefix = rng.choice(R7_PREFIXES)
+    command = " ".join(word for word in (prefix, shell) if word)
+    quote = '"' if split == "''" else "'"   # a `''` split would end a single-quoted feed
+    feed = "%s%s%s" % (quote, content, quote)
+    text = {"echo": "echo %s | %s", "printf": "printf %s | %s", "here-string": "%s"}[kind]
+    text = "%s <<< %s" % (command, feed) if kind == "here-string" else text % (feed, command)
+    reason = shellscan.scan(text).reason   # the scanner's reason (not under test) is the first operator of the text
+    # ruling N1: the `-c` line when a `-c` follows a `git` token, which only the feed as it stands can hold, before the prefix
+    c_line = [RA_C_LINE] if "-c" in prefix and kind != "here-string" and "git" in re.findall(r"[0-9A-Za-z_-]+", content) else []
+    return kind, split, name, text, (c_line + [RA_LINE % reason] if r7_feed_holds_a_write(content) else [])
+
+
+class R7SplitFeedTest(unittest.TestCase):
+    """Row U1: a text that has a stdin shell is also judged word by word, each word as a nested text with its own views."""
+
+    def check(self, text, want):
+        for key in ("session", "a1"):
+            with self.subTest(text=text, key=key):
+                self.assertEqual(bp.write_text_refusals(text, {}, key), want)
+
+    def test_U1_reproducers(self):
+        self.check("echo 'gi\"\"t push' | bash", [R6_OPERATOR])
+        self.check("printf 'g\\it reset --hard' | sh", [R6_OPERATOR])
+        self.check("bash <<< 'gi\"\"t push'", [RA_LINE % "redirection"])
+        self.check("echo 'gi\"\"t push' | nice bash", [R6_OPERATOR])
+        self.check("echo \"g''it push\" | bash", [R6_OPERATOR])   # a `''` split sits in a double-quoted feed
+        self.check("printf \"g\\it merge\" | zsh", [R6_OPERATOR])
+
+    def test_U1_a_feed_word_holding_all_three_quote_characters(self):   # `"`, `'` and a backslash in one word
+        self.check("echo \"gi\\\"\\\"t push '\\\\x'\" | bash", [R6_OPERATOR])
+
+    def test_U1_negatives_keep_their_verdict(self):   # no `git` token after quote removal
+        self.check("echo 'digit push' | bash", [])
+        self.check("echo 'gi\"\"thub' | bash", [])
+        self.check("echo 'g\"\"itk push' | nice bash", [])
+
+    def test_U1_no_stdin_shell_no_new_view(self):   # only a text with a stdin shell is read word by word
+        self.check("echo 'gi\"\"t push' | bash x.sh", [])
+        self.check("echo 'gi\"\"t push'", [])
+
+    def test_U1_nested_text_with_the_stdin_shell(self):   # the words of a nested text count too
+        self.check("bash -c \"echo 'gi\\\"\\\"t push' | sh\"", [RA_LINE % RA_NOT_GIT])
+
+    def test_U1_commit_word_of_a_split_feed(self):   # N7: the effective words read the same views
+        self.assertEqual(bp.effective_words("echo 'gi\"\"t commit' | bash", {}), {"commit"})
+        self.assertEqual(bp.effective_words("echo 'gi\"\"t commit'", {}), set())
+
+    def test_U1_generated(self):
+        rng = random.Random(R7_SEED)
+        bad, kinds, splits, shells, halves = [], {}, {}, {}, {True: 0, False: 0}
+        for _ in range(R7_DRAWS):
+            kind, split, name, text, want = r7_split_case(rng)
+            kinds[kind] = kinds.get(kind, 0) + 1
+            splits[split] = splits.get(split, 0) + 1
+            shells[name] = shells.get(name, 0) + 1
+            halves[bool(want)] += 1
+            got = bp.write_text_refusals(text, {}, "session")
+            if got != want:
+                bad.append("seed=%d text=%r want=%r got=%r" % (R7_SEED, text, want, got))
+        gen_fail(self, "U1", R7_SEED, bad, R7_DRAWS)
+        self.assertEqual((set(kinds), set(splits), set(shells)), (set(R7_FEEDS), set(R7_SPLITS), set(R6_SHELLS + R6_SHELL_VARIABLES)))
+        self.assertGreaterEqual(min(kinds.values()), 800, kinds)
+        self.assertGreaterEqual(min(splits.values()), 800, splits)
+        self.assertGreaterEqual(min(shells.values()), 150, shells)
+        self.assertGreaterEqual(halves[False], 250, halves)   # the negatives (no git token in either view)
+        self.assertGreaterEqual(halves[True], 2000, halves)
+
+
+# U2 (U-2, F-20261129-kdtx): words after a stdin shell that are no script operands: a file-descriptor redirection (the
+# scanner splits `2>&1` into the words `2`, `>&`, `1`), and a word that only expands at run time
+R7_FDS = ("2>&1", "2>/dev/null", "2> f", "2>>f", "2>|f", "2>&-", "1>&2", "1>f", "3<&0", "0<f")
+R7_EXPANSIONS = ("$x", '"$@"', "${x}", "$1", "$(echo)", "`echo`", "$_", "$?", "$$", "$#", "${x:-y}", "$@", "$*", "$!", "$-")
+R7_U2_FEEDS = ("echo 'git p\"\"ush'", "git log")
+
+
+class R7FdRedirectTest(unittest.TestCase):
+    """Row U2: ``write_text_refusals`` of a stdin shell followed by a file-descriptor redirection or an expansion."""
+
+    def check(self, text, want):
+        for key in ("session", "a1"):
+            with self.subTest(text=text, key=key):
+                self.assertEqual(bp.write_text_refusals(text, {}, key), want)
+
+    def test_U2_generated_fd_forms(self):   # exhaustive over the class, in a seeded order
+        names = R6_SHELLS + R6_SHELL_VARIABLES
+        cases = [(fd, name, prefix, option, feed) for fd in R7_FDS for name in names for prefix in ("", "nice", "env")
+                 for option in ((), ("-x",), ("--norc",)) for feed in R7_U2_FEEDS]
+        self.assertEqual(len(cases), 10 * 12 * 3 * 3 * 2)
+        random.Random(R7_SEED).shuffle(cases)
+        bad, fds = [], {}
+        for fd, name, prefix, option, feed in cases:
+            fds[fd] = fds.get(fd, 0) + 1
+            text = "%s | %s" % (feed, " ".join(word for word in (prefix, name) + option + (fd,) if word))
+            got = bp.write_text_refusals(text, {}, "session")
+            if got != [R6_OPERATOR]:
+                bad.append("seed=%d text=%r want=%r got=%r" % (R7_SEED, text, [R6_OPERATOR], got))
+        gen_fail(self, "U2", R7_SEED, bad, len(cases))
+        self.assertEqual(sorted(fds), sorted(R7_FDS))
+        self.assertGreaterEqual(min(fds.values()), 216, fds)
+
+    def test_U2_script_operand_before_the_redirection_keeps_its_verdict(self):
+        rng = random.Random(R7_SEED)
+        for _ in range(400):
+            fd, name = rng.choice(R7_FDS), rng.choice(R6_SHELLS + R6_SHELL_VARIABLES)
+            operand = rng.choice(("x", "x.sh", "./run"))
+            for feed in R7_U2_FEEDS + ("echo hi",):
+                self.check("%s | %s %s %s" % (feed, rng.choice(("", "nice ", "env ")) + name, operand, fd), [])
+
+    def test_U2_a_redirection_alone_with_no_git_token_is_not_refused(self):
+        for fd in R7_FDS:
+            self.check("echo hi | bash " + fd, [])
+
+    def test_U2_spaced_forms(self):   # `2 >&1` scans as `2>&1`: the digit word before a redirection is its fd
+        self.check("echo 'git p\"\"ush' | bash 2 >&1", [R6_OPERATOR])
+        self.check("echo 'git p\"\"ush' | bash 12 > f", [R6_OPERATOR])
+
+    def test_U2_a_word_with_a_literal_part_is_an_operand(self):   # not "only expands": the value is not empty (today's verdict)
+        for word in ("$x.sh", "$HOME/x.sh", "x$y", "$'x.sh'", '$"x.sh"', "${x}.sh", "$x$y", "`echo`x", "'${x'", "$'git fetc\"\"h'"):
+            self.check("echo 'git p\"\"ush' | bash %s" % word, [])
+        self.check("csh --command $'git fetc\"\"h' | echo 'git p\"\"ush'", [])
+
+    def test_U2_every_ascii_digit_is_an_fd_word(self):
+        for digit in "0123456789":
+            self.check("echo 'git p\"\"ush' | bash %s>f" % digit, [R6_OPERATOR])
+            self.check("echo 'git p\"\"ush' | bash x %s>f" % digit, [])
+
+    def test_U2_empty_word_before_a_redirection_is_an_operand(self):   # `''` names no fd: today's verdict
+        self.check("echo 'git p\"\"ush' | bash '' > f", [])
+        self.check("echo 'git p\"\"ush' | bash '' 2>&1", [])
+
+    def test_U2_braces_that_name_nothing(self):   # `{}` and `{` are no fd names: a script operand, as before
+        self.check("echo 'git p\"\"ush' | bash {} > f", [])
+        self.check("echo 'git p\"\"ush' | bash { > f", [])
+        self.check("echo 'git p\"\"ush' | bash {fd > f", [])
+        self.check("echo 'git p\"\"ush' | bash fd}> f", [])
+
+    def test_U2_named_fd(self):   # `{fd}>f`: bash's variable form of the same redirection
+        self.check("echo 'git p\"\"ush' | bash {fd}>f", [R6_OPERATOR])
+        self.check("echo 'git p\"\"ush' | bash {a}>f", [R6_OPERATOR])
+        self.check("echo 'git p\"\"ush' | bash x {fd}>f", [])
+
+    def test_U2_digit_word_is_an_operand_without_a_redirection(self):
+        self.check("echo 'git p\"\"ush' | bash 2", [])
+        self.check("echo 'git p\"\"ush' | bash 2 3>&1", [])
+
+    def test_U2_the_target_of_a_redirection_is_not_an_operand(self):
+        self.check("echo 'git p\"\"ush' | bash > f", [R6_OPERATOR])
+        self.check("echo 'git p\"\"ush' | bash 2>&1 -x", [R6_OPERATOR])
+        self.check("echo 'git p\"\"ush' | bash 2>&1 x.sh", [])   # a script operand after the redirection
+
+
+def _r7_expansion_test(form):
+    def test(self):
+        for feed in R7_U2_FEEDS:
+            for prefix in ("", "nice "):
+                self.check("%s | %sbash %s" % (feed, prefix, form), [R6_OPERATOR])
+                self.check("%s | %sbash x.sh %s" % (feed, prefix, form), [])   # a real operand first keeps `[]`
+    return test
+
+
+for _n, _form in enumerate(R7_EXPANSIONS):
+    setattr(R7FdRedirectTest, "test_U2_expansion_form%d" % _n, _r7_expansion_test(_form))
+
+
+# V1: the PC1 rows, on both interpreters through the runner
+class R7V1Test(unittest.TestCase):
+    def check(self, text, want):
+        self.assertEqual(bp.write_text_refusals(text, {}, "session"), want, text[:80])
+
+    def test_V1_digits_as_the_fd_of_a_redirection(self):   # never an int(): 4300 and 4301 digits are the same word class
+        for n in (4300, 4301):
+            self.check("git log | bash %s>&1" % ("9" * n), [R6_OPERATOR])
+            self.check("git log | bash x %s>&1" % ("9" * n), [])
+
+    def test_V1_digits_inside_a_split_feed(self):
+        for n in (4300, 4301):
+            self.check("echo 'g\"\"it push %s' | bash" % ("9" * n), [R6_OPERATOR])
+            self.check("echo 'digit push %s' | bash" % ("9" * n), [])
+
+    def test_V1_code_point_in_a_split_feed(self):   # U+A7C0: Cn on 3.9 (Unicode 13), Lu on 3.13 (Unicode 15.1)
+        cp = "Ꟁ"
+        self.check("echo 'g\"\"it push%s' | bash" % cp, [R6_OPERATOR])
+        self.check("echo 'g\"\"it%s push' | bash" % cp, [R6_OPERATOR])
+        self.check("echo 'g%s\"\"it push' | bash" % cp, [])
+
+    def test_V1_code_point_next_to_the_shell_word(self):
+        cp = "Ꟁ"
+        self.check("echo 'g\"\"it log' | bash %s" % cp, [])
+        self.check("echo 'g\"\"it log' | %sbash" % cp, [])
+        self.check("echo 'g\"\"it log' | b%sash" % cp, [])
+        self.check("echo 'g\"\"it log' | bash %s>&1" % cp, [])   # not an ASCII digit: a script operand
+        self.check("echo 'g\"\"it log' | bash \u0663>&1", [])   # an Arabic-Indic digit is no fd word either
+
+    def test_V1_no_exception_group_and_no_int_conversion(self):
+        with open(os.path.join(SRC, "gates/lib/bashpolicy.py"), encoding="utf-8") as fh:
+            source = fh.read()
+        self.assertNotIn("ExceptionGroup", source)
+        self.assertIsNone(re.search(r"\bint\(", source))
 
 
 def _r6_prefix_test(prefix):

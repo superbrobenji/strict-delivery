@@ -53,6 +53,13 @@ _NOT_UTF8 = "git diff --name-only gave output that is not valid UTF-8"  # gitinf
 UNSTAGED_REASON = "tracked file has unstaged changes; stage it or stash it, so the gates read the tree being committed"
 
 
+# Row A2 (R6a-2, controller decision 04:36): ``callable()`` is False for a ``staticmethod`` object on 3.9 and True on 3.10 and
+# later (a ``classmethod`` object is False on both), so a ``staticmethod`` or ``classmethod`` object, or a subclass of either, is
+# refused as "must be callable" on every interpreter, with the same text, before the arity check (``Policy.state_access`` and
+# ``commit_refusals``' ``run_gates``).
+_CALLABLE_WRAPPERS = (staticmethod, classmethod)
+
+
 def _function_of_no_arguments(fn) -> bool:
     """Row F4d-3 (ET25's accepted column "a callable of no arguments", R4d-3 ruling): a Python function
     (``types.FunctionType``) or a method of one (``types.MethodType`` whose ``__func__`` is a ``types.FunctionType``), each
@@ -126,6 +133,8 @@ class Policy:
                 raise TypeError("Policy.%s must be a str" % name)
         if self.agent_key == "":   # row F4d-2 (R4d-2)
             raise TypeError("Policy.agent_key must be a non-empty str")
+        if isinstance(self.state_access, _CALLABLE_WRAPPERS):   # row A2 (R6a-2): the same text on 3.9 and 3.13
+            raise TypeError("Policy.state_access must be callable")
         if not callable(self.state_access):
             raise TypeError("Policy.state_access must be callable")
         if not _function_of_no_arguments(self.state_access):   # row F4d-3 (R4d-3)
@@ -248,7 +257,9 @@ _SPLIT_STRING = "split-string"
 _JOINERS = ("eval", "watch", "parallel")   # D1, D10: their words, space-joined, are one command text
 # D11 (replaces D10's wrapper list): a shell word (a D1 shell by basename, or "$SHELL") at any position of a simple command,
 # after any prefix (the prefixes are an open set: nice, timeout, stdbuf, time, chrt, ionice, setsid, ...); the redirections
-# (their target is no script operand); the shell options taking a value.
+# (their target is no script operand); the shell options taking a value. Fix round 7a, decision 11 (R6b-3): ``_SHELLS`` keeps
+# its ten members, five more than D1's names (bash, sh, zsh, dash, ksh): narrowing it would newly accept ``git log | fish``;
+# ``git log | grep fish`` is D11's accepted cost (fail closed), pinned by R7ShellsTest.
 _SHELLS = frozenset(("bash", "sh", "zsh", "dash", "ksh", "mksh", "ash", "fish", "csh", "tcsh"))
 _SHELL_VARIABLES = ("$SHELL", "${SHELL}")
 _REDIRECTS = frozenset(("<", ">", ">>", "<<", "<<<", "<<-", "<>", "<&", ">&", ">|", "&>", "&>>"))
@@ -287,10 +298,42 @@ def _operands(words: tuple) -> list:
     return out
 
 
-def _after_shell(state: tuple, word: str) -> tuple:
-    """Decision D11: the ``(skip, operand, forced)`` state of the words after a shell word, one ``word`` further: ``skip``:
-    this word is a redirection's target or the value of a ``_SHELL_VALUE_OPTIONS`` option (it is no script operand);
-    ``operand``: a single-dash ``c`` option or a script operand was seen; ``forced``: an ``s`` option was seen."""
+_DIGITS = frozenset("0123456789")
+_DOLLAR_SPECIALS = frozenset("@*?$!#-")   # the one-character parameters: `$@`, `$*`, `$?`, `$$`, `$!`, `$#`, `$-`
+
+
+def _expands(word: str) -> bool:
+    """Row U2: whether ``word`` is one expansion and nothing else, so it only has its value at run time: ``$x`` and the
+    other names (``$_``, ``$1``), ``${x}`` (also ``${x:-y}``), ``$@`` and the other one-character parameters, a lone ``$`` (the
+    scanner splits ``$(echo)`` into ``$``, ``(``, ``echo`` and ``)``), and a word that starts and ends with a backtick. A word with a
+    literal part (``$x.sh``, ``$HOME/run``, the ``$git fetc""h`` the scanner makes of ``$'git fetc""h'``) has a value that is not
+    empty, so it stays a script operand. No Unicode database call (decision CD6): the name characters are listed."""
+    if word[:1] == "`":
+        return word[-1:] == "`"
+    if word[:1] != "$":
+        return False
+    tail = word[1:]
+    if tail[:1] == "{":
+        return tail[-1:] == "}" and "}" not in tail[:-1]
+    return tail == "" or tail in _DOLLAR_SPECIALS or _ASCII_ALNUM.issuperset(tail.replace("_", ""))
+
+
+def _no_operand(word: str, ahead: str) -> bool:
+    """Row U2 (U-2, decision 11): whether ``word``, after a shell word, is no provable script operand. The scanner splits
+    ``2>&1`` into ``2``, ``>&`` and ``1``, so a word of ASCII digits (or ``{name}``, bash's variable form) just before a
+    redirection (``ahead``, the next word) is its file descriptor; a word that only expands at run time (``_expands``) may name
+    no script. Both fail closed: the shell is read as one that reads stdin. No Unicode database call (decision CD6)."""
+    if ahead in _REDIRECTS and (word[:1] == "{" and word[-1:] == "}" and len(word) > 2 or word and _DIGITS.issuperset(word)):
+        return True
+    return _expands(word)
+
+
+def _after_shell(state: tuple, word: str, ahead: str) -> tuple:
+    """Decision D11: the ``(skip, operand, forced)`` state of the words after a shell word, one ``word`` further (``ahead``
+    is the word after it): ``skip``: this word is a redirection's target or the value of a ``_SHELL_VALUE_OPTIONS`` option
+    (it is no script operand); ``operand``: a single-dash ``c`` option or a script operand was seen (not a file-descriptor
+    number of a redirection, not a word that only expands at run time: ``_no_operand``); ``forced``: an ``s`` option was
+    seen."""
     skip, operand, forced = state
     if skip:
         return False, operand, forced
@@ -298,6 +341,8 @@ def _after_shell(state: tuple, word: str) -> tuple:
         return True, operand, forced
     if word[:1] in ("-", "+"):
         return word in _SHELL_VALUE_OPTIONS, operand or ("c" in word and word[:2] != "--"), forced or "s" in word
+    if _no_operand(word, ahead):   # row U2
+        return False, operand, forced
     return False, True, forced
 
 
@@ -312,16 +357,18 @@ def _shell_word(word: str) -> bool:
 def _stdin_shell(words: tuple) -> bool:
     """Decision D11: whether a simple command of ``words`` runs a shell that reads its commands from stdin: a ``_shell_word``
     at any position, after any prefix, with no single-dash ``c`` option and no script operand after it (a redirection's
-    target and a ``_SHELL_VALUE_OPTIONS`` value are none), or with an ``s`` option after it. Each shell word of the command
-    starts one state of ``_after_shell``; equal states merge, so the pass is linear."""
+    target and a ``_SHELL_VALUE_OPTIONS`` value are none; neither is a file-descriptor number before a redirection nor a
+    word that only expands at run time, row U2, ``_no_operand``), or with an ``s`` option after it. Each shell word of the
+    command starts one state of ``_after_shell``; equal states merge, so the pass is linear."""
     states: set = set()
-    for word in words + (";",):
+    padded = words + (";",)
+    for at, word in enumerate(padded):
         if word in _COMMAND_ENDS:
             if any(forced or not operand for _skip, operand, forced in states):
                 return True
             states = set()
         else:
-            states = {_after_shell(state, word) for state in states}
+            states = {_after_shell(state, word, padded[at + 1]) for state in states}
             if _shell_word(word):
                 states.add((False, False, False))
     return False
@@ -337,8 +384,12 @@ def _nested_views(text: str) -> tuple:
     """``(views, refused, stdin)``: the two views (the raw text, its space-joined quote-removed words; ruling R1) of ``text``
     and of each nested text down to depth ``NESTED_C_DEPTH`` (each text scanned once, decision D4); ``refused``: a text at
     that depth holds one more (decision D2), or a text with a nested text holds ANSI-C quoting with a backslash (decision
-    D9); ``stdin``: a text runs a shell reading stdin (decision D11)."""
+    D9); ``stdin``: a text runs a shell reading stdin (decision D11). When ``stdin`` holds (row U1, F-20261129-yfwb: a
+    ``git`` token split inside the quotes of the text the shell reads), each word of any of those texts that holds a quote
+    or a backslash is also judged as a text of its own: its two views are added (a word with neither adds nothing the
+    views of its text do not hold)."""
     views: list = []
+    quoted: list = []
     level = [text]
     refused = stdin = False
     for _depth in range(NESTED_C_DEPTH + 1):
@@ -346,11 +397,14 @@ def _nested_views(text: str) -> tuple:
         for one in level:
             words = shellscan.scan(one).words
             views.append((one, " ".join(words)))
+            quoted.extend(word for word in words if any(ch in word for ch in "\"'\\"))
             nested = _operands(words)
             refused = refused or (bool(nested) and _ansi_escape(one))
             stdin = stdin or _stdin_shell(words)
             below.extend(nested)
         level = below
+    if stdin:   # row U1 (U-1): a stdin shell reads what its feed holds, so each word that holds a quote or a backslash is a text
+        views.extend((word, " ".join(shellscan.scan(word).words)) for word in quoted)
     return views, refused or bool(level), stdin
 
 
@@ -586,7 +640,8 @@ def target_root(scan, argv_C: Optional[str], p: Policy) -> tuple:
     """``(root, fails)``: the git top level of the named directory (``-C`` or the scanner's ``cd``, joined to
     ``cwd`` and ``realpath``ed), or of ``cwd``; ``root`` is ``None`` when ``fails`` is not empty. The top level must be one
     of the worktrees ``p.state_access()`` (the caller's ``worktrees.allowed`` pair plus its dispatch record) names; a
-    ``-C`` together with ``cd`` is refused."""
+    ``-C`` together with ``cd`` is refused. A NUL in ``cwd`` or in the named directory is refused with the "has no git top
+    level" line before any os call (row A3, R6a-3: ``realpath`` raises ``ValueError`` on 3.13 only)."""
     if type(scan) is not shellscan.Scan:   # row ET26 (as ET17)
         raise TypeError("scan must be a shellscan.Scan")
     if argv_C is not None and type(argv_C) is not str:   # row ET27
@@ -599,6 +654,9 @@ def target_root(scan, argv_C: Optional[str], p: Policy) -> tuple:
     if named == "":
         return None, ["FAIL hook.bash.target: an empty directory has no git top level; %s" % _WAY]
     where = p.cwd if named is None else os.path.join(p.cwd, named)
+    for path in (where, p.cwd):   # row A3 (R6a-3): a NUL is refused before any os call, on every interpreter
+        if "\0" in path:
+            return None, ["FAIL hook.bash.target: %s has no git top level; %s" % (safe_text(path), _WAY)]
     try:
         top = os.path.realpath(gitinfo.toplevel(os.path.realpath(where)))
     except GateError:
@@ -812,6 +870,8 @@ def commit_refusals(text: str, p: Policy, run_gates: Callable, stop: bool = Fals
     shellscan._check_str(text, "text")
     if type(p) is not Policy:   # row ET30 (CDP6)
         raise TypeError("p must be a Policy")
+    if isinstance(run_gates, _CALLABLE_WRAPPERS):   # row A2 (R6a-2): the same text on 3.9 and 3.13
+        raise TypeError("run_gates must be callable")
     if not callable(run_gates):   # row ET31: also when no commit word is read
         raise TypeError("run_gates must be callable")
     if not _function_of_one_argument(run_gates):   # row F4d-3r (R4d-3)
