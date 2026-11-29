@@ -21,15 +21,19 @@ M = {
     'M4-12': ('gates/lib/bashpolicy.py', '    reason = safe_text(scan.reason) if not scan.plain else _NOT_GIT\n', '    reason = safe_text(scan.reason) if not scan.plain and all(\n        int(w) >= 0 for w in text.replace(";", " ").split() if w.isdigit()) else _NOT_GIT\n'),
 }
 KILL = {
-    'M4-1': ('tests.test_bashpolicy', 'tests.test_hook_bash'),
-    'M4-2': ('tests.test_bashpolicy', 'tests.test_hook_bash'),
+    # Fix round 7b (R6c-3, F-20261129-i4mf): one killing module per id (the smallest that kills; ch/hk11-3b2-fix7b-kill.txt).
+    # M4-1: tests.test_bashpolicy G3GrammarGeneratedTest.test_G3c_env_unwrap; M4-2: G2NonTokenAliasNameGeneratedTest;
+    # M4-6: GlobalCRuleTest.test_c_option_in_text_false; M4-10, M4-11: ConstantsTest.test_no_unicode_db_calls (the mutant's text
+    # holds `.isdigit(` / `.isalnum(`, which that test refuses in both modules, on both interpreters).
+    'M4-1': ('tests.test_bashpolicy',),
+    'M4-2': ('tests.test_bashpolicy',),
     'M4-3': ('tests.test_hook_bash',),
     'M4-4': ('tests.test_hook_bash',),
     'M4-5': ('tests.test_hook_bash',),
-    'M4-6': ('tests.test_bashpolicy', 'tests.test_hook_bash'),
+    'M4-6': ('tests.test_bashpolicy',),
     'M4-8': ('tests.test_hook_bash',),
     'M4-9': ('tests.test_hook_bash',),
-    'M4-10': ('tests.test_hook_bash', 'tests.test_bashpolicy'),
-    'M4-11': ('tests.test_hook_bash', 'tests.test_bashpolicy'),
+    'M4-10': ('tests.test_bashpolicy',),
+    'M4-11': ('tests.test_bashpolicy',),
     'M4-12': ('tests.test_bashpolicy',),
 }
