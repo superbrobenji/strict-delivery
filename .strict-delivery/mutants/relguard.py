@@ -2,8 +2,10 @@
 # CI3 format (tests/ci_mutants.py; stream-common :73). gates/lib/context.py `load` reads files and parses config: risky
 # code, so one mutant per operand (stream-common :70, narrowed 2026-11-28). The ids are residual/relguard-mutants.py's
 # RG-L-01..27 and RG-H1 (the review's hand mutant: the join above the guard) and RG-L-S1 (review 2's spot mutant S1,
-# F-20261129-2hi6: `issubclass(type(rel), str)` to `isinstance(rel, str)`), each old text anchored once at the head of
-# block/residual-relguard after the update from main 7c37b9f (gates/lib/context.py is the same file as at dc6dd31: main
+# F-20261129-2hi6: `issubclass(type(rel), str)` to `isinstance(rel, str)`) and RG-L-S2, RG-L-S3 (review 3's spot mutant M6
+# and its cfg.paths twin, F-20261129-zkxa: `type(cfg).__name__` and `type(paths).__name__` to the `.__class__.__name__`
+# spelling, which reads the name an object's `__class__` claims; they are not RG-L-06 or RG-L-13, which take the name from
+# another object), each old text anchored once at the head of block/residual-relguard after the update from main 7c37b9f (gates/lib/context.py is the same file as at dc6dd31: main
 # did not change it). Every id is killed by tests.test_context_load_text (LoadRelSubclass: test_every_str_subclass_is_refused,
 # test_every_str_subclass_is_refused_before_any_read, test_non_str_rel_is_refused_before_any_read,
 # test_generated_rel_types_refused_before_any_read, test_load_takes_exact_types; the rest of the module for the mutants that
@@ -19,7 +21,7 @@
 # dropped RG-L-24: same message as RG-L-23 (the type name in "rel: a str subclass is refused, got %s" taken from paths)
 # dropped RG-L-25: same message as RG-L-26 (the whole text of "rel must be str, got %s" replaced by "rel")
 # dropped RG-L-27: same message as RG-L-26 (the type name in "rel must be str, got %s" taken from paths)
-# Equivalent mutants among the RG-L ids: none found (each of the 20 kept ids changes the exception type, text or order that
+# Equivalent mutants among the RG-L ids: none found (each of the 23 kept ids changes the exception type, text or order that
 # a test of the module asserts).
 # Left out, tests/test_gate_evidence.py is a test module and lines inside test modules are never mutated (owner Q-RS9-1,
 # 2026-11-28; stream-common :74; a test's strength is shown by red-on-parent or by reading, see
@@ -60,6 +62,8 @@ M = {
     "RG-L-26": ("gates/lib/context.py", "(\"rel must be str, got %s\" % type(rel).__name__)\n    path", "(\"rel is not str, got %s\" % type(rel).__name__)\n    path"),
     "RG-H1": ("gates/lib/context.py", "    rel = paths[\"context\"]\n    if type(rel) is not str:\n", "    rel = paths[\"context\"]\n    path = os.path.join(root, rel)\n    if type(rel) is not str:\n"),
     "RG-L-S1": ("gates/lib/context.py", "issubclass(type(rel), str)", "isinstance(rel, str)"),
+    "RG-L-S2": ("gates/lib/context.py", "type(cfg).__name__", "cfg.__class__.__name__"),
+    "RG-L-S3": ("gates/lib/context.py", "type(paths).__name__", "paths.__class__.__name__"),
 }
 KILL = {
     "RG-L-01": ("tests.test_context_load_text",),
@@ -83,4 +87,6 @@ KILL = {
     "RG-L-26": ("tests.test_context_load_text",),
     "RG-H1": ("tests.test_context_load_text",),
     "RG-L-S1": ("tests.test_context_load_text",),
+    "RG-L-S2": ("tests.test_context_load_text",),
+    "RG-L-S3": ("tests.test_context_load_text",),
 }
