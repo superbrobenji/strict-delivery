@@ -3,7 +3,7 @@ id: F-20261128-p7wd
 status: open
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/4d3-partb.md matrix cell F7.S4.C; owner answer Q-CFG20-1 (a)
 severity: LOW
-class: "doctor path matrix cell F7.S4.C: config.load reads by path and follows a symlink to an outside object (member of F-20261128-76jn)"
+class: "doctor path matrix cell F7.S4.C: config.load reads by path and follows a symlink to a file inside the root, which loads where the table refuses a symlink (member of F-20261128-76jn)"
 siblings: []
 cites: []
 repro: null

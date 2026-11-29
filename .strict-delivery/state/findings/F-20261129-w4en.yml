@@ -18,5 +18,6 @@ history:
   - status: open
     sha: 4ff8adcd27bd788225ea42afeff720f03f3281a3
     by: stream-config-21
+review_round: 6
 caused_by_change: true
 dimension: "integration: main's oracle member list (PR #52)"
