@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261129-2hi6
+status: open
+source: relguard final review (residual/relguard-final-review.md) F-2
+severity: LOW
+class: "rel type through load: objects whose __class__ claims str or a str subclass (property or class attribute): the text split at gates/lib/context.py:233 is unpinned (spot mutant S1 survives)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: relguard
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: ac33e520c1ebb873acf06a4cce93de761b13b1c2
+    by: residual-controller-10
+review_round: 2
+caused_by_change: true
+dimension: "rel type through load: __class__ spoofing"
