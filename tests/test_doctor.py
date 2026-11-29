@@ -1010,3 +1010,49 @@ class TestContext(Base):
         self.assertEqual(self.lines(), [
             "PASS doctor.python",
             "FAIL doctor.input: .strict-delivery/config.yml: parent .strict-delivery is a symlink"])
+
+    def swap_after_read(self, outside_bytes):
+        """A swap of context.yml to a symlink to an outside file right after doctor's own read of it returned."""
+        outside = os.path.join(self.tmp, "outside-context.yml")  # inside this test's own mkdtemp sandbox
+        put(outside, outside_bytes)
+        real = doctor._read_bytes
+
+        def wrapper(root, rel):
+            data = real(root, rel)
+            if rel == CONTEXT:
+                os.unlink(os.path.join(root, rel))
+                os.symlink(outside, os.path.join(root, rel))
+            return data
+        return mock.patch.object(doctor, "_read_bytes", side_effect=wrapper)
+
+    def test_a2wx_context_swapped_after_the_read_judges_the_bytes_read(self):  # F-20261125-a2wx, CX2, H4
+        for name, inside, outside, want in (
+                ("invalid inside, valid outside", b"schema: context/9\n", CONTEXT_OK,
+                 "FAIL doctor.context: .strict-delivery/context.yml: "
+                 "schema: expected context/1, got context/9; run /strict-delivery:upgrade"),
+                ("valid inside, invalid outside", CONTEXT_OK, b"schema: context/9\n", "PASS doctor.context")):
+            put(self.ctx_path(), inside)
+            with self.subTest(case=name), self.swap_after_read(outside):
+                self.assertEqual(self.line("context"), want)
+            clear(self.ctx_path())  # the swap left a symlink
+
+    def test_a2wx_context_file_is_opened_once(self):  # F-20261125-a2wx: no second read of the file by path
+        # only the opens made while doctor computes its own context line count: doctor.registers (gate_schema) reads the
+        # same file by path in a library call of its own, and the schema file gates/schemas/context.yml is loaded too
+        real, real_ctx = os.open, doctor._context
+        seen, inside = [], []
+
+        def counting(path, *a, **k):
+            if inside and isinstance(path, str) and (path == "context.yml" or path.endswith("/.strict-delivery/context.yml")):
+                seen.append(path)
+            return real(path, *a, **k)
+
+        def window(root, cfg):
+            inside.append(1)
+            try:
+                return real_ctx(root, cfg)
+            finally:
+                inside.pop()
+        with mock.patch("os.open", side_effect=counting), mock.patch.object(doctor, "_context", side_effect=window):
+            self.assertEqual(self.line("context"), "PASS doctor.context")
+        self.assertEqual(seen, ["context.yml"])  # one open, by name from the parent descriptor

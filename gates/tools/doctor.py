@@ -4,6 +4,12 @@
 when every line passes, 1 for a FAIL, 2 for a usage error. ``doctor`` is a command, not a gate: it is in neither
 ``GATES`` nor ``run_all``. It makes no git write call, calls no ``gh`` write, and calls ``index.render`` (in memory),
 never ``index.regenerate``. Standard library only.
+
+Files doctor reads itself (CLAUDE.md, .gitignore, settings.json, the CI workflow, the context file, the hook files'
+header lines) go through ``_read_bytes``: each component is opened from the descriptor of the one before with
+``O_NOFOLLOW``. Files a library reads by path are not covered by that: ``.strict-delivery/config.yml`` through
+``config.load`` (after the ``_parents`` pre-check), the register and index reads through ``gate_schema.check`` and
+``index.render``, the plugin manifest through ``plugin.version``, and the hook files' state through ``githooks.status``.
 """
 from __future__ import annotations
 
@@ -155,15 +161,22 @@ def _python() -> Line:
 
 
 def _context(root: str, cfg: dict) -> Line:
-    """``doctor.context`` (plan :5102, Amendment C): the file at ``paths.context`` is opened the way every other file is
-    (a symlink, a non-regular file and non-UTF-8 are refused with doctor's file-state texts) and then validated by the
-    production loader ``context.load``, whose ``GateError`` text (also the missing-file text) is the reason."""
+    """``doctor.context`` (plan :5102, Amendment C; F-20261125-a2wx): the file at ``paths.context`` is read once by
+    ``_read_bytes`` (a symlink, a non-regular file and non-UTF-8 are refused with doctor's file-state texts) and
+    exactly those bytes are validated by the production validator ``context.load_text``, whose ``GateError`` text is
+    the reason (Note C-2: ``<rel>: missing; run /strict-delivery:init`` for an absent file)."""
     rel = cfg["paths"]["context"]
     try:
-        _read(root, rel)
+        data = _read_bytes(root, rel)
+        if data is not None:
+            data.decode("utf-8")
     except _Unreadable as e:
         return _fail("context", "%s: %s" % (rel, e))
-    context.load(root, cfg)  # an absent file raises its own "missing; run /strict-delivery:init"
+    except UnicodeDecodeError:
+        return _fail("context", "%s: is not valid UTF-8" % rel)
+    if data is None:
+        raise GateError("%s: missing; run /strict-delivery:init" % rel)
+    context.load_text(data, rel, cfg)
     return _pass("context")
 
 
