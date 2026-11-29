@@ -876,20 +876,17 @@ class PathMatrixTest(helpers.GitIsolatedTestCase):
         changed = sorted(cell_id(c) for c in res if c[3] in ("B1", "B2", "B2k2") and res[c]["outside_changed"])
         print("path matrix window cells that changed the outside tree (accepted residual, OQ-1/OQ-2/DP-1): %d" % len(changed))
 
-    def test_pm_matrix_write_window(self):  # V18 (B3)
-        descriptor_walk = hasattr(managed, "_open_parents")  # main's managed.py (PR 4d); the tree before it follows a link
-
+    def test_pm_matrix_write_window(self):  # V18 (B3); main's managed.py walks parents by descriptor (PR 4d)
         def check(c, r):
-            why = self.window_invariants(c, r) if r["res"][1][0] != "exc" else None
-            if r["res"][1][0] == "exc" and not (descriptor_walk and r["res"][1][1].startswith("_NotDirectory")):
+            if r["res"][1][0] == "exc":  # DN-1: docmove names managed._NotDirectory, so no exception escapes
                 return "traceback %s" % r["res"][1][1]
-            if descriptor_walk and r["outside_changed"]:
+            if r["outside_changed"]:
                 return "outside changed"
-            return why
+            return self.window_invariants(c, r)
         bad = self.verdicts(lambda c: c[3] == "B3", check)
         res = self.all_results(self)
         reached = sorted(cell_id(c) for c in res if c[3] == "B3" and res[c]["outside_changed"])
-        print("path matrix B3 cells that wrote outside (descriptor walk %s): %d" % (descriptor_walk, len(reached)))
+        print("path matrix B3 cells that wrote outside: %d" % len(reached))
         self.assertEqual(bad, [])
 
     # ---- init entry
