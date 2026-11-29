@@ -29,8 +29,7 @@ DELTA_CTRL = (
 DELTA_FR = (
     "When the brief names a delta review after an update from the base branch, review the update instead of the "
     "whole branch: the merge commit's diff, the base branch's changes to each module a `Consumes:` line of the "
-    "branch's tasks names and each place the branch uses them, and the full suite on the new head, which is CI on "
-    "that head.",
+    "branch's tasks names and each place the branch uses them, and one full suite on the new head.",
     "First check that the only commits after the reviewed head are that merge and fix commits whose diffs were "
     "reviewed; otherwise report BLOCKED naming the commit, since only a review of the whole branch can judge it.")
 A2_FIND = (
@@ -227,7 +226,7 @@ L1_DOC_PINS = [
     ("PB-L1-4", "playbook/sessions.md", PB4_NEW, PB4_OLD, 1),
 ]
 FILLER = ("alpha", "bravo", "delta", "echo", "foxtrot", "golf", "hotel", "india", "kilo", "lima", "mike", "tango")
-X1_PUBLIC = ("l1_problems",)       # every public (no leading underscore) module-level function
+X1_PUBLIC = ("l1_problems", "doc_pin_problems")     # every public (no leading underscore) module-level function
 
 
 def _exact(name, value, kind):
@@ -260,6 +259,30 @@ def l1_problems(role, text, rows=None):
     for role_, label, token in L1_TOKENS:
         if role_ == role and not whole_token(token, paragraph(text, label)):
             out.append("%s lacks %r" % (label, token))
+    return out
+
+
+def doc_pin_problems(text, new, old, n):
+    """fix1_problems plus the neighbours of every occurrence of the new text: a leading neighbour must be a space or LF
+    (or the start of the file) and a trailing one a space, LF or comma (or the end), so a text glued to the word or sign
+    beside it is refused (F-20261129-vvra)."""
+    _exact("text", text, str)
+    _exact("new", new, str)
+    if old is not None:
+        _exact("old", old, str)
+    _exact("n", n, int)
+    out = fix1_problems(text, new, old, n)
+    lead = trail = False
+    at = text.find(new)
+    while new != "" and at >= 0:
+        end = at + len(new)
+        lead = lead or (at > 0 and text[at - 1] not in " \n")
+        trail = trail or (end < len(text) and text[end] not in " \n,")
+        at = text.find(new, at + 1)
+    if lead:
+        out.append("new text glued to its neighbour on the leading side")
+    if trail:
+        out.append("new text glued to its neighbour on the trailing side")
     return out
 
 
@@ -464,7 +487,26 @@ class LearningsPromptTest(unittest.TestCase):
                     self.assertIn(name, str(cm.exception))
                     self.assertIn(type(value).__name__, str(cm.exception))
 
-    def test_harmless_rewordings_pass(self):                               # P15
+        class SubInt(int):
+            pass
+
+        for name, value, ok in (("text", "ab cd", True), ("text", Sub("ab cd"), False), ("text", b"ab cd", False),
+                                ("text", None, False), ("new", "ab", True), ("new", Sub("ab"), False),
+                                ("new", b"ab", False), ("new", None, False), ("old", None, True), ("old", "zz", True),
+                                ("old", Sub("zz"), False), ("old", b"zz", False), ("n", 1, True), ("n", True, False),
+                                ("n", SubInt(1), False), ("n", "1", False), ("n", None, False)):
+            args = {"text": "ab cd", "new": "ab", "old": None, "n": 1}
+            args[name] = value
+            with self.subTest(function="doc_pin_problems", param=name, value=type(value).__name__):
+                if ok:
+                    self.assertIsInstance(doc_pin_problems(**args), list)
+                else:
+                    with self.assertRaises(TypeError) as cm:
+                        doc_pin_problems(**args)
+                    self.assertIn(name, str(cm.exception))
+                    self.assertIn(type(value).__name__, str(cm.exception))
+
+    def test_harmless_rewordings_pass(self):                             # P15
         for role, label, old, new in L1_HARMLESS:
             t = disk(role)
             with self.subTest(role=role, label=label):
@@ -523,7 +565,37 @@ class LearningsDocsTest(unittest.TestCase):
             with self.subTest(fid=fid):
                 if _pe_pending(fid, read(rel), new):
                     self.skipTest("docs PR plan text not on this branch")
-                self.assertEqual(fix1_problems(read(rel), new, old, n), [])
+                self.assertEqual(doc_pin_problems(read(rel), new, old, n), [])
+
+    def test_glued_doc_pins_refused(self):                                 # VG PE (F-20261129-vvra)
+        refusal = {"trailing": ["new text glued to its neighbour on the trailing side"],
+                   "leading": ["new text glued to its neighbour on the leading side"]}
+        comma_after = ("SE-L1-4", "PB-L1-4")      # these two pins end mid-sentence, followed by ", never downloaded"
+        for fid, rel, new, old, n in L1_DOC_PINS:
+            text = read(rel)
+            if _pe_pending(fid, text, new):
+                # the docs PR is not on this branch: read the plan as that PR leaves it, the new text in the old one's place
+                text = text.replace(PE_NOW, PE_NEW)
+            i = text.index(new)
+            j = i + len(new)
+            after = j
+            while text[after] in " \n":
+                after += 1
+            before = i
+            while text[before - 1] in " \n":
+                before -= 1
+            cases = [("trailing", "letter", text[:j] + "x" + text[j:]),
+                     ("leading", "letter", text[:i] + "x" + text[i:]),
+                     ("leading", "drop", text[:before] + text[i:])]
+            if fid in comma_after:
+                self.assertEqual(text[j], ",", fid)               # no space or LF beside the text to drop
+            else:
+                cases.append(("trailing", "drop", text[:j] + text[after:]))
+            with self.subTest(fid=fid, case="unglued"):
+                self.assertEqual(doc_pin_problems(text, new, old, n), [])
+            for side, form, bad in cases:
+                with self.subTest(fid=fid, side=side, form=form):
+                    self.assertEqual(doc_pin_problems(bad, new, old, n), refusal[side])
 
     def test_each_doc_pin_fails_restored(self):                            # D2 PE
         for fid, rel, new, old, n in L1_DOC_PINS:

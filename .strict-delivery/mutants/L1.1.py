@@ -2,13 +2,15 @@
 # format: exactly the two literal assignments M and KILL (tests/ci_mutants.py _literal_assignments); every killer is
 # tests.test_prompt_learnings. Stream-common :70 as narrowed by the owner on 2026-11-28 and :72: the prompt, spec and
 # playbook sentences L1.1 changes are not risky code, so this table keeps one hand-picked mutant per changed sentence
-# (14 ids for 14 sentences: DELTA_CTRL, DELTA_FR, the A2 reviewer pair, A2_IMPL, FOLD, DENIAL, SE-L1-1..4, PB-L1-1..4),
+# (16 sentence texts, the A2 pair and the two DELTA_FR sentences each counted as two: DELTA_CTRL, DELTA_FR x2, A2_FIND,
+# A2_REREVIEW, A2_IMPL, FOLD, DENIAL, SE-L1-1..4, PB-L1-1..4; each has at least one id below, 15 L1-* ids plus the R1-* ids),
 # each the one most likely to survive: a mid-sentence word or clause of a sentence the tests pin as a whole. Every other id of
 # the residual table (54 S, D and K ids) is dropped: not risky code, one hand-picked id per changed sentence (stream-common
 # :70, 2026-11-28). The 59 T-* ids (on tests/test_prompt_learnings.py) stay out: test module, not mutated (owner Q-RS9-1,
 # 2026-11-28). Kept ids and what each plants:
 # L1-A1-ctrl-uses: DELTA_CTRL (stream_controller.md): the delta review no longer covers the branch's uses of the consumed modules
 # L1-A1-fr-blocked: DELTA_FR (final_reviewer.md): a foreign commit after the reviewed head no longer blocks the delta review
+# L1-A2-find-search: A2_FIND (task_reviewer.md): the report no longer records the search command, only that there was a search
 # L1-A2-find-order: A2_REREVIEW (task_reviewer.md): the search is re-run after the fix is judged, not before
 # L1-A2-impl-refused: A2_IMPL (implementer.md): a member the fix rule does not let you fix has its input accepted, not refused
 # L1-A4-fold-new: FOLD (controller.md): a new task is recommended also when a planned task of the stream exists
@@ -23,10 +25,12 @@
 # L1-PB4-waits: PB-L1-4 (sessions.md): the same effect by another tool no longer waits for the owner's answer
 # Fix round 1 (PE-L1-1 consistency, owner Q-L-5 (c)) adds one R1-* id per sentence it edits (5 ids, none in a test module):
 # R1-DELTA_CTRL-controller, R1-DELTA_CTRL-stream_controller, R1-SE-L1-1-gate, R1-PB-L1-1-gate: the clause ", or a gate is red"
-# deleted; R1-DELTA_FR-suite: "the full suite on the new head, which is CI on that head" turned back to "one full suite you run".
+# deleted; R1-DELTA_FR-suite: "one full suite on the new head" (DELTA_FR, final_reviewer.md; fix round 2 replaced the CI wording,
+# F-20261129-5dfa) turned to "one full suite on the old head": re-pointed from its round 1 text, which is gone from the file.
 M = {
     'L1-A1-ctrl-uses': ('skills/strict-delivery/prompts/stream_controller.md', "names and the branch's uses of them, and one full suite on the new head; dispatch a fresh review", 'names, and one full suite on the new head; dispatch a fresh review'),
     'L1-A1-fr-blocked': ('skills/strict-delivery/prompts/final_reviewer.md', 'otherwise report BLOCKED naming the commit', 'otherwise report DONE naming the commit'),
+    'L1-A2-find-search': ('skills/strict-delivery/prompts/task_reviewer.md', 'record the search command in the report', 'record the search in the report'),
     'L1-A2-find-order': ('skills/strict-delivery/prompts/task_reviewer.md', "run each finding's search again before you judge the fix", "run each finding's search again after you judge the fix"),
     'L1-A2-impl-refused': ('skills/strict-delivery/prompts/implementer.md', 'is narrowed, its input refused, or reported', 'is narrowed, its input accepted, or reported'),
     'L1-A4-fold-new': ('skills/strict-delivery/prompts/controller.md', 'and a new task only when no such task exists or the fix is too large', 'and a new task when no such task exists or the fix is too large'),
@@ -41,13 +45,14 @@ M = {
     'L1-PB4-waits': ('playbook/sessions.md', "is the same action and waits for the owner's answer too; a resumed agent", 'is the same action; a resumed agent'),
     'R1-DELTA_CTRL-controller': ('skills/strict-delivery/prompts/controller.md', 'changed beyond fix diffs that were reviewed, or a gate is red. Write the ledger', 'changed beyond fix diffs that were reviewed. Write the ledger'),
     'R1-DELTA_CTRL-stream_controller': ('skills/strict-delivery/prompts/stream_controller.md', 'changed beyond fix diffs that were reviewed, or a gate is red. Write the ledger', 'changed beyond fix diffs that were reviewed. Write the ledger'),
-    'R1-DELTA_FR-suite': ('skills/strict-delivery/prompts/final_reviewer.md', 'and the full suite on the new head, which is CI on that head. First check', 'and one full suite you run on the new head. First check'),
+    'R1-DELTA_FR-suite': ('skills/strict-delivery/prompts/final_reviewer.md', 'and one full suite on the new head. First check', 'and one full suite on the old head. First check'),
     'R1-SE-L1-1-gate': ('docs/strict-delivery/specs/2026-10-31-strict-delivery-framework-design.md', 'changed beyond fix diffs that were reviewed, or a gate is red. A defect the stream-end', 'changed beyond fix diffs that were reviewed. A defect the stream-end'),
     'R1-PB-L1-1-gate': ('playbook/review.md', 'changed beyond reviewed fix diffs, or a gate is red. A branch ends', 'changed beyond reviewed fix diffs. A branch ends'),
 }
 KILL = {
     'L1-A1-ctrl-uses': ('tests.test_prompt_learnings',),
     'L1-A1-fr-blocked': ('tests.test_prompt_learnings',),
+    'L1-A2-find-search': ('tests.test_prompt_learnings',),
     'L1-A2-find-order': ('tests.test_prompt_learnings',),
     'L1-A2-impl-refused': ('tests.test_prompt_learnings',),
     'L1-A4-fold-new': ('tests.test_prompt_learnings',),
