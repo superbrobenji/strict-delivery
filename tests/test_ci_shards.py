@@ -482,7 +482,10 @@ class WorkflowTest(unittest.TestCase):
         values = sa.flow_items(self.shard, "shard")
         self.assertEqual(values, [["1", "2", "3", "4", "5"]])
         runs = [st["run"] for st in sa.steps(self.shard) if "run" in st]
-        self.assertEqual(runs, ["python -m tests.ci_shards --shards 5 --index ${{ matrix.shard }}"])
+        # Task CIdocs (edited on purpose): the shard job also runs the gates after the suite, in shard 3 (pinned in test_self_adoption)
+        self.assertEqual(runs, ["python -m tests.ci_shards --shards 5 --index ${{ matrix.shard }}", "python -m gates index", "|",
+                                sa.RUN_ALL])
+        runs = runs[:1]
         count = int(re.search(r"--shards (\d+) ", runs[0]).group(1))
         self.assertEqual(values[0], [str(i) for i in range(1, count + 1)])
         self.assertEqual(sa.oses(self.shard), sa.oses(self.gates))

@@ -1,9 +1,33 @@
 name: strict-delivery
 
+# Task CIdocs (owner 2026-11-29): a pull request whose changed files are all docs paths does not run this workflow
+# (.github/workflows/docs.yml runs the docs checks instead). Order matters in a paths list: the first line includes every
+# file, each line starting with ! removes the docs paths, and the next lines put back every directory that holds code, templates
+# or files that code or tests read (their *.md files are not docs), the last line removing the plans again. A push is not filtered.
 on:
   push:
     branches: [main]
   pull_request:
+    paths:
+      - '**'
+      - '!README.md'
+      - '!LICENSE'
+      - '!docs/**'
+      - '!.strict-delivery/state/plans/**'
+      - '!.superpowers/**'
+      - '!**.md'
+      - 'gates/**'
+      - 'tests/**'
+      - 'skills/**'
+      - 'playbook/**'
+      - 'profiles/**'
+      - 'hooks/**'
+      - 'templates/**'
+      - '.claude-plugin/**'
+      - '.claude/**'
+      - '.github/**'
+      - '.strict-delivery/**'
+      - '!.strict-delivery/state/plans/**'
 
 permissions:
   contents: read
@@ -36,13 +60,29 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - run: python -m tests.ci_shards --shards 5 --index ${{ matrix.shard }}
+      # Task CIdocs (owner 2026-11-29, ci-workflow-review.md item 1): the gates run here, in the lightest shard of each cell (shard 3,
+      # weight 898 against 898 to 899 for the others), after the suite and unless the run was cancelled; they no longer run in a
+      # macOS job that waited 12 to 28 minutes for a slot after the shards.
+      - name: Index the generated files
+        if: ${{ !cancelled() && matrix.shard == 3 }}
+        run: python -m gates index
+      - name: Create the local base branch
+        if: ${{ !cancelled() && matrix.shard == 3 && github.event_name == 'pull_request' }}
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git rev-parse --verify --quiet "refs/heads/$BASE_REF" > /dev/null || git branch "$BASE_REF" "origin/$BASE_REF"
+      - name: Run the gates
+        if: ${{ !cancelled() && matrix.shard == 3 }}
+        run: python -m gates run_all --base origin/${{ github.event_name == 'pull_request' && github.base_ref || github.event.repository.default_branch }}
 
   # Task CI1: always runs, so a failed, cancelled or skipped shard fails the gates check instead of leaving it skipped
-  # (a skipped check counts as passed); its first step fails unless every shard job succeeded.
+  # (a skipped check counts as passed); its only step fails unless every shard job succeeded (the gates themselves run in a shard).
+  # Task CIdocs: an ubuntu job, one per cell as before so the check names stay, that never waits for a macOS slot.
   gates:
     needs: shard
     if: always()
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -56,20 +96,6 @@ jobs:
           SHARD_RESULT: ${{ needs.shard.result }}
         run: |
           [ "$SHARD_RESULT" = success ] || { echo "the shard jobs did not all succeed (result: $SHARD_RESULT)" >&2; exit 1; }
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
-        with:
-          python-version: ${{ matrix.python-version }}
-      - run: python -m gates index
-      - name: Create the local base branch
-        if: github.event_name == 'pull_request'
-        env:
-          BASE_REF: ${{ github.base_ref }}
-        run: |
-          git rev-parse --verify --quiet "refs/heads/$BASE_REF" > /dev/null || git branch "$BASE_REF" "origin/$BASE_REF"
-      - run: python -m gates run_all --base origin/${{ github.event_name == 'pull_request' && github.base_ref || github.event.repository.default_branch }}
 
   # Task P3.1: a pull request is also checked at its head sha, with every integration branch of a program present.
   pull-request:

@@ -1743,7 +1743,9 @@ class WorkflowTest(unittest.TestCase):
             self.assertEqual(self.text.count("uses: %s@%s  # %s\n" % (repo, sha, tag)), self.text.count("uses: %s@" % repo))
         # six before CI3; then checkout + two setup-python in each of twenty jobs (Task CIcap2: was twelve), and checkout +
         # setup-python in the summary
-        self.assertEqual(len(sa.uses(self.text)), 6 + 20 * 3 + 2)
+        # Task CIdocs (edited on purpose): the gates job no longer checks out or sets up Python (its steps moved into the shard job's
+        # run), so four before the mutation jobs instead of six
+        self.assertEqual(len(sa.uses(self.text)), 4 + 20 * 3 + 2)
 
     def test_job_order_and_no_other_job(self):  # T14
         names = re.findall(r"(?m)^  ([a-z][a-z0-9-]*):$", self.text.split("\njobs:\n", 1)[1])
