@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261129-x5vc
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c21-review-1.md R21-3
 severity: LOW
 class: "record class texts naming an outside object for the symlink-to-inside cell F7.S4.C: F-20261128-p7wd, F-20261128-76jn"
@@ -13,11 +13,16 @@ owner:
   task: 4d.3
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - a076121e043539b2cdc80fc2c27fa465dd869c3d
 history:
   - status: open
     sha: 086abb513ea27908d9a3719490c1386410e66afe
     by: stream-config-21
+  - status: closed
+    sha: a076121e043539b2cdc80fc2c27fa465dd869c3d
+    by: stream-config-21
 review_round: 6
+resolved_by: 2026-10-31-strict-delivery-framework
 caused_by_change: true
 dimension: record text
