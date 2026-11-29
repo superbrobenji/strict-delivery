@@ -1,5 +1,6 @@
 # CI mutant table of Task L2.1a (gate pr-body, gates/lib/prbody.py, gates/gate_pr_body.py) and its fix rounds, stream-common :73.
-# Built from residual/L2.1a-mutants.py (233 ids) and residual/L2.1a-fix-r1-mutants.py (37 ids): 270 ids, 201 below, 69 left out.
+# Built from residual/L2.1a-mutants.py (233 ids) and residual/L2.1a-fix-r1-mutants.py (37 ids): 270 ids, 190 of them below, 80 left
+# out, plus 5 refusal-order ids (RO-, F-20261128-2jhf) below: 195 ids in all.
 # Keys use "-" for ":" (the CI id grammar). Left out (each id is in the two residual tables), with the reason:
 #  - tests/test_*.py lines: none are mutated (owner Q-RS9-1, 2026-11-28); a new test's strength is shown by red-on-parent.
 #  - EQUIVALENT (8, each with its reason): X:pb22.52.const (a return annotation); H:pb43.46.const, A:gp33.66.const,
@@ -20,8 +21,23 @@
 #    T:gp61.17.arg, T:gp61.50.arg, X:gp69.24.arg, X:pb24.24.arg, S:pb59.24.arg, R1-A-gp33.8.body, R1-H-gp51.8.body,
 #    R1-H-pb55.8.body.
 #  - same old and new text as a kept id: E:gp55.58.const (as E-gp55.46.arg), R1-H-pb43.8.body (as H-pb43.24.arg).
-# Anchored at 29b578f (the branch before the update from main 8259c9e): every old text occurs exactly once there and, read-only,
-# in a scratch merge of 8259c9e; the anchors are re-checked after the update lands, and a re-anchored id is listed then.
+#  - main's own lines (stream-common :76): the 11 non-guard ids of tests/helpers.py fixture_gitconfig and GITCONFIG_TEXT, whose
+#    lines are, after the update from main 7c37b9f (PR #52, which owns GITCONFIG_TEXT, FixtureGitConfigRefused and fixture_gitconfig
+#    byte for byte as of 2db53c5), no longer in this branch's diff (git diff origin/main...HEAD): B:hp131.17.const, PM:hp150.24.arg,
+#    FG:hp150.32.const, PM:hp152.21.arg, FG:hp152.27.flag, FG:hp152.82.flag, FG:hp152.96.const, FG:hp155.19.arg, FG:hp155.23.const,
+#    FG:hp155.54.const, FG:hp156.17.arg. The branch's one change to that function (the NUL and lone-surrogate refusal of
+#    F-20261128-rmpn) is a guard: its ids are in the EXCLUDED list above.
+#  - EQUIVALENT swaps of two adjacent steps of check in gates/gate_pr_body.py (a refusal-order mutant that cannot change the
+#    output is dropped, stream-common :70): `path is None` with `path == ""` and `path == ""` with `path == "-"` (the three
+#    conditions are mutually exclusive, so each input meets one of them in either order); `prbody.read_raw` with
+#    `res = Result("pr-body")`, `res = Result("pr-body")` with `prbody.text_problems(raw)` (Result() reads no state and no step
+#    reads res); the placeholder fail loop with `if not by_line: res.passed(...)` (the loop runs only when by_line is not empty).
+# Refusal-order ids (F-20261128-2jhf): RO-gp44-46 swaps the `-` check with the root check, RO-gp46-47 the root check with the
+# config load, RO-gp47-51 the config load with the read, RO-gp53-59 the text check with the placeholder scan (killed by a file that
+# is not UTF-8), RO-gp58-61 the placeholder scan with the fail loop. Each reorders a refusal, so each runs only here (CI), never
+# locally; each is killed by tests.test_gate_pr_body test_input_order_with_two_faults or a placeholder test.
+# Anchored at the merge head of the update from main 7c37b9f: every old text occurs exactly once there (read-only check with
+# tests.ci_mutants' own functions); no id needed re-anchoring (the update moved no gates/ line).
 # The R1- ids on gates/ lines include the except clauses (F-20261128-v475); they remove, reorder or weaken a refusal and run only here.
 M = {
     'S-pb14.12.const': ('gates/lib/prbody.py', 'MAX_BYTES = 1048576', 'MAX_BYTES = 1048577'),
@@ -205,17 +221,11 @@ M = {
     'R-gp73.3.cmp': ('gates/gate_pr_body.py', 'if __name__ == "__main__":', 'if __name__ != "__main__":'),
     'R-gp73.15.const': ('gates/gate_pr_body.py', 'if __name__ == "__main__":', 'if __name__ == "__main_":'),
     'R-gp74.13.arg': ('gates/gate_pr_body.py', 'sys.exit(main())', 'sys.exit(0)'),
-    'B-hp131.17.const': ('tests/helpers.py', 'GITCONFIG_TEXT = "[maintenance]\\n\\tauto = false\\n[gc]\\n\\tauto = 0\\n"', 'GITCONFIG_TEXT = "[maintenance]\\n\\tauto = false\\n[gc]\\n\\tauto = 0\\n\\n"'),
-    'PM-hp150.24.arg': ('tests/helpers.py', 'path = os.path.join(holder, "gitconfig")', 'path = os.path.join(trimmed, "gitconfig")'),
-    'FG-hp150.32.const': ('tests/helpers.py', 'path = os.path.join(holder, "gitconfig")', 'path = os.path.join(holder, "gitconfig2")'),
-    'PM-hp152.21.arg': ('tests/helpers.py', 'fd = os.open(path, os.O_WRONLY', 'fd = os.open(path + "x", os.O_WRONLY'),
-    'FG-hp152.27.flag': ('tests/helpers.py', 'os.O_WRONLY | os.O_CREAT | os.O_EXCL', 'os.O_RDONLY | os.O_CREAT | os.O_EXCL'),
-    'FG-hp152.82.flag': ('tests/helpers.py', 'os.O_NOFOLLOW | os.O_CLOEXEC, 0o600', 'os.O_NOFOLLOW, 0o600'),
-    'FG-hp152.96.const': ('tests/helpers.py', 'os.O_CLOEXEC, 0o600)', 'os.O_CLOEXEC, 0o666)'),
-    'FG-hp155.19.arg': ('tests/helpers.py', 'os.fdopen(fd,', 'os.fdopen(fd + 1000,'),
-    'FG-hp155.23.const': ('tests/helpers.py', 'os.fdopen(fd, "w",', 'os.fdopen(fd, "wb",'),
-    'FG-hp155.54.const': ('tests/helpers.py', 'encoding="utf-8", newline=""', 'encoding="utf-8", newline="\\r\\n"'),
-    'FG-hp156.17.arg': ('tests/helpers.py', 'fh.write(GITCONFIG_TEXT)', 'fh.write("")'),
+    'RO-gp44-46.swap': ('gates/gate_pr_body.py', '    if path == "-":\n        raise GateError("--body-file -: standard input is not read")\n    root = _root(ns)\n', '    root = _root(ns)\n    if path == "-":\n        raise GateError("--body-file -: standard input is not read")\n'),
+    'RO-gp46-47.swap': ('gates/gate_pr_body.py', '    root = _root(ns)\n    config.load(root)\n', '    config.load(ns.root if ns.root is not None else repo_root())\n    root = _root(ns)\n'),
+    'RO-gp47-51.swap': ('gates/gate_pr_body.py', '    config.load(root)\n    try:\n        raw = prbody.read_raw(path)\n    except GateError as e:\n        raise GateError("--body-file %s: %s" % (path, e)) from None\n', '    try:\n        raw = prbody.read_raw(path)\n    except GateError as e:\n        raise GateError("--body-file %s: %s" % (path, e)) from None\n    config.load(root)\n'),
+    'RO-gp53-59.swap': ('gates/gate_pr_body.py', '    problems = prbody.text_problems(raw)\n    if problems:\n        res.fail("pr-body." + problems[0][0], problems[0][1])\n        return res\n    by_line: dict = {}\n    for line, token in prbody.placeholder_hits(raw.decode("utf-8")):\n        by_line.setdefault(line, []).append(token)\n', '    by_line: dict = {}\n    for line, token in prbody.placeholder_hits(raw.decode("utf-8")):\n        by_line.setdefault(line, []).append(token)\n    problems = prbody.text_problems(raw)\n    if problems:\n        res.fail("pr-body." + problems[0][0], problems[0][1])\n        return res\n'),
+    'RO-gp58-61.swap': ('gates/gate_pr_body.py', '    for line, token in prbody.placeholder_hits(raw.decode("utf-8")):\n        by_line.setdefault(line, []).append(token)\n    for line in sorted(by_line):\n        res.fail("pr-body.placeholder.%d" % line, ", ".join(by_line[line]))\n', '    for line in sorted(by_line):\n        res.fail("pr-body.placeholder.%d" % line, ", ".join(by_line[line]))\n    for line, token in prbody.placeholder_hits(raw.decode("utf-8")):\n        by_line.setdefault(line, []).append(token)\n'),
     'R1-H-pb42.12.exc': ('gates/lib/prbody.py', 'except (OSError, ValueError) as e:', 'except (KeyError, ValueError) as e:'),
     'R1-H-pb42.21.exc': ('gates/lib/prbody.py', 'except (OSError, ValueError) as e:', 'except (OSError, KeyError) as e:'),
     'R1-H-pb54.11.exc': ('gates/lib/prbody.py', 'except OSError:\n        raise GateError("unreadable") from None', 'except KeyError:\n        raise GateError("unreadable") from None'),
@@ -408,17 +418,11 @@ KILL = {
     'R-gp73.3.cmp': ('tests.test_gate_pr_body',),
     'R-gp73.15.const': ('tests.test_gate_pr_body',),
     'R-gp74.13.arg': ('tests.test_gate_pr_body',),
-    'B-hp131.17.const': ('tests.test_fixture_git_isolation',),
-    'PM-hp150.24.arg': ('tests.test_fixture_git_isolation',),
-    'FG-hp150.32.const': ('tests.test_fixture_git_isolation',),
-    'PM-hp152.21.arg': ('tests.test_fixture_git_isolation',),
-    'FG-hp152.27.flag': ('tests.test_fixture_git_isolation',),
-    'FG-hp152.82.flag': ('tests.test_fixture_git_isolation',),
-    'FG-hp152.96.const': ('tests.test_fixture_git_isolation',),
-    'FG-hp155.19.arg': ('tests.test_fixture_git_isolation',),
-    'FG-hp155.23.const': ('tests.test_fixture_git_isolation',),
-    'FG-hp155.54.const': ('tests.test_fixture_git_isolation',),
-    'FG-hp156.17.arg': ('tests.test_fixture_git_isolation',),
+    'RO-gp44-46.swap': ('tests.test_gate_pr_body',),
+    'RO-gp46-47.swap': ('tests.test_gate_pr_body',),
+    'RO-gp47-51.swap': ('tests.test_gate_pr_body',),
+    'RO-gp53-59.swap': ('tests.test_gate_pr_body',),
+    'RO-gp58-61.swap': ('tests.test_gate_pr_body',),
     'R1-H-pb42.12.exc': ('tests.test_gate_pr_body',),
     'R1-H-pb42.21.exc': ('tests.test_gate_pr_body',),
     'R1-H-pb54.11.exc': ('tests.test_gate_pr_body',),
