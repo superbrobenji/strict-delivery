@@ -586,6 +586,9 @@ def git_call(scan, aliases: dict) -> Optional[GitCall]:
     if n >= len(words):
         return GitCall(lines, argv_C, None, [], [])
     sub, args, followed = _resolve(words[n], words[n + 1:], aliases)
+    if sub == "push":   # UF-A (task 3b.3): the index line of a push names the push, not a commit; the other texts stay
+        lines = [ln.replace("refused for a commit", "refused for a git push") if ln.startswith("FAIL " + _INDEX_ID + ":") else ln
+                 for ln in lines]
     expansion = args[:len(args) - len(words[n + 1:])] if sub is not None else []
     return GitCall(lines, argv_C, sub, args, expansion, followed)
 
@@ -733,6 +736,7 @@ def expansion_c_option(call: GitCall) -> bool:
 WRITE_TEXT_WORDS = GIT_WRITES + ("branch", "checkout", "switch", "fetch")
 _NOT_GIT = "the program is not git"
 _NOT_GIT_ID = "hook.bash.not-git"   # the id of git_call's lines for a program that is not git or a refused env wrapper
+_INDEX_ID = "hook.bash.index"   # the id of git_call's GIT_INDEX_FILE line
 
 
 def _write_indicated(text: str, aliases: dict) -> bool:
@@ -888,5 +892,319 @@ def commit_refusals(text: str, p: Policy, run_gates: Callable, stop: bool = Fals
         return ["FAIL hook.bash.gates: %s; %s" % (safe_text(e), _BANG)]
     if not isinstance(result, Result):
         return ["FAIL hook.bash.gates: the gate runner returned no result; " + _BANG]
+    return _gate_fail_lines(result)
+
+
+# ---- Task 3b.3 part 1: the push list, the base-checked-out list and the base-update list (plan :3770-3777, :3786; table
+# revision 2; decisions Q3-Q11, Q-HK5-1 (a) line for text a list cannot parse). Words are compared as ``str`` exactly (CD10:
+# no fold, no Unicode database). Every loop runs once over the words of the command (C4-1).
+BASE_WORDS = ("commit", "merge", "pull", "rebase", "cherry-pick", "revert", "am", "reset")
+UPDATE_WORDS = ("branch", "checkout", "switch", "update-ref", "fetch", "pull", "worktree", "rebase", "symbolic-ref")
+LIST_SUBS = frozenset(PUSH_WORDS + BASE_WORDS + UPDATE_WORDS)
+_COMPOUND_WRITE = "FAIL hook.bash.compound: a git write runs as its own command (%s); " + _WAY   # the one shared line
+_PUSH_LONG = frozenset(("--force", "--force-if-includes", "--dry-run", "--set-upstream", "--tags", "--follow-tags",
+                        "--atomic", "--thin", "--no-thin", "--progress", "--porcelain", "--force-with-lease", "--signed"))
+_PUSH_LONG_VALUE = frozenset(("--force-with-lease", "--signed", "--recurse-submodules"))
+_PUSH_LETTERS = frozenset("fnvqu46d")
+_ZERO = "0"
+BASE_PUSH = "FAIL hook.bash.base.push: %s is protected; open a pull request"   # the plan's line (the argument: the base)
+BASE_PUSH_WHY = "FAIL hook.bash.base.push: %s; " + _WAY   # a push refused for a stated reason (decision CD11)
+PUSH_SOURCE = "FAIL hook.bash.push-source: push another branch from a checkout of it"
+
+
+def _check_list_args(text: object, p: object) -> None:
+    """Rows ET1, ET2, ET6 (Q-RS4-1 (A)): the exact types of ``text`` and ``p`` (a ``Policy`` with a non-empty ``base``),
+    checked before any scan or git call."""
+    shellscan._check_str(text, "text")
+    if type(p) is not Policy:
+        raise TypeError("p must be Policy, not %s" % type(p).__name__)
+    if p.base == "":
+        raise TypeError("Policy.base must be a non-empty str")
+
+
+def _compound(reason: str) -> str:
+    return _COMPOUND_WRITE % reason
+
+
+def _names_words(text: str, words: tuple) -> bool:
+    """Whether a view of ``text`` (ruling R1) holds a ``git`` token and one of ``words`` as whole tokens."""
+    for view in _views(text):
+        toks = set(_runs(view))
+        if "git" in toks and any(word in toks for word in words):
+            return True
+    return False
+
+
+def _alias_names(text: str, p: Policy, words: tuple) -> bool:
+    """Whether a view of ``text`` holds a ``git`` token and, after it, an alias name whose chain resolves to one of ``words``
+    (``effective_words`` follows only the commit, push, merge and pull words; the lists name more). Each name is resolved once."""
+    memo: dict = {}
+    for view in _views(text):
+        toks = _runs(view)
+        if "git" not in toks:
+            continue
+        for tok in toks[toks.index("git") + 1:]:
+            if tok in p.aliases:
+                if tok not in memo:
+                    memo[tok] = _resolve(tok, [], p.aliases)[0] in words
+                if memo[tok]:
+                    return True
+    return False
+
+
+def _reach(text: str, p: Policy, words: tuple) -> tuple:
+    """``(call, lines)`` (Q-HK5-1 (a), table revision 2 section 2): a text that names none of ``words`` (or has no ``git``
+    token) is not this list's (``(None, [])``); one that is not plain, or whose program is not git, gives the shared
+    compound line (decision Q5 (a)); a plain git command gives its ``GitCall``."""
+    if not (_names_words(text, words) or set(words) & effective_words(text, p.aliases) or _alias_names(text, p, words)):
+        return None, []
+    scan = shellscan.scan(text)
+    if not scan.plain:
+        return None, [_compound(safe_text(scan.reason))]
+    call = git_call(scan, p.aliases)
+    if call is None or call.sub is None or any(ln.startswith("FAIL " + _NOT_GIT_ID) for ln in call.lines):
+        return None, [_compound(_NOT_GIT)]
+    return call, []
+
+
+def _config_line(p: Policy, what: str) -> list:
+    """Decision Q8 (a): a config that does not load refuses ``what`` (the base is unknown)."""
+    return ["FAIL hook.bash.config: %s; no %s runs until the config loads; fix the config file, or %s"
+            % (safe_text(p.cfg_error), what, _BANG)] if p.cfg_error is not None else []
+
+
+def _strip_ref(name: str) -> str:
+    """Decision Q3 (b): one leading ``refs/``, then one leading ``heads/`` (git completes both)."""
+    if name.startswith("refs/"):
+        name = name[5:]
+    if name.startswith("heads/"):
+        name = name[6:]
+    return name
+
+
+def _push_words(args: list) -> tuple:
+    """``(positionals, modes, deletion, unknown)`` of the words of a push (decision Q4 (a), a closed option grammar): the
+    value-less options of ``_PUSH_LONG`` and the letters ``_PUSH_LETTERS`` (clusters too); ``--all``, ``--mirror`` and
+    ``--prune`` are ``modes``; ``--delete`` and a ``d`` letter are ``deletion``; any other option is ``unknown``."""
+    positionals: list = []
+    modes = deletion = unknown = after = False
+    for word in args:
+        if after or word[:1] != "-" or word == "-":
+            positionals.append(word)
+        elif word == "--":
+            after = True
+        elif word[:2] == "--":
+            name, eq, _value = word.partition("=")
+            if name in ("--all", "--mirror", "--prune") and not eq:
+                modes = True
+            elif name == "--delete" and not eq:
+                deletion = True
+            elif name.startswith("--no-v"):   # row PU10: `text_refusals` refuses it (bypass.no-verify); this list adds nothing
+                pass
+            elif not ((name in _PUSH_LONG and (not eq or name in _PUSH_LONG_VALUE))
+                      or (name == "--recurse-submodules" and eq)):
+                unknown = True
+        elif all(ch in _PUSH_LETTERS for ch in word[1:]):
+            deletion = deletion or "d" in word
+        else:
+            unknown = True
+    return positionals, modes, deletion, unknown
+
+
+def _refspec_less(p: Policy, reasons: list) -> tuple:
+    """``(hit, merge)``: whether a push with no refspec reaches the base (ruling P:3341's four cases, decisions Q5 and GP2,
+    GP3): HEAD detached (reason), the current branch is the base, ``branch.<b>.merge`` names it after ``_strip_ref``,
+    ``push.default`` is ``matching``, or a remote has a ``remote.<r>.push`` or ``remote.<r>.mirror`` key. A git read error
+    refuses (CD14). ``merge`` is the ``branch.<b>.merge`` value read once (row WH5: no key is read twice), ``None`` when the
+    branch has none or the case ended before the read."""
+    if p.branch is None:
+        reasons.append("HEAD is detached; name the destination")
+        return False, None
+    if p.branch == p.base:
+        return True, None
+    merge = None
+    try:
+        merge = gitinfo.config_value(p.root, "branch.%s.merge" % p.branch)
+        if merge is not None and _strip_ref(merge) == p.base:
+            return True, merge
+        if gitinfo.config_value(p.root, "push.default") == "matching":
+            return True, merge
+        for remote in gitinfo.remotes(p.root):
+            if (gitinfo.config_value(p.root, "remote.%s.push" % remote) is not None
+                    or gitinfo.config_value(p.root, "remote.%s.mirror" % remote) is not None):
+                return True, merge
+    except GateError as e:
+        reasons.append(safe_text(e))
+    return False, merge
+
+
+def push_refusals(text: str, p: Policy, run_gates: Callable) -> list:
+    """The FAIL lines of a ``git push`` (plan :3770-3774; decisions Q3-Q9, CD1, CD3, CD11): one ``base.push`` line per push
+    (the plan's text; a reason where the plan has none), then ``push-source``, then, only when no earlier line exists, the
+    gates of ``run_gates(root, updates)``. A text that is not one plain git command that names ``push`` gives the shared
+    compound line (decision Q5 (a)); any other text gives ``[]``."""
+    _check_list_args(text, p)
+    if not callable(run_gates):   # row ET3
+        raise TypeError("run_gates must be callable")
+    call, lines = _reach(text, p, PUSH_WORDS)
+    if call is None or call.sub != "push":
+        return lines
+    if p.cfg_error is not None:
+        return _config_line(p, "push")
+    if call.expansions and call.expansion_words:   # decision Q9 (a): an alias must expand to exactly `push`
+        return [BASE_PUSH_WHY % "an alias expands to more than push; name the push explicitly"]
+    positionals, modes, deletion, unknown = _push_words(call.args)
+    reasons: list = []
+    hit = modes
+    if unknown:
+        reasons.append("unknown push option")
+    source_bad = False
+    updates: list = []
+    refspecs = positionals[1:]
+    for n, word in enumerate(positionals):
+        x = word[1:] if word[:1] == "+" else word
+        if x[:1] == "^" or "*" in x or x.count(":") > 1:
+            hit = True
+            continue
+        src, colon, dst = x.partition(":")
+        if not colon:
+            src, dst = x, x
+        elif dst == "":
+            hit = True
+            continue
+        if dst in ("HEAD", "@"):
+            if p.branch is None:
+                reasons.append("HEAD is detached; name the destination")
+                continue
+            dst = p.branch
+        if _strip_ref(dst) == p.base:
+            hit = True
+        if n == 0:
+            continue
+        gone = deletion or (colon and src == "")
+        if not gone and src not in ("HEAD", "@", p.branch, "refs/heads/%s" % p.branch):
+            source_bad = True
+        updates.append((gone, src, dst))
+    merge = None
+    if deletion and not refspecs:   # git itself refuses `push --delete <remote>`; no update could be built for it
+        reasons.append("a deletion names no ref; name it")
+    if not refspecs and not modes and not deletion:
+        less, merge = _refspec_less(p, reasons)
+        hit = less or hit
+    out: list = []
+    if hit:
+        out.append(BASE_PUSH % safe_text(p.base))
+    elif reasons:
+        out.append(BASE_PUSH_WHY % safe_text(reasons[0]))
+    if source_bad:
+        out.append(PUSH_SOURCE)
+    if out:
+        return out
+    try:
+        head = gitinfo.head_sha(p.root)
+        tuples = [("(delete)", _ZERO * len(head), _remote_ref(dst)) if gone else (src, head, _remote_ref(dst))
+                  for gone, src, dst in updates]
+        if not refspecs:
+            tuples = [("refs/heads/%s" % p.branch, head, _remote_ref(merge if merge else p.branch))]
+        result = run_gates(p.root, tuples)
+    except GateError as e:
+        return ["FAIL hook.bash.gates: %s; %s" % (safe_text(e), _BANG)]
+    if not isinstance(result, Result):
+        return ["FAIL hook.bash.gates: the gate runner returned no result; " + _BANG]
+    return _gate_fail_lines(result)
+
+
+def _gate_fail_lines(result: Result) -> list:
+    """The one pass-through of a gate line (the commit gates, the push gates): each FAIL line of ``result``, PASS lines dropped."""
     return ["FAIL hook.bash.gates: %s: %s" % (safe_text(ln.id), safe_text(ln.reason))
             for ln in result.lines if ln.status == "FAIL"]
+
+
+def _remote_ref(dst: str) -> str:
+    return dst if dst.startswith("refs/") else "refs/heads/" + dst
+
+
+def base_refusals(text: str, p: Policy) -> list:
+    """The FAIL line of a ``commit``, ``merge``, ``pull``, ``rebase``, ``cherry-pick``, ``revert``, ``am`` or ``reset``
+    while the base is checked out (plan :3775-3777): the exceptions are exactly ``git pull --ff-only``, ``git pull
+    --ff-only <r> <base>`` and ``git merge --ff-only <r>/<base>`` with ``<r>`` = ``branch.<base>.remote`` (decision Q10 (a)),
+    matched on the text only (decision Q9 (a)). A detached HEAD is not the base. A text that is not one plain git command
+    that names one of the words gives the shared compound line (decision Q5 (a))."""
+    _check_list_args(text, p)
+    call, lines = _reach(text, p, BASE_WORDS)
+    if call is None or call.sub not in BASE_WORDS:
+        return lines
+    if call.sub != "commit" and p.cfg_error is not None:
+        return _config_line(p, call.sub)
+    if p.branch is None or p.branch != p.base:
+        return []
+    line = "FAIL hook.bash.base.checked-out: %s is checked out; work on a branch and open a pull request" % safe_text(p.base)
+    args = call.args
+    if call.expansion_words or call.sub not in ("pull", "merge") or not args or args[0] != "--ff-only":
+        return [line]
+    if call.sub == "pull" and args == ["--ff-only"]:
+        return []
+    try:
+        remote = gitinfo.config_value(p.root, "branch.%s.remote" % p.base)
+    except GateError as e:
+        return ["FAIL hook.bash.base.checked-out: %s; %s" % (safe_text(e), _WAY)]
+    if remote and ((call.sub == "pull" and args == ["--ff-only", remote, p.base])
+                   or (call.sub == "merge" and args == ["--ff-only", "%s/%s" % (remote, p.base)])):
+        return []
+    return [line]
+
+
+def _names_base(word: str, base: str) -> bool:
+    return word == base or word == "refs/heads/" + base
+
+
+def _update_hit(sub: str, args: list, base: str) -> bool:
+    """Whether the git subcommand ``sub`` with ``args`` updates the local base ref (plan :3786; decisions Q11 (b), GP4,
+    GP5): ``branch`` with a write option and the base named; ``checkout -B`` / ``switch -C`` naming it; ``update-ref`` and
+    ``symbolic-ref`` naming it; ``rebase`` with a positional word naming it; ``fetch`` and ``pull`` with a refspec whose
+    destination is the base or holds ``*``; ``worktree add -b/-B`` naming it."""
+    words = [w for w in args if w[:1] != "-"]
+    if sub == "branch":
+        return is_git_write("branch", args) and any(_names_base(w, base) for w in words)
+    if sub in ("update-ref", "symbolic-ref"):
+        return any(_names_base(w, base) for w in args)
+    if sub == "rebase":
+        return any(_names_base(w, base) for w in words)
+    if sub in ("fetch", "pull"):
+        for w in words:
+            dst = (w[1:] if w[:1] == "+" else w).partition(":")[2]
+            if ":" in w and (_strip_ref(dst) == base or "*" in dst):
+                return True
+        return False
+    if sub in ("checkout", "switch"):
+        letter = "B" if sub == "checkout" else "C"
+        forced = False
+        for w in args:
+            if w[:2] == "--":
+                name = w[2:].partition("=")[0]
+                forced = forced or (sub == "switch" and name[:7] == "force-c" and "force-create".startswith(name))
+            elif w[:1] == "-" and letter in w:
+                forced = True
+                if _names_base(w[w.index(letter) + 1:], base):
+                    return True
+        return forced and any(_names_base(w, base) for w in words)
+    if sub == "worktree":
+        for n, w in enumerate(args):
+            if w in ("-b", "-B") and n + 1 < len(args) and _names_base(args[n + 1], base):
+                return True
+            if w[:2] in ("-b", "-B") and len(w) > 2 and _names_base(w[2:], base):
+                return True
+    return False
+
+
+def base_update_refusals(text: str, p: Policy) -> list:
+    """``FAIL hook.bash.base.update`` for a plain git command that moves the local base ref from any branch, for every
+    caller (plan :3786, :3801). A text that is not one plain git command that names one of ``UPDATE_WORDS`` gives the shared
+    compound line (decision Q5 (a)); a config that does not load refuses a hit (decision Q8 (a))."""
+    _check_list_args(text, p)
+    call, lines = _reach(text, p, UPDATE_WORDS)
+    if call is None or call.sub not in UPDATE_WORDS or not _update_hit(call.sub, call.args, p.base):
+        return lines
+    if p.cfg_error is not None:
+        return _config_line(p, call.sub)
+    return ["FAIL hook.bash.base.update: %s is protected; do not move it locally, merge a pull request" % safe_text(p.base)]

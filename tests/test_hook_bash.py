@@ -1148,13 +1148,16 @@ class TreeStateTest(HookCase):
         # .strict-delivery/context.yml an expected path (U holds only config.yml): five lines, exactly these.
         self.refused(r, "gates", absent=("unstaged", "git"))
         self.assertNotIn("git diff", r.stderr)
-        self.assertEqual([ln.split(":")[0] for ln in r.stderr.splitlines()], ["FAIL hook.bash.gates"] * 5)
+        # Task 3b.3 (BC16, the stated consequence): the unborn branch is the base `main`, so the base list adds its own line.
+        self.assertEqual([ln.split(":")[0] for ln in r.stderr.splitlines()],
+                         ["FAIL hook.bash.gates"] * 5 + ["FAIL hook.bash.base.checked-out"])
         self.assertEqual(r.stderr.splitlines(), [
             "FAIL hook.bash.gates: schema.context..strict-delivery/context.yml: missing",
             "FAIL hook.bash.gates: register.input: git merge-base failed (exit 128)",
             "FAIL hook.bash.gates: decisions.input: git merge-base failed (exit 128)",
             "FAIL hook.bash.gates: claims.input: git merge-base failed (exit 128)",
             "FAIL hook.bash.gates: evidence.input: git merge-base failed (exit 128)",
+            "FAIL hook.bash.base.checked-out: main is checked out; work on a branch and open a pull request",
         ])
 
 
@@ -2981,6 +2984,383 @@ class R41NestedOperandHookTest(ActorCase):
         self.exact("parallel ::: 'git p\"\"ush'", lambda actor: WLINE % NOT_GIT)
         for command in ("echo hi | bash", "ls | sh -c 'wc -l'"):   # today's verdict
             self.passes_all(command)
+
+
+# ---- Task 3b.3 part 1 (implementer, hooks stream controller 10): the push, base-checked-out and base-update lists through
+# the production hook. Expected stderr is hand-written from the table rows. Part 2 (generators H1-H8) appends after this block.
+H_BASE = "FAIL hook.bash.base.push: main is protected; open a pull request\n"
+H_SRC = "FAIL hook.bash.push-source: push another branch from a checkout of it\n"
+H_OUT = "FAIL hook.bash.base.checked-out: main is checked out; work on a branch and open a pull request\n"
+H_UPD = "FAIL hook.bash.base.update: main is protected; do not move it locally, merge a pull request\n"
+
+
+class Lists3b3HookTest(ActorCase):
+    def stderr_of(self, command, cwd=None, agent=None):
+        r = self.B(command, cwd=cwd, agent=agent, timeout=HOOK_BOUND)
+        return r.returncode, r.stdout, r.stderr
+
+    def test_push_to_the_base_refused_before_the_gates(self):   # PR1-PR6, PG8, PG15: every actor, the gates never run
+        for command, want in (("git push origin HEAD:main", H_BASE), ("git push origin main", H_BASE + H_SRC),
+                              ("git push --all", H_BASE), ("git push origin :main", H_BASE),
+                              ("git push origin 'refs/heads/*:refs/heads/*'", H_BASE)):
+            with self.subTest(command=command):
+                self.assertEqual(self.stderr_of(command), (2, "", want))
+                self.assertFalse(self.gates_ran())
+        git(self.R, "checkout", "-q", "main")   # PR18, PL1, BC1: the base checked out
+        self.assertEqual(self.stderr_of("git push origin HEAD"), (2, "", H_BASE))
+        self.assertEqual(self.stderr_of("git push"), (2, "", H_BASE))
+        self.assertEqual(self.stderr_of("git commit -m m"), (2, "", H_OUT))
+        self.assertEqual(self.stderr_of("git pull --ff-only"), (0, "", ""))
+
+    def test_feature_push_runs_the_gates_when_hooks_missing_not_when_healthy(self):   # PR16, PG1, PG2, PG4, PG16
+        # `pre_push_result` runs the gates of `run_all` (not `commands.test`), so a tracked change is the observable: the
+        # `githook.dirty` line appears only when the hook runs them itself (hooks missing), never when git's own pre-push will.
+        self.assertEqual(self.stderr_of("git push origin feat"), (0, "", ""))   # clean tree, hooks missing: gates pass
+        self.dirty()
+        dirty = "FAIL hook.bash.gates: githook.dirty: a.txt: tracked file has a change; commit it before pushing\n"
+        self.assertEqual(self.stderr_of("git push origin feat"), (2, "", dirty))
+        self.assertEqual(githooks.install(self.R, FW), [])
+        self.assertEqual(self.stderr_of("git push origin feat"), (0, "", ""))   # healthy: git's own pre-push hook runs them
+        os.unlink(os.path.join(self.R, ".git", "hooks", "pre-commit"))   # only pre-commit bad: no gate run for a push
+        self.assertEqual(self.stderr_of("git push origin feat"), (0, "", ""))
+        os.unlink(os.path.join(self.R, ".git", "hooks", "pre-push"))   # pre-push missing again: the gates run
+        self.assertEqual(self.stderr_of("git push origin feat"), (2, "", dirty))
+
+    def test_push_other_source_and_dirty_tree(self):   # PG8, PG16
+        self.assertEqual(self.stderr_of("git push origin other:x"), (2, "", H_SRC))
+        self.dirty()
+        r = self.B("git push origin feat")
+        self.refused(r, "gates")
+        self.assertIn("FAIL hook.bash.gates: githook.dirty: a.txt: tracked file has a change; commit it before pushing", r.stderr)
+
+    def test_base_update_from_a_feature_branch(self):   # BU1-BU7, GP4, GP5
+        for command in ("git branch -f main x", "git checkout -B main", "git switch -C main", "git update-ref refs/heads/main x",
+                        "git fetch origin main:main", "git rebase feat main", "git symbolic-ref refs/heads/main refs/heads/feat"):
+            with self.subTest(command=command):
+                code, out, err = self.stderr_of(command)
+                self.assertEqual((code, out), (2, ""))
+                self.assertIn(H_UPD, err)
+        for command in ("git branch -f feature x", "git fetch origin", "git fetch origin main:refs/remotes/origin/main"):
+            self.assertEqual(self.stderr_of(command), (0, "", ""), command)
+
+    def test_not_reached_is_the_one_compound_line(self):   # NP1, PU3, PU4, GP6: the line once, no list line
+        for command, reason in (("git push origin main; ls", "operator ;"), ("echo git push origin main", NOT_GIT),
+                                ("git push origin 'HEAD:ma''in'", "quoting"), ("git fetch origin main:main; ls", "operator ;"),
+                                ("git status && git reset --hard", "operator &&"), ("sh -c 'git push origin x'", NOT_GIT)):
+            with self.subTest(command=command):
+                self.exact(command, lambda actor, reason=reason: WLINE % reason)
+        for command in ("g push origin main", "git ${P}ush origin main", "git mypush origin main", "echo push"):   # LM7, LM8
+            self.same_as_today(command, write=False)
+
+    def test_index_line_names_the_push(self):   # UF-A, D9
+        r = self.B("GIT_INDEX_FILE=x git push origin feat")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("FAIL hook.bash.index: GIT_INDEX_FILE is refused for a git push; " + WAY, r.stderr)
+        self.assertNotIn("for a commit", r.stderr)
+
+    def test_subagent_target_refused_has_no_list_line(self):   # PU7: the target line stands alone
+        r = self.B("git push origin HEAD:main", agent=self.agent(self.W))
+        self.assertEqual(r.stderr, self.outside())
+
+
+# ---- Task 3b.3 part 1a, second block (implementer, continuation): the th rows the first block left without a test.
+BANGH = "the human can run the command with the ! prefix"
+H_NOVERIFY = "FAIL hook.bash.bypass.no-verify: --no-verify and its abbreviations are refused; " + BANGH + "\n"
+H_DIRTY = "FAIL hook.bash.gates: githook.dirty: a.txt: tracked file has a change; commit it before pushing\n"
+
+
+class Rows3b3HookTest(ActorCase):
+    def stderr_of(self, command, cwd=None, agent=None, env=None):
+        r = self.B(command, cwd=cwd, agent=agent, env=env, timeout=HOOK_BOUND)
+        return r.returncode, r.stdout, r.stderr
+
+    def commit_base(self, root, base):   # the config of `root` names another base, committed so the tree stays clean
+        cfg = dict(minimal_config())
+        cfg["base_branch"] = base
+        git(self.R, "branch", base, "main")   # the gates read the merge base against it
+        write(os.path.join(root, ".strict-delivery", "config.yml"), emit(cfg))
+        git(root, "add", "-A")
+        git(root, "commit", "-q", "-m", "base")
+
+    def test_global_options_and_assignments(self):   # PU6, PU8, PU9 (Ruling R3-4), UF-A with a dirty tree (N141)
+        for command in ("git --no-pager push origin feat", "git -P push origin feat", "/usr/bin/git push origin feat",
+                        "env -i git push origin feat"):
+            self.assertEqual(self.stderr_of(command), (0, "", ""), command)   # PU5, PU6
+        way = "; " + WAY + "\n"
+        self.assertEqual(self.stderr_of("git -c a=b push origin feat"),
+                         (2, "", "FAIL hook.bash.global-option.-c: git option -c before the subcommand is refused" + way))
+        self.assertEqual(self.stderr_of("git --git-dir=x push origin feat"),
+                         (2, "", "FAIL hook.bash.global-option.--git-dir: git option --git-dir before the subcommand is refused" + way))
+        self.assertEqual(self.stderr_of("GIT_DIR=x git push origin y"),
+                         (2, "", "FAIL hook.bash.target: GIT_DIR is refused" + way + H_SRC))
+        self.assertEqual(self.stderr_of("env GIT_DIR=x git push"), (2, "", "FAIL hook.bash.target: GIT_DIR is refused" + way))
+        self.dirty()   # N141: a line before the gates (the index line) means no gate run, so no dirty line
+        self.assertEqual(self.stderr_of("GIT_INDEX_FILE=x git push origin feat"),
+                         (2, "", "FAIL hook.bash.index: GIT_INDEX_FILE is refused for a git push" + way))
+        self.assertEqual(self.stderr_of("git push origin feat")[2], H_DIRTY)   # the same push without the assignment runs them
+
+    def test_inherited_env_push(self):   # PU9
+        env = dict(self.env, GIT_DIR=os.path.join(self.R, ".git"))
+        self.assertEqual(self.stderr_of("git push origin feat", env=env),
+                         (2, "", "FAIL hook.bash.target: the hook inherited GIT_DIR; " + WAY + "\n"))
+        self.assertEqual(self.stderr_of("ls", env=env), (0, "", ""))
+
+    def test_bypass_words_with_push(self):   # PU10, WH1, WH4
+        self.assertEqual(self.stderr_of("git push --no-verify origin feat"), (2, "", H_NOVERIFY))
+        self.assertEqual(self.stderr_of("git push --no-verif origin feat"), (2, "", H_NOVERIFY))
+        self.assertEqual(self.stderr_of("git push --no-verify origin main"), (2, "", H_NOVERIFY + H_BASE + H_SRC))   # WH1: text, push
+        git(self.R, "checkout", "-q", "main")
+        self.assertEqual(self.stderr_of("git commit --no-verify -m m"), (2, "", H_NOVERIFY + H_OUT))   # text, commit, base
+        self.assertEqual(self.stderr_of("git push --no-verify origin main"), (2, "", H_NOVERIFY + H_BASE))
+        git(self.R, "checkout", "-q", "feat")
+        write(os.path.join(self.R, ".strict-delivery", "config.yml"), "x: [")   # WH4: the bypass line stands without a config
+        want = ("FAIL hook.bash.config: .strict-delivery/config.yml: unterminated flow sequence (line 1); no push runs until "
+                "the config loads; fix the config file, or " + BANGH + "\n")
+        self.assertEqual(self.stderr_of("git push --no-verify origin feat"), (2, "", H_NOVERIFY + want))
+        self.assertEqual(self.stderr_of("git push origin main"), (2, "", want))   # Q8 (a): the config line alone
+        self.assertEqual(self.stderr_of("git status"), (0, "", ""))
+
+    def test_dry_run(self):   # PU11, PG20 (Q7 (a)): the same checks and gates as the push
+        self.assertEqual(self.stderr_of("git push -n origin feat"), (0, "", ""))
+        self.assertEqual(self.stderr_of("git push -n origin main"), (2, "", H_BASE + H_SRC))
+        self.assertEqual(self.stderr_of("git push -fn origin x"), (2, "", H_SRC))
+        self.dirty()
+        self.assertEqual(self.stderr_of("git push -n origin feat"), (2, "", H_DIRTY))
+        self.assertEqual(githooks.install(self.R, FW), [])
+        self.assertEqual(self.stderr_of("git push -n origin feat"), (0, "", ""))   # healthy hooks: git's own hook runs on -n too
+
+    def test_target_checks_for_a_push(self):   # PU7, PG17
+        W, W2 = self.W, self.worktree("W2", "-b", "wb2")
+        agent = self.agent(W)
+        self.same_as_today("git push origin HEAD")   # the session at R, the subagent at R (cwd-target line), the subagent at W
+        self.assertEqual(self.stderr_of("git -C %s push origin HEAD" % W, agent=agent), (0, "", ""))
+        self.assertEqual(self.stderr_of("cd %s && git push origin HEAD" % W, agent=agent), (0, "", ""))
+        for command in ("git -C %s push origin x" % W2, "git -C %s push origin x" % self.tmp):
+            r = self.B(command, agent=agent)
+            self.refused(r, "target", absent=("base.push", "push-source", "gates"))
+        r = self.B("git -C %s push origin HEAD" % W, cwd=W, agent=self.agent(W, record=False))
+        self.refused(r, "target", absent=("base.push",))
+        self.assertIn("this agent has no bound worktree (", r.stderr)
+        self.refused(self.B("git -C %s push origin HEAD" % W), "target")   # the session may not push from another worktree
+        self.dirty(W)   # PG17: the gates read the target's tree (R is clean)
+        self.assertEqual(self.stderr_of("git -C %s push origin HEAD" % W, agent=agent), (2, "", H_DIRTY))
+        self.assertEqual(self.stderr_of("git push origin HEAD", cwd=W, agent=agent), (2, "", H_DIRTY))
+
+    def test_push_uses_target_base(self):   # PU15
+        self.commit_base(self.W, "trunk")
+        agent = self.agent(self.W)
+        self.assertEqual(self.stderr_of("git -C %s push origin HEAD:main" % self.W, agent=agent), (0, "", ""))
+        self.assertEqual(self.stderr_of("git -C %s push origin HEAD:trunk" % self.W, agent=agent),
+                         (2, "", "FAIL hook.bash.base.push: trunk is protected; open a pull request\n"))
+        self.assertEqual(self.stderr_of("git push origin HEAD:main"), (2, "", H_BASE))   # cwd R: its own base
+
+    def test_base_update_uses_target_base(self):   # N16: `-C` names the repository the base is read from
+        self.commit_base(self.W, "trunk")
+        trunk = "FAIL hook.bash.base.update: trunk is protected; do not move it locally, merge a pull request\n"
+        self.assertEqual(self.stderr_of("git -C %s fetch origin trunk:trunk" % self.W), (2, "", trunk))
+        self.assertEqual(self.stderr_of("git -C %s fetch origin main:main" % self.W), (0, "", ""))
+        self.assertEqual(self.stderr_of("git fetch origin main:main"), (2, "", H_UPD))
+
+    def test_hooks_missing_foreign_stale_unreadable(self):   # PG3, PG5: the gates run (the dirty line is their observable)
+        self.dirty()
+        hook = os.path.join(self.R, ".git", "hooks", "pre-push")
+        self.assertEqual(githooks.install(self.R, FW), [])
+        self.assertEqual(self.stderr_of("git push origin feat"), (0, "", ""))   # healthy: git's own pre-push hook runs them
+        with open(hook, "a", encoding="utf-8") as fh:
+            fh.write("# edited\n")   # stale: own header, other bytes
+        self.assertEqual(self.stderr_of("git push origin feat"), (2, "", H_DIRTY))
+        self.assertEqual(githooks.install(self.R, FW), [])
+        os.chmod(hook, 0o644)   # stale: other mode
+        self.assertEqual(self.stderr_of("git push origin feat"), (2, "", H_DIRTY))
+        os.unlink(hook)
+        write(hook, "#!/bin/sh\nexit 0\n")   # foreign: no framework header
+        os.chmod(hook, 0o755)
+        self.assertEqual(self.stderr_of("git push origin feat"), (2, "", H_DIRTY))
+        os.unlink(hook)
+        self.assertEqual(githooks.install(self.R, FW), [])
+        env = self.failing_git_env('*"rev-parse --git-path hooks"*) echo boom >&2; exit 3 ;;')   # PG5: status raises
+        self.assertEqual(self.stderr_of("git push origin feat", env=env), (2, "", H_DIRTY))
+
+    def test_source_check_with_healthy_hooks(self):   # PG19
+        self.assertEqual(githooks.install(self.R, FW), [])
+        self.assertEqual(self.stderr_of("git push origin other:x"), (2, "", H_SRC))
+        self.assertEqual(self.stderr_of("git push origin nosuch:x"), (2, "", H_SRC))
+
+    def test_detached_head_push(self):   # PG10, PR19
+        git(self.R, "checkout", "-q", "--detach")
+        self.assertEqual(self.stderr_of("git push origin HEAD:feat"), (0, "", ""))
+        self.assertEqual(self.stderr_of("git push origin HEAD"),
+                         (2, "", "FAIL hook.bash.base.push: HEAD is detached; name the destination; " + WAY + "\n"))
+
+    def test_not_listed_words_pass_without_a_config_read(self):   # WH2, WH6: a failing config read refuses only its words
+        env = self.failing_git_env('*"branch.feat.merge"*) echo boom >&2; exit 4 ;;')
+        for command in ("ls", "git status", "git log", "git push origin feat", "gh pr view 7", "gh auth status"):
+            self.assertEqual(self.stderr_of(command, env=env), (0, "", ""), command)
+        self.assertEqual(self.stderr_of("git push", env=env),
+                         (2, "", "FAIL hook.bash.base.push: git config --get failed (exit 4); " + WAY + "\n"))
+
+    def test_one_compound_line_for_a_non_plain_push_and_commit(self):   # WH3
+        # the text names a commit, so 3b.2's own line (one line, the commit's) stands; no push, base or gate line follows it
+        self.exact("git push origin main && git commit -m m",
+                   lambda actor: "FAIL hook.bash.compound: git commit runs as its own command (operator &&); " + WAY + "\n")
+
+    def test_agent_vs_session(self):   # WH8: the push, base and base-update lists do not depend on who asks
+        agent = self.agent(self.W)
+        for command, want in (("git push origin HEAD:main", H_BASE), ("git branch -f main x", H_UPD)):
+            with self.subTest(command=command):
+                self.assertEqual(self.stderr_of(command), (2, "", want))
+                self.assertEqual(self.stderr_of(command, cwd=self.W, agent=agent), (2, "", want))
+        for command in ("git branch -f feature x", "git push origin HEAD:other"):
+            self.assertEqual(self.stderr_of(command)[0], 0, command)
+            self.assertEqual(self.stderr_of(command, cwd=self.W, agent=agent)[0], 0, command)
+
+    def snapshot(self, root):
+        seen = {}
+        for top, _dirs, names in os.walk(root):
+            for name in names:
+                path = os.path.join(top, name)
+                if os.path.islink(path):
+                    seen[path] = os.readlink(path)
+                else:
+                    with open(path, "rb") as fh:
+                        seen[path] = fh.read()
+        return seen
+
+    def test_listed_commands_leave_the_repository_as_it_was(self):   # WH9 (no oracle pattern of the helpers fixture)
+        before = self.snapshot(self.R)
+        for command in ("git push origin feat", "git push origin main", "git push origin HEAD:main", "git push",
+                        "git branch -f main x", "git fetch origin main:main", "git status", "ls", "git push -n origin feat"):
+            self.stderr_of(command)
+        self.assertEqual(self.snapshot(self.R), before)
+        self.assertEqual(git(self.R, "status", "--porcelain", "--untracked-files=all"), "")
+
+    def test_limit_git_alias_passes(self):   # LM8, LM9 (Q-HK4-1 (a)): a pre-session shell alias of git is not recognised
+        for command in ("g push origin main", "g pull --ff-only"):
+            self.same_as_today(command, write=False)
+        self.assertEqual(self.stderr_of("g -C %s push origin main" % self.R, agent=self.agent(self.W)), (0, "", ""))
+
+    def test_hardening_push_symlink_target(self):   # HR1
+        W2 = self.worktree("W2", "-b", "wb2")
+        good, bad, dangling = (os.path.join(self.tmp, n) for n in ("good", "bad", "dangling"))
+        os.symlink(self.W, good)
+        os.symlink(W2, bad)
+        os.symlink(os.path.join(self.tmp, "gone"), dangling)
+        agent = self.agent(self.W)
+        self.assertEqual(self.stderr_of("git -C %s push origin HEAD:main" % good, agent=agent), (2, "", H_BASE))
+        for link in (bad, dangling):
+            r = self.B("git -C %s push origin HEAD:main" % link, agent=agent)
+            self.refused(r, "target", absent=("base.push",))
+
+    def test_hardening_push_target_kinds(self):   # HR2
+        os.mkdir(os.path.join(self.W, "sub"))
+        agent = self.agent(self.W)
+        self.assertEqual(self.stderr_of("git -C %s/sub push origin HEAD:main" % self.W, agent=agent), (2, "", H_BASE))
+        for path in ("%s/.git" % self.W, "%s/missing" % self.W, "''"):
+            r = self.B("git -C %s push origin HEAD:main" % path, agent=agent)
+            self.refused(r, "target", absent=("base.push",))
+
+    def test_hardening_push_fifo(self):   # HR3
+        agent = self.agent(self.W)
+        fifo = os.path.join(self.tmp, "fifo")
+        os.mkfifo(fifo)
+        for command in ("git -C %s push origin HEAD:main" % fifo, "git -C /dev/null push origin HEAD:main"):
+            start = cpu_seconds()
+            self.refused(self.B(command, agent=agent, timeout=30), "target", absent=("base.push",))
+            self.assertLess(cpu_seconds() - start, 5, command)
+        os.rename(os.path.join(self.R, ".strict-delivery", "config.yml"), os.path.join(self.tmp, "config.moved"))
+        os.mkfifo(os.path.join(self.R, ".strict-delivery", "config.yml"))   # a config that is a FIFO: cfg_error, Q8 (a)
+        start = cpu_seconds()
+        r = self.B("git push origin feat", timeout=30)
+        self.assertLess(cpu_seconds() - start, 5)
+        self.assertEqual((r.returncode, r.stderr),
+                         (2, "FAIL hook.bash.config: .strict-delivery/config.yml: cannot read file (not a regular file); "
+                             "no push runs until the config loads; fix the config file, or " + BANGH + "\n"))
+
+    def test_hardening_push_parent_symlink_and_swap(self):   # HR4: the verdict follows the state at check time
+        link = os.path.join(self.tmp, "parentlink")
+        os.symlink(self.work, link)
+        agent = self.agent(self.W)
+        self.assertEqual(self.stderr_of("git -C %s/W push origin HEAD:main" % link, agent=agent), (2, "", H_BASE))
+        swap = os.path.join(self.tmp, "swap")
+        os.symlink(self.W, swap)
+        self.assertEqual(self.stderr_of("git -C %s push origin HEAD:main" % swap, agent=agent), (2, "", H_BASE))
+        os.symlink(self.R, swap + ".new")
+        os.replace(swap + ".new", swap)
+        self.refused(self.B("git -C %s push origin HEAD:main" % swap, agent=agent), "target", absent=("base.push",))
+        self.assertEqual(self.stderr_of("git push"), (0, "", ""))   # a refspec-less push reads the config at check time
+        git(self.R, "config", "branch.feat.merge", "refs/heads/main")
+        self.assertEqual(self.stderr_of("git push"), (2, "", H_BASE))
+        git(self.R, "config", "branch.feat.merge", "refs/heads/feat")
+        self.assertEqual(self.stderr_of("git push"), (0, "", ""))
+
+    def test_hardening_push_nested_worktree_and_equal_paths(self):   # HR5
+        nested = os.path.join(self.R, "nested")
+        git(self.R, "worktree", "add", "-q", "-b", "nb", nested)
+        agent = self.agent(nested)
+        self.assertEqual(self.stderr_of("git -C %s push origin HEAD:main" % nested, cwd=nested, agent=agent), (2, "", H_BASE))
+        self.assertEqual(self.stderr_of("git push origin HEAD", cwd=nested, agent=agent), (0, "", ""))   # its own branch nb
+        self.assertEqual(self.stderr_of("git push origin nb", cwd=nested, agent=agent), (0, "", ""))
+        top = self.agent(self.R)
+        self.assertEqual(self.stderr_of("git -C %s push origin HEAD:main" % self.R, agent=top), (2, "", H_BASE))
+        self.assertEqual(self.stderr_of("git -C %s push origin HEAD:main" % self.R), (2, "", H_BASE))   # the same as the plain form
+
+    def test_hardening_push_outside_root(self):   # HR7
+        X = os.path.join(self.work, "X")
+        os.mkdir(X)
+        make_repo(X)
+        agent = self.agent(self.W)
+        for target in (X, "/", self.tmp, os.path.join(self.tmp, "nowhere")):
+            with self.subTest(target=target):
+                self.refused(self.B("git -C %s push origin HEAD:main" % target, agent=agent), "target",
+                             absent=("base.push",))
+                self.refused(self.B("git -C %s pull" % target, agent=agent), "target")
+
+    def test_digits_in_config(self):   # V1e: 4301 digits where the config holds an integer: cfg_error, on both interpreters
+        write(os.path.join(self.R, ".strict-delivery", "config.yml"),
+              "schema: config/2\nframework_version: 0.0.0\nprofile: strict\nbase_branch: %s\n" % ("1" * 4301))
+        self.assertEqual(self.stderr_of("git push origin feat"),
+                         (2, "", "FAIL hook.bash.config: .strict-delivery/config.yml: integer too large (line 4); no push runs "
+                                 "until the config loads; fix the config file, or " + BANGH + "\n"))
+
+    def test_raising_stand_in_in_the_gated_push(self):   # V3: a BaseException (BaseExceptionGroup on 3.11+) in the push gates
+        import builtins
+        import io
+        from unittest import mock
+        from gates import hook
+
+        class Stand(BaseException):
+            pass
+        raisers = [Stand("stand-in")]
+        group = getattr(builtins, "BaseExceptionGroup", None)
+        if group is not None:
+            raisers.append(group("g", [KeyboardInterrupt()]))
+        data = json.dumps(hookrun.payload("PreToolUse", self.R, tool_input={"command": "git push origin feat", "description": "d"}))
+        for exc in raisers:
+            with self.subTest(exc=type(exc).__name__):
+                out, err = io.StringIO(), io.StringIO()
+                stdin = mock.Mock()
+                stdin.buffer = io.BytesIO(data.encode("utf-8"))
+                with mock.patch.object(githooks, "pre_push_result", side_effect=exc), \
+                        mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_DATA": self.plugin}), \
+                        mock.patch("sys.stdin", stdin), mock.patch("sys.stdout", out), mock.patch("sys.stderr", err):
+                    code = hook.main(["PreToolUse"])
+                self.assertEqual((code, out.getvalue()), (2, ""))
+                self.assertRegex(err.getvalue(), r"^FAIL hook\.PreToolUse: ")
+
+    def test_git_behaviour_pins(self):   # V5, PR24, PG20: the git behaviour the lists rely on, measured with git 2.50.1
+        bare = os.path.join(self.tmp, "O.git")
+        git(self.tmp, "init", "-q", "--bare", "-b", "main", bare)
+        git(self.R, "remote", "add", "origin", bare)
+        git(self.R, "push", "-q", "origin", "HEAD:refs/heads/main")
+        out = git(self.R, "push", "-n", "--porcelain", "origin", "HEAD:heads/main", check=False)   # PR24: DWIM completes `heads/`
+        self.assertIn("refs/heads/main", out)
+        log = os.path.join(self.tmp, "pre-push.log")
+        write(os.path.join(self.R, ".git", "hooks", "pre-push"), "#!/bin/sh\ncat > %s\nexit 0\n" % log)
+        os.chmod(os.path.join(self.R, ".git", "hooks", "pre-push"), 0o755)
+        git(self.R, "push", "-n", "origin", "HEAD:refs/heads/zz")   # PG20: git runs the pre-push hook on a dry run too
+        with open(log, encoding="utf-8") as fh:
+            fields = fh.read().split()
+        self.assertEqual((fields[0], fields[2]), ("HEAD", "refs/heads/zz"))
 
 
 if __name__ == "__main__":

@@ -9,9 +9,9 @@ import os
 from typing import Optional
 
 from gates.lib import config, gitinfo, session, shellscan, transcript, worktrees
-from gates.lib.bashpolicy import (INHERITED_GIT_ENV, Policy, c_option_in_text, commit_refusals, effective_words,
-                                  expansion_c_option, git_call, is_git_write, shell_alias_texts, target_root, text_refusals,
-                                  write_text_refusals)
+from gates.lib.bashpolicy import (INHERITED_GIT_ENV, LIST_SUBS, Policy, base_refusals, base_update_refusals, c_option_in_text,
+                                  commit_refusals, effective_words, expansion_c_option, git_call, is_git_write,
+                                  push_refusals, shell_alias_texts, target_root, text_refusals, write_text_refusals)
 from gates.lib.hookio import HookContext, Outcome
 from gates.lib.result import GateError, Result, safe_text
 from gates.tools import githooks
@@ -132,32 +132,66 @@ def _git_lines(ctx: HookContext, command: str) -> list:
             env_lines = [ln for ln in call.lines if ln.startswith("FAIL hook.bash.not-git")]
         c_line = [_C_OPTION] if _c_option(scan, call, other_program, command, aliases) else []
         return env_lines + _inherited_lines(ctx) + c_line + [ln for ln in rule if ln != _C_OPTION]
-    lines = _judged(ctx, command, scan, aliases, p0, call)
+    lines, root = _judged(ctx, command, scan, aliases, p0, call)
+    lines += _list_lines(ctx, command, scan, aliases, call, root, lines)
     if _c_option(scan, call, other_program, command, aliases) and _C_OPTION not in lines:
         lines.append(_C_OPTION)   # N1: on every git command, after the lines it gets otherwise
     return lines
 
 
-def _judged(ctx: HookContext, command: str, scan, aliases: dict, p0: Policy, call) -> list:
-    """The lines of the commit and write judgment of ``command`` (``[]`` for a command that is neither). A text that is not
-    one plain git command is judged here for ``commit`` only: its writes are RULE-A's (``write_text_refusals``)."""
+def _run_push_gates(ctx: HookContext):
+    """The ``run_gates(root, updates)`` of ``push_refusals`` (plan :3774, owner answer Q-B3plan-1 (a)): git's own pre-push
+    hook runs the gates at push time when the hooks are healthy; when ``pre-push`` is missing, foreign or stale (or the status
+    cannot be read) the gates run here."""
+    def run(root: str, updates: list) -> Result:
+        try:
+            status = githooks.status_result(root, ctx.framework_dir)
+            healthy = not any(ln.status == "FAIL" and ln.id == "githooks.pre-push" for ln in status.lines)
+        except GateError:
+            healthy = False
+        if healthy:
+            return Result("hook.bash.gates", [])
+        return githooks.pre_push_result(root, updates)
+    return run
+
+
+def _list_lines(ctx: HookContext, command: str, scan, aliases: dict, call, root: Optional[str], earlier: list) -> list:
+    """The lines of the push, base-checked-out and base-update lists (Task 3b.3), for one plain git command whose program is
+    git (every other text is RULE-A's, the lists are not reached). ``root`` is the target root ``_judged`` found for a write;
+    a write whose target was refused has none and gets no list (``earlier`` holds the target lines). The gates of a push run
+    only when ``earlier`` is empty."""
+    if not scan.plain or call is None or call.sub not in LIST_SUBS:
+        return []
+    if root is None:
+        if is_git_write(call.sub, call.args):
+            return []
+        root = _named_top(ctx, call.argv_C if call.argv_C is not None else scan.cd) or ctx.root
+    p = _policy(ctx, root, aliases)
+    run = _run_push_gates(ctx) if not earlier else (lambda _root, _updates: Result("hook.bash.gates", []))
+    return push_refusals(command, p, run) + base_refusals(command, p) + base_update_refusals(command, p)
+
+
+def _judged(ctx: HookContext, command: str, scan, aliases: dict, p0: Policy, call) -> tuple:
+    """``(lines, root)``: the lines of the commit and write judgment of ``command`` (``[]`` for a command that is neither)
+    and the target root it found (``None`` when it found none or the target was refused). A text that is not one plain git
+    command is judged here for ``commit`` only: its writes are RULE-A's (``write_text_refusals``)."""
     words = effective_words(command, aliases)
     is_commit = "commit" in words
     is_write = scan.plain and call is not None and call.sub is not None and is_git_write(call.sub, call.args)
     if not (is_commit or is_write):
-        return []
+        return [], None
     run = _run_gates(ctx)
     if not scan.plain:
-        return commit_refusals(command, p0, run)
+        return commit_refusals(command, p0, run), None
     if is_write and not is_commit:
         lines = [ln for ln in call.lines if not ln.startswith("FAIL hook.bash.not-git")] if call is not None else []
         lines += _inherited_lines(ctx)
         root, fails = target_root(scan, call.argv_C if call is not None else None, p0)
-        return lines + fails
+        return lines + fails, root
     root, fails = target_root(scan, call.argv_C if call is not None else None, p0)
     if root is None:
-        return fails + commit_refusals(command, p0, run, stop=True)
-    return commit_refusals(command, _policy(ctx, root, aliases), run)
+        return fails + commit_refusals(command, p0, run, stop=True), None
+    return commit_refusals(command, _policy(ctx, root, aliases), run), root
 
 
 def handle(ctx: HookContext) -> Outcome:
@@ -176,4 +210,4 @@ def handle(ctx: HookContext) -> Outcome:
         # token (raw or quote-removed) is refused; a command with no `git` token passes (spec §4 "fail closed")
         if _has(_views(command), "git", True):
             deny.append("FAIL hook.bash.git: %s; %s" % (safe_text(e), _WAY))
-    return Outcome(deny=deny)
+    return Outcome(deny=list(dict.fromkeys(deny)))   # decision Q5 (a): identical lines are printed once

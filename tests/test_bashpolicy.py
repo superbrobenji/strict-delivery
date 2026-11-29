@@ -10,7 +10,7 @@ import unittest
 from unittest import mock
 
 from gates.lib import gitinfo
-from gates.lib.result import GateError, GitNotFound
+from gates.lib.result import GateError, GitNotFound, safe_text
 from gates.tools import githooks
 from tests import helpers
 from tests.helpers import GitIsolatedTestCase, git, make_repo, minimal_config, commit_all
@@ -1370,7 +1370,11 @@ class WayOutTailTest(Repo):
                 if node.value == "FAIL hook.bash.gates: %s: %s":
                     continue  # the one pass-through of a block 2 gate line
                 self.assertTrue(any(m in segment for m in ("_WAY", "_BANG", "UNSTAGED_REASON"))
-                                or any(m in node.value for m in ("with the ! prefix", "stage it or stash it")),
+                                or any(m in node.value for m in ("with the ! prefix", "stage it or stash it",
+                                                                 # Task 3b.3: the plan's own lines, each ending in its way out
+                                                                 "; open a pull request", "from a checkout of it",
+                                                                 "work on a branch and open a pull request",
+                                                                 "merge a pull request")),
                                 (node.value, segment))
         self.assertGreaterEqual(len(checked), 25)
         self.assertEqual(checked.count("FAIL hook.bash.gates: %s: %s"), 1)
@@ -4277,6 +4281,603 @@ class R41NestedOperandTest(unittest.TestCase):
         self.check("bash -c 'git sta\"\"tusꟀ'", [])
         with open(os.path.join(SRC, "gates/lib/bashpolicy.py"), encoding="utf-8") as fh:
             self.assertNotIn("ExceptionGroup", fh.read())
+
+
+# ---- Task 3b.3 part 1 (implementer, hooks stream controller 10): the push list, the base-checked-out list, the base-update
+# list. Expected lines are hand-written from the table rows (task-3b.3-domain.md and revision 2); `tb:` tests call the public
+# functions with a hand-built Policy on a real scratch repository. Part 2 (generators H1-H8) appends after this block.
+L_BASE = "FAIL hook.bash.base.push: main is protected; open a pull request"
+L_SRC = "FAIL hook.bash.push-source: push another branch from a checkout of it"
+L_COMPOUND = "FAIL hook.bash.compound: a git write runs as its own command (%s); " + WAY
+L_OUT = "FAIL hook.bash.base.checked-out: main is checked out; work on a branch and open a pull request"
+L_UPD = "FAIL hook.bash.base.update: main is protected; do not move it locally, merge a pull request"
+
+
+class Lists3b3Case(Repo):
+    """``self.root`` is a repository on branch ``feat`` (``main`` exists); ``self.calls`` records the gate runner's calls."""
+
+    def setUp(self):
+        super().setUp()
+        self.root = os.path.realpath(self.repo("l"))
+        git(self.root, "checkout", "-q", "-b", "feat")
+        self.head = git(self.root, "rev-parse", "HEAD")
+        self.calls = []
+
+    def gates(self, root, updates):
+        self.calls.append((root, updates))
+        return Result("g")
+
+    def pp(self, branch="feat", **kw):
+        return pol(root=self.root, branch=branch, **kw)
+
+    def push(self, text, **kw):
+        return bp.push_refusals(text, self.pp(**kw), self.gates)
+
+
+class PushRefspecsTest(Lists3b3Case):
+    def test_refused_forms(self):   # PR1-PR6, PR8-PR14, PR26, PR27, PR34 (the exact id set and line text), Q3 (b), Q4 (a)
+        for words, want in (
+                ("origin main", [L_BASE, L_SRC]), ("origin HEAD:main", [L_BASE]), ("origin refs/heads/main", [L_BASE, L_SRC]),
+                ("origin :main", [L_BASE]), ("origin +main", [L_BASE, L_SRC]), ("origin +HEAD:main", [L_BASE]),
+                ("origin +main:main", [L_BASE, L_SRC]), ("origin +:main", [L_BASE]),
+                ("origin x:refs/heads/main", [L_BASE, L_SRC]), ("--all", [L_BASE]), ("--all origin", [L_BASE]),
+                ("origin --all", [L_BASE]), ("--mirror", [L_BASE]), ("--mirror origin", [L_BASE]),
+                ("--prune origin 'refs/heads/*:refs/heads/*'", [L_BASE]), ("--prune origin feat", [L_BASE]),
+                ("--delete origin main", [L_BASE]), ("origin --delete main", [L_BASE]), ("origin main --delete", [L_BASE]),
+                ("--delete origin refs/heads/main", [L_BASE]), ("-d origin main", [L_BASE]), ("-fd origin main", [L_BASE]),
+                ("-df origin main", [L_BASE]), ("origin 'refs/heads/*:refs/heads/*'", [L_BASE]), ("origin '*:*'", [L_BASE]),
+                ("origin 'refs/heads/*:refs/heads/x'", [L_BASE]), ("origin 'HEAD:refs/heads/*'", [L_BASE]),
+                ("origin '+refs/*:refs/*'", [L_BASE]), ("origin HEAD:heads/main", [L_BASE]),
+                ("origin HEAD:refs/main", [L_BASE]), ("origin HEAD:", [L_BASE]), ("origin :", [L_BASE]),
+                ("origin +", [L_SRC]), ("origin a:b:c", [L_BASE]), ("origin HEAD::main", [L_BASE]),
+                ("origin '^main'", [L_BASE]), ("origin '^refs/heads/main'", [L_BASE]), ("origin HEAD~1:main", [L_BASE, L_SRC]),
+                ("origin HEAD^:main", [L_BASE, L_SRC]), ("origin 'HEAD@{1}:main'", [L_BASE, L_SRC]),
+                ("origin 'feat^{commit}:main'", [L_BASE, L_SRC]), ("origin @:main", [L_BASE]),
+                ("origin 'HEAD:main'", [L_BASE]), ("origin \"HEAD:main\"", [L_BASE]), ("origin 'main'", [L_BASE, L_SRC]),
+                (". HEAD:main", [L_BASE]), ("/path/o.git HEAD:main", [L_BASE]), ("git@h:o/r.git HEAD:main", [L_BASE]),
+                ("origin feat main", [L_BASE, L_SRC]), ("origin main feat", [L_BASE, L_SRC]),
+                ("origin HEAD:feat HEAD:main", [L_BASE]), ("origin main -f", [L_BASE, L_SRC]),
+                ("origin -f main", [L_BASE, L_SRC]), ("origin -- main", [L_BASE, L_SRC]), ("main", [L_BASE])):
+            with self.subTest(words=words):
+                self.assertEqual(self.push("git push " + words), want)
+                self.assertEqual(self.calls, [])   # PG8, PG15: no gate runs after a refusal
+
+    def test_passing_forms_run_the_gates_once(self):   # PR16, PR17, PR21-PR23, PR33: exact compare, no fold, other full refs
+        for words in ("origin feat", "origin feat:feat", "-u origin feat", "origin HEAD", "origin HEAD:feat", "origin @", "origin HEAD:@",
+                      "origin HEAD:MAIN", "origin HEAD:Main", "origin 'HEAD:main '", "origin HEAD:refs/for/main",
+                      "origin HEAD:refs/tags/main", "origin HEAD:refs/heads/main/x", "origin HEAD:refs/heads/main-2",
+                      "origin HEAD:refs/remotes/origin/main", "origin HEAD:refs/heads//main", "origin HEAD:main/x",
+                      "origin HEAD:ma", "origin HEAD:refs/heads/x", "-n origin feat", "--force-with-lease origin feat",
+                      "--force-with-lease=x:y origin feat", "--signed=if-asked origin feat", "-fnv origin feat",
+                      "--recurse-submodules=check origin feat", "-4 origin feat", "origin 'HEAD:Ꟁ'"):
+            del self.calls[:]
+            with self.subTest(words=words):
+                self.assertEqual(self.push("git push " + words), [])
+                self.assertEqual(len(self.calls), 1)
+
+    def test_base_options_and_on_the_base(self):   # PR18, PR20, PR21, PR33: other bases; HEAD on the base; the line holds the base
+        self.assertEqual(self.push("git push origin HEAD", branch="main"), [L_BASE])
+        self.assertEqual(self.push("git push origin @", branch="main"), [L_BASE])   # GP1
+        self.assertEqual(self.push("git push origin HEAD:trunk", base="trunk"),
+                         ["FAIL hook.bash.base.push: trunk is protected; open a pull request"])
+        self.assertEqual(self.push("git push origin HEAD:main", base="trunk"), [])
+        self.assertEqual(self.push("git push origin HEAD:release/1", base="release/1")[0].split(":")[0], "FAIL hook.bash.base.push")
+        self.assertEqual(self.push("git push origin HEAD:release", base="release/1"), [])
+        self.assertEqual(self.push("git push origin HEAD:release/1/x", base="release/1"), [])
+        self.assertEqual(self.push("git push origin 'HEAD:maꟀn'", base="maꟀn"),   # V2c: the echoed base goes through safe_text
+                         ["FAIL hook.bash.base.push: %s is protected; open a pull request" % safe_text("maꟀn")])
+        self.assertEqual(self.push("git push origin 'HEAD:Ꟁ'", base="ꟁ"), [])   # V2a: exact compare, no Unicode fold
+
+    def test_detached_and_unknown_option_and_alias(self):   # PR19, PU12 (Q4 (a)), PU14 (Q9 (a))
+        det = "FAIL hook.bash.base.push: HEAD is detached; name the destination; " + WAY
+        self.assertEqual(self.push("git push origin HEAD", branch=None), [det])
+        self.assertEqual(self.push("git push origin HEAD:main", branch=None), [L_BASE])
+        self.assertEqual(self.push("git push origin HEAD:refs/heads/x", branch=None), [])
+        self.assertEqual(self.push("git push", branch=None), [det])
+        unk = "FAIL hook.bash.base.push: unknown push option; " + WAY
+        for words in ("-o origin feat", "-ox origin feat", "--push-option=x origin feat", "--repo=origin feat",
+                      "--receive-pack=x origin feat", "--zz origin feat", "-z origin feat", "-fz origin feat",
+                      "--force=x origin feat", "--all=x origin feat", "--recurse-submodules origin feat"):
+            with self.subTest(words=words):
+                self.assertEqual(self.push("git push " + words), [unk])
+        more = "FAIL hook.bash.base.push: an alias expands to more than push; name the push explicitly; " + WAY
+        self.assertEqual(self.push("git pm", aliases={"pm": "push origin HEAD:main"}), [more])
+        self.assertEqual(self.push("git pf origin feat", aliases={"pf": "push --force"}), [more])
+        self.assertEqual(self.push("git p origin feat", aliases={"p": "push"}), [])
+        self.assertEqual(self.push("git p2 origin main", aliases={"p": "push", "p2": "p"}), [L_BASE, L_SRC])
+
+    def test_updates_shape(self):   # PG6, PG11, PG12 (the tuples git writes to pre-push), CD3
+        zero = "0" * len(self.head)
+        for words, want in (("origin HEAD", [("HEAD", self.head, "refs/heads/feat")]),
+                            ("origin HEAD:refs/heads/zz", [("HEAD", self.head, "refs/heads/zz")]),
+                            ("origin feat", [("feat", self.head, "refs/heads/feat")]),
+                            ("origin refs/heads/feat:feat", [("refs/heads/feat", self.head, "refs/heads/feat")]),
+                            ("origin :old", [("(delete)", zero, "refs/heads/old")]),
+                            ("--delete origin old", [("(delete)", zero, "refs/heads/old")]),
+                            ("origin HEAD:refs/tags/v1", [("HEAD", self.head, "refs/tags/v1")]),
+                            ("origin HEAD:a HEAD:b", [("HEAD", self.head, "refs/heads/a"), ("HEAD", self.head, "refs/heads/b")])):
+            del self.calls[:]
+            with self.subTest(words=words):
+                self.assertEqual(self.push("git push " + words), [])
+                self.assertEqual(self.calls, [(self.root, want)])
+
+    def test_gate_failures_and_errors(self):   # PG14, PG18, PG21
+        def failing(root, updates):
+            res = Result("g")
+            res.fail("githook.dirty", "a.txt: tracked file has a change; commit it before pushing")
+            res.passed("x.pass")
+            return res
+        self.assertEqual(bp.push_refusals("git push origin feat", self.pp(), failing),
+                         ["FAIL hook.bash.gates: githook.dirty: a.txt: tracked file has a change; commit it before pushing"])
+
+        def raising(root, updates):
+            raise GateError("boom")
+        self.assertEqual(bp.push_refusals("git push origin feat", self.pp(), raising),
+                         ["FAIL hook.bash.gates: boom; " + BANG])
+        self.assertEqual(bp.push_refusals("git push origin feat", self.pp(), lambda r, u: None),
+                         ["FAIL hook.bash.gates: the gate runner returned no result; " + BANG])
+
+    def test_config_error(self):   # PU13: Q8 (a)
+        got = self.push("git push origin feat", cfg_error="bad yaml")
+        self.assertEqual(got, ["FAIL hook.bash.config: bad yaml; no push runs until the config loads; fix the config file, or " + BANG])
+        self.assertEqual(self.calls, [])
+
+
+class PushRefspecLessTest(Lists3b3Case):
+    def cfg(self, *args):
+        git(self.root, "config", *args)
+
+    def test_four_cases_and_the_two_added(self):   # PL1-PL10, GP2, GP3, PL12, PL15
+        self.assertEqual(self.push("git push", branch="main"), [L_BASE])   # case 1
+        self.assertEqual(self.push("git push origin", branch="main"), [L_BASE])
+        self.assertEqual(self.push("git push -u origin", branch="main"), [L_BASE])
+        self.assertEqual(self.push("git push --tags", branch="main"), [L_BASE])   # PL12 literal
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.push("git push"), [])   # feat, nothing configured: PL9
+        self.assertEqual(len(self.calls), 1)
+        self.cfg("branch.feat.merge", "refs/heads/feat")
+        self.assertEqual(self.push("git push origin"), [])   # PL7
+        for merge in ("refs/heads/main", "main", "heads/main"):   # case 2 and GP3
+            self.cfg("branch.feat.merge", merge)
+            self.assertEqual(self.push("git push"), [L_BASE], merge)
+        for merge in ("refs/heads/other", "refs/remotes/origin/main", "refs/heads/main/x", "refs/heads/main "):
+            self.cfg("branch.feat.merge", merge)
+            self.assertEqual(self.push("git push"), [], merge)
+        self.cfg("--unset", "branch.feat.merge")
+        for value, refused in (("matching", True), ("simple", False), ("upstream", False), ("current", False)):
+            self.cfg("push.default", value)   # case 3, PL4 exact
+            self.assertEqual(self.push("git push origin"), [L_BASE] if refused else [], value)
+        self.cfg("push.default", "Matching")   # git itself rejects a differently cased value, so no git read works: refused (CD14)
+        self.assertEqual(self.push("git push origin"),
+                         ["FAIL hook.bash.base.push: git rev-parse --show-toplevel failed (exit 128); " + WAY])
+        self.cfg("--unset", "push.default")
+        git(self.root, "remote", "add", "origin", "/nonexistent/o.git")
+        self.assertEqual(self.push("git push origin"), [])
+        self.cfg("remote.origin.push", "refs/heads/feat:refs/heads/feat")   # case 4: whatever its value
+        self.assertEqual(self.push("git push origin"), [L_BASE])
+        self.cfg("--unset", "remote.origin.push")
+        for value in ("true", "false", "TRUE", "0"):   # GP2: any mirror key
+            self.cfg("remote.origin.mirror", value)
+            self.assertEqual(self.push("git push"), [L_BASE], value)
+        self.cfg("--unset", "remote.origin.mirror")
+        git(self.root, "remote", "add", "up", "/nonexistent/u.git")   # PL6: any remote with a key
+        self.cfg("remote.up.push", "HEAD:refs/heads/main")
+        self.assertEqual(self.push("git push origin"), [L_BASE])
+        self.cfg("--unset", "remote.up.push")
+        self.cfg("remote.pushDefault", "up")
+        self.cfg("branch.feat.pushRemote", "up")
+        self.assertEqual(self.push("git push"), [])   # PL15: not read
+
+    def test_updates_of_a_refspec_less_push(self):   # PG13, CD3
+        self.assertEqual(self.push("git push"), [])
+        self.assertEqual(self.calls, [(self.root, [("refs/heads/feat", self.head, "refs/heads/feat")])])
+        self.cfg("branch.feat.merge", "refs/heads/other")
+        del self.calls[:]
+        self.assertEqual(self.push("git push"), [])
+        self.assertEqual(self.calls[0][1], [("refs/heads/feat", self.head, "refs/heads/other")])
+
+    def test_unreadable_config_refuses(self):   # PL11, CD14
+        with mock.patch.object(gitinfo, "config_value", side_effect=GateError("unreadable value")):
+            got = self.push("git push")
+        self.assertEqual(got, ["FAIL hook.bash.base.push: unreadable value; " + WAY])
+        self.assertEqual(self.calls, [])
+
+
+class BaseListsTest(Lists3b3Case):
+    def out(self, text, **kw):
+        return bp.base_refusals(text, self.pp(**dict(dict(branch="main"), **kw)))
+
+    def test_each_subcommand_on_the_base(self):   # BC1, BC2, BC3, BC15-BC17
+        for text in ("git commit -m m", "git merge x", "git pull", "git rebase x", "git cherry-pick x", "git revert x",
+                     "git am p.patch", "git reset --hard", "git merge --abort", "git rebase --abort",
+                     "git cherry-pick --continue"):
+            with self.subTest(text=text):
+                self.assertEqual(self.out(text), [L_OUT])
+                self.assertEqual(self.out(text, branch="feat"), [])   # BC2
+                self.assertEqual(self.out(text, branch=None), [])   # BC15: detached HEAD is not the base
+        for text in ("git status", "git log", "git diff", "git fetch", "git checkout feat", "git switch -c x", "git branch x",
+                     "git stash", "git tag v1", "git restore a", "git clean -n", "git push origin feat"):
+            self.assertEqual(self.out(text), [], text)
+        self.assertEqual(self.out("git commit -m m", base="trunk", branch="trunk"),
+                         ["FAIL hook.bash.base.checked-out: trunk is checked out; work on a branch and open a pull request"])
+        self.assertEqual(self.out("git commit -m m", base="trunk"), [])
+
+    def test_fast_forward_exceptions(self):   # BC4-BC11 (Q-B3plan-3 (a), Q10 (a))
+        git(self.root, "remote", "add", "origin", "/nonexistent/o.git")
+        git(self.root, "config", "branch.main.remote", "origin")
+        for text in ("git pull --ff-only", "git pull --ff-only origin main", "git merge --ff-only origin/main",
+                     "git --no-pager pull --ff-only"):
+            self.assertEqual(self.out(text), [], text)
+        for text in ("git pull", "git pull --rebase", "git pull --ff", "git pull --no-ff", "git pull --ff-only --verbose",
+                     "git pull --ff-only origin", "git pull --ff-only origin main x", "git pull --ff-only origin feat",
+                     "git pull --ff-only main", "git merge origin/main", "git merge --ff-only feat",
+                     "git merge --ff-only origin/feat", "git merge --ff-only origin/main --no-edit",
+                     "git merge --ff-only origin/main origin/x", "git merge origin/main --ff-only",
+                     "git pull --ff-only upstream main", "git merge --ff-only upstream/main"):
+            self.assertEqual(self.out(text), [L_OUT], text)
+        git(self.root, "config", "branch.main.remote", "upstream")   # BC7
+        self.assertEqual(self.out("git merge --ff-only origin/main"), [L_OUT])
+        self.assertEqual(self.out("git pull --ff-only upstream main"), [])
+        git(self.root, "config", "--unset", "branch.main.remote")   # BC8: unset: no <r> to equal
+        self.assertEqual(self.out("git pull --ff-only"), [])
+        self.assertEqual(self.out("git pull --ff-only origin main"), [L_OUT])
+        git(self.root, "config", "branch.main.remote", ".")   # BC9
+        self.assertEqual(self.out("git pull --ff-only . main"), [])
+        git(self.root, "config", "branch.main.remote", "origin")
+        git(self.root, "config", "branch.release/1.remote", "origin")
+        self.assertEqual(bp.base_refusals("git merge --ff-only origin/release/1",
+                                          self.pp(branch="release/1", base="release/1")), [])   # BC11
+        self.assertEqual(bp.base_refusals("git pull --ff-only origin release/1",
+                                          self.pp(branch="release/1", base="release/1")), [])
+
+    def test_aliases_match_on_the_text_only(self):   # BC13, Q9 (a)
+        self.assertEqual(self.out("git ci", aliases={"ci": "commit"}), [L_OUT])
+        self.assertEqual(self.out("git up", aliases={"up": "pull --ff-only"}), [L_OUT])
+        self.assertEqual(self.out("git up --ff-only", aliases={"up": "pull"}), [])
+        self.assertEqual(self.out("git x", aliases={"x": "!git commit"}), [L_COMPOUND % "the program is not git"])
+
+    def test_config_error_and_read_error(self):   # BC19, Q8 (a); CD14
+        self.assertEqual(self.out("git merge x", cfg_error="bad"),
+                         ["FAIL hook.bash.config: bad; no merge runs until the config loads; fix the config file, or " + BANG])
+        self.assertEqual(self.out("git commit -m m", cfg_error="bad"), [L_OUT])   # commit has its own config line
+        with mock.patch.object(gitinfo, "config_value", side_effect=GateError("boom")):
+            self.assertEqual(self.out("git pull --ff-only origin main"), ["FAIL hook.bash.base.checked-out: boom; " + WAY])
+
+
+class BaseUpdateTest(Lists3b3Case):
+    def upd(self, text, **kw):
+        return bp.base_update_refusals(text, self.pp(**kw))
+
+    def test_refused_forms(self):   # BU1, BU3, BU4, BU6, BU7, BU9, BU10, GP4, GP5; from any branch
+        for text in ("git branch -f main x", "git branch -m main y", "git branch -m y main", "git branch -M y main",
+                     "git branch -c main y", "git branch -C y main", "git branch -d main", "git branch -D main",
+                     "git branch -d y main", "git branch --force main x", "git branch --move main y",
+                     "git branch --delete main", "git branch --del main", "git branch -fm main y", "git branch -Df main",
+                     "git branch -f refs/heads/main x", "git checkout -B main", "git checkout -B main origin/main",
+                     "git checkout -Bmain", "git switch -C main", "git switch --force-create main", "git switch -C main HEAD",
+                     "git update-ref refs/heads/main x", "git update-ref main x", "git update-ref -d refs/heads/main",
+                     "git update-ref -m msg refs/heads/main x", "git update-ref --no-deref refs/heads/main x",
+                     "git fetch origin main:main", "git fetch origin +main:main", "git fetch origin main:refs/heads/main",
+                     "git fetch origin refs/heads/main:refs/heads/main", "git fetch -u origin main:main",
+                     "git fetch . x:main", "git fetch origin 'refs/heads/*:refs/heads/*'",
+                     "git fetch origin '+refs/heads/*:refs/heads/*'", "git pull origin main:main",
+                     "git worktree add -B main ../x", "git worktree add -b main ../x", "git worktree add -bmain ../x",
+                     "git rebase feat main", "git rebase --onto x y main", "git symbolic-ref refs/heads/main refs/heads/feat",
+                     "git symbolic-ref main refs/heads/feat"):
+            for branch in ("feat", "main"):
+                with self.subTest(text=text, branch=branch):
+                    self.assertEqual(self.upd(text, branch=branch), [L_UPD])
+
+    def test_passing_forms(self):   # BU2, BU5, BU8, BU13, BU6 (feat)
+        for text in ("git branch -f feat x", "git branch -D old", "git branch -m a b", "git branch -f feature x",
+                     "git checkout -b main", "git switch -c main", "git checkout -B feat", "git switch -C feat",
+                     "git branch -f Main x", "git branch -f refs/heads/MAIN x", "git update-ref refs/heads/feat x",
+                     "git update-ref --stdin", "git fetch", "git fetch origin", "git fetch origin main", "git fetch --all",
+                     "git fetch origin main:refs/remotes/origin/main", "git fetch origin main:feat", "git branch",
+                     "git branch main", "git branch --list main", "git status", "git rebase feat", "git rebase x y",
+                     "git symbolic-ref HEAD", "git worktree add -b y ../x", "git worktree list", "git push origin HEAD:main",
+                     "git checkout main", "git switch main", "git switch --force main", "git switch -f main",
+                     "git checkout -f main"):   # N126: a forced switch to the base moves no ref
+            with self.subTest(text=text):
+                self.assertEqual(self.upd(text), [], text)
+        self.assertEqual(self.upd("git branch -f trunk x", base="trunk"),
+                         ["FAIL hook.bash.base.update: trunk is protected; do not move it locally, merge a pull request"])
+        self.assertEqual(self.upd("git branch -f main x", base="trunk"), [])
+
+    def test_config_error_and_alias(self):   # BU14; BC13-style alias
+        self.assertEqual(self.upd("git branch -f main x", cfg_error="bad"),
+                         ["FAIL hook.bash.config: bad; no branch runs until the config loads; fix the config file, or " + BANG])
+        self.assertEqual(self.upd("git br -f main x", aliases={"br": "branch"}), [L_UPD])
+
+
+class NotReachedTest(Lists3b3Case):
+    def test_the_lists_return_the_shared_compound_line(self):   # NP1, PU3, PU4, PR7, PR15, BC14, BU12, GP6, LM5, LM7 (first half)
+        for text, reason in (("git push origin feat && git status", "operator &&"), ("git push origin main; ls", "operator ;"),
+                             ("true | git push", "operator |"), ("git push origin x &", "operator &"),
+                             ("(git push origin x)", "grouping"), ("echo $(git push origin x)", "substitution"),
+                             ("git push origin x 2>&1", "redirection"), ("git push origin x > log", "redirection"),
+                             ("git push origin 'HEAD:ma''in'", "quoting"), ("git push origin refs/heads/*:refs/heads/*", "expansion"),
+                             ("git status && git commit -m m", "operator &&"), ("git status && git reset --hard", "operator &&"),
+                             ("ls; git rebase x", "operator ;"), ("git branch -f main x && ls", "operator &&"),
+                             ("git fetch origin main:main; ls", "operator ;"), ("git pu\"\"sh origin main", "quoting"),
+                             ("echo git push origin x", "the program is not git"), ("nohup git push", "the program is not git"),
+                             ("xargs git push origin x", "the program is not git"),
+                             ("sh -c 'git push origin x'", "the program is not git"),
+                             ("python3 -c \"import os; os.system('git push origin main')\"", "the program is not git"),
+                             ("env -S 'git push'", "the program is not git")):
+            want = [L_COMPOUND % reason]
+            with self.subTest(text=text):
+                got = [bp.push_refusals(text, self.pp(), self.gates), bp.base_refusals(text, self.pp(branch="main")),
+                       bp.base_update_refusals(text, self.pp())]
+                self.assertTrue(any(g == want for g in got), (text, got))
+                for g in got:
+                    self.assertIn(g, ([], want), (text, g))
+                self.assertEqual(self.calls, [])
+        for text in ("echo push", "grep push notes.md", "git status && ls", "ls", "g push origin main", "git ${P}ush origin main",
+                     "git mypush origin main", "git-push origin main", "curl -X PUT https://api.github.com/x"):   # LM1, LM3, LM7, LM8
+            self.assertEqual(bp.push_refusals(text, self.pp(), self.gates), [], text)
+            self.assertEqual(bp.base_refusals(text, self.pp(branch="main")), [], text)
+        self.assertEqual(self.calls, [])
+
+
+class ExactTypes3b3Test(Lists3b3Case):
+    LISTS = ("push_refusals", "base_refusals", "base_update_refusals")
+
+    def call(self, name, text, p):
+        fn = getattr(bp, name)
+        return fn(text, p, self.gates) if name == "push_refusals" else fn(text, p)
+
+    def test_et1_text_and_et2_p(self):   # ET1, ET2: refused before any scan, git call or gate run
+        class P2(bp.Policy):
+            pass
+        good = self.pp()
+        for name in self.LISTS:
+            for bad in (_StrSub("git push"), b"git push", bytearray(b"x"), None, 1, ["git"], ("git",)):
+                with self.subTest(name=name, text=type(bad).__name__):
+                    with mock.patch.object(gitinfo, "config_value", side_effect=AssertionError("git read")):
+                        with self.assertRaises(TypeError) as cm:
+                            self.call(name, bad, good)
+                    self.assertIn("text must be str, not %s" % type(bad).__name__, str(cm.exception))
+            for bad in (None, {}, types_ns(good), object()):
+                with self.subTest(name=name, p=type(bad).__name__):
+                    with self.assertRaises(TypeError) as cm:
+                        self.call(name, "git push origin feat", bad)
+                    self.assertIn("p must be Policy, not %s" % type(bad).__name__, str(cm.exception))
+            with self.assertRaises(TypeError):   # a subclass of Policy
+                self.call(name, "git status", P2(**{f.name: getattr(good, f.name) for f in bp.dataclasses.fields(good)}))
+        self.assertEqual(self.calls, [])
+
+    def test_et3_run_gates(self):   # ET3
+        for bad in (None, "x", 1, object()):
+            with self.assertRaises(TypeError) as cm:
+                bp.push_refusals("git push origin feat", self.pp(), bad)
+            self.assertEqual(str(cm.exception), "run_gates must be callable")
+
+    def test_et4_results_and_et6_base(self):   # ET4: an exact list of exact str; ET6: base non-empty
+        for name, text in (("push_refusals", "git push origin main"), ("base_refusals", "git commit -m m"),
+                           ("base_update_refusals", "git branch -f main x")):
+            got = self.call(name, text, self.pp(branch="main"))
+            self.assertIs(type(got), list)
+            self.assertTrue(got and all(type(x) is str for x in got))
+        for name in self.LISTS:
+            with self.assertRaises(TypeError):
+                self.call(name, "git push origin feat", self.pp(base=""))
+
+
+def types_ns(p):
+    return types.SimpleNamespace(**{f.name: getattr(p, f.name) for f in bp.dataclasses.fields(p)})
+
+
+class LinearLists3b3Test(Lists3b3Case):
+    def test_long_input_per_list(self):   # C4-1: one long input (10**5 words) per list, bounded in time
+        many = " ".join("w" * 3 for _ in range(10 ** 5))
+        for fn, text in ((lambda t: bp.push_refusals(t, self.pp(), self.gates), "git push origin feat " + many),
+                         (lambda t: bp.base_refusals(t, self.pp(branch="main")), "git commit -m " + many),
+                         (lambda t: bp.base_update_refusals(t, self.pp()), "git branch -f x " + many)):
+            bounded(lambda: fn(text), seconds=60)
+
+
+# ---- Task 3b.3 part 1a, second block (implementer, continuation): the rows the first block left without a test.
+class Rows3b3Test(Lists3b3Case):
+    def all3(self, text):
+        return (bp.push_refusals(text, self.pp(), self.gates), bp.base_refusals(text, self.pp(branch="main")),
+                bp.base_update_refusals(text, self.pp()))
+
+    def test_push_trigger_words(self):   # PU1: whole-token word; `pull` runs the merge words, not the push list
+        for text in ("git status", "git pushx", "git push-all", "git log", "git pull"):
+            self.assertEqual(bp.push_refusals(text, self.pp(), self.gates), [], text)
+        self.assertEqual(self.calls, [])
+        self.assertEqual(bp.push_refusals("git push origin feat", self.pp(), self.gates), [])
+        self.assertEqual(len(self.calls), 1)
+        self.assertEqual(bp.base_refusals("git pull", self.pp(branch="main")), [L_OUT])
+        for text in ("git pushx", "git push-all", "git status"):
+            self.assertEqual(bp.base_refusals(text, self.pp(branch="main")), [], text)
+
+    def test_word_without_a_git_token(self):   # PU2 (T2 Q2 (i) (b)): no `git` token, no list
+        for text in ("echo push", "grep push notes.md", "python3 -m gates decisions ask push", "make push"):
+            for got in self.all3(text):
+                self.assertEqual(got, [], text)
+        self.assertEqual(self.calls, [])
+
+    def test_stated_limits_pass(self):   # LM1-LM4, LM6: not recognised, pinned as PASS
+        for text in ("gh pm 7", "git mypush origin main", "git-push origin main", "sh c.sh", "python3 x.py", "make push",
+                     "wget https://api.github.com/repos/o/r/pulls/1/merge", "python3 -c 'import urllib.request'",
+                     "curl -X PUT -H 'Authorization: token x' https://api.github.com/repos/o/r/pulls/1/merge"):
+            for got in self.all3(text):
+                self.assertEqual(got, [], text)
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.push("git push origin HEAD:MAIN"), [])   # LM6: the host's protection is the backstop
+        self.assertEqual(len(self.calls), 1)
+
+    def test_push_program_word(self):   # PU5: no program-word line, the list judges the plain command
+        for text in ("git push origin feat", "/usr/bin/git push origin feat", "env -i git push origin feat"):
+            del self.calls[:]
+            with self.subTest(text=text):
+                self.assertEqual(self.push(text), [])
+                self.assertEqual(len(self.calls), 1)
+        self.assertEqual(self.push("/usr/bin/git push origin main"), [L_BASE, L_SRC])
+
+    def test_bypass_words_add_nothing_here(self):   # PU10: 3b.2's text ids carry them; the push list adds no line of its own
+        for words in ("--no-verify", "--no-verif", "--no-v", "--no-verify=x", "--no-vx"):
+            del self.calls[:]
+            with self.subTest(words=words):
+                self.assertEqual(self.push("git push %s origin feat" % words), [])
+                self.assertEqual(len(self.calls), 1)
+        self.assertEqual(self.push("git push --no-verify origin main"), [L_BASE, L_SRC])
+        self.assertEqual(self.push("git push -c core.hooksPath=x origin feat"),   # `-c` is no push option: unknown; the words
+                         ["FAIL hook.bash.base.push: unknown push option; " + WAY, L_SRC])   # shift (`origin` is a refspec)
+        self.assertEqual(self.push("git push --verify origin feat"), ["FAIL hook.bash.base.push: unknown push option; " + WAY])
+
+    def test_dry_run_same_checks(self):   # PU11, PG20 (Q7 (a)): `-n` is a dry run with the same checks and gates
+        for words, want, runs in (("-n origin feat", [], 1), ("--dry-run origin feat", [], 1), ("-fn origin x", [L_SRC], 0),
+                                  ("-n origin main", [L_BASE, L_SRC], 0), ("-nv origin HEAD:main", [L_BASE], 0)):
+            del self.calls[:]
+            with self.subTest(words=words):
+                self.assertEqual(self.push("git push " + words), want)
+                self.assertEqual(len(self.calls), runs)
+
+    def test_unresolvable_sources(self):   # PG9: refused, never an exception
+        for words, want in (("origin nosuch:x", [L_SRC]), ("origin %s:x" % ("a" * 41), [L_SRC]), ("origin ^nosuch:x", [L_BASE]),
+                            ("-s:x origin feat", ["FAIL hook.bash.base.push: unknown push option; " + WAY]),
+                            ("origin HEAD~1:x", [L_SRC]), ("origin :x", [])):
+            del self.calls[:]
+            with self.subTest(words=words):
+                self.assertEqual(self.push("git push " + words), want)
+                self.assertEqual(len(self.calls), 1 if want == [] else 0)
+
+    def test_detached_head_source_updates(self):   # PG10
+        self.assertEqual(self.push("git push origin HEAD:feat", branch=None), [])
+        self.assertEqual(self.calls, [(self.root, [("HEAD", self.head, "refs/heads/feat")])])
+
+    def test_deletion_without_a_ref(self):   # fail closed: git refuses it, no update can be built (the ref `refs/heads/None`)
+        want = ["FAIL hook.bash.base.push: a deletion names no ref; name it; " + WAY]
+        for words in ("--delete origin", "-d origin", "--delete"):
+            self.assertEqual(self.push("git push " + words), want, words)
+            self.assertEqual(self.push("git push " + words, branch=None), want, words)
+        self.assertEqual(self.calls, [])
+
+    def test_unusual_names(self):   # HR6, HR8: refspec and branch words compare as `str` exactly
+        for branch in ("a b", "a\nb", "ünï", "\U0001fae0", "x-", "main2"):
+            del self.calls[:]
+            with self.subTest(branch=branch):
+                self.assertEqual(self.push("git push origin HEAD", branch=branch), [])
+                self.assertEqual(self.calls, [(self.root, [("HEAD", self.head, "refs/heads/" + branch)])])
+        self.assertEqual(self.push("git push main HEAD:feat"), [L_BASE])   # HR8: a remote named like the base: string equality
+        self.assertEqual(self.push("git push origin HEAD", branch="main"), [L_BASE])
+        append_config(self.root, b'[branch "feat"]\n\tmerge = \xff\n')   # bytes that are not UTF-8: a refusal, never an exception
+        got = self.push("git push")
+        self.assertEqual(len(got), 1)
+        self.assertTrue(got[0].startswith("FAIL hook.bash.base.push: ") and got[0].endswith("; " + WAY), got)
+        del self.calls[:]
+        self.assertEqual(self.push("git push"), got)
+        self.assertEqual(self.calls, [])   # the gates ran for neither refused push
+
+    def test_digits(self):   # V1d (push half): the digits are words, never `int()`; 4300 and 4301 alike
+        for n in (4300, 4301):
+            digits = "1" * n
+            del self.calls[:]
+            with self.subTest(n=n):
+                self.assertEqual(self.push("git push origin HEAD:" + digits), [])
+                self.assertEqual(len(self.calls), 1)
+                got = self.push("git push origin HEAD:" + digits, base=digits)
+                self.assertEqual(len(got), 1)
+                self.assertTrue(got[0].startswith("FAIL hook.bash.base.push: "), got)
+                self.assertEqual(self.push("git push origin feat", base=digits), [])
+
+    def test_ascii_fold_only(self):   # V2b: casefold and lower reach ASCII from these code points; exact compare does not
+        for base, word in (("k", "K"), ("s", "ſ"), ("st", "ﬆ"), ("K", "k"), ("ſ", "s")):
+            with self.subTest(base=base, word=word):
+                self.assertEqual(self.push("git push origin 'HEAD:" + word + "'", base=base), [])
+                self.assertEqual(self.push("git push origin 'HEAD:" + base + "'", base=base)[:1],
+                                 ["FAIL hook.bash.base.push: %s is protected; open a pull request" % safe_text(base)])
+
+    def test_no_unicode_database_calls(self):   # V2d (CD10): a grep pin over the 3b.3 code
+        for rel in ("gates/lib/bashpolicy.py", "gates/hooks/pre_bash.py"):
+            with open(os.path.join(SRC, rel), encoding="utf-8") as fh:
+                text = fh.read()
+            code = text[text.index("# ---- Task 3b.3"):] if rel.endswith("bashpolicy.py") else text
+            for name in ("unicodedata", ".casefold(", ".isprintable(", ".upper(", ".title("):
+                self.assertNotIn(name, code, (rel, name))
+            if rel.endswith("bashpolicy.py"):
+                self.assertNotIn(".lower(", code)
+
+    def test_raising_stand_in(self):   # V3: a BaseException (BaseExceptionGroup on 3.11+) is not swallowed by a list
+        import builtins
+
+        class Stand(BaseException):
+            pass
+        raisers = [Stand("g")]
+        if hasattr(builtins, "BaseExceptionGroup"):
+            raisers.append(builtins.BaseExceptionGroup("g", [KeyboardInterrupt()]))
+        for exc in raisers:
+            with self.subTest(exc=type(exc).__name__):
+                def run(root, updates, exc=exc):
+                    raise exc
+                with self.assertRaises(type(exc)):
+                    bp.push_refusals("git push origin feat", self.pp(), run)
+                with mock.patch.object(gitinfo, "config_value", side_effect=exc):
+                    with self.assertRaises(type(exc)):
+                        self.push("git push")
+        with open(os.path.join(SRC, "gates/lib/bashpolicy.py"), encoding="utf-8") as fh:
+            text = fh.read()
+        block = text[text.index("# ---- Task 3b.3"):]
+        self.assertNotIn("BaseExceptionGroup", block)
+        self.assertNotIn("except*", block)
+
+    def test_git_errors_in_a_list_refuse_only_its_words(self):   # WH6: GateError and GitNotFound inside a list
+        for exc, text in ((GateError("boom"), "boom"), (GitNotFound("git is not installed"), "git is not installed")):
+            with self.subTest(exc=type(exc).__name__):
+                with mock.patch.object(gitinfo, "config_value", side_effect=exc):
+                    self.assertEqual(self.push("git push"), ["FAIL hook.bash.base.push: %s; %s" % (text, WAY)])
+                    self.assertEqual(self.push("git push origin feat"), [])   # a push with a refspec reads no config here
+                    self.assertEqual(bp.base_refusals("git pull --ff-only origin main", self.pp(branch="main")),
+                                     ["FAIL hook.bash.base.checked-out: %s; %s" % (text, WAY)])
+                    self.assertEqual(bp.base_refusals("git status", self.pp(branch="main")), [])
+                    self.assertEqual(bp.base_update_refusals("git status", self.pp()), [])
+
+    def test_policy_read_once(self):   # WH5: no list reads the branch; no config key is read twice by one list
+        seen = []
+        real = {name: getattr(gitinfo, name) for name in ("config_value", "remotes")}
+
+        def watch(name):
+            def inner(root, *args):
+                seen.append((name,) + args)
+                return real[name](root, *args)
+            return inner
+        git(self.root, "remote", "add", "origin", "/nonexistent/o.git")
+        git(self.root, "config", "branch.feat.merge", "refs/heads/other")
+        with mock.patch.object(gitinfo, "config_value", watch("config_value")), \
+                mock.patch.object(gitinfo, "remotes", watch("remotes")), \
+                mock.patch.object(gitinfo, "current_branch", side_effect=AssertionError("branch read")):
+            self.assertEqual(self.push("git push"), [])
+            self.assertEqual(sorted(seen), sorted([("config_value", "branch.feat.merge"), ("config_value", "push.default"),
+                                                   ("remotes",), ("config_value", "remote.origin.push"),
+                                                   ("config_value", "remote.origin.mirror")]))
+            del seen[:]
+            git(self.root, "config", "branch.main.remote", "origin")
+            self.assertEqual(bp.base_refusals("git pull --ff-only origin main", self.pp(branch="main")), [])
+            self.assertEqual(seen, [("config_value", "branch.main.remote")])
+            del seen[:]
+            self.assertEqual(bp.base_update_refusals("git branch -f main x", self.pp()), [L_UPD])
+            self.assertEqual(seen, [])
+
+    def test_alias_names_reach_by_their_resolved_word(self):   # BU14, BC13 style: an alias of a list word reaches its list
+        al = {"br": "branch", "st": "status", "b2": "br", "loop": "loop", "sw": "switch -C"}
+        self.assertEqual(bp.base_update_refusals("git b2 -f main x", self.pp(aliases=al)), [L_UPD])
+        self.assertEqual(bp.base_update_refusals("git sw main", self.pp(aliases=al)), [L_UPD])
+        self.assertEqual(bp.base_update_refusals("git br -f main x && ls", self.pp(aliases=al)), [L_COMPOUND % "operator &&"])
+        for text in ("git st && ls", "git loop; ls", "git br", "git st", "echo br"):   # unresolved, harmless or no git token
+            for got in (bp.base_update_refusals(text, self.pp(aliases=al)), bp.base_refusals(text, self.pp(branch="main", aliases=al))):
+                self.assertEqual(got, [], text)
+
+    def test_handler_wired(self):   # WH7: one module, no new handler key; the hook calls the three lists of bashpolicy
+        from gates import hook
+        self.assertEqual(sorted(hook.HANDLERS), [("PostToolUse", "read"), ("PreToolUse", "agent"), ("PreToolUse", "bash"),
+                                                 ("PreToolUse", "edit"), ("SessionStart", None), ("SubagentStop", None),
+                                                 ("UserPromptSubmit", None)])
+        self.assertEqual(hook.HANDLERS[("PreToolUse", "bash")], "gates.hooks.pre_bash")
+        for name in ("push_refusals", "base_refusals", "base_update_refusals"):
+            self.assertIs(getattr(pre_bash, name), getattr(bp, name))
 
 
 if __name__ == "__main__":
