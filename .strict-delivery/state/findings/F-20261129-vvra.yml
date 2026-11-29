@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261129-vvra
+status: open
+source: L1.1 review 2 (residual/L1.1-review-2.md) R2-2
+severity: LOW
+class: "placement kind x side where a glued text is not detected, doc pins (fix1_problems via L1_DOC_PINS, tests/test_prompt_learnings.py:218-228): trailing SE-L1-1, SE-L1-2, SE-L1-3, SE-L1-4, PB-L1-1, PB-L1-2, PB-L1-3, PB-L1-4, PE-L1-1 (when unskipped); leading all nine (widened by residual-controller-11 from L1.1-final-review.md item (4))"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: L1.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 6f75bd2f471beb5b230eab1bcd55d5d95138e2ab
+    by: residual-controller-10
+review_round: 2
+caused_by_change: false
+dimension: placement kind x side of a glued sentence, doc pins
