@@ -9,7 +9,8 @@ M = {
     'M4-1': ('gates/lib/bashpolicy.py', '        if word == "-i":\n', '        if word == "-i" and not operands:\n'),
     'M4-2': ('gates/lib/bashpolicy.py', '            or any(shellscan.token_in(view, name, True) for view in views for name in aliases))', '            or any(_fold(name) in _runs(_fold(view)) for view in views for name in aliases))'),
     'M4-3': ('gates/lib/bashpolicy.py', '        while n < len(words) and words[n].startswith("-"):\n            n += 2 if words[n] in _VALUE_OPTIONS else 1\n', '        while n < len(words) and (words[n].startswith("-") or words[n] == ""):\n            n += 2 if words[n] in _VALUE_OPTIONS else 1\n'),
-    'M4-4': ('gates/hooks/pre_bash.py', '    if not (is_commit or is_write):\n        return []\n', '    if not (is_commit or is_write):\n        return _inherited_lines(ctx)\n'),
+    # re-pointed (Task 3b.3): `_judged` returns `(lines, root)`
+    'M4-4': ('gates/hooks/pre_bash.py', '    if not (is_commit or is_write):\n        return [], None\n', '    if not (is_commit or is_write):\n        return _inherited_lines(ctx), None\n'),
     'M4-5': ('gates/lib/bashpolicy.py', 'WRITE_TEXT_WORDS = GIT_WRITES + ("branch", "checkout", "switch", "fetch")\n', 'WRITE_TEXT_WORDS = GIT_WRITES + ("branch", "checkout", "switch", "fetch", "status")\n'),
     'M4-6': ('gates/lib/bashpolicy.py', '        if "git" in folded and "-c" in toks[folded.index("git") + 1:]:\n', '        if "-c" in toks:\n'),
     'M4-7': ('gates/lib/bashpolicy.py', '    views = (text, " ".join(shellscan.scan(text).words))\n    if not any(', '    views = (" ".join(shellscan.scan(text).words),)\n    if not any('),

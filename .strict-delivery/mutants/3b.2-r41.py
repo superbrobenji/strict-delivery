@@ -88,7 +88,9 @@ M = {
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N10_other_text_taking_forms: env -S'git p""ush')
     "R41-40": ("gates/lib/bashpolicy.py", '                out.append(word[word.index("S") + 1:])\n', '                out.append(word[word.index("S") + 2:])\n'),
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N10_other_text_taking_forms: env -S'git p""ush')
-    "R41-41": ("gates/lib/bashpolicy.py", '        elif word[:2] == "--":\n', '        elif word[:2] != "--":\n'),
+    # re-pointed (Task 3b.3): `_push_words` has the same `elif word[:2] == "--":` line; the line before pins the original
+    "R41-41": ("gates/lib/bashpolicy.py", '                out.append(word[word.index("S") + 1:])\n        elif word[:2] == "--":\n',
+               '                out.append(word[word.index("S") + 1:])\n        elif word[:2] != "--":\n'),
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N10_other_text_taking_forms)
     "R41-42": ("gates/lib/bashpolicy.py", '            name, _eq, value = word[2:].partition("=")\n', '            name, _eq, value = word[3:].partition("=")\n'),
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N10_other_text_taking_forms: --split-string= no longer a prefix)
