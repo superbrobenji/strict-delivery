@@ -2,7 +2,8 @@
 
 It reads only ``tool_input["command"]``, prints nothing, writes nothing in the repository (the session store is the only
 write, entered once for a subagent), and builds a ``bashpolicy.Policy`` first for the hook's own root, then for the target
-root that ``bashpolicy.target_root`` returns (decision CD2). Standard library only."""
+root that ``bashpolicy.target_root`` returns (decision CD2). Stated limit (owner answer 2026-11-29):
+``ssh host '<git write>'`` runs on another host and is outside the hook's scope. Standard library only."""
 from __future__ import annotations
 
 import os

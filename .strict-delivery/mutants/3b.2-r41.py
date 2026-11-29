@@ -36,7 +36,7 @@ M = {
     "R41-15": ("gates/lib/bashpolicy.py", '_SPLIT_STRING = "split-string"', '_SPLIT_STRING = "split-strinx"'),
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N10_other_text_taking_forms: --split-string=)
     # --- _operands (D1)
-    # R41-16 to R41-18 re-pointed with more context: _stdin_shell (D10) holds the same two lines (R41-166, R41-167)
+    # R41-16 to R41-18 re-pointed with more context: _stdin_shell (D10) held the same two lines until D11 (R6-35, R6-36)
     "R41-16": ("gates/lib/bashpolicy.py", '    joined = None\n    for word in words + (";",):\n', '    joined = None\n    for word in words + ("x",):\n'),
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N10_other_text_taking_forms: the last eval join is not flushed)
     "R41-17": ("gates/lib/bashpolicy.py", '(";",):\n        if word in _COMMAND_ENDS:\n            if joined', '(";",):\n        if word not in _COMMAND_ENDS:\n            if joined'),
@@ -111,10 +111,8 @@ M = {
     # K tests.test_bashpolicy.WriteTextRefusalsTest (test_the_git_token_spellings: the raw view of '"git"x')
     # R41-51 re-pointed: D9 split the call into `nested = _operands(words)` and `below.extend(nested)`
     "R41-51": ("gates/lib/bashpolicy.py", "            nested = _operands(words)\n", "            nested = []\n"),
-    "R41-166": ("gates/lib/bashpolicy.py", '    shell = operand = forced = skip = after_option = False\n    for word in words + (";",):\n', '    shell = operand = forced = skip = after_option = False\n    for word in words + ("x",):\n'),
-    # K tests.test_bashpolicy.R41NestedOperandTest (test_N11_shell_reading_stdin: the last command is never judged)
-    "R41-167": ("gates/lib/bashpolicy.py", '(";",):\n        if word in _COMMAND_ENDS:\n            if shell', '(";",):\n        if word not in _COMMAND_ENDS:\n            if shell'),
-    # K tests.test_bashpolicy.R41NestedOperandTest (test_N11_shell_reading_stdin)
+    # R41-166 removed (D11): `shell = operand = forced = skip = after_option = False` is gone; R6-35 holds its `(";",)` operand
+    # R41-167 removed (D11): the `if shell and ...` test is gone; R6-36 holds its `in _COMMAND_ENDS` operand
     "R41-168": ("gates/lib/bashpolicy.py", "            below.extend(nested)\n", "            pass\n"),
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N3_record_anchors)
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N3_record_anchors)
@@ -159,14 +157,13 @@ M = {
     "R41-73": ("gates/lib/bashpolicy.py", '"fish", "csh", "tcsh"))', '"fish", "csx", "tcsh"))'),
     "R41-74": ("gates/lib/bashpolicy.py", '"csh", "tcsh"))', '"csh", "tcsx"))'),
     # K (R41-65 to R41-74) tests.test_bashpolicy.R41NestedOperandTest (test_N11_shell_reading_stdin: the shell loop)
-    "R41-75": ("gates/lib/bashpolicy.py", '_WRAPPERS = frozenset(("env",', '_WRAPPERS = frozenset(("enx",'),
-    "R41-76": ("gates/lib/bashpolicy.py", '"env", "exec", "command",', '"env", "exex", "command",'),
-    "R41-77": ("gates/lib/bashpolicy.py", '"exec", "command", "nohup",', '"exec", "commanx", "nohup",'),
-    "R41-78": ("gates/lib/bashpolicy.py", '"command", "nohup", "xargs",', '"command", "nohux", "xargs",'),
-    "R41-79": ("gates/lib/bashpolicy.py", '"nohup", "xargs", "sudo",', '"nohup", "xargx", "sudo",'),
-    "R41-80": ("gates/lib/bashpolicy.py", '"xargs", "sudo", "busybox"))', '"xargs", "sudx", "busybox"))'),
-    "R41-81": ("gates/lib/bashpolicy.py", '"sudo", "busybox"))', '"sudo", "busyboxx"))'),
-    # K (R41-75 to R41-81) tests.test_bashpolicy.R41NestedOperandTest (test_N11_shell_reading_stdin: the wrapper loop)
+    # R41-75 removed (D11): the `_WRAPPERS` frozenset is gone (no caller; a shell word is found after any prefix)
+    # R41-76 removed (D11): its member "env" went with `_WRAPPERS`
+    # R41-77 removed (D11): its member "exec" went with `_WRAPPERS`
+    # R41-78 removed (D11): its member "command" went with `_WRAPPERS`
+    # R41-79 removed (D11): its member "nohup" went with `_WRAPPERS`
+    # R41-80 removed (D11): its member "xargs" went with `_WRAPPERS`
+    # R41-81 removed (D11): its member "sudo" and "busybox" went with `_WRAPPERS`
     "R41-82": ("gates/lib/bashpolicy.py", '_REDIRECTS = frozenset(("<",', '_REDIRECTS = frozenset(("x<",'),
     "R41-83": ("gates/lib/bashpolicy.py", '("<", ">", ">>",', '("<", "x>", ">>",'),
     "R41-84": ("gates/lib/bashpolicy.py", '"<", ">", ">>", "<<",', '"<", ">", "x>>", "<<",'),
@@ -187,59 +184,59 @@ M = {
     "R41-98": ("gates/lib/bashpolicy.py", '"+O", "--rcfile", "--init-file"))', '"+O", "--rcfilx", "--init-file"))'),
     "R41-99": ("gates/lib/bashpolicy.py", '"--rcfile", "--init-file"))', '"--rcfile", "--init-filx"))'),
     # K (R41-94 to R41-99) tests.test_bashpolicy.R41NestedOperandTest (test_N11_shell_reading_stdin: the value-option loop)
-    # --- D10: _stdin_shell
-    "R41-100": ("gates/lib/bashpolicy.py", "    lead = True   # still before the program word\n", "    lead = False   # still before the program word\n"),
-    "R41-101": ("gates/lib/bashpolicy.py", "    shell = operand = forced = skip = after_option = False\n    for word in words + (\";\",):\n        if word in _COMMAND_ENDS:\n            if shell", "    shell = True\n    operand = forced = skip = after_option = False\n    for word in words + (\";\",):\n        if word in _COMMAND_ENDS:\n            if shell"),
-    "R41-102": ("gates/lib/bashpolicy.py", "    shell = operand = forced = skip = after_option = False\n    for word in words + (\";\",):\n        if word in _COMMAND_ENDS:\n            if shell", "    operand = True\n    shell = forced = skip = after_option = False\n    for word in words + (\";\",):\n        if word in _COMMAND_ENDS:\n            if shell"),
-    "R41-103": ("gates/lib/bashpolicy.py", "    shell = operand = forced = skip = after_option = False\n    for word in words + (\";\",):\n        if word in _COMMAND_ENDS:\n            if shell", "    forced = True\n    shell = operand = skip = after_option = False\n    for word in words + (\";\",):\n        if word in _COMMAND_ENDS:\n            if shell"),
-    "R41-104": ("gates/lib/bashpolicy.py", "    shell = operand = forced = skip = after_option = False\n    for word in words + (\";\",):\n        if word in _COMMAND_ENDS:\n            if shell", "    skip = True\n    shell = operand = forced = after_option = False\n    for word in words + (\";\",):\n        if word in _COMMAND_ENDS:\n            if shell"),
-    "R41-105": ("gates/lib/bashpolicy.py", "    shell = operand = forced = skip = after_option = False\n    for word in words + (\";\",):\n        if word in _COMMAND_ENDS:\n            if shell", "    after_option = True\n    shell = operand = forced = skip = False\n    for word in words + (\";\",):\n        if word in _COMMAND_ENDS:\n            if shell"),
-    "R41-106": ("gates/lib/bashpolicy.py", "            if shell and (forced or not operand):\n", "            if shell or (forced or not operand):\n"),
-    "R41-107": ("gates/lib/bashpolicy.py", "            if shell and (forced or not operand):\n", "            if shell and (forced and not operand):\n"),
-    "R41-108": ("gates/lib/bashpolicy.py", "            if shell and (forced or not operand):\n", "            if shell and (forced or operand):\n"),
-    "R41-109": ("gates/lib/bashpolicy.py", "            if shell and (forced or not operand):\n", "            if shell and (not operand):\n"),
-    "R41-110": ("gates/lib/bashpolicy.py", "            if shell and (forced or not operand):\n                return True\n", "            if shell and (forced or not operand):\n                return False\n"),
-    "R41-111": ("gates/lib/bashpolicy.py", "            lead = True\n            shell = operand", "            lead = False\n            shell = operand"),
-    "R41-112": ("gates/lib/bashpolicy.py", "            shell = operand = forced = skip = after_option = False\n        elif skip:", "            operand = forced = skip = after_option = False\n        elif skip:"),
-    "R41-113": ("gates/lib/bashpolicy.py", "            shell = operand = forced = skip = after_option = False\n        elif skip:", "            shell = forced = skip = after_option = False\n        elif skip:"),
-    "R41-114": ("gates/lib/bashpolicy.py", "            shell = operand = forced = skip = after_option = False\n        elif skip:", "            shell = operand = skip = after_option = False\n        elif skip:"),
-    "R41-115": ("gates/lib/bashpolicy.py", "            shell = operand = forced = skip = after_option = False\n        elif skip:", "            shell = operand = forced = after_option = False\n        elif skip:"),
-    "R41-116": ("gates/lib/bashpolicy.py", "            shell = operand = forced = skip = after_option = False\n        elif skip:", "            shell = operand = forced = skip = False\n        elif skip:"),
-    "R41-117": ("gates/lib/bashpolicy.py", "        elif skip:\n            skip = False\n", "        elif skip:\n            skip = True\n"),
-    "R41-118": ("gates/lib/bashpolicy.py", "        elif word in _REDIRECTS:\n", "        elif word not in _REDIRECTS:\n"),
-    "R41-119": ("gates/lib/bashpolicy.py", "        elif word in _REDIRECTS:\n            skip = True\n", "        elif word in _REDIRECTS:\n            skip = False\n"),
-    "R41-120": ("gates/lib/bashpolicy.py", "        elif lead:\n            if not (", "        elif not lead:\n            if not ("),
-    "R41-121": ("gates/lib/bashpolicy.py", "            if not (word in _WRAPPERS or", "            if (word in _WRAPPERS or"),
-    "R41-122": ("gates/lib/bashpolicy.py", "            if not (word in _WRAPPERS or", "            if not (word not in _WRAPPERS or"),
-    "R41-123": ("gates/lib/bashpolicy.py", ' or "=" in word or word[:1] == "-" or after_option):', ' or "x" in word or word[:1] == "-" or after_option):'),
-    "R41-124": ("gates/lib/bashpolicy.py", ' or "=" in word or word[:1] == "-" or after_option):', ' or word[:1] == "-" or after_option):'),
-    "R41-125": ("gates/lib/bashpolicy.py", ' or "=" in word or word[:1] == "-" or after_option):', ' or "=" in word or word[:1] != "-" or after_option):'),
-    "R41-126": ("gates/lib/bashpolicy.py", ' or "=" in word or word[:1] == "-" or after_option):', ' or "=" in word or after_option):'),
-    "R41-127": ("gates/lib/bashpolicy.py", ' or "=" in word or word[:1] == "-" or after_option):', ' or "=" in word or word[:1] == "-"):'),
-    "R41-128": ("gates/lib/bashpolicy.py", "                shell = _basename(word) in _SHELLS or word in _SHELL_VARIABLES\n", "                shell = word in _SHELLS or word in _SHELL_VARIABLES\n"),
-    "R41-129": ("gates/lib/bashpolicy.py", "                shell = _basename(word) in _SHELLS or word in _SHELL_VARIABLES\n", "                shell = _basename(word) not in _SHELLS or word in _SHELL_VARIABLES\n"),
-    "R41-130": ("gates/lib/bashpolicy.py", "                shell = _basename(word) in _SHELLS or word in _SHELL_VARIABLES\n", "                shell = _basename(word) in _SHELLS and word in _SHELL_VARIABLES\n"),
-    "R41-131": ("gates/lib/bashpolicy.py", "                shell = _basename(word) in _SHELLS or word in _SHELL_VARIABLES\n", "                shell = _basename(word) in _SHELLS or word not in _SHELL_VARIABLES\n"),
-    # R41-131 re-pointed: `word[:1] == "$"` became `word in _SHELL_VARIABLES` (a `$x` argument is no shell; G1 cells)
+    # --- D10: _stdin_shell. D11 rewrote its body (a shell word at any position; `_after_shell`): ids R41-100 to R41-142 and
+    #     R41-163 to R41-165 name lines that are gone and are removed, one line of reason each; the new lines are R6-1 to R6-58.
+    # R41-100 removed (D11): `lead` is gone (a shell word is found at any position)
+    # R41-101 removed (D11): `shell = True` start state is gone with `shell`
+    # R41-102 removed (D11): the start state of `operand` is now the state tuple of R6-34, R6-53 to R6-56
+    # R41-103 removed (D11): the start state of `forced` is now the state tuple (R6-55)
+    # R41-104 removed (D11): the start state of `skip` is now the state tuple (R6-53)
+    # R41-105 removed (D11): `after_option` is gone (the word after an option is no program word: no program word is sought)
+    # R41-106 removed (D11): `shell and (...)` is now `any(forced or not operand ...)` (R6-37, R6-38)
+    # R41-107 removed (D11): `shell and (forced and ...)` is now R6-38
+    # R41-108 removed (D11): `shell and (forced or operand)` is now R6-39
+    # R41-109 removed (D11): `shell and (not operand)` is now R6-40
+    # R41-110 removed (D11): the `return True` of the old test is now R6-43
+    # R41-111 removed (D11): `lead = True` at a command end is gone
+    # R41-112 removed (D11): the reset `shell = ...` at a command end is now `states = set()` (R6-44, R6-45)
+    # R41-113 removed (D11): the reset of `operand` at a command end is now `states = set()` (R6-44, R6-45)
+    # R41-114 removed (D11): the reset of `forced` at a command end is now `states = set()` (R6-44, R6-45)
+    # R41-115 removed (D11): the reset of `skip` at a command end is now `states = set()` (R6-44, R6-45)
+    # R41-116 removed (D11): the reset of `after_option` at a command end is gone with `after_option`
+    # R41-117 removed (D11): `elif skip: skip = False` is now the first branch of `_after_shell` (R6-1 to R6-6)
+    # R41-118 removed (D11): `elif word in _REDIRECTS` is now `if word in _REDIRECTS` of `_after_shell` (R6-7)
+    # R41-119 removed (D11): `skip = True` after a redirection is now the return of R6-8
+    # R41-120 removed (D11): `elif lead:` is gone
+    # R41-121 removed (D11): `word in _WRAPPERS` is gone (D11 drops the wrapper list)
+    # R41-122 removed (D11): `word in _WRAPPERS` is gone (D11 drops the wrapper list)
+    # R41-123 removed (D11): the `"=" in word` skip of an assignment prefix is now the assignment rule of `_shell_word` (R6-62 to R6-68)
+    # R41-124 removed (D11): same skip, now R6-62 to R6-68
+    # R41-125 removed (D11): the `word[:1] == "-"` skip of a prefix option is gone
+    # R41-126 removed (D11): the `word[:1] == "-"` skip of a prefix option is gone
+    # R41-127 removed (D11): the `after_option` skip is gone
+    # R41-128 removed (D11): `shell = _basename(word) in _SHELLS ...` is now the return of `_shell_word` (R6-69)
+    # R41-129 removed (D11): same line, now R6-70
+    # R41-130 removed (D11): same line, now R6-71
+    # R41-131 removed (D11): same line, now R6-72
+    # R41-131 had been re-pointed: `word[:1] == "$"` became `word in _SHELL_VARIABLES` (a `$x` argument is no shell; G1 cells)
     "R41-161": ("gates/lib/bashpolicy.py", '_SHELL_VARIABLES = ("$SHELL", "${SHELL}")', '_SHELL_VARIABLES = ("$SHELX", "${SHELL}")'),
     "R41-162": ("gates/lib/bashpolicy.py", '_SHELL_VARIABLES = ("$SHELL", "${SHELL}")', '_SHELL_VARIABLES = ("$SHELL", "${SHELX}")'),
-    "R41-163": ("gates/lib/bashpolicy.py", '            operand = operand or ("c" in word and word[:2] != "--")\n', '            operand = operand or ("c" in word or word[:2] != "--")\n'),
-    "R41-164": ("gates/lib/bashpolicy.py", '            operand = operand or ("c" in word and word[:2] != "--")\n', '            operand = operand or ("c" in word and word[:2] == "--")\n'),
-    "R41-165": ("gates/lib/bashpolicy.py", '            operand = operand or ("c" in word and word[:2] != "--")\n', '            operand = operand or ("c" in word)\n'),
-    # K (R41-161 to R41-165) tests.test_bashpolicy.R41NestedOperandTest (test_N11_shell_reading_stdin, test_D10_state_resets:
-    #     "$SHELL", ${SHELL}, --rcfile, --norc, sh -c)
-    "R41-132": ("gates/lib/bashpolicy.py", "                lead = False\n            after_option", "                lead = True\n            after_option"),
-    "R41-133": ("gates/lib/bashpolicy.py", '            after_option = word[:1] == "-"\n', '            after_option = word[:1] != "-"\n'),
-    "R41-134": ("gates/lib/bashpolicy.py", '        elif word[:1] in ("-", "+"):\n', '        elif word[:1] in ("x", "+"):\n'),
-    "R41-135": ("gates/lib/bashpolicy.py", '        elif word[:1] in ("-", "+"):\n', '        elif word[:1] in ("-", "x"):\n'),
-    "R41-136": ("gates/lib/bashpolicy.py", '            operand = operand or ("c" in word and', '            operand = operand or ("x" in word and'),
-    "R41-137": ("gates/lib/bashpolicy.py", '            operand = operand or ("c" in word and', '            operand = ("c" in word and'),
-    "R41-138": ("gates/lib/bashpolicy.py", '            forced = forced or "s" in word\n', '            forced = forced or "x" in word\n'),
-    "R41-139": ("gates/lib/bashpolicy.py", '            forced = forced or "s" in word\n', '            forced = "s" in word\n'),
-    "R41-140": ("gates/lib/bashpolicy.py", "            skip = word in _SHELL_VALUE_OPTIONS\n", "            skip = word not in _SHELL_VALUE_OPTIONS\n"),
-    "R41-141": ("gates/lib/bashpolicy.py", "        else:\n            operand = True\n    return False\n", "        else:\n            operand = False\n    return False\n"),
-    "R41-142": ("gates/lib/bashpolicy.py", "            operand = True\n    return False\n", "            operand = True\n    return True\n"),
-    # K (R41-100 to R41-142) tests.test_bashpolicy.R41NestedOperandTest (test_N11_shell_reading_stdin, test_D10_state_resets)
+    # K (R41-161, R41-162) tests.test_bashpolicy.R41NestedOperandTest (test_N11_shell_reading_stdin, test_D10_state_resets:
+    #     "$SHELL", ${SHELL})
+    # R41-163 removed (D11): the `operand = operand or (...)` line is now the option return of `_after_shell` (R6-18 to R6-25)
+    # R41-164 removed (D11): same line, now R6-23
+    # R41-165 removed (D11): same line, now R6-21 to R6-25
+    # R41-132 removed (D11): `lead = False` after the program word is gone
+    # R41-133 removed (D11): `after_option = word[:1] == "-"` is gone
+    # R41-134 removed (D11): `elif word[:1] in ("-", "+")` is now `if word[:1] in ("-", "+")` of `_after_shell` (R6-13, R6-15, R6-16)
+    # R41-135 removed (D11): same line, now R6-14
+    # R41-136 removed (D11): the `"c" in word` operand is now R6-20 (and R6-21)
+    # R41-137 removed (D11): the `operand = (...)` drop of `operand or` is now R6-19
+    # R41-138 removed (D11): the `"s" in word` operand is now R6-27
+    # R41-139 removed (D11): the `forced = ...` drop of `forced or` is now R6-29
+    # R41-140 removed (D11): `skip = word in _SHELL_VALUE_OPTIONS` is now the first value of the option return (R6-17)
+    # R41-141 removed (D11): `else: operand = True` is now the last return of `_after_shell` (R6-30 to R6-33)
+    # R41-142 removed (D11): the final `return False` is now R6-57
     # --- D9: _ansi_escape
     "R41-143": ("gates/lib/bashpolicy.py", "    at = text.find(\"$'\")\n", "    at = text.find(\"$x\")\n"),
     "R41-144": ("gates/lib/bashpolicy.py", "    return at >= 0 and text.find(\"\\\\\", at) >= 0\n", "    return at > 0 and text.find(\"\\\\\", at) >= 0\n"),
@@ -295,36 +292,19 @@ KILL = {
     "R41-64": ("tests.test_bashpolicy",), "R41-65": ("tests.test_bashpolicy",), "R41-66": ("tests.test_bashpolicy",),
     "R41-67": ("tests.test_bashpolicy",), "R41-68": ("tests.test_bashpolicy",), "R41-69": ("tests.test_bashpolicy",),
     "R41-70": ("tests.test_bashpolicy",), "R41-71": ("tests.test_bashpolicy",), "R41-72": ("tests.test_bashpolicy",),
-    "R41-73": ("tests.test_bashpolicy",), "R41-74": ("tests.test_bashpolicy",), "R41-75": ("tests.test_bashpolicy",),
-    "R41-76": ("tests.test_bashpolicy",), "R41-77": ("tests.test_bashpolicy",), "R41-78": ("tests.test_bashpolicy",),
-    "R41-79": ("tests.test_bashpolicy",), "R41-80": ("tests.test_bashpolicy",), "R41-81": ("tests.test_bashpolicy",),
+    "R41-73": ("tests.test_bashpolicy",), "R41-74": ("tests.test_bashpolicy",),
     "R41-82": ("tests.test_bashpolicy",), "R41-83": ("tests.test_bashpolicy",), "R41-84": ("tests.test_bashpolicy",),
     "R41-85": ("tests.test_bashpolicy",), "R41-86": ("tests.test_bashpolicy",), "R41-87": ("tests.test_bashpolicy",),
     "R41-88": ("tests.test_bashpolicy",), "R41-89": ("tests.test_bashpolicy",), "R41-90": ("tests.test_bashpolicy",),
     "R41-91": ("tests.test_bashpolicy",), "R41-92": ("tests.test_bashpolicy",), "R41-93": ("tests.test_bashpolicy",),
     "R41-94": ("tests.test_bashpolicy",), "R41-95": ("tests.test_bashpolicy",), "R41-96": ("tests.test_bashpolicy",),
     "R41-97": ("tests.test_bashpolicy",), "R41-98": ("tests.test_bashpolicy",), "R41-99": ("tests.test_bashpolicy",),
-    "R41-100": ("tests.test_bashpolicy",), "R41-101": ("tests.test_bashpolicy",), "R41-102": ("tests.test_bashpolicy",),
-    "R41-103": ("tests.test_bashpolicy",), "R41-104": ("tests.test_bashpolicy",), "R41-105": ("tests.test_bashpolicy",),
-    "R41-106": ("tests.test_bashpolicy",), "R41-107": ("tests.test_bashpolicy",), "R41-108": ("tests.test_bashpolicy",),
-    "R41-109": ("tests.test_bashpolicy",), "R41-110": ("tests.test_bashpolicy",), "R41-111": ("tests.test_bashpolicy",),
-    "R41-112": ("tests.test_bashpolicy",), "R41-113": ("tests.test_bashpolicy",), "R41-114": ("tests.test_bashpolicy",),
-    "R41-115": ("tests.test_bashpolicy",), "R41-116": ("tests.test_bashpolicy",), "R41-117": ("tests.test_bashpolicy",),
-    "R41-118": ("tests.test_bashpolicy",), "R41-119": ("tests.test_bashpolicy",), "R41-120": ("tests.test_bashpolicy",),
-    "R41-121": ("tests.test_bashpolicy",), "R41-122": ("tests.test_bashpolicy",), "R41-123": ("tests.test_bashpolicy",),
-    "R41-124": ("tests.test_bashpolicy",), "R41-125": ("tests.test_bashpolicy",), "R41-126": ("tests.test_bashpolicy",),
-    "R41-127": ("tests.test_bashpolicy",), "R41-128": ("tests.test_bashpolicy",), "R41-129": ("tests.test_bashpolicy",),
-    "R41-130": ("tests.test_bashpolicy",), "R41-131": ("tests.test_bashpolicy",), "R41-132": ("tests.test_bashpolicy",),
-    "R41-133": ("tests.test_bashpolicy",), "R41-134": ("tests.test_bashpolicy",), "R41-135": ("tests.test_bashpolicy",),
-    "R41-136": ("tests.test_bashpolicy",), "R41-137": ("tests.test_bashpolicy",), "R41-138": ("tests.test_bashpolicy",),
-    "R41-139": ("tests.test_bashpolicy",), "R41-140": ("tests.test_bashpolicy",), "R41-141": ("tests.test_bashpolicy",),
-    "R41-142": ("tests.test_bashpolicy",), "R41-143": ("tests.test_bashpolicy",), "R41-144": ("tests.test_bashpolicy",),
+    "R41-143": ("tests.test_bashpolicy",), "R41-144": ("tests.test_bashpolicy",),
     "R41-145": ("tests.test_bashpolicy",), "R41-146": ("tests.test_bashpolicy",), "R41-147": ("tests.test_bashpolicy",),
     "R41-148": ("tests.test_bashpolicy",), "R41-149": ("tests.test_bashpolicy",), "R41-150": ("tests.test_bashpolicy",),
     "R41-151": ("tests.test_bashpolicy",), "R41-152": ("tests.test_bashpolicy",), "R41-153": ("tests.test_bashpolicy",),
     "R41-154": ("tests.test_bashpolicy",), "R41-155": ("tests.test_bashpolicy",), "R41-156": ("tests.test_bashpolicy",),
     "R41-157": ("tests.test_bashpolicy",), "R41-158": ("tests.test_bashpolicy",), "R41-159": ("tests.test_bashpolicy",),
     "R41-160": ("tests.test_bashpolicy",), "R41-161": ("tests.test_bashpolicy",), "R41-162": ("tests.test_bashpolicy",),
-    "R41-163": ("tests.test_bashpolicy",), "R41-164": ("tests.test_bashpolicy",), "R41-165": ("tests.test_bashpolicy",),
-    "R41-166": ("tests.test_bashpolicy",), "R41-167": ("tests.test_bashpolicy",), "R41-168": ("tests.test_bashpolicy",),
+    "R41-168": ("tests.test_bashpolicy",),
 }
