@@ -1757,3 +1757,5 @@ DENIAL 3 (runtime 3 fix implementer, runtime/3a2-fix-r5-impl.md:43, [Destructive
 - 2026-11-30 Final review #71 (final-STATUSrefresh-review.md) DONE_WITH_FINDINGS, three LOWs in docs/status.md, each a false sentence: F1 owner-allowed items are #67-#70 not #66-#70; F2 the unmerged-branch list omits block/docs-resume; F3 #67 was its own task, not a fix round. Pins exact; 269 OK on both; checks 0. Decision (mine): fix now rather than ship (false statements on a public status page; three exact edits, about 20k tokens), resumed the implementer; I check the fix diff against the three edits before the merge.
 
 - 2026-11-30 #71 fix: deb72e3408188ca3481436f833c86d1a3669870a (docs/status.md only, 4+/3-). I read the diff: exactly F1 (#67 to #70, #66 named as the controller's flake fix), F2 (block/docs-resume listed), F3 ("the task found"); nothing else changed. 269 OK on both; run_all 44 PASS; checks 0. Slip: two $(grep -c) in an echo. Waiting on CI at deb72e3.
+
+- 2026-11-30 Main push CI 46317347058 on 23e4b21 (#69): success. Main push CI 46318328619 on 288019f (#70): success.
