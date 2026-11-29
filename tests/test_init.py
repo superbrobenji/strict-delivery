@@ -4797,8 +4797,10 @@ class TestFix2b(Mig):
                 with self.subTest(key=key, value=value):
                     if insensitive:  # the state directory is the existing file: _dir_plan's line, and nothing else
                         one = "%s: exists and is not a directory" % upper
-                    else:  # a new directory: the context file lies inside it
+                    elif value == upper:  # a new directory the context file equals under H-1's map: it lies inside it
                         one = INSIDE % (MATRIX_DEFAULT_CTX, value)
+                    else:  # a new directory below the context file: the file is its ancestor (``test_state_dir_below_ctx``)
+                        one = SAME % MATRIX_DEFAULT_CTX
                     self.faults([one], **{key: value})
 
     def test_r2b1_upper_case_hook_path_with_installed_hooks(self):  # an installed hook as a state value, upper case
@@ -4806,9 +4808,18 @@ class TestFix2b(Mig):
         with mock.patch.object(plugin, "framework_dir", return_value=fw), \
                 mock.patch.object(init.gitinfo, "head_sha", side_effect=init.GitNotFound("no git")):
             self.assertEqual(self.mc("apply")[0], 0)  # the hooks now exist
-        upper = ".GIT/HOOKS/PRE-COMMIT"
-        insensitive = os.path.exists(os.path.join(self.root, upper))
-        self.faults([("%s: exists and is not a directory" if insensitive else SAME) % upper], claims=upper)
+        for name in ("PRE-COMMIT", "PRE-PUSH"):  # H-1: equal or nested under the map is refused, installed or not
+            upper = ".GIT/HOOKS/" + name
+            insensitive = os.path.exists(os.path.join(self.root, upper))  # the file system's own rule decides the text
+            for value in (upper, upper + "/X"):
+                with self.subTest(value=value):
+                    if insensitive:  # the state directory is the installed hook: _dir_plan's line, and nothing else
+                        one = "%s: exists and is not a directory" % upper
+                    elif value == upper:
+                        one = SAME % value
+                    else:  # a new directory below the hook file
+                        one = PARENT % (value, ".git/hooks/" + name.lower())
+                    self.faults([one], claims=value)
 
     # --- R2B-2: the ``--json`` shape of ``init.config`` (plan and apply reach it; ``questions`` does not) ---------------
     def test_json_failure_config_plan_apply(self):  # init.config; kills the ``ns.json`` argument of ``_fail`` for this id

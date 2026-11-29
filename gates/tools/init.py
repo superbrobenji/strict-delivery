@@ -622,7 +622,7 @@ def _build(root: str, answers: dict) -> tuple:
             if extra.hook_names:  # H5: every hook init plans or keeps is a planned file (ninr; jmqe: installed too)
                 conflicts.extend(_hook_overlap(root, extra.context_path, extra.hooks_dir, extra.hook_names))
                 hooks_rel = os.path.relpath(extra.hooks_dir, root)
-                conflicts.extend(_state_overlap(paths, [hooks_rel + "/" + n for n in extra.hooks], conflicts))
+                conflicts.extend(_state_overlap(paths, [hooks_rel + "/" + n for n in extra.hook_names], conflicts))
         for key in ("index", "receipts"):  # U-1: the two keys that only feed .gitignore are compared like the context
             value = cfg["paths"][key]
             conflicts.extend(_context_overlap(value, paths, planned_files + ([] if overlap else [extra.context_path]),
