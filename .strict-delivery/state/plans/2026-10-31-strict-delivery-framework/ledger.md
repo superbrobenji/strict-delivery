@@ -1759,3 +1759,5 @@ DENIAL 3 (runtime 3 fix implementer, runtime/3a2-fix-r5-impl.md:43, [Destructive
 - 2026-11-30 #71 fix: deb72e3408188ca3481436f833c86d1a3669870a (docs/status.md only, 4+/3-). I read the diff: exactly F1 (#67 to #70, #66 named as the controller's flake fix), F2 (block/docs-resume listed), F3 ("the task found"); nothing else changed. 269 OK on both; run_all 44 PASS; checks 0. Slip: two $(grep -c) in an echo. Waiting on CI at deb72e3.
 
 - 2026-11-30 Main push CI 46317347058 on 23e4b21 (#69): success. Main push CI 46318328619 on 288019f (#70): success.
+
+- 2026-11-30 Merged #71 (STATUSrefresh): CI on deb72e3408188ca3481436f833c86d1a3669870a: strict-delivery 46319152103 success 34/34, strict-delivery-docs 46319152165 success; review F1-F3 fixed (diff checked by me); head descends from main 288019f; five checks 0 and run_all 0 at the head; gh pr ready 71; gh pr merge 71 --merge --match-head-commit deb72e3. Main 94fe5e30ef41174cb88a140b982506e87db94b1e, second parent = head, tree equal. Main push CI wait running. Nothing else in flight; queue empty until the owner allows more or the weekly reset.
