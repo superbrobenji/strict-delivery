@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261129-zkxa
+status: open
+source: relguard review 3 (residual/relguard-review-3.md) F-7
+severity: LOW
+class: "refusal type-name texts of load for objects whose __class__ claims another type: gates/lib/context.py:225 (cfg, spot M6 survives), :228 (cfg.paths); rel :234-235 already pinned"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: relguard
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 632beb7626a77cebc063c35e11f3edef196402e1
+    by: residual-controller-11
+review_round: 3
+caused_by_change: false
+dimension: refusal type-name texts of load for objects whose __class__ claims another type
