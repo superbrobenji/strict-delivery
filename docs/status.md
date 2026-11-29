@@ -32,7 +32,7 @@ enabled in this repository once its Bash hook lands (see "Where v0.1 stands").
   - a pull request that changes only documentation runs only a docs workflow (`docs.yml`: the gates and the test suite on ubuntu with Python 3.13), and the main workflow (the shards and the mutation jobs) does not start, chosen by path filters; the gates jobs of the main workflow now run on ubuntu, so they no longer wait for a macOS slot (#64);
   - on pull requests, a failing test shard now cancels the other shards of that run (fail-fast, #69); the gates job is unchanged, and pushes to `main` keep running every cell to the end.
 - Documentation: the README is a front page, with the status, architecture and roadmap pages split out of it, and first drafts of `CONTRIBUTING.md` and `SECURITY.md` (#65); a test that checks every relative link and heading anchor in those six documents (#65), made to refuse symlinked paths and headings with characters outside a stated set (#68), and to check every path component, with identical messages on Python 3.9 and 3.13 (#70)
-- Flaky test checks: on 2026-11-29 a test on `main` failed once on a random decision id that happened to contain `q3` (see "Main CI flake" below); #66 fixed that class of checks (four bare short-id absence checks moved to one helper, with a test that forces the colliding id), and #67 hardened two similar checks in `tests/test_context_lib.py` (a review had named them as a possible flake; the fix round found they could not collide, and hardened them anyway)
+- Flaky test checks: on 2026-11-29 a test on `main` failed once on a random decision id that happened to contain `q3` (see "Main CI flake" below); #66 fixed that class of checks (four bare short-id absence checks moved to one helper, with a test that forces the colliding id), and #67 hardened two similar checks in `tests/test_context_lib.py` (a review had named them as a possible flake; the task found they could not collide, and hardened them anyway)
 
 Merged pull requests: #1-#52, #54-#56 and #61-#70.
 
@@ -44,7 +44,7 @@ On 2026-11-29 the CI run on `main` for the merge of #64 failed in one test, `tes
 
 ### Repository branches
 
-On 2026-11-29 the repository had 152 remote branches. The owner asked for merged branches to be deleted and for GitHub to delete a pull request's branch when it merges: 120 remote branches already merged into `main` were deleted, and delete-on-merge was turned on. 32 remote branches were left (`main`, 31 unmerged: open pull requests, paused stream work and three old branches to review at the open-source setup). Local branches and worktrees were not touched. A branch whose pull request has merged is never pushed to again; work continues on a new branch from `main`.
+On 2026-11-29 the repository had 152 remote branches. The owner asked for merged branches to be deleted and for GitHub to delete a pull request's branch when it merges: 120 remote branches already merged into `main` were deleted, and delete-on-merge was turned on. 32 remote branches were left (`main`, 31 unmerged: open pull requests, `block/docs-resume`, paused stream work and three old branches to review at the open-source setup). Local branches and worktrees were not touched. A branch whose pull request has merged is never pushed to again; work continues on a new branch from `main`.
 
 ## Where v0.1 stands
 
@@ -77,7 +77,8 @@ by the order recorded in the ledger on 2026-11-29: CImut first (the planted-bug 
 the streams one at a time (hooks #58, then residual, then config #59), not in parallel.
 
 On 2026-11-29 the owner allowed a few more small tasks on the last few percent of the weekly
-limit; they are #66 to #70 and this status refresh, all in the ci and docs streams. The pull
+limit; they are #67 to #70 and this status refresh, all in the ci and docs streams (#66 fixed the
+main CI flake and was dispatched by the controller). The pull
 requests of the other streams (#57 to #60) are still open.
 
 ### Planted bugs: fewer, and cheaper to run
