@@ -4360,7 +4360,7 @@ class MemberOracleTest(Base):
         for key, label in LISTED_TESTS.items():
             with self.subTest(key):
                 self.assertRegex(label, r"^(M\d+|N-(env|own-mtime|plain-dir|tree-without-git|exists|state-file"
-                                        r"|writes-index))$")
+                                        r"|writes-index|call-form|reads-mtime))$")
         self.assertEqual(sorted({int(v[1:]) for v in LISTED_TESTS.values() if v.startswith("M")}), list(range(1, 29)))
 
     def test_oracle_closure_has_teeth_for_every_branch(self):
@@ -4534,7 +4534,9 @@ def unlisted_oracle_tests(tests_dir):
 # N-state-file: compares the bytes, mtime and directory listing of a hook state file in the test's data directory (its
 # snap() never reads ``.git``), so a probe's rewrite of the repository's index cannot change what it compares;
 # N-writes-index: sets ``GIT_OPTIONAL_LOCKS=1`` (test_githooks ``fsmon_prime``) so that a setup ``git status`` writes
-# ``.git/index`` on purpose, and compares no index bytes or mtimes across a probe.
+# ``.git/index`` on purpose, and compares no index bytes or mtimes across a probe;
+# N-call-form: pins the arguments of a call (for example its ``extra_env``) and compares no bytes or mtimes;
+# N-reads-mtime: compares the mtime of a work-tree file it did not set, never of a path under ``.git``.
 LISTED_TESTS = {
     "test_gate_index.py::Writes.test_gate_writes_nothing": "M1",
     "test_hook_entry.py::PostReadTest.test_post_read_writes_nothing": "M2",
@@ -4565,7 +4567,7 @@ LISTED_TESTS = {
     "test_context_cli.py::Process.test_cli_leaves_index_alone": "M23",
     "test_claims_lib.py::StagedBlobIdTests.test_racy_entry_is_rehashed": "N-own-mtime",
     "test_claims_lib.py::StagedBlobIdTests.test_repository_without_index_file": "N-exists",
-    "test_claims_cli.py::VerifyTests.test_verify_idempotent": "N-own-mtime",
+    "test_claims_cli.py::VerifyTests.test_verify_idempotent": "N-reads-mtime",
     "test_claims_cli.py::AddFlagTests.test_add_without_contradiction_writes_nothing": "N-tree-without-git",
     "test_decisions_cli.py::Batch.test_batch_writes_nothing": "N-tree-without-git",
     "test_decisions_cli.py::Overrides.test_ask_fixed_override_writes_nothing": "N-tree-without-git",
@@ -4626,8 +4628,8 @@ LISTED_TESTS = {
     # of a work-tree file (config.yml), no .git; test_apply_status_call_form pins the call form (GIT_OPTIONAL_LOCKS in
     # extra_env), no bytes or mtimes
     "test_init.py::TestPieces.test_hooks_idempotent_mtime": "M24",
-    "test_init.py::TestPlanApplyRows.test_apply_after_partial_run_completes": "N-own-mtime",
-    "test_init.py::TestPlanApplyRows.test_apply_status_call_form": "N-env",
+    "test_init.py::TestPlanApplyRows.test_apply_after_partial_run_completes": "N-reads-mtime",
+    "test_init.py::TestPlanApplyRows.test_apply_status_call_form": "N-call-form",
     "test_init.py::TestStep1.test_conflict_writes_nothing": "M27",
     "test_init.py::TestStep1.test_plan_writes_nothing": "M27",
     "test_init.py::TestStep1.test_questions_writes_nothing_and_json": "M27",
