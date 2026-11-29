@@ -201,8 +201,11 @@ def _is_checkout(path: str, bb: str, common: str) -> bool:
     came from; both compared as the same directory, ``_same_dir``) and ``HEAD`` is ``refs/heads/<bb>``. A directory whose ``.git``
     is gone, a git file naming a missing, foreign or other worktree's directory, a ``.git`` that is a directory of another
     repository or a FIFO, all fail: git then finds nothing, another repository, or a repository above the path
-    (F-20261126-hmyt). A directory that changes between the calls (git then exits 128 in it) is skipped too
-    (F-20261128-5vz9). Read-only plumbing only (``rev-parse``, ``symbolic-ref``): no hook, fsmonitor or configured program
+    (F-20261126-hmyt). Exit 128 from ``symbolic-ref`` means git cannot examine the entry there (for example it was renamed
+    away, lost its ``.git`` or became a file since the calls above, or its ref store is broken): the entry is skipped like a
+    prunable one (F-20261128-5vz9). A change between the calls after which git still answers (a ``.git`` re-pointed to
+    another repository's checkout on ``bb``, or a ``.git`` removed while an outer repository on ``bb`` lies above the path)
+    is not detected (F-20261129-j4km). Read-only plumbing only (``rev-parse``, ``symbolic-ref``): no hook, fsmonitor or configured program
     runs. Needs git 2.31 (``--path-format``): an older git exits 129, a GateError."""
     top = _own_path(path, "--show-toplevel")
     if top is None or not _same_dir(top, path):
@@ -210,7 +213,7 @@ def _is_checkout(path: str, bb: str, common: str) -> bool:
     own = _own_path(path, "--git-common-dir")
     if own is None or not _same_dir(own, common):
         return False
-    # exit 1: HEAD is detached; exit 128: the directory is no longer a repository (it changed since the calls above): skipped
+    # exit 1: HEAD is detached; exit 128: git cannot examine the entry here (see the docstring): skipped like a prunable one
     p = gitinfo._run(path, "symbolic-ref", ["symbolic-ref", "-q", "HEAD"], ok=(0, 1, 128))
     return p.returncode == 0 and gitinfo._text(p.stdout, "symbolic-ref").rstrip("\n") == _HEADS + bb
 
