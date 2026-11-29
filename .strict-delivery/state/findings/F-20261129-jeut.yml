@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261129-jeut
-status: open
+status: fixed-unpinned
 source: relguard final review (residual/relguard-final-review.md) F-1
 severity: LOW
 class: "kc84 forms' fixture controls read through check=False: tests/test_gate_evidence.py:1640 (vacuous: flag-less rev-parse prints the name with rc 128)"
@@ -13,11 +13,22 @@ owner:
   task: relguard
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 986b313e8566de75e755a27932742f43a0a4d5df
+  - 986b313e8566de75e755a27932742f43a0a4d5df:tests/test_gate_evidence.py
 history:
   - status: open
     sha: ac33e520c1ebb873acf06a4cce93de761b13b1c2
     by: residual-controller-10
+  - status: planned
+    sha: 2a0e302d27d80b8dfbb6173e00698fa683743170
+    by: implementer
+  - status: in-progress
+    sha: 2a0e302d27d80b8dfbb6173e00698fa683743170
+    by: implementer
+  - status: fixed-unpinned
+    sha: 2a0e302d27d80b8dfbb6173e00698fa683743170
+    by: implementer
 review_round: 2
 caused_by_change: true
 dimension: kc84 fixture controls
