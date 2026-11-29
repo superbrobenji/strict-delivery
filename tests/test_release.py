@@ -328,11 +328,16 @@ class VersionRows(ReleaseCase):
                 self.assertEqual((code, err), (0, ""))
                 self.assertTrue(all(site_version(repo, s) == version for s in release.RELEASE_SITES))
 
-    def test_bad_version_refused(self):  # A3
-        for bad in ("0.1", "0.1.0.1", "v0.1.0", "01.0.0", "0.01.0", "0.1.00", "0.1.0-rc1", "", "1.0", "1", "0.1.0\n",
-                    " 0.1.0", "0.1.0 ", "0..0", "a.b.c", "0.1.0+build", "00.0.1"):
+    def test_bad_version_refused(self):  # A3, R3-F1 (F-20261129-b7rp): the whole line of each member, typed by hand
+        # (argument, its ASCII repr as printed): the line is `release: the version <repr> is not of the form ... zeros)`
+        tail = " is not of the form MAJOR.MINOR.PATCH (decimal digits, no leading zeros)"
+        for bad, shown in (("0.1", "'0.1'"), ("0.1.0.1", "'0.1.0.1'"), ("v0.1.0", "'v0.1.0'"), ("01.0.0", "'01.0.0'"),
+                           ("0.01.0", "'0.01.0'"), ("0.1.00", "'0.1.00'"), ("0.1.0-rc1", "'0.1.0-rc1'"), ("", "''"),
+                           ("1.0", "'1.0'"), ("1", "'1'"), ("0.1.0\n", "'0.1.0\\n'"), (" 0.1.0", "' 0.1.0'"),
+                           ("0.1.0 ", "'0.1.0 '"), ("0..0", "'0..0'"), ("a.b.c", "'a.b.c'"),
+                           ("0.1.0+build", "'0.1.0+build'"), ("00.0.1", "'00.0.1'")):
             with self.subTest(version=bad):
-                err = self.refused(bad, "--date", DATE, want=("MAJOR.MINOR.PATCH",))
+                err = self.refused(bad, "--date", DATE, exact="the version " + shown + tail)
                 self.assertNotIn("0.0.0\n", err)
 
     def test_not_greater_refused(self):  # A4, A5
@@ -361,14 +366,26 @@ class VersionRows(ReleaseCase):
         self.refused("0.1.0", "--date", DATE, exact="the version 0.1.0 is not greater than the current version 0.1.0")
 
     def test_usage_refused(self):
-        for argv in ([], ["--date", DATE], ["0.1.0", "0.2.0"], ["0.1.0", "--bogus"], ["0.1.0", "--date"],
-                     ["0.1.0", "--root"], ["0.1.0", "--date", DATE, "--date", DATE], ["0.1.0", "--root", "a", "--root", "a"],
-                     ["0.1.0", "--date=2026-12-01"], ["-1.0.0"], ["0.1.0", "-x"]):
+        # R3-F1 (F-20261129-b7rp): the whole line of each member, typed by hand (`--root <repo>` is appended unless the
+        # argv holds `--root`; for ["0.1.0", "--date"] the appended `--root` is read as the date and the repository
+        # path as a second version)
+        usage = "usage: python3 scripts/release.py <X.Y.Z> [--date YYYY-MM-DD] [--root R]"
+        for argv, reason in (([], "the version is missing; " + usage),
+                             (["--date", DATE], "the version is missing; " + usage),
+                             (["0.1.0", "0.2.0"], "one version only; " + usage),
+                             (["0.1.0", "--bogus"], "unknown option --bogus; " + usage),
+                             (["0.1.0", "--date"], "one version only; " + usage),
+                             (["0.1.0", "--root"], "--root needs a value; " + usage),
+                             (["0.1.0", "--date", DATE, "--date", DATE], "--date is given twice"),
+                             (["0.1.0", "--root", "a", "--root", "a"], "--root is given twice"),
+                             (["0.1.0", "--date=2026-12-01"], "unknown option --date=2026-12-01; " + usage),
+                             (["-1.0.0"], "unknown option -1.0.0; " + usage),
+                             (["0.1.0", "-x"], "unknown option -x; " + usage)):
             with self.subTest(argv=argv):
                 before = snapshot(self.work)
                 code, out, err = self.call(argv + ["--root", self.repo] if "--root" not in argv else argv)
                 self.assertEqual((code, out), (1, ""))
-                self.assertIn("release:", err)
+                self.assertEqual(err, "release: " + reason + "\n")
                 self.assertEqual(snapshot(self.work), before)
 
     def test_default_root_is_the_repository_of_the_script(self):
@@ -383,8 +400,9 @@ class VersionRows(ReleaseCase):
         self.assertEqual((code, err), (0, b""))
         self.assertEqual(site_version(self.repo, release.RELEASE_SITES[2]), "0.1.0")
         code, _out, err = run_child(["0.1", "--root", self.repo], self.work)
-        self.assertEqual(code, 1)
-        self.assertIn(b"MAJOR.MINOR.PATCH", err)
+        self.assertEqual(code, 1)  # R3-F1 (F-20261129-b7rp): the whole line, typed by hand
+        self.assertEqual(err, b"release: the version '0.1' is not of the form MAJOR.MINOR.PATCH "
+                              b"(decimal digits, no leading zeros)\n")
 
 
 # --------------------------------------------------------------------------- S: the sites
@@ -664,7 +682,7 @@ class SiteRows(ReleaseCase):
                 repo = self.fresh(texts={rel: text})
                 self.refused("0.1.0", repo=repo, exact=reason)
 
-    def test_config_version_line_must_be_exact(self):  # S2
+    def test_config_version_line_must_be_exact(self):  # S2 (R3-F1: the whole line of these six is pinned just below)
         for text in ('schema: config/2\nframework_version: "0.0.0" # pinned\nprofile: strict\n',
                      "schema: config/2\nframework_version: 0.0.0\nprofile: strict\n",
                      "schema: config/2\nframework_version: '0.0.0'\nprofile: strict\n",
@@ -879,13 +897,22 @@ class TreeBranchDateRows(ReleaseCase):
         git(self.repo, "checkout", "-q", "--detach")
         self.refused("0.1.0", repo=self.repo, exact="HEAD is detached; check out a release branch")
 
-    def test_bad_date_refused(self):  # D2, P2
-        for bad in ("2026-02-30", "2026-1-01", "20261201", "2026-13-01", "2026-12-1", "2027-02-29", "0000-01-01",
-                    "2026-12-01 ", "", "2026-12-01\n", " 2026-12-01", "26-12-01", "2026-00-10", "2026-12-00",
-                    "2026/12/01", "\u0662\u0660\u0662\u0666-\u0661\u0662-\u0660\u0661", "2026-12-0\u0661",
-                    "\uff12\uff10\uff12\uff16-12-01"):
+    def test_bad_date_refused(self):  # D2, P2, R3-F1 (F-20261129-b7rp): the whole line of each member, typed by hand
+        # (argument, its ASCII repr as printed, cut to 40 characters with `...`): `release: --date <repr> is not a real
+        # date of the form YYYY-MM-DD`; the all-Arabic-Indic date is 52 characters long, so its 37-character cut is shown
+        tail = " is not a real date of the form YYYY-MM-DD"
+        for bad, shown in (("2026-02-30", "'2026-02-30'"), ("2026-1-01", "'2026-1-01'"), ("20261201", "'20261201'"),
+                           ("2026-13-01", "'2026-13-01'"), ("2026-12-1", "'2026-12-1'"), ("2027-02-29", "'2027-02-29'"),
+                           ("0000-01-01", "'0000-01-01'"), ("2026-12-01 ", "'2026-12-01 '"), ("", "''"),
+                           ("2026-12-01\n", "'2026-12-01\\n'"), (" 2026-12-01", "' 2026-12-01'"),
+                           ("26-12-01", "'26-12-01'"), ("2026-00-10", "'2026-00-10'"), ("2026-12-00", "'2026-12-00'"),
+                           ("2026/12/01", "'2026/12/01'"),
+                           ("\u0662\u0660\u0662\u0666-\u0661\u0662-\u0660\u0661",
+                            "'\\u0662\\u0660\\u0662\\u0666-\\u0661\\u066..."),
+                           ("2026-12-0\u0661", "'2026-12-0\\u0661'"),
+                           ("\uff12\uff10\uff12\uff16-12-01", "'\\uff12\\uff10\\uff12\\uff16-12-01'")):
             with self.subTest(date=bad):
-                self.refused("0.1.0", "--date", bad, want=("--date",))
+                self.refused("0.1.0", "--date", bad, exact="--date " + shown + tail)
 
     def test_valid_dates(self):  # D1
         for good in ("2026-12-01", "2028-02-29", "1999-01-31", "9999-12-31"):
@@ -967,11 +994,14 @@ class TreeBranchDateRows(ReleaseCase):
                     self.assertEqual(git(repo, "rev-parse", "HEAD"), head)
 
     def test_branch_names_printable_ascii_refused_in_process(self):  # F5: the same verdict through release.main
-        for kw in ({"branch": "rél"}, {"base": '"café"'}, {"base": '"a\\tb"'}):
+        shown = "holds a character outside printable ASCII (U+0020-U+007E)"  # R3-F1 (F-20261129-b7rp): the whole line too
+        for kw, reason in (({"branch": "rél"}, "the current branch 'r\\xe9l' " + shown),
+                           ({"base": '"café"'}, "base_branch 'caf\\xe9' " + shown),
+                           ({"base": '"a\\tb"'}, "base_branch 'a\\tb' " + shown)):
             with self.subTest(kw=kw):
                 repo = self.fresh(**kw)
-                err = self.refused("0.1.0", "--date", DATE, repo=repo, want=("printable ASCII",))
-                err.encode("ascii")  # the reason is ASCII even though the name is not (whole text: the child test)
+                err = self.refused("0.1.0", "--date", DATE, repo=repo, exact=reason)
+                err.encode("ascii")  # the reason is ASCII even though the name is not
 
     def test_branch_names_printable_ascii_success_under_ascii_stdout(self):  # F5: the full printout, whatever the stdout
         for encoding in ("ascii", "utf-8"):
@@ -1055,8 +1085,7 @@ class HardeningRows(ReleaseCase):
                 self.guard(repo)
                 code, out, err = within(lambda: self.call(["0.1.0", "--date", DATE, "--root", repo]), 20)
                 self.assertEqual(code, 1, err)
-                self.assertIn(rel, err)
-                self.assertIn("not a regular file", err)
+                self.assertEqual(err, "release: %s: is not a regular file\n" % rel)  # R3-F1 (F-20261129-b7rp): whole line
                 self.assertEqual(snapshot(self.work), before)
 
     def test_parent_symlink_refused(self):  # H4
@@ -1089,10 +1118,8 @@ class HardeningRows(ReleaseCase):
         before = snapshot(self.repo)
         with mock.patch.object(release, "_read", swapping):
             code, out, err = self.run_release("0.1.0", "--date", DATE)
-        self.assertEqual(code, 1)
-        self.assertIn(MARKET, err)
-        self.assertIn("changed after it was read", err)
-        self.assertIn("nothing written", err)
+        self.assertEqual(code, 1)  # R3-F1 (F-20261129-b7rp): the whole line, typed by hand
+        self.assertEqual(err, "release: .claude-plugin/marketplace.json: changed after it was read; nothing written\n")
         after = snapshot(self.repo)
         self.assertEqual(after.pop(MARKET), before[MARKET] + b" ")
         before.pop(MARKET)
@@ -1112,9 +1139,9 @@ class HardeningRows(ReleaseCase):
         before = snapshot(self.repo)
         with mock.patch.object(release, "_read", swapping):
             code, out, err = self.run_release("0.1.0", "--date", DATE)
-        self.assertEqual(code, 1)
-        self.assertIn(MARKET, err)
-        self.assertIn("written before it: " + PLUGIN, err)
+        self.assertEqual(code, 1)  # R3-F1 (F-20261129-b7rp): the whole line, typed by hand
+        self.assertEqual(err, "release: .claude-plugin/marketplace.json: changed after it was read; "
+                              "written before it: .claude-plugin/plugin.json\n")
         self.assertEqual(site_version(self.repo, release.RELEASE_SITES[0]), "0.1.0")
         self.assertEqual(get(self.repo, MARKET), before[MARKET] + b" ")
         self.assertEqual(site_version(self.repo, release.RELEASE_SITES[2]), "0.0.0")
@@ -1133,9 +1160,9 @@ class HardeningRows(ReleaseCase):
             return text
         with mock.patch.object(release, "_read", swapping):
             code, _o, err = self.run_release("0.1.0", "--date", DATE)
-        self.assertEqual(code, 1)
-        self.assertIn(MARKET, err)
-        self.assertIn("symbolic link", err)
+        self.assertEqual(code, 1)  # R3-F1 (F-20261129-b7rp): the whole line, typed by hand
+        self.assertEqual(err, "release: .claude-plugin/marketplace.json: is a symbolic link; "
+                              "written before it: .claude-plugin/plugin.json\n")
         self.assertEqual(site_version(self.repo, release.RELEASE_SITES[0]), "0.1.0")
         self.assertEqual(get(self.repo, MARKET + ".moved"), (MARKET_JSON % "0.0.0").encode("utf-8"))
 
@@ -1146,8 +1173,11 @@ class HardeningRows(ReleaseCase):
         put(sub, "extra.txt", "y\n")
         self.commit()
         self.refused("0.1.0", root=sub, exact="--root must be the repository top level")
-        self.refused("0.1.0", root=os.path.join(sub, "file.txt"), want=("--root",))
-        self.refused("0.1.0", root=os.path.join(self.repo, "missing"), want=("--root",))
+        # R3-F1 (F-20261129-b7rp): the whole line, typed by hand: git exits 128 for a path that is no directory
+        self.refused("0.1.0", root=os.path.join(sub, "file.txt"),
+                     exact="--root: git rev-parse --show-toplevel failed (exit 128)")
+        self.refused("0.1.0", root=os.path.join(self.repo, "missing"),
+                     exact="--root: git rev-parse --show-toplevel failed (exit 128)")
 
     def test_root_symlink_to_the_top_level_accepted(self):  # H5
         link = os.path.join(self.work, "link")
@@ -1185,38 +1215,51 @@ class HardeningRows(ReleaseCase):
             put(plain, rel, text)
         put(plain, CHANGELOG, CHANGELOG_TEXT)
         before = snapshot(self.work)
-        for root in (plain, os.path.join(self.work, "missing-dir")):
+        for root in (plain, os.path.join(self.work, "missing-dir")):  # R3-F1 (F-20261129-b7rp): the whole line
             with self.subTest(root=root):
                 code, out, err = self.run_release("0.1.0", "--date", DATE, root=root)
                 self.assertEqual((code, out), (1, ""))
-                self.assertIn("--root", err)
+                self.assertEqual(err, "release: --root: git rev-parse --show-toplevel failed (exit 128)\n")
                 self.assertEqual(snapshot(self.work), before)
         for root in ("", "bad\x00root"):
             with self.subTest(root=root):
                 code, out, err = self.call(["0.1.0", "--root", root])
                 self.assertEqual((code, out), (1, ""))
-                self.assertIn("--root", err)
+                self.assertEqual(err, "release: --root must be a non-empty path without a NUL character\n")
                 self.assertEqual(snapshot(self.work), before)
 
     def test_huge_component(self):  # P1
-        big = ["1" + "0" * 4299, "1" + "0" * 4300, "1" + "0" * 9, "1234567890"]
+        # R3-F1 (F-20261129-b7rp): the whole line of each member, typed by hand: `release: the version <repr, cut to 40
+        # characters with ...> : a component of more than 9 digits is refused`; a 4299- or 4300-digit component shows
+        # the first 37 characters of the repr (the quote, the digits up to its place in the text) and `...`
+        big = [("1" + "0" * 4299, ("'1" + "0" * 35 + "...", "'0.1" + "0" * 33 + "...", "'0.0.1" + "0" * 31 + "...")),
+               ("1" + "0" * 4300, ("'1" + "0" * 35 + "...", "'0.1" + "0" * 33 + "...", "'0.0.1" + "0" * 31 + "...")),
+               ("1" + "0" * 9, ("'1000000000.0.0'", "'0.1000000000.0'", "'0.0.1000000000'")),
+               ("1234567890", ("'1234567890.0.0'", "'0.1234567890.0'", "'0.0.1234567890'"))]
+        tail = ": a component of more than 9 digits is refused"
         for limit in INT_LIMITS:
-            for digits in big:
-                for form in ("%s.0.0", "0.%s.0", "0.0.%s"):
+            for digits, shown in big:
+                for form, form_shown in zip(("%s.0.0", "0.%s.0", "0.0.%s"), shown):
                     with self.subTest(limit=limit, digits=len(digits), form=form):
                         with int_limit(limit):
-                            self.refused(form % digits, "--date", DATE, want=("digits",))
+                            self.refused(form % digits, "--date", DATE, exact="the version " + form_shown + tail)
         with int_limit(640 if 640 in INT_LIMITS else None):
             repo = self.fresh(versions=dict((s, "1" + "0" * 4300 + ".0.0") for s in SITES))
-            self.refused("0.1.0", repo=repo, want=("digits",))
+            self.refused("0.1.0", repo=repo, exact="the current version '1" + "0" * 35 + "..." + tail)
             repo = self.fresh(versions=dict((s, "1" + "0" * 4300 + ".0.0") for s in SITES))
-            self.refused("9.9.9", repo=repo, want=("digits",))
+            self.refused("9.9.9", repo=repo, exact="the current version '1" + "0" * 35 + "..." + tail)
 
     def test_non_ascii_digits_refused(self):  # P2
-        for bad in ("\u0660.\u0661.\u0660", "\uff10.\uff11.\uff10", "\u00b2.0.0", "0.\u0967.0", "0.1.\u0e50", "\u2467.0.0",
-                    "1.0.0\u0660", "\u0661.0.0"):
+        # R3-F1 (F-20261129-b7rp): the whole line of each member, typed by hand (the repr of the argument with every
+        # non-ASCII character escaped as \xNN or \uNNNN)
+        tail = " is not of the form MAJOR.MINOR.PATCH (decimal digits, no leading zeros)"
+        for bad, shown in (("\u0660.\u0661.\u0660", "'\\u0660.\\u0661.\\u0660'"),
+                           ("\uff10.\uff11.\uff10", "'\\uff10.\\uff11.\\uff10'"), ("\u00b2.0.0", "'\\xb2.0.0'"),
+                           ("0.\u0967.0", "'0.\\u0967.0'"), ("0.1.\u0e50", "'0.1.\\u0e50'"),
+                           ("\u2467.0.0", "'\\u2467.0.0'"), ("1.0.0\u0660", "'1.0.0\\u0660'"),
+                           ("\u0661.0.0", "'\\u0661.0.0'")):
             with self.subTest(version=bad):
-                self.refused(bad, "--date", DATE, want=("MAJOR.MINOR.PATCH",))
+                self.refused(bad, "--date", DATE, exact="the version " + shown + tail)
 
     def test_base_exception_propagates(self):  # P3
         excs = [KeyboardInterrupt(), SystemExit(3), GeneratorExit()]
