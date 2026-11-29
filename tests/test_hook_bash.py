@@ -2983,5 +2983,82 @@ class R41NestedOperandHookTest(ActorCase):
             self.passes_all(command)
 
 
+# Task 3b.2 fix round 6 (hooks stream controller 10): decision D11 (controller 9, 2026-11-29 02:19), "stdin shell after any
+# prefix", through the production hook for the three actors. D11: "a simple command in which any word, at any position and
+# after any prefix, has a D1 shell basename (`_SHELLS`) or is `$SHELL`/`${SHELL}`, with no `-c`-cluster option and no script
+# operand after that word, reads commands from stdin: when the whole text holds a `git` token in any view (nested views
+# included), it gets the RULE-A line." Expected lines written by hand from rows S1-S6.
+R6_LINE = WLINE % "operator |"
+
+
+class R6StdinShellHookTest(ActorCase):
+    def passes_all(self, command):
+        for actor in self.actors():
+            with self.subTest(command=command, actor=actor[0]):
+                self.passes(self.run_actor(command, actor), command)
+
+    def test_S4_accepted_over_refusal(self):   # "Accepted cost (fail closed)": pinned
+        self.exact("git log | grep bash", lambda actor: R6_LINE)
+
+    def test_S4_accepted_over_refusal_option_value(self):
+        self.exact("git log | grep -e sh", lambda actor: R6_LINE)
+
+    def test_S5_dash_s(self):
+        self.exact("echo 'git p\"\"ush' | nice bash -s", lambda actor: R6_LINE)
+
+    def test_S5_option_with_a_value(self):
+        self.exact("git log | nice bash -o pipefail", lambda actor: R6_LINE)
+
+    def test_S5_rcfile(self):
+        self.exact("printf 'git p\\x75sh' | nice bash --rcfile f", lambda actor: R6_LINE)
+
+    def test_S6_nested_view_pipe(self):
+        self.exact("bash -c 'echo \"git p\\\"\\\"ush\" | nice sh'", lambda actor: WLINE % NOT_GIT)
+
+    def test_S6_eval_operand(self):
+        self.exact("eval 'echo git | timeout 5 bash'", lambda actor: WLINE % NOT_GIT)
+
+    def test_S3_no_git_token(self):   # the negatives: exit 0, nothing printed, as at 8db0305
+        self.passes_all("echo hi | nice bash")
+
+    def test_S3_nice_script(self):
+        self.passes_all("nice bash script.sh")
+
+    def test_S3_timeout_script(self):
+        self.passes_all("timeout 5 bash script.sh")
+
+    def test_S3_dash_c_operand(self):
+        self.passes_all("ls | nice sh -c 'wc -l'")
+
+    def test_S3_script(self):
+        self.passes_all("bash script.sh")
+
+    def test_S3_no_prefix_no_git(self):
+        self.passes_all("echo hi | bash")
+
+    def test_V1_digits(self):
+        for n in (4300, 4301):
+            self.exact("echo 'git log' | nice -n %s bash" % ("9" * n), lambda actor: R6_LINE)
+            self.passes_all("echo 'git log' | nice -n %s bash script.sh" % ("9" * n))
+
+    def test_V1_code_point(self):   # U+A7C0: category Cn on 3.9, Lu on 3.13; the same verdict on both
+        cp = "Ꟁ"
+        self.exact("echo 'git log' | /usr/b%sin/bash" % cp, lambda actor: R6_LINE)
+        self.exact("echo 'git log' | nice -n %s bash" % cp, lambda actor: R6_LINE)
+        self.passes_all("echo 'git log' | b%ssh" % cp)
+
+
+def _r6_prefix_test(prefix):
+    def test(self):
+        c_line = C_LINE if "-c" in prefix else ""
+        for x, shell in zip(gl.R6_XS * 2, ("bash",) * 3 + ("sh",) * 3):   # the three feeding texts, bash and sh
+            self.exact("%s | %s %s" % (x, prefix, shell), lambda actor: c_line + R6_LINE)
+    return test
+
+
+for _name, _prefix in gl.R6_PREFIXES:   # S1: one test per prefix of the class (three actors each)
+    setattr(R6StdinShellHookTest, "test_S1_" + _name, _r6_prefix_test(_prefix))
+
+
 if __name__ == "__main__":
     unittest.main()

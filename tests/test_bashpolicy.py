@@ -4201,7 +4201,7 @@ class R41NestedOperandTest(unittest.TestCase):
                              ("bash < f; git log", "redirection")):
             self.check(text, [RA_LINE % reason])
         for text in ("echo hi | bash", "bash script.sh", "ls | sh -c 'wc -l'", "git log | sh x.sh", "cat f | bash < g",
-                     "git log | nice bash", "echo git | bash x"):   # today's verdict
+                     "echo git | bash x"):   # today's verdict (`git log | nice bash` is refused since D11: R6StdinShellTest)
             self.check(text, [])
         self.check("echo 'git commit -m m' | bash", [])   # commit text keeps its own line (T:691)
         for shell in ("bash", "sh", "zsh", "dash", "ksh", "mksh", "ash", "fish", "csh", "tcsh", "/usr/bin/fish"):
@@ -4223,7 +4223,7 @@ class R41NestedOperandTest(unittest.TestCase):
     def test_D10_state_resets(self):   # D10: the per-command state starts clean at each command and at the text's start
         for text, want in (("bash; git log", [RA_LINE % "operator ;"]), ("env; git log", []), ("bash x; git log", []),
                            ("bash x; env; git log", []), ("bash x; bash; git log", [RA_LINE % "operator ;"]),
-                           ("ls -s; bash x; git log", []), ("ls -o; x bash; git log", []),
+                           ("ls -s; bash x; git log", []), ("ls -o; x bash; git log", [RA_LINE % "operator ;"]),   # D11: a shell word at any position
                            ("sudo -u; bash; git log", [RA_LINE % "operator ;"]),
                            ("echo 'git log' | bash -o pipefail x", []), ("echo git | sh -c", []),
                            ("echo git | bash x -e", []), ("echo git | bash -s -e x", [RA_LINE % "operator |"]),
@@ -4277,6 +4277,186 @@ class R41NestedOperandTest(unittest.TestCase):
         self.check("bash -c 'git sta\"\"tusꟀ'", [])
         with open(os.path.join(SRC, "gates/lib/bashpolicy.py"), encoding="utf-8") as fh:
             self.assertNotIn("ExceptionGroup", fh.read())
+
+
+# Task 3b.2 fix round 6 (hooks stream controller 10): decision D11 (controller 9, 2026-11-29 02:19), class "stdin shell after
+# any prefix". D11: "a simple command in which any word, at any position and after any prefix, has a D1 shell basename
+# (`_SHELLS`) or is `$SHELL`/`${SHELL}`, with no `-c`-cluster option and no script operand after that word, reads commands
+# from stdin: when the whole text holds a `git` token in any view (nested views included), it gets the RULE-A line." Owner
+# answer Q-HK6-1 (a): "nothing allowed today becomes allowed". Expected lines are written by hand from rows S1-S6, V1.
+R6_SEED = 20261129
+R6_DRAWS = 2400
+R6_OPERATOR = RA_LINE % "operator |"
+R6_XS = ("echo 'git p\"\"ush'", "git log", "printf 'git p\\x75sh'")   # S1: the text that feeds the shell
+# S1: the prefixes of the class with their usual options (a prefix holding `-c` also gets ruling N1's line: `-c` after git)
+R6_PREFIXES = (("env", "env"), ("exec", "exec"), ("command", "command"), ("nohup", "nohup"), ("xargs", "xargs"),
+               ("sudo", "sudo"), ("busybox", "busybox"), ("nice", "nice -n 5"), ("timeout", "timeout 5"),
+               ("stdbuf", "stdbuf -oL"), ("time", "time"), ("chrt", "chrt -f 1"), ("ionice", "ionice -c 3"),
+               ("setsid", "setsid"))
+R6_SHELLS = ("bash", "sh", "zsh", "dash", "ksh", "mksh", "ash", "fish", "csh", "tcsh")
+R6_SHELL_VARIABLES = ("$SHELL", "${SHELL}")
+R6_DIRS = ("", "/bin/", "/usr/bin/", "/usr/local/bin/", "./", "../x/")
+# S2: the words of a generated chain (each a tuple of words): the class with options, and arbitrary non-shell words
+R6_CHAIN = (("env",), ("env", "A=1"), ("exec",), ("command",), ("nohup",), ("xargs",), ("xargs", "-n", "1"), ("sudo",),
+            ("sudo", "-u", "root"), ("busybox",), ("nice",), ("nice", "-n", "5"), ("timeout", "5"),
+            ("timeout", "-s", "KILL", "5"), ("stdbuf", "-oL"), ("stdbuf", "-i0", "-o0"), ("time",), ("chrt", "-f", "1"),
+            ("ionice", "-c", "3"), ("setsid",), ("setsid", "-w"), ("grep",), ("grep", "-e"), ("cat",), ("tee", "-a"),
+            ("wc", "-l"), ("x",), ("FOO=1",), ("--",), ("-n", "5"), ("pat",), ("-x",), ("--foo=1",))
+# S2: the options after the shell word: none is a `-c` cluster, none is a script operand (the values of -o, -O, +o, +O,
+# --rcfile and --init-file are not operands)
+R6_OPTIONS = (("-e",), ("-x",), ("-s",), ("-l",), ("-i",), ("-v",), ("--norc",), ("--noprofile",), ("--posix",),
+              ("-o", "pipefail"), ("+o", "pipefail"), ("-O", "extglob"), ("+O", "extglob"), ("--rcfile", "f"),
+              ("--init-file", "f"))
+R6_CONNECTORS = (("|", "operator |"), ("|", "operator |"), (";", "operator ;"), ("&&", "operator &&"))
+
+
+def r6_case(rng):
+    """One S2 draw: ``(shell name, text, want)``; the expected lines by construction: the RULE-A line of the text (the
+    scanner's reason is its first operator), ruling N1's `-c` line first when the chain holds `-c` (it follows the git
+    token of the feeding text)."""
+    x = rng.choice(R6_XS)
+    connector, reason = rng.choice(R6_CONNECTORS)
+    chain = [word for _ in range(rng.randrange(5)) for word in rng.choice(R6_CHAIN)]
+    name = rng.choice(R6_SHELLS + R6_SHELL_VARIABLES)
+    shell = name if name in R6_SHELL_VARIABLES else rng.choice(R6_DIRS) + name
+    opts = [word for _ in range(rng.randrange(3)) for word in rng.choice(R6_OPTIONS)]
+    text = " ".join([x, connector] + chain + [shell] + opts)
+    return name, text, ([RA_C_LINE] if "-c" in chain else []) + [RA_LINE % reason]
+
+
+class R6StdinShellTest(unittest.TestCase):
+    """Fix round 6, L tier (``write_text_refusals``): rows S1-S6, V1. G7: seed 20261129."""
+
+    def check(self, text, want, aliases=None):
+        for key in ("session", "a1"):   # every actor: RULE-A does not read the caller
+            with self.subTest(text=text, key=key):
+                self.assertEqual(bp.write_text_refusals(text, dict(aliases or {}), key), want)
+
+    def test_S2_generated_prefix_chains(self):   # G7: 0-4 chain words, a shell word of every kind, 0-2 non-`-c` options
+        rng = random.Random(R6_SEED)
+        bad, counts = [], {name: 0 for name in R6_SHELLS + R6_SHELL_VARIABLES}
+        for _ in range(R6_DRAWS):
+            name, text, want = r6_case(rng)
+            counts[name] += 1
+            got = bp.write_text_refusals(text, {}, "session")
+            if got != want:
+                bad.append("seed=%d text=%r want=%r got=%r" % (R6_SEED, text, want, got))
+        gen_fail(self, "G7", R6_SEED, bad, R6_DRAWS)
+        self.assertGreaterEqual(min(counts.values()), 100, counts)
+
+    def test_S2_every_shell_word_after_a_prefix(self):   # exhaustive: each shell word, path form and option, one prefix
+        n = 0
+        for name in R6_SHELLS + R6_SHELL_VARIABLES:
+            for directory in (R6_DIRS if name in R6_SHELLS else ("",)):
+                for opt in ((),) + R6_OPTIONS:
+                    text = " ".join(("echo 'git log' | nice -n 5", directory + name) + opt)
+                    self.check(text, [R6_OPERATOR])
+                    n += 1
+        self.assertEqual(n, 10 * 6 * 16 + 2 * 16)
+
+    def test_S4_accepted_over_refusal(self):   # D11: "Accepted cost (fail closed)": bash as an argument, no -c, a git token
+        self.check("git log | grep bash", [R6_OPERATOR])
+
+    def test_S4_accepted_over_refusal_option_value(self):
+        self.check("git log | grep -e sh", [R6_OPERATOR])
+
+    def test_S5_dash_s(self):   # an `s` option: stdin is read whatever follows
+        for x in R6_XS:
+            self.check("%s | nice bash -s" % x, [R6_OPERATOR])
+
+    def test_S5_option_with_a_value(self):
+        for x in R6_XS:
+            self.check("%s | nice bash -o pipefail" % x, [R6_OPERATOR])
+
+    def test_S5_rcfile(self):
+        for x in R6_XS:
+            self.check("%s | nice bash --rcfile f" % x, [R6_OPERATOR])
+
+    def test_S6_nested_view_pipe(self):   # a nested -c text holding a prefixed stdin shell
+        self.check("bash -c 'echo \"git p\\\"\\\"ush\" | nice sh'", [RA_LINE % RA_NOT_GIT])
+
+    def test_S6_eval_operand(self):   # an eval operand holding a prefixed stdin shell
+        self.check("eval 'echo git | timeout 5 bash'", [RA_LINE % RA_NOT_GIT])
+
+    # S3: the negatives keep their verdict at 8db0305 (no refusal); each has its own test
+    def test_S3_no_git_token(self):
+        self.check("echo hi | nice bash", [])
+
+    def test_S3_nice_script(self):
+        self.check("nice bash script.sh", [])
+
+    def test_S3_timeout_script(self):
+        self.check("timeout 5 bash script.sh", [])
+
+    def test_S3_dash_c_operand(self):
+        self.check("ls | nice sh -c 'wc -l'", [])
+
+    def test_S3_script(self):
+        self.check("bash script.sh", [])
+
+    def test_S3_no_prefix_no_git(self):
+        self.check("echo hi | bash", [])
+
+    def test_invariants_of_the_replaced_code(self):   # fix round rule: what D10's code held, still held after any prefix
+        for text, want in (("echo git | nice bash -s x > g", [R6_OPERATOR]), ("echo git | nice bash x -s", [R6_OPERATOR]),
+                           ("bash x; ls -s; git log", []), ("bash x; env; git log", []),   # the state ends with its command
+                           ("echo git | nice bash -s -e x", [R6_OPERATOR]), ("echo git | nice ls", []),
+                           ("; echo git", []), ("| echo git", []),   # an empty first command holds no shell word
+                           ("SHELL=/bin/bash git -switch", []), ("SHELL=/bin/bash git --git-dir=sub revertx", []),   # G1 cells
+                           ("A=/bin/bash; git log", []), ("echo git | A=/bin/bash", []),   # an assignment is no shell word
+                           ("echo 'git log' | /tmp/a=b/bash", [R6_OPERATOR]), ("echo 'git log' | ./=/bash", [R6_OPERATOR]),
+                           ("echo git | nice bash x < g", []),   # a script operand, then a redirection and its target
+                           ("echo git | nice bash x -o v", []), ("echo git | nice bash x > g", []),
+                           ("echo git | nice bash -c x", []), ("echo git | nice bash -xc x", []),   # a `-c` cluster
+                           ("echo git | nice bash --foo", [R6_OPERATOR]), ("echo git | nice bash --rc x", []),
+                           ("echo git | nice bash --rc", [R6_OPERATOR]),   # `--rc` holds a `c` but is no cluster
+                           ("echo git | nice bash -- x", []), ("echo git | nice bash > g x", []),
+                           ("echo git | nice bash > g", [R6_OPERATOR]), ("echo git | nice bash < < g", []),
+                           ("echo git | nice bash -s x", [R6_OPERATOR]), ("echo git | nice bash -es", [R6_OPERATOR]),
+                           ("echo git | nice bash -e x", []), ("echo git | nice bash --posix x", [R6_OPERATOR]),
+                           ("echo git | grep bash; ls x", [R6_OPERATOR]), ("echo git | nice bash && ls x", [R6_OPERATOR]),
+                           ("echo git | nice bash x && ls", []), ("echo git | nice bash x && bash", [R6_OPERATOR]),
+                           ("echo git | nice $x", []), ("echo git | nice ${x}", []), ("echo git | nice bashx", []),
+                           ("echo git | nice xbash", []), ("echo git | nice bash/", []), ("echo git | nice $SHELLX", []),
+                           ("echo git | nice \"$SHELL\"", [R6_OPERATOR]), ("echo git | nice ${SHELL}", [R6_OPERATOR]),
+                           ("echo git | A=bash nice ls", []), ("echo git | nice sh x.sh; echo", [])):
+            self.check(text, want)
+
+    def test_unstated_shell_word_as_an_argument(self):   # D11 read literally: a shell word with nothing after it
+        self.check("echo git | bash bash", [R6_OPERATOR])   # the second word is a shell word with no operand after it
+        self.check("bash -c 'git status' sh", [RA_LINE % RA_NOT_GIT])   # the $0 idiom: the last `sh` is a shell word
+        self.check("echo git | bash -c bash", [RA_C_LINE, R6_OPERATOR])
+        self.check("echo 'git log' | nice bash -c 'wc -l' sh", [RA_C_LINE, R6_OPERATOR])
+        self.check("sh -c 'git status' sh x", [RA_LINE % RA_NOT_GIT])   # D1: each word after `-c` is a text (`sh` alone)
+
+    def test_V1_digits(self):   # a prefix word of 4300 and 4301 digits: no int() conversion, same verdict on both
+        for n in (4300, 4301):
+            self.check("echo 'git log' | nice -n %s bash" % ("9" * n), [R6_OPERATOR])
+            self.check("echo 'git log' | nice -n %s bash script.sh" % ("9" * n), [])
+
+    def test_V1_code_point(self):   # U+A7C0 is category Cn on 3.9 (Unicode 13) and Lu on 3.13 (Unicode 15.1)
+        cp = "Ꟁ"
+        for text, want in (("echo 'git log' | /usr/b%sin/bash" % cp, [R6_OPERATOR]),
+                           ("echo 'git log' | nice -n %s bash" % cp, [R6_OPERATOR]),
+                           ("echo 'git log' | b%ssh" % cp, []), ("echo 'git log' | %sbash" % cp, []),
+                           ("echo 'git log' | nice /usr/bin/bash%s" % cp, [])):
+            self.check(text, want)
+
+    def test_V1_exception_group(self):   # BaseExceptionGroup is absent on 3.9: no except clause of the module names it
+        with open(os.path.join(SRC, "gates/lib/bashpolicy.py"), encoding="utf-8") as fh:
+            self.assertNotIn("ExceptionGroup", fh.read())
+
+
+def _r6_prefix_test(prefix):
+    def test(self):
+        for x in R6_XS:
+            for shell in ("bash", "sh"):
+                self.check("%s | %s %s" % (x, prefix, shell), ([RA_C_LINE] if "-c" in prefix else []) + [R6_OPERATOR])
+    return test
+
+
+for _name, _prefix in R6_PREFIXES:   # S1: one test per prefix of the class (three feeding texts, two shell words)
+    setattr(R6StdinShellTest, "test_S1_" + _name, _r6_prefix_test(_prefix))
 
 
 if __name__ == "__main__":
