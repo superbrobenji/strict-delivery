@@ -469,7 +469,8 @@ SHARD_JOB = (
     "  shard:\n"
     "    runs-on: ${{ matrix.os }}\n"
     "    strategy:\n"
-    "      fail-fast: false\n"
+    # Task CIfailfast (edited on purpose; ci-workflow-review.md item 4): was fail-fast: false; a pull request cancels its other shards on the first failure
+    "      fail-fast: ${{ github.event_name == 'pull_request' }}\n"
     "      matrix:\n"
     "        os: [ubuntu-24.04, macos-15]\n"
     "        python-version: [\"3.9\", \"3.13\"]\n"
@@ -557,7 +558,9 @@ class WorkflowTest(unittest.TestCase):
         self.assertNotIn("latest", self.text)
         self.assertNotIn("include:", self.text)
         self.assertEqual(self.text.count("exclude:"), 2)  # Task CI2b.7 (edited on purpose): one entry per matrix job, pinned below
-        self.assertEqual([ln.strip() for ln in code_lines(self.text) if "fail-fast" in ln], ["fail-fast: false"] * 2)
+        # Task CIfailfast (edited on purpose): the shard job (first) fails fast on a pull request only; the gates job never does
+        self.assertEqual([ln.strip() for ln in code_lines(self.text) if "fail-fast" in ln],
+                         ["fail-fast: ${{ github.event_name == 'pull_request' }}", "fail-fast: false"])
         self.assertEqual([st["python-version"] for st in steps(self.gates) if "python-version" in st], [])  # Task CIdocs: no setup
         self.assertEqual([st["python-version"] for st in steps(self.shard) if "python-version" in st],
                          ["${{ matrix.python-version }}"])

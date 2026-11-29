@@ -127,7 +127,8 @@ DOCS_HEAD = (
     "  docs:\n"
     "    runs-on: ubuntu-24.04\n"
     "    strategy:\n"
-    "      fail-fast: false\n"
+    # Task CIfailfast (edited on purpose): was fail-fast: false, as in strict-delivery.yml's shard job
+    "      fail-fast: ${{ github.event_name == 'pull_request' }}\n"
     "      matrix:\n"
     "        shard: [1, 2, 3, 4, 5]\n"
     "    steps:\n"

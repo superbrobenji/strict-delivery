@@ -45,7 +45,7 @@ jobs:
   shard:
     runs-on: ${{ matrix.os }}
     strategy:
-      fail-fast: false
+      fail-fast: ${{ github.event_name == 'pull_request' }}
       matrix:
         os: [ubuntu-24.04, macos-15]
         python-version: ["3.9", "3.13"]

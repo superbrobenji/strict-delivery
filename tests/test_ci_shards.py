@@ -494,6 +494,19 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(sa.pythons(self.shard), [['"3.9"', '"3.13"']])
         self.assertLessEqual(count, len(real_modules()))  # every shard of the workflow is non-empty
 
+    def test_failfast_cancels_shards_but_gates_still_fail(self):  # Task CIfailfast
+        # the shard job fails fast on a pull request only; the gates job keeps fail-fast false, runs always, needs the shard job and
+        # fails on a cancelled shard (a fail-fast failure leaves its siblings cancelled)
+        self.assertEqual([ln for ln in sa.code_lines(self.shard) if "fail-fast" in ln],
+                         ["      fail-fast: ${{ github.event_name == 'pull_request' }}"])
+        self.assertEqual([ln for ln in sa.code_lines(self.gates) if "fail-fast" in ln], ["      fail-fast: false"])
+        self.assertIn("    needs: shard", sa.code_lines(self.gates))
+        self.assertIn("    if: always()", sa.code_lines(self.gates))
+        p = subprocess.run(["bash", "-e", "-c", self.first_step_script()], env={"SHARD_RESULT": "cancelled", "PATH": os.environ["PATH"]},
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("result: cancelled", p.stderr)
+
     def first_step_script(self):
         first = sa.steps(self.gates)[0]
         self.assertEqual(first["name"], "Require every shard")
