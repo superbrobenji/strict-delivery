@@ -16,7 +16,7 @@ import os
 import types
 from typing import Callable, Mapping, Optional
 
-from gates.lib import gitinfo, shellscan
+from gates.lib import gitinfo, shellscan, worktrees
 from gates.lib.result import GateError, Result, safe_text
 
 COMMIT_WORDS = ("commit",)
@@ -900,7 +900,8 @@ def commit_refusals(text: str, p: Policy, run_gates: Callable, stop: bool = Fals
 # no fold, no Unicode database). Every loop runs once over the words of the command (C4-1).
 BASE_WORDS = ("commit", "merge", "pull", "rebase", "cherry-pick", "revert", "am", "reset")
 UPDATE_WORDS = ("branch", "checkout", "switch", "update-ref", "fetch", "pull", "worktree", "rebase", "symbolic-ref")
-LIST_SUBS = frozenset(PUSH_WORDS + BASE_WORDS + UPDATE_WORDS)
+REF_WORDS = GIT_WRITES + ("branch", "checkout", "switch", "fetch", "symbolic-ref")   # the words of the bound agent's ref list
+LIST_SUBS = frozenset(PUSH_WORDS + BASE_WORDS + UPDATE_WORDS + REF_WORDS)
 _COMPOUND_WRITE = "FAIL hook.bash.compound: a git write runs as its own command (%s); " + _WAY   # the one shared line
 _PUSH_LONG = frozenset(("--force", "--force-if-includes", "--dry-run", "--set-upstream", "--tags", "--follow-tags",
                         "--atomic", "--thin", "--no-thin", "--progress", "--porcelain", "--force-with-lease", "--signed"))
@@ -1208,3 +1209,220 @@ def base_update_refusals(text: str, p: Policy) -> list:
     if p.cfg_error is not None:
         return _config_line(p, call.sub)
     return ["FAIL hook.bash.base.update: %s is protected; do not move it locally, merge a pull request" % safe_text(p.base)]
+
+
+# ---- Task 3b.3 part 1b: the bound agent's ref list (plan :3778-3785; table rows RF1-RF34, decisions Q12-Q15, CD2, CD5, CD6).
+# A bound agent works only on the branch of its dispatch record. Closed grammars (decision Q14 (a)): what a list does not
+# name is refused where it could move a ref, failing closed. Names are compared as ``str`` exactly (CD10).
+REF_LINE = "FAIL hook.bash.ref: this agent works only on %s; " + _WAY
+REF_NONE = "FAIL hook.bash.ref: this agent works only on its recorded branch, and none is recorded; " + _WAY   # no record, or ""
+_G_FIRST = frozenset("abcdefghijklmnopqrstuvwxyz0123456789")   # the first character of a group name, ``[a-z0-9]``
+_G_REST = _G_FIRST | frozenset("-")
+_BRANCH_FILTERS = frozenset(("--contains", "--no-contains", "--merged", "--no-merged", "--points-at", "--sort", "--format"))
+_BRANCH_LONG = frozenset(("--list", "--all", "--remotes", "--verbose", "--quiet", "--show-current", "--ignore-case",
+                          "--no-color", "--no-column", "--no-abbrev", "--omit-empty", "--color", "--column", "--abbrev"))
+_BRANCH_LISTING = frozenset(("--list", "--show-current", "--contains", "--no-contains", "--merged", "--no-merged", "--points-at"))
+_REBASE_VALUES = frozenset(("--onto", "-s", "--strategy", "-X", "--strategy-option", "-x", "--exec", "-C", "--whitespace"))
+
+
+def _ref_state(p: Policy) -> Optional[tuple]:
+    """``(role, recorded branch)`` of the calling agent, or ``None`` when its record cannot be read (a ``GateError``, a wrong
+    shape: fail closed, row ET10)."""
+    try:
+        got = p.state_access()
+    except GateError:
+        return None
+    if type(got) is not tuple or len(got) != 3:
+        return None
+    record = got[2]
+    if type(record) is not tuple or len(record) != 4 or type(record[0]) is not str or type(record[3]) is not str:
+        return None
+    return record[0], record[3]
+
+
+def _plain_words(args: list, values=frozenset()) -> list:
+    """The words of ``args`` that are not options (a lone ``-`` and every word after ``--`` count; the next word of an option
+    of ``values`` is its value and does not)."""
+    out: list = []
+    skip = after = False
+    for word in args:
+        if skip:
+            skip = False
+        elif after or word[:1] != "-" or word == "-":
+            out.append(word)
+        elif word == "--":
+            after = True
+        elif word in values:
+            skip = True
+    return out
+
+
+def _fetch_destination(args: list) -> bool:
+    """Row RF22: a refspec of a fetch (a word after the remote) with a non-empty destination, which writes a local ref."""
+    for word in _plain_words(args)[1:]:
+        if (word[1:] if word[:1] == "+" else word).partition(":")[2] != "":
+            return True
+    return False
+
+
+def _branch_refused(args: list, r: str) -> bool:
+    """Rows RF13-RF16 (decision Q14 (a), a closed grammar): ``True`` when ``git branch args`` creates, moves, copies, deletes or
+    forces a branch other than ``r``, or holds an option outside the grammar. A listing (``--list``, a filter, no name) passes;
+    a name without a write option or ``-l`` creates a branch."""
+    names: list = []
+    mode = None   # "delete", "move", "force" (the first of these wins in that order)
+    listing = after = False
+    skip = False
+    for word in args:
+        if skip:
+            skip = False
+        elif after or word[:1] != "-" or word == "-":
+            names.append(word)
+        elif word == "--":
+            after = True
+        elif word[:2] == "--":
+            name, eq, _value = word.partition("=")
+            if name in ("--delete",):
+                mode = "delete"
+            elif name in ("--move", "--copy"):
+                mode = mode if mode == "delete" else "move"
+            elif name in ("--force", "--track", "--no-track"):
+                mode = mode or "force"
+            elif name in _BRANCH_LONG or name in _BRANCH_FILTERS:
+                listing = listing or name in _BRANCH_LISTING
+                skip = name in _BRANCH_FILTERS and not eq
+            else:
+                return True
+        else:
+            for ch in word[1:]:
+                if ch in "dD":
+                    mode = "delete"
+                elif ch in "mMcC":
+                    mode = mode if mode == "delete" else "move"
+                elif ch in "ft":
+                    mode = mode or "force"
+                elif ch == "l":
+                    listing = True
+                elif ch not in "arvqi":
+                    return True
+    if mode is not None:
+        return any(name != r for name in (names[:1] if mode == "force" else names))
+    return bool(names) and not listing
+
+
+def _switch_refused(sub: str, args: list, r: str) -> bool:
+    """Rows RF9-RF12: ``git switch`` / ``git checkout`` with a create, force, detach, track or orphan option, or naming anything
+    but the recorded branch, is refused; the forms with ``--`` restore files (``git checkout [<tree>] -- <paths>``)."""
+    if is_git_write(sub, args):
+        return True
+    words: list = []
+    for word in args:
+        if word == "--":
+            return False
+        if word[:1] != "-" or word == "-":
+            words.append(word)
+    return bool(words) and words != [r]
+
+
+def _less_destination_ok(p: Policy, r: str) -> bool:
+    """Row RF19 (decision Q13 (a)): whether a push with no refspec updates only ``r``: ``push.default`` unset, ``simple``,
+    ``upstream`` or ``current``; ``branch.<r>.merge`` (when ``push.default`` reads it) names ``r``; no remote has a ``push`` or
+    ``mirror`` key. A git read error refuses."""
+    try:
+        default = gitinfo.config_value(p.root, "push.default")
+        if default not in (None, "simple", "upstream", "current"):
+            return False
+        if default != "current":
+            merge = gitinfo.config_value(p.root, "branch.%s.merge" % r)
+            if merge is not None and merge not in (r, "refs/heads/" + r):
+                return False
+        for remote in gitinfo.remotes(p.root):
+            if (gitinfo.config_value(p.root, "remote.%s.push" % remote) is not None
+                    or gitinfo.config_value(p.root, "remote.%s.mirror" % remote) is not None):
+                return False
+    except GateError:
+        return False
+    return True
+
+
+def _push_ref_refused(p: Policy, args: list, r: str) -> bool:
+    """Rows RF17-RF20: a push with a mode, a tag option, an unknown option, a glob, a malformed refspec, a destination that is not
+    ``r`` or ``refs/heads/r`` (``HEAD`` and ``@`` read as the current branch), or no refspec and a destination that is not ``r``."""
+    positionals, modes, deletion, unknown = _push_words(args)
+    if modes or unknown or "--tags" in args or "--follow-tags" in args:
+        return True
+    refspecs = positionals[1:]
+    if not refspecs:
+        return not deletion and not _less_destination_ok(p, r)
+    for word in refspecs:
+        spec = word[1:] if word[:1] == "+" else word
+        src, colon, dst = spec.partition(":")
+        if spec[:1] == "^" or "*" in spec:   # an exclusion or a glob (any other malformed spec has a destination that is not r)
+            return True
+        dst = dst if colon else src
+        if dst in ("HEAD", "@"):
+            dst = p.branch if p.branch is not None else ""
+        if dst != r and dst != "refs/heads/" + r:
+            return True
+    return False
+
+
+def _group_branch_ok(role: str, r: str, args: list) -> bool:
+    """Rows RF24-RF30: ``worktree add -b <p>/<s>/<g> <path> [<start>]`` by a ``stream_controller`` recorded ``<p>/<s>/main``,
+    ``<g>`` matching ``[a-z0-9][a-z0-9-]*`` and not ``main`` (an explicit character set, no Unicode database), in exactly that
+    word order."""
+    parts = r.split("/")
+    if role != "stream_controller" or len(parts) != 3 or parts[2] != "main":
+        return False
+    if len(args) not in (4, 5) or args[0] != "add" or args[1] != "-b" or args[3][:1] == "-" or (len(args) == 5 and args[4][:1] == "-"):
+        return False
+    prefix = "%s/%s/" % (parts[0], parts[1])
+    g = args[2][len(prefix):]
+    return (args[2].startswith(prefix) and g != "main" and g[:1] in _G_FIRST and all(ch in _G_REST for ch in g))
+
+
+def ref_refusals(text: str, p: Policy) -> list:
+    """The ``FAIL hook.bash.ref`` line of a subagent's git command that moves a ref other than its recorded branch (plan
+    :3778-3785): any git write while the worktree is not on the recorded branch or when none is recorded; ``git switch`` /
+    ``git checkout`` of anything else, creations, ``git branch`` of another name, a push whose destination is not the recorded
+    branch, ``update-ref`` and ``tag``, a fetch with a local destination, ``worktree add`` (except the group branch), a rebase
+    with two words, ``stash branch``, ``symbolic-ref`` of two words. The main session is not limited by it. A text that is not
+    one plain git command that names one of the words gives the shared compound line (decision Q5 (a))."""
+    _check_list_args(text, p)
+    call, lines = _reach(text, p, REF_WORDS)
+    if call is None or call.sub not in REF_WORDS:
+        return lines
+    if p.agent_key == "session":
+        return []
+    sub, args = call.sub, call.args
+    state = _ref_state(p)
+    role, r = state if state is not None else ("", "")
+    line = REF_LINE % safe_text(r) if r != "" else REF_NONE
+    if is_git_write(sub, args):   # a recorded "" (or none) is never the checked-out branch, so it is "away" too
+        try:
+            away = worktrees.bound_branch(p.root) != r
+        except GateError:
+            away = True
+        if away:
+            return [line]
+    if sub in ("update-ref", "tag"):
+        refused = True
+    elif sub == "push":
+        refused = _push_ref_refused(p, args, r)
+    elif sub == "fetch":
+        refused = _fetch_destination(args)
+    elif sub == "worktree":
+        refused = args[:1] == ["add"] and not _group_branch_ok(role, r, args)
+    elif sub == "branch":
+        refused = _branch_refused(args, r)
+    elif sub in ("switch", "checkout"):
+        refused = _switch_refused(sub, args, r)
+    elif sub == "rebase":
+        refused = len(_plain_words(args, _REBASE_VALUES)) >= 2
+    elif sub == "stash":
+        refused = _plain_words(args)[:1] == ["branch"]
+    elif sub == "symbolic-ref":
+        refused = len(_plain_words(args)) >= 2 or "-d" in args or "--delete" in args
+    else:
+        refused = False
+    return [line] if refused else []

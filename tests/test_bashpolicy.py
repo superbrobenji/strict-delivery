@@ -4880,5 +4880,398 @@ class Rows3b3Test(Lists3b3Case):
             self.assertIs(getattr(pre_bash, name), getattr(bp, name))
 
 
+# ---- Task 3b.3 part 1b: the bound agent's ref list (`ref_refusals`; plan :3778-3785; table rows RF1-RF34, ET1-ET6, ET10)
+L_REF = "FAIL hook.bash.ref: this agent works only on %s; " + WAY
+L_REF_NONE = "FAIL hook.bash.ref: this agent works only on its recorded branch, and none is recorded; " + WAY
+
+
+class RefListCase(Lists3b3Case):
+    """``self.root`` is on ``self.cur`` (``p/s/g``); the recorded branch is ``rec`` (default: the branch checked out)."""
+
+    def setUp(self):
+        super().setUp()
+        self.on("p/s/g")
+        git(self.root, "remote", "add", "origin", "/nonexistent-remote")
+
+    def on(self, branch):
+        git(self.root, "checkout", "-q", "--detach")
+        for name in git(self.root, "for-each-ref", "--format=%(refname:short)", "refs/heads/p").splitlines():
+            low, want = name.lower(), branch.lower()   # a case-insensitive file system also folds the ref files together
+            if low == want or low.startswith(want + "/") or want.startswith(low + "/"):   # a ref cannot be a directory of another
+                git(self.root, "branch", "-q", "-D", name)
+        git(self.root, "checkout", "-q", "-B", branch)
+        self.cur = branch
+
+    def ref(self, text, rec="same", role="implementer", agent="a1", access=None, **kw):
+        record = None if rec is None else (role, 1, self.root, self.cur if rec == "same" else rec)
+        access = access or (lambda: (frozenset([self.root]), [], record))
+        return bp.ref_refusals(text, self.pp(branch=self.cur, agent_key=agent, state_access=access, **kw))
+
+    def all(self, texts, want, **kw):
+        for t in texts:
+            with self.subTest(text=t):
+                self.assertEqual(self.ref("git " + t, **kw), want)
+
+
+class RefWritesTest(RefListCase):
+    WRITES = ("commit -m m", "push origin HEAD", "merge x", "pull", "rebase x", "cherry-pick x", "revert x", "am p", "reset --hard",
+              "update-ref refs/heads/p/s/g HEAD", "tag", "stash", "worktree list", "branch -f other HEAD")
+
+    def test_rf1_session_not_limited(self):   # RF1: the actor decides first; the record is never read
+        def boom():
+            raise AssertionError("state read")
+        for t in ("switch x", "tag v1", "branch -f other HEAD", "update-ref refs/heads/x HEAD", "worktree add ../x",
+                  "push origin +HEAD:other", "fetch origin a:b", "checkout -b x"):
+            with self.subTest(t):
+                self.assertEqual(self.ref("git " + t, agent="session", access=boom), [])
+
+    def test_rf2_own_branch(self):   # RF2
+        self.all(("commit -m m", "merge x", "reset --hard", "push origin HEAD", "push origin HEAD:p/s/g", "push origin p/s/g",
+                  "push origin refs/heads/p/s/g"), [])
+
+    def test_rf3_switched_away(self):   # RF3: every GIT_WRITES member, the line names the recorded branch
+        self.on("other")
+        self.all(self.WRITES, [L_REF % "p/s/g"], rec="p/s/g")
+        self.assertEqual(self.ref("git status", rec="p/s/g"), [])
+
+    def test_rf4_recorded_empty(self):   # RF4
+        self.all(self.WRITES, [L_REF_NONE], rec="")
+
+    def test_rf5_detached(self):   # RF5
+        git(self.root, "checkout", "-q", "--detach")
+        for t in ("commit -m m", "push origin HEAD", "push origin HEAD:p/s/g"):
+            with self.subTest(t):
+                self.assertEqual(bp.ref_refusals("git " + t, self.pp(branch=None, agent_key="a1", state_access=lambda: (
+                    frozenset([self.root]), [], ("implementer", 1, self.root, "p/s/g")))), [L_REF % "p/s/g"])
+
+    def test_rf6_branch_unreadable(self):   # RF6: bound_branch raises (the root is not a worktree top): refused, no exception
+        sub = os.path.join(self.root, "sub")
+        os.mkdir(sub)
+        p = pol(root=sub, branch="p/s/g", agent_key="a1", state_access=lambda: (frozenset(), [], ("implementer", 1, sub, "p/s/g")))
+        self.assertEqual(bp.ref_refusals("git commit -m m", p), [L_REF % "p/s/g"])
+
+    def test_rf7_no_record_and_bad_returns(self):   # RF7, ET10: an unusable record or answer refuses (fail closed)
+        for access in (lambda: (frozenset(), [], None), lambda: [frozenset(), [], None], lambda: (frozenset(), []),
+                       lambda: (frozenset(), [], ["implementer", 1, "w", "p/s/g"]), lambda: (frozenset(), [], ("a", 1, "w")),
+                       lambda: (frozenset(), [], ("implementer", 1, "w", b"p/s/g")),
+                       lambda: [frozenset(), [], ("implementer", 1, "w", "p/s/g")],
+                       lambda: (frozenset(), [], (b"implementer", 1, "w", "p/s/g"))):
+            with self.subTest(access):
+                self.assertEqual(self.ref("git commit -m m", access=access), [L_REF_NONE])
+
+        def gone():
+            raise GateError("store down")
+
+        def other():
+            raise RuntimeError("x")
+        self.assertEqual(self.ref("git commit -m m", access=gone), [L_REF_NONE])
+        with self.assertRaises(RuntimeError):
+            self.ref("git commit -m m", access=other)
+
+    def test_rf8_non_writes(self):   # RF8
+        self.all(("status", "log", "diff", "fetch", "fetch origin", "fetch origin a", "branch", "branch -a", "show"), [], rec="other")
+
+    def test_rf21_update_ref_and_tag(self):   # RF21
+        self.all(("update-ref refs/heads/x HEAD", "update-ref -d refs/heads/p/s/g", "tag v1", "tag", "tag -l", "tag -d v1"),
+                 [L_REF % "p/s/g"])
+
+    def test_rf22_fetch_destination(self):   # RF22 (a pull with a refspec is not named)
+        self.all(("fetch origin a:b", "fetch origin a:refs/remotes/o/a", "fetch origin +a:b"), [L_REF % "p/s/g"])
+        self.all(("fetch origin a", "fetch", "fetch origin a:", "pull origin a:b"), [])
+
+    def test_rf31_other_writes(self):   # RF31 (Q15 (b)) and the words the plan does not list
+        self.all(("rebase main other", "stash branch x", "symbolic-ref HEAD refs/heads/other"), [L_REF % "p/s/g"])
+        self.all(("rebase main", "rebase --onto x y", "rebase --continue", "stash list", "stash", "symbolic-ref HEAD",
+                  "bisect start", "notes add", "replace a b", "checkout-index -a"), [])
+
+    def test_rf33_aliases(self):   # RF33: the alias words are the command's words
+        al = {"sw": "switch", "pu": "push origin HEAD:other", "mine": "push origin HEAD", "br": "branch"}
+        self.all(("sw other", "pu", "br new"), [L_REF % "p/s/g"], aliases=al)
+        self.all(("sw p/s/g", "mine", "br -a"), [], aliases=al)
+
+    def test_rf34_not_plain(self):   # RF34 (Q5 (a)): the shared compound line, for every actor
+        for agent in ("a1", "session"):
+            for text, reason in (("git switch x && git commit", "operator &&"), ("git tag v1; ls", "operator ;"),
+                                 ("git branch new | cat", "operator |")):
+                with self.subTest(text=text, agent=agent):
+                    self.assertEqual(self.ref(text, agent=agent), [L_COMPOUND % reason])
+        self.assertEqual(self.ref("echo git tag v1"), [L_COMPOUND % "the program is not git"])
+        self.assertEqual(self.ref("ls; echo hi"), [])
+
+
+class RefSwitchBranchTest(RefListCase):
+    def test_rf9_switch_to_others(self):   # RF9
+        for sub in ("switch", "checkout"):
+            self.all(["%s %s" % (sub, a) for a in ("p/s2/g", "-", "--detach", "HEAD~1", "origin/x", "feat", "0123456789" * 4)],
+                     [L_REF % "p/s/g"])
+
+    def test_rf10_create(self):   # RF10
+        self.all(("switch -c x", "switch -C x", "checkout -b x", "checkout -B x", "checkout -bx", "checkout --orphan x"),
+                 [L_REF % "p/s/g"])
+
+    def test_rf11_to_own(self):   # RF11
+        self.all(("switch p/s/g", "checkout p/s/g", "switch", "checkout"), [])
+
+    def test_rf12_file_restore(self):   # RF12
+        self.all(("checkout -- a.txt", "checkout HEAD -- a.txt", "checkout -- .", "restore a.txt", "checkout other -- a.txt"), [])
+        self.all(("checkout a.txt", "checkout HEAD a.txt"), [L_REF % "p/s/g"])
+
+    def test_rf13_branch_create(self):   # RF13
+        self.all(("branch new", "branch new HEAD~1", "branch -c x y", "branch -a new", "branch -v new", "branch -t new x"),
+                 [L_REF % "p/s/g"])
+
+    def test_rf14_branch_list_forms(self):   # RF14 (Q14 (a): closed grammar)
+        self.all(("branch", "branch -a", "branch -r", "branch -v", "branch -vv", "branch --list", "branch --show-current",
+                  "branch --contains HEAD~1", "branch --merged x", "branch --no-merged x", "branch --points-at x",
+                  "branch --sort=x", "branch --format=x", "branch -l 'x*'", "branch --list x", "branch --abbrev=7"), [])
+        self.all(("branch --bogus", "branch -a -Z"), [L_REF % "p/s/g"])
+
+    def test_rf15_branch_options_on_others(self):   # RF15
+        self.all(("branch -f p/s2/g HEAD", "branch -m a b", "branch -M a b", "branch -c a b", "branch -C a b", "branch -d x",
+                  "branch -D x", "branch -m y", "branch -d p/s/g x", "branch -m p/s/g y", "branch --delete x", "branch -fd x"),
+                 [L_REF % "p/s/g"])
+
+    def test_rf16_branch_options_on_own(self):   # RF16
+        self.all(("branch -f p/s/g HEAD", "branch -d p/s/g", "branch -D p/s/g", "branch -m p/s/g", "branch -f"), [])
+
+
+class RefPushTest(RefListCase):
+    def test_rf17_destinations(self):   # RF17
+        self.all(("push origin +HEAD:p/s2/main", "push origin HEAD:refs/tags/v1", "push origin HEAD:v1", "push origin HEAD:p/s2/g",
+                  "push origin p/s2/g", "push origin refs/heads/p/s2/g", "push origin :p/s2/g", "push --delete origin p/s2/g",
+                  "push origin HEAD:heads/p/s/g", "push origin HEAD:refs/p/s/g", "push origin HEAD:", "push origin p/s/g:p/s/G",
+                  "push origin HEAD:p/s/g:x", "push origin ^p/s/g", "push origin p/s/g p/s2/g", "push -f origin HEAD:p/s/g2",
+                  "push -o x origin HEAD"), [L_REF % "p/s/g"])
+
+    def test_rf18_own_deletion(self):   # RF18
+        self.all(("push origin :p/s/g", "push --delete origin p/s/g", "push -d origin p/s/g", "push -f origin +HEAD:p/s/g",
+                  "push origin @", "push origin @:p/s/g"), [])
+
+    def test_rf19_refspec_less(self):   # RF19 (Q13 (a)): the destination git resolves, from push.default and the configs
+        def run(text, **cfg):
+            for key, value in cfg.items():
+                git(self.root, "config", key.replace("_", "."), value)
+            try:
+                return self.ref(text)
+            finally:
+                for key in cfg:
+                    git(self.root, "config", "--unset-all", key.replace("_", "."), check=False)
+        other = "refs/heads/p/s2/g"
+        for text in ("git push", "git push origin"):
+            with self.subTest(text):
+                self.assertEqual(run(text), [])
+                self.assertEqual(run(text, **{"push_default": "current"}), [])
+                self.assertEqual(run(text, **{"push_default": "upstream", "branch_p/s/g_merge": "refs/heads/p/s/g"}), [])
+                for cfg in ({"push_default": "upstream", "branch_p/s/g_merge": other},
+                            {"push_default": "simple", "branch_p/s/g_merge": other},
+                            {"branch_p/s/g_merge": other}, {"push_default": "matching"}, {"push_default": "nothing"},
+                            {"remote_origin_push": "HEAD:refs/heads/p/s/g"}, {"remote_origin_mirror": "true"},
+                            {"remote_origin_mirror": "false"}):
+                    self.assertEqual(run(text, **cfg), [L_REF % "p/s/g"], cfg)
+
+    def test_rf20_all_mirror_tags(self):   # RF20 (CD5, fail closed)
+        self.all(("push --all", "push --mirror", "push --prune origin HEAD", "push --tags", "push origin --follow-tags HEAD",
+                  "push origin 'refs/heads/*:refs/heads/*'", "push origin 'HEAD:p/s/*'"), [L_REF % "p/s/g"])   # quoted: an unquoted `*` is an expansion (RULE-A's)
+
+
+class RefWorktreeTest(RefListCase):
+    def sc(self, text, rec="p/s/main", role="stream_controller"):
+        self.on(rec)
+        return self.ref("git " + text, role=role)
+
+    def test_rf23_every_add_form_refused(self):   # RF23: implementer
+        self.all(("worktree add ../x", "worktree add -b y ../x", "worktree add -B y ../x", "worktree add --detach ../x",
+                  "worktree add ../x p/s/g", "worktree add -f ../x", "worktree add --lock ../x", "worktree add -b p/s/g2 ../g2"),
+                 [L_REF % "p/s/g"])
+        self.all(("worktree list", "worktree remove ../x", "worktree prune", "worktree move a b", "worktree lock x"), [])
+
+    def test_rf24_rf25_group_branch(self):   # RF24, RF25
+        for t in ("worktree add -b p/s/g2 ../g2", "worktree add -b p/s/g2 ../g2 main", "worktree add -b p/s/g2 ../g2 HEAD",
+                  "worktree add -b p/s/g2 ../g2 origin/x"):
+            with self.subTest(t):
+                self.assertEqual(self.sc(t), [])
+        self.assertEqual(self.sc("worktree add -b p/s2/g ../g"), [L_REF % "p/s/main"])
+
+    def test_rf26_forbidden_flags(self):   # RF26
+        for t in ("-B p/s/g2 ../g2", "--force -b p/s/g2 ../g2", "-f -b p/s/g2 ../g2", "--detach ../g2", "-b p/s/g2 --detach ../g2",
+                  "-b p/s/g2 -B x ../g2", "-b p/s/g2 -b p/s/g3 ../g2", "-b p/s/g2 -f ../g2"):
+            with self.subTest(t):
+                self.assertEqual(self.sc("worktree add " + t), [L_REF % "p/s/main"])
+
+    def test_rf27_group_name_shapes(self):   # RF27: <g> full-matches [a-z0-9][a-z0-9-]* and is not main
+        for g in ("g2", "a-b", "0", "g-", "a" * 200):
+            with self.subTest(ok=g):
+                self.assertEqual(self.sc("worktree add -b p/s/%s ../g" % g), [])
+        for g in ("main", "Main", "G2", "-x", "", "g/h", "g_2", "g.2", "ǵ", "g\U0001fae0"):
+            with self.subTest(bad=g):
+                self.assertEqual(self.sc("worktree add -b 'p/s/%s' ../g" % g), [L_REF % "p/s/main"])
+        self.assertEqual(self.sc("worktree add -b p//g2 ../g"), [L_REF % "p/s/main"])
+
+    def test_rf27_generated_class(self):   # RF27 / D9: every string of length 0-3 over {a, 0, -, _, ., A} against the rule
+        names = [""] + ["".join(t) for n in (1, 2, 3) for t in itertools.product("a0-_.A", repeat=n)]
+        self.assertEqual(len(names), 259)
+        self.on("p/s/main")
+        random.Random(20261204).shuffle(names)
+        for g in names:
+            want = [] if re.fullmatch(r"[a-z0-9][a-z0-9-]*", g) and g != "main" else [L_REF % "p/s/main"]
+            self.assertEqual(self.ref("git worktree add -b 'p/s/%s' ../g" % g, role="stream_controller"), want, repr(g))
+
+    def test_rf28_forms(self):   # RF28: exactly `add -b <name> <path> [<start>]`
+        for t in ("add ../x p/s/g", "add -b p/s/g2", "add ../g2 -b p/s/g2", "add -bp/s/g2 ../g2", "add -- ../g2",
+                  "add -b p/s/g2 ../g2 main extra", "add -b p/s/g2 -x", "add -b p/s/g2 ../g2 -x", "add", "add -b p/s/g2 -- ../g2"):
+            with self.subTest(t):
+                self.assertEqual(self.sc("worktree " + t), [L_REF % "p/s/main"])
+
+    def test_rf29_role(self):   # RF29: only a stream_controller recorded <p>/<s>/main
+        text = "worktree add -b p/s/g3 ../g3"
+        self.assertEqual(self.sc(text, role="implementer"), [L_REF % "p/s/main"])
+        for rec in ("p/s/g", "main", "p/s/main/x", "p/main", "p/s/Main"):
+            with self.subTest(rec):
+                self.assertEqual(self.sc(text, rec=rec), [L_REF % rec])
+
+    def test_rf30_prefix(self):   # RF30: <p>/<s> are the recorded ones, whatever their characters
+        self.assertEqual(self.sc("worktree add -b p_X/S_y/g ../g", rec="p_X/S_y/main"), [])
+        self.assertEqual(self.sc("worktree add -b p/s/g ../g", rec="p/s2/main"), [L_REF % "p/s2/main"])
+        self.assertEqual(self.sc("worktree add -b q_X/S_y/g ../g", rec="p_X/S_y/main"), [L_REF % "p_X/S_y/main"])
+
+    def test_group_branch_while_switched_away(self):   # the first rule: a write away from the recorded branch refuses first
+        self.on("other")
+        self.assertEqual(self.ref("git worktree add -b p/s/g2 ../g2", rec="p/s/main", role="stream_controller"),
+                         [L_REF % "p/s/main"])
+
+
+class RefNamesAndVersionsTest(RefListCase):
+    def test_d9_destination_names_seeded(self):   # D9 / H4: a destination is the recorded branch only as `r` or `refs/heads/r`
+        rng = random.Random(20261204)
+        r = "p/s/g"
+        dsts = [r, "refs/heads/" + r, r.upper(), r + "x", "x" + r, "heads/" + r, "refs/" + r, r + "/x", "refs/heads/" + r + "/x",
+                "refs/heads//" + r, "refs/tags/" + r, "p/s/ᾮ0", "p/s/ǵ", "", "HEAD", "@"]
+        for _ in range(120):
+            dst, force, spell = rng.choice(dsts), rng.choice(("", "+")), rng.choice(("src:dst", "dst"))
+            word = force + (("HEAD:%s" % dst) if spell == "src:dst" else dst)
+            want = [] if dst in (r, "refs/heads/" + r, "HEAD", "@") else [L_REF % r]
+            self.assertEqual(self.ref("git push origin '%s'" % word), want, word)
+
+    def test_pc1_digits_and_code_points(self):   # PC1 (V1d, V2): digit names of 4300 and 4301 digits, a code point whose category
+        for n in (4300, 4301):                   # differs between 3.9 and 3.13: no int(), no Unicode database
+            self.assertEqual(self.ref("git push origin HEAD:" + "7" * n), [L_REF % "p/s/g"])
+            self.assertEqual(self.ref("git push origin " + "7" * n), [L_REF % "p/s/g"])
+        self.on("p/s/\U0001fae0")
+        self.assertEqual(self.ref("git push origin 'HEAD:p/s/\U0001fae0'"), [])
+        self.assertEqual(self.ref("git push origin HEAD:p/s/g"), [L_REF % safe_text("p/s/\U0001fae0")])   # echoed through safe_text
+        self.on("p/s/éx")
+        self.assertEqual(self.ref("git push origin 'HEAD:p/s/éx'"), [])
+
+    def test_no_unicode_database_and_no_except_star(self):   # V2d, V3: the source names none of them
+        with open(bp.__file__.replace(".pyc", ".py"), encoding="utf-8") as fh:
+            body = fh.read()
+        tail = body[body.index("def ref_refusals"):]
+        for word in ("unicodedata", ".lower(", ".casefold(", ".isalnum(", ".isalpha(", "BaseExceptionGroup", "except*", "except *"):
+            self.assertNotIn(word, tail, word)
+
+    def test_base_exception_propagates(self):   # V3: a BaseException (not an error of the list) is not turned into a line
+        def stop():
+            raise KeyboardInterrupt()
+        with self.assertRaises(KeyboardInterrupt):
+            self.ref("git commit -m m", access=stop)
+
+
+class RefTargetFormsTest(RefListCase):
+    def test_rf32_target_forms(self):   # RF32: `-C <dir>` and `cd <dir> &&` give the same verdicts as the plain form
+        w = self.root
+        self.all(("-C %s switch x" % w, "-C %s tag v1" % w, "-C %s push origin HEAD:p/s2/g" % w, "-C %s branch new" % w),
+                 [L_REF % "p/s/g"])
+        self.all(("-C %s switch p/s/g" % w, "-C %s push origin HEAD:p/s/g" % w, "-C %s commit -m m" % w, "-C %s status" % w), [])
+        self.assertEqual(self.ref("cd %s && git switch x" % w), [L_REF % "p/s/g"])
+        self.assertEqual(self.ref("cd %s && git switch p/s/g" % w), [])
+        self.assertEqual(self.ref("cd %s && git switch x" % w, agent="session"), [])
+
+
+class RefGrammarTest(RefListCase):
+    """Task 3b.3 part 1b, mutation round: the closed grammars of the ref list (decision Q14 (a)), member by member."""
+
+    def test_plain_words_rebase_stash_fetch_symbolic_ref(self):   # RF22, RF31
+        bad = [L_REF % "p/s/g"]
+        self.all(("rebase -- -a -b", "rebase x -", "rebase --onto x y z", "fetch origin -- -x:y", "fetch origin -- a:b",
+                  "symbolic-ref -d refs/heads/x", "symbolic-ref --delete HEAD", "stash branch x", "stash -k branch"), bad)
+        self.all(("fetch host:path", "fetch host:path a", "symbolic-ref -q HEAD", "symbolic-ref --short HEAD", "stash push",
+                  "stash -k list"), [])
+        for option in sorted(bp._REBASE_VALUES):   # every option that takes a value: its value is not a word
+            with self.subTest(option=option):
+                self.assertEqual(self.ref("git rebase %s v main" % option), [])
+
+    def test_branch_option_members(self):   # RF14-RF16: every listed option, long and short, with the verdict of its class
+        for option in sorted(bp._BRANCH_LONG | bp._BRANCH_FILTERS):
+            word = option + "=x" if option in bp._BRANCH_FILTERS else option
+            with self.subTest(option=option):
+                self.assertEqual(self.ref("git branch " + word), [])
+                self.assertEqual(self.ref("git branch %s new" % word), [] if option in bp._BRANCH_LISTING else [L_REF % "p/s/g"])
+        self.all(("branch --sort=a=b", "branch --sort x", "branch --format x", "branch --list x --verbose", "branch -q", "branch -i"), [])
+        self.all(("branch --sort=x new", "branch --list --bogus"), [L_REF % "p/s/g"])
+
+    def test_branch_long_and_short_forms_agree(self):   # RF15, RF16
+        own = ("--move p/s/g", "--copy p/s/g", "--force p/s/g HEAD", "--track p/s/g x", "--no-track p/s/g x", "-t p/s/g x",
+               "-M p/s/g", "-c p/s/g", "-C p/s/g", "-D p/s/g")
+        self.all(["branch " + t for t in own], [])
+        self.all(("branch --delete p/s/g x", "branch -d -f p/s/g x", "branch --copy p/s/g y", "branch -M p/s/g y",
+                  "branch --force x HEAD"), [L_REF % "p/s/g"])
+
+    def test_push_exclusions_and_globs_with_the_own_destination(self):   # RF17, RF20: a destination of `r` does not excuse them
+        self.all(("push origin '^HEAD:p/s/g'", "push origin 'p/s/*:p/s/g'", "push origin HEAD:p/s/g:x", "push origin HEAD:",
+                  "push origin '+^HEAD:p/s/g'"), [L_REF % "p/s/g"])
+
+    def test_refspec_less_push_configs(self):   # RF19 (Q13 (a)): the cases of `_less_destination_ok` not in the other test
+        def run(text, **cfg):
+            for key, value in cfg.items():
+                git(self.root, "config", key.replace("_", "."), value)
+            try:
+                return self.ref(text)
+            finally:
+                for key in cfg:
+                    git(self.root, "config", "--unset-all", key.replace("_", "."), check=False)
+        self.assertEqual(run("git push", push_default="simple"), [])
+        self.assertEqual(run("git push", push_default="simple", **{"branch_p/s/g_merge": "refs/heads/p/s/g"}), [])
+        self.assertEqual(run("git push", push_default="upstream", **{"branch_p/s/g_merge": "p/s/g"}), [])
+        self.assertEqual(run("git push -d origin", push_default="matching"), [])   # a deletion names no destination to resolve
+        with mock.patch.object(gitinfo, "config_value", side_effect=GateError("config down")):
+            self.assertEqual(self.ref("git push"), [L_REF % "p/s/g"])
+            self.assertEqual(self.ref("git push origin HEAD"), [])   # a refspec names its destination: no config is read
+
+
+class RefExactTypesTest(RefListCase):
+    def test_et1_text_et2_p(self):   # ET1, ET2: refused before any scan, git call or state read
+        class P2(bp.Policy):
+            pass
+
+        def boom():
+            raise AssertionError("state read")
+        good = self.pp(agent_key="a1", state_access=boom)
+        for bad in (_StrSub("git tag"), b"git tag", bytearray(b"x"), None, 1, ["git"], ("git",)):
+            with self.subTest(text=type(bad).__name__):
+                with self.assertRaises(TypeError) as cm:
+                    bp.ref_refusals(bad, good)
+                self.assertIn("text must be str, not %s" % type(bad).__name__, str(cm.exception))
+        for bad in (None, {}, types_ns(good), object()):
+            with self.subTest(p=type(bad).__name__):
+                with self.assertRaises(TypeError) as cm:
+                    bp.ref_refusals("git tag", bad)
+                self.assertIn("p must be Policy, not %s" % type(bad).__name__, str(cm.exception))
+        with self.assertRaises(TypeError):
+            bp.ref_refusals("git tag", P2(**{f.name: getattr(good, f.name) for f in bp.dataclasses.fields(good)}))
+
+    def test_et4_result_and_et6_base(self):   # ET4, ET6
+        got = self.ref("git tag v1")
+        self.assertIs(type(got), list)
+        self.assertTrue(got and all(type(x) is str for x in got))
+        with self.assertRaises(TypeError):
+            bp.ref_refusals("git tag", self.pp(base=""))
+
+    def test_linear_in_the_command_length(self):   # C4-1: one long input (10**5 words)
+        many = " ".join("w" * 3 for _ in range(10 ** 5))
+        for text in ("git push origin p/s/g " + many, "git branch -d p/s/g " + many, "git fetch origin " + many,
+                     "git rebase x " + many, "git branch -a " + many):
+            bounded(lambda: self.ref(text), seconds=60)
+
+
 if __name__ == "__main__":
     unittest.main()

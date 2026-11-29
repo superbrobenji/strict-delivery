@@ -11,7 +11,8 @@ from typing import Optional
 from gates.lib import config, gitinfo, session, shellscan, transcript, worktrees
 from gates.lib.bashpolicy import (INHERITED_GIT_ENV, LIST_SUBS, Policy, base_refusals, base_update_refusals, c_option_in_text,
                                   commit_refusals, effective_words, expansion_c_option, git_call, is_git_write,
-                                  push_refusals, shell_alias_texts, target_root, text_refusals, write_text_refusals)
+                                  push_refusals, ref_refusals, shell_alias_texts, target_root, text_refusals,
+                                  write_text_refusals)
 from gates.lib.hookio import HookContext, Outcome
 from gates.lib.result import GateError, Result, safe_text
 from gates.tools import githooks
@@ -156,7 +157,7 @@ def _run_push_gates(ctx: HookContext):
 
 
 def _list_lines(ctx: HookContext, command: str, scan, aliases: dict, call, root: Optional[str], earlier: list) -> list:
-    """The lines of the push, base-checked-out and base-update lists (Task 3b.3), for one plain git command whose program is
+    """The lines of the push, base-checked-out, base-update and ref lists (Task 3b.3), for one plain git command whose program is
     git (every other text is RULE-A's, the lists are not reached). ``root`` is the target root ``_judged`` found for a write;
     a write whose target was refused has none and gets no list (``earlier`` holds the target lines). The gates of a push run
     only when ``earlier`` is empty."""
@@ -168,7 +169,8 @@ def _list_lines(ctx: HookContext, command: str, scan, aliases: dict, call, root:
         root = _named_top(ctx, call.argv_C if call.argv_C is not None else scan.cd) or ctx.root
     p = _policy(ctx, root, aliases)
     run = _run_push_gates(ctx) if not earlier else (lambda _root, _updates: Result("hook.bash.gates", []))
-    return push_refusals(command, p, run) + base_refusals(command, p) + base_update_refusals(command, p)
+    return (push_refusals(command, p, run) + base_refusals(command, p) + base_update_refusals(command, p)
+            + ref_refusals(command, p))
 
 
 def _judged(ctx: HookContext, command: str, scan, aliases: dict, p0: Policy, call) -> tuple:
