@@ -1637,7 +1637,7 @@ class Versions(Base):
                 else:
                     with open(os.path.join(r, "main"), "w") as fh:
                         fh.write("a file, not a ref\n")
-                self.assertEqual(git(r, "rev-parse", "-q", "main", check=False), "main")   # the flag-less probe says yes
+                self.assertEqual(git(r, "rev-parse", "-q", "main"), "main")   # the flag-less probe says yes: rc 0, or git() raises (F-20261129-jeut)
                 self.assertEqual(git(r, "rev-parse", "--verify", "-q", "main", check=False), "")   # a ref probe says no
                 with self.assertRaises(AssertionError) as cm:
                     self_adoption_base(r)
