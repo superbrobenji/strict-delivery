@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261129-74cu
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/stream-hooks-10-log.md 05:14 R6c-1
+severity: LOW
+class: "oracle-pattern tests of tests/test_hook_bash.py, tests/test_bashpolicy.py, tests/test_shellscan.py not classified in tests/test_helpers_fixture.py LISTED_TESTS: ShellAliasWriteTest.test_A5_gt_names_a_directory_but_writes_nothing, ShellAliasWriteTest.test_A5_gu_cd_but_writes_nothing, CommandShapeTest.test_hook_writes_nothing_in_repo, and any other the oracle_tests scan names"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 086faa2da91b8227f4af9932e6885f27770e0044
+    by: controller
+review_round: 6
+caused_by_change: true
+dimension: main's oracle member list vs the PR's test modules

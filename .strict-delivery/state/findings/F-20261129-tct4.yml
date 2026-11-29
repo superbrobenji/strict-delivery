@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261129-tct4
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk10-3b2-review-6a.md R6a-1
+severity: LOW
+class: "mutant ids missing for operands of GitCall.__post_init__ in 3b.2-fix4d.py: any->all, type(word) is not str, type(value) is not list, or->and, value is not None, and->or, type(value) is not str, type(self.env_refused) is not bool"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 086faa2da91b8227f4af9932e6885f27770e0044
+    by: controller
+review_round: 6
+caused_by_change: true
+dimension: mutant table ids for changed operands

@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261129-i4mf
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/stream-hooks-10-log.md 06:42 R6c-3
+severity: LOW
+class: "CI mutation parts over the 90-min job timeout because KILL names more modules than kill the id: parts 1 and 11 of run 46217179928; every id of 3b.2.py, 3b.2-fix4.py, 3b.2-fix4d.py"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 086faa2da91b8227f4af9932e6885f27770e0044
+    by: controller
+review_round: 6
+caused_by_change: true
+dimension: CI mutation part duration

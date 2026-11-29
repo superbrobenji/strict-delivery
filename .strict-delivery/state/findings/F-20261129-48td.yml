@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261129-48td
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/stream-hooks-10-log.md 06:42 R6c-2
+severity: LOW
+class: "3b.2.py KILL tuples naming only the path's own module: 22 CI survivors hk3-fb.C1, hk3-fp.FP18, hk4-fix3.P12-P16, hk5-fix3a.F20, hk6-fix3d.MD2-MD9, hk3-fb.E2, hk4-all.X9, hk4-fix3.E1, hk6-fix3d.MD37-MD39"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 086faa2da91b8227f4af9932e6885f27770e0044
+    by: controller
+review_round: 6
+caused_by_change: true
+dimension: KILL modules of 3b.2.py
