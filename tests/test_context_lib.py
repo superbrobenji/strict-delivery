@@ -918,7 +918,7 @@ class Load(GitIsolatedTestCase):
         os.mkdir(self.path)
         got = self.err()
         self.assertIn("not a regular file", got)
-        self.assertNotIn("init", got)
+        self.assertNotIn("init", got.replace(self.root, ""))  # a temp root may hold "init" (FLAKEinit)
 
     def test_load_symlink(self):  # L4
         write(os.path.join(self.root, "real.yml"), (b"schema: " + CTX_TAGB + b"\n"))
@@ -929,7 +929,7 @@ class Load(GitIsolatedTestCase):
         os.symlink("gone.yml", self.path)
         got = self.err()
         self.assertIn("cannot read file", got)
-        self.assertNotIn("init", got)
+        self.assertNotIn("init", got.replace(self.root, ""))  # a temp root may hold "init" (FLAKEinit)
 
     def test_load_fifo(self):  # L6
         os.mkfifo(self.path)
