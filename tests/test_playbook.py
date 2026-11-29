@@ -3629,8 +3629,9 @@ FIX3_PINS = [
     ("R3-6", PLAN_DOC, "`package` merges first among them, after PR-loopstats (design 5.4; breakdown revision 7).",
      "each its own pull request; `package` merges first.", 1),
     ("R3-7", PLAN_DOC, "**Block R2 end:** final review on the stream branch (no per-block verifier, it runs once at the "
-     "stream's end: design 5.2; the block rides PR-config, breakdown revision 7, and has no PR of its own, since no "
-     "other stream consumes it; owner 2026-11-17).", "**Block R2 end:** final review, PR to `main` (`MERGED ... "
+     "stream's end: design 5.2; Block R2 ships as residual batch 1 (R2.1, R2.3 and `context.load_text`; R1.1 went out "
+     "with PR-5b #37) in its own pull request, merged #44; R2.2 goes with residual batch 2; owner 2026-11-17).",
+     "**Block R2 end:** final review, PR to `main` (`MERGED ... "
      "stream=residual block=R2`", 1),
     ("R3-6E3", PLAN_DOC, "### Task 6E.3: `loopstats` (group branch `<program>/evidence/loopstats`, PARALLEL with "
      "6E.1-6E.2, starts now) — COMPLETE", "PARALLEL with 6E.1-6E.2, starts now)\n", 1),
