@@ -513,6 +513,20 @@ class LoadRelSubclass(Base):
 
             def __len__(self):
                 raise AssertionError("used")
+
+        # X1c, X1p (F-20261129-zkxa): not dicts, but their __class__ claims dict or a dict subclass, as a property and as
+        # a class attribute; the refusal names the true type (type(x).__name__), never the claimed one
+        class ClaimDictProp:
+            __class__ = property(lambda self: dict)
+
+        class ClaimDictAttr:
+            __class__ = dict
+
+        class ClaimSubDictProp:
+            __class__ = property(lambda self: DC)
+
+        class ClaimSubDictAttr:
+            __class__ = DC
         self.put(TAG)
         self.assertIs(type(self.cfg), dict)             # config.load, the only source of both callers, gives plain dicts
         self.assertIs(type(self.cfg["paths"]), dict)
@@ -531,6 +545,18 @@ class LoadRelSubclass(Base):
             with self.subTest(paths=type(paths).__name__), self.assertRaises(TypeError) as cm:
                 load(self.root, cfg)
             self.assertEqual(str(cm.exception), "cfg.paths must be dict, got %s" % type(paths).__name__)
+        for cls, name in ((ClaimDictProp, "ClaimDictProp"), (ClaimDictAttr, "ClaimDictAttr"),
+                          (ClaimSubDictProp, "ClaimSubDictProp"), (ClaimSubDictAttr, "ClaimSubDictAttr")):
+            claim = cls()
+            self.assertIsNot(type(claim), dict)         # a claim only: the texts below are typed by hand
+            with self.subTest(claim_cfg=name), self.assertRaises(TypeError) as cm:
+                load(self.root, claim)
+            self.assertEqual(str(cm.exception), "cfg must be dict, got " + name)
+            cfg = dict(self.cfg)
+            cfg["paths"] = claim
+            with self.subTest(claim_paths=name), self.assertRaises(TypeError) as cm:
+                load(self.root, cfg)
+            self.assertEqual(str(cm.exception), "cfg.paths must be dict, got " + name)
         with self.assertRaises(GateError) as cm:        # the root checks run first, whatever cfg is
             load("", None)
         self.assertEqual(str(cm.exception), "root must be a string")
