@@ -2922,5 +2922,58 @@ class ExactTypesHookTest(HookCase):
                 self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", self.LINE))
 
 
+# Task 3b.2 R4-1 (Q-HK6-1 (a)): nested shell -c operands
+# F-20261128-pqc4, through the production hook for the three actors (session at R, subagent bound to W at R and at W).
+# Owner answer Q-HK6-1 (a): "RULE-A judges each `-c` operand recursively, so a git write inside it is refused as in plain
+# text; nothing allowed today becomes allowed." Expected lines written by hand from rows N3, N5-N7, N10 and section 0.
+R41_NOT_GIT_LINE = "FAIL hook.bash.not-git: the program is not git; " + WAY + "\n"
+R41_COMMIT = "FAIL hook.bash.compound: git commit runs as its own command (%s); " + WAY + "\n"
+
+
+class R41NestedOperandHookTest(ActorCase):
+    def passes_all(self, command):
+        for actor in self.actors():
+            with self.subTest(command=command, actor=actor[0]):
+                self.passes(self.run_actor(command, actor), command)
+
+    def test_N3_record_anchors(self):   # refused with the RULE-A line for every actor, as `bash -c 'git push'` is
+        for command in ("bash -c 'git p\"\"ush'", "bash -c 'gi\"\"t push'", 'sh -c "git p\\ush"',
+                        "bash -c 'g\\it reset --hard'"):
+            self.exact(command, lambda actor: WLINE % NOT_GIT)
+
+    def test_N5_past_the_bound(self):   # D2: a depth-4 text holding one more nested text, no git in it
+        self.exact(gl.r41_nest("ls", 5), lambda actor: WLINE % NOT_GIT)
+
+    def test_N6_negatives_unchanged(self):   # exit 0, nothing printed, every actor (as at eaf57c0)
+        for command in ("bash -c 'git status'", "bash -c 'git log'", "bash -c 'ls'", "bash -c 'echo p\"\"ush'",
+                        "bash -c 'echo git'", "bash script.sh", "wc -c f", "python3 -c x"):
+            self.passes_all(command)
+
+    def test_N7_commit_family(self):   # the lines the unsplit nested commit gets today, per actor
+        for command in ("bash -c 'git co\"\"mmit -m m'", "bash -c 'gi\"\"t commit -m m'", "bash -c 'git commit -m m'"):
+            self.exact(command, lambda actor: actor[3] + R41_NOT_GIT_LINE)
+        self.exact("bash -c 'git co\"\"mmit -m m'; ls", lambda actor: R41_COMMIT % "operator ;")
+
+    def test_N10_eval_and_env_split_string(self):
+        self.exact("eval 'git p\"\"ush'", lambda actor: WLINE % NOT_GIT)
+        self.exact('eval git p""ush', lambda actor: WLINE % "quoting")   # refused today: kept
+        self.exact("env -S 'git p\"\"ush'",
+                   lambda actor: "FAIL hook.bash.not-git: env option -S is refused; " + WAY + "\n" + WLINE % NOT_GIT)
+
+    def test_unstated_a_and_b(self):   # accepted by controller 9, pinned as they are
+        self.exact("bash -c 'gi\"\"t -c a=b push'", lambda actor: WLINE % NOT_GIT)   # (a): no N1 -c line
+        git(self.R, "config", "alias.zc", "!bash -c 'git co\"\"mmit -m m'")
+        self.exact("git zc", lambda actor: WLINE % NOT_GIT)   # (b): the RULE-A line, not decision R2-2's alias line
+
+    def test_D9_D10_anchors(self):   # controller decisions D9 (ANSI-C nested text), D10 (stdin shell, watch, parallel)
+        self.exact("bash -c $'g\\\\it reset --hard'", lambda actor: WLINE % "expansion")
+        self.exact("echo 'git p\"\"ush' | bash", lambda actor: WLINE % "operator |")
+        self.exact("bash <<< 'git p\"\"ush'", lambda actor: WLINE % "redirection")
+        self.exact("watch 'git p\"\"ush'", lambda actor: WLINE % NOT_GIT)
+        self.exact("parallel ::: 'git p\"\"ush'", lambda actor: WLINE % NOT_GIT)
+        for command in ("echo hi | bash", "ls | sh -c 'wc -l'"):   # today's verdict
+            self.passes_all(command)
+
+
 if __name__ == "__main__":
     unittest.main()
