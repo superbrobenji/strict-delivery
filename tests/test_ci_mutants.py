@@ -1648,7 +1648,7 @@ class RealRunTest(Fx):
 
 
 # ---- T14: the workflow, as text ----------------------------------------------------------------------------------
-JOBS = tuple("mutants-%d" % k for k in range(1, 13))  # Task CIcap: twelve mutation jobs (was four), 90 minutes each (was 120)
+JOBS = tuple("mutants-%d" % k for k in range(1, 21))  # Task CIcap2: twenty mutation jobs (was twelve), 330 minutes each (was 90)
 CHECKOUT = ("      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1\n"
             "        with:\n"
             "          ref: ${{ github.event.pull_request.head.sha }}\n"
@@ -1663,7 +1663,7 @@ def mutants_job(k):
     return ("  mutants-%d:\n"
             "    if: github.event_name == 'pull_request'\n"
             "    runs-on: ubuntu-24.04\n"
-            "    timeout-minutes: 90\n"
+            "    timeout-minutes: 330\n"
             "    outputs:\n"
             "      lines: ${{ steps.run.outputs.lines }}\n"
             "    steps:\n" % k + CHECKOUT + SETUP % ("39", "3.9") + SETUP % ("313", "3.13") +
@@ -1673,7 +1673,7 @@ def mutants_job(k):
             "          HEAD_SHA: ${{ github.event.pull_request.head.sha }}\n"
             "          PY39: ${{ steps.py39.outputs.python-path }}\n"
             "          PY313: ${{ steps.py313.outputs.python-path }}\n"
-            "        run: python -m tests.ci_mutants run --base \"origin/$BASE_REF\" --head \"$HEAD_SHA\" --parts 12 --part %d "
+            "        run: python -m tests.ci_mutants run --base \"origin/$BASE_REF\" --head \"$HEAD_SHA\" --parts 20 --part %d "
             "--python \"3.9=$PY39\" --python \"3.13=$PY313\"\n" % k)
 
 
@@ -1700,8 +1700,8 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(st[0]["fetch-depth"], "0")
         self.assertEqual(st[1]["python-version"], '"3.13"')
         env = st[2]
-        self.assertEqual(env["run"], 'python -m tests.ci_mutants summary --base "origin/$BASE_REF" --head "$HEAD_SHA" --parts 12')
-        for k in range(1, 13):
+        self.assertEqual(env["run"], 'python -m tests.ci_mutants summary --base "origin/$BASE_REF" --head "$HEAD_SHA" --parts 20')
+        for k in range(1, 21):
             self.assertEqual(env["MUTANT_RESULT_%d" % k], "${{ needs.mutants-%d.result }}" % k)
             self.assertEqual(env["MUTANT_LINES_%d" % k], "${{ needs.mutants-%d.outputs.lines }}" % k)
         self.assertEqual(env["BASE_REF"], "${{ github.base_ref }}")
@@ -1712,10 +1712,10 @@ class WorkflowTest(unittest.TestCase):
         for k, name in enumerate(JOBS, 1):
             run = [st["run"] for st in sa.steps(self.job(name)) if "run" in st]
             self.assertEqual(len(run), 1)
-            self.assertIn("--parts 12 --part %d " % k, run[0])
-        self.assertEqual(len(JOBS), 12)
-        self.assertIn("--parts 12", self.job("mutants-summary"))
-        self.assertEqual(self.text.count("tests.ci_mutants"), 13)  # twelve run lines and the summary's
+            self.assertIn("--parts 20 --part %d " % k, run[0])
+        self.assertEqual(len(JOBS), 20)
+        self.assertIn("--parts 20", self.job("mutants-summary"))
+        self.assertEqual(self.text.count("tests.ci_mutants"), 21)  # twenty run lines and the summary's
 
     def test_existing_jobs_are_byte_for_byte(self):  # T14
         self.assertEqual(self.job("gates"), sa.GATES_JOB)
@@ -1741,45 +1741,46 @@ class WorkflowTest(unittest.TestCase):
                              ['"3.9"', '"3.13"'])
         for repo, (sha, tag) in sa.PINS.items():  # every use of an action in the file is one of the two pinned ones, with its tag comment
             self.assertEqual(self.text.count("uses: %s@%s  # %s\n" % (repo, sha, tag)), self.text.count("uses: %s@" % repo))
-        # six before CI3; then checkout + two setup-python in each of twelve jobs (Task CIcap: was four), and checkout +
+        # six before CI3; then checkout + two setup-python in each of twenty jobs (Task CIcap2: was twelve), and checkout +
         # setup-python in the summary
-        self.assertEqual(len(sa.uses(self.text)), 6 + 12 * 3 + 2)
+        self.assertEqual(len(sa.uses(self.text)), 6 + 20 * 3 + 2)
 
     def test_job_order_and_no_other_job(self):  # T14
         names = re.findall(r"(?m)^  ([a-z][a-z0-9-]*):$", self.text.split("\njobs:\n", 1)[1])
         self.assertEqual(names, ["shard", "gates", "pull-request"] + list(JOBS) + ["mutants-summary"])
 
-    def test_the_part_count_is_twelve(self):  # Task CIcap C1, C2, C3, K2: the number itself is pinned, in literals
+    def test_the_part_count_is_twenty(self):  # Task CIcap2 C1, C2, C3, K2: the number itself is pinned, in literals
         self.text.encode("ascii")  # K2: the workflow is ASCII only
         jobs = re.findall(r"(?m)^  (mutants-[^:\s]*):", self.text)
-        self.assertEqual(jobs, ["mutants-%d" % k for k in range(1, 13)] + ["mutants-summary"])
-        for name in ("mutants-0", "mutants-13", "mutants-00", "mutants-012"):
+        self.assertEqual(jobs, ["mutants-%d" % k for k in range(1, 21)] + ["mutants-summary"])
+        for name in ("mutants-0", "mutants-21", "mutants-00", "mutants-021"):
             self.assertNotIn("  %s:" % name, self.text, name)
             self.assertNotIn(name, self.text, name)
         runs = re.findall(r'(?m)^        run: python -m tests\.ci_mutants run .*--parts (\d+) --part (\d+) ', self.text)
-        self.assertEqual(runs, [("12", str(k)) for k in range(1, 13)])
-        self.assertEqual(re.findall(r"(?m)^    timeout-minutes: (\d+)$", self.text).count("90"), 12)  # C2
-        for name in jobs[:12]:
-            self.assertIn("    timeout-minutes: 90\n", self.job(name) + "\n", name)
+        self.assertEqual(runs, [("20", str(k)) for k in range(1, 21)])
+        self.assertEqual(re.findall(r"(?m)^    timeout-minutes: (\d+)$", self.text).count("330"), 20)  # C2
+        for name in jobs[:20]:
+            self.assertIn("    timeout-minutes: 330\n", self.job(name) + "\n", name)
         summary = self.job("mutants-summary")
         self.assertIn("    needs: [mutants-1, mutants-2, mutants-3, mutants-4, mutants-5, mutants-6, mutants-7, mutants-8, "
-                      "mutants-9, mutants-10, mutants-11, mutants-12]\n", summary + "\n")
+                      "mutants-9, mutants-10, mutants-11, mutants-12, mutants-13, mutants-14, mutants-15, mutants-16, "
+                      "mutants-17, mutants-18, mutants-19, mutants-20]\n", summary + "\n")
         self.assertEqual(re.findall(r"(?m)^          (MUTANT_[A-Z]+_\d+): ", summary),
-                         ["MUTANT_RESULT_%d" % k for k in range(1, 13)] + ["MUTANT_LINES_%d" % k for k in range(1, 13)])
-        self.assertEqual(len(re.findall(r"(?m)^          MUTANT_", summary)), 24)
-        self.assertEqual(re.findall(r"--parts (\d+)", summary), ["12"])
-        self.assertEqual(re.findall(r"--parts (\d+)", self.text), ["12"] * 13)
+                         ["MUTANT_RESULT_%d" % k for k in range(1, 21)] + ["MUTANT_LINES_%d" % k for k in range(1, 21)])
+        self.assertEqual(len(re.findall(r"(?m)^          MUTANT_", summary)), 40)
+        self.assertEqual(re.findall(r"--parts (\d+)", summary), ["20"])
+        self.assertEqual(re.findall(r"--parts (\d+)", self.text), ["20"] * 21)
         # C3: every other line of the summary job is as on main
-        want = ["  mutants-summary:", "    needs: [%s]" % ", ".join("mutants-%d" % k for k in range(1, 13)),
+        want = ["  mutants-summary:", "    needs: [%s]" % ", ".join("mutants-%d" % k for k in range(1, 21)),
                 "    if: always() && github.event_name == 'pull_request'", "    runs-on: ubuntu-24.04", "    steps:"]
         want += CHECKOUT.rstrip("\n").split("\n")
         want += ["      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0",
                  "        with:", '          python-version: "3.13"',
                  "      - env:", "          BASE_REF: ${{ github.base_ref }}",
                  "          HEAD_SHA: ${{ github.event.pull_request.head.sha }}"]
-        want += ["          MUTANT_RESULT_%d: ${{ needs.mutants-%d.result }}" % (k, k) for k in range(1, 13)]
-        want += ["          MUTANT_LINES_%d: ${{ needs.mutants-%d.outputs.lines }}" % (k, k) for k in range(1, 13)]
-        want += ['        run: python -m tests.ci_mutants summary --base "origin/$BASE_REF" --head "$HEAD_SHA" --parts 12']
+        want += ["          MUTANT_RESULT_%d: ${{ needs.mutants-%d.result }}" % (k, k) for k in range(1, 21)]
+        want += ["          MUTANT_LINES_%d: ${{ needs.mutants-%d.outputs.lines }}" % (k, k) for k in range(1, 21)]
+        want += ['        run: python -m tests.ci_mutants summary --base "origin/$BASE_REF" --head "$HEAD_SHA" --parts 20']
         self.assertEqual(summary, "\n".join(want) + "\n")
 
     def test_no_exception_group_in_the_new_files(self):  # K3 (PC1): the exception-group classes are absent on 3.9
@@ -1792,19 +1793,19 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(len(re.findall(r"\bint\(", src)), 1)  # the one int() of a --parts/--part/--timeout value, after NUMBER
 
 
-# ---- Task CIcap C4: twelve parts, a table of fewer ids than parts ---------------------------------------------------------
-class TwelvePartsTest(Fx):
+# ---- Task CIcap2 C4: twenty parts, a table of fewer ids than parts --------------------------------------------------------
+class TwentyPartsTest(Fx):
     def test_a_part_with_no_ids_runs_prints_no_line_and_exits_zero_and_the_summary_accepts_it(self):  # C4
-        for count in (1, 2, 5, 11):  # fewer ids than the twelve parts
+        for count in (1, 2, 5, 19):  # fewer ids than the twenty parts
             with self.subTest(count=count):
                 ids = ["p%02d" % i for i in range(1, count + 1)]
                 m = {i: ("src/a.py", "a + b", "a - b") for i in ids}
                 self.repo({TABLE: table(m, {i: ("tests.test_a",) for i in ids})})
                 results, lines, empty = {}, {}, []
-                for k in range(1, 13):
+                for k in range(1, 21):
                     path = os.path.join(self.tmp, "gh_output_%d_%d" % (count, k))
                     fake = Fake(self.root, killed_by_mutation)
-                    code, out, err = self.call(self.argv(part=k, parts=12), execute=fake, env={"GITHUB_OUTPUT": path})
+                    code, out, err = self.call(self.argv(part=k, parts=20), execute=fake, env={"GITHUB_OUTPUT": path})
                     self.assertEqual((code, err), (0, ""), (k, out))  # every part exits 0, empty or not
                     with open(path, encoding="utf-8") as fh:
                         text = fh.read()
@@ -1813,17 +1814,17 @@ class TwelvePartsTest(Fx):
                     lines[k] = m_out.group(2)
                     if "has no mutants" in out:
                         empty.append(k)
-                        self.assertIn("ci_mutants: part %d of 12 has no mutants" % k, out)
+                        self.assertIn("ci_mutants: part %d of 20 has no mutants" % k, out)
                         self.assertEqual((fake.calls, lines[k], verdicts(out)), ([], "", {}), (k, out))  # runs nothing, prints no line
                     else:
                         self.assertEqual(len(verdicts(out)), 1, (k, out))
                     self.assertEqual(self.status(), "")
-                self.assertEqual(len(empty), 12 - count)
+                self.assertEqual(len(empty), 20 - count)
                 env = {}
-                for k in range(1, 13):
+                for k in range(1, 21):
                     env["MUTANT_RESULT_%d" % k] = "success"
                     env["MUTANT_LINES_%d" % k] = lines[k]
-                code, out, err = self.call(self.argv("summary", parts=12), env=env)
+                code, out, err = self.call(self.argv("summary", parts=20), env=env)
                 self.assertEqual((code, err), (0, ""), out)
                 self.assertIn("ci_mutants: summary: %d mutants: KILLED %d" % (count, count), out)
                 self.assertNotIn("FAIL", out)
