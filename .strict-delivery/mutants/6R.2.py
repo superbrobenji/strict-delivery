@@ -120,6 +120,33 @@ M = {
     'R2-H5': ('scripts/release.py', '    dirty = gitinfo.dirty_paths(root)\n    if dirty:\n        raise _Refusal("the tree is not clean: %s" % ", ".join(_safe(p) for p in dirty[:10]))\n    for what, name in (("the current branch", branch), ("base_branch", base)):\n        if _PRINTABLE_ASCII.fullmatch(name) is None:\n            raise _Refusal("%s %s holds a character outside printable ASCII (U+0020-U+007E)" % (what, _shown(name)))\n', '    for what, name in (("the current branch", branch), ("base_branch", base)):\n        if _PRINTABLE_ASCII.fullmatch(name) is None:\n            raise _Refusal("%s %s holds a character outside printable ASCII (U+0020-U+007E)" % (what, _shown(name)))\n    dirty = gitinfo.dirty_paths(root)\n    if dirty:\n        raise _Refusal("the tree is not clean: %s" % ", ".join(_safe(p) for p in dirty[:10]))\n'),
     'R2-H6': ('scripts/release.py', '    base = cfg["base_branch"]\n    if branch == base:\n', '    base = cfg["base_branch"]\n    for what, name in (("the current branch", branch), ("base_branch", base)):\n        if _PRINTABLE_ASCII.fullmatch(name) is None:\n            raise _Refusal("%s %s holds a character outside printable ASCII (U+0020-U+007E)" % (what, _shown(name)))\n    if branch == base:\n'),
     'R2-H7': ('scripts/release.py', '    if block.kind != kind:\n', '    if block.kind != kind and False:\n'),
+    # fix round 3 (F-20261129-b7rp): one id per distinct message whose part the old fragment test did not read (the whole
+    # line is now pinned by hand-typed text); each old text occurs once. R3-01..R3-06: the members of the finding's list
+    # (version form, version component, date, --root texts, FIFO site); R3-07..R3-12: the usage test, a member found by
+    # the sibling search; R3-13..R3-18: the three H4 swap tests and the two version labels, also found by it. Not added:
+    # the in-process non-ASCII branch test (whole text pinned by the child test and R1-25 mutates its raise), the config
+    # version line members (the same six inputs as test_config_version_refusal_reasons, whole text pinned there), the
+    # symbolic link text (whole text pinned by test_symlink_site_refused). Dropped after its local run (R3-16, the tail
+    # `"; nothing written"` of the write-phase refusals): it survived the three classes of the b7rp tests because no member
+    # of that finding reaches it; its only reader is the whole-line test of the root swap (WriteSideRows, PathMatrix,
+    # R2-F3, already read whole, and its message has R2-17), so it is no id of this finding.
+    'R3-01': ('scripts/release.py', '(decimal digits, no leading zeros)', '(decimal digitsX, no leading zeros)'),
+    'R3-02': ('scripts/release.py', 'a component of more than %d digits is refused', 'a component of more than %d digits is refusedX'),
+    'R3-03': ('scripts/release.py', 'is not a real date of the form YYYY-MM-DD', 'is not a real date of the form YYYY-MM-DDX'),
+    'R3-04': ('scripts/release.py', 'must be a non-empty path without a NUL character', 'must be a non-empty path without a NUL characterX'),
+    'R3-05': ('scripts/release.py', '_Refusal("--root: %s" % e)', '_Refusal("--root: %sX" % e)'),
+    'R3-06': ('scripts/release.py', 'is not a regular file', 'is not a regular fileX'),
+    'R3-07': ('scripts/release.py', '"%s needs a value; %s"', '"%s needs a valueX; %s"'),
+    'R3-08': ('scripts/release.py', '"%s is given twice"', '"%s is given twiceX"'),
+    'R3-09': ('scripts/release.py', '"unknown option %s; %s"', '"unknown optionX %s; %s"'),
+    'R3-10': ('scripts/release.py', '"one version only; %s"', '"one version onlyX; %s"'),
+    'R3-11': ('scripts/release.py', '"the version is missing; %s"', '"the version is missingX; %s"'),
+    'R3-12': ('scripts/release.py', '[--root R]"', '[--root R]X"'),
+    'R3-13': ('scripts/release.py', 'changed after it was read; nothing written', 'changed after it was read; nothing writtenX'),
+    'R3-14': ('scripts/release.py', 'raise fail("%s: changed after it was read" % rel)', 'raise fail("%s: changed after it was readX" % rel)'),
+    'R3-15': ('scripts/release.py', '"; written before it: "', '"; written before itX: "'),
+    'R3-17': ('scripts/release.py', '_version_tuple(current, "the current version")', '_version_tuple(current, "the current versionX")'),
+    'R3-18': ('scripts/release.py', '_version_tuple(version, "the version")', '_version_tuple(version, "the versionX")'),
 }
 KILL = {
     'A1': ('tests.test_release',),
@@ -231,4 +258,21 @@ KILL = {
     'R2-H5': ('tests.test_release',),
     'R2-H6': ('tests.test_release',),
     'R2-H7': ('tests.test_release',),
+    'R3-01': ('tests.test_release',),
+    'R3-02': ('tests.test_release',),
+    'R3-03': ('tests.test_release',),
+    'R3-04': ('tests.test_release',),
+    'R3-05': ('tests.test_release',),
+    'R3-06': ('tests.test_release',),
+    'R3-07': ('tests.test_release',),
+    'R3-08': ('tests.test_release',),
+    'R3-09': ('tests.test_release',),
+    'R3-10': ('tests.test_release',),
+    'R3-11': ('tests.test_release',),
+    'R3-12': ('tests.test_release',),
+    'R3-13': ('tests.test_release',),
+    'R3-14': ('tests.test_release',),
+    'R3-15': ('tests.test_release',),
+    'R3-17': ('tests.test_release',),
+    'R3-18': ('tests.test_release',),
 }
