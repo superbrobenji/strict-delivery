@@ -1,7 +1,7 @@
 # Status
 
-Where the build of strict-delivery stands on 2026-11-29 (main at 34ff9aa, the merge of pull request
-#64). The repository builds itself with its own process, so the history, ledger and plan are
+Where the build of strict-delivery stands on 2026-11-30 (main at 288019f, the merge of pull request
+#70). The repository builds itself with its own process, so the history, ledger and plan are
 public on purpose, including what has gone slower than planned and why. The ledger is under
 `.strict-delivery/state/plans/2026-10-31-strict-delivery-framework/`. Back to the [README](../README.md).
 
@@ -29,11 +29,22 @@ enabled in this repository once its Bash hook lands (see "Where v0.1 stands").
   - a newer push to a pull request cancels the older run (#51);
   - the test sandbox fixes git's whole environment (home, global config, no system or XDG config, no inherited `GIT_*`), so every test sees the same git (#52);
   - faster local fixtures through shared templates (#50);
-  - a pull request that changes only documentation runs only a docs workflow (`docs.yml`: the gates and the test suite on ubuntu with Python 3.13), and the main workflow (the shards and the mutation jobs) does not start, chosen by path filters; the gates jobs of the main workflow now run on ubuntu, so they no longer wait for a macOS slot (#64).
+  - a pull request that changes only documentation runs only a docs workflow (`docs.yml`: the gates and the test suite on ubuntu with Python 3.13), and the main workflow (the shards and the mutation jobs) does not start, chosen by path filters; the gates jobs of the main workflow now run on ubuntu, so they no longer wait for a macOS slot (#64);
+  - on pull requests, a failing test shard now cancels the other shards of that run (fail-fast, #69); the gates job is unchanged, and pushes to `main` keep running every cell to the end.
+- Documentation: the README is a front page, with the status, architecture and roadmap pages split out of it, and first drafts of `CONTRIBUTING.md` and `SECURITY.md` (#65); a test that checks every relative link and heading anchor in those six documents (#65), made to refuse symlinked paths and headings with characters outside a stated set (#68), and to check every path component, with identical messages on Python 3.9 and 3.13 (#70)
+- Flaky test checks: on 2026-11-29 a test on `main` failed once on a random decision id that happened to contain `q3` (see "Main CI flake" below); #66 fixed that class of checks (four bare short-id absence checks moved to one helper, with a test that forces the colliding id), and #67 hardened two similar checks in `tests/test_context_lib.py` (a review had named them as a possible flake; the fix round found they could not collide, and hardened them anyway)
 
-Merged pull requests: #1-#52, #54-#56 and #61-#64.
+Merged pull requests: #1-#52, #54-#56 and #61-#70.
 
-Since the previous update of this page (also 2026-11-29): #54, #55, #61, #62 (the README), #63 and #64 merged.
+Since the previous update of this page (2026-11-29, main at 34ff9aa): #65 to #70 merged (the README split, two flaky-test fixes, two rounds of the docs link checker, and fail-fast for pull-request shards).
+
+### Main CI flake
+
+On 2026-11-29 the CI run on `main` for the merge of #64 failed in one test, `tests.test_questions_cli.AskTests.test_ask_failure_stops_after_reporting` (macOS, Python 3.9): its check that the text `q3` was absent matched the random suffix of a decision id. #64 had not touched that test or the code it runs; the ledger put the odds at about 1 in a few hundred runs. #66 fixed it, and the CI runs on `main` for the merges of #65, #66, #67 and #68 all succeeded.
+
+### Repository branches
+
+On 2026-11-29 the repository had 152 remote branches. The owner asked for merged branches to be deleted and for GitHub to delete a pull request's branch when it merges: 120 remote branches already merged into `main` were deleted, and delete-on-merge was turned on. 32 remote branches were left (`main`, 31 unmerged: open pull requests, paused stream work and three old branches to review at the open-source setup). Local branches and worktrees were not touched. A branch whose pull request has merged is never pushed to again; work continues on a new branch from `main`.
 
 ## Where v0.1 stands
 
@@ -47,8 +58,8 @@ it merges.
 | hooks | runtime, Edit/Write and Agent hooks (#36, #42) | the Bash hook (3b.2, #58): paused before its final review; dead-code removal and an update from main remain | the push, base, ref and `gh` refusal lists (3b.3) as a later pull request, with the 3b.2 follow-ups; then the plugin is enabled here |
 | records | overview, checkpoints, drift (#37, #39, #41, #43), drift hardening (5c.4, #54) | none | the 5c.4 follow-ups and the tip-reader hardening, as one batch |
 | residual | registry requests (#44), process learnings (#56), the `load` rel guard (#55) | the release script (6R.2, #57), the pull-request placeholder gate and git-quiet fixtures (L2.1a, #60) | one batch: L2.1b, L2.2, the release-script write race (6R.2-F), the rel-guard follow-up and the registry rows |
-| ci | everything listed under CI above, including larger mutation jobs (CIcap2, #63) and docs-only CI (#64) | none | CImut first (see "Pause and run order"), with the CI review's items 2 to 5; wave 2 after v0.1: cheaper fixtures in the heaviest test modules, batched git queries in the gates, a mutation split by expected run time |
-| docs | the plan rows for every task added during the build (#61), the README status (#62) | the README split and the first open-source documents (this change) | |
+| ci | everything listed under CI above, including larger mutation jobs (CIcap2, #63), docs-only CI (#64), the flaky test checks (#66, #67) and fail-fast for pull-request shards (#69) | none | CImut first (see "Pause and run order"), with the CI review's items 2, 3 and 5; wave 2 after v0.1: cheaper fixtures in the heaviest test modules, batched git queries in the gates, a mutation split by expected run time |
+| docs | the plan rows for every task added during the build (#61), the README status (#62), the README split and first open-source documents (#65), the docs link checker (#68, #70) | this status refresh | the open-source docs batch, with the link checker's queued low findings (a FIFO in place of a tracked file blocks its reader; a parent directory swapped between the check and the open is not caught, as its docstring states) |
 
 After the streams: one adversarial verifier pass over everything each stream delivered,
 then the `release` stream (end-to-end tests of the three profiles, the release script,
@@ -64,6 +75,10 @@ ledger under `.strict-delivery/state/plans/`.
 All five streams are paused until the weekly usage limit resets on 2026-12-03. After the reset,
 by the order recorded in the ledger on 2026-11-29: CImut first (the planted-bug work below), then
 the streams one at a time (hooks #58, then residual, then config #59), not in parallel.
+
+On 2026-11-29 the owner allowed a few more small tasks on the last few percent of the weekly
+limit; they are #66 to #70 and this status refresh, all in the ci and docs streams. The pull
+requests of the other streams (#57 to #60) are still open.
 
 ### Planted bugs: fewer, and cheaper to run
 
@@ -100,7 +115,9 @@ minutes wall time uncontended, the macOS shards the critical path) ranked these:
 2. Parallel workers inside the macOS shards: about 8 minutes of wall time per pull request, an
    estimate not yet verified; CImut (the controller's decision, ledger 2026-11-29).
 3. Recomputed shard weights: 1.9 to 3.3 minutes; CImut.
-4. Fail fast on pull requests only: saves time on red runs only; CImut.
+4. Fail fast on pull requests only: saves time on red runs only; done in #69 (the gates job is
+   unchanged; when one shard fails first, the gate steps of another shard may be cancelled, so a
+   gate failure can show only after the first failure is fixed).
 5. Mutation jobs as a planned job with a dynamic matrix, so a pull request with no table runs none:
    CImut.
 6. Shallower checkouts and caching: not worth doing now.
@@ -112,10 +129,11 @@ waiting for a check that never runs.
 
 The build measures where its agents' time goes (a session-log reader; it becomes `gates
 timeuse` in v0.2). It has gone much slower than planned: the original target was four days of
-work, and the build is now in its ninth. The measurements say why.
+work, and the build was in its ninth when this was last measured (2026-11-29). The measurements
+say why.
 
 Share of agent time, against the targets, as last measured on 2026-11-29 (69.7 agent-hours so far
-that day; these are the figures of the previous update, not re-measured):
+that day; these are the figures of the previous update, not re-measured on 2026-11-30):
 
 | Where the time goes | 2026-11-28 | 2026-11-29 | Target |
 |---|---|---|---|
@@ -175,9 +193,9 @@ Writing code and reviewing together are under 10 % of agent time, against a targ
   lowering the quality or safety bar; the block cap per profile (see the profiles table in the
   [architecture](architecture.md) page) is under review (v0.2, V2-63).
 - CImut (planted bugs that run only the tests that cover their line, only when their dependencies
-  changed, sampled on pull requests; plus the CI review's items 2 to 5: parallel workers in the macOS
-  shards, recomputed shard weights, fail fast on pull requests, a planning job for the mutation
-  jobs), then wave 2 after v0.1: cheaper fixtures in the heaviest
+  changed, sampled on pull requests; plus the CI review's items 2, 3 and 5: parallel workers in the macOS
+  shards, recomputed shard weights, a planning job for the mutation jobs; item 4, fail fast on
+  pull requests, is done in #69), then wave 2 after v0.1: cheaper fixtures in the heaviest
   test modules, batched git queries in the gates, and a mutation split by expected run time.
 - A monitor that reads these shares during a build and adjusts safe settings (how many test runs
   and streams run at once) toward the targets; in v0.2, `gates timeuse` compares each share with
