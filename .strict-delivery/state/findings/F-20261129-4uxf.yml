@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261129-4uxf
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c21-final-review.md FR-1
+severity: HIGH
+class: "Task 4d.3 init changes without code or test: IA1-IA15 (init apply ends with doctor's lines and exits by doctor's verdict, plan :4787, F-B4p-16); parked as ch/c21-fr1-wip.patch until owner question Q-CFG21-1"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 20b8c08750707090100d0024e510d3ccf1c2c09c
+    by: stream-config-22
+review_round: 1
+caused_by_change: true
+dimension: plan sentences / table rows IA1-IA15
