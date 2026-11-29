@@ -346,6 +346,25 @@ class FspathBytes(FspathStr):   # os.path.join refuses to mix its bytes with a s
         return self.p.encode()
 
 
+class ClaimStrProp:         # not a str: its __class__ (a property) claims str
+    __class__ = property(lambda self: str)
+
+
+class ClaimStrAttr:         # not a str: its __class__ (a class attribute) claims str
+    __class__ = str
+
+
+class ClaimSubProp:         # not a str: its __class__ (a property) claims a str subclass
+    __class__ = property(lambda self: SubText)
+
+
+class ClaimSubAttr:         # not a str: its __class__ (a class attribute) claims a str subclass
+    __class__ = SubText
+
+
+CLAIMS = ("prop-str", "attr-str", "prop-sub", "attr-sub")   # the four ways an object's __class__ may claim str
+
+
 SCHEMA_ERR = ": schema: expected context/1, got context/2; run /strict-delivery:upgrade"
 
 
@@ -435,7 +454,11 @@ class LoadRelSubclass(Base):
         for value, name in ((None, "NoneType"), (5, "int"), (bytearray(b"x"), "bytearray"), (1.5, "float"),
                             (["a"], "list"), (REL.encode(), "bytes"), (pathlib.PurePosixPath(REL), "PurePosixPath"),
                             (pathlib.PureWindowsPath(REL), "PureWindowsPath"), (pathlib.Path(REL), "PosixPath"),
-                            (FspathStr(REL), "FspathStr"), (FspathBytes(REL), "FspathBytes")):
+                            (FspathStr(REL), "FspathStr"), (FspathBytes(REL), "FspathBytes"),
+                            # F-20261129-2hi6: the real type is not a str, only its __class__ claims one (isinstance
+                            # believes the claim, issubclass(type(x), str) does not): the same text, not the G1 one
+                            (ClaimStrProp(), "ClaimStrProp"), (ClaimStrAttr(), "ClaimStrAttr"),
+                            (ClaimSubProp(), "ClaimSubProp"), (ClaimSubAttr(), "ClaimSubAttr")):
             with self.subTest(value=name):
                 self.refused_untouched(value, self.NONSTR % name)
 
@@ -454,19 +477,25 @@ class LoadRelSubclass(Base):
                  (bytes, lambda c: c(b"x")), (bytearray, lambda c: c(b"x")), (list, lambda c: c(["a"])),
                  (tuple, lambda c: c(("a",))), (dict, lambda c: c({"a": 1})),
                  (pathlib.PurePosixPath, lambda c: c(REL)), (str, lambda c: c(REL)))
-        seen_str = 0
+        seen_str = seen_claim = 0
         for i in range(240):
             base, make = bases[rng.randrange(len(bases))] if i >= 10 else bases[i]   # every base at least once
             attrs = {}
             for name in ("__fspath__", "__str__", "__format__"):
                 if rng.random() < 0.5:
                     attrs[name] = method(rng.choice(results))
+            claim = CLAIMS[i % len(CLAIMS)] if i % 3 == 0 else None   # F-20261129-2hi6: __class__ claims str or a subclass
+            if claim is not None:
+                claimed = str if claim.endswith("str") else SubText
+                attrs["__class__"] = property(lambda self, c=claimed: c) if claim.startswith("prop") else claimed
+                seen_claim += 1
             cls = type("G%d%s" % (i, base.__name__.capitalize()), (base,), attrs)
             want = (self.REFUSED if base is str else self.NONSTR) % cls.__name__
             seen_str += base is str
             with self.subTest(case=i, cls=cls.__name__):
                 self.refused_untouched(make(cls), want)
         self.assertGreater(seen_str, 0)
+        self.assertGreater(seen_claim, 0)
 
     def test_load_takes_exact_types(self):  # X1 (owner Q-RS4-1 (A)): exact str root, exact dict cfg and cfg["paths"]
         class SR(str):

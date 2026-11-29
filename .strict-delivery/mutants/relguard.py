@@ -1,7 +1,8 @@
 # Mutant table of the residual task "load rel guard follow-up" (F-20261126-57gh, F-20261126-8g9c, F-20261126-beii) in the
 # CI3 format (tests/ci_mutants.py; stream-common :73). gates/lib/context.py `load` reads files and parses config: risky
 # code, so one mutant per operand (stream-common :70, narrowed 2026-11-28). The ids are residual/relguard-mutants.py's
-# RG-L-01..27 and RG-H1 (the review's hand mutant: the join above the guard), each old text anchored once at the head of
+# RG-L-01..27 and RG-H1 (the review's hand mutant: the join above the guard) and RG-L-S1 (review 2's spot mutant S1,
+# F-20261129-2hi6: `issubclass(type(rel), str)` to `isinstance(rel, str)`), each old text anchored once at the head of
 # block/residual-relguard after the update from main 7c37b9f (gates/lib/context.py is the same file as at dc6dd31: main
 # did not change it). Every id is killed by tests.test_context_load_text (LoadRelSubclass: test_every_str_subclass_is_refused,
 # test_every_str_subclass_is_refused_before_any_read, test_non_str_rel_is_refused_before_any_read,
@@ -57,6 +58,7 @@ M = {
     "RG-L-23": ("gates/lib/context.py", "\"rel: a str subclass is refused, got %s\"", "\"rel: a str subclass is wrong, got %s\""),
     "RG-L-26": ("gates/lib/context.py", "(\"rel must be str, got %s\" % type(rel).__name__)\n    path", "(\"rel is not str, got %s\" % type(rel).__name__)\n    path"),
     "RG-H1": ("gates/lib/context.py", "    rel = paths[\"context\"]\n    if type(rel) is not str:\n", "    rel = paths[\"context\"]\n    path = os.path.join(root, rel)\n    if type(rel) is not str:\n"),
+    "RG-L-S1": ("gates/lib/context.py", "issubclass(type(rel), str)", "isinstance(rel, str)"),
 }
 KILL = {
     "RG-L-01": ("tests.test_context_load_text",),
@@ -79,4 +81,5 @@ KILL = {
     "RG-L-23": ("tests.test_context_load_text",),
     "RG-L-26": ("tests.test_context_load_text",),
     "RG-H1": ("tests.test_context_load_text",),
+    "RG-L-S1": ("tests.test_context_load_text",),
 }
