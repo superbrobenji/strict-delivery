@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261129-5dfa
-status: open
+status: fixed-unpinned
 source: L1.1 final review (residual/L1.1-final-review.md) F1
 severity: LOW
 class: "framework prompt, playbook or spec section 10 sentence that assumes this project's CI as the full suite: skills/strict-delivery/prompts/final_reviewer.md:7 (DELTA_FR[0])"
@@ -13,11 +13,22 @@ owner:
   task: L1.1
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - de3151d6533985ba0d4c647f84540f2c7db096da
+  - 29f468c9a8085eb0c8852f2508bc9073e54819f5:.strict-delivery/state/plans/2026-10-31-strict-delivery-framework/mutations/F-20261129-5dfa.md
 history:
   - status: open
     sha: 6f75bd2f471beb5b230eab1bcd55d5d95138e2ab
     by: residual-controller-11
+  - status: planned
+    sha: 29f468c9a8085eb0c8852f2508bc9073e54819f5
+    by: implementer-L1.1-fix2
+  - status: in-progress
+    sha: 29f468c9a8085eb0c8852f2508bc9073e54819f5
+    by: implementer-L1.1-fix2
+  - status: fixed-unpinned
+    sha: 29f468c9a8085eb0c8852f2508bc9073e54819f5
+    by: implementer-L1.1-fix2
 review_round: 3
 caused_by_change: true
 dimension: framework sentence assuming this project's CI as the full suite
