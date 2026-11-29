@@ -15,7 +15,7 @@ from gates import __main__ as gates_main
 from gates import gate_register
 from gates.lib import decisions, schema
 from gates.lib.yamlsub import emit
-from tests.helpers import GitIsolatedTestCase, commit_all, git, make_repo, minimal_config, write_record
+from tests.helpers import GitIsolatedTestCase, cached_history, commit_all, git, make_repo, minimal_config, write_record
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _FS = schema.load_schema(os.path.join(schema.SCHEMAS_DIR, "finding.yml"))
@@ -106,19 +106,23 @@ SRC = {"src/x.py": "x\n"}
 
 class Base(GitIsolatedTestCase):
     def build(self, findings=(), decs=(), files=None, cfg=None, commit=True):
-        root = make_repo(self.work, cfg)
-        for r in findings:
-            write_record(root, fpath(r["id"]), r)
-        for r in decs:
-            write_record(root, "%s/%s.yml" % (DEC, r["id"]), r)
-        for rel, data in (files or {}).items():
-            self.put(rel, data)
-        if commit:
-            commit_all(root, "fixture")
-        return root
+        """The fixture repository in self.work; the same arguments give the same history, built once per process and
+        copied (row F11: no test here reads commit dates, the reflog or mtimes)."""
+        def make(root):
+            make_repo(root, cfg)
+            for r in findings:
+                write_record(root, fpath(r["id"]), r)
+            for r in decs:
+                write_record(root, "%s/%s.yml" % (DEC, r["id"]), r)
+            for rel, data in (files or {}).items():
+                self.put(rel, data, root)
+            if commit:
+                commit_all(root, "fixture")
+        cached_history(("test_gate_register.build", repr((findings, decs, files, cfg, commit))), self.work, make)
+        return self.work
 
-    def put(self, rel, data):
-        path = os.path.join(self.work, rel)
+    def put(self, rel, data, root=None):
+        path = os.path.join(root or self.work, rel)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "wb") as fh:
             fh.write(data if isinstance(data, bytes) else data.encode("utf-8"))
@@ -144,6 +148,46 @@ class Base(GitIsolatedTestCase):
 
 
 # ---------------------------------------------------------------- A: argv, root, config
+
+class CachedKeyTests(Base):
+    """F-20261126-yga8, row F11: every part of the ``cached_history`` key of ``Base.build`` (findings, decs, files, cfg,
+    commit) is pinned: two builds that differ only in that part get different histories (a key without the part
+    would hand the second call the first call's history)."""
+
+    def fingerprint(self, root):
+        data = {}
+        for base, dirs, names in os.walk(root):
+            dirs[:] = [d for d in dirs if d != ".git"]
+            for n in names:
+                p = os.path.join(base, n)
+                data[os.path.relpath(p, root)] = _read(p)
+        return (data, git(root, "status", "--porcelain", "--untracked-files=all"), git(root, "rev-list", "--count", "HEAD"))
+
+    def differ(self, a, b):
+        self.fresh("one")
+        one = self.fingerprint(self.build(**a))
+        self.fresh("two")
+        two = self.fingerprint(self.build(**b))
+        self.assertNotEqual(one, two)
+        self.fresh("one-again")  # and each call alone is stable: the same arguments give the same history
+        self.assertEqual(self.fingerprint(self.build(**a)), one)
+
+    def test_key_part_findings(self):
+        self.differ({"findings": [frow("F-20260101-aaaa")]}, {"findings": [frow("F-20260101-bbbb")]})
+
+    def test_key_part_decs(self):
+        self.differ({"decs": [drow("Q-AAA-1")]}, {"decs": [drow("Q-BBB-1")]})
+
+    def test_key_part_files(self):
+        self.differ({"files": {"src/x.py": "x\n"}}, {"files": {"src/y.py": "y\n"}})
+
+    def test_key_part_cfg(self):
+        self.differ({"cfg": None}, {"cfg": {**minimal_config(), "decision_classes": {"owner_only": ["hardware"]}}})
+
+    def test_key_part_commit(self):
+        rows = [frow("F-20260101-aaaa")]
+        self.differ({"findings": rows, "commit": True}, {"findings": rows, "commit": False})
+
 
 class ArgvTests(Base):  # A1-A4
     def test_a1_root_absent_cwd_and_env(self):  # A1 (1c.1 A1)
@@ -252,7 +296,7 @@ class ArgvTests(Base):  # A1-A4
         with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(gates_main.main(["check"]), 2)
         self.assertEqual(err.getvalue(), "usage: python3 -m gates check <gate> [args]\n"
-                                         "gates: checkpoint, cites, claims, cleanup, decisions, dispatch, register, schema, streams\n")
+                                         "gates: checkpoint, cites, claims, cleanup, context, decisions, dispatch, evidence, register, schema, streams\n")
         self.assertEqual(gates_main.GATES["register"], "gates.gate_register")
 
     def test_a2_config_invalid(self):  # A2
