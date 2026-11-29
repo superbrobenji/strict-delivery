@@ -18,6 +18,13 @@ on:
       - '!skills/**.md'
       - '!playbook/**.md'
       - '!profiles/**.md'
+      - '!hooks/**.md'
+      - '!templates/**.md'
+      - '!.claude-plugin/**.md'
+      - '!.claude/**.md'
+      - '!.github/**.md'
+      - '!.strict-delivery/**.md'
+      - '.strict-delivery/state/plans/**'
 
 permissions:
   contents: read

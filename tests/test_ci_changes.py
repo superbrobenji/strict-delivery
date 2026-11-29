@@ -3,27 +3,34 @@ not by a label). Design (coordinator, 2026-11-29): GitHub's own path filters, no
 request only when a changed file is not a docs path; ``docs.yml`` runs on a pull request only when a changed file is a docs
 path. A pull request that changes both runs both.
 
-The workflows are read as text (as in test_self_adoption). ``runs`` below models GitHub's documented path-filter semantics: the
-patterns are read in order, a pattern starting with ``!`` removes the files it matches, any other pattern adds them, ``**``
-matches any characters including ``/``, ``*`` any characters but ``/``; the workflow runs when at least one changed file is
-left included. The live check of GitHub's own evaluator is the first docs-only pull request after this merges. The oracle
-``is_docs`` is written by hand from the brief and never reads the workflows.
+The workflows are read as text (as in test_self_adoption). ``runs`` below models the part of GitHub's documented path-filter
+semantics that the two lists use: the patterns are read in order, a pattern starting with ``!`` removes the files it matches, any
+other pattern adds them, ``**`` matches any characters including ``/``, ``*`` any characters but ``/``; the workflow runs when at
+least one changed file is left included, and not at all when no file changed. It does NOT model ``?``, ``+``, ``[]`` (documented
+as special), a ``!`` inside a pattern, the documented cap on the files the filter reads (3,000 on github.com: a larger pull
+request whose non-matching files lie beyond it may skip the workflow) or how GitHub lists a rename (not documented). Fail closed:
+the model refuses a pattern with ``?``, ``+``, ``[``, ``]`` or an inner ``!``, and a test pins that neither workflow has one.
+The live check of GitHub's own evaluator is the first docs-only pull request after this merges. The oracle ``is_docs`` is
+written by hand from the brief and the controller's fix-round ruling (F1) and never reads the workflows.
 
 Input-domain table (row: input -> verdict -> test):
   P1  every docs path (README.md, LICENSE, each docs root, an *.md elsewhere), generated -> only docs.yml runs -> DocsPathsTest
-  P2  every excluded root (gates/ tests/ skills/ playbook/ profiles/) with an *.md, a non-md, nested -> only strict-delivery.yml
-      -> ExcludedPathsTest
+  P2  every code root (gates/ tests/ skills/ playbook/ profiles/ hooks/ templates/ .claude-plugin/ .claude/ .github/
+      .strict-delivery/ except its state/plans/) with an *.md, a non-md, nested, including templates/claude-block.md and
+      .claude/skills/strict-delivery-repo/SKILL.md -> only strict-delivery.yml -> ExcludedPathsTest, NearMissTest (F1)
   P3  mixed lists, every docs path with every code path in every order -> both run -> MixedListsTest
   P4  empty change list -> neither runs (GitHub's own rule, nothing to filter); no path is covered by neither workflow, so a
       path nobody tests cannot exist -> test_no_path_is_covered_by_neither_workflow
-  P5  a rename that crosses roots (two paths, old and new) -> both run; a rename inside docs -> docs.yml only -> MixedListsTest
+  P5  a change list holding two paths from different roots (as a move across roots would be, if GitHub lists both names: not
+      documented) -> both run; only docs paths -> docs.yml only -> MixedListsTest
   P6  a path with spaces, quotes, a newline -> by its root -> SpacesTest
   P7  case and near-miss names (readme.md, README.MD, Docs/, docsx/, a file named docs, a docs root nested under another
       directory) -> not docs unless the *.md rule says so -> NearMissTest
   P8  the two lists agree: what strict-delivery.yml removes is what docs.yml adds, what it puts back is what docs.yml removes
       -> ListsAgreeTest
   P9  exact text of both trigger blocks and of docs.yml; a push is not filtered; no paths-ignore -> TextPinsTest
-  P10 docs.yml's test modules: the brief's five at least, each an existing module -> DocsJobTest
+  P10 docs.yml's job: the five shards, gates in shard 3, the pull-request job; the brief's modules are in the shards -> DocsJobTest
+  F3  no pattern uses ? + [ ] or an inner ! -> test_no_pattern_uses_a_character_the_model_does_not_cover
   PC1 numeric text of 4300 and 4301 digits, Unicode look-alikes (no str.lower, int() or exception group here) and BaseException-
       Group (absent on 3.9) -> PC1Test
   H1  path-reading rows (symlink, FIFO, parent swapped, outside the root): not applicable, nothing here opens a path: the
@@ -44,7 +51,10 @@ DOCS_WF = ".github/workflows/docs.yml"
 # the owner's list (brief): docs paths, written by hand
 DOCS_FILES = ("README.md", "LICENSE")
 DOCS_ROOTS = ("docs/", ".strict-delivery/state/plans/", ".superpowers/")
-CODE_ROOTS = ("gates/", "tests/", "skills/", "playbook/", "profiles/")
+# Fix round 1 (controller ruling F1, 2026-11-29, fail closed): every root that holds code, templates or files that code or tests read
+# runs the full workflow, its *.md files included; only .strict-delivery/state/plans/ inside .strict-delivery/ is docs
+CODE_ROOTS = ("gates/", "tests/", "skills/", "playbook/", "profiles/", "hooks/", "templates/", ".claude-plugin/", ".claude/", ".github/",
+              ".strict-delivery/")
 
 MAIN_ON = [
     "  push:",
@@ -63,6 +73,13 @@ MAIN_ON = [
     "      - 'skills/**'",
     "      - 'playbook/**'",
     "      - 'profiles/**'",
+    "      - 'hooks/**'",
+    "      - 'templates/**'",
+    "      - '.claude-plugin/**'",
+    "      - '.claude/**'",
+    "      - '.github/**'",
+    "      - '.strict-delivery/**'",
+    "      - '!.strict-delivery/state/plans/**'",
 ]
 DOCS_ON = [
     "  pull_request:",
@@ -78,6 +95,13 @@ DOCS_ON = [
     "      - '!skills/**.md'",
     "      - '!playbook/**.md'",
     "      - '!profiles/**.md'",
+    "      - '!hooks/**.md'",
+    "      - '!templates/**.md'",
+    "      - '!.claude-plugin/**.md'",
+    "      - '!.claude/**.md'",
+    "      - '!.github/**.md'",
+    "      - '!.strict-delivery/**.md'",
+    "      - '.strict-delivery/state/plans/**'",
 ]
 # the brief's test modules that pin docs text: the five shards of the whole suite run them (and the rest), so no list is kept
 BRIEF_MODULES = ["test_playbook", "test_breakdown", "test_prompt_learnings", "test_checkpoints_lib", "test_index"]
@@ -133,7 +157,8 @@ DOCS_HEAD = (
 
 
 def is_docs(path):
-    """The brief's rule, by hand: README.md, LICENSE, anything under a docs root, any other *.md outside the code roots."""
+    """The rule by hand (brief, as ruled in fix round 1): README.md, LICENSE, anything under a docs root (docs/, .superpowers/ and
+    .strict-delivery/state/plans/, which wins over the code root .strict-delivery/), any other *.md outside the eleven code roots."""
     if path in DOCS_FILES or path.startswith(DOCS_ROOTS):
         return True
     return path.endswith(".md") and not path.startswith(CODE_ROOTS)
@@ -141,7 +166,11 @@ def is_docs(path):
 
 @functools.lru_cache(maxsize=None)
 def glob(pattern):
-    """GitHub's filter pattern as a full-match regex: ``**`` any characters, ``*`` any but ``/``, ``?`` one but ``/``."""
+    """GitHub's filter pattern as a full-match regex: ``**`` any characters, ``*`` any but ``/``. The model covers nothing else: GitHub
+    documents ``?``, ``+`` and ``[]`` as special, so a pattern that holds one of them, or a ``!`` (the leading negation is removed by
+    the caller), is refused here and a test pins that no pattern of either workflow has one (fail closed, no model needed)."""
+    if re.search(r"[?+\[\]!]", pattern):
+        raise ValueError("the model does not cover %r" % pattern)
     out, i = [], 0
     while i < len(pattern):
         if pattern.startswith("**", i):
@@ -149,9 +178,6 @@ def glob(pattern):
             i += 2
         elif pattern[i] == "*":
             out.append("[^/]*")
-            i += 1
-        elif pattern[i] == "?":
-            out.append("[^/]")
             i += 1
         else:
             out.append(re.escape(pattern[i]))
@@ -204,8 +230,9 @@ DOCS = patterns_of("\n".join(DOCS_ON) + "\n")
 # generated: every directory form x every name form (the full product; no member is unbuildable: these are only strings)
 DIRS = (["", "a/", "a/b/", "docsx/", "xdocs/", "Docs/", "DOCS/", "docs /", "my dir/", "a/gates/", "a/docs/", "docs/gates/", "docs/tests/"]
         + list(DOCS_ROOTS) + list(CODE_ROOTS) + [r + "sub/deep/" for r in DOCS_ROOTS + CODE_ROOTS]
-        + [r.rstrip("/") + "x/" for r in DOCS_ROOTS + CODE_ROOTS] + [".strict-delivery/", ".strict-delivery/state/", ".github/",
-                                                                       ".claude/skills/x/", "templates/", "hooks/", ".superpowersx/"])
+        + [r.rstrip("/") + "x/" for r in DOCS_ROOTS + CODE_ROOTS] + [".strict-delivery/state/", ".strict-delivery/playbooks/",
+                                                                       ".strict-delivery/mutants/", ".claude/skills/x/",
+                                                                       ".claude/skills/strict-delivery-repo/", ".superpowersx/"])
 NAMES = ["README.md", "LICENSE", "x.md", "x.py", "x", "x.yml", "my file.md", "my file.py", ".md", "x.MD", "x.md.bak", "x.markdown",
          "readme.md", "License", "LICENSE.md", "a\nb.md", 'q"uote.py', "é.md", "РEADME.md", "x.mdx"]
 ALL_PATHS = sorted({d + n for d, n in itertools.product(DIRS, NAMES)})
@@ -223,8 +250,18 @@ class ModelTest(unittest.TestCase):
                                 ("gates/**.md", "gates/x.md", True), ("gates/**.md", "gates/a/x.md", True),
                                 ("gates/**.md", "a/gates/x.md", False), ("gates/**.md", "gatesx/x.md", False),
                                 ("README.md", "README.md", True), ("README.md", "a/README.md", False),
-                                ("README.md", "READMExmd", False), ("a*b", "a/b", False), ("a*b", "axxb", True)):
+                                ("README.md", "READMExmd", False), ("a*b", "a/b", False), ("a*b", "axxb", True),
+                                (".strict-delivery/**", ".strict-delivery/state/plans/x.md", True),
+                                (".claude/**", ".claude-plugin/x.md", False), (".claude-plugin/**", ".claude/x.md", False)):
             self.assertEqual(bool(glob(pat).fullmatch(path)), want, (pat, path))
+
+    def test_the_model_refuses_what_it_does_not_cover(self):  # F3
+        for pat in ("a?b", "a+b", "a[b]", "a]", "[a", "a!b", "!a", "a?", "+", "docs/**?"):
+            with self.subTest(pat):
+                with self.assertRaises(ValueError):
+                    glob(pat)
+        with self.assertRaises(ValueError):
+            included(["**", "!a?"], "a")
 
     def test_ordered_semantics(self):
         self.assertTrue(included(["**", "!docs/**"], "a.py"))
@@ -240,7 +277,12 @@ class ModelTest(unittest.TestCase):
         for path, want in (("README.md", True), ("LICENSE", True), ("docs/x.py", True), (".superpowers/a/b", True),
                            (".strict-delivery/state/plans/p/ledger.md", True), ("notes.md", True), ("gates/x.md", False),
                            ("tests/a/x.md", False), ("skills/x/SKILL.md", False), ("playbook/rules.md", False),
-                           ("profiles/p.md", False), ("gates/x.py", False), ("docs", False), ("x.py", False), ("readme.md.x", False)):
+                           ("profiles/p.md", False), ("gates/x.py", False), ("docs", False), ("x.py", False), ("readme.md.x", False),
+                           ("templates/claude-block.md", False), (".claude/skills/strict-delivery-repo/SKILL.md", False),
+                           ("hooks/x.md", False), (".claude-plugin/x.md", False), (".github/x.md", False),
+                           (".strict-delivery/x.md", False), (".strict-delivery/playbooks/p.md", False),
+                           (".strict-delivery/state/ledger.md", False), (".strict-delivery/state/plans/x.py", True),
+                           (".strict-delivery/state/plansx/a.md", False), ("CLAUDE.md", True), ("claude/x.md", True)):
             self.assertIs(is_docs(path), want, path)
 
 
@@ -296,14 +338,19 @@ class MixedListsTest(unittest.TestCase):
             pair = [root + "x.md", "README.md" if root in CODE_ROOTS else "gates/x.py"]
             self.assertEqual((runs(MAIN, pair), runs(DOCS, pair)), (True, True), pair)
 
-    def test_a_rename_crossing_roots_lists_both_paths_and_runs_both(self):  # P5
+    # P5 (fix round 1, F3): GitHub documents that the filter matches each changed path of the pull request; how it lists a RENAME
+    # (both names or only the new one) is not documented, so these two tests assert only the documented part: a change list that
+    # holds a docs path and a code path runs both workflows, and one that holds only docs paths runs docs.yml only. The rename
+    # question stays an open point of the pull request.
+    def test_a_list_holding_a_docs_path_and_a_code_path_from_different_roots_runs_both(self):  # P5
         for old, new in (("docs/a.md", "gates/a.md"), ("gates/g.py", "docs/g.py"), ("README.md", "tests/README.md"),
-                         ("docs/a.md", "src/a.py"), (".superpowers/a.md", "playbook/a.md")):
+                         ("docs/a.md", "src/a.py"), (".superpowers/a.md", "playbook/a.md"), ("docs/a.md", "templates/a.md"),
+                         (".strict-delivery/state/plans/a.md", ".strict-delivery/a.md")):
             self.assertEqual((runs(MAIN, [old, new]), runs(DOCS, [old, new])), (True, True), (old, new))
 
-    def test_a_rename_inside_docs_runs_docs_only(self):  # P5
+    def test_a_list_holding_only_docs_paths_runs_docs_only(self):  # P5
         for old, new in (("docs/a.md", "docs/b.md"), ("docs/a.md", ".superpowers/a.md"), ("README.md", "docs/README.md"),
-                         ("a.md", "b/a.md")):
+                         ("a.md", "b/a.md"), (".strict-delivery/state/plans/a.md", "docs/a.md")):
             self.assertEqual((runs(MAIN, [old, new]), runs(DOCS, [old, new])), (False, True), (old, new))
 
     def test_an_empty_change_list_runs_neither(self):  # P4
@@ -330,10 +377,33 @@ class NearMissTest(unittest.TestCase):
                 self.assertEqual((runs(MAIN, [path]), runs(DOCS, [path])), (True, False))
 
     def test_the_md_rule_is_for_any_directory_outside_the_code_roots(self):  # P7
-        for path in ("a/README.md", ".github/x.md", "templates/claude-block.md", ".claude/skills/x/SKILL.md", "hooks/x.md",
-                     "a/gates/x.md", "docs/tests/x.md", "gatesx/x.md"):
+        for path in ("a/README.md", "notes/todo.md", "CLAUDE.md", "a/gates/x.md", "docs/tests/x.md", "gatesx/x.md", "claude/x.md",
+                     ".githubx/x.md", ".claude-pluginx/x.md", "hooksx/x.md", ".strict-deliveryx/x.md"):
             with self.subTest(path):
                 self.assertEqual((runs(MAIN, [path]), runs(DOCS, [path])), (False, True))
+
+    def test_every_code_root_runs_the_full_workflow_even_for_an_md(self):  # F1 (controller ruling): fail closed
+        for path in ("templates/claude-block.md", ".claude/skills/strict-delivery-repo/SKILL.md"):  # the two tracked files named by F1
+            self.assertEqual((runs(MAIN, [path]), runs(DOCS, [path])), (True, False), path)
+        self.assertEqual(len(CODE_ROOTS), 11)
+        for root in CODE_ROOTS:  # each root, each of an *.md, a nested *.md, SKILL.md, README.md and a non-md
+            for tail in ("x.md", "a/b/x.md", "SKILL.md", "README.md", "x.py", "x.json"):
+                with self.subTest(root + tail):
+                    self.assertEqual((runs(MAIN, [root + tail]), runs(DOCS, [root + tail])), (True, False))
+        for path in (".strict-delivery/playbooks/p.md", ".strict-delivery/state/ledger.md", ".strict-delivery/mutants/t.py"):
+            self.assertEqual((runs(MAIN, [path]), runs(DOCS, [path])), (True, False), path)  # only state/plans/ is docs in there
+        for path in (".strict-delivery/state/plans/p/ledger.md", ".strict-delivery/state/plans/p/x.py"):
+            self.assertEqual((runs(MAIN, [path]), runs(DOCS, [path])), (False, True), path)
+
+    def test_no_pattern_uses_a_character_the_model_does_not_cover(self):  # F3: fail closed
+        for name, patterns in (("strict-delivery.yml", MAIN), ("docs.yml", DOCS)):
+            for pat in patterns:
+                body = pat[1:] if pat.startswith("!") else pat  # `!` only as the leading negation
+                self.assertNotRegex(body, r"[?+\[\]!]", (name, pat))
+                glob(body)  # the model accepts it (it raises on any character it does not cover)
+        for text_pat in MAIN_ON + DOCS_ON:
+            if text_pat.startswith("      - "):
+                self.assertNotRegex(text_pat[len("      - '"):-1].lstrip("!"), r"[?+\[\]!]", text_pat)
 
     def test_no_path_is_covered_by_neither_workflow(self):  # P4: the fail-closed default: a path that is not docs runs the full CI
         for p in ALL_PATHS:
@@ -352,14 +422,15 @@ class ListsAgreeTest(unittest.TestCase):
         docs = sa.read_text(os.path.join(REPO, DOCS_WF))
         self.assertEqual(patterns_of(main), MAIN)
         self.assertEqual(patterns_of(docs), DOCS)
-        self.assertEqual(len(MAIN), 12)
-        self.assertEqual(len(DOCS), 11)
+        self.assertEqual(len(MAIN), 19)  # include all, six removals, eleven put-backs, the plans removal
+        self.assertEqual(len(DOCS), 18)  # six additions, eleven removals, the plans addition
 
     def test_what_main_removes_is_what_docs_adds(self):
         removed = [p[1:] for p in MAIN if p.startswith("!")]
         added = [p for p in DOCS if not p.startswith("!")]
         self.assertEqual(removed, added)
-        self.assertEqual(removed, list(DOCS_FILES) + [r + "**" for r in DOCS_ROOTS] + ["**.md"])
+        # in order: the two files, the three docs roots, every *.md, and the plans root again after the .strict-delivery/ put-back
+        self.assertEqual(removed, list(DOCS_FILES) + [r + "**" for r in DOCS_ROOTS] + ["**.md", ".strict-delivery/state/plans/**"])
 
     def test_what_main_puts_back_is_what_docs_removes(self):
         back = [p for p in MAIN if not p.startswith("!") and p != "**"]
@@ -371,7 +442,10 @@ class ListsAgreeTest(unittest.TestCase):
     def test_the_order_of_main_is_include_all_remove_docs_put_back(self):
         self.assertEqual(MAIN[0], "**")
         kinds = ["-" if p.startswith("!") else "+" for p in MAIN]
-        self.assertEqual("".join(kinds), "+" + "-" * 6 + "+" * 5)
+        # include all, remove the six docs patterns, put back the eleven code roots, remove the plans root again (order matters)
+        self.assertEqual("".join(kinds), "+" + "-" * 6 + "+" * 11 + "-")
+        self.assertEqual(MAIN[-1], "!.strict-delivery/state/plans/**")
+        self.assertEqual(MAIN.index(".strict-delivery/**") + 1, len(MAIN) - 1)  # directly after the put-back it narrows
 
 
 class TextPinsTest(unittest.TestCase):

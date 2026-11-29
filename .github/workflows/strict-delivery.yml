@@ -2,8 +2,8 @@ name: strict-delivery
 
 # Task CIdocs (owner 2026-11-29): a pull request whose changed files are all docs paths does not run this workflow
 # (.github/workflows/docs.yml runs the docs checks instead). Order matters in a paths list: the first line includes every
-# file, each line starting with ! removes the docs paths, and the last lines put back the directories whose own *.md files
-# are not docs. A push is not filtered.
+# file, each line starting with ! removes the docs paths, and the next lines put back every directory that holds code, templates
+# or files that code or tests read (their *.md files are not docs), the last line removing the plans again. A push is not filtered.
 on:
   push:
     branches: [main]
@@ -21,6 +21,13 @@ on:
       - 'skills/**'
       - 'playbook/**'
       - 'profiles/**'
+      - 'hooks/**'
+      - 'templates/**'
+      - '.claude-plugin/**'
+      - '.claude/**'
+      - '.github/**'
+      - '.strict-delivery/**'
+      - '!.strict-delivery/state/plans/**'
 
 permissions:
   contents: read

@@ -331,7 +331,11 @@ EXCLUDE_EXPRESSION = ("github.event_name == 'pull_request' && !contains(github.e
 # The list and its twin in docs.yml are pinned and compared in tests/test_ci_changes.py.
 ON_BLOCK = ["  push:", "    branches: [main]", "  pull_request:", "    paths:", "      - '**'", "      - '!README.md'", "      - '!LICENSE'",
             "      - '!docs/**'", "      - '!.strict-delivery/state/plans/**'", "      - '!.superpowers/**'", "      - '!**.md'",
-            "      - 'gates/**'", "      - 'tests/**'", "      - 'skills/**'", "      - 'playbook/**'", "      - 'profiles/**'"]
+            "      - 'gates/**'", "      - 'tests/**'", "      - 'skills/**'", "      - 'playbook/**'", "      - 'profiles/**'",
+            # fix round 1 (controller ruling F1, edited on purpose): every other root that holds code, templates or files that code
+            # or tests read is put back too, and the plans root is removed again after the .strict-delivery/ put-back
+            "      - 'hooks/**'", "      - 'templates/**'", "      - '.claude-plugin/**'", "      - '.claude/**'", "      - '.github/**'",
+            "      - '.strict-delivery/**'", "      - '!.strict-delivery/state/plans/**'"]
 EXCLUDE_LINES = ["        exclude:", "          - python-version: ${{ %s }}" % EXCLUDE_EXPRESSION]
 
 
