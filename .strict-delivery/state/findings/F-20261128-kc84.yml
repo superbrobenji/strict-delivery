@@ -1,0 +1,34 @@
+schema: finding/1
+id: F-20261128-kc84
+status: fixed-unpinned
+source: relguard review 1 (residual/relguard-review-1.md) F-1
+severity: LOW
+class: "self_adoption_base probe flags: --verify of the rev-parse probe (tests/test_gate_evidence.py:1511) unpinned; a path named like the branch is taken as a base"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: relguard
+pin: null
+ruling: null
+evidence:
+  - 15227e65bedc92fdc36b46ece08c0cd8e7adbbef
+  - 15227e65bedc92fdc36b46ece08c0cd8e7adbbef:tests/test_gate_evidence.py
+history:
+  - status: open
+    sha: dc6dd31777ee4c537bbd9a5c57a4746fa086c019
+    by: residual-controller-9
+  - status: planned
+    sha: 853f259c2976e931418acbdd2f63ebb5781bc20d
+    by: implementer
+  - status: in-progress
+    sha: 853f259c2976e931418acbdd2f63ebb5781bc20d
+    by: implementer
+  - status: fixed-unpinned
+    sha: 853f259c2976e931418acbdd2f63ebb5781bc20d
+    by: implementer
+review_round: 1
+caused_by_change: true
+dimension: self_adoption_base probe flags
