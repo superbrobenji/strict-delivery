@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261129-6mhc
+status: open
+source: 6R.2 review 4 (residual/6R.2-review-4.md) Finding 1
+severity: LOW
+class: "refusal reasons asserted by a fragment only: tests/test_release.py:1303-1304, :1324 (_need_argv TypeError reasons in test_main_takes_exact_types, test_public_functions_take_exact_types; spot mutant scripts/release.py:79 i to i + 1 survives)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 6R.2-F
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: ccdd7e49304e5feaf0d898a785a796aa45890f67
+    by: residual-controller-11
+review_round: 4
+caused_by_change: false
+dimension: refusal reasons asserted by a fragment only
