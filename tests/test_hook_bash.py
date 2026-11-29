@@ -1143,11 +1143,19 @@ class TreeStateTest(HookCase):
         self.assertNotIn("hook.bash.unstaged", r.stderr)
         self.assertNotIn("FAIL hook.PreToolUse", r.stderr)
         # CU19 "unstaged_paths works on an unborn branch ... no raise": no `git diff` failure line and no unstaged line;
-        # the gates then run on the unborn tree and their own lines (block 2: merge-base needs a commit) refuse, exit 2
+        # the gates then run on the unborn tree and their own lines (block 2: merge-base needs a commit) refuse, exit 2.
+        # Main's #44 (14b518a) added the evidence gate to BASE_GATES (a fourth merge-base line) and made
+        # .strict-delivery/context.yml an expected path (U holds only config.yml): five lines, exactly these.
         self.refused(r, "gates", absent=("unstaged", "git"))
         self.assertNotIn("git diff", r.stderr)
-        self.assertEqual([ln.split(":")[0] for ln in r.stderr.splitlines()], ["FAIL hook.bash.gates"] * 3)
-        self.assertIn("FAIL hook.bash.gates: register.input: git merge-base failed (exit 128)", r.stderr)
+        self.assertEqual([ln.split(":")[0] for ln in r.stderr.splitlines()], ["FAIL hook.bash.gates"] * 5)
+        self.assertEqual(r.stderr.splitlines(), [
+            "FAIL hook.bash.gates: schema.context..strict-delivery/context.yml: missing",
+            "FAIL hook.bash.gates: register.input: git merge-base failed (exit 128)",
+            "FAIL hook.bash.gates: decisions.input: git merge-base failed (exit 128)",
+            "FAIL hook.bash.gates: claims.input: git merge-base failed (exit 128)",
+            "FAIL hook.bash.gates: evidence.input: git merge-base failed (exit 128)",
+        ])
 
 
 class GatesTest(HookCase):
