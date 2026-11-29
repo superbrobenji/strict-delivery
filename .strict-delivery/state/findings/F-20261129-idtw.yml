@@ -1,0 +1,22 @@
+schema: finding/1
+id: F-20261129-idtw
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk11-3b3-impl1b.md F1
+severity: MEDIUM
+class: "git subcommands that write refs but are absent from bashpolicy GIT_WRITES, so non-plain text naming them is not refused by RULE-A: symbolic-ref (bash -c 'git symbolic-ref HEAD refs/heads/x' and eval form give [] at 086faa2; update-ref and push in the same form are refused); candidates to check: notes, replace, fetch with a destination, filter-branch, reflog delete/expire, gc/prune"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 086faa2da91b8227f4af9932e6885f27770e0044
+    by: controller
+caused_by_change: false
+dimension: RULE-A git write subcommands
