@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261129-b7rp
+status: open
+source: 6R.2 review 3 (residual/6R.2-review-3.md) Finding 1
+severity: LOW
+class: "refusal reasons asserted by the path or a fragment only (er8d leftovers): test_bad_version_refused, test_bad_date_refused, test_root_not_toplevel_refused (two --root lines), the P1 digits cases (tests/test_release.py:1208-1213), P2 (:1219), test_fifo_site_refused"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 6R.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 12c7d0cdd40165c0956dc55df4aa6d0ca0dc371c
+    by: residual-controller-10
+review_round: 3
+caused_by_change: true
+dimension: refusal reasons pinned by fragment
