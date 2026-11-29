@@ -12,7 +12,8 @@ M = {
     'M4-4': ('gates/hooks/pre_bash.py', '    if not (is_commit or is_write):\n        return []\n', '    if not (is_commit or is_write):\n        return _inherited_lines(ctx)\n'),
     'M4-5': ('gates/lib/bashpolicy.py', 'WRITE_TEXT_WORDS = GIT_WRITES + ("branch", "checkout", "switch", "fetch")\n', 'WRITE_TEXT_WORDS = GIT_WRITES + ("branch", "checkout", "switch", "fetch", "status")\n'),
     'M4-6': ('gates/lib/bashpolicy.py', '        if "git" in folded and "-c" in toks[folded.index("git") + 1:]:\n', '        if "-c" in toks:\n'),
-    'M4-7': ('gates/lib/bashpolicy.py', '    views = (text, " ".join(shellscan.scan(text).words))\n    if not any(', '    views = (" ".join(shellscan.scan(text).words),)\n    if not any('),
+    # M4-7 removed (stream-common line 76, controller 10): its line moved into _nested_views with R4-1 (3fb7e60), where
+    # 3b.2-r41.py's R41-50 plants the same bug (the raw view replaced by the quote-removed one).
     'M4-8': ('gates/lib/bashpolicy.py', '    if not any(shellscan.token_in(view, "git", True) for view in views):\n', '    if not any(shellscan.token_in(view, "git", True) or shellscan.token_in(view, "g") for view in views):\n'),
     'M4-9': ('gates/hooks/pre_bash.py', '    rule = write_text_refusals(command, aliases, p0.agent_key)\n', '    rule = write_text_refusals(command, {**aliases, **{w: "log" for w in scan.words}}, p0.agent_key)\n'),
     'M4-10': ('gates/hooks/pre_bash.py', '    rule = write_text_refusals(command, aliases, p0.agent_key)\n', '    rule = write_text_refusals(command, aliases, p0.agent_key) if all(\n        int(w) >= 0 for w in command.replace(";", " ").split() if w.isdigit()) else []\n'),
@@ -26,7 +27,6 @@ KILL = {
     'M4-4': ('tests.test_hook_bash',),
     'M4-5': ('tests.test_hook_bash',),
     'M4-6': ('tests.test_bashpolicy', 'tests.test_hook_bash'),
-    'M4-7': ('tests.test_hook_bash',),
     'M4-8': ('tests.test_hook_bash',),
     'M4-9': ('tests.test_hook_bash',),
     'M4-10': ('tests.test_hook_bash', 'tests.test_bashpolicy'),
