@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261129-cuq4
-status: open
+status: fixed-unpinned
 source: 6R.2 review 3 (residual/6R.2-review-3.md) Finding 2
 severity: LOW
 class: "mutation-transcript RUN lines of round 2 not pin-compatible (two commands; one RUN 2 tree with six findings' mutants): k733, hri6, wvga, er8d, 5m9s, qmay"
@@ -18,6 +18,15 @@ history:
   - status: open
     sha: 12c7d0cdd40165c0956dc55df4aa6d0ca0dc371c
     by: residual-controller-10
+  - status: planned
+    sha: 74395fa4611d2ca714f551e3397d6e5c97e2d6d6
+    by: residual-implementer-r3
+  - status: in-progress
+    sha: 74395fa4611d2ca714f551e3397d6e5c97e2d6d6
+    by: residual-implementer-r3
+  - status: fixed-unpinned
+    sha: 74395fa4611d2ca714f551e3397d6e5c97e2d6d6
+    by: residual-implementer-r3
 review_round: 3
 caused_by_change: true
 dimension: mutation-transcript RUN lines
