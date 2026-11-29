@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261128-ia77
-status: open
+status: fixed-unpinned
 source: L2.1a review 1 (residual/L2.1a-review-1.md) F6
 severity: LOW
 class: "EQUIVALENT reasons of residual/L2.1a-mutants.py: pb55.43.const (killed by NameError, reason false)"
@@ -18,6 +18,15 @@ history:
   - status: open
     sha: 543eaae0f404f4c892b136ad76479f2e81e5d3a1
     by: residual-controller-9
+  - status: planned
+    sha: eb8e2cff2a3f05f1d3576a9cdb9cafe08106a849
+    by: implementer-L2.1a-r1c
+  - status: in-progress
+    sha: eb8e2cff2a3f05f1d3576a9cdb9cafe08106a849
+    by: implementer-L2.1a-r1c
+  - status: fixed-unpinned
+    sha: eb8e2cff2a3f05f1d3576a9cdb9cafe08106a849
+    by: implementer-L2.1a-r1c
 review_round: 1
 caused_by_change: true
 dimension: mutant table equivalence reasons
