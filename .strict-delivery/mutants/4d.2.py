@@ -6,7 +6,7 @@
 # an id that is the same (path, old, new) as a fix-round id is kept once under the fix-round name (fix1 `dm-*`/`in-*`, `fa2-*`, `f2b-*`, `dn1-*`, `F3-*`).
 # Ids named d2-* are whole-task ids of Task 4d.2, d3-* of Task 4d.3. KILL = the fast test module that pins the function through its production
 # call path (no matrix module is needed for any id).
-# PR-4d holds 853 ids: the 254 fix-round ids (4d2 fix1a, fix1b, fix2a, fix2b, dn1) and whole-task ids chosen by whole risky function (the functions that
+# PR-4d holds 850 ids (run 22: 853 less the four non-terminating ids dropped below, plus d2-dm-256-3): the 254 fix-round ids (4d2 fix1a, fix1b, fix2a, fix2b, dn1) and whole-task ids chosen by whole risky function (the functions that
 # refuse or guard paths first), up to about 1,000 ids with 4d.3. The other 94 whole-task ids are in the follow-up PR 4d-mutants (scratch table
 # ch/4d-mutants-4d.2.py): _build and the module-level constants of docmove.py, host.py and init.py (owner size rule, relayed 2026-11-29).
 # dropped d2-dm-112-3: equivalent: split with no maxsplit returns the same list as rsplit
@@ -79,8 +79,12 @@
 # dropped d2-dm-217-4: same message as dm-188-4 (stream-common :70, one id per distinct message in a risky function)
 # dropped d2-dm-220-1: equivalent: the read chunk size (1 << 20) is joined back whole; no result depends on it
 # dropped d2-dm-220-2: equivalent: the read chunk size (1 << 20) is joined back whole; no result depends on it
+# dropped d2-dm-221-1: non-terminating: `if chunk:` appends b"" forever at the first empty read, so the list grows until the CI runner runs out of memory before --timeout ends the run (CI 46226104028 and 46234028679, mutants-1 'lost communication'); the loop's only exit has no terminating mutant
 # dropped d2-dm-225-2: same message as dm-177-2 (stream-common :70, one id per distinct message in a risky function)
 # dropped d2-dm-234-4: same message as dm-230-4 (stream-common :70, one id per distinct message in a risky function)
+# dropped d2-dm-256-1: non-terminating: `while i == -1:` appends -1 forever when the needle is absent, so the list grows until the CI runner runs out of memory before --timeout (mutants-2 'lost communication' on both CI runs); the condition keeps the terminating id d2-dm-256-3
+# dropped d2-dm-256-2: non-terminating: `while i != -2:` never ends (find returns -1 or an index, never -2) and the list grows as for d2-dm-256-1; the condition keeps d2-dm-256-3
+# dropped d2-dm-258-2: non-terminating: `text.find(needle)` without the start returns the same index forever once the needle occurs, and the list grows as for d2-dm-256-1; the line keeps d2-dm-258-1
 # dropped d2-dm-24-1: equivalent: _CLASS is only asked about one character (`text[start - 1] in _CLASS`, `text[end] in _CLASS`), for which a str and a frozenset of its characters answer alike
 # dropped d2-dm-298-1: same (path, old, new) as the fix-round id fa2-298-1 (kept under that name)
 # dropped d2-dm-298-10: same (path, old, new) as the fix-round id fa2-298-10 (kept under that name)
@@ -575,7 +579,6 @@ M = {
     'd2-dm-217-2': ('gates/lib/docmove.py', '        if not stat.S_ISREG(os.fstat(fd).st_mode):\n            return ("skip", "%s: not a regular file; not read" % path)', '        if not stat.S_ISREG(os.fstat(fd).st_mode):\n            return (\'Xkip\', "%s: not a regular file; not read" % path)'),
     'fa2-216-1': ('gates/lib/docmove.py', '        if not stat.S_ISREG(os.fstat(fd).st_mode):', '        if stat.S_ISREG(os.fstat(fd).st_mode):'),
     'd2-dm-219-1': ('gates/lib/docmove.py', '        while True:', '        while False:'),
-    'd2-dm-221-1': ('gates/lib/docmove.py', '            if not chunk:', '            if chunk:'),
     'd2-dm-225-3': ('gates/lib/docmove.py', '    except OSError as e:\n        raise GateError("%s: cannot read (%s)" % (path, e.strerror)) from None\n    finally:', '    except OSError as e:\n        raise GateError("%s: cannot read (%s)" % (path, e.strerror)) from object()\n    finally:'),
     'd2-dm-228-1': ('gates/lib/docmove.py', 'b""', "b'x'"),
     'd2-dm-229-2': ('gates/lib/docmove.py', '    if b"\\0" in data:', "    if b'X' in data:"),
@@ -589,10 +592,8 @@ M = {
     'd2-dm-244-1': ('gates/lib/docmove.py', '                if dst.endswith(rest):', '                if dst.startswith(rest):'),
     'd2-dm-246-1': ('gates/lib/docmove.py', '        if len(found) > 1:', '        if len(found) <= 1:'),
     'd2-dm-255-1': ('gates/lib/docmove.py', '    i = text.find(needle)', '    i = text.rfind(needle)'),
-    'd2-dm-256-1': ('gates/lib/docmove.py', '    while i != -1:', '    while i == -1:'),
-    'd2-dm-256-2': ('gates/lib/docmove.py', '    while i != -1:', '    while i != -2:'),
+    'd2-dm-256-3': ('gates/lib/docmove.py', '    while i != -1:', '    while i > 0:'),
     'd2-dm-258-1': ('gates/lib/docmove.py', '        i = text.find(needle, i + len(needle))', '        i = text.rfind(needle, i + len(needle))'),
-    'd2-dm-258-2': ('gates/lib/docmove.py', ', i + len(needle)', ''),
     'd2-dm-272-1': ('gates/lib/docmove.py', '    pos = 0', '    pos = 1'),
     'd2-dm-276-1': ('gates/lib/docmove.py', '        if start < pos:', '        if start <= pos:'),
     'd2-dm-276-2': ('gates/lib/docmove.py', '        if start < pos:', '        if start >= pos:'),
@@ -1430,7 +1431,6 @@ KILL = {
     'd2-dm-217-2': ('tests.test_docmove',),
     'fa2-216-1': ('tests.test_docmove',),
     'd2-dm-219-1': ('tests.test_docmove',),
-    'd2-dm-221-1': ('tests.test_docmove',),
     'd2-dm-225-3': ('tests.test_docmove',),
     'd2-dm-228-1': ('tests.test_docmove',),
     'd2-dm-229-2': ('tests.test_docmove',),
@@ -1444,10 +1444,8 @@ KILL = {
     'd2-dm-244-1': ('tests.test_docmove',),
     'd2-dm-246-1': ('tests.test_docmove',),
     'd2-dm-255-1': ('tests.test_docmove',),
-    'd2-dm-256-1': ('tests.test_docmove',),
-    'd2-dm-256-2': ('tests.test_docmove',),
+    'd2-dm-256-3': ('tests.test_docmove',),
     'd2-dm-258-1': ('tests.test_docmove',),
-    'd2-dm-258-2': ('tests.test_docmove',),
     'd2-dm-272-1': ('tests.test_docmove',),
     'd2-dm-276-1': ('tests.test_docmove',),
     'd2-dm-276-2': ('tests.test_docmove',),

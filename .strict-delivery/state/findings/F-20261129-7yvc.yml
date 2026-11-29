@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261129-7yvc
-status: open
+status: closed
 source: CI run 46226104028 job 141231516452 (shard ubuntu-24.04 3.13 4) on PR-4d 0c42ab6
 severity: MEDIUM
 class: "init plan on a case-sensitive file system against the R2B-1 tests' case-sensitive branch (never run on macOS): test_r2b1_upper_case_state_value_with_an_existing_context_file (7 state keys x value .STRICT-DELIVERY/CONTEXT.YML/X: SAME given, INSIDE expected) and test_r2b1_upper_case_hook_path_with_installed_hooks (claims .GIT/HOOKS/PRE-COMMIT: exit 0 given, SAME expected); every other case-sensitive branch of the 4d tests to be searched"
@@ -13,11 +13,16 @@ owner:
   task: 4d.2
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 20b8c08750707090100d0024e510d3ccf1c2c09c
 history:
   - status: open
     sha: 0c42ab6c46ecb74a9d52c1926ce6a05d8ba4b4f9
     by: stream-config-21
+  - status: closed
+    sha: 20b8c08750707090100d0024e510d3ccf1c2c09c
+    by: stream-config-22
 review_round: 6
+resolved_by: 2026-10-31-strict-delivery-framework
 caused_by_change: true
 dimension: case-sensitive file system (Linux) vs case-folded planned paths

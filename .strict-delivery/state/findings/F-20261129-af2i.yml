@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261129-af2i
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c21-final-review.md FR-8
+severity: LOW
+class: "non-closed records of the PR's own tasks that are neither closed nor named: 19 owned by 4d.1, 9 by 4d.3 (47e4, ftqk, h7nn, ju85, wch7, xs22, y5ty, 6rqy, pwzd), 1 by 4d.2 (w4en); 6rqy and pwzd owner 4d.3 vs PR body 4d.4"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 20b8c08750707090100d0024e510d3ccf1c2c09c
+    by: stream-config-22
+review_round: 1
+caused_by_change: true
+dimension: records

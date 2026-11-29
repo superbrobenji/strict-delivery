@@ -365,7 +365,7 @@ def load_answers(path: str) -> dict:
 
 # ---------------------------------------------------------------------------------------------------- the plan
 def _framework_sha() -> Optional[str]:
-    """The framework checkout's commit (``None`` when it is not a git top level); 4d.3 imports this."""
+    """The framework checkout's commit (``None`` when it is not a git top level)."""
     try:
         return gitinfo.head_sha(plugin.framework_dir())
     except (GateError, GitNotFound):
