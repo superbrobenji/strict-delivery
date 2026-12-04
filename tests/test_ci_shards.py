@@ -56,6 +56,12 @@ def sized(size):
     return body + "#" * (size - len(body) - 1) + "\n"
 
 
+def no_workers(package, parent, groups):
+    """The worker seam of the tests that expect the in-process run: a call fails the test's exit code at once (a wrong default
+    of --workers would otherwise start real workers on the real tests directory)."""
+    return 97
+
+
 class FixtureCase(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -98,7 +104,7 @@ class FixtureCase(unittest.TestCase):
             return 0
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = ci_shards.main(argv, root=self.root if root is None else root, run=run or record)
+            code = ci_shards.main(argv, root=self.root if root is None else root, run=run or record, run_parallel=no_workers)
         return code, out.getvalue(), err.getvalue(), calls
 
     def call_workers(self, argv, root=None):
@@ -150,7 +156,8 @@ class ShardCountTest(FixtureCase):
         calls = []
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            code = ci_shards.main(["--shards", "1", "--index", "1"], run=lambda p, parent, names: calls.append(names) or 0)
+            code = ci_shards.main(["--shards", "1", "--index", "1"], run=lambda p, parent, names: calls.append(names) or 0,
+                                  run_parallel=no_workers)
         self.assertEqual((code, calls), (0, [real_modules()]))
 
     def test_partition_for_every_count_up_to_ten(self):  # S2
