@@ -21,8 +21,9 @@
 # dropped RG-L-24: same message as RG-L-23 (the type name in "rel: a str subclass is refused, got %s" taken from paths)
 # dropped RG-L-25: same message as RG-L-26 (the whole text of "rel must be str, got %s" replaced by "rel")
 # dropped RG-L-27: same message as RG-L-26 (the type name in "rel must be str, got %s" taken from paths)
-# Equivalent mutants among the RG-L ids: none found (each of the 23 kept ids changes the exception type, text or order that
-# a test of the module asserts).
+# Equivalent mutants among the RG-L ids: none found (each of the 23 ids before CImut T4's trim, 15 kept, changes the
+# exception type, text or order that a test of the module asserts). RG-L-S1, RG-L-S2 and RG-L-S3 named above are dropped
+# by CImut T4 (V2-65 cut 5: their findings F-20261129-2hi6 and F-20261129-zkxa have transcripts under mutations/).
 # Left out, tests/test_gate_evidence.py is a test module and lines inside test modules are never mutated (owner Q-RS9-1,
 # 2026-11-28; stream-common :74; a test's strength is shown by red-on-parent or by reading, see
 # mutations/F-20261128-kc84.md for the probe of self_adoption_base):
@@ -52,18 +53,10 @@ M = {
     "RG-L-12": ("gates/lib/context.py", "\"cfg.paths must be dict, got %s\"", "\"cfg.paths is wrong, got %s\""),
     "RG-L-14": ("gates/lib/context.py", "rel = paths[\"context\"]", "rel = paths[\"contexts\"]"),
     "RG-L-15": ("gates/lib/context.py", "    if type(rel) is not str:\n        # exactly", "    if False:\n        # exactly"),
-    "RG-L-16": ("gates/lib/context.py", "type(rel) is not str:\n        # exactly", "type(rel) is str:\n        # exactly"),
-    "RG-L-17": ("gates/lib/context.py", "if type(rel) is not str:\n        # exactly", "if type(paths) is not str:\n        # exactly"),
     "RG-L-18": ("gates/lib/context.py", "        if issubclass(type(rel), str):\n", "        if False:\n"),
-    "RG-L-19": ("gates/lib/context.py", "issubclass(type(rel), str)", "issubclass(rel, str)"),
-    "RG-L-20": ("gates/lib/context.py", "issubclass(type(rel), str)", "issubclass(type(paths), str)"),
-    "RG-L-21": ("gates/lib/context.py", "issubclass(type(rel), str)", "issubclass(type(rel), object)"),
     "RG-L-23": ("gates/lib/context.py", "\"rel: a str subclass is refused, got %s\"", "\"rel: a str subclass is wrong, got %s\""),
     "RG-L-26": ("gates/lib/context.py", "(\"rel must be str, got %s\" % type(rel).__name__)\n    path", "(\"rel is not str, got %s\" % type(rel).__name__)\n    path"),
     "RG-H1": ("gates/lib/context.py", "    rel = paths[\"context\"]\n    if type(rel) is not str:\n", "    rel = paths[\"context\"]\n    path = os.path.join(root, rel)\n    if type(rel) is not str:\n"),
-    "RG-L-S1": ("gates/lib/context.py", "issubclass(type(rel), str)", "isinstance(rel, str)"),
-    "RG-L-S2": ("gates/lib/context.py", "type(cfg).__name__", "cfg.__class__.__name__"),
-    "RG-L-S3": ("gates/lib/context.py", "type(paths).__name__", "paths.__class__.__name__"),
 }
 KILL = {
     "RG-L-01": ("tests.test_context_load_text",),
@@ -77,16 +70,32 @@ KILL = {
     "RG-L-12": ("tests.test_context_load_text",),
     "RG-L-14": ("tests.test_context_load_text",),
     "RG-L-15": ("tests.test_context_load_text",),
-    "RG-L-16": ("tests.test_context_load_text",),
-    "RG-L-17": ("tests.test_context_load_text",),
     "RG-L-18": ("tests.test_context_load_text",),
-    "RG-L-19": ("tests.test_context_load_text",),
-    "RG-L-20": ("tests.test_context_load_text",),
-    "RG-L-21": ("tests.test_context_load_text",),
     "RG-L-23": ("tests.test_context_load_text",),
     "RG-L-26": ("tests.test_context_load_text",),
     "RG-H1": ("tests.test_context_load_text",),
-    "RG-L-S1": ("tests.test_context_load_text",),
-    "RG-L-S2": ("tests.test_context_load_text",),
-    "RG-L-S3": ("tests.test_context_load_text",),
 }
+GUARD = (
+    "RG-H1",
+    "RG-L-01",
+    "RG-L-02",
+    "RG-L-03",
+    "RG-L-05",
+    "RG-L-08",
+    "RG-L-09",
+    "RG-L-10",
+    "RG-L-12",
+    "RG-L-15",
+    "RG-L-18",
+    "RG-L-23",
+    "RG-L-26",
+)
+# V2-65 trim (CImut T4, owner cuts 1, 2, 4 and 5 and the planted-bug drops list): 23 ids before, 15 kept, 8 dropped, 13 on a guard condition (GUARD)
+# dropped RG-L-16: V2-65 cut 4 (operand enumerated by tests.test_context_load_text.LoadRelSubclass.test_generated_rel_types_refused_before_any_read; kept RG-L-15) at gates/lib/context.py:230
+# dropped RG-L-17: V2-65 cut 4 (operand enumerated by tests.test_context_load_text.LoadRelSubclass.test_generated_rel_types_refused_before_any_read; kept RG-L-15) at gates/lib/context.py:230
+# dropped RG-L-19: V2-65 cut 4 (operand enumerated by tests.test_context_load_text.LoadRelSubclass.test_generated_rel_types_refused_before_any_read; kept RG-L-18) at gates/lib/context.py:233
+# dropped RG-L-20: V2-65 cut 4 (operand enumerated by tests.test_context_load_text.LoadRelSubclass.test_generated_rel_types_refused_before_any_read; kept RG-L-18) at gates/lib/context.py:233
+# dropped RG-L-21: V2-65 cut 4 (operand enumerated by tests.test_context_load_text.LoadRelSubclass.test_generated_rel_types_refused_before_any_read; kept RG-L-18) at gates/lib/context.py:233
+# dropped RG-L-S1: V2-65 cut 5 (F-20261129-2hi6)
+# dropped RG-L-S2: V2-65 cut 5 (F-20261129-zkxa)
+# dropped RG-L-S3: V2-65 cut 5 (F-20261129-zkxa)

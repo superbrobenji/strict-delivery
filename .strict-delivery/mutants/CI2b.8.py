@@ -4,9 +4,10 @@
 # key their templates); one mutant per distinct message. SAFETY (stream-common :65, :74): no id weakens a guard or
 # refusal of tests/helpers.py, and none lets a write leave the sandbox; each guard's strength is red-on-parent instead
 # (task-CI2b8-impl-report.md). Most ids refuse more (the slow path, or a refusal, where the code took the fast path or
-# wrote); nine change a key or the output instead, none of them a guard: the six key ids (ci2b8-make-repo-key-*,
+# wrote); nine changed a key or the output instead, none of them a guard: the six key ids (ci2b8-make-repo-key-*,
 # ci2b8-ch-key-*: a template or history shared across a config text, key, PATH or umask, still copied only inside a
-# sandbox), ci2b8-gitconfig-target-name (the file written beside home under another name, still O_EXCL | O_NOFOLLOW),
+# sandbox; CImut T4 keeps ci2b8-make-repo-key-path and ci2b8-ch-key-path, one per key line, V2-65 cut 1, the other four
+# are dropped below), ci2b8-gitconfig-target-name (the file written beside home under another name, still O_EXCL | O_NOFOLLOW),
 # ci2b8-gitconfig-mode (0644 for 0600, the same file) and ci2b8-gitconfig-text-newline (one extra newline, the same two
 # keys; it replaces ci2b8-gitconfig-write-empty, below).
 # Refuse-more ids of review fix round 1 (R1, R2): ci2b8-setup-leave-is-not, -range-start and -range-step leave a stale
@@ -52,12 +53,8 @@ M = {
     "ci2b8-oserror-raises": ("tests/helpers.py", "    except OSError:\n        return False\n    return data == want", "    except OSError:\n        raise\n    return data == want"),
     "ci2b8-fast-path-not-in-sandbox": ("tests/helpers.py", "    if not _in_sandbox():\n        return False", "    if True:\n        return False"),
     "ci2b8-fast-path-dev-ino": ("tests/helpers.py", "return os.stat(tmp).st_dev == os.stat(root).st_dev", "return os.stat(tmp).st_ino == os.stat(root).st_ino"),
-    "ci2b8-make-repo-key-text": ("tests/helpers.py", "key = (text, os.environ.get(\"PATH\", \"\"), _umask())", "key = (os.environ.get(\"PATH\", \"\"), _umask())"),
     "ci2b8-make-repo-key-path": ("tests/helpers.py", "key = (text, os.environ.get(\"PATH\", \"\"), _umask())", "key = (text, _umask())"),
-    "ci2b8-make-repo-key-umask": ("tests/helpers.py", "key = (text, os.environ.get(\"PATH\", \"\"), _umask())", "key = (text, os.environ.get(\"PATH\", \"\"))"),
-    "ci2b8-ch-key-key": ("tests/helpers.py", "full = (key, os.environ.get(\"PATH\", \"\"), _umask())", "full = (os.environ.get(\"PATH\", \"\"), _umask())"),
     "ci2b8-ch-key-path": ("tests/helpers.py", "full = (key, os.environ.get(\"PATH\", \"\"), _umask())", "full = (key, _umask())"),
-    "ci2b8-ch-key-umask": ("tests/helpers.py", "full = (key, os.environ.get(\"PATH\", \"\"), _umask())", "full = (key, os.environ.get(\"PATH\", \"\"))"),
     "ci2b8-gitconfig-type-always": ("tests/helpers.py", "    if type(home) is not str:\n        raise TypeError", "    if True:\n        raise TypeError"),
     "ci2b8-gitconfig-type-msg": ("tests/helpers.py", "\"home must be an exact str, got %s\"", "\"home must be exactly str, got %s\""),
     "ci2b8-gitconfig-type-class": ("tests/helpers.py", "raise TypeError(\"home must be an exact str", "raise ValueError(\"home must be an exact str"),
@@ -105,12 +102,8 @@ KILL = {
     "ci2b8-oserror-raises": ("tests.test_helpers_fixture",),
     "ci2b8-fast-path-not-in-sandbox": ("tests.test_helpers_fixture",),
     "ci2b8-fast-path-dev-ino": ("tests.test_helpers_fixture",),
-    "ci2b8-make-repo-key-text": ("tests.test_helpers_fixture",),
     "ci2b8-make-repo-key-path": ("tests.test_helpers_fixture",),
-    "ci2b8-make-repo-key-umask": ("tests.test_helpers_fixture",),
-    "ci2b8-ch-key-key": ("tests.test_helpers_fixture",),
     "ci2b8-ch-key-path": ("tests.test_helpers_fixture",),
-    "ci2b8-ch-key-umask": ("tests.test_helpers_fixture",),
     "ci2b8-gitconfig-type-always": ("tests.test_helpers_fixture",),
     "ci2b8-gitconfig-type-msg": ("tests.test_helpers_fixture",),
     "ci2b8-gitconfig-type-class": ("tests.test_helpers_fixture",),
@@ -135,3 +128,52 @@ KILL = {
     "ci2b8-names-unsorted": ("tests.test_helpers_fixture",),
     "ci2b8-names-prefix-git": ("tests.test_helpers_fixture",),
 }
+GUARD = (
+    "ci2b8-cfg-fstat-ident",
+    "ci2b8-cfg-fstat-isreg",
+    "ci2b8-cfg-lstat-call",
+    "ci2b8-cfg-lstat-ident",
+    "ci2b8-cfg-lstat-isreg",
+    "ci2b8-cfg-open-directory",
+    "ci2b8-fast-path-dev-ino",
+    "ci2b8-fast-path-not-in-sandbox",
+    "ci2b8-gitconfig-name-class",
+    "ci2b8-gitconfig-name-msg",
+    "ci2b8-gitconfig-no-creat",
+    "ci2b8-gitconfig-rdonly",
+    "ci2b8-gitconfig-target-class",
+    "ci2b8-gitconfig-target-msg",
+    "ci2b8-gitconfig-text-gc",
+    "ci2b8-gitconfig-text-maintenance",
+    "ci2b8-gitconfig-type-always",
+    "ci2b8-gitconfig-type-class",
+    "ci2b8-gitconfig-type-msg",
+    "ci2b8-global-compare",
+    "ci2b8-home-compare",
+    "ci2b8-home-isdir",
+    "ci2b8-home-listdir-parent",
+    "ci2b8-names-list-short",
+    "ci2b8-names-prefix-git",
+    "ci2b8-names-unsorted",
+    "ci2b8-nosystem-value",
+    "ci2b8-oserror-raises",
+    "ci2b8-read-one-byte",
+    "ci2b8-realpath-cfg",
+    "ci2b8-realpath-home",
+    "ci2b8-return-compare",
+    "ci2b8-sandbox-empty-always",
+    "ci2b8-sandbox-first-entry",
+    "ci2b8-setup-ident-swapped",
+    "ci2b8-setup-leave-is-not",
+    "ci2b8-setup-leave-keeps",
+    "ci2b8-setup-leave-range-start",
+    "ci2b8-setup-leave-range-step",
+    "ci2b8-setup-lstat-home",
+    "ci2b8-setup-no-record",
+    "ci2b8-want-encoding",
+)
+# V2-65 trim (CImut T4, owner cuts 1, 2, 4 and 5 and the planted-bug drops list): 51 ids before, 47 kept, 4 dropped, 42 on a guard condition (GUARD)
+# dropped ci2b8-make-repo-key-text: V2-65 cut 1 (non-guard condition; kept ci2b8-make-repo-key-path) at tests/helpers.py:289
+# dropped ci2b8-make-repo-key-umask: V2-65 cut 1 (non-guard condition; kept ci2b8-make-repo-key-path) at tests/helpers.py:289
+# dropped ci2b8-ch-key-key: V2-65 cut 1 (non-guard condition; kept ci2b8-ch-key-path) at tests/helpers.py:329
+# dropped ci2b8-ch-key-umask: V2-65 cut 1 (non-guard condition; kept ci2b8-ch-key-path) at tests/helpers.py:329
