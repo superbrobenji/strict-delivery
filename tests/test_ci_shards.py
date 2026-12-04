@@ -2,15 +2,18 @@
 test_self_adoption). Every test calls ``tests.ci_shards.main`` on the real tests directory or on a fixture tree, or runs
 ``python -m tests.ci_shards``. Expected values are written by hand from the table; M1's oracle is stdlib discover."""
 import contextlib
+import functools
 import io
 import itertools
 import os
+import pathlib
 import re
 import subprocess
 import sys
 import tempfile
 import unicodedata
 import unittest
+from unittest import mock
 
 from tests import ci_shards
 from tests import test_self_adoption as sa
@@ -20,6 +23,25 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TESTS = os.path.join(REPO, "tests")
 PASSING = "import unittest\n\n\nclass T(unittest.TestCase):\n    def test_a(self):\n        self.assertTrue(True)\n"
 COUNTER = itertools.count()
+# the 93 files tests/test*.py at 94fe5e3 (the start of Task CImut.T5), hand-copied from ls
+HEAD_MODULES = frozenset([
+    "test_argparse_text", "test_batch", "test_breakdown_c", "test_breakdown_d", "test_breakdown", "test_checkpoints_lib",
+    "test_ci_changes", "test_ci_mutants", "test_ci_shards", "test_cites_lib", "test_cites_perf", "test_claims_cli",
+    "test_claims_lib", "test_cleanup_lib", "test_config", "test_context_cli", "test_context_lib", "test_context_load_text",
+    "test_context_registry", "test_continue_cli", "test_decisions_cli", "test_decisions_lib", "test_detect",
+    "test_dispatch_lib", "test_docs_links", "test_drift_cli", "test_drift_lib", "test_evidence_lib", "test_findings_cli",
+    "test_findings_lib", "test_fold_table", "test_gate_checkpoint", "test_gate_cites", "test_gate_claims",
+    "test_gate_cleanup", "test_gate_context", "test_gate_decisions", "test_gate_dispatch", "test_gate_drift_rows",
+    "test_gate_drift", "test_gate_evidence", "test_gate_index", "test_gate_register", "test_gate_schema",
+    "test_gate_streams_rows", "test_gate_streams", "test_githooks", "test_gitinfo", "test_helpers_fixture",
+    "test_hook_agent", "test_hook_edit", "test_hook_entry", "test_hook_session_start", "test_hookio", "test_ids",
+    "test_index", "test_loopstats_command", "test_loopstats", "test_managed", "test_merge_lib", "test_migrations",
+    "test_nested_selection", "test_playbook_drift", "test_playbook", "test_plugin_manifest", "test_print_table",
+    "test_profiles", "test_program_cli", "test_program_merged", "test_program_rows_c", "test_program_rows_c2",
+    "test_program_rows_d", "test_program_rows", "test_program_schemas", "test_programs_lib", "test_prompt_blocks",
+    "test_prompt_learnings", "test_questions_cli", "test_receipt_cli", "test_receipts_lib", "test_result", "test_run_all",
+    "test_schema_lib", "test_self_adoption", "test_session_store", "test_shellscan", "test_skill", "test_store",
+    "test_templates", "test_tipread", "test_transcript", "test_worktrees", "test_yamlsub"])
 
 
 def real_modules():
@@ -78,6 +100,22 @@ class FixtureCase(unittest.TestCase):
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = ci_shards.main(argv, root=self.root if root is None else root, run=run or record)
         return code, out.getvalue(), err.getvalue(), calls
+
+    def call_workers(self, argv, root=None):
+        """(exit code, stdout, stderr, recorded run calls, recorded worker calls) of main(), neither runner executed."""
+        calls, groups = [], []
+
+        def record(package, parent, names):
+            calls.append((package, parent, list(names)))
+            return 0
+
+        def record_workers(package, parent, grouped):
+            groups.append((package, parent, [list(g) for g in grouped]))
+            return 0
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = ci_shards.main(argv, root=self.root if root is None else root, run=record, run_parallel=record_workers)
+        return code, out.getvalue(), err.getvalue(), calls, groups
 
     def shard_of(self, count, index, root=None):
         code, out, err, calls = self.call(["--shards", str(count), "--index", str(index)], root)
@@ -206,8 +244,8 @@ class ModuleSetTest(FixtureCase):
         self.assertIn("test_ci_shards", names)
         self.assertNotIn("ci_shards", names)  # the runner itself, helpers and the like are not test modules
 
-    def test_new_module_gets_the_size_weight(self):  # M2: 1700 bytes per second, at least 1
-        self.tree({"test_zzz_new.py": sized(1700 * 7 + 5), "test_zzz_tiny.py": PASSING, "test_hookio.py": PASSING})
+    def test_new_module_gets_the_size_weight(self):  # M2: 1500 bytes per second, at least 1
+        self.tree({"test_zzz_new.py": sized(1500 * 7 + 5), "test_zzz_tiny.py": PASSING, "test_hookio.py": PASSING})  # CImut T5: 1700 became 1500
         shard, out = self.shard_of(1, 1)
         self.assertEqual(shard, ["test_hookio", "test_zzz_new", "test_zzz_tiny"])
         self.assertEqual(out.splitlines()[0], "ci_shards: shard 1 of 1: 3 modules, weight %d" % (7 + 1 + 1))
@@ -278,18 +316,18 @@ class ModuleSetTest(FixtureCase):
         self.refused(["--shards", "1", "--index", "1"], message="is not named test[A-Za-z0-9_]*.py in ASCII")
 
     def test_split_is_pinned_and_independent_of_creation_order(self):  # M7: weights from the table, worked by hand
-        # Task CI2b.5 (edited on purpose, new table): 281 gate_streams_rows, 271 gate_streams, 137 gitinfo, 121 index, 106
-        # githooks, 1 hookio: s1=281; s2=271; s3=137; index to s3 (258); githooks to s3 (364); hookio to s2 (272 < 281)
+        # Task CImut.T5 (edited on purpose, new table): 258 gate_streams, 208 gate_streams_rows, 127 githooks, 110 gitinfo, 103
+        # index, 1 hookio: s1=258; s2=208; s3=127; gitinfo to s3 (237); index to s2 (311); hookio to s3 (238 < 258 < 311)
         names = ["test_gate_streams", "test_gate_streams_rows", "test_gitinfo", "test_githooks", "test_index", "test_hookio"]
         for order in (names, list(reversed(names))):
             self.new_root()
             self.tree({n + ".py": PASSING for n in order})
-            want = [["test_gate_streams_rows"], ["test_gate_streams", "test_hookio"],
-                    ["test_githooks", "test_gitinfo", "test_index"]]
+            want = [["test_gate_streams"], ["test_gate_streams_rows", "test_index"],
+                    ["test_githooks", "test_gitinfo", "test_hookio"]]
             self.assertEqual([self.shard_of(3, k)[0] for k in (1, 2, 3)], want)
             self.assertEqual(self.shard_of(3, 3)[1].splitlines()[:4],
-                             ["ci_shards: shard 3 of 3: 3 modules, weight 364", "  %s.test_githooks" % self.package,
-                              "  %s.test_gitinfo" % self.package, "  %s.test_index" % self.package])
+                             ["ci_shards: shard 3 of 3: 3 modules, weight 238", "  %s.test_githooks" % self.package,
+                              "  %s.test_gitinfo" % self.package, "  %s.test_hookio" % self.package])
 
     def test_equal_weights_break_by_name(self):  # M7: four modules of weight 1 (table 0 s), two shards
         # Task CI2b.5 (edited on purpose): the table has four 0 s modules now (test_batch and test_breakdown are 1 s)
@@ -299,17 +337,20 @@ class ModuleSetTest(FixtureCase):
 
     def test_real_tree_split_is_the_hand_computed_greedy_split(self):  # M7 on the real tree, N=2: the two heavy modules apart
         a, b = (self.shard_of(2, k, TESTS)[0] for k in (1, 2))
-        # Task CI2b.5 (edited on purpose, new table): 393 gate_checkpoint, the heaviest module of the table, opens shard 1;
-        # 306 self_adoption goes to the empty shard; 281 gate_streams_rows to the lighter (306 against 393); 271 gate_streams
-        # to shard 1 (393 against 587)
+        # Task CImut.T5 (edited on purpose, new table): 376 gate_checkpoint, the heaviest module of the table, opens shard 1;
+        # 359 self_adoption goes to the empty shard; 258 gate_streams to the lighter (359 against 376); 227 drift_lib to shard 1
+        # (376 against 617); 215 questions_cli to shard 1 (603 against 617); 208 gate_streams_rows to shard 2 (617 against 818)
         self.assertIn("test_gate_checkpoint", a)
         self.assertIn("test_self_adoption", b)
+        self.assertIn("test_gate_streams", b)
+        self.assertIn("test_drift_lib", a)
+        self.assertIn("test_questions_cli", a)
         self.assertIn("test_gate_streams_rows", b)
-        self.assertIn("test_gate_streams", a)
 
 
 class WeightTableTest(FixtureCase):
-    """Task CI2b.5: the table of seconds measured on the macOS cells of the CI runs 46155788043 and 46168960731."""
+    """Task CImut.T5 (replaces the table of CI2b.5): seconds measured on the macOS Python 3.13 cells of the CI runs 46325468288
+    and 46318328619 (the two most recent successful push runs of main at the task's start)."""
 
     def test_table_values_are_exact_ints_and_names_are_module_names(self):  # W4
         for name, value in ci_shards.WEIGHTS.items():
@@ -321,10 +362,30 @@ class WeightTableTest(FixtureCase):
 
     def test_table_holds_the_measured_means(self):  # W5: hand-copied from the measurement report, the three heaviest and three light
         w = ci_shards.WEIGHTS
-        self.assertEqual((w["test_gate_checkpoint"], w["test_self_adoption"], w["test_gate_streams_rows"]), (393, 306, 281))
-        self.assertEqual((w["test_ci_mutants"], w["test_drift_lib"], w["test_program_rows"]), (125, 116, 65))
-        self.assertEqual((w["test_migrations"], w["test_nested_selection"], w["test_batch"]), (0, 0, 1))
-        self.assertEqual(len(w), 90)  # every module of the tree at the measured runs
+        self.assertEqual((w["test_gate_checkpoint"], w["test_self_adoption"], w["test_gate_streams"]), (376, 359, 258))
+        self.assertEqual((w["test_ci_mutants"], w["test_drift_lib"], w["test_program_rows"]), (125, 227, 39))
+        self.assertEqual((w["test_migrations"], w["test_nested_selection"], w["test_batch"]), (0, 0, 0))
+        self.assertEqual((w["test_prompt_learnings"], w["test_ci_changes"], w["test_docs_links"]), (12, 1, 0))  # the modules the old table lacked
+        self.assertEqual(len(w), 93)  # every module of the tree at the measured runs
+
+    def test_every_module_of_the_task_head_has_a_weight(self):  # row 8: the 93 tests/test*.py of 94fe5e3, hand-copied from ls
+        self.assertEqual(len(HEAD_MODULES), 93)
+        self.assertEqual(sorted(HEAD_MODULES - set(ci_shards.WEIGHTS)), [])
+        self.assertEqual(sorted(set(ci_shards.WEIGHTS) - HEAD_MODULES), [])
+        self.assertEqual(sorted(HEAD_MODULES - set(real_modules())), [])  # and each still has its file
+
+    def test_the_comment_names_the_runs_and_the_size_rule_constant(self):  # row 8: the method and the runs are written above the table
+        with open(os.path.join(TESTS, "ci_shards.py"), encoding="utf-8") as fh:
+            source = fh.read()
+        head = source.split("WEIGHTS = {")[0]
+        for run_id in ("46325468288", "46318328619"):
+            self.assertIn(run_id, head)
+        for old in ("46155788043", "46168960731"):
+            self.assertNotIn(old, head)
+        self.assertIn("macOS", head)
+        self.assertIn("3.13", head)
+        self.assertEqual(ci_shards.BYTES_PER_SECOND, 1500)  # median 1487 bytes per second over the 63 modules at 5 s or more, rounded up to 100
+        self.assertIn("1500 is\n# the median of file size / measured seconds over the 63 modules", source)
 
     def test_zero_seconds_weigh_one(self):  # W2: the table says 0, the shard counts 1 for each
         self.tree({"test_migrations.py": PASSING, "test_transcript.py": PASSING})
@@ -442,9 +503,449 @@ class OutcomeTest(FixtureCase):
 
     def test_no_exception_group_in_the_new_files(self):  # R4 (PC1): the exception-group classes are absent on 3.9
         word = "Exception" + "Group"
+        star = "except" + "*"  # Task CImut.T5 (row 0c): the `except` form of exception groups is a syntax error before 3.11
         for rel in ("tests/ci_shards.py", "tests/test_ci_shards.py"):
             with open(os.path.join(REPO, rel), encoding="utf-8") as fh:
-                self.assertNotIn(word, fh.read(), rel)
+                text = fh.read()
+            self.assertNotIn(word, text, rel)  # the base class of exception groups ends in the same word
+            self.assertNotIn(star, text, rel)
+            self.assertIsNone(re.search(r"except\s*\*", text), rel)
+
+
+def case(method):
+    """A passing test module whose one test method is called ``method``."""
+    return PASSING.replace("test_a", method)
+
+
+WORKERS_REFUSED = ("ci_shards: refused: --workers needs a whole number from 1 to 8 (ASCII digits, no sign, no leading zero), "
+                   "got %s\n")
+BASE = ["--shards", "1", "--index", "1"]
+
+
+class StrSub(str):
+    pass
+
+
+class ListSub(list):
+    pass
+
+
+class WorkersArgumentTest(FixtureCase):
+    """Task CImut.T5, rows 0a, 0b, 1 to 4 and 11: the option --workers and the split of a shard into workers (no process started)."""
+
+    def names9(self):
+        names = ["test_" + c for c in "abcdefghi"]
+        self.tree({n + ".py": PASSING for n in names})
+        return names
+
+    def test_absent_is_the_in_process_run_with_todays_output(self):  # row 1
+        self.tree({"test_a.py": PASSING, "test_b.py": PASSING, "test_c.py": PASSING})
+        code, out, err, calls, groups = self.call_workers(BASE)
+        self.assertEqual((code, err, groups), (0, "", []))
+        self.assertEqual(calls, [(self.package, os.path.dirname(self.root), ["test_a", "test_b", "test_c"])])
+        self.assertEqual(out, "ci_shards: shard 1 of 1: 3 modules, weight 3\n  %s.test_a\n  %s.test_b\n  %s.test_c\n"
+                         % (self.package, self.package, self.package))
+
+    def test_one_worker_is_the_same_in_process_run(self):  # row 2 (W = 1)
+        self.tree({"test_a.py": PASSING, "test_b.py": PASSING})
+        absent = self.call_workers(["--shards", "1", "--index", "1"])
+        for argv in (BASE + ["--workers", "1"], ["--workers", "1"] + BASE):
+            self.assertEqual(self.call_workers(argv), absent)
+        self.assertEqual(absent[4], [])
+
+    def test_two_to_eight_workers_start_workers_not_the_in_process_run(self):  # row 2: the equal weights go round the workers
+        names = self.names9()
+        base = self.call_workers(BASE)
+        for w in range(2, 9):
+            code, out, err, calls, groups = self.call_workers(BASE + ["--workers", str(w)])
+            self.assertEqual((code, err, calls), (0, "", []), w)
+            self.assertEqual(out, base[1], w)  # the shard header is the one of the in-process run
+            want = [[names[i] for i in range(k, 9, w)] for k in range(w)]
+            self.assertEqual(groups, [(self.package, os.path.dirname(self.root), want)], w)
+
+    def test_workers_flag_order_does_not_matter_and_the_code_is_the_runners(self):  # row 2
+        self.tree({"test_a.py": PASSING, "test_b.py": PASSING})
+        for result in (0, 1, 7):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = ci_shards.main(["--workers", "2", "--index", "1", "--shards", "1"], root=self.root,
+                                      run=lambda *a: 99, run_parallel=lambda *a, r=result: r)
+            self.assertEqual(code, result)
+
+    def test_refused_values(self):  # rows 0a, 0b, 3: nothing is run
+        bad = {"0": "'0'", "9": "'9'", "10": "'10'", "-1": "'-1'", "+3": "'+3'", "03": "'03'", " 3": "' 3'", "3 ": "'3 '",
+               "3\n": "'3\\n'", "3.0": "'3.0'", "0x3": "'0x3'", "": "''", "3_0": "'3_0'", "1000000": "'1000000'",
+               "٣": "'\\u0663'", "\U0001FAE8": "'\\U0001fae8'", "٣٣": "'\\u0663\\u0663'", "３": "'\\uff13'",
+               "8 ": "'8 '", "--shards": "'--shards'"}
+        self.tree({"test_a.py": PASSING})
+        for text, shown in bad.items():
+            with self.subTest(text):
+                code, out, err, calls, groups = self.call_workers(BASE + ["--workers", text])
+                self.assertEqual((code, out, err, calls, groups), (2, "", WORKERS_REFUSED % shown, [], []))
+        self.assertEqual(self.call_workers(BASE + ["--workers", "8"])[0], 0)  # the boundary
+        self.assertEqual(self.call_workers(BASE + ["--workers", "1"])[0], 0)
+
+    def test_numeric_text_of_4300_and_4301_digits(self):  # row 0a: refused before int() sees it, on both interpreters
+        self.tree({"test_a.py": PASSING})
+        for digits in (4300, 4301):
+            for text in ("9" * digits, "1" + "0" * (digits - 1)):
+                with self.subTest((digits, text[:3])):
+                    code, out, err, calls, groups = self.call_workers(BASE + ["--workers", text])
+                    self.assertEqual((code, out, calls, groups), (2, "", [], []))
+                    self.assertEqual(err, WORKERS_REFUSED % ("'" + text[:80] + "...'"))
+
+    def test_refused_forms(self):  # row 3: given twice, missing value, alone
+        self.tree({"test_a.py": PASSING})
+        for argv, message in ((BASE + ["--workers", "2", "--workers", "3"], "--workers given twice"),
+                              (BASE + ["--workers", "2", "--workers", "2"], "--workers given twice"),
+                              (BASE + ["--workers"], "--workers needs a value"),
+                              (["--workers", "2"], "--shards is required"),
+                              (["--shards", "1", "--workers", "2"], "--index is required"),
+                              (BASE + ["--worker", "2"], "unknown argument '--worker'"),
+                              (BASE + ["--workers=2"], "unknown argument '--workers=2'"),
+                              (BASE + ["--WORKERS", "2"], "unknown argument '--WORKERS'")):
+            with self.subTest(argv):
+                code, out, err, calls, groups = self.call_workers(argv)
+                self.assertEqual((code, out, calls, groups), (2, "", [], []))
+                self.assertTrue(err.startswith("ci_shards: refused: "), err)
+                self.assertIn(message, err)
+                self.assertEqual(err.count("\n"), 1)
+        self.assertIn("[--workers W]", ci_shards.USAGE)
+
+    def test_more_workers_than_modules_start_one_worker_per_module(self):  # row 4: none empty
+        self.tree({"test_a.py": PASSING, "test_b.py": PASSING, "test_c.py": PASSING})
+        code, out, err, calls, groups = self.call_workers(BASE + ["--workers", "8"])
+        self.assertEqual(groups[0][2], [["test_a"], ["test_b"], ["test_c"]])
+        code, out, err, calls, groups = self.call_workers(["--shards", "2", "--index", "1", "--workers", "5"])
+        self.assertEqual(groups[0][2], [["test_a"], ["test_c"]])  # shard 1 of 2 holds test_a and test_c
+        code, out, err, calls, groups = self.call_workers(["--shards", "2", "--index", "2", "--workers", "5"])
+        self.assertEqual(groups[0][2], [["test_b"]])
+        code, out, err, calls, groups = self.call_workers(BASE + ["--workers", "3"])  # as many as modules: the boundary
+        self.assertEqual(groups[0][2], [["test_a"], ["test_b"], ["test_c"]])
+        code, out, err, calls, groups = self.call_workers(BASE + ["--workers", "2"])
+        self.assertEqual(groups[0][2], [["test_a", "test_c"], ["test_b"]])
+
+    def test_worker_split_is_the_greedy_split_by_weight(self):  # row 5: by hand from the table: 258, 208, 127, 110, 103, 1
+        names = ["test_gate_streams", "test_gate_streams_rows", "test_gitinfo", "test_githooks", "test_index", "test_hookio"]
+        want = [["test_gate_streams"], ["test_gate_streams_rows", "test_index"], ["test_githooks", "test_gitinfo", "test_hookio"]]
+        for order in (names, list(reversed(names))):
+            self.new_root()
+            self.tree({n + ".py": PASSING for n in order})
+            groups = self.call_workers(BASE + ["--workers", "3"])[4][0][2]
+            self.assertEqual(groups, want)
+            self.assertEqual(sorted(m for g in groups for m in g), sorted(names))  # each module in exactly one worker
+        self.assertEqual(self.call_workers(BASE + ["--workers", "3"])[4], self.call_workers(BASE + ["--workers", "3"])[4])  # deterministic
+
+    def test_worker_split_of_a_shard_uses_the_shards_modules_only(self):  # row 5: the shard first, the workers second
+        names = ["test_gate_streams", "test_gate_streams_rows", "test_gitinfo", "test_githooks", "test_index", "test_hookio"]
+        self.tree({n + ".py": PASSING for n in names})
+        # 2 shards by hand: 258 to s1; 208 to s2; 127 to s2 (335); 110 to s1 (368); 103 to s2 (438); 1 to s1 (369): shard 1 holds
+        # gate_streams, gitinfo and hookio
+        got = self.call_workers(["--shards", "2", "--index", "1", "--workers", "2"])[4][0][2]
+        self.assertEqual(got, [["test_gate_streams"], ["test_gitinfo", "test_hookio"]])  # 258 | 110 + 1
+
+    def test_exact_types_of_main(self):  # row 11: exact types accepted (every test above), subclasses refused
+        self.tree({"test_a.py": PASSING})
+
+        def ok(*a):
+            return 0
+        argv = list(BASE)
+        texts = "ci_shards.main: argv must be a list of str (exact types, no subclass), got %s"
+        text = "ci_shards.main: root must be a str (an exact str, no subclass), got %s"
+        seam = "ci_shards.main: %s must be a plain function (an exact function type), got %s"
+        for label, kwargs, message in (
+                ("argv list subclass", dict(argv=ListSub(argv)), texts % "ListSub"),
+                ("argv tuple", dict(argv=tuple(argv)), texts % "tuple"),
+                ("argv item str subclass", dict(argv=[StrSub("--shards"), "1", "--index", "1"]), texts % "list"),
+                ("argv value str subclass", dict(argv=["--shards", StrSub("1"), "--index", "1"]), texts % "list"),
+                ("argv item int", dict(argv=["--shards", 1, "--index", "1"]), texts % "list"),
+                ("argv None", dict(argv=None), texts % "NoneType"),
+                ("root str subclass", dict(root=StrSub(self.root)), text % "StrSub"),
+                ("root path", dict(root=pathlib.Path(self.root)), text % type(pathlib.Path(self.root)).__name__),
+                ("root bytes", dict(root=os.fsencode(self.root)), text % "bytes"),
+                ("run partial", dict(run=functools.partial(ok)), seam % ("run", "partial")),
+                ("run callable object", dict(run=type("C", (), {"__call__": ok})()), seam % ("run", "C")),
+                ("run None", dict(run=None), seam % ("run", "NoneType")),
+                ("run class", dict(run=type("D", (), {})), seam % ("run", "type")),
+                ("run_parallel partial", dict(run_parallel=functools.partial(ok)), seam % ("run_parallel", "partial")),
+                ("run_parallel None", dict(run_parallel=None), seam % ("run_parallel", "NoneType")),
+                ("run_parallel callable object", dict(run_parallel=type("E", (), {"__call__": ok})()),
+                 seam % ("run_parallel", "E"))):
+            with self.subTest(label):
+                args = dict(argv=argv, root=self.root, run=ok, run_parallel=ok)
+                args.update(kwargs)
+                out, err = io.StringIO(), io.StringIO()
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    with self.assertRaises(TypeError) as ctx:
+                        ci_shards.main(args.pop("argv"), **args)
+                self.assertEqual((out.getvalue(), err.getvalue()), ("", ""))
+                self.assertEqual(str(ctx.exception), message)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(ci_shards.main(argv, root=self.root, run=ok, run_parallel=ok), 0)  # exact types, and builtins as seams
+            self.assertEqual(ci_shards.main(argv, self.root, ok, ok), 0)
+            self.assertEqual(ci_shards.main(argv, root=self.root, run=ok, run_parallel=len), 0)  # a builtin is an exact seam type too
+
+    def test_exact_types_of_parse_and_number(self):  # row 11: the altered public functions
+        self.assertEqual(ci_shards.parse(["--shards", "3", "--index", "2", "--workers", "8"]), (3, 2, 8))
+        self.assertEqual(ci_shards.parse(["--shards", "3", "--index", "2"]), (3, 2, 1))
+        self.assertEqual(ci_shards.number("--workers", "8"), 8)
+        texts = "ci_shards.parse: argv must be a list of str (exact types, no subclass), got %s"
+        for bad, got in ((ListSub(["--shards", "3", "--index", "2"]), "ListSub"), (("--shards", "3", "--index", "2"), "tuple"),
+                         (None, "NoneType"), ([StrSub("--shards"), "3", "--index", "2"], "list"),
+                         (["--shards", StrSub("3"), "--index", "2"], "list"), (["--shards", 3, "--index", "2"], "list")):
+            with self.subTest(bad):
+                with self.assertRaises(TypeError) as ctx:
+                    ci_shards.parse(bad)
+                self.assertEqual(str(ctx.exception), texts % got)
+        text = "ci_shards.number: %s must be a str (an exact str, no subclass), got %s"
+        for option, value, name, got in ((StrSub("--workers"), "3", "option", "StrSub"), ("--workers", StrSub("3"), "text", "StrSub"),
+                                         ("--workers", 3, "text", "int"), (None, "3", "option", "NoneType"),
+                                         ("--workers", None, "text", "NoneType")):
+            with self.subTest((option, value)):
+                with self.assertRaises(TypeError) as ctx:
+                    ci_shards.number(option, value)
+                self.assertEqual(str(ctx.exception), text % (name, got))
+        with self.assertRaises(ValueError) as ctx:
+            ci_shards.number("--root", "3")  # an option the runner does not have
+        self.assertEqual(str(ctx.exception), "ci_shards.number: '--root' is not an option of the runner")
+        self.assertEqual([ci_shards.number(o, "1") for o in ("--shards", "--index", "--workers")], [1, 1, 1])
+        for option, edge in (("--shards", "999999"), ("--index", "999999"), ("--workers", "8")):  # the boundary of each limit
+            self.assertEqual(ci_shards.number(option, edge), int(edge))
+        for option, over in (("--shards", "1000000"), ("--index", "1000000"), ("--workers", "9")):
+            with self.assertRaises(ci_shards.Refused):
+                ci_shards.number(option, over)
+
+
+FIXED = "import unittest\n\n\nclass T(unittest.TestCase):\n    def test_a(self):\n        %s\n"
+BODIES = {
+    "failing": FIXED % "self.fail('no')",
+    "erroring": FIXED % "1 / 0",
+    "import_error": "import a_module_that_does_not_exist_cishards\n",
+    "raises_on_import": "raise RuntimeError('boom')\n",
+    "syntax_error": "def broken(:\n",
+    "zero_tests": "import unittest\n\n\nclass Helper:\n    pass\n",
+    "killed": "import os\nimport signal\nimport unittest\n\n\nclass T(unittest.TestCase):\n    def test_a(self):\n"
+              "        os.kill(os.getpid(), signal.SIGKILL)\n",
+    "killed_at_import": "import os\nimport signal\n\nos.kill(os.getpid(), signal.SIGKILL)\n",
+    # signal 1: the boundary of "ended by a signal" (the exit code is -1); the default action is set in case the parent ignores it
+    "killed_by_hangup": "import os\nimport signal\nimport unittest\n\n\nclass T(unittest.TestCase):\n    def test_a(self):\n"
+                        "        signal.signal(signal.SIGHUP, signal.SIG_DFL)\n        os.kill(os.getpid(), signal.SIGHUP)\n",
+}
+REASONS = {"failing": "exit code 1", "erroring": "exit code 1", "import_error": "exit code 1", "raises_on_import": "no test ran",
+           "syntax_error": "no test ran", "zero_tests": "no test ran", "killed": "killed by signal 9",
+           "killed_at_import": "killed by signal 9", "killed_by_hangup": "killed by signal 1"}
+
+
+def blocks(out):
+    """[(header line, the output under it)] of the worker blocks of a run's stdout, and the text before the first header."""
+    parts = re.split(r"(?m)^(ci_shards: worker \d+ of \d+: .*)\n", out)
+    return parts[0], list(zip(parts[1::2], parts[2::2]))
+
+
+class WorkerRunTest(FixtureCase):
+    """Task CImut.T5, rows 6, 7 and 11: real worker processes (``python -m unittest -v``) on fixture packages."""
+
+    def real(self, argv, root=None):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = ci_shards.main(argv, root=self.root if root is None else root)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_all_pass(self):  # row 6
+        self.tree({"test_a.py": case("test_in_a"), "test_b.py": case("test_in_b")})
+        code, out, err = self.real(BASE + ["--workers", "2"])
+        self.assertEqual((code, err), (0, ""))
+        before, found = blocks(out)
+        self.assertEqual(before, "ci_shards: shard 1 of 1: 2 modules, weight 2\n  %s.test_a\n  %s.test_b\n" % (self.package, self.package))
+        self.assertEqual([h for h, _ in found], ["ci_shards: worker 1 of 2: %s.test_a" % self.package,
+                                                 "ci_shards: worker 2 of 2: %s.test_b" % self.package])
+        pkg = re.escape(self.package)
+        for (header, body), name in zip(found, ("a", "b")):
+            other = "b" if name == "a" else "a"
+            self.assertRegex(body, r"(?m)^test_in_%s \(%s\.test_%s\.T(\.test_in_%s)?\) \.\.\. ok$" % (name, pkg, name, name))
+            self.assertNotIn("test_in_" + other, body)  # not interleaved: each worker's output sits whole under its own header
+            self.assertRegex(body, r"(?m)^Ran 1 test in ")
+            self.assertRegex(body, r"(?m)^OK$")
+
+    def test_each_failure_kind_fails_the_shard_and_the_other_worker_is_printed_whole(self):  # row 6
+        for label, body in BODIES.items():
+            with self.subTest(label):
+                self.new_root()
+                self.tree({"test_a.py": case("test_in_a"), "test_b.py": body})
+                code, out, err = self.real(BASE + ["--workers", "2"])
+                self.assertEqual(code, 1, (out, err))
+                self.assertEqual(err, "ci_shards: worker 2 of 2 failed: %s\n" % REASONS[label])
+                before, found = blocks(out)
+                self.assertEqual(len(found), 2)
+                self.assertRegex(found[0][1], r"(?m)^OK$")  # worker 1 passed and its output is whole
+                self.assertIn("test_in_a", found[0][1])
+                if label in ("failing", "erroring"):
+                    self.assertRegex(found[1][1], r"(?m)^FAILED \((failures|errors)=1\)$")
+                if label in ("killed", "killed_by_hangup"):
+                    self.assertNotRegex(found[1][1], r"(?m)^Ran ")  # no summary: the process ended at the kill
+                    self.assertTrue(found[1][1].endswith("\n"))  # the unfinished line of the test is closed
+                if label == "killed_at_import":
+                    self.assertEqual(found[1][1], "")  # no output at all: nothing is added to it
+                if label in ("raises_on_import", "syntax_error"):
+                    self.assertIn("Traceback", found[1][1])  # the traceback of the worker is in the log
+
+    def test_failures_in_the_first_worker_and_in_both(self):  # row 6: worker order, both reasons named in order
+        self.tree({"test_a.py": BODIES["failing"], "test_b.py": BODIES["zero_tests"], "test_c.py": case("test_in_c")})
+        code, out, err = self.real(BASE + ["--workers", "3"])
+        self.assertEqual(code, 1)
+        self.assertEqual(err, "ci_shards: worker 1 of 3 failed: exit code 1\nci_shards: worker 2 of 3 failed: no test ran\n")
+        self.assertEqual([h.split(": ")[1] for h, _ in blocks(out)[1]], ["worker 1 of 3", "worker 2 of 3", "worker 3 of 3"])
+
+    def test_the_first_worker_killed_mid_line_and_the_second_header_stays_on_its_own_line(self):  # row 6: not interleaved
+        self.tree({"test_a.py": BODIES["killed"], "test_b.py": case("test_in_b")})
+        code, out, err = self.real(BASE + ["--workers", "2"])
+        self.assertEqual((code, err), (1, "ci_shards: worker 1 of 2 failed: killed by signal 9\n"))
+        found = blocks(out)[1]
+        self.assertEqual([h for h, _ in found], ["ci_shards: worker 1 of 2: %s.test_a" % self.package,
+                                                 "ci_shards: worker 2 of 2: %s.test_b" % self.package])
+        self.assertTrue(found[0][1].endswith(" ... \n"), found[0][1])  # the result of the killed test was never written
+        self.assertRegex(found[1][1], r"(?m)^OK$")
+
+    def test_the_summary_line_is_the_last_one_of_the_worker(self):  # row 6: a test that prints a summary-like line changes nothing
+        fake = "print('Ran %d tests in 0.001s', flush=True)\n"  # flushed: stdout is a file here and would come after the summary
+        self.tree({"test_a.py": fake % 0 + case("test_in_a"), "test_b.py": fake % 5 + BODIES["zero_tests"]})
+        code, out, err = self.real(BASE + ["--workers", "2"])
+        self.assertEqual((code, err), (1, "ci_shards: worker 2 of 2 failed: no test ran\n"))  # worker 1 ran a test
+        found = blocks(out)[1]
+        self.assertIn("Ran 0 tests in 0.001s", found[0][1])
+        self.assertIn("Ran 5 tests in 0.001s", found[1][1])
+
+    def test_summary_like_text_inside_a_line_is_no_summary(self):  # row 6: only a line that starts with Ran counts
+        self.tree({"test_a.py": case("test_in_a"), "test_b.py": "print('see Ran 3 tests in 0.1s')\nraise RuntimeError('boom')\n"})
+        code, out, err = self.real(BASE + ["--workers", "2"])
+        self.assertEqual((code, err), (1, "ci_shards: worker 2 of 2 failed: no test ran\n"))
+        self.assertIn("see Ran 3 tests in 0.1s", blocks(out)[1][1][1])
+
+    def test_a_worker_of_twelve_tests_passes(self):  # row 6: the count has more than one digit
+        many = "import unittest\n\n\nclass T(unittest.TestCase):\n" + "".join("    def test_%d(self):\n        pass\n" % i for i in range(12))
+        self.tree({"test_a.py": many, "test_b.py": case("test_in_b")})
+        code, out, err = self.real(BASE + ["--workers", "2"])
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertIn("Ran 12 tests in ", blocks(out)[1][0][1])
+
+    def test_two_modules_in_one_worker(self):  # row 5: one command, the modules in name order
+        self.tree({"test_a.py": case("test_in_a"), "test_b.py": case("test_in_b"), "test_c.py": case("test_in_c")})
+        code, out, err = self.real(BASE + ["--workers", "2"])
+        self.assertEqual((code, err), (0, ""))
+        found = blocks(out)[1]
+        self.assertEqual(found[0][0], "ci_shards: worker 1 of 2: %s.test_a %s.test_c" % (self.package, self.package))
+        self.assertIn("Ran 2 tests in ", found[0][1])
+        self.assertIn("Ran 1 test in ", found[1][1])
+
+    def test_workers_run_together_and_print_in_worker_order(self):  # row 6: worker 1 waits until worker 2 is done
+        flag = os.path.join(self.tmp, "b.done")
+        waiting = ("import os\nimport time\nimport unittest\n\nFLAG = %r\n\n\nclass T(unittest.TestCase):\n    def test_in_a(self):\n"
+                   "        for _ in range(400):\n            if os.path.exists(FLAG):\n                return\n"
+                   "            time.sleep(0.05)\n        self.fail('worker 2 never ran')\n" % flag)
+        making = ("import unittest\n\nFLAG = %r\n\n\nclass T(unittest.TestCase):\n    def test_in_b(self):\n"
+                  "        open(FLAG, 'w').close()\n" % flag)
+        self.tree({"test_a.py": waiting, "test_b.py": making})
+        code, out, err = self.real(BASE + ["--workers", "2"])  # run one after the other, worker 1 would fail after 20 s
+        self.assertEqual((code, err), (0, ""), out)
+        found = blocks(out)[1]
+        self.assertEqual([h for h, _ in found], ["ci_shards: worker 1 of 2: %s.test_a" % self.package,
+                                                 "ci_shards: worker 2 of 2: %s.test_b" % self.package])  # worker order, not end order
+        self.assertIn("test_in_a", found[0][1])
+        self.assertIn("test_in_b", found[1][1])
+        self.assertTrue(os.path.exists(flag))
+
+    def test_the_worker_command_environment_and_directory(self):  # row 7
+        parent = os.path.dirname(self.root)
+        probe = ("import os\nimport sys\nimport unittest\n\n\nclass T(unittest.TestCase):\n    def test_in_%(n)s(self):\n"
+                 "        self.assertEqual(os.environ.get('PYTHONDONTWRITEBYTECODE'), '1')\n"
+                 "        self.assertEqual(os.environ.get('CISHARDS_MARK'), 'kept')\n"
+                 "        self.assertEqual(os.path.realpath(os.getcwd()), %(cwd)r)\n"
+                 "        self.assertEqual(os.path.realpath(sys.executable), %(exe)r)\n"
+                 "        self.assertEqual(sys.argv[1:], %(argv)r)\n")
+        common = {"cwd": os.path.realpath(parent), "exe": os.path.realpath(sys.executable)}
+        pkg = self.package
+        self.tree({"test_a.py": probe % dict(common, n="a", argv=["-v", pkg + ".test_a", pkg + ".test_c"]),
+                   "test_b.py": probe % dict(common, n="b", argv=["-v", pkg + ".test_b"]),
+                   "test_c.py": case("test_in_c")})
+        for inherited in ({"PYTHONDONTWRITEBYTECODE": "0"}, {}):
+            with self.subTest(inherited):
+                env = dict(CISHARDS_MARK="kept", **inherited)
+                with mock.patch.dict(os.environ, env):
+                    if not inherited:
+                        os.environ.pop("PYTHONDONTWRITEBYTECODE", None)
+                    code, out, err = self.real(BASE + ["--workers", "2"])
+                self.assertEqual((code, err), (0, ""), out)
+                self.assertEqual(len(re.findall(r"(?m)^OK$", out)), 2)
+
+    def test_parent_environment_is_not_changed(self):  # row 7: the variable is set for the workers only
+        self.tree({"test_a.py": case("test_in_a")})
+        with mock.patch.dict(os.environ, {"CISHARDS_MARK": "kept"}):
+            os.environ.pop("PYTHONDONTWRITEBYTECODE", None)
+            before = dict(os.environ)
+            self.real(BASE + ["--workers", "2"])
+            self.assertEqual(dict(os.environ), before)
+
+    def test_a_worker_that_cannot_start_fails_the_shard(self):  # row 6, fail closed
+        self.tree({"test_a.py": case("test_in_a")})
+        with mock.patch.object(sys, "executable", os.path.join(self.tmp, "no-such-python")):
+            code, out, err = self.real(BASE + ["--workers", "2"])
+        self.assertEqual(code, 1)
+        self.assertEqual(err, "ci_shards: worker 1 of 1 failed: could not start\n")
+        header, body = blocks(out)[1][0]
+        self.assertEqual(header, "ci_shards: worker 1 of 1: %s.test_a" % self.package)
+        self.assertTrue(body.startswith("ci_shards: could not start the worker: "), body)
+        self.assertIn("no-such-python", body)
+
+    def test_run_workers_direct_exact_types_and_empty_input(self):  # row 11: the new public function
+        self.tree({"test_a.py": case("test_in_a"), "test_b.py": case("test_in_b")})
+        parent = os.path.dirname(self.root)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(ci_shards.run_workers(self.package, parent, [["test_a"], ["test_b"]]), 0)
+        self.assertEqual(len(re.findall(r"(?m)^OK$", out.getvalue())), 2)
+        text = "ci_shards.run_workers: %s must be a str (an exact str, no subclass), got %s"
+        texts = "ci_shards.run_workers: each group must be a list of str (exact types, no subclass), got %s"
+        lists = "ci_shards.run_workers: groups must be a list of lists of str (exact types), got %s"
+        for label, args, message in (
+                ("package subclass", (StrSub(self.package), parent, [["test_a"]]), text % ("package", "StrSub")),
+                ("parent subclass", (self.package, StrSub(parent), [["test_a"]]), text % ("parent", "StrSub")),
+                ("parent path", (self.package, pathlib.Path(parent), [["test_a"]]), text % ("parent", type(pathlib.Path(parent)).__name__)),
+                ("groups subclass", (self.package, parent, ListSub([["test_a"]])), lists % "ListSub"),
+                ("group subclass", (self.package, parent, [ListSub(["test_a"])]), lists % "list"),
+                ("name subclass", (self.package, parent, [[StrSub("test_a")]]), texts % "list"),
+                ("groups tuple", (self.package, parent, (["test_a"],)), lists % "tuple"),
+                ("group tuple", (self.package, parent, [("test_a",)]), lists % "list"),
+                ("name int", (self.package, parent, [[1]]), texts % "list"),
+                ("package None", (None, parent, [["test_a"]]), text % ("package", "NoneType")),
+                ("groups None", (self.package, parent, None), lists % "NoneType")):
+            with self.subTest(label):
+                with contextlib.redirect_stdout(io.StringIO()) as seen:
+                    with self.assertRaises(TypeError) as ctx:
+                        ci_shards.run_workers(*args)
+                self.assertEqual(seen.getvalue(), "")  # refused before any worker starts
+                self.assertEqual(str(ctx.exception), message)
+        package_bad = "ci_shards.run_workers: %s is not an ASCII package name"
+        group_bad = "ci_shards.run_workers: each worker needs test modules named test[A-Za-z0-9_]*, got %s"
+        for label, package, groups, message in (
+                ("no workers", self.package, [], "ci_shards.run_workers: no worker to run"),
+                ("an empty worker", self.package, [["test_a"], []], group_bad % "'[]'"),
+                ("an empty name", self.package, [[""]], group_bad % "\"['']\""),
+                ("a name that is no test module", self.package, [["x"]], group_bad % "\"['x']\""),
+                ("a name with a dot", self.package, [["test_a.T"]], group_bad % "\"['test_a.T']\""),
+                ("a name with a dash", self.package, [["test-a"]], group_bad % "\"['test-a']\""),
+                ("a name with a non-ASCII digit", self.package, [["test٣"]], group_bad % ("\"['test" + chr(92) + "u0663']\"")),
+                ("a good name after a bad one", self.package, [["test_a", "x"]], group_bad % "\"['test_a', 'x']\""),
+                ("an empty package", "", [["test_a"]], package_bad % "''"),
+                ("a package that is no name", "bad-name", [["test_a"]], package_bad % "'bad-name'"),
+                ("a dotted package", "a.b", [["test_a"]], package_bad % "'a.b'"),
+                ("a package of non-ASCII letters", "pké", [["test_a"]], package_bad % "'pk\\xe9'")):
+            with self.subTest(label):
+                with contextlib.redirect_stdout(io.StringIO()) as seen:
+                    with self.assertRaises(ValueError) as ctx:
+                        ci_shards.run_workers(package, parent, groups)
+                self.assertEqual(seen.getvalue(), "")  # a run with no worker must not pass, and nothing is started on a bad name
+                self.assertEqual(str(ctx.exception), message)
 
 
 class CommandLineTest(unittest.TestCase):
@@ -470,6 +971,33 @@ class CommandLineTest(unittest.TestCase):
         self.assertRegex(p.stdout, r"(?m)^Ran \d+ tests? in ")  # unittest's own summary, on stdout
         self.assertRegex(p.stdout, r"(?m)^OK")
 
+    def test_workers_on_the_real_command_line(self):  # rows 2, 6: one real module in one real worker process
+        count = len(real_modules())
+        p = self.cli("--shards", str(count), "--index", str(count), "--workers", "3")
+        self.assertEqual((p.returncode, p.stderr), (0, ""), p.stdout)
+        before, found = blocks(p.stdout)
+        self.assertRegex(before, r"^ci_shards: shard %d of %d: 1 modules, weight 1\n  tests\.test_[a-z_]+\n$" % (count, count))
+        self.assertEqual(len(found), 1)
+        self.assertRegex(found[0][0], r"^ci_shards: worker 1 of 1: tests\.test_[a-z_]+$")
+        self.assertRegex(found[0][1], r"(?m)^Ran \d+ tests? in ")
+        self.assertRegex(found[0][1], r"(?m)^OK$")
+
+    def test_workers_refusal_on_the_real_command_line(self):  # rows 3, 0b
+        for text in ("9", "0", "٣", "\U0001FAE8", "9" * 4301):
+            p = self.cli("--shards", "5", "--index", "1", "--workers", text)
+            self.assertEqual((p.returncode, p.stdout), (2, ""), text)
+            self.assertTrue(p.stderr.startswith("ci_shards: refused: --workers needs a whole number from 1 to 8"), p.stderr)
+
+
+class SourcePinTest(unittest.TestCase):
+    def test_the_number_line_is_byte_identical(self):  # row 10: .strict-delivery/mutants/CI3.py (ci3-killed) targets this line
+        with open(os.path.join(TESTS, "ci_shards.py"), encoding="utf-8") as fh:
+            lines = fh.read().split("\n")
+        want = ('NUMBER = re.compile(r"[1-9][0-9]{0,5}")  # at most six digits, so int() never sees long text (4300-digit limit '
+                'of 3.11+)')
+        self.assertEqual(lines.count(want), 1)
+        self.assertEqual(sum(ln.startswith("NUMBER = ") for ln in lines), 1)
+
 
 class WorkflowTest(unittest.TestCase):
     @classmethod
@@ -483,8 +1011,8 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(values, [["1", "2", "3", "4", "5"]])
         runs = [st["run"] for st in sa.steps(self.shard) if "run" in st]
         # Task CIdocs (edited on purpose): the shard job also runs the gates after the suite, in shard 3 (pinned in test_self_adoption)
-        self.assertEqual(runs, ["python -m tests.ci_shards --shards 5 --index ${{ matrix.shard }}", "python -m gates index", "|",
-                                sa.RUN_ALL])
+        # Task CImut.T5 (edited on purpose): the suite line gains --workers (3 on macOS, 1 on ubuntu; pinned as sa.SUITE)
+        self.assertEqual(runs, [sa.SUITE, "python -m gates index", "|", sa.RUN_ALL])
         runs = runs[:1]
         count = int(re.search(r"--shards (\d+) ", runs[0]).group(1))
         self.assertEqual(values[0], [str(i) for i in range(1, count + 1)])
@@ -493,6 +1021,18 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(sa.oses(self.shard), [["ubuntu-24.04", "macos-15"]])
         self.assertEqual(sa.pythons(self.shard), [['"3.9"', '"3.13"']])
         self.assertLessEqual(count, len(real_modules()))  # every shard of the workflow is non-empty
+
+    def test_macos_cells_run_three_workers_and_ubuntu_one(self):  # row 9: the macos-15 runner has 3 vCPU (ci-workflow-review.md 2-3)
+        run = [st["run"] for st in sa.steps(self.shard) if "run" in st][0]
+        self.assertEqual(run, "python -m tests.ci_shards --shards 5 --index ${{ matrix.shard }} "
+                              "--workers ${{ matrix.os == 'macos-15' && 3 || 1 }}")
+        expression = re.search(r"--workers \$\{\{ (.*) \}\}$", run).group(1)
+        condition, then, other = re.fullmatch(r"matrix\.os == '([a-z0-9.-]+)' && (\d+) \|\| (\d+)", expression).groups()
+        os_cells = sa.oses(self.shard)[0]
+        self.assertEqual(os_cells, ["ubuntu-24.04", "macos-15"])
+        # GitHub's `a && b || c` is b when a is true and b is not 0 or empty, else c: a cell named by the condition gets b, the others c
+        got = {cell: int(then) if cell == condition else int(other) for cell in os_cells}
+        self.assertEqual(got, {"ubuntu-24.04": 1, "macos-15": 3})
 
     def test_failfast_cancels_shards_but_gates_still_fail(self):  # Task CIfailfast
         # the shard job fails fast on a pull request only; the gates job keeps fail-fast false, runs always, needs the shard job and

@@ -321,7 +321,12 @@ PINS = {"actions/checkout": ("3d3c42e5aac5ba805825da76410c181273ba90b1", "v7.0.1
         "actions/setup-python": ("6d4fd22b20465ccc0f7354476588e8df7c9ca0e0", "v7.1.0")}
 BASE_EXPRESSION = ("github.event_name == 'pull_request' && github.base_ref || "
                    "github.event.repository.default_branch")
-SUITE = "python -m tests.ci_shards --shards 5 --index ${{ matrix.shard }}"  # Task CI1: the suite runs as five shard jobs
+# Task CI1: the suite runs as five shard jobs. Task CImut.T5 (edited on purpose): the shard's modules run in --workers parallel processes,
+# 3 on the macOS cells (macos-15 runners have 3 vCPU) and 1 on ubuntu; docs.yml (ubuntu only) passes the 1 itself (SUITE_UBUNTU)
+SUITE_BASE = "python -m tests.ci_shards --shards 5 --index ${{ matrix.shard }}"
+WORKERS_EXPRESSION = "matrix.os == 'macos-15' && 3 || 1"
+SUITE = SUITE_BASE + " --workers ${{ " + WORKERS_EXPRESSION + " }}"
+SUITE_UBUNTU = SUITE_BASE + " --workers 1"
 RUN_ALL = "python -m gates run_all --base origin/${{ %s }}" % BASE_EXPRESSION
 # Task CI2b.7: the exclude entry of the shard and gates matrices (owner answer 2026-11-28): the value is the Python 3.9 cell on an
 # unlabelled pull request and a string no cell has otherwise
@@ -484,10 +489,11 @@ SHARD_JOB = (
     "      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0\n"
     "        with:\n"
     "          python-version: ${{ matrix.python-version }}\n"
-    "      - run: python -m tests.ci_shards --shards 5 --index ${{ matrix.shard }}\n"
+    "      - run: " + SUITE + "\n"
     # Task CIdocs (edited on purpose): the gates run in the lightest shard of each cell, after the suite
     "      # Task CIdocs (owner 2026-11-29, ci-workflow-review.md item 1): the gates run here, in the lightest shard of each cell (shard 3,\n"
-    "      # weight 898 against 898 to 899 for the others), after the suite and unless the run was cancelled; they no longer run in a\n"
+    # Task CImut.T5 (edited on purpose): the weights of the new table (split() gives the shards 845, 844, 844, 844, 844)
+    "      # weight 844 against 844 to 845 for the others), after the suite and unless the run was cancelled; they no longer run in a\n"
     "      # macOS job that waited 12 to 28 minutes for a slot after the shards.\n"
     "      - name: Index the generated files\n"
     "        if: ${{ !cancelled() && matrix.shard == 3 }}\n"
