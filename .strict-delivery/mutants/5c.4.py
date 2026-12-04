@@ -40,6 +40,10 @@ M = {
     "5c.4-own-rc": ("gates/lib/drift.py", 'ok=ok)\n    if p.returncode != 0:', 'ok=ok)\n    if p.returncode == 0:'),
     "5c.4-own-rc-const": ("gates/lib/drift.py", 'ok=ok)\n    if p.returncode != 0:', 'ok=ok)\n    if p.returncode != 1:'),
     "5c.4-own-end": ("gates/lib/drift.py", 'return text[:-1] if text.endswith("\\n") else text', 'return text[:-1] if not text.endswith("\\n") else text'),
+    "5c.4-own-end-const": ("gates/lib/drift.py", 'text.endswith("\\n")', 'text.endswith("x")'),
+    "5c.4-own-cut": ("gates/lib/drift.py", 'return text[:-1] if text.endswith("\\n") else text', 'return text[:-2] if text.endswith("\\n") else text'),
+    "5c.4-own-rstrip": ("gates/lib/drift.py", 'return text[:-1] if text.endswith("\\n") else text', 'return text.rstrip("\\n")'),
+    "5c.4-own-strip": ("gates/lib/drift.py", 'return text[:-1] if text.endswith("\\n") else text', 'return text.strip()'),
     "5c.4-abs-flag": ("gates/lib/drift.py", '["rev-parse", "--path-format=absolute", what]', '["rev-parse", what]'),
     "5c.4-G-call-swap": ("gates/lib/drift.py", 'full = _short_name_ref(root, remote, bb)', 'full = _short_name_ref(root, bb, remote)'),
     "5c.4-G-cmp-op": ("gates/lib/drift.py", 'if full != "refs/remotes/%s/%s" % (remote, bb):', 'if full == "refs/remotes/%s/%s" % (remote, bb):'),
@@ -53,6 +57,8 @@ M = {
     "5c.4-G-fmt": ("gates/lib/drift.py", '"--end-of-options", "%s/%s" % (remote, bb)]', '"--end-of-options", "%s%s" % (remote, bb)]'),
     "5c.4-G-ok": ("gates/lib/drift.py", '"--end-of-options", "%s/%s" % (remote, bb)])', '"--end-of-options", "%s/%s" % (remote, bb)], ok=(0, 1))'),
     "5c.4-Z-sentinel": ("gates/lib/drift.py", 'return name if name else None', 'return name if name else "<remote>"'),
+    "5c.4-Z-name-neg": ("gates/lib/drift.py", 'return name if name else None', 'return name if not name else None'),
+    "5c.4-Z-name-none": ("gates/lib/drift.py", 'return name if name else None', 'return None if name else None'),
     "5c.4-Z-guard": ("gates/lib/drift.py", 'if remote is None or remote == ".":', 'if remote == ".":'),
     "5c.4-Z-guard-isnot": ("gates/lib/drift.py", 'if remote is None or remote == ".":', 'if remote is not None or remote == ".":'),
     "5c.4-Z-guard-and": ("gates/lib/drift.py", 'if remote is None or remote == ".":', 'if remote is None and remote == ".":'),
@@ -109,6 +115,10 @@ KILL = {
     "5c.4-own-rc": ("tests.test_drift_lib",),
     "5c.4-own-rc-const": ("tests.test_drift_lib",),
     "5c.4-own-end": ("tests.test_drift_lib",),
+    "5c.4-own-end-const": ("tests.test_drift_lib",),
+    "5c.4-own-cut": ("tests.test_drift_lib",),
+    "5c.4-own-rstrip": ("tests.test_drift_lib",),
+    "5c.4-own-strip": ("tests.test_drift_lib",),
     "5c.4-abs-flag": ("tests.test_drift_lib",),
     "5c.4-G-call-swap": ("tests.test_drift_lib",),
     "5c.4-G-cmp-op": ("tests.test_drift_lib",),
@@ -122,6 +132,8 @@ KILL = {
     "5c.4-G-fmt": ("tests.test_drift_lib",),
     "5c.4-G-ok": ("tests.test_drift_lib",),
     "5c.4-Z-sentinel": ("tests.test_drift_lib",),
+    "5c.4-Z-name-neg": ("tests.test_drift_lib",),
+    "5c.4-Z-name-none": ("tests.test_drift_lib",),
     "5c.4-Z-guard": ("tests.test_drift_lib",),
     "5c.4-Z-guard-isnot": ("tests.test_drift_lib",),
     "5c.4-Z-guard-and": ("tests.test_drift_lib",),
@@ -146,6 +158,7 @@ GUARD = (
     "5c.4-G-fmt",
     "5c.4-G-name",
     "5c.4-G-ok",
+    "5c.4-G-rstrip",
     "5c.4-M3",
     "5c.4-M4",
     "5c.4-M9",
@@ -153,10 +166,14 @@ GUARD = (
     "5c.4-Z-guard",
     "5c.4-Z-guard-and",
     "5c.4-Z-guard-isnot",
+    "5c.4-Z-name-neg",
+    "5c.4-Z-name-none",
+    "5c.4-Z-sentinel",
     "5c.4-abs-flag",
     "5c.4-branch",
     "5c.4-common-const",
     "5c.4-common-guard",
+    "5c.4-common-init",
     "5c.4-common-path",
     "5c.4-head-and",
     "5c.4-head-cmp",
@@ -172,6 +189,9 @@ GUARD = (
     "5c.4-is-common",
     "5c.4-ok-default",
     "5c.4-own-arg",
+    "5c.4-own-cut",
+    "5c.4-own-end",
+    "5c.4-own-end-const",
     "5c.4-own-eq",
     "5c.4-own-isnot",
     "5c.4-own-none",
@@ -180,6 +200,8 @@ GUARD = (
     "5c.4-own-or",
     "5c.4-own-rc",
     "5c.4-own-rc-const",
+    "5c.4-own-rstrip",
+    "5c.4-own-strip",
     "5c.4-root-ok",
     "5c.4-same-arg-a",
     "5c.4-same-arg-b",
@@ -202,11 +224,7 @@ GUARD = (
 # dropped 5c.4-is-checkout-branch (`_is_checkout(path, branch, common)` for bb): equivalent, `branch != bb: continue` precedes, so branch == bb
 # dropped 5c.4-remote-dot-drop (`or remote == "."` removed in _same_name_upstream): equivalent, the resolved upstream of a `.` remote is never refs/remotes/./<bb>
 # dropped 5c.4-same-exception (`except OSError` -> `except Exception` in _same_dir): equivalent, samefile of two git-printed paths raises only OSError (a path cannot hold NUL, both are str)
-# V2-65 trim (CImut T4, owner cuts 1, 2, 4 and 5 and the planted-bug drops list): 92 ids before, 67 kept, 25 dropped, 59 on a guard condition (GUARD)
-# dropped 5c.4-own-end-const: V2-65 cut 1 (non-guard condition; kept 5c.4-own-end) at gates/lib/drift.py:184
-# dropped 5c.4-own-cut: V2-65 cut 1 (non-guard condition; kept 5c.4-own-end) at gates/lib/drift.py:184
-# dropped 5c.4-own-rstrip: V2-65 cut 1 (non-guard condition; kept 5c.4-own-end) at gates/lib/drift.py:184
-# dropped 5c.4-own-strip: V2-65 cut 1 (non-guard condition; kept 5c.4-own-end) at gates/lib/drift.py:184
+# V2-65 trim (CImut T4, owner cuts 1, 2, 4 and 5 and the planted-bug drops list): 92 ids before, 73 kept, 19 dropped, 69 on a guard condition (GUARD)
 # dropped 5c.4-G-cmp-eq: V2-65 cut 4 (operand enumerated by tests.test_drift_lib.Fresh.test_base_short_name_generated; kept 5c.4-G-cmp-op) at gates/lib/drift.py:134
 # dropped 5c.4-G-off: V2-65 cut 4 (operand enumerated by tests.test_drift_lib.Fresh.test_base_short_name_generated; kept 5c.4-G-cmp-op) at gates/lib/drift.py:134
 # dropped 5c.4-G-cmp-const: V2-65 cut 4 (operand enumerated by tests.test_drift_lib.Fresh.test_base_short_name_generated; kept 5c.4-G-cmp-op) at gates/lib/drift.py:134
@@ -220,8 +238,6 @@ GUARD = (
 # dropped 5c.4-G-arg3: V2-65 cut 1 (non-guard condition; kept 5c.4-G-text-const) at gates/lib/drift.py:137
 # dropped 5c.4-G-arg5: V2-65 cut 1 (non-guard condition; kept 5c.4-G-text-const) at gates/lib/drift.py:137
 # dropped 5c.4-G-arg6: V2-65 cut 1 (non-guard condition; kept 5c.4-G-text-const) at gates/lib/drift.py:137
-# dropped 5c.4-Z-name-neg: V2-65 cut 1 (non-guard condition; kept 5c.4-Z-sentinel) at gates/lib/drift.py:107
-# dropped 5c.4-Z-name-none: V2-65 cut 1 (non-guard condition; kept 5c.4-Z-sentinel) at gates/lib/drift.py:107
 # dropped 5c.4-Z-text: V2-65 cut 1 (non-guard condition; kept 5c.4-Z-text-lit) at gates/lib/drift.py:132
 # dropped 5c.4-Z-text-const: V2-65 cut 1 (non-guard condition; kept 5c.4-Z-text-lit) at gates/lib/drift.py:132
 # dropped 5c.4-Z-text-isnot: V2-65 cut 1 (non-guard condition; kept 5c.4-Z-text-lit) at gates/lib/drift.py:132

@@ -4,10 +4,11 @@
 # key their templates); one mutant per distinct message. SAFETY (stream-common :65, :74): no id weakens a guard or
 # refusal of tests/helpers.py, and none lets a write leave the sandbox; each guard's strength is red-on-parent instead
 # (task-CI2b8-impl-report.md). Most ids refuse more (the slow path, or a refusal, where the code took the fast path or
-# wrote); nine changed a key or the output instead, none of them a guard: the six key ids (ci2b8-make-repo-key-*,
-# ci2b8-ch-key-*: a template or history shared across a config text, key, PATH or umask, still copied only inside a
-# sandbox; CImut T4 keeps ci2b8-make-repo-key-path and ci2b8-ch-key-path, one per key line, V2-65 cut 1, the other four
-# are dropped below), ci2b8-gitconfig-target-name (the file written beside home under another name, still O_EXCL | O_NOFOLLOW),
+# wrote); nine changed a key or the output instead, none of them a guard when the task was written: the six key ids
+# (ci2b8-make-repo-key-*, ci2b8-ch-key-*: a template or history shared across a config text, key, PATH or umask, still
+# copied only inside a sandbox; CImut T4 keeps ci2b8-make-repo-key-path and ci2b8-ch-key-path, one per key line, V2-65
+# cut 1, the other four are dropped below; CImut T4 fix 1 reads ci2b8-gitconfig-target-name (a path written) and
+# ci2b8-gitconfig-mode (a permission) as guards, so both are in GUARD), ci2b8-gitconfig-target-name (the file written beside home under another name, still O_EXCL | O_NOFOLLOW),
 # ci2b8-gitconfig-mode (0644 for 0600, the same file) and ci2b8-gitconfig-text-newline (one extra newline, the same two
 # keys; it replaces ci2b8-gitconfig-write-empty, below).
 # Refuse-more ids of review fix round 1 (R1, R2): ci2b8-setup-leave-is-not, -range-start and -range-step leave a stale
@@ -137,12 +138,14 @@ GUARD = (
     "ci2b8-cfg-open-directory",
     "ci2b8-fast-path-dev-ino",
     "ci2b8-fast-path-not-in-sandbox",
+    "ci2b8-gitconfig-mode",
     "ci2b8-gitconfig-name-class",
     "ci2b8-gitconfig-name-msg",
     "ci2b8-gitconfig-no-creat",
     "ci2b8-gitconfig-rdonly",
     "ci2b8-gitconfig-target-class",
     "ci2b8-gitconfig-target-msg",
+    "ci2b8-gitconfig-target-name",
     "ci2b8-gitconfig-text-gc",
     "ci2b8-gitconfig-text-maintenance",
     "ci2b8-gitconfig-type-always",
@@ -172,7 +175,7 @@ GUARD = (
     "ci2b8-setup-no-record",
     "ci2b8-want-encoding",
 )
-# V2-65 trim (CImut T4, owner cuts 1, 2, 4 and 5 and the planted-bug drops list): 51 ids before, 47 kept, 4 dropped, 42 on a guard condition (GUARD)
+# V2-65 trim (CImut T4, owner cuts 1, 2, 4 and 5 and the planted-bug drops list): 51 ids before, 47 kept, 4 dropped, 44 on a guard condition (GUARD)
 # dropped ci2b8-make-repo-key-text: V2-65 cut 1 (non-guard condition; kept ci2b8-make-repo-key-path) at tests/helpers.py:289
 # dropped ci2b8-make-repo-key-umask: V2-65 cut 1 (non-guard condition; kept ci2b8-make-repo-key-path) at tests/helpers.py:289
 # dropped ci2b8-ch-key-key: V2-65 cut 1 (non-guard condition; kept ci2b8-ch-key-path) at tests/helpers.py:329

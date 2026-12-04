@@ -81,16 +81,18 @@ GUARD = (
     "RG-L-02",
     "RG-L-03",
     "RG-L-05",
+    "RG-L-07",
     "RG-L-08",
     "RG-L-09",
     "RG-L-10",
     "RG-L-12",
+    "RG-L-14",
     "RG-L-15",
     "RG-L-18",
     "RG-L-23",
     "RG-L-26",
 )
-# V2-65 trim (CImut T4, owner cuts 1, 2, 4 and 5 and the planted-bug drops list): 23 ids before, 15 kept, 8 dropped, 13 on a guard condition (GUARD)
+# V2-65 trim (CImut T4, owner cuts 1, 2, 4 and 5 and the planted-bug drops list): 23 ids before, 15 kept, 8 dropped, 15 on a guard condition (GUARD)
 # dropped RG-L-16: V2-65 cut 4 (operand enumerated by tests.test_context_load_text.LoadRelSubclass.test_generated_rel_types_refused_before_any_read; kept RG-L-15) at gates/lib/context.py:230
 # dropped RG-L-17: V2-65 cut 4 (operand enumerated by tests.test_context_load_text.LoadRelSubclass.test_generated_rel_types_refused_before_any_read; kept RG-L-15) at gates/lib/context.py:230
 # dropped RG-L-19: V2-65 cut 4 (operand enumerated by tests.test_context_load_text.LoadRelSubclass.test_generated_rel_types_refused_before_any_read; kept RG-L-18) at gates/lib/context.py:233

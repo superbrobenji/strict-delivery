@@ -214,6 +214,7 @@ KILL = {
 }
 GUARD = (
     "ci2-ch-always-slow",
+    "ci2-ch-build-in-dest",
     "ci2-ch-build-msg-actual",
     "ci2-ch-build-raise-class",
     "ci2-ch-copy-file-follows",
@@ -250,12 +251,13 @@ GUARD = (
     "ci2-make-repo-tmp-name",
     "ci2-overlaps-above-prefix",
     "ci2-overlaps-below-prefix",
+    "ci2-private-root-chmod-dir",
     "ci2-private-root-realpath-dropped",
     "ci2-template-root-holder",
     "ci2-umask-restore-dropped",
     "ci2-umask-returns-constant",
 )
-# V2-65 trim (CImut T4, owner cuts 1, 2, 4 and 5 and the planted-bug drops list): 75 ids before, 68 kept, 7 dropped, 41 on a guard condition (GUARD)
+# V2-65 trim (CImut T4, owner cuts 1, 2, 4 and 5 and the planted-bug drops list): 75 ids before, 68 kept, 7 dropped, 43 on a guard condition (GUARD)
 # dropped ci2-ch-facts-index: V2-65 cut 1 (non-guard condition; kept ci2-ch-facts-shared) at tests/helpers.py:342
 # dropped ci2-git-env-key-name: V2-65 cut 5 (F-20261128-jkth)
 # dropped ci2-git-env-value-name: V2-65 cut 5 (F-20261128-jkth)

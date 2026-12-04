@@ -44,6 +44,7 @@ M = {
     '5b.3-fix-5-S15': ('gates/lib/tipread.py', '        head, _, name = raw.partition(b"\\t")\n', '        head, _, name = raw.partition(b" ")\n'),
     '5b.3-fix-5-S17': ('gates/lib/tipread.py', 'raise GateError("git ls-tree gave an entry that cannot be read")', 'raise GateError("git ls-tree gave an entry")'),
     '5b.3-fix-5-S18': ('gates/lib/tipread.py', 'fields[0].decode("ascii"), fields[1]', 'fields[2].decode("ascii"), fields[1]'),
+    '5b.3-fix-5-S19': ('gates/lib/tipread.py', 'fields[1].decode("ascii"), name', 'fields[0].decode("ascii"), name'),
     '5b.3-fix-5-S2': ('gates/lib/tipread.py', '    if type(path) is not str:\n', '    if not isinstance(path, str):\n'),
     '5b.3-fix-5-S20': ('gates/lib/tipread.py', '(["--", spec] if spec else [])', '["--", spec]'),
     '5b.3-fix-5-S22': ('gates/lib/tipread.py', '    p = gitinfo._run(root, "ls-tree", args, literal=True)\n', '    p = gitinfo._run(root, "ls-tree", args)\n'),
@@ -103,6 +104,7 @@ KILL = {
     '5b.3-fix-5-S15': ('tests.test_tipread',),
     '5b.3-fix-5-S17': ('tests.test_tipread',),
     '5b.3-fix-5-S18': ('tests.test_tipread',),
+    '5b.3-fix-5-S19': ('tests.test_decisions_cli', 'tests.test_tipread'),
     '5b.3-fix-5-S2': ('tests.test_tipread',),
     '5b.3-fix-5-S20': ('tests.test_tipread',),
     '5b.3-fix-5-S22': ('tests.test_tipread',),
@@ -154,10 +156,13 @@ GUARD = (
     '5b.3-fix-4-P18',
     '5b.3-fix-4-P4',
     '5b.3-fix-4-P6',
+    '5b.3-fix-4-P8',
     '5b.3-fix-4-P9',
     '5b.3-fix-5-S1',
     '5b.3-fix-5-S13',
     '5b.3-fix-5-S17',
+    '5b.3-fix-5-S18',
+    '5b.3-fix-5-S19',
     '5b.3-fix-5-S2',
     '5b.3-fix-5-S20',
     '5b.3-fix-5-S22',
@@ -171,9 +176,8 @@ GUARD = (
     '5b.3-fix-5-S9',
     '5b.3-fix-6-T2',
 )
-# V2-65 trim (CImut T4, owner cuts 1, 2, 4 and 5 and the planted-bug drops list): 66 ids before, 57 kept, 9 dropped, 53 on a guard condition (GUARD)
+# V2-65 trim (CImut T4, owner cuts 1, 2, 4 and 5 and the planted-bug drops list): 66 ids before, 58 kept, 8 dropped, 56 on a guard condition (GUARD)
 # dropped 5b.3-fix-4-P11: planted-bug-drops.txt: mutated file byte-identical to 5b.3.py/5b.3-fix-2-N1, same KILL (dup-mutation: gates/lib/tipread.py:47)
-# dropped 5b.3-fix-5-S19: V2-65 cut 1 (non-guard condition; kept 5b.3-fix-5-S18) at gates/lib/tipread.py:88
 # dropped 5b.3-fix-5-S21: planted-bug-drops.txt: mutated file byte-identical to 5b.3.py/5b.3-fix-4-P1, same KILL (dup-mutation: gates/lib/tipread.py:79)
 # dropped 5b.3-fix-5-S8: V2-65 cut 4 (operand enumerated by tests.test_tipread.GeneratedPaths.test_generated_paths; kept 5b.3-fix-5-S9) at gates/lib/tipread.py:52
 # dropped 5b.3-fix-6-T1: V2-65 cut 4 (operand enumerated by tests.test_tipread.GeneratedPaths.test_generated_paths; kept 5b.3-fix-6-T2) at gates/lib/tipread.py:53
