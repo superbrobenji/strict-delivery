@@ -115,6 +115,8 @@ class Fake:
 class Fx(GitIsolatedTestCase):
     """A fixture repository: ``main`` holds BASE_FILES, ``feature`` adds the tables of ``repo()``."""
 
+    ipp = 1000000  # IDS_PER_PART during main(): one part holds every id, unless a test names the parts it wants
+
     def repo(self, tables=None, files=None, base_extra=None, head_extra=None):
         if getattr(self, "root", None) is not None:  # a second repository in one test gets a fresh work directory
             self.work = os.path.join(self.tmp, "work%d" % next(COUNTER))
@@ -146,17 +148,22 @@ class Fx(GitIsolatedTestCase):
     def status(self):
         return git(self.root, "status", "--porcelain", "--untracked-files=all")
 
-    def argv(self, cmd="run", part=1, parts=1, base="main", head=None, extra=()):
-        out = [cmd, "--base", base, "--head", head or self.head, "--parts", str(parts)]
-        if cmd in ("run", "split"):
-            out += ["--part", str(part)]
+    def argv(self, cmd="run", part=1, parts=1, base="main", head=None, extra=(), mode="full", pr=7):
+        out = [cmd, "--head", head or self.head, "--mode", mode]
+        if mode != "push":
+            out += ["--base", base]
+        if mode == "pr":
+            out += ["--pr", str(pr)]
+        if cmd != "plan":
+            out += ["--parts", str(parts)]
         if cmd == "run":
-            out += PYTHONS
+            out += ["--part", str(part)] + PYTHONS
         return out + list(extra)
 
     def call(self, argv, execute=None, env=None):
         out, err = io.StringIO(), io.StringIO()
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
+                mock.patch.object(ci_mutants, "IDS_PER_PART", self.ipp):
             code = ci_mutants.main(argv, root=self.root, execute=execute, env=env if env is not None else {})
         return code, out.getvalue(), err.getvalue()
 
@@ -314,10 +321,13 @@ class ShapeTest(Fx):
             self.assertRegex(out, r"(?m)^ERROR table %s id i1: duplicate id, also in .*%s" % (re.escape(tab), other))
         self.assertEqual(fake.calls, [])
 
-    def test_the_same_id_in_an_unchanged_table_is_not_a_duplicate(self):  # T3: only changed tables are read
+    def test_the_same_id_in_an_unchanged_table_is_a_duplicate_too(self):  # T3 (edited on purpose, CImut T2: every table is read)
         self.repo({TABLE: SIMPLE}, base_extra={".strict-delivery/mutants/CI1.py": SIMPLE})
-        code, out, err, fake = self.go()
-        self.assertEqual((code, sorted(verdicts(out))), (0, ["i1", "i2"]), out)
+        fake = Fake(self.root)
+        code, out, err = self.call(self.argv(), execute=fake)
+        self.assertEqual(code, 1, out)
+        self.assertRegex(out, r"(?m)^ERROR table %s id i1: duplicate id, also in .*CI1\.py" % re.escape(TABLE))
+        self.assertEqual(fake.calls, [])
 
     def test_one_bad_id_stops_the_other_ids_too(self):  # T3: nothing runs while any table is refused
         m = dict(SIMPLE_M, bad=("src/a.py", "x", "x"))
@@ -958,6 +968,7 @@ class PairMatrixTest(Fx):
         watch =["src/a.py", "src/b.py", "tests/test_c.py"] + protected_files
         for k, name in enumerate(order, 1):
             fake = Fake(self.root, watch=watch)
+            self.ipp = size  # every table holds ``size`` ids: one part per table
             code, out, err = self.call(self.argv(part=k, parts=parts), execute=fake)
             got = verdicts(out)
             self.assertEqual(set(got), groups[name], (parts, k, name, out))  # the layout: this part holds exactly this group
@@ -1273,62 +1284,79 @@ class OutcomeTest(Fx):
 
 # ---- T11: change detection ----------------------------------------------------------------------------------------
 class ChangeTest(Fx):
-    def split_ids(self, **kw):
-        code, out, err = self.call(self.argv("split", **kw))
+    def plan_out(self, **kw):
+        code, out, err = self.call(self.argv("plan", **kw))
         self.assertEqual(err, "")
         return code, out
 
     def ids(self, out):
         return sorted(ln.split()[1] for ln in out.splitlines() if ln.startswith("  "))
 
+    def reasons(self, out):
+        return {ln.split()[1]: " ".join(ln.split()[2:]) for ln in out.splitlines() if ln.startswith("  ")}
+
     def test_added_table_runs_all_its_ids(self):  # T11
         self.repo()
-        code, out = self.split_ids()
+        code, out = self.plan_out()
         self.assertEqual((code, self.ids(out)), (0, ["i1", "i2"]), out)
+        self.assertEqual(self.reasons(out), {"i1": "RUN table changed", "i2": "RUN table changed"})
 
     def test_modified_table_runs_all_its_ids(self):  # T11
         self.repo({}, base_extra={TABLE: SIMPLE})
         git(self.root, "checkout", "-q", "-b", "mod")
         self.put(TABLE, table(dict(SIMPLE_M, i3=("src/b.py", "'one'", "'1'")), dict(SIMPLE_KILL, i3=("tests.test_b",))))
         head = commit_all(self.root, "modify")
-        code, out = self.split_ids(head=head)
+        code, out = self.plan_out(head=head)
         self.assertEqual((code, self.ids(out)), (0, ["i1", "i2", "i3"]), out)  # the unchanged ids run again too
+        self.assertEqual(set(self.reasons(out).values()), {"RUN table changed"})
 
     def test_renamed_table_runs_under_its_new_name(self):  # T11
         self.repo({}, base_extra={".strict-delivery/mutants/OLD.py": SIMPLE})
         git(self.root, "checkout", "-q", "-b", "ren")
         git(self.root, "mv", ".strict-delivery/mutants/OLD.py", ".strict-delivery/mutants/NEW.py")
         head = commit_all(self.root, "rename")
-        code, out = self.split_ids(head=head)
+        code, out = self.plan_out(head=head)
         self.assertEqual((code, self.ids(out)), (0, ["i1", "i2"]), out)
         self.assertIn(".strict-delivery/mutants/NEW.py", out)
         self.assertNotIn("OLD.py", out)
+        self.assertEqual(set(self.reasons(out).values()), {"RUN table changed"})  # the new name is an added table
 
     def test_deleted_table_runs_nothing(self):  # T11
         self.repo({}, base_extra={TABLE: SIMPLE})
         git(self.root, "checkout", "-q", "-b", "del")
         git(self.root, "rm", "-q", TABLE)
         head = commit_all(self.root, "delete")
-        code, out = self.split_ids(head=head)
+        code, out = self.plan_out(head=head)
         self.assertEqual((code, self.ids(out)), (0, []), out)
 
-    def test_no_table_changed_passes_with_an_explicit_line(self):  # T11
+    def test_no_table_at_the_head_plans_no_part_and_a_run_of_one_part_is_refused(self):  # T11 (edited on purpose, CImut T2)
         self.repo({"docs/other.txt": "x\n"})
+        path = os.path.join(self.tmp, "github_output")
+        code, out, err = self.call(self.argv("plan"), env={"GITHUB_OUTPUT": path})
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertIn("ci_mutants: plan mode full sample 25 %: 0 to run, 0 proven, 0 not sampled, 0 parts", out)
+        with open(path, encoding="utf-8") as fh:
+            self.assertEqual(fh.read(), "parts=0\nmatrix=[0]\n")
         fake = Fake(self.root)
         code, out, err = self.call(self.argv(), execute=fake)
-        self.assertEqual((code, fake.calls), (0, []), out)
-        self.assertIn("ci_mutants: no mutant tables changed", out)
-        self.repo({}, base_extra={TABLE: SIMPLE}, head_extra={"docs/other.txt": "y\n"})  # an unchanged table does not run
-        code, out, err = self.call(self.argv(), execute=Fake(self.root))
-        self.assertIn("no mutant tables changed", out)
+        self.assertEqual((code, fake.calls), (1, []), out)
+        self.assertIn("ERROR plan: --parts 1 but the plan has 0 parts", out)
+
+    def test_an_unchanged_table_still_runs_in_full_mode_as_a_stale_one(self):  # T11 (edited on purpose, CImut T2: whole scope)
+        self.repo({}, base_extra={TABLE: SIMPLE}, head_extra={"docs/other.txt": "y\n"})
+        code, out = self.plan_out()
+        self.assertEqual((code, self.reasons(out)), (0, {"i1": "RUN stale (no proof)", "i2": "RUN stale (no proof)"}), out)
+        code, out, err, fake = self.go()
+        self.assertEqual((code, sorted(verdicts(out))), (0, ["i1", "i2"]), out)
 
     def test_whitespace_only_change_still_runs(self):  # T11
         self.repo({}, base_extra={TABLE: SIMPLE})
         git(self.root, "checkout", "-q", "-b", "ws")
         self.put(TABLE, SIMPLE + "\n\n")
         head = commit_all(self.root, "whitespace")
-        code, out = self.split_ids(head=head)
+        code, out = self.plan_out(head=head)
         self.assertEqual(self.ids(out), ["i1", "i2"], out)
+        self.assertEqual(set(self.reasons(out).values()), {"RUN table changed"})
 
     def test_missing_or_unrelated_base_fails_closed(self):  # T11
         self.repo()
@@ -1347,15 +1375,23 @@ class ChangeTest(Fx):
         self.assertEqual(code, 1, out)
         self.assertRegex(out, r"(?m)^ERROR base unrelated: .*history")
         self.assertEqual(fake.calls, [])
+        for mode in ("pr", "full"):  # the plan refuses the same, in both modes that read a base
+            code, out, err = self.call(self.argv("plan", base="nosuchbranch", mode=mode))
+            self.assertEqual(code, 1, (mode, out))
+            self.assertRegex(out, r"(?m)^ERROR base nosuchbranch: ")
 
     def test_the_diff_is_against_the_merge_base_not_the_base_tip(self):  # T11
         self.repo({}, base_extra={TABLE: SIMPLE})
         git(self.root, "checkout", "-q", "main")
-        self.put(".strict-delivery/mutants/LATER.py", SIMPLE.replace("i1", "m1").replace("i2", "m2"))
-        commit_all(self.root, "main moves on")  # a table the PR did not touch
+        self.put(TABLE, SIMPLE + "\n\n")
+        commit_all(self.root, "main moves on")  # main changes the table after the fork; the head does not
         git(self.root, "checkout", "-q", "feature")
-        code, out = self.split_ids(head=git(self.root, "rev-parse", "HEAD"))
-        self.assertEqual((code, self.ids(out)), (0, []), out)  # LATER.py is not in the PR's diff
+        code, out = self.plan_out(head=git(self.root, "rev-parse", "HEAD"))
+        self.assertEqual((code, set(self.reasons(out).values())), (0, {"RUN stale (no proof)"}), out)  # not "table changed"
+        self.put(".strict-delivery/mutants/LATER.py", SIMPLE.replace("i1", "m1").replace("i2", "m2"))  # a head-only table
+        code, out = self.plan_out(head=commit_all(self.root, "later"))
+        self.assertEqual(self.reasons(out)["m1"], "RUN table changed")
+        self.assertEqual(self.reasons(out)["i1"], "RUN stale (no proof)")
 
     def test_option_like_refs_are_refused_before_git_runs(self):  # T11: never passed through to git as an option
         self.repo()
@@ -1366,7 +1402,7 @@ class ChangeTest(Fx):
                 self.assertTrue(err.startswith("ci_mutants: refused: --base "), err)
 
 
-# ---- T12: split ---------------------------------------------------------------------------------------------------
+# ---- T12: split, the parts of a run and the command line ----------------------------------------------------------
 class SplitTest(Fx):
     def test_function_properties(self):  # T12
         for parts in range(1, 9):
@@ -1388,61 +1424,115 @@ class SplitTest(Fx):
         self.assertEqual(ci_mutants.split(list(reversed(items)), 2), want)
         self.assertEqual(want, [[("CI1.py", "a"), ("CI1.py", "z"), ("CI5.py", "m")], [("CI9.py", "a"), ("CI9.py", "b")]])
 
-    def test_zero_fewer_equal_and_many_through_main(self):  # T12
-        for n, parts in ((0, 3), (1, 3), (2, 3), (3, 3), (4, 3), (11, 4)):
-            with self.subTest((n, parts)):
-                ids = ["m%02d" % i for i in range(n)]
-                m = {i: ("src/a.py", "a + b", "a - b") for i in ids}
-                self.repo({TABLE: table(m, {i: ("tests.test_a",) for i in ids})}) if n else self.repo({TABLE: table({}, {})})
-                seen = []
-                for k in range(1, parts + 1):
-                    code, out, err = self.call(self.argv("split", part=k, parts=parts))
-                    self.assertEqual((code, err), (0, ""), out)
-                    seen.append([ln.split()[1] for ln in out.splitlines() if ln.startswith("  ")])
-                self.assertEqual(sorted(x for s in seen for x in s), ids)
-                sizes = [len(s) for s in seen]
-                self.assertLessEqual(max(sizes) - min(sizes), 1, sizes)
-                self.work_reset()
-
-    def work_reset(self):
-        self.work = os.path.join(self.tmp, "work%d" % next(COUNTER))
-        os.mkdir(self.work)
-
-    def test_an_empty_part_passes_and_says_so(self):  # T12
+    def test_run_takes_its_own_slice(self):  # T12 (edited on purpose, CImut T2: the plan holds the part count)
         self.repo()
-        code, out, err, fake = self.go(parts=4, part=4)  # two ids, four parts: part 4 has none
-        self.assertEqual((code, fake.calls), (0, []), out)
-        self.assertIn("ci_mutants: part 4 of 4 has no mutants", out)
-
-    def test_run_takes_its_own_slice(self):  # T12
-        self.repo()
+        self.ipp = 1  # two ids to run, one per part: two parts
         code, out, err, fake = self.go(parts=2, part=2)
         self.assertEqual(verdicts(out), {"i2": "SURVIVED"}, out)
         self.assertEqual({c[1] for c in fake.calls}, {("tests.test_b",)})  # only its modules, baseline included
+        self.assertIn("ci_mutants: part 2 of 2: 1 mutants", out)
 
-    def test_refused_arguments_exit_two(self):  # T12 like ci_shards
+    NUMBER_OPTIONS = (("plan", ("--pr",)), ("run", ("--pr", "--parts", "--part", "--timeout")), ("summary", ("--pr", "--parts")))
+    BAD_NUMBERS = ["0", "-1", "+5", " 5", "5 ", "5\n", "5.0", "0x5", "٥", "５", "\U0001fae8", "5\U0001fae8", "", "05",
+                   "1000000", "5_0", "--part", "9" * 4300, "9" * 4301]
+
+    def argv_with(self, cmd, option, text, mode="pr"):
+        argv = self.argv(cmd, mode=mode, extra=[] if cmd != "run" else ["--timeout", "5"])
+        argv[argv.index(option) + 1] = text
+        return argv
+
+    def test_refused_numbers_exit_two(self):  # T12 rows 0a, 0b, 2: every option x every bad text, generated
         self.repo()
-        bad_numbers = ["0", "-1", "+5", " 5", "5 ", "5\n", "5.0", "0x5", "\u0665", "", "05", "1000000", "5_0", "--part"]
-        for text in bad_numbers:
-            for option in ("--parts", "--part"):
-                argv = self.argv("split", extra=[])
-                argv[argv.index(option) + 1] = text
-                code, out, err = self.call(argv)
-                self.assertEqual((code, out), (2, ""), (option, text, err))
-                self.assertIn("ci_mutants: refused: %s needs a whole number from 1 to 999999" % option, err)
-        for text in ("9" * 4300, "9" * 4301):  # K1: numeric text is never turned into an int
-            argv = self.argv("split")
-            argv[argv.index("--parts") + 1] = text
-            code, out, err = self.call(argv)
-            self.assertEqual((code, out), (2, ""))
-        code, out, err = self.call(self.argv("split", part=3, parts=2))
+        for cmd, options in self.NUMBER_OPTIONS:
+            for option in options:
+                for text in self.BAD_NUMBERS:
+                    if cmd == "summary" and option == "--parts" and text == "0":
+                        continue  # the one valid zero
+                    with self.subTest((cmd, option, text[:12], len(text))):
+                        code, out, err = self.call(self.argv_with(cmd, option, text))
+                        self.assertEqual((code, out), (2, ""), err)
+                        self.assertTrue(err.startswith("ci_mutants: refused: %s needs a whole number from " % option), err)
+                        self.assertEqual(err.count("\n"), 1)
+
+    def test_the_valid_number_ranges(self):  # T12 row 2: the edges of each range are accepted
+        self.repo()
+        for option, text in (("--pr", "1"), ("--pr", "999999")):
+            code, out, err = self.call(self.argv_with("plan", option, text))
+            self.assertEqual((code, err), (0, ""), (option, text))
+        code, out, err = self.call(self.argv_with("summary", "--parts", "0"), env={})  # summary: --parts 0 is read
+        self.assertNotEqual(code, 2, err)
+        self.assertEqual(err, "")
+        for text, ok in (("20", True), ("21", False), ("100", False)):
+            code, out, err = self.call(self.argv_with("summary", "--parts", text))
+            self.assertEqual(code == 2, not ok, (text, err))
+        for option, text in (("--timeout", "1"), ("--timeout", "999999")):
+            code, out, err = self.call(self.argv_with("run", option, text), execute=Fake(self.root))
+            self.assertNotEqual(code, 2, (option, text, err))
+
+    def test_parts_zero_is_refused_by_run_and_above_the_maximum_by_both(self):  # T12 row 2
+        self.repo()
+        for text, want in (("0", "from 1 to 20"), ("21", "from 1 to 20")):
+            code, out, err = self.call(self.argv_with("run", "--parts", text))
+            self.assertEqual((code, out), (2, ""), text)
+            self.assertIn("--parts needs a whole number " + want, err)
+        code, out, err = self.call(self.argv_with("summary", "--parts", "21"))
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("--parts needs a whole number from 0 to 20", err)
+        code, out, err = self.call(self.argv("run", part=3, parts=2))
         self.assertEqual((code, out), (2, ""))
         self.assertIn("--part 3 is past --parts 2", err)
-        for argv, needle in (([], "usage"), (["nosuch"], "unknown command"), (["split", "--parts", "1", "--part", "1"], "--base is required"),
-                             (["split", "--base", "main", "--base", "main"], "given twice"),
-                             (["split", "--bogus", "1"], "unknown argument"), (["split", "--base"], "needs a value"),
-                             (["run", "--base", "main", "--head", "x" * 40, "--parts", "1", "--part", "1"], "--head needs"),
-                             (["summary", "--base", "main", "--head", "a" * 40, "--parts", "1", "--part", "1"], "unknown argument")):
+
+    def test_the_mode_rules(self):  # T12 row 1: --base and --pr required or refused by the mode, in every command
+        self.repo()
+        for cmd in ("plan", "run", "summary"):
+            tail = [] if cmd == "plan" else ["--parts", "1"] + (["--part", "1"] + PYTHONS if cmd == "run" else [])
+            head = [cmd, "--head", self.head]
+            for mode, base, pr, needle in (
+                    ("pr", True, False, "--pr is required for --mode pr"), ("pr", False, True, "--base is required for --mode pr"),
+                    ("full", False, False, "--base is required for --mode full"),
+                    ("full", True, True, "--pr is refused for --mode full"),
+                    ("push", True, False, "--base is refused for --mode push"),
+                    ("push", False, True, "--pr is refused for --mode push"),
+                    ("push", True, True, "refused for --mode push")):
+                with self.subTest((cmd, mode, base, pr)):
+                    argv = head + ["--mode", mode] + (["--base", "main"] if base else []) + (["--pr", "5"] if pr else []) + tail
+                    code, out, err = self.call(argv)
+                    self.assertEqual((code, out), (2, ""), err)
+                    self.assertIn(needle, err)
+            for mode, extra in (("pr", ["--base", "main", "--pr", "5"]), ("full", ["--base", "main"]), ("push", [])):
+                with self.subTest((cmd, mode, "accepted")):
+                    code, out, err = self.call(head + ["--mode", mode] + extra + tail, execute=Fake(self.root))
+                    self.assertNotEqual(code, 2, err)
+            for bad in ("PR", "", "pr ", "all", "push\n", "\U0001fae8"):
+                code, out, err = self.call(head + ["--mode", bad, "--base", "main", "--pr", "5"] + tail)
+                self.assertEqual((code, out), (2, ""), bad)
+                self.assertIn("--mode needs pr, full or push", err)
+            code, out, err = self.call(head + ["--base", "main"] + tail)  # no --mode at all
+            self.assertEqual((code, out), (2, ""))
+            self.assertIn("--mode is required", err)
+
+    def test_the_split_command_is_retired(self):  # T12 row 1
+        self.repo()
+        for argv in (["split", "--base", "main", "--head", self.head, "--parts", "1", "--part", "1"],
+                     ["split", "--head", self.head, "--mode", "full", "--base", "main", "--parts", "1", "--part", "1"]):
+            code, out, err = self.call(argv)
+            self.assertEqual((code, out), (2, ""))
+            self.assertIn("unknown command 'split'", err)
+
+    def test_other_refused_arguments(self):  # T12 like ci_shards
+        self.repo()
+        for argv, needle in (([], "usage"), (["nosuch"], "unknown command"),
+                             (["plan", "--mode", "push"], "--head is required"),
+                             (["plan", "--head", self.head, "--head", self.head, "--mode", "push"], "given twice"),
+                             (["plan", "--bogus", "1"], "unknown argument"), (["plan", "--head"], "needs a value"),
+                             (["plan", "--head", "x" * 40, "--mode", "push"], "--head needs"),
+                             (["plan", "--head", "A" * 40, "--mode", "push"], "--head needs"),
+                             (["plan", "--head", "a" * 41, "--mode", "push"], "--head needs"),
+                             (["plan", "--head", self.head, "--mode", "push", "--parts", "1"], "unknown argument"),
+                             (["summary", "--head", "a" * 40, "--mode", "push", "--parts", "1", "--part", "1"], "unknown argument"),
+                             (["run", "--head", self.head, "--mode", "push", "--parts", "1"], "--part is required"),
+                             (["summary", "--head", self.head, "--mode", "push"], "--parts is required"),
+                             (["run", "--head", self.head, "--mode", "push", "--parts", "1", "--part", "1"], "two --python")):
             code, out, err = self.call(argv)
             self.assertEqual((code, out), (2, ""), argv)
             self.assertIn(needle, err, argv)
@@ -1450,7 +1540,7 @@ class SplitTest(Fx):
 
     def test_run_arguments_python_and_timeout(self):  # T12
         self.repo()
-        base = ["run", "--base", "main", "--head", self.head, "--parts", "1", "--part", "1"]
+        base = ["run", "--head", self.head, "--mode", "full", "--base", "main", "--parts", "1", "--part", "1"]
         for extra, needle in (([], "--python"), (["--python", "3.9=" + PY39], "two --python"),
                               (["--python", "3.9=" + PY39, "--python", "3.9=" + PY313], "twice"),
                               (["--python", "3.9=relative/py", "--python", "3.13=" + PY313], "absolute"),
@@ -1463,34 +1553,37 @@ class SplitTest(Fx):
             self.assertIn(needle, err, extra)
 
     def test_the_command_line_entry_point(self):  # T12: python -m tests.ci_mutants, refusal exits 2
-        p = subprocess.run([sys.executable, "-m", "tests.ci_mutants", "split", "--parts", "0"], cwd=REPO,
-                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+        p = subprocess.run([sys.executable, "-m", "tests.ci_mutants", "plan", "--head", "a" * 40, "--mode", "push", "--pr", "5"],
+                           cwd=REPO, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
         self.assertEqual((p.returncode, p.stdout), (2, ""))
-        self.assertIn("ci_mutants: refused: --parts needs a whole number", p.stderr)
+        self.assertIn("ci_mutants: refused: --pr is refused for --mode push", p.stderr)
 
 
 # ---- T13: summary -------------------------------------------------------------------------------------------------
+PROVEN_AT = "PROVEN at " + "a" * 40
+
+
 class SummaryTest(Fx):
     IDS = ["s%d" % i for i in range(1, 7)]
+    ipp = 3  # six ids, three per part: two parts
 
     def setup_repo(self):
         m = {i: ("src/a.py", "a + b", "a - b") for i in self.IDS}
         self.repo({TABLE: table(m, {i: ("tests.test_a",) for i in self.IDS})})
 
-    def lines(self, ids, verdict="KILLED"):
-        return "\n".join("%s: %s | 3.9 Ran 3 tests FAILED ; 3.13 Ran 3 tests FAILED" % (i, verdict) for i in ids)
-
-    def env(self, results, lines):
+    def env(self, plan, run, lines):
         env = {}
-        for k, (res, text) in enumerate(zip(results, lines), 1):
-            if res is not None:
-                env["MUTANT_RESULT_%d" % k] = res
+        if plan is not None:
+            env["MUTANT_PLAN_RESULT"] = plan
+        if run is not None:
+            env["MUTANT_RESULT"] = run
+        for k, text in enumerate(lines, 1):
             if text is not None:
                 env["MUTANT_LINES_%d" % k] = text
         return env
 
-    def summary(self, results, lines, parts=2):
-        return self.call(self.argv("summary", parts=parts), env=self.env(results, lines))
+    def summary(self, plan, run, lines, parts=2, **kw):
+        return self.call(self.argv("summary", parts=parts, **kw), env=self.env(plan, run, lines))
 
     def split_lines(self, verdicts_by_id=None):
         """The lines the two parts would print, with the verdict of ``verdicts_by_id`` for the ids named in it."""
@@ -1505,7 +1598,7 @@ class SummaryTest(Fx):
     def test_all_killed_and_survived_passes_and_lists_survivors(self):  # T13
         self.setup_repo()
         a, b = self.split_lines({"s2": "SURVIVED", "s5": "SPLIT"})
-        code, out, err = self.summary(["success", "success"], [a, b])
+        code, out, err = self.summary("success", "success", [a, b])
         self.assertEqual(code, 0, out)
         self.assertRegex(out, r"(?m)^survivor: s2 ")
         self.assertRegex(out, r"(?m)^split: s5 ")
@@ -1516,44 +1609,56 @@ class SummaryTest(Fx):
         for verdict in ("NOT_APPLIED", "TIMEOUT", "ERROR"):
             with self.subTest(verdict):
                 a, b = self.split_lines({"s3": verdict})
-                code, out, err = self.summary(["success", "success"], [a, b])
+                code, out, err = self.summary("success", "success", [a, b])
                 self.assertEqual(code, 1, out)
                 self.assertRegex(out, r"(?m)^FAIL s3: %s" % verdict)
 
-    def test_non_success_jobs_fail(self):  # T13
+    def test_a_plan_job_that_did_not_succeed_fails(self):  # T13 row 15
         self.setup_repo()
         a, b = self.split_lines()
         for result in ("failure", "cancelled", "skipped", "", "SUCCESS", "success ", "neutral"):
             with self.subTest(result):
-                code, out, err = self.summary(["success", result], [a, b])
+                code, out, err = self.summary(result, "success", [a, b])
                 self.assertEqual(code, 1, out)
-                self.assertRegex(out, r"(?m)^FAIL job 2: result %s" % re.escape(repr(result)))
-        code, out, err = self.summary(["success", None], [a, b])  # a job that never reported at all
+                self.assertRegex(out, r"(?m)^FAIL MUTANT_PLAN_RESULT: result %s, want success" % re.escape(repr(result)))
+        code, out, err = self.summary(None, "success", [a, b])
         self.assertEqual(code, 1, out)
-        self.assertRegex(out, r"(?m)^FAIL job 2: no result")
+        self.assertRegex(out, r"(?m)^FAIL MUTANT_PLAN_RESULT: no result")
 
-    def test_a_crashed_job_with_no_lines_fails_on_both_counts(self):  # T13
+    def test_a_matrix_job_that_did_not_succeed_fails_when_parts_are_planned(self):  # T13 row 15
         self.setup_repo()
         a, b = self.split_lines()
-        code, out, err = self.summary(["success", "failure"], [a, None])
+        for result in ("failure", "cancelled", "skipped", "", "SUCCESS", "success ", "neutral"):
+            with self.subTest(result):
+                code, out, err = self.summary("success", result, [a, b])
+                self.assertEqual(code, 1, out)
+                self.assertRegex(out, r"(?m)^FAIL MUTANT_RESULT: result %s, want success" % re.escape(repr(result)))
+        code, out, err = self.summary("success", None, [a, b])
         self.assertEqual(code, 1, out)
-        self.assertRegex(out, r"(?m)^FAIL job 2: result 'failure'")
+        self.assertRegex(out, r"(?m)^FAIL MUTANT_RESULT: no result")
+
+    def test_a_crashed_part_with_no_lines_fails_on_both_counts(self):  # T13
+        self.setup_repo()
+        a, b = self.split_lines()
+        code, out, err = self.summary("success", "failure", [a, None])
+        self.assertEqual(code, 1, out)
+        self.assertRegex(out, r"(?m)^FAIL MUTANT_RESULT: result 'failure'")
         self.assertRegex(out, r"(?m)^FAIL s4: no line")
 
     def test_missing_duplicated_and_unknown_lines_fail(self):  # T13
         self.setup_repo()
         a, b = self.split_lines()
         missing = "\n".join(a.splitlines()[:-1])
-        code, out, err = self.summary(["success", "success"], [missing, b])
+        code, out, err = self.summary("success", "success", [missing, b])
         self.assertEqual(code, 1, out)
         self.assertRegex(out, r"(?m)^FAIL s3: no line")
-        code, out, err = self.summary(["success", "success"], [a + "\n" + b.splitlines()[0], b])  # across jobs
+        code, out, err = self.summary("success", "success", [a + "\n" + b.splitlines()[0], b])  # across jobs
         self.assertEqual(code, 1, out)
         self.assertRegex(out, r"(?m)^FAIL s4: 2 lines")
-        code, out, err = self.summary(["success", "success"], [a + "\n" + a.splitlines()[0], b])  # inside one job
+        code, out, err = self.summary("success", "success", [a + "\n" + a.splitlines()[0], b])  # inside one job
         self.assertEqual(code, 1, out)
         self.assertRegex(out, r"(?m)^FAIL s1: 2 lines")
-        code, out, err = self.summary(["success", "success"], [a + "\nghost: KILLED | x", b])
+        code, out, err = self.summary("success", "success", [a + "\nghost: KILLED | x", b])
         self.assertEqual(code, 1, out)
         self.assertRegex(out, r"(?m)^FAIL ghost: unknown id")
 
@@ -1562,32 +1667,92 @@ class SummaryTest(Fx):
         a, b = self.split_lines()
         for junk in ("s1 KILLED", "s1: MAYBE | x", "s1:KILLED", ": KILLED", "::error::x", "killed: s1"):
             with self.subTest(junk):
-                code, out, err = self.summary(["success", "success"], [a + "\n" + junk, b])
+                code, out, err = self.summary("success", "success", [a + "\n" + junk, b])
                 self.assertEqual(code, 1, out)
                 self.assertRegex(out, r"(?m)^FAIL job 1: unreadable line")
-        code, out, err = self.summary(["success", "success"], [a + "\n\n", b])  # blank lines are not lines
+        code, out, err = self.summary("success", "success", [a + "\n\n", b])  # blank lines are not lines
         self.assertEqual(code, 0, out)
 
-    def test_no_tables_changed_passes(self):  # T13, T11
-        self.repo({"docs/x.txt": "x\n"})
-        code, out, err = self.summary(["success", "success"], ["", ""])
+    def test_lines_above_the_planned_parts_must_be_empty(self):  # T13 row 15
+        self.setup_repo()
+        a, b = self.split_lines()
+        code, out, err = self.summary("success", "success", [a, b, ""])
+        self.assertEqual(code, 0, out)  # an empty key above N is fine
+        for k in (3, 4, 20):
+            with self.subTest(k):
+                lines = [a, b] + [""] * (k - 3) + ["s1: KILLED | x"]
+                code, out, err = self.summary("success", "success", lines)
+                self.assertEqual(code, 1, out)
+                self.assertRegex(out, r"(?m)^FAIL job %d: lines past the plan's 2 parts" % k)
+
+    def test_a_line_for_an_id_the_plan_did_not_run_fails(self):  # T13 row 15: PROVEN and NOT_SAMPLED ids are not run
+        self.setup_repo()
+        a, b = self.split_lines()
+        pr = dict(mode="pr")
+        code, out = self.call(self.argv("plan", **pr))[:2]
+        skipped = [ln.split()[1] for ln in out.splitlines() if ln.endswith("NOT_SAMPLED")]
+        self.assertEqual(len(skipped), 4, out)  # 25 % of 6 ids: 2 sampled, 4 not
+        self.ipp = 1
+        ran = [ln.split()[1] for ln in out.splitlines() if " RUN " in ln]
+        lines = ["\n".join("%s: KILLED | x" % i for i in ran[:1]), "\n".join("%s: KILLED | x" % i for i in ran[1:])]
+        code, out, err = self.summary("success", "success", lines, **pr)
         self.assertEqual(code, 0, out)
-        self.assertIn("ci_mutants: no mutant tables changed", out)
-        code, out, err = self.summary(["success", "skipped"], ["", ""])
+        lines[1] += "\n%s: KILLED | x" % skipped[0]
+        code, out, err = self.summary("success", "success", lines, **pr)
         self.assertEqual(code, 1, out)
-        code, out, err = self.summary(["success", "success"], ["s1: KILLED | x", ""])  # a line with no table
+        self.assertRegex(out, r"(?m)^FAIL %s: unknown id \(the plan did not run it\)" % skipped[0])
+
+    def test_the_parts_given_must_equal_the_plans(self):  # T13 row 15
+        self.setup_repo()
+        a, b = self.split_lines()
+        for parts in (1, 3, 20):
+            code, out, err = self.summary("success", "success", [a, b], parts=parts)
+            self.assertEqual(code, 1, (parts, out))
+            self.assertRegex(out, r"(?m)^FAIL plan: --parts %d but the plan has 2 parts" % parts)
+
+    def test_proven_and_not_sampled_ids_are_listed_and_never_fail(self):  # T13 row 16
+        self.setup_repo()
+        proven = {"s1", "s2"}
+        pr = dict(mode="pr")
+        with mock.patch.object(ci_mutants, "_stale", lambda root, head, row: PROVEN_AT if row.id in proven else "no proof"):
+            code, out = self.call(self.argv("plan", **pr))[:2]
+            ran = [ln.split()[1] for ln in out.splitlines() if " RUN " in ln]
+            skipped = [ln.split()[1] for ln in out.splitlines() if ln.endswith("NOT_SAMPLED")]
+            self.assertEqual(sorted(ran + skipped + sorted(proven)), self.IDS, out)  # every id is in exactly one state
+            self.assertTrue(ran, out)
+            self.ipp = 1
+            lines = ["\n".join("%s: KILLED | x" % i for i in ran[:1]), "\n".join("%s: KILLED | x" % i for i in ran[1:])]
+            code, out, err = self.summary("success", "success", lines, parts=min(len(ran), 2), **pr)
+            self.assertEqual(code, 0, out)
+        for ident in sorted(proven):
+            self.assertIn("proven: %s (%s) %s" % (ident, TABLE, PROVEN_AT), out.splitlines())
+        for ident in skipped:
+            self.assertIn("not sampled: %s (%s) NOT_SAMPLED" % (ident, TABLE), out.splitlines())
+
+    def test_no_tables_plans_nothing_and_the_matrix_job_must_be_skipped(self):  # T13 row 14, 15
+        self.repo({"docs/x.txt": "x\n"})
+        code, out, err = self.summary("success", "skipped", [], parts=0)
+        self.assertEqual(code, 0, out)
+        self.assertIn("ci_mutants: summary: no mutants to run (0 proven, 0 not sampled)", out)
+        for plan, run, lines in (("success", "success", []), ("success", "failure", []), ("success", "cancelled", []),
+                                 ("success", None, []), ("failure", "skipped", []), ("cancelled", "skipped", []),
+                                 ("skipped", "skipped", []), (None, "skipped", []), ("success", "skipped", ["s1: KILLED | x"])):
+            with self.subTest((plan, run, lines)):
+                code, out, err = self.summary(plan, run, lines, parts=0)
+                self.assertEqual(code, 1, out)
+        code, out, err = self.summary("success", "skipped", [], parts=1)  # --parts must equal the plan's 0
         self.assertEqual(code, 1, out)
 
     def test_a_refused_table_fails_the_summary(self):  # T13
         self.repo({TABLE: "M = {}\n"})
-        code, out, err = self.summary(["success", "success"], ["", ""])
+        code, out, err = self.summary("success", "success", ["", ""])
         self.assertEqual(code, 1, out)
         self.assertRegex(out, r"(?m)^ERROR table %s" % re.escape(TABLE))
 
     def test_lines_that_forge_workflow_commands_are_not_echoed_as_commands(self):  # T13
         self.setup_repo()
         a, b = self.split_lines()
-        code, out, err = self.summary(["success", "success"], [a + "\n::set-output name=x::y", b])
+        code, out, err = self.summary("success", "success", [a + "\n::set-output name=x::y", b])
         self.assertEqual(code, 1, out)
         self.assertFalse([ln for ln in out.splitlines() if ln.startswith("::")], out)
 
@@ -1601,25 +1766,32 @@ class OutputFileTest(Fx):
         code, out, err = self.call(self.argv(), execute=fake, env={"GITHUB_OUTPUT": path})
         with open(path, encoding="utf-8") as fh:
             text = fh.read()
-        m = re.fullmatch(r"lines<<(ci_mutants_[0-9a-f]{32})\n(.*)\n\1\n", text, re.S)
+        m = re.fullmatch(r"lines_1<<(ci_mutants_[0-9a-f]{32})\n(.*)\n\1\n", text, re.S)
         self.assertIsNotNone(m, text)
         self.assertEqual(verdicts(m.group(2)), {"i1": "KILLED", "i2": "KILLED"})
         self.assertEqual(sorted(m.group(2).splitlines()), sorted(ln for ln in out.splitlines() if LINE.match(ln)))
         # the summary accepts exactly that text
-        code, out2, err = self.call(self.argv("summary"), env={"MUTANT_RESULT_1": "success", "MUTANT_LINES_1": m.group(2)})
+        env = {"MUTANT_PLAN_RESULT": "success", "MUTANT_RESULT": "success", "MUTANT_LINES_1": m.group(2)}
+        code, out2, err = self.call(self.argv("summary"), env=env)
         self.assertEqual(code, 0, out2)
 
-    def test_empty_part_writes_an_empty_output(self):  # T12
+    def test_each_part_writes_its_own_key(self):  # T13 row 13
         self.repo()
-        path = os.path.join(self.tmp, "github_output")
-        code, out, err = self.call(self.argv(parts=4, part=4), execute=Fake(self.root), env={"GITHUB_OUTPUT": path})
-        with open(path, encoding="utf-8") as fh:
-            text = fh.read()
-        self.assertRegex(text, r"\Alines<<ci_mutants_[0-9a-f]{32}\n\nci_mutants_[0-9a-f]{32}\n\Z")
+        self.ipp = 1
+        for k in (1, 2):
+            path = os.path.join(self.tmp, "github_output%d" % k)
+            code, out, err = self.call(self.argv(parts=2, part=k), execute=Fake(self.root), env={"GITHUB_OUTPUT": path})
+            self.assertEqual(code, 0, out)
+            with open(path, encoding="utf-8") as fh:
+                text = fh.read()
+            self.assertRegex(text, r"\Alines_%d<<ci_mutants_[0-9a-f]{32}\ni%d: SURVIVED \|[^\n]*\nci_mutants_[0-9a-f]{32}\n\Z" % (k, k))
 
     def test_an_unwritable_output_file_is_an_error(self):  # T10 fail closed
         self.repo()
         code, out, err = self.call(self.argv(), execute=Fake(self.root), env={"GITHUB_OUTPUT": os.path.join(self.tmp, "nodir", "x")})
+        self.assertEqual(code, 1, out)
+        self.assertRegex(out, r"(?m)^ERROR output: ")
+        code, out, err = self.call(self.argv("plan"), env={"GITHUB_OUTPUT": os.path.join(self.tmp, "nodir", "x")})
         self.assertEqual(code, 1, out)
         self.assertRegex(out, r"(?m)^ERROR output: ")
 
@@ -1630,7 +1802,7 @@ class RealRunTest(Fx):
         m = {"k1": ("src/a.py", "a + b", "a - b"), "s1": ("src/a.py", "VERSION = 1", "VERSION = 2"),
              "t1": ("src/a.py", "return a + b", "while True:\n        pass")}
         self.repo({TABLE: table(m, {i: ("tests.test_a",) for i in m})})
-        argv = ["run", "--base", "main", "--head", self.head, "--parts", "1", "--part", "1",
+        argv = ["run", "--head", self.head, "--mode", "full", "--base", "main", "--parts", "1", "--part", "1",
                 "--python", "A=" + sys.executable, "--python", "B=" + sys.executable, "--timeout", "3"]
         code, out, err = self.call(argv)
         self.assertEqual(verdicts(out), {"k1": "KILLED", "s1": "SURVIVED", "t1": "TIMEOUT"}, out + err)
@@ -1647,189 +1819,272 @@ class RealRunTest(Fx):
         self.assertEqual(self.status(), "")
 
 
-# ---- T14: the workflow, as text ----------------------------------------------------------------------------------
-JOBS = tuple("mutants-%d" % k for k in range(1, 21))  # Task CIcap2: twenty mutation jobs (was twelve), 330 minutes each (was 90)
+# ---- T14: the workflows, as text ----------------------------------------------------------------------------------
+MUTANTS_WF = ".github/workflows/mutants.yml"
+FIXED_PATHS = [".strict-delivery/mutants/**", ".strict-delivery/mutant-proofs/**", "tests/ci_mutants.py", "tests/ci_proofs.py",
+               ".github/workflows/mutants.yml"]
 CHECKOUT = ("      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1\n"
             "        with:\n"
-            "          ref: ${{ github.event.pull_request.head.sha }}\n"
+            "          ref: ${{ github.event.pull_request.head.sha || github.sha }}\n"
             "          fetch-depth: 0\n")
-SETUP = ("      - id: py%s\n"
-         "        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0\n"
+SETUP = ("      - %suses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0\n"
          "        with:\n"
          "          python-version: \"%s\"\n")
-
-
-def mutants_job(k):
-    return ("  mutants-%d:\n"
-            "    if: github.event_name == 'pull_request'\n"
+MODE_EXPRESSION = ("${{ github.event_name == 'push' && 'push' || (contains(github.event.pull_request.labels.*.name, "
+                   "'mutants-full') && 'full' || 'pr') }}")
+ARGS = ("          set -- --head \"$HEAD_SHA\" --mode \"$MODE\"\n"
+        "          if [ \"$MODE\" != push ]; then set -- \"$@\" --base \"origin/$BASE_REF\"; fi\n"
+        "          if [ \"$MODE\" = pr ]; then set -- \"$@\" --pr \"$PR_NUMBER\"; fi\n")
+COMMON_ENV = ("          MODE: " + MODE_EXPRESSION + "\n"
+              "          BASE_REF: ${{ github.base_ref }}\n"
+              "          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}\n"
+              "          PR_NUMBER: ${{ github.event.pull_request.number }}\n")
+PLAN_JOB = ("  plan:\n"
             "    runs-on: ubuntu-24.04\n"
-            "    timeout-minutes: 330\n"
             "    outputs:\n"
-            "      lines: ${{ steps.run.outputs.lines }}\n"
-            "    steps:\n" % k + CHECKOUT + SETUP % ("39", "3.9") + SETUP % ("313", "3.13") +
-            "      - id: run\n"
-            "        env:\n"
-            "          BASE_REF: ${{ github.base_ref }}\n"
-            "          HEAD_SHA: ${{ github.event.pull_request.head.sha }}\n"
-            "          PY39: ${{ steps.py39.outputs.python-path }}\n"
-            "          PY313: ${{ steps.py313.outputs.python-path }}\n"
-            "        run: python -m tests.ci_mutants run --base \"origin/$BASE_REF\" --head \"$HEAD_SHA\" --parts 20 --part %d "
-            "--python \"3.9=$PY39\" --python \"3.13=$PY313\"\n" % k)
+            "      parts: ${{ steps.plan.outputs.parts }}\n"
+            "      matrix: ${{ steps.plan.outputs.matrix }}\n"
+            "    steps:\n" + CHECKOUT + SETUP % ("", "3.13") +
+            "      - id: plan\n"
+            "        env:\n" + COMMON_ENV +
+            "        run: |\n" + ARGS +
+            "          python -m tests.ci_mutants plan \"$@\"\n")
+RUN_JOB = ("  run:\n"
+           "    needs: plan\n"
+           "    if: needs.plan.outputs.parts != '0'\n"
+           "    runs-on: ubuntu-24.04\n"
+           "    timeout-minutes: 180\n"
+           "    strategy:\n"
+           "      fail-fast: false\n"
+           "      matrix:\n"
+           "        part: ${{ fromJSON(needs.plan.outputs.matrix) }}\n"
+           "    outputs:\n" + "".join("      lines_%d: ${{ steps.run.outputs.lines_%d }}\n" % (k, k) for k in range(1, 21)) +
+           "    steps:\n" + CHECKOUT + SETUP % ("id: py39\n        ", "3.9") + SETUP % ("id: py313\n        ", "3.13") +
+           "      - id: run\n"
+           "        env:\n" + COMMON_ENV +
+           "          PARTS: ${{ needs.plan.outputs.parts }}\n"
+           "          PART: ${{ matrix.part }}\n"
+           "          PY39: ${{ steps.py39.outputs.python-path }}\n"
+           "          PY313: ${{ steps.py313.outputs.python-path }}\n"
+           "        run: |\n" + ARGS +
+           "          python -m tests.ci_mutants run \"$@\" --parts \"$PARTS\" --part \"$PART\" --python \"3.9=$PY39\" "
+           "--python \"3.13=$PY313\"\n")
+SUMMARY_JOB = ("  summary:\n"
+               "    needs: [plan, run]\n"
+               "    if: always()\n"
+               "    runs-on: ubuntu-24.04\n"
+               "    steps:\n" + CHECKOUT + SETUP % ("", "3.13") +
+               "      - env:\n" + COMMON_ENV +
+               "          PARTS: ${{ needs.plan.outputs.parts }}\n"
+               "          MUTANT_PLAN_RESULT: ${{ needs.plan.result }}\n"
+               "          MUTANT_RESULT: ${{ needs.run.result }}\n" +
+               "".join("          MUTANT_LINES_%d: ${{ needs.run.outputs.lines_%d }}\n" % (k, k) for k in range(1, 21)) +
+               "        run: |\n" + ARGS +
+               "          python -m tests.ci_mutants summary \"$@\" --parts \"$PARTS\"\n")
 
 
-class WorkflowTest(unittest.TestCase):
+def derived_targets(root):
+    """The sorted target paths of every table at ``root``, read with the runner's own parser (a refused table fails)."""
+    tracked = ci_mutants._tracked_files(root)
+    paths, errors = ci_mutants._table_paths(tracked)
+    found = set()
+    for rel in paths:
+        rows, errs = ci_mutants._load_table(root, rel, tracked)
+        errors.extend(errs)
+        found.update(row.path for row in rows)
+    assert not errors, errors
+    return sorted(found)
+
+
+def mode_of(event_name, labels):
+    """The mode the workflows pick (hand-written from the brief): push on a push, full on a pull request labelled
+    mutants-full, else pr."""
+    return "push" if event_name == "push" else "full" if "mutants-full" in labels else "pr"
+
+
+class MutantsWorkflowTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.text = sa.read_text(os.path.join(REPO, sa.WORKFLOW))
+        cls.text = sa.read_text(os.path.join(REPO, MUTANTS_WF))
 
     def job(self, name):
         return sa.job_text(self.text, name)
 
-    def test_the_mutation_jobs_byte_for_byte(self):  # T14
-        for k, name in enumerate(JOBS, 1):
-            self.assertEqual(self.job(name), mutants_job(k), name)
+    def test_triggers_the_path_list_is_the_fixed_five_and_every_table_target(self):  # T17
+        want = (["  push:", "    branches: [main]", "  pull_request:", "    paths:"]
+                + ["      - '%s'" % p for p in FIXED_PATHS + derived_targets(REPO)])
+        self.assertEqual(sa.top_block(self.text, "on"), want)
+        listed = [ln[len("      - '"):-1] for ln in want[4:]]
+        self.assertEqual(listed[:5], FIXED_PATHS)
+        self.assertEqual(listed[5:], sorted(set(listed[5:])))  # sorted, one per line, none twice
+        self.assertNotIn("paths", "\n".join(sa.top_block(self.text, "on")[:3]))  # the push trigger is not filtered
 
-    def test_the_summary_job(self):  # T14
-        job = self.job("mutants-summary")
-        lines = sa.code_lines(job)
-        self.assertEqual(lines[:6], ["  mutants-summary:", "    needs: [%s]" % ", ".join(JOBS),
-                                     "    if: always() && github.event_name == 'pull_request'", "    runs-on: ubuntu-24.04",
-                                     "    steps:", "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"])
-        st = sa.steps(job)
-        self.assertEqual(st[0]["ref"], "${{ github.event.pull_request.head.sha }}")
-        self.assertEqual(st[0]["fetch-depth"], "0")
-        self.assertEqual(st[1]["python-version"], '"3.13"')
-        env = st[2]
-        self.assertEqual(env["run"], 'python -m tests.ci_mutants summary --base "origin/$BASE_REF" --head "$HEAD_SHA" --parts 20')
-        for k in range(1, 21):
-            self.assertEqual(env["MUTANT_RESULT_%d" % k], "${{ needs.mutants-%d.result }}" % k)
-            self.assertEqual(env["MUTANT_LINES_%d" % k], "${{ needs.mutants-%d.outputs.lines }}" % k)
-        self.assertEqual(env["BASE_REF"], "${{ github.base_ref }}")
-        self.assertEqual(env["HEAD_SHA"], "${{ github.event.pull_request.head.sha }}")
-        self.assertEqual(len(sa.steps(job)), 3)
+    def test_every_table_target_is_in_the_list_and_nothing_else(self):  # T17
+        listed = [ln.strip()[3:-1] for ln in sa.top_block(self.text, "on")[4:]]
+        self.assertEqual(listed[5:], derived_targets(REPO))
+        self.assertGreater(len(listed), 5)
 
-    def test_parts_agree_across_the_jobs_and_the_summary(self):  # T14
-        for k, name in enumerate(JOBS, 1):
-            run = [st["run"] for st in sa.steps(self.job(name)) if "run" in st]
-            self.assertEqual(len(run), 1)
-            self.assertIn("--parts 20 --part %d " % k, run[0])
-        self.assertEqual(len(JOBS), 20)
-        self.assertIn("--parts 20", self.job("mutants-summary"))
-        self.assertEqual(self.text.count("tests.ci_mutants"), 21)  # twenty run lines and the summary's
+    def test_name_permissions_and_concurrency(self):  # T17, T19
+        self.assertEqual(self.text.split("\n", 1)[0], "name: strict-delivery-mutants")
+        self.assertEqual(sa.top_block(self.text, "permissions"), ["  contents: read"])
+        self.assertEqual(sa.top_block(self.text, "concurrency"), [
+            "  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}",
+            "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}"])
+        self.assertEqual(self.text.split("\n").count("concurrency:"), 1)
+        self.assertEqual(sum("concurrency:" in ln for ln in sa.code_lines(self.text)), 1)
+        for name in ("plan", "run", "summary"):
+            self.assertNotIn("concurrency:", self.job(name))
 
-    def test_existing_jobs_are_byte_for_byte(self):  # T14
-        self.assertEqual(self.job("gates"), sa.GATES_JOB)
-        self.assertEqual(self.job("shard"), sa.SHARD_JOB)
-        pr = self.job("pull-request")
-        self.assertEqual(hashlib.sha256(pr.encode("utf-8")).hexdigest(), PULL_REQUEST_SHA256)
-
-    def test_new_jobs_run_on_pull_request_only_with_pinned_actions(self):  # T14
-        for name in JOBS + ("mutants-summary",):
-            job = self.job(name)
-            self.assertIn("    if: github.event_name == 'pull_request'" if name != "mutants-summary"
-                          else "    if: always() && github.event_name == 'pull_request'", sa.code_lines(job))
-            self.assertIn("    runs-on: ubuntu-24.04", sa.code_lines(job))
-            self.assertNotIn("matrix", job)
-            for value in sa.uses(job):
-                self.assertRegex(value, r"[^@\s]+@[0-9a-f]{40}$")
-            self.assertEqual({v.split("@")[0] for v in sa.uses(job)}, {"actions/checkout", "actions/setup-python"})
-            self.assertEqual(sa.steps(job)[0]["ref"], "${{ github.event.pull_request.head.sha }}")
-            self.assertEqual(sa.steps(job)[0]["fetch-depth"], "0")
-            self.assertEqual([ln for ln in job.splitlines() if "${{" in ln and "run:" in ln], [])  # values reach the shell through env
-        for name in JOBS:
-            self.assertEqual([st["python-version"] for st in sa.steps(self.job(name)) if "python-version" in st],
-                             ['"3.9"', '"3.13"'])
-        for repo, (sha, tag) in sa.PINS.items():  # every use of an action in the file is one of the two pinned ones, with its tag comment
-            self.assertEqual(self.text.count("uses: %s@%s  # %s\n" % (repo, sha, tag)), self.text.count("uses: %s@" % repo))
-        # six before CI3; then checkout + two setup-python in each of twenty jobs (Task CIcap2: was twelve), and checkout +
-        # setup-python in the summary
-        # Task CIdocs (edited on purpose): the gates job no longer checks out or sets up Python (its steps moved into the shard job's
-        # run), so four before the mutation jobs instead of six
-        self.assertEqual(len(sa.uses(self.text)), 4 + 20 * 3 + 2)
-
-    def test_job_order_and_no_other_job(self):  # T14
+    def test_job_order_and_no_other_job(self):  # T18
         names = re.findall(r"(?m)^  ([a-z][a-z0-9-]*):$", self.text.split("\njobs:\n", 1)[1])
-        self.assertEqual(names, ["shard", "gates", "pull-request"] + list(JOBS) + ["mutants-summary"])
+        self.assertEqual(names, ["plan", "run", "summary"])
 
-    def test_the_part_count_is_twenty(self):  # Task CIcap2 C1, C2, C3, K2: the number itself is pinned, in literals
-        self.text.encode("ascii")  # K2: the workflow is ASCII only
-        jobs = re.findall(r"(?m)^  (mutants-[^:\s]*):", self.text)
-        self.assertEqual(jobs, ["mutants-%d" % k for k in range(1, 21)] + ["mutants-summary"])
-        for name in ("mutants-0", "mutants-21", "mutants-00", "mutants-021"):
-            self.assertNotIn("  %s:" % name, self.text, name)
-            self.assertNotIn(name, self.text, name)
-        runs = re.findall(r'(?m)^        run: python -m tests\.ci_mutants run .*--parts (\d+) --part (\d+) ', self.text)
-        self.assertEqual(runs, [("20", str(k)) for k in range(1, 21)])
-        self.assertEqual(re.findall(r"(?m)^    timeout-minutes: (\d+)$", self.text).count("330"), 20)  # C2
-        for name in jobs[:20]:
-            self.assertIn("    timeout-minutes: 330\n", self.job(name) + "\n", name)
-        summary = self.job("mutants-summary")
-        self.assertIn("    needs: [mutants-1, mutants-2, mutants-3, mutants-4, mutants-5, mutants-6, mutants-7, mutants-8, "
-                      "mutants-9, mutants-10, mutants-11, mutants-12, mutants-13, mutants-14, mutants-15, mutants-16, "
-                      "mutants-17, mutants-18, mutants-19, mutants-20]\n", summary + "\n")
-        self.assertEqual(re.findall(r"(?m)^          (MUTANT_[A-Z]+_\d+): ", summary),
-                         ["MUTANT_RESULT_%d" % k for k in range(1, 21)] + ["MUTANT_LINES_%d" % k for k in range(1, 21)])
-        self.assertEqual(len(re.findall(r"(?m)^          MUTANT_", summary)), 40)
-        self.assertEqual(re.findall(r"--parts (\d+)", summary), ["20"])
-        self.assertEqual(re.findall(r"--parts (\d+)", self.text), ["20"] * 21)
-        # C3: every other line of the summary job is as on main
-        want = ["  mutants-summary:", "    needs: [%s]" % ", ".join("mutants-%d" % k for k in range(1, 21)),
-                "    if: always() && github.event_name == 'pull_request'", "    runs-on: ubuntu-24.04", "    steps:"]
-        want += CHECKOUT.rstrip("\n").split("\n")
-        want += ["      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0",
-                 "        with:", '          python-version: "3.13"',
-                 "      - env:", "          BASE_REF: ${{ github.base_ref }}",
-                 "          HEAD_SHA: ${{ github.event.pull_request.head.sha }}"]
-        want += ["          MUTANT_RESULT_%d: ${{ needs.mutants-%d.result }}" % (k, k) for k in range(1, 21)]
-        want += ["          MUTANT_LINES_%d: ${{ needs.mutants-%d.outputs.lines }}" % (k, k) for k in range(1, 21)]
-        want += ['        run: python -m tests.ci_mutants summary --base "origin/$BASE_REF" --head "$HEAD_SHA" --parts 20']
-        self.assertEqual(summary, "\n".join(want) + "\n")
+    def test_the_plan_job_byte_for_byte(self):  # T18
+        self.assertEqual(self.job("plan"), PLAN_JOB)
 
-    def test_no_exception_group_in_the_new_files(self):  # K3 (PC1): the exception-group classes are absent on 3.9
-        word = "Exception" + "Group"
-        for rel in ("tests/ci_mutants.py", "tests/test_ci_mutants.py", sa.WORKFLOW):
-            self.assertNotIn(word, sa.read_text(os.path.join(REPO, rel)), rel)
+    def test_the_run_job_byte_for_byte(self):  # T18
+        self.assertEqual(self.job("run"), RUN_JOB)
+
+    def test_the_summary_job_byte_for_byte(self):  # T18
+        self.assertEqual(self.job("summary"), SUMMARY_JOB)
+
+    def test_the_whole_file_is_the_parts_and_comments_only(self):  # T18: nothing hides between the pinned parts
+        code = "\n".join(sa.code_lines(self.text))
+        for job in (PLAN_JOB, RUN_JOB, SUMMARY_JOB):
+            self.assertEqual(code.count("\n".join(sa.code_lines(job)).rstrip("\n")), 1)
+        rest = code
+        for job in (PLAN_JOB, RUN_JOB, SUMMARY_JOB):
+            rest = rest.replace("\n".join(sa.code_lines(job)).rstrip("\n"), "")
+        left = [ln for ln in rest.split("\n") if ln.strip() and not ln.startswith("#")]
+        want = (["name: strict-delivery-mutants", "on:", "  push:", "    branches: [main]", "  pull_request:", "    paths:"]
+                + ["      - '%s'" % p for p in FIXED_PATHS + derived_targets(REPO)]
+                + ["permissions:", "  contents: read", "concurrency:",
+                   "  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}",
+                   "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}", "jobs:"])
+        self.assertEqual(left, want)
+
+    def test_actions_are_the_two_pinned_ones_and_values_reach_scripts_through_env(self):  # T18
+        self.assertEqual(len(sa.uses(self.text)), 2 + 3 + 2)
+        for repo, (sha, tag) in sa.PINS.items():
+            self.assertEqual(self.text.count("uses: %s@%s  # %s\n" % (repo, sha, tag)), self.text.count("uses: %s@" % repo))
+        for value in sa.uses(self.text):
+            self.assertIn(value, ["%s@%s" % (repo, sa.PINS[repo][0]) for repo in sa.PINS])
+        in_script = False
+        for ln in self.text.split("\n"):  # no ${{ }} inside a run script
+            if re.fullmatch(r"\s+run: \|", ln):
+                in_script = True
+            elif in_script and ln and not ln.startswith("          "):
+                in_script = False
+            elif in_script:
+                self.assertNotIn("${{", ln)
+        self.assertEqual([ln for ln in self.text.split("\n") if re.search(r"run: .*\$\{\{", ln)], [])
+        self.assertEqual(self.text.count("python-version: \"3.9\""), 1)  # the run job only
+        self.assertEqual(self.text.count("timeout-minutes: 180"), 1)
+        self.assertNotIn("timeout-minutes: 330", self.text)
+
+    def test_the_mode_expression_and_its_model(self):  # T18
+        self.assertEqual(self.text.count("MODE: " + MODE_EXPRESSION + "\n"), 3)
+        self.assertEqual(mode_of("push", []), "push")
+        self.assertEqual(mode_of("push", ["mutants-full"]), "push")
+        self.assertEqual(mode_of("pull_request", ["mutants-full", "x"]), "full")
+        self.assertEqual(mode_of("pull_request", ["x"]), "pr")
+        self.assertEqual(mode_of("pull_request", []), "pr")
+        self.assertEqual(self.text.count("python -m tests.ci_mutants"), 3)
+
+    def test_the_ascii_file_names_no_exception_group(self):  # K3 (PC1)
+        self.text.encode("ascii")
+        self.assertNotIn("Exception" + "Group", self.text)
+        src = sa.read_text(os.path.join(REPO, "tests/ci_mutants.py"))
+        self.assertNotIn("Exception" + "Group", src)
+        self.assertIsNone(re.search(r"\bexcept\s*\*", src))  # row 0c: no ``except*`` (3.11+ syntax) in the runner
+
+    def test_the_part_list_names_twenty_outputs(self):  # T18: MAX_PARTS and the outputs agree
+        self.assertEqual(ci_mutants.MAX_PARTS, 20)
+        self.assertEqual(re.findall(r"(?m)^      (lines_\d+): ", self.job("run")), ["lines_%d" % k for k in range(1, 21)])
+        self.assertEqual(re.findall(r"(?m)^          (MUTANT_LINES_\d+): ", self.job("summary")),
+                         ["MUTANT_LINES_%d" % k for k in range(1, 21)])
+
+
+class StaleTargetListTest(Fx):
+    def test_a_table_that_gains_a_target_fails_the_derived_list_test(self):  # T17: the comparison is red on a stale list
+        self.repo({TABLE: SIMPLE})
+        listed = ["src/a.py", "src/b.py"]  # the list a workflow would hold for SIMPLE
+        self.assertEqual(derived_targets(self.root), listed)
+        grown = table(dict(SIMPLE_M, i3=("src/c.py", "x", "y")), dict(SIMPLE_KILL, i3=("tests.test_a",)))
+        self.put(TABLE, grown)
+        self.put("src/c.py", "x\n")
+        commit_all(self.root, "gain a target")
+        self.assertEqual(derived_targets(self.root), ["src/a.py", "src/b.py", "src/c.py"])
+        self.assertNotEqual(derived_targets(self.root), listed)  # a list that lacks src/c.py no longer equals the derived one
+
+    def test_two_tables_with_one_target_list_it_once(self):  # T17
+        other = table({"o1": ("src/a.py", "a + b", "a * b")}, {"o1": ("tests.test_a",)})
+        self.repo({TABLE: SIMPLE, ".strict-delivery/mutants/CI8.py": other})
+        self.assertEqual(derived_targets(self.root), ["src/a.py", "src/b.py"])
+
+
+class StrictDeliveryWorkflowTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.text = sa.read_text(os.path.join(REPO, sa.WORKFLOW))
+
+    def test_the_mutation_jobs_are_gone_and_the_rest_is_as_it_was(self):  # T20
+        names = re.findall(r"(?m)^  ([a-z][a-z0-9-]*):$", self.text.split("\njobs:\n", 1)[1])
+        self.assertEqual(names, ["shard", "gates", "pull-request"])
+        for needle in ("mutants", "ci_mutants", "MUTANT_", "timeout-minutes"):
+            self.assertNotIn(needle, self.text)
+        self.assertEqual(sa.job_text(self.text, "gates"), sa.GATES_JOB)
+        self.assertEqual(sa.job_text(self.text, "shard"), sa.SHARD_JOB)
+        pr = sa.job_text(self.text, "pull-request")
+        self.assertEqual(hashlib.sha256(pr.encode("utf-8")).hexdigest(), PULL_REQUEST_SHA256)
+        self.assertTrue(self.text.endswith('          python -m gates check cleanup --plan="$PLAN"\n'))
+        self.assertEqual(len(sa.uses(self.text)), 4)
+
+    def test_no_exception_group_in_the_files(self):  # K3 (PC1)
+        for rel in ("tests/ci_mutants.py", "tests/test_ci_mutants.py", sa.WORKFLOW, MUTANTS_WF):
+            self.assertNotIn("Exception" + "Group", sa.read_text(os.path.join(REPO, rel)), rel)
 
     def test_runner_sources_read_numbers_as_text_only(self):  # K1: no int() of table text
         src = sa.read_text(os.path.join(REPO, "tests/ci_mutants.py"))
-        self.assertEqual(len(re.findall(r"\bint\(", src)), 1)  # the one int() of a --parts/--part/--timeout value, after NUMBER
+        self.assertEqual(len(re.findall(r"\bint\(", src)), 1)  # the one int() of a short run of ASCII digits (_to_int)
 
 
-# ---- Task CIcap2 C4: twenty parts, a table of fewer ids than parts --------------------------------------------------------
+# ---- Task CImut T2: the number of parts follows the plan, at most twenty ----------------------------------------------------
 class TwentyPartsTest(Fx):
-    def test_a_part_with_no_ids_runs_prints_no_line_and_exits_zero_and_the_summary_accepts_it(self):  # C4
-        for count in (1, 2, 5, 19):  # fewer ids than the twenty parts
+    ipp = 1  # one id per part, until the twenty parts are full
+
+    def test_every_part_of_the_plan_runs_ids_and_the_summary_accepts_the_whole(self):  # C4 (edited on purpose, CImut T2)
+        for count in (1, 2, 5, 19, 20, 21, 25):
             with self.subTest(count=count):
                 ids = ["p%02d" % i for i in range(1, count + 1)]
                 m = {i: ("src/a.py", "a + b", "a - b") for i in ids}
                 self.repo({TABLE: table(m, {i: ("tests.test_a",) for i in ids})})
-                results, lines, empty = {}, {}, []
-                for k in range(1, 21):
+                parts = min(20, count)
+                code, out, err = self.call(self.argv("plan"))
+                self.assertIn("%d to run, 0 proven, 0 not sampled, %d parts" % (count, parts), out)
+                env = {"MUTANT_PLAN_RESULT": "success", "MUTANT_RESULT": "success"}
+                ran = []
+                for k in range(1, parts + 1):
                     path = os.path.join(self.tmp, "gh_output_%d_%d" % (count, k))
                     fake = Fake(self.root, killed_by_mutation)
-                    code, out, err = self.call(self.argv(part=k, parts=20), execute=fake, env={"GITHUB_OUTPUT": path})
-                    self.assertEqual((code, err), (0, ""), (k, out))  # every part exits 0, empty or not
+                    code, out, err = self.call(self.argv(part=k, parts=parts), execute=fake, env={"GITHUB_OUTPUT": path})
+                    self.assertEqual((code, err), (0, ""), (k, out))
                     with open(path, encoding="utf-8") as fh:
                         text = fh.read()
-                    m_out = re.fullmatch(r"lines<<(ci_mutants_[0-9a-f]{32})\n(.*)\n\1\n", text, re.S)
+                    m_out = re.fullmatch(r"lines_%d<<(ci_mutants_[0-9a-f]{32})\n(.*)\n\1\n" % k, text, re.S)
                     self.assertIsNotNone(m_out, text)
-                    lines[k] = m_out.group(2)
-                    if "has no mutants" in out:
-                        empty.append(k)
-                        self.assertIn("ci_mutants: part %d of 20 has no mutants" % k, out)
-                        self.assertEqual((fake.calls, lines[k], verdicts(out)), ([], "", {}), (k, out))  # runs nothing, prints no line
-                    else:
-                        self.assertEqual(len(verdicts(out)), 1, (k, out))
+                    self.assertTrue(verdicts(out), (k, out))  # every part holds at least one id
+                    env["MUTANT_LINES_%d" % k] = m_out.group(2)
+                    ran.extend(verdicts(out))
                     self.assertEqual(self.status(), "")
-                self.assertEqual(len(empty), 20 - count)
-                env = {}
-                for k in range(1, 21):
-                    env["MUTANT_RESULT_%d" % k] = "success"
-                    env["MUTANT_LINES_%d" % k] = lines[k]
-                code, out, err = self.call(self.argv("summary", parts=20), env=env)
+                self.assertEqual(sorted(ran), ids)  # the parts together run every id once
+                code, out, err = self.call(self.argv("summary", parts=parts), env=env)
                 self.assertEqual((code, err), (0, ""), out)
                 self.assertIn("ci_mutants: summary: %d mutants: KILLED %d" % (count, count), out)
                 self.assertNotIn("FAIL", out)
+                code, out, err = self.call(self.argv(part=1, parts=parts + 1 if parts < 20 else 19))
+                self.assertEqual(code, 1, out)  # a count that is not the plan's is refused
+                self.assertRegex(out, r"(?m)^ERROR plan: --parts \d+ but the plan has %d parts$" % parts)
 
 
 # ---- final review: F1 (oracle import closure), F2 (baseline set), F3/F4 (G1), F5 (docstrings) ------------------------
@@ -2103,14 +2358,14 @@ class JobEnvTest(Fx):  # F-20261126-zzcq (G1: a job index outside 1..parts) and 
         self.repo({TABLE: table(m, {i: ("tests.test_a",) for i in self.IDS})})
 
     def valid_env(self, parts):
-        env = {}
+        env = {"MUTANT_PLAN_RESULT": "success", "MUTANT_RESULT": "success"}
         blocks = ci_mutants.split([(TABLE, i) for i in self.IDS], parts)
         for k, block in enumerate(blocks, 1):
-            env["MUTANT_RESULT_%d" % k] = "success"
             env["MUTANT_LINES_%d" % k] = "\n".join(self.LINE_TEXT % i for _, i in block)
         return env
 
     def summary(self, parts, env):
+        self.ipp = -(-len(self.IDS) // parts)  # the ids per part that make the plan hold ``parts`` parts
         return self.call(self.argv("summary", parts=parts), env=env)
 
     def test_the_valid_environment_passes(self):  # G1 control
@@ -2121,7 +2376,7 @@ class JobEnvTest(Fx):  # F-20261126-zzcq (G1: a job index outside 1..parts) and 
 
     def test_a_job_index_outside_the_closed_grammar_fails_the_summary(self):  # F3: one subtest per member
         self.setup_repo()
-        bad = {"k=0": "0", "k>parts": "3", "k far past parts": "99", "leading zero": "01", "double zero": "00",
+        bad = {"k=0": "0", "k past the maximum": "21", "k far past the maximum": "99", "leading zero": "01", "double zero": "00",
                "non-ASCII digit": "٣", "full-width digit": "１", "empty": "", "sign": "+1", "negative": "-1",
                "space": " 1", "trailing newline": "1\n", "decimal point": "1.0", "text": "x"}
         for label, suffix in bad.items():
@@ -2131,10 +2386,18 @@ class JobEnvTest(Fx):  # F-20261126-zzcq (G1: a job index outside 1..parts) and 
                     env["MUTANT_%s_%s" % (kind, suffix)] = "failure" if kind == "RESULT" else "g1: ERROR | y\nghost: TIMEOUT | z"
                     code, out, err = self.summary(2, env)
                     self.assertEqual(code, 1, (label, out))
-                    self.assertRegex(out, r"(?m)^FAIL env 'MUTANT_%s_.*': job index .* is outside 1\.\.2$" % kind)
+                    self.assertRegex(out, r"(?m)^FAIL env 'MUTANT_%s_.*': job index .* is outside 1\.\.20$" % kind)
         env = self.valid_env(2)  # names that only look similar are not job names
         env.update({"MUTANT_X_9": "1", "XMUTANT_RESULT_9": "1", "mutant_result_9": "1", "MUTANT_RESULTS_9": "1"})
         self.assertEqual(self.summary(2, env)[0], 0)
+        env = self.valid_env(2)  # a result under a canonical index 1..20 is no name this summary reads: it is ignored
+        env["MUTANT_RESULT_7"] = "failure"
+        self.assertEqual(self.summary(2, env)[0], 0)
+        env = self.valid_env(2)  # lines under a canonical index above the plan's parts must be empty
+        env["MUTANT_LINES_7"] = "g1: ERROR | y"
+        code, out, err = self.summary(2, env)
+        self.assertEqual(code, 1, out)
+        self.assertRegex(out, r"(?m)^FAIL job 7: lines past the plan's 2 parts")
 
     # Every character at which str.splitlines cuts a line besides "\n" (and the pair "\r\n"), and every whitespace-only
     # line that str.strip drops: none of them separates or blanks a line of the closed grammar, which cuts at "\n" only.
@@ -2173,19 +2436,19 @@ class JobEnvTest(Fx):  # F-20261126-zzcq (G1: a job index outside 1..parts) and 
         line printable ASCII, and every job-looking name must carry a canonical index 1..parts."""
         env = self.valid_env(parts)
         k = rng.randint(1, parts)
-        kind = rng.choice(["none", "result", "result-missing", "lines-text", "lines-missing", "lines-empty", "blank-lines",
+        kind = rng.choice(["none", "result", "result-missing", "plan-result", "plan-result-missing", "lines-text", "lines-missing", "lines-empty", "blank-lines",
                            "separator-in-line", "extra-name", "duplicate-line", "unknown-id", "separator-between",
                            "blank-line-of-whitespace", "detail-char"])
         if kind in ("separator-between", "blank-line-of-whitespace", "detail-char"):
             return self.lines_case(rng, env, k, kind)
         if kind == "none":
             return kind, env, 0
-        if kind == "result":
+        if kind in ("result", "plan-result"):
             text = rng.choice(self.RESULTS)
-            env["MUTANT_RESULT_%d" % k] = text
+            env["MUTANT_RESULT" if kind == "result" else "MUTANT_PLAN_RESULT"] = text
             return "%s=%r" % (kind, text), env, 0 if text == "success" else 1
-        if kind == "result-missing":
-            del env["MUTANT_RESULT_%d" % k]
+        if kind in ("result-missing", "plan-result-missing"):
+            del env["MUTANT_RESULT" if kind == "result-missing" else "MUTANT_PLAN_RESULT"]
             return kind, env, 1
         if kind == "lines-text":
             text = "".join(rng.choice("\U0001fae0abcxyz: |\t\x7f\x01é퟿ \x85-_.") for _ in range(rng.randint(1, 40)))
@@ -2206,9 +2469,11 @@ class JobEnvTest(Fx):  # F-20261126-zzcq (G1: a job index outside 1..parts) and 
             return "%s=%r" % (kind, sep), env, 1
         if kind == "extra-name":
             suffix = rng.choice(["0", str(parts + 1), "0%d" % k, "00", "٣", "", "1.0", "-1", " 1", "x"] + [str(parts + rng.randint(1, 50))])
-            name = "MUTANT_%s_%s" % (rng.choice(["RESULT", "LINES"]), suffix)
+            which = rng.choice(["RESULT", "LINES"])
+            name = "MUTANT_%s_%s" % (which, suffix)
             env[name] = rng.choice(["success", "x"])
-            return "%s=%r" % (kind, name), env, 1
+            canonical = suffix in {str(i) for i in range(1, 21)}
+            return "%s=%r" % (kind, name), env, 0 if canonical and which == "RESULT" else 1  # a canonical result name is ignored
         if kind == "duplicate-line":
             first = env["MUTANT_LINES_%d" % k].splitlines()[0]
             env["MUTANT_LINES_%d" % k] += "\n" + first
@@ -2447,7 +2712,7 @@ class JobEnvTest(Fx):  # F-20261126-zzcq (G1: a job index outside 1..parts) and 
                 os.chmod(path, 0o600)
                 with open(path, "rb") as fh:
                     text = fh.read().decode("utf-8")
-                self.assertTrue(text.startswith("BEFORE\n" if kind in ("existing-file", "write-only-file") else "lines<<ci_mutants_"), why)
+                self.assertTrue(text.startswith("BEFORE\n" if kind in ("existing-file", "write-only-file") else "lines_1<<ci_mutants_"), why)
                 self.assertIn("i1: SURVIVED", text, why)
             if kind == "relative":
                 self.assertEqual(self.status(), "", why)  # nothing was written below the repository root either
@@ -2483,6 +2748,455 @@ class DocstringTest(unittest.TestCase):  # F-20261126-pwu6: the docs of the path
         for needle in ("separated by \"\\n\" only", "printable ASCII", "valid UTF-8", "a symbolic link in any component",
                        "ERROR output:", "ERROR oracle", "larger than 8 MiB"):
             self.assertIn(needle, doc)
+
+
+# ---- Task CImut T2: sample, GUARD, the plan and its parts -------------------------------------------------------------
+class SampleTest(unittest.TestCase):  # row 5, 6, 21
+    ABC = ["a", "b", "c", "d", "e", "f", "g", "h"]
+    SEED = "7:" + "a" * 40 + "\0" + ".strict-delivery/mutants/CI9.py"
+
+    def test_the_count_is_ceil_of_n_times_percent_over_100(self):  # row 5: hand-written table of (n, percent) -> size
+        sizes = {0: (0, 0, 0), 1: (1, 1, 1), 3: (1, 1, 3), 4: (1, 1, 4), 5: (1, 2, 5), 100: (1, 25, 100)}
+        for n, want in sizes.items():
+            ids = ["id%03d" % i for i in range(n)]
+            for percent, size in zip((1, 25, 100), want):
+                with self.subTest((n, percent)):
+                    got = ci_mutants.sample(ids, "seed", percent)
+                    self.assertEqual(len(got), size)
+                    self.assertEqual(got, sorted(got))
+                    self.assertTrue(set(got) <= set(ids))
+                    self.assertEqual(len(set(got)), len(got))
+        self.assertEqual(ci_mutants.sample(["b", "a"], "s", 100), ["a", "b"])  # everything, sorted
+
+    def test_hand_computed_samples(self):  # row 5: sha256 of seed + NUL + id, ranked by hex then id, computed once by hand
+        # (a script printed the digests of a..h; the first digits: f 156893b2, c 2700f388, a 33303b93, b 549fce92 ...)
+        self.assertEqual(ci_mutants.sample(self.ABC, self.SEED, 25), ["c", "f"])
+        self.assertEqual(ci_mutants.sample(self.ABC, self.SEED, 50), ["a", "b", "c", "f"])
+        self.assertEqual(ci_mutants.sample(self.ABC, self.SEED, 1), ["f"])
+        self.assertEqual(ci_mutants.sample(self.ABC, self.SEED.replace("7:", "8:"), 25), ["g", "h"])  # another pull request
+        self.assertEqual(ci_mutants.sample(self.ABC, self.SEED.replace("a" * 40, "b" * 40), 25), ["a", "c"])  # another head
+        twelve = ["i%02d" % k for k in range(1, 13)]
+        self.assertEqual(ci_mutants.sample(twelve, "5:" + "c" * 40 + "\0T", 25), ["i01", "i07", "i08"])
+        self.assertEqual(ci_mutants.sample(["z", "é", "\U0001fae8"], "x", 1), ["\U0001fae8"])  # the same on 3.9 and 3.13
+
+    def test_a_tie_is_broken_by_the_id_and_the_order_of_the_input_does_not_matter(self):  # row 5
+        self.assertEqual(ci_mutants.sample(list(reversed(self.ABC)), self.SEED, 25), ["c", "f"])
+        for percent in (1, 25, 50, 100):  # a smaller percent is a prefix of the ranking of a larger one
+            small = ci_mutants.sample(self.ABC, self.SEED, percent)
+            large = ci_mutants.sample(self.ABC, self.SEED, min(100, percent + 25))
+            self.assertTrue(set(small) <= set(large), percent)
+
+    def refused(self, label, needle, *args):
+        with self.assertRaises(ci_mutants._Refused, msg=label) as caught:
+            ci_mutants.sample(*args)
+        self.assertTrue(str(caught.exception).startswith(needle + " "), (label, str(caught.exception)))
+
+    def test_exact_types(self):  # row 21
+        self.assertEqual(ci_mutants.sample(["a"], "s", 50), ["a"])
+        for label, ids in (("list subclass", ListSub(["a"])), ("tuple", ("a",)), ("a set", {"a"}), ("a generator", (i for i in "a")),
+                           ("None", None), ("a str", "ab"), ("str subclass item", [StrSub("a")]), ("int item", ["a", 1]),
+                           ("bytes item", [b"a"]), ("a duplicate", ["a", "a"])):
+            with self.subTest(label):
+                self.refused(label, "ids must be", ids, "s", 50)
+        for label, seed in (("str subclass", StrSub("s")), ("bytes", b"s"), ("None", None), ("int", 7)):
+            with self.subTest(label):
+                self.refused(label, "seed must be", ["a"], seed, 50)
+        for label, percent in (("True", True), ("False", False), ("int subclass", IntSub(25)), ("0", 0), ("101", 101), ("-1", -1),
+                               ("float", 25.0), ("str", "25"), ("None", None)):
+            with self.subTest(label):
+                self.refused(label, "percent must be", ["a"], "s", percent)
+        for label, ids, seed in (("lone surrogate id", ["a\ud800"], "s"), ("lone surrogate seed", ["a"], "s\udfff")):
+            with self.subTest(label):
+                with self.assertRaises(ci_mutants._Refused):
+                    ci_mutants.sample(ids, seed, 25)
+
+    def test_the_percent_constant(self):  # row 5
+        self.assertEqual((ci_mutants.SAMPLE_PERCENT, ci_mutants.IDS_PER_PART, ci_mutants.MAX_PARTS), (25, 8, 20))
+
+
+def expected_sample(ids, seed, percent):
+    """The sample, written again from the brief with hashlib (the test's own copy of the rule)."""
+    ranked = sorted((hashlib.sha256((seed + "\0" + i).encode("utf-8")).hexdigest(), i) for i in ids)
+    return sorted(i for _, i in ranked[:(len(ids) * percent + 99) // 100])
+
+
+def plan_lines(out):
+    """{id: text after the id} of the plan's id lines."""
+    return {ln.split()[1]: " ".join(ln.split()[2:]) for ln in out.splitlines() if ln.startswith("  ")}
+
+
+class GuardTableTest(Fx):  # rows 3, 4, 0b
+    def test_absent_and_exact_tuples_are_read(self):  # row 3
+        for extra in ("", "GUARD = ('i1',)\n", "GUARD = ('i1', 'i2')\n", "GUARD = ()\n", "# a comment\nGUARD = ('i2',)\n"):
+            with self.subTest(extra):
+                self.repo({TABLE: SIMPLE + extra})
+                code, out, err = self.call(self.argv("plan"))
+                self.assertEqual((code, err), (0, ""), out)
+
+    def test_refused_guards_name_the_table(self):  # row 4
+        for name, extra, needle in (
+                ("list", "GUARD = ['i1']\n", "GUARD must be an exact tuple of ids of M"),
+                ("set", "GUARD = {'i1'}\n", "GUARD must be an exact tuple of ids of M"),
+                ("str", "GUARD = 'i1'\n", "GUARD must be an exact tuple of ids of M"),
+                ("non-str item", "GUARD = (1,)\n", "GUARD item is not a str"),
+                ("None item", "GUARD = (None,)\n", "GUARD item is not a str"),
+                ("id not in M", "GUARD = ('zz',)\n", "GUARD item is not an id of M"),
+                ("U+1FAE8 item", "GUARD = ('\U0001fae8',)\n", "GUARD item is not an id of M"),
+                ("duplicate", "GUARD = ('i1', 'i1')\n", "GUARD names this id twice"),
+                ("non-literal", "GUARD = tuple(['i1'])\n", "GUARD is not a literal"),
+                ("non-literal name", "GUARD = (KILL,)\n", "GUARD is not a literal"),
+                ("assigned twice", "GUARD = ('i1',)\nGUARD = ('i2',)\n", "GUARD is assigned twice"),
+                ("annotated", "GUARD: tuple = ('i1',)\n", "only the literal assignments"),
+                ("augmented", "GUARD = ('i1',)\nGUARD += ('i2',)\n", "only the literal assignments")):
+            with self.subTest(name):
+                errs = self.only_error(name, needle, SIMPLE + extra)
+                self.assertTrue(all(ln.isascii() for ln in errs), errs)
+
+    def test_a_tuple_subclass_and_a_str_subclass_item_are_refused(self):  # row 4: no literal can be one: the parser is made to yield it
+        real = ci_mutants.ast.literal_eval
+        for name, make, needle in (("tuple subclass", lambda v: TupleSub(v), "GUARD must be an exact tuple of ids of M"),
+                                   ("str subclass item", lambda v: tuple(StrSub(i) for i in v), "GUARD item is not a str")):
+            def literal_eval(node, make=make):
+                value = real(node)
+                return make(value) if value == ("i1",) else value
+            with self.subTest(name), mock.patch.object(ci_mutants.ast, "literal_eval", literal_eval):
+                self.only_error(name, needle, SIMPLE + "GUARD = ('i1',)\n")
+
+    def test_the_item_is_named_in_the_error(self):  # row 4
+        errs = self.only_error("named", "GUARD item is not an id of M", SIMPLE + "GUARD = ('zz',)\n")
+        self.assertIn("ERROR table %s id zz: GUARD item is not an id of M" % TABLE, errs)
+
+    def test_u1fae8_in_an_id_is_refused_whole(self):  # row 0b
+        m = {"i\U0001fae8": ("src/a.py", "a + b", "a - b")}
+        errs = self.only_error("id", "id must be ASCII", table(m, {"i\U0001fae8": ("tests.test_a",)}))
+        self.assertEqual(errs, [r"""ERROR table %s id "'i\\U0001fae8'": id must be ASCII [A-Za-z0-9][A-Za-z0-9._-]{0,63}""" % TABLE])
+
+
+class GuardChangedTest(Fx):  # row 7, 8
+    OLD = "GUARD_A\nGUARD_B\nGUARD_C\n"  # lines 3 to 5 of BASE_G
+    BASE_G = "line1\nline2\nGUARD_A\nGUARD_B\nGUARD_C\nline6\nline7\n"
+
+    def case(self, head_g, base_g=BASE_G, guard="('g1',)", old=OLD, mutate=None):
+        """The line the pull-request plan prints for g1 when src/g.py is ``base_g`` at the merge base and ``head_g`` at the
+        head and nothing is sampled (so only a changed guard condition can run it)."""
+        extra = "" if guard is None else "GUARD = %s\n" % guard
+        text = table({"g1": ("src/g.py", old, "X")}, {"g1": ("tests.test_a",)}, extra)
+        self.repo({TABLE: text}, base_extra={} if base_g is None else {"src/g.py": base_g},
+                  head_extra={} if head_g is None else {"src/g.py": head_g})
+        if mutate:
+            mutate()
+        head = git(self.root, "rev-parse", "HEAD")
+        with mock.patch.object(ci_mutants, "sample", lambda ids, seed, percent: []):
+            code, out, err = self.call(self.argv("plan", mode="pr", head=head))
+        self.assertEqual((code, err), (0, ""), out)
+        return plan_lines(out)["g1"]
+
+    def edit(self, n, text="changed"):
+        lines = self.BASE_G.split("\n")
+        lines[n - 1] = text
+        return "\n".join(lines)
+
+    def drop(self, n):
+        lines = self.BASE_G.split("\n")
+        del lines[n - 1]
+        return "\n".join(lines)
+
+    def test_the_target_added_is_changed(self):  # row 7
+        self.assertEqual(self.case(self.BASE_G, base_g=None), "RUN guard changed")
+
+    def test_a_hunk_on_the_first_middle_and_last_line_is_changed(self):  # row 7
+        for n in (3, 4, 5):
+            with self.subTest(n):
+                head_g = self.edit(n, "GUARD_Z")  # old is the block as it reads at the head
+                self.assertEqual(self.case(head_g, old="\n".join(head_g.split("\n")[2:5]) + "\n"), "RUN guard changed")
+
+    def test_a_hunk_one_line_before_and_after_is_unchanged(self):  # row 7
+        for n in (2, 6):
+            with self.subTest(n):
+                self.assertEqual(self.case(self.edit(n)), "NOT_SAMPLED")
+
+    def test_a_pure_deletion_at_the_boundary_is_changed(self):  # row 7: +c,0 touches c and c+1
+        self.assertEqual(self.case(self.drop(2)), "RUN guard changed")  # +1,0 and the block now starts at line 2: c = first - 1
+        self.assertEqual(self.case(self.drop(6)), "RUN guard changed")  # +5,0 and the block ends at line 5: c = last
+        self.assertEqual(self.case(self.drop(1)), "NOT_SAMPLED")  # +0,0, the block now starts at line 2: touches 0 and 1
+        self.assertEqual(self.case(self.drop(7)), "NOT_SAMPLED")  # +6,0, the block ends at line 5: touches 6 and 7
+
+    def test_a_pure_insertion_at_the_boundary(self):  # row 7: -a,0 +c,d is a hunk of the lines c..c+d-1
+        lines = self.BASE_G.split("\n")
+        inside = "\n".join(lines[:3] + ["new"] + lines[3:])
+        self.assertEqual(self.case(inside, old="new\n"), "RUN guard changed")  # not part of OLD: old is now the new line alone
+        before = "\n".join(lines[:2] + ["new"] + lines[2:])  # inserted at line 3, the block now lines 4 to 6
+        self.assertEqual(self.case(before), "NOT_SAMPLED")
+        after = "\n".join(lines[:5] + ["new"] + lines[5:])  # inserted at line 6, the block still lines 3 to 5
+        self.assertEqual(self.case(after), "NOT_SAMPLED")
+
+    def test_no_change_is_unchanged(self):  # row 7
+        self.assertEqual(self.case(self.BASE_G), "NOT_SAMPLED")
+
+    def test_an_unreadable_diff_is_changed(self):  # row 7: fail closed
+        real = subprocess.run
+
+        def failing(cmd, *a, **kw):
+            if "diff" in cmd and "-U0" in cmd:
+                return subprocess.CompletedProcess(cmd, 128, b"", b"fatal")
+            return real(cmd, *a, **kw)
+        with mock.patch.object(ci_mutants.subprocess, "run", failing):
+            self.assertEqual(self.case(self.edit(2)), "RUN guard changed")  # (the change itself is outside the block)
+
+    def test_output_the_reader_cannot_read_is_changed(self):  # row 7: fail closed
+        real = subprocess.run
+        outputs = {"bad header": b"@@ -1 +x @@\n", "a hunk header with a long number": b"@@ -1 +%s @@\n" % (b"9" * 4301),
+                   "a binary file": b"Binary files a/src/g.py and b/src/g.py differ\n", "a mode line": b"old mode 100644\nnew mode 100755\n",
+                   "empty line": b"\n", "text only": b"nothing here\n", "no hunk": b"diff --git a/src/g.py b/src/g.py\nindex 1..2 100644\n"}
+        for label, text in outputs.items():
+            def fake(cmd, *a, text=text, **kw):
+                if "diff" in cmd and "-U0" in cmd:
+                    return subprocess.CompletedProcess(cmd, 0, text, b"")
+                return real(cmd, *a, **kw)
+            with self.subTest(label), mock.patch.object(ci_mutants.subprocess, "run", fake):
+                self.assertEqual(self.case(self.BASE_G), "RUN guard changed")
+
+    def test_the_mode_change_of_the_target_is_unreadable_and_changed(self):  # row 7: through the real git
+        def chmod():
+            git(self.root, "update-index", "--chmod=+x", "src/g.py")
+            git(self.root, "commit", "-q", "-m", "mode")
+        self.assertEqual(self.case(self.BASE_G, mutate=chmod), "RUN guard changed")
+
+    def test_the_target_deleted_runs_and_the_run_reports_it(self):  # row 7
+        def delete():
+            git(self.root, "rm", "-q", "src/g.py")
+            git(self.root, "commit", "-q", "-m", "delete the target")
+        # the file is in the base and gone at the head: the diff is a deletion
+        self.assertEqual(self.case(None, mutate=delete), "RUN guard changed")
+        self.assertFalse(os.path.exists(os.path.join(self.root, "src/g.py")))
+        fake = Fake(self.root)
+        code, out, err = self.call(self.argv(mode="pr", head=git(self.root, "rev-parse", "HEAD")), execute=fake)
+        self.assertEqual(code, 1, out)  # the runner's path check reports a target that is no tracked file (an ERROR line)
+        self.assertRegex(out, r"(?m)^g1: ERROR \| path 'src/g.py' is not a tracked regular file$")
+
+    def test_old_that_does_not_occur_once_is_changed_and_not_applied(self):  # row 7
+        self.assertEqual(self.case(self.BASE_G, old="GUARD_Q\n"), "RUN guard changed")
+        self.assertEqual(self.case(self.BASE_G.replace("line6", "GUARD_A"), base_g=self.BASE_G.replace("line6", "GUARD_A"),
+                                   old="GUARD_A\n"), "RUN guard changed")  # two matches
+
+    def test_a_refused_path_is_changed(self):  # row 7: the run reports the refusal
+        for path in ("../x", "-x", "a b", "src//g.py", "src/./g.py"):
+            with self.subTest(path):
+                text = table({"g1": (path, "x", "y")}, {"g1": ("tests.test_a",)})
+                self.repo({TABLE: text})
+                with mock.patch.object(ci_mutants, "sample", lambda ids, seed, percent: []):
+                    code, out, err = self.call(self.argv("plan", mode="pr"))
+                self.assertEqual(plan_lines(out)["g1"], "RUN guard changed", out)
+
+    def test_a_non_guard_id_never_runs_for_its_guard(self):  # row 8
+        self.assertEqual(self.case(self.edit(4), guard="()"), "NOT_SAMPLED")
+        self.assertEqual(self.case(self.edit(4), guard="('g1',)"), "RUN guard changed")
+        self.assertEqual(self.case(self.edit(4), guard=None), "RUN guard changed")  # no GUARD: every id is a guard id
+        self.assertEqual(self.case(self.edit(2), guard=None), "NOT_SAMPLED")
+
+    def test_a_guard_id_that_is_sampled_runs_as_sampled(self):  # row 8
+        text = table({"g1": ("src/g.py", self.OLD, "X")}, {"g1": ("tests.test_a",)}, "GUARD = ('g1',)\n")
+        self.repo({TABLE: text}, base_extra={"src/g.py": self.BASE_G}, head_extra={"src/g.py": self.edit(2)})
+        code, out, err = self.call(self.argv("plan", mode="pr"))
+        self.assertEqual(plan_lines(out)["g1"], "RUN sampled")  # one id of one: ceil(25 / 100) = 1
+
+
+class PlanModesTest(Fx):  # rows 6, 8, 9, 10, 16
+    IDS = ["i%02d" % k for k in range(1, 13)]
+
+    def twelve(self, guard=None, base_table=False):
+        m = {i: ("src/a.py", "a + b", "a - b") for i in self.IDS}
+        extra = "" if guard is None else "GUARD = %s\n" % guard
+        text = table(m, {i: ("tests.test_a",) for i in self.IDS}, extra)
+        if base_table:
+            self.repo({}, base_extra={TABLE: text})
+        else:
+            self.repo({TABLE: text})
+        return TABLE
+
+    def stale(self, proven):
+        return mock.patch.object(ci_mutants, "_stale",
+                                 lambda root, head, row: PROVEN_AT if row.id in proven else "no proof")
+
+    def test_mode_pr_runs_the_sample_of_each_table_and_prints_the_seed(self):  # rows 6, 8
+        self.twelve(guard="()")
+        for pr in (7, 8):
+            with self.subTest(pr):
+                code, out, err = self.call(self.argv("plan", mode="pr", pr=pr))
+                self.assertEqual((code, err), (0, ""), out)
+                seed = "%d:%s\0%s" % (pr, self.head, TABLE)
+                want = expected_sample(self.IDS, seed, 25)
+                self.assertEqual(len(want), 3)
+                got = plan_lines(out)
+                self.assertEqual(sorted(i for i, t in got.items() if t == "RUN sampled"), want)
+                self.assertEqual(sorted(i for i, t in got.items() if t == "NOT_SAMPLED"), sorted(set(self.IDS) - set(want)))
+                self.assertIn("ci_mutants: plan mode pr seed %d:%s sample 25 %%: 3 to run, 0 proven, 9 not sampled, 1 parts"
+                              % (pr, self.head), out.splitlines())
+                self.assertEqual(out.count(self.head), 1)  # only the seed names the head
+        a = expected_sample(self.IDS, "7:%s\0%s" % (self.head, TABLE), 25)
+        self.assertNotEqual(a, expected_sample(self.IDS, "8:%s\0%s" % (self.head, TABLE), 25))  # another pr: another sample
+        self.assertNotEqual(a, expected_sample(self.IDS, "7:%s\0%s" % ("0" * 40, TABLE), 25))  # another head
+
+    def test_each_table_is_sampled_with_its_own_seed(self):  # row 8
+        other = ".strict-delivery/mutants/CI8.py"
+        ids2 = ["j%02d" % k for k in range(1, 9)]
+        m2 = {i: ("src/b.py", "'two'", "'three'") for i in ids2}
+        m1 = {i: ("src/a.py", "a + b", "a - b") for i in self.IDS}
+        self.repo({TABLE: table(m1, {i: ("tests.test_a",) for i in m1}, "GUARD = ()\n"),
+                   other: table(m2, {i: ("tests.test_b",) for i in m2}, "GUARD = ()\n")})
+        code, out, err = self.call(self.argv("plan", mode="pr", pr=3))
+        got = plan_lines(out)
+        want = expected_sample(self.IDS, "3:%s\0%s" % (self.head, TABLE), 25) + expected_sample(ids2, "3:%s\0%s" % (self.head, other), 25)
+        self.assertEqual(sorted(i for i, t in got.items() if t == "RUN sampled"), sorted(want))
+        self.assertEqual(len(want), 3 + 2)
+        self.assertEqual([ln.split()[0] for ln in out.splitlines() if ln.startswith("  ")],
+                         [other] * 8 + [TABLE] * 12)  # the (table, id) order: CI8.py sorts before CI9.py
+
+    def test_mode_pr_proven_ids_are_listed_and_never_run_but_count_in_the_sample(self):  # row 8, 16
+        self.twelve(guard="()")
+        want = expected_sample(self.IDS, "7:%s\0%s" % (self.head, TABLE), 25)  # three ids
+        proven = {want[0], next(i for i in self.IDS if i not in want)}
+        with self.stale(proven):
+            code, out, err = self.call(self.argv("plan", mode="pr"))
+        got = plan_lines(out)
+        self.assertEqual(sorted(i for i, t in got.items() if t == "RUN sampled"), sorted(set(want) - proven))
+        for ident in proven:
+            self.assertEqual(got[ident], PROVEN_AT)
+        self.assertEqual(sum(t == "NOT_SAMPLED" for t in got.values()), 12 - len(set(want) | proven))
+        self.assertIn("ci_mutants: plan mode pr seed 7:%s sample 25 %%: %d to run, 2 proven, %d not sampled, 1 parts"
+                      % (self.head, 3 - len(set(want) & proven), 12 - len(set(want) | proven)), out.splitlines())
+
+    def test_mode_pr_a_stale_guard_id_runs_when_its_condition_changed_whatever_the_sample(self):  # row 8
+        self.repo({TABLE: table({"g1": ("src/a.py", "a + b", "a - b"), "g2": ("src/b.py", "'two'", "'three'")},
+                                {"g1": ("tests.test_a",), "g2": ("tests.test_b",)}, "GUARD = ('g1', 'g2')\n")},
+                  head_extra={"src/a.py": BASE_FILES["src/a.py"].replace("a + b", "a + b + 0")})
+        with mock.patch.object(ci_mutants, "sample", lambda ids, seed, percent: ["g2"]):
+            code, out, err = self.call(self.argv("plan", mode="pr"))
+        # g1's old text "a + b" still occurs once in src/a.py and its line is touched; g2 is sampled only
+        self.assertEqual(plan_lines(out), {"g1": "RUN guard changed", "g2": "RUN sampled"})
+
+    def test_mode_full_runs_a_changed_table_whatever_the_proofs_and_the_other_tables_stale_ids(self):  # row 9
+        other = ".strict-delivery/mutants/CI1.py"
+        o = table({"o1": ("src/b.py", "'one'", "'uno'"), "o2": ("src/b.py", "'two'", "'zwei'")},
+                  {"o1": ("tests.test_b",), "o2": ("tests.test_b",)})
+        self.repo({}, base_extra={other: o})
+        git(self.root, "checkout", "-q", "-b", "mod")
+        self.put(TABLE, SIMPLE)
+        head = commit_all(self.root, "add")
+        code, out, err = self.call(self.argv("plan", head=head))
+        self.assertEqual(plan_lines(out), {"i1": "RUN table changed", "i2": "RUN table changed", "o1": "RUN stale (no proof)",
+                                            "o2": "RUN stale (no proof)"})
+        self.assertIn("4 to run, 0 proven, 0 not sampled, 1 parts", out)
+        with self.stale({"i1", "o1"}):
+            code, out, err = self.call(self.argv("plan", head=head))
+        self.assertEqual(plan_lines(out), {"i1": "RUN table changed", "i2": "RUN table changed", "o1": PROVEN_AT,
+                                            "o2": "RUN stale (no proof)"})
+        self.assertIn("3 to run, 1 proven, 0 not sampled, 1 parts", out)
+
+    def test_mode_push_runs_every_stale_id_with_no_sample(self):  # row 10
+        self.twelve(base_table=True)
+        self.ipp = 8
+        code, out, err = self.call(self.argv("plan", mode="push"))
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertEqual(plan_lines(out), {i: "RUN stale (no proof)" for i in self.IDS})
+        self.assertIn("ci_mutants: plan mode push sample 25 %: 12 to run, 0 proven, 0 not sampled, 2 parts", out.splitlines())
+        self.assertNotIn("seed", out)
+        self.assertEqual(self.status(), "")
+        with self.stale({"i01", "i02", "i12"}):
+            code, out, err = self.call(self.argv("plan", mode="push"))
+        got = plan_lines(out)
+        self.assertEqual(sorted(i for i, t in got.items() if t == PROVEN_AT), ["i01", "i02", "i12"])
+        self.assertEqual(sum(t == "RUN stale (no proof)" for t in got.values()), 9)
+        self.assertIn("9 to run, 3 proven, 0 not sampled, 2 parts", out)
+
+    def test_a_push_run_needs_no_base_and_runs_the_ids(self):  # row 10
+        self.repo()
+        self.ipp = 8
+        fake = Fake(self.root)
+        code, out, err = self.call(self.argv(mode="push"), execute=fake)
+        self.assertEqual((code, sorted(verdicts(out))), (0, ["i1", "i2"]), out)
+
+    def test_run_runs_only_the_ids_the_plan_names(self):  # row 8
+        self.twelve(guard="()")
+        want = expected_sample(self.IDS, "7:%s\0%s" % (self.head, TABLE), 25)
+        fake = Fake(self.root)
+        code, out, err = self.call(self.argv(mode="pr"), execute=fake)
+        self.assertEqual((code, sorted(verdicts(out))), (0, want), out)
+        self.assertEqual(self.status(), "")
+
+
+class PartsTest(Fx):  # rows 11, 12, 13
+    ipp = 8
+
+    def ids(self, n):
+        m = {"m%03d" % k: ("src/a.py", "a + b", "a - b") for k in range(n)}
+        self.repo({TABLE: table(m, {i: ("tests.test_a",) for i in m})})
+
+    def test_parts_and_matrix(self):  # row 11: the numbers written by hand from min(20, ceil(n / 8))
+        for n, parts, matrix in ((0, 0, "[0]"), (1, 1, "[1]"), (8, 1, "[1]"), (9, 2, "[1,2]"), (16, 2, "[1,2]"), (17, 3, "[1,2,3]"),
+                                 (160, 20, "[%s]" % ",".join(str(k) for k in range(1, 21))),
+                                 (161, 20, "[%s]" % ",".join(str(k) for k in range(1, 21)))):
+            with self.subTest(n):
+                self.ids(n) if n else self.repo({TABLE: table({}, {})})
+                path = os.path.join(self.tmp, "gh_%d" % n)
+                code, out, err = self.call(self.argv("plan"), env={"GITHUB_OUTPUT": path})
+                self.assertEqual((code, err), (0, ""), out)
+                self.assertIn("ci_mutants: plan mode full sample 25 %%: %d to run, 0 proven, 0 not sampled, %d parts" % (n, parts),
+                              out.splitlines())
+                with open(path, encoding="utf-8") as fh:
+                    self.assertEqual(fh.read(), "parts=%d\nmatrix=%s\n" % (parts, matrix))
+                self.assertEqual(len(plan_lines(out)), n)
+
+    def test_the_real_constants_cut_a_run_into_blocks(self):  # row 11
+        self.ids(161)
+        sizes = []
+        for k in range(1, 21):
+            code, out, err = self.call(self.argv(part=k, parts=20), execute=Fake(self.root))
+            self.assertEqual(code, 0, out)
+            sizes.append(len(verdicts(out)))
+        self.assertEqual(sum(sizes), 161)
+        self.assertEqual(sizes, [9] + [8] * 19)  # 161 = 20 blocks, the larger first
+
+    def test_run_with_parts_that_differ_from_the_plan_runs_nothing(self):  # row 12
+        self.ids(9)  # two parts
+        for parts in (1, 3, 20):
+            with self.subTest(parts):
+                fake = Fake(self.root)
+                path = os.path.join(self.tmp, "gh_run_%d" % parts)
+                code, out, err = self.call(self.argv(parts=parts), execute=fake, env={"GITHUB_OUTPUT": path})
+                self.assertEqual((code, fake.calls), (1, []), out)
+                self.assertEqual(out.strip(), "ERROR plan: --parts %d but the plan has 2 parts" % parts)
+                self.assertFalse(os.path.exists(path))
+                self.assertEqual(self.status(), "")
+        fake = Fake(self.root)
+        code, out, err = self.call(self.argv(parts=2), execute=fake)
+        self.assertEqual(code, 0, out)
+
+    def test_run_writes_lines_under_its_part_key(self):  # row 13
+        self.ids(9)
+        for k in (1, 2):
+            path = os.path.join(self.tmp, "gh_lines_%d" % k)
+            code, out, err = self.call(self.argv(parts=2, part=k), execute=Fake(self.root), env={"GITHUB_OUTPUT": path})
+            with open(path, encoding="utf-8") as fh:
+                text = fh.read()
+            m = re.fullmatch(r"lines_%d<<(ci_mutants_[0-9a-f]{32})\n(.*)\n\1\n" % k, text, re.S)
+            self.assertIsNotNone(m, text)
+            self.assertEqual(len(m.group(2).splitlines()), 5 if k == 1 else 4)  # 9 ids: blocks of 5 and 4
+            self.assertEqual(sorted(verdicts(m.group(2))), sorted(verdicts(out)))
+
+    def test_the_part_count_of_summary_must_equal_the_plans(self):  # row 14
+        self.ids(9)
+        code, out, err = self.call(self.argv("summary", parts=3), env={"MUTANT_PLAN_RESULT": "success", "MUTANT_RESULT": "success"})
+        self.assertEqual(code, 1, out)
+        self.assertIn("FAIL plan: --parts 3 but the plan has 2 parts", out)
+
+
+class RetiredSplitTest(unittest.TestCase):
+    def test_the_split_command_and_its_helpers_are_gone(self):  # row 1: the function stays (run cuts its block with it)
+        self.assertTrue(callable(ci_mutants.split))
+        self.assertFalse(hasattr(ci_mutants, "_command_split"))
+        self.assertNotIn("split", ci_mutants.OPTIONS)
+        self.assertEqual(sorted(ci_mutants.OPTIONS), ["plan", "run", "summary"])
 
 
 # ---- E0-E4: the interface of tests/ci_mutants.py (stream-common :63 exact types; Q-CI5-1 (A) interface names) ----------
@@ -2527,14 +3241,17 @@ class FsPath:
         return self.text
 
 
-# The names tests/ci_mutants.py leaves without a leading underscore: the four called from outside (E1-E4; the module's
-# upper-case constants are not functions or classes), written by hand from the table row E0.
-PUBLIC_NAMES = {"main", "split", "open_target", "count_problem"}
-# The other 33 module-level functions and classes, written by hand from the finding F-20261126-qm9a: each is private.
+# The names tests/ci_mutants.py leaves without a leading underscore: the five called from outside (E1-E4 and Task CImut T2's
+# sample; the module's upper-case constants are not functions or classes), written by hand from the table row E0.
+PUBLIC_NAMES = {"main", "split", "sample", "open_target", "count_problem"}
+# The other module-level functions and classes, written by hand from the finding F-20261126-qm9a: each is private. Task CImut
+# T2 (edited on purpose): command_split is gone; to_int parts_number merge_base table_paths stale proven guard_changed Plan
+# make_plan command_plan are new (42 in all).
 INTERNAL_NAMES = ("Refused Stop show clean number parse git tracked_files tree_problem check_head changed_tables ident_text "
                   "regular_problem Row literal_assignments read_literals load_table gather run_unittest Result run_pair "
-                  "protected_reason path_problem Unsafe restore one_row run_rows write_output say refusals command_split "
-                  "command_run command_summary").split()
+                  "protected_reason path_problem Unsafe restore one_row run_rows write_output say refusals command_run "
+                  "command_summary to_int parts_number merge_base table_paths stale proven guard_changed Plan make_plan "
+                  "command_plan").split()
 # Private functions added after the rename by the final-review fixes (F-20261126-5nhg: the import closure of the oracle).
 ADDED_PRIVATE = {"_import_closure", "_" + "parse_module"}  # (the second, F-20261126-7bbd, is built: PRIVATE_USES_HERE stays as it was)
 PRIVATE_NAMES = {"_" + name for name in INTERNAL_NAMES} | ADDED_PRIVATE
@@ -2543,6 +3260,10 @@ PRIVATE_NAMES = {"_" + name for name in INTERNAL_NAMES} | ADDED_PRIVATE
 PRIVATE_USES_HERE = {"_Refused": "the named error of split, open_target and count_problem: a test pins the class, not a "
                                  "TypeError or ValueError raised by something else",
                      "_import_closure": "named as a string in ADDED_PRIVATE, the hand-written expected set of E0 (not called)",
+                     "_tracked_files": "T17: the derived target list reads every table with the runner's own parser",
+                     "_table_paths": "T17: the same (the table files of the head)",
+                     "_load_table": "T17: the same (the rows of one table, each with its target path)",
+                     "_stale": "Task CImut T2: the seam of the proof records (T3 fills it); a test replaces it to model a PROVEN id",
                      "_regular_problem":"F5: a test pins the text of this function's docstring (the link-count clause); a "
                                          "docstring cannot be read through a public name"}
 
@@ -2573,12 +3294,12 @@ class InterfaceNamesTest(unittest.TestCase):  # E0
         names = [n.name for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))]
         return ({n for n in names if not n.startswith("_")}, {n for n in names if n.startswith("_")}, names)
 
-    def test_only_the_four_called_names_are_public(self):  # E0
+    def test_only_the_five_called_names_are_public(self):  # E0
         public, private, names = self.module_names()
         self.assertEqual(public, PUBLIC_NAMES)
         self.assertEqual(len(names), len(set(names)))  # no name defined twice
-        self.assertEqual(len(INTERNAL_NAMES), 33)
-        self.assertEqual(len(PRIVATE_NAMES), 35)
+        self.assertEqual(len(INTERNAL_NAMES), 42)
+        self.assertEqual(len(PRIVATE_NAMES), 44)
 
     def test_the_generated_private_list_equals_the_expected_set(self):  # E0
         self.assertEqual(self.module_names()[1], PRIVATE_NAMES)
@@ -2702,7 +3423,7 @@ class MainTypesTest(Fx):  # E1
         self.passed_the_guards("an exact dict of str", env={"A": "b", "MUTANT_RESULT_1": "success"})
         self.passed_the_guards("os.environ itself", env=os.environ)
         self.passed_the_guards("a copy of os.environ is an exact dict", env=dict(os.environ))
-        code, out, err, fake = self.attempt(self.argv("split"), env=os.environ)  # the real call path, nothing is written
+        code, out, err, fake = self.attempt(self.argv("plan"), env=os.environ)  # the real call path, nothing is written
         self.assertEqual((code, err), (0, ""), out)
         bad = (("dict subclass", DictSub()), ("dict subclass with items", DictSub(A="b")),
                ("a Mapping that is no dict", collections.UserDict()),
@@ -2713,9 +3434,9 @@ class MainTypesTest(Fx):  # E1
         for label, env in bad:
             with self.subTest(label):
                 self.refused(label, "env must be", env=env)
-        for label, env in bad:  # the same on the split command: the refusal does not depend on the command
-            with self.subTest("split " + label):
-                self.refused("split " + label, "env must be", argv=self.argv("split"), env=env)
+        for label, env in bad:  # the same on the plan command: the refusal does not depend on the command
+            with self.subTest("plan " + label):
+                self.refused("plan " + label, "env must be", argv=self.argv("plan"), env=env)
 
     def test_the_type_guards_run_before_the_arguments_are_read(self):  # E1: a bad command and a bad env: the type is named
         self.repo()
