@@ -984,7 +984,9 @@ class CommandLineTest(unittest.TestCase):
 
     def test_workers_refusal_on_the_real_command_line(self):  # rows 3, 0b
         for text in ("9", "0", "٣", "\U0001FAE8", "9" * 4301):
-            p = self.cli("--shards", "5", "--index", "1", "--workers", text)
+            # 100000 shards is refused later (more shards than the real modules): a broken --workers check then fails the message
+            # below at once, and never starts a shard of the real suite
+            p = self.cli("--shards", "100000", "--index", "1", "--workers", text)
             self.assertEqual((p.returncode, p.stdout), (2, ""), text)
             self.assertTrue(p.stderr.startswith("ci_shards: refused: --workers needs a whole number from 1 to 8"), p.stderr)
 
