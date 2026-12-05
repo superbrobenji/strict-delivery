@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261205-ntxv
+status: open
+source: CImut T1 task review (CImut-T1-review.md) M2
+severity: MEDIUM
+class: "id grammar not checked: load_proofs entry ids (:303), _read_table M/KILL keys (:612), record kept ids (:666-670); writer emits unescaped ids (:619, :676)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: CImut-T1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 18c73010d3eb569832ec0035ce5e0f65b2a26fef
+    by: stream-ci-CImut-controller
+review_round: 1
+caused_by_change: true
+dimension: id grammar

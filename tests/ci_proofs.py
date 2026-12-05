@@ -13,14 +13,34 @@ under PROOF_DIR (``.strict-delivery/mutant-proofs``), written only by ``record``
 in a module of the id's KILL tuple (an empty tuple: the killing tests are unknown, so the whole KILL modules run). An id that
 is not in the table is a stale proof and an error. Errors are finished lines ``ERROR proof <path>[ id <id>]: <reason>``.
 
-An id is PROVEN at a head (``stale_reason`` is ""), else STALE with a one-line reason, when its proof's fingerprint is the
-row's current one, the proof sha is an ancestor of (or is) the head, and none of its dependencies changed between the two
-(``git diff --name-only --no-renames <sha> <head> -- <dependencies>`` prints nothing): the target path; every repository
-module the target imports, transitively (``import x``, ``from x import y``, relative forms, ``import_module("lit")`` and
-``__import__("lit")``; a name that is no tracked repository file, such as a standard module, is not followed); the file of
-every KILL module and every ``tests`` module those import; every path under ``tests/fixtures``, ``tests/__init__.py``,
-``tests/ci_mutants.py`` and ``tests/ci_proofs.py``. A dynamic import with a name that is no literal, or a module that cannot be
-read or parsed, makes the id STALE (dependency unknown). The files are read from the work tree (the head is checked out).
+An id is PROVEN at a head (``stale_reason`` is ""), else STALE with a one-line reason, when all of these hold, checked in this
+order (the first that fails is the reason): a proof exists; its fingerprint is the row's current one; its sha is a commit and an
+ancestor of (or is) the head; the dependencies are known (below); ``git rev-parse HEAD`` is the head (the head is checked out:
+the files are read from the work tree); the tree is clean (``git status --porcelain --untracked-files=all`` is empty); and
+none of the dependencies changed between the sha and the head (``git diff --name-only --no-renames <sha> <head>`` names none
+of them). The dependencies are: the target path; every repository module the target imports, transitively (``import x``,
+``from x import y``, relative forms, ``import_module("lit")``, ``__import__("lit")`` and the literal ``fromlist`` of
+``__import__``; a name that is no tracked repository file, such as a standard module, is not followed, but a file that name
+could be is listed, so a deleted or newly shadowing file shows in the diff); the packages' ``__init__.py`` files above each
+of them; the file of every KILL module and every ``tests`` module those import; every path under ``tests/fixtures``,
+``tests/__init__.py``, ``tests/ci_mutants.py`` and ``tests/ci_proofs.py``.
+
+Dynamic imports (owner ruling 1 of batch CImut, 2026-12-05): any use of ``import_module``, ``__import__`` or ``importlib``
+other than a call with a literal module name that the closure follows (an alias, ``import importlib as il``, a variable or
+``getattr`` holding it, a name that is no literal, a relative or keyword name, a ``fromlist`` or level that is no literal, a
+string equal to one of the three names, ``importlib.util`` and the rest of the module) makes every tracked ``.py`` file of
+the repository a dependency; a name that is no literal but starts with a literal ``pkg.`` (``"tests." + x``, an f-string,
+``"pkg.%s" % x``) makes every tracked ``.py`` file under ``pkg/`` a dependency instead (each followed as a module). A star
+form loads the submodules a package's ``__all__`` names, so ``from pkg import *`` (absolute or relative: ``from . import *``,
+``from .sub import *``) and ``__import__("pkg", fromlist=[..., "*"])`` (any literal list or tuple holding ``"*"``) make every
+tracked ``.py`` file under the directory of that package a dependency (the set of a literal ``pkg.`` prefix; a name that is no
+ASCII identifier path makes every file one). The ids are then PROVEN only when none of those files changed: a change to a file that is no ``.py`` file does not make them STALE.
+A table or a proof file under ``.strict-delivery`` is data, not code: it is no ``.py`` file of that set. A module that cannot
+be read or parsed (also under such a prefix) makes the id STALE (dependency unknown).
+
+To drop a stale proof a person deletes its line from the proof file (or the file): a deleted line only means no proof, so the
+id is STALE ("no proof recorded") and runs again; ``record`` refuses a proof file that names an id which is not in the table.
+An id outside the id grammar (``[A-Za-z0-9][A-Za-z0-9._-]{0,63}``) in a proof file, a table (M or KILL) or a log line is refused.
 
 ``record`` reads the PROOF lines ``PROOF <table file name> <id> <sha> <fingerprint> <tests>`` (tests ``-`` or comma-joined;
 an optional GitHub timestamp ``YYYY-MM-DDTHH:MM:SS[.fraction]Z `` before ``PROOF`` is stripped; any other line is ignored; a
@@ -29,8 +49,9 @@ the other ids' proofs. Before anything is written: --head is a commit and an anc
 names the head, a tracked table of this tree, an id of it, the row's current fingerprint and tests of its KILL modules, one
 line per id (identical repeats are one), at least one line, no existing proof file of a touched table has an error, the log
 is no proof file. Every file is opened below its parent directories one component at a time with O_NOFOLLOW (nothing is
-followed, nothing blocks), must be a regular file with one hard link, and a new one is created with O_CREAT|O_EXCL; the proof
-directory is made when absent. The output is byte-exact: a header comment, ``PROOF = {``, one ``    "<id>": (...),`` line per
+followed, nothing blocks) and must be a regular file with one hard link; a proof file is written to a temporary file of the
+proof directory (``.<name>.<pid>.tmp``, O_CREAT|O_EXCL|O_NOFOLLOW) and renamed over the target, so an interruption never
+leaves a truncated proof; the proof directory is made when absent. The output is byte-exact: a header comment, ``PROOF = {``, one ``    "<id>": (...),`` line per
 id in sorted order, ``}``.
 
 Exit 0: written. Exit 1: refused input (``ERROR <where>: <reason>``; nothing written by a refusal before the write phase).
@@ -56,12 +77,17 @@ FIXED_DEPS = ("tests/fixtures", "tests/__init__.py", "tests/ci_mutants.py", "tes
 
 SHA = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 FP = re.compile(r"[0-9a-f]{16}")
-ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
+ID_RULE = "[A-Za-z0-9][A-Za-z0-9._-]{0,63}"
+ID = re.compile(ID_RULE)
+PACKAGE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*\.")
+PART = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 TABLE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\.py")
 MODULE = re.compile(r"tests\.test[A-Za-z0-9_]*")
 TEST_ID = re.compile(r"(tests\.test[A-Za-z0-9_]*)\.([A-Za-z_][A-Za-z0-9_]*)\.([A-Za-z_][A-Za-z0-9_]*)")
 PATH_CHARS = re.compile(r"[A-Za-z0-9_./+@=,-]+")
 STAMP = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z ")
+SEPARATOR, UNDERLINE = "=" * 70, "-" * 70
+DYNAMIC = ("import_module", "__import__", "importlib")
 FAILURE = re.compile(r"(FAIL|ERROR): ([A-Za-z_][A-Za-z0-9_]*) \(([A-Za-z0-9_.]+)\)( [\[(].*)?")
 USAGE = "usage: python -m tests.ci_proofs record --head SHA --log FILE"
 DIRECTORY = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
@@ -118,20 +144,23 @@ def fingerprint(path, old, new, modules):
 
 
 def _between(stage):
-    """The seam of the tests: called with ``log`` before the log is opened and ``write`` before a proof file is written."""
+    """The seam of the tests: called with ``log`` before the log is opened, ``write`` before a proof file is written and
+    ``rename`` after its temporary file is written, before it is renamed over the target."""
 
 
 # ---- killing tests ------------------------------------------------------------------------------------------------------
 def killing_tests(text):
     """The sorted unique test ids ``tests.test<x>.<Class>.<method>`` named by the failure headers of one unittest run's
-    output: a ``FAIL:`` or ``ERROR:`` line directly after a line of exactly 70 ``=`` (``FAIL: m (tests.test_x.C)`` before
-    Python 3.11, ``FAIL: m (tests.test_x.C.m)`` from 3.11, each with an optional subTest suffix ``(k=1)`` or ``[msg]``).
-    Other lines are ignored. None when there is no header or one cannot be placed in that grammar (setUpClass, an import
+    output: a ``FAIL:`` or ``ERROR:`` line directly after a line of exactly 70 ``=`` and followed by a line of exactly 70
+    ``-`` (``FAIL: m (tests.test_x.C)`` before Python 3.11, ``FAIL: m (tests.test_x.C.m)`` from 3.11, each with an optional
+    subTest suffix ``(k=1)`` or ``[msg]``; unittest puts the test's docstring line, if any, between the two, so the line
+    of dashes is the next line or the one after). A test that prints its own separator and header, without the dashed line
+    after it, is not a header. Other lines are ignored. None when there is no header or one cannot be placed in that grammar (setUpClass, an import
     error, a module-level error, a doctest, a nested class). ``text`` is an exact str."""
     _exact("text", text, str)
     lines, found = text.split("\n"), set()
     for i in range(1, len(lines)):
-        if lines[i - 1] == "=" * 70 and lines[i].startswith(("FAIL: ", "ERROR: ")):
+        if lines[i - 1] == SEPARATOR and lines[i].startswith(("FAIL: ", "ERROR: ")) and UNDERLINE in lines[i + 1:i + 3]:
             ident = _test_id(lines[i])
             if ident is None:
                 return None
@@ -222,33 +251,49 @@ def _read_file(start, parts, limit):
 
 
 def _write_file(root, rel, data):
-    """Write ``data`` to the file ``rel`` below ``root``: a new file is created (O_EXCL), an existing one must be a regular
-    file with one hard link and is truncated only then; the proof directory is made when absent. _Unsafe otherwise."""
+    """Replace the file ``rel`` below ``root`` by ``data`` so that no reader and no interruption sees a partial file: the
+    data goes to a temporary file of the same directory (created with O_EXCL, never followed; a leftover of that name is a
+    refusal) that is renamed over the target. An existing target must be a regular file with one hard link; the proof
+    directory is made when absent. _Unsafe otherwise; the temporary file is removed on any failure."""
     _between("write")
     parts = rel.split("/")
     dfd = _open_dir(root, parts[:-1], True)
     if dfd is None:
         raise _Unsafe("a parent directory is absent")
+    tmp = ".%s.%d.tmp" % (parts[-1], os.getpid())
     try:
         try:
             fd = os.open(parts[-1], os.O_WRONLY | FILE_FLAGS, dir_fd=dfd)
-            fresh = False
+            _checked(fd)
+            os.close(fd)
         except FileNotFoundError:
-            fd = os.open(parts[-1], os.O_WRONLY | os.O_CREAT | os.O_EXCL | FILE_FLAGS, 0o644, dir_fd=dfd)
-            fresh = True
-    except OSError as err:
-        raise _Unsafe("cannot be opened for writing (%s)" % _why(err))
+            pass
+        except OSError as err:
+            raise _Unsafe("cannot be opened for writing (%s)" % _why(err))
+        try:
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | FILE_FLAGS, 0o644, dir_fd=dfd)
+        except OSError as err:
+            raise _Unsafe("cannot create its temporary file (%s)" % _why(err))
+        try:
+            with os.fdopen(fd, "wb") as fh:
+                try:
+                    fh.write(data)
+                    fh.flush()
+                except OSError as err:
+                    raise _Unsafe("cannot be written (%s)" % _why(err))
+            _between("rename")
+            try:
+                os.rename(tmp, parts[-1], src_dir_fd=dfd, dst_dir_fd=dfd)
+            except OSError as err:
+                raise _Unsafe("cannot be replaced (%s)" % _why(err))
+        except BaseException:
+            try:
+                os.unlink(tmp, dir_fd=dfd)
+            except OSError:
+                pass
+            raise
     finally:
         os.close(dfd)
-    _checked(fd)
-    with os.fdopen(fd, "wb") as fh:
-        if not fresh:
-            os.ftruncate(fd, 0)
-        try:
-            fh.write(data)
-            fh.flush()
-        except OSError as err:
-            raise _Unsafe("cannot be written (%s)" % _why(err))
 
 
 # ---- reading proofs -----------------------------------------------------------------------------------------------------
@@ -302,6 +347,8 @@ def _tests_problem(tests, modules):
 def _entry_problem(ident, entry, kill, rel):
     if ident not in kill:
         return "not in the table (a stale proof: delete its line from %s, or the whole file)" % rel
+    if ID.fullmatch(ident) is None:
+        return "the id is outside the id grammar (%s)" % ID_RULE
     if not (type(entry) is tuple and len(entry) == 3 and type(entry[0]) is str and type(entry[1]) is str
             and type(entry[2]) is tuple):
         return "entry must be a 3-tuple (sha, fingerprint, tests tuple)"
@@ -360,6 +407,22 @@ def _git(root, *args):
     return p.returncode, p.stdout
 
 
+def _code(path):
+    """Whether ``path`` is a Python file of the code (a table or a proof file under .strict-delivery is data)."""
+    return path.endswith(".py") and not path.startswith((TABLE_DIR + "/", PROOF_DIR + "/"))
+
+
+def _tree_problem(root):
+    """Why the tree of ``root`` is not clean ('' when it is): git's porcelain status, untracked files included."""
+    code, out = _git(root, "status", "--porcelain", "--untracked-files=all")
+    if code != 0:
+        return "git status failed"
+    if not out.strip():
+        return ""
+    return "the tree is not clean (%d entries, first: %s)" % (
+        len(out.strip().splitlines()), _clean(out.decode("utf-8", "replace").strip().splitlines()[0], 80))
+
+
 def _tracked(root):
     """The set of tracked paths (``git ls-files``); _Unsafe when git fails."""
     code, out = _git(root, "ls-files", "-z")
@@ -392,33 +455,108 @@ def orphans(root, table_rels):
 
 
 # ---- staleness ----------------------------------------------------------------------------------------------------------
+def _prefix(node):
+    """The literal text a str expression starts with (``"a." + x``, ``f"a.{x}"``, ``"a.%s" % x``), or None."""
+    if isinstance(node, ast.Constant) and type(node.value) is str:
+        return node.value
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        return _prefix(node.left)
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Mod):
+        text = _prefix(node.left) if isinstance(node.left, ast.Constant) else None
+        return None if text is None else text.split("%")[0]
+    if isinstance(node, ast.JoinedStr) and node.values:
+        return _prefix(node.values[0]) if isinstance(node.values[0], ast.Constant) else None
+    return None
+
+
+def _spread(name):
+    """The path prefix of the repository files a dynamic import by the name expression ``name`` may load: ``pkg/`` for a
+    literal ``"pkg."`` prefix, "" (every file) for any other expression."""
+    text = None if name is None else _prefix(name)
+    return text.replace(".", "/") if text is not None and PACKAGE.fullmatch(text) else ""
+
+
+def _directory(parts):
+    """The path prefix ``a/b/`` of every file under the package ``a.b`` (the module name split at its dots), "" (every file)
+    when a part is no ASCII identifier (the directory cannot be read from it) or there is none."""
+    return "/".join(parts) + "/" if parts and all(PART.fullmatch(p) for p in parts) else ""
+
+
+def _literal_list(node):
+    """The list of str of a literal list or tuple of str, else None."""
+    if isinstance(node, (ast.List, ast.Tuple)) and all(isinstance(e, ast.Constant) and type(e.value) is str for e in node.elts):
+        return [e.value for e in node.elts]
+    return None
+
+
+def _dynamic_call(node, names, wide):
+    """Read one call of ``import_module`` or ``__import__``: a literal module name (and the literal ``fromlist`` and level 0
+    of ``__import__``) is followed, any other form makes ``wide`` a prefix of the files it may load."""
+    arg = node.args[0] if node.args else None
+    if not (isinstance(arg, ast.Constant) and type(arg.value) is str and not arg.value.startswith(".")):
+        wide.add(_spread(arg))
+        return
+    names.append(arg.value)
+    if (getattr(node.func, "attr", None) or getattr(node.func, "id", None)) != "__import__":
+        return
+    keywords = {k.arg: k.value for k in node.keywords}
+    if None in keywords or any(isinstance(a, ast.Starred) for a in node.args):
+        wide.add("")
+        return
+    fromlist = node.args[3] if len(node.args) > 3 else keywords.get("fromlist")
+    level = node.args[4] if len(node.args) > 4 else keywords.get("level")
+    items = [] if fromlist is None or (isinstance(fromlist, ast.Constant) and fromlist.value is None) else _literal_list(fromlist)
+    if items is None or not (level is None or (isinstance(level, ast.Constant) and level.value == 0 and type(level.value) is int)):
+        wide.add("")
+        return
+    names.extend("%s.%s" % (arg.value, item) for item in items if item not in ("", "*"))
+    if "*" in items:  # the submodules named by the package's __all__: every file under its directory
+        wide.add(_directory(arg.value.split(".")))
+
+
 def _imports(tree, rel):
-    """The dotted module names ``tree`` (the file ``rel``) may import; _Unsafe for an import by a name that is no literal."""
-    package, names = rel.split("/")[:-1], []
+    """(names, wide) of the file ``rel``: the dotted module names ``tree`` may import, and the path prefixes ("" every file,
+    ``pkg/`` the files under it) of the repository files a dynamic import may load by a name the closure cannot read: an
+    ``import_module``, ``__import__`` or ``importlib`` that is not a call with a literal name (an alias, a variable, a
+    ``getattr``, a name that is no literal, a string that is one of these names), see the module docstring."""
+    package, names, wide, handled = rel.split("/")[:-1], [], set(), set()
     for node in ast.walk(tree):
+        if id(node) in handled:
+            continue
         if isinstance(node, ast.Import):
             names.extend(a.name for a in node.names)
+            if any(a.asname and a.name.split(".")[0] == "importlib" for a in node.names):
+                wide.add("")
         elif isinstance(node, ast.ImportFrom):
             up = node.level - 1 if node.level else 0
+            from_importlib = (node.module or "").split(".")[0] == "importlib" and not node.level
+            if (from_importlib and any(a.name not in DYNAMIC[:2] for a in node.names)) or any(
+                    a.asname and a.name in DYNAMIC for a in node.names):
+                wide.add("")
             if up > len(package):
                 continue
             base = (package[:len(package) - up] if node.level else []) + (node.module.split(".") if node.module else [])
             names.extend([".".join(base)] + [".".join(base + [a.name]) for a in node.names if a.name != "*"])
-        elif isinstance(node, ast.Call) and (getattr(node.func, "attr", None) or getattr(node.func, "id", None)) in (
-                "import_module", "__import__"):
-            arg = node.args[0] if node.args else None
-            if not (isinstance(arg, ast.Constant) and type(arg.value) is str and not arg.value.startswith(".")):
-                raise _Unsafe("%s imports by a name that is not a literal" % rel)
-            names.append(arg.value)
-    return [n for n in names if n]
+            if any(a.name == "*" for a in node.names):  # from pkg import *: the submodules named by pkg.__all__
+                wide.add(_directory(base))
+        elif isinstance(node, ast.Call) and (getattr(node.func, "attr", None) or getattr(node.func, "id", None)) in DYNAMIC[:2]:
+            handled.add(id(node.func))
+            if isinstance(getattr(node.func, "value", None), ast.Name):
+                handled.add(id(node.func.value))
+            _dynamic_call(node, names, wide)
+        elif (isinstance(node, ast.Name) and node.id in DYNAMIC) or (isinstance(node, ast.Attribute) and node.attr in DYNAMIC) or (
+                isinstance(node, ast.Constant) and type(node.value) is str and node.value in DYNAMIC):
+            wide.add("")
+    return [n for n in names if n], wide
 
 
 def _closure(root, roots, tracked, only_tests):
-    """The paths that ``roots`` (tracked paths) depend on: themselves, their packages' ``__init__.py`` and, for a ``.py``
-    file, every module it imports, transitively (only under ``tests/`` when ``only_tests``). The files an import could
-    name are all listed, tracked or not: a dependency deleted later, or a repository file that comes to shadow a standard
-    module, then shows in the diff."""
-    seen, listed, todo = set(), set(), list(roots)
+    """(paths, wide): the paths that ``roots`` (tracked paths) depend on: themselves, their packages' ``__init__.py`` and,
+    for a ``.py`` file, every module it imports, transitively (only under ``tests/`` when ``only_tests``); ``wide`` the path
+    prefixes of ``_imports`` (the tracked ``.py`` files under a prefix other than "" are followed too). The files an import
+    could name are all listed, tracked or not: a dependency deleted later, or a repository file that comes to shadow a
+    standard module, then shows in the diff."""
+    seen, listed, wide, todo = set(), set(), set(), list(roots)
     while todo:
         rel = todo.pop()
         if rel in seen:
@@ -439,13 +577,17 @@ def _closure(root, roots, tracked, only_tests):
             raise _Unsafe("%s cannot be parsed" % rel)
         if tree is None:
             raise _Unsafe("%s cannot be read" % rel)
-        for name in _imports(tree, rel):
+        names, spread = _imports(tree, rel)
+        for prefix in sorted(spread - wide):
+            todo.extend(f for f in sorted(tracked) if prefix and f.startswith(prefix) and _code(f))
+        wide |= spread
+        for name in names:
             base = name.replace(".", "/")
             for f in (base + ".py", base + "/__init__.py"):
                 if not only_tests or f.startswith("tests/"):
                     listed.add(f)
                     todo.extend([f] if f in tracked else [])
-    return seen | listed
+    return seen | listed, wide
 
 
 def stale_reason(root, head, path, modules, proof, current_fingerprint):
@@ -487,16 +629,27 @@ def stale_reason(root, head, path, modules, proof, current_fingerprint):
         return "git failed (merge-base, exit %d)" % code
     try:
         tracked = _tracked(root)
-        deps = _closure(root, [path], tracked, False) | _closure(
-            root, [m.replace(".", "/") + ".py" for m in modules], tracked, True)
+        deps, wide = _closure(root, [path], tracked, False)
+        more, spread = _closure(root, [m.replace(".", "/") + ".py" for m in modules], tracked, True)
     except _Unsafe as unsafe:
         return "dependency unknown: %s" % _clean(str(unsafe), 160)
-    code, out = _git(root, "--literal-pathspecs", "diff", "--name-only", "--no-renames", "--no-ext-diff", "-z", sha, head, "--",
-                     *(sorted(deps) + list(FIXED_DEPS)))
+    deps, wide = deps | more, wide | spread
+    code, out = _git(root, "rev-parse", "HEAD")
+    if code != 0:
+        return "git failed (rev-parse HEAD, exit %d)" % code
+    if out.decode("ascii", "replace").strip() != head:
+        return "the head %s is not checked out (HEAD is %s)" % (head[:12], _clean(out.decode("ascii", "replace").strip()[:12], 12))
+    problem = _tree_problem(root)
+    if problem:
+        return problem
+    pathspec = ["--"] + ([] if "" in wide else sorted(deps) + list(FIXED_DEPS) + sorted(wide))  # "--": a file may be named like a revision
+    code, out = _git(root, "--literal-pathspecs", "diff", "--name-only", "--no-renames", "--no-ext-diff", "-z", sha, head, *pathspec)
     if code != 0:
         return "git failed (diff, exit %d)" % code
-    names = [n for n in out.split(b"\0") if n]
-    return "%s changed since the proof at %s" % (_clean(os.fsdecode(names[0]), 120), sha[:12]) if names else ""
+    names = [os.fsdecode(n) for n in out.split(b"\0") if n]
+    names = [n for n in names if n in deps or any(n == f or n.startswith(f + "/") for f in FIXED_DEPS)
+             or (_code(n) and any(n.startswith(w) for w in wide))]
+    return "%s changed since the proof at %s" % (_clean(names[0], 120), sha[:12]) if names else ""
 
 
 def proof_line(table_name, ident, sha, fp, tests):
@@ -607,6 +760,9 @@ def _read_table(root, rel):
             values[name], problem = _literal(nodes[name], name)
         if problem is None and type(values[name]) is not dict:
             problem = "%s must be a dict" % name
+        bad = [k for k in values[name] if type(k) is not str or ID.fullmatch(k) is None] if problem is None else []
+        if bad:
+            problem = "%s id %s is outside the id grammar (%s)" % (name, _clean(bad[0] if type(bad[0]) is str else repr(bad[0]), 80), ID_RULE)
     if problem is not None:
         raise _Unsafe(problem)
     return values["M"], values["KILL"]
@@ -626,10 +782,9 @@ def _record(root, head, log):
         raise _Stop(["ERROR head: --head %s is not a commit of this repository" % head])
     if _git(root, "merge-base", "--is-ancestor", head, "HEAD")[0] != 0:
         raise _Stop(["ERROR head: --head %s is not an ancestor of HEAD" % head])
-    code, out = _git(root, "status", "--porcelain", "--untracked-files=all")
-    if code != 0 or out.strip():
-        raise _Stop(["ERROR tree: git status failed" if code else "ERROR tree: the tree is not clean (%d entries, first: %s)" % (
-            len(out.strip().splitlines()), _clean(out.decode("utf-8", "replace").strip().splitlines()[0], 80))])
+    problem = _tree_problem(root)
+    if problem:
+        raise _Stop(["ERROR tree: " + problem])
     found, errors = _parse_lines(_read_log(root, log), head)
     try:
         tracked = _tracked(root)
@@ -663,7 +818,7 @@ def _record(root, head, log):
     if not errors:
         for table, new in sorted(updates.items()):
             rel = "%s/%s" % (TABLE_DIR, table)
-            kill = {k: v for k, v in tables[rel][1].items() if type(k) is str and type(v) is tuple and all(type(x) is str for x in v)}
+            kill = {k: v for k, v in tables[rel][1].items() if type(v) is tuple and all(type(x) is str for x in v)}
             proofs, bad = load_proofs(root, rel, kill)
             errors.extend(bad)
             proofs.update(new)
