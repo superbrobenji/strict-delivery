@@ -47,7 +47,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.13"
-      - run: python -m tests.ci_shards --shards 5 --index ${{ matrix.shard }}
+      - run: python -m tests.ci_shards --shards 5 --index ${{ matrix.shard }} --workers 1
       # the gates run in the lightest shard, as in strict-delivery.yml
       - name: Index the generated files
         if: ${{ !cancelled() && matrix.shard == 3 }}

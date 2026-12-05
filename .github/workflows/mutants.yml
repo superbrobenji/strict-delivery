@@ -1,0 +1,182 @@
+name: strict-delivery-mutants
+
+# Task CImut T2 (v0.2 V2-65 cut 3 and V2-66): the planted bugs (mutants) of .strict-delivery/mutants/*.py run in their own
+# workflow, so a pull request that touches no table and no file a table targets never starts it. A pull request runs when it
+# changes a table, a proof file, the runner or this file, or a file a table mutates (the list after the first five lines is
+# every target path of every table, one per line, sorted; a test derives it from the tables and fails when it is stale). A push
+# to main is not filtered. The plan job decides the work (tests/ci_mutants.py plan) and the number of parts; the run job is a
+# matrix of that many parts; the summary job fails closed (a plan or run that did not succeed, a missing line).
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - '.strict-delivery/mutants/**'
+      - '.strict-delivery/mutant-proofs/**'
+      - 'tests/ci_mutants.py'
+      - 'tests/ci_proofs.py'
+      - '.github/workflows/mutants.yml'
+      - 'docs/strict-delivery/specs/2026-10-31-strict-delivery-framework-design.md'
+      - 'gates/gate_checkpoint.py'
+      - 'gates/gate_streams.py'
+      - 'gates/lib/claims.py'
+      - 'gates/lib/cleanup.py'
+      - 'gates/lib/context.py'
+      - 'gates/lib/drift.py'
+      - 'gates/lib/tipread.py'
+      - 'gates/tools/decisions_cli.py'
+      - 'playbook/review.md'
+      - 'playbook/sessions.md'
+      - 'skills/strict-delivery/prompts/controller.md'
+      - 'skills/strict-delivery/prompts/final_reviewer.md'
+      - 'skills/strict-delivery/prompts/implementer.md'
+      - 'skills/strict-delivery/prompts/stream_controller.md'
+      - 'skills/strict-delivery/prompts/task_reviewer.md'
+      - 'tests/ci_shards.py'
+      - 'tests/helpers.py'
+
+permissions:
+  contents: read
+
+# A newer push to a pull request cancels the older head's run; a push (keyed by its sha) is never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # The plan: which ids run (mode pr: the sample and the changed guard conditions; mode full, for a pull request labelled
+  # mutants-full (read from the event: it takes effect at the next push or reopen): the stream-end run, every id of every table,
+  # no proof read; mode push: every stale id) and into how many parts.
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      parts: ${{ steps.plan.outputs.parts }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.13"
+      - id: plan
+        env:
+          MODE: ${{ github.event_name == 'push' && 'push' || (contains(github.event.pull_request.labels.*.name, 'mutants-full') && 'full' || 'pr') }}
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -- --head "$HEAD_SHA" --mode "$MODE"
+          if [ "$MODE" != push ]; then set -- "$@" --base "origin/$BASE_REF"; fi
+          if [ "$MODE" = pr ]; then set -- "$@" --pr "$PR_NUMBER"; fi
+          python -m tests.ci_mutants plan "$@"
+
+  # The parts: one matrix leg per part of the plan; the job is skipped when the plan has nothing to run. Each leg writes its
+  # lines under its own output name, so the summary can read every part.
+  run:
+    needs: plan
+    if: needs.plan.outputs.parts != '0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    outputs:
+      lines_1: ${{ steps.run.outputs.lines_1 }}
+      lines_2: ${{ steps.run.outputs.lines_2 }}
+      lines_3: ${{ steps.run.outputs.lines_3 }}
+      lines_4: ${{ steps.run.outputs.lines_4 }}
+      lines_5: ${{ steps.run.outputs.lines_5 }}
+      lines_6: ${{ steps.run.outputs.lines_6 }}
+      lines_7: ${{ steps.run.outputs.lines_7 }}
+      lines_8: ${{ steps.run.outputs.lines_8 }}
+      lines_9: ${{ steps.run.outputs.lines_9 }}
+      lines_10: ${{ steps.run.outputs.lines_10 }}
+      lines_11: ${{ steps.run.outputs.lines_11 }}
+      lines_12: ${{ steps.run.outputs.lines_12 }}
+      lines_13: ${{ steps.run.outputs.lines_13 }}
+      lines_14: ${{ steps.run.outputs.lines_14 }}
+      lines_15: ${{ steps.run.outputs.lines_15 }}
+      lines_16: ${{ steps.run.outputs.lines_16 }}
+      lines_17: ${{ steps.run.outputs.lines_17 }}
+      lines_18: ${{ steps.run.outputs.lines_18 }}
+      lines_19: ${{ steps.run.outputs.lines_19 }}
+      lines_20: ${{ steps.run.outputs.lines_20 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      - id: py39
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.9"
+      - id: py313
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.13"
+      - id: run
+        env:
+          MODE: ${{ github.event_name == 'push' && 'push' || (contains(github.event.pull_request.labels.*.name, 'mutants-full') && 'full' || 'pr') }}
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PARTS: ${{ needs.plan.outputs.parts }}
+          PART: ${{ matrix.part }}
+          PY39: ${{ steps.py39.outputs.python-path }}
+          PY313: ${{ steps.py313.outputs.python-path }}
+        run: |
+          set -- --head "$HEAD_SHA" --mode "$MODE"
+          if [ "$MODE" != push ]; then set -- "$@" --base "origin/$BASE_REF"; fi
+          if [ "$MODE" = pr ]; then set -- "$@" --pr "$PR_NUMBER"; fi
+          python -m tests.ci_mutants run "$@" --parts "$PARTS" --part "$PART" --python "3.9=$PY39" --python "3.13=$PY313"
+
+  # Always runs, so a failed, cancelled or skipped plan or part fails it (fail closed); it recomputes the plan and reads the
+  # result of the plan job and of the parts and every part's lines.
+  summary:
+    needs: [plan, run]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.13"
+      - env:
+          MODE: ${{ github.event_name == 'push' && 'push' || (contains(github.event.pull_request.labels.*.name, 'mutants-full') && 'full' || 'pr') }}
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PARTS: ${{ needs.plan.outputs.parts }}
+          MUTANT_PLAN_RESULT: ${{ needs.plan.result }}
+          MUTANT_RESULT: ${{ needs.run.result }}
+          MUTANT_LINES_1: ${{ needs.run.outputs.lines_1 }}
+          MUTANT_LINES_2: ${{ needs.run.outputs.lines_2 }}
+          MUTANT_LINES_3: ${{ needs.run.outputs.lines_3 }}
+          MUTANT_LINES_4: ${{ needs.run.outputs.lines_4 }}
+          MUTANT_LINES_5: ${{ needs.run.outputs.lines_5 }}
+          MUTANT_LINES_6: ${{ needs.run.outputs.lines_6 }}
+          MUTANT_LINES_7: ${{ needs.run.outputs.lines_7 }}
+          MUTANT_LINES_8: ${{ needs.run.outputs.lines_8 }}
+          MUTANT_LINES_9: ${{ needs.run.outputs.lines_9 }}
+          MUTANT_LINES_10: ${{ needs.run.outputs.lines_10 }}
+          MUTANT_LINES_11: ${{ needs.run.outputs.lines_11 }}
+          MUTANT_LINES_12: ${{ needs.run.outputs.lines_12 }}
+          MUTANT_LINES_13: ${{ needs.run.outputs.lines_13 }}
+          MUTANT_LINES_14: ${{ needs.run.outputs.lines_14 }}
+          MUTANT_LINES_15: ${{ needs.run.outputs.lines_15 }}
+          MUTANT_LINES_16: ${{ needs.run.outputs.lines_16 }}
+          MUTANT_LINES_17: ${{ needs.run.outputs.lines_17 }}
+          MUTANT_LINES_18: ${{ needs.run.outputs.lines_18 }}
+          MUTANT_LINES_19: ${{ needs.run.outputs.lines_19 }}
+          MUTANT_LINES_20: ${{ needs.run.outputs.lines_20 }}
+        run: |
+          set -- --head "$HEAD_SHA" --mode "$MODE"
+          if [ "$MODE" != push ]; then set -- "$@" --base "origin/$BASE_REF"; fi
+          if [ "$MODE" = pr ]; then set -- "$@" --pr "$PR_NUMBER"; fi
+          python -m tests.ci_mutants summary "$@" --parts "$PARTS"

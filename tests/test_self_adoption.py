@@ -321,7 +321,12 @@ PINS = {"actions/checkout": ("3d3c42e5aac5ba805825da76410c181273ba90b1", "v7.0.1
         "actions/setup-python": ("6d4fd22b20465ccc0f7354476588e8df7c9ca0e0", "v7.1.0")}
 BASE_EXPRESSION = ("github.event_name == 'pull_request' && github.base_ref || "
                    "github.event.repository.default_branch")
-SUITE = "python -m tests.ci_shards --shards 5 --index ${{ matrix.shard }}"  # Task CI1: the suite runs as five shard jobs
+# Task CI1: the suite runs as five shard jobs. Task CImut.T5 (edited on purpose): the shard's modules run in --workers parallel processes,
+# 3 on the macOS cells (macos-15 runners have 3 vCPU) and 1 on ubuntu; docs.yml (ubuntu only) passes the 1 itself (SUITE_UBUNTU)
+SUITE_BASE = "python -m tests.ci_shards --shards 5 --index ${{ matrix.shard }}"
+WORKERS_EXPRESSION = "matrix.os == 'macos-15' && 3 || 1"
+SUITE = SUITE_BASE + " --workers ${{ " + WORKERS_EXPRESSION + " }}"
+SUITE_UBUNTU = SUITE_BASE + " --workers 1"
 RUN_ALL = "python -m gates run_all --base origin/${{ %s }}" % BASE_EXPRESSION
 # Task CI2b.7: the exclude entry of the shard and gates matrices (owner answer 2026-11-28): the value is the Python 3.9 cell on an
 # unlabelled pull request and a string no cell has otherwise
@@ -484,10 +489,11 @@ SHARD_JOB = (
     "      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0\n"
     "        with:\n"
     "          python-version: ${{ matrix.python-version }}\n"
-    "      - run: python -m tests.ci_shards --shards 5 --index ${{ matrix.shard }}\n"
+    "      - run: " + SUITE + "\n"
     # Task CIdocs (edited on purpose): the gates run in the lightest shard of each cell, after the suite
     "      # Task CIdocs (owner 2026-11-29, ci-workflow-review.md item 1): the gates run here, in the lightest shard of each cell (shard 3,\n"
-    "      # weight 898 against 898 to 899 for the others), after the suite and unless the run was cancelled; they no longer run in a\n"
+    # Task CImut.T5 (edited on purpose): the weights of the new table (split() gives the shards 845, 844, 844, 844, 844)
+    "      # weight 844 against 844 to 845 for the others), after the suite and unless the run was cancelled; they no longer run in a\n"
     "      # macOS job that waited 12 to 28 minutes for a slot after the shards.\n"
     "      - name: Index the generated files\n"
     "        if: ${{ !cancelled() && matrix.shard == 3 }}\n"
@@ -660,16 +666,11 @@ class WorkflowTest(unittest.TestCase):
                                                                                   "actions/setup-python")])
             for repo, (sha, tag) in PINS.items():  # the trailing comment names the tag
                 self.assertIn("uses: %s@%s  # %s\n" % (repo, sha, tag), scope)
-        # no other action anywhere (CI1 W6: six in all); Task CI3 (edited on purpose) adds checkout and two setup-python in each
-        # of the mutation jobs and checkout and one setup-python in the summary job, pinned to the same two shas; Task CIcap
-        # (edited on purpose): twelve mutation jobs instead of four; Task CIcap2 (edited on purpose): twenty mutation jobs
-        # instead of twelve
-        # Task CIdocs (edited on purpose): four before the mutation jobs, the gates job's two moved to the shard job's steps (none new)
-        self.assertEqual(len(uses(self.text)), 4 + 20 * 3 + 2)
-        for scope in [job_text(self.text, "mutants-%d" % k) for k in range(1, 21)] + [job_text(self.text, "mutants-summary")]:
-            for value in uses(scope):
-                self.assertRegex(value, r"[^@\s]+@[0-9a-f]{40}")
-                self.assertIn(value, ["%s@%s" % (repo, PINS[repo][0]) for repo in PINS])
+        # no other action anywhere (CI1 W6: six in all); Task CIdocs (edited on purpose): four, the gates job's two moved to the
+        # shard job's steps (none new); Task CImut T2 (edited on purpose): the mutation jobs moved to
+        # .github/workflows/mutants.yml (pinned in tests/test_ci_mutants.py), so this file holds the four alone
+        self.assertEqual(len(uses(self.text)), 4)
+        self.assertNotIn("mutants-", self.text)
 
     def test_workflow_permissions(self):  # W12
         self.assertEqual(top_block(self.text, "permissions"), ["  contents: read"])
@@ -779,7 +780,8 @@ class WorkflowTest(unittest.TestCase):
         # twelve mutation jobs instead of four; Task CIcap2 (edited on purpose): twenty mutation jobs instead of twelve
         # Task CIdocs (edited on purpose): the gates job's base-branch `if` moved to the shard job, which has three (index, base
         # branch, run_all), pinned in test_workflow_runs_suite_index_run_all_in_order
-        self.assertEqual(sum("if:" in ln for ln in code_lines(self.text)), 2 + 20 + 1 + 3)
+        # Task CImut T2 (edited on purpose): the mutation jobs' twenty-one `if` lines moved to .github/workflows/mutants.yml
+        self.assertEqual(sum("if:" in ln for ln in code_lines(self.text)), 2 + 3)
         self.assertEqual(code_lines(self.gates).count("        if: github.event_name == 'pull_request'"), 0)  # FR-P3-1: not here
 
     def test_pr_job_runner(self):  # WF13 and the table's D-Q6: ubuntu-24.04, one Python 3.13, nothing else
