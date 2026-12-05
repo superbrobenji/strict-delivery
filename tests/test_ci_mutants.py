@@ -1727,6 +1727,7 @@ class SummaryTest(Fx):
                 code, out, err = self.summary("success", "success", lines)
                 self.assertEqual(code, 1, out)
                 self.assertRegex(out, r"(?m)^FAIL job %d: lines past the plan's 2 parts" % k)
+                self.assertIn("ci_mutants: summary FAILED (1 problems)", out)  # the lines past the plan are not read as lines too
 
     def test_a_line_for_an_id_the_plan_did_not_run_fails(self):  # T13 row 15: PROVEN and NOT_SAMPLED ids are not run
         self.setup_repo()
@@ -3185,6 +3186,19 @@ class PlanModesTest(Fx):  # rows 6, 8, 9, 10, 16
         fake = Fake(self.root)
         code, out, err = self.call(self.argv(mode="push"), execute=fake)
         self.assertEqual((code, sorted(verdicts(out))), (0, ["i1", "i2"]), out)
+
+    def test_the_oracle_of_a_table_that_is_not_run_is_still_protected(self):  # row 8: every table's killers, not the run's only
+        other = ".strict-delivery/mutants/CI8.py"
+        files = {"tests/test_lib.py": "VALUE = 1\n", "tests/test_a.py": "from tests import test_lib\n" + TEST_A_BODY}
+        x = table({"x1": ("tests/test_lib.py", "VALUE = 1", "VALUE = 2")}, {"x1": ("tests.test_b",)}, "GUARD = ()\n")
+        y = table({"y1": ("src/b.py", "'two'", "'three'")}, {"y1": ("tests.test_a",)}, "GUARD = ()\n")  # y1's killer imports test_lib
+        self.repo({other: x, TABLE: y}, base_extra=files)
+        fake = Fake(self.root, watch=["src/a.py", "src/b.py", "tests/test_lib.py"])
+        with mock.patch.object(ci_mutants, "sample", lambda ids, seed, percent: ids if ids == ["x1"] else []):
+            code, out, err = self.call(self.argv(mode="pr"), execute=fake)
+        self.assertEqual(verdicts(out), {"x1": "ERROR"}, out)  # y1 is not run, and x1 may not mutate y1's oracle
+        self.assertIn("is protected", lines_of(out)["x1"][1])
+        self.assertEqual(fake.mutated_calls(), [])
 
     def test_run_runs_only_the_ids_the_plan_names(self):  # row 8
         self.twelve(guard="()")
