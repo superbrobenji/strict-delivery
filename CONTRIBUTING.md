@@ -66,10 +66,10 @@ proof, a runner file or a table target changes (or its own file, `mutants.yml`);
 proven once a proof is recorded for it under `.strict-delivery/mutant-proofs/` (the commit it was last killed at and the tests
 that killed it). It is stale until then, and again when its row changed, when the proof's commit is not an ancestor of the head or
 is unknown to git, or when something it depends on changed since that commit (its target and what that imports, its killing test
-modules and what those import, `tests/fixtures`, `tests/__init__.py`, the two runner files). A push to main runs every stale
-bug. A pull request runs the stale bugs whose guard condition it changed and a sample of the others; a stale bug with recorded
+modules and every `tests` module those import (not a file outside `tests/`), `tests/fixtures`, `tests/__init__.py`, the two
+runner files). A push to main runs every stale bug. A pull request runs the stale bugs whose guard condition it changed and a sample of the others; a stale bug with recorded
 tests runs those tests first, and the whole test modules only when those tests do not kill it or no longer pass. A pull request
-labelled `mutants-full` runs every bug of the tables it adds or changes and every other stale bug: the stream-end run. After that
+labelled `mutants-full` runs every bug of every table, whatever its proof says: the stream-end run. After that
 run, record the proofs: save the log of its summary job, run `python -m tests.ci_proofs record --head <sha> --log <saved summary
 log>` on the checkout of that head (`<sha>` is the commit the run checked out), and commit the proof files it wrote. Do not edit
 a proof file by hand, with one exception: a pull request that removes a bug from a table, or changes its killing modules,

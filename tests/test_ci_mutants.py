@@ -1300,7 +1300,7 @@ class ChangeTest(Fx):
         self.repo()
         code, out = self.plan_out()
         self.assertEqual((code, self.ids(out)), (0, ["i1", "i2"]), out)
-        self.assertEqual(self.reasons(out), {"i1": "RUN table changed", "i2": "RUN table changed"})
+        self.assertEqual(self.reasons(out), {"i1": "RUN full", "i2": "RUN full"})
 
     def test_modified_table_runs_all_its_ids(self):  # T11
         self.repo({}, base_extra={TABLE: SIMPLE})
@@ -1309,7 +1309,7 @@ class ChangeTest(Fx):
         head = commit_all(self.root, "modify")
         code, out = self.plan_out(head=head)
         self.assertEqual((code, self.ids(out)), (0, ["i1", "i2", "i3"]), out)  # the unchanged ids run again too
-        self.assertEqual(set(self.reasons(out).values()), {"RUN table changed"})
+        self.assertEqual(set(self.reasons(out).values()), {"RUN full"})
 
     def test_renamed_table_runs_under_its_new_name(self):  # T11
         self.repo({}, base_extra={".strict-delivery/mutants/OLD.py": SIMPLE})
@@ -1320,7 +1320,7 @@ class ChangeTest(Fx):
         self.assertEqual((code, self.ids(out)), (0, ["i1", "i2"]), out)
         self.assertIn(".strict-delivery/mutants/NEW.py", out)
         self.assertNotIn("OLD.py", out)
-        self.assertEqual(set(self.reasons(out).values()), {"RUN table changed"})  # the new name is an added table
+        self.assertEqual(set(self.reasons(out).values()), {"RUN full"})  # the new name is an added table
 
     def test_deleted_table_runs_nothing(self):  # T11
         self.repo({}, base_extra={TABLE: SIMPLE})
@@ -1343,10 +1343,10 @@ class ChangeTest(Fx):
         self.assertEqual((code, fake.calls), (1, []), out)
         self.assertIn("ERROR plan: --parts 1 but the plan has 0 parts", out)
 
-    def test_an_unchanged_table_still_runs_in_full_mode_as_a_stale_one(self):  # T11 (edited on purpose, CImut T2: whole scope)
+    def test_an_unchanged_table_runs_in_full_mode(self):  # T11 (edited on purpose, CImut Q1: every id of every table runs)
         self.repo({}, base_extra={TABLE: SIMPLE}, head_extra={"docs/other.txt": "y\n"})
         code, out = self.plan_out()
-        self.assertEqual((code, self.reasons(out)), (0, {"i1": "RUN stale (no proof recorded)", "i2": "RUN stale (no proof recorded)"}), out)
+        self.assertEqual((code, self.reasons(out)), (0, {"i1": "RUN full", "i2": "RUN full"}), out)
         code, out, err, fake = self.go()
         self.assertEqual((code, sorted(verdicts(out))), (0, ["i1", "i2"]), out)
 
@@ -1357,7 +1357,7 @@ class ChangeTest(Fx):
         head = commit_all(self.root, "whitespace")
         code, out = self.plan_out(head=head)
         self.assertEqual(self.ids(out), ["i1", "i2"], out)
-        self.assertEqual(set(self.reasons(out).values()), {"RUN table changed"})
+        self.assertEqual(set(self.reasons(out).values()), {"RUN full"})
 
     def test_missing_or_unrelated_base_fails_closed(self):  # T11
         self.repo()
@@ -1381,18 +1381,18 @@ class ChangeTest(Fx):
             self.assertEqual(code, 1, (mode, out))
             self.assertRegex(out, r"(?m)^ERROR base nosuchbranch: ")
 
-    def test_the_diff_is_against_the_merge_base_not_the_base_tip(self):  # T11
+    def test_the_diff_is_against_the_merge_base_not_the_base_tip(self):  # T11 (CImut Q1: mode pr; mode full reads no diff any more)
         self.repo({}, base_extra={TABLE: SIMPLE})
         git(self.root, "checkout", "-q", "main")
-        self.put(TABLE, SIMPLE + "\n\n")
-        commit_all(self.root, "main moves on")  # main changes the table after the fork; the head does not
+        self.put("src/a.py", BASE_FILES["src/a.py"].replace("a + b", "a + b + 0"))
+        commit_all(self.root, "main moves on")  # main changes i1's target after the fork; the head does not
         git(self.root, "checkout", "-q", "feature")
-        code, out = self.plan_out(head=git(self.root, "rev-parse", "HEAD"))
-        self.assertEqual((code, set(self.reasons(out).values())), (0, {"RUN stale (no proof recorded)"}), out)  # not "table changed"
-        self.put(".strict-delivery/mutants/LATER.py", SIMPLE.replace("i1", "m1").replace("i2", "m2"))  # a head-only table
-        code, out = self.plan_out(head=commit_all(self.root, "later"))
-        self.assertEqual(self.reasons(out)["m1"], "RUN table changed")
-        self.assertEqual(self.reasons(out)["i1"], "RUN stale (no proof recorded)")
+        with mock.patch.object(ci_mutants, "sample", lambda ids, seed, percent: []):
+            code, out = self.plan_out(head=git(self.root, "rev-parse", "HEAD"), mode="pr")
+            self.assertEqual((code, self.reasons(out)), (0, {"i1": "NOT_SAMPLED", "i2": "NOT_SAMPLED"}), out)
+            self.put("src/a.py", BASE_FILES["src/a.py"].replace("a + b", "a + b + 1"))  # the head itself changes the line
+            code, out = self.plan_out(head=commit_all(self.root, "head changes it"), mode="pr")
+        self.assertEqual((code, self.reasons(out)), (0, {"i1": "RUN guard changed", "i2": "NOT_SAMPLED"}), out)
 
     def git_says(self, word, result):
         """A ``subprocess.run`` that answers every git command naming ``word`` with ``result`` (code, stdout)."""
@@ -1412,18 +1412,6 @@ class ChangeTest(Fx):
                     code, out, err = self.call(self.argv("plan", mode=mode))
                     self.assertEqual(code, 1, out)
                     self.assertRegex(out, r"(?m)^ERROR base main: is missing or shares no history with the head$")
-
-    def test_an_unexpected_change_status_is_an_error(self):  # T11
-        self.repo()
-        with self.git_says("--name-status", (0, b"Z\0" + TABLE.encode() + b"\0")):
-            code, out, err = self.call(self.argv("plan"))
-        self.assertEqual(code, 1, out)
-        self.assertIn("ERROR table %s: unexpected change status Z" % TABLE, out.splitlines())
-        for status in (b"A", b"M", b"T"):  # the three the runner reads
-            with self.git_says("--name-status", (0, status + b"\0" + TABLE.encode() + b"\0")):
-                code, out, err = self.call(self.argv("plan"))
-            self.assertEqual(code, 0, (status, out))
-            self.assertEqual(set(plan_lines(out).values()), {"RUN table changed"}, (status, out))
 
     def test_a_table_that_changes_its_file_type_is_read_and_refused_as_a_table(self):  # T11: status T
         self.repo({}, base_extra={TABLE: SIMPLE})
@@ -3148,7 +3136,7 @@ class PlanModesTest(Fx):  # rows 6, 8, 9, 10, 16
         # g1's old text "a + b" still occurs once in src/a.py and its line is touched; g2 is sampled only
         self.assertEqual(plan_lines(out), {"g1": "RUN guard changed", "g2": "RUN sampled"})
 
-    def test_mode_full_runs_a_changed_table_whatever_the_proofs_and_the_other_tables_stale_ids(self):  # row 9
+    def test_mode_full_runs_every_id_of_every_table_whatever_the_proofs(self):  # row 9 (CImut Q1: the other tables run in full too)
         other = ".strict-delivery/mutants/CI1.py"
         o = table({"o1": ("src/b.py", "'one'", "'uno'"), "o2": ("src/b.py", "'two'", "'zwei'")},
                   {"o1": ("tests.test_b",), "o2": ("tests.test_b",)})
@@ -3157,14 +3145,12 @@ class PlanModesTest(Fx):  # rows 6, 8, 9, 10, 16
         self.put(TABLE, SIMPLE)
         head = commit_all(self.root, "add")
         code, out, err = self.call(self.argv("plan", head=head))
-        self.assertEqual(plan_lines(out), {"i1": "RUN table changed", "i2": "RUN table changed", "o1": "RUN stale (no proof recorded)",
-                                            "o2": "RUN stale (no proof recorded)"})
+        self.assertEqual(plan_lines(out), {"i1": "RUN full", "i2": "RUN full", "o1": "RUN full", "o2": "RUN full"})
         self.assertIn("4 to run, 0 proven, 0 not sampled, 1 parts", out)
         with self.stale({"i1", "o1"}):
             code, out, err = self.call(self.argv("plan", head=head))
-        self.assertEqual(plan_lines(out), {"i1": "RUN table changed", "i2": "RUN table changed", "o1": PROVEN_TEXT,
-                                            "o2": "RUN stale (no proof)"})
-        self.assertIn("3 to run, 1 proven, 0 not sampled, 1 parts", out)
+        self.assertEqual(plan_lines(out), {"i1": "RUN full", "i2": "RUN full", "o1": "RUN full", "o2": "RUN full"})
+        self.assertIn("4 to run, 0 proven, 0 not sampled, 1 parts", out)
 
     def test_mode_push_runs_every_stale_id_with_no_sample(self):  # row 10
         self.twelve(base_table=True)
@@ -3332,8 +3318,8 @@ class FsPath:
 PUBLIC_NAMES = {"main", "split", "sample", "open_target", "count_problem"}
 # The other module-level functions and classes, written by hand from the finding F-20261126-qm9a: each is private. Task CImut
 # T2 (edited on purpose): command_split is gone; to_int parts_number merge_base table_paths stale proven guard_changed Plan
-# make_plan command_plan are new (42 in all).
-INTERNAL_NAMES = ("Refused Stop show clean number parse git tracked_files tree_problem check_head changed_tables ident_text "
+# make_plan command_plan are new (42 in all). Task CImut Q1 (edited on purpose): changed_tables is gone (41).
+INTERNAL_NAMES = ("Refused Stop show clean number parse git tracked_files tree_problem check_head ident_text "
                   "regular_problem Row literal_assignments read_literals load_table gather run_unittest Result run_pair "
                   "protected_reason path_problem Unsafe restore one_row run_rows write_output say refusals command_run "
                   "command_summary to_int parts_number merge_base table_paths stale proven guard_changed Plan make_plan "
@@ -3390,8 +3376,8 @@ class InterfaceNamesTest(unittest.TestCase):  # E0
         public, private, names = self.module_names()
         self.assertEqual(public, PUBLIC_NAMES)
         self.assertEqual(len(names), len(set(names)))  # no name defined twice
-        self.assertEqual(len(INTERNAL_NAMES), 42)
-        self.assertEqual(len(PRIVATE_NAMES), 49)
+        self.assertEqual(len(INTERNAL_NAMES), 41)
+        self.assertEqual(len(PRIVATE_NAMES), 48)
 
     def test_the_generated_private_list_equals_the_expected_set(self):  # E0
         self.assertEqual(self.module_names()[1], PRIVATE_NAMES)
@@ -3804,18 +3790,55 @@ class ProvenTest(WireFx):  # rows 1, 12
         self.assertEqual(got, {"i1": "PROVEN | at " + self.proof_sha, "i2": "PROVEN | at " + self.proof_sha})
         self.assertIn("0 to run, 2 proven, 0 not sampled, 0 parts", out)
 
-    def test_mode_full_runs_every_id_of_a_changed_table_whatever_the_proofs(self):  # row 1: the table is new against main
+    def test_mode_full_runs_every_id_of_a_changed_table_whatever_the_proofs(self):  # rows 1, 3: the table is new against main
         self.proofed({"i1": (FP_I1, (TEST_A,)), "i2": (FP_I2, ())})
+        got, out = self.plan(mode="push")
+        self.assertEqual(got, {"i1": "PROVEN | at " + self.proof_sha, "i2": "PROVEN | at " + self.proof_sha})  # proofs are read here
         got, out = self.plan(mode="full")
-        self.assertEqual(got, {"i1": "RUN table changed", "i2": "RUN table changed"})
+        self.assertEqual(got, {"i1": "RUN full", "i2": "RUN full"})
+        self.assertIn("ci_mutants: plan mode full sample 25 %: 2 to run, 0 proven, 0 not sampled, 1 parts", out.splitlines())
         code, out, err, fake = self.run_all(killed_by_mutation, mode="full")
         self.assertEqual((code, verdicts(out)), (0, {"i1": "KILLED", "i2": "KILLED"}), out)
         self.assertEqual({c[1] for c in fake.calls}, {("tests.test_a",), ("tests.test_b",)})  # the whole modules, not the tests
 
-    def test_mode_full_skips_the_proven_ids_of_an_unchanged_table(self):  # row 1
-        self.proofed({"i1": (FP_I1, ())}, tables={}, base_extra={TABLE: SIMPLE})
+    def test_mode_full_runs_the_proven_ids_of_an_unchanged_table(self):  # rows 1, 3 (CImut Q1: was ..._skips_the_proven_ids_...)
+        self.proofed({"i1": (FP_I1, (TEST_A,)), "i2": (FP_I2, ())}, tables={}, base_extra={TABLE: SIMPLE})
+        got, out = self.plan(mode="push")
+        self.assertEqual(got, {"i1": "PROVEN | at " + self.proof_sha, "i2": "PROVEN | at " + self.proof_sha})
         got, out = self.plan(mode="full")
-        self.assertEqual(got, {"i1": "PROVEN | at " + self.proof_sha, "i2": "RUN stale (no proof recorded)"})
+        self.assertEqual(got, {"i1": "RUN full", "i2": "RUN full"})
+        self.assertIn("ci_mutants: plan mode full sample 25 %: 2 to run, 0 proven, 0 not sampled, 1 parts", out.splitlines())
+        code, out, err, fake = self.run_all(killed_by_mutation, mode="full")
+        self.assertEqual((code, verdicts(out)), (0, {"i1": "KILLED", "i2": "KILLED"}), out)
+        self.assertEqual({c[1] for c in fake.calls}, {("tests.test_a",), ("tests.test_b",)})  # whole KILL modules, not TEST_A
+        self.assertEqual(self.status(), "")
+
+    def test_mode_full_runs_a_stale_id_and_a_table_without_a_proof_file(self):  # row 2
+        star = table({"i1": ("src/a.py", "a + b", "a * b"), "i2": SIMPLE_M["i2"]}, SIMPLE_KILL)
+        self.proofed({"i1": (FP_I1, ()), "i2": (FP_I2, ())}, tables={}, base_extra={TABLE: star})  # i1's row differs from its proof
+        got, out = self.plan(mode="push")
+        self.assertEqual(got["i2"], "PROVEN | at " + self.proof_sha)
+        self.assertTrue(got["i1"].startswith("RUN stale (the row changed"), got)
+        got, out = self.plan(mode="full")
+        self.assertEqual(got, {"i1": "RUN full", "i2": "RUN full"})
+        other = ".strict-delivery/mutants/CI8.py"  # a second table, unchanged, with no proof file
+        o = table({"o1": ("src/b.py", "'one'", "'uno'")}, {"o1": ("tests.test_b",)})
+        self.proofed({"i1": (FP_I1, ()), "i2": (FP_I2, ())}, tables={}, base_extra={TABLE: SIMPLE, other: o})
+        got, out = self.plan(mode="push")
+        self.assertEqual(got, {"i1": "PROVEN | at " + self.proof_sha, "i2": "PROVEN | at " + self.proof_sha, "o1": "RUN stale (no proof recorded)"})
+        got, out = self.plan(mode="full")
+        self.assertEqual(got, {"i1": "RUN full", "i2": "RUN full", "o1": "RUN full"})
+        self.assertIn("3 to run, 0 proven, 0 not sampled, 1 parts", out)
+
+    def test_modes_pr_and_push_still_list_a_proven_id_of_an_unchanged_table_and_do_not_run_it(self):  # row 5
+        self.proofed({"i1": (FP_I1, ())}, tables={}, base_extra={TABLE: SIMPLE})
+        for mode in ("pr", "push"):
+            with self.subTest(mode):
+                got, out = self.plan(mode=mode)
+                self.assertEqual(got["i1"], "PROVEN | at " + self.proof_sha)
+                code, out, err, fake = self.run_all(killed_by_mutation, mode=mode)
+                self.assertNotIn("i1", verdicts(out))
+                self.assertNotIn(("tests.test_a",), {c[1] for c in fake.calls})
 
 
 class StaleReasonTest(WireFx):  # row 2
@@ -4242,6 +4265,27 @@ class WireDocsTest(unittest.TestCase):  # rows 11, 0c
         for stale in ("only the tables the pull request adds or changes", "that a pull request adds or changes"):
             self.assertTrue(stale not in text, stale)
             self.assertTrue(stale not in self.flat(ci_mutants.__doc__), stale)
+
+    def test_the_dependency_set_and_mode_full_are_stated_as_the_code_has_them(self):  # F-20261205-ww5q, CImut Q1 (docs rows)
+        docs = {"tests/ci_mutants.py": self.flat(ci_mutants.__doc__),
+                "tests/ci_proofs.py": self.flat(ci_proofs.__doc__),
+                "CONTRIBUTING.md": self.flat(sa.read_text(os.path.join(REPO, "CONTRIBUTING.md"))),
+                ".github/workflows/mutants.yml": self.flat(re.sub(r"(?m)^\s*#\s?", "", sa.read_text(os.path.join(REPO, ".github/workflows/mutants.yml"))))}
+        for name in ("tests/ci_mutants.py", "CONTRIBUTING.md"):  # the wrong statement: a killing module's imports, all of them
+            for wrong in ("killing modules and what those import", "killing test modules and what those import"):
+                self.assertTrue(wrong not in docs[name], (name, wrong))
+        self.assertTrue("its killing modules and every ``tests`` module those import" in docs["tests/ci_mutants.py"])
+        self.assertTrue("its killing test modules and every `tests` module those import" in docs["CONTRIBUTING.md"])
+        self.assertTrue("every KILL module and every ``tests`` module those import" in docs["tests/ci_proofs.py"])
+        self.assertTrue("every ``tests.test*`` module those import" not in docs["tests/ci_proofs.py"])
+        self.assertTrue("the ``tests.test*`` modules those import directly or through any ``tests`` module" in docs["tests/ci_mutants.py"])
+        for name, text in docs.items():  # mode full is every id of every table, no proof read
+            for stale in ("of the tables the head adds or changes", "every STALE id of the other tables",
+                          "every bug of the tables it adds or changes", "for a changed table"):
+                self.assertTrue(stale not in text, (name, stale))
+        self.assertTrue("every id of every table runs on its whole KILL modules; no proof is read" in docs["tests/ci_mutants.py"])
+        self.assertTrue("runs every bug of every table, whatever its proof says: the stream-end run" in docs["CONTRIBUTING.md"])
+        self.assertTrue("the stream-end run, every id of every table, no proof read" in docs[".github/workflows/mutants.yml"])
 
     def test_no_except_star_in_the_module(self):  # row 0c: absent on 3.9 (the name is pinned by StrictDeliveryWorkflowTest, K3)
         source = sa.read_text(os.path.join(REPO, "tests/ci_mutants.py"))
