@@ -59,9 +59,9 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
-      - run: python -m tests.ci_shards --shards 5 --index ${{ matrix.shard }}
+      - run: python -m tests.ci_shards --shards 5 --index ${{ matrix.shard }} --workers ${{ matrix.os == 'macos-15' && 3 || 1 }}
       # Task CIdocs (owner 2026-11-29, ci-workflow-review.md item 1): the gates run here, in the lightest shard of each cell (shard 3,
-      # weight 898 against 898 to 899 for the others), after the suite and unless the run was cancelled; they no longer run in a
+      # weight 844 against 844 to 845 for the others), after the suite and unless the run was cancelled; they no longer run in a
       # macOS job that waited 12 to 28 minutes for a slot after the shards.
       - name: Index the generated files
         if: ${{ !cancelled() && matrix.shard == 3 }}

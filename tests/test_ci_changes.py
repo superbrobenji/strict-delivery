@@ -138,7 +138,7 @@ DOCS_HEAD = (
     "      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0\n"
     "        with:\n"
     "          python-version: \"3.13\"\n"
-    "      - run: python -m tests.ci_shards --shards 5 --index ${{ matrix.shard }}\n"
+    "      - run: " + sa.SUITE_UBUNTU + "\n"  # Task CImut.T5 (edited on purpose): this job is ubuntu only: one worker
     "      # the gates run in the lightest shard, as in strict-delivery.yml\n"
     "      - name: Index the generated files\n"
     "        if: ${{ !cancelled() && matrix.shard == 3 }}\n"
@@ -510,15 +510,20 @@ class DocsJobTest(unittest.TestCase):
         self.assertEqual(sa.flow_items(self.job, "shard"), sa.flow_items(sa.job_text(main, "shard"), "shard"))
         self.assertEqual(sa.flow_items(self.job, "shard"), [["1", "2", "3", "4", "5"]])
         runs_ = [st["run"] for st in sa.steps(self.job) if "run" in st]
-        self.assertEqual(runs_[0], sa.SUITE)  # the very command of the main workflow's shard job
-        self.assertEqual([st["run"] for st in sa.steps(sa.job_text(main, "shard")) if "run" in st][0], sa.SUITE)
+        # Task CImut.T5 (edited on purpose): the command of the main workflow's shard job, with the workers expression (3 on macOS, 1 on
+        # ubuntu) replaced by the ubuntu value 1: this job runs on ubuntu only and has no matrix.os
+        main_run = [st["run"] for st in sa.steps(sa.job_text(main, "shard")) if "run" in st][0]
+        self.assertEqual(main_run, sa.SUITE)
+        self.assertEqual(main_run.replace("${{ " + sa.WORKERS_EXPRESSION + " }}", "1"), runs_[0])
+        self.assertEqual(runs_[0], sa.SUITE_UBUNTU)
+        self.assertNotIn("matrix.os", self.docs)
         self.assertNotIn("unittest", self.docs)  # no hand-picked list of modules that could drift
         self.assertNotIn("tests.test_", self.docs)
 
     def test_the_gates_run_in_the_lightest_shard_after_the_suite(self):  # P10 (owner addition 1 for this file too)
         main_shard = sa.job_text(sa.read_text(os.path.join(REPO, MAIN_WF)), "shard")
         runs_ = [st["run"] for st in sa.steps(self.job) if "run" in st]
-        self.assertEqual(runs_, [sa.SUITE, "python -m gates index", "|", "python -m gates run_all --base origin/${{ github.base_ref }}"])
+        self.assertEqual(runs_, [sa.SUITE_UBUNTU, "python -m gates index", "|", "python -m gates run_all --base origin/${{ github.base_ref }}"])
         self.assertEqual([st["if"] for st in sa.steps(self.job) if "if" in st], ["${{ !cancelled() && matrix.shard == 3 }}"] * 3)
         self.assertEqual([st["if"] for st in sa.steps(main_shard) if "if" in st][0], "${{ !cancelled() && matrix.shard == 3 }}")  # the same shard
         self.assertEqual(sa.step_order(self.job), ["checkout", "setup-python", "shard", "index", "base", "run_all"])
