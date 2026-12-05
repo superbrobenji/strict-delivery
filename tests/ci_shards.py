@@ -11,8 +11,9 @@ sorted module names and the integer weights below, so every interpreter and OS c
 
 Task CImut.T5: with W above 1 the shard's modules are split again, by the same greedy rule, into min(W, number of modules)
 groups, and each group runs in its own worker process (`python -m unittest -v <modules>`), all started together. When
-every worker has ended, each worker's output is printed whole, in worker order, under a header line. Exit 0 only when every
-worker exited 0 and its output holds a `Ran N tests` line with N of at least 1; a worker killed by a signal fails.
+every worker has ended, each worker's stdout and then its stderr are printed whole, in worker order, under a header line. Exit
+0 only when every worker exited 0 and its stderr (where unittest writes its summary) holds a `Ran N tests` line with N of at
+least 1; a worker killed by a signal fails.
 
 The command line takes no path: the tests directory is this file's own directory. `main(argv, root=..., run=...,
 run_parallel=...)` is the seam the tests use to run the same code on fixture trees, and to look at the split without
@@ -207,7 +208,8 @@ def run_modules(package, parent, names):
 
 def _worker_failure(code, text):
     """Why a worker failed, or None. ``code`` is its exit code (negative: the signal that ended it; None: it did not start) and
-    ``text`` its whole output. The summary line counts: the exit code of a run of zero tests differs by Python version."""
+    ``text`` its whole stderr, where unittest writes its summary: a line a test prints to stdout is no summary. The summary
+    line counts: the exit code of a run of zero tests differs by Python version."""
     if code is None:
         return "could not start"
     if code < 0:
@@ -222,7 +224,8 @@ def _worker_failure(code, text):
 
 def run_workers(package, parent, groups):
     """Run each group of ``package``.<name> modules in its own worker process, all started together (``parent`` holds the package
-    and is the workers' directory). Prints each worker's whole output in worker order under a header line, then a line on
+    and is the workers' directory). Prints each worker's whole stdout and then its whole stderr, in worker order under a header
+    line, then a line on
     stderr for each failed worker; returns 0 only when every worker succeeded (see _worker_failure)."""
     _exact_text("run_workers", "package", package)
     _exact_text("run_workers", "parent", parent)
@@ -241,23 +244,26 @@ def run_workers(package, parent, groups):
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     started = []
     for group in groups:
-        log = tempfile.TemporaryFile()  # a file, not a pipe: a worker never blocks on a full pipe while the others are awaited
+        logs = (tempfile.TemporaryFile(), tempfile.TemporaryFile())  # stdout, stderr: files, not pipes, so no worker blocks on one
         command = [sys.executable, "-m", "unittest", "-v"] + ["%s.%s" % (package, name) for name in group]
         try:
-            proc = subprocess.Popen(command, cwd=parent, env=env, stdout=log, stderr=subprocess.STDOUT)
+            proc = subprocess.Popen(command, cwd=parent, env=env, stdout=logs[0], stderr=logs[1])
         except OSError as err:
-            log.write(("ci_shards: could not start the worker: %s\n" % err).encode("utf-8", "replace"))
+            logs[1].write(("ci_shards: could not start the worker: %s\n" % err).encode("utf-8", "replace"))
             proc = None
-        started.append((group, proc, log))
+        started.append((group, proc, logs))
     failed = []
-    for number_, (group, proc, log) in enumerate(started, 1):
+    for number_, (group, proc, logs) in enumerate(started, 1):
         code = None if proc is None else proc.wait()
-        log.seek(0)
-        text = log.read().decode("utf-8", "replace")
-        log.close()
+        texts = []
+        for log in logs:
+            log.seek(0)
+            texts.append(log.read().decode("utf-8", "replace"))
+            log.close()
         print("ci_shards: worker %d of %d: %s" % (number_, len(started), " ".join("%s.%s" % (package, name) for name in group)))
-        sys.stdout.write(text if text == "" or text.endswith("\n") else text + "\n")
-        reason = _worker_failure(code, text)
+        for text in texts:  # the worker's stdout whole, then its stderr whole
+            sys.stdout.write(text if text == "" or text.endswith("\n") else text + "\n")
+        reason = _worker_failure(code, texts[1])
         if reason is not None:
             failed.append((number_, reason))
     sys.stdout.flush()

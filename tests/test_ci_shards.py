@@ -816,17 +816,29 @@ class WorkerRunTest(FixtureCase):
         self.assertTrue(found[0][1].endswith(" ... \n"), found[0][1])  # the result of the killed test was never written
         self.assertRegex(found[1][1], r"(?m)^OK$")
 
-    def test_the_summary_line_is_the_last_one_of_the_worker(self):  # row 6: a test that prints a summary-like line changes nothing
-        fake = "print('Ran %d tests in 0.001s', flush=True)\n"  # flushed: stdout is a file here and would come after the summary
-        self.tree({"test_a.py": fake % 0 + case("test_in_a"), "test_b.py": fake % 5 + BODIES["zero_tests"]})
+    def test_a_line_a_test_prints_to_stdout_is_no_summary(self):  # row 6, F-20261205-kjym: unflushed on purpose
+        # stdout is a file here and is written when the worker exits, after unittest's summary on stderr: a worker of zero tests that
+        # prints a summary-like line must still fail on both interpreters (on 3.9 a zero-test run exits 0), and a worker that ran a test
+        # and printed "Ran 0 tests" must still pass
+        self.tree({"test_a.py": "print('Ran 0 tests in 0.001s')\n" + case("test_in_a"),
+                   "test_b.py": "print('Ran 5 tests in 0.001s')\n" + BODIES["zero_tests"]})
         code, out, err = self.real(BASE + ["--workers", "2"])
         self.assertEqual((code, err), (1, "ci_shards: worker 2 of 2 failed: no test ran\n"))  # worker 1 ran a test
         found = blocks(out)[1]
-        self.assertIn("Ran 0 tests in 0.001s", found[0][1])
-        self.assertIn("Ran 5 tests in 0.001s", found[1][1])
+        self.assertTrue(found[0][1].startswith("Ran 0 tests in 0.001s\n"), found[0][1])  # stdout whole first, then stderr whole
+        self.assertRegex(found[0][1], r"(?m)^Ran 1 test in .*\n\nOK\n$")
+        self.assertTrue(found[1][1].startswith("Ran 5 tests in 0.001s\n"), found[1][1])
+        self.assertRegex(found[1][1], r"(?m)^Ran 0 tests in ")
+
+    def test_the_last_summary_on_stderr_is_the_one_that_counts(self):  # row 6: stderr is the stream of unittest's summary
+        early = "import sys\nprint('Ran 0 tests in 0.001s', file=sys.stderr, flush=True)\n"
+        self.tree({"test_a.py": early + case("test_in_a"), "test_b.py": case("test_in_b")})
+        code, out, err = self.real(BASE + ["--workers", "2"])
+        self.assertEqual((code, err), (0, ""), out)
 
     def test_summary_like_text_inside_a_line_is_no_summary(self):  # row 6: only a line that starts with Ran counts
-        self.tree({"test_a.py": case("test_in_a"), "test_b.py": "print('see Ran 3 tests in 0.1s')\nraise RuntimeError('boom')\n"})
+        inside = "import sys\nprint('see Ran 3 tests in 0.1s', file=sys.stderr, flush=True)\nraise RuntimeError('boom')\n"
+        self.tree({"test_a.py": case("test_in_a"), "test_b.py": inside})
         code, out, err = self.real(BASE + ["--workers", "2"])
         self.assertEqual((code, err), (1, "ci_shards: worker 2 of 2 failed: no test ran\n"))
         self.assertIn("see Ran 3 tests in 0.1s", blocks(out)[1][1][1])
