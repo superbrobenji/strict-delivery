@@ -292,28 +292,17 @@
 # dropped fa2-98-3: same (path, old, new) as dm-94-3 (the earlier id name is kept)
 # dropped fa2-98-4: same (path, old, new) as dm-94-4 (the earlier id name is kept)
 # dropped fa2-99-1: same (path, old, new) as dm-95-1 (the earlier id name is kept)
+# TRIM (stream-common :83 and :84, owner 2026-11-29, rules 1, 2, 4 and 5; script ch/c23-scripts/c23_trim.py, run 23 child C12): 850 ids before, 512 kept, 338 dropped, 236 kept ids sit on a guard condition (GUARD).
+# Dropped per rule: :70 7, :83 25, :84.1 246, :84.4 60. Kept per target file: docmove.py 297 of 529, host.py 174 of 247, init.py 41 of 74.
+# Rule sources: :83 = planted-bug-drops.txt rows of this table; :84.1 per-operand ids only on guard conditions, every other condition or statement keeps one id (message ids are kept, one per distinct message);
+# :84.2 only boundary comparison variants stay (the generator wrote only boundary variants, so no id fell here); :84.4 operands enumerated by a generated path matrix keep one id per condition; :84.5 lines with a red-on-parent mutation transcript keep one id per condition.
+# GUARD lists the kept ids that sit on a guard condition or on a guard statement (a message id is never on a condition).
 M = {
     'd2-dm-31-3': ('gates/lib/docmove.py', '    if type(root) is not str or root == "":', '    if type(root) is str or root == "":'),
-    'fa2-36-1': ('gates/lib/docmove.py', 'type(cfg) is not dict', 'False'),
     'fa2-36-10': ('gates/lib/docmove.py', 'not in', 'in'),
-    'fa2-36-11': ('gates/lib/docmove.py', '    if type(cfg) is not dict or type(cfg.get("paths")) is not dict or key not in cfg["paths"]:', '    if type(cfg) is not dict or type(cfg.get("paths")) is not dict or key not in cfg[\'\']:'),
-    'fa2-36-12': ('gates/lib/docmove.py', '    if type(cfg) is not dict or type(cfg.get("paths")) is not dict or key not in cfg["paths"]:', '    if type(cfg) is not dict or type(cfg.get("paths")) is not dict or key not in cfg[\'Xaths\']:'),
-    'fa2-36-2': ('gates/lib/docmove.py', 'type(cfg) is not dict', 'not isinstance(cfg, dict)'),
-    'fa2-36-3': ('gates/lib/docmove.py', '    if type(cfg) is not dict or type(cfg.get("paths")) is not dict or key not in cfg["paths"]:', '    if type(cfg) is dict or type(cfg.get("paths")) is not dict or key not in cfg["paths"]:'),
-    'fa2-36-4': ('gates/lib/docmove.py', 'type(cfg.get("paths")) is not dict', 'False'),
-    'fa2-36-5': ('gates/lib/docmove.py', 'type(cfg.get("paths")) is not dict', 'not isinstance(cfg.get("paths"), dict)'),
-    'fa2-36-6': ('gates/lib/docmove.py', '    if type(cfg) is not dict or type(cfg.get("paths")) is not dict or key not in cfg["paths"]:', '    if type(cfg) is not dict or type(cfg.get(\'\')) is not dict or key not in cfg["paths"]:'),
-    'fa2-36-7': ('gates/lib/docmove.py', '    if type(cfg) is not dict or type(cfg.get("paths")) is not dict or key not in cfg["paths"]:', '    if type(cfg) is not dict or type(cfg.get(\'Xaths\')) is not dict or key not in cfg["paths"]:'),
-    'fa2-36-8': ('gates/lib/docmove.py', '    if type(cfg) is not dict or type(cfg.get("paths")) is not dict or key not in cfg["paths"]:', '    if type(cfg) is not dict or type(cfg.get("paths")) is dict or key not in cfg["paths"]:'),
-    'fa2-36-9': ('gates/lib/docmove.py', 'key not in cfg["paths"]', 'False'),
     'd2-dm-37-2': ('gates/lib/docmove.py', '"cfg: paths.%s is missing"', "'Xfg: paths.%s is missing'"),
     'd2-dm-38-2': ('gates/lib/docmove.py', '    value = cfg["paths"][key]', "    value = cfg['Xaths'][key]"),
-    'd2-dm-39-1': ('gates/lib/docmove.py', 'type(value) is not str', 'False'),
-    'd2-dm-39-2': ('gates/lib/docmove.py', 'type(value) is not str', 'not isinstance(value, str)'),
     'd2-dm-39-3': ('gates/lib/docmove.py', '    if type(value) is not str or value == "":', '    if type(value) is str or value == "":'),
-    'd2-dm-39-4': ('gates/lib/docmove.py', 'value == ""', 'False'),
-    'd2-dm-39-5': ('gates/lib/docmove.py', '    if type(value) is not str or value == "":', '    if type(value) is not str or value != "":'),
-    'd2-dm-39-6': ('gates/lib/docmove.py', '    if type(value) is not str or value == "":', "    if type(value) is not str or value == 'x':"),
     'd2-dm-40-2': ('gates/lib/docmove.py', '"cfg: paths.%s must be a non-empty string"', "'Xfg: paths.%s must be a non-empty string'"),
     'd2-dm-41-1': ('gates/lib/docmove.py', '    if (not print_table.is_printable(value) or value.startswith("/") or ".." in value.split("/")', '    if (print_table.is_printable(value) or value.startswith("/") or ".." in value.split("/")'),
     'd2-dm-41-10': ('gates/lib/docmove.py', '    if (not print_table.is_printable(value) or value.startswith("/") or ".." in value.split("/")', '    if (not print_table.is_printable(value) or value.startswith("/") or ".." not in value.split("/")'),
@@ -330,31 +319,9 @@ M = {
     'd2-dm-42-5': ('gates/lib/docmove.py', 'posixpath.normpath(value) != value', 'False'),
     'd2-dm-42-6': ('gates/lib/docmove.py', '            or value == "." or posixpath.normpath(value) != value):', '            or value == "." or posixpath.normpath(value) == value):'),
     'd2-dm-43-2': ('gates/lib/docmove.py', '"cfg: paths.%s must be a normalised repo-relative path"', "'Xfg: paths.%s must be a normalised repo-relative path'"),
-    'd2-dm-48-1': ('gates/lib/docmove.py', 'type(moves) is not list', 'not isinstance(moves, list)'),
     'd2-dm-48-2': ('gates/lib/docmove.py', '    if type(moves) is not list:', '    if type(moves) is list:'),
     'd2-dm-49-2': ('gates/lib/docmove.py', '"moves: must be a list"', "'Xoves: must be a list'"),
-    'fa2-53-1': ('gates/lib/docmove.py', '        if (type(item) is not tuple or len(item) != 2 or type(item[0]) is not str or type(item[1]) is not str', '        if (False or len(item) != 2 or type(item[0]) is not str or type(item[1]) is not str'),
     'fa2-53-10': ('gates/lib/docmove.py', '        if (type(item) is not tuple or len(item) != 2 or type(item[0]) is not str or type(item[1]) is not str', '        if (type(item) is not tuple or len(item) != 2 or type(item[0]) is str or type(item[1]) is not str'),
-    'fa2-53-11': ('gates/lib/docmove.py', '        if (type(item) is not tuple or len(item) != 2 or type(item[0]) is not str or type(item[1]) is not str', '        if (type(item) is not tuple or len(item) != 2 or type(item[0]) is not str or False'),
-    'fa2-53-12': ('gates/lib/docmove.py', '        if (type(item) is not tuple or len(item) != 2 or type(item[0]) is not str or type(item[1]) is not str', '        if (type(item) is not tuple or len(item) != 2 or type(item[0]) is not str or not isinstance(item[1], str)'),
-    'fa2-53-13': ('gates/lib/docmove.py', '        if (type(item) is not tuple or len(item) != 2 or type(item[0]) is not str or type(item[1]) is not str', '        if (type(item) is not tuple or len(item) != 2 or type(item[0]) is not str or type(item[2]) is not str'),
-    'fa2-53-14': ('gates/lib/docmove.py', '        if (type(item) is not tuple or len(item) != 2 or type(item[0]) is not str or type(item[1]) is not str', '        if (type(item) is not tuple or len(item) != 2 or type(item[0]) is not str or type(item[1]) is str'),
-    'fa2-53-2': ('gates/lib/docmove.py', '        if (type(item) is not tuple or len(item) != 2 or type(item[0]) is not str or type(item[1]) is not str', '        if (not isinstance(item, tuple) or len(item) != 2 or type(item[0]) is not str or type(item[1]) is not str'),
-    'fa2-53-3': ('gates/lib/docmove.py', '        if (type(item) is not tuple or len(item) != 2 or type(item[0]) is not str or type(item[1]) is not str', '        if (type(item) is tuple or len(item) != 2 or type(item[0]) is not str or type(item[1]) is not str'),
-    'fa2-53-4': ('gates/lib/docmove.py', '        if (type(item) is not tuple or len(item) != 2 or type(item[0]) is not str or type(item[1]) is not str', '        if (type(item) is not tuple or False or type(item[0]) is not str or type(item[1]) is not str'),
-    'fa2-53-5': ('gates/lib/docmove.py', '        if (type(item) is not tuple or len(item) != 2 or type(item[0]) is not str or type(item[1]) is not str', '        if (type(item) is not tuple or len(item) == 2 or type(item[0]) is not str or type(item[1]) is not str'),
-    'fa2-53-6': ('gates/lib/docmove.py', '        if (type(item) is not tuple or len(item) != 2 or type(item[0]) is not str or type(item[1]) is not str', '        if (type(item) is not tuple or len(item) != 3 or type(item[0]) is not str or type(item[1]) is not str'),
-    'fa2-53-7': ('gates/lib/docmove.py', '        if (type(item) is not tuple or len(item) != 2 or type(item[0]) is not str or type(item[1]) is not str', '        if (type(item) is not tuple or len(item) != 2 or False or type(item[1]) is not str'),
-    'fa2-53-8': ('gates/lib/docmove.py', '        if (type(item) is not tuple or len(item) != 2 or type(item[0]) is not str or type(item[1]) is not str', '        if (type(item) is not tuple or len(item) != 2 or not isinstance(item[0], str) or type(item[1]) is not str'),
-    'fa2-53-9': ('gates/lib/docmove.py', '        if (type(item) is not tuple or len(item) != 2 or type(item[0]) is not str or type(item[1]) is not str', '        if (type(item) is not tuple or len(item) != 2 or type(item[1]) is not str or type(item[1]) is not str'),
-    'fa2-54-1': ('gates/lib/docmove.py', 'item[0] == ""', 'False'),
-    'fa2-54-2': ('gates/lib/docmove.py', '                or item[0] == "" or item[1] == ""):', '                or item[1] == "" or item[1] == ""):'),
-    'fa2-54-3': ('gates/lib/docmove.py', '                or item[0] == "" or item[1] == ""):', '                or item[0] != "" or item[1] == ""):'),
-    'fa2-54-4': ('gates/lib/docmove.py', '                or item[0] == "" or item[1] == ""):', '                or item[0] == \'x\' or item[1] == ""):'),
-    'fa2-54-5': ('gates/lib/docmove.py', 'item[1] == ""', 'False'),
-    'fa2-54-6': ('gates/lib/docmove.py', '                or item[0] == "" or item[1] == ""):', '                or item[0] == "" or item[2] == ""):'),
-    'fa2-54-7': ('gates/lib/docmove.py', '                or item[0] == "" or item[1] == ""):', '                or item[0] == "" or item[1] != ""):'),
-    'fa2-54-8': ('gates/lib/docmove.py', '                or item[0] == "" or item[1] == ""):', '                or item[0] == "" or item[1] == \'x\'):'),
     'd2-dm-55-2': ('gates/lib/docmove.py', '"moves: item %d must be a (src, dst) pair of non-empty strings"', "'Xoves: item %d must be a (src, dst) pair of non-empty strings'"),
     'd2-dm-58-1': ('gates/lib/docmove.py', 'p.startswith("/")', 'False'),
     'd2-dm-58-10': ('gates/lib/docmove.py', '            if (p.startswith("/") or p.endswith("/") or "\\n" in p or "\\0" in p', '            if (p.startswith("/") or p.endswith("/") or \'X\' in p or "\\0" in p'),
@@ -377,9 +344,7 @@ M = {
     'd2-dm-59-8': ('gates/lib/docmove.py', '                    or any(s in ("", ".", "..") for s in p.split("/"))):', '                    or any(s in ("", ".", \'X.\') for s in p.split("/"))):'),
     'd2-dm-60-2': ('gates/lib/docmove.py', '"moves: item %d holds a path that is not a normalised repo-relative path"', "'Xoves: item %d holds a path that is not a normalised repo-relative path'"),
     'fa2-62-1': ('gates/lib/docmove.py', '                p.encode("utf-8")  # a lone surrogate reaches no os call (R2A-1; AM-W8 wording)', "                p.encode('')  # a lone surrogate reaches no os call (R2A-1; AM-W8 wording)"),
-    'fa2-62-2': ('gates/lib/docmove.py', '                p.encode("utf-8")  # a lone surrogate reaches no os call (R2A-1; AM-W8 wording)', "                p.encode('Xtf-8')  # a lone surrogate reaches no os call (R2A-1; AM-W8 wording)"),
     'fa2-64-1': ('gates/lib/docmove.py', '"moves: item %d holds a path that is not encodable as UTF-8"', "''"),
-    'fa2-64-2': ('gates/lib/docmove.py', '"moves: item %d holds a path that is not encodable as UTF-8"', "'Xoves: item %d holds a path that is not encodable as UTF-8'"),
     'fa2-64-3': ('gates/lib/docmove.py', '                raise GateError("moves: item %d holds a path that is not encodable as UTF-8" % i) from None', '                raise GateError("moves: item %d holds a path that is not encodable as UTF-8" % i) from object()'),
     'd2-dm-65-1': ('gates/lib/docmove.py', 'src == dst', 'False'),
     'd2-dm-65-2': ('gates/lib/docmove.py', '        if src == dst or src in seen_src or dst in seen_dst:', '        if src != dst or src in seen_src or dst in seen_dst:'),
@@ -398,9 +363,7 @@ M = {
     'd2-dm-84-1': ('gates/lib/docmove.py', '    for src in sorted(tracked):', '    for src in tracked:'),
     'd2-dm-86-1': ('gates/lib/docmove.py', '        for source, target in zip(SOURCES, targets):\n            if src.startswith(source):', '        for source, target in zip(SOURCES, targets):\n            if src.endswith(source):'),
     'd2-dm-87-1': ('gates/lib/docmove.py', '                moves.append((src, target + "/" + src[len(source):]))', '                moves.append((src, target + src[len(source):]))'),
-    'd2-dm-87-3': ('gates/lib/docmove.py', '                moves.append((src, target + "/" + src[len(source):]))', "                moves.append((src, target + 'X' + src[len(source):]))"),
     'd2-dm-89-2': ('gates/lib/docmove.py', '"--stage"', "'X-stage'"),
-    'd2-dm-89-4': ('gates/lib/docmove.py', '    for mode, _, path in gitinfo._entries(_listing(top, ["--stage"]), "ls-files"):', '    for mode, _, path in gitinfo._entries(_listing(top, ["--stage"]), \'Xs-files\'):'),
     'd2-dm-90-1': ('gates/lib/docmove.py', '        if mode == "120000":', '        if mode != "120000":'),
     'd2-dm-90-3': ('gates/lib/docmove.py', '"120000"', "'X20000'"),
     'd2-dm-91-2': ('gates/lib/docmove.py', '"%s: tracked symlink; not moved"', "'Xs: tracked symlink; not moved'"),
@@ -436,73 +399,30 @@ M = {
     'd2-dm-107-3': ('gates/lib/docmove.py', '    if targets[0] == targets[1]:', '    if targets[0] == targets[2]:'),
     'd2-dm-108-2': ('gates/lib/docmove.py', '"paths.specs: equals paths.plans"', "'Xaths.specs: equals paths.plans'"),
     'd2-dm-109-1': ('gates/lib/docmove.py', '    if not overlap:', '    if overlap:'),
-    'd2-dm-111-1': ('gates/lib/docmove.py', 'sorted("%s: untracked; not moved" % gitinfo._text(raw, "ls-files")\n                   for raw in _listing(top, ["--others"]).split(b"\\0") if raw)', '("%s: untracked; not moved" % gitinfo._text(raw, "ls-files")\n                   for raw in _listing(top, ["--others"]).split(b"\\0") if raw)'),
     'd2-dm-111-3': ('gates/lib/docmove.py', '"%s: untracked; not moved"', "'Xs: untracked; not moved'"),
-    'd2-dm-111-5': ('gates/lib/docmove.py', '    notes = sorted("%s: untracked; not moved" % gitinfo._text(raw, "ls-files")', '    notes = sorted("%s: untracked; not moved" % gitinfo._text(raw, \'Xs-files\')'),
-    'd2-dm-112-2': ('gates/lib/docmove.py', '"--others"', "'X-others'"),
     'd2-dm-112-5': ('gates/lib/docmove.py', '                   for raw in _listing(top, ["--others"]).split(b"\\0") if raw)', '                   for raw in _listing(top, ["--others"]).split(b\'X\') if raw)'),
     'd2-dm-113-1': ('gates/lib/docmove.py', 'sorted(set(conflicts))', 'set(conflicts)'),
-    'd2-dm-113-2': ('gates/lib/docmove.py', 'set(conflicts)', 'conflicts'),
     'dm-116-1': ('gates/lib/docmove.py', '    parts = src.split("/")', '    parts = src.rsplit("/")'),
-    'dm-116-2': ('gates/lib/docmove.py', '    parts = src.split("/")', "    parts = src.split('')"),
-    'dm-116-3': ('gates/lib/docmove.py', '    parts = src.split("/")', "    parts = src.split('X')"),
     'dm-119-1': ('gates/lib/docmove.py', '    cur = top\n    for i, part in enumerate(parts):\n        cur = os.path.join(cur, part)\n        try:', '    cur = top\n    for i, part in enumerate(parts):\n        cur = os.path.join(cur)\n        try:'),
     'dm-121-1': ('gates/lib/docmove.py', '        try:\n            st = os.lstat(cur)\n        except OSError:  # as ``os.path.lexists`` says: whatever cannot be looked at is not there', '        try:\n            st = os.stat(cur)\n        except OSError:  # as ``os.path.lexists`` says: whatever cannot be looked at is not there'),
     'dm-123-1': ('gates/lib/docmove.py', '            return ("missing",)', "            return ('',)"),
-    'dm-123-2': ('gates/lib/docmove.py', '            return ("missing",)', "            return ('Xissing',)"),
     'dm-124-1': ('gates/lib/docmove.py', '        if i == len(parts) - 1:', '        if i != len(parts) - 1:'),
-    'dm-124-2': ('gates/lib/docmove.py', '        if i == len(parts) - 1:', '        if i == len(parts) - 2:'),
     'dm-125-1': ('gates/lib/docmove.py', '            if not stat.S_ISREG(st.st_mode):', '            if stat.S_ISREG(st.st_mode):'),
-    'fa2-h-6': ('gates/lib/docmove.py', '            if not stat.S_ISREG(st.st_mode):\n                return ("refused", "%s: not a regular file; not moved" % src)', '            if stat.S_ISDIR(st.st_mode) or stat.S_ISFIFO(st.st_mode) or stat.S_ISSOCK(st.st_mode) or stat.S_ISLNK(st.st_mode):\n                return ("refused", "%s: not a regular file; not moved" % src)'),
     'dm-126-1': ('gates/lib/docmove.py', '                return ("refused", "%s: not a regular file; not moved" % src)', '                return (\'\', "%s: not a regular file; not moved" % src)'),
-    'dm-126-2': ('gates/lib/docmove.py', '                return ("refused", "%s: not a regular file; not moved" % src)', '                return (\'Xefused\', "%s: not a regular file; not moved" % src)'),
     'dm-126-3': ('gates/lib/docmove.py', '"%s: not a regular file; not moved"', "''"),
-    'dm-126-4': ('gates/lib/docmove.py', '"%s: not a regular file; not moved"', "'Xs: not a regular file; not moved'"),
     'dm-127-1': ('gates/lib/docmove.py', '        elif not stat.S_ISDIR(st.st_mode):', '        elif stat.S_ISDIR(st.st_mode):'),
-    'dm-128-1': ('gates/lib/docmove.py', '            return ("refused", "%s: parent %s is not a directory" % (src, "/".join(parts[:i + 1])))', '            return (\'\', "%s: parent %s is not a directory" % (src, "/".join(parts[:i + 1])))'),
-    'dm-128-2': ('gates/lib/docmove.py', '            return ("refused", "%s: parent %s is not a directory" % (src, "/".join(parts[:i + 1])))', '            return (\'Xefused\', "%s: parent %s is not a directory" % (src, "/".join(parts[:i + 1])))'),
     'dm-128-3': ('gates/lib/docmove.py', '"%s: parent %s is not a directory"', "''"),
-    'dm-128-4': ('gates/lib/docmove.py', '"%s: parent %s is not a directory"', "'Xs: parent %s is not a directory'"),
-    'dm-128-5': ('gates/lib/docmove.py', '            return ("refused", "%s: parent %s is not a directory" % (src, "/".join(parts[:i + 1])))', '            return ("refused", "%s: parent %s is not a directory" % (src, \'\'.join(parts[:i + 1])))'),
-    'dm-128-6': ('gates/lib/docmove.py', '            return ("refused", "%s: parent %s is not a directory" % (src, "/".join(parts[:i + 1])))', '            return ("refused", "%s: parent %s is not a directory" % (src, \'X\'.join(parts[:i + 1])))'),
     'dm-128-7': ('gates/lib/docmove.py', '            return ("refused", "%s: parent %s is not a directory" % (src, "/".join(parts[:i + 1])))', '            return ("refused", "%s: parent %s is not a directory" % (src, "/".join(parts[:i + 2])))'),
     'dm-129-1': ('gates/lib/docmove.py', '    return ("ok",)', "    return ('',)"),
-    'dm-129-2': ('gates/lib/docmove.py', '    return ("ok",)', "    return ('Xk',)"),
     'd2-dm-143-2': ('gates/lib/docmove.py', '            out.append("%s: %s" % (dst, _PATH_MSG))', "            out.append('Xs: %s' % (dst, _PATH_MSG))"),
     'd2-dm-148-1': ('gates/lib/docmove.py', '            if not os.path.lexists(os.path.join(top, *dst.split("/"))):', '            if os.path.lexists(os.path.join(top, *dst.split("/"))):'),
-    'd2-dm-148-2': ('gates/lib/docmove.py', '            if not os.path.lexists(os.path.join(top, *dst.split("/"))):', '            if not os.path.exists(os.path.join(top, *dst.split("/"))):'),
-    'd2-dm-148-5': ('gates/lib/docmove.py', '            if not os.path.lexists(os.path.join(top, *dst.split("/"))):', "            if not os.path.lexists(os.path.join(top, *dst.split('X'))):"),
     'd2-dm-150-2': ('gates/lib/docmove.py', '                raise\n            out.append("%s: exists" % dst)', "                raise\n            out.append('Xs: exists' % dst)"),
-    'd2-dm-152-1': ('gates/lib/docmove.py', 'state[0] == "conflict"', 'True'),
-    'd2-dm-152-11': ('gates/lib/docmove.py', '"parent "', "'Xarent '"),
-    'd2-dm-152-12': ('gates/lib/docmove.py', 'state[1] == "is a symlink"', 'False'),
-    'd2-dm-152-13': ('gates/lib/docmove.py', '        if state[0] == "conflict" and (state[1].startswith("parent ") or state[1] == "is a symlink"):', '        if state[0] == "conflict" and (state[1].startswith("parent ") or state[2] == "is a symlink"):'),
     'd2-dm-152-14': ('gates/lib/docmove.py', '        if state[0] == "conflict" and (state[1].startswith("parent ") or state[1] == "is a symlink"):', '        if state[0] == "conflict" and (state[1].startswith("parent ") or state[1] != "is a symlink"):'),
     'd2-dm-152-16': ('gates/lib/docmove.py', '"is a symlink"', "'Xs a symlink'"),
-    'd2-dm-152-2': ('gates/lib/docmove.py', '        if state[0] == "conflict" and (state[1].startswith("parent ") or state[1] == "is a symlink"):', '        if state[1] == "conflict" and (state[1].startswith("parent ") or state[1] == "is a symlink"):'),
-    'd2-dm-152-3': ('gates/lib/docmove.py', '        if state[0] == "conflict" and (state[1].startswith("parent ") or state[1] == "is a symlink"):', '        if state[0] != "conflict" and (state[1].startswith("parent ") or state[1] == "is a symlink"):'),
-    'd2-dm-152-5': ('gates/lib/docmove.py', '"conflict"', "'Xonflict'"),
-    'd2-dm-152-6': ('gates/lib/docmove.py', 'state[1].startswith("parent ")', 'False'),
-    'd2-dm-152-7': ('gates/lib/docmove.py', 'state[1].startswith("parent ") or state[1] == "is a symlink"', 'True'),
-    'd2-dm-152-8': ('gates/lib/docmove.py', '        if state[0] == "conflict" and (state[1].startswith("parent ") or state[1] == "is a symlink"):', '        if state[0] == "conflict" and (state[2].startswith("parent ") or state[1] == "is a symlink"):'),
-    'd2-dm-152-9': ('gates/lib/docmove.py', '        if state[0] == "conflict" and (state[1].startswith("parent ") or state[1] == "is a symlink"):', '        if state[0] == "conflict" and (state[1].endswith("parent ") or state[1] == "is a symlink"):'),
-    'd2-dm-153-2': ('gates/lib/docmove.py', '            out.append("%s: %s" % (dst, state[1]))', "            out.append('Xs: %s' % (dst, state[1]))"),
     'd2-dm-153-3': ('gates/lib/docmove.py', '            out.append("%s: %s" % (dst, state[1]))', '            out.append("%s: %s" % (dst, state[2]))'),
-    'd2-dm-154-1': ('gates/lib/docmove.py', 'state[0] != "absent"', 'False'),
-    'd2-dm-154-12': ('gates/lib/docmove.py', '        elif state[0] != "absent" or dst in tracked or os.path.lexists(os.path.join(top, *dst.split("/"))):', '        elif state[0] != "absent" or dst in tracked or os.path.lexists(os.path.join(top, *dst.split(\'X\'))):'),
-    'd2-dm-154-2': ('gates/lib/docmove.py', '        elif state[0] != "absent" or dst in tracked or os.path.lexists(os.path.join(top, *dst.split("/"))):', '        elif state[1] != "absent" or dst in tracked or os.path.lexists(os.path.join(top, *dst.split("/"))):'),
     'd2-dm-154-3': ('gates/lib/docmove.py', '        elif state[0] != "absent" or dst in tracked or os.path.lexists(os.path.join(top, *dst.split("/"))):', '        elif state[0] == "absent" or dst in tracked or os.path.lexists(os.path.join(top, *dst.split("/"))):'),
-    'd2-dm-154-5': ('gates/lib/docmove.py', '        elif state[0] != "absent" or dst in tracked or os.path.lexists(os.path.join(top, *dst.split("/"))):', '        elif state[0] != \'Xbsent\' or dst in tracked or os.path.lexists(os.path.join(top, *dst.split("/"))):'),
-    'd2-dm-154-6': ('gates/lib/docmove.py', 'dst in tracked', 'False'),
-    'd2-dm-154-7': ('gates/lib/docmove.py', '        elif state[0] != "absent" or dst in tracked or os.path.lexists(os.path.join(top, *dst.split("/"))):', '        elif state[0] != "absent" or dst not in tracked or os.path.lexists(os.path.join(top, *dst.split("/"))):'),
-    'd2-dm-154-8': ('gates/lib/docmove.py', '        elif state[0] != "absent" or dst in tracked or os.path.lexists(os.path.join(top, *dst.split("/"))):', '        elif state[0] != "absent" or dst in tracked or False:'),
-    'd2-dm-154-9': ('gates/lib/docmove.py', '        elif state[0] != "absent" or dst in tracked or os.path.lexists(os.path.join(top, *dst.split("/"))):', '        elif state[0] != "absent" or dst in tracked or os.path.exists(os.path.join(top, *dst.split("/"))):'),
-    'd2-dm-155-2': ('gates/lib/docmove.py', '        elif state[0] != "absent" or dst in tracked or os.path.lexists(os.path.join(top, *dst.split("/"))):\n            out.append("%s: exists" % dst)', '        elif state[0] != "absent" or dst in tracked or os.path.lexists(os.path.join(top, *dst.split("/"))):\n            out.append(\'Xs: exists\' % dst)'),
     'd2-dm-156-1': ('gates/lib/docmove.py', 'sorted(dsts)', 'dsts'),
-    'd2-dm-158-1': ('gates/lib/docmove.py', '        nxt = ordered[i + 1] if i + 1 < len(ordered) else None', '        nxt = ordered[i + 2] if i + 1 < len(ordered) else None'),
-    'd2-dm-158-2': ('gates/lib/docmove.py', '        nxt = ordered[i + 1] if i + 1 < len(ordered) else None', '        nxt = ordered[i + 1] if i + 2 < len(ordered) else None'),
     'd2-dm-158-3': ('gates/lib/docmove.py', '        nxt = ordered[i + 1] if i + 1 < len(ordered) else None', '        nxt = ordered[i + 1] if i + 1 <= len(ordered) else None'),
-    'd2-dm-158-4': ('gates/lib/docmove.py', '        nxt = ordered[i + 1] if i + 1 < len(ordered) else None', '        nxt = ordered[i + 1] if i + 1 >= len(ordered) else None'),
     'd2-dm-158-5': ('gates/lib/docmove.py', '        nxt = ordered[i + 1] if i + 1 < len(ordered) else None', '        nxt = ordered[i + 1] if i + 1 < len(ordered) else object()'),
     'd2-dm-159-1': ('gates/lib/docmove.py', 'nxt is not None', 'True'),
     'd2-dm-159-11': ('gates/lib/docmove.py', '        if nxt is not None and (nxt == dst or nxt.startswith(dst + "/")):', "        if nxt is not None and (nxt == dst or nxt.startswith(dst + 'X')):"),
@@ -515,40 +435,20 @@ M = {
     'd2-dm-159-8': ('gates/lib/docmove.py', '        if nxt is not None and (nxt == dst or nxt.startswith(dst + "/")):', '        if nxt is not None and (nxt == dst or nxt.endswith(dst + "/")):'),
     'd2-dm-159-9': ('gates/lib/docmove.py', 'dst + "/"', 'dst'),
     'd2-dm-160-2': ('gates/lib/docmove.py', '"%s: two moves name the same target"', "'Xs: two moves name the same target'"),
-    'fa2-166-1': ('gates/lib/docmove.py', '_DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW', '_DIR_FLAGS = os.O_DIRECTORY | os.O_NOFOLLOW'),
     'fa2-166-2': ('gates/lib/docmove.py', '_DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW', '_DIR_FLAGS = os.O_RDONLY | os.O_NOFOLLOW'),
-    'fa2-166-3': ('gates/lib/docmove.py', 'os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW', 'os.O_NOFOLLOW'),
-    'fa2-166-4': ('gates/lib/docmove.py', 'os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW', 'os.O_RDONLY | os.O_DIRECTORY'),
     'fa2-175-1': ('gates/lib/docmove.py', '        d = os.open(root, os.O_RDONLY | os.O_DIRECTORY)', '        d = os.open(root, os.O_DIRECTORY)'),
-    'fa2-175-2': ('gates/lib/docmove.py', '        d = os.open(root, os.O_RDONLY | os.O_DIRECTORY)', '        d = os.open(root, os.O_RDONLY)'),
     'fa2-177-1': ('gates/lib/docmove.py', '    except OSError as e:\n        raise GateError("%s: cannot read (%s)" % (path, e.strerror)) from None\n    parent = True', "    except OSError as e:\n        raise GateError('' % (path, e.strerror)) from None\n    parent = True"),
-    'fa2-177-2': ('gates/lib/docmove.py', '    except OSError as e:\n        raise GateError("%s: cannot read (%s)" % (path, e.strerror)) from None\n    parent = True', "    except OSError as e:\n        raise GateError('Xs: cannot read (%s)' % (path, e.strerror)) from None\n    parent = True"),
     'fa2-177-3': ('gates/lib/docmove.py', '    except OSError as e:\n        raise GateError("%s: cannot read (%s)" % (path, e.strerror)) from None\n    parent = True', '    except OSError as e:\n        raise GateError("%s: cannot read (%s)" % (path, e.strerror)) from object()\n    parent = True'),
     'fa2-178-1': ('gates/lib/docmove.py', '    parent = True', '    parent = False'),
     'fa2-180-1': ('gates/lib/docmove.py', '        for part in parts[:-1]:', '        for part in parts[:-2]:'),
     'fa2-181-1': ('gates/lib/docmove.py', '            nd = os.open(part, _DIR_FLAGS, dir_fd=d)', '            nd = os.open(part, _DIR_FLAGS)'),
     'fa2-184-1': ('gates/lib/docmove.py', '        parent = False', '        parent = True'),
-    'fa2-185-1': ('gates/lib/docmove.py', '        return os.open(parts[-1], os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=d)', '        return os.open(parts[-2], os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=d)'),
-    'fa2-185-2': ('gates/lib/docmove.py', 'os.O_RDONLY | os.O_NONBLOCK', 'os.O_NONBLOCK'),
-    'fa2-185-3': ('gates/lib/docmove.py', 'os.O_RDONLY | os.O_NONBLOCK', 'os.O_RDONLY'),
-    'fa2-185-4': ('gates/lib/docmove.py', 'os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW', 'os.O_NOFOLLOW'),
-    'fa2-185-5': ('gates/lib/docmove.py', 'os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW', 'os.O_RDONLY | os.O_NONBLOCK'),
     'fa2-185-6': ('gates/lib/docmove.py', '        return os.open(parts[-1], os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=d)', '        return os.open(parts[-1], os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)'),
-    'fa2-187-1': ('gates/lib/docmove.py', 'e.errno == errno.ELOOP', 'False'),
     'fa2-187-2': ('gates/lib/docmove.py', '        if e.errno == errno.ELOOP or (parent and e.errno == errno.ENOTDIR):', '        if e.errno != errno.ELOOP or (parent and e.errno == errno.ENOTDIR):'),
-    'fa2-187-3': ('gates/lib/docmove.py', '        if e.errno == errno.ELOOP or (parent and e.errno == errno.ENOTDIR):', '        if e.errno == errno.ELOOP or (True and e.errno == errno.ENOTDIR):'),
-    'fa2-187-4': ('gates/lib/docmove.py', 'parent and e.errno == errno.ENOTDIR', 'False'),
-    'fa2-187-5': ('gates/lib/docmove.py', 'e.errno == errno.ENOTDIR', 'True'),
-    'fa2-187-6': ('gates/lib/docmove.py', '        if e.errno == errno.ELOOP or (parent and e.errno == errno.ENOTDIR):', '        if e.errno == errno.ELOOP or (parent and e.errno != errno.ENOTDIR):'),
     'fa2-188-1': ('gates/lib/docmove.py', '        if e.errno == errno.ELOOP or (parent and e.errno == errno.ENOTDIR):\n            return ("skip", "%s: not a regular file; not read" % path)', '        if e.errno == errno.ELOOP or (parent and e.errno == errno.ENOTDIR):\n            return (\'\', "%s: not a regular file; not read" % path)'),
-    'fa2-188-2': ('gates/lib/docmove.py', '        if e.errno == errno.ELOOP or (parent and e.errno == errno.ENOTDIR):\n            return ("skip", "%s: not a regular file; not read" % path)', '        if e.errno == errno.ELOOP or (parent and e.errno == errno.ENOTDIR):\n            return (\'Xkip\', "%s: not a regular file; not read" % path)'),
     'fa2-188-3': ('gates/lib/docmove.py', '        if e.errno == errno.ELOOP or (parent and e.errno == errno.ENOTDIR):\n            return ("skip", "%s: not a regular file; not read" % path)', '        if e.errno == errno.ELOOP or (parent and e.errno == errno.ENOTDIR):\n            return ("skip", \'\' % path)'),
-    'fa2-188-4': ('gates/lib/docmove.py', '        if e.errno == errno.ELOOP or (parent and e.errno == errno.ENOTDIR):\n            return ("skip", "%s: not a regular file; not read" % path)', '        if e.errno == errno.ELOOP or (parent and e.errno == errno.ENOTDIR):\n            return ("skip", \'Xs: not a regular file; not read\' % path)'),
     'fa2-189-1': ('gates/lib/docmove.py', '            return ("skip", "%s: not a regular file; not read" % path)\n        if e.errno in _MISSING:', '            return ("skip", "%s: not a regular file; not read" % path)\n        if e.errno not in _MISSING:'),
     'fa2-190-1': ('gates/lib/docmove.py', '        if e.errno in _MISSING:\n            return ("absent",)', "        if e.errno in _MISSING:\n            return ('',)"),
-    'fa2-190-2': ('gates/lib/docmove.py', '        if e.errno in _MISSING:\n            return ("absent",)', "        if e.errno in _MISSING:\n            return ('Xbsent',)"),
-    'fa2-191-1': ('gates/lib/docmove.py', '            return ("absent",)\n        raise GateError("%s: cannot read (%s)" % (path, e.strerror)) from None', '            return ("absent",)\n        raise GateError(\'\' % (path, e.strerror)) from None'),
-    'fa2-191-2': ('gates/lib/docmove.py', '            return ("absent",)\n        raise GateError("%s: cannot read (%s)" % (path, e.strerror)) from None', '            return ("absent",)\n        raise GateError(\'Xs: cannot read (%s)\' % (path, e.strerror)) from None'),
     'fa2-191-3': ('gates/lib/docmove.py', '            return ("absent",)\n        raise GateError("%s: cannot read (%s)" % (path, e.strerror)) from None', '            return ("absent",)\n        raise GateError("%s: cannot read (%s)" % (path, e.strerror)) from object()'),
     'd2-dm-199-3': ('gates/lib/docmove.py', '    ``lstat`` and never followed, and only a regular file is opened (never a FIFO)."""\n    parts = path.split("/")', '    ``lstat`` and never followed, and only a regular file is opened (never a FIFO)."""\n    parts = path.split(\'X\')'),
     'd2-dm-202-1': ('gates/lib/docmove.py', '    cur = root\n    for i, part in enumerate(parts):\n        cur = os.path.join(cur, part)\n        try:', '    cur = root\n    for i, part in enumerate(parts):\n        cur = os.path.join(cur)\n        try:'),
@@ -556,25 +456,11 @@ M = {
     'dm-172-1': ('gates/lib/docmove.py', '        except OSError as e:\n            if e.errno in _MISSING:\n                return ("absent",)', '        except OSError as e:\n            if e.errno not in _MISSING:\n                return ("absent",)'),
     'd2-dm-208-3': ('gates/lib/docmove.py', '                return ("absent",)\n            raise GateError("%s: cannot read (%s)" % (path, e.strerror)) from None', '                return ("absent",)\n            raise GateError("%s: cannot read (%s)" % (path, e.strerror)) from object()'),
     'dm-173-1': ('gates/lib/docmove.py', '                return ("absent",)', "                return ('',)"),
-    'dm-173-2': ('gates/lib/docmove.py', '                return ("absent",)', "                return ('Xbsent',)"),
     'd2-dm-209-1': ('gates/lib/docmove.py', '        last = i == len(parts) - 1', '        last = i != len(parts) - 1'),
-    'd2-dm-209-2': ('gates/lib/docmove.py', '        last = i == len(parts) - 1', '        last = i == len(parts) - 2'),
     'fa2-210-1': ('gates/lib/docmove.py', '        if (not last and not stat.S_ISDIR(st.st_mode)) or (last and not stat.S_ISREG(st.st_mode)):', '        if (last and not stat.S_ISDIR(st.st_mode)) or (last and not stat.S_ISREG(st.st_mode)):'),
-    'fa2-210-2': ('gates/lib/docmove.py', 'not last', 'True'),
-    'fa2-210-3': ('gates/lib/docmove.py', 'not last and not stat.S_ISDIR(st.st_mode)', 'False'),
-    'fa2-210-4': ('gates/lib/docmove.py', '        if (not last and not stat.S_ISDIR(st.st_mode)) or (last and not stat.S_ISREG(st.st_mode)):', '        if (not last and stat.S_ISDIR(st.st_mode)) or (last and not stat.S_ISREG(st.st_mode)):'),
-    'fa2-210-5': ('gates/lib/docmove.py', '        if (not last and not stat.S_ISDIR(st.st_mode)) or (last and not stat.S_ISREG(st.st_mode)):', '        if (not last and True) or (last and not stat.S_ISREG(st.st_mode)):'),
-    'fa2-210-6': ('gates/lib/docmove.py', '        if (not last and not stat.S_ISDIR(st.st_mode)) or (last and not stat.S_ISREG(st.st_mode)):', '        if (not last and not stat.S_ISDIR(st.st_mode)) or (True and not stat.S_ISREG(st.st_mode)):'),
-    'fa2-210-7': ('gates/lib/docmove.py', 'last and not stat.S_ISREG(st.st_mode)', 'False'),
-    'fa2-210-8': ('gates/lib/docmove.py', '        if (not last and not stat.S_ISDIR(st.st_mode)) or (last and not stat.S_ISREG(st.st_mode)):', '        if (not last and not stat.S_ISDIR(st.st_mode)) or (last and stat.S_ISREG(st.st_mode)):'),
-    'fa2-210-9': ('gates/lib/docmove.py', '        if (not last and not stat.S_ISDIR(st.st_mode)) or (last and not stat.S_ISREG(st.st_mode)):', '        if (not last and not stat.S_ISDIR(st.st_mode)) or (last and True):'),
     'fa2-211-1': ('gates/lib/docmove.py', '        if (not last and not stat.S_ISDIR(st.st_mode)) or (last and not stat.S_ISREG(st.st_mode)):\n            return ("skip", "%s: not a regular file; not read" % path)', '        if (not last and not stat.S_ISDIR(st.st_mode)) or (last and not stat.S_ISREG(st.st_mode)):\n            return (\'\', "%s: not a regular file; not read" % path)'),
-    'fa2-211-2': ('gates/lib/docmove.py', '        if (not last and not stat.S_ISDIR(st.st_mode)) or (last and not stat.S_ISREG(st.st_mode)):\n            return ("skip", "%s: not a regular file; not read" % path)', '        if (not last and not stat.S_ISDIR(st.st_mode)) or (last and not stat.S_ISREG(st.st_mode)):\n            return (\'Xkip\', "%s: not a regular file; not read" % path)'),
     'fa2-211-3': ('gates/lib/docmove.py', '        if (not last and not stat.S_ISDIR(st.st_mode)) or (last and not stat.S_ISREG(st.st_mode)):\n            return ("skip", "%s: not a regular file; not read" % path)', '        if (not last and not stat.S_ISDIR(st.st_mode)) or (last and not stat.S_ISREG(st.st_mode)):\n            return ("skip", \'\' % path)'),
-    'fa2-211-4': ('gates/lib/docmove.py', '        if (not last and not stat.S_ISDIR(st.st_mode)) or (last and not stat.S_ISREG(st.st_mode)):\n            return ("skip", "%s: not a regular file; not read" % path)', '        if (not last and not stat.S_ISDIR(st.st_mode)) or (last and not stat.S_ISREG(st.st_mode)):\n            return ("skip", \'Xs: not a regular file; not read\' % path)'),
-    'fa2-h-7': ('gates/lib/docmove.py', '        if (not last and not stat.S_ISDIR(st.st_mode)) or (last and not stat.S_ISREG(st.st_mode)):', '        if (not last and not stat.S_ISDIR(st.st_mode)) or (last and (stat.S_ISDIR(st.st_mode) or stat.S_ISFIFO(st.st_mode) or stat.S_ISSOCK(st.st_mode) or stat.S_ISLNK(st.st_mode))):'),
     'fa2-h-5': ('gates/lib/docmove.py', '    fd = _open_holder(root, parts, path)\n    if type(fd) is tuple:\n        return fd\n', '    fd = os.open(cur, os.O_RDONLY | os.O_NONBLOCK)\n'),
-    'fa2-213-1': ('gates/lib/docmove.py', 'type(fd) is tuple', 'isinstance(fd, tuple)'),
     'fa2-213-2': ('gates/lib/docmove.py', '    if type(fd) is tuple:', '    if type(fd) is not tuple:'),
     'd2-dm-217-2': ('gates/lib/docmove.py', '        if not stat.S_ISREG(os.fstat(fd).st_mode):\n            return ("skip", "%s: not a regular file; not read" % path)', '        if not stat.S_ISREG(os.fstat(fd).st_mode):\n            return (\'Xkip\', "%s: not a regular file; not read" % path)'),
     'fa2-216-1': ('gates/lib/docmove.py', '        if not stat.S_ISREG(os.fstat(fd).st_mode):', '        if stat.S_ISREG(os.fstat(fd).st_mode):'),
@@ -585,7 +471,6 @@ M = {
     'd2-dm-229-3': ('gates/lib/docmove.py', '    if b"\\0" in data:', '    if b"\\0" not in data:'),
     'd2-dm-230-2': ('gates/lib/docmove.py', '    if b"\\0" in data:\n        return ("skip", "%s: not UTF-8 text; not rewritten" % path)', '    if b"\\0" in data:\n        return (\'Xkip\', "%s: not UTF-8 text; not rewritten" % path)'),
     'd2-dm-230-4': ('gates/lib/docmove.py', '    if b"\\0" in data:\n        return ("skip", "%s: not UTF-8 text; not rewritten" % path)', '    if b"\\0" in data:\n        return ("skip", \'Xs: not UTF-8 text; not rewritten\' % path)'),
-    'd2-dm-232-2': ('gates/lib/docmove.py', '        return ("text", data.decode("utf-8"))', '        return (\'Xext\', data.decode("utf-8"))'),
     'd2-dm-232-4': ('gates/lib/docmove.py', '        return ("text", data.decode("utf-8"))', '        return ("text", data.decode(\'Xtf-8\'))'),
     'd2-dm-234-2': ('gates/lib/docmove.py', '    except UnicodeDecodeError:\n        return ("skip", "%s: not UTF-8 text; not rewritten" % path)', '    except UnicodeDecodeError:\n        return (\'Xkip\', "%s: not UTF-8 text; not rewritten" % path)'),
     'd2-dm-242-1': ('gates/lib/docmove.py', '        for src, dst in moves:\n            if src.startswith(source):', '        for src, dst in moves:\n            if src.endswith(source):'),
@@ -596,53 +481,18 @@ M = {
     'd2-dm-258-1': ('gates/lib/docmove.py', '        i = text.find(needle, i + len(needle))', '        i = text.rfind(needle, i + len(needle))'),
     'd2-dm-272-1': ('gates/lib/docmove.py', '    pos = 0', '    pos = 1'),
     'd2-dm-276-1': ('gates/lib/docmove.py', '        if start < pos:', '        if start <= pos:'),
-    'd2-dm-276-2': ('gates/lib/docmove.py', '        if start < pos:', '        if start >= pos:'),
-    'd2-dm-278-1': ('gates/lib/docmove.py', 'start > 0', 'True'),
-    'd2-dm-278-10': ('gates/lib/docmove.py', 'end < n and text[end] in _CLASS', 'False'),
-    'd2-dm-278-11': ('gates/lib/docmove.py', '        if (start > 0 and text[start - 1] in _CLASS) or (end < n and text[end] in _CLASS):', '        if (start > 0 and text[start - 1] in _CLASS) or (end <= n and text[end] in _CLASS):'),
-    'd2-dm-278-12': ('gates/lib/docmove.py', '        if (start > 0 and text[start - 1] in _CLASS) or (end < n and text[end] in _CLASS):', '        if (start > 0 and text[start - 1] in _CLASS) or (end >= n and text[end] in _CLASS):'),
-    'd2-dm-278-13': ('gates/lib/docmove.py', 'text[end] in _CLASS', 'True'),
     'd2-dm-278-14': ('gates/lib/docmove.py', '        if (start > 0 and text[start - 1] in _CLASS) or (end < n and text[end] in _CLASS):', '        if (start > 0 and text[start - 1] in _CLASS) or (end < n and text[end] not in _CLASS):'),
-    'd2-dm-278-2': ('gates/lib/docmove.py', 'start > 0 and text[start - 1] in _CLASS', 'False'),
-    'd2-dm-278-3': ('gates/lib/docmove.py', '        if (start > 0 and text[start - 1] in _CLASS) or (end < n and text[end] in _CLASS):', '        if (start <= 0 and text[start - 1] in _CLASS) or (end < n and text[end] in _CLASS):'),
-    'd2-dm-278-4': ('gates/lib/docmove.py', '        if (start > 0 and text[start - 1] in _CLASS) or (end < n and text[end] in _CLASS):', '        if (start >= 0 and text[start - 1] in _CLASS) or (end < n and text[end] in _CLASS):'),
-    'd2-dm-278-5': ('gates/lib/docmove.py', '        if (start > 0 and text[start - 1] in _CLASS) or (end < n and text[end] in _CLASS):', '        if (start > 1 and text[start - 1] in _CLASS) or (end < n and text[end] in _CLASS):'),
-    'd2-dm-278-6': ('gates/lib/docmove.py', 'text[start - 1] in _CLASS', 'True'),
-    'd2-dm-278-7': ('gates/lib/docmove.py', '        if (start > 0 and text[start - 1] in _CLASS) or (end < n and text[end] in _CLASS):', '        if (start > 0 and text[start - 2] in _CLASS) or (end < n and text[end] in _CLASS):'),
-    'd2-dm-278-8': ('gates/lib/docmove.py', '        if (start > 0 and text[start - 1] in _CLASS) or (end < n and text[end] in _CLASS):', '        if (start > 0 and text[start - 1] not in _CLASS) or (end < n and text[end] in _CLASS):'),
-    'd2-dm-278-9': ('gates/lib/docmove.py', 'end < n', 'True'),
     'd2-dm-283-1': ('gates/lib/docmove.py', '    last = 0', '    last = 1'),
     'd2-dm-289-1': ('gates/lib/docmove.py', '    return "".join(out), spans', "    return 'x'.join(out), spans"),
-    'fa2-298-1': ('gates/lib/docmove.py', 'type(state_dirs) is not list', 'False'),
     'fa2-298-10': ('gates/lib/docmove.py', '    if type(state_dirs) is not list or any(type(d) is not str or d == "" for d in state_dirs):', '    if type(state_dirs) is not list or any(type(d) is not str or d != "" for d in state_dirs):'),
-    'fa2-298-11': ('gates/lib/docmove.py', '    if type(state_dirs) is not list or any(type(d) is not str or d == "" for d in state_dirs):', "    if type(state_dirs) is not list or any(type(d) is not str or d == 'x' for d in state_dirs):"),
-    'fa2-298-2': ('gates/lib/docmove.py', 'type(state_dirs) is not list', 'not isinstance(state_dirs, list)'),
-    'fa2-298-3': ('gates/lib/docmove.py', '    if type(state_dirs) is not list or any(type(d) is not str or d == "" for d in state_dirs):', '    if type(state_dirs) is list or any(type(d) is not str or d == "" for d in state_dirs):'),
-    'fa2-298-4': ('gates/lib/docmove.py', '    if type(state_dirs) is not list or any(type(d) is not str or d == "" for d in state_dirs):', '    if type(state_dirs) is not list or all(type(d) is not str or d == "" for d in state_dirs):'),
-    'fa2-298-5': ('gates/lib/docmove.py', 'any(type(d) is not str or d == "" for d in state_dirs)', 'False'),
-    'fa2-298-6': ('gates/lib/docmove.py', 'type(d) is not str', 'False'),
-    'fa2-298-7': ('gates/lib/docmove.py', 'type(d) is not str', 'not isinstance(d, str)'),
-    'fa2-298-8': ('gates/lib/docmove.py', '    if type(state_dirs) is not list or any(type(d) is not str or d == "" for d in state_dirs):', '    if type(state_dirs) is not list or any(type(d) is str or d == "" for d in state_dirs):'),
-    'fa2-298-9': ('gates/lib/docmove.py', 'd == ""', 'False'),
     'd2-dm-299-2': ('gates/lib/docmove.py', '"state_dirs: must be a list of non-empty strings"', "'Xtate_dirs: must be a list of non-empty strings'"),
     'd2-dm-300-1': ('gates/lib/docmove.py', '    if not moves:', '    if moves:'),
-    'd2-dm-306-1': ('gates/lib/docmove.py', 'sorted({src.rsplit("/", 1)[-1] for src, _ in moves})', '{src.rsplit("/", 1)[-1] for src, _ in moves}'),
     'd2-dm-306-2': ('gates/lib/docmove.py', 'rsplit', 'split'),
-    'd2-dm-306-4': ('gates/lib/docmove.py', '    names = sorted({src.rsplit("/", 1)[-1] for src, _ in moves})', "    names = sorted({src.rsplit('X', 1)[-1] for src, _ in moves})"),
-    'd2-dm-306-7': ('gates/lib/docmove.py', '    names = sorted({src.rsplit("/", 1)[-1] for src, _ in moves})', '    names = sorted({src.rsplit("/", 1)[-2] for src, _ in moves})'),
     'd2-dm-310-1': ('gates/lib/docmove.py', '    for holder in sorted(tracked):', '    for holder in tracked:'),
     'd2-dm-312-1': ('gates/lib/docmove.py', '        shown = dst_of.get(holder, holder)', '        shown = dst_of.get(holder)'),
-    'd2-dm-313-1': ('gates/lib/docmove.py', '        if got[0] == "absent":', '        if got[1] == "absent":'),
     'd2-dm-313-2': ('gates/lib/docmove.py', '        if got[0] == "absent":', '        if got[0] != "absent":'),
-    'd2-dm-313-4': ('gates/lib/docmove.py', '        if got[0] == "absent":', "        if got[0] == 'Xbsent':"),
-    'd2-dm-315-1': ('gates/lib/docmove.py', '        if got[0] == "skip":', '        if got[1] == "skip":'),
     'd2-dm-315-2': ('gates/lib/docmove.py', '        if got[0] == "skip":', '        if got[0] != "skip":'),
-    'd2-dm-315-4': ('gates/lib/docmove.py', '        if got[0] == "skip":', "        if got[0] == 'Xkip':"),
-    'd2-dm-316-1': ('gates/lib/docmove.py', '            notes.append((shown, 0, 0, got[1].replace(holder, shown, 1)))', '            notes.append((shown, 1, 0, got[1].replace(holder, shown, 1)))'),
-    'd2-dm-316-2': ('gates/lib/docmove.py', '            notes.append((shown, 0, 0, got[1].replace(holder, shown, 1)))', '            notes.append((shown, 0, 1, got[1].replace(holder, shown, 1)))'),
-    'd2-dm-316-3': ('gates/lib/docmove.py', '            notes.append((shown, 0, 0, got[1].replace(holder, shown, 1)))', '            notes.append((shown, 0, 0, got[2].replace(holder, shown, 1)))'),
     'd2-dm-316-4': ('gates/lib/docmove.py', '            notes.append((shown, 0, 0, got[1].replace(holder, shown, 1)))', '            notes.append((shown, 0, 0, got[1].replace(holder, shown)))'),
-    'd2-dm-316-5': ('gates/lib/docmove.py', '            notes.append((shown, 0, 0, got[1].replace(holder, shown, 1)))', '            notes.append((shown, 0, 0, got[1].replace(holder, shown, 2)))'),
     'd2-dm-318-1': ('gates/lib/docmove.py', '        text = got[1]', '        text = got[2]'),
     'd2-dm-320-1': ('gates/lib/docmove.py', '        if spans and any(holder.startswith(d + "/") for d in state_dirs):', '        if True and any(holder.startswith(d + "/") for d in state_dirs):'),
     'd2-dm-320-2': ('gates/lib/docmove.py', '        if spans and any(holder.startswith(d + "/") for d in state_dirs):', '        if spans and all(holder.startswith(d + "/") for d in state_dirs):'),
@@ -651,50 +501,22 @@ M = {
     'd2-dm-320-5': ('gates/lib/docmove.py', 'd + "/"', 'd'),
     'd2-dm-320-7': ('gates/lib/docmove.py', '        if spans and any(holder.startswith(d + "/") for d in state_dirs):', "        if spans and any(holder.startswith(d + 'X') for d in state_dirs):"),
     'd2-dm-321-1': ('gates/lib/docmove.py', '            conflicts.append(_STATE_MSG % (holder, spans[0][2]))', '            conflicts.append(_STATE_MSG % (holder, spans[1][2]))'),
-    'd2-dm-321-2': ('gates/lib/docmove.py', '            conflicts.append(_STATE_MSG % (holder, spans[0][2]))', '            conflicts.append(_STATE_MSG % (holder, spans[0][3]))'),
     'd2-dm-323-1': ('gates/lib/docmove.py', '        if new != text:', '        if new == text:'),
     'd2-dm-325-1': ('gates/lib/docmove.py', '        starts = [s[0] for s in spans]', '        starts = [s[1] for s in spans]'),
     'd2-dm-326-1': ('gates/lib/docmove.py', '        ends = [s[1] for s in spans]', '        ends = [s[2] for s in spans]'),
     'd2-dm-327-1': ('gates/lib/docmove.py', '        newlines = [i for i, c in enumerate(text) if c == "\\n"] if "\\n" in text else []', '        newlines = [i for i, c in enumerate(text) if c != "\\n"] if "\\n" in text else []'),
-    'd2-dm-327-3': ('gates/lib/docmove.py', '        newlines = [i for i, c in enumerate(text) if c == "\\n"] if "\\n" in text else []', '        newlines = [i for i, c in enumerate(text) if c == \'X\'] if "\\n" in text else []'),
-    'd2-dm-327-5': ('gates/lib/docmove.py', '        newlines = [i for i, c in enumerate(text) if c == "\\n"] if "\\n" in text else []', '        newlines = [i for i, c in enumerate(text) if c == "\\n"] if \'X\' in text else []'),
     'd2-dm-327-6': ('gates/lib/docmove.py', '        newlines = [i for i, c in enumerate(text) if c == "\\n"] if "\\n" in text else []', '        newlines = [i for i, c in enumerate(text) if c == "\\n"] if "\\n" not in text else []'),
     'd2-dm-330-1': ('gates/lib/docmove.py', '                k = bisect.bisect_right(starts, i) - 1', '                k = bisect.bisect_right(starts, i) - 2'),
-    'd2-dm-331-1': ('gates/lib/docmove.py', 'k >= 0', 'True'),
     'd2-dm-331-2': ('gates/lib/docmove.py', '>=', '<'),
-    'd2-dm-331-3': ('gates/lib/docmove.py', '>=', '>'),
-    'd2-dm-331-4': ('gates/lib/docmove.py', '                if k >= 0 and i < ends[k]:', '                if k >= 1 and i < ends[k]:'),
-    'd2-dm-331-5': ('gates/lib/docmove.py', 'i < ends[k]', 'True'),
-    'd2-dm-331-6': ('gates/lib/docmove.py', '                if k >= 0 and i < ends[k]:', '                if k >= 0 and i <= ends[k]:'),
-    'd2-dm-331-7': ('gates/lib/docmove.py', '                if k >= 0 and i < ends[k]:', '                if k >= 0 and i >= ends[k]:'),
     'd2-dm-333-1': ('gates/lib/docmove.py', '                line = bisect.bisect_left(newlines, i) + 1', '                line = bisect.bisect_left(newlines, i) + 2'),
     'd2-dm-334-1': ('gates/lib/docmove.py', '                col = i - (newlines[line - 2] + 1 if line > 1 else 0)', '                col = i - (newlines[line - 3] + 1 if line > 1 else 0)'),
     'd2-dm-334-3': ('gates/lib/docmove.py', '                col = i - (newlines[line - 2] + 1 if line > 1 else 0)', '                col = i - (newlines[line - 2] + 1 if line <= 1 else 0)'),
-    'd2-dm-334-4': ('gates/lib/docmove.py', '                col = i - (newlines[line - 2] + 1 if line > 1 else 0)', '                col = i - (newlines[line - 2] + 1 if line >= 1 else 0)'),
     'd2-dm-335-2': ('gates/lib/docmove.py', '"%s:%d: mentions %s; not rewritten"', "'Xs:%d: mentions %s; not rewritten'"),
-    'd2-dm-337-1': ('gates/lib/docmove.py', '        return [], [n[3] for n in sorted(notes)], sorted(conflicts)', '        return [], [n[4] for n in sorted(notes)], sorted(conflicts)'),
     'd2-dm-337-2': ('gates/lib/docmove.py', '        return [], [n[3] for n in sorted(notes)], sorted(conflicts)', '        return [], [n[3] for n in notes], sorted(conflicts)'),
-    'd2-dm-337-3': ('gates/lib/docmove.py', 'sorted(conflicts)', 'conflicts'),
-    'd2-dm-338-1': ('gates/lib/docmove.py', 'sorted(changes)', 'changes'),
-    'd2-dm-338-2': ('gates/lib/docmove.py', '    return sorted(changes), [n[3] for n in sorted(notes)], []', '    return sorted(changes), [n[4] for n in sorted(notes)], []'),
     'd2-dm-338-3': ('gates/lib/docmove.py', '    return sorted(changes), [n[3] for n in sorted(notes)], []', '    return sorted(changes), [n[3] for n in notes], []'),
-    'd2-dm-344-1': ('gates/lib/docmove.py', 'type(changes) is not list', 'not isinstance(changes, list)'),
     'd2-dm-344-2': ('gates/lib/docmove.py', '    if type(changes) is not list:', '    if type(changes) is list:'),
     'd2-dm-345-2': ('gates/lib/docmove.py', '"changes: must be a list"', "'Xhanges: must be a list'"),
-    'fa2-349-1': ('gates/lib/docmove.py', '        if type(item) is not tuple or len(item) != 2 or type(item[0]) is not str or type(item[1]) is not str:', '        if False or len(item) != 2 or type(item[0]) is not str or type(item[1]) is not str:'),
     'fa2-349-10': ('gates/lib/docmove.py', '        if type(item) is not tuple or len(item) != 2 or type(item[0]) is not str or type(item[1]) is not str:', '        if type(item) is not tuple or len(item) != 2 or type(item[0]) is str or type(item[1]) is not str:'),
-    'fa2-349-11': ('gates/lib/docmove.py', '        if type(item) is not tuple or len(item) != 2 or type(item[0]) is not str or type(item[1]) is not str:', '        if type(item) is not tuple or len(item) != 2 or type(item[0]) is not str or False:'),
-    'fa2-349-12': ('gates/lib/docmove.py', '        if type(item) is not tuple or len(item) != 2 or type(item[0]) is not str or type(item[1]) is not str:', '        if type(item) is not tuple or len(item) != 2 or type(item[0]) is not str or not isinstance(item[1], str):'),
-    'fa2-349-13': ('gates/lib/docmove.py', '        if type(item) is not tuple or len(item) != 2 or type(item[0]) is not str or type(item[1]) is not str:', '        if type(item) is not tuple or len(item) != 2 or type(item[0]) is not str or type(item[2]) is not str:'),
-    'fa2-349-14': ('gates/lib/docmove.py', '        if type(item) is not tuple or len(item) != 2 or type(item[0]) is not str or type(item[1]) is not str:', '        if type(item) is not tuple or len(item) != 2 or type(item[0]) is not str or type(item[1]) is str:'),
-    'fa2-349-2': ('gates/lib/docmove.py', '        if type(item) is not tuple or len(item) != 2 or type(item[0]) is not str or type(item[1]) is not str:', '        if not isinstance(item, tuple) or len(item) != 2 or type(item[0]) is not str or type(item[1]) is not str:'),
-    'fa2-349-3': ('gates/lib/docmove.py', '        if type(item) is not tuple or len(item) != 2 or type(item[0]) is not str or type(item[1]) is not str:', '        if type(item) is tuple or len(item) != 2 or type(item[0]) is not str or type(item[1]) is not str:'),
-    'fa2-349-4': ('gates/lib/docmove.py', '        if type(item) is not tuple or len(item) != 2 or type(item[0]) is not str or type(item[1]) is not str:', '        if type(item) is not tuple or False or type(item[0]) is not str or type(item[1]) is not str:'),
-    'fa2-349-5': ('gates/lib/docmove.py', '        if type(item) is not tuple or len(item) != 2 or type(item[0]) is not str or type(item[1]) is not str:', '        if type(item) is not tuple or len(item) == 2 or type(item[0]) is not str or type(item[1]) is not str:'),
-    'fa2-349-6': ('gates/lib/docmove.py', '        if type(item) is not tuple or len(item) != 2 or type(item[0]) is not str or type(item[1]) is not str:', '        if type(item) is not tuple or len(item) != 3 or type(item[0]) is not str or type(item[1]) is not str:'),
-    'fa2-349-7': ('gates/lib/docmove.py', '        if type(item) is not tuple or len(item) != 2 or type(item[0]) is not str or type(item[1]) is not str:', '        if type(item) is not tuple or len(item) != 2 or False or type(item[1]) is not str:'),
-    'fa2-349-8': ('gates/lib/docmove.py', '        if type(item) is not tuple or len(item) != 2 or type(item[0]) is not str or type(item[1]) is not str:', '        if type(item) is not tuple or len(item) != 2 or not isinstance(item[0], str) or type(item[1]) is not str:'),
-    'fa2-349-9': ('gates/lib/docmove.py', '        if type(item) is not tuple or len(item) != 2 or type(item[0]) is not str or type(item[1]) is not str:', '        if type(item) is not tuple or len(item) != 2 or type(item[1]) is not str or type(item[1]) is not str:'),
     'd2-dm-350-2': ('gates/lib/docmove.py', '"changes: item %d must be a (path, text) pair of strings"', "'Xhanges: item %d must be a (path, text) pair of strings'"),
     'd2-dm-352-1': ('gates/lib/docmove.py', 'path == ""', 'False'),
     'd2-dm-352-10': ('gates/lib/docmove.py', '"\\0" in path', 'False'),
@@ -714,9 +536,7 @@ M = {
     'd2-dm-352-9': ('gates/lib/docmove.py', '        if (path == "" or path.startswith("/") or "\\0" in path or any(s in ("", ".", "..") for s in path.split("/"))):', '        if (path == "" or path.startswith("/") or \'X\' in path or any(s in ("", ".", "..") for s in path.split("/"))):'),
     'd2-dm-353-2': ('gates/lib/docmove.py', '"changes: item %d path must be a relative path inside the root"', "'Xhanges: item %d path must be a relative path inside the root'"),
     'fa2-355-1': ('gates/lib/docmove.py', '            path.encode("utf-8")  # a lone surrogate reaches no os call (R2A-1; AM-W8 wording)', "            path.encode('')  # a lone surrogate reaches no os call (R2A-1; AM-W8 wording)"),
-    'fa2-355-2': ('gates/lib/docmove.py', '            path.encode("utf-8")  # a lone surrogate reaches no os call (R2A-1; AM-W8 wording)', "            path.encode('Xtf-8')  # a lone surrogate reaches no os call (R2A-1; AM-W8 wording)"),
     'fa2-357-1': ('gates/lib/docmove.py', '"changes: item %d holds a path that is not encodable as UTF-8"', "''"),
-    'fa2-357-2': ('gates/lib/docmove.py', '"changes: item %d holds a path that is not encodable as UTF-8"', "'Xhanges: item %d holds a path that is not encodable as UTF-8'"),
     'fa2-357-3': ('gates/lib/docmove.py', '            raise GateError("changes: item %d holds a path that is not encodable as UTF-8" % i) from None', '            raise GateError("changes: item %d holds a path that is not encodable as UTF-8" % i) from object()'),
     'd2-dm-358-1': ('gates/lib/docmove.py', '        if path in seen:', '        if path not in seen:'),
     'd2-dm-359-2': ('gates/lib/docmove.py', '"changes: two changes name the same path (%s)"', "'Xhanges: two changes name the same path (%s)'"),
@@ -726,40 +546,18 @@ M = {
     'd2-dm-366-2': ('gates/lib/docmove.py', '"%s: text is not encodable as UTF-8"', "'Xs: text is not encodable as UTF-8'"),
     'd2-dm-366-3': ('gates/lib/docmove.py', '            raise GateError("%s: text is not encodable as UTF-8" % path) from None', '            raise GateError("%s: text is not encodable as UTF-8" % path) from object()'),
     'dm-369-1': ('gates/lib/docmove.py', '    return "; moved before it: " + ", ".join("%s -> %s" % m for m in done) if done else ""', '    return \'\' + ", ".join("%s -> %s" % m for m in done) if done else ""'),
-    'dm-369-2': ('gates/lib/docmove.py', '    return "; moved before it: " + ", ".join("%s -> %s" % m for m in done) if done else ""', '    return \'X moved before it: \' + ", ".join("%s -> %s" % m for m in done) if done else ""'),
-    'dm-369-3': ('gates/lib/docmove.py', '    return "; moved before it: " + ", ".join("%s -> %s" % m for m in done) if done else ""', '    return ", ".join("%s -> %s" % m for m in done) if done else ""'),
-    'dm-369-4': ('gates/lib/docmove.py', '    return "; moved before it: " + ", ".join("%s -> %s" % m for m in done) if done else ""', '    return "; moved before it: " + \'\'.join("%s -> %s" % m for m in done) if done else ""'),
-    'dm-369-5': ('gates/lib/docmove.py', '    return "; moved before it: " + ", ".join("%s -> %s" % m for m in done) if done else ""', '    return "; moved before it: " + \'X \'.join("%s -> %s" % m for m in done) if done else ""'),
-    'dm-369-6': ('gates/lib/docmove.py', '    return "; moved before it: " + ", ".join("%s -> %s" % m for m in done) if done else ""', '    return "; moved before it: " + ", ".join(\'\' % m for m in done) if done else ""'),
-    'dm-369-7': ('gates/lib/docmove.py', '    return "; moved before it: " + ", ".join("%s -> %s" % m for m in done) if done else ""', '    return "; moved before it: " + ", ".join(\'Xs -> %s\' % m for m in done) if done else ""'),
     'dm-369-8': ('gates/lib/docmove.py', '    return "; moved before it: " + ", ".join("%s -> %s" % m for m in done) if done else ""', '    return "; moved before it: " + ", ".join("%s -> %s" % m for m in done) if done else \'x\''),
-    'fa2-371-1': ('gates/lib/docmove.py', '"; moved before it: "', "''"),
-    'fa2-371-2': ('gates/lib/docmove.py', '"; moved before it: "', "'X moved before it: '"),
-    'fa2-371-3': ('gates/lib/docmove.py', '"; moved before it: " + ", ".join("%s -> %s" % m for m in done)', '", ".join("%s -> %s" % m for m in done)'),
-    'fa2-371-6': ('gates/lib/docmove.py', '"%s -> %s"', "''"),
-    'fa2-371-7': ('gates/lib/docmove.py', '"%s -> %s"', "'Xs -> %s'"),
     'fa2-377-1': ('gates/lib/docmove.py', '    tail = _moved(done) or "; nothing was moved"', '    tail = False or "; nothing was moved"'),
     'fa2-377-2': ('gates/lib/docmove.py', '"; nothing was moved"', 'False'),
-    'fa2-377-3': ('gates/lib/docmove.py', '"; nothing was moved"', "''"),
-    'fa2-377-4': ('gates/lib/docmove.py', '"; nothing was moved"', "'X nothing was moved'"),
     'fa2-378-1': ('gates/lib/docmove.py', '    if os.path.lexists(os.path.join(top, *dst.split("/"))):', '    if os.path.exists(os.path.join(top, *dst.split("/"))):'),
-    'fa2-378-2': ('gates/lib/docmove.py', '    if os.path.lexists(os.path.join(top, *dst.split("/"))):', '    if os.path.lexists(os.path.join(top, *dst.rsplit("/"))):'),
-    'fa2-378-3': ('gates/lib/docmove.py', '    if os.path.lexists(os.path.join(top, *dst.split("/"))):', "    if os.path.lexists(os.path.join(top, *dst.split(''))):"),
-    'fa2-378-4': ('gates/lib/docmove.py', '    if os.path.lexists(os.path.join(top, *dst.split("/"))):', "    if os.path.lexists(os.path.join(top, *dst.split('X'))):"),
     'fa2-379-1': ('gates/lib/docmove.py', '"%s: exists%s"', "''"),
-    'fa2-379-2': ('gates/lib/docmove.py', '"%s: exists%s"', "'Xs: exists%s'"),
     'fa2-381-1': ('gates/lib/docmove.py', '    cur = top\n    for part in dst.split("/")[:-1]:', '    cur = top\n    for part in dst.rsplit("/")[:-1]:'),
-    'fa2-381-2': ('gates/lib/docmove.py', '    cur = top\n    for part in dst.split("/")[:-1]:', "    cur = top\n    for part in dst.split('')[:-1]:"),
-    'fa2-381-3': ('gates/lib/docmove.py', '    cur = top\n    for part in dst.split("/")[:-1]:', "    cur = top\n    for part in dst.split('X')[:-1]:"),
-    'fa2-381-4': ('gates/lib/docmove.py', '    cur = top\n    for part in dst.split("/")[:-1]:', '    cur = top\n    for part in dst.split("/")[:-2]:'),
     'fa2-382-1': ('gates/lib/docmove.py', '    for part in dst.split("/")[:-1]:\n        cur = os.path.join(cur, part)', '    for part in dst.split("/")[:-1]:\n        cur = os.path.join(cur)'),
     'fa2-384-1': ('gates/lib/docmove.py', '        try:\n            st = os.lstat(cur)\n        except FileNotFoundError:', '        try:\n            st = os.stat(cur)\n        except FileNotFoundError:'),
     'fa2-388-1': ('gates/lib/docmove.py', '"%s: cannot read (%s)%s"', "''"),
-    'fa2-388-2': ('gates/lib/docmove.py', '"%s: cannot read (%s)%s"', "'Xs: cannot read (%s)%s'"),
     'fa2-388-3': ('gates/lib/docmove.py', '            raise GateError("%s: cannot read (%s)%s" % (dst, e.strerror, _moved(done))) from None', '            raise GateError("%s: cannot read (%s)%s" % (dst, e.strerror, _moved(done))) from object()'),
     'fa2-389-1': ('gates/lib/docmove.py', '        if not stat.S_ISDIR(st.st_mode):', '        if stat.S_ISDIR(st.st_mode):'),
     'fa2-390-1': ('gates/lib/docmove.py', '"%s: parent %s is not a directory%s"', "''"),
-    'fa2-390-2': ('gates/lib/docmove.py', '"%s: parent %s is not a directory%s"', "'Xs: parent %s is not a directory%s'"),
     'fa2-390-3': ('gates/lib/docmove.py', '            raise GateError("%s: parent %s is not a directory%s" % (dst, cur[len(top) + 1:], tail))', '            raise GateError("%s: parent %s is not a directory%s" % (dst, cur[len(top) + 2:], tail))'),
     'fa2-h-1': ('gates/lib/docmove.py', '        _target_free(top, dst, [])\n', '        pass\n'),
     'd2-dm-400-3': ('gates/lib/docmove.py', '    cur = top\n    parts = path.split("/")', "    cur = top\n    parts = path.split('X')"),
@@ -767,58 +565,33 @@ M = {
     'd2-dm-404-1': ('gates/lib/docmove.py', '    for i, part in enumerate(parts):\n        cur = os.path.join(cur, part)\n        try:\n            st = os.lstat(cur)\n        except OSError as e:\n            if e.errno in _MISSING:\n                raise GateError("%s: missing" % path) from None', '    for i, part in enumerate(parts):\n        cur = os.path.join(cur, part)\n        try:\n            st = os.stat(cur)\n        except OSError as e:\n            if e.errno in _MISSING:\n                raise GateError("%s: missing" % path) from None'),
     'dm-360-1': ('gates/lib/docmove.py', '        except OSError as e:\n            if e.errno in _MISSING:\n                raise GateError("%s: missing" % path) from None', '        except OSError as e:\n            if e.errno not in _MISSING:\n                raise GateError("%s: missing" % path) from None'),
     'dm-361-1': ('gates/lib/docmove.py', '"%s: missing"', "''"),
-    'dm-361-2': ('gates/lib/docmove.py', '"%s: missing"', "'Xs: missing'"),
     'dm-361-3': ('gates/lib/docmove.py', '                raise GateError("%s: missing" % path) from None', '                raise GateError("%s: missing" % path) from object()'),
     'fa2-408-1': ('gates/lib/docmove.py', '                raise GateError("%s: missing" % path) from None\n            raise GateError("%s: cannot read (%s)" % (path, e.strerror)) from None', '                raise GateError("%s: missing" % path) from None\n            raise GateError(\'\' % (path, e.strerror)) from None'),
-    'fa2-408-2': ('gates/lib/docmove.py', '                raise GateError("%s: missing" % path) from None\n            raise GateError("%s: cannot read (%s)" % (path, e.strerror)) from None', '                raise GateError("%s: missing" % path) from None\n            raise GateError(\'Xs: cannot read (%s)\' % (path, e.strerror)) from None'),
     'fa2-408-3': ('gates/lib/docmove.py', '                raise GateError("%s: missing" % path) from None\n            raise GateError("%s: cannot read (%s)" % (path, e.strerror)) from None', '                raise GateError("%s: missing" % path) from None\n            raise GateError("%s: cannot read (%s)" % (path, e.strerror)) from object()'),
     'fa2-409-1': ('gates/lib/docmove.py', '        want = stat.S_ISREG if i == len(parts) - 1 else stat.S_ISDIR', '        want = stat.S_ISREG if i != len(parts) - 1 else stat.S_ISDIR'),
-    'fa2-409-2': ('gates/lib/docmove.py', '        want = stat.S_ISREG if i == len(parts) - 1 else stat.S_ISDIR', '        want = stat.S_ISREG if i == len(parts) - 2 else stat.S_ISDIR'),
     'fa2-h-8': ('gates/lib/docmove.py', '        want = stat.S_ISREG if i == len(parts) - 1 else stat.S_ISDIR', '        want = (lambda m: not (stat.S_ISDIR(m) or stat.S_ISFIFO(m) or stat.S_ISSOCK(m) or stat.S_ISLNK(m))) if i == len(parts) - 1 else stat.S_ISDIR'),
     'fa2-410-1': ('gates/lib/docmove.py', '        if not want(st.st_mode):', '        if want(st.st_mode):'),
     'fa2-411-1': ('gates/lib/docmove.py', '"%s: not a regular file"', "''"),
-    'fa2-411-2': ('gates/lib/docmove.py', '"%s: not a regular file"', "'Xs: not a regular file'"),
-    'dm-376-1': ('gates/lib/docmove.py', '    if kind[0] == "refused":', '    if kind[1] == "refused":'),
     'dm-376-2': ('gates/lib/docmove.py', '    if kind[0] == "refused":', '    if kind[0] != "refused":'),
-    'dm-376-3': ('gates/lib/docmove.py', '    if kind[0] == "refused":', "    if kind[0] == '':"),
-    'dm-376-4': ('gates/lib/docmove.py', '    if kind[0] == "refused":', "    if kind[0] == 'Xefused':"),
     'dm-377-1': ('gates/lib/docmove.py', '        raise GateError(kind[1] + before)', '        raise GateError(kind[2] + before)'),
     'd2-dm-428-1': ('gates/lib/docmove.py', '    if not moves and not changes:', '    if moves and not changes:'),
-    'd2-dm-428-2': ('gates/lib/docmove.py', '    if not moves and not changes:', '    if True and not changes:'),
-    'd2-dm-428-3': ('gates/lib/docmove.py', '    if not moves and not changes:', '    if not moves and changes:'),
-    'd2-dm-428-4': ('gates/lib/docmove.py', 'not changes', 'True'),
     'd2-dm-429-1': ('gates/lib/docmove.py', '        return None', '        return object()'),
     'dm-391-1': ('gates/lib/docmove.py', '        _require_source(top, src, "")', "        _require_source(top, src, 'x')"),
     'fa2-h-2': ('gates/lib/docmove.py', '        _target_free(top, dst, done)  # DP-1: every dst component again, before the mkdir\n', '        pass\n'),
-    'd2-dm-440-3': ('gates/lib/docmove.py', '        for part in dst.split("/")[:-1]:', "        for part in dst.split('X')[:-1]:"),
     'd2-dm-440-4': ('gates/lib/docmove.py', '        for part in dst.split("/")[:-1]:', '        for part in dst.split("/")[:-2]:'),
     'd2-dm-441-1': ('gates/lib/docmove.py', '            cur = os.path.join(cur, part)', '            cur = os.path.join(cur)'),
     'd2-dm-442-1': ('gates/lib/docmove.py', '            if not os.path.lexists(cur):', '            if os.path.lexists(cur):'),
-    'd2-dm-442-2': ('gates/lib/docmove.py', '            if not os.path.lexists(cur):', '            if not os.path.exists(cur):'),
     'dm-403-1': ('gates/lib/docmove.py', '                    raise GateError("%s: cannot write (%s)%s" % (dst, e.strerror, _moved(done))) from None', "                    raise GateError('' % (dst, e.strerror, _moved(done))) from None"),
-    'dm-403-2': ('gates/lib/docmove.py', '                    raise GateError("%s: cannot write (%s)%s" % (dst, e.strerror, _moved(done))) from None', "                    raise GateError('Xs: cannot write (%s)%s' % (dst, e.strerror, _moved(done))) from None"),
     'dm-403-3': ('gates/lib/docmove.py', '                    raise GateError("%s: cannot write (%s)%s" % (dst, e.strerror, _moved(done))) from None', '                    raise GateError("%s: cannot write (%s)%s" % (dst, e.strerror, _moved(done))) from object()'),
     'fa2-h-3': ('gates/lib/docmove.py', '        _require_source(top, src, _moved(done))  # OQ-2 (b): and right before git mv\n', '        pass\n'),
     'fa2-h-4': ('gates/lib/docmove.py', '        _target_free(top, dst, done)  # DP-1: and right before git mv\n', '        pass\n'),
-    'd2-dm-449-10': ('gates/lib/docmove.py', '        p = gitinfo._run(top, "mv", ["mv", "--", src, dst], ok=None, literal=True)', '        p = gitinfo._run(top, "mv", ["mv", "--", src, dst], ok=None, literal=False)'),
-    'd2-dm-449-2': ('gates/lib/docmove.py', '        p = gitinfo._run(top, "mv", ["mv", "--", src, dst], ok=None, literal=True)', '        p = gitinfo._run(top, \'Xv\', ["mv", "--", src, dst], ok=None, literal=True)'),
-    'd2-dm-449-4': ('gates/lib/docmove.py', '        p = gitinfo._run(top, "mv", ["mv", "--", src, dst], ok=None, literal=True)', '        p = gitinfo._run(top, "mv", [\'Xv\', "--", src, dst], ok=None, literal=True)'),
-    'd2-dm-449-6': ('gates/lib/docmove.py', '        p = gitinfo._run(top, "mv", ["mv", "--", src, dst], ok=None, literal=True)', '        p = gitinfo._run(top, "mv", ["mv", \'X-\', src, dst], ok=None, literal=True)'),
     'd2-dm-449-7': ('gates/lib/docmove.py', ', ok=None', ''),
-    'd2-dm-449-8': ('gates/lib/docmove.py', '        p = gitinfo._run(top, "mv", ["mv", "--", src, dst], ok=None, literal=True)', '        p = gitinfo._run(top, "mv", ["mv", "--", src, dst], ok=object(), literal=True)'),
-    'd2-dm-449-9': ('gates/lib/docmove.py', '        p = gitinfo._run(top, "mv", ["mv", "--", src, dst], ok=None, literal=True)', '        p = gitinfo._run(top, "mv", ["mv", "--", src, dst], ok=None)'),
     'd2-dm-450-1': ('gates/lib/docmove.py', '        if p.returncode != 0:', '        if p.returncode == 0:'),
-    'd2-dm-450-2': ('gates/lib/docmove.py', '        if p.returncode != 0:', '        if p.returncode != 1:'),
     'fa2-451-1': ('gates/lib/docmove.py', '"git mv failed (exit %d): %s -> %s%s"', "''"),
-    'fa2-451-2': ('gates/lib/docmove.py', '"git mv failed (exit %d): %s -> %s%s"', "'Xit mv failed (exit %d): %s -> %s%s'"),
     'd2-dm-455-2': ('gates/lib/docmove.py', '"; written before it: "', "'X written before it: '"),
     'd2-dm-455-3': ('gates/lib/docmove.py', '"; written before it: " + ", ".join(written)', '", ".join(written)'),
-    'd2-dm-455-5': ('gates/lib/docmove.py', '        before = "; written before it: " + ", ".join(written) if written else ""', '        before = "; written before it: " + \'X \'.join(written) if written else ""'),
-    'd2-dm-455-6': ('gates/lib/docmove.py', '        before = "; written before it: " + ", ".join(written) if written else ""', '        before = "; written before it: " + ", ".join(written) if written else \'x\''),
-    'd2-dm-460-2': ('gates/lib/docmove.py', '"%s%s"', "'Xs%s'"),
     'd2-dm-460-3': ('gates/lib/docmove.py', '            raise GateError("%s%s" % (e, before)) from None', '            raise GateError("%s%s" % (e, before)) from object()'),
     'dn1-462-1': ('gates/lib/docmove.py', '"%s: not a regular file%s"', "''"),
-    'dn1-462-2': ('gates/lib/docmove.py', '"%s: not a regular file%s"', "'Xs: not a regular file%s'"),
     'dn1-462-3': ('gates/lib/docmove.py', '            raise GateError("%s: not a regular file%s" % (path, before)) from None', '            raise GateError("%s: not a regular file%s" % (path, before)) from object()'),
     'd2-dm-464-3': ('gates/lib/docmove.py', '            raise GateError("%s: cannot write (%s)%s" % (path, e.strerror, before)) from None', '            raise GateError("%s: cannot write (%s)%s" % (path, e.strerror, before)) from object()'),
     'd2-dm-466-1': ('gates/lib/docmove.py', '        written.append(path)\n    return None', '        written.append(path)\n    return object()'),
@@ -871,20 +644,16 @@ M = {
     'd2-ho-78-6': ('gates/lib/host.py', '"get-url"', "'Xet-url'"),
     'd2-ho-78-8': ('gates/lib/host.py', '"--all"', "'X-all'"),
     'd2-ho-79-1': ('gates/lib/host.py', '    p = gitinfo._run(root, "remote get-url", ["remote", "get-url", "--all", "--", "origin"], ok=(0, 2))\n    if p.returncode != 0:', '    p = gitinfo._run(root, "remote get-url", ["remote", "get-url", "--all", "--", "origin"], ok=(0, 2))\n    if p.returncode == 0:'),
-    'd2-ho-79-2': ('gates/lib/host.py', '    p = gitinfo._run(root, "remote get-url", ["remote", "get-url", "--all", "--", "origin"], ok=(0, 2))\n    if p.returncode != 0:', '    p = gitinfo._run(root, "remote get-url", ["remote", "get-url", "--all", "--", "origin"], ok=(0, 2))\n    if p.returncode != 1:'),
     'd2-ho-80-1': ('gates/lib/host.py', '    if p.returncode != 0:\n        return None', '    if p.returncode != 0:\n        return object()'),
     'd2-ho-84-1': ('gates/lib/host.py', '    except GateError:\n        return None', '    except GateError:\n        return object()'),
     'd2-ho-85-1': ('gates/lib/host.py', '    url = text[:-1] if text.endswith("\\n") else text', '    url = text[:-2] if text.endswith("\\n") else text'),
     'd2-ho-85-2': ('gates/lib/host.py', '    url = text[:-1] if text.endswith("\\n") else text', '    url = text[:-1] if text.startswith("\\n") else text'),
-    'd2-ho-85-4': ('gates/lib/host.py', '    url = text[:-1] if text.endswith("\\n") else text', "    url = text[:-1] if text.endswith('X') else text"),
     'd2-ho-88-1': ('gates/lib/host.py', 'm is not None', 'True'),
     'd2-ho-88-2': ('gates/lib/host.py', '        if m is not None and _slug_ok(m.group(2)):', '        if m is None and _slug_ok(m.group(2)):'),
     'd2-ho-88-3': ('gates/lib/host.py', '        if m is not None and _slug_ok(m.group(2)):', '        if m is not object() and _slug_ok(m.group(2)):'),
     'd2-ho-88-4': ('gates/lib/host.py', '        if m is not None and _slug_ok(m.group(2)):', '        if m is not None and True:'),
     'd2-ho-88-5': ('gates/lib/host.py', '        if m is not None and _slug_ok(m.group(2)):', '        if m is not None and _slug_ok(m.group(3)):'),
-    'd2-ho-89-2': ('gates/lib/host.py', '"%s/%s"', "'Xs/%s'"),
     'd2-ho-89-3': ('gates/lib/host.py', '            return "%s/%s" % (m.group(1), m.group(2))', '            return "%s/%s" % (m.group(2), m.group(2))'),
-    'd2-ho-89-4': ('gates/lib/host.py', '            return "%s/%s" % (m.group(1), m.group(2))', '            return "%s/%s" % (m.group(1), m.group(3))'),
     'd2-ho-90-1': ('gates/lib/host.py', '            return "%s/%s" % (m.group(1), m.group(2))\n    return None', '            return "%s/%s" % (m.group(1), m.group(2))\n    return object()'),
     'd2-ho-97-2': ('gates/lib/host.py', '"GH_REPO"', "'XH_REPO'"),
     'd2-ho-97-4': ('gates/lib/host.py', '"GH_DEBUG"', "'XH_DEBUG'"),
@@ -900,28 +669,15 @@ M = {
     'd2-ho-99-6': ('gates/lib/host.py', '"GH_PROMPT_DISABLED"', "'XH_PROMPT_DISABLED'"),
     'd2-ho-99-8': ('gates/lib/host.py', '    env.update({"GH_HOST": "github.com", "GH_PROMPT_DISABLED": "1", "NO_COLOR": "1", "GH_NO_UPDATE_NOTIFIER": "1"})', '    env.update({"GH_HOST": "github.com", "GH_PROMPT_DISABLED": \'X\', "NO_COLOR": "1", "GH_NO_UPDATE_NOTIFIER": "1"})'),
     'd2-ho-104-2': ('gates/lib/host.py', '    for line in data.decode("utf-8", "replace").split("\\n"):', '    for line in data.decode(\'Xtf-8\', "replace").split("\\n"):'),
-    'd2-ho-104-4': ('gates/lib/host.py', '    for line in data.decode("utf-8", "replace").split("\\n"):', '    for line in data.decode("utf-8", \'Xeplace\').split("\\n"):'),
-    'd2-ho-104-7': ('gates/lib/host.py', '    for line in data.decode("utf-8", "replace").split("\\n"):', '    for line in data.decode("utf-8", "replace").split(\'X\'):'),
     'd2-ho-105-2': ('gates/lib/host.py', '" \\t\\r"', "'X\\t\\r'"),
     'd2-ho-106-1': ('gates/lib/host.py', '        if line != "":', '        if line == "":'),
-    'd2-ho-106-2': ('gates/lib/host.py', '        if line != "":', "        if line != 'x':"),
     'd2-ho-107-1': ('gates/lib/host.py', '            line = "".join("?" if (c < " " or c == "\\x7f") else c for c in line)', '            line = \'x\'.join("?" if (c < " " or c == "\\x7f") else c for c in line)'),
     'd2-ho-107-10': ('gates/lib/host.py', '            line = "".join("?" if (c < " " or c == "\\x7f") else c for c in line)', '            line = "".join("?" if (c < " " or c != "\\x7f") else c for c in line)'),
-    'd2-ho-107-12': ('gates/lib/host.py', '"\\x7f"', "'X'"),
-    'd2-ho-107-3': ('gates/lib/host.py', '"?"', "'X'"),
-    'd2-ho-107-4': ('gates/lib/host.py', 'c < " "', 'False'),
-    'd2-ho-107-5': ('gates/lib/host.py', '            line = "".join("?" if (c < " " or c == "\\x7f") else c for c in line)', '            line = "".join("?" if (c <= " " or c == "\\x7f") else c for c in line)'),
-    'd2-ho-107-6': ('gates/lib/host.py', '            line = "".join("?" if (c < " " or c == "\\x7f") else c for c in line)', '            line = "".join("?" if (c >= " " or c == "\\x7f") else c for c in line)'),
-    'd2-ho-107-8': ('gates/lib/host.py', '            line = "".join("?" if (c < " " or c == "\\x7f") else c for c in line)', '            line = "".join("?" if (c < \'X\' or c == "\\x7f") else c for c in line)'),
-    'd2-ho-107-9': ('gates/lib/host.py', 'c == "\\x7f"', 'False'),
     'd2-ho-108-1': ('gates/lib/host.py', '200', '201'),
     'd2-ho-109-2': ('gates/lib/host.py', '"(no message)"', "'Xno message)'"),
     'd2-ho-113-2': ('gates/lib/host.py', 'def _exec(root: str, argv: list, body: Optional[str]) -> "subprocess.CompletedProcess":\n    cmd = " ".join(argv)', 'def _exec(root: str, argv: list, body: Optional[str]) -> "subprocess.CompletedProcess":\n    cmd = \'X\'.join(argv)'),
     'd2-ho-115-2': ('gates/lib/host.py', '"input"', "'Xnput'"),
-    'd2-ho-115-4': ('gates/lib/host.py', '    kwargs: dict = {"input": body.encode("utf-8")} if body is not None else {"stdin": subprocess.DEVNULL}', '    kwargs: dict = {"input": body.encode(\'Xtf-8\')} if body is not None else {"stdin": subprocess.DEVNULL}'),
     'd2-ho-115-5': ('gates/lib/host.py', '    kwargs: dict = {"input": body.encode("utf-8")} if body is not None else {"stdin": subprocess.DEVNULL}', '    kwargs: dict = {"input": body.encode("utf-8")} if body is None else {"stdin": subprocess.DEVNULL}'),
-    'd2-ho-115-6': ('gates/lib/host.py', '    kwargs: dict = {"input": body.encode("utf-8")} if body is not None else {"stdin": subprocess.DEVNULL}', '    kwargs: dict = {"input": body.encode("utf-8")} if body is not object() else {"stdin": subprocess.DEVNULL}'),
-    'd2-ho-115-8': ('gates/lib/host.py', '"stdin"', "'Xtdin'"),
     'd2-ho-117-1': ('gates/lib/host.py', ', cwd=root', ''),
     'd2-ho-117-2': ('gates/lib/host.py', ', env=env', ''),
     'd2-ho-117-3': ('gates/lib/host.py', ', stdout=subprocess.PIPE', ''),
@@ -930,23 +686,13 @@ M = {
     'd2-ho-118-3': ('gates/lib/host.py', '                              timeout=TIMEOUT, check=False, **kwargs)', '                              timeout=TIMEOUT, check=True, **kwargs)'),
     'd2-ho-120-2': ('gates/lib/host.py', '"%s: timed out after %d seconds"', "'Xs: timed out after %d seconds'"),
     'd2-ho-120-3': ('gates/lib/host.py', '        raise HostError("%s: timed out after %d seconds" % (cmd, TIMEOUT)) from None', '        raise HostError("%s: timed out after %d seconds" % (cmd, TIMEOUT)) from object()'),
-    'd2-ho-122-1': ('gates/lib/host.py', 'isinstance(e, FileNotFoundError)', 'True'),
-    'd2-ho-122-10': ('gates/lib/host.py', '        if isinstance(e, FileNotFoundError) and shutil.which(argv[0], path=env.get("PATH", "")) is None:', '        if isinstance(e, FileNotFoundError) and shutil.which(argv[0], path=env.get("PATH", "")) is object():'),
-    'd2-ho-122-2': ('gates/lib/host.py', 'shutil.which(argv[0], path=env.get("PATH", "")) is None', 'True'),
-    'd2-ho-122-3': ('gates/lib/host.py', '        if isinstance(e, FileNotFoundError) and shutil.which(argv[0], path=env.get("PATH", "")) is None:', '        if isinstance(e, FileNotFoundError) and shutil.which(argv[1], path=env.get("PATH", "")) is None:'),
-    'd2-ho-122-4': ('gates/lib/host.py', ', path=env.get("PATH", "")', ''),
-    'd2-ho-122-6': ('gates/lib/host.py', '"PATH"', "'XATH'"),
-    'd2-ho-122-7': ('gates/lib/host.py', ', ""', ''),
-    'd2-ho-122-8': ('gates/lib/host.py', '        if isinstance(e, FileNotFoundError) and shutil.which(argv[0], path=env.get("PATH", "")) is None:', '        if isinstance(e, FileNotFoundError) and shutil.which(argv[0], path=env.get("PATH", \'x\')) is None:'),
     'd2-ho-122-9': ('gates/lib/host.py', '        if isinstance(e, FileNotFoundError) and shutil.which(argv[0], path=env.get("PATH", "")) is None:', '        if isinstance(e, FileNotFoundError) and shutil.which(argv[0], path=env.get("PATH", "")) is not None:'),
     'd2-ho-123-2': ('gates/lib/host.py', '"%s: gh not found on PATH"', "'Xs: gh not found on PATH'"),
     'd2-ho-123-3': ('gates/lib/host.py', '            raise HostError("%s: gh not found on PATH" % cmd) from None', '            raise HostError("%s: gh not found on PATH" % cmd) from object()'),
     'd2-ho-124-2': ('gates/lib/host.py', '"%s: cannot run gh: %s"', "'Xs: cannot run gh: %s'"),
     'd2-ho-124-3': ('gates/lib/host.py', '        raise HostError("%s: cannot run gh: %s" % (cmd, e.strerror)) from None', '        raise HostError("%s: cannot run gh: %s" % (cmd, e.strerror)) from object()'),
     'd2-ho-128-2': ('gates/lib/host.py', '"terminated by signal %d"', "'Xerminated by signal %d'"),
-    'd2-ho-128-3': ('gates/lib/host.py', '    status = ("terminated by signal %d" % -p.returncode) if p.returncode < 0 else "exit %d" % p.returncode', '    status = ("terminated by signal %d" % -p.returncode) if p.returncode <= 0 else "exit %d" % p.returncode'),
     'd2-ho-128-4': ('gates/lib/host.py', '    status = ("terminated by signal %d" % -p.returncode) if p.returncode < 0 else "exit %d" % p.returncode', '    status = ("terminated by signal %d" % -p.returncode) if p.returncode >= 0 else "exit %d" % p.returncode'),
-    'd2-ho-128-5': ('gates/lib/host.py', '    status = ("terminated by signal %d" % -p.returncode) if p.returncode < 0 else "exit %d" % p.returncode', '    status = ("terminated by signal %d" % -p.returncode) if p.returncode < 1 else "exit %d" % p.returncode'),
     'd2-ho-128-7': ('gates/lib/host.py', '"exit %d"', "'Xxit %d'"),
     'd2-ho-129-2': ('gates/lib/host.py', '"%s: %s (%s)"', "'Xs: %s (%s)'"),
     'd2-ho-143-1': ('gates/lib/host.py', '        if key in out:', '        if key not in out:'),
@@ -966,69 +712,35 @@ M = {
     'd2-ho-162-2': ('gates/lib/host.py', '"a number that is not finite is not allowed"', "'X number that is not finite is not allowed'"),
     'd2-ho-168-2': ('gates/lib/host.py', '        text = p.stdout.decode("utf-8")', "        text = p.stdout.decode('Xtf-8')"),
     'd2-ho-169-1': ('gates/lib/host.py', ', object_pairs_hook=_pairs', ''),
-    'd2-ho-169-2': ('gates/lib/host.py', ', parse_constant=_constant', ''),
-    'd2-ho-169-3': ('gates/lib/host.py', ', parse_int=_integer', ''),
-    'd2-ho-170-1': ('gates/lib/host.py', ',\n                          parse_float=_float', ''),
     'd2-ho-172-2': ('gates/lib/host.py', '"%s: invalid JSON (%s)"', "'Xs: invalid JSON (%s)'"),
     'd2-ho-172-3': ('gates/lib/host.py', '        raise HostError("%s: invalid JSON (%s)" % (cmd, e)) from None', '        raise HostError("%s: invalid JSON (%s)" % (cmd, e)) from object()'),
     'd2-ho-174-2': ('gates/lib/host.py', '"%s: invalid JSON"', "'Xs: invalid JSON'"),
     'd2-ho-174-3': ('gates/lib/host.py', '        raise HostError("%s: invalid JSON" % cmd) from None', '        raise HostError("%s: invalid JSON" % cmd) from object()'),
-    'd2-ho-175-1': ('gates/lib/host.py', 'type(data) is not dict', 'not isinstance(data, dict)'),
     'd2-ho-175-2': ('gates/lib/host.py', '    if type(data) is not dict:', '    if type(data) is dict:'),
     'd2-ho-176-2': ('gates/lib/host.py', '"%s: not a JSON object"', "'Xs: not a JSON object'"),
     'd2-ho-181-1': ('gates/lib/host.py', '    if key not in data:', '    if key in data:'),
     'd2-ho-182-2': ('gates/lib/host.py', '"%s: %s is missing"', "'Xs: %s is missing'"),
-    'd2-ho-183-1': ('gates/lib/host.py', 'type(data[key]) is not bool', 'not isinstance(data[key], bool)'),
     'd2-ho-183-2': ('gates/lib/host.py', '    if type(data[key]) is not bool:', '    if type(data[key]) is bool:'),
     'd2-ho-184-2': ('gates/lib/host.py', '"%s: %s must be a bool"', "'Xs: %s must be a bool'"),
     'd2-ho-193-1': ('gates/lib/host.py', '    unprotected; every other failure is a ``HostError`` naming the command."""\n    _need_root(root)\n    if not os.path.isdir(root):\n        raise GateError("root: not a directory")', '    unprotected; every other failure is a ``HostError`` naming the command."""\n    _need_root(root)\n    if os.path.isdir(root):\n        raise GateError("root: not a directory")'),
     'd2-ho-194-2': ('gates/lib/host.py', '    if not os.path.isdir(root):\n        raise GateError("root: not a directory")\n    _check_slug(slug)', "    if not os.path.isdir(root):\n        raise GateError('Xoot: not a directory')\n    _check_slug(slug)"),
     'd2-ho-197-2': ('gates/lib/host.py', '    argv = ["gh", "api", "repos/%s" % slug]', '    argv = [\'Xh\', "api", "repos/%s" % slug]'),
-    'd2-ho-197-4': ('gates/lib/host.py', '    argv = ["gh", "api", "repos/%s" % slug]', '    argv = ["gh", \'Xpi\', "repos/%s" % slug]'),
-    'd2-ho-197-6': ('gates/lib/host.py', '    argv = ["gh", "api", "repos/%s" % slug]', '    argv = ["gh", "api", \'Xepos/%s\' % slug]'),
     'd2-ho-198-2': ('gates/lib/host.py', '    argv = ["gh", "api", "repos/%s" % slug]\n    cmd = " ".join(argv)', '    argv = ["gh", "api", "repos/%s" % slug]\n    cmd = \'X\'.join(argv)'),
     'd2-ho-199-1': ('gates/lib/host.py', '    cmd = " ".join(argv)\n    p = _exec(root, argv, None)\n    if p.returncode != 0:', '    cmd = " ".join(argv)\n    p = _exec(root, argv, object())\n    if p.returncode != 0:'),
     'd2-ho-200-1': ('gates/lib/host.py', '    p = _exec(root, argv, None)\n    if p.returncode != 0:', '    p = _exec(root, argv, None)\n    if p.returncode == 0:'),
-    'd2-ho-200-2': ('gates/lib/host.py', '    p = _exec(root, argv, None)\n    if p.returncode != 0:', '    p = _exec(root, argv, None)\n    if p.returncode != 1:'),
     'd2-ho-203-2': ('gates/lib/host.py', '"allow_merge_commit"', "'Xllow_merge_commit'"),
-    'd2-ho-203-4': ('gates/lib/host.py', '"allow_squash_merge"', "'Xllow_squash_merge'"),
-    'd2-ho-204-2': ('gates/lib/host.py', '"allow_rebase_merge"', "'Xllow_rebase_merge'"),
     'd2-ho-205-2': ('gates/lib/host.py', '    argv = ["gh", "api", "repos/%s/branches/%s/protection" % (slug, branch)]', '    argv = [\'Xh\', "api", "repos/%s/branches/%s/protection" % (slug, branch)]'),
-    'd2-ho-205-4': ('gates/lib/host.py', '    argv = ["gh", "api", "repos/%s/branches/%s/protection" % (slug, branch)]', '    argv = ["gh", \'Xpi\', "repos/%s/branches/%s/protection" % (slug, branch)]'),
-    'd2-ho-205-6': ('gates/lib/host.py', '    argv = ["gh", "api", "repos/%s/branches/%s/protection" % (slug, branch)]', '    argv = ["gh", "api", \'Xepos/%s/branches/%s/protection\' % (slug, branch)]'),
     'd2-ho-206-2': ('gates/lib/host.py', '    argv = ["gh", "api", "repos/%s/branches/%s/protection" % (slug, branch)]\n    cmd = " ".join(argv)', '    argv = ["gh", "api", "repos/%s/branches/%s/protection" % (slug, branch)]\n    cmd = \'X\'.join(argv)'),
     'd2-ho-207-1': ('gates/lib/host.py', '    cmd = " ".join(argv)\n    p = _exec(root, argv, None)\n    if p.returncode == 1 and _NOT_FOUND.fullmatch(p.stderr.decode("utf-8", "replace").split("\\n")[0].rstrip("\\r")):', '    cmd = " ".join(argv)\n    p = _exec(root, argv, object())\n    if p.returncode == 1 and _NOT_FOUND.fullmatch(p.stderr.decode("utf-8", "replace").split("\\n")[0].rstrip("\\r")):'),
-    'd2-ho-208-1': ('gates/lib/host.py', 'p.returncode == 1', 'True'),
-    'd2-ho-208-11': ('gates/lib/host.py', '    if p.returncode == 1 and _NOT_FOUND.fullmatch(p.stderr.decode("utf-8", "replace").split("\\n")[0].rstrip("\\r")):', '    if p.returncode == 1 and _NOT_FOUND.fullmatch(p.stderr.decode("utf-8", "replace").split(\'X\')[0].rstrip("\\r")):'),
-    'd2-ho-208-12': ('gates/lib/host.py', '    if p.returncode == 1 and _NOT_FOUND.fullmatch(p.stderr.decode("utf-8", "replace").split("\\n")[0].rstrip("\\r")):', '    if p.returncode == 1 and _NOT_FOUND.fullmatch(p.stderr.decode("utf-8", "replace").split("\\n")[1].rstrip("\\r")):'),
-    'd2-ho-208-13': ('gates/lib/host.py', 'rstrip', 'lstrip'),
-    'd2-ho-208-15': ('gates/lib/host.py', '"\\r"', "'X'"),
     'd2-ho-208-2': ('gates/lib/host.py', '    if p.returncode == 1 and _NOT_FOUND.fullmatch(p.stderr.decode("utf-8", "replace").split("\\n")[0].rstrip("\\r")):', '    if p.returncode != 1 and _NOT_FOUND.fullmatch(p.stderr.decode("utf-8", "replace").split("\\n")[0].rstrip("\\r")):'),
-    'd2-ho-208-3': ('gates/lib/host.py', '    if p.returncode == 1 and _NOT_FOUND.fullmatch(p.stderr.decode("utf-8", "replace").split("\\n")[0].rstrip("\\r")):', '    if p.returncode == 2 and _NOT_FOUND.fullmatch(p.stderr.decode("utf-8", "replace").split("\\n")[0].rstrip("\\r")):'),
-    'd2-ho-208-4': ('gates/lib/host.py', '_NOT_FOUND.fullmatch(p.stderr.decode("utf-8", "replace").split("\\n")[0].rstrip("\\r"))', 'True'),
-    'd2-ho-208-6': ('gates/lib/host.py', '    if p.returncode == 1 and _NOT_FOUND.fullmatch(p.stderr.decode("utf-8", "replace").split("\\n")[0].rstrip("\\r")):', '    if p.returncode == 1 and _NOT_FOUND.fullmatch(p.stderr.decode(\'Xtf-8\', "replace").split("\\n")[0].rstrip("\\r")):'),
-    'd2-ho-208-8': ('gates/lib/host.py', '    if p.returncode == 1 and _NOT_FOUND.fullmatch(p.stderr.decode("utf-8", "replace").split("\\n")[0].rstrip("\\r")):', '    if p.returncode == 1 and _NOT_FOUND.fullmatch(p.stderr.decode("utf-8", \'Xeplace\').split("\\n")[0].rstrip("\\r")):'),
     'd2-ho-209-1': ('gates/lib/host.py', '        protected, pr, admins = False, False, False', '        protected, pr, admins = True, False, False'),
-    'd2-ho-209-2': ('gates/lib/host.py', '        protected, pr, admins = False, False, False', '        protected, pr, admins = False, True, False'),
-    'd2-ho-209-3': ('gates/lib/host.py', '        protected, pr, admins = False, False, False', '        protected, pr, admins = False, False, True'),
     'd2-ho-210-1': ('gates/lib/host.py', '    elif p.returncode != 0:', '    elif p.returncode == 0:'),
-    'd2-ho-210-2': ('gates/lib/host.py', '    elif p.returncode != 0:', '    elif p.returncode != 1:'),
-    'd2-ho-214-1': ('gates/lib/host.py', 'type(prot.get("enforce_admins")) is not dict', 'not isinstance(prot.get("enforce_admins"), dict)'),
-    'd2-ho-214-3': ('gates/lib/host.py', '        if type(prot.get("enforce_admins")) is not dict:', "        if type(prot.get('Xnforce_admins')) is not dict:"),
     'd2-ho-214-4': ('gates/lib/host.py', '        if type(prot.get("enforce_admins")) is not dict:', '        if type(prot.get("enforce_admins")) is dict:'),
     'd2-ho-215-2': ('gates/lib/host.py', '"%s: enforce_admins must be an object"', "'Xs: enforce_admins must be an object'"),
     'd2-ho-216-2': ('gates/lib/host.py', '        admins = _flag(cmd, prot["enforce_admins"], "enabled")', '        admins = _flag(cmd, prot[\'Xnforce_admins\'], "enabled")'),
-    'd2-ho-216-4': ('gates/lib/host.py', '"enabled"', "'Xnabled'"),
-    'd2-ho-217-2': ('gates/lib/host.py', '        if "required_pull_request_reviews" in prot and type(prot["required_pull_request_reviews"]) is not dict:', '        if \'Xequired_pull_request_reviews\' in prot and type(prot["required_pull_request_reviews"]) is not dict:'),
-    'd2-ho-217-3': ('gates/lib/host.py', '        if "required_pull_request_reviews" in prot and type(prot["required_pull_request_reviews"]) is not dict:', '        if True and type(prot["required_pull_request_reviews"]) is not dict:'),
     'd2-ho-217-4': ('gates/lib/host.py', '        if "required_pull_request_reviews" in prot and type(prot["required_pull_request_reviews"]) is not dict:', '        if "required_pull_request_reviews" not in prot and type(prot["required_pull_request_reviews"]) is not dict:'),
-    'd2-ho-217-5': ('gates/lib/host.py', 'type(prot["required_pull_request_reviews"]) is not dict', 'True'),
-    'd2-ho-217-6': ('gates/lib/host.py', 'type(prot["required_pull_request_reviews"]) is not dict', 'not isinstance(prot["required_pull_request_reviews"], dict)'),
-    'd2-ho-217-8': ('gates/lib/host.py', '        if "required_pull_request_reviews" in prot and type(prot["required_pull_request_reviews"]) is not dict:', '        if "required_pull_request_reviews" in prot and type(prot[\'Xequired_pull_request_reviews\']) is not dict:'),
-    'd2-ho-217-9': ('gates/lib/host.py', '        if "required_pull_request_reviews" in prot and type(prot["required_pull_request_reviews"]) is not dict:', '        if "required_pull_request_reviews" in prot and type(prot["required_pull_request_reviews"]) is dict:'),
     'd2-ho-218-2': ('gates/lib/host.py', '"%s: required_pull_request_reviews must be an object"', "'Xs: required_pull_request_reviews must be an object'"),
     'd2-ho-219-1': ('gates/lib/host.py', '        protected, pr = True, "required_pull_request_reviews" in prot', '        protected, pr = False, "required_pull_request_reviews" in prot'),
-    'd2-ho-219-3': ('gates/lib/host.py', '        protected, pr = True, "required_pull_request_reviews" in prot', "        protected, pr = True, 'Xequired_pull_request_reviews' in prot"),
     'd2-ho-219-4': ('gates/lib/host.py', '        protected, pr = True, "required_pull_request_reviews" in prot', '        protected, pr = True, "required_pull_request_reviews" not in prot'),
     'd2-ho-237-7': ('gates/lib/host.py', '    if (state["merge_commit"], state["squash"], state["rebase"]) != (True, False, False):', '    if (state["merge_commit"], state["squash"], state["rebase"]) == (True, False, False):'),
     'd2-ho-247-1': ('gates/lib/host.py', '    if not state["pr_required"]:', '    if state["pr_required"]:'),
@@ -1052,56 +764,22 @@ M = {
     'd2-ho-266-8': ('gates/lib/host.py', '    if type(argv) is not list or len(argv) < 2 or any(type(a) is not str for a in argv) or argv[:2] != ["gh", "api"]:', '    if type(argv) is not list or len(argv) < 2 or all(type(a) is not str for a in argv) or argv[:2] != ["gh", "api"]:'),
     'd2-ho-266-9': ('gates/lib/host.py', 'any(type(a) is not str for a in argv)', 'False'),
     'd2-ho-267-2': ('gates/lib/host.py', '"argv: must be a list of strings that starts with gh api"', "'Xrgv: must be a list of strings that starts with gh api'"),
-    'd2-ho-268-1': ('gates/lib/host.py', 'argv[2:4] == ["-X", "PUT"]', 'True'),
-    'd2-ho-268-10': ('gates/lib/host.py', '    is_put = argv[2:4] == ["-X", "PUT"] and argv[-2:] == ["--input", "-"]', '    is_put = argv[2:4] == ["-X", "PUT"] and argv[-3:] == ["--input", "-"]'),
     'd2-ho-268-11': ('gates/lib/host.py', '    is_put = argv[2:4] == ["-X", "PUT"] and argv[-2:] == ["--input", "-"]', '    is_put = argv[2:4] == ["-X", "PUT"] and argv[-2:] != ["--input", "-"]'),
-    'd2-ho-268-13': ('gates/lib/host.py', '    is_put = argv[2:4] == ["-X", "PUT"] and argv[-2:] == ["--input", "-"]', '    is_put = argv[2:4] == ["-X", "PUT"] and argv[-2:] == [\'X-input\', "-"]'),
-    'd2-ho-268-15': ('gates/lib/host.py', '    is_put = argv[2:4] == ["-X", "PUT"] and argv[-2:] == ["--input", "-"]', '    is_put = argv[2:4] == ["-X", "PUT"] and argv[-2:] == ["--input", \'X\']'),
-    'd2-ho-268-2': ('gates/lib/host.py', '    is_put = argv[2:4] == ["-X", "PUT"] and argv[-2:] == ["--input", "-"]', '    is_put = argv[3:4] == ["-X", "PUT"] and argv[-2:] == ["--input", "-"]'),
-    'd2-ho-268-3': ('gates/lib/host.py', '    is_put = argv[2:4] == ["-X", "PUT"] and argv[-2:] == ["--input", "-"]', '    is_put = argv[2:5] == ["-X", "PUT"] and argv[-2:] == ["--input", "-"]'),
-    'd2-ho-268-4': ('gates/lib/host.py', '    is_put = argv[2:4] == ["-X", "PUT"] and argv[-2:] == ["--input", "-"]', '    is_put = argv[2:4] != ["-X", "PUT"] and argv[-2:] == ["--input", "-"]'),
-    'd2-ho-268-6': ('gates/lib/host.py', '    is_put = argv[2:4] == ["-X", "PUT"] and argv[-2:] == ["--input", "-"]', '    is_put = argv[2:4] == [\'XX\', "PUT"] and argv[-2:] == ["--input", "-"]'),
-    'd2-ho-268-8': ('gates/lib/host.py', '    is_put = argv[2:4] == ["-X", "PUT"] and argv[-2:] == ["--input", "-"]', '    is_put = argv[2:4] == ["-X", \'XUT\'] and argv[-2:] == ["--input", "-"]'),
-    'd2-ho-268-9': ('gates/lib/host.py', 'argv[-2:] == ["--input", "-"]', 'True'),
     'd2-ho-269-1': ('gates/lib/host.py', '    p = _exec(root, argv, body_text() if is_put else None)', '    p = _exec(root, argv, body_text() if is_put else object())'),
     'd2-ho-270-1': ('gates/lib/host.py', '    p = _exec(root, argv, body_text() if is_put else None)\n    if p.returncode != 0:', '    p = _exec(root, argv, body_text() if is_put else None)\n    if p.returncode == 0:'),
-    'd2-ho-270-2': ('gates/lib/host.py', '    p = _exec(root, argv, body_text() if is_put else None)\n    if p.returncode != 0:', '    p = _exec(root, argv, body_text() if is_put else None)\n    if p.returncode != 1:'),
     'd2-ho-271-2': ('gates/lib/host.py', '        raise _failed(" ".join(argv), p)', "        raise _failed('X'.join(argv), p)"),
     'd2-ho-272-2': ('gates/lib/host.py', '    return p.stdout.decode("utf-8", "replace")', '    return p.stdout.decode(\'Xtf-8\', "replace")'),
-    'd2-ho-272-4': ('gates/lib/host.py', '    return p.stdout.decode("utf-8", "replace")', '    return p.stdout.decode("utf-8", \'Xeplace\')'),
     'd2-in-187-1': ('gates/tools/init.py', '    docs = _doc_plan(real, cfg)[0]', '    docs = _doc_plan(real, cfg)[1]'),
     'd2-in-225-2': ('gates/tools/init.py', '"superpowers_docs"', "'Xuperpowers_docs'"),
     'd2-in-235-1': ('gates/tools/init.py', '        return docmove.plan_moves(root, cfg)\n    except GateError as e:\n        raise _input(e) from None\n', '        return docmove.plan_moves(root, cfg)\n    except GateError as e:\n        raise _input(e) from object()\n'),
-    'f2b-h-1': ('gates/tools/init.py', 'return [_fold(c.split(": ", 1)[0]) for c in reported]', 'return [c.split(": ", 1)[0] for c in reported]'),
     'in-487-1': ('gates/tools/init.py', '    return [_fold(c.split(": ", 1)[0]) for c in reported]', '    return [_fold(c.rsplit(": ", 1)[0]) for c in reported]'),
-    'in-487-2': ('gates/tools/init.py', '    return [_fold(c.split(": ", 1)[0]) for c in reported]', "    return [_fold(c.split('', 1)[0]) for c in reported]"),
-    'in-487-3': ('gates/tools/init.py', '    return [_fold(c.split(": ", 1)[0]) for c in reported]', "    return [_fold(c.split('X ', 1)[0]) for c in reported]"),
-    'in-487-4': ('gates/tools/init.py', '    return [_fold(c.split(": ", 1)[0]) for c in reported]', '    return [_fold(c.split(": ")[0]) for c in reported]'),
-    'in-487-5': ('gates/tools/init.py', '    return [_fold(c.split(": ", 1)[0]) for c in reported]', '    return [_fold(c.split(": ", 2)[0]) for c in reported]'),
-    'in-487-6': ('gates/tools/init.py', '    return [_fold(c.split(": ", 1)[0]) for c in reported]', '    return [_fold(c.split(": ", 1)[1]) for c in reported]'),
-    'f2b-h-2': ('gates/tools/init.py', 'return any(_fold(path) == n or', 'return any(path == n or'),
-    'f2b-h-3': ('gates/tools/init.py', 'or _fold(path).startswith(n + "/") for n in names)', 'or path.startswith(n + "/") for n in names)'),
     'in-492-1': ('gates/tools/init.py', '    return any(_fold(path) == n or _fold(path).startswith(n + "/") for n in names)', '    return all(_fold(path) == n or _fold(path).startswith(n + "/") for n in names)'),
-    'in-492-2': ('gates/tools/init.py', '_fold(path) == n', 'False'),
     'in-492-3': ('gates/tools/init.py', '    return any(_fold(path) == n or _fold(path).startswith(n + "/") for n in names)', '    return any(_fold(path) != n or _fold(path).startswith(n + "/") for n in names)'),
-    'in-492-4': ('gates/tools/init.py', '_fold(path).startswith(n + "/")', 'False'),
-    'in-492-5': ('gates/tools/init.py', '    return any(_fold(path) == n or _fold(path).startswith(n + "/") for n in names)', '    return any(_fold(path) == n or _fold(path).endswith(n + "/") for n in names)'),
-    'in-492-6': ('gates/tools/init.py', 'n + "/"', 'n'),
-    'in-492-7': ('gates/tools/init.py', '    return any(_fold(path) == n or _fold(path).startswith(n + "/") for n in names)', "    return any(_fold(path) == n or _fold(path).startswith(n + '') for n in names)"),
-    'in-492-8': ('gates/tools/init.py', '    return any(_fold(path) == n or _fold(path).startswith(n + "/") for n in names)', "    return any(_fold(path) == n or _fold(path).startswith(n + 'X') for n in names)"),
     'f2b-h-4': ('gates/tools/init.py', '    names = _reported_names(reported)', '    names = []'),
     'f2b-h-5': ('gates/tools/init.py', '        if _is_reported(d, names):', '        if False:'),
-    'f2b-h-7': ('gates/tools/init.py', '        if _is_reported(d, names):', '        if _is_reported(d, []):'),
     'f2b-h-6': ('gates/tools/init.py', 'names = _reported_names(dir_conflicts)  #', 'names = []  #'),
     'in-612-1': ('gates/tools/init.py', '            dir_conflicts = dir_conflicts + [c for c in overlap if not _is_reported(c.split(": ", 1)[0], names)]', '            dir_conflicts = dir_conflicts + [c for c in overlap if _is_reported(c.split(": ", 1)[0], names)]'),
-    'in-612-2': ('gates/tools/init.py', '            dir_conflicts = dir_conflicts + [c for c in overlap if not _is_reported(c.split(": ", 1)[0], names)]', '            dir_conflicts = dir_conflicts + [c for c in overlap if not _is_reported(c.rsplit(": ", 1)[0], names)]'),
-    'in-612-3': ('gates/tools/init.py', '            dir_conflicts = dir_conflicts + [c for c in overlap if not _is_reported(c.split(": ", 1)[0], names)]', "            dir_conflicts = dir_conflicts + [c for c in overlap if not _is_reported(c.split('', 1)[0], names)]"),
-    'in-612-4': ('gates/tools/init.py', '            dir_conflicts = dir_conflicts + [c for c in overlap if not _is_reported(c.split(": ", 1)[0], names)]', "            dir_conflicts = dir_conflicts + [c for c in overlap if not _is_reported(c.split('X ', 1)[0], names)]"),
-    'in-612-5': ('gates/tools/init.py', '            dir_conflicts = dir_conflicts + [c for c in overlap if not _is_reported(c.split(": ", 1)[0], names)]', '            dir_conflicts = dir_conflicts + [c for c in overlap if not _is_reported(c.split(": ")[0], names)]'),
-    'in-612-6': ('gates/tools/init.py', '            dir_conflicts = dir_conflicts + [c for c in overlap if not _is_reported(c.split(": ", 1)[0], names)]', '            dir_conflicts = dir_conflicts + [c for c in overlap if not _is_reported(c.split(": ", 2)[0], names)]'),
-    'in-612-7': ('gates/tools/init.py', '            dir_conflicts = dir_conflicts + [c for c in overlap if not _is_reported(c.split(": ", 1)[0], names)]', '            dir_conflicts = dir_conflicts + [c for c in overlap if not _is_reported(c.split(": ", 1)[1], names)]'),
     'd2-in-685-1': ('gates/tools/init.py', '    if slug is None:', '    if slug is not None:'),
-    'd2-in-685-2': ('gates/tools/init.py', '    if slug is None:', '    if slug is object():'),
     'd2-in-686-2': ('gates/tools/init.py', '"no GitHub remote recognised; branch protection is not offered"', "'Xo GitHub remote recognised; branch protection is not offered'"),
     'd2-in-687-1': ('gates/tools/init.py', '        return [], None', '        return [], object()'),
     'd2-in-693-2': ('gates/tools/init.py', '"protected"', "'Xrotected'"),
@@ -1110,15 +788,8 @@ M = {
     'd2-in-719-4': ('gates/tools/init.py', '                                                  "a/" + (path if old_path is None else old_path), "b/" + path,', '                                                  "a/" + (path if old_path is not None else old_path), "b/" + path,'),
     'd2-in-732-1': ('gates/tools/init.py', '    return not (extra.actions or extra.dirs or extra.hooks or plan.moves or extra.rewrite_diffs or plan.host_calls)', '    return (extra.actions or extra.dirs or extra.hooks or plan.moves or extra.rewrite_diffs or plan.host_calls)'),
     'd2-in-738-3': ('gates/tools/init.py', '    if argv[2:4] == ["-X", "PUT"]:', '    if argv[2:4] != ["-X", "PUT"]:'),
-    'd2-in-851-2': ('gates/tools/init.py', '"--json"', "'X-json'"),
     'd2-in-851-3': ('gates/tools/init.py', ', action="store_true"', ''),
-    'd2-in-851-5': ('gates/tools/init.py', '"store_true"', "'Xtore_true'"),
     'd2-in-860-10': ('gates/tools/init.py', '            state_dirs = [extra.cfg["paths"][k] for k in ("decisions", "findings", "claims", "plan_state", "programs")]', '            state_dirs = [extra.cfg["paths"][k] for k in ("decisions", "findings", "claims", \'Xlan_state\', "programs")]'),
-    'd2-in-860-12': ('gates/tools/init.py', '            state_dirs = [extra.cfg["paths"][k] for k in ("decisions", "findings", "claims", "plan_state", "programs")]', '            state_dirs = [extra.cfg["paths"][k] for k in ("decisions", "findings", "claims", "plan_state", \'Xrograms\')]'),
-    'd2-in-860-2': ('gates/tools/init.py', '            state_dirs = [extra.cfg["paths"][k] for k in ("decisions", "findings", "claims", "plan_state", "programs")]', '            state_dirs = [extra.cfg[\'Xaths\'][k] for k in ("decisions", "findings", "claims", "plan_state", "programs")]'),
-    'd2-in-860-4': ('gates/tools/init.py', '            state_dirs = [extra.cfg["paths"][k] for k in ("decisions", "findings", "claims", "plan_state", "programs")]', '            state_dirs = [extra.cfg["paths"][k] for k in (\'Xecisions\', "findings", "claims", "plan_state", "programs")]'),
-    'd2-in-860-6': ('gates/tools/init.py', '            state_dirs = [extra.cfg["paths"][k] for k in ("decisions", "findings", "claims", "plan_state", "programs")]', '            state_dirs = [extra.cfg["paths"][k] for k in ("decisions", \'Xindings\', "claims", "plan_state", "programs")]'),
-    'd2-in-860-8': ('gates/tools/init.py', '            state_dirs = [extra.cfg["paths"][k] for k in ("decisions", "findings", "claims", "plan_state", "programs")]', '            state_dirs = [extra.cfg["paths"][k] for k in ("decisions", "findings", \'Xlaims\', "plan_state", "programs")]'),
     'd2-in-863-1': ('gates/tools/init.py', '            if not conflicts:', '            if conflicts:'),
     'd2-in-865-1': ('gates/tools/init.py', '            if conflicts or rconf:', '            if False or rconf:'),
     'd2-in-865-2': ('gates/tools/init.py', '            if conflicts or rconf:', '            if conflicts or False:'),
@@ -1126,7 +797,6 @@ M = {
     'd2-in-869-2': ('gates/tools/init.py', '"init.migrate"', "'Xnit.migrate'"),
     'd2-in-870-1': ('gates/tools/init.py', '            _fail("init.migrate", [str(e)], as_json)\n            return False', '            _fail("init.migrate", [str(e)], as_json)\n            return True'),
     'd2-in-871-1': ('gates/tools/init.py', '            return False\n    if plan.host_error is not None:', '            return False\n    if plan.host_error is None:'),
-    'd2-in-871-2': ('gates/tools/init.py', '            return False\n    if plan.host_error is not None:', '            return False\n    if plan.host_error is not object():'),
     'd2-in-872-2': ('gates/tools/init.py', '        _fail("init.protection", [plan.host_error], as_json)', "        _fail('Xnit.protection', [plan.host_error], as_json)"),
     'd2-in-873-1': ('gates/tools/init.py', '        _fail("init.protection", [plan.host_error], as_json)\n        return False', '        _fail("init.protection", [plan.host_error], as_json)\n        return True'),
     'd2-in-878-2': ('gates/tools/init.py', '            _fail("init.protection", [str(e)], as_json)', "            _fail('Xnit.protection', [str(e)], as_json)"),
@@ -1135,37 +805,18 @@ M = {
     'd2-in-898-2': ('gates/tools/init.py', '        _fail("init.input", [str(e)], ns.json)', "        _fail('Xnit.input', [str(e)], ns.json)"),
     'd2-in-901-2': ('gates/tools/init.py', '"init.conflict"', "'Xnit.conflict'"),
     'd2-in-904-1': ('gates/tools/init.py', '        if plan.host_error is not None:  # Q12: ``plan`` cannot offer protection; nothing is written', '        if plan.host_error is None:  # Q12: ``plan`` cannot offer protection; nothing is written'),
-    'd2-in-904-2': ('gates/tools/init.py', '        if plan.host_error is not None:  # Q12: ``plan`` cannot offer protection; nothing is written', '        if plan.host_error is not object():  # Q12: ``plan`` cannot offer protection; nothing is written'),
     'd2-in-905-2': ('gates/tools/init.py', '            _fail("init.protection", [plan.host_error], ns.json)', "            _fail('Xnit.protection', [plan.host_error], ns.json)"),
     'd2-in-906-1': ('gates/tools/init.py', '            return 1', '            return 2'),
     'd2-in-920-2': ('gates/tools/init.py', '"init.write"', "'Xnit.write'"),
-    'd2-in-920-4': ('gates/tools/init.py', '        _fail("init.write", [str(e) if isinstance(e, GateError) else "%s: %s" % (type(e).__name__, e.strerror)],', '        _fail("init.write", [str(e) if isinstance(e, GateError) else \'Xs: %s\' % (type(e).__name__, e.strerror)],'),
     'd2-in-928-2': ('gates/tools/init.py', '"init.status"', "'Xnit.status'"),
     'd2-in-930-1': ('gates/tools/init.py', '    return 0 if ok else 1', '    return 1 if ok else 1'),
-    'd2-in-930-2': ('gates/tools/init.py', '    return 0 if ok else 1', '    return 0 if ok else 2'),
 }
 KILL = {
     'd2-dm-31-3': ('tests.test_docmove',),
-    'fa2-36-1': ('tests.test_docmove',),
     'fa2-36-10': ('tests.test_docmove',),
-    'fa2-36-11': ('tests.test_docmove',),
-    'fa2-36-12': ('tests.test_docmove',),
-    'fa2-36-2': ('tests.test_docmove',),
-    'fa2-36-3': ('tests.test_docmove',),
-    'fa2-36-4': ('tests.test_docmove',),
-    'fa2-36-5': ('tests.test_docmove',),
-    'fa2-36-6': ('tests.test_docmove',),
-    'fa2-36-7': ('tests.test_docmove',),
-    'fa2-36-8': ('tests.test_docmove',),
-    'fa2-36-9': ('tests.test_docmove',),
     'd2-dm-37-2': ('tests.test_docmove',),
     'd2-dm-38-2': ('tests.test_docmove',),
-    'd2-dm-39-1': ('tests.test_docmove',),
-    'd2-dm-39-2': ('tests.test_docmove',),
     'd2-dm-39-3': ('tests.test_docmove',),
-    'd2-dm-39-4': ('tests.test_docmove',),
-    'd2-dm-39-5': ('tests.test_docmove',),
-    'd2-dm-39-6': ('tests.test_docmove',),
     'd2-dm-40-2': ('tests.test_docmove',),
     'd2-dm-41-1': ('tests.test_docmove',),
     'd2-dm-41-10': ('tests.test_docmove',),
@@ -1182,31 +833,9 @@ KILL = {
     'd2-dm-42-5': ('tests.test_docmove',),
     'd2-dm-42-6': ('tests.test_docmove',),
     'd2-dm-43-2': ('tests.test_docmove',),
-    'd2-dm-48-1': ('tests.test_docmove',),
     'd2-dm-48-2': ('tests.test_docmove',),
     'd2-dm-49-2': ('tests.test_docmove',),
-    'fa2-53-1': ('tests.test_docmove',),
     'fa2-53-10': ('tests.test_docmove',),
-    'fa2-53-11': ('tests.test_docmove',),
-    'fa2-53-12': ('tests.test_docmove',),
-    'fa2-53-13': ('tests.test_docmove',),
-    'fa2-53-14': ('tests.test_docmove',),
-    'fa2-53-2': ('tests.test_docmove',),
-    'fa2-53-3': ('tests.test_docmove',),
-    'fa2-53-4': ('tests.test_docmove',),
-    'fa2-53-5': ('tests.test_docmove',),
-    'fa2-53-6': ('tests.test_docmove',),
-    'fa2-53-7': ('tests.test_docmove',),
-    'fa2-53-8': ('tests.test_docmove',),
-    'fa2-53-9': ('tests.test_docmove',),
-    'fa2-54-1': ('tests.test_docmove',),
-    'fa2-54-2': ('tests.test_docmove',),
-    'fa2-54-3': ('tests.test_docmove',),
-    'fa2-54-4': ('tests.test_docmove',),
-    'fa2-54-5': ('tests.test_docmove',),
-    'fa2-54-6': ('tests.test_docmove',),
-    'fa2-54-7': ('tests.test_docmove',),
-    'fa2-54-8': ('tests.test_docmove',),
     'd2-dm-55-2': ('tests.test_docmove',),
     'd2-dm-58-1': ('tests.test_docmove',),
     'd2-dm-58-10': ('tests.test_docmove',),
@@ -1229,9 +858,7 @@ KILL = {
     'd2-dm-59-8': ('tests.test_docmove',),
     'd2-dm-60-2': ('tests.test_docmove',),
     'fa2-62-1': ('tests.test_docmove',),
-    'fa2-62-2': ('tests.test_docmove',),
     'fa2-64-1': ('tests.test_docmove',),
-    'fa2-64-2': ('tests.test_docmove',),
     'fa2-64-3': ('tests.test_docmove',),
     'd2-dm-65-1': ('tests.test_docmove',),
     'd2-dm-65-2': ('tests.test_docmove',),
@@ -1250,9 +877,7 @@ KILL = {
     'd2-dm-84-1': ('tests.test_docmove',),
     'd2-dm-86-1': ('tests.test_docmove',),
     'd2-dm-87-1': ('tests.test_docmove',),
-    'd2-dm-87-3': ('tests.test_docmove',),
     'd2-dm-89-2': ('tests.test_docmove',),
-    'd2-dm-89-4': ('tests.test_docmove',),
     'd2-dm-90-1': ('tests.test_docmove',),
     'd2-dm-90-3': ('tests.test_docmove',),
     'd2-dm-91-2': ('tests.test_docmove',),
@@ -1288,73 +913,30 @@ KILL = {
     'd2-dm-107-3': ('tests.test_docmove',),
     'd2-dm-108-2': ('tests.test_docmove',),
     'd2-dm-109-1': ('tests.test_docmove',),
-    'd2-dm-111-1': ('tests.test_docmove',),
     'd2-dm-111-3': ('tests.test_docmove',),
-    'd2-dm-111-5': ('tests.test_docmove',),
-    'd2-dm-112-2': ('tests.test_docmove',),
     'd2-dm-112-5': ('tests.test_docmove',),
     'd2-dm-113-1': ('tests.test_docmove',),
-    'd2-dm-113-2': ('tests.test_docmove',),
     'dm-116-1': ('tests.test_docmove',),
-    'dm-116-2': ('tests.test_docmove',),
-    'dm-116-3': ('tests.test_docmove',),
     'dm-119-1': ('tests.test_docmove',),
     'dm-121-1': ('tests.test_docmove',),
     'dm-123-1': ('tests.test_docmove',),
-    'dm-123-2': ('tests.test_docmove',),
     'dm-124-1': ('tests.test_docmove',),
-    'dm-124-2': ('tests.test_docmove',),
     'dm-125-1': ('tests.test_docmove',),
-    'fa2-h-6': ('tests.test_docmove',),
     'dm-126-1': ('tests.test_docmove',),
-    'dm-126-2': ('tests.test_docmove',),
     'dm-126-3': ('tests.test_docmove',),
-    'dm-126-4': ('tests.test_docmove',),
     'dm-127-1': ('tests.test_docmove',),
-    'dm-128-1': ('tests.test_docmove',),
-    'dm-128-2': ('tests.test_docmove',),
     'dm-128-3': ('tests.test_docmove',),
-    'dm-128-4': ('tests.test_docmove',),
-    'dm-128-5': ('tests.test_docmove',),
-    'dm-128-6': ('tests.test_docmove',),
     'dm-128-7': ('tests.test_docmove',),
     'dm-129-1': ('tests.test_docmove',),
-    'dm-129-2': ('tests.test_docmove',),
     'd2-dm-143-2': ('tests.test_docmove',),
     'd2-dm-148-1': ('tests.test_docmove',),
-    'd2-dm-148-2': ('tests.test_docmove',),
-    'd2-dm-148-5': ('tests.test_docmove',),
     'd2-dm-150-2': ('tests.test_docmove',),
-    'd2-dm-152-1': ('tests.test_docmove',),
-    'd2-dm-152-11': ('tests.test_docmove',),
-    'd2-dm-152-12': ('tests.test_docmove',),
-    'd2-dm-152-13': ('tests.test_docmove',),
     'd2-dm-152-14': ('tests.test_docmove',),
     'd2-dm-152-16': ('tests.test_docmove',),
-    'd2-dm-152-2': ('tests.test_docmove',),
-    'd2-dm-152-3': ('tests.test_docmove',),
-    'd2-dm-152-5': ('tests.test_docmove',),
-    'd2-dm-152-6': ('tests.test_docmove',),
-    'd2-dm-152-7': ('tests.test_docmove',),
-    'd2-dm-152-8': ('tests.test_docmove',),
-    'd2-dm-152-9': ('tests.test_docmove',),
-    'd2-dm-153-2': ('tests.test_docmove',),
     'd2-dm-153-3': ('tests.test_docmove',),
-    'd2-dm-154-1': ('tests.test_docmove',),
-    'd2-dm-154-12': ('tests.test_docmove',),
-    'd2-dm-154-2': ('tests.test_docmove',),
     'd2-dm-154-3': ('tests.test_docmove',),
-    'd2-dm-154-5': ('tests.test_docmove',),
-    'd2-dm-154-6': ('tests.test_docmove',),
-    'd2-dm-154-7': ('tests.test_docmove',),
-    'd2-dm-154-8': ('tests.test_docmove',),
-    'd2-dm-154-9': ('tests.test_docmove',),
-    'd2-dm-155-2': ('tests.test_docmove',),
     'd2-dm-156-1': ('tests.test_docmove',),
-    'd2-dm-158-1': ('tests.test_docmove',),
-    'd2-dm-158-2': ('tests.test_docmove',),
     'd2-dm-158-3': ('tests.test_docmove',),
-    'd2-dm-158-4': ('tests.test_docmove',),
     'd2-dm-158-5': ('tests.test_docmove',),
     'd2-dm-159-1': ('tests.test_docmove',),
     'd2-dm-159-11': ('tests.test_docmove',),
@@ -1367,40 +949,20 @@ KILL = {
     'd2-dm-159-8': ('tests.test_docmove',),
     'd2-dm-159-9': ('tests.test_docmove',),
     'd2-dm-160-2': ('tests.test_docmove',),
-    'fa2-166-1': ('tests.test_docmove',),
     'fa2-166-2': ('tests.test_docmove',),
-    'fa2-166-3': ('tests.test_docmove',),
-    'fa2-166-4': ('tests.test_docmove',),
     'fa2-175-1': ('tests.test_docmove',),
-    'fa2-175-2': ('tests.test_docmove',),
     'fa2-177-1': ('tests.test_docmove',),
-    'fa2-177-2': ('tests.test_docmove',),
     'fa2-177-3': ('tests.test_docmove',),
     'fa2-178-1': ('tests.test_docmove',),
     'fa2-180-1': ('tests.test_docmove',),
     'fa2-181-1': ('tests.test_docmove',),
     'fa2-184-1': ('tests.test_docmove',),
-    'fa2-185-1': ('tests.test_docmove',),
-    'fa2-185-2': ('tests.test_docmove',),
-    'fa2-185-3': ('tests.test_docmove',),
-    'fa2-185-4': ('tests.test_docmove',),
-    'fa2-185-5': ('tests.test_docmove',),
     'fa2-185-6': ('tests.test_docmove',),
-    'fa2-187-1': ('tests.test_docmove',),
     'fa2-187-2': ('tests.test_docmove',),
-    'fa2-187-3': ('tests.test_docmove',),
-    'fa2-187-4': ('tests.test_docmove',),
-    'fa2-187-5': ('tests.test_docmove',),
-    'fa2-187-6': ('tests.test_docmove',),
     'fa2-188-1': ('tests.test_docmove',),
-    'fa2-188-2': ('tests.test_docmove',),
     'fa2-188-3': ('tests.test_docmove',),
-    'fa2-188-4': ('tests.test_docmove',),
     'fa2-189-1': ('tests.test_docmove',),
     'fa2-190-1': ('tests.test_docmove',),
-    'fa2-190-2': ('tests.test_docmove',),
-    'fa2-191-1': ('tests.test_docmove',),
-    'fa2-191-2': ('tests.test_docmove',),
     'fa2-191-3': ('tests.test_docmove',),
     'd2-dm-199-3': ('tests.test_docmove',),
     'd2-dm-202-1': ('tests.test_docmove',),
@@ -1408,25 +970,11 @@ KILL = {
     'dm-172-1': ('tests.test_docmove',),
     'd2-dm-208-3': ('tests.test_docmove',),
     'dm-173-1': ('tests.test_docmove',),
-    'dm-173-2': ('tests.test_docmove',),
     'd2-dm-209-1': ('tests.test_docmove',),
-    'd2-dm-209-2': ('tests.test_docmove',),
     'fa2-210-1': ('tests.test_docmove',),
-    'fa2-210-2': ('tests.test_docmove',),
-    'fa2-210-3': ('tests.test_docmove',),
-    'fa2-210-4': ('tests.test_docmove',),
-    'fa2-210-5': ('tests.test_docmove',),
-    'fa2-210-6': ('tests.test_docmove',),
-    'fa2-210-7': ('tests.test_docmove',),
-    'fa2-210-8': ('tests.test_docmove',),
-    'fa2-210-9': ('tests.test_docmove',),
     'fa2-211-1': ('tests.test_docmove',),
-    'fa2-211-2': ('tests.test_docmove',),
     'fa2-211-3': ('tests.test_docmove',),
-    'fa2-211-4': ('tests.test_docmove',),
-    'fa2-h-7': ('tests.test_docmove',),
     'fa2-h-5': ('tests.test_docmove',),
-    'fa2-213-1': ('tests.test_docmove',),
     'fa2-213-2': ('tests.test_docmove',),
     'd2-dm-217-2': ('tests.test_docmove',),
     'fa2-216-1': ('tests.test_docmove',),
@@ -1437,7 +985,6 @@ KILL = {
     'd2-dm-229-3': ('tests.test_docmove',),
     'd2-dm-230-2': ('tests.test_docmove',),
     'd2-dm-230-4': ('tests.test_docmove',),
-    'd2-dm-232-2': ('tests.test_docmove',),
     'd2-dm-232-4': ('tests.test_docmove',),
     'd2-dm-234-2': ('tests.test_docmove',),
     'd2-dm-242-1': ('tests.test_docmove',),
@@ -1448,53 +995,18 @@ KILL = {
     'd2-dm-258-1': ('tests.test_docmove',),
     'd2-dm-272-1': ('tests.test_docmove',),
     'd2-dm-276-1': ('tests.test_docmove',),
-    'd2-dm-276-2': ('tests.test_docmove',),
-    'd2-dm-278-1': ('tests.test_docmove',),
-    'd2-dm-278-10': ('tests.test_docmove',),
-    'd2-dm-278-11': ('tests.test_docmove',),
-    'd2-dm-278-12': ('tests.test_docmove',),
-    'd2-dm-278-13': ('tests.test_docmove',),
     'd2-dm-278-14': ('tests.test_docmove',),
-    'd2-dm-278-2': ('tests.test_docmove',),
-    'd2-dm-278-3': ('tests.test_docmove',),
-    'd2-dm-278-4': ('tests.test_docmove',),
-    'd2-dm-278-5': ('tests.test_docmove',),
-    'd2-dm-278-6': ('tests.test_docmove',),
-    'd2-dm-278-7': ('tests.test_docmove',),
-    'd2-dm-278-8': ('tests.test_docmove',),
-    'd2-dm-278-9': ('tests.test_docmove',),
     'd2-dm-283-1': ('tests.test_docmove',),
     'd2-dm-289-1': ('tests.test_docmove',),
-    'fa2-298-1': ('tests.test_docmove',),
     'fa2-298-10': ('tests.test_docmove',),
-    'fa2-298-11': ('tests.test_docmove',),
-    'fa2-298-2': ('tests.test_docmove',),
-    'fa2-298-3': ('tests.test_docmove',),
-    'fa2-298-4': ('tests.test_docmove',),
-    'fa2-298-5': ('tests.test_docmove',),
-    'fa2-298-6': ('tests.test_docmove',),
-    'fa2-298-7': ('tests.test_docmove',),
-    'fa2-298-8': ('tests.test_docmove',),
-    'fa2-298-9': ('tests.test_docmove',),
     'd2-dm-299-2': ('tests.test_docmove',),
     'd2-dm-300-1': ('tests.test_docmove',),
-    'd2-dm-306-1': ('tests.test_docmove',),
     'd2-dm-306-2': ('tests.test_docmove',),
-    'd2-dm-306-4': ('tests.test_docmove',),
-    'd2-dm-306-7': ('tests.test_docmove',),
     'd2-dm-310-1': ('tests.test_docmove',),
     'd2-dm-312-1': ('tests.test_docmove',),
-    'd2-dm-313-1': ('tests.test_docmove',),
     'd2-dm-313-2': ('tests.test_docmove',),
-    'd2-dm-313-4': ('tests.test_docmove',),
-    'd2-dm-315-1': ('tests.test_docmove',),
     'd2-dm-315-2': ('tests.test_docmove',),
-    'd2-dm-315-4': ('tests.test_docmove',),
-    'd2-dm-316-1': ('tests.test_docmove',),
-    'd2-dm-316-2': ('tests.test_docmove',),
-    'd2-dm-316-3': ('tests.test_docmove',),
     'd2-dm-316-4': ('tests.test_docmove',),
-    'd2-dm-316-5': ('tests.test_docmove',),
     'd2-dm-318-1': ('tests.test_docmove',),
     'd2-dm-320-1': ('tests.test_docmove',),
     'd2-dm-320-2': ('tests.test_docmove',),
@@ -1503,50 +1015,22 @@ KILL = {
     'd2-dm-320-5': ('tests.test_docmove',),
     'd2-dm-320-7': ('tests.test_docmove',),
     'd2-dm-321-1': ('tests.test_docmove',),
-    'd2-dm-321-2': ('tests.test_docmove',),
     'd2-dm-323-1': ('tests.test_docmove',),
     'd2-dm-325-1': ('tests.test_docmove',),
     'd2-dm-326-1': ('tests.test_docmove',),
     'd2-dm-327-1': ('tests.test_docmove',),
-    'd2-dm-327-3': ('tests.test_docmove',),
-    'd2-dm-327-5': ('tests.test_docmove',),
     'd2-dm-327-6': ('tests.test_docmove',),
     'd2-dm-330-1': ('tests.test_docmove',),
-    'd2-dm-331-1': ('tests.test_docmove',),
     'd2-dm-331-2': ('tests.test_docmove',),
-    'd2-dm-331-3': ('tests.test_docmove',),
-    'd2-dm-331-4': ('tests.test_docmove',),
-    'd2-dm-331-5': ('tests.test_docmove',),
-    'd2-dm-331-6': ('tests.test_docmove',),
-    'd2-dm-331-7': ('tests.test_docmove',),
     'd2-dm-333-1': ('tests.test_docmove',),
     'd2-dm-334-1': ('tests.test_docmove',),
     'd2-dm-334-3': ('tests.test_docmove',),
-    'd2-dm-334-4': ('tests.test_docmove',),
     'd2-dm-335-2': ('tests.test_docmove',),
-    'd2-dm-337-1': ('tests.test_docmove',),
     'd2-dm-337-2': ('tests.test_docmove',),
-    'd2-dm-337-3': ('tests.test_docmove',),
-    'd2-dm-338-1': ('tests.test_docmove',),
-    'd2-dm-338-2': ('tests.test_docmove',),
     'd2-dm-338-3': ('tests.test_docmove',),
-    'd2-dm-344-1': ('tests.test_docmove',),
     'd2-dm-344-2': ('tests.test_docmove',),
     'd2-dm-345-2': ('tests.test_docmove',),
-    'fa2-349-1': ('tests.test_docmove',),
     'fa2-349-10': ('tests.test_docmove',),
-    'fa2-349-11': ('tests.test_docmove',),
-    'fa2-349-12': ('tests.test_docmove',),
-    'fa2-349-13': ('tests.test_docmove',),
-    'fa2-349-14': ('tests.test_docmove',),
-    'fa2-349-2': ('tests.test_docmove',),
-    'fa2-349-3': ('tests.test_docmove',),
-    'fa2-349-4': ('tests.test_docmove',),
-    'fa2-349-5': ('tests.test_docmove',),
-    'fa2-349-6': ('tests.test_docmove',),
-    'fa2-349-7': ('tests.test_docmove',),
-    'fa2-349-8': ('tests.test_docmove',),
-    'fa2-349-9': ('tests.test_docmove',),
     'd2-dm-350-2': ('tests.test_docmove',),
     'd2-dm-352-1': ('tests.test_docmove',),
     'd2-dm-352-10': ('tests.test_docmove',),
@@ -1566,9 +1050,7 @@ KILL = {
     'd2-dm-352-9': ('tests.test_docmove',),
     'd2-dm-353-2': ('tests.test_docmove',),
     'fa2-355-1': ('tests.test_docmove',),
-    'fa2-355-2': ('tests.test_docmove',),
     'fa2-357-1': ('tests.test_docmove',),
-    'fa2-357-2': ('tests.test_docmove',),
     'fa2-357-3': ('tests.test_docmove',),
     'd2-dm-358-1': ('tests.test_docmove',),
     'd2-dm-359-2': ('tests.test_docmove',),
@@ -1578,40 +1060,18 @@ KILL = {
     'd2-dm-366-2': ('tests.test_docmove',),
     'd2-dm-366-3': ('tests.test_docmove',),
     'dm-369-1': ('tests.test_docmove',),
-    'dm-369-2': ('tests.test_docmove',),
-    'dm-369-3': ('tests.test_docmove',),
-    'dm-369-4': ('tests.test_docmove',),
-    'dm-369-5': ('tests.test_docmove',),
-    'dm-369-6': ('tests.test_docmove',),
-    'dm-369-7': ('tests.test_docmove',),
     'dm-369-8': ('tests.test_docmove',),
-    'fa2-371-1': ('tests.test_docmove',),
-    'fa2-371-2': ('tests.test_docmove',),
-    'fa2-371-3': ('tests.test_docmove',),
-    'fa2-371-6': ('tests.test_docmove',),
-    'fa2-371-7': ('tests.test_docmove',),
     'fa2-377-1': ('tests.test_docmove',),
     'fa2-377-2': ('tests.test_docmove',),
-    'fa2-377-3': ('tests.test_docmove',),
-    'fa2-377-4': ('tests.test_docmove',),
     'fa2-378-1': ('tests.test_docmove',),
-    'fa2-378-2': ('tests.test_docmove',),
-    'fa2-378-3': ('tests.test_docmove',),
-    'fa2-378-4': ('tests.test_docmove',),
     'fa2-379-1': ('tests.test_docmove',),
-    'fa2-379-2': ('tests.test_docmove',),
     'fa2-381-1': ('tests.test_docmove',),
-    'fa2-381-2': ('tests.test_docmove',),
-    'fa2-381-3': ('tests.test_docmove',),
-    'fa2-381-4': ('tests.test_docmove',),
     'fa2-382-1': ('tests.test_docmove',),
     'fa2-384-1': ('tests.test_docmove',),
     'fa2-388-1': ('tests.test_docmove',),
-    'fa2-388-2': ('tests.test_docmove',),
     'fa2-388-3': ('tests.test_docmove',),
     'fa2-389-1': ('tests.test_docmove',),
     'fa2-390-1': ('tests.test_docmove',),
-    'fa2-390-2': ('tests.test_docmove',),
     'fa2-390-3': ('tests.test_docmove',),
     'fa2-h-1': ('tests.test_docmove',),
     'd2-dm-400-3': ('tests.test_docmove',),
@@ -1619,58 +1079,33 @@ KILL = {
     'd2-dm-404-1': ('tests.test_docmove',),
     'dm-360-1': ('tests.test_docmove',),
     'dm-361-1': ('tests.test_docmove',),
-    'dm-361-2': ('tests.test_docmove',),
     'dm-361-3': ('tests.test_docmove',),
     'fa2-408-1': ('tests.test_docmove',),
-    'fa2-408-2': ('tests.test_docmove',),
     'fa2-408-3': ('tests.test_docmove',),
     'fa2-409-1': ('tests.test_docmove',),
-    'fa2-409-2': ('tests.test_docmove',),
     'fa2-h-8': ('tests.test_docmove',),
     'fa2-410-1': ('tests.test_docmove',),
     'fa2-411-1': ('tests.test_docmove',),
-    'fa2-411-2': ('tests.test_docmove',),
-    'dm-376-1': ('tests.test_docmove',),
     'dm-376-2': ('tests.test_docmove',),
-    'dm-376-3': ('tests.test_docmove',),
-    'dm-376-4': ('tests.test_docmove',),
     'dm-377-1': ('tests.test_docmove',),
     'd2-dm-428-1': ('tests.test_docmove',),
-    'd2-dm-428-2': ('tests.test_docmove',),
-    'd2-dm-428-3': ('tests.test_docmove',),
-    'd2-dm-428-4': ('tests.test_docmove',),
     'd2-dm-429-1': ('tests.test_docmove',),
     'dm-391-1': ('tests.test_docmove',),
     'fa2-h-2': ('tests.test_docmove',),
-    'd2-dm-440-3': ('tests.test_docmove',),
     'd2-dm-440-4': ('tests.test_docmove',),
     'd2-dm-441-1': ('tests.test_docmove',),
     'd2-dm-442-1': ('tests.test_docmove',),
-    'd2-dm-442-2': ('tests.test_docmove',),
     'dm-403-1': ('tests.test_docmove',),
-    'dm-403-2': ('tests.test_docmove',),
     'dm-403-3': ('tests.test_docmove',),
     'fa2-h-3': ('tests.test_docmove',),
     'fa2-h-4': ('tests.test_docmove',),
-    'd2-dm-449-10': ('tests.test_docmove',),
-    'd2-dm-449-2': ('tests.test_docmove',),
-    'd2-dm-449-4': ('tests.test_docmove',),
-    'd2-dm-449-6': ('tests.test_docmove',),
     'd2-dm-449-7': ('tests.test_docmove',),
-    'd2-dm-449-8': ('tests.test_docmove',),
-    'd2-dm-449-9': ('tests.test_docmove',),
     'd2-dm-450-1': ('tests.test_docmove',),
-    'd2-dm-450-2': ('tests.test_docmove',),
     'fa2-451-1': ('tests.test_docmove',),
-    'fa2-451-2': ('tests.test_docmove',),
     'd2-dm-455-2': ('tests.test_docmove',),
     'd2-dm-455-3': ('tests.test_docmove',),
-    'd2-dm-455-5': ('tests.test_docmove',),
-    'd2-dm-455-6': ('tests.test_docmove',),
-    'd2-dm-460-2': ('tests.test_docmove',),
     'd2-dm-460-3': ('tests.test_docmove',),
     'dn1-462-1': ('tests.test_docmove',),
-    'dn1-462-2': ('tests.test_docmove',),
     'dn1-462-3': ('tests.test_docmove',),
     'd2-dm-464-3': ('tests.test_docmove',),
     'd2-dm-466-1': ('tests.test_docmove',),
@@ -1723,20 +1158,16 @@ KILL = {
     'd2-ho-78-6': ('tests.test_host',),
     'd2-ho-78-8': ('tests.test_host',),
     'd2-ho-79-1': ('tests.test_host',),
-    'd2-ho-79-2': ('tests.test_host',),
     'd2-ho-80-1': ('tests.test_host',),
     'd2-ho-84-1': ('tests.test_host',),
     'd2-ho-85-1': ('tests.test_host',),
     'd2-ho-85-2': ('tests.test_host',),
-    'd2-ho-85-4': ('tests.test_host',),
     'd2-ho-88-1': ('tests.test_host',),
     'd2-ho-88-2': ('tests.test_host',),
     'd2-ho-88-3': ('tests.test_host',),
     'd2-ho-88-4': ('tests.test_host',),
     'd2-ho-88-5': ('tests.test_host',),
-    'd2-ho-89-2': ('tests.test_host',),
     'd2-ho-89-3': ('tests.test_host',),
-    'd2-ho-89-4': ('tests.test_host',),
     'd2-ho-90-1': ('tests.test_host',),
     'd2-ho-97-2': ('tests.test_host',),
     'd2-ho-97-4': ('tests.test_host',),
@@ -1752,28 +1183,15 @@ KILL = {
     'd2-ho-99-6': ('tests.test_host',),
     'd2-ho-99-8': ('tests.test_host',),
     'd2-ho-104-2': ('tests.test_host',),
-    'd2-ho-104-4': ('tests.test_host',),
-    'd2-ho-104-7': ('tests.test_host',),
     'd2-ho-105-2': ('tests.test_host',),
     'd2-ho-106-1': ('tests.test_host',),
-    'd2-ho-106-2': ('tests.test_host',),
     'd2-ho-107-1': ('tests.test_host',),
     'd2-ho-107-10': ('tests.test_host',),
-    'd2-ho-107-12': ('tests.test_host',),
-    'd2-ho-107-3': ('tests.test_host',),
-    'd2-ho-107-4': ('tests.test_host',),
-    'd2-ho-107-5': ('tests.test_host',),
-    'd2-ho-107-6': ('tests.test_host',),
-    'd2-ho-107-8': ('tests.test_host',),
-    'd2-ho-107-9': ('tests.test_host',),
     'd2-ho-108-1': ('tests.test_host',),
     'd2-ho-109-2': ('tests.test_host',),
     'd2-ho-113-2': ('tests.test_host',),
     'd2-ho-115-2': ('tests.test_host',),
-    'd2-ho-115-4': ('tests.test_host',),
     'd2-ho-115-5': ('tests.test_host',),
-    'd2-ho-115-6': ('tests.test_host',),
-    'd2-ho-115-8': ('tests.test_host',),
     'd2-ho-117-1': ('tests.test_host',),
     'd2-ho-117-2': ('tests.test_host',),
     'd2-ho-117-3': ('tests.test_host',),
@@ -1782,23 +1200,13 @@ KILL = {
     'd2-ho-118-3': ('tests.test_host',),
     'd2-ho-120-2': ('tests.test_host',),
     'd2-ho-120-3': ('tests.test_host',),
-    'd2-ho-122-1': ('tests.test_host',),
-    'd2-ho-122-10': ('tests.test_host',),
-    'd2-ho-122-2': ('tests.test_host',),
-    'd2-ho-122-3': ('tests.test_host',),
-    'd2-ho-122-4': ('tests.test_host',),
-    'd2-ho-122-6': ('tests.test_host',),
-    'd2-ho-122-7': ('tests.test_host',),
-    'd2-ho-122-8': ('tests.test_host',),
     'd2-ho-122-9': ('tests.test_host',),
     'd2-ho-123-2': ('tests.test_host',),
     'd2-ho-123-3': ('tests.test_host',),
     'd2-ho-124-2': ('tests.test_host',),
     'd2-ho-124-3': ('tests.test_host',),
     'd2-ho-128-2': ('tests.test_host',),
-    'd2-ho-128-3': ('tests.test_host',),
     'd2-ho-128-4': ('tests.test_host',),
-    'd2-ho-128-5': ('tests.test_host',),
     'd2-ho-128-7': ('tests.test_host',),
     'd2-ho-129-2': ('tests.test_host',),
     'd2-ho-143-1': ('tests.test_host',),
@@ -1818,69 +1226,35 @@ KILL = {
     'd2-ho-162-2': ('tests.test_host',),
     'd2-ho-168-2': ('tests.test_host',),
     'd2-ho-169-1': ('tests.test_host',),
-    'd2-ho-169-2': ('tests.test_host',),
-    'd2-ho-169-3': ('tests.test_host',),
-    'd2-ho-170-1': ('tests.test_host',),
     'd2-ho-172-2': ('tests.test_init',),
     'd2-ho-172-3': ('tests.test_host',),
     'd2-ho-174-2': ('tests.test_doctor_registers',),
     'd2-ho-174-3': ('tests.test_host',),
-    'd2-ho-175-1': ('tests.test_host',),
     'd2-ho-175-2': ('tests.test_host',),
     'd2-ho-176-2': ('tests.test_host',),
     'd2-ho-181-1': ('tests.test_host',),
     'd2-ho-182-2': ('tests.test_host',),
-    'd2-ho-183-1': ('tests.test_host',),
     'd2-ho-183-2': ('tests.test_host',),
     'd2-ho-184-2': ('tests.test_host',),
     'd2-ho-193-1': ('tests.test_host',),
     'd2-ho-194-2': ('tests.test_host',),
     'd2-ho-197-2': ('tests.test_host',),
-    'd2-ho-197-4': ('tests.test_host',),
-    'd2-ho-197-6': ('tests.test_host',),
     'd2-ho-198-2': ('tests.test_host',),
     'd2-ho-199-1': ('tests.test_host',),
     'd2-ho-200-1': ('tests.test_host',),
-    'd2-ho-200-2': ('tests.test_host',),
     'd2-ho-203-2': ('tests.test_host',),
-    'd2-ho-203-4': ('tests.test_host',),
-    'd2-ho-204-2': ('tests.test_host',),
     'd2-ho-205-2': ('tests.test_host',),
-    'd2-ho-205-4': ('tests.test_host',),
-    'd2-ho-205-6': ('tests.test_host',),
     'd2-ho-206-2': ('tests.test_host',),
     'd2-ho-207-1': ('tests.test_host',),
-    'd2-ho-208-1': ('tests.test_host',),
-    'd2-ho-208-11': ('tests.test_host',),
-    'd2-ho-208-12': ('tests.test_host',),
-    'd2-ho-208-13': ('tests.test_host',),
-    'd2-ho-208-15': ('tests.test_host',),
     'd2-ho-208-2': ('tests.test_host',),
-    'd2-ho-208-3': ('tests.test_host',),
-    'd2-ho-208-4': ('tests.test_host',),
-    'd2-ho-208-6': ('tests.test_host',),
-    'd2-ho-208-8': ('tests.test_host',),
     'd2-ho-209-1': ('tests.test_host',),
-    'd2-ho-209-2': ('tests.test_host',),
-    'd2-ho-209-3': ('tests.test_host',),
     'd2-ho-210-1': ('tests.test_host',),
-    'd2-ho-210-2': ('tests.test_host',),
-    'd2-ho-214-1': ('tests.test_host',),
-    'd2-ho-214-3': ('tests.test_host',),
     'd2-ho-214-4': ('tests.test_host',),
     'd2-ho-215-2': ('tests.test_host',),
     'd2-ho-216-2': ('tests.test_host',),
-    'd2-ho-216-4': ('tests.test_host',),
-    'd2-ho-217-2': ('tests.test_host',),
-    'd2-ho-217-3': ('tests.test_host',),
     'd2-ho-217-4': ('tests.test_host',),
-    'd2-ho-217-5': ('tests.test_host',),
-    'd2-ho-217-6': ('tests.test_host',),
-    'd2-ho-217-8': ('tests.test_host',),
-    'd2-ho-217-9': ('tests.test_host',),
     'd2-ho-218-2': ('tests.test_host',),
     'd2-ho-219-1': ('tests.test_host',),
-    'd2-ho-219-3': ('tests.test_host',),
     'd2-ho-219-4': ('tests.test_host',),
     'd2-ho-237-7': ('tests.test_host',),
     'd2-ho-247-1': ('tests.test_host',),
@@ -1904,56 +1278,22 @@ KILL = {
     'd2-ho-266-8': ('tests.test_host',),
     'd2-ho-266-9': ('tests.test_host',),
     'd2-ho-267-2': ('tests.test_host',),
-    'd2-ho-268-1': ('tests.test_host',),
-    'd2-ho-268-10': ('tests.test_host',),
     'd2-ho-268-11': ('tests.test_host',),
-    'd2-ho-268-13': ('tests.test_host',),
-    'd2-ho-268-15': ('tests.test_host',),
-    'd2-ho-268-2': ('tests.test_host',),
-    'd2-ho-268-3': ('tests.test_host',),
-    'd2-ho-268-4': ('tests.test_host',),
-    'd2-ho-268-6': ('tests.test_host',),
-    'd2-ho-268-8': ('tests.test_host',),
-    'd2-ho-268-9': ('tests.test_host',),
     'd2-ho-269-1': ('tests.test_host',),
     'd2-ho-270-1': ('tests.test_host',),
-    'd2-ho-270-2': ('tests.test_host',),
     'd2-ho-271-2': ('tests.test_host',),
     'd2-ho-272-2': ('tests.test_host',),
-    'd2-ho-272-4': ('tests.test_host',),
     'd2-in-187-1': ('tests.test_init',),
     'd2-in-225-2': ('tests.test_init',),
     'd2-in-235-1': ('tests.test_init',),
-    'f2b-h-1': ('tests.test_init',),
     'in-487-1': ('tests.test_init',),
-    'in-487-2': ('tests.test_init',),
-    'in-487-3': ('tests.test_init',),
-    'in-487-4': ('tests.test_init',),
-    'in-487-5': ('tests.test_init',),
-    'in-487-6': ('tests.test_init',),
-    'f2b-h-2': ('tests.test_init',),
-    'f2b-h-3': ('tests.test_init',),
     'in-492-1': ('tests.test_init',),
-    'in-492-2': ('tests.test_init',),
     'in-492-3': ('tests.test_init',),
-    'in-492-4': ('tests.test_init',),
-    'in-492-5': ('tests.test_init',),
-    'in-492-6': ('tests.test_init',),
-    'in-492-7': ('tests.test_init',),
-    'in-492-8': ('tests.test_init',),
     'f2b-h-4': ('tests.test_init',),
     'f2b-h-5': ('tests.test_init',),
-    'f2b-h-7': ('tests.test_init',),
     'f2b-h-6': ('tests.test_init',),
     'in-612-1': ('tests.test_init',),
-    'in-612-2': ('tests.test_init',),
-    'in-612-3': ('tests.test_init',),
-    'in-612-4': ('tests.test_init',),
-    'in-612-5': ('tests.test_init',),
-    'in-612-6': ('tests.test_init',),
-    'in-612-7': ('tests.test_init',),
     'd2-in-685-1': ('tests.test_init',),
-    'd2-in-685-2': ('tests.test_init',),
     'd2-in-686-2': ('tests.test_init',),
     'd2-in-687-1': ('tests.test_init',),
     'd2-in-693-2': ('tests.test_init',),
@@ -1962,15 +1302,8 @@ KILL = {
     'd2-in-719-4': ('tests.test_init',),
     'd2-in-732-1': ('tests.test_init',),
     'd2-in-738-3': ('tests.test_init',),
-    'd2-in-851-2': ('tests.test_init',),
     'd2-in-851-3': ('tests.test_init',),
-    'd2-in-851-5': ('tests.test_init',),
     'd2-in-860-10': ('tests.test_init',),
-    'd2-in-860-12': ('tests.test_init',),
-    'd2-in-860-2': ('tests.test_init',),
-    'd2-in-860-4': ('tests.test_init',),
-    'd2-in-860-6': ('tests.test_init',),
-    'd2-in-860-8': ('tests.test_init',),
     'd2-in-863-1': ('tests.test_init',),
     'd2-in-865-1': ('tests.test_init',),
     'd2-in-865-2': ('tests.test_init',),
@@ -1978,7 +1311,6 @@ KILL = {
     'd2-in-869-2': ('tests.test_init',),
     'd2-in-870-1': ('tests.test_init',),
     'd2-in-871-1': ('tests.test_init',),
-    'd2-in-871-2': ('tests.test_init',),
     'd2-in-872-2': ('tests.test_init',),
     'd2-in-873-1': ('tests.test_init',),
     'd2-in-878-2': ('tests.test_init',),
@@ -1987,12 +1319,585 @@ KILL = {
     'd2-in-898-2': ('tests.test_init',),
     'd2-in-901-2': ('tests.test_init',),
     'd2-in-904-1': ('tests.test_init',),
-    'd2-in-904-2': ('tests.test_init',),
     'd2-in-905-2': ('tests.test_init',),
     'd2-in-906-1': ('tests.test_init',),
     'd2-in-920-2': ('tests.test_init',),
-    'd2-in-920-4': ('tests.test_init',),
     'd2-in-928-2': ('tests.test_init',),
     'd2-in-930-1': ('tests.test_init',),
-    'd2-in-930-2': ('tests.test_init',),
 }
+GUARD = (
+    'd2-dm-41-1',
+    'd2-dm-41-10',
+    'd2-dm-41-13',
+    'd2-dm-41-2',
+    'd2-dm-41-3',
+    'd2-dm-41-4',
+    'd2-dm-41-6',
+    'd2-dm-41-8',
+    'd2-dm-41-9',
+    'd2-dm-42-1',
+    'd2-dm-42-2',
+    'd2-dm-42-4',
+    'd2-dm-42-5',
+    'd2-dm-42-6',
+    'd2-dm-58-1',
+    'd2-dm-58-10',
+    'd2-dm-58-11',
+    'd2-dm-58-12',
+    'd2-dm-58-14',
+    'd2-dm-58-15',
+    'd2-dm-58-16',
+    'd2-dm-58-2',
+    'd2-dm-58-4',
+    'd2-dm-58-5',
+    'd2-dm-58-6',
+    'd2-dm-58-8',
+    'd2-dm-59-1',
+    'd2-dm-59-11',
+    'd2-dm-59-2',
+    'd2-dm-59-3',
+    'd2-dm-59-4',
+    'd2-dm-59-6',
+    'd2-dm-59-8',
+    'd2-dm-65-1',
+    'd2-dm-65-2',
+    'd2-dm-65-3',
+    'd2-dm-65-4',
+    'd2-dm-65-5',
+    'd2-dm-65-6',
+    'd2-dm-73-10',
+    'd2-dm-73-11',
+    'd2-dm-73-2',
+    'd2-dm-73-4',
+    'd2-dm-73-6',
+    'd2-dm-73-8',
+    'd2-dm-73-9',
+    'd2-dm-90-1',
+    'd2-dm-90-3',
+    'd2-dm-92-1',
+    'd2-dm-92-3',
+    'dm-92-1',
+    'dm-92-2',
+    'dm-92-3',
+    'dm-92-4',
+    'dm-94-1',
+    'dm-94-2',
+    'dm-94-3',
+    'dm-94-4',
+    'd2-dm-104-1',
+    'd2-dm-104-10',
+    'd2-dm-104-12',
+    'd2-dm-104-2',
+    'd2-dm-104-3',
+    'd2-dm-104-4',
+    'd2-dm-104-5',
+    'd2-dm-104-6',
+    'd2-dm-104-8',
+    'd2-dm-104-9',
+    'd2-dm-107-1',
+    'd2-dm-107-2',
+    'd2-dm-107-3',
+    'dm-119-1',
+    'dm-121-1',
+    'dm-124-1',
+    'dm-125-1',
+    'dm-127-1',
+    'd2-dm-148-1',
+    'd2-dm-152-14',
+    'd2-dm-154-3',
+    'd2-dm-159-1',
+    'd2-dm-159-11',
+    'd2-dm-159-2',
+    'd2-dm-159-3',
+    'd2-dm-159-4',
+    'd2-dm-159-5',
+    'd2-dm-159-6',
+    'd2-dm-159-7',
+    'd2-dm-159-8',
+    'd2-dm-159-9',
+    'fa2-166-2',
+    'fa2-175-1',
+    'fa2-181-1',
+    'fa2-185-6',
+    'fa2-187-2',
+    'fa2-189-1',
+    'd2-dm-202-1',
+    'd2-dm-204-1',
+    'dm-172-1',
+    'fa2-210-1',
+    'fa2-213-2',
+    'fa2-216-1',
+    'd2-dm-229-2',
+    'd2-dm-229-3',
+    'd2-dm-246-1',
+    'd2-dm-320-1',
+    'd2-dm-320-2',
+    'd2-dm-320-3',
+    'd2-dm-320-4',
+    'd2-dm-320-5',
+    'd2-dm-320-7',
+    'd2-dm-352-1',
+    'd2-dm-352-10',
+    'd2-dm-352-11',
+    'd2-dm-352-12',
+    'd2-dm-352-13',
+    'd2-dm-352-14',
+    'd2-dm-352-15',
+    'd2-dm-352-17',
+    'd2-dm-352-19',
+    'd2-dm-352-2',
+    'd2-dm-352-22',
+    'd2-dm-352-3',
+    'd2-dm-352-4',
+    'd2-dm-352-5',
+    'd2-dm-352-7',
+    'd2-dm-352-9',
+    'd2-dm-358-1',
+    'd2-dm-360-1',
+    'fa2-378-1',
+    'fa2-382-1',
+    'fa2-384-1',
+    'fa2-389-1',
+    'fa2-h-1',
+    'd2-dm-402-1',
+    'd2-dm-404-1',
+    'dm-360-1',
+    'fa2-409-1',
+    'fa2-410-1',
+    'dm-376-2',
+    'fa2-h-2',
+    'fa2-h-3',
+    'fa2-h-4',
+    'd2-dm-449-7',
+    'd2-ho-43-1',
+    'd2-ho-43-11',
+    'd2-ho-43-2',
+    'd2-ho-43-4',
+    'd2-ho-43-6',
+    'd2-ho-43-7',
+    'd2-ho-43-8',
+    'd2-ho-43-9',
+    'd2-ho-47-1',
+    'd2-ho-47-2',
+    'd2-ho-48-1',
+    'd2-ho-48-2',
+    'd2-ho-48-3',
+    'd2-ho-48-4',
+    'd2-ho-48-5',
+    'd2-ho-48-6',
+    'd2-ho-54-1',
+    'd2-ho-54-10',
+    'd2-ho-54-2',
+    'd2-ho-54-3',
+    'd2-ho-54-4',
+    'd2-ho-54-5',
+    'd2-ho-54-6',
+    'd2-ho-54-7',
+    'd2-ho-54-8',
+    'd2-ho-55-1',
+    'd2-ho-55-11',
+    'd2-ho-55-2',
+    'd2-ho-55-3',
+    'd2-ho-55-4',
+    'd2-ho-55-6',
+    'd2-ho-55-8',
+    'd2-ho-78-10',
+    'd2-ho-78-12',
+    'd2-ho-78-13',
+    'd2-ho-78-14',
+    'd2-ho-78-15',
+    'd2-ho-78-4',
+    'd2-ho-78-6',
+    'd2-ho-78-8',
+    'd2-ho-88-1',
+    'd2-ho-88-2',
+    'd2-ho-88-3',
+    'd2-ho-88-4',
+    'd2-ho-88-5',
+    'd2-ho-97-2',
+    'd2-ho-97-4',
+    'd2-ho-97-6',
+    'd2-ho-98-1',
+    'd2-ho-98-2',
+    'd2-ho-99-10',
+    'd2-ho-99-12',
+    'd2-ho-99-14',
+    'd2-ho-99-16',
+    'd2-ho-99-2',
+    'd2-ho-99-4',
+    'd2-ho-99-6',
+    'd2-ho-99-8',
+    'd2-ho-117-1',
+    'd2-ho-117-2',
+    'd2-ho-117-3',
+    'd2-ho-117-4',
+    'd2-ho-118-1',
+    'd2-ho-118-3',
+    'd2-ho-143-1',
+    'd2-ho-154-1',
+    'd2-ho-154-3',
+    'd2-ho-154-4',
+    'd2-ho-154-5',
+    'd2-ho-161-1',
+    'd2-ho-161-2',
+    'd2-ho-161-4',
+    'd2-ho-161-6',
+    'd2-ho-161-7',
+    'd2-ho-161-8',
+    'd2-ho-266-1',
+    'd2-ho-266-10',
+    'd2-ho-266-11',
+    'd2-ho-266-12',
+    'd2-ho-266-13',
+    'd2-ho-266-14',
+    'd2-ho-266-16',
+    'd2-ho-266-18',
+    'd2-ho-266-2',
+    'd2-ho-266-3',
+    'd2-ho-266-4',
+    'd2-ho-266-5',
+    'd2-ho-266-6',
+    'd2-ho-266-7',
+    'd2-ho-266-8',
+    'd2-ho-266-9',
+    'd2-in-865-1',
+    'd2-in-865-2',
+)
+# dropped fa2-36-1: :84.1 not a guard condition: one id kept (fa2-36-10) at gates/lib/docmove.py:36 _cfg_text
+# dropped fa2-36-11: :84.1 not a guard condition: one id kept (fa2-36-10) at gates/lib/docmove.py:36 _cfg_text
+# dropped fa2-36-12: :84.1 not a guard condition: one id kept (fa2-36-10) at gates/lib/docmove.py:36 _cfg_text
+# dropped fa2-36-2: :84.1 not a guard condition: one id kept (fa2-36-10) at gates/lib/docmove.py:36 _cfg_text
+# dropped fa2-36-3: :84.1 not a guard condition: one id kept (fa2-36-10) at gates/lib/docmove.py:36 _cfg_text
+# dropped fa2-36-4: :84.1 not a guard condition: one id kept (fa2-36-10) at gates/lib/docmove.py:36 _cfg_text
+# dropped fa2-36-5: :84.1 not a guard condition: one id kept (fa2-36-10) at gates/lib/docmove.py:36 _cfg_text
+# dropped fa2-36-6: :84.1 not a guard condition: one id kept (fa2-36-10) at gates/lib/docmove.py:36 _cfg_text
+# dropped fa2-36-7: :84.1 not a guard condition: one id kept (fa2-36-10) at gates/lib/docmove.py:36 _cfg_text
+# dropped fa2-36-8: :84.1 not a guard condition: one id kept (fa2-36-10) at gates/lib/docmove.py:36 _cfg_text
+# dropped fa2-36-9: :84.1 not a guard condition: one id kept (fa2-36-10) at gates/lib/docmove.py:36 _cfg_text
+# dropped d2-dm-39-1: :84.1 not a guard condition: one id kept (d2-dm-39-3) at gates/lib/docmove.py:39 _cfg_text
+# dropped d2-dm-39-2: :84.1 not a guard condition: one id kept (d2-dm-39-3) at gates/lib/docmove.py:39 _cfg_text
+# dropped d2-dm-39-4: :84.1 not a guard condition: one id kept (d2-dm-39-3) at gates/lib/docmove.py:39 _cfg_text
+# dropped d2-dm-39-5: :84.1 not a guard condition: one id kept (d2-dm-39-3) at gates/lib/docmove.py:39 _cfg_text
+# dropped d2-dm-39-6: :84.1 not a guard condition: one id kept (d2-dm-39-3) at gates/lib/docmove.py:39 _cfg_text
+# dropped d2-dm-48-1: :84.1 not a guard condition: one id kept (d2-dm-48-2) at gates/lib/docmove.py:48 _pair_list
+# dropped fa2-53-1: :84.1 not a guard condition: one id kept (fa2-53-10) at gates/lib/docmove.py:53 _pair_list
+# dropped fa2-53-11: :84.1 not a guard condition: one id kept (fa2-53-10) at gates/lib/docmove.py:53 _pair_list
+# dropped fa2-53-12: :84.1 not a guard condition: one id kept (fa2-53-10) at gates/lib/docmove.py:53 _pair_list
+# dropped fa2-53-13: :84.1 not a guard condition: one id kept (fa2-53-10) at gates/lib/docmove.py:53 _pair_list
+# dropped fa2-53-14: :84.1 not a guard condition: one id kept (fa2-53-10) at gates/lib/docmove.py:53 _pair_list
+# dropped fa2-53-2: :84.1 not a guard condition: one id kept (fa2-53-10) at gates/lib/docmove.py:53 _pair_list
+# dropped fa2-53-3: :84.1 not a guard condition: one id kept (fa2-53-10) at gates/lib/docmove.py:53 _pair_list
+# dropped fa2-53-4: :84.1 not a guard condition: one id kept (fa2-53-10) at gates/lib/docmove.py:53 _pair_list
+# dropped fa2-53-5: :84.1 not a guard condition: one id kept (fa2-53-10) at gates/lib/docmove.py:53 _pair_list
+# dropped fa2-53-6: :84.1 not a guard condition: one id kept (fa2-53-10) at gates/lib/docmove.py:53 _pair_list
+# dropped fa2-53-7: :84.1 not a guard condition: one id kept (fa2-53-10) at gates/lib/docmove.py:53 _pair_list
+# dropped fa2-53-8: :84.1 not a guard condition: one id kept (fa2-53-10) at gates/lib/docmove.py:53 _pair_list
+# dropped fa2-53-9: :84.1 not a guard condition: one id kept (fa2-53-10) at gates/lib/docmove.py:53 _pair_list
+# dropped fa2-54-1: :84.1 not a guard condition: one id kept (fa2-53-10) at gates/lib/docmove.py:53 _pair_list
+# dropped fa2-54-2: :84.1 not a guard condition: one id kept (fa2-53-10) at gates/lib/docmove.py:53 _pair_list
+# dropped fa2-54-3: :84.1 not a guard condition: one id kept (fa2-53-10) at gates/lib/docmove.py:53 _pair_list
+# dropped fa2-54-4: :84.1 not a guard condition: one id kept (fa2-53-10) at gates/lib/docmove.py:53 _pair_list
+# dropped fa2-54-5: :84.1 not a guard condition: one id kept (fa2-53-10) at gates/lib/docmove.py:53 _pair_list
+# dropped fa2-54-6: :84.1 not a guard condition: one id kept (fa2-53-10) at gates/lib/docmove.py:53 _pair_list
+# dropped fa2-54-7: :84.1 not a guard condition: one id kept (fa2-53-10) at gates/lib/docmove.py:53 _pair_list
+# dropped fa2-54-8: :84.1 not a guard condition: one id kept (fa2-53-10) at gates/lib/docmove.py:53 _pair_list
+# dropped fa2-62-2: :84.1 not a guard condition: one id kept (fa2-62-1) at gates/lib/docmove.py:62 _pair_list
+# dropped fa2-64-2: :83 dup-message: same message as fa2-64-1 in _pair_list: 'moves: item %d holds a path that is not encodable as UTF-8' (gates/lib/docmove.py:64)
+# dropped d2-dm-87-3: :84.1 not a guard condition: one id kept (d2-dm-87-1) at gates/lib/docmove.py:87 plan_moves
+# dropped d2-dm-89-4: :84.1 not a guard condition: one id kept (d2-dm-89-2) at gates/lib/docmove.py:89 plan_moves
+# dropped d2-dm-111-1: :84.1 not a guard condition: one id kept (d2-dm-112-5) at gates/lib/docmove.py:111 plan_moves
+# dropped d2-dm-111-5: :84.1 not a guard condition: one id kept (d2-dm-112-5) at gates/lib/docmove.py:111 plan_moves
+# dropped d2-dm-112-2: :84.1 not a guard condition: one id kept (d2-dm-112-5) at gates/lib/docmove.py:111 plan_moves
+# dropped d2-dm-113-2: :84.1 not a guard condition: one id kept (d2-dm-113-1) at gates/lib/docmove.py:113 plan_moves
+# dropped dm-116-2: :84.1 not a guard condition: one id kept (dm-116-1) at gates/lib/docmove.py:120 _source_state
+# dropped dm-116-3: :84.1 not a guard condition: one id kept (dm-116-1) at gates/lib/docmove.py:120 _source_state
+# dropped dm-123-2: :84.1 not a guard condition: one id kept (dm-123-1) at gates/lib/docmove.py:127 _source_state
+# dropped dm-124-2: :84.4 operand enumerated by tests.test_docmove_path_matrix and tests.test_init_path_matrix: source and source-parent roles x S1-S9 x C1-C3; one id per condition kept (dm-124-1) at gates/lib/docmove.py:128 _source_state
+# dropped fa2-h-6: :84.4 operand enumerated by tests.test_docmove_path_matrix and tests.test_init_path_matrix: source and source-parent roles x S1-S9 x C1-C3; one id per condition kept (dm-125-1) at gates/lib/docmove.py:129 _source_state
+# dropped dm-126-2: :84.1 not a guard condition: one id kept (dm-126-1) at gates/lib/docmove.py:130 _source_state
+# dropped dm-126-4: :83 dup-message: same message as dm-126-3 in _source_state: '%s: not a regular file; not moved' (gates/lib/docmove.py:130)
+# dropped dm-128-1: :84.1 not a guard condition: one id kept (dm-128-7) at gates/lib/docmove.py:132 _source_state
+# dropped dm-128-2: :84.1 not a guard condition: one id kept (dm-128-7) at gates/lib/docmove.py:132 _source_state
+# dropped dm-128-4: :83 dup-message: same message as dm-128-3 in _source_state: '%s: parent %s is not a directory' (gates/lib/docmove.py:132)
+# dropped dm-128-5: :84.1 not a guard condition: one id kept (dm-128-7) at gates/lib/docmove.py:132 _source_state
+# dropped dm-128-6: :84.1 not a guard condition: one id kept (dm-128-7) at gates/lib/docmove.py:132 _source_state
+# dropped dm-129-2: :84.1 not a guard condition: one id kept (dm-129-1) at gates/lib/docmove.py:133 _source_state
+# dropped d2-dm-148-2: :84.4 operand enumerated by tests.test_docmove_path_matrix and tests.test_init_path_matrix: target and target-parent roles x S1-S9; one id per condition kept (d2-dm-148-1) at gates/lib/docmove.py:148 _target_conflicts
+# dropped d2-dm-148-5: :84.4 operand enumerated by tests.test_docmove_path_matrix and tests.test_init_path_matrix: target and target-parent roles x S1-S9; one id per condition kept (d2-dm-148-1) at gates/lib/docmove.py:148 _target_conflicts
+# dropped d2-dm-152-1: :84.4 operand enumerated by tests.test_docmove_path_matrix and tests.test_init_path_matrix: target and target-parent roles x S1-S9; one id per condition kept (d2-dm-152-14) at gates/lib/docmove.py:152 _target_conflicts
+# dropped d2-dm-152-11: :84.4 operand enumerated by tests.test_docmove_path_matrix and tests.test_init_path_matrix: target and target-parent roles x S1-S9; one id per condition kept (d2-dm-152-14) at gates/lib/docmove.py:152 _target_conflicts
+# dropped d2-dm-152-12: :84.4 operand enumerated by tests.test_docmove_path_matrix and tests.test_init_path_matrix: target and target-parent roles x S1-S9; one id per condition kept (d2-dm-152-14) at gates/lib/docmove.py:152 _target_conflicts
+# dropped d2-dm-152-13: :84.4 operand enumerated by tests.test_docmove_path_matrix and tests.test_init_path_matrix: target and target-parent roles x S1-S9; one id per condition kept (d2-dm-152-14) at gates/lib/docmove.py:152 _target_conflicts
+# dropped d2-dm-152-2: :84.4 operand enumerated by tests.test_docmove_path_matrix and tests.test_init_path_matrix: target and target-parent roles x S1-S9; one id per condition kept (d2-dm-152-14) at gates/lib/docmove.py:152 _target_conflicts
+# dropped d2-dm-152-3: :84.4 operand enumerated by tests.test_docmove_path_matrix and tests.test_init_path_matrix: target and target-parent roles x S1-S9; one id per condition kept (d2-dm-152-14) at gates/lib/docmove.py:152 _target_conflicts
+# dropped d2-dm-152-5: :84.4 operand enumerated by tests.test_docmove_path_matrix and tests.test_init_path_matrix: target and target-parent roles x S1-S9; one id per condition kept (d2-dm-152-14) at gates/lib/docmove.py:152 _target_conflicts
+# dropped d2-dm-152-6: :84.4 operand enumerated by tests.test_docmove_path_matrix and tests.test_init_path_matrix: target and target-parent roles x S1-S9; one id per condition kept (d2-dm-152-14) at gates/lib/docmove.py:152 _target_conflicts
+# dropped d2-dm-152-7: :84.4 operand enumerated by tests.test_docmove_path_matrix and tests.test_init_path_matrix: target and target-parent roles x S1-S9; one id per condition kept (d2-dm-152-14) at gates/lib/docmove.py:152 _target_conflicts
+# dropped d2-dm-152-8: :84.4 operand enumerated by tests.test_docmove_path_matrix and tests.test_init_path_matrix: target and target-parent roles x S1-S9; one id per condition kept (d2-dm-152-14) at gates/lib/docmove.py:152 _target_conflicts
+# dropped d2-dm-152-9: :84.4 operand enumerated by tests.test_docmove_path_matrix and tests.test_init_path_matrix: target and target-parent roles x S1-S9; one id per condition kept (d2-dm-152-14) at gates/lib/docmove.py:152 _target_conflicts
+# dropped d2-dm-153-2: :84.1 not a guard condition: one id kept (d2-dm-153-3) at gates/lib/docmove.py:153 _target_conflicts
+# dropped d2-dm-154-1: :84.4 operand enumerated by tests.test_docmove_path_matrix and tests.test_init_path_matrix: target and target-parent roles x S1-S9; one id per condition kept (d2-dm-154-3) at gates/lib/docmove.py:154 _target_conflicts
+# dropped d2-dm-154-12: :84.4 operand enumerated by tests.test_docmove_path_matrix and tests.test_init_path_matrix: target and target-parent roles x S1-S9; one id per condition kept (d2-dm-154-3) at gates/lib/docmove.py:154 _target_conflicts
+# dropped d2-dm-154-2: :84.4 operand enumerated by tests.test_docmove_path_matrix and tests.test_init_path_matrix: target and target-parent roles x S1-S9; one id per condition kept (d2-dm-154-3) at gates/lib/docmove.py:154 _target_conflicts
+# dropped d2-dm-154-5: :84.4 operand enumerated by tests.test_docmove_path_matrix and tests.test_init_path_matrix: target and target-parent roles x S1-S9; one id per condition kept (d2-dm-154-3) at gates/lib/docmove.py:154 _target_conflicts
+# dropped d2-dm-154-6: :84.4 operand enumerated by tests.test_docmove_path_matrix and tests.test_init_path_matrix: target and target-parent roles x S1-S9; one id per condition kept (d2-dm-154-3) at gates/lib/docmove.py:154 _target_conflicts
+# dropped d2-dm-154-7: :84.4 operand enumerated by tests.test_docmove_path_matrix and tests.test_init_path_matrix: target and target-parent roles x S1-S9; one id per condition kept (d2-dm-154-3) at gates/lib/docmove.py:154 _target_conflicts
+# dropped d2-dm-154-8: :84.4 operand enumerated by tests.test_docmove_path_matrix and tests.test_init_path_matrix: target and target-parent roles x S1-S9; one id per condition kept (d2-dm-154-3) at gates/lib/docmove.py:154 _target_conflicts
+# dropped d2-dm-154-9: :84.4 operand enumerated by tests.test_docmove_path_matrix and tests.test_init_path_matrix: target and target-parent roles x S1-S9; one id per condition kept (d2-dm-154-3) at gates/lib/docmove.py:154 _target_conflicts
+# dropped d2-dm-155-2: :70 same message as d2-dm-150-2 in _target_conflicts (stream-common :70, one id per distinct message in a risky function; owner 2026-11-28)
+# dropped d2-dm-158-1: :84.1 not a guard condition: one id kept (d2-dm-158-5) at gates/lib/docmove.py:158 _target_conflicts
+# dropped d2-dm-158-2: :84.1 not a guard condition: one id kept (d2-dm-158-3) at gates/lib/docmove.py:158 _target_conflicts
+# dropped d2-dm-158-4: :84.1 not a guard condition: one id kept (d2-dm-158-3) at gates/lib/docmove.py:158 _target_conflicts
+# dropped fa2-166-1: :84.4 operand enumerated by tests.test_docmove_path_matrix: parent roles x S1-S9 (symlink and directory states reach the open flags); one id per condition kept (fa2-166-2) at gates/lib/docmove.py:166 <module>
+# dropped fa2-166-3: :84.4 operand enumerated by tests.test_docmove_path_matrix: parent roles x S1-S9 (symlink and directory states reach the open flags); one id per condition kept (fa2-166-2) at gates/lib/docmove.py:166 <module>
+# dropped fa2-166-4: :84.4 operand enumerated by tests.test_docmove_path_matrix: parent roles x S1-S9 (symlink and directory states reach the open flags); one id per condition kept (fa2-166-2) at gates/lib/docmove.py:166 <module>
+# dropped fa2-175-2: :84.4 operand enumerated by tests.test_docmove_path_matrix and tests.test_init_path_matrix: holder and holder-parent roles x S1-S9; one id per condition kept (fa2-175-1) at gates/lib/docmove.py:175 _open_holder
+# dropped fa2-177-2: :83 dup-message: same message as fa2-177-1 in _open_holder: '%s: cannot read (%s)' (gates/lib/docmove.py:177)
+# dropped fa2-185-1: :84.4 operand enumerated by tests.test_docmove_path_matrix and tests.test_init_path_matrix: holder and holder-parent roles x S1-S9; one id per condition kept (fa2-185-6) at gates/lib/docmove.py:185 _open_holder
+# dropped fa2-185-2: :84.4 operand enumerated by tests.test_docmove_path_matrix and tests.test_init_path_matrix: holder and holder-parent roles x S1-S9; one id per condition kept (fa2-185-6) at gates/lib/docmove.py:185 _open_holder
+# dropped fa2-185-3: :84.4 operand enumerated by tests.test_docmove_path_matrix and tests.test_init_path_matrix: holder and holder-parent roles x S1-S9; one id per condition kept (fa2-185-6) at gates/lib/docmove.py:185 _open_holder
+# dropped fa2-185-4: :84.4 operand enumerated by tests.test_docmove_path_matrix and tests.test_init_path_matrix: holder and holder-parent roles x S1-S9; one id per condition kept (fa2-185-6) at gates/lib/docmove.py:185 _open_holder
+# dropped fa2-185-5: :84.4 operand enumerated by tests.test_docmove_path_matrix and tests.test_init_path_matrix: holder and holder-parent roles x S1-S9; one id per condition kept (fa2-185-6) at gates/lib/docmove.py:185 _open_holder
+# dropped fa2-187-1: :84.4 operand enumerated by tests.test_docmove_path_matrix and tests.test_init_path_matrix: holder and holder-parent roles x S1-S9; one id per condition kept (fa2-187-2) at gates/lib/docmove.py:187 _open_holder
+# dropped fa2-187-3: :84.4 operand enumerated by tests.test_docmove_path_matrix and tests.test_init_path_matrix: holder and holder-parent roles x S1-S9; one id per condition kept (fa2-187-2) at gates/lib/docmove.py:187 _open_holder
+# dropped fa2-187-4: :84.4 operand enumerated by tests.test_docmove_path_matrix and tests.test_init_path_matrix: holder and holder-parent roles x S1-S9; one id per condition kept (fa2-187-2) at gates/lib/docmove.py:187 _open_holder
+# dropped fa2-187-5: :84.4 operand enumerated by tests.test_docmove_path_matrix and tests.test_init_path_matrix: holder and holder-parent roles x S1-S9; one id per condition kept (fa2-187-2) at gates/lib/docmove.py:187 _open_holder
+# dropped fa2-187-6: :84.4 operand enumerated by tests.test_docmove_path_matrix and tests.test_init_path_matrix: holder and holder-parent roles x S1-S9; one id per condition kept (fa2-187-2) at gates/lib/docmove.py:187 _open_holder
+# dropped fa2-188-2: :84.1 not a guard condition: one id kept (fa2-188-1) at gates/lib/docmove.py:188 _open_holder
+# dropped fa2-188-4: :70 same message as fa2-188-3 in _open_holder (stream-common :70, one id per distinct message in a risky function; owner 2026-11-28)
+# dropped fa2-190-2: :84.1 not a guard condition: one id kept (fa2-190-1) at gates/lib/docmove.py:190 _open_holder
+# dropped fa2-191-1: :83 dup-message: same message as fa2-177-1 in _open_holder: '%s: cannot read (%s)' (gates/lib/docmove.py:191)
+# dropped fa2-191-2: :83 dup-message: same message as fa2-177-1 in _open_holder: '%s: cannot read (%s)' (gates/lib/docmove.py:191)
+# dropped dm-173-2: :84.1 not a guard condition: one id kept (dm-173-1) at gates/lib/docmove.py:207 _read_text
+# dropped d2-dm-209-2: :84.1 not a guard condition: one id kept (d2-dm-209-1) at gates/lib/docmove.py:209 _read_text
+# dropped fa2-210-2: :84.4 operand enumerated by tests.test_docmove_path_matrix and tests.test_init_path_matrix: holder and holder-parent roles x S1-S9 (L229 is content, not file state); one id per condition kept (fa2-210-1) at gates/lib/docmove.py:210 _read_text
+# dropped fa2-210-3: :84.4 operand enumerated by tests.test_docmove_path_matrix and tests.test_init_path_matrix: holder and holder-parent roles x S1-S9 (L229 is content, not file state); one id per condition kept (fa2-210-1) at gates/lib/docmove.py:210 _read_text
+# dropped fa2-210-4: :84.4 operand enumerated by tests.test_docmove_path_matrix and tests.test_init_path_matrix: holder and holder-parent roles x S1-S9 (L229 is content, not file state); one id per condition kept (fa2-210-1) at gates/lib/docmove.py:210 _read_text
+# dropped fa2-210-5: :84.4 operand enumerated by tests.test_docmove_path_matrix and tests.test_init_path_matrix: holder and holder-parent roles x S1-S9 (L229 is content, not file state); one id per condition kept (fa2-210-1) at gates/lib/docmove.py:210 _read_text
+# dropped fa2-210-6: :84.4 operand enumerated by tests.test_docmove_path_matrix and tests.test_init_path_matrix: holder and holder-parent roles x S1-S9 (L229 is content, not file state); one id per condition kept (fa2-210-1) at gates/lib/docmove.py:210 _read_text
+# dropped fa2-210-7: :84.4 operand enumerated by tests.test_docmove_path_matrix and tests.test_init_path_matrix: holder and holder-parent roles x S1-S9 (L229 is content, not file state); one id per condition kept (fa2-210-1) at gates/lib/docmove.py:210 _read_text
+# dropped fa2-210-8: :84.4 operand enumerated by tests.test_docmove_path_matrix and tests.test_init_path_matrix: holder and holder-parent roles x S1-S9 (L229 is content, not file state); one id per condition kept (fa2-210-1) at gates/lib/docmove.py:210 _read_text
+# dropped fa2-210-9: :84.4 operand enumerated by tests.test_docmove_path_matrix and tests.test_init_path_matrix: holder and holder-parent roles x S1-S9 (L229 is content, not file state); one id per condition kept (fa2-210-1) at gates/lib/docmove.py:210 _read_text
+# dropped fa2-211-2: :84.1 not a guard condition: one id kept (fa2-211-1) at gates/lib/docmove.py:211 _read_text
+# dropped fa2-211-4: :70 same message as fa2-211-3 in _read_text (stream-common :70, one id per distinct message in a risky function; owner 2026-11-28)
+# dropped fa2-h-7: :84.4 operand enumerated by tests.test_docmove_path_matrix and tests.test_init_path_matrix: holder and holder-parent roles x S1-S9 (L229 is content, not file state); one id per condition kept (fa2-210-1) at gates/lib/docmove.py:210 _read_text
+# dropped fa2-213-1: :84.4 operand enumerated by tests.test_docmove_path_matrix and tests.test_init_path_matrix: holder and holder-parent roles x S1-S9 (L229 is content, not file state); one id per condition kept (fa2-213-2) at gates/lib/docmove.py:213 _read_text
+# dropped d2-dm-232-2: :84.1 not a guard condition: one id kept (d2-dm-232-4) at gates/lib/docmove.py:232 _read_text
+# dropped d2-dm-276-2: :84.1 not a guard condition: one id kept (d2-dm-276-1) at gates/lib/docmove.py:276 _replace
+# dropped d2-dm-278-1: :84.1 not a guard condition: one id kept (d2-dm-278-14) at gates/lib/docmove.py:278 _replace
+# dropped d2-dm-278-10: :84.1 not a guard condition: one id kept (d2-dm-278-14) at gates/lib/docmove.py:278 _replace
+# dropped d2-dm-278-11: :84.1 not a guard condition: one id kept (d2-dm-278-14) at gates/lib/docmove.py:278 _replace
+# dropped d2-dm-278-12: :84.1 not a guard condition: one id kept (d2-dm-278-14) at gates/lib/docmove.py:278 _replace
+# dropped d2-dm-278-13: :84.1 not a guard condition: one id kept (d2-dm-278-14) at gates/lib/docmove.py:278 _replace
+# dropped d2-dm-278-2: :84.1 not a guard condition: one id kept (d2-dm-278-14) at gates/lib/docmove.py:278 _replace
+# dropped d2-dm-278-3: :84.1 not a guard condition: one id kept (d2-dm-278-14) at gates/lib/docmove.py:278 _replace
+# dropped d2-dm-278-4: :84.1 not a guard condition: one id kept (d2-dm-278-14) at gates/lib/docmove.py:278 _replace
+# dropped d2-dm-278-5: :84.1 not a guard condition: one id kept (d2-dm-278-14) at gates/lib/docmove.py:278 _replace
+# dropped d2-dm-278-6: :84.1 not a guard condition: one id kept (d2-dm-278-14) at gates/lib/docmove.py:278 _replace
+# dropped d2-dm-278-7: :84.1 not a guard condition: one id kept (d2-dm-278-14) at gates/lib/docmove.py:278 _replace
+# dropped d2-dm-278-8: :84.1 not a guard condition: one id kept (d2-dm-278-14) at gates/lib/docmove.py:278 _replace
+# dropped d2-dm-278-9: :84.1 not a guard condition: one id kept (d2-dm-278-14) at gates/lib/docmove.py:278 _replace
+# dropped fa2-298-1: :84.1 not a guard condition: one id kept (fa2-298-10) at gates/lib/docmove.py:298 rewrites
+# dropped fa2-298-11: :84.1 not a guard condition: one id kept (fa2-298-10) at gates/lib/docmove.py:298 rewrites
+# dropped fa2-298-2: :84.1 not a guard condition: one id kept (fa2-298-10) at gates/lib/docmove.py:298 rewrites
+# dropped fa2-298-3: :84.1 not a guard condition: one id kept (fa2-298-10) at gates/lib/docmove.py:298 rewrites
+# dropped fa2-298-4: :84.1 not a guard condition: one id kept (fa2-298-10) at gates/lib/docmove.py:298 rewrites
+# dropped fa2-298-5: :84.1 not a guard condition: one id kept (fa2-298-10) at gates/lib/docmove.py:298 rewrites
+# dropped fa2-298-6: :84.1 not a guard condition: one id kept (fa2-298-10) at gates/lib/docmove.py:298 rewrites
+# dropped fa2-298-7: :84.1 not a guard condition: one id kept (fa2-298-10) at gates/lib/docmove.py:298 rewrites
+# dropped fa2-298-8: :84.1 not a guard condition: one id kept (fa2-298-10) at gates/lib/docmove.py:298 rewrites
+# dropped fa2-298-9: :84.1 not a guard condition: one id kept (fa2-298-10) at gates/lib/docmove.py:298 rewrites
+# dropped d2-dm-306-1: :84.1 not a guard condition: one id kept (d2-dm-306-2) at gates/lib/docmove.py:306 rewrites
+# dropped d2-dm-306-4: :84.1 not a guard condition: one id kept (d2-dm-306-2) at gates/lib/docmove.py:306 rewrites
+# dropped d2-dm-306-7: :84.1 not a guard condition: one id kept (d2-dm-306-2) at gates/lib/docmove.py:306 rewrites
+# dropped d2-dm-313-1: :84.1 not a guard condition: one id kept (d2-dm-313-2) at gates/lib/docmove.py:313 rewrites
+# dropped d2-dm-313-4: :84.1 not a guard condition: one id kept (d2-dm-313-2) at gates/lib/docmove.py:313 rewrites
+# dropped d2-dm-315-1: :84.1 not a guard condition: one id kept (d2-dm-315-2) at gates/lib/docmove.py:315 rewrites
+# dropped d2-dm-315-4: :84.1 not a guard condition: one id kept (d2-dm-315-2) at gates/lib/docmove.py:315 rewrites
+# dropped d2-dm-316-1: :84.1 not a guard condition: one id kept (d2-dm-316-4) at gates/lib/docmove.py:316 rewrites
+# dropped d2-dm-316-2: :84.1 not a guard condition: one id kept (d2-dm-316-4) at gates/lib/docmove.py:316 rewrites
+# dropped d2-dm-316-3: :84.1 not a guard condition: one id kept (d2-dm-316-4) at gates/lib/docmove.py:316 rewrites
+# dropped d2-dm-316-5: :84.1 not a guard condition: one id kept (d2-dm-316-4) at gates/lib/docmove.py:316 rewrites
+# dropped d2-dm-321-2: :84.1 not a guard condition: one id kept (d2-dm-321-1) at gates/lib/docmove.py:321 rewrites
+# dropped d2-dm-327-3: :84.1 not a guard condition: one id kept (d2-dm-327-1) at gates/lib/docmove.py:327 rewrites
+# dropped d2-dm-327-5: :84.1 not a guard condition: one id kept (d2-dm-327-6) at gates/lib/docmove.py:327 rewrites
+# dropped d2-dm-331-1: :84.1 not a guard condition: one id kept (d2-dm-331-2) at gates/lib/docmove.py:331 rewrites
+# dropped d2-dm-331-3: :84.1 not a guard condition: one id kept (d2-dm-331-2) at gates/lib/docmove.py:331 rewrites
+# dropped d2-dm-331-4: :84.1 not a guard condition: one id kept (d2-dm-331-2) at gates/lib/docmove.py:331 rewrites
+# dropped d2-dm-331-5: :84.1 not a guard condition: one id kept (d2-dm-331-2) at gates/lib/docmove.py:331 rewrites
+# dropped d2-dm-331-6: :84.1 not a guard condition: one id kept (d2-dm-331-2) at gates/lib/docmove.py:331 rewrites
+# dropped d2-dm-331-7: :84.1 not a guard condition: one id kept (d2-dm-331-2) at gates/lib/docmove.py:331 rewrites
+# dropped d2-dm-334-4: :84.1 not a guard condition: one id kept (d2-dm-334-3) at gates/lib/docmove.py:334 rewrites
+# dropped d2-dm-337-1: :84.1 not a guard condition: one id kept (d2-dm-337-2) at gates/lib/docmove.py:337 rewrites
+# dropped d2-dm-337-3: :84.1 not a guard condition: one id kept (d2-dm-337-2) at gates/lib/docmove.py:337 rewrites
+# dropped d2-dm-338-1: :84.1 not a guard condition: one id kept (d2-dm-338-3) at gates/lib/docmove.py:338 rewrites
+# dropped d2-dm-338-2: :84.1 not a guard condition: one id kept (d2-dm-338-3) at gates/lib/docmove.py:338 rewrites
+# dropped d2-dm-344-1: :84.1 not a guard condition: one id kept (d2-dm-344-2) at gates/lib/docmove.py:344 _changes_list
+# dropped fa2-349-1: :84.1 not a guard condition: one id kept (fa2-349-10) at gates/lib/docmove.py:349 _changes_list
+# dropped fa2-349-11: :84.1 not a guard condition: one id kept (fa2-349-10) at gates/lib/docmove.py:349 _changes_list
+# dropped fa2-349-12: :84.1 not a guard condition: one id kept (fa2-349-10) at gates/lib/docmove.py:349 _changes_list
+# dropped fa2-349-13: :84.1 not a guard condition: one id kept (fa2-349-10) at gates/lib/docmove.py:349 _changes_list
+# dropped fa2-349-14: :84.1 not a guard condition: one id kept (fa2-349-10) at gates/lib/docmove.py:349 _changes_list
+# dropped fa2-349-2: :84.1 not a guard condition: one id kept (fa2-349-10) at gates/lib/docmove.py:349 _changes_list
+# dropped fa2-349-3: :84.1 not a guard condition: one id kept (fa2-349-10) at gates/lib/docmove.py:349 _changes_list
+# dropped fa2-349-4: :84.1 not a guard condition: one id kept (fa2-349-10) at gates/lib/docmove.py:349 _changes_list
+# dropped fa2-349-5: :84.1 not a guard condition: one id kept (fa2-349-10) at gates/lib/docmove.py:349 _changes_list
+# dropped fa2-349-6: :84.1 not a guard condition: one id kept (fa2-349-10) at gates/lib/docmove.py:349 _changes_list
+# dropped fa2-349-7: :84.1 not a guard condition: one id kept (fa2-349-10) at gates/lib/docmove.py:349 _changes_list
+# dropped fa2-349-8: :84.1 not a guard condition: one id kept (fa2-349-10) at gates/lib/docmove.py:349 _changes_list
+# dropped fa2-349-9: :84.1 not a guard condition: one id kept (fa2-349-10) at gates/lib/docmove.py:349 _changes_list
+# dropped fa2-355-2: :84.1 not a guard condition: one id kept (fa2-355-1) at gates/lib/docmove.py:355 _changes_list
+# dropped fa2-357-2: :83 dup-message: same message as fa2-357-1 in _changes_list: 'changes: item %d holds a path that is not encodable as UTF-8' (gates/lib/docmove.py:357)
+# dropped dm-369-2: :83 non-risky: _moved formats a message (no I/O, no parsing): one id per condition kept (dm-369-1) (gates/lib/docmove.py:371)
+# dropped dm-369-3: :83 non-risky: _moved formats a message (no I/O, no parsing): one id per condition kept (dm-369-1) (gates/lib/docmove.py:371)
+# dropped dm-369-4: :83 non-risky: _moved formats a message (no I/O, no parsing): one id per condition kept (dm-369-1) (gates/lib/docmove.py:371)
+# dropped dm-369-5: :83 non-risky: _moved formats a message (no I/O, no parsing): one id per condition kept (dm-369-1) (gates/lib/docmove.py:371)
+# dropped dm-369-6: :83 non-risky: _moved formats a message (no I/O, no parsing): one id per condition kept (dm-369-1) (gates/lib/docmove.py:371)
+# dropped dm-369-7: :83 non-risky: _moved formats a message (no I/O, no parsing): one id per condition kept (dm-369-1) (gates/lib/docmove.py:371)
+# dropped fa2-371-1: :83 dup-mutation: mutated file byte-identical to 4d.2.py/dm-369-1, same KILL (gates/lib/docmove.py:371)
+# dropped fa2-371-2: :83 dup-mutation: mutated file byte-identical to 4d.2.py/dm-369-2, same KILL (gates/lib/docmove.py:371)
+# dropped fa2-371-3: :83 dup-mutation: mutated file byte-identical to 4d.2.py/dm-369-3, same KILL (gates/lib/docmove.py:371)
+# dropped fa2-371-6: :83 dup-mutation: mutated file byte-identical to 4d.2.py/dm-369-6, same KILL (gates/lib/docmove.py:371)
+# dropped fa2-371-7: :83 dup-mutation: mutated file byte-identical to 4d.2.py/dm-369-7, same KILL (gates/lib/docmove.py:371)
+# dropped fa2-377-3: :70 same message as fa2-377-2 in _target_free (stream-common :70, one id per distinct message in a risky function; owner 2026-11-28)
+# dropped fa2-377-4: :70 same message as fa2-377-2 in _target_free (stream-common :70, one id per distinct message in a risky function; owner 2026-11-28)
+# dropped fa2-378-2: :84.4 operand enumerated by tests.test_docmove_path_matrix: target and target-parent roles x S1-S9 x the moment between check and use (C3); one id per condition kept (fa2-378-1) at gates/lib/docmove.py:378 _target_free
+# dropped fa2-378-3: :84.4 operand enumerated by tests.test_docmove_path_matrix: target and target-parent roles x S1-S9 x the moment between check and use (C3); one id per condition kept (fa2-378-1) at gates/lib/docmove.py:378 _target_free
+# dropped fa2-378-4: :84.4 operand enumerated by tests.test_docmove_path_matrix: target and target-parent roles x S1-S9 x the moment between check and use (C3); one id per condition kept (fa2-378-1) at gates/lib/docmove.py:378 _target_free
+# dropped fa2-379-2: :70 same message as fa2-379-1 in _target_free (stream-common :70, one id per distinct message in a risky function; owner 2026-11-28)
+# dropped fa2-381-2: :84.1 not a guard condition: one id kept (fa2-381-1) at gates/lib/docmove.py:381 _target_free
+# dropped fa2-381-3: :84.1 not a guard condition: one id kept (fa2-381-1) at gates/lib/docmove.py:381 _target_free
+# dropped fa2-381-4: :84.1 not a guard condition: one id kept (fa2-381-1) at gates/lib/docmove.py:381 _target_free
+# dropped fa2-388-2: :83 dup-message: same message as fa2-388-1 in _target_free: '%s: cannot read (%s)%s' (gates/lib/docmove.py:388)
+# dropped fa2-390-2: :83 dup-message: same message as fa2-390-1 in _target_free: '%s: parent %s is not a directory%s' (gates/lib/docmove.py:390)
+# dropped dm-361-2: :70 same message as dm-361-1 in _still_regular (stream-common :70, one id per distinct message in a risky function; owner 2026-11-28)
+# dropped fa2-408-2: :83 dup-message: same message as fa2-408-1 in _still_regular: '%s: cannot read (%s)' (gates/lib/docmove.py:408)
+# dropped fa2-409-2: :84.4 operand enumerated by tests.test_docmove_path_matrix: holder and holder-parent roles x S1-S9 x the moment between check and write; one id per condition kept (fa2-409-1) at gates/lib/docmove.py:409 _still_regular
+# dropped fa2-411-2: :83 dup-message: same message as fa2-411-1 in _still_regular: '%s: not a regular file' (gates/lib/docmove.py:411)
+# dropped dm-376-1: :84.4 operand enumerated by tests.test_docmove_path_matrix and tests.test_init_path_matrix: source roles x S1-S9 x C3; one id per condition kept (dm-376-2) at gates/lib/docmove.py:418 _require_source
+# dropped dm-376-3: :84.4 operand enumerated by tests.test_docmove_path_matrix and tests.test_init_path_matrix: source roles x S1-S9 x C3; one id per condition kept (dm-376-2) at gates/lib/docmove.py:418 _require_source
+# dropped dm-376-4: :84.4 operand enumerated by tests.test_docmove_path_matrix and tests.test_init_path_matrix: source roles x S1-S9 x C3; one id per condition kept (dm-376-2) at gates/lib/docmove.py:418 _require_source
+# dropped d2-dm-428-2: :84.1 not a guard condition: one id kept (d2-dm-428-1) at gates/lib/docmove.py:428 apply_moves
+# dropped d2-dm-428-3: :84.1 not a guard condition: one id kept (d2-dm-428-1) at gates/lib/docmove.py:428 apply_moves
+# dropped d2-dm-428-4: :84.1 not a guard condition: one id kept (d2-dm-428-1) at gates/lib/docmove.py:428 apply_moves
+# dropped d2-dm-440-3: :84.1 not a guard condition: one id kept (d2-dm-440-4) at gates/lib/docmove.py:440 apply_moves
+# dropped d2-dm-442-2: :84.1 not a guard condition: one id kept (d2-dm-442-1) at gates/lib/docmove.py:442 apply_moves
+# dropped dm-403-2: :83 dup-message: same message as dm-403-1 in apply_moves: '%s: cannot write (%s)%s' (gates/lib/docmove.py:446)
+# dropped d2-dm-449-10: :84.4 operand enumerated by tests.test_docmove_path_matrix: the moments between check and use (re-checks before git mv); one id per condition kept (d2-dm-449-7) at gates/lib/docmove.py:449 apply_moves
+# dropped d2-dm-449-2: :84.4 operand enumerated by tests.test_docmove_path_matrix: the moments between check and use (re-checks before git mv); one id per condition kept (d2-dm-449-7) at gates/lib/docmove.py:449 apply_moves
+# dropped d2-dm-449-4: :84.4 operand enumerated by tests.test_docmove_path_matrix: the moments between check and use (re-checks before git mv); one id per condition kept (d2-dm-449-7) at gates/lib/docmove.py:449 apply_moves
+# dropped d2-dm-449-6: :84.4 operand enumerated by tests.test_docmove_path_matrix: the moments between check and use (re-checks before git mv); one id per condition kept (d2-dm-449-7) at gates/lib/docmove.py:449 apply_moves
+# dropped d2-dm-449-8: :84.4 operand enumerated by tests.test_docmove_path_matrix: the moments between check and use (re-checks before git mv); one id per condition kept (d2-dm-449-7) at gates/lib/docmove.py:449 apply_moves
+# dropped d2-dm-449-9: :84.4 operand enumerated by tests.test_docmove_path_matrix: the moments between check and use (re-checks before git mv); one id per condition kept (d2-dm-449-7) at gates/lib/docmove.py:449 apply_moves
+# dropped d2-dm-450-2: :84.1 not a guard condition: one id kept (d2-dm-450-1) at gates/lib/docmove.py:450 apply_moves
+# dropped fa2-451-2: :83 dup-message: same message as fa2-451-1 in apply_moves: 'git mv failed (exit %d): %s -> %s%s' (gates/lib/docmove.py:451)
+# dropped d2-dm-455-5: :84.1 not a guard condition: one id kept (d2-dm-455-3) at gates/lib/docmove.py:455 apply_moves
+# dropped d2-dm-455-6: :84.1 not a guard condition: one id kept (d2-dm-455-3) at gates/lib/docmove.py:455 apply_moves
+# dropped d2-dm-460-2: :84.1 not a guard condition: one id kept (d2-dm-460-3) at gates/lib/docmove.py:460 apply_moves
+# dropped dn1-462-2: :83 dup-message: same message as dn1-462-1 in apply_moves: '%s: not a regular file%s' (gates/lib/docmove.py:462)
+# dropped d2-ho-79-2: :84.1 not a guard condition: one id kept (d2-ho-79-1) at gates/lib/host.py:79 github_remote
+# dropped d2-ho-85-4: :84.1 not a guard condition: one id kept (d2-ho-85-2) at gates/lib/host.py:85 github_remote
+# dropped d2-ho-89-2: :84.1 not a guard condition: one id kept (d2-ho-89-3) at gates/lib/host.py:89 github_remote
+# dropped d2-ho-89-4: :84.1 not a guard condition: one id kept (d2-ho-89-3) at gates/lib/host.py:89 github_remote
+# dropped d2-ho-104-4: :84.1 not a guard condition: one id kept (d2-ho-104-2) at gates/lib/host.py:104 _first_line
+# dropped d2-ho-104-7: :84.1 not a guard condition: one id kept (d2-ho-104-2) at gates/lib/host.py:104 _first_line
+# dropped d2-ho-106-2: :84.1 not a guard condition: one id kept (d2-ho-106-1) at gates/lib/host.py:106 _first_line
+# dropped d2-ho-107-12: :84.1 not a guard condition: one id kept (d2-ho-107-10) at gates/lib/host.py:107 _first_line
+# dropped d2-ho-107-3: :84.1 not a guard condition: one id kept (d2-ho-107-1) at gates/lib/host.py:107 _first_line
+# dropped d2-ho-107-4: :84.1 not a guard condition: one id kept (d2-ho-107-10) at gates/lib/host.py:107 _first_line
+# dropped d2-ho-107-5: :84.1 not a guard condition: one id kept (d2-ho-107-10) at gates/lib/host.py:107 _first_line
+# dropped d2-ho-107-6: :84.1 not a guard condition: one id kept (d2-ho-107-10) at gates/lib/host.py:107 _first_line
+# dropped d2-ho-107-8: :84.1 not a guard condition: one id kept (d2-ho-107-10) at gates/lib/host.py:107 _first_line
+# dropped d2-ho-107-9: :84.1 not a guard condition: one id kept (d2-ho-107-10) at gates/lib/host.py:107 _first_line
+# dropped d2-ho-115-4: :84.1 not a guard condition: one id kept (d2-ho-115-2) at gates/lib/host.py:115 _exec
+# dropped d2-ho-115-6: :84.1 not a guard condition: one id kept (d2-ho-115-5) at gates/lib/host.py:115 _exec
+# dropped d2-ho-115-8: :84.1 not a guard condition: one id kept (d2-ho-115-2) at gates/lib/host.py:115 _exec
+# dropped d2-ho-122-1: :84.1 not a guard condition: one id kept (d2-ho-122-9) at gates/lib/host.py:122 _exec
+# dropped d2-ho-122-10: :84.1 not a guard condition: one id kept (d2-ho-122-9) at gates/lib/host.py:122 _exec
+# dropped d2-ho-122-2: :84.1 not a guard condition: one id kept (d2-ho-122-9) at gates/lib/host.py:122 _exec
+# dropped d2-ho-122-3: :84.1 not a guard condition: one id kept (d2-ho-122-9) at gates/lib/host.py:122 _exec
+# dropped d2-ho-122-4: :84.1 not a guard condition: one id kept (d2-ho-122-9) at gates/lib/host.py:122 _exec
+# dropped d2-ho-122-6: :84.1 not a guard condition: one id kept (d2-ho-122-9) at gates/lib/host.py:122 _exec
+# dropped d2-ho-122-7: :84.1 not a guard condition: one id kept (d2-ho-122-9) at gates/lib/host.py:122 _exec
+# dropped d2-ho-122-8: :84.1 not a guard condition: one id kept (d2-ho-122-9) at gates/lib/host.py:122 _exec
+# dropped d2-ho-128-3: :84.1 not a guard condition: one id kept (d2-ho-128-4) at gates/lib/host.py:128 _failed
+# dropped d2-ho-128-5: :84.1 not a guard condition: one id kept (d2-ho-128-4) at gates/lib/host.py:128 _failed
+# dropped d2-ho-169-2: :84.1 not a guard condition: one id kept (d2-ho-169-1) at gates/lib/host.py:169 _json
+# dropped d2-ho-169-3: :84.1 not a guard condition: one id kept (d2-ho-169-1) at gates/lib/host.py:169 _json
+# dropped d2-ho-170-1: :84.1 not a guard condition: one id kept (d2-ho-169-1) at gates/lib/host.py:169 _json
+# dropped d2-ho-175-1: :84.1 not a guard condition: one id kept (d2-ho-175-2) at gates/lib/host.py:175 _json
+# dropped d2-ho-183-1: :84.1 not a guard condition: one id kept (d2-ho-183-2) at gates/lib/host.py:183 _flag
+# dropped d2-ho-197-4: :84.1 not a guard condition: one id kept (d2-ho-197-2) at gates/lib/host.py:197 read_state
+# dropped d2-ho-197-6: :84.1 not a guard condition: one id kept (d2-ho-197-2) at gates/lib/host.py:197 read_state
+# dropped d2-ho-200-2: :84.1 not a guard condition: one id kept (d2-ho-200-1) at gates/lib/host.py:200 read_state
+# dropped d2-ho-203-4: :84.1 not a guard condition: one id kept (d2-ho-203-2) at gates/lib/host.py:203 read_state
+# dropped d2-ho-204-2: :84.1 not a guard condition: one id kept (d2-ho-203-2) at gates/lib/host.py:203 read_state
+# dropped d2-ho-205-4: :84.1 not a guard condition: one id kept (d2-ho-205-2) at gates/lib/host.py:205 read_state
+# dropped d2-ho-205-6: :84.1 not a guard condition: one id kept (d2-ho-205-2) at gates/lib/host.py:205 read_state
+# dropped d2-ho-208-1: :84.1 not a guard condition: one id kept (d2-ho-208-2) at gates/lib/host.py:208 read_state
+# dropped d2-ho-208-11: :84.1 not a guard condition: one id kept (d2-ho-208-2) at gates/lib/host.py:208 read_state
+# dropped d2-ho-208-12: :84.1 not a guard condition: one id kept (d2-ho-208-2) at gates/lib/host.py:208 read_state
+# dropped d2-ho-208-13: :84.1 not a guard condition: one id kept (d2-ho-208-2) at gates/lib/host.py:208 read_state
+# dropped d2-ho-208-15: :84.1 not a guard condition: one id kept (d2-ho-208-2) at gates/lib/host.py:208 read_state
+# dropped d2-ho-208-3: :84.1 not a guard condition: one id kept (d2-ho-208-2) at gates/lib/host.py:208 read_state
+# dropped d2-ho-208-4: :84.1 not a guard condition: one id kept (d2-ho-208-2) at gates/lib/host.py:208 read_state
+# dropped d2-ho-208-6: :84.1 not a guard condition: one id kept (d2-ho-208-2) at gates/lib/host.py:208 read_state
+# dropped d2-ho-208-8: :84.1 not a guard condition: one id kept (d2-ho-208-2) at gates/lib/host.py:208 read_state
+# dropped d2-ho-209-2: :84.1 not a guard condition: one id kept (d2-ho-209-1) at gates/lib/host.py:209 read_state
+# dropped d2-ho-209-3: :84.1 not a guard condition: one id kept (d2-ho-209-1) at gates/lib/host.py:209 read_state
+# dropped d2-ho-210-2: :84.1 not a guard condition: one id kept (d2-ho-210-1) at gates/lib/host.py:210 read_state
+# dropped d2-ho-214-1: :84.1 not a guard condition: one id kept (d2-ho-214-4) at gates/lib/host.py:214 read_state
+# dropped d2-ho-214-3: :84.1 not a guard condition: one id kept (d2-ho-214-4) at gates/lib/host.py:214 read_state
+# dropped d2-ho-216-4: :84.1 not a guard condition: one id kept (d2-ho-216-2) at gates/lib/host.py:216 read_state
+# dropped d2-ho-217-2: :84.1 not a guard condition: one id kept (d2-ho-217-4) at gates/lib/host.py:217 read_state
+# dropped d2-ho-217-3: :84.1 not a guard condition: one id kept (d2-ho-217-4) at gates/lib/host.py:217 read_state
+# dropped d2-ho-217-5: :84.1 not a guard condition: one id kept (d2-ho-217-4) at gates/lib/host.py:217 read_state
+# dropped d2-ho-217-6: :84.1 not a guard condition: one id kept (d2-ho-217-4) at gates/lib/host.py:217 read_state
+# dropped d2-ho-217-8: :84.1 not a guard condition: one id kept (d2-ho-217-4) at gates/lib/host.py:217 read_state
+# dropped d2-ho-217-9: :84.1 not a guard condition: one id kept (d2-ho-217-4) at gates/lib/host.py:217 read_state
+# dropped d2-ho-219-3: :84.1 not a guard condition: one id kept (d2-ho-219-4) at gates/lib/host.py:219 read_state
+# dropped d2-ho-268-1: :84.1 not a guard condition: one id kept (d2-ho-268-11) at gates/lib/host.py:268 run
+# dropped d2-ho-268-10: :84.1 not a guard condition: one id kept (d2-ho-268-11) at gates/lib/host.py:268 run
+# dropped d2-ho-268-13: :84.1 not a guard condition: one id kept (d2-ho-268-11) at gates/lib/host.py:268 run
+# dropped d2-ho-268-15: :84.1 not a guard condition: one id kept (d2-ho-268-11) at gates/lib/host.py:268 run
+# dropped d2-ho-268-2: :84.1 not a guard condition: one id kept (d2-ho-268-11) at gates/lib/host.py:268 run
+# dropped d2-ho-268-3: :84.1 not a guard condition: one id kept (d2-ho-268-11) at gates/lib/host.py:268 run
+# dropped d2-ho-268-4: :84.1 not a guard condition: one id kept (d2-ho-268-11) at gates/lib/host.py:268 run
+# dropped d2-ho-268-6: :84.1 not a guard condition: one id kept (d2-ho-268-11) at gates/lib/host.py:268 run
+# dropped d2-ho-268-8: :84.1 not a guard condition: one id kept (d2-ho-268-11) at gates/lib/host.py:268 run
+# dropped d2-ho-268-9: :84.1 not a guard condition: one id kept (d2-ho-268-11) at gates/lib/host.py:268 run
+# dropped d2-ho-270-2: :84.1 not a guard condition: one id kept (d2-ho-270-1) at gates/lib/host.py:270 run
+# dropped d2-ho-272-4: :84.1 not a guard condition: one id kept (d2-ho-272-2) at gates/lib/host.py:272 run
+# dropped f2b-h-1: :84.1 not a guard condition: one id kept (in-487-1) at gates/tools/init.py:487 _reported_names
+# dropped in-487-2: :84.1 not a guard condition: one id kept (in-487-1) at gates/tools/init.py:487 _reported_names
+# dropped in-487-3: :84.1 not a guard condition: one id kept (in-487-1) at gates/tools/init.py:487 _reported_names
+# dropped in-487-4: :84.1 not a guard condition: one id kept (in-487-1) at gates/tools/init.py:487 _reported_names
+# dropped in-487-5: :84.1 not a guard condition: one id kept (in-487-1) at gates/tools/init.py:487 _reported_names
+# dropped in-487-6: :84.1 not a guard condition: one id kept (in-487-1) at gates/tools/init.py:487 _reported_names
+# dropped f2b-h-2: :84.1 not a guard condition: one id kept (in-492-3) at gates/tools/init.py:492 _is_reported
+# dropped f2b-h-3: :84.1 not a guard condition: one id kept (in-492-3) at gates/tools/init.py:492 _is_reported
+# dropped in-492-2: :84.1 not a guard condition: one id kept (in-492-3) at gates/tools/init.py:492 _is_reported
+# dropped in-492-4: :84.1 not a guard condition: one id kept (in-492-3) at gates/tools/init.py:492 _is_reported
+# dropped in-492-5: :84.1 not a guard condition: one id kept (in-492-3) at gates/tools/init.py:492 _is_reported
+# dropped in-492-6: :84.1 not a guard condition: one id kept (in-492-3) at gates/tools/init.py:492 _is_reported
+# dropped in-492-7: :84.1 not a guard condition: one id kept (in-492-3) at gates/tools/init.py:492 _is_reported
+# dropped in-492-8: :84.1 not a guard condition: one id kept (in-492-3) at gates/tools/init.py:492 _is_reported
+# dropped f2b-h-7: :84.1 not a guard condition: one id kept (f2b-h-5) at gates/tools/init.py:504 _state_overlap
+# dropped in-612-2: :84.1 not a guard condition: one id kept (in-612-1) at gates/tools/init.py:612 _build
+# dropped in-612-3: :84.1 not a guard condition: one id kept (in-612-1) at gates/tools/init.py:612 _build
+# dropped in-612-4: :84.1 not a guard condition: one id kept (in-612-1) at gates/tools/init.py:612 _build
+# dropped in-612-5: :84.1 not a guard condition: one id kept (in-612-1) at gates/tools/init.py:612 _build
+# dropped in-612-6: :84.1 not a guard condition: one id kept (in-612-1) at gates/tools/init.py:612 _build
+# dropped in-612-7: :84.1 not a guard condition: one id kept (in-612-1) at gates/tools/init.py:612 _build
+# dropped d2-in-685-2: :84.1 not a guard condition: one id kept (d2-in-685-1) at gates/tools/init.py:685 _host_plan
+# dropped d2-in-851-2: :84.1 not a guard condition: one id kept (d2-in-851-3) at gates/tools/init.py:851 _parser
+# dropped d2-in-851-5: :84.1 not a guard condition: one id kept (d2-in-851-3) at gates/tools/init.py:851 _parser
+# dropped d2-in-860-12: :84.1 not a guard condition: one id kept (d2-in-860-10) at gates/tools/init.py:860 _migrate_and_protect
+# dropped d2-in-860-2: :84.1 not a guard condition: one id kept (d2-in-860-10) at gates/tools/init.py:860 _migrate_and_protect
+# dropped d2-in-860-4: :84.1 not a guard condition: one id kept (d2-in-860-10) at gates/tools/init.py:860 _migrate_and_protect
+# dropped d2-in-860-6: :84.1 not a guard condition: one id kept (d2-in-860-10) at gates/tools/init.py:860 _migrate_and_protect
+# dropped d2-in-860-8: :84.1 not a guard condition: one id kept (d2-in-860-10) at gates/tools/init.py:860 _migrate_and_protect
+# dropped d2-in-871-2: :84.1 not a guard condition: one id kept (d2-in-871-1) at gates/tools/init.py:871 _migrate_and_protect
+# dropped d2-in-904-2: :84.1 not a guard condition: one id kept (d2-in-904-1) at gates/tools/init.py:904 _run
+# dropped d2-in-920-4: :84.1 not a guard condition: one id kept (d2-in-920-2) at gates/tools/init.py:920 _run
+# dropped d2-in-930-2: :84.1 not a guard condition: one id kept (d2-in-930-1) at gates/tools/init.py:930 _run
