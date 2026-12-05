@@ -3,7 +3,7 @@ id: F-20261129-48td
 status: open
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/stream-hooks-10-log.md 06:42 R6c-2
 severity: LOW
-class: "3b.2.py ids that survive on every importing module, open members at LOW_PLATEAU (no test added; re-run with par_mutants at 086faa2 on tests.test_bashpolicy and tests.test_hook_bash, and CI on tests.test_bashpolicy): hk3-fb.C1, hk4-fix3.P12, hk4-fix3.P13, hk4-fix3.P14, hk4-fix3.P15, hk5-fix3a.F20. Settled by fix round 7b: KILL corrected for hk3-fb.E2, hk6-fix3d.MD2-MD9, hk6-fix3d.MD37-MD39 (tests.test_bashpolicy; batch d), hk3-fp.FP18, hk4-fix3.P16 (tests.test_hook_bash); hk4-all.X9 and hk4-fix3.E1 dropped as equivalents (ch/hk4-3b2-fix3-mutants.py:7-12, ch/hk4-3b2-x-mutants.py:20)"
+class: "3b.2.py ids that survive on every importing module, open members at LOW_PLATEAU (no test added; re-run with par_mutants at 086faa2 on tests.test_bashpolicy and tests.test_hook_bash, and CI on tests.test_bashpolicy): hk3-fb.C1, hk5-fix3a.F20. Removed with the dead code (commit refactor(hooks): Task 3b.2: remove write_option_in_text and its helpers (dead since RULE-A); their lines were in write_option_in_text, _simple_commands and _segment_writes, no production caller since ebbf297): hk4-fix3.P12, hk4-fix3.P13, hk4-fix3.P14, hk4-fix3.P15. Settled by fix round 7b: KILL corrected for hk3-fb.E2, hk6-fix3d.MD2-MD9, hk6-fix3d.MD37-MD39 (tests.test_bashpolicy; batch d), hk3-fp.FP18, hk4-fix3.P16 (tests.test_hook_bash); hk4-all.X9 and hk4-fix3.E1 dropped as equivalents (ch/hk4-3b2-fix3-mutants.py:7-12, ch/hk4-3b2-x-mutants.py:20)"
 siblings: []
 cites: []
 repro: null
