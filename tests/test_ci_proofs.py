@@ -443,6 +443,7 @@ class LoadProofsTest(Base):
                     proofs, errors = self.load(proof_text({"i1": (sha, FP, ()), "i2": GOOD["i2"]}))
                     self.assertEqual((len(errors), "i1" in proofs), (1, False))
                     self.assertTrue(errors[0].startswith("ERROR proof %s id i1: " % PROOF) and "sha" in errors[0], errors)
+                    self.assertTrue(errors[0].endswith(": sha must be 40 or 64 lowercase hex digits"), errors)
 
     def test_fingerprint_is_16_lowercase_hex(self):  # row 7
         self.assertEqual(self.load(proof_text({"i1": (A40, "ffffffffffffffff", ())}))[1], [])
@@ -497,9 +498,10 @@ class LoadProofsTest(Base):
 
     def test_a_table_path_outside_the_table_directory_is_refused(self):  # row 23: a path outside the root
         for rel in ("../x/T9.py", "/etc/T9.py", ".strict-delivery/mutants/../../x.py", ".strict-delivery/mutants/sub/T9.py",
-                    "src/a.py", ".strict-delivery/mutants/.py", ".strict-delivery/mutants/T9.txt", "", ".strict-delivery/mutants/"):
+                    "src/a.py", ".strict-delivery/mutants/.py", ".strict-delivery/mutants/T9.txt", "", ".strict-delivery/mutants/",
+                    ".strict-delivery/mutantsXT9.py", ".strict-delivery/mutants-T9.py", ".strict-delivery/mutants.py"):
             with self.subTest(rel):
-                self.assertRaises(cp._Refused, cp.load_proofs, self.root, rel, KILL)
+                self.assertRaisesRegex(cp._Refused, "table path must be .strict-delivery/mutants/<name>.py, got ", cp.load_proofs, self.root, rel, KILL)
 
     def test_exact_types(self):  # row 24
         bad = [(0, S(self.root)), (0, None), (1, S(TABLE)), (1, None), (2, D(KILL)), (2, None), (2, [("i1", ("tests.test_a",))]),
@@ -509,6 +511,9 @@ class LoadProofsTest(Base):
             args = [self.root, TABLE, KILL]
             args[i] = value
             with self.subTest((i, type(value).__name__)):
+                if i == 2 and type(value) is dict:  # a dict of the wrong item types: its own message
+                    self.assertRaisesRegex(cp._Refused, "^kill must be an exact dict of exact str to exact tuples of exact str$",
+                                           cp.load_proofs, *args)
                 self.assertRaises(cp._Refused, cp.load_proofs, *args)
 
 
@@ -723,6 +728,8 @@ class ProofLineTest(unittest.TestCase):
         self.assertEqual(cp.proof_line("T9.py", "i1", A40, FP, ()), "PROOF T9.py i1 %s %s -" % (A40, FP))
         self.assertEqual(cp.proof_line("T9.py", "i1", B64, FP, (T1,)), "PROOF T9.py i1 %s %s %s" % (B64, FP, T1))
         self.assertEqual(cp.proof_line("T9.py", "i1", A40, FP, (T1, T2)), "PROOF T9.py i1 %s %s %s,%s" % (A40, FP, T1, T2))
+        for ident in ("i" * 64, "a" + "." * 63, "0" + "_-" * 31 + "x", "A", "9"):  # 1 to 64 characters, the first not a dot
+            self.assertEqual(cp.proof_line("T9.py", ident, A40, FP, ()), "PROOF T9.py %s %s %s -" % (ident, A40, FP))
 
     def test_what_the_record_command_would_refuse_is_refused(self):  # row 24
         good = ["T9.py", "i1", A40, FP, (T1,)]
