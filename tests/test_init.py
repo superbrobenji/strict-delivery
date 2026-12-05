@@ -1548,13 +1548,26 @@ class TestStateDirs(More):
         self.assertTrue(out.startswith("FAIL init.input: two ignore lines are equal: "), out)
         self.assertEqual(snapshot(self.root), before)
 
-    def test_dirs_use_configured_paths(self):  # DR8, PL7
-        self.init_config(paths={"decisions": "records/dec", "claims": "records/dec/claims"})
+    def test_dirs_use_configured_paths(self):  # DR8, PL7; Q-CFG21-1 (a): the nested pair is programs and claims
+        self.init_config(paths={"decisions": "records/dec", "programs": "records/prog",
+                                "claims": "records/prog/claims"})
         code, out, _ = self.cmd("apply")
         self.assertEqual(code, 0, out)
-        self.assertTrue(os.path.isdir(os.path.join(self.root, "records", "dec", "claims")))
+        self.assertTrue(os.path.isdir(os.path.join(self.root, "records", "prog", "claims")))
+        self.assertTrue(os.path.isdir(os.path.join(self.root, "records", "dec")))
         self.assertFalse(os.path.exists(os.path.join(self.root, ".strict-delivery", "state", "decisions")))
         self.assertTrue(os.path.isdir(os.path.join(self.root, ".strict-delivery", "state", "plans")))
+
+    def test_claims_inside_decisions_is_refused(self):  # DR8 pair of the test above, changed by Q-CFG21-1 (a) (2026-11-29)
+        # owner answer: "init refuses up front the path configs that doctor would FAIL (fail closed), with its matrix
+        # cells." Decisions are read by listing, so a directory inside them is "not a regular file named <id>.yml".
+        self.init_config(paths={"decisions": "records/dec", "claims": "records/dec/claims"})
+        before = snapshot(self.root)
+        want = ("FAIL init.conflict: records/dec (decisions) and records/dec/claims (claims): one lies inside the "
+                "other under the ASCII case map; doctor refuses this layout (doctor.indexes)\n")
+        for sub in ("plan", "apply"):
+            self.assertEqual(self.cmd(sub)[:2], (1, want), sub)
+            self.assertEqual(snapshot(self.root), before, sub)
 
     def test_mkdirs_permission_failure(self):  # DR9, AP4 (a)
         self.init_config()
@@ -2433,11 +2446,22 @@ class TestReview1(More):
         self.assertEqual(self.run_init("plan", "--root", self.root, "--answers",
                                        os.path.join(self.tmp, "linked", "a.yml"))[0], 0)
 
-    def test_unusual_characters_in_a_configured_path(self):  # H6
+    def test_unusual_characters_in_a_configured_path(self):  # H6; D1 changes the non-ASCII half
+        # D1 (controller decision, run 23, "non-ASCII spellings of configured paths"): "init refuses, before the overlap
+        # compares, every `paths.*` value that holds a character outside U+0020..U+007E". The accented spelling was
+        # accepted before; it is refused now, with nothing written. The ASCII sibling (spaces) is still accepted.
         self.init_config(paths={"decisions": "rec é/ü x"})
+        before = snapshot(self.root)
+        want = ("FAIL init.conflict: rec é/ü x (paths.decisions): holds a character outside ASCII space to '~'; init "
+                "compares configured paths under the ASCII case map only (Note H-1)\n")
+        for sub in ("plan", "apply"):
+            self.assertEqual(self.cmd(sub)[:2], (1, want), sub)
+            self.assertEqual(snapshot(self.root), before, sub)
+        self.assertFalse(os.path.exists(os.path.join(self.root, "rec é")))
+        self.init_config(paths={"decisions": "rec e/u x"})
         code, out, _ = self.cmd("apply")
         self.assertEqual(code, 0, out)
-        self.assertTrue(os.path.isdir(os.path.join(self.root, "rec é", "ü x")))
+        self.assertTrue(os.path.isdir(os.path.join(self.root, "rec e", "u x")))
 
     def test_state_dir_each_key_symlink_fifo_parent(self):  # H1, H3, H4 for each of the six paths
         for key in STATE_KEYS:
@@ -2478,6 +2502,11 @@ class TestReview1(More):
                     self.assertEqual(out.count("mkdir rec/x/\n"), 1, (a, b, out))
                 self.init_config(paths={a: "rec/x", b: "rec/x/y"})
                 code, out, _ = self.cmd("plan")
+                if a in ("decisions", "findings"):  # Q-CFG21-1 (a): a store lists its directory; doctor FAILs on b inside it
+                    self.assertEqual((code, out), (1, "FAIL init.conflict: rec/x (%s) and rec/x/y (%s): one lies inside "
+                                                      "the other under the ASCII case map; doctor refuses this layout "
+                                                      "(doctor.indexes)\n" % (a, b)), (a, b))
+                    continue
                 self.assertEqual(code, 0, (a, b, out))
                 self.assertEqual(out.count("mkdir rec/x/y/\n"), 1, (a, b, out))
 
@@ -3450,7 +3479,11 @@ def named_paths(out):
     names = []
     ignore = "FAIL init.input: two ignore lines are equal: "
     for line in out.splitlines():
-        if line.startswith("FAIL init.conflict: "):
+        if line.startswith("FAIL init.conflict: ") and "; doctor refuses this layout (" in line:
+            # Q-CFG21-1 (a): "<path a> (<key a>) and <path b> (<key b>): <relation> ...": both paths are named
+            head = line[len("FAIL init.conflict: "):].split(": ", 1)[0]
+            names.extend(side.rsplit(" (", 1)[0] for side in head.split(" and ", 1))
+        elif line.startswith("FAIL init.conflict: "):
             names.append(line[len("FAIL init.conflict: "):].split(": ", 1)[0])
         elif line.startswith(ignore) and line.endswith("/index.yml"):
             names.append(line[len(ignore):-len("/index.yml")])
@@ -3705,11 +3738,16 @@ class TestPairMatrix(More):
     def test_decisions_equals_findings_keeps_existing_text(self):  # pin: the exact pair (templates' own check)
         self.ignore_pair("rec/dec", "rec/dec", "rec/dec/index.yml")
 
-    def test_decisions_nested_in_findings_under_the_map_passes(self):  # DR8 under the map: created once; control
+    def test_decisions_nested_in_findings_under_the_map_is_refused(self):  # DR8 under the map, changed by Q-CFG21-1 (a)
+        # owner answer, 2026-11-29: "init refuses up front the path configs that doctor would FAIL (fail closed), with its
+        # matrix cells." The test passed before (created once); decisions REC/x holds findings rec/x/y under the map.
         self.init_config(paths={"decisions": "REC/x", "findings": "rec/x/y"})
-        code, out = self.cmd("apply")[:2]
-        self.assertEqual(code, 0, out)
-        self.assertTrue(os.path.isdir(os.path.join(self.root, "rec/x/y")))
+        before = snapshot(self.root)
+        want = ("FAIL init.conflict: REC/x (decisions) and rec/x/y (findings): one lies inside the other under the "
+                "ASCII case map; doctor refuses this layout (doctor.indexes)\n")
+        for sub in ("plan", "apply"):
+            self.assertEqual(self.cmd(sub)[:2], (1, want), sub)
+            self.assertEqual(snapshot(self.root), before, sub)
 
 
 # --- Task 4d.2 Part B: the migration and the branch-protection offer (Producer 8), the folded findings, U-1 ------------

@@ -439,7 +439,7 @@ _ASCII_FOLD = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstu
 def _fold(path: str) -> str:
     """Note H-1 (VR4 amended for the H5 compare only): ``path`` with ``A``-``Z`` mapped to ``a``-``z`` by one explicit
     table, the same on every Unicode version; every other character is kept (a non-ASCII path never gets here:
-    managed refuses it)."""
+    ``_ascii_paths`` (D1) refuses it first, ``managed`` refuses it for ``context``)."""
     return path.translate(_ASCII_FOLD)
 
 
@@ -511,6 +511,70 @@ def _state_overlap(dirs: list, files: list, reported: list = ()) -> list:
     return out
 
 
+_SAME = "the same path"
+_INSIDE = "one lies inside the other"
+
+
+def _ascii_paths(paths: dict) -> list:
+    """D1 (controller decision, run 23, class "non-ASCII spellings of configured paths"; owner answer Q-CFG21-1 (a)): one
+    conflict line for each ``paths.*`` value that holds a character outside U+0020..U+007E, the rule ``managed``'s
+    ``_check_path`` applies to the files it writes. A file system may equate such spellings (macOS APFS folds U+212A to
+    ``k``, and canonically equivalent or case-paired non-ASCII spellings), which the one ASCII map of Note H-1 cannot see,
+    so ``doctor`` could FAIL a layout whose compare passed; refusing them makes Note H-1's premise "non-ASCII paths never
+    reach the compare" true for every key. ``context`` keeps ``managed``'s own refusal (``init.input``)."""
+    out = []
+    for key, value in paths.items():
+        if any(c < " " or c > "~" for c in value):
+            if key == "context":
+                managed._check_path(value)  # raises ManagedError: the line the written file would get
+            out.append("%s (paths.%s): holds a character outside ASCII space to '~'; init compares configured paths "
+                       "under the ASCII case map only (Note H-1)" % (value, key))
+    return out
+
+
+def _doctor_layout(paths: dict) -> list:
+    """Q-CFG21-1 (a) (owner answer, 2026-11-29: "init refuses up front the path configs that doctor would FAIL (fail
+    closed), with its matrix cells"; F-20261129-4uxf): one conflict line for each pair of configured paths whose written
+    tree ``doctor`` FAILs. The pairs are the ones the generated matrix of ``tests/test_init_key_pairs.py`` found, each
+    with the doctor check that FAILs on it: a record directory read by a store (``decisions``, ``findings``) with another
+    state directory inside it (``doctor.indexes``: not a regular file named ``<id>.yml``); ``architecture`` (read as a
+    file) equal to or above a state directory, or nested with ``context`` (``doctor.indexes``); ``context`` equal to
+    ``reviews`` or ``reviews`` inside ``context`` (``doctor.registers``); ``specs`` equal to ``plans``, spelled exactly
+    as doctor compares them (``doctor.indexes``). The others compare under the ASCII map of Note H-1 on every file
+    system, so a layout whose FAIL depends on the file system's case rule is refused on both kinds. The line names the
+    outer path first, each with its key."""
+    f = {k: _fold(v) for k, v in paths.items()}
+    out = []
+
+    def add(outer: str, inner: str, relation: str, check: str, exact: bool = False) -> None:
+        out.append("%s (%s) and %s (%s): %s%s; doctor refuses this layout (%s)"
+                   % (paths[outer], outer, paths[inner], inner, relation,
+                      " (exact spelling)" if exact else " under the ASCII case map", check))
+
+    def inside(inner: str, outer: str) -> bool:
+        return f[inner].startswith(f[outer] + "/")
+    for store in ("decisions", "findings"):
+        for key in STATE_KEYS:
+            if key != store and inside(key, store):
+                add(store, key, _INSIDE, "doctor.indexes")
+    for key in STATE_KEYS:
+        if f[key] == f["architecture"]:
+            add("architecture", key, _SAME, "doctor.indexes")
+        elif inside(key, "architecture"):
+            add("architecture", key, _INSIDE, "doctor.indexes")
+    if inside("context", "architecture"):
+        add("architecture", "context", _INSIDE, "doctor.indexes")
+    elif inside("architecture", "context"):
+        add("context", "architecture", _INSIDE, "doctor.indexes")
+    if f["context"] == f["reviews"]:
+        add("context", "reviews", _SAME, "doctor.registers")
+    elif inside("reviews", "context"):
+        add("context", "reviews", _INSIDE, "doctor.registers")
+    if paths["specs"] == paths["plans"]:  # doctor compares these two exactly: a case-folded pair passes it
+        add("specs", "plans", _SAME, "doctor.indexes", exact=True)
+    return out
+
+
 def _hooks_dir_blocked(hooks: str) -> bool:
     """CD17: the hooks directory exists as a link or as anything but a directory (``lstat``, never followed)."""
     return os.path.lexists(hooks) and (os.path.islink(hooks) or not os.path.isdir(hooks))
@@ -568,7 +632,10 @@ def _build(root: str, answers: dict) -> tuple:
         conflicts: list = []
         extra = _Extra()
         extra.cfg = cfg
-        extra.migrate = answers.get("migrate") is True and not initialised  # Q13: no migration on an initialised repository
+        non_ascii = _ascii_paths(cfg["paths"])  # D1: before every overlap compare; nothing is planned for such a layout
+        if non_ascii:
+            return InitPlan(writes=[], conflicts=non_ascii, settings=None, moves=[], host_calls=[], notes=[]), extra
+        extra.migrate =answers.get("migrate") is True and not initialised  # Q13: no migration on an initialised repository
         if not initialised:
             text = _config_text(answers, version)
             writes.append(managed.Write(config.CONFIG_PATH, text, "file"))
@@ -629,6 +696,7 @@ def _build(root: str, answers: dict) -> tuple:
                                               cfg["paths"]["state"]))  # a context in conflict is no planned file
             if extra.hook_names:
                 conflicts.extend(_hook_overlap(root, value, extra.hooks_dir, extra.hook_names))
+        conflicts.extend(_doctor_layout(cfg["paths"]))  # Q-CFG21-1 (a): a layout whose written tree doctor FAILs
         if extra.migrate:
             moves = list(all_moves)
             conflicts.extend(move_conflicts)
