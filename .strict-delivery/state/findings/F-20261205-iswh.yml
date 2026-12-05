@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261205-iswh
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk12-3b2-fix8-review.md Finding 1
+severity: LOW
+class: "identical mutations across tables (same target, same mutated file; dups.py over all 926 ids at 1bc094b): (CV-task-M31, hk3-fb.E3), (CV-task-M30, hk4-all.R26); to drop as dup-mutation in Task 3b.2-F"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 1bc094b9720132f4a93f896689eeb92c4914fc85
+    by: controller
+review_round: 8
+caused_by_change: true
+dimension: identical mutations across tables
