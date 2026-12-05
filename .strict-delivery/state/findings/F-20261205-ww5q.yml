@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261205-ww5q
-status: open
+status: fixed-unpinned
 source: CImut final review (CImut-final-review.md) F2
 severity: LOW
 class: "dependency-set statements in docs: CONTRIBUTING.md:69, tests/ci_mutants.py:29 say the KILL modules' imports; only their tests/ imports are dependencies"
@@ -13,11 +13,21 @@ owner:
   task: CImut-T3
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - ac133d0501515b049ee116eccbf2ffecb328ebc4
 history:
   - status: open
     sha: 7c81f67e5cdffe45c33cf00ddb06a8c66abb2e87
     by: stream-ci-CImut-controller
+  - status: planned
+    sha: 44083972e2401a22fbffaaf41d5cacc789e75da2
+    by: implementer-CImut-Q1
+  - status: in-progress
+    sha: 44083972e2401a22fbffaaf41d5cacc789e75da2
+    by: implementer-CImut-Q1
+  - status: fixed-unpinned
+    sha: ac133d0501515b049ee116eccbf2ffecb328ebc4
+    by: implementer-CImut-Q1
 review_round: 1
 caused_by_change: true
 dimension: docs
