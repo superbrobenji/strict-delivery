@@ -417,51 +417,6 @@ def is_git_write(sub: str, args) -> bool:
     return False
 
 
-def write_option_in_text(views) -> bool:
-    """Whether a text that is not one plain command (``views``: its raw text and its quote-removed words, ruling R1) holds
-    ``branch``, ``checkout`` or ``switch`` followed, in the same simple command (cut at ``; & | newline ( )``), by one of that
-    subcommand's create, move, copy, delete or force options: ``is_git_write`` over the words after it (R2-7, F-20261126-te2b;
-    plan :3336 puts those forms in the git writes, :3659 'plain or not'). One pass over the words, linear in the text."""
-    if type(views) is not tuple or len(views) != 2 or any(type(v) is not str for v in views):   # row ET15
-        raise TypeError("views must be a tuple of two str")
-    return any(_segment_writes(seg) for view in views for seg in _simple_commands(view))
-
-
-def _simple_commands(view: str) -> list:
-    """The word lists of the simple commands of ``view`` (cut at ``; & | newline ( )``, words split at a space or tab)."""
-    out = []
-    cur = []
-    word = []
-    for ch in view:
-        if ch in _SEPARATORS:
-            if word:
-                cur.append("".join(word))
-                word = []
-            out.append(cur)
-            cur = []
-        elif ch in " \t":
-            if word:
-                cur.append("".join(word))
-                word = []
-        else:
-            word.append(ch)
-    if word:
-        cur.append("".join(word))
-    out.append(cur)
-    return out
-
-
-def _segment_writes(words: list) -> bool:
-    """Whether one simple command's words hold a ``WRITE_OPTIONS`` subcommand word and, after it, a write option of it."""
-    seen: set = set()
-    for word in words:
-        if word in WRITE_OPTIONS:
-            seen.add(word)
-        elif seen and word.startswith("-") and any(is_git_write(sub, [word]) for sub in seen):
-            return True
-    return False
-
-
 @dataclasses.dataclass(frozen=True)
 class GitCall:
     """What the words of one plain command say about git: ``lines`` of steps 2-4 (not-git, index, target, global

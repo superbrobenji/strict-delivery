@@ -173,6 +173,37 @@ M = {
     # K tests.test_bashpolicy.StateAccessV1Test (test_state_access_signature_sources_refused)
     "MD4-74": ("gates/lib/bashpolicy.py", "_SIGNATURE_SOURCES):   # row U1 (F-20261128-b4pm)\n        return False\n", "_SIGNATURE_SOURCES):   # row U1 (F-20261128-b4pm)\n        return True\n"),
     # K tests.test_bashpolicy.StateAccessV1Test (test_state_access_signature_sources_refused: every member accepted), tests.test_bashpolicy.ExactTypesRound4dTest (_unreadable_signature, _wrapper_loop accepted)
+    # --- Task 3b.2 fix round 7b (review 6a R6a-1, F-20261129-tct4): the operands of the lines of GitCall.__post_init__ that MD4-21..37
+    # left without an id (bashpolicy parses user command text: stream-common line 70). Every id is killed by
+    # tests.test_bashpolicy.ExactTypesRound4dTest.test_git_call_fields_exact_types (it builds each GitCall field with bad and with
+    # accepted values and compares the TypeError text). No operand of these three lines is equivalent: none is dropped.
+    # line `if type(value) is not list or any(type(word) is not str for word in value):`
+    "MD4-75": ("gates/lib/bashpolicy.py", "or any(type(word) is not str for word in value):   # row F4d-1c", "or all(type(word) is not str for word in value):   # row F4d-1c"),
+    # K test_git_call_fields_exact_types: lines=["x", 1] is accepted (all() is False at "x"), and every accepted [] raises (all([]) is True)
+    "MD4-76": ("gates/lib/bashpolicy.py", "any(type(word) is not str for word in value)", "any(type(word) is str for word in value)"),
+    # K test_git_call_fields_exact_types: the accepted lines=["FAIL x"] raises
+    "MD4-77": ("gates/lib/bashpolicy.py", "if type(value) is not list or any(", "if type(value) is list or any("),
+    # K test_git_call_fields_exact_types: the accepted [] raises, and () is accepted
+    "MD4-78": ("gates/lib/bashpolicy.py", "type(value) is not list or any(", "type(value) is not list and any("),
+    # K test_git_call_fields_exact_types: _ListSub() (an empty list subclass) is accepted (and any(None) raises another message for None)
+    "MD4-79": ("gates/lib/bashpolicy.py", "if type(value) is not list or", "if type(value) is not tuple or"),
+    # K test_git_call_fields_exact_types: every accepted list field raises
+    "MD4-80": ("gates/lib/bashpolicy.py", "type(word) is not str for word in value", "type(word) is not bytes for word in value"),
+    # K test_git_call_fields_exact_types: the accepted lines=["FAIL x"] raises (a str word is not bytes)
+    # line `if value is not None and type(value) is not str:`
+    "MD4-81": ("gates/lib/bashpolicy.py", "if value is not None and type(value) is not str:   # row F4d-1c", "if value is None and type(value) is not str:   # row F4d-1c"),
+    # K test_git_call_fields_exact_types: the accepted argv_C=None, sub=None raise, and 3 / b"d" / ["d"] are accepted
+    "MD4-82": ("gates/lib/bashpolicy.py", "value is not None and type(value) is not str:   # row F4d-1c", "value is not None or type(value) is not str:   # row F4d-1c"),
+    # K test_git_call_fields_exact_types: the accepted None raises (None is not a str)
+    "MD4-83": ("gates/lib/bashpolicy.py", "and type(value) is not str:   # row F4d-1c", "and type(value) is str:   # row F4d-1c"),
+    # K test_git_call_fields_exact_types: the accepted argv_C="d" raises, and _StrSub("d") is accepted
+    "MD4-84": ("gates/lib/bashpolicy.py", "type(value) is not str:   # row F4d-1c", "type(value) is not bytes:   # row F4d-1c"),
+    # K test_git_call_fields_exact_types: the accepted argv_C="d" raises
+    # line `if type(self.env_refused) is not bool:`
+    "MD4-85": ("gates/lib/bashpolicy.py", "if type(self.env_refused) is not bool:", "if type(self.env_refused) is bool:"),
+    # K test_git_call_fields_exact_types: every accepted env_refused (False, True) raises
+    "MD4-86": ("gates/lib/bashpolicy.py", "type(self.env_refused) is not bool:", "type(self.env_refused) is not int:"),
+    # K test_git_call_fields_exact_types: every accepted env_refused raises (type(False) is bool, which is not int)
 }
 KILL = {
     "MD4-1": ("tests.test_bashpolicy",),
@@ -249,4 +280,16 @@ KILL = {
     "MD4-72": ("tests.test_bashpolicy",),
     "MD4-73": ("tests.test_bashpolicy",),
     "MD4-74": ("tests.test_bashpolicy",),
+    "MD4-75": ("tests.test_bashpolicy",),
+    "MD4-76": ("tests.test_bashpolicy",),
+    "MD4-77": ("tests.test_bashpolicy",),
+    "MD4-78": ("tests.test_bashpolicy",),
+    "MD4-79": ("tests.test_bashpolicy",),
+    "MD4-80": ("tests.test_bashpolicy",),
+    "MD4-81": ("tests.test_bashpolicy",),
+    "MD4-82": ("tests.test_bashpolicy",),
+    "MD4-83": ("tests.test_bashpolicy",),
+    "MD4-84": ("tests.test_bashpolicy",),
+    "MD4-85": ("tests.test_bashpolicy",),
+    "MD4-86": ("tests.test_bashpolicy",),
 }

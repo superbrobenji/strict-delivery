@@ -3048,16 +3048,6 @@ class ExactTypesFunctionsTest(unittest.TestCase):
             self.raises(lambda: bp.is_git_write("branch", bad), "git words must be a list of str", repr(bad))
             self.raises(lambda: bp.is_git_write("commit", bad), "git words must be a list of str", repr(bad))
 
-    def test_exact_types_write_option_in_text(self):  # ET15
-        self.assertIs(bp.write_option_in_text(("git branch -D x", "git branch -D x")), True)
-        self.assertIs(bp.write_option_in_text(("git branch --list", "git branch --list")), False)
-        self.assertIs(bp.write_option_in_text((_DIGITS, _NEW_CP)), False)
-        for bad in (["git branch -D x", "git branch -D x"], "git branch -D x", None,
-                    _TupleSub(("git branch -D x", "git branch -D x")), (b"git branch -D x", "git branch -D x"),
-                    ("git branch -D x", _StrSub("git branch -D x")), (), ("git branch -D x",),
-                    ("a", "b", "c"), ("a", None)):
-            self.raises(lambda: bp.write_option_in_text(bad), "views must be a tuple of two str", repr(bad))
-
     def test_exact_types_n_flag(self):  # ET16
         self.assertIs(bp.n_flag(["-n"]), True)
         self.assertIs(bp.n_flag(["-m", "-n"]), False)
