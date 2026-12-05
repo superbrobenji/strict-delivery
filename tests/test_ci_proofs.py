@@ -326,6 +326,7 @@ class KillingTestsTest(Base):
                       "ERRORS: x"):
             with self.subTest(extra):
                 self.assertEqual(cp.killing_tests(ok + SEP + "\n" + extra + "\n"), want)
+                self.assertEqual(cp.killing_tests(ok + SEP + "\n" + extra + "\n" + DASH + "\n"), want)  # a dashed line after it is no header
 
     def test_no_header_is_unknown(self):  # row 14
         for text in ("", "OK\n", "Ran 1 test in 0.0s\n\nOK\n", SEP + "\n", SEP + "\nUNEXPECTED SUCCESS: test_u (tests.test_x.C)\n",
