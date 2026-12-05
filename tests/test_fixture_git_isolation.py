@@ -20,7 +20,6 @@ import unittest
 from pathlib import PurePosixPath
 from unittest import mock
 
-from tests import helpers
 from tests.helpers import (CLEARED_ENV, GITCONFIG_TEXT, FixtureGitConfigRefused, GitIsolatedTestCase, commit_all,
                            fixture_gitconfig, git, make_repo, within)
 
@@ -91,44 +90,147 @@ def _is_environ(node):
     return isinstance(node, ast.Attribute) and node.attr == "environ" and isinstance(node.value, ast.Name) and node.value.id == "os"
 
 
-def _is_patch_dict(call):
-    """``mock.patch.dict(os.environ, {..., "GIT_CONFIG_GLOBAL": fixture_gitconfig(...), ...})``: returns True for it."""
+# What an argument of ``fixture_gitconfig(...)`` or a value of the patch dict may hold: names, constants, attribute
+# chains, calls, subscripts, arithmetic, f-strings, tuples, lists, dicts. Nothing that binds a name (``:=``, a lambda, a
+# comprehension) and nothing that yields or awaits.
+_PLAIN = (ast.Constant, ast.Name, ast.Attribute, ast.Call, ast.Subscript, ast.BinOp, ast.JoinedStr, ast.FormattedValue,
+          ast.Tuple, ast.List, ast.Dict, ast.keyword, ast.Slice, ast.expr_context, ast.operator)
+_GUARDED = ("os", "mock", "fixture_gitconfig", "setUpModule")
+
+
+def _plain(node):
+    return all(isinstance(n, _PLAIN) for n in ast.walk(node))
+
+
+def _fixture_value(node):
+    return _fixture_call(node) and _plain(node)
+
+
+def _bindings(tree):
+    """``{name: [(node, alias or None), ...]}`` for each guarded name: every place the module binds it, in any scope (a
+    conservative reading of "no other top-level binding"): a def or class of that name, a store or delete of the name,
+    an import (``alias`` is the ``ast.alias`` that binds it), a ``global`` or ``nonlocal`` naming it, an ``except ... as``,
+    a match capture."""
+    out = {name: [] for name in _GUARDED}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)) and node.id in out:
+            out[node.id].append((node, None))
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            for alias in node.names:
+                bound = alias.asname or alias.name.split(".")[0]
+                if bound in out:
+                    out[bound].append((node, alias))
+        elif isinstance(node, (ast.Global, ast.Nonlocal)):
+            for name in node.names:
+                if name in out:
+                    out[name].append((node, None))
+        elif not isinstance(node, ast.alias):  # def, class, except-as, match capture: their ``name`` or ``rest``
+            for attr in ("name", "rest"):
+                if getattr(node, attr, None) in out:
+                    out[getattr(node, attr)].append((node, None))
+    return out
+
+
+def _canonical_import(entry, top, module, name):
+    """Whether the binding ``entry`` of ``_bindings`` is the one top-level import ``import <name>`` (``module`` None) or
+    ``from <module> import <name>``, with no alias."""
+    node, alias = entry
+    if node not in top or alias is None or alias.name != name or alias.asname is not None:
+        return False
+    if module is None:
+        return isinstance(node, ast.Import)
+    return isinstance(node, ast.ImportFrom) and node.level == 0 and node.module == module
+
+
+def _form_assign(stmt):
+    """``os.environ["GIT_CONFIG_GLOBAL"] = fixture_gitconfig(...)``: one target, the call alone on the right."""
+    if not (isinstance(stmt, ast.Assign) and len(stmt.targets) == 1):
+        return False
+    target = stmt.targets[0]
+    return (isinstance(target, ast.Subscript) and _is_environ(target.value) and _const(target.slice, "GIT_CONFIG_GLOBAL")
+            and _fixture_value(stmt.value))
+
+
+def _form_patch(first, second):
+    """``x = mock.patch.dict(os.environ, {...})`` then ``x.start()``: two positional arguments and no keyword, a dict of
+    distinct string constants (no splat, no computed key) with the key ``GIT_CONFIG_GLOBAL`` holding
+    ``fixture_gitconfig(...)``, and a ``start()`` of that same name with no arguments."""
+    if not (isinstance(first, ast.Assign) and len(first.targets) == 1 and isinstance(first.targets[0], ast.Name)
+            and isinstance(first.value, ast.Call)):
+        return False
+    call, name = first.value, first.targets[0].id
     f = call.func
-    if not (isinstance(f, ast.Attribute) and f.attr == "dict" and isinstance(f.value, ast.Attribute) and f.value.attr == "patch"):
+    if not (isinstance(f, ast.Attribute) and f.attr == "dict" and isinstance(f.value, ast.Attribute) and f.value.attr == "patch"
+            and isinstance(f.value.value, ast.Name) and f.value.value.id == "mock"):
         return False
-    if len(call.args) < 2 or not _is_environ(call.args[0]) or not isinstance(call.args[1], ast.Dict):
+    if call.keywords or len(call.args) != 2 or not _is_environ(call.args[0]) or not isinstance(call.args[1], ast.Dict):
         return False
-    d = call.args[1]
-    return any(_const(k, "GIT_CONFIG_GLOBAL") and _fixture_call(v) for k, v in zip(d.keys, d.values))
+    entries = call.args[1]
+    if not all(isinstance(k, ast.Constant) and isinstance(k.value, str) for k in entries.keys):  # a splat has the key None
+        return False
+    keys = [k.value for k in entries.keys]
+    if len(set(keys)) != len(keys) or "GIT_CONFIG_GLOBAL" not in keys:
+        return False
+    if not all(_fixture_value(v) if k == "GIT_CONFIG_GLOBAL" else _plain(v) for k, v in zip(keys, entries.values)):
+        return False
+    start = second.value if isinstance(second, ast.Expr) else None
+    return (isinstance(start, ast.Call) and not start.args and not start.keywords and isinstance(start.func, ast.Attribute)
+            and start.func.attr == "start" and isinstance(start.func.value, ast.Name) and start.func.value.id == name)
 
 
 def source_sets_up_fixture(src):
-    """Whether the module source sets ``GIT_CONFIG_GLOBAL`` to ``fixture_gitconfig(...)`` in the one exact form a working
-    ``setUpModule`` needs (what Rq-L2-2 makes ``tests/test_drift_lib.py`` do): the name imported by ``from tests.helpers
-    import fixture_gitconfig``, and, at the top level of ``setUpModule`` (not under a condition, not in a nested
-    function), either ``os.environ["GIT_CONFIG_GLOBAL"] = fixture_gitconfig(...)`` or a patch ``x = mock.patch.dict(
-    os.environ, {"GIT_CONFIG_GLOBAL": fixture_gitconfig(...), ...})`` that the same top level starts with ``x.start()``.
-    Every other form is not covered."""
+    """Whether the module source sets ``GIT_CONFIG_GLOBAL`` to ``fixture_gitconfig(...)`` in a closed grammar (what
+    Rq-L2-2 makes ``tests/test_drift_lib.py`` do); every other source is not covered (R2-1, F-20261129-v4iw). It holds
+    exactly when all of these hold:
+
+    * one top-level ``def setUpModule()`` (no decorator, no parameter) and no other binding of that name, and no other
+      mention of the name;
+    * the guarded names are bound once each, by the plain imports ``from tests.helpers import fixture_gitconfig``,
+      ``import os`` and (if bound at all) ``from unittest import mock``; no star import, no ``global`` of them, no store
+      to ``os.environ``; ``os`` and ``mock`` are only ever the object of an attribute, ``fixture_gitconfig`` only ever the
+      callee of a call (so ``importlib.reload(os)``, ``setattr(os, ...)`` and ``x = os`` are refused);
+    * the body of ``setUpModule``, after an optional docstring, is exactly one of two forms: ``os.environ[
+      "GIT_CONFIG_GLOBAL"] = fixture_gitconfig(...)``, or ``x = mock.patch.dict(os.environ, {...})`` followed by
+      ``x.start()`` (``mock`` must then be imported). Nothing before the form, nothing after it."""
     tree = ast.parse(src)
-    if not any(isinstance(n, ast.ImportFrom) and n.level == 0 and n.module == "tests.helpers"
-               and any(a.name == "fixture_gitconfig" and a.asname is None for a in n.names) for n in tree.body):
+    top = tree.body
+    bound = _bindings(tree)
+    defs = bound["setUpModule"]
+    if len(defs) != 1 or type(defs[0][0]) is not ast.FunctionDef or defs[0][0] not in top:
         return False
-    for node in tree.body:
-        if not (isinstance(node, ast.FunctionDef) and node.name == "setUpModule"):
+    fn = defs[0][0]
+    if len(bound["fixture_gitconfig"]) != 1 or not _canonical_import(bound["fixture_gitconfig"][0], top, "tests.helpers", "fixture_gitconfig"):
+        return False
+    if len(bound["os"]) != 1 or not _canonical_import(bound["os"][0], top, None, "os"):
+        return False
+    mocks = bound["mock"]
+    if len(mocks) > 1 or (mocks and not _canonical_import(mocks[0], top, "unittest", "mock")):
+        return False
+    if any(isinstance(n, ast.ImportFrom) and any(a.name == "*" for a in n.names) for n in ast.walk(tree)):
+        return False
+    if any(isinstance(n, ast.Attribute) and n.attr == "environ" and isinstance(n.ctx, (ast.Store, ast.Del)) for n in ast.walk(tree)):
+        return False
+    parents = {child: node for node in ast.walk(tree) for child in ast.iter_child_nodes(node)}
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Name):
             continue
-        patches, started = set(), set()
-        for stmt in node.body:
-            if isinstance(stmt, ast.Assign) and _fixture_call(stmt.value) and any(
-                    isinstance(t, ast.Subscript) and _is_environ(t.value) and _const(t.slice, "GIT_CONFIG_GLOBAL")
-                    for t in stmt.targets):
-                return True
-            if isinstance(stmt, ast.Assign) and isinstance(stmt.value, ast.Call) and _is_patch_dict(stmt.value):
-                patches.update(t.id for t in stmt.targets if isinstance(t, ast.Name))
-            if (isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Call) and isinstance(stmt.value.func, ast.Attribute)
-                    and stmt.value.func.attr == "start" and isinstance(stmt.value.func.value, ast.Name)):
-                started.add(stmt.value.func.value.id)
-        return bool(patches & started)
-    return False
+        parent = parents.get(node)
+        if node.id == "setUpModule":
+            return False
+        if node.id in ("os", "mock") and not (isinstance(parent, ast.Attribute) and parent.value is node):
+            return False
+        if node.id == "fixture_gitconfig" and not (isinstance(parent, ast.Call) and parent.func is node):
+            return False
+    a = fn.args
+    if (fn.decorator_list or getattr(fn, "type_params", None) or a.posonlyargs or a.args or a.vararg or a.kwonlyargs or a.kwarg
+            or a.defaults or a.kw_defaults):
+        return False
+    body = list(fn.body)
+    if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant) and isinstance(body[0].value.value, str):
+        body = body[1:]  # the docstring
+    if len(body) == 1:
+        return _form_assign(body[0])
+    return len(body) == 2 and bool(mocks) and _form_patch(body[0], body[1])
 
 
 def module_sets_up_fixture(rel):
@@ -144,6 +246,252 @@ def covered(rel, cls, load=importlib.import_module, sets_up=module_sets_up_fixtu
     mod = load(rel[:-3].replace("/", "."))
     c = getattr(mod, cls, None) if cls is not None else None
     return isinstance(c, type) and issubclass(c, GitIsolatedTestCase)
+
+
+# ---- R2a: the generated product that tests ``source_sets_up_fixture`` (F-20261129-v4iw) ----
+# One cell is a (form, perturbation, position, docstring) of a ``setUpModule`` source. The verdict is True for the
+# perturbation "none" and False for every other cell: each perturbation is a way the source can end without
+# ``GIT_CONFIG_GLOBAL`` set to the fixture file, or leaves the closed grammar of ``source_sets_up_fixture``.
+
+B6_FORMS = ("assign", "patch")
+B6_POSITIONS = ("before", "after")  # before or after the form (body, entry) or before or after the def (module)
+B6_DOCS = (False, True)  # whether the function starts with a docstring
+B6_CALL = 'fixture_gitconfig(os.path.join(os.sep, "x", "home"))'
+B6_HOME_ENTRY = '"HOME": "/h"'
+B6_IMPORTS = ("import os", "from unittest import mock", "from tests.helpers import fixture_gitconfig")
+
+
+def b6_assign(value=B6_CALL, target='os.environ["GIT_CONFIG_GLOBAL"]'):
+    return ["%s = %s" % (target, value)]
+
+
+def b6_patch(value=B6_CALL, key='"GIT_CONFIG_GLOBAL"', target="os.environ", callee="mock.patch.dict", before=(), after=(),
+             tail="", start="_p.start()", store="_p"):
+    entries = [B6_HOME_ENTRY] + list(before) + ["%s: %s" % (key, value)] + list(after)
+    return ["%s = %s(%s, {%s}%s)" % (store, callee, target, ", ".join(entries), tail)] + ([start] if start else [])
+
+
+def b6_value(value):
+    return {"assign": b6_assign(value), "patch": b6_patch(value)}
+
+
+def b6_indent(lines):
+    return ["    " + line for line in lines]
+
+
+# Members by site; (name, ...) with a name unique over every table. Statements that go into the body, before or after
+# the form: (name, lines).
+B6_BODY = (
+    ("return", ["return"]),                                                           # (a) with the form after it
+    ("raise", ['raise RuntimeError("x")']),
+    ("override", ['os.environ["GIT_CONFIG_GLOBAL"] = "/dev/null"']),                  # (b)
+    ("del", ['del os.environ["GIT_CONFIG_GLOBAL"]']),                                 # (c)
+    ("pop", ['os.environ.pop("GIT_CONFIG_GLOBAL")']),                                 # (d)
+    ("pop with default", ['os.environ.pop("GIT_CONFIG_GLOBAL", None)']),
+    ("clear", ["os.environ.clear()"]),
+    ("update", ['os.environ.update({"GIT_CONFIG_GLOBAL": "/dev/null"})']),
+    ("unsetenv", ['os.unsetenv("GIT_CONFIG_GLOBAL")']),
+    ("environ rebound", ["os.environ = {}"]),                                         # (j)
+    ("reload", ["import importlib", "importlib.reload(os)"]),
+    ("string statement", ['"not a docstring"']),
+    ("pass", ["pass"]),
+    ("other variable set", ['os.environ["HOME"] = "/nowhere"']),
+    ("fixture name shadowed", ['fixture_gitconfig = lambda h: "/dev/null"']),        # (i), in the body
+    ("patch of another target", ['mock.patch.dict(other, {"GIT_CONFIG_GLOBAL": "/dev/null"}).start()']),
+    ("nested def", ["def _f():", "    pass"]),
+    ("assert", ["assert True"]),
+    ("global statement", ["global _g"]),
+    ("benign call", ['print("x")']),
+    ("patch stopped", ["_p.stop()"]),                                                 # (e), patch form only
+    ("patch stopped through an alias", ["_q = _p", "_q.stop()"]),                     # patch form only
+)
+# The form wrapped by a compound statement: (name, lines before the form (the form is indented), lines after it).
+B6_WRAP = (
+    ("under if True", ["if True:"], []),
+    ("under if False", ["if False:"], []),
+    ("under else", ["if False:", "    pass", "else:"], []),
+    ("under try", ["try:"], ["except Exception:", "    pass"]),
+    ("under with", ["with open(os.devnull):"], []),
+    ("under for", ["for _ in ():"], []),
+    ("under while", ["while False:"], []),
+    ("in a nested def", ["def _f():"], []),
+    ("in a nested def, called", ["def _f():"], ["_f()"]),
+    ("in a class body", ["class _C:"], []),
+)
+# The form replaced by another one: (name, {form: lines}); a form with no lines is in B6_UNBUILDABLE.
+B6_FORM_VARIANTS = (
+    ("other value", b6_value('"/dev/null"')),
+    ("other variable", {"assign": b6_assign(target='os.environ["PATH"]'), "patch": b6_patch(key='"PATH"')}),
+    ("attribute call on another object", b6_value("x." + B6_CALL)),
+    ("attribute call through helpers", b6_value("helpers." + B6_CALL)),
+    ("value not a bare call", b6_value(B6_CALL + ' + "x"')),
+    ("value conditional", b6_value(B6_CALL + ' if True else "/dev/null"')),
+    ("value or default", b6_value(B6_CALL + ' or "/dev/null"')),
+    ("walrus in the argument", b6_value("fixture_gitconfig((os := other))")),
+    ("lambda in the argument", b6_value('fixture_gitconfig((lambda: "h")())')),
+    ("comprehension in the argument", b6_value('fixture_gitconfig([a for a in "b"][0])')),
+    ("two targets", {"assign": ["_a = " + b6_assign()[0]], "patch": b6_patch(store="_a = _p")}),
+    ("environ through an alias", {"assign": ["_e = os.environ"] + b6_assign(target='_e["GIT_CONFIG_GLOBAL"]'),
+                                  "patch": ["_e = os.environ"] + b6_patch(target="_e")}),
+    ("other target", {"assign": b6_assign(target='other["GIT_CONFIG_GLOBAL"]'), "patch": b6_patch(target="other")}),
+    ("environ copy as target", {"assign": b6_assign(target='os.environ.copy()["GIT_CONFIG_GLOBAL"]'),
+                                "patch": b6_patch(target="os.environ.copy()")}),
+    ("setdefault", {"assign": ['os.environ.setdefault("GIT_CONFIG_GLOBAL", %s)' % B6_CALL]}),
+    ("putenv", {"assign": ['os.putenv("GIT_CONFIG_GLOBAL", %s)' % B6_CALL]}),
+    ("string as target", {"patch": b6_patch(target='"os.environ"')}),
+    ("unittest.mock callee", {"patch": b6_patch(callee="unittest.mock.patch.dict")}),
+    ("bare patch callee", {"patch": b6_patch(callee="patch.dict")}),
+    ("clear keyword", {"patch": b6_patch(tail=", clear=True")}),
+    ("third positional argument", {"patch": b6_patch(tail=", False")}),
+    ("never started", {"patch": b6_patch(start=None)}),                               # (e), no start
+    ("start with an argument", {"patch": b6_patch(start="_p.start(1)")}),
+    ("enter instead of start", {"patch": b6_patch(start="_p.__enter__()")}),
+    ("start before the patch exists", {"patch": ["_p.start()"] + b6_patch(start=None)}),  # (f)
+    ("start of another object", {"patch": b6_patch(start="_q.start()")}),
+    ("start under if", {"patch": b6_patch(start=None) + ["if True:", "    _p.start()"]}),
+)
+# An entry added to the patch dict, before or after the fixture entry: (name, entry text); patch form only.
+B6_ENTRIES = (
+    ("duplicate key, other value", '"GIT_CONFIG_GLOBAL": "/dev/null"'),                # (h)
+    ("duplicate key, fixture value", '"GIT_CONFIG_GLOBAL": ' + B6_CALL),
+    ("dict splat", '**{"GIT_CONFIG_GLOBAL": "/dev/null"}'),
+    ("non-constant key", 'k: "v"'),
+    ("bytes key", 'b"GIT_CONFIG_GLOBAL": "v"'),
+    ("computed key", '"GIT_" + "CONFIG_GLOBAL": "/dev/null"'),
+)
+# The ``def`` line replaced: (name, lines).
+B6_DEFS = (
+    ("async def", ["async def setUpModule():"]),
+    ("decorated", ["@_deco", "def setUpModule():"]),
+    ("with a parameter", ["def setUpModule(x=None):"]),
+    ("with *args", ["def setUpModule(*a):"]),
+    ("with a keyword-only parameter", ["def setUpModule(*, k=1):"]),
+)
+# One import line replaced: (name, the line, its replacement lines).
+B6_IMPORT_CHANGES = (
+    ("no fixture import", B6_IMPORTS[2], []),
+    ("fixture from another module", B6_IMPORTS[2], ["from other import fixture_gitconfig"]),
+    ("fixture under an alias", B6_IMPORTS[2], ["from tests.helpers import fixture_gitconfig as g"]),
+    ("module imported, not the name", B6_IMPORTS[2], ["from tests import helpers"]),
+    ("fixture relative import", B6_IMPORTS[2], ["from .helpers import fixture_gitconfig"]),
+    ("fixture star import", B6_IMPORTS[2], ["from tests.helpers import *"]),
+    ("fixture imported twice", B6_IMPORTS[2], [B6_IMPORTS[2], B6_IMPORTS[2]]),
+    ("fixture import under try", B6_IMPORTS[2], ["try:", "    from tests.helpers import fixture_gitconfig", "except ImportError:",
+                                                  "    fixture_gitconfig = None"]),
+    ("no os import", B6_IMPORTS[0], []),
+    ("os under an alias", B6_IMPORTS[0], ["import os as o"]),
+    ("os from another module", B6_IMPORTS[0], ["import posix as os"]),
+    ("no mock import", B6_IMPORTS[1], []),
+    ("mock from another module", B6_IMPORTS[1], ["import mock"]),
+    ("mock under an alias", B6_IMPORTS[1], ["from unittest import mock as mk"]),
+)
+# Module-level statements, before or after the def: (name, lines).
+B6_MODULE = (
+    ("setUpModule redefined", ["def setUpModule():", "    pass"]),                         # (g)
+    ("setUpModule rebound to None", ["setUpModule = None"]),
+    ("setUpModule deleted", ["del setUpModule"]),
+    ("setUpModule attribute set", ["setUpModule.__code__ = (lambda: None).__code__"]),
+    ("setUpModule redefined as async", ["async def setUpModule():", "    pass"]),
+    ("setUpModule redefined as a class", ["class setUpModule:", "    pass"]),
+    ("setUpModule imported", ["from other import setUpModule"]),
+    ("fixture name shadowed at module level", ['fixture_gitconfig = lambda h: "/dev/null"']),  # (i)
+    ("fixture name deleted", ["del fixture_gitconfig"]),
+    ("os rebound", ["os = None"]),
+    ("os deleted", ["del os"]),
+    ("os rebound under if", ["if True:", "    os = None"]),
+    ("os rebound through global", ["def _f():", "    global os", "    os = None"]),
+    ("os aliased", ["_o = os"]),
+    ("mock rebound", ["mock = None"]),
+    ("os.environ rebound at module level", ["os.environ = {}"]),
+    ("os.environ deleted", ["del os.environ"]),
+    ("os.environ replaced by setattr", ['setattr(os, "environ", {})']),
+    ("os reloaded", ["import importlib", "importlib.reload(os)"]),
+    ("star import at module level", ["from tests.helpers import *"]),
+)
+B6_GROUPS = (("body", B6_BODY), ("wrap", B6_WRAP), ("form", B6_FORM_VARIANTS), ("entry", B6_ENTRIES), ("def", B6_DEFS),
+             ("import", B6_IMPORT_CHANGES), ("module", B6_MODULE))
+B6_POSITIONED = ("body", "entry", "module")
+_NO_PATCH = "the assign form has no patch object"
+_NO_DICT = "an assignment has no patch dict to add an entry to"
+_NO_START = "an assignment has no start call to vary"
+_NO_MOCK = "the assign form never reads mock: without its binding the verdict stays True, so the cell is no member"
+# The filter: (name, form or None, position or None, docstring or None, reason); None matches every value. Every rule
+# must remove at least one cell (a stale rule fails), and nothing else is removed.
+B6_UNBUILDABLE = (
+    ("patch stopped", "assign", None, None, _NO_PATCH + " to stop"),
+    ("patch stopped through an alias", "assign", None, None, _NO_PATCH + " to stop"),
+    ("string statement", None, "before", False, "with no docstring the string before the form is the docstring: the cell equals none"),
+    ("setdefault", "patch", None, None, "setdefault is a call of os.environ itself and has no patch counterpart"),
+    ("putenv", "patch", None, None, "putenv is a call of os and has no patch counterpart"),
+    ("string as target", "assign", None, None, "an assignment has no patch target to spell as a string"),
+    ("unittest.mock callee", "assign", None, None, "an assignment has no patch callee"),
+    ("bare patch callee", "assign", None, None, "an assignment has no patch callee"),
+    ("clear keyword", "assign", None, None, "an assignment has no keyword argument"),
+    ("third positional argument", "assign", None, None, "an assignment has no positional arguments to add to"),
+    ("never started", "assign", None, None, _NO_START),
+    ("start with an argument", "assign", None, None, _NO_START),
+    ("enter instead of start", "assign", None, None, _NO_START),
+    ("start before the patch exists", "assign", None, None, _NO_START),
+    ("start of another object", "assign", None, None, _NO_START),
+    ("start under if", "assign", None, None, _NO_START),
+    ("duplicate key, other value", "assign", None, None, _NO_DICT),
+    ("duplicate key, fixture value", "assign", None, None, _NO_DICT),
+    ("dict splat", "assign", None, None, _NO_DICT),
+    ("non-constant key", "assign", None, None, _NO_DICT),
+    ("bytes key", "assign", None, None, _NO_DICT),
+    ("computed key", "assign", None, None, _NO_DICT),
+    ("no mock import", "assign", None, None, _NO_MOCK),
+    ("mock under an alias", "assign", None, None, _NO_MOCK),
+)
+
+
+def b6_source(form, doc, group, member, position):
+    """The source of one cell: the three imports, the def with its body, and the member's change (``group`` None: none)."""
+    imports, head, mod_before, mod_after = list(B6_IMPORTS), ["def setUpModule():"], [], []
+    before, after = [], []
+    body = b6_patch() if form == "patch" else b6_assign()
+    if group == "body":
+        (before if position == "before" else after).extend(member[1])
+    elif group == "module":
+        (mod_before if position == "before" else mod_after).extend(member[1])
+    elif group == "wrap":
+        body = member[1] + b6_indent(body) + member[2]
+    elif group == "form":
+        body = member[1][form]
+    elif group == "entry":
+        assert form == "patch", "an entry belongs to the patch dict"
+        body = b6_patch(before=[member[1]] if position == "before" else (), after=[member[1]] if position == "after" else ())
+    elif group == "def":
+        head = member[1]
+    elif group == "import":
+        at = imports.index(member[1])
+        imports[at:at + 1] = member[2]
+    lines = imports + mod_before + head + b6_indent((['"""Doc."""'] if doc else []) + before + body + after) + mod_after
+    return "\n".join(lines) + "\n"
+
+
+def b6_cells():
+    """``(cells, skipped)``: the product form x perturbation x position x docstring (position only for the groups in
+    ``B6_POSITIONED``, plus the perturbation "none"), minus the members ``B6_UNBUILDABLE`` removes. ``cells`` are
+    ``(label, source, expected)``, expected True for "none" alone; ``skipped`` are ``(label, index of the rule)``."""
+    raw = []
+    for form in B6_FORMS:
+        for doc in B6_DOCS:
+            raw.append((form, "none", None, doc, None, None))
+            for group, members in B6_GROUPS:
+                for member in members:
+                    for position in (B6_POSITIONS if group in B6_POSITIONED else (None,)):
+                        raw.append((form, member[0], position, doc, group, member))
+    cells, skipped = [], []
+    for form, name, position, doc, group, member in raw:
+        label = "%s | %s | %s | docstring %s" % (form, name, position or "-", "yes" if doc else "no")
+        rules = [i for i, (n, f, p, d, _reason) in enumerate(B6_UNBUILDABLE)
+                 if n == name and f in (None, form) and p in (None, position) and d in (None, doc)]
+        if rules:
+            skipped.append((label, rules[0]))
+        else:
+            cells.append((label, b6_source(form, doc, group, member, position), name == "none"))
+    return cells, skipped
 
 
 def trace_children(tmp, name, run):
@@ -402,7 +750,7 @@ class FixtureGitConfigTest(GitIsolatedTestCase):
         self.assertFalse(covered("tests/x.py", "nothere", load, no))
         self.assertFalse(covered("tests/x.py", None, load, no))
         self.assertTrue(covered("tests/x.py", "Plain", load, yes))
-        imp = "from tests.helpers import fixture_gitconfig\n"
+        imp = "import os\nfrom unittest import mock\nfrom tests.helpers import fixture_gitconfig\n"
         patch = "_P = mock.patch.dict(os.environ, {'HOME': home, 'GIT_CONFIG_GLOBAL': fixture_gitconfig(home)})\n"
         for name, src, want in (  # F1: covered only for the exact form
                 ("assignment", imp + "def setUpModule():\n    os.environ['GIT_CONFIG_GLOBAL'] = fixture_gitconfig(home)\n", True),
@@ -434,12 +782,52 @@ class FixtureGitConfigTest(GitIsolatedTestCase):
             with self.subTest(source=name):
                 self.assertEqual(source_sets_up_fixture(src), want)
 
-    def test_no_unused_module_function(self):  # F10: every module-level function of this file is called somewhere in it
+    def test_covered_rule_generated_product(self):  # R2a (F-20261129-v4iw): the closed grammar, on a generated product
+        cells, skipped = b6_cells()
+        names = [m[0] for _g, members in B6_GROUPS for m in members]
+        self.assertEqual(len(names), len(set(names)))  # a perturbation name is unique over every table
+        self.assertEqual(len(B6_UNBUILDABLE), 24)
+        self.assertEqual({rule for _label, rule in skipped}, set(range(len(B6_UNBUILDABLE))))  # no stale rule
+        for _n, _f, _p, _d, reason in B6_UNBUILDABLE:
+            self.assertTrue(reason and "\n" not in reason)
+        # hand-typed: 2 docstring states x [none 2 forms + body 22 x 2 forms x 2 positions + wrap 10 x 2 forms
+        # + form variants 27 x 2 forms + entries 6 x 2 forms x 2 positions + defs 5 x 2 forms + import changes 14 x 2 forms
+        # + module statements 20 x 2 forms x 2 positions]
+        self.assertEqual(len(cells) + len(skipped), 2 * (2 + 22 * 2 * 2 + 10 * 2 + 27 * 2 + 6 * 2 * 2 + 5 * 2 + 14 * 2 + 20 * 2 * 2))
+        # hand-typed skipped: patch-only body 2 x assign x 2 positions x 2 docstrings, the string before the form with no
+        # docstring x 2 forms, assign-only variants 2 x patch x 2 docstrings, patch-only variants 11 x assign x 2
+        # docstrings, entries 6 x assign x 2 positions x 2 docstrings, mock imports 2 x assign x 2 docstrings
+        self.assertEqual(len(skipped), 2 * 1 * 2 * 2 + 1 * 2 + 2 * 1 * 2 + 11 * 1 * 2 + 6 * 1 * 2 * 2 + 2 * 1 * 2)
+        self.assertEqual(len(cells), 548)
+        self.assertEqual(len({label for label, _src, _want in cells}), len(cells))
+        self.assertEqual(sum(1 for _label, _src, want in cells if want), 4)  # none: 2 forms x 2 docstring states
+        for label, src, want in cells:
+            with self.subTest(cell=label):
+                self.assertEqual(source_sets_up_fixture(src), want, src)
+
+    def test_real_setup_modules_classification(self):  # R2b: every tests/*.py that defines setUpModule, as before R2-1
+        found = {}
+        for fn in sorted(os.listdir(TESTS_DIR)):
+            if fn.endswith(".py"):
+                with open(os.path.join(TESTS_DIR, fn), encoding="utf-8") as fh:
+                    tree = ast.parse(fh.read())
+                if any(isinstance(n, ast.FunctionDef) and n.name == "setUpModule" for n in tree.body):
+                    found["tests/" + fn] = module_sets_up_fixture("tests/" + fn)
+        self.assertEqual(found, {"tests/test_drift_lib.py": False})  # Rq-L2-2: exempt until it calls fixture_gitconfig
+
+    def test_no_unused_module_function(self):  # F10, R2-2: every module-level function and import of this file is used
         with open(os.path.abspath(__file__), encoding="utf-8") as fh:
             tree = ast.parse(fh.read())
         defined = {n.name for n in tree.body if isinstance(n, ast.FunctionDef)}
+        imported = set()
+        for n in tree.body:
+            if isinstance(n, ast.Import):
+                imported.update((a.asname or a.name).split(".")[0] for a in n.names)
+            elif isinstance(n, ast.ImportFrom):
+                imported.update(a.asname or a.name for a in n.names)
         used = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}
         self.assertEqual(sorted(defined - used), [])
+        self.assertEqual(sorted(imported - used), [])
 
     def test_creation_scan_forms(self):  # B6 scan: every form of a creation call, found on a typed source file
         os.mkdir(os.path.join(self.tmp, "scan"))
