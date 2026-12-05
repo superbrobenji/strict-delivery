@@ -37,3 +37,17 @@ KILL = {
     'M4-11': ('tests.test_bashpolicy',),
     'M4-12': ('tests.test_bashpolicy',),
 }
+GUARD = (
+    'M4-1',
+    'M4-10',
+    'M4-11',
+    'M4-12',
+    'M4-2',
+    'M4-3',
+    'M4-4',
+    'M4-5',
+    'M4-6',
+    'M4-8',
+    'M4-9',
+)
+# V2-65 trim (hk12-trim, owner cuts 1, 2, 4 and 5 and the planted-bug drops list): 11 ids before, 11 kept, 0 dropped, 11 on a guard condition (GUARD)

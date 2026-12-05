@@ -12,3 +12,8 @@ KILL = {
     'M5-1': ('tests.test_bashpolicy',),
     'M5-2': ('tests.test_hook_bash',),
 }
+GUARD = (
+    'M5-1',
+    'M5-2',
+)
+# V2-65 trim (hk12-trim, owner cuts 1, 2, 4 and 5 and the planted-bug drops list): 2 ids before, 2 kept, 0 dropped, 2 on a guard condition (GUARD)

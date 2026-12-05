@@ -147,16 +147,7 @@ M = {
     "R41-64": ("gates/lib/bashpolicy.py", '"watch", "parallel")   # D1', '"watch", "parallex")   # D1'),
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N12_watch_and_parallel)
     "R41-65": ("gates/lib/bashpolicy.py", '_SHELLS = frozenset(("bash",', '_SHELLS = frozenset(("basx",'),
-    "R41-66": ("gates/lib/bashpolicy.py", '"bash", "sh", "zsh",', '"bash", "sx", "zsh",'),
-    "R41-67": ("gates/lib/bashpolicy.py", '"sh", "zsh", "dash",', '"sh", "zsx", "dash",'),
-    "R41-68": ("gates/lib/bashpolicy.py", '"zsh", "dash", "ksh",', '"zsh", "dasx", "ksh",'),
-    "R41-69": ("gates/lib/bashpolicy.py", '"dash", "ksh", "mksh",', '"dash", "ksx", "mksh",'),
-    "R41-70": ("gates/lib/bashpolicy.py", '"ksh", "mksh", "ash",', '"ksh", "mksx", "ash",'),
-    "R41-71": ("gates/lib/bashpolicy.py", '"mksh", "ash", "fish",', '"mksh", "asx", "fish",'),
-    "R41-72": ("gates/lib/bashpolicy.py", '"ash", "fish", "csh",', '"ash", "fisx", "csh",'),
-    "R41-73": ("gates/lib/bashpolicy.py", '"fish", "csh", "tcsh"))', '"fish", "csx", "tcsh"))'),
-    "R41-74": ("gates/lib/bashpolicy.py", '"csh", "tcsh"))', '"csh", "tcsx"))'),
-    # K (R41-65 to R41-74) tests.test_bashpolicy.R41NestedOperandTest (test_N11_shell_reading_stdin: the shell loop)
+    # K (R41-65; R41-66 to R41-74 are dropped under V2-65 cut 4, see the end of the file) tests.test_bashpolicy.R41NestedOperandTest (test_N11_shell_reading_stdin: the shell loop)
     # R41-75 removed (D11): the `_WRAPPERS` frozenset is gone (no caller; a shell word is found after any prefix)
     # R41-76 removed (D11): its member "env" went with `_WRAPPERS`
     # R41-77 removed (D11): its member "exec" went with `_WRAPPERS`
@@ -178,12 +169,7 @@ M = {
     "R41-93": ("gates/lib/bashpolicy.py", '"&>", "&>>"))', '"&>", "x&>>"))'),
     # K (R41-82 to R41-93) tests.test_bashpolicy.R41NestedOperandTest (test_N11_shell_reading_stdin: the redirection loop)
     "R41-94": ("gates/lib/bashpolicy.py", '_SHELL_VALUE_OPTIONS = frozenset(("-o",', '_SHELL_VALUE_OPTIONS = frozenset(("-x",'),
-    "R41-95": ("gates/lib/bashpolicy.py", '("-o", "-O", "+o",', '("-o", "-X", "+o",'),
-    "R41-96": ("gates/lib/bashpolicy.py", '"-O", "+o", "+O",', '"-O", "+x", "+O",'),
-    "R41-97": ("gates/lib/bashpolicy.py", '"+o", "+O", "--rcfile",', '"+o", "+X", "--rcfile",'),
-    "R41-98": ("gates/lib/bashpolicy.py", '"+O", "--rcfile", "--init-file"))', '"+O", "--rcfilx", "--init-file"))'),
-    "R41-99": ("gates/lib/bashpolicy.py", '"--rcfile", "--init-file"))', '"--rcfile", "--init-filx"))'),
-    # K (R41-94 to R41-99) tests.test_bashpolicy.R41NestedOperandTest (test_N11_shell_reading_stdin: the value-option loop)
+    # K (R41-94; R41-95 to R41-99 are dropped under V2-65 cut 4, see the end of the file) tests.test_bashpolicy.R41NestedOperandTest (test_N11_shell_reading_stdin: the value-option loop)
     # --- D10: _stdin_shell. D11 rewrote its body (a shell word at any position; `_after_shell`): ids R41-100 to R41-142 and
     #     R41-163 to R41-165 name lines that are gone and are removed, one line of reason each; the new lines are R6-1 to R6-58.
     # R41-100 removed (D11): `lead` is gone (a shell word is found at any position)
@@ -220,8 +206,7 @@ M = {
     # R41-131 removed (D11): same line, now R6-72
     # R41-131 had been re-pointed: `word[:1] == "$"` became `word in _SHELL_VARIABLES` (a `$x` argument is no shell; G1 cells)
     "R41-161": ("gates/lib/bashpolicy.py", '_SHELL_VARIABLES = ("$SHELL", "${SHELL}")', '_SHELL_VARIABLES = ("$SHELX", "${SHELL}")'),
-    "R41-162": ("gates/lib/bashpolicy.py", '_SHELL_VARIABLES = ("$SHELL", "${SHELL}")', '_SHELL_VARIABLES = ("$SHELL", "${SHELX}")'),
-    # K (R41-161, R41-162) tests.test_bashpolicy.R41NestedOperandTest (test_N11_shell_reading_stdin, test_D10_state_resets:
+    # K (R41-161; R41-162 is dropped under V2-65 cut 4, see the end of the file) tests.test_bashpolicy.R41NestedOperandTest (test_N11_shell_reading_stdin, test_D10_state_resets:
     #     "$SHELL", ${SHELL})
     # R41-163 removed (D11): the `operand = operand or (...)` line is now the option return of `_after_shell` (R6-18 to R6-25)
     # R41-164 removed (D11): same line, now R6-23
@@ -289,22 +274,134 @@ KILL = {
     "R41-55": ("tests.test_bashpolicy",), "R41-56": ("tests.test_bashpolicy",), "R41-57": ("tests.test_bashpolicy",),
     "R41-58": ("tests.test_bashpolicy",), "R41-59": ("tests.test_bashpolicy",), "R41-60": ("tests.test_bashpolicy",),
     "R41-61": ("tests.test_bashpolicy",), "R41-62": ("tests.test_bashpolicy",), "R41-63": ("tests.test_bashpolicy",),
-    "R41-64": ("tests.test_bashpolicy",), "R41-65": ("tests.test_bashpolicy",), "R41-66": ("tests.test_bashpolicy",),
-    "R41-67": ("tests.test_bashpolicy",), "R41-68": ("tests.test_bashpolicy",), "R41-69": ("tests.test_bashpolicy",),
-    "R41-70": ("tests.test_bashpolicy",), "R41-71": ("tests.test_bashpolicy",), "R41-72": ("tests.test_bashpolicy",),
-    "R41-73": ("tests.test_bashpolicy",), "R41-74": ("tests.test_bashpolicy",),
+    "R41-64": ("tests.test_bashpolicy",), "R41-65": ("tests.test_bashpolicy",),
     "R41-82": ("tests.test_bashpolicy",), "R41-83": ("tests.test_bashpolicy",), "R41-84": ("tests.test_bashpolicy",),
     "R41-85": ("tests.test_bashpolicy",), "R41-86": ("tests.test_bashpolicy",), "R41-87": ("tests.test_bashpolicy",),
     "R41-88": ("tests.test_bashpolicy",), "R41-89": ("tests.test_bashpolicy",), "R41-90": ("tests.test_bashpolicy",),
     "R41-91": ("tests.test_bashpolicy",), "R41-92": ("tests.test_bashpolicy",), "R41-93": ("tests.test_bashpolicy",),
-    "R41-94": ("tests.test_bashpolicy",), "R41-95": ("tests.test_bashpolicy",), "R41-96": ("tests.test_bashpolicy",),
-    "R41-97": ("tests.test_bashpolicy",), "R41-98": ("tests.test_bashpolicy",), "R41-99": ("tests.test_bashpolicy",),
+    "R41-94": ("tests.test_bashpolicy",),
     "R41-143": ("tests.test_bashpolicy",), "R41-144": ("tests.test_bashpolicy",),
     "R41-145": ("tests.test_bashpolicy",), "R41-146": ("tests.test_bashpolicy",), "R41-147": ("tests.test_bashpolicy",),
     "R41-148": ("tests.test_bashpolicy",), "R41-149": ("tests.test_bashpolicy",), "R41-150": ("tests.test_bashpolicy",),
     "R41-151": ("tests.test_bashpolicy",), "R41-152": ("tests.test_bashpolicy",), "R41-153": ("tests.test_bashpolicy",),
     "R41-154": ("tests.test_bashpolicy",), "R41-155": ("tests.test_bashpolicy",), "R41-156": ("tests.test_bashpolicy",),
     "R41-157": ("tests.test_bashpolicy",), "R41-158": ("tests.test_bashpolicy",), "R41-159": ("tests.test_bashpolicy",),
-    "R41-160": ("tests.test_bashpolicy",), "R41-161": ("tests.test_bashpolicy",), "R41-162": ("tests.test_bashpolicy",),
+    "R41-160": ("tests.test_bashpolicy",), "R41-161": ("tests.test_bashpolicy",),
     "R41-168": ("tests.test_bashpolicy",),
 }
+GUARD = (
+    "R41-1",
+    "R41-10",
+    "R41-11",
+    "R41-12",
+    "R41-13",
+    "R41-14",
+    "R41-143",
+    "R41-144",
+    "R41-145",
+    "R41-146",
+    "R41-147",
+    "R41-148",
+    "R41-149",
+    "R41-15",
+    "R41-150",
+    "R41-151",
+    "R41-152",
+    "R41-153",
+    "R41-154",
+    "R41-155",
+    "R41-156",
+    "R41-157",
+    "R41-158",
+    "R41-159",
+    "R41-16",
+    "R41-160",
+    "R41-161",
+    "R41-168",
+    "R41-17",
+    "R41-18",
+    "R41-19",
+    "R41-2",
+    "R41-20",
+    "R41-21",
+    "R41-22",
+    "R41-23",
+    "R41-24",
+    "R41-25",
+    "R41-26",
+    "R41-27",
+    "R41-28",
+    "R41-29",
+    "R41-3",
+    "R41-30",
+    "R41-31",
+    "R41-32",
+    "R41-33",
+    "R41-34",
+    "R41-35",
+    "R41-36",
+    "R41-37",
+    "R41-38",
+    "R41-39",
+    "R41-4",
+    "R41-40",
+    "R41-41",
+    "R41-42",
+    "R41-43",
+    "R41-44",
+    "R41-45",
+    "R41-46",
+    "R41-47",
+    "R41-48",
+    "R41-49",
+    "R41-5",
+    "R41-50",
+    "R41-51",
+    "R41-52",
+    "R41-53",
+    "R41-54",
+    "R41-55",
+    "R41-56",
+    "R41-57",
+    "R41-58",
+    "R41-59",
+    "R41-6",
+    "R41-60",
+    "R41-61",
+    "R41-62",
+    "R41-63",
+    "R41-64",
+    "R41-65",
+    "R41-7",
+    "R41-8",
+    "R41-82",
+    "R41-83",
+    "R41-84",
+    "R41-85",
+    "R41-86",
+    "R41-87",
+    "R41-88",
+    "R41-89",
+    "R41-9",
+    "R41-90",
+    "R41-91",
+    "R41-92",
+    "R41-93",
+    "R41-94",
+)
+# V2-65 trim (hk12-trim, owner cuts 1, 2, 4 and 5 and the planted-bug drops list): 113 ids before, 98 kept, 15 dropped, 98 on a guard condition (GUARD)
+# dropped R41-66: V2-65 cut 4 (operand enumerated by tests.test_bashpolicy.R6StdinShellTest.test_S2_every_shell_word_after_a_prefix (exhaustive: every _SHELLS name x 6 path forms x 16 option forms) and test_S2_generated_prefix_chains (seeded G7, 2400 draws, at least 100 per shell word); kept R41-65) at gates/lib/bashpolicy.py:252
+# dropped R41-67: V2-65 cut 4 (operand enumerated by tests.test_bashpolicy.R6StdinShellTest.test_S2_every_shell_word_after_a_prefix (exhaustive: every _SHELLS name x 6 path forms x 16 option forms) and test_S2_generated_prefix_chains (seeded G7, 2400 draws, at least 100 per shell word); kept R41-65) at gates/lib/bashpolicy.py:252
+# dropped R41-68: V2-65 cut 4 (operand enumerated by tests.test_bashpolicy.R6StdinShellTest.test_S2_every_shell_word_after_a_prefix (exhaustive: every _SHELLS name x 6 path forms x 16 option forms) and test_S2_generated_prefix_chains (seeded G7, 2400 draws, at least 100 per shell word); kept R41-65) at gates/lib/bashpolicy.py:252
+# dropped R41-69: V2-65 cut 4 (operand enumerated by tests.test_bashpolicy.R6StdinShellTest.test_S2_every_shell_word_after_a_prefix (exhaustive: every _SHELLS name x 6 path forms x 16 option forms) and test_S2_generated_prefix_chains (seeded G7, 2400 draws, at least 100 per shell word); kept R41-65) at gates/lib/bashpolicy.py:252
+# dropped R41-70: V2-65 cut 4 (operand enumerated by tests.test_bashpolicy.R6StdinShellTest.test_S2_every_shell_word_after_a_prefix (exhaustive: every _SHELLS name x 6 path forms x 16 option forms) and test_S2_generated_prefix_chains (seeded G7, 2400 draws, at least 100 per shell word); kept R41-65) at gates/lib/bashpolicy.py:252
+# dropped R41-71: V2-65 cut 4 (operand enumerated by tests.test_bashpolicy.R6StdinShellTest.test_S2_every_shell_word_after_a_prefix (exhaustive: every _SHELLS name x 6 path forms x 16 option forms) and test_S2_generated_prefix_chains (seeded G7, 2400 draws, at least 100 per shell word); kept R41-65) at gates/lib/bashpolicy.py:252
+# dropped R41-72: V2-65 cut 4 (operand enumerated by tests.test_bashpolicy.R6StdinShellTest.test_S2_every_shell_word_after_a_prefix (exhaustive: every _SHELLS name x 6 path forms x 16 option forms) and test_S2_generated_prefix_chains (seeded G7, 2400 draws, at least 100 per shell word); kept R41-65) at gates/lib/bashpolicy.py:252
+# dropped R41-73: V2-65 cut 4 (operand enumerated by tests.test_bashpolicy.R6StdinShellTest.test_S2_every_shell_word_after_a_prefix (exhaustive: every _SHELLS name x 6 path forms x 16 option forms) and test_S2_generated_prefix_chains (seeded G7, 2400 draws, at least 100 per shell word); kept R41-65) at gates/lib/bashpolicy.py:252
+# dropped R41-74: V2-65 cut 4 (operand enumerated by tests.test_bashpolicy.R6StdinShellTest.test_S2_every_shell_word_after_a_prefix (exhaustive: every _SHELLS name x 6 path forms x 16 option forms) and test_S2_generated_prefix_chains (seeded G7, 2400 draws, at least 100 per shell word); kept R41-65) at gates/lib/bashpolicy.py:252
+# dropped R41-95: V2-65 cut 4 (operand enumerated by tests.test_bashpolicy.R6StdinShellTest.test_S2_every_shell_word_after_a_prefix (exhaustive: every _SHELL_VALUE_OPTIONS member, R6_OPTIONS, x every shell word) and test_S2_generated_prefix_chains (seeded G7); kept R41-94) at gates/lib/bashpolicy.py:255
+# dropped R41-96: V2-65 cut 4 (operand enumerated by tests.test_bashpolicy.R6StdinShellTest.test_S2_every_shell_word_after_a_prefix (exhaustive: every _SHELL_VALUE_OPTIONS member, R6_OPTIONS, x every shell word) and test_S2_generated_prefix_chains (seeded G7); kept R41-94) at gates/lib/bashpolicy.py:255
+# dropped R41-97: V2-65 cut 4 (operand enumerated by tests.test_bashpolicy.R6StdinShellTest.test_S2_every_shell_word_after_a_prefix (exhaustive: every _SHELL_VALUE_OPTIONS member, R6_OPTIONS, x every shell word) and test_S2_generated_prefix_chains (seeded G7); kept R41-94) at gates/lib/bashpolicy.py:255
+# dropped R41-98: V2-65 cut 4 (operand enumerated by tests.test_bashpolicy.R6StdinShellTest.test_S2_every_shell_word_after_a_prefix (exhaustive: every _SHELL_VALUE_OPTIONS member, R6_OPTIONS, x every shell word) and test_S2_generated_prefix_chains (seeded G7); kept R41-94) at gates/lib/bashpolicy.py:255
+# dropped R41-99: V2-65 cut 4 (operand enumerated by tests.test_bashpolicy.R6StdinShellTest.test_S2_every_shell_word_after_a_prefix (exhaustive: every _SHELL_VALUE_OPTIONS member, R6_OPTIONS, x every shell word) and test_S2_generated_prefix_chains (seeded G7); kept R41-94) at gates/lib/bashpolicy.py:255
+# dropped R41-162: V2-65 cut 4 (operand enumerated by tests.test_bashpolicy.R6StdinShellTest.test_S2_every_shell_word_after_a_prefix (exhaustive: $SHELL and ${SHELL} x 16 option forms) and test_S2_generated_prefix_chains (seeded G7); kept R41-161) at gates/lib/bashpolicy.py:253
