@@ -250,14 +250,14 @@ class KillingTestsTest(Base):
     def test_real_runs_of_a_fixture_module_on_each_interpreter(self):  # row 13
         self.fx = self.new_root_plain()
         want = ("tests.test_fx.C.test_e", "tests.test_fx.C.test_f", "tests.test_fx.C.test_s")
-        shapes = set()
         for python in INTERPRETERS:
             with self.subTest(python):
                 out = self.run_fixture(python, "test_fx", FX_MODULE, "tests.test_fx")
                 self.assertEqual(cp.killing_tests(out), want)
-                shapes.add("(tests.test_fx.C.test_f)" in out)
-        if len(INTERPRETERS) > 1:  # the two header shapes really do come from the two interpreters
-            self.assertEqual(shapes, {False, True})
+                version = subprocess.run([python, "--version"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT).stdout.decode("ascii").split()[1]
+                new_shape = tuple(int(n) for n in version.split(".")[:2]) >= (3, 11)  # the header names the method twice from 3.11
+                self.assertEqual("FAIL: test_f (tests.test_fx.C.test_f)" in out, new_shape, version)
+                self.assertEqual("FAIL: test_f (tests.test_fx.C)" in out, not new_shape, version)
 
     def test_real_runs_with_a_set_up_class_error_or_an_import_error_are_unknown(self):  # row 14
         self.fx = self.new_root_plain()
@@ -756,7 +756,8 @@ class StaleReasonTest(Base):
     # tracked .py file of the repository a dependency (a literal prefix "pkg." only every .py under pkg/); the id is PROVEN
     # only when none of them changed.
     DYN_FILES = {"pk/__init__.py": "", "pk/sub/__init__.py": "", "pk/sub/m1.py": "from src import c\n", "pk/sub/m2.py": "m = 2\n",
-                 "pk/zzz.py": "z = 1\n"}
+                 "pk/zzz.py": "z = 1\n",
+                 "pk/sub/data.json": "{}\n", "pk/data.txt": "d\n"}
     DYN_ALL = [  # (name, source of the target)
         ("an aliased import_module", "from importlib import import_module as im\nim('src.b')\n"),
         ("a variable holding importlib.import_module", "import importlib\nf = importlib.import_module\nf('src.b')\n"),
@@ -797,6 +798,8 @@ class StaleReasonTest(Base):
         ("a level by keyword", "__import__('b', level=1)\n"),
         ("a level by position", "__import__('b', None, None, [], 1)\n"),
         ("a level that is no literal", "__import__('b', None, None, [], n)\n"),
+        ("a ** argument of __import__", "__import__('src.b', **kw)\n"),
+        ("a * argument of __import__", "__import__('src.b', *rest)\n"),
         # the real tree (the lines of gates/lib/schema.py:790 and tests/test_self_adoption.py:64)
         ("gates/lib/schema.py:790", "import importlib\n\n\ndef produced_kinds(producers):\n    for mod in producers.PRODUCER_MODULES:\n"
                                     "        try:\n            m = importlib.import_module(mod)\n        except Exception as e:\n"
@@ -825,6 +828,12 @@ class StaleReasonTest(Base):
         ("__import__ with a level 0", "__import__('src.b', None, None, [], 0)\n", "src/b.py"),
         ("__import__ with a fromlist of *", "__import__('src', fromlist=['*'])\n", None),
         ("__import__ with an empty fromlist", "__import__('src', fromlist=[])\n", None),
+        ("__import__ with three arguments", "__import__('src.b', None, None)\n", "src/b.py"),
+        ("__import__ with four arguments", "__import__('src.b', None, None, [])\n", "src/b.py"),
+        ("__import__ with fromlist=None", "__import__('src.b', fromlist=None)\n", "src/b.py"),
+        ("an aliased import of another module", "import json as j\n", None),
+        ("an aliased from-import of another module", "from os import path as p\n", None),
+        ("a relative import of a module named importlib", "from .importlib import util\n", None),
         ("import importlib alone", "import importlib\n", None),
         ("import importlib.util alone", "import importlib.util\n", None),
         ("from importlib import import_module alone", "from importlib import import_module\n", None),
@@ -882,7 +891,7 @@ class StaleReasonTest(Base):
     def test_only_files_that_are_not_python_changed_the_id_stays_proven_with_a_dynamic_import_in_the_closure(self):  # row 16, H1
         paths = self.dyn_repo()
         head = self.child({"docs/note.txt": "y\n", "data/x.yml": "k: 1\n", "README.md": "x\n", "docs/new.md": "n\n",
-                           "src/data.json": "{}\n", TABLE: table_text(M, dict(KILL, i2=("tests.test_a",))), PROOF: proof_text({}),
+                           "src/data.json": "{}\n", "pk/sub/data.json": "{\"k\": 1}\n", "pk/data.txt": "changed\n", TABLE: table_text(M, dict(KILL, i2=("tests.test_a",))), PROOF: proof_text({}),
                            PDIR + "/T8.py": proof_text({})})  # a table and the proof files are data: no .py file of the code
         for kind, table in (("all", self.DYN_ALL), ("dir", self.DYN_DIR), ("precise", self.DYN_PRECISE)):
             for i, row in enumerate(table):
@@ -899,6 +908,13 @@ class StaleReasonTest(Base):
         base = self.base
         self.assertEqual(self.stale(base, path="forms/w.py"), "dependency unknown: src/c.py cannot be parsed")
         self.assertEqual(self.stale(base, path="forms/d.py"), "dependency unknown: pk/sub/m1.py cannot be parsed")
+        self.build({"forms/w.py": "import importlib\nimportlib.import_module(x)\n", "junk/bad.py": "def (:\n"})  # not in the closure: not read
+        self.assertEqual(self.stale(self.base, path="forms/w.py"), "")
+
+    def test_a_dynamic_import_in_a_kill_module_makes_every_repository_python_file_a_dependency(self):  # row 18 (Ruling 1), H1
+        self.build({"tests/test_k.py": "import importlib\nimportlib.import_module(name)\n"})
+        head = self.child({"src/lonely.py": "# x\n"})
+        self.assertEqual(self.stale(head, modules=("tests.test_k",)), "src/lonely.py changed since the proof at " + self.base[:12])
 
     def test_the_real_tree_cases_as_the_review_found_them(self):  # row 18 (Ruling 1): the three dynamic imports of the repository
         # gates/lib/schema.py:790 and tests/test_self_adoption.py:64 are in DYN_ALL, tests/test_helpers_fixture.py:4270 in DYN_DIR
@@ -975,6 +991,22 @@ class StaleReasonTest(Base):
         self.put("b.txt", "1\n")
         self.assertEqual(self.stale(self.base), "the tree is not clean (2 entries, first: ?? a.txt)")
 
+    def test_git_that_cannot_be_run_is_stale(self):  # row 17
+        with mock.patch.object(cp.subprocess, "run", side_effect=OSError("no git")):
+            self.assertEqual(self.stale(self.base), "git failed (rev-parse, exit -1)")
+
+    def test_the_refusals_of_stale_reason_say_what_is_wrong(self):  # row 24
+        bad = [(1, "zz", "head must be 40 or 64 lowercase hex digits, got zz"), (2, "../x.py", "path must be a relative repository path, got ../x.py"),
+               (3, ("tests.helpers",), "modules must be tests.test<x> names, got ('tests.helpers',)"),
+               (4, (self.base, FP), "proof must be None or an exact (sha, fingerprint, tests) tuple"),
+               (4, (1, FP, ()), "proof must be None or an exact (sha, fingerprint, tests) tuple"),
+               (4, (self.base, "x", ()), "proof must hold a sha, a fingerprint and tests of the grammar")]
+        for i, value, message in bad:
+            args = [self.root, self.base, "src/a.py", ("tests.test_a",), (self.base, FP, ()), FP]
+            args[i] = value
+            with self.subTest(message):
+                self.assertRaisesRegex(cp._Refused, "^%s$" % re.escape(message), cp.stale_reason, *args)
+
     def test_head_and_status_that_git_cannot_answer_are_stale(self):  # row 17, L2
         real = cp._git
 
@@ -982,7 +1014,9 @@ class StaleReasonTest(Base):
             def run(root, *args):
                 return (7, b"") if args[:len(what)] == what else real(root, *args)
             return run
-        for what, text in ((("rev-parse", "HEAD"), "git failed (rev-parse HEAD, exit 7)"), (("status",), "git status failed")):
+        for what, text in ((("rev-parse", "HEAD"), "git failed (rev-parse HEAD, exit 7)"), (("status",), "git status failed"),
+                           (("merge-base",), "git failed (merge-base, exit 7)"), (("--literal-pathspecs",), "git failed (diff, exit 7)"),
+                           (("ls-files",), "dependency unknown: git ls-files failed")):
             with self.subTest(what), mock.patch.object(cp, "_git", fail(*what)):
                 self.assertEqual(self.stale(self.base), text)
 
