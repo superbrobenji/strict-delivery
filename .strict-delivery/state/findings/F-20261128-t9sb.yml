@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261128-t9sb
+status: open
+source: PR-5c4 CI run 46196456749, job mutants-summary 141145446817 (head 5482ec9)
+severity: LOW
+class: "mutant ids of 5c.4.py that survive on a CI cell: 5c.4-same-real (samefile replaced by realpath equality, drift.py:193) SURVIVED on Linux CI (3.9 and 3.13: Ran 230 tests OK), KILLED locally on macOS APFS; its killing tests (case and NFC/NFD respellings) skip on a case-sensitive filesystem; needs a test that kills it on Linux or a recorded platform equivalence (the other 88 ids KILLED on CI)"
+siblings: []
+cites:
+  - file: gates/lib/drift.py
+    lines: "193"
+    sha: 5482ec9164da2e52b50b735edecf4539f9d02941
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 5c.4-F
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: bce4a3b46436572fd70643fba591a2c7a711ead3
+    by: stream-records
+review_round: 3
+caused_by_change: true
+dimension: mutants killed only on some platforms

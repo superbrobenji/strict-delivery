@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261205-38dz
+status: open
+source: CImut T1 review 2 (CImut-T1-review2.md) F1
+severity: MEDIUM
+class: "dynamic import forms not followed (false PROVEN): __import__ with fromlist '*' and the static from pkg import * (package __all__ submodules): tests/ci_proofs.py _dynamic_call, _imports; tests/test_ci_proofs.py:829 pins the false PROVEN"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: CImut-T1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: dc110e5fae7bc2af1081d9cb3796900b05881e4e
+    by: stream-ci-CImut-controller
+review_round: 2
+caused_by_change: false
+dimension: import-forms
