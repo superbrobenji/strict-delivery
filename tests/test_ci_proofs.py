@@ -905,6 +905,32 @@ class StaleReasonTest(Base):
         for needle in ("gates/lib/schema.py:790", "tests/test_self_adoption.py:64", "tests/test_helpers_fixture.py:4270"):
             self.assertIn(needle, names)
 
+    def test_a_file_deleted_anywhere_or_under_a_dynamic_prefix_makes_the_id_stale(self):  # row 15, 18 (Ruling 1): a deleted file is no tracked file
+        paths = self.dyn_repo()
+        head = self.child({}, delete=["src/lonely.py"])
+        for i in range(len(self.DYN_ALL)):
+            self.assertEqual(self.stale(head, path=paths[("all", i)]), "src/lonely.py changed since the proof at " + self.base[:12])
+        head = self.child({}, delete=["pk/sub/m2.py"])
+        for i, row in enumerate(self.DYN_DIR):
+            with self.subTest(row[0]):
+                want = "pk/sub/m2.py changed since the proof at " + self.base[:12] if row[2].startswith("pk/") else ""
+                self.assertEqual(self.stale(head, path=paths[("dir", i)]), want)
+
+    def test_a_production_file_that_only_a_kill_module_imports_is_no_dependency(self):  # row 15: the KILL closure follows tests/ only
+        self.build({"tests/test_k.py": "import src.lonely\n"})
+        head = self.child({"src/lonely.py": "# x\n"})
+        self.assertEqual(self.stale(head, modules=("tests.test_k",)), "")
+        self.assertEqual(self.stale(head, path="src/lonely.py", modules=("tests.test_k",)), "src/lonely.py changed since the proof at " + self.base[:12])
+
+    def test_a_name_that_is_a_pathspec_magic_is_taken_literally(self):  # row 18: git sees every dependency name as a plain path
+        self.build({"src/a.py": "import src.b\nimport importlib\nimportlib.import_module(':(exclude)src/b')\n"})
+        head = self.child({"src/b.py": "# x\n"})
+        self.assertEqual(self.stale(head), "src/b.py changed since the proof at " + self.base[:12])
+
+    def test_a_module_of_three_mebibytes_is_read(self):  # row 17: the module size limit is 8 MiB
+        self.build({"src/c.py": "X = 1\n" + "#" * (3 << 20)})
+        self.assertEqual(self.stale(self.base, sha=self.base), "")
+
     # -- F-20261205-p592 (M1): the package __init__.py files between the root and a module are dependencies of their own
     def test_a_package_init_between_the_root_and_a_module_is_a_dependency_of_its_own(self):  # row 15, M1
         self.build({"ia/__init__.py": "", "ia/sub/__init__.py": "", "ia/sub/t.py": "x = 1\n",
