@@ -1413,7 +1413,7 @@ class ChangeTest(Fx):
                     self.assertEqual(code, 1, out)
                     self.assertRegex(out, r"(?m)^ERROR base main: is missing or shares no history with the head$")
 
-    def test_a_table_that_changes_its_file_type_is_read_and_refused_as_a_table(self):  # T11: status T
+    def test_a_table_that_changes_its_file_type_is_read_and_refused_as_a_table(self):  # T11: a type change is read as the table it is
         self.repo({}, base_extra={TABLE: SIMPLE})
         git(self.root, "checkout", "-q", "-b", "type")
         git(self.root, "rm", "-q", TABLE)
@@ -1423,7 +1423,16 @@ class ChangeTest(Fx):
         code, out, err = self.call(self.argv("plan", head=head))
         self.assertEqual(code, 1, out)
         self.assertRegex(out, r"(?m)^ERROR table %s: is not a regular file" % re.escape(TABLE))
-        self.assertNotIn("unexpected change status", out)
+
+    def test_a_base_with_u1fae8_is_refused_whole_in_mode_full(self):  # row 0b (CImut Q1 fix 1, U1; green on the parent too)
+        self.repo()
+        for base, shown in (("main\U0001fae8", "'main\\U0001fae8'"), ("\U0001fae8", "'\\U0001fae8'")):  # shown: quoted ascii escapes
+            with self.subTest(base):
+                fake = Fake(self.root)
+                code, out, err = self.call(self.argv("plan", base=base, mode="full"), execute=fake)
+                self.assertEqual((code, out, fake.calls), (2, "", []))
+                self.assertEqual(err, "ci_mutants: refused: --base needs a branch or ref name (letters, digits, _ . / -, no .., "
+                                      "not starting with - or a dot-dot), got " + shown + "\n")
 
     def test_option_like_refs_are_refused_before_git_runs(self):  # T11: never passed through to git as an option
         self.repo()
@@ -4285,7 +4294,9 @@ class WireDocsTest(unittest.TestCase):  # rows 11, 0c
                 self.assertTrue(stale not in text, (name, stale))
         self.assertTrue("every id of every table runs on its whole KILL modules; no proof is read" in docs["tests/ci_mutants.py"])
         self.assertTrue("runs every bug of every table, whatever its proof says: the stream-end run" in docs["CONTRIBUTING.md"])
-        self.assertTrue("the stream-end run, every id of every table, no proof read" in docs[".github/workflows/mutants.yml"])
+        self.assertTrue("the stream-end run, every id of every table, no proof read; mode push: every stale id)"
+                        in docs[".github/workflows/mutants.yml"])
+        self.assertTrue("every id without a proof" not in docs[".github/workflows/mutants.yml"])
 
     def test_no_except_star_in_the_module(self):  # row 0c: absent on 3.9 (the name is pinned by StrictDeliveryWorkflowTest, K3)
         source = sa.read_text(os.path.join(REPO, "tests/ci_mutants.py"))

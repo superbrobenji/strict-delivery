@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261205-6uqd
+status: open
+source: CImut Q1 review (CImut-Q1-review.md) U2
+severity: LOW
+class: "mode statements in docs: .github/workflows/mutants.yml:49 says push runs every id without a proof; the code runs every STALE id"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: CImut-Q1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 5c2a5e978fb859b2e4b58379059f007877cee8a2
+    by: stream-ci-CImut-controller
+review_round: 1
+caused_by_change: false
+dimension: docs
