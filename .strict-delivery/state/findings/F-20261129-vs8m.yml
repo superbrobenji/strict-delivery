@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261129-vs8m
-status: in-progress
+status: fixed-unpinned
 source: L2.1a review 2 (residual/L2.1a-review-2.md) R2-2
 severity: LOW
 class: "dead imports in the task's test modules: tests/test_fixture_git_isolation.py:23 from tests import helpers (sibling of F-20261128-pg6k)"
@@ -24,6 +24,9 @@ history:
   - status: in-progress
     sha: c6025f94cddf4565b03ce9510b8939ed5e58e16e
     by: implementer-L2.1a-r2
+  - status: fixed-unpinned
+    sha: 10c30ac36825622e7677e1414ccba2ec6f5db6d8
+    by: implementer-L2.1a-r2b
 review_round: 2
 caused_by_change: false
 dimension: dead imports in the task's test modules

@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261128-ki2r
-status: open
+status: fixed-unpinned
 source: L2.1a review 1 (residual/L2.1a-review-1.md) F13
 severity: LOW
 class: "exact-type refusal pins of check: the list-of-str refusal line pinned only as a fragment (tests/test_gate_pr_body.py:386)"
@@ -18,6 +18,15 @@ history:
   - status: open
     sha: 543eaae0f404f4c892b136ad76479f2e81e5d3a1
     by: residual-controller-9
+  - status: planned
+    sha: 10c30ac36825622e7677e1414ccba2ec6f5db6d8
+    by: implementer-L2.1a-r2b
+  - status: in-progress
+    sha: 10c30ac36825622e7677e1414ccba2ec6f5db6d8
+    by: implementer-L2.1a-r2b
+  - status: fixed-unpinned
+    sha: 10c30ac36825622e7677e1414ccba2ec6f5db6d8
+    by: implementer-L2.1a-r2b
 review_round: 1
 caused_by_change: true
 dimension: X4 exact refusal line

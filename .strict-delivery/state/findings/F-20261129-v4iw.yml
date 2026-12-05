@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261129-v4iw
-status: in-progress
+status: fixed-unpinned
 source: L2.1a review 2 (residual/L2.1a-review-2.md) R2-1
 severity: MEDIUM
 class: "setUpModule forms source_sets_up_fixture (tests/test_fixture_git_isolation.py:105-135) accepts that cannot set the fixture: return before the assignment, override, del or pop after it, a patch started then stopped, a redefined setUpModule, a duplicate dict key, a shadowed name"
@@ -24,6 +24,9 @@ history:
   - status: in-progress
     sha: c6025f94cddf4565b03ce9510b8939ed5e58e16e
     by: implementer-L2.1a-r2
+  - status: fixed-unpinned
+    sha: 10c30ac36825622e7677e1414ccba2ec6f5db6d8
+    by: implementer-L2.1a-r2b
 review_round: 2
 caused_by_change: false
 dimension: B6 acceptance form of a setUpModule
