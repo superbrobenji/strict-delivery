@@ -30,8 +30,11 @@ other than a call with a literal module name that the closure follows (an alias,
 ``getattr`` holding it, a name that is no literal, a relative or keyword name, a ``fromlist`` or level that is no literal, a
 string equal to one of the three names, ``importlib.util`` and the rest of the module) makes every tracked ``.py`` file of
 the repository a dependency; a name that is no literal but starts with a literal ``pkg.`` (``"tests." + x``, an f-string,
-``"pkg.%s" % x``) makes every tracked ``.py`` file under ``pkg/`` a dependency instead (each followed as a module). The ids
-are then PROVEN only when none of those files changed: a change to a file that is no ``.py`` file does not make them STALE.
+``"pkg.%s" % x``) makes every tracked ``.py`` file under ``pkg/`` a dependency instead (each followed as a module). A star
+form loads the submodules a package's ``__all__`` names, so ``from pkg import *`` (absolute or relative: ``from . import *``,
+``from .sub import *``) and ``__import__("pkg", fromlist=[..., "*"])`` (any literal list or tuple holding ``"*"``) make every
+tracked ``.py`` file under the directory of that package a dependency (the set of a literal ``pkg.`` prefix; a name that is no
+ASCII identifier path makes every file one). The ids are then PROVEN only when none of those files changed: a change to a file that is no ``.py`` file does not make them STALE.
 A table or a proof file under ``.strict-delivery`` is data, not code: it is no ``.py`` file of that set. A module that cannot
 be read or parsed (also under such a prefix) makes the id STALE (dependency unknown).
 
@@ -77,6 +80,7 @@ FP = re.compile(r"[0-9a-f]{16}")
 ID_RULE = "[A-Za-z0-9][A-Za-z0-9._-]{0,63}"
 ID = re.compile(ID_RULE)
 PACKAGE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*\.")
+PART = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 TABLE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\.py")
 MODULE = re.compile(r"tests\.test[A-Za-z0-9_]*")
 TEST_ID = re.compile(r"(tests\.test[A-Za-z0-9_]*)\.([A-Za-z_][A-Za-z0-9_]*)\.([A-Za-z_][A-Za-z0-9_]*)")
@@ -140,7 +144,8 @@ def fingerprint(path, old, new, modules):
 
 
 def _between(stage):
-    """The seam of the tests: called with ``log`` before the log is opened and ``write`` before a proof file is written."""
+    """The seam of the tests: called with ``log`` before the log is opened, ``write`` before a proof file is written and
+    ``rename`` after its temporary file is written, before it is renamed over the target."""
 
 
 # ---- killing tests ------------------------------------------------------------------------------------------------------
@@ -471,6 +476,12 @@ def _spread(name):
     return text.replace(".", "/") if text is not None and PACKAGE.fullmatch(text) else ""
 
 
+def _directory(parts):
+    """The path prefix ``a/b/`` of every file under the package ``a.b`` (the module name split at its dots), "" (every file)
+    when a part is no ASCII identifier (the directory cannot be read from it) or there is none."""
+    return "/".join(parts) + "/" if parts and all(PART.fullmatch(p) for p in parts) else ""
+
+
 def _literal_list(node):
     """The list of str of a literal list or tuple of str, else None."""
     if isinstance(node, (ast.List, ast.Tuple)) and all(isinstance(e, ast.Constant) and type(e.value) is str for e in node.elts):
@@ -499,6 +510,8 @@ def _dynamic_call(node, names, wide):
         wide.add("")
         return
     names.extend("%s.%s" % (arg.value, item) for item in items if item not in ("", "*"))
+    if "*" in items:  # the submodules named by the package's __all__: every file under its directory
+        wide.add(_directory(arg.value.split(".")))
 
 
 def _imports(tree, rel):
@@ -524,6 +537,8 @@ def _imports(tree, rel):
                 continue
             base = (package[:len(package) - up] if node.level else []) + (node.module.split(".") if node.module else [])
             names.extend([".".join(base)] + [".".join(base + [a.name]) for a in node.names if a.name != "*"])
+            if any(a.name == "*" for a in node.names):  # from pkg import *: the submodules named by pkg.__all__
+                wide.add(_directory(base))
         elif isinstance(node, ast.Call) and (getattr(node.func, "attr", None) or getattr(node.func, "id", None)) in DYNAMIC[:2]:
             handled.add(id(node.func))
             if isinstance(getattr(node.func, "value", None), ast.Name):
@@ -627,7 +642,7 @@ def stale_reason(root, head, path, modules, proof, current_fingerprint):
     problem = _tree_problem(root)
     if problem:
         return problem
-    pathspec = [] if "" in wide else ["--"] + sorted(deps) + list(FIXED_DEPS) + sorted(wide)
+    pathspec = ["--"] + ([] if "" in wide else sorted(deps) + list(FIXED_DEPS) + sorted(wide))  # "--": a file may be named like a revision
     code, out = _git(root, "--literal-pathspecs", "diff", "--name-only", "--no-renames", "--no-ext-diff", "-z", sha, head, *pathspec)
     if code != 0:
         return "git failed (diff, exit %d)" % code

@@ -838,7 +838,6 @@ class StaleReasonTest(Base):
         ("__import__ with a positional fromlist", "__import__('src', None, None, ['b'])\n", "src/b.py"),
         ("__import__ with a tuple fromlist", "__import__('src', fromlist=('b',))\n", "src/b.py"),
         ("__import__ with a level 0", "__import__('src.b', None, None, [], 0)\n", "src/b.py"),
-        ("__import__ with a fromlist of *", "__import__('src', fromlist=['*'])\n", None),
         ("__import__ with an empty fromlist", "__import__('src', fromlist=[])\n", None),
         ("__import__ with three arguments", "__import__('src.b', None, None)\n", "src/b.py"),
         ("__import__ with four arguments", "__import__('src.b', None, None, [])\n", "src/b.py"),
@@ -933,6 +932,100 @@ class StaleReasonTest(Base):
         names = [n for n, _ in self.DYN_ALL] + [r[0] for r in self.DYN_DIR]
         for needle in ("gates/lib/schema.py:790", "tests/test_self_adoption.py:64", "tests/test_helpers_fixture.py:4270"):
             self.assertIn(needle, names)
+
+    # -- F-20261205-38dz: the star forms load the submodules named by the package's __all__; each adds every tracked .py file
+    # under the package's directory to the dependencies (the same set as a literal "pkg." prefix), followed as modules.
+    STAR_FILES = {"sp/__init__.py": "__all__ = ['b']\n", "sp/b.py": "from src import c\n", "sp/sub/__init__.py": "",
+                  "sp/sub/c.py": "c = 1\n", "other/x.py": "x = 1\n", "spx/y.py": "y = 1\n",
+                  "sr/__init__.py": "", "sr/b.py": "from src import c\n", "sr/sub/__init__.py": ""}  # sr: where "from .. import *" lives
+    STAR = [  # (name, path of the target, its source, a file under the package directory, a file that is not under it or None)
+        ("fromlist ['*']", "forms/star0.py", "__import__('sp', fromlist=['*'])\n", "sp/b.py", "other/x.py"),
+        ("fromlist ('*',)", "forms/star1.py", "__import__('sp', fromlist=('*',))\n", "sp/b.py", "other/x.py"),
+        ("a fromlist mixing a name and '*'", "forms/star2.py", "__import__('sp', fromlist=['b', '*'])\n", "sp/sub/c.py", "other/x.py"),
+        ("a positional fromlist of '*'", "forms/star3.py", "__import__('sp', None, None, ['*'])\n", "sp/b.py", "other/x.py"),
+        ("a subpackage with fromlist ['*']", "forms/star4.py", "__import__('sp.sub', fromlist=['*'])\n", "sp/sub/c.py", "sp/b.py"),
+        ("from sp import *", "forms/star5.py", "from sp import *\n", "sp/b.py", "other/x.py"),
+        ("from sp.sub import *", "forms/star6.py", "from sp.sub import *\n", "sp/sub/c.py", "sp/b.py"),
+        ("from . import *", "sp/rel1.py", "from . import *\n", "sp/b.py", "other/x.py"),
+        ("from .sub import *", "sp/rel2.py", "from .sub import *\n", "sp/sub/c.py", "sp/b.py"),
+        ("from . import * in the subpackage", "sp/sub/rel3.py", "from . import *\n", "sp/sub/c.py", "sp/b.py"),
+        ("from .. import *", "sr/sub/rel4.py", "from .. import *\n", "sr/b.py", "other/x.py"),
+        ("from . import * at the root", "rootstar.py", "from . import *\n", "src/lonely.py", None),  # every .py file is under the root
+    ]
+
+    def star_repo(self):
+        files = dict(self.STAR_FILES)
+        files.update({row[1]: row[2] for row in self.STAR})
+        self.build(files)
+
+    def test_a_star_form_makes_every_python_file_under_the_package_a_dependency(self):  # rows 15, 18 (F-20261205-38dz)
+        self.star_repo()
+        for name, path, source, inside, outside in self.STAR:
+            with self.subTest(name):
+                head = self.child({inside: "# changed\n"})
+                self.assertEqual(self.stale(head, path=path), "%s changed since the proof at %s" % (inside, self.base[:12]))
+
+    def test_a_star_form_stays_proven_when_nothing_under_the_package_changed(self):  # row 16 (F-20261205-38dz)
+        self.star_repo()
+        for name, path, source, inside, outside in self.STAR:
+            with self.subTest(name):
+                git(self.root, "checkout", "-q", self.base)
+                self.assertEqual(self.stale(self.base, path=path), "")
+                if outside is None:
+                    continue
+                head = self.child({"src/lonely.py": "# x\n", "docs/note.txt": "y\n", "sp/data.json": "{}\n", "spx/y.py": "# x\n",
+                                     outside: "# other\n"})  # spx/ shares the characters of sp/, not its directory
+                self.assertEqual(self.stale(head, path=path), "")
+
+    def test_a_module_under_the_star_package_is_followed_like_any_dependency(self):  # row 18 (F-20261205-38dz)
+        self.star_repo()  # sp/b.py imports src.c
+        for name, path, source, inside, outside in self.STAR:
+            if not inside.endswith("/b.py"):
+                continue
+            with self.subTest(name):
+                head = self.child({"src/c.py": "X = 2\n"})
+                self.assertEqual(self.stale(head, path=path), "src/c.py changed since the proof at " + self.base[:12])
+
+    def test_a_star_form_in_a_kill_module_counts_too(self):  # row 18 (F-20261205-38dz)
+        self.build(dict(self.STAR_FILES, **{"tests/test_k.py": "from sp import *\n"}))
+        head = self.child({"sp/sub/c.py": "# changed\n"})
+        self.assertEqual(self.stale(head, modules=("tests.test_k",)), "sp/sub/c.py changed since the proof at " + self.base[:12])
+        self.assertEqual(self.stale(self.child({"src/lonely.py": "# x\n"}), modules=("tests.test_k",)), "")
+
+    def test_a_star_form_with_very_long_or_unassigned_unicode_names_gives_the_verdict_of_its_class(self):  # rows 0a, 0b (F-20261205-38dz)
+        long_name = "a" * 4300
+        for name, source in (("a package name of 4300 characters", "__import__(%r, fromlist=['*'])\n" % long_name),
+                             ("a package name of 4301 characters", "__import__(%r, fromlist=['*'])\n" % (long_name + "a")),
+                             ("a from-import of a 4301 character name", "from %s import *\n" % (long_name + "a"))):
+            with self.subTest(name):
+                self.build(dict(self.STAR_FILES, **{"forms/long.py": source}))  # no tracked file under that package
+                self.assertEqual(self.stale(self.base, path="forms/long.py"), "")
+                self.assertEqual(self.stale(self.child({"sp/b.py": "# x\n"}), path="forms/long.py"), "")
+        with self.subTest("U+1FAE8 in the package name"):  # not an identifier: the prefix cannot be read, so every .py file counts
+            self.build(dict(self.STAR_FILES, **{"forms/u.py": "__import__('sp.%s', fromlist=['*'])\n" % U}))
+            self.assertEqual(self.stale(self.child({"src/lonely.py": "# x\n"}), path="forms/u.py"),
+                             "src/lonely.py changed since the proof at " + self.base[:12])
+        with self.subTest("U+1FAE8 in the fromlist"):  # the package stays readable: its files, no others
+            self.build(dict(self.STAR_FILES, **{"forms/u.py": "__import__('sp', fromlist=['*', '%s'])\n" % U}))
+            self.assertEqual(self.stale(self.child({"sp/sub/c.py": "# x\n"}), path="forms/u.py"),
+                             "sp/sub/c.py changed since the proof at " + self.base[:12])
+            self.assertEqual(self.stale(self.child({"src/lonely.py": "# x\n"}), path="forms/u.py"), "")
+
+    # -- F-20261205-6ah7: the diff has no ambiguity between a revision and a file
+    def test_a_tracked_file_named_like_the_proof_sha_gives_the_clean_tree_verdict(self):  # row 17 (F-20261205-6ah7)
+        self.build({"forms/w.py": "from importlib import import_module as im\nim('src.b')\n"})  # a wide-all closure
+        head = self.child({self.base: "named like the proof sha\n"})  # a commit's own id cannot be the name of a file in it
+        self.assertEqual(self.stale(head, path="forms/w.py"), "")  # nothing changed that is code
+        head = self.child({self.base: "named like the proof sha\n", "src/lonely.py": "# x\n"})
+        self.assertEqual(self.stale(head, path="forms/w.py"), "src/lonely.py changed since the proof at " + self.base[:12])
+        self.build({"forms/n.py": "import src.b\n"})  # the narrow closure: the same
+        head = self.child({self.base: "named like the proof sha\n"})
+        self.assertEqual(self.stale(head, path="forms/n.py"), "")
+
+    def test_a_file_named_like_a_revision_stays_a_pathspec(self):  # row 17 (F-20261205-6ah7)
+        self.build({"forms/w.py": "from importlib import import_module as im\nim('src.b')\n"})
+        head = self.child({"HEAD": "a file named HEAD\n", "src/b.py": "# changed\n"})
+        self.assertEqual(self.stale(head, path="forms/w.py"), "src/b.py changed since the proof at " + self.base[:12])
 
     def test_a_file_deleted_anywhere_or_under_a_dynamic_prefix_makes_the_id_stale(self):  # row 15, 18 (Ruling 1): a deleted file is no tracked file
         paths = self.dyn_repo()
@@ -1898,6 +1991,113 @@ class PathMatrixTest(Base):
                         self.assertIn(needle, out)
                     elif name != "strict directory":
                         self.assertIn(self.NEEDLE[(kind, state)], out)
+
+    # -- the writer (record), F-20261205-g5f2: the temporary file role x state x {check, swap at the rename stage}, and the
+    # three roles above swapped at the rename stage (the temporary file is then written; the parent directories are swapped
+    # under it). The product is the full one; the expected verdict of every member is written here by hand, from the rules:
+    # an existing or leftover entry at the temporary file's name is refused ("File exists", O_EXCL, nothing followed); what is
+    # swapped in under the temporary file's name is renamed (never followed), so the target then is what was swapped in; a
+    # directory cannot replace a file and a file cannot replace a directory ("cannot be replaced"); a parent directory that is
+    # swapped away is not looked up again (the write goes to the directory that was open), so the new path stays as it is.
+    TEMP_ROLE = ("temporary file", ".strict-delivery/mutant-proofs/.T9.py.%d.tmp" % os.getpid(), "file")
+    RENAME_MOMENTS = ("check", "rename")
+    EXISTS = "cannot create its temporary file (File exists)"
+    GONE = "cannot be replaced (No such file or directory)"
+    ISDIR = "cannot be replaced (Is a directory)"
+    NOTDIR = "cannot be replaced (Not a directory)"
+    RENAME_EXPECT = {
+        # (role, state, moment): "written" (the proof file holds the record), "refused: <reason>", "elsewhere" (exit 0, the proof
+        # file is not at its path: it was written into the directory that was swapped away), "swapped <kind>" (exit 0, the
+        # target is what was swapped in, a kind of entry the reader refuses)
+        ("temporary file", "absent", "check"): "written",
+        ("temporary file", "regular", "check"): "refused: " + EXISTS,
+        ("temporary file", "directory", "check"): "refused: " + EXISTS,
+        ("temporary file", "symlink_in", "check"): "refused: " + EXISTS,
+        ("temporary file", "symlink_out", "check"): "refused: " + EXISTS,
+        ("temporary file", "fifo", "check"): "refused: " + EXISTS,
+        ("temporary file", "absent", "rename"): "refused: " + GONE,
+        ("temporary file", "regular", "rename"): "swapped regular",
+        ("temporary file", "directory", "rename"): "swapped directory",
+        ("temporary file", "symlink_in", "rename"): "swapped symlink",
+        ("temporary file", "symlink_out", "rename"): "swapped symlink",
+        ("temporary file", "fifo", "rename"): "swapped fifo",
+        ("proof file", "absent", "rename"): "written",
+        ("proof file", "regular", "rename"): "written",
+        ("proof file", "directory", "rename"): "refused: " + ISDIR,
+        ("proof file", "symlink_in", "rename"): "written",
+        ("proof file", "symlink_out", "rename"): "written",
+        ("proof file", "fifo", "rename"): "written",
+        ("proof directory", "absent", "rename"): "elsewhere",
+        ("proof directory", "regular", "rename"): "elsewhere",
+        ("proof directory", "directory", "rename"): "elsewhere",
+        ("proof directory", "symlink_in", "rename"): "elsewhere",
+        ("proof directory", "symlink_out", "rename"): "elsewhere",
+        ("proof directory", "fifo", "rename"): "elsewhere",
+        ("strict directory", "absent", "rename"): "elsewhere",
+        ("strict directory", "regular", "rename"): "elsewhere",
+        ("strict directory", "directory", "rename"): "elsewhere",
+        ("strict directory", "symlink_in", "rename"): "elsewhere",
+        ("strict directory", "symlink_out", "rename"): "elsewhere",
+        ("strict directory", "fifo", "rename"): "elsewhere",
+    }
+
+    def rename_unbuildable(self, role, state, moment):
+        if state == "non_utf8_name":
+            return "the name of this path is fixed by the grammar: it cannot be non-UTF-8"
+        if role != "temporary file" and moment == "check":
+            return "covered by test_record_write_matrix (the moments check and swap)"
+        return ""
+
+    def rename_outcome(self, code, out):
+        target = os.path.join(self.root, PROOF)
+        if code == 1:
+            lines = [ln for ln in out.splitlines() if ln.startswith("ERROR ")]
+            self.assertEqual(len(lines), 1, out)
+            prefix = "ERROR proof %s: " % PROOF
+            self.assertTrue(lines[0].startswith(prefix), lines)
+            return "refused: " + lines[0][len(prefix):]
+        self.assertEqual(code, 0, out)
+        if not os.path.lexists(target):
+            return "elsewhere"
+        mode = os.lstat(target).st_mode
+        if stat.S_ISREG(mode) and os.lstat(target).st_nlink == 1 and cp.load_proofs(self.root, TABLE, KILL)[1] == []:
+            return "written"
+        return "swapped " + ("symlink" if stat.S_ISLNK(mode) else "directory" if stat.S_ISDIR(mode) else
+                             "fifo" if stat.S_ISFIFO(mode) else "regular")
+
+    def test_record_temporary_file_and_rename_stage_matrix(self):  # row 23 (F-20261205-g5f2)
+        roles = [self.TEMP_ROLE[0]] + [r[0] for r in self.ROLES]
+        members, filtered = matrix(roles, self.RENAME_MOMENTS, self.rename_unbuildable)
+        self.assertEqual((len(members), len(filtered)), (len(self.RENAME_EXPECT), 56 - len(self.RENAME_EXPECT)))
+        self.assertEqual(sorted(members), sorted(self.RENAME_EXPECT))
+        for cell in members:
+            name, state, moment = cell
+            _, rel, kind = self.TEMP_ROLE if name == self.TEMP_ROLE[0] else self.role(name)
+            with self.subTest(cell):
+                self.fresh()
+                path = os.path.join(self.root, rel)
+                swap = []
+                if moment == "rename":
+                    swap.append(lambda: self.place(path, state, kind, b"garbage = 1\n"))
+                elif state != "absent":
+                    self.place(path, state, kind, b"garbage = 1\n")
+                self.head = commit_all(self.root, "state")
+                log = os.path.join(self.case, "inside", "ci.log")
+                with open(log, "w", encoding="utf-8") as fh:
+                    fh.write(LOG_TEXT % (self.head, FP1))
+
+                def between(stage):
+                    if stage == "rename" and swap:
+                        swap.pop()()
+                with mock.patch.object(cp, "_between", between):
+                    code, out, err = within(lambda: self.main(["record", "--head", self.head, "--log", log]))
+                self.assertEqual(err, "")
+                if moment == "rename":
+                    self.assertEqual(swap, [], "the seam was not reached")
+                self.assert_nothing_followed(cell)
+                self.assertEqual(self.rename_outcome(code, out), self.RENAME_EXPECT[cell], (out, err))
+                if moment == "rename" and name in ("proof directory", "strict directory") and state == "absent":
+                    self.assertFalse(os.path.lexists(os.path.join(self.root, PDIR if name != "strict directory" else ".strict-delivery")))
 
     # -- the log: role x state x moment
     LOG_ROLES = ("log file", "log parent")
