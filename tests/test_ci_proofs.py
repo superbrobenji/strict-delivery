@@ -485,8 +485,8 @@ class LoadProofsTest(Base):
     def test_an_id_not_in_the_table_is_a_stale_proof(self):  # row 10
         proofs, errors = self.load(proof_text({"i1": GOOD["i1"], "gone": GOOD["i1"], 5: GOOD["i1"]}))
         self.assertEqual(proofs, {"i1": GOOD["i1"]})
-        self.assertEqual(sorted(e.split(": ")[0] for e in errors), ["ERROR proof %s id 5" % PROOF, "ERROR proof %s id gone" % PROOF])
-        self.assertTrue(all("not in the table" in e for e in errors), errors)
+        tail = ": not in the table (a stale proof: delete its line from %s, or the whole file)" % PROOF
+        self.assertEqual(sorted(errors), ["ERROR proof %s id 5%s" % (PROOF, tail), "ERROR proof %s id gone%s" % (PROOF, tail)])
         self.assertEqual(self.load(proof_text({"i1": GOOD["i1"]}), kill={"i1": ("tests.test_a",), "gone": ("tests.test_a",)}),
                          ({"i1": GOOD["i1"]}, []))
 
@@ -909,7 +909,7 @@ class RecordTest(Base):
                 git(self.root, "reset", "-q", "--hard")
                 git(self.root, "clean", "-q", "-fd")
 
-    def test_an_existing_proof_file_with_an_error_is_refused_whole(self):  # row 20: the controller decides how stale proofs leave
+    def test_an_existing_proof_file_with_an_error_is_refused_whole(self):  # row 20: no prune; the stale id's refusal says how to leave
         for text in (proof_text({"gone": (A40, FP, ())}), "garbage = 1\n", proof_text({"i1": (A40, "x", ())})):
             with self.subTest(text[:20]):
                 self.put(PROOF, text)
@@ -917,6 +917,9 @@ class RecordTest(Base):
                 code, out, err = self.rec(self.line("i1"))
                 self.assertEqual(code, 1, out)
                 self.assertIn("ERROR proof %s" % PROOF, out)
+                if "gone" in text:
+                    self.assertIn("ERROR proof %s id gone: not in the table (a stale proof: delete its line from %s, or the whole file)\n"
+                                  % (PROOF, PROOF), out)
                 self.assertEqual(self.read(), text)
                 self.assertEqual(self.status(), "")
 

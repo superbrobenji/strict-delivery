@@ -299,9 +299,9 @@ def _tests_problem(tests, modules):
     return "" if list(tests) == sorted(set(tests)) else "tests must be sorted and unique"
 
 
-def _entry_problem(ident, entry, kill):
+def _entry_problem(ident, entry, kill, rel):
     if ident not in kill:
-        return "the id is not in the table (a stale proof)"
+        return "not in the table (a stale proof: delete its line from %s, or the whole file)" % rel
     if not (type(entry) is tuple and len(entry) == 3 and type(entry[0]) is str and type(entry[1]) is str
             and type(entry[2]) is tuple):
         return "entry must be a 3-tuple (sha, fingerprint, tests tuple)"
@@ -344,7 +344,7 @@ def load_proofs(root, table_rel, kill):
         return {}, errors
     proofs = {}
     for ident, entry in value.items():
-        why = _entry_problem(ident, entry, kill)
+        why = _entry_problem(ident, entry, kill, rel)
         if why:
             err(why, ident)
         else:
