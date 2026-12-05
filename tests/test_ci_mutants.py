@@ -1393,6 +1393,49 @@ class ChangeTest(Fx):
         self.assertEqual(self.reasons(out)["m1"], "RUN table changed")
         self.assertEqual(self.reasons(out)["i1"], "RUN stale (no proof)")
 
+    def git_says(self, word, result):
+        """A ``subprocess.run`` that answers every git command naming ``word`` with ``result`` (code, stdout)."""
+        real = subprocess.run
+
+        def fake(cmd, *a, **kw):
+            if word in cmd:
+                return subprocess.CompletedProcess(cmd, result[0], result[1], b"")
+            return real(cmd, *a, **kw)
+        return mock.patch.object(ci_mutants.subprocess, "run", fake)
+
+    def test_a_merge_base_that_git_succeeds_with_but_cannot_print_is_refused(self):  # T11: fail closed on either operand
+        self.repo()
+        for mode in ("pr", "full"):
+            for text in (b"not-a-sha\n", b"", b"A" * 40 + b"\n", b"a" * 39 + b"\n"):
+                with self.subTest((mode, text)), self.git_says("merge-base", (0, text)):
+                    code, out, err = self.call(self.argv("plan", mode=mode))
+                    self.assertEqual(code, 1, out)
+                    self.assertRegex(out, r"(?m)^ERROR base main: is missing or shares no history with the head$")
+
+    def test_an_unexpected_change_status_is_an_error(self):  # T11
+        self.repo()
+        with self.git_says("--name-status", (0, b"Z\0" + TABLE.encode() + b"\0")):
+            code, out, err = self.call(self.argv("plan"))
+        self.assertEqual(code, 1, out)
+        self.assertIn("ERROR table %s: unexpected change status Z" % TABLE, out.splitlines())
+        for status in (b"A", b"M", b"T"):  # the three the runner reads
+            with self.git_says("--name-status", (0, status + b"\0" + TABLE.encode() + b"\0")):
+                code, out, err = self.call(self.argv("plan"))
+            self.assertEqual(code, 0, (status, out))
+            self.assertEqual(set(plan_lines(out).values()), {"RUN table changed"}, (status, out))
+
+    def test_a_table_that_changes_its_file_type_is_read_and_refused_as_a_table(self):  # T11: status T
+        self.repo({}, base_extra={TABLE: SIMPLE})
+        git(self.root, "checkout", "-q", "-b", "type")
+        git(self.root, "rm", "-q", TABLE)
+        os.makedirs(os.path.dirname(os.path.join(self.root, TABLE)), exist_ok=True)  # (git rm removed the empty directory)
+        os.symlink("elsewhere", os.path.join(self.root, TABLE))
+        head = commit_all(self.root, "typechange")
+        code, out, err = self.call(self.argv("plan", head=head))
+        self.assertEqual(code, 1, out)
+        self.assertRegex(out, r"(?m)^ERROR table %s: is not a regular file" % re.escape(TABLE))
+        self.assertNotIn("unexpected change status", out)
+
     def test_option_like_refs_are_refused_before_git_runs(self):  # T11: never passed through to git as an option
         self.repo()
         for base in ("--output=x", "-x", "a b", "a;b", "", "a\nb", "a..b", "@{u}", "a:b"):
@@ -1506,7 +1549,7 @@ class SplitTest(Fx):
             for bad in ("PR", "", "pr ", "all", "push\n", "\U0001fae8"):
                 code, out, err = self.call(head + ["--mode", bad, "--base", "main", "--pr", "5"] + tail)
                 self.assertEqual((code, out), (2, ""), bad)
-                self.assertIn("--mode needs pr, full or push", err)
+                self.assertIn("ci_mutants: refused: --mode needs pr, full or push, got ", err)
             code, out, err = self.call(head + ["--base", "main"] + tail)  # no --mode at all
             self.assertEqual((code, out), (2, ""))
             self.assertIn("--mode is required", err)

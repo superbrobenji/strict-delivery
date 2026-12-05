@@ -291,9 +291,6 @@ def _changed_tables(root, base, merge_base, head):
         letter = status.decode("ascii", "replace")
         if letter == "D":
             continue  # a deleted table runs nothing
-        prefix = TABLE_DIR + "/"
-        if not path.startswith(prefix) or TABLE_NAME.fullmatch(path[len(prefix):]) is None:
-            continue  # (the name is refused with the tables of the head)
         if letter not in ("A", "M", "T"):
             errors.append("ERROR table %s: unexpected change status %s" % (path, _clean(letter, 8)))
         else:
