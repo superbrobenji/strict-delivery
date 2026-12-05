@@ -60,8 +60,16 @@ python3.13 -m unittest tests.test_playbook
 
 The whole suite is `python3 -m unittest discover -s tests -t .` (and `python3.13 ...`); CI
 runs it split into five shards (`python -m tests.ci_shards --shards 5 --index K`), so a full run
-on your machine is rarely needed. CI also runs the mutation tables under `.strict-delivery/mutants/`
-that a pull request adds or changes: deliberate defects that each test must catch.
+on your machine is rarely needed. CI also runs the mutation tables under `.strict-delivery/mutants/`:
+deliberate defects (planted bugs) that each test must catch. The mutation workflow runs only when a table, a
+proof, a runner file or a table target changes (or its own file, `mutants.yml`). A planted bug is run only when it is stale: its proof, kept under
+`.strict-delivery/mutant-proofs/` with the commit it was proven at and the tests that killed it, is missing, or its row changed,
+or something it depends on changed since that commit. On a pull request only a sample of the stale ids runs, and every stale id
+whose guard condition the pull request changed; a stale id with recorded tests runs those tests first. A pull request labelled
+`mutants-full` runs every id of the tables it adds or changes and every other stale id: the stream-end run. After that run, record
+the proofs: save the log of its summary job, run `python -m tests.ci_proofs record --head <sha> --log <saved summary log>` on the
+checkout of that head (`<sha>` is the head the run checked out), and commit the proof files it wrote. Never edit a proof file by
+hand.
 
 ## Where things are
 
