@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261205-b76t
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk12-3b2-final-review.md F-1
+severity: MEDIUM
+class: "condition lines of Task 3b.2 with no id in any CI table and no recorded reason (generator cover.py of the final review): gates/lib/bashpolicy.py 149, 151, 154, 164, 178, 179, 192, 209, 212, 215, 218, 221, 229, 232, 238, 366, 370, 371, 373, 377, 405, 407, 411, 413, 415, 454, 458, 465, 485, 491, 505, 507, 510, 515, 518, 520, 522, 524, 531, 533, 534, 537, 539, 543, 546, 550, 553, 564, 567, 569, 571, 573, 575, 576, 593, 594, 598, 632, 634, 638, 687, 762, 766, 817, 820, 824, 827, 830, 831, 835, 837, 840, 847, 848; gates/hooks/pre_bash.py 28, 35, 44, 52, 54, 65, 73, 112, 114, 115, 153, 156, 158, 159, 170 (line numbers at 0ea2ebd); source table ch/hk2-3b2-mutants-task.py (M1-M43, 30 ids applying) never consolidated into .strict-delivery/mutants/"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 0ea2ebd8a7c1b498a3fd9a43930fdfbe6c802a64
+    by: controller
+review_round: 7
+caused_by_change: true
+dimension: condition lines without a planted bug

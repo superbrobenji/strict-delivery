@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261205-43fb
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk12-3b2-final-review.md F-3
+severity: LOW
+class: "unreachable branches of pre_bash._judged since ebbf297: pre_bash.py:154 (else arm and the not-git filter), :156 (else arm)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 0ea2ebd8a7c1b498a3fd9a43930fdfbe6c802a64
+    by: controller
+review_round: 7
+caused_by_change: true
+dimension: branches left dead by RULE-A (ebbf297)

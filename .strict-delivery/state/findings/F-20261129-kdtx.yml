@@ -3,7 +3,7 @@ id: F-20261129-kdtx
 status: open
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk10-3b2-review-6b.md U-2
 severity: MEDIUM
-class: "words after a stdin shell that are not script operands counted as operands: fd-prefixed redirections 2>&1, 2>/dev/null, 2> f, 2>>f, 2>|f, 2>&-, 1>&2, 1>f, 3<&0, 0<f"
+class: "words after a stdin shell that are not script operands counted as operands: fd-prefixed redirections 2>&1, 2>/dev/null, 2> f, 2>>f, 2>|f, 2>&-, 1>&2, 1>f, 3<&0, 0<f; and (final review of 0ea2ebd, ch/hk12-3b2-final-review.md, unrelated, same at 8db0305) a script operand that names stdin read as not reading stdin: {/dev/stdin, /dev/fd/0, /proc/self/fd/0} x every shell of _SHELLS, $SHELL, ${SHELL} x every prefix (e.g. `echo git reset --hard | bash /dev/stdin` passes the hook)"
 siblings: []
 cites: []
 repro: null

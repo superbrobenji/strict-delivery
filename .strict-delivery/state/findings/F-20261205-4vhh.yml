@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261205-4vhh
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk12-3b2-trim-review.md Finding 1
+severity: LOW
+class: "multi-id conditions that are message text, not guards: bashpolicy.py:748 (hk5-fix3b.MB18, hk5-fix3b.MB19, M4-12), bashpolicy.py:846 (hk2-tb.D1, hk4-all.XB)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 0ea2ebd8a7c1b498a3fd9a43930fdfbe6c802a64
+    by: controller
+review_round: 7
+caused_by_change: true
+dimension: V2-65 cut 1 multi-id non-guard conditions

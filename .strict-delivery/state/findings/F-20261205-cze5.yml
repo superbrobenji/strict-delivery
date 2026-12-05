@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261205-cze5
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk12-3b2-final-review.md F-2
+severity: LOW
+class: "refusal line texts pinned by id only (generator lines.py, 42 literals): bashpolicy.py:535-536 global-option.-C first-option text, :538 -C names more than one directory, :594 -C and cd both name a directory"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 0ea2ebd8a7c1b498a3fd9a43930fdfbe6c802a64
+    by: controller
+review_round: 7
+caused_by_change: true
+dimension: refusal line text pins
