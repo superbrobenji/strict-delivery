@@ -26,8 +26,10 @@ THE PROOFS. A table may have a proof file ``.strict-delivery/mutant-proofs/<same
 written only by ``python -m tests.ci_proofs record``; the proof of an id holds the commit it was proven at, the fingerprint of
 its row and the tests that killed it). An id is PROVEN at the head when its proof's fingerprint is its row's, the proof's commit
 is an ancestor of the head and nothing the id depends on changed since (``ci_proofs.stale_reason``: its target and what that
-imports, its killing modules and what those import, ``tests/fixtures``, this runner and ``tests/ci_proofs.py``); else it is
-STALE, and a STALE id has a one-line reason. Every ``ERROR proof ...`` line of ``ci_proofs.load_proofs`` and of
+imports, its killing modules and what those import, ``tests/fixtures``, ``tests/__init__.py``, this runner and
+``tests/ci_proofs.py``; an import by a name that is no literal, or a module that cannot be read, widens the dependencies or
+voids the proof, fail closed: ``ci_proofs`` decides); else it is STALE (also when the proof's commit is not an ancestor of the
+head or is unknown to git), and a STALE id has a one-line reason. Every ``ERROR proof ...`` line of ``ci_proofs.load_proofs`` and of
 ``ci_proofs.orphans`` (a proof file with no table of its name) refuses the command like a bad table: exit 1, nothing runs.
 The proofs of a table are read once per command.
 
@@ -50,19 +52,21 @@ nothing run) when its own count differs from N; it then runs block K of the ids 
 tuple of its part exactly as it is run (the same modules in the same order, on both interpreters), then for each id applies
 the one replacement, runs the id's modules on both interpreters at once, restores the file byte for byte, checks the tree is
 clean, and prints one line per id. TARGETED RUNS: a STALE id whose proof has recorded tests (a run in mode ``full`` of a changed
-table ignores them) is run on those test ids only: its baseline is those tests unmutated, as run, on both interpreters (a
-failing one is ``ERROR | baseline failed``); a targeted KILLED stands, as do TIMEOUT and ERROR; a targeted SURVIVED or SPLIT
-restores the file, runs the baseline of the whole KILL modules and then the id on its whole KILL modules, and that verdict
-counts (fail closed). The detail of such an id starts with ``targeted`` or ``modules (targeted SURVIVED)`` (or SPLIT) and so
-says which run decided; an id without recorded tests runs its whole KILL modules and has no such word::
+table ignores them) is run on those test ids only: its baseline is those tests unmutated, as run, on both interpreters; a targeted
+KILLED stands, as do TIMEOUT and ERROR; a targeted SURVIVED or SPLIT, or a failing baseline of the tests (a recorded test was
+renamed or removed), restores the file, runs the baseline of the whole KILL modules (a failing one is ``ERROR | baseline
+failed``) and then the id on its whole KILL modules, and that verdict counts (fail closed). The detail of such an id starts
+with ``targeted``, ``modules (targeted SURVIVED)`` (or SPLIT) or ``modules (targeted baseline failed)`` and so says which run
+decided; an id without recorded tests runs its whole KILL modules and has no such word::
 
     <id>: KILLED|SURVIVED|SPLIT|NOT_APPLIED|TIMEOUT|ERROR | <detail>
 
 KILLED: both interpreters fail. SURVIVED: both pass. SPLIT: they differ. TIMEOUT: a run exceeded ``--timeout`` seconds
 (default DEFAULT_TIMEOUT). NOT_APPLIED: ``old`` occurs 0 times or 2 or more times. ERROR: a refused path, a failing
 baseline, a runner failure or a dirty tree. A KILLED line ends with `` ; tests=<ids>``: the test ids ``tests.test<x>.<Class>.<method>``
-that failed on both interpreters (``ci_proofs.killing_tests`` of each interpreter's output), sorted, at most ``ci_proofs.MAX_TESTS``, or
-`` ; tests=-`` when either interpreter's failures cannot be read or no test failed on both. The lines are also appended to the file named by the environment variable
+of the id's KILL modules that failed on both interpreters (``ci_proofs.killing_tests`` of each interpreter's output; a test of another
+module, imported by a killing one, is left out), sorted, at most ``ci_proofs.MAX_TESTS``, or
+`` ; tests=-`` when either interpreter's failures cannot be read or no such test failed on both. The lines are also appended to the file named by the environment variable
 GITHUB_OUTPUT as the multi-line output ``lines_<K>``: GITHUB_OUTPUT must be an absolute path of valid UTF-8 text that names a
 regular file or a file that does not exist yet, reached without a symbolic link in any component (the file included; every
 component is opened with O_NOFOLLOW from the root, so a swap after the check is refused too); a symbolic link, a directory,
@@ -156,9 +160,13 @@ class _Stop(Exception):
         self.message = message
 
 
-def _show(text):
-    """A bounded ASCII form of untrusted text for a message (quoted)."""
-    return ascii(text if len(text) <= 80 else text[:80] + "...")
+def _show(value):
+    """A bounded ASCII form of untrusted text for a message: a str is quoted and escaped once; any other value (an id or a key
+    that is not a str) is its ``ascii()`` form, bounded."""
+    if type(value) is not str:
+        value = ascii(value)
+        return value if len(value) <= 80 else value[:80] + "..."
+    return ascii(value if len(value) <= 80 else value[:80] + "...")
 
 
 def _clean(text, limit=200):
@@ -343,7 +351,7 @@ def _table_paths(tracked):
 
 # ---- tables -------------------------------------------------------------------------------------------------------
 def _ident_text(ident):
-    return ident if type(ident) is str and ID.fullmatch(ident) else _show(ascii(ident))  # (repr differs between 3.9 and 3.13)
+    return ident if type(ident) is str and ID.fullmatch(ident) else _show(ident)  # (ascii, not repr: repr differs between 3.9 and 3.13)
 
 
 def _regular_problem(root, rel, tracked):
@@ -421,7 +429,7 @@ def _read_literals(node, name):
     seen = set()
     for key in keys:
         if key in seen:
-            return None, "duplicate key %s in %s" % (_show(ascii(key)), name)
+            return None, "duplicate key %s in %s" % (_show(key), name)
         seen.add(key)
     return value, None
 
@@ -779,14 +787,20 @@ def _verdict(results):
     return "SURVIVED" if all(passed) else "KILLED" if not any(passed) else "SPLIT"
 
 
-def _killers(results):
-    """The tests of a KILLED line (``tests=`` is its last field): the test ids that failed on both interpreters, sorted and
-    at most ci_proofs.MAX_TESTS, comma-joined; ``-`` when the failures of either run cannot be read or no test failed on
-    both."""
+def _of_modules(tests, modules):
+    """The ids of ``tests`` (``tests.test<x>.<Class>.<method>``) whose module is one of ``modules``, in order: a test that a
+    killing module imports from another module runs under that other module's name, and ``ci_proofs record`` refuses it."""
+    return [t for t in tests if t.rsplit(".", 2)[0] in modules]
+
+
+def _killers(row, results):
+    """The tests of a KILLED line (``tests=`` is its last field): the test ids of the row's KILL modules that failed on both
+    interpreters, sorted and at most ci_proofs.MAX_TESTS, comma-joined; ``-`` when the failures of either run cannot be read
+    or no such test failed on both."""
     found = [ci_proofs.killing_tests(r.text) for r in results]
     if any(f is None for f in found):
         return "-"
-    return ",".join(sorted(set(found[0]) & set(found[1]))[:ci_proofs.MAX_TESTS]) or "-"
+    return ",".join(_of_modules(sorted(set(found[0]) & set(found[1])), row.modules)[:ci_proofs.MAX_TESTS]) or "-"
 
 
 def _mutated_run(root, row, data, first, units, pythons, timeout, execute):
@@ -807,9 +821,9 @@ def _mutated_run(root, row, data, first, units, pythons, timeout, execute):
 
 def _one_row(root, row, pythons, timeout, execute, baseline):
     """The finished line of one id whose path and first baseline are fine, and whether the tree is still clean. An id with
-    recorded tests runs them first (``targeted``); when that run SURVIVED or SPLIT, the file is restored, ``baseline`` (the
-    unmutated run of the KILL modules, which says why it failed or '') is asked, and the id runs on its whole KILL modules
-    (``modules``), whose verdict counts. TIMEOUT, ERROR and KILLED stand."""
+    recorded tests runs them first (``targeted``) unless their baseline failed; when that run SURVIVED or SPLIT, or their baseline
+    failed, the file is restored, ``baseline`` (the unmutated run of the KILL modules, which says why it failed or '') is
+    asked, and the id runs on its whole KILL modules (``modules``), whose verdict counts. TIMEOUT, ERROR and KILLED stand."""
     try:
         with open_target(root, row.path, False) as fh:
             data = fh.read()
@@ -820,11 +834,12 @@ def _one_row(root, row, pythons, timeout, execute, baseline):
         return "%s: NOT_APPLIED | %s of old in %s" % (row.id, problem, row.path), True
     stages = [row.targets, tuple(row.modules)] if row.targets else [tuple(row.modules)]
     note = []  # which run decided, when the id has recorded tests
+    if row.targets and baseline(row.targets):  # a recorded test is gone or fails unmutated: the whole KILL modules decide
+        stages, note = stages[1:], ["modules (targeted baseline failed)"]
     for stage, units in enumerate(stages):
-        if stage:
-            why = baseline(units)
-            if why:
-                return "%s: ERROR | baseline failed: %s" % (row.id, why), True
+        why = baseline(units)  # (cached: a first run was baselined before any id ran)
+        if why:
+            return "%s: ERROR | baseline failed: %s" % (row.id, why), True
         results, line, problem = _mutated_run(root, row, data, first, units, pythons, timeout, execute)
         if problem:
             head = line + "; " if line else "%s: ERROR | " % row.id
@@ -838,7 +853,7 @@ def _one_row(root, row, pythons, timeout, execute, baseline):
                 note = ["modules (targeted %s)" % verdict]
                 continue
         break
-    detail = note + [r.detail for r in results] + (["tests=" + _killers(results)] if verdict == "KILLED" else [])
+    detail = note + [r.detail for r in results] + (["tests=" + _killers(row, results)] if verdict == "KILLED" else [])
     return "%s: %s | %s" % (row.id, verdict, " ; ".join(detail)), True
 
 
@@ -877,7 +892,7 @@ def _run_rows(root, rows, tracked, protected_files, pythons, timeout, execute, e
             line = "%s: ERROR | not run: %s" % (row.id, stopped)
         elif problems[row.id]:
             line = "%s: ERROR | %s" % (row.id, problems[row.id])
-        elif first in failed:
+        elif first in failed and not row.targets:  # (an id with recorded tests falls back to the KILL modules in _one_row)
             line = "%s: ERROR | baseline failed: %s" % (row.id, failed[first])
         else:
             try:
@@ -1179,9 +1194,9 @@ def _command_run(opts, root, execute, env):
 def _proof_line(row, head, detail):
     """The ``PROOF`` line of a KILLED id for ``python -m tests.ci_proofs record``: the tests are those of the end of its
     line's ``detail`` (``tests=a,b``), or none (``-``: the whole KILL modules run next time) when the line has no such end or
-    names tests that are not in the proof grammar."""
+    names tests that are not in the proof grammar; tests outside the row's KILL modules are dropped."""
     m = TESTS.search(detail)
-    tests = () if m is None or m.group(1) == "-" else tuple(m.group(1).split(","))
+    tests = () if m is None or m.group(1) == "-" else tuple(_of_modules(m.group(1).split(","), row.modules))
     table = os.path.basename(row.table)
     try:
         return ci_proofs.proof_line(table, row.id, head, row.fp, tests)

@@ -2915,7 +2915,7 @@ class GuardTableTest(Fx):  # rows 3, 4, 0b
     def test_u1fae8_in_an_id_is_refused_whole(self):  # row 0b
         m = {"i\U0001fae8": ("src/a.py", "a + b", "a - b")}
         errs = self.only_error("id", "id must be ASCII", table(m, {"i\U0001fae8": ("tests.test_a",)}))
-        self.assertEqual(errs, [r"""ERROR table %s id "'i\\U0001fae8'": id must be ASCII [A-Za-z0-9][A-Za-z0-9._-]{0,63}""" % TABLE])
+        self.assertEqual(errs, [r"""ERROR table %s id 'i\U0001fae8': id must be ASCII [A-Za-z0-9][A-Za-z0-9._-]{0,63}""" % TABLE])
 
 
 class GuardChangedTest(Fx):  # row 7, 8
@@ -3340,7 +3340,7 @@ INTERNAL_NAMES = ("Refused Stop show clean number parse git tracked_files tree_p
                   "command_plan").split()
 # Private functions added after the rename by the final-review fixes (F-20261126-5nhg: the import closure of the oracle).
 ADDED_PRIVATE = {"_import_closure", "_" + "parse_module", "_" + "verdict", "_" + "killers", "_" + "mutated_run",
-                 "_" + "proof_line"}  # (the last four: CImut T3; built, so that this file's own scan does not find them)  # (the second, F-20261126-7bbd, is built: PRIVATE_USES_HERE stays as it was)
+                 "_" + "proof_line", "_" + "of_modules"}  # (the last five: CImut T3; built, so that this file's own scan does not find them)  # (the second, F-20261126-7bbd, is built: PRIVATE_USES_HERE stays as it was)
 PRIVATE_NAMES = {"_" + name for name in INTERNAL_NAMES} | ADDED_PRIVATE
 # The private names of ci_mutants that this test module itself uses, each with the reason (E0: "nothing outside the module
 # uses a private name" has this one exception, because the tests name the refusal class of E2-E4).
@@ -3391,7 +3391,7 @@ class InterfaceNamesTest(unittest.TestCase):  # E0
         self.assertEqual(public, PUBLIC_NAMES)
         self.assertEqual(len(names), len(set(names)))  # no name defined twice
         self.assertEqual(len(INTERNAL_NAMES), 42)
-        self.assertEqual(len(PRIVATE_NAMES), 48)
+        self.assertEqual(len(PRIVATE_NAMES), 49)
 
     def test_the_generated_private_list_equals_the_expected_set(self):  # E0
         self.assertEqual(self.module_names()[1], PRIVATE_NAMES)
@@ -3669,36 +3669,45 @@ class CountProblemTypesTest(unittest.TestCase):  # E4: data and old are bytes (t
 class MessageTextTest(Fx):
     """The exact text of the messages that quote untrusted non-ASCII text, on both interpreters. U+00E9 and U+0665 are
     printable on 3.9 and on 3.13 (repr keeps them, ascii escapes them); U+1FAE8 is unassigned on 3.9 and printable on 3.13.
-    Written by hand: ``ascii`` escapes the text once, and ``_show`` escapes that quoted text once more (a backslash is
-    doubled in the id and key messages); the CLI messages quote the raw text once (a single backslash)."""
-    CHARS = (("\xe9", "\\\\xe9", "\\xe9"), ("٥", "\\\\u0665", "\\u0665"), ("\U0001fae8", "\\\\U0001fae8", "\\U0001fae8"))
+    Written by hand: ``ascii`` of the text, once (F-20261205-zix3: the id and key messages used to escape twice), so a
+    backslash is single in every message."""
+    CHARS = (("\xe9", "\\xe9"), ("\u0665", "\\u0665"), ("\U0001fae8", "\\U0001fae8"))
 
     def test_the_duplicate_key_message_in_m_and_in_kill(self):  # F-20261205-75ue (line 393)
         row = "('src/a.py', 'a + b', 'a - b')"
-        for char, twice, once in self.CHARS:
+        for char, once in self.CHARS:
             with self.subTest("M " + once):
                 text = "M = {'%s': %s, '%s': %s}\nKILL = {'i1': ('tests.test_a',)}\n" % (char, row, char, row)
                 errs = self.only_error("dup-m", "duplicate key", text)
-                self.assertEqual(errs, ["ERROR table %s: duplicate key \"'%s'\" in M" % (TABLE, twice)])
+                self.assertEqual(errs, ["ERROR table %s: duplicate key '%s' in M" % (TABLE, once)])
             with self.subTest("KILL " + once):
                 text = "M = {'i1': %s}\nKILL = {'%s': ('tests.test_a',), '%s': ('tests.test_b',)}\n" % (row, char, char)
                 errs = self.only_error("dup-kill", "duplicate key", text)
-                self.assertEqual(errs, ["ERROR table %s: duplicate key \"'%s'\" in KILL" % (TABLE, twice)])
+                self.assertEqual(errs, ["ERROR table %s: duplicate key '%s' in KILL" % (TABLE, once)])
+
+    def test_a_key_that_is_no_str_is_shown_once_and_bounded_at_80_characters(self):  # F-20261205-zix3
+        row = "('src/a.py', 'a + b', 'a - b')"
+        for n, want in ((77, "b'" + "a" * 77 + "'"), (78, "b'" + "a" * 78 + "..."), (100, "b'" + "a" * 78 + "...")):
+            with self.subTest(n):  # ascii(b"a" * 77) is 80 characters: kept whole; one more is cut to 80 and "..."
+                key = "b'%s'" % ("a" * n)
+                text = "M = {%s: %s, %s: %s}\nKILL = {'i1': ('tests.test_a',)}\n" % (key, row, key, row)
+                errs = self.only_error("dup-bytes", "duplicate key", text)
+                self.assertEqual(errs, ["ERROR table %s: duplicate key %s in M" % (TABLE, want)])
 
     def test_the_id_in_a_refusal_message(self):  # F-20261205-75ue (line 318)
-        for char, twice, once in self.CHARS:
+        for char, once in self.CHARS:
             with self.subTest(once):
                 ident = "i" + char
                 errs = self.only_error("id", "id must be ASCII", table({ident: ("src/a.py", "a + b", "a - b")},
                                                                        {ident: ("tests.test_a",)}))
-                self.assertEqual(errs, ["ERROR table %s id \"'i%s'\": id must be ASCII [A-Za-z0-9][A-Za-z0-9._-]{0,63}"
-                                        % (TABLE, twice)])
+                self.assertEqual(errs, ["ERROR table %s id 'i%s': id must be ASCII [A-Za-z0-9][A-Za-z0-9._-]{0,63}"
+                                        % (TABLE, once)])
 
     def test_the_quoted_argument_of_a_refused_option(self):  # F-20261205-75ue (line 133)
         self.repo()
         want = ("ci_mutants: refused: --pr needs a whole number from 1 to 999999 (ASCII digits, no sign, no leading zero), "
                 "got '%s'\n")
-        for char, twice, once in self.CHARS:
+        for char, once in self.CHARS:
             with self.subTest(once):
                 code, out, err = self.call(self.argv("plan", mode="pr", pr=char))
                 self.assertEqual((code, out, err), (2, "", want % once))
@@ -4016,14 +4025,27 @@ class TargetedTest(WireFx):  # rows 4, 5, 6, 7
         self.assertEqual(self.status(), "")
         self.assertEqual(self.read("src/a.py"), A_CHANGE["src/a.py"].encode())
 
-    def test_a_failing_baseline_of_the_targeted_tests_is_an_error_as_today(self):  # row 6
+    def test_a_failing_baseline_of_the_targeted_tests_falls_back_to_the_whole_modules(self):  # row 6 (F-20261205-juzd)
+        def policy(py, mods, mutated):  # a recorded test was renamed: the tests fail unmutated, the modules do not
+            if mods == (TEST_A,):
+                return FAIL
+            return failed_run(new_header(TEST_A) if py == PY313 else old_header(TEST_A)) if mutated else PASS
+        code, out, err, fake = self.run_all(policy)
+        self.assertEqual(code, 0, out)
+        order, counts = self.stages(fake)
+        self.assertEqual(order, [((TEST_A,), False), (("tests.test_a",), False), (("tests.test_a",), True)])  # tests never mutated
+        self.assertIn("i1: KILLED | modules (targeted baseline failed) ; 3.9 Ran 1 test FAILED ; 3.13 Ran 1 test FAILED ; tests="
+                      + TEST_A, out.splitlines())
+        self.assertEqual(self.status(), "")
+
+    def test_a_failing_baseline_of_the_targeted_tests_and_of_the_modules_is_an_error(self):  # row 6
         def policy(py, mods, mutated):
-            return FAIL if mods == (TEST_A,) and not mutated else PASS
+            return FAIL if not mutated else PASS
         code, out, err, fake = self.run_all(policy)
         self.assertEqual(code, 1, out)
-        self.assertRegex(out, r"(?m)^i1: ERROR \| baseline failed: %s failed on 3\.9 Ran 3 tests FAILED and 3\.13 Ran 3 "
-                              r"tests FAILED$" % re.escape(TEST_A))
-        self.assertEqual(self.stages(fake)[0], [((TEST_A,), False)])  # nothing was mutated, no fallback
+        self.assertRegex(out, r"(?m)^i1: ERROR \| baseline failed: tests\.test_a failed on 3\.9 Ran 3 tests FAILED and 3\.13 Ran 3 "
+                              r"tests FAILED$")
+        self.assertEqual(self.stages(fake)[0], [((TEST_A,), False), (("tests.test_a",), False)])  # nothing was mutated
 
     def test_an_empty_tests_tuple_and_no_proof_run_the_whole_modules(self):  # row 7
         for label, entries in (("empty tuple", {"i1": (FP_I1, ())}), ("no proof", {})):
@@ -4065,6 +4087,12 @@ class KilledTestsTest(Fx):  # rows 8, 0b
         got = self.killed(failed_run(*[old_header(x) for x in t]), failed_run(*[new_header(x) for x in reversed(t)]))
         self.assertEqual(got, "tests=" + ",".join(t[:8]))
 
+    def test_a_test_of_another_module_is_left_out(self):  # F-20261205-ce76: a killing module imports a TestCase of test_other
+        other = "tests.test_other.T.test_z"
+        got = self.killed(failed_run(old_header(TEST_A), old_header(other)), failed_run(new_header(TEST_A), new_header(other)))
+        self.assertEqual(got, "tests=" + TEST_A)
+        self.assertEqual(self.killed(failed_run(old_header(other)), failed_run(new_header(other))), "tests=-")
+
     def test_a_header_with_u1fae8_cannot_be_placed(self):  # row 0b
         bad = "FAIL: test_add (tests.test_a.T\U0001fae8)"
         self.assertEqual(self.killed(failed_run(bad), failed_run(bad)), "tests=-")
@@ -4103,6 +4131,20 @@ class SummaryProofLineTest(WireFx):  # row 9
                 self.assertEqual(code, 0, out)
                 self.assertEqual([ln for ln in out.splitlines() if ln.startswith("PROOF")], [
                     "PROOF CI9.py i1 %s %s -" % (self.head, FP_I1), "PROOF CI9.py i2 %s %s %s" % (self.head, FP_I2, TEST_B)])
+
+    def test_a_proof_line_never_names_a_test_outside_the_kill_modules_and_record_takes_the_log(self):  # F-20261205-ce76
+        self.proofed({})
+        head = self.head
+        lines = ["i1: KILLED | x ; tests=tests.test_other.T.test_z,%s" % TEST_A, "i2: KILLED | x ; tests=tests.test_other.T.test_z"]
+        code, out, err = self.summary(lines)
+        self.assertEqual(code, 0, out)
+        want = ["PROOF CI9.py i1 %s %s %s" % (head, FP_I1, TEST_A), "PROOF CI9.py i2 %s %s -" % (head, FP_I2)]
+        self.assertEqual([ln for ln in out.splitlines() if ln.startswith("PROOF")], want)
+        log = os.path.join(self.tmp, "summary.log")
+        with open(log, "w") as fh:
+            fh.write("\n".join(want) + "\n")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(ci_proofs.main(["record", "--head", head, "--log", log], root=self.root), 0)  # (not refused)
 
     def test_no_proof_line_for_an_id_that_is_not_killed_or_has_no_single_line(self):  # row 9
         self.proofed({})
@@ -4184,7 +4226,8 @@ class WireDocsTest(unittest.TestCase):  # rows 11, 0c
         doc = self.flat(ci_mutants.__doc__)
         for needle in ("PROVEN | at <sha>", "tests/ci_proofs.py", ".strict-delivery/mutant-proofs", "targeted", "SURVIVED or SPLIT",
                        "whole KILL modules", "; tests=", "PROOF <table file name> <id> <sha> <fingerprint> <tests>",
-                       "python -m tests.ci_proofs record --head SHA --log FILE", "mutants-full", "ERROR proof"):
+                       "python -m tests.ci_proofs record --head SHA --log FILE", "mutants-full", "ERROR proof", "tests/__init__.py",
+                       "is not an ancestor of the head or is unknown to git", "modules (targeted baseline failed)"):
             self.assertTrue(needle in doc, needle)
         self.assertTrue("(every id in this version: the proof records are task CImut T3's)" not in doc)
         self.assertTrue("until then no id has a proof" not in self.flat(ci_mutants._stale.__doc__))
@@ -4192,7 +4235,9 @@ class WireDocsTest(unittest.TestCase):  # rows 11, 0c
     def test_contributing_names_the_record_step_and_the_workflow_trigger(self):  # row 11
         text = self.flat(sa.read_text(os.path.join(REPO, "CONTRIBUTING.md")))
         for needle in ("mutants-full", "python -m tests.ci_proofs record --head <sha> --log <saved summary log>",
-                       "mutation workflow runs only when a table, a proof, a runner file or a table target changes"):
+                       "mutation workflow runs only when a table, a proof, a runner file or a table target changes",
+                       "is proven once a proof is recorded", "`tests/__init__.py`", "not an ancestor of the head or is unknown to git",
+                       "deletes that bug's line from the proof file", "or no longer pass"):
             self.assertTrue(needle in text, needle)
         for stale in ("only the tables the pull request adds or changes", "that a pull request adds or changes"):
             self.assertTrue(stale not in text, stale)
