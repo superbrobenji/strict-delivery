@@ -61,15 +61,15 @@ python3.13 -m unittest tests.test_playbook
 The whole suite is `python3 -m unittest discover -s tests -t .` (and `python3.13 ...`); CI
 runs it split into five shards (`python -m tests.ci_shards --shards 5 --index K`), so a full run
 on your machine is rarely needed. CI also runs the mutation tables under `.strict-delivery/mutants/`:
-deliberate defects (planted bugs) that each test must catch. The mutation workflow runs only when a table, a
-proof, a runner file or a table target changes (or its own file, `mutants.yml`). A planted bug is run only when it is stale: its proof, kept under
-`.strict-delivery/mutant-proofs/` with the commit it was proven at and the tests that killed it, is missing, or its row changed,
-or something it depends on changed since that commit. On a pull request only a sample of the stale ids runs, and every stale id
-whose guard condition the pull request changed; a stale id with recorded tests runs those tests first. A pull request labelled
-`mutants-full` runs every id of the tables it adds or changes and every other stale id: the stream-end run. After that run, record
-the proofs: save the log of its summary job, run `python -m tests.ci_proofs record --head <sha> --log <saved summary log>` on the
-checkout of that head (`<sha>` is the head the run checked out), and commit the proof files it wrote. Never edit a proof file by
-hand.
+deliberate defects (planted bugs) that each test must catch. On a pull request the mutation workflow runs only when a table, a
+proof, a runner file or a table target changes (or its own file, `mutants.yml`); a push to main always runs it. Each planted bug
+has a proof under `.strict-delivery/mutant-proofs/`: the commit it was last killed at and the tests that killed it. A bug is stale
+when its proof is missing, its row changed, or something it depends on changed since that commit. A push to main runs every stale
+bug. A pull request runs the stale bugs whose guard condition it changed and a sample of the others; a stale bug with recorded
+tests runs those tests first, and the whole test modules only when they do not kill it. A pull request labelled `mutants-full`
+runs every bug of the tables it adds or changes and every other stale bug: the stream-end run. After that run, record the proofs:
+save the log of its summary job, run `python -m tests.ci_proofs record --head <sha> --log <saved summary log>` on the checkout of
+that head (`<sha>` is the commit the run checked out), and commit the proof files it wrote. Never edit a proof file by hand.
 
 ## Where things are
 
