@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261205-6ah7
+status: open
+source: CImut T1 review 2 (CImut-T1-review2.md) F2
+severity: LOW
+class: "git argument without --: the git diff in stale_reason for a wide-all closure (tests/ci_proofs.py about line 631); other _git calls take validated hex or fixed words"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: CImut-T1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: dc110e5fae7bc2af1081d9cb3796900b05881e4e
+    by: stream-ci-CImut-controller
+review_round: 2
+caused_by_change: true
+dimension: git-arguments
