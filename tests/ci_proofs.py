@@ -148,7 +148,7 @@ def _test_id(header):
     if len(dotted) == 4 and dotted[3] == method:  # the Python 3.11 form names the method again
         dotted = dotted[:3]
     ident = ".".join(dotted + [method])
-    return ident if len(dotted) == 3 and method.startswith("test") and TEST_ID.fullmatch(ident) else None
+    return ident if method.startswith("test") and TEST_ID.fullmatch(ident) else None
 
 
 # ---- files --------------------------------------------------------------------------------------------------------------
@@ -300,7 +300,7 @@ def _tests_problem(tests, modules):
 
 
 def _entry_problem(ident, entry, kill):
-    if type(ident) is not str or ident not in kill:
+    if ident not in kill:
         return "the id is not in the table (a stale proof)"
     if not (type(entry) is tuple and len(entry) == 3 and type(entry[0]) is str and type(entry[1]) is str
             and type(entry[2]) is tuple):

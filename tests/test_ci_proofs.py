@@ -6,10 +6,12 @@ tests.ci_proofs`` for the refused arguments) on a fixture built under a temporar
 text (computed once, pasted), the proof files are byte-exact literals, the path matrices are the full product of their
 dimensions (a filter names every member that cannot be built)."""
 import contextlib
+import errno
 import io
 import itertools
 import os
 import re
+import stat
 import subprocess
 import sys
 import unittest
@@ -281,6 +283,15 @@ class KillingTestsTest(Base):
                 self.assertIsNone(cp.killing_tests("%s\n%s\n" % (sep, stray)))
         self.assertIsNone(cp.killing_tests("%s\n\n%s\n" % (SEP, stray)))  # a blank line between
 
+    def test_a_header_at_the_start_and_other_sections_after_a_separator(self):  # row 14
+        want = ("tests.test_x.C.test_m",)
+        self.assertEqual(cp.killing_tests(SEP + "\nFAIL: test_m (tests.test_x.C)\n"), want)
+        ok = report("FAIL: test_m (tests.test_x.C)")
+        for extra in ("UNEXPECTED SUCCESS: test_u (tests.test_x.C)", "FAILED (failures=1)", "FAILURE: x", "FAIL:x", "ERROR:x", "SKIP: x",
+                      "ERRORS: x"):
+            with self.subTest(extra):
+                self.assertEqual(cp.killing_tests(ok + SEP + "\n" + extra + "\n"), want)
+
     def test_no_header_is_unknown(self):  # row 14
         for text in ("", "OK\n", "Ran 1 test in 0.0s\n\nOK\n", SEP + "\n", SEP + "\nUNEXPECTED SUCCESS: test_u (tests.test_x.C)\n",
                      SEP + "\nSKIP: x\n"):
@@ -336,6 +347,9 @@ class LoadProofsTest(Base):
                  ("another name", "OTHER = {}\n", "only the literal assignment"),
                  ("an augmented assignment", "PROOF = {}\nPROOF += {}\n", "only the literal assignment"),
                  ("two targets", "PROOF = X = {}\n", "only the literal assignment"),
+                 ("an attribute target", "PROOF.x = {}\n", "only the literal assignment"),
+                 ("a subscript target", "PROOF[0] = {}\n", "only the literal assignment"),
+                 ("a tuple target", "A, B = {}, {}\n", "only the literal assignment"),
                  ("a second assignment", "PROOF = {}\nPROOF = {}\n", "assigned twice"),
                  ("a call", "PROOF = dict()\n", "not a literal"),
                  ("a name", "PROOF = {'i1': X}\n", "not a literal"),
@@ -354,6 +368,32 @@ class LoadProofsTest(Base):
         for name, text, needle in cases:
             with self.subTest(name):
                 self.only_error(text, needle)
+
+    def test_a_file_of_exactly_the_limit_is_read_and_one_byte_more_is_refused(self):  # row 3
+        head = "PROOF = {}\n"
+        self.assertEqual(self.load(head + "#" * ((1 << 20) - len(head))), ({}, []))
+        self.only_error(head + "#" * ((1 << 20) - len(head) + 1), "larger than")
+
+    def test_a_root_that_is_no_directory_is_an_error(self):  # row 23
+        file_root = os.path.join(self.tmp, "afile")
+        with open(file_root, "w", encoding="utf-8") as fh:
+            fh.write("x\n")
+        for root in (file_root, os.path.join(self.tmp, "absent")):
+            with self.subTest(root):
+                proofs, errors = cp.load_proofs(root, TABLE, KILL)
+                self.assertEqual((proofs, len(errors)), ({}, 1))
+                self.assertIn("cannot open", errors[0])
+
+    def test_a_proof_file_with_two_hard_links_is_refused(self):  # row 23
+        alias = os.path.join(self.tmp, "alias.py")
+        with open(alias, "w", encoding="utf-8") as fh:
+            fh.write(proof_text({"i1": (A40, FP, ())}))
+        os.makedirs(os.path.join(self.root, PDIR))
+        os.link(alias, os.path.join(self.root, PROOF))
+        proofs, errors = cp.load_proofs(self.root, TABLE, KILL)
+        self.assertEqual(proofs, {})
+        self.assertEqual(len(errors), 1)
+        self.assertIn("more than one hard link", errors[0])
 
     def test_an_integer_of_4301_digits_is_refused_on_every_interpreter(self):  # row 0a (the parser limit differs: 3.9 reads it)
         for limit in INT_LIMITS:
@@ -690,7 +730,9 @@ class ProofLineTest(unittest.TestCase):
             args = list(good)
             args[i] = value
             with self.subTest((i, str(value)[:20])):
-                self.assertRaises(cp._Refused, cp.proof_line, *args)
+                exact = type(value) in (str, tuple) and all(type(x) is str for x in (value if type(value) is tuple else ()))
+                with self.assertRaisesRegex(cp._Refused, "proof_line arguments" if exact else "must be an exact"):
+                    cp.proof_line(*args)
         self.assertEqual(cp.proof_line(*good), "PROOF T9.py i1 %s %s %s" % (A40, FP, T1))
 
 
@@ -901,6 +943,56 @@ class RecordTest(Base):
         self.assertEqual(code, 1, out)
         self.assertIn("proof file", out)
 
+    def test_a_hard_link_swapped_in_before_the_write_is_refused_and_not_written_through(self):  # row 23
+        alias = os.path.join(self.tmp, "alias.py")
+        with open(alias, "w", encoding="utf-8") as fh:
+            fh.write("keep\n")
+
+        def between(stage):
+            if stage == "write":
+                os.makedirs(os.path.join(self.root, PDIR), exist_ok=True)
+                os.link(alias, os.path.join(self.root, PROOF))
+        with mock.patch.object(cp, "_between", between):
+            code, out, err = self.rec(self.line("i1"))
+        self.assertEqual(code, 1, out)
+        self.assertIn("more than one hard link", out)
+        with open(alias, encoding="utf-8") as fh:
+            self.assertEqual(fh.read(), "keep\n")
+
+    def test_a_new_proof_file_has_mode_0644_and_a_shorter_rewrite_leaves_no_tail(self):  # row 21
+        old = os.umask(0)
+        try:
+            self.assertEqual(self.rec(self.line("i1", tests=T1))[0], 0)
+        finally:
+            os.umask(old)
+        self.assertEqual(stat.S_IMODE(os.stat(os.path.join(self.root, PROOF)).st_mode), 0o644)
+        self.assertEqual(stat.S_IMODE(os.stat(os.path.join(self.root, PDIR)).st_mode), 0o755)
+        long_text = self.read()
+        self.head = commit_all(self.root, "recorded")
+        self.assertEqual(self.rec(self.line("i1"))[0], 0)
+        self.assertLess(len(self.read()), len(long_text))
+        self.assertTrue(self.read().endswith('()),\n}\n'))
+
+    def test_a_write_that_fails_is_refused(self):  # row 23
+        real = os.fdopen
+
+        class Full:
+            def __init__(self, fd):
+                self.fd = fd
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                os.close(self.fd)
+
+            def write(self, data):
+                raise OSError(errno.ENOSPC, "No space left on device")
+        with mock.patch.object(cp.os, "fdopen", lambda fd, mode: real(fd, mode) if mode == "rb" else Full(fd)):
+            code, out, err = self.rec(self.line("i1"))
+        self.assertEqual(code, 1, out)
+        self.assertIn("cannot be written", out)
+
     # -- row 22: the command line
     def test_arguments_that_are_not_the_grammar_exit_2_before_anything_is_read(self):
         log = os.path.join(self.logs, "never-read.log")  # absent: reading it would exit 1
@@ -1020,6 +1112,11 @@ class PathMatrixTest(Base):
     ROLES = (("proof file", PROOF, "file"), ("proof directory", PDIR, "dir"), ("strict directory", ".strict-delivery", "dir"))
     NORMAL = {"proof file": ("absent", "regular"), "proof directory": ("absent", "directory"), "strict directory": ("directory",)}
 
+    NEEDLE = {("file", "directory"): "is not a regular file", ("file", "fifo"): "is not a regular file",
+              ("file", "symlink_in"): "is a symbolic link", ("file", "symlink_out"): "is a symbolic link",
+              ("dir", "regular"): "not a directory", ("dir", "fifo"): "not a directory",
+              ("dir", "symlink_in"): "symbolic link", ("dir", "symlink_out"): "symbolic link"}
+
     def fixed_name(self, role, state, moment):
         return "the name of this path is fixed by the grammar: it cannot be non-UTF-8" if state == "non_utf8_name" else ""
 
@@ -1048,6 +1145,9 @@ class PathMatrixTest(Base):
                     self.assertEqual(result[0], {})
                     self.assertEqual(len(result[1]), 1, result)
                     self.assertTrue(result[1][0].startswith("ERROR proof %s: " % PROOF), result)
+                    self.assertIn(self.NEEDLE[(kind, state)], result[1][0])
+                    if kind == "dir":
+                        self.assertIn(os.path.basename(rel) + " is ", result[1][0])
                 self.assertEqual(os.listdir(os.path.join(self.outside, "odir")), [])
 
     # -- the writer (record): role x state x moment
@@ -1091,6 +1191,12 @@ class PathMatrixTest(Base):
                 else:
                     self.assertEqual(code, 1, (out, err))
                     self.assertTrue(any(ln.startswith("ERROR ") for ln in out.splitlines()), out)
+                    if moment == "swap":
+                        needle = ("cannot be opened for writing" if kind == "file" else "a parent directory is absent" if state == "absent"
+                                  else self.NEEDLE[(kind, state)])
+                        self.assertIn(needle, out)
+                    elif name != "strict directory":
+                        self.assertIn(self.NEEDLE[(kind, state)], out)
 
     # -- the log: role x state x moment
     LOG_ROLES = ("log file", "log parent")
