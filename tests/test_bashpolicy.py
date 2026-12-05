@@ -602,6 +602,31 @@ class TargetRootTest(Repo):
         self.assertEqual((root, len(fails)), (None, 1))
 
 
+class CRefusalTextsTest(unittest.TestCase):
+    """F-20261205-cze5: the whole text of the three -C / cd refusal lines (table ruling R2: a fixed reason text that states
+    the way out), through ``git_call`` and ``target_root``. The expected lines are written by hand from the messages of the
+    -C rules (a -C that is not the first option or has no directory; a second directory; -C together with cd), with the
+    module-independent ``WAY``; each whole line is compared, so a reworded or swapped reason fails."""
+    FIRST = "FAIL hook.bash.global-option.-C: -C must be the first git option and take one directory; " + WAY
+    MORE = "FAIL hook.bash.target: -C names more than one directory; " + WAY
+    BOTH = "FAIL hook.bash.target: -C and cd both name a directory; use one; " + WAY
+
+    def test_c_without_directory_is_the_first_line_only(self):   # bashpolicy.py:535-536
+        self.assertEqual(bp.git_call(shellscan.scan("git -C"), {}).lines, [self.FIRST])
+
+    def test_c_names_more_than_one_directory(self):   # bashpolicy.py:538 (after the line of :535-536)
+        for text in ("git -C a -C b commit", "git --no-pager -C a commit", "git -C a -C"):
+            with self.subTest(text=text):
+                self.assertEqual(bp.git_call(shellscan.scan(text), {}).lines, [self.FIRST, self.MORE])
+
+    def test_c_and_cd_both_name_a_directory(self):   # bashpolicy.py:594 (no file system read: the check comes first)
+        for text in ("cd /d && git -C e commit", "cd /d && git commit"):   # the scanner reads `cd <absolute dir> &&` only
+            with self.subTest(text=text):
+                scan = shellscan.scan(text)
+                self.assertEqual(scan.cd, "/d")
+                self.assertEqual(bp.target_root(scan, "e", pol()), (None, [self.BOTH]))
+
+
 class CommitRefusalsTest(Repo):
     def run_lines(self, text, p=None, gates=None):
         rec = gates or Recorder()

@@ -18,8 +18,9 @@ M = {
     'M4-9': ('gates/hooks/pre_bash.py', '    rule = write_text_refusals(command, aliases, p0.agent_key)\n', '    rule = write_text_refusals(command, {**aliases, **{w: "log" for w in scan.words}}, p0.agent_key)\n'),
     'M4-10': ('gates/hooks/pre_bash.py', '    rule = write_text_refusals(command, aliases, p0.agent_key)\n', '    rule = write_text_refusals(command, aliases, p0.agent_key) if all(\n        int(w) >= 0 for w in command.replace(";", " ").split() if w.isdigit()) else []\n'),
     'M4-11': ('gates/lib/bashpolicy.py', '        elif "=" in word and word[0] != "=" and all(ch in _ASCII_ALNUM or ch == "_" for ch in word.split("=", 1)[0]):\n', '        elif "=" in word and word[0] != "=" and all(ch.isalnum() or ch == "_" for ch in word.split("=", 1)[0]):\n'),
-    'M4-12': ('gates/lib/bashpolicy.py', '    reason = safe_text(scan.reason) if not scan.plain else _NOT_GIT\n', '    reason = safe_text(scan.reason) if not scan.plain and all(\n        int(w) >= 0 for w in text.replace(";", " ").split() if w.isdigit()) else _NOT_GIT\n'),
 }
+# dropped M4-12: V2-65 cut 1 (message text: bashpolicy.py:748 only picks the reason words printed in the RULE-A compound line, the
+# refusal is decided by the lines above it); one id is kept for the line, hk5-fix3b.MB18 in 3b.2.py (F-20261205-4vhh)
 KILL = {
     # Fix round 7b (R6c-3, F-20261129-i4mf): one killing module per id (the smallest that kills; ch/hk11-3b2-fix7b-kill.txt).
     # M4-1: tests.test_bashpolicy G3GrammarGeneratedTest.test_G3c_env_unwrap; M4-2: G2NonTokenAliasNameGeneratedTest;
@@ -35,13 +36,11 @@ KILL = {
     'M4-9': ('tests.test_hook_bash',),
     'M4-10': ('tests.test_bashpolicy',),
     'M4-11': ('tests.test_bashpolicy',),
-    'M4-12': ('tests.test_bashpolicy',),
 }
 GUARD = (
     'M4-1',
     'M4-10',
     'M4-11',
-    'M4-12',
     'M4-2',
     'M4-3',
     'M4-4',

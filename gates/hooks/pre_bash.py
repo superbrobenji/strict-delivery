@@ -151,9 +151,9 @@ def _judged(ctx: HookContext, command: str, scan, aliases: dict, p0: Policy, cal
     if not scan.plain:
         return commit_refusals(command, p0, run)
     if is_write and not is_commit:
-        lines = [ln for ln in call.lines if not ln.startswith("FAIL hook.bash.not-git")] if call is not None else []
+        lines = list(call.lines)   # `is_write` holds only for a call with a subcommand: it has no not-git line
         lines += _inherited_lines(ctx)
-        root, fails = target_root(scan, call.argv_C if call is not None else None, p0)
+        root, fails = target_root(scan, call.argv_C, p0)
         return lines + fails
     root, fails = target_root(scan, call.argv_C if call is not None else None, p0)
     if root is None:
