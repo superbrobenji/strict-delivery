@@ -642,12 +642,14 @@ class StaleReasonTest(Base):
     def test_git_failing_is_stale(self):  # row 17
         root = self.new_root_plain()
         reason = cp.stale_reason(root, self.base, "src/a.py", ("tests.test_a",), (self.base, FP, ()), FP)
-        self.assertIn("git failed", reason)
+        self.assertIn("git failed (rev-parse, exit ", reason)
 
     def test_a_dependency_that_cannot_be_read_is_stale_with_its_name(self):  # row 17
         cases = [("a dynamic import", {"src/b.py": "import importlib\nimportlib.import_module(name)\n"}, "src/b.py"),
                  ("a dynamic __import__", {"src/b.py": "__import__('a' + x)\n"}, "src/b.py"),
                  ("a call with no name", {"src/b.py": "__import__()\n"}, "src/b.py"),
+                 ("a number as the name", {"src/b.py": "import importlib\nimportlib.import_module(5)\n"}, "src/b.py"),
+                 ("None as the name", {"src/b.py": "__import__(None)\n"}, "src/b.py"),
                  ("a keyword name", {"src/b.py": "import importlib\nimportlib.import_module(name='x')\n"}, "src/b.py"),
                  ("a relative name", {"src/b.py": "import importlib\nimportlib.import_module('.x', 'src')\n"}, "src/b.py"),
                  ("an unparsable module", {"src/c.py": "def (:\n"}, "src/c.py"),
@@ -660,10 +662,18 @@ class StaleReasonTest(Base):
                 reason = self.stale(head, sha=head)  # nothing changed since the proof: only the reading can make it stale
                 self.assertIn("dependency unknown", reason)
                 self.assertIn(rel, reason)
+                if "name" in name or "dynamic" in name:
+                    self.assertIn("imports by a name that is not a literal", reason)
 
     def test_a_target_or_kill_module_that_is_not_a_tracked_file_is_unknown(self):  # row 17
-        self.assertIn("dependency unknown", self.stale(self.base, path="src/nothere.py", sha=self.base))
-        self.assertIn("tests/test_nope.py", self.stale(self.base, modules=("tests.test_nope",), sha=self.base))
+        self.assertEqual(self.stale(self.base, path="src/nothere.py", sha=self.base),
+                         "dependency unknown: src/nothere.py is not a tracked file")
+        self.assertEqual(self.stale(self.base, modules=("tests.test_nope",), sha=self.base),
+                         "dependency unknown: tests/test_nope.py is not a tracked file")
+
+    def test_a_tracked_module_missing_from_the_work_tree_is_unknown_not_a_crash(self):  # row 17
+        os.rename(os.path.join(self.root, "src/c.py"), os.path.join(self.tmp, "c-away.py"))  # tracked, deleted, not committed
+        self.assertEqual(self.stale(self.base, sha=self.base), "dependency unknown: src/c.py cannot be read")
 
     def test_a_dependency_that_is_a_link_is_unknown(self):  # row 17 and 23
         os.rename(os.path.join(self.root, "src/c.py"), os.path.join(self.tmp, "c.py"))
@@ -673,10 +683,10 @@ class StaleReasonTest(Base):
         self.assertIn("dependency unknown", self.stale(head, sha=head))
 
     def test_a_non_python_target_is_a_dependency_without_imports(self):  # row 15
-        self.build({"data/x.yml": "a: 1\n"})
+        self.build({"data/x.yml": "- a: 1\n  b: [\n"})  # not Python: a parse would refuse it
         base = self.base
         self.assertEqual(cp.stale_reason(self.root, base, "data/x.yml", ("tests.test_a",), (base, FP, ()), FP), "")
-        self.put("data/x.yml", "a: 2\n")
+        self.put("data/x.yml", "- a: 2\n  b: [\n")
         head = commit_all(self.root, "x")
         self.assertIn("data/x.yml", cp.stale_reason(self.root, head, "data/x.yml", ("tests.test_a",), (base, FP, ()), FP))
 
@@ -695,6 +705,12 @@ class StaleReasonTest(Base):
         head = self.child({"docs/note.txt": "y\n"})
         self.assertEqual(self.stale(head, path="forms/std.py"), "")  # nothing of the standard library is a repository file
 
+    def test_a_relative_import_above_the_repository_root_names_nothing(self):  # row 18
+        self.build({"m.py": "m = 1\n", "up/__init__.py": "", "up/inside.py": "from .. import m\n", "up/above.py": "from ... import m\n"})
+        head = self.child({"m.py": "m = 2\n"})
+        self.assertIn("m.py", self.stale(head, path="up/inside.py"))  # the root itself is reachable: one level up from up/
+        self.assertEqual(self.stale(head, path="up/above.py"), "")  # a level beyond it is not a repository path
+
     def test_a_repository_module_named_like_a_standard_one_is_followed(self):  # row 18
         self.put("forms/std.py", "import os\n")
         self.put("os.py", "x = 1\n")
@@ -711,12 +727,15 @@ class StaleReasonTest(Base):
                (3, ("tests.helpers",)), (3, ("tests.test_a",) * 0 + ("x",)), (3, ("tests.test_" + U,)), (4, [self.base, FP, ()]),
                (4, T((self.base, FP, ()))), (4, (S(self.base), FP, ())), (4, (self.base, S(FP), ())), (4, (self.base, FP, [])),
                (4, (self.base, FP, T())), (4, (self.base, FP)), (4, (self.base.upper(), FP, ())), (4, (self.base, "x", ())),
-               (4, (self.base, FP, (1,))), (5, S(FP)), (5, None), (5, 5)]
+               (4, (self.base, FP, (1,))), (4, (self.base, FP, ("x",))), (4, (self.base, FP, (T2, T1))), (5, S(FP)), (5, None), (5, 5)]
         for i, value in bad:
             args = list(good)
             args[i] = value
             with self.subTest((i, str(value)[:20])):
                 self.assertRaises(cp._Refused, cp.stale_reason, *args)
+        for tests in (("x",), (T2, T1)):
+            with self.assertRaisesRegex(cp._Refused, "^proof must hold a sha, a fingerprint and tests of the grammar$"):
+                cp.stale_reason(self.root, self.base, "src/a.py", ("tests.test_a",), (self.base, FP, tests), FP)
         self.assertEqual(cp.stale_reason(*good), "")
         good[4] = None
         self.assertIn("no proof", cp.stale_reason(*good))
