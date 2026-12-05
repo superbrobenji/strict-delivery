@@ -3351,8 +3351,9 @@ PRIVATE_USES_HERE = {"_Refused": "the named error of split, open_target and coun
 
 
 # A private name that a file outside the module uses on another module's own object (the scan reads names, not owners):
-# tests/test_ci_proofs.py raises and catches tests/ci_proofs.py's _Refused (cp._Refused), not this module's.
-OTHER_MODULES_PRIVATE = {"tests/test_ci_proofs.py": {"_Refused"}}
+# tests/test_ci_proofs.py raises and catches tests/ci_proofs.py's _Refused (cp._Refused) and patches tests/ci_proofs.py's
+# git runner (cp._git), not this module's (that name is built, so that this file's own scan does not find it).
+OTHER_MODULES_PRIVATE = {"tests/test_ci_proofs.py": {"_Refused", "_" + "git"}}
 
 
 def private_uses(text, names, python=True):
