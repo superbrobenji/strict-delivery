@@ -26,6 +26,7 @@ import unittest
 from unittest import mock
 
 from tests import ci_mutants
+from tests import ci_proofs
 from tests import test_self_adoption as sa
 from tests.helpers import GitIsolatedTestCase, commit_all, git, make_repo
 
@@ -1101,7 +1102,7 @@ class OutcomeTest(Fx):
         self.assertEqual({k: v[0] for k, v in got.items()},
                          {"kil": "KILLED", "sur": "SURVIVED", "spl": "SPLIT", "tim": "TIMEOUT", "err": "ERROR"}, out)
         self.assertEqual(code, 1, out)  # an ERROR line makes the job exit non-zero
-        self.assertRegex(out, r"(?m)^kil: KILLED \| 3\.9 Ran 3 tests FAILED ; 3\.13 Ran 3 tests FAILED$")
+        self.assertRegex(out, r"(?m)^kil: KILLED \| 3\.9 Ran 3 tests FAILED ; 3\.13 Ran 3 tests FAILED ; tests=-$")
         self.assertRegex(out, r"(?m)^sur: SURVIVED \| 3\.9 Ran 3 tests OK ; 3\.13 Ran 3 tests OK$")
         self.assertRegex(out, r"(?m)^spl: SPLIT \| 3\.9 Ran 3 tests FAILED ; 3\.13 Ran 3 tests OK$")
         self.assertRegex(out, r"(?m)^tim: TIMEOUT \| 3\.9 Ran 3 tests OK ; 3\.13 timed out$")
@@ -1345,7 +1346,7 @@ class ChangeTest(Fx):
     def test_an_unchanged_table_still_runs_in_full_mode_as_a_stale_one(self):  # T11 (edited on purpose, CImut T2: whole scope)
         self.repo({}, base_extra={TABLE: SIMPLE}, head_extra={"docs/other.txt": "y\n"})
         code, out = self.plan_out()
-        self.assertEqual((code, self.reasons(out)), (0, {"i1": "RUN stale (no proof)", "i2": "RUN stale (no proof)"}), out)
+        self.assertEqual((code, self.reasons(out)), (0, {"i1": "RUN stale (no proof recorded)", "i2": "RUN stale (no proof recorded)"}), out)
         code, out, err, fake = self.go()
         self.assertEqual((code, sorted(verdicts(out))), (0, ["i1", "i2"]), out)
 
@@ -1387,11 +1388,11 @@ class ChangeTest(Fx):
         commit_all(self.root, "main moves on")  # main changes the table after the fork; the head does not
         git(self.root, "checkout", "-q", "feature")
         code, out = self.plan_out(head=git(self.root, "rev-parse", "HEAD"))
-        self.assertEqual((code, set(self.reasons(out).values())), (0, {"RUN stale (no proof)"}), out)  # not "table changed"
+        self.assertEqual((code, set(self.reasons(out).values())), (0, {"RUN stale (no proof recorded)"}), out)  # not "table changed"
         self.put(".strict-delivery/mutants/LATER.py", SIMPLE.replace("i1", "m1").replace("i2", "m2"))  # a head-only table
         code, out = self.plan_out(head=commit_all(self.root, "later"))
         self.assertEqual(self.reasons(out)["m1"], "RUN table changed")
-        self.assertEqual(self.reasons(out)["i1"], "RUN stale (no proof)")
+        self.assertEqual(self.reasons(out)["i1"], "RUN stale (no proof recorded)")
 
     def git_says(self, word, result):
         """A ``subprocess.run`` that answers every git command naming ``word`` with ``result`` (code, stdout)."""
@@ -1603,7 +1604,8 @@ class SplitTest(Fx):
 
 
 # ---- T13: summary -------------------------------------------------------------------------------------------------
-PROVEN_AT = "PROVEN at " + "a" * 40
+PROVEN_AT = "PROVEN at " + "a" * 40  # what the seam _stale returns for a proven id
+PROVEN_TEXT = "PROVEN | at " + "a" * 40  # what the plan and the summary print for it (CImut T3)
 
 
 class SummaryTest(Fx):
@@ -1769,7 +1771,7 @@ class SummaryTest(Fx):
             code, out, err = self.summary("success", "success", lines, parts=min(len(ran), 2), **pr)
             self.assertEqual(code, 0, out)
         for ident in sorted(proven):
-            self.assertIn("proven: %s (%s) %s" % (ident, TABLE, PROVEN_AT), out.splitlines())
+            self.assertIn("proven: %s (%s) %s" % (ident, TABLE, PROVEN_TEXT), out.splitlines())
         for ident in skipped:
             self.assertIn("not sampled: %s (%s) NOT_SAMPLED" % (ident, TABLE), out.splitlines())
 
@@ -1850,7 +1852,7 @@ class RealRunTest(Fx):
                 "--python", "A=" + sys.executable, "--python", "B=" + sys.executable, "--timeout", "3"]
         code, out, err = self.call(argv)
         self.assertEqual(verdicts(out), {"k1": "KILLED", "s1": "SURVIVED", "t1": "TIMEOUT"}, out + err)
-        self.assertRegex(out, r"(?m)^k1: KILLED \| A Ran 1 test FAILED ; B Ran 1 test FAILED$")
+        self.assertRegex(out, r"(?m)^k1: KILLED \| A Ran 1 test FAILED ; B Ran 1 test FAILED ; tests=tests\.test_a\.T\.test_add$")
         self.assertEqual(self.status(), "")
         self.assertEqual(self.read("src/a.py"), BASE_FILES["src/a.py"].encode())
 
@@ -2913,7 +2915,7 @@ class GuardTableTest(Fx):  # rows 3, 4, 0b
     def test_u1fae8_in_an_id_is_refused_whole(self):  # row 0b
         m = {"i\U0001fae8": ("src/a.py", "a + b", "a - b")}
         errs = self.only_error("id", "id must be ASCII", table(m, {"i\U0001fae8": ("tests.test_a",)}))
-        self.assertEqual(errs, [r"""ERROR table %s id "'i\\U0001fae8'": id must be ASCII [A-Za-z0-9][A-Za-z0-9._-]{0,63}""" % TABLE])
+        self.assertEqual(errs, [r"""ERROR table %s id 'i\U0001fae8': id must be ASCII [A-Za-z0-9][A-Za-z0-9._-]{0,63}""" % TABLE])
 
 
 class GuardChangedTest(Fx):  # row 7, 8
@@ -3132,7 +3134,7 @@ class PlanModesTest(Fx):  # rows 6, 8, 9, 10, 16
         got = plan_lines(out)
         self.assertEqual(sorted(i for i, t in got.items() if t == "RUN sampled"), sorted(set(want) - proven))
         for ident in proven:
-            self.assertEqual(got[ident], PROVEN_AT)
+            self.assertEqual(got[ident], PROVEN_TEXT)
         self.assertEqual(sum(t == "NOT_SAMPLED" for t in got.values()), 12 - len(set(want) | proven))
         self.assertIn("ci_mutants: plan mode pr seed 7:%s sample 25 %%: %d to run, 2 proven, %d not sampled, 1 parts"
                       % (self.head, 3 - len(set(want) & proven), 12 - len(set(want) | proven)), out.splitlines())
@@ -3155,12 +3157,12 @@ class PlanModesTest(Fx):  # rows 6, 8, 9, 10, 16
         self.put(TABLE, SIMPLE)
         head = commit_all(self.root, "add")
         code, out, err = self.call(self.argv("plan", head=head))
-        self.assertEqual(plan_lines(out), {"i1": "RUN table changed", "i2": "RUN table changed", "o1": "RUN stale (no proof)",
-                                            "o2": "RUN stale (no proof)"})
+        self.assertEqual(plan_lines(out), {"i1": "RUN table changed", "i2": "RUN table changed", "o1": "RUN stale (no proof recorded)",
+                                            "o2": "RUN stale (no proof recorded)"})
         self.assertIn("4 to run, 0 proven, 0 not sampled, 1 parts", out)
         with self.stale({"i1", "o1"}):
             code, out, err = self.call(self.argv("plan", head=head))
-        self.assertEqual(plan_lines(out), {"i1": "RUN table changed", "i2": "RUN table changed", "o1": PROVEN_AT,
+        self.assertEqual(plan_lines(out), {"i1": "RUN table changed", "i2": "RUN table changed", "o1": PROVEN_TEXT,
                                             "o2": "RUN stale (no proof)"})
         self.assertIn("3 to run, 1 proven, 0 not sampled, 1 parts", out)
 
@@ -3169,14 +3171,14 @@ class PlanModesTest(Fx):  # rows 6, 8, 9, 10, 16
         self.ipp = 8
         code, out, err = self.call(self.argv("plan", mode="push"))
         self.assertEqual((code, err), (0, ""), out)
-        self.assertEqual(plan_lines(out), {i: "RUN stale (no proof)" for i in self.IDS})
+        self.assertEqual(plan_lines(out), {i: "RUN stale (no proof recorded)" for i in self.IDS})
         self.assertIn("ci_mutants: plan mode push sample 25 %: 12 to run, 0 proven, 0 not sampled, 2 parts", out.splitlines())
         self.assertNotIn("seed", out)
         self.assertEqual(self.status(), "")
         with self.stale({"i01", "i02", "i12"}):
             code, out, err = self.call(self.argv("plan", mode="push"))
         got = plan_lines(out)
-        self.assertEqual(sorted(i for i, t in got.items() if t == PROVEN_AT), ["i01", "i02", "i12"])
+        self.assertEqual(sorted(i for i, t in got.items() if t == PROVEN_TEXT), ["i01", "i02", "i12"])
         self.assertEqual(sum(t == "RUN stale (no proof)" for t in got.values()), 9)
         self.assertIn("9 to run, 3 proven, 0 not sampled, 2 parts", out)
 
@@ -3337,7 +3339,8 @@ INTERNAL_NAMES = ("Refused Stop show clean number parse git tracked_files tree_p
                   "command_summary to_int parts_number merge_base table_paths stale proven guard_changed Plan make_plan "
                   "command_plan").split()
 # Private functions added after the rename by the final-review fixes (F-20261126-5nhg: the import closure of the oracle).
-ADDED_PRIVATE = {"_import_closure", "_" + "parse_module"}  # (the second, F-20261126-7bbd, is built: PRIVATE_USES_HERE stays as it was)
+ADDED_PRIVATE = {"_import_closure", "_" + "parse_module", "_" + "verdict", "_" + "killers", "_" + "mutated_run",
+                 "_" + "proof_line", "_" + "of_modules"}  # (the last five: CImut T3; built, so that this file's own scan does not find them)  # (the second, F-20261126-7bbd, is built: PRIVATE_USES_HERE stays as it was)
 PRIVATE_NAMES = {"_" + name for name in INTERNAL_NAMES} | ADDED_PRIVATE
 # The private names of ci_mutants that this test module itself uses, each with the reason (E0: "nothing outside the module
 # uses a private name" has this one exception, because the tests name the refusal class of E2-E4).
@@ -3347,9 +3350,14 @@ PRIVATE_USES_HERE = {"_Refused": "the named error of split, open_target and coun
                      "_tracked_files": "T17: the derived target list reads every table with the runner's own parser",
                      "_table_paths": "T17: the same (the table files of the head)",
                      "_load_table": "T17: the same (the rows of one table, each with its target path)",
-                     "_stale": "Task CImut T2: the seam of the proof records (T3 fills it); a test replaces it to model a PROVEN id",
+                     "_stale": "Task CImut T2: the seam of the proof records; a test replaces it to model a PROVEN id, and a test pins its docstring",
                      "_regular_problem":"F5: a test pins the text of this function's docstring (the link-count clause); a "
                                          "docstring cannot be read through a public name"}
+
+
+# A private name that a file outside the module uses on another module's own object (the scan reads names, not owners):
+# tests/test_ci_proofs.py raises and catches tests/ci_proofs.py's _Refused (cp._Refused), not this module's.
+OTHER_MODULES_PRIVATE = {"tests/test_ci_proofs.py": {"_Refused"}}
 
 
 def private_uses(text, names, python=True):
@@ -3383,7 +3391,7 @@ class InterfaceNamesTest(unittest.TestCase):  # E0
         self.assertEqual(public, PUBLIC_NAMES)
         self.assertEqual(len(names), len(set(names)))  # no name defined twice
         self.assertEqual(len(INTERNAL_NAMES), 42)
-        self.assertEqual(len(PRIVATE_NAMES), 44)
+        self.assertEqual(len(PRIVATE_NAMES), 49)
 
     def test_the_generated_private_list_equals_the_expected_set(self):  # E0
         self.assertEqual(self.module_names()[1], PRIVATE_NAMES)
@@ -3418,7 +3426,8 @@ class InterfaceNamesTest(unittest.TestCase):  # E0
             if not name.endswith(".py") or rel in ("tests/ci_mutants.py", "tests/test_ci_mutants.py"):
                 continue
             checked.append(rel)
-            self.assertEqual(private_uses(sa.read_text(os.path.join(REPO, rel)), PRIVATE_NAMES), set(), rel)
+            got = private_uses(sa.read_text(os.path.join(REPO, rel)), PRIVATE_NAMES) - OTHER_MODULES_PRIVATE.get(rel, set())
+            self.assertEqual(got, set(), rel)
         for top, _, files in os.walk(os.path.join(REPO, ".github")):
             for name in sorted(files):
                 path = os.path.join(top, name)
@@ -3654,6 +3663,590 @@ class CountProblemTypesTest(unittest.TestCase):  # E4: data and old are bytes (t
                            ("memoryview", memoryview(b"b")), ("None", None), ("int", 98), ("a list", [b"b"])):
             with self.subTest(label):
                 self.refused(label, "old must be", b"abc", old)
+
+
+# ---- Task CImut T3: the message text of untrusted non-ASCII input (F-20261205-75ue) ----------------------------------------
+class MessageTextTest(Fx):
+    """The exact text of the messages that quote untrusted non-ASCII text, on both interpreters. U+00E9 and U+0665 are
+    printable on 3.9 and on 3.13 (repr keeps them, ascii escapes them); U+1FAE8 is unassigned on 3.9 and printable on 3.13.
+    Written by hand: ``ascii`` of the text, once (F-20261205-zix3: the id and key messages used to escape twice), so a
+    backslash is single in every message."""
+    CHARS = (("\xe9", "\\xe9"), ("\u0665", "\\u0665"), ("\U0001fae8", "\\U0001fae8"))
+
+    def test_the_duplicate_key_message_in_m_and_in_kill(self):  # F-20261205-75ue (line 393)
+        row = "('src/a.py', 'a + b', 'a - b')"
+        for char, once in self.CHARS:
+            with self.subTest("M " + once):
+                text = "M = {'%s': %s, '%s': %s}\nKILL = {'i1': ('tests.test_a',)}\n" % (char, row, char, row)
+                errs = self.only_error("dup-m", "duplicate key", text)
+                self.assertEqual(errs, ["ERROR table %s: duplicate key '%s' in M" % (TABLE, once)])
+            with self.subTest("KILL " + once):
+                text = "M = {'i1': %s}\nKILL = {'%s': ('tests.test_a',), '%s': ('tests.test_b',)}\n" % (row, char, char)
+                errs = self.only_error("dup-kill", "duplicate key", text)
+                self.assertEqual(errs, ["ERROR table %s: duplicate key '%s' in KILL" % (TABLE, once)])
+
+    def test_a_key_that_is_no_str_is_shown_once_and_bounded_at_80_characters(self):  # F-20261205-zix3
+        row = "('src/a.py', 'a + b', 'a - b')"
+        for n, want in ((77, "b'" + "a" * 77 + "'"), (78, "b'" + "a" * 78 + "..."), (100, "b'" + "a" * 78 + "...")):
+            with self.subTest(n):  # ascii(b"a" * 77) is 80 characters: kept whole; one more is cut to 80 and "..."
+                key = "b'%s'" % ("a" * n)
+                text = "M = {%s: %s, %s: %s}\nKILL = {'i1': ('tests.test_a',)}\n" % (key, row, key, row)
+                errs = self.only_error("dup-bytes", "duplicate key", text)
+                self.assertEqual(errs, ["ERROR table %s: duplicate key %s in M" % (TABLE, want)])
+
+    def test_the_id_in_a_refusal_message(self):  # F-20261205-75ue (line 318)
+        for char, once in self.CHARS:
+            with self.subTest(once):
+                ident = "i" + char
+                errs = self.only_error("id", "id must be ASCII", table({ident: ("src/a.py", "a + b", "a - b")},
+                                                                       {ident: ("tests.test_a",)}))
+                self.assertEqual(errs, ["ERROR table %s id 'i%s': id must be ASCII [A-Za-z0-9][A-Za-z0-9._-]{0,63}"
+                                        % (TABLE, once)])
+
+    def test_the_quoted_argument_of_a_refused_option(self):  # F-20261205-75ue (line 133)
+        self.repo()
+        want = ("ci_mutants: refused: --pr needs a whole number from 1 to 999999 (ASCII digits, no sign, no leading zero), "
+                "got '%s'\n")
+        for char, once in self.CHARS:
+            with self.subTest(once):
+                code, out, err = self.call(self.argv("plan", mode="pr", pr=char))
+                self.assertEqual((code, out, err), (2, "", want % once))
+        with self.subTest("longer than 80 characters"):
+            code, out, err = self.call(self.argv("plan", mode="pr", pr="\xe9" * 100))
+            self.assertEqual((code, out, err), (2, "", want % ("\\xe9" * 80 + "...")))
+
+
+# ---- Task CImut T3: the proof records wired into the runner ----------------------------------------------------------
+PROOF_FILE = ".strict-delivery/mutant-proofs/CI9.py"
+FP_I1, FP_I2, FP_I3 = "5d6a52b8a1524f34", "65f22f04e550d469", "ae22df94b9ea76f6"  # sha256 of the JSON text of the row, 16 hex
+FP_I1_STAR = "0c67b17f2b368a0d"  # the row i1 with the new text "a * b"
+TEST_A, TEST_B = "tests.test_a.T.test_add", "tests.test_b.T.test_x"
+ONE = table({"i1": SIMPLE_M["i1"]}, {"i1": SIMPLE_KILL["i1"]})
+RULE = "-" * 70
+A_CHANGE = {"src/a.py": BASE_FILES["src/a.py"] + "# touched\n"}  # a change of the target that leaves the old text once
+
+
+def failed_run(*headers):
+    """The output of a failed unittest run whose failure headers are ``headers`` (each preceded by the 70-= separator)."""
+    body = "".join("%s\n%s\n%s\nTraceback (most recent call last):\nAssertionError\n\n" % ("=" * 70, h, RULE) for h in headers)
+    return (1, "F\n" + body + RULE + "\nRan 1 test in 0.0s\n\nFAILED (failures=%d)\n" % len(headers), False)
+
+
+def old_header(test):  # Python before 3.11: FAIL: test_add (tests.test_a.T)
+    return "FAIL: %s (%s)" % (test.rsplit(".", 1)[1], test.rsplit(".", 1)[0])
+
+
+def new_header(test):  # Python 3.11 and later: FAIL: test_add (tests.test_a.T.test_add)
+    return "FAIL: %s (%s)" % (test.rsplit(".", 1)[1], test)
+
+
+def proof_text(sha, entries):
+    """A proof file written by hand: ``entries`` is {id: (fingerprint, tests tuple)}."""
+    return "PROOF = {\n" + "".join('    "%s": ("%s", "%s", (%s)),\n' % (i, sha, fp, "".join('"%s", ' % t for t in tests))
+                                   for i, (fp, tests) in sorted(entries.items())) + "}\n"
+
+
+class WireFx(Fx):
+    """A fixture whose proof file is committed on top of the table (the proof sha is the commit before it)."""
+
+    def commit_proof(self, entries, sha=None):
+        self.proof_sha = sha or self.head
+        self.put(PROOF_FILE, proof_text(self.proof_sha, entries))
+        self.head = commit_all(self.root, "proof")
+
+    def proofed(self, entries, change=None, tables=None, base_extra=None, head_extra=None):
+        """The repository at the head: the tables, then the proof commit, then (when given) the commit ``change``."""
+        self.repo(tables if tables is not None else {TABLE: SIMPLE}, base_extra=base_extra, head_extra=head_extra)
+        self.commit_proof(entries)
+        if change:
+            for rel, text in change.items():
+                self.put(rel, text)
+            self.head = commit_all(self.root, "change")
+        return self.head
+
+    def plan(self, **kw):
+        code, out, err = self.call(self.argv("plan", **kw))
+        self.assertEqual((code, err), (0, ""), out)
+        return plan_lines(out), out
+
+    def run_all(self, policy=None, mode="push", **kw):
+        fake = Fake(self.root, policy)
+        code, out, err = self.call(self.argv(mode=mode, **kw), execute=fake)
+        return code, out, err, fake
+
+
+class ProvenTest(WireFx):  # rows 1, 12
+    def test_a_proven_id_is_not_run_and_a_stale_one_is(self):  # row 1: mode push
+        self.proofed({"i1": (FP_I1, ())})
+        got, out = self.plan(mode="push")
+        self.assertEqual(got, {"i1": "PROVEN | at " + self.proof_sha, "i2": "RUN stale (no proof recorded)"})
+        self.assertIn("ci_mutants: plan mode push sample 25 %: 1 to run, 1 proven, 0 not sampled, 1 parts", out)
+        code, out, err, fake = self.run_all(killed_by_mutation)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(verdicts(out), {"i2": "KILLED"})
+        self.assertEqual({c[1] for c in fake.calls}, {("tests.test_b",)})  # no run, not even a baseline, for the proven id
+        self.assertEqual({c[2]["src/a.py"] for c in fake.calls}, {fake.pristine["src/a.py"]})
+        self.assertEqual(self.status(), "")
+
+    def test_the_summary_lists_a_proven_id_and_it_never_fails_it(self):  # row 1
+        self.proofed({"i1": (FP_I1, ())})
+        code, out, err, fake = self.run_all(killed_by_mutation)
+        line = [ln for ln in out.splitlines() if ln.startswith("i2: ")]
+        code, out, err = self.call(self.argv("summary", mode="push"), env={
+            "MUTANT_PLAN_RESULT": "success", "MUTANT_RESULT": "success", "MUTANT_LINES_1": "\n".join(line)})
+        self.assertEqual(code, 0, out)
+        self.assertIn("proven: i1 (%s) PROVEN | at %s" % (TABLE, self.proof_sha), out.splitlines())
+        self.assertIn("ci_mutants: summary: 1 mutants: KILLED 1", out)
+
+    def test_mode_pr_never_runs_a_proven_id(self):  # row 1
+        self.proofed({"i1": (FP_I1, ()), "i2": (FP_I2, ())})
+        got, out = self.plan(mode="pr")
+        self.assertEqual(got, {"i1": "PROVEN | at " + self.proof_sha, "i2": "PROVEN | at " + self.proof_sha})
+        self.assertIn("0 to run, 2 proven, 0 not sampled, 0 parts", out)
+
+    def test_mode_full_runs_every_id_of_a_changed_table_whatever_the_proofs(self):  # row 1: the table is new against main
+        self.proofed({"i1": (FP_I1, (TEST_A,)), "i2": (FP_I2, ())})
+        got, out = self.plan(mode="full")
+        self.assertEqual(got, {"i1": "RUN table changed", "i2": "RUN table changed"})
+        code, out, err, fake = self.run_all(killed_by_mutation, mode="full")
+        self.assertEqual((code, verdicts(out)), (0, {"i1": "KILLED", "i2": "KILLED"}), out)
+        self.assertEqual({c[1] for c in fake.calls}, {("tests.test_a",), ("tests.test_b",)})  # the whole modules, not the tests
+
+    def test_mode_full_skips_the_proven_ids_of_an_unchanged_table(self):  # row 1
+        self.proofed({"i1": (FP_I1, ())}, tables={}, base_extra={TABLE: SIMPLE})
+        got, out = self.plan(mode="full")
+        self.assertEqual(got, {"i1": "PROVEN | at " + self.proof_sha, "i2": "RUN stale (no proof recorded)"})
+
+
+class StaleReasonTest(WireFx):  # row 2
+    LIB = {"src/a.py": "import src.c\n\n\n" + BASE_FILES["src/a.py"], "src/c.py": "import src.d\n", "src/d.py": "D = 1\n"}
+    HELPER = {"tests/helper_x.py": "H = 1\n",
+              "tests/test_a.py": "from tests import helper_x\n" + BASE_FILES["tests/test_a.py"]}
+
+    def stale(self, why, change, base_extra=None, entries=None):
+        self.proofed(entries or {"i1": (FP_I1, ())}, change=change, base_extra=base_extra)
+        got, out = self.plan(mode="push")
+        self.assertTrue(got["i1"].startswith("RUN stale (" + why), (why, got))
+        self.assertEqual(got["i2"], "RUN stale (no proof recorded)")
+        code, out, err, fake = self.run_all(killed_by_mutation)
+        self.assertEqual((code, verdicts(out)), (0, {"i1": "KILLED", "i2": "KILLED"}), out)  # a stale id runs
+
+    def test_each_dependency_class_changed_alone(self):  # row 2 (T1 row 15)
+        cases = (
+            ("the target", {"src/a.py": BASE_FILES["src/a.py"] + "# x\n"}, None, "src/a.py"),
+            ("a callee two imports away", {"src/d.py": "D = 2\n"}, self.LIB, "src/d.py"),
+            ("a killing module", {"tests/test_a.py": BASE_FILES["tests/test_a.py"] + "# x\n"}, None, "tests/test_a.py"),
+            ("a helper of the killing module", {"tests/helper_x.py": "H = 2\n"}, self.HELPER, "tests/helper_x.py"),
+            ("a fixture", {"tests/fixtures/data.txt": "2\n"}, {"tests/fixtures/data.txt": "1\n"}, "tests/fixtures/data.txt"),
+            ("tests/__init__.py", {"tests/__init__.py": "# x\n"}, None, "tests/__init__.py"),
+            ("the runner", {"tests/ci_mutants.py": "# fixture runner 2\n"}, None, "tests/ci_mutants.py"),
+            ("the proof library", {"tests/ci_proofs.py": "# 2\n"}, {"tests/ci_proofs.py": "# 1\n"}, "tests/ci_proofs.py"))
+        for label, change, base_extra, name in cases:
+            with self.subTest(label):
+                self.stale("%s changed since the proof at " % name, change, base_extra)
+
+    def test_the_row_changed(self):  # row 2 (T1 row 17)
+        star = table({"i1": ("src/a.py", "a + b", "a * b"), "i2": SIMPLE_M["i2"]}, SIMPLE_KILL)
+        self.stale("the row changed (fingerprint %s, proof %s)" % (FP_I1_STAR, FP_I1), {TABLE: star})
+
+    def test_the_proof_sha_is_not_an_ancestor_or_unknown(self):  # row 2 (T1 row 17)
+        self.repo()
+        git(self.root, "checkout", "-q", "-b", "side")
+        self.put("docs/side.txt", "s\n")
+        side = commit_all(self.root, "side")
+        git(self.root, "checkout", "-q", "feature")
+        for label, sha, why in (("not an ancestor", side, "the proof sha %s is not an ancestor of the head" % side[:12]),
+                                ("unknown", "d" * 40, "the proof sha %s is unknown to git" % ("d" * 12))):
+            with self.subTest(label):
+                self.commit_proof({"i1": (FP_I1, ())}, sha=sha)
+                got, out = self.plan(mode="push")
+                self.assertEqual(got["i1"], "RUN stale (%s)" % why)
+
+    def test_a_dynamic_import_and_an_unparsable_module_in_the_closure(self):  # row 2 (T1 row 17)
+        dynamic = {"src/a.py": "import importlib\n\nNAME = 'x'\nimportlib.import_module(NAME)\n\n\n" + BASE_FILES["src/a.py"]}
+        self.stale("", {"src/b.py": "X = 'one'\nY = 'two'\n# x\n"}, base_extra=dynamic)  # (stale whatever the reason text)
+        self.stale("dependency unknown", {"docs/readme.txt": "docs 2\n"},
+                   base_extra={"src/a.py": "import src.c\n\n\n" + BASE_FILES["src/a.py"], "src/c.py": "def (\n"})
+
+    def test_an_unrelated_change_and_a_change_of_the_table_comment_only_stay_proven(self):  # row 2 (T1 row 16)
+        for label, change in (("unrelated file", {"docs/readme.txt": "docs 2\n"}),
+                              ("a comment in the table", {TABLE: SIMPLE + "# a comment\n"}),
+                              ("a source file nothing imports", {"src/b.py": "X = 'one'\nY = 'two'\n# x\n"})):
+            with self.subTest(label):
+                self.proofed({"i1": (FP_I1, ())}, change=change)
+                got, out = self.plan(mode="push")
+                self.assertEqual(got["i1"], "PROVEN | at " + self.proof_sha)
+
+    def test_a_path_the_proof_check_refuses_is_stale_and_reported_by_the_run(self):  # row 2: fail closed
+        m = {"i1": ("src/a b.py", "a + b", "a - b")}
+        kill = {"i1": ("tests.test_a",)}
+        fp = "0000000000000000"  # (never compared: the path is refused first)
+        self.proofed({"i1": (fp, ())}, tables={TABLE: table(m, kill)}, head_extra={"src/a b.py": "a + b\n"})
+        got, out = self.plan(mode="push")
+        self.assertTrue(got["i1"].startswith("RUN stale (proof check refused ("), got)
+        code, out, err, fake = self.run_all()
+        self.assertEqual((code, verdicts(out)), (1, {"i1": "ERROR"}), out)
+        self.assertEqual(fake.calls, [])
+
+
+class ProofErrorsTest(WireFx):  # rows 3, 0a
+    def check(self, label, text, want, files=None):
+        """A repository whose proof file is ``text`` (and that holds ``files``): every command refuses with ``want``."""
+        self.repo({TABLE: SIMPLE}, head_extra=dict(files or {}, **{PROOF_FILE: text}))
+        for cmd in ("plan", "run", "summary"):
+            with self.subTest("%s %s" % (label, cmd)):
+                fake = Fake(self.root)
+                code, out, err = self.call(self.argv(cmd, mode="push"), execute=fake, env={})
+                self.assertEqual((code, out.splitlines()), (1, want), err)
+                self.assertEqual(fake.calls, [])
+                self.assertEqual(self.status(), "")
+
+    def test_a_syntax_error_in_the_proof_file(self):  # row 3
+        self.check("syntax", "PROOF = {\n",
+                   ["ERROR proof %s: cannot be parsed (a syntax error, a NUL byte or nesting too deep)" % PROOF_FILE])
+
+    def test_an_id_that_is_not_in_the_table(self):  # row 3
+        self.check("stale id", proof_text("a" * 40, {"zz": (FP_I1, ())}),
+                   ["ERROR proof %s id zz: not in the table (a stale proof: delete its line from %s, or the whole file)"
+                    % (PROOF_FILE, PROOF_FILE)])
+
+    def test_an_orphan_proof_file(self):  # row 3
+        self.check("orphan", proof_text("a" * 40, {"i1": (FP_I1, ())}),
+                   ["ERROR proof .strict-delivery/mutant-proofs/ZZ.py: no table of that name (an orphan)"],
+                   files={".strict-delivery/mutant-proofs/ZZ.py": "PROOF = {}\n"})
+
+    def test_a_proof_sha_of_4300_and_4301_digits_is_refused(self):  # row 0a
+        for n in (4300, 4301):
+            self.check("%d digits" % n, 'PROOF = {"i1": ("%s", "%s", ())}\n' % ("1" * n, FP_I1),
+                       ["ERROR proof %s id i1: sha must be 40 or 64 lowercase hex digits" % PROOF_FILE])
+
+    def test_the_tests_of_a_proof_with_u1fae8_are_refused(self):  # row 0b, the input of load_proofs
+        self.repo()
+        self.put(PROOF_FILE, 'PROOF = {"i1": ("%s", "%s", ("tests.test_a.T.test_\U0001fae8",))}\n' % ("a" * 40, FP_I1))
+        self.head = commit_all(self.root, "u1fae8")
+        code, out, err = self.call(self.argv("plan", mode="push"), env={})
+        self.assertEqual(code, 1, out)
+        self.assertTrue(out.startswith("ERROR proof %s id i1: test " % PROOF_FILE), out)
+        self.assertTrue(out.isascii(), out)
+
+
+class TargetedTest(WireFx):  # rows 4, 5, 6, 7
+    ENTRY = {"i1": (FP_I1, (TEST_A,))}
+
+    def setUp(self):
+        super().setUp()
+        self.proofed(self.ENTRY, change=A_CHANGE, tables={TABLE: ONE})
+
+    def stages(self, fake):
+        """The distinct (modules, mutated) pairs in order of first appearance, with how often each ran."""
+        order, counts = [], collections.Counter()
+        for _, mods, snap, _ in fake.calls:
+            key = (mods, snap != fake.pristine)
+            counts[key] += 1
+            if key not in order:
+                order.append(key)
+        return order, counts
+
+    def test_a_targeted_kill_runs_only_the_recorded_tests(self):  # row 4
+        got, out = self.plan(mode="push")
+        self.assertEqual(got, {"i1": "RUN stale (src/a.py changed since the proof at %s)" % self.proof_sha[:12]})
+
+        def policy(py, mods, mutated):
+            return failed_run(old_header(TEST_A) if py == PY39 else new_header(TEST_A)) if mutated else PASS
+        code, out, err, fake = self.run_all(policy)
+        self.assertEqual(code, 0, out)
+        order, counts = self.stages(fake)
+        self.assertEqual(order, [((TEST_A,), False), ((TEST_A,), True)])  # the seam saw only the test id
+        self.assertEqual(counts, {((TEST_A,), False): 2, ((TEST_A,), True): 2})  # both interpreters, baseline and mutant
+        self.assertIn("i1: KILLED | targeted ; 3.9 Ran 1 test FAILED ; 3.13 Ran 1 test FAILED ; tests=" + TEST_A, out.splitlines())
+        self.assertEqual(self.status(), "")
+
+    def test_a_stale_row_with_recorded_tests_still_runs_them_first(self):  # row 4: the fallback makes the verdict sound
+        star = table({"i1": ("src/a.py", "a + b", "a * b")}, {"i1": ("tests.test_a",)})
+        self.put(TABLE, star)
+        self.head = commit_all(self.root, "row changed")
+        got, out = self.plan(mode="push")
+        self.assertTrue(got["i1"].startswith("RUN stale (the row changed"), got)
+        code, out, err, fake = self.run_all(killed_by_mutation)
+        self.assertEqual(self.stages(fake)[0], [((TEST_A,), False), ((TEST_A,), True)])
+
+    def test_a_targeted_survivor_runs_the_whole_modules_and_that_verdict_counts(self):  # row 5
+        def policy(py, mods, mutated):
+            if mods == (TEST_A,) or not mutated:
+                return PASS
+            header = new_header if py == PY313 else old_header
+            return failed_run(header(TEST_A), header("tests.test_a.T.test_two"))
+        code, out, err, fake = self.run_all(policy)
+        self.assertEqual(code, 0, out)
+        order, counts = self.stages(fake)
+        self.assertEqual(order, [((TEST_A,), False), ((TEST_A,), True), (("tests.test_a",), False), (("tests.test_a",), True)])
+        self.assertEqual(set(counts.values()), {2})
+        self.assertIn("i1: KILLED | modules (targeted SURVIVED) ; 3.9 Ran 1 test FAILED ; 3.13 Ran 1 test FAILED ; tests=%s,"
+                      "tests.test_a.T.test_two" % TEST_A, out.splitlines())
+
+    def test_a_targeted_split_runs_the_whole_modules_and_a_surviving_module_run_survives(self):  # row 5
+        def policy(py, mods, mutated):
+            if mods == (TEST_A,) and mutated and py == PY39:
+                return failed_run(old_header(TEST_A))
+            return PASS
+        code, out, err, fake = self.run_all(policy)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.stages(fake)[0][-1], (("tests.test_a",), True))
+        self.assertIn("i1: SURVIVED | modules (targeted SPLIT) ; 3.9 Ran 3 tests OK ; 3.13 Ran 3 tests OK", out.splitlines())
+
+    def test_a_targeted_timeout_and_a_targeted_error_stand(self):  # row 5
+        def hang(py, mods, mutated):
+            return HANG if mutated and py == PY313 else PASS
+        code, out, err, fake = self.run_all(hang)
+        self.assertEqual((code, verdicts(out)), (0, {"i1": "TIMEOUT"}), out)  # (the summary fails it, the run does not)
+        self.assertIn("i1: TIMEOUT | targeted ; 3.9 Ran 3 tests OK ; 3.13 timed out", out.splitlines())
+        self.assertEqual({c[1] for c in fake.calls}, {(TEST_A,)})  # no whole-module run
+
+        def broken(py, mods, mutated):
+            if mutated:
+                raise RuntimeError("the fake runner broke")
+            return PASS
+        code, out, err, fake = self.run_all(broken)
+        self.assertEqual((code, verdicts(out)), (1, {"i1": "ERROR"}), out)
+        self.assertEqual({c[1] for c in fake.calls}, {(TEST_A,)})
+        self.assertEqual(self.status(), "")
+
+    def test_the_baseline_of_the_whole_modules_is_run_before_the_second_mutation_and_may_fail(self):  # row 5
+        def policy(py, mods, mutated):
+            if mods == ("tests.test_a",) and not mutated:
+                return FAIL  # the whole modules fail unmutated
+            return PASS
+        code, out, err, fake = self.run_all(policy)
+        self.assertEqual(code, 1, out)
+        self.assertRegex(out, r"(?m)^i1: ERROR \| baseline failed: tests\.test_a failed on 3\.9 Ran 3 tests FAILED and "
+                              r"3\.13 Ran 3 tests FAILED$")
+        order, counts = self.stages(fake)
+        self.assertEqual(order, [((TEST_A,), False), ((TEST_A,), True), (("tests.test_a",), False)])  # no second mutation
+        self.assertEqual(self.status(), "")
+        self.assertEqual(self.read("src/a.py"), A_CHANGE["src/a.py"].encode())
+
+    def test_a_failing_baseline_of_the_targeted_tests_falls_back_to_the_whole_modules(self):  # row 6 (F-20261205-juzd)
+        def policy(py, mods, mutated):  # a recorded test was renamed: the tests fail unmutated, the modules do not
+            if mods == (TEST_A,):
+                return FAIL
+            return failed_run(new_header(TEST_A) if py == PY313 else old_header(TEST_A)) if mutated else PASS
+        code, out, err, fake = self.run_all(policy)
+        self.assertEqual(code, 0, out)
+        order, counts = self.stages(fake)
+        self.assertEqual(order, [((TEST_A,), False), (("tests.test_a",), False), (("tests.test_a",), True)])  # tests never mutated
+        self.assertIn("i1: KILLED | modules (targeted baseline failed) ; 3.9 Ran 1 test FAILED ; 3.13 Ran 1 test FAILED ; tests="
+                      + TEST_A, out.splitlines())
+        self.assertEqual(self.status(), "")
+
+    def test_a_failing_baseline_of_the_targeted_tests_and_of_the_modules_is_an_error(self):  # row 6
+        def policy(py, mods, mutated):
+            return FAIL if not mutated else PASS
+        code, out, err, fake = self.run_all(policy)
+        self.assertEqual(code, 1, out)
+        self.assertRegex(out, r"(?m)^i1: ERROR \| baseline failed: tests\.test_a failed on 3\.9 Ran 3 tests FAILED and 3\.13 Ran 3 "
+                              r"tests FAILED$")
+        self.assertEqual(self.stages(fake)[0], [((TEST_A,), False), (("tests.test_a",), False)])  # nothing was mutated
+
+    def test_an_empty_tests_tuple_and_no_proof_run_the_whole_modules(self):  # row 7
+        for label, entries in (("empty tuple", {"i1": (FP_I1, ())}), ("no proof", {})):
+            with self.subTest(label):
+                self.proofed(entries, change=A_CHANGE, tables={TABLE: ONE})
+                code, out, err, fake = self.run_all(killed_by_mutation)
+                self.assertEqual(code, 0, out)
+                self.assertEqual(self.stages(fake)[0], [(("tests.test_a",), False), (("tests.test_a",), True)])
+                self.assertIn("i1: KILLED | 3.9 Ran 3 tests FAILED ; 3.13 Ran 3 tests FAILED ; tests=-", out.splitlines())
+
+
+class KilledTestsTest(Fx):  # rows 8, 0b
+    def killed(self, text39, text313):
+        """The KILLED line of one id when 3.9 prints ``text39`` and 3.13 ``text313`` for the mutated run."""
+        self.repo({TABLE: ONE})
+
+        def policy(py, mods, mutated):
+            return (text39 if py == PY39 else text313) if mutated else PASS
+        code, out, err, fake = self.go(Fake(self.root, policy), mode="push")
+        self.assertEqual(code, 0, out)
+        self.out = out
+        return [ln for ln in out.splitlines() if ln.startswith("i1: ")][0].rsplit(" ; ", 1)[1]
+
+    def test_readable_on_both_is_the_sorted_intersection(self):  # row 8
+        t = ["tests.test_a.T.test_%s" % c for c in "dcab"]
+        got = self.killed(failed_run(*[old_header(x) for x in t[:3]] + ["ERROR: test_z (tests.test_a.T)"]),
+                          failed_run(*[new_header(x) for x in t[1:]] + ["FAIL: test_a (tests.test_a.T.test_a) [msg]"]))
+        self.assertEqual(got, "tests=tests.test_a.T.test_a,tests.test_a.T.test_c")  # {d, c, a, z} and {c, a, b}
+
+    def test_unreadable_on_one_or_disjoint_is_a_dash(self):  # row 8
+        a, b = new_header(TEST_A), new_header(TEST_B)
+        self.assertEqual(self.killed(failed_run(old_header(TEST_A)), failed_run("FAIL: setUpClass (tests.test_a.T)")), "tests=-")
+        self.assertEqual(self.killed(FAIL, failed_run(a)), "tests=-")  # no header at all on 3.9
+        self.assertEqual(self.killed(failed_run(a), FAIL), "tests=-")
+        self.assertEqual(self.killed(failed_run(old_header(TEST_A)), failed_run(b)), "tests=-")  # disjoint
+
+    def test_at_most_eight_tests_are_listed(self):  # row 8
+        t = ["tests.test_a.T.test_%02d" % i for i in range(10)]
+        got = self.killed(failed_run(*[old_header(x) for x in t]), failed_run(*[new_header(x) for x in reversed(t)]))
+        self.assertEqual(got, "tests=" + ",".join(t[:8]))
+
+    def test_a_test_of_another_module_is_left_out(self):  # F-20261205-ce76: a killing module imports a TestCase of test_other
+        other = "tests.test_other.T.test_z"
+        got = self.killed(failed_run(old_header(TEST_A), old_header(other)), failed_run(new_header(TEST_A), new_header(other)))
+        self.assertEqual(got, "tests=" + TEST_A)
+        self.assertEqual(self.killed(failed_run(old_header(other)), failed_run(new_header(other))), "tests=-")
+
+    def test_a_header_with_u1fae8_cannot_be_placed(self):  # row 0b
+        bad = "FAIL: test_add (tests.test_a.T\U0001fae8)"
+        self.assertEqual(self.killed(failed_run(bad), failed_run(bad)), "tests=-")
+        self.assertEqual(self.killed(failed_run(bad, old_header(TEST_A)), failed_run(bad, new_header(TEST_A))), "tests=-")
+
+    def test_the_line_is_printable_ascii_whatever_the_output_says(self):  # row 8, 0b
+        self.killed(failed_run("FAIL: test_\U0001fae8 (tests.test_a.T)"), failed_run("FAIL: test_\xe9 (tests.test_a.T)"))
+        self.assertTrue(all(ch == "\n" or " " <= ch <= "~" for ch in self.out), self.out)
+
+
+class SummaryProofLineTest(WireFx):  # row 9
+    def summary(self, line_texts, **kw):
+        lines = "\n".join(line_texts)
+        return self.call(self.argv("summary", mode="push", **kw), env={
+            "MUTANT_PLAN_RESULT": "success", "MUTANT_RESULT": "success", "MUTANT_LINES_1": lines})
+
+    def test_one_proof_line_per_killed_id_after_the_listing(self):  # row 9
+        self.proofed({}, tables={TABLE: SIMPLE})
+        head = self.head
+        two = "i1: KILLED | 3.9 Ran 3 tests FAILED ; 3.13 Ran 3 tests FAILED ; tests=%s,tests.test_a.T.test_zz" % TEST_A
+        code, out, err = self.summary([two, "i2: SURVIVED | 3.9 Ran 3 tests OK ; 3.13 Ran 3 tests OK"])
+        self.assertEqual(code, 0, out)
+        want = ["PROOF CI9.py i1 %s %s %s,tests.test_a.T.test_zz" % (head, FP_I1, TEST_A)]
+        lines = out.splitlines()
+        self.assertEqual([ln for ln in lines if ln.startswith("PROOF")], want)
+        self.assertLess(max(i for i, ln in enumerate(lines) if ln.startswith("survivor: ")), lines.index(want[0]))
+
+    def test_unknown_tests_print_a_dash(self):  # row 9
+        self.proofed({})
+        for label, tail in (("dash", " ; tests=-"), ("absent", ""), ("not the grammar", " ; tests=zz"),
+                            ("three parts", " ; tests=tests.test_a.T")):
+            with self.subTest(label):
+                lines = ["i1: KILLED | 3.9 Ran 3 tests FAILED ; 3.13 Ran 3 tests FAILED" + tail,
+                         "i2: KILLED | 3.9 Ran 3 tests FAILED ; 3.13 Ran 3 tests FAILED ; tests=%s" % TEST_B]
+                code, out, err = self.summary(lines)
+                self.assertEqual(code, 0, out)
+                self.assertEqual([ln for ln in out.splitlines() if ln.startswith("PROOF")], [
+                    "PROOF CI9.py i1 %s %s -" % (self.head, FP_I1), "PROOF CI9.py i2 %s %s %s" % (self.head, FP_I2, TEST_B)])
+
+    def test_a_proof_line_never_names_a_test_outside_the_kill_modules_and_record_takes_the_log(self):  # F-20261205-ce76
+        self.proofed({})
+        head = self.head
+        lines = ["i1: KILLED | x ; tests=tests.test_other.T.test_z,%s" % TEST_A, "i2: KILLED | x ; tests=tests.test_other.T.test_z"]
+        code, out, err = self.summary(lines)
+        self.assertEqual(code, 0, out)
+        want = ["PROOF CI9.py i1 %s %s %s" % (head, FP_I1, TEST_A), "PROOF CI9.py i2 %s %s -" % (head, FP_I2)]
+        self.assertEqual([ln for ln in out.splitlines() if ln.startswith("PROOF")], want)
+        log = os.path.join(self.tmp, "summary.log")
+        with open(log, "w") as fh:
+            fh.write("\n".join(want) + "\n")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(ci_proofs.main(["record", "--head", head, "--log", log], root=self.root), 0)  # (not refused)
+
+    def test_no_proof_line_for_an_id_that_is_not_killed_or_has_no_single_line(self):  # row 9
+        self.proofed({})
+        code, out, err = self.summary(["i1: SURVIVED | x", "i2: KILLED | x ; tests=" + TEST_B, "i2: KILLED | x ; tests=" + TEST_B])
+        self.assertEqual(code, 1, out)
+        self.assertEqual([ln for ln in out.splitlines() if ln.startswith("PROOF")], [])
+
+
+class RoundTripTest(WireFx):  # row 9, the end-to-end run of the brief (item 6)
+    M3 = {"i1": ("src/a.py", "a + b", "a - b"), "i2": ("src/b.py", "'two'", "'three'"), "i3": ("src/a.py", "VERSION = 1", "VERSION = 2")}
+    K3 = {"i1": ("tests.test_a",), "i2": ("tests.test_b",), "i3": ("tests.test_c",)}
+
+    def test_full_run_record_commit_then_pr_run(self):  # rows 1, 9
+        self.repo({TABLE: table(self.M3, self.K3)})
+        first = self.head
+
+        def policy(py, mods, mutated):  # i1 and i2 are killed, with the failing test headers in the text
+            if not mutated:
+                return PASS
+            if b"a - b" in self.read("src/a.py"):
+                return failed_run(old_header(TEST_A) if py == PY39 else new_header(TEST_A))
+            if b"'three'" in self.read("src/b.py"):
+                return failed_run(old_header(TEST_B) if py == PY39 else new_header(TEST_B))
+            return PASS
+        code, out, err, fake = self.run_all(policy, mode="full")
+        self.assertEqual((code, verdicts(out)), (0, {"i1": "KILLED", "i2": "KILLED", "i3": "SURVIVED"}), out)
+        job_lines = "\n".join(ln for ln in out.splitlines() if LINE.match(ln))
+        code, out, err = self.call(self.argv("summary", mode="full"), env={
+            "MUTANT_PLAN_RESULT": "success", "MUTANT_RESULT": "success", "MUTANT_LINES_1": job_lines})
+        self.assertEqual(code, 0, out)
+        log = os.path.join(self.tmp, "summary.log")
+        with open(log, "w") as fh:
+            fh.write("\n".join("2026-12-05T10:00:00.1234567Z " + ln for ln in out.splitlines()) + "\n")
+        self.assertEqual([ln for ln in out.splitlines() if ln.startswith("PROOF")], [
+            "PROOF CI9.py i1 %s %s %s" % (first, FP_I1, TEST_A), "PROOF CI9.py i2 %s %s %s" % (first, FP_I2, TEST_B)])
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(ci_proofs.main(["record", "--head", first, "--log", log], root=self.root), 0)
+        self.assertEqual(self.read(PROOF_FILE).decode(), (
+            "# Proofs of .strict-delivery/mutants/CI9.py: written by python -m tests.ci_proofs record; do not edit by hand.\n"
+            'PROOF = {\n    "i1": ("%s", "%s", ("%s",)),\n    "i2": ("%s", "%s", ("%s",)),\n}\n'
+            % (first, FP_I1, TEST_A, first, FP_I2, TEST_B)))
+        self.head = commit_all(self.root, "proofs")
+        got, out = self.plan(mode="pr")  # the new head: the two killed ids are proven, the survivor is not
+        self.assertEqual(got["i1"], "PROVEN | at " + first)
+        self.assertEqual(got["i2"], "PROVEN | at " + first)
+        self.assertFalse(got["i3"].startswith("PROVEN"), got)
+        got, out = self.plan(mode="push")
+        self.assertEqual(got["i3"], "RUN stale (no proof recorded)")
+        self.put("src/b.py", "X = 'one'\nY = 'two'\n# touched\n")  # a commit that changes one target
+        self.head = commit_all(self.root, "touch b")
+        got, out = self.plan(mode="push")
+        self.assertEqual(got["i1"], "PROVEN | at " + first)
+        self.assertEqual(got["i2"], "RUN stale (src/b.py changed since the proof at %s)" % first[:12])
+        self.assertEqual(got["i3"], "RUN stale (no proof recorded)")
+
+
+class ProtectionTest(WireFx):  # row 10
+    def test_the_proof_library_its_tests_and_the_proof_directory_are_protected(self):  # row 10
+        files = {"tests/ci_proofs.py": "X = 1\n", "tests/test_ci_proofs.py": "X = 1\n", PROOF_FILE: "PROOF = {}\n"}
+        want = {"p1": "path 'tests/ci_proofs.py' is protected (equal to tests/ci_proofs.py)",
+                "p2": "path 'tests/test_ci_proofs.py' is protected (equal to tests/test_ci_proofs.py)",
+                "p3": "path '%s' is protected (.strict-delivery/mutant-proofs)" % PROOF_FILE}
+        m = {"p1": ("tests/ci_proofs.py", "X = 1", "X = 2"), "p2": ("tests/test_ci_proofs.py", "X = 1", "X = 2"),
+             "p3": (PROOF_FILE, "PROOF = {}", "PROOF = {1: 1}")}
+        self.repo({TABLE: table(m, {i: ("tests.test_a",) for i in m})}, head_extra=files)
+        code, out, err, fake = self.run_all(killed_by_mutation, mode="full")
+        self.assertEqual(code, 1, out)
+        self.assertEqual({k: v[1] for k, v in lines_of(out).items()}, {k: " | " + w for k, w in want.items()}, out)
+        self.assertEqual(verdicts(out), {"p1": "ERROR", "p2": "ERROR", "p3": "ERROR"})
+        self.assertEqual(fake.calls, [])
+        self.assertEqual(self.status(), "")
+
+
+class WireDocsTest(unittest.TestCase):  # rows 11, 0c
+    def flat(self, text):
+        return " ".join(text.split())
+
+    def test_the_module_docstring_states_modes_proofs_targeted_runs_and_the_record_step(self):  # row 11
+        doc = self.flat(ci_mutants.__doc__)
+        for needle in ("PROVEN | at <sha>", "tests/ci_proofs.py", ".strict-delivery/mutant-proofs", "targeted", "SURVIVED or SPLIT",
+                       "whole KILL modules", "; tests=", "PROOF <table file name> <id> <sha> <fingerprint> <tests>",
+                       "python -m tests.ci_proofs record --head SHA --log FILE", "mutants-full", "ERROR proof", "tests/__init__.py",
+                       "is not an ancestor of the head or is unknown to git", "modules (targeted baseline failed)"):
+            self.assertTrue(needle in doc, needle)
+        self.assertTrue("(every id in this version: the proof records are task CImut T3's)" not in doc)
+        self.assertTrue("until then no id has a proof" not in self.flat(ci_mutants._stale.__doc__))
+
+    def test_contributing_names_the_record_step_and_the_workflow_trigger(self):  # row 11
+        text = self.flat(sa.read_text(os.path.join(REPO, "CONTRIBUTING.md")))
+        for needle in ("mutants-full", "python -m tests.ci_proofs record --head <sha> --log <saved summary log>",
+                       "mutation workflow runs only when a table, a proof, a runner file or a table target changes",
+                       "is proven once a proof is recorded", "`tests/__init__.py`", "not an ancestor of the head or is unknown to git",
+                       "deletes that bug's line from the proof file", "or no longer pass"):
+            self.assertTrue(needle in text, needle)
+        for stale in ("only the tables the pull request adds or changes", "that a pull request adds or changes"):
+            self.assertTrue(stale not in text, stale)
+            self.assertTrue(stale not in self.flat(ci_mutants.__doc__), stale)
+
+    def test_no_except_star_in_the_module(self):  # row 0c: absent on 3.9 (the name is pinned by StrictDeliveryWorkflowTest, K3)
+        source = sa.read_text(os.path.join(REPO, "tests/ci_mutants.py"))
+        self.assertIsNone(re.search(r"except\s*\*", source))
+        self.assertFalse([n for n in ast.walk(ast.parse(source)) if type(n).__name__ == "TryStar"])
 
 
 # the sha256 of the pull-request job's text on origin/main at 22b9cb2 (the job Task CI3 leaves unchanged)
