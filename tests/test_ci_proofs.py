@@ -626,6 +626,18 @@ class OrphansTest(Base):
             with self.subTest(bad):
                 self.assertRaises(cp._Refused, cp.orphans, self.root, bad)
 
+    def test_a_long_orphan_name_is_shown_cut_at_200_characters(self):
+        self.build({PDIR + "/" + "o" * 240 + ".py": "x\n"})
+        self.assertEqual(cp.orphans(self.root, [TABLE]),
+                         ["ERROR proof %s/%s: no table of that name (an orphan)" % (PDIR, "o" * 200 + "...")])
+
+    def test_the_refusal_of_an_item_subclass_says_the_items_must_be_exact(self):  # row 24
+        self.plain()
+        with self.assertRaises(cp._Refused) as caught:
+            cp.orphans(self.root, [S(TABLE)])
+        self.assertEqual(str(caught.exception),
+                         "table_rels must be an exact list of exact str (a subclass or another type is refused), got type list")
+
 
 # ---- rows 15-18, 24: stale_reason ---------------------------------------------------------------------------------------
 class StaleReasonTest(Base):
@@ -1546,6 +1558,191 @@ class RecordTest(Base):
                                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"))
                     self.assertEqual(p.returncode, code, p.stderr)
                     self.assertIn(b"ci_proofs: refused: ", p.stderr)
+
+    # -- CImut T1 survivor round: the refusal messages (exact text written by hand) and the branches of record that no test reached
+    def test_the_refused_arguments_say_what_is_wrong(self):  # row 22: exit 2, the exact message
+        usage = "usage: python -m tests.ci_proofs record --head SHA --log FILE"
+        h, log = self.head, "ci.log"
+        ok = ["record", "--head", h, "--log", log]
+        head_msg = "--head needs the full lowercase hex commit sha (40 or 64 digits), got "
+        cases = [("no command", [], usage), ("unknown command", ["split"] + ok[1:], "unknown command split; " + usage),
+                 ("unknown option", ok + ["--parts", "1"], "unknown argument --parts; " + usage),
+                 ("unknown first option", ["record", "--parts", "1"], "unknown argument --parts; " + usage),
+                 ("--head twice", ok + ["--head", h], "--head given twice; " + usage),
+                 ("--log twice", ok + ["--log", log], "--log given twice; " + usage),
+                 ("a missing value", ok[:-1], "--log needs a value; " + usage),
+                 ("missing --log", ok[:3], "--head and --log are both required; " + usage),
+                 ("missing --head", ok[:1] + ok[3:], "--head and --log are both required; " + usage),
+                 ("head 39", ["record", "--head", "a" * 39, "--log", log], head_msg + "a" * 39),
+                 ("head 4301 digits", ["record", "--head", "1" * 4301, "--log", log], head_msg + "1" * 80 + "..."),
+                 ("head with U+1FAE8", ["record", "--head", "a" * 39 + U, "--log", log], head_msg + "a" * 39 + "\\U0001fae8"),
+                 ("an empty log path", ["record", "--head", h, "--log", ""], "--log needs a file path, got "),
+                 ("a NUL in the log path", ["record", "--head", h, "--log", "ci.log\0x"], "--log needs a file path, got ci.log\\x00x"),
+                 ("a log path that is not UTF-8", ["record", "--head", h, "--log", "ci\udcff.log"],
+                  "--log must be valid UTF-8 text without a NUL byte, got ci\\udcff.log")]
+        for name, argv, message in cases:
+            with self.subTest(name):
+                self.assertEqual(self.main(argv), (2, "", "ci_proofs: refused: %s\n" % message))
+
+    def test_the_exact_type_refusals_of_main_name_the_type(self):  # row 24: the exact message
+        ok = ["record", "--head", self.head, "--log", "ci.log"]
+        base = " must be an exact %s (a subclass or another type is refused), got type %s\n"
+        for name, argv, root, text in (
+                ("a tuple", tuple(ok), self.root, "argv" + base % ("list of exact str", "tuple")),
+                ("a list subclass", L(ok), self.root, "argv" + base % ("list of exact str", "L")),
+                ("an item subclass", ok[:1] + [S("--head")] + ok[2:], self.root, "argv" + base % ("list of exact str", "list")),
+                ("None", None, self.root, "argv" + base % ("list of exact str", "NoneType")),
+                ("a root subclass", ok, S(self.root), "root" + base % ("str", "S"))):
+            with self.subTest(name):
+                out, err = io.StringIO(), io.StringIO()
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    code = cp.main(argv, root=root)
+                self.assertEqual((code, out.getvalue(), err.getvalue()), (2, "", "ci_proofs: refused: " + text))
+
+    def test_a_line_that_starts_with_PROOF_and_is_not_of_the_grammar_is_refused_for_that_reason_only(self):  # row 20
+        good = self.line("i1")
+        gram = "ERROR log line 2: not a PROOF line of the grammar (PROOF <table> <id> <sha> <fingerprint> <tests>)\n"
+        for name, bad in (("another first word", "PROOFS" + good[5:]), ("a bad table name", self.line("i1", table="T9.txt")),
+                          ("a bad id", self.line("a/b")), ("an upper-case sha", self.line("i1", sha=self.head.upper())),
+                          ("a bad fingerprint", self.line("i1", fp="x" * 16)), ("a bad tests list", self.line("i1", tests="a,b")),
+                          ("unsorted tests", self.line("i1", tests="%s,%s" % (T2, T1))), ("too few fields", "PROOF T9.py i1")):
+            with self.subTest(name):
+                code, out, err = self.rec(good, bad)
+                self.refused(code, out, err)
+                self.assertEqual(out, gram)
+
+    def test_a_timestamp_that_is_not_at_the_start_of_the_line_is_no_prefix(self):  # row 19
+        stamp = "2026-12-04T10:11:12.1234567Z "
+        code, out, err = self.rec(self.line("i2"), "x " + stamp + self.line("i1"), " " + stamp + self.line("i1"))
+        self.assertEqual((code, out, err), (0, "record: wrote %s (1 ids)\n" % PROOF, ""))
+        self.assertEqual(cp.load_proofs(self.root, TABLE, KILL), ({"i2": (self.head, FP2, ())}, []))
+
+    def test_the_errors_of_several_lines_come_in_the_order_of_table_and_id(self):  # row 20
+        row = "the row changed since the proof run"
+        code, out, err = self.rec(self.line("i2", fp=FP1), self.line("i1", fp=FP2), self.line("j1", table="T8.py", fp=FP1))
+        self.refused(code, out, err)
+        self.assertEqual(out, "".join("ERROR table .strict-delivery/mutants/%s id %s: fingerprint is not the current row's (%s)\n" % (t, i, row)
+                                      for t, i in (("T8.py", "j1"), ("T9.py", "i1"), ("T9.py", "i2"))))
+
+    def test_a_table_that_is_not_tracked_is_refused_for_that_reason(self):  # row 20
+        code, out, err = self.rec(self.line("i2"), self.line("i1", table="Nope.py"))
+        self.refused(code, out, err)
+        self.assertEqual(out, "ERROR table .strict-delivery/mutants/Nope.py: is not a tracked table at HEAD\n")
+
+    def test_a_tracked_table_that_is_absent_from_the_work_tree_is_refused_for_that_reason(self):  # row 20: skip-worktree hides it from status
+        git(self.root, "update-index", "--skip-worktree", TABLE)
+        os.rename(os.path.join(self.root, TABLE), os.path.join(self.tmp, "away.py"))
+        code, out, err = self.rec(self.line("i1"))
+        self.refused(code, out, err)
+        self.assertEqual(out, "ERROR table %s: does not exist\n" % TABLE)
+
+    def test_a_table_that_is_not_the_assignments_of_m_and_kill_is_refused_with_its_reason(self):  # row 20
+        m, kill = "M = %r\n" % (M,), "KILL = %r\n" % (KILL,)
+        for name, text, why in (("M missing", kill, "M is missing"), ("KILL missing", m, "KILL is missing"),
+                                ("both missing", "GUARD = 1\n", "M is missing"), ("M a list", "M = [1]\n" + kill, "M must be a dict"),
+                                ("KILL a list", m + "KILL = []\n", "KILL must be a dict"),
+                                ("a statement that is no assignment of the three", "x = 1\n",
+                                 "only the literal assignment of M, KILL, GUARD is allowed (found Assign)")):
+            with self.subTest(name):
+                self.table_with_text(text)
+                code, out, err = self.rec(self.line("i1"))
+                self.refused(code, out, err)
+                self.assertEqual(out, "ERROR table %s: %s\n" % (TABLE, why))
+
+    def table_with_text(self, text):
+        self.put(TABLE, text)
+        self.head = commit_all(self.root, "table")
+
+    def test_a_table_may_assign_guard(self):  # row 20: M, KILL and GUARD are the three names a table may assign
+        self.table_with_text(table_text(M, KILL) + "GUARD = ('i1',)\n")
+        code, out, err = self.rec(self.line("i1"))
+        self.assertEqual((code, out, err), (0, "record: wrote %s (1 ids)\n" % PROOF, ""))
+
+    def test_a_row_or_kill_entry_that_is_not_readable_is_refused_for_that_reason(self):  # rows 4, 10, 20
+        row = M["i1"]
+        why = "ERROR table %s id i1: not an id of the table with a readable row and KILL tuple\n" % TABLE
+        for name, m, kill in (("a 2-tuple row", dict(M, i1=row[:2]), KILL), ("a 4-tuple row", dict(M, i1=row + ("x",)), KILL),
+                              ("a row with an int", dict(M, i1=(row[0], 1, row[2])), KILL), ("a list row", dict(M, i1=list(row)), KILL),
+                              ("a list KILL entry", M, dict(KILL, i1=["tests.test_a"])),
+                              ("a KILL entry with an int", M, dict(KILL, i1=("tests.test_a", 5))),
+                              ("no KILL entry", M, {"i2": KILL["i2"]}), ("no row", {"i2": M["i2"]}, KILL)):
+            with self.subTest(name):
+                self.table_with(m, kill)
+                code, out, err = self.rec(self.line("i1"))
+                self.refused(code, out, err)
+                self.assertEqual(out, why)
+        self.table_with(M, KILL)
+        code, out, err = self.rec(self.line("zz"))
+        self.refused(code, out, err)
+        self.assertEqual(out, "ERROR table %s id zz: not an id of the table with a readable row and KILL tuple\n" % TABLE)
+
+    def test_kill_entries_of_other_ids_that_are_no_tuples_of_str_do_not_stop_a_record(self):  # rows 4, 21
+        self.table_with(M, dict(KILL, i3=["tests.test_a"], i4=("tests.test_a", 5), i5=5))
+        code, out, err = self.rec(self.line("i1"))
+        self.assertEqual((code, out, err), (0, "record: wrote %s (1 ids)\n" % PROOF, ""))
+        self.assertEqual(cp.load_proofs(self.root, TABLE, KILL), ({"i1": (self.head, FP1, ())}, []))
+
+    def test_a_tracked_file_list_that_git_cannot_give_is_refused(self):  # row 20
+        real = cp._git
+
+        def run(root, *args):
+            return (7, b"") if args[:1] == ("ls-files",) else real(root, *args)
+        with mock.patch.object(cp, "_git", run):
+            code, out, err = self.rec(self.line("i1"))
+        self.refused(code, out, err)
+        self.assertEqual(out, "ERROR tree: git ls-files failed\n")
+
+    def test_a_log_that_is_absent_says_so(self):  # rows 20, 23
+        with mock.patch.object(os, "getcwd", return_value=self.logs):
+            code, out, err = self.main(["record", "--head", self.head, "--log", "absent.log"])
+        self.refused(code, out, err)
+        self.assertEqual(out, "ERROR log absent.log: does not exist\n")
+
+    def test_a_log_of_more_than_one_mebibyte_is_read_up_to_64_mebibytes(self):  # row 23: the log limit
+        self.assertEqual(cp.MAX_LOG_BYTES, 64 << 20)
+        raw = (self.line("i1") + "\n" + " " * ((1 << 20) + 1) + "\n").encode("utf-8")
+        code, out, err = self.rec(raw=raw)
+        self.assertEqual((code, out, err), (0, "record: wrote %s (1 ids)\n" % PROOF, ""))
+
+    def test_the_log_is_a_proof_file_only_when_device_and_inode_are_the_same(self):  # row 23
+        self.put(PROOF, proof_text({"i2": (A40, FP2, ())}))
+        self.head = commit_all(self.root, "proofs")
+        real = os.stat
+
+        def other_device(path, *args, **kwargs):
+            st = real(path, *args, **kwargs)
+            if kwargs.get("dir_fd") is None:
+                return st
+            fields = list(st)[:10]
+            fields[2] += 1  # st_dev of the entries of the proof directory: another device, the same inode number
+            return os.stat_result(fields)
+        with mock.patch.object(os, "stat", other_device):
+            code, out, err = self.main(["record", "--head", self.head, "--log", os.path.join(self.root, PROOF)])
+        self.assertEqual(code, 1)
+        self.assertEqual(self.status(), "")
+        self.assertEqual(out, "ERROR log line 1: not a PROOF line of the grammar (PROOF <table> <id> <sha> <fingerprint> <tests>)\n")
+
+    def test_a_link_in_the_proof_directory_to_the_log_is_not_the_log(self):  # row 23: the entries are looked at, not followed
+        log = self.log("placeholder")
+        os.makedirs(os.path.join(self.root, PDIR))
+        os.symlink(log, os.path.join(self.root, PDIR, "link.py"))
+        self.head = commit_all(self.root, "a link to the log")
+        self.log(self.line("i1"))  # the same file (same inode), now holding the proof line
+        code, out, err = self.main(["record", "--head", self.head, "--log", log])
+        self.assertEqual((code, out, err), (0, "record: wrote %s (1 ids)\n" % PROOF, ""))
+
+    def test_a_relative_root_is_made_absolute_before_anything_runs(self):  # row 22
+        log = self.log(self.line("i1"))
+        start = os.getcwd()
+        self.addCleanup(os.chdir, start)
+        os.chdir(self.tmp)
+
+        def elsewhere(stage):
+            if stage == "log":
+                os.chdir(self.logs)
+        with mock.patch.object(cp, "_between", elsewhere):
+            code, out, err = self.main(["record", "--head", self.head, "--log", log], root=os.path.relpath(self.root, self.tmp))
+        self.assertEqual((code, out, err), (0, "record: wrote %s (1 ids)\n" % PROOF, ""))
 
 
 # ---- row 23: the generated path matrices -------------------------------------------------------------------------------
