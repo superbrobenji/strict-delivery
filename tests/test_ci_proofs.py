@@ -37,6 +37,8 @@ FP1, FP2, FPJ = "5d6a52b8a1524f34", "6d8037f050bf1651", "30fe9b9817d570e2"  # sh
 T1, T2 = "tests.test_a.C.test_x", "tests.test_b.D.test_y"
 HEADER = "# Proofs of .strict-delivery/mutants/T9.py: written by python -m tests.ci_proofs record; do not edit by hand.\n"
 SEP = "=" * 70
+DASH = "-" * 70
+ID_RULE = "[A-Za-z0-9][A-Za-z0-9._-]{0,63}"
 
 
 class S(str):
@@ -157,7 +159,9 @@ class SourceTest(unittest.TestCase):
     def test_docstring_names_the_grammar_and_the_exit_codes(self):
         doc = cp.__doc__
         for needle in ("python -m tests.ci_proofs record --head SHA --log FILE", "PROOF = {", "Exit 0", "Exit 1", "Exit 2",
-                       ".strict-delivery/mutant-proofs"):
+                       ".strict-delivery/mutant-proofs", "every tracked ``.py`` file", "``getattr`` holding it", "``pkg/``",
+                       "is no ``.py`` file", "a deleted line only means no proof", "``git rev-parse HEAD`` is the head",
+                       "the tree is clean", "[A-Za-z0-9][A-Za-z0-9._-]{0,63}", "renamed over the target"):
             self.assertIn(needle, doc)
 
     def test_ci_mutants_is_not_imported(self):  # ci_mutants imports ci_proofs, never the other way round
@@ -209,6 +213,10 @@ FX_MODULE = (
     "        for i in range(2):\n            with self.subTest(i=i):\n                self.assertEqual(i, 5)\n"
     "        with self.subTest('msg'):\n            self.fail('m')\n        with self.subTest('msg', k=1):\n"
     "            self.fail('m')\n\n    def test_ok(self):\n        pass\n")
+FS_MODULE = ("import unittest\n\n\nclass Z(unittest.TestCase):\n    def test_real(self):\n"
+             "        print('=' * 70)\n        print('FAIL: test_fake (tests.test_fs.Z)')\n        self.fail('x')\n\n"
+             "    def test_fake_two(self):\n        print('=' * 70)\n        print('ERROR: test_other (tests.test_fs.Z.test_other)')\n"
+             "        print('x')\n")
 FZ_MODULE = ("import unittest\n\n\nclass C(unittest.TestCase):\n    @classmethod\n    def setUpClass(cls):\n"
              "        raise RuntimeError('boom')\n\n    def test_d(self):\n        pass\n\n\nclass E(unittest.TestCase):\n"
              "    def test_f(self):\n        self.fail('x')\n")
@@ -231,10 +239,10 @@ class KillingTestsTest(Base):
         heads = ["FAIL: test_m%d (tests.test_x.C)" % i for i in range(10)]
         self.assertEqual(cp.killing_tests(report(*heads)), tuple(sorted("tests.test_x.C.test_m%d" % i for i in range(10))))
 
-    def run_fixture(self, python, name, source, target):
+    def run_fixture(self, python, name, source, target, **extra):
         self.put("tests/__init__.py", "", self.fx)
         self.put("tests/" + name + ".py", source, self.fx)
-        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", **extra)
         p = subprocess.run([python, "-m", "unittest", target], cwd=self.fx, env=env, stdin=subprocess.DEVNULL,
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         return p.stdout.decode("utf-8", "replace")
@@ -273,6 +281,33 @@ class KillingTestsTest(Base):
                 self.assertIsNone(cp.killing_tests(report(head)))
                 self.assertIsNone(cp.killing_tests(report("FAIL: test_m (tests.test_x.C)", head)))
 
+    def test_a_header_needs_the_dashed_line_after_it_too(self):  # row 14 (F-20261205-ftfx L1): a printed pair is no header
+        want = ("tests.test_x.C.test_m",)
+        ok = report("FAIL: test_m (tests.test_x.C)")
+        spoof = SEP + "\nFAIL: test_fake (tests.test_x.Z)\n"
+        for name, text in (("before", spoof + ok), ("before, after a progress line", spoof + "F\n" + ok), ("after", ok + spoof),
+                           ("between two", report("FAIL: test_m (tests.test_x.C)") + spoof + ok)):
+            with self.subTest(name):
+                self.assertEqual(cp.killing_tests(text), want)
+        self.assertIsNone(cp.killing_tests(spoof))
+        self.assertIsNone(cp.killing_tests(DASH + "\nFAIL: test_fake (tests.test_x.Z)\n" + DASH + "\n"))  # dashes, no separator
+        for tail in ("-" * 69, "-" * 71, " " + DASH, DASH + " ", DASH + "\r", "", "x", "=" * 70):  # not the line of exactly 70 dashes
+            with self.subTest(tail):
+                self.assertIsNone(cp.killing_tests("%s\nFAIL: test_fake (tests.test_x.Z)\n%s\n" % (SEP, tail)))
+        # the docstring line sits between the header and the dashes: one line, no more
+        self.assertEqual(cp.killing_tests("%s\nFAIL: test_m (tests.test_x.C)\nDoc line.\n%s\n" % (SEP, DASH)), want)
+        self.assertIsNone(cp.killing_tests("%s\nFAIL: test_m (tests.test_x.C)\nDoc line.\nmore\n%s\n" % (SEP, DASH)))
+        self.assertIsNone(cp.killing_tests("%s\nFAIL: test_m (tests.test_x.C)\nDoc line.\n\n%s\n" % (SEP, DASH)))
+
+    def test_real_runs_of_a_test_that_prints_a_separator_and_a_header_name_the_real_failure_only(self):  # row 14 (L1), both interpreters
+        self.fx = self.new_root_plain()
+        for python in INTERPRETERS:
+            for extra in ({}, {"PYTHONUNBUFFERED": "1"}):
+                with self.subTest(python, extra=extra):
+                    out = self.run_fixture(python, "test_fs", FS_MODULE, "tests.test_fs", **extra)
+                    self.assertIn("FAIL: test_fake (tests.test_fs.Z)", out)  # the spoof is in the output
+                    self.assertEqual(cp.killing_tests(out), ("tests.test_fs.Z.test_real",))
+
     def test_lines_not_directly_after_the_separator_are_ignored(self):  # row 14
         stray = "FAIL: test_s (tests.test_x.C)"
         ok = report("FAIL: test_m (tests.test_x.C)")
@@ -285,7 +320,7 @@ class KillingTestsTest(Base):
 
     def test_a_header_at_the_start_and_other_sections_after_a_separator(self):  # row 14
         want = ("tests.test_x.C.test_m",)
-        self.assertEqual(cp.killing_tests(SEP + "\nFAIL: test_m (tests.test_x.C)\n"), want)
+        self.assertEqual(cp.killing_tests(SEP + "\nFAIL: test_m (tests.test_x.C)\n" + DASH + "\n"), want)
         ok = report("FAIL: test_m (tests.test_x.C)")
         for extra in ("UNEXPECTED SUCCESS: test_u (tests.test_x.C)", "FAILED (failures=1)", "FAILURE: x", "FAIL:x", "ERROR:x", "SKIP: x",
                       "ERRORS: x"):
@@ -491,6 +526,21 @@ class LoadProofsTest(Base):
         self.assertEqual(self.load(proof_text({"i1": GOOD["i1"]}), kill={"i1": ("tests.test_a",), "gone": ("tests.test_a",)}),
                          ({"i1": GOOD["i1"]}, []))
 
+    BAD_IDS = ['a"b', "\u00e9", "a b", "", "-a", ".a", "_a", "a/b", "a\n", U, "a" * 65, "1" * 4300, "1" * 4301, "a'b", "a\\b", "a:b"]
+    BAD_SHOWN = ['a"b', "\\xe9", "a b", "", "-a", ".a", "_a", "a/b", "a\\x0a", "\\U0001fae8", "a" * 65, "1" * 80 + "...", "1" * 80 + "...",
+                 "a'b", "a\\b", "a:b"]
+
+    def test_ids_outside_the_id_grammar_are_refused_per_id(self):  # rows 10, 0a, 0b (F-20261205-ntxv), the members of load_proofs
+        kill = dict(KILL, **{k: ("tests.test_a",) for k in self.BAD_IDS})
+        fine = ["a" * 64, "A0._-", "0", "z.y-x_w"]  # the whole grammar is accepted: 1 to 64 of the characters, the first no dot, dash, underscore
+        kill.update({k: ("tests.test_a",) for k in fine})
+        text = proof_text(dict({"i1": GOOD["i1"]}, **{k: GOOD["i1"] for k in self.BAD_IDS + fine}))
+        proofs, errors = self.load(text, kill=kill)
+        self.assertEqual(sorted(proofs), sorted(["i1"] + fine))
+        tail = ": the id is outside the id grammar (%s)" % ID_RULE
+        self.assertEqual(sorted(errors), sorted("ERROR proof %s id %s%s" % (PROOF, shown, tail) for shown in self.BAD_SHOWN))
+        self.assertEqual(len(errors), len(self.BAD_IDS))
+
     def test_an_id_that_is_not_ascii_text_is_shown_escaped(self):
         proofs, errors = self.load(proof_text({U + "\n": GOOD["i1"]}))
         self.assertEqual(len(errors), 1)
@@ -645,16 +695,8 @@ class StaleReasonTest(Base):
         self.assertIn("git failed (rev-parse, exit ", reason)
 
     def test_a_dependency_that_cannot_be_read_is_stale_with_its_name(self):  # row 17
-        cases = [("a dynamic import", {"src/b.py": "import importlib\nimportlib.import_module(name)\n"}, "src/b.py"),
-                 ("a dynamic __import__", {"src/b.py": "__import__('a' + x)\n"}, "src/b.py"),
-                 ("a call with no name", {"src/b.py": "__import__()\n"}, "src/b.py"),
-                 ("a number as the name", {"src/b.py": "import importlib\nimportlib.import_module(5)\n"}, "src/b.py"),
-                 ("None as the name", {"src/b.py": "__import__(None)\n"}, "src/b.py"),
-                 ("a keyword name", {"src/b.py": "import importlib\nimportlib.import_module(name='x')\n"}, "src/b.py"),
-                 ("a relative name", {"src/b.py": "import importlib\nimportlib.import_module('.x', 'src')\n"}, "src/b.py"),
-                 ("an unparsable module", {"src/c.py": "def (:\n"}, "src/c.py"),
+        cases = [("an unparsable module", {"src/c.py": "def (:\n"}, "src/c.py"),
                  ("a NUL byte", {"src/c.py": b"x = 1\n\x00\n"}, "src/c.py"),
-                 ("a dynamic import in a tests helper", {"tests/deep.py": "import importlib\nimportlib.import_module(n)\n"}, "tests/deep.py"),
                  ("an unparsable KILL module", {"tests/test_a.py": "def (:\n"}, "tests/test_a.py")]
         for name, files, rel in cases:
             with self.subTest(name):
@@ -662,8 +704,6 @@ class StaleReasonTest(Base):
                 reason = self.stale(head, sha=head)  # nothing changed since the proof: only the reading can make it stale
                 self.assertIn("dependency unknown", reason)
                 self.assertIn(rel, reason)
-                if "name" in name or "dynamic" in name:
-                    self.assertIn("imports by a name that is not a literal", reason)
 
     def test_a_target_or_kill_module_that_is_not_a_tracked_file_is_unknown(self):  # row 17
         self.assertEqual(self.stale(self.base, path="src/nothere.py", sha=self.base),
@@ -710,6 +750,214 @@ class StaleReasonTest(Base):
         head = self.child({"m.py": "m = 2\n"})
         self.assertIn("m.py", self.stale(head, path="up/inside.py"))  # the root itself is reachable: one level up from up/
         self.assertEqual(self.stale(head, path="up/above.py"), "")  # a level beyond it is not a repository path
+
+    # -- Ruling 1 (F-20261205-s5i8): the dynamic import forms. A form the closure cannot read by its literal name makes every
+    # tracked .py file of the repository a dependency (a literal prefix "pkg." only every .py under pkg/); the id is PROVEN
+    # only when none of them changed.
+    DYN_FILES = {"pk/__init__.py": "", "pk/sub/__init__.py": "", "pk/sub/m1.py": "from src import c\n", "pk/sub/m2.py": "m = 2\n",
+                 "pk/zzz.py": "z = 1\n"}
+    DYN_ALL = [  # (name, source of the target)
+        ("an aliased import_module", "from importlib import import_module as im\nim('src.b')\n"),
+        ("a variable holding importlib.import_module", "import importlib\nf = importlib.import_module\nf('src.b')\n"),
+        ("a variable holding the bare import_module", "from importlib import import_module\nf = import_module\nf('src.b')\n"),
+        ("getattr(importlib, 'import_module')", "import importlib\nm = 'src.' + 'b'\ngetattr(importlib, 'import_module')(m)\n"),
+        ("getattr(builtins, '__import__')", "import builtins\ngetattr(builtins, '__import__')('src.b')\n"),
+        ("a variable holding __import__", "f = __import__\nf('src.b')\n"),
+        ("builtins.__import__ not called", "import builtins\nf = builtins.__import__\n"),
+        ("an aliased importlib", "import importlib as il\nil.import_module('src.b')\n"),
+        ("an aliased importlib.util", "import importlib.util as u\nu.find_spec('src.b')\n"),
+        ("an aliased __import__", "from builtins import __import__ as imp\nimp('src.b')\n"),
+        ("importlib.util.spec_from_file_location", "import importlib.util\nimportlib.util.spec_from_file_location('x', 'src/b.py')\n"),
+        ("from importlib import util", "from importlib import util\nutil.find_spec('src.b')\n"),
+        ("from importlib import *", "from importlib import *\n"),
+        ("from importlib.util import find_spec", "from importlib.util import find_spec\nfind_spec('src.b')\n"),
+        ("importlib.reload", "import importlib\nimportlib.reload(x)\n"),
+        ("importlib passed on", "import importlib\nuse(importlib)\n"),
+        ("the string import_module", "x = 'import_module'\n"),
+        ("the string __import__", "x = '__import__'\n"),
+        ("the string importlib", "x = 'importlib'\n"),
+        ("a name that is a variable", "import importlib\nimportlib.import_module(name)\n"),
+        ("a __import__ name that is no literal", "__import__('a' + x)\n"),
+        ("a call with no name", "__import__()\n"),
+        ("a number as the name", "import importlib\nimportlib.import_module(5)\n"),
+        ("None as the name", "__import__(None)\n"),
+        ("a keyword name", "import importlib\nimportlib.import_module(name='src.b')\n"),
+        ("a starred name", "import importlib\nimportlib.import_module(*names)\n"),
+        ("a relative name", "import importlib\nimportlib.import_module('.b', 'src')\n"),
+        ("a prefix that does not end in a dot", "import importlib\nimportlib.import_module('tests.test_' + x)\n"),
+        ("a prefix with no package", "import importlib\nimportlib.import_module('x' + y)\n"),
+        ("a name that starts with the variable", "import importlib\nimportlib.import_module(x + '.m')\n"),
+        ("an f-string that starts with a value", "import importlib\nimportlib.import_module(f'{x}.m')\n"),
+        ("a format call", "import importlib\nimportlib.import_module('pk.sub.{}'.format(x))\n"),
+        ("a join", "import importlib\nimportlib.import_module('.'.join(['pk', x]))\n"),
+        ("a non-literal fromlist", "__import__('src', fromlist=names)\n"),
+        ("a fromlist item that is no literal", "__import__('src', fromlist=['b', x])\n"),
+        ("a fromlist of a number", "__import__('src', fromlist=5)\n"),
+        ("a level by keyword", "__import__('b', level=1)\n"),
+        ("a level by position", "__import__('b', None, None, [], 1)\n"),
+        ("a level that is no literal", "__import__('b', None, None, [], n)\n"),
+        # the real tree (the lines of gates/lib/schema.py:790 and tests/test_self_adoption.py:64)
+        ("gates/lib/schema.py:790", "import importlib\n\n\ndef produced_kinds(producers):\n    for mod in producers.PRODUCER_MODULES:\n"
+                                    "        try:\n            m = importlib.import_module(mod)\n        except Exception as e:\n"
+                                    "            raise RuntimeError(mod)\n"),
+        ("tests/test_self_adoption.py:64", "import importlib\nimport unittest\n\n\ndef ids(modules):\n    for name in modules:\n"
+                                           "        walk(unittest.defaultTestLoader.loadTestsFromModule(importlib.import_module(name)))\n"),
+    ]
+    DYN_DIR = [  # (name, source, a file inside the directory the prefix names, a file outside it, an __init__.py above it)
+        ("import_module and a +", "import importlib\nimportlib.import_module('pk.sub.' + x)\n", "pk/sub/m2.py", "pk/zzz.py", "pk/__init__.py"),
+        ("an f-string", "import importlib\nimportlib.import_module(f'pk.sub.{x}')\n", "pk/sub/m2.py", "pk/zzz.py", "pk/__init__.py"),
+        ("a % format", "import importlib\nimportlib.import_module('pk.sub.%s' % x)\n", "pk/sub/m2.py", "pk/zzz.py", "pk/__init__.py"),
+        ("a chain of +", "import importlib\nimportlib.import_module('pk.sub.' + x + '.m')\n", "pk/sub/m2.py", "pk/zzz.py", "pk/__init__.py"),
+        ("__import__", "__import__('pk.sub.' + x)\n", "pk/sub/m2.py", "pk/zzz.py", "pk/__init__.py"),
+        ("the bare import_module", "from importlib import import_module\nimport_module('pk.sub.' + x)\n", "pk/sub/m2.py", "pk/zzz.py", "pk/__init__.py"),
+        ("a prefix of one package", "import importlib\nimportlib.import_module('pk.' + x)\n", "pk/zzz.py", None, "pk/__init__.py"),
+        ("tests/test_helpers_fixture.py:4270", "import importlib\n\n\nclass X:\n    def run_member(self, number):\n"
+                                              "        self.run_real(importlib.import_module(\"tests.\" + module), cls, name)\n",
+         "tests/other_helper.py", None, None),
+    ]
+    DYN_PRECISE = [  # (name, source, the file whose change makes it STALE, None: no file does)
+        ("importlib.import_module with a literal", "import importlib\nimportlib.import_module('src.b')\n", "src/b.py"),
+        ("a method that is called import_module", "obj.import_module('src.b')\n", "src/b.py"),
+        ("__import__ with a literal fromlist", "__import__('src', fromlist=['b'])\n", "src/b.py"),
+        ("__import__ with a positional fromlist", "__import__('src', None, None, ['b'])\n", "src/b.py"),
+        ("__import__ with a tuple fromlist", "__import__('src', fromlist=('b',))\n", "src/b.py"),
+        ("__import__ with a level 0", "__import__('src.b', None, None, [], 0)\n", "src/b.py"),
+        ("__import__ with a fromlist of *", "__import__('src', fromlist=['*'])\n", None),
+        ("__import__ with an empty fromlist", "__import__('src', fromlist=[])\n", None),
+        ("import importlib alone", "import importlib\n", None),
+        ("import importlib.util alone", "import importlib.util\n", None),
+        ("from importlib import import_module alone", "from importlib import import_module\n", None),
+        ("words in a comment, a docstring and a string", "'''importlib import_module __import__'''\n# import_module\nx = 'import_module()'\n", None),
+    ]
+
+    def dyn_repo(self):
+        files, paths = dict(self.DYN_FILES), {}
+        for kind, table in (("all", self.DYN_ALL), ("dir", self.DYN_DIR), ("precise", self.DYN_PRECISE)):
+            for i, row in enumerate(table):
+                paths[(kind, i)] = "forms/dyn_%s%d.py" % (kind, i)
+                files[paths[(kind, i)]] = row[1]
+        self.build(files)
+        return paths
+
+    def test_dynamic_import_forms_make_every_repository_python_file_a_dependency(self):  # row 18 (Ruling 1), H1
+        paths = self.dyn_repo()
+        head = self.child({"src/lonely.py": "# changed\n"})
+        for i, (name, source) in enumerate(self.DYN_ALL):
+            with self.subTest(name):
+                self.assertEqual(self.stale(head, path=paths[("all", i)]), "src/lonely.py changed since the proof at " + self.base[:12])
+        for kind, table in (("dir", self.DYN_DIR), ("precise", self.DYN_PRECISE)):  # these read the names or the directory
+            for i, row in enumerate(table):
+                with self.subTest(row[0]):
+                    self.assertEqual(self.stale(head, path=paths[(kind, i)]), "")
+
+    def test_a_dynamic_import_with_a_package_prefix_makes_the_python_files_under_it_dependencies(self):  # row 18 (Ruling 1), H1
+        paths = self.dyn_repo()
+        for i, (name, source, inside, outside, init) in enumerate(self.DYN_DIR):
+            path = paths[("dir", i)]
+            with self.subTest(name):
+                head = self.child({inside: "# changed\n"})
+                self.assertEqual(self.stale(head, path=path), "%s changed since the proof at %s" % (inside, self.base[:12]))
+                head = self.child({"src/c.py": "X = 2\n"})  # a module that a file under the directory imports
+                self.assertEqual(self.stale(head, path=path), "src/c.py changed since the proof at " + self.base[:12])
+                head = self.child({"src/lonely.py": "# x\n", "docs/note.txt": "y\n"})  # outside the directory
+                self.assertEqual(self.stale(head, path=path), "")
+                if outside is not None:
+                    self.assertEqual(self.stale(self.child({outside: "# changed\n"}), path=path), "")
+                if init is not None:  # the packages above the directory
+                    self.assertEqual(self.stale(self.child({init: "# changed\n"}), path=path),
+                                     "%s changed since the proof at %s" % (init, self.base[:12]))
+
+    def test_dynamic_import_forms_that_name_their_modules_follow_those_modules_only(self):  # row 18, H1
+        paths = self.dyn_repo()
+        head = self.child({"src/b.py": "# changed\n", "src/c.py": "X = 2\n"})
+        for i, (name, source, changed) in enumerate(self.DYN_PRECISE):
+            with self.subTest(name):
+                reason = self.stale(head, path=paths[("precise", i)])
+                if changed is None:
+                    self.assertEqual(reason, "")
+                else:
+                    self.assertTrue(reason.startswith(changed + " changed since the proof at "), reason)
+
+    def test_only_files_that_are_not_python_changed_the_id_stays_proven_with_a_dynamic_import_in_the_closure(self):  # row 16, H1
+        paths = self.dyn_repo()
+        head = self.child({"docs/note.txt": "y\n", "data/x.yml": "k: 1\n", "README.md": "x\n", "docs/new.md": "n\n",
+                           "src/data.json": "{}\n", TABLE: table_text(M, dict(KILL, i2=("tests.test_a",))), PROOF: proof_text({}),
+                           PDIR + "/T8.py": proof_text({})})  # a table and the proof files are data: no .py file of the code
+        for kind, table in (("all", self.DYN_ALL), ("dir", self.DYN_DIR), ("precise", self.DYN_PRECISE)):
+            for i, row in enumerate(table):
+                with self.subTest(row[0]):
+                    self.assertEqual(self.stale(head, path=paths[(kind, i)]), "")
+        # the dependency that is no .py file stays a dependency by its own rule: tests/fixtures, here
+        head = self.child({"tests/fixtures/data.txt": "changed\n"})
+        self.assertIn("tests/fixtures/data.txt", self.stale(head, path=paths[("all", 0)]))
+
+    def test_a_dynamic_import_does_not_hide_a_module_that_cannot_be_read(self):  # row 17, H1
+        self.build({"forms/w.py": "import importlib\nimportlib.import_module(x)\nimport src.c\n", "src/c.py": "def (:\n",
+                    "forms/d.py": "import importlib\nimportlib.import_module('pk.sub.' + x)\n", "pk/__init__.py": "",
+                    "pk/sub/__init__.py": "", "pk/sub/m1.py": "def (:\n"})
+        base = self.base
+        self.assertEqual(self.stale(base, path="forms/w.py"), "dependency unknown: src/c.py cannot be parsed")
+        self.assertEqual(self.stale(base, path="forms/d.py"), "dependency unknown: pk/sub/m1.py cannot be parsed")
+
+    def test_the_real_tree_cases_as_the_review_found_them(self):  # row 18 (Ruling 1): the three dynamic imports of the repository
+        # gates/lib/schema.py:790 and tests/test_self_adoption.py:64 are in DYN_ALL, tests/test_helpers_fixture.py:4270 in DYN_DIR
+        names = [n for n, _ in self.DYN_ALL] + [r[0] for r in self.DYN_DIR]
+        for needle in ("gates/lib/schema.py:790", "tests/test_self_adoption.py:64", "tests/test_helpers_fixture.py:4270"):
+            self.assertIn(needle, names)
+
+    # -- F-20261205-p592 (M1): the package __init__.py files between the root and a module are dependencies of their own
+    def test_a_package_init_between_the_root_and_a_module_is_a_dependency_of_its_own(self):  # row 15, M1
+        self.build({"ia/__init__.py": "", "ia/sub/__init__.py": "", "ia/sub/t.py": "x = 1\n",
+                    "forms/anc.py": "import ib.sub.c\n", "ib/__init__.py": "", "ib/sub/__init__.py": "", "ib/sub/c.py": "c = 1\n",
+                    "tests/test_k.py": "import tests.hp.sub.c\n", "tests/hp/__init__.py": "", "tests/hp/sub/__init__.py": "",
+                    "tests/hp/sub/c.py": "c = 1\n"})
+        routes = [("the target", "ia/sub/t.py", ("tests.test_a",), ("ia/__init__.py", "ia/sub/__init__.py")),
+                  ("a followed module", "forms/anc.py", ("tests.test_a",), ("ib/__init__.py", "ib/sub/__init__.py")),
+                  ("a module a KILL module imports", "src/lonely.py", ("tests.test_k",), ("tests/hp/__init__.py", "tests/hp/sub/__init__.py"))]
+        for name, path, modules, inits in routes:
+            for init in inits:
+                with self.subTest(name, init=init):
+                    head = self.child({init: "# changed\n"})
+                    self.assertEqual(self.stale(head, path=path, modules=modules),
+                                     "%s changed since the proof at %s" % (init, self.base[:12]))
+
+    # -- F-20261205-ftfx (L2): the head is checked out, the tree is clean
+    def test_a_head_that_is_not_checked_out_is_stale(self):  # row 17, L2
+        head = self.child({"src/lonely.py": "# x\n"})
+        git(self.root, "checkout", "-q", self.base)
+        self.assertEqual(self.stale(head), "the head %s is not checked out (HEAD is %s)" % (head[:12], self.base[:12]))
+        git(self.root, "checkout", "-q", head)
+        self.assertEqual(self.stale(self.base, sha=self.base), "the head %s is not checked out (HEAD is %s)" % (self.base[:12], head[:12]))
+        self.assertEqual(self.stale(head), "")
+        git(self.root, "checkout", "-q", "-b", "named")  # a branch name is no difference: the commit counts
+        self.assertEqual(self.stale(head), "")
+
+    def test_a_tree_that_is_not_clean_is_stale(self):  # row 17, L2
+        for name, make, first in (("modified", lambda: self.put("src/lonely.py", "z = 9\n"), "M src/lonely.py"),
+                                  ("untracked", lambda: self.put("new.txt", "x\n"), "?? new.txt"),
+                                  ("staged", lambda: (self.put("docs/note.txt", "z\n"), git(self.root, "add", "docs/note.txt")), "M  docs/note.txt"),
+                                  ("a tracked file deleted", lambda: os.rename(os.path.join(self.root, "docs/note.txt"),
+                                                                                os.path.join(self.tmp, "gone-note")), "D docs/note.txt")):
+            with self.subTest(name):
+                make()
+                self.assertEqual(self.stale(self.base), "the tree is not clean (1 entries, first: %s)" % first)
+                git(self.root, "reset", "-q", "--hard")
+                git(self.root, "clean", "-q", "-fd")
+                self.assertEqual(self.stale(self.base), "")
+        self.put("a.txt", "1\n")
+        self.put("b.txt", "1\n")
+        self.assertEqual(self.stale(self.base), "the tree is not clean (2 entries, first: ?? a.txt)")
+
+    def test_head_and_status_that_git_cannot_answer_are_stale(self):  # row 17, L2
+        real = cp._git
+
+        def fail(*what):
+            def run(root, *args):
+                return (7, b"") if args[:len(what)] == what else real(root, *args)
+            return run
+        for what, text in ((("rev-parse", "HEAD"), "git failed (rev-parse HEAD, exit 7)"), (("status",), "git status failed")):
+            with self.subTest(what), mock.patch.object(cp, "_git", fail(*what)):
+                self.assertEqual(self.stale(self.base), text)
 
     def test_a_repository_module_named_like_a_standard_one_is_followed(self):  # row 18
         self.put("forms/std.py", "import os\n")
@@ -935,6 +1183,15 @@ class RecordTest(Base):
                 git(self.root, "reset", "-q", "--hard")
                 git(self.root, "clean", "-q", "-fd")
 
+    def test_a_git_status_that_fails_is_refused(self):  # row 20
+        real = cp._git
+
+        def run(root, *args):
+            return (7, b"") if args[:1] == ("status",) else real(root, *args)
+        with mock.patch.object(cp, "_git", run):
+            code, out, err = self.rec(self.line("i1"))
+        self.refused(code, out, err, "ERROR tree: git status failed\n")
+
     def test_an_existing_proof_file_with_an_error_is_refused_whole(self):  # row 20: no prune; the stale id's refusal says how to leave
         for text in (proof_text({"gone": (A40, FP, ())}), "garbage = 1\n", proof_text({"i1": (A40, "x", ())})):
             with self.subTest(text[:20]):
@@ -948,6 +1205,158 @@ class RecordTest(Base):
                                   % (PROOF, PROOF), out)
                 self.assertEqual(self.read(), text)
                 self.assertEqual(self.status(), "")
+
+    def table_with(self, m, kill):
+        self.put(TABLE, table_text(m, kill))
+        self.head = commit_all(self.root, "table")
+
+    def test_ids_outside_the_id_grammar_in_the_table_refuse_everything(self):  # rows 10, 20, 0a, 0b (F-20261205-ntxv): M and KILL keys
+        row = M["i1"]
+        shown = {'a"b': 'a"b', "\u00e9": "\\xe9", "a" * 65: "a" * 65, "1" * 4301: "1" * 80 + "...", U: "\\U0001fae8", "a\n": "a\\x0a", 5: "5",
+                 None: "None", (1,): "(1,)"}
+        tail = " is outside the id grammar (%s)" % ID_RULE
+        for bad, text in shown.items():
+            for member in ("M", "KILL", "both"):
+                m = dict(M, **{bad: row}) if type(bad) is str else dict(M)
+                kill = dict(KILL, **{bad: ("tests.test_a",)}) if type(bad) is str else dict(KILL)
+                if type(bad) is not str:
+                    m[bad], kill[bad] = row, ("tests.test_a",)
+                if member == "M":
+                    kill = dict(KILL)
+                elif member == "KILL":
+                    m = dict(M)
+                with self.subTest(member, bad=text):
+                    self.table_with(m, kill)
+                    code, out, err = self.rec(self.line("i1"))
+                    name = "KILL" if member == "KILL" else "M"
+                    self.refused(code, out, err, "ERROR table %s: %s id %s%s\n" % (TABLE, name, text, tail))
+                    self.assertEqual(out.count("\n"), 1, out)
+
+    def test_a_kept_proof_with_an_id_outside_the_id_grammar_is_refused_not_written(self):  # rows 10, 20 (F-20261205-ntxv): the kept ids
+        for bad, shown in (('a"b', 'a"b'), ("\u00e9", "\\xe9"), ("a b", "a b"), ("a" * 65, "a" * 65), (U, "\\U0001fae8")):
+            with self.subTest(shown):
+                text = proof_text({bad: (A40, FP, ()), "i2": (B64, FP2, ())})
+                self.put(PROOF, text)
+                self.head = commit_all(self.root, "proofs")
+                code, out, err = self.rec(self.line("i1"))
+                self.assertEqual(code, 1, (out, err))
+                self.assertEqual(out, "ERROR proof %s id %s: not in the table (a stale proof: delete its line from %s, or the whole file)\n"
+                                 % (PROOF, shown, PROOF))
+                self.assertEqual(self.read(), text)
+                self.assertEqual(self.status(), "")
+
+    # -- F-20261205-ftfx (L4): the proof file is written to a temporary file and renamed over the target
+    def tmp_name(self):
+        return ".T9.py.%d.tmp" % os.getpid()
+
+    def test_the_proof_file_is_written_to_a_temporary_file_and_renamed_over_the_target(self):  # row 21, L4
+        self.assertEqual(self.rec(self.line("i2"))[0], 0)
+        old = self.read()
+        old_head = self.head
+        self.head = commit_all(self.root, "recorded")
+        pdir, seen = os.path.join(self.root, PDIR), []
+
+        def between(stage):
+            if stage == "rename":
+                with open(os.path.join(pdir, self.tmp_name()), "rb") as fh:
+                    seen.append((sorted(os.listdir(pdir)), self.read(), fh.read().decode("utf-8"),
+                                 stat.S_IMODE(os.stat(os.path.join(pdir, self.tmp_name())).st_mode)))
+        umask = os.umask(0o022)
+        try:
+            with mock.patch.object(cp, "_between", between):
+                code, out, err = self.rec(self.line("i1"))
+        finally:
+            os.umask(umask)
+        self.assertEqual((code, err), (0, ""), out)
+        new = (HEADER + "PROOF = {\n" + '    "i1": ("%s", "5d6a52b8a1524f34", ()),\n' % self.head
+               + '    "i2": ("%s", "6d8037f050bf1651", ()),\n' % old_head + "}\n")
+        self.assertEqual(seen, [(sorted([self.tmp_name(), "T9.py"]), old, new, 0o644)])  # the target is whole until the rename
+        self.assertEqual(os.listdir(pdir), ["T9.py"])
+        self.assertEqual(self.read(), new)
+
+    def interrupted(self, error, existing):
+        """The proof file after a ``record`` of i1 that ``error`` interrupts between the write and the rename."""
+        if existing:
+            self.put(PROOF, proof_text({"i2": (B64, FP2, ())}))
+            self.head = commit_all(self.root, "proofs")
+
+        def between(stage):
+            if stage == "rename":
+                raise error
+        with mock.patch.object(cp, "_between", between):
+            self.assertRaises(type(error), self.rec, self.line("i1"))
+
+    def test_an_interruption_before_the_rename_leaves_the_old_file_whole_and_no_stray_file(self):  # row 21, L4
+        pdir = os.path.join(self.root, PDIR)
+        for error in (KeyboardInterrupt(), RuntimeError("stop")):
+            with self.subTest(type(error).__name__):
+                self.interrupted(error, True)
+                self.assertEqual(os.listdir(pdir), ["T9.py"])
+                self.assertEqual(self.read(), proof_text({"i2": (B64, FP2, ())}))
+                self.assertEqual(self.status(), "")
+
+    def test_an_interruption_before_the_rename_leaves_no_proof_file_when_there_was_none(self):  # row 21, L4
+        for error in (KeyboardInterrupt(), RuntimeError("stop")):
+            with self.subTest(type(error).__name__):
+                self.interrupted(error, False)
+                self.assertEqual(os.listdir(os.path.join(self.root, PDIR)), [])
+                self.assertEqual(self.status(), "")
+
+    def test_a_temporary_file_left_by_an_earlier_run_is_not_followed_or_replaced(self):  # row 21, 23, L4
+        outside = os.path.join(self.tmp, "outside.txt")
+        with open(outside, "w", encoding="utf-8") as fh:
+            fh.write("keep\n")
+        for kind in ("a file", "a link"):
+            with self.subTest(kind):
+                path = os.path.join(self.root, PDIR, self.tmp_name())
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                if kind == "a file":
+                    self.put(PDIR + "/" + self.tmp_name(), "left\n")
+                else:
+                    os.rename(path, path + ".away")
+                    os.symlink(outside, path)
+                self.head = commit_all(self.root, "leftover")
+                code, out, err = self.rec(self.line("i1"))
+                self.assertEqual(code, 1, (out, err))
+                self.assertEqual(out, "ERROR proof %s: cannot create its temporary file (File exists)\n" % PROOF)
+                self.assertFalse(os.path.lexists(os.path.join(self.root, PROOF)))
+                with open(outside, encoding="utf-8") as fh:
+                    self.assertEqual(fh.read(), "keep\n")
+
+    def test_what_is_swapped_in_at_the_target_before_the_rename_is_replaced_not_written_through(self):  # row 23, L4
+        alias = os.path.join(self.tmp, "alias.py")
+        with open(alias, "w", encoding="utf-8") as fh:
+            fh.write("keep\n")
+        target = os.path.join(self.root, PROOF)
+        for kind in ("a hard link", "a symbolic link"):
+            with self.subTest(kind):
+                reached = []
+
+                def between(stage):
+                    if stage == "rename":
+                        reached.append(stage)
+                        (os.link if kind == "a hard link" else os.symlink)(alias, target)
+                with mock.patch.object(cp, "_between", between):
+                    code, out, err = self.rec(self.line("i1"))
+                self.assertEqual((reached, code, err), (["rename"], 0, ""), out)
+                with open(alias, encoding="utf-8") as fh:
+                    self.assertEqual(fh.read(), "keep\n")
+                self.assertTrue(stat.S_ISREG(os.lstat(target).st_mode) and os.lstat(target).st_nlink == 1)
+                self.assertEqual(sorted(cp.load_proofs(self.root, TABLE, KILL)[0]), ["i1"])
+                os.unlink(target)
+                self.head = commit_all(self.root, "next")
+
+    def test_a_rename_that_fails_is_refused_and_leaves_no_stray_file(self):  # row 23, L4
+        target = os.path.join(self.root, PROOF)
+
+        def between(stage):
+            if stage == "rename":
+                os.mkdir(target)  # a directory comes to the target's name: a file cannot replace it
+        with mock.patch.object(cp, "_between", between):
+            code, out, err = self.rec(self.line("i1"))
+        self.assertEqual(code, 1, (out, err))
+        self.assertEqual(out, "ERROR proof %s: cannot be replaced (Is a directory)\n" % PROOF)
+        self.assertEqual(os.listdir(os.path.join(self.root, PDIR)), ["T9.py"])  # only the directory that was swapped in
 
     def test_the_log_must_be_readable_utf8_and_not_too_large(self):  # rows 20, 23
         code, out, err = self.rec(raw=b"PROOF \xff\n")
@@ -1025,6 +1434,7 @@ class RecordTest(Base):
             code, out, err = self.rec(self.line("i1"))
         self.assertEqual(code, 1, out)
         self.assertIn("cannot be written", out)
+        self.assertEqual(os.listdir(os.path.join(self.root, PDIR)), [])  # the temporary file is gone, no proof file was made
 
     # -- row 22: the command line
     def test_arguments_that_are_not_the_grammar_exit_2_before_anything_is_read(self):
