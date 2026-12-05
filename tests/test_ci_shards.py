@@ -8,6 +8,7 @@ import itertools
 import os
 import pathlib
 import re
+import signal
 import subprocess
 import sys
 import tempfile
@@ -23,6 +24,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TESTS = os.path.join(REPO, "tests")
 PASSING = "import unittest\n\n\nclass T(unittest.TestCase):\n    def test_a(self):\n        self.assertTrue(True)\n"
 COUNTER = itertools.count()
+NESTED = "CISHARDS_TEST_NESTED"  # set in the child of a real command-line test (see CommandLineTest.cli)
 # the 93 files tests/test*.py at 94fe5e3 (the start of Task CImut.T5), hand-copied from ls
 HEAD_MODULES = frozenset([
     "test_argparse_text", "test_batch", "test_breakdown_c", "test_breakdown_d", "test_breakdown", "test_checkpoints_lib",
@@ -957,8 +959,20 @@ class WorkerRunTest(FixtureCase):
 
 class CommandLineTest(unittest.TestCase):
     def cli(self, *argv):
-        return subprocess.run([sys.executable, "-m", "tests.ci_shards"] + list(argv), cwd=REPO, stdout=subprocess.PIPE,
-                              stderr=subprocess.PIPE, universal_newlines=True)
+        """The real command line on the real tests directory. A wrong split could make it run the whole suite, and this module
+        with it: the child carries NESTED so that a nested call stops here at once, and a run over 300 s is killed with its
+        whole process group (its workers too) and fails the test."""
+        self.assertNotIn(NESTED, os.environ)
+        proc = subprocess.Popen([sys.executable, "-m", "tests.ci_shards"] + list(argv), cwd=REPO, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, universal_newlines=True, env=dict(os.environ, **{NESTED: "1"}),
+                                start_new_session=True)
+        try:
+            out, err = proc.communicate(timeout=300)
+        except subprocess.TimeoutExpired:
+            os.killpg(proc.pid, signal.SIGKILL)
+            proc.communicate()
+            self.fail("ci_shards %s ran for over 300 s" % " ".join(argv))
+        return subprocess.CompletedProcess(proc.args, proc.returncode, out, err)
 
     def test_refusal_exits_two(self):
         p = self.cli("--shards", "0", "--index", "1")
