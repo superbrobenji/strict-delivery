@@ -952,14 +952,14 @@ def _proven(why):
     return why.startswith("PROVEN at ")
 
 
-def _guard_changed(root, merge_base, head, row):
+def _guard_changed(root, merge_base, head, row, tracked):
     """True when the guard condition of ``row`` changed between ``merge_base`` and ``head``: its target is added there, or a
     ``git diff -U0`` hunk touches the lines of ``old`` at the head (a pure-deletion hunk ``+c,0`` touches lines c and c+1), or
-    the target, the file, the diff or a line of it cannot be read (fail closed: changed)."""
+    the target, the file, the diff or a line of it cannot be read, or the path is one the run refuses (fail closed: changed,
+    so the run reports the refusal)."""
     path = row.path
-    if PATH_CHARS.fullmatch(path) is None or len(path) > MAX_PATH_LENGTH or any(
-            p in ("", ".", "..", ".git") or p.startswith("-") for p in path.split("/")):
-        return True  # a refused path: the run reports it
+    if _path_problem(root, path, tracked, (), ()):
+        return True
     code, _ = _git(root, "cat-file", "-e", "%s:%s" % (merge_base, path))
     if code != 0:
         return True  # the target is added
@@ -1030,7 +1030,7 @@ def _make_plan(root, opts):
             entries.append((row, "PROVEN", why))
         elif mode != "pr":
             entries.append((row, "RUN", "RUN stale (%s)" % why))
-        elif row.guard and _guard_changed(root, merge_base, head, row):
+        elif row.guard and _guard_changed(root, merge_base, head, row, tracked):
             entries.append((row, "RUN", "RUN guard changed"))
         elif row.key in picked:
             entries.append((row, "RUN", "RUN sampled"))

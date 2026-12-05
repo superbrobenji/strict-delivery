@@ -3031,6 +3031,33 @@ class GuardChangedTest(Fx):  # row 7, 8
                     code, out, err = self.call(self.argv("plan", mode="pr"))
                 self.assertEqual(plan_lines(out)["g1"], "RUN guard changed", out)
 
+    def test_a_path_the_run_refuses_runs_even_when_its_file_is_unchanged(self):  # row 7: the run then reports the refusal
+        long_ok = "/".join(["d" * 99, "d" * 99, "d" * 100])  # 300 characters: the longest path the runner accepts
+        long_bad = "/".join(["d" * 99, "d" * 99, "d" * 101])  # 301
+        self.assertEqual((len(long_ok), len(long_bad)), (300, 301))
+        files = {p: "line1\nGUARD_A\nline3\n" for p in ("src/g.py", "src/a b.py", "src/-g.py", long_ok, long_bad)}
+        m = {"ok": ("src/g.py", "GUARD_A", "X"), "space": ("src/a b.py", "GUARD_A", "X"), "dash": ("src/-g.py", "GUARD_A", "X"),
+             "long300": (long_ok, "GUARD_A", "X"), "long301": (long_bad, "GUARD_A", "X")}
+        self.repo({TABLE: table(m, {i: ("tests.test_a",) for i in m})}, base_extra=files)
+        with mock.patch.object(ci_mutants, "sample", lambda ids, seed, percent: []):
+            code, out, err = self.call(self.argv("plan", mode="pr"))
+        self.assertEqual(plan_lines(out), {"ok": "NOT_SAMPLED", "long300": "NOT_SAMPLED", "space": "RUN guard changed",
+                                            "dash": "RUN guard changed", "long301": "RUN guard changed"}, out)
+        fake = Fake(self.root, watch=["src/g.py"])  # the run reports each refusal as an ERROR line
+        code, out, err = self.call(self.argv(mode="pr"), execute=fake)
+        self.assertEqual(code, 1, out)
+        self.assertEqual({k: v for k, v in verdicts(out).items() if k in ("space", "dash", "long301")},
+                         {"space": "ERROR", "dash": "ERROR", "long301": "ERROR"}, out)
+
+    def test_old_at_the_very_start_of_the_file_is_not_a_failure_to_find_it(self):  # row 7: index 0 is a match
+        self.assertEqual(self.case(self.edit(7), old="line1\n"), "NOT_SAMPLED")
+        self.assertEqual(self.case(self.edit(1, "line one"), old="line one\n"), "RUN guard changed")
+
+    def test_the_last_line_of_old_when_old_ends_in_a_blank_line(self):  # row 7: the last line is the one before the last newline
+        base = "a\nb\n\nc\nd\n"
+        self.assertEqual(self.case("a\nb\n\nd\n", base_g=base, old="b\n\n"), "RUN guard changed")  # +3,0 touches lines 3 and 4
+        self.assertEqual(self.case("a\nb\n\nc\n", base_g=base, old="b\n\n"), "NOT_SAMPLED")  # +4,0 touches 4 and 5
+
     def test_a_non_guard_id_never_runs_for_its_guard(self):  # row 8
         self.assertEqual(self.case(self.edit(4), guard="()"), "NOT_SAMPLED")
         self.assertEqual(self.case(self.edit(4), guard="('g1',)"), "RUN guard changed")
