@@ -6,7 +6,9 @@ import ast
 import builtins
 import contextlib
 import io
+import itertools
 import os
+import random
 import re
 import subprocess
 import sys
@@ -15,13 +17,14 @@ from unittest import mock
 
 from gates import __main__ as gates_main
 from gates import producers
-from gates.lib import config, decisions, gitinfo, yamlsub
+from gates.lib import config, decisions, gitinfo, ids, yamlsub
 from gates.lib.result import GateError
 from gates.lib import store, tipread
 from gates.lib.store import Store
 from gates.tools import decisions_cli, questions_cli
 from tests.helpers import (INT_LIMITS, GitIsolatedTestCase, check_root_forms, commit_all, git, int_limit, make_repo,
                            minimal_config, root_forms, write_record)
+from tests.qidabsent import assert_qid_absent
 from tests.tipkinds import BAD_KINDS, refusal, set_entry
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -386,7 +389,7 @@ class ProgramSources(Fx):
         self.put(HA, self.handoff_text("a", [Q("q1"), Q("q9")]), root=wt)
         code, out, err = self.lst()
         self.assertEqual((code, out, err), (0, "pending a-plan:q1 a: Which?\n", ""))
-        self.assertNotIn("q9", out)
+        assert_qid_absent(self, out, "a-plan", "q9")
 
     def test_invalid_handoff_is_error(self):  # SP6
         good = self.handoff_text("a", [Q()])
@@ -404,7 +407,7 @@ class ProgramSources(Fx):
             with self.subTest(name):
                 self.hand("a", [], text=text)
                 e = self.fails(self.lst(), "stream a: " + HA)
-                self.assertNotIn("q7", e)
+                assert_qid_absent(self, e, "b-plan", "q7")
                 self.assertEqual(self.ask(), (1, "", e.replace("questions list", "questions ask")))
         self.assertEqual(self.recs(), {})
 
@@ -1026,13 +1029,30 @@ class AskTests(Fx):
         self.assertEqual([l.split()[1] for l in out.splitlines()], ["a-plan:q1"])
         self.assertEqual(len(self.recs()), 3)
 
+    def test_ask_failure_with_minted_id_holding_q3(self):  # FLAKEq3: AS5's scenario with the mint forced to a q3 suffix
+        class Rng:
+            def __init__(self):
+                self.n, self.rest = 0, random.Random(20261110)
+
+            def choice(self, seq):  # the first mint draws q, 3, t, c; every later draw is seeded, so a collision redraws
+                self.n += 1
+                return "q3tc"[self.n - 1] if self.n <= 4 else self.rest.choice(seq)
+        self.hand("a", [Q("q1"), Q("q2", cls="merge-grant"), Q("q3")])
+        with mock.patch.object(decisions_cli, "_rng", Rng()):
+            code, out, err = self.ask()
+        self.assertEqual(code, 1)
+        self.assertRegex(out, r"\Aasked a-plan:q1 -> DEC-[0-9]{8}-q3tc\n\Z")
+        with self.assertRaises(AssertionError):
+            self.assertNotIn("q3", err + out)  # the old assertion, red on this output
+        assert_qid_absent(self, err + out, "a-plan", "q3")
+
     def test_ask_failure_stops_after_reporting(self):  # AS5, AS6, AS7, AS8
         self.hand("a", [Q("q1"), Q("q2", cls="merge-grant"), Q("q3")])
         code, out, err = self.ask()
         self.assertEqual(code, 1)
         self.assertRegex(out, r"\Aasked a-plan:q1 -> DEC-[0-9]{8}-[0-9a-z]{4}\n\Z")
         self.assertIn("questions ask: a-plan:q2: decisions ask: ", err)
-        self.assertNotIn("q3", err + out)
+        assert_qid_absent(self, err + out, "a-plan", "q3")  # not the bare "q3": a minted id's suffix may hold it (FLAKEq3)
         self.assertEqual(len(self.recs()), 1)  # q1's record stays, q3 not asked
         for rid in list(self.recs()):
             self.put_dec(dict(self.recs()[rid], status="withdrawn", withdrawn={"at": "a1b2c3d", "by": "w@e.invalid", "reason": "r"}))
@@ -1134,6 +1154,67 @@ class AskTests(Fx):
         before = self.snap()
         self.assertEqual(self.ask()[0], 1)
         self.assertEqual(self.snap(), before)
+
+
+# FLAKEq3 (main CI run 46291183566): the four sites that checked a short question id absent by bare substring. Each row is
+# (site, slug the code prints before the id, the id, a real output of that test that holds other ids only; the minted id
+# in row 4 stands in for a random one, every other text is copied from the code's format strings and a run of the test).
+QID_ABSENCE_SITES = (
+    ("tests/test_continue_cli.py test_mixed_questions_all_unanswered_named", "x-plan", "q3",
+     "continue: question q1: unanswered (no decision carries q:x-plan:q1)\n"
+     "continue: question q2: asked, not answered (DEC-20261101-bbbb)\n"),
+    ("tests/test_questions_cli.py test_uncommitted_question_not_read", "a-plan", "q9",
+     "pending a-plan:q1 a: Which?\n"),
+    ("tests/test_questions_cli.py test_invalid_handoff_is_error", "b-plan", "q7",
+     "questions list: stream a: .strict-delivery/state/plans/a-plan/handoff.md: front matter: first line must be '---'\n"),
+    ("tests/test_questions_cli.py test_ask_failure_stops_after_reporting", "a-plan", "q3",
+     "asked a-plan:q1 -> DEC-20261110-k7mn\n"
+     "questions ask: a-plan:q2: decisions ask: plan: required key is missing (required_when matches)\n"),
+)
+
+
+def qid_absence_random_ids(qid):
+    """Every decision id whose four-character suffix holds ``qid`` at each position it fits, the other characters
+    drawn from the whole ids.ALPHABET (generated, not listed)."""
+    out = set()
+    for pos in range(4 - len(qid) + 1):
+        for fill in itertools.product(ids.ALPHABET, repeat=4 - len(qid)):
+            suffix = list(fill)
+            suffix[pos:pos] = list(qid)
+            out.add("DEC-20261110-" + "".join(suffix))
+    return sorted(out)
+
+
+class QidAbsenceNotRandom(unittest.TestCase):
+    """FLAKEq3: the qid-absence check of the four sites ignores a random id holding the short id and keeps refusing every
+    real print of it. Red on the parent: the old form (``assertNotIn(qid, text)``) fails on each random id."""
+
+    def test_old_form_fails_new_form_passes_on_random_ids(self):
+        for site, slug, qid, real in QID_ABSENCE_SITES:
+            rids = qid_absence_random_ids(qid)
+            self.assertGreater(len(rids), 3000, site)
+            for rid in rids:
+                self.assertIn(qid, rid[len("DEC-20261110-"):], rid)
+                text = real + "asked %s:q1 -> %s\n" % (slug, rid)
+                with self.assertRaises(AssertionError, msg=(site, rid)):
+                    self.assertNotIn(qid, text)  # the old assertion, kept to show the reproducer is red on it
+                assert_qid_absent(self, text, slug, qid)
+
+    def test_new_form_still_refuses_every_real_print(self):
+        for site, slug, qid, real in QID_ABSENCE_SITES:
+            prints = ("%s:%s" % (slug, qid), "q:%s:%s" % (slug, qid), "question %s: unanswered" % qid, qid,
+                      "(%s)" % qid, "'%s'" % qid, "%s\n" % qid, "x %s" % qid)
+            for p in prints:
+                for text in (real + p, p + "\n" + real, p, real + p + "\nDEC-20261110-k7mn"):
+                    with self.subTest(site=site, text=text):
+                        with self.assertRaises(AssertionError):
+                            assert_qid_absent(self, text, slug, qid)
+
+    def test_real_outputs_pass(self):
+        for site, slug, qid, real in QID_ABSENCE_SITES:
+            with self.subTest(site=site):
+                assert_qid_absent(self, real, slug, qid)
+                assert_qid_absent(self, "", slug, qid)
 
 
 if __name__ == "__main__":

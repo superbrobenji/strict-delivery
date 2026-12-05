@@ -3218,7 +3218,7 @@ BLOCK_END_GATE = ("The commit gate is the test modules of the changed files plus
                   "suite is not a per-commit gate (design 5.1).")
 ADVERSARIAL_COND = "(where the profile enables it, strict)"
 BD_DOC = ".strict-delivery/state/plans/2026-10-31-strict-delivery-framework/breakdown.md"
-README_DOC = "README.md"
+STATUS_DOC = "docs/status.md"   # README split (owner 2026-11-29): the README's status text moved here
 ONE_PR_DECISION = ("Decision (owner delegation 2026-11-09): each program stream keeps its one pull request (revision "
                    "6's folding, Q-SPD-1 (a), Q-SPD-2 (a)), opened on demand when a task of another stream consumes "
                    "one of its sub-blocks; a consumed sub-block does not open a PR of its own, since every such "
@@ -3262,9 +3262,13 @@ FIX1_PINS = [
     ("R1-7", BD_DOC, "PR-config 52.0, PR-release 59.25", "PR-config 53.5, PR-release 60.75", 2),
     ("R1-7", BD_DOC, "| **v0.1.0 tag (6R.3)** | **60.0** | 59.25 + 0.75 | **Fri 20 Nov 02:00** | **Fri 27 Nov 10:00** |",
      "| **v0.1.0 tag (6R.3)** | **61.5** | 60.75 + 0.75 |", 1),
-    # README rows (R1-7, R2-7): the README's status text moved on with the build (owner request
-    # 2026-11-26, PR #45); each row now pins the current text, and the flagged text stays gone (Q-A7-1).
-    ("R1-7", README_DOC, "Estimate (ledger, 2026-11-26 14:15)", "Target: about 61.5 hours of work", 1),
+    # Status rows (R1-7, R2-7): the README's status text moved on with the build (owner request 2026-11-26, PR #45) and,
+    # with the README split (owner 2026-11-29), into docs/status.md; each row pins the current text, and the flagged text
+    # stays gone (Q-A7-1). PR #65 fix round 1: R1-7's label now names its real source, the program controller (the ledger
+    # has no 17:00 entry; ledger 2026-11-29 "the estimate is mine, merged in #62"), and the old label is a second flagged
+    # text; R2-7's literal is the merged list from `gh pr list --state merged` (#47 counts, #53 is closed).
+    ("R1-7", STATUS_DOC, "Estimate (program controller, 2026-11-29)", "Target: about 61.5 hours of work", 1),
+    ("R1-7", STATUS_DOC, "Estimate (program controller, 2026-11-29)", "Estimate (ledger, 2026-11-29 17:00)", 1),
     ("R1-8", PLAN_DOC, "`FIX_ROUND_CAP = 5` (spec §10: \"rounds 4-5 a fresh agent one tier up, then the Rules N and T "
      "verdict\")", "`FIX_ROUND_CAP = 5` (spec §10: \"rounds 4-5 a fresh agent one tier up, then an owner question\")", 1),
     ("R1-8", PLAN_DOC, "PC3's \"The full suites run once per commit\" (as on origin/main)",
@@ -3434,7 +3438,7 @@ FIX2_PINS = [
      "**Block R1 end:** final review, PR to `main` (`MERGED ... stream=residual block=R1`", 1),
     ("R2-6", PLAN_DOC, R3_END_NEW, "the block rides PR-hooks, breakdown revision 7;", 1),
     ("R2-6", PLAN_DOC, R4_END_NEW, "the block rides PR-config, breakdown revision 7;", 1),
-    ("R2-7", README_DOC, "Merged pull requests: #1-#43.", "(#17, `run_all`, is open)", 1),
+    ("R2-7", STATUS_DOC, "Merged pull requests: #1-#52, #54-#56 and #61-#70.", "(#17, `run_all`, is open)", 1),
 ]
 SUB_BLOCK_PR = {"3a": "PR-runtime", "3d": "PR-package", "5a": "PR-5a", "5b": "PR-5b", "5c": "PR-5c", "6E": "PR-6E",
                 "6K": "PR-6K", "R3": "PR-R3", "R4": "PR-R4", "4e": "PR-config", "4c": "PR-4c",
@@ -3629,8 +3633,9 @@ FIX3_PINS = [
     ("R3-6", PLAN_DOC, "`package` merges first among them, after PR-loopstats (design 5.4; breakdown revision 7).",
      "each its own pull request; `package` merges first.", 1),
     ("R3-7", PLAN_DOC, "**Block R2 end:** final review on the stream branch (no per-block verifier, it runs once at the "
-     "stream's end: design 5.2; the block rides PR-config, breakdown revision 7, and has no PR of its own, since no "
-     "other stream consumes it; owner 2026-11-17).", "**Block R2 end:** final review, PR to `main` (`MERGED ... "
+     "stream's end: design 5.2; Block R2 ships as residual batch 1 (R2.1, R2.3 and `context.load_text`; R1.1 went out "
+     "with PR-5b #37) in its own pull request, merged #44; R2.2 goes with residual batch 2; owner 2026-11-17).",
+     "**Block R2 end:** final review, PR to `main` (`MERGED ... "
      "stream=residual block=R2`", 1),
     ("R3-6E3", PLAN_DOC, "### Task 6E.3: `loopstats` (group branch `<program>/evidence/loopstats`, PARALLEL with "
      "6E.1-6E.2, starts now) — COMPLETE", "PARALLEL with 6E.1-6E.2, starts now)\n", 1),

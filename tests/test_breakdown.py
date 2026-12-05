@@ -267,7 +267,7 @@ class PlanErrors(unittest.TestCase):
         with open(PLAN_FILE, encoding="utf-8") as fh:
             text = fh.read()
         heads = [l for l in text.split("\n") if breakdown._TASK_HEAD.match(l)]
-        self.assertEqual(len(heads), 95)  # measured at the head of this task; the plan's 37 headings is stale (Q17)
+        self.assertEqual(len(heads), 110)  # measured at the head of this task; the plan's 37 headings is stale (Q17)
         tasks = sorted({breakdown._TASK_HEAD.match(l).group(1) for l in heads})
         errs = plan_errors(text, {"streams": [{"id": "a", "tasks": tasks}], "done": []})
         self.assertEqual([e for e in errs if e[0].startswith("outline")], [])

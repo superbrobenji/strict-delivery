@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261205-8qwk
+status: open
+source: CImut final-fix re-review (CImut-final-fix1-review.md) F-A
+severity: LOW
+class: "private-name scan exemptions by alias name, not binding: tests/test_ci_mutants.py:3358, 3366-3394 exempt test_ci_proofs.py uses through the name cp whatever it is bound to (import tests.ci_mutants as cp would slip)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: CImut-T3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 3998fc16c93e9ab788543c905270a9b97e97dc4d
+    by: stream-ci-CImut-controller
+review_round: 3
+caused_by_change: false
+dimension: tests

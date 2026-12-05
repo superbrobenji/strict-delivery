@@ -1,0 +1,29 @@
+schema: finding/1
+id: F-20261128-zsw2
+status: open
+source: PR-5c4 final review (records/PR-5c4-final-review.md, R3-F3)
+severity: LOW
+class: "operands of changed lines in risky functions with no id and no recorded equivalence: the == of remote == '.' at drift.py:160 (hand mutant KILLED); the symbolic-ref message name at :212/:213 (hand mutant SURVIVED, 230 tests OK on both interpreters; no test reads 'git symbolic-ref failed'); the constant 0 of p.returncode == 0 at :213; the 'HEAD' argument at :212; both arguments of _own_path at :206 and :209; the path argument of _is_checkout at :243; the message names of _short_name_ref at :171/:173 (probably unreachable, no dropped reason)"
+siblings: []
+cites:
+  - file: gates/lib/drift.py
+    lines: 212-213
+    sha: 5482ec9164da2e52b50b735edecf4539f9d02941
+  - file: gates/lib/drift.py
+    lines: "160"
+    sha: 5482ec9164da2e52b50b735edecf4539f9d02941
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 5c.4-F
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 5482ec9164da2e52b50b735edecf4539f9d02941
+    by: stream-records
+review_round: 3
+caused_by_change: true
+dimension: per-operand mutant ids of the lines the change adds or changes

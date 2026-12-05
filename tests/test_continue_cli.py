@@ -22,6 +22,7 @@ from gates import __main__ as gates_main
 from gates import gate_dispatch, producers
 from gates.lib import config, decisions, dispatch, gitinfo, ids, programs, tipread, yamlsub
 from gates.tools import continue_cli, index, questions_cli
+from tests.qidabsent import assert_qid_absent
 from tests.tipkinds import BAD_KINDS, refusal, set_entry
 from tests.helpers import (INT_LIMITS, GitIsolatedTestCase, commit_all, git, int_limit, make_repo, minimal_config,
                            root_forms, write_record)
@@ -759,7 +760,7 @@ class TestQuestions(Fx):
         self.put_dec(dec(D2, "open", self.tag("q2")), dec(D3, "answered", self.tag("q3"), answer="THREE"))
         err = self.refuse("question q1: unanswered")
         self.assertIn("question q2: asked, not answered", err)
-        self.assertNotIn("q3", err)
+        assert_qid_absent(self, err, SLUG, "q3")
         self.assertNotIn("THREE", err)
 
     def test_zero_questions_no_answers_block(self):  # QA9

@@ -27,6 +27,10 @@
 # R1-DELTA_CTRL-controller, R1-DELTA_CTRL-stream_controller, R1-SE-L1-1-gate, R1-PB-L1-1-gate: the clause ", or a gate is red"
 # deleted; R1-DELTA_FR-suite: "one full suite on the new head" (DELTA_FR, final_reviewer.md; fix round 2 replaced the CI wording,
 # F-20261129-5dfa) turned to "one full suite on the old head": re-pointed from its round 1 text, which is gone from the file.
+# CImut T4 trim (V2-65): R1-DELTA_CTRL-stream_controller (same sentence as L1-A1-ctrl-uses), R1-SE-L1-1-gate (L1-SE1-owner) and
+# R1-PB-L1-1-gate (L1-PB1-delta) are dropped, cut 1; R1-DELTA_FR-suite is dropped, cut 5 (F-20261129-5dfa has a transcript);
+# R1-DELTA_CTRL-controller stays (its sentence is in controller.md, which has no other id for it). GUARD is empty: no id sits
+# on a refusal, permission, path or safety condition of code.
 M = {
     'L1-A1-ctrl-uses': ('skills/strict-delivery/prompts/stream_controller.md', "names and the branch's uses of them, and one full suite on the new head; dispatch a fresh review", 'names, and one full suite on the new head; dispatch a fresh review'),
     'L1-A1-fr-blocked': ('skills/strict-delivery/prompts/final_reviewer.md', 'otherwise report BLOCKED naming the commit', 'otherwise report DONE naming the commit'),
@@ -44,10 +48,6 @@ M = {
     'L1-PB3-new': ('playbook/review.md', 'and a new task only when no such task exists or the fix is too large for that task', 'and a new task when no such task exists or the fix is too large for that task'),
     'L1-PB4-waits': ('playbook/sessions.md', "is the same action and waits for the owner's answer too; a resumed agent", 'is the same action; a resumed agent'),
     'R1-DELTA_CTRL-controller': ('skills/strict-delivery/prompts/controller.md', 'changed beyond fix diffs that were reviewed, or a gate is red. Write the ledger', 'changed beyond fix diffs that were reviewed. Write the ledger'),
-    'R1-DELTA_CTRL-stream_controller': ('skills/strict-delivery/prompts/stream_controller.md', 'changed beyond fix diffs that were reviewed, or a gate is red. Write the ledger', 'changed beyond fix diffs that were reviewed. Write the ledger'),
-    'R1-DELTA_FR-suite': ('skills/strict-delivery/prompts/final_reviewer.md', 'and one full suite on the new head. First check', 'and one full suite on the old head. First check'),
-    'R1-SE-L1-1-gate': ('docs/strict-delivery/specs/2026-10-31-strict-delivery-framework-design.md', 'changed beyond fix diffs that were reviewed, or a gate is red. A defect the stream-end', 'changed beyond fix diffs that were reviewed. A defect the stream-end'),
-    'R1-PB-L1-1-gate': ('playbook/review.md', 'changed beyond reviewed fix diffs, or a gate is red. A branch ends', 'changed beyond reviewed fix diffs. A branch ends'),
 }
 KILL = {
     'L1-A1-ctrl-uses': ('tests.test_prompt_learnings',),
@@ -66,8 +66,10 @@ KILL = {
     'L1-PB3-new': ('tests.test_prompt_learnings',),
     'L1-PB4-waits': ('tests.test_prompt_learnings',),
     'R1-DELTA_CTRL-controller': ('tests.test_prompt_learnings',),
-    'R1-DELTA_CTRL-stream_controller': ('tests.test_prompt_learnings',),
-    'R1-DELTA_FR-suite': ('tests.test_prompt_learnings',),
-    'R1-SE-L1-1-gate': ('tests.test_prompt_learnings',),
-    'R1-PB-L1-1-gate': ('tests.test_prompt_learnings',),
 }
+GUARD = ()
+# V2-65 trim (CImut T4, owner cuts 1, 2, 4 and 5 and the planted-bug drops list): 20 ids before, 16 kept, 4 dropped, 0 on a guard condition (GUARD)
+# dropped R1-DELTA_CTRL-stream_controller: V2-65 cut 1 (non-guard condition; kept L1-A1-ctrl-uses) at skills/strict-delivery/prompts/stream_controller.md:23
+# dropped R1-DELTA_FR-suite: V2-65 cut 5 (F-20261129-5dfa)
+# dropped R1-SE-L1-1-gate: V2-65 cut 1 (non-guard condition; kept L1-SE1-owner) at docs/strict-delivery/specs/2026-10-31-strict-delivery-framework-design.md:583
+# dropped R1-PB-L1-1-gate: V2-65 cut 1 (non-guard condition; kept L1-PB1-delta) at playbook/review.md:11
