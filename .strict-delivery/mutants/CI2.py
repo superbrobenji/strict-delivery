@@ -54,8 +54,8 @@
 # dropped ci2-git-arg-index: same message as ci2-git-arg-name (owner 2026-11-28: one mutant per distinct message in a risky function)
 # dropped ci2-git-check-fn: same message as ci2-git-check-name (owner 2026-11-28: one mutant per distinct message in a risky function)
 # dropped ci2-git-env-fn: same message as ci2-git-env-name (owner 2026-11-28: one mutant per distinct message in a risky function)
-# dropped ci2-git-env-key-fn: same message as ci2-git-env-key-name (owner 2026-11-28: one mutant per distinct message in a risky function)
-# dropped ci2-git-env-value-fn: same message as ci2-git-env-value-name (owner 2026-11-28: one mutant per distinct message in a risky function)
+# dropped ci2-git-env-key-fn: same message as ci2-git-env-key-name (owner 2026-11-28: one mutant per distinct message in a risky function; ci2-git-env-key-name is itself dropped by CImut T4, cut 5, below)
+# dropped ci2-git-env-value-fn: same message as ci2-git-env-value-name (owner 2026-11-28: one mutant per distinct message in a risky function; ci2-git-env-value-name is itself dropped by CImut T4, cut 5, below)
 # dropped ci2-git-root-fn: same message as ci2-git-root-name (owner 2026-11-28: one mutant per distinct message in a risky function)
 # dropped ci2-history-lock-null: lock objects are not risky code and hold no condition: one hand-picked lock mutant (ci2-template-lock-null)
 # dropped ci2-key-ok-bool-dropped: its operand is gone (F-20261128-2srf: bool is no longer in the type set)
@@ -66,7 +66,7 @@
 # dropped ci2-make-repo-copy-symlinks: equivalent: a template is made only by _make_repo_slow inside a test's sandbox (_in_sandbox: no GIT_* name but GIT_CONFIG_NOSYSTEM=1 and GIT_CONFIG_GLOBAL, the fixture file holding only maintenance.auto=false and gc.auto=0, so no GIT_TEMPLATE_DIR and no system config; HOME empty), and git init plus the two records hold no symlink, so symlinks=True and False copy the same tree
 # dropped ci2-make-repo-template-mkdir-dropped: its line is gone (F-20261128-n9fa: the template directory is made by mkdtemp)
 # dropped ci2-make-repo-template-mkdtemp-prefix: equivalent: no code reads a template's name, and mkdtemp makes a fresh name whatever the prefix
-# dropped ci2-make-repo-template-name: its line is gone (F-20261128-n9fa); the old naming is ci2-make-repo-template-name-reused
+# dropped ci2-make-repo-template-name: its line is gone (F-20261128-n9fa); the old naming was ci2-make-repo-template-name-reused (itself dropped by CImut T4, cut 5, below)
 # dropped ci2-make-repo-tmp-fn: same message as ci2-make-repo-tmp-name (owner 2026-11-28: one mutant per distinct message in a risky function)
 # dropped ci2-private-root-chmod-path: equivalent: for every entry the handler can remove its fn is os.unlink or os.rmdir, which need write permission on the parent only, never on the entry; for an unreadable directory fn is os.open or os.scandir and the handler fails the same way whatever mode it sets (a finding of its own)
 # dropped ci2-umask-probe-value: equivalent: the probe value is in force only between the two os.umask calls under _UMASK_LOCK; _umask returns the first call's value and puts it back with the second whatever the probe is, and no helper creates a file inside that window
@@ -83,7 +83,6 @@ M = {
     "ci2-ch-copy-isdir-always": ("tests/helpers.py", "if os.path.isdir(src) and not os.path.islink(src):", "if True and not os.path.islink(src):"),
     "ci2-ch-copy-symlinks": ("tests/helpers.py", "shutil.copytree(src, dst, symlinks=True)", "shutil.copytree(src, dst, symlinks=False)"),
     "ci2-ch-dest-name": ("tests/helpers.py", "_exact(\"cached_history\", \"dest\", dest, str)", "_exact(\"cached_history\", \"des\", dest, str)"),
-    "ci2-ch-facts-index": ("tests/helpers.py", "copy.deepcopy(hit[1])", "copy.deepcopy(hit[0])"),
     "ci2-ch-facts-shared": ("tests/helpers.py", "copy.deepcopy(hit[1])", "hit[1]"),
     "ci2-ch-histories-get": ("tests/helpers.py", "_HISTORIES.get(full)", "_HISTORIES.get(key)"),
     "ci2-ch-histories-stored": ("tests/helpers.py", "            _HISTORIES[full] = hit\n", "            pass\n"),
@@ -103,9 +102,7 @@ M = {
     "ci2-fast-path-path-name": ("tests/helpers.py", "os.environ.get(\"PATH\", \"\").split(os.pathsep)", "os.environ.get(\"PATH_\", \"\").split(os.pathsep)"),
     "ci2-git-arg-name": ("tests/helpers.py", "_exact(\"git\", \"argument %d\" % i, a, str)", "_exact(\"git\", \"arg %d\" % i, a, str)"),
     "ci2-git-check-name": ("tests/helpers.py", "_exact(\"git\", \"check\", check, bool)", "_exact(\"git\", \"chec\", check, bool)"),
-    "ci2-git-env-key-name": ("tests/helpers.py", "_exact(\"git\", \"env key\", k, str)", "_exact(\"git\", \"env ke\", k, str)"),
     "ci2-git-env-name": ("tests/helpers.py", "_exact(\"git\", \"env\", env, dict)", "_exact(\"git\", \"en\", env, dict)"),
-    "ci2-git-env-value-name": ("tests/helpers.py", "_exact(\"git\", \"env value\", v, str)", "_exact(\"git\", \"env valu\", v, str)"),
     "ci2-git-optional-locks-after-env": ("tests/helpers.py", "    full_env[\"GIT_OPTIONAL_LOCKS\"] = \"0\"\n    if env:\n        full_env.update(env)\n", "    if env:\n        full_env.update(env)\n    full_env[\"GIT_OPTIONAL_LOCKS\"] = \"0\"\n"),
     "ci2-git-optional-locks-key": ("tests/helpers.py", "full_env[\"GIT_OPTIONAL_LOCKS\"] = \"0\"", "full_env[\"GIT_OPTIONAL_LOCK\"] = \"0\""),
     "ci2-git-optional-locks-removed": ("tests/helpers.py", "    full_env[\"GIT_OPTIONAL_LOCKS\"] = \"0\"\n", ""),
@@ -125,15 +122,11 @@ M = {
     "ci2-make-repo-template-check": ("tests/helpers.py", "if tpl is None:", "if True:"),
     "ci2-make-repo-template-config": ("tests/helpers.py", "_make_repo_slow(tpl, config)", "_make_repo_slow(tpl, None)"),
     "ci2-make-repo-template-get": ("tests/helpers.py", "_TEMPLATES.get(key)", "_TEMPLATES.get(None)"),
-    "ci2-make-repo-template-mkdtemp-dir-missing": ("tests/helpers.py", "tempfile.mkdtemp(prefix=\"t\", dir=root)", "tempfile.mkdtemp(prefix=\"t\", dir=os.path.join(root, \"missing\"))"),
-    "ci2-make-repo-template-name-reused": ("tests/helpers.py", "tpl = tempfile.mkdtemp(prefix=\"t\", dir=root)", "tpl = os.path.join(root, \"t%d\" % len(_TEMPLATES)); os.mkdir(tpl)"),
     "ci2-make-repo-template-stored": ("tests/helpers.py", "            _TEMPLATES[key] = tpl\n", "            pass\n"),
-    "ci2-make-repo-text-default": ("tests/helpers.py", "emit(config if config is not None else minimal_config())", "emit(config if config is not None else {})"),
     "ci2-make-repo-text-none-case": ("tests/helpers.py", "emit(config if config is not None else minimal_config())", "emit(config if config is None else minimal_config())"),
     "ci2-make-repo-tmp-name": ("tests/helpers.py", "_exact(\"make_repo\", \"tmp\", tmp, str)", "_exact(\"make_repo\", \"tm\", tmp, str)"),
     "ci2-overlaps-above-prefix": ("tests/helpers.py", "root.startswith(real + os.sep)", "root.startswith(real)"),
     "ci2-overlaps-below-prefix": ("tests/helpers.py", "real.startswith(root + os.sep)", "real.startswith(root)"),
-    "ci2-overlaps-eq-le": ("tests/helpers.py", "return real == root or", "return real <= root or"),
     "ci2-private-root-atexit-dropped": ("tests/helpers.py", "        atexit.register(_remove)\n", "        pass\n"),
     "ci2-private-root-chmod-dir": ("tests/helpers.py", "os.chmod(os.path.dirname(path), 0o700)", "os.chmod(os.path.dirname(path), 0o500)"),
     "ci2-private-root-first-call": ("tests/helpers.py", "    if not holder:\n", "    if holder:\n"),
@@ -160,7 +153,6 @@ KILL = {
     "ci2-ch-copy-isdir-always": ("tests.test_helpers_fixture",),
     "ci2-ch-copy-symlinks": ("tests.test_helpers_fixture",),
     "ci2-ch-dest-name": ("tests.test_helpers_fixture",),
-    "ci2-ch-facts-index": ("tests.test_helpers_fixture",),
     "ci2-ch-facts-shared": ("tests.test_helpers_fixture",),
     "ci2-ch-histories-get": ("tests.test_helpers_fixture",),
     "ci2-ch-histories-stored": ("tests.test_helpers_fixture",),
@@ -180,9 +172,7 @@ KILL = {
     "ci2-fast-path-path-name": ("tests.test_helpers_fixture",),
     "ci2-git-arg-name": ("tests.test_helpers_fixture",),
     "ci2-git-check-name": ("tests.test_helpers_fixture",),
-    "ci2-git-env-key-name": ("tests.test_helpers_fixture",),
     "ci2-git-env-name": ("tests.test_helpers_fixture",),
-    "ci2-git-env-value-name": ("tests.test_helpers_fixture",),
     "ci2-git-optional-locks-after-env": ("tests.test_helpers_fixture",),
     "ci2-git-optional-locks-key": ("tests.test_helpers_fixture",),
     "ci2-git-optional-locks-removed": ("tests.test_helpers_fixture",),
@@ -202,15 +192,11 @@ KILL = {
     "ci2-make-repo-template-check": ("tests.test_helpers_fixture",),
     "ci2-make-repo-template-config": ("tests.test_helpers_fixture",),
     "ci2-make-repo-template-get": ("tests.test_helpers_fixture",),
-    "ci2-make-repo-template-mkdtemp-dir-missing": ("tests.test_helpers_fixture",),
-    "ci2-make-repo-template-name-reused": ("tests.test_helpers_fixture",),
     "ci2-make-repo-template-stored": ("tests.test_helpers_fixture",),
-    "ci2-make-repo-text-default": ("tests.test_helpers_fixture",),
     "ci2-make-repo-text-none-case": ("tests.test_helpers_fixture",),
     "ci2-make-repo-tmp-name": ("tests.test_helpers_fixture",),
     "ci2-overlaps-above-prefix": ("tests.test_helpers_fixture",),
     "ci2-overlaps-below-prefix": ("tests.test_helpers_fixture",),
-    "ci2-overlaps-eq-le": ("tests.test_helpers_fixture",),
     "ci2-private-root-atexit-dropped": ("tests.test_helpers_fixture",),
     "ci2-private-root-chmod-dir": ("tests.test_helpers_fixture",),
     "ci2-private-root-first-call": ("tests.test_helpers_fixture",),
@@ -226,3 +212,56 @@ KILL = {
     "ci2-umask-restore-dropped": ("tests.test_helpers_fixture",),
     "ci2-umask-returns-constant": ("tests.test_helpers_fixture",),
 }
+GUARD = (
+    "ci2-ch-always-slow",
+    "ci2-ch-build-in-dest",
+    "ci2-ch-build-msg-actual",
+    "ci2-ch-build-raise-class",
+    "ci2-ch-copy-file-follows",
+    "ci2-ch-copy-isdir-always",
+    "ci2-ch-copy-symlinks",
+    "ci2-ch-dest-name",
+    "ci2-ch-key-msg-actual",
+    "ci2-ch-key-raise-class",
+    "ci2-ch-mkdtemp-dir",
+    "ci2-ch-overlap-always",
+    "ci2-ch-overlap-raise-class",
+    "ci2-exact-raises-valueerror",
+    "ci2-fast-path-dev-always-slow",
+    "ci2-fast-path-dir-always-slow",
+    "ci2-fast-path-oserror-class",
+    "ci2-fast-path-path-always-slow",
+    "ci2-fast-path-path-isabs-arg",
+    "ci2-fast-path-path-name",
+    "ci2-git-arg-name",
+    "ci2-git-check-name",
+    "ci2-git-env-name",
+    "ci2-git-optional-locks-after-env",
+    "ci2-git-optional-locks-key",
+    "ci2-git-optional-locks-removed",
+    "ci2-git-optional-locks-value",
+    "ci2-git-root-name",
+    "ci2-key-ok-str-dropped",
+    "ci2-key-ok-tuple-only-empty",
+    "ci2-make-repo-always-slow",
+    "ci2-make-repo-config-name",
+    "ci2-make-repo-overlap-always",
+    "ci2-make-repo-overlap-raise-class",
+    "ci2-make-repo-returns-template",
+    "ci2-make-repo-tmp-name",
+    "ci2-overlaps-above-prefix",
+    "ci2-overlaps-below-prefix",
+    "ci2-private-root-chmod-dir",
+    "ci2-private-root-realpath-dropped",
+    "ci2-template-root-holder",
+    "ci2-umask-restore-dropped",
+    "ci2-umask-returns-constant",
+)
+# V2-65 trim (CImut T4, owner cuts 1, 2, 4 and 5 and the planted-bug drops list): 75 ids before, 68 kept, 7 dropped, 43 on a guard condition (GUARD)
+# dropped ci2-ch-facts-index: V2-65 cut 1 (non-guard condition; kept ci2-ch-facts-shared) at tests/helpers.py:342
+# dropped ci2-git-env-key-name: V2-65 cut 5 (F-20261128-jkth)
+# dropped ci2-git-env-value-name: V2-65 cut 5 (F-20261128-jkth)
+# dropped ci2-make-repo-template-mkdtemp-dir-missing: V2-65 cut 5 (F-20261128-n9fa)
+# dropped ci2-make-repo-template-name-reused: V2-65 cut 5 (F-20261128-n9fa)
+# dropped ci2-make-repo-text-default: V2-65 cut 1 (non-guard condition; kept ci2-make-repo-text-none-case) at tests/helpers.py:283
+# dropped ci2-overlaps-eq-le: V2-65 cut 2 (non-boundary comparison ==-><=)

@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261205-tq8h
+status: open
+source: CImut T3 task review (CImut-T3-review.md) F2
+severity: LOW
+class: "docs untrue at head: CONTRIBUTING.md:65-66 every bug has a proof, :72 never edit a proof file (stale-line removal), :66-67 missing stale reasons; tests/ci_mutants.py:28-30 dependency list omits tests/__init__.py"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: CImut-T3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 31c48c262ab1e592e476265eb152ccd2562e1224
+    by: stream-ci-CImut-controller
+review_round: 1
+caused_by_change: true
+dimension: docs
