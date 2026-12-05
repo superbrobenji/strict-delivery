@@ -26,8 +26,8 @@ THE PROOFS. A table may have a proof file ``.strict-delivery/mutant-proofs/<same
 written only by ``python -m tests.ci_proofs record``; the proof of an id holds the commit it was proven at, the fingerprint of
 its row and the tests that killed it). An id is PROVEN at the head when its proof's fingerprint is its row's, the proof's commit
 is an ancestor of the head and nothing the id depends on changed since (``ci_proofs.stale_reason``: its target and what that
-imports, its killing modules and what those import, ``tests/fixtures``, ``tests/__init__.py``, this runner and
-``tests/ci_proofs.py``; an import by a name that is no literal, or a module that cannot be read, widens the dependencies or
+imports, its killing modules and every ``tests`` module those import (a file outside ``tests/`` that a killing module imports is
+not followed), ``tests/fixtures``, ``tests/__init__.py``, this runner and ``tests/ci_proofs.py``; an import by a name that is no literal, or a module that cannot be read, widens the dependencies or
 voids the proof, fail closed: ``ci_proofs`` decides); else it is STALE (also when the proof's commit is not an ancestor of the
 head or is unknown to git), and a STALE id has a one-line reason. Every ``ERROR proof ...`` line of ``ci_proofs.load_proofs`` and of
 ``ci_proofs.orphans`` (a proof file with no table of its name) refuses the command like a bad table: exit 1, nothing runs.
@@ -41,9 +41,10 @@ of a table is ``<pr>:<head>`` and NUL and the table path, and the plan prints ``
 A guard condition changed when the id is a guard id and its target is added between the merge base and the head, or a
 ``git diff -U0`` hunk touches the lines of ``old`` at the head (a pure-deletion hunk ``+c,0`` touches lines c and c+1), or the
 diff cannot be read (fail closed). ``--mode full`` (a pull request labelled ``mutants-full``, the stream-end run; needs
-``--base``): every id of the tables the head adds or changes against the merge base runs, whatever its proof says, and so does
-every STALE id of the other tables. ``--mode push`` (a push to main; no ``--base``, no ``--pr``): every STALE id runs. A PROVEN
-id is run in no mode but ``full`` for a changed table. The plan then holds the ids to run; they are cut into ``parts`` blocks of
+``--base``, which must still share history with the head): every id of every table runs on its whole KILL modules; no proof is read
+for it (it prints ``RUN full``, never ``PROVEN``), so a wrongly PROVEN id of any table is run once at the stream's end, as the
+backstop for anything the dependency check misses. ``--mode push`` (a push to main; no ``--base``, no ``--pr``): every STALE id runs. A PROVEN
+id is run in no mode but ``full``. The plan then holds the ids to run; they are cut into ``parts`` blocks of
 at most IDS_PER_PART ids, at most MAX_PARTS blocks (``split``). ``plan`` writes ``parts=<N>`` and ``matrix=<JSON list
 [1,..,N]>`` (``[0]`` when N is 0) to GITHUB_OUTPUT.
 
@@ -51,8 +52,8 @@ at most IDS_PER_PART ids, at most MAX_PARTS blocks (``split``). ``plan`` writes 
 nothing run) when its own count differs from N; it then runs block K of the ids to run. ``run`` baselines each distinct KILL
 tuple of its part exactly as it is run (the same modules in the same order, on both interpreters), then for each id applies
 the one replacement, runs the id's modules on both interpreters at once, restores the file byte for byte, checks the tree is
-clean, and prints one line per id. TARGETED RUNS: a STALE id whose proof has recorded tests (a run in mode ``full`` of a changed
-table ignores them) is run on those test ids only: its baseline is those tests unmutated, as run, on both interpreters; a targeted
+clean, and prints one line per id. TARGETED RUNS: a STALE id whose proof has recorded tests (a run in mode ``full`` reads no
+proof and so ignores them) is run on those test ids only: its baseline is those tests unmutated, as run, on both interpreters; a targeted
 KILLED stands, as do TIMEOUT and ERROR; a targeted SURVIVED or SPLIT, or a failing baseline of the tests (a recorded test was
 renamed or removed), restores the file, runs the baseline of the whole KILL modules (a failing one is ``ERROR | baseline
 failed``) and then the id on its whole KILL modules, and that verdict counts (fail closed). The detail of such an id starts
@@ -311,29 +312,6 @@ def _merge_base(root, base, head):
     return out.decode("ascii").strip()
 
 
-def _changed_tables(root, base, merge_base, head):
-    """The table paths the head adds or changes against the merge base; _Stop for an unreadable diff."""
-    code, out = _git(root, "diff", "--name-status", "-z", "--no-renames", "--no-ext-diff", merge_base, head, "--", TABLE_DIR)
-    if code != 0:
-        raise _Stop("base %s" % base, "git diff against the merge base failed")
-    tokens = out.split(b"\0")
-    if tokens and tokens[-1] == b"":
-        tokens.pop()
-    if len(tokens) % 2:
-        raise _Stop("base %s" % base, "git diff printed output this runner cannot read")
-    paths, errors = [], []
-    for status, name in zip(tokens[0::2], tokens[1::2]):
-        path = os.fsdecode(name)
-        letter = status.decode("ascii", "replace")
-        if letter == "D":
-            continue  # a deleted table runs nothing
-        if letter not in ("A", "M", "T"):
-            errors.append("ERROR table %s: unexpected change status %s" % (path, _clean(letter, 8)))
-        else:
-            paths.append(path)
-    return sorted(paths), errors
-
-
 def _table_paths(tracked):
     """(table paths, errors): every tracked file under TABLE_DIR; one that is no table name is an error line."""
     prefix = TABLE_DIR + "/"
@@ -545,19 +523,15 @@ def _load_table(root, rel, tracked):
 
 
 def _gather(root, opts):
-    """(rows, errors, merge base, changed table paths): every table at the head read (``errors`` are finished lines). The
-    merge base is None in mode push; the changed tables are those of the head against it, read in mode full only."""
+    """(rows, errors, merge base, tracked files): every table at the head read (``errors`` are finished lines). The merge
+    base is None in mode push."""
     head = opts["--head"]
     _check_head(root, head)
     tracked = _tracked_files(root)
     paths, errors = _table_paths(tracked)
-    merge_base, changed = None, set()
+    merge_base = None
     if opts["--mode"] != "push":
         merge_base = _merge_base(root, opts["--base"], head)
-    if opts["--mode"] == "full":
-        got, errs = _changed_tables(root, opts["--base"], merge_base, head)
-        changed = set(got)
-        errors.extend(errs)
     rows = []
     for rel in paths:
         got, errs = _load_table(root, rel, tracked)
@@ -572,7 +546,7 @@ def _gather(root, opts):
             for table in sorted(set(tables)):
                 other = ", ".join(t for t in sorted(set(tables)) if t != table)
                 errors.append("ERROR table %s id %s: duplicate id, also in %s" % (table, ident, other))
-    return sorted(rows, key=lambda r: r.key), errors, merge_base, changed, tracked
+    return sorted(rows, key=lambda r: r.key), errors, merge_base, tracked
 
 
 def split(keys, parts):
@@ -1114,7 +1088,7 @@ class _Plan:
 def _make_plan(root, opts):
     """(plan, errors, tracked, rows): the plan of ``opts`` (None when a table, base or head is refused: ``errors`` are
     finished lines)."""
-    rows, errors, merge_base, changed, tracked = _gather(root, opts)
+    rows, errors, merge_base, tracked = _gather(root, opts)
     if errors:
         return None, errors, tracked, rows
     mode, head = opts["--mode"], opts["--head"]
@@ -1127,8 +1101,8 @@ def _make_plan(root, opts):
             picked.update((table, i) for i in sample(ids, "%d:%s\0%s" % (opts["--pr"], head, table), SAMPLE_PERCENT))
     entries = []
     for row in rows:
-        if mode == "full" and row.table in changed:  # every id of a changed table runs, whatever its proof says
-            entries.append((row, "RUN", "RUN table changed"))
+        if mode == "full":  # the stream-end backstop: every id of every table runs on its whole KILL modules, no proof read
+            entries.append((row, "RUN", "RUN full"))
             continue
         why = _stale(root, head, row)
         row.targets = row.proof[2] if row.proof is not None else ()  # a stale id runs its recorded tests first

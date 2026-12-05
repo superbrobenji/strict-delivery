@@ -45,8 +45,8 @@ concurrency:
 
 jobs:
   # The plan: which ids run (mode pr: the sample and the changed guard conditions; mode full, for a pull request labelled
-  # mutants-full (read from the event: it takes effect at the next push or reopen): the stream-end run; mode push: every id
-  # without a proof) and into how many parts.
+  # mutants-full (read from the event: it takes effect at the next push or reopen): the stream-end run, every id of every table,
+  # no proof read; mode push: every stale id) and into how many parts.
   plan:
     runs-on: ubuntu-24.04
     outputs:
