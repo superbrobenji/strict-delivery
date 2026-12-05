@@ -3413,7 +3413,11 @@ FIX2_PINS = [
      "small follow-up pull request, and a consumer stream takes the fix", 1),
     ("R2-3", MS_DOC, "has run, which it does after the stream's last block, no on-demand pull request waiting for it, "
      "and a stream whose every block already merged on demand opens a small follow-up pull request for the "
-     "verifier's fixes, which is then its final one; a block another stream consumes", "(where the profile enables "
+     "verifier's fixes, which is then its final one; every pull request's body is written to a file before `gh pr "
+     "create`, each value copied from its record and each value not yet known written as `{{<name>}}`, `python3 -m "
+     "gates check pr-body --body-file <file>` passes on that file first, and `gh pr create` reads it with "
+     "`--body-file`, so no unresolved placeholder reaches the host (process learnings C3; owner 2026-11-24); a block "
+     "another stream consumes", "(where the profile enables "
      "it, strict) has run; a block another stream consumes", 1),
     ("R2-3", BD_DOC, "It runs after the stream's last block (after that block's merge when it merged on demand); no "
      "on-demand PR waits for it, and its fixes go in the stream's final PR or, when every block already merged on "

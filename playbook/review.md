@@ -69,6 +69,7 @@ The verdict, in order: `X_k = 0` CLEAN; LOW_PLATEAU when the LOW run, the consec
 ## Review methods
 
 - Test first: a new test is watched red for its stated reason, re-established with a behaviour stub, not only a missing import. When tests came after the code, the red check overlays the new tests on a clone of the pre-change commit.
+- Test fixtures: a test fixture that creates a git repository (an init, a clone, a bare remote) runs every git command in it with `maintenance.auto` set to `false` and `gc.auto` to `0`, so no detached auto-maintenance or garbage collection writes into the repository while a test reads it.
 - Evidence: an input outside a whitelist fails closed with a named check; a divergence is reported with both quotes and no side taken; a pasted result is re-run before it is relied on.
 - No claim is trusted: each is verified directly and by contradiction, and both commands are recorded.
 - Pinned means a production-path test plus a mutation transcript; the mutation review (row `SD-R10`) and the clean-copy review (row `SD-R9`) run as `playbook/rules.md` states them.
