@@ -477,6 +477,10 @@ class LoadProofsTest(Base):
                 self.assertEqual(proofs, {"i2": GOOD["i2"]})
                 self.assertEqual(len(errors), 1, errors)
                 self.assertTrue(errors[0].startswith("ERROR proof %s id i1: " % PROOF) and "test" in errors[0], errors)
+                needle = ("more than 8 items" if name == "nine" else "sorted and unique" if name in ("unsorted", "duplicate")
+                          else "killing module" if name in ("module not in KILL", "module of another id")
+                          else "must be strings" if name in ("a non-str item", "bytes") else "is not tests.test<x>.<Class>.<method>")
+                self.assertIn(needle, errors[0])
 
     def test_an_id_not_in_the_table_is_a_stale_proof(self):  # row 10
         proofs, errors = self.load(proof_text({"i1": GOOD["i1"], "gone": GOOD["i1"], 5: GOOD["i1"]}))
