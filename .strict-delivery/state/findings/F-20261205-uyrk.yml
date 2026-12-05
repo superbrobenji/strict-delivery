@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261205-uyrk
+status: open
+source: CImut T1 review 3 (CImut-T1-review3.md) F1
+severity: LOW
+class: "input-domain row 0a coverage (fromlist items of 4300/4301 characters): __import__('sp', fromlist=['*', X*N]), fromlist=[X*N], from sp import X*N, N in 4300, 4301 (behaviour correct; test missing)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: CImut-T1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: b091ba15bd7ca3ea7798f3ca802e492e56fb7d0c
+    by: stream-ci-CImut-controller
+review_round: 3
+caused_by_change: true
+dimension: input-domain

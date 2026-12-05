@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261205-p592
+status: open
+source: CImut T1 task review (CImut-T1-review.md) M1
+severity: MEDIUM
+class: "stale_reason dependency classes untested: package __init__.py ancestors of the target, of a followed module, of a KILL module: tests/ci_proofs.py:430"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: CImut-T1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 18c73010d3eb569832ec0035ce5e0f65b2a26fef
+    by: stream-ci-CImut-controller
+review_round: 1
+caused_by_change: true
+dimension: dependency classes

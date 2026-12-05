@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261204-resh
+status: open
+source: CImut T4 task review (CImut-T4-review.md) F1
+severity: LOW
+class: "guard verdicts: either-way conditions marked non-guard that lost ids: gates/lib/drift.py:107 _remote_of, gates/lib/drift.py:184 _own_path, gates/lib/tipread.py:88 _listing, gates/lib/tipread.py:82 _listing (not in GUARD)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: CImut-T4
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: ac3452ab956dedb7add5841d033fa4509f1c5e4a
+    by: stream-ci-CImut-controller
+review_round: 1
+caused_by_change: true
+dimension: guard verdicts

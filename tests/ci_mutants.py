@@ -1,45 +1,90 @@
-"""Task CI3: the mutation tests of a pull request, run in CI from the tasks' committed mutant tables.
+"""Task CI3 and Task CImut T2 and T3: the planted bugs (mutants) of the committed tables, planned and run in CI.
 
-    python -m tests.ci_mutants split   --base REF --head SHA --parts N --part K
-    python -m tests.ci_mutants run     --base REF --head SHA --parts N --part K --python LABEL=PATH --python LABEL=PATH [--timeout SECONDS]
-    python -m tests.ci_mutants summary --base REF --head SHA --parts N
+    python -m tests.ci_mutants plan    --head SHA --mode pr|full|push [--base REF] [--pr N]
+    python -m tests.ci_mutants run     --head SHA --mode pr|full|push [--base REF] [--pr N] --parts N --part K --python LABEL=PATH --python LABEL=PATH [--timeout SECONDS]
+    python -m tests.ci_mutants summary --head SHA --mode pr|full|push [--base REF] [--pr N] --parts N
 
-THE TABLE CONVENTION. A task commits one table on the pull request's branch, at ``.strict-delivery/mutants/<task-id>.py``
-(the directory is TABLE_DIR; the file name matches ``[A-Za-z0-9][A-Za-z0-9._-]*.py``). Only the files directly under that
-directory that the pull request adds or changes (``git diff --no-renames`` of the exact head against the merge base with
-``--base``) are tables; a deleted table runs nothing; a file elsewhere is not run; a file under the directory that is no
-table name is refused. A table holds exactly two literal assignments and nothing else (it is parsed with ``ast`` and is
-never executed, imported or evaluated by this runner):
+THE TABLE CONVENTION. A task commits one table at ``.strict-delivery/mutants/<task-id>.py`` (the directory is TABLE_DIR; the
+file name matches ``[A-Za-z0-9][A-Za-z0-9._-]*.py``). Every tracked file under that directory at the head is a table (a
+file under it that is no table name is refused); a file elsewhere is not run. A table holds literal assignments and nothing
+else (it is parsed with ``ast`` and is never executed, imported or evaluated by this runner):
 
     M = {"id": ("relative/path.py", "old text", "new text")}      # par_mutants' table, so it stays usable there
     KILL = {"id": ("tests.test_a", "tests.test_b")}              # the test modules that should kill the id
+    GUARD = ("id", "id")                                         # optional: the ids that sit on a guard condition
 
-An id is ASCII ``[A-Za-z0-9][A-Za-z0-9._-]{0,63}``, unique across the changed tables. A path is relative, ASCII
+GUARD is an exact tuple of ids of M, each at most once; a table without GUARD counts every id as a guard id (fail closed:
+more runs, never fewer). An id is ASCII ``[A-Za-z0-9][A-Za-z0-9._-]{0,63}``, unique across the tables. A path is relative, ASCII
 ``[A-Za-z0-9_./+@=,-]``, the name of a tracked regular file with exactly one hard link, reached without a symbolic
-link, and none of the protected paths (this runner and its tests, every table, every killing module of every changed
-table, the ``tests.test*`` modules those import directly or through any ``tests`` module, ``tests/__init__.py``, and
+link, and none of the protected paths (this runner and its tests, the proof records' library ``tests/ci_proofs.py`` and its
+tests, every table, every proof file under ``.strict-delivery/mutant-proofs``, every killing module of every table, the
+``tests.test*`` modules those import directly or through any ``tests`` module, ``tests/__init__.py``, and
 ``.github``). ``old``
 must occur exactly once in the file's bytes (overlapping occurrences count; no newline translation), else NOT_APPLIED.
 
-``split`` prints the ids of part K of N: the sorted (table, id) pairs cut into N contiguous blocks whose sizes differ by
-at most one (the larger blocks first); it depends on the sorted pairs only. ``run`` baselines each distinct KILL tuple of
-its part exactly as it is run (the same modules in the same order, on both interpreters), then for each id applies the
-one replacement, runs the id's modules on both interpreters at once, restores the file byte for byte, checks the tree is
-clean, and prints one line per id::
+THE PROOFS. A table may have a proof file ``.strict-delivery/mutant-proofs/<same file name>`` (read by ``tests/ci_proofs.py``,
+written only by ``python -m tests.ci_proofs record``; the proof of an id holds the commit it was proven at, the fingerprint of
+its row and the tests that killed it). An id is PROVEN at the head when its proof's fingerprint is its row's, the proof's commit
+is an ancestor of the head and nothing the id depends on changed since (``ci_proofs.stale_reason``: its target and what that
+imports, its killing modules and every ``tests`` module those import (a literal import of a file outside ``tests/`` is not followed, but a dynamic
+import with no literal name makes every tracked ``.py`` file, or every one under its literal ``pkg.`` prefix, a dependency, and a
+star import adds the package's files), ``tests/fixtures``, ``tests/__init__.py``, this runner and ``tests/ci_proofs.py``; an import by a name that is no literal, or a module that cannot be read, widens the dependencies or
+voids the proof, fail closed: ``ci_proofs`` decides); else it is STALE (also when the proof's commit is not an ancestor of the
+head or is unknown to git), and a STALE id has a one-line reason. Every ``ERROR proof ...`` line of ``ci_proofs.load_proofs`` and of
+``ci_proofs.orphans`` (a proof file with no table of its name) refuses the command like a bad table: exit 1, nothing runs.
+The proofs of a table are read once per command.
+
+THE PLAN. ``plan`` computes the work of one run and prints it. ``--mode pr`` (a pull request; needs ``--base`` and ``--pr``):
+a STALE id runs when it is a guard id whose condition changed against the merge base with ``--base``, or when it is in its
+table's sample; every other id is PROVEN (printed ``PROVEN | at <sha>`` with the proof's commit) or NOT_SAMPLED. The sample of
+a table is the first ceil(n * SAMPLE_PERCENT / 100) of its n ids ranked by sha256 of the seed and the id (``sample``); the seed
+of a table is ``<pr>:<head>`` and NUL and the table path, and the plan prints ``seed <pr>:<head>``, so a run can be reproduced.
+A guard condition changed when the id is a guard id and its target is added between the merge base and the head, or a
+``git diff -U0`` hunk touches the lines of ``old`` at the head (a pure-deletion hunk ``+c,0`` touches lines c and c+1), or the
+diff cannot be read (fail closed). ``--mode full`` (a pull request labelled ``mutants-full``, the stream-end run; needs
+``--base``, which must still share history with the head): every id of every table runs on its whole KILL modules; no proof is read
+for it (it prints ``RUN full``, never ``PROVEN``), so a wrongly PROVEN id of any table is run once at the stream's end, as the
+backstop for anything the dependency check misses. ``--mode push`` (a push to main; no ``--base``, no ``--pr``): every STALE id runs. A PROVEN
+id is run in no mode but ``full``. The plan then holds the ids to run; they are cut into ``parts`` blocks of
+at most IDS_PER_PART ids, at most MAX_PARTS blocks (``split``). ``plan`` writes ``parts=<N>`` and ``matrix=<JSON list
+[1,..,N]>`` (``[0]`` when N is 0) to GITHUB_OUTPUT.
+
+``run --parts N --part K`` recomputes the plan and refuses (``ERROR plan: --parts N but the plan has M parts``, exit 1,
+nothing run) when its own count differs from N; it then runs block K of the ids to run. ``run`` baselines each distinct KILL
+tuple of its part exactly as it is run (the same modules in the same order, on both interpreters), then for each id applies
+the one replacement, runs the id's modules on both interpreters at once, restores the file byte for byte, checks the tree is
+clean, and prints one line per id. TARGETED RUNS: a STALE id whose proof has recorded tests (a run in mode ``full`` reads no
+proof and so ignores them) is run on those test ids only: its baseline is those tests unmutated, as run, on both interpreters; a targeted
+KILLED stands, as do TIMEOUT and ERROR; a targeted SURVIVED or SPLIT, or a failing baseline of the tests (a recorded test was
+renamed or removed), restores the file, runs the baseline of the whole KILL modules (a failing one is ``ERROR | baseline
+failed``) and then the id on its whole KILL modules, and that verdict counts (fail closed). The detail of such an id starts
+with ``targeted``, ``modules (targeted SURVIVED)`` (or SPLIT) or ``modules (targeted baseline failed)`` and so says which run
+decided; an id without recorded tests runs its whole KILL modules and has no such word::
 
     <id>: KILLED|SURVIVED|SPLIT|NOT_APPLIED|TIMEOUT|ERROR | <detail>
 
 KILLED: both interpreters fail. SURVIVED: both pass. SPLIT: they differ. TIMEOUT: a run exceeded ``--timeout`` seconds
 (default DEFAULT_TIMEOUT). NOT_APPLIED: ``old`` occurs 0 times or 2 or more times. ERROR: a refused path, a failing
-baseline, a runner failure or a dirty tree. The lines are also appended to the file named by the environment variable
-GITHUB_OUTPUT as the multi-line output ``lines``: GITHUB_OUTPUT must be an absolute path of valid UTF-8 text that names a
+baseline, a runner failure or a dirty tree. A KILLED line ends with `` ; tests=<ids>``: the test ids ``tests.test<x>.<Class>.<method>``
+of the id's KILL modules that failed on both interpreters (``ci_proofs.killing_tests`` of each interpreter's output; a test of another
+module, imported by a killing one, is left out), sorted, at most ``ci_proofs.MAX_TESTS``, or
+`` ; tests=-`` when either interpreter's failures cannot be read or no such test failed on both. The lines are also appended to the file named by the environment variable
+GITHUB_OUTPUT as the multi-line output ``lines_<K>``: GITHUB_OUTPUT must be an absolute path of valid UTF-8 text that names a
 regular file or a file that does not exist yet, reached without a symbolic link in any component (the file included; every
 component is opened with O_NOFOLLOW from the root, so a swap after the check is refused too); a symbolic link, a directory,
 a FIFO or another special file, a name too long, a path that is not UTF-8 text (a lone surrogate, a surrogate-escaped byte)
-or does not name a file is ``ERROR output: <reason>`` and exit 1, never a traceback. ``summary`` reads every job's result
-and lines from the environment (MUTANT_RESULT_k, MUTANT_LINES_k for k = 1..N) and fails on a non-success job, a missing,
-duplicated, unknown or unreadable line, and any NOT_APPLIED, TIMEOUT or ERROR; survivors and SPLIT ids are listed and do
-not fail it. The lines of a job are separated by "\\n" only, and each is empty (exactly "") or one result line whose detail
+or does not name a file is ``ERROR output: <reason>`` and exit 1, never a traceback. ``summary --parts N`` recomputes the plan
+(N must equal its count) and reads the plan job's result (MUTANT_PLAN_RESULT), the matrix job's aggregate result
+(MUTANT_RESULT) and the lines of each part (MUTANT_LINES_1..MUTANT_LINES_20) from the environment. It fails unless the plan
+job is ``success`` and the matrix job is ``success`` (N > 0) or ``skipped`` (N = 0), and on a missing, duplicated, unknown
+or unreadable line, a line of an id the plan did not run, a non-empty MUTANT_LINES_k with k above N, and any NOT_APPLIED,
+TIMEOUT or ERROR; survivors, SPLIT ids, PROVEN ids and NOT_SAMPLED ids are listed and do not fail it. After that listing it
+prints one ``PROOF <table file name> <id> <sha> <fingerprint> <tests>`` line per KILLED id (the head, the row's current
+fingerprint, the tests of its line, ``-`` when it has none; ``ci_proofs.proof_line``): THE RECORD STEP. After a run in mode
+``full`` (label ``mutants-full``, the stream-end run), save the summary job's log and run ``python -m tests.ci_proofs record
+--head SHA --log FILE`` on the head's checkout; it rewrites the proof files from those lines, and a commit of them makes those ids
+PROVEN at the next head. The lines of a job are
+separated by "\\n" only, and each is empty (exactly "") or one result line whose detail
 is printable ASCII; any other text (another line separator such as \\r or U+2028, a whitespace-only line, a character
 outside printable ASCII) is ``FAIL job k: unreadable line``.
 
@@ -47,9 +92,11 @@ Exit 0: success. Exit 1: a table, base or head refused, or an ERROR line (``ERRO
 id), or a ``tests`` module that the closure of the oracle reaches and cannot read and parse (``ERROR oracle <path>:
 <reason>``: a path that is not a regular file, a file with more than one hard link, a file larger than 8 MiB, an
 unreadable or unparsable one; the run is refused before anything is mutated). Exit 2: refused arguments (nothing is run). ``main(argv, root=..., execute=..., env=...)`` is the seam the tests use:
-``execute(python_path, modules, root, timeout)`` returns ``(exit code, text, timed out)`` for one test run. POSIX only.
+``execute(python_path, modules, root, timeout)`` returns ``(exit code, text, timed out)`` for one test run (``modules`` are
+test modules, or the test ids of a targeted run). POSIX only.
 """
 import ast
+import hashlib
 import os
 import re
 import secrets
@@ -59,16 +106,27 @@ import subprocess
 import sys
 import threading
 
+from tests import ci_proofs
+
 TABLE_DIR = ".strict-delivery/mutants"
 DEFAULT_TIMEOUT = 900  # seconds per interpreter run: the slowest module of the suite is a few minutes on ubuntu-24.04
 MAX_TABLE_BYTES = 1 << 20
 MAX_PATH_LENGTH = 300
 MAX_MODULE_BYTES = 8 << 20  # the largest tests module the closure of the oracle reads
-PROTECTED_FILES = ("tests/ci_mutants.py", "tests/test_ci_mutants.py")  # the runner, the splitter (one module) and their tests
-PROTECTED_DIRS = (TABLE_DIR, ".github")
+PROTECTED_FILES = ("tests/ci_mutants.py", "tests/test_ci_mutants.py", "tests/ci_proofs.py", "tests/test_ci_proofs.py")  # the
+# runner, the splitter (one module), the proof records' library and their tests
+PROTECTED_DIRS = (TABLE_DIR, ci_proofs.PROOF_DIR, ".github")
 VERDICTS = ("KILLED", "SURVIVED", "SPLIT", "NOT_APPLIED", "TIMEOUT", "ERROR")
+MODES = ("pr", "full", "push")
+SAMPLE_PERCENT = 25  # v0.2's mutants.sample_percent default (V2-65 cut 3)
+IDS_PER_PART = 8  # the plan cuts the ids to run into parts of at most this many
+MAX_PARTS = 20  # and into at most this many parts
 
 NUMBER = re.compile(r"[1-9][0-9]{0,5}")  # at most six digits: option values are never long numeric text
+PARTS_NUMBER = re.compile(r"0|[1-9][0-9]{0,5}")  # --parts of summary may be 0 (a plan with nothing to run)
+DIGITS = re.compile(r"[0-9]{1,9}")  # the digits of a number this module turns into an int: never long numeric text
+HUNK = re.compile(rb"@@ -[0-9]{1,9}(?:,[0-9]{1,9})? \+([0-9]{1,9})(?:,([0-9]{1,9}))? @@(?: .*)?")  # git diff -U0 hunk header
+DIFF_LINE = (b"diff --git ", b"index ", b"--- ", b"+++ ", b"+", b"-", b"\\ No newline at end of file")  # the lines a hunk can hold
 REF = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_./-]*")
 HEAD = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 LABEL = re.compile(r"[A-Za-z0-9._-]{1,16}")
@@ -78,14 +136,16 @@ MODULE = re.compile(r"tests\.test[A-Za-z0-9_]*")
 PATH_CHARS = re.compile(r"[A-Za-z0-9_./+@=,-]+")
 LINE = re.compile(r"([A-Za-z0-9][A-Za-z0-9._-]{0,63}): (KILLED|SURVIVED|SPLIT|NOT_APPLIED|TIMEOUT|ERROR)( \|[ -~]*)?")  # the detail is printable ASCII
 RAN = re.compile(r"^Ran (\d+) tests?", re.M)
+TESTS = re.compile(r"(?:^| ; )tests=([^ ;|]*)$")  # the end of a KILLED line's detail: the tests that killed the id
+PROVEN_PREFIX = "PROVEN at "  # what _stale returns for a proven id, followed by the proof's sha
 JOB_ENV = re.compile(r"MUTANT_(RESULT|LINES)_(.*)", re.S)  # every name that looks like a job's result or lines
-USAGE = ("usage: python -m tests.ci_mutants (split|run|summary) --base REF --head SHA --parts N [--part K] "
-         "[--python LABEL=PATH --python LABEL=PATH] [--timeout SECONDS]")
-OPTIONS = {"split": ("--base", "--head", "--parts", "--part"),
-           "run": ("--base", "--head", "--parts", "--part", "--python", "--timeout"),
-           "summary": ("--base", "--head", "--parts")}
-REQUIRED = {"split": ("--base", "--head", "--parts", "--part"), "run": ("--base", "--head", "--parts", "--part"),
-            "summary": ("--base", "--head", "--parts")}
+USAGE = ("usage: python -m tests.ci_mutants (plan|run|summary) --head SHA --mode pr|full|push [--base REF] [--pr N] "
+         "[--parts N] [--part K] [--python LABEL=PATH --python LABEL=PATH] [--timeout SECONDS]")
+OPTIONS = {"plan": ("--head", "--mode", "--base", "--pr"),
+           "run": ("--head", "--mode", "--base", "--pr", "--parts", "--part", "--python", "--timeout"),
+           "summary": ("--head", "--mode", "--base", "--pr", "--parts")}
+REQUIRED = {"plan": ("--head", "--mode"), "run": ("--head", "--mode", "--parts", "--part"),
+            "summary": ("--head", "--mode", "--parts")}
 
 
 class _Refused(ValueError):
@@ -102,9 +162,13 @@ class _Stop(Exception):
         self.message = message
 
 
-def _show(text):
-    """A bounded ASCII form of untrusted text for a message (quoted)."""
-    return ascii(text if len(text) <= 80 else text[:80] + "...")
+def _show(value):
+    """A bounded ASCII form of untrusted text for a message: a str is quoted and escaped once; any other value (an id or a key
+    that is not a str) is its ``ascii()`` form, bounded."""
+    if type(value) is not str:
+        value = ascii(value)
+        return value if len(value) <= 80 else value[:80] + "..."
+    return ascii(value if len(value) <= 80 else value[:80] + "...")
 
 
 def _clean(text, limit=200):
@@ -115,11 +179,26 @@ def _clean(text, limit=200):
 
 
 # ---- arguments ----------------------------------------------------------------------------------------------------
+def _to_int(text):
+    """The int of ``text``, which is at most nine ASCII digits (never the number of a long numeric text); else ValueError."""
+    if DIGITS.fullmatch(text) is None:
+        raise ValueError("not a short run of ASCII digits")
+    return int(text)
+
+
 def _number(option, text):
     if NUMBER.fullmatch(text) is None:
         raise _Refused("%s needs a whole number from 1 to 999999 (ASCII digits, no sign, no leading zero), got %s"
                       % (option, _show(text)))
-    return int(text)
+    return _to_int(text)
+
+
+def _parts_number(command, text):
+    low = 0 if command == "summary" else 1
+    if PARTS_NUMBER.fullmatch(text) is None or not low <= _to_int(text) <= MAX_PARTS:
+        raise _Refused("--parts needs a whole number from %d to %d (ASCII digits, no sign, no leading zero), got %s"
+                      % (low, MAX_PARTS, _show(text)))
+    return _to_int(text)
 
 
 def _parse(argv):
@@ -140,8 +219,14 @@ def _parse(argv):
         if i + 1 >= len(argv):
             raise _Refused("%s needs a value; %s" % (option, USAGE))
         value = argv[i + 1]
-        if option in ("--parts", "--part", "--timeout"):
+        if option == "--parts":
+            given[option] = _parts_number(command, value)
+        elif option in ("--pr", "--part", "--timeout"):
             given[option] = _number(option, value)
+        elif option == "--mode":
+            if value not in MODES:
+                raise _Refused("--mode needs pr, full or push, got %s" % _show(value))
+            given[option] = value
         elif option == "--base":
             if REF.fullmatch(value) is None or ".." in value or value.endswith(("/", ".lock")):
                 raise _Refused("--base needs a branch or ref name (letters, digits, _ . / -, no .., not starting with - or "
@@ -164,6 +249,12 @@ def _parse(argv):
     for option in REQUIRED[command]:
         if option not in given:
             raise _Refused("%s is required; %s" % (option, USAGE))
+    mode = given["--mode"]
+    for option, wanted in (("--base", mode in ("pr", "full")), ("--pr", mode == "pr")):
+        if wanted and option not in given:
+            raise _Refused("%s is required for --mode %s; %s" % (option, mode, USAGE))
+        if option in given and not wanted:
+            raise _Refused("%s is refused for --mode %s; %s" % (option, mode, USAGE))
     if command == "run" and len(given["--python"]) != 2:
         raise _Refused("run needs two --python LABEL=PATH options, got %d" % len(given["--python"]))
     if "--part" in given and given["--part"] > given["--parts"]:
@@ -214,40 +305,32 @@ def _check_head(root, head):
         raise _Stop("head", "the checkout is at %s, not at --head %s" % (_clean(out2.decode("ascii", "replace").strip(), 64), head))
 
 
-def _changed_tables(root, base, head):
-    """The table paths the head adds or changes against the merge base; _Stop for an unusable base or an unreadable diff."""
+def _merge_base(root, base, head):
+    """The merge base of ``base`` and ``head`` (a full lowercase hex sha); _Stop for a base that is missing or shares no history."""
     code, out = _git(root, "merge-base", base, head)
     if code != 0 or HEAD.fullmatch(out.decode("ascii", "replace").strip()) is None:
         raise _Stop("base %s" % base, "is missing or shares no history with the head")
-    merge_base = out.decode("ascii").strip()
-    code, out = _git(root, "diff", "--name-status", "-z", "--no-renames", "--no-ext-diff", merge_base, head, "--", TABLE_DIR)
-    if code != 0:
-        raise _Stop("base %s" % base, "git diff against the merge base failed")
-    tokens = out.split(b"\0")
-    if tokens and tokens[-1] == b"":
-        tokens.pop()
-    if len(tokens) % 2:
-        raise _Stop("base %s" % base, "git diff printed output this runner cannot read")
+    return out.decode("ascii").strip()
+
+
+def _table_paths(tracked):
+    """(table paths, errors): every tracked file under TABLE_DIR; one that is no table name is an error line."""
+    prefix = TABLE_DIR + "/"
     paths, errors = [], []
-    for status, name in zip(tokens[0::2], tokens[1::2]):
-        path = os.fsdecode(name)
-        letter = status.decode("ascii", "replace")
-        if letter == "D":
-            continue  # a deleted table runs nothing
-        prefix = TABLE_DIR + "/"
-        if not path.startswith(prefix) or TABLE_NAME.fullmatch(path[len(prefix):]) is None:
+    for path in sorted(tracked):
+        if not path.startswith(prefix):
+            continue
+        if TABLE_NAME.fullmatch(path[len(prefix):]) is None:
             errors.append("ERROR table %s: not a table file name (a table is %s/<task-id>.py, the name from [A-Za-z0-9._-])"
                           % (_clean(path), TABLE_DIR))
-        elif letter not in ("A", "M", "T"):
-            errors.append("ERROR table %s: unexpected change status %s" % (path, _clean(letter, 8)))
         else:
             paths.append(path)
-    return sorted(paths), errors
+    return paths, errors
 
 
 # ---- tables -------------------------------------------------------------------------------------------------------
 def _ident_text(ident):
-    return ident if type(ident) is str and ID.fullmatch(ident) else _show(repr(ident))
+    return ident if type(ident) is str and ID.fullmatch(ident) else _show(ident)  # (ascii, not repr: repr differs between 3.9 and 3.13)
 
 
 def _regular_problem(root, rel, tracked):
@@ -282,8 +365,12 @@ def _regular_problem(root, rel, tracked):
 
 
 class _Row:
-    def __init__(self, table, ident, path, old, new, modules):
+    def __init__(self, table, ident, path, old, new, modules, guard, fp):
         self.table, self.id, self.path, self.old, self.new, self.modules = table, ident, path, old, new, modules
+        self.guard = guard  # the id sits on a guard condition (every id does when the table has no GUARD)
+        self.fp = fp  # the row's fingerprint (ci_proofs.fingerprint)
+        self.proof = None  # the id's (sha, fingerprint, tests) in the proof file of its table, if it has one
+        self.targets = ()  # the tests a run of this id runs first (its proof's tests, when it is a stale id): else the KILL modules
 
     @property
     def key(self):
@@ -291,22 +378,23 @@ class _Row:
 
 
 def _literal_assignments(tree):
-    """{name: value node} of the two assignments; a list of problems when the module holds anything else."""
+    """{name: value node} of the assignments; a list of problems when the module holds anything else."""
     found, problems = {}, []
     for node in tree.body:
         ok = (isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)
-              and node.targets[0].id in ("M", "KILL"))
+              and node.targets[0].id in ("M", "KILL", "GUARD"))
         if not ok:
-            problems.append("only the two literal assignments M = {...} and KILL = {...} are allowed (found %s)"
-                            % type(node).__name__)
+            problems.append("only the literal assignments M = {...}, KILL = {...} and the optional GUARD = (...) are allowed "
+                            "(found %s)" % type(node).__name__)
         elif node.targets[0].id in found:
-            problems.append("%s is assigned twice; only the two literal assignments M = {...} and KILL = {...} are allowed"
-                            % node.targets[0].id)
+            problems.append("%s is assigned twice; only the literal assignments M = {...}, KILL = {...} and the optional "
+                            "GUARD = (...) are allowed" % node.targets[0].id)
         else:
             found[node.targets[0].id] = node.value
     for name in ("M", "KILL"):
         if name not in found and not problems:
-            problems.append("%s is missing; a table holds exactly the two literal assignments M = {...} and KILL = {...}" % name)
+            problems.append("%s is missing; a table holds the literal assignments M = {...} and KILL = {...} and the optional "
+                            "GUARD = (...)" % name)
     return found, problems
 
 
@@ -320,7 +408,7 @@ def _read_literals(node, name):
     seen = set()
     for key in keys:
         if key in seen:
-            return None, "duplicate key %s in %s" % (_show(repr(key)), name)
+            return None, "duplicate key %s in %s" % (_show(key), name)
         seen.add(key)
     return value, None
 
@@ -361,18 +449,35 @@ def _load_table(root, rel, tracked):
     if problems:
         return [], errors
     values = {}
-    for name in ("M", "KILL"):
-        values[name], problem = _read_literals(found[name], name)
-        if problem:
-            err(problem)
+    for name in ("M", "KILL", "GUARD"):
+        if name in found:
+            values[name], problem = _read_literals(found[name], name)
+            if problem:
+                err(problem)
     if errors:
         return [], errors
     m, kill = values["M"], values["KILL"]
     for name, value in (("M", m), ("KILL", kill)):
         if type(value) is not dict:
             err("%s must be a dict" % name)
+    if "GUARD" in values and type(values["GUARD"]) is not tuple:
+        err("GUARD must be an exact tuple of ids of M")
     if errors:
         return [], errors
+    guard = None  # None: the table has no GUARD, so every id is a guard id
+    if "GUARD" in values:
+        guard = set()
+        for item in values["GUARD"]:
+            if type(item) is not str:
+                err("GUARD item is not a str", item)
+            elif item not in m:
+                err("GUARD item is not an id of M", item)
+            elif item in guard:
+                err("GUARD names this id twice", item)
+            else:
+                guard.add(item)
+        if errors:
+            return [], errors
     rows = []
     for ident, value in m.items():
         before = len(errors)
@@ -405,23 +510,35 @@ def _load_table(root, rel, tracked):
                         err("killing module %s is not a tracked tests/test*.py module (name it tests.test_x)" % _show(module),
                             ident)
         if len(errors) == before:
-            rows.append(_Row(rel, ident, value[0], old, new, modules))
+            rows.append(_Row(rel, ident, value[0], old, new, modules, guard is None or ident in guard,
+                             ci_proofs.fingerprint(value[0], value[1], value[2], modules)))
     for ident in kill:
         if ident not in m:
             err("id is in KILL but not in M", ident)
+    if not errors:
+        proofs, bad = ci_proofs.load_proofs(root, rel, kill)  # the proof file of the table, read once
+        errors.extend(bad)
+        for row in rows:
+            row.proof = proofs.get(row.id)
     return rows, errors
 
 
-def _gather(root, base, head):
-    """(changed table paths, rows, errors, tracked): every changed table read; errors are finished lines."""
+def _gather(root, opts):
+    """(rows, errors, merge base, tracked files): every table at the head read (``errors`` are finished lines). The merge
+    base is None in mode push."""
+    head = opts["--head"]
     _check_head(root, head)
-    paths, errors = _changed_tables(root, base, head)
     tracked = _tracked_files(root)
+    paths, errors = _table_paths(tracked)
+    merge_base = None
+    if opts["--mode"] != "push":
+        merge_base = _merge_base(root, opts["--base"], head)
     rows = []
     for rel in paths:
         got, errs = _load_table(root, rel, tracked)
         rows.extend(got)
         errors.extend(errs)
+    errors.extend(ci_proofs.orphans(root, paths))  # a proof file with no table of its name is refused like a bad table
     owners = {}
     for row in rows:
         owners.setdefault(row.id, []).append(row.table)
@@ -430,7 +547,7 @@ def _gather(root, base, head):
             for table in sorted(set(tables)):
                 other = ", ".join(t for t in sorted(set(tables)) if t != table)
                 errors.append("ERROR table %s id %s: duplicate id, also in %s" % (table, ident, other))
-    return paths, sorted(rows, key=lambda r: r.key), errors, tracked
+    return sorted(rows, key=lambda r: r.key), errors, merge_base, tracked
 
 
 def split(keys, parts):
@@ -454,6 +571,27 @@ def split(keys, parts):
         out.append(ordered[at:at + n])
         at += n
     return out
+
+
+def sample(ids, seed, percent):
+    """The sample of ``ids`` for ``seed``: the first ceil(len(ids) * percent / 100) ids ranked by the sha256 hex digest of
+    ``seed``, a NUL and the id (the id itself breaks a tie), returned sorted. Exact types only: ``ids`` an exact list of
+    unique exact str, ``seed`` an exact str, ``percent`` an exact int from 1 to 100 (a bool is refused); anything else
+    (or a text that is not encodable as UTF-8) raises _Refused before any work."""
+    if type(ids) is not list or not all(type(i) is str for i in ids) or len(set(ids)) != len(ids):
+        raise _Refused("ids must be an exact list of unique exact str (a subclass or another type is refused), got type %s"
+                       % _clean(type(ids).__name__, 40))
+    if type(seed) is not str:
+        raise _Refused("seed must be an exact str (a subclass or another type is refused), got type %s"
+                       % _clean(type(seed).__name__, 40))
+    if type(percent) is not int or not 1 <= percent <= 100:
+        raise _Refused("percent must be an exact int from 1 to 100 (a bool, a subclass or another type is refused), got type %s"
+                       % _clean(type(percent).__name__, 40))
+    try:
+        ranked = sorted((hashlib.sha256((seed + "\0" + i).encode("utf-8")).hexdigest(), i) for i in ids)
+    except UnicodeEncodeError:
+        raise _Refused("seed and ids must be encodable as UTF-8 (a lone surrogate is refused)")
+    return sorted(i for _, i in ranked[:(len(ids) * percent + 99) // 100])
 
 
 # ---- running ------------------------------------------------------------------------------------------------------
@@ -616,8 +754,51 @@ def _restore(root, rel, data):
     return "" if back == data else "the bytes read back differ"
 
 
-def _one_row(root, row, pythons, timeout, execute):
-    """The finished line of one id whose path and baseline are fine, and whether the tree is still clean."""
+def _verdict(results):
+    """KILLED, SURVIVED, SPLIT or TIMEOUT of the two Results of one run."""
+    if any(r.timed_out for r in results):
+        return "TIMEOUT"
+    passed = [r.passed for r in results]
+    return "SURVIVED" if all(passed) else "KILLED" if not any(passed) else "SPLIT"
+
+
+def _of_modules(tests, modules):
+    """The ids of ``tests`` (``tests.test<x>.<Class>.<method>``) whose module is one of ``modules``, in order: a test that a
+    killing module imports from another module runs under that other module's name, and ``ci_proofs record`` refuses it."""
+    return [t for t in tests if t.rsplit(".", 2)[0] in modules]
+
+
+def _killers(row, results):
+    """The tests of a KILLED line (``tests=`` is its last field): the test ids of the row's KILL modules that failed on both
+    interpreters, sorted and at most ci_proofs.MAX_TESTS, comma-joined; ``-`` when the failures of either run cannot be read
+    or no such test failed on both."""
+    found = [ci_proofs.killing_tests(r.text) for r in results]
+    if any(f is None for f in found):
+        return "-"
+    return ",".join(_of_modules(sorted(set(found[0]) & set(found[1])), row.modules)[:ci_proofs.MAX_TESTS]) or "-"
+
+
+def _mutated_run(root, row, data, first, units, pythons, timeout, execute):
+    """Apply the one replacement to the file whose bytes are ``data``, run ``units`` on both interpreters at once and put the
+    bytes back: (the two Results or None, the ERROR line of a failure or '', why the file was not restored or '')."""
+    line, results = "", None
+    try:
+        with open_target(root, row.path, True) as fh:
+            fh.write(data[:first] + row.new + data[first + len(row.old):])
+        results = _run_pair(execute, pythons, list(units), root, timeout)
+    except Exception as err:  # noqa: BLE001 - one ERROR line; the file is restored below
+        line = "%s: ERROR | %s" % (row.id, err if isinstance(err, _Unsafe) else "%s: %s" % (type(err).__name__, _clean(str(err))))
+        results = None
+    finally:
+        problem = _restore(root, row.path, data)
+    return results, line, problem
+
+
+def _one_row(root, row, pythons, timeout, execute, baseline):
+    """The finished line of one id whose path and first baseline are fine, and whether the tree is still clean. An id with
+    recorded tests runs them first (``targeted``) unless their baseline failed; when that run SURVIVED or SPLIT, or their baseline
+    failed, the file is restored, ``baseline`` (the unmutated run of the KILL modules, which says why it failed or '') is
+    asked, and the id runs on its whole KILL modules (``modules``), whose verdict counts. TIMEOUT, ERROR and KILLED stand."""
     try:
         with open_target(root, row.path, False) as fh:
             data = fh.read()
@@ -626,61 +807,71 @@ def _one_row(root, row, pythons, timeout, execute):
     first, problem = count_problem(data, row.old)
     if first < 0:
         return "%s: NOT_APPLIED | %s of old in %s" % (row.id, problem, row.path), True
-    line, problem = "", ""
-    try:
-        with open_target(root, row.path, True) as fh:
-            fh.write(data[:first] + row.new + data[first + len(row.old):])
-        results = _run_pair(execute, pythons, list(row.modules), root, timeout)
-    except Exception as err:  # noqa: BLE001 - one ERROR line; the file is restored below
-        line = "%s: ERROR | %s" % (row.id, err if isinstance(err, _Unsafe) else "%s: %s" % (type(err).__name__, _clean(str(err))))
-        results = None
-    finally:
-        problem = _restore(root, row.path, data)
-    if problem:
-        head = line + "; " if line else "%s: ERROR | " % row.id
-        return "%sthe file %s was not restored: %s" % (head, row.path, problem), False
-    if results is None:
-        return line, True
-    if any(r.timed_out for r in results):
-        verdict = "TIMEOUT"
-    else:
-        passed = [r.passed for r in results]
-        verdict = "SURVIVED" if all(passed) else "KILLED" if not any(passed) else "SPLIT"
-    return "%s: %s | %s" % (row.id, verdict, " ; ".join(r.detail for r in results)), True
+    stages = [row.targets, tuple(row.modules)] if row.targets else [tuple(row.modules)]
+    note = []  # which run decided, when the id has recorded tests
+    if row.targets and baseline(row.targets):  # a recorded test is gone or fails unmutated: the whole KILL modules decide
+        stages, note = stages[1:], ["modules (targeted baseline failed)"]
+    for stage, units in enumerate(stages):
+        why = baseline(units)  # (cached: a first run was baselined before any id ran)
+        if why:
+            return "%s: ERROR | baseline failed: %s" % (row.id, why), True
+        results, line, problem = _mutated_run(root, row, data, first, units, pythons, timeout, execute)
+        if problem:
+            head = line + "; " if line else "%s: ERROR | " % row.id
+            return "%sthe file %s was not restored: %s" % (head, row.path, problem), False
+        if results is None:
+            return line, True
+        verdict = _verdict(results)
+        if stage == 0 and len(stages) == 2:
+            note = ["targeted"]
+            if verdict in ("SURVIVED", "SPLIT"):
+                note = ["modules (targeted %s)" % verdict]
+                continue
+        break
+    detail = note + [r.detail for r in results] + (["tests=" + _killers(row, results)] if verdict == "KILLED" else [])
+    return "%s: %s | %s" % (row.id, verdict, " ; ".join(detail)), True
 
 
 def _run_rows(root, rows, tracked, protected_files, pythons, timeout, execute, emit):
     """Run ``rows``; ``emit(line)`` gets one finished line per row, in order. Returns whether any line is an ERROR."""
     problems = {row.id: _path_problem(root, row.path, tracked, protected_files, PROTECTED_DIRS) for row in rows}
-    baseline = {}
-    for modules in sorted({tuple(row.modules) for row in rows if not problems[row.id]}):  # each KILL tuple, as it is run
-        name = " ".join(modules)
-        try:
-            results = _run_pair(execute, pythons, list(modules), root, timeout)
-        except Exception as err:  # noqa: BLE001
-            baseline[modules] = "%s: %s: %s" % (name, type(err).__name__, _clean(str(err)))
-            continue
-        bad = [r for r in results if not r.passed]
-        if bad:
-            baseline[modules] = "%s failed on %s" % (name, " and ".join(r.detail for r in bad))
-            for r in bad:
-                for text_line in r.text.splitlines()[-30:]:
-                    emit("| " + _clean(text_line))
+    failed, ran = {}, set()
+
+    def baseline(units):
+        """'' when ``units`` pass unmutated on both interpreters, else why not (each distinct tuple runs once)."""
+        if units not in ran:
+            ran.add(units)
+            name = " ".join(units)
+            try:
+                results = _run_pair(execute, pythons, list(units), root, timeout)
+            except Exception as err:  # noqa: BLE001
+                failed[units] = "%s: %s: %s" % (name, type(err).__name__, _clean(str(err)))
+                return failed[units]
+            bad = [r for r in results if not r.passed]
+            if bad:
+                failed[units] = "%s failed on %s" % (name, " and ".join(r.detail for r in bad))
+                for r in bad:
+                    for text_line in r.text.splitlines()[-30:]:
+                        emit("| " + _clean(text_line))
+        return failed.get(units, "")
+    for units in sorted({row.targets or tuple(row.modules) for row in rows if not problems[row.id]}):  # each first run, as it is run
+        baseline(units)
     why = _tree_problem(root)
     errored = False
     stopped = ""
     for row in rows:
+        first = row.targets or tuple(row.modules)
         if why:
             line = "%s: ERROR | %s after the baseline" % (row.id, why)
         elif stopped:
             line = "%s: ERROR | not run: %s" % (row.id, stopped)
         elif problems[row.id]:
             line = "%s: ERROR | %s" % (row.id, problems[row.id])
-        elif tuple(row.modules) in baseline:
-            line = "%s: ERROR | baseline failed: %s" % (row.id, baseline[tuple(row.modules)])
+        elif first in failed and not row.targets:  # (an id with recorded tests falls back to the KILL modules in _one_row)
+            line = "%s: ERROR | baseline failed: %s" % (row.id, failed[first])
         else:
             try:
-                line, restored = _one_row(root, row, pythons, timeout, execute)
+                line, restored = _one_row(root, row, pythons, timeout, execute, baseline)
             except Exception as err:  # noqa: BLE001
                 line, restored = "%s: ERROR | %s: %s" % (row.id, type(err).__name__, _clean(str(err))), True
             if restored:
@@ -695,8 +886,10 @@ def _run_rows(root, rows, tracked, protected_files, pythons, timeout, execute, e
     return errored
 
 
-def _write_output(env, lines):
-    """Append the lines to the GITHUB_OUTPUT file as the multi-line output ``lines``; the problem text, or ''.
+def _write_output(env, items):
+    """Append ``items``, a list of (name, text, multiline), to the GITHUB_OUTPUT file: a multi-line output
+    ``name<<delimiter`` (the lines of a part), or the one line ``name=text`` (a number or a JSON list, never a newline);
+    the problem text, or ''.
 
     GITHUB_OUTPUT missing: nothing is written (a local run; the summary fails ``no line`` for every id of the part).
     Set, it must be an absolute path (empty or relative: refused) of valid UTF-8 text (a lone surrogate or a surrogate-escaped
@@ -735,7 +928,8 @@ def _write_output(env, lines):
         with os.fdopen(fd, "a", encoding="utf-8") as fh:  # the file object owns the descriptor from here
             if not stat.S_ISREG(os.fstat(fh.fileno()).st_mode):
                 return "GITHUB_OUTPUT is not a regular file"
-            fh.write("lines<<%s\n%s\n%s\n" % (delim, "\n".join(lines), delim))
+            for name, text, multiline in items:
+                fh.write("%s<<%s\n%s\n%s\n" % (name, delim, text, delim) if multiline else "%s=%s\n" % (name, text))
     except OSError as err:
         return "cannot write GITHUB_OUTPUT (%s)" % (err.strerror or type(err).__name__)
     return ""
@@ -822,21 +1016,133 @@ def _refusals(errors):
     return 1
 
 
-def _command_split(opts, root):
-    paths, rows, errors, tracked = _gather(root, opts["--base"], opts["--head"])
+def _stale(root, head, row):
+    """``PROVEN at <sha>`` (the sha of the proof) when ``row`` is proven at ``head``, else the one-line reason it is stale: its
+    proof (read once per table) and its fingerprint go to ``ci_proofs.stale_reason``, which answers '' for a proven id. A
+    path or module that check refuses (a path with a space, say) makes the id stale, and the run then reports the refusal."""
+    try:
+        why = ci_proofs.stale_reason(root, head, row.path, row.modules, row.proof, row.fp)
+    except ValueError as err:  # ci_proofs._Refused: fail closed, the id runs (or is sampled) and its path is reported there
+        return "proof check refused (%s)" % _clean(str(err), 120)
+    return why if why else PROVEN_PREFIX + row.proof[0]
+
+
+def _proven(why):
+    return why.startswith(PROVEN_PREFIX)
+
+
+def _guard_changed(root, merge_base, head, row, tracked):
+    """True when the guard condition of ``row`` changed between ``merge_base`` and ``head``: its target is added there, or a
+    ``git diff -U0`` hunk touches the lines of ``old`` at the head (a pure-deletion hunk ``+c,0`` touches lines c and c+1), or
+    the target, the file, the diff or a line of it cannot be read, or the path is one the run refuses (fail closed: changed,
+    so the run reports the refusal)."""
+    path = row.path
+    if _path_problem(root, path, tracked, (), ()):
+        return True
+    code, _ = _git(root, "cat-file", "-e", "%s:%s" % (merge_base, path))
+    if code != 0:
+        return True  # the target is added
+    code, data = _git(root, "show", "%s:%s" % (head, path))
+    if code != 0:
+        return True
+    first, _ = count_problem(data, row.old)
+    if first < 0:
+        return True  # NOT_APPLIED when it runs
+    low = data.count(b"\n", 0, first) + 1
+    high = data.count(b"\n", 0, first + len(row.old) - 1) + 1
+    code, out = _git(root, "diff", "-U0", "--no-renames", "--no-ext-diff", merge_base, head, "--", path)
+    if code != 0:
+        return True
+    pieces = out.split(b"\n")
+    if pieces and pieces[-1] == b"":
+        pieces.pop()
+    hunks = 0
+    for piece in pieces:
+        if piece.startswith(b"@@"):
+            m = HUNK.fullmatch(piece)
+            if m is None:
+                return True
+            hunks += 1
+            start = _to_int(m.group(1).decode("ascii"))
+            count = 1 if m.group(2) is None else _to_int(m.group(2).decode("ascii"))
+            end = start + 1 if count == 0 else start + count - 1
+            if start <= high and end >= low:
+                return True
+        elif not piece.startswith(DIFF_LINE):
+            return True
+    return bool(pieces) and hunks == 0
+
+
+class _Plan:
+    """The work of one run: ``entries`` are (row, state, text) in (table, id) order, state RUN, PROVEN or NOT_SAMPLED."""
+
+    def __init__(self, opts, entries):
+        self.entries = entries
+        self.mode, self.head = opts["--mode"], opts["--head"]
+        self.pr = opts.get("--pr")
+        self.run = [row for row, state, _ in entries if state == "RUN"]
+        self.proven = [row for row, state, _ in entries if state == "PROVEN"]
+        self.skipped = [row for row, state, _ in entries if state == "NOT_SAMPLED"]
+        self.parts = min(MAX_PARTS, (len(self.run) + IDS_PER_PART - 1) // IDS_PER_PART)
+
+
+def _make_plan(root, opts):
+    """(plan, errors, tracked, rows): the plan of ``opts`` (None when a table, base or head is refused: ``errors`` are
+    finished lines)."""
+    rows, errors, merge_base, tracked = _gather(root, opts)
+    if errors:
+        return None, errors, tracked, rows
+    mode, head = opts["--mode"], opts["--head"]
+    picked = set()
+    if mode == "pr":
+        by_table = {}
+        for row in rows:
+            by_table.setdefault(row.table, []).append(row.id)
+        for table, ids in by_table.items():
+            picked.update((table, i) for i in sample(ids, "%d:%s\0%s" % (opts["--pr"], head, table), SAMPLE_PERCENT))
+    entries = []
+    for row in rows:
+        if mode == "full":  # the stream-end backstop: every id of every table runs on its whole KILL modules, no proof read
+            entries.append((row, "RUN", "RUN full"))
+            continue
+        why = _stale(root, head, row)
+        row.targets = row.proof[2] if row.proof is not None else ()  # a stale id runs its recorded tests first
+        if _proven(why):
+            entries.append((row, "PROVEN", "PROVEN | at " + why[len(PROVEN_PREFIX):]))
+        elif mode != "pr":
+            entries.append((row, "RUN", "RUN stale (%s)" % why))
+        elif row.guard and _guard_changed(root, merge_base, head, row, tracked):
+            entries.append((row, "RUN", "RUN guard changed"))
+        elif row.key in picked:
+            entries.append((row, "RUN", "RUN sampled"))
+        else:
+            entries.append((row, "NOT_SAMPLED", "NOT_SAMPLED"))
+    return _Plan(opts, entries), [], tracked, rows
+
+
+def _command_plan(opts, root, env):
+    plan, errors, tracked, rows = _make_plan(root, opts)
     if errors:
         return _refusals(errors)
-    mine = split([r.key for r in rows], opts["--parts"])[opts["--part"] - 1]
-    _say("ci_mutants: part %d of %d: %d mutants" % (opts["--part"], opts["--parts"], len(mine)))
-    for table, ident in mine:
-        _say("  %s %s" % (table, ident))
+    seed = " seed %d:%s" % (plan.pr, plan.head) if plan.mode == "pr" else ""
+    _say("ci_mutants: plan mode %s%s sample %d %%: %d to run, %d proven, %d not sampled, %d parts"
+         % (plan.mode, seed, SAMPLE_PERCENT, len(plan.run), len(plan.proven), len(plan.skipped), plan.parts))
+    for row, state, text in plan.entries:
+        _say("  %s %s %s" % (row.table, row.id, text))
+    matrix = "[%s]" % ",".join(str(k) for k in range(1, plan.parts + 1)) if plan.parts else "[0]"
+    problem = _write_output(env, [("parts", str(plan.parts), False), ("matrix", matrix, False)])
+    if problem:
+        _say("ERROR output: " + problem)
+        return 1
     return 0
 
 
 def _command_run(opts, root, execute, env):
-    paths, rows, errors, tracked = _gather(root, opts["--base"], opts["--head"])
+    plan, errors, tracked, rows = _make_plan(root, opts)
     if errors:
         return _refusals(errors)
+    if plan.parts != opts["--parts"]:
+        raise _Stop("plan", "--parts %d but the plan has %d parts" % (opts["--parts"], plan.parts))
     why = _tree_problem(root)
     if why:
         raise _Stop("tree", why)
@@ -847,48 +1153,58 @@ def _command_run(opts, root, execute, env):
         if LINE.fullmatch(line):
             lines.append(line)
         _say(line)
-    if not paths:
-        _say("ci_mutants: no mutant tables changed")
-    else:
-        mine = set(split([r.key for r in rows], n)[k - 1])
-        todo = [r for r in rows if r.key in mine]
-        if not todo:
-            _say("ci_mutants: part %d of %d has no mutants" % (k, n))
-        else:
-            _say("ci_mutants: part %d of %d: %d mutants" % (k, n, len(todo)))
-            files = set(PROTECTED_FILES) | _import_closure(root, sorted({m for r in rows for m in r.modules}))
-            errored = _run_rows(root, todo, tracked, {f.lower() for f in files}, opts["--python"],
-                               opts.get("--timeout", DEFAULT_TIMEOUT), execute, emit)
-            problem = _write_output(env, lines)
-            if problem:
-                _say("ERROR output: " + problem)
-                return 1
-            return 1 if errored else 0
-    problem = _write_output(env, lines)
+    keys = set(split([r.key for r in plan.run], n)[k - 1])
+    todo = [r for r in plan.run if r.key in keys]
+    _say("ci_mutants: part %d of %d: %d mutants" % (k, n, len(todo)))
+    files = set(PROTECTED_FILES) | _import_closure(root, sorted({m for r in rows for m in r.modules}))
+    errored = _run_rows(root, todo, tracked, {f.lower() for f in files}, opts["--python"],
+                        opts.get("--timeout", DEFAULT_TIMEOUT), execute, emit)
+    problem = _write_output(env, [("lines_%d" % k, "\n".join(lines), True)])
     if problem:
         _say("ERROR output: " + problem)
         return 1
-    return 0
+    return 1 if errored else 0
+
+
+def _proof_line(row, head, detail):
+    """The ``PROOF`` line of a KILLED id for ``python -m tests.ci_proofs record``: the tests are those of the end of its
+    line's ``detail`` (``tests=a,b``), or none (``-``: the whole KILL modules run next time) when the line has no such end or
+    names tests that are not in the proof grammar; tests outside the row's KILL modules are dropped."""
+    m = TESTS.search(detail)
+    tests = () if m is None or m.group(1) == "-" else tuple(_of_modules(m.group(1).split(","), row.modules))
+    table = os.path.basename(row.table)
+    try:
+        return ci_proofs.proof_line(table, row.id, head, row.fp, tests)
+    except ValueError:  # ci_proofs._Refused: not the grammar
+        return ci_proofs.proof_line(table, row.id, head, row.fp, ())
 
 
 def _command_summary(opts, root, env):
-    paths, rows, errors, tracked = _gather(root, opts["--base"], opts["--head"])
+    plan, errors, tracked, rows = _make_plan(root, opts)
     if errors:
         return _refusals(errors)
-    expected = {r.id: r for r in rows}
+    n = opts["--parts"]
+    expected = {r.id: r for r in plan.run}
     problems, seen = [], {}
-    valid = {str(k) for k in range(1, opts["--parts"] + 1)}  # the canonical decimal job indexes: no sign, no leading zero
+    if plan.parts != n:
+        problems.append("FAIL plan: --parts %d but the plan has %d parts" % (n, plan.parts))
+    valid = {str(k) for k in range(1, MAX_PARTS + 1)}  # the canonical decimal job indexes: no sign, no leading zero
     for name in sorted(env):
         m = JOB_ENV.fullmatch(name)
         if m is not None and m.group(2) not in valid:
-            problems.append("FAIL env %s: job index %s is outside 1..%d" % (_show(name), _show(m.group(2)), opts["--parts"]))
-    for k in range(1, opts["--parts"] + 1):
-        result = env.get("MUTANT_RESULT_%d" % k)
+            problems.append("FAIL env %s: job index %s is outside 1..%d" % (_show(name), _show(m.group(2)), MAX_PARTS))
+    for name, want in (("MUTANT_PLAN_RESULT", "success"), ("MUTANT_RESULT", "success" if plan.run else "skipped")):
+        result = env.get(name)
         if result is None:
-            problems.append("FAIL job %d: no result" % k)
-        elif result != "success":
-            problems.append("FAIL job %d: result %s" % (k, _show(result)))
-        for text_line in env.get("MUTANT_LINES_%d" % k, "").split("\n"):  # the lines are cut at "\n" only
+            problems.append("FAIL %s: no result" % name)
+        elif result != want:
+            problems.append("FAIL %s: result %s, want %s" % (name, _show(result), want))
+    for k in range(1, MAX_PARTS + 1):
+        text = env.get("MUTANT_LINES_%d" % k, "")
+        if k > n and text != "":
+            problems.append("FAIL job %d: lines past the plan's %d parts" % (k, n))
+            continue
+        for text_line in text.split("\n"):  # the lines are cut at "\n" only
             if text_line == "":
                 continue
             m = LINE.fullmatch(text_line)
@@ -896,11 +1212,11 @@ def _command_summary(opts, root, env):
                 problems.append("FAIL job %d: unreadable line %s" % (k, _show(text_line)))
             else:
                 seen.setdefault(m.group(1), []).append((m.group(2), (m.group(3) or "")[3:]))
-    counts, listed = {}, []
+    counts, listed, proof_lines = {}, [], []
     for ident in sorted(set(seen) | set(expected)):
         got = seen.get(ident, [])
         if ident not in expected:
-            problems.append("FAIL %s: unknown id (no changed table names it)" % ident)
+            problems.append("FAIL %s: unknown id (the plan did not run it)" % ident)
         elif not got:
             problems.append("FAIL %s: no line" % ident)
         elif len(got) > 1:
@@ -910,17 +1226,20 @@ def _command_summary(opts, root, env):
             counts[verdict] = counts.get(verdict, 0) + 1
             if verdict in ("NOT_APPLIED", "TIMEOUT", "ERROR"):
                 problems.append("FAIL %s: %s %s" % (ident, verdict, _clean(detail, 120)))
+            elif verdict == "KILLED":
+                proof_lines.append(_proof_line(expected[ident], plan.head, detail))
             elif verdict in ("SURVIVED", "SPLIT"):
                 listed.append("%s: %s (%s) %s" % ("survivor" if verdict == "SURVIVED" else "split", ident,
                                                   expected[ident].table, _clean(detail, 120)))
-    if not paths:
-        _say("ci_mutants: no mutant tables changed")
-    elif not expected:
-        _say("ci_mutants: no mutants in the changed tables")
+    if not plan.run:
+        _say("ci_mutants: summary: no mutants to run (%d proven, %d not sampled)" % (len(plan.proven), len(plan.skipped)))
     else:
         _say("ci_mutants: summary: %d mutants: %s" % (len(expected), ", ".join(
             "%s %d" % (v, counts[v]) for v in VERDICTS if v in counts)))
-    for item in listed:
+    for row, state, text in plan.entries:
+        if state != "RUN":
+            _say("%s: %s (%s) %s" % ("proven" if state == "PROVEN" else "not sampled", row.id, row.table, text))
+    for item in listed + proof_lines:
         _say(item)
     for item in problems:
         _say(item)
@@ -960,8 +1279,8 @@ def main(argv, root=None, execute=None, env=None):
         return 2
     env = os.environ if env is None else env
     try:
-        if command == "split":
-            return _command_split(opts, root)
+        if command == "plan":
+            return _command_plan(opts, root, env)
         if command == "run":
             return _command_run(opts, root, execute or _run_unittest, env)
         return _command_summary(opts, root, env)

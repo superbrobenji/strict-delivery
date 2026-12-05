@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261205-ebuj
+status: open
+source: CImut final review (CImut-final-review.md) F1
+severity: HIGH
+class: "interpreter identity taken from a fixed path: tests/test_ci_proofs.py:24 (assertion :252)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: CImut-T1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 7c81f67e5cdffe45c33cf00ddb06a8c66abb2e87
+    by: stream-ci-CImut-controller
+review_round: 1
+caused_by_change: true
+dimension: interpreter identity

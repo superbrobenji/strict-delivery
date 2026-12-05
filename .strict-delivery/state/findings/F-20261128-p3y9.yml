@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261128-p3y9
+status: open
+source: 5c.4 task review 2 (records/5c.4-review-2.md, R2-F2)
+severity: LOW
+class: "pair matrix cells of pair_cells(): below-root, outside, below-linked x exact, folded-linked, folded-root (present); missing though buildable: above-linked folded-linked and folded-root, root-below folded-linked and folded-root, equal-linked folded-linked and folded-root, nested (both admin-name orders) folded-linked and folded-root, equal-root folded; the fix report's 'Unbuildable cells: none omitted' is wrong"
+siblings: []
+cites:
+  - file: tests/test_drift_lib.py
+    lines: "690"
+    sha: bd54de1293fff7d4b46a919ceb621418d256831a
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 5c.4
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: bd54de1293fff7d4b46a919ceb621418d256831a
+    by: stream-records
+review_round: 2
+caused_by_change: true
+dimension: H5 pair matrix cells (layout x state x exact or case-folded)

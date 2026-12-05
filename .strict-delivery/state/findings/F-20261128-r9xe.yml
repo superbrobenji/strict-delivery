@@ -1,0 +1,29 @@
+schema: finding/1
+id: F-20261128-r9xe
+status: open
+source: 5c.4 task review 2 (records/5c.4-review-2.md, R2-F1)
+severity: LOW
+class: "spelling of one directory between the listed path and git's own toplevel or common dir: last component by case (tested), last component NFC/NFD (tested), common dir in another case (tested, gitfile-folded-admin), root called in another case (tested, folded-root); untested: a parent directory of the linked worktree renamed by case, a parent renamed NFC to NFD, the root directory renamed by case after worktree add (called by the old and by the new spelling), the common dir written in NFD, the root called in NFD (code right at bd54de1, wrong at 21b591d; no test holds these)"
+siblings: []
+cites:
+  - file: tests/test_drift_lib.py
+    lines: "1744"
+    sha: bd54de1293fff7d4b46a919ceb621418d256831a
+  - file: gates/lib/drift.py
+    lines: "187"
+    sha: bd54de1293fff7d4b46a919ceb621418d256831a
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 5c.4
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: bd54de1293fff7d4b46a919ceb621418d256831a
+    by: stream-records
+review_round: 2
+caused_by_change: true
+dimension: spelling of one directory in the toplevel and common-dir comparison (tests)
