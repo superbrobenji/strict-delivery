@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261205-avp7
+status: open
+source: CImut delta final review (CImut-final-review2.md) F2
+severity: LOW
+class: "dependency-set statements in docs: CONTRIBUTING.md:69 says a killing module's dependencies include no file outside tests/; with a dynamic import in a KILL module (Ruling 1) files outside tests/ are dependencies"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: CImut-T3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: d45f0a0d8e3f8c0200efe36a1334398a3c83cedf
+    by: stream-ci-CImut-controller
+review_round: 2
+caused_by_change: true
+dimension: docs

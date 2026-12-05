@@ -3350,25 +3350,42 @@ PRIVATE_USES_HERE = {"_Refused": "the named error of split, open_target and coun
                                          "docstring cannot be read through a public name"}
 
 
-# A private name that a file outside the module uses on another module's own object (the scan reads names, not owners):
+# A private name that a file outside the module uses on another module's own object: {path: {alias of that module: names}}.
 # tests/test_ci_proofs.py raises and catches tests/ci_proofs.py's _Refused (cp._Refused) and patches tests/ci_proofs.py's
-# git runner (cp._git), not this module's (that name is built, so that this file's own scan does not find it).
-OTHER_MODULES_PRIVATE = {"tests/test_ci_proofs.py": {"_Refused", "_" + "git"}}
+# git runner (cp._git, mock.patch.object(cp, "_git", ...)), not this module's (the name is built, so that this file's own scan
+# does not find it). Only a use through the alias ``cp`` is exempt: the same name used through the ci_mutants module there is still
+# caught (F-20261205-6bwj).
+OTHER_MODULES_PRIVATE = {"tests/test_ci_proofs.py": {"cp": {"_Refused", "_" + "git"}}}
 
 
-def private_uses(text, names, python=True):
+def outside_uses(rel, text):
+    """The private names of ci_mutants that the file ``rel`` (its ``text``) uses and may not."""
+    return private_uses(text, PRIVATE_NAMES, owned=OTHER_MODULES_PRIVATE.get(rel))
+
+
+def private_uses(text, names, python=True, owned=None):
     """The names of ``names`` (private names of ci_mutants) that ``text`` refers to: an attribute of a module, a name
-    imported from it, a quoted name (patch.object, getattr), or, for text that is not Python, any whole word."""
+    imported from it, a quoted name (patch.object, getattr), or, for text that is not Python, any whole word. ``owned`` is
+    {alias: names}: a name used through that alias (``alias.name``, or quoted as the second argument of a call whose first is
+    the alias) belongs to another module and is not counted."""
     found = set(re.findall(r"ci_mutants\s*\.\s*(_(?!_)\w+)", text))  # (a dunder such as __doc__ is not a name of the module)
     if python and "ci_mutants" not in text:
         return found  # a file that never names the module cannot use its names (a name like _git may be its own)
     if python:
-        for node in ast.walk(ast.parse(text)):
+        tree = ast.parse(text)
+        owned = owned or {}
+        quoted = set()  # the quoted names of calls such as mock.patch.object(cp, "_git", ...) and getattr(cp, "_git")
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and len(node.args) >= 2 and isinstance(node.args[0], ast.Name) \
+                    and isinstance(node.args[1], ast.Constant) and node.args[1].value in owned.get(node.args[0].id, ()):
+                quoted.add(id(node.args[1]))
+        for node in ast.walk(tree):
             if isinstance(node, ast.Attribute) and node.attr in names:
-                found.add(node.attr)
+                if not (isinstance(node.value, ast.Name) and node.attr in owned.get(node.value.id, ())):
+                    found.add(node.attr)
             elif isinstance(node, ast.ImportFrom) and (node.module or "").endswith("ci_mutants"):
                 found.update(a.name for a in node.names if a.name in names)
-            elif isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value in names:
+            elif isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value in names and id(node) not in quoted:
                 found.add(node.value)
     else:
         found.update(n for n in names if re.search(r"(?<![A-Za-z0-9_])%s(?![A-Za-z0-9_])" % re.escape(n), text))
@@ -3422,7 +3439,7 @@ class InterfaceNamesTest(unittest.TestCase):  # E0
             if not name.endswith(".py") or rel in ("tests/ci_mutants.py", "tests/test_ci_mutants.py"):
                 continue
             checked.append(rel)
-            got = private_uses(sa.read_text(os.path.join(REPO, rel)), PRIVATE_NAMES) - OTHER_MODULES_PRIVATE.get(rel, set())
+            got = outside_uses(rel, sa.read_text(os.path.join(REPO, rel)))
             self.assertEqual(got, set(), rel)
         for top, _, files in os.walk(os.path.join(REPO, ".github")):
             for name in sorted(files):
@@ -3431,6 +3448,22 @@ class InterfaceNamesTest(unittest.TestCase):  # E0
                 self.assertEqual(private_uses(sa.read_text(path), PRIVATE_NAMES, python=False), set(), path)
         self.assertIn(sa.WORKFLOW, checked)
         self.assertIn("tests/test_self_adoption.py", checked)
+
+    def test_ci_mutants_own_git_and_refused_are_caught_in_test_ci_proofs_but_ci_proofs_own_are_not(self):  # F-20261205-6bwj
+        rel = "tests/test_ci_proofs.py"  # the path rule: its exemption names ci_proofs' own _git and _Refused only
+        for name in ("_" + "git", "_Refused"):
+            for form in ("from tests import ci_mutants\nci_mutants.%s(1)\n", "from tests import ci_mutants\nci_mutants . %s\n",
+                         "from tests import ci_mutants\nmock.patch.object(ci_mutants, '%s')\n",
+                         "from tests.ci_mutants import %s\n", "import tests.ci_mutants as cm\ncm.%s\n",
+                         "from tests import ci_proofs as cp\nfrom tests import ci_mutants\ncp.%s\nci_mutants.%s\n"):
+                with self.subTest((name, form)):
+                    self.assertEqual(outside_uses(rel, form.replace("%s", name)), {name})
+            own = ("from tests import ci_proofs as cp\nfrom tests import ci_mutants\nreal = cp.%s\n"
+                   "mock.patch.object(cp, '%s', real)\nself.assertRaises(cp.%s, f)\nx = getattr(cp, '%s')\n")
+            with self.subTest(name):
+                self.assertEqual(outside_uses(rel, own.replace("%s", name)), set())
+            with self.subTest(("another file", name)):  # the exemption belongs to the one path
+                self.assertEqual(outside_uses("tests/test_x.py", own.replace("%s", name)), {name})
 
     def test_this_test_module_uses_only_the_listed_private_names(self):  # E0
         got = private_uses(sa.read_text(os.path.abspath(__file__)), PRIVATE_NAMES)
@@ -4289,6 +4322,11 @@ class WireDocsTest(unittest.TestCase):  # rows 11, 0c
         self.assertTrue("every KILL module and every ``tests`` module those import" in docs["tests/ci_proofs.py"])
         self.assertTrue("every ``tests.test*`` module those import" not in docs["tests/ci_proofs.py"])
         self.assertTrue("the ``tests.test*`` modules those import directly or through any ``tests`` module" in docs["tests/ci_mutants.py"])
+        for name, prefix in (("tests/ci_mutants.py", "literal ``pkg.`` prefix"), ("CONTRIBUTING.md", "literal `pkg.` prefix")):
+            # F-20261205-avp7: a dynamic or star import widens the dependency set (owner Ruling 1), so "no file outside tests/" is false
+            self.assertTrue("(not a file outside" not in docs[name], name)
+            for needle in ("a literal import of a file outside", "a dynamic", "makes every tracked", prefix, "a star import adds the package's files"):
+                self.assertTrue(needle in docs[name], (name, needle))
         for name, text in docs.items():  # mode full is every id of every table, no proof read
             for stale in ("of the tables the head adds or changes", "every STALE id of the other tables",
                           "every bug of the tables it adds or changes", "for a changed table"):

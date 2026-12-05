@@ -26,8 +26,9 @@ THE PROOFS. A table may have a proof file ``.strict-delivery/mutant-proofs/<same
 written only by ``python -m tests.ci_proofs record``; the proof of an id holds the commit it was proven at, the fingerprint of
 its row and the tests that killed it). An id is PROVEN at the head when its proof's fingerprint is its row's, the proof's commit
 is an ancestor of the head and nothing the id depends on changed since (``ci_proofs.stale_reason``: its target and what that
-imports, its killing modules and every ``tests`` module those import (a file outside ``tests/`` that a killing module imports is
-not followed), ``tests/fixtures``, ``tests/__init__.py``, this runner and ``tests/ci_proofs.py``; an import by a name that is no literal, or a module that cannot be read, widens the dependencies or
+imports, its killing modules and every ``tests`` module those import (a literal import of a file outside ``tests/`` is not followed, but a dynamic
+import with no literal name makes every tracked ``.py`` file, or every one under its literal ``pkg.`` prefix, a dependency, and a
+star import adds the package's files), ``tests/fixtures``, ``tests/__init__.py``, this runner and ``tests/ci_proofs.py``; an import by a name that is no literal, or a module that cannot be read, widens the dependencies or
 voids the proof, fail closed: ``ci_proofs`` decides); else it is STALE (also when the proof's commit is not an ancestor of the
 head or is unknown to git), and a STALE id has a one-line reason. Every ``ERROR proof ...`` line of ``ci_proofs.load_proofs`` and of
 ``ci_proofs.orphans`` (a proof file with no table of its name) refuses the command like a bad table: exit 1, nothing runs.
