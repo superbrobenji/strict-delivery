@@ -25,6 +25,9 @@ from gates.lib import config, docmove, gitinfo, managed, yamlsub
 from gates.lib.result import GateError
 from gates.tools import init
 from tests import helpers
+# FR-1 part B: ``init apply`` ends with doctor (plan :4787). The decision record of the fixture is the valid one of
+# tests/test_init_path_matrix.py (it was ``id: D-1``, which doctor FAILs), and the exit of an accepted I cell follows doctor.
+from tests.test_init_path_matrix import HOLDER_RECORD, TRACKED as INIT_TRACKED, doctor_fails
 
 SEED = 20261126
 S1, S2, S3, S4, S5, S6, S7, S8, S9 = ("S%d" % i for i in range(1, 10))
@@ -40,7 +43,7 @@ MOVES = [(SRC_PLAN, DST_PLAN), (SRC_SPEC, DST_SPEC)]  # plan_moves lists them in
 MENTION = "see %s\n" % OLD
 FILES = {  # F42: the tracked files and their texts
     SRC_PLAN: MENTION, SRC_SPEC: "# spec a\n", "README.md": MENTION, "docs/guide/g.md": MENTION,
-    ".github/workflows/other.yml": MENTION, ".strict-delivery/state/decisions/D-1.yml": "id: D-1\n"}
+    ".github/workflows/other.yml": MENTION, HOLDER_RECORD: INIT_TRACKED[HOLDER_RECORD]}
 # change order of apply_moves: sorted by path, the moved plan at its new path
 CHANGES = [(".github/workflows/other.yml", MENTION.replace(OLD, NEW)), ("README.md", MENTION.replace(OLD, NEW)),
            ("docs/guide/g.md", MENTION.replace(OLD, NEW)), (DST_PLAN, MENTION.replace(OLD, NEW))]
@@ -56,7 +59,7 @@ SLOTS = [
     Slot("TP-dsp", "TP", "docs/strict-delivery/plans", True), Slot("TP-dspx", "TP", "docs/strict-delivery/plans/x", True),
     Slot("H-readme", "H", "README.md", False), Slot("H-guide", "H", "docs/guide/g.md", False),
     Slot("H-wf", "H", ".github/workflows/other.yml", False),
-    Slot("H-state", "H", ".strict-delivery/state/decisions/D-1.yml", False),
+    Slot("H-state", "H", HOLDER_RECORD, False),
     Slot("HP-guide", "HP", "docs/guide", True), Slot("HP-gh", "HP", ".github", True),
     Slot("HP-ghwf", "HP", ".github/workflows", True), Slot("HP-st", "HP", ".strict-delivery", True),
     Slot("HP-stst", "HP", ".strict-delivery/state", True), Slot("HP-dec", "HP", ".strict-delivery/state/decisions", True),
@@ -921,8 +924,9 @@ class PathMatrixTest(helpers.GitIsolatedTestCase):
                 return "a refused init wrote files"
             return None
         notes_shown = [] if moment == "C3" else want_notes  # init prints the notes of its first plan, never of the recompute
-        if res[1] != 0 or any(n not in text for n in notes_shown):
-            return "exit %r want 0 with notes %r; text %r" % (res[1], want_notes, text[:300])
+        want_exit = 1 if doctor_fails(slot.id, st, moment) else 0  # plan :4787: init apply exits 1 when any doctor line FAILs
+        if res[1] != want_exit or any(n not in text for n in notes_shown):
+            return "exit %r want %r with notes %r; text %r" % (res[1], want_exit, want_notes, text[:300])
         return None
 
     def test_pm_matrix_init_cells(self):  # V1..V8 through init (I entry), OQ-4 for I.C3

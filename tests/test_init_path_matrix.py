@@ -29,10 +29,17 @@ NEW_SPEC = "docs/strict-delivery/specs/a.md"
 NEW_PLAN = "docs/strict-delivery/plans/x/p.md"
 MOVES = [(OLD_PLAN, NEW_PLAN), (OLD_SPEC, NEW_SPEC)]  # ``plan_moves`` gives them in source order
 TEXT = "see %s\n" % OLD_SPEC
-TRACKED = {OLD_PLAN: "see docs/superpowers/specs/a.md\n", OLD_SPEC: "spec a\n", "README.md": TEXT,
+# FR-1 part B (class (ii), a fixture artefact): ``init apply`` now ends with doctor, whose registers check reads every file of
+# the decisions directory; the holder there was ``id: D-1`` (no schema), a record doctor FAILs. It is a valid decision record now.
+HOLDER_RECORD = ".strict-delivery/state/decisions/DEC-20261031-k3f9.yml"
+TRACKED ={OLD_PLAN: "see docs/superpowers/specs/a.md\n", OLD_SPEC: "spec a\n", "README.md": TEXT,
            "docs/guide/g.md": TEXT, ".github/workflows/other.yml": TEXT,
-           ".strict-delivery/state/decisions/D-1.yml": "id: D-1\n"}
-HOLDERS = ["README.md", "docs/guide/g.md", ".github/workflows/other.yml", ".strict-delivery/state/decisions/D-1.yml"]
+           HOLDER_RECORD: yamlsub.emit(
+               {"schema": "decision/2", "id": "DEC-20261031-k3f9", "status": "open", "class": "scope", "question": "q?",
+                "options": [{"label": "a", "cost": "c"}, {"label": "b", "cost": "c"}],
+                "asked_at": "0123456789abcdef0123456789abcdef01234567", "asked_by": "x", "topics": [],
+                "applies_to": [], "effect": "lasting", "checked_against": []})}
+HOLDERS = ["README.md", "docs/guide/g.md", ".github/workflows/other.yml", HOLDER_RECORD]
 STATES = ["S%d" % i for i in range(1, 10)]
 MOMENTS = ("C1", "C2", "C3")
 SENTINEL = "outside/sentinel"
@@ -56,7 +63,7 @@ SLOTS = [
     Slot("TP-dspx", "docs/strict-delivery/plans/x", "TP", False, False),
     Slot("H-readme", "README.md", "H", True, True), Slot("H-guide", "docs/guide/g.md", "H", True, True),
     Slot("H-wf", ".github/workflows/other.yml", "H", True, True),
-    Slot("H-state", ".strict-delivery/state/decisions/D-1.yml", "H", True, True),
+    Slot("H-state", HOLDER_RECORD, "H", True, True),
     Slot("HP-guide", "docs/guide", "HP", False, True), Slot("HP-gh", ".github", "HP", False, True),
     Slot("HP-ghwf", ".github/workflows", "HP", False, True), Slot("HP-st", ".strict-delivery", "HP", False, True),
     Slot("HP-stst", ".strict-delivery/state", "HP", False, True),
@@ -219,7 +226,7 @@ NAMED_CELLS = {
     ("HP-guide", "S5"): ["note: docs/guide/g.md: not a regular file; not read"],
     ("HP-gh", "S5"): ["note: .github/workflows/other.yml: not a regular file; not read"],
     ("HP-ghwf", "S5"): ["note: .github/workflows/other.yml: not a regular file; not read"],
-    ("H-state", "S5"): ["note: .strict-delivery/state/decisions/D-1.yml: not a regular file; not read"],
+    ("H-state", "S5"): ["note: %s: not a regular file; not read" % HOLDER_RECORD],
 }
 NAMED_PARENT_S2 = {  # the same parents, replaced by a regular file, at C1 only
     "SP-plansx": NAMED_CELLS[("SP-plansx", "S5")], "TP-ds": NAMED_CELLS[("TP-ds", "S5")],
@@ -228,6 +235,34 @@ NAMED_PARENT_S2 = {  # the same parents, replaced by a regular file, at C1 only
     "HP-guide": NAMED_CELLS[("HP-guide", "S5")], "HP-gh": NAMED_CELLS[("HP-gh", "S5")],
     "HP-ghwf": NAMED_CELLS[("HP-ghwf", "S5")],
 }
+
+
+# FR-1 part B (plan :4787: "init apply ends with doctor's lines and exits 1 when any doctor line FAILs"): the doctor part of a
+# run. Written by hand from what doctor reads: the 15 lines of a fresh apply, in order, and, per cell, the FAIL ids doctor
+# prints for the tree the cell leaves. A line starting "FAIL doctor." is no longer an init FAIL line.
+DOCTOR_IDS = ["doctor.python", "doctor.input", "doctor.context", "doctor.version", "doctor.extras",
+              "doctor.githooks.pre-commit", "doctor.githooks.pre-push", "doctor.claude-block", "doctor.gitignore-block",
+              "doctor.registers", "doctor.indexes", "doctor.generated-tracked", "doctor.subagents", "doctor.merge-mode",
+              "doctor.protection"]
+NOT_REAL = ("S3", "S4", "S5", "S6", "S7", "S8", "S9")  # a record slot that is a directory, a link, a pipe, a socket, a device
+NOT_DIR = ("S2", "S4", "S5", "S6", "S7", "S8")  # a directory slot that is a file, a link, a pipe, a socket, a device
+
+
+def doctor_fails(slot, state, moment):
+    """The ids of the ``FAIL doctor.`` lines of a cell, in doctor's order (``[]``: doctor passes or does not run)."""
+    if moment == "C1":
+        return []  # ``plan`` runs no doctor
+    if state == "N1":  # tracked names that are not UTF-8: refused before any write at C1 and C2, after the file writes at C3
+        return ["doctor.generated-tracked"] if moment == "C3" else []
+    if slot == "H-state" and state in NOT_REAL:  # the tracked decision record is no regular file: registers and indexes FAIL
+        return ["doctor.registers", "doctor.indexes", "doctor.generated-tracked"]
+    if slot in ("HP-gh", "HP-ghwf") and state in NOT_DIR:  # the CI workflow's parent is not a real directory
+        return ["doctor.extras"]
+    if moment == "C3" and slot in ("SP-docs", "TP-ds") and state in NOT_DIR + ("S9",):  # the swapped docs directory
+        return ["doctor.registers", "doctor.indexes", "doctor.generated-tracked"]
+    if moment == "C3" and slot in ("TP-dss", "TP-dsp") and state == "S5":  # a link below the architecture file's directory
+        return ["doctor.indexes", "doctor.generated-tracked"]
+    return []
 
 
 def class_of(cell):
@@ -461,7 +496,11 @@ class MatrixCase(helpers.GitIsolatedTestCase):
             bad.append("os.open reached the outside tree: %s" % res["opened"][:2])
         if [e for e in res["root0"] if e[0].startswith("zz-inside")] != [e for e in res["root1"] if e[0].startswith("zz-inside")]:
             bad.append("the inside copy of the children changed (read or written through a link)")
-        fails = [l for l in out.splitlines() if l.startswith("FAIL ")]
+        dlines = [l for l in out.splitlines() if l.startswith(("PASS doctor.", "FAIL doctor."))]
+        fails = [l for l in out.splitlines() if l.startswith("FAIL ") and l not in dlines]  # init's own FAIL lines
+        dids = [l.split(" ", 1)[1].split(":", 1)[0] for l in dlines]
+        dfail = [l.split(" ", 1)[1].split(":", 1)[0] for l in dlines if l.startswith("FAIL ")]
+        want_dfail = doctor_fails(slot.ident, state, moment)
         notes = [l for l in out.splitlines() if l.startswith("note: ") and l.endswith("not a regular file; not read")]
         oracle = Oracle(slot, state)
         written = res["root0"] != res["root1"] or res["index0"] != res["index1"]
@@ -471,6 +510,9 @@ class MatrixCase(helpers.GitIsolatedTestCase):
                 bad.append("want exit 1 and %r, got %r %r" % (want, res["code"], fails))
             if written:
                 bad.append("a name that is not UTF-8 changed the tree or the index")
+            # plan :4787: doctor's lines follow a failure after the file writes (C3) and only that one (the others write nothing)
+            if (dids, dfail) != (DOCTOR_IDS if moment == "C3" else [], want_dfail):
+                bad.append("doctor part: want %r %r, got %r %r" % (DOCTOR_IDS if moment == "C3" else [], want_dfail, dids, dfail))
             return bad
         if slot.ident in STATE_DIR_SLOTS and moment == "C3":
             # V9 says the conflicts of ``_dir_plan`` at C3; the code does not plan the directories again after its file
@@ -499,9 +541,15 @@ class MatrixCase(helpers.GitIsolatedTestCase):
                            "a refused migration moved or rewrote something after its file writes")
             if moment == "C3" and not [e for e in res["root1"] if e[0] == ".strict-delivery/config.yml" and stat.S_ISREG(e[1])]:
                 bad.append("the file writes did not stay (CD12)")
+            if moment == "C3" and (dids, dfail) != (DOCTOR_IDS, want_dfail):  # plan :4787: doctor's lines follow the failure
+                bad.append("doctor part: want %r %r, got %r %r" % (DOCTOR_IDS, want_dfail, dids, dfail))
             return bad
-        if res["code"] != 0 or fails:
-            bad.append("want exit 0 and no FAIL line, got %r %r" % (res["code"], fails))
+        # plan :4787 ("exits 1 when any doctor line FAILs"): init has no FAIL line of its own here; the exit is doctor's
+        if (res["code"], fails) != (1 if want_dfail else 0, []):
+            bad.append("want exit %d and no init FAIL line, got %r %r" % (1 if want_dfail else 0, res["code"], fails))
+            return bad
+        if (dids, dfail) != ([] if moment == "C1" else DOCTOR_IDS, want_dfail):
+            bad.append("doctor part: want %r %r, got %r %r" % ([] if moment == "C1" else DOCTOR_IDS, want_dfail, dids, dfail))
             return bad
         want_notes = expect_notes if moment != "C3" else []  # C3: the notes are those of the plan before the swap
         if sorted(notes) != sorted(want_notes):
@@ -606,7 +654,9 @@ class PathMatrixTest(MatrixCase):
             with self.subTest(cell=ident):
                 res = self.result(by_id[ident])
                 conflict = lines[0].startswith("FAIL ")
-                self.assertEqual(res["code"], 1 if conflict else 0, ident)
+                # plan :4787: a non-conflict cell exits 1 when doctor FAILs the tree it leaves (hand oracle ``doctor_fails``)
+                _i, slot_id, state, moment = ident.split(".")
+                self.assertEqual(res["code"], 1 if conflict or doctor_fails(slot_id, state, moment) else 0, ident)
                 if conflict:
                     self.assertEqual(res["out"], "".join(l + "\n" for l in lines), ident)
                 else:

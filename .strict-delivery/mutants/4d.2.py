@@ -809,7 +809,6 @@ M = {
     'd2-in-906-1': ('gates/tools/init.py', '            return 1', '            return 2'),
     'd2-in-920-2': ('gates/tools/init.py', '"init.write"', "'Xnit.write'"),
     'd2-in-928-2': ('gates/tools/init.py', '"init.status"', "'Xnit.status'"),
-    'd2-in-930-1': ('gates/tools/init.py', '    return 0 if ok else 1', '    return 1 if ok else 1'),
 }
 KILL = {
     'd2-dm-31-3': ('tests.test_docmove',),
@@ -1323,7 +1322,6 @@ KILL = {
     'd2-in-906-1': ('tests.test_init',),
     'd2-in-920-2': ('tests.test_init',),
     'd2-in-928-2': ('tests.test_init',),
-    'd2-in-930-1': ('tests.test_init',),
 }
 GUARD = (
     'd2-dm-41-1',
@@ -1901,3 +1899,4 @@ GUARD = (
 # dropped d2-in-904-2: :84.1 not a guard condition: one id kept (d2-in-904-1) at gates/tools/init.py:904 _run
 # dropped d2-in-920-4: :84.1 not a guard condition: one id kept (d2-in-920-2) at gates/tools/init.py:920 _run
 # dropped d2-in-930-2: :84.1 not a guard condition: one id kept (d2-in-930-1) at gates/tools/init.py:930 _run
+# dropped d2-in-930-1: :76 line gone: FR-1 part B replaced `return 0 if ok else 1` in init._run; 4d.3-fr1.py d3-ia-17 and d3-ia-22 mutate the new exit expression
