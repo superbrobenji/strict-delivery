@@ -16,6 +16,10 @@
 # Refresh (stream-common :76): 4d.2's d2-in-930-1 and d2-in-930-2 point at the line `return 0 if ok else 1` of `_run`, which this change
 # replaces by `return 0 if ok and res.ok() else 1`; d3-ia-17 and d3-ia-22 re-point them (the controller removes the two 4d.2 ids when it
 # merges the trimmed tables). d3-fr1-28..57 follow `_doctor_planned` (57 with its `reported` argument and the `quiet` list).
+# Final review round 2 (F-20261206-4nqs, -yjxq, -nx75): D1 no longer returns early, so d3-fr1-24 and -25 (the early return and its plan) are re-pointed
+# at the lines that replace it (D1's lines head `conflicts`; `_d1_only`); d3-ia-8..10 are re-pointed at `if not res.ok() and written:` and get operand
+# ids d3-fr1-58, -59; d3-fr1-61..63 are the three `if non_ascii:` of the handlers; d3-fr1-65 and -67 are the two changed conditions of the
+# review (init.py `if d not in planned_dirs:` and the `hooks_rel` conditional); d3-fr1-66 is dropped as an equivalent (below).
 M = {
     'd3-fr1-1': ('gates/tools/init.py', '            if key != store and inside(key, store):', '            if key != store and not inside(key, store):'),
     'd3-fr1-2': ('gates/tools/init.py', '        if f[key] == f["architecture"]:', '        if f[key] != f["architecture"]:'),
@@ -40,17 +44,17 @@ M = {
     'd3-fr1-21': ('gates/tools/init.py', '            if key == "context":\n                managed._check_path(value)', '            if key != "context":\n                managed._check_path(value)'),
     'd3-fr1-22': ('gates/tools/init.py', '                managed._check_path(value)  # raises ManagedError', '                pass  # raises ManagedError'),
     'd3-fr1-23': ('gates/tools/init.py', '        non_ascii = _ascii_paths(cfg["paths"])  # D1', '        non_ascii = _ascii_paths({})  # D1'),
-    'd3-fr1-24': ('gates/tools/init.py', '        if non_ascii:\n            return InitPlan(writes=[], conflicts=non_ascii,', '        if not non_ascii:\n            return InitPlan(writes=[], conflicts=non_ascii,'),
-    'd3-fr1-25': ('gates/tools/init.py', 'conflicts=non_ascii, settings=None', 'conflicts=[], settings=None'),
+    'd3-fr1-24': ('gates/tools/init.py', 'conflicts = non_ascii + config_c + dir_conflicts', 'conflicts = config_c + dir_conflicts'),
+    'd3-fr1-25': ('gates/tools/init.py', 'return InitPlan(writes=[], conflicts=lines, settings=None', 'return InitPlan(writes=[], conflicts=[], settings=None'),
     'd3-fr1-26': ('gates/tools/init.py', 'holds a character outside ASCII space to \'~\'; init compares configured paths "', 'Xolds a character outside ASCII space to \'~\'; init compares configured paths "'),
     'd3-fr1-27': ('gates/tools/init.py', '"under the ASCII case map only (Note H-1)" % (value, key))', '"under the ASCII case map only (Note H-1)" % (key, value))'),
     'd3-ia-1': ('gates/tools/init.py', '    if ns.json:  # IA12', '    if not ns.json:  # IA12'),
     'd3-ia-5': ('gates/tools/init.py', 'run_check("doctor", doctor.check, ', 'run_check("Xoctor", doctor.check, '),
     'd3-ia-6': ('gates/tools/init.py', '["--root", real])  # F-B4p-16', '["--rooX", real])  # F-B4p-16'),
     'd3-ia-7': ('gates/tools/init.py', '["--root", real])  # F-B4p-16', '["--root", root])  # F-B4p-16'),
-    'd3-ia-8': ('gates/tools/init.py', '        if not res.ok():\n            _out(DOCTOR_NOTE)', '        if res.ok():\n            _out(DOCTOR_NOTE)'),
-    'd3-ia-9': ('gates/tools/init.py', '        if not res.ok():\n            _out(DOCTOR_NOTE)', '        if False:\n            _out(DOCTOR_NOTE)'),
-    'd3-ia-10': ('gates/tools/init.py', '        if not res.ok():\n            _out(DOCTOR_NOTE)', '        if True:\n            _out(DOCTOR_NOTE)'),
+    'd3-ia-8': ('gates/tools/init.py', '        if not res.ok() and written:', '        if res.ok() and written:'),
+    'd3-ia-9': ('gates/tools/init.py', '        if not res.ok() and written:', '        if False:'),
+    'd3-ia-10': ('gates/tools/init.py', '        if not res.ok() and written:', '        if True:'),
     'd3-ia-11': ('gates/tools/init.py', 'DOCTOR_NOTE = "files were written; the failures below describe the tree as written\\n"', 'DOCTOR_NOTE = "Xiles were written; the failures below describe the tree as written\\n"'),
     'd3-ia-13': ('gates/tools/init.py', '        _out(doctor.format_lines(res))', '        _out("")'),
     'd3-ia-14': ('gates/tools/init.py', '    return 0 if ok and res.ok() else 1', '    return 0 if ok or res.ok() else 1'),
@@ -92,7 +96,17 @@ M = {
     'd3-fr1-55': ('gates/tools/init.py', '== f["claims"] and "claims" not in quiet:', '== f["claims"] and "claims" in quiet:'),
     'd3-fr1-56': ('gates/tools/init.py', '    quiet = [k for k, v in paths.items() if _is_reported(v, seen)]', '    quiet = []'),
     'd3-fr1-57': ('gates/tools/init.py', 'git_dirs, conflicts))', 'git_dirs, []))'),
+    'd3-fr1-58': ('gates/tools/init.py', '        if not res.ok() and written:', '        if not res.ok() or written:'),
+    'd3-fr1-59': ('gates/tools/init.py', 'if not res.ok() and written:', 'if not res.ok() and not written:'),
+    'd3-fr1-61': ('gates/tools/init.py', '    except InitError:\n        if non_ascii:', '    except InitError:\n        if not non_ascii:'),
+    'd3-fr1-62': ('gates/tools/init.py', '    except GateError as e:\n        if non_ascii:', '    except GateError as e:\n        if not non_ascii:'),
+    'd3-fr1-63': ('gates/tools/init.py', '    except schema.SchemaError as e:\n        if non_ascii:', '    except schema.SchemaError as e:\n        if not non_ascii:'),
+    'd3-fr1-65': ('gates/tools/init.py', '            if d not in planned_dirs:', '            if d in planned_dirs:'),
+    'd3-fr1-67': ('gates/tools/init.py', 'if extra.hook_names else ""', 'if not extra.hook_names else ""'),
 }
+# dropped d3-fr1-66: equivalent: `if True:` for d3-fr1-65's `if d not in planned_dirs:` lets a repeated planned directory into the list twice; _doctor_planned then
+# repeats the same line, and _build's `conflicts[:] = dict.fromkeys(conflicts)` (PO2) removes a repeated line, so no test can tell; the `in` variant is the one id of the condition
+# (F-20261206-nx75)
 KILL = {
     'd3-fr1-1': ('tests.test_init_key_pairs',),
     'd3-fr1-2': ('tests.test_init_key_pairs',),
@@ -118,7 +132,7 @@ KILL = {
     'd3-fr1-22': ('tests.test_init_key_pairs',),
     'd3-fr1-23': ('tests.test_init_key_pairs',),
     'd3-fr1-24': ('tests.test_init_key_pairs',),
-    'd3-fr1-25': ('tests.test_init_key_pairs',),
+    'd3-fr1-25': ('tests.test_init',),
     'd3-fr1-26': ('tests.test_init_key_pairs',),
     'd3-fr1-27': ('tests.test_init_key_pairs',),
     'd3-ia-1': ('tests.test_init',),
@@ -169,6 +183,13 @@ KILL = {
     'd3-fr1-55': ('tests.test_init_key_pairs',),
     'd3-fr1-56': ('tests.test_init_key_pairs',),
     'd3-fr1-57': ('tests.test_init_key_pairs',),
+    'd3-fr1-58': ('tests.test_init',),
+    'd3-fr1-59': ('tests.test_init',),
+    'd3-fr1-61': ('tests.test_init',),
+    'd3-fr1-62': ('tests.test_init',),
+    'd3-fr1-63': ('tests.test_init',),
+    'd3-fr1-65': ('tests.test_init_key_pairs',),
+    'd3-fr1-67': ('tests.test_init_key_pairs',),
 }
 GUARD = (
     'd3-fr1-1',
@@ -225,4 +246,9 @@ GUARD = (
     'd3-fr1-55',
     'd3-fr1-56',
     'd3-fr1-57',
+    'd3-fr1-58',
+    'd3-fr1-59',
+    'd3-fr1-61',
+    'd3-fr1-62',
+    'd3-fr1-63',
 )

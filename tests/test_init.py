@@ -14,7 +14,7 @@ import sys
 import unittest
 from unittest import mock
 
-from gates.lib import config, managed, plugin, templates, yamlsub
+from gates.lib import config, managed, plugin, schema, templates, yamlsub
 from gates.lib.result import GateError
 from gates.tools import doctor, githooks, init
 from tests import helpers
@@ -2389,6 +2389,12 @@ class TestReview1(More):
         self.assertTrue(out.startswith("no changes\n" + note + "?? "), out)
         self.assertEqual(out.count("note:"), 1)
         self.assertEqual(snapshot(self.root), before)
+        # F-20261206-yjxq (plan :4799 "The written files stay either way, and the report says so"): nothing was written
+        # by this run, so the report does not say "files were written"; doctor's lines and the exit are as before
+        lines = out.splitlines()
+        at = next(n for n, line in enumerate(lines) if line.startswith(("PASS doctor.", "FAIL doctor.")))
+        self.assertEqual(lines[:at], ["no changes", note.rstrip("\n")] + STATUS_FRESH)
+        self.assertNotIn(NOTE_WRITTEN, lines)
 
     def test_second_run_prints_exactly_no_changes(self):  # PO6, IN3: no note, nothing else
         self.assertEqual(self.cmd("apply")[0], 0)
@@ -3485,20 +3491,24 @@ B_TAIL = " under the ASCII case map; doctor refuses this layout (%s)"
 B_ROWS = ("architecture", "decisions", "findings", "claims", "index", "reviews")
 
 
-def planned_refusals(row, value, layout, ci):
-    """The doctor-cause (b) lines init must print for a cell (``[]``: none), as ``FAIL init.conflict`` text."""
-    v = value.translate(_MATRIX_DOWN)
+def planned_refusals(row, value, layout, ci, exact=False):
+    """The doctor-cause (b) lines init must print for a cell (``[]``: none), as ``FAIL init.conflict`` text. ``exact``
+    (F-20261206-m4ka) compares the configured path with each planned path as spelled, no case map: the cells on which
+    doctor FAILs on a case-sensitive file system, where an upper-case respelling is another path (``CLAUDE.md`` is the
+    one planned path whose own spelling holds an upper-case letter)."""
+    fold = (lambda s: s) if exact else (lambda s: s.translate(_MATRIX_DOWN))
+    v = fold(value)
     files = list(B_FILES) + ([MATRIX_CI] if ci else [])
     dirs = list(B_DIRS) + (list(B_CI_DIRS) if ci else [])
     out = []
-    if row == "index" and u1_refused(value, layout, ci):
+    if row == "index" and not exact and u1_refused(value, layout, ci):
         return out  # U-1's older line names the path already (one line per fault, F-20261125-iu7y)
     check = "doctor.registers" if row in ("claims", "index", "reviews") else "doctor.indexes"
     if row in ("architecture", "decisions", "findings", "index"):
         out += ["%s (paths.%s) and %s (planned directory): the same path%s" % (value, row, d, B_TAIL % check)
-                for d in dirs if v == d.translate(_MATRIX_DOWN)]
+                for d in dirs if v == fold(d)]
     for f in files:
-        low = f.translate(_MATRIX_DOWN)
+        low = fold(f)
         if row == "reviews" and v == low:
             out.append("%s (paths.reviews) and %s (planned file): the same path%s" % (value, f, B_TAIL % check))
         if row in ("architecture", "reviews") and v.startswith(low + "/"):
@@ -3856,6 +3866,132 @@ def prot_json(admins=True, pr=True):
 def unprot(merge_only=True):
     flag = repo_json() if merge_only else repo_json(True, True, True)
     return {G_REPO: (flag, "", 0), G_PROT: ("", G_NF, 1), G_PUT: ("{}", "", 0), G_PATCH: ("{}", "", 0)}
+
+
+class TestD1ListsEveryConflict(More):
+    """Final review FR-1, round 2, F-20261206-4nqs (plan :4094, spec §4: init "list[s] every conflict and write[s] nothing"):
+    D1's line for a non-ASCII ``paths.*`` value is listed together with every other conflict the build finds, first; the
+    refusal itself, the exit and the unchanged tree are D1's as before. One test per source of the class; each plants a
+    ``paths.specs`` value ``docs/spéc`` (D1) and that source's own conflict, and writes the expected lines by hand."""
+    D1 = ("FAIL init.conflict: docs/spéc (paths.specs): holds a character outside ASCII space to '~'; init compares "
+          "configured paths under the ASCII case map only (Note H-1)\n")
+
+    def listed_at(self, root, others, ci=False, **paths):
+        """``plan`` and ``apply`` on ``root`` (config of ``paths`` plus the D1 value) print D1's line, then exactly the
+        ``others``; exit 1; the tree and the main repository are unchanged; no ``docs`` directory appears."""
+        rec = {"schema": "config/2", "framework_version": "0.0.0", "profile": "standard",
+               "commands": answers()["commands"], "paths": dict(paths, specs="docs/spéc")}
+        helpers.write_record(root, ".strict-delivery/config.yml", rec)
+        before = (snapshot(root), snapshot(self.root))
+        for sub in ("plan", "apply"):
+            code, out, _ = helpers.within(lambda: self.cmd(sub, root=root, ci=ci))
+            self.assertEqual((code, out), (1, self.D1 + "".join("FAIL init.conflict: %s\n" % o for o in others)), sub)
+            self.assertEqual((snapshot(root), snapshot(self.root)), before, sub)
+        self.assertFalse(os.path.lexists(os.path.join(root, "docs")))
+
+    def listed(self, others, ci=False, **paths):
+        self.listed_at(self.root, others, ci=ci, **paths)
+
+    def test_d1_alone_is_unchanged(self):  # the D1 control: no other conflict, D1's line alone
+        self.listed([])
+
+    def test_d1_with_state_dir_conflict(self):  # _dir_plan: a state directory's parent is a file
+        self.write("rec_d", "f")
+        self.listed(["rec_d: exists and is not a directory"], decisions="rec_d/leaf")
+
+    def test_d1_with_state_overlap(self):  # _state_overlap: a state directory equal to a planned file
+        self.listed([".gitignore: two writes name the same path"], playbooks=".gitignore")
+
+    def test_d1_with_no_overwrite_conflict(self):  # managed.plan: a present file that is not framework-managed
+        self.write(".github/workflows/strict-delivery.yml", "name: mine\n")
+        self.listed([".github/workflows/strict-delivery.yml: exists and is not framework-managed"], ci=True)
+
+    def test_d1_with_settings_conflict(self):  # _settings_change
+        self.write(".claude/settings.json", "{")
+        self.listed([".claude/settings.json: is not valid JSON"])
+
+    def test_d1_with_foreign_hook(self):  # _plan_hooks: the reviewer's reproducer
+        self.write(".git/hooks/pre-commit", "#!/bin/sh\necho mine\n")
+        self.listed(["githooks.pre-commit: foreign"])
+
+    def test_d1_with_hooks_path(self):  # _plan_hooks: core.hooksPath is set
+        git(self.root, "config", "core.hooksPath", "elsewhere")
+        self.listed(["core.hooksPath is set (elsewhere); unset it to install the hooks"])
+
+    def test_d1_with_blocked_hooks_dir(self):  # _plan_hooks: the hooks directory is a file
+        r = self.repo("blocked", commit=False, flags=("--template=",))
+        touch(os.path.join(r, ".git", "hooks"))
+        self.listed_at(r, ["%s: exists and is not a directory" % os.path.join(r, ".git", "hooks")])
+
+    def test_d1_with_context_overlap(self):  # _context_overlap: the context file equal to a planned file
+        self.listed(["CLAUDE.md: two writes name the same path"], context="CLAUDE.md")
+
+    def test_d1_with_index_overlap(self):  # _context_overlap, U-1: the index key equal to a planned file
+        self.listed([".gitignore: two writes name the same path"], index=".gitignore")
+
+    def test_d1_with_hook_overlap(self):  # _hook_overlap: the context file equal to an installed hook
+        self.listed([".git/hooks/pre-commit: two writes name the same path"], context=".git/hooks/pre-commit")
+
+    def test_d1_with_doctor_layout(self):  # _doctor_layout: a store with another state directory inside it
+        self.listed(["rec/x (decisions) and rec/x/y (claims): one lies inside the other under the ASCII case map; "
+                     "doctor refuses this layout (doctor.indexes)"], decisions="rec/x", claims="rec/x/y")
+
+    def test_d1_with_doctor_planned(self):  # _doctor_planned: reviews equal to a planned file
+        self.listed(["CLAUDE.md (paths.reviews) and CLAUDE.md (planned file): the same path under the ASCII case map; "
+                     "doctor refuses this layout (doctor.registers)"], reviews="CLAUDE.md")
+
+    def test_d1_lines_then_the_other_sources_in_build_order(self):  # two D1 lines, a hook line, a cause (b) line
+        self.write(".git/hooks/pre-commit", "#!/bin/sh\necho mine\n")
+        self.init_config(paths={"specs": "docs/spéc", "plans": "docs/plàns", "reviews": "CLAUDE.md"})
+        before = snapshot(self.root)
+        want = ("FAIL init.conflict: docs/spéc (paths.specs): holds a character outside ASCII space to '~'; init compares "
+                "configured paths under the ASCII case map only (Note H-1)\n"
+                "FAIL init.conflict: docs/plàns (paths.plans): holds a character outside ASCII space to '~'; init compares "
+                "configured paths under the ASCII case map only (Note H-1)\n"
+                "FAIL init.conflict: githooks.pre-commit: foreign\n"
+                "FAIL init.conflict: CLAUDE.md (paths.reviews) and CLAUDE.md (planned file): the same path under the ASCII "
+                "case map; doctor refuses this layout (doctor.registers)\n")
+        for sub in ("plan", "apply"):
+            self.assertEqual(self.cmd(sub)[:2], (1, want), sub)
+            self.assertEqual(snapshot(self.root), before, sub)
+
+    def test_d1_with_an_error_of_a_later_source_keeps_its_lines(self):  # a later source that raises: D1's lines alone
+        # decisions and findings on one non-ASCII value: D1 lists both; the later "two ignore lines are equal" input
+        # error (decision U-3 (a)) does not replace them
+        self.init_config(paths={"decisions": "rec/é", "findings": "rec/é"})
+        before = snapshot(self.root)
+        want = "".join("FAIL init.conflict: rec/é (paths.%s): holds a character outside ASCII space to '~'; init compares "
+                       "configured paths under the ASCII case map only (Note H-1)\n" % k for k in ("decisions", "findings"))
+        for sub in ("plan", "apply"):
+            self.assertEqual(self.cmd(sub)[:2], (1, want), sub)
+            self.assertEqual(snapshot(self.root), before, sub)
+
+    def test_d1_with_a_raising_later_source_keeps_its_lines(self):  # GateError and SchemaError of a later source
+        # No source raises on a non-ASCII value today; one that did must not replace D1's line (fail closed, never accept).
+        # Control: the same raise on an ASCII layout is the ``init.input`` refusal it always was.
+        for exc in (GateError("boom"), schema.SchemaError("boom")):
+            with mock.patch.object(init, "_doctor_layout", side_effect=exc):
+                self.init_config(paths={"specs": "docs/spec"})
+                self.assertEqual(self.cmd("plan")[:2], (1, "FAIL init.input: boom\n"), type(exc).__name__)
+                self.init_config(paths={"specs": "docs/spéc"})
+                before = snapshot(self.root)
+                for sub in ("plan", "apply"):
+                    self.assertEqual(self.cmd(sub)[:2], (1, self.D1), (type(exc).__name__, sub))
+                    self.assertEqual(snapshot(self.root), before, (type(exc).__name__, sub))
+
+    def test_d1_with_move_conflict_is_unreachable(self):  # moves are planned on an uninitialised repository only (Q13)
+        # An uninitialised repository has the ASCII default paths, so no D1 line can meet a move or rewrite conflict;
+        # on an initialised one (a configured non-ASCII value) the target conflict is not reported (no migration).
+        self.write(SPEC_OLD, "spec a\n")
+        self.write(SPEC_NEW, "exists\n")
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-q", "-m", "docs")
+        self.assertEqual(self.cmd("plan", migrate=True)[:2], (1, "FAIL init.conflict: %s: exists\n" % SPEC_NEW))
+        self.init_config(paths={"specs": "docs/spéc"})
+        before = snapshot(self.root)
+        for sub in ("plan", "apply"):
+            self.assertEqual(self.cmd(sub, migrate=True)[:2], (1, self.D1), sub)
+            self.assertEqual(snapshot(self.root), before, sub)
 
 
 class Mig(More):
@@ -4833,7 +4969,23 @@ class Mig(More):
         code, out, _ = self.mc("apply")
         before, tail = self.doc_split(out)
         self.assertEqual((code, before[0]), (1, "no changes"), out)
-        self.assertEqual((before[-1], tail[-1]), (NOTE_WRITTEN, "FAIL doctor.protection: pull request not required"))
+        # F-20261206-yjxq: this second apply wrote nothing, so no "files were written" note; doctor's lines are unchanged
+        self.assertEqual(before, ["no changes"] + STATUS_FRESH)
+        self.assertEqual(tail, DOCTOR_FRESH[:-1] + ["FAIL doctor.protection: pull request not required"])
+
+    def test_init_apply_host_calls_only_member(self):  # F-20261206-yjxq: the member "an apply whose only actions are host calls"
+        # Host calls are planned on an uninitialised repository only (Q13), and an uninitialised one always writes
+        # config.yml, so no apply has host calls and no write. The nearest write-free shape: protect_base answered on an
+        # initialised tree plans no call (a note), the unprotected base FAILs doctor, and no note says files were written.
+        self.assertEqual(self.mc("apply")[0], 0)
+        self.github_unprotected()
+        code, out, _ = self.mc("apply", protect=True)
+        before, tail = self.doc_split(out)
+        self.assertEqual(code, 1, out)
+        self.assertEqual(before, ["no changes", "note: initialised repository: document migration and branch protection "
+                                  "are not offered"] + STATUS_FRESH)
+        self.assertEqual(tail, DOCTOR_FRESH[:-1] + ["FAIL doctor.protection: pull request not required"])
+        self.assertEqual(self.ghlog(), [G_REPO, G_PROT])  # doctor's two reads; no PUT, no PATCH
 
     def test_init_apply_exit_1_when_init_failed_and_doctor_passes(self):  # IA4: the exit is not doctor's alone
         self.docs()

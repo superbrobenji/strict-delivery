@@ -316,12 +316,30 @@ class TestKeyPairMatrix(ti.More):
                     self.assertEqual(fails, [], (key, value, fails))
                     self.assertEqual(ti.planned_lines(plan[1] + apply[1]), [])
 
-    def test_planned_cells_are_doctor_fails(self):  # the contradiction: with the refusal off, doctor FAILs the named check
-        fs_folds = self.case_insensitive()
+    def planned_verdict(self, run, fs_folds):
+        """``(plan exit, apply exit, doctor checks that FAIL)`` for a run of ``planned_runs`` with the refusal off, by hand
+        from the hand oracle (F-20261206-m4ka): on a folding file system the case-mapped oracle; on a case-sensitive one
+        the oracle on the paths as spelled (an upper-case respelling is another path there, ``CLAUDE.md`` itself is not)."""
+        row, value, layout, ci, _cells, _want = run
+        want = ti.planned_refusals(row, value, layout, ci, exact=not fs_folds)
+        return (0, 1 if want else 0, {ln.rsplit("(", 1)[1].rstrip(")") for ln in want})
+
+    def planned_doctor_runs(self, fs_folds):
+        """The contradiction for the file system kind ``fs_folds``: each run with the refusal off is checked against
+        ``planned_verdict``. The real file system decides what doctor sees, so a run whose verdict differs between the two
+        kinds is run only when ``fs_folds`` is the real kind. Returns ``(runs run, runs the oracle alone decides)``; the
+        config directory's 8 runs (refused by the state-directory checks either way) are in neither."""
+        real = self.case_insensitive()
         fw, lay, ans = self.fw, self.lay, self.ans
-        n = 0
-        for i, (row, value, layout, ci, cells, want) in enumerate(self.planned_runs()):
-            with self.subTest(row=row, value=value, layout=layout, ci=ci), tempfile.TemporaryDirectory(dir=self.tmp) as d:
+        ran = oracle_only = 0
+        for run in self.planned_runs():
+            row, value, layout, ci, _cells, _want = run
+            expected = self.planned_verdict(run, fs_folds)
+            if value.lower() != ".strict-delivery" and expected != self.planned_verdict(run, real):
+                oracle_only += 1  # this file system cannot show the other kind's verdict
+                continue
+            with self.subTest(row=row, value=value, layout=layout, ci=ci, fs_folds=fs_folds), \
+                    tempfile.TemporaryDirectory(dir=self.tmp) as d:
                 root = os.path.join(d, "r")
                 shutil.copytree(lay[layout], root, symlinks=True)
                 helpers.write_record(root, ".strict-delivery/config.yml", {
@@ -335,14 +353,39 @@ class TestKeyPairMatrix(ti.More):
                     continue
                 with mock.patch.object(plugin, "framework_dir", return_value=fw):
                     fails = [ln.id for ln in doctor.check(["--root", root]).lines if ln.status == "FAIL"]
-                checks = {ln.rsplit("(", 1)[1].rstrip(")") for ln in want}
-                if value == value.translate(ti._MATRIX_DOWN) or fs_folds:  # an upper-case spelling is another path elsewhere
-                    self.assertEqual((plan[0], apply[0]), (0, 1), (plan, apply))  # plan :4787: doctor FAILs, exit 1
-                    self.assertTrue(checks <= set(fails), (checks, fails))
-                else:
+                if expected[1] == 1:  # plan :4787: doctor FAILs, exit 1; the named checks FAIL
+                    self.assertEqual((plan[0], apply[0]), (0, 1), (plan, apply))
+                    self.assertTrue(expected[2] <= set(fails), (expected, fails))
+                else:  # an upper-case respelling on a case-sensitive file system: another path, doctor passes
                     self.assertEqual((plan[0], apply[0], fails), (0, 0, []), (plan, apply, fails))
-                n += 1
-        self.assertEqual(n, 132)
+                ran += 1
+        return ran, oracle_only
+
+    def test_planned_cells_are_doctor_fails(self):  # the contradiction: with the refusal off, doctor FAILs the named check
+        # the real file system's kind: on APFS (folds) every one of the 132 runs; on ubuntu (case-sensitive) the same 132
+        self.assertEqual(self.planned_doctor_runs(self.case_insensitive()), (132, 0))
+
+    def test_planned_cells_case_sensitive_verdicts(self):
+        """F-20261206-m4ka, CI job 145885245944 (ubuntu-24.04): "exact spelling" is decided by the planned path's own
+        spelling, not by lower case. ``fs_folds`` False forced on any file system: of the 132 runs, 66 (the planned paths as
+        spelled) FAIL doctor and 66 (their upper-case respellings) do not; ``CLAUDE.md`` is the one planned path with an
+        upper-case letter, so its three cells are in the FAIL half although their value is not lower case. The three cells'
+        verdicts are written by hand from the ubuntu log (architecture: doctor.indexes, reviews: doctor.registers)."""
+        runs = [r for r in self.planned_runs() if r[1].lower() != ".strict-delivery"]
+        fails = [r for r in runs if self.planned_verdict(r, False)[1] == 1]
+        self.assertEqual((len(runs), len(fails)), (132, 66))
+        self.assertEqual(sorted({(r[0], r[1]) for r in fails if r[1] != r[1].lower()}),
+                         [("architecture", "CLAUDE.md/x"), ("reviews", "CLAUDE.md"), ("reviews", "CLAUDE.md/x")])
+        by_cell = {(r[0], r[1]): self.planned_verdict(r, False) for r in runs if r[1].startswith("CLAUDE.")}
+        self.assertEqual(by_cell, {("architecture", "CLAUDE.md/x"): (0, 1, {"doctor.indexes"}),
+                                   ("reviews", "CLAUDE.md"): (0, 1, {"doctor.registers"}),
+                                   ("reviews", "CLAUDE.md/x"): (0, 1, {"doctor.registers"}),
+                                   ("architecture", "CLAUDE.MD/X"): (0, 0, set()),
+                                   ("reviews", "CLAUDE.MD"): (0, 0, set()),
+                                   ("reviews", "CLAUDE.MD/X"): (0, 0, set())})
+        ran, oracle_only = self.planned_doctor_runs(False)  # the runs this file system can show are run through doctor
+        self.assertEqual(ran + oracle_only, 132)
+        self.assertEqual(ran, 132 if not self.case_insensitive() else 66)
 
     def test_git_dir_is_planned_without_hooks(self):  # git_hooks false: no hook file is planned, .git and .git/hooks are kept
         fw, lay, ans = self.fw, self.lay, self.ans

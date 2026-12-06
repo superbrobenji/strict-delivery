@@ -585,7 +585,10 @@ M = {
     'dm-403-3': ('gates/lib/docmove.py', '                    raise GateError("%s: cannot write (%s)%s" % (dst, e.strerror, _moved(done))) from None', '                    raise GateError("%s: cannot write (%s)%s" % (dst, e.strerror, _moved(done))) from object()'),
     'fa2-h-3': ('gates/lib/docmove.py', '        _require_source(top, src, _moved(done))  # OQ-2 (b): and right before git mv\n', '        pass\n'),
     'fa2-h-4': ('gates/lib/docmove.py', '        _target_free(top, dst, done)  # DP-1: and right before git mv\n', '        pass\n'),
+    'd2-dm-449-10': ('gates/lib/docmove.py', '        p = gitinfo._run(top, "mv", ["mv", "--", src, dst], ok=None, literal=True)', '        p = gitinfo._run(top, "mv", ["mv", "--", src, dst], ok=None, literal=False)'),
+    'd2-dm-449-6': ('gates/lib/docmove.py', '        p = gitinfo._run(top, "mv", ["mv", "--", src, dst], ok=None, literal=True)', '        p = gitinfo._run(top, "mv", ["mv", \'X-\', src, dst], ok=None, literal=True)'),
     'd2-dm-449-7': ('gates/lib/docmove.py', ', ok=None', ''),
+    'd2-dm-449-9': ('gates/lib/docmove.py', '        p = gitinfo._run(top, "mv", ["mv", "--", src, dst], ok=None, literal=True)', '        p = gitinfo._run(top, "mv", ["mv", "--", src, dst], ok=None)'),
     'd2-dm-450-1': ('gates/lib/docmove.py', '        if p.returncode != 0:', '        if p.returncode == 0:'),
     'fa2-451-1': ('gates/lib/docmove.py', '"git mv failed (exit %d): %s -> %s%s"', "''"),
     'd2-dm-455-2': ('gates/lib/docmove.py', '"; written before it: "', "'X written before it: '"),
@@ -1098,7 +1101,10 @@ KILL = {
     'dm-403-3': ('tests.test_docmove',),
     'fa2-h-3': ('tests.test_docmove',),
     'fa2-h-4': ('tests.test_docmove',),
+    'd2-dm-449-10': ('tests.test_docmove',),
+    'd2-dm-449-6': ('tests.test_docmove',),
     'd2-dm-449-7': ('tests.test_docmove',),
+    'd2-dm-449-9': ('tests.test_docmove',),
     'd2-dm-450-1': ('tests.test_docmove',),
     'fa2-451-1': ('tests.test_docmove',),
     'd2-dm-455-2': ('tests.test_docmove',),
@@ -1466,7 +1472,10 @@ GUARD = (
     'fa2-h-2',
     'fa2-h-3',
     'fa2-h-4',
+    'd2-dm-449-10',
+    'd2-dm-449-6',
     'd2-dm-449-7',
+    'd2-dm-449-9',
     'd2-ho-43-1',
     'd2-ho-43-11',
     'd2-ho-43-2',
@@ -1781,12 +1790,9 @@ GUARD = (
 # dropped d2-dm-440-3: :84.1 not a guard condition: one id kept (d2-dm-440-4) at gates/lib/docmove.py:440 apply_moves
 # dropped d2-dm-442-2: :84.1 not a guard condition: one id kept (d2-dm-442-1) at gates/lib/docmove.py:442 apply_moves
 # dropped dm-403-2: :83 dup-message: same message as dm-403-1 in apply_moves: '%s: cannot write (%s)%s' (gates/lib/docmove.py:446)
-# dropped d2-dm-449-10: :84.4 operand enumerated by tests.test_docmove_path_matrix: the moments between check and use (re-checks before git mv); one id per condition kept (d2-dm-449-7) at gates/lib/docmove.py:449 apply_moves
 # dropped d2-dm-449-2: :84.4 operand enumerated by tests.test_docmove_path_matrix: the moments between check and use (re-checks before git mv); one id per condition kept (d2-dm-449-7) at gates/lib/docmove.py:449 apply_moves
 # dropped d2-dm-449-4: :84.4 operand enumerated by tests.test_docmove_path_matrix: the moments between check and use (re-checks before git mv); one id per condition kept (d2-dm-449-7) at gates/lib/docmove.py:449 apply_moves
-# dropped d2-dm-449-6: :84.4 operand enumerated by tests.test_docmove_path_matrix: the moments between check and use (re-checks before git mv); one id per condition kept (d2-dm-449-7) at gates/lib/docmove.py:449 apply_moves
 # dropped d2-dm-449-8: :84.4 operand enumerated by tests.test_docmove_path_matrix: the moments between check and use (re-checks before git mv); one id per condition kept (d2-dm-449-7) at gates/lib/docmove.py:449 apply_moves
-# dropped d2-dm-449-9: :84.4 operand enumerated by tests.test_docmove_path_matrix: the moments between check and use (re-checks before git mv); one id per condition kept (d2-dm-449-7) at gates/lib/docmove.py:449 apply_moves
 # dropped d2-dm-450-2: :84.1 not a guard condition: one id kept (d2-dm-450-1) at gates/lib/docmove.py:450 apply_moves
 # dropped fa2-451-2: :83 dup-message: same message as fa2-451-1 in apply_moves: 'git mv failed (exit %d): %s -> %s%s' (gates/lib/docmove.py:451)
 # dropped d2-dm-455-5: :84.1 not a guard condition: one id kept (d2-dm-455-3) at gates/lib/docmove.py:455 apply_moves

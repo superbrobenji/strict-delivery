@@ -663,6 +663,11 @@ def _plan_hooks(root: str, answers: dict, conflicts: list, notes: list, extra: _
         notes.append("hooks go to %s, shared by every worktree of this repository" % hooks)
 
 
+def _d1_only(lines: list) -> InitPlan:
+    """The plan of D1's lines alone, for a later source that refused (raised) on a layout D1 already refuses."""
+    return InitPlan(writes=[], conflicts=lines, settings=None, moves=[], host_calls=[], notes=[])
+
+
 def _build(root: str, answers: dict) -> tuple:
     """``(InitPlan, _Extra)``; ``root`` is a checked real top level."""
     cfg, initialised = _load_config(root)
@@ -672,6 +677,7 @@ def _build(root: str, answers: dict) -> tuple:
         reason = ("migrate: no superpowers documents are tracked" if "migrate" in answers
                   else "migrate: required key is missing (superpowers documents are tracked)")
         raise InitError("init.answers", reason)
+    non_ascii: list = []
     try:
         version = plugin.version(plugin.framework_dir())
         writes: list = []
@@ -679,10 +685,8 @@ def _build(root: str, answers: dict) -> tuple:
         conflicts: list = []
         extra = _Extra()
         extra.cfg = cfg
-        non_ascii = _ascii_paths(cfg["paths"])  # D1: before every overlap compare; nothing is planned for such a layout
-        if non_ascii:
-            return InitPlan(writes=[], conflicts=non_ascii, settings=None, moves=[], host_calls=[], notes=[]), extra
-        extra.migrate =answers.get("migrate") is True and not initialised  # Q13: no migration on an initialised repository
+        non_ascii = _ascii_paths(cfg["paths"])  # D1: its lines head the list; every other source still runs (plan :4094)
+        extra.migrate = answers.get("migrate") is True and not initialised  # Q13: no migration on an initialised repository
         if not initialised:
             text = _config_text(answers, version)
             writes.append(managed.Write(config.CONFIG_PATH, text, "file"))
@@ -729,7 +733,7 @@ def _build(root: str, answers: dict) -> tuple:
         actions, m_conflicts = managed.plan(root, writes, version)
         # write order: config, directories, blocks, CI, settings, hooks (PL3)
         config_c = [c for c in m_conflicts if c.startswith(config.CONFIG_PATH + ": ")]
-        conflicts = config_c + dir_conflicts + [c for c in m_conflicts if c not in config_c] + set_conflicts
+        conflicts = non_ascii + config_c + dir_conflicts + [c for c in m_conflicts if c not in config_c] + set_conflicts
         conflicts = list(dict.fromkeys(conflicts))  # PO2: one line per conflict, first place kept
         if answers["git_hooks"]:
             _plan_hooks(root, answers, conflicts, notes, extra)
@@ -776,10 +780,16 @@ def _build(root: str, answers: dict) -> tuple:
         elif answers["protect_base"] and not conflicts:
             host_calls, host_error = _host_plan(root, answers["base_branch"], notes)
     except InitError:
+        if non_ascii:  # a later source refused (its own error, not a conflict line): D1's lines stay, nothing is accepted
+            return _d1_only(non_ascii), extra
         raise
     except GateError as e:
+        if non_ascii:
+            return _d1_only(non_ascii), extra
         raise _input(e) from None
     except schema.SchemaError as e:
+        if non_ascii:
+            return _d1_only(non_ascii), extra
         raise _input(e) from None
     order = {w.path: i for i, w in enumerate(writes)}
     if conflicts:
@@ -1051,7 +1061,7 @@ def _run(sub: str, ns) -> int:
         for ln in res.lines:
             _out(json.dumps({"id": safe_text(ln.id), "status": ln.status, "reason": safe_text(ln.reason)}) + "\n")
     else:
-        if not res.ok():
+        if not res.ok() and written:  # plan :4799: the note reports files this run wrote; none written, none reported
             _out(DOCTOR_NOTE)
         _out(doctor.format_lines(res))  # one printing function, as ``doctor.main`` (CD23, Q1)
     return 0 if ok and res.ok() else 1
