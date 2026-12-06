@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261206-uv6i
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c23-fix2-review.md N1
+severity: MEDIUM
+class: "tests/test_ci_shards.py:348 ModuleSetTest.test_real_tree_split_is_the_hand_computed_greedy_split (fails: test_init and test_init_key_pairs grew, not in ci_shards.WEIGHTS); tests/test_ci_changes.py:538-555 and tests/test_ci_shards.py:149,170,251 hold"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: f8fa020ff97117f697f833ef0b5f2ade2379f72c
+    by: stream-config-23
+review_round: 3
+caused_by_change: true
+dimension: size-weighted pins of the real tests directory
