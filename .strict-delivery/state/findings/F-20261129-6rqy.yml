@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261129-6rqy
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c21-review-1.md R21-1
+severity: LOW
+class: "matrix W cells of library-read slots with no hand-written line (tests/test_doctor_path_matrix.py expected_w, WALKED): F7, F9, F10 at S1, S3, S4, S6, S7, S8, S9 and P5, P6, P7, P8, P9 at S1, S2, S4, S6, S7, S8, S9 (56 cells; the reads are by path, class of F-20261128-76jn); registered for task 4d.4 under LOW_PLATEAU"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 086abb513ea27908d9a3719490c1386410e66afe
+    by: stream-config-21
+review_round: 6
+caused_by_change: true
+dimension: matrix W oracle (Amendment P)

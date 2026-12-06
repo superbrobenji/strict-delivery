@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261129-pwzd
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c21-review-1.md R21-2
+severity: LOW
+class: "matrix tolerances with no pin that the tolerated behaviour still occurs: HANGS F11.S7.W, F6.S7.W, F8.S7.W, F10.S7.W (a fixed hang leaves a stale entry); registered for task 4d.4 under LOW_PLATEAU"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 086abb513ea27908d9a3719490c1386410e66afe
+    by: stream-config-21
+review_round: 6
+caused_by_change: true
+dimension: matrix tolerance pin

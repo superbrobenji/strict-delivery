@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261129-angu
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c21-final-review.md FR-6
+severity: LOW
+class: "labels whose reason does not meet the label definition: test_init.py::TestPlanApplyRows.test_apply_status_call_form N-env, test_init.py::TestPlanApplyRows.test_apply_after_partial_run_completes N-own-mtime"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 20b8c08750707090100d0024e510d3ccf1c2c09c
+    by: stream-config-22
+review_round: 1
+caused_by_change: true
+dimension: MemberOracleTest label definitions

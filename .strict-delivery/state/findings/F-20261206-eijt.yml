@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261206-eijt
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c23-final-review.md F6
+severity: LOW
+class: init.py:685 extra.migrate =answers
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 3bf1a6d4f1b94522557b16e8ecab7d0ab253ca13
+    by: stream-config-23
+review_round: 2
+caused_by_change: true
+dimension: unrelated whitespace edit
