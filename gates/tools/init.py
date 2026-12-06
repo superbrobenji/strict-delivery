@@ -2,9 +2,11 @@
 
 ``questions`` prints what the owner is asked; ``plan`` shows every write as a diff and writes nothing; ``apply`` re-plans
 and writes config, directories, blocks, CI, settings, hooks, in that order. Any conflict writes nothing. Nothing here
-runs ``git add``, ``git commit`` or ``git push``. Standard library only; Python 3.9 or newer.
+runs ``git add``, ``git commit`` or ``git push``. After its writes, moves and host calls ``apply`` prints the git status
+and then doctor's lines (F-B4p-16). Standard library only; Python 3.9 or newer.
 
-Exit codes: 0 success, 1 a conflict or a refusal (``FAIL <id>: <reason>`` on stdout), 2 a usage error (stderr).
+Exit codes: 0 success, 1 a conflict or a refusal (``FAIL <id>: <reason>`` on stdout) or, for ``apply``, a ``FAIL`` line of
+doctor's, 2 a usage error (stderr).
 """
 from __future__ import annotations
 
@@ -21,11 +23,12 @@ from typing import Optional
 
 from gates.lib import (config, detect, dispatch, docmove, gitinfo, host, managed, migrations, plugin, print_table,
                        profiles, schema, templates, yamlsub)
-from gates.lib.result import GateError, GitNotFound, _GateParser, safe_text
-from gates.tools import githooks
+from gates.lib.result import GateError, GitNotFound, _GateParser, run_check, safe_text
+from gates.tools import doctor, githooks
 
 PRODUCES = ("claude-block", "gitignore-block")
 USAGE = "usage: python3 -m gates init <questions|plan|apply> --root R [--answers F] [--json]\n"
+DOCTOR_NOTE = "files were written; the failures below describe the tree as written\n"  # CD23, plan :4787
 SETTINGS = ".claude/settings.json"
 CI_PATH = ".github/workflows/strict-delivery.yml"
 CONTEXT_TEMPLATE = "context.yml"  # templates/context.yml (Amendment C, plan :5102, owner answer Q-RC13-1)
@@ -575,6 +578,50 @@ def _doctor_layout(paths: dict) -> list:
     return out
 
 
+def _doctor_planned(paths: dict, files: list, dirs: list, reported: list) -> list:
+    """Q-CFG21-1 (a) (the same owner answer; F-20261129-4uxf, cause (b): a configured path against init's own planned
+    paths): one conflict line for each configured path whose written tree ``doctor`` FAILs because of a file or a
+    directory init plans. ``files`` are the planned files, ``dirs`` the directories git keeps there (``.git``,
+    ``.git/hooks``); a planned directory is one of ``dirs`` or a proper ancestor of a planned file. The rules were
+    classified from the 2380-cell key-against-planned-path matrix of ``tests/test_init.py`` (every accepted cell that
+    ``doctor`` FAILs; the hand oracle there is ``planned_refusals``): ``architecture`` (read as a file) equal to a planned
+    directory or below a planned file (``doctor.indexes``); ``decisions`` and ``findings`` (stores that read every entry)
+    equal to a planned directory (``doctor.indexes``); ``index`` (read as a file) equal to a planned directory,
+    ``reviews`` equal to a planned file or below one, and ``claims`` holding a planned ``.yml`` file directly
+    (``doctor.registers``). Compared under the ASCII map (Note H-1), the configured spelling shown, the outer path first.
+    One line per fault (F-20261125-iu7y): a configured path that an earlier conflict line (``reported``) already names, or
+    lies below, gets no line here (``index`` equal to ``.claude`` is ``_context_overlap``'s line already)."""
+    f = {k: _fold(v) for k, v in paths.items()}
+    seen = _reported_names(reported)
+    quiet = [k for k, v in paths.items() if _is_reported(v, seen)]
+    planned_dirs = []
+    for p in dirs + files:
+        parts = p.split("/")
+        for i in range(1, len(parts) + (1 if p in dirs else 0)):
+            d = "/".join(parts[:i])
+            if d not in planned_dirs:
+                planned_dirs.append(d)
+    out = []
+
+    def line(outer: str, outer_what: str, inner: str, inner_what: str, relation: str, check: str) -> None:
+        out.append("%s (%s) and %s (%s): %s under the ASCII case map; doctor refuses this layout (%s)"
+                   % (outer, outer_what, inner, inner_what, relation, check))
+    for key, check in (("architecture", "doctor.indexes"), ("decisions", "doctor.indexes"),
+                       ("findings", "doctor.indexes"), ("index", "doctor.registers")):
+        for d in planned_dirs:
+            if f[key] == _fold(d) and key not in quiet:
+                line(paths[key], "paths." + key, d, "planned directory", _SAME, check)
+    for p in files:
+        if f["reviews"] == _fold(p) and "reviews" not in quiet:
+            line(paths["reviews"], "paths.reviews", p, "planned file", _SAME, "doctor.registers")
+        for key, check in (("architecture", "doctor.indexes"), ("reviews", "doctor.registers")):
+            if f[key].startswith(_fold(p) + "/") and key not in quiet:
+                line(p, "planned file", paths[key], "paths." + key, _INSIDE, check)
+        if _fold(p).endswith(".yml") and _fold(p).rsplit("/", 1)[0] == f["claims"] and "claims" not in quiet:
+            line(paths["claims"], "paths.claims", p, "planned file", _INSIDE, "doctor.registers")
+    return out
+
+
 def _hooks_dir_blocked(hooks: str) -> bool:
     """CD17: the hooks directory exists as a link or as anything but a directory (``lstat``, never followed)."""
     return os.path.lexists(hooks) and (os.path.islink(hooks) or not os.path.isdir(hooks))
@@ -697,6 +744,10 @@ def _build(root: str, answers: dict) -> tuple:
             if extra.hook_names:
                 conflicts.extend(_hook_overlap(root, value, extra.hooks_dir, extra.hook_names))
         conflicts.extend(_doctor_layout(cfg["paths"]))  # Q-CFG21-1 (a): a layout whose written tree doctor FAILs
+        hooks_rel = os.path.relpath(extra.hooks_dir, root) if extra.hook_names else ""
+        hook_files = [hooks_rel + "/" + n for n in extra.hook_names if not hooks_rel.startswith("..")]
+        git_dirs = [d for d in (".git", ".git/hooks") if os.path.isdir(os.path.join(root, d))]
+        conflicts.extend(_doctor_planned(cfg["paths"], planned_files + hook_files, git_dirs, conflicts))  # the same, cause (b)
         if extra.migrate:
             moves = list(all_moves)
             conflicts.extend(move_conflicts)
@@ -995,7 +1046,15 @@ def _run(sub: str, ns) -> int:
     except GateError as e:
         _fail("init.status", [str(e)], ns.json)
         return 1
-    return 0 if ok else 1
+    res = run_check("doctor", doctor.check, ["--root", real])  # F-B4p-16: after the writes, moves and host calls
+    if ns.json:  # IA12 (A): one JSON object per doctor line, the ``_fail`` shape, no note; the exit is doctor's too
+        for ln in res.lines:
+            _out(json.dumps({"id": safe_text(ln.id), "status": ln.status, "reason": safe_text(ln.reason)}) + "\n")
+    else:
+        if not res.ok():
+            _out(DOCTOR_NOTE)
+        _out(doctor.format_lines(res))  # one printing function, as ``doctor.main`` (CD23, Q1)
+    return 0 if ok and res.ok() else 1
 
 
 def main(argv: list) -> int:

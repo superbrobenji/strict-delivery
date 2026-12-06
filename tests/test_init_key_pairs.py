@@ -174,7 +174,7 @@ class TestKeyPairMatrix(ti.More):
                 plan = self.run_init("plan", "--root", root, "--answers", self.ans[False])[:2]
                 apply = self.run_init("apply", "--root", root, "--answers", self.ans[False])[:2]
                 fails = None
-                if apply[0] == 0:
+                if apply[0] == 0 or force:  # FR-1 part B: a forced apply of a doctor-FAIL tree exits 1 (plan :4787)
                     res = doctor.check(["--root", root])
                     fails = [(ln.id, ln.reason) for ln in res.lines if ln.status == "FAIL"]
             return plan, apply, before, ti.snapshot(root), fails
@@ -250,13 +250,121 @@ class TestKeyPairMatrix(ti.More):
             check = DOCTOR_REFUSED[(a, b, rel)][3]
             with self.subTest(a=a, b=b, relation=rel, fold=fold):
                 plan, apply, _before, _after, fails = self.sandbox({a: va, b: vb}, force=True)
-                self.assertEqual((plan[0], apply[0]), (0, 0), (plan, apply))
                 if fold == "exact" or ci:  # an upper-case spelling is the same path only on a case-insensitive file system
+                    # plan :4787: apply exits 1 when any doctor line FAILs, and the files stay
+                    self.assertEqual((plan[0], apply[0]), (0, 1), (plan, apply))
                     self.assertIn(check, [fid for fid, _reason in fails], (cell, fails))
                 else:
+                    self.assertEqual((plan[0], apply[0]), (0, 0), (plan, apply))
                     self.assertEqual(fails, [], (cell, fails))  # a case-sensitive file system: doctor passes, init refuses
                 n += 1
         self.assertEqual(n, REFUSED_CELLS)
+
+    # --- FR-1 cause (b) (Q-CFG21-1 (a)): a configured path against init's own planned files and directories ----------
+    matrix_main = ti.TestPairMatrix.matrix_main
+
+    def planned_runs(self):
+        """``[(row, value, layout, ci, cells, [expected lines])]``: the runs of ``ti.matrix_cells()`` the hand oracle
+        ``ti.planned_refusals`` refuses, sorted."""
+        out = []
+        for (row, value, layout, ci), labels in sorted(ti.matrix_cells().items()):
+            want = ti.planned_refusals(row, value, layout, ci)
+            if want:
+                out.append((row, value, layout, ci, len(labels), want))
+        return out
+
+    def test_planned_oracle_counts(self):  # the classification: 132 runs, 250 cells; per key runs by hand
+        # The config directory itself (.strict-delivery) is a planned directory too, but the state-directory checks
+        # (Part A, _dir_plan) refuse it already for the four keys that read it; the 132 runs are the others.
+        runs = [r for r in self.planned_runs() if r[1].lower() != ".strict-delivery"]
+        self.assertEqual((len(runs), sum(r[4] for r in runs)), (132, 250))
+        self.assertEqual(sorted(r[0] for r in self.planned_runs() if r[1].lower() == ".strict-delivery"),
+                         ["architecture"] * 2 + ["claims"] * 2 + ["decisions"] * 2 + ["findings"] * 2)  # claims holds config.yml
+        per_key = {}
+        for r in runs:
+            per_key[r[0]] = per_key.get(r[0], 0) + 1
+        self.assertEqual(per_key, {"architecture": 40, "claims": 2, "decisions": 18, "findings": 18, "index": 10,
+                                   "reviews": 44})
+        self.assertEqual(sorted(per_key), sorted(ti.B_ROWS))
+
+    def test_planned_cells_are_refused(self):  # the 140 runs (132 + the 8 of the config directory): the oracle's lines, nothing written
+        fw, lay, ans = self.fw, self.lay, self.ans
+        n = 0
+        for row, value, layout, ci, cells, want in self.planned_runs():
+            with self.subTest(row=row, value=value, layout=layout, ci=ci), tempfile.TemporaryDirectory(dir=self.tmp) as d:
+                root = os.path.join(d, "r")
+                shutil.copytree(lay[layout], root, symlinks=True)
+                helpers.write_record(root, ".strict-delivery/config.yml", {
+                    "schema": "config/2", "framework_version": FW_VERSION, "profile": "standard",
+                    "commands": ti.answers()["commands"], "paths": {row: value}})
+                before = ti.snapshot(root)
+                for sub in ("plan", "apply"):
+                    code, out = self.matrix_main(fw, ans, sub, root, ci)
+                    self.assertEqual(code, 1, (sub, out))
+                    self.assertEqual(sorted(ti.planned_lines(out)), sorted(want), (sub, out))
+                    self.assertEqual(ti.snapshot(root), before, sub)
+                n += 1
+        self.assertEqual(n, 140)
+
+    def test_planned_siblings_are_accepted(self):  # the boundary: a name that only shares a prefix with a planned path
+        for key in ti.B_ROWS:
+            for planned in (*ti.B_FILES, *ti.B_DIRS):
+                value = planned + "x"
+                with self.subTest(key=key, value=value):
+                    plan, apply, _before, _after, fails = self.sandbox({key: value})
+                    self.assertEqual((plan[0], apply[0]), (0, 0), (plan, apply))
+                    self.assertEqual(fails, [], (key, value, fails))
+                    self.assertEqual(ti.planned_lines(plan[1] + apply[1]), [])
+
+    def test_planned_cells_are_doctor_fails(self):  # the contradiction: with the refusal off, doctor FAILs the named check
+        fs_folds = self.case_insensitive()
+        fw, lay, ans = self.fw, self.lay, self.ans
+        n = 0
+        for i, (row, value, layout, ci, cells, want) in enumerate(self.planned_runs()):
+            with self.subTest(row=row, value=value, layout=layout, ci=ci), tempfile.TemporaryDirectory(dir=self.tmp) as d:
+                root = os.path.join(d, "r")
+                shutil.copytree(lay[layout], root, symlinks=True)
+                helpers.write_record(root, ".strict-delivery/config.yml", {
+                    "schema": "config/2", "framework_version": FW_VERSION, "profile": "standard",
+                    "commands": ti.answers()["commands"], "paths": {row: value}})
+                with mock.patch.object(init, "_doctor_planned", return_value=[]):
+                    plan = self.matrix_main(fw, ans, "plan", root, ci)
+                    apply = self.matrix_main(fw, ans, "apply", root, ci)
+                if value.lower() == ".strict-delivery":  # refused by the state-directory checks even with this rule off
+                    self.assertEqual((plan[0], apply[0]), (1, 1), (plan, apply))
+                    continue
+                with mock.patch.object(plugin, "framework_dir", return_value=fw):
+                    fails = [ln.id for ln in doctor.check(["--root", root]).lines if ln.status == "FAIL"]
+                checks = {ln.rsplit("(", 1)[1].rstrip(")") for ln in want}
+                if value == value.translate(ti._MATRIX_DOWN) or fs_folds:  # an upper-case spelling is another path elsewhere
+                    self.assertEqual((plan[0], apply[0]), (0, 1), (plan, apply))  # plan :4787: doctor FAILs, exit 1
+                    self.assertTrue(checks <= set(fails), (checks, fails))
+                else:
+                    self.assertEqual((plan[0], apply[0], fails), (0, 0, []), (plan, apply, fails))
+                n += 1
+        self.assertEqual(n, 132)
+
+    def test_git_dir_is_planned_without_hooks(self):  # git_hooks false: no hook file is planned, .git and .git/hooks are kept
+        fw, lay, ans = self.fw, self.lay, self.ans
+        off = os.path.join(self.tmp, "answers-nohooks.yml")
+        with open(off, "w", encoding="utf-8") as fh:
+            fh.write(yamlsub.emit(ti.answers(git_hooks=False)))
+        for key, value, check in (("decisions", ".git", "doctor.indexes"), ("findings", ".git/hooks", "doctor.indexes"),
+                                  ("architecture", ".git", "doctor.indexes"), ("index", ".git/hooks", "doctor.registers")):
+            with self.subTest(key=key, value=value), tempfile.TemporaryDirectory(dir=self.tmp) as d:
+                root = os.path.join(d, "r")
+                shutil.copytree(lay["missing"], root, symlinks=True)
+                helpers.write_record(root, ".strict-delivery/config.yml", {
+                    "schema": "config/2", "framework_version": FW_VERSION, "profile": "standard",
+                    "commands": ti.answers()["commands"], "paths": {key: value}})
+                before = ti.snapshot(root)
+                with mock.patch.object(plugin, "framework_dir", return_value=fw), \
+                        mock.patch.object(init.gitinfo, "head_sha", side_effect=init.GitNotFound("no git")):
+                    got = [self.run_init(sub, "--root", root, "--answers", off)[:2] for sub in ("plan", "apply")]
+                want = "FAIL init.conflict: %s (paths.%s) and %s (planned directory): the same path%s\n" \
+                       % (value, key, value, ti.B_TAIL % check)
+                self.assertEqual(got, [(1, want), (1, want)])
+                self.assertEqual(ti.snapshot(root), before)
 
     def refuse_in_one_root(self, key, values):
         """``[(value, plan, apply, tree equal)]``: one copy of the ``missing`` layout, its config rewritten for each value;

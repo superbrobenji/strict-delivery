@@ -1,5 +1,6 @@
 """Tests of Task 4d.1: ``gates/tools/init.py`` (questions, plan, apply). Expected values are written by hand."""
 import ast
+import builtins
 import contextlib
 import copy
 import io
@@ -15,7 +16,7 @@ from unittest import mock
 
 from gates.lib import config, managed, plugin, templates, yamlsub
 from gates.lib.result import GateError
-from gates.tools import githooks, init
+from gates.tools import doctor, githooks, init
 from tests import helpers
 from tests.helpers import GitIsolatedTestCase, git
 
@@ -107,6 +108,8 @@ class Base(GitIsolatedTestCase):
         os.makedirs(os.path.join(fw, ".claude-plugin"), exist_ok=True)
         with open(os.path.join(fw, ".claude-plugin", "plugin.json"), "w", encoding="utf-8") as fh:
             json.dump({"name": "x", "version": version, "repository": "https://github.com/o/r"}, fh)
+        # FR-1 part B (class (ii)): ``apply`` ends with doctor, whose input check needs the profiles of the framework
+        shutil.copytree(os.path.join(REPO, "profiles"), os.path.join(fw, "profiles"), dirs_exist_ok=True)
         return fw
 
 
@@ -1505,7 +1508,11 @@ class TestStateDirs(More):
         self.assertEqual(lines, ["mkdir .strict-delivery/state/findings/", "mkdir .strict-delivery/state/claims/",
                                  "mkdir .strict-delivery/state/plans/", "mkdir .strict-delivery/state/programs/",
                                  "mkdir .strict-delivery/playbooks/"])
-        self.assertEqual(self.cmd("apply")[0], 0)
+        code, out, _ = self.cmd("apply")
+        # plan :4787: doctor FAILs the directory that holds a file which is no decision record, so apply exits 1; the file stays
+        self.assertEqual(code, 1, out)
+        self.assertIn("FAIL doctor.indexes: .strict-delivery/state/decisions/keep.md: not a regular file named <id>.yml "
+                      "(only index.yml and in-force.md are allowed besides records)\n", out)
         self.assertEqual(self.read(".strict-delivery/state/decisions/keep.md"), "k")
         for rel in (".strict-delivery/state/claims", ".strict-delivery/playbooks"):
             self.assertEqual(os.stat(os.path.join(self.root, rel)).st_mode & 0o777, 0o777 & ~umask())
@@ -2106,16 +2113,18 @@ class TestPlanApplyRows(More):
         self.assertTrue(lines[-1].startswith("note: hooks go to "))
         self.assertTrue(all(not l.startswith("note:") for l in lines[:-1]))
 
-    def test_apply_prints_status_exactly(self):  # AP6, AP9, AP12
+    def test_apply_prints_status_exactly(self):  # AP6, AP9, AP12; FR-1 part B: doctor's lines follow the listing (plan :4787)
+        doctor_lines = "".join(l + "\n" for l in DOCTOR_FRESH_CI)
         code, out, _ = self.cmd("apply", ci=True)
         self.assertEqual(code, 0, out)
         self.assertEqual(out, "?? .claude/settings.json\n?? .github/workflows/strict-delivery.yml\n?? .gitignore\n"
-                              "?? .strict-delivery/config.yml\n?? .strict-delivery/context.yml\n?? CLAUDE.md\n")
+                              "?? .strict-delivery/config.yml\n?? .strict-delivery/context.yml\n?? CLAUDE.md\n"
+                         + doctor_lines)
         code, out, _ = self.cmd("apply", ci=True)
         self.assertEqual(code, 0)
         self.assertEqual(out, "no changes\n?? .claude/settings.json\n?? .github/workflows/strict-delivery.yml\n"
                               "?? .gitignore\n?? .strict-delivery/config.yml\n?? .strict-delivery/context.yml\n"
-                              "?? CLAUDE.md\n")
+                              "?? CLAUDE.md\n" + doctor_lines)
         for rel in (".strict-delivery/config.yml", "CLAUDE.md", ".gitignore", ".claude/settings.json"):
             self.assertEqual(os.stat(os.path.join(self.root, rel)).st_mode & 0o777, 0o666 & ~umask(), rel)
 
@@ -2373,7 +2382,10 @@ class TestReview1(More):
         note = self.stale_block()
         before = snapshot(self.root)
         code, out, _ = self.cmd("apply")
-        self.assertEqual(code, 0)
+        # plan :4787 ("exits 1 when any doctor line FAILs"): the stale block is a FAIL line of doctor's, the exit is 1
+        self.assertEqual(code, 1)
+        self.assertIn("FAIL doctor.claude-block: version 90.0.0 differs from the plugin %s\n"
+                      % plugin.version(plugin.framework_dir()), out)
         self.assertTrue(out.startswith("no changes\n" + note + "?? "), out)
         self.assertEqual(out.count("note:"), 1)
         self.assertEqual(snapshot(self.root), before)
@@ -2616,7 +2628,9 @@ class TestSurvivors(More):
         before = snapshot(self.root)
         for sub in ("plan", "apply"):
             code, out, _ = self.cmd(sub)
-            self.assertEqual(code, 0, sub)
+            # plan :4787: apply exits 1 when any doctor line FAILs (the block differs from the plugin's: "stale")
+            self.assertEqual(code, 0 if sub == "plan" else 1, sub)
+            self.assertEqual("FAIL doctor.claude-block: stale; run /strict-delivery:upgrade\n" in out, sub == "apply", out)
             self.assertTrue(out.startswith("no changes\nnote: CLAUDE.md: present at version 0.0.0; "
                                            "run /strict-delivery:upgrade\n"), (sub, out))
             self.assertEqual(snapshot(self.root), before, sub)
@@ -2628,7 +2642,8 @@ class TestSurvivors(More):
         before = snapshot(self.root)
         for sub in ("plan", "apply"):
             code, out, _ = self.cmd(sub)
-            self.assertEqual(code, 0, sub)
+            self.assertEqual(code, 0 if sub == "plan" else 1, sub)  # plan :4787, as in the CLAUDE.md test above
+            self.assertEqual("FAIL doctor.gitignore-block: stale; run /strict-delivery:upgrade\n" in out, sub == "apply", out)
             self.assertTrue(out.startswith("no changes\nnote: .gitignore: present at version 0.0.0; "
                                            "run /strict-delivery:upgrade\n"), (sub, out))
             self.assertEqual(snapshot(self.root), before, sub)
@@ -3158,7 +3173,7 @@ class TestReview3(More):
 
     def accepted_ctx(self, ctx, ci=False):
         """``plan`` exits 0 and ``apply`` exits 0 and writes the default context file at ``ctx``."""
-        self.init_config(paths={"context": ctx})
+        self.init_config(paths={"context": ctx}, framework_version="0.1.0")  # class (ii): the fake framework below is 0.1.0
         fw = self.make_fw("tagged", version="0.1.0")
         for sub in ("plan", "apply"):
             with mock.patch.object(plugin, "framework_dir", return_value=fw), \
@@ -3457,6 +3472,50 @@ def u1_refused(value, layout, ci):
     return v == ".git/hooks" and layout == "nodir"
 
 
+# FR-1 cause (b) (F-20261129-4uxf; owner answer Q-CFG21-1 (a)): the configured path against init's own planned paths.
+# The oracle is written by hand from the classification of the 2380 cells (every accepted cell that doctor FAILs on the
+# written tree: 250 cells, 132 runs), not read back from init. Planned files: the five files init writes and the two hooks
+# (the layouts all plan both hooks); planned directories: the parents of those files and the directories git keeps
+# (.git, .git/hooks). A line is what init prints for the cell (outer path first; the configured path in its spelling).
+B_FILES = (".strict-delivery/config.yml", "CLAUDE.md", ".gitignore", ".claude/settings.json", ".git/hooks/pre-commit",
+           ".git/hooks/pre-push")
+B_DIRS = (".strict-delivery", ".claude", ".git", ".git/hooks")
+B_CI_DIRS = (".github/workflows", ".github")
+B_TAIL = " under the ASCII case map; doctor refuses this layout (%s)"
+B_ROWS = ("architecture", "decisions", "findings", "claims", "index", "reviews")
+
+
+def planned_refusals(row, value, layout, ci):
+    """The doctor-cause (b) lines init must print for a cell (``[]``: none), as ``FAIL init.conflict`` text."""
+    v = value.translate(_MATRIX_DOWN)
+    files = list(B_FILES) + ([MATRIX_CI] if ci else [])
+    dirs = list(B_DIRS) + (list(B_CI_DIRS) if ci else [])
+    out = []
+    if row == "index" and u1_refused(value, layout, ci):
+        return out  # U-1's older line names the path already (one line per fault, F-20261125-iu7y)
+    check = "doctor.registers" if row in ("claims", "index", "reviews") else "doctor.indexes"
+    if row in ("architecture", "decisions", "findings", "index"):
+        out += ["%s (paths.%s) and %s (planned directory): the same path%s" % (value, row, d, B_TAIL % check)
+                for d in dirs if v == d.translate(_MATRIX_DOWN)]
+    for f in files:
+        low = f.translate(_MATRIX_DOWN)
+        if row == "reviews" and v == low:
+            out.append("%s (paths.reviews) and %s (planned file): the same path%s" % (value, f, B_TAIL % check))
+        if row in ("architecture", "reviews") and v.startswith(low + "/"):
+            out.append("%s (planned file) and %s (paths.%s): one lies inside the other%s"
+                       % (f, value, row, B_TAIL % check))
+        if row == "claims" and low.endswith(".yml") and low.rsplit("/", 1)[0] == v:
+            out.append("%s (paths.claims) and %s (planned file): one lies inside the other%s" % (value, f, B_TAIL % check))
+    return out
+
+
+def planned_lines(out):
+    """The ``FAIL init.conflict`` lines of an output that name a planned file or directory, without the prefix."""
+    prefix = "FAIL init.conflict: "
+    return [ln[len(prefix):] for ln in out.splitlines()
+            if ln.startswith(prefix) and ("(planned file)" in ln or "(planned directory)" in ln)]
+
+
 def matrix_cells():
     """``{(row, value, layout, ci): [(column, relation, fold), ...]}``: rows x columns x (equal, below, above: each
     proper ancestor of the column) x (exact, upper case); cells that configure the same value share one run."""
@@ -3531,7 +3590,7 @@ class TestPairMatrix(More):
         for layout in ("missing", "installed", "nodir"):
             t = os.path.join(self.tmp, "layout-" + layout)
             os.mkdir(t)
-            helpers.make_repo(t, {"schema": "config/2", "framework_version": "0.0.0", "profile": "standard",
+            helpers.make_repo(t, {"schema": "config/2", "framework_version": "0.1.0", "profile": "standard",
                                   "commands": answers()["commands"]})
             # main's make_repo (tests/helpers.py, Rq-5-2) also commits a minimal context.yml; init never rewrites a
             # present file (CX2), so every layout drops it and every cell meets the default-write path (plan :5102);
@@ -3616,13 +3675,21 @@ class TestPairMatrix(More):
                 root = os.path.join(self.tmp, "m%d" % i)
                 shutil.copytree(lay[layout], root, symlinks=True)
                 helpers.write_record(root, ".strict-delivery/config.yml", {
-                    "schema": "config/2", "framework_version": "0.0.0", "profile": "standard",
+                    "schema": "config/2", "framework_version": "0.1.0", "profile": "standard",
                     "commands": answers()["commands"], "paths": {row: value}})
                 before = snapshot(root)
                 pcode, pout = self.matrix_main(fw, ans, "plan", root, ci)
                 acode, aout = self.matrix_main(fw, ans, "apply", root, ci)
                 if row in ("index", "receipts"):  # U-1: the hand-written oracle of the refused cells (red on 9390daf)
-                    self.assertEqual(pcode != 0, u1_refused(value, layout, ci), (pout, aout))
+                    # FR-1 cause (b) widens it for ``index`` by the cells doctor FAILs (Q-CFG21-1 (a)): .git, .git/hooks
+                    self.assertEqual(pcode != 0, u1_refused(value, layout, ci)
+                                     or (row == "index" and bool(planned_refusals(row, value, layout, ci))), (pout, aout))
+                # FR-1 cause (b), Q-CFG21-1 (a): the cells doctor FAILs because of a planned path are refused, with the
+                # line the hand oracle gives (red on 6352143: these cells were accepted)
+                want_b = sorted(planned_refusals(row, value, layout, ci))
+                self.assertEqual((sorted(planned_lines(pout)), sorted(planned_lines(aout))), (want_b, want_b), (pout, aout))
+                if want_b:
+                    self.assertTrue(pcode != 0 and acode != 0, (pout, aout))
                 if pcode != 0:
                     self.assertNotEqual(acode, 0, (pout, aout))
                     self.assertEqual(snapshot(root), before, aout)
@@ -3760,6 +3827,17 @@ G_PROT = "api repos/o/n/branches/main/protection"
 G_PUT = "api -X PUT repos/o/n/branches/main/protection --input -"
 G_PATCH = "api -X PATCH repos/o/n -F allow_merge_commit=true -F allow_squash_merge=false -F allow_rebase_merge=false"
 G_NF = "gh: Branch not protected (HTTP 404)\n"
+STATUS_FRESH = ["?? .claude/settings.json", "?? .gitignore", "?? .strict-delivery/config.yml",
+                "?? .strict-delivery/context.yml", "?? CLAUDE.md"]  # the porcelain of a fresh apply (P:4631, AP6)
+NOTE_WRITTEN = "files were written; the failures below describe the tree as written"  # CD23
+DOCTOR_FRESH = ["PASS doctor.python", "PASS doctor.input", "PASS doctor.context", "PASS doctor.version",
+                "PASS doctor.extras: git hooks: installed; CI: not installed", "PASS doctor.githooks.pre-commit",
+                "PASS doctor.githooks.pre-push", "PASS doctor.claude-block", "PASS doctor.gitignore-block",
+                "PASS doctor.registers", "PASS doctor.indexes", "PASS doctor.generated-tracked",
+                "PASS doctor.subagents: CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=5; CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS=30",
+                "PASS doctor.merge-mode: merge.mode is host", "PASS doctor.protection: not checked: no GitHub remote"]
+DOCTOR_FRESH_CI = DOCTOR_FRESH[:4] + ["PASS doctor.extras: git hooks: installed; CI: installed"] + DOCTOR_FRESH[5:7] \
+    + ["PASS doctor.ci"] + DOCTOR_FRESH[7:]  # a fresh apply with ci answered: the extras line changes, doctor.ci is added
 BODY = ('{"required_status_checks": null, "enforce_admins": true, "required_pull_request_reviews": '
         '{"required_approving_review_count": 0}, "restrictions": null}')
 
@@ -3804,12 +3882,23 @@ class Mig(More):
                  "  if [ -e %s ]; then s=1; else s=0; fi" % SPEC_OLD,
                  "  if [ -e %s ]; then t=1; else t=0; fi" % SPEC_NEW,
                  '  echo "cfg=$c src=$s dst=$t" >> "$D/state.log";; esac',
-                 'case "$*" in "api -X PUT"*) /bin/cat > "$D/body.txt";; esac', 'case "$*" in']
+                 'case "$*" in "api -X PUT"*) /bin/cat > "$D/body.txt";; esac',
+                 # FR-1 part B: a successful PUT protects the branch and a successful PATCH leaves merge commits only, as on
+                 # GitHub, so the doctor lines that ``apply`` now ends with read the state the host calls made (a PUT or a
+                 # PATCH that fails leaves the rule it was given)
+                 'if [ -f "$D/put.done" ]; then case "$*" in "%s") /bin/cat "$D/prot.json"; exit 0;; esac; fi' % G_PROT,
+                 'if [ -f "$D/patch.done" ]; then case "$*" in "%s") /bin/cat "$D/repo.json"; exit 0;; esac; fi' % G_REPO,
+                 'case "$*" in']
+        for name, text in (("prot.json", prot_json()), ("repo.json", repo_json())):
+            with open(os.path.join(d, name), "w", encoding="utf-8") as fh:
+                fh.write(text)
         for i, (key, (out, err, code)) in enumerate(rules.items()):
             for ext, data in (("out", out), ("err", err)):
                 with open(os.path.join(d, "%s.%d" % (ext, i)), "w", encoding="utf-8") as fh:
                     fh.write(data)
-            lines.append("'%s') /bin/cat \"$D/out.%d\"; /bin/cat \"$D/err.%d\" >&2; exit %d;;" % (key, i, i, code))
+            mark = 'touch "$D/put.done"; ' if key == G_PUT and code == 0 else 'touch "$D/patch.done"; ' \
+                if key == G_PATCH and code == 0 else ""
+            lines.append("'%s') /bin/cat \"$D/out.%d\"; /bin/cat \"$D/err.%d\" >&2; %sexit %d;;" % (key, i, i, mark, code))
         lines += ["esac", "echo unexpected >&2", "exit 99"]
         with open(os.path.join(d, "gh"), "w", encoding="utf-8") as fh:
             fh.write("\n".join(lines) + "\n")
@@ -4099,13 +4188,16 @@ class Mig(More):
         self.gh(unprot())
         other = os.path.join(self.tmp, "a4-other")
         shutil.copytree(self.root, other, symlinks=True)  # an unwritten copy, for the apply without gh
-        self.assertEqual(self.mc("apply", protect=False)[0], 0)
-        self.assertEqual(self.ghlog(), [])
-        self.no_gh()  # and a missing gh is no error, on plan and on apply
+        code, out, _ = self.mc("apply", protect=False)
+        self.assertEqual(code, 1, out)  # plan :4787: the branch is not protected (nothing was asked), so doctor.protection FAILs
+        self.assertTrue(out.splitlines()[-1].startswith("FAIL doctor.protection: "), out)
+        self.assertEqual(sorted(self.ghlog()), sorted([G_REPO, G_PROT]))  # init made no call; the two are doctor's reads
+        self.no_gh()  # and a missing gh is no init error, on plan and on apply
         self.assertEqual(self.mc("plan", protect=False, root=other)[0], 0)
         code, out, _ = self.mc("apply", protect=False, root=other)
-        self.assertEqual(code, 0, out)
-        self.assertNotIn("FAIL", out)
+        self.assertNotIn("FAIL init.", out)
+        fails = [l for l in out.splitlines() if l.startswith("FAIL ")]  # plan :4787: doctor cannot read the host, so exit 1
+        self.assertEqual((code, len(fails), fails[0].startswith("FAIL doctor.protection: cannot read o/n: ")), (1, 1, True), out)
         self.assertTrue(os.path.isfile(os.path.join(other, ".strict-delivery/config.yml")))
 
     def test_in_a5_put_runs_with_body_on_stdin(self):  # IN-A5, IN-A1, IN-M3; kills b-13
@@ -4114,7 +4206,8 @@ class Mig(More):
         self.gh(unprot())
         code, out, _ = self.mc("apply", migrate=True, protect=True)
         self.assertEqual(code, 0, out)
-        self.assertEqual(self.ghlog(), [G_REPO, G_PROT, G_PUT])
+        log = self.ghlog()  # init's three calls, then doctor's two reads (it ends the apply)
+        self.assertEqual((log[:3], sorted(log[3:])), ([G_REPO, G_PROT, G_PUT], sorted([G_REPO, G_PROT])))
         self.assertEqual(self.ghlog("body.txt"), [BODY])
         self.assertEqual(self.ghlog("state.log"), ["cfg=1 src=0 dst=1"])  # the file writes and the moves came first
 
@@ -4122,19 +4215,23 @@ class Mig(More):
         self.remote("https://github.com/o/n.git")
         self.gh(unprot(merge_only=False))
         self.assertEqual(self.mc("apply", protect=True)[0], 0)
-        self.assertEqual(self.ghlog(), [G_REPO, G_PROT, G_PUT, G_PATCH])
+        log = self.ghlog()
+        self.assertEqual((log[:4], sorted(log[4:])), ([G_REPO, G_PROT, G_PUT, G_PATCH], sorted([G_REPO, G_PROT])))
 
     def test_in_a7_nothing_to_do(self):  # IN-A7: protected with everything, Q9 (no host call of any kind)
         self.remote("https://github.com/o/n.git")
         self.gh({G_REPO: (repo_json(), "", 0), G_PROT: (prot_json(), "", 0)})
         code, out, _ = self.mc("apply", protect=True)
-        self.assertEqual((code, self.ghlog(), "protection of" in out), (0, [G_REPO, G_PROT], False))
+        self.assertEqual((code, sorted(self.ghlog()), "protection of" in out),
+                         (0, sorted([G_REPO, G_PROT, G_REPO, G_PROT]), False))  # init's two reads and doctor's two
 
     def test_in_a8_protected_missing_note(self):  # IN-A8, HC-C13 (Q9): a note each, no write
         self.remote("https://github.com/o/n.git")
         self.gh({G_REPO: (repo_json(True, True, False), "", 0), G_PROT: (prot_json(admins=False), "", 0)})
         code, out, _ = self.mc("apply", protect=True)
-        self.assertEqual((code, self.ghlog()), (0, [G_REPO, G_PROT]))
+        # plan :4787: doctor FAILs the unenforced administrators, so exit 1; init's own result is the two notes
+        self.assertEqual((code, sorted(self.ghlog())), (1, sorted([G_REPO, G_PROT, G_REPO, G_PROT])))
+        self.assertEqual(out.splitlines()[-1], "FAIL doctor.protection: administrators not enforced; squash merge allowed")
         self.assertIn("note: protection of main on o/n: administrators not enforced\n"
                       "note: protection of main on o/n: squash merge allowed\n", out)
 
@@ -4166,7 +4263,8 @@ class Mig(More):
         with mock.patch.object(plugin, "framework_dir", return_value=fw), \
                 mock.patch.object(init.gitinfo, "head_sha", side_effect=init.GitNotFound("no git")):
             code, out, _ = self.mc("apply", migrate=True, ci=True)
-        self.assertEqual(code, 0, out)
+        self.assertEqual(code, 1, out)  # plan :4787: the workflow is stale for doctor ("FAIL doctor.ci: stale"); init only notes it
+        self.assertIn("FAIL doctor.ci: stale\n", out)
         self.assertIn("note: %s: present at version v0.1.0; run /strict-delivery:upgrade\n" % MATRIX_CI, out)
         self.assertEqual(self.read(MATRIX_CI), text.replace(SPEC_OLD, SPEC_NEW))
         self.assertIn(" M %s\n" % MATRIX_CI, out)  # an unstaged edit, never staged by init
@@ -4186,7 +4284,9 @@ class Mig(More):
         self.assertEqual(self.mc("plan", protect=True)[:2], (0, "no changes\n" + note))
         code, out, _ = self.mc("apply", protect=True)
         self.assertEqual((code, out.startswith("no changes\n" + note)), (0, True), out)
-        self.assertEqual((snapshot(self.root), self.ghlog()), (before, calls))  # nothing written, no call
+        self.assertEqual(snapshot(self.root), before)  # nothing written
+        self.assertEqual((self.ghlog()[:len(calls)], sorted(self.ghlog()[len(calls):])),
+                         (calls, sorted([G_REPO, G_PROT])))  # init made no call; the two are doctor's reads
         self.assertEqual(self.mc("plan", protect=False)[:2], (0, "no changes\n"))  # no offer answered: no note
 
     def test_in_a12_migrate_failure_exit_1(self):  # IN-A12, AM-F8 (CD12, CD21); kills b-18
@@ -4199,7 +4299,8 @@ class Mig(More):
         self.assertIn("FAIL init.migrate: git mv failed (exit 1): %s -> %s; moved before it: %s -> %s\n"
                       % (SPEC_OLD, SPEC_NEW, PLAN_OLD, PLAN_NEW), out)
         self.assertTrue(os.path.isfile(os.path.join(self.root, ".strict-delivery/config.yml")))  # the file writes stay
-        self.assertEqual(self.ghlog(), [G_REPO, G_PROT])  # the host calls did not run after the failed migration
+        log = self.ghlog()  # the host calls did not run after the failed migration; the last two are doctor's reads
+        self.assertEqual((log[:2], sorted(log[2:])), ([G_REPO, G_PROT], sorted([G_REPO, G_PROT])))
 
     def test_never_commits(self):  # IN-A13 (the plan's name): no commit, no push
         self.docs()
@@ -4299,18 +4400,20 @@ class Mig(More):
         code, out, _ = self.host_fail(rules)
         self.assertEqual(code, 1, out)
         self.assertIn("FAIL init.protection: gh %s: gh: Forbidden (HTTP 403) (exit 1)\n" % G_PUT, out)
-        self.assertEqual(self.ghlog(), [G_REPO, G_PROT, G_PUT])
+        log = self.ghlog()  # init's three calls (the PUT failed), then doctor's two reads
+        self.assertEqual((log[:3], sorted(log[3:])), ([G_REPO, G_PROT, G_PUT], sorted([G_REPO, G_PROT])))
         self.assertTrue(os.path.isfile(os.path.join(self.root, "CLAUDE.md")))  # nothing is rolled back
 
     def test_in_h4_patch_fails_after_put(self):  # IN-H4 (Q9, Q13: the second run makes no call at all)
         rules = unprot(merge_only=False)
         rules[G_PATCH] = ("", "gh: Server Error (HTTP 500)\n", 1)
         code, out, _ = self.host_fail(rules)
-        self.assertEqual((code, self.ghlog()), (1, [G_REPO, G_PROT, G_PUT, G_PATCH]))
+        log = self.ghlog()  # init's four calls, then doctor's two reads
+        self.assertEqual((code, log[:4], sorted(log[4:])), (1, [G_REPO, G_PROT, G_PUT, G_PATCH], sorted([G_REPO, G_PROT])))
         git(self.root, "add", "-A")
         git(self.root, "commit", "-q", "-m", "init")
-        self.assertEqual(self.mc("apply", protect=True)[0], 0)
-        self.assertEqual(len(self.ghlog()), 4)
+        self.assertEqual(self.mc("apply", protect=True)[0], 1)  # plan :4787: doctor still FAILs the merge settings the PATCH left
+        self.assertEqual(len(self.ghlog()), 8)  # the second apply makes no call of its own: only doctor's two reads
 
     def test_in_h5_files_stay(self):  # IN-H5: the tree after the FAIL equals the tree of the same apply without protection
         self.docs()
@@ -4319,7 +4422,7 @@ class Mig(More):
         shutil.copytree(self.root, other, symlinks=True)
         self.no_gh()
         self.assertEqual(self.mc("apply", migrate=True, protect=True)[0], 1)
-        self.assertEqual(self.mc("apply", migrate=True, protect=False, root=other)[0], 0)
+        self.assertEqual(self.mc("apply", migrate=True, protect=False, root=other)[0], 1)  # plan :4787: doctor cannot read the host
         self.assertEqual(self.tree(self.root), self.tree(other))
         for name in ("pre-commit", "pre-push"):  # the hooks stay too (RB-9): the files and their modes are the same
             mine, theirs = (os.path.join(r, ".git", "hooks", name) for r in (self.root, other))
@@ -4410,7 +4513,8 @@ class Mig(More):
                 'docs/strict-delivery/plans/x/p.md"}\n')
         self.assertEqual((code, out), (1, want + "A  docs/strict-delivery/plans/x/p.md\nD  docs/superpowers/plans/x/p.md\n"
                                              "?? .claude/settings.json\n?? .gitignore\n?? .strict-delivery/config.yml\n"
-                                             "?? .strict-delivery/context.yml\n?? CLAUDE.md\n"))
+                                             "?? .strict-delivery/context.yml\n?? CLAUDE.md\n"
+                                             + "".join(json.dumps(o) + "\n" for o in self.doctor_objects(DOCTOR_FRESH))))
 
     def test_json_failure_status_apply(self):  # init.status after the writes (CD22); kills fb-40
         self.trace_git(fail_on='*"status --porcelain=v1 --untracked-files=all"*')
@@ -4470,8 +4574,10 @@ class Mig(More):
         self.docs()
         self.race_git(*self.race_target())
         code, out, _ = self.mc("apply", migrate=True)
-        self.assertEqual((code, out), (1, "FAIL init.migrate: %s: exists\n" % SPEC_NEW + self.LISTING
-                                       + "?? docs/strict-delivery/specs/a.md\n"))
+        before, tail = self.doc_split(out)  # plan :4787: doctor's lines follow the status listing; the tree is clean for doctor
+        self.assertEqual((code, "".join(l + "\n" for l in before)),
+                         (1, "FAIL init.migrate: %s: exists\n" % SPEC_NEW + self.LISTING + "?? docs/strict-delivery/specs/a.md\n"))
+        self.assertEqual(tail, DOCTOR_FRESH)
         self.assertTrue(os.path.isfile(os.path.join(self.root, SPEC_OLD)) and os.path.isfile(os.path.join(self.root, PLAN_OLD)))
         self.assertTrue(os.path.isfile(os.path.join(self.root, ".strict-delivery/config.yml")))  # the file writes stay
 
@@ -4479,9 +4585,15 @@ class Mig(More):
         self.docs()
         self.race_git(*self.race_record())
         code, out, _ = self.mc("apply", migrate=True)
-        self.assertEqual((code, out), (1, "FAIL init.migrate: .strict-delivery/state/decisions/D-1.yml: a state record names "
-                                          "a moved path (docs/superpowers/specs/a.md); resolve it by hand before the migration\n"
-                                          "A  .strict-delivery/state/decisions/D-1.yml\n" + self.LISTING))
+        before, tail = self.doc_split(out)  # plan :4787: doctor's lines follow; the staged record is no valid decision record
+        self.assertEqual((code, "".join(l + "\n" for l in before)),
+                         (1, "FAIL init.migrate: .strict-delivery/state/decisions/D-1.yml: a state record names "
+                             "a moved path (docs/superpowers/specs/a.md); resolve it by hand before the migration\n"
+                             "A  .strict-delivery/state/decisions/D-1.yml\n" + self.LISTING + NOTE_WRITTEN + "\n"))
+        self.assertEqual(tail, DOCTOR_FRESH[:9] + [
+            "FAIL doctor.registers: schema.decision..strict-delivery/state/decisions/D-1.yml",
+            "FAIL doctor.indexes: .strict-delivery/state/decisions/D-1.yml: schema: expected decision/2, got (missing)",
+            "FAIL doctor.generated-tracked: not checked: doctor.indexes failed"] + DOCTOR_FRESH[12:])
         self.assertTrue(os.path.isfile(os.path.join(self.root, SPEC_OLD)))
 
     def test_apply_recompute_reports_the_move_conflict_alone(self):  # a target and a record: the target only; kills fb-35
@@ -4665,6 +4777,247 @@ class Mig(More):
     def test_rb3_source_replaced_by_a_socket(self):  # RB-3 MEDIUM, H3
         self.special_source("socket")
 
+    # --- Producer 21 (final review FR-1, Task 4d.3 rows IA1-IA15, F-B4p-16): ``apply`` ends with doctor's lines -----------
+    def doc_split(self, out):
+        """``(lines before doctor's, doctor's lines)``: the doctor part starts at the first ``PASS|FAIL doctor.`` line."""
+        lines = out.splitlines()
+        at = next((n for n, line in enumerate(lines) if line.startswith(("PASS doctor.", "FAIL doctor."))), len(lines))
+        return lines[:at], lines[at:]
+
+    def doctor_main(self, root=None):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            code = doctor.main(["--root", root or self.root])
+        return code, buf.getvalue()
+
+    def github_unprotected(self):
+        """A GitHub origin and a ``gh`` whose branch protection lacks the pull request rule (plan test :4810)."""
+        self.remote("https://github.com/o/n.git")
+        self.gh({G_REPO: (repo_json(), "", 0), G_PROT: (prot_json(pr=False), "", 0)})
+
+    def test_fresh_init_doctor_green(self):  # IA1 (the plan's name)
+        code, out, _ = self.mc("apply")
+        self.assertEqual(code, 0, out)
+        before, tail = self.doc_split(out)
+        self.assertEqual(before[-1], "?? CLAUDE.md")
+        self.assertEqual(tail, DOCTOR_FRESH)
+        self.assertTrue(all(line.startswith("PASS doctor.") for line in tail))
+
+    def test_init_apply_ends_with_doctor(self):  # IA2 (the plan's name)
+        code, out, _ = self.mc("apply")
+        self.assertTrue(out.rstrip().splitlines()[-1].startswith(("PASS doctor.", "FAIL doctor.")))
+        before, tail = self.doc_split(out)
+        self.assertEqual(before, STATUS_FRESH)  # the status listing comes first (P:4631)
+        self.assertEqual(len(tail), 15)
+
+    def test_init_apply_doctor_fail_exit_1_files_stay(self):  # IA3 (P:4785, CD23)
+        self.github_unprotected()
+        code, out, _ = self.mc("apply")
+        before, tail = self.doc_split(out)
+        self.assertEqual(code, 1, out)
+        self.assertEqual(before, STATUS_FRESH + [NOTE_WRITTEN])  # the note is directly before doctor's lines
+        self.assertEqual(tail, DOCTOR_FRESH[:-1] + ["FAIL doctor.protection: pull request not required"])
+        for rel in (".strict-delivery/config.yml", "CLAUDE.md", ".gitignore", ".claude/settings.json",
+                    ".git/hooks/pre-commit", ".git/hooks/pre-push"):
+            self.assertTrue(os.path.isfile(os.path.join(self.root, rel)), rel)  # the written files stay
+
+    def test_green_apply_prints_no_written_note(self):  # IA3 control: the note belongs to a failing doctor only
+        code, out, _ = self.mc("apply")
+        self.assertEqual(code, 0)
+        self.assertNotIn("files were written", out)
+
+    def test_init_apply_exit_follows_doctor(self):  # IA4 (P:4785): 0 only when every doctor line passes
+        code, out, _ = self.mc("apply")
+        self.assertEqual((code, any(line.startswith("FAIL doctor.") for line in out.splitlines())), (0, False))
+        self.github_unprotected()  # the same, initialised tree: a second apply changes nothing and doctor FAILs now
+        code, out, _ = self.mc("apply")
+        before, tail = self.doc_split(out)
+        self.assertEqual((code, before[0]), (1, "no changes"), out)
+        self.assertEqual((before[-1], tail[-1]), (NOTE_WRITTEN, "FAIL doctor.protection: pull request not required"))
+
+    def test_init_apply_exit_1_when_init_failed_and_doctor_passes(self):  # IA4: the exit is not doctor's alone
+        self.docs()
+        self.trace_git(fail_on='*" mv -- docs/superpowers/specs"*')
+        code, out, _ = self.mc("apply", migrate=True)
+        before, tail = self.doc_split(out)
+        self.assertEqual(code, 1, out)
+        self.assertTrue(any(line.startswith("FAIL init.migrate: git mv failed") for line in before), out)
+        self.assertEqual([line for line in tail if line.startswith("FAIL")], [])
+        self.assertEqual(len(tail), 15)
+        self.assertNotIn("files were written", out)
+
+    def test_init_apply_conflict_no_doctor(self):  # IA5 (P:4631 "writes nothing")
+        self.write(".github/workflows/strict-delivery.yml", "name: mine\n")
+        self.write(".git/hooks/pre-commit", "#!/bin/sh\necho mine\n")
+        before = snapshot(self.root)
+        code, out, _ = self.mc("apply", ci=True)
+        self.assertEqual(code, 1)
+        self.assertEqual(out, "FAIL init.conflict: .github/workflows/strict-delivery.yml: exists and is not "
+                              "framework-managed\nFAIL init.conflict: githooks.pre-commit: foreign\n")
+        self.assertEqual(snapshot(self.root), before)
+
+    def test_init_plan_and_questions_no_doctor(self):  # IA6 (P:4630, :4601)
+        self.put_answers()
+        before = snapshot(self.root)
+        for argv in (("plan", "--root", self.root, "--answers", self.ans), ("questions", "--root", self.root),
+                     ("questions", "--root", self.root, "--json")):
+            code, out, _ = self.run_init(*argv)
+            self.assertEqual(code, 0, argv)
+            self.assertNotIn("doctor.", out, argv)
+        self.assertEqual(snapshot(self.root), before)
+
+    def test_init_apply_protection_error_then_doctor(self):  # IA7
+        self.remote("https://github.com/o/n.git")
+        self.gh({G_REPO: ("", "gh: not logged in\n", 1)})
+        code, out, _ = self.mc("apply", protect=True)
+        before, tail = self.doc_split(out)
+        self.assertEqual(code, 1, out)
+        self.assertEqual(before, ["FAIL init.protection: gh api repos/o/n: gh: not logged in (exit 1)"] + STATUS_FRESH
+                         + [NOTE_WRITTEN])  # CD22: the FAIL line, the status listing, then doctor's lines
+        self.assertEqual(len(tail), 15)
+        self.assertEqual(tail[-1], "FAIL doctor.protection: cannot read o/n: gh api repos/o/n: gh: not logged in (exit 1)")
+
+    def test_init_apply_twice_doctor_green(self):  # IA8
+        self.assertEqual(self.mc("apply")[0], 0)
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-q", "-m", "init")
+        self.assertEqual(self.mc("plan")[:2], (0, "no changes\n"))  # P:4661-4662
+        code, out, _ = self.mc("apply")
+        self.assertEqual((code, out), (0, "no changes\n" + "".join(line + "\n" for line in DOCTOR_FRESH)))
+
+    def test_init_apply_doctor_after_moves_and_host_calls(self):  # IA9 (P:4711 "Both run after the file writes")
+        self.docs()
+        self.remote("https://github.com/o/n.git")
+        self.gh(unprot())
+        code, out, _ = self.mc("apply", migrate=True, protect=True)
+        before, tail = self.doc_split(out)
+        self.assertEqual(code, 0, out)  # the fake gh answers "protected" once the PUT ran: only a doctor run after it can PASS
+        self.assertIn("A  " + SPEC_NEW, before)
+        self.assertIn("D  " + SPEC_OLD, before)
+        self.assertNotIn(NOTE_WRITTEN, before)  # a green doctor: no note
+        self.assertEqual(tail[-1], "PASS doctor.protection: o/n main is protected")
+        self.assertEqual(len(tail), 15)
+        self.assertEqual([line for line in tail if line.startswith("FAIL")], [])
+        log = self.ghlog()
+        self.assertEqual((log[:3], sorted(log[3:])), ([G_REPO, G_PROT, G_PUT], sorted([G_REPO, G_PROT])))
+        self.assertEqual(self.ghlog("state.log"), ["cfg=1 src=0 dst=1"])  # at the PUT the moves were done
+
+    def test_init_apply_doctor_raises(self):  # IA10 (E3), PC1-c
+        for exc, want in ((GateError("boom"), "FAIL doctor.input: boom"),
+                          (RuntimeError("boom"), "FAIL doctor.input: RuntimeError: boom")):
+            with self.subTest(exc=type(exc).__name__):
+                root = os.path.join(self.tmp, "r-" + type(exc).__name__)
+                shutil.copytree(self.root, root, symlinks=True)
+                with mock.patch.object(doctor, "check", side_effect=exc):
+                    code, out, _ = self.mc("apply", root=root)
+                before, tail = self.doc_split(out)
+                self.assertEqual((code, tail, before[-1]), (1, [want], NOTE_WRITTEN), out)
+                self.assertTrue(os.path.isfile(os.path.join(root, ".strict-delivery/config.yml")))
+        group = getattr(builtins, "BaseExceptionGroup", None)
+        if group is None:
+            self.skipTest("BaseExceptionGroup is absent before 3.11")
+        root = os.path.join(self.tmp, "r-group")
+        shutil.copytree(self.root, root, symlinks=True)
+        with mock.patch.object(doctor, "check", side_effect=group("g", [KeyboardInterrupt()])):
+            with self.assertRaises(group):
+                self.mc("apply", root=root)
+
+    def test_init_apply_doctor_lines_equal_doctor_main(self):  # IA11, PC1-a, PC1-b (one printing function)
+        code, out, _ = self.mc("apply")
+        want_code, want = self.doctor_main()
+        self.assertEqual((code, want_code), (0, 0))
+        self.assertEqual("".join(line + "\n" for line in self.doc_split(out)[1]), want)
+        self.assertTrue(out.endswith(want))
+        self.github_unprotected()
+        code, out, _ = self.mc("apply")
+        want_code, want = self.doctor_main()
+        self.assertEqual((code, want_code), (1, 1))
+        self.assertTrue(out.endswith(want))
+        self.assertEqual("".join(line + "\n" for line in self.doc_split(out)[1]), want)
+
+    def test_init_apply_never_commits_with_doctor(self):  # IA13 (P:4631): doctor adds nothing to the index
+        count = git(self.root, "rev-list", "--count", "HEAD")
+        code, out, _ = self.mc("apply")
+        self.assertEqual(self.doc_split(out)[1], DOCTOR_FRESH)
+        self.assertEqual(git(self.root, "rev-list", "--count", "HEAD"), count)
+        self.assertEqual(git(self.root, "diff", "--cached", "--name-only"), "")
+
+    def test_init_apply_linked_worktree_doctor(self):  # IA14 (P:4600): the hooks note, then doctor's lines
+        wt = os.path.join(self.tmp, "wt")
+        git(self.root, "worktree", "add", "-q", wt, "-b", "other")
+        code, out, _ = self.mc("apply", root=wt)
+        before, tail = self.doc_split(out)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(before[0], "note: hooks go to %s, shared by every worktree of this repository"
+                         % os.path.join(self.root, ".git", "hooks"))
+        self.assertEqual(tail, DOCTOR_FRESH)
+        self.assertTrue(os.path.isfile(os.path.join(self.root, ".git", "hooks", "pre-commit")))
+
+    def test_init_apply_symlink_root_doctor(self):  # RT9 with doctor: a root given as a link to the top level (the real path)
+        link = os.path.join(self.tmp, "link")
+        os.symlink(self.root, link)
+        code, out, _ = self.mc("apply", root=link)
+        self.assertEqual((code, self.doc_split(out)[1]), (0, DOCTOR_FRESH), out)
+
+    def test_init_apply_framework_dir_no_doctor(self):  # IA15
+        fw = plugin.framework_dir()
+        before = snapshot(os.path.join(fw, "profiles"))
+        code, out, _ = self.mc("apply", root=fw)
+        self.assertEqual(code, 1)
+        self.assertIn("is the framework's own directory; pass the target repository's top level", out)
+        self.assertNotIn("doctor.", out)
+        self.assertEqual(snapshot(os.path.join(fw, "profiles")), before)
+
+    def doctor_objects(self, lines):
+        """The doctor lines as the ``--json`` objects: ``PASS id[: reason]`` -> ``{"id", "status", "reason"}``."""
+        out = []
+        for line in lines:
+            status, rest = line.split(" ", 1)
+            ident, _sep, reason = rest.partition(": ")
+            out.append({"id": ident, "status": status, "reason": reason})
+        return out
+
+    def test_init_apply_json_has_doctor(self):  # IA12 (A, owner delegation run 22): one JSON object per doctor line, no note
+        code, out, _ = self.mc("apply", js=True)
+        lines = out.splitlines()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(lines[:len(STATUS_FRESH)], STATUS_FRESH)  # the status listing stays text, first (P:4631)
+        self.assertEqual([json.loads(line) for line in lines[len(STATUS_FRESH):]], self.doctor_objects(DOCTOR_FRESH), out)
+        self.assertEqual(len(lines), len(STATUS_FRESH) + 15)
+        self.github_unprotected()  # the same, initialised tree: doctor FAILs now; the exit follows doctor (plan :4787)
+        code, out, _ = self.mc("apply", js=True)
+        objects = [json.loads(line) for line in out.splitlines() if line.startswith("{")]
+        self.assertEqual(code, 1, out)
+        self.assertEqual(objects, self.doctor_objects(DOCTOR_FRESH[:-1]
+                                                      + ["FAIL doctor.protection: pull request not required"]), out)
+        self.assertNotIn("files were written", out)  # no note line under --json
+        self.assertTrue(out.endswith(json.dumps(objects[-1]) + "\n"))
+
+    def test_init_apply_json_exit_follows_init_and_doctor(self):  # IA4 under --json: init's own FAIL keeps the exit 1
+        self.docs()
+        self.trace_git(fail_on='*" mv -- docs/superpowers/specs"*')
+        code, out, _ = self.mc("apply", migrate=True, js=True)
+        objects = [json.loads(line) for line in out.splitlines() if line.startswith("{")]
+        self.assertEqual(code, 1, out)
+        self.assertEqual(objects[0]["id"], "init.migrate")
+        self.assertEqual(self.doctor_objects(DOCTOR_FRESH), objects[1:])
+
+    def test_init_apply_write_failure_no_doctor(self):  # unlisted flow (a) (controller, run 22): a partial write is not "after the writes"
+        self.init_config()
+        os.chmod(os.path.join(self.root, ".strict-delivery"), 0o555)
+        self.addCleanup(os.chmod, os.path.join(self.root, ".strict-delivery"), 0o755)
+        with mock.patch.object(doctor, "check", side_effect=AssertionError("doctor must not run")):
+            code, out, _ = self.mc("apply")
+        self.assertEqual((code, out), (1, "FAIL init.write: .strict-delivery/state: cannot create (Permission denied)\n"
+                                          "written: \n"))
+
+    def test_init_apply_status_failure_no_doctor(self):  # unlisted flow (a): the status listing failed, no doctor after it
+        self.trace_git(fail_on='*"status --porcelain=v1 --untracked-files=all"*')
+        with mock.patch.object(doctor, "check", side_effect=AssertionError("doctor must not run")):
+            code, out, _ = self.mc("apply")
+        self.assertEqual((code, out), (1, "FAIL init.status: git status --porcelain failed (exit 1)\n"))
+        self.assertTrue(os.path.isfile(os.path.join(self.root, ".strict-delivery/config.yml")))  # the writes stay
+
 
 class TestPartBFindings(More):
     """The folded findings of 4d.1's code: F-20261125-iu7y (one conflict line per fault), -m638 (the ``/`` boundary),
@@ -4711,7 +5064,7 @@ class TestPartBFindings(More):
                     count += 1
                     shutil.copytree(self.root, root, symlinks=True)
                     helpers.write_record(root, ".strict-delivery/config.yml", {
-                        "schema": "config/2", "framework_version": "0.0.0", "profile": "standard",
+                        "schema": "config/2", "framework_version": "0.1.0", "profile": "standard",
                         "commands": answers()["commands"], "paths": {key: path}})
                     self.accepted_pair(root, ci)
 
@@ -4767,7 +5120,7 @@ class TestPartBFindings(More):
             root = os.path.join(self.tmp, "u1-" + key)
             shutil.copytree(self.root, root, symlinks=True)
             helpers.write_record(root, ".strict-delivery/config.yml", {
-                "schema": "config/2", "framework_version": "0.0.0", "profile": "standard",
+                "schema": "config/2", "framework_version": "0.1.0", "profile": "standard",
                 "commands": answers()["commands"], "paths": {key: "CLAUDE.mdx"}})
             self.accepted_pair(root)
 
@@ -4884,7 +5237,9 @@ class TestFix2b(Mig):
         with mock.patch.object(init.docmove, "plan_moves", hooked):
             code, out, _ = self.mc("apply", migrate=True)
         self.assertEqual(len(calls), 2)
-        fails = [l for l in out.splitlines() if l.startswith("FAIL ")]
+        fails = [l for l in out.splitlines() if l.startswith("FAIL ") and not l.startswith("FAIL doctor.")]  # init's lines
+        self.assertEqual([l.split(" ", 1)[1].split(":", 1)[0] for l in self.doc_split(out)[1]],  # plan :4787: doctor follows
+                         [l.split(" ", 1)[1].split(":", 1)[0] for l in DOCTOR_FRESH], out)
         self.assertTrue(os.path.isfile(os.path.join(self.root, ".strict-delivery/config.yml")))  # CD12: the writes stay
         for dst in (PLAN_NEW, SPEC_NEW):
             self.assertFalse(os.path.lexists(os.path.join(self.root, dst)), dst)  # nothing moved
