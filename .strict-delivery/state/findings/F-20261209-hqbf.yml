@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261209-hqbf
+status: open
+source: 5b.3 review 8 (records/5b.3-review-8.md) U1
+severity: LOW
+class: "path-to-name matching under Unicode normalization of the tipread kind read: show_file path, is_file path, entries directory, over NFD entry names (regular, symlink, tree, gitlink)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 5b.3-F
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 8fd7aadc5d50ecdab71537a6d67be41832fa02d9
+    by: stream-records
+review_round: 8
+caused_by_change: false
+dimension: path-to-name matching under Unicode normalization
