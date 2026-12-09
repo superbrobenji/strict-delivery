@@ -203,9 +203,16 @@ def _is_checkout(path: str, bb: str, common: str) -> bool:
     repository or a FIFO, all fail: git then finds nothing, another repository, or a repository above the path
     (F-20261126-hmyt). Exit 128 from ``symbolic-ref`` means git cannot examine the entry there (for example it was renamed
     away, lost its ``.git`` or became a file since the calls above, or its ref store is broken): the entry is skipped like a
-    prunable one (F-20261128-5vz9). A change between the calls after which git still answers (a ``.git`` re-pointed to
-    another repository's checkout on ``bb``, or a ``.git`` removed while an outer repository on ``bb`` lies above the path)
-    is not detected (F-20261129-j4km). Read-only plumbing only (``rev-parse``, ``symbolic-ref``): no hook, fsmonitor or configured program
+    prunable one (F-20261128-5vz9). Rule C under Q-REC20-1: an entry is the checkout only when, at the time of the check,
+    git in it gives a toplevel equal to the listed path, the same common dir and HEAD ``refs/heads/<bb>``; an entry that
+    fails any of these at the time of the check is skipped; a change after the check is not detected (stated limit, H4:
+    ``base_errors`` prints a command and runs none). The check is the three calls below, one after another, each seeing the
+    directory as it is when it runs. A change before ``--show-toplevel`` or before ``--git-common-dir`` is seen by the calls
+    that follow and the entry is skipped (a ``.git`` re-pointed to another repository's checkout on ``bb`` gives that
+    repository's common dir, a ``.git`` removed while an outer repository on ``bb`` lies above the path gives that
+    repository's toplevel). A change after ``--git-common-dir`` and before ``symbolic-ref``, after which git there still
+    answers ``refs/heads/<bb>`` (the same two changes), is not detected: the command is printed for a path that is no
+    longer this repository's checkout (F-20261129-j4km, -vnzt, -xupk). Read-only plumbing only (``rev-parse``, ``symbolic-ref``): no hook, fsmonitor or configured program
     runs. Needs git 2.31 (``--path-format``): an older git exits 129, a GateError."""
     top = _own_path(path, "--show-toplevel")
     if top is None or not _same_dir(top, path):

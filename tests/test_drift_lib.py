@@ -2,6 +2,8 @@
 G, F, N, K, R, O, E, V rows; the row id is in each test's docstring). Expected values are typed by hand; git facts are
 read with plain ``git`` in the test (``rev-parse``, ``log --first-parent``), never with ``drift`` or ``gitinfo``."""
 import builtins
+import collections
+import itertools
 import json
 import os
 import random
@@ -689,28 +691,82 @@ class Behind(unittest.TestCase):
         self.assertEqual(self.behind("ts"), [])
 
 
-def pair_cells():
-    """The cells of H5 (pair matrix, Q-RC14-1 (a)) as ``(layout, state, mode)``. A layout is the relation of the paths of the
-    main checkout R, the linked worktree A that has main and, where one is named, another linked worktree B: A below R, A
-    outside R, A below B, A above B (B below A), R below A, A listed at R's own path, two entries on main listed at one path,
-    and two entries on main with one directory inside the other (in both orders of the admin names). A state is how the
-    entry on main is left (``usable``, or locked and its ``.git`` gone, its directory moved away, replaced by a file or a
-    FIFO; for the nested pair the two letters ``u`` and ``b`` give parent and child). A mode is the spelling of the paths:
-    ``exact``, the linked directory renamed by case only (``folded-linked``), the root called in another case
-    (``folded-root``)."""
-    cells = []
-    for layout in ("below-root", "outside", "below-linked"):
-        cells += [(layout, s, "exact") for s in ("usable", "gitgone", "missing", "file", "fifo")]
-        cells += [(layout, "usable", "folded-linked"), (layout, "usable", "folded-root")]
-    for layout in ("above-linked", "root-below", "equal-linked"):
-        cells += [(layout, s, "exact") for s in ("usable", "gitgone")]
-        cells += [(layout, "usable", "folded-linked"), (layout, "usable", "folded-root")]
-    cells += [(layout, s, "exact") for layout in ("above-linked", "equal-linked") for s in ("missing", "file", "fifo")]
-    cells += [("equal-root", "usable", m) for m in ("exact", "folded-linked", "folded-root")]
-    for layout in ("nested-parent-first-name", "nested-child-first-name"):
-        cells += [(layout, s, "exact") for s in ("uu", "bu", "ub", "bb")]
-        cells += [(layout, "uu", "folded-linked"), (layout, "uu", "folded-root")]
-    return cells
+PAIR_LAYOUTS = ("below-root", "outside", "below-linked", "above-linked", "equal-linked", "root-below", "equal-root",
+                "nested", "base-side-equal", "rb-b-below-r", "rb-r-below-b", "rb-b-at-r")
+PAIR_STATES = ("usable", "gitgone", "missing", "file", "fifo", "uu", "bu", "ub", "bb")
+PAIR_MODES = ("exact", "folded-linked", "folded-root")
+PAIR_ORDERS = ("first", "second")
+PAIR_ONE_LINKED = ("below-root", "outside", "root-below", "equal-root")
+
+
+def pair_unbuildable(layout, state, mode, order, case_insensitive):
+    """The reason a cell of the pair product cannot be built, ``None`` when it can. Structural reasons first, then the
+    platform's (so a case-folded cell that is also structurally unbuildable is counted under its structural reason)."""
+    if (layout == "nested") != (state in ("uu", "bu", "ub", "bb")):
+        return "the pair states (parent, child) belong to the nested layout only, and the nested layout has no other state"
+    if order == "second" and layout in PAIR_ONE_LINKED:
+        return "one linked entry: there is no second admin name to order it against"
+    if layout == "root-below" and state in ("missing", "file", "fifo"):
+        return "the root lives inside the entry's directory: moving that away or replacing it by a file takes the root along"
+    if layout == "equal-root" and state != "usable":
+        return "the entry is listed at the main checkout's own path: breaking it breaks the repository drift is called in"
+    if mode == "folded-linked" and state == "missing":
+        return "the entry's directory is gone: nothing to rename by case"
+    if mode.startswith("folded") and not case_insensitive:
+        return "case-sensitive filesystem: a case-folded spelling names no directory"
+    return None
+
+
+def pair_cell_product(case_insensitive):
+    """The cells of H5 (pair matrix, Q-RC14-1 (a); stream-common line 79) as the full product of its dimensions with an
+    explicit filter: ``(built, filtered)``, ``built`` a list of ``(layout, state, mode, order)``, ``filtered`` a list of
+    those four and the reason (``pair_unbuildable``). A layout is the relation of the paths of the main checkout R, the
+    linked worktree A that has main, and where one is named a second linked worktree: A below R, A outside R, A below the
+    side worktree B (``below-linked``), A above B (``above-linked``), R below A (``root-below``), A listed at R's own path
+    (``equal-root``), two entries on main listed at one path (``equal-linked``), two entries on main with one directory
+    inside the other (``nested``; the parent and the child), A and a side worktree listed at one path (``base-side-equal``),
+    and the pairs of R and B: B below R with A below B, R below B, B listed at R's path. A state is how the entry on main is
+    left: ``usable``, or locked and its ``.git`` gone (``gitgone``), its directory moved away (``missing``), replaced by a
+    file or a FIFO; for ``nested`` the pair of letters ``u`` and ``b`` for parent and child. A mode is the spelling of the
+    paths: ``exact``, the linked directory renamed by case only (``folded-linked``), the root called in another case
+    (``folded-root``). The order is which of the two entries has the admin name that sorts first."""
+    built, filtered = [], []
+    for cell in itertools.product(PAIR_LAYOUTS, PAIR_STATES, PAIR_MODES, PAIR_ORDERS):
+        why = pair_unbuildable(*cell, case_insensitive)
+        if why is None:
+            built.append(cell)
+        else:
+            filtered.append(cell + (why,))
+    return built, filtered
+
+
+NFC = unicodedata.normalize("NFC", "café")  # U+00E9; the same on Unicode 13.0 (3.9) and 15.1 (3.13)
+NFD = unicodedata.normalize("NFD", "café")  # U+0065 U+0301
+
+
+def respell_unbuildable(kind, call, spelling, case_ci, norm_ci):
+    "The reason a cell of the respelling product duplicates another or cannot be built, ``None`` when it is neither."
+    folds = case_ci if kind == "parent-case" else norm_ci
+    if spelling == "distinct" and not folds:
+        return "this filesystem keeps the two spellings apart: the plain respelling already is the distinct name"
+    return None
+
+
+def respell_cell_product(case_ci, norm_ci):
+    """The respellings of the F-20261128-r9xe class that the record R3-F2 lists (root renamed NFD to NFC, root made NFD,
+    a parent of both root and worktree renamed by case) as ``(kind, call, spelling)``: the spelling the directory is
+    renamed to (``fs``: the respelling a filesystem may fold; ``distinct``: a name no filesystem folds, the build a
+    case- and normalization-sensitive filesystem makes of ``fs``), and the spelling drift is called by (the new one or the
+    old one). Returns ``(built, filtered)`` like ``pair_cell_product``."""
+    built, filtered = [], []
+    for cell in itertools.product(("root-nfd-to-nfc", "root-nfc-to-nfd", "parent-case"), ("new", "old"),
+                                  ("fs", "distinct")):
+        why = respell_unbuildable(*cell, case_ci, norm_ci)
+        if why is None:
+            built.append(cell)
+        else:
+            filtered.append(cell + (why,))
+    return built, filtered
 
 
 class Fresh(GitIsolatedTestCase):
@@ -1652,32 +1708,34 @@ class Fresh(GitIsolatedTestCase):
         else:
             self.assertEqual(state, "missing")
 
-    def pair_cell(self, n, layout, state, mode):
+    def pair_cell(self, n, layout, state, mode, order):
         """Build one H5 cell; returns (the root to call with, the hand-written verdict): the path of the one usable entry
         on main that is the checkout, ``None`` for the refusal, or ``("first", [paths])`` when the first listed of the
-        usable entries is it. ``n`` makes every directory of the cell unique."""
+        usable entries is it. ``n`` makes every directory of the cell unique; ``order`` names the two linked entries so
+        that the first of them (A, or the parent) gets the admin name ``a`` (``first``) or ``b`` (``second``)."""
         root = self.wcase("mx%d" % n)
         d = os.path.join(self.tmp, "mx%d-d" % n)
+        na, nb = ("a", "b") if order == "first" else ("b", "a")
         call = root
         if layout in ("below-root", "outside", "below-linked"):
             if layout == "below-root":
-                a = os.path.join(root, "a")
+                a = os.path.join(root, na)
             elif layout == "outside":
-                a = os.path.join(d, "a")
+                a = os.path.join(d, na)
             else:
-                git(root, "worktree", "add", "-q", "-b", "side", os.path.join(d, "b"))
-                a = os.path.join(d, "b", "a")
+                git(root, "worktree", "add", "-q", "-b", "side", os.path.join(d, nb))
+                a = os.path.join(d, nb, na)
             git(root, "worktree", "add", "-q", a, "main")
             self.break_entry(root, a, state)
             return self.fold_cell(mode, call, a), a if state == "usable" else None
         if layout == "above-linked":
-            a = os.path.join(d, "a")
+            a = os.path.join(d, na)
             git(root, "worktree", "add", "-q", a, "main")
-            git(root, "worktree", "add", "-q", "-b", "side", os.path.join(a, "b"))
+            git(root, "worktree", "add", "-q", "-b", "side", os.path.join(a, nb))
             self.break_entry(root, a, state)
             return self.fold_cell(mode, call, a), a if state == "usable" else None
         if layout == "root-below":  # the main checkout lives inside the linked worktree that has main
-            a = os.path.join(d, "a")
+            a = os.path.join(d, na)
             git(root, "worktree", "add", "-q", a, "main")
             moved = os.path.join(a, "r")
             os.rename(root, moved)
@@ -1685,24 +1743,47 @@ class Fresh(GitIsolatedTestCase):
             self.break_entry(moved, a, state)
             return self.fold_cell(mode, moved, a), a if state == "usable" else None
         if layout == "equal-root":  # the entry on main is listed at the path of the main checkout itself
-            a = os.path.join(d, "a")
+            a = os.path.join(d, na)
             git(root, "worktree", "add", "-q", a, "main")
-            with open(os.path.join(root, ".git", "worktrees", "a", "gitdir"), "w") as fh:
+            with open(os.path.join(root, ".git", "worktrees", na, "gitdir"), "w") as fh:
                 fh.write(os.path.join(root, ".git") + "\n")
             self.assertEqual(git(root, "worktree", "list", "--porcelain").count("worktree " + root + "\n"), 2)
             return self.fold_cell(mode, call, root), None  # the checkout at that path is on elsewhere
-        if layout == "equal-linked":  # two entries on main listed at one path
-            a, b = os.path.join(d, "a"), os.path.join(d, "b")
+        if layout in ("equal-linked", "base-side-equal"):  # two entries listed at A's path (the second on main, or on side)
+            a, b = os.path.join(d, na), os.path.join(d, nb)
             git(root, "worktree", "add", "-q", a, "main")
-            git(root, "worktree", "add", "-q", "-f", b, "main")
-            with open(os.path.join(root, ".git", "worktrees", "b", "gitdir"), "w") as fh:
+            if layout == "equal-linked":
+                git(root, "worktree", "add", "-q", "-f", b, "main")
+            else:
+                git(root, "worktree", "add", "-q", "-b", "side", b)
+            with open(os.path.join(root, ".git", "worktrees", nb, "gitdir"), "w") as fh:
                 fh.write(os.path.join(a, ".git") + "\n")
             self.break_entry(root, a, state)
             return self.fold_cell(mode, call, a), a if state == "usable" else None
+        if layout.startswith("rb-"):  # the main checkout R and a worktree B on side, with A on main
+            if layout == "rb-b-below-r":  # B below R, A below B
+                b = os.path.join(root, nb)
+                a = os.path.join(b, na)
+                git(root, "worktree", "add", "-q", "-b", "side", b)
+                git(root, "worktree", "add", "-q", a, "main")
+                self.break_entry(root, a, state)
+            else:
+                a, b = os.path.join(d, na), os.path.join(d, nb)
+                git(root, "worktree", "add", "-q", a, "main")
+                git(root, "worktree", "add", "-q", "-b", "side", b)
+                if layout == "rb-r-below-b":  # R below B
+                    moved = os.path.join(b, "r")
+                    os.rename(root, moved)
+                    git(moved, "worktree", "repair", a, b)
+                    root = call = moved
+                else:  # B listed at R's path
+                    with open(os.path.join(root, ".git", "worktrees", nb, "gitdir"), "w") as fh:
+                        fh.write(os.path.join(root, ".git") + "\n")
+                self.break_entry(root, a, state)
+            return self.fold_cell(mode, call, a), a if state == "usable" else None
         # nested: two entries on main, the child directory inside the parent's; ``state`` is the pair (parent, child)
-        parent_name, child_name = ("a", "b") if layout == "nested-parent-first-name" else ("b", "a")
-        parent = os.path.join(d, parent_name)
-        child = os.path.join(parent, child_name)
+        parent = os.path.join(d, na)
+        child = os.path.join(parent, nb)
         git(root, "worktree", "add", "-q", parent, "main")
         git(root, "worktree", "add", "-q", "-f", child, "main")
         self.break_entry(root, parent, "usable" if state[0] == "u" else "gitgone")
@@ -1726,18 +1807,27 @@ class Fresh(GitIsolatedTestCase):
         return call
 
     def test_base_worktree_pair_matrix(self):
-        """H5: the cross product of the checkouts (the main checkout, the linked worktree that has main, another linked
-        worktree) in the relations equal, below and above, in the exact case and case-folded, and with the entry on main
-        usable or broken in each way git lists it (cells: ``pair_cells``). The invariant of every cell: a printed command
-        names the directory whose own top level git reports as itself, run in no other checkout (the follow oracle), and an
-        entry whose own top level is not its path is skipped (the refusal)."""
+        """H5 (zmyc): the generated full product of ``pair_cell_product`` (layout x entry state x mode x listing order, with
+        the explicit unbuildable filter, each filtered cell named with its reason) is run cell by cell. The invariant of
+        every cell: a printed command names the directory whose own top level git reports as itself, run in no other
+        checkout (the follow oracle), and an entry whose own top level is not its path, or that is not usable, is skipped
+        (the refusal). The verdict is written by hand from Rule C and P: the entry on main that is usable gives its path; of
+        two usable entries the first listed; none left, the refusal. The counts of built and filtered cells are asserted."""
         insensitive = self.case_insensitive()
-        ran = 0
-        for n, (layout, state, mode) in enumerate(pair_cells()):
-            if mode.startswith("folded") and not insensitive:
-                continue  # a case-sensitive filesystem has no second spelling of a directory
-            with self.subTest(layout=layout, state=state, mode=mode):
-                call, want = self.pair_cell(n, layout, state, mode)
+        built, filtered = pair_cell_product(insensitive)
+        reasons = collections.Counter(c[4] for c in filtered)
+        print("test_base_worktree_pair_matrix: case-insensitive=%s product=%d built=%d filtered=%d" % (
+            insensitive, len(built) + len(filtered), len(built), len(filtered)), file=sys.stderr)
+        for why, count in sorted(reasons.items()):
+            print("  filtered %3d: %s" % (count, why), file=sys.stderr)
+        # 12 layouts x 9 states x 3 modes x 2 orders = 648; built 257 where case-folded spellings exist, 91 where not (hand
+        # count: the exact mode alone: 5 + 5 + 10 + 10 + 10 + 2 + 1 + 8 + 10 + 30)
+        self.assertEqual(len(built) + len(filtered), 648)
+        self.assertEqual((len(built), len(filtered)), (257, 391) if insensitive else (91, 557))
+        self.assertEqual(len(set(built)), len(built))
+        for n, (layout, state, mode, order) in enumerate(built):
+            with self.subTest(layout=layout, state=state, mode=mode, order=order):
+                call, want = self.pair_cell(n, layout, state, mode, order)
                 if type(want) is tuple:
                     listed = subprocess.run(["git", "-C", call, "worktree", "list", "--porcelain", "-z"],
                                             stdout=subprocess.PIPE, check=True).stdout.decode().split("\0")
@@ -1748,8 +1838,6 @@ class Fresh(GitIsolatedTestCase):
                 else:
                     self.assertTrue(os.path.samefile(git(want, "rev-parse", "--show-toplevel"), want))
                     self.verdict(call, [("base", self.cmd(want))], follow=True)
-                ran += 1
-        self.assertEqual(ran, len([c for c in pair_cells() if insensitive or not c[2].startswith("folded")]))
 
     def norm_insensitive(self):
         "True when the filesystem treats the NFC and the NFD spelling of one name as one directory (APFS, HFS+)."
@@ -2096,6 +2184,158 @@ class Fresh(GitIsolatedTestCase):
                 with mock.patch.dict(os.environ, {"PATH": bin_dir + os.pathsep + os.environ["PATH"]}):
                     self.assertEqual(drift.base_errors(root, dict(config.load(root), base_branch="main")),
                                      [("base", listed % want)])
+
+    def test_base_git_call_messages(self):
+        """F-20261128-zsw2: the text of a failing or non-UTF-8 ``git symbolic-ref`` (the entry check; the message is wrapped
+        by the listing refusal) and of a failing or non-UTF-8 ``git rev-parse --verify --symbolic-full-name`` (the printed
+        short name; a GateError of its own): a fake ``git`` first on the PATH, in this test's sandbox, fails only that call,
+        every other call runs the real git. Each text names the call, so a changed name is seen."""
+        real_git = shutil.which("git")
+        bin_dir = os.path.join(self.tmp, "fakebin")
+        os.mkdir(bin_dir)
+        listed = "update main from the remote: the worktrees cannot be listed: %s, so no update command is given"
+        for label, entry, glob, action, want, wrapped in (
+                ("sym-exit-129", True, '*" symbolic-ref "*', "exit 129", "git symbolic-ref failed (exit 129)", True),
+                ("sym-not-utf8", True, '*" symbolic-ref "*', "printf '\\377\\n'",
+                 "git symbolic-ref gave output that is not valid UTF-8", True),
+                ("short-exit-129", False, '*"--quiet --symbolic-full-name"*', "exit 129",
+                 "git rev-parse --symbolic-full-name failed (exit 129)", False),
+                ("short-not-utf8", False, '*"--quiet --symbolic-full-name"*', "printf '\\377\\n'",
+                 "git rev-parse gave output that is not valid UTF-8", False)):
+            with self.subTest(label):
+                root, wt = self.linked("gm-" + label)
+                script = ("#!/bin/sh\nif [ \"$2\" = \"%s\" ]; then\n  case \"$*\" in\n    %s) %s;;\n"
+                          "  esac\nfi\nexec %s \"$@\"\n" % (wt if entry else root, glob, action, real_git))
+                fake = os.path.join(bin_dir, "git")
+                with open(fake, "w") as fh:
+                    fh.write(script)
+                os.chmod(fake, 0o755)
+                cfg = dict(config.load(root), base_branch="main")
+                with mock.patch.dict(os.environ, {"PATH": bin_dir + os.pathsep + os.environ["PATH"]}):
+                    if wrapped:
+                        self.assertEqual(drift.base_errors(root, cfg), [("base", listed % want)])
+                    else:
+                        with self.assertRaises(GateError) as e:
+                            drift.base_errors(root, cfg)
+                        self.assertEqual(str(e.exception), want)
+
+    def respell_cell(self, n, kind, call, spelling):
+        """Build one respelling cell (see ``respell_cell_product``): the directory ``old`` (the root, or the parent of the
+        root and of the worktree) is renamed to ``new``. Returns (the path to call drift with, the root's new path, the path
+        of the linked worktree A on main as git lists it)."""
+        tag = "rs%d" % n
+        if kind == "parent-case":
+            par = os.path.join(self.tmp, tag + "-Par")
+            os.mkdir(par)
+            old_root = os.path.join(par, "root")
+            os.rename(self.wcase(tag), old_root)
+            wt = os.path.join(par, "w")
+            git(old_root, "worktree", "add", "-q", wt, "main")
+            new_par = os.path.join(self.tmp, tag + ("-par" if spelling == "fs" else "-moved"))
+            os.rename(par, new_par)
+            new_root = os.path.join(new_par, "root")
+        else:
+            old_name, fs_name = (NFD, NFC) if kind == "root-nfd-to-nfc" else (NFC, NFD)
+            old_root = self.wcase("%s-%s" % (tag, old_name))
+            wt = os.path.join(self.tmp, tag + "-d", "w")
+            git(old_root, "worktree", "add", "-q", wt, "main")
+            new_root = os.path.join(self.tmp, "%s-%s" % (tag, fs_name if spelling == "fs" else "moved"))
+            os.rename(old_root, new_root)
+        return (new_root if call == "new" else old_root), new_root, wt
+
+    def test_base_worktree_respelled(self):
+        """F-20261128-r9xe, -zmyc: the respellings the record R3-F2 lists, generated (``respell_cell_product``): the root
+        renamed NFD to NFC, the root made NFD (renamed NFC to NFD), and a parent of both the root and the worktree renamed
+        by case, each called by the new and by the old spelling. On a filesystem that folds the spelling (macOS APFS) it is
+        one directory: the command with the listed path. On one that does not (Linux), and for the ``distinct`` stand-in
+        (a name no filesystem folds, run on every platform), the directory at the old spelling is gone: the call by the new
+        spelling finds the worktree's ``.git`` naming a repository path that no longer exists (or the worktree's listed path
+        gone) and skips it, the refusal; the call by the old spelling names no repository, a GateError. The code points
+        used are U+00E9 and U+0065 U+0301 (the same normalization on Unicode 13.0 and 15.1) and ASCII."""
+        case_ci, norm_ci = self.case_insensitive(), self.norm_insensitive()
+        built, filtered = respell_cell_product(case_ci, norm_ci)
+        print("test_base_worktree_respelled: case-insensitive=%s normalization-insensitive=%s product=%d built=%d filtered=%d"
+              % (case_ci, norm_ci, len(built) + len(filtered), len(built), len(filtered)), file=sys.stderr)
+        for cell in filtered:
+            print("  filtered %s: %s" % (cell[:3], cell[3]), file=sys.stderr)
+        # 3 kinds x 2 calls x 2 spellings = 12; the distinct stand-in duplicates the plain one where the filesystem keeps
+        # the two spellings apart: the parent-case kind where case is kept, the two normalization kinds where it is
+        kept_apart = (0 if case_ci else 1) + (0 if norm_ci else 2)
+        self.assertEqual((len(built), len(filtered)), (12 - 2 * kept_apart, 2 * kept_apart))
+        self.assertEqual(NFC.encode("utf-8"), b"caf\xc3\xa9")
+        self.assertEqual(NFD.encode("utf-8"), b"cafe\xcc\x81")
+        for n, (kind, call, spelling) in enumerate(built):
+            with self.subTest(kind=kind, call=call, spelling=spelling):
+                at, new_root, wt = self.respell_cell(n, kind, call, spelling)
+                if spelling == "fs" and (case_ci if kind == "parent-case" else norm_ci):
+                    self.verdict(at, [("base", self.cmd(wt))], follow=True)
+                elif call == "new":
+                    self.verdict(at, [("base", self.NOCO)])
+                else:
+                    with self.assertRaises(GateError) as e:
+                        drift.base_errors(at, dict(config.load(new_root), base_branch="main"))
+                    self.assertEqual(str(e.exception), "git rev-parse --show-toplevel failed (exit 128)")
+
+    def test_base_worktree_moment_product(self):
+        """F-20261129-vnzt, -xupk, -5vz9 (Rule C under Q-REC20-1: "an entry is the checkout only when, at the time of the
+        check, git in it gives a toplevel equal to the listed path, the same common dir and HEAD refs/heads/<bb>; an entry
+        that fails any of these at the time of the check is skipped; a change after the check is not detected (stated limit,
+        H4: base_errors prints a command and runs none)"): the product {the change happens just before ``--show-toplevel``,
+        before ``--git-common-dir``, before ``symbolic-ref``} x {the ``.git`` is re-pointed to another repository's checkout
+        on main (``repoint-foreign``), the ``.git`` is removed while an outer repository on main lies above the path
+        (``gitgone-outer``)}, 6 cells, none filtered. The change is made once, by a ``gitinfo._run`` stand-in, in the
+        entry's directory. Verdict by hand: a change before a call the check still makes is the state at the time of the
+        check: the entry fails Rule C and is skipped (the refusal); a change after the last of the three (the third call
+        has run when ``symbolic-ref`` starts) is not detected, so the command is printed (the stated limit, U1)."""
+        real = gitinfo._run
+        before = {"toplevel": lambda args: "--path-format=absolute" in args and args[-1] == "--show-toplevel",
+                  "common-dir": lambda args: "--path-format=absolute" in args and args[-1] == "--git-common-dir",
+                  "symbolic-ref": lambda args: args[0] == "symbolic-ref"}
+        cells = list(itertools.product(("toplevel", "common-dir", "symbolic-ref"), ("repoint-foreign", "gitgone-outer")))
+        self.assertEqual(len(cells), 6)
+        for n, (moment, change) in enumerate(cells):
+            with self.subTest(moment=moment, change=change):
+                tag = "mp%d" % n
+                root = self.wcase(tag)
+                if change == "gitgone-outer":
+                    outer = os.path.join(self.tmp, tag + "-outer")
+                    os.mkdir(outer)
+                    git(outer, "init", "-q", "-b", "main")
+                    wt = os.path.join(outer, "x", "wt")
+                else:
+                    wt = os.path.join(self.tmp, tag + "-wt")
+                git(root, "worktree", "add", "-q", wt, "main")
+                dotgit = os.path.join(wt, ".git")
+                if change == "repoint-foreign":
+                    foreign = os.path.join(self.tmp, tag + "-foreign")
+                    os.mkdir(foreign)
+                    make_repo(foreign)
+                    git(foreign, "checkout", "-q", "-b", "elsewhere")
+                    fwt = os.path.join(self.tmp, tag + "-foreign-wt")
+                    git(foreign, "worktree", "add", "-q", fwt, "main")
+                    foreign_admin = os.path.join(foreign, ".git", "worktrees", os.path.basename(fwt))
+                done: list = []
+
+                def run(r, name, args, *a, **k):
+                    if r == wt and not done and before[moment](args):
+                        done.append(moment)
+                        if change == "repoint-foreign":
+                            with open(dotgit, "w") as fh:
+                                fh.write("gitdir: %s\n" % foreign_admin)
+                        else:
+                            os.rename(dotgit, dotgit + ".gone")
+                    return real(r, name, args, *a, **k)
+                detected = moment != "symbolic-ref"
+                with mock.patch("gates.lib.gitinfo._run", side_effect=run):
+                    self.verdict(root, [("base", self.NOCO if detected else self.cmd(wt))])
+                self.assertEqual(done, [moment])
+                # after the change git in the directory is not this repository's checkout (the premise of both verdicts)
+                if change == "repoint-foreign":
+                    self.assertFalse(os.path.samefile(git(wt, "rev-parse", "--path-format=absolute", "--git-common-dir"),
+                                                      os.path.join(root, ".git")))
+                else:
+                    self.assertFalse(os.path.samefile(git(wt, "rev-parse", "--show-toplevel"), wt))
+                self.assertEqual(git(wt, "symbolic-ref", "-q", "HEAD"), "refs/heads/main")
 
     def test_base_worktree_nonutf8_path(self):
         "H6: a worktree path that is not UTF-8 text keeps the existing GateError text (macOS refuses such a name: skipped)"
