@@ -1,0 +1,29 @@
+schema: finding/1
+id: F-20261209-6ngu
+status: in-progress
+source: L2.1a delta review 3 (residual/L2.1a-delta-review-3.md) R3-1
+severity: MEDIUM
+class: "B6 acceptance, creation not under the fixture config: (k) patch-dict entries GIT_CONFIG_PARAMETERS, GIT_CONFIG_COUNT/KEY_n/VALUE_n; (l) inherited GIT_CONFIG_* not removed by a setUpModule form; (m) an undo of GIT_CONFIG_GLOBAL after setUpModule (setUp, setUpClass, a test method, a class decorator with clear=True, stopall, a string-target patch, update, clear, del, pop, assignment); (n) os.__dict__['environ'] replaced"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: L2.1a
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 05345b6c7613286119ace0d2cf0bfd0ae32f48b5
+    by: implementer-L2.1a-r3
+  - status: planned
+    sha: 05345b6c7613286119ace0d2cf0bfd0ae32f48b5
+    by: implementer-L2.1a-r3
+  - status: in-progress
+    sha: 05345b6c7613286119ace0d2cf0bfd0ae32f48b5
+    by: implementer-L2.1a-r3
+review_round: 3
+caused_by_change: false
+dimension: B6 acceptance rule form
