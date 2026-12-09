@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261209-xxgj
+status: open
+source: ".superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk13-mut-full-48387126408-summary.log FAIL hk5-fix3a.G1, hk5-fix3a.G2: TIMEOUT"
+severity: LOW
+class: "ids whose mutation makes the killing tests loop forever (TIMEOUT on both interpreters, summary FAILED): hk5-fix3a.G1 (bashpolicy.py alias chain: seen.add(name) removed), hk5-fix3a.G2 (bashpolicy.py nested alias expansion: seen.add(name) removed)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: c3b5fef0aefc1503e2ed26991fbba371fbaf48c8
+    by: controller
+review_round: 9
+caused_by_change: true
+dimension: planted bugs that hang instead of failing

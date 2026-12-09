@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261209-hpf8
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk13-mut-full-48387126408-summary.log survivors CV-B485-1, CV-B687-1, CV-B831-2, CV-P168-1, MD4-16
+severity: LOW
+class: "other survivors of run 48387126408 in the 3b.2 tables: CV-B485-1 (bashpolicy.py alias expansion startswith('!') -> '!x'), CV-B687-1 (the -c option loop n < len(words) -> <=), CV-B831-2 (n_flag(call.expansion_words) -> False), CV-P168-1 (pre_bash.py hook.bash.input line text for a non-dict tool_input, tests.test_hook_bash), MD4-16 (bashpolicy.py arity check except (TypeError, ValueError) -> except TypeError)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: c3b5fef0aefc1503e2ed26991fbba371fbaf48c8
+    by: controller
+review_round: 9
+caused_by_change: true
+dimension: planted bugs surviving the stream-end run
