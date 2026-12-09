@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261209-hqbf
-status: open
+status: closed
 source: 5b.3 review 8 (records/5b.3-review-8.md) U1
 severity: LOW
 class: "path-to-name matching under Unicode normalization of the tipread kind read: show_file path, is_file path, entries directory, over NFD entry names (regular, symlink, tree, gitlink)"
@@ -13,11 +13,16 @@ owner:
   task: 5b.3-F
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 0f5ddd52935e66faedb44d4a23d87c63ca79d60f
 history:
   - status: open
     sha: 8fd7aadc5d50ecdab71537a6d67be41832fa02d9
     by: stream-records
+  - status: closed
+    sha: 0f5ddd52935e66faedb44d4a23d87c63ca79d60f
+    by: stream-records
 review_round: 8
 caused_by_change: false
 dimension: path-to-name matching under Unicode normalization
+resolved_by: 2026-10-31-strict-delivery-framework
