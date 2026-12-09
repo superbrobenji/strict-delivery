@@ -1,10 +1,12 @@
 """Dispatch rules for ``gate_dispatch`` (spec section 10, plan Task 2c.3): roles, tiers, dispatchers, depth and limits,
-the prompt grammar, the strict block and the small re-review conditions 1-5 (standard library only).
+the prompt grammar, the strict block and the small re-review conditions 1-8 (standard library only).
 
-Narrow promise of ``small_errors`` (module contract): it checks spec section 10's small re-review conditions 1-5 only as
-far as a gate can: round, ancestry, diff size, excluded paths and finding severities. It does not check that no owner
-question is open or that the previous review found no fix-caused defect: the controller's line carries both
-(``questions=none``, ``prev-fix-defects=0``) and a small re-reviewer escalates when either is false (owner Q-RD-12 (a)).
+Narrow promise of ``small_errors`` (module contract): it checks spec section 10's small re-review conditions 1-8 only as
+far as a gate can: round, ancestry, diff size, excluded paths, finding severities, and (plan Task R4.1) Rule N not
+firing, from review 3 Rule T converging and, with ``escape_cost`` set, the expected next-round cost below one round, read
+from ``loopstats.small_signals``. It does not check that no owner question is open or that the previous review found
+no fix-caused defect: the controller's line carries both (``questions=none``, ``prev-fix-defects=0``) and a small
+re-reviewer escalates when either is false (owner Q-RD-12 (a)).
 
 No ``str.lower``, ``isdigit``, ``isprintable`` or ``strip`` of non-ASCII text decides a verdict, and no ``int()`` reads
 text of unbounded length, so the verdicts are the same on every supported interpreter (table rows V1, V2)."""
@@ -428,8 +430,41 @@ def _numstat(root: str, a: str, b: str) -> list:
     return out
 
 
+_ID_TEXT = re.compile(r"[1-9][0-9]*")
+
+
+def _exact(name: str, value: object, kind: type) -> None:
+    """Exact types only (stream-common, exact-type rows; owner Q-RS4-1 (A)): a subclass, a ``bool`` for an ``int`` and
+    every other type is a named ``TypeError``."""
+    if type(value) is not kind:
+        raise TypeError("small_errors: %s must be exactly %s, not %s" % (name, kind.__name__,
+                                                                         safe_text(type(value).__name__)))
+
+
+def _narrowed_ids(narrowed: list) -> list:
+    """The narrowing ids of a parsed line (``small_line`` gives decimal texts) as ints; an item that is not an exact
+    ``str`` of a decimal id of at most ``MAX_DIGITS`` digits is refused before any ``int()``."""
+    out = []
+    for i, text in enumerate(narrowed):
+        _exact('line["narrowed"][%d]' % i, text, str)
+        if len(text) > MAX_DIGITS or _ID_TEXT.fullmatch(text) is None:
+            raise ValueError('small_errors: line["narrowed"][%d] is not a decimal id of 1 to %d digits' % (i, MAX_DIGITS))
+        out.append(int(text))
+    return out
+
+
 def small_errors(line: dict, findings_ids: list, root: str, cfg: dict) -> list:
-    """Reasons the small re-review conditions 1-5 do not hold (module docstring: the narrow promise)."""
+    """Reasons the small re-review conditions 1-8 do not hold (module docstring: the narrow promise). Every argument
+    has an exact type (``TypeError`` otherwise); ``line`` is ``small_line``'s result."""
+    _exact("line", line, dict)
+    _exact("findings_ids", findings_ids, list)
+    _exact("root", root, str)
+    _exact("cfg", cfg, dict)
+    _exact('line["round"]', line["round"], int)
+    _exact('line["narrowed"]', line["narrowed"], list)
+    _exact('line["plan"]', line["plan"], str)
+    _exact('line["task"]', line["task"], str)
+    narrowed = _narrowed_ids(line["narrowed"])
     small = cfg["reviews"]["small"]
     out = []
     if not 1 <= line["round"] <= 4:
@@ -461,14 +496,18 @@ def small_errors(line: dict, findings_ids: list, root: str, cfg: dict) -> list:
                         break
     except GateError as e:
         out.append("fix: %s" % e)
-    out += _severity_errors(findings_ids, root, cfg)
+    out += _finding_errors(line, narrowed, findings_ids, root, cfg)
     return out
 
 
-def _severity_errors(findings_ids: list, root: str, cfg: dict) -> list:
+def _finding_errors(line: dict, narrowed: list, findings_ids: list, root: str, cfg: dict) -> list:
+    """The conditions over the finding store, read once: the severity of each named finding, then (``round`` 1 to 4
+    only, D-R41-1) the signals of ``loopstats.small_signals`` over the task's findings with ``rounds = round`` (plan
+    Task R4.1). A store that cannot be loaded is one reason and no signals (D-R41-4); a ``GateError`` of the signals is
+    one reason, ``signals: <text>``, which names the finding when the error does (fail closed, D-R41-2)."""
     if not findings_ids:
         return ["## Findings names no finding id"]
-    from gates.lib import store
+    from gates.lib import loopstats, store
     try:
         records = store.Store(root, "finding", cfg).load()
     except GateError as e:
@@ -480,6 +519,17 @@ def _severity_errors(findings_ids: list, root: str, cfg: dict) -> list:
             out.append("finding %s names no finding record" % fid)
         elif any(row.get("severity") not in ("LOW", "MEDIUM") for row in rows):
             out.append("finding %s is not LOW or MEDIUM" % fid)
+    if 1 <= line["round"] <= 4:
+        try:
+            signals = loopstats.small_signals(records, line["plan"], line["task"], line["round"], narrowed, cfg)
+        except GateError as e:
+            return out + ["signals: %s" % e]
+        if signals["rule_n"]:
+            out.append("rule N fired")
+        if signals["converging"] is False:
+            out.append("rule T not converging")
+        if signals["ev_below_one"] is False:
+            out.append("expected next-round cost not below one round")
     return out
 
 
