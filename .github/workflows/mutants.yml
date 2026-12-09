@@ -31,6 +31,7 @@ on:
       - 'gates/tools/init.py'
       - 'playbook/review.md'
       - 'playbook/sessions.md'
+      - 'scripts/release.py'
       - 'skills/strict-delivery/prompts/controller.md'
       - 'skills/strict-delivery/prompts/final_reviewer.md'
       - 'skills/strict-delivery/prompts/implementer.md'
