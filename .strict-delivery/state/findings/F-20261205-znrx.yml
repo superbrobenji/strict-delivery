@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261205-znrx
+status: open
+source: 6R.2 final review 2 (residual/6R.2-final-review-2.md) Finding 3
+severity: LOW
+class: "near-miss heading edge: scripts/release.py:47 _NEAR_MISS vs G2 POOL tests/test_release.py:1861 (spot mutant SM4 survives): tab after hashes, 1-3 leading spaces, setext, [Unreleased]"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 6R.2-F
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 2c9be854c9d2ca2136b85ff85b44867d5cdb1592
+    by: residual-controller-13
+review_round: 5
+caused_by_change: true
+dimension: near-miss Unreleased heading spellings
