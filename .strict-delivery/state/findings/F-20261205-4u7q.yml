@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261205-4u7q
+status: open
+source: 6R.2 final review 2 (residual/6R.2-final-review-2.md) Finding 2
+severity: LOW
+class: "CRLF per site: scripts/release.py:320 keeps CR bytes of .strict-delivery/config.yml with no pinning test (spot mutant SM2 survives tests.test_release); .gitignore refused with no test; each other site"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 6R.2-F
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 2c9be854c9d2ca2136b85ff85b44867d5cdb1592
+    by: residual-controller-13
+review_round: 5
+caused_by_change: true
+dimension: CRLF line ends per site

@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261129-ppru
+status: open
+source: 6R.2 review 4 (residual/6R.2-review-4.md) Unrelated 1, R3-16
+severity: LOW
+class: "message parts with a whole-line reader and no table id: scripts/release.py:389 '; nothing written' (R3-16, KILLED by tests.test_release whole; drop reason at .strict-delivery/mutants/6R.2.py:129-132 says survived), :150 :157 :167 :179 'cannot be read (%s)', :171 'changed while it was being read', :405 'cannot be written (%s)'"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 6R.2-F
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: d62186efddce1d975830b665dd8076bb88fc94e2
+    by: residual-controller-12
+review_round: 4
+caused_by_change: false
+dimension: message parts without a table id
