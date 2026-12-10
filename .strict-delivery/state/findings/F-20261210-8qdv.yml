@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261210-8qdv
-status: open
+status: closed
 source: 5c.4-F review 1 (records/5c.4-F-review-1.md, F2)
 severity: LOW
 class: "H5 pair cells filtered as unbuildable that are buildable: nested layout x entry state, with the filter reason 'the nested layout has no other state' at tests/test_drift_lib.py:699-712: nested pairs (parent usable or gitgone) x (child file, fifo or missing) x (first, second order) = 12 cells, each in the exact and folded-root modes where the filesystem builds them; and nested x single states (usable, gitgone, missing, file, fifo) dropped by the same reason"
@@ -16,11 +16,16 @@ owner:
   task: 5c.4-F
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 2617457134d02a35d981a95854d75633731ba099
 history:
   - status: open
     sha: 7ccbe10d4dcc70bdba39e7a4fb9f72c24b52202f
     by: stream-records
+  - status: closed
+    sha: 2617457134d02a35d981a95854d75633731ba099
+    by: stream-records
 review_round: 1
 caused_by_change: true
 dimension: H5 pair cells filtered as unbuildable that are buildable
+resolved_by: 2026-10-31-strict-delivery-framework
