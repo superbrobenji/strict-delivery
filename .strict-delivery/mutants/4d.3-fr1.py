@@ -29,6 +29,7 @@
 # condition, the `elif`, the root in the joined length; one id per distinct message; one id per other condition); KILL is the generated class TestOverLongPaths of tests/test_init_over_long.py.
 # Survivors round (PR #59, CI mutants run 48486205990 on 0dd9a29, pr mode): d3-fr1-46, -56 and -57 SURVIVED against tests.test_init_key_pairs (and tests.test_init,
 # tests.test_init_over_long); their KILL is the new module tests.test_init_planned_guards (row G: `.git` without hooks; row C: the `index` cells U-1 refuses). No other id changes.
+# tests.test_init_reviews also kills -56 and -57 (controller's step-1 par_mutants run at 0dd9a29: TestPairMatrix.test_pair_matrix on the 10 `index` cells that U-1 refuses and that equal a planned directory); -46 survives it.
 M = {
     'd3-fr1-1': ('gates/tools/init.py', '            if key != store and inside(key, store):', '            if key != store and not inside(key, store):'),
     'd3-fr1-2': ('gates/tools/init.py', '        if f[key] == f["architecture"]:', '        if f[key] != f["architecture"]:'),
@@ -215,8 +216,8 @@ KILL = {
     'd3-fr1-53': ('tests.test_init_key_pairs',),
     'd3-fr1-54': ('tests.test_init_key_pairs',),
     'd3-fr1-55': ('tests.test_init_key_pairs',),
-    'd3-fr1-56': ('tests.test_init_planned_guards',),
-    'd3-fr1-57': ('tests.test_init_planned_guards',),
+    'd3-fr1-56': ('tests.test_init_planned_guards', 'tests.test_init_reviews'),
+    'd3-fr1-57': ('tests.test_init_planned_guards', 'tests.test_init_reviews'),
     'd3-fr1-58': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
     'd3-fr1-59': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
     'd3-fr1-61': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
