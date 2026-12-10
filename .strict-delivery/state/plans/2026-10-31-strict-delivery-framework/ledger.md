@@ -1985,3 +1985,5 @@ DENIAL 3 (runtime 3 fix implementer, runtime/3a2-fix-r5-impl.md:43, [Destructive
 - 2026-12-10 Program: owner "recommended for all": CI30 plan approved without CI30.5 (about 2.36M harness; CI30.5 registered as a follow-up); Q-CI30-1 (a) provisional weight = local time x2, replaced by the CI figure at stream end; Q-CI30-2 (a) a #59-sized PR ends red with NOT_RUN ids, B1+B3 (about 600k) planned after the tag. Records 27 told to build in two lanes from main fdb1f20; CI30.3b may wait for config's key_pairs split.
 
 - 2026-12-10 Program: records 27 BLOCKED at its budget checkpoint before the CI30 build (no child dispatched; lanes block/records-b3 and block/records-b3-s at fdb1f20, clean). Dispatched records 28 for the CI30 build (check dispatch 18 PASS 0 FAIL).
+
+- 2026-12-10 Program: residual 21 forced handback (BLOCKED) with two R3.2 fix-round-1 children live (Bash side b2-r32, Agent side b2-r32a); 474k harness. Dispatched residual 22 (check dispatch 18 PASS 0 FAIL); the two children's handbacks will be forwarded to it.
