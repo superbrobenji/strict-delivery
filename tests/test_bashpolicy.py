@@ -2351,8 +2351,11 @@ class G2AliasGeneratedTest(unittest.TestCase):
             pool = G2_V1 + tuple(rng.sample(G2_V2, 6)) + G2_NAMES
             aliases = {name: rng.choice(pool) for name in G2_NAMES}
             name = rng.choice(G2_NAMES)
-            classes.add(g2_check(aliases, rng.choice(G2_V4), name.upper() if rng.random() < 0.5 else name,
-                                 rng.choice(("session", "a1")), "seed=%d case %d" % (GEN_SEED, i), bad))
+            # F-20261209-xxgj (F9-3): a seeded dict can hold a cycle (a -> b -> a, a `!` body naming another alias that names it
+            # back), so each case runs under the cycle bound: a broken ``seen`` guard FAILS the test here, within CYCLE_BOUND seconds
+            args = (aliases, rng.choice(G2_V4), name.upper() if rng.random() < 0.5 else name,
+                    rng.choice(("session", "a1")), "seed=%d case %d" % (GEN_SEED, i), bad)
+            classes.add(bounded(lambda args=args: g2_check(*args), CYCLE_BOUND, CYCLE_WHAT))
         gen_fail(self, "G2 V2/V3", GEN_SEED, bad, 5000)
         self.assertEqual(classes, set(G2_CLASSES))   # R4-4: every oracle class of G2 occurs
 
@@ -4472,6 +4475,72 @@ def _r6_prefix_test(prefix):
 
 for _name, _prefix in R6_PREFIXES:   # S1: one test per prefix of the class (three feeding texts, two shell words)
     setattr(R6StdinShellTest, "test_S1_" + _name, _r6_prefix_test(_prefix))
+
+
+# ---- fix round 9 (review 9 of the stream-end planted-bug run 48387126408): F-20261209-6adt, F-20261209-hpf8 ----
+class _NoParameterMethod:
+    def state():   # a method with no parameter at all: inspect.signature(bound method) raises ValueError on 3.9 and 3.13
+        return frozenset(), [], None
+
+
+class Round9SurvivorTest(unittest.TestCase):
+    """One test per survivor id of the stream-end run that a test of this module kills. Every expected value is written by hand
+    from the docstring of the function it calls or from the table row it cites."""
+
+    N_FLAG = "FAIL hook.bash.bypass.n-flag: git commit -n skips the hooks; " + BANG
+
+    def test_write_text_refusals_names_the_first_bad_parameter(self):  # S1, hk5-fix3b.MB11 (rows ET37, ET38, ET39 in order)
+        for text in ("git status", "echo hi", "git zz; ls", ""):
+            with self.subTest(text=text):
+                with self.assertRaisesRegex(TypeError, "^aliases must be a dict$"):
+                    bp.write_text_refusals(text, None, None)   # aliases and agent_key both bad: aliases is named
+                with self.assertRaisesRegex(TypeError, "^aliases must map str to str$"):
+                    bp.write_text_refusals(text, {"zz": None}, b"session")
+                with self.assertRaisesRegex(TypeError, "^agent_key must be str, not "):
+                    bp.write_text_refusals(text, {"zz": "log"}, None)   # only agent_key bad: it is named
+        with self.assertRaisesRegex(TypeError, "^text must be str, not "):
+            bp.write_text_refusals(None, None, None)   # text first
+
+    def test_git_call_bang_alias_body_has_no_subcommand(self):  # S3, CV-B485-1 (a `!` body: sub is None; docstring of _resolve)
+        for text, aliases, args, expansions in (
+                ("git x foo", {"x": "!echo hi"}, ["foo"], ["!echo hi"]),                         # the first alias
+                ("git x z", {"x": "y extra", "y": "!echo hi"}, ["extra", "z"], ["y extra", "!echo hi"]),   # reached by a chain
+                ("git --no-pager x", {"x": "!git y", "y": "status"}, [], ["!git y"])):
+            with self.subTest(text=text):
+                self.assertEqual(bp.git_call(shellscan.scan(text), aliases),
+                                 bp.GitCall(lines=[], argv_C=None, sub=None, args=args, expansion_words=[],
+                                            expansions=expansions, env_refused=False))
+
+    def test_expansion_c_option_all_options(self):  # S4, CV-B687-1: expansions made only of options end; no -c, so False
+        for aliases in ({"a": "-p"}, {"a": "--no-pager --bare"}, {"a": "--git-dir"}, {"a": "-P"}, {"a": "-p -P"}):
+            with self.subTest(aliases=aliases):
+                call = bp.git_call(shellscan.scan("git a"), aliases)
+                self.assertIsNone(call.sub)   # every word of the expansion is an option: no subcommand
+                self.assertIs(bp.expansion_c_option(call), False)
+        for aliases in ({"a": "-C x"}, {"a": "-p -C x"}):   # -C takes no value in _resolve: x is the subcommand
+            with self.subTest(aliases=aliases):
+                self.assertIs(bp.expansion_c_option(bp.git_call(shellscan.scan("git a"), aliases)), False)
+        for aliases in ({"a": "-c"}, {"a": "-p -c a=b"}, {"a": "-C x -c a=b"}):   # the -c is found, as before
+            with self.subTest(aliases=aliases):
+                self.assertIs(bp.expansion_c_option(bp.git_call(shellscan.scan("git a"), aliases)), True)
+
+    def test_n_flag_only_in_the_expansion_words(self):  # S5, CV-B831-2: the verdict is the one of -n in the command's own args
+        want = [self.N_FLAG]
+        self.assertEqual(bp.commit_refusals("git commit -n -m m", pol(), Recorder()), want)
+        for aliases in ({"ci": "commit -n"}, {"ci": "commit -an"}, {"ci": "commit -m x -n"}, {"cn": "commit -n", "ci": "cn"}):
+            with self.subTest(aliases=aliases):
+                rec = Recorder()
+                self.assertEqual(bp.commit_refusals("git ci -m m", pol(aliases=aliases), rec), want)
+                self.assertEqual(rec.calls, [])
+        rec = Recorder()   # no -n in the expansion or the args: no n-flag line (the clean-tree step is the next one)
+        self.assertNotIn(self.N_FLAG, bp.commit_refusals("git ci -m m", pol(aliases={"ci": "commit -a"}), rec))
+
+    def test_state_access_method_of_no_parameter_is_refused(self):  # S7, MD4-16 (row F4d-3: unreadable signature is refused)
+        for label, bad in (("method of no parameter", _NoParameterMethod().state),):
+            with self.subTest(bad=label):
+                with self.assertRaises(TypeError) as cm:
+                    pol(state_access=bad)
+                self.assertEqual(str(cm.exception), _STATE_ARITY)
 
 
 if __name__ == "__main__":

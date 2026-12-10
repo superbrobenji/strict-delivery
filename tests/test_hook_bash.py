@@ -2929,6 +2929,28 @@ class ExactTypesHookTest(HookCase):
                                      FW)
                 self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", self.LINE))
 
+    INPUT_LINE = "FAIL hook.bash.input: command must be a string; " + WAY   # row ET34, ET35 (hand-written from the row)
+
+    def test_input_line_through_the_hook(self):  # ET35: a tool_input object whose command is not a str, the exact line
+        for tool_input in ({}, {"command": None}, {"command": 1}, {"command": ["git", "commit"]}, {"command": {}}):
+            with self.subTest(tool_input=repr(tool_input)):
+                r = self.B("", tool_input=tool_input)
+                self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", self.INPUT_LINE + "\n"))
+
+    def test_input_line_for_a_tool_input_that_is_not_a_dict(self):  # ET34, CV-P168-1 (F-20261209-hpf8)
+        # hookio refuses a tool_input that is not an object before any handler runs (the test above), so the line of
+        # ``pre_bash.handle`` for such a value is read in process, as tests/test_bashpolicy.py ExactTypesHandleTest does
+        from gates.hooks import pre_bash
+        from gates.lib import hookio
+        raw = {"tool_name": "Bash", "tool_input": {"command": "ls", "description": "d"}, "session_id": "s1", "cwd": self.R}
+        c = hookio.context("PreToolUse", raw, {"PATH": os.environ["PATH"]}, githooks.framework_dir())
+        self.assertIs(type(c), hookio.HookContext)
+        self.assertEqual(pre_bash.handle(c), hookio.Outcome())
+        for bad in (None, [], ["ls"], "ls", 3, {"command": "ls"}.items()):
+            with self.subTest(tool_input=repr(bad)):
+                c.tool_input = bad
+                self.assertEqual(pre_bash.handle(c), hookio.Outcome(deny=[self.INPUT_LINE]))
+
 
 # Task 3b.2 R4-1 (Q-HK6-1 (a)): nested shell -c operands
 # F-20261128-pqc4, through the production hook for the three actors (session at R, subagent bound to W at R and at W).
