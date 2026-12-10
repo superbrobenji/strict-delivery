@@ -5,6 +5,13 @@ M = {
     # id for every other changed condition; cut 2: comparisons only as boundary variants; cut 3: GUARD; cut 4: no per-operand id on an
     # operand a generated test matrix enumerates; cut 5: no extra id for a finding fixed with a red-on-parent transcript; message
     # rule: one id per distinct message). Every id is killed by tests.test_bashpolicy (the K comment names the tests).
+    # Part 2a (fix round 1 of the part 1 review, hooks stream controller 15): F-20261210-b3ka: the 19 kept ids of a changed guard condition
+    # the review lists are in GUARD (R7-95, the D9 `_ansi_escape(one)` condition the part left unchanged, stays out). F-20261210-hfpq (a): the 23
+    # dropped ids whose cited rule did not hold are restored (R7-4, 8, 28, 29, 31, 32, 34, 36, 39, 42, 48, 49, 50, 52, 53, 56, 58, 59, 61, 70, 73,
+    # 74, 75: all guard conditions, so in GUARD; R7-42 re-pointed to the changed return of `_no_operand`). R7-40, R7-41, R7-89 and R7-90 are
+    # re-pointed to the lines part 2a changed (`_no_operand`'s return, `if stdin and extended`). P2A-1..P2A-20: the conditions part 2a adds or
+    # changes beside the lines its red-on-parent transcript covers (cut 5): row K1 `and not operand`, row E1 `_only_expansions`, row W1
+    # (`GIT_WRITES`, `is_git_write`, `_action_indicated`), row D1 (nested views of the no-verify check) and row N1 (`pre_bash._nul_in`).
     # SPLIT on 3.9 (expected, equivalent there): R7-1, R7-2 and R7-6 (a staticmethod object is not callable on 3.9, so the plain
     #     `not callable` refusal already gives the text; they are killed on 3.13 only).
     # Dropped as equivalent: `_CALLABLE_WRAPPERS = (staticmethod, staticmethod)` (a classmethod object is not callable on 3.9 or 3.13);
@@ -57,9 +64,9 @@ M = {
     # K tests.test_bashpolicy.R7FdRedirectTest (test_U2_empty_word_before_a_redirection_is_an_operand)
     'R7-38': ('gates/lib/bashpolicy.py', '    if ahead in _REDIRECTS and (word[:1] == "{" and word[-1:] == "}" and len(word) > 2 or word and _DIGITS.issuperset(word)):\n', '    if ahead in _REDIRECTS and (word[:1] == "{" and word[-1:] == "}" and len(word) > 2 or word and _DIGITS.issubset(word)):\n'),
     # K tests.test_bashpolicy.R7FdRedirectTest (test_U2_generated_fd_forms)
-    'R7-40': ('gates/lib/bashpolicy.py', '        return True\n    return _expands(word)\n', '        return False\n    return _expands(word)\n'),
+    'R7-40': ('gates/lib/bashpolicy.py', '        return True\n    return _expands(word) or _only_expansions(word)\n', '        return False\n    return _expands(word) or _only_expansions(word)\n'),
     # K tests.test_bashpolicy.R7FdRedirectTest (test_U2_generated_fd_forms)
-    'R7-41': ('gates/lib/bashpolicy.py', '    return _expands(word)\n', '    return not _expands(word)\n'),
+    'R7-41': ('gates/lib/bashpolicy.py', '    return _expands(word) or _only_expansions(word)\n', '    return not _expands(word) or _only_expansions(word)\n'),
     # K tests.test_bashpolicy.R7FdRedirectTest (test_U2_expansion_form0)
     'R7-43': ('gates/lib/bashpolicy.py', '_DOLLAR_SPECIALS = frozenset("@*?$!#-")', '_DOLLAR_SPECIALS = frozenset("*?$!#-")'),
     # K tests.test_bashpolicy.R7FdRedirectTest (test_U2_expansion_form11: `$@`)
@@ -103,16 +110,14 @@ M = {
     # K tests.test_bashpolicy.R7SplitFeedTest (test_U1_reproducers: `g''it`)
     'R7-87': ('gates/lib/bashpolicy.py', '            quoted.extend(word for word in words if any(ch in word for ch in "\\"\'\\\\"))\n', '            quoted.extend(word for word in () if any(ch in word for ch in "\\"\'\\\\"))\n'),
     # K tests.test_bashpolicy.R7SplitFeedTest (test_U1_reproducers)
-    'R7-89': ('gates/lib/bashpolicy.py', '    if stdin:   # row U1', '    if not stdin:   # row U1'),
+    'R7-89': ('gates/lib/bashpolicy.py', '    if stdin and extended:   # row U1', '    if not stdin and extended:   # row U1'),
     # K tests.test_bashpolicy.R7SplitFeedTest (test_U1_reproducers)
-    'R7-90': ('gates/lib/bashpolicy.py', '    if stdin:   # row U1', '    if True:   # row U1'),
+    'R7-90': ('gates/lib/bashpolicy.py', '    if stdin and extended:   # row U1', '    if extended:   # row U1'),
     # K tests.test_bashpolicy.R7SplitFeedTest (test_U1_no_stdin_shell_no_new_view)
     'R7-93': ('gates/lib/bashpolicy.py', '        views.extend((word, " ".join(shellscan.scan(word).words)) for word in quoted)\n', '        views.extend((word, word) for word in quoted)\n'),
     # K tests.test_bashpolicy.R7SplitFeedTest (test_U1_reproducers)
     'R7-95': ('gates/lib/bashpolicy.py', '            refused = refused or (bool(nested) and _ansi_escape(one))\n', '            refused = refused or (bool(nested) and _ansi_escape(text))\n'),
     # K tests.test_bashpolicy.R7AnsiTest (test_B2_c_form0..6, test_B2_eval_form0..6: the outer text holds `$\'`, not `$'`)
-    # dropped R7-4: cut 1: `issubclass` instead of `isinstance` is an operand variant of the condition held by the isinstance negation id (R7-3 for state_access, R7-7 for run_gates) and the None id (R7-2, R7-6)
-    # dropped R7-8: cut 1: `issubclass` instead of `isinstance` is an operand variant of the condition held by the isinstance negation id (R7-3 for state_access, R7-7 for run_gates) and the None id (R7-2, R7-6)
     # dropped R7-11: cut 4: the path role of target_root's NUL loop is enumerated by tests.test_bashpolicy.R7NulGeneratedTest (path role x file state x NUL position); R7-10 and R7-13 hold the loop's operands, one id per condition
     # dropped R7-12: cut 4: the path role of target_root's NUL loop is enumerated by tests.test_bashpolicy.R7NulGeneratedTest (path role x file state x NUL position); R7-10 and R7-13 hold the loop's operands, one id per condition
     # dropped R7-19: message rule: one id per distinct message; R7-20 holds the `has no git top level` text
@@ -120,33 +125,98 @@ M = {
     # dropped R7-23: cut 4: the digits of _DIGITS are enumerated by test_U2_every_ascii_digit_is_an_fd_word (R7FdRedirectTest); R7-21 holds the set, one id per condition
     # dropped R7-25: cut 4: an operand of the fd-word condition of _no_operand, enumerated by test_U2_generated_fd_forms (the ten fd forms x shell x prefix x option, exhaustive); R7-24, R7-27, R7-30, R7-33, R7-35, R7-37 and R7-38 hold the condition
     # dropped R7-26: cut 4: an operand of the fd-word condition of _no_operand, enumerated by test_U2_generated_fd_forms (the ten fd forms x shell x prefix x option, exhaustive); R7-24, R7-27, R7-30, R7-33, R7-35, R7-37 and R7-38 hold the condition
-    # dropped R7-28: cut 4: an operand of the fd-word condition of _no_operand, enumerated by test_U2_generated_fd_forms (the ten fd forms x shell x prefix x option, exhaustive); R7-24, R7-27, R7-30, R7-33, R7-35, R7-37 and R7-38 hold the condition
-    # dropped R7-29: cut 4: an operand of the fd-word condition of _no_operand, enumerated by test_U2_generated_fd_forms (the ten fd forms x shell x prefix x option, exhaustive); R7-24, R7-27, R7-30, R7-33, R7-35, R7-37 and R7-38 hold the condition
-    # dropped R7-31: cut 4: an operand of the fd-word condition of _no_operand, enumerated by test_U2_generated_fd_forms (the ten fd forms x shell x prefix x option, exhaustive); R7-24, R7-27, R7-30, R7-33, R7-35, R7-37 and R7-38 hold the condition
-    # dropped R7-32: cut 4: an operand of the fd-word condition of _no_operand, enumerated by test_U2_generated_fd_forms (the ten fd forms x shell x prefix x option, exhaustive); R7-24, R7-27, R7-30, R7-33, R7-35, R7-37 and R7-38 hold the condition
-    # dropped R7-34: cut 4: an operand of the fd-word condition of _no_operand, enumerated by test_U2_generated_fd_forms (the ten fd forms x shell x prefix x option, exhaustive); R7-24, R7-27, R7-30, R7-33, R7-35, R7-37 and R7-38 hold the condition
-    # dropped R7-36: cut 4: an operand of the fd-word condition of _no_operand, enumerated by test_U2_generated_fd_forms (the ten fd forms x shell x prefix x option, exhaustive); R7-24, R7-27, R7-30, R7-33, R7-35, R7-37 and R7-38 hold the condition
-    # dropped R7-39: cut 4: an operand of the fd-word condition of _no_operand, enumerated by test_U2_generated_fd_forms (the ten fd forms x shell x prefix x option, exhaustive); R7-24, R7-27, R7-30, R7-33, R7-35, R7-37 and R7-38 hold the condition
-    # dropped R7-42: cut 1: `return False` and `return not _expands(word)` change the same return of _no_operand; R7-41 holds it
     # dropped R7-44: cut 4: the one-character parameters of _DOLLAR_SPECIALS are enumerated by test_U2_expansion_form0..14; R7-43 holds the set
     # dropped R7-45: cut 4: the one-character parameters of _DOLLAR_SPECIALS are enumerated by test_U2_expansion_form0..14; R7-43 holds the set
-    # dropped R7-48: cut 1: operand variants of the backtick condition of _expands; R7-46 and R7-47 hold it (== to !=)
-    # dropped R7-49: cut 1: operand variants of the backtick condition of _expands; R7-46 and R7-47 hold it (== to !=)
-    # dropped R7-50: cut 1: operand variants of the backtick condition of _expands; R7-46 and R7-47 hold it (== to !=)
-    # dropped R7-52: cut 1: operand variants of `if word[:1] != "$"` of _expands; R7-51 holds it
-    # dropped R7-53: cut 1: operand variants of `if word[:1] != "$"` of _expands; R7-51 holds it
-    # dropped R7-56: cut 1 and cut 2: operand variants of the `${x}` condition of _expands; R7-55, R7-57 and R7-60 hold it (== to !=)
-    # dropped R7-58: cut 1 and cut 2: operand variants of the `${x}` condition of _expands; R7-55, R7-57 and R7-60 hold it (== to !=)
-    # dropped R7-59: cut 1 and cut 2: operand variants of the `${x}` condition of _expands; R7-55, R7-57 and R7-60 hold it (== to !=)
-    # dropped R7-61: cut 1 and cut 2: operand variants of the `${x}` condition of _expands; R7-55, R7-57 and R7-60 hold it (== to !=)
     # dropped R7-63: cut 4: operands of the name return of _expands, enumerated by test_U2_expansion_form0..14; R7-62, R7-64 and R7-67 hold the condition
     # dropped R7-65: cut 4: operands of the name return of _expands, enumerated by test_U2_expansion_form0..14; R7-62, R7-64 and R7-67 hold the condition
     # dropped R7-66: cut 4: operands of the name return of _expands, enumerated by test_U2_expansion_form0..14; R7-62, R7-64 and R7-67 hold the condition
     # dropped R7-68: cut 4: operands of the name return of _expands, enumerated by test_U2_expansion_form0..14; R7-62, R7-64 and R7-67 hold the condition
-    # dropped R7-70: cut 1: return-operand variants of the _no_operand branch of _after_shell; R7-69 and R7-72 hold it
-    # dropped R7-73: cut 1: return-operand variants of the _no_operand branch of _after_shell; R7-69 and R7-72 hold it
-    # dropped R7-74: cut 1: return-operand variants of the _no_operand branch of _after_shell; R7-69 and R7-72 hold it
-    # dropped R7-75: cut 1: return-operand variants of the _no_operand branch of _after_shell; R7-69 and R7-72 hold it
+    # K tests.test_bashpolicy (restored in part 2a, F-20261210-hfpq a: a guard condition of the part 1 port, cut 1 keeps its per-operand ids)
+    'R7-4': ('gates/lib/bashpolicy.py', 'if isinstance(self.state_access, _CALLABLE_WRAPPERS):', 'if issubclass(self.state_access, _CALLABLE_WRAPPERS):'),
+    # K tests.test_bashpolicy (restored in part 2a, F-20261210-hfpq a: a guard condition of the part 1 port, cut 1 keeps its per-operand ids)
+    'R7-8': ('gates/lib/bashpolicy.py', 'if isinstance(run_gates, _CALLABLE_WRAPPERS):   # row A2 (R6a-2)', 'if issubclass(run_gates, _CALLABLE_WRAPPERS):   # row A2 (R6a-2)'),
+    # K tests.test_bashpolicy (restored in part 2a, F-20261210-hfpq a: a guard condition of the part 1 port, cut 1 keeps its per-operand ids)
+    'R7-28': ('gates/lib/bashpolicy.py', '    if ahead in _REDIRECTS and (word[:1] == "{" and word[-1:] == "}" and len(word) > 2 or word and _DIGITS.issuperset(word)):\n', '    if ahead in _REDIRECTS and (word[:1] == "(" and word[-1:] == "}" and len(word) > 2 or word and _DIGITS.issuperset(word)):\n'),
+    # K tests.test_bashpolicy (restored in part 2a, F-20261210-hfpq a: a guard condition of the part 1 port, cut 1 keeps its per-operand ids)
+    'R7-29': ('gates/lib/bashpolicy.py', '    if ahead in _REDIRECTS and (word[:1] == "{" and word[-1:] == "}" and len(word) > 2 or word and _DIGITS.issuperset(word)):\n', '    if ahead in _REDIRECTS and (word[:1] == "{" or word[-1:] == "}" and len(word) > 2 or word and _DIGITS.issuperset(word)):\n'),
+    # K tests.test_bashpolicy (restored in part 2a, F-20261210-hfpq a: a guard condition of the part 1 port, cut 1 keeps its per-operand ids)
+    'R7-31': ('gates/lib/bashpolicy.py', '    if ahead in _REDIRECTS and (word[:1] == "{" and word[-1:] == "}" and len(word) > 2 or word and _DIGITS.issuperset(word)):\n', '    if ahead in _REDIRECTS and (word[:1] == "{" and word[-1:] == ")" and len(word) > 2 or word and _DIGITS.issuperset(word)):\n'),
+    # K tests.test_bashpolicy (restored in part 2a, F-20261210-hfpq a: a guard condition of the part 1 port, cut 1 keeps its per-operand ids)
+    'R7-32': ('gates/lib/bashpolicy.py', '    if ahead in _REDIRECTS and (word[:1] == "{" and word[-1:] == "}" and len(word) > 2 or word and _DIGITS.issuperset(word)):\n', '    if ahead in _REDIRECTS and (word[:1] == "{" and word[-1:] == "}" or len(word) > 2 or word and _DIGITS.issuperset(word)):\n'),
+    # K tests.test_bashpolicy (restored in part 2a, F-20261210-hfpq a: a guard condition of the part 1 port, cut 1 keeps its per-operand ids)
+    'R7-34': ('gates/lib/bashpolicy.py', '    if ahead in _REDIRECTS and (word[:1] == "{" and word[-1:] == "}" and len(word) > 2 or word and _DIGITS.issuperset(word)):\n', '    if ahead in _REDIRECTS and (word[:1] == "{" and word[-1:] == "}" and len(word) > 3 or word and _DIGITS.issuperset(word)):\n'),
+    # K tests.test_bashpolicy (restored in part 2a, F-20261210-hfpq a: a guard condition of the part 1 port, cut 1 keeps its per-operand ids)
+    'R7-36': ('gates/lib/bashpolicy.py', '    if ahead in _REDIRECTS and (word[:1] == "{" and word[-1:] == "}" and len(word) > 2 or word and _DIGITS.issuperset(word)):\n', '    if ahead in _REDIRECTS and (word[:1] == "{" and word[-1:] == "}" and len(word) > 2 or not word and _DIGITS.issuperset(word)):\n'),
+    # K tests.test_bashpolicy (restored in part 2a, F-20261210-hfpq a: a guard condition of the part 1 port, cut 1 keeps its per-operand ids)
+    'R7-39': ('gates/lib/bashpolicy.py', '    if ahead in _REDIRECTS and (word[:1] == "{" and word[-1:] == "}" and len(word) > 2 or word and _DIGITS.issuperset(word)):\n', '    if ahead in _REDIRECTS and (word[:1] == "{" and word[-1:] == "}" and len(word) > 2 or word and _DIGITS.isdisjoint(word)):\n'),
+    # K tests.test_bashpolicy (restored in part 2a, F-20261210-hfpq a: a guard condition of the part 1 port, cut 1 keeps its per-operand ids)
+    'R7-42': ('gates/lib/bashpolicy.py', '    return _expands(word) or _only_expansions(word)\n', '    return False\n'),
+    # K tests.test_bashpolicy (restored in part 2a, F-20261210-hfpq a: a guard condition of the part 1 port, cut 1 keeps its per-operand ids)
+    'R7-48': ('gates/lib/bashpolicy.py', '    if word[:1] == "`":\n        return word[-1:] == "`"\n', '    if word[:1] == "`":\n        return not word[-1:] == "`"\n'),
+    # K tests.test_bashpolicy (restored in part 2a, F-20261210-hfpq a: a guard condition of the part 1 port, cut 1 keeps its per-operand ids)
+    'R7-49': ('gates/lib/bashpolicy.py', '    if word[:1] == "`":\n        return word[-1:] == "`"\n', '    if word[:1] == "\'":\n        return word[-1:] == "`"\n'),
+    # K tests.test_bashpolicy (restored in part 2a, F-20261210-hfpq a: a guard condition of the part 1 port, cut 1 keeps its per-operand ids)
+    'R7-50': ('gates/lib/bashpolicy.py', '    if word[:1] == "`":\n        return word[-1:] == "`"\n', '    if word[:1] == "`":\n        return word[-1:] == "\'"\n'),
+    # K tests.test_bashpolicy (restored in part 2a, F-20261210-hfpq a: a guard condition of the part 1 port, cut 1 keeps its per-operand ids)
+    'R7-52': ('gates/lib/bashpolicy.py', '    if word[:1] != "$":\n        return False\n', '    if word[:1] != "$":\n        return True\n'),
+    # K tests.test_bashpolicy (restored in part 2a, F-20261210-hfpq a: a guard condition of the part 1 port, cut 1 keeps its per-operand ids)
+    'R7-53': ('gates/lib/bashpolicy.py', '    if word[:1] != "$":\n        return False\n', '    if word[:1] != "%":\n        return False\n'),
+    # K tests.test_bashpolicy (restored in part 2a, F-20261210-hfpq a: a guard condition of the part 1 port, cut 1 keeps its per-operand ids)
+    'R7-56': ('gates/lib/bashpolicy.py', '    if tail[:1] == "{":\n', '    if tail[:1] == "(":\n'),
+    # K tests.test_bashpolicy (restored in part 2a, F-20261210-hfpq a: a guard condition of the part 1 port, cut 1 keeps its per-operand ids)
+    'R7-58': ('gates/lib/bashpolicy.py', '        return tail[-1:] == "}" and "}" not in tail[:-1]\n', '        return tail[-1:] == ")" and "}" not in tail[:-1]\n'),
+    # K tests.test_bashpolicy (restored in part 2a, F-20261210-hfpq a: a guard condition of the part 1 port, cut 1 keeps its per-operand ids)
+    'R7-59': ('gates/lib/bashpolicy.py', '        return tail[-1:] == "}" and "}" not in tail[:-1]\n', '        return tail[-1:] == "}" or "}" not in tail[:-1]\n'),
+    # K tests.test_bashpolicy (restored in part 2a, F-20261210-hfpq a: a guard condition of the part 1 port, cut 1 keeps its per-operand ids)
+    'R7-61': ('gates/lib/bashpolicy.py', '        return tail[-1:] == "}" and "}" not in tail[:-1]\n', '        return tail[-1:] == "}" and "}" not in tail\n'),
+    # K tests.test_bashpolicy (restored in part 2a, F-20261210-hfpq a: a guard condition of the part 1 port, cut 1 keeps its per-operand ids)
+    'R7-70': ('gates/lib/bashpolicy.py', '    if _no_operand(word, ahead):   # row U2\n        return False, operand, forced\n', '    if _no_operand(word, word):   # row U2\n        return False, operand, forced\n'),
+    # K tests.test_bashpolicy (restored in part 2a, F-20261210-hfpq a: a guard condition of the part 1 port, cut 1 keeps its per-operand ids)
+    'R7-73': ('gates/lib/bashpolicy.py', '    if _no_operand(word, ahead):   # row U2\n        return False, operand, forced\n', '    if _no_operand(word, ahead):   # row U2\n        return True, operand, forced\n'),
+    # K tests.test_bashpolicy (restored in part 2a, F-20261210-hfpq a: a guard condition of the part 1 port, cut 1 keeps its per-operand ids)
+    'R7-74': ('gates/lib/bashpolicy.py', '    if _no_operand(word, ahead):   # row U2\n        return False, operand, forced\n', '    if _no_operand(word, ahead):   # row U2\n        return False, False, forced\n'),
+    # K tests.test_bashpolicy (restored in part 2a, F-20261210-hfpq a: a guard condition of the part 1 port, cut 1 keeps its per-operand ids)
+    'R7-75': ('gates/lib/bashpolicy.py', '    if _no_operand(word, ahead):   # row U2\n        return False, operand, forced\n', '    if _no_operand(word, ahead):   # row U2\n        return False, operand, True\n'),
+    # K tests.test_bashpolicy.P2aStdinPathTest (test_K1_negatives_keep_their_verdict: `x.sh /dev/stdin`)
+    'P2A-1': ('gates/lib/bashpolicy.py', '    if _stdin_path(word) and not operand:   # row K1', '    if _stdin_path(word):   # row K1'),
+    # K tests.test_bashpolicy.P2aExpansionOnlyTest (test_E1_generated, test_E1_the_review_members: two expansions)
+    'P2A-2': ('gates/lib/bashpolicy.py', '    return pieces > 1\n', '    return pieces > 2\n'),
+    # K tests.test_bashpolicy.P2aExpansionOnlyTest (test_E1_the_review_members: `$$x`)
+    'P2A-3': ('gates/lib/bashpolicy.py', '_PARAMETERS = _DOLLAR_SPECIALS - {"$"}', '_PARAMETERS = _DOLLAR_SPECIALS'),
+    # K tests.test_bashpolicy.P2aExpansionOnlyTest (test_E1_negatives_keep_their_verdict: `$x.sh`)
+    'P2A-4': ('gates/lib/bashpolicy.py', '        elif word[at] != "$":\n            return False\n', '        elif word[at] != "$":\n            return True\n'),
+    # K tests.test_bashpolicy.P2aExpansionOnlyTest (test_E1_the_review_members: the backtick pairs)
+    'P2A-5': ('gates/lib/bashpolicy.py', '            end = word.find("`", at + 1) + 1\n', '            end = word.find("`", at) + 1\n'),
+    # K tests.test_bashpolicy.P2aExpansionOnlyTest (test_E1_generated)
+    'P2A-6': ('gates/lib/bashpolicy.py', '    return _expands(word) or _only_expansions(word)\n', '    return _expands(word)\n'),
+    # K tests.test_bashpolicy.P2aRefWritesTest (test_W1_members_of_GIT_WRITES, test_W1_generated_forms)
+    'P2A-7': ('gates/lib/bashpolicy.py', '"symbolic-ref", "replace", "filter-branch", "pack-refs", "gc", "fast-import")', '"symbolic-ref", "replace", "filter-branch", "pack-refs", "gc")'),
+    # K tests.test_bashpolicy.P2aRefWritesTest (test_W1_actions_are_writes_and_reads_are_not)
+    'P2A-8': ('gates/lib/bashpolicy.py', '    if sub in WRITE_ACTIONS:', '    if False:'),
+    # K tests.test_bashpolicy.P2aRefWritesTest (test_W1_actions_are_writes_and_reads_are_not)
+    'P2A-9': ('gates/lib/bashpolicy.py', '        return any(word in WRITE_ACTIONS[sub] for word in args)\n', '        return all(word in WRITE_ACTIONS[sub] for word in args)\n'),
+    # K tests.test_bashpolicy.P2aRefWritesTest (test_W1_read_forms_keep_their_verdict)
+    'P2A-10': ('gates/lib/bashpolicy.py', '        if tok in WRITE_ACTIONS and any(word in later for word in WRITE_ACTIONS[tok]):\n', '        if tok in WRITE_ACTIONS:\n'),
+    # K tests.test_bashpolicy.P2aRefWritesTest (test_W1_read_forms_keep_their_verdict: `git add notes`)
+    'P2A-11': ('gates/lib/bashpolicy.py', '    for tok in reversed(_runs(view)):\n', '    for tok in _runs(view):\n'),
+    # K tests.test_bashpolicy.P2aRefWritesTest (test_W1_generated_forms)
+    'P2A-12': ('gates/lib/bashpolicy.py', '            or any(_action_indicated(view) for view in views)\n', ''),
+    # K tests.test_bashpolicy.P2aNestedNoVerifyTest (test_D1_generated)
+    'P2A-13': ('gates/lib/bashpolicy.py', '    nested = [_fold(view) for pair in _nested_views(text)[0] for view in pair]', '    nested = views'),
+    # K tests.test_bashpolicy.P2aNestedNoVerifyTest (test_D1_generated: the pipe and here-string nestings)
+    'P2A-14': ('gates/lib/bashpolicy.py', '    nested = [_fold(view) for pair in _nested_views(text)[0] for view in pair]', '    nested = [_fold(view) for pair in _nested_views(text, False)[0] for view in pair]'),
+    # K tests.test_hook_bash.P2aNulTest (test_N1_generated)
+    'P2A-15': ('gates/hooks/pre_bash.py', '    return bool(named) and "\\0" in os.path.join(ctx.cwd, named)\n', '    return bool(named) and "\\1" in os.path.join(ctx.cwd, named)\n'),
+    # K tests.test_hook_bash.P2aNulTest (test_N1_named_top_with_a_nul_word_makes_no_os_call)
+    'P2A-16': ('gates/hooks/pre_bash.py', '    if not named or _nul_in(ctx, named):', '    if not named:'),
+    # K tests.test_hook_bash.P2aNulTest (test_N1_generated)
+    'P2A-17': ('gates/hooks/pre_bash.py', '    if _nul_in(ctx, named):   # row N1', '    if False:   # row N1'),
+    # K tests.test_hook_bash.P2aNulTest (test_N1_generated)
+    'P2A-18': ('gates/hooks/pre_bash.py', '"FAIL hook.bash.target: %s has no git top level; %s" % (safe_text(os.path.join(ctx.cwd, named)), _WAY)', '"FAIL hook.bash.target: %s has no git top level %s" % (safe_text(os.path.join(ctx.cwd, named)), _WAY)'),
+    # K tests.test_hook_bash.P2aNulTest (test_N1_generated: the shown path is the joined one)
+    'P2A-19': ('gates/hooks/pre_bash.py', 'safe_text(os.path.join(ctx.cwd, named))', 'safe_text(named)'),
+    # K tests.test_hook_bash.P2aNulTest (test_N1_generated: no `-C` or `cd` word raises TypeError)
+    'P2A-20': ('gates/hooks/pre_bash.py', '    return bool(named) and "\\0" in os.path.join(ctx.cwd, named)\n', '    return True and "\\0" in os.path.join(ctx.cwd, named)\n'),
     # dropped R7-79: cut 4: index variants of `padded[at + 1]`, enumerated by test_U2_generated_fd_forms; R7-78 and R7-80 hold the call
     # dropped R7-81: cut 4: index variants of `padded[at + 1]`, enumerated by test_U2_generated_fd_forms; R7-78 and R7-80 hold the call
     # dropped R7-83: cut 4: operand variants of the quoted-word filter and of the added views, enumerated by test_U1_generated and test_U1_reproducers (the split classes `""`, `''`, backslash); R7-82, R7-84, R7-87, R7-89, R7-90 and R7-93 hold the lines
@@ -176,14 +246,138 @@ KILL = {
     'R7-80': ('tests.test_bashpolicy',), 'R7-82': ('tests.test_bashpolicy',), 'R7-84': ('tests.test_bashpolicy',),
     'R7-87': ('tests.test_bashpolicy',), 'R7-89': ('tests.test_bashpolicy',), 'R7-90': ('tests.test_bashpolicy',),
     'R7-93': ('tests.test_bashpolicy',), 'R7-95': ('tests.test_bashpolicy',),
+    'R7-4': ('tests.test_bashpolicy',),
+    'R7-8': ('tests.test_bashpolicy',),
+    'R7-28': ('tests.test_bashpolicy',),
+    'R7-29': ('tests.test_bashpolicy',),
+    'R7-31': ('tests.test_bashpolicy',),
+    'R7-32': ('tests.test_bashpolicy',),
+    'R7-34': ('tests.test_bashpolicy',),
+    'R7-36': ('tests.test_bashpolicy',),
+    'R7-39': ('tests.test_bashpolicy',),
+    'R7-42': ('tests.test_bashpolicy',),
+    'R7-48': ('tests.test_bashpolicy',),
+    'R7-49': ('tests.test_bashpolicy',),
+    'R7-50': ('tests.test_bashpolicy',),
+    'R7-52': ('tests.test_bashpolicy',),
+    'R7-53': ('tests.test_bashpolicy',),
+    'R7-56': ('tests.test_bashpolicy',),
+    'R7-58': ('tests.test_bashpolicy',),
+    'R7-59': ('tests.test_bashpolicy',),
+    'R7-61': ('tests.test_bashpolicy',),
+    'R7-70': ('tests.test_bashpolicy',),
+    'R7-73': ('tests.test_bashpolicy',),
+    'R7-74': ('tests.test_bashpolicy',),
+    'R7-75': ('tests.test_bashpolicy',),
+    'P2A-1': ('tests.test_bashpolicy',),
+    'P2A-2': ('tests.test_bashpolicy',),
+    'P2A-3': ('tests.test_bashpolicy',),
+    'P2A-4': ('tests.test_bashpolicy',),
+    'P2A-5': ('tests.test_bashpolicy',),
+    'P2A-6': ('tests.test_bashpolicy',),
+    'P2A-7': ('tests.test_bashpolicy',),
+    'P2A-8': ('tests.test_bashpolicy',),
+    'P2A-9': ('tests.test_bashpolicy',),
+    'P2A-10': ('tests.test_bashpolicy',),
+    'P2A-11': ('tests.test_bashpolicy',),
+    'P2A-12': ('tests.test_bashpolicy',),
+    'P2A-13': ('tests.test_bashpolicy',),
+    'P2A-14': ('tests.test_bashpolicy',),
+    'P2A-15': ('tests.test_hook_bash',),
+    'P2A-16': ('tests.test_hook_bash',),
+    'P2A-17': ('tests.test_hook_bash',),
+    'P2A-18': ('tests.test_hook_bash',),
+    'P2A-19': ('tests.test_hook_bash',),
+    'P2A-20': ('tests.test_hook_bash',),
 }
 
 # Guard conditions (cut 3): the refusal conditions this port adds or changes: the A2 wrapper tests, the A3 NUL test, the U2 fd-word and
 # expansion predicates and the branch that uses them, the U1 quoted-word filter and its `if stdin` test; the CI sample covers the others at 25 %.
 GUARD = (
-    'R7-2', 'R7-3', 'R7-6', 'R7-7', 'R7-10', 'R7-13',
-    'R7-14', 'R7-15', 'R7-24', 'R7-27', 'R7-30', 'R7-33',
-    'R7-35', 'R7-37', 'R7-38', 'R7-41', 'R7-46', 'R7-47',
-    'R7-51', 'R7-55', 'R7-57', 'R7-60', 'R7-62', 'R7-64',
-    'R7-69', 'R7-82', 'R7-89', 'R7-90',
+    'R7-2',
+    'R7-3',
+    'R7-6',
+    'R7-7',
+    'R7-10',
+    'R7-13',
+    'R7-14',
+    'R7-15',
+    'R7-24',
+    'R7-27',
+    'R7-30',
+    'R7-33',
+    'R7-35',
+    'R7-37',
+    'R7-38',
+    'R7-41',
+    'R7-46',
+    'R7-47',
+    'R7-51',
+    'R7-55',
+    'R7-57',
+    'R7-60',
+    'R7-62',
+    'R7-64',
+    'R7-69',
+    'R7-82',
+    'R7-89',
+    'R7-90',
+    'R7-1',
+    'R7-16',
+    'R7-17',
+    'R7-18',
+    'R7-20',
+    'R7-21',
+    'R7-40',
+    'R7-43',
+    'R7-54',
+    'R7-67',
+    'R7-71',
+    'R7-72',
+    'R7-76',
+    'R7-77',
+    'R7-78',
+    'R7-80',
+    'R7-84',
+    'R7-87',
+    'R7-93',
+    'R7-4',
+    'R7-8',
+    'R7-28',
+    'R7-29',
+    'R7-31',
+    'R7-32',
+    'R7-34',
+    'R7-36',
+    'R7-39',
+    'R7-42',
+    'R7-48',
+    'R7-49',
+    'R7-50',
+    'R7-52',
+    'R7-53',
+    'R7-56',
+    'R7-58',
+    'R7-59',
+    'R7-61',
+    'R7-70',
+    'R7-73',
+    'R7-74',
+    'R7-75',
+    'P2A-1',
+    'P2A-2',
+    'P2A-3',
+    'P2A-4',
+    'P2A-5',
+    'P2A-6',
+    'P2A-8',
+    'P2A-9',
+    'P2A-10',
+    'P2A-12',
+    'P2A-13',
+    'P2A-14',
+    'P2A-15',
+    'P2A-16',
+    'P2A-17',
+    'P2A-20',
 )

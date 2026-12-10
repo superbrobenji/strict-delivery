@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261129-dgha
-status: open
+status: fixed-unpinned
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk9-3b2-r41.md (Unrelated findings)
 severity: LOW
 class: "no-verify text line for a split spelling inside a nested shell operand: text_refusals(\"bash -c 'git commit --no\\\"\\\"-verify'\") is [] (no hook.bash.no-verify line); the hook still refuses it by not-git (exit 2, every actor); registered against a 3b.2 follow-up task the program controller writes (owner answer 2026-11-29)"
@@ -13,10 +13,20 @@ owner:
   task: 3b.2
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - c31ac5b27ae824787e1883c5dd70cfeaeb3bbcde:tests/test_bashpolicy.py
 history:
   - status: open
     sha: 222390e3fadcca0fcfc4216f32d07c814bb72653
+    by: implementer
+  - status: planned
+    sha: c31ac5b27ae824787e1883c5dd70cfeaeb3bbcde
+    by: implementer
+  - status: in-progress
+    sha: c31ac5b27ae824787e1883c5dd70cfeaeb3bbcde
+    by: implementer
+  - status: fixed-unpinned
+    sha: c31ac5b27ae824787e1883c5dd70cfeaeb3bbcde
     by: implementer
 review_round: 5
 caused_by_change: false

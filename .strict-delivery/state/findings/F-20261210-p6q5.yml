@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261210-p6q5
-status: open
+status: fixed-unpinned
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk15-3b2f-p1-rv.md F1
 severity: LOW
 class: "write_text_refusals newly returns [] for a text the parent refused, when the stdin-shell view adds commit to effective_words (bashpolicy.py:403-404 with :800-803): 1872 of 1872 generated members (D9 or D2 refusers x a split git+commit feed to a stdin shell x 13 shells x 3 prefixes x 3 splits x echo/printf x order); the hook still refuses through commit_refusals with another line"
@@ -13,11 +13,21 @@ owner:
   task: 3b.2-F
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - c31ac5b27ae824787e1883c5dd70cfeaeb3bbcde:tests/test_bashpolicy.py
 history:
   - status: open
     sha: c270189ef2130d156fe8a12eee5fde59a83ad721
     by: controller-hk15
+  - status: planned
+    sha: c31ac5b27ae824787e1883c5dd70cfeaeb3bbcde
+    by: implementer
+  - status: in-progress
+    sha: c31ac5b27ae824787e1883c5dd70cfeaeb3bbcde
+    by: implementer
+  - status: fixed-unpinned
+    sha: c31ac5b27ae824787e1883c5dd70cfeaeb3bbcde
+    by: implementer
 review_round: 1
 caused_by_change: true
 dimension: newly accepted by write_text_refusals

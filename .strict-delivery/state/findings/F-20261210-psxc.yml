@@ -1,0 +1,31 @@
+schema: finding/1
+id: F-20261210-psxc
+status: closed
+source: 5c.4-F review 2 (records/5c.4-F-review-2.md, U1, unrelated)
+severity: LOW
+class: "two base entries x state of the first listed entry: tested kinds prunable, locked-missing, locked-gitgone; missing members locked-file and locked-fifo (both listing orders): no test lists a non-directory base entry before a usable second base entry, so a planted 'return None' in the skip branch of drift._checkout_of survives"
+siblings: []
+cites:
+  - file: tests/test_drift_lib.py
+    lines: 1459-1461
+    sha: 008165894d07a0fbc2795bc15a7c9382dbb100a6
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 5c.4-F
+pin: null
+ruling: null
+evidence:
+  - 507dfbeb3982101fd13dccd9e635d6520a8ea470
+history:
+  - status: open
+    sha: 008165894d07a0fbc2795bc15a7c9382dbb100a6
+    by: stream-records
+  - status: closed
+    sha: 507dfbeb3982101fd13dccd9e635d6520a8ea470
+    by: stream-records
+review_round: 2
+caused_by_change: false
+dimension: two base entries x state of the first listed entry
+resolved_by: 2026-10-31-strict-delivery-framework

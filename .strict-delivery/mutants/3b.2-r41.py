@@ -133,9 +133,9 @@ M = {
     "R41-57": ("gates/lib/bashpolicy.py", "    return any(_views_indicated(pair, aliases) for pair in views)\n", "    return any(_views_indicated(pair, aliases) for pair in views[:1])\n"),
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N3_record_anchors)
     # --- effective_words (N7)
-    "R41-58": ("gates/lib/bashpolicy.py", "    for raw in [view for pair in _nested_views(text)[0] for view in pair]:", "    for raw in [view for pair in _nested_views(text)[0][:1] for view in pair]:"),
+    "R41-58": ("gates/lib/bashpolicy.py", "    for raw in [view for pair in _nested_views(text, extended)[0] for view in pair]:", "    for raw in [view for pair in _nested_views(text, extended)[0][:1] for view in pair]:"),
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N7_commit_family)
-    "R41-59": ("gates/lib/bashpolicy.py", "    for raw in [view for pair in _nested_views(text)[0] for view in pair]:", "    for raw in [view for pair in _nested_views(text)[0] for view in pair[:1]]:"),
+    "R41-59": ("gates/lib/bashpolicy.py", "    for raw in [view for pair in _nested_views(text, extended)[0] for view in pair]:", "    for raw in [view for pair in _nested_views(text, extended)[0] for view in pair[:1]]:"),
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N7_commit_family: `gi""t commit` only in the quote-removed view)
     "R41-60": ("gates/lib/bashpolicy.py", "        toks = _runs(_fold(raw))\n", "        toks = _runs(raw)\n"),
     # K tests.test_bashpolicy.R41NestedOperandTest (test_boundaries: GIT co""mmit)

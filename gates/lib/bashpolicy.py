@@ -13,6 +13,7 @@ from __future__ import annotations
 import dataclasses
 import inspect
 import os
+import re
 import types
 from typing import Callable, Mapping, Optional
 
@@ -24,7 +25,19 @@ PUSH_WORDS = ("push",)
 MERGE_WORDS = ("merge", "pull")
 # The git subcommands that write by name (ruling (3b)); branch, checkout and switch write by option (WRITE_OPTIONS).
 GIT_WRITES = ("commit", "push", "merge", "pull", "rebase", "cherry-pick", "revert", "am", "reset", "update-ref",
-              "tag", "stash", "worktree")
+              "tag", "stash", "worktree", "symbolic-ref", "replace", "filter-branch", "pack-refs", "gc", "fast-import")
+# F-20261129-idtw (probe: each candidate in a temporary repository, the refs, packed-refs, HEAD and logs before and after): the six
+# last names above write a ref in every form (symbolic-ref HEAD x, replace A B, filter-branch, pack-refs, gc, fast-import). These
+# subcommands write a ref or the reflog only in the forms named here (``git notes list``, ``reflog show``, ``remote -v`` write
+# nothing): a word of the arguments that is one of the actions makes the command a write (``is_git_write``), and, in a text that is
+# not one plain command, the subcommand token followed by an action token (``_views_indicated``).
+WRITE_ACTIONS = {
+    "notes": ("add", "append", "copy", "edit", "merge", "remove", "prune"),
+    "reflog": ("delete", "expire"),
+    "remote": ("add", "rename", "remove", "rm", "prune", "set-head", "update"),
+    "bisect": ("start", "good", "bad", "new", "old", "skip", "reset", "run", "replay"),
+    "maintenance": ("run",),
+}
 # Per subcommand: short option letters and long option names that create, move, copy, delete or force a ref (plan
 # :3336, decision Q4: plus track, orphan and detach; a short cluster holding a letter and a unique long prefix count).
 WRITE_OPTIONS = {
@@ -209,13 +222,14 @@ def _home_moved(view: str) -> bool:
 
 def text_refusals(text: str, agent_id: Optional[str] = None) -> list:
     """The FAIL lines of the text checks (no config needed), in the order no-verify, hooks-path, git-config-env, home,
-    decide; each id at most once."""
+    decide; each id at most once. The no-verify check also reads the nested texts of a shell operand (``_nested_views``, F-20261129-dgha)."""
     shellscan._check_str(text, "text")
     if agent_id is not None and (type(agent_id) is not str or agent_id == ""):   # row ET10
         raise TypeError("agent_id must be None or a non-empty str")
     views = _views(text)
     out = []
-    if any(t.startswith("--no-v") for v in views for t in _runs(v)):
+    nested = [_fold(view) for pair in _nested_views(text)[0] for view in pair]   # F-20261129-dgha: `bash -c 'git commit --no""-verify'`
+    if any(t.startswith("--no-v") for v in nested for t in _runs(v)):
         out.append("FAIL hook.bash.bypass.no-verify: --no-verify and its abbreviations are refused; "
                    "the human can run the command with the ! prefix")
     if any("hookspath" in v for v in views):
@@ -318,14 +332,54 @@ def _expands(word: str) -> bool:
     return tail == "" or tail in _DOLLAR_SPECIALS or _ASCII_ALNUM.issuperset(tail.replace("_", ""))
 
 
+_PARAMETERS = _DOLLAR_SPECIALS - {"$"}   # `$$x` is read as `$` and `$x` (fail closed), so `$` is no one-character parameter here
+
+
+def _only_expansions(word: str) -> bool:
+    """Row E1 (F-20261210-2vwu): whether ``word`` is two or more expansions and no literal character: ``$x$y``, ``${x}${y}``,
+    ``$1$2``, ``$@$*``, ``$x$`` (the lone ``$`` the scanner leaves of ``$(echo)``), a backtick form after another. Each piece is
+    ``${...}`` (to the first ``}``), ``$`` and a one-character parameter, ``$`` and a run of ASCII name characters, a lone ``$``, or
+    a backtick pair; a word with any other character (``$x.sh``, ``${x}/run.sh``, ``x$y``) is no member. One pass; no Unicode
+    database call (decision CD6)."""
+    at = pieces = 0
+    while at < len(word):
+        if word[at] == "`":
+            end = word.find("`", at + 1) + 1
+            if end == 0:
+                return False
+        elif word[at] != "$":
+            return False
+        elif word.startswith("{", at + 1):
+            end = word.find("}", at + 2) + 1
+            if end == 0:
+                return False
+        elif word[at + 1:at + 2] in _PARAMETERS:
+            end = at + 2
+        else:
+            end = at + 1
+            while end < len(word) and (word[end] in _ASCII_ALNUM or word[end] == "_"):
+                end += 1
+        at, pieces = end, pieces + 1
+    return pieces > 1
+
+
+def _stdin_path(word: str) -> bool:
+    """Row K1 (F-20261129-kdtx, controller decision): whether ``word`` (quote-removed by the scanner), with every run of ``/``
+    collapsed to one, starts with ``/dev/`` or ``/proc/``: it may name stdin (``/dev/stdin``, ``/dev/fd/0``, ``/proc/self/fd/0``
+    and their ``//``, ``/./``, ``/../`` and ``$$`` spellings), so the shell may read its script from stdin. A relative path or a
+    symlink that reaches ``/dev/stdin`` is a stated limit (no listing of files, plan :3792)."""
+    return re.sub("/+", "/", word).startswith(("/dev/", "/proc/"))
+
+
 def _no_operand(word: str, ahead: str) -> bool:
     """Row U2 (U-2, decision 11): whether ``word``, after a shell word, is no provable script operand. The scanner splits
     ``2>&1`` into ``2``, ``>&`` and ``1``, so a word of ASCII digits (or ``{name}``, bash's variable form) just before a
-    redirection (``ahead``, the next word) is its file descriptor; a word that only expands at run time (``_expands``) may name
-    no script. Both fail closed: the shell is read as one that reads stdin. No Unicode database call (decision CD6)."""
+    redirection (``ahead``, the next word) is its file descriptor; a word that only expands at run time (``_expands``, one
+    expansion, or ``_only_expansions``, several: row E1) may name no script. Both fail closed: the shell is read as one that
+    reads stdin. No Unicode database call (decision CD6)."""
     if ahead in _REDIRECTS and (word[:1] == "{" and word[-1:] == "}" and len(word) > 2 or word and _DIGITS.issuperset(word)):
         return True
-    return _expands(word)
+    return _expands(word) or _only_expansions(word)
 
 
 def _after_shell(state: tuple, word: str, ahead: str) -> tuple:
@@ -333,7 +387,7 @@ def _after_shell(state: tuple, word: str, ahead: str) -> tuple:
     is the word after it): ``skip``: this word is a redirection's target or the value of a ``_SHELL_VALUE_OPTIONS`` option
     (it is no script operand); ``operand``: a single-dash ``c`` option or a script operand was seen (not a file-descriptor
     number of a redirection, not a word that only expands at run time: ``_no_operand``); ``forced``: an ``s`` option was
-    seen."""
+    seen, or (row K1) a word that may name stdin (``_stdin_path``) came before any operand."""
     skip, operand, forced = state
     if skip:
         return False, operand, forced
@@ -341,6 +395,8 @@ def _after_shell(state: tuple, word: str, ahead: str) -> tuple:
         return True, operand, forced
     if word[:1] in ("-", "+"):
         return word in _SHELL_VALUE_OPTIONS, operand or ("c" in word and word[:2] != "--"), forced or "s" in word
+    if _stdin_path(word) and not operand:   # row K1: the script operand names stdin, so the shell reads stdin whatever follows
+        return False, operand, True
     if _no_operand(word, ahead):   # row U2
         return False, operand, forced
     return False, True, forced
@@ -380,14 +436,15 @@ def _ansi_escape(text: str) -> bool:
     return at >= 0 and text.find("\\", at) >= 0
 
 
-def _nested_views(text: str) -> tuple:
+def _nested_views(text: str, extended: bool = True) -> tuple:
     """``(views, refused, stdin)``: the two views (the raw text, its space-joined quote-removed words; ruling R1) of ``text``
     and of each nested text down to depth ``NESTED_C_DEPTH`` (each text scanned once, decision D4); ``refused``: a text at
     that depth holds one more (decision D2), or a text with a nested text holds ANSI-C quoting with a backslash (decision
     D9); ``stdin``: a text runs a shell reading stdin (decision D11). When ``stdin`` holds (row U1, F-20261129-yfwb: a
     ``git`` token split inside the quotes of the text the shell reads), each word of any of those texts that holds a quote
     or a backslash is also judged as a text of its own: its two views are added (a word with neither adds nothing the
-    views of its text do not hold)."""
+    views of its text do not hold). ``extended`` False leaves those added views out (F-20261210-p6q5: the views of the text's own
+    words, as 8c9e41c read them)."""
     views: list = []
     quoted: list = []
     level = [text]
@@ -403,7 +460,7 @@ def _nested_views(text: str) -> tuple:
             stdin = stdin or _stdin_shell(words)
             below.extend(nested)
         level = below
-    if stdin:   # row U1 (U-1): a stdin shell reads what its feed holds, so each word that holds a quote or a backslash is a text
+    if stdin and extended:   # row U1 (U-1): a stdin shell reads what its feed holds, so each word that holds a quote or a backslash is a text
         views.extend((word, " ".join(shellscan.scan(word).words)) for word in quoted)
     return views, refused or bool(level), stdin
 
@@ -414,8 +471,14 @@ def effective_words(text: str, aliases: dict) -> set:
     (chains followed, cycles end), and an alias that starts with ``!`` adds ``commit``, ``push`` and ``merge``."""
     shellscan._check_str(text, "text")
     _check_aliases(aliases)
+    return _effective_words(text, aliases, True)
+
+
+def _effective_words(text: str, aliases: dict, extended: bool) -> set:
+    """``effective_words`` of a checked ``text``; ``extended`` False reads the views of the text's own words only (the views
+    ``_nested_views`` computes without row U1's per-word views)."""
     found: set = set()
-    for raw in [view for pair in _nested_views(text)[0] for view in pair]:   # Q-HK6-1 (a), decision N7: nested texts too
+    for raw in [view for pair in _nested_views(text, extended)[0] for view in pair]:   # Q-HK6-1 (a), decision N7: nested texts too
         toks = _runs(_fold(raw))
         if "git" not in toks:
             continue
@@ -458,6 +521,8 @@ def is_git_write(sub: str, args) -> bool:
         raise TypeError("git words must be a list of str")
     if sub in GIT_WRITES:
         return True
+    if sub in WRITE_ACTIONS:   # F-20261129-idtw: a write only in the forms that name an action
+        return any(word in WRITE_ACTIONS[sub] for word in args)
     if sub not in WRITE_OPTIONS:
         return False
     letters, longs = WRITE_OPTIONS[sub]
@@ -777,7 +842,20 @@ def _views_indicated(views: tuple, aliases: dict) -> bool:
     if not any(shellscan.token_in(view, "git", True) for view in views):
         return False
     return (any(shellscan.token_in(view, word) for view in views for word in WRITE_TEXT_WORDS)
+            or any(_action_indicated(view) for view in views)
             or any(shellscan.token_in(view, name, True) for view in views for name in aliases))
+
+
+def _action_indicated(view: str) -> bool:
+    """Whether ``view`` holds a ``WRITE_ACTIONS`` subcommand token followed, later in the view, by one of its actions
+    (F-20261129-idtw: ``notes add``, ``remote rm``; ``notes list`` and ``remote -v`` hold none). Case-sensitive, as the other
+    indicators; the token after the subcommand may be an option or a value (fail closed). Linear."""
+    later: set = set()   # the tokens after the current one, read from the right
+    for tok in reversed(_runs(view)):
+        if tok in WRITE_ACTIONS and any(word in later for word in WRITE_ACTIONS[tok]):
+            return True
+        later.add(tok)
+    return False
 
 
 def write_text_refusals(text: str, aliases: dict, agent_key: str) -> list:
@@ -788,7 +866,8 @@ def write_text_refusals(text: str, aliases: dict, agent_key: str) -> list:
     (``the program is not git``, each body judged). When such a text holds a ``git`` token and an INDICATOR the result is
     ruling N1's ``-c`` line when a ``-c`` follows ``git`` in it, then the compound write line; otherwise ``[]``. A text whose
     effective words hold ``commit`` gives ``[]``: it keeps its own compound line (T:691), and so does a ``!`` body that
-    reaches ``commit`` (decision R2-2's alias line). Expected lines: ``FAIL hook.bash.compound: a git write runs as its own
+    reaches ``commit`` (decision R2-2's alias line); the effective words are those of the text's own words, not the ``commit``
+    that only a stdin feed's per-word views add (F-20261210-p6q5). Expected lines: ``FAIL hook.bash.compound: a git write runs as its own
     command (<reason>); <way out>``."""
     scan = shellscan.scan(text)   # raises TypeError("text must be str, not <type>") for any other type (row ET37)
     _check_aliases(aliases)
@@ -799,7 +878,7 @@ def write_text_refusals(text: str, aliases: dict, agent_key: str) -> list:
         if any(_has_word(body, "commit") for body in texts):
             return []
     else:
-        if "commit" in effective_words(text, aliases):
+        if "commit" in _effective_words(text, aliases, False):   # F-20261210-p6q5: a `commit` only a stdin feed adds hides nothing
             return []
         texts = [text]
     if not any(_write_indicated(t, aliases) for t in texts):
@@ -892,7 +971,7 @@ def commit_refusals(text: str, p: Policy, run_gates: Callable, stop: bool = Fals
         return out
     out = call.lines + out
     if call.sub == "commit":
-        if n_flag(call.args) or n_flag(call.expansion_words):
+        if n_flag(call.args):
             out.append("FAIL hook.bash.bypass.n-flag: git commit -n skips the hooks; the human can run the command "
                        "with the ! prefix")
     out = out + _alias_lines(call, p, out)
