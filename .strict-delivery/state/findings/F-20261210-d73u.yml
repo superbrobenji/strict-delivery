@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261210-d73u
-status: in-progress
+status: fixed-unpinned
 source: R2.2 task review 1 (residual/R2.2-review-1.md) F1
 severity: LOW
 class: "formatting of edited lines: tests/test_gate_schema.py:1088 HEAD =[ (the only member the review's search found)"
@@ -23,6 +23,9 @@ history:
     by: implementer-R2.2-r1
   - status: in-progress
     sha: f5e90437bb25cd15cba6e14bd6e4de76624c1e85
+    by: implementer-R2.2-r1
+  - status: fixed-unpinned
+    sha: 564f06b8a756babefe58066ea846368102e9d0bc
     by: implementer-R2.2-r1
 review_round: 1
 caused_by_change: true
