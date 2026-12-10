@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261210-7dhc
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk14-3b2-r9-review.md F1
+severity: LOW
+class: "finding class text names a different member than the table row: F-20261209-6adt hk5-fix3b.MB11 (record says Policy's _check_aliases(aliases) call; the row is write_text_refusals' call, bashpolicy.py:732; Policy's own call is hk6-fix3d.MD17); 6adt hk6-fix3d.MD1 right; hpf8's five ids and xxgj's two ids right"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 22733ff041d7f4e65e03bdae2a0fa3d2e92d4207
+    by: controller
+review_round: 10
+caused_by_change: false
+dimension: finding record class text

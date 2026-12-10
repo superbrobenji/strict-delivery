@@ -3,7 +3,7 @@ id: F-20261209-6adt
 status: fixed-unpinned
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk13-mut-full-48387126408-summary.log survivors hk5-fix3b.MB11, hk6-fix3d.MD1
 severity: MEDIUM
-class: "input guards whose removal survives the stream-end run (summary of run 48387126408, every survivor read with show.py): hk5-fix3b.MB11 (bashpolicy.py Policy: the _check_aliases(aliases) call removed; tests.test_bashpolicy 287 OK on both), hk6-fix3d.MD1 (githooks.py: gitinfo._need_root(root) removed, row ET4; tests.test_githooks 128 OK on both)"
+class: "input guards whose removal survives the stream-end run (summary of run 48387126408, every survivor read with show.py): hk5-fix3b.MB11 (bashpolicy.py write_text_refusals: the _check_aliases(aliases) call removed, so only the error order of its aliases and agent_key checks changes; Policy's own call is hk6-fix3d.MD17, killed; tests.test_bashpolicy 287 OK on both; class text corrected after review 10, F-20261210-7dhc), hk6-fix3d.MD1 (githooks.py: gitinfo._need_root(root) removed, row ET4; tests.test_githooks 128 OK on both)"
 siblings: []
 cites: []
 repro: null
