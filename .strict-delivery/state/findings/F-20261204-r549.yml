@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261204-r549
-status: open
+status: closed
 source: CImut T4 re-review (CImut-T4-review2.md) F1
 severity: LOW
 class: "guard verdicts: either-way conditions marked non-guard: gates/lib/tipread.py:84 _listing partition (5b.3-fix-5-S15 not in GUARD)"
@@ -13,11 +13,16 @@ owner:
   task: CImut-final-fix
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 0f5ddd52935e66faedb44d4a23d87c63ca79d60f
 history:
   - status: open
     sha: 94fe5e30ef41174cb88a140b982506e87db94b1e
     by: stream-ci-CImut-controller
+  - status: closed
+    sha: 0f5ddd52935e66faedb44d4a23d87c63ca79d60f
+    by: stream-records
 review_round: 2
 caused_by_change: false
 dimension: guard verdicts
+resolved_by: 2026-10-31-strict-delivery-framework

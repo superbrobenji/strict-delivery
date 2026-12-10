@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261129-vnzt
-status: open
+status: closed
 source: PR-5c4 delta final review r4 (records/PR-5c4-delta-review-r4.md, R5-F1)
 severity: LOW
 class: "moment of the change named by the _is_checkout 'is not detected' sentence (it names no call or moment; read literally it also covers members the code skips): before-toplevel repoint-foreign, before-toplevel gitgone-outer, before-common-dir repoint-foreign, before-common-dir gitgone-outer (detected, skipped: Rule C refusal), before-symbolic-ref repoint-foreign, before-symbolic-ref gitgone-outer (not detected: command printed); reproducer /private/tmp/claude-501/dr5c4r4.C5H5VS/probe_r4.py"
@@ -16,11 +16,16 @@ owner:
   task: 5c.4-F
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 2239310ddea8b26b112e3c41d29abba196cc6854
 history:
   - status: open
     sha: 443f3a38fec1edb7e8e3b6b1675b7f7d2a3879cf
     by: stream-records
+  - status: closed
+    sha: 2239310ddea8b26b112e3c41d29abba196cc6854
+    by: stream-records
 review_round: 5
 caused_by_change: true
 dimension: "docs: docstring/comment claims of the fix"
+resolved_by: 2026-10-31-strict-delivery-framework

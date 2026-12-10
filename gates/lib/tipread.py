@@ -41,7 +41,10 @@ def _mode(root: str, ref: str, path: str) -> Optional[str]:
     is decoded, and the entry's own name is decoded as ``gitinfo.show`` decodes it (F-20261126-g6un). That decoded
     name must equal ``path``, as ``gitinfo.show`` and ``blob_exists`` compare it: a ``path`` whose ``os.fsencode``
     bytes are the bytes of another name (a surrogate alias such as ``"d/\\udcc3\\udca9.md"`` for ``d/é.md``) names no
-    entry (F-20261127-e5h5)."""
+    entry (F-20261127-e5h5). Stated limit (U1, task 5b.3-F): where git precomposes an argument (macOS,
+    ``core.precomposeunicode``) an existing NFD entry name reads as absent, through ``gitinfo.show``,
+    ``gitinfo.blob_exists`` and ``gitinfo.ls_tree_entries`` exactly as here; this module cannot change that without
+    leaving the one view of the module docstring (R4-1)."""
     if type(path) is not str:
         raise GateError("path must be a string")
     gitinfo._check_norm(path, "ls-tree: path", allow_empty=True)
