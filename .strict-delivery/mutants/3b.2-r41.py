@@ -246,8 +246,10 @@ M = {
     "R41-159": ("gates/lib/bashpolicy.py", 'shellscan.token_in(view, "git", True) for pair in views for view in pair)):', 'shellscan.token_in(view, "git", False) for pair in views for view in pair)):'),
     "R41-160": ("gates/lib/bashpolicy.py", 'for pair in views for view in pair)):\n        return True\n', 'for pair in views for view in pair)):\n        return False\n'),
     # K (R41-148 to R41-160) tests.test_bashpolicy.R41NestedOperandTest (test_D9_ansi_c_nested_text, test_N11_shell_reading_stdin, test_D10_state_resets)
-    # dropped `_ansi_escape(one)` -> `_ansi_escape(text)`: a deeper text exists only when the outer text holds a nested
-    #     text, and the outer text holds the deeper text's `$'` and backslash, so the outer check already refuses
+    # NOT equivalent (review 6b R6b-2, corrected in fix round 7a): `_ansi_escape(one)` -> `_ansi_escape(text)` was dropped with the
+    #     reason "the outer text holds the deeper text's `$'` and backslash". It does not: quote removal builds `$'` from `$\'`,
+    #     `"$"\'` and the like, so the outer raw text holds no `$'` (`bash -c bash\ -c\ \$\'git\ p\\x75sh`); the id is R7-95 of
+    #     3b.2-F.py (Task 3b.2-F part 1), killed by tests.test_bashpolicy.R7AnsiTest (test_B2_c_form0 to 6, test_B2_eval_form0 to 6)
     # dropped `text.find("\\", at) >= 0` -> `> 0`: a backslash found from `at` is at index at + 2 or later, never 0
     # dropped `_eq` of the partition: an unused name, no behaviour reads it
     # dropped the `out: list = []`, `views: list = []`, `below: list = []` annotations: no runtime effect

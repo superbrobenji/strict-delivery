@@ -3,7 +3,7 @@ id: F-20261128-pqc4
 status: fixed-unpinned
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk6-3b2-review-4ab.md R4-1
 severity: MEDIUM
-class: "nested shell text: a git write in a shell -c operand split by quotes or backslashes inside the nested layer passes: bash -c 'git p\"\"ush', bash -c 'gi\"\"t push', sh -c \"git p\\ush\", bash -c 'g\\it reset --hard' (bash, sh, zsh, dash, ksh x indicator and git token x \"\", '', \\); waits on owner question Q-HK6-1"
+class: "nested shell text: a git write in a shell -c operand split by quotes or backslashes inside the nested layer passes: bash -c 'git p\"\"ush', bash -c 'gi\"\"t push', sh -c \"git p\\ush\", bash -c 'g\\it reset --hard' (bash, sh, zsh, dash, ksh x indicator and git token x \"\", '', \\); owner answer Q-HK6-1 (a): RULE-A judges each -c operand recursively, so a git write inside it is refused as in plain text; nothing allowed today becomes allowed"
 siblings: []
 cites: []
 repro: null

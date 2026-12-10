@@ -12,15 +12,16 @@ M = {
     # --- _after_shell: the skipped word (a redirection's target or an option value)
     "R6-1": ("gates/lib/bashpolicy.py", "    if skip:\n        return False, operand, forced\n", "    if not skip:\n        return False, operand, forced\n"),
     # K tests.test_bashpolicy.R6StdinShellTest (test_invariants_of_the_replaced_code, test_V1_digits)
-    "R6-2": ("gates/lib/bashpolicy.py", "        return False, operand, forced\n", "        return True, operand, forced\n"),
+    # R6-2 to R6-6 re-pointed with more context (fix round 7a): the U2 branch added a second `return False, operand, forced`
+    "R6-2": ("gates/lib/bashpolicy.py", "    if skip:\n        return False, operand, forced\n", "    if skip:\n        return True, operand, forced\n"),
     # K tests.test_bashpolicy.R6StdinShellTest (test_invariants_of_the_replaced_code: `bash > g x`)
-    "R6-3": ("gates/lib/bashpolicy.py", "        return False, operand, forced\n", "        return False, True, forced\n"),
+    "R6-3": ("gates/lib/bashpolicy.py", "    if skip:\n        return False, operand, forced\n", "    if skip:\n        return False, True, forced\n"),
     # K tests.test_bashpolicy.R6StdinShellTest (test_invariants_of_the_replaced_code: `bash > g`; test_S5_option_with_a_value)
-    "R6-4": ("gates/lib/bashpolicy.py", "        return False, operand, forced\n", "        return False, False, forced\n"),
+    "R6-4": ("gates/lib/bashpolicy.py", "    if skip:\n        return False, operand, forced\n", "    if skip:\n        return False, False, forced\n"),
     # K tests.test_bashpolicy.R6StdinShellTest (test_invariants_of_the_replaced_code: `bash x > g`)
-    "R6-5": ("gates/lib/bashpolicy.py", "        return False, operand, forced\n", "        return False, operand, True\n"),
+    "R6-5": ("gates/lib/bashpolicy.py", "    if skip:\n        return False, operand, forced\n", "    if skip:\n        return False, operand, True\n"),
     # K tests.test_bashpolicy.R6StdinShellTest (test_invariants_of_the_replaced_code: `bash x > g`)
-    "R6-6": ("gates/lib/bashpolicy.py", "        return False, operand, forced\n", "        return False, operand, False\n"),
+    "R6-6": ("gates/lib/bashpolicy.py", "    if skip:\n        return False, operand, forced\n", "    if skip:\n        return False, operand, False\n"),
     # K tests.test_bashpolicy.R6StdinShellTest (test_invariants_of_the_replaced_code: `bash -s x > g`)
     # --- _after_shell: a redirection
     "R6-7": ("gates/lib/bashpolicy.py", "    if word in _REDIRECTS:\n        return True, operand, forced\n", "    if word not in _REDIRECTS:\n        return True, operand, forced\n"),
@@ -82,9 +83,10 @@ M = {
     # --- _stdin_shell
     "R6-34": ("gates/lib/bashpolicy.py", "    states: set = set()\n", "    states: set = {(False, False, False)}\n"),
     # K tests.test_bashpolicy.R6StdinShellTest (test_invariants_of_the_replaced_code: `; echo git`, an empty first command)
-    "R6-35": ("gates/lib/bashpolicy.py", '    for word in words + (";",):\n        if word in _COMMAND_ENDS:\n            if any(', '    for word in words + ("x",):\n        if word in _COMMAND_ENDS:\n            if any('),
+    # R6-35 and R6-36 re-pointed (fix round 7a): the loop is now `padded = words + (";",)` and `enumerate(padded)`
+    "R6-35": ("gates/lib/bashpolicy.py", '    padded = words + (";",)\n', '    padded = words + ("x",)\n'),
     # K tests.test_bashpolicy.R6StdinShellTest (test_S1_<prefix>: the last command of the text is not judged)
-    "R6-36": ("gates/lib/bashpolicy.py", '    for word in words + (";",):\n        if word in _COMMAND_ENDS:\n            if any(', '    for word in words + (";",):\n        if word not in _COMMAND_ENDS:\n            if any('),
+    "R6-36": ("gates/lib/bashpolicy.py", '    for at, word in enumerate(padded):\n        if word in _COMMAND_ENDS:\n            if any(', '    for at, word in enumerate(padded):\n        if word not in _COMMAND_ENDS:\n            if any('),
     # K tests.test_bashpolicy.R6StdinShellTest (test_S1_<prefix>)
     "R6-37": ("gates/lib/bashpolicy.py", "            if any(forced or not operand for _skip, operand, forced in states):\n", "            if all(forced or not operand for _skip, operand, forced in states):\n"),
     # K tests.test_bashpolicy.R6StdinShellTest (test_unstated_shell_word_as_an_argument: `bash bash`, two states at the end)
@@ -104,11 +106,12 @@ M = {
     # K tests.test_bashpolicy.R6StdinShellTest (test_invariants_of_the_replaced_code: `bash x; ls -s; git log`)
     "R6-45": ("gates/lib/bashpolicy.py", "            states = set()\n        else:\n", "            states = {(False, False, False)}\n        else:\n"),
     # K tests.test_bashpolicy.R6StdinShellTest (test_invariants_of_the_replaced_code: `bash x && ls`)
-    "R6-46": ("gates/lib/bashpolicy.py", "            states = {_after_shell(state, word) for state in states}\n", "            states = {_after_shell(state, \"\") for state in states}\n"),
+    # R6-46 to R6-48 and R6-58 re-pointed (fix round 7a): the call passes the next word, `padded[at + 1]`
+    "R6-46": ("gates/lib/bashpolicy.py", "            states = {_after_shell(state, word, padded[at + 1]) for state in states}\n", "            states = {_after_shell(state, \"\", padded[at + 1]) for state in states}\n"),
     # K tests.test_bashpolicy.R6StdinShellTest (test_S5_dash_s: `bash -s`, test_S2_generated_prefix_chains)
-    "R6-47": ("gates/lib/bashpolicy.py", "            states = {_after_shell(state, word) for state in states}\n", "            states = {_after_shell((False, False, False), word) for state in states}\n"),
+    "R6-47": ("gates/lib/bashpolicy.py", "            states = {_after_shell(state, word, padded[at + 1]) for state in states}\n", "            states = {_after_shell((False, False, False), word, padded[at + 1]) for state in states}\n"),
     # K tests.test_bashpolicy.R6StdinShellTest (test_S5_option_with_a_value, test_S2_generated_prefix_chains)
-    "R6-48": ("gates/lib/bashpolicy.py", "            states = {_after_shell(state, word) for state in states}\n", "            states = states\n"),
+    "R6-48": ("gates/lib/bashpolicy.py", "            states = {_after_shell(state, word, padded[at + 1]) for state in states}\n", "            states = states\n"),
     # K tests.test_bashpolicy.R6StdinShellTest (test_invariants_of_the_replaced_code, test_V1_digits: `bash script.sh`)
     # R6-49 to R6-52 removed: they mutated `if _basename(word) in _SHELLS or word in _SHELL_VARIABLES:`, which moved into
     #     `_shell_word` (assignments are no shell word); the same operands are R6-69 to R6-72 below
@@ -122,7 +125,7 @@ M = {
     # K tests.test_bashpolicy.R6StdinShellTest (test_S1_<prefix>)
     "R6-57": ("gates/lib/bashpolicy.py", "                states.add((False, False, False))\n    return False\n", "                states.add((False, False, False))\n    return True\n"),
     # K tests.test_bashpolicy.R6StdinShellTest (test_invariants_of_the_replaced_code, test_V1_code_point: every negative)
-    "R6-58": ("gates/lib/bashpolicy.py", "            states = {_after_shell(state, word) for state in states}\n            if _shell_word(word):\n                states.add((False, False, False))\n", "            if _shell_word(word):\n                states.add((False, False, False))\n            states = {_after_shell(state, word) for state in states}\n"),
+    "R6-58": ("gates/lib/bashpolicy.py", "            states = {_after_shell(state, word, padded[at + 1]) for state in states}\n            if _shell_word(word):\n                states.add((False, False, False))\n", "            if _shell_word(word):\n                states.add((False, False, False))\n            states = {_after_shell(state, word, padded[at + 1]) for state in states}\n"),
     # K tests.test_bashpolicy.R6StdinShellTest (test_S1_<prefix>: the shell word itself would step as an operand)
     # --- _shell_word and its call (the assignment rule)
     "R6-59": ("gates/lib/bashpolicy.py", "            if _shell_word(word):\n", "            if not _shell_word(word):\n"),
