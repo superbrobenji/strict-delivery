@@ -10,7 +10,7 @@ M = {
     'F05': ('gates/lib/managed.py', '    _need(parents, list, "parents")\n', '    pass\n'),
     'F06': ('gates/lib/managed.py', '    _need(create, bool, "create")\n', '    pass\n'),
     'F07': ('gates/lib/managed.py', '    _need(exact, bool, "exact")\n', '    pass\n'),
-    'F08': ('gates/lib/managed.py', '    d = os.dup(root_fd)\n', '    d = root_fd\n'),
+    # dropped F08: the os.dup call, a descriptor copy that is neither a condition nor a guard statement (:84.1, line 100)
     'F09': ('gates/lib/managed.py', '                if exact:\n                    _exact_name(d, name)\n', '                if False:\n                    _exact_name(d, name)\n'),
     'F10': ('gates/lib/managed.py', '    if name not in os.listdir(d):\n', '    if name in os.listdir(d):\n'),
     'F11': ('gates/lib/managed.py', '    if name not in os.listdir(d):\n', '    if False:\n'),
@@ -42,14 +42,14 @@ M = {
     'F41': ('gates/lib/managed.py', '        return _open_parents_at(d, parents, create)\n', '        return _open_parents_at(d, parents, True)\n'),
 }
 GUARD = (
-    'F01', 'F02', 'F04', 'F05', 'F06', 'F07', 'F08', 'F09', 'F10', 'F11', 'F14', 'F15', 'F16', 'F17', 'F18', 'F19',
+    'F01', 'F02', 'F04', 'F05', 'F06', 'F07', 'F09', 'F10', 'F11', 'F14', 'F15', 'F16', 'F17', 'F18', 'F19',
     'F21', 'F22', 'F23', 'F24', 'F25', 'F27', 'F28', 'F29', 'F30', 'F31', 'F32', 'F33', 'F34', 'F35', 'F37', 'F38',
     'F40', 'F41',
 )
 KILL = {
     'F01': ('tests.test_managed',), 'F02': ('tests.test_managed',), 'F03': ('tests.test_managed',),
     'F04': ('tests.test_managed',), 'F05': ('tests.test_managed',), 'F06': ('tests.test_managed',),
-    'F07': ('tests.test_managed',), 'F08': ('tests.test_managed',), 'F09': ('tests.test_managed', 'tests.test_release'),
+    'F07': ('tests.test_managed',), 'F09': ('tests.test_managed', 'tests.test_release'),
     'F10': ('tests.test_managed', 'tests.test_release'), 'F11': ('tests.test_managed', 'tests.test_release'),
     'F14': ('tests.test_managed',), 'F15': ('tests.test_managed',), 'F16': ('tests.test_managed',),
     'F17': ('tests.test_managed',), 'F18': ('tests.test_managed',), 'F19': ('tests.test_managed',),

@@ -7,18 +7,15 @@ M = {
     'A1': ('scripts/release.py', '    if plugin.VERSION.match(text) is None:\n', '    if False:\n'),
     'A2': ('scripts/release.py', '    if any(len(p) > MAX_COMPONENT_DIGITS for p in parts):\n', '    if any(len(p) > 4300 for p in parts):\n'),
     'A3': ('scripts/release.py', '    if not new_t > cur_t:\n', '    if new_t < cur_t:\n'),
-    'A4': ('scripts/release.py', '    return tuple(int(p) for p in parts)\n', '    return tuple(p for p in parts)\n'),
     'A5': ('scripts/release.py', '    if not new_t > cur_t:\n', '    if not new_t[0] > cur_t[0]:\n'),
     'A6': ('scripts/release.py', '            if (date if arg == "--date" else root) is not None:\n', '            if False:\n'),
     'C1': ('scripts/release.py', '    if not heads:\n', '    if False:\n'),
     'C2': ('scripts/release.py', '    if len(heads) > 1:\n', '    if len(heads) > 2:\n'),
     'C3': ('scripts/release.py', '    if not any(ln.strip() != "" for ln in lines[start + 1:end]):\n', '    if False:\n'),
     'C4': ('scripts/release.py', '        if lines[j].startswith("## ") or lines[j].startswith("# "):\n', '        if lines[j].startswith("## "):\n'),
-    'C7': ('scripts/release.py', '    lines[start] = "%s\\n\\n## %s - %s" % (UNRELEASED, new, date)\n', '    lines[start] = "%s\\n## %s - %s" % (UNRELEASED, new, date)\n'),
     'C8': ('scripts/release.py', '        if line == UNRELEASED:\n', '        if line.strip() == UNRELEASED:\n'),
     'D1': ('scripts/release.py', '_DATE = re.compile(r"([0-9]{4})-([0-9]{2})-([0-9]{2})\\Z")', '_DATE = re.compile(r"([0-9]{4})-([0-9]{2})-([0-9]{2})")'),
     'D2': ('scripts/release.py', '            datetime.date(int(m.group(1)), int(m.group(2)), int(m.group(3)))\n', '            pass\n'),
-    'D3': ('scripts/release.py', 'datetime.datetime.now(datetime.timezone.utc).date().isoformat()', 'datetime.datetime.now().date().isoformat()'),
     'G1': ('scripts/release.py', '    dirty = gitinfo.dirty_paths(root)\n', '    dirty = __import__("subprocess").run(["git", "-C", root, "status", "--porcelain"], stdout=-1).stdout.decode().split()\n'),
     'G2': ('scripts/release.py', '        if line == UNRELEASED:\n', '        if line.rstrip() == UNRELEASED:\n'),
     'H1': ('scripts/release.py', '        if stat.S_ISLNK(st.st_mode):\n', '        if False:\n'),
@@ -27,7 +24,6 @@ M = {
     'H6': ('scripts/release.py', '    if not same:\n', '    if False:\n'),
     'H7': ('scripts/release.py', '        return b"".join(chunks).decode("utf-8")\n', '        return b"".join(chunks).decode("utf-8", "replace")\n'),
     'H8': ('scripts/release.py', 'json.loads(text[1:] if text.startswith(_BOM) else text,', 'json.loads(text,'),
-    'HM2': ('scripts/release.py', '    tag = "v" + version\n', '    tag = "v0.1.0"\n'),
     'N1': ('scripts/release.py', '    _write_all(root, plan)\n    paths = ', '    _write_all(root, plan)\n    os.system("git -C %s tag mutant" % shlex.quote(root))\n    paths = '),
     'N2': ('scripts/release.py', '"git tag -a %s -m %s <merge commit>"', '"git tag %s %s <merge commit>"'),
     'P1': ('scripts/release.py', '    if plugin.VERSION.match(text) is None:\n', '    if re.match(r"\\d+\\.\\d+\\.\\d+\\Z", text) is None:\n'),
@@ -58,16 +54,12 @@ M = {
     'S2': ('scripts/release.py', '    odd = ["%s holds %s" % (rel, v) for rel, v in versions if v != ref]\n', '    odd = ["%s holds %s" % (rel, v) for rel, v in versions]\n'),
     'S5': ('scripts/release.py', '        if again != data:\n', '        if False:\n'),
     'S6': ('scripts/release.py', '    if block is None:\n', '    if False:\n'),
-    'S7': ('scripts/release.py', '        out = text.replace(needle, \'"version": "%s"\' % new)\n', '        out = text.replace("\\r\\n", "\\n").replace(needle, \'"version": "%s"\' % new)\n'),
-    'S8': ('scripts/release.py', '            return managed.put_block(text, _BLOCK_STYLE[kind], kind, new, block.body)\n', '            return managed.put_block(text, _BLOCK_STYLE[kind], kind, new, "x\\n")\n'),
     'S9': ('scripts/release.py', '        if ln.startswith(_CONFIG_KEY):\n            lines[i]', '        if False:\n            lines[i]'),
     'T1': ('scripts/release.py', '    if dirty:\n', '    if False:\n'),
     'T2': ('scripts/release.py', '    dirty = gitinfo.dirty_paths(root)\n', '    dirty = gitinfo.unstaged_paths(root)\n'),
     'T3': ('scripts/release.py', '    base = cfg["base_branch"]\n', '    base = "main"\n'),
     'T4': ('scripts/release.py', '    if branch == base:\n', '    if False:\n'),
     'T5': ('scripts/release.py', '    if branch is None:\n', '    if False:\n'),
-    'W1': ('scripts/release.py', '    plan = [(rel, texts[rel], _bumped(rel, kind, texts[rel], version)) for rel, kind in RELEASE_SITES]\n', "    plan = [(rel, texts[rel], _bumped(rel, kind, texts[rel], version)) for rel, kind in RELEASE_SITES\n            if rel != '.claude-plugin/plugin.json']\n"),
-    'W6': ('scripts/release.py', '    plan.append((CHANGELOG, changelog, new_changelog))\n', '    plan.append((CHANGELOG, changelog, changelog))\n'),
     'X1': ('scripts/release.py', '    if type(argv) is not list:\n', '    if not isinstance(argv, list):\n'),
     'X2': ('scripts/release.py', '        if type(arg) is not str:\n', '        if not isinstance(arg, str):\n'),
     'X3': ('scripts/release.py', '    for i, arg in enumerate(argv):\n        if type(arg)', '    for i, arg in enumerate([]):\n        if type(arg)'),
@@ -138,16 +130,24 @@ M = {
     # dropped, rule 2 (a comparison variant that is not the boundary variant): S3, S4, S11 (`!=` and `<`/`>` of a count that the boundary id S1 and the tests of S2 cover), R2-11
     # dropped, rule 4 (an operand of the root path identity, which the generated matrices PM and RootSwapMatrix enumerate): R2-02, R2-08, R2-09, R2-10, R2-16; R2-14 is RF-D, re-pointed
     # dropped, rule 5 (a line a finding of this task fixes with a red-on-parent transcript): H4 (the descriptor walk of _read, F-20261128-wvga), H5 and N3 (the reads of _write_all moved below the descriptor), HM1 (the write call, now managed._write_at), C5 and C6 (the near-miss test and its pattern, F-20261205-znrx), CR1 (the CR check moved to _line_end_kind, F-20261205-4u7q)
+    # dropped A4: the int() conversion of a version component, a value computation that is neither a condition nor a guard statement (:84.1, line 100)
+    # dropped C7: the heading format constant of the rolled changelog, output text that is neither a condition nor a refusal message (:84.1, line 100)
+    # dropped D3: the UTC call of the default date, a value computation that is neither a condition nor a guard statement (:84.1, line 100)
+    # dropped HM2: the tag text constant of the printed next commands, output text that is neither a condition nor a refusal message (:84.1, line 100)
+    # dropped S7: the CRLF-preserving call of the JSON edit, a value computation that is neither a condition nor a guard statement (:84.1, line 100)
+    # dropped S8: the body argument of put_block, a value passed through that is neither a condition nor a guard statement (:84.1, line 100)
+    # dropped W1: the composition of the plan list, a value computation that is neither a condition nor a guard statement (:84.1, line 100)
+    # dropped W6: the changelog entry appended to the plan, a value computation that is neither a condition nor a guard statement (:84.1, line 100)
 }
 KILL = {
     'A1': ('tests.test_release',), 'A2': ('tests.test_release',), 'A3': ('tests.test_release',),
-    'A4': ('tests.test_release',), 'A5': ('tests.test_release',), 'A6': ('tests.test_release',),
+    'A5': ('tests.test_release',), 'A6': ('tests.test_release',),
     'C1': ('tests.test_release',), 'C2': ('tests.test_release',), 'C3': ('tests.test_release',),
-    'C4': ('tests.test_release',), 'C7': ('tests.test_release',), 'C8': ('tests.test_release',),
-    'D1': ('tests.test_release',), 'D2': ('tests.test_release',), 'D3': ('tests.test_release',),
+    'C4': ('tests.test_release',), 'C8': ('tests.test_release',),
+    'D1': ('tests.test_release',), 'D2': ('tests.test_release',),
     'G1': ('tests.test_release',), 'G2': ('tests.test_release',), 'H1': ('tests.test_release',),
     'H2': ('tests.test_release',), 'H3': ('tests.test_release',), 'H6': ('tests.test_release',),
-    'H7': ('tests.test_release',), 'H8': ('tests.test_release',), 'HM2': ('tests.test_release',),
+    'H7': ('tests.test_release',), 'H8': ('tests.test_release',),
     'N1': ('tests.test_release',), 'N2': ('tests.test_release',), 'P1': ('tests.test_release',),
     'P2': ('tests.test_release',), 'P3': ('tests.test_release',),
     'R1-01': ('tests.test_release',), 'R1-02': ('tests.test_release',), 'R1-05': ('tests.test_release',),
@@ -158,10 +158,10 @@ KILL = {
     'R1-29': ('tests.test_release',), 'R1-30': ('tests.test_release',),
     'S1': ('tests.test_release',), 'S10': ('tests.test_release',), 'S12': ('tests.test_release',),
     'S2': ('tests.test_release',), 'S5': ('tests.test_release',), 'S6': ('tests.test_release',),
-    'S7': ('tests.test_release',), 'S8': ('tests.test_release',), 'S9': ('tests.test_release',),
+    'S9': ('tests.test_release',),
     'T1': ('tests.test_release',), 'T2': ('tests.test_release',), 'T3': ('tests.test_release',),
-    'T4': ('tests.test_release',), 'T5': ('tests.test_release',), 'W1': ('tests.test_release',),
-    'W6': ('tests.test_release',), 'X1': ('tests.test_release',), 'X2': ('tests.test_release',),
+    'T4': ('tests.test_release',), 'T5': ('tests.test_release',),
+    'X1': ('tests.test_release',), 'X2': ('tests.test_release',),
     'X3': ('tests.test_release',),
     'R2-04': ('tests.test_release',), 'R2-05': ('tests.test_release',), 'R2-12': ('tests.test_release',),
     'R2-13': ('tests.test_release',), 'R2-17': ('tests.test_release',), 'R2-H1': ('tests.test_release',),

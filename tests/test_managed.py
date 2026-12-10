@@ -1845,6 +1845,37 @@ class DescriptorTests(FsCase):
         self.assertEqual(self.read("dir/other.yml"), "t\n")
         self.assertEqual(sorted(os.listdir(self.path("dir"))), ["file.yml", "other.yml"])
 
+    def test_listed_case_variant_is_missing_whatever_the_file_system(self):  # C1 (F-20261210-pafh): F09, F10, F11
+        fd = self.root_fd()
+        os.mkdir(self.path("dir"))
+        self.put_file("dir/file.yml", "x")
+        real = os.listdir
+        d = managed._open_parents_at(fd, ["dir"], False, True)
+        self.addCleanup(os.close, d)
+        managed._exact_name(d, "file.yml")  # listed as it is: found
+        # the listing shows every entry in the other case while the entries exist under their exact names
+        with mock.patch.object(os, "listdir", lambda *a: [n.swapcase() for n in real(*a)]):
+            with self.assertRaises(FileNotFoundError) as cm:
+                managed._exact_name(d, "file.yml")
+            self.assertEqual((cm.exception.errno, cm.exception.filename), (errno.ENOENT, "file.yml"))
+            with self.assertRaises(FileNotFoundError):
+                managed._open_parents_at(fd, ["dir"], False, True)
+            os.close(managed._open_parents_at(fd, ["dir"], False, False))  # exact off: the file system's own rule
+
+    def test_write_at_exact_refuses_a_variant_target_and_a_listed_variant_parent(self):  # C1 (F-20261210-fuyu): F35, F40
+        fd = self.root_fd()
+        os.mkdir(self.path("dir"))
+        self.put_file("dir/FILE.yml", "x")
+        with self.assertRaises(FileExistsError):  # file.yml is a variant of the listed FILE.yml: refused whatever the file system
+            managed._write_at(fd, "dir/file.yml", "t\n", True)
+        real = os.listdir
+        with mock.patch.object(os, "listdir", lambda *a: [n.swapcase() if n == "dir" else n for n in real(*a)]):
+            with self.assertRaises(FileExistsError):  # the parent is listed as DIR: absent, and creating it finds it there
+                managed._write_at(fd, "dir/other.yml", "t\n", True)
+        self.assertEqual(os.listdir(self.path("dir")), ["FILE.yml"])
+        self.assertEqual(self.read("dir/FILE.yml"), "x")
+        self.assertEqual(self.temp_files(), [])
+
     def test_exact_types(self):  # X1
         fd = self.root_fd()
         for args, msg in (((True, [], False), "root_fd must be int, got bool"),

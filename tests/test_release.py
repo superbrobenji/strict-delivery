@@ -334,8 +334,7 @@ class VersionRows(ReleaseCase):
                            ("0.1.0 ", "'0.1.0 '"), ("0..0", "'0..0'"), ("a.b.c", "'a.b.c'"),
                            ("0.1.0+build", "'0.1.0+build'"), ("00.0.1", "'00.0.1'")):
             with self.subTest(version=bad):
-                err = self.refused(bad, "--date", DATE, exact="the version " + shown + tail)
-                self.assertNotIn("0.0.0\n", err)
+                self.refused(bad, "--date", DATE, exact="the version " + shown + tail)
 
     def test_not_greater_refused(self):  # A4, A5
         for current, new in (("0.0.0", "0.0.0"), ("0.0.1", "0.0.0"), ("0.0.1", "0.0.1"), ("0.10.0", "0.9.0"),
@@ -1688,11 +1687,12 @@ PM_PARENT_LINK = "a parent is a symbolic link or not a directory"
 
 def pm_reason(role, name, state, moment, root_arg):
     """The whole reason line (after ``release: ``) of a refused cell, typed by hand from the table rows H1-H5 and the
-    messages of the script; None for a root refused at the check (git's own text follows ``--root: ``)."""
+    messages of the script. A root refused at the check is a path git rev-parse cannot enter (absent, a file, a FIFO, a link
+    to a file, a link to a directory that is no repository, a name that is not UTF-8 and cannot be created): exit 128."""
     if role == "root":
         if moment == "between":  # wvga: the first site went below the held descriptor, the next comparison refused
             return "--root: %s changed during the run; written before it: %s" % (root_arg, PLUGIN)
-        return None
+        return "--root: git rev-parse --show-toplevel failed (exit 128)"
     first = PM_PARENT_FIRST.get(name)
     if moment == "check":
         if role == "file":
@@ -1868,13 +1868,9 @@ class PathMatrix(ReleaseCase):
         else:
             self.assertEqual(out, "")
             reason = pm_reason(role, name, state, moment, root_arg)
-            if reason is None:  # a root refused at the check: the tail is git's own stderr (platform text), the prefix is ours
-                self.assertTrue(err.startswith("release: --root: ") and err.endswith("\n") and err.count("\n") == 1, err)
-            else:
-                self.assertEqual(err, "release: %s\n" % reason)
             if role == "root" and state == "name-0xff" and ctx["final"] != repo:  # R2-F1: the name could be created
-                self.assertEqual(err, "release: --root: git rev-parse --show-toplevel gave output that is not "
-                                      "valid UTF-8\n")
+                reason = "--root: git rev-parse --show-toplevel gave output that is not valid UTF-8"
+            self.assertEqual(err, "release: %s\n" % reason)
             if moment == "check":
                 self.assertEqual(snapshot(self.work), snap)
         for dest, data in guards.items():
@@ -2114,6 +2110,94 @@ class SiteNameCase(ReleaseCase):
         self.assertEqual((code, out), (1, ""))
         self.assertEqual(err, "release: CLAUDE.md: cannot be written (%s); written before it: %s, %s\n"
                          % (os.strerror(errno.EEXIST), PLUGIN, MARKET))
+
+    def test_listed_case_variant_is_missing_on_every_file_system(self):  # C1 (F-20261210-pafh): F09, F11, RF-A, RF-B
+        # the directory listing, not the file system's case rule, shows the variant: ``os.listdir`` lists the entry in
+        # another case while the entry exists under its exact name, so the verdict is the same on APFS and on ext4
+        real = os.listdir
+        cells = [c for c in self.cases() if c[1] != "exact"]
+        self.assertEqual(len(cells), C1_CELLS - len(C1_NAMES))
+        for name, kind, spelling in cells:
+            with self.subTest(name=name, kind=kind):
+                repo = self.fresh()
+                base = name.split("/")[-1]
+                first = {".claude-plugin": PLUGIN, ".strict-delivery": CONFIG}.get(name, name)
+                with mock.patch.object(os, "listdir", lambda *a, b=base, s=spelling: [s if n == b else n for n in real(*a)]):
+                    self.refused("0.1.0", "--date", DATE, repo=repo, exact="%s: is missing" % first)
+
+    def test_listed_case_variant_at_the_write_is_refused_on_every_file_system(self):  # C1 (pafh): F35, F40
+        real_write, real_list = managed._write_at, os.listdir
+        for what, base in (("parent", ".claude-plugin"), ("target", "plugin.json")):
+            with self.subTest(what=what):
+                repo = self.fresh()
+                before = snapshot(self.work)
+
+                def wrapped(root_fd, rel, text, exact=False, base=base):
+                    if rel != PLUGIN:
+                        return real_write(root_fd, rel, text, exact)
+                    with mock.patch.object(os, "listdir", lambda *a: [n.swapcase() if n == base else n for n in real_list(*a)]):
+                        return real_write(root_fd, rel, text, exact)
+                with mock.patch.object(managed, "_write_at", wrapped):
+                    code, out, err = self.run_release("0.1.0", "--date", DATE, root=repo)
+                self.assertEqual((code, out), (1, ""))
+                self.assertEqual(err, "release: .claude-plugin/plugin.json: cannot be written (File exists); nothing written\n")
+                self.assertEqual(snapshot(self.work), before)
+
+
+class ReadOpenFailures(ReleaseCase):
+    """H1 (F-20261210-fuyu): a read that fails or changes under the run, and a root that cannot be opened, each through
+    release.main with a seam the test patches (never a sleep)."""
+
+    def test_stat_failure_at_the_read_is_refused_by_name(self):  # R3-19
+        real = os.stat
+        before = snapshot(self.work)
+
+        def failing(path, *a, **kw):
+            if kw.get("dir_fd") is not None and path == "plugin.json":
+                raise PermissionError(errno.EACCES, os.strerror(errno.EACCES))
+            return real(path, *a, **kw)
+        with mock.patch.object(os, "stat", failing):
+            code, out, err = self.run_release("0.1.0", "--date", DATE)
+        self.assertEqual((code, out), (1, ""))
+        self.assertEqual(err, "release: .claude-plugin/plugin.json: cannot be read (Permission denied)\n")
+        self.assertEqual(snapshot(self.work), before)
+
+    def test_file_replaced_between_the_stat_and_the_open_is_refused(self):  # R3-20
+        real, done = os.open, []
+        path = os.path.join(self.repo, PLUGIN)
+        before = snapshot(self.work)
+
+        def swapping(p, flags, *a, **kw):
+            if kw.get("dir_fd") is not None and p == "plugin.json" and not done:
+                done.append(p)
+                with open(path + ".new", "wb") as fh:  # the old file still exists: the new one has another inode
+                    fh.write(get(self.repo, PLUGIN))
+                os.replace(path + ".new", path)
+            return real(p, flags, *a, **kw)
+        with mock.patch.object(os, "open", swapping):
+            code, out, err = self.run_release("0.1.0", "--date", DATE)
+        self.assertEqual(done, ["plugin.json"])
+        self.assertEqual((code, out), (1, ""))
+        self.assertEqual(err, "release: .claude-plugin/plugin.json: changed while it was being read\n")
+        self.assertEqual(snapshot(self.work), before)
+
+    def test_root_that_cannot_be_opened_after_the_first_identity_is_refused(self):  # RF-G
+        real, calls = release._root_identity, []
+        hold = os.path.join(self.work, "hold")
+        before = snapshot(self.repo)
+
+        def removing(root):
+            got = real(root)
+            calls.append(root)
+            if len(calls) == 1:  # the run's own identity, just before it opens the root
+                os.rename(root, hold)
+            return got
+        with mock.patch.object(release, "_root_identity", removing):
+            code, out, err = self.run_release("0.1.0", "--date", DATE)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual((code, out), (1, ""))
+        self.assertEqual(err, "release: --root: %s cannot be opened (No such file or directory); nothing written\n" % self.repo)
+        self.assertEqual(snapshot(hold), before)
 
 
 E1_SITES = SITES + [CHANGELOG]
