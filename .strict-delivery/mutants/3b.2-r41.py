@@ -4,13 +4,13 @@ M = {
     # text). The killing test class follows each entry as "K tests.<module>.<Class> (<test>)"; KILL names the module.
     # No new message string: the RULE-A line is the existing one (decision D6).
     # --- the depth bound (D2)
-    "R41-1": ("gates/lib/bashpolicy.py", "NESTED_C_DEPTH = 4\n", "NESTED_C_DEPTH = 3\n"),
+    # dropped R41-1: :84.1 and line 100 (constant at gates/lib/bashpolicy.py:291, not a condition or guard)
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N5_depths: `ls` at depth 4 refused)
-    "R41-2": ("gates/lib/bashpolicy.py", "NESTED_C_DEPTH = 4\n", "NESTED_C_DEPTH = 5\n"),
+    # dropped R41-2: :84.1 and line 100 (constant at gates/lib/bashpolicy.py:291, not a condition or guard)
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N5_depths: `ls` at depth 5 passes)
-    "R41-3": ("gates/lib/bashpolicy.py", "range(NESTED_C_DEPTH + 1)", "range(NESTED_C_DEPTH + 0)"),
+    # dropped R41-3: :84.1 and line 100 (argument at gates/lib/bashpolicy.py:437, not a condition or guard)
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N5_depths)
-    "R41-4": ("gates/lib/bashpolicy.py", "range(NESTED_C_DEPTH + 1)", "range(NESTED_C_DEPTH + 2)"),
+    # dropped R41-4: :84.1 and line 100 (argument at gates/lib/bashpolicy.py:437, not a condition or guard)
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N5_depths)
     # --- the command boundaries (D1: one simple command at a time), one per member
     "R41-5": ("gates/lib/bashpolicy.py", '_COMMAND_ENDS = frozenset((";", ";;",', '_COMMAND_ENDS = frozenset(("x;", ";;",'),
@@ -37,7 +37,7 @@ M = {
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N10_other_text_taking_forms: --split-string=)
     # --- _operands (D1)
     # R41-16 to R41-18 re-pointed with more context: _stdin_shell (D10) held the same two lines until D11 (R6-35, R6-36)
-    "R41-16": ("gates/lib/bashpolicy.py", '    joined = None\n    for word in words + (";",):\n', '    joined = None\n    for word in words + ("x",):\n'),
+    # dropped R41-16: :84.1 and line 100 (constant at gates/lib/bashpolicy.py:314, not a condition or guard)
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N10_other_text_taking_forms: the last eval join is not flushed)
     "R41-17": ("gates/lib/bashpolicy.py", '(";",):\n        if word in _COMMAND_ENDS:\n            if joined', '(";",):\n        if word not in _COMMAND_ENDS:\n            if joined'),
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N3_record_anchors)
@@ -45,15 +45,15 @@ M = {
     # K tests.test_bashpolicy.R41NestedOperandTest (test_boundaries, test_N10_other_text_taking_forms)
     "R41-19": ("gates/lib/bashpolicy.py", "            if joined is not None:\n                out.append", "            if joined is None:\n                out.append"),
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N10_other_text_taking_forms; None is joined: TypeError elsewhere)
-    "R41-20": ("gates/lib/bashpolicy.py", '                out.append(" ".join(joined))\n', '                out.append("".join(joined))\n'),
+    # dropped R41-20: :84.1 and line 100 (argument at gates/lib/bashpolicy.py:318, not a condition or guard)
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N10_other_text_taking_forms: eval git 'p""ush')
-    "R41-21": ("gates/lib/bashpolicy.py", "            armed, joined = False, None\n", "            armed, joined = True, None\n"),
+    # dropped R41-21: :84.1 and line 100 (constant at gates/lib/bashpolicy.py:319, not a condition or guard)
     # K tests.test_bashpolicy.R41NestedOperandTest (test_boundaries)
-    "R41-22": ("gates/lib/bashpolicy.py", "            armed, joined = False, None\n", "            armed, joined = False, []\n"),
+    # dropped R41-22: :84.1 and line 100 (constant at gates/lib/bashpolicy.py:319, not a condition or guard)
     # K tests.test_bashpolicy.R41NestedOperandTest (test_boundaries: the next command is joined)
     "R41-23": ("gates/lib/bashpolicy.py", "        elif joined is not None:\n", "        elif joined is None:\n"),
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N3_record_anchors: None.append raises)
-    "R41-24": ("gates/lib/bashpolicy.py", "            joined.append(word)\n", "            pass\n"),
+    # dropped R41-24: :84.1 and line 100 (call at gates/lib/bashpolicy.py:321, not a condition or guard)
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N10_other_text_taking_forms)
     "R41-25": ("gates/lib/bashpolicy.py", "        elif armed:\n            out.append(word)\n", "        elif not armed:\n            out.append(word)\n"),
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N3_record_anchors, test_N6_negatives)
@@ -64,7 +64,7 @@ M = {
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N3_record_anchors: every first word starts a join)
     "R41-28": ("gates/lib/bashpolicy.py", '_JOINERS = ("eval", "watch",', '_JOINERS = ("evax", "watch",'),
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N10_other_text_taking_forms)
-    "R41-29": ("gates/lib/bashpolicy.py", "            joined = []\n", "            joined = None\n"),
+    # dropped R41-29: :84.1 and line 100 (constant at gates/lib/bashpolicy.py:325, not a condition or guard)
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N10_other_text_taking_forms)
     "R41-30": ("gates/lib/bashpolicy.py", '        elif word[:1] == "-" and word[1:2] != "-":\n', '        elif word[:1] != "-" and word[1:2] != "-":\n'),
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N3_record_anchors)
@@ -84,17 +84,17 @@ M = {
     # K tests.test_bashpolicy.R41NestedOperandTest (test_boundaries: bash -x; test_N3_record_anchors)
     "R41-38": ("gates/lib/bashpolicy.py", '            if "S" in word:\n', '            if "S" not in word:\n'),
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N10_other_text_taking_forms: env -S'...'; word.index raises)
-    "R41-39": ("gates/lib/bashpolicy.py", '                out.append(word[word.index("S") + 1:])\n', '                out.append(word[word.index("S") + 0:])\n'),
+    # dropped R41-39: :84.1 and line 100 (argument at gates/lib/bashpolicy.py:329, not a condition or guard)
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N10_other_text_taking_forms: env -S'git p""ush')
-    "R41-40": ("gates/lib/bashpolicy.py", '                out.append(word[word.index("S") + 1:])\n', '                out.append(word[word.index("S") + 2:])\n'),
+    # dropped R41-40: :84.1 and line 100 (argument at gates/lib/bashpolicy.py:329, not a condition or guard)
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N10_other_text_taking_forms: env -S'git p""ush')
     # re-pointed (Task 3b.3): `_push_words` has the same `elif word[:2] == "--":` line; the line before pins the original
     "R41-41": ("gates/lib/bashpolicy.py", '                out.append(word[word.index("S") + 1:])\n        elif word[:2] == "--":\n',
                '                out.append(word[word.index("S") + 1:])\n        elif word[:2] != "--":\n'),
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N10_other_text_taking_forms)
-    "R41-42": ("gates/lib/bashpolicy.py", '            name, _eq, value = word[2:].partition("=")\n', '            name, _eq, value = word[3:].partition("=")\n'),
+    # dropped R41-42: :84.1 and line 100 (call at gates/lib/bashpolicy.py:331, not a condition or guard)
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N10_other_text_taking_forms: --split-string= no longer a prefix)
-    "R41-43": ("gates/lib/bashpolicy.py", '            name, _eq, value = word[2:].partition("=")\n', '            name, _eq, value = word[2:].partition("x")\n'),
+    # dropped R41-43: :84.1 and line 100 (call at gates/lib/bashpolicy.py:331, not a condition or guard)
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N10_other_text_taking_forms: --split-string=...)
     "R41-44": ("gates/lib/bashpolicy.py", "            if name and _SPLIT_STRING.startswith(name):\n", "            if _SPLIT_STRING.startswith(name):\n"),
     # K tests.test_bashpolicy.R41NestedOperandTest (test_boundaries: bash -- 'git p""ush' passes)
@@ -102,23 +102,23 @@ M = {
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N10_other_text_taking_forms: env --chdir passes)
     "R41-46": ("gates/lib/bashpolicy.py", "            if name and _SPLIT_STRING.startswith(name):\n", "            if name and name.startswith(_SPLIT_STRING):\n"),
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N10_other_text_taking_forms: env --split)
-    "R41-47": ("gates/lib/bashpolicy.py", "                armed = True\n                out.append(value)\n", "                armed = False\n                out.append(value)\n"),
+    # dropped R41-47: :84.1 and line 100 (constant at gates/lib/bashpolicy.py:333, not a condition or guard)
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N10_other_text_taking_forms: env --split-string 'git p""ush')
-    "R41-48": ("gates/lib/bashpolicy.py", "                armed = True\n                out.append(value)\n", "                armed = True\n"),
+    # dropped R41-48: :84.1 and line 100 (call at gates/lib/bashpolicy.py:333, not a condition or guard)
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N10_other_text_taking_forms: --split-string='git p""ush')
     # --- _nested_views (D1, D2, D4)
-    "R41-49": ("gates/lib/bashpolicy.py", "            views.append((one, \" \".join(words)))\n", "            views.append((one, \"\".join(words)))\n"),
+    # dropped R41-49: :84.1 and line 100 (call at gates/lib/bashpolicy.py:441, not a condition or guard)
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N3_record_anchors)
-    "R41-50": ("gates/lib/bashpolicy.py", "            views.append((one, \" \".join(words)))\n", "            views.append((\" \".join(words), \" \".join(words)))\n"),
+    # dropped R41-50: :84.1 and line 100 (call at gates/lib/bashpolicy.py:441, not a condition or guard)
     # K tests.test_bashpolicy.WriteTextRefusalsTest (test_the_git_token_spellings: the raw view of '"git"x')
     # R41-51 re-pointed: D9 split the call into `nested = _operands(words)` and `below.extend(nested)`
-    "R41-51": ("gates/lib/bashpolicy.py", "            nested = _operands(words)\n", "            nested = []\n"),
+    # dropped R41-51: :84.1 and line 100 (call at gates/lib/bashpolicy.py:443, not a condition or guard)
     # R41-166 removed (D11): `shell = operand = forced = skip = after_option = False` is gone; R6-35 holds its `(";",)` operand
     # R41-167 removed (D11): the `if shell and ...` test is gone; R6-36 holds its `in _COMMAND_ENDS` operand
-    "R41-168": ("gates/lib/bashpolicy.py", "            below.extend(nested)\n", "            pass\n"),
+    # dropped R41-168: :84.1 and line 100 (call at gates/lib/bashpolicy.py:446, not a condition or guard)
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N3_record_anchors)
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N3_record_anchors)
-    "R41-52": ("gates/lib/bashpolicy.py", "        level = below\n", "        level = []\n"),
+    # dropped R41-52: :84.1 and line 100 (constant at gates/lib/bashpolicy.py:447, not a condition or guard)
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N3_record_anchors)
     # R41-53 to R41-57 re-pointed (D9, D10 changed the return of _nested_views and _write_indicated's lines)
     "R41-53": ("gates/lib/bashpolicy.py", "    return views, refused or bool(level), stdin\n", "    return views, refused or False, stdin\n"),
@@ -133,15 +133,15 @@ M = {
     "R41-57": ("gates/lib/bashpolicy.py", "    return any(_views_indicated(pair, aliases) for pair in views)\n", "    return any(_views_indicated(pair, aliases) for pair in views[:1])\n"),
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N3_record_anchors)
     # --- effective_words (N7)
-    "R41-58": ("gates/lib/bashpolicy.py", "    for raw in [view for pair in _nested_views(text, extended)[0] for view in pair]:", "    for raw in [view for pair in _nested_views(text, extended)[0][:1] for view in pair]:"),
+    # dropped R41-58: :84.1 and line 100 (call at gates/lib/bashpolicy.py:466, not a condition or guard)
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N7_commit_family)
-    "R41-59": ("gates/lib/bashpolicy.py", "    for raw in [view for pair in _nested_views(text, extended)[0] for view in pair]:", "    for raw in [view for pair in _nested_views(text, extended)[0] for view in pair[:1]]:"),
+    # dropped R41-59: :84.1 and line 100 (call at gates/lib/bashpolicy.py:466, not a condition or guard)
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N7_commit_family: `gi""t commit` only in the quote-removed view)
-    "R41-60": ("gates/lib/bashpolicy.py", "        toks = _runs(_fold(raw))\n", "        toks = _runs(raw)\n"),
+    # dropped R41-60: :84.1 and line 100 (call at gates/lib/bashpolicy.py:467, not a condition or guard)
     # K tests.test_bashpolicy.R41NestedOperandTest (test_boundaries: GIT co""mmit)
-    "R41-61": ("gates/lib/bashpolicy.py", "    armed = False\n    joined = None\n", "    armed = True\n    joined = None\n"),
+    # dropped R41-61: :84.1 and line 100 (constant at gates/lib/bashpolicy.py:313, not a condition or guard)
     # K tests.test_bashpolicy.R41NestedOperandTest (test_boundaries: echo 'git p""ush' passes)
-    "R41-62": ("gates/lib/bashpolicy.py", "    armed = False\n    joined = None\n", "    armed = False\n    joined = []\n"),
+    # dropped R41-62: :84.1 and line 100 (constant at gates/lib/bashpolicy.py:313, not a condition or guard)
     # K tests.test_bashpolicy.R41NestedOperandTest (test_boundaries: echo 'git p""ush' passes)
     # --- D10: the joiners, the shells, the wrappers, the redirections, the value options (one per member)
     "R41-63": ("gates/lib/bashpolicy.py", '"eval", "watch", "parallel")', '"eval", "watcx", "parallel")'),
@@ -225,15 +225,15 @@ M = {
     # R41-141 removed (D11): `else: operand = True` is now the last return of `_after_shell` (R6-30 to R6-33)
     # R41-142 removed (D11): the final `return False` is now R6-57
     # --- D9: _ansi_escape
-    "R41-143": ("gates/lib/bashpolicy.py", "    at = text.find(\"$'\")\n", "    at = text.find(\"$x\")\n"),
+    # dropped R41-143: :84.1 and line 100 (call at gates/lib/bashpolicy.py:420, not a condition or guard)
     "R41-144": ("gates/lib/bashpolicy.py", "    return at >= 0 and text.find(\"\\\\\", at) >= 0\n", "    return at > 0 and text.find(\"\\\\\", at) >= 0\n"),
     "R41-145": ("gates/lib/bashpolicy.py", "    return at >= 0 and text.find(\"\\\\\", at) >= 0\n", "    return at >= 0 or text.find(\"\\\\\", at) >= 0\n"),
     "R41-146": ("gates/lib/bashpolicy.py", "    return at >= 0 and text.find(\"\\\\\", at) >= 0\n", "    return at >= 0 and text.find(\"\\\\\") >= 0\n"),
     "R41-147": ("gates/lib/bashpolicy.py", "    return at >= 0 and text.find(\"\\\\\", at) >= 0\n", "    return at >= 0 and text.find(\"x\", at) >= 0\n"),
     # K (R41-143 to R41-147) tests.test_bashpolicy.R41NestedOperandTest (test_D9_ansi_c_nested_text)
     # --- D9, D10: _nested_views and _write_indicated
-    "R41-148": ("gates/lib/bashpolicy.py", "    refused = stdin = False\n", "    refused = True\n    stdin = False\n"),
-    "R41-149": ("gates/lib/bashpolicy.py", "    refused = stdin = False\n", "    stdin = True\n    refused = False\n"),
+    # dropped R41-148: :84.1 and line 100 (constant at gates/lib/bashpolicy.py:436, not a condition or guard)
+    # dropped R41-149: :84.1 and line 100 (constant at gates/lib/bashpolicy.py:436, not a condition or guard)
     "R41-150": ("gates/lib/bashpolicy.py", "            refused = refused or (bool(nested) and _ansi_escape(one))\n", "            refused = (bool(nested) and _ansi_escape(one))\n"),
     "R41-151": ("gates/lib/bashpolicy.py", "            refused = refused or (bool(nested) and _ansi_escape(one))\n", "            refused = refused or (_ansi_escape(one))\n"),
     "R41-152": ("gates/lib/bashpolicy.py", "            refused = refused or (bool(nested) and _ansi_escape(one))\n", "            refused = refused or (bool(nested) or _ansi_escape(one))\n"),
@@ -257,56 +257,43 @@ M = {
 }
 
 KILL = {
-    "R41-1": ("tests.test_bashpolicy",), "R41-2": ("tests.test_bashpolicy",), "R41-3": ("tests.test_bashpolicy",),
-    "R41-4": ("tests.test_bashpolicy",), "R41-5": ("tests.test_bashpolicy",), "R41-6": ("tests.test_bashpolicy",),
+    "R41-5": ("tests.test_bashpolicy",), "R41-6": ("tests.test_bashpolicy",),
     "R41-7": ("tests.test_bashpolicy",), "R41-8": ("tests.test_bashpolicy",), "R41-9": ("tests.test_bashpolicy",),
     "R41-10": ("tests.test_bashpolicy",), "R41-11": ("tests.test_bashpolicy",), "R41-12": ("tests.test_bashpolicy",),
     "R41-13": ("tests.test_bashpolicy",), "R41-14": ("tests.test_bashpolicy",), "R41-15": ("tests.test_bashpolicy",),
-    "R41-16": ("tests.test_bashpolicy",), "R41-17": ("tests.test_bashpolicy",), "R41-18": ("tests.test_bashpolicy",),
-    "R41-19": ("tests.test_bashpolicy",), "R41-20": ("tests.test_bashpolicy",), "R41-21": ("tests.test_bashpolicy",),
-    "R41-22": ("tests.test_bashpolicy",), "R41-23": ("tests.test_bashpolicy",), "R41-24": ("tests.test_bashpolicy",),
-    "R41-25": ("tests.test_bashpolicy",), "R41-26": ("tests.test_bashpolicy",), "R41-27": ("tests.test_bashpolicy",),
-    "R41-28": ("tests.test_bashpolicy",), "R41-29": ("tests.test_bashpolicy",), "R41-30": ("tests.test_bashpolicy",),
+    "R41-17": ("tests.test_bashpolicy",), "R41-18": ("tests.test_bashpolicy",),
+    "R41-19": ("tests.test_bashpolicy",),    "R41-23": ("tests.test_bashpolicy",),    "R41-25": ("tests.test_bashpolicy",), "R41-26": ("tests.test_bashpolicy",), "R41-27": ("tests.test_bashpolicy",),
+    "R41-28": ("tests.test_bashpolicy",), "R41-30": ("tests.test_bashpolicy",),
     "R41-31": ("tests.test_bashpolicy",), "R41-32": ("tests.test_bashpolicy",), "R41-33": ("tests.test_bashpolicy",),
     "R41-34": ("tests.test_bashpolicy",), "R41-35": ("tests.test_bashpolicy",), "R41-36": ("tests.test_bashpolicy",),
-    "R41-37": ("tests.test_bashpolicy",), "R41-38": ("tests.test_bashpolicy",), "R41-39": ("tests.test_bashpolicy",),
-    "R41-40": ("tests.test_bashpolicy",), "R41-41": ("tests.test_bashpolicy",), "R41-42": ("tests.test_bashpolicy",),
-    "R41-43": ("tests.test_bashpolicy",), "R41-44": ("tests.test_bashpolicy",), "R41-45": ("tests.test_bashpolicy",),
-    "R41-46": ("tests.test_bashpolicy",), "R41-47": ("tests.test_bashpolicy",), "R41-48": ("tests.test_bashpolicy",),
-    "R41-49": ("tests.test_bashpolicy",), "R41-50": ("tests.test_bashpolicy",), "R41-51": ("tests.test_bashpolicy",),
-    "R41-52": ("tests.test_bashpolicy",), "R41-53": ("tests.test_bashpolicy",), "R41-54": ("tests.test_bashpolicy",),
+    "R41-37": ("tests.test_bashpolicy",), "R41-38": ("tests.test_bashpolicy",),    "R41-41": ("tests.test_bashpolicy",),    "R41-44": ("tests.test_bashpolicy",), "R41-45": ("tests.test_bashpolicy",),
+    "R41-46": ("tests.test_bashpolicy",),    "R41-53": ("tests.test_bashpolicy",), "R41-54": ("tests.test_bashpolicy",),
     "R41-55": ("tests.test_bashpolicy",), "R41-56": ("tests.test_bashpolicy",), "R41-57": ("tests.test_bashpolicy",),
-    "R41-58": ("tests.test_bashpolicy",), "R41-59": ("tests.test_bashpolicy",), "R41-60": ("tests.test_bashpolicy",),
-    "R41-61": ("tests.test_bashpolicy",), "R41-62": ("tests.test_bashpolicy",), "R41-63": ("tests.test_bashpolicy",),
+    "R41-63": ("tests.test_bashpolicy",),
     "R41-64": ("tests.test_bashpolicy",), "R41-65": ("tests.test_bashpolicy",),
     "R41-82": ("tests.test_bashpolicy",), "R41-83": ("tests.test_bashpolicy",), "R41-84": ("tests.test_bashpolicy",),
     "R41-85": ("tests.test_bashpolicy",), "R41-86": ("tests.test_bashpolicy",), "R41-87": ("tests.test_bashpolicy",),
     "R41-88": ("tests.test_bashpolicy",), "R41-89": ("tests.test_bashpolicy",), "R41-90": ("tests.test_bashpolicy",),
     "R41-91": ("tests.test_bashpolicy",), "R41-92": ("tests.test_bashpolicy",), "R41-93": ("tests.test_bashpolicy",),
     "R41-94": ("tests.test_bashpolicy",),
-    "R41-143": ("tests.test_bashpolicy",), "R41-144": ("tests.test_bashpolicy",),
+    "R41-144": ("tests.test_bashpolicy",),
     "R41-145": ("tests.test_bashpolicy",), "R41-146": ("tests.test_bashpolicy",), "R41-147": ("tests.test_bashpolicy",),
-    "R41-148": ("tests.test_bashpolicy",), "R41-149": ("tests.test_bashpolicy",), "R41-150": ("tests.test_bashpolicy",),
+    "R41-150": ("tests.test_bashpolicy",),
     "R41-151": ("tests.test_bashpolicy",), "R41-152": ("tests.test_bashpolicy",), "R41-153": ("tests.test_bashpolicy",),
     "R41-154": ("tests.test_bashpolicy",), "R41-155": ("tests.test_bashpolicy",), "R41-156": ("tests.test_bashpolicy",),
     "R41-157": ("tests.test_bashpolicy",), "R41-158": ("tests.test_bashpolicy",), "R41-159": ("tests.test_bashpolicy",),
     "R41-160": ("tests.test_bashpolicy",), "R41-161": ("tests.test_bashpolicy",),
-    "R41-168": ("tests.test_bashpolicy",),
 }
 GUARD = (
-    "R41-1",
     "R41-10",
     "R41-11",
     "R41-12",
     "R41-13",
     "R41-14",
-    "R41-143",
     "R41-144",
     "R41-145",
     "R41-146",
     "R41-147",
-    "R41-148",
-    "R41-149",
     "R41-15",
     "R41-150",
     "R41-151",
@@ -318,25 +305,16 @@ GUARD = (
     "R41-157",
     "R41-158",
     "R41-159",
-    "R41-16",
     "R41-160",
     "R41-161",
-    "R41-168",
     "R41-17",
     "R41-18",
     "R41-19",
-    "R41-2",
-    "R41-20",
-    "R41-21",
-    "R41-22",
     "R41-23",
-    "R41-24",
     "R41-25",
     "R41-26",
     "R41-27",
     "R41-28",
-    "R41-29",
-    "R41-3",
     "R41-30",
     "R41-31",
     "R41-32",
@@ -346,33 +324,17 @@ GUARD = (
     "R41-36",
     "R41-37",
     "R41-38",
-    "R41-39",
-    "R41-4",
-    "R41-40",
     "R41-41",
-    "R41-42",
-    "R41-43",
     "R41-44",
     "R41-45",
     "R41-46",
-    "R41-47",
-    "R41-48",
-    "R41-49",
     "R41-5",
-    "R41-50",
-    "R41-51",
-    "R41-52",
     "R41-53",
     "R41-54",
     "R41-55",
     "R41-56",
     "R41-57",
-    "R41-58",
-    "R41-59",
     "R41-6",
-    "R41-60",
-    "R41-61",
-    "R41-62",
     "R41-63",
     "R41-64",
     "R41-65",

@@ -26,15 +26,15 @@ M = {
     # --- _after_shell: a redirection
     "R6-7": ("gates/lib/bashpolicy.py", "    if word in _REDIRECTS:\n        return True, operand, forced\n", "    if word not in _REDIRECTS:\n        return True, operand, forced\n"),
     # K tests.test_bashpolicy.R6StdinShellTest (test_invariants_of_the_replaced_code, test_V1_digits)
-    "R6-8": ("gates/lib/bashpolicy.py", "        return True, operand, forced\n", "        return False, operand, forced\n"),
+    # dropped R6-8: :84.1 and line 100 (constant at gates/lib/bashpolicy.py:380, not a condition or guard)
     # K tests.test_bashpolicy.R6StdinShellTest (test_invariants_of_the_replaced_code: `bash > g`)
-    "R6-9": ("gates/lib/bashpolicy.py", "        return True, operand, forced\n", "        return True, True, forced\n"),
+    # dropped R6-9: :84.1 and line 100 (constant at gates/lib/bashpolicy.py:380, not a condition or guard)
     # K tests.test_bashpolicy.R6StdinShellTest (test_invariants_of_the_replaced_code: `bash > g`)
-    "R6-10": ("gates/lib/bashpolicy.py", "        return True, operand, forced\n", "        return True, False, forced\n"),
+    # dropped R6-10: :84.1 and line 100 (constant at gates/lib/bashpolicy.py:380, not a condition or guard)
     # K tests.test_bashpolicy.R6StdinShellTest (test_invariants_of_the_replaced_code: `bash x > g`)
-    "R6-11": ("gates/lib/bashpolicy.py", "        return True, operand, forced\n", "        return True, operand, True\n"),
+    # dropped R6-11: :84.1 and line 100 (constant at gates/lib/bashpolicy.py:380, not a condition or guard)
     # K tests.test_bashpolicy.R6StdinShellTest (test_invariants_of_the_replaced_code: `bash x > g`)
-    "R6-12": ("gates/lib/bashpolicy.py", "        return True, operand, forced\n", "        return True, operand, False\n"),
+    # dropped R6-12: :84.1 and line 100 (constant at gates/lib/bashpolicy.py:380, not a condition or guard)
     # K tests.test_bashpolicy.R6StdinShellTest (test_invariants_of_the_replaced_code: `bash -s x > g`)
     # --- _after_shell: an option word
     "R6-13": ("gates/lib/bashpolicy.py", '    if word[:1] in ("-", "+"):\n', '    if word[:1] in ("x", "+"):\n'),
@@ -72,19 +72,19 @@ M = {
     "R6-29": ("gates/lib/bashpolicy.py", 'word[:2] != "--"), forced or "s" in word\n', 'word[:2] != "--"), "s" in word\n'),
     # K tests.test_bashpolicy.R6StdinShellTest (test_invariants_of_the_replaced_code: `bash -s -e x`)
     # --- _after_shell: an operand word
-    "R6-30": ("gates/lib/bashpolicy.py", "    return False, True, forced\n", "    return True, True, forced\n"),
+    # dropped R6-30: :84.1 and line 100 (constant at gates/lib/bashpolicy.py:387, not a condition or guard)
     # K tests.test_bashpolicy.R6StdinShellTest (test_invariants_of_the_replaced_code: `bash x -s`)
-    "R6-31": ("gates/lib/bashpolicy.py", "    return False, True, forced\n", "    return False, False, forced\n"),
+    # dropped R6-31: :84.1 and line 100 (constant at gates/lib/bashpolicy.py:387, not a condition or guard)
     # K tests.test_bashpolicy.R6StdinShellTest (test_invariants_of_the_replaced_code, test_V1_digits: `bash script.sh`)
-    "R6-32": ("gates/lib/bashpolicy.py", "    return False, True, forced\n", "    return False, True, True\n"),
+    # dropped R6-32: :84.1 and line 100 (constant at gates/lib/bashpolicy.py:387, not a condition or guard)
     # K tests.test_bashpolicy.R6StdinShellTest (test_invariants_of_the_replaced_code, test_V1_digits: `bash script.sh`)
-    "R6-33": ("gates/lib/bashpolicy.py", "    return False, True, forced\n", "    return False, True, False\n"),
+    # dropped R6-33: :84.1 and line 100 (constant at gates/lib/bashpolicy.py:387, not a condition or guard)
     # K tests.test_bashpolicy.R6StdinShellTest (test_invariants_of_the_replaced_code: `bash -s x`)
     # --- _stdin_shell
-    "R6-34": ("gates/lib/bashpolicy.py", "    states: set = set()\n", "    states: set = {(False, False, False)}\n"),
+    # dropped R6-34: :84.1 and line 100 (call at gates/lib/bashpolicy.py:404, not a condition or guard)
     # K tests.test_bashpolicy.R6StdinShellTest (test_invariants_of_the_replaced_code: `; echo git`, an empty first command)
     # R6-35 and R6-36 re-pointed (fix round 7a): the loop is now `padded = words + (";",)` and `enumerate(padded)`
-    "R6-35": ("gates/lib/bashpolicy.py", '    padded = words + (";",)\n', '    padded = words + ("x",)\n'),
+    # dropped R6-35: :84.1 and line 100 (constant at gates/lib/bashpolicy.py:405, not a condition or guard)
     # K tests.test_bashpolicy.R6StdinShellTest (test_S1_<prefix>: the last command of the text is not judged)
     "R6-36": ("gates/lib/bashpolicy.py", '    for at, word in enumerate(padded):\n        if word in _COMMAND_ENDS:\n            if any(', '    for at, word in enumerate(padded):\n        if word not in _COMMAND_ENDS:\n            if any('),
     # K tests.test_bashpolicy.R6StdinShellTest (test_S1_<prefix>)
@@ -102,26 +102,26 @@ M = {
     # K tests.test_bashpolicy.R6StdinShellTest (test_invariants_of_the_replaced_code, test_V1_digits: `bash script.sh`)
     "R6-43": ("gates/lib/bashpolicy.py", "                return True\n            states = set()\n", "                return False\n            states = set()\n"),
     # K tests.test_bashpolicy.R6StdinShellTest (test_S1_<prefix>)
-    "R6-44": ("gates/lib/bashpolicy.py", "            states = set()\n        else:\n", "            states = states\n        else:\n"),
+    # dropped R6-44: :84.1 and line 100 (call at gates/lib/bashpolicy.py:410, not a condition or guard)
     # K tests.test_bashpolicy.R6StdinShellTest (test_invariants_of_the_replaced_code: `bash x; ls -s; git log`)
-    "R6-45": ("gates/lib/bashpolicy.py", "            states = set()\n        else:\n", "            states = {(False, False, False)}\n        else:\n"),
+    # dropped R6-45: :84.1 and line 100 (call at gates/lib/bashpolicy.py:410, not a condition or guard)
     # K tests.test_bashpolicy.R6StdinShellTest (test_invariants_of_the_replaced_code: `bash x && ls`)
     # R6-46 to R6-48 and R6-58 re-pointed (fix round 7a): the call passes the next word, `padded[at + 1]`
-    "R6-46": ("gates/lib/bashpolicy.py", "            states = {_after_shell(state, word, padded[at + 1]) for state in states}\n", "            states = {_after_shell(state, \"\", padded[at + 1]) for state in states}\n"),
+    # dropped R6-46: :84.1 and line 100 (call at gates/lib/bashpolicy.py:412, not a condition or guard)
     # K tests.test_bashpolicy.R6StdinShellTest (test_S5_dash_s: `bash -s`, test_S2_generated_prefix_chains)
-    "R6-47": ("gates/lib/bashpolicy.py", "            states = {_after_shell(state, word, padded[at + 1]) for state in states}\n", "            states = {_after_shell((False, False, False), word, padded[at + 1]) for state in states}\n"),
+    # dropped R6-47: :84.1 and line 100 (call at gates/lib/bashpolicy.py:412, not a condition or guard)
     # K tests.test_bashpolicy.R6StdinShellTest (test_S5_option_with_a_value, test_S2_generated_prefix_chains)
-    "R6-48": ("gates/lib/bashpolicy.py", "            states = {_after_shell(state, word, padded[at + 1]) for state in states}\n", "            states = states\n"),
+    # dropped R6-48: :84.1 and line 100 (call at gates/lib/bashpolicy.py:412, not a condition or guard)
     # K tests.test_bashpolicy.R6StdinShellTest (test_invariants_of_the_replaced_code, test_V1_digits: `bash script.sh`)
     # R6-49 to R6-52 removed: they mutated `if _basename(word) in _SHELLS or word in _SHELL_VARIABLES:`, which moved into
     #     `_shell_word` (assignments are no shell word); the same operands are R6-69 to R6-72 below
-    "R6-53": ("gates/lib/bashpolicy.py", "                states.add((False, False, False))\n", "                states.add((True, False, False))\n"),
+    # dropped R6-53: :84.1 and line 100 (call at gates/lib/bashpolicy.py:414, not a condition or guard)
     # K tests.test_bashpolicy.R6StdinShellTest (test_S5_option_with_a_value, test_S2_generated_prefix_chains)
-    "R6-54": ("gates/lib/bashpolicy.py", "                states.add((False, False, False))\n", "                states.add((False, True, False))\n"),
+    # dropped R6-54: :84.1 and line 100 (call at gates/lib/bashpolicy.py:414, not a condition or guard)
     # K tests.test_bashpolicy.R6StdinShellTest (test_S1_<prefix>: `nice -n 5 bash` has no operand)
-    "R6-55": ("gates/lib/bashpolicy.py", "                states.add((False, False, False))\n", "                states.add((False, False, True))\n"),
+    # dropped R6-55: :84.1 and line 100 (call at gates/lib/bashpolicy.py:414, not a condition or guard)
     # K tests.test_bashpolicy.R6StdinShellTest (test_invariants_of_the_replaced_code, test_V1_digits: `bash script.sh`)
-    "R6-56": ("gates/lib/bashpolicy.py", "                states.add((False, False, False))\n", "                pass\n"),
+    # dropped R6-56: :84.1 and line 100 (call at gates/lib/bashpolicy.py:414, not a condition or guard)
     # K tests.test_bashpolicy.R6StdinShellTest (test_S1_<prefix>)
     "R6-57": ("gates/lib/bashpolicy.py", "                states.add((False, False, False))\n    return False\n", "                states.add((False, False, False))\n    return True\n"),
     # K tests.test_bashpolicy.R6StdinShellTest (test_invariants_of_the_replaced_code, test_V1_code_point: every negative)
@@ -132,9 +132,9 @@ M = {
     # K tests.test_bashpolicy.R6StdinShellTest (test_invariants_of_the_replaced_code, test_V1_code_point: the negatives)
     "R6-60": ("gates/lib/bashpolicy.py", "            if _shell_word(word):\n", "            if _shell_word(\"\"):\n"),
     # K tests.test_bashpolicy.R6StdinShellTest (test_S1_<prefix>)
-    "R6-61": ("gates/lib/bashpolicy.py", '    name, equals, _value = word.partition("=")\n', '    equals, name, _value = word.partition("=")\n'),
+    # dropped R6-61: :84.1 and line 100 (call at gates/lib/bashpolicy.py:394, not a condition or guard)
     # K tests.test_bashpolicy.R6StdinShellTest (test_S1_<prefix>)
-    "R6-62": ("gates/lib/bashpolicy.py", '    name, equals, _value = word.partition("=")\n', '    name, equals, _value = word.partition("x")\n'),
+    # dropped R6-62: :84.1 and line 100 (call at gates/lib/bashpolicy.py:394, not a condition or guard)
     # K tests.test_bashpolicy.R6StdinShellTest (test_invariants_of_the_replaced_code: `A=/bin/bash; git log`)
     "R6-63": ("gates/lib/bashpolicy.py", '    return not (equals and "/" not in name) and (', '    return (equals and "/" not in name) and ('),
     # K tests.test_bashpolicy.R6StdinShellTest (test_S1_<prefix>)
@@ -161,33 +161,23 @@ M = {
 KILL = {
     "R6-1": ("tests.test_bashpolicy",), "R6-2": ("tests.test_bashpolicy",), "R6-3": ("tests.test_bashpolicy",),
     "R6-4": ("tests.test_bashpolicy",), "R6-5": ("tests.test_bashpolicy",), "R6-6": ("tests.test_bashpolicy",),
-    "R6-7": ("tests.test_bashpolicy",), "R6-8": ("tests.test_bashpolicy",), "R6-9": ("tests.test_bashpolicy",),
-    "R6-10": ("tests.test_bashpolicy",), "R6-11": ("tests.test_bashpolicy",), "R6-12": ("tests.test_bashpolicy",),
-    "R6-13": ("tests.test_bashpolicy",), "R6-14": ("tests.test_bashpolicy",), "R6-15": ("tests.test_bashpolicy",),
+    "R6-7": ("tests.test_bashpolicy",),    "R6-13": ("tests.test_bashpolicy",), "R6-14": ("tests.test_bashpolicy",), "R6-15": ("tests.test_bashpolicy",),
     "R6-16": ("tests.test_bashpolicy",), "R6-17": ("tests.test_bashpolicy",), "R6-18": ("tests.test_bashpolicy",),
     "R6-19": ("tests.test_bashpolicy",), "R6-20": ("tests.test_bashpolicy",), "R6-21": ("tests.test_bashpolicy",),
     "R6-22": ("tests.test_bashpolicy",), "R6-23": ("tests.test_bashpolicy",), "R6-24": ("tests.test_bashpolicy",),
     "R6-25": ("tests.test_bashpolicy",), "R6-26": ("tests.test_bashpolicy",), "R6-27": ("tests.test_bashpolicy",),
-    "R6-28": ("tests.test_bashpolicy",), "R6-29": ("tests.test_bashpolicy",), "R6-30": ("tests.test_bashpolicy",),
-    "R6-31": ("tests.test_bashpolicy",), "R6-32": ("tests.test_bashpolicy",), "R6-33": ("tests.test_bashpolicy",),
-    "R6-34": ("tests.test_bashpolicy",), "R6-35": ("tests.test_bashpolicy",), "R6-36": ("tests.test_bashpolicy",),
+    "R6-28": ("tests.test_bashpolicy",), "R6-29": ("tests.test_bashpolicy",),    "R6-36": ("tests.test_bashpolicy",),
     "R6-37": ("tests.test_bashpolicy",), "R6-38": ("tests.test_bashpolicy",), "R6-39": ("tests.test_bashpolicy",),
     "R6-40": ("tests.test_bashpolicy",), "R6-41": ("tests.test_bashpolicy",), "R6-42": ("tests.test_bashpolicy",),
-    "R6-43": ("tests.test_bashpolicy",), "R6-44": ("tests.test_bashpolicy",), "R6-45": ("tests.test_bashpolicy",),
-    "R6-46": ("tests.test_bashpolicy",), "R6-47": ("tests.test_bashpolicy",), "R6-48": ("tests.test_bashpolicy",),
-    "R6-53": ("tests.test_bashpolicy",), "R6-54": ("tests.test_bashpolicy",),
-    "R6-55": ("tests.test_bashpolicy",), "R6-56": ("tests.test_bashpolicy",), "R6-57": ("tests.test_bashpolicy",),
+    "R6-43": ("tests.test_bashpolicy",),    "R6-57": ("tests.test_bashpolicy",),
     "R6-58": ("tests.test_bashpolicy",), "R6-59": ("tests.test_bashpolicy",), "R6-60": ("tests.test_bashpolicy",),
-    "R6-61": ("tests.test_bashpolicy",), "R6-62": ("tests.test_bashpolicy",), "R6-63": ("tests.test_bashpolicy",),
+    "R6-63": ("tests.test_bashpolicy",),
     "R6-64": ("tests.test_bashpolicy",), "R6-65": ("tests.test_bashpolicy",), "R6-66": ("tests.test_bashpolicy",),
     "R6-67": ("tests.test_bashpolicy",), "R6-68": ("tests.test_bashpolicy",), "R6-69": ("tests.test_bashpolicy",),
     "R6-70": ("tests.test_bashpolicy",), "R6-71": ("tests.test_bashpolicy",), "R6-72": ("tests.test_bashpolicy",),
 }
 GUARD = (
     "R6-1",
-    "R6-10",
-    "R6-11",
-    "R6-12",
     "R6-13",
     "R6-14",
     "R6-15",
@@ -207,12 +197,6 @@ GUARD = (
     "R6-28",
     "R6-29",
     "R6-3",
-    "R6-30",
-    "R6-31",
-    "R6-32",
-    "R6-33",
-    "R6-34",
-    "R6-35",
     "R6-36",
     "R6-37",
     "R6-38",
@@ -222,23 +206,12 @@ GUARD = (
     "R6-41",
     "R6-42",
     "R6-43",
-    "R6-44",
-    "R6-45",
-    "R6-46",
-    "R6-47",
-    "R6-48",
     "R6-5",
-    "R6-53",
-    "R6-54",
-    "R6-55",
-    "R6-56",
     "R6-57",
     "R6-58",
     "R6-59",
     "R6-6",
     "R6-60",
-    "R6-61",
-    "R6-62",
     "R6-63",
     "R6-64",
     "R6-65",
@@ -250,7 +223,5 @@ GUARD = (
     "R6-70",
     "R6-71",
     "R6-72",
-    "R6-8",
-    "R6-9",
 )
 # V2-65 trim (hk12-trim, owner cuts 1, 2, 4 and 5 and the planted-bug drops list): 68 ids before, 68 kept, 0 dropped, 68 on a guard condition (GUARD)
