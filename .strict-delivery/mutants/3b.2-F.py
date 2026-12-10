@@ -26,9 +26,9 @@ M = {
     # K tests.test_bashpolicy.R7CallableTest (test_A2_state_access_function_of_no_arguments)
     'R7-5': ('gates/lib/bashpolicy.py', '_CALLABLE_WRAPPERS):   # row A2 (R6a-2): the same text on 3.9 and 3.13\n            raise TypeError("Policy.state_access must be callable")', '_CALLABLE_WRAPPERS):   # row A2 (R6a-2): the same text on 3.9 and 3.13\n            raise TypeError("Policy.state_access must be callable.")'),
     # K tests.test_bashpolicy.R7CallableTest (test_A2_state_access_staticmethod_*: 3.13)
-    'R7-6': ('gates/lib/bashpolicy.py', 'if isinstance(run_gates, _CALLABLE_WRAPPERS):', 'if isinstance(None, _CALLABLE_WRAPPERS):'),
+    'R7-6': ('gates/lib/bashpolicy.py', 'if isinstance(run_gates, _CALLABLE_WRAPPERS):   # row A2 (R6a-2)', 'if isinstance(None, _CALLABLE_WRAPPERS):   # row A2 (R6a-2)'),
     # K tests.test_bashpolicy.R7CallableTest (test_A2_run_gates_staticmethod_*: 3.13 only; SPLIT expected, equivalent on 3.9)
-    'R7-7': ('gates/lib/bashpolicy.py', 'if isinstance(run_gates, _CALLABLE_WRAPPERS):', 'if not isinstance(run_gates, _CALLABLE_WRAPPERS):'),
+    'R7-7': ('gates/lib/bashpolicy.py', 'if isinstance(run_gates, _CALLABLE_WRAPPERS):   # row A2 (R6a-2)', 'if not isinstance(run_gates, _CALLABLE_WRAPPERS):   # row A2 (R6a-2)'),
     # K tests.test_bashpolicy.R7CallableTest (test_A2_run_gates_function_of_one_argument)
     'R7-9': ('gates/lib/bashpolicy.py', '_CALLABLE_WRAPPERS):   # row A2 (R6a-2): the same text on 3.9 and 3.13\n        raise TypeError("run_gates must be callable")', '_CALLABLE_WRAPPERS):   # row A2 (R6a-2): the same text on 3.9 and 3.13\n        raise TypeError("run_gates must be callable.")'),
     # K tests.test_bashpolicy.R7CallableTest (test_A2_run_gates_staticmethod_*: 3.13)
@@ -134,7 +134,7 @@ M = {
     # K tests.test_bashpolicy (restored in part 2a, F-20261210-hfpq a: a guard condition of the part 1 port, cut 1 keeps its per-operand ids)
     'R7-4': ('gates/lib/bashpolicy.py', 'if isinstance(self.state_access, _CALLABLE_WRAPPERS):', 'if issubclass(self.state_access, _CALLABLE_WRAPPERS):'),
     # K tests.test_bashpolicy (restored in part 2a, F-20261210-hfpq a: a guard condition of the part 1 port, cut 1 keeps its per-operand ids)
-    'R7-8': ('gates/lib/bashpolicy.py', 'if isinstance(run_gates, _CALLABLE_WRAPPERS):', 'if issubclass(run_gates, _CALLABLE_WRAPPERS):'),
+    'R7-8': ('gates/lib/bashpolicy.py', 'if isinstance(run_gates, _CALLABLE_WRAPPERS):   # row A2 (R6a-2)', 'if issubclass(run_gates, _CALLABLE_WRAPPERS):   # row A2 (R6a-2)'),
     # K tests.test_bashpolicy (restored in part 2a, F-20261210-hfpq a: a guard condition of the part 1 port, cut 1 keeps its per-operand ids)
     'R7-28': ('gates/lib/bashpolicy.py', '    if ahead in _REDIRECTS and (word[:1] == "{" and word[-1:] == "}" and len(word) > 2 or word and _DIGITS.issuperset(word)):\n', '    if ahead in _REDIRECTS and (word[:1] == "(" and word[-1:] == "}" and len(word) > 2 or word and _DIGITS.issuperset(word)):\n'),
     # K tests.test_bashpolicy (restored in part 2a, F-20261210-hfpq a: a guard condition of the part 1 port, cut 1 keeps its per-operand ids)

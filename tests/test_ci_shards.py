@@ -346,19 +346,20 @@ class ModuleSetTest(FixtureCase):
 
     def test_real_tree_split_is_the_hand_computed_greedy_split(self):  # M7 on the real tree, N=2: the two heavy modules apart
         a, b = (self.shard_of(2, k, TESTS)[0] for k in (1, 2))
-        # Task 3b.3 fix round 1 (the literal was stale: a module outside the table weighs file size // 1500, and test_bashpolicy.py
-        # (390828 bytes, 260) grew; test_hook_bash.py is 220306 bytes, 146): 376 gate_checkpoint, the heaviest module of the table, opens
-        # shard 1; 359 self_adoption goes to the empty shard 2; 260 bashpolicy to the lighter (359 against 376): shard 2 (619);
-        # 258 gate_streams to the lighter (376 against 619): shard 1 (634); 227 drift_lib to the lighter (634 against 619): shard 2
-        # (846); 215 questions_cli to the lighter (634 against 846): shard 1 (849); 208 gate_streams_rows to the lighter (849 against
-        # 846): shard 2 (1054)
+        # Task 3b.3 merged with Task 3b.2-F part 2a (the literal was stale: a module outside the table weighs file size // 1500, and
+        # test_bashpolicy.py (409961 bytes, 273) and test_hook_bash.py (230483 bytes, 153) grew with the merge): 376 gate_checkpoint,
+        # the heaviest module of the table, opens shard 1; 359 self_adoption goes to the empty shard 2; 273 bashpolicy to the lighter
+        # (359 against 376): shard 2 (632); 258 gate_streams to the lighter (376 against 632): shard 1 (634); 227 drift_lib to the
+        # lighter (634 against 632): shard 2 (859); 215 questions_cli to the lighter (634 against 859): shard 1 (849); 208
+        # gate_streams_rows to the lighter (849 against 859): shard 1 (1057), the one assertion that moved (it was shard 2 before
+        # the merge); then 176 gate_cleanup shard 2 (1035) and 153 hook_bash shard 2 (1188)
         self.assertIn("test_gate_checkpoint", a)
         self.assertIn("test_self_adoption", b)
         self.assertIn("test_bashpolicy", b)
         self.assertIn("test_gate_streams", a)
         self.assertIn("test_drift_lib", b)
         self.assertIn("test_questions_cli", a)
-        self.assertIn("test_gate_streams_rows", b)
+        self.assertIn("test_gate_streams_rows", a)
 
 
 class WeightTableTest(FixtureCase):
