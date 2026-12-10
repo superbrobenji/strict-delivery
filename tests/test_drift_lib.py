@@ -699,25 +699,37 @@ PAIR_SINGLE_STATES = ("usable", "gitgone", "missing", "file", "fifo")
 PAIR_NESTED_STATES = tuple(itertools.product(PAIR_SINGLE_STATES, PAIR_SINGLE_STATES))
 PAIR_STATES = PAIR_SINGLE_STATES + PAIR_NESTED_STATES
 PAIR_MODES = ("exact", "folded-linked", "folded-root")
-PAIR_ORDERS = ("first", "second")
+PAIR_ORDERS = ("first", "second")  # the admin-name order: which of two entries gets the admin name that sorts first
 PAIR_ONE_LINKED = ("below-root", "outside", "root-below", "equal-root")
+# the layouts of two entries on or beside the main checkout where one entry's path is a prefix of the other's
+PAIR_PREFIX_LAYOUTS = ("nested", "below-linked", "above-linked", "rb-b-below-r")
+
+
+def pair_child_first_unbuildable(layout):
+    """The reason the member "the child is listed before the parent" of the listing order cannot be built for ``layout``,
+    ``None`` when the admin-name order does swap the listing (two entries at sibling paths). The generator varies the
+    admin-name order, not the listing order: ``git worktree list`` sorts the linked entries by path, and a path sorts
+    before the paths below it, so in a prefix layout (``PAIR_PREFIX_LAYOUTS``) both admin-name orders list the parent first
+    (measured with records/rec24-fr-probe_order.py; the matrix test asserts it for every built cell)."""
+    if layout in PAIR_PREFIX_LAYOUTS:
+        return ("one entry's path is a prefix of the other's, and git sorts the listing by path, so the parent is listed "
+                "first in both admin-name orders: a child-first listing cannot be built on a git that sorts by path")
+    return None
 
 
 def pair_unbuildable(layout, state, mode, order, case_insensitive):
     """The reason a cell of the pair product cannot be built, ``None`` when it can. Structural reasons first, then the
     platform's (so a case-folded cell that is also structurally unbuildable is counted under its structural reason)."""
     if layout != "nested" and type(state) is tuple:
-        return "the layout and the state kind do not match: a pair of states (parent, child) needs the nested layout, and this layout has one entry"
+        return "the layout and the state kind do not match: a pair of states (parent, child) needs the nested layout, and this layout has one directory to put in a state"
     if layout == "nested" and type(state) is not tuple:
         return "the layout and the state kind do not match: a single state names one entry, and the nested layout has two (its state is a pair)"
     if layout == "nested" and state[0] != "usable" and state[0] != "gitgone":
         return "the parent's directory is moved away or replaced by a file or a FIFO, which takes the child's directory along: the child has no state of its own"
     if order == "second" and layout in PAIR_ONE_LINKED:
         return "one linked entry: there is no second admin name to order it against"
-    if layout == "root-below" and state in ("missing", "file", "fifo"):
-        return "the root lives inside the entry's directory: moving that away or replacing it by a file takes the root along"
-    if layout == "equal-root" and state != "usable":
-        return "the entry is listed at the main checkout's own path: breaking it breaks the repository drift is called in"
+    if layout == "equal-root" and state == "gitgone":
+        return "the entry is listed at the main checkout's own path, so the entry's .git is the repository's own: removing it removes the repository itself"
     if mode == "folded-linked" and (state[1] if layout == "nested" else state) == "missing":
         return "the entry's directory is gone: nothing to rename by case (the child's, for the nested layout)"
     if mode.startswith("folded") and not case_insensitive:
@@ -737,7 +749,10 @@ def pair_cell_product(case_insensitive):
     left: ``usable``, or locked and its ``.git`` gone (``gitgone``), its directory moved away (``missing``), replaced by a
     file or a FIFO; for ``nested``, which has two entries, the pair (parent state, child state) over the same five. A mode is the spelling of the
     paths: ``exact``, the linked directory renamed by case only (``folded-linked``), the root called in another case
-    (``folded-root``). The order is which of the two entries has the admin name that sorts first."""
+    (``folded-root``). The order is the admin-name order: which of the two entries has the admin name that sorts first. It
+    is not the listing order: git sorts the listing by path, so where one entry's path is a prefix of the other's
+    (``PAIR_PREFIX_LAYOUTS``) both orders list the parent first, and the child-first listing is the unbuildable member the
+    generator states with its reason (``pair_child_first_unbuildable``); both orders stay built there."""
     built, filtered = [], []
     for cell in itertools.product(PAIR_LAYOUTS, PAIR_STATES, PAIR_MODES, PAIR_ORDERS):
         why = pair_unbuildable(*cell, case_insensitive)
@@ -1458,7 +1473,11 @@ class Fresh(GitIsolatedTestCase):
 
     def test_base_two_base_entries(self):
         "P3, P4 (F-20261126-nr8f, mutant M9): the first USABLE entry on the base branch is the checkout, in both listing orders"
-        for kind in ("prunable", "locked-missing", "locked-gitgone"):
+        # the entry that fails is gone from the list (prunable), its directory is gone (locked-missing), has no .git
+        # (locked-gitgone), or is a regular file or a FIFO (locked-file, locked-fifo; F-20261210-psxc: the planted bug
+        # rv2-planted ends the search at a non-directory entry); by Rule C/P it is skipped, the next entry is tried, and the
+        # first USABLE one gets the command, whether the failing entry is listed before it or after it
+        for kind in ("prunable", "locked-missing", "locked-gitgone", "locked-file", "locked-fifo"):
             firsts = set()
             for bad_name, good_name in (("a", "b"), ("b", "a")):
                 with self.subTest(kind=kind, bad=bad_name):
@@ -1473,8 +1492,18 @@ class Fresh(GitIsolatedTestCase):
                         os.rename(os.path.join(bad, ".git"), os.path.join(bad, ".git.gone"))
                     else:
                         os.rename(bad, bad + ".moved")
+                        if kind == "locked-file":
+                            open(bad, "w").close()
+                        elif kind == "locked-fifo":
+                            os.mkfifo(bad)
                     listing = git(root, "worktree", "list", "--porcelain")
                     firsts.add(listing.index("worktree " + bad) < listing.index("worktree " + good))
+                    if kind in ("locked-file", "locked-fifo"):
+                        # git lists it locked, not prunable, and its path is not a directory
+                        self.assertFalse(os.path.isdir(bad))
+                        self.assertTrue(os.path.lexists(bad))
+                        self.assertNotIn("prunable", listing)
+                        self.no_call_in(root, [("base", self.cmd(good))], bad)  # skipped without a git call in it
                     self.verdict(root, [("base", self.cmd(good))], follow=True)
             self.assertEqual(firsts, {True, False}, "each order is built once")
         with self.subTest("both-usable"):
@@ -1716,15 +1745,26 @@ class Fresh(GitIsolatedTestCase):
         else:
             self.assertEqual(state, "missing")
 
+    def assert_listed_locked(self, call, path):
+        "``git worktree list`` run in ``call`` lists ``path`` on main, locked and not prunable (the built state of the cell)."
+        blocks = [b for b in git(call, "worktree", "list", "--porcelain").split("\n\n") if b.startswith("worktree %s\n" % path)]
+        self.assertEqual(len(blocks), 1, "%s is listed once" % path)
+        self.assertIn("\nbranch refs/heads/main\n", blocks[0] + "\n")
+        self.assertRegex(blocks[0], r"(?m)^locked")
+        self.assertNotIn("prunable", blocks[0])
+
     def pair_cell(self, n, layout, state, mode, order):
         """Build one H5 cell; returns (the root to call with, the hand-written verdict): the path of the one usable entry
         on main that is the checkout, ``None`` for the refusal, or ``("first", [paths])`` when the first listed of the
         usable entries is it. ``n`` makes every directory of the cell unique; ``order`` names the two linked entries so
-        that the first of them (A, or the parent) gets the admin name ``a`` (``first``) or ``b`` (``second``)."""
+        that the first of them (A, or the parent) gets the admin name ``a`` (``first``) or ``b`` (``second``). For a prefix
+        layout (``PAIR_PREFIX_LAYOUTS``) ``self.pair_chain`` is set to the paths of its entries, outermost first, and ``None``
+        for every other layout; the matrix test asserts that git lists them in that order."""
         root = self.wcase("mx%d" % n)
         d = os.path.join(self.tmp, "mx%d-d" % n)
         na, nb = ("a", "b") if order == "first" else ("b", "a")
         call = root
+        self.pair_chain = None
         if layout in ("below-root", "outside", "below-linked"):
             if layout == "below-root":
                 a = os.path.join(root, na)
@@ -1733,6 +1773,7 @@ class Fresh(GitIsolatedTestCase):
             else:
                 git(root, "worktree", "add", "-q", "-b", "side", os.path.join(d, nb))
                 a = os.path.join(d, nb, na)
+                self.pair_chain = [os.path.join(d, nb), a]
             git(root, "worktree", "add", "-q", a, "main")
             self.break_entry(root, a, state)
             return self.fold_cell(mode, call, a), a if state == "usable" else None
@@ -1740,6 +1781,7 @@ class Fresh(GitIsolatedTestCase):
             a = os.path.join(d, na)
             git(root, "worktree", "add", "-q", a, "main")
             git(root, "worktree", "add", "-q", "-b", "side", os.path.join(a, nb))
+            self.pair_chain = [a, os.path.join(a, nb)]
             self.break_entry(root, a, state)
             return self.fold_cell(mode, call, a), a if state == "usable" else None
         if layout == "root-below":  # the main checkout lives inside the linked worktree that has main
@@ -1749,6 +1791,11 @@ class Fresh(GitIsolatedTestCase):
             os.rename(root, moved)
             git(moved, "worktree", "repair", a)
             self.break_entry(moved, a, state)
+            if state in ("missing", "file", "fifo"):
+                # break_entry moved the entry's directory, and the root in it, to ``a`` + ".moved": drift is called with the
+                # root's new path (F-20261210-ggnh; as rb-r-below-b calls with the moved root)
+                moved = os.path.join(a + ".moved", "r")
+                self.assert_listed_locked(moved, a)
             return self.fold_cell(mode, moved, a), a if state == "usable" else None
         if layout == "equal-root":  # the entry on main is listed at the path of the main checkout itself
             a = os.path.join(d, na)
@@ -1756,7 +1803,19 @@ class Fresh(GitIsolatedTestCase):
             with open(os.path.join(root, ".git", "worktrees", na, "gitdir"), "w") as fh:
                 fh.write(os.path.join(root, ".git") + "\n")
             self.assertEqual(git(root, "worktree", "list", "--porcelain").count("worktree " + root + "\n"), 2)
-            return self.fold_cell(mode, call, root), None  # the checkout at that path is on elsewhere
+            if state in ("missing", "file", "fifo"):
+                # lock the entry (git then does not list it prunable), move the main checkout away and leave nothing, a file
+                # or a FIFO at its old path, which is the entry's path: drift is called with the moved root (F-20261210-ggnh)
+                with open(os.path.join(root, ".git", "worktrees", na, "locked"), "w") as fh:
+                    fh.write("\n")
+                call = root + ".moved"
+                os.rename(root, call)
+                if state == "file":
+                    open(root, "w").close()
+                elif state == "fifo":
+                    os.mkfifo(root)
+                self.assert_listed_locked(call, root)
+            return self.fold_cell(mode, call, root), None  # the checkout at that path is on elsewhere, or none is there
         if layout in ("equal-linked", "base-side-equal"):  # two entries listed at A's path (the second on main, or on side)
             a, b = os.path.join(d, na), os.path.join(d, nb)
             git(root, "worktree", "add", "-q", a, "main")
@@ -1774,6 +1833,7 @@ class Fresh(GitIsolatedTestCase):
                 a = os.path.join(b, na)
                 git(root, "worktree", "add", "-q", "-b", "side", b)
                 git(root, "worktree", "add", "-q", a, "main")
+                self.pair_chain = [root, b, a]
                 self.break_entry(root, a, state)
             else:
                 a, b = os.path.join(d, na), os.path.join(d, nb)
@@ -1792,6 +1852,7 @@ class Fresh(GitIsolatedTestCase):
         # nested: two entries on main, the child directory inside the parent's; ``state`` is the pair (parent, child)
         parent = os.path.join(d, na)
         child = os.path.join(parent, nb)
+        self.pair_chain = [parent, child]
         git(root, "worktree", "add", "-q", parent, "main")
         git(root, "worktree", "add", "-q", "-f", child, "main")
         self.break_entry(root, parent, state[0])  # the generator leaves only usable and gitgone parents (the others take the child along)
@@ -1816,8 +1877,11 @@ class Fresh(GitIsolatedTestCase):
         return call
 
     def test_base_worktree_pair_matrix(self):
-        """H5 (zmyc): the generated full product of ``pair_cell_product`` (layout x entry state x mode x listing order, with
-        the explicit unbuildable filter, each filtered cell named with its reason) is run cell by cell. The invariant of
+        """H5 (zmyc): the generated full product of ``pair_cell_product`` (layout x entry state x mode x admin-name order, with
+        the explicit unbuildable filter, each filtered cell named with its reason) is run cell by cell. The admin-name order
+        is not the listing order: in a prefix layout (one entry's path is a prefix of the other's) git lists the parent first
+        whichever entry has the admin name that sorts first, so the child-first listing is the unbuildable member stated by
+        ``pair_child_first_unbuildable`` and every built cell of those layouts asserts the parent-first listing. The invariant of
         every cell: a printed command names the directory whose own top level git reports as itself, run in no other
         checkout (the follow oracle), and an entry whose own top level is not its path, or that is not usable, is skipped
         (the refusal). The verdict is written by hand from Rule C and P: the entry on main that is usable gives its path; of
@@ -1834,31 +1898,62 @@ class Fresh(GitIsolatedTestCase):
         #   5 x 3 x 2 = 30 (the layout and the state kind do not match);
         #   a nested pair whose parent is missing, a file or a FIFO (takes the child along): 15 x 3 x 2 = 90;
         #   one linked entry in the second order (below-root, outside, root-below, equal-root): 4 x 5 x 3 = 60;
-        #   root-below with a missing, file or FIFO entry in the first order: 3 x 3 = 9; equal-root with an entry that is not
-        #   usable (first order): 4 x 3 = 12; the renamed entry's directory is gone (folded-linked, missing): below-root 1,
-        #   outside 1, below-linked 2, above-linked 2, equal-linked 2, base-side-equal 2, the three rb-* 2 each = 16, and
-        #   the nested child missing: 2 parents x 2 orders = 4: 20. Sum 1650 + 30 + 90 + 60 + 9 + 12 + 20 = 1871.
-        # Built where case-folded spellings exist: 233 of the 11 one-entry layouts (the review's 257 less the 24 of the
-        # earlier nested states) and, nested, exact 2 parents x 5 children x 2 orders = 20, folded-linked 2 x 4 x 2 = 16
-        # (the child missing is filtered), folded-root 20: 56, so 289; where not: the exact mode alone, 5 + 5 + 10 + 10 +
-        # 10 + 2 + 1 + 20 + 10 + 30 = 103 (the 8 earlier nested cells now 20).
+        #   equal-root with a gitgone entry (first order; its .git is the repository's own): 3 (root-below and equal-root
+        #   with a missing, file or FIFO entry are built: the root is called by its new path); the renamed entry's directory
+        #   is gone (folded-linked, missing): below-root 1, outside 1, below-linked 2, above-linked 2, equal-linked 2,
+        #   base-side-equal 2, the three rb-* 2 each, root-below 1, equal-root 1 = 18, and the nested child missing: 2 parents
+        #   x 2 orders = 4: 22. Sum 1650 + 30 + 90 + 60 + 3 + 22 = 1855.
+        # Built where case-folded spellings exist: 249 of the 11 one-entry layouts (233, and root-below and equal-root with a
+        # missing, file or FIFO entry: exact 3 + folded-root 3 + folded-linked 2 (not missing) = 8 each, 16) and, nested,
+        # exact 2 parents x 5 children x 2 orders = 20, folded-linked 2 x 4 x 2 = 16 (the child missing is filtered),
+        # folded-root 20: 56, so 305; where not: the exact mode alone, below-root 5, outside 5, below-linked 10, above-linked
+        # 10, equal-linked 10, root-below 5 (usable, gitgone, missing, file, FIFO), equal-root 4 (not gitgone), nested 20,
+        # base-side-equal 10, the three rb-* 30 = 109; the folded cells of root-below and equal-root that are built where the
+        # filesystem folds (10) are filtered under "case-sensitive filesystem" there: 186 + 10 = 196.
         self.assertEqual(len(built) + len(filtered), 2160)
-        self.assertEqual((len(built), len(filtered)), (289, 1871) if insensitive else (103, 2057))
+        self.assertEqual((len(built), len(filtered)), (305, 1855) if insensitive else (109, 2051))
         self.assertEqual(len(set(built)), len(built))
         by_reason = collections.Counter(c[4].split(":")[0] for c in filtered)
         self.assertEqual(by_reason["the layout and the state kind do not match"], 1650 + 30)
         self.assertEqual(sum(1 for c in filtered if c[4].startswith("the parent's directory is moved away")), 90)
+        self.assertEqual(by_reason["one linked entry"], 60)
+        self.assertEqual(by_reason["the entry is listed at the main checkout's own path, so the entry's .git is the repository's own"], 3)
+        self.assertEqual(by_reason["the entry's directory is gone"], 22)
+        self.assertEqual(by_reason["case-sensitive filesystem"], 0 if insensitive else 196)
+        self.assertEqual({c[0] for c in filtered if c[4].startswith("the entry is listed at")}, {"equal-root"})
+        self.assertEqual({c[1] for c in filtered if c[4].startswith("the entry is listed at")}, {"gitgone"})
         # the 12 cells of the review (order x parent usable or gitgone x child file, FIFO or missing) are built in the exact
         # mode, on every filesystem
         for order, parent, kid in itertools.product(PAIR_ORDERS, ("usable", "gitgone"), ("file", "fifo", "missing")):
             self.assertIn(("nested", (parent, kid), "exact", order), built)
+        # root-below and equal-root with a missing, file or FIFO entry (F-20261210-ggnh) are built in the exact mode on every
+        # filesystem, and in both folded modes where the filesystem folds (the renamed directory of a missing entry is gone)
+        for layout, state in itertools.product(("root-below", "equal-root"), ("missing", "file", "fifo")):
+            self.assertIn((layout, state, "exact", "first"), built)
+            self.assertEqual((layout, state, "folded-root", "first") in built, insensitive)
+            self.assertEqual((layout, state, "folded-linked", "first") in built, insensitive and state != "missing")
+        # the listing-order member the generator cannot build: the layouts it names are exactly the prefix layouts, each is
+        # built in both admin-name orders, and every one of those cells builds a chain of entries (outermost first) that
+        # the loop below asserts git lists in that order
+        self.assertEqual({lay for lay in PAIR_LAYOUTS if pair_child_first_unbuildable(lay)}, set(PAIR_PREFIX_LAYOUTS))
+        for layout in PAIR_PREFIX_LAYOUTS:
+            for order in PAIR_ORDERS:
+                self.assertTrue(any(c[0] == layout and c[3] == order for c in built), (layout, order))
         for n, (layout, state, mode, order) in enumerate(built):
             with self.subTest(layout=layout, state=state, mode=mode, order=order):
                 call, want = self.pair_cell(n, layout, state, mode, order)
+                listed = subprocess.run(["git", "-C", call, "worktree", "list", "--porcelain", "-z"],
+                                        stdout=subprocess.PIPE, check=True).stdout.decode().split("\0")
+                paths = [f[len("worktree "):] for f in listed if f.startswith("worktree ")]
+                self.assertEqual(self.pair_chain is not None, pair_child_first_unbuildable(layout) is not None)
+                if self.pair_chain is not None:
+                    # git sorts the listing by path: the parent is listed before the child in both admin-name orders, so a
+                    # git that lists them otherwise fails here instead of this cell testing less than it says
+                    for p in self.pair_chain:
+                        self.assertIn(p, paths)
+                    where = [paths.index(p) for p in self.pair_chain]
+                    self.assertEqual(where, sorted(where), "the parent is listed before the child: %s in %s" % (self.pair_chain, paths))
                 if type(want) is tuple:
-                    listed = subprocess.run(["git", "-C", call, "worktree", "list", "--porcelain", "-z"],
-                                            stdout=subprocess.PIPE, check=True).stdout.decode().split("\0")
-                    paths = [f[len("worktree "):] for f in listed if f.startswith("worktree ")]
                     want = min(want[1], key=paths.index)
                 if want is None:
                     self.verdict(call, [("base", self.NOCO)])
