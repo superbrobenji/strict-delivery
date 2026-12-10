@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261210-pafh
-status: in-progress
+status: fixed-unpinned
 source: 6R.2-F task review 1 (residual/6R.2-F-review-1.md) Finding 3
 severity: LOW
 class: "case ids killed only on a case-folding file system, with no recorded equivalence (mutants.yml runs on ubuntu-24.04 only): F09, F11 (6R.2-F.py), RF-A, RF-B (6R.2.py)"
@@ -26,6 +26,9 @@ history:
     by: implementer-6R.2-F-r1
   - status: in-progress
     sha: 9d0fc09f2c811a55bd38c804a6bd5105c95c6fef
+    by: implementer-6R.2-F-r1
+  - status: fixed-unpinned
+    sha: e40d78028576810455c0bef69f13b3f97db70318
     by: implementer-6R.2-F-r1
 review_round: 1
 caused_by_change: true
