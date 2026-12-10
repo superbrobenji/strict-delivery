@@ -693,7 +693,11 @@ class Behind(unittest.TestCase):
 
 PAIR_LAYOUTS = ("below-root", "outside", "below-linked", "above-linked", "equal-linked", "root-below", "equal-root",
                 "nested", "base-side-equal", "rb-b-below-r", "rb-r-below-b", "rb-b-at-r")
-PAIR_STATES = ("usable", "gitgone", "missing", "file", "fifo", "uu", "bu", "ub", "bb")
+PAIR_SINGLE_STATES = ("usable", "gitgone", "missing", "file", "fifo")
+# the state of the one entry of a one-entry layout is one of PAIR_SINGLE_STATES (a string); the nested layout has two
+# entries, so its state is the pair (parent state, child state): the full product of the single states for each
+PAIR_NESTED_STATES = tuple(itertools.product(PAIR_SINGLE_STATES, PAIR_SINGLE_STATES))
+PAIR_STATES = PAIR_SINGLE_STATES + PAIR_NESTED_STATES
 PAIR_MODES = ("exact", "folded-linked", "folded-root")
 PAIR_ORDERS = ("first", "second")
 PAIR_ONE_LINKED = ("below-root", "outside", "root-below", "equal-root")
@@ -702,16 +706,20 @@ PAIR_ONE_LINKED = ("below-root", "outside", "root-below", "equal-root")
 def pair_unbuildable(layout, state, mode, order, case_insensitive):
     """The reason a cell of the pair product cannot be built, ``None`` when it can. Structural reasons first, then the
     platform's (so a case-folded cell that is also structurally unbuildable is counted under its structural reason)."""
-    if (layout == "nested") != (state in ("uu", "bu", "ub", "bb")):
-        return "the pair states (parent, child) belong to the nested layout only, and the nested layout has no other state"
+    if layout != "nested" and type(state) is tuple:
+        return "the layout and the state kind do not match: a pair of states (parent, child) needs the nested layout, and this layout has one entry"
+    if layout == "nested" and type(state) is not tuple:
+        return "the layout and the state kind do not match: a single state names one entry, and the nested layout has two (its state is a pair)"
+    if layout == "nested" and state[0] != "usable" and state[0] != "gitgone":
+        return "the parent's directory is moved away or replaced by a file or a FIFO, which takes the child's directory along: the child has no state of its own"
     if order == "second" and layout in PAIR_ONE_LINKED:
         return "one linked entry: there is no second admin name to order it against"
     if layout == "root-below" and state in ("missing", "file", "fifo"):
         return "the root lives inside the entry's directory: moving that away or replacing it by a file takes the root along"
     if layout == "equal-root" and state != "usable":
         return "the entry is listed at the main checkout's own path: breaking it breaks the repository drift is called in"
-    if mode == "folded-linked" and state == "missing":
-        return "the entry's directory is gone: nothing to rename by case"
+    if mode == "folded-linked" and (state[1] if layout == "nested" else state) == "missing":
+        return "the entry's directory is gone: nothing to rename by case (the child's, for the nested layout)"
     if mode.startswith("folded") and not case_insensitive:
         return "case-sensitive filesystem: a case-folded spelling names no directory"
     return None
@@ -727,7 +735,7 @@ def pair_cell_product(case_insensitive):
     inside the other (``nested``; the parent and the child), A and a side worktree listed at one path (``base-side-equal``),
     and the pairs of R and B: B below R with A below B, R below B, B listed at R's path. A state is how the entry on main is
     left: ``usable``, or locked and its ``.git`` gone (``gitgone``), its directory moved away (``missing``), replaced by a
-    file or a FIFO; for ``nested`` the pair of letters ``u`` and ``b`` for parent and child. A mode is the spelling of the
+    file or a FIFO; for ``nested``, which has two entries, the pair (parent state, child state) over the same five. A mode is the spelling of the
     paths: ``exact``, the linked directory renamed by case only (``folded-linked``), the root called in another case
     (``folded-root``). The order is which of the two entries has the admin name that sorts first."""
     built, filtered = [], []
@@ -1786,12 +1794,13 @@ class Fresh(GitIsolatedTestCase):
         child = os.path.join(parent, nb)
         git(root, "worktree", "add", "-q", parent, "main")
         git(root, "worktree", "add", "-q", "-f", child, "main")
-        self.break_entry(root, parent, "usable" if state[0] == "u" else "gitgone")
-        self.break_entry(root, child, "usable" if state[1] == "u" else "gitgone")
+        self.break_entry(root, parent, state[0])  # the generator leaves only usable and gitgone parents (the others take the child along)
+        self.break_entry(root, child, state[1])
         call = self.fold_cell(mode, call, child)
-        if state == "uu":
-            return call, ("first", [parent, child])
-        return call, {"bu": child, "ub": parent, "bb": None}[state]
+        # Rule C/P by hand: an entry on main is the checkout exactly when it is usable (a ``.git`` gone, a missing
+        # directory, a file or a FIFO is skipped); of the usable entries the first listed; none: the refusal
+        usable = [p for p, s in ((parent, state[0]), (child, state[1])) if s == "usable"]
+        return call, (None if not usable else usable[0] if len(usable) == 1 else ("first", usable))
 
     @staticmethod
     def fold_cell(mode, call, entry):
@@ -1820,11 +1829,29 @@ class Fresh(GitIsolatedTestCase):
             insensitive, len(built) + len(filtered), len(built), len(filtered)), file=sys.stderr)
         for why, count in sorted(reasons.items()):
             print("  filtered %3d: %s" % (count, why), file=sys.stderr)
-        # 12 layouts x 9 states x 3 modes x 2 orders = 648; built 257 where case-folded spellings exist, 91 where not (hand
-        # count: the exact mode alone: 5 + 5 + 10 + 10 + 10 + 2 + 1 + 8 + 10 + 30)
-        self.assertEqual(len(built) + len(filtered), 648)
-        self.assertEqual((len(built), len(filtered)), (257, 391) if insensitive else (91, 557))
+        # 12 layouts x (5 single states + 25 nested pairs) x 3 modes x 2 orders = 2160. Hand count of the filter:
+        #   a pair state with one of the 11 one-entry layouts: 11 x 25 x 3 x 2 = 1650; a single state with the nested layout:
+        #   5 x 3 x 2 = 30 (the layout and the state kind do not match);
+        #   a nested pair whose parent is missing, a file or a FIFO (takes the child along): 15 x 3 x 2 = 90;
+        #   one linked entry in the second order (below-root, outside, root-below, equal-root): 4 x 5 x 3 = 60;
+        #   root-below with a missing, file or FIFO entry in the first order: 3 x 3 = 9; equal-root with an entry that is not
+        #   usable (first order): 4 x 3 = 12; the renamed entry's directory is gone (folded-linked, missing): below-root 1,
+        #   outside 1, below-linked 2, above-linked 2, equal-linked 2, base-side-equal 2, the three rb-* 2 each = 16, and
+        #   the nested child missing: 2 parents x 2 orders = 4: 20. Sum 1650 + 30 + 90 + 60 + 9 + 12 + 20 = 1871.
+        # Built where case-folded spellings exist: 233 of the 11 one-entry layouts (the review's 257 less the 24 of the
+        # earlier nested states) and, nested, exact 2 parents x 5 children x 2 orders = 20, folded-linked 2 x 4 x 2 = 16
+        # (the child missing is filtered), folded-root 20: 56, so 289; where not: the exact mode alone, 5 + 5 + 10 + 10 +
+        # 10 + 2 + 1 + 20 + 10 + 30 = 103 (the 8 earlier nested cells now 20).
+        self.assertEqual(len(built) + len(filtered), 2160)
+        self.assertEqual((len(built), len(filtered)), (289, 1871) if insensitive else (103, 2057))
         self.assertEqual(len(set(built)), len(built))
+        by_reason = collections.Counter(c[4].split(":")[0] for c in filtered)
+        self.assertEqual(by_reason["the layout and the state kind do not match"], 1650 + 30)
+        self.assertEqual(sum(1 for c in filtered if c[4].startswith("the parent's directory is moved away")), 90)
+        # the 12 cells of the review (order x parent usable or gitgone x child file, FIFO or missing) are built in the exact
+        # mode, on every filesystem
+        for order, parent, kid in itertools.product(PAIR_ORDERS, ("usable", "gitgone"), ("file", "fifo", "missing")):
+            self.assertIn(("nested", (parent, kid), "exact", order), built)
         for n, (layout, state, mode, order) in enumerate(built):
             with self.subTest(layout=layout, state=state, mode=mode, order=order):
                 call, want = self.pair_cell(n, layout, state, mode, order)

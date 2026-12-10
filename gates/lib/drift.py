@@ -208,9 +208,12 @@ def _is_checkout(path: str, bb: str, common: str) -> bool:
     fails any of these at the time of the check is skipped; a change after the check is not detected (stated limit, H4:
     ``base_errors`` prints a command and runs none). The check is the three calls below, one after another, each seeing the
     directory as it is when it runs. A change before ``--show-toplevel`` or before ``--git-common-dir`` is seen by the calls
-    that follow and the entry is skipped (a ``.git`` re-pointed to another repository's checkout on ``bb`` gives that
-    repository's common dir, a ``.git`` removed while an outer repository on ``bb`` lies above the path gives that
-    repository's toplevel). A change after ``--git-common-dir`` and before ``symbolic-ref``, after which git there still
+    that follow and the entry is skipped (a ``.git`` re-pointed to another repository's checkout on ``bb`` is caught by
+    ``--git-common-dir``, in both moments: its toplevel is still the entry's own path, so only the common dir tells it
+    apart; a ``.git`` removed while an outer repository on ``bb`` lies above the path is caught by ``--show-toplevel``
+    (the outer repository's toplevel) when the change comes before ``--show-toplevel``, and by ``--git-common-dir`` (the
+    outer repository's common dir) when it comes after ``--show-toplevel`` and before ``--git-common-dir``). A change
+    after ``--git-common-dir`` and before ``symbolic-ref``, after which git there still
     answers ``refs/heads/<bb>`` (the same two changes), is not detected: the command is printed for a path that is no
     longer this repository's checkout (F-20261129-j4km, -vnzt, -xupk). Read-only plumbing only (``rev-parse``, ``symbolic-ref``): no hook, fsmonitor or configured program
     runs. Needs git 2.31 (``--path-format``): an older git exits 129, a GateError."""

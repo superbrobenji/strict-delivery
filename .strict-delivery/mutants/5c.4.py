@@ -222,7 +222,7 @@ GUARD = (
 # dropped 5c.4-remote-dot-drop (`or remote == "."` removed in _same_name_upstream): equivalent, the resolved upstream of a `.` remote is never refs/remotes/./<bb>
 # dropped 5c.4-same-exception (`except OSError` -> `except Exception` in _same_dir): equivalent, samefile of two git-printed paths raises only OSError (a path cannot hold NUL, both are str)
 # dropped 5c.4-same-real (`os.path.samefile(a, b)` -> `os.path.realpath(a) == os.path.realpath(b)` in _same_dir): equivalent on the CI mutant platform (ubuntu-24.04, a case- and normalization-sensitive filesystem), where samefile and realpath equality differ only for a vanished, unsearchable or looping path, after which the next `git -C <path>` exits 128 and both skip the entry; killed on macOS APFS by tests.test_drift_lib.Fresh.test_base_worktree_name_generated, test_base_worktree_pair_matrix, test_base_worktree_name_forms and test_base_worktree_respelled, which run on the macOS CI cells
-# V2-65 trim (CImut T4, owner cuts 1, 2, 4 and 5 and the planted-bug drops list): 92 ids before, 73 kept, 19 dropped, 69 on a guard condition (GUARD)
+# V2-65 trim (CImut T4, owner cuts 1, 2, 4 and 5 and the planted-bug drops list): 91 ids before, 72 kept, 19 dropped, 68 on a guard condition (GUARD)
 # dropped 5c.4-G-cmp-eq: V2-65 cut 4 (operand enumerated by tests.test_drift_lib.Fresh.test_base_short_name_generated; kept 5c.4-G-cmp-op) at gates/lib/drift.py:134
 # dropped 5c.4-G-off: V2-65 cut 4 (operand enumerated by tests.test_drift_lib.Fresh.test_base_short_name_generated; kept 5c.4-G-cmp-op) at gates/lib/drift.py:134
 # dropped 5c.4-G-cmp-const: V2-65 cut 4 (operand enumerated by tests.test_drift_lib.Fresh.test_base_short_name_generated; kept 5c.4-G-cmp-op) at gates/lib/drift.py:134
