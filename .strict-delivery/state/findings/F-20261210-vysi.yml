@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261210-vysi
-status: open
+status: fixed-unpinned
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk14-3b3-rvb.md F4
 severity: LOW
 class: a refspec-less bound-agent push reads push.default, remote.<r>.push, remote.<r>.mirror and remotes twice (push list and _less_destination_ok, bashpolicy.py:1291-1309); WH5 says one config_value per key per command
@@ -13,11 +13,22 @@ owner:
   task: 3b.3
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - e5f4a8a4874b7a3984068da4d0ce601510268ba6:tests/test_bashpolicy.py
+  - e5f4a8a4874b7a3984068da4d0ce601510268ba6:tests/test_hook_bash.py
 history:
   - status: open
     sha: e9527556d40c677f4d27416afd8a0ecda5e63199
     by: controller-hk15
+  - status: planned
+    sha: e5f4a8a4874b7a3984068da4d0ce601510268ba6
+    by: implementer-hk16a
+  - status: in-progress
+    sha: e5f4a8a4874b7a3984068da4d0ce601510268ba6
+    by: implementer-hk16a
+  - status: fixed-unpinned
+    sha: e5f4a8a4874b7a3984068da4d0ce601510268ba6
+    by: implementer-hk16a
 review_round: 1
 caused_by_change: true
 dimension: WH5 config reads once

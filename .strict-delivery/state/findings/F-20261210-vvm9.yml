@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261210-vvm9
-status: open
+status: fixed-unpinned
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk14-3b3-rvb.md F5
 severity: LOW
 class: bashpolicy.py:1341 args[0] != 'add' in _group_branch_ok (unreachable); :1227 the + strip in _fetch_destination (no effect); :1252 and :1265 mode if mode == 'delete' else 'move' (delete and move indistinguishable); table N237's drop reason false (equivalent, unreachable)
@@ -13,11 +13,22 @@ owner:
   task: 3b.3
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - e5f4a8a4874b7a3984068da4d0ce601510268ba6:tests/test_bashpolicy.py
+  - e5f4a8a4874b7a3984068da4d0ce601510268ba6:tests/test_hook_bash.py
 history:
   - status: open
     sha: e9527556d40c677f4d27416afd8a0ecda5e63199
     by: controller-hk15
+  - status: planned
+    sha: e5f4a8a4874b7a3984068da4d0ce601510268ba6
+    by: implementer-hk16a
+  - status: in-progress
+    sha: e5f4a8a4874b7a3984068da4d0ce601510268ba6
+    by: implementer-hk16a
+  - status: fixed-unpinned
+    sha: e5f4a8a4874b7a3984068da4d0ce601510268ba6
+    by: implementer-hk16a
 review_round: 1
 caused_by_change: true
 dimension: unobservable code
