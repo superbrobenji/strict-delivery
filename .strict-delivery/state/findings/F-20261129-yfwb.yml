@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261129-yfwb
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk10-3b2-review-6b.md U-1
+severity: MEDIUM
+class: "stdin shell fed a text whose git token is split inside its quotes: feed {echo, printf, <<<} x split {\"\", '', backslash} x position {g|it, gi|t} x write word {push, reset --hard, merge, tag, rebase} x shell {_SHELLS, $SHELL, ${SHELL}} x prefix {none and every D11 prefix}"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 086faa2da91b8227f4af9932e6885f27770e0044
+    by: controller
+review_round: 6
+caused_by_change: false
+dimension: text a stdin shell reads

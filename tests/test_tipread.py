@@ -3,8 +3,10 @@ R4-1b, R4-1d, R4-2, R4-2b, R5-1, R5-2, R5-H, R5-K, R6-1, R6-2)."""
 import os
 import posixpath
 import random
+import subprocess
 import sys
 import tempfile
+import unicodedata
 import unittest
 from unittest import mock
 
@@ -731,6 +733,302 @@ class GeneratedPaths(GitIsolatedTestCase):
         for cls in ("absent", "unusable", "not-utf8", "exact-regular", "exact-symlink", "exact-tree", "exact-gitlink",
                     "alias-regular", "alias-symlink", "alias-tree", "alias-gitlink", "magic-regular", "tab-regular"):
             self.assertGreater(seen.get(cls, 0), 0, "the generator drew no case of class " + cls)
+
+
+def put_index_info(root: str, ref: str, base: str, entries: list) -> None:
+    """Like ``put_many`` (one commit on ``base`` holding every ``(name, mode, data)``), but the names reach git on
+    standard input (``update-index -z --index-info``): on macOS git precomposes a name given as an argument
+    (``core.precomposeunicode``), so a decomposed (NFD) name enters a tree only this way."""
+    with tempfile.TemporaryDirectory() as td:
+        env = {"GIT_INDEX_FILE": os.path.join(td, "index")}
+        git(root, "read-tree", base, env=env)
+        lines = b""
+        for i, (name, mode, data) in enumerate(entries):
+            blob = os.path.join(td, "blob%d" % i)
+            with open(blob, "wb") as fh:
+                fh.write(data)
+            sha = git(root, "hash-object", "-w", blob, env=env)
+            lines += ("%s %s 0\t" % (mode, sha)).encode("ascii") + os.fsencode(name) + b"\0"
+        full = dict(os.environ, LC_ALL="C", **env)
+        subprocess.run(["git", "-C", root, "update-index", "-z", "--add", "--index-info"], input=lines, env=full,
+                       check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        git(root, "update-ref", ref, git(root, "commit-tree", git(root, "write-tree", env=env), "-p", base, "-m", "raw"))
+
+
+class GeneratedNames(GitIsolatedTestCase):
+    """Task 5b.3-F generated test (plan input domain "entry names x {NFC, NFD, surrogate alias, pathspec magic, case}
+    generated with a seed"; Notes A and B of records/5b.3-review-8.md; stream-common lines 69, 72, 79). It draws the FULL
+    PRODUCT of three dimensions, from the recorded ``SEED``, in ONE commit:
+
+    * entry name FORM (how the entry is named in the tree): ASCII; NFC letters (U+00E9, U+00EA, U+00F1, U+00FC); NFD (the
+      same letters decomposed); astral letters (4-byte: U+10400, U+10428, U+20000, U+1F600); odd characters (tab,
+      newline, space, U+202E); digit names of 4300 and 4301 digits (K1); each of the ten pathspec-magic prefixes of R6-2;
+      eight non-UTF-8 byte forms (a truncated 2-byte and 4-byte sequence, an overlong 2-byte and 3-byte one, a
+      surrogate encoding, a code point above U+10FFFF, a lone continuation byte, 0xff), each in the file name and in the
+      folder name. The letters of a form are drawn from the seed. K2: every letter is assigned and has the same
+      normalization and case mapping in Unicode 13.0 (Python 3.9) and 15.1 (Python 3.13), and the tables below are
+      written by hand, so the expectation never uses ``unicodedata`` for a decomposition or a case.
+    * entry KIND at that name: regular, executable, symlink, tree, gitlink, absent (a FIFO or other special file has no
+      git mode: filtered, H2).
+    * READ spelling of the name: exact, NFC, NFD, surrogate alias (every non-ASCII letter written as its bytes, and a
+      seeded subset), case-respelled, a seeded magic prefix added, and the path below the entry (``/inner``: H3, a
+      path below a symlink, a regular file or a gitlink is absent; below a tree it is the tree's file).
+
+    Each member is read through ``show_file``, ``is_file`` and ``entries`` (of the member's path and of its folder).
+    The filter drops, each with its reason, what cannot be built or only repeats another member (``FILTER``); the test
+    asserts every reason fired. The expectation is the bytes model (``verdict``, ``listing``: the entry bytes, UTF-8,
+    surrogates, and git's argument precomposition only where a probe of git itself shows it) and the one view of
+    ``gitinfo.show`` / ``blob_exists`` / ``ls_tree_entries`` (R4-1); never tipread's own output.
+
+    U1 (records/5b.3-review-8.md, a stated limit, not a fix): where git precomposes an argument (macOS), an existing NFD
+    entry name reads as absent, through tipread exactly as through gitinfo; elsewhere it is read by its exact bytes.
+    Coverage is asserted per form (so per magic prefix), per kind and per class. Not generated, cited instead: the
+    ``_check_norm`` refusals (``""``, ``.``, ``..``, leading and trailing ``/``): ``ShowFile.test_show_file_validations_kept``,
+    ``ShowFile.test_show_file_empty_path_is_absent``, ``Entries.test_entries_validations``."""
+
+    SEED = 20261209
+    ASCII = ("a", "b", "x", "md")
+    LATIN = ("é", "ê", "ñ", "ü")
+    DECOMPOSED = {"é": "é", "ê": "ê", "ñ": "ñ", "ü": "ü"}
+    ASTRAL = ("\U00010400", "\U00010428", "\U00020000", "\U0001f600")
+    CASE = {"é": "É", "ê": "Ê", "ñ": "Ñ", "ü": "Ü", "\U00010400": "\U00010428"}
+    ODD = ("\t", "\n", " ", "‮", "a")
+    MAGIC = GeneratedPaths.MAGIC
+    BYTE_FORMS = (("trunc2", "\udcc3"), ("trunc4", "\udcf0\udc9f\udc98"), ("overlong2", "\udcc0\udc80"),
+                  ("overlong3", "\udce0\udc80\udc80"), ("surrogate", "\udced\udca0\udc80"),
+                  ("above-10ffff", "\udcf4\udc90\udc80\udc80"), ("continuation", "\udc80"), ("ff", "\udcff"))
+    READ_ONLY = (("lone-d800", "\ud800"), ("lone-dc41", "\udc41"), ("nul", "\x00"))
+    KINDS = ("regular", "executable", "symlink", "tree", "gitlink")
+    TAGS = {"regular": "r", "executable": "x", "symlink": "s", "tree": "t", "gitlink": "g", "absent": "a"}
+    NODES = {"regular": ("100644", "blob"), "executable": ("100755", "blob"), "symlink": ("120000", "blob"),
+             "tree": ("040000", "tree"), "gitlink": ("160000", "commit")}
+    FIFO = "H2: a FIFO or other special file has no git mode (a tree holds only 100644, 100755, 120000, 040000, 160000)"
+    UNBUILDABLE = ("os.fsencode cannot encode the name (a lone surrogate outside U+DC80-U+DCFF) or it holds NUL: git "
+                   "cannot be given the name, so no entry is built and the name is only read")
+    DUPLICATE = "the spelling equals another spelling of the same name: nothing new to read"
+    FILTER = (FIFO, UNBUILDABLE, DUPLICATE)
+    UNUSABLE = ("err", "git ls-tree failed: unusable argument")
+    NOT_UTF8 = ("err", "git ls-tree gave output that is not valid UTF-8")
+    ABSENT = ("ok", None)
+
+    # -- the spellings ------------------------------------------------------------------------------------------------
+    @classmethod
+    def decompose(cls, s: str) -> str:
+        return "".join(cls.DECOMPOSED.get(c, c) for c in s)
+
+    @classmethod
+    def compose(cls, s: str) -> str:
+        for letter, pair in cls.DECOMPOSED.items():
+            s = s.replace(pair, letter)
+        return s
+
+    @classmethod
+    def swap(cls, s: str) -> str:
+        both = dict(cls.CASE, **{v: k for k, v in cls.CASE.items()})
+        return "".join(both.get(c, c.swapcase() if c.isascii() else c) for c in s)
+
+    @classmethod
+    def alias(cls, s: str, rng, every: bool) -> str:
+        """``s`` with each non-ASCII character (every one, or each with chance 1/2) written as its UTF-8 bytes in
+        surrogates; a lone surrogate already is such a byte and stays."""
+        return "".join("".join(chr(0xdc00 + b) for b in c.encode("utf-8"))
+                       if ord(c) > 127 and not 0xd800 <= ord(c) <= 0xdfff and (every or rng.randrange(2)) else c
+                       for c in s)
+
+    # -- the generator: the full product, with its filter -------------------------------------------------------------
+    def forms(self, rng) -> list:
+        """(label, prefix, folder letters, file letters) of every entry-name form, letters drawn from the seed."""
+        def stem(pool):
+            return "".join(rng.choice(pool) for _ in range(1 + rng.randrange(2)))
+        out = [("ascii", "", stem(self.ASCII), stem(self.ASCII)), ("nfc", "", stem(self.LATIN), stem(self.LATIN)),
+               ("nfd", "", self.decompose(stem(self.LATIN)), self.decompose(stem(self.LATIN))),
+               ("astral", "", stem(self.ASTRAL), stem(self.ASTRAL)), ("odd", "", stem(self.ODD), stem(self.ODD))]
+        out += [("digits%d" % n, "", stem(self.ASCII), "9" * n) for n in (4300, 4301)]
+        out += [("magic" + p, p, stem(self.ASCII + self.LATIN), stem(self.ASCII + self.LATIN)) for p in self.MAGIC]
+        for label, raw in self.BYTE_FORMS:
+            out.append(("bytes-%s-file" % label, "", stem(self.ASCII), "b" + raw))
+            out.append(("bytes-%s-folder" % label, "", "b" + raw, stem(self.ASCII)))
+        return out
+
+    def spellings(self, rng, name: str) -> tuple:
+        """(drawn [(label, spelling)], dropped [(label, reason)]) of the read spellings of ``name``."""
+        drawn, dropped, seen = [], [], set()
+        for label, q in (("exact", name), ("nfc", self.compose(name)), ("nfd", self.decompose(name)),
+                         ("alias-all", self.alias(name, rng, True)), ("alias-some", self.alias(name, rng, False)),
+                         ("case", self.swap(name)), ("magic-added", rng.choice(self.MAGIC) + name),
+                         ("below", name + "/inner")):
+            if q in seen:
+                dropped.append((label, self.DUPLICATE))
+            else:
+                seen.add(q)
+                drawn.append((label, q))
+        return drawn, dropped
+
+    def build(self, rng) -> tuple:
+        """Build the one commit; return (members [(form, kind, spelling label, spelling)], dropped [(what, reason)])."""
+        self.nodes, self.texts = {}, {}
+        entries, members, dropped = [], [], []
+
+        def node(path: str, kind: str) -> None:
+            raw = os.fsencode(path)
+            self.nodes[raw] = kind
+            parts = raw.split(b"/")
+            for cut in range(1, len(parts)):
+                self.nodes.setdefault(b"/".join(parts[:cut]), "tree")
+
+        for idx, (label, prefix, folder_letters, file_letters) in enumerate(self.forms(rng)):
+            folder = "%sd%02d%s" % (prefix, idx, folder_letters)
+            for kind in self.KINDS:
+                path = "%s/%s%s.md" % (folder, self.TAGS[kind], file_letters)
+                data = b"keep.md" if kind == "symlink" else ("text %s %s\n" % (label, kind)).encode("utf-8")
+                node(path, kind)
+                self.texts[os.fsencode(path)] = data.decode("utf-8")
+                if kind == "tree":
+                    node(path + "/inner", "regular")
+                    self.texts[os.fsencode(path + "/inner")] = data.decode("utf-8")
+                    entries.append((path + "/inner", "100644", data))
+                else:
+                    entries.append((path, "100755" if kind == "executable" else self.NODES[kind][0], data))
+            dropped.append((label + " fifo", self.FIFO))
+            for kind in self.KINDS + ("absent",):
+                path = "%s/%s%s.md" % (folder, self.TAGS[kind], file_letters)
+                drawn, same = self.spellings(rng, path)
+                members += [(label, kind, how, q) for how, q in drawn]
+                dropped += [("%s %s %s" % (label, kind, how), why) for how, why in same]
+        for idx, (label, weird) in enumerate(self.READ_ONLY):
+            folder = "d%02d%s" % (90 + idx, rng.choice(self.ASCII))
+            for kind in self.KINDS:
+                dropped.append(("%s %s entry" % (label, kind), self.UNBUILDABLE))
+            drawn, same = self.spellings(rng, "%s/a%s.md" % (folder, weird))
+            members += [(label, "absent", how, q) for how, q in drawn]
+            dropped += [("%s absent %s" % (label, how), why) for how, why in same]
+        put_index_info(self.work, self.ref, self.base, entries)
+        return members, dropped
+
+    # -- the bytes model (no tipread code) ----------------------------------------------------------------------------
+    def argv(self, raw: bytes) -> bytes:
+        """The bytes git works with for an argument ``raw``: NFC where git precomposes (macOS), else ``raw``."""
+        if not self.precompose:
+            return raw
+        try:
+            return unicodedata.normalize("NFC", raw.decode("utf-8")).encode("utf-8")
+        except UnicodeDecodeError:
+            return raw
+
+    def verdict(self, q: str) -> tuple:
+        """(class, outcome of ``show_file``) of ``q`` from the entry bytes alone."""
+        try:
+            raw = os.fsencode(q)
+        except UnicodeEncodeError:
+            return "unusable", self.UNUSABLE
+        if b"\0" in raw:
+            return "unusable", self.UNUSABLE
+        kind = self.nodes.get(raw)
+        if kind is None:
+            return "absent", self.ABSENT
+        if self.argv(raw) != raw:  # U1: git is given another name than the entry's own
+            return "nfd-limit", self.ABSENT
+        try:
+            raw.decode("utf-8")
+        except UnicodeDecodeError:
+            return "not-utf8", self.NOT_UTF8
+        if any(0xd800 <= ord(c) <= 0xdfff for c in q):  # a surrogate alias: the decoded name is not q
+            return "alias-" + kind, self.ABSENT
+        if kind in ("regular", "executable"):
+            return "exact-" + kind, ("ok", self.texts[raw])
+        return "exact-" + kind, ("err", refusal(self.ref, q))
+
+    def listing(self, folder: str) -> tuple:
+        """The outcome of ``entries(folder)`` (sorted) from the entry bytes: the children of the folder git is given;
+        a pathspec ``dir/`` also names a gitlink ``dir`` (git's own match of a trailing slash)."""
+        try:
+            raw = os.fsencode(folder)
+        except UnicodeEncodeError:
+            return self.UNUSABLE
+        if b"\0" in raw:
+            return self.UNUSABLE
+        want = self.argv(raw)
+        kids = [k for k in self.nodes if k.rpartition(b"/")[0] == want]
+        if self.nodes.get(want) == "gitlink":
+            kids.append(want)
+        try:
+            return ("ok", sorted((self.NODES[self.nodes[k]][0], self.NODES[self.nodes[k]][1], k.decode("utf-8"))
+                                 for k in kids))
+        except UnicodeDecodeError:
+            return self.NOT_UTF8
+
+    @staticmethod
+    def ordered(got: tuple) -> tuple:
+        return ("ok", sorted(got[1])) if got[0] == "ok" else got
+
+    def test_generated_names(self):
+        rng = random.Random(self.SEED)
+        make_repo(self.work)
+        self.ref, self.base = "refs/heads/names", git(self.work, "rev-parse", REF)
+        self.precompose = False
+        members, dropped = self.build(rng)
+        nfc_folder = next(q for form, kind, how, q in members if form == "nfc" and how == "exact" and kind == "regular")
+        # the probe of git itself (not of tipread): is an NFD argument precomposed to the NFC folder?
+        probe = git(self.work, "ls-tree", "--name-only", self.ref, "--", self.decompose(posixpath.dirname(nfc_folder)) + "/")
+        self.precompose = bool(probe)
+        self.assertTrue(not self.precompose or sys.platform == "darwin", "git precomposes an argument only on macOS")
+        seen, classes, done = {}, {}, set()
+        for form, kind, how, q in members:
+            cls, want = self.verdict(q)
+            seen[cls] = seen.get(cls, 0) + 1
+            classes[(form, kind, how)] = cls
+            with self.subTest(form=form, kind=kind, spelling=how, name=ascii(q)[:80]):
+                self.assertEqual(outcome(tipread.show_file, self.work, self.ref, q), want)
+                self.assertEqual(outcome(tipread.is_file, self.work, self.ref, q),
+                                 want if want[0] == "err" else ("ok", want[1] is not None))
+                if cls.startswith("exact-") and want[0] == "err":  # gitinfo (edb6aa7) hides a non-regular entry
+                    git_show, git_exists = ("ok", None), ("ok", False)
+                else:
+                    git_show, git_exists = want, want if want[0] == "err" else ("ok", want[1] is not None)
+                self.assertEqual(outcome(gitinfo.show, self.work, self.ref, q), git_show)
+                self.assertEqual(outcome(gitinfo.blob_exists, self.work, self.ref, q), git_exists)
+                for folder in (q, posixpath.dirname(q)):
+                    if folder in done:
+                        continue
+                    done.add(folder)
+                    got = outcome(tipread.entries, self.work, self.ref, folder)
+                    self.assertEqual(got, outcome(gitinfo.ls_tree_entries, self.work, self.ref, folder), ascii(folder))
+                    self.assertEqual(self.ordered(got), self.listing(folder), ascii(folder))
+        print("GeneratedNames seed=%d forms=%d drawn=%d filtered=%d precompose=%s platform=%s" % (
+            self.SEED, len({f for f, _, _, _ in members}), len(members), len(dropped), self.precompose, sys.platform),
+            file=sys.stderr)
+        reasons = {why: sum(1 for _, w in dropped if w == why) for why in self.FILTER}
+        print("GeneratedNames filtered %s" % sorted(reasons.items()), file=sys.stderr)
+        print("GeneratedNames classes %s" % sorted(seen.items()), file=sys.stderr)
+        for why, count in reasons.items():
+            self.assertGreater(count, 0, "the filter never dropped a member for: " + why)
+        # coverage: per class, and per form (so per magic prefix) and kind, the exact spelling gives its own verdict
+        for cls in ("absent", "unusable", "not-utf8", "alias-regular", "alias-executable", "alias-symlink", "alias-tree",
+                    "alias-gitlink", "exact-regular", "exact-executable", "exact-symlink", "exact-tree", "exact-gitlink"):
+            self.assertGreater(seen.get(cls, 0), 0, "the generator drew no member of class " + cls)
+        self.assertEqual(seen.get("nfd-limit", 0) > 0, self.precompose)
+        for form in {f for f, _, _, _ in members if not f.startswith(("lone", "nul"))}:
+            for kind in self.KINDS:
+                own = "not-utf8" if form.startswith("bytes-") else "nfd-limit" if form == "nfd" and self.precompose \
+                    else "exact-" + kind
+                self.assertEqual(classes[(form, kind, "exact")], own, "%s %s" % (form, kind))
+            self.assertEqual(classes[(form, "absent", "exact")], "absent")
+        for prefix in self.MAGIC:
+            self.assertEqual(classes[("magic" + prefix, "regular", "exact")], "exact-regular", prefix)
+        # U1 (a stated limit), by hand: where git precomposes an argument an existing NFD entry reads as absent, through
+        # tipread as through gitinfo; elsewhere it is read by its exact bytes
+        nfd = next(q for form, kind, how, q in members if form == "nfd" and how == "exact" and kind == "regular")
+        text = "text nfd regular\n"
+        for fn, via_git, absent, exact in ((tipread.show_file, gitinfo.show, None, text),
+                                           (tipread.is_file, gitinfo.blob_exists, False, True)):
+            with self.subTest("U1 " + fn.__name__):
+                want = absent if self.precompose else exact
+                self.assertEqual(outcome(fn, self.work, self.ref, nfd), ("ok", want))
+                self.assertEqual(outcome(via_git, self.work, self.ref, nfd), ("ok", want))
+        with self.subTest("U1 entries"):
+            kids = tipread.entries(self.work, self.ref, posixpath.dirname(nfd))
+            self.assertEqual(kids, gitinfo.ls_tree_entries(self.work, self.ref, posixpath.dirname(nfd)))
+            self.assertEqual(len(kids), 0 if self.precompose else 5)
 
 
 if __name__ == "__main__":
