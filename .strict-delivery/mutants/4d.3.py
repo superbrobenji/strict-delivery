@@ -285,7 +285,7 @@ GUARD = (
 # dropped d3-dr-128-3: :84.4 operand enumerated by tests.test_doctor_path_matrix: the W cells (swap between the check and the open); one id per condition kept (d3-dr-128-4) at gates/tools/doctor.py:128 _open_reason
 # dropped d3-dr-130-2: :84.4 operand enumerated by tests.test_doctor_path_matrix: the W cells (swap between the check and the open); one id per condition kept (d3-dr-130-1) at gates/tools/doctor.py:130 _open_reason
 # dropped d3-dr-130-3: :84.4 operand enumerated by tests.test_doctor_path_matrix: the W cells (swap between the check and the open); one id per condition kept (d3-dr-130-1) at gates/tools/doctor.py:130 _open_reason
-# dropped d3-dr-137-4: :84.4 operand enumerated by tests.test_doctor_path_matrix: the W cells (swap between the check and the open); one id per condition kept (d3-dr-137-3) at gates/tools/doctor.py:137 _open_reason
+# dropped d3-dr-137-4: :84.1 not a guard condition: one id per condition kept (d3-dr-137-3); one id per distinct message (:70) at gates/tools/doctor.py:137 _open_reason
 # dropped d3-dr-168-4: :84.1 not a guard condition: one id kept (d3-dr-168-2) at gates/tools/doctor.py:168 _context
 # dropped F3-171-2: :84.1 not a guard condition: one id kept (F3-171-1) at gates/tools/doctor.py:171 _context
 # dropped F3-172-2: :84.1 not a guard condition: one id kept (F3-172-1) at gates/tools/doctor.py:172 _context
