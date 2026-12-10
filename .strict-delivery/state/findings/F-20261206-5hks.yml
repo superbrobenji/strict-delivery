@@ -1,0 +1,28 @@
+schema: finding/1
+id: F-20261206-5hks
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c23-fix2-review.md N2
+severity: LOW
+class: d2-dm-449-2, d2-dm-449-4, d2-dm-449-8 (missing members of F-20261206-254z)
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.2
+pin: null
+ruling: null
+evidence:
+  - fb4c3d7728d02b6c954dbd961d44c4c21411da66
+history:
+  - status: open
+    sha: f8fa020ff97117f697f833ef0b5f2ade2379f72c
+    by: stream-config-23
+  - status: closed
+    sha: ee8ca35f3c8d7a7fcf1e2481c50b160fcc2177ea
+    by: stream-config-25
+review_round: 3
+caused_by_change: true
+dimension: rule :84.4 drops on a guard statement whose operand is a name or call argument, not a file state
+resolved_by: 2026-10-31-strict-delivery-framework

@@ -4101,7 +4101,15 @@ class MemberOracleTest(Base):
      23 test_context_cli.py Process.test_cli_leaves_index_alone (C46: ``ls-files --stage`` and the GIT_INDEX_FILE copy)
      24 test_hook_bash.py CommandShapeTest.test_hook_writes_nothing_in_repo (PB24: status text, ``--untracked-files=all``,
         before and after one hook run; pinned to its real source by test_member24_hook_bash_status_text)
-     Members 15-23 are checked by running the real test itself on a stat-dirty fixture (``run_real``). The complete list,
+     25 test_init.py TestPieces.test_hooks_idempotent_mtime (ID2, HK7: st_mtime_ns of ``.git/hooks/pre-commit`` across two
+        ``init apply`` runs; F-20261129-w4en)
+     26 test_docmove.py snap(): the tree without ``.git`` plus ``ls-files -s`` as ``.git/index`` (12 tests, content-level)
+     27 test_docmove_path_matrix.py PathMatrixTest.snap(top, git_index=True): the same shape (18 tests, which run or read the
+        shared cells; content-level)
+     28 test_init.py snapshot(): path, mode and bytes of every entry of the root, ``.git`` included (3 tests)
+     29 test_doctor_registers.py TestProtection.test_doctor_writes_nothing (doctor_base.snap: size, sha256 and mtime_ns of
+        every entry of the repository, ``.git`` included)
+     Members 15-23 and 25 are checked by running the real test itself on a stat-dirty fixture (``run_real``). The complete list,
      per test with the checked non-members and their reasons, is LISTED_TESTS; ``test_member_list_is_complete`` compares
      it per test (a test that names an oracle pattern itself or through a helper of its file), not per file.
      Member 8 is also pinned to its real test's source and teeth by test_member8_real_test_is_the_measured_one.
@@ -4288,8 +4296,38 @@ class MemberOracleTest(Base):
     def test_member23_context_cli_leaves_index_alone(self):
         self.run_member(23)
 
+    def test_member25_init_hooks_idempotent_mtime(self):  # F-20261129-w4en: the measurement lives inside the real test
+        self.run_member(25)
+
+    # Members 26-29 (F-20261129-w4en): module-level measurements, checked as members 1-14 are.
+    def index_teeth(self, measure):
+        """Teeth of a content-level member (an ``ls-files -s`` text, which no probe changes): the measurement does see a
+        change of the index's content (a tracked path dropped from the index, the file kept in the work tree)."""
+        root = self.stat_dirty_repo("teeth")
+        before = measure(root)
+        git(root, "rm", "--cached", "-q", "--", ".strict-delivery/config.yml")
+        self.assertNotEqual(measure(root), before, "the measurement does not see the index's content")
+
+    def test_member26_docmove_snap_ls_files_stage(self):  # tests/test_docmove.py snap(root)
+        from tests import test_docmove
+        self.immune(test_docmove.snap, teeth=False)
+        self.index_teeth(test_docmove.snap)
+
+    def test_member27_docmove_path_matrix_snap_ls_files_stage(self):  # tests/test_docmove_path_matrix.py snap(top, True)
+        from tests import test_docmove_path_matrix
+        self.immune(test_docmove_path_matrix.PathMatrixTest.snap, teeth=False)
+        self.index_teeth(test_docmove_path_matrix.PathMatrixTest.snap)
+
+    def test_member28_init_snapshot_bytes_of_every_entry(self):  # tests/test_init.py snapshot(root), .git included
+        from tests import test_init
+        self.immune(test_init.snapshot)
+
+    def test_member29_doctor_base_snap(self):  # tests/doctor_base.py snap(path): sha256, size and mtime_ns, .git included
+        from tests import doctor_base
+        self.immune(doctor_base.snap)
+
     def run_member(self, number):
-        """Members 15-23: the real test, by the table ``REAL_MEMBERS`` (module, class, test method)."""
+        """Members 15-23 and 25: the real test, by the table ``REAL_MEMBERS`` (module, class, test method)."""
         module, cls, name = REAL_MEMBERS[number]
         self.run_real(importlib.import_module("tests." + module), cls, name)
 
@@ -4318,8 +4356,8 @@ class MemberOracleTest(Base):
             with self.subTest(mode=mode), self.assertRaises(AssertionError):
                 self.run_real(self.probe_module(mode), "Probe", "test_body")
 
-    def test_each_of_members_15_23_fails_when_its_real_test_fails(self):
-        self.assertEqual(sorted(REAL_MEMBERS), list(range(15, 24)))
+    def test_each_of_members_15_23_fails_when_its_real_test_fails(self):  # members 15-23 and 25 (25: F-20261129-w4en)
+        self.assertEqual(sorted(REAL_MEMBERS), list(range(15, 24)) + [25])
         for number, (module, cls, name) in sorted(REAL_MEMBERS.items()):
             mod = importlib.import_module("tests." + module)
             for mode in ("failure", "error", "skip"):
@@ -4346,8 +4384,8 @@ class MemberOracleTest(Base):
         for key, label in LISTED_TESTS.items():
             with self.subTest(key):
                 self.assertRegex(label, r"^(M\d+|N-(env|own-mtime|plain-dir|tree-without-git|exists|state-file"
-                                        r"|writes-index))$")
-        self.assertEqual(sorted({int(v[1:]) for v in LISTED_TESTS.values() if v.startswith("M")}), list(range(1, 25)))
+                                        r"|writes-index|call-form|reads-mtime))$")
+        self.assertEqual(sorted({int(v[1:]) for v in LISTED_TESTS.values() if v.startswith("M")}), list(range(1, 30)))
 
     def test_oracle_closure_has_teeth_for_every_branch(self):
         """F-20261126-eid2: every branch of the call closure of ``oracle_tests`` (which functions a test reaches by name):
@@ -4443,6 +4481,7 @@ REAL_MEMBERS = {
     21: ("test_claims_lib", "StagedBlobIdTests", "test_index_from_git_index_file_is_read_and_unchanged"),
     22: ("test_claims_lib", "StagedBlobIdTests", "test_temp_index_removed_on_every_exit"),
     23: ("test_context_cli", "Process", "test_cli_leaves_index_alone"),
+    25: ("test_init", "TestPieces", "test_hooks_idempotent_mtime"),
 }
 
 ORACLE_PATTERNS = ("st_mtime", "getmtime", ".git/index", '".git", "index"', "GIT_OPTIONAL_LOCKS", "writes_nothing")
@@ -4520,7 +4559,9 @@ def unlisted_oracle_tests(tests_dir):
 # N-state-file: compares the bytes, mtime and directory listing of a hook state file in the test's data directory (its
 # snap() never reads ``.git``), so a probe's rewrite of the repository's index cannot change what it compares;
 # N-writes-index: sets ``GIT_OPTIONAL_LOCKS=1`` (test_githooks ``fsmon_prime``) so that a setup ``git status`` writes
-# ``.git/index`` on purpose, and compares no index bytes or mtimes across a probe.
+# ``.git/index`` on purpose, and compares no index bytes or mtimes across a probe;
+# N-call-form: pins the arguments of a call (for example its ``extra_env``) and compares no bytes or mtimes;
+# N-reads-mtime: compares the mtime of a work-tree file it did not set, never of a path under ``.git``.
 LISTED_TESTS = {
     "test_gate_index.py::Writes.test_gate_writes_nothing": "M1",
     "test_hook_entry.py::PostReadTest.test_post_read_writes_nothing": "M2",
@@ -4552,7 +4593,7 @@ LISTED_TESTS = {
     "test_hook_bash.py::CommandShapeTest.test_hook_writes_nothing_in_repo": "M24",
     "test_claims_lib.py::StagedBlobIdTests.test_racy_entry_is_rehashed": "N-own-mtime",
     "test_claims_lib.py::StagedBlobIdTests.test_repository_without_index_file": "N-exists",
-    "test_claims_cli.py::VerifyTests.test_verify_idempotent": "N-own-mtime",
+    "test_claims_cli.py::VerifyTests.test_verify_idempotent": "N-reads-mtime",
     "test_claims_cli.py::AddFlagTests.test_add_without_contradiction_writes_nothing": "N-tree-without-git",
     "test_decisions_cli.py::Batch.test_batch_writes_nothing": "N-tree-without-git",
     "test_decisions_cli.py::Overrides.test_ask_fixed_override_writes_nothing": "N-tree-without-git",
@@ -4608,6 +4649,64 @@ LISTED_TESTS = {
     "test_ci_mutants.py::SwapAfterCheckTest.test_the_regular_file_check_on_the_opened_file": "N-own-mtime",
     "test_ci_mutants.py::SwapAfterCheckTest.test_the_write_open_before_the_run_never_follows_a_swap": "N-own-mtime",
     "test_ci_mutants.py::SwapAfterCheckTest.test_the_write_open_of_the_restore_never_follows_a_swap": "N-own-mtime",
+    # from PR-4d (F-20261129-w4en). test_init: M25 compares the mtime of .git/hooks/pre-commit across two applies; M28's
+    # snapshot() reads every entry of the root, .git included; test_apply_after_partial_run_completes compares the mtime
+    # of a work-tree file (config.yml), no .git; test_apply_status_call_form pins the call form (GIT_OPTIONAL_LOCKS in
+    # extra_env), no bytes or mtimes
+    "test_init.py::TestPieces.test_hooks_idempotent_mtime": "M25",
+    "test_init.py::TestPlanApplyRows.test_apply_after_partial_run_completes": "N-reads-mtime",
+    "test_init.py::TestPlanApplyRows.test_apply_status_call_form": "N-call-form",
+    "test_init.py::TestStep1.test_conflict_writes_nothing": "M28",
+    "test_init.py::TestStep1.test_plan_writes_nothing": "M28",
+    "test_init.py::TestStep1.test_questions_writes_nothing_and_json": "M28",
+    # test_doctor_registers: M29's doctor_base.snap reads every entry of the repository, .git included; the three
+    # generated_git_index_file tests copy .git/index and name it in GIT_INDEX_FILE (an input), comparing no bytes
+    "test_doctor_registers.py::TestProtection.test_doctor_writes_nothing": "M29",
+    "test_doctor_registers.py::TestRowsLate.test_doctor_generated_git_index_file": "N-env",
+    "test_doctor_registers.py::TestRowsLate.test_doctor_generated_git_index_file_not_regular": "N-env",
+    "test_doctor_registers.py::TestRowsLate.test_doctor_generated_git_index_file_relative": "N-env",
+    # test_docmove: snap(top) = the tree without .git plus ``ls-files -s`` (M26); the dn1 tests (through ParentSwapTest.fresh)
+    # and test_oq3 snapshot only a plain outside directory (snap(out, index=False): no repository, no .git read)
+    "test_docmove.py::ApplyRowsTest.test_ra1_os_errors_are_named": "M26",
+    "test_docmove.py::ApplyRowsTest.test_ra4_holder_swapped_after_plan": "M26",
+    "test_docmove.py::HolderKindsTest.test_rw_f8_socket_and_device": "M26",
+    "test_docmove.py::HolderKindsTest.test_rw_f_holder_kinds": "M26",
+    "test_docmove.py::PlanMovesTest.test_pm_s_basic_moves": "M26",
+    "test_docmove.py::PlanMovesTest.test_pm_t_target_conflicts": "M26",
+    "test_docmove.py::Round2Test.test_r2a1_lone_surrogate_members": "M26",
+    "test_docmove.py::SourceStateTest.test_rb1_apply_parent_swapped_after_plan": "M26",
+    "test_docmove.py::SourceStateTest.test_rb1_parent_swapped_for_a_file": "M26",
+    "test_docmove.py::SourceStateTest.test_rb1_plan_parent_symlink_is_conflict": "M26",
+    "test_docmove.py::SourceStateTest.test_rb2_rb3_plan_and_apply_special_source": "M26",
+    "test_docmove.py::StateRecordTest.test_rw_x1_state_record_conflicts": "M26",
+    "test_docmove.py::ParentSwapTest.test_dn1_base_exception_group_passes_through": "N-plain-dir",
+    "test_docmove.py::ParentSwapTest.test_dn1_moves_done_before_the_swap_stay": "N-plain-dir",
+    "test_docmove.py::ParentSwapTest.test_dn1_only_not_directory_is_named": "N-plain-dir",
+    "test_docmove.py::ParentSwapTest.test_dn1_other_exceptions_pass_through_unchanged": "N-plain-dir",
+    "test_docmove.py::ParentSwapTest.test_dn1_parent_removed_is_recreated_inside_the_root": "N-plain-dir",
+    "test_docmove.py::ParentSwapTest.test_dn1_parent_swapped_before_write": "N-plain-dir",
+    "test_docmove.py::ParentSwapTest.test_dn1_tail_names_only_the_written_changes": "N-plain-dir",
+    "test_docmove.py::Round2Test.test_oq3_holder_parent_swapped_before_open": "N-plain-dir",
+    # test_docmove_path_matrix: every test runs or reads the shared cells, which take snap(root) (``ls-files -s``, M27)
+    # of the repository around each production call; the outside tree is a plain directory
+    "test_docmove_path_matrix.py::PathMatrixTest.test_pm_matrix_between_moves": "M27",
+    "test_docmove_path_matrix.py::PathMatrixTest.test_pm_matrix_controls": "M27",
+    "test_docmove_path_matrix.py::PathMatrixTest.test_pm_matrix_digest": "M27",
+    "test_docmove_path_matrix.py::PathMatrixTest.test_pm_matrix_holder_parents": "M27",
+    "test_docmove_path_matrix.py::PathMatrixTest.test_pm_matrix_holders": "M27",
+    "test_docmove_path_matrix.py::PathMatrixTest.test_pm_matrix_init_cells": "M27",
+    "test_docmove_path_matrix.py::PathMatrixTest.test_pm_matrix_named_review2_cells": "M27",
+    "test_docmove_path_matrix.py::PathMatrixTest.test_pm_matrix_names_args": "M27",
+    "test_docmove_path_matrix.py::PathMatrixTest.test_pm_matrix_names_index": "M27",
+    "test_docmove_path_matrix.py::PathMatrixTest.test_pm_matrix_names_index_init": "M27",
+    "test_docmove_path_matrix.py::PathMatrixTest.test_pm_matrix_source_last": "M27",
+    "test_docmove_path_matrix.py::PathMatrixTest.test_pm_matrix_source_parents": "M27",
+    "test_docmove_path_matrix.py::PathMatrixTest.test_pm_matrix_state_dirs": "M27",
+    "test_docmove_path_matrix.py::PathMatrixTest.test_pm_matrix_state_keys": "M27",
+    "test_docmove_path_matrix.py::PathMatrixTest.test_pm_matrix_target_last": "M27",
+    "test_docmove_path_matrix.py::PathMatrixTest.test_pm_matrix_target_parents": "M27",
+    "test_docmove_path_matrix.py::PathMatrixTest.test_pm_matrix_windows_recorded": "M27",
+    "test_docmove_path_matrix.py::PathMatrixTest.test_pm_matrix_write_window": "M27",
     # Task 3b.2 fix round 7b (F-20261129-74cu): the two ShellAliasWriteTest tests below name ``writes_nothing`` about the alias
     # body (a git alias whose body holds no git write, so the hook gives the commit checks only); they measure the hook's
     # verdict (exit code, stdout, stderr per actor) and read no repository bytes, mtime or index: no ``.git`` in the measurement
