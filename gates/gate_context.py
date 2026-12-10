@@ -34,7 +34,9 @@ PRODUCES: tuple = ("context",)
 
 def _args(args: list):
     p = gate_args("context")
-    for flag, text in (("--session", "the session key (required)"), ("--kind", "the session kind (required)"),
+    for flag, text in (("--session", "the session key (required)"),
+                       ("--kind", "the session kind (optional: without it the list is every plus roles[--role], and "
+                                  "--plan, --program, --stream, --brief and --handoff are refused)"),
                        ("--role", "the role"), ("--plan", "the plan slug"), ("--program", "the program name"),
                        ("--stream", "the stream id"), ("--brief", "the brief path"),
                        ("--handoff", "the handoff whose required_reads join the list")):
