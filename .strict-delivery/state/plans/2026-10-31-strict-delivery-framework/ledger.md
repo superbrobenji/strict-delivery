@@ -1987,3 +1987,5 @@ DENIAL 3 (runtime 3 fix implementer, runtime/3a2-fix-r5-impl.md:43, [Destructive
 - 2026-12-10 Program: records 27 BLOCKED at its budget checkpoint before the CI30 build (no child dispatched; lanes block/records-b3 and block/records-b3-s at fdb1f20, clean). Dispatched records 28 for the CI30 build (check dispatch 18 PASS 0 FAIL).
 
 - 2026-12-10 Program: residual 21 forced handback (BLOCKED) with two R3.2 fix-round-1 children live (Bash side b2-r32, Agent side b2-r32a); 474k harness. Dispatched residual 22 (check dispatch 18 PASS 0 FAIL); the two children's handbacks will be forwarded to it.
+
+- 2026-12-10 Program: residual 22 measured child start-up: R3.1 fix child 1 at 104.8k harness after 17 tool uses and 132.8k after 40 (1.66x of 80k, over its 120k cap, no commit yet; told to commit green, push and stop). So about 85k start-up plus about 1.2k per tool use. Adopted stream-common line 106 for all streams: estimates are 85k + work, caps under about 150k are not meaningful, split only where context would pass about 300k or module runs force it (relaxes the 3-per-child rule to finding groups of up to about 5). Sent to all four controllers.
