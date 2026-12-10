@@ -4100,6 +4100,8 @@ class MemberOracleTest(Base):
         test_index_from_git_index_file_is_read_and_unchanged, test_temp_index_removed_on_every_exit (index bytes
         before and after the production call, ``index_bytes``/``verdict``)
      23 test_context_cli.py Process.test_cli_leaves_index_alone (C46: ``ls-files --stage`` and the GIT_INDEX_FILE copy)
+     24 test_hook_bash.py CommandShapeTest.test_hook_writes_nothing_in_repo (PB24: status text, ``--untracked-files=all``,
+        before and after one hook run; pinned to its real source by test_member24_hook_bash_status_text)
      Members 15-23 are checked by running the real test itself on a stat-dirty fixture (``run_real``). The complete list,
      per test with the checked non-members and their reasons, is LISTED_TESTS; ``test_member_list_is_complete`` compares
      it per test (a test that names an oracle pattern itself or through a helper of its file), not per file.
@@ -4182,6 +4184,28 @@ class MemberOracleTest(Base):
     def test_member14_gate_drift_rows_snapshot(self):  # tests/test_gate_drift_rows.py test_gate_writes_nothing (same)
         from tests import test_gate_drift_rows
         self.immune(test_gate_drift_rows.snapshot)
+
+    def test_member24_hook_bash_status_text(self):  # tests/test_hook_bash.py CommandShapeTest.test_hook_writes_nothing_in_repo
+        """Member 24 (F-20261129-74cu) measures the text of ``git status --porcelain --untracked-files=all`` through
+        ``helpers.git`` (optional locks off) before and after one hook run. The real test is pinned to that measurement;
+        the measurement is unchanged by a probe on a stat-dirty fixture (a status text does not show an index
+        refresh) and does see a changed tracked file and a new file (it stays as strict as before)."""
+        import inspect as _inspect
+        from tests import test_hook_bash
+        src = _inspect.getsource(test_hook_bash.CommandShapeTest.test_hook_writes_nothing_in_repo)
+        self.assertEqual(src.count('git(self.R, "status", "--porcelain", "--untracked-files=all")'), 2)
+        self.assertIs(test_hook_bash.git, git)
+
+        def measure(root):
+            return git(root, "status", "--porcelain", "--untracked-files=all")
+        self.immune(measure, teeth=False)
+        root = self.stat_dirty_repo("dirty24")
+        before = measure(root)
+        self.assertEqual(before, "")
+        self.write(root, ".strict-delivery/config.yml", b"changed\n")
+        self.assertEqual(measure(root), "M .strict-delivery/config.yml")
+        self.write(root, "new.txt", b"x")
+        self.assertIn("?? new.txt", measure(root))
 
     def test_member8_real_test_is_the_measured_one(self):
         """Member 8 is measured above by a copy of the snapshot; this pins the real test to the same shape: the walk
@@ -4324,7 +4348,7 @@ class MemberOracleTest(Base):
             with self.subTest(key):
                 self.assertRegex(label, r"^(M\d+|N-(env|own-mtime|plain-dir|tree-without-git|exists|state-file"
                                         r"|writes-index))$")
-        self.assertEqual(sorted({int(v[1:]) for v in LISTED_TESTS.values() if v.startswith("M")}), list(range(1, 24)))
+        self.assertEqual(sorted({int(v[1:]) for v in LISTED_TESTS.values() if v.startswith("M")}), list(range(1, 25)))
 
     def test_oracle_closure_has_teeth_for_every_branch(self):
         """F-20261126-eid2: every branch of the call closure of ``oracle_tests`` (which functions a test reaches by name):
@@ -4492,7 +4516,8 @@ def unlisted_oracle_tests(tests_dir):
 # Every test that names an oracle pattern, with its member number (M) or the reason it is a checked non-member:
 # N-env: sets or copies ``.git/index`` as an input (``GIT_INDEX_FILE``), compares no index bytes or mtimes across a probe;
 # N-own-mtime: the test sets the mtime itself; N-plain-dir: snapshot of a plain directory or of a tree without ``.git``;
-# N-tree-without-git: a snapshot that skips ``.git``; N-exists: only the existence of a file in a repository of its own;
+# N-tree-without-git: a snapshot that skips ``.git``, or a verdict check whose name only says "writes nothing" (no
+# snapshot, no ``.git`` in what it compares); N-exists: only the existence of a file in a repository of its own;
 # N-state-file: compares the bytes, mtime and directory listing of a hook state file in the test's data directory (its
 # snap() never reads ``.git``), so a probe's rewrite of the repository's index cannot change what it compares;
 # N-writes-index: sets ``GIT_OPTIONAL_LOCKS=1`` (test_githooks ``fsmon_prime``) so that a setup ``git status`` writes
@@ -4525,6 +4550,7 @@ LISTED_TESTS = {
     "test_claims_lib.py::StagedBlobIdTests.test_index_from_git_index_file_is_read_and_unchanged": "M21",
     "test_claims_lib.py::StagedBlobIdTests.test_temp_index_removed_on_every_exit": "M22",
     "test_context_cli.py::Process.test_cli_leaves_index_alone": "M23",
+    "test_hook_bash.py::CommandShapeTest.test_hook_writes_nothing_in_repo": "M24",
     "test_claims_lib.py::StagedBlobIdTests.test_racy_entry_is_rehashed": "N-own-mtime",
     "test_claims_lib.py::StagedBlobIdTests.test_repository_without_index_file": "N-exists",
     "test_claims_cli.py::VerifyTests.test_verify_idempotent": "N-own-mtime",
@@ -4583,4 +4609,9 @@ LISTED_TESTS = {
     "test_ci_mutants.py::SwapAfterCheckTest.test_the_regular_file_check_on_the_opened_file": "N-own-mtime",
     "test_ci_mutants.py::SwapAfterCheckTest.test_the_write_open_before_the_run_never_follows_a_swap": "N-own-mtime",
     "test_ci_mutants.py::SwapAfterCheckTest.test_the_write_open_of_the_restore_never_follows_a_swap": "N-own-mtime",
+    # Task 3b.2 fix round 7b (F-20261129-74cu): the two ShellAliasWriteTest tests below name ``writes_nothing`` about the alias
+    # body (a git alias whose body holds no git write, so the hook gives the commit checks only); they measure the hook's
+    # verdict (exit code, stdout, stderr per actor) and read no repository bytes, mtime or index: no ``.git`` in the measurement
+    "test_hook_bash.py::ShellAliasWriteTest.test_A5_gt_names_a_directory_but_writes_nothing": "N-tree-without-git",
+    "test_hook_bash.py::ShellAliasWriteTest.test_A5_gu_cd_but_writes_nothing": "N-tree-without-git",
 }
