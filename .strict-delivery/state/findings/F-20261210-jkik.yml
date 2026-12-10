@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261210-jkik
-status: in-progress
+status: fixed-unpinned
 source: R4.1 task review 1 U1
 severity: LOW
 class: "small_errors(line) missing key: round, fix, questions, prev-fix-defects"
@@ -23,6 +23,9 @@ history:
     by: implementer-R4.1-r1
   - status: in-progress
     sha: aca366dc30791c98db2abe8c6172801f73ec12ea
+    by: implementer-R4.1-r1
+  - status: fixed-unpinned
+    sha: a946540ee129209e422a1382d40fb93fbe0635aa
     by: implementer-R4.1-r1
 parent: F-20261210-3ku7
 review_round: 1
