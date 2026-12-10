@@ -1,0 +1,22 @@
+schema: finding/1
+id: F-20261128-juqw
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/4d3-partb.md matrix cell P5.S5.W; owner answer Q-CFG20-1 (a)
+severity: LOW
+class: "doctor path matrix cell P5.S5.W: config.load reads by path and follows a symlink to an outside object (member of F-20261128-76jn)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 2bbf1592b3b31325c7f911b5992d3f767fbca683
+    by: stream-config-20
+parent: F-20261128-76jn
+dimension: file state x moment of doctor's library reads by path

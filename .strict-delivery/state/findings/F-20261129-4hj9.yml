@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261129-4hj9
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c21-review-1.md R21-5 (unrelated)
+severity: LOW
+class: "doctor reads one file twice in one run (library reads by path): plugin.json (doctor.py:496 plugin.version, :309 repository_slug), hook files (:236 _has_header, :293 githooks.status), register records (_registers then index.render), config.yml (config.load then gate_schema.check)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 086abb513ea27908d9a3719490c1386410e66afe
+    by: stream-config-21
+parent: F-20261128-76jn
+caused_by_change: false
+dimension: doctor-side double read (class of F-20261125-a2wx)
