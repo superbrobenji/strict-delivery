@@ -27,6 +27,8 @@
 # boundary variants (stream-common :84): d3-fr1-70..73 for `len(bad) == 1 and ...` (>=, <=, `or`, == 2), d3-fr1-74 and -75 for the context-write guard.
 # Final review round 3 (F-20261206-uxf6): d3-fr1-80..92 are the lines of `_over_long` and its call (guards: the two boundary pairs `>`/`>=` and the off-by-one constants, the call, the out-of-root hook
 # condition, the `elif`, the root in the joined length; one id per distinct message; one id per other condition); KILL is the generated class TestOverLongPaths of tests/test_init_over_long.py.
+# Survivors round (PR #59, CI mutants run 48486205990 on 0dd9a29, pr mode): d3-fr1-46, -56 and -57 SURVIVED against tests.test_init_key_pairs (and tests.test_init,
+# tests.test_init_over_long); their KILL is the new module tests.test_init_planned_guards (row G: `.git` without hooks; row C: the `index` cells U-1 refuses). No other id changes.
 M = {
     'd3-fr1-1': ('gates/tools/init.py', '            if key != store and inside(key, store):', '            if key != store and not inside(key, store):'),
     'd3-fr1-2': ('gates/tools/init.py', '        if f[key] == f["architecture"]:', '        if f[key] != f["architecture"]:'),
@@ -203,7 +205,7 @@ KILL = {
     'd3-fr1-43': ('tests.test_init_key_pairs',),
     'd3-fr1-44': ('tests.test_init_key_pairs',),
     'd3-fr1-45': ('tests.test_init_key_pairs',),
-    'd3-fr1-46': ('tests.test_init_key_pairs',),
+    'd3-fr1-46': ('tests.test_init_planned_guards',),
     'd3-fr1-47': ('tests.test_init_key_pairs',),
     'd3-fr1-48': ('tests.test_init_key_pairs',),
     'd3-fr1-49': ('tests.test_init_key_pairs',),
@@ -213,8 +215,8 @@ KILL = {
     'd3-fr1-53': ('tests.test_init_key_pairs',),
     'd3-fr1-54': ('tests.test_init_key_pairs',),
     'd3-fr1-55': ('tests.test_init_key_pairs',),
-    'd3-fr1-56': ('tests.test_init_key_pairs',),
-    'd3-fr1-57': ('tests.test_init_key_pairs',),
+    'd3-fr1-56': ('tests.test_init_planned_guards',),
+    'd3-fr1-57': ('tests.test_init_planned_guards',),
     'd3-fr1-58': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
     'd3-fr1-59': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
     'd3-fr1-61': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
