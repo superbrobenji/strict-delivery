@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261129-xupk
-status: open
+status: closed
 source: "PR-5c4 delta final review r3 (records/PR-5c4-delta-review-r3.md, U1; unrelated: main gives the same command)"
 severity: LOW
 class: "moment: the entry changes between the git calls of _is_checkout, after which git still answers as a checkout on bb: before-symbolic-ref repoint-foreign (.git re-pointed to another repository's checkout on bb), before-symbolic-ref gitgone-outer (.git removed while an outer repository on bb lies above the path); a command is printed for a path no longer this repository's checkout. Owner answer Q-REC20-1 (2026-11-29, 'H4: stated limit'): a stated limit; 5c.4-F gives Rule C the wording 'at the time of the check' (docs only). Reproducer /private/tmp/claude-501/dr5c4r3.sfFwM7/probe_class.py"
@@ -16,11 +16,16 @@ owner:
   task: 5c.4-F
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 2239310ddea8b26b112e3c41d29abba196cc6854
 history:
   - status: open
     sha: 443f3a38fec1edb7e8e3b6b1675b7f7d2a3879cf
     by: stream-records
+  - status: closed
+    sha: 2239310ddea8b26b112e3c41d29abba196cc6854
+    by: stream-records
 review_round: 4
 caused_by_change: false
 dimension: "moment: the entry changes between the git calls of _is_checkout"
+resolved_by: 2026-10-31-strict-delivery-framework
