@@ -22,6 +22,8 @@ from gates import __main__ as gates_main
 from gates import run_all
 from gates.lib import plugin
 from gates.lib.result import GateError, Line, Result
+from gates.tools import githooks
+from tests import hookrun
 from tests.test_plugin_manifest import NOT_FINITE, NOT_FINITE_BODIES, V2_ROWS
 from tests.helpers import (E128, TOP, GitIsolatedTestCase, check_root_forms, commit_all, git, make_repo,
                            minimal_config, root_forms, write_record)
@@ -324,6 +326,133 @@ class IndexProfileTest(RunAllCase):
                 source = inspect.getsource(fn)
                 self.assertNotIn("skip", source)
                 self.assertNotIn("not on this branch", source)
+
+
+# F-20261210-ddsd (b2 merge review 1 F1): the index gate (Rq-5-3, standard and strict) reaches a commit or a push through the
+# githooks results and the Bash hook (task 3b.2). The cells are the full product of the three dimensions, as
+# residual/b2-merge-fix-r1-cases-gen.py prints them (that script's ``--check`` compares it with ``CELLS`` below); none is filtered.
+# The order the gate prints its FAIL lines, read by hand from gates/tools/index.py render() and gates/gate_index.py:73; it is
+# not GENERATED's order.
+INDEX_ORDER = (".strict-delivery/state/decisions/index.yml", ".strict-delivery/state/findings/index.yml",
+               ".strict-delivery/state/decisions/in-force.md", "docs/strict-delivery/INDEX.md")
+INDEX_STATES = (("none ignored", INDEX_ORDER), ("all ignored", ())) + tuple(("missing " + p, (p,)) for p in INDEX_ORDER)
+INDEX_CELLS = tuple((profile, entry, name, missing) for profile, entry, (name, missing) in itertools.product(
+    ("light", "standard", "strict"), ("pre_commit_result", "pre_push_result", "bash_hook"), INDEX_STATES))
+INDEX_FAIL = "FAIL index.ignored.%s: add it to .gitignore (spec §5)"                      # spec 5, by hand
+HOOK_FAIL = "FAIL hook.bash.gates: index.ignored.%s: add it to .gitignore (spec §5)"      # the form the Bash hook prints it in
+INDEX_HEAD = ["PASS index.render", "PASS index.valid", "PASS index.tracked"]
+INDEX_PREFIXES = ("PASS index.", "FAIL index.")
+
+
+class IndexThroughGithooksTest(RunAllCase):
+    """Task R2.2 x Task 3b.2 (F-20261210-ddsd): in a repository that does not ignore the four generated files, the standard
+    and strict profiles refuse through ``githooks.pre_commit_result``, ``githooks.pre_push_result`` and the PreToolUse Bash
+    hook (a ``git commit`` in a repository whose pre-commit hook is not installed) with one ``FAIL index.ignored.<path>:
+    add it to .gitignore (spec §5)`` line per missing path; the light profile never prints an index line. Every expected
+    line is written by hand from spec 5 and gate_index.py's text, none is read back from the code under test."""
+
+    CELLS = INDEX_CELLS
+
+    def setUp(self):
+        super().setUp()
+        self.memo = {}
+        self.plugin = os.path.join(self.tmp, "plugin")
+        os.mkdir(self.plugin)
+        self.hook_env = {"CLAUDE_PLUGIN_DATA": self.plugin, "PATH": os.environ["PATH"], "HOME": os.path.join(self.tmp, "home"),
+                         "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null"}
+
+    def build(self, profile, missing):
+        """A repository of ``profile`` on branch ``feat`` that ignores every generated file except ``missing``; strict sets
+        ``commands.test`` to a command that writes a marker file; returns (root, marker)."""
+        root = os.path.join(self.tmp, "repo%d" % next(self._dirs))
+        os.mkdir(root)
+        marker = os.path.join(self.tmp, "marker%d" % next(self._dirs))
+        cfg = dict(minimal_config(), profile=profile)
+        if profile == "strict":
+            cfg["commands"] = {"test": "echo ran >> " + marker}
+        make_repo(root, cfg)
+        git(root, "checkout", "-q", "-b", "feat")
+        with open(os.path.join(root, ".git", "info", "exclude"), "a", encoding="utf-8") as fh:
+            fh.write("".join(p + "\n" for p in INDEX_ORDER if p not in missing))
+        return root, marker
+
+    def run_cell(self, profile, entry, missing):
+        """(lines, refused, marker exists) of one cell; ``lines`` are the Result's lines rendered, or the hook's stderr lines."""
+        key = (profile, entry, missing)
+        if key in self.memo:
+            return self.memo[key]
+        root, marker = self.build(profile, missing)
+        if entry == "pre_commit_result":
+            res = githooks.pre_commit_result(root)
+            out = (res.render(False).splitlines(), not res.ok())
+        elif entry == "pre_push_result":
+            head = git(root, "rev-parse", "HEAD")
+            res = githooks.pre_push_result(root, [("refs/heads/feat", head, "refs/heads/feat")])
+            out = (res.render(False).splitlines(), not res.ok())
+        else:
+            status = githooks.status_result(root, REPO)   # the fixture's pre-commit hook is not installed: the hook runs the gates itself
+            self.assertIn("FAIL githooks.pre-commit", status.render(False))
+            r = hookrun.run_hook("PreToolUse", hookrun.payload("PreToolUse", root, tool_input={"command": "git commit -m m",
+                                                                                              "description": "d"}),
+                                 self.hook_env, REPO)
+            self.assertEqual(r.stdout, "")
+            self.assertIn(r.returncode, (0, 2))
+            self.assertEqual(r.stderr, "".join(ln + "\n" for ln in r.stderr.splitlines()))
+            out = (r.stderr.splitlines(), r.returncode == 2)
+        self.memo[key] = out + (os.path.exists(marker),)
+        return self.memo[key]
+
+    def expect_cell(self, profile, entry, name, missing):
+        lines, refused, marker = self.run_cell(profile, entry, missing)
+        indexed = profile != "light"                        # rows 1, 2: index is in standard and strict only
+        want_refused = indexed and bool(missing)
+        self.assertEqual(refused, want_refused, lines)
+        if entry == "bash_hook":                              # the hook prints FAIL lines only, in its own form, nothing else
+            self.assertEqual(lines, [HOOK_FAIL % p for p in INDEX_ORDER if p in missing] if indexed else [])
+            # strict: the hook ran gates and then commands.test iff the gates passed (the marker the command writes)
+            self.assertEqual(marker, profile == "strict" and not want_refused)
+            return
+        want_fails = [INDEX_FAIL % p for p in INDEX_ORDER if p in missing] if indexed else []
+        index_lines = [ln for ln in lines if ln.startswith(INDEX_PREFIXES)]
+        want = (INDEX_HEAD + want_fails + ([] if missing else ["PASS index.ignored"])) if indexed else []
+        self.assertEqual(index_lines, want)                   # rows 1, 2
+        rest = [ln for ln in lines if not ln.startswith(INDEX_PREFIXES)]
+        base = [ln for ln in self.run_cell(profile, entry, ())[0] if not ln.startswith(INDEX_PREFIXES)]
+        ran = profile == "strict" and entry == "pre_commit_result" and not want_refused   # commands.test runs after clean gates, strict, pre-commit
+        gates_only = [ln for ln in rest if ln != "PASS githook.test"]
+        self.assertEqual(gates_only, [ln for ln in base if ln != "PASS githook.test"])   # row 3: the other gates' lines do not move
+        self.assertEqual(rest.count("PASS githook.test"), 1 if ran else 0)
+        self.assertEqual(marker, ran)
+        self.assertTrue(all(ln.startswith("PASS ") for ln in base), base)
+        self.assertEqual(gates_only[-1], "PASS run_all.version")
+
+    def cells_of(self, entry):
+        got = [c for c in self.CELLS if c[1] == entry]
+        self.assertEqual(len(got), 18)
+        return got
+
+    def test_cells_are_the_full_product(self):  # row 1: 3 profiles x 3 entries x 6 states = 54, none filtered
+        self.assertEqual(len(self.CELLS), 54)
+        self.assertEqual(len(set(self.CELLS)), 54)
+        self.assertEqual({(p, e) for p, e, _n, _m in self.CELLS}, {(p, e) for p in ("light", "standard", "strict")
+                                                                    for e in ("pre_commit_result", "pre_push_result", "bash_hook")})
+        self.assertEqual([(n, len(m)) for _p, _e, n, m in self.CELLS[:6]],
+                         [("none ignored", 4), ("all ignored", 0)] + [("missing " + p, 1) for p in INDEX_ORDER])
+
+    def test_pre_commit_result_cells(self):  # rows 1-3, F1 member 1
+        for profile, entry, name, missing in self.cells_of("pre_commit_result"):
+            with self.subTest(profile=profile, state=name):
+                self.expect_cell(profile, entry, name, missing)
+
+    def test_pre_push_result_cells(self):  # rows 1-3, F1 member 2
+        for profile, entry, name, missing in self.cells_of("pre_push_result"):
+            with self.subTest(profile=profile, state=name):
+                self.expect_cell(profile, entry, name, missing)
+
+    def test_bash_hook_cells(self):  # rows 1-3, F1 member 3: the hook's own entry, exit 2 and the lines on stderr
+        for profile, entry, name, missing in self.cells_of("bash_hook"):
+            with self.subTest(profile=profile, state=name):
+                self.expect_cell(profile, entry, name, missing)
 
 
 class ProfileTest(RunAllCase):
