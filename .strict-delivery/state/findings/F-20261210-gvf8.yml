@@ -1,0 +1,33 @@
+schema: finding/1
+id: F-20261210-gvf8
+status: fixed-unpinned
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk17-gate.md U1
+severity: LOW
+class: "tests added by part 2c (eea667e) naming an oracle pattern without a LISTED_TESTS entry: test_githooks.py::UnstagedPathsTest.test_I1_index_bytes_and_paths_matrix, test_githooks.py::UnstagedPathsTest.test_I1_not_utf8_name_raw_and_index_bytes, test_githooks.py::UnstagedPathsTest.test_I1_the_old_call_does_rewrite_a_stat_dirty_index, test_hook_bash.py::CommandShapeTest.test_I1_hook_leaves_the_index_bytes_of_a_stat_dirty_repository"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2-F
+pin: null
+ruling: null
+evidence:
+  - 99e326bc1ead089b22725b6611d299c096641088:tests/test_helpers_fixture.py
+history:
+  - status: open
+    sha: ae335ff7837f12b9d962b943dcac946426b7c2e3
+    by: implementer-hk17g
+  - status: planned
+    sha: ae335ff7837f12b9d962b943dcac946426b7c2e3
+    by: implementer-hk17g
+  - status: in-progress
+    sha: ae335ff7837f12b9d962b943dcac946426b7c2e3
+    by: implementer-hk17g
+  - status: fixed-unpinned
+    sha: ae335ff7837f12b9d962b943dcac946426b7c2e3
+    by: implementer-hk17g
+review_round: 3
+caused_by_change: true
+dimension: oracle tests missing from LISTED_TESTS

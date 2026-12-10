@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261210-gey3
+status: open
+source: CI run 48554914673 (strict-delivery-mutants on acec65f), summary log .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk17-ci-acec65f-mutants-summary.log
+severity: LOW
+class: "SPLIT (killed on 3.13, survived on 3.9) on acec65f: F1-3"
+siblings: []
+cites: []
+repro: "Summary log line 485: 'F1-3: SPLIT | 3.9 Ran 574 tests OK ; 3.13 Ran 574 tests FAILED' (3b.3.py, CI run 48554914673 on acec65f): the mutant is killed on 3.13 and survives on 3.9."
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: ae335ff7837f12b9d962b943dcac946426b7c2e3
+    by: implementer-hk17g
+review_round: 3
+caused_by_change: true
+dimension: CI mutants killed on one interpreter only (3b.3.py)
