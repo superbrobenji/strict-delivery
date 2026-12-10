@@ -1,0 +1,22 @@
+schema: finding/1
+id: F-20261129-ck53
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c21-review-1.md R21-4 (unrelated)
+severity: LOW
+class: "doctor.context rows with no test through doctor.main (behaviour fails closed today): H5 equal (paths.context = .strict-delivery/config.yml), H5 nested (= .strict-delivery), H7 outside (../outside.yml, /etc/hosts), non-normalised (a//b.yml, ./ctx.yml, .strict-delivery/../x.yml)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 086abb513ea27908d9a3719490c1386410e66afe
+    by: stream-config-21
+caused_by_change: false
+dimension: doctor.context hardening rows untested

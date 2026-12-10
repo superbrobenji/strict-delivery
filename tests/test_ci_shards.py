@@ -381,6 +381,35 @@ class ModuleSetTest(FixtureCase):
         self.assertIn("test_drift_lib", a)
         self.assertIn("test_questions_cli", b)
         self.assertIn("test_gate_streams_rows", a)
+        # FR-1 round 3 (F-20261206-uv6i; edited on purpose, a cross-stream literal of stream ci, Task CImut.T5): tests/test_init.py was split by
+        # class, and test_init (137900 bytes), test_init_reviews (97817) and test_init_migrate (83574) are not in the table, so each weighs its size
+        # // 1500 (91, 65, 55); the table is a measurement of two named CI runs and takes no entry for them. The walk goes on from 1317 against 1290
+        # (97 argparse_text to shard 1): 92 ci_proofs to shard 2 (1317 against 1290); 91 test_init to shard 1 (1317 against 1382); 83 findings_cli
+        # to 2, 83 gate_evidence to 1, 79 release to 2, 75 shellscan to 1, 74 cleanup_lib to 2, 66 docmove to 1, 66 gate_drift_rows to 2, 66 hook_agent
+        # to 1 (1698 against 1684); 65 test_init_reviews to shard 2 (1698 against 1684); 64 gate_register to 1, 64 programs_lib to 2, 61 decisions_cli
+        # to 1, 57 tipread to 2, 56 gate_dispatch to 1 (1879 against 1870); 55 test_init_migrate to shard 2 (1879 against 1870)
+        # Merge of origin/main fdb1f20 (#59 config FR-1) into the 3b.3 batch, which also holds Task 3b.2-F part 2c: both sides moved
+        # the walk, so the literal is recomputed once for the merged tree (the two walks above name the two parent trees). The head
+        # tree's weights: test_bashpolicy.py 466641 bytes (311); outside the table, ci_proofs 92, release 79, hook_bash 58 (87576
+        # bytes), hook_bash_rules 63 (95513), hook_bash_actors 32 (48416), and from main init 91 (137831), init_reviews 65, init_migrate
+        # 55, docmove 66 (100460), doctor 41 (62985). Walked by hand, heaviest first, to the lighter shard (a tie to shard 1): 376
+        # gate_checkpoint shard 1 (376); 359 self_adoption shard 2 (359); 311 bashpolicy to the lighter (359 against 376): shard 2
+        # (670); 258 gate_streams shard 1 (634); 227 drift_lib to the lighter (634 against 670): shard 1 (861); 215 questions_cli
+        # shard 2 (885); 208 gate_streams_rows to the lighter (861 against 885): shard 1 (1069); 176 gate_cleanup shard 2 (1061);
+        # 127 githooks shard 2 (1188); 125 ci_mutants shard 1 (1194); 123 helpers_fixture shard 2 (1311); 110 gitinfo shard 1
+        # (1304); 103 index shard 1 (1407); 103 run_all shard 2 (1414); 97 argparse_text shard 1 (1504); 92 ci_proofs shard 2 (1506);
+        # 91 init shard 1 (1595); 83 findings_cli shard 2 (1589); 83 gate_evidence shard 2 (1672); 79 release shard 1 (1674); 75
+        # shellscan shard 2 (1747); 74 cleanup_lib shard 1 (1748); 66 docmove shard 2 (1813); 66 gate_drift_rows shard 1 (1814); 66
+        # hook_agent shard 2 (1879); 65 init_reviews to the lighter (1814 against 1879): shard 1 (1879);
+        # 64 gate_register, a tie (1879 against 1879) to shard 1 (1943); 64 programs_lib shard 2 (1943); 63 hook_bash_rules, a tie
+        # (1943 against 1943) to shard 1 (2006); 61 decisions_cli shard 2 (2004); 58 hook_bash shard 2 (2062); 57 tipread shard 1 (2063); 56 gate_dispatch
+        # shard 2 (2118); 55 init_migrate to the lighter (2063 against 2118): shard 1 (2118). The seven
+        # assertions above keep the shards they had at 8fa72b1; of main's three, test_init stays in shard 1 and test_init_reviews and
+        # test_init_migrate, which main's walk put in shard 2, are in shard 1 now (the only assertions that moved; none dropped or
+        # loosened).
+        self.assertIn("test_init", a)
+        self.assertIn("test_init_reviews", a)
+        self.assertIn("test_init_migrate", a)
 
 
 class WeightTableTest(FixtureCase):

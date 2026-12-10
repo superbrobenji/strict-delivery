@@ -1,0 +1,28 @@
+schema: finding/1
+id: F-20261206-nx75
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c23-final-review.md F4
+severity: LOW
+class: init.py:602 if d not in planned_dirs; init.py:747 hooks_rel conditional
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.3
+pin: null
+ruling: null
+evidence:
+  - f8fa020ff97117f697f833ef0b5f2ade2379f72c
+history:
+  - status: open
+    sha: 3bf1a6d4f1b94522557b16e8ecab7d0ab253ca13
+    by: stream-config-23
+  - status: closed
+    sha: ee8ca35f3c8d7a7fcf1e2481c50b160fcc2177ea
+    by: stream-config-25
+review_round: 2
+caused_by_change: true
+dimension: changed conditions without a planted-bug id
+resolved_by: 2026-10-31-strict-delivery-framework

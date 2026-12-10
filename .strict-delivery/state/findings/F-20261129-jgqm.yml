@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261129-jgqm
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c21-final-review.md FR-4
+severity: LOW
+class: "bare-expression conditions without a mutant id: host.py:234, :253, :255; docmove.py:248, :336; doctor.py:83, :119, :133, :329, :344, :443, :479, :556, ternaries :48, :134, :281; init.py:632, :858"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 20b8c08750707090100d0024e510d3ccf1c2c09c
+    by: stream-config-22
+review_round: 1
+caused_by_change: true
+dimension: stream-common :70 mutant ids per condition
