@@ -1,0 +1,21 @@
+schema: finding/1
+id: F-20261210-yvhk
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk15-3b2f-p2a-rv.md U3
+severity: LOW
+class: "a bound agent on a switched-away worktree can run the action writes of notes, reflog, remote, bisect and maintenance (26 action forms): REF_WORDS does not hold WRITE_ACTIONS"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: d6ce004b8550f31463101faae75c157b3b5cee8c
+    by: controller-hk15
+dimension: ref list and action writes

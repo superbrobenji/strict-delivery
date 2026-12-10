@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261210-fu89
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk15-3b2f-p2a-rv.md U2
+severity: LOW
+class: git refs migrate rewrites HEAD, logs and refs and is not a git write
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2-F
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: d6ce004b8550f31463101faae75c157b3b5cee8c
+    by: controller-hk15
+review_round: 2
+caused_by_change: false
+dimension: ref-writing git subcommands

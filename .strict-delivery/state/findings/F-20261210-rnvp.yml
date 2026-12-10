@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261210-rnvp
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk15-3b2f-p2a-rv.md F1
+severity: LOW
+class: "guard ids missing from GUARD of .strict-delivery/mutants/3b.2-F.py after part 2a: P2A-7 (the GIT_WRITES refusal set), P2A-11 (reversed in _action_indicated)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2-F
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: d6ce004b8550f31463101faae75c157b3b5cee8c
+    by: controller-hk15
+review_round: 2
+caused_by_change: true
+dimension: GUARD completeness
