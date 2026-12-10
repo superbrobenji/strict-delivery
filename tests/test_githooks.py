@@ -1931,6 +1931,51 @@ class StatusTest(HookCase):
                          (1, "FAIL githooks.input: --root must not be empty\n"))
 
 
+class _StrSub(str):
+    pass
+
+
+class PublicRootGuardTest(HookCase):
+    """Rows ET4, ET6 and ET7 (Q-RS4-1 (A); fix round 9, finding F-20261209-6adt, id hk6-fix3d.MD1): the public functions
+    ``status_result`` (and ``status``), ``pre_commit_result`` and ``pre_push_result`` take an exact non-empty ``str`` root.
+    Every other root is a ``GateError`` with gitinfo's one text before git runs, so a ``str`` subclass, ``bytes``, ``None``,
+    an ``int`` and ``""`` are never handed to ``git -C``. Both texts are hand-written from the rows and gitinfo's docstring."""
+
+    ROOT_ERR = "root must be a string"
+    TOP_ERR = "git rev-parse --show-toplevel: root must be the repository top level"
+
+    def assert_root_refused(self, call, d):
+        for label, bad in (("str subclass", _StrSub(d)), ("bytes", d.encode("utf-8")), ("None", None), ("int", 3),
+                           ("empty", "")):
+            with self.subTest(root=label):
+                with self.assertRaises(GateError) as cm:
+                    call(bad)
+                self.assertEqual(str(cm.exception), self.ROOT_ERR)
+        sub = os.path.join(d, "sub")   # the exact str of a directory that is not the top level: as before, the other text
+        os.makedirs(sub, exist_ok=True)
+        with self.subTest(root="subdirectory"):
+            with self.assertRaises(GateError) as cm:
+                call(sub)
+            self.assertEqual(str(cm.exception), self.TOP_ERR)
+
+    def test_status_result_root(self):  # ET4: the exact str is read, every other root is refused (hk6-fix3d.MD1)
+        d = self.repo()
+        for fn in (githooks.status_result, githooks.status):
+            with self.subTest(fn=fn.__name__):
+                self.assertEqual(fn(d, FRAMEWORK).render(False),
+                                 "FAIL githooks.pre-commit: missing\nFAIL githooks.pre-push: missing\n")
+                self.assert_root_refused(lambda r: fn(r, FRAMEWORK), d)
+
+    def test_pre_commit_result_root(self):  # ET6
+        d = self.repo()
+        self.assert_root_refused(githooks.pre_commit_result, d)
+
+    def test_pre_push_result_root(self):  # ET7
+        d = self.repo()
+        self.assertTrue(githooks.pre_push_result(d, []).ok())
+        self.assert_root_refused(lambda r: githooks.pre_push_result(r, []), d)
+
+
 class DispatchTest(HookCase):
     def test_main_registers_commands(self):  # M1, M2
         self.assertIn("githook", gates_main.COMMANDS)

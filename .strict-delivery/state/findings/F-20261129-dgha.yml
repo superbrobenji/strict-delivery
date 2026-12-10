@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261129-dgha
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk9-3b2-r41.md (Unrelated findings)
+severity: LOW
+class: "no-verify text line for a split spelling inside a nested shell operand: text_refusals(\"bash -c 'git commit --no\\\"\\\"-verify'\") is [] (no hook.bash.no-verify line); the hook still refuses it by not-git (exit 2, every actor); registered against a 3b.2 follow-up task the program controller writes (owner answer 2026-11-29)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 222390e3fadcca0fcfc4216f32d07c814bb72653
+    by: implementer
+review_round: 5
+caused_by_change: false
+dimension: text_refusals reads the nested -c operand
