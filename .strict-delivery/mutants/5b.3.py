@@ -160,6 +160,7 @@ GUARD = (
     '5b.3-fix-4-P9',
     '5b.3-fix-5-S1',
     '5b.3-fix-5-S13',
+    '5b.3-fix-5-S15',
     '5b.3-fix-5-S17',
     '5b.3-fix-5-S18',
     '5b.3-fix-5-S19',
@@ -176,7 +177,7 @@ GUARD = (
     '5b.3-fix-5-S9',
     '5b.3-fix-6-T2',
 )
-# V2-65 trim (CImut T4, owner cuts 1, 2, 4 and 5 and the planted-bug drops list): 66 ids before, 58 kept, 8 dropped, 56 on a guard condition (GUARD)
+# V2-65 trim (CImut T4, owner cuts 1, 2, 4 and 5 and the planted-bug drops list): 66 ids before, 58 kept, 8 dropped, 56 on a guard condition (GUARD; 57 since 5b.3-F added 5b.3-fix-5-S15, F-20261204-r549)
 # dropped 5b.3-fix-4-P11: planted-bug-drops.txt: mutated file byte-identical to 5b.3.py/5b.3-fix-2-N1, same KILL (dup-mutation: gates/lib/tipread.py:47)
 # dropped 5b.3-fix-5-S21: planted-bug-drops.txt: mutated file byte-identical to 5b.3.py/5b.3-fix-4-P1, same KILL (dup-mutation: gates/lib/tipread.py:79)
 # dropped 5b.3-fix-5-S8: V2-65 cut 4 (operand enumerated by tests.test_tipread.GeneratedPaths.test_generated_paths; kept 5b.3-fix-5-S9) at gates/lib/tipread.py:52

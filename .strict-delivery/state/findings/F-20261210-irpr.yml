@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261210-irpr
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk14-3b2-r9-review.md U1
+severity: LOW
+class: "redundant operand whose planted bug is equivalent: bashpolicy.py:831 n_flag(call.expansion_words) (expansion_words is a prefix of args; git grep expansion_words -- gates: :428, :436, :831 only). For Task 3b.2-F (a production change)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 22733ff041d7f4e65e03bdae2a0fa3d2e92d4207
+    by: controller
+review_round: 10
+caused_by_change: false
+dimension: dead operand

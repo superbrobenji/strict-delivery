@@ -1,0 +1,35 @@
+schema: finding/1
+id: F-20261128-ya65
+status: fixed-unpinned
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk8-3b2-review-5f4.md R5f-2
+severity: LOW
+class: "hook expected value read back from the code: GIT_INDEX_FILE, GIT_DIR, GIT_WORK_TREE, GIT_COMMON_DIR, GIT_OBJECT_DIRECTORY x status, reset --hard in EnvOperandThenOptionHookTest.test_allowed_names_judged_as_git"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2
+pin: null
+ruling: null
+evidence:
+  - 8a55c6527d17b21635dea0ec0c3074e04931a2ae
+  - 8a55c6527d17b21635dea0ec0c3074e04931a2ae:tests/test_bashpolicy.py
+  - 8a55c6527d17b21635dea0ec0c3074e04931a2ae:tests/test_hook_bash.py
+history:
+  - status: open
+    sha: baedcf51099c69cddec59e546dad9582a47f8587
+    by: stream-hooks-9
+  - status: planned
+    sha: 8a55c6527d17b21635dea0ec0c3074e04931a2ae
+    by: implementer
+  - status: in-progress
+    sha: 8a55c6527d17b21635dea0ec0c3074e04931a2ae
+    by: implementer
+  - status: fixed-unpinned
+    sha: 8a55c6527d17b21635dea0ec0c3074e04931a2ae
+    by: implementer
+review_round: 5
+caused_by_change: true
+dimension: expected values written by hand from the row

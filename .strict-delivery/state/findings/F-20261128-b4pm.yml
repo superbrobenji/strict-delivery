@@ -1,0 +1,34 @@
+schema: finding/1
+id: F-20261128-b4pm
+status: fixed-unpinned
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk8-3b2-fix4d3.md UF-1
+severity: LOW
+class: "V1: Policy.state_access's arity check (_function_of_no_arguments, b1e0b47) reads attributes inspect uses in place of the code, so the verdict differs between 3.9 and 3.13: a function carrying __wrapped__ (=print: False on 3.9, True on 3.13), __signature__, _partialmethod, __partialmethod__; run_gates' check refuses all four on both"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2
+pin: null
+ruling: null
+evidence:
+  - 91e7b511caabc667589ff646b2493710d635cc85
+  - 91e7b511caabc667589ff646b2493710d635cc85:tests/test_bashpolicy.py
+history:
+  - status: open
+    sha: 8201b66d041d2ba8dae295904cb4471eb34f216a
+    by: stream-hooks-8
+  - status: planned
+    sha: 91e7b511caabc667589ff646b2493710d635cc85
+    by: implementer
+  - status: in-progress
+    sha: 91e7b511caabc667589ff646b2493710d635cc85
+    by: implementer
+  - status: fixed-unpinned
+    sha: 91e7b511caabc667589ff646b2493710d635cc85
+    by: implementer
+review_round: 5
+caused_by_change: true
+dimension: "V1: the same verdict on both interpreters"
