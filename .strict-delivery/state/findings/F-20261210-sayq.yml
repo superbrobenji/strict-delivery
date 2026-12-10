@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261210-sayq
-status: open
+status: in-progress
 source: "residual R3.1 task review 1 (residual/R3.1-review-1.md) F2: row 34 never feeds context.required its argument classes"
 severity: LOW
 class: "row 34 argument classes reaching the real context.required: ctx, kind, role, values, extras; found by git grep -n 'context.required(' -- gates tests/test_hook_session_start.py"
@@ -18,6 +18,12 @@ history:
   - status: open
     sha: a1c15dc7b02c65324dfbff51082c7f860670071d
     by: controller-residual-20
+  - status: planned
+    sha: 66cb832e908d62fdd29283cf0ac19e4923ea86d8
+    by: implementer-R3.1-r1
+  - status: in-progress
+    sha: 66cb832e908d62fdd29283cf0ac19e4923ea86d8
+    by: implementer-R3.1-r1
 review_round: 1
 caused_by_change: true
 dimension: row 34 argument classes
