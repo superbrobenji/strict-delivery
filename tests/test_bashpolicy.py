@@ -5401,7 +5401,7 @@ class BaseUpdateTest(Lists3b3Case):
         for text in ("git branch -f feat x", "git branch -D old", "git branch -m a b", "git branch -f feature x",
                      "git checkout -b main", "git switch -c main", "git checkout -B feat", "git switch -C feat",
                      "git branch -f Main x", "git branch -f refs/heads/MAIN x", "git update-ref refs/heads/feat x",
-                     "git update-ref --stdin", "git fetch", "git fetch origin", "git fetch origin main", "git fetch --all",
+                     "git fetch", "git fetch origin", "git fetch origin main", "git fetch --all",
                      "git fetch origin main:refs/remotes/origin/main", "git fetch origin main:feat", "git branch",
                      "git branch main", "git branch --list main", "git status", "git rebase feat", "git rebase x y",
                      "git symbolic-ref HEAD", "git worktree add -b y ../x", "git worktree list", "git push origin HEAD:main",
@@ -6075,12 +6075,12 @@ class RefExactTypesTest(RefListCase):
         def boom():
             raise AssertionError("state read")
         good = self.pp(agent_key="a1", state_access=boom)
-        for bad in (_StrSub("git tag"), b"git tag", bytearray(b"x"), None, 1, ["git"], ("git",)):
+        for bad in (_StrSub("git tag"), b"git tag", bytearray(b"x"), None, 1, ["git"], ("git",), _StrWrap()):   # ET1 incl. `__str__`
             with self.subTest(text=type(bad).__name__):
                 with self.assertRaises(TypeError) as cm:
                     bp.ref_refusals(bad, good)
                 self.assertIn("text must be str, not %s" % type(bad).__name__, str(cm.exception))
-        for bad in (None, {}, types_ns(good), object()):
+        for bad in (None, {}, types_ns(good), object(), types.MappingProxyType(vars(types_ns(good)))):   # ET2 incl. MappingProxyType
             with self.subTest(p=type(bad).__name__):
                 with self.assertRaises(TypeError) as cm:
                     bp.ref_refusals("git tag", bad)
@@ -6100,6 +6100,386 @@ class RefExactTypesTest(RefListCase):
         for text in ("git push origin p/s/g " + many, "git branch -d p/s/g " + many, "git fetch origin " + many,
                      "git rebase x " + many, "git branch -a " + many):
             bounded(lambda: self.ref(text), seconds=60)
+
+
+# ---- Task 3b.3 fix round 1 (reviews A and B of 8c9e41c, CI survivors, F-20261210-k5c3). Expected values are written by hand
+# from the table rows and the controller's decisions; no list below is read from the module under test.
+L_UPDATE_WHY = "FAIL hook.bash.base.update: main is protected; do not move it locally, merge a pull request"
+L_REMOTE_COLONS = ("FAIL hook.bash.base.push: a remote word with more than one ':' (a URL with a port); "
+                   "push to a configured remote name; " + WAY)
+L_NO_REF = "FAIL hook.bash.base.push: a deletion names no ref; name it; " + WAY
+
+
+class _StrWrap:
+    """ET1: not a ``str`` at all, only an object with ``__str__``."""
+    def __str__(self):
+        return "git push origin feat"
+
+
+class Fix1ExactTypesTest(Lists3b3Case):
+    """A2 rows ET1 (``__str__`` wrapper), ET2 (``types.MappingProxyType``), A3 row ET5 (``Policy.branch == ""``), C2 (``run_gates``)."""
+
+    def lists(self):
+        return (("push_refusals", lambda t, p: bp.push_refusals(t, p, self.gates)), ("base_refusals", bp.base_refusals),
+                ("base_update_refusals", bp.base_update_refusals), ("ref_refusals", bp.ref_refusals))
+
+    def test_et1_str_wrapper_with_dunder_str(self):
+        for name, fn in self.lists():
+            with self.subTest(name=name):
+                with self.assertRaises(TypeError) as cm:
+                    fn(_StrWrap(), self.pp())
+                self.assertEqual(str(cm.exception), "text must be str, not _StrWrap")
+
+    def test_et2_mapping_proxy_policy(self):
+        good = self.pp()
+        proxy = types.MappingProxyType({f.name: getattr(good, f.name) for f in bp.dataclasses.fields(good)})
+        for name, fn in self.lists():
+            with self.subTest(name=name):
+                with self.assertRaises(TypeError) as cm:
+                    fn("git push origin feat", proxy)
+                self.assertEqual(str(cm.exception), "p must be Policy, not mappingproxy")
+
+    def test_et5_empty_branch_one_test_per_list(self):   # review A F3: each list refuses it before any git read or scan
+        for name, fn in self.lists():
+            with self.subTest(name=name):
+                with mock.patch.object(gitinfo, "config_value", side_effect=AssertionError("git read")):
+                    with self.assertRaises(TypeError) as cm:
+                        fn("git push origin HEAD", self.pp(branch=""))
+                self.assertEqual(str(cm.exception), "Policy.branch must be None or a non-empty str")
+        self.assertEqual(self.calls, [])
+        self.assertEqual(bp.push_refusals("git push origin HEAD", self.pp(branch="x"), self.gates), [])   # a non-empty name passes
+
+    def test_et5_empty_branch_is_not_a_detached_head(self):   # None is the detached HEAD: its line is not the ET5 error
+        self.assertEqual(bp.push_refusals("git push origin HEAD", self.pp(branch=None), self.gates),
+                         ["FAIL hook.bash.base.push: HEAD is detached; name the destination; " + WAY])
+
+
+def _c2_test(label, obj):
+    def test(self):   # F-20261210-k5c3: refused before any other use, on 3.9 and 3.13 (a staticmethod object is callable on 3.13)
+        for text in ("git push origin feat", "ls"):
+            with self.assertRaises(TypeError) as cm:
+                bp.push_refusals(text, self.pp(), obj)
+            self.assertEqual(str(cm.exception), "run_gates must be callable", label)
+        self.assertEqual(self.calls, [])
+    return test
+
+
+for _label, _obj in R7_WRAPPERS:
+    setattr(Fix1ExactTypesTest, "test_c2_push_run_gates_%s" % re.sub(r"\W+", "_", _label), _c2_test(_label, _obj))
+
+
+class Fix1PushTest(Lists3b3Case):
+    def test_rs_remote_slot_colons_generated(self):   # review A F4 (decision): scheme x host x port, the remote word is quoted whole
+        cells = []
+        for scheme, host, port in itertools.product(("ssh", "https", "git", ""), ("h", "10.0.0.1", "[::1]"), ("", "2222")):
+            word = (scheme + "://git@" + host + (":" + port if port else "") + "/o/r.git") if scheme else (
+                "git@" + host + ":" + (port + ":" if port else "") + "o/r.git")
+            colons = 1 + (2 if host == "[::1]" else 0) + (1 if port else 0)   # the scheme (or scp) colon, the IPv6 host, the port
+            cells.append((word, colons))
+        self.assertEqual(len(cells), 24)
+        random.Random(20261210).shuffle(cells)
+        seen = set()
+        for word, colons in cells:
+            with self.subTest(word=word):
+                del self.calls[:]
+                got = self.push("git push '%s' feat" % word)
+                if colons > 1:
+                    self.assertEqual((got, self.calls), ([L_REMOTE_COLONS], []))
+                else:
+                    self.assertEqual((got, len(self.calls)), ([], 1))
+                self.assertEqual(self.push("git push '%s' HEAD:main" % word)[:1], [L_BASE])   # a base destination keeps the base line
+                seen.add(colons)
+        self.assertEqual(seen, {1, 2, 3, 4})
+        for words in ("origin a:b:c", "origin feat:a:b", "origin HEAD::main"):   # a refspec with more than one ':' keeps the base line
+            self.assertEqual(self.push("git push " + words), [L_BASE], words)
+        for words in ("'a:b:*' feat", "'^a:b' feat"):   # `*` and `^` in the remote slot keep the base line
+            self.assertEqual(self.push("git push " + words), [L_BASE], words)
+        self.assertEqual(self.push("git push --zz 'ssh://h:2222/r.git' feat"),   # the first reason is shown
+                         ["FAIL hook.bash.base.push: unknown push option; " + WAY])
+
+    def test_pg7_other_names_of_the_head_commit(self):   # PG7 (Q6): feat2, a tag, the sha and HEAD^{commit} are refused as push-source
+        git(self.root, "branch", "feat2")
+        git(self.root, "tag", "t1")
+        for src in ("feat2:feat", "feat2:x", "t1:x", "%s:x" % self.head, "'HEAD^{commit}:x'", "'feat^{commit}:x'"):
+            with self.subTest(src=src):
+                word = src if src[0] == "'" else "'%s'" % src
+                self.assertEqual(self.push("git push origin " + word), [L_SRC])
+        self.assertEqual(self.calls, [])
+
+    def test_pl3_global_config_sources(self):   # PL3: push.default=matching from the global config, and through include.path
+        glob = os.environ["GIT_CONFIG_GLOBAL"]
+        with open(glob, "ab") as fh:
+            fh.write(b"[push]\n\tdefault = matching\n")
+        for text in ("git push", "git push origin"):
+            self.assertEqual(self.push(text), [L_BASE], text)
+        self.assertEqual(self.calls, [])
+        inc = os.path.join(self.tmp, "included.cfg")
+        with open(inc, "wb") as fh:
+            fh.write(b"[push]\n\tdefault = current\n")
+        with open(glob, "wb") as fh:   # the sandbox's own two keys, then the include of a file that says `matching`
+            fh.write(helpers.GITCONFIG_TEXT.encode("utf-8"))
+        self.assertEqual(self.push("git push"), [])
+        with open(inc, "wb") as fh:
+            fh.write(b"[push]\n\tdefault = matching\n")
+        with open(glob, "ab") as fh:
+            fh.write(("[include]\n\tpath = %s\n" % inc).encode("utf-8"))
+        self.assertEqual(self.push("git push"), [L_BASE])
+
+    def test_survivors_n87_n88_n93_n105(self):   # F-20261210-vf76
+        self.assertEqual(self.push("git push origin -"), [L_SRC])   # N87: a lone `-` is a refspec
+        self.assertEqual(self.push("git push origin -- -x"), [L_SRC])   # N88: after `--` a word is a refspec, not an option
+        self.assertEqual(self.push("git push origin -- --all"), [L_SRC])
+        self.assertEqual(self.push("git push --delete origin", branch="main"), [L_NO_REF])   # N93: no refspec-less read for a deletion
+        self.assertEqual(self.push("git push -d origin"), [L_NO_REF])
+        self.assertEqual(self.calls, [])
+        for text in ("git commit -m push", "git log push", "git status push"):   # N105: another subcommand holding the word `push`
+            self.assertEqual(self.push(text), [], text)
+        self.assertEqual(self.calls, [])
+
+
+class Fix1BaseTest(Lists3b3Case):
+    def test_bu11_configured_base_with_a_slash(self):   # BU11
+        want = ["FAIL hook.bash.base.update: release/1 is protected; do not move it locally, merge a pull request"]
+        for text in ("git branch -D release/1", "git branch -d release/1", "git branch -f release/1 x"):
+            self.assertEqual(bp.base_update_refusals(text, self.pp(base="release/1")), want, text)
+        self.assertEqual(bp.base_update_refusals("git branch -D release", self.pp(base="release/1")), [])
+        self.assertEqual(bp.base_update_refusals("git branch -D release/1", self.pp()), [])
+
+    def test_n118_fast_forward_with_no_remote_recorded(self):   # N118: an unset or empty branch.main.remote excepts nothing
+        for text in ("git merge --ff-only None/main", "git pull --ff-only None main"):
+            self.assertEqual(bp.base_refusals(text, self.pp(branch="main")), [L_OUT], text)
+        git(self.root, "config", "branch.main.remote", "")
+        for text in ("git merge --ff-only /main", "git pull --ff-only"):
+            self.assertEqual(bp.base_refusals(text, self.pp(branch="main")), [] if text.endswith("only") else [L_OUT], text)
+
+    def test_n126_force_create_abbreviations(self):   # N126: git reads --force- as --force-create and --force-x as no option
+        for text in ("git switch --force- main", "git switch --force-c main", "git switch --force-create main",
+                     "git switch --force-create=main", "git switch --force-cr=main"):
+            for branch in ("feat", "main"):
+                self.assertEqual(bp.base_update_refusals(text, self.pp(branch=branch)), [L_UPDATE_WHY], text)
+        for text in ("git switch --force-x main", "git switch --force main", "git switch --force-creates main"):
+            self.assertEqual(bp.base_update_refusals(text, self.pp()), [], text)
+
+
+# A1 (F-20261210-j67d): every form the real-git generator (scratch gen_a1.py, refs/heads/main before and after, current branch
+# main and feat) showed to move main or to be a possible mover, with the verdict of base_update_refusals for the current branch
+# main and for feat. Written by hand; `True` = FAIL hook.bash.base.update.
+A1_FORMS = (
+    ("update-ref HEAD x", True, False), ("update-ref -d HEAD", True, False), ("update-ref -m msg HEAD x", True, False),
+    ("update-ref --create-reflog HEAD x", True, False), ("update-ref @ x", True, False),
+    ("update-ref --no-deref HEAD x", False, False), ("update-ref --no-deref -d HEAD", False, False),
+    ("update-ref refs/heads/feat x", False, False), ("update-ref ORIG_HEAD x", False, False),
+    ("update-ref -- refs/heads/feat x", False, False), ("filter-branch -f -- a..b", True, True),
+    ("filter-branch -f -- feat-x", False, False), ("filter-branch -f -- feat/x.y_z", False, False),
+    ("update-ref --stdin", True, True), ("update-ref --stdin -z", True, True), ("update-ref -z --stdin", True, True),
+    ("update-ref --std", True, True), ("update-ref --s", True, True),
+    ("filter-branch -f --msg-filter cat", True, True), ("filter-branch -f --msg-filter cat -- --all", True, True),
+    ("filter-branch -f --msg-filter cat -- --branches", True, True), ("filter-branch -f -- main", True, True),
+    ("filter-branch -f -- refs/heads/main", True, True), ("filter-branch -f -- heads/main", True, True),
+    ("filter-branch -f -- feat main", True, True), ("filter-branch -f -- ^main HEAD", True, True),
+    ("filter-branch -f -- HEAD", True, False), ("filter-branch -f -- @", True, False), ("filter-branch -f --", True, False),
+    ("filter-branch -f -- feat", False, False), ("filter-branch -f -- feat other", False, False),
+    ("filter-branch -f -- release/1", False, False),
+    ("rebase --update-refs other", True, True), ("rebase --update-r other", True, True), ("rebase --u other", True, True),
+    ("rebase --update-refs", True, True), ("rebase --onto other main", True, True),
+    ("rebase other", False, False), ("rebase --no-update-refs other", False, False), ("rebase", False, False),
+    ("rebase main", True, True),
+    ("fast-import", True, True),
+    ("branch -m x", True, False), ("branch -M x", True, False), ("branch --move x", True, False), ("branch --mo x", True, False),
+    ("branch -m x y", False, False), ("branch -m feat x", False, False), ("branch -c x", False, False), ("branch -d x", False, False),
+    ("branch x", False, False), ("pull --update-refs . other", True, True), ("pull --update . other", True, True),
+    ("pull . other", False, False),
+)
+
+
+class Fix1BaseMoversTest(Lists3b3Case):
+    """Rows U1 (A1) and N-ids of the fix: the movers of ``refs/heads/main`` the generator found, from both current branches."""
+
+    def cells(self):
+        return [(form, cur, want) for form, on_main, on_feat in A1_FORMS for cur, want in (("main", on_main), ("feat", on_feat))]
+
+    def test_u1_generated_class_seeded(self):
+        cells = self.cells()
+        self.assertEqual(len(cells), 2 * len(A1_FORMS))
+        random.Random(20261210).shuffle(cells)
+        for form, cur, want in cells:
+            with self.subTest(form=form, cur=cur):
+                self.assertEqual(bp.base_update_refusals("git " + form, self.pp(branch=cur)), [L_UPDATE_WHY] if want else [])
+
+    def test_u1_rebase_update_refs_config(self):   # rebase.updateRefs: unset and every false spelling pass, every other value refuses
+        for value, want in (("true", True), ("TRUE", True), ("yes", True), ("on", True), ("1", True), ("", True), ("garbage", True),
+                            ("false", False), ("FALSE", False), ("no", False), ("off", False), ("0", False)):
+            git(self.root, "config", "rebase.updateRefs", value)
+            for cur in ("main", "feat"):
+                with self.subTest(value=value, cur=cur):
+                    self.assertEqual(bp.base_update_refusals("git rebase other", self.pp(branch=cur)), [L_UPDATE_WHY] if want else [])
+                    self.assertEqual(bp.base_update_refusals("git pull . other", self.pp(branch=cur)), [L_UPDATE_WHY] if want else [])
+            git(self.root, "config", "--unset", "rebase.updateRefs")
+        self.assertEqual(bp.base_update_refusals("git rebase other", self.pp()), [])
+        with mock.patch.object(gitinfo, "config_value", side_effect=GateError("unreadable")):   # a read error refuses
+            self.assertEqual(bp.base_update_refusals("git rebase other", self.pp()), [L_UPDATE_WHY])
+            self.assertEqual(bp.base_update_refusals("git branch -f feat x", self.pp()), [])   # no read for another subcommand
+
+    def test_u1_config_error_refuses_with_the_config_line(self):   # Q8 (a) for the new forms
+        for text in ("git update-ref --stdin", "git filter-branch -f --msg-filter cat", "git fast-import", "git rebase --update-refs x"):
+            self.assertEqual(bp.base_update_refusals(text, self.pp(cfg_error="bad")),
+                             ["FAIL hook.bash.config: bad; no %s runs until the config loads; fix the config file, or %s"
+                              % (text.split()[1], BANG)], text)
+
+    def test_u1_base_option_other_base(self):   # the base is a parameter: trunk checked out, update-ref HEAD
+        want = ["FAIL hook.bash.base.update: trunk is protected; do not move it locally, merge a pull request"]
+        self.assertEqual(bp.base_update_refusals("git update-ref HEAD x", self.pp(branch="trunk", base="trunk")), want)
+        self.assertEqual(bp.base_update_refusals("git update-ref HEAD x", self.pp(branch="main", base="trunk")), [])
+        self.assertEqual(bp.base_update_refusals("git update-ref HEAD x", self.pp(branch=None)), [])   # detached: HEAD is no branch
+
+
+class Fix1ReadOnceTest(Lists3b3Case):
+    def test_w5_four_lists_read_each_key_once(self):   # WH5 / B4: a refspec-less push by a bound agent and by the session
+        git(self.root, "remote", "add", "origin", "/nonexistent-remote")
+        git(self.root, "checkout", "-q", "-b", "p/s/g")
+        real_config, real_remotes = gitinfo.config_value, gitinfo.remotes
+        want = ["branch.p/s/g.merge", "push.default", "remote.origin.mirror", "remote.origin.push", "remotes"]
+        for agent in ("session", "a1"):
+            for text in ("git push", "git push origin"):   # one Policy per command, handed to the four lists
+                record = ("implementer", 1, self.root, "p/s/g")
+                p = pol(root=self.root, branch="p/s/g", agent_key=agent, state_access=lambda: (frozenset([self.root]), [], record))
+                seen = []
+                with mock.patch.object(gitinfo, "config_value", side_effect=lambda r, k: (seen.append(k), real_config(r, k))[1]), \
+                        mock.patch.object(gitinfo, "remotes", side_effect=lambda r: (seen.append("remotes"), real_remotes(r))[1]):
+                    for fn in (lambda: bp.push_refusals(text, p, self.gates), lambda: bp.base_refusals(text, p),
+                               lambda: bp.base_update_refusals(text, p), lambda: bp.ref_refusals(text, p)):
+                        fn()
+                self.assertEqual(sorted(seen), want, (agent, text))   # each key once across the four lists
+
+
+class Fix1RefTest(RefListCase):
+    def test_et10_six_wrong_shapes_of_state_access(self):   # B3
+        real, good = self.root, ("implementer", 1, self.root, "p/s/g")
+        for label, access in (("bytes in tops", lambda: (frozenset([b"x"]), [], good)),
+                              ("fails a str", lambda: (frozenset([real]), "x", good)),
+                              ("fails a tuple", lambda: (frozenset([real]), (), good)),
+                              ("tops a list", lambda: ([real], [], good)),
+                              ("tops an int", lambda: (5, [], good)),
+                              ("fails holds bytes", lambda: (frozenset([real]), [b"x"], good))):
+            with self.subTest(label):
+                self.assertEqual(self.ref("git commit -m m", access=access), [L_REF_NONE])
+        self.assertEqual(self.ref("git commit -m m", access=lambda: (frozenset([real]), ["a why"], good)), [])   # the good shape
+
+    def test_n190_n222_own_branch_forms(self):   # F-20261210-vf76
+        self.all(("branch --delete p/s/g", "branch --delete p/s/g --force"), [])   # N190: --delete is a mode, not an unknown option
+        self.all(("push --zz origin HEAD", "push -z origin HEAD", "push --repo=x origin HEAD", "push --receive-pack=x origin HEAD",
+                  "push -o x origin HEAD:p/s/g"), [L_REF % "p/s/g"])   # N222: an unknown push option refuses
+        self.all(("push origin -", "push origin -- -x"), [L_REF % "p/s/g"])   # N87/N88 through the ref list: `-` and `-x` are destinations
+
+
+# B1: the closed grammars as explicit literal lists (decision Q14 (a) and the table rows RF14-RF16, RF22, RF27, RF31), never read
+# from the module's constants.
+G_LONG_PLAIN = ("--list", "--all", "--remotes", "--verbose", "--quiet", "--show-current", "--ignore-case", "--no-color",
+                "--no-column", "--no-abbrev", "--omit-empty", "--color", "--column", "--abbrev")
+G_FILTERS = ("--contains", "--no-contains", "--merged", "--no-merged", "--points-at", "--sort", "--format")
+G_LISTING = ("--list", "--show-current", "--contains", "--no-contains", "--merged", "--no-merged", "--points-at")
+G_REBASE_VALUES = ("--onto", "-s", "--strategy", "-X", "--strategy-option", "-x", "--exec", "-C", "--whitespace")
+G_NAME_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789"
+G_BRANCH_LETTERS = "arvqi"        # accepted listing letters
+G_BRANCH_MODE_LETTERS = "dDmMcCftl"   # the write and listing letters: their verdicts are RF13-RF16's
+
+
+class Fix1GrammarTest(RefListCase):
+    def check_branch_members(self):
+        r = [L_REF % "p/s/g"]
+        for option in G_LONG_PLAIN + G_FILTERS:
+            word = option + "=x" if option in G_FILTERS else option
+            self.assertEqual(self.ref("git branch " + word), [], option)
+            self.assertEqual(self.ref("git branch %s new" % word), [] if option in G_LISTING else r, option)
+        self.assertEqual(self.ref("git branch --no-such-option"), r)
+        self.assertEqual(self.ref("git branch --lists"), r)
+
+    def check_rebase_members(self):
+        for option in G_REBASE_VALUES:
+            self.assertEqual(self.ref("git rebase %s v main" % option), [], option)
+        for option in ("-f", "-i", "--bogus", "--force", "-q", "-v"):   # not value options: v is a word, so two words refuse
+            self.assertEqual(self.ref("git rebase %s v main" % option), [L_REF % "p/s/g"], option)
+
+    def check_name_chars(self):
+        for ch in G_NAME_CHARS:
+            for name in (ch, "a" + ch):
+                self.assertEqual(self.ref("git worktree add -b 'p/s/%s' ../g" % name, role="stream_controller"), [], name)
+        self.assertEqual(self.ref("git worktree add -b 'p/s/a-' ../g", role="stream_controller"), [])
+        self.assertEqual(self.ref("git worktree add -b 'p/s/-a' ../g", role="stream_controller"), [L_REF % "p/s/main"])
+        others = "ABCDEFGHIJKLMNOPQRSTUVWXYZ_.~^:?*[]{}@+,=%#!$&;|<>()\\ \""
+        for ch in others:
+            for name in (ch, "a" + ch):
+                self.assertEqual(self.ref("git worktree add -b 'p/s/%s' ../g" % name, role="stream_controller"), [L_REF % "p/s/main"],
+                                 name)
+
+    def test_branch_option_members_literal(self):   # RF14: every member of the three sets, with the verdict of its class
+        self.check_branch_members()
+
+    def test_rebase_value_members_literal(self):   # RF31
+        self.check_rebase_members()
+
+    def test_group_name_characters_literal(self):   # RF27: each of the 36 characters first and later, '-' later only
+        self.on("p/s/main")
+        self.check_name_chars()
+
+    def test_branch_short_letters_literal(self):   # RF14: five accepted letters, every other ASCII letter refused
+        for ch in G_BRANCH_LETTERS:
+            self.assertEqual(self.ref("git branch -%s" % ch), [], ch)
+        for ch in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ":
+            if ch in G_BRANCH_LETTERS or ch in G_BRANCH_MODE_LETTERS:
+                continue
+            with self.subTest(letter=ch):
+                self.assertEqual(self.ref("git branch -%s" % ch), [L_REF % "p/s/g"])
+        for ch, want in (("d", [L_REF % "p/s/g"]), ("m", [L_REF % "p/s/g"]), ("l", [])):   # one name other than r, or a listing
+            self.assertEqual(self.ref("git branch -%s x" % ch), want, ch)
+
+    def test_a_removed_or_added_member_is_noticed(self):   # B1: one member of each frozenset removed, one added
+        for attr, member, extra, check in (("_BRANCH_LONG", "--no-abbrev", "--no-such-option", self.check_branch_members),
+                                           ("_BRANCH_FILTERS", "--no-contains", "--no-such-option", self.check_branch_members),
+                                           ("_BRANCH_LISTING", "--no-contains", "--all", self.check_branch_members),
+                                           ("_REBASE_VALUES", "--exec", "-f", self.check_rebase_members)):
+            original = getattr(bp, attr)
+            with self.subTest(attr=attr, change="removed"):
+                with mock.patch.object(bp, attr, original - {member}):
+                    with self.assertRaises(AssertionError):
+                        check()
+            with self.subTest(attr=attr, change="added"):
+                with mock.patch.object(bp, attr, original | {extra}):
+                    with self.assertRaises(AssertionError):
+                        check()
+        for attr, extra in (("_G_FIRST", "-"), ("_G_REST", "Z")):
+            original = getattr(bp, attr)
+            with self.subTest(attr=attr, change="removed"):
+                with mock.patch.object(bp, attr, original - {"z", "9"}):
+                    self.on("p/s/main")
+                    with self.assertRaises(AssertionError):
+                        self.check_name_chars()
+            with self.subTest(attr=attr, change="added"):
+                with mock.patch.object(bp, attr, original | {extra}):
+                    self.on("p/s/main")
+                    with self.assertRaises(AssertionError):
+                        self.check_name_chars()
+
+
+class Fix1DestinationNamesTest(RefListCase):
+    def test_d9_exhaustive_with_the_recorded_spelling(self):   # B2: 64 cells x the recorded branch spelled in 6 ways
+        r = "p/s/g"
+        dsts = [r, "refs/heads/" + r, r.upper(), r + "x", "x" + r, "heads/" + r, "refs/" + r, r + "/x", "refs/heads/" + r + "/x",
+                "refs/heads//" + r, "refs/tags/" + r, "p/s/ᾮ0", "p/s/ǵ", "", "HEAD", "@"]
+        recorded = ((r, "same"), ("p/s/G", "case"), ("P/S/G", "case, whole"), ("p/s/g\udcff", "surrogate alias of a non-UTF-8 byte"),
+                    ("p/s/ǵ", "combining mark"), ("p/s/ǵ", "normalisation: precomposed, checked out is `p/s/g`"))
+        covered = set()
+        for rec, why in recorded:
+            for dst, force, spell in itertools.product(dsts, ("", "+"), ("src:dst", "dst")):
+                word = force + (("HEAD:%s" % dst) if spell == "src:dst" else dst)
+                if rec == r:
+                    want = [] if dst in (r, "refs/heads/" + r, "HEAD", "@") else [L_REF % r]
+                else:   # the checked-out branch is not the recorded one: the worktree is away from it, whatever the destination
+                    want = [L_REF % safe_text(rec)]
+                with self.subTest(rec=why, word=word):
+                    self.assertEqual(self.ref("git push origin '%s'" % word, rec=rec), want, word)
+                covered.add((rec, dst, force, spell))
+        self.assertEqual(len(covered), 6 * 64)
 
 
 if __name__ == "__main__":

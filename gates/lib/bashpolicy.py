@@ -923,7 +923,8 @@ def commit_refusals(text: str, p: Policy, run_gates: Callable, stop: bool = Fals
 # revision 2; decisions Q3-Q11, Q-HK5-1 (a) line for text a list cannot parse). Words are compared as ``str`` exactly (CD10:
 # no fold, no Unicode database). Every loop runs once over the words of the command (C4-1).
 BASE_WORDS = ("commit", "merge", "pull", "rebase", "cherry-pick", "revert", "am", "reset")
-UPDATE_WORDS = ("branch", "checkout", "switch", "update-ref", "fetch", "pull", "worktree", "rebase", "symbolic-ref")
+UPDATE_WORDS = ("branch", "checkout", "switch", "update-ref", "fetch", "pull", "worktree", "rebase", "symbolic-ref",
+                "filter-branch", "fast-import")
 REF_WORDS = GIT_WRITES + ("branch", "checkout", "switch", "fetch", "symbolic-ref")   # the words of the bound agent's ref list
 LIST_SUBS = frozenset(PUSH_WORDS + BASE_WORDS + UPDATE_WORDS + REF_WORDS)
 _COMPOUND_WRITE = "FAIL hook.bash.compound: a git write runs as its own command (%s); " + _WAY   # the one shared line
@@ -935,6 +936,7 @@ _ZERO = "0"
 BASE_PUSH = "FAIL hook.bash.base.push: %s is protected; open a pull request"   # the plan's line (the argument: the base)
 BASE_PUSH_WHY = "FAIL hook.bash.base.push: %s; " + _WAY   # a push refused for a stated reason (decision CD11)
 PUSH_SOURCE = "FAIL hook.bash.push-source: push another branch from a checkout of it"
+REMOTE_COLONS = "a remote word with more than one ':' (a URL with a port); push to a configured remote name"   # review A F4
 
 
 def _check_list_args(text: object, p: object) -> None:
@@ -945,6 +947,8 @@ def _check_list_args(text: object, p: object) -> None:
         raise TypeError("p must be Policy, not %s" % type(p).__name__)
     if p.base == "":
         raise TypeError("Policy.base must be a non-empty str")
+    if p.branch == "":   # row ET5 (review A F3): a branch is a name or None, never the empty name
+        raise TypeError("Policy.branch must be None or a non-empty str")
 
 
 def _compound(reason: str) -> str:
@@ -1036,6 +1040,30 @@ def _push_words(args: list) -> tuple:
     return positionals, modes, deletion, unknown
 
 
+def _read_once(p: Policy, key: str, read: Callable):
+    """Row WH5 (review B F4): one git read per key per command. ``p`` is built once per command and handed to every list, so the
+    answer (or the ``GateError``) of ``read`` is kept on the instance under ``key`` (the instance dict: not a field, so the frozen
+    ``Policy`` and its equality are unchanged) and the next list reads it from there."""
+    cache = p.__dict__.setdefault("_reads", {})
+    if key not in cache:
+        try:
+            cache[key] = (read(), None)
+        except GateError as e:
+            cache[key] = (None, e)
+    value, error = cache[key]
+    if error is not None:
+        raise error
+    return value
+
+
+def _config(p: Policy, key: str) -> Optional[str]:
+    return _read_once(p, key, lambda: gitinfo.config_value(p.root, key))
+
+
+def _remotes(p: Policy) -> list:
+    return _read_once(p, "remotes", lambda: gitinfo.remotes(p.root))
+
+
 def _refspec_less(p: Policy, reasons: list) -> tuple:
     """``(hit, merge)``: whether a push with no refspec reaches the base (ruling P:3341's four cases, decisions Q5 and GP2,
     GP3): HEAD detached (reason), the current branch is the base, ``branch.<b>.merge`` names it after ``_strip_ref``,
@@ -1049,14 +1077,13 @@ def _refspec_less(p: Policy, reasons: list) -> tuple:
         return True, None
     merge = None
     try:
-        merge = gitinfo.config_value(p.root, "branch.%s.merge" % p.branch)
+        merge = _config(p, "branch.%s.merge" % p.branch)
         if merge is not None and _strip_ref(merge) == p.base:
             return True, merge
-        if gitinfo.config_value(p.root, "push.default") == "matching":
+        if _config(p, "push.default") == "matching":
             return True, merge
-        for remote in gitinfo.remotes(p.root):
-            if (gitinfo.config_value(p.root, "remote.%s.push" % remote) is not None
-                    or gitinfo.config_value(p.root, "remote.%s.mirror" % remote) is not None):
+        for remote in _remotes(p):
+            if _config(p, "remote.%s.push" % remote) is not None or _config(p, "remote.%s.mirror" % remote) is not None:
                 return True, merge
     except GateError as e:
         reasons.append(safe_text(e))
@@ -1069,6 +1096,8 @@ def push_refusals(text: str, p: Policy, run_gates: Callable) -> list:
     gates of ``run_gates(root, updates)``. A text that is not one plain git command that names ``push`` gives the shared
     compound line (decision Q5 (a)); any other text gives ``[]``."""
     _check_list_args(text, p)
+    if isinstance(run_gates, _CALLABLE_WRAPPERS):   # row ET3, A2 (R6a-2): the same text on 3.9 and 3.13
+        raise TypeError("run_gates must be callable")
     if not callable(run_gates):   # row ET3
         raise TypeError("run_gates must be callable")
     call, lines = _reach(text, p, PUSH_WORDS)
@@ -1088,6 +1117,9 @@ def push_refusals(text: str, p: Policy, run_gates: Callable) -> list:
     refspecs = positionals[1:]
     for n, word in enumerate(positionals):
         x = word[1:] if word[:1] == "+" else word
+        if n == 0 and x[:1] != "^" and "*" not in x and x.count(":") > 1:   # review A F4: the remote slot, its own reason
+            reasons.append(REMOTE_COLONS)
+            continue
         if x[:1] == "^" or "*" in x or x.count(":") > 1:
             hit = True
             continue
@@ -1183,18 +1215,70 @@ def _names_base(word: str, base: str) -> bool:
     return word == base or word == "refs/heads/" + base
 
 
-def _update_hit(sub: str, args: list, base: str) -> bool:
-    """Whether the git subcommand ``sub`` with ``args`` updates the local base ref (plan :3786; decisions Q11 (b), GP4,
-    GP5): ``branch`` with a write option and the base named; ``checkout -B`` / ``switch -C`` naming it; ``update-ref`` and
-    ``symbolic-ref`` naming it; ``rebase`` with a positional word naming it; ``fetch`` and ``pull`` with a refspec whose
-    destination is the base or holds ``*``; ``worktree add -b/-B`` naming it."""
+_REF_CHARS = _ASCII_ALNUM | frozenset("._/-")
+
+
+def _plain_branch(word: str) -> bool:
+    """A word that can only be a branch name: ASCII letters, digits and ``._/-``, not starting with ``-``, ``.`` or ``/``, no ``..``."""
+    return word != "" and word[:1] not in "-./" and ".." not in word and all(ch in _REF_CHARS for ch in word)
+
+
+def _long_option(word: str, full: str) -> bool:
+    """Whether ``word`` is ``--<name>`` or ``--<name>=<value>`` with ``<name>`` a non-empty prefix of ``full`` (git accepts an
+    unambiguous abbreviation of a long option; every one of them counts, failing closed)."""
+    name = word[2:].partition("=")[0]
+    return word[:2] == "--" and name != "" and full[2:].startswith(name)
+
+
+def _rebase_updates_refs(p: Policy) -> bool:
+    """Whether ``rebase.updateRefs`` may be true: unset is false; ``false``, ``no``, ``off`` and ``0`` (any case) are false; every
+    other value, the empty value and a valueless key (``config_value`` reads both as ``""``) and a read error count as true."""
+    try:
+        value = _config(p, "rebase.updateRefs")
+    except GateError:
+        return True
+    return value is not None and _fold(value) not in ("false", "no", "off", "0")
+
+
+def _update_hit(sub: str, args: list, p: Policy) -> bool:
+    """Whether the git subcommand ``sub`` with ``args`` moves the local base ref (spec §4 "refuses an update of the base branch
+    from any branch"; plan :3786; decisions Q11 (b), GP4, GP5, F-20261210-j67d): ``branch`` with a write option and the base
+    named; ``checkout -B`` / ``switch -C`` naming it; ``update-ref`` and ``symbolic-ref`` naming it, ``update-ref`` of ``HEAD`` (or
+    ``@``, without ``--no-deref``) while the base is checked out, and ``update-ref --stdin`` (its input is not in the text);
+    ``filter-branch`` unless it names ``--`` and every ref after it is a plain branch name other than the base (``HEAD`` only when
+    the base is not checked out); ``fast-import`` (its input is not in the text); ``rebase`` (and ``pull``) with a positional word naming it,
+    with ``--update-refs`` or while ``rebase.updateRefs`` may be true; ``branch -m`` of one name while the base is checked out; ``fetch`` and ``pull`` with a refspec whose destination is
+    the base or holds ``*``; ``worktree add -b/-B`` naming it."""
+    base = p.base
+    on_base = p.branch == base
     words = [w for w in args if w[:1] != "-"]
     if sub == "branch":
-        return is_git_write("branch", args) and any(_names_base(w, base) for w in words)
-    if sub in ("update-ref", "symbolic-ref"):
+        if not is_git_write("branch", args):
+            return False
+        # a rename with one name renames the CURRENT branch: the base itself when it is checked out
+        renames = any(_long_option(w, "--move") or (w[:2] != "--" and w[:1] == "-" and ("m" in w or "M" in w)) for w in args)
+        return any(_names_base(w, base) for w in words) or (on_base and renames and len(words) == 1)
+    if sub == "update-ref":
+        if any(_names_base(w, base) or _long_option(w, "--stdin") for w in args):
+            return True
+        return on_base and "--no-deref" not in args and any(w in ("HEAD", "@") for w in args)
+    if sub == "symbolic-ref":
         return any(_names_base(w, base) for w in args)
+    if sub == "fast-import":
+        return True
+    if sub == "filter-branch":
+        if "--" not in args:
+            return True
+        refs = args[args.index("--") + 1:]
+        if not refs:   # no ref named: git rewrites HEAD
+            return on_base
+        return any((on_base if ref in ("HEAD", "@") else not _plain_branch(ref) or _names_base(ref, base) or ref == "heads/" + base)
+                   for ref in refs)
     if sub == "rebase":
-        return any(_names_base(w, base) for w in words)
+        return (any(_names_base(w, base) for w in words) or any(_long_option(w, "--update-refs") for w in args)
+                or _rebase_updates_refs(p))
+    if sub == "pull" and (any(_long_option(w, "--update-refs") for w in args) or _rebase_updates_refs(p)):
+        return True   # a pull that rebases updates the refs `rebase.updateRefs` names (the config may be true: fail closed)
     if sub in ("fetch", "pull"):
         for w in words:
             dst = (w[1:] if w[:1] == "+" else w).partition(":")[2]
@@ -1206,8 +1290,11 @@ def _update_hit(sub: str, args: list, base: str) -> bool:
         forced = False
         for w in args:
             if w[:2] == "--":
-                name = w[2:].partition("=")[0]
-                forced = forced or (sub == "switch" and name[:7] == "force-c" and "force-create".startswith(name))
+                name, eq, value = w[2:].partition("=")
+                create = sub == "switch" and name[:6] == "force-" and "force-create".startswith(name)   # `--force-` abbreviates it
+                forced = forced or create
+                if create and eq and _names_base(value, base):   # `--force-create=main`
+                    return True
             elif w[:1] == "-" and letter in w:
                 forced = True
                 if _names_base(w[w.index(letter) + 1:], base):
@@ -1228,7 +1315,7 @@ def base_update_refusals(text: str, p: Policy) -> list:
     compound line (decision Q5 (a)); a config that does not load refuses a hit (decision Q8 (a))."""
     _check_list_args(text, p)
     call, lines = _reach(text, p, UPDATE_WORDS)
-    if call is None or call.sub not in UPDATE_WORDS or not _update_hit(call.sub, call.args, p.base):
+    if call is None or not _update_hit(call.sub, call.args, p):   # every subcommand `_update_hit` accepts is in UPDATE_WORDS
         return lines
     if p.cfg_error is not None:
         return _config_line(p, call.sub)
@@ -1258,7 +1345,11 @@ def _ref_state(p: Policy) -> Optional[tuple]:
         return None
     if type(got) is not tuple or len(got) != 3:
         return None
-    record = got[2]
+    tops, fails, record = got   # row ET10: tops an exact frozenset of str, fails an exact list of str
+    if type(tops) is not frozenset or any(type(top) is not str for top in tops):
+        return None
+    if type(fails) is not list or any(type(fail) is not str for fail in fails):
+        return None
     if type(record) is not tuple or len(record) != 4 or type(record[0]) is not str or type(record[3]) is not str:
         return None
     return record[0], record[3]
@@ -1284,7 +1375,7 @@ def _plain_words(args: list, values=frozenset()) -> list:
 def _fetch_destination(args: list) -> bool:
     """Row RF22: a refspec of a fetch (a word after the remote) with a non-empty destination, which writes a local ref."""
     for word in _plain_words(args)[1:]:
-        if (word[1:] if word[:1] == "+" else word).partition(":")[2] != "":
+        if word.partition(":")[2] != "":   # a leading `+` (force) does not change the destination
             return True
     return False
 
@@ -1294,7 +1385,7 @@ def _branch_refused(args: list, r: str) -> bool:
     forces a branch other than ``r``, or holds an option outside the grammar. A listing (``--list``, a filter, no name) passes;
     a name without a write option or ``-l`` creates a branch."""
     names: list = []
-    mode = None   # "delete", "move", "force" (the first of these wins in that order)
+    mode = None   # "move" (delete, move, copy: the same check of every name) or "force" (the first name only); "move" wins
     listing = after = False
     skip = False
     for word in args:
@@ -1306,10 +1397,8 @@ def _branch_refused(args: list, r: str) -> bool:
             after = True
         elif word[:2] == "--":
             name, eq, _value = word.partition("=")
-            if name in ("--delete",):
-                mode = "delete"
-            elif name in ("--move", "--copy"):
-                mode = mode if mode == "delete" else "move"
+            if name in ("--delete", "--move", "--copy"):
+                mode = "move"
             elif name in ("--force", "--track", "--no-track"):
                 mode = mode or "force"
             elif name in _BRANCH_LONG or name in _BRANCH_FILTERS:
@@ -1319,10 +1408,8 @@ def _branch_refused(args: list, r: str) -> bool:
                 return True
         else:
             for ch in word[1:]:
-                if ch in "dD":
-                    mode = "delete"
-                elif ch in "mMcC":
-                    mode = mode if mode == "delete" else "move"
+                if ch in "dDmMcC":
+                    mode = "move"
                 elif ch in "ft":
                     mode = mode or "force"
                 elif ch == "l":
@@ -1353,16 +1440,15 @@ def _less_destination_ok(p: Policy, r: str) -> bool:
     ``upstream`` or ``current``; ``branch.<r>.merge`` (when ``push.default`` reads it) names ``r``; no remote has a ``push`` or
     ``mirror`` key. A git read error refuses."""
     try:
-        default = gitinfo.config_value(p.root, "push.default")
+        default = _config(p, "push.default")
         if default not in (None, "simple", "upstream", "current"):
             return False
         if default != "current":
-            merge = gitinfo.config_value(p.root, "branch.%s.merge" % r)
+            merge = _config(p, "branch.%s.merge" % r)
             if merge is not None and merge not in (r, "refs/heads/" + r):
                 return False
-        for remote in gitinfo.remotes(p.root):
-            if (gitinfo.config_value(p.root, "remote.%s.push" % remote) is not None
-                    or gitinfo.config_value(p.root, "remote.%s.mirror" % remote) is not None):
+        for remote in _remotes(p):
+            if _config(p, "remote.%s.push" % remote) is not None or _config(p, "remote.%s.mirror" % remote) is not None:
                 return False
     except GateError:
         return False
@@ -1398,7 +1484,7 @@ def _group_branch_ok(role: str, r: str, args: list) -> bool:
     parts = r.split("/")
     if role != "stream_controller" or len(parts) != 3 or parts[2] != "main":
         return False
-    if len(args) not in (4, 5) or args[0] != "add" or args[1] != "-b" or args[3][:1] == "-" or (len(args) == 5 and args[4][:1] == "-"):
+    if len(args) not in (4, 5) or args[1] != "-b" or args[3][:1] == "-" or (len(args) == 5 and args[4][:1] == "-"):   # args[0] is "add"
         return False
     prefix = "%s/%s/" % (parts[0], parts[1])
     g = args[2][len(prefix):]

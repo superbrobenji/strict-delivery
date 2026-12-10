@@ -689,9 +689,10 @@ class ProgramTest(HookCase):
         self.assertIn("worktrees cannot be listed", r.stderr)
         self.passes(self.B("git merge main", env=env, cwd=self.R))   # cwd's own top level stays allowed
 
-    def test_old_git_subagent_form_unaffected_bash(self):   # V5 (the subagent form, R1-11 option (a), F-20261125-dq8c)
+    def test_old_git_subagent_gets_the_ref_line_and_keeps_the_target_check_bash(self):   # V5 (R1-11 option (a), F-20261125-dq8c), RF6
         # `worktrees._subagent` reads the dispatch record only and never lists worktrees, so a git that cannot run
-        # `worktree list` (exit 129, as test_old_git_fails_closed_bash builds it) leaves the subagent's checks as they were.
+        # `worktree list` (exit 129, as test_old_git_fails_closed_bash builds it) leaves the subagent's TARGET check as it was;
+        # the ref list (task 3b.3 part 1b) reads `worktree list` and refuses a bound agent's write with the ref line (exit 2).
         W = self.worktree("W", "-b", "wb")
         fake = os.path.join(self.tmp, "fakegit-sub")
         os.mkdir(fake)
@@ -3544,6 +3545,10 @@ class RefHookTest(HookCase):
         fields["agent_type"] = role
         return fields
 
+    def lines(self, r):
+        """The whole stderr of a hook call as a list of lines (B7: the tests compare it with the row's lines, not by containment)."""
+        return r.stderr.splitlines()
+
     def run_in(self, command, cwd, agent):
         return self.B(command, cwd=cwd, agent=agent, timeout=HOOK_BOUND)
 
@@ -3558,7 +3563,7 @@ class RefHookTest(HookCase):
         for command in ("git commit -m m", "git merge x", "git reset --hard", "git push origin HEAD:p/s/g", "git push origin p/s/g",
                         "git switch p/s/g", "git checkout -- a.txt", "git branch", "git fetch origin", "git status"):
             with self.subTest(command):
-                self.assertNotIn("hook.bash.ref", self.run_in(command, self.W, agent).stderr)
+                self.assertEqual(self.lines(self.run_in(command, self.W, agent)), [])
 
     def test_rf3_switched_away_refused_and_commit_after_switch_refused(self):   # RF3 (plan Step 1, F-B3p-20)
         git(self.R, "branch", "other")
@@ -3573,18 +3578,19 @@ class RefHookTest(HookCase):
 
     def test_rf4_rf7_empty_and_missing_record(self):   # RF4, RF7
         r = self.run_in("git commit -m m", self.W, self.ragent(self.W, ""))
-        self.assertIn(REF_NONE, r.stderr)
+        self.assertEqual(self.lines(r), [REF_NONE.rstrip("\n")])
         r = self.run_in("git commit -m m", self.W, self.ragent(self.W, None))   # no record: the target step refuses first
         self.refused(r, "target", absent=("ref",))
         r = self.run_in("git fetch origin a:b", self.W, self.ragent(self.W, None))
-        self.assertIn(REF_NONE, r.stderr)
+        self.assertEqual(self.lines(r), [REF_NONE.rstrip("\n")])
 
     def test_rf5_detached_bound_worktree(self):   # RF5
         git(self.W, "checkout", "-q", "--detach")
         agent = self.ragent(self.W, "p/s/g")
-        for command in ("git commit -m m", "git push origin HEAD", "git push origin HEAD:p/s/g"):
+        detached = "FAIL hook.bash.base.push: HEAD is detached; name the destination; " + WAY   # a push of HEAD names no branch
+        for command, want in (("git commit -m m", []), ("git push origin HEAD", [detached]), ("git push origin HEAD:p/s/g", [])):
             with self.subTest(command):
-                self.assertIn(ref_line("p/s/g"), self.run_in(command, self.W, agent).stderr)
+                self.assertEqual(self.lines(self.run_in(command, self.W, agent)), want + [ref_line("p/s/g").rstrip("\n")])
 
     def test_rf9_to_rf22_refused_forms(self):   # RF9-RF10, RF13, RF17, RF21-RF23 through the hook
         agent = self.ragent(self.W, "p/s/g")
@@ -3594,25 +3600,26 @@ class RefHookTest(HookCase):
             with self.subTest(command):
                 r = self.run_in(command, self.W, agent)
                 self.refused(r, "ref")
-                self.assertIn(ref_line("p/s/g"), r.stderr)
+                upd = ["FAIL hook.bash.base.update: main is protected; do not move it locally, merge a pull request"] if command == "git rebase main other" else []
+                self.assertEqual(self.lines(r), upd + [ref_line("p/s/g").rstrip("\n")])
 
     def test_rf19_refspec_less_push(self):   # RF19
         agent = self.ragent(self.W, "p/s/g")
         git(self.W, "config", "branch.p/s/g.merge", "refs/heads/p/s2/g")
-        self.assertIn(ref_line("p/s/g"), self.run_in("git push", self.W, agent).stderr)
+        self.assertEqual(self.lines(self.run_in("git push", self.W, agent)), [ref_line("p/s/g").rstrip("\n")])
         git(self.W, "config", "branch.p/s/g.merge", "refs/heads/p/s/g")
-        self.assertNotIn("hook.bash.ref", self.run_in("git push", self.W, agent).stderr)
+        self.assertEqual(self.lines(self.run_in("git push", self.W, agent)), [])
 
     def test_rf24_rf26_group_branch(self):   # RF24-RF26, RF29
         sw = self.worktree("SW", "-b", "p/s/main")
         agent = self.ragent(sw, "p/s/main", "stream_controller")
         for command in ("git worktree add -b p/s/g2 ../g2", "git worktree add -b p/s/g2 ../g2 main"):
             with self.subTest(command):
-                self.assertNotIn("hook.bash.ref", self.run_in(command, sw, agent).stderr)
+                self.assertEqual(self.lines(self.run_in(command, sw, agent)), [])
         for command in ("git worktree add -b p/s2/g ../g", "git worktree add -B p/s/g2 ../g2", "git worktree add -b p/s/main ../g"):
             with self.subTest(command):
-                self.assertIn(ref_line("p/s/main"), self.run_in(command, sw, agent).stderr)
-        self.assertIn(ref_line("p/s/main"), self.run_in("git worktree add -b p/s/g3 ../g3", sw, self.ragent(sw, "p/s/main")).stderr)
+                self.assertEqual(self.lines(self.run_in(command, sw, agent)), [ref_line("p/s/main").rstrip("\n")])
+        self.assertEqual(self.lines(self.run_in("git worktree add -b p/s/g3 ../g3", sw, self.ragent(sw, "p/s/main"))), [ref_line("p/s/main").rstrip("\n")])
 
     def test_rf32_target_forms(self):   # RF32: `-C`, `cd` and the plain form give the same verdicts; `top` is the target
         agent = self.ragent(self.W, "p/s/g")
@@ -3634,14 +3641,14 @@ class RefHookTest(HookCase):
         git(self.R, "config", "alias.pu", "push origin HEAD:other")
         git(self.R, "config", "alias.mine", "push origin HEAD:p/s/g")
         agent = self.ragent(self.W, "p/s/g")
-        for command in ("git sw other", "git pu"):
+        more = "FAIL hook.bash.base.push: an alias expands to more than push; name the push explicitly; " + WAY   # Q9 (a)
+        for command, want in (("git sw other", []), ("git pu", [more])):
             with self.subTest(command):
                 r = self.run_in(command, self.W, agent)
                 self.refused(r, "ref")
-                self.assertIn(ref_line("p/s/g"), r.stderr)
-        for command in ("git sw p/s/g", "git mine"):
-            with self.subTest(command):
-                self.assertNotIn("hook.bash.ref", self.run_in(command, self.W, agent).stderr)
+                self.assertEqual(self.lines(r), want + [ref_line("p/s/g").rstrip("\n")])
+        self.assertEqual(self.lines(self.run_in("git sw p/s/g", self.W, agent)), [])
+        self.assertEqual(self.lines(self.run_in("git mine", self.W, agent)), [more])   # the alias line stands; the ref list adds none
 
     def test_wh1_list_order(self):   # WH1: base-push line first, the ref line after it
         agent = self.ragent(self.W, "p/s/g")
@@ -3651,11 +3658,13 @@ class RefHookTest(HookCase):
 
     def test_np1_not_plain_ref_words(self):   # NP1 / D6: refused by 3b.2's rule before the lists, no ref line
         agent = self.ragent(self.W, "p/s/g")
-        for command in ("git switch x && git commit -m m", "git tag v1; ls", "echo git update-ref refs/heads/x HEAD",
-                        "git fetch origin a:b | cat"):
+        commit = "FAIL hook.bash.compound: git commit runs as its own command (operator &&); " + WAY + "\n"   # the text holds `commit`
+        for command, want in (("git switch x && git commit -m m", commit), ("git tag v1; ls", WLINE % "operator ;"),
+                              ("echo git update-ref refs/heads/x HEAD", WLINE % NOT_GIT), ("git fetch origin a:b | cat", WLINE % "operator |")):
             with self.subTest(command):
                 r = self.run_in(command, self.W, agent)
                 self.refused(r, "compound", absent=("ref",))
+                self.assertEqual((r.returncode, r.stderr), (2, want))   # Q-HK5-1 (a): the compound line, once, nothing else
 
     def test_hardening_symlink_outside_and_names(self):   # HR1, HR7, HR6, PC1: the verdict follows the real path; unusual names
         agent = self.ragent(self.W, "p/s/g")
@@ -3669,6 +3678,87 @@ class RefHookTest(HookCase):
         self.assertNotIn("hook.bash.ref", self.run_in("git push origin 'HEAD:p/s/\U0001fae0x'", odd, agent2).stderr)
         r = self.run_in("git tag v1", odd, agent2)
         self.refused(r, "ref")
+
+
+# ---- Task 3b.3 fix round 1: rows without a hook test (review A F2), the base movers (A1), the remote slot (A4), PG3.
+class Fix1HookTest(ActorCase):
+    def setUp(self):
+        super().setUp()
+        self.M = os.path.join(self.work, "M")   # a worktree with the base checked out; R is on feat, W on wb
+        git(self.R, "worktree", "add", "-q", self.M, "main")
+        self.mrec = self.agent(self.M)
+
+    def out(self, command, cwd=None, agent=None, env=None):
+        r = self.B(command, cwd=cwd, agent=agent, env=env, timeout=HOOK_BOUND)
+        return r.returncode, r.stdout, r.stderr
+
+    def test_pl14_push_target_branch_decides(self):   # PL14: `git -C W push` with W on main, cwd on feat; and the reverse
+        self.assertEqual(self.out("git -C %s push origin HEAD" % self.M, cwd=self.R, agent=self.mrec), (2, "", H_BASE))
+        self.assertEqual(self.out("git -C %s push origin HEAD" % self.W, cwd=self.M, agent=self.agent(self.W)), (0, "", ""))
+
+    def test_bc12_fast_forward_target_forms(self):   # BC12: the target forms keep the exception; -c is a global-option refusal
+        for command, cwd in (("git -C %s pull --ff-only" % self.M, self.R), ("cd %s && git pull --ff-only" % self.M, self.R),
+                             ("git --no-pager pull --ff-only", self.M)):
+            with self.subTest(command):
+                self.assertEqual(self.out(command, cwd=cwd, agent=self.mrec), (0, "", ""))
+        r = self.B("git -c a=b pull --ff-only", cwd=self.M, agent=self.mrec, timeout=HOOK_BOUND)
+        self.refused(r, "global-option.-c")
+        self.assertEqual(self.out("git -C %s pull" % self.M, cwd=self.R, agent=self.mrec), (2, "", H_OUT))
+
+    def test_bc18_bc20_commit_target_branch_decides(self):   # BC18: cwd on the base, W on feat, and the reverse; BC20: a subdirectory
+        self.assertEqual(self.out("git -C %s commit -m m" % self.W, cwd=self.M, agent=self.agent(self.W)), (0, "", ""))
+        self.assertEqual(self.out("git -C %s commit -m m" % self.M, cwd=self.R, agent=self.mrec), (2, "", H_OUT))
+        os.mkdir(os.path.join(self.M, "sub"))
+        os.mkdir(os.path.join(self.W, "sub"))
+        self.assertEqual(self.out("git -C %s commit -m m" % os.path.join(self.M, "sub"), cwd=self.R, agent=self.mrec), (2, "", H_OUT))
+        self.assertEqual(self.out("git -C %s commit -m m" % os.path.join(self.W, "sub"), cwd=self.R, agent=self.agent(self.W)), (0, "", ""))
+
+    def test_pg3_push_hooks_foreign_and_stale(self):   # PG3: a foreign pre-push, an edited shim, a changed mode, a moved framework path
+        self.assertEqual(githooks.install(self.R, FW), [])
+        hook = os.path.join(self.R, ".git", "hooks", "pre-push")
+        with open(hook, "rb") as fh:
+            good = fh.read()
+        self.assertIn(FW.encode("utf-8"), good)
+        mode = os.stat(hook).st_mode & 0o7777
+        self.dirty()   # the tracked change shows only when the hook runs the gates itself
+        dirty = (2, "", H_DIRTY)
+        self.assertEqual(self.out("git push origin feat"), (0, "", ""))   # healthy: git's own pre-push runs them
+        for label, content, new_mode in (("foreign", b"#!/bin/sh\nexit 0\n", mode), ("edited", good + b"# edit\n", mode),
+                                         ("mode", good, 0o644), ("moved", good.replace(FW.encode("utf-8"), FW.encode("utf-8") + b"-moved"), mode)):
+            with self.subTest(label):
+                with open(hook, "wb") as fh:
+                    fh.write(content)
+                os.chmod(hook, new_mode)
+                self.assertEqual(self.out("git push origin feat"), dirty)
+                with open(hook, "wb") as fh:
+                    fh.write(good)
+                os.chmod(hook, mode)
+                self.assertEqual(self.out("git push origin feat"), (0, "", ""))
+
+    def test_a1_base_movers_through_the_hook(self):   # U1: one anchor per subcommand, the session at R (feat) and at M (main)
+        for command, cwd in (("git update-ref HEAD HEAD", self.M), ("git update-ref -d HEAD", self.M),
+                             ("git update-ref --stdin", self.R), ("git update-ref --stdin", self.M),
+                             ("git filter-branch -f -- --all", self.R), ("git filter-branch -f -- main", self.R),
+                             ("git filter-branch -f -- HEAD", self.M), ("git rebase --update-refs other", self.R),
+                             ("git fast-import", self.R), ("git switch --force- main", self.R), ("git branch -m x", self.M)):
+            with self.subTest(command=command, cwd=cwd):
+                self.assertEqual(self.out(command, cwd=cwd), (2, "", H_UPD))
+        for command, cwd in (("git update-ref --no-deref HEAD HEAD", self.M), ("git update-ref HEAD HEAD", self.R),
+                             ("git filter-branch -f -- feat", self.R), ("git filter-branch -f -- HEAD", self.R),
+                             ("git rebase other", self.R), ("git branch -m x", self.R)):
+            with self.subTest(command=command, cwd=cwd):
+                self.assertEqual(self.out(command, cwd=cwd), (0, "", ""))
+        git(self.R, "config", "rebase.updateRefs", "true")   # the config makes a plain rebase (and a pull) a possible mover
+        self.assertEqual(self.out("git rebase other"), (2, "", H_UPD))
+        git(self.R, "config", "rebase.updateRefs", "false")
+        self.assertEqual(self.out("git rebase other"), (0, "", ""))
+
+    def test_a4_remote_with_a_port(self):   # F4: the remote word's own reason, not the line naming the base
+        want = ("FAIL hook.bash.base.push: a remote word with more than one ':' (a URL with a port); push to a configured remote name; "
+                + WAY + "\n")
+        for remote in ("ssh://git@h:2222/o/r.git", "https://h:8443/o/r.git", "git://[::1]:9418/o/r.git"):
+            self.assertEqual(self.out("git push '%s' feat" % remote), (2, "", want), remote)
+        self.assertEqual(self.out("git push 'ssh://git@h:2222/o/r.git' HEAD:main"), (2, "", H_BASE))
 
 
 if __name__ == "__main__":
