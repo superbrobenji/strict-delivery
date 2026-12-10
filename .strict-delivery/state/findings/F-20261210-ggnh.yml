@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261210-ggnh
-status: open
+status: closed
 source: 5c.4-F review 2 (records/5c.4-F-review-2.md, G1)
 severity: LOW
 class: "H5 pair cells filtered as unbuildable that are buildable (the dimension of F-20261210-8qdv): root-below x (missing, file, fifo) x (exact, folded-root; folded-linked for file and fifo) and equal-root x (missing, file, fifo) x (exact, folded-root, folded-linked), first order, 18 cells, filtered by pair_unbuildable reasons 'takes the root along' and 'breaks the repository drift is called in' that are not impossibilities (each builds by calling drift with the moved root's path); equal-root x gitgone stays unbuildable"
@@ -16,11 +16,16 @@ owner:
   task: 5c.4-F
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 507dfbeb3982101fd13dccd9e635d6520a8ea470
 history:
   - status: open
     sha: 008165894d07a0fbc2795bc15a7c9382dbb100a6
     by: stream-records
+  - status: closed
+    sha: 507dfbeb3982101fd13dccd9e635d6520a8ea470
+    by: stream-records
 review_round: 2
 caused_by_change: true
 dimension: H5 pair cells filtered as unbuildable that are buildable
+resolved_by: 2026-10-31-strict-delivery-framework

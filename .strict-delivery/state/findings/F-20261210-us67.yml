@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261210-us67
-status: open
+status: closed
 source: records-b2 final review (records/records-b2-final-review.md, F1)
 severity: LOW
 class: "H5 pair cells whose second order does not change the listing order (git sorts git worktree list by path, so when one entry's path is a prefix of the other's both admin-name orders list the parent first): nested (probed), below-linked (probed), above-linked, rb-b-below-r; the test docstring at tests/test_drift_lib.py:1819 claims a listing-order dimension the generator (admin-name order, :740) does not vary; missing member: two sibling base entries with a non-usable first (locked-file, locked-fifo) and a usable second (F-20261210-psxc)"
@@ -19,11 +19,16 @@ owner:
   task: 5c.4-F
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 507dfbeb3982101fd13dccd9e635d6520a8ea470
 history:
   - status: open
     sha: 008165894d07a0fbc2795bc15a7c9382dbb100a6
     by: stream-records
+  - status: closed
+    sha: 507dfbeb3982101fd13dccd9e635d6520a8ea470
+    by: stream-records
 review_round: 3
 caused_by_change: true
 dimension: "H5 pair cells: listing order"
+resolved_by: 2026-10-31-strict-delivery-framework
