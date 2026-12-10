@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261210-dg7g
+status: open
+source: R4.1 task review 1 F2
+severity: LOW
+class: "GUARD literal membership of .strict-delivery/mutants/R4.1.py: R41-GD-1, R41-GD-3"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: R4.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: aca366dc30791c98db2abe8c6172801f73ec12ea
+    by: implementer-R4.1-r1
+review_round: 1
+caused_by_change: true
+dimension: GUARD literal membership
