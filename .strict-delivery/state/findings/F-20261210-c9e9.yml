@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261210-c9e9
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk16-3b3-rv2.md F2
+severity: MEDIUM
+class: "a configured fetch refspec whose destination is under refs/heads (remote.<r>.fetch +refs/heads/*:refs/heads/*, remote add --mirror=fetch) lets these move refs/heads/<base> and pass all four lists: git pull, git pull <r>, git pull <r> <b>, git pull --rebase, git fetch <r> <b>, git fetch, git fetch <r>, git fetch --all, git remote update [<r>] (the last four from a branch that is not the base)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: acec65f3e677f45b5bed4d01065b2f3aa4089b0d
+    by: controller-hk16
+review_round: 2
+caused_by_change: false
+dimension: base movers through a configured fetch refspec
