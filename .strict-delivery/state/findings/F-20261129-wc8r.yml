@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261129-wc8r
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk10-3b2-review-6b.md U-3
+severity: LOW
+class: "non-shell programs that run a string as a shell command (open set): at, batch, tmux new-session, tmux send-keys, screen -X stuff; a stated limit or a class decision under 3b.3's Stated limits paragraph"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 086faa2da91b8227f4af9932e6885f27770e0044
+    by: controller
+review_round: 6
+caused_by_change: false
+dimension: programs running a command string

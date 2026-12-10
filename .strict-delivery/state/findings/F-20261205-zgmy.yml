@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261205-zgmy
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk12-3b2-fix8-review.md Finding 3
+severity: LOW
+class: "nodes counted covered because an id's old text spans them while its mutation changes another statement (cov3.py at 1bc094b): conditions bashpolicy.py:383, :490, :571, :595, :598, :620, :621, :657, :734, :765, :800, :853, pre_bash.py:148; messages bashpolicy.py:461, :466, :608, :747, :821, :845, pre_bash.py:94; likely real gaps :853, pre_bash.py:148, messages :747, :821"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 1bc094b9720132f4a93f896689eeb92c4914fc85
+    by: controller
+review_round: 8
+caused_by_change: true
+dimension: condition lines covered only by an id's old-text span
