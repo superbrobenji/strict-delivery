@@ -856,9 +856,11 @@ class TargetRealpathTest(Repo):
 class GitWritesMembersTest(Repo):
     """M36, GW1, GW2: every one of the thirteen members is a write by name, through ``is_git_write`` and the target check."""
 
-    def test_the_thirteen_members(self):  # GW1
-        self.assertEqual(sorted(bp.GIT_WRITES), sorted(THIRTEEN))
-        self.assertEqual(len(bp.GIT_WRITES), 13)
+    def test_the_thirteen_members(self):  # GW1; F-20261129-idtw (3b.2-F part 2a) adds six names: P2aRefWritesTest pins them
+        self.assertEqual(sorted(bp.GIT_WRITES[:13]), sorted(THIRTEEN))
+        self.assertEqual(sorted(bp.GIT_WRITES[13:]),
+                         ["fast-import", "filter-branch", "gc", "pack-refs", "replace", "symbolic-ref"])
+        self.assertEqual(len(bp.GIT_WRITES), 19)
 
     def test_each_member_is_a_write(self):  # GW1, GW2
         for sub in THIRTEEN:
@@ -4557,7 +4559,7 @@ class R7CallableTest(unittest.TestCase):
     member and parameter, run on both interpreters through the runner."""
 
     def test_A2_probe_has_every_member(self):
-        self.assertEqual(len(R7_WRAPPERS) + len(R7_OTHERS), 24)
+        self.assertEqual(len(R7_WRAPPERS) + len(R7_OTHERS), 26)   # 24 of part 1 and the two members of part 2a
 
 
 def _r7_callable_test(param, label, obj, want):
@@ -4951,7 +4953,7 @@ class R7FdRedirectTest(unittest.TestCase):
         self.check("echo 'git p\"\"ush' | bash 12 > f", [R6_OPERATOR])
 
     def test_U2_a_word_with_a_literal_part_is_an_operand(self):   # not "only expands": the value is not empty (today's verdict)
-        for word in ("$x.sh", "$HOME/x.sh", "x$y", "$'x.sh'", '$"x.sh"', "${x}.sh", "$x$y", "`echo`x", "'${x'", "$'git fetc\"\"h'"):
+        for word in ("$x.sh", "$HOME/x.sh", "x$y", "$'x.sh'", '$"x.sh"', "${x}.sh", "`echo`x", "'${x'", "$'git fetc\"\"h'"):   # `$x$y` is two expansions: P2aExpansionOnlyTest
             self.check("echo 'git p\"\"ush' | bash %s" % word, [])
         self.check("csh --command $'git fetc\"\"h' | echo 'git p\"\"ush'", [])
 
@@ -5044,6 +5046,317 @@ def _r6_prefix_test(prefix):
 
 for _name, _prefix in R6_PREFIXES:   # S1: one test per prefix of the class (three feeding texts, two shell words)
     setattr(R6StdinShellTest, "test_S1_" + _name, _r6_prefix_test(_prefix))
+
+
+# ---- Task 3b.2-F part 2a (hooks stream controller 15): fix round 1 of the part 1 review and the registered code findings.
+# Expected values are written by hand from the controller decisions of the dispatch, never read back from the code under test.
+import abc  # noqa: E402
+import shlex  # noqa: E402
+
+P2A_SEED = 20261211
+P2A_SHELLS = R6_SHELLS + R6_SHELL_VARIABLES + ("/bin/bash",)   # 13 shells (F-20261210-p6q5's class)
+P2A_FEED = "echo 'git p\"\"ush'"
+
+
+# A2 (F-20261210-hfpq b): the two members of the row the part 1 test lacked, both parameters (cached_property is no callable on
+# 3.9 and 3.13; abstractstaticmethod is a staticmethod subclass). Registered in the part 1 member tuples.
+R7_WRAPPERS = R7_WRAPPERS + (("cached_property", functools.cached_property(_r7_f0)),
+                             ("abstractstaticmethod", abc.abstractstaticmethod(_r7_f0)))
+for _param, _callable in (("state_access", "Policy.state_access must be callable"), ("run_gates", "run_gates must be callable")):
+    for _label in ("cached_property", "abstractstaticmethod"):
+        _obj = dict(R7_WRAPPERS)[_label]
+        setattr(R7CallableTest, "test_A2_%s_%s" % (_param, _label), _r7_callable_test(_param, _label, _obj, _callable))
+
+
+def _p2a_refuser(kind):
+    """The texts that the parent (8c9e41c) refused only through D9 (ANSI-C quoting in a nested text) or D2 (depth)."""
+    if kind == "d9 bash -c":
+        return "bash -c $'echo a\\tb'"
+    if kind == "d9 eval":
+        return "eval $'echo a\\tb'"
+    if kind == "d9 sh -c":
+        return "sh -c $'a\\x41'"
+    inner = "echo x"   # D2: five bash -c deep
+    for _ in range(5):
+        inner = "bash -c " + shlex.quote(inner)
+    return inner
+
+
+class P2aSplitCommitTest(unittest.TestCase):
+    """F-20261210-p6q5 (row P1): ``write_text_refusals`` keeps the RULE-A line of a text refused by D9 or D2 when a stdin
+    shell is fed a split ``git commit``: the ``commit`` that only the stdin-feed view adds hides nothing."""
+
+    def test_P1_generated_class(self):   # exhaustive: 4 refusers x 13 shells x 3 prefixes x 3 splits x 2 feeds x 2 orders = 1872
+        cases = [(refuser, shell, prefix, split, feed, order)
+                 for refuser in ("d9 bash -c", "d9 eval", "d9 sh -c", "d2 five deep") for shell in P2A_SHELLS
+                 for prefix in ("", "nice", "env") for split in R7_SPLITS for feed in ("echo", "printf") for order in ("before", "after")]
+        self.assertEqual(len(cases), 1872)
+        random.Random(P2A_SEED).shuffle(cases)
+        bad = []
+        for refuser, shell, prefix, split, feed, order in cases:
+            quote = '"' if split == "''" else "'"
+            content = "gi%st commit" % split
+            command = " ".join(word for word in (prefix, shell) if word)
+            piped = "%s %s%s%s | %s" % (feed, quote, content, quote, command)
+            text = "%s ; %s" % (piped, _p2a_refuser(refuser)) if order == "before" else "%s ; %s" % (_p2a_refuser(refuser), piped)
+            want = [RA_LINE % shellscan.scan(text).reason]
+            got = bp.write_text_refusals(text, {}, "session")
+            if got != want:
+                bad.append("seed=%d text=%r want=%r got=%r" % (P2A_SEED, text, want, got))
+        gen_fail(self, "P1", P2A_SEED, bad, len(cases))
+
+    def test_P1_reproducer(self):
+        text = "echo 'gi\"\"t commit' | bash ; bash -c $'echo a\\tb'"
+        self.assertEqual(bp.write_text_refusals(text, {}, "session"), [RA_LINE % "operator |"])
+        self.assertEqual(bp.effective_words(text, {}), {"commit"})   # the effective words still read the feed (N7)
+
+    def test_P1_own_commit_word_keeps_its_early_return(self):   # a `commit` the text's own words name hides the RULE-A line
+        self.assertEqual(bp.write_text_refusals("bash -c $'echo a\\tb' ; git commit -m m | cat", {}, "session"), [])
+        self.assertEqual(bp.write_text_refusals("echo 'git commit' | bash ; bash -c $'echo a\\tb'", {}, "session"), [])
+
+
+P2A_PATHS = ("/dev/stdin", "/dev/fd/0", "/proc/self/fd/0", "//dev/stdin", "/dev//stdin", "/dev/./stdin", "/dev/../dev/stdin",
+             "/proc/self/fd//0", "/proc/thread-self/fd/0", "/proc/$$/fd/0", "/dev/fd/00", "/proc/self/fd/00",
+             "-e /dev/stdin", "-- /dev/stdin", "-x -- /dev/stdin", "/dev/stdin x", "/dev/fd/0 2>&1", "/dev/stdin 2>&1")
+P2A_PREFIXES = ("", "nice", "env", "timeout 5", "sudo", "exec", "command", "nohup", "stdbuf -oL", "time", "setsid")
+
+
+class P2aStdinPathTest(unittest.TestCase):
+    """F-20261129-kdtx (row K1, the stdin-path half): after a stdin shell, an operand word that starts with ``/dev/`` or
+    ``/proc/`` after its runs of ``/`` are collapsed is no script operand, so the fed text is judged. A relative path or a
+    symlink that reaches ``/dev/stdin`` is a stated limit (no listing of files, plan :3792)."""
+
+    def check(self, text, want):
+        for key in ("session", "a1"):
+            with self.subTest(text=text, key=key):
+                self.assertEqual(bp.write_text_refusals(text, {}, key), want)
+
+    def test_K1_generated_class(self):   # exhaustive: 18 operand shapes x 12 shells x 11 prefixes = 2376, in a seeded order
+        names = R6_SHELLS + R6_SHELL_VARIABLES
+        cases = [(operand, shell, prefix) for operand in P2A_PATHS for shell in names for prefix in P2A_PREFIXES]
+        self.assertEqual(len(cases), 2376)
+        random.Random(P2A_SEED).shuffle(cases)
+        bad, seen = [], set()
+        for operand, shell, prefix in cases:
+            seen.add(operand)
+            text = "%s | %s" % (P2A_FEED, " ".join(word for word in (prefix, shell, operand) if word))
+            got = bp.write_text_refusals(text, {}, "session")
+            if got != [R6_OPERATOR]:
+                bad.append("seed=%d text=%r want=%r got=%r" % (P2A_SEED, text, [R6_OPERATOR], got))
+        gen_fail(self, "K1", P2A_SEED, bad, len(cases))
+        self.assertEqual(seen, set(P2A_PATHS))
+
+    def test_K1_negatives_keep_their_verdict(self):
+        for operand in ("x.sh", "./dev/x", "/devx", "dev/stdin", "/de/v/stdin", "/procx/self", "./proc/self/fd/0", "x.sh /dev/stdin",
+                        "-c 'wc -l' /dev/stdin", "-c 'wc -l'"):
+            for shell in ("bash", "sh", "$SHELL"):
+                self.check("%s | %s %s" % (P2A_FEED, shell, operand), [])
+
+    def test_K1_the_limit_a_relative_path_to_stdin_is_not_listed(self):   # stated limit: the shell may read /dev/stdin by a link
+        self.check("%s | bash ./stdin-link" % P2A_FEED, [])
+
+    def test_K1_no_git_token_is_not_refused(self):
+        self.check("echo hi | bash /dev/stdin", [])
+
+    def test_K1_V1_digits_in_the_path(self):   # never an int(): 4300 and 4301 digits are the same word class
+        for n in (4300, 4301):
+            for form in ("/proc/%s/fd/0", "/proc/self/fd/%s", "/dev/fd/%s"):
+                self.check("%s | bash %s" % (P2A_FEED, form % ("9" * n)), [R6_OPERATOR])
+            self.check("%s | bash x%s" % (P2A_FEED, "9" * n), [])
+
+    def test_K1_V1_code_point_in_the_path(self):   # U+A7C0: Cn on 3.9 (Unicode 13), Lu on 3.13 (Unicode 15.1): same verdict
+        cp = "Ꟁ"
+        self.check("%s | bash /dev/%s" % (P2A_FEED, cp), [R6_OPERATOR])
+        self.check("%s | bash /proc/%s/fd/0" % (P2A_FEED, cp), [R6_OPERATOR])
+        self.check("%s | bash /dev%s/stdin" % (P2A_FEED, cp), [])
+        self.check("%s | bash %s/dev/stdin" % (P2A_FEED, cp), [])
+
+
+P2A_EXPANSIONS = ("$x", "${y}", "$1", '"$@"', "$*", "$?", "`echo`", '"$z"', "$_", "${x:-y}", "$!", "$-", "$#")
+
+
+def p2a_expansion_word(rng, count):
+    """``count`` expansion forms joined with no literal character; a form is unquoted, or the whole word / a form is quoted."""
+    parts = [rng.choice(P2A_EXPANSIONS) for _ in range(count)]
+    if rng.random() < 0.25:
+        return '"%s"' % "".join(part.strip('"') for part in parts)
+    return "".join(parts) if rng.random() < 0.6 else '""'.join(parts)
+
+
+class P2aExpansionOnlyTest(unittest.TestCase):
+    """F-20261210-2vwu (row E1): a word made only of two or more run-time expansions after a stdin shell is no provable
+    script operand (fail closed); a word with a literal part stays an operand."""
+
+    def check(self, text, want):
+        for key in ("session", "a1"):
+            with self.subTest(text=text, key=key):
+                self.assertEqual(bp.write_text_refusals(text, {}, key), want)
+
+    def test_E1_generated(self):
+        rng = random.Random(P2A_SEED)
+        names = R6_SHELLS + R6_SHELL_VARIABLES
+        bad, counts, shells, prefixes, forms = [], set(), set(), set(), set()
+        for _ in range(2400):
+            count, name, prefix = rng.choice((2, 3, 4)), rng.choice(names), rng.choice(P2A_PREFIXES)
+            word = p2a_expansion_word(rng, count)
+            counts.add(count)
+            shells.add(name)
+            prefixes.add(prefix)
+            forms.update(form for form in P2A_EXPANSIONS if form.strip('"') in word)
+            text = "%s | %s" % (P2A_FEED, " ".join(w for w in (prefix, name, word) if w))
+            got = bp.write_text_refusals(text, {}, "session")
+            if got != [R6_OPERATOR]:
+                bad.append("seed=%d text=%r want=%r got=%r" % (P2A_SEED, text, [R6_OPERATOR], got))
+        gen_fail(self, "E1", P2A_SEED, bad, 2400)
+        self.assertEqual((counts, shells, prefixes, forms), ({2, 3, 4}, set(names), set(P2A_PREFIXES), set(P2A_EXPANSIONS)))
+
+    def test_E1_the_review_members(self):   # the members the part 1 review listed
+        for word in ("$x$y", "${x}${y}", "${x}$y", "$x${y}", "$1$2", "$@$*", "$_$_", '"$x$y"', '"$x"$y', '$x"$y"', '"$x""$y"', '$x""$y',
+                     "${x}${y}${z}", "$x$(echo)", "$x$", "$$x", "$x$y$z$w", "`echo``echo`", "$x`echo`"):
+            self.check("%s | bash %s" % (P2A_FEED, word), [R6_OPERATOR])
+
+    def test_E1_negatives_keep_their_verdict(self):   # a literal part is an operand (7a's G6 reason)
+        for word in ("$x.sh", "${x}/run.sh", "x$y", "$x$y.sh", "$HOME/x.sh", "${x}.sh", "$x-y", "`echo`x", "$x$y/z", "x"):
+            self.check("%s | bash %s" % (P2A_FEED, word), [])
+        self.check("%s | bash x.sh $x$y" % P2A_FEED, [])   # a real operand first keeps `[]`
+
+    def test_E1_V1_code_point_in_an_expansion_name(self):   # U+A7C0: not an ASCII name character on either interpreter
+        cp = "Ꟁ"
+        self.check("%s | bash $x%s$y" % (P2A_FEED, cp), [])
+        self.check("%s | bash $%s$y" % (P2A_FEED, cp), [])
+        self.check("%s | bash $x$y%s" % (P2A_FEED, cp), [])
+        self.check("%s | bash ${%s}${y}" % (P2A_FEED, cp), [R6_OPERATOR])
+
+    def test_E1_V1_digits(self):   # never an int(): `$1`... with 4300 and 4301 digits
+        for n in (4300, 4301):
+            self.check("%s | bash $%s$%s" % (P2A_FEED, "9" * n, "9" * n), [R6_OPERATOR])
+            self.check("%s | bash $%s.sh" % (P2A_FEED, "9" * n), [])
+
+
+P2A_ALWAYS = (("symbolic-ref", "HEAD refs/heads/x"), ("replace", "HEAD~1 HEAD"), ("filter-branch", "-f --env-filter true"),
+              ("pack-refs", "--all"), ("gc", "--prune=now"), ("fast-import", "--quiet"))
+P2A_ACTIONS = (("notes", "add -m x HEAD"), ("notes", "append -m x"), ("notes", "copy a b"), ("notes", "edit HEAD"),
+               ("notes", "merge x"), ("notes", "remove HEAD"), ("notes", "prune"), ("notes", "--ref=x add -m y"),
+               ("reflog", "delete HEAD"), ("reflog", "expire --all"), ("remote", "rename a b"), ("remote", "remove a"),
+               ("remote", "rm a"), ("remote", "add -f x y"), ("remote", "prune a"), ("remote", "set-head a -a"), ("remote", "update"),
+               ("bisect", "start HEAD HEAD~2"), ("bisect", "good"), ("bisect", "bad"), ("bisect", "new"), ("bisect", "old"),
+               ("bisect", "skip"), ("bisect", "reset"), ("bisect", "run make"), ("bisect", "replay f"), ("maintenance", "run"))
+P2A_READS = ("log", "status", "notes list", "notes show HEAD", "notes get-ref", "reflog show", "reflog", "reflog exists refs/heads/x",
+             "remote -v", "remote", "remote show origin", "remote get-url origin", "bisect log", "bisect view", "prune -n", "prune",
+             "maintenance start", "show-ref", "symbolic-ref-x HEAD", "notes-add -m x", "add notes", "rm remote")
+P2A_FORMS = (("bash -c", "the program is not git"), ("sh -c", "the program is not git"), ("eval", "the program is not git"),
+             ("pipe into bash", "operator |"))
+
+
+def p2a_form(form, quoted, prefix):
+    """``quoted`` (a quoted git command) run by ``form``, after ``prefix``."""
+    if form == "pipe into bash":
+        return "echo %s | %s" % (quoted, " ".join(word for word in (prefix, "bash") if word))
+    return " ".join(word for word in (prefix, form, quoted) if word)
+
+
+class P2aRefWritesTest(unittest.TestCase):
+    """F-20261129-idtw (row W1): the git subcommands that write a ref or the reflog (probe: scratch probe7.py against real git,
+    the refs, packed-refs, HEAD and logs of a temporary repository before and after) are writes by name (GIT_WRITES) or by
+    action (WRITE_ACTIONS); RULE-A refuses them in text that is not one plain command; the read forms keep ``[]``."""
+
+    def test_W1_members_of_GIT_WRITES(self):
+        self.assertEqual(tuple(sorted(bp.GIT_WRITES)), tuple(sorted(THIRTEEN + tuple(sub for sub, _a in P2A_ALWAYS))))
+        for sub, args in P2A_ALWAYS:
+            with self.subTest(sub=sub):
+                self.assertTrue(bp.is_git_write(sub, []))
+                self.assertTrue(bp.is_git_write(sub, args.split()))
+
+    def test_W1_actions_are_writes_and_reads_are_not(self):
+        for sub, args in P2A_ACTIONS:
+            with self.subTest(sub=sub, args=args):
+                self.assertTrue(bp.is_git_write(sub, args.split()))
+                self.assertNotIn(sub, bp.GIT_WRITES)
+        for sub in ("notes", "reflog", "remote", "bisect", "maintenance"):
+            self.assertFalse(bp.is_git_write(sub, []), sub)
+        for read in P2A_READS:
+            sub, _sp, args = read.partition(" ")
+            with self.subTest(read=read):
+                self.assertFalse(bp.is_git_write(sub, args.split()))
+
+    def test_W1_generated_forms(self):   # subcommand x non-plain form x prefix, exhaustive, seeded order
+        names = ["%s %s" % (sub, args) for sub, args in P2A_ALWAYS + P2A_ACTIONS]
+        cases = [(sub, form, prefix) for sub in names for form in P2A_FORMS for prefix in ("", "nice", "env", "timeout 5")]
+        self.assertEqual(len(cases), 33 * 4 * 4)
+        random.Random(P2A_SEED).shuffle(cases)
+        bad = []
+        for sub, (form, reason), prefix in cases:
+            text = p2a_form(form, "'git %s'" % sub, prefix)
+            got = bp.write_text_refusals(text, {}, "session")
+            if got != [RA_LINE % reason]:
+                bad.append("seed=%d text=%r want=%r got=%r" % (P2A_SEED, text, [RA_LINE % reason], got))
+        gen_fail(self, "W1", P2A_SEED, bad, len(cases))
+
+    def test_W1_read_forms_keep_their_verdict(self):
+        for read in P2A_READS:
+            for form, _reason in P2A_FORMS[:3]:   # not the pipe into bash: any `git` token fed to a stdin shell is refused (D11, accepted cost)
+                text = p2a_form(form, "'git " + read + "'", "")
+                with self.subTest(text=text):
+                    self.assertEqual(bp.write_text_refusals(text, {}, "session"), [], text)
+
+    def test_W1_plain_forms_are_not_refused_by_rule_a(self):   # a plain command is the hook's target check, not RULE-A's
+        for sub, args in P2A_ALWAYS + P2A_ACTIONS:
+            self.assertEqual(bp.write_text_refusals("git %s %s" % (sub, args), {}, "session"), [], sub)
+
+
+R9_NO_VERIFY = "FAIL hook.bash.bypass.no-verify: --no-verify and its abbreviations are refused; " + BANG
+P2A_NESTINGS = ("bash -c", "sh -c", "eval", "pipe", "here-string")
+
+
+def p2a_nested(kind, inner, split):
+    quote = '"' if split == "''" else "'"   # a `''` split would end a single-quoted operand
+    word = quote + inner + quote
+    return {"bash -c": "bash -c " + word, "sh -c": "sh -c " + word, "eval": "eval " + word, "pipe": "echo %s | bash" % word,
+            "here-string": "bash <<< " + word}[kind]
+
+
+class P2aNestedNoVerifyTest(unittest.TestCase):
+    """F-20261129-dgha (row D1): ``text_refusals`` gives the no-verify line, the same text as the plain spelling, for a split
+    spelling inside a nested shell operand; ``-n`` is no text check (the commit refusal reads it): its split forms keep the
+    verdict of the unsplit nested ``-n``."""
+
+    def test_D1_the_plain_spelling_is_the_reference(self):
+        self.assertEqual(bp.text_refusals("git commit --no-verify"), [R9_NO_VERIFY])
+        self.assertEqual(bp.text_refusals("bash -c 'git commit --no-verify'"), [R9_NO_VERIFY])
+
+    def test_D1_reproducer(self):
+        self.assertEqual(bp.text_refusals("bash -c 'git commit --no\"\"-verify'"), [R9_NO_VERIFY])
+
+    def test_D1_generated(self):   # every position of `--no-verify` x 3 splits x 5 nestings x 3 prefixes = 450, exhaustive
+        word = "--no-verify"
+        cases = [(at, split, kind, prefix) for at in range(1, len(word)) for split in R7_SPLITS for kind in P2A_NESTINGS
+                 for prefix in ("", "nice", "env")]
+        self.assertEqual(len(cases), 450)
+        random.Random(P2A_SEED).shuffle(cases)
+        bad = []
+        for at, split, kind, prefix in cases:
+            inner = "git commit " + word[:at] + split + word[at:]
+            text = p2a_nested(kind, inner, split)
+            if prefix:
+                text = text.replace("bash", prefix + " bash", 1) if kind in ("pipe", "here-string") else prefix + " " + text
+            got = bp.text_refusals(text)
+            if got != [R9_NO_VERIFY]:
+                bad.append("seed=%d text=%r want=%r got=%r" % (P2A_SEED, text, [R9_NO_VERIFY], got))
+        gen_fail(self, "D1", P2A_SEED, bad, len(cases))
+
+    def test_D1_n_flag_splits_keep_the_unsplit_verdict(self):   # `-n` is read by commit_refusals, not by a text check
+        for split in R7_SPLITS:
+            for kind in P2A_NESTINGS:
+                text = p2a_nested(kind, "git commit -" + split + "n", split)
+                self.assertEqual(bp.text_refusals(text), bp.text_refusals(p2a_nested(kind, "git commit -n", split)), text)
+
+    def test_D1_negatives_and_the_other_checks_keep_their_verdict(self):
+        self.assertEqual(bp.text_refusals("bash -c 'git commit --no\"\"-x'"), [])
+        self.assertEqual(bp.text_refusals("bash -c 'git log --n\"\"o'"), [])
+        self.assertEqual(bp.text_refusals("echo 'core.hooks\"\"Path' | bash"), [])   # only the no-verify check reads the nested words
+        self.assertEqual(bp.text_refusals("bash -c 'git commit --no\"\"-verify; echo $x'"), [R9_NO_VERIFY])
+        self.assertEqual(bp.text_refusals("bash -c 'git commit --no-verify' --config-env=x"),
+                         [R9_NO_VERIFY, "FAIL hook.bash.bypass.git-config-env: GIT_CONFIG_* and --config-env are refused; " + BANG])
 
 
 # ---- fix round 9 (review 9 of the stream-end planted-bug run 48387126408): F-20261209-6adt, F-20261209-hpf8 ----

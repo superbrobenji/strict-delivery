@@ -3671,5 +3671,182 @@ class RefHookTest(HookCase):
         self.refused(r, "ref")
 
 
+# ---- Task 3b.2-F part 2a (hooks stream controller 15): hook anchors and the N1 class, through the production entry. Expected
+# lines are written by hand from the controller decisions of the dispatch.
+from gates.lib import config as _p2a_config  # noqa: E402
+from gates.lib.hookio import HookContext as _P2aContext  # noqa: E402
+from gates.hooks import pre_bash as _p2a_pre_bash  # noqa: E402
+from unittest import mock  # noqa: E402
+
+P2A_FEED = "echo 'git p\"\"ush'"
+P2A_NO_VERIFY_ID = "bypass.no-verify"
+
+
+class P2aAnchorsTest(ActorCase):
+    """One hook anchor per row of the part: P1, K1, E1, W1, D1, each for the three actors."""
+
+    def passes_all(self, command):
+        for actor in self.actors():
+            with self.subTest(command=command, actor=actor[0]):
+                self.passes(self.run_actor(command, actor), command)
+
+    def test_P1_split_commit_feed_keeps_the_rule_a_line(self):
+        self.exact("echo 'gi\"\"t commit' | bash ; bash -c $'echo a\\tb'", lambda actor: R6_LINE)
+
+    def test_K1_dev_stdin(self):
+        self.exact("%s | bash /dev/stdin" % P2A_FEED, lambda actor: R6_LINE)
+
+    def test_K1_proc_self_fd_after_a_prefix(self):
+        self.exact("%s | nice sh -x /proc/self/fd/0" % P2A_FEED, lambda actor: R6_LINE)
+
+    def test_K1_collapsed_slashes_with_an_argument(self):
+        self.exact("%s | bash //dev//fd/0 x" % P2A_FEED, lambda actor: R6_LINE)
+
+    def test_K1_negatives(self):   # a script operand, a relative path, a name that only starts like /dev
+        self.passes_all("%s | bash x.sh" % P2A_FEED)
+        self.passes_all("%s | bash ./dev/x" % P2A_FEED)
+        self.passes_all("%s | bash /devx" % P2A_FEED)
+
+    def test_E1_expansions_only(self):
+        self.exact("%s | bash $x$y" % P2A_FEED, lambda actor: R6_LINE)
+        self.exact("%s | nice bash ${x}${y}" % P2A_FEED, lambda actor: R6_LINE)
+        self.exact("%s | bash $1$2" % P2A_FEED, lambda actor: R6_LINE)
+
+    def test_E1_negatives(self):
+        self.passes_all("%s | bash $x.sh" % P2A_FEED)
+        self.passes_all("%s | bash ${x}/run.sh" % P2A_FEED)
+
+    def test_D1_split_no_verify_in_a_nested_operand(self):   # the no-verify line and the lines the hook gave before
+        for command in ("bash -c 'git commit --no\"\"-verify'", "sh -c 'git commit --n\\o-verify'", "eval 'git commit --no-ver\"\"ify'",
+                        "echo 'git commit --no\"\"-verify' | bash"):
+            for actor in self.actors():
+                with self.subTest(command=command, actor=actor[0]):
+                    r = self.run_actor(command, actor)
+                    self.refused(r, P2A_NO_VERIFY_ID)
+
+    def test_W1_reads_keep_exit_0(self):
+        for command in ("git notes list", "git reflog show", "git remote -v", "git log", "bash -c 'git notes list'",
+                        "bash -c 'git remote -v'", "bash -c 'git reflog show'", "eval 'git remote show origin'"):
+            self.passes_all(command)
+
+    def test_W1_a_plain_action_form_gets_the_target_check(self):   # a write by name or action is a write: the cwd-target line
+        for command in ("git notes add -m x", "git remote rename a b", "git symbolic-ref --short HEAD", "git gc"):
+            for actor in self.actors():
+                with self.subTest(command=command, actor=actor[0]):
+                    r = self.run_actor(command, actor)
+                    self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", actor[3]) if actor[3] else (0, "", ""))
+
+
+def _p2a_w1_anchor(sub, args):
+    def test(self):
+        self.exact("bash -c 'git %s %s'" % (sub, args), lambda actor: WLINE % NOT_GIT)
+    return test
+
+
+for _sub, _args in gl.P2A_ALWAYS + (gl.P2A_ACTIONS[0], gl.P2A_ACTIONS[8], gl.P2A_ACTIONS[10], gl.P2A_ACTIONS[17], gl.P2A_ACTIONS[-1]):
+    setattr(P2aAnchorsTest, "test_W1_anchor_%s_%s" % (_sub.replace("-", "_"), _args.split()[0].replace("-", "_")),
+            _p2a_w1_anchor(_sub, _args))
+
+
+class P2aNulTest(HookCase):
+    """Rows N1 and H (F-20261210-uqx2): a NUL in the path of a ``-C`` or ``cd`` word never reaches an os call and never raises.
+    Through the hook process, a NUL in the command is a text the scanner calls not plain (reason ``nul character``), and the
+    payload ``cwd`` may hold none (hookio): so the class is reached in process, through ``pre_bash.handle`` with a context built by
+    hand, and ``pre_bash._named_top`` itself."""
+
+    ROLES = ("-C relative", "-C absolute", "cd absolute", "both")   # a `cd` word is absolute (shellscan), so cwd is no part of its path
+    POSITIONS = ("start", "middle", "end", "parent component")
+
+    def ctx(self, command, cwd):
+        return _P2aContext(event="PreToolUse", tool_name="Bash", tool_input={"command": command, "description": "d"},
+                           session_id="sess-1", agent_id=None, transcript_path=None, cwd=cwd, root=self.R,
+                           cfg=_p2a_config.load(self.R), cfg_error=None, framework_dir=FW, env=self.env, raw={})
+
+    def layout(self):
+        d = os.path.join(self.tmp, "n1")
+        out = os.path.join(self.tmp, "n1out")
+        os.mkdir(d)
+        os.mkdir(out)
+        paths = {"absent": os.path.join(d, "absent"), "regular": os.path.join(d, "regular"), "directory": os.path.join(d, "directory"),
+                 "symlink inside": os.path.join(d, "link_in"), "symlink outside": os.path.join(d, "link_out"),
+                 "fifo": os.path.join(d, "fifo"), "non-UTF-8 name": os.path.join(d, os.fsdecode(b"n\xffm"))}
+        write(paths["regular"], "x")
+        os.mkdir(paths["directory"])
+        os.symlink(paths["directory"], paths["symlink inside"])
+        os.symlink(out, paths["symlink outside"])
+        os.mkfifo(paths["fifo"])
+        try:
+            os.mkdir(paths["non-UTF-8 name"])
+        except OSError:   # macOS refuses a name that is not UTF-8: the path string alone is the member there
+            pass
+        return paths
+
+    def test_N1_generated(self):   # role x NUL position (in cwd) x file state, exhaustive: 4 x 4 x 7 = 112, in a seeded order
+        paths = self.layout()
+        cases = [(role, position, state) for role in self.ROLES for position in self.POSITIONS for state in gl.R7_STATES]
+        random.Random(gl.P2A_SEED).shuffle(cases)
+        bad = []
+        for role, position, state in cases:
+            entity = paths[state]
+            at = {"start": 1, "middle": len(entity) // 2, "end": len(entity), "parent component": entity.rindex("/") + 1}[position]
+            cwd = entity[:at] + "\0" + entity[at:]
+            command, named = {"-C relative": ("git -C sub status", "sub"), "-C absolute": ("git -C %s status" % self.R, None),
+                              "cd absolute": ("cd %s && git status" % self.R, None),
+                              "both": ("cd %s && git -C sub status" % self.R, "sub")}[role]
+            want = [] if named is None else ["FAIL hook.bash.target: %s has no git top level; %s" % (gl._r7_shown(os.path.join(cwd, named)), WAY)]
+            try:
+                got = _p2a_pre_bash.handle(self.ctx(command, cwd)).deny
+            except Exception as exc:   # no exception, whatever the input
+                got = "RAISED %s %s" % (type(exc).__name__, exc)
+            if got != want:
+                bad.append("seed=%d role=%s position=%s state=%s want=%r got=%r" % (gl.P2A_SEED, role, position, state, want, got))
+        gl.gen_fail(self, "N1", gl.P2A_SEED, bad, len(cases))
+
+    def test_N1_a_clean_word_keeps_its_verdict(self):   # the control: no NUL, the same commands pass
+        for command in ("git -C sub status", "cd sub && git status", "cd sub && git -C sub2 status"):
+            self.assertEqual(_p2a_pre_bash.handle(self.ctx(command, self.R)).deny, [], command)
+
+    def test_N1_named_top_with_a_nul_word_makes_no_os_call(self):
+        def fail(*args, **kwargs):
+            raise AssertionError("an os or git call was made")
+        ctx, nul_cwd = self.ctx("git status", self.R), self.ctx("git status", "/r\0y")   # built before the patch: config.load calls git
+        with mock.patch.object(os.path, "realpath", fail), mock.patch.object(gitinfo, "toplevel", fail):
+            for word in ("\0a", "a\0b", "a\0", "/\0a", "/a\0b", "/a\0", "\0"):
+                with self.subTest(word=word):
+                    self.assertIsNone(_p2a_pre_bash._named_top(ctx, word))
+            self.assertIsNone(_p2a_pre_bash._named_top(nul_cwd, "sub"))
+
+    def test_N1_named_top_with_a_nul_word_does_not_raise(self):   # unpatched: 3.13 raised ValueError, 3.9 returned None
+        ctx = self.ctx("git status", self.R)
+        for word in ("\0a", "a\0b", "a\0", self.R + "\0", self.R + "/\0x"):
+            self.assertIsNone(_p2a_pre_bash._named_top(ctx, word), repr(word))
+
+    def test_N1_named_top_without_a_nul_resolves(self):
+        ctx = self.ctx("git status", self.R)
+        self.assertEqual(_p2a_pre_bash._named_top(ctx, "."), os.path.realpath(self.R))
+        self.assertIsNone(_p2a_pre_bash._named_top(ctx, ""))
+        self.assertIsNone(_p2a_pre_bash._named_top(ctx, None))
+
+    def test_N1_through_the_hook_process_a_nul_word_is_not_plain(self):   # the scanner refuses it first: no exception, no os call
+        for role, command in (("-C", "git -C a\0b status"), ("cd", "cd a\0b && git status"), ("both", "cd a\0b && git -C c\0d status")):
+            with self.subTest(role=role):
+                r = self.B(command)
+                self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "", ""), role)
+        r = self.B("git -C a\0b commit")
+        self.refused(r, "compound")
+        self.assertNotIn("Traceback", r.stderr)
+
+    def test_N1_a_non_ascii_word_in_a_C_option(self):   # V1: U+A7C0 (Cn on 3.9, Lu on 3.13) in a -C word: the same verdict
+        r = self.B("git -C 'dirꟀ' status")
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "", ""))
+
+    def test_N1_source_has_no_exception_group_and_no_int_conversion(self):   # V1: BaseExceptionGroup is absent on 3.9
+        import re as _re
+        with open(os.path.join(gl.SRC, "gates/hooks/pre_bash.py"), encoding="utf-8") as fh:
+            source = fh.read()
+        self.assertNotIn("ExceptionGroup", source)
+        self.assertIsNone(_re.search(r"\bint\(", source))
+
+
 if __name__ == "__main__":
     unittest.main()

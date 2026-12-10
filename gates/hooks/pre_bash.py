@@ -71,12 +71,18 @@ def _run_gates(ctx: HookContext):
 
 def _named_top(ctx: HookContext, named: Optional[str]) -> Optional[str]:
     """The git top level of the directory ``named`` (joined to ``cwd``), or ``None`` when it does not resolve."""
-    if not named:
+    if not named or _nul_in(ctx, named):   # row N1 (R6a-3, F-20261210-uqx2): a NUL reaches no os call (3.13 raises ValueError)
         return None
     try:
         return gitinfo.toplevel(os.path.realpath(os.path.join(ctx.cwd, named)))
     except GateError:
         return None
+
+
+def _nul_in(ctx: HookContext, named: Optional[str]) -> bool:
+    """Whether the directory ``named`` (the ``-C`` or ``cd`` word), joined to ``cwd``, holds a NUL: no os call is made on it
+    (row N1, the class of R6a-3); ``_git_lines`` gives the refusal line of ``bashpolicy.target_root`` for it."""
+    return bool(named) and "\0" in os.path.join(ctx.cwd, named)
 
 
 def _views(command: str) -> tuple:
@@ -136,6 +142,8 @@ def _git_lines(ctx: HookContext, command: str) -> list:
         return env_lines + _inherited_lines(ctx) + c_line + [ln for ln in rule if ln != _C_OPTION]
     lines, root = _judged(ctx, command, scan, aliases, p0, call)
     lines += _list_lines(ctx, command, scan, aliases, call, root, lines)
+    if _nul_in(ctx, named):   # row N1 (R6a-3, F-20261210-uqx2): the line target_root gives a write, for every command
+        lines.append("FAIL hook.bash.target: %s has no git top level; %s" % (safe_text(os.path.join(ctx.cwd, named)), _WAY))   # `handle` prints it once
     if _c_option(scan, call, other_program, command, aliases) and _C_OPTION not in lines:
         lines.append(_C_OPTION)   # N1: on every git command, after the lines it gets otherwise
     return lines
