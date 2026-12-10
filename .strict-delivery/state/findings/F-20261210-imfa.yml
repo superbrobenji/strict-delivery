@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261210-imfa
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk16-3b3-rv2.md F3
+severity: LOW
+class: "case lists of fix round 1 not produced by a committed generator: A1_FORMS (54 forms, tests/test_bashpolicy.py), the RS remote-slot cells (no path dimension)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: acec65f3e677f45b5bed4d01065b2f3aa4089b0d
+    by: controller-hk16
+review_round: 2
+caused_by_change: true
+dimension: generated case lists
