@@ -31,6 +31,7 @@
 # tests.test_init_over_long); their KILL is the new module tests.test_init_planned_guards (row G: `.git` without hooks; row C: the `index` cells U-1 refuses). No other id changes.
 # tests.test_init_reviews also kills -56 and -57 (controller's step-1 par_mutants run at 0dd9a29: TestPairMatrix.test_pair_matrix on the 10 `index` cells that U-1 refuses and that equal a planned directory); -46 survives it.
 # Split of tests/test_init_key_pairs.py (stream-common :94, config 27): 56 of the 59 KILL rows that named tests.test_init_key_pairs name the split modules that hold their killing tests (the planned family in tests.test_init_key_pairs_planned, the non-ASCII family in _ascii, test_key_pair_matrix as the three shards _matrix_a/_b/_c); evidence: the proof file for 20 ids, the pr summary of CI run 48486205990 for 36; d3-fr1-49, -50 and -51 have none and keep tests.test_init_key_pairs until their run.
+# CUT (stream-common :84.1 and :100, owner 2026-12-10 "cut them"; script ch/c27-scripts/c27_trim.py, run 27 child C33): 101 ids before, 88 kept, 13 dropped: every id whose unit is a call, constant or argument statement that is not a condition, not a guard statement and not a message. Kept per target file: init.py 88 of 101. Conditions, guard statements and message ids keep their ids.
 M = {
     'd3-fr1-1': ('gates/tools/init.py', '            if key != store and inside(key, store):', '            if key != store and not inside(key, store):'),
     'd3-fr1-2': ('gates/tools/init.py', '        if f[key] == f["architecture"]:', '        if f[key] != f["architecture"]:'),
@@ -45,8 +46,6 @@ M = {
     'd3-fr1-11': ('gates/tools/init.py', '_INSIDE = "one lies inside the other"', '_INSIDE = "Xne lies inside the other"'),
     'd3-fr1-12': ('gates/tools/init.py', '        out.append("%s (%s) and %s (%s): %s%s; doctor refuses this layout (%s)"', '        out.append("%s (%s) and %s (%s): %s%s; Xoctor refuses this layout (%s)"'),
     'd3-fr1-13': ('gates/tools/init.py', '" (exact spelling)" if exact else " under the ASCII case map"', '" (exact spelling)" if exact else " under the ASCII case maX"'),
-    'd3-fr1-14': ('gates/tools/init.py', 'add("context", "reviews", _SAME, "doctor.registers")', 'add("context", "reviews", _SAME, "doctor.registerX")'),
-    'd3-fr1-15': ('gates/tools/init.py', 'add("architecture", key, _SAME, "doctor.indexes")', 'add("architecture", key, _SAME, "doctor.indexeX")'),
     'd3-fr1-16': ('gates/tools/init.py', '        conflicts.extend(_doctor_layout(cfg["paths"]))  # Q-CFG21-1 (a)', '        conflicts.extend([])  # Q-CFG21-1 (a)'),
     'd3-fr1-17': ('gates/tools/init.py', 'return any(c < " " or c > "~" for c in value)', 'return any(c <= " " or c > "~" for c in value)'),
     'd3-fr1-18': ('gates/tools/init.py', 'return any(c < " " or c > "~" for c in value)', 'return any(c < " " or c >= "~" for c in value)'),
@@ -58,7 +57,6 @@ M = {
     'd3-fr1-24': ('gates/tools/init.py', 'conflicts = non_ascii + config_c + dir_conflicts', 'conflicts = config_c + dir_conflicts'),
     'd3-fr1-25': ('gates/tools/init.py', 'return InitPlan(writes=[], conflicts=lines, settings=None', 'return InitPlan(writes=[], conflicts=[], settings=None'),
     'd3-fr1-26': ('gates/tools/init.py', 'holds a character outside ASCII space to \'~\'; init compares configured paths "', 'Xolds a character outside ASCII space to \'~\'; init compares configured paths "'),
-    'd3-fr1-27': ('gates/tools/init.py', '"under the ASCII case map only (Note H-1)" % (value, key))', '"under the ASCII case map only (Note H-1)" % (key, value))'),
     'd3-fr1-70': ('gates/tools/init.py', '    if len(bad) == 1 and bad[0][0] == "context":', '    if len(bad) >= 1 and bad[0][0] == "context":'),
     'd3-fr1-71': ('gates/tools/init.py', '    if len(bad) == 1 and bad[0][0] == "context":', '    if len(bad) <= 1 and bad[0][0] == "context":'),
     'd3-fr1-72': ('gates/tools/init.py', '    if len(bad) == 1 and bad[0][0] == "context":', '    if len(bad) == 1 or bad[0][0] == "context":'),
@@ -66,29 +64,20 @@ M = {
     'd3-fr1-74': ('gates/tools/init.py', '        elif not _outside_ascii(extra.context_path) and managed._inspect', '        elif _outside_ascii(extra.context_path) and managed._inspect'),
     'd3-fr1-75': ('gates/tools/init.py', '        elif not _outside_ascii(extra.context_path) and managed._inspect', '        elif not _outside_ascii(extra.context_path) or managed._inspect'),
     'd3-ia-1': ('gates/tools/init.py', '    if ns.json:  # IA12', '    if not ns.json:  # IA12'),
-    'd3-ia-5': ('gates/tools/init.py', 'run_check("doctor", doctor.check, ', 'run_check("Xoctor", doctor.check, '),
-    'd3-ia-6': ('gates/tools/init.py', '["--root", real])  # F-B4p-16', '["--rooX", real])  # F-B4p-16'),
-    'd3-ia-7': ('gates/tools/init.py', '["--root", real])  # F-B4p-16', '["--root", root])  # F-B4p-16'),
     'd3-ia-8': ('gates/tools/init.py', '        if not res.ok() and written:', '        if res.ok() and written:'),
     'd3-ia-9': ('gates/tools/init.py', '        if not res.ok() and written:', '        if False:'),
     'd3-ia-10': ('gates/tools/init.py', '        if not res.ok() and written:', '        if True:'),
     'd3-ia-11': ('gates/tools/init.py', 'DOCTOR_NOTE = "files were written; the failures below describe the tree as written\\n"', 'DOCTOR_NOTE = "Xiles were written; the failures below describe the tree as written\\n"'),
-    'd3-ia-13': ('gates/tools/init.py', '        _out(doctor.format_lines(res))', '        _out("")'),
     'd3-ia-14': ('gates/tools/init.py', '    return 0 if ok and res.ok() else 1', '    return 0 if ok or res.ok() else 1'),
     'd3-ia-15': ('gates/tools/init.py', '    return 0 if ok and res.ok() else 1', '    return 0 if res.ok() else 1'),
     'd3-ia-16': ('gates/tools/init.py', '    return 0 if ok and res.ok() else 1', '    return 0 if ok else 1'),
     'd3-ia-17': ('gates/tools/init.py', '    return 0 if ok and res.ok() else 1', '    return 1 if ok and res.ok() else 1'),
     'd3-ia-22': ('gates/tools/init.py', '    return 0 if ok and res.ok() else 1', '    return 0 if ok and res.ok() else 2'),
-    'd3-ia-18': ('gates/tools/init.py', '        for ln in res.lines:\n            _out(json.dumps(', '        for ln in res.lines[1:]:\n            _out(json.dumps('),
-    'd3-ia-19': ('gates/tools/init.py', '"status": ln.status', '"status": "PASS"'),
-    'd3-ia-20': ('gates/tools/init.py', '"reason": safe_text(ln.reason)})', '"reason": ""})'),
-    'd3-ia-21': ('gates/tools/init.py', 'safe_text(ln.reason)}) + "\\n")', 'safe_text(ln.reason)}))'),
     'd3-fr1-28': ('gates/tools/init.py', '            if f[key] == _fold(d) and key not in quiet:', '            if f[key] != _fold(d) and key not in quiet:'),
     'd3-fr1-29': ('gates/tools/init.py', '    for key, check in (("architecture", "doctor.indexes"), ("decisions", "doctor.indexes"),', '    for key, check in (("decisions", "doctor.indexes"),'),
     'd3-fr1-30': ('gates/tools/init.py', '("architecture", "doctor.indexes"), ("decisions", "doctor.indexes"),', '("architecture", "doctor.indexes"),'),
     'd3-fr1-31': ('gates/tools/init.py', '                       ("findings", "doctor.indexes"), ("index", "doctor.registers")):', '                       ("index", "doctor.registers")):'),
     'd3-fr1-32': ('gates/tools/init.py', '                       ("findings", "doctor.indexes"), ("index", "doctor.registers")):', '                       ("findings", "doctor.indexes")):'),
-    'd3-fr1-33': ('gates/tools/init.py', '("index", "doctor.registers")):', '("index", "doctor.registerX")):'),
     'd3-fr1-34': ('gates/tools/init.py', '        if f["reviews"] == _fold(p) and "reviews" not in quiet:', '        if f["reviews"] != _fold(p) and "reviews" not in quiet:'),
     'd3-fr1-35': ('gates/tools/init.py', '        for key, check in (("architecture", "doctor.indexes"), ("reviews", "doctor.registers")):', '        for key, check in (("architecture", "doctor.indexes"),):'),
     'd3-fr1-36': ('gates/tools/init.py', '        for key, check in (("architecture", "doctor.indexes"), ("reviews", "doctor.registers")):', '        for key, check in (("reviews", "doctor.registers"),):'),
@@ -129,7 +118,6 @@ M = {
     'd3-fr1-86': ('gates/tools/init.py', 'fault = "the path joined to the root holds more than 1023 bytes"', 'fault = "Xhe path joined to the root holds more than 1023 bytes"'),
     'd3-fr1-87': ('gates/tools/init.py', 'out.append("%s (%s): %s; init refuses the path on every platform (%s)" % (path, what, fault, why))', 'out.append("%s (%s): %s; Xnit refuses the path on every platform (%s)" % (path, what, fault, why))'),
     'd3-fr1-88': ('gates/tools/init.py', '            if p not in named:', '            if p in named:'),
-    'd3-fr1-89': ('gates/tools/init.py', '    named = set(paths.values())', '    named = set()'),
     'd3-fr1-90': ('gates/tools/init.py', 'for n in extra.hook_names if hooks_rel.startswith("..")]))', 'for n in extra.hook_names if not hooks_rel.startswith("..")]))'),
     'd3-fr1-91': ('gates/tools/init.py', '        elif len(os.fsencode(os.path.join(root, path))) > _JOINED_MAX:', '        if len(os.fsencode(os.path.join(root, path))) > _JOINED_MAX:'),
     'd3-fr1-92': ('gates/tools/init.py', 'elif len(os.fsencode(os.path.join(root, path))) > _JOINED_MAX:', 'elif len(os.fsencode(path)) > _JOINED_MAX:'),
@@ -151,8 +139,6 @@ KILL = {
     'd3-fr1-11': ('tests.test_init_key_pairs_matrix_a', 'tests.test_init_key_pairs_matrix_b', 'tests.test_init_key_pairs_matrix_c', 'tests.test_init_key_pairs_planned'),
     'd3-fr1-12': ('tests.test_init_key_pairs_matrix_a', 'tests.test_init_key_pairs_matrix_b', 'tests.test_init_key_pairs_matrix_c'),
     'd3-fr1-13': ('tests.test_init_key_pairs_matrix_a', 'tests.test_init_key_pairs_matrix_b', 'tests.test_init_key_pairs_matrix_c'),
-    'd3-fr1-14': ('tests.test_init_key_pairs_matrix_a', 'tests.test_init_key_pairs_matrix_b', 'tests.test_init_key_pairs_matrix_c'),
-    'd3-fr1-15': ('tests.test_init_key_pairs_matrix_a', 'tests.test_init_key_pairs_matrix_b', 'tests.test_init_key_pairs_matrix_c'),
     'd3-fr1-16': ('tests.test_init_key_pairs_matrix_a', 'tests.test_init_key_pairs_matrix_b', 'tests.test_init_key_pairs_matrix_c', 'tests.test_init_key_pairs_planned'),
     'd3-fr1-17': ('tests.test_init_key_pairs_ascii',),
     'd3-fr1-18': ('tests.test_init_key_pairs_ascii',),
@@ -164,7 +150,6 @@ KILL = {
     'd3-fr1-24': ('tests.test_init_key_pairs_ascii',),
     'd3-fr1-25': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
     'd3-fr1-26': ('tests.test_init_key_pairs_ascii',),
-    'd3-fr1-27': ('tests.test_init_key_pairs_ascii',),
     'd3-fr1-70': ('tests.test_init_key_pairs_ascii',),
     'd3-fr1-71': ('tests.test_init_key_pairs', 'tests.test_init_key_pairs_ascii', 'tests.test_init_key_pairs_matrix_a', 'tests.test_init_key_pairs_matrix_b', 'tests.test_init_key_pairs_matrix_c', 'tests.test_init_key_pairs_planned'),
     'd3-fr1-72': ('tests.test_init_key_pairs_ascii', 'tests.test_init_key_pairs_matrix_a', 'tests.test_init_key_pairs_matrix_b', 'tests.test_init_key_pairs_matrix_c', 'tests.test_init_key_pairs_planned'),
@@ -172,29 +157,20 @@ KILL = {
     'd3-fr1-74': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
     'd3-fr1-75': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
     'd3-ia-1': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
-    'd3-ia-5': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
-    'd3-ia-6': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
-    'd3-ia-7': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
     'd3-ia-8': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
     'd3-ia-9': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
     'd3-ia-10': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
     'd3-ia-11': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
-    'd3-ia-13': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
     'd3-ia-14': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
     'd3-ia-15': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
     'd3-ia-16': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
     'd3-ia-17': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
     'd3-ia-22': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
-    'd3-ia-18': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
-    'd3-ia-19': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
-    'd3-ia-20': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
-    'd3-ia-21': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
     'd3-fr1-28': ('tests.test_init_key_pairs_ascii', 'tests.test_init_key_pairs_matrix_a', 'tests.test_init_key_pairs_matrix_b', 'tests.test_init_key_pairs_matrix_c', 'tests.test_init_key_pairs_planned'),
     'd3-fr1-29': ('tests.test_init_key_pairs_planned',),
     'd3-fr1-30': ('tests.test_init_key_pairs_planned',),
     'd3-fr1-31': ('tests.test_init_key_pairs_planned',),
     'd3-fr1-32': ('tests.test_init_key_pairs_planned',),
-    'd3-fr1-33': ('tests.test_init_key_pairs_planned',),
     'd3-fr1-34': ('tests.test_init_key_pairs_ascii', 'tests.test_init_key_pairs_matrix_a', 'tests.test_init_key_pairs_matrix_b', 'tests.test_init_key_pairs_matrix_c', 'tests.test_init_key_pairs_planned'),
     'd3-fr1-35': ('tests.test_init_key_pairs_planned',),
     'd3-fr1-36': ('tests.test_init_key_pairs_planned',),
@@ -235,7 +211,6 @@ KILL = {
     'd3-fr1-86': ('tests.test_init_over_long',),
     'd3-fr1-87': ('tests.test_init_over_long',),
     'd3-fr1-88': ('tests.test_init_over_long',),
-    'd3-fr1-89': ('tests.test_init_over_long',),
     'd3-fr1-90': ('tests.test_init_over_long',),
     'd3-fr1-91': ('tests.test_init_over_long',),
     'd3-fr1-92': ('tests.test_init_over_long',),
@@ -315,3 +290,16 @@ GUARD = (
     'd3-fr1-91',
     'd3-fr1-92',
 )
+# dropped d3-fr1-14: :84.1 and :100: constant statement, not a condition or a guard (_doctor_layout:583)
+# dropped d3-fr1-15: :84.1 and :100: constant statement, not a condition or a guard (_doctor_layout:575)
+# dropped d3-fr1-27: :84.1 and :100: call statement, not a condition or a guard (_ascii_paths:543)
+# dropped d3-ia-5: :84.1 and :100: constant statement, not a condition or a guard (_run:1108)
+# dropped d3-ia-6: :84.1 and :100: constant statement, not a condition or a guard (_run:1108)
+# dropped d3-ia-7: :84.1 and :100: call statement, not a condition or a guard (_run:1108)
+# dropped d3-ia-13: :84.1 and :100: call statement, not a condition or a guard (_run:1115)
+# dropped d3-ia-18: :84.1 and :100: loop header statement, not a condition or a guard (_run:1110)
+# dropped d3-ia-19: :84.1 and :100: call statement, not a condition or a guard (_run:1111)
+# dropped d3-ia-20: :84.1 and :100: call statement, not a condition or a guard (_run:1111)
+# dropped d3-ia-21: :84.1 and :100: argument statement, not a condition or a guard (_run:1111)
+# dropped d3-fr1-33: :84.1 and :100: constant statement, not a condition or a guard (_doctor_planned:619)
+# dropped d3-fr1-89: :84.1 and :100: argument statement, not a condition or a guard (_over_long:650)
