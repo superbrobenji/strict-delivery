@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261206-dzkm
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c23-fix2-review.md U2
 severity: LOW
 class: "_ascii_paths stops at managed's init.input raise for a non-ASCII context: context with each of the 12 other path keys"
@@ -13,11 +13,16 @@ owner:
   task: 4d.3
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - c42f5be01a2a68fa572f8f08ce1aaee473824c2c
 history:
   - status: open
     sha: f8fa020ff97117f697f833ef0b5f2ade2379f72c
     by: stream-config-23
+  - status: closed
+    sha: ee8ca35f3c8d7a7fcf1e2481c50b160fcc2177ea
+    by: stream-config-25
 review_round: 3
 caused_by_change: true
 dimension: conflict sources hidden beside D1 (missing member of F-20261206-4nqs)
+resolved_by: 2026-10-31-strict-delivery-framework
