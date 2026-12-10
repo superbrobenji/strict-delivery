@@ -2774,7 +2774,7 @@ class GeneratorReviewChecksTest(unittest.TestCase):
     def test_oracle_names_no_code_under_test(self):
         with open(os.path.abspath(__file__), encoding="utf-8") as fh:
             src = fh.read()
-        with open(os.path.join(SRC, "tests", "test_hook_bash.py"), encoding="utf-8") as fh:
+        with open(os.path.join(SRC, "tests", "test_hook_bash_rules.py"), encoding="utf-8") as fh:   # holds the H-ORACLE block since the split
             hsrc = fh.read()
         for text, tag, count in ((src, "G", 2), (hsrc, "H", 1)):
             blocks = re.findall(r"(?ms)^# ---- %s-ORACLE BEGIN$(.*?)^# ---- %s-ORACLE END$" % (tag, tag), text)
@@ -2788,11 +2788,12 @@ class GeneratorReviewChecksTest(unittest.TestCase):
                                               "test_git_config_env", "test_home_moves", "test_decide_agent_only",
                                               "EffectiveWordsTest", "AliasExpansionTest", "WriteTextRefusalsTest",
                                               "test_shell_alias_bodies", "test_alias_cycles_end", "GlobalCRuleTest"),
-                 "tests/test_hook_bash.py": ("RuleAHookTest", "ShellAliasBodyHookTest", "StatedLimitHookTest",
-                                             "test_non_plain_write_names_no_other_worktree", "test_alias_to_write_non_plain",
+                 "tests/test_hook_bash.py": ("test_non_plain_write_names_no_other_worktree", "test_alias_to_write_non_plain",
                                              "test_global_options_refused", "test_decide_and_withdraw_refused_from_subagents",
-                                             "InheritedEnvWriteTest", "InheritedClassesTest", "QuoteSplitTest",
-                                             "OptionWriteHookTest", "RefusedEnvWriteTest", "HookAliasCycleTest")}
+                                             "InheritedClassesTest", "QuoteSplitTest"),
+                 "tests/test_hook_bash_actors.py": ("RuleAHookTest", "ShellAliasBodyHookTest", "StatedLimitHookTest",
+                                                    "InheritedEnvWriteTest", "OptionWriteHookTest", "RefusedEnvWriteTest",
+                                                    "HookAliasCycleTest")}   # the Task 3b.3 batch split tests/test_hook_bash.py by class
         for path, names in named.items():
             with open(os.path.join(SRC, path), encoding="utf-8") as fh:
                 src = fh.read()
@@ -3140,7 +3141,7 @@ _INPUT_LINE = "FAIL hook.bash.input: command must be a string; " + WAY   # rows 
 
 
 class ExactTypesHandleTest(Repo):
-    """Rows ET33, ET34 (in process; ET34 through the hook in tests/test_hook_bash.py) and the cases of the "yes" row ET35
+    """Rows ET33, ET34 (in process; ET34 through the hook in tests/test_hook_bash_rules.py, ``ExactTypesHookTest``) and the cases of the "yes" row ET35
     no earlier test pins in process (a ``str`` subclass, ``None``, ``int``, a ``list`` command)."""
 
     def ctx(self, root, command):

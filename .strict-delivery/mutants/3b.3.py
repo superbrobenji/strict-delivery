@@ -2,7 +2,8 @@
 # format (tests/ci_mutants.py on main). Ids N1..N73 of task-3b.3-domain.md line 401 are kept where their text exists
 # (N1-N10, N12-N15, N17-N19, N21, N23 (BASE_WORDS, one per word), N24-N28, N30-N33, N72 for the lists); N74..N160 are
 # operands of the part 1 and 1a code; N161.. are the part 1b ref list (`ref_refusals` and its helpers). "tb" =
-# tests/test_bashpolicy.py, "th" = tests/test_hook_bash.py. Part 2 (generators H1-H8) and part 1c (the gh list) append later.
+# tests/test_bashpolicy.py, "th" = the 3b.3 hook classes (Lists3b3HookTest, Rows3b3HookTest, RefHookTest), now in
+# tests/test_hook_bash_rules.py (the Task 3b.3 batch split tests/test_hook_bash.py by class). Part 2 (generators H1-H8) and part 1c (the gh list) append later.
 # Trimmed by the owner's rules of 2026-11-29 (stream-common lines 83-92), cut numbers as in line 84: (1) per-operand ids only on
 # guard conditions, one hand-picked id for every other changed condition; (2) comparisons only their boundary variants;
 # (3) not a table rule (CI sampling); (4) one id per condition where a generated test matrix enumerates the operand; (5) no
@@ -342,25 +343,25 @@ KILL = {
     'N129': ('tests.test_bashpolicy',), 'N130': ('tests.test_bashpolicy',), 
     'N134': ('tests.test_bashpolicy',),
     'N136': ('tests.test_bashpolicy',),
-    'N137': ('tests.test_hook_bash',),
-    'N72b': ('tests.test_hook_bash',), 'N72c': ('tests.test_hook_bash',),
-    'N72d': ('tests.test_hook_bash',), 'N72e': ('tests.test_hook_bash',), 'N140': ('tests.test_hook_bash',),
-    'N16': ('tests.test_hook_bash',), 'N141': ('tests.test_hook_bash',), 'N17': ('tests.test_hook_bash',),
-    'N18': ('tests.test_hook_bash',), 'N142': ('tests.test_hook_bash',), 'N143': ('tests.test_hook_bash',),
-    'N144': ('tests.test_hook_bash',),
+    'N137': ('tests.test_hook_bash_rules',),
+    'N72b': ('tests.test_hook_bash_rules',), 'N72c': ('tests.test_hook_bash_rules',),
+    'N72d': ('tests.test_hook_bash_rules',), 'N72e': ('tests.test_hook_bash_rules',), 'N140': ('tests.test_hook_bash_rules',),
+    'N16': ('tests.test_hook_bash_rules',), 'N141': ('tests.test_hook_bash_rules',), 'N17': ('tests.test_hook_bash_rules',),
+    'N18': ('tests.test_hook_bash_rules',), 'N142': ('tests.test_hook_bash_rules',), 'N143': ('tests.test_hook_bash_rules',),
+    'N144': ('tests.test_hook_bash_rules',),
     # part 1a continuation: killed by tests.test_bashpolicy Rows3b3Test (test_bypass_words_add_nothing_here,
     # test_deletion_without_a_ref) and PushRefspecLessTest.test_updates_of_a_refspec_less_push (N147)
     'N145': ('tests.test_bashpolicy',), 'N147': ('tests.test_bashpolicy',),
     'N148': ('tests.test_bashpolicy',), 'N149': ('tests.test_bashpolicy',), 'N150': ('tests.test_bashpolicy',),
     'N151': ('tests.test_bashpolicy',),
     'N153': ('tests.test_bashpolicy',), 'N154': ('tests.test_bashpolicy',),
-    'N158': ('tests.test_hook_bash',), 'N159': ('tests.test_bashpolicy',), 'N160': ('tests.test_bashpolicy',),
+    'N158': ('tests.test_hook_bash_rules',), 'N159': ('tests.test_bashpolicy',), 'N160': ('tests.test_bashpolicy',),
     # part 1b: killed by tests.test_bashpolicy RefWritesTest, RefSwitchBranchTest, RefPushTest, RefWorktreeTest,
     # RefNamesAndVersionsTest, RefGrammarTest, RefTargetFormsTest, RefExactTypesTest (N168: the hook, RefHookTest; the list
     # itself is never reached for a `git tag` unless the sub is in LIST_SUBS)
     'N161': ('tests.test_bashpolicy',), 'N162': ('tests.test_bashpolicy',), 'N163': ('tests.test_bashpolicy',),
     'N165': ('tests.test_bashpolicy',), 'N166': ('tests.test_bashpolicy',),
-    'N167': ('tests.test_bashpolicy',), 'N168': ('tests.test_hook_bash',), 'N170': ('tests.test_bashpolicy',),
+    'N167': ('tests.test_bashpolicy',), 'N168': ('tests.test_hook_bash_rules',), 'N170': ('tests.test_bashpolicy',),
     'N172': ('tests.test_bashpolicy',), 'N175': ('tests.test_bashpolicy',), 'N177': ('tests.test_bashpolicy',),
     'N178': ('tests.test_bashpolicy',), 
     'N181': ('tests.test_bashpolicy',), 'N182': ('tests.test_bashpolicy',), 

@@ -4611,6 +4611,6 @@ LISTED_TESTS = {
     # Task 3b.2 fix round 7b (F-20261129-74cu): the two ShellAliasWriteTest tests below name ``writes_nothing`` about the alias
     # body (a git alias whose body holds no git write, so the hook gives the commit checks only); they measure the hook's
     # verdict (exit code, stdout, stderr per actor) and read no repository bytes, mtime or index: no ``.git`` in the measurement
-    "test_hook_bash.py::ShellAliasWriteTest.test_A5_gt_names_a_directory_but_writes_nothing": "N-tree-without-git",
-    "test_hook_bash.py::ShellAliasWriteTest.test_A5_gu_cd_but_writes_nothing": "N-tree-without-git",
+    "test_hook_bash_actors.py::ShellAliasWriteTest.test_A5_gt_names_a_directory_but_writes_nothing": "N-tree-without-git",
+    "test_hook_bash_actors.py::ShellAliasWriteTest.test_A5_gu_cd_but_writes_nothing": "N-tree-without-git",
 }

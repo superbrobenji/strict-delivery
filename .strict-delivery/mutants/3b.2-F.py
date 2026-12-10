@@ -205,17 +205,17 @@ M = {
     'P2A-13': ('gates/lib/bashpolicy.py', '    nested = [_fold(view) for pair in _nested_views(text)[0] for view in pair]', '    nested = views'),
     # K tests.test_bashpolicy.P2aNestedNoVerifyTest (test_D1_generated: the pipe and here-string nestings)
     'P2A-14': ('gates/lib/bashpolicy.py', '    nested = [_fold(view) for pair in _nested_views(text)[0] for view in pair]', '    nested = [_fold(view) for pair in _nested_views(text, False)[0] for view in pair]'),
-    # K tests.test_hook_bash.P2aNulTest (test_N1_generated)
+    # K tests.test_hook_bash_rules.P2aNulTest (test_N1_generated)
     'P2A-15': ('gates/hooks/pre_bash.py', '    return bool(named) and "\\0" in os.path.join(ctx.cwd, named)\n', '    return bool(named) and "\\1" in os.path.join(ctx.cwd, named)\n'),
-    # K tests.test_hook_bash.P2aNulTest (test_N1_named_top_with_a_nul_word_makes_no_os_call)
+    # K tests.test_hook_bash_rules.P2aNulTest (test_N1_named_top_with_a_nul_word_makes_no_os_call)
     'P2A-16': ('gates/hooks/pre_bash.py', '    if not named or _nul_in(ctx, named):', '    if not named:'),
-    # K tests.test_hook_bash.P2aNulTest (test_N1_generated)
+    # K tests.test_hook_bash_rules.P2aNulTest (test_N1_generated)
     'P2A-17': ('gates/hooks/pre_bash.py', '    if _nul_in(ctx, named):   # row N1', '    if False:   # row N1'),
-    # K tests.test_hook_bash.P2aNulTest (test_N1_generated)
+    # K tests.test_hook_bash_rules.P2aNulTest (test_N1_generated)
     'P2A-18': ('gates/hooks/pre_bash.py', '"FAIL hook.bash.target: %s has no git top level; %s" % (safe_text(os.path.join(ctx.cwd, named)), _WAY)', '"FAIL hook.bash.target: %s has no git top level %s" % (safe_text(os.path.join(ctx.cwd, named)), _WAY)'),
-    # K tests.test_hook_bash.P2aNulTest (test_N1_generated: the shown path is the joined one)
+    # K tests.test_hook_bash_rules.P2aNulTest (test_N1_generated: the shown path is the joined one)
     'P2A-19': ('gates/hooks/pre_bash.py', 'safe_text(os.path.join(ctx.cwd, named))', 'safe_text(named)'),
-    # K tests.test_hook_bash.P2aNulTest (test_N1_generated: no `-C` or `cd` word raises TypeError)
+    # K tests.test_hook_bash_rules.P2aNulTest (test_N1_generated: no `-C` or `cd` word raises TypeError)
     'P2A-20': ('gates/hooks/pre_bash.py', '    return bool(named) and "\\0" in os.path.join(ctx.cwd, named)\n', '    return True and "\\0" in os.path.join(ctx.cwd, named)\n'),
     # dropped R7-79: cut 4: index variants of `padded[at + 1]`, enumerated by test_U2_generated_fd_forms; R7-78 and R7-80 hold the call
     # dropped R7-81: cut 4: index variants of `padded[at + 1]`, enumerated by test_U2_generated_fd_forms; R7-78 and R7-80 hold the call
@@ -283,12 +283,12 @@ KILL = {
     'P2A-12': ('tests.test_bashpolicy',),
     'P2A-13': ('tests.test_bashpolicy',),
     'P2A-14': ('tests.test_bashpolicy',),
-    'P2A-15': ('tests.test_hook_bash',),
-    'P2A-16': ('tests.test_hook_bash',),
-    'P2A-17': ('tests.test_hook_bash',),
-    'P2A-18': ('tests.test_hook_bash',),
-    'P2A-19': ('tests.test_hook_bash',),
-    'P2A-20': ('tests.test_hook_bash',),
+    'P2A-15': ('tests.test_hook_bash_rules',),
+    'P2A-16': ('tests.test_hook_bash_rules',),
+    'P2A-17': ('tests.test_hook_bash_rules',),
+    'P2A-18': ('tests.test_hook_bash_rules',),
+    'P2A-19': ('tests.test_hook_bash_rules',),
+    'P2A-20': ('tests.test_hook_bash_rules',),
 }
 
 # Guard conditions (cut 3): the refusal conditions this port adds or changes: the A2 wrapper tests, the A3 NUL test, the U2 fd-word and

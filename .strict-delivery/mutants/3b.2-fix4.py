@@ -29,12 +29,12 @@ KILL = {
     # holds `.isdigit(` / `.isalnum(`, which that test refuses in both modules, on both interpreters).
     'M4-1': ('tests.test_bashpolicy',),
     'M4-2': ('tests.test_bashpolicy',),
-    'M4-3': ('tests.test_hook_bash',),
-    'M4-4': ('tests.test_hook_bash',),
-    'M4-5': ('tests.test_hook_bash',),
+    'M4-3': ('tests.test_hook_bash', 'tests.test_hook_bash_rules'),
+    'M4-4': ('tests.test_hook_bash', 'tests.test_hook_bash_actors', 'tests.test_hook_bash_rules'),
+    'M4-5': ('tests.test_hook_bash', 'tests.test_hook_bash_actors', 'tests.test_hook_bash_rules'),
     'M4-6': ('tests.test_bashpolicy',),
-    'M4-8': ('tests.test_hook_bash',),
-    'M4-9': ('tests.test_hook_bash',),
+    'M4-8': ('tests.test_hook_bash', 'tests.test_hook_bash_actors'),
+    'M4-9': ('tests.test_hook_bash', 'tests.test_hook_bash_actors', 'tests.test_hook_bash_rules'),
     'M4-10': ('tests.test_bashpolicy',),
     'M4-11': ('tests.test_bashpolicy',),
 }

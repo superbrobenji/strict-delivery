@@ -1,7 +1,7 @@
 # Task 3b.2 fix round 5 (review 5 half f4: R5f-1 to R5f-3; a test-only round, no production line changed), CI3 format
 # (tests/ci_mutants.py on main). One production mutant per new pin: M5-1 for row F5-1 (R5f-1,
 # tests.test_bashpolicy.EnvOperandsThenOptionGeneratedTest), M5-2 for row F5-2 (R5f-2,
-# tests.test_hook_bash.EnvOperandThenOptionHookTest.test_allowed_names_judged_as_git). Row F5-3 (R5f-3) is a test-module
+# tests.test_hook_bash_rules.EnvOperandThenOptionHookTest.test_allowed_names_judged_as_git). Row F5-3 (R5f-3) is a test-module
 # assertion: its strength is shown on a scratch copy of the test module (transcript 3b.2-fix5.txt), not by a mutant here.
 
 M = {
@@ -10,7 +10,7 @@ M = {
 }
 KILL = {
     'M5-1': ('tests.test_bashpolicy',),
-    'M5-2': ('tests.test_hook_bash',),
+    'M5-2': ('tests.test_hook_bash', 'tests.test_hook_bash_rules'),
 }
 GUARD = (
     'M5-1',

@@ -352,7 +352,20 @@ class ModuleSetTest(FixtureCase):
         # (359 against 376): shard 2 (632); 258 gate_streams to the lighter (376 against 632): shard 1 (634); 227 drift_lib to the
         # lighter (634 against 632): shard 2 (859); 215 questions_cli to the lighter (634 against 859): shard 1 (849); 208
         # gate_streams_rows to the lighter (849 against 859): shard 1 (1057), the one assertion that moved (it was shard 2 before
-        # the merge); then 176 gate_cleanup shard 2 (1035) and 153 hook_bash shard 2 (1188)
+        # the merge); then 176 gate_cleanup shard 2 (1035).
+        # Task 3b.3 batch (tests/test_hook_bash.py, 230483 bytes, weight 153, split by class into test_hook_bash.py 86622 bytes,
+        # 57; test_hook_bash_actors.py 48416 bytes, 32; test_hook_bash_rules.py 88534 bytes, 59; tests/hook_bash_support.py is no
+        # test module: ci_shards lists only test*.py; test_bashpolicy.py is 410172 bytes, still 273): the three new modules weigh
+        # less than 176, so the seven assertions below hold as before and none moved. The steps go on to the new modules: 127
+        # githooks to the lighter (1035 against 1057): shard 2 (1162); 125 ci_mutants shard 1 (1182); 123 helpers_fixture shard 2
+        # (1285); 110 gitinfo shard 1 (1292); 103 index shard 2 (1388); 103 run_all shard 1 (1395); 97 argparse_text shard 2 (1485);
+        # 92 ci_proofs (139K bytes, outside the table) shard 1 (1487); 83 findings_cli shard 2 (1568); 83 gate_evidence shard 1
+        # (1570); 79 release (outside the table) shard 2 (1647); 75 shellscan shard 1 (1645); 74 cleanup_lib shard 1 (1719); 66
+        # gate_drift_rows shard 2 (1713); 66 hook_agent shard 2 (1779); 64 gate_register shard 1 (1783); 64 programs_lib shard 2
+        # (1843); 61 decisions_cli shard 1 (1844); 59 hook_bash_rules shard 2 (1902); 57 hook_bash shard 1 (1901); 57 tipread shard 1
+        # (1958); 56 gate_dispatch shard 2 (1958); 53 gate_claims shard 1 (2011); 53 hook_edit shard 2 (2011); 51 gate_decisions
+        # shard 1 (2062); 46 claims_cli shard 2 (2057); 44 gate_drift shard 2 (2101); 39 program_rows shard 1 (2101); 34 drift_cli
+        # shard 1 (2135); 32 hook_bash_actors shard 2 (2133)
         self.assertIn("test_gate_checkpoint", a)
         self.assertIn("test_self_adoption", b)
         self.assertIn("test_bashpolicy", b)
