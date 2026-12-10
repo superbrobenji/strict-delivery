@@ -29,6 +29,7 @@ on:
       - 'gates/lib/dispatch.py'
       - 'gates/lib/drift.py'
       - 'gates/lib/gitinfo.py'
+      - 'gates/lib/managed.py'
       - 'gates/lib/tipread.py'
       - 'gates/run_all.py'
       - 'gates/tools/decisions_cli.py'
