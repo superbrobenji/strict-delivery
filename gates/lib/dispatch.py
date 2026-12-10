@@ -453,10 +453,23 @@ def _narrowed_ids(narrowed: list) -> list:
     return out
 
 
+def _line_keys(line: dict) -> None:
+    """``line`` holds exactly the keys ``small_line`` returns (``_KEYS``): the first missing key (in ``_KEYS`` order) or
+    the first other key is a named ``TypeError``, before any item of ``line`` is read (strict block: an input outside
+    the gate's whitelist fails closed with a named check)."""
+    for key in _KEYS:
+        if key not in line:
+            raise TypeError("small_errors: line lacks key %s" % key)
+    for key in line:
+        if key not in _KEYS:
+            raise TypeError("small_errors: line has unknown key %s" % safe_text(key))
+
+
 def small_errors(line: dict, findings_ids: list, root: str, cfg: dict) -> list:
     """Reasons the small re-review conditions 1-8 do not hold (module docstring: the narrow promise). Every argument
-    has an exact type (``TypeError`` otherwise); ``line`` is ``small_line``'s result."""
+    has an exact type (``TypeError`` otherwise); ``line`` is ``small_line``'s result and has exactly its keys."""
     _exact("line", line, dict)
+    _line_keys(line)
     _exact("findings_ids", findings_ids, list)
     _exact("root", root, str)
     _exact("cfg", cfg, dict)

@@ -17,7 +17,12 @@
 #   R41-FE-15 to R41-FE-18 (the arguments of small_signals, hand-picked: plan and task swapped, the round less one, no
 #   narrowings, no records);
 #   gates/gate_dispatch.py: R41-GD-1 (the one reading of the signals is not made), R41-GD-2 (the tier line no longer reads the
-#   reasons), R41-GD-3 (the small line prints no reasons).
+#   reasons), R41-GD-3 (the small line prints no reasons); GD-1 and GD-3 decide admission and refusal of the small tier, so they
+#   are guard ids (review 1 F2, fix round 1).
+# Fix round 1 (review 1 F1, U1): `_line_keys` (small_errors refuses a line whose keys are not small_line's seven): R41-KY-1 and
+#   R41-KY-2 (the two key-set tests, boundary variant `in` for `not in`), R41-KY-3 (the first key is not checked), R41-KY-4 and
+#   R41-KY-5 (the two distinct messages), R41-KY-6 (the call removed), R41-KY-7 (the key printed without `safe_text`, hand-picked,
+#   not a guard condition).
 # Dropped as equivalent: `type(value)` for `value.__class__` in `_exact` (the same class for every value; no test can tell them
 # apart). The order of the three reason appends is not an id: the generated cells assert the reasons as one joined list in the
 # plan's order, so a swap fails them without a planted bug. Lines inside the test modules are not mutated (owner Q-RS9-1; stream-common :74): the strength of the new tests is shown by
@@ -64,6 +69,13 @@ M = {
     "R41-GD-1": ("gates/gate_dispatch.py", "    if line is not None:            # read once", "    if line is None:            # read once"),
     "R41-GD-2": ("gates/gate_dispatch.py", "                  and not small_reasons):", "                  and True):"),
     "R41-GD-3": ("gates/gate_dispatch.py", "_line(res, \"dispatch.small\", small_reasons)", "_line(res, \"dispatch.small\", [])"),
+    "R41-KY-1": ("gates/lib/dispatch.py", "        if key not in line:\n", "        if key in line:\n"),
+    "R41-KY-2": ("gates/lib/dispatch.py", "        if key not in _KEYS:\n", "        if key in _KEYS:\n"),
+    "R41-KY-3": ("gates/lib/dispatch.py", "    for key in _KEYS:\n        if key not in line:\n", "    for key in _KEYS[1:]:\n        if key not in line:\n"),
+    "R41-KY-4": ("gates/lib/dispatch.py", "\"small_errors: line lacks key %s\"", "\"small_errors: line lacks the key %s\""),
+    "R41-KY-5": ("gates/lib/dispatch.py", "\"small_errors: line has unknown key %s\"", "\"small_errors: line has an unknown key %s\""),
+    "R41-KY-6": ("gates/lib/dispatch.py", "    _line_keys(line)\n", "    pass\n"),
+    "R41-KY-7": ("gates/lib/dispatch.py", "unknown key %s\" % safe_text(key))", "unknown key %s\" % key)"),
 }
 KILL = {
     "R41-EX-1": ("tests.test_dispatch_lib",), "R41-EX-2": ("tests.test_dispatch_lib",), "R41-EX-3": ("tests.test_dispatch_lib",),
@@ -84,6 +96,9 @@ KILL = {
     "R41-FE-15": ("tests.test_dispatch_lib", "tests.test_gate_dispatch"), "R41-FE-16": ("tests.test_dispatch_lib", "tests.test_gate_dispatch"),
     "R41-FE-17": ("tests.test_dispatch_lib", "tests.test_gate_dispatch"), "R41-FE-18": ("tests.test_dispatch_lib", "tests.test_gate_dispatch"),
     "R41-GD-1": ("tests.test_gate_dispatch",), "R41-GD-2": ("tests.test_gate_dispatch",), "R41-GD-3": ("tests.test_gate_dispatch",),
+    "R41-KY-1": ("tests.test_dispatch_lib",), "R41-KY-2": ("tests.test_dispatch_lib",), "R41-KY-3": ("tests.test_dispatch_lib",),
+    "R41-KY-4": ("tests.test_dispatch_lib",), "R41-KY-5": ("tests.test_dispatch_lib",), "R41-KY-6": ("tests.test_dispatch_lib",),
+    "R41-KY-7": ("tests.test_dispatch_lib",),
 }
 GUARD = (
     "R41-EX-1", "R41-EX-2", "R41-EX-3",
@@ -91,5 +106,6 @@ GUARD = (
     "R41-NI-1", "R41-NI-2", "R41-NI-3", "R41-NI-4", "R41-NI-5", "R41-NI-6", "R41-NI-8", "R41-NI-9",
     "R41-FE-1", "R41-FE-2", "R41-FE-3", "R41-FE-4", "R41-FE-5", "R41-FE-6", "R41-FE-7", "R41-FE-8", "R41-FE-9",
     "R41-FE-10", "R41-FE-11", "R41-FE-12", "R41-FE-13", "R41-FE-14",
-    "R41-GD-2",
+    "R41-GD-1", "R41-GD-2", "R41-GD-3",
+    "R41-KY-1", "R41-KY-2", "R41-KY-3", "R41-KY-4", "R41-KY-5", "R41-KY-6",
 )

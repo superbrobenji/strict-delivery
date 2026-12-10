@@ -709,6 +709,39 @@ class SmallErrorsTest(GitIsolatedTestCase):
                                     str(e.exception))
         self.assertEqual(small_errors(dict(line, narrowed=["1"], round=2), [self.fid], self.root, self.cfg), [])
 
+    def test_small_errors_line_keys(self):                          # R4.1 fix round 1, rows K1, K2 (F1, U1): the line's key set
+        # The production entry here is the lib call: gate_dispatch.check reaches small_errors only with small_line's
+        # result, which always holds the seven keys, so a fixture brief cannot drop one.
+        a, b = self.fix({"src/k.txt": "x\n"})
+        self.finding(self.fid, "LOW")
+        line = self.line(a, b)
+        keys = ("plan", "task", "round", "fix", "narrowed", "questions", "prev-fix-defects")     # small_line's seven keys
+        parsed = small_line(LINE % (A7, B40))
+        self.assertEqual(sorted(parsed), sorted(keys))
+        self.assertEqual(sorted(line), sorted(keys))
+        self.assertEqual(small_errors(line, [self.fid], self.root, self.cfg), [])
+        cells = [(key, {k: v for k, v in parsed.items() if k != key}) for key in keys]           # K1: each key removed
+        self.assertEqual(len(cells), 7)
+        for key, short in cells:
+            with self.subTest(missing=key):
+                with self.assertRaises(TypeError) as e:
+                    small_errors(short, [self.fid], self.root, self.cfg)
+                self.assertEqual(str(e.exception), "small_errors: line lacks key " + key)
+        with self.subTest(missing="all"):                           # the first missing key in small_line's order
+            with self.assertRaises(TypeError) as e:
+                small_errors({}, [self.fid], self.root, self.cfg)
+            self.assertEqual(str(e.exception), "small_errors: line lacks key plan")
+        for extra, text in (("extra", "extra"), (1, "1"), ("a\nb", "a\\nb")):                    # K2: an extra key
+            with self.subTest(extra=repr(extra)):
+                with self.assertRaises(TypeError) as e:
+                    small_errors(dict(list(line.items()) + [(extra, 0)]), [self.fid], self.root, self.cfg)
+                self.assertEqual(str(e.exception), "small_errors: line has unknown key " + text)
+        with self.subTest(both="missing and extra"):                # a missing key is named before an extra one
+            both = dict([(k, v) for k, v in line.items() if k != "task"] + [("extra", 0)])
+            with self.assertRaises(TypeError) as e:
+                small_errors(both, [self.fid], self.root, self.cfg)
+            self.assertEqual(str(e.exception), "small_errors: line lacks key task")
+
     def test_small_errors_narrowed_text(self):                      # R4.1 rows 14, 24: an id is decimal text of 1-600 digits
         a, b = self.fix({"src/n.txt": "x\n"})
         self.finding(self.fid, "LOW")
