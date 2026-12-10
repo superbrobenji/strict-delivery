@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261210-uqx2
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk15-3b2f-p1.md unrelated
+severity: MEDIUM
+class: "pre_bash._named_top (gates/hooks/pre_bash.py:77) raises ValueError on Python 3.13 for a NUL in the -C or cd word (class of R6a-3: NUL in path inputs refused before any os call); every os call on a -C/cd word in pre_bash.py"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2-F
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: c270189ef2130d156fe8a12eee5fde59a83ad721
+    by: controller-hk15
+review_round: 1
+caused_by_change: false
+dimension: NUL in a path word

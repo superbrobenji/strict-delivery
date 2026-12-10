@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261210-b3ka
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk15-3b2f-p1-rv.md F2
+severity: LOW
+class: "kept ids of a changed guard condition missing from the GUARD literal of .strict-delivery/mutants/3b.2-F.py: R7-1, R7-16, R7-17, R7-18, R7-20, R7-21, R7-40, R7-43, R7-54, R7-67, R7-71, R7-72, R7-76, R7-77, R7-78, R7-80, R7-84, R7-87, R7-93 (R7-95 may stay out)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2-F
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: c270189ef2130d156fe8a12eee5fde59a83ad721
+    by: controller-hk15
+review_round: 1
+caused_by_change: true
+dimension: GUARD completeness
