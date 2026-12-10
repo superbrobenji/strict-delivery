@@ -329,6 +329,9 @@ def check(args: list) -> Result:
             line = dispatch.small_line(brief)
         except ValueError as e:
             line_err = str(e)
+    small_reasons = None
+    if line is not None:            # read once (store and signals): the tier line and the small line cannot disagree
+        small_reasons = dispatch.small_errors(line, dispatch_ids(sections, cfg), root, cfg)
     if role is None or model is None:
         _not_checked(res, "dispatch.tier", "dispatch.role" if role is None else "dispatch.model")
     else:
@@ -345,7 +348,7 @@ def check(args: list) -> Result:
             elif tier >= need:
                 res.passed("dispatch.tier")
             elif (role in dispatch.SMALL_ROLES and line is not None and tier >= dispatch.small_tier(role, cfg)
-                  and not dispatch.small_errors(line, dispatch_ids(sections, cfg), root, cfg)):
+                  and not small_reasons):
                 res.passed("dispatch.tier")
             else:
                 res.fail("dispatch.tier", "tier%d is below the minimum tier%d of %s" % (tier, need, role))
@@ -353,7 +356,7 @@ def check(args: list) -> Result:
         if line_err is not None:
             res.fail("dispatch.small", line_err)
         else:
-            _line(res, "dispatch.small", dispatch.small_errors(line, dispatch_ids(sections, cfg), root, cfg))
+            _line(res, "dispatch.small", small_reasons)
 
     if role is None or model is None or tier is None:
         _not_checked(res, "dispatch.top-tier", "dispatch.tier")
