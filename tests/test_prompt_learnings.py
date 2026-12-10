@@ -360,6 +360,109 @@ def _pr_body_pending(gates):
     return "pr-body" not in gates
 
 
+# Finding F-20261210-wa3j (L2.1b task review 1, R1-1): every skip this module can take is a hand-typed row here. A row is
+# (the function holding the skip, the skip reference, the `if` conditions it sits under (innermost first), the reason).
+_SKIP_NAMES = ("skipTest", "skip", "skipIf", "skipUnless", "SkipTest", "expectedFailure")
+SKIP_ROWS = (
+    ("LearningsPromptTest.test_new_sentences_in_place_on_disk", "self.skipTest", ("not _has_denial(role)",),
+     "merged:records not on this branch"),
+    ("LearningsPromptTest.test_harmless_rewordings_pass", "self.skipTest", ("old not in paragraph(t, label)",),
+     "reworded on disk; unpinned, so never a failure"),
+    ("LearningsDocsTest.test_every_doc_edit_in_place", "self.skipTest", ("_pe_pending(fid, read(rel), new)",),
+     "docs PR plan text not on this branch"),
+    ("LearningsDocsTest.test_each_doc_pin_fails_restored", "self.skipTest", ("_pe_pending(fid, read(rel), new)",),
+     "docs PR plan text not on this branch"),
+    ("LearningsDocsTest.test_each_doc_pin_fails_without_new", "self.skipTest", ("_pe_pending(fid, read(rel), new)",),
+     "docs PR plan text not on this branch"),
+    ("PrBodyCommandTest.test_named_command_passes_a_passing_body", "self.skipTest", ("_pr_body_pending(GATES)",),
+     "Rq-L2-1 not on this branch"),
+)
+_EXTRA_SKIPS = (          # a skip added after the table was typed, one per mechanism the standard library offers
+    "    def test_a(self):\n        self.skipTest('x')\n",
+    "    def test_a(self):\n        if True:\n            self.skipTest('x')\n",
+    "    def test_a(self):\n        raise unittest.SkipTest('x')\n",
+    "    @unittest.skip('x')\n    def test_a(self):\n        pass\n",
+    "    @unittest.skipIf(True, 'x')\n    def test_a(self):\n        pass\n",
+    "    @unittest.skipUnless(False, 'x')\n    def test_a(self):\n        pass\n",
+    "    @unittest.expectedFailure\n    def test_a(self):\n        pass\n",
+)
+
+
+def _parents(tree):
+    return {child: parent for parent in ast.walk(tree) for child in ast.iter_child_nodes(parent)}
+
+
+def _skip_sites(tree):
+    """Every reference to a skip mechanism in tree, as (line, row, call node or None, enclosing If nodes innermost first)."""
+    parents = _parents(tree)
+    found = []
+    for node in ast.walk(tree):
+        name = node.attr if isinstance(node, ast.Attribute) else node.id if isinstance(node, ast.Name) else None
+        if name not in _SKIP_NAMES:
+            continue
+        call = parents.get(node)
+        call = call if isinstance(call, ast.Call) and call.func is node else None
+        guards, ifs, scope, child, up = [], [], [], node, parents.get(node)
+        while up is not None:
+            if isinstance(up, (ast.If, ast.IfExp)):
+                body = up.body if isinstance(up.body, list) else [up.body]
+                orelse = up.orelse if isinstance(up.orelse, list) else [up.orelse]
+                if any(child is n for n in body):
+                    guards.append(ast.unparse(up.test))
+                    ifs.append(up)
+                elif any(child is n for n in orelse):
+                    guards.append("not (" + ast.unparse(up.test) + ")")
+                    ifs.append(up)
+            if isinstance(up, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                scope.append(up.name)
+            child, up = up, parents.get(up)
+        reason = "<no call>"
+        if call is not None:
+            first = call.args[0] if call.args else None
+            reason = first.value if isinstance(first, ast.Constant) and isinstance(first.value, str) \
+                else ", ".join(ast.unparse(a) for a in call.args)
+        row = (".".join(reversed(scope)) or "<module>", ast.unparse(node), tuple(guards), reason)
+        found.append((node.lineno, row, call, ifs))
+    return sorted(found, key=lambda s: s[0])
+
+
+def _skip_site_problems(tree, rows):
+    """The sites of tree that no row names, and the rows no site matches (each row once per site)."""
+    left = list(rows)
+    out = []
+    for line, row, _, _ in _skip_sites(tree):
+        if row in left:
+            left.remove(row)
+        else:
+            out.append("skip site at line %d is no hand-typed row: %r" % (line, row))
+    return out + ["hand-typed skip row has no site: %r" % (row,) for row in left]
+
+
+def _skip_variants(source):
+    """(label, function of the site, tree) for each mutation of one site of source, then one per appended extra skip."""
+    out = []
+    for i in range(len(_skip_sites(ast.parse(source)))):
+        for kind in ("unconditional", "negated", "reworded"):
+            tree = ast.parse(source)
+            line, row, call, ifs = _skip_sites(tree)[i]
+            if kind == "unconditional":
+                owner = _parents(tree)[ifs[0]]
+                for field in ("body", "orelse", "finalbody"):
+                    seq = getattr(owner, field, None)
+                    if isinstance(seq, list) and any(ifs[0] is n for n in seq):
+                        at = [n is ifs[0] for n in seq].index(True)
+                        seq[at:at + 1] = ifs[0].body
+            elif kind == "negated":
+                ifs[0].test = ast.UnaryOp(ast.Not(), ifs[0].test)
+            else:
+                call.args[0] = ast.Constant("reworded")
+            out.append(("%s, line %d, %s" % (row[0], line, kind), row[0], tree))
+    for extra in _EXTRA_SKIPS:
+        tree = ast.parse(source + "\n\nclass _Extra(unittest.TestCase):\n" + extra)
+        out.append(("appended skip %r" % (extra,), "_Extra", tree))
+    return out
+
+
 class LearningsPromptTest(unittest.TestCase):
     def test_new_sentences_in_place_on_disk(self):                       # P1 P2 F1 F2
         for role in sorted({r for _, r, _, _, _ in ALL_SENTENCES}):
@@ -710,6 +813,39 @@ class PrBodyCommandTest(GitIsolatedTestCase):
         argv = [sys.executable] + [body if a == "<file>" else a for a in PR_COMMAND.split(" ")[1:]]
         done = subprocess.run(argv, cwd=pc.REPO_ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         self.assertEqual(done.returncode, 0, (done.stdout, done.stderr))
+
+
+class SkipSitesTest(unittest.TestCase):
+    """Rows S1 and S2 (F-20261210-wa3j): the skips of this module are the hand-typed SKIP_ROWS, each under its exact
+    condition with its exact reason; the sites are generated from the module's own source by ast."""
+
+    def source(self):
+        return inspect.getsource(sys.modules[__name__])
+
+    def test_skip_sites_are_the_hand_typed_rows(self):                     # S1
+        self.assertEqual(len(SKIP_ROWS), 6)                                  # counted by hand: one row per site
+        sites = _skip_sites(ast.parse(self.source()))
+        self.assertEqual(len(sites), 6, [(line, row) for line, row, _, _ in sites])
+        self.assertEqual(_skip_site_problems(ast.parse(self.source()), SKIP_ROWS), [])
+
+    def test_the_r2_skip_is_taken_only_while_the_key_is_absent(self):      # S2
+        row = ("PrBodyCommandTest.test_named_command_passes_a_passing_body", "self.skipTest",
+               ("_pr_body_pending(GATES)",), "Rq-L2-1 not on this branch")
+        self.assertIn(row, [r for _, r, _, _ in _skip_sites(ast.parse(self.source()))])
+        self.assertIn(row, SKIP_ROWS)
+        for variant, owner, tree in _skip_variants(self.source()):
+            if owner == row[0]:
+                with self.subTest(variant=variant):
+                    self.assertTrue([p for p in _skip_site_problems(tree, SKIP_ROWS) if row[0] in p])
+
+    def test_new_moved_unguarded_and_reworded_skips_refused(self):         # S1: generated, one problem naming each
+        variants = _skip_variants(self.source())
+        self.assertEqual(len(variants), 3 * len(SKIP_ROWS) + len(_EXTRA_SKIPS))          # coverage guard
+        for variant, owner, tree in variants:
+            with self.subTest(variant=variant):
+                problems = _skip_site_problems(tree, SKIP_ROWS)
+                self.assertTrue(problems)
+                self.assertTrue([p for p in problems if "no hand-typed row" in p and owner in p], problems)
 
 
 if __name__ == "__main__":
