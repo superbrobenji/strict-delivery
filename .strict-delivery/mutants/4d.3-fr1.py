@@ -30,7 +30,7 @@
 # Survivors round (PR #59, CI mutants run 48486205990 on 0dd9a29, pr mode): d3-fr1-46, -56 and -57 SURVIVED against tests.test_init_key_pairs (and tests.test_init,
 # tests.test_init_over_long); their KILL is the new module tests.test_init_planned_guards (row G: `.git` without hooks; row C: the `index` cells U-1 refuses). No other id changes.
 # tests.test_init_reviews also kills -56 and -57 (controller's step-1 par_mutants run at 0dd9a29: TestPairMatrix.test_pair_matrix on the 10 `index` cells that U-1 refuses and that equal a planned directory); -46 survives it.
-# Split of tests/test_init_key_pairs.py (stream-common :94, config 27): 56 of the 59 KILL rows that named tests.test_init_key_pairs name the split modules that hold their killing tests (the planned family in tests.test_init_key_pairs_planned, the non-ASCII family in _ascii, test_key_pair_matrix as the three shards _matrix_a/_b/_c); evidence: the proof file for 20 ids, the pr summary of CI run 48486205990 for 36; d3-fr1-49, -50 and -51 have none and keep tests.test_init_key_pairs until their run.
+# Split of tests/test_init_key_pairs.py (stream-common :94, config 27): All 59 KILL rows that named tests.test_init_key_pairs name the split modules that hold their killing tests (the planned family in tests.test_init_key_pairs_planned, the non-ASCII family in _ascii, test_key_pair_matrix as the three shards _matrix_a/_b/_c); evidence: the proof file for 20 ids, the pr summary of CI run 48486205990 for 36; d3-fr1-49, -50 and -51 had none and were run (par_mutants, both interpreters): all three KILLED by tests.test_init_key_pairs_planned (-51 is the `line()` message of `_doctor_planned`, which the matrix shards do not reach: SURVIVED there), and d3-fr1-85, -87, -89 KILLED by tests.test_init_over_long.
 M = {
     'd3-fr1-1': ('gates/tools/init.py', '            if key != store and inside(key, store):', '            if key != store and not inside(key, store):'),
     'd3-fr1-2': ('gates/tools/init.py', '        if f[key] == f["architecture"]:', '        if f[key] != f["architecture"]:'),
@@ -210,9 +210,9 @@ KILL = {
     'd3-fr1-46': ('tests.test_init_planned_guards',),
     'd3-fr1-47': ('tests.test_init_key_pairs_planned',),
     'd3-fr1-48': ('tests.test_init_key_pairs_planned',),
-    'd3-fr1-49': ('tests.test_init_key_pairs',),
-    'd3-fr1-50': ('tests.test_init_key_pairs',),
-    'd3-fr1-51': ('tests.test_init_key_pairs',),
+    'd3-fr1-49': ('tests.test_init_key_pairs_planned',),
+    'd3-fr1-50': ('tests.test_init_key_pairs_planned',),
+    'd3-fr1-51': ('tests.test_init_key_pairs_planned',),
     'd3-fr1-52': ('tests.test_init_key_pairs_planned',),
     'd3-fr1-53': ('tests.test_init_key_pairs_planned',),
     'd3-fr1-54': ('tests.test_init_key_pairs_planned',),
