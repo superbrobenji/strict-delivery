@@ -19,7 +19,7 @@
 # dropped CV-B571-1: equivalent: for the one-character word `-`, `word[1:]` is empty, so the loop and the `any(...)` over it do nothing and the length test changes no result
 # dropped CV-P147-1: equivalent: `call` is None whenever `scan.plain` is false (pre_bash.py:112), so `scan.plain` adds nothing to `call is not None` and replacing it by True changes no result
 # dropped CV-P153-1: equivalent: `_judged` returns at its first test unless `is_commit` or `is_write` holds, so `True and not is_commit` equals `is_write and not is_commit` on every input that reaches it
-# dropped CV-B831-2: equivalent: expansion_words is a prefix of args, so n_flag(call.args) already reads it
+# dropped CV-B831-2: equivalent: expansion_words is a prefix of args, so n_flag(call.args) already reads it (history: F-20261210-irpr removed the redundant operand in 3b.2-F part 2a; CV-B831-1 now drops the whole condition)
 
 M = {
     # bashpolicy.py:41 ported: ch/hk2-3b2-mutants-task.py M17
@@ -42,7 +42,7 @@ M = {
     # bashpolicy.py:192 guard: text refusals
     'CV-B192-1': ('gates/lib/bashpolicy.py', '            if tok in HOME_NAMES:\n', '            if tok not in HOME_NAMES:\n'),
     # bashpolicy.py:209 ported: ch/hk2-3b2-mutants-task.py M1
-    'CV-task-M1': ('gates/lib/bashpolicy.py', 'if any(t.startswith("--no-v") for v in views for t in _runs(v)):', 'if any(t == "--no-verify" for v in views for t in _runs(v)):'),
+    'CV-task-M1': ('gates/lib/bashpolicy.py', 'if any(t.startswith("--no-v") for v in nested for t in _runs(v)):', 'if any(t == "--no-verify" for v in nested for t in _runs(v)):'),
     # bashpolicy.py:210 message: FAIL hook.bash.bypass.no-verify: --no-verify and its abbrevi
     'CV-B210-1': ('gates/lib/bashpolicy.py', '        out.append("FAIL hook.bash.bypass.no-verify: --no-verify and its abbreviations are refused; "\n', '        out.append("FAIL hook.bashx.bypass.no-verify: --no-verify and its abbreviations are refused; "\n'),
     # bashpolicy.py:212 ported: ch/hk2-3b2-mutants-task.py M2
@@ -232,7 +232,7 @@ M = {
     'CV-B830-1': ('gates/lib/bashpolicy.py', '    if call.sub == "commit":\n', '    if call.sub != "commit":\n'),
     'CV-B830-2': ('gates/lib/bashpolicy.py', '    if call.sub == "commit":\n', '    if call.sub == "commitx":\n'),
     # bashpolicy.py:831 guard: commit_refusals steps
-    'CV-B831-1': ('gates/lib/bashpolicy.py', '        if n_flag(call.args) or n_flag(call.expansion_words):\n', '        if False or n_flag(call.expansion_words):\n'),
+    'CV-B831-1': ('gates/lib/bashpolicy.py', '        if n_flag(call.args):\n', '        if False:\n'),
     # bashpolicy.py:832 message: FAIL hook.bash.bypass.n-flag: git commit -n skips the hooks;
     'CV-B832-1': ('gates/lib/bashpolicy.py', '            out.append("FAIL hook.bash.bypass.n-flag: git commit -n skips the hooks; the human can run the command "\n', '            out.append("FAIL hook.bashx.bypass.n-flag: git commit -n skips the hooks; the human can run the command "\n'),
     # bashpolicy.py:835 guard: commit_refusals steps
@@ -270,7 +270,7 @@ M = {
     # pre_bash.py:65 ported: ch/hk2-3b2-mutants-task.py M29
     'CV-task-M29': ('gates/hooks/pre_bash.py', '        if healthy:\n            return Result("hook.bash.gates", [])\n        return githooks.pre_commit_result(root)\n', '        if False:\n            return Result("hook.bash.gates", [])\n        return githooks.pre_commit_result(root)\n'),
     # pre_bash.py:73 guard: hook entry: actor, target, gates and input checks
-    'CV-P73-1': ('gates/hooks/pre_bash.py', '    if not named:\n', '    if named:\n'),
+    'CV-P73-1': ('gates/hooks/pre_bash.py', '    if not named or _nul_in(ctx, named):', '    if named or _nul_in(ctx, named):'),
     # pre_bash.py:112 nonguard: conditional expressions and bookkeeping of the hook
     'CV-P112-1': ('gates/hooks/pre_bash.py', '    call = git_call(scan, aliases) if scan.plain else None\n', '    call = git_call(scan, aliases) if not (scan.plain) else None\n'),
     # pre_bash.py:114 nonguard: conditional expressions and bookkeeping of the hook
