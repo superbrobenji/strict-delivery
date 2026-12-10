@@ -12,13 +12,14 @@
 # M1-M43) whose old text still applies exactly once; their KILL is the test module that kills the line (the function's own module; 3b.2.py names the same).
 # GUARD lists the guard and ported ids; non-guard, matrix and message ids run in the sampled 25 % and at the stream-end full run.
 # Not ported (not applying exactly once at this head): ch/hk2-3b2-mutants-task.py M25 (text gone), M33 and M36 (already in 3b.2.py as hk2-tb.M33, hk2-tb.M36).
-# Ids: 154 (guard 60, matrix 21, message 27, nonguard 16, ported 30).
+# Ids: 153 (guard 59, matrix 21, message 27, nonguard 16, ported 30; CV-B831-2 dropped below as equivalent after fix round 9).
 # Generated mutants dropped before the run as equivalent (stream-common line 70, one line each):
 # dropped CV-B415-2: equivalent: for the one-character word `-`, `word[1:]` is empty, so the loop and the `any(...)` over it do nothing and the length test changes no result
 # dropped CV-B415-4: equivalent: for the one-character word `-`, `word[1:]` is empty, so the loop and the `any(...)` over it do nothing and the length test changes no result
 # dropped CV-B571-1: equivalent: for the one-character word `-`, `word[1:]` is empty, so the loop and the `any(...)` over it do nothing and the length test changes no result
 # dropped CV-P147-1: equivalent: `call` is None whenever `scan.plain` is false (pre_bash.py:112), so `scan.plain` adds nothing to `call is not None` and replacing it by True changes no result
 # dropped CV-P153-1: equivalent: `_judged` returns at its first test unless `is_commit` or `is_write` holds, so `True and not is_commit` equals `is_write and not is_commit` on every input that reaches it
+# dropped CV-B831-2: equivalent: expansion_words is a prefix of args, so n_flag(call.args) already reads it
 
 M = {
     # bashpolicy.py:41 ported: ch/hk2-3b2-mutants-task.py M17
@@ -232,7 +233,6 @@ M = {
     'CV-B830-2': ('gates/lib/bashpolicy.py', '    if call.sub == "commit":\n', '    if call.sub == "commitx":\n'),
     # bashpolicy.py:831 guard: commit_refusals steps
     'CV-B831-1': ('gates/lib/bashpolicy.py', '        if n_flag(call.args) or n_flag(call.expansion_words):\n', '        if False or n_flag(call.expansion_words):\n'),
-    'CV-B831-2': ('gates/lib/bashpolicy.py', '        if n_flag(call.args) or n_flag(call.expansion_words):\n', '        if n_flag(call.args) or False:\n'),
     # bashpolicy.py:832 message: FAIL hook.bash.bypass.n-flag: git commit -n skips the hooks;
     'CV-B832-1': ('gates/lib/bashpolicy.py', '            out.append("FAIL hook.bash.bypass.n-flag: git commit -n skips the hooks; the human can run the command "\n', '            out.append("FAIL hook.bashx.bypass.n-flag: git commit -n skips the hooks; the human can run the command "\n'),
     # bashpolicy.py:835 guard: commit_refusals steps
@@ -420,7 +420,6 @@ KILL = {
     'CV-B830-1': ('tests.test_bashpolicy',),
     'CV-B830-2': ('tests.test_bashpolicy',),
     'CV-B831-1': ('tests.test_bashpolicy',),
-    'CV-B831-2': ('tests.test_bashpolicy',),
     'CV-B832-1': ('tests.test_bashpolicy',),
     'CV-B835-1': ('tests.test_bashpolicy',),
     'CV-task-M23': ('tests.test_bashpolicy',),
@@ -503,7 +502,6 @@ GUARD = (
     'CV-B830-1',
     'CV-B830-2',
     'CV-B831-1',
-    'CV-B831-2',
     'CV-B835-1',
     'CV-B840-1',
     'CV-B847-1',
