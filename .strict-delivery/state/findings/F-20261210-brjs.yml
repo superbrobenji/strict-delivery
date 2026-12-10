@@ -1,0 +1,25 @@
+schema: finding/1
+id: F-20261210-brjs
+status: open
+source: "R3.1 task review 1 (residual/R3.1-review-1.md), unstated behaviour: with R3.1's SessionStart required-read list, every session start computes blob ids through gates/lib/gitinfo.py blob_ids (:322), which stages the paths with git add into a temporary index, so git writes one blob object per read entry into .git/objects. The behaviour is gitinfo.blob_ids' own (also used by context_cli), not code R3.1 changes. Owner: context follow-up (proposed; program controller, 2026-12-10)."
+severity: LOW
+class: "SessionStart writes git blob objects via gitinfo.blob_ids (the context path's blob ids; Task 5a.1 behaviour): one object per required-read entry at every session start"
+siblings: []
+cites:
+  - file: gates/lib/gitinfo.py
+    lines: 322-356
+    sha: 28244e2af28bdf59c3bfd2cfc60b7d2be99fbe6b
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: context follow-up (proposed)
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 28244e2af28bdf59c3bfd2cfc60b7d2be99fbe6b
+    by: residual-controller-16
+caused_by_change: false
+dimension: git object writes by read-only hooks
