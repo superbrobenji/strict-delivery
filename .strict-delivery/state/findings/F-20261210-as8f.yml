@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261210-as8f
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c24-r3-review.md F4
+severity: LOW
+class: "tests/test_init.py unused imports after the split: builtins, copy, socket, doctor, schema, templates"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: fb4c3d7728d02b6c954dbd961d44c4c21411da66
+    by: stream-config-24
+review_round: 4
+caused_by_change: true
+dimension: split leftovers

@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261210-7na3
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c24-r3-review.md F1
+severity: MEDIUM
+class: "tests/test_init_over_long.py:129-139 refusal() expects one line where Linux lists the paths.<key> line plus one planned-directory line per proper ancestor over 1023 bytes: test_ol_probe_shapes deep x decisions, findings, claims, plan_state, programs, playbooks (CI strict-delivery 48445967552 job 148809557744 failures=6); test_ol_probe_shapes long x 14 keys and test_ol_matrix cells hold on ubuntu 3.13"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: fb4c3d7728d02b6c954dbd961d44c4c21411da66
+    by: stream-config-24
+review_round: 4
+caused_by_change: true
+dimension: platform-dependent hand expectations of the over-long refusal (kernel lstat answers)
