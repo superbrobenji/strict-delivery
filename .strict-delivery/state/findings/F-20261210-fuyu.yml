@@ -1,0 +1,32 @@
+schema: finding/1
+id: F-20261210-fuyu
+status: open
+source: 6R.2-F task review 1 (residual/6R.2-F-review-1.md) Finding 2
+severity: LOW
+class: "planted-bug ids of the 6R.2 and 6R.2-F tables that no test can kill: R3-19 (release.py:178 cannot be read at the os.stat site of _read_at), R3-20 (release.py:192 changed while it was being read), RF-G (release.py:434 --root cannot be opened), F35 (managed.py target-name case check lowering one side), F40 (managed.py:599 _write_at passing exact to _open_parents_at)"
+siblings: []
+cites:
+  - file: scripts/release.py
+    lines: 178-192
+    sha: 4f15c0d00b61e5788f50fc1f511e0735440287eb
+  - file: scripts/release.py
+    lines: "434"
+    sha: 4f15c0d00b61e5788f50fc1f511e0735440287eb
+  - file: gates/lib/managed.py
+    lines: 599-603
+    sha: 4f15c0d00b61e5788f50fc1f511e0735440287eb
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 6R.2-F
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 4f15c0d00b61e5788f50fc1f511e0735440287eb
+    by: residual-controller-17
+review_round: 1
+caused_by_change: true
+dimension: planted-bug ids without a killing assertion

@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261210-pafh
+status: open
+source: 6R.2-F task review 1 (residual/6R.2-F-review-1.md) Finding 3
+severity: LOW
+class: "case ids killed only on a case-folding file system, with no recorded equivalence (mutants.yml runs on ubuntu-24.04 only): F09, F11 (6R.2-F.py), RF-A, RF-B (6R.2.py)"
+siblings: []
+cites:
+  - file: .github/workflows/mutants.yml
+    lines: "53"
+    sha: 4f15c0d00b61e5788f50fc1f511e0735440287eb
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 6R.2-F
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 4f15c0d00b61e5788f50fc1f511e0735440287eb
+    by: residual-controller-17
+review_round: 1
+caused_by_change: true
+dimension: case ids killed only on a case-folding file system

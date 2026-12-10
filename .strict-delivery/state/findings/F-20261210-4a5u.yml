@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261210-4a5u
+status: open
+source: 6R.2-F task review 1 (residual/6R.2-F-review-1.md) Finding 1
+severity: LOW
+class: "refusal-line assertions of tests/test_release.py that are not a whole-line assertEqual (row R1): tests/test_release.py:1872 (startswith prefix on the PathMatrix root-at-check refusal lines)"
+siblings: []
+cites:
+  - file: tests/test_release.py
+    lines: "1872"
+    sha: 4f15c0d00b61e5788f50fc1f511e0735440287eb
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 6R.2-F
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 4f15c0d00b61e5788f50fc1f511e0735440287eb
+    by: residual-controller-17
+review_round: 1
+caused_by_change: true
+dimension: whole refusal-line assertions
