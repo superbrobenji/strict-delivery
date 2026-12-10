@@ -422,11 +422,22 @@ def unstaged_paths(root: str) -> list:
     stat-only change is not listed, and a deleted file, an intent-to-add file and a changed submodule are (task 2b.2;
     owner Q-RC-1 (a): colour, external diff and text conversion are switched off; ruling R-G1-1:
     ``--ignore-submodules=none``, so ``diff.ignoreSubmodules`` and ``submodule.<name>.ignore`` cannot hide a changed
-    submodule, and a submodule holding only untracked files is listed too)."""
+    submodule, and a submodule holding only untracked files is listed too). F-20261129-usi6 (task 3b.2-F part 2c): read
+    with ``git --no-optional-locks status --porcelain=v1 -z -uno --no-renames --ignore-submodules=none``, whose work-tree
+    column names the same paths (probe: 12 work-tree states x clean and stat-dirty index x ``GIT_OPTIONAL_LOCKS`` unset and 0,
+    same paths, index bytes unchanged), because ``git diff --name-only`` rewrites a stat-dirty ``.git/index`` even under
+    ``GIT_OPTIONAL_LOCKS=0``. An unmerged path is listed once (``git diff`` listed it twice). Stated limit (not on the hook path):
+    ``changed_paths`` with a revision and the file diff of this module still run ``git diff`` and refresh a stat-dirty index."""
+    return [_text(raw, "status --porcelain") for raw in _unstaged_raw(root)]
+
+
+def _unstaged_raw(root: str) -> list:
+    """The names (bytes) ``unstaged_paths`` decodes, in git's order: the entries of ``git status --porcelain=v1 -z`` whose
+    work-tree column (``Y`` of ``XY``) is not a space (``-uno``: no untracked path; ``--no-renames``: one path per entry)."""
     _require_toplevel(root)
-    p = _run(root, "diff --name-only", ["diff", "--no-color", "--name-only", "-z", "--no-ext-diff", "--no-textconv",
-                                        "--ignore-submodules=none"], opts=FSMONITOR_OFF)
-    return [_text(raw, "diff --name-only") for raw in p.stdout.split(b"\0") if raw]
+    p = _run(root, "status --porcelain", ["status", "--porcelain=v1", "-z", "-uno", "--no-renames", "--ignore-submodules=none"],
+             opts=["--no-optional-locks"] + FSMONITOR_OFF)
+    return [entry[3:] for entry in p.stdout.split(b"\0") if len(entry) > 3 and entry[1:2] != b" "]
 
 
 def flagged_paths(root: str) -> list:

@@ -25,7 +25,11 @@ PUSH_WORDS = ("push",)
 MERGE_WORDS = ("merge", "pull")
 # The git subcommands that write by name (ruling (3b)); branch, checkout and switch write by option (WRITE_OPTIONS).
 GIT_WRITES = ("commit", "push", "merge", "pull", "rebase", "cherry-pick", "revert", "am", "reset", "update-ref",
-              "tag", "stash", "worktree", "symbolic-ref", "replace", "filter-branch", "pack-refs", "gc", "fast-import")
+              "tag", "stash", "worktree", "symbolic-ref", "replace", "filter-branch", "pack-refs", "gc", "fast-import",
+              # F-20261210 (part 2c, finding 2): the rest of the `git help -a` list (2.50.1) that writes a ref in every form: a
+              # push by another name, the importers, the GUIs of commit and push (man page sentence in the W1 table of the
+              # tests), and the command that runs a git command in each repository of a list.
+              "send-pack", "quiltimport", "archimport", "cvsimport", "cvsserver", "p4", "gui", "citool", "for-each-repo")
 # F-20261129-idtw (probe: each candidate in a temporary repository, the refs, packed-refs, HEAD and logs before and after): the six
 # last names above write a ref in every form (symbolic-ref HEAD x, replace A B, filter-branch, pack-refs, gc, fast-import). These
 # subcommands write a ref or the reflog only in the forms named here (``git notes list``, ``reflog show``, ``remote -v`` write
@@ -33,10 +37,28 @@ GIT_WRITES = ("commit", "push", "merge", "pull", "rebase", "cherry-pick", "rever
 # not one plain command, the subcommand token followed by an action token (``_views_indicated``).
 WRITE_ACTIONS = {
     "notes": ("add", "append", "copy", "edit", "merge", "remove", "prune"),
-    "reflog": ("delete", "expire"),
+    "reflog": ("delete", "expire", "drop"),
     "remote": ("add", "rename", "remove", "rm", "prune", "set-head", "update"),
     "bisect": ("start", "good", "bad", "new", "old", "skip", "reset", "run", "replay"),
     "maintenance": ("run",),
+    # F-20261210 (part 2c, finding 2; probe: scratch probe_w1.py against real git 2.50.1): `submodule add` writes the refs of
+    # the new module under .git/modules, `update` checks out in each module, `foreach` runs any command, `deinit` and
+    # `absorbgitdirs` move the module's git directory; `scalar run` is `maintenance run` (prefetch refs, pack-refs, gc); `hook
+    # run` runs any hook; `reflog drop` (2.50) is `reflog delete` for a whole reflog.
+    "submodule": ("add", "update", "foreach", "deinit", "absorbgitdirs"),
+    "scalar": ("run",),
+    "hook": ("run",),
+}
+# F-20261210-m3ru, F-20261210-fu89 (part 2c, findings 3 and 4): the subcommands that name their action in the first word that is
+# no option, where the actions are not all listable (``bisect`` takes terms the user chooses, ``refs`` grows a subcommand per
+# release, ``svn`` has one per Subversion command): a write unless that word is one of the read-only ones (fail closed; no
+# word at all, ``git refs`` and ``git bisect --help``, is usage text). Read-only members: ``bisect log``, ``visualize``,
+# ``view``, ``terms``, ``help``; ``refs verify``, ``list``, ``exists`` (2.50.1 lists ``migrate`` and ``verify``); ``svn`` the
+# subcommands that only print (man page sentences in the W1 table of the tests).
+WRITE_UNLESS = {
+    "bisect": ("log", "visualize", "view", "terms", "help"),
+    "refs": ("verify", "list", "exists"),
+    "svn": ("info", "log", "blame", "find-rev", "propget", "proplist", "show-externals", "show-ignore", "help"),
 }
 # Per subcommand: short option letters and long option names that create, move, copy, delete or force a ref (plan
 # :3336, decision Q4: plus track, orphan and detach; a short cluster holding a letter and a unique long prefix count).
@@ -62,7 +84,7 @@ _SEPARATORS = frozenset(";&|\n()")
 _WAY = "run it with the ! prefix if you must, or ask the owner"
 _BANG = "the human can run the command with the ! prefix"
 _ASCII_ALNUM = frozenset("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz")
-_NOT_UTF8 = "git diff --name-only gave output that is not valid UTF-8"  # gitinfo._text's error for the unstaged paths
+_NOT_UTF8 = "git status --porcelain gave output that is not valid UTF-8"  # gitinfo._text's error for the unstaged paths
 UNSTAGED_REASON = "tracked file has unstaged changes; stage it or stash it, so the gates read the tree being committed"
 
 
@@ -222,16 +244,17 @@ def _home_moved(view: str) -> bool:
 
 def text_refusals(text: str, agent_id: Optional[str] = None) -> list:
     """The FAIL lines of the text checks (no config needed), in the order no-verify, hooks-path, git-config-env, home,
-    decide; each id at most once. The no-verify check also reads the nested texts of a shell operand (``_nested_views``, F-20261129-dgha)."""
+    decide; each id at most once. Every check also reads the nested texts of a shell operand (``_nested_views``, F-20261129-dgha for no-verify,
+    F-20261210-m87c for the others: a split spelling inside the operand has the plain spelling's line)."""
     shellscan._check_str(text, "text")
     if agent_id is not None and (type(agent_id) is not str or agent_id == ""):   # row ET10
         raise TypeError("agent_id must be None or a non-empty str")
-    views = _views(text)
     out = []
     nested = [_fold(view) for pair in _nested_views(text)[0] for view in pair]   # F-20261129-dgha: `bash -c 'git commit --no""-verify'`
     if any(t.startswith("--no-v") for v in nested for t in _runs(v)):
         out.append("FAIL hook.bash.bypass.no-verify: --no-verify and its abbreviations are refused; "
                    "the human can run the command with the ! prefix")
+    views = nested   # F-20261210-m87c (part 2c): the other checks read the nested texts too, as the no-verify check does (the first pair is the outer text's two views)
     if any("hookspath" in v for v in views):
         out.append("FAIL hook.bash.bypass.hooks-path: core.hooksPath is refused; the human can run the command with "
                    "the ! prefix")
@@ -313,54 +336,6 @@ def _operands(words: tuple) -> list:
 
 
 _DIGITS = frozenset("0123456789")
-_DOLLAR_SPECIALS = frozenset("@*?$!#-")   # the one-character parameters: `$@`, `$*`, `$?`, `$$`, `$!`, `$#`, `$-`
-
-
-def _expands(word: str) -> bool:
-    """Row U2: whether ``word`` is one expansion and nothing else, so it only has its value at run time: ``$x`` and the
-    other names (``$_``, ``$1``), ``${x}`` (also ``${x:-y}``), ``$@`` and the other one-character parameters, a lone ``$`` (the
-    scanner splits ``$(echo)`` into ``$``, ``(``, ``echo`` and ``)``), and a word that starts and ends with a backtick. A word with a
-    literal part (``$x.sh``, ``$HOME/run``, the ``$git fetc""h`` the scanner makes of ``$'git fetc""h'``) has a value that is not
-    empty, so it stays a script operand. No Unicode database call (decision CD6): the name characters are listed."""
-    if word[:1] == "`":
-        return word[-1:] == "`"
-    if word[:1] != "$":
-        return False
-    tail = word[1:]
-    if tail[:1] == "{":
-        return tail[-1:] == "}" and "}" not in tail[:-1]
-    return tail == "" or tail in _DOLLAR_SPECIALS or _ASCII_ALNUM.issuperset(tail.replace("_", ""))
-
-
-_PARAMETERS = _DOLLAR_SPECIALS - {"$"}   # `$$x` is read as `$` and `$x` (fail closed), so `$` is no one-character parameter here
-
-
-def _only_expansions(word: str) -> bool:
-    """Row E1 (F-20261210-2vwu): whether ``word`` is two or more expansions and no literal character: ``$x$y``, ``${x}${y}``,
-    ``$1$2``, ``$@$*``, ``$x$`` (the lone ``$`` the scanner leaves of ``$(echo)``), a backtick form after another. Each piece is
-    ``${...}`` (to the first ``}``), ``$`` and a one-character parameter, ``$`` and a run of ASCII name characters, a lone ``$``, or
-    a backtick pair; a word with any other character (``$x.sh``, ``${x}/run.sh``, ``x$y``) is no member. One pass; no Unicode
-    database call (decision CD6)."""
-    at = pieces = 0
-    while at < len(word):
-        if word[at] == "`":
-            end = word.find("`", at + 1) + 1
-            if end == 0:
-                return False
-        elif word[at] != "$":
-            return False
-        elif word.startswith("{", at + 1):
-            end = word.find("}", at + 2) + 1
-            if end == 0:
-                return False
-        elif word[at + 1:at + 2] in _PARAMETERS:
-            end = at + 2
-        else:
-            end = at + 1
-            while end < len(word) and (word[end] in _ASCII_ALNUM or word[end] == "_"):
-                end += 1
-        at, pieces = end, pieces + 1
-    return pieces > 1
 
 
 def _stdin_path(word: str) -> bool:
@@ -371,23 +346,33 @@ def _stdin_path(word: str) -> bool:
     return re.sub("/+", "/", word).startswith(("/dev/", "/proc/"))
 
 
+_RUN_TIME = frozenset("$`*?[{~")   # `$` also stands for ANSI-C and locale quoting: the scanner removes the quotes and keeps the `$`
+
+
+def _run_time(word: str) -> bool:
+    """Row S1 (F-20261210-4tcy, controller decision): whether ``word`` (quote-removed by the scanner) is no literal word: it
+    holds a parameter, command or arithmetic expansion, a backtick, a glob character, a brace, a tilde, or the ``$`` of ANSI-C
+    or locale quoting, so bash may make it ``/dev/stdin`` only at run time. After a stdin shell such a word gets the line a
+    ``/dev/stdin`` operand gets (fail closed). No Unicode database call (decision CD6)."""
+    return any(ch in _RUN_TIME for ch in word)
+
+
 def _no_operand(word: str, ahead: str) -> bool:
-    """Row U2 (U-2, decision 11): whether ``word``, after a shell word, is no provable script operand. The scanner splits
-    ``2>&1`` into ``2``, ``>&`` and ``1``, so a word of ASCII digits (or ``{name}``, bash's variable form) just before a
-    redirection (``ahead``, the next word) is its file descriptor; a word that only expands at run time (``_expands``, one
-    expansion, or ``_only_expansions``, several: row E1) may name no script. Both fail closed: the shell is read as one that
-    reads stdin. No Unicode database call (decision CD6)."""
-    if ahead in _REDIRECTS and (word[:1] == "{" and word[-1:] == "}" and len(word) > 2 or word and _DIGITS.issuperset(word)):
-        return True
-    return _expands(word) or _only_expansions(word)
+    """Row U2 (U-2, decision 11): whether ``word``, after a shell word, is no provable script operand: the scanner splits ``2>&1``
+    into ``2``, ``>&`` and ``1``, so a word of ASCII digits just before a redirection (``ahead``, the next word) is its file
+    descriptor, and the shell is read as one that reads stdin (fail closed). A word that only expands at run time, ``{name}``
+    (bash's variable form of a descriptor) included, is no operand either: ``_run_time`` (row S1) refuses it first. No Unicode
+    database call (decision CD6)."""
+    return ahead in _REDIRECTS and bool(word) and _DIGITS.issuperset(word)
 
 
 def _after_shell(state: tuple, word: str, ahead: str) -> tuple:
     """Decision D11: the ``(skip, operand, forced)`` state of the words after a shell word, one ``word`` further (``ahead``
     is the word after it): ``skip``: this word is a redirection's target or the value of a ``_SHELL_VALUE_OPTIONS`` option
     (it is no script operand); ``operand``: a single-dash ``c`` option or a script operand was seen (not a file-descriptor
-    number of a redirection, not a word that only expands at run time: ``_no_operand``); ``forced``: an ``s`` option was
-    seen, or (row K1) a word that may name stdin (``_stdin_path``) came before any operand."""
+    number of a redirection: ``_no_operand``); ``forced``: an ``s`` option was
+    seen, or (rows K1, S1) a word that may name stdin (``_stdin_path``) or may become a path only at run time
+    (``_run_time``: F-20261210-4tcy) came before any operand."""
     skip, operand, forced = state
     if skip:
         return False, operand, forced
@@ -395,7 +380,7 @@ def _after_shell(state: tuple, word: str, ahead: str) -> tuple:
         return True, operand, forced
     if word[:1] in ("-", "+"):
         return word in _SHELL_VALUE_OPTIONS, operand or ("c" in word and word[:2] != "--"), forced or "s" in word
-    if _stdin_path(word) and not operand:   # row K1: the script operand names stdin, so the shell reads stdin whatever follows
+    if (_stdin_path(word) or _run_time(word)) and not operand:   # rows K1, S1: the script operand may name stdin (now or at run time)
         return False, operand, True
     if _no_operand(word, ahead):   # row U2
         return False, operand, forced
@@ -414,7 +399,7 @@ def _stdin_shell(words: tuple) -> bool:
     """Decision D11: whether a simple command of ``words`` runs a shell that reads its commands from stdin: a ``_shell_word``
     at any position, after any prefix, with no single-dash ``c`` option and no script operand after it (a redirection's
     target and a ``_SHELL_VALUE_OPTIONS`` value are none; neither is a file-descriptor number before a redirection nor a
-    word that only expands at run time, row U2, ``_no_operand``), or with an ``s`` option after it. Each shell word of the
+    word that may become a path only at run time, row S1, ``_run_time``), or with an ``s`` option after it. Each shell word of the
     command starts one state of ``_after_shell``; equal states merge, so the pass is linear."""
     states: set = set()
     padded = words + (";",)
@@ -521,8 +506,13 @@ def is_git_write(sub: str, args) -> bool:
         raise TypeError("git words must be a list of str")
     if sub in GIT_WRITES:
         return True
-    if sub in WRITE_ACTIONS:   # F-20261129-idtw: a write only in the forms that name an action
-        return any(word in WRITE_ACTIONS[sub] for word in args)
+    if sub in WRITE_ACTIONS and any(word in WRITE_ACTIONS[sub] for word in args):   # F-20261129-idtw: a write only in the forms that name an action
+        return True
+    if sub in WRITE_UNLESS:   # F-20261210-m3ru, -fu89: the first word that is no option names the action; a read-only one is no write
+        first = next((word for word in args if word[:1] != "-"), None)
+        return first is not None and first not in WRITE_UNLESS[sub]
+    if sub in WRITE_ACTIONS:
+        return False
     if sub not in WRITE_OPTIONS:
         return False
     letters, longs = WRITE_OPTIONS[sub]
@@ -701,6 +691,17 @@ def n_flag(args) -> bool:
     return False
 
 
+def _state_shape(got: object) -> bool:
+    """Row ET10 as corrected (fix round 1, F-20261210-xvnb): whether a ``Policy.state_access()`` result is a tuple of three, the
+    first an exact ``frozenset`` of ``str``, the second an exact ``list`` of ``str``, the third an exact 4-tuple or ``None``."""
+    if type(got) is not tuple or len(got) != 3:
+        return False
+    tops, fails, record = got
+    return (type(tops) is frozenset and all(type(top) is str for top in tops)
+            and type(fails) is list and all(type(fail) is str for fail in fails)
+            and (record is None or type(record) is tuple and len(record) == 4))
+
+
 def target_root(scan, argv_C: Optional[str], p: Policy) -> tuple:
     """``(root, fails)``: the git top level of the named directory (``-C`` or the scanner's ``cd``, joined to
     ``cwd`` and ``realpath``ed), or of ``cwd``; ``root`` is ``None`` when ``fails`` is not empty. The top level must be one
@@ -726,7 +727,10 @@ def target_root(scan, argv_C: Optional[str], p: Policy) -> tuple:
         top = os.path.realpath(gitinfo.toplevel(os.path.realpath(where)))
     except GateError:
         return None, ["FAIL hook.bash.target: %s has no git top level; %s" % (safe_text(where), _WAY)]
-    tops, why, _record = p.state_access()
+    got = p.state_access()
+    if not _state_shape(got):   # row T1 (F-20261210-xvnb): ET10's exact shape, a wrong one is this check's refusal (fail closed)
+        return None, ["FAIL hook.bash.target: the caller's allowed worktrees cannot be read (a wrong shape); %s" % _WAY]
+    tops, why, _record = got
     if top in tops:
         return top, []
     fails = ["FAIL hook.bash.target: %s is not a worktree this caller may write in (allowed: %s); %s"
@@ -855,6 +859,26 @@ def _action_indicated(view: str) -> bool:
         if tok in WRITE_ACTIONS and any(word in later for word in WRITE_ACTIONS[tok]):
             return True
         later.add(tok)
+    return _unless_indicated(view)
+
+
+_TOKEN_RUN = re.compile("[0-9A-Za-z_-]+")   # ``_runs``' tokens, with their places
+_NOT_A_COMMAND_WORD = frozenset("/.=:@")   # a character next to ``refs`` or ``svn`` that makes it part of a ref name, a path or a URL
+
+
+def _unless_indicated(view: str) -> bool:
+    """F-20261210-m3ru, -fu89: whether ``view`` holds a ``WRITE_UNLESS`` subcommand token (not part of a path, a ref name or
+    a URL: no ``/ . = : @`` next to it) followed, later in the view, by a token that is no option and not one of its read-only
+    words (``git bisect slow HEAD``, ``git refs migrate``; ``bisect log`` and a bare ``bisect`` are none). Fail closed: the first
+    such token may be an option's value or the next command's word. Linear."""
+    nxt = None   # the first token after the current one that is no option, read from the right
+    for hit in reversed(list(_TOKEN_RUN.finditer(view))):
+        tok = hit.group()
+        if tok in WRITE_UNLESS and nxt is not None and nxt not in WRITE_UNLESS[tok] and \
+                view[hit.start() - 1:hit.start()] not in _NOT_A_COMMAND_WORD and view[hit.end():hit.end() + 1] not in _NOT_A_COMMAND_WORD:
+            return True
+        if tok[:1] != "-":
+            nxt = tok
     return False
 
 
@@ -923,22 +947,20 @@ def _alias_lines(call: GitCall, p: Policy, out: list) -> list:
 
 def _unstaged_paths(root: str) -> list:
     """``gitinfo.unstaged_paths(root)``; when that raises (a tracked path whose name is not UTF-8, row HR6, is the only
-    cause git's own success hides), the same ``git diff --name-only -z`` is read as bytes and each name decoded with
-    ``surrogateescape``, so ``safe_text`` shows it as ``\\udcXX`` and the other paths stay listed (R1-6). A second
-    failure raises the first error. Any other first error (a root that is not the top level, a git failure) is raised as it
-    is (R2-1)."""
+    cause git's own success hides), the same ``git status --porcelain=v1 -z`` entries (``gitinfo._unstaged_raw``) are read as
+    bytes and each name decoded with ``surrogateescape``, so ``safe_text`` shows it as ``\\udcXX`` and the other paths stay
+    listed (R1-6). A second failure raises the first error. Any other first error (a root that is not the top level, a git
+    failure) is raised as it is (R2-1). Neither call rewrites ``.git/index`` (F-20261129-usi6)."""
     try:
         return gitinfo.unstaged_paths(root)
     except GateError as first:
         if str(first) != _NOT_UTF8:
             raise
         try:
-            p = gitinfo._run(root, "diff --name-only", ["diff", "--no-color", "--name-only", "-z", "--no-ext-diff",
-                                                        "--no-textconv", "--ignore-submodules=none"],
-                             opts=gitinfo.FSMONITOR_OFF)
+            raws = gitinfo._unstaged_raw(root)
         except GateError:
             raise first from None
-        return [raw.decode("utf-8", "surrogateescape") for raw in p.stdout.split(b"\0") if raw]
+        return [raw.decode("utf-8", "surrogateescape") for raw in raws]
 
 
 def commit_refusals(text: str, p: Policy, run_gates: Callable, stop: bool = False) -> list:

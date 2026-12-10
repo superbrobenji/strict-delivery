@@ -1267,9 +1267,9 @@ class P2aAnchorsTest(ActorCase):
         self.exact("%s | nice bash ${x}${y}" % P2A_FEED, lambda actor: R6_LINE)
         self.exact("%s | bash $1$2" % P2A_FEED, lambda actor: R6_LINE)
 
-    def test_E1_negatives(self):
-        self.passes_all("%s | bash $x.sh" % P2A_FEED)
-        self.passes_all("%s | bash ${x}/run.sh" % P2A_FEED)
+    def test_E1_negatives(self):   # was passes_all: F-20261210-4tcy (row S1) refuses a word that is no literal one
+        self.exact("%s | bash $x.sh" % P2A_FEED, lambda actor: R6_LINE)
+        self.exact("%s | bash ${x}/run.sh" % P2A_FEED, lambda actor: R6_LINE)
 
     def test_D1_split_no_verify_in_a_nested_operand(self):   # the no-verify line and the lines the hook gave before
         for command in ("bash -c 'git commit --no\"\"-verify'", "sh -c 'git commit --n\\o-verify'", "eval 'git commit --no-ver\"\"ify'",
@@ -1405,3 +1405,52 @@ class P2aNulTest(HookCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# ---- Task 3b.2-F part 2c (hooks stream controller 16): hook anchors, one per spelling kind (S1), per member kind (W1) and per
+# option (N1), for the three actors, through the production entry. The F-20261210 fast-import and filter-branch anchors are the
+# P2aAnchorsTest.test_W1_anchor_* generated ones (gl.P2A_ALWAYS holds both).
+class P2cAnchorsTest(ActorCase):
+    def test_W1_bisect_custom_term_in_text(self):
+        self.exact("bash -c 'git bisect slow HEAD'", lambda actor: WLINE % NOT_GIT)
+
+    def test_W1_refs_migrate_in_text(self):
+        self.exact("bash -c 'git refs migrate --ref-format=reftable'", lambda actor: WLINE % NOT_GIT)
+
+    def test_W1_send_pack_and_submodule_update_in_text(self):
+        self.exact("bash -c 'git send-pack ../x main'", lambda actor: WLINE % NOT_GIT)
+        self.exact("sh -c 'git submodule update --init'", lambda actor: WLINE % NOT_GIT)
+
+    def test_W1_reads_keep_exit_0(self):
+        for command in ("bash -c 'git bisect log'", "bash -c 'git refs verify'", "bash -c 'git submodule status'",
+                        "bash -c 'git rev-parse refs/heads/main'", "git bisect log", "git refs verify", "git submodule status"):
+            for actor in self.actors():
+                with self.subTest(command=command, actor=actor[0]):
+                    self.passes(self.run_actor(command, actor), command)
+
+    def test_W1_plain_forms_get_the_target_check(self):   # a write by the new rules is a write: the cwd-target line of a subagent at R
+        for command in ("git bisect slow HEAD", "git refs migrate --ref-format=reftable", "git send-pack x y"):
+            for actor in self.actors():
+                with self.subTest(command=command, actor=actor[0]):
+                    r = self.run_actor(command, actor)
+                    self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", actor[3]) if actor[3] else (0, "", ""))
+
+    def test_N1_hooks_path_home_and_config_env_in_a_nested_operand(self):
+        for command, ident in (("bash -c 'git config core.hooks\"\"Path /tmp/x'", "bypass.hooks-path"),
+                               ("echo 'git config core.hooks\"\"Path /tmp/x' | bash", "bypass.hooks-path"),
+                               ("bash -c 'HO\"\"ME=/x git status'", "bypass.home"),
+                               ("eval 'XDG_CONFIG_\"\"HOME=/x git status'", "bypass.home"),
+                               ("bash -c 'git status --config-\"\"env=a=b'", "bypass.git-config-env")):
+            for actor in self.actors():
+                with self.subTest(command=command, actor=actor[0]):
+                    self.refused(self.run_actor(command, actor), ident)
+
+
+def _p2c_s1_anchor(kind):
+    def test(self):
+        self.exact("%s | bash %s" % (P2A_FEED, gl.P2C_SPELLINGS[kind]("/dev/stdin")), lambda actor: R6_LINE)
+    return test
+
+
+for _kind in gl.P2C_SPELLINGS:
+    setattr(P2cAnchorsTest, "test_S1_anchor_%s" % _kind.replace("-", "_"), _p2c_s1_anchor(_kind))

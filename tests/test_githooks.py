@@ -9,6 +9,7 @@ on a fixture repository, or ``python3 -m gates githook[s]``. Every install targe
 never this checkout's hooks directory. Expected texts are written by hand from the plan (P:1722-1735) and the table."""
 import builtins
 import contextlib
+import hashlib
 import io
 import itertools
 import json
@@ -443,7 +444,7 @@ class PreCommitTest(HookCase):
     def test_pre_commit_read_order(self):  # K5 (F-R2-2): diff first, then ls-files -v; the error names the first read
         d = self.repo()
         called = self.fake_gates()
-        bad_diff = "FAIL githook.input: git diff --name-only gave output that is not valid UTF-8\n"
+        bad_diff = "FAIL githook.input: git status --porcelain gave output that is not valid UTF-8\n"   # F-20261129-usi6: was git diff --name-only
         bad_ls = "FAIL githook.input: git ls-files -v gave output that is not valid UTF-8\n"
         for label, unstaged, flagged, want in (
                 ("both producers fail: diff first", GateError("unstaged boom"), GateError("flagged boom"),
@@ -1173,8 +1174,8 @@ class PrePushTest(HookCase):
                             b"100644," + blob.encode("ascii") + b",bad\xff.txt"], check=True)
             git(e, "commit", "-q", "-m", "name")  # staged equals HEAD: the staged read is clean
             rc, out, err = self.push(e, self.push_line("refs/heads/main", self.head(e)))
-            self.assertEqual((rc, out, err), (1, "FAIL githook.input: git diff --name-only gave output that is not "
-                                                 "valid UTF-8\n", ""))
+            self.assertEqual((rc, out, err), (1, "FAIL githook.input: git status --porcelain gave output that is not "
+                                                 "valid UTF-8\n", ""))   # F-20261129-usi6: was git diff --name-only
 
     def test_pre_push_order_of_checks(self):  # the root and HEAD come before the stdin, the stdin before the tree
         d = os.path.join(self.tmp, "unborn2")
@@ -2208,7 +2209,7 @@ class UnstagedPathsTest(Repos):
         # the work tree has no such file, so git lists it as deleted
         with self.assertRaises(GateError) as e:
             gitinfo.unstaged_paths(d)
-        self.assertEqual(str(e.exception), "git diff --name-only gave output that is not valid UTF-8")
+        self.assertEqual(str(e.exception), "git status --porcelain gave output that is not valid UTF-8")   # F-20261129-usi6: was git diff --name-only
 
     def test_unstaged_paths_index_file(self):  # U13
         d = self.fresh()
@@ -2318,9 +2319,10 @@ class UnstagedPathsTest(Repos):
         calls, patch = spy_runs()
         with patch:
             gitinfo.unstaged_paths(d)
-        diffs = [argv for argv, _ in calls if "diff" in argv]
-        self.assertEqual(diffs, [FSMON_OFF + ["-C", d, "diff", "--no-color", "--name-only", "-z", "--no-ext-diff",
-                                              "--no-textconv", "--ignore-submodules=none"]])  # R-G1-1: config cannot hide a gitlink
+        reads = [argv for argv, _ in calls if "status" in argv or "diff" in argv]
+        # F-20261129-usi6: `status` with no optional locks reads the work-tree column; `git diff --name-only` rewrote a stat-dirty index
+        self.assertEqual(reads, [["git", "--no-optional-locks", "-c", "core.fsmonitor=false", "-C", d, "status", "--porcelain=v1", "-z",
+                                  "-uno", "--no-renames", "--ignore-submodules=none"]])  # R-G1-1: config cannot hide a gitlink
 
     def test_unstaged_paths_submodule(self):  # U15: a gitlink with a new commit, and a dirty submodule
         lib = self.fresh()
@@ -2376,7 +2378,7 @@ class UnstagedPathsTest(Repos):
             fh.write(b"not an index")
         with self.assertRaises(GateError) as e:
             gitinfo.unstaged_paths(d)
-        self.assertEqual(str(e.exception), "git diff --name-only failed (exit 128)")
+        self.assertEqual(str(e.exception), "git status --porcelain failed (exit 128)")   # F-20261129-usi6: was git diff --name-only
 
     def test_unstaged_paths_cleared_env(self):  # U18
         d = self.fresh()
@@ -2385,6 +2387,109 @@ class UnstagedPathsTest(Repos):
         env = {"GIT_DIR": os.path.join(other, ".git"), "GIT_WORK_TREE": other}
         with mock.patch.dict(os.environ, env):
             self.assertEqual(gitinfo.unstaged_paths(d), ["a.txt"])
+
+    # row I1 (F-20261129-usi6): the index bytes stay, the paths are those of `git diff --name-only`, for {clean, stat-dirty} x
+    # {GIT_OPTIONAL_LOCKS unset, 0} x the work-tree states below (H: a tracked path that became a symlink, a directory, a FIFO)
+    I1_STATES = (("modified", ["a.txt"]), ("touched", []), ("staged", []), ("untracked", []), ("deleted", ["a.txt"]),
+                 ("symlink", ["a.txt"]), ("directory", ["a.txt"]), ("fifo", ["a.txt"]), ("intent-to-add", ["new.txt"]),
+                 ("space-name", ["s p.txt"]), ("renamed", []), ("clean", []))
+
+    def i1_repo(self, state, dirty):
+        d = self.fresh(files=("a.txt", "b.txt", "c.txt", "s p.txt"))
+        for name in ("a.txt", "b.txt", "c.txt", "s p.txt"):
+            os.utime(os.path.join(d, name), (1000, 1000))
+        git(d, "update-index", "--really-refresh")   # a clean index: every entry's stat data matches
+        a = os.path.join(d, "a.txt")
+        if state == "modified":
+            write_file(d, "a.txt", "two\n")
+        elif state == "touched":
+            os.utime(a, (2000, 2000))
+        elif state == "staged":
+            write_file(d, "b.txt", "two\n")
+            git(d, "add", "b.txt")
+        elif state == "untracked":
+            write_file(d, "u.txt", "new\n")
+        elif state == "deleted":
+            os.unlink(a)
+        elif state == "symlink":
+            os.unlink(a)
+            os.symlink("b.txt", a)
+        elif state == "directory":
+            os.unlink(a)
+            os.mkdir(a)
+            write_file(a, "inner.txt", "x\n")
+        elif state == "fifo":
+            os.unlink(a)
+            os.mkfifo(a)
+        elif state == "intent-to-add":
+            write_file(d, "new.txt", "n\n")
+            git(d, "add", "-N", "new.txt")
+        elif state == "space-name":
+            write_file(d, "s p.txt", "two\n")
+        elif state == "renamed":   # a staged rename: the work-tree column is empty (with rename detection on, the old name is a second field)
+            git(d, "mv", "b.txt", "b2.txt")
+        if dirty:   # a tracked file with equal content and another mtime: git diff refreshes the index, rewriting it
+            os.utime(os.path.join(d, "c.txt"), (3000, 3000))
+        return d
+
+    @staticmethod
+    def i1_digest(d):
+        with open(os.path.join(d, ".git", "index"), "rb") as fh:
+            return hashlib.sha1(fh.read()).hexdigest()
+
+    def i1_reference(self, d):
+        """The paths of ``git diff --name-only`` as the call read them before, run on a copy of the index (so the real one stays)."""
+        copy = os.path.join(self.tmp, "index-copy-%d" % self.n)
+        shutil.copyfile(os.path.join(d, ".git", "index"), copy)
+        p = subprocess.run(["git", "-c", "core.fsmonitor=false", "-C", d, "diff", "--no-color", "--name-only", "-z", "--no-ext-diff",
+                            "--no-textconv", "--ignore-submodules=none"], env=dict(os.environ, GIT_INDEX_FILE=copy),
+                           stdout=subprocess.PIPE, check=True)
+        return sorted(set(raw.decode("utf-8") for raw in p.stdout.split(b"\0") if raw))
+
+    def test_I1_index_bytes_and_paths_matrix(self):   # 12 states x clean/stat-dirty x GIT_OPTIONAL_LOCKS unset/0 = 48 cells
+        cells = 0
+        for state, want in self.I1_STATES:
+            for dirty in (False, True):
+                for locks in (None, "0"):
+                    d = self.i1_repo(state, dirty)
+                    before = self.i1_digest(d)
+                    env = {"GIT_OPTIONAL_LOCKS": locks} if locks is not None else {}
+                    with self.subTest(state=state, dirty=dirty, locks=locks), mock.patch.dict(os.environ, env):
+                        got = gitinfo.unstaged_paths(d)
+                        self.assertEqual(sorted(got), want)
+                        self.assertEqual(sorted(got), self.i1_reference(d))
+                        self.assertEqual(self.i1_digest(d), before)
+                    cells += 1
+        self.assertEqual(cells, 48)
+
+    def test_I1_the_old_call_does_rewrite_a_stat_dirty_index(self):   # the contradiction: git diff --name-only changes the bytes
+        d = self.i1_repo("clean", True)
+        before = self.i1_digest(d)
+        subprocess.run(["git", "-C", d, "diff", "--name-only"], stdout=subprocess.PIPE, check=True)
+        self.assertNotEqual(self.i1_digest(d), before)
+
+    def test_I1_not_utf8_name_raw_and_index_bytes(self):   # the fallback read of bashpolicy: bytes, the index unchanged
+        d = self.i1_repo("clean", True)
+        blob = subprocess.run(["git", "-C", d, "hash-object", "-w", "--stdin"], input=b"x\n", check=True,
+                              stdout=subprocess.PIPE).stdout.decode("ascii").strip()
+        subprocess.run(["git", "-C", d, "update-index", "--add", "--cacheinfo", b"100644," + blob.encode("ascii") + b",bad\xff.txt"],
+                       check=True)
+        before = self.i1_digest(d)
+        self.assertEqual(gitinfo._unstaged_raw(d), [b"bad\xff.txt"])
+        with self.assertRaises(GateError):
+            gitinfo.unstaged_paths(d)
+        self.assertEqual(self.i1_digest(d), before)
+
+    def test_I1_an_unmerged_path_is_listed_once(self):   # git diff listed it twice; the work-tree column of status lists it once
+        d = self.fresh()
+        git(d, "checkout", "-q", "-b", "other")
+        write_file(d, "a.txt", "other\n")
+        git(d, "commit", "-q", "-am", "o")
+        git(d, "checkout", "-q", "-")
+        write_file(d, "a.txt", "main\n")
+        git(d, "commit", "-q", "-am", "m")
+        subprocess.run(["git", "-C", d, "merge", "other"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
+        self.assertEqual(gitinfo.unstaged_paths(d), ["a.txt"])
 
 
 def listing(d):
