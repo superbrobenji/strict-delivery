@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261210-hs7g
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c27-review-1.md F1
+severity: MEDIUM
+class: "guard-statement classification under :100: path-safety statements in FUNCS-G functions (operand of a guard comparison, no-follow open, walk bound, refusal verdict) cut as not a guard: d3-dr-113-1, d3-dr-114-3, fa2-180-1, d2-dm-440-4, fa2-h-5, fa2-h-8, d2-ho-47-3, d2-dm-217-2, d2-dm-230-2, d2-dm-234-2, fa2-188-1, fa2-190-1, fa2-211-1, dm-123-1, dm-126-1, dm-129-1, d3-dr-601-1, d3-dr-607-1, d3-dr-607-2; doubts to settle: d3-dr-255-1, d3-fr1-27"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d-mutants
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 9b6587ff4d4f1b56fa3020e138876e9cc673d27d
+    by: stream-config-27
+review_round: 1
+caused_by_change: true
+dimension: guard-statement classification under stream-common :100
