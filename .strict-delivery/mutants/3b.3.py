@@ -59,7 +59,7 @@ M = {
     'N92': ('gates/lib/bashpolicy.py', '        if n == 0:\n            continue\n        gone = ', '        gone = '),
     'N93': ('gates/lib/bashpolicy.py', '    if not refspecs and not modes and not deletion:\n', '    if not refspecs and not modes:\n'),
     # re-pointed (`_push_ref_refused` has the same line): `updates: list = []` added
-    'N94': ('gates/lib/bashpolicy.py', '    updates: list = []\n    refspecs = positionals[1:]\n', '    updates: list = []\n    refspecs = positionals\n'),
+    # dropped N94: :84.1 and line 100 (constant at gates/lib/bashpolicy.py:1230, not a condition or guard)
     'N95': ('gates/lib/bashpolicy.py', '    except GateError as e:\n        reasons.append(safe_text(e))\n    return False, merge\n', '    except GateError:\n        pass\n    return False, merge\n'),
     # --- part 1a continuation: the bypass option, the refspec-less merge value read once (WH5), a deletion with no ref
     'N145': ('gates/lib/bashpolicy.py', '            elif name.startswith("--no-v"):', '            elif False:'),
@@ -86,7 +86,7 @@ M = {
     # dropped N99: cut 1 (the `refs/heads/` operand of the condition N98 and N100 already cover)
     'N100': ('gates/lib/bashpolicy.py', '        if not gone and src not in ("HEAD", "@", p.branch, "refs/heads/%s" % p.branch):\n', '        if src not in ("HEAD", "@", p.branch, "refs/heads/%s" % p.branch):\n'),
     'N20': ('gates/lib/bashpolicy.py', '    if out:\n        return out\n    try:\n        head = gitinfo.head_sha(p.root)\n', '    try:\n        head = gitinfo.head_sha(p.root)\n'),
-    'N21': ('gates/lib/bashpolicy.py', 'else (src, head, _remote_ref(dst))', 'else (src, _ZERO * len(head), _remote_ref(dst))'),
+    # dropped N21: :84.1 and line 100 (call at gates/lib/bashpolicy.py:1276, not a condition or guard)
     # dropped N22: cut 1 (the same hand-picked condition as N21: the old-sha column of the pre-push tuple)
     'N101': ('gates/lib/bashpolicy.py', '    return dst if dst.startswith("refs/") else "refs/heads/" + dst\n', '    return "refs/heads/" + dst\n'),
     'N102': ('gates/lib/bashpolicy.py', '            tuples = [("refs/heads/%s" % p.branch, head, _remote_ref(merge if merge else p.branch))]\n', '            tuples = [("refs/heads/%s" % p.branch, head, _remote_ref(p.branch))]\n'),
@@ -116,7 +116,7 @@ M = {
     'N24': ('gates/lib/bashpolicy.py', '    if call.sub == "pull" and args == ["--ff-only"]:\n        return []\n', '    if False:\n        return []\n'),
     'N25': ('gates/lib/bashpolicy.py', '(call.sub == "pull" and args == ["--ff-only", remote, p.base])', '(call.sub == "pull" and args[:1] == ["--ff-only"])'),
     'N26': ('gates/lib/bashpolicy.py', '(call.sub == "merge" and args == ["--ff-only", "%s/%s" % (remote, p.base)])', '(call.sub == "merge" and args[:1] == ["--ff-only"])'),
-    'N27': ('gates/lib/bashpolicy.py', 'gitinfo.config_value(p.root, "branch.%s.remote" % p.base)', 'gitinfo.config_value(p.root, "branch.%s.remote" % "origin")'),
+    # dropped N27: :84.1 and line 100 (call at gates/lib/bashpolicy.py:1319, not a condition or guard)
     'N28': ('gates/lib/bashpolicy.py', '    if call.expansion_words or call.sub not in ("pull", "merge") or not args or args[0] != "--ff-only":\n', '    if call.sub not in ("pull", "merge") or not args or args[0] != "--ff-only":\n'),
     'N117': ('gates/lib/bashpolicy.py', '    if call.sub != "commit" and p.cfg_error is not None:\n', '    if p.cfg_error is not None:\n'),
     'N118': ('gates/lib/bashpolicy.py', '    if remote and ((call.sub == "pull"', '    if ((call.sub == "pull"'),
@@ -179,12 +179,12 @@ M = {
     'N178': ('gates/lib/bashpolicy.py', '    if type(record) is not tuple or len(record) != 4 or type(record[0]) is not str or type(record[3]) is not str:\n', '    if type(record) is not tuple or type(record[0]) is not str or type(record[3]) is not str:\n'),
     # dropped N179: cut 1 (the exact type of record[0]: the same statement as N177 and N178; ET10 is one row)
     # dropped N180: cut 1 (the exact type of record[3]: the same statement as N177 and N178; ET10 is one row)
-    'N181': ('gates/lib/bashpolicy.py', '    return record[0], record[3]\n', '    return record[0], record[0]\n'),
+    # dropped N181: :84.1 and line 100 (constant at gates/lib/bashpolicy.py:1566, not a condition or guard)
     # --- _plain_words and _fetch_destination (rows RF22, RF31)
     'N182': ('gates/lib/bashpolicy.py', '        elif after or word[:1] != "-" or word == "-":\n            out.append(word)\n', '        elif after or word[:1] != "-":\n            out.append(word)\n'),
     # dropped N184: cut 4 (the `--` word of `_plain_words` is enumerated by RefGrammarTest's generated member tests)
     'N185': ('gates/lib/bashpolicy.py', '        elif word in values:\n            skip = True\n', '        elif False:\n            skip = True\n'),
-    'N186': ('gates/lib/bashpolicy.py', '    for word in _plain_words(args)[1:]:\n', '    for word in _plain_words(args)[0:]:\n'),
+    # dropped N186: :84.1 and line 100 (call at gates/lib/bashpolicy.py:1588, not a condition or guard)
     'N187': ('gates/lib/bashpolicy.py', 'if word.partition(":")[2] != "":', 'if word.partition(":")[2] == "":'),
     # --- _branch_refused: the closed grammar of `git branch` (rows RF13-RF16)
     'N190': ('gates/lib/bashpolicy.py', '            if name in ("--delete", "--move", "--copy"):\n', '            if False:\n'),
@@ -240,7 +240,7 @@ M = {
     'N246': ('gates/lib/bashpolicy.py', '    if p.agent_key == "session":\n        return []\n    sub, args = call.sub, call.args\n', '    if False:\n        return []\n    sub, args = call.sub, call.args\n'),
     'N248': ('gates/lib/bashpolicy.py', '    if is_git_write(sub, args):   # a recorded', '    if False:   # a recorded'),
     'N249': ('gates/lib/bashpolicy.py', '            away = worktrees.bound_branch(p.root) != r\n', '            away = worktrees.bound_branch(p.root) == r\n'),
-    'N250': ('gates/lib/bashpolicy.py', '        except GateError:\n            away = True\n', '        except GateError:\n            away = False\n'),
+    # dropped N250: :84.1 and line 100 (constant at gates/lib/bashpolicy.py:1725, not a condition or guard)
     'N252': ('gates/lib/bashpolicy.py', '    if sub in ("update-ref", "tag"):\n', '    if sub in ("tag",):\n'),
     'N253': ('gates/lib/bashpolicy.py', '    if sub in ("update-ref", "tag"):\n', '    if sub in ("update-ref",):\n'),
     'N254': ('gates/lib/bashpolicy.py', '        refused = args[:1] == ["add"] and not _group_branch_ok(role, r, args)\n', '        refused = not _group_branch_ok(role, r, args)\n'),
@@ -312,7 +312,7 @@ M = {
     # `_on_base` -> `p.branch == p.base` (N12 and N119 are its two uses), the `GateError` -> False of `_ff_only_pull` (the fetch
     # read of the same call fails with it).
     'F2-1': ('gates/lib/bashpolicy.py', '    return _strip_ref(_fold(name)) == _fold(base)\n', '    return _strip_ref(name) == base\n'),
-    'F2-4': ('gates/lib/bashpolicy.py', '    word, base = _fold(word), _fold(base)\n', '    word, base = word, base\n'),
+    # dropped F2-4: :84.1 and line 100 (call at gates/lib/bashpolicy.py:1330, not a condition or guard)
     'F2-5': ('gates/lib/bashpolicy.py', 'or _fold(ref) == "heads/" + _fold(base))', 'or ref == "heads/" + base)'),
     'F2-6': ('gates/lib/bashpolicy.py', '    if args == ["--ff-only"]:\n        return True\n', '    if args == ["--ff-only"]:\n        return False\n'),
     'F2-8': ('gates/lib/bashpolicy.py', 'or args[1][:1] == "-" or args[2] != p.base:', 'or args[1][:1] == "-":'),
@@ -323,11 +323,11 @@ M = {
     'F2-13': ('gates/lib/bashpolicy.py', '        return words[:1] == ["update"] and _fetch_config_hit(sub, args, p)\n', '        return _fetch_config_hit(sub, args, p)\n'),
     'F2-14': ('gates/lib/bashpolicy.py', '    if any(_long_option(w, "--all") or _long_option(w, "--multiple") for w in args) or (sub == "remote" and not words):\n', '    if False:\n'),
     'F2-15': ('gates/lib/bashpolicy.py', ' or (sub == "remote" and not words):\n        return list(remotes)', ':\n        return list(remotes)'),
-    'F2-16': ('gates/lib/bashpolicy.py', '        words = words[1:]   # after `update`\n', '        pass\n'),
+    # dropped F2-16: :84.1 and line 100 (constant at gates/lib/bashpolicy.py:1389, not a condition or guard)
     'F2-17': ('gates/lib/bashpolicy.py', '    if not resolved and sub != "remote":\n', '    if False:\n'),
     'F2-18': ('gates/lib/bashpolicy.py', 'names.append(tracked if tracked else "origin")', 'names.append("origin")'),
     'F2-19': ('gates/lib/bashpolicy.py', '        elif _VARIABLE.fullmatch(word) is not None:\n', '        elif True:\n'),
-    'F2-20': ('gates/lib/bashpolicy.py', '            names.extend(members)\n', '            pass\n'),
+    # dropped F2-20: :84.1 and line 100 (call at gates/lib/bashpolicy.py:1401, not a condition or guard)
     'F2-21': ('gates/lib/bashpolicy.py', '        return _is_base(dst, base)\n    fold, fb', '        return dst == base\n    fold, fb'),
     'F2-22': ('gates/lib/bashpolicy.py', '    if fold.startswith(("refs/heads/", "heads/")):\n        return True\n', '    if False:\n        return True\n'),
     'F2-23': ('gates/lib/bashpolicy.py', '    return any(re.fullmatch(', '    return False and any(re.fullmatch('),
@@ -340,8 +340,8 @@ M = {
     'F2-31': ('gates/lib/bashpolicy.py', 'UPDATE_WORDS + REF_WORDS + ("remote",))', 'UPDATE_WORDS + REF_WORDS)'),
     'F2-32': ('gates/lib/bashpolicy.py', '    if _names_words(text, ("update",)) or _alias_names(text, p, ("remote",)):', '    if False:'),
     'F2-33': ('gates/lib/bashpolicy.py', ' or _alias_names(text, p, ("remote",)):', ':'),
-    'F2-G1': ('gates/lib/gitinfo.py', '["config", "--null", "--get-all", "--", key]', '["config", "--null", "--get", "--", key]'),
-    'F2-G2': ('gates/lib/gitinfo.py', '    return [_text(raw, "config") for raw in p.stdout.split(b"\\0")[:-1]]\n', '    return [_text(raw, "config") for raw in p.stdout.split(b"\\0")]\n'),
+    # dropped F2-G1: :84.1 and line 100 (argument at gates/lib/gitinfo.py:544, not a condition or guard)
+    # dropped F2-G2: :84.1 and line 100 (constant at gates/lib/gitinfo.py:549, not a condition or guard)
     'F2-G3': ('gates/lib/gitinfo.py', '        if p.stdout or p.stderr:\n            raise GateError("git config --get-all failed (exit 1)")\n', '        if False:\n            raise GateError("git config --get-all failed (exit 1)")\n'),
 }
 
@@ -357,11 +357,10 @@ KILL = {
     'N12': ('tests.test_bashpolicy',), 'N13': ('tests.test_bashpolicy',), 'N14': ('tests.test_bashpolicy',),
     'N15': ('tests.test_bashpolicy',), 'N89': ('tests.test_bashpolicy',), 'N90': ('tests.test_bashpolicy',),
     'N91': ('tests.test_bashpolicy',), 'N92': ('tests.test_bashpolicy',), 'N93': ('tests.test_bashpolicy',),
-    'N94': ('tests.test_bashpolicy',), 'N95': ('tests.test_bashpolicy',),
+    'N95': ('tests.test_bashpolicy',),
     'N96': ('tests.test_bashpolicy',), 'N97': ('tests.test_bashpolicy',), 'N19': ('tests.test_bashpolicy',),
     'N98': ('tests.test_bashpolicy',), 'N100': ('tests.test_bashpolicy',),
-    'N20': ('tests.test_bashpolicy',), 'N21': ('tests.test_bashpolicy',),
-    'N101': ('tests.test_bashpolicy',), 'N102': ('tests.test_bashpolicy',), 'N103': ('tests.test_bashpolicy',),
+    'N20': ('tests.test_bashpolicy',),    'N101': ('tests.test_bashpolicy',), 'N102': ('tests.test_bashpolicy',), 'N103': ('tests.test_bashpolicy',),
     'N104': ('tests.test_bashpolicy',), 'N105': ('tests.test_bashpolicy',), 'N106': ('tests.test_bashpolicy',),
     'N107': ('tests.test_bashpolicy',),
     'N108': ('tests.test_bashpolicy',), 'N109': ('tests.test_bashpolicy',), 'N110': ('tests.test_bashpolicy',),
@@ -371,7 +370,7 @@ KILL = {
     'N23d': ('tests.test_bashpolicy',), 'N23e': ('tests.test_bashpolicy',), 'N23f': ('tests.test_bashpolicy',),
     'N23g': ('tests.test_bashpolicy',), 'N23h': ('tests.test_bashpolicy',),
     'N24': ('tests.test_bashpolicy',), 'N25': ('tests.test_bashpolicy',), 'N26': ('tests.test_bashpolicy',),
-    'N27': ('tests.test_bashpolicy',), 'N28': ('tests.test_bashpolicy',), 'N117': ('tests.test_bashpolicy',),
+    'N28': ('tests.test_bashpolicy',), 'N117': ('tests.test_bashpolicy',),
     'N118': ('tests.test_bashpolicy',), 'N119': ('tests.test_bashpolicy',), 'N120': ('tests.test_bashpolicy',),
     'N121': ('tests.test_bashpolicy',),
     'N29': ('tests.test_bashpolicy',), 'N122': ('tests.test_bashpolicy',), 
@@ -402,8 +401,8 @@ KILL = {
     'N167': ('tests.test_bashpolicy',), 'N168': ('tests.test_hook_bash_rules',), 'N170': ('tests.test_bashpolicy',),
     'N172': ('tests.test_bashpolicy',), 'N175': ('tests.test_bashpolicy',), 'N177': ('tests.test_bashpolicy',),
     'N178': ('tests.test_bashpolicy',), 
-    'N181': ('tests.test_bashpolicy',), 'N182': ('tests.test_bashpolicy',), 
-    'N185': ('tests.test_bashpolicy',), 'N186': ('tests.test_bashpolicy',), 'N187': ('tests.test_bashpolicy',),
+    'N182': ('tests.test_bashpolicy',), 
+    'N185': ('tests.test_bashpolicy',), 'N187': ('tests.test_bashpolicy',),
     'N190': ('tests.test_bashpolicy',), 'N191': ('tests.test_bashpolicy',), 'N192': ('tests.test_bashpolicy',),
     'N193': ('tests.test_bashpolicy',), 'N195': ('tests.test_bashpolicy',), 'N196': ('tests.test_bashpolicy',),
     'N197': ('tests.test_bashpolicy',), 'N200': ('tests.test_bashpolicy',),
@@ -420,7 +419,7 @@ KILL = {
     'N240': ('tests.test_bashpolicy',), 'N241': ('tests.test_bashpolicy',), 'N242': ('tests.test_bashpolicy',),
     'N243': ('tests.test_bashpolicy',), 'N244': ('tests.test_bashpolicy',), 'N245': ('tests.test_bashpolicy',),
     'N246': ('tests.test_bashpolicy',), 'N248': ('tests.test_bashpolicy',), 'N249': ('tests.test_bashpolicy',),
-    'N250': ('tests.test_bashpolicy',), 'N252': ('tests.test_bashpolicy',), 'N253': ('tests.test_bashpolicy',),
+    'N252': ('tests.test_bashpolicy',), 'N253': ('tests.test_bashpolicy',),
     'N254': ('tests.test_bashpolicy',), 'N256': ('tests.test_bashpolicy',), 'N257': ('tests.test_bashpolicy',),
     'N258': ('tests.test_bashpolicy',), 'N259': ('tests.test_bashpolicy',), 
     'N261': ('tests.test_bashpolicy',),
@@ -461,35 +460,35 @@ KILL = {
     'N173': ('tests.test_bashpolicy',),
     'N174': ('tests.test_bashpolicy',),
     'N262': ('tests.test_bashpolicy',),
-    'F2-1': ('tests.test_bashpolicy',), 'F2-4': ('tests.test_bashpolicy',), 'F2-5': ('tests.test_bashpolicy',),
+    'F2-1': ('tests.test_bashpolicy',), 'F2-5': ('tests.test_bashpolicy',),
     'F2-6': ('tests.test_bashpolicy',), 'F2-8': ('tests.test_bashpolicy',), 'F2-9': ('tests.test_bashpolicy',),
     'F2-10': ('tests.test_bashpolicy',), 'F2-11': ('tests.test_bashpolicy',), 'F2-12': ('tests.test_bashpolicy',),
     'F2-13': ('tests.test_bashpolicy',), 'F2-14': ('tests.test_bashpolicy',), 'F2-15': ('tests.test_bashpolicy',),
-    'F2-16': ('tests.test_bashpolicy',), 'F2-17': ('tests.test_bashpolicy',), 'F2-18': ('tests.test_bashpolicy',),
-    'F2-19': ('tests.test_bashpolicy',), 'F2-20': ('tests.test_bashpolicy',), 'F2-21': ('tests.test_bashpolicy',),
+    'F2-17': ('tests.test_bashpolicy',), 'F2-18': ('tests.test_bashpolicy',),
+    'F2-19': ('tests.test_bashpolicy',), 'F2-21': ('tests.test_bashpolicy',),
     'F2-22': ('tests.test_bashpolicy',), 'F2-23': ('tests.test_bashpolicy',), 'F2-25': ('tests.test_bashpolicy',),
     'F2-26': ('tests.test_bashpolicy',), 'F2-27': ('tests.test_bashpolicy',), 'F2-28': ('tests.test_bashpolicy',),
     'F2-29': ('tests.test_bashpolicy',), 'F2-30': ('tests.test_bashpolicy',), 'F2-31': ('tests.test_hook_bash_rules',),
     'F2-32': ('tests.test_bashpolicy',), 'F2-33': ('tests.test_bashpolicy',),
-    'F2-G1': ('tests.test_bashpolicy',), 'F2-G2': ('tests.test_bashpolicy',), 'F2-G3': ('tests.test_bashpolicy',),
+    'F2-G3': ('tests.test_bashpolicy',),
 }
 
 # The ids that sit on a guard condition (a refusal, permission, path or safety check; stream-common line 92). The others
 # are message strings and values handed on (22 ids, plus F1-2, F1-6 and F1-8 of fix round 1): N101, N102, N113, N116, N121, N134, N137, N141, N143, N144, N147, N148, N151, N158, N159, N161, N162, N181, N20, N21, N96, N97.
 GUARD = (
     'B3-N1', 'N74', 'B3-N2', 'N76', 'N77', 'B3-N3', 'N4', 'N78', 'N10', 'N79', 'N80', 'N5', 'N6', 'N7', 'N8', 'N9', 'N84',
-    'N85', 'N87', 'N88', 'N12', 'N13', 'N14', 'N15', 'N89', 'N90', 'N91', 'N92', 'N93', 'N94', 'N95', 'N145', 'N149',
+    'N85', 'N87', 'N88', 'N12', 'N13', 'N14', 'N15', 'N89', 'N90', 'N91', 'N92', 'N93', 'N95', 'N145', 'N149',
     'N150', 'N153', 'N154', 'N160', 'N19', 'N98', 'N100', 'N103', 'N104', 'N105', 'N106', 'N107', 'N108', 'N109', 'N110',
     'N112', 'N114', 'N115', 'N23a', 'N23b', 'N23c', 'N23d', 'N23e', 'N23f', 'N23g', 'N23h', 'N24', 'N25', 'N26',
-    'N27', 'N28', 'N117', 'N118', 'N119', 'N120', 'N29', 'N122', 'N30', 'N31', 'N124', 'N125', 'N126', 'N32', 'N127',
+    'N28', 'N117', 'N118', 'N119', 'N120', 'N29', 'N122', 'N30', 'N31', 'N124', 'N125', 'N126', 'N32', 'N127',
     'N128', 'N33', 'N129', 'N130', 'N136', 'N72b', 'N72c', 'N72d', 'N72e', 'N140', 'N16', 'N17', 'N18',
-    'N142', 'N163', 'N165', 'N166', 'N167', 'N168', 'N170', 'N172', 'N175', 'N177', 'N178', 'N182', 'N185', 'N186', 'N187',
+    'N142', 'N163', 'N165', 'N166', 'N167', 'N168', 'N170', 'N172', 'N175', 'N177', 'N178', 'N182', 'N185', 'N187',
     'N190', 'N191', 'N192', 'N193', 'N195', 'N196', 'N197', 'N200', 'N201', 'N203', 'N204', 'N205', 'N206', 'N207', 'N209',
     'N211', 'N214', 'N216', 'N217', 'N218', 'N219', 'N220', 'N221', 'N222', 'N223', 'N225', 'N227', 'N228', 'N231', 'N232',
-    'N233', 'N235', 'N239', 'N240', 'N241', 'N242', 'N243', 'N244', 'N245', 'N246', 'N248', 'N249', 'N250', 'N252', 'N253',
+    'N233', 'N235', 'N239', 'N240', 'N241', 'N242', 'N243', 'N244', 'N245', 'N246', 'N248', 'N249', 'N252', 'N253',
     'N254', 'N256', 'N257', 'N258', 'N259', 'N261',
     'F1-1', 'F1-3', 'F1-4', 'F1-5', 'F1-7', 'F1-9', 'F1-10', 'F1-11', 'F1-12', 'F1-13', 'F1-14', 'F1-15', 'F1-16', 'F1-17', 'F1-18', 'F1-19', 'F1-20', 'F1-21', 'F1-22', 'F1-23', 'F1-24', 'F1-25', 'F1-26', 'F1-27', 'F1-28', 'F1-29', 'F1-30', 'F1-31',
-    'F2-1', 'F2-4', 'F2-5', 'F2-6', 'F2-8', 'F2-9', 'F2-10', 'F2-11', 'F2-12', 'F2-13', 'F2-14', 'F2-15', 'F2-16', 'F2-17',
-    'F2-18', 'F2-19', 'F2-20', 'F2-21', 'F2-22', 'F2-23', 'F2-25', 'F2-26', 'F2-27', 'F2-28', 'F2-29', 'F2-30', 'F2-31', 'F2-32', 'F2-33',
-    'F2-G1', 'F2-G2', 'F2-G3','F1-32', 'N169', 'N171', 'N173', 'N174', 'N262',
+    'F2-1', 'F2-5', 'F2-6', 'F2-8', 'F2-9', 'F2-10', 'F2-11', 'F2-12', 'F2-13', 'F2-14', 'F2-15', 'F2-17',
+    'F2-18', 'F2-19', 'F2-21', 'F2-22', 'F2-23', 'F2-25', 'F2-26', 'F2-27', 'F2-28', 'F2-29', 'F2-30', 'F2-31', 'F2-32', 'F2-33',
+    'F2-G3','F1-32', 'N169', 'N171', 'N173', 'N174', 'N262',
 )

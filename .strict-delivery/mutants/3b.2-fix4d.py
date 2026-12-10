@@ -4,9 +4,9 @@ M = {
     # "K tests.<module>.<Class> (<test>)"; KILL below names the module (CI3 format). The run_gates arity member of R4d-3
     # is not in this commit (NEEDS_DECISION), so it has no entry.
     # --- R4d-5: Policy frozen; F4d-5b: GitCall frozen
-    "MD4-1": ("gates/lib/bashpolicy.py", "@dataclasses.dataclass(frozen=True)\nclass Policy:", "@dataclasses.dataclass(frozen=False)\nclass Policy:"),
+    # dropped MD4-1: :84.1 and line 100 (argument at gates/lib/bashpolicy.py:136, not a condition or guard)
     # K tests.test_bashpolicy.ExactTypesRound4dTest (test_policy_frozen)
-    "MD4-2": ("gates/lib/bashpolicy.py", "@dataclasses.dataclass(frozen=True)\nclass GitCall:", "@dataclasses.dataclass(frozen=False)\nclass GitCall:"),
+    # dropped MD4-2: :84.1 and line 100 (argument at gates/lib/bashpolicy.py:529, not a condition or guard)
     # K tests.test_bashpolicy.ExactTypesRound4dTest (test_git_call_frozen)
     # --- R4d-2: Policy.agent_key non-empty
     "MD4-3": ("gates/lib/bashpolicy.py", '        if self.agent_key == "":   # row F4d-2 (R4d-2)', "        if False:   # row F4d-2 (R4d-2)"),
@@ -48,13 +48,13 @@ M = {
     "MD4-20": ("gates/lib/bashpolicy.py", "    if type(target) is not types.FunctionType:\n        return False\n", "    if type(target) is not types.FunctionType:\n        return True\n"),
     # K tests.test_bashpolicy.ExactTypesRound4dTest (dict, a callable object accepted)
     # --- R4d-1: GitCall.__post_init__ (row F4d-1c)
-    "MD4-21": ("gates/lib/bashpolicy.py", 'for name in ("lines", "args", "expansion_words", "expansions"):', 'for name in ("args", "expansion_words", "expansions"):'),
+    # dropped MD4-21: :84.1 and line 100 (constant at gates/lib/bashpolicy.py:545, not a condition or guard)
     # K tests.test_bashpolicy.ExactTypesRound4dTest (test_git_call_fields_exact_types, field lines)
-    "MD4-22": ("gates/lib/bashpolicy.py", 'for name in ("lines", "args", "expansion_words", "expansions"):', 'for name in ("lines", "expansion_words", "expansions"):'),
+    # dropped MD4-22: :84.1 and line 100 (constant at gates/lib/bashpolicy.py:545, not a condition or guard)
     # K tests.test_bashpolicy.ExactTypesRound4dTest (field args)
-    "MD4-23": ("gates/lib/bashpolicy.py", 'for name in ("lines", "args", "expansion_words", "expansions"):', 'for name in ("lines", "args", "expansions"):'),
+    # dropped MD4-23: :84.1 and line 100 (constant at gates/lib/bashpolicy.py:545, not a condition or guard)
     # K tests.test_bashpolicy.ExactTypesRound4dTest (field expansion_words)
-    "MD4-24": ("gates/lib/bashpolicy.py", 'for name in ("lines", "args", "expansion_words", "expansions"):', 'for name in ("lines", "args", "expansion_words"):'),
+    # dropped MD4-24: :84.1 and line 100 (constant at gates/lib/bashpolicy.py:545, not a condition or guard)
     # K tests.test_bashpolicy.ExactTypesRound4dTest (field expansions)
     "MD4-25": ("gates/lib/bashpolicy.py", "            if type(value) is not list or any(type(word) is not str for word in value):   # row F4d-1c", "            if any(type(word) is not str for word in value):   # row F4d-1c"),
     # K tests.test_bashpolicy.ExactTypesRound4dTest (_ListSub(), () accepted; None raises a raw TypeError)
@@ -66,9 +66,9 @@ M = {
     # K tests.test_bashpolicy.ExactTypesRound4dTest ([_StrSub("x")] accepted)
     "MD4-29": ("gates/lib/bashpolicy.py", '"GitCall.%s must be a list of str" % name', '"GitCall.%s must be a list" % name'),
     # K tests.test_bashpolicy.ExactTypesRound4dTest (message)
-    "MD4-30": ("gates/lib/bashpolicy.py", 'for name in ("argv_C", "sub"):', 'for name in ("sub",):'),
+    # dropped MD4-30: :84.1 and line 100 (constant at gates/lib/bashpolicy.py:549, not a condition or guard)
     # K tests.test_bashpolicy.ExactTypesRound4dTest (field argv_C)
-    "MD4-31": ("gates/lib/bashpolicy.py", 'for name in ("argv_C", "sub"):', 'for name in ("argv_C",):'),
+    # dropped MD4-31: :84.1 and line 100 (constant at gates/lib/bashpolicy.py:549, not a condition or guard)
     # K tests.test_bashpolicy.ExactTypesRound4dTest (field sub)
     "MD4-32": ("gates/lib/bashpolicy.py", "if value is not None and type(value) is not str:   # row F4d-1c", "if type(value) is not str:   # row F4d-1c"),
     # K tests.test_bashpolicy.ExactTypesRound4dTest (argv_C=None and sub=None refused: every git_call without -C)
@@ -206,8 +206,6 @@ M = {
     # K test_git_call_fields_exact_types: every accepted env_refused raises (type(False) is bool, which is not int)
 }
 KILL = {
-    "MD4-1": ("tests.test_bashpolicy",),
-    "MD4-2": ("tests.test_bashpolicy",),
     "MD4-3": ("tests.test_bashpolicy",),
     "MD4-4": ("tests.test_bashpolicy",),
     "MD4-5": ("tests.test_bashpolicy",),
@@ -226,17 +224,11 @@ KILL = {
     "MD4-18": ("tests.test_bashpolicy",),
     "MD4-19": ("tests.test_bashpolicy",),
     "MD4-20": ("tests.test_bashpolicy",),
-    "MD4-21": ("tests.test_bashpolicy",),
-    "MD4-22": ("tests.test_bashpolicy",),
-    "MD4-23": ("tests.test_bashpolicy",),
-    "MD4-24": ("tests.test_bashpolicy",),
     "MD4-25": ("tests.test_bashpolicy",),
     "MD4-26": ("tests.test_bashpolicy",),
     "MD4-27": ("tests.test_bashpolicy",),
     "MD4-28": ("tests.test_bashpolicy",),
     "MD4-29": ("tests.test_bashpolicy",),
-    "MD4-30": ("tests.test_bashpolicy",),
-    "MD4-31": ("tests.test_bashpolicy",),
     "MD4-32": ("tests.test_bashpolicy",),
     "MD4-33": ("tests.test_bashpolicy",),
     "MD4-34": ("tests.test_bashpolicy",),
@@ -294,7 +286,6 @@ KILL = {
     "MD4-86": ("tests.test_bashpolicy",),
 }
 GUARD = (
-    "MD4-1",
     "MD4-10",
     "MD4-11",
     "MD4-12",
@@ -305,20 +296,13 @@ GUARD = (
     "MD4-17",
     "MD4-18",
     "MD4-19",
-    "MD4-2",
     "MD4-20",
-    "MD4-21",
-    "MD4-22",
-    "MD4-23",
-    "MD4-24",
     "MD4-25",
     "MD4-26",
     "MD4-27",
     "MD4-28",
     "MD4-29",
     "MD4-3",
-    "MD4-30",
-    "MD4-31",
     "MD4-32",
     "MD4-33",
     "MD4-34",

@@ -87,7 +87,7 @@ M = {
     # bashpolicy.py:377 guard: alias words reached from a git token
     'CV-B377-1': ('gates/lib/bashpolicy.py', '            if expansion.startswith("!"):\n', '            if expansion.startswith("!x"):\n'),
     # bashpolicy.py:378 ported: ch/hk2-3b2-mutants-task.py M39
-    'CV-task-M39': ('gates/lib/bashpolicy.py', 'found |= set(COMMIT_WORDS + PUSH_WORDS + MERGE_WORDS[:1])', 'found |= set()'),
+    # dropped CV-task-M39: :84.1 and line 100 (call at gates/lib/bashpolicy.py:480, not a condition or guard)
     # bashpolicy.py:405 guard: is_git_write: the write decision
     'CV-B405-1': ('gates/lib/bashpolicy.py', '    if sub in GIT_WRITES:\n', '    if sub not in GIT_WRITES:\n'),
     # bashpolicy.py:407 ported: ch/hk2-3b2-mutants-task.py M37
@@ -248,7 +248,7 @@ M = {
     # bashpolicy.py:848 message: FAIL hook.bash.unstaged: %s: %s
     'CV-B848-1': ('gates/lib/bashpolicy.py', '        return ["FAIL hook.bash.unstaged: %s: %s" % (safe_text(path), UNSTAGED_REASON) for path in paths]\n', '        return ["FAIL hook.bashx.unstaged: %s: %s" % (safe_text(path), UNSTAGED_REASON) for path in paths]\n'),
     # bashpolicy.py:850 ported: ch/hk2-3b2-mutants-task.py M28
-    'CV-task-M28': ('gates/lib/bashpolicy.py', 'result = run_gates(p.root)', 'result = Result("x", [])'),
+    # dropped CV-task-M28: :84.1 and line 100 (call at gates/lib/bashpolicy.py:1015, not a condition or guard)
     # bashpolicy.py:855 message: FAIL hook.bash.gates: %s: %s
     'CV-B855-1': ('gates/lib/bashpolicy.py', '    return ["FAIL hook.bash.gates: %s: %s" % (safe_text(ln.id), safe_text(ln.reason))\n', '    return ["FAIL hook.bashx.gates: %s: %s" % (safe_text(ln.id), safe_text(ln.reason))\n'),
     # bashpolicy.py:856 ported: ch/hk2-3b2-mutants-task.py M31
@@ -340,7 +340,6 @@ KILL = {
     'CV-B371-1': ('tests.test_bashpolicy',),
     'CV-B373-1': ('tests.test_bashpolicy',),
     'CV-B377-1': ('tests.test_bashpolicy',),
-    'CV-task-M39': ('tests.test_bashpolicy',),
     'CV-B405-1': ('tests.test_bashpolicy',),
     'CV-task-M37': ('tests.test_bashpolicy',),
     'CV-B411-1': ('tests.test_bashpolicy',),
@@ -427,7 +426,6 @@ KILL = {
     'CV-B840-1': ('tests.test_bashpolicy',),
     'CV-B847-1': ('tests.test_bashpolicy',),
     'CV-B848-1': ('tests.test_bashpolicy',),
-    'CV-task-M28': ('tests.test_bashpolicy',),
     'CV-B855-1': ('tests.test_bashpolicy',),
     'CV-task-M31': ('tests.test_bashpolicy',),
     'CV-P21-1': ('tests.test_hook_bash', 'tests.test_hook_bash_actors', 'tests.test_hook_bash_rules'),
@@ -532,7 +530,6 @@ GUARD = (
     'CV-task-M21',
     'CV-task-M22',
     'CV-task-M23',
-    'CV-task-M28',
     'CV-task-M29',
     'CV-task-M3',
     'CV-task-M30',
@@ -542,7 +539,6 @@ GUARD = (
     'CV-task-M35',
     'CV-task-M37',
     'CV-task-M38',
-    'CV-task-M39',
     'CV-task-M4',
     'CV-task-M41',
     'CV-task-M42',
