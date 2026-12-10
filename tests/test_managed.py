@@ -3,6 +3,7 @@
 Row ids (BL, MK, FB, PB, HG, WR, PL, AP, PV) are those of the task's input-domain table. Expected values are literals
 written by hand; ``schema.validate_managed_block`` and ``OUT`` (a hand-written splitter) are the independent oracles."""
 import ast
+import builtins
 import contextlib
 import dataclasses
 import errno
@@ -685,12 +686,12 @@ class PlanTests(FsCase):
         import pathlib
         self.me("root: must be a string", plan, pathlib.Path(self.r), [], "0.1.0")
 
-    def test_plan_symlinked_root(self):  # PL3, PL43
+    def test_plan_symlinked_root(self):  # PL3, PL43 (F-20261128-wvga W2: plan follows the link, the write refuses it)
         link = os.path.join(self.tmp, "rootlink")
         os.symlink(self.r, link)
         self.assertEqual(plan(link, [Write("a/x.yml", "t\n", "file")], "0.1.0"), ([("a/x.yml", "t\n")], []))
-        self.assertEqual(apply(link, [("a/x.yml", "t\n")]), ["a/x.yml"])
-        self.assertEqual(self.read("a/x.yml"), "t\n")
+        self.me("apply refused: root: is a symbolic link or not a directory", apply, link, [("a/x.yml", "t\n")])
+        self.assertFalse(os.path.lexists(self.path("a")))
 
     def test_plan_root_spellings(self):  # PL4
         self.assertEqual(plan(self.r + "/", [Write("x.yml", "t\n", "file")], "0.1.0")[1], [])
@@ -1293,14 +1294,14 @@ class ApplyTests(FsCase):
         outside = self.outside_dir("b.yml")
         os.chmod(os.path.join(outside, "b.yml"), 0o640)
         self.put_file("a/b.yml", H + "\nold\n", mode=0o600)
-        real = managed._open_parents
+        real = managed._open_parents_at  # F-20261128-wvga: _write walks below its one root descriptor now
 
-        def walk_then_swap(root, parents, create):
-            d = real(root, parents, create)
+        def walk_then_swap(root_fd, parents, create, exact=False):
+            d = real(root_fd, parents, create, exact)
             if create:  # _write's walk only: the swap comes after the descriptor is held
                 self.swap_to_link("a", outside)
             return d
-        with mock.patch.object(managed, "_open_parents", side_effect=walk_then_swap):
+        with mock.patch.object(managed, "_open_parents_at", side_effect=walk_then_swap):
             self.assertEqual(apply(self.r, [("a/b.yml", H + "\nnew\n")]), ["a/b.yml"])
         self.assertEqual(self.read("a.real/b.yml"), H + "\nnew\n")
         self.assertEqual(stat.S_IMODE(os.lstat(self.path("a.real/b.yml")).st_mode), 0o600)  # the held directory's file
@@ -1740,6 +1741,145 @@ class ApplyTests(FsCase):
         self.assertFalse(os.path.exists(self.path("n.yml")))
         self.assertTrue(all(n.startswith(".sd-managed-") or n in (".git", ".strict-delivery", "w.yml")
                             for n in os.listdir(self.r)))
+
+
+class IntSub(int):
+    pass
+
+
+class ListSub(list):
+    pass
+
+
+LACKS = "this platform lacks descriptor-relative file calls (%s)"
+
+
+class DescriptorTests(FsCase):
+    """F-20261128-wvga: the write below one root descriptor (``_write_at``), W2, W3, X1, K3."""
+
+    def root_fd(self, path=None):
+        fd = os.open(path or self.r, os.O_RDONLY | os.O_DIRECTORY)
+        self.addCleanup(os.close, fd)
+        return fd
+
+    def test_write_at_lands_below_the_descriptor_after_the_root_path_is_swapped(self):  # W1
+        fd = self.root_fd()
+        outside = os.path.join(self.tmp, "outside")
+        os.mkdir(outside)
+        hold = os.path.join(self.tmp, "hold")
+        os.rename(self.r, hold)
+        os.symlink(outside, self.r)  # the path the descriptor was opened from now leads out of the sandbox
+        managed._write_at(fd, "a/x.yml", "t\n")
+        self.assertEqual(os.listdir(outside), [])
+        with open(os.path.join(hold, "a", "x.yml"), encoding="utf-8") as fh:
+            self.assertEqual(fh.read(), "t\n")
+
+    def test_open_parents_at_leaves_the_root_descriptor_open_and_returns_a_new_one(self):  # W1
+        fd = self.root_fd()
+        os.mkdir(self.path("a"))
+        for parents, where in (([], self.r), (["a"], self.path("a"))):
+            got = managed._open_parents_at(fd, parents, False)
+            try:
+                self.assertNotEqual(got, fd)
+                self.assertEqual(os.fstat(got).st_ino, os.lstat(where).st_ino)
+            finally:
+                os.close(got)
+            os.fstat(fd)  # still open
+
+    def test_open_parents_at_refuses_a_link_and_a_file_by_name(self):  # H1
+        fd = self.root_fd()
+        os.symlink(self.r, self.path("l"))
+        self.put_file("f", "x")
+        os.mkfifo(self.path("p"))
+        for name in ("l", "f", "p"):
+            with self.subTest(name=name):
+                with self.assertRaises(managed._NotDirectory) as cm:
+                    managed._open_parents_at(fd, [name], True)
+                self.assertEqual(cm.exception.args, (name,))
+
+    def test_write_refuses_a_root_that_is_not_a_directory_not_through_a_link(self):  # W2
+        link = os.path.join(self.tmp, "rootlink")
+        os.symlink(self.r, link)
+        self.put_file("file.txt", "x")
+        fifo = self.path("fifo")
+        os.mkfifo(fifo)
+        for root in (link, self.path("file.txt"), fifo):
+            with self.subTest(root=root):
+                self.me("root: is a symbolic link or not a directory", managed._write, root, "x.yml", "t\n")
+        with self.assertRaises(FileNotFoundError):
+            managed._write(os.path.join(self.r, "missing"), "x.yml", "t\n")
+        managed._write(self.r, "x.yml", "t\n")  # a directory proceeds
+        self.assertEqual(self.read("x.yml"), "t\n")
+        self.assertEqual(self.temp_files(), [])
+
+    def test_write_with_a_non_utf8_root_name(self):  # W2, H1
+        root = os.path.join(self.tmp, "r\udcff")
+        try:
+            os.mkdir(root)
+        except OSError as e:
+            self.skipTest("this file system refuses the name (%s)" % e.strerror)
+        managed._write(root, "x.yml", "t\n")
+        with open(os.path.join(root, "x.yml"), encoding="utf-8") as fh:
+            self.assertEqual(fh.read(), "t\n")
+
+    def test_platform_without_dir_fd_is_refused_by_name(self):  # W3
+        for patched, names in (("supports_dir_fd", "open, mkdir, rename, stat, unlink"), ("supports_fd", "listdir")):
+            with self.subTest(patched=patched):
+                with mock.patch.object(os, patched, set()):
+                    self.me(LACKS % names, managed._write, self.r, "x.yml", "t\n")
+                    self.me(LACKS % names, managed._write_at, self.root_fd(), "x.yml", "t\n")
+                    self.me("apply refused: " + LACKS % names, apply, self.r, [("x.yml", "t\n")])
+                self.assertFalse(os.path.lexists(self.path("x.yml")))
+
+    def test_exact_names_refuse_a_case_variant(self):  # C1
+        fd = self.root_fd()
+        os.mkdir(self.path("dir"))
+        self.put_file("dir/file.yml", "x")
+        for parents in (["Dir"], ["DIR"], ["dIr"]):
+            with self.assertRaises(FileNotFoundError):
+                managed._open_parents_at(fd, parents, False, True)
+        os.close(managed._open_parents_at(fd, ["dir"], False, True))
+        with self.assertRaises(FileExistsError):
+            managed._write_at(fd, "dir/File.yml", "t\n", True)  # a variant of an entry: refused whatever the file system
+        managed._write_at(fd, "dir/other.yml", "t\n", True)
+        self.assertEqual(self.read("dir/other.yml"), "t\n")
+        self.assertEqual(sorted(os.listdir(self.path("dir"))), ["file.yml", "other.yml"])
+
+    def test_exact_types(self):  # X1
+        fd = self.root_fd()
+        for args, msg in (((True, [], False), "root_fd must be int, got bool"),
+                          ((IntSub(fd), [], False), "root_fd must be int, got IntSub"),
+                          ((str(fd), [], False), "root_fd must be int, got str"),
+                          ((fd, ("a",), False), "parents must be list, got tuple"),
+                          ((fd, ListSub(), False), "parents must be list, got ListSub"),
+                          ((fd, [], 0), "create must be bool, got int"),
+                          ((fd, [], None), "create must be bool, got NoneType")):
+            with self.subTest(args=args[1:]):
+                with self.assertRaises(TypeError) as cm:
+                    managed._open_parents_at(*args)
+                self.assertEqual(str(cm.exception), msg)
+        with self.assertRaises(TypeError) as cm:
+            managed._open_parents_at(fd, [], False, 1)
+        self.assertEqual(str(cm.exception), "exact must be bool, got int")
+        for path, text, msg in ((Sub("x.yml"), "t", "path must be str, got Sub"), (None, "t", "path must be str, got NoneType"),
+                                ("x.yml", Sub("t"), "text must be str, got Sub"), ("x.yml", b"t", "text must be str, got bytes")):
+            with self.subTest(path=path, text=text):
+                with self.assertRaises(TypeError) as cm:
+                    managed._write_at(fd, path, text)
+                self.assertEqual(str(cm.exception), msg)
+        self.assertEqual(self.temp_files(), [])
+
+    def test_exception_group_in_a_write_propagates_and_leaves_nothing(self):  # K3
+        if sys.version_info < (3, 11):
+            self.skipTest("BaseExceptionGroup is absent before Python 3.11")
+        group = builtins.BaseExceptionGroup("group", [KeyboardInterrupt()])
+        self.put_file("x.yml", "old\n")
+        with mock.patch.object(os, "fsync", side_effect=group):
+            with self.assertRaises(builtins.BaseExceptionGroup) as cm:
+                managed._write(self.r, "x.yml", "new\n")
+        self.assertIs(cm.exception, group)
+        self.assertEqual(self.read("x.yml"), "old\n")
+        self.assertEqual(self.temp_files(), [])
 
 
 class SourceTests(Base):
