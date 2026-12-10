@@ -5,7 +5,7 @@ review FR-1 (F-20261129-4uxf): the generated key-against-key matrix of ``init``.
 The product: every pair of the 14 ``paths.*`` keys (the state keys and the record directories among them) x the relation
 (equal, ``a`` below ``b``, ``a`` above ``b``) x the spelling (exact, upper case by the one explicit ASCII table of Note H-1),
 91 x 3 x 2 = 546 cells. A cell sets the two keys, every other key stays at its default, on the ``missing`` hooks layout of
-``tests.test_init.TestPairMatrix`` with the config's ``framework_version`` equal to the framework's (so ``doctor.version``
+``tests.test_init_reviews.TestPairMatrix`` with the config's ``framework_version`` equal to the framework's (so ``doctor.version``
 is no fixture artifact). Each cell runs ``init plan`` and ``init apply`` through ``init.main``; an accepted cell then runs
 ``doctor.check`` and every line must PASS; a cell ``init`` refuses for the doctor reason is checked against ``doctor``:
 the same cell with that refusal switched off writes the tree ``init`` would have written, and ``doctor`` FAILs on it
@@ -24,7 +24,7 @@ from unittest import mock
 
 from gates.lib import plugin, print_table, yamlsub
 from gates.tools import doctor, init
-from tests import helpers, test_init as ti
+from tests import helpers, test_init as ti, test_init_reviews as tir
 
 SEED = 20261129
 KEYS = ti.MATRIX_ROWS  # the 14 keys of paths, written out by hand in tests.test_init
@@ -54,6 +54,9 @@ D1_TEXT = ("%s (paths.%s): holds a character outside ASCII space to '~'; init co
 CONFIG_TEXT = ("FAIL init.config: .strict-delivery/config.yml: paths.%s: must be a non-empty normalised repo-relative path "
                "of printable characters; run /strict-delivery:doctor and /strict-delivery:upgrade\n")
 CONTEXT_TEXT = "FAIL init.input: path: must be a relative path inside the root\n"
+# the 14 keys of config.DEFAULTS["paths"] in its order, by hand: D1 lists its lines in this order (config.load merges in place)
+DEFAULTS_ORDER = ("state", "decisions", "findings", "claims", "plan_state", "programs", "playbooks", "receipts", "context",
+                  "architecture", "index", "specs", "plans", "reviews")
 
 
 def non_ascii_cells():
@@ -145,7 +148,7 @@ def expected_for(cell):
 
 
 class TestKeyPairMatrix(ti.More):
-    layouts = ti.TestPairMatrix.layouts
+    layouts = tir.TestPairMatrix.layouts
 
     def setUp(self):
         super().setUp()
@@ -261,7 +264,7 @@ class TestKeyPairMatrix(ti.More):
         self.assertEqual(n, REFUSED_CELLS)
 
     # --- FR-1 cause (b) (Q-CFG21-1 (a)): a configured path against init's own planned files and directories ----------
-    matrix_main = ti.TestPairMatrix.matrix_main
+    matrix_main = tir.TestPairMatrix.matrix_main
 
     def planned_runs(self):
         """``[(row, value, layout, ci, cells, [expected lines])]``: the runs of ``ti.matrix_cells()`` the hand oracle
@@ -457,6 +460,38 @@ class TestKeyPairMatrix(ti.More):
                     n += 1
         self.assertEqual(n, A2_COUNT)
         self.assertEqual(refused, 13 * (len(FIXED_NON_ASCII) - len(CONFIG_REFUSED) + SAMPLE_SIZE))  # every key but context
+
+    def test_non_ascii_context_beside_every_other_non_ascii_key(self):
+        """F-20261206-dzkm (U2), round 3 of the FR-1 final review: ``context`` keeps managed's ``init.input`` only when it is
+        the one non-ASCII value (the lone control below); beside any other non-ASCII key, ``init`` lists every non-ASCII
+        key's D1 line, ``context``'s included, in the order of ``config.DEFAULTS["paths"]`` (written out by hand in
+        ``DEFAULTS_ORDER``); exit 1, nothing written, ``plan`` and ``apply`` alike. Members: ``context`` with each of the
+        other 13 keys (the list is ``KEYS``, pinned equal to the 14 keys of DEFAULTS) and ``context`` with three keys. The
+        expected lines are built from ``D1_TEXT``, not read from ``init``."""
+        self.assertEqual(sorted(DEFAULTS_ORDER), sorted(KEYS))
+        others = [k for k in KEYS if k != "context"]
+        self.assertEqual(len(others), 13)
+        members = [(k,) for k in others] + [("specs", "plans", "reviews")]
+        for extra in members:
+            values = {"context": "ctx/é.md"}
+            values.update({k: "pp/%s/é" % k for k in extra})
+            with self.subTest(keys=("context",) + extra):
+                want = "".join("FAIL init.conflict: " + D1_TEXT % (values[k], k) + "\n" for k in DEFAULTS_ORDER if k in values)
+                self.assertEqual(want.count("\n"), 1 + len(extra))
+                plan, apply, before, after, _fails = self.sandbox(values)
+                self.assertEqual((plan, apply), ((1, want), (1, want)))
+                self.assertEqual(after, before)
+
+    def test_lone_non_ascii_context_and_lone_other_keys_are_unchanged(self):  # U2c and U2a controls
+        plan, apply, before, after, _fails = self.sandbox({"context": "ctx/é.md"})
+        self.assertEqual((plan, apply), ((1, CONTEXT_TEXT), (1, CONTEXT_TEXT)))
+        self.assertEqual(after, before)
+        for keys in (("specs",), ("specs", "plans")):  # context stays ASCII: D1's line for each key, as before
+            values = {k: "pp/%s/é" % k for k in keys}
+            want = "".join("FAIL init.conflict: " + D1_TEXT % (values[k], k) + "\n" for k in DEFAULTS_ORDER if k in values)
+            plan, apply, before, after, _fails = self.sandbox(values)
+            self.assertEqual((plan, apply), ((1, want), (1, want)), keys)
+            self.assertEqual(after, before)
 
     def test_ascii_space_and_tilde_are_accepted_in_every_key(self):  # A2 controls: the two ends of the rule
         for key in KEYS:

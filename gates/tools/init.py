@@ -518,20 +518,30 @@ _SAME = "the same path"
 _INSIDE = "one lies inside the other"
 
 
+def _outside_ascii(value: str) -> bool:
+    """D1's character test: ``value`` holds a character outside U+0020..U+007E."""
+    return any(c < " " or c > "~" for c in value)
+
+
 def _ascii_paths(paths: dict) -> list:
     """D1 (controller decision, run 23, class "non-ASCII spellings of configured paths"; owner answer Q-CFG21-1 (a)): one
     conflict line for each ``paths.*`` value that holds a character outside U+0020..U+007E, the rule ``managed``'s
     ``_check_path`` applies to the files it writes. A file system may equate such spellings (macOS APFS folds U+212A to
     ``k``, and canonically equivalent or case-paired non-ASCII spellings), which the one ASCII map of Note H-1 cannot see,
     so ``doctor`` could FAIL a layout whose compare passed; refusing them makes Note H-1's premise "non-ASCII paths never
-    reach the compare" true for every key. ``context`` keeps ``managed``'s own refusal (``init.input``)."""
-    out = []
+    reach the compare" true for every key. ``context`` keeps ``managed``'s own refusal (``init.input``) when it is the one
+    non-ASCII value; beside another non-ASCII key the refusal does not end the loop: every key's line is listed,
+    ``context``'s included (F-20261206-dzkm; plan :4094 "list every conflict")."""
+    bad = []
     for key, value in paths.items():
-        if any(c < " " or c > "~" for c in value):
-            if key == "context":
-                managed._check_path(value)  # raises ManagedError: the line the written file would get
-            out.append("%s (paths.%s): holds a character outside ASCII space to '~'; init compares configured paths "
-                       "under the ASCII case map only (Note H-1)" % (value, key))
+        if _outside_ascii(value):
+            bad.append((key, value))
+    if len(bad) == 1 and bad[0][0] == "context":
+        managed._check_path(bad[0][1])  # raises ManagedError: the line the written file would get
+    out = []
+    for key, value in bad:
+        out.append("%s (paths.%s): holds a character outside ASCII space to '~'; init compares configured paths "
+                   "under the ASCII case map only (Note H-1)" % (value, key))
     return out
 
 
@@ -619,6 +629,41 @@ def _doctor_planned(paths: dict, files: list, dirs: list, reported: list) -> lis
                 line(p, "planned file", paths[key], "paths." + key, _INSIDE, check)
         if _fold(p).endswith(".yml") and _fold(p).rsplit("/", 1)[0] == f["claims"] and "claims" not in quiet:
             line(paths["claims"], "paths.claims", p, "planned file", _INSIDE, "doctor.registers")
+    return out
+
+
+_NAME_MAX = 255  # bytes in a component: macOS NAME_MAX, the same limit on every platform
+_JOINED_MAX = 1023  # bytes in a path joined to the root: macOS PATH_MAX 1024 less its NUL, the same limit on every platform
+
+
+def _over_long(root: str, paths: dict, dirs: list, files: list) -> list:
+    """Q-CFG21-1 (a) (owner answer 2026-11-29: "init refuses up front the path configs that doctor would FAIL (fail
+    closed)"; plan :4094: init lists every conflict and writes nothing; F-20261206-uxf6, controller decision, run 24): one
+    conflict line for each configured ``paths.*`` value (``paths``) and each directory (``dirs``) or file (``files``, the
+    hook files too) the plan creates or writes whose path has a component over 255 bytes or, joined to ``root``, is over
+    1023 bytes: a file system refuses it (``ENAMETOOLONG``) at the first ``lstat`` or ``mkdir``, after ``plan`` accepted it
+    and ``apply`` wrote the rest. One closed rule for every platform, so a layout accepted on Linux is accepted on macOS.
+    Lengths are the bytes of the file system encoding. A planned path equal to a configured value, or already named, is not
+    named again; a path with both faults gets the component line. The configured spelling is shown, the key or the
+    planned kind in parentheses."""
+    items = [(v, "paths." + k) for k, v in paths.items()]
+    named = set(paths.values())
+    for planned, what in ((dirs, "planned directory"), (files, "planned file")):
+        for p in planned:
+            if p not in named:
+                named.add(p)
+                items.append((p, what))
+    out = []
+    for path, what in items:
+        if max(len(c) for c in os.fsencode(path).split(b"/")) > _NAME_MAX:
+            fault = "a component holds more than 255 bytes"
+            why = "NAME_MAX"
+        elif len(os.fsencode(os.path.join(root, path))) > _JOINED_MAX:
+            fault = "the path joined to the root holds more than 1023 bytes"
+            why = "PATH_MAX"
+        else:
+            continue
+        out.append("%s (%s): %s; init refuses the path on every platform (%s)" % (path, what, fault, why))
     return out
 
 
@@ -728,7 +773,9 @@ def _build(root: str, answers: dict) -> tuple:
         if overlap:  # H5: no write is planned for a path equal to or nested with another planned path
             names = _reported_names(dir_conflicts)  # iu7y: an existing context file under a state key is _dir_plan's line
             dir_conflicts = dir_conflicts + [c for c in overlap if not _is_reported(c.split(": ", 1)[0], names)]
-        elif managed._inspect(root, extra.context_path)[0] != "text":  # CX1, CX2: a present file is never rewritten
+        elif not _outside_ascii(extra.context_path) and managed._inspect(root, extra.context_path)[0] != "text":
+            # CX1, CX2: a present file is never rewritten; a non-ASCII context is D1's line (managed.plan would raise on its
+            # path and end the sources after it: F-20261206-dzkm, plan :4094)
             writes.append(managed.Write(extra.context_path, templates.render(CONTEXT_TEMPLATE, {}), "file"))
         actions, m_conflicts = managed.plan(root, writes, version)
         # write order: config, directories, blocks, CI, settings, hooks (PL3)
@@ -752,6 +799,8 @@ def _build(root: str, answers: dict) -> tuple:
         hook_files = [hooks_rel + "/" + n for n in extra.hook_names if not hooks_rel.startswith("..")]
         git_dirs = [d for d in (".git", ".git/hooks") if os.path.isdir(os.path.join(root, d))]
         conflicts.extend(_doctor_planned(cfg["paths"], planned_files + hook_files, git_dirs, conflicts))  # the same, cause (b)
+        conflicts.extend(_over_long(root, cfg["paths"], extra.dirs, planned_files + hook_files
+                                    + [os.path.join(extra.hooks_dir, n) for n in extra.hook_names if hooks_rel.startswith("..")]))
         if extra.migrate:
             moves = list(all_moves)
             conflicts.extend(move_conflicts)
