@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261210-fu89
-status: open
+status: fixed-unpinned
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk15-3b2f-p2a-rv.md U2
 severity: LOW
 class: git refs migrate rewrites HEAD, logs and refs and is not a git write
@@ -13,11 +13,21 @@ owner:
   task: 3b.2-F
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - tests/test_bashpolicy.py
 history:
   - status: open
     sha: d6ce004b8550f31463101faae75c157b3b5cee8c
     by: controller-hk15
+  - status: planned
+    sha: eea667ec6ce8332dbaa4093d87af26b3ccded3de
+    by: implementer
+  - status: in-progress
+    sha: eea667ec6ce8332dbaa4093d87af26b3ccded3de
+    by: implementer
+  - status: fixed-unpinned
+    sha: eea667ec6ce8332dbaa4093d87af26b3ccded3de
+    by: implementer
 review_round: 2
 caused_by_change: false
 dimension: ref-writing git subcommands
