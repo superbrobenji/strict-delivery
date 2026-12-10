@@ -1146,15 +1146,21 @@ class TreeStateTest(HookCase):
         # the gates then run on the unborn tree and their own lines (block 2: merge-base needs a commit) refuse, exit 2.
         # Main's #44 (14b518a) added the evidence gate to BASE_GATES (a fourth merge-base line) and made
         # .strict-delivery/context.yml an expected path (U holds only config.yml): five lines, exactly these.
+        # Task R3.2 adds the context gate's two lines after them (the commit's target config loads, so gate_context runs
+        # and its own load of the missing context.yml fails): seven lines, exactly these.
         self.refused(r, "gates", absent=("unstaged", "git"))
         self.assertNotIn("git diff", r.stderr)
-        self.assertEqual([ln.split(":")[0] for ln in r.stderr.splitlines()], ["FAIL hook.bash.gates"] * 5)
+        self.assertEqual([ln.split(":")[0] for ln in r.stderr.splitlines()],
+                         ["FAIL hook.bash.gates"] * 5 + ["FAIL context.input", "FAIL hook.bash.context"])
         self.assertEqual(r.stderr.splitlines(), [
             "FAIL hook.bash.gates: schema.context..strict-delivery/context.yml: missing",
             "FAIL hook.bash.gates: register.input: git merge-base failed (exit 128)",
             "FAIL hook.bash.gates: decisions.input: git merge-base failed (exit 128)",
             "FAIL hook.bash.gates: claims.input: git merge-base failed (exit 128)",
             "FAIL hook.bash.gates: evidence.input: git merge-base failed (exit 128)",
+            "FAIL context.input: .strict-delivery/context.yml: missing; run /strict-delivery:init",
+            "FAIL hook.bash.context: the session's required reads are missing, stale or could not be checked; "
+            "read the files named above and commit again; run it with the ! prefix if you must, or ask the owner",
         ])
 
 

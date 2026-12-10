@@ -7,8 +7,10 @@ dispatch or a commit through Claude Code. It does not check the reads of a role 
 was opened at that content, not that it was read in full (the Read tool truncates long files, so a full read cannot
 be told apart).
 
-``--session KEY --kind KIND`` are required. The list is ``context.required`` over ``every``, the kind, the role and
-the handoff's ``required_reads``; one line per id, in list order: ``context.unresolved.<path>`` (a placeholder has no
+``--session KEY`` is required. With ``--kind KIND`` the list is ``context.required`` over ``every``, the kind, the role and
+the handoff's ``required_reads``. Without ``--kind`` (the hooks' call, owner answer Q-RS18-1 (A), Task R3.2) it is
+``every`` and the role's list alone, and ``--handoff``, ``--plan``, ``--program``, ``--stream`` and ``--brief`` are
+refused (``--<flag> needs --kind``); one line per id, in list order: ``context.unresolved.<path>`` (a placeholder has no
 value), ``context.file.<path>`` (the resolved file is not a readable regular file now), ``context.read.<path>`` (no
 receipt row of the session holds the file, or none at its current content). ``PASS context.reads`` when nothing
 failed. An entry with ``lines`` passes on any current receipt of the file (owner answer Q-RD-7 (a)). Every input
@@ -89,24 +91,32 @@ def check(args: list) -> Result:
     ns = _args(args)
     if ns.session is None:
         raise GateError("--session KEY is required")
-    if ns.kind is None:
-        raise GateError("--kind KIND is required")
+    if ns.kind is None:   # D-R32-K: no value source without a kind
+        for flag in ("handoff", "plan", "program", "stream", "brief"):
+            if getattr(ns, flag) is not None:
+                raise GateError("--%s needs --kind" % flag)
     problem = receipts.session_problem(ns.session)
     if problem:
         raise GateError(problem)
-    try:
-        kind, _ = context.kind_of(ns.kind)
-    except ValueError as e:
-        raise GateError(str(e)) from None
+    kind = None
+    if ns.kind is not None:
+        try:
+            kind, _ = context.kind_of(ns.kind)
+        except ValueError as e:
+            raise GateError(str(e)) from None
     if ns.role is not None and ns.role not in dispatch.ROLES:
         raise GateError("--role: unknown role %s; the roles are %s" % (ns.role, ", ".join(dispatch.ROLES)))
     root = _root(ns)
     cfg = config.load(root)
     ctx = context.load(root, cfg)
     try:
-        vals = context.values_for(root, cfg, ns.kind, ns.plan, ns.program, ns.stream, ns.brief)
-        extras = _extras(root, cfg, kind, vals, ns)
-        needed = context.required(ctx, kind, ns.role, vals, extras, cfg)
+        if kind is None:   # Q-RS18-1 (A): `every` and the role's list only (no kind list, no handoff, no values)
+            vals = {}
+            needed = context.required(dict(ctx, kinds={}), "plan", ns.role, vals, [], cfg)
+        else:
+            vals = context.values_for(root, cfg, ns.kind, ns.plan, ns.program, ns.stream, ns.brief)
+            extras = _extras(root, cfg, kind, vals, ns)
+            needed = context.required(ctx, kind, ns.role, vals, extras, cfg)
     except ValueError as e:
         raise GateError(str(e)) from None
     by_path: dict = {}

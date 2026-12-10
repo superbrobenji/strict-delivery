@@ -346,8 +346,7 @@ class Args(Base):
 
     def test_missing_required_flags_fail_input(self):  # AR2 AR3 AR4
         self.one_input(["--kind", "plan", "--root", self.fx], "--session KEY is required")
-        self.one_input(["--session", S, "--root", self.fx], "--kind KIND is required")
-        self.one_input(["--root", self.fx], "--session KEY is required")
+        self.one_input(["--root", self.fx], "--session KEY is required")  # AR3 (--kind KIND is required) is stale since R3.2
 
     def test_empty_flags_fail_input(self):  # AR5 AR6
         self.one_input(["--session", "", "--kind", "plan", "--root", self.fx], SESSION_TEXT)
@@ -1495,6 +1494,61 @@ class Lists(Base):
         for phrase in ("neither dispatches nor commits", "printed, not gated", "not that it was read in full",
                        "makes a dispatch or a commit through Claude Code"):
             self.assertIn(phrase, " ".join(doc.split()))
+
+
+class NoKind(Base):
+    """Task R3.2, owner answer Q-RS18-1 (A), decision D-R32-K: without ``--kind`` the list is ``every`` plus
+    ``roles[--role]``; the value flags need a kind. Expected lines are typed by hand from the brief."""
+
+    def nk(self, *extra, session=S):
+        return ["--session", session, "--root", self.fx] + list(extra)
+
+    def test_no_kind_gates_every_and_role(self):  # R3.2 row 2
+        for n in "abcdh":
+            self.put("docs/%s.md" % n)
+        self.put("h.md", (HANDOFF % "required_reads:\n  - path: docs/h.md\n    why: w\n").encode())
+        self.ctx(every=[E("docs/a.md")], kinds={"plan": [E("docs/b.md")]},
+                 roles={"drafter": [E("docs/c.md"), E("docs/a.md", lines="1-1"), E("docs/d.md")]})
+        line = lambda n: "FAIL context.read.%s/docs/%s.md: not read in this session\n" % (self.real, n)
+        # role given: every, then roles[role] in file order; docs/a.md again (another key) shares its id
+        self.assertEqual(self.run_g(self.nk("--role", "drafter")), (line("a") + line("c") + line("d"), 1))
+        # role absent: every only; the kind list and the handoff are never read
+        self.assertEqual(self.run_g(self.nk()), (line("a"), 1))
+        # a role with no list: every only
+        self.assertEqual(self.run_g(self.nk("--role", "plan_writer")), (line("a"), 1))
+        # all read: PASS
+        self.rows((self.real + "/docs/a.md", SHA(b"x\n")), (self.real + "/docs/c.md", SHA(b"x\n")),
+                  (self.real + "/docs/d.md", SHA(b"x\n")))
+        self.assertEqual(self.run_g(self.nk("--role", "drafter")), ("PASS context.reads\n", 0))
+        # an unknown role is still refused
+        self.one_input(self.nk("--role", "nobody"), "--role: unknown role nobody; the roles are " + ", ".join(ROLES))
+        # the same call through the module entry point
+        self.assertEqual(self.sub(self.nk("--role", "drafter")), ("PASS context.reads\n", 0))
+
+    def test_no_kind_value_flags_refused(self):  # R3.2 row 3
+        self.ctx(every=[E("docs/x.md")])
+        for flag, value in (("--handoff", "h.md"), ("--plan", "p"), ("--program", "prog"), ("--stream", "s1"),
+                            ("--brief", "docs/b.md"), ("--plan", ""), ("--brief", "")):
+            with self.subTest(flag=flag, value=value):
+                self.one_input(self.nk(flag, value), "%s needs --kind" % flag)
+        # several at once: the first in the order handoff, plan, program, stream, brief
+        self.one_input(self.nk("--brief", "b", "--stream", "s", "--handoff", "h.md"), "--handoff needs --kind")
+        self.one_input(self.nk("--brief", "b", "--plan", "p"), "--plan needs --kind")
+        # with a kind the same flag is accepted as before
+        self.assertEqual(self.go("--plan", "p")[1], 1)
+
+    def test_no_kind_placeholders(self):  # R3.2 row 4
+        self.ctx(every=[E("{paths.plan_state}/x.md"), E("{plan}/x.md"), E("{brief}"),
+                        E("{integration}/{paths.programs}/{program}/s.md")],
+                 roles={"drafter": [E("docs/x.md"), E("{program}/y.md")]})
+        out, code = self.run_g(self.nk("--role", "drafter"))
+        self.assertEqual(code, 1)
+        self.assertEqual(out, "FAIL context.file.%s/.strict-delivery/state/plans/x.md: not a readable regular file now\n"
+                              "FAIL context.unresolved.{plan}/x.md: needs {plan}\n"
+                              "FAIL context.unresolved.{brief}: needs {brief}\n"
+                              "FAIL context.unresolved.{integration}/{paths.programs}/{program}/s.md: needs {integration}\n"
+                              "FAIL context.read.%s/docs/x.md: not read in this session\n"
+                              "FAIL context.unresolved.{program}/y.md: needs {program}\n" % (self.real, self.real))
 
 
 # ------------------------------------------------------------------------------------------ profiles, modules, versions

@@ -12,14 +12,45 @@ import os
 import tempfile
 from typing import Optional
 
-from gates import gate_dispatch
-from gates.lib import dispatch, programs, session, transcript, worktrees
+from gates import gate_context, gate_dispatch
+from gates.lib import context, dispatch, programs, session, transcript, worktrees
 from gates.lib.hookio import HookContext, Outcome
 from gates.lib.result import GateError, run_check, safe_text
 
 WAY_OUT = "; the human can disable the plugin with /plugin until a fix merges, and !-prefixed commands still run"
 _IN_FORCE = "PASS dispatch.in-force."
 _PREFIX = "worktree: "
+WARNING = "warning: "
+_CONTEXT = ("FAIL hook.agent.context: the session's required reads are missing, stale or could not be checked; "
+            "read the files named above and dispatch again" + WAY_OUT)
+
+
+def context_gate(cfg: Optional[dict], root: str, session_id: str, role: Optional[str]) -> tuple:
+    """``(enforced, fails)`` of ``gate_context`` for the session ``session_id`` at ``root`` (Task R3.2; owner answer
+    Q-RS18-1 (A)): the hook input carries no session kind, so the call has the ``every`` list and the caller's role list
+    only (``--role`` is given only for a role in ``dispatch.ROLES``; the main session and an unknown dispatcher have none,
+    D-R32-R). ``fails`` are the gate's ``FAIL`` lines verbatim. A ``ValueError`` of ``context.enforced`` (the profile
+    cannot be read) is the caller's to refuse: it fails closed (D-Q1 (b)). A gate that raises is a ``FAIL context.input``
+    line, as ``run_check`` makes it; an interrupt propagates."""
+    enforced = context.enforced(cfg)
+    args = ["--root", root, "--session", session_id]
+    if role in dispatch.ROLES:
+        args += ["--role", role]
+    result = run_check("context", gate_context.check, args)
+    return enforced, [ln for ln in result.render(False).split("\n") if ln.startswith("FAIL ")]
+
+
+def _context(ctx: HookContext, role: Optional[str]) -> tuple:
+    """``(refuse, warn)``: strict refuses with the gate's lines and one way-out line, light and standard warn."""
+    try:
+        enforced, fails = context_gate(ctx.cfg, ctx.root, ctx.session_id, role)
+    except ValueError as e:
+        return ["FAIL hook.agent.context: %s%s" % (safe_text(e), WAY_OUT)], []
+    if not fails:
+        return [], []
+    if enforced:
+        return fails + [_CONTEXT], []
+    return [], [WARNING + ln for ln in fails]
 
 
 def _record(ctx: HookContext, state: Optional[dict]) -> Optional[tuple]:
@@ -176,29 +207,34 @@ def _gate(ctx: HookContext, prompt: str, disp: Optional[dict], live: Optional[bo
 
 def _decide(ctx: HookContext, prompt: str, required: bool, state: Optional[dict], store_error: Optional[str]) -> Outcome:
     disp = dispatcher(ctx, state)
-    fails, context = [], []
+    fails, in_force = [], []
     if required:
-        fails, context = _gate(ctx, prompt, disp, _program_live(ctx))
+        fails, in_force = _gate(ctx, prompt, disp, _program_live(ctx))
     path, branch, wfails = _worktree(ctx, prompt, disp, state)
     deny = list(fails) + ["FAIL %s%s" % (f, WAY_OUT) for f in wfails]
     if store_error is not None and required:
         deny.append("FAIL hook.agent.session: %s%s" % (safe_text(store_error), WAY_OUT))
+    refuse, warn = _context(ctx, disp["id"] if disp is not None else None)   # D-R32-R: no role without a known dispatcher
+    deny += refuse
     if deny:
-        return Outcome(deny=deny)
+        return Outcome(deny=deny + warn)   # D-R32-W: the warnings print whatever else the hook decides
     if disp is None:
         if required:
-            return Outcome(deny=["FAIL hook.agent.dispatcher: the dispatcher is unknown and the gate passed it%s" % WAY_OUT])
-        return Outcome()                   # no gate applies and no count to base a record on (plan step 5)
+            return Outcome(deny=["FAIL hook.agent.dispatcher: the dispatcher is unknown and the gate passed it%s" % WAY_OUT]
+                           + warn)
+        return Outcome(context=warn)       # no gate applies and no count to base a record on (plan step 5)
     role = _role(prompt) or "unknown"
     if path and branch is None:            # no line: the main checkout is read here; with a line it was read in _bind
         branch = worktrees.bound_branch(path) or ""   # the branch is read once per dispatch, never again (F-B3p-20)
     branch = branch or ""
     session.add_dispatch(state, session.prompt_sha(prompt), role, disp["depth"] + 1, ctx.agent_id or "session", path,
                          branch)
-    return Outcome(context=context)
+    return Outcome(context=in_force + warn)
 
 
 def handle(ctx: HookContext) -> Outcome:
+    if type(ctx) is not HookContext:   # as pre_bash's row ET33 (Q-RS4-1 (A))
+        raise TypeError("ctx must be a HookContext")
     if ctx.cfg_error is not None or ctx.cfg is None:
         return Outcome(deny=["FAIL hook.agent.config: %s; fix .strict-delivery/config.yml%s"
                              % (ctx.cfg_error, WAY_OUT)])
@@ -224,6 +260,7 @@ def handle(ctx: HookContext) -> Outcome:
         if entered and not done:
             raise
         if done:                           # the write on lock exit failed: the count would be lost (Q5); every FAIL line stays
-            return Outcome(deny=list(outcome.deny) + ["FAIL hook.agent.session: %s%s" % (safe_text(e), WAY_OUT)])
+            return Outcome(deny=list(outcome.deny) + ["FAIL hook.agent.session: %s%s" % (safe_text(e), WAY_OUT)]
+                           + [ln for ln in outcome.context if ln.startswith(WARNING)])   # D-R32-W
         return _decide(ctx, prompt, required, None, str(e))
     return outcome
