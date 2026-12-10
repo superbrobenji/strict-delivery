@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261210-ddsd
+status: open
+source: "residual b2 merge review 1 (residual/b2-merge-review.md) F1: update merge ae1fbf1 + fix e4ab152"
+severity: LOW
+class: "unpinned merge-composed behaviour (R2.2 index gate in run_all x 3b.2 githooks results and the Bash hook): githooks.pre_commit_result, githooks.pre_push_result, the Bash hook commit refusal (hook.bash.gates); found by git grep -n 'index\\.\\(ignored\\|render\\|valid\\|tracked\\)' -- tests/test_hook_bash.py tests/test_bashpolicy.py (no hit)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: R2.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: e4ab15221d83650da8cbf88f457366382ede6ed7
+    by: controller-residual-19
+review_round: 1
+caused_by_change: true
+dimension: composed behaviour of the githooks results and the Bash hook with run_all's PROFILE_GATES
