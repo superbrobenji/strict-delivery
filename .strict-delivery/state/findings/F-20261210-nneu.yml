@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261210-nneu
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk14-3b3-rvb.md F2
+severity: LOW
+class: RefNamesAndVersionsTest.test_d9_destination_names_seeded draws 120 of a 64-cell product with no coverage assertion (9 cells never run, seed 20261204); the recorded branch never varies against the checked-out one (case, surrogate alias, encodings)
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: e9527556d40c677f4d27416afd8a0ecda5e63199
+    by: controller-hk15
+review_round: 1
+caused_by_change: true
+dimension: D9 generator coverage

@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261210-x2ae
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk14-3b3-rva.md F3
+severity: LOW
+class: Policy.branch == '' accepted by the lists that call _check_list_args (push_refusals, base_refusals, base_update_refusals; ET5 refuses ''); reachable only by a hand-built Policy
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: e9527556d40c677f4d27416afd8a0ecda5e63199
+    by: controller-hk15
+review_round: 1
+caused_by_change: true
+dimension: exact types ET5
