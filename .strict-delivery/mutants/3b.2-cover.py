@@ -76,8 +76,8 @@ M = {
     'CV-B238-1': ('gates/lib/bashpolicy.py', '    return {w for w in COMMIT_WORDS + PUSH_WORDS + MERGE_WORDS if shellscan.token_in(text, w)}\n', '    return {w for w in COMMIT_WORDS + PUSH_WORDS + MERGE_WORDS if shellscan.token_in("", w)}\n'),
     'CV-B238-2': ('gates/lib/bashpolicy.py', '    return {w for w in COMMIT_WORDS + PUSH_WORDS + MERGE_WORDS if shellscan.token_in(text, w)}\n', '    return {w for w in COMMIT_WORDS + PUSH_WORDS + MERGE_WORDS if shellscan.token_in(text, "")}\n'),
     # bashpolicy.py:366 guard: alias words reached from a git token
-    'CV-B366-1': ('gates/lib/bashpolicy.py', '        if "git" not in toks:\n', '        if "git" in toks:\n'),
-    'CV-B366-2': ('gates/lib/bashpolicy.py', '        if "git" not in toks:\n', '        if "gitx" not in toks:\n'),
+    'CV-B366-1': ('gates/lib/bashpolicy.py', '        toks = _runs(_fold(raw))\n        if "git" not in toks:\n', '        toks = _runs(_fold(raw))\n        if "git" in toks:\n'),
+    'CV-B366-2': ('gates/lib/bashpolicy.py', '        toks = _runs(_fold(raw))\n        if "git" not in toks:\n', '        toks = _runs(_fold(raw))\n        if "gitx" not in toks:\n'),
     # bashpolicy.py:370 nonguard: comprehension filter of the alias names
     'CV-B370-1': ('gates/lib/bashpolicy.py', '        todo = [t for t in toks[toks.index("git") + 1:] if t in aliases]\n', '        todo = [t for t in toks[toks.index("git") + 1:] if not (t in aliases)]\n'),
     # bashpolicy.py:371 nonguard: alias worklist loop
@@ -238,11 +238,11 @@ M = {
     # bashpolicy.py:835 guard: commit_refusals steps
     'CV-B835-1': ('gates/lib/bashpolicy.py', '    if stop:\n', '    if not (stop):\n'),
     # bashpolicy.py:837 ported: ch/hk2-3b2-mutants-task.py M23
-    'CV-task-M23': ('gates/lib/bashpolicy.py', 'if p.cfg_error is not None:', 'if False:'),
+    'CV-task-M23': ('gates/lib/bashpolicy.py', 'if p.cfg_error is not None:\n        out.append("FAIL hook.bash.config: %s; no commit runs', 'if False:\n        out.append("FAIL hook.bash.config: %s; no commit runs'),
     # bashpolicy.py:838 message: FAIL hook.bash.config: %s; no commit runs until the config l
     'CV-B838-1': ('gates/lib/bashpolicy.py', '        out.append("FAIL hook.bash.config: %s; no commit runs until the config loads; fix the config file, or %s"\n', '        out.append("FAIL hook.bashx.config: %s; no commit runs until the config loads; fix the config file, or %s"\n'),
     # bashpolicy.py:840 guard: commit_refusals steps
-    'CV-B840-1': ('gates/lib/bashpolicy.py', '    if out:\n', '    if not (out):\n'),
+    'CV-B840-1': ('gates/lib/bashpolicy.py', '                   % (safe_text(p.cfg_error), _BANG))\n    if out:\n', '                   % (safe_text(p.cfg_error), _BANG))\n    if not (out):\n'),
     # bashpolicy.py:847 guard: commit_refusals steps
     'CV-B847-1': ('gates/lib/bashpolicy.py', '    if paths:\n', '    if not (paths):\n'),
     # bashpolicy.py:848 message: FAIL hook.bash.unstaged: %s: %s
@@ -268,7 +268,7 @@ M = {
     # pre_bash.py:62 ported: ch/hk2-3b2-mutants-task.py M30
     'CV-task-M30': ('gates/hooks/pre_bash.py', 'ln.status == "FAIL" and ln.id == "githooks.pre-commit"', 'ln.status == "FAIL"'),
     # pre_bash.py:65 ported: ch/hk2-3b2-mutants-task.py M29
-    'CV-task-M29': ('gates/hooks/pre_bash.py', '        if healthy:\n', '        if False:\n'),
+    'CV-task-M29': ('gates/hooks/pre_bash.py', '        if healthy:\n            return Result("hook.bash.gates", [])\n        return githooks.pre_commit_result(root)\n', '        if False:\n            return Result("hook.bash.gates", [])\n        return githooks.pre_commit_result(root)\n'),
     # pre_bash.py:73 guard: hook entry: actor, target, gates and input checks
     'CV-P73-1': ('gates/hooks/pre_bash.py', '    if not named:\n', '    if named:\n'),
     # pre_bash.py:112 nonguard: conditional expressions and bookkeeping of the hook
@@ -292,7 +292,7 @@ M = {
     # pre_bash.py:158 nonguard: conditional expressions and bookkeeping of the hook
     'CV-P158-1': ('gates/hooks/pre_bash.py', '    root, fails = target_root(scan, call.argv_C if call is not None else None, p0)\n', '    root, fails = target_root(scan, call.argv_C if call is None else None, p0)\n'),
     # pre_bash.py:159 guard: hook entry: actor, target, gates and input checks
-    'CV-P159-1': ('gates/hooks/pre_bash.py', '    if root is None:\n', '    if root is not None:\n'),
+    'CV-P159-1': ('gates/hooks/pre_bash.py', '    if root is None:\n        return fails + commit_refusals(', '    if root is not None:\n        return fails + commit_refusals('),
     # pre_bash.py:160 ported: ch/hk2-3b2-mutants-task.py M43
     'CV-task-M43': ('gates/hooks/pre_bash.py', 'return fails + commit_refusals(command, p0, run, stop=True)', 'return fails + commit_refusals(command, p0, run)'),
     # pre_bash.py:161 ported: ch/hk2-3b2-mutants-task.py M42
