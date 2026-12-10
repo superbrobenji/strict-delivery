@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261128-5vz9
-status: open
+status: closed
 source: PR-5c4 final review (records/PR-5c4-final-review.md, R3-F1)
 severity: LOW
 class: "moment: the entry changes between the git calls of _is_checkout: before --show-toplevel (skip; no test), after --show-toplevel (skip; tested), before --git-common-dir (skip; tested), before symbolic-ref with the directory renamed away, the .git removed, or the path replaced by a regular file (symbolic-ref exits 128, ok=(0, 1) raises GateError: 'the worktrees cannot be listed: git symbolic-ref failed (exit 128)' instead of the Rule C skip, so the next base-branch entry (P3) is never tried; no test)"
@@ -16,11 +16,16 @@ owner:
   task: 5c.4
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - b23d2dcde41f28d77091870852fee312557832be
 history:
   - status: open
     sha: 5482ec9164da2e52b50b735edecf4539f9d02941
     by: stream-records
+  - status: closed
+    sha: 2239310ddea8b26b112e3c41d29abba196cc6854
+    by: stream-records
 review_round: 3
 caused_by_change: true
 dimension: "moment: the entry changes between the git calls of _is_checkout"
+resolved_by: 2026-10-31-strict-delivery-framework
