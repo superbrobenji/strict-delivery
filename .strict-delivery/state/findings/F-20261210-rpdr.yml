@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261210-rpdr
+status: open
+source: "residual R3.1 task review 1 (residual/R3.1-review-1.md) F6: unreachable defensive else {} at session_start.py:183"
+severity: LOW
+class: "duplicated guards after validation in this change: session_start.py:183; found by git grep -n 'type(.*) is dict else {}' -- gates"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: R3.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: a1c15dc7b02c65324dfbff51082c7f860670071d
+    by: controller-residual-20
+review_round: 1
+caused_by_change: true
+dimension: duplicated guards after validation

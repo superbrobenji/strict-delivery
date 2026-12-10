@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261210-yaj7
+status: open
+source: "residual R3.1 task review 1 (residual/R3.1-review-1.md) F4: R16-1 third clause (no byte written outside receipts) unasserted"
+severity: LOW
+class: "R16-1 invariants: nothing written outside <root>/<paths.receipts> (not asserted); configured-path pairs receipts vs index and plan_state vs index (not run); outcome and context.yml bytes (asserted); found by grep -n paths tests/test_hook_entry.py"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: R3.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: a1c15dc7b02c65324dfbff51082c7f860670071d
+    by: controller-residual-20
+review_round: 1
+caused_by_change: true
+dimension: R16-1 invariants

@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261210-ey62
+status: open
+source: "residual R3.1 task review 1 (residual/R3.1-review-1.md) F1: session_start.py:185-187, :196 drop a valid handoff's required_reads silently"
+severity: MEDIUM
+class: "which context.yml shapes drop a valid handoff's required_reads at SessionStart: no kinds and no every (session_start.py:187); kinds without plan and stream-block (:196); every only (:188, :196); found by git grep -n 'HANDOFFS\\|reads' -- gates/hooks/session_start.py"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: R3.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: a1c15dc7b02c65324dfbff51082c7f860670071d
+    by: controller-residual-20
+review_round: 1
+caused_by_change: true
+dimension: context.yml shapes that drop the handoff extras
