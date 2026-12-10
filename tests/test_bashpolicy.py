@@ -914,9 +914,9 @@ class GitWritesMembersTest(Repo):
 
     def test_the_thirteen_members(self):  # GW1; F-20261129-idtw (3b.2-F part 2a) adds six names: P2aRefWritesTest pins them
         self.assertEqual(sorted(bp.GIT_WRITES[:13]), sorted(THIRTEEN))
-        self.assertEqual(sorted(bp.GIT_WRITES[13:]),
+        self.assertEqual(sorted(bp.GIT_WRITES[13:19]),
                          ["fast-import", "filter-branch", "gc", "pack-refs", "replace", "symbolic-ref"])
-        self.assertEqual(len(bp.GIT_WRITES), 19)
+        self.assertEqual(len(bp.GIT_WRITES), 28)   # F-20261210 part 2c adds nine (P2cGitWritesTest pins them)
 
     def test_each_member_is_a_write(self):  # GW1, GW2
         for sub in THIRTEEN:
@@ -4154,6 +4154,8 @@ def r41_case(rng):
         nested, positive = g + " " + (r41_split(word, split, k) if part == "indicator" else word), True
     if quote == "ansi" and any(ch in nested for ch in "'\\"):
         quote = "single"   # N4 `$'...'` holds no quote or backslash here (the ANSI-C escapes: Unrelated findings)
+    if opt == R41_LONG and quote == "ansi":
+        quote = "single"   # F-20261210-4tcy (row S1): `$'...'` after a stdin shell with a long option is a run-time operand, refused (P2cRunTimeStdinTest)
     text = "%s %s %s%s" % (prog, opt, r41_render(nested, quote), outer)
     return (prog, opt, nested, quote, outer), text, r41_want(prog, opt, word, quote, outer, positive)
 
@@ -5011,8 +5013,8 @@ class R7FdRedirectTest(unittest.TestCase):
 
     def test_U2_a_word_with_a_literal_part_is_an_operand(self):   # not "only expands": the value is not empty (today's verdict)
         for word in ("$x.sh", "$HOME/x.sh", "x$y", "$'x.sh'", '$"x.sh"', "${x}.sh", "`echo`x", "'${x'", "$'git fetc\"\"h'"):   # `$x$y` is two expansions: P2aExpansionOnlyTest
-            self.check("echo 'git p\"\"ush' | bash %s" % word, [])
-        self.check("csh --command $'git fetc\"\"h' | echo 'git p\"\"ush'", [])
+            self.check("echo 'git p\"\"ush' | bash %s" % word, [R6_OPERATOR])   # was []: row S1 (F-20261210-4tcy) refuses a word that is no literal one
+        self.check("csh --command $'git fetc\"\"h' | echo 'git p\"\"ush'", [RA_LINE % "expansion"])   # was []: row S1; the scanner's reason is the `$'`
 
     def test_U2_every_ascii_digit_is_an_fd_word(self):
         for digit in "0123456789":
@@ -5023,10 +5025,10 @@ class R7FdRedirectTest(unittest.TestCase):
         self.check("echo 'git p\"\"ush' | bash '' > f", [])
         self.check("echo 'git p\"\"ush' | bash '' 2>&1", [])
 
-    def test_U2_braces_that_name_nothing(self):   # `{}` and `{` are no fd names: a script operand, as before
-        self.check("echo 'git p\"\"ush' | bash {} > f", [])
-        self.check("echo 'git p\"\"ush' | bash { > f", [])
-        self.check("echo 'git p\"\"ush' | bash {fd > f", [])
+    def test_U2_braces_that_name_nothing(self):   # `{}` and `{` are no fd names; row S1 (F-20261210-4tcy): a brace is no literal word
+        self.check("echo 'git p\"\"ush' | bash {} > f", [R6_OPERATOR])   # was []: a script operand
+        self.check("echo 'git p\"\"ush' | bash { > f", [R6_OPERATOR])
+        self.check("echo 'git p\"\"ush' | bash {fd > f", [R6_OPERATOR])
         self.check("echo 'git p\"\"ush' | bash fd}> f", [])
 
     def test_U2_named_fd(self):   # `{fd}>f`: bash's variable form of the same redirection
@@ -5273,22 +5275,23 @@ class P2aExpansionOnlyTest(unittest.TestCase):
                      "${x}${y}${z}", "$x$(echo)", "$x$", "$$x", "$x$y$z$w", "`echo``echo`", "$x`echo`"):
             self.check("%s | bash %s" % (P2A_FEED, word), [R6_OPERATOR])
 
-    def test_E1_negatives_keep_their_verdict(self):   # a literal part is an operand (7a's G6 reason)
-        for word in ("$x.sh", "${x}/run.sh", "x$y", "$x$y.sh", "$HOME/x.sh", "${x}.sh", "$x-y", "`echo`x", "$x$y/z", "x"):
-            self.check("%s | bash %s" % (P2A_FEED, word), [])
+    def test_E1_negatives_keep_their_verdict(self):   # a literal word is an operand; F-20261210-4tcy (row S1) refuses the rest
+        for word in ("$x.sh", "${x}/run.sh", "x$y", "$x$y.sh", "$HOME/x.sh", "${x}.sh", "$x-y", "`echo`x", "$x$y/z"):
+            self.check("%s | bash %s" % (P2A_FEED, word), [R6_OPERATOR])   # was [] (7a's G6 reason): superseded by the S1 decision
+        self.check("%s | bash x" % P2A_FEED, [])
         self.check("%s | bash x.sh $x$y" % P2A_FEED, [])   # a real operand first keeps `[]`
 
     def test_E1_V1_code_point_in_an_expansion_name(self):   # U+A7C0: not an ASCII name character on either interpreter
         cp = "Ꟁ"
-        self.check("%s | bash $x%s$y" % (P2A_FEED, cp), [])
-        self.check("%s | bash $%s$y" % (P2A_FEED, cp), [])
-        self.check("%s | bash $x$y%s" % (P2A_FEED, cp), [])
+        self.check("%s | bash $x%s$y" % (P2A_FEED, cp), [R6_OPERATOR])   # was []: the `$` makes the word no literal one (row S1)
+        self.check("%s | bash $%s$y" % (P2A_FEED, cp), [R6_OPERATOR])
+        self.check("%s | bash $x$y%s" % (P2A_FEED, cp), [R6_OPERATOR])
         self.check("%s | bash ${%s}${y}" % (P2A_FEED, cp), [R6_OPERATOR])
 
     def test_E1_V1_digits(self):   # never an int(): `$1`... with 4300 and 4301 digits
         for n in (4300, 4301):
             self.check("%s | bash $%s$%s" % (P2A_FEED, "9" * n, "9" * n), [R6_OPERATOR])
-            self.check("%s | bash $%s.sh" % (P2A_FEED, "9" * n), [])
+            self.check("%s | bash $%s.sh" % (P2A_FEED, "9" * n), [R6_OPERATOR])   # was [] (row S1)
 
 
 P2A_ALWAYS = (("symbolic-ref", "HEAD refs/heads/x"), ("replace", "HEAD~1 HEAD"), ("filter-branch", "-f --env-filter true"),
@@ -5319,7 +5322,7 @@ class P2aRefWritesTest(unittest.TestCase):
     action (WRITE_ACTIONS); RULE-A refuses them in text that is not one plain command; the read forms keep ``[]``."""
 
     def test_W1_members_of_GIT_WRITES(self):
-        self.assertEqual(tuple(sorted(bp.GIT_WRITES)), tuple(sorted(THIRTEEN + tuple(sub for sub, _a in P2A_ALWAYS))))
+        self.assertEqual(tuple(sorted(bp.GIT_WRITES)), tuple(sorted(THIRTEEN + tuple(sub for sub, _a in P2A_ALWAYS) + P2C_NEW_WRITES)))
         for sub, args in P2A_ALWAYS:
             with self.subTest(sub=sub):
                 self.assertTrue(bp.is_git_write(sub, []))
@@ -5411,10 +5414,548 @@ class P2aNestedNoVerifyTest(unittest.TestCase):
     def test_D1_negatives_and_the_other_checks_keep_their_verdict(self):
         self.assertEqual(bp.text_refusals("bash -c 'git commit --no\"\"-x'"), [])
         self.assertEqual(bp.text_refusals("bash -c 'git log --n\"\"o'"), [])
-        self.assertEqual(bp.text_refusals("echo 'core.hooks\"\"Path' | bash"), [])   # only the no-verify check reads the nested words
+        self.assertEqual(bp.text_refusals("echo 'core.hooks\"\"Path' | bash"),   # was []: only the no-verify check read the nested words
+                         ["FAIL hook.bash.bypass.hooks-path: core.hooksPath is refused; " + BANG])   # F-20261210-m87c (row N1)
         self.assertEqual(bp.text_refusals("bash -c 'git commit --no\"\"-verify; echo $x'"), [R9_NO_VERIFY])
         self.assertEqual(bp.text_refusals("bash -c 'git commit --no-verify' --config-env=x"),
                          [R9_NO_VERIFY, "FAIL hook.bash.bypass.git-config-env: GIT_CONFIG_* and --config-env are refused; " + BANG])
+
+
+# ---- Task 3b.2-F part 2c (hooks stream controller 16): rows S1, W1, B1, R1, N1, T1 (finding ids in each class). Expected values are
+# written by hand from the controller decisions of the dispatch.
+W1_HELP_A = (   # `git help -a` of git 2.50.1 (Apple Git-155), the command sections: (name, kind, evidence)
+    # kind: name (GIT_WRITES), action (WRITE_ACTIONS), unless (WRITE_UNLESS), option (WRITE_OPTIONS), text (fetch: WRITE_TEXT_WORDS only,
+    # owner answer Q-HK5-4 (a)), read (no ref written; the evidence says what it writes). probe: scratch probe_w1.py; man: the DESCRIPTION.
+    ('add', 'read', 'index: writes the index and objects, no ref (probe)'),
+    ('am', 'name', 'probe: `git am ../p.mbox` wrote a ref or the reflog'),
+    ('archive', 'read', 'outside: writes an archive file outside the repository (probe)'),
+    ('backfill', 'read', 'objects: downloads objects of a partial clone, no ref (man)'),
+    ('bisect', 'action,unless', 'probe: writes a ref or the reflog in some forms (WRITE_ACTIONS / WRITE_UNLESS name them)'),
+    ('branch', 'option', 'probe: writes a ref or HEAD by option and by plain form; plan :3336 (decision Q4) lists the options: a plain `branch x`, `checkout feat`, `switch feat` is no is_git_write member (owner decision, reported)'),
+    ('bundle', 'read', 'outside: `create` writes a file outside; `unbundle` writes objects and updates no ref (probe)'),
+    ('checkout', 'option', 'probe: writes a ref or HEAD by option and by plain form; plan :3336 (decision Q4) lists the options: a plain `branch x`, `checkout feat`, `switch feat` is no is_git_write member (owner decision, reported)'),
+    ('cherry-pick', 'name', 'man: applies commits to the current branch'),
+    ('citool', 'name', 'man: graphical alternative to git commit'),
+    ('clean', 'read', 'worktree: removes untracked files (probe)'),
+    ('clone', 'read', 'outside: creates another repository; changes no ref of this one (probe)'),
+    ('commit', 'name', 'probe: `git commit -qm x` wrote a ref or the reflog'),
+    ('describe', 'read', 'none: prints (probe)'),
+    ('diff', 'read', 'index: refreshes the index, no ref (probe)'),
+    ('fetch', 'text', 'probe: `fetch origin main:refs/heads/zz` wrote a ref; owner answer Q-HK5-4 (a) keeps it out of GIT_WRITES, in WRITE_TEXT_WORDS'),
+    ('format-patch', 'read', 'outside: writes patch files outside the repository (probe)'),
+    ('gc', 'name', 'probe: `git gc` wrote a ref or the reflog'),
+    ('gitk', 'read', 'none: browses history (man)'),
+    ('grep', 'read', 'none: prints (probe)'),
+    ('gui', 'name', 'man: makes new commits, amends, creates branches, merges, fetches and pushes'),
+    ('init', 'read', 'config: reinitialising writes configuration and no ref; `--separate-git-dir` moves the git directory (probe)'),
+    ('log', 'read', 'none: prints (probe)'),
+    ('maintenance', 'action', 'probe: writes a ref or the reflog in some forms (WRITE_ACTIONS / WRITE_UNLESS name them)'),
+    ('merge', 'name', 'probe: `git merge feat` wrote a ref or the reflog'),
+    ('mv', 'read', 'index: renames in the work tree and the index (probe)'),
+    ('notes', 'action', 'probe: writes a ref or the reflog in some forms (WRITE_ACTIONS / WRITE_UNLESS name them)'),
+    ('pull', 'name', 'man: fetches and integrates (moves the branch)'),
+    ('push', 'name', 'probe: `git push origin HEAD:refs/heads/zz` wrote a ref or the reflog'),
+    ('range-diff', 'read', 'none: prints (probe)'),
+    ('rebase', 'name', 'man: reapplies commits on a new base (moves the branch)'),
+    ('reset', 'name', 'probe: `git reset --hard HEAD~1` wrote a ref or the reflog'),
+    ('restore', 'read', 'worktree: writes the work tree and the index (probe)'),
+    ('revert', 'name', 'man: records new commits that reverse earlier ones'),
+    ('rm', 'read', 'index: removes from the index and the work tree (probe)'),
+    ('scalar', 'action', 'probe: writes a ref or the reflog in some forms (WRITE_ACTIONS / WRITE_UNLESS name them)'),
+    ('shortlog', 'read', 'none: prints (probe)'),
+    ('show', 'read', 'none: prints (probe)'),
+    ('sparse-checkout', 'read', 'config: writes configuration, the sparse file and the work tree, no ref (probe)'),
+    ('stash', 'name', 'probe: `git stash` wrote a ref or the reflog'),
+    ('status', 'read', 'index: refreshes the index, no ref (probe)'),
+    ('submodule', 'action', 'probe: writes a ref or the reflog in some forms (WRITE_ACTIONS / WRITE_UNLESS name them)'),
+    ('switch', 'option', 'probe: writes a ref or HEAD by option and by plain form; plan :3336 (decision Q4) lists the options: a plain `branch x`, `checkout feat`, `switch feat` is no is_git_write member (owner decision, reported)'),
+    ('tag', 'name', 'probe: `git tag t` wrote a ref or the reflog'),
+    ('worktree', 'name', 'probe: `git worktree add ../w` wrote a ref or the reflog'),
+    ('config', 'read', 'config: writes configuration, no ref (probe)'),
+    ('fast-export', 'read', 'outside: prints a stream; `--export-marks` writes a file outside (probe)'),
+    ('fast-import', 'name', 'probe: `git fast-import --quiet` wrote a ref or the reflog'),
+    ('filter-branch', 'name', 'man: rewrites branches; part 2a probe: a rewriting filter wrote the refs'),
+    ('mergetool', 'read', 'worktree: resolves conflicts in the work tree and the index (man)'),
+    ('pack-refs', 'name', 'probe: `git pack-refs --all` wrote a ref or the reflog'),
+    ('prune', 'read', 'objects: removes unreachable objects, no ref (probe)'),
+    ('reflog', 'action', 'probe: writes a ref or the reflog in some forms (WRITE_ACTIONS / WRITE_UNLESS name them)'),
+    ('refs', 'unless', 'probe: writes a ref or the reflog in some forms (WRITE_ACTIONS / WRITE_UNLESS name them)'),
+    ('remote', 'action', 'probe: writes a ref or the reflog in some forms (WRITE_ACTIONS / WRITE_UNLESS name them)'),
+    ('repack', 'read', 'objects: writes packs, no ref (probe)'),
+    ('replace', 'name', 'probe: `git replace HEAD HEAD~1` wrote a ref or the reflog'),
+    ('annotate', 'read', 'none: prints (probe)'),
+    ('blame', 'read', 'none: prints (probe)'),
+    ('bugreport', 'read', 'outside: writes a report file outside the repository (probe)'),
+    ('count-objects', 'read', 'none: prints (probe)'),
+    ('diagnose', 'read', 'outside: writes an archive outside the repository (probe)'),
+    ('difftool', 'read', 'interactive: runs a diff tool, writes no ref (man)'),
+    ('fsck', 'read', 'none: verifies (probe)'),
+    ('gitweb', 'read', 'server: a CGI that browses (man)'),
+    ('help', 'read', 'none: shows documentation (man)'),
+    ('instaweb', 'read', 'server: starts a web server (man)'),
+    ('merge-tree', 'read', 'objects: writes merge trees, no ref (man)'),
+    ('rerere', 'read', 'other: writes .git/rr-cache, no ref (probe)'),
+    ('show-branch', 'read', 'none: prints (probe)'),
+    ('verify-commit', 'read', 'none: verifies a signature (probe)'),
+    ('verify-tag', 'read', 'none: verifies a signature (probe)'),
+    ('version', 'read', 'none: prints (man)'),
+    ('whatchanged', 'read', 'none: prints (probe)'),
+    ('archimport', 'name', 'man: imports a project from Arch repositories (creates branches)'),
+    ('cvsexportcommit', 'read', 'outside: applies a commit to a CVS checkout, no git ref (man)'),
+    ('cvsimport', 'name', 'man: imports a CVS repository into git (creates branches)'),
+    ('cvsserver', 'name', 'man: a CVS emulation layer: a `cvs commit` updates the head ref'),
+    ('imap-send', 'read', 'network: sends patches to an IMAP folder (man)'),
+    ('p4', 'name', 'man: clone, sync, rebase and submit write the refs of the import'),
+    ('quiltimport', 'name', 'man: applies a quilt patchset onto the current branch'),
+    ('request-pull', 'read', 'none: prints (probe)'),
+    ('send-email', 'read', 'network: sends mail (man)'),
+    ('svn', 'unless', 'man: fetch, clone, rebase, dcommit and the like write refs/remotes; find-rev, info, log... print'),
+    ('apply', 'read', 'worktree: writes the work tree and the index, no ref (probe)'),
+    ('checkout-index', 'read', 'worktree: writes work-tree files (probe)'),
+    ('commit-graph', 'read', 'objects: writes the commit-graph file (probe)'),
+    ('commit-tree', 'read', 'objects: writes a commit object, no ref (probe)'),
+    ('hash-object', 'read', 'objects: writes a blob with -w, no ref (probe)'),
+    ('index-pack', 'read', 'outside: writes the index of a pack file (probe)'),
+    ('merge-file', 'read', 'worktree: writes the merged file (probe)'),
+    ('merge-index', 'read', 'worktree: runs a program per file (probe)'),
+    ('mktag', 'read', 'objects: writes a tag object, no ref (probe)'),
+    ('mktree', 'read', 'objects: writes a tree object (probe)'),
+    ('multi-pack-index', 'read', 'objects: writes the multi-pack-index (probe)'),
+    ('pack-objects', 'read', 'outside: writes a pack (probe)'),
+    ('prune-packed', 'read', 'objects: removes loose objects that are packed (probe)'),
+    ('read-tree', 'read', 'index: writes the index (probe)'),
+    ('replay', 'read', 'objects: writes commits and prints the ref updates it would make; 2.50.1 updates none (probe)'),
+    ('symbolic-ref', 'name', 'probe: `git symbolic-ref HEAD refs/heads/feat` wrote a ref or the reflog'),
+    ('unpack-objects', 'read', 'objects: writes loose objects (probe)'),
+    ('update-index', 'read', 'index: writes the index (probe)'),
+    ('update-ref', 'name', 'probe: `git update-ref refs/heads/zz HEAD` wrote a ref or the reflog'),
+    ('write-tree', 'read', 'objects: writes a tree object from the index (probe)'),
+    ('cat-file', 'read', 'none: prints (probe)'),
+    ('cherry', 'read', 'none: prints (probe)'),
+    ('diff-files', 'read', 'none: prints (probe)'),
+    ('diff-index', 'read', 'none: prints (probe)'),
+    ('diff-pairs', 'read', 'none: prints (probe)'),
+    ('diff-tree', 'read', 'none: prints (probe)'),
+    ('for-each-ref', 'read', 'none: prints (probe)'),
+    ('for-each-repo', 'name', 'man: runs a git command in each repository of a list (any subcommand)'),
+    ('get-tar-commit-id', 'read', 'none: prints (probe)'),
+    ('ls-files', 'read', 'none: prints (probe)'),
+    ('ls-remote', 'read', 'none: prints (probe)'),
+    ('ls-tree', 'read', 'none: prints (probe)'),
+    ('merge-base', 'read', 'none: prints (probe)'),
+    ('name-rev', 'read', 'none: prints (probe)'),
+    ('pack-redundant', 'read', 'none: prints (probe)'),
+    ('rev-list', 'read', 'none: prints (probe)'),
+    ('rev-parse', 'read', 'none: prints (probe)'),
+    ('show-index', 'read', 'none: prints (probe)'),
+    ('show-ref', 'read', 'none: prints (probe)'),
+    ('unpack-file', 'read', 'worktree: writes a temporary file (probe)'),
+    ('var', 'read', 'none: prints (probe)'),
+    ('verify-pack', 'read', 'none: verifies (probe)'),
+    ('daemon', 'read', 'server: serves repositories; a ref moves only if a client pushes with receive-pack enabled (man)'),
+    ('fetch-pack', 'read', 'objects: receives objects, updates no ref (probe)'),
+    ('http-backend', 'read', 'server: a CGI; a ref moves only if a client pushes with receive-pack enabled (man)'),
+    ('send-pack', 'name', 'probe: send-pack ../origin.git main:refs/heads/zz wrote refs/heads/zz of the receiving repository (a push)'),
+    ('update-server-info', 'read', 'other: writes info/refs and objects/info/packs, which advertise refs and are no ref (probe)'),
+    ('check-attr', 'read', 'none: prints (probe)'),
+    ('check-ignore', 'read', 'none: prints (probe)'),
+    ('check-mailmap', 'read', 'none: prints (probe)'),
+    ('check-ref-format', 'read', 'none: checks a name (probe)'),
+    ('column', 'read', 'none: filters text (probe)'),
+    ('credential', 'read', 'none: runs a credential helper, no repository file (probe)'),
+    ('credential-cache', 'read', 'none: a daemon of the credential cache (probe)'),
+    ('credential-store', 'read', 'outside: writes the credential file (probe)'),
+    ('fmt-merge-msg', 'read', 'none: prints (probe)'),
+    ('hook', 'action', 'probe: writes a ref or the reflog in some forms (WRITE_ACTIONS / WRITE_UNLESS name them)'),
+    ('interpret-trailers', 'read', 'none: filters text (probe)'),
+    ('mailinfo', 'read', 'outside: writes the message and patch files it is given (probe)'),
+    ('mailsplit', 'read', 'outside: writes the split mailbox outside (probe)'),
+    ('merge-one-file', 'read', 'worktree: the helper of merge-index (probe)'),
+    ('patch-id', 'read', 'none: prints (probe)'),
+    ('sh-i18n', 'read', 'none: shell library (man)'),
+    ('sh-setup', 'read', 'none: shell library (man)'),
+    ('stripspace', 'read', 'none: filters text (probe)'),
+)
+
+
+P2C_FORMS = (("bash -c", RA_NOT_GIT), ("sh -c", RA_NOT_GIT), ("eval", RA_NOT_GIT))
+P2C_NEW_WRITES = ("send-pack", "quiltimport", "archimport", "cvsimport", "cvsserver", "p4", "gui", "citool", "for-each-repo")
+
+
+def p2c_text(form, words):
+    return "%s '%s'" % (form, words)
+
+
+class P2cGitWritesTest(unittest.TestCase):
+    """Row W1 (F-20261210, part 2c, finding 2): every subcommand of ``git help -a`` (git 2.50.1) is, by the table above, in
+    ``GIT_WRITES``, ``WRITE_ACTIONS``, ``WRITE_UNLESS``, ``WRITE_OPTIONS`` or ``WRITE_TEXT_WORDS`` only (a write), or read-only with
+    its reason; ``is_git_write`` and RULE-A (``write_text_refusals``) judge each by its kind."""
+
+    def test_W1_the_table_is_the_help_list(self):
+        names = [row[0] for row in W1_HELP_A]
+        self.assertEqual((len(names), len(set(names))), (149, 149))
+        self.assertEqual(sorted(row[1] for row in W1_HELP_A if row[1] != "read" and "," not in row[1]),
+                         ["action"] * 7 + ["name"] * 28 + ["option"] * 3 + ["text"] + ["unless"] * 2)
+        self.assertEqual(sum(1 for row in W1_HELP_A if row[1] == "read"), 107)
+        self.assertEqual([row[0] for row in W1_HELP_A if row[1] == "action,unless"], ["bisect"])
+        for row in W1_HELP_A:
+            self.assertTrue(type(row[2]) is str and len(row[2]) > 8, row)
+        for table in (bp.GIT_WRITES, bp.WRITE_ACTIONS, bp.WRITE_UNLESS, bp.WRITE_OPTIONS):
+            for name in table:
+                self.assertIn(name, names)
+
+    def test_W1_each_kind_is_the_policy(self):
+        for name, kind, _why in W1_HELP_A:
+            kinds = set(kind.split(","))
+            with self.subTest(name=name, kind=kind):
+                self.assertEqual(name in bp.GIT_WRITES, kind == "name")
+                self.assertEqual(name in bp.WRITE_ACTIONS, "action" in kinds)
+                self.assertEqual(name in bp.WRITE_UNLESS, "unless" in kinds)
+                self.assertEqual(name in bp.WRITE_OPTIONS, kind == "option")
+                self.assertEqual(name in bp.WRITE_TEXT_WORDS, kind in ("name", "option", "text"))
+
+    def test_W1_the_diff_to_GIT_WRITES(self):   # the nine names part 2c adds, after the nineteen of part 2a
+        self.assertEqual(tuple(bp.GIT_WRITES[19:]), P2C_NEW_WRITES)
+        self.assertEqual(len(bp.GIT_WRITES), 28)
+        self.assertEqual(bp.WRITE_ACTIONS["reflog"], ("delete", "expire", "drop"))
+        self.assertEqual({k: v for k, v in bp.WRITE_ACTIONS.items() if k in ("submodule", "scalar", "hook")},
+                         {"submodule": ("add", "update", "foreach", "deinit", "absorbgitdirs"), "scalar": ("run",), "hook": ("run",)})
+
+    def test_W1_is_git_write_by_kind(self):
+        for name, kind, _why in W1_HELP_A:
+            kinds = set(kind.split(","))
+            with self.subTest(name=name, kind=kind):
+                if kind == "name":
+                    self.assertTrue(bp.is_git_write(name, []))
+                    self.assertTrue(bp.is_git_write(name, ["x"]))
+                    continue
+                self.assertFalse(bp.is_git_write(name, []))
+                if "action" in kinds:
+                    for action in bp.WRITE_ACTIONS[name]:
+                        self.assertTrue(bp.is_git_write(name, [action]), action)
+                if "unless" in kinds:
+                    self.assertTrue(bp.is_git_write(name, ["zz-term"]))
+                    self.assertTrue(bp.is_git_write(name, ["--help", "zz-term"]))
+                    for word in bp.WRITE_UNLESS[name]:
+                        self.assertFalse(bp.is_git_write(name, [word]), word)
+                    self.assertFalse(bp.is_git_write(name, ["--help"]))
+                elif kind in ("text", "read", "option"):
+                    self.assertFalse(bp.is_git_write(name, ["x"]))
+                elif kind == "action":
+                    self.assertFalse(bp.is_git_write(name, ["x"]))
+
+    def test_W1_write_members_are_refused_in_text_and_read_members_keep_their_verdict(self):
+        for name, kind, _why in W1_HELP_A:
+            kinds = set(kind.split(","))
+            if kind == "read":
+                tails = ("", " x")
+            elif "unless" in kinds:
+                tails = (" zz-term HEAD",)
+            elif kind == "action":
+                tails = (" " + bp.WRITE_ACTIONS[name][0],)
+            else:
+                tails = ("",)
+            for form, reason in P2C_FORMS:
+                for tail in tails:
+                    text = p2c_text(form, "git %s%s" % (name, tail))
+                    with self.subTest(text=text):
+                        # a text whose words hold `commit` keeps its own line (the commit refusal), so RULE-A gives []
+                        self.assertEqual(bp.write_text_refusals(text, {}, "session"),
+                                         [] if kind == "read" or name == "commit" else [RA_LINE % reason])
+
+    def test_W1_the_pipe_into_bash_refuses_the_new_names(self):
+        for name in P2C_NEW_WRITES:
+            self.assertEqual(bp.write_text_refusals("echo 'git %s' | bash -s" % name, {}, "session"), [R6_OPERATOR], name)
+
+    def test_W1_read_forms_of_the_action_members_stay_reads(self):
+        for read in ("submodule status", "submodule summary", "submodule init", "submodule sync", "scalar list", "scalar diagnose",
+                     "hook list pre-commit", "reflog show", "reflog exists HEAD", "svn log", "svn info", "svn find-rev r1",
+                     "refs verify", "bisect log", "bisect terms", "refs", "bisect"):
+            sub, _sp, args = read.partition(" ")
+            with self.subTest(read=read):
+                self.assertFalse(bp.is_git_write(sub, args.split()))
+                self.assertEqual(bp.write_text_refusals(p2c_text("bash -c", "git " + read), {}, "session"), [])
+
+    def test_W1_a_ref_name_is_no_subcommand_word(self):   # `refs/heads/x`, `svn://host` hold the tokens refs and svn
+        for text in ("git rev-parse refs/heads/x", "git show-ref refs/tags/v1", "git log origin/refs/x", "git clone svn://host/x y",
+                     "git log refs/notes/commits", "git diff refs.bisect/x"):
+            self.assertEqual(bp.write_text_refusals(p2c_text("bash -c", text), {}, "session"), [], text)
+
+    def test_ET_is_git_write_new_members(self):   # every parameter: exact types, subclasses refused
+        for sub in ("bisect", "refs", "svn", "submodule", "send-pack"):
+            for bad in ([_StrSub("x")], [b"x"], (), None, _ListSub(["x"])):
+                with self.subTest(sub=sub, bad=bad):
+                    with self.assertRaises(TypeError):
+                        bp.is_git_write(sub, bad)
+            with self.assertRaises(TypeError):
+                bp.is_git_write(_StrSub(sub), [])
+        self.assertIs(bp.is_git_write("bisect", ["slow"]), True)
+        self.assertIs(bp.is_git_write("refs", []), False)
+
+
+P2C_BISECT_READ = ("log", "visualize", "view", "terms", "help")
+P2C_BISECT_CUSTOM = ("slow", "fast", "old2", "good2", "Bad")
+
+
+class P2cBisectRefsTest(unittest.TestCase):
+    """Rows B1 and R1 (F-20261210-m3ru, F-20261210-fu89): ``git bisect`` with a first word outside the read-only set, and ``git
+    refs`` with a first word outside ``verify``, ``list``, ``exists``, is a write; one test per member."""
+
+    def check_word(self, sub, word, write):
+        self.assertIs(bp.is_git_write(sub, [word]), write)
+        self.assertIs(bp.is_git_write(sub, ["--no-x", word]), write)   # an option before the word does not name the action
+        for form, reason in P2C_FORMS:
+            text = p2c_text(form, "git %s %s HEAD" % (sub, word))
+            self.assertEqual(bp.write_text_refusals(text, {}, "session"), [RA_LINE % reason] if write else [], text)
+
+    def test_B1_no_word_and_help_are_usage(self):
+        for args in ([], ["--help"], ["-h"]):
+            self.assertIs(bp.is_git_write("bisect", args), False, args)
+        self.assertEqual(bp.write_text_refusals(p2c_text("bash -c", "git bisect"), {}, "session"), [])
+
+    def test_B1_a_word_after_a_read_only_word_does_not_make_a_write(self):
+        self.assertIs(bp.is_git_write("bisect", ["log", "HEAD"]), False)
+        self.assertIs(bp.is_git_write("bisect", ["log", "start"]), True)   # an action word anywhere is still a write (part 2a)
+
+    def test_B1_the_terms_option_form(self):   # the reproducer of F-20261210-m3ru: start --term-old=fast --term-new=slow, then `slow HEAD`
+        self.assertIs(bp.is_git_write("bisect", ["start", "--term-old=fast", "--term-new=slow"]), True)
+        self.assertIs(bp.is_git_write("bisect", ["slow", "HEAD"]), True)
+        self.assertEqual(bp.write_text_refusals("bash -c 'git bisect slow HEAD'", {}, "session"), [RA_LINE % RA_NOT_GIT])
+
+    def test_R1_no_word_and_help_are_usage(self):
+        for args in ([], ["--help"], ["-h"]):
+            self.assertIs(bp.is_git_write("refs", args), False, args)
+        self.assertEqual(bp.write_text_refusals(p2c_text("bash -c", "git refs"), {}, "session"), [])
+
+    def test_R1_the_reproducer(self):   # F-20261210-fu89: refs migrate rewrites HEAD, the logs and the refs
+        self.assertIs(bp.is_git_write("refs", ["migrate", "--ref-format=reftable"]), True)
+        self.assertEqual(bp.write_text_refusals("bash -c 'git refs migrate --ref-format=reftable'", {}, "session"), [RA_LINE % RA_NOT_GIT])
+
+
+def _p2c_member(sub, word, write):
+    def test(self):
+        self.check_word(sub, word, write)
+    return test
+
+
+for _word in P2C_BISECT_READ:
+    setattr(P2cBisectRefsTest, "test_B1_read_only_%s" % _word, _p2c_member("bisect", _word, False))
+for _word in bp.WRITE_ACTIONS["bisect"]:
+    setattr(P2cBisectRefsTest, "test_B1_action_%s" % _word, _p2c_member("bisect", _word, True))
+for _word in P2C_BISECT_CUSTOM:
+    setattr(P2cBisectRefsTest, "test_B1_custom_term_%s" % _word, _p2c_member("bisect", _word, True))
+for _word in ("verify", "list", "exists"):
+    setattr(P2cBisectRefsTest, "test_R1_read_only_%s" % _word, _p2c_member("refs", _word, False))
+for _word in ("migrate", "optimize", "zz-new-subcommand"):   # 2.50.1 lists `migrate` and `verify`; a later subcommand is a write until listed
+    setattr(P2cBisectRefsTest, "test_R1_write_%s" % _word.replace("-", "_"), _p2c_member("refs", _word, True))
+
+
+# ---- row S1 (F-20261210-4tcy)
+P2C_TARGETS = ("/dev/stdin", "/dev/fd/0", "/proc/self/fd/0", "x.sh")
+P2C_SPELLINGS = {   # spelling kind -> the word for a target: bash makes each the target only at run time
+    "ansi-c": lambda t: "$'%s'" % t,
+    "ansi-c-hex": lambda t: "$'\\x%02x%s'" % (ord(t[0]), t[1:]),
+    "locale": lambda t: '$"%s"' % t,
+    "glob-star": lambda t: t[:-1] + "*",
+    "glob-question": lambda t: t[:-1] + "?",
+    "glob-class": lambda t: t[:-1] + "[%s]" % t[-1],
+    "brace": lambda t: "{%s,}" % t,
+    "tilde": lambda t: "~/" + t,
+    "parameter": lambda t: "${x:-%s}" % t,
+    "parameter-prefix": lambda t: "$x" + t,
+    "command-substitution": lambda t: '"$(echo %s)"' % t,
+    "backtick": lambda t: "`echo %s`" % t,
+    "arithmetic": lambda t: "$((0))" + t,
+}
+
+
+class P2cRunTimeStdinTest(unittest.TestCase):
+    """Row S1 (F-20261210-4tcy, controller decision): after a stdin shell, an operand word that is no literal word (``$``,
+    a backtick, ``*``, ``?``, ``[``, ``{``, ``~``, or the ``$`` of ANSI-C or locale quoting) is refused with the line a
+    ``/dev/stdin`` operand gets; a literal word keeps its verdict."""
+
+    def check(self, text, want):
+        for key in ("session", "a1"):
+            with self.subTest(text=text, key=key):
+                self.assertEqual(bp.write_text_refusals(text, {}, key), want)
+
+    def test_S1_generated_class(self):   # 13 spelling kinds x 4 targets x 12 shells x 2 prefixes = 1248, exhaustive, seeded order
+        names = R6_SHELLS + R6_SHELL_VARIABLES
+        cases = [(kind, target, shell, prefix) for kind in P2C_SPELLINGS for target in P2C_TARGETS for shell in names
+                 for prefix in ("", "nice")]
+        self.assertEqual(len(cases), 13 * 4 * 12 * 2)
+        random.Random(P2A_SEED).shuffle(cases)
+        bad = []
+        for kind, target, shell, prefix in cases:
+            word = P2C_SPELLINGS[kind](target)
+            text = "%s | %s" % (P2A_FEED, " ".join(w for w in (prefix, shell, word) if w))
+            got = bp.write_text_refusals(text, {}, "session")
+            if got != [R6_OPERATOR]:
+                bad.append("seed=%d text=%r want=%r got=%r" % (P2A_SEED, text, [R6_OPERATOR], got))
+        gen_fail(self, "S1", P2A_SEED, bad, len(cases))
+
+    def test_S1_the_review_spellings(self):   # the 16 spellings of the delta review (U1): 11 gave [], 5 were refused
+        for word in ("$'/dev/stdin'", "$'\\x2fdev/stdin'", "/d*/stdin", "/d?v/stdin", "/de[v]/stdin", "/???/stdin", "{/dev/stdin,}",
+                     "~/../../dev/stdin", '"$(echo /dev/stdin)"', "`echo /dev/stdin`", "$PWD/x",
+                     "<(cat)", "<(echo x)", "$0", "${0}", "/dev/s\\tdin"):
+            self.check("%s | bash %s" % (P2A_FEED, word), [R6_OPERATOR])
+
+    def test_S1_negatives_keep_their_verdict(self):
+        for shell in R6_SHELLS + R6_SHELL_VARIABLES:
+            for prefix in ("", "nice"):
+                for word in ("x.sh", "./dev/x", "/devx", "dev/stdin", "script"):
+                    self.check("%s | %s" % (P2A_FEED, " ".join(w for w in (prefix, shell, word) if w)), [])
+
+    def test_S1_a_real_operand_first_keeps_the_verdict(self):   # the first operand is the script; the rest are its arguments
+        for tail in ("x.sh $y", "x.sh *", "x.sh {a,b}", "x.sh ~", "x.sh `echo`", "-c 'wc -l' $x", "-c 'wc -l' *", "-e x.sh $(echo)"):
+            self.check("%s | bash %s" % (P2A_FEED, tail), [])
+
+    def test_S1_no_git_token_is_not_refused(self):
+        self.check("echo hi | bash $x", [])
+        self.check("echo hi | bash /d*/stdin", [])
+
+    def test_S1_V1_digits(self):   # no int(): 4300 and 4301 digits are the same word class
+        for n in (4300, 4301):
+            digits = "9" * n
+            for word in ("$'/dev/fd/%s'" % digits, "/dev/fd/%s*" % digits, "x%s*" % digits, "$%s" % digits):
+                self.check("%s | bash %s" % (P2A_FEED, word), [R6_OPERATOR])
+            self.check("%s | bash x%s" % (P2A_FEED, digits), [])
+
+    def test_S1_V1_code_point(self):   # U+A7C0: Cn on 3.9 (Unicode 13), Lu on 3.13 (Unicode 15.1): the same verdict
+        cp = "Ꟁ"
+        for word in ("$'Ꟁ.sh'", "Ꟁ*", "/dev/Ꟁ", "~/Ꟁ"):
+            self.check("%s | bash %s" % (P2A_FEED, word), [R6_OPERATOR])
+        self.check("%s | bash %s.sh" % (P2A_FEED, cp), [])
+
+
+# ---- row N1 (F-20261210-m87c)
+P2C_N1_PLAIN = (   # (the plain text, the keyword a split goes into, whether the plain form is refused)
+    ("git config core.hooksPath /tmp/x", "hooksPath", True),
+    ("git -c core.hooksPath=/tmp/x status", "hooksPath", True),
+    ("git -ccore.hooksPath=/tmp/x status", "hooksPath", True),
+    ("git --exec-path=/tmp/x status", "exec-path", False),   # no text check reads it: the plain form gives [], so does every split
+    ("git --config-env=a=b status", "config-env", True),
+    ("git --config-env a=b status", "config-env", True),
+    ("HOME=/x git status", "HOME", True),
+    ("XDG_CONFIG_HOME=/x git status", "XDG_CONFIG_HOME", True),
+    ("env HOME=/x git status", "HOME", True),
+    ("GIT_CONFIG_COUNT=1 git status", "GIT_CONFIG_COUNT", True),
+    ("git decision decide x", "decide", True),   # the sibling the class lists: decide (read with an agent id)
+)
+P2C_N1_NESTINGS = ("bash -c", "sh -c", "eval", "$(...)")
+
+
+def p2c_nest(nesting, inner, split):
+    quote = '"' if split == "''" else "'"
+    if nesting == "$(...)":
+        return "x=$(%s)" % inner
+    return "%s %s%s%s" % (nesting, quote, inner, quote)
+
+
+class P2cNestedOptionsTest(unittest.TestCase):
+    """Row N1 (F-20261210-m87c): a split spelling (``""``, ``''``, ``\\``) inside the text of a nested shell operand gives
+    the lines the plain spelling gives, for the hooks-path, git-config-env, home and decide checks (members of the review's U4
+    text: ``core.hooks""Path`` in ``bash -c`` and in a pipe into bash, ``HO""ME=`` and ``--config-""env`` in ``bash -c``;
+    siblings the generator adds: ``-c`` joined, ``--config-env`` split, ``XDG_CONFIG_HOME``, ``env HOME=``,
+    ``GIT_CONFIG_COUNT``, ``decide``, and the nestings ``sh -c``, ``eval`` and ``$(...)``)."""
+
+    def test_N1_the_review_members(self):
+        want_hooks = "FAIL hook.bash.bypass.hooks-path: core.hooksPath is refused; " + BANG
+        want_env = "FAIL hook.bash.bypass.git-config-env: GIT_CONFIG_* and --config-env are refused; " + BANG
+        want_home = "FAIL hook.bash.bypass.home: moving HOME or XDG_CONFIG_HOME is refused; " + BANG
+        self.assertEqual(bp.text_refusals("bash -c 'git config core.hooks\"\"Path /tmp/x'"), [want_hooks])
+        self.assertEqual(bp.text_refusals("echo 'git config core.hooks\"\"Path /tmp/x' | bash"), [want_hooks])
+        self.assertEqual(bp.text_refusals("bash -c 'HO\"\"ME=/x git status'"), [want_home])
+        self.assertEqual(bp.text_refusals("bash -c 'git status --config-\"\"env=a=b'"), [want_env])
+
+    def test_N1_generated(self):   # every interior position x 3 splits x 4 nestings over the 11 plain texts, exhaustive, seeded order
+        cases = []
+        for plain, keyword, _refused in P2C_N1_PLAIN:
+            for at in range(1, len(keyword)):
+                for split in R7_SPLITS:
+                    for nesting in P2C_N1_NESTINGS:
+                        cases.append((plain, keyword, at, split, nesting))
+        self.assertEqual(len(cases), 1080)
+        random.Random(P2A_SEED).shuffle(cases)
+        bad, refused_seen = [], set()
+        for plain, keyword, at, split, nesting in cases:
+            inner = plain.replace(keyword, keyword[:at] + split + keyword[at:], 1)
+            text = p2c_nest(nesting, inner, split)
+            want = bp.text_refusals(plain, "a1")
+            refused_seen.add((keyword, bool(want)))
+            got = bp.text_refusals(text, "a1")
+            if got != want:
+                bad.append("seed=%d text=%r want=%r got=%r" % (P2A_SEED, text, want, got))
+        gen_fail(self, "N1", P2A_SEED, bad, len(cases))
+        self.assertEqual(refused_seen, {(kw, refused) for _p, kw, refused in P2C_N1_PLAIN})
+
+    def test_N1_negatives_keep_their_verdict(self):
+        for text in ("bash -c 'git log --exec\"\"-path'", "bash -c 'echo hooks\"\"Pat'", "bash -c 'git status --config-\"\"x=a'",
+                     "bash -c 'echo HO\"\"M'", "echo 'core.hooks\"\"Pat' | bash"):
+            self.assertEqual(bp.text_refusals(text, "a1"), [], text)
+
+
+# ---- row T1 (F-20261210-xvnb): target_root's read of Policy.state_access
+class P2cTargetShapeTest(Repo):
+    """Row T1: ``target_root`` accepts only the ET10 shape of ``state_access()``: a tuple of three, the first an exact frozenset
+    of str, the second an exact list of str, the third an exact 4-tuple or ``None``; any other shape is the target check's
+    refusal line (fail closed), never an exception and never a pass."""
+    LINE = ["FAIL hook.bash.target: the caller's allowed worktrees cannot be read (a wrong shape); " + WAY]
+
+    def test_T1_the_good_exact_shape(self):
+        w = self.repo("w")
+        real = os.path.realpath(w)
+        for record in (None, ("implementer", 1, "w", "p/s/g")):
+            got = bp.target_root(shellscan.scan("git commit"), None, pol(cwd=w, state_access=lambda r=record: (frozenset({real}), [], r)))
+            self.assertEqual(got, (real, []), record)
+        got = bp.target_root(shellscan.scan("git commit"), None, pol(cwd=w, state_access=lambda: (frozenset(), ["no worktree"], None)))
+        self.assertEqual(got[0], None)
+        self.assertEqual(len(got[1]), 2)   # the not-a-worktree line and the reason
+
+
+class _FrozensetSub(frozenset):
+    pass
+
+
+P2C_SHAPES = (   # name -> a function of the real top giving the state_access result
+    ("two_tuple", lambda r: (frozenset({r}), [])),
+    ("four_tuple", lambda r: (frozenset({r}), [], None, None)),
+    ("empty_tuple", lambda r: ()),
+    ("int_tops", lambda r: (3, [], None)),
+    ("list_tops", lambda r: ([r], [], None)),
+    ("set_tops", lambda r: ({r}, [], None)),
+    ("tuple_tops", lambda r: ((r,), [], None)),
+    ("none_tops", lambda r: (None, [], None)),
+    ("non_str_member", lambda r: (frozenset({r, 1}), [], None)),
+    ("bytes_member", lambda r: (frozenset({r.encode()}), [], None)),
+    ("str_fails", lambda r: (frozenset({r}), "abc", None)),
+    ("tuple_fails", lambda r: (frozenset({r}), ("a",), None)),
+    ("none_fails", lambda r: (frozenset({r}), None, None)),
+    ("non_str_fail", lambda r: (frozenset({r}), ["a", 2], None)),
+    ("list_result", lambda r: [frozenset({r}), [], None]),
+    ("none_result", lambda r: None),
+    ("str_result", lambda r: "abc"),
+    ("frozenset_subclass", lambda r: (_FrozensetSub({r}), [], None)),
+    ("list_subclass", lambda r: (frozenset({r}), _ListSub(), None)),
+    ("tuple_subclass_result", lambda r: type("T3", (tuple,), {})((frozenset({r}), [], None))),
+    ("record_list", lambda r: (frozenset({r}), [], ["implementer", 1, "w", "p/s/g"])),
+    ("record_three", lambda r: (frozenset({r}), [], ("a", 1, "w"))),
+    ("record_str", lambda r: (frozenset({r}), [], "abcd")),
+)
+
+
+def _p2c_shape_test(build):
+    def test(self):
+        w = self.repo("w")
+        real = os.path.realpath(w)
+        got = bp.target_root(shellscan.scan("git commit"), None, pol(cwd=w, state_access=lambda: build(real)))
+        self.assertEqual(got, (None, self.LINE))
+    return test
+
+
+for _name, _build in P2C_SHAPES:
+    setattr(P2cTargetShapeTest, "test_T1_wrong_shape_%s" % _name, _p2c_shape_test(_build))
+
 
 
 # ---- fix round 9 (review 9 of the stream-end planted-bug run 48387126408): F-20261209-6adt, F-20261209-hpf8 ----

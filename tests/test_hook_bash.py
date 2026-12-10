@@ -7,6 +7,7 @@ classes (commit, target, program, subagent binding, config, cross product, the L
 env classes are in tests/test_hook_bash_actors.py; the RULE-A generators, the stdin-shell rows, the 3b.3 list and ref
 rows and the 3b.2-F part 2a classes are in tests/test_hook_bash_rules.py; the helpers all three share are in
 tests/hook_bash_support.py."""
+import hashlib
 import json
 import os
 import subprocess
@@ -264,6 +265,22 @@ class CommandShapeTest(HookCase):
         before = git(self.R, "status", "--porcelain", "--untracked-files=all")
         self.B("git commit -m m")
         self.assertEqual(git(self.R, "status", "--porcelain", "--untracked-files=all"), before)
+
+    def test_I1_hook_leaves_the_index_bytes_of_a_stat_dirty_repository(self):   # F-20261129-usi6: was rewritten by `git diff --name-only`
+        for name in (".strict-delivery/config.yml", "a.txt"):
+            os.utime(os.path.join(self.R, name), (1, 1))   # tracked files with equal content and a new mtime: the index is stat-dirty
+        index = os.path.join(self.R, ".git", "index")
+
+        def digest():
+            with open(index, "rb") as fh:
+                return hashlib.sha1(fh.read()).hexdigest()
+        before = digest()
+        for locks in (None, "0"):
+            env = dict(self.env) if locks is None else dict(self.env, GIT_OPTIONAL_LOCKS=locks)
+            for command in ("git commit --no-verify -m m", "git commit -m m", "git commit -am m"):
+                with self.subTest(command=command, locks=locks):
+                    self.B(command, env=env)
+                    self.assertEqual(digest(), before)
 
 
 class DecideTest(HookCase):
@@ -1033,7 +1050,7 @@ class TreeStateTest(HookCase):
         env = self.failing_git_env('*--ignore-submodules=none*) echo "fatal: injected" >&2; exit 128;;')
         r = self.B("git commit -m m", env=env)
         self.refused(r, "gates", absent=("unstaged",))
-        self.assertEqual(r.stderr, "FAIL hook.bash.gates: git diff --name-only failed (exit 128)"
+        self.assertEqual(r.stderr, "FAIL hook.bash.gates: git status --porcelain failed (exit 128)"
                                    "; the human can run the command with the ! prefix\n")
         self.assertFalse(self.gates_ran())
 
@@ -1093,7 +1110,7 @@ class GatesTest(HookCase):
                                   'fi; : > "%s";;' % (mark, mark))
         r = self.B("git commit -m m", env=env)
         self.refused(r, "gates")
-        self.assertEqual(r.stderr, "FAIL hook.bash.gates: git diff --name-only failed (exit 128)"
+        self.assertEqual(r.stderr, "FAIL hook.bash.gates: git status --porcelain failed (exit 128)"
                                    "; the human can run the command with the ! prefix\n")
         self.assertTrue(os.path.exists(mark))   # the hook's own diff passed; the failing one was the gates'
         self.assertFalse(self.gates_ran())
