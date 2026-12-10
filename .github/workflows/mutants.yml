@@ -19,6 +19,8 @@ on:
       - 'docs/strict-delivery/specs/2026-10-31-strict-delivery-framework-design.md'
       - 'gates/gate_checkpoint.py'
       - 'gates/gate_streams.py'
+      - 'gates/hooks/post_read.py'
+      - 'gates/hooks/session_start.py'
       - 'gates/lib/claims.py'
       - 'gates/lib/cleanup.py'
       - 'gates/lib/context.py'
