@@ -11,7 +11,7 @@ mode, against ``tests.test_init_key_pairs``; local runs against ``tests.test_ini
   (F-20261125-iu7y) inside ``_doctor_planned``. Row C (``TestOneLinePerFault``): the ``index`` cells that U-1 refuses (its
   ``_context_overlap`` or ``_hook_overlap`` line comes first) and whose value folds to a planned directory or file get no
   second ``(planned directory)`` / ``(planned file)`` line. The hand oracle ``ti.planned_refusals`` returns ``[]`` for them,
-  so ``test_init_key_pairs.test_planned_cells_are_refused`` (which runs only the cells whose oracle is not empty) never ran
+  so ``test_init_key_pairs_planned.test_planned_cells_are_refused`` (which runs only the cells whose oracle is not empty) never ran
   them. Row G meets the same rule through ``_dir_plan``: for the key ``decisions`` (a state directory) a symlink or a
   non-directory on the path is that function's conflict line, which names the path, so no planned line follows it.
 
