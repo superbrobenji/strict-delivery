@@ -522,6 +522,22 @@ def upstream_sha(root: str) -> Optional[str]:
     return _text(p.stdout, "rev-parse").strip()
 
 
+def config_values(root: str, key: str) -> List[str]:
+    """Every value git resolves for ``key``, in git's order (F-20261210-c9e9: ``remote.<r>.fetch`` and ``remotes.<g>`` hold several
+    values), or ``[]`` when it is unset. The key rules, the NUL separation and the exit 1 rule are those of ``config_value``."""
+    _need_root(root)
+    if (type(key) is not str or key == "" or "." not in key or key.startswith("-") or "\0" in key
+            or "\n" in key):
+        raise GateError("config key must be a string of the form section.name")
+    _require_toplevel(root)
+    p = _run(root, "config --get-all", ["config", "--null", "--get-all", "--", key], ok=(0, 1))
+    if p.returncode == 1:
+        if p.stdout or p.stderr:
+            raise GateError("git config --get-all failed (exit 1)")
+        return []
+    return [_text(raw, "config") for raw in p.stdout.split(b"\0")[:-1]]
+
+
 def remotes(root: str) -> list:
     """The names ``git remote`` lists, in git's order; any listed name counts (Task P1.3, decision D-Q12)."""
     _need_root(root)

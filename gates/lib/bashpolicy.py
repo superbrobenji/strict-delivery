@@ -1005,7 +1005,8 @@ BASE_WORDS = ("commit", "merge", "pull", "rebase", "cherry-pick", "revert", "am"
 UPDATE_WORDS = ("branch", "checkout", "switch", "update-ref", "fetch", "pull", "worktree", "rebase", "symbolic-ref",
                 "filter-branch", "fast-import")
 REF_WORDS = GIT_WRITES + ("branch", "checkout", "switch", "fetch", "symbolic-ref")   # the words of the bound agent's ref list
-LIST_SUBS = frozenset(PUSH_WORDS + BASE_WORDS + UPDATE_WORDS + REF_WORDS)
+# F-20261210-c9e9: `git remote update` fetches, so `remote` is a list word when the text also names `update` (``_update_words``)
+LIST_SUBS = frozenset(PUSH_WORDS + BASE_WORDS + UPDATE_WORDS + REF_WORDS + ("remote",))
 _COMPOUND_WRITE = "FAIL hook.bash.compound: a git write runs as its own command (%s); " + _WAY   # the one shared line
 _PUSH_LONG = frozenset(("--force", "--force-if-includes", "--dry-run", "--set-upstream", "--tags", "--follow-tags",
                         "--atomic", "--thin", "--no-thin", "--progress", "--porcelain", "--force-with-lease", "--signed"))
@@ -1090,6 +1091,18 @@ def _strip_ref(name: str) -> str:
     return name
 
 
+def _is_base(name: str, base: str) -> bool:
+    """F-20261210-s3k4 (controller decision of 2026-12-10, narrowing CD10's exact comparison for base names only): ``name``, after
+    ``_strip_ref``, is the base under the ASCII fold (``_LOWER``, A-Z only: no Unicode database), because a case-insensitive file
+    system gives ``Main`` and ``main`` one ref. A non-ASCII case alias stays a different name (a stated limit)."""
+    return _strip_ref(_fold(name)) == _fold(base)
+
+
+def _on_base(p: Policy) -> bool:
+    """Whether the checked-out branch is the base (``_is_base`` spelling rule; a detached HEAD is not the base)."""
+    return p.branch is not None and _fold(p.branch) == _fold(p.base)
+
+
 def _push_words(args: list) -> tuple:
     """``(positionals, modes, deletion, unknown)`` of the words of a push (decision Q4 (a), a closed option grammar): the
     value-less options of ``_PUSH_LONG`` and the letters ``_PUSH_LETTERS`` (clusters too); ``--all``, ``--mirror`` and
@@ -1152,12 +1165,12 @@ def _refspec_less(p: Policy, reasons: list) -> tuple:
     if p.branch is None:
         reasons.append("HEAD is detached; name the destination")
         return False, None
-    if p.branch == p.base:
+    if _on_base(p):
         return True, None
     merge = None
     try:
         merge = _config(p, "branch.%s.merge" % p.branch)
-        if merge is not None and _strip_ref(merge) == p.base:
+        if merge is not None and _is_base(merge, p.base):
             return True, merge
         if _config(p, "push.default") == "matching":
             return True, merge
@@ -1213,7 +1226,7 @@ def push_refusals(text: str, p: Policy, run_gates: Callable) -> list:
                 reasons.append("HEAD is detached; name the destination")
                 continue
             dst = p.branch
-        if _strip_ref(dst) == p.base:
+        if _is_base(dst, p.base):
             hit = True
         if n == 0:
             continue
@@ -1272,7 +1285,7 @@ def base_refusals(text: str, p: Policy) -> list:
         return lines
     if call.sub != "commit" and p.cfg_error is not None:
         return _config_line(p, call.sub)
-    if p.branch is None or p.branch != p.base:
+    if not _on_base(p):
         return []
     line = "FAIL hook.bash.base.checked-out: %s is checked out; work on a branch and open a pull request" % safe_text(p.base)
     args = call.args
@@ -1291,6 +1304,8 @@ def base_refusals(text: str, p: Policy) -> list:
 
 
 def _names_base(word: str, base: str) -> bool:
+    """``word`` is the base or ``refs/heads/<base>`` under the ASCII fold (F-20261210-s3k4, ``_is_base``)."""
+    word, base = _fold(word), _fold(base)
     return word == base or word == "refs/heads/" + base
 
 
@@ -1319,6 +1334,86 @@ def _rebase_updates_refs(p: Policy) -> bool:
     return value is not None and _fold(value) not in ("false", "no", "off", "0")
 
 
+def _ff_only_pull(args: list, p: Policy) -> bool:
+    """Plan :3779 (Q-B3plan-3 (a)): exactly ``git pull --ff-only`` and ``git pull --ff-only <r> <base>`` with ``<r>`` =
+    ``branch.<base>.remote`` (the words after the subcommand; ``-C W`` and ``cd W &&`` are not in them). A fast-forward pull
+    rewrites no branch but the current one (F-20261210-yk69, real-git transcript in the fix report), so these two forms are
+    not refused for ``rebase.updateRefs``; every other pull keeps that refusal. A read error is not the form."""
+    if args == ["--ff-only"]:
+        return True
+    if len(args) != 3 or args[0] != "--ff-only" or args[1][:1] == "-" or args[2] != p.base:
+        return False
+    try:
+        remote = _config(p, "branch.%s.remote" % p.base)
+    except GateError:
+        return False
+    return remote is not None and remote != "" and args[1] == remote
+
+
+_VARIABLE = re.compile(r"[A-Za-z][A-Za-z0-9-]*")   # a git config variable name: the last part of ``remotes.<group>``
+
+
+def _config_all(p: Policy, key: str) -> list:
+    return _read_once(p, "all:" + key, lambda: gitinfo.config_values(p.root, key))
+
+
+def _fetch_sources(sub: str, args: list, p: Policy) -> list:
+    """The remotes ``fetch``, ``pull`` or ``remote update`` with ``args`` may fetch from (F-20261210-c9e9): ``--all`` or
+    ``--multiple`` (and ``remote update`` naming nothing): every configured remote; a word that is a remote: it; a word that is a
+    ``remotes.<group>``: its members (every word is looked at, failing closed: an option's value cannot be told from a remote);
+    a fetch or pull that names none: ``branch.<current>.remote``, else ``origin``. A ``GateError`` of a read propagates."""
+    words = [w for w in args if w[:1] != "-"]
+    if sub == "remote":
+        words = words[1:]   # after `update`
+    remotes = _remotes(p)
+    if any(_long_option(w, "--all") or _long_option(w, "--multiple") for w in args) or (sub == "remote" and not words):
+        return list(remotes)
+    names: list = []
+    resolved = False
+    for word in words:
+        if word in remotes:
+            names.append(word)
+            resolved = True
+        elif _VARIABLE.fullmatch(word) is not None:
+            members = [m for value in _config_all(p, "remotes.%s" % word) for m in value.split()]
+            names.extend(members)
+            resolved = resolved or bool(members)
+        if resolved and sub != "remote":
+            break
+    if not resolved and sub != "remote":
+        tracked = _config(p, "branch.%s.remote" % p.branch) if p.branch is not None else None
+        names.append(tracked if tracked else "origin")
+    return names
+
+
+def _destination_hit(dst: str, base: str) -> bool:
+    """Whether the destination of a fetch refspec is the base or a pattern that can hold it or sits under ``refs/heads``
+    (finding 2, decision of 2026-12-10): ``*`` matches anything, so ``refs/*``, ``refs/heads/*`` and ``refs/heads/m*`` hit."""
+    if "*" not in dst:
+        return _is_base(dst, base)
+    fold, fb = _fold(dst), _fold(base)
+    if fold.startswith(("refs/heads/", "heads/")):
+        return True
+    return any(re.fullmatch(".*".join(re.escape(part) for part in fold.split("*")), name, re.S) is not None
+               for name in (fb, "heads/" + fb, "refs/heads/" + fb))
+
+
+def _fetch_config_hit(sub: str, args: list, p: Policy) -> bool:
+    """Finding 2 (F-20261210-c9e9): a configured ``remote.<r>.fetch`` value of a remote the command may fetch from whose
+    destination is the base or a pattern under ``refs/heads`` moves the local base (``git fetch <r> <branch>`` too: git updates
+    the remote-tracking ref of a named branch through the configured refspecs). A read that fails refuses (fail closed)."""
+    try:
+        for name in _fetch_sources(sub, args, p):
+            for spec in _config_all(p, "remote.%s.fetch" % name):
+                spec = spec[1:] if spec[:1] == "+" else spec
+                src, colon, dst = spec.partition(":")
+                if colon and spec[:1] != "^" and dst != "" and _destination_hit(dst, p.base):
+                    return True
+    except GateError:
+        return True
+    return False
+
+
 def _update_hit(sub: str, args: list, p: Policy) -> bool:
     """Whether the git subcommand ``sub`` with ``args`` moves the local base ref (spec §4 "refuses an update of the base branch
     from any branch"; plan :3786; decisions Q11 (b), GP4, GP5, F-20261210-j67d): ``branch`` with a write option and the base
@@ -1329,7 +1424,7 @@ def _update_hit(sub: str, args: list, p: Policy) -> bool:
     with ``--update-refs`` or while ``rebase.updateRefs`` may be true; ``branch -m`` of one name while the base is checked out; ``fetch`` and ``pull`` with a refspec whose destination is
     the base or holds ``*``; ``worktree add -b/-B`` naming it."""
     base = p.base
-    on_base = p.branch == base
+    on_base = _on_base(p)
     words = [w for w in args if w[:1] != "-"]
     if sub == "branch":
         if not is_git_write("branch", args):
@@ -1339,6 +1434,9 @@ def _update_hit(sub: str, args: list, p: Policy) -> bool:
         return any(_names_base(w, base) for w in words) or (on_base and renames and len(words) == 1)
     if sub == "update-ref":
         if any(_names_base(w, base) or _long_option(w, "--stdin") for w in args):
+            return True
+        deletes = any(_long_option(w, "--delete") or (w[:1] == "-" and w[:2] != "--" and "d" in w) for w in args)
+        if deletes and any(_fold(w) in ("head", "@") for w in args):   # F-20261210-qdry: `-d [--no-deref] HEAD` deletes .git/HEAD
             return True
         return on_base and "--no-deref" not in args and any(w in ("HEAD", "@") for w in args)
     if sub == "symbolic-ref":
@@ -1351,19 +1449,23 @@ def _update_hit(sub: str, args: list, p: Policy) -> bool:
         refs = args[args.index("--") + 1:]
         if not refs:   # no ref named: git rewrites HEAD
             return on_base
-        return any((on_base if ref in ("HEAD", "@") else not _plain_branch(ref) or _names_base(ref, base) or ref == "heads/" + base)
+        return any((on_base if ref in ("HEAD", "@") else not _plain_branch(ref) or _names_base(ref, base)
+                    or _fold(ref) == "heads/" + _fold(base))
                    for ref in refs)
     if sub == "rebase":
         return (any(_names_base(w, base) for w in words) or any(_long_option(w, "--update-refs") for w in args)
                 or _rebase_updates_refs(p))
-    if sub == "pull" and (any(_long_option(w, "--update-refs") for w in args) or _rebase_updates_refs(p)):
+    if sub == "pull" and (any(_long_option(w, "--update-refs") for w in args)
+                          or (not _ff_only_pull(args, p) and _rebase_updates_refs(p))):
         return True   # a pull that rebases updates the refs `rebase.updateRefs` names (the config may be true: fail closed)
     if sub in ("fetch", "pull"):
         for w in words:
             dst = (w[1:] if w[:1] == "+" else w).partition(":")[2]
-            if ":" in w and (_strip_ref(dst) == base or "*" in dst):
+            if ":" in w and (_is_base(dst, base) or "*" in dst):
                 return True
-        return False
+        return _fetch_config_hit(sub, args, p)
+    if sub == "remote":   # `remote update` fetches through the configured refspecs (`remote add -f --mirror=fetch` failed in real git)
+        return words[:1] == ["update"] and _fetch_config_hit(sub, args, p)
     if sub in ("checkout", "switch"):
         letter = "B" if sub == "checkout" else "C"
         forced = False
@@ -1388,12 +1490,20 @@ def _update_hit(sub: str, args: list, p: Policy) -> bool:
     return False
 
 
+def _update_words(text: str, p: Policy) -> tuple:
+    """``UPDATE_WORDS``, and ``remote`` when the text also names ``update`` or uses an alias that resolves to ``remote``: only
+    ``git remote update`` fetches, so a read-only ``git remote -v`` in a compound text is not given the shared compound line."""
+    if _names_words(text, ("update",)) or _alias_names(text, p, ("remote",)):   # an alias that resolves to `remote`: fail closed
+        return UPDATE_WORDS + ("remote",)
+    return UPDATE_WORDS
+
+
 def base_update_refusals(text: str, p: Policy) -> list:
     """``FAIL hook.bash.base.update`` for a plain git command that moves the local base ref from any branch, for every
     caller (plan :3786, :3801). A text that is not one plain git command that names one of ``UPDATE_WORDS`` gives the shared
     compound line (decision Q5 (a)); a config that does not load refuses a hit (decision Q8 (a))."""
     _check_list_args(text, p)
-    call, lines = _reach(text, p, UPDATE_WORDS)
+    call, lines = _reach(text, p, _update_words(text, p))
     if call is None or not _update_hit(call.sub, call.args, p):   # every subcommand `_update_hit` accepts is in UPDATE_WORDS
         return lines
     if p.cfg_error is not None:

@@ -366,12 +366,20 @@ class ModuleSetTest(FixtureCase):
         # (1958); 56 gate_dispatch shard 2 (1958); 53 gate_claims shard 1 (2011); 53 hook_edit shard 2 (2011); 51 gate_decisions
         # shard 1 (2062); 46 claims_cli shard 2 (2057); 44 gate_drift shard 2 (2101); 39 program_rows shard 1 (2101); 34 drift_cli
         # shard 1 (2135); 32 hook_bash_actors shard 2 (2133)
+        # Task 3b.3 fix round 2 (F-20261210-yk69, -c9e9, -s3k4, -qdry, -imfa): test_bashpolicy.py grew to 430497 bytes (286) and
+        # test_hook_bash_rules.py to 92455 (61); tests/basemover_cases.py is no test module. Walked by hand, heaviest first, to the
+        # lighter shard (a tie to shard 1): 376 gate_checkpoint shard 1 (376); 359 self_adoption shard 2 (359); 287 bashpolicy (the
+        # file is 431615 bytes) to the lighter (359 against 376): shard 2 (646); 258 gate_streams shard 1 (634); 227 drift_lib to the
+        # lighter (634 against 646): shard 1 (861), the first assertion that moved (it was shard 2); 215 questions_cli shard 2 (861),
+        # moved; 208 gate_streams_rows to the lighter (861 against 861, a tie to shard 1): shard 1 (1069), as before; then 176
+        # gate_cleanup shard 2 (1037). The seven assertions keep their modules; two name the other shard now (nothing dropped or
+        # loosened).
         self.assertIn("test_gate_checkpoint", a)
         self.assertIn("test_self_adoption", b)
         self.assertIn("test_bashpolicy", b)
         self.assertIn("test_gate_streams", a)
-        self.assertIn("test_drift_lib", b)
-        self.assertIn("test_questions_cli", a)
+        self.assertIn("test_drift_lib", a)
+        self.assertIn("test_questions_cli", b)
         self.assertIn("test_gate_streams_rows", a)
 
 

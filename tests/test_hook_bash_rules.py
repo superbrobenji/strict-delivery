@@ -1231,6 +1231,64 @@ class Fix1HookTest(ActorCase):
         self.assertEqual(self.out("git push 'ssh://git@h:2222/o/r.git' HEAD:main"), (2, "", H_BASE))
 
 
+class Fix2HookTest(ActorCase):
+    """Fix round 2 anchors through the production entry (F-20261210-yk69, -c9e9, -s3k4, -qdry): R is on feat, M has main."""
+
+    def setUp(self):
+        super().setUp()
+        self.M = os.path.join(self.work, "M")
+        git(self.R, "worktree", "add", "-q", self.M, "main")
+        self.mrec = self.agent(self.M)
+
+    def out(self, command, cwd=None, agent=None):
+        r = self.B(command, cwd=cwd, agent=agent, timeout=HOOK_BOUND)
+        return r.returncode, r.stdout, r.stderr
+
+    def test_yk69_ff_only_pulls_pass_under_rebase_update_refs(self):   # plan :3779, :3818; BC12 spellings
+        git(self.R, "config", "branch.main.remote", "origin")
+        for value in ("true", "garbage"):
+            git(self.R, "config", "rebase.updateRefs", value)
+            for command, cwd in (("git pull --ff-only", self.M), ("git pull --ff-only origin main", self.M),
+                                 ("git -C %s pull --ff-only" % self.M, self.R), ("cd %s && git pull --ff-only" % self.M, self.R),
+                                 ("git -C %s pull --ff-only origin main" % self.M, self.R)):
+                with self.subTest(value=value, command=command):
+                    self.assertEqual(self.out(command, cwd=cwd, agent=self.mrec), (0, "", ""))
+            for command in ("git pull", "git pull origin main", "git pull --rebase", "git pull --ff-only --rebase"):
+                with self.subTest(value=value, command=command):
+                    self.assertEqual(self.out(command, cwd=self.R), (2, "", H_UPD))
+
+    def test_c9e9_configured_fetch_refspec_movers(self):
+        git(self.R, "config", "--replace-all", "remote.origin.fetch", "+refs/heads/*:refs/heads/*")
+        for command in ("git fetch origin main", "git fetch", "git fetch origin", "git fetch --all", "git pull", "git pull origin",
+                        "git pull origin main", "git pull --rebase", "git remote update", "git remote update origin"):
+            with self.subTest(command=command):
+                self.assertEqual(self.out(command, cwd=self.R), (2, "", H_UPD))
+        git(self.R, "config", "branch.main.remote", "origin")
+        for command in ("git pull --ff-only", "git pull --ff-only origin main"):   # the plan forms are refused too: fail closed
+            with self.subTest(command=command):
+                self.assertEqual(self.out(command, cwd=self.M, agent=self.mrec), (2, "", H_UPD))
+        git(self.R, "config", "--replace-all", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*")   # the default: unchanged
+        for command in ("git fetch", "git fetch origin", "git fetch --all", "git remote update", "git pull origin main"):
+            with self.subTest(command=command):
+                self.assertEqual(self.out(command, cwd=self.R), (0, "", ""))
+        with open(os.path.join(self.R, ".git", "config"), "ab") as fh:   # V1/H: a value that is not UTF-8 is a read error: refused
+            fh.write(b"[remote \"origin\"]\n\tfetch = +refs/heads/*:refs/remotes/o/\xff\n")
+        self.assertEqual(self.out("git fetch origin", cwd=self.R), (2, "", H_UPD))
+
+    def test_s3k4_ascii_case_aliases_of_the_base(self):
+        for command in ("git update-ref refs/heads/Main HEAD", "git update-ref refs/heads/MAIN HEAD", "git branch -f Main other",
+                        "git checkout -B Main", "git fetch origin other:Main"):
+            for cwd in (self.R, self.M):
+                with self.subTest(command=command, cwd=cwd):
+                    self.assertEqual(self.out(command, cwd=cwd), (2, "", H_UPD))
+
+    def test_qdry_update_ref_delete_head(self):
+        for command in ("git update-ref -d --no-deref HEAD", "git update-ref --no-deref -d HEAD", "git update-ref -d HEAD"):
+            for cwd in (self.R, self.M):
+                with self.subTest(command=command, cwd=cwd):
+                    self.assertEqual(self.out(command, cwd=cwd), (2, "", H_UPD))
+
+
 # ---- Task 3b.2-F part 2a (hooks stream controller 15): hook anchors and the N1 class, through the production entry. Expected
 # lines are written by hand from the controller decisions of the dispatch.
 P2A_FEED = "echo 'git p\"\"ush'"
