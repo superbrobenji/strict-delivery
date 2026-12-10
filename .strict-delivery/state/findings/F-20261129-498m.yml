@@ -1,0 +1,22 @@
+schema: finding/1
+id: F-20261129-498m
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/4d3-partb-2.md matrix cell F10.S7.W (run 20)
+severity: LOW
+class: "doctor path matrix cell F10.S7.W: index._architecture reads by path and blocks on a FIFO swapped in after the check (the cell does not return; member of F-20261128-76jn)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 1b9d927af72ad903e71f9af15c72e7604798a9fc
+    by: stream-config-20
+parent: F-20261128-76jn
+dimension: file state x moment of doctor's library reads by path
