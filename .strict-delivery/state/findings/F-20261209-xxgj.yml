@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261209-xxgj
-status: open
+status: fixed-unpinned
 source: ".superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk13-mut-full-48387126408-summary.log FAIL hk5-fix3a.G1, hk5-fix3a.G2: TIMEOUT"
 severity: LOW
 class: "ids whose mutation makes the killing tests loop forever (TIMEOUT on both interpreters, summary FAILED): hk5-fix3a.G1 (bashpolicy.py alias chain: seen.add(name) removed), hk5-fix3a.G2 (bashpolicy.py nested alias expansion: seen.add(name) removed)"
@@ -13,11 +13,23 @@ owner:
   task: 3b.2
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - a0a9ff1bddfba8be38d3fb2533cb05476354c434
+  - a0a9ff1bddfba8be38d3fb2533cb05476354c434:tests/test_bashpolicy.py
+  - 9311f051606ce9c38621034c432d596840b7d55e:.strict-delivery/state/plans/2026-10-31-strict-delivery-framework/mutations/3b.2-fix9.txt
 history:
   - status: open
     sha: c3b5fef0aefc1503e2ed26991fbba371fbaf48c8
     by: controller
+  - status: planned
+    sha: 12d94fdf7eff1434cf19693b11709e7b0de3c56e
+    by: implementer-3b2-fix9
+  - status: in-progress
+    sha: 12d94fdf7eff1434cf19693b11709e7b0de3c56e
+    by: implementer-3b2-fix9
+  - status: fixed-unpinned
+    sha: a0a9ff1bddfba8be38d3fb2533cb05476354c434
+    by: implementer-3b2-fix9
 review_round: 9
 caused_by_change: true
 dimension: planted bugs that hang instead of failing
