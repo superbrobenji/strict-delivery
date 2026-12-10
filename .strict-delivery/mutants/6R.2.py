@@ -57,7 +57,6 @@ M = {
     'S9': ('scripts/release.py', '        if ln.startswith(_CONFIG_KEY):\n            lines[i]', '        if False:\n            lines[i]'),
     'T1': ('scripts/release.py', '    if dirty:\n', '    if False:\n'),
     'T2': ('scripts/release.py', '    dirty = gitinfo.dirty_paths(root)\n', '    dirty = gitinfo.unstaged_paths(root)\n'),
-    'T3': ('scripts/release.py', '    base = cfg["base_branch"]\n', '    base = "main"\n'),
     'T4': ('scripts/release.py', '    if branch == base:\n', '    if False:\n'),
     'T5': ('scripts/release.py', '    if branch is None:\n', '    if False:\n'),
     'X1': ('scripts/release.py', '    if type(argv) is not list:\n', '    if not isinstance(argv, list):\n'),
@@ -131,6 +130,7 @@ M = {
     # dropped, rule 4 (an operand of the root path identity, which the generated matrices PM and RootSwapMatrix enumerate): R2-02, R2-08, R2-09, R2-10, R2-16; R2-14 is RF-D, re-pointed
     # dropped, rule 5 (a line a finding of this task fixes with a red-on-parent transcript): H4 (the descriptor walk of _read, F-20261128-wvga), H5 and N3 (the reads of _write_all moved below the descriptor), HM1 (the write call, now managed._write_at), C5 and C6 (the near-miss test and its pattern, F-20261205-znrx), CR1 (the CR check moved to _line_end_kind, F-20261205-4u7q)
     # dropped A4: the int() conversion of a version component, a value computation that is neither a condition nor a guard statement (:84.1, line 100)
+    # dropped T3: the base branch read from cfg, a config value the branch check compares, not a condition (:84.1, line 100; residual controller 21 after 6R.2-F review 2; R1-28 and R1-29 stay: each breaks a stated safety property of _IntText, no int() on file text and a number never taken for a version string)
     # dropped C7: the heading format constant of the rolled changelog, output text that is neither a condition nor a refusal message (:84.1, line 100)
     # dropped D3: the UTC call of the default date, a value computation that is neither a condition nor a guard statement (:84.1, line 100)
     # dropped HM2: the tag text constant of the printed next commands, output text that is neither a condition nor a refusal message (:84.1, line 100)
@@ -159,7 +159,7 @@ KILL = {
     'S1': ('tests.test_release',), 'S10': ('tests.test_release',), 'S12': ('tests.test_release',),
     'S2': ('tests.test_release',), 'S5': ('tests.test_release',), 'S6': ('tests.test_release',),
     'S9': ('tests.test_release',),
-    'T1': ('tests.test_release',), 'T2': ('tests.test_release',), 'T3': ('tests.test_release',),
+    'T1': ('tests.test_release',), 'T2': ('tests.test_release',),
     'T4': ('tests.test_release',), 'T5': ('tests.test_release',),
     'X1': ('tests.test_release',), 'X2': ('tests.test_release',),
     'X3': ('tests.test_release',),
