@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261210-s3k4
-status: open
+status: fixed-unpinned
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk16-3b3-rv2.md U-1
 severity: LOW
 class: "on a case-insensitive file system these move refs/heads/<base> through a case alias and pass every list: update-ref refs/heads/Main <x>, update-ref refs/heads/MAIN <x>, branch -f Main other, checkout -B Main, worktree add -B Main ../w1, fetch origin other:Main (BU rows pin branch -f Main x as passing)"
@@ -13,10 +13,22 @@ owner:
   task: 3b.3
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - c8bc81f94ec09d34079b7cf1b90aec7d0e136574:tests/test_bashpolicy.py
+  - c8bc81f94ec09d34079b7cf1b90aec7d0e136574:tests/test_hook_bash_rules.py
+  - c8bc81f94ec09d34079b7cf1b90aec7d0e136574:tests/basemover_cases.py
 history:
   - status: open
     sha: acec65f3e677f45b5bed4d01065b2f3aa4089b0d
     by: controller-hk16
+  - status: planned
+    sha: b4c65150573beff9b9aa7f3b3fe56afe1c4f41b1
+    by: implementer-hk16d
+  - status: in-progress
+    sha: b4c65150573beff9b9aa7f3b3fe56afe1c4f41b1
+    by: implementer-hk16d
+  - status: fixed-unpinned
+    sha: c8bc81f94ec09d34079b7cf1b90aec7d0e136574
+    by: implementer-hk16d
 caused_by_change: false
 dimension: base-name spellings differing only in case

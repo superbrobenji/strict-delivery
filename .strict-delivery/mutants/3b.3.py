@@ -22,10 +22,10 @@ M = {
     'B3-N1': ('gates/lib/bashpolicy.py', '    if name.startswith("refs/"):\n        name = name[5:]\n', '    if False:\n        name = name[5:]\n'),
     'N74': ('gates/lib/bashpolicy.py', '    if name.startswith("heads/"):\n        name = name[6:]\n', '    if False:\n        name = name[6:]\n'),
     # dropped N75: cut 1 (the constant of the same statement as B3-N1/N74, killed by the same destination tests)
-    'B3-N2': ('gates/lib/bashpolicy.py', '            dst = p.branch\n        if _strip_ref(dst) == p.base:', '            dst = "HEAD"\n        if _strip_ref(dst) == p.base:'),
+    'B3-N2': ('gates/lib/bashpolicy.py', '            dst = p.branch\n        if _is_base(dst, p.base):', '            dst = "HEAD"\n        if _is_base(dst, p.base):'),
     # re-pointed (merge of the part 1b diff): the text now also occurs in `_push_ref_refused`; context added so it occurs once
     'N76': ('gates/lib/bashpolicy.py', '        if dst in ("HEAD", "@"):\n            if p.branch is None:', '        if dst == "HEAD":\n            if p.branch is None:'),
-    'N77': ('gates/lib/bashpolicy.py', '        if _strip_ref(dst) == p.base:\n            hit = True\n', '        if dst == p.base:\n            hit = True\n'),
+    'N77': ('gates/lib/bashpolicy.py', '        if _is_base(dst, p.base):\n            hit = True\n', '        if dst == p.base:\n            hit = True\n'),
     'B3-N3': ('gates/lib/bashpolicy.py', '        x = word[1:] if word[:1] == "+" else word\n', '        x = word\n'),
     'N4': ('gates/lib/bashpolicy.py', '        gone = deletion or (colon and src == "")\n', '        gone = deletion\n'),
     'N78': ('gates/lib/bashpolicy.py', '        elif dst == "":\n            hit = True\n            continue\n', '        elif dst == "":\n            continue\n'),
@@ -48,8 +48,8 @@ M = {
     # re-pointed (same reason: `_plain_words` and `_branch_refused` have the same two lines)
     'N88': ('gates/lib/bashpolicy.py', '            positionals.append(word)\n        elif word == "--":\n            after = True\n', '            positionals.append(word)\n        elif word == "--":\n            pass\n'),
     # --- the refspec-less cases (ruling P:3341; GP2, GP3)
-    'N12': ('gates/lib/bashpolicy.py', '    if p.branch == p.base:\n        return True, None\n    merge = None\n', '    if False:\n        return True, None\n    merge = None\n'),
-    'N13': ('gates/lib/bashpolicy.py', '        if merge is not None and _strip_ref(merge) == p.base:\n', '        if merge is not None and merge == "refs/heads/" + p.base:\n'),
+    'N12': ('gates/lib/bashpolicy.py', '    if _on_base(p):\n        return True, None\n    merge = None\n', '    if False:\n        return True, None\n    merge = None\n'),
+    'N13': ('gates/lib/bashpolicy.py', '        if merge is not None and _is_base(merge, p.base):\n', '        if merge is not None and merge == "refs/heads/" + p.base:\n'),
     'N14': ('gates/lib/bashpolicy.py', '_config(p, "push.default") == "matching":', '_config(p, "push.default") == "Matching":'),
     # re-pointed (the two lines now also occur in `_less_destination_ok`, which ends in `return False`): `return True, merge` added
     'N15': ('gates/lib/bashpolicy.py', '        for remote in _remotes(p):\n            if _config(p, "remote.%s.push" % remote) is not None or _config(p, "remote.%s.mirror" % remote) is not None:\n                return True, merge\n', '        for remote in _remotes(p):\n            if _config(p, "remote.%s.mirror" % remote) is not None:\n                return True, merge\n'),
@@ -120,7 +120,7 @@ M = {
     'N28': ('gates/lib/bashpolicy.py', '    if call.expansion_words or call.sub not in ("pull", "merge") or not args or args[0] != "--ff-only":\n', '    if call.sub not in ("pull", "merge") or not args or args[0] != "--ff-only":\n'),
     'N117': ('gates/lib/bashpolicy.py', '    if call.sub != "commit" and p.cfg_error is not None:\n', '    if p.cfg_error is not None:\n'),
     'N118': ('gates/lib/bashpolicy.py', '    if remote and ((call.sub == "pull"', '    if ((call.sub == "pull"'),
-    'N119': ('gates/lib/bashpolicy.py', '    if p.branch is None or p.branch != p.base:\n        return []\n', '    if p.branch == p.base:\n        return []\n'),
+    'N119': ('gates/lib/bashpolicy.py', '    if not _on_base(p):\n        return []\n', '    if _on_base(p):\n        return []\n'),
     'N120': ('gates/lib/bashpolicy.py', '    except GateError as e:\n        return ["FAIL hook.bash.base.checked-out: %s; %s" % (safe_text(e), _WAY)]\n', '    except GateError:\n        return []\n'),
     'N121': ('gates/lib/bashpolicy.py', '    line = "FAIL hook.bash.base.checked-out: %s is checked out; work on a branch and open a pull request" % safe_text(p.base)\n', '    line = "FAIL hook.bash.base.checked-out: %s is checked out; work on a branch and open a pull-request" % safe_text(p.base)\n'),
     # --- base_update_refusals (plan :3786; decisions Q11 (b), GP4, GP5)
@@ -135,8 +135,8 @@ M = {
     'N32': ('gates/lib/bashpolicy.py', '        if any(_names_base(w, base) or _long_option(w, "--stdin") for w in args):\n            return True\n', '        if any(_long_option(w, "--stdin") for w in args):\n            return True\n'),
     'N127': ('gates/lib/bashpolicy.py', '    if sub == "symbolic-ref":\n        return any(_names_base(w, base) for w in args)\n', '    if False:\n        return any(_names_base(w, base) for w in args)\n'),
     'N128': ('gates/lib/bashpolicy.py', '    if sub == "rebase":\n        return (any(_names_base(w, base) for w in words)', '    if False:\n        return (any(_names_base(w, base) for w in words)'),
-    'N33': ('gates/lib/bashpolicy.py', '            if ":" in w and (_strip_ref(dst) == base or "*" in dst):\n', '            if ":" in w and _strip_ref(dst) == base:\n'),
-    'N129': ('gates/lib/bashpolicy.py', '            if ":" in w and (_strip_ref(dst) == base or "*" in dst):\n', '            if ":" in w and (dst == base or "*" in dst):\n'),
+    'N33': ('gates/lib/bashpolicy.py', '            if ":" in w and (_is_base(dst, base) or "*" in dst):\n', '            if ":" in w and _is_base(dst, base):\n'),
+    'N129': ('gates/lib/bashpolicy.py', '            if ":" in w and (_is_base(dst, base) or "*" in dst):\n', '            if ":" in w and (dst == base or "*" in dst):\n'),
     'N130': ('gates/lib/bashpolicy.py', '    if sub in ("fetch", "pull"):\n', '    if sub == "fetch":\n'),
     # dropped N131: cut 1/2 (the `-B` operand of the condition N132's option letters share)
     # dropped N132: cut 1 (the attached-value form of the condition N131 shared; N124/N30/N31 cover the letters)
@@ -170,7 +170,7 @@ M = {
     'N165': ('gates/lib/bashpolicy.py', '("branch", "checkout", "switch", "fetch", "symbolic-ref")   # the words of the bound', '("branch", "checkout", "fetch", "symbolic-ref")   # the words of the bound'),
     'N166': ('gates/lib/bashpolicy.py', '("branch", "checkout", "switch", "fetch", "symbolic-ref")   # the words of the bound', '("branch", "checkout", "switch", "symbolic-ref")   # the words of the bound'),
     'N167': ('gates/lib/bashpolicy.py', '("branch", "checkout", "switch", "fetch", "symbolic-ref")   # the words of the bound', '("branch", "checkout", "switch", "fetch")   # the words of the bound'),
-    'N168': ('gates/lib/bashpolicy.py', 'LIST_SUBS = frozenset(PUSH_WORDS + BASE_WORDS + UPDATE_WORDS + REF_WORDS)', 'LIST_SUBS = frozenset(PUSH_WORDS + BASE_WORDS + UPDATE_WORDS)'),
+    'N168': ('gates/lib/bashpolicy.py', 'LIST_SUBS = frozenset(PUSH_WORDS + BASE_WORDS + UPDATE_WORDS + REF_WORDS + ("remote",))', 'LIST_SUBS = frozenset(PUSH_WORDS + BASE_WORDS + UPDATE_WORDS + ("remote",))'),
     'N170': ('gates/lib/bashpolicy.py', '_G_REST = _G_FIRST | frozenset("-")', '_G_REST = _G_FIRST | frozenset("")'),
     'N172': ('gates/lib/bashpolicy.py', '_BRANCH_LONG = frozenset(("--list", "--all",', '_BRANCH_LONG = frozenset(("--all",'),
     # --- _ref_state: a record that cannot be read or has the wrong shape reads as none (fail closed, row ET10)
@@ -284,13 +284,13 @@ M = {
     'F1-17': ('gates/lib/bashpolicy.py', '    if sub == "fast-import":\n        return True\n', '    if sub == "fast-import":\n        return False\n'),
     'F1-18': ('gates/lib/bashpolicy.py', '        if "--" not in args:\n            return True\n', '        if "--" not in args:\n            return False\n'),
     'F1-19': ('gates/lib/bashpolicy.py', '        if not refs:   # no ref named: git rewrites HEAD\n            return on_base\n', '        if not refs:   # no ref named: git rewrites HEAD\n            return False\n'),
-    'F1-20': ('gates/lib/bashpolicy.py', 'or _names_base(ref, base) or ref == "heads/" + base)', 'or _names_base(ref, base))'),
+    'F1-20': ('gates/lib/bashpolicy.py', 'or _fold(ref) == "heads/" + _fold(base))', ')'),
     'F1-21': ('gates/lib/bashpolicy.py', '(on_base if ref in ("HEAD", "@") else', '(False if ref in ("HEAD", "@") else'),
     'F1-22': ('gates/lib/bashpolicy.py', 'word != "" and word[:1] not in "-./" and ".." not in word and', 'word != "" and word[:1] not in "-./" and'),
     'F1-23': ('gates/lib/bashpolicy.py', 'frozenset("._/-")', 'frozenset("._/")'),
     'F1-24': ('gates/lib/bashpolicy.py', '        return (any(_names_base(w, base) for w in words) or any(_long_option(w, "--update-refs") for w in args)\n                or _rebase_updates_refs(p))', '        return (any(_names_base(w, base) for w in words)\n                or _rebase_updates_refs(p))'),
     'F1-25': ('gates/lib/bashpolicy.py', '        return (any(_names_base(w, base) for w in words) or any(_long_option(w, "--update-refs") for w in args)\n                or _rebase_updates_refs(p))', '        return (any(_names_base(w, base) for w in words) or any(_long_option(w, "--update-refs") for w in args))'),
-    'F1-26': ('gates/lib/bashpolicy.py', '    if sub == "pull" and (any(_long_option(w, "--update-refs") for w in args) or _rebase_updates_refs(p)):', '    if sub == "pull" and any(_long_option(w, "--update-refs") for w in args):'),
+    'F1-26': ('gates/lib/bashpolicy.py', '    if sub == "pull" and (any(_long_option(w, "--update-refs") for w in args)\n                          or (not _ff_only_pull(args, p) and _rebase_updates_refs(p))):', '    if sub == "pull" and any(_long_option(w, "--update-refs") for w in args):'),
     'F1-27': ('gates/lib/bashpolicy.py', '    except GateError:\n        return True\n    return value is not None', '    except GateError:\n        return False\n    return value is not None'),
     'F1-28': ('gates/lib/bashpolicy.py', 'not in ("false", "no", "off", "0")', 'not in ("false", "no", "off")'),
     'F1-29': ('gates/lib/bashpolicy.py', '(on_base and renames and len(words) == 1)', '(on_base and renames and len(words) >= 1)'),
@@ -305,6 +305,44 @@ M = {
     # dropped (fix round 1): N135 (the operand `call.sub not in UPDATE_WORDS` removed: every subcommand `_update_hit` accepts is in
     # UPDATE_WORDS); N111 (equivalent: a GitCall with a not-git line has `sub is None`, probe in the transcript); N139 (equivalent:
     # `call` is None for a text that is not plain, so `not scan.plain or call is None` equals `call is None`, probe in the transcript)
+    # --- fix round 2 (F-20261210-yk69, -c9e9, -imfa, -s3k4, -qdry): ids F2-n. Re-pointed to the new text: B3-N2, N12, N13, N33, N77,
+    # N119, N129, F1-20, F1-26. Equivalent, not written: `args[1][:1] == "-"` of `_ff_only_pull` (a remote value equal to a word that
+    # starts with `-` is no real remote), the `break` after the first resolved word of `_fetch_sources` (a later word is read as a
+    # group and is none), `spec[1:]` of the `+` strip in `_fetch_config_hit` (the destination after the colon is the same),
+    # `_on_base` -> `p.branch == p.base` (N12 and N119 are its two uses), the `GateError` -> False of `_ff_only_pull` (the fetch
+    # read of the same call fails with it).
+    'F2-1': ('gates/lib/bashpolicy.py', '    return _strip_ref(_fold(name)) == _fold(base)\n', '    return _strip_ref(name) == base\n'),
+    'F2-4': ('gates/lib/bashpolicy.py', '    word, base = _fold(word), _fold(base)\n', '    word, base = word, base\n'),
+    'F2-5': ('gates/lib/bashpolicy.py', 'or _fold(ref) == "heads/" + _fold(base))', 'or ref == "heads/" + base)'),
+    'F2-6': ('gates/lib/bashpolicy.py', '    if args == ["--ff-only"]:\n        return True\n', '    if args == ["--ff-only"]:\n        return False\n'),
+    'F2-8': ('gates/lib/bashpolicy.py', 'or args[1][:1] == "-" or args[2] != p.base:', 'or args[1][:1] == "-":'),
+    'F2-9': ('gates/lib/bashpolicy.py', 'if len(args) != 3 or args[0] != "--ff-only"', 'if len(args) < 3 or args[0] != "--ff-only"'),
+    'F2-10': ('gates/lib/bashpolicy.py', '    return remote is not None and remote != "" and args[1] == remote\n', '    return remote is not None and remote != ""\n'),
+    'F2-11': ('gates/lib/bashpolicy.py', '(not _ff_only_pull(args, p) and _rebase_updates_refs(p))', '_rebase_updates_refs(p)'),
+    'F2-12': ('gates/lib/bashpolicy.py', '        return _fetch_config_hit(sub, args, p)\n    if sub == "remote":', '        return False\n    if sub == "remote":'),
+    'F2-13': ('gates/lib/bashpolicy.py', '        return words[:1] == ["update"] and _fetch_config_hit(sub, args, p)\n', '        return _fetch_config_hit(sub, args, p)\n'),
+    'F2-14': ('gates/lib/bashpolicy.py', '    if any(_long_option(w, "--all") or _long_option(w, "--multiple") for w in args) or (sub == "remote" and not words):\n', '    if False:\n'),
+    'F2-15': ('gates/lib/bashpolicy.py', ' or (sub == "remote" and not words):\n        return list(remotes)', ':\n        return list(remotes)'),
+    'F2-16': ('gates/lib/bashpolicy.py', '        words = words[1:]   # after `update`\n', '        pass\n'),
+    'F2-17': ('gates/lib/bashpolicy.py', '    if not resolved and sub != "remote":\n', '    if False:\n'),
+    'F2-18': ('gates/lib/bashpolicy.py', 'names.append(tracked if tracked else "origin")', 'names.append("origin")'),
+    'F2-19': ('gates/lib/bashpolicy.py', '        elif _VARIABLE.fullmatch(word) is not None:\n', '        elif True:\n'),
+    'F2-20': ('gates/lib/bashpolicy.py', '            names.extend(members)\n', '            pass\n'),
+    'F2-21': ('gates/lib/bashpolicy.py', '        return _is_base(dst, base)\n    fold, fb', '        return dst == base\n    fold, fb'),
+    'F2-22': ('gates/lib/bashpolicy.py', '    if fold.startswith(("refs/heads/", "heads/")):\n        return True\n', '    if False:\n        return True\n'),
+    'F2-23': ('gates/lib/bashpolicy.py', '    return any(re.fullmatch(', '    return False and any(re.fullmatch('),
+    'F2-25': ('gates/lib/bashpolicy.py', '    except GateError:\n        return True\n    return False\n\n\ndef _update_hit(', '    except GateError:\n        return False\n    return False\n\n\ndef _update_hit('),
+    'F2-26': ('gates/lib/bashpolicy.py', '        if deletes and any(', '        if False and any('),
+    'F2-27': ('gates/lib/bashpolicy.py', 'in ("head", "@") for w in args):', 'in ("@",) for w in args):'),
+    'F2-28': ('gates/lib/bashpolicy.py', '_fold(w) in ("head", "@")', 'w in ("HEAD", "@")'),
+    'F2-29': ('gates/lib/bashpolicy.py', ' or (w[:1] == "-" and w[:2] != "--" and "d" in w) for w in args)', ' for w in args)'),
+    'F2-30': ('gates/lib/bashpolicy.py', 'deletes = any(_long_option(w, "--delete") or (', 'deletes = any(False or ('),
+    'F2-31': ('gates/lib/bashpolicy.py', 'UPDATE_WORDS + REF_WORDS + ("remote",))', 'UPDATE_WORDS + REF_WORDS)'),
+    'F2-32': ('gates/lib/bashpolicy.py', '    if _names_words(text, ("update",)) or _alias_names(text, p, ("remote",)):', '    if False:'),
+    'F2-33': ('gates/lib/bashpolicy.py', ' or _alias_names(text, p, ("remote",)):', ':'),
+    'F2-G1': ('gates/lib/gitinfo.py', '["config", "--null", "--get-all", "--", key]', '["config", "--null", "--get", "--", key]'),
+    'F2-G2': ('gates/lib/gitinfo.py', '    return [_text(raw, "config") for raw in p.stdout.split(b"\\0")[:-1]]\n', '    return [_text(raw, "config") for raw in p.stdout.split(b"\\0")]\n'),
+    'F2-G3': ('gates/lib/gitinfo.py', '        if p.stdout or p.stderr:\n            raise GateError("git config --get-all failed (exit 1)")\n', '        if False:\n            raise GateError("git config --get-all failed (exit 1)")\n'),
 }
 
 KILL = {
@@ -423,6 +461,17 @@ KILL = {
     'N173': ('tests.test_bashpolicy',),
     'N174': ('tests.test_bashpolicy',),
     'N262': ('tests.test_bashpolicy',),
+    'F2-1': ('tests.test_bashpolicy',), 'F2-4': ('tests.test_bashpolicy',), 'F2-5': ('tests.test_bashpolicy',),
+    'F2-6': ('tests.test_bashpolicy',), 'F2-8': ('tests.test_bashpolicy',), 'F2-9': ('tests.test_bashpolicy',),
+    'F2-10': ('tests.test_bashpolicy',), 'F2-11': ('tests.test_bashpolicy',), 'F2-12': ('tests.test_bashpolicy',),
+    'F2-13': ('tests.test_bashpolicy',), 'F2-14': ('tests.test_bashpolicy',), 'F2-15': ('tests.test_bashpolicy',),
+    'F2-16': ('tests.test_bashpolicy',), 'F2-17': ('tests.test_bashpolicy',), 'F2-18': ('tests.test_bashpolicy',),
+    'F2-19': ('tests.test_bashpolicy',), 'F2-20': ('tests.test_bashpolicy',), 'F2-21': ('tests.test_bashpolicy',),
+    'F2-22': ('tests.test_bashpolicy',), 'F2-23': ('tests.test_bashpolicy',), 'F2-25': ('tests.test_bashpolicy',),
+    'F2-26': ('tests.test_bashpolicy',), 'F2-27': ('tests.test_bashpolicy',), 'F2-28': ('tests.test_bashpolicy',),
+    'F2-29': ('tests.test_bashpolicy',), 'F2-30': ('tests.test_bashpolicy',), 'F2-31': ('tests.test_hook_bash_rules',),
+    'F2-32': ('tests.test_bashpolicy',), 'F2-33': ('tests.test_bashpolicy',),
+    'F2-G1': ('tests.test_bashpolicy',), 'F2-G2': ('tests.test_bashpolicy',), 'F2-G3': ('tests.test_bashpolicy',),
 }
 
 # The ids that sit on a guard condition (a refusal, permission, path or safety check; stream-common line 92). The others
@@ -439,5 +488,8 @@ GUARD = (
     'N211', 'N214', 'N216', 'N217', 'N218', 'N219', 'N220', 'N221', 'N222', 'N223', 'N225', 'N227', 'N228', 'N231', 'N232',
     'N233', 'N235', 'N239', 'N240', 'N241', 'N242', 'N243', 'N244', 'N245', 'N246', 'N248', 'N249', 'N250', 'N252', 'N253',
     'N254', 'N256', 'N257', 'N258', 'N259', 'N261',
-    'F1-1', 'F1-3', 'F1-4', 'F1-5', 'F1-7', 'F1-9', 'F1-10', 'F1-11', 'F1-12', 'F1-13', 'F1-14', 'F1-15', 'F1-16', 'F1-17', 'F1-18', 'F1-19', 'F1-20', 'F1-21', 'F1-22', 'F1-23', 'F1-24', 'F1-25', 'F1-26', 'F1-27', 'F1-28', 'F1-29', 'F1-30', 'F1-31', 'F1-32', 'N169', 'N171', 'N173', 'N174', 'N262',
+    'F1-1', 'F1-3', 'F1-4', 'F1-5', 'F1-7', 'F1-9', 'F1-10', 'F1-11', 'F1-12', 'F1-13', 'F1-14', 'F1-15', 'F1-16', 'F1-17', 'F1-18', 'F1-19', 'F1-20', 'F1-21', 'F1-22', 'F1-23', 'F1-24', 'F1-25', 'F1-26', 'F1-27', 'F1-28', 'F1-29', 'F1-30', 'F1-31',
+    'F2-1', 'F2-4', 'F2-5', 'F2-6', 'F2-8', 'F2-9', 'F2-10', 'F2-11', 'F2-12', 'F2-13', 'F2-14', 'F2-15', 'F2-16', 'F2-17',
+    'F2-18', 'F2-19', 'F2-20', 'F2-21', 'F2-22', 'F2-23', 'F2-25', 'F2-26', 'F2-27', 'F2-28', 'F2-29', 'F2-30', 'F2-31', 'F2-32', 'F2-33',
+    'F2-G1', 'F2-G2', 'F2-G3','F1-32', 'N169', 'N171', 'N173', 'N174', 'N262',
 )
