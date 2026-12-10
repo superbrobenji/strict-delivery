@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261205-4u7q
-status: in-progress
+status: fixed-unpinned
 source: 6R.2 final review 2 (residual/6R.2-final-review-2.md) Finding 2
 severity: LOW
 class: "CRLF per site: scripts/release.py:320 keeps CR bytes of .strict-delivery/config.yml with no pinning test (spot mutant SM2 survives tests.test_release); .gitignore refused with no test; each other site"
@@ -23,6 +23,9 @@ history:
     by: residual-implementer-6r2f
   - status: in-progress
     sha: 8fd7aadc5d50ecdab71537a6d67be41832fa02d9
+    by: residual-implementer-6r2f
+  - status: fixed-unpinned
+    sha: a425a5a8f61ed9779ae8e524505ed7c1dd95f565
     by: residual-implementer-6r2f
 review_round: 5
 caused_by_change: true
