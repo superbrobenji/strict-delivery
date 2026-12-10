@@ -1,22 +1,19 @@
 """Tests of Task 4d.1: ``gates/tools/init.py`` (questions, plan, apply). Expected values are written by hand."""
 import ast
-import builtins
 import contextlib
-import copy
 import io
 import json
 import os
 import shutil
-import socket
 import stat
 import subprocess
 import sys
 import unittest
 from unittest import mock
 
-from gates.lib import config, managed, plugin, schema, templates, yamlsub
+from gates.lib import config, managed, plugin, yamlsub
 from gates.lib.result import GateError
-from gates.tools import doctor, githooks, init
+from gates.tools import githooks, init
 from tests import helpers
 from tests.helpers import GitIsolatedTestCase, git
 

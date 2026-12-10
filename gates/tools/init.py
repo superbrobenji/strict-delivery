@@ -593,11 +593,11 @@ def _doctor_planned(paths: dict, files: list, dirs: list, reported: list) -> lis
     paths): one conflict line for each configured path whose written tree ``doctor`` FAILs because of a file or a
     directory init plans. ``files`` are the planned files, ``dirs`` the directories git keeps there (``.git``,
     ``.git/hooks``); a planned directory is one of ``dirs`` or a proper ancestor of a planned file. The rules were
-    classified from the 2380-cell key-against-planned-path matrix of ``tests/test_init.py`` (every accepted cell that
-    ``doctor`` FAILs; the hand oracle there is ``planned_refusals``): ``architecture`` (read as a file) equal to a planned
-    directory or below a planned file (``doctor.indexes``); ``decisions`` and ``findings`` (stores that read every entry)
-    equal to a planned directory (``doctor.indexes``); ``index`` (read as a file) equal to a planned directory,
-    ``reviews`` equal to a planned file or below one, and ``claims`` holding a planned ``.yml`` file directly
+    classified from the 2380-cell key-against-planned-path matrix of ``tests/test_init_reviews.py`` (every accepted cell
+    that ``doctor`` FAILs; hand oracle ``planned_refusals`` in ``test_init.py``): ``architecture`` (read as a file) equal
+    to a planned directory or below a planned file (``doctor.indexes``); ``decisions`` and ``findings`` (stores that read
+    every entry) equal to a planned directory (``doctor.indexes``); ``index`` (read as a file) equal to a planned
+    directory, ``reviews`` equal to a planned file or below one, and ``claims`` holding a planned ``.yml`` file directly
     (``doctor.registers``). Compared under the ASCII map (Note H-1), the configured spelling shown, the outer path first.
     One line per fault (F-20261125-iu7y): a configured path that an earlier conflict line (``reported``) already names, or
     lies below, gets no line here (``index`` equal to ``.claude`` is ``_context_overlap``'s line already)."""

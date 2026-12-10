@@ -127,15 +127,25 @@ class TestOverLongPaths(ti.More):
         return False
 
     def refusal(self, key, root, value, joined):
-        """The output a refused ``key`` = ``value`` gets, by hand: the new line, except that a record key whose prefix the
-        kernel itself refuses is stopped earlier by ``_dir_plan`` (``init.input``, an existing check that names the first
-        such prefix)."""
+        """The output a refused ``key`` = ``value`` gets, by hand, on the kernel at hand. A key that is not a record key
+        gets the one ``paths.<key>`` line. A record key's value is walked by ``_dir_plan`` prefix by prefix (shortest
+        first): if the kernel itself refuses the ``lstat`` of a prefix (macOS, for a path over 1023 bytes), the plan stops
+        there with ``init.input``, an existing check that names that first prefix; if it refuses none (Linux, PATH_MAX
+        4096), every prefix is a planned directory, so the ``paths.<key>`` line is followed by one ``planned directory``
+        line for each proper ancestor prefix whose join to the root is over 1023 bytes (F-20261210-7na3)."""
+        if key not in OL_RECORD_KEYS:
+            return ol_line(value, "paths." + key, joined)
         parts = value.split("/")
-        for i in range(1, len(parts) + 1):
-            rel = "/".join(parts[:i])
-            if key in OL_RECORD_KEYS and self.kernel_too_long(root, rel):
+        prefixes = ["/".join(parts[:i]) for i in range(1, len(parts) + 1)]
+        for rel in prefixes:
+            if self.kernel_too_long(root, rel):
                 return "FAIL init.input: %s: cannot read (File name too long)\n" % rel
-        return ol_line(value, "paths." + key, joined)
+        want = ol_line(value, "paths." + key, joined)
+        for rel in prefixes[:-1]:  # the proper ancestors, shortest first
+            self.assertLessEqual(max(len(os.fsencode(c)) for c in rel.split("/")), OL_LIMITS[0])  # the callers' ancestors
+            if len(os.fsencode(os.path.join(root, rel))) > OL_LIMITS[1]:
+                want += ol_line(rel, "planned directory", joined=True)
+        return want
 
     def test_ol_generator_count_and_digest(self):  # the product is the one pinned: 14 keys x 2 shapes x 2 sizes
         cs = ol_cells()
@@ -185,9 +195,12 @@ class TestOverLongPaths(ti.More):
                 self.assertEqual((plan, apply), ((1, want), (1, want)))
                 self.assertEqual(after, before)
         self.assertEqual(sum(counts.values()), OL_COUNT)
-        self.assertEqual(counts["accepted"], 28)
         if sys.platform == "darwin":  # macOS: lstat of a 256-byte component says ENOENT, a path over 1023 bytes ENAMETOOLONG
+            self.assertEqual(counts, {"accepted": 28, "refused": 22, "earlier": 6})
             self.assertEqual(sorted(earlier), sorted((k, "whole") for k in OL_RECORD_KEYS))
+        else:  # every other kernel (CI's is Linux, PATH_MAX 4096) refuses no prefix: all 28 one-over cells get the new lines
+            self.assertEqual(counts, {"accepted": 28, "refused": 28, "earlier": 0})
+            self.assertEqual(earlier, [])
         self.assertTrue(all(k in OL_RECORD_KEYS for k, _s in earlier))
         sys.stderr.write("init over-long path matrix counts %s earlier %s\n" % (sorted(counts.items()), sorted(earlier)))
 
