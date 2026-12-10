@@ -993,6 +993,8 @@ class RegistryR22(GitIsolatedTestCase):
             ("no arguments", [], ("", DRIFT_USAGE, 2)),
             ("bogus", ["bogus"], ("", DRIFT_USAGE, 2)),
             ("not live", ["report", "--root", self.root, "--program", "20261103-z"], ("", NOT_LIVE, 1)),
+            ("malformed program", ["report", "--root", self.root, "--program", "nope"],
+             ("", "drift: program name: program name 'nope' is not <YYYYMMDD>-<slug>\n", 1)),
             ("not a repository", ["report", "--root", outside], None))
         for label, args, want in cases:
             with self.subTest(case=label):
@@ -1085,7 +1087,7 @@ class RegistryR22(GitIsolatedTestCase):
         self.assertIs(sig.return_annotation, int)
 
 
-HEAD =["PASS schema.kinds", "PASS schema.config"]
+HEAD = ["PASS schema.kinds", "PASS schema.config"]
 NOT_REG = "is not a regular file (a directory, symlink or other entry is never followed)"
 
 
