@@ -23,6 +23,7 @@ on:
       - 'gates/lib/cleanup.py'
       - 'gates/lib/context.py'
       - 'gates/lib/drift.py'
+      - 'gates/lib/managed.py'
       - 'gates/lib/tipread.py'
       - 'gates/tools/decisions_cli.py'
       - 'playbook/review.md'
