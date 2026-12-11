@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261129-wy4u
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c21-final-review.md FR-5
 severity: LOW
 class: "host _Refused reasons no test pins: host.py:144 duplicate key, :150 the constant %s is not allowed, :162 a number that is not finite is not allowed"
@@ -13,11 +13,16 @@ owner:
   task: 4d.2
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - ac16b576863144ae0307e79c31b274f87854467c
 history:
   - status: open
     sha: 20b8c08750707090100d0024e510d3ccf1c2c09c
     by: stream-config-22
+  - status: closed
+    sha: ac16b576863144ae0307e79c31b274f87854467c
+    by: "stream-config-28: test_wy4u_refusal_reasons_exact pins the three refusal reasons (C31, ac16b57; tests/test_host_survivors.py); task review 1 ch/c27-review-1.md re-ran it green and killed d2-ho-162-2 under par_mutants; review 3 ch/c28-review-3.md agrees it can close"
 review_round: 1
 caused_by_change: true
 dimension: message mutants that survive
+resolved_by: 2026-10-31-strict-delivery-framework

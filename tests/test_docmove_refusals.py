@@ -14,8 +14,10 @@ message, own row). Dimensions: PREFIXES ("", "/", "//", "./", "../") x MIDS (the
 that are not buildable as a file (the ones holding NUL) are only ever refused, never created. The expected verdict
 comes from ``_spec_refused``, written from the rule "a normalised relative path: no leading, trailing or doubled
 slash, no component ``.`` or ``..``, no NUL; no newline either, except in a change path, whose rule has no newline
-clause". Operand coverage: each operand of each condition is the only one to refuse at least one member (a leading
-slash, a trailing slash, a ``..`` component, a ``.`` component, an empty component, NUL, newline), and the clean
+clause". Operand coverage: each operand of ``_cfg_text``'s condition, and the ``..``, ``.``, empty-component, NUL and
+newline operands of ``_pair_list`` and ``_changes_list``, is the only one to refuse at least one member; the
+leading-slash, trailing-slash and empty-path operands of those two conditions refuse nothing their empty-component
+clause does not (those ids are dropped as equivalent in 4d.2.py; F-20261211-689n), and the clean
 members (the ones with no prefix and no suffix) pin the over-refusing operands (a start or end character, a letter).
 """
 import copy

@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261211-689n
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c28-review-3.md N1
+severity: LOW
+class: "prose claiming every operand has its own refusing input: tests/test_docmove_refusals.py:17-19 docstring, mutations/4dm-docmove-refusals.md:6 (also 'six' for 7 dropped ids); with mutations/4dm-docmove.md:8 'every supported POSIX system' uncited"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d-mutants
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: f45d90c1d5d39480e592e41b7db64501069975cf
+    by: stream-config-28
+review_round: 3
+caused_by_change: true
+dimension: mutation transcript states the run made

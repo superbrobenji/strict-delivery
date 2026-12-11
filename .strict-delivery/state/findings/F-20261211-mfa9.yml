@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261211-mfa9
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c28-review-2.md N1
 severity: LOW
 class: "transcript claims vs runs made: mutations/4dm-guard-restore.md line 3 (TEST: every restored id killed) vs its last MUTANT line (dm-129-1 and d2-in-906-1 not run)"
@@ -13,11 +13,16 @@ owner:
   task: 4d-mutants
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 594c69abd90a5ecc2d4e5ba3eb19fa913606efbd
 history:
   - status: open
     sha: c51db5d3c7adcf570cea31553937c77b53533db5
     by: stream-config-28
+  - status: closed
+    sha: 594c69abd90a5ecc2d4e5ba3eb19fa913606efbd
+    by: "stream-config-28: 4dm-guard-restore.md line 3 text fixed (594c69a, :93(1)); task review ch/c28-review-3.md confirmed it true against the MUTANT lines"
 review_round: 2
 caused_by_change: true
 dimension: mutation transcript states the run made
+resolved_by: 2026-10-31-strict-delivery-framework
