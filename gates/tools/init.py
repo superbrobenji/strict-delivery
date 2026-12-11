@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import copy
 import difflib
+import errno
 import json
 import os
 import re
@@ -76,6 +77,7 @@ class _Extra:
     dirs: list = field(default_factory=list)
     hooks: list = field(default_factory=list)
     hooks_dir: Optional[str] = None
+    hooks_refused: bool = False  # ``_plan_hooks`` already refused the hooks directory (a conflict line of its own)
     hook_names: list = field(default_factory=list)  # every hook init plans or keeps there: missing, stale, ok
     context_path: Optional[str] = None
     diffs: list = field(default_factory=list)  # (path, old, new)
@@ -632,6 +634,160 @@ def _doctor_planned(paths: dict, files: list, dirs: list, reported: list) -> lis
     return out
 
 
+def _walk_fault(base: str, parts: list, last: str) -> tuple:
+    """``(present, fault)`` of the components ``parts`` below ``base``, each looked at with ``lstat`` from the first, the
+    walk ``doctor`` makes (``index._architecture`` for a file, ``schema.entries_of`` for a directory, ``doctor._dir_safe``
+    for the hooks directory). The walk ends at the first absent component: ``(False, None)``, doctor reads nothing there. A
+    symlink or a non-directory on the way is a fault in doctor's words, as is the last component when ``last`` is
+    ``"directory"``; when ``last`` is ``"file"`` a last component that is not a regular file is. A path ``lstat`` refuses as
+    too long is no fault of this walk: ``_over_long`` refuses it with its own line (one line per fault)."""
+    cur = base
+    for i, part in enumerate(parts):
+        cur = os.path.join(cur, part)
+        sub = "/".join(parts[:i + 1])
+        try:
+            mode = os.lstat(cur).st_mode
+        except FileNotFoundError:
+            return False, None
+        except OSError as e:
+            if e.errno == errno.ENAMETOOLONG:
+                return False, None
+            return True, "%s cannot be read (%s)" % (sub, e.strerror or type(e).__name__)
+        if i == len(parts) - 1 and last == "file":
+            return True, None if stat.S_ISREG(mode) else "is not a regular file"
+        if stat.S_ISLNK(mode):
+            return True, "%s is a symlink; directories must be real directories" % sub
+        if not stat.S_ISDIR(mode):
+            return True, "%s is not a directory" % sub
+    return True, None
+
+
+def _read_fault(path: str) -> Optional[str]:
+    """The fault of reading ``path`` as a UTF-8 regular file, or ``None``. A link is followed (as ``doctor`` reads the
+    index file); the descriptor is opened non-blocking and ``fstat``ed, so a FIFO is never blocked on and never read."""
+    try:
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))
+    except OSError as e:
+        return "cannot be read (%s)" % (e.strerror or type(e).__name__)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return "is not a regular file"
+        with os.fdopen(fd, "rb") as fh:
+            fd = -1
+            data = fh.read()
+    except OSError as e:
+        return "cannot be read (%s)" % (e.strerror or type(e).__name__)
+    finally:
+        if fd >= 0:
+            os.close(fd)
+    try:
+        data.decode("utf-8")
+    except UnicodeDecodeError:
+        return "is not valid UTF-8"
+    return None
+
+
+_HOOKS_CHECK = "doctor.githooks.pre-commit and doctor.githooks.pre-push: foreign"
+
+
+def _hooks_fault(root: str) -> Optional[tuple]:
+    """F-20261210-58db (i), owner answer Q-CFG21-1 (a): ``(path shown, conflict line)`` for a hooks directory ``doctor``
+    reports ``foreign`` (``doctor._githooks``: ``_dir_safe`` fails), or ``None``. The directory is the one git runs hooks from, judged as
+    doctor judges it: below the root, or, for git's own default outside the root (a linked worktree), below the common
+    git directory; a ``core.hooksPath`` outside the root is never read by doctor (Note H-2). Every component is ``lstat``ed;
+    a link, a non-directory or a FIFO on the way is a fault; an absent one is not."""
+    hooks = gitinfo.hooks_dir(root)
+    rel = os.path.relpath(hooks, root)
+    if rel == ".." or rel.startswith(".." + os.sep):
+        if githooks._hooks_path(root) is not None:
+            return None
+        base, parts, shown = os.path.dirname(hooks), [os.path.basename(hooks)], hooks
+    else:
+        base, parts, shown = root, rel.split(os.sep), rel
+    fault = _walk_fault(base, parts, "directory")[1]
+    if fault is None:
+        return None
+    return shown, "%s (git hooks directory): %s; doctor refuses this repository state (%s)" % (shown, fault, _HOOKS_CHECK)
+
+
+def _architecture_fault(root: str, rel: str) -> Optional[str]:
+    """``paths.architecture`` as ``doctor.indexes`` reads it (``index._architecture``): every parent a real directory, the file
+    a UTF-8 regular file; absent is no fault. The file is read once."""
+    present, fault = _walk_fault(root, rel.split("/"), "file")
+    if fault is not None or not present:
+        return fault
+    return _read_fault(os.path.join(root, *rel.split("/")))
+
+
+def _overview_fault(root: str, rel: str) -> Optional[str]:
+    """``paths.index`` as ``doctor.registers`` reads it (``schema.overview``, ``yamlsub._read_regular_file``): a link is
+    followed; an existing path must be a UTF-8 regular file. The content is not judged (doctor's schema is its own rule)."""
+    path = os.path.join(root, *rel.split("/"))
+    return _read_fault(path) if os.path.lexists(path) else None
+
+
+def _reviews_fault(root: str, rel: str) -> Optional[str]:
+    """``paths.reviews`` as ``doctor.registers`` walks it (``schema.entries_of``, kind ``review-report``): every component a
+    real directory; absent is no fault."""
+    return _walk_fault(root, rel.split("/"), "directory")[1]
+
+
+def _escape_fault(root: str, rel: str) -> Optional[str]:
+    """``paths.specs`` and ``paths.plans`` as ``doctor.indexes`` reads them (``index._inside_root``): the directory with every
+    link resolved lies in the resolved root."""
+    base = os.path.realpath(root)
+    real = os.path.realpath(os.path.join(root, *rel.split("/")))
+    if real == base or real.startswith(base.rstrip(os.sep) + os.sep):
+        return None
+    return "resolves outside the repository"
+
+
+_EXISTING = (("architecture", "doctor.indexes", _architecture_fault), ("index", "doctor.registers", _overview_fault),
+             ("reviews", "doctor.registers", _reviews_fault), ("specs", "doctor.indexes", _escape_fault),
+             ("plans", "doctor.indexes", _escape_fault))
+
+
+def _doctor_existing(root: str, paths: dict, hooks: bool, reported: list) -> list:
+    """F-20261210-58db (owner answer Q-CFG21-1 (a), 2026-12-10: "init refuses up front what doctor would FAIL, with its
+    matrix cells"): one conflict line for each existing object ``apply``'s doctor FAILs on although the plan accepted it. The
+    objects are the hooks directory (``hooks`` true: judged here; false: ``_plan_hooks`` refused it already) and the path keys
+    doctor reads from the file system (``_EXISTING``: the doctor check named in the line). One line per object: keys whose
+    configured path is the same one are named together, and a path an earlier conflict line (``reported``) names, or that
+    holds a character outside ASCII (D1's line), gets none; ``specs`` and ``plans`` of two spellings that are one directory
+    through a link, and fault in no other way, get one line (``doctor.indexes``: ``index._same_dir``). An object ``doctor``
+    does not FAIL on is not named."""
+    out = []
+    names = _reported_names(reported)
+    if hooks:
+        found = _hooks_fault(root)
+        if found is not None and not _is_reported(found[0], names):  # ``_dir_plan`` names ``.git`` or ``.git/hooks`` itself
+            out.append(found[1])
+    faults: dict = {}
+    for key, check, judge in _EXISTING:
+        value = paths[key]
+        if _outside_ascii(value) or _is_reported(value, names):
+            continue
+        reason = judge(root, value)
+        if reason is not None:
+            keys, reasons, checks = faults.setdefault(value, ([], [], []))
+            keys.append("paths." + key)
+            reasons.append(reason)
+            checks.append(check)
+    for value, (keys, reasons, checks) in faults.items():
+        out.append("%s (%s): %s; doctor refuses this repository state (%s)"
+                   % (value, ", ".join(keys), "; ".join(dict.fromkeys(reasons)), ", ".join(dict.fromkeys(checks))))
+    specs, plans = paths["specs"], paths["plans"]
+    if specs != plans and not faults.keys() & {specs, plans}:  # equal spellings are ``_doctor_layout``'s line
+        try:
+            same = os.path.samefile(os.path.join(root, *specs.split("/")), os.path.join(root, *plans.split("/")))
+        except OSError:
+            same = False  # one is absent: not the same as anything (``index._same_dir``)
+        if same:
+            out.append("%s (paths.specs) and %s (paths.plans): one directory; doctor refuses this layout (doctor.indexes)"
+                       % (specs, plans))
+    return out
+
+
 _NAME_MAX = 255  # bytes in a component: macOS NAME_MAX, the same limit on every platform
 _JOINED_MAX = 1023  # bytes in a path joined to the root: macOS PATH_MAX 1024 less its NUL, the same limit on every platform
 
@@ -679,9 +835,11 @@ def _plan_hooks(root: str, answers: dict, conflicts: list, notes: list, extra: _
     value = githooks._hooks_path(root)
     if value is not None:
         conflicts.append("core.hooksPath is set (%s); unset it to install the hooks" % value)
+        extra.hooks_refused = True
         return
     if _hooks_dir_blocked(hooks):
         conflicts.append("%s: exists and is not a directory" % hooks)
+        extra.hooks_refused = True
         return
     try:
         res = githooks.status(root, fw)
@@ -801,6 +959,7 @@ def _build(root: str, answers: dict) -> tuple:
         conflicts.extend(_doctor_planned(cfg["paths"], planned_files + hook_files, git_dirs, conflicts))  # the same, cause (b)
         conflicts.extend(_over_long(root, cfg["paths"], extra.dirs, planned_files + hook_files
                                     + [os.path.join(extra.hooks_dir, n) for n in extra.hook_names if hooks_rel.startswith("..")]))
+        conflicts.extend(_doctor_existing(root, cfg["paths"], not extra.hooks_refused, conflicts))  # F-20261210-58db
         if extra.migrate:
             moves = list(all_moves)
             conflicts.extend(move_conflicts)
