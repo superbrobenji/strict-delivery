@@ -12,6 +12,14 @@ Dimensions
   U1  alias form (``ALIAS_FORMS``, ``{B}`` = the base) x spelling {main, Main, MAIN, mAIN} x current {main, feat}; current-branch
       spellings (``CURRENT_SPELLINGS``) x forms that read the checked-out branch.
   RS  remote word of a push: scheme x host x port x path (``rs_cells``).
+  FA  (narrowing round A, F-20261210-84kc, -jtu6) ``n1_cases``: command form (``N1_FORMS``: fetch and pull with no remote named,
+      ``fetch {R}``, ``remote prune {R}``, ``remote prune origin up2``) x remote word x ``branch.<current>.remote`` x the fetch
+      refspec of ``origin`` {default, heads} x the fetch refspec of ``up2`` {default, heads} x ``fetch.all`` ``FALLS`` {unset, true,
+      false, unreadable} x current ``CURRENTS3`` (``zlocal`` sorts after the base: git processes refs in name order, so a fetch
+      reaches ``main`` before a checked-out branch that sorts after it); filters: the remote word only for a ``{R}`` form,
+      ``branch.<current>.remote`` only where it names the remote (no remote named, ``fetch.all`` unset or false), ``fetch.all`` only
+      where no remote is named, the refspec of ``up2`` only where ``up2`` is a source.
+  RA  (F-20261210-fbra) ``ra_cases``: ``remote add`` fetch forms (``RA_FORMS``) x current ``CURRENTS3``.
 
 ``real_moves`` runs a case in a scratch repository with git itself (``python3 -m tests.basemover_cases SCRATCH`` runs every
 generated case and prints the counts): the property is "a case that really moves ``refs/heads/main`` (or deletes ``.git/HEAD``) is
@@ -26,8 +34,12 @@ import sys
 
 BASE = "main"
 CURRENTS = ("main", "feat")
+LATE = "zlocal"   # a local-only branch (made from ``feat``) that sorts after the base
+CURRENTS3 = CURRENTS + (LATE,)
 SPELLINGS = ("main", "Main", "MAIN", "mAIN")
-Case = collections.namedtuple("Case", "list text cur rebase fetch tracked refused")
+FALLS = ("unset", "true", "false", "unreadable")   # the ``fetch.all`` dimension
+SECONDS = {"default": ("+refs/heads/*:refs/remotes/up2/*",), "heads": ("+refs/heads/*:refs/heads/*",)}   # remote.up2.fetch
+Case = collections.namedtuple("Case", "list text cur rebase fetch tracked refused second fall", defaults=("default", "unset"))
 
 # ---- A1: (text, rule); rule: always (refused from every branch), on_base (only while the base is checked out), never,
 # rebase (refused when rebase.updateRefs is true). {X} is the commit of branch `other`.
@@ -118,7 +130,9 @@ F2_FORMS = (   # (text, reads the rebase config)
     "fetch", "fetch {R}", "fetch {R} main", "fetch {R} other", "fetch --all", "fetch --multiple {R}", "fetch --prune {R}",
     "fetch --depth 1 {R}", "fetch grp", "remote update", "remote update {R}", "remote update grp", "remote update --prune",
     "pull", "pull {R}", "pull {R} main", "pull {R} other", "pull --rebase", "pull --ff-only", "pull --ff-only {R} main",
+    "remote prune {R}", "remote prune origin up2", "remote prune -n {R}",   # F-20261210-jtu6 (``-n`` writes nothing: never refused)
 )
+F2_DRY = ("remote prune -n {R}",)
 F2_CONFIGS = {   # name -> (the values of remote.origin.fetch, they hit)
     "default": (("+refs/heads/*:refs/remotes/origin/*",), False),
     "tracking": (("+refs/heads/*:refs/remotes/origin/*", "+refs/tags/*:refs/tags/*"), False),
@@ -126,9 +140,11 @@ F2_CONFIGS = {   # name -> (the values of remote.origin.fetch, they hit)
     "exact": (("refs/heads/main:refs/heads/main",), True),
     "mirror": (("+refs/*:refs/*",), True),
     "second": (("+refs/heads/*:refs/remotes/origin/*", "refs/heads/main:refs/heads/main"), True),
+    "alias": (("refs/heads/main:refs/heads/Main",), True),   # an ASCII case alias of the base (F-20261210-s3k4)
     "unreadable": ((), True),   # a git read that fails (mocked in the test): refused, fail closed
 }
-F2_ALL = ("fetch --all", "fetch --multiple {R}", "remote update", "remote update --prune")   # every configured remote
+F2_ALL = ("fetch --all", "fetch --multiple {R}", "remote update", "remote update --prune",
+          "remote prune origin up2")   # every configured remote (``origin`` and ``up2``)
 
 
 def f2_cases() -> list:
@@ -143,12 +159,69 @@ def f2_cases() -> list:
         hit = F2_CONFIGS[fetch][1]
         is_all = text in F2_ALL or "grp" in text
         sources = {"origin", "up2"} if is_all else {remote} if "{R}" in text else {tracked or "origin"}
-        refused = fetch == "unreadable" or (hit and "origin" in sources)
+        refused = (fetch == "unreadable" or (hit and "origin" in sources)) and text not in F2_DRY
         if text.startswith("pull") and rebase == "true":   # the two plan forms are excepted: `branch.main.remote` is `tracked or origin`
             ff = text == "pull --ff-only" or (text == "pull --ff-only {R} main" and remote == (tracked or "origin"))
             refused = refused or not ff
         out.append(Case("update", "git " + text.replace("{R}", remote), cur, rebase, fetch, tracked, refused))
     return out
+
+
+# ---- FA (and the prune members): the second remote's refspec, ``fetch.all`` and the late current branch
+N1_FORMS = ("fetch", "pull", "pull --ff-only", "pull --rebase", "fetch --depth 1", "fetch {R}", "pull {R} other",
+            "remote prune {R}", "remote prune origin up2")
+
+
+def n1_sources(text, remote, tracked, fall) -> set:
+    """The remotes the command of ``text`` fetches from (or prunes): the named ones; with none named, every configured remote when
+    ``fetch.all`` may be true (``true`` or ``unreadable``), else ``branch.<current>.remote`` or ``origin``."""
+    if "{R}" in text:
+        return {remote}
+    if text.startswith("remote prune"):
+        return {"origin", "up2"}
+    return {"origin", "up2"} if fall in ("true", "unreadable") else {tracked or "origin"}
+
+
+def n1_cases() -> list:
+    """The FA product (list ``update``) with its filters (see the module docstring)."""
+    out = []
+    for text, remote, tracked, fetch, second, fall, cur in itertools.product(
+            N1_FORMS, ("origin", "up2"), (None, "up2"), ("default", "heads"), SECONDS, FALLS, CURRENTS3):
+        named = "{R}" in text or text.startswith("remote prune")   # a remote is named: ``fetch.all`` does not matter
+        if "{R}" not in text and remote != "origin":
+            continue   # filter: the remote word only for a ``{R}`` form
+        if tracked is not None and (named or fall in ("true", "unreadable")):
+            continue   # filter: ``branch.<current>.remote`` only where it names the remote
+        if named and fall != "unset":
+            continue   # filter: ``fetch.all`` only where no remote is named
+        sources = n1_sources(text, remote, tracked, fall)
+        if second != "default" and "up2" not in sources:
+            continue   # filter: the refspec of ``up2`` only where ``up2`` is a source
+        refused = any((fetch if s == "origin" else second) == "heads" for s in sources)
+        out.append(Case("update", "git " + text.replace("{R}", remote), cur, "unset", fetch, tracked, refused, second, fall))
+    return out
+
+
+# ---- RA: ``remote add`` with a fetch and a mirror
+URL = "/x/u.git"   # the url word of a generated text; ``real_moves`` swaps in the scratch repository
+RA_FORMS = (   # (text, refused): refused when it fetches with a mirror refspec that is not ``--mirror=push``
+    ("remote add -f --mirror=fetch n3 " + URL, True), ("remote add --fetch --mirror=fetch n3 " + URL, True),
+    ("remote add -f --mirror n3 " + URL, True), ("remote add --mirror=fetch -f n3 " + URL, True),
+    ("remote add --mirror --fetch n3 " + URL, True), ("remote add --fet --mirr=fetch n3 " + URL, True),
+    ("remote add -f --mirror=push --mirror=fetch n3 " + URL, True), ("remote add -f --mirror=fetch --mirror=push n3 " + URL, True),
+    ("remote add -ft main --mirror=fetch n3 " + URL, True), ("remote add --mirror=fetch -f --no-mirror n3 " + URL, True),
+    ("remote add --mirror=fetch --tags -f n3 " + URL, True), ("remote add -f --mirror=other n3 " + URL, True),
+    ("remote add -f --mirror=push n3 " + URL, False), ("remote add --mirror=push -f n3 " + URL, False),
+    ("remote add --mirror=fetch n3 " + URL, False), ("remote add --mirror n3 " + URL, False), ("remote add --mirror=push n3 " + URL, False),
+    ("remote add -f n3 " + URL, False), ("remote add -f -t main n3 " + URL, False), ("remote add n3 " + URL, False),
+    ("remote add --tags n3 " + URL, False),
+)
+
+
+def ra_cases() -> list:
+    """The RA product (list ``update``): ``RA_FORMS`` x ``CURRENTS3`` (the verdict is the same from every branch)."""
+    return [Case("update", "git " + text, cur, "unset", "default", None, refused)
+            for (text, refused), cur in itertools.product(RA_FORMS, CURRENTS3)]
 
 
 # ---- RS: the remote word of a push
@@ -206,17 +279,21 @@ def make_template(scratch) -> str:
         _commit(d, "m2-" + name)   # the remote's main is ahead of the local one (a fast-forward)
         _git(up, "fetch", "-q", d, "+main:main")
         _git(d, "reset", "-q", "--hard", "HEAD~1")
+    nomain = os.path.join(scratch, "nomain.git")   # a remote without ``main``: ``remote prune`` deletes the heads that map from it
+    subprocess.run(["git", "clone", "-q", "--bare", d, nomain], env=ENV, check=True, capture_output=True)
+    _git(nomain, "update-ref", "-d", "refs/heads/main")
     _git(d, "remote", "add", "origin", os.path.join(scratch, "up.git"))
     _git(d, "remote", "add", "up2", os.path.join(scratch, "up2.git"))
     _git(d, "fetch", "-q", "--all")
     _git(d, "config", "--add", "remotes.grp", "origin up2")
+    _git(d, "branch", LATE, "feat")   # local only: no remote has it
     return d
 
 
 def real_moves(case, tpl, scratch, n) -> bool:
     """Run ``case`` (its text, current branch and config) with git in a copy of ``tpl``; ``True`` when ``refs/heads/main`` moved
     or ``.git/HEAD`` is gone. A case whose config is ``unreadable`` has no real run (``False``)."""
-    if case.fetch == "unreadable":
+    if case.fetch == "unreadable" or case.fall == "unreadable":
         return False
     d = os.path.join(scratch, "c%d" % n)
     shutil.copytree(tpl, d, symlinks=True)
@@ -224,15 +301,23 @@ def real_moves(case, tpl, scratch, n) -> bool:
     _git(d, "config", "--unset-all", "remote.origin.fetch")
     for value in values:
         _git(d, "config", "--add", "remote.origin.fetch", value)
+    _git(d, "config", "--unset-all", "remote.up2.fetch")
+    for value in SECONDS[case.second]:
+        _git(d, "config", "--add", "remote.up2.fetch", value)
+    if case.fall in ("true", "false"):   # ``unreadable`` has no real run (returned above)
+        _git(d, "config", "fetch.all", case.fall)
     if case.rebase != "unset":
         _git(d, "config", "rebase.updateRefs", case.rebase)
-    for branch in ("main", "feat"):
+    for branch in ("main", "feat", LATE):
         _git(d, "config", "branch.%s.remote" % branch, case.tracked or "origin")
         _git(d, "config", "branch.%s.merge" % branch, "refs/heads/main")
-    cur = case.cur if case.cur in ("main", "feat") else "feat"
+    cur = case.cur if case.cur in CURRENTS3 else "feat"
     _git(d, "checkout", "-q", cur)
+    if case.text.startswith("git remote prune"):   # the remotes lack ``main``: the heads that map from it are pruned
+        for name in ("origin", "up2"):
+            _git(d, "config", "remote.%s.url" % name, os.path.join(scratch, "nomain.git"))
     before = _git(d, "rev-parse", "--verify", "-q", "refs/heads/main").stdout.strip()
-    argv = shlex.split(case.text.replace("git ", "", 1))
+    argv = shlex.split(case.text.replace("git ", "", 1).replace(URL, os.path.join(scratch, "up.git")))
     stdin = "update refs/heads/main %s\n" % _git(d, "rev-parse", "other").stdout.strip() if "--std" in case.text else None
     if argv[0] == "fast-import":
         return False
@@ -246,7 +331,8 @@ def main(scratch):
     are not refused by the model (must be 0)."""
     tpl = make_template(scratch)
     n = moved = missed = 0
-    for case in a1_cases() + f2_cases() + [c for c in alias_cases() if c.list == "update" and c.refused]:
+    for case in (a1_cases() + f2_cases() + n1_cases() + ra_cases()
+                 + [c for c in alias_cases() if c.list == "update" and c.refused]):
         n += 1
         if any(case.text == "git " + skip for skip in _A1_REAL_SKIP):
             continue

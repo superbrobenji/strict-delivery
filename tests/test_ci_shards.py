@@ -407,8 +407,22 @@ class ModuleSetTest(FixtureCase):
         # assertions above keep the shards they had at 8fa72b1; of main's three, test_init stays in shard 1 and test_init_reviews and
         # test_init_migrate, which main's walk put in shard 2, are in shard 1 now (the only assertions that moved; none dropped or
         # loosened).
-        self.assertIn("test_init", a)
-        self.assertIn("test_init_reviews", a)
+        # Task 3b.3 narrowing round A (F-20261210-jtu6, -fbra, -84kc): test_bashpolicy.py grew to 486112 bytes (324) and
+        # test_hook_bash_rules.py to 97572 (65); every other weight is as above. Walked by hand, heaviest first, to the lighter
+        # shard (a tie to shard 1): 376 gate_checkpoint shard 1 (376); 359 self_adoption shard 2 (359); 324 bashpolicy to the lighter
+        # (359 against 376): shard 2 (683); 258 gate_streams shard 1 (634); 227 drift_lib to the lighter (634 against 683): shard 1
+        # (861); 215 questions_cli shard 2 (898); 208 gate_streams_rows to the lighter (861 against 898): shard 1 (1069); 176
+        # gate_cleanup shard 2 (1074); 127 githooks shard 1 (1196); 125 ci_mutants shard 2 (1199); 123 helpers_fixture shard 1 (1319);
+        # 110 gitinfo shard 2 (1309); 103 index shard 2 (1412); 103 run_all shard 1 (1422); 97 argparse_text shard 2 (1509); 92
+        # ci_proofs shard 1 (1514); 91 init to the lighter (1509 against 1514): shard 2 (1600); 83 findings_cli shard 1 (1597); 83
+        # gate_evidence shard 1 (1680); 79 release shard 2 (1679); 75 shellscan shard 2 (1754); 74 cleanup_lib shard 1 (1754); 66
+        # docmove, a tie, shard 1 (1820); 66 gate_drift_rows shard 2 (1820); 66 hook_agent, a tie, shard 1 (1886); 65 init_reviews
+        # shard 2 (1885); 65 hook_bash_rules shard 2 (1950); 64 gate_register shard 1 (1950); 64 programs_lib, a tie, shard 1 (2014);
+        # 61 decisions_cli shard 2 (2011); 58 hook_bash shard 2 (2069); 57 tipread shard 1 (2071); 56 gate_dispatch shard 2 (2125); 55
+        # init_migrate shard 1 (2126). The seven assertions above keep their shards; of main's three, test_init and test_init_reviews
+        # moved to shard 2 and test_init_migrate stays in shard 1 (the assertions name them now; none dropped or loosened).
+        self.assertIn("test_init", b)
+        self.assertIn("test_init_reviews", b)
         self.assertIn("test_init_migrate", a)
 
 

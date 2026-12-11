@@ -1275,6 +1275,28 @@ class Fix2HookTest(ActorCase):
             fh.write(b"[remote \"origin\"]\n\tfetch = +refs/heads/*:refs/remotes/o/\xff\n")
         self.assertEqual(self.out("git fetch origin", cwd=self.R), (2, "", H_UPD))
 
+    def test_narrow_a_anchors_prune_add_and_fetch_all(self):   # rows RP, RA, FA, one anchor each (F-20261210-jtu6, -fbra, -84kc)
+        git(self.R, "config", "--replace-all", "remote.origin.fetch", "+refs/heads/*:refs/heads/*")
+        for cwd in (self.R, self.M):   # RP: refused from the feature branch and from the base; the dry run passes
+            self.assertEqual(self.out("git remote prune origin", cwd=cwd), (2, "", H_UPD), cwd)
+            self.assertEqual(self.out("git remote prune -n origin", cwd=cwd), (0, "", ""), cwd)
+        git(self.R, "config", "--replace-all", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*")
+        self.assertEqual(self.out("git remote prune origin", cwd=self.R), (0, "", ""))   # the default refspec passes
+        for cwd in (self.R, self.M):   # RA: a fetching mirror add is refused from every branch; push mirror and no fetch pass
+            self.assertEqual(self.out("git remote add -f --mirror=fetch n3 /x/u.git", cwd=cwd), (2, "", H_UPD), cwd)
+            self.assertEqual(self.out("git remote add -f --mirror=push n3 /x/u.git", cwd=cwd), (0, "", ""), cwd)
+            self.assertEqual(self.out("git remote add --mirror=fetch n3 /x/u.git", cwd=cwd), (0, "", ""), cwd)
+        git(self.R, "remote", "add", "up2", "/nonexistent-up2")   # FA: fetch.all makes a bare fetch read every remote
+        git(self.R, "config", "--replace-all", "remote.up2.fetch", "+refs/heads/*:refs/heads/*")
+        self.assertEqual(self.out("git fetch", cwd=self.R), (0, "", ""))   # unset: origin only
+        git(self.R, "config", "fetch.all", "true")
+        for command in ("git fetch", "git pull", "git pull --ff-only", "git pull --rebase"):
+            with self.subTest(command=command):
+                self.assertEqual(self.out(command, cwd=self.R), (2, "", H_UPD))
+        self.assertEqual(self.out("git fetch origin", cwd=self.R), (0, "", ""))   # a named remote ignores fetch.all
+        git(self.R, "config", "fetch.all", "false")
+        self.assertEqual(self.out("git fetch", cwd=self.R), (0, "", ""))
+
     def test_s3k4_ascii_case_aliases_of_the_base(self):
         for command in ("git update-ref refs/heads/Main HEAD", "git update-ref refs/heads/MAIN HEAD", "git branch -f Main other",
                         "git checkout -B Main", "git fetch origin other:Main"):
