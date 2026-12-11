@@ -1346,14 +1346,19 @@ def _long_option(word: str, full: str) -> bool:
     return word[:2] == "--" and name != "" and full[2:].startswith(name)
 
 
-def _rebase_updates_refs(p: Policy) -> bool:
-    """Whether ``rebase.updateRefs`` may be true: unset is false; ``false``, ``no``, ``off`` and ``0`` (any case) are false; every
-    other value, the empty value and a valueless key (``config_value`` reads both as ``""``) and a read error count as true."""
+def _may_be_true(p: Policy, key: str) -> bool:
+    """Whether the boolean config ``key`` may be true: unset is false; ``false``, ``no``, ``off`` and ``0`` (any case) are false;
+    every other value, the empty value and a valueless key (``config_value`` reads both as ``""``) and a read error count as true."""
     try:
-        value = _config(p, "rebase.updateRefs")
+        value = _config(p, key)
     except GateError:
         return True
     return value is not None and _fold(value) not in ("false", "no", "off", "0")
+
+
+def _rebase_updates_refs(p: Policy) -> bool:
+    """Whether ``rebase.updateRefs`` may be true (``_may_be_true``)."""
+    return _may_be_true(p, "rebase.updateRefs")
 
 
 def _ff_only_pull(args: list, p: Policy) -> bool:
@@ -1383,7 +1388,9 @@ def _fetch_sources(sub: str, args: list, p: Policy) -> list:
     """The remotes ``fetch``, ``pull`` or ``remote update`` with ``args`` may fetch from (F-20261210-c9e9): ``--all`` or
     ``--multiple`` (and ``remote update`` naming nothing): every configured remote; a word that is a remote: it; a word that is a
     ``remotes.<group>``: its members (every word is looked at, failing closed: an option's value cannot be told from a remote);
-    a fetch or pull that names none: ``branch.<current>.remote``, else ``origin``. A ``GateError`` of a read propagates."""
+    a fetch or pull that names none: every configured remote when ``fetch.all`` may be true (F-20261210-84kc: ``_may_be_true``,
+    so an unreadable key counts; ``remote.<r>.skipFetchAll`` only narrows and is not read), else ``branch.<current>.remote``, else
+    ``origin``. A ``GateError`` of any other read propagates."""
     words = [w for w in args if w[:1] != "-"]
     if sub == "remote":
         words = words[1:]   # after `update`
@@ -1403,7 +1410,9 @@ def _fetch_sources(sub: str, args: list, p: Policy) -> list:
         if resolved and sub != "remote":
             break
     if not resolved and sub != "remote":
-        tracked = _config(p, "branch.%s.remote" % p.branch) if p.branch is not None else None
+        tracked =_config(p, "branch.%s.remote" % p.branch) if p.branch is not None else None   # read first: a failure refuses, as before
+        if _may_be_true(p, "fetch.all"):
+            return list(remotes)
         names.append(tracked if tracked else "origin")
     return names
 
@@ -1436,6 +1445,27 @@ def _fetch_config_hit(sub: str, args: list, p: Policy) -> bool:
     return False
 
 
+def _options(args: list) -> list:
+    """The words before a ``--`` (the words after it are operands, never options)."""
+    return args[:args.index("--")] if "--" in args else args
+
+
+def _prune_dry_run(args: list) -> bool:
+    """F-20261210-jtu6: ``remote prune -n`` or ``--dry-run`` (any unambiguous abbreviation) writes nothing, unless a ``--n...`` option
+    may negate it (``--no-dry-run`` after ``-n`` prunes for real in git 2.50: failing closed, any such option cancels the dry run)."""
+    opts = _options(args)
+    return any(w == "-n" or _long_option(w, "--dry-run") for w in opts) and not any(w[:3] == "--n" for w in opts)
+
+
+def _add_fetches_mirror(args: list) -> bool:
+    """F-20261210-fbra: ``remote add`` with a fetch (``-f``, a short cluster holding ``f``, ``--fetch`` or an abbreviation) and a
+    mirror that is not ``--mirror=push`` (``--mirror``, ``--mirror=fetch``, any abbreviation or other value) fetches ``+refs/*:refs/*``
+    and moves ``refs/heads/<base>`` (real git: a checked-out branch that sorts after it lets the fetch reach it first)."""
+    opts = _options(args)
+    return (any(_long_option(w, "--fetch") or (w[:1] == "-" and w[:2] != "--" and "f" in w) for w in opts)
+            and any(_long_option(w, "--mirror") and w.partition("=")[2] != "push" for w in opts))
+
+
 def _update_hit(sub: str, args: list, p: Policy) -> bool:
     """Whether the git subcommand ``sub`` with ``args`` moves the local base ref (spec §4 "refuses an update of the base branch
     from any branch"; plan :3786; decisions Q11 (b), GP4, GP5, F-20261210-j67d): ``branch`` with a write option and the base
@@ -1444,7 +1474,8 @@ def _update_hit(sub: str, args: list, p: Policy) -> bool:
     ``filter-branch`` unless it names ``--`` and every ref after it is a plain branch name other than the base (``HEAD`` only when
     the base is not checked out); ``fast-import`` (its input is not in the text); ``rebase`` (and ``pull``) with a positional word naming it,
     with ``--update-refs`` or while ``rebase.updateRefs`` may be true; ``branch -m`` of one name while the base is checked out; ``fetch`` and ``pull`` with a refspec whose destination is
-    the base or holds ``*``; ``worktree add -b/-B`` naming it."""
+    the base or holds ``*``; ``worktree add -b/-B`` naming it; ``remote update`` and ``remote prune`` (not ``-n``) of a remote whose
+    fetch refspec hits the base; ``remote add`` with a fetch and a mirror that is not ``--mirror=push``."""
     base = p.base
     on_base = _on_base(p)
     words = [w for w in args if w[:1] != "-"]
@@ -1486,8 +1517,10 @@ def _update_hit(sub: str, args: list, p: Policy) -> bool:
             if ":" in w and (_is_base(dst, base) or "*" in dst):
                 return True
         return _fetch_config_hit(sub, args, p)
-    if sub == "remote":   # `remote update` fetches through the configured refspecs (`remote add -f --mirror=fetch` failed in real git)
-        return words[:1] == ["update"] and _fetch_config_hit(sub, args, p)
+    if sub == "remote":   # `remote update` and `remote prune` go through the configured refspecs; `remote add -f --mirror` fetches `refs/*`
+        if words[:1] == ["add"]:
+            return _add_fetches_mirror(args)
+        return (words[:1] == ["update"] or (words[:1] == ["prune"] and not _prune_dry_run(args))) and _fetch_config_hit(sub, args, p)
     if sub in ("checkout", "switch"):
         letter = "B" if sub == "checkout" else "C"
         forced = False
@@ -1513,9 +1546,10 @@ def _update_hit(sub: str, args: list, p: Policy) -> bool:
 
 
 def _update_words(text: str, p: Policy) -> tuple:
-    """``UPDATE_WORDS``, and ``remote`` when the text also names ``update`` or uses an alias that resolves to ``remote``: only
-    ``git remote update`` fetches, so a read-only ``git remote -v`` in a compound text is not given the shared compound line."""
-    if _names_words(text, ("update",)) or _alias_names(text, p, ("remote",)):   # an alias that resolves to `remote`: fail closed
+    """``UPDATE_WORDS``, and ``remote`` when the text also names ``update``, ``prune`` or ``add`` or uses an alias that resolves to
+    ``remote``: only ``git remote update``, ``prune`` and ``add`` fetch or delete refs, so a read-only ``git remote -v`` in a compound
+    text is not given the shared compound line."""
+    if _names_words(text, ("update", "prune", "add")) or _alias_names(text, p, ("remote",)):   # an alias that resolves to `remote`: fail closed
         return UPDATE_WORDS + ("remote",)
     return UPDATE_WORDS
 

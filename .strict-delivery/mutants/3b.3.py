@@ -320,7 +320,7 @@ M = {
     'F2-10': ('gates/lib/bashpolicy.py', '    return remote is not None and remote != "" and args[1] == remote\n', '    return remote is not None and remote != ""\n'),
     'F2-11': ('gates/lib/bashpolicy.py', '(not _ff_only_pull(args, p) and _rebase_updates_refs(p))', '_rebase_updates_refs(p)'),
     'F2-12': ('gates/lib/bashpolicy.py', '        return _fetch_config_hit(sub, args, p)\n    if sub == "remote":', '        return False\n    if sub == "remote":'),
-    'F2-13': ('gates/lib/bashpolicy.py', '        return words[:1] == ["update"] and _fetch_config_hit(sub, args, p)\n', '        return _fetch_config_hit(sub, args, p)\n'),
+    'F2-13': ('gates/lib/bashpolicy.py', '        return (words[:1] == ["update"] or (words[:1]', '        return (False or (words[:1]'),   # re-pointed by narrowing round A: the `update` operand
     'F2-14': ('gates/lib/bashpolicy.py', '    if any(_long_option(w, "--all") or _long_option(w, "--multiple") for w in args) or (sub == "remote" and not words):\n', '    if False:\n'),
     'F2-15': ('gates/lib/bashpolicy.py', ' or (sub == "remote" and not words):\n        return list(remotes)', ':\n        return list(remotes)'),
     # dropped F2-16: :84.1 and line 100 (constant at gates/lib/bashpolicy.py:1389, not a condition or guard)
@@ -331,18 +331,33 @@ M = {
     'F2-21': ('gates/lib/bashpolicy.py', '        return _is_base(dst, base)\n    fold, fb', '        return dst == base\n    fold, fb'),
     'F2-22': ('gates/lib/bashpolicy.py', '    if fold.startswith(("refs/heads/", "heads/")):\n        return True\n', '    if False:\n        return True\n'),
     'F2-23': ('gates/lib/bashpolicy.py', '    return any(re.fullmatch(', '    return False and any(re.fullmatch('),
-    'F2-25': ('gates/lib/bashpolicy.py', '    except GateError:\n        return True\n    return False\n\n\ndef _update_hit(', '    except GateError:\n        return False\n    return False\n\n\ndef _update_hit('),
+    'F2-25': ('gates/lib/bashpolicy.py', '    except GateError:\n        return True\n    return False\n\n\ndef _options(', '    except GateError:\n        return False\n    return False\n\n\ndef _options('),   # re-pointed by narrowing round A (`_options` follows now)
     'F2-26': ('gates/lib/bashpolicy.py', '        if deletes and any(', '        if False and any('),
     'F2-27': ('gates/lib/bashpolicy.py', 'in ("head", "@") for w in args):', 'in ("@",) for w in args):'),
     'F2-28': ('gates/lib/bashpolicy.py', '_fold(w) in ("head", "@")', 'w in ("HEAD", "@")'),
     'F2-29': ('gates/lib/bashpolicy.py', ' or (w[:1] == "-" and w[:2] != "--" and "d" in w) for w in args)', ' for w in args)'),
     'F2-30': ('gates/lib/bashpolicy.py', 'deletes = any(_long_option(w, "--delete") or (', 'deletes = any(False or ('),
     'F2-31': ('gates/lib/bashpolicy.py', 'UPDATE_WORDS + REF_WORDS + ("remote",))', 'UPDATE_WORDS + REF_WORDS)'),
-    'F2-32': ('gates/lib/bashpolicy.py', '    if _names_words(text, ("update",)) or _alias_names(text, p, ("remote",)):', '    if False:'),
+    'F2-32': ('gates/lib/bashpolicy.py', '    if _names_words(text, ("update", "prune", "add")) or _alias_names(text, p, ("remote",)):', '    if False:'),   # re-pointed by narrowing round A
     'F2-33': ('gates/lib/bashpolicy.py', ' or _alias_names(text, p, ("remote",)):', ':'),
     # dropped F2-G1: :84.1 and line 100 (argument at gates/lib/gitinfo.py:544, not a condition or guard)
     # dropped F2-G2: :84.1 and line 100 (constant at gates/lib/gitinfo.py:549, not a condition or guard)
     'F2-G3': ('gates/lib/gitinfo.py', '        if p.stdout or p.stderr:\n            raise GateError("git config --get-all failed (exit 1)")\n', '        if False:\n            raise GateError("git config --get-all failed (exit 1)")\n'),
+    # --- narrowing round A (F-20261210-jtu6 `remote prune`, -fbra `remote add -f --mirror`, -84kc `fetch.all`): ids NA-n, one per
+    # guard operand. The unreadable branch of `fetch.all` is `_may_be_true`'s `except GateError` (F1-27, killed by the fetch.all
+    # generated cases too). No ids on calls, constants or arguments: the tuple of `_update_words` (re-pointed F2-32 holds its guard).
+    'NA-1': ('gates/lib/bashpolicy.py', '    return args[:args.index("--")] if "--" in args else args\n', '    return args[:args.index("--")] if False else args\n'),
+    'NA-2': ('gates/lib/bashpolicy.py', '    return any(w == "-n" or _long_option(w, "--dry-run") for w in opts) and not any(', '    return any(False or _long_option(w, "--dry-run") for w in opts) and not any('),
+    'NA-3': ('gates/lib/bashpolicy.py', '    return any(w == "-n" or _long_option(w, "--dry-run") for w in opts) and not any(', '    return any(w == "-n" or False for w in opts) and not any('),
+    'NA-4': ('gates/lib/bashpolicy.py', ' for w in opts) and not any(w[:3] == "--n" for w in opts)\n', ' for w in opts)\n'),
+    'NA-5': ('gates/lib/bashpolicy.py', '    return (any(_long_option(w, "--fetch") or (w[:1]', '    return (any(False or (w[:1]'),
+    'NA-6': ('gates/lib/bashpolicy.py', ' or (w[:1] == "-" and w[:2] != "--" and "f" in w) for w in opts)\n', ' or False for w in opts)\n'),
+    'NA-7': ('gates/lib/bashpolicy.py', '            and any(_long_option(w, "--mirror") and w.partition("=")[2] != "push" for w in opts))\n', '            and any(True and w.partition("=")[2] != "push" for w in opts))\n'),
+    'NA-8': ('gates/lib/bashpolicy.py', '            and any(_long_option(w, "--mirror") and w.partition("=")[2] != "push" for w in opts))\n', '            and any(_long_option(w, "--mirror") and True for w in opts))\n'),
+    'NA-9': ('gates/lib/bashpolicy.py', '        if words[:1] == ["add"]:\n            return _add_fetches_mirror(args)\n', '        if False:\n            return _add_fetches_mirror(args)\n'),
+    'NA-10': ('gates/lib/bashpolicy.py', '(words[:1] == ["prune"] and not _prune_dry_run(args))) and', '(True and not _prune_dry_run(args))) and'),
+    'NA-11': ('gates/lib/bashpolicy.py', '(words[:1] == ["prune"] and not _prune_dry_run(args))) and', '(words[:1] == ["prune"] and True)) and'),
+    'NA-12': ('gates/lib/bashpolicy.py', '        if _may_be_true(p, "fetch.all"):\n', '        if False:\n'),
 }
 
 KILL = {
@@ -471,6 +486,10 @@ KILL = {
     'F2-29': ('tests.test_bashpolicy',), 'F2-30': ('tests.test_bashpolicy',), 'F2-31': ('tests.test_hook_bash_rules',),
     'F2-32': ('tests.test_bashpolicy',), 'F2-33': ('tests.test_bashpolicy',),
     'F2-G3': ('tests.test_bashpolicy',),
+    'NA-1': ('tests.test_bashpolicy',), 'NA-2': ('tests.test_bashpolicy',), 'NA-3': ('tests.test_bashpolicy',),
+    'NA-4': ('tests.test_bashpolicy',), 'NA-5': ('tests.test_bashpolicy',), 'NA-6': ('tests.test_bashpolicy',),
+    'NA-7': ('tests.test_bashpolicy',), 'NA-8': ('tests.test_bashpolicy',), 'NA-9': ('tests.test_bashpolicy',),
+    'NA-10': ('tests.test_bashpolicy',), 'NA-11': ('tests.test_bashpolicy',), 'NA-12': ('tests.test_bashpolicy',),
 }
 
 # The ids that sit on a guard condition (a refusal, permission, path or safety check; stream-common line 92). The others
@@ -490,5 +509,6 @@ GUARD = (
     'F1-1', 'F1-3', 'F1-4', 'F1-5', 'F1-7', 'F1-9', 'F1-10', 'F1-11', 'F1-12', 'F1-13', 'F1-14', 'F1-15', 'F1-16', 'F1-17', 'F1-18', 'F1-19', 'F1-20', 'F1-21', 'F1-22', 'F1-23', 'F1-24', 'F1-25', 'F1-26', 'F1-27', 'F1-28', 'F1-29', 'F1-30', 'F1-31',
     'F2-1', 'F2-5', 'F2-6', 'F2-8', 'F2-9', 'F2-10', 'F2-11', 'F2-12', 'F2-13', 'F2-14', 'F2-15', 'F2-17',
     'F2-18', 'F2-19', 'F2-21', 'F2-22', 'F2-23', 'F2-25', 'F2-26', 'F2-27', 'F2-28', 'F2-29', 'F2-30', 'F2-31', 'F2-32', 'F2-33',
+    'NA-1', 'NA-2', 'NA-3', 'NA-4', 'NA-5', 'NA-6', 'NA-7', 'NA-8', 'NA-9', 'NA-10', 'NA-11', 'NA-12',
     'F2-G3','F1-32', 'N169', 'N171', 'N173', 'N174', 'N262',
 )

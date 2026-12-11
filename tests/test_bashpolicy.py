@@ -7226,9 +7226,9 @@ class Fix1BaseMoversTest(Lists3b3Case):
         self.assertEqual(bp.base_update_refusals("git update-ref HEAD x", self.pp(branch=None)), [])   # detached: HEAD is no branch
 
 
-class Fix2MoversTest(Lists3b3Case):
-    """Fix round 2 (F-20261210-yk69 F1, -c9e9 F2, -imfa F3, -s3k4 U1, -qdry U2, hardening H, V1, ET), on the output of
-    ``tests.basemover_cases``. ``self.root`` has the remotes ``origin`` and ``up2`` and ``remotes.grp`` = both."""
+class FetchConfigCase(Lists3b3Case):
+    """``self.root`` has the remotes ``origin`` and ``up2`` and ``remotes.grp`` = both; ``run_cases`` sets the configured fetch
+    refspecs, ``fetch.all`` and ``branch.<current>.remote`` of each generated state once and runs its cases."""
 
     def setUp(self):
         super().setUp()
@@ -7236,29 +7236,45 @@ class Fix2MoversTest(Lists3b3Case):
             git(self.root, "remote", "add", name, "/nonexistent-remote-" + name)
         git(self.root, "config", "--add", "remotes.grp", "origin up2")
 
-    def configure(self, fetch, tracked, rebase):
+    def configure(self, fetch, tracked, rebase, second="default", fall="unset"):
         git(self.root, "config", "--unset-all", "remote.origin.fetch", check=False)   # exit 5 when a state had no value
         for value in bm.F2_CONFIGS.get(fetch, bm.F2_CONFIGS["default"])[0]:
             git(self.root, "config", "--add", "remote.origin.fetch", value)
+        git(self.root, "config", "--unset-all", "remote.up2.fetch", check=False)
+        for value in bm.SECONDS[second]:
+            git(self.root, "config", "--add", "remote.up2.fetch", value)
+        git(self.root, "config", "--unset-all", "fetch.all", check=False)
+        if fall in ("true", "false"):
+            git(self.root, "config", "fetch.all", fall)
         git(self.root, "config", "--unset-all", "rebase.updateRefs", check=False)
         if rebase != "unset":
             git(self.root, "config", "rebase.updateRefs", rebase)
-        for branch in ("main", "feat"):
+        for branch in ("main", "feat", bm.LATE):
             git(self.root, "config", "branch.%s.remote" % branch, tracked or "origin")
 
     def run_cases(self, cases):
         """Every case through the list it names, grouped by its repository state; returns the number of cases run."""
         n = 0
-        states = sorted({(c.fetch, c.tracked or "", c.rebase) for c in cases})
-        for fetch, tracked, rebase in states:
-            self.configure(fetch, tracked or None, rebase)
-            for case in (c for c in cases if (c.fetch, c.tracked or "", c.rebase) == (fetch, tracked, rebase)):
+        real_value = gitinfo.config_value
+
+        def fail_fetch_all(root, key):   # ``fetch.all`` unreadable: only that key fails
+            if key == "fetch.all":
+                raise GateError("unreadable")
+            return real_value(root, key)
+
+        states = sorted({(c.fetch, c.tracked or "", c.rebase, c.second, c.fall) for c in cases})
+        for fetch, tracked, rebase, second, fall in states:
+            self.configure(fetch, tracked or None, rebase, second, fall)
+            for case in (c for c in cases if (c.fetch, c.tracked or "", c.rebase, c.second, c.fall)
+                         == (fetch, tracked, rebase, second, fall)):
                 n += 1
-                with self.subTest(text=case.text, cur=case.cur, fetch=fetch, tracked=tracked, rebase=rebase):
+                with self.subTest(text=case.text, cur=case.cur, fetch=fetch, tracked=tracked, rebase=rebase, second=second, fall=fall):
                     p = self.pp(branch=case.cur)
                     with contextlib.ExitStack() as stack:
                         if fetch == "unreadable":   # a git read that fails: fail closed
                             stack.enter_context(mock.patch.object(gitinfo, "config_values", side_effect=GateError("unreadable")))
+                        if fall == "unreadable":
+                            stack.enter_context(mock.patch.object(gitinfo, "config_value", side_effect=fail_fetch_all))
                         if case.list == "update":
                             got = bp.base_update_refusals(case.text, p)
                             self.assertEqual(got, [L_UPDATE_WHY] if case.refused else [])
@@ -7270,6 +7286,12 @@ class Fix2MoversTest(Lists3b3Case):
                             self.assertEqual(any(ln.startswith("FAIL hook.bash.base.push") for ln in got), case.refused)
         return n
 
+
+class Fix2MoversTest(FetchConfigCase):
+    """Fix round 2 (F-20261210-yk69 F1, -c9e9 F2, -imfa F3, -s3k4 U1, -qdry U2, hardening H, V1, ET), on the output of
+    ``tests.basemover_cases``. Extended by narrowing round A (F-20261210-jtu6 ``remote prune``, -fbra ``remote add``, -84kc
+    ``fetch.all``): the tests of those three are in ``NarrowAMoversTest``; the H and V1 rows here carry their members."""
+
     def test_f2_generated_fetch_refspecs(self):   # F2 + F1: command form x remote x tracked x config x rebase x current
         cases = bm.f2_cases()
         with_r = sum(1 for f in bm.F2_FORMS if "{R}" in f)
@@ -7280,7 +7302,10 @@ class Fix2MoversTest(Lists3b3Case):
                                                                    + per_state(pulls_r, pulls - pulls_r)))
         self.assertEqual({c.fetch for c in cases}, set(bm.F2_CONFIGS))
         self.assertEqual({c.text.split()[1] for c in cases}, {"fetch", "pull", "remote"})   # coverage: the three subcommands
-        self.assertEqual({c.text.split()[2] for c in cases if c.text.startswith("git remote")}, {"update"})
+        self.assertEqual({c.text.split()[2] for c in cases if c.text.startswith("git remote")}, {"update", "prune"})
+        self.assertEqual({c.fetch for c in cases if c.text.startswith("git remote prune")}, set(bm.F2_CONFIGS))   # RP: every config
+        self.assertIn("alias", {c.fetch for c in cases})   # RP: the case alias `refs/heads/main:refs/heads/Main`
+        self.assertTrue(all(not c.refused for c in cases if c.text.startswith("git remote prune -n")))   # a dry run writes nothing
         random.Random(20261210).shuffle(cases)
         self.assertEqual(self.run_cases(cases), len(cases))
         # negatives of the table: the default tracking refspec (and a tracking-only value list) keeps every verdict
@@ -7328,18 +7353,21 @@ class Fix2MoversTest(Lists3b3Case):
                 self.assertEqual(bp.base_update_refusals("git fetch origin", self.pp()), [L_UPDATE_WHY] if want else [])
         git(self.root, "config", "--replace-all", "remote.origin.fetch", "+refs/heads/*:refs/heads/*")
         for text in ("git remote", "git remote -v", "git remote show origin", "git remote add n /x", "git remote set-url origin /x",
-                     "git remote prune origin", "git remote rename origin o2", "git remote get-url origin"):
-            with self.subTest(text=text):
+                     "git remote prune -n origin", "git remote rename origin o2", "git remote get-url origin"):
+            with self.subTest(text=text):   # narrowing round A (F-20261210-jtu6): `remote prune origin` left this list, `prune -n` stays
                 self.assertEqual(bp.base_update_refusals(text, self.pp()), [], text)
-        for text in ("git remote update", "git remote -v update", "git remote update --prune", "git remote update grp"):
+        for text in ("git remote update", "git remote -v update", "git remote update --prune", "git remote update grp",
+                     "git remote prune origin", "git remote -v prune origin", "git remote prune grp"):
             with self.subTest(text=text):
                 self.assertEqual(bp.base_update_refusals(text, self.pp()), [L_UPDATE_WHY], text)
         self.assertEqual(bp.base_update_refusals("git ru", self.pp(aliases={"ru": "remote update"})), [L_UPDATE_WHY])   # an alias
         self.assertEqual(bp.base_update_refusals("git ru origin", self.pp(aliases={"ru": "remote update"})), [L_UPDATE_WHY])
-        for text in ("git remote -v | cat", "git remote show origin && ls", "echo git remote add x y", "git remote -v; git status"):
-            with self.subTest(text=text):   # `remote` is a list word only with `update`: no compound line for a read-only remote command
+        for text in ("git remote -v | cat", "git remote show origin && ls", "git remote -v; git status"):
+            with self.subTest(text=text):   # `remote` is a list word only with `update`, `prune` or `add`: no compound line for a read-only remote command
                 self.assertEqual(bp.base_update_refusals(text, self.pp()), [], text)
-        for text in ("git remote update && ls", "echo git remote update"):   # the shared compound line (decision Q5 (a)) for update
+        # `echo git remote add x y` left the passing texts (narrowing round A, F-20261210-fbra: `add` is a list word beside `remote` now;
+        # the text is refused with the shared compound line, with `update` and `prune`)
+        for text in ("git remote update && ls", "echo git remote update", "echo git remote add x y"):   # the shared compound line (decision Q5 (a))
             with self.subTest(text=text):
                 self.assertEqual(len(bp.base_update_refusals(text, self.pp())), 1, text)
                 self.assertTrue(bp.base_update_refusals(text, self.pp())[0].startswith("FAIL hook.bash.compound: "), text)
@@ -7391,11 +7419,13 @@ class Fix2MoversTest(Lists3b3Case):
                 self.assertEqual(bp.base_update_refusals("git " + text, self.pp(branch="feat")), [])
 
     def test_h_config_path_matrix(self):   # H (stream-common line 69): every config path x fetch/pull/remote update
-        forms = ("git fetch origin", "git pull origin other", "git remote update", "git fetch --all")
+        forms = ("git fetch origin", "git pull origin other", "git remote update", "git fetch --all",
+                 "git fetch", "git pull --ff-only", "git remote prune origin")   # narrowing round A: fetch.all and prune read the same file
         config = os.path.join(self.root, ".git", "config")
         with open(config, "rb") as fh:
             good = fh.read()
         mapped = good + b"[remote \"origin\"]\n\tfetch = +refs/heads/*:refs/heads/*\n"
+        up2_all = good + b"[remote \"up2\"]\n\tfetch = +refs/heads/*:refs/heads/*\n[fetch]\n\tall = true\n"   # F-20261210-84kc
         elsewhere = os.path.join(self.tmp, "elsewhere.cfg")
         other = os.path.realpath(self.repo("other"))
         git(other, "remote", "add", "origin", "/nonexistent")
@@ -7413,6 +7443,13 @@ class Fix2MoversTest(Lists3b3Case):
                 with open(elsewhere, "wb") as fh:
                     fh.write(good)
                 os.symlink(elsewhere, config)
+            elif kind == "fetch-all-symlink":   # `fetch.all = true` and a heads-mapped up2, read through a symlink
+                with open(elsewhere, "wb") as fh:
+                    fh.write(up2_all)
+                os.symlink(elsewhere, config)
+            elif kind == "fetch-all-not-utf8":   # a non-UTF-8 value of `fetch.all` itself
+                with open(config, "wb") as fh:
+                    fh.write(good + b"[remote \"up2\"]\n\tfetch = +refs/heads/*:refs/heads/*\n[fetch]\n\tall = \xff\n")
             elif kind == "include-loop":
                 with open(config, "wb") as fh:
                     fh.write(good + b"[include]\n\tpath = " + config.encode("utf-8") + b"\n")
@@ -7445,13 +7482,17 @@ class Fix2MoversTest(Lists3b3Case):
             os.replace(config + ".good", config)
 
         # (kind, want): the symlink is read through (mapped: refused; plain: passes); the others are read errors: refused
+        # F-20261210-84kc: `fetch.all` true (a symlinked file) or unreadable (a non-UTF-8 value: every remote counts) and a heads-mapped
+        # up2 refuse the forms that name no remote, `--all` and `remote update`; a form that names origin is not affected
+        reads_all = {"git fetch", "git pull --ff-only", "git fetch --all", "git remote update"}
         for kind, want in (("symlink-mapped", True), ("symlink-plain", False), ("include-loop", True), ("directory", True),
-                           ("not-utf8", True), ("fifo", False)):
+                           ("not-utf8", True), ("fifo", False), ("fetch-all-symlink", reads_all), ("fetch-all-not-utf8", reads_all)):
             stop = place(kind)
             try:
                 for text in forms:
                     with self.subTest(kind=kind, text=text):
-                        self.assertEqual(bp.base_update_refusals(text, self.pp()), [L_UPDATE_WHY] if want else [])
+                        refused = text in want if isinstance(want, set) else want
+                        self.assertEqual(bp.base_update_refusals(text, self.pp()), [L_UPDATE_WHY] if refused else [])
             finally:
                 unplace(kind, stop)
         with mock.patch.dict(os.environ, {"GIT_DIR": os.path.join(other, ".git")}):   # a GIT_DIR outside the root: the root's config decides
@@ -7473,9 +7514,32 @@ class Fix2MoversTest(Lists3b3Case):
         git(self.root, "checkout", "-q", "-b", "b\U0001fae0")
         git(self.root, "config", "branch.b\U0001fae0.remote", young)
         for text, want in (("git fetch '%s'" % young, True), ("git fetch origin", False), ("git remote update '%s'" % young, True),
-                           ("git pull", True), ("git fetch --depth 1 '%s'" % young, True)):   # quoted: an unquoted non-ASCII word is 3b.2's compound line
+                           ("git pull", True), ("git fetch --depth 1 '%s'" % young, True),   # quoted: an unquoted non-ASCII word is 3b.2's compound line
+                           ("git remote prune '%s'" % young, True), ("git remote prune -n '%s'" % young, False),
+                           ("git remote prune origin", False)):
             with self.subTest(text=text):
                 self.assertEqual(bp.base_update_refusals(text, self.pp(branch="b\U0001fae0")), [L_UPDATE_WHY] if want else [])
+        git(self.root, "config", "fetch.all", "true")   # F-20261210-84kc: every remote, the young one included, from a branch that tracks origin
+        git(self.root, "config", "branch.b\U0001fae0.remote", "origin")
+        for text in ("git fetch", "git pull", "git pull --ff-only"):
+            with self.subTest(text=text):
+                self.assertEqual(bp.base_update_refusals(text, self.pp(branch="b\U0001fae0")), [L_UPDATE_WHY])
+        git(self.root, "config", "fetch.all", "false")
+        for text in ("git fetch", "git pull", "git pull --ff-only"):
+            with self.subTest(text=text, fetch_all="false"):
+                self.assertEqual(bp.base_update_refusals(text, self.pp(branch="b\U0001fae0")), [])
+        for digits in (4300, 4301):   # a remote whose name is a 4300 or 4301 digit run: no int() on a name, the same verdict on both interpreters
+            name = "9" * digits
+            git(self.root, "remote", "add", name, "/nonexistent-remote-digits")
+            git(self.root, "config", "--add", "remote.%s.fetch" % name, "+refs/heads/*:refs/heads/*")
+            for text, want in (("git remote prune %s" % name, True), ("git remote prune -n %s" % name, False),
+                               ("git fetch %s" % name, True), ("git fetch origin", False), ("git remote prune origin", False)):
+                with self.subTest(digits=digits, text=text):
+                    self.assertEqual(bp.base_update_refusals(text, self.pp(branch="b\U0001fae0")), [L_UPDATE_WHY] if want else [])
+            git(self.root, "config", "fetch.all", "true")
+            self.assertEqual(bp.base_update_refusals("git fetch", self.pp(branch="b\U0001fae0")), [L_UPDATE_WHY])
+            git(self.root, "config", "fetch.all", "false")
+            git(self.root, "remote", "remove", name)
 
     def test_et_helpers_exact_types(self):   # ET: the parameters of the lists (text, p) stay exact; a subclass of either is refused
         for fn in (bp.base_update_refusals,):
@@ -7494,6 +7558,170 @@ def _feed_fifo(path, content, stop):
                 fh.write(content)
         except OSError:   # a reader that closed before it read everything (EPIPE): serve the next one
             continue
+
+
+class NarrowAMoversTest(FetchConfigCase):
+    """Narrowing round A of Task 3b.3 (delta review 3A F-A, F-B, F-C; the class of F-20261210-c9e9): ``remote prune`` (F-20261210-jtu6,
+    row RP), ``remote add -f --mirror`` (F-20261210-fbra, row RA) and ``fetch.all`` (F-20261210-84kc, row FA), on the output of
+    ``tests.basemover_cases`` (every generated case was run with git itself by ``python3 -m tests.basemover_cases SCRATCH``: the
+    real-git run found 0 movers that the model does not refuse). Plan :3788 and spec :174: a ``fetch`` refspec whose destination is
+    the base is refused from any branch (``FAIL hook.bash.base.update``), failing closed."""
+
+    def heads(self, remote):
+        git(self.root, "config", "--unset-all", "remote.%s.fetch" % remote, check=False)
+        git(self.root, "config", "--add", "remote.%s.fetch" % remote, "+refs/heads/*:refs/heads/*")
+
+    def test_fa_generated_fetch_all_and_prune(self):   # row FA and the prune members of RP: form x remote x tracked x config x second x fetch.all x current
+        cases = bm.n1_cases()
+        no_remote = [f for f in bm.N1_FORMS if "{R}" not in f and not f.startswith("remote prune")]
+        with_r = [f for f in bm.N1_FORMS if "{R}" in f and not f.startswith("remote prune")]
+        prunes = [f for f in bm.N1_FORMS if f.startswith("remote prune")]
+        per_cur = (len(no_remote) * (2 * (2 + 2 * 2) + 2 * (2 * 2))   # fetch.all unset, false: tracked none (up2 not a source) or up2; true, unreadable
+                   + len(with_r) * (2 + 2 * 2)   # origin: its two configs; up2: its two configs x the two configs of up2
+                   + sum(2 * 2 if "{R}" not in f else 2 + 2 * 2 for f in prunes))
+        self.assertEqual(len(cases), len(bm.CURRENTS3) * per_cur)
+        self.assertEqual({c.cur for c in cases}, {"main", "feat", "zlocal"})   # the late branch sorts after the base
+        self.assertEqual({c.fall for c in cases}, {"unset", "true", "false", "unreadable"})
+        self.assertEqual({c.second for c in cases}, {"default", "heads"})
+        self.assertEqual({c.fetch for c in cases}, {"default", "heads"})
+        self.assertEqual({c.text.split()[1] for c in cases}, {"fetch", "pull", "remote"})
+        self.assertEqual({c.text.split()[2] for c in cases if c.text.startswith("git remote")}, {"prune"})
+        self.assertTrue(any(c.refused for c in cases) and any(not c.refused for c in cases))
+        self.assertTrue(any(c.refused and c.fall in ("true", "unreadable") and c.fetch == "default" for c in cases))   # only up2 maps
+        self.assertTrue(all(not c.refused for c in cases if c.fall in ("unset", "false") and c.text == "git fetch"
+                            and (c.tracked or "origin") == "origin" and c.fetch == "default"))   # unset/false: the current verdict
+        random.Random(20261210).shuffle(cases)
+        self.assertEqual(self.run_cases(cases), len(cases))
+
+    def test_ra_generated_remote_add_forms(self):   # row RA: the fetch forms x current {main, feat, zlocal}
+        cases = bm.ra_cases()
+        self.assertEqual(len(cases), len(bm.RA_FORMS) * 3)
+        self.assertEqual({c.cur for c in cases}, {"main", "feat", "zlocal"})
+        self.assertEqual({c.refused for c in cases}, {True, False})
+        texts = {c.text for c in cases}
+        for member in ("-f --mirror=fetch", "--fetch --mirror=fetch", "-f --mirror ", "--mirror --fetch", "--fet --mirr=fetch",
+                       "-f --mirror=push ", "--mirror=push -f", "-f -t main", " -f n3"):   # the spellings the finding names, each by name
+            self.assertTrue(any(member in t for t in texts), member)
+        random.Random(20261210).shuffle(cases)
+        self.assertEqual(self.run_cases(cases), len(cases))
+
+    def test_rp_prune_members(self):   # row RP by name: one remote, two, a dry run, the case alias, every current branch
+        self.heads("up2")
+        for cur in ("main", "feat", "zlocal", None):
+            for text, want in (("git remote prune up2", True), ("git remote prune origin up2", True), ("git remote prune up2 origin", True),
+                               ("git remote prune origin", False), ("git remote prune", True), ("git remote -v prune up2", True),
+                               ("git remote prune -n up2", False), ("git remote prune --dry-run up2", False),
+                               ("git remote prune --dry up2", False), ("git remote prune --d up2", False),
+                               ("git remote prune -n origin up2", False), ("git remote prune up2 -n", False),
+                               ("git remote prune -n -- up2", False),
+                               ("git remote prune --no-dry-run -n up2", True), ("git remote prune -n --no-dry-run up2", True),
+                               ("git remote prune --n up2", True), ("git remote prune --dry-run --no-dry-run up2", True),
+                               ("git remote prune -nn up2", True), ("git remote prune -- -n up2", True)):
+                with self.subTest(cur=cur, text=text):
+                    self.assertEqual(bp.base_update_refusals(text, self.pp(branch=cur)), [L_UPDATE_WHY] if want else [])
+        for value, want in (("refs/heads/main:refs/heads/Main", True), ("refs/heads/main:refs/heads/main", True),
+                            ("+refs/heads/*:refs/heads/*", True), ("+refs/heads/*:refs/remotes/up2/*", False)):
+            git(self.root, "config", "--replace-all", "remote.up2.fetch", value)
+            with self.subTest(value=value):
+                self.assertEqual(bp.base_update_refusals("git remote prune up2", self.pp()), [L_UPDATE_WHY] if want else [])
+        with mock.patch.object(gitinfo, "config_values", side_effect=GateError("unreadable")):   # a read that fails refuses; a dry run reads nothing
+            self.assertEqual(bp.base_update_refusals("git remote prune origin", self.pp()), [L_UPDATE_WHY])
+            self.assertEqual(bp.base_update_refusals("git remote prune -n origin", self.pp()), [])
+        git(self.root, "config", "--replace-all", "remote.up2.fetch", "+refs/heads/*:refs/heads/*")
+        self.assertEqual(bp.base_update_refusals("git remote prune up2", self.pp(cfg_error="bad")),
+                         ["FAIL hook.bash.config: bad; no remote runs until the config loads; fix the config file, or %s" % BANG])
+        for text in ("git remote prune up2 && ls", "echo git remote prune up2", "git remote prune up2 | cat"):   # the shared compound line (Q5 (a))
+            with self.subTest(text=text):
+                got = bp.base_update_refusals(text, self.pp())
+                self.assertEqual(len(got), 1, text)
+                self.assertTrue(got[0].startswith("FAIL hook.bash.compound: "), text)
+        for text in ("git remote -v | cat", "git remote show up2 && ls", "git remote -v; git status"):   # no new compound line for a read-only remote
+            with self.subTest(text=text):
+                self.assertEqual(bp.base_update_refusals(text, self.pp()), [], text)
+        for alias in ("remote prune", "remote -v prune"):
+            self.assertEqual(bp.base_update_refusals("git rp up2", self.pp(aliases={"rp": alias})), [L_UPDATE_WHY], alias)
+            self.assertEqual(bp.base_update_refusals("git rp -n up2", self.pp(aliases={"rp": alias})), [], alias)
+
+    def test_ra_remote_add_members(self):   # row RA by name: the fetch and mirror spellings, `--`, other remote subcommands, compound and alias
+        for text, want in (("git remote add -f --mirror=fetch n u", True), ("git remote add --fetch --mirror n u", True),
+                           ("git remote add -fm x --mirror=fetch n u", True), ("git remote add --f --mi=fetch n u", True),
+                           ("git remote add -f --mirror=push n u", False), ("git remote add -f --mirror=fetch -- n u", True),
+                           ("git remote add -f -- --mirror=fetch u", False), ("git remote add --mirror=fetch -- -f u", False),
+                           ("git remote add -t main --mirror=fetch n u", False), ("git remote add -f --tags n u", False),
+                           ("git remote add -f --master x n u", False), ("git remote add -f --m=fetch n u", True),
+                           ("git remote add -f --no-mirror n u", False),
+                           ("git remote -v add -f --mirror=fetch n u", True), ("git remote set-url n u", False),
+                           ("git remote rename a b", False), ("git remote remove a", False), ("git remote set-head a -a", False)):
+            for cur in ("main", "feat", "zlocal"):
+                with self.subTest(text=text, cur=cur):
+                    self.assertEqual(bp.base_update_refusals(text, self.pp(branch=cur)), [L_UPDATE_WHY] if want else [])
+        self.assertEqual(bp.base_update_refusals("git remote add -f --mirror=fetch n u", self.pp(cfg_error="bad")),
+                         ["FAIL hook.bash.config: bad; no remote runs until the config loads; fix the config file, or %s" % BANG])
+        self.assertEqual(bp.base_update_refusals("git remote add -f --mirror=push n u", self.pp(cfg_error="bad")), [])
+        for text in ("git remote add -f --mirror=fetch n u && ls", "echo git remote add -f --mirror=fetch n u"):
+            with self.subTest(text=text):
+                got = bp.base_update_refusals(text, self.pp())
+                self.assertEqual(len(got), 1, text)
+                self.assertTrue(got[0].startswith("FAIL hook.bash.compound: "), text)
+        self.assertEqual(bp.base_update_refusals("git ra n u", self.pp(aliases={"ra": "remote add -f --mirror=fetch"})), [L_UPDATE_WHY])
+        self.assertEqual(bp.base_update_refusals("git ra n u", self.pp(aliases={"ra": "remote add -f"})), [])
+
+    def test_fa_fetch_all_members(self):   # row FA by name: the values of fetch.all, the forms with no remote named, a named remote
+        self.heads("up2")
+        no_remote = ("git fetch", "git pull", "git pull --ff-only", "git pull --rebase", "git fetch --depth 1", "git fetch --no-all",
+                     "git pull --no-rebase --ff-only")
+        named = ("git fetch origin", "git pull origin other", "git fetch --prune origin", "git remote prune origin")
+        for value, want in (("true", True), ("TRUE", True), ("yes", True), ("on", True), ("1", True), ("garbage", True), ("", True),
+                            ("false", False), ("FALSE", False), ("no", False), ("off", False), ("0", False), (None, False)):
+            git(self.root, "config", "--unset-all", "fetch.all", check=False)
+            if value is not None:
+                git(self.root, "config", "fetch.all", value)
+            for cur in ("main", "feat", "zlocal"):
+                for text in no_remote:
+                    with self.subTest(value=value, cur=cur, text=text):
+                        self.assertEqual(bp.base_update_refusals(text, self.pp(branch=cur)), [L_UPDATE_WHY] if want else [])
+                for text in named:   # a named remote ignores fetch.all
+                    with self.subTest(value=value, cur=cur, text=text):
+                        self.assertEqual(bp.base_update_refusals(text, self.pp(branch=cur)), [])
+        git(self.root, "config", "--unset-all", "fetch.all", check=False)   # exit 5: the last value of the loop above is unset
+        with open(os.path.join(self.root, ".git", "config"), "a", encoding="utf-8") as fh:
+            fh.write("[fetch]\n\tall\n")   # a valueless key is true
+        self.assertEqual(bp.base_update_refusals("git fetch", self.pp()), [L_UPDATE_WHY])
+        git(self.root, "config", "--unset-all", "fetch.all", check=False)
+        git(self.root, "config", "fetch.all", "true")   # remote.<r>.skipFetchAll only narrows: not read, the superset refuses
+        git(self.root, "config", "remote.up2.skipFetchAll", "true")
+        self.assertEqual(bp.base_update_refusals("git fetch", self.pp()), [L_UPDATE_WHY])
+        git(self.root, "config", "--unset-all", "remote.up2.fetch")   # the plan's ff-only forms keep passing under the default refspecs
+        git(self.root, "config", "--add", "remote.up2.fetch", "+refs/heads/*:refs/remotes/up2/*")
+        for cur in ("main", "feat"):
+            for text in ("git pull --ff-only", "git fetch", "git pull --ff-only origin main"):
+                with self.subTest(cur=cur, text=text):
+                    self.assertEqual(bp.base_update_refusals(text, self.pp(branch=cur)), [])
+        git(self.root, "config", "rebase.updateRefs", "true")   # F1 (plan :3779) and fetch.all together
+        self.assertEqual(bp.base_update_refusals("git pull --ff-only", self.pp(branch="main")), [])
+        self.heads("origin")   # every fetched remote counts: origin alone maps now
+        self.assertEqual(bp.base_update_refusals("git pull --ff-only", self.pp(branch="main")), [L_UPDATE_WHY])
+        git(self.root, "config", "fetch.all", "false")
+        self.assertEqual(bp.base_update_refusals("git pull --ff-only", self.pp(branch="main")), [L_UPDATE_WHY])   # origin is the default
+        git(self.root, "config", "--unset-all", "remote.origin.fetch")
+        git(self.root, "config", "--add", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*")
+        git(self.root, "config", "fetch.all", "true")
+        self.assertEqual(bp.base_update_refusals("git pull --ff-only", self.pp(branch="main")), [])
+
+    def test_fa_remotes_unreadable_refuses(self):   # a failed read of the remote list (fetch.all true or not) refuses
+        for value in ("true", "false"):
+            git(self.root, "config", "fetch.all", value)
+            with mock.patch.object(gitinfo, "remotes", side_effect=GateError("unreadable")):
+                for text in ("git fetch", "git pull --ff-only", "git remote prune origin"):
+                    self.assertEqual(bp.base_update_refusals(text, self.pp()), [L_UPDATE_WHY], (value, text))
+
+    def test_n1_exact_types(self):   # ET: the parameters of the list, text and p, stay exact for the new forms; a subclass is refused
+        for text in ("git remote prune origin", "git remote add -f --mirror=fetch n u", "git fetch"):
+            for bad in (_StrSub(text), text.encode("utf-8")):
+                with self.assertRaises(TypeError):
+                    bp.base_update_refusals(bad, self.pp())
+            with self.assertRaises(TypeError):
+                bp.base_update_refusals(text, types.SimpleNamespace(**{f.name: getattr(self.pp(), f.name) for f in bp.dataclasses.fields(self.pp())}))
 
 
 class Fix1ReadOnceTest(Lists3b3Case):
