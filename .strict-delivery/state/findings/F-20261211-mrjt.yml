@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261211-mrjt
-status: in-progress
+status: fixed-unpinned
 source: "residual R3.1 delta review 2 part A (residual/R3.1-review-2a.md) B: the FAIL line's <n> required reads not printed counts reads an every or non-taking kind entry already prints (session_start.py:148-152, :207; context.py:335-345 drops a repeated path)"
 severity: LOW
 class: "n of the not-printed FAIL line vs reads printed under other entries: every entries equal to a handoff read; non-taking kind entries equal to a handoff read; search: git grep -n seen -- gates/lib/context.py"
@@ -23,6 +23,9 @@ history:
     by: implementer-R3.1-r2
   - status: in-progress
     sha: 0ab33a5d50d534c97173a250cab98be78d854e44
+    by: implementer-R3.1-r2
+  - status: fixed-unpinned
+    sha: 0e3ca91d280d01876d1cdaff0597c95ca2488a7f
     by: implementer-R3.1-r2
 review_round: 2
 caused_by_change: true
