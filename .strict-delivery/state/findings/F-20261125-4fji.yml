@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261125-4fji
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/4d1-review-3.md R3-2
 severity: LOW
 class: "path boundary untested: members: init.py:437 ctx.startswith(f + '/') for each planned file (CLAUDE.md, .gitignore, .claude/settings.json, the CI workflow)"
@@ -13,11 +13,16 @@ owner:
   task: 4d.1
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - cdbb3807417472fa26f70af23faf4ee6e5e755c5
 history:
   - status: open
     sha: 1d5bf08739996bef92f2c1e1bb6de09c669b554d
     by: stream-config
+  - status: closed
+    sha: cdbb3807417472fa26f70af23faf4ee6e5e755c5
+    by: "stream-config-29 (Task 4d.4 part D, af2i): tests/test_init_reviews.py:1022-1040 test_ctx_sibling_of_claude_md_passes, _gitignore_, _settings_, _ci_workflow_, _config_, _pre_commit_hook_, _pre_push_hook_passes"
+resolved_by: 2026-10-31-strict-delivery-framework
 review_round: 3
 caused_by_change: true
 dimension: H5 boundary of a nested path

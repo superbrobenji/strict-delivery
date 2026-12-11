@@ -10,7 +10,7 @@ repro: null
 owner:
   kind: plan
   plan: 2026-10-31-strict-delivery-framework
-  task: 4d.3
+  task: 4d.4
 pin: null
 ruling: null
 evidence: []

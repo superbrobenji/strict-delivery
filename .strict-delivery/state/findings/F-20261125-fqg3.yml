@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261125-fqg3
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/4d1-review-4.md R4-2
 severity: LOW
 class: "round-4 conditions without a mutant id: members: [*dirs, state] composition, file_name key fold, hook_name key fold, stale table header comment"
@@ -13,11 +13,16 @@ owner:
   task: 4d.1
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - e369e6ef1e5ff08fc812ef1339a3b8323452ef39
 history:
   - status: open
     sha: 4b6cc8f657efdf8d311c6c291146209e24c20ad8
     by: stream-config
+  - status: closed
+    sha: e369e6ef1e5ff08fc812ef1339a3b8323452ef39
+    by: "stream-config-29 (Task 4d.4 part D, af2i): killers of t8-r1 to t8-r3 (ch/4d1-fix-5.md :89-91) tests/test_init_reviews.py:1113 test_configured_state_parent_folds_to_ctx, :784 test_ctx_below_claude_md, :1100 test_ctx_folds_below_claude_md, :1128 test_ctx_folds_below_hook_in_upper_case_git_dir"
+resolved_by: 2026-10-31-strict-delivery-framework
 review_round: 4
 caused_by_change: true
 dimension: input-domain mutant ids

@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261125-h7nn
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/4d3-review-2.md R2-2
 severity: LOW
 class: "an unsafe hooks directory refused without a named error: members: .git/hooks a symlink, .git a symlink, core.hooksPath through a symlinked parent (nested), core.hooksPath absolute through a link"
@@ -13,11 +13,16 @@ owner:
   task: 4d.3
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - f94fe9cdb5768ca2abe69d30054aa086dcc5f8c2
 history:
   - status: open
     sha: e07593e9c647994bc403a2eeff823f83f1be354c
     by: stream-config
+  - status: closed
+    sha: f94fe9cdb5768ca2abe69d30054aa086dcc5f8c2
+    by: "stream-config-29 (Task 4d.4 part D, af2i): tests/test_doctor.py:688 test_h4_hooks_path_through_a_symlinked_parent_not_installed, :714 test_h4_default_hooks_directory_symlinked_is_foreign, :722 test_h4_git_directory_symlinked_is_foreign, :729 test_h4_hooks_path_absolute_through_a_link_is_foreign, :742 test_h4_base_of_the_hooks_walk_unopenable_is_foreign"
+resolved_by: 2026-10-31-strict-delivery-framework
 review_round: 2
 caused_by_change: true
 dimension: H4 parent component a symlink or swapped after the check

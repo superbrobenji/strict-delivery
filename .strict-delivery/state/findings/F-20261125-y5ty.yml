@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261125-y5ty
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/4d3-review-4.md R4-1
 severity: LOW
 class: "hooks directory below or equal to a non-directory inside the root with an empty default .git/hooks: members: hooksPath below a regular file, hooksPath a regular file (doctor.py:502 component check)"
@@ -13,11 +13,16 @@ owner:
   task: 4d.3
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 2bbf1592b3b31325c7f911b5992d3f767fbca683
 history:
   - status: open
     sha: 1721cc80dea8c7624dbc20da386c28e3dae2c8ce
     by: stream-config
+  - status: closed
+    sha: 2bbf1592b3b31325c7f911b5992d3f767fbca683
+    by: "stream-config-29 (Task 4d.4 part D, af2i): tests/test_doctor.py:914 test_r4_1_hooks_path_below_a_regular_file_default_empty, :919 test_r4_1_hooks_path_a_regular_file_default_empty"
+resolved_by: 2026-10-31-strict-delivery-framework
 review_round: 4
 caused_by_change: false
 dimension: input-domain rows without a test or mutant
