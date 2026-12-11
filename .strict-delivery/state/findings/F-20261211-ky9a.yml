@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261211-ky9a
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk17-3b2f-rv3b.md U1
+severity: LOW
+class: "S1: literal absolute paths with a dot or dot-dot component before dev or proc after a stdin shell: /./dev/stdin, /./dev/fd/0, /./proc/self/fd/0, /tmp/../dev/stdin, /x/../proc/self/fd/0, x/../../dev/stdin"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2-F
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: fd2e7269a1d4123f626d539e763c662489a33e01
+    by: implementer-hk18nb
+review_round: 3
+caused_by_change: false
+dimension: run-time stdin spellings

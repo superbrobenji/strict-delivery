@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261211-6kbt
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk17-3b3-rv3a.md F-D
+severity: LOW
+class: "guard conditions of the round's new code with a false equivalence reason or no id: _fetch_sources :1403 (two members: the break after the first resolved word, the if resolved and sub != remote break), _ff_only_pull :1366 (args[1][:1] == -), _on_base :1125 (the ASCII fold, current branch Main, MAIN, mAIN)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: fd2e7269a1d4123f626d539e763c662489a33e01
+    by: implementer-hk18nb
+review_round: 3
+caused_by_change: true
+dimension: guard conditions with a false equivalence reason or no id
