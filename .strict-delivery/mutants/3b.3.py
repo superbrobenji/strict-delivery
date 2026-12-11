@@ -165,11 +165,12 @@ M = {
     # --- part 1b: the ref list. Text and the words it reads (REF_WORDS, LIST_SUBS), the character classes of a group name
     'N161': ('gates/lib/bashpolicy.py', 'REF_LINE = "FAIL hook.bash.ref: this agent works only on %s; " + _WAY', 'REF_LINE = "FAIL hook.bash.ref: this agent works on %s; " + _WAY'),
     'N162': ('gates/lib/bashpolicy.py', 'and none is recorded; " + _WAY', 'and none recorded; " + _WAY'),
-    'N163': ('gates/lib/bashpolicy.py', '("branch", "checkout", "switch", "fetch", "symbolic-ref")   # the words of the bound', '("checkout", "switch", "fetch", "symbolic-ref")   # the words of the bound'),
+    # N163, N165, N166 re-pointed by narrowing round B (F-20261210-zfmb: the second "symbolic-ref" literal is gone from REF_WORDS)
+    'N163': ('gates/lib/bashpolicy.py', '("branch", "checkout", "switch", "fetch")   # the words of the bound', '("checkout", "switch", "fetch")   # the words of the bound'),
     # dropped N164: cut 1 (`checkout` shares its chain branch with `switch`, N165)
-    'N165': ('gates/lib/bashpolicy.py', '("branch", "checkout", "switch", "fetch", "symbolic-ref")   # the words of the bound', '("branch", "checkout", "fetch", "symbolic-ref")   # the words of the bound'),
-    'N166': ('gates/lib/bashpolicy.py', '("branch", "checkout", "switch", "fetch", "symbolic-ref")   # the words of the bound', '("branch", "checkout", "switch", "symbolic-ref")   # the words of the bound'),
-    'N167': ('gates/lib/bashpolicy.py', '("branch", "checkout", "switch", "fetch", "symbolic-ref")   # the words of the bound', '("branch", "checkout", "switch", "fetch")   # the words of the bound'),
+    'N165': ('gates/lib/bashpolicy.py', '("branch", "checkout", "switch", "fetch")   # the words of the bound', '("branch", "checkout", "fetch")   # the words of the bound'),
+    'N166': ('gates/lib/bashpolicy.py', '("branch", "checkout", "switch", "fetch")   # the words of the bound', '("branch", "checkout", "switch")   # the words of the bound'),
+    # dropped N167 (F-20261210-zfmb): equivalent, `symbolic-ref` is a member of GIT_WRITES (bashpolicy.py:28), so REF_WORDS held it twice; the duplicate literal is removed
     'N168': ('gates/lib/bashpolicy.py', 'LIST_SUBS = frozenset(PUSH_WORDS + BASE_WORDS + UPDATE_WORDS + REF_WORDS + ("remote",))', 'LIST_SUBS = frozenset(PUSH_WORDS + BASE_WORDS + UPDATE_WORDS + ("remote",))'),
     'N170': ('gates/lib/bashpolicy.py', '_G_REST = _G_FIRST | frozenset("-")', '_G_REST = _G_FIRST | frozenset("")'),
     'N172': ('gates/lib/bashpolicy.py', '_BRANCH_LONG = frozenset(("--list", "--all",', '_BRANCH_LONG = frozenset(("--all",'),
@@ -306,11 +307,11 @@ M = {
     # UPDATE_WORDS); N111 (equivalent: a GitCall with a not-git line has `sub is None`, probe in the transcript); N139 (equivalent:
     # `call` is None for a text that is not plain, so `not scan.plain or call is None` equals `call is None`, probe in the transcript)
     # --- fix round 2 (F-20261210-yk69, -c9e9, -imfa, -s3k4, -qdry): ids F2-n. Re-pointed to the new text: B3-N2, N12, N13, N33, N77,
-    # N119, N129, F1-20, F1-26. Equivalent, not written: `args[1][:1] == "-"` of `_ff_only_pull` (a remote value equal to a word that
-    # starts with `-` is no real remote), the `break` after the first resolved word of `_fetch_sources` (a later word is read as a
-    # group and is none), `spec[1:]` of the `+` strip in `_fetch_config_hit` (the destination after the colon is the same),
-    # `_on_base` -> `p.branch == p.base` (N12 and N119 are its two uses), the `GateError` -> False of `_ff_only_pull` (the fetch
-    # read of the same call fails with it).
+    # N119, N129, F1-20, F1-26. Equivalent, not written: `spec[1:]` of the `+` strip in `_fetch_config_hit` (the destination after
+    # the colon is the same), the `GateError` -> False of `_ff_only_pull` (the fetch read of the same call fails with it). The
+    # four conditions this comment called equivalent until narrowing round B (delta review 3A F-D) are not, and have ids NB-1 ..
+    # NB-5 below: `_ff_only_pull`'s `args[1][:1] == "-"`, the `break` of `_fetch_sources` (and its `sub != "remote"` guard), and the
+    # fold of `_on_base`.
     'F2-1': ('gates/lib/bashpolicy.py', '    return _strip_ref(_fold(name)) == _fold(base)\n', '    return _strip_ref(name) == base\n'),
     # dropped F2-4: :84.1 and line 100 (call at gates/lib/bashpolicy.py:1330, not a condition or guard)
     'F2-5': ('gates/lib/bashpolicy.py', 'or _fold(ref) == "heads/" + _fold(base))', 'or ref == "heads/" + base)'),
@@ -358,6 +359,16 @@ M = {
     'NA-10': ('gates/lib/bashpolicy.py', '(words[:1] == ["prune"] and not _prune_dry_run(args))) and', '(True and not _prune_dry_run(args))) and'),
     'NA-11': ('gates/lib/bashpolicy.py', '(words[:1] == ["prune"] and not _prune_dry_run(args))) and', '(words[:1] == ["prune"] and True)) and'),
     'NA-12': ('gates/lib/bashpolicy.py', '        if _may_be_true(p, "fetch.all"):\n', '        if False:\n'),
+    # --- narrowing round B (delta review 3A F-D, F-20261211-6kbt): ids NB-n, the guard conditions of fix round 2 that had a false
+    # "equivalent, not written" reason or no id. Boundary variants (stream-common line 84.2): the `break` of `_fetch_sources` removed
+    # (NB-1), broadened to `remote update` (NB-2), broadened to an unresolved word (NB-3); `args[1][:1] == "-"` of `_ff_only_pull`
+    # (NB-4); the ASCII fold of `_on_base` (NB-5, its tests are `NarrowBGuardsTest.test_d3_on_base_folds_ascii_case_only` and the
+    # CURRENT_FORMS cases).
+    'NB-1': ('gates/lib/bashpolicy.py', '        if resolved and sub != "remote":\n            break\n', '        if False:\n            break\n'),
+    'NB-2': ('gates/lib/bashpolicy.py', '        if resolved and sub != "remote":\n            break\n', '        if resolved:\n            break\n'),
+    'NB-3': ('gates/lib/bashpolicy.py', '        if resolved and sub != "remote":\n            break\n', '        if sub != "remote":\n            break\n'),
+    'NB-4': ('gates/lib/bashpolicy.py', ' or args[1][:1] == "-" or args[2] != p.base:', ' or args[2] != p.base:'),
+    'NB-5': ('gates/lib/bashpolicy.py', '    return p.branch is not None and _fold(p.branch) == _fold(p.base)\n', '    return p.branch is not None and p.branch == p.base\n'),
 }
 
 KILL = {
@@ -413,7 +424,7 @@ KILL = {
     # itself is never reached for a `git tag` unless the sub is in LIST_SUBS)
     'N161': ('tests.test_bashpolicy',), 'N162': ('tests.test_bashpolicy',), 'N163': ('tests.test_bashpolicy',),
     'N165': ('tests.test_bashpolicy',), 'N166': ('tests.test_bashpolicy',),
-    'N167': ('tests.test_bashpolicy',), 'N168': ('tests.test_hook_bash_rules',), 'N170': ('tests.test_bashpolicy',),
+    'N168': ('tests.test_hook_bash_rules',), 'N170': ('tests.test_bashpolicy',),
     'N172': ('tests.test_bashpolicy',), 'N175': ('tests.test_bashpolicy',), 'N177': ('tests.test_bashpolicy',),
     'N178': ('tests.test_bashpolicy',), 
     'N182': ('tests.test_bashpolicy',), 
@@ -490,6 +501,8 @@ KILL = {
     'NA-4': ('tests.test_bashpolicy',), 'NA-5': ('tests.test_bashpolicy',), 'NA-6': ('tests.test_bashpolicy',),
     'NA-7': ('tests.test_bashpolicy',), 'NA-8': ('tests.test_bashpolicy',), 'NA-9': ('tests.test_bashpolicy',),
     'NA-10': ('tests.test_bashpolicy',), 'NA-11': ('tests.test_bashpolicy',), 'NA-12': ('tests.test_bashpolicy',),
+    'NB-1': ('tests.test_bashpolicy',), 'NB-2': ('tests.test_bashpolicy',), 'NB-3': ('tests.test_bashpolicy',),
+    'NB-4': ('tests.test_bashpolicy',), 'NB-5': ('tests.test_bashpolicy',),
 }
 
 # The ids that sit on a guard condition (a refusal, permission, path or safety check; stream-common line 92). The others
@@ -501,7 +514,7 @@ GUARD = (
     'N112', 'N114', 'N115', 'N23a', 'N23b', 'N23c', 'N23d', 'N23e', 'N23f', 'N23g', 'N23h', 'N24', 'N25', 'N26',
     'N28', 'N117', 'N118', 'N119', 'N120', 'N29', 'N122', 'N30', 'N31', 'N124', 'N125', 'N126', 'N32', 'N127',
     'N128', 'N33', 'N129', 'N130', 'N136', 'N72b', 'N72c', 'N72d', 'N72e', 'N140', 'N16', 'N17', 'N18',
-    'N142', 'N163', 'N165', 'N166', 'N167', 'N168', 'N170', 'N172', 'N175', 'N177', 'N178', 'N182', 'N185', 'N187',
+    'N142', 'N163', 'N165', 'N166', 'N168', 'N170', 'N172', 'N175', 'N177', 'N178', 'N182', 'N185', 'N187',
     'N190', 'N191', 'N192', 'N193', 'N195', 'N196', 'N197', 'N200', 'N201', 'N203', 'N204', 'N205', 'N206', 'N207', 'N209',
     'N211', 'N214', 'N216', 'N217', 'N218', 'N219', 'N220', 'N221', 'N222', 'N223', 'N225', 'N227', 'N228', 'N231', 'N232',
     'N233', 'N235', 'N239', 'N240', 'N241', 'N242', 'N243', 'N244', 'N245', 'N246', 'N248', 'N249', 'N252', 'N253',
@@ -510,5 +523,6 @@ GUARD = (
     'F2-1', 'F2-5', 'F2-6', 'F2-8', 'F2-9', 'F2-10', 'F2-11', 'F2-12', 'F2-13', 'F2-14', 'F2-15', 'F2-17',
     'F2-18', 'F2-19', 'F2-21', 'F2-22', 'F2-23', 'F2-25', 'F2-26', 'F2-27', 'F2-28', 'F2-29', 'F2-30', 'F2-31', 'F2-32', 'F2-33',
     'NA-1', 'NA-2', 'NA-3', 'NA-4', 'NA-5', 'NA-6', 'NA-7', 'NA-8', 'NA-9', 'NA-10', 'NA-11', 'NA-12',
+    'NB-1', 'NB-2', 'NB-3', 'NB-4', 'NB-5',
     'F2-G3','F1-32', 'N169', 'N171', 'N173', 'N174', 'N262',
 )

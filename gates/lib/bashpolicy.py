@@ -1026,7 +1026,7 @@ def commit_refusals(text: str, p: Policy, run_gates: Callable, stop: bool = Fals
 BASE_WORDS = ("commit", "merge", "pull", "rebase", "cherry-pick", "revert", "am", "reset")
 UPDATE_WORDS = ("branch", "checkout", "switch", "update-ref", "fetch", "pull", "worktree", "rebase", "symbolic-ref",
                 "filter-branch", "fast-import")
-REF_WORDS = GIT_WRITES + ("branch", "checkout", "switch", "fetch", "symbolic-ref")   # the words of the bound agent's ref list
+REF_WORDS = GIT_WRITES + ("branch", "checkout", "switch", "fetch")   # the words of the bound agent's ref list
 # F-20261210-c9e9: `git remote update` fetches, so `remote` is a list word when the text also names `update` (``_update_words``)
 LIST_SUBS = frozenset(PUSH_WORDS + BASE_WORDS + UPDATE_WORDS + REF_WORDS + ("remote",))
 _COMPOUND_WRITE = "FAIL hook.bash.compound: a git write runs as its own command (%s); " + _WAY   # the one shared line
