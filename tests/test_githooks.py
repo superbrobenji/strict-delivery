@@ -2491,6 +2491,43 @@ class UnstagedPathsTest(Repos):
         subprocess.run(["git", "-C", d, "merge", "other"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
         self.assertEqual(gitinfo.unstaged_paths(d), ["a.txt"])
 
+    # row CR (3B F1, F-20261211-jkn8; stated limit, owner Q-HK17-1 (A), 2026-12-10): a work-tree file that differs from the index
+    # only in line endings the index normalises is listed (`git diff --name-only`, the call b4c6515 used, listed none), so the
+    # commit is refused until `git add` stages it again. Each cell: committed `a.txt` holds LF, the work tree holds CRLF.
+    def cr_repo(self, config=(), attributes=None):
+        d = self.fresh()
+        for key, value in config:
+            git(d, "config", key, value)
+        if attributes is not None:
+            os.makedirs(os.path.join(d, ".git", "info"), exist_ok=True)
+            write_file(os.path.join(d, ".git", "info"), "attributes", attributes)
+        write_file(d, "a.txt", b"one\r\n")
+        return d
+
+    def cr_check(self, d):
+        self.assertEqual(gitinfo.unstaged_paths(d), ["a.txt"])
+        out = []
+        ok = githooks._pre_commit_core(d, lambda res: out.append(res.render(False)), False)
+        self.assertFalse(ok)   # the commit is refused before any gate runs
+        self.assertEqual("".join(out), unstaged_line("a.txt"))
+        git(d, "add", "a.txt")
+        self.assertEqual(gitinfo.unstaged_paths(d), [])   # `git add` clears it
+
+    def test_CR_autocrlf_true(self):
+        self.cr_check(self.cr_repo(config=[("core.autocrlf", "true")]))
+
+    def test_CR_autocrlf_input(self):
+        self.cr_check(self.cr_repo(config=[("core.autocrlf", "input")]))
+
+    def test_CR_attribute_text_eol_crlf(self):
+        self.cr_check(self.cr_repo(attributes="* text eol=crlf\n"))
+
+    def test_CR_attribute_text_eol_lf(self):
+        self.cr_check(self.cr_repo(attributes="* text eol=lf\n"))
+
+    def test_CR_attribute_text(self):
+        self.cr_check(self.cr_repo(attributes="* text\n"))
+
 
 def listing(d):
     """``git ls-files -v`` as ``(tag, path)`` pairs: the tags are pinned by hand in the tests below."""
