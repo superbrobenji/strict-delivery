@@ -284,6 +284,114 @@ class PlanSteps(Env):
         self.assertEqual((p.returncode, p.stdout, p.stderr), (0, "", ""))
 
 
+# ---------------------------------------------------------------------------------------------- review 1, part A (Agent side)
+
+class AgentReview1(Env):
+    """Fix round 1, part A, of R3.2: F-20261210-yi45 (rows A3a), -ds5v (A4a), -itej (A5a). The expected lines are typed by hand."""
+
+    # -- yi45 / row A3a: the two refusals that return before the context gate print their one line only
+    def test_config_refusal_prints_one_line_only(self):   # pre_agent.py :239, hook.agent.config, each profile
+        for profile in PROFILES:
+            with self.subTest(profile=profile):
+                root = self.new_repo(self.uid("cfgerr"), profile)     # reads a.md and b.md are NOT recorded: the gate would have lines
+                cfg_path = os.path.join(root, ".strict-delivery", "config.yml")
+                with open(cfg_path, "a", encoding="utf-8") as fh:
+                    fh.write("not_a_config_key: 1\n")
+                p = self.agent_hook(root, self.uid("s"))
+                self.assertEqual(p.stdout, "")
+                self.assertEqual(p.returncode, 2)
+                self.assertEqual(p.stderr, "FAIL hook.agent.config: .strict-delivery/config.yml: unknown key 'not_a_config_key'; "
+                                           "fix .strict-delivery/config.yml" + WAY + "\n")   # no warning line, no context line, no gate line
+
+    def test_prompt_refusal_prints_one_line_only(self):   # pre_agent.py :249, hook.agent.prompt, each profile and prompt shape
+        shapes = (("absent", {"subagent_type": "general-purpose", "description": "d"}),
+                  ("an int", tin(5)),
+                  ("a lone surrogate", tin("\ud800")))
+        for profile in PROFILES:
+            root = self.repo(profile)     # the required reads are NOT recorded: the gate would have lines
+            for label, tool_input in shapes:
+                with self.subTest(profile=profile, prompt=label):
+                    p = self.agent_hook(root, self.uid("s"), fields={"tool_input": tool_input})
+                    self.assertEqual(p.stdout, "")
+                    self.assertEqual(p.returncode, 2)
+                    self.assertEqual(p.stderr, "FAIL hook.agent.prompt: the Agent call has no usable prompt "
+                                               "(a str that encodes as UTF-8)" + WAY + "\n")
+
+    # -- ds5v / row A4a: the lock-exit path keeps the warning lines of the context and nothing else of it
+    def test_lock_exit_failure_drops_in_force_lines(self):   # pre_agent.py :264 variant `if True`
+        root = self.repo("standard")
+        self.read(root, "s1", "docs/a.md")
+
+        def gate(args):
+            r = Result("dispatch")
+            r.passed("dispatch.in-force.DEC-20261101-k3f9")
+            r.passed("dispatch.in-force.DEC-20261101-aaaa")
+            return r
+        with mock.patch("gates.hooks.pre_agent.gate_dispatch.check", gate), \
+                mock.patch("gates.lib.session._write", side_effect=session.SessionUnavailable("disk full")):
+            out = pre_agent.handle(self.ctx_of("agent", root, sid="s1"))
+        self.assertEqual(out_view(out), ("deny", ["FAIL hook.agent.session: disk full" + WAY,
+                                                  WARN + self.fail_read(root, "docs/b.md")]))   # no PASS dispatch.in-force line
+
+    # -- itej / row A5a: pre_agent.context_gate(cfg, root, session_id, role), exact types
+    def args_of(self):
+        root = self.repo("strict")
+        self.read(root, "s1", "docs/a.md", "docs/b.md")
+        return config.load(root), root, "s1", "implementer"
+
+    def test_context_gate_cfg_exact(self):
+        cfg, root, sid, role = self.args_of()
+
+        class D(dict):
+            pass
+        self.assertEqual(pre_agent.context_gate(cfg, root, sid, role), (True, []))
+        with self.assertRaises(ValueError) as cm:      # None passes the type check; the profile cannot be read (D-Q1 (b))
+            pre_agent.context_gate(None, root, sid, role)
+        self.assertEqual(str(cm.exception), PROFILE_TEXT)
+        for label, bad, name in (("subclass", D(cfg), "D"), ("list", [], "list")):
+            with self.subTest(bad=label):
+                with self.assertRaises(TypeError) as cm:
+                    pre_agent.context_gate(bad, root, sid, role)
+                self.assertEqual(str(cm.exception), "context_gate: cfg must be dict or None, not " + name)
+
+    def test_context_gate_root_exact(self):
+        cfg, root, sid, role = self.args_of()
+
+        class S(str):
+            pass
+        self.assertEqual(pre_agent.context_gate(cfg, root, sid, role), (True, []))
+        for label, bad, name in (("subclass", S(root), "S"), ("bytes", root.encode("utf-8"), "bytes")):
+            with self.subTest(bad=label):
+                with self.assertRaises(TypeError) as cm:
+                    pre_agent.context_gate(cfg, bad, sid, role)
+                self.assertEqual(str(cm.exception), "context_gate: root must be str, not " + name)
+
+    def test_context_gate_session_id_exact(self):
+        cfg, root, sid, role = self.args_of()
+
+        class S(str):
+            pass
+        self.assertEqual(pre_agent.context_gate(cfg, root, sid, role), (True, []))
+        for label, bad, name in (("subclass", S(sid), "S"), ("int", 1, "int")):
+            with self.subTest(bad=label):
+                with self.assertRaises(TypeError) as cm:
+                    pre_agent.context_gate(cfg, root, bad, role)
+                self.assertEqual(str(cm.exception), "context_gate: session_id must be str, not " + name)
+
+    def test_context_gate_role_exact(self):
+        cfg, root, sid, role = self.args_of()
+
+        class S(str):
+            pass
+        self.assertEqual(pre_agent.context_gate(cfg, root, sid, role), (True, []))
+        self.assertEqual(pre_agent.context_gate(cfg, root, sid, None), (True, []))
+        for label, bad, name in (("subclass", S(role), "S"), ("int", 5, "int")):
+            with self.subTest(bad=label):
+                with self.assertRaises(TypeError) as cm:
+                    pre_agent.context_gate(cfg, root, sid, bad)
+                self.assertEqual(str(cm.exception), "context_gate: role must be str, not " + name)
+
+
 # ---------------------------------------------------------------------------------------------- G1
 
 class MatrixG1(Env):

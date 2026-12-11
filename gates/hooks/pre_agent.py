@@ -3,8 +3,12 @@ dispatcher, the live counts and ``program_live`` the hook measured, binds the ch
 the dispatch in the session store so a later dispatch from that child finds its depth and worktree.
 
 The hook holds the session lock for the whole call. It refuses with exit 2 (the entry renders ``Outcome.deny``); a pass
-prints only the ``PASS dispatch.in-force.*`` lines as context. Every hook-originated FAIL line ends with its way out
-(Ruling R2, spec section 4); the gate's own lines pass through verbatim. Standard library only."""
+prints the ``PASS dispatch.in-force.*`` lines and, under light and standard, the ``warning: FAIL context...`` lines of
+``gate_context`` as context (Task R3.2: spec section 9, D-R32-W: the warnings print whatever else the hook decides, on
+every path that reaches the context gate). The two input refusals that return before it, ``hook.agent.config`` (no loaded
+config, so the gate cannot run) and ``hook.agent.prompt`` (no usable prompt, before any session read), print their one
+line only, as pre_bash's config refusal does (R32-B1). Every hook-originated FAIL line ends with its way out (Ruling R2,
+spec section 4); the gate's own lines pass through verbatim. Standard library only."""
 from __future__ import annotations
 
 import json
@@ -13,7 +17,7 @@ import tempfile
 from typing import Optional
 
 from gates import gate_context, gate_dispatch
-from gates.lib import context, dispatch, programs, session, transcript, worktrees
+from gates.lib import context, dispatch, programs, session, shellscan, transcript, worktrees
 from gates.lib.hookio import HookContext, Outcome
 from gates.lib.result import GateError, run_check, safe_text
 
@@ -31,7 +35,15 @@ def context_gate(cfg: Optional[dict], root: str, session_id: str, role: Optional
     only (``--role`` is given only for a role in ``dispatch.ROLES``; the main session and an unknown dispatcher have none,
     D-R32-R). ``fails`` are the gate's ``FAIL`` lines verbatim. A ``ValueError`` of ``context.enforced`` (the profile
     cannot be read) is the caller's to refuse: it fails closed (D-Q1 (b)). A gate that raises is a ``FAIL context.input``
-    line, as ``run_check`` makes it; an interrupt propagates."""
+    line, as ``run_check`` makes it; an interrupt propagates. Exact types (owner Q-RS4-1 (A), stream-common :63): ``cfg`` is
+    exactly a ``dict`` or ``None`` (``None`` is then the ``ValueError`` of ``context.enforced``), ``root`` and ``session_id``
+    exactly ``str``, ``role`` exactly ``str`` or ``None``; any other type, a subclass included, is a ``TypeError``."""
+    if cfg is not None and type(cfg) is not dict:
+        raise TypeError("context_gate: cfg must be dict or None, not %s" % type(cfg).__name__)
+    shellscan._check_str(root, "context_gate: root")
+    shellscan._check_str(session_id, "context_gate: session_id")
+    if role is not None:
+        shellscan._check_str(role, "context_gate: role")
     enforced = context.enforced(cfg)
     args = ["--root", root, "--session", session_id]
     if role in dispatch.ROLES:
