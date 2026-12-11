@@ -1,0 +1,547 @@
+"""Task 4d.4 part B, F-20261210-58db (owner answer Q-CFG21-1 (a), 2026-12-10): ``init``'s plan refuses, before anything is
+written, every existing object that ``doctor`` FAILs on at ``apply`` (plan exit 0, apply exit 1 before this task), with one
+conflict line per object naming the path and the doctor check; an object ``doctor`` does not FAIL on stays accepted.
+
+The class is generated: object x existing state x layout (``members``). The expected verdict of each member is written by hand
+from ``doctor``'s own text (``gates/tools/doctor.py`` ``_githooks``, ``_dir_safe``, ``_locate``, ``_registers``, the
+``indexes`` line; ``gates/tools/index.py`` ``_architecture``, ``_inside_root``, ``_same_dir``; ``gates/gate_schema.py`` and
+``gates/lib/schema.py`` ``entries_of``), never read back from ``init``:
+
+* objects: ``.git/hooks`` with ``git_hooks`` false and true; the path keys doctor reads as a file (``architecture``: doctor.indexes,
+  a UTF-8 regular file, every parent a real directory; ``index``: doctor.registers, ``schema.overview``, read through
+  ``yamlsub._read_regular_file`` which follows a link; ``context``: doctor.context, which init's ``managed`` plan already judges) or
+  walks as a directory (``reviews``: doctor.registers, ``schema.review-report``, every component a real directory; ``specs`` and
+  ``plans``: doctor.indexes, which resolve every link and must stay inside the repository); the state directories
+  (``decisions``, ``findings``, ``claims``, ``plan_state``, ``programs``, ``playbooks``: ``_dir_plan`` already judges them) and
+  ``receipts`` (never read by doctor) are controls. Excluded keys: ``state`` (a parent of the state directories, judged with
+  them), nothing else of ``config.DEFAULTS["paths"]`` (14 keys: 6 state directories + receipts + context + architecture + index +
+  specs + plans + reviews = 14).
+* states: absent, regular file, directory, FIFO, dangling link, link to a regular file inside or outside the root, link to a
+  directory inside or outside, non-UTF-8 bytes, a parent component that is a link inside or outside; layouts: the default and
+  one moved layout (every guarded key under ``design/...``). A member whose state cannot be built on an object (a
+  non-UTF-8 directory, a parent link of the root file ``.git`` of ``context``) is filtered out by ``STATES``.
+* the invariant (``test_invariant_and_nothing_written``): plan exit 0 implies apply exit 0 (the fixtures hold no other fault, so a
+  doctor FAIL is the object's), and a refused plan prints the same lines at apply and leaves the whole sandbox unchanged.
+
+The class text, per member: no FIFO is ever opened blocking (the reads of ``init`` and of this module use ``O_NONBLOCK``)."""
+import contextlib
+import errno
+import io
+import json
+import os
+import random
+import shutil
+import stat
+import tempfile
+from unittest import mock
+
+from gates.lib import plugin, yamlsub
+from gates.tools import githooks, init
+from tests import helpers
+from tests.helpers import git
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SEED = 20261211
+PREFIX = "FAIL init.conflict: "
+HOOKS_CHECK = "doctor.githooks.pre-commit and doctor.githooks.pre-push: foreign"
+ARCH_TEXT = "# Architecture\n\n## Overview\n"
+OVERVIEW = ("<!-- schema: overview/2 -->\n\n## Architecture\nnone\n\n## Specs and plans\nnone\n\n## Live programs\nnone\n\n"
+            "## Open findings\nnone\n\n## In-force decisions\nnone\n")
+CONTEXT_TEXT = "schema: context/1\n"
+COMMANDS = {"test": "python3 -m unittest", "test_one": "python3 -m unittest {id}", "lint": "ruff check .", "build": "make"}
+DEFAULT = {"architecture": "docs/strict-delivery/architecture.md", "index": "docs/strict-delivery/INDEX.md",
+           "reviews": "docs/strict-delivery/reviews", "specs": "docs/strict-delivery/specs",
+           "plans": "docs/strict-delivery/plans", "context": ".strict-delivery/context.yml"}
+MOVED = {"architecture": "design/arch/architecture.md", "index": "design/idx/INDEX.md", "reviews": "design/rev/reviews",
+         "specs": "design/spec/specs", "plans": "design/plan/plans", "context": "design/ctx/context.yml"}
+LAYOUTS = {"default": DEFAULT, "moved": MOVED}
+STATE_KEYS = {"decisions": ".strict-delivery/state/decisions", "findings": ".strict-delivery/state/findings",
+              "claims": ".strict-delivery/state/claims", "plan_state": ".strict-delivery/state/plans",
+              "programs": ".strict-delivery/state/programs", "playbooks": ".strict-delivery/playbooks"}
+CHECK = {"architecture": "doctor.indexes", "index": "doctor.registers", "reviews": "doctor.registers",
+         "specs": "doctor.indexes", "plans": "doctor.indexes"}
+LINKS = ("link-file-in", "link-file-out", "link-dir-in", "link-dir-out")
+PARENT = ("parent-link-in", "parent-link-out")
+# By hand: the states of each object (the filter of unbuildable members: a directory-typed key has no non-UTF-8 state).
+STATES = {
+    "architecture": ("absent", "file", "dir", "fifo", "dangling", *LINKS, "nonutf8", *PARENT),
+    "index": ("absent", "file", "dir", "fifo", "dangling", *LINKS, "nonutf8", *PARENT),
+    "reviews": ("absent", "file", "dir", "fifo", "dangling", *LINKS, *PARENT),
+    "specs": ("absent", "file", "dir", "fifo", "dangling", "dangling-out", *LINKS, *PARENT),
+    "plans": ("absent", "file", "dir", "fifo", "dangling", "dangling-out", *LINKS, *PARENT),
+    "context": ("absent", "file", "dir", "fifo", "dangling", "link-file-in", "link-file-out", "nonutf8"),
+}
+HOOKS_STATES = ("absent", "dir", "file", "fifo", "dangling", "link-file-in", "link-dir-in", "link-dir-out", "nonutf8",
+                "git-link")
+WT_STATES = ("absent", "dir", "file", "fifo", "dangling", "link-dir-in")  # the common git directory of a linked worktree
+HP_STATES = ("absent", "dir", "file", "fifo", "link-dir-in")  # core.hooksPath inside the root
+CONTROL_STATES = ("absent", "file", "dir", "fifo", "link-dir-in")
+SINGLES = ("pair-arch-index", "pair-specs-plans", "pair-hooks-named", "pair-named-parent", "pair-specs-eq-plans",
+           "pair-outside-both", "pair-nonascii", "pc1-4300", "pc1-4301", "pc1-a7c0", "healthy-default", "healthy-moved",
+           "healthy-specs-root")
+N_GUARDED = {"architecture": 12, "index": 12, "reviews": 11, "specs": 12, "plans": 12, "context": 8}
+
+
+def members():
+    """Every member ``(object, layout, state)`` of the product, in a fixed order."""
+    out = []
+    for obj, states in STATES.items():
+        for layout in LAYOUTS:
+            out.extend((obj, layout, st) for st in states)
+    for obj, states in (("hooks-off", HOOKS_STATES), ("hooks-on", HOOKS_STATES), ("wt-hooks", WT_STATES),
+                        ("hp-in", HP_STATES), ("hp-out", ("file", "fifo")), ("hp-on", ("file",)),
+                        ("hp-dd", ("file",))):
+        out.extend((obj, "default", st) for st in states)
+    for key in (*STATE_KEYS, "receipts"):
+        out.extend(("ctl-" + key, "default", st) for st in CONTROL_STATES)
+    out.extend((s, "moved" if s == "healthy-moved" else "default", "-") for s in SINGLES)
+    return out
+
+
+# By hand: guarded keys 24 + 24 + 22 + 24 + 24 + 16 = 134; hooks 10 + 10 + 6 + 5 + 2 + 1 + 1 = 35; controls 7 x 5 = 35;
+# singles 13 (``SINGLES``).
+MEMBER_COUNT = 134 + 35 + 35 + 13
+
+
+def snapshot(root):
+    out = []
+    for d, dirs, files in os.walk(root):
+        dirs.sort()
+        for n in sorted(dirs + files):
+            p = os.path.join(d, n)
+            st = os.lstat(p)
+            if stat.S_ISLNK(st.st_mode):
+                out.append((p, "link", os.readlink(p)))
+            elif stat.S_ISREG(st.st_mode):
+                with open(p, "rb") as fh:
+                    out.append((p, st.st_mode, fh.read()))
+            else:
+                out.append((p, st.st_mode, None))
+    return out
+
+
+# --- the hand oracle -------------------------------------------------------------------------------------------------------
+SYM = "%s is a symlink; directories must be real directories"
+NOTDIR = "%s is not a directory"
+
+
+def key_line(path, keys, reason, checks):
+    return "%s (%s): %s; doctor refuses this repository state (%s)" % (
+        path, ", ".join("paths." + k for k in keys), reason, ", ".join(checks))
+
+
+def parent_of(path):
+    return path.rsplit("/", 1)[0]
+
+
+def expected_key(key, layout, state):
+    """By hand: ``None`` (accepted: doctor does not FAIL) or the one conflict line (doctor FAILs), for ``key`` of ``layout``."""
+    path = LAYOUTS[layout][key]
+    check = CHECK.get(key)
+    if key == "architecture":
+        reason = {"dir": "is not a regular file", "fifo": "is not a regular file", "dangling": "is not a regular file",
+                  "link-file-in": "is not a regular file", "link-file-out": "is not a regular file",
+                  "link-dir-in": "is not a regular file", "link-dir-out": "is not a regular file",
+                  "nonutf8": "is not valid UTF-8", "parent-link-in": SYM % parent_of(path),
+                  "parent-link-out": SYM % parent_of(path)}.get(state)
+    elif key == "index":  # read through the link: a link to a valid regular file is accepted, as doctor does
+        reason = {"dir": "is not a regular file", "fifo": "is not a regular file", "link-dir-in": "is not a regular file",
+                  "link-dir-out": "is not a regular file", "dangling": "cannot be read (No such file or directory)",
+                  "nonutf8": "is not valid UTF-8"}.get(state)
+    elif key == "reviews":
+        reason = {"file": NOTDIR % path, "fifo": NOTDIR % path, "dangling": SYM % path, "link-file-in": SYM % path,
+                  "link-file-out": SYM % path, "link-dir-in": SYM % path, "link-dir-out": SYM % path,
+                  "parent-link-in": SYM % parent_of(path), "parent-link-out": SYM % parent_of(path)}.get(state)
+    else:  # specs, plans: doctor resolves every link and refuses a directory outside the repository
+        reason = "resolves outside the repository" if state in ("link-file-out", "link-dir-out", "dangling-out",
+                                                                "parent-link-out") else None
+    return None if reason is None else key_line(path, [key], reason, [check])
+
+
+def hooks_line(shown, fault):
+    return "%s (git hooks directory): %s; doctor refuses this repository state (%s)" % (shown, fault, HOOKS_CHECK)
+
+
+def expected_hooks(obj, state):
+    """By hand: the one new conflict line of a hooks member (git_hooks false, or the linked worktree and hooksPath members), or
+    ``None``; ``"old"`` when init's own hooks refusal (git_hooks true: ``exists and is not a directory``) already stands."""
+    if obj == "hooks-on" and state in ("file", "fifo", "dangling", "link-file-in", "link-dir-in", "link-dir-out", "nonutf8"):
+        return "<D>/r/.git/hooks: exists and is not a directory"  # init's own line (``_hooks_dir_blocked``), and no other
+    if obj == "hp-dd":  # a hooks path inside the root whose name starts with two dots is no path outside the root
+        return hooks_line("..githooks", NOTDIR % "..githooks")
+    if obj == "hp-on":  # core.hooksPath set with git_hooks true: init's own refusal is the one line, ours adds none
+        return "core.hooksPath is set (.githooks); unset it to install the hooks"
+    if obj == "wt-hooks":
+        shown, sub = "<D>/r/.git/hooks", "hooks"
+    elif obj == "hp-in":
+        shown, sub = ".githooks", ".githooks"
+    else:
+        shown, sub = ".git/hooks", ".git/hooks"
+    if state == "git-link":
+        return hooks_line(shown, SYM % ".git")
+    if state in ("file", "fifo", "nonutf8"):
+        return hooks_line(shown, NOTDIR % sub)
+    if state in ("dangling", "link-file-in", "link-dir-in", "link-dir-out"):
+        return hooks_line(shown, SYM % sub)
+    return None
+
+
+def expected(m):
+    """``None`` (accepted), ``"old"`` (an earlier refusal of init stands), or the one conflict line (by hand)."""
+    obj, layout, state = m
+    if obj in LAYOUTS[layout] and obj != "context":
+        if state in PARENT and layout == "default":
+            # the five default paths share the parent ``docs/strict-delivery``: a link there is every key's state at once
+            keys = ("architecture", "index", "reviews", "specs", "plans")
+            return [ln for ln in (expected_key(k, layout, state) for k in keys) if ln is not None]
+        line = expected_key(obj, layout, state)
+        return None if line is None else [line]
+    if obj == "context":
+        return None if state in ("absent", "file") else "old"
+    if obj in ("hooks-off", "hooks-on", "wt-hooks", "hp-in", "hp-on", "hp-dd"):
+        return expected_hooks(obj, state)
+    if obj == "hp-out":
+        return None  # doctor never reads a hooks directory outside the root and the common git directory (Note H-2)
+    if obj.startswith("ctl-") and obj != "ctl-receipts":
+        return None if state in ("absent", "dir") else "old"
+    if obj == "ctl-receipts" or obj.startswith("healthy"):
+        return None
+    if obj == "pair-arch-index":
+        return key_line("docs/strict-delivery/shared.md", ["architecture", "index"], "is not a regular file",
+                        ["doctor.indexes", "doctor.registers"])
+    if obj == "pair-named-parent":  # reviews below the state directory ``claims``, a link: ``_dir_plan``'s line names the parent
+        return ".strict-delivery/state/claims: is a symlink"
+    if obj == "pair-specs-eq-plans":  # equal spellings: ``_doctor_layout``'s line, and not the one of a link
+        return ("docs/strict-delivery/specs (specs) and docs/strict-delivery/specs (plans): the same path (exact spelling); "
+                "doctor refuses this layout (doctor.indexes)")
+    if obj == "pair-outside-both":  # two links to one outside directory: each key's own line, no third line for the pair
+        return [key_line(DEFAULT[k], [k], "resolves outside the repository", ["doctor.indexes"]) for k in ("specs", "plans")]
+    if obj == "pair-nonascii":
+        return "NON-ASCII"
+    if obj == "pair-hooks-named":  # the state directory ``decisions`` is the hooks directory: ``_dir_plan``'s line names it
+        return ".git/hooks: exists and is not a directory"
+    if obj == "pair-specs-plans":
+        return ("docs/strict-delivery/specs (paths.specs) and docs/strict-delivery/plans (paths.plans): one directory; "
+                "doctor refuses this layout (doctor.indexes)")
+    if obj in ("pc1-4300", "pc1-4301"):
+        return "OVER-LONG"
+    return "CONFIG-REFUSED"  # pc1-a7c0
+
+
+class Cases(helpers.GitIsolatedTestCase):
+    """The fixtures and the one runner of a member."""
+
+    def setUp(self):
+        super().setUp()
+        self.fw = self.make_fw()
+        self.tpl = {}
+        self.ans_off = self.put_answers("off", False)
+        self.ans_on = self.put_answers("on", True)
+
+    def put_answers(self, name, hooks):
+        path = os.path.join(self.tmp, "answers-%s.yml" % name)
+        data = {"schema": "init-answers/1", "profile": "standard",
+                "models": {"tiers": {"tier1": "haiku", "tier2": "sonnet", "tier3": "opus"}}, "commands": COMMANDS,
+                "git_hooks": hooks, "ci": False, "merge_mode": "host", "subagents": {"depth": 5, "concurrent": 30},
+                "protect_base": False, "base_branch": "main"}
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(yamlsub.emit(data))
+        return path
+
+    def make_fw(self):
+        fw = os.path.join(self.tmp, "fw")
+        os.makedirs(os.path.join(fw, ".claude-plugin"))
+        shutil.copytree(os.path.join(REPO, "profiles"), os.path.join(fw, "profiles"))
+        with open(os.path.join(fw, ".claude-plugin", "plugin.json"), "w", encoding="utf-8") as fh:
+            json.dump({"name": "x", "version": "0.1.0", "repository": "https://github.com/o/r"}, fh)
+        return fw
+
+    def template(self, layout, paths=None):
+        key = (layout, tuple(sorted((paths or {}).items())))
+        if key not in self.tpl:
+            t = os.path.join(self.tmp, "tpl-%d" % len(self.tpl))
+            os.mkdir(t)
+            cfg = {"schema": "config/2", "framework_version": "0.1.0", "profile": "standard", "commands": COMMANDS}
+            over = dict(paths) if paths is not None else ({k: v for k, v in MOVED.items()} if layout == "moved" else {})
+            if over:
+                cfg["paths"] = over
+            helpers.make_repo(t, cfg)
+            git(t, "rm", "-q", "--", ".strict-delivery/context.yml")  # init writes the context (CX1) unless a member puts one
+            git(t, "commit", "-q", "-m", "no context.yml")
+            self.tpl[key] = t
+        return self.tpl[key]
+
+    def init(self, sub, root, answers):
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(plugin, "framework_dir", return_value=self.fw), \
+                mock.patch.object(init.gitinfo, "head_sha", side_effect=init.GitNotFound("no git")), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = init.main([sub, "--root", root, "--answers", answers])
+        return code, out.getvalue()
+
+    # -- shaping one object -------------------------------------------------------------------------------------------------
+    def shape(self, d, root, path, state, text):
+        """Make ``path`` (absolute) of ``state``; what is there moves aside to ``<path>.old``; ``text`` is a valid file."""
+        if os.path.lexists(path):
+            os.rename(path, path + ".old")
+        if state == "absent":
+            return
+        if state.startswith("parent-link"):
+            parent = os.path.dirname(path)
+            os.makedirs(os.path.dirname(parent), exist_ok=True)
+            target = os.path.join(root if state.endswith("in") else d, "real-parent")
+            os.mkdir(target)
+            os.symlink(target, parent)
+            return
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        inside, outside = os.path.join(root, "target"), os.path.join(d, "r-outside")  # named like the root plus a suffix: a string prefix of it, no part of it
+        if state == "file":
+            self.write(path, text)
+        elif state == "dir":
+            os.mkdir(path)
+        elif state == "fifo":
+            os.mkfifo(path)
+        elif state == "dangling":
+            os.symlink("no-such-object", path)
+        elif state == "dangling-out":
+            os.symlink(os.path.join(d, "gone", "x"), path)
+        elif state in ("link-file-in", "link-file-out"):
+            target = inside if state.endswith("in") else outside
+            self.write(target, text)
+            os.symlink(target, path)
+        elif state in ("link-dir-in", "link-dir-out"):
+            target = inside if state.endswith("in") else outside
+            os.mkdir(target)
+            os.symlink(target, path)
+        elif state == "nonutf8":
+            with open(path, "wb") as fh:
+                fh.write(b"\xff\xfe\x00bad\n")
+        else:
+            raise AssertionError(state)
+
+    @staticmethod
+    def write(path, text):
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(text)
+
+    def build(self, d, m):
+        """``(root, answers)`` of member ``m`` in the fresh directory ``d``."""
+        obj, layout, state = m
+        root = os.path.join(d, "r")
+        paths = LAYOUTS[layout]
+        answers = self.ans_off
+        custom = None
+        if obj.startswith("pc1"):
+            long_path = "docs/" + "9" * (4300 if obj.endswith("4300") else 4301) + ".md"
+            custom = {"architecture": {"pc1-4300": long_path, "pc1-4301": long_path, "pc1-a7c0": "docs/Ꟁ.md"}[obj]}
+        elif obj == "pair-hooks-named":
+            custom = {"decisions": ".git/hooks"}
+        elif obj == "pair-named-parent":
+            custom = {"reviews": ".strict-delivery/state/claims/rev"}
+        elif obj == "pair-specs-eq-plans":
+            custom = {"specs": "docs/strict-delivery/specs", "plans": "docs/strict-delivery/specs"}
+        elif obj == "pair-nonascii":
+            custom = {"architecture": "docs/é.md"}
+        elif obj == "pair-arch-index":
+            custom = {"architecture": "docs/strict-delivery/shared.md", "index": "docs/strict-delivery/shared.md"}
+        shutil.copytree(self.template(layout, custom), root, symlinks=True)
+        if obj in paths:
+            text = {"architecture": ARCH_TEXT, "index": OVERVIEW, "context": CONTEXT_TEXT}.get(obj, "x\n")
+            self.shape(d, root, os.path.join(root, paths[obj]), state, text)
+        elif obj in ("hooks-off", "hooks-on"):
+            answers = self.ans_on if obj == "hooks-on" else self.ans_off
+            hooks = os.path.join(root, ".git", "hooks")
+            if state == "git-link":
+                os.rename(os.path.join(root, ".git"), os.path.join(root, "gitdir"))
+                os.symlink("gitdir", os.path.join(root, ".git"))
+            elif state != "dir":
+                self.shape(d, root, hooks, state, "x\n")
+        elif obj == "wt-hooks":
+            git(root, "worktree", "add", "-q", os.path.join(d, "wt"), "-b", "wt")
+            if state != "dir":
+                self.shape(d, root, os.path.join(root, ".git", "hooks"), state, "x\n")
+            root = os.path.join(d, "wt")
+        elif obj == "hp-in":
+            git(root, "config", "core.hooksPath", ".githooks")
+            if state != "absent":
+                self.shape(d, root, os.path.join(root, ".githooks"), state, "x\n")
+        elif obj == "hp-dd":
+            git(root, "config", "core.hooksPath", "..githooks")
+            self.shape(d, root, os.path.join(root, "..githooks"), state, "x\n")
+        elif obj == "hp-on":
+            answers = self.ans_on
+            git(root, "config", "core.hooksPath", ".githooks")
+            self.shape(d, root, os.path.join(root, ".githooks"), state, "x\n")
+        elif obj == "hp-out":
+            git(root, "config", "core.hooksPath", os.path.join(d, "hooks-out"))
+            self.shape(d, root, os.path.join(d, "hooks-out"), state, "x\n")
+        elif obj.startswith("ctl-"):
+            key = obj[4:]
+            rel = STATE_KEYS.get(key, ".strict-delivery/receipts")
+            self.shape(d, root, os.path.join(root, rel), state, "x\n")
+        elif obj == "pair-arch-index":
+            os.makedirs(os.path.join(root, "docs", "strict-delivery"))
+            os.mkfifo(os.path.join(root, "docs", "strict-delivery", "shared.md"))
+        elif obj == "pair-hooks-named":
+            self.shape(d, root, os.path.join(root, ".git", "hooks"), "fifo", "x\n")
+        elif obj == "pair-named-parent":
+            os.makedirs(os.path.join(root, ".strict-delivery", "state"))
+            os.mkdir(os.path.join(root, "target"))
+            os.symlink(os.path.join(root, "target"), os.path.join(root, ".strict-delivery", "state", "claims"))
+        elif obj == "pair-specs-eq-plans":
+            os.makedirs(os.path.join(root, "docs", "strict-delivery", "specs"))
+        elif obj == "pair-outside-both":
+            os.mkdir(os.path.join(d, "r-outside"))
+            os.makedirs(os.path.join(root, "docs", "strict-delivery"))
+            for key in ("specs", "plans"):
+                os.symlink(os.path.join(d, "r-outside"), os.path.join(root, DEFAULT[key]))
+        elif obj == "pair-nonascii":
+            os.makedirs(os.path.join(root, "docs"))
+            os.mkfifo(os.path.join(root, "docs", "é.md"))
+        elif obj == "healthy-specs-root":  # specs is a link to the root itself: inside the repository, doctor accepts it
+            os.makedirs(os.path.join(root, "docs", "strict-delivery"))
+            os.symlink(root, os.path.join(root, DEFAULT["specs"]))
+        elif obj == "pair-specs-plans":
+            os.makedirs(os.path.join(root, "docs", "strict-delivery", "plans"))
+            os.symlink("plans", os.path.join(root, "docs", "strict-delivery", "specs"))
+        elif obj in ("pc1-4300", "pc1-4301"):
+            pass  # the path is absent (ENAMETOOLONG at the first lstat)
+        elif obj == "pc1-a7c0":
+            os.makedirs(os.path.join(root, "docs"))
+            os.mkfifo(os.path.join(root, "docs", "Ꟁ.md"))
+        return root, answers
+
+    def run_member(self, m):
+        """``{"plan": (code, out), "apply": (code, out), "plan_same": bool, "apply_same": bool}`` of member ``m``; cached."""
+        if m in RECORDS:
+            return RECORDS[m]
+        with tempfile.TemporaryDirectory(dir=self.tmp) as d:
+            d = os.path.realpath(d)
+            root, answers = self.build(d, m)
+            before = snapshot(d)
+            plan = self.init("plan", root, answers)
+            plan_same = snapshot(d) == before
+            applied = self.init("apply", root, answers)
+            apply_same = snapshot(d) == before
+            rec = {"plan": (plan[0], plan[1].replace(d, "<D>")), "apply": (applied[0], applied[1].replace(d, "<D>")),
+                   "plan_same": plan_same, "apply_same": apply_same}
+        RECORDS[m] = rec
+        return rec
+
+    @staticmethod
+    def conflicts(out):
+        return [ln[len(PREFIX):] for ln in out.splitlines() if ln.startswith(PREFIX)]
+
+    def check(self, m):
+        """One member against its hand verdict; every assertion names the member."""
+        want = expected(m)
+        if type(want) is str and want not in ("old", "OVER-LONG", "CONFIG-REFUSED", "NON-ASCII"):
+            want = [want]  # one conflict line
+        rec = self.run_member(m)
+        (pc, po), (ac, ao) = rec["plan"], rec["apply"]
+        with self.subTest(member=m):
+            if want is None:
+                self.assertEqual(pc, 0, po)
+                self.assertEqual(ac, 0, ao)  # plan 0 => apply's doctor holds no FAIL (the invariant)
+                self.assertNotIn("FAIL", ao)
+                return
+            self.assertEqual((pc, ac), (1, 1), (po, ao))
+            self.assertEqual(po, ao)
+            self.assertTrue(rec["plan_same"] and rec["apply_same"], m)
+            lines = self.conflicts(po)
+            if want == "old":
+                self.assertTrue(lines, po)
+            elif want == "OVER-LONG":
+                self.assertEqual(len(lines), 1, po)
+                self.assertIn("a component holds more than 255 bytes", lines[0])
+            elif want == "NON-ASCII":  # D1's line names the spelling; the existing FIFO gets no second line
+                self.assertEqual(len(lines), 1, po)
+                self.assertIn("holds a character outside ASCII space to '~'", lines[0])
+            elif want == "CONFIG-REFUSED":  # config.load refuses U+A7C0 (not printable on every Unicode version), before any plan
+                self.assertEqual((lines, po.startswith("FAIL init.config: ")), ([], True), po)
+                self.assertIn("paths.architecture: must be a non-empty normalised repo-relative path of printable characters", po)
+            else:
+                self.assertEqual(lines, want, po)
+
+
+RECORDS: dict = {}  # member -> record, filled once per process (the product runs once, whichever test asks first)
+
+
+class TestMembers(Cases):
+    def test_generator(self):  # the product of the dimensions, counted by hand
+        ms = members()
+        self.assertEqual((len(ms), len(set(ms))), (MEMBER_COUNT, MEMBER_COUNT))
+        self.assertEqual(MEMBER_COUNT, 217)
+        for obj, n in N_GUARDED.items():
+            self.assertEqual(len(STATES[obj]), n, obj)
+        self.assertEqual(sorted(DEFAULT), sorted(MOVED))
+        self.assertEqual(len(DEFAULT) + len(STATE_KEYS) + 2, 14)  # the 14 keys of config.DEFAULTS["paths"]: ``state`` and ``receipts`` beside these
+        print("seed %d, %d members" % (SEED, len(ms)))
+
+    def group(self, pred):
+        ms = [m for m in members() if pred(m)]
+        random.Random(SEED).shuffle(ms)
+        for m in ms:
+            self.check(m)
+        return len(ms)
+
+    def test_hooks_git_hooks_false(self):  # G1
+        self.assertEqual(self.group(lambda m: m[0] == "hooks-off"), 10)
+
+    def test_hooks_git_hooks_true(self):  # G2
+        self.assertEqual(self.group(lambda m: m[0] == "hooks-on"), 10)
+
+    def test_hooks_elsewhere(self):  # H: a linked worktree's common git directory, core.hooksPath inside and outside the root
+        self.assertEqual(self.group(lambda m: m[0] in ("wt-hooks", "hp-in", "hp-out", "hp-on", "hp-dd")), 15)
+
+    def test_file_keys(self):  # G3, G4: architecture, index, context, at the default and the moved layout
+        self.assertEqual(self.group(lambda m: m[0] in ("architecture", "index", "context")), 64)
+
+    def test_directory_keys(self):  # G3, G4: reviews, specs, plans
+        self.assertEqual(self.group(lambda m: m[0] in ("reviews", "specs", "plans")), 70)
+
+    def test_controls(self):  # the state directories and receipts: init's earlier verdicts stand
+        self.assertEqual(self.group(lambda m: m[0].startswith("ctl-") or m[0].startswith("healthy")), 35 + 3)
+
+    def test_one_line_per_object(self):  # H: two keys naming one object, one line; two directories that are one
+        self.assertEqual(self.group(lambda m: m[0].startswith("pair-")), 7)
+
+    def test_unreadable_component(self):  # an lstat error that is neither ENOENT nor ENAMETOOLONG is the fault, in doctor's words
+        want = ("docs/strict-delivery/architecture.md (paths.architecture): docs/strict-delivery/architecture.md cannot be "
+                "read (Permission denied); doctor refuses this repository state (doctor.indexes)")
+        real = os.lstat
+
+        def lstat(path, *args, **kwargs):
+            if type(path) is str and path.endswith("/docs/strict-delivery/architecture.md"):
+                raise PermissionError(errno.EACCES, os.strerror(errno.EACCES))
+            return real(path, *args, **kwargs)
+        with tempfile.TemporaryDirectory(dir=self.tmp) as d:
+            root = os.path.join(d, "r")
+            shutil.copytree(self.template("default"), root, symlinks=True)
+            os.makedirs(os.path.join(root, "docs", "strict-delivery"))  # the walk ends at the first absent component
+            before = snapshot(d)
+            with mock.patch.object(init.os, "lstat", side_effect=lstat):
+                results = [self.init(sub, root, self.ans_off) for sub in ("plan", "apply")]
+            for code, out in results:
+                self.assertEqual((code, self.conflicts(out)), (1, [want]), out)
+            self.assertEqual(snapshot(d), before)
+
+    def test_path_edges(self):  # PC1: 4300 and 4301 digits, U+A7C0: one verdict (init's own line), none of ours
+        self.assertEqual(self.group(lambda m: m[0].startswith("pc1-")), 3)
+
+    def test_invariant_and_nothing_written(self):  # I1, W1: the whole product
+        ms = members()
+        random.Random(SEED).shuffle(ms)
+        refused = accepted = 0
+        for m in ms:
+            rec = self.run_member(m)
+            with self.subTest(member=m):
+                if rec["plan"][0] == 0:  # plan accepts: apply's doctor holds no FAIL
+                    self.assertEqual(rec["apply"][0], 0, rec["apply"][1])
+                    accepted += 1
+                else:  # plan refuses: apply says the same, and nothing was written by either
+                    self.assertEqual(rec["apply"], rec["plan"])
+                    self.assertTrue(rec["plan_same"] and rec["apply_same"])
+                    refused += 1
+        print("seed %d, %d members: %d accepted, %d refused" % (SEED, len(ms), accepted, refused))
+        self.assertEqual(accepted + refused, MEMBER_COUNT)
