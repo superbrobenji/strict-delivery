@@ -61,8 +61,17 @@ def framework_dir() -> str:
     return os.path.dirname(os.path.dirname(os.path.abspath(gates.__file__)))
 
 
+def _nonblocking(path: str, flags: int) -> int:
+    """The ``opener`` of ``manifest``'s read: the same open with ``O_NONBLOCK`` added."""
+    return os.open(path, flags | getattr(os, "O_NONBLOCK", 0))
+
+
 def manifest(framework_dir: str) -> dict:
-    """The parsed ``<framework_dir>/.claude-plugin/plugin.json``; a ``GateError`` naming it for any problem."""
+    """The parsed ``<framework_dir>/.claude-plugin/plugin.json``; a ``GateError`` naming it for any problem.
+
+    A symlinked file is followed (FS6, OQ-D1 (a)); the file is opened non-blocking and its descriptor ``fstat``ed, so a
+    FIFO swapped in after the ``stat`` is refused (``is not a regular file``) and never blocks the read. A caller that
+    needs several keys reads once and passes the dict to ``version_in`` and ``repository_slug_in``."""
     if type(framework_dir) is not str or "\x00" in framework_dir:   # before any filesystem call (decision U1)
         raise GateError("framework_dir %s is not a str without a NUL character"
                         % result.safe_text(_shown(framework_dir)))
@@ -73,7 +82,9 @@ def manifest(framework_dir: str) -> dict:
     try:
         if not stat.S_ISREG(os.stat(path).st_mode):
             raise refuse("is not a regular file")
-        with open(path, "rb") as fh:
+        with open(path, "rb", opener=_nonblocking) as fh:  # a FIFO swapped in after the stat never blocks
+            if not stat.S_ISREG(os.fstat(fh.fileno()).st_mode):
+                raise refuse("is not a regular file")
             raw = fh.read()
     except OSError as e:
         raise refuse("cannot be read (%s)" % result._type_name(e)) from None
@@ -102,8 +113,7 @@ def _shown(value: object) -> str:
         return result._type_name(value)
 
 
-def _string(framework_dir: str, key: str) -> str:
-    data = manifest(framework_dir)
+def _string(data: dict, key: str) -> str:
     if key not in data:
         raise GateError("%s: %s is missing" % (MANIFEST, key))
     value = data[key]
@@ -112,16 +122,29 @@ def _string(framework_dir: str, key: str) -> str:
     return value
 
 
-def version(framework_dir: str) -> str:
-    """The manifest's ``version``: an exact ``str`` of the form ``X.Y.Z`` (no ``v``, suffix, leading zero or space)."""
-    value = _string(framework_dir, "version")
+def version_in(data: dict) -> str:
+    """The ``version`` of an already parsed manifest (``manifest``'s result, read once by the caller): an exact ``str`` of
+    the form ``X.Y.Z`` (no ``v``, suffix, leading zero or space); a ``GateError`` otherwise. ``data`` is an exact ``dict``."""
+    _require_dict(data)
+    value = _string(data, "version")
     if not VERSION.match(value):
         raise GateError("%s: version %s is not of the form X.Y.Z" % (MANIFEST, value))
     return value
 
 
-def _repository(framework_dir: str):
-    value = _string(framework_dir, "repository")
+def version(framework_dir: str) -> str:
+    """The manifest's ``version``: an exact ``str`` of the form ``X.Y.Z`` (no ``v``, suffix, leading zero or space)."""
+    return version_in(manifest(framework_dir))
+
+
+def _require_dict(data: object) -> None:
+    if type(data) is not dict:
+        raise GateError("%s: the parsed manifest must be a dict" % MANIFEST)
+
+
+def _repository(data: dict):
+    _require_dict(data)
+    value = _string(data, "repository")
     m = REPOSITORY.match(value)
     # Narrower than the plan's :3953 regex (decision of the program controller): a name made only of dots (`.`, `..`)
     # and an owner that starts or ends with `-` are refused with the same error.
@@ -132,10 +155,16 @@ def _repository(framework_dir: str):
 
 def repository_url(framework_dir: str) -> str:
     """The manifest's ``repository`` as written, when it fully matches ``REPOSITORY``."""
-    return _repository(framework_dir)[0]
+    return _repository(manifest(framework_dir))[0]
+
+
+def repository_slug_in(data: dict) -> str:
+    """``<owner>/<name>`` (a trailing ``.git`` dropped) of the ``repository`` of an already parsed manifest (``manifest``'s
+    result, read once by the caller; an exact ``dict``); a ``GateError`` otherwise."""
+    m = _repository(data)[1]
+    return "%s/%s" % (m.group(1), m.group(2))
 
 
 def repository_slug(framework_dir: str) -> str:
     """``<owner>/<name>`` of the manifest's ``repository`` (a trailing ``.git`` dropped)."""
-    m = _repository(framework_dir)[1]
-    return "%s/%s" % (m.group(1), m.group(2))
+    return repository_slug_in(manifest(framework_dir))

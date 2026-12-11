@@ -517,7 +517,11 @@ def _read_regular_file(path: object, shown: str) -> bytes:
 
 def load(path: str, shown: str) -> object:
     """Read, decode and parse a file; every YamlError names ``shown``."""
-    data = _read_regular_file(path, shown)
+    return load_bytes(_read_regular_file(path, shown), shown)
+
+
+def load_bytes(data: bytes, shown: str) -> object:
+    """Decode and parse the bytes of a file already read; every YamlError names ``shown`` (the second half of ``load``)."""
     try:
         text = _file_text(data)
     except UnicodeDecodeError:

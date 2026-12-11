@@ -7,9 +7,11 @@ never ``index.regenerate``. Standard library only.
 
 Files doctor reads itself (CLAUDE.md, .gitignore, settings.json, the CI workflow, the context file, the hook files'
 header lines) go through ``_read_bytes``: each component is opened from the descriptor of the one before with
-``O_NOFOLLOW``. Files a library reads by path are not covered by that: ``.strict-delivery/config.yml`` through
-``config.load`` (after the ``_parents`` pre-check), the register and index reads through ``gate_schema.check`` and
-``index.render``, the plugin manifest through ``plugin.version``, and the hook files' state through ``githooks.status``.
+``O_NOFOLLOW``. ``.strict-delivery/config.yml`` is read once through the per-run ``_Reader`` (that same walk) and parsed
+by ``config.load_read``; the plugin manifest is read once by ``_Reader.manifest`` (``plugin.manifest``: opened
+non-blocking and ``fstat``ed; a symlinked ``plugin.json`` is followed, FS6). Files a library reads by path are not
+covered by that: the register and index reads through ``gate_schema.check`` (which also loads the config by path) and
+``index.render``, and the hook files' state through ``githooks.status``.
 """
 from __future__ import annotations
 
@@ -41,7 +43,14 @@ _DIRECTORY = getattr(os, "O_DIRECTORY", 0)
 
 
 class _Unreadable(Exception):
-    """A file doctor reads itself cannot be read; the message is the reason (without the path)."""
+    """A file doctor reads itself cannot be read; the message is the reason (without the path).
+
+    ``kind`` names what the ``lstat`` found (``symlink``, ``notregular`` or ``other``); ``late`` is True when the refusal
+    came from the open or the ``fstat`` of the descriptor (the object changed after its ``lstat``), False otherwise."""
+
+    def __init__(self, reason: str, kind: str = "other", late: bool = False) -> None:
+        super().__init__(reason)
+        self.kind, self.late = kind, late
 
 
 def _why(e: BaseException) -> str:
@@ -81,20 +90,20 @@ def _read_bytes(root: str, rel: str) -> Optional[bytes]:
             except OSError as e:
                 raise _Unreadable("cannot be read (%s)" % (e.strerror or type(e).__name__)) from None
             if stat.S_ISLNK(st.st_mode):
-                raise _Unreadable("is a symlink" if last else "parent %s is a symlink" % shown)
+                raise _Unreadable("is a symlink" if last else "parent %s is a symlink" % shown, "symlink")
             if last and not stat.S_ISREG(st.st_mode):
-                raise _Unreadable("is not a regular file")
+                raise _Unreadable("is not a regular file", "notregular")
             if not last and not stat.S_ISDIR(st.st_mode):
                 raise _Unreadable("parent %s is not a directory" % shown)
             flags = os.O_RDONLY | _NOFOLLOW | (_NONBLOCK if last else _DIRECTORY)
             try:
                 nxt = os.open(part, flags, dir_fd=fd)
             except OSError as e:
-                raise _Unreadable(_open_reason(e, part, fd, shown, last)) from None
+                raise _Unreadable(_open_reason(e, part, fd, shown, last), "other", True) from None
             os.close(fd)
             fd = nxt
         if not stat.S_ISREG(os.fstat(fd).st_mode):  # swapped to a FIFO or a directory after the lstat
-            raise _Unreadable("is not a regular file")
+            raise _Unreadable("is not a regular file", "notregular", True)
         with os.fdopen(fd, "rb") as fh:
             fd = -1
             data = fh.read()
@@ -135,6 +144,72 @@ def _open_reason(e: OSError, name: str, fd: int, shown: str, last: bool) -> str:
     if e.errno == errno.ENOTDIR:
         return "parent %s is not a directory" % shown
     return "cannot be read (%s)" % (e.strerror or type(e).__name__)
+
+
+class _Reader:
+    """The per-run read-once reader (plan Task 4d.4; F-20261129-4hj9): one is made by ``_lines`` for the root.
+
+    ``bytes(rel)``: the bytes of the regular file ``rel`` (an exact ``str``, a normalised ``/``-separated path below the
+    root: no empty, ``.`` or ``..`` component and no NUL, else a ``GateError``) read through ``_read_bytes``' descriptor
+    walk; ``None`` when absent; ``_Unreadable`` for a refusal. The first ask reads; every later ask for the same ``rel``
+    returns the same bytes (or ``None``) or raises the same refusal and opens nothing.
+
+    ``manifest(framework_dir)``: ``plugin.manifest`` of an exact ``str`` directory, read once the same way (the result
+    is the one parsed ``dict``, not to be changed; a ``GateError`` is remembered and raised again with its text). The
+    manifest is not read through the walk: a symlinked ``plugin.json`` is followed (FS6, OQ-D1 (a)); the library
+    opens it non-blocking and refuses a non-regular file. The ``dict`` goes to ``plugin.version_in`` and
+    ``plugin.repository_slug_in``."""
+
+    def __init__(self, root: str) -> None:
+        self.root = root
+        self._memo: dict = {}
+
+    def bytes(self, rel: str) -> Optional[bytes]:
+        if type(rel) is not str:
+            raise GateError("the path to read must be a str")
+        parts = rel.split("/")
+        if "\x00" in rel or any(p in ("", ".", "..") for p in parts):
+            raise GateError("%s: not a normalised relative path" % safe_text(rel))
+        if rel not in self._memo:
+            try:
+                self._memo[rel] = (True, _read_bytes(self.root, rel))
+            except _Unreadable as e:
+                self._memo[rel] = (False, e)
+        ok, value = self._memo[rel]
+        if ok:
+            return value
+        raise _Unreadable(str(value), value.kind, value.late)
+
+    def manifest(self, framework_dir: str) -> dict:
+        if type(framework_dir) is not str:
+            return plugin.manifest(framework_dir)  # refuses it with its own GateError
+        key = ("manifest", framework_dir)  # a tuple: it never equals a ``bytes`` key (a str)
+        if key not in self._memo:
+            try:
+                self._memo[key] = (True, plugin.manifest(framework_dir))
+            except GateError as e:
+                self._memo[key] = (False, e)
+        ok, value = self._memo[key]
+        if ok:
+            return value
+        raise GateError(str(value))
+
+
+def _config_reason(root: str, e: _Unreadable) -> str:
+    """The reason of ``doctor.input`` for a refusal of the config read. A refusal of the descriptor walk (``late``: the
+    object changed after the check) is its own text. A refusal at the check keeps the texts of FS7 and the P1 file-slot
+    row (``expected_c``): a non-regular file ``cannot read file (not a regular file)``; a symlink ``is a symlink``, and
+    for a symlink that does not resolve (``os.stat`` fails, nothing is opened) ``cannot read file (<strerror>)``."""
+    if e.late:
+        return str(e)
+    if e.kind == "notregular":
+        return "cannot read file (not a regular file)"
+    if e.kind == "symlink":
+        try:
+            os.stat(os.path.join(root, CONFIG))
+        except OSError as err:
+            return "cannot read file (%s)" % (err.strerror or type(err).__name__)
+    return str(e)
 
 
 def _fail(id_: str, reason: str) -> Line:
@@ -301,12 +376,13 @@ def _githooks(root: str) -> list:
     return out
 
 
-def _ci_line(cfg: dict, pv: str, text: str) -> Line:
+def _ci_line(cfg: dict, pv: str, text: str, manifest: dict) -> Line:
+    """``manifest``: the plugin manifest ``_Reader.manifest`` already read (the one read of the run)."""
     expected = templates.ci_pin(pv, _framework_sha())
     found = templates.pin_of(text)
     if found != expected:
         return _fail("ci", "pin %s differs from %s" % ("not found" if found is None else found, expected))
-    if templates.ci_workflow(cfg, expected, plugin.repository_slug(plugin.framework_dir())) != text:
+    if templates.ci_workflow(cfg, expected, plugin.repository_slug_in(manifest)) != text:
         return _fail("ci", "stale")
     return _pass("ci")
 
@@ -475,16 +551,17 @@ def _lines(root: object) -> list:
         lines.append(_fail("input", "--root holds a NUL character"))
         return lines
     root = os.path.abspath(root)
+    rd = _Reader(root)
     try:
         if _inside_framework(root):
             lines.append(_fail("input", NOT_FW % root))
             return lines
         try:
             _parents(root, CONFIG)
+            cfg = config.load_read(root, lambda: rd.bytes(CONFIG))
         except _Unreadable as e:
-            lines.append(_fail("input", "%s: %s" % (CONFIG, e)))
+            lines.append(_fail("input", "%s: %s" % (CONFIG, _config_reason(root, e))))
             return lines
-        cfg = config.load(root)
     except (GateError, ValueError, OSError) as e:
         lines.append(_fail("input", str(e) if isinstance(e, GateError) else "%s: %s" % (type(e).__name__, e)))
         return lines
@@ -493,7 +570,7 @@ def _lines(root: object) -> list:
     fw = plugin.framework_dir()
     pv = None
     try:
-        pv = plugin.version(fw)
+        pv = plugin.version_in(rd.manifest(fw))
     except GateError as e:
         lines.append(_fail("version", str(e)))
     else:
@@ -526,7 +603,7 @@ def _lines(root: object) -> list:
         if pv is None:
             lines.append(_fail("ci", FAILED_VERSION))
         else:
-            _guarded(lines, "ci", lambda: _ci_line(cfg, pv, ci.text))
+            _guarded(lines, "ci", lambda: _ci_line(cfg, pv, ci.text, rd.manifest(fw)))
     for id_, rel, style, render in (("claude-block", "CLAUDE.md", managed.HTML, templates.claude_block_body),
                                     ("gitignore-block", ".gitignore", managed.HASH, templates.gitignore_block_body)):
         if pv is None:

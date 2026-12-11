@@ -68,7 +68,7 @@ NOT_REACHED = 76
 PER_SLOT = {"F1": 18, "F2": 18, "F3": 18, "F4": 18, "F5": 18, "F6": 18, "F7": 18, "F8": 18, "F9": 20, "F10": 20,
             "F11": 20, "P1": 18, "P2": 18, "P3": 18, "P4": 20, "P5": 18, "P6": 18, "P7": 18, "P8": 18, "P9": 18,
             "P10": 18}
-WALKED = ("F1", "F2", "F3", "F4", "P1", "P2", "P3")  # read by doctor's own descriptor walk (``_read_bytes``)
+WALKED = ("F1", "F2", "F3", "F4", "F7", "P1", "P2", "P3")  # read by doctor's own descriptor walk (``_read_bytes``)
 RECORDED = ("F5", "F6", "P4", "F8", "P10", "F11")  # W: OQ-D2, OQ-D3 (a): no text names this window
 BY_DESIGN_OUTSIDE = ("F7", "F8", "P10")  # a symlink is followed and loads: FS7 (S3), FS6 (OQ-D1 (a)); C moment
 
@@ -230,7 +230,7 @@ def expected_c(cell, base):
         return put_line(out, "doctor.githooks." + name, "FAIL doctor.githooks.%s: %s" % (
             name, "missing" if st == "S1" else "foreign"))
     if sid == "F7":  # the P1 file-slot row: a symlink is refused with `is a symlink`; the other states: the texts of FS7
-        # F7.S4.C and F7.S5.C are open cells (OPEN_CELLS, owner Q-CFG20-1 (a)): config.load reads by path and a symlink loads
+        # F7.S4.C and F7.S5.C: doctor reads the file through its descriptor walk (task 4d.4): a symlink is refused, nothing read
         why = {"S1": "missing; run /strict-delivery:init", "S6": "cannot read file (No such file or directory)",
                "S4": "is a symlink", "S5": "is a symlink"}.get(st, "cannot read file (not a regular file)")
         return ["PASS doctor.python", "FAIL doctor.input: %s: %s" % (CONFIG, why)]
@@ -307,6 +307,8 @@ def expected_w(cell, base):
     if cell.state == "S8" and cell.slot.kind == "file":  # a socket opened non-blocking: the errno is the system's own
         why = ["cannot be read (%s)" % os.strerror(e) for e in (errno.ENXIO, errno.EOPNOTSUPP)]
     out = list(base)
+    if sid == "F7":  # FS7, F-20261129-6rqy: the descriptor walk refuses on the input line; doctor stops there
+        return ["PASS doctor.python", ("oneof", "FAIL doctor.input: %s: " % CONFIG, why)]
     if sid == "F1":
         return put_line(out, "doctor.claude-block", ("oneof", "FAIL doctor.claude-block: CLAUDE.md: ", why))
     if sid == "F2":
@@ -327,14 +329,9 @@ def expected_w(cell, base):
 _REASON = "owner Q-CFG20-1 (a): read by path; task 'git hooks and doctor judge files from bytes'"
 _INDEXES = ("doctor.indexes", "doctor.generated-tracked")
 OPEN_CELLS = {
-    # config.load -> yamlsub._read_regular_file(path): os.stat, then os.open(path) following the link; FS7 "S3 loads"
-    "F7.S4.C": ((0, (), False), _REASON),   # a symlink to a file inside the root loads (the table row says `is a symlink`)
-    "F7.S5.C": ((0, (), True), _REASON),    # a symlink to a file outside the root loads (the table row says `is a symlink`)
-    "F7.S5.W": ((0, (), True), _REASON),    # swapped to a symlink to an outside file after the check: the read goes outside
     "F9.S5.W": ((1, _INDEXES, True), _REASON),   # gate_schema / index._records: lstat chain, then open(path)
     "F10.S5.W": ((0, (), True), _REASON),   # index._architecture -> decisions._regular_file_text: lstat chain, then open(path)
     # the parents of those reads, swapped to a symlink to an outside directory
-    "P5.S5.W": ((1, ("doctor.context",) + ("doctor.registers",) + _INDEXES, True), _REASON),
     "P6.S5.W": ((1, ("doctor.registers",) + _INDEXES, True), _REASON),
     "P7.S5.W": ((1, ("doctor.registers",) + _INDEXES, True), _REASON),
     "P8.S5.W": ((1, _INDEXES, True), _REASON),
@@ -688,7 +685,6 @@ def outcome(res):
 _BY_PATH = "read by path; FIFO swapped in after the check blocks the read; %s, task 4d.4"
 HANGS = {"F11.S7.W": "OQ-D3 (a): git reads a FIFO swapped in after doctor's lstat of GIT_INDEX_FILE and blocks",
          "F6.S7.W": _BY_PATH % "F-20261129-p7tw",
-         "F8.S7.W": _BY_PATH % "F-20261129-3q2h",
          "F10.S7.W": _BY_PATH % "F-20261129-498m"}
 
 

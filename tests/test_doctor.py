@@ -289,10 +289,12 @@ class TestPythonInputVersion(Base):
 
     def test_doctor_input_pass_and_loaded_once(self):  # IN1, IN8, VE8
         with mock.patch.object(config, "load", wraps=config.load) as ld, \
-                mock.patch.object(plugin, "version", wraps=plugin.version) as pv:
+                mock.patch.object(config, "load_read", wraps=config.load_read) as lr, \
+                mock.patch.object(plugin, "version_in", wraps=plugin.version_in) as pv:
             lines = self.lines()
         self.assertEqual(lines[1], "PASS doctor.input")
-        self.assertEqual(ld.call_count, 1 + 1)  # doctor's one call, and gate_schema's own load of the same file
+        self.assertEqual(lr.call_count, 1)  # doctor's one call (task 4d.4: its bytes come from the descriptor walk)
+        self.assertEqual(ld.call_count, 1)  # gate_schema's own load of the same file (part A2)
         self.assertEqual(pv.call_count, 1)
 
     def test_doctor_input_file_states(self):  # IN6, FS7
@@ -314,8 +316,10 @@ class TestPythonInputVersion(Base):
             make()
             with self.subTest(state=name):
                 lines = self.lines()
-                if name in ("symlink", "bom"):
+                if name == "bom":
                     self.assertEqual(lines[1], "PASS doctor.input")
+                elif name == "symlink":  # task 4d.4 (F-20261128-p7wd): a symlink is refused, never read through
+                    self.assertEqual(lines, ["PASS doctor.python", "FAIL doctor.input: .strict-delivery/config.yml: is a symlink"])
                 else:
                     self.assertEqual(len(lines), 2)
                     self.assertTrue(lines[1].startswith("FAIL doctor.input: "), lines)

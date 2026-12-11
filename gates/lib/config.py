@@ -5,6 +5,7 @@ import copy
 import os
 import posixpath
 import re
+from typing import Callable, Optional
 
 from gates.lib import ids, print_table, profiles, result, yamlsub
 from gates.lib.dispatch import MAX_DIGITS
@@ -12,6 +13,7 @@ from gates.lib.gitinfo import LONG_HEX, _require_toplevel
 from gates.lib.result import GateError
 
 CONFIG_PATH = ".strict-delivery/config.yml"
+MISSING = "%s: missing; run /strict-delivery:init" % CONFIG_PATH
 # The current config tag. It cannot be read from the schema file here: gates.lib.schema imports this module, so a
 # module-level import of schema would be circular. tests/test_config.py pins it to migrations.current_version("config").
 CONFIG_TAG = "config/2"
@@ -354,11 +356,39 @@ def load(root: str) -> dict:
     _require_toplevel(root)
     path = os.path.join(root, CONFIG_PATH)
     if not os.path.lexists(path):
-        raise GateError("%s: missing; run /strict-delivery:init" % CONFIG_PATH)
+        raise GateError(MISSING)
+    return _merged(_parsed(lambda: yamlsub.load(path, CONFIG_PATH)))
+
+
+def load_read(root: str, read: Callable[[], Optional[bytes]]) -> dict:
+    """``load(root)`` for a caller that reads the file itself (``doctor``, through its descriptor walk).
+
+    ``read`` is a callable taking no argument; it is called once, after the top-level check of ``root`` (the order of
+    ``load``), and returns the exact ``bytes`` of ``.strict-delivery/config.yml``, or ``None`` when the file is absent
+    (the ``missing`` refusal of ``load``). Anything it raises passes through. A return of any other type (a ``bytes``
+    subclass included) is a ``GateError``. The bytes are decoded, parsed and checked exactly as ``load`` does it; the
+    file is not opened here."""
+    if not callable(read):
+        raise GateError("%s: the reader must be callable" % CONFIG_PATH)
+    _require_toplevel(root)
+    raw = read()
+    if raw is None:
+        raise GateError(MISSING)
+    if type(raw) is not bytes:
+        raise GateError("%s: the bytes read must be of type bytes" % CONFIG_PATH)
+    return _merged(_parsed(lambda: yamlsub.load_bytes(raw, CONFIG_PATH)))
+
+
+def _parsed(parse: Callable[[], object]) -> object:
+    """``parse()`` with a ``YamlError`` as the ``GateError`` of ``load`` (the one ``try`` of this module's file read)."""
     try:
-        data = yamlsub.load(path, CONFIG_PATH)
+        return parse()
     except yamlsub.YamlError as e:
         raise GateError("%s (line %d)" % (e.reason, e.line) if e.line else e.reason) from None
+
+
+def _merged(data: object) -> dict:
+    """The merged, checked config of the parsed file ``data`` (the part of ``load`` after the read)."""
     if type(data) is not dict:
         raise GateError("%s: the top level must be a mapping" % CONFIG_PATH)
     for k in data:
