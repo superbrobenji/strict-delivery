@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261211-pmbg
+status: open
+source: "residual R3.1 delta review 2 part B (residual/R3.1-review-2b.md), unrelated: gates/lib/context.py:295, :320 context.required's cfg parameter has no exact-type check (a dict subclass is accepted; a non-dict raises TypeError, not ValueError); pre-existing, not in R3.1's range"
+severity: LOW
+class: "public parameters of context.required without an exact-type check: cfg only (ctx, kind, role, values, extras checked at :325-330); search: sed -n 320,331p gates/lib/context.py"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: context follow-up (proposed)
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 79f2fa4796f19efa356493b0d345208405e6b151
+    by: controller-residual-23
+review_round: 2
+caused_by_change: false
+dimension: exact types of context.required parameters

@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261211-spsr
+status: open
+source: "residual R3.1 delta review 2 part A (residual/R3.1-review-2a.md) A: no test has kinds holding a taking and a non-taking kind with a handoff; the guard at session_start.py:194 has no id on its any operand; spot mutant not names or not all(...) survived"
+severity: LOW
+class: "F1 shapes by taking-kind composition of names: taking + non-taking (plan + program) untested and unmutated; members tested: none, non-taking only, every only, taking only; search: git grep -n 'ctx_yml(|kinds:' -- tests/test_hook_session_start.py"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: R3.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 79f2fa4796f19efa356493b0d345208405e6b151
+    by: controller-residual-23
+review_round: 2
+caused_by_change: true
+dimension: context.yml shapes for a handoff's required reads
