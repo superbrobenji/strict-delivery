@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261211-y6iv
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c29-review-1.md F1
+severity: MEDIUM
+class: "init conflict text of refused-anyway plans (tests.test_init_path_matrix red at 7c3ecea, OK at 2f9b4e4): _doctor_existing runs before move_conflicts join conflicts, so docs and docs/strict-delivery are named twice: 14 I.SP-docs cells, 14 I.TP-ds cells, I.TP-dsp.S5, I.TP-dss.S5 (C1, C2)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 7c3ecea2f24371a40d0fb193ceda7bf017887410
+    by: stream-config-29
+review_round: 1
+caused_by_change: true
+dimension: init conflict lines for objects another plan step already names

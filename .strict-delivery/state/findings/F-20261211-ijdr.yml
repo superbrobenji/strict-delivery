@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261211-ijdr
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c29-review-1.md F4, F5, F6
+severity: LOW
+class: "part B form: F4 mutations/4d4-b.md and c29-b.md say 91 red members of test_invariant_and_nothing_written (90 members plus the test's own failure); F5 a symlinked shared parent docs/strict-delivery prints one line per key path (3 or 4), not one per object; F6 4d.4-b.py ids 4d4-b-2, -3 shift the operand of i == len(parts) - 1 instead of the != variant (:84.2)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 7c3ecea2f24371a40d0fb193ceda7bf017887410
+    by: stream-config-29
+review_round: 1
+caused_by_change: true
+dimension: part B's text, line count and table form
