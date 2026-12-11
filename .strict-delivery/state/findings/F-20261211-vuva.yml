@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261211-vuva
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk17-3b2f-rv3c.md F2
+severity: LOW
+class: "ET: public gitinfo functions with one required root parameter that accept a str subclass or bytes: unstaged_paths (changed by 2c), flagged_paths, head_sha, hooks_dir, toplevel, tracked_files, user_email (gates/lib/gitinfo.py)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2-F
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: fd2e7269a1d4123f626d539e763c662489a33e01
+    by: implementer-hk18g
+review_round: 3
+caused_by_change: false
+dimension: exact types of gitinfo public functions
