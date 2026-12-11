@@ -1,0 +1,29 @@
+schema: finding/1
+id: F-20261210-84ix
+status: open
+source: "L2.1a delta review 4 R4-2 (residual/L2.1a-delta-review-4.md): creation forms the B6 scan misses"
+severity: LOW
+class: "B6 scan forms, creation calls not found: list-concatenated argv (tests/test_docs_links.py:477, :538, SymlinkFixtureTest(unittest.TestCase): a real repository creation outside the fixture config); raw/rawok wrappers (tests/test_helpers_fixture.py:64 module-level slow_build, :240, :535, :546, :747, :757); local wrapper sub('init', ...) (tests/test_fixture_git_isolation.py:212)"
+siblings: []
+cites:
+  - file: tests/test_fixture_git_isolation.py
+    lines: 74-83
+    sha: a7a39d3
+  - file: tests/test_docs_links.py
+    lines: 476-477
+    sha: a7a39d3
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: L2.1a-RT
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: a7a39d3a381a4867ad977eeb6d7c19b0a26f2c25
+    by: residual-controller-15
+review_round: 4
+caused_by_change: false
+dimension: B6 scan forms
