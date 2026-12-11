@@ -1115,7 +1115,7 @@ import ast  # noqa: E402
 import signal  # noqa: E402
 import time  # noqa: E402
 
-# R3-5 (F-20261126-9r6e), decision of hooks controller 5: every cycle-guard call runs under ``bounded`` for this many seconds,
+# R3-5 (F-20261126-9r6e), decision of hooks controller 5: every cycle-guard call runs under ``bounded`` for this many CPU seconds,
 # so a guard that stops ending the loop FAILS the test (a hang would end as a TIMEOUT of the whole module).
 CYCLE_BOUND = 60
 CYCLE_WHAT = "an alias cycle did not end: a loop guard is broken"
@@ -1485,7 +1485,7 @@ class WayOutTailTest(Repo):
 def status_text(d):
     """``githooks.status_result(d, FRAMEWORK).render(False)`` under a bound that fails the test when the call blocks (C4-2:
     a hook path that is a FIFO must not be opened for reading)."""
-    return bounded(lambda: githooks.status_result(d, FRAMEWORK).render(False), 10, "githooks.status_result blocked")
+    return bounded(lambda: githooks.status_result(d, FRAMEWORK).render(False), 10, "githooks.status_result blocked", hang=120)
 
 
 def _shim_bytes(name):
@@ -1507,9 +1507,9 @@ class HooksDirPathsTest(Repo):
 
     def commit(self, d, rec):
         """``commit_refusals`` on ``d``, guarded: a call that blocks (a FIFO opened for reading) fails the test (C4-2)."""
-        began = time.process_time()   # R3-6: CPU time, so a loaded machine cannot fail "within 5 s"; the alarm of
+        began = time.process_time()   # R3-6: CPU time, so a loaded machine cannot fail "within 5 s"; ``bounded`` is a CPU bound too
         out = bounded(lambda: bp.commit_refusals("git commit -m m", pol(root=d, cwd=d), self.runner(rec)), 10,
-                      "the commit check blocked")   # ``bounded`` stays the wall-clock bound that fails a blocked call
+                      "the commit check blocked", hang=120)   # ``hang`` is the wall-clock backstop that fails a blocked call
         self.assertLess(time.process_time() - began, 5)
         return out
 
@@ -1617,20 +1617,31 @@ HOME_LINE = ("FAIL hook.bash.bypass.home: moving HOME or XDG_CONFIG_HOME is refu
              "with the ! prefix")
 
 
-def bounded(fn, seconds=30, what="the check is not linear in the command length"):
-    """``fn()`` under a hard wall-clock bound that FAILS the test when the call does not return (C4-2, F-20261126-d2cx): the
-    alarm handler raises in the calling thread, so a call blocked in ``open`` of a FIFO is interrupted (PEP 475 re-raises
-    the handler's exception) and the test ends with an AssertionError within ``seconds``. Linear code takes well under 1 s
-    at 10**5 tokens, the quadratic scan of every remaining token took tens of minutes."""
-    def alarm(_sig, _frm):
-        raise AssertionError("no answer within %d s: %s" % (seconds, what))
-    old = signal.signal(signal.SIGALRM, alarm)
-    signal.alarm(seconds)
+def bounded(fn, seconds=30, what="the check is not linear in the command length", hang=None):
+    """``fn()`` under a CPU-time bound that FAILS the test when the call burns ``seconds`` of the process's CPU time (C4-2,
+    F-20261126-d2cx; F-20261210-t6fa: a wall-clock bound failed under machine load): ``ITIMER_PROF`` raises in the calling thread, so
+    a quadratic scan or a cycle that does not end ends with an AssertionError after ``seconds`` of CPU. Linear code takes well
+    under 1 s of CPU at 10**5 tokens, the quadratic scan of every remaining token took tens of minutes. ``hang`` (seconds of wall
+    time) is the backstop of a call that blocks and so uses no CPU, a FIFO opened for reading (PEP 475 re-raises the handler's
+    exception): the test ends with an AssertionError within ``hang`` seconds; a call that returns does not count against it."""
+    def cpu(_sig, _frm):
+        raise AssertionError("no answer within %d CPU s: %s" % (seconds, what))
+
+    def wall(_sig, _frm):
+        raise AssertionError("blocked for %d s of wall time: %s" % (hang, what))
+    old_prof = signal.signal(signal.SIGPROF, cpu)
+    old_alarm = signal.signal(signal.SIGALRM, wall) if hang else None
+    signal.setitimer(signal.ITIMER_PROF, seconds)
+    if hang:
+        signal.alarm(hang)
     try:
         return fn()
     finally:
-        signal.alarm(0)
-        signal.signal(signal.SIGALRM, old)
+        signal.setitimer(signal.ITIMER_PROF, 0)
+        if hang:
+            signal.alarm(0)
+            signal.signal(signal.SIGALRM, old_alarm)
+        signal.signal(signal.SIGPROF, old_prof)
 
 
 class LinearTimeTest(unittest.TestCase):
@@ -2563,7 +2574,7 @@ class G3GrammarGeneratedTest(Repo):
                     classes.add("allowed" if ok else "no top level" if top is None else "not allowed")
                 if got != want:
                     bad.append("actor=%r form=%r d=%r text=%r want=%r got=%r" % (actor, form, dname, text, want, got))
-        bounded(run, 120, "a target check blocked")
+        bounded(run, 120, "a target check blocked", hang=600)
         self.assertEqual(n, 360)
         gen_fail(self, "G3b", GEN_SEED, bad, n)
         self.assertEqual(classes, G3B_CLASSES)   # R4-4: every oracle class of G3b occurs
@@ -5795,6 +5806,9 @@ P2C_SPELLINGS = {   # spelling kind -> the word for a target: bash makes each th
     "command-substitution": lambda t: '"$(echo %s)"' % t,
     "backtick": lambda t: "`echo %s`" % t,
     "arithmetic": lambda t: "$((0))" + t,
+    "process-substitution-eq": lambda t: "=(echo %s)" % t,   # F-20261211-nz23: zsh `=(command)`; the scanner splits it into `=` and `(`
+    "process-substitution-in": lambda t: "<(echo %s)" % t,
+    "process-substitution-out": lambda t: ">(echo %s)" % t,
 }
 
 
@@ -5808,11 +5822,11 @@ class P2cRunTimeStdinTest(unittest.TestCase):
             with self.subTest(text=text, key=key):
                 self.assertEqual(bp.write_text_refusals(text, {}, key), want)
 
-    def test_S1_generated_class(self):   # 13 spelling kinds x 4 targets x 12 shells x 2 prefixes = 1248, exhaustive, seeded order
+    def test_S1_generated_class(self):   # 16 spelling kinds x 4 targets x 12 shells x 2 prefixes = 1536, exhaustive, seeded order
         names = R6_SHELLS + R6_SHELL_VARIABLES
         cases = [(kind, target, shell, prefix) for kind in P2C_SPELLINGS for target in P2C_TARGETS for shell in names
                  for prefix in ("", "nice")]
-        self.assertEqual(len(cases), 13 * 4 * 12 * 2)
+        self.assertEqual(len(cases), 16 * 4 * 12 * 2)
         random.Random(P2A_SEED).shuffle(cases)
         bad = []
         for kind, target, shell, prefix in cases:
@@ -5855,6 +5869,233 @@ class P2cRunTimeStdinTest(unittest.TestCase):
         for word in ("$'Ꟁ.sh'", "Ꟁ*", "/dev/Ꟁ", "~/Ꟁ"):
             self.check("%s | bash %s" % (P2A_FEED, word), [R6_OPERATOR])
         self.check("%s | bash %s.sh" % (P2A_FEED, cp), [])
+
+
+# ---- rows SP, SL, PS, V1 (Task 3b.2-F narrowing, stdin group: F-20261211-ky9a (3B U1), F-20261211-jf9g (3C U2), F-20261211-nz23 (3C F1))
+SP_SHELLS = ("bash", "sh", "zsh")
+SP_PREFIXES = ("/dev", "/proc/self/fd", "/dev/fd")
+SP_SEPARATORS = ("/", "//")
+SP_DOTS = ("", "/./", "/x/../", "x/../../")   # none; a dot segment; a dot-dot segment after a directory; a relative climb out of the cwd
+SP_TARGETS = ("stdin", "0")
+SP_NAMES = {("/dev", "stdin"), ("/dev/fd", "0"), ("/proc/self/fd", "0")}   # the explicit filter: the only pairs that name stdin
+
+
+def sp_word(prefix, sep, dots, mask, target):
+    """One word of the class: ``prefix`` with its first segment (``dev``, ``proc``) cased by the bits of ``mask`` (a set bit
+    upper-cases that letter), the segments joined by ``sep``, after the dot segments ``dots`` (their ``/`` also ``sep``)."""
+    head, _slash, rest = prefix[1:].partition("/")
+    head = "".join(ch.upper() if mask >> at & 1 else ch for at, ch in enumerate(head))
+    body = sep.join([head] + (rest.split("/") if rest else []) + [target])
+    return (dots.replace("/", sep) if dots else sep) + body
+
+
+def sp_words():
+    out = []
+    for prefix, target in itertools.product(SP_PREFIXES, SP_TARGETS):
+        if (prefix, target) not in SP_NAMES:   # unbuildable: no such device name (`/dev/0`, `/dev/fd/stdin`, ...)
+            continue
+        letters = len(prefix[1:].partition("/")[0])
+        for sep, dots, mask in itertools.product(SP_SEPARATORS, SP_DOTS, range(1 << letters)):
+            out.append(sp_word(prefix, sep, dots, mask, target))
+    return out
+
+
+class SpStdinPathTest(unittest.TestCase):
+    """Rows SP and SL (F-20261211-ky9a, -jf9g; the class of F-20261129-kdtx): after a stdin shell, a word with a ``..`` segment,
+    an absolute word with a ``.`` segment, or a word whose ASCII case-fold starts with ``/dev/`` or ``/proc/`` (after its runs of
+    ``/`` are collapsed) may name stdin: refused with the line a ``/dev/stdin`` operand gets. A literal path with none of these
+    keeps its verdict."""
+
+    def check(self, text, want):
+        for key in ("session", "a1"):
+            with self.subTest(text=text, key=key):
+                self.assertEqual(bp.write_text_refusals(text, {}, key), want)
+
+    def test_SP_generated_class(self):   # 32 (prefix, target, case) x 2 separators x 4 dot forms = 256 words x 3 shells = 768, seeded order
+        words = sp_words()
+        self.assertEqual(len(words), (8 + 16 + 8) * 2 * 4)   # /dev stdin: 2**3 cases; /proc/self/fd 0: 2**4; /dev/fd 0: 2**3
+        self.assertEqual(len(set(words)), len(words))
+        cases = [(word, shell) for word in words for shell in SP_SHELLS]
+        random.Random(P2A_SEED).shuffle(cases)
+        bad = []
+        for word, shell in cases:
+            text = "%s | %s %s" % (P2A_FEED, shell, word)
+            got = bp.write_text_refusals(text, {}, "session")
+            if got != [R6_OPERATOR]:
+                bad.append("seed=%d text=%r want=%r got=%r" % (P2A_SEED, text, [R6_OPERATOR], got))
+        gen_fail(self, "SP", P2A_SEED, bad, len(cases))
+        for dots in SP_DOTS:   # every dimension member occurs
+            self.assertTrue(any(w.startswith(dots.replace("/", sep) if dots else sep) for w in words for sep in SP_SEPARATORS), dots)
+        for letter in "DEVPROC":
+            self.assertTrue(any(letter in w for w in words), letter)
+
+    def test_SP_the_review_members(self):   # the records' own spellings (ky9a, jf9g), each with every shell
+        for word in ("/./dev/stdin", "/./dev/fd/0", "/./proc/self/fd/0", "/tmp/../dev/stdin", "/x/../proc/self/fd/0",
+                     "x/../../dev/stdin", "/DEV/stdin", "/Dev/stdin", "/dEv/stdin", "/DEV/fd/0", "/DEV/fd/1", "/PROC/self/fd/0"):
+            for shell in SP_SHELLS:
+                self.check("%s | %s %s" % (P2A_FEED, shell, word), [R6_OPERATOR])
+
+    def test_SP_option_and_position(self):   # after an option, `--`, a prefix word, and before an argument
+        for operand in ("-e /./dev/stdin", "-- /DEV/stdin", "-x -- x/../../dev/stdin", "/DEV/fd/0 2>&1", "/./dev/stdin x"):
+            for shell in SP_SHELLS:
+                for prefix in ("", "nice "):
+                    self.check("%s | %s%s %s" % (P2A_FEED, prefix, shell, operand), [R6_OPERATOR])
+
+    def test_SP_dot_segments_of_other_words(self):   # `..` anywhere, `.` in an absolute word: it may reach /dev (fail closed)
+        for word in ("a/../b", "..", "../x.sh", "/usr/./bin/x", "/usr/bin/..", "/.", "//./x"):
+            self.check("%s | bash %s" % (P2A_FEED, word), [R6_OPERATOR])
+
+    def test_SL_literal_paths_keep_their_verdict(self):   # each `[]` at 8c5c0d13050d349733b67eb75219b38e70280815 (the table's SL row)
+        for word in ("/usr/bin/x", "./run.sh", "a/b", "/devices/x", "a/./b", "./a", "a..b", "...", "/Usr/bin/x", "/devx", "/procx/self"):
+            for shell in SP_SHELLS:
+                self.check("%s | %s %s" % (P2A_FEED, shell, word), [])
+
+    def test_SP_no_git_token_is_not_refused(self):
+        self.check("echo hi | bash /./dev/stdin", [])
+        self.check("echo hi | bash /DEV/stdin", [])
+
+    def test_SP_V1_digits(self):   # never an int(): 4300 and 4301 digits are the same word class
+        for n in (4300, 4301):
+            digits = "9" * n
+            for form in ("/./dev/fd/%s", "/DEV/fd/%s", "x/../../dev/fd/%s", "/PROC/%s/fd/0", "/proc/self/fd/%s/../0"):
+                self.check("%s | bash %s" % (P2A_FEED, form % digits), [R6_OPERATOR])
+            for form in ("x%s", "./%s", "/x/%s"):
+                self.check("%s | bash %s" % (P2A_FEED, form % digits), [])
+
+    def test_SP_V1_code_point(self):   # U+A7C0: Cn on 3.9 (Unicode 13), Lu on 3.13 (Unicode 15.1): the same verdict; the fold is ASCII only
+        cp = "Ꟁ"
+        for form in ("/./dev/%s", "/DEV/%s/fd/0", "/%s/../dev/stdin", "x/../%s/../../dev/stdin"):
+            self.check("%s | bash %s" % (P2A_FEED, form % cp), [R6_OPERATOR])
+        for form in ("/%s/dev/stdin", "./%s.sh", "/%s", "/dev%s/stdin", "/DEV%s/stdin"):
+            self.check("%s | bash %s" % (P2A_FEED, form % cp), [])
+
+    def test_SP_V1_base_exception_group(self):   # BaseExceptionGroup is absent on 3.9: the changed functions do not name it, and no call raises
+        import builtins
+        self.assertEqual(hasattr(builtins, "BaseExceptionGroup"), sys.version_info >= (3, 11))
+        for fn in (bp._stdin_path, bp._run_time, bp._after_shell):
+            self.assertNotIn("BaseExceptionGroup", inspect.getsource(fn))
+        for word in ("/./dev/stdin", "/DEV/stdin", "x/../../dev/stdin", "=(cat)"):
+            bp.write_text_refusals("%s | bash %s" % (P2A_FEED, word), {}, "session")
+
+    def test_ET_the_private_helpers_and_public_signatures(self):   # row ET: `_stdin_path`, `_run_time` are private, one word each
+        self.assertEqual(list(inspect.signature(bp._stdin_path).parameters), ["word"])
+        self.assertEqual(list(inspect.signature(bp.write_text_refusals).parameters), ["text", "aliases", "agent_key"])
+        self.assertIs(bp._stdin_path("/./dev/stdin"), True)
+        self.assertIs(bp._stdin_path("./run.sh"), False)
+
+
+PS_OPENERS = ("=(", "<(", ">(")
+PS_BODIES = ("cat)", "echo x)", "echo /dev/stdin)")
+PS_POSITIONS = (("operand", "%(shell)s %(word)s"), ("after an option", "%(shell)s -e %(word)s"), ("after --", "%(shell)s -- %(word)s"),
+                ("after a prefix", "nice %(shell)s %(word)s"), ("after a redirection", "%(shell)s 2>&1 %(word)s"))
+
+
+class PsProcessSubstitutionTest(unittest.TestCase):
+    """Row PS (F-20261211-nz23, the class of F-20261210-4tcy): after a stdin shell, a process-substitution opener ``=(`` (zsh), ``<(``
+    or ``>(`` where the script operand is expected makes the operand a run-time word: refused with the line a ``/dev/stdin``
+    operand gets. After a first operand it is an argument of that script and keeps its verdict."""
+
+    def check(self, text, want):
+        for key in ("session", "a1"):
+            with self.subTest(text=text, key=key):
+                self.assertEqual(bp.write_text_refusals(text, {}, key), want)
+
+    def test_PS_generated_class(self):   # 3 openers x 3 bodies x 12 shells x 5 positions = 540, exhaustive, seeded order
+        names = R6_SHELLS + R6_SHELL_VARIABLES
+        cases = [(opener, body, shell, position) for opener in PS_OPENERS for body in PS_BODIES for shell in names
+                 for position in PS_POSITIONS]
+        self.assertEqual(len(cases), 3 * 3 * 12 * 5)
+        random.Random(P2A_SEED).shuffle(cases)
+        bad = []
+        for opener, body, shell, (_label, template) in cases:
+            text = "%s | %s" % (P2A_FEED, template % {"shell": shell, "word": opener + body})
+            got = bp.write_text_refusals(text, {}, "session")
+            if got != [R6_OPERATOR]:
+                bad.append("seed=%d text=%r want=%r got=%r" % (P2A_SEED, text, [R6_OPERATOR], got))
+        gen_fail(self, "PS", P2A_SEED, bad, len(cases))
+
+    def test_PS_each_opener_with_bash_sh_zsh(self):   # the named members
+        for opener in PS_OPENERS:
+            for shell in SP_SHELLS:
+                self.check("%s | %s %scat)" % (P2A_FEED, shell, opener), [R6_OPERATOR])
+
+    def test_PS_a_quoted_word_that_starts_with_an_opener(self):   # the scanner keeps `=(cat)` of a quoted word whole: fail closed, as `_run_time` reads it
+        for word in ("'=(cat)'", '"<(cat)"', "'>(cat)'", '"=(cat)"'):
+            for shell in SP_SHELLS:
+                self.check("%s | %s %s" % (P2A_FEED, shell, word), [R6_OPERATOR])
+
+    def test_PS_after_an_operand_keeps_the_verdict(self):   # the first operand is the script; the rest are its arguments
+        for tail in ("x.sh =(cat)", "x.sh <(cat)", "x.sh >(cat)", "-c 'wc -l' =(cat)", "-c 'wc -l' <(cat)", "-e x.sh =(echo x)"):
+            for shell in SP_SHELLS:
+                self.check("%s | %s %s" % (P2A_FEED, shell, tail), [])
+
+    def test_PS_no_git_token_is_not_refused(self):
+        self.check("echo hi | zsh =(cat)", [])
+
+    def test_PS_the_limit_command_path_expansion(self):   # `=cat` and `=stdin`: zsh's command-path expansion names a file of $PATH, not stdin
+        for word in ("=cat", "=stdin"):
+            for shell in SP_SHELLS:
+                self.check("%s | %s %s" % (P2A_FEED, shell, word), [])
+
+    def test_PS_V1_digits(self):   # never an int(): 4300 and 4301 digits are the same word class
+        for n in (4300, 4301):
+            for opener in PS_OPENERS:
+                self.check("%s | zsh %secho %s)" % (P2A_FEED, opener, "9" * n), [R6_OPERATOR])
+
+    def test_PS_V1_code_point(self):   # U+A7C0: Cn on 3.9, Lu on 3.13: the same verdict
+        for opener in PS_OPENERS:
+            self.check("%s | zsh %secho Ꟁ)" % (P2A_FEED, opener), [R6_OPERATOR])
+        self.check("%s | zsh Ꟁ.sh =(cat)" % P2A_FEED, [])
+
+
+class R7WitnessTest(unittest.TestCase):
+    """F-20261210-jggz (R7-1, R7-2, R7-6 split on 3.9): the callable staticmethod subclass registered in ``R7_WRAPPERS`` (F-20261210-gey3)
+    is callable on 3.9 and 3.13, so only the ``isinstance(..., _CALLABLE_WRAPPERS)`` line of each of the three sites refuses it: the
+    tests ``R7CallableTest.test_A2_state_access_callable_staticmethod_subclass`` (R7-1, R7-2: ``Policy.state_access``, :171) and
+    ``test_A2_run_gates_callable_staticmethod_subclass`` (R7-1, R7-6: ``commit_refusals``, :974) fail without that line on 3.9."""
+
+    def test_A2_the_witness_is_callable_on_both_interpreters(self):
+        witness = dict(R7_WRAPPERS)["callable staticmethod subclass"]
+        self.assertIsInstance(witness, staticmethod)
+        self.assertTrue(callable(witness))   # on 3.9 the plain `callable()` line after the isinstance line passes it
+        self.assertEqual(callable(staticmethod(_r7_f0)), sys.version_info >= (3, 10))   # the plain object is the 3.13-only case
+
+    def test_A2_the_named_tests_exist(self):
+        for name in ("test_A2_state_access_callable_staticmethod_subclass", "test_A2_run_gates_callable_staticmethod_subclass"):
+            self.assertTrue(callable(getattr(R7CallableTest, name)), name)
+
+
+class BoundedCpuTest(unittest.TestCase):
+    """F-20261210-t6fa: ``bounded`` is a CPU-time bound (``ITIMER_PROF``): a loaded machine cannot fail a call that is slow on the
+    wall clock only, and a quadratic or cyclic run, which burns CPU, still fails. ``hang`` is the wall-clock backstop of the calls
+    that block (a FIFO opened for reading uses no CPU)."""
+
+    def test_a_busy_loop_fails_at_the_cpu_limit(self):
+        def spin():
+            while True:
+                pass
+        began = time.process_time()
+        with self.assertRaises(AssertionError) as cm:
+            bounded(spin, 1, "a loop")
+        self.assertEqual(str(cm.exception), "no answer within 1 CPU s: a loop")
+        self.assertLess(time.process_time() - began, 10)
+
+    def test_wall_time_alone_does_not_fail(self):   # 1.5 s on the wall clock, about 0 CPU, limit 1
+        self.assertEqual(bounded(lambda: (time.sleep(1.5), "done")[1], 1, "a sleep"), "done")
+
+    def test_a_blocked_call_fails_at_the_hang_limit(self):
+        began = time.monotonic()
+        with self.assertRaises(AssertionError) as cm:
+            bounded(lambda: time.sleep(30), 30, "a block", hang=1)
+        self.assertEqual(str(cm.exception), "blocked for 1 s of wall time: a block")
+        self.assertLess(time.monotonic() - began, 20)
+
+    def test_timers_and_handlers_are_restored(self):
+        before = (signal.getsignal(signal.SIGPROF), signal.getsignal(signal.SIGALRM))
+        bounded(lambda: None, 5, "x", hang=50)
+        self.assertEqual((signal.getsignal(signal.SIGPROF), signal.getsignal(signal.SIGALRM)), before)
+        self.assertEqual(signal.getitimer(signal.ITIMER_PROF), (0.0, 0.0))
+        self.assertEqual(signal.getitimer(signal.ITIMER_REAL), (0.0, 0.0))
 
 
 # ---- row N1 (F-20261210-m87c)

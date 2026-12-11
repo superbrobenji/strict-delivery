@@ -338,22 +338,38 @@ def _operands(words: tuple) -> list:
 _DIGITS = frozenset("0123456789")
 
 
+_ASCII_FOLD = {code: code + 32 for code in range(65, 91)}   # `A`-`Z` to `a`-`z` only: no ``str.lower``, no Unicode database call (CD6)
+
+
 def _stdin_path(word: str) -> bool:
-    """Row K1 (F-20261129-kdtx, controller decision): whether ``word`` (quote-removed by the scanner), with every run of ``/``
-    collapsed to one, starts with ``/dev/`` or ``/proc/``: it may name stdin (``/dev/stdin``, ``/dev/fd/0``, ``/proc/self/fd/0``
-    and their ``//``, ``/./``, ``/../`` and ``$$`` spellings), so the shell may read its script from stdin. A relative path or a
+    """Rows K1, SP (F-20261129-kdtx, F-20261211-ky9a, -jf9g; controller decisions, fail closed): whether ``word`` (quote-removed by
+    the scanner), with every run of ``/`` collapsed to one, may name stdin, so the shell may read its script from stdin: it holds a
+    ``..`` segment (absolute or relative: ``/tmp/../dev/stdin``, ``x/../../dev/stdin``), or it is absolute and holds a ``.`` segment
+    (``/./dev/stdin``), or its ASCII case-fold starts with ``/dev/`` or ``/proc/`` (``/dev/stdin``, ``/dev/fd/0``,
+    ``/proc/self/fd/0`` and their ``//``, ``/./``, ``/../`` and ``$$`` spellings; ``/DEV/stdin`` on a case-insensitive volume). A
+    relative word whose only dot segments are ``.`` (``./run.sh``) cannot leave the working directory and keeps its verdict. A
     symlink that reaches ``/dev/stdin`` is a stated limit (no listing of files, plan :3792)."""
-    return re.sub("/+", "/", word).startswith(("/dev/", "/proc/"))
+    path = re.sub("/+", "/", word)
+    parts = path.split("/")
+    if ".." in parts or (path[:1] == "/" and "." in parts):   # row SP: a climb, or a dot segment of an absolute path
+        return True
+    return path.translate(_ASCII_FOLD).startswith(("/dev/", "/proc/"))   # row SP: a case-insensitive volume
 
 
 _RUN_TIME = frozenset("$`*?[{~")   # `$` also stands for ANSI-C and locale quoting: the scanner removes the quotes and keeps the `$`
 
 
+_OPENERS = ("=(", "<(", ">(")   # process substitution (``=(`` is zsh's): the scanner splits an unquoted one into its first character and `(`
+
+
 def _run_time(word: str) -> bool:
     """Row S1 (F-20261210-4tcy, controller decision): whether ``word`` (quote-removed by the scanner) is no literal word: it
     holds a parameter, command or arithmetic expansion, a backtick, a glob character, a brace, a tilde, or the ``$`` of ANSI-C
-    or locale quoting, so bash may make it ``/dev/stdin`` only at run time. After a stdin shell such a word gets the line a
-    ``/dev/stdin`` operand gets (fail closed). No Unicode database call (decision CD6)."""
+    or locale quoting, so bash may make it ``/dev/stdin`` only at run time. Row PS (F-20261211-nz23, controller decision): a
+    word that starts with a process-substitution opener (``=(``, ``<(``, ``>(``) is one too. After a stdin shell such a word
+    gets the line a ``/dev/stdin`` operand gets (fail closed). No Unicode database call (decision CD6)."""
+    if word.startswith(_OPENERS):   # row PS: a quoted word is kept whole by the scanner
+        return True
     return any(ch in _RUN_TIME for ch in word)
 
 
@@ -372,9 +388,13 @@ def _after_shell(state: tuple, word: str, ahead: str) -> tuple:
     (it is no script operand); ``operand``: a single-dash ``c`` option or a script operand was seen (not a file-descriptor
     number of a redirection: ``_no_operand``); ``forced``: an ``s`` option was
     seen, or (rows K1, S1) a word that may name stdin (``_stdin_path``) or may become a path only at run time
-    (``_run_time``: F-20261210-4tcy) came before any operand."""
+    (``_run_time``: F-20261210-4tcy) came before any operand; row PS (F-20261211-nz23): an unquoted process-substitution opener,
+    which the scanner splits into ``word`` (``=``, ``<``, ``>``) and ``ahead`` (``(``), is no script operand (the ``(`` ends the
+    command, so a shell with no operand before it reads stdin: ``_stdin_shell``)."""
     skip, operand, forced = state
     if skip:
+        return False, operand, forced
+    if word + ahead in _OPENERS:   # row PS: `=(cat)`, `<(cat)`, `>(cat)` is no script operand (the `(` ends the command)
         return False, operand, forced
     if word in _REDIRECTS:
         return True, operand, forced
