@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261211-r3t6
+status: open
+source: "residual R3.1 delta review 3 (residual/R3.1-review-3.md) L1: no test of a non-taking kind entry equal to a handoff read (context.yml kinds.program: [docs/read-b.md], handoff required_reads [docs/read-b.md]): the read prints once and the line says 1 required reads not added; only the every shape is tested (tests/test_hook_session_start.py:881); not fix-caused. Owner: R3.1 follow-up (proposed)."
+severity: LOW
+class: "n of the not-added FAIL line vs reads printed under other entries: every entry equal to a handoff read (tested), non-taking kind entry equal to a handoff read (not tested); search: git grep -n seen -- gates/lib/context.py"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: R3.1-follow-up-proposed
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 6300c6747a49ac8e7199a14a6e5b1136dd170fbd
+    by: controller-residual-23
+review_round: 3
+caused_by_change: false
+dimension: count in the handoff not-added FAIL line
