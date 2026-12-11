@@ -32,9 +32,9 @@ M = {
     # K tests.test_bashpolicy.R7CallableTest (test_A2_run_gates_function_of_one_argument)
     'R7-9': ('gates/lib/bashpolicy.py', '_CALLABLE_WRAPPERS):   # row A2 (R6a-2): the same text on 3.9 and 3.13\n        raise TypeError("run_gates must be callable")', '_CALLABLE_WRAPPERS):   # row A2 (R6a-2): the same text on 3.9 and 3.13\n        raise TypeError("run_gates must be callable.")'),
     # K tests.test_bashpolicy.R7CallableTest (test_A2_run_gates_staticmethod_*: 3.13)
-    # dropped R7-10: :84.1 and line 100 (constant at gates/lib/bashpolicy.py:723, not a condition or guard)
+    'R7-10': ('gates/lib/bashpolicy.py', '    for path in (where, p.cwd):', '    for path in (where,):'),
     # K tests.test_bashpolicy.R7NulTest (test_A3_cwd_with_a_clean_absolute_argv_C), R7NulGeneratedTest
-    # dropped R7-13: :84.1 and line 100 (constant at gates/lib/bashpolicy.py:723, not a condition or guard)
+    'R7-13': ('gates/lib/bashpolicy.py', '    for path in (where, p.cwd):', '    for path in (p.cwd,):'),
     # K tests.test_bashpolicy.R7NulTest (test_A3_argv_C_relative_middle)
     'R7-14': ('gates/lib/bashpolicy.py', '        if "\\0" in path:', '        if "\\0" not in path:'),
     # K tests.test_bashpolicy.R7NulTest (test_A3_cwd_middle, test_A3_without_a_nul_the_verdict_is_unchanged)
@@ -64,7 +64,7 @@ M = {
     # K tests.test_bashpolicy.R7FdRedirectTest (test_U2_generated_fd_forms)
     'R7-72': ('gates/lib/bashpolicy.py', '    if _no_operand(word, ahead):   # row U2\n        return False, operand, forced\n', '    if _no_operand(word, ahead):   # row U2\n        return False, True, forced\n'),
     # K tests.test_bashpolicy.R7FdRedirectTest (test_U2_expansion_form0)
-    # dropped R7-76: :84.1 and line 100 (constant at gates/lib/bashpolicy.py:405, not a condition or guard)
+    'R7-76': ('gates/lib/bashpolicy.py', '    padded = words + (";",)\n', '    padded = words + ("",)\n'),
     # K tests.test_bashpolicy.R6StdinShellTest (test_S1_env)
     # dropped R7-77: :84.1 and line 100 (call at gates/lib/bashpolicy.py:406, not a condition or guard)
     # K tests.test_bashpolicy.R7FdRedirectTest (test_U2_generated_fd_forms)
@@ -82,7 +82,7 @@ M = {
     # K tests.test_bashpolicy.R7SplitFeedTest (test_U1_reproducers)
     'R7-90': ('gates/lib/bashpolicy.py', '    if stdin and extended:   # row U1', '    if extended:   # row U1'),
     # K tests.test_bashpolicy.R7SplitFeedTest (test_U1_no_stdin_shell_no_new_view)
-    # dropped R7-93: :84.1 and line 100 (call at gates/lib/bashpolicy.py:449, not a condition or guard)
+    'R7-93': ('gates/lib/bashpolicy.py', '        views.extend((word, " ".join(shellscan.scan(word).words)) for word in quoted)\n', '        views.extend((word, word) for word in quoted)\n'),
     # K tests.test_bashpolicy.R7SplitFeedTest (test_U1_reproducers)
     'R7-95': ('gates/lib/bashpolicy.py', '            refused = refused or (bool(nested) and _ansi_escape(one))\n', '            refused = refused or (bool(nested) and _ansi_escape(text))\n'),
     # K tests.test_bashpolicy.R7AnsiTest (test_B2_c_form0..6, test_B2_eval_form0..6: the outer text holds `$\'`, not `$'`)
@@ -126,7 +126,7 @@ M = {
     # K tests.test_bashpolicy.P2aRefWritesTest (test_W1_read_forms_keep_their_verdict)
     'P2A-10': ('gates/lib/bashpolicy.py', '        if tok in WRITE_ACTIONS and any(word in later for word in WRITE_ACTIONS[tok]):\n', '        if tok in WRITE_ACTIONS:\n'),
     # K tests.test_bashpolicy.P2aRefWritesTest (test_W1_read_forms_keep_their_verdict: `git add notes`)
-    # dropped P2A-11: :84.1 and line 100 (call at gates/lib/bashpolicy.py:858, not a condition or guard)
+    'P2A-11': ('gates/lib/bashpolicy.py', '    for tok in reversed(_runs(view)):\n', '    for tok in _runs(view):\n'),
     # K tests.test_bashpolicy.P2aRefWritesTest (test_W1_generated_forms)
     'P2A-12': ('gates/lib/bashpolicy.py', '            or any(_action_indicated(view) for view in views)\n', ''),
     # K tests.test_bashpolicy.P2aNestedNoVerifyTest (test_D1_generated)
@@ -285,13 +285,13 @@ M = {
 KILL = {
     'R7-1': ('tests.test_bashpolicy',), 'R7-2': ('tests.test_bashpolicy',), 'R7-3': ('tests.test_bashpolicy',),
     'R7-5': ('tests.test_bashpolicy',), 'R7-6': ('tests.test_bashpolicy',), 'R7-7': ('tests.test_bashpolicy',),
-    'R7-9': ('tests.test_bashpolicy',),    'R7-14': ('tests.test_bashpolicy',), 'R7-15': ('tests.test_bashpolicy',), 'R7-16': ('tests.test_bashpolicy',),
+    'R7-9': ('tests.test_bashpolicy',), 'R7-10': ('tests.test_bashpolicy',), 'R7-13': ('tests.test_bashpolicy',), 'R7-14': ('tests.test_bashpolicy',), 'R7-15': ('tests.test_bashpolicy',), 'R7-16': ('tests.test_bashpolicy',),
     'R7-17': ('tests.test_bashpolicy',), 'R7-18': ('tests.test_bashpolicy',), 'R7-20': ('tests.test_bashpolicy',),
     'R7-21': ('tests.test_bashpolicy',), 'R7-24': ('tests.test_bashpolicy',), 
     'R7-37': ('tests.test_bashpolicy',), 'R7-38': ('tests.test_bashpolicy',), 'R7-40': ('tests.test_bashpolicy',),
     'R7-69': ('tests.test_bashpolicy',), 'R7-71': ('tests.test_bashpolicy',), 'R7-72': ('tests.test_bashpolicy',),
     'R7-82': ('tests.test_bashpolicy',), 'R7-84': ('tests.test_bashpolicy',),
-    'R7-87': ('tests.test_bashpolicy',), 'R7-89': ('tests.test_bashpolicy',), 'R7-90': ('tests.test_bashpolicy',),
+    'R7-87': ('tests.test_bashpolicy',), 'R7-89': ('tests.test_bashpolicy',), 'R7-90': ('tests.test_bashpolicy',), 'R7-93': ('tests.test_bashpolicy',),
     'R7-95': ('tests.test_bashpolicy',),
     'R7-4': ('tests.test_bashpolicy',),
     'R7-8': ('tests.test_bashpolicy',),
@@ -301,11 +301,13 @@ KILL = {
     'R7-73': ('tests.test_bashpolicy',),
     'R7-74': ('tests.test_bashpolicy',),
     'R7-75': ('tests.test_bashpolicy',),
+    'R7-76': ('tests.test_bashpolicy',),
     'P2A-1': ('tests.test_bashpolicy',),
     'P2A-7': ('tests.test_bashpolicy',),
     'P2A-8': ('tests.test_bashpolicy',),
     'P2A-9': ('tests.test_bashpolicy',),
     'P2A-10': ('tests.test_bashpolicy',),
+    'P2A-11': ('tests.test_bashpolicy',),
     'P2A-12': ('tests.test_bashpolicy',),
     'P2A-15': ('tests.test_hook_bash_rules',),
     'P2A-16': ('tests.test_hook_bash_rules',),
@@ -363,6 +365,10 @@ GUARD = (
     'R7-82',
     'R7-89',
     'R7-90',
+    'R7-10',
+    'R7-13',
+    'R7-76',
+    'R7-93',
     'R7-1',
     'R7-16',
     'R7-17',
@@ -383,9 +389,11 @@ GUARD = (
     'R7-74',
     'R7-75',
     'P2A-1',
+    'P2A-7',
     'P2A-8',
     'P2A-9',
     'P2A-10',
+    'P2A-11',
     'P2A-12',
     'P2A-15',
     'P2A-16',

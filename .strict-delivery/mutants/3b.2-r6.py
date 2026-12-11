@@ -84,7 +84,7 @@ M = {
     # dropped R6-34: :84.1 and line 100 (call at gates/lib/bashpolicy.py:404, not a condition or guard)
     # K tests.test_bashpolicy.R6StdinShellTest (test_invariants_of_the_replaced_code: `; echo git`, an empty first command)
     # R6-35 and R6-36 re-pointed (fix round 7a): the loop is now `padded = words + (";",)` and `enumerate(padded)`
-    # dropped R6-35: :84.1 and line 100 (constant at gates/lib/bashpolicy.py:405, not a condition or guard)
+    "R6-35": ("gates/lib/bashpolicy.py", '    padded = words + (";",)\n', '    padded = words + ("x",)\n'),
     # K tests.test_bashpolicy.R6StdinShellTest (test_S1_<prefix>: the last command of the text is not judged)
     "R6-36": ("gates/lib/bashpolicy.py", '    for at, word in enumerate(padded):\n        if word in _COMMAND_ENDS:\n            if any(', '    for at, word in enumerate(padded):\n        if word not in _COMMAND_ENDS:\n            if any('),
     # K tests.test_bashpolicy.R6StdinShellTest (test_S1_<prefix>)
@@ -166,7 +166,7 @@ KILL = {
     "R6-19": ("tests.test_bashpolicy",), "R6-20": ("tests.test_bashpolicy",), "R6-21": ("tests.test_bashpolicy",),
     "R6-22": ("tests.test_bashpolicy",), "R6-23": ("tests.test_bashpolicy",), "R6-24": ("tests.test_bashpolicy",),
     "R6-25": ("tests.test_bashpolicy",), "R6-26": ("tests.test_bashpolicy",), "R6-27": ("tests.test_bashpolicy",),
-    "R6-28": ("tests.test_bashpolicy",), "R6-29": ("tests.test_bashpolicy",),    "R6-36": ("tests.test_bashpolicy",),
+    "R6-28": ("tests.test_bashpolicy",), "R6-29": ("tests.test_bashpolicy",), "R6-35": ("tests.test_bashpolicy",),    "R6-36": ("tests.test_bashpolicy",),
     "R6-37": ("tests.test_bashpolicy",), "R6-38": ("tests.test_bashpolicy",), "R6-39": ("tests.test_bashpolicy",),
     "R6-40": ("tests.test_bashpolicy",), "R6-41": ("tests.test_bashpolicy",), "R6-42": ("tests.test_bashpolicy",),
     "R6-43": ("tests.test_bashpolicy",),    "R6-57": ("tests.test_bashpolicy",),
@@ -197,6 +197,7 @@ GUARD = (
     "R6-28",
     "R6-29",
     "R6-3",
+    "R6-35",
     "R6-36",
     "R6-37",
     "R6-38",
