@@ -3,7 +3,7 @@
 # (N1-N10, N12-N15, N17-N19, N21, N23 (BASE_WORDS, one per word), N24-N28, N30-N33, N72 for the lists); N74..N160 are
 # operands of the part 1 and 1a code; N161.. are the part 1b ref list (`ref_refusals` and its helpers). "tb" =
 # tests/test_bashpolicy.py, "th" = the 3b.3 hook classes (Lists3b3HookTest, Rows3b3HookTest, RefHookTest), now in
-# tests/test_hook_bash_rules.py (the Task 3b.3 batch split tests/test_hook_bash.py by class). Part 2 (generators H1-H8) and part 1c (the gh list) append later.
+# tests/test_hook_bash_rules.py (the Task 3b.3 batch split tests/test_hook_bash.py by class). Part 1c-A (the gh list's trigger, program and option rules, `gh repo sync`, `gh alias`; REF_WORDS and the wiring) is GH-1..GH-38 at the end of M; part 1c-B (`gh pr merge`, `gh api`) and part 2 (generators H1-H8) append later.
 # Trimmed by the owner's rules of 2026-11-29 (stream-common lines 83-92), cut numbers as in line 84: (1) per-operand ids only on
 # guard conditions, one hand-picked id for every other changed condition; (2) comparisons only their boundary variants;
 # (3) not a table rule (CI sampling); (4) one id per condition where a generated test matrix enumerates the operand; (5) no
@@ -165,11 +165,12 @@ M = {
     # --- part 1b: the ref list. Text and the words it reads (REF_WORDS, LIST_SUBS), the character classes of a group name
     'N161': ('gates/lib/bashpolicy.py', 'REF_LINE = "FAIL hook.bash.ref: this agent works only on %s; " + _WAY', 'REF_LINE = "FAIL hook.bash.ref: this agent works on %s; " + _WAY'),
     'N162': ('gates/lib/bashpolicy.py', 'and none is recorded; " + _WAY', 'and none recorded; " + _WAY'),
-    # N163, N165, N166 re-pointed by narrowing round B (F-20261210-zfmb: the second "symbolic-ref" literal is gone from REF_WORDS)
-    'N163': ('gates/lib/bashpolicy.py', '("branch", "checkout", "switch", "fetch")   # the words of the bound', '("checkout", "switch", "fetch")   # the words of the bound'),
+    # N163, N165, N166 re-pointed by narrowing round B (F-20261210-zfmb: the second "symbolic-ref" literal is gone from REF_WORDS), and
+    # again by part 1c-A (F-20261210-yvhk: the comment moved above the line; the tuple is followed by the action words, one line reason)
+    'N163': ('gates/lib/bashpolicy.py', '("branch", "checkout", "switch", "fetch") + tuple(dict', '("checkout", "switch", "fetch") + tuple(dict'),
     # dropped N164: cut 1 (`checkout` shares its chain branch with `switch`, N165)
-    'N165': ('gates/lib/bashpolicy.py', '("branch", "checkout", "switch", "fetch")   # the words of the bound', '("branch", "checkout", "fetch")   # the words of the bound'),
-    'N166': ('gates/lib/bashpolicy.py', '("branch", "checkout", "switch", "fetch")   # the words of the bound', '("branch", "checkout", "switch")   # the words of the bound'),
+    'N165': ('gates/lib/bashpolicy.py', '("branch", "checkout", "switch", "fetch") + tuple(dict', '("branch", "checkout", "fetch") + tuple(dict'),
+    'N166': ('gates/lib/bashpolicy.py', '("branch", "checkout", "switch", "fetch") + tuple(dict', '("branch", "checkout", "switch") + tuple(dict'),
     # dropped N167 (F-20261210-zfmb): equivalent, `symbolic-ref` is a member of GIT_WRITES (bashpolicy.py:28), so REF_WORDS held it twice; the duplicate literal is removed
     'N168': ('gates/lib/bashpolicy.py', 'LIST_SUBS = frozenset(PUSH_WORDS + BASE_WORDS + UPDATE_WORDS + REF_WORDS + ("remote",))', 'LIST_SUBS = frozenset(PUSH_WORDS + BASE_WORDS + UPDATE_WORDS + ("remote",))'),
     'N170': ('gates/lib/bashpolicy.py', '_G_REST = _G_FIRST | frozenset("-")', '_G_REST = _G_FIRST | frozenset("")'),
@@ -369,6 +370,54 @@ M = {
     'NB-3': ('gates/lib/bashpolicy.py', '        if resolved and sub != "remote":\n            break\n', '        if sub != "remote":\n            break\n'),
     'NB-4': ('gates/lib/bashpolicy.py', ' or args[1][:1] == "-" or args[2] != p.base:', ' or args[2] != p.base:'),
     'NB-5': ('gates/lib/bashpolicy.py', '    return p.branch is not None and _fold(p.branch) == _fold(p.base)\n', '    return p.branch is not None and p.branch == p.base\n'),
+    # --- part 1c-A: the gh list (`_gh_named`, `gh_refusals`, its seven lines), the REF_WORDS additions (F-20261210-yvhk) and the hook
+    # wiring; every id is killed by tests/test_hook_bash_rules.py (GhListTest, GhHookTest, YvhkHookTest, YvhkLibraryTest), GH-35..37 also
+    # by tests/test_bashpolicy.py (`test_rw_ref_words_membership`).
+    # GH-1..GH-6: the trigger `_gh_named` (R-GH, each operand and both views)
+    'GH-1': ('gates/lib/bashpolicy.py', '        if "gh" in toks and ("api" in toks or', '        if True and ("api" in toks or'),
+    'GH-2': ('gates/lib/bashpolicy.py', '("api" in toks or "alias" in toks', '(False or "alias" in toks'),
+    'GH-3': ('gates/lib/bashpolicy.py', 'or "alias" in toks or {"pr", "merge"}', 'or False or {"pr", "merge"}'),
+    'GH-4': ('gates/lib/bashpolicy.py', '{"pr", "merge"} <= toks', '{"pr"} <= toks'),
+    'GH-5': ('gates/lib/bashpolicy.py', '{"repo", "sync"} <= toks', '{"repo"} <= toks'),
+    'GH-6': ('gates/lib/bashpolicy.py', '    for view in _views(text):\n        toks = set(_runs(view))\n        if "gh"', '    for view in _views(text)[:1]:\n        toks = set(_runs(view))\n        if "gh"'),
+    # GH-7..GH-12: the not-plain, program and shell refusals of `gh_refusals` (GT1-GT3, GT6)
+    'GH-7': ('gates/lib/bashpolicy.py', '    if not _gh_named(text):\n        return []\n', '    if False:\n        return []\n'),
+    'GH-8': ('gates/lib/bashpolicy.py', '    if not scan.plain:\n        return [GH_COMPOUND % safe_text(scan.reason)]\n', '    if False:\n        return [GH_COMPOUND % safe_text(scan.reason)]\n'),
+    'GH-9': ('gates/lib/bashpolicy.py', '    if argv and _basename(argv[0]) == "env":\n        argv, _operands, refused', '    if argv and _basename(argv[0]) != "env":\n        argv, _operands, refused'),
+    'GH-10': ('gates/lib/bashpolicy.py', '    if refused or not argv:\n        return [GH_NOT_GH]\n', '    if not argv:\n        return [GH_NOT_GH]\n'),
+    'GH-11': ('gates/lib/bashpolicy.py', '    if _basename(argv[0]) in _SHELLS:\n', '    if False:\n'),
+    'GH-12': ('gates/lib/bashpolicy.py', '    if _basename(argv[0]) != "gh":\n        return [GH_NOT_GH]\n', '    if _basename(argv[0]) == "gh":\n        return [GH_NOT_GH]\n'),
+    # GH-13..GH-18: an option before the subcommand (GT5, decision Q16 (i) (a)), each operand
+    'GH-13': ('gates/lib/bashpolicy.py', '    if group[:1] == "-" or (group in ("pr", "repo", "alias") and action[:1] == "-"):', '    if (group in ("pr", "repo", "alias") and action[:1] == "-"):'),
+    'GH-14': ('gates/lib/bashpolicy.py', '    if group[:1] == "-" or (group in ("pr", "repo", "alias") and action[:1] == "-"):', '    if group[:1] == "-":'),
+    'GH-15': ('gates/lib/bashpolicy.py', 'group in ("pr", "repo", "alias") and action[:1]', 'group in ("repo", "alias") and action[:1]'),
+    'GH-16': ('gates/lib/bashpolicy.py', 'group in ("pr", "repo", "alias") and action[:1]', 'group in ("pr", "alias") and action[:1]'),
+    'GH-17': ('gates/lib/bashpolicy.py', 'group in ("pr", "repo", "alias") and action[:1]', 'group in ("pr", "repo") and action[:1]'),
+    'GH-18': ('gates/lib/bashpolicy.py', 'in ("pr", "repo", "alias") and action[:1] == "-"):', 'in ("pr", "repo", "alias") and True):'),
+    # GH-19..GH-26: the word pairs of the four rules (`api`, `pr merge`, `repo sync`, `alias set|import`), each operand
+    'GH-19': ('gates/lib/bashpolicy.py', '    if group == "api":\n        return [GH_API_STUB]\n', '    if False:\n        return [GH_API_STUB]\n'),
+    'GH-20': ('gates/lib/bashpolicy.py', '    if group == "pr" and action == "merge":\n', '    if group == "pr":\n'),
+    'GH-21': ('gates/lib/bashpolicy.py', '    if group == "pr" and action == "merge":\n', '    if action == "merge":\n'),
+    'GH-22': ('gates/lib/bashpolicy.py', '    if group == "repo" and action == "sync":\n', '    if group == "repo":\n'),
+    'GH-23': ('gates/lib/bashpolicy.py', '    if group == "repo" and action == "sync":\n', '    if action == "sync":\n'),
+    'GH-24': ('gates/lib/bashpolicy.py', '    if group == "alias" and action in ("set", "import"):\n', '    if action in ("set", "import"):\n'),
+    'GH-25': ('gates/lib/bashpolicy.py', '    if group == "alias" and action in ("set", "import"):\n', '    if group == "alias" and action in ("set",):\n'),
+    'GH-26': ('gates/lib/bashpolicy.py', '    if group == "alias" and action in ("set", "import"):\n', '    if group == "alias" and action in ("import",):\n'),
+    # GH-27..GH-34: one id per line (the seven texts and the shell reason)
+    'GH-27': ('gates/lib/bashpolicy.py', 'GH_COMPOUND = "FAIL hook.bash.compound: gh runs as its own command (%s); "', 'GH_COMPOUND = "FAIL hook.bash.compound: gh runs by itself (%s); "'),
+    'GH-28': ('gates/lib/bashpolicy.py', 'GH_NOT_GH = "FAIL hook.bash.not-gh: the program is not gh; "', 'GH_NOT_GH = "FAIL hook.bash.not-gh: the program is not the gh; "'),
+    'GH-29': ('gates/lib/bashpolicy.py', 'GH_OPTION = "FAIL hook.bash.not-gh: a gh option before the subcommand is refused; "', 'GH_OPTION = "FAIL hook.bash.not-gh: a gh option before the subcommand; "'),
+    'GH-30': ('gates/lib/bashpolicy.py', 'GH_SYNC = "FAIL hook.bash.gh-sync: gh repo sync can update the base branch on the host; "', 'GH_SYNC = "FAIL hook.bash.gh-sync: gh repo sync can update the base branch; "'),
+    'GH-31': ('gates/lib/bashpolicy.py', 'GH_ALIAS = "FAIL hook.bash.gh-alias: gh alias set and gh alias import can hide a pull-request merge; "', 'GH_ALIAS = "FAIL hook.bash.gh-alias: gh alias set can hide a pull-request merge; "'),
+    'GH-32': ('gates/lib/bashpolicy.py', 'GH_MERGE_STUB = "FAIL hook.bash.pr-merge: every gh pr merge is refused until Task 3b.3 part 1c-B builds its rules; "', 'GH_MERGE_STUB = "FAIL hook.bash.pr-merge: every gh pr merge is refused; "'),
+    'GH-33': ('gates/lib/bashpolicy.py', 'GH_API_STUB = "FAIL hook.bash.gh-api: every gh api call is refused until Task 3b.3 part 1c-B builds its rules; "', 'GH_API_STUB = "FAIL hook.bash.gh-api: every gh api call is refused; "'),
+    'GH-34': ('gates/lib/bashpolicy.py', '_NOT_GH = "the program is not gh"', '_NOT_GH = "the program is not git"'),
+    # GH-35..GH-37: REF_WORDS (F-20261210-yvhk): the two sources of the added words and the dedupe
+    'GH-35': ('gates/lib/bashpolicy.py', 'dict.fromkeys(tuple(WRITE_ACTIONS) + tuple(WRITE_UNLESS))', 'dict.fromkeys(tuple(WRITE_UNLESS))'),
+    'GH-36': ('gates/lib/bashpolicy.py', 'dict.fromkeys(tuple(WRITE_ACTIONS) + tuple(WRITE_UNLESS))', 'dict.fromkeys(tuple(WRITE_ACTIONS))'),
+    'GH-37': ('gates/lib/bashpolicy.py', 'tuple(dict.fromkeys(tuple(WRITE_ACTIONS) + tuple(WRITE_UNLESS)))', 'tuple(tuple(WRITE_ACTIONS) + tuple(WRITE_UNLESS))'),
+    # GH-38: the wiring (WH1, WH7)
+    'GH-38': ('gates/hooks/pre_bash.py', '    deny += _gh_lines(ctx, command)', '    pass'),
 }
 
 KILL = {
@@ -503,6 +552,21 @@ KILL = {
     'NA-10': ('tests.test_bashpolicy',), 'NA-11': ('tests.test_bashpolicy',), 'NA-12': ('tests.test_bashpolicy',),
     'NB-1': ('tests.test_bashpolicy',), 'NB-2': ('tests.test_bashpolicy',), 'NB-3': ('tests.test_bashpolicy',),
     'NB-4': ('tests.test_bashpolicy',), 'NB-5': ('tests.test_bashpolicy',),
+    # part 1c-A
+    'GH-1': ('tests.test_hook_bash_rules',), 'GH-2': ('tests.test_hook_bash_rules',), 'GH-3': ('tests.test_hook_bash_rules',),
+    'GH-4': ('tests.test_hook_bash_rules',), 'GH-5': ('tests.test_hook_bash_rules',), 'GH-6': ('tests.test_hook_bash_rules',),
+    'GH-7': ('tests.test_hook_bash_rules',), 'GH-8': ('tests.test_hook_bash_rules',), 'GH-9': ('tests.test_hook_bash_rules',),
+    'GH-10': ('tests.test_hook_bash_rules',), 'GH-11': ('tests.test_hook_bash_rules',), 'GH-12': ('tests.test_hook_bash_rules',),
+    'GH-13': ('tests.test_hook_bash_rules',), 'GH-14': ('tests.test_hook_bash_rules',), 'GH-15': ('tests.test_hook_bash_rules',),
+    'GH-16': ('tests.test_hook_bash_rules',), 'GH-17': ('tests.test_hook_bash_rules',), 'GH-18': ('tests.test_hook_bash_rules',),
+    'GH-19': ('tests.test_hook_bash_rules',), 'GH-20': ('tests.test_hook_bash_rules',), 'GH-21': ('tests.test_hook_bash_rules',),
+    'GH-22': ('tests.test_hook_bash_rules',), 'GH-23': ('tests.test_hook_bash_rules',), 'GH-24': ('tests.test_hook_bash_rules',),
+    'GH-25': ('tests.test_hook_bash_rules',), 'GH-26': ('tests.test_hook_bash_rules',), 'GH-27': ('tests.test_hook_bash_rules',),
+    'GH-28': ('tests.test_hook_bash_rules',), 'GH-29': ('tests.test_hook_bash_rules',), 'GH-30': ('tests.test_hook_bash_rules',),
+    'GH-31': ('tests.test_hook_bash_rules',), 'GH-32': ('tests.test_hook_bash_rules',), 'GH-33': ('tests.test_hook_bash_rules',),
+    'GH-34': ('tests.test_hook_bash_rules',),
+    'GH-35': ('tests.test_bashpolicy', 'tests.test_hook_bash_rules'), 'GH-36': ('tests.test_bashpolicy', 'tests.test_hook_bash_rules'),
+    'GH-37': ('tests.test_bashpolicy', 'tests.test_hook_bash_rules'), 'GH-38': ('tests.test_hook_bash_rules',),
 }
 
 # The ids that sit on a guard condition (a refusal, permission, path or safety check; stream-common line 92). The others
@@ -525,4 +589,8 @@ GUARD = (
     'NA-1', 'NA-2', 'NA-3', 'NA-4', 'NA-5', 'NA-6', 'NA-7', 'NA-8', 'NA-9', 'NA-10', 'NA-11', 'NA-12',
     'NB-1', 'NB-2', 'NB-3', 'NB-4', 'NB-5',
     'F2-G3','F1-32', 'N169', 'N171', 'N173', 'N174', 'N262',
+    # part 1c-A: every GH id but the seven message ids and the shell reason (GH-27 .. GH-34)
+    'GH-1', 'GH-2', 'GH-3', 'GH-4', 'GH-5', 'GH-6', 'GH-7', 'GH-8', 'GH-9', 'GH-10', 'GH-11', 'GH-12', 'GH-13', 'GH-14', 'GH-15',
+    'GH-16', 'GH-17', 'GH-18', 'GH-19', 'GH-20', 'GH-21', 'GH-22', 'GH-23', 'GH-24', 'GH-25', 'GH-26', 'GH-35', 'GH-36', 'GH-37',
+    'GH-38',
 )
