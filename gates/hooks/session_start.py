@@ -15,7 +15,9 @@ No placeholder has a value at SessionStart, so an entry that names one is one
 tree, a range past the end, no blob id) is ``FAIL hook.session-start.context.<kind>: <reason>``; an absent or invalid
 ``context.yml`` is ``FAIL hook.session-start.context: <reason>``. The ``required_reads`` of each valid handoff join the
 list of the kinds that have a handoff (``context.HANDOFFS``); a handoff whose reads are refused is one
-``FAIL hook.session-start.handoff.<path>: <reason>`` line. Standard library only."""
+``FAIL hook.session-start.handoff.<path>: <reason>`` line, and so is a valid handoff whose ``n > 0`` reads no printed
+kind takes (``<n> required reads not printed: context.yml lists no kind that takes this handoff``, first among the
+required-read lines). Standard library only."""
 from __future__ import annotations
 
 import os
@@ -101,18 +103,18 @@ def _reset_lines(ctx: HookContext) -> list:
 
 
 def _handoffs(root: str, cfg: dict) -> tuple:
-    """``(lines, parsed, reads)``: the handoff or FAIL line of each ``<plan_state>/*/handoff.md`` in path order,
-    ``[(rel, row)]`` of the valid ones, and the ``required_reads`` entries of the valid ones (a handoff whose reads
-    ``context.handoff_reads`` refuses is one FAIL line, never valid)."""
+    """``(lines, parsed, reads, counts)``: the handoff or FAIL line of each ``<plan_state>/*/handoff.md`` in path order,
+    ``[(rel, row)]`` of the valid ones, the ``required_reads`` entries of the valid ones (a handoff whose reads
+    ``context.handoff_reads`` refuses is one FAIL line, never valid), and ``[(rel, n)]``, the count of each valid one."""
     plan_state = cfg["paths"]["plan_state"]
     try:
         names = os.listdir(os.path.join(root, *plan_state.split("/")))
     except (FileNotFoundError, NotADirectoryError):
-        return [], [], []
+        return [], [], [], []
     except OSError as e:
         return ["FAIL hook.session-start.handoff.%s: cannot list the directory (%s)"
-                % (safe_text(plan_state), safe_text(e.strerror or type(e).__name__))], [], []
-    lines, parsed, reads, sch = [], [], [], None
+                % (safe_text(plan_state), safe_text(e.strerror or type(e).__name__))], [], [], []
+    lines, parsed, reads, counts, sch = [], [], [], [], None
     for rel in sorted("%s/%s/handoff.md" % (plan_state, n) for n in names):
         try:
             mode = os.lstat(os.path.join(root, *rel.split("/")[:-1])).st_mode
@@ -147,7 +149,8 @@ def _handoffs(root: str, cfg: dict) -> tuple:
         lines.append("handoff %s: %s" % (safe_text(rel), safe_text(row["resume"])))
         parsed.append((rel, row))
         reads.extend(found)
-    return lines, parsed, reads
+        counts.append((rel, len(found)))
+    return lines, parsed, reads, counts
 
 
 def _read_lines(top: str, cfg: dict, resolved: str, entry: dict) -> list:
@@ -166,27 +169,35 @@ def _read_lines(top: str, cfg: dict, resolved: str, entry: dict) -> list:
     if not abs_path.startswith(top.rstrip("/") + "/"):
         raise GateError("%s: outside this repository's tree; no blob id can be taken" % path)
     rel = abs_path[len(top.rstrip("/")) + 1:]
-    blob = gitinfo.blob_ids(top, [rel])[rel]
+    try:
+        blob = gitinfo.blob_ids(top, [rel])[rel]
+    except GateError as e:   # the library texts do not all name the file (review 1 F7)
+        raise GateError("%s: %s" % (path, e)) from None
     return ["read %s lines %d-%d blob %s -- %s" % (safe_text(abs_path), a, b, blob, safe_text(entry["why"]))
             for a, b in context.split(abs_path, entry.get("lines"), cfg)]
 
 
-def _context_lines(root: str, cfg: dict, reads: list) -> list:
+def _context_lines(root: str, cfg: dict, reads: list, counts: list) -> list:
     """The required reads of every kind present in ``context.yml``, each list under ``context <kind>:`` (the hook
-    input carries no session kind: owner answer Q-RS13-1 (b)). No placeholder has a value here, so an entry that names
+    input carries no session kind: owner answer Q-RS13-1 (b)). When no kind printed takes a handoff, each valid handoff
+    with ``n > 0`` required reads (``counts``: ``[(rel, n)]``) is one ``FAIL hook.session-start.handoff.<path>``
+    line first, before any heading (ruling R16-6: the extras are never dropped silently). No placeholder has a value here, so an entry that names
     one is a ``FAIL hook.session-start.context.<kind>: unresolved <path>: needs {<placeholder>}`` line; a read that
     cannot be printed is one ``FAIL`` line of its own and the rest still print."""
     try:
         row = context.load(root, cfg)
     except GateError as e:
         return ["FAIL hook.session-start.context: " + why(e)]
-    kinds = row.get("kinds") if type(row.get("kinds")) is dict else {}
+    kinds = row.get("kinds", {})   # context.load refuses a `kinds` that is not a map
     names = [k for k in context.KINDS if k in kinds]
+    out = []
+    if not any(n in context.HANDOFFS for n in names):   # no printed kind takes a handoff's reads: never dropped silently
+        out = ["FAIL hook.session-start.handoff.%s: %d required reads not printed: context.yml lists no kind that takes "
+               "this handoff" % (safe_text(rel), n) for rel, n in counts if n > 0]
     if not names:
         if not row.get("every"):
-            return []
+            return out
         names = ["every"]
-    out = []
     top = os.path.realpath(gitinfo.toplevel(root))
     for name in names:
         kind = "plan" if name == "every" else name
@@ -273,7 +284,7 @@ def handle(ctx: HookContext) -> Outcome:
         lines.append("regenerate: PASS")
     except Exception as e:
         lines.append("FAIL hook.session-start.index: " + why(e))
-    handoff_lines, parsed, reads = _handoffs(ctx.root, cfg)
+    handoff_lines, parsed, reads, counts = _handoffs(ctx.root, cfg)
     lines.extend(handoff_lines)
     lines.extend(_resume_line(rel, row) for rel, row in parsed)
     lines.extend("resume program %s: before any edit or dispatch, re-read the overview and the status page on %s/integration "
@@ -281,6 +292,6 @@ def handle(ctx: HookContext) -> Outcome:
                  for p in live)
     lines.extend(_decision_lines(ctx.root, cfg))
     lines.append("load: %s/in-force.md and the open decisions above" % safe_text(cfg["paths"]["decisions"]))
-    lines.extend(_context_lines(ctx.root, cfg, reads))
+    lines.extend(_context_lines(ctx.root, cfg, reads, counts))
     lines.append(skill)
     return Outcome(text=lines)
