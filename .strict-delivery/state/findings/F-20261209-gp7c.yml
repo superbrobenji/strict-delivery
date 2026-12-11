@@ -1,0 +1,24 @@
+schema: finding/1
+id: F-20261209-gp7c
+status: open
+source: L2.1a delta review 3 R3-1, member (m) through GitIsolatedTestCase
+severity: MEDIUM
+class: "B6 acceptance, GitIsolatedTestCase branch: a covered class's test, helper, setUp override, class decorator or module code that removes or replaces GIT_CONFIG_GLOBAL, clears os.environ, calls stopall, or adds GIT_CONFIG_PARAMETERS or GIT_CONFIG_COUNT/KEY_n/VALUE_n before a creation"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: L2.1a-RT
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 05345b6c7613286119ace0d2cf0bfd0ae32f48b5
+    by: implementer-L2.1a-r3
+parent: F-20261209-6ngu
+review_round: 3
+caused_by_change: false
+dimension: B6 acceptance rule form

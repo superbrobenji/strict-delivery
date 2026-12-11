@@ -90,28 +90,6 @@ def site_texts(versions, base=None):
             IGNORE: ignore_text(v[IGNORE]), CONFIG: cfg}
 
 
-def build(repo, versions=None, base=None, branch="release-test", changelog=CHANGELOG_TEXT, texts=None):
-    """A repository at ``repo`` holding the five sites, a changelog and a README, committed on ``branch``."""
-    os.makedirs(repo)
-    git(repo, "init", "-q", "-b", "main")
-    git(repo, "config", "user.email", "fixture@example.invalid")
-    git(repo, "config", "user.name", "Fixture")
-    git(repo, "config", "commit.gpgsign", "false")
-    git(repo, "config", "maintenance.auto", "false")
-    git(repo, "config", "gc.auto", "0")
-    files = site_texts(versions, base)
-    files.update(texts or {})
-    if changelog is not None:
-        files[CHANGELOG] = changelog
-    files["README.md"] = "readme\n"
-    for rel, text in files.items():
-        put(repo, rel, text)
-    commit_all(repo, "fixture")
-    if branch != "main":
-        git(repo, "checkout", "-q", "-b", branch)
-    return repo
-
-
 def put(repo, rel, text):
     path = os.path.join(repo, *rel.split("/"))
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -215,9 +193,31 @@ class ReleaseCase(GitIsolatedTestCase):
         self.n = 0
         self.repo = self.fresh()
 
+    @staticmethod
+    def build(repo, versions=None, base=None, branch="release-test", changelog=CHANGELOG_TEXT, texts=None):
+        """A repository at ``repo`` holding the five sites, a changelog and a README, committed on ``branch``."""
+        os.makedirs(repo)
+        git(repo, "init", "-q", "-b", "main")
+        git(repo, "config", "user.email", "fixture@example.invalid")
+        git(repo, "config", "user.name", "Fixture")
+        git(repo, "config", "commit.gpgsign", "false")
+        git(repo, "config", "maintenance.auto", "false")
+        git(repo, "config", "gc.auto", "0")
+        files = site_texts(versions, base)
+        files.update(texts or {})
+        if changelog is not None:
+            files[CHANGELOG] = changelog
+        files["README.md"] = "readme\n"
+        for rel, text in files.items():
+            put(repo, rel, text)
+        commit_all(repo, "fixture")
+        if branch != "main":
+            git(repo, "checkout", "-q", "-b", branch)
+        return repo
+
     def fresh(self, **kw):
         self.n += 1
-        return build(os.path.join(self.work, "r%d" % self.n), **kw)
+        return self.build(os.path.join(self.work, "r%d" % self.n), **kw)
 
     def guard(self, path):
         """SB: ``path`` lies inside the sandbox and is none of the places a failed guard must not reach."""
@@ -1785,7 +1785,7 @@ class PathMatrix(ReleaseCase):
                 elif state == "name-0xff":
                     root_arg = os.path.join(self.work, "r\udcff")  # the byte 0xff, as os.fsdecode spells it
                     try:
-                        build(root_arg)
+                        self.build(root_arg)
                         ctx["final"] = root_arg
                     except OSError as e:
                         if e.errno != errno.EILSEQ:
@@ -2487,45 +2487,47 @@ def e2e_run(label, cmd, cwd, secs):
         raise AssertionError("e2e %s did not finish within %d s" % (label, secs)) from None
 
 
-def e2e_body(tc, source):
-    """This checkout cloned into a temporary directory with its working files, the script run, then ``run_all`` and
-    ``doctor`` on the result: both exit 0."""
-    clone = os.path.join(tc.work, "e2e")
-    # mw3y class (round 2): every call is bounded and a hang fails by name: the git calls through ``bounded``, the three
-    # subprocess calls (the release run, ``run_all``, ``doctor``) through ``e2e_run``
-    bounded("e2e git clone", lambda: git(tc.work, "clone", "-q", source, clone), E2E_SECS["clone"])
-    bounded("e2e git config", lambda: git(clone, "config", "user.email", "fixture@example.invalid"), E2E_SECS["git"])
-    bounded("e2e git config", lambda: git(clone, "config", "user.name", "Fixture"), E2E_SECS["git"])
-    bounded("e2e git config", lambda: git(clone, "config", "commit.gpgsign", "false"), E2E_SECS["git"])
-    names = bounded("e2e git ls-files", lambda: git(source, "ls-files", "-z", "--cached", "--others",
-                                                    "--exclude-standard"), E2E_SECS["git"]).split("\0")
-    for rel in names:
-        src = os.path.join(source, rel)
-        if rel == "" or not os.path.isfile(src):
-            continue
-        to = os.path.join(clone, rel)
-        os.makedirs(os.path.dirname(to), exist_ok=True)
-        with open(src, "rb") as fh, open(to, "wb") as out:
-            out.write(fh.read())
-    bounded("e2e commit", lambda: commit_all(clone, "working files"), E2E_SECS["git"])
-    bounded("e2e git checkout", lambda: git(clone, "checkout", "-q", "-b", "release-e2e"), E2E_SECS["git"])
-    run = [sys.executable, os.path.join(clone, "scripts", "release.py"), "0.1.0", "--date", DATE, "--root", clone]
-    p = e2e_run("release run", run, clone, E2E_SECS["release"])
-    tc.assertEqual(p.returncode, 0, p.stdout)
-    for label, cmd in (("run_all", [sys.executable, "-m", "gates", "run_all", "--root", clone]),
-                       ("doctor", [sys.executable, "-m", "gates", "doctor", "--root", clone])):
-        p = e2e_run(label, cmd, clone, E2E_SECS[label])
-        tc.assertEqual(p.returncode, 0, p.stdout)
-
-
 class EndToEnd(ReleaseCase):
+    @staticmethod
+    def e2e_body(tc, source):
+        """This checkout cloned into a temporary directory with its working files, the script run, then ``run_all`` and
+        ``doctor`` on the result: both exit 0."""
+        clone = os.path.join(tc.work, "e2e")
+        # mw3y class (round 2): every call is bounded and a hang fails by name: the git calls through ``bounded``, the three
+        # subprocess calls (the release run, ``run_all``, ``doctor``) through ``e2e_run``
+        bounded("e2e git clone", lambda: git(tc.work, "clone", "-q", source, clone), E2E_SECS["clone"])
+        bounded("e2e git config", lambda: git(clone, "config", "user.email", "fixture@example.invalid"), E2E_SECS["git"])
+        bounded("e2e git config", lambda: git(clone, "config", "user.name", "Fixture"), E2E_SECS["git"])
+        bounded("e2e git config", lambda: git(clone, "config", "commit.gpgsign", "false"), E2E_SECS["git"])
+        names = bounded("e2e git ls-files", lambda: git(source, "ls-files", "-z", "--cached", "--others",
+                                                        "--exclude-standard"), E2E_SECS["git"]).split("\0")
+        for rel in names:
+            src = os.path.join(source, rel)
+            if rel == "" or not os.path.isfile(src):
+                continue
+            to = os.path.join(clone, rel)
+            os.makedirs(os.path.dirname(to), exist_ok=True)
+            with open(src, "rb") as fh, open(to, "wb") as out:
+                out.write(fh.read())
+        bounded("e2e commit", lambda: commit_all(clone, "working files"), E2E_SECS["git"])
+        bounded("e2e git checkout", lambda: git(clone, "checkout", "-q", "-b", "release-e2e"), E2E_SECS["git"])
+        run = [sys.executable, os.path.join(clone, "scripts", "release.py"), "0.1.0", "--date", DATE, "--root", clone]
+        p = e2e_run("release run", run, clone, E2E_SECS["release"])
+        tc.assertEqual(p.returncode, 0, p.stdout)
+        for label, cmd in (("run_all", [sys.executable, "-m", "gates", "run_all", "--root", clone]),
+                           ("doctor", [sys.executable, "-m", "gates", "doctor", "--root", clone])):
+            p = e2e_run(label, cmd, clone, E2E_SECS[label])
+            tc.assertEqual(p.returncode, 0, p.stdout)
+
     def test_run_all_and_doctor_agree_after_bump(self):  # E2E (row E2E; decision: dependency skip, reason below)
-        e2e_or_skip(self, ROOT, e2e_body)
+        e2e_or_skip(self, ROOT, self.e2e_body)
 
     def test_e2e_calls_are_bounded(self):  # mw3y class, G8r: the clone, the release run and run_all/doctor carry a time bound
         with open(os.path.abspath(__file__), encoding="utf-8") as fh:
             tree = ast.parse(fh.read())
         funcs = dict((n.name, n) for n in tree.body if isinstance(n, ast.FunctionDef))
+        funcs["e2e_body"] = next(m for c in tree.body if isinstance(c, ast.ClassDef) and c.name == "EndToEnd"
+                                 for m in c.body if isinstance(m, ast.FunctionDef) and m.name == "e2e_body")
         parents = {}
         for node in ast.walk(funcs["e2e_body"]):
             for child in ast.iter_child_nodes(node):
