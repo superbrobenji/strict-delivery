@@ -15,6 +15,7 @@ pin: null
 ruling: null
 evidence:
   - c31ac5b27ae824787e1883c5dd70cfeaeb3bbcde:tests/test_bashpolicy.py
+  - d2905d7e1e9cf7e64136e7def7945f062cea7003:tests/test_bashpolicy.py
 history:
   - status: open
     sha: 086faa2da91b8227f4af9932e6885f27770e0044

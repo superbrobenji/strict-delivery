@@ -237,7 +237,7 @@ M = {
     'N243': ('gates/lib/bashpolicy.py', '    return (args[2].startswith(prefix) and g != "main" and g[:1] in _G_FIRST and all(ch in _G_REST for ch in g))\n', '    return (args[2].startswith(prefix) and g != "main" and all(ch in _G_REST for ch in g))\n'),
     'N244': ('gates/lib/bashpolicy.py', '    return (args[2].startswith(prefix) and g != "main" and g[:1] in _G_FIRST and all(ch in _G_REST for ch in g))\n', '    return (args[2].startswith(prefix) and g != "main" and g[:1] in _G_FIRST)\n'),
     # --- the chain of ref_refusals
-    # dropped N245: :84.1 and line 100 (call at gates/lib/bashpolicy.py:1712, not a condition or guard)
+    'N245': ('gates/lib/bashpolicy.py', '    _check_list_args(text, p)\n    call, lines = _reach(text, p, REF_WORDS)\n', '    call, lines = _reach(text, p, REF_WORDS)\n'),
     'N246': ('gates/lib/bashpolicy.py', '    if p.agent_key == "session":\n        return []\n    sub, args = call.sub, call.args\n', '    if False:\n        return []\n    sub, args = call.sub, call.args\n'),
     'N248': ('gates/lib/bashpolicy.py', '    if is_git_write(sub, args):   # a recorded', '    if False:   # a recorded'),
     'N249': ('gates/lib/bashpolicy.py', '            away = worktrees.bound_branch(p.root) != r\n', '            away = worktrees.bound_branch(p.root) == r\n'),
@@ -443,7 +443,7 @@ KILL = {
     'N232': ('tests.test_bashpolicy',), 'N233': ('tests.test_bashpolicy',), 
     'N235': ('tests.test_bashpolicy',), 'N239': ('tests.test_bashpolicy',),
     'N240': ('tests.test_bashpolicy',), 'N241': ('tests.test_bashpolicy',), 'N242': ('tests.test_bashpolicy',),
-    'N243': ('tests.test_bashpolicy',), 'N244': ('tests.test_bashpolicy',),
+    'N243': ('tests.test_bashpolicy',), 'N244': ('tests.test_bashpolicy',), 'N245': ('tests.test_bashpolicy',),
     'N246': ('tests.test_bashpolicy',), 'N248': ('tests.test_bashpolicy',), 'N249': ('tests.test_bashpolicy',),
     'N252': ('tests.test_bashpolicy',), 'N253': ('tests.test_bashpolicy',),
     'N254': ('tests.test_bashpolicy',), 'N256': ('tests.test_bashpolicy',), 'N257': ('tests.test_bashpolicy',),
@@ -517,7 +517,7 @@ GUARD = (
     'N142', 'N163', 'N165', 'N166', 'N168', 'N170', 'N172', 'N175', 'N177', 'N178', 'N182', 'N185', 'N187',
     'N190', 'N191', 'N192', 'N193', 'N195', 'N196', 'N197', 'N200', 'N201', 'N203', 'N204', 'N205', 'N206', 'N207', 'N209',
     'N211', 'N214', 'N216', 'N217', 'N218', 'N219', 'N220', 'N221', 'N222', 'N223', 'N225', 'N227', 'N228', 'N231', 'N232',
-    'N233', 'N235', 'N239', 'N240', 'N241', 'N242', 'N243', 'N244', 'N246', 'N248', 'N249', 'N252', 'N253',
+    'N233', 'N235', 'N239', 'N240', 'N241', 'N242', 'N243', 'N244', 'N245', 'N246', 'N248', 'N249', 'N252', 'N253',
     'N254', 'N256', 'N257', 'N258', 'N259', 'N261',
     'F1-1', 'F1-3', 'F1-4', 'F1-5', 'F1-7', 'F1-9', 'F1-10', 'F1-11', 'F1-12', 'F1-13', 'F1-14', 'F1-15', 'F1-16', 'F1-17', 'F1-18', 'F1-19', 'F1-20', 'F1-21', 'F1-22', 'F1-23', 'F1-24', 'F1-25', 'F1-26', 'F1-27', 'F1-28', 'F1-29', 'F1-30', 'F1-31',
     'F2-1', 'F2-5', 'F2-6', 'F2-8', 'F2-9', 'F2-10', 'F2-11', 'F2-12', 'F2-13', 'F2-14', 'F2-15', 'F2-17',
