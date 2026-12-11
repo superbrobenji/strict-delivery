@@ -301,6 +301,7 @@
 # :84.2 only boundary comparison variants stay (the generator wrote only boundary variants, so no id fell here); :84.4 operands enumerated by a generated path matrix keep one id per condition; :84.5 lines with a red-on-parent mutation transcript keep one id per condition.
 # GUARD lists the kept ids that sit on a guard condition or on a guard statement (a message id is never on a condition).
 # CUT (stream-common :84.1 and :100, owner 2026-12-10 "cut them"; script ch/c27-scripts/c27_trim.py, run 27 child C33): 513 ids before, 375 kept, 138 dropped: every id whose unit is a call, constant or argument statement that is not a condition, not a guard statement and not a message. Kept per target file: docmove.py 222 of 302, host.py 138 of 171, init.py 15 of 40. Conditions, guard statements and message ids keep their ids.
+# RESTORED (F-20261210-hs7g, task review C34 of 9b6587f, run 28 child C35; stream-common :100, controller decision D-F1; scripts ch/c28-scripts/c28_classify.py and c28_restore.py): 16 of the ids cut above are guard statements under :100 and are back in M, KILL and GUARD, rows byte for byte as before the cut (the counts of the CUT comment are before this restore). (a) path-walk bound: fa2-180-1 d2-dm-440-4; (b) no-follow open or file-type operand: fa2-h-5 fa2-h-8 d2-ho-47-3; (c) refusal verdict token: dm-123-1 dm-126-1 dm-129-1 fa2-188-1 fa2-190-1 dm-173-1 fa2-211-1 d2-dm-217-2 d2-dm-230-2 d2-dm-234-2; (d) exit-code constant: d2-in-906-1.
 M = {
     'd2-dm-31-3': ('gates/lib/docmove.py', '    if type(root) is not str or root == "":', '    if type(root) is str or root == "":'),
     'fa2-36-10': ('gates/lib/docmove.py', 'not in', 'in'),
@@ -396,11 +397,14 @@ M = {
     'd2-dm-111-3': ('gates/lib/docmove.py', '"%s: untracked; not moved"', "'Xs: untracked; not moved'"),
     'dm-119-1': ('gates/lib/docmove.py', '    cur = top\n    for i, part in enumerate(parts):\n        cur = os.path.join(cur, part)\n        try:', '    cur = top\n    for i, part in enumerate(parts):\n        cur = os.path.join(cur)\n        try:'),
     'dm-121-1': ('gates/lib/docmove.py', '        try:\n            st = os.lstat(cur)\n        except OSError:  # as ``os.path.lexists`` says: whatever cannot be looked at is not there', '        try:\n            st = os.stat(cur)\n        except OSError:  # as ``os.path.lexists`` says: whatever cannot be looked at is not there'),
+    'dm-123-1': ('gates/lib/docmove.py', '            return ("missing",)', "            return ('',)"),
     'dm-124-1': ('gates/lib/docmove.py', '        if i == len(parts) - 1:', '        if i != len(parts) - 1:'),
     'dm-125-1': ('gates/lib/docmove.py', '            if not stat.S_ISREG(st.st_mode):', '            if stat.S_ISREG(st.st_mode):'),
+    'dm-126-1': ('gates/lib/docmove.py', '                return ("refused", "%s: not a regular file; not moved" % src)', '                return (\'\', "%s: not a regular file; not moved" % src)'),
     'dm-126-3': ('gates/lib/docmove.py', '"%s: not a regular file; not moved"', "''"),
     'dm-127-1': ('gates/lib/docmove.py', '        elif not stat.S_ISDIR(st.st_mode):', '        elif stat.S_ISDIR(st.st_mode):'),
     'dm-128-3': ('gates/lib/docmove.py', '"%s: parent %s is not a directory"', "''"),
+    'dm-129-1': ('gates/lib/docmove.py', '    return ("ok",)', "    return ('',)"),
     'd2-dm-148-1': ('gates/lib/docmove.py', '            if not os.path.lexists(os.path.join(top, *dst.split("/"))):', '            if os.path.lexists(os.path.join(top, *dst.split("/"))):'),
     'd2-dm-150-2': ('gates/lib/docmove.py', '                raise\n            out.append("%s: exists" % dst)', "                raise\n            out.append('Xs: exists' % dst)"),
     'd2-dm-152-14': ('gates/lib/docmove.py', '        if state[0] == "conflict" and (state[1].startswith("parent ") or state[1] == "is a symlink"):', '        if state[0] == "conflict" and (state[1].startswith("parent ") or state[1] != "is a symlink"):'),
@@ -421,23 +425,32 @@ M = {
     'fa2-166-2': ('gates/lib/docmove.py', '_DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW', '_DIR_FLAGS = os.O_RDONLY | os.O_NOFOLLOW'),
     'fa2-175-1': ('gates/lib/docmove.py', '        d = os.open(root, os.O_RDONLY | os.O_DIRECTORY)', '        d = os.open(root, os.O_DIRECTORY)'),
     'fa2-177-1': ('gates/lib/docmove.py', '    except OSError as e:\n        raise GateError("%s: cannot read (%s)" % (path, e.strerror)) from None\n    parent = True', "    except OSError as e:\n        raise GateError('' % (path, e.strerror)) from None\n    parent = True"),
+    'fa2-180-1': ('gates/lib/docmove.py', '        for part in parts[:-1]:', '        for part in parts[:-2]:'),
     'fa2-181-1': ('gates/lib/docmove.py', '            nd = os.open(part, _DIR_FLAGS, dir_fd=d)', '            nd = os.open(part, _DIR_FLAGS)'),
     'fa2-185-6': ('gates/lib/docmove.py', '        return os.open(parts[-1], os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=d)', '        return os.open(parts[-1], os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)'),
     'fa2-187-2': ('gates/lib/docmove.py', '        if e.errno == errno.ELOOP or (parent and e.errno == errno.ENOTDIR):', '        if e.errno != errno.ELOOP or (parent and e.errno == errno.ENOTDIR):'),
+    'fa2-188-1': ('gates/lib/docmove.py', '        if e.errno == errno.ELOOP or (parent and e.errno == errno.ENOTDIR):\n            return ("skip", "%s: not a regular file; not read" % path)', '        if e.errno == errno.ELOOP or (parent and e.errno == errno.ENOTDIR):\n            return (\'\', "%s: not a regular file; not read" % path)'),
     'fa2-188-3': ('gates/lib/docmove.py', '        if e.errno == errno.ELOOP or (parent and e.errno == errno.ENOTDIR):\n            return ("skip", "%s: not a regular file; not read" % path)', '        if e.errno == errno.ELOOP or (parent and e.errno == errno.ENOTDIR):\n            return ("skip", \'\' % path)'),
     'fa2-189-1': ('gates/lib/docmove.py', '            return ("skip", "%s: not a regular file; not read" % path)\n        if e.errno in _MISSING:', '            return ("skip", "%s: not a regular file; not read" % path)\n        if e.errno not in _MISSING:'),
+    'fa2-190-1': ('gates/lib/docmove.py', '        if e.errno in _MISSING:\n            return ("absent",)', "        if e.errno in _MISSING:\n            return ('',)"),
     'd2-dm-202-1': ('gates/lib/docmove.py', '    cur = root\n    for i, part in enumerate(parts):\n        cur = os.path.join(cur, part)\n        try:', '    cur = root\n    for i, part in enumerate(parts):\n        cur = os.path.join(cur)\n        try:'),
     'd2-dm-204-1': ('gates/lib/docmove.py', '    for i, part in enumerate(parts):\n        cur = os.path.join(cur, part)\n        try:\n            st = os.lstat(cur)\n        except OSError as e:\n            if e.errno in _MISSING:\n                return ("absent",)', '    for i, part in enumerate(parts):\n        cur = os.path.join(cur, part)\n        try:\n            st = os.stat(cur)\n        except OSError as e:\n            if e.errno in _MISSING:\n                return ("absent",)'),
     'dm-172-1': ('gates/lib/docmove.py', '        except OSError as e:\n            if e.errno in _MISSING:\n                return ("absent",)', '        except OSError as e:\n            if e.errno not in _MISSING:\n                return ("absent",)'),
+    'dm-173-1': ('gates/lib/docmove.py', '                return ("absent",)', "                return ('',)"),
     'd2-dm-209-1': ('gates/lib/docmove.py', '        last = i == len(parts) - 1', '        last = i != len(parts) - 1'),
     'fa2-210-1': ('gates/lib/docmove.py', '        if (not last and not stat.S_ISDIR(st.st_mode)) or (last and not stat.S_ISREG(st.st_mode)):', '        if (last and not stat.S_ISDIR(st.st_mode)) or (last and not stat.S_ISREG(st.st_mode)):'),
+    'fa2-211-1': ('gates/lib/docmove.py', '        if (not last and not stat.S_ISDIR(st.st_mode)) or (last and not stat.S_ISREG(st.st_mode)):\n            return ("skip", "%s: not a regular file; not read" % path)', '        if (not last and not stat.S_ISDIR(st.st_mode)) or (last and not stat.S_ISREG(st.st_mode)):\n            return (\'\', "%s: not a regular file; not read" % path)'),
     'fa2-211-3': ('gates/lib/docmove.py', '        if (not last and not stat.S_ISDIR(st.st_mode)) or (last and not stat.S_ISREG(st.st_mode)):\n            return ("skip", "%s: not a regular file; not read" % path)', '        if (not last and not stat.S_ISDIR(st.st_mode)) or (last and not stat.S_ISREG(st.st_mode)):\n            return ("skip", \'\' % path)'),
+    'fa2-h-5': ('gates/lib/docmove.py', '    fd = _open_holder(root, parts, path)\n    if type(fd) is tuple:\n        return fd\n', '    fd = os.open(cur, os.O_RDONLY | os.O_NONBLOCK)\n'),
     'fa2-213-2': ('gates/lib/docmove.py', '    if type(fd) is tuple:', '    if type(fd) is not tuple:'),
+    'd2-dm-217-2': ('gates/lib/docmove.py', '        if not stat.S_ISREG(os.fstat(fd).st_mode):\n            return ("skip", "%s: not a regular file; not read" % path)', '        if not stat.S_ISREG(os.fstat(fd).st_mode):\n            return (\'Xkip\', "%s: not a regular file; not read" % path)'),
     'fa2-216-1': ('gates/lib/docmove.py', '        if not stat.S_ISREG(os.fstat(fd).st_mode):', '        if stat.S_ISREG(os.fstat(fd).st_mode):'),
     'd2-dm-219-1': ('gates/lib/docmove.py', '        while True:', '        while False:'),
     'd2-dm-229-2': ('gates/lib/docmove.py', '    if b"\\0" in data:', "    if b'X' in data:"),
     'd2-dm-229-3': ('gates/lib/docmove.py', '    if b"\\0" in data:', '    if b"\\0" not in data:'),
+    'd2-dm-230-2': ('gates/lib/docmove.py', '    if b"\\0" in data:\n        return ("skip", "%s: not UTF-8 text; not rewritten" % path)', '    if b"\\0" in data:\n        return (\'Xkip\', "%s: not UTF-8 text; not rewritten" % path)'),
     'd2-dm-230-4': ('gates/lib/docmove.py', '    if b"\\0" in data:\n        return ("skip", "%s: not UTF-8 text; not rewritten" % path)', '    if b"\\0" in data:\n        return ("skip", \'Xs: not UTF-8 text; not rewritten\' % path)'),
+    'd2-dm-234-2': ('gates/lib/docmove.py', '    except UnicodeDecodeError:\n        return ("skip", "%s: not UTF-8 text; not rewritten" % path)', '    except UnicodeDecodeError:\n        return (\'Xkip\', "%s: not UTF-8 text; not rewritten" % path)'),
     'd2-dm-242-1': ('gates/lib/docmove.py', '        for src, dst in moves:\n            if src.startswith(source):', '        for src, dst in moves:\n            if src.endswith(source):'),
     'd2-dm-244-1': ('gates/lib/docmove.py', '                if dst.endswith(rest):', '                if dst.startswith(rest):'),
     'd2-dm-246-1': ('gates/lib/docmove.py', '        if len(found) > 1:', '        if len(found) <= 1:'),
@@ -505,11 +518,13 @@ M = {
     'dm-361-1': ('gates/lib/docmove.py', '"%s: missing"', "''"),
     'fa2-408-1': ('gates/lib/docmove.py', '                raise GateError("%s: missing" % path) from None\n            raise GateError("%s: cannot read (%s)" % (path, e.strerror)) from None', '                raise GateError("%s: missing" % path) from None\n            raise GateError(\'\' % (path, e.strerror)) from None'),
     'fa2-409-1': ('gates/lib/docmove.py', '        want = stat.S_ISREG if i == len(parts) - 1 else stat.S_ISDIR', '        want = stat.S_ISREG if i != len(parts) - 1 else stat.S_ISDIR'),
+    'fa2-h-8': ('gates/lib/docmove.py', '        want = stat.S_ISREG if i == len(parts) - 1 else stat.S_ISDIR', '        want = (lambda m: not (stat.S_ISDIR(m) or stat.S_ISFIFO(m) or stat.S_ISSOCK(m) or stat.S_ISLNK(m))) if i == len(parts) - 1 else stat.S_ISDIR'),
     'fa2-410-1': ('gates/lib/docmove.py', '        if not want(st.st_mode):', '        if want(st.st_mode):'),
     'fa2-411-1': ('gates/lib/docmove.py', '"%s: not a regular file"', "''"),
     'dm-376-2': ('gates/lib/docmove.py', '    if kind[0] == "refused":', '    if kind[0] != "refused":'),
     'd2-dm-428-1': ('gates/lib/docmove.py', '    if not moves and not changes:', '    if moves and not changes:'),
     'fa2-h-2': ('gates/lib/docmove.py', '        _target_free(top, dst, done)  # DP-1: every dst component again, before the mkdir\n', '        pass\n'),
+    'd2-dm-440-4': ('gates/lib/docmove.py', '        for part in dst.split("/")[:-1]:', '        for part in dst.split("/")[:-2]:'),
     'd2-dm-442-1': ('gates/lib/docmove.py', '            if not os.path.lexists(cur):', '            if os.path.lexists(cur):'),
     'dm-403-1': ('gates/lib/docmove.py', '                    raise GateError("%s: cannot write (%s)%s" % (dst, e.strerror, _moved(done))) from None', "                    raise GateError('' % (dst, e.strerror, _moved(done))) from None"),
     'fa2-h-3': ('gates/lib/docmove.py', '        _require_source(top, src, _moved(done))  # OQ-2 (b): and right before git mv\n', '        pass\n'),
@@ -535,6 +550,7 @@ M = {
     'd2-ho-43-9': ('gates/lib/host.py', '    return name not in (".", "..") and not name.endswith(".git")', '    return name not in (".", "..") and not name.startswith(".git")'),
     'd2-ho-47-1': ('gates/lib/host.py', 'type(slug) is str', 'isinstance(slug, str)'),
     'd2-ho-47-2': ('gates/lib/host.py', '    m = _SLUG.fullmatch(slug) if type(slug) is str else None', '    m = _SLUG.fullmatch(slug) if type(slug) is not str else None'),
+    'd2-ho-47-3': ('gates/lib/host.py', '    m = _SLUG.fullmatch(slug) if type(slug) is str else None', '    m = _SLUG.fullmatch(slug) if type(slug) is str else object()'),
     'd2-ho-48-1': ('gates/lib/host.py', 'm is None', 'False'),
     'd2-ho-48-2': ('gates/lib/host.py', '    if m is None or not _slug_ok(m.group(2)):', '    if m is not None or not _slug_ok(m.group(2)):'),
     'd2-ho-48-3': ('gates/lib/host.py', '    if m is None or not _slug_ok(m.group(2)):', '    if m is object() or not _slug_ok(m.group(2)):'),
@@ -677,6 +693,7 @@ M = {
     'd2-in-865-2': ('gates/tools/init.py', '            if conflicts or rconf:', '            if conflicts or False:'),
     'd2-in-871-1': ('gates/tools/init.py', '            return False\n    if plan.host_error is not None:', '            return False\n    if plan.host_error is None:'),
     'd2-in-904-1': ('gates/tools/init.py', '        if plan.host_error is not None:  # Q12: ``plan`` cannot offer protection; nothing is written', '        if plan.host_error is None:  # Q12: ``plan`` cannot offer protection; nothing is written'),
+    'd2-in-906-1': ('gates/tools/init.py', '            return 1', '            return 2'),
 }
 KILL = {
     'd2-dm-31-3': ('tests.test_docmove',),
@@ -773,11 +790,14 @@ KILL = {
     'd2-dm-111-3': ('tests.test_docmove',),
     'dm-119-1': ('tests.test_docmove',),
     'dm-121-1': ('tests.test_docmove',),
+    'dm-123-1': ('tests.test_docmove',),
     'dm-124-1': ('tests.test_docmove',),
     'dm-125-1': ('tests.test_docmove',),
+    'dm-126-1': ('tests.test_docmove',),
     'dm-126-3': ('tests.test_docmove',),
     'dm-127-1': ('tests.test_docmove',),
     'dm-128-3': ('tests.test_docmove',),
+    'dm-129-1': ('tests.test_docmove',),
     'd2-dm-148-1': ('tests.test_docmove',),
     'd2-dm-150-2': ('tests.test_docmove',),
     'd2-dm-152-14': ('tests.test_docmove',),
@@ -798,23 +818,32 @@ KILL = {
     'fa2-166-2': ('tests.test_docmove',),
     'fa2-175-1': ('tests.test_docmove',),
     'fa2-177-1': ('tests.test_docmove',),
+    'fa2-180-1': ('tests.test_docmove',),
     'fa2-181-1': ('tests.test_docmove',),
     'fa2-185-6': ('tests.test_docmove',),
     'fa2-187-2': ('tests.test_docmove',),
+    'fa2-188-1': ('tests.test_docmove',),
     'fa2-188-3': ('tests.test_docmove',),
     'fa2-189-1': ('tests.test_docmove',),
+    'fa2-190-1': ('tests.test_docmove',),
     'd2-dm-202-1': ('tests.test_docmove',),
     'd2-dm-204-1': ('tests.test_docmove',),
     'dm-172-1': ('tests.test_docmove',),
+    'dm-173-1': ('tests.test_docmove',),
     'd2-dm-209-1': ('tests.test_docmove',),
     'fa2-210-1': ('tests.test_docmove',),
+    'fa2-211-1': ('tests.test_docmove',),
     'fa2-211-3': ('tests.test_docmove',),
+    'fa2-h-5': ('tests.test_docmove',),
     'fa2-213-2': ('tests.test_docmove',),
+    'd2-dm-217-2': ('tests.test_docmove',),
     'fa2-216-1': ('tests.test_docmove',),
     'd2-dm-219-1': ('tests.test_docmove',),
     'd2-dm-229-2': ('tests.test_docmove',),
     'd2-dm-229-3': ('tests.test_docmove',),
+    'd2-dm-230-2': ('tests.test_docmove',),
     'd2-dm-230-4': ('tests.test_docmove',),
+    'd2-dm-234-2': ('tests.test_docmove',),
     'd2-dm-242-1': ('tests.test_docmove',),
     'd2-dm-244-1': ('tests.test_docmove',),
     'd2-dm-246-1': ('tests.test_docmove',),
@@ -882,11 +911,13 @@ KILL = {
     'dm-361-1': ('tests.test_docmove',),
     'fa2-408-1': ('tests.test_docmove',),
     'fa2-409-1': ('tests.test_docmove',),
+    'fa2-h-8': ('tests.test_docmove',),
     'fa2-410-1': ('tests.test_docmove',),
     'fa2-411-1': ('tests.test_docmove',),
     'dm-376-2': ('tests.test_docmove',),
     'd2-dm-428-1': ('tests.test_docmove',),
     'fa2-h-2': ('tests.test_docmove',),
+    'd2-dm-440-4': ('tests.test_docmove',),
     'd2-dm-442-1': ('tests.test_docmove',),
     'dm-403-1': ('tests.test_docmove',),
     'fa2-h-3': ('tests.test_docmove',),
@@ -912,6 +943,7 @@ KILL = {
     'd2-ho-43-9': ('tests.test_host',),
     'd2-ho-47-1': ('tests.test_host',),
     'd2-ho-47-2': ('tests.test_host',),
+    'd2-ho-47-3': ('tests.test_host',),
     'd2-ho-48-1': ('tests.test_host',),
     'd2-ho-48-2': ('tests.test_host',),
     'd2-ho-48-3': ('tests.test_host',),
@@ -1054,6 +1086,7 @@ KILL = {
     'd2-in-865-2': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
     'd2-in-871-1': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
     'd2-in-904-1': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
+    'd2-in-906-1': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
 }
 GUARD = (
     'd2-dm-41-1',
@@ -1129,9 +1162,12 @@ GUARD = (
     'd2-dm-107-3',
     'dm-119-1',
     'dm-121-1',
+    'dm-123-1',
     'dm-124-1',
     'dm-125-1',
+    'dm-126-1',
     'dm-127-1',
+    'dm-129-1',
     'd2-dm-148-1',
     'd2-dm-152-14',
     'd2-dm-154-3',
@@ -1147,18 +1183,27 @@ GUARD = (
     'd2-dm-159-9',
     'fa2-166-2',
     'fa2-175-1',
+    'fa2-180-1',
     'fa2-181-1',
     'fa2-185-6',
     'fa2-187-2',
+    'fa2-188-1',
     'fa2-189-1',
+    'fa2-190-1',
     'd2-dm-202-1',
     'd2-dm-204-1',
     'dm-172-1',
+    'dm-173-1',
     'fa2-210-1',
+    'fa2-211-1',
+    'fa2-h-5',
     'fa2-213-2',
+    'd2-dm-217-2',
     'fa2-216-1',
     'd2-dm-229-2',
     'd2-dm-229-3',
+    'd2-dm-230-2',
+    'd2-dm-234-2',
     'd2-dm-246-1',
     'd2-dm-320-1',
     'd2-dm-320-2',
@@ -1193,9 +1238,11 @@ GUARD = (
     'd2-dm-404-1',
     'dm-360-1',
     'fa2-409-1',
+    'fa2-h-8',
     'fa2-410-1',
     'dm-376-2',
     'fa2-h-2',
+    'd2-dm-440-4',
     'fa2-h-3',
     'fa2-h-4',
     'd2-dm-449-10',
@@ -1214,6 +1261,7 @@ GUARD = (
     'd2-ho-43-9',
     'd2-ho-47-1',
     'd2-ho-47-2',
+    'd2-ho-47-3',
     'd2-ho-48-1',
     'd2-ho-48-2',
     'd2-ho-48-3',
@@ -1294,6 +1342,7 @@ GUARD = (
     'd2-ho-266-9',
     'd2-in-865-1',
     'd2-in-865-2',
+    'd2-in-906-1',
 )
 # dropped fa2-36-1: :84.1 not a guard condition: one id kept (fa2-36-10) at gates/lib/docmove.py:36 _cfg_text
 # dropped fa2-36-11: :84.1 not a guard condition: one id kept (fa2-36-10) at gates/lib/docmove.py:36 _cfg_text
@@ -1642,32 +1691,20 @@ GUARD = (
 # dropped d2-dm-112-5: :84.1 and :100: constant statement, not a condition or a guard (plan_moves:111)
 # dropped d2-dm-113-1: :84.1 and :100: call statement, not a condition or a guard (plan_moves:113)
 # dropped dm-116-1: :84.1 and :100: call statement, not a condition or a guard (_source_state:120)
-# dropped dm-123-1: :84.1 and :100: constant statement, not a condition or a guard (_source_state:127)
-# dropped dm-126-1: :84.1 and :100: constant statement, not a condition or a guard (_source_state:130)
 # dropped dm-128-7: :84.1 and :100: constant statement, not a condition or a guard (_source_state:132)
-# dropped dm-129-1: :84.1 and :100: constant statement, not a condition or a guard (_source_state:133)
 # dropped d2-dm-143-2: :84.1 and :100: constant statement, not a condition or a guard (_target_conflicts:143)
 # dropped d2-dm-153-3: :84.1 and :100: constant statement, not a condition or a guard (_target_conflicts:153)
 # dropped d2-dm-156-1: :84.1 and :100: call statement, not a condition or a guard (_target_conflicts:156)
 # dropped d2-dm-158-5: :84.1 and :100: constant statement, not a condition or a guard (_target_conflicts:158)
 # dropped fa2-177-3: :84.1 and :100: constant statement, not a condition or a guard (_open_holder:177)
 # dropped fa2-178-1: :84.1 and :100: constant statement, not a condition or a guard (_open_holder:178)
-# dropped fa2-180-1: :84.1 and :100: constant statement, not a condition or a guard (_open_holder:180)
 # dropped fa2-184-1: :84.1 and :100: constant statement, not a condition or a guard (_open_holder:184)
-# dropped fa2-188-1: :84.1 and :100: constant statement, not a condition or a guard (_open_holder:188)
-# dropped fa2-190-1: :84.1 and :100: constant statement, not a condition or a guard (_open_holder:190)
 # dropped fa2-191-3: :84.1 and :100: constant statement, not a condition or a guard (_open_holder:191)
 # dropped d2-dm-199-3: :84.1 and :100: constant statement, not a condition or a guard (_read_text:199)
 # dropped d2-dm-208-3: :84.1 and :100: constant statement, not a condition or a guard (_read_text:208)
-# dropped dm-173-1: :84.1 and :100: constant statement, not a condition or a guard (_read_text:207)
-# dropped fa2-211-1: :84.1 and :100: constant statement, not a condition or a guard (_read_text:211)
-# dropped fa2-h-5: :84.1 and :100: definition statement, not a condition or a guard (_read_text:196)
-# dropped d2-dm-217-2: :84.1 and :100: constant statement, not a condition or a guard (_read_text:217)
 # dropped d2-dm-225-3: :84.1 and :100: constant statement, not a condition or a guard (_read_text:225)
 # dropped d2-dm-228-1: :84.1 and :100: constant statement, not a condition or a guard (_read_text:228)
-# dropped d2-dm-230-2: :84.1 and :100: constant statement, not a condition or a guard (_read_text:230)
 # dropped d2-dm-232-4: :84.1 and :100: constant statement, not a condition or a guard (_read_text:232)
-# dropped d2-dm-234-2: :84.1 and :100: constant statement, not a condition or a guard (_read_text:234)
 # dropped d2-dm-255-1: :84.1 and :100: call statement, not a condition or a guard (_occurrences:255)
 # dropped d2-dm-258-1: :84.1 and :100: call statement, not a condition or a guard (_occurrences:258)
 # dropped d2-dm-272-1: :84.1 and :100: constant statement, not a condition or a guard (_replace:272)
@@ -1697,11 +1734,9 @@ GUARD = (
 # dropped d2-dm-400-3: :84.1 and :100: constant statement, not a condition or a guard (_still_regular:400)
 # dropped dm-361-3: :84.1 and :100: constant statement, not a condition or a guard (_still_regular:407)
 # dropped fa2-408-3: :84.1 and :100: constant statement, not a condition or a guard (_still_regular:408)
-# dropped fa2-h-8: :84.1 and :100: assignment statement, not a condition or a guard (_still_regular:409)
 # dropped dm-377-1: :84.1 and :100: constant statement, not a condition or a guard (_require_source:419)
 # dropped d2-dm-429-1: :84.1 and :100: constant statement, not a condition or a guard (apply_moves:429)
 # dropped dm-391-1: :84.1 and :100: constant statement, not a condition or a guard (apply_moves:433)
-# dropped d2-dm-440-4: :84.1 and :100: constant statement, not a condition or a guard (apply_moves:440)
 # dropped d2-dm-441-1: :84.1 and :100: argument statement, not a condition or a guard (apply_moves:441)
 # dropped dm-403-3: :84.1 and :100: constant statement, not a condition or a guard (apply_moves:446)
 # dropped d2-dm-455-3: :84.1 and :100: argument statement, not a condition or a guard (apply_moves:455)
@@ -1709,7 +1744,6 @@ GUARD = (
 # dropped dn1-462-3: :84.1 and :100: constant statement, not a condition or a guard (apply_moves:462)
 # dropped d2-dm-464-3: :84.1 and :100: constant statement, not a condition or a guard (apply_moves:464)
 # dropped d2-dm-466-1: :84.1 and :100: constant statement, not a condition or a guard (apply_moves:466)
-# dropped d2-ho-47-3: :84.1 and :100: constant statement, not a condition or a guard (_check_slug:47)
 # dropped d2-ho-80-1: :84.1 and :100: constant statement, not a condition or a guard (github_remote:80)
 # dropped d2-ho-84-1: :84.1 and :100: constant statement, not a condition or a guard (github_remote:84)
 # dropped d2-ho-85-1: :84.1 and :100: constant statement, not a condition or a guard (github_remote:85)
@@ -1764,6 +1798,5 @@ GUARD = (
 # dropped d2-in-898-2: :84.1 and :100: constant statement, not a condition or a guard (_run:1076)
 # dropped d2-in-901-2: :84.1 and :100: constant statement, not a condition or a guard (_run:1079)
 # dropped d2-in-905-2: :84.1 and :100: constant statement, not a condition or a guard (_run:1083)
-# dropped d2-in-906-1: :84.1 and :100: constant statement, not a condition or a guard (_run:1084)
 # dropped d2-in-920-2: :84.1 and :100: constant statement, not a condition or a guard (_run:1098)
 # dropped d2-in-928-2: :84.1 and :100: constant statement, not a condition or a guard (_run:1106)

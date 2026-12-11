@@ -11,6 +11,7 @@
 # re-pointed (:76): d2-in-625-1 now mutates init.py:790 (old text `hooks_rel + "/"` occurs twice at the head (init.py:790 and :799); the id's line 625 of the scratch build is :790 (`_state_overlap` call), so the text names that call); then dropped under :84.1 and :100 (its dropped line below).
 # re-pointed (:76): d2-in-625-3 now mutates init.py:790 (init.py renamed `extra.hooks` to `extra.hook_names`: the same line (init.py:790) with the new attribute name); then dropped under :84.1 and :100 (its dropped line below).
 # re-pointed (:76): d2-in-626-2 now mutates init.py:791 (old text `"index"` occurs twice at the head (init.py:620 and :791); the id's line 626 of the scratch build is :791 (`for key in ("index", "receipts")`)); then dropped under :84.1 and :100 (its dropped line below).
+# RESTORED (F-20261210-hs7g, task review C34 of 9b6587f, run 28 child C35; stream-common :100, controller decision D-F1; scripts ch/c28-scripts/c28_classify.py and c28_restore.py): 5 of the ids cut above are guard statements under :100 and are back in M, KILL and GUARD, rows byte for byte as before the cut (the counts of the CUT comment are before this restore). (d) exit-code constant: d3-dr-591-1 d3-dr-601-1 d3-dr-604-1 d3-dr-607-1 d3-dr-607-2.
 M = {
     'd2-dm-24-3': ('gates/lib/docmove.py', '"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._/-"', "'XBCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._/-'"),
     'd2-dm-26-2': ('gates/lib/docmove.py', '"path: must be a relative path inside the root"', "'Xath: must be a relative path inside the root'"),
@@ -131,9 +132,14 @@ M = {
     'd3-dr-580-1': ('gates/tools/doctor.py', '        if ln.status == "PASS":', '        if ln.status != "PASS":'),
     'd3-dr-589-3': ('gates/tools/doctor.py', '    if type(argv) is not list or any(type(a) is not str for a in argv):', '    if type(argv) is list or any(type(a) is not str for a in argv):'),
     'd3-dr-590-2': ('gates/tools/doctor.py', '    if type(argv) is not list or any(type(a) is not str for a in argv):\n        sys.stderr.write("usage: python3 -m gates.tools.doctor --root R [--json]\\n")', "    if type(argv) is not list or any(type(a) is not str for a in argv):\n        sys.stderr.write('Xsage: python3 -m gates.tools.doctor --root R [--json]\\n')"),
+    'd3-dr-591-1': ('gates/tools/doctor.py', '        sys.stderr.write("usage: python3 -m gates.tools.doctor --root R [--json]\\n")\n        return 2\n    args = list(argv)', '        sys.stderr.write("usage: python3 -m gates.tools.doctor --root R [--json]\\n")\n        return 3\n    args = list(argv)'),
     'd3-dr-594-2': ('gates/tools/doctor.py', '    if args[:1] == ["--json"]:', '    if args[:1] != ["--json"]:'),
     'd3-dr-596-2': ('gates/tools/doctor.py', '    elif args[-1:] == ["--json"]:', '    elif args[-1:] != ["--json"]:'),
+    'd3-dr-601-1': ('gates/tools/doctor.py', '        return 2  # the parser has written the usage or help to stderr', '        return 3  # the parser has written the usage or help to stderr'),
     'd3-dr-602-1': ('gates/tools/doctor.py', '        return 2  # the parser has written the usage or help to stderr\n    if ns.root is None:', '        return 2  # the parser has written the usage or help to stderr\n    if ns.root is not None:'),
+    'd3-dr-604-1': ('gates/tools/doctor.py', '        sys.stderr.write("usage: python3 -m gates.tools.doctor --root R [--json]\\n")\n        return 2\n    res = run_check("doctor", check, args)', '        sys.stderr.write("usage: python3 -m gates.tools.doctor --root R [--json]\\n")\n        return 3\n    res = run_check("doctor", check, args)'),
+    'd3-dr-607-1': ('gates/tools/doctor.py', '    return 0 if res.ok() else 1', '    return 1 if res.ok() else 1'),
+    'd3-dr-607-2': ('gates/tools/doctor.py', '    return 0 if res.ok() else 1', '    return 0 if res.ok() else 2'),
     'd3-dr-610-1': ('gates/tools/doctor.py', 'if __name__ == "__main__":', 'if __name__ != "__main__":'),
 }
 KILL = {
@@ -256,9 +262,14 @@ KILL = {
     'd3-dr-580-1': ('tests.test_doctor',),
     'd3-dr-589-3': ('tests.test_doctor',),
     'd3-dr-590-2': ('tests.test_doctor',),
+    'd3-dr-591-1': ('tests.test_doctor',),
     'd3-dr-594-2': ('tests.test_doctor',),
     'd3-dr-596-2': ('tests.test_doctor',),
+    'd3-dr-601-1': ('tests.test_doctor',),
     'd3-dr-602-1': ('tests.test_doctor',),
+    'd3-dr-604-1': ('tests.test_doctor',),
+    'd3-dr-607-1': ('tests.test_doctor',),
+    'd3-dr-607-2': ('tests.test_doctor',),
     'd3-dr-610-1': ('tests.test_doctor',),
 }
 GUARD = (
@@ -295,6 +306,11 @@ GUARD = (
     'd3-dr-548-2',
     'd3-dr-550-1',
     'd3-dr-551-1',
+    'd3-dr-591-1',
+    'd3-dr-601-1',
+    'd3-dr-604-1',
+    'd3-dr-607-1',
+    'd3-dr-607-2',
 )
 # dropped d2-dm-21-2: :84.1 and :100: constant statement, not a condition or a guard (<module>:21)
 # dropped d2-dm-21-4: :84.1 and :100: constant statement, not a condition or a guard (<module>:21)
@@ -524,7 +540,6 @@ GUARD = (
 # dropped d3-dr-589-5: :84.1 not a guard condition: one id kept (d3-dr-589-3) at gates/tools/doctor.py:589 main
 # dropped d3-dr-589-6: :84.1 not a guard condition: one id kept (d3-dr-589-3) at gates/tools/doctor.py:589 main
 # dropped d3-dr-589-7: :84.1 not a guard condition: one id kept (d3-dr-589-3) at gates/tools/doctor.py:589 main
-# dropped d3-dr-591-1: :84.1 and :100: constant statement, not a condition or a guard (main:591)
 # dropped d3-dr-592-1: :84.1 and :100: call statement, not a condition or a guard (main:592)
 # dropped d3-dr-593-1: :84.1 and :100: constant statement, not a condition or a guard (main:593)
 # dropped d3-dr-594-1: :84.1 not a guard condition: one id kept (d3-dr-594-2) at gates/tools/doctor.py:594 main
@@ -536,12 +551,8 @@ GUARD = (
 # dropped d3-dr-597-1: :84.1 and :100: constant statement, not a condition or a guard (main:597)
 # dropped d3-dr-597-2: :84.1 and :100: constant statement, not a condition or a guard (main:597)
 # dropped d3-dr-599-2: :84.1 and :100: constant statement, not a condition or a guard (main:599)
-# dropped d3-dr-601-1: :84.1 and :100: constant statement, not a condition or a guard (main:601)
 # dropped d3-dr-602-2: :84.1 not a guard condition: one id kept (d3-dr-602-1) at gates/tools/doctor.py:602 main
-# dropped d3-dr-604-1: :84.1 and :100: constant statement, not a condition or a guard (main:604)
 # dropped d3-dr-605-2: :84.1 and :100: constant statement, not a condition or a guard (main:605)
 # dropped d3-dr-606-1: :84.1 and :100: constant statement, not a condition or a guard (main:606)
-# dropped d3-dr-607-1: :84.1 and :100: constant statement, not a condition or a guard (main:607)
-# dropped d3-dr-607-2: :84.1 and :100: constant statement, not a condition or a guard (main:607)
 # dropped d3-dr-610-3: :84.1 not a guard condition: one id kept (d3-dr-610-1) at gates/tools/doctor.py:610 <module>
 # dropped d3-dr-611-1: :84.1 and :100: constant statement, not a condition or a guard (<module>:611)

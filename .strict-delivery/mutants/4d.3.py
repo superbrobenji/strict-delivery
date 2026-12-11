@@ -46,6 +46,7 @@
 # :84.2 only boundary comparison variants stay (the generator wrote only boundary variants, so no id fell here); :84.4 operands enumerated by a generated path matrix keep one id per condition; :84.5 lines with a red-on-parent mutation transcript keep one id per condition.
 # GUARD lists the kept ids that sit on a guard condition or on a guard statement (a message id is never on a condition).
 # CUT (stream-common :84.1 and :100, owner 2026-12-10 "cut them"; script ch/c27-scripts/c27_trim.py, run 27 child C33): 87 ids before, 57 kept, 30 dropped: every id whose unit is a call, constant or argument statement that is not a condition, not a guard statement and not a message. Kept per target file: doctor.py 57 of 87. Conditions, guard statements and message ids keep their ids.
+# RESTORED (F-20261210-hs7g, task review C34 of 9b6587f, run 28 child C35; stream-common :100, controller decision D-F1; scripts ch/c28-scripts/c28_classify.py and c28_restore.py): 3 of the ids cut above are guard statements under :100 and are back in M, KILL and GUARD, rows byte for byte as before the cut (the counts of the CUT comment are before this restore). (a) path-walk bound: d3-dr-113-1 d3-dr-114-3; a condition, one hand-picked id (D-255; not in GUARD): d3-dr-255-1.
 M = {
     'd3-dr-54-1': ('gates/tools/doctor.py', '    data = _read_bytes(root, rel)\n    if data is None:', '    data = _read_bytes(root, rel)\n    if data is not None:'),
     'd3-dr-59-2': ('gates/tools/doctor.py', '"is not valid UTF-8"', "'Xs not valid UTF-8'"),
@@ -66,6 +67,8 @@ M = {
     'd3-dr-96-1': ('gates/tools/doctor.py', '        if not stat.S_ISREG(os.fstat(fd).st_mode):  # swapped to a FIFO or a directory after the lstat', '        if stat.S_ISREG(os.fstat(fd).st_mode):  # swapped to a FIFO or a directory after the lstat'),
     'd3-dr-102-3': ('gates/tools/doctor.py', '    except OSError as e:\n        raise _Unreadable("cannot be read (%s)" % (e.strerror or type(e).__name__)) from None\n    finally:', '    except OSError as e:\n        raise _Unreadable("cannot be read (%s)" % (False or type(e).__name__)) from None\n    finally:'),
     'd3-dr-104-1': ('gates/tools/doctor.py', '        if fd >= 0:', '        if fd < 0:'),
+    'd3-dr-113-1': ('gates/tools/doctor.py', '    for i in range(len(parts) - 1):', '    for i in range(len(parts) - 2):'),
+    'd3-dr-114-3': ('gates/tools/doctor.py', '    for i in range(len(parts) - 1):\n        shown = "/".join(parts[:i + 1])', '    for i in range(len(parts) - 1):\n        shown = "/".join(parts[:i + 2])'),
     'd3-dr-116-1': ('gates/tools/doctor.py', '            st = os.lstat(os.path.join(root, shown))', '            st = os.stat(os.path.join(root, shown))'),
     'd3-dr-121-1': ('gates/tools/doctor.py', '        if not stat.S_ISDIR(st.st_mode):', '        if stat.S_ISDIR(st.st_mode):'),
     'd3-dr-127-1': ('gates/tools/doctor.py', '    link = e.errno in (errno.ELOOP, errno.EMLINK)', '    link = e.errno not in (errno.ELOOP, errno.EMLINK)'),
@@ -104,6 +107,7 @@ M = {
     'd3-dr-241-1': ('gates/tools/doctor.py', '    if found is None:', '    if found is not None:'),
     'd3-dr-247-1': ('gates/tools/doctor.py', '        return False\n    if data is None:', '        return False\n    if data is not None:'),
     'd3-dr-250-7': ('gates/tools/doctor.py', '    return len(lines) >= 3 and lines[1] == githooks.HEADER.encode("utf-8")', '    return len(lines) >= 3 and lines[1] != githooks.HEADER.encode("utf-8")'),
+    'd3-dr-255-1': ('gates/tools/doctor.py', '    return any(_has_header(root, d, n) for d in dirs for n in githooks.NAMES)', '    return all(_has_header(root, d, n) for d in dirs for n in githooks.NAMES)'),
 }
 KILL = {
     'd3-dr-54-1': ('tests.test_doctor',),
@@ -125,6 +129,8 @@ KILL = {
     'd3-dr-96-1': ('tests.test_doctor',),
     'd3-dr-102-3': ('tests.test_doctor',),
     'd3-dr-104-1': ('tests.test_doctor',),
+    'd3-dr-113-1': ('tests.test_doctor',),
+    'd3-dr-114-3': ('tests.test_doctor',),
     'd3-dr-116-1': ('tests.test_doctor',),
     'd3-dr-121-1': ('tests.test_doctor',),
     'd3-dr-127-1': ('tests.test_doctor',),
@@ -163,6 +169,7 @@ KILL = {
     'd3-dr-241-1': ('tests.test_doctor_extras',),
     'd3-dr-247-1': ('tests.test_doctor_extras',),
     'd3-dr-250-7': ('tests.test_doctor_extras',),
+    'd3-dr-255-1': ('tests.test_doctor_extras',),
 }
 GUARD = (
     'd3-dr-70-1',
@@ -172,6 +179,8 @@ GUARD = (
     'd3-dr-89-2',
     'd3-dr-91-1',
     'd3-dr-96-1',
+    'd3-dr-113-1',
+    'd3-dr-114-3',
     'd3-dr-116-1',
     'd3-dr-121-1',
     'd3-dr-127-1',
@@ -273,8 +282,6 @@ GUARD = (
 # dropped d3-dr-98-2: :84.1 and :100: constant statement, not a condition or a guard (_read_bytes:98)
 # dropped d3-dr-102-5: :84.1 and :100: constant statement, not a condition or a guard (_read_bytes:102)
 # dropped d3-dr-112-3: :84.1 and :100: constant statement, not a condition or a guard (_parents:112)
-# dropped d3-dr-113-1: :84.1 and :100: constant statement, not a condition or a guard (_parents:113)
-# dropped d3-dr-114-3: :84.1 and :100: constant statement, not a condition or a guard (_parents:114)
 # dropped d3-dr-168-2: :84.1 and :100: constant statement, not a condition or a guard (_context:168)
 # dropped F3-172-1: :84.1 and :100: constant statement, not a condition or a guard (_context:172)
 # dropped d3-dr-174-2: :84.1 and :100: constant statement, not a condition or a guard (_context:174)
@@ -290,4 +297,3 @@ GUARD = (
 # dropped d3-dr-248-1: :84.1 and :100: constant statement, not a condition or a guard (_has_header:248)
 # dropped d3-dr-249-3: :84.1 and :100: constant statement, not a condition or a guard (_has_header:249)
 # dropped d3-dr-254-1: :84.1 and :100: argument statement, not a condition or a guard (_hooks_installed:254)
-# dropped d3-dr-255-1: :84.1 and :100: call statement, not a condition or a guard (_hooks_installed:255)
