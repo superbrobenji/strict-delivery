@@ -29,8 +29,8 @@ class OpenSpy:
     """Counts the opens of one final name by ``os.open`` (``dir_fd`` kept) and ``builtins.open`` while it is entered; an
     optional ``hook(path)`` runs before the first open of ``watch``."""
 
-    def __init__(self, test, name, hook=None):
-        self.test, self.name, self.hook = test, name, hook
+    def __init__(self, test, name, hook=None, on_fd=False):
+        self.test, self.name, self.hook, self.on_fd = test, name, hook, on_fd
         self.fd_opens, self.path_opens = [], []
         self.fired = False
 
@@ -38,7 +38,7 @@ class OpenSpy:
         if type(path) is not str or os.path.basename(path) != self.name:
             return False
         (self.fd_opens if dir_fd is not None else self.path_opens).append(path)
-        if self.hook is not None and not self.fired and dir_fd is None:
+        if self.hook is not None and not self.fired and (dir_fd is None or self.on_fd):
             self.fired = True
             self.hook(path)
         return True
@@ -243,6 +243,54 @@ class DoctorBytesTest(Base):
         self.assertEqual(str(ctx.exception), "%s: not valid UTF-8" % CONFIG)
         with self.assertRaises(OSError):  # whatever the reader raises passes through
             config.load_read(self.r, lambda: (_ for _ in ()).throw(OSError("x")))
+
+    # ----------------------------------------------------------------------- M1, M2: the texts of config.yml's states
+    def config_state(self, make):
+        path = os.path.join(self.r, CONFIG)
+        if os.path.lexists(path):
+            os.rmdir(path) if os.path.isdir(path) and not os.path.islink(path) else os.unlink(path)
+        make(path)
+        return self.lines()
+
+    def test_a1_config_states_at_the_check(self):  # M1: the texts of expected_c (FS7 and the P1 file-slot row)
+        outside = os.path.join(self.tmp, "outside.yml")
+        with open(os.path.join(self.r, CONFIG), "rb") as fh:
+            put(outside, fh.read())
+        mid = os.path.join(self.r, "inside.yml")
+        put(mid, b"schema: config/2\n")
+        head = ["PASS doctor.python"]
+        for name, make, want in (
+                ("dangling", lambda p: os.symlink(os.path.join(self.tmp, "nope"), p), "cannot read file (No such file or directory)"),
+                ("to inside", lambda p: os.symlink(mid, p), "is a symlink"),
+                ("to outside", lambda p: os.symlink(outside, p), "is a symlink"),
+                ("directory", lambda p: os.mkdir(p), "cannot read file (not a regular file)"),
+                ("fifo", lambda p: os.mkfifo(p), "cannot read file (not a regular file)"),
+                ("absent", lambda p: None, "missing; run /strict-delivery:init")):
+            with self.subTest(state=name):
+                self.alarmed()
+                self.assertEqual(self.config_state(make), head + ["FAIL doctor.input: %s: %s" % (CONFIG, want)])
+
+    def test_a1_config_swapped_after_the_check_is_refused_by_the_walk(self):  # M2: never read through, never blocks
+        path = os.path.join(self.r, CONFIG)
+        outside = os.path.join(self.tmp, "outside.yml")
+        with open(path, "rb") as fh:
+            put(outside, fh.read())
+        for name, make, want in (("fifo", lambda: os.mkfifo(path), "is not a regular file"),
+                                 ("symlink", lambda: os.symlink(outside, path), "is a symlink"),
+                                 ("directory", lambda: os.mkdir(path), "is not a regular file")):
+            with self.subTest(swapped=name):
+                if os.path.lexists(path):
+                    os.unlink(path) if not os.path.isdir(path) else os.rmdir(path)
+                put(path, b"schema: config/2\nframework_version: 0.1.0\nprofile: strict\n")
+
+                def swap(_):
+                    os.unlink(path)
+                    make()
+                self.alarmed()
+                with OpenSpy(self, "config.yml", hook=swap, on_fd=True) as spy:
+                    lines = self.lines()
+                self.assertTrue(spy.fired)
+                self.assertEqual(lines, ["PASS doctor.python", "FAIL doctor.input: %s: %s" % (CONFIG, want)])
 
     # ------------------------------------------------------------------------------------------ H and PC1: verdicts
     def test_a1_non_utf8_config_bytes_text(self):  # H, FS7
