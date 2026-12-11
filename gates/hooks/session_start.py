@@ -16,7 +16,7 @@ tree, a range past the end, no blob id) is ``FAIL hook.session-start.context.<ki
 ``context.yml`` is ``FAIL hook.session-start.context: <reason>``. The ``required_reads`` of each valid handoff join the
 list of the kinds that have a handoff (``context.HANDOFFS``); a handoff whose reads are refused is one
 ``FAIL hook.session-start.handoff.<path>: <reason>`` line, and so is a valid handoff whose ``n > 0`` reads no printed
-kind takes (``<n> required reads not printed: context.yml lists no kind that takes this handoff``, first among the
+kind takes (``<n> required reads not added: context.yml lists no kind that takes this handoff``, first among the
 required-read lines). Standard library only."""
 from __future__ import annotations
 
@@ -192,7 +192,7 @@ def _context_lines(root: str, cfg: dict, reads: list, counts: list) -> list:
     names = [k for k in context.KINDS if k in kinds]
     out = []
     if not any(n in context.HANDOFFS for n in names):   # no printed kind takes a handoff's reads: never dropped silently
-        out = ["FAIL hook.session-start.handoff.%s: %d required reads not printed: context.yml lists no kind that takes "
+        out = ["FAIL hook.session-start.handoff.%s: %d required reads not added: context.yml lists no kind that takes "
                "this handoff" % (safe_text(rel), n) for rel, n in counts if n > 0]
     if not names:
         if not row.get("every"):

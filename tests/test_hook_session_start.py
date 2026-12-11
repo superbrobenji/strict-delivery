@@ -700,8 +700,8 @@ NOTES = "{paths.plan_state}/{plan}/notes.md"
 A_DATA, B_DATA = b"alpha\nbeta\n", b"gamma\n"
 FAIL_CTX = "FAIL hook.session-start.context"
 CTX = ".strict-delivery/context.yml"
-NOT_PRINTED = ("FAIL hook.session-start.handoff.%s: %d required reads not printed: context.yml lists no kind that takes "
-               "this handoff")   # ruling R16-6, hand-typed
+NOT_ADDED = ("FAIL hook.session-start.handoff.%s: %d required reads not added: context.yml lists no kind that takes "
+             "this handoff")   # ruling R16-6 (placement), controller 23 (the word `added`), hand-typed
 
 
 def blob(data):
@@ -798,7 +798,7 @@ class RequiredReadsTest(Base):
         elif cx == "context.yml invalid":
             ctx_lines = [("startswith", "%s: %s: " % (FAIL_CTX, CTX))]
         elif cx == "no entries":   # F1 (ruling R16-6): a handoff's reads that no printed kind takes are one FAIL line, never dropped
-            ctx_lines = ([NOT_PRINTED % (rel, 1)] if ho in ("valid handoff with required_reads", "handoff placeholders unresolved")
+            ctx_lines = ([NOT_ADDED % (rel, 1)] if ho in ("valid handoff with required_reads", "handoff placeholders unresolved")
                          else [])
         else:
             ctx_lines = ["context %s:" % kind] + entry_lines + (extras if kind in HAS_HANDOFF else [])
@@ -832,7 +832,7 @@ class RequiredReadsTest(Base):
         rel, row = self.handoff("2026-10-31-x", required_reads=[{"path": "docs/read-b.md", "why": "why b"},
                                                                 {"path": "docs/read-a.md", "why": "why a"}])
         lines, _ = self.go()
-        self.assertEqual(lines, self.handoff_top(rel, row, 2) + [load_line(), NOT_PRINTED % (rel, 2), SKILL_LINE])
+        self.assertEqual(lines, self.handoff_top(rel, row, 2) + [load_line(), NOT_ADDED % (rel, 2), SKILL_LINE])
 
     def test_handoff_reads_kinds_without_plan_and_stream_block(self):   # F1a member (b): kinds lists only kinds that take no handoff
         self.put(CTX, "schema: context/1\nkinds:\n" + "".join(
@@ -840,14 +840,14 @@ class RequiredReadsTest(Base):
         rel, row = self.handoff("2026-10-31-x", required_reads=[{"path": "docs/read-b.md", "why": "why b"}])
         lines, _ = self.go()
         a = self.rd(self.a, 1, 2, A_DATA, "why a")
-        self.assertEqual(lines, self.handoff_top(rel, row, 1) + [load_line(), NOT_PRINTED % (rel, 1), "context program:", a,
+        self.assertEqual(lines, self.handoff_top(rel, row, 1) + [load_line(), NOT_ADDED % (rel, 1), "context program:", a,
                                                                   "context program-controller:", a, "context sync:", a, SKILL_LINE])
 
     def test_handoff_reads_every_only(self):   # F1a member (c): only `every` (printed as `context every:`, which takes no handoff)
         self.put(CTX, "schema: context/1\nevery:\n  - path: docs/read-a.md\n    why: why a\n")
         rel, row = self.handoff("2026-10-31-x", required_reads=[{"path": "docs/read-b.md", "why": "why b"}])
         lines, _ = self.go()
-        self.assertEqual(lines, self.handoff_top(rel, row, 1) + [load_line(), NOT_PRINTED % (rel, 1), "context every:",
+        self.assertEqual(lines, self.handoff_top(rel, row, 1) + [load_line(), NOT_ADDED % (rel, 1), "context every:",
                                                                   self.rd(self.a, 1, 2, A_DATA, "why a"), SKILL_LINE])
 
     def test_handoff_reads_taken_or_none(self):   # F1 invariants: a taking kind prints the reads and no FAIL line; no reads, no FAIL line
@@ -861,6 +861,31 @@ class RequiredReadsTest(Base):
         lines, _ = self.go()
         self.assertEqual(lines, self.handoff_top(rel, row, 0) + [load_line(), SKILL_LINE])
 
+    def test_handoff_reads_taking_and_non_taking_kinds(self):   # F1d (spsr): a taking kind beside a non-taking one: reads under the taking kind, no FAIL
+        a, b, p = (self.rd(self.a, 1, 2, A_DATA, "why a"), self.rd(self.b, 1, 1, B_DATA, "why b"),
+                    self.rd(self.a, 1, 2, A_DATA, "why p"))
+        # both kinds of context.HANDOFFS take the same handoff.md (one code path); kinds print in context.KINDS order
+        for taking, want in (("plan", ["context plan:", a, b, "context program:", p]),
+                             ("stream-block", ["context program:", p, "context stream-block:", a, b])):
+            with self.subTest(taking=taking):
+                rel, row = self.handoff("2026-10-31-x", required_reads=[{"path": "docs/read-b.md", "why": "why b"}])
+                self.put(CTX, ctx_yml(taking, [("docs/read-a.md", "why a")]) + "  program:\n    - path: docs/read-a.md\n      why: why p\n")
+                lines, _ = self.go()
+                self.assertEqual(lines, self.handoff_top(rel, row, 1) + [load_line()] + want + [SKILL_LINE])
+                self.assertFalse([x for x in lines if x.startswith("FAIL hook.session-start.handoff.")], lines)
+
+    def test_handoff_reads_every_entry_equals_a_read(self):   # F1e (mrjt): an `every` entry equal to the handoff's read, kinds.program only
+        # The read prints once, under its `every` entry; no kind takes the handoff, so its one read is `not added` (the count of
+        # reads the handoff adds to no kind, here 1) and the read is not printed a second time.
+        self.put(CTX, "schema: context/1\nevery:\n  - path: docs/read-b.md\n    why: why e\n"
+                      "kinds:\n  program:\n    - path: docs/read-a.md\n      why: why a\n")
+        rel, row = self.handoff("2026-10-31-x", required_reads=[{"path": "docs/read-b.md", "why": "why b"}])
+        lines, _ = self.go()
+        self.assertEqual(lines, self.handoff_top(rel, row, 1) + [
+            load_line(), NOT_ADDED % (rel, 1), "context program:", self.rd(self.b, 1, 1, B_DATA, "why e"),
+            self.rd(self.a, 1, 2, A_DATA, "why a"), SKILL_LINE])
+        self.assertEqual(len([x for x in lines if x.startswith("read ") and "read-b.md" in x]), 1, lines)
+
     def test_handoff_reads_two_handoffs_counts(self):   # F1: one line per handoff, in path order, each with its own count
         rx, row_x = self.handoff("2026-10-31-x", required_reads=[{"path": "docs/read-b.md", "why": "why b"}])
         ry, row_y = self.handoff("2026-10-31-y", required_reads=[{"path": "docs/read-b.md", "why": "why b"},
@@ -868,7 +893,7 @@ class RequiredReadsTest(Base):
         lines, _ = self.go()
         self.assertEqual(lines, [header(), "regenerate: PASS", "handoff %s: %s" % (rx, row_x["resume"]), "handoff %s: %s" % (ry, row_y["resume"]),
                                              resume_expected(rx, "strict-delivery", 1, 4), resume_expected(ry, "strict-delivery", 2, 4),
-                                             load_line(), NOT_PRINTED % (rx, 1), NOT_PRINTED % (ry, 2), SKILL_LINE])
+                                             load_line(), NOT_ADDED % (rx, 1), NOT_ADDED % (ry, 2), SKILL_LINE])
 
     def test_session_start_entry_problems(self):   # a missing, linked, outside or ranged entry is one FAIL line, the rest still print
         os.symlink(self.a, os.path.join(self.repo, "docs", "link.md"))

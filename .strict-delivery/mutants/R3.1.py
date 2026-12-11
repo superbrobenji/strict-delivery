@@ -74,8 +74,10 @@ M = {
     # fix round 1, child 1 (F1 handoff reads never dropped silently, F7 blob-id line names the entry); F6 removed a line with no id
     'SS-np-off': ('gates/hooks/session_start.py', 'if not any(n in context.HANDOFFS for n in names):', 'if False:'),
     'SS-np-always': ('gates/hooks/session_start.py', 'if not any(n in context.HANDOFFS for n in names):', 'if True:'),
+    'SS-np-any': ('gates/hooks/session_start.py', 'if not any(n in context.HANDOFFS for n in names):', 'if not names or not all(n in context.HANDOFFS for n in names):'),   # round 2 (spsr): the `any` operand, killed by a taking + a non-taking kind
     'SS-np-count': ('gates/hooks/session_start.py', 'for rel, n in counts if n > 0]', 'for rel, n in counts if n >= 0]'),
-    'SS-np-msg': ('gates/hooks/session_start.py', '%d required reads not printed', '%d required reads dropped'),
+    # round 2 (mrjt): re-pointed, the message says `not added` since controller 23 (a read an `every` or non-taking entry prints is printed)
+    'SS-np-msg': ('gates/hooks/session_start.py', '%d required reads not added', '%d required reads dropped'),
     'SS-blob-catch': ('gates/hooks/session_start.py', 'except GateError as e:   # the library texts do not all name the file (review 1 F7)', 'except ZeroDivisionError as e:   # the library texts do not all name the file (review 1 F7)'),
     'SS-blob-msg': ('gates/hooks/session_start.py', 'raise GateError("%s: %s" % (path, e)) from None', 'raise GateError("%s %s" % (path, e)) from None'),
 }
@@ -126,6 +128,7 @@ KILL = {
     'SS-read-form': ('tests.test_hook_session_start',),
     'SS-np-off': ('tests.test_hook_session_start',),
     'SS-np-always': ('tests.test_hook_session_start',),
+    'SS-np-any': ('tests.test_hook_session_start',),
     'SS-np-count': ('tests.test_hook_session_start',),
     'SS-np-msg': ('tests.test_hook_session_start',),
     'SS-blob-catch': ('tests.test_hook_session_start',),
@@ -171,6 +174,7 @@ GUARD = (
     'SS-read-outside-slash',
     'SS-np-off',
     'SS-np-always',
+    'SS-np-any',
     'SS-np-count',
     'SS-np-msg',
     'SS-blob-catch',
