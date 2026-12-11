@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261210-chmx
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c27-review-1.md F2
 severity: LOW
 class: "shard modules' SHARD constant not pinned: tests/test_init_key_pairs_matrix_a.py, _matrix_b.py, _matrix_c.py (a wrong SHARD passes every assertion; the partition pin checks shard_of only)"
@@ -13,11 +13,16 @@ owner:
   task: 4d-mutants
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 44b31ad81f5011191b04d0bc01ae1d7a66c8c863
 history:
   - status: open
     sha: 9b6587ff4d4f1b56fa3020e138876e9cc673d27d
     by: stream-config-27
+  - status: closed
+    sha: 44b31ad81f5011191b04d0bc01ae1d7a66c8c863
+    by: "stream-config-28: test_shard_modules_slice_with_their_own_index pins SHARD per module and the shard_of(<order>, SHARD) call (C35, 44b31ad; red with SHARD = 0 in matrix_b); delta review ch/c28-review-2.md confirmed (matrix_c SHARD = 1 fails, 9 slicing variants refused)"
 review_round: 1
 caused_by_change: true
 dimension: shard partition pinned at the call sites
+resolved_by: 2026-10-31-strict-delivery-framework

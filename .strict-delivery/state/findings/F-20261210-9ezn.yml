@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261210-9ezn
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c27-review-1.md F3
 severity: LOW
 class: "transcript vs report on how red runs were made: .strict-delivery/state/plans/2026-10-31-strict-delivery-framework/mutations/4dm-host.md MUTANT note (unittest -k methods) vs ch/c27-host.md section C (whole module)"
@@ -13,11 +13,16 @@ owner:
   task: 4d-mutants
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 75631da0d8509117ee45f16cae178467e1d73697
 history:
   - status: open
     sha: 9b6587ff4d4f1b56fa3020e138876e9cc673d27d
     by: stream-config-27
+  - status: closed
+    sha: 75631da0d8509117ee45f16cae178467e1d73697
+    by: "stream-config-28: mutations/4dm-host.md line 6 states the whole-module runs, as its RUN 2 line and ch/c27-host.md section C (C35, 75631da); delta review ch/c28-review-2.md confirmed"
 review_round: 1
 caused_by_change: true
 dimension: mutation transcript states the run made
+resolved_by: 2026-10-31-strict-delivery-framework
