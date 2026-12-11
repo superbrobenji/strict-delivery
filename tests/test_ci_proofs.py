@@ -5,6 +5,7 @@ tests.ci_proofs`` for the refused arguments) on a fixture built under a temporar
 ``tests.helpers``. Expected values are written by hand from the brief: the fingerprints are the sha256 of the literal JSON
 text (computed once, pasted), the proof files are byte-exact literals, the path matrices are the full product of their
 dimensions (a filter names every member that cannot be built)."""
+import collections
 import contextlib
 import errno
 import io
@@ -161,7 +162,8 @@ class SourceTest(unittest.TestCase):
         for needle in ("python -m tests.ci_proofs record --head SHA --log FILE", "PROOF = {", "Exit 0", "Exit 1", "Exit 2",
                        ".strict-delivery/mutant-proofs", "every tracked ``.py`` file", "``getattr`` holding it", "``pkg/``",
                        "is no ``.py`` file", "a deleted line only means no proof", "``git rev-parse HEAD`` is the head",
-                       "the tree is clean", "[A-Za-z0-9][A-Za-z0-9._-]{0,63}", "renamed over the target"):
+                       "the tree is clean", "[A-Za-z0-9][A-Za-z0-9._-]{0,63}", "renamed over the target", "``PlanCache``",
+                       "never written to disk"):
             self.assertIn(needle, doc)
 
     def test_ci_mutants_is_not_imported(self):  # ci_mutants imports ci_proofs, never the other way round
@@ -1153,6 +1155,246 @@ class StaleReasonTest(Base):
         self.assertEqual(cp.stale_reason(*good), "")
         good[4] = None
         self.assertIn("no proof", cp.stale_reason(*good))
+
+
+# ---- Task CI30.1: PlanCache ---------------------------------------------------------------------------------------------
+class CacheTest(Base):
+    """Task CI30.1 (plan ci30-plan.md rows 1, 4, 5, 7, 8 of the table of Task CI30.1): ``stale_reason`` with a ``PlanCache``
+    gives the answer it gives without one (the oracle of every equality) and reads each file once. The texts of the
+    verdicts are written by hand from the plan and the module's messages; the counts go through the seams ``_imports``,
+    ``_read_file``, ``_closure`` and ``_git`` of the production path."""
+    EXTRA = {"lib/t.py": "import lib2.imp\n", "lib/u.py": "import lib2.imp\n", "lib2/imp.py": "I = 1\n",
+             "tests/test_k.py": "import unittest\n"}
+    # (role, the file made unreadable, the rows that reach it: (path, KILL tuple)): every row sees the same verdict (row 4)
+    ROLES = (
+        ("the target", "lib/t.py", (("lib/t.py", ("tests.test_a",)), ("lib/t.py", ("tests.test_b",)),
+                                     ("lib/t.py", ("tests.test_a", "tests.test_k")))),
+        ("a killing module", "tests/test_k.py", (("src/lonely.py", ("tests.test_k",)), ("src/b.py", ("tests.test_k",)),
+                                                  ("src/lonely.py", ("tests.test_a", "tests.test_k")))),
+        ("an imported module", "lib2/imp.py", (("lib/t.py", ("tests.test_a",)), ("lib/u.py", ("tests.test_b",)),
+                                                ("lib/t.py", ("tests.test_b",)))),
+    )
+    STATES = ("a symlink", "a directory", "a FIFO", "a parent that is a symlink", "two hard links", "over the size limit",
+              "a syntax error", "non-UTF-8 bytes")
+    WHY = {"a symlink": "is a symbolic link", "a directory": "is not a regular file (a directory or special file)",
+           "a FIFO": "is not a regular file (a directory or special file)", "two hard links": "has more than one hard link",
+           "over the size limit": "is larger than 8388608 bytes", "a syntax error": "cannot be parsed",
+           "non-UTF-8 bytes": "cannot be parsed"}
+
+    def setUp(self):
+        super().setUp()
+        self.build(self.EXTRA)
+
+    def child(self, files):
+        """A commit on top of base with ``files`` written; the work tree is left at it."""
+        git(self.root, "checkout", "-q", self.base)
+        for rel, text in files.items():
+            self.put(rel, text)
+        return commit_all(self.root, "child")
+
+    def reason(self, head, path, modules, cache=None, sha=None):
+        args = (self.root, head, path, tuple(modules), (sha or self.base, FP, ()), FP)
+        return cp.stale_reason(*args) if cache is None else cp.stale_reason(*args, cache=cache)
+
+    def reasons(self, head, rows, cache=None, sha=None):
+        return [self.reason(head, path, modules, cache, sha) for path, modules in rows]
+
+    def both(self, head, rows, sha=None):
+        """(the verdicts of the rows without a cache, the verdicts with one PlanCache shared by every row)."""
+        return self.reasons(head, rows, sha=sha), self.reasons(head, rows, cp.PlanCache(), sha)
+
+    def at(self, rel):
+        return "%s changed since the proof at %s" % (rel, self.base[:12])
+
+    def damage(self, state, rel):
+        """Replace the tracked file ``rel`` of the work tree by what ``state`` names (nothing is committed)."""
+        path = os.path.join(self.root, rel)
+        gone = os.path.join(self.tmp, "gone%d" % len(os.listdir(self.tmp)))
+        if state == "a parent that is a symlink":
+            os.rename(os.path.dirname(path), gone)
+            os.symlink(gone, os.path.dirname(path))
+            return
+        os.rename(path, gone)
+        if state == "a symlink":
+            os.symlink(gone, path)
+        elif state == "a directory":
+            os.mkdir(path)
+        elif state == "a FIFO":
+            os.mkfifo(path)
+        elif state == "two hard links":
+            os.rename(gone, path)
+            os.link(path, gone)
+        elif state == "over the size limit":
+            self.put(rel, b"#" * ((8 << 20) + 1))
+        elif state == "a syntax error":
+            self.put(rel, "def (:\n")
+        elif state == "non-UTF-8 bytes":
+            self.put(rel, b"x = '\xff\xfe'\n")
+        else:
+            raise AssertionError(state)
+
+    # -- row 1
+    def test_cache_parses_each_file_once(self):  # row 1
+        parsed = sorted(["src/__init__.py", "src/a.py", "src/b.py", "src/c.py",  # the closure of the target
+                         "tests/__init__.py", "tests/deep.py", "tests/helper.py", "tests/test_a.py"])  # of the KILL module
+        for n in (1, 2, 50):
+            rows = [("src/a.py", ("tests.test_a",))] * n
+            with self.subTest(n):
+                with mock.patch.object(cp, "_imports", wraps=cp._imports) as seam:
+                    plain = self.reasons(self.base, rows)
+                self.assertEqual(sorted(c.args[1] for c in seam.call_args_list), sorted(parsed * n))  # the seam counts
+                with mock.patch.object(cp, "_imports", wraps=cp._imports) as seam:
+                    cached = self.reasons(self.base, rows, cp.PlanCache())
+                self.assertEqual(sorted(c.args[1] for c in seam.call_args_list), parsed)  # once each, whatever n
+                self.assertEqual((plain, cached), ([""] * n, [""] * n))
+
+    def test_cache_runs_git_ls_files_status_and_head_once(self):  # row 1: the tracked set, the tree problem and HEAD
+        def counts(cache):
+            with mock.patch.object(cp, "_git", wraps=cp._git) as seam:
+                self.reasons(self.base, [("src/a.py", ("tests.test_a",))] * 50, cache)
+            return collections.Counter(c.args[1:3] for c in seam.call_args_list)
+        per_row = {("rev-parse", "--verify"): 50, ("merge-base", "--is-ancestor"): 50, ("--literal-pathspecs", "diff"): 50}
+        self.assertEqual(counts(None), {**per_row, ("ls-files", "-z"): 50, ("rev-parse", "HEAD"): 50, ("status", "--porcelain"): 50})
+        self.assertEqual(counts(cp.PlanCache()), {**per_row, ("ls-files", "-z"): 1, ("rev-parse", "HEAD"): 1, ("status", "--porcelain"): 1})
+
+    def test_cache_keeps_the_verdict_of_every_row_while_it_shares(self):  # row 1: other verdicts than PROVEN, on every row
+        head = self.child({"src/c.py": "X = 2\n"})
+        rows = [("src/a.py", ("tests.test_a",)), ("src/lonely.py", ("tests.test_a",)), ("src/a.py", ("tests.test_b",)),
+                ("src/c.py", ("tests.test_b",)), ("src/a.py", ("tests.test_a",))]
+        plain, cached = self.both(head, rows)
+        want = [self.at("src/c.py"), "", self.at("src/c.py"), self.at("src/c.py"), self.at("src/c.py")]
+        self.assertEqual((plain, cached), (want, want))
+
+    # -- row 4 (and the hardening rows of line 49, the matrix of line 69: role x state x with and without the cache)
+    def test_cache_keeps_refusals(self):  # row 4
+        for role, rel, rows in self.ROLES:
+            for state in self.STATES:
+                with self.subTest(role=role, state=state):
+                    self.build(self.EXTRA)
+                    self.damage(state, rel)
+                    plain, cached = self.both(self.base, rows)
+                    self.assertEqual(cached, plain)
+                    for got in (plain, cached):
+                        self.assertEqual(len(got), 3)  # every row that reaches the file, not only the first
+                        for text in got:
+                            if state == "a parent that is a symlink":
+                                self.assertRegex(text, "^dependency unknown: %s %s is (a symbolic link|not a directory or a "
+                                                       "symbolic link)$" % (re.escape(rel), re.escape(rel.split("/")[0])))
+                            else:
+                                self.assertEqual(text, "dependency unknown: %s %s" % (rel, self.WHY[state]))
+
+    def test_cache_reads_an_unreadable_file_and_refuses_a_closure_once(self):  # row 4: the refusal is cached too
+        self.put("lib2/imp.py", "def (:\n")
+        rows = [("lib/t.py", ("tests.test_a",)), ("lib/u.py", ("tests.test_b",)), ("lib/t.py", ("tests.test_a",)),
+                ("lib/u.py", ("tests.test_b",))]
+        with mock.patch.object(cp, "_read_file", wraps=cp._read_file) as reads, \
+                mock.patch.object(cp, "_closure", wraps=cp._closure) as closures:
+            cached = self.reasons(self.base, rows, cp.PlanCache())
+        self.assertEqual(cached, ["dependency unknown: lib2/imp.py cannot be parsed"] * 4)
+        self.assertEqual(sorted("/".join(c.args[1]) for c in reads.call_args_list), ["lib/t.py", "lib/u.py", "lib2/imp.py"])
+        self.assertEqual(closures.call_count, 2)  # one per distinct (roots, only_tests) that was asked, the refusals included
+
+    def test_cache_keys_the_closure_by_the_roots_and_by_only_tests(self):  # rows 2, 3 (the key of a closure)
+        head = self.child({"src/c.py": "X = 2\n"})
+        one = ("tests/test_a.py", ("tests.test_b",))  # roots (tests/test_a.py,), every module it imports
+        two = ("src/lonely.py", ("tests.test_a",))  # the same roots, the modules under tests/ only
+        for order in ((one, two), (two, one)):
+            with self.subTest(order[0][0]):
+                plain, cached = self.both(head, list(order))
+                want = {one: self.at("src/c.py"), two: ""}
+                self.assertEqual(plain, [want[r] for r in order])
+                self.assertEqual(cached, plain)
+
+    def test_cache_keys_the_closure_by_the_order_of_the_roots(self):  # rows 2, 3 (the first refusal depends on the order)
+        self.build(dict(self.EXTRA, **{"tests/test_x.py": "def (:\n", "tests/test_y.py": "def (:\n"}))
+        rows = [("src/lonely.py", ("tests.test_x", "tests.test_y")), ("src/lonely.py", ("tests.test_y", "tests.test_x"))]
+        want = ["dependency unknown: tests/test_y.py cannot be parsed", "dependency unknown: tests/test_x.py cannot be parsed"]
+        plain, cached = self.both(self.base, rows)  # the roots are read from the last: x then y reports y, y then x reports x
+        self.assertEqual((plain, cached), (want, want))
+
+    # -- row 5
+    def test_cache_dynamic_imports(self):  # row 5
+        forms = {"forms/lit.py": "import importlib\nimportlib.import_module('src.b')\n",
+                 "forms/computed.py": "import importlib\nimportlib.import_module(NAME)\n",
+                 "forms/star.py": "from tests.x import *\n", "tests/x/__init__.py": "", "tests/x/m.py": "m = 1\n"}
+        self.build(dict(self.EXTRA, **forms))
+        rows = [(rel, ("tests.test_a",)) for rel in ("forms/lit.py", "forms/computed.py", "forms/star.py")]
+        wants = (("src/lonely.py", ["", "src/lonely.py", ""]),  # a literal name is followed alone, the computed one reads every file,
+                 ("tests/x/m.py", ["", "tests/x/m.py", "tests/x/m.py"]),  # the star form the files under its package
+                 ("src/b.py", ["src/b.py", "src/b.py", ""]))
+        for changed, want in wants:
+            with self.subTest(changed):
+                head = self.child({changed: "# changed\n"})
+                plain, cached = self.both(head, rows)
+                want = [self.at(w) if w else "" for w in want]
+                self.assertEqual((plain, cached), (want, want))
+
+    # -- row 7
+    def test_stale_reason_cache_exact_type(self):  # row 7
+        class P(cp.PlanCache):
+            pass
+        args = (self.root, self.base, "src/a.py", ("tests.test_a",), (self.base, FP, ()), FP)
+        self.assertEqual(cp.stale_reason(*args), "")
+        self.assertEqual(cp.stale_reason(*args, None), "")
+        self.assertEqual(cp.stale_reason(*args, cache=None), "")
+        self.assertEqual(cp.stale_reason(*args, cache=cp.PlanCache()), "")
+        self.assertEqual(cp.stale_reason(*args, cp.PlanCache()), "")
+        for name, value in (("a subclass", P()), ("a dict", {}), ("a dict subclass", D()), ("the class itself", cp.PlanCache),
+                            ("an object", object()), ("a str", "cache"), ("a list", []), ("0", 0), ("False", False)):
+            with self.subTest(name):
+                message = ("cache must be None or an exact PlanCache (a subclass or another type is refused), got type %s"
+                           % type(value).__name__)
+                with mock.patch.object(cp, "_git", wraps=cp._git) as seam:
+                    with self.assertRaisesRegex(cp._Refused, "^%s$" % re.escape(message)):
+                        cp.stale_reason(*args, cache=value)
+                self.assertEqual(seam.call_count, 0)  # refused before any work
+
+    def test_a_cache_serves_one_root_and_one_head(self):  # row 7 (the cache holds the reads of one root and head)
+        cache = cp.PlanCache()
+        self.assertEqual(self.reason(self.base, "src/a.py", ("tests.test_a",), cache), "")
+        head = self.child({"src/lonely.py": "# x\n"})
+        with self.assertRaisesRegex(cp._Refused, "^cache was made for another root or head"):
+            self.reason(head, "src/a.py", ("tests.test_a",), cache)
+        with self.assertRaisesRegex(cp._Refused, "^cache was made for another root or head"):
+            cp.stale_reason(self.new_root_plain(), self.base, "src/a.py", ("tests.test_a",), None, FP, cache=cache)
+        git(self.root, "checkout", "-q", self.base)  # the refusals changed nothing: the first root and head are still served
+        self.assertEqual(self.reason(self.base, "src/lonely.py", ("tests.test_a",), cache), "")
+
+    # -- row 8 (PC1: K1-K3)
+    def test_cache_pc1_rows(self):  # row 8
+        head_text = "9" * 4301  # K1: a sha text of 4301 digits
+        for cache in (None, cp.PlanCache()):
+            kw = {} if cache is None else {"cache": cache}
+            with self.assertRaisesRegex(cp._Refused, "^head must be 40 or 64 lowercase hex digits, got 9{80}\\.\\.\\.$"):
+                cp.stale_reason(self.root, head_text, "src/a.py", ("tests.test_a",), None, FP, **kw)
+        for limit in INT_LIMITS:  # K1: an integer literal of 4300 and 4301 digits in a dependency, under each limit
+            for digits in (4300, 4301):
+                with self.subTest(limit=limit, digits=digits), int_limit(limit):
+                    head = self.child({"src/c.py": "X = %s\n" % ("9" * digits)})
+                    plain, cached = self.both(head, [("src/a.py", ("tests.test_a",))] * 2, sha=head)
+                    effective = 4300 if limit is None else limit
+                    refused = hasattr(sys, "set_int_max_str_digits") and effective != 0 and digits > effective
+                    want = ["dependency unknown: src/c.py cannot be parsed" if refused else ""] * 2
+                    self.assertEqual((plain, cached), (want, want))
+        name = "tests.test_\U0001e030"  # K2: a module name with U+1E030 (not ASCII: refused whatever the Unicode version)
+        shown = "modules must be tests.test<x> names, got ('tests.test_\\U0001e030',)"  # ASCII, one backslash, on both interpreters
+        for cache in (None, cp.PlanCache()):
+            kw = {} if cache is None else {"cache": cache}
+            with self.assertRaisesRegex(cp._Refused, "^%s$" % re.escape(shown)):
+                cp.stale_reason(self.root, self.base, "src/a.py", (name,), None, FP, **kw)
+        ident = "x\U0001e030"  # K2: the same code point in an identifier of a parsed file: a letter from Unicode 15, else a syntax error
+        head = self.child({"src/c.py": "%s = 1\n" % ident})
+        plain, cached = self.both(head, [("src/a.py", ("tests.test_a",))] * 2, sha=head)
+        want = [("" if ident.isidentifier() else "dependency unknown: src/c.py cannot be parsed")] * 2
+        self.assertEqual((plain, cached), (want, want))
+        group = "try:\n    pass\nexcept BaseExceptionGroup:\n    pass\n"  # K3: the name, then the syntax ``except*`` (3.11 and later)
+        star = "try:\n    pass\nexcept* ValueError:\n    pass\n"
+        for text, ok in ((group, True), (star, sys.version_info >= (3, 11))):
+            with self.subTest(text[-20:]):
+                head = self.child({"src/c.py": text})
+                plain, cached = self.both(head, [("src/a.py", ("tests.test_a",))] * 2, sha=head)
+                want = [("" if ok else "dependency unknown: src/c.py cannot be parsed")] * 2
+                self.assertEqual((plain, cached), (want, want))
 
 
 # ---- proof_line --------------------------------------------------------------------------------------------------------

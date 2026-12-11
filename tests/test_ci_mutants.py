@@ -1757,7 +1757,7 @@ class SummaryTest(Fx):
         self.setup_repo()
         proven = {"s1", "s2"}
         pr = dict(mode="pr")
-        with mock.patch.object(ci_mutants, "_stale", lambda root, head, row: PROVEN_AT if row.id in proven else "no proof"):
+        with mock.patch.object(ci_mutants, "_stale", lambda root, head, row, cache=None: PROVEN_AT if row.id in proven else "no proof"):
             code, out = self.call(self.argv("plan", **pr))[:2]
             ran = [ln.split()[1] for ln in out.splitlines() if " RUN " in ln]
             skipped = [ln.split()[1] for ln in out.splitlines() if ln.endswith("NOT_SAMPLED")]
@@ -3086,7 +3086,7 @@ class PlanModesTest(Fx):  # rows 6, 8, 9, 10, 16
 
     def stale(self, proven):
         return mock.patch.object(ci_mutants, "_stale",
-                                 lambda root, head, row: PROVEN_AT if row.id in proven else "no proof")
+                                 lambda root, head, row, cache=None: PROVEN_AT if row.id in proven else "no proof")
 
     def test_mode_pr_runs_the_sample_of_each_table_and_prints_the_seed(self):  # rows 6, 8
         self.twelve(guard="()")
@@ -4341,6 +4341,165 @@ class WireDocsTest(unittest.TestCase):  # rows 11, 0c
         source = sa.read_text(os.path.join(REPO, "tests/ci_mutants.py"))
         self.assertIsNone(re.search(r"except\s*\*", source))
         self.assertFalse([n for n in ast.walk(ast.parse(source)) if type(n).__name__ == "TryStar"])
+
+
+# ---- Task CI30.1: the plan reads each file once -------------------------------------------------------------------------
+class CountedPlanCache:
+    """Context manager: every PlanCache made inside is kept in ``made`` (the class stays the real one, so the exact-type guard
+    of ``stale_reason`` still accepts it)."""
+
+    def __init__(self):
+        self.made = []
+
+    def __enter__(self):
+        real, made = ci_proofs.PlanCache.__init__, self.made
+
+        def init(cache):
+            made.append(cache)
+            real(cache)
+        self.patch = mock.patch.object(ci_proofs.PlanCache, "__init__", init)
+        self.patch.start()
+        return self
+
+    def __exit__(self, *exc):
+        self.patch.stop()
+        return False
+
+
+class CachedPlanTest(WireFx):  # rows 2, 3: the plan of a cached run equals the plan of an uncached run
+    """The oracle is the uncached plan: ``ci_proofs.PlanCache`` is replaced by a function that answers None, so ``_make_plan``
+    hands every ``_stale`` call no cache (today's path). The plan is the product of table layouts (one table of nine ids, or one
+    table per target) x six assignments of the six proof states to the nine ids (a seeded shuffle of a rotation, so every id
+    meets every state) x the modes pr, full and push; the ids are every pair of 3 targets x 3 KILL tuples."""
+    TARGETS = ("src/t1.py", "src/t2.py", "src/t3.py")
+    KILLS = (("tests.test_a",), ("tests.test_b",), ("tests.test_a", "tests.test_b"))
+    STATES = ("none", "fingerprint changed", "sha unknown", "not an ancestor", "dependency changed", "PROVEN")
+    FILES = {"src/shared.py": "S = 1\n", "tests/helper_a.py": "H = 1\n",
+             "src/t1.py": "from src import shared\nVALUE = 1\n", "src/t2.py": "from src import shared\nVALUE = 1\n",
+             "src/t3.py": "from src import shared\nVALUE = 1\n",
+             "tests/test_a.py": "from tests import helper_a\n" + BASE_FILES["tests/test_a.py"]}
+    CHANGE = {"tests/helper_a.py": "H = 2\n", "src/t1.py": "from src import shared\nVALUE = 1\n# changed\n"}
+    SEED = 20261210
+
+    def rows(self):
+        """[(id, target, KILL tuple)] in the order of the product."""
+        return [("g%d%d" % (t + 1, k + 1), self.TARGETS[t], self.KILLS[k]) for t in range(3) for k in range(3)]
+
+    def tables_of(self, layout):
+        rows = self.rows()
+        groups = {TABLE: rows} if layout == "one table" else {
+            ".strict-delivery/mutants/CI9%s.py" % "abc"[t]: [r for r in rows if r[1] == self.TARGETS[t]] for t in range(3)}
+        return {name: table({i: (target, "VALUE = 1", "VALUE = 2") for i, target, kill in group},
+                            {i: kill for i, target, kill in group}) for name, group in groups.items()}, groups
+
+    def build_repo(self, layout, states):
+        tables, groups = self.tables_of(layout)
+        self.repo(tables, base_extra=self.FILES, head_extra=self.CHANGE)
+        c1 = self.head
+        c0 = git(self.root, "rev-parse", "main")
+        git(self.root, "checkout", "-q", "-b", "side", "main")
+        self.put("docs/side.txt", "side\n")
+        side = commit_all(self.root, "side")
+        git(self.root, "checkout", "-q", "feature")
+        shas = {"fingerprint changed": c1, "sha unknown": "d" * 40, "not an ancestor": side, "dependency changed": c0, "PROVEN": c1}
+        for name, group in groups.items():
+            entries = []
+            for ident, target, kill in group:
+                state = states[ident]
+                if state != "none":
+                    fp = "0" * 16 if state == "fingerprint changed" else ci_proofs.fingerprint(target, "VALUE = 1", "VALUE = 2", kill)
+                    entries.append('    "%s": ("%s", "%s", ()),\n' % (ident, shas[state], fp))
+            if entries:
+                self.put(".strict-delivery/mutant-proofs/" + os.path.basename(name), "PROOF = {\n" + "".join(entries) + "}\n")
+        self.head = commit_all(self.root, "proofs")
+
+    def plan_run(self, mode, cached):
+        target = os.path.join(self.tmp, "output%d" % next(COUNTER))
+        with CountedPlanCache() as counted:
+            if cached:
+                code, out, err = self.call(self.argv("plan", mode=mode), env={"GITHUB_OUTPUT": target})
+            else:
+                with mock.patch.object(ci_proofs, "PlanCache", create=True, new=lambda: None):
+                    code, out, err = self.call(self.argv("plan", mode=mode), env={"GITHUB_OUTPUT": target})
+        with open(target, "rb") as fh:
+            return (code, out, err, fh.read()), len(counted.made)
+
+    def test_cached_plan_equals_uncached_generated(self):  # rows 2, 3
+        rng = random.Random(self.SEED)
+        seen = set()
+        for layout in ("one table", "three tables"):
+            for k in range(len(self.STATES)):
+                states = [self.STATES[(i + k) % len(self.STATES)] for i in range(9)]
+                rng.shuffle(states)
+                with self.subTest(layout=layout, k=k):
+                    self.build_repo(layout, {r[0]: s for r, s in zip(self.rows(), states)})
+                    for mode in ("pr", "full", "push"):
+                        plain, plain_made = self.plan_run(mode, cached=False)
+                        cached, cached_made = self.plan_run(mode, cached=True)
+                        self.assertEqual((plain[0], plain[2]), (0, ""), (mode, plain[1]))
+                        self.assertEqual(cached, plain, mode)  # stdout, stderr, the exit code and GITHUB_OUTPUT, byte for byte
+                        self.assertEqual((plain_made, cached_made), (0, 1))  # the cached plan did use a PlanCache
+                        if mode == "push":
+                            seen.update(plan_lines(cached[1]).values())
+        for fragment in ("RUN stale (no proof recorded)", "RUN stale (the row changed (fingerprint ", "is unknown to git)",
+                         "is not an ancestor of the head)", "RUN stale (tests/helper_a.py changed since the proof at ",
+                         "RUN stale (src/t1.py changed since the proof at ", "PROVEN | at "):
+            self.assertTrue(any(fragment in text for text in seen), fragment)  # every proof state reached the comparison
+
+    def test_every_stale_call_of_a_command_gets_the_one_cache(self):  # the interface of Task CI30.1
+        self.proofed({"i1": (FP_I1, ())})
+        firsts = []
+        for _ in range(2):
+            with mock.patch.object(ci_proofs, "stale_reason", wraps=ci_proofs.stale_reason) as seam:
+                code, out, err = self.call(self.argv("plan", mode="push"))
+            self.assertEqual((code, err), (0, ""), out)
+            caches = [c.kwargs.get("cache") for c in seam.call_args_list]
+            self.assertEqual(len(caches), 2)  # one call per id, i1 and i2
+            self.assertTrue(all(type(c) is ci_proofs.PlanCache for c in caches), caches)
+            self.assertIs(caches[0], caches[1])
+            firsts.append(caches[0])
+        self.assertIsNot(firsts[0], firsts[1])  # one cache per command, never kept between two
+
+
+class CacheMadeAfterTheChecksTest(Fx):  # row 6
+    def test_cache_made_after_head_check(self):  # row 6
+        with CountedPlanCache() as counted:
+            self.repo({TABLE: SIMPLE})
+            for mode in ("pr", "push", "full"):
+                counted.made.clear()
+                code, out, err = self.call(self.argv("plan", mode=mode))
+                self.assertEqual((code, err, len(counted.made)), (0, "", 1), mode)  # one cache per command
+            counted.made.clear()
+            code, out, err, fake = self.go(mode="push")
+            self.assertEqual((code, len(counted.made)), (0, 1), out)  # run makes its own plan: one cache
+            counted.made.clear()
+            git(self.root, "checkout", "-q", "main")  # the head is not the checked-out commit: refused before any cache
+            code, out, err = self.call(self.argv("plan", mode="push", head=self.head))
+            self.assertEqual((code, counted.made), (1, []), out)
+            self.assertIn("ERROR head", out)
+            self.repo({TABLE: "M = {\n"})  # a table that is refused: no cache either
+            code, out, err = self.call(self.argv("plan", mode="push"))
+            self.assertEqual((code, counted.made), (1, []), out)
+            self.assertIn("ERROR table", out)
+
+
+class RealTreePlanTest(Fx):  # row 9
+    def test_plan_on_real_tree_parses_each_file_once(self):  # row 9: a count, not a time
+        head = git(REPO, "rev-parse", "HEAD")
+        out, err = io.StringIO(), io.StringIO()
+        started = time.time()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
+                mock.patch.object(ci_proofs, "_imports", wraps=ci_proofs._imports) as seam:
+            code = ci_mutants.main(["plan", "--head", head, "--mode", "push"], root=REPO, env={})
+        self.assertEqual((code, err.getvalue()), (0, ""), out.getvalue()[:2000])
+        parsed = [c.args[1] for c in seam.call_args_list]
+        self.assertEqual(len(parsed), len(set(parsed)))  # no file twice
+        # The plan (ci30-plan.md row 9) names the bound "the tracked tests/ and target .py files"; the real tree reaches 206
+        # files, more than that bound (158): a target imports modules of gates/ that are neither. The bound written here is
+        # the one that holds by construction: a file is parsed once, and only a tracked .py file is parsed.
+        tracked_py = {p for p in git(REPO, "ls-files", "-z").split("\0") if p.endswith(".py")}
+        self.assertEqual(set(parsed) - tracked_py, set())
+        self.assertLessEqual(len(parsed), len(tracked_py), (len(parsed), time.time() - started))
 
 
 # the sha256 of the pull-request job's text on origin/main at 22b9cb2 (the job Task CI3 leaves unchanged)

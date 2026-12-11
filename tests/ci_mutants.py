@@ -1016,12 +1016,13 @@ def _refusals(errors):
     return 1
 
 
-def _stale(root, head, row):
+def _stale(root, head, row, cache=None):
     """``PROVEN at <sha>`` (the sha of the proof) when ``row`` is proven at ``head``, else the one-line reason it is stale: its
     proof (read once per table) and its fingerprint go to ``ci_proofs.stale_reason``, which answers '' for a proven id. A
-    path or module that check refuses (a path with a space, say) makes the id stale, and the run then reports the refusal."""
+    path or module that check refuses (a path with a space, say) makes the id stale, and the run then reports the refusal.
+    ``cache`` is the command's one ``ci_proofs.PlanCache`` (or None: every read is made again); it changes no answer."""
     try:
-        why = ci_proofs.stale_reason(root, head, row.path, row.modules, row.proof, row.fp)
+        why = ci_proofs.stale_reason(root, head, row.path, row.modules, row.proof, row.fp, cache=cache)
     except ValueError as err:  # ci_proofs._Refused: fail closed, the id runs (or is sampled) and its path is reported there
         return "proof check refused (%s)" % _clean(str(err), 120)
     return why if why else PROVEN_PREFIX + row.proof[0]
@@ -1093,6 +1094,7 @@ def _make_plan(root, opts):
     if errors:
         return None, errors, tracked, rows
     mode, head = opts["--mode"], opts["--head"]
+    cache = ci_proofs.PlanCache()  # after the head and the tables are checked (_gather): one per command, never kept
     picked = set()
     if mode == "pr":
         by_table = {}
@@ -1105,7 +1107,7 @@ def _make_plan(root, opts):
         if mode == "full":  # the stream-end backstop: every id of every table runs on its whole KILL modules, no proof read
             entries.append((row, "RUN", "RUN full"))
             continue
-        why = _stale(root, head, row)
+        why = _stale(root, head, row, cache)
         row.targets = row.proof[2] if row.proof is not None else ()  # a stale id runs its recorded tests first
         if _proven(why):
             entries.append((row, "PROVEN", "PROVEN | at " + why[len(PROVEN_PREFIX):]))
