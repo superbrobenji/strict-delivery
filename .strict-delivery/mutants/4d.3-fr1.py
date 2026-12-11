@@ -32,6 +32,7 @@
 # tests.test_init_reviews also kills -56 and -57 (controller's step-1 par_mutants run at 0dd9a29: TestPairMatrix.test_pair_matrix on the 10 `index` cells that U-1 refuses and that equal a planned directory); -46 survives it.
 # Split of tests/test_init_key_pairs.py (stream-common :94, config 27): All 59 KILL rows that named tests.test_init_key_pairs name the split modules that hold their killing tests (the planned family in tests.test_init_key_pairs_planned, the non-ASCII family in _ascii, test_key_pair_matrix as the three shards _matrix_a/_b/_c); evidence: the proof file for 20 ids, the pr summary of CI run 48486205990 for 36; d3-fr1-49, -50 and -51 had none and were run (par_mutants, both interpreters): all three KILLED by tests.test_init_key_pairs_planned (-51 is the `line()` message of `_doctor_planned`, which the matrix shards do not reach: SURVIVED there), and d3-fr1-85, -87, -89 KILLED by tests.test_init_over_long.
 # CUT (stream-common :84.1 and :100, owner 2026-12-10 "cut them"; script ch/c27-scripts/c27_trim.py, run 27 child C33): 101 ids before, 88 kept, 13 dropped: every id whose unit is a call, constant or argument statement that is not a condition, not a guard statement and not a message. Kept per target file: init.py 88 of 101. Conditions, guard statements and message ids keep their ids.
+# RESTORED (F-20261210-hs7g, run 28 child C35; D-F1): no id restored in this table; d3-fr1-27 (the argument order of a message) stays dropped, its reason is now :70, a duplicate of the kept d3-fr1-26 (D-27).
 M = {
     'd3-fr1-1': ('gates/tools/init.py', '            if key != store and inside(key, store):', '            if key != store and not inside(key, store):'),
     'd3-fr1-2': ('gates/tools/init.py', '        if f[key] == f["architecture"]:', '        if f[key] != f["architecture"]:'),
@@ -292,7 +293,7 @@ GUARD = (
 )
 # dropped d3-fr1-14: :84.1 and :100: constant statement, not a condition or a guard (_doctor_layout:583)
 # dropped d3-fr1-15: :84.1 and :100: constant statement, not a condition or a guard (_doctor_layout:575)
-# dropped d3-fr1-27: :84.1 and :100: call statement, not a condition or a guard (_ascii_paths:543)
+# dropped d3-fr1-27: :70: duplicate message of d3-fr1-26 (the `%` argument order of the message of `_ascii_paths`:543, whose text d3-fr1-26 keeps; D-27 of F-20261210-hs7g, the argument order is no message of its own)
 # dropped d3-ia-5: :84.1 and :100: constant statement, not a condition or a guard (_run:1108)
 # dropped d3-ia-6: :84.1 and :100: constant statement, not a condition or a guard (_run:1108)
 # dropped d3-ia-7: :84.1 and :100: call statement, not a condition or a guard (_run:1108)
