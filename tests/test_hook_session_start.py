@@ -33,9 +33,18 @@ SITE = ("import json, os\n"
         "        kinds['BaseExceptionGroup'] = lambda m: builtins.BaseExceptionGroup(m, [KeyboardInterrupt()])\n"
         "    for target, (kind, msg) in json.loads(spec).items():\n"
         "        modname, attr = target.rsplit('.', 1)\n"
+        "        mod = importlib.import_module(modname)\n"
+        "        if kind in ('SubDict', 'SubList'):   # Task R3.1 F2: the real function's result, as a subclass\n"
+        "            class D(dict): pass\n"
+        "            class L(list): pass\n"
+        "            def wrap(*a, _real=getattr(mod, attr), _k=kind, **kw):\n"
+        "                got = _real(*a, **kw)\n"
+        "                return D(got) if _k == 'SubDict' else (got[0], got[1], L(got[2])) + tuple(got[3:])\n"
+        "            setattr(mod, attr, wrap)\n"
+        "            continue\n"
         "        def raiser(*a, _c=kinds[kind], _m=msg, **kw):\n"
         "            raise _c(_m)\n"
-        "        setattr(importlib.import_module(modname), attr, raiser)\n"
+        "        setattr(mod, attr, raiser)\n"
         "fw = os.environ.get('HOOKTEST_FW')\n"
         "if fw:\n"
         "    import gates.hook as h\n"
@@ -936,7 +945,51 @@ class RequiredReadsTest(Base):
         lines, _ = self.go()
         self.assertEqual(len([x for x in lines if x.startswith("FAIL hook.session-start.handoff.")]), 1, lines)
 
-    def test_session_start_required_argument_types(self):   # row 34: a raising context.required is one FAIL line, never a traceback
+    def test_unicode_version_printed_escape(self):   # F3a (row 19): U+1FAE8 is never loaded from context.yml (path and why are refused),
+        # so the one place it reaches a printed line is a name read from the disk: a plan folder of the handoff scan.
+        # Printed through safe_text, its text is the escaped `\U0001fae8` on 3.9 and 3.13 alike (hand-typed).
+        name = "2026-10-31-\U0001fae8"
+        self.put("%s/%s/handoff.md" % (PS, name), "---\nschema: handoff/1\n---\nbody\n")
+        lines, _ = self.go()
+        fails = [x for x in lines if x.startswith("FAIL hook.session-start.handoff.")]
+        self.assertEqual(len(fails), 1, lines)
+        self.assertTrue(fails[0].startswith("FAIL hook.session-start.handoff.%s/2026-10-31-\\U0001fae8/handoff.md: " % PS), fails[0])
+        self.assertFalse([x for x in lines if "\U0001fae8" in x], lines)
+
+    def test_required_refuses_argument_classes(self):   # F2a (row 34): the real context.required, one ValueError per argument class
+        from gates.lib import context
+        D, L, T, S = (type(n, (b,), {}) for n, b in (("D", dict), ("L", list), ("T", tuple), ("S", str)))
+        ctx, dicts = {"schema": "context/1"}, "required: ctx and values must be dicts and extras a list"
+        kinds = "unknown kind; the kinds are plan, program, program-controller, stream-block, sync"
+        cases = [("ctx dict subclass", (D(ctx), "plan", None, {}, [], None), dicts),
+                 ("values dict subclass", (ctx, "plan", None, D(), [], None), dicts),
+                 ("extras list subclass", (ctx, "plan", None, {}, L(), None), dicts),
+                 ("extras tuple subclass", (ctx, "plan", None, {}, T(), None), dicts),
+                 ("extras not a sequence", (ctx, "plan", None, {}, "ab", None), dicts),
+                 ("kind str subclass", (ctx, S("plan"), None, {}, [], None), kinds),
+                 ("kind unknown", (ctx, "nope", None, {}, [], None), kinds),
+                 ("role str subclass", (ctx, "plan", S("r"), {}, [], None), "role must be a string or None")]
+        for name, args, text in cases:
+            with self.subTest(case=name):
+                with self.assertRaises(ValueError) as cm:
+                    context.required(*args)
+                self.assertEqual(str(cm.exception), text)
+        for args in ((ctx, "plan", None, {}, [], None), (ctx, "plan", "r", {}, (), None)):   # exact types are accepted
+            self.assertEqual(context.required(*args), [])
+
+    def test_session_start_required_argument_types(self):   # row 34, hook level: a ValueError of the real `required` is one FAIL line
+        # The call's kind, role (None) and values ({}) are literals, so only its ctx (the loaded row) and extras (the handoff reads)
+        # can be subclasses at run time; both are made one in the hook process and reach the real `required` (library level above).
+        self.put(CTX, ctx_yml("plan", [("docs/read-b.md", "why b")]))
+        self.handoff("2026-10-31-x", required_reads=[{"path": "docs/read-a.md", "why": "why a"}])
+        want = "%s.plan: ValueError: required: ctx and values must be dicts and extras a list" % FAIL_CTX
+        for target, kind in (("gates.lib.context.load", "SubDict"), ("gates.hooks.session_start._handoffs", "SubList")):
+            with self.subTest(argument=kind):
+                lines, _ = self.go(patch={target: [kind, ""]})
+                self.assertEqual(lines[-4:], [load_line(), "context plan:", want, SKILL_LINE])
+                self.assertFalse([x for x in lines if "Traceback" in x], lines)
+
+    def test_session_start_required_raises(self):   # row 34: a raising context.required is one FAIL line, never a traceback
         self.put(CTX, ctx_yml("plan", [("docs/read-b.md", "why b")]))
         cases = [("ValueError", "bad kind", "ValueError: bad kind"), ("GateError", "gate says", "gate says")]
         if hasattr(builtins, "BaseExceptionGroup"):

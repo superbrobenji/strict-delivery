@@ -847,11 +847,16 @@ class PostReadTest(EntryCase):
         ctx_path = os.path.join(self.repo, ".strict-delivery", "context.yml")
         ctx_before = rb(ctx_path)
         notdir = "FAIL hook.post-read.record: .strict-delivery/context.yml: is not a directory"
-        cases = [(".strict-delivery/context.yml", notdir), (".strict-delivery/context.yml/r", notdir),
-                 (".strict-delivery", None), (".strict-delivery/state/plans", None), ("docs/strict-delivery", None)]
-        for rec, line in cases:
-            with self.subTest(receipts=rec):
-                write_record(self.repo, ".strict-delivery/config.yml", {**minimal_config(), "paths": {"receipts": rec}})
+        cases = [({"receipts": ".strict-delivery/context.yml"}, notdir), ({"receipts": ".strict-delivery/context.yml/r"}, notdir),
+                 ({"receipts": ".strict-delivery"}, None), ({"receipts": ".strict-delivery/state/plans"}, None),
+                 ({"receipts": "docs/strict-delivery"}, None),
+                 # F4 (R16-1): another configured path set inside the receipts directory; the outcome is a recorded row
+                 ({"receipts": "rcpt", "plan_state": "rcpt/plans"}, None), ({"receipts": "rcpt2", "index": "rcpt2/INDEX.md"}, None)]
+        for paths, line in cases:
+            rec = paths["receipts"]
+            with self.subTest(paths=paths):
+                write_record(self.repo, ".strict-delivery/config.yml", {**minimal_config(), "paths": paths})
+                before = self.snapshot(self.repo, self.data)
                 p = self.read(self.f, session="n-1")
                 self.assertEqual((p.returncode, p.stdout), (0, ""))
                 self.assertEqual(rb(ctx_path), ctx_before)
@@ -861,10 +866,25 @@ class PostReadTest(EntryCase):
                     self.assertEqual(rb(where).decode("utf-8"), HEADER + row(self.f, b"data\n"))
                 else:
                     self.assertEqual(p.stderr, line + "\n")
+                self.assertOnlyInside(before, os.path.join(self.repo, *rec.split("/")), line is None)
         sub = self.put("sub/in.txt", b"s\n")
         write_record(self.repo, ".strict-delivery/config.yml", {**minimal_config(), "paths": {"receipts": "sub/rec"}})
+        before = self.snapshot(self.repo, self.data)
         self.assertEqual(self.read(sub, session="n-2").stderr, "")   # receipts inside the read file's own directory
         self.assertEqual(rb(os.path.join(self.repo, "sub", "rec", "n-2.yml")).decode("utf-8"), HEADER + row(sub, b"s\n"))
+        self.assertOnlyInside(before, os.path.join(self.repo, "sub", "rec"), True)
+
+    def assertOnlyInside(self, before, receipts, wrote):
+        """R16-1: nothing is added, changed or removed in the sandbox outside ``receipts`` except the directories above it
+        that the write had to make; a refusal changes nothing at all."""
+        after = self.snapshot(self.repo, self.data)
+        changed = sorted(p for p in set(before) | set(after) if before.get(p) != after.get(p))
+        for p in changed:
+            inside = p == receipts or p.startswith(receipts + os.sep)
+            made_above = after.get(p) == "dir" and before.get(p) is None and receipts.startswith(p + os.sep)
+            self.assertTrue(wrote and (inside or made_above), "outside the receipts: %s (receipts %s, wrote %s)" % (p, receipts, wrote))
+        if wrote:
+            self.assertTrue(changed, "nothing was written")
 
     def test_unusual_characters_in_path(self):   # row 23
         cfg = config.load(self.repo)
