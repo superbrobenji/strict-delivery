@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261211-6z3s
-status: open
+status: fixed-unpinned
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk17-3b2f-rv3b.md F2
 severity: LOW
 class: "TR: local tuple constants naming the operands of a refusal loop: R7-10, R7-13, MD4-21, MD4-22, MD4-23, MD4-24, MD4-30, MD4-31, hk4-fix3.P1, hk5-fix3a.F17"
@@ -13,11 +13,21 @@ owner:
   task: 3b.2-F
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - dd540c6f8003c867d39b4f2cb82bbfc8b3d6f138
 history:
   - status: open
     sha: fd2e7269a1d4123f626d539e763c662489a33e01
     by: implementer-hk18nb
+  - status: planned
+    sha: dd540c6f8003c867d39b4f2cb82bbfc8b3d6f138
+    by: implementer-hk18t
+  - status: in-progress
+    sha: dd540c6f8003c867d39b4f2cb82bbfc8b3d6f138
+    by: implementer-hk18t
+  - status: fixed-unpinned
+    sha: dd540c6f8003c867d39b4f2cb82bbfc8b3d6f138
+    by: implementer-hk18t
 review_round: 3
 caused_by_change: true
 dimension: line-100 trim of local guard tuples
