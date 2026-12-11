@@ -981,6 +981,40 @@ class RequiredReadsTest(Base):
         self.assertTrue(fails[0].startswith("FAIL hook.session-start.handoff.%s/2026-10-31-\\U0001fae8/handoff.md: " % PS), fails[0])
         self.assertFalse([x for x in lines if "\U0001fae8" in x], lines)
 
+    # F3b (5gut, review 2 F-B1): every printed route of a plan-folder name holding U+1FAE8 (unassigned in Unicode 13.0.0 of 3.9,
+    # assigned on 3.13) is the escaped `\U0001fae8` on both interpreters. One test per line of the class, each asserting only its own
+    # line (picked by prefix), so a bug at one line fails one test on that line. session_start.py:147 is asserted by
+    # test_unicode_version_printed_escape; post_read.py:35 by tests/test_hook_entry.py test_unicode_version_printed_escape_record.
+    ESC_REL = PS + "/2026-10-31-\\U0001fae8/handoff.md"
+
+    def escaped_handoff(self):   # a valid handoff (ASCII row) whose plan folder is named with U+1FAE8, one required read
+        rel, row = self.handoff("2026-10-31-x", required_reads=[{"path": "docs/read-b.md", "why": "why b"}])
+        os.rename(os.path.join(self.repo, *(PS + "/2026-10-31-x").split("/")),
+                  os.path.join(self.repo, *(PS + "/2026-10-31-\U0001fae8").split("/")))
+        return row
+
+    def own_line(self, prefix, want):
+        lines, _ = self.go()
+        own = [x for x in lines if x.startswith(prefix)]
+        self.assertEqual(own, [want])
+        self.assertNotIn("\U0001fae8", own[0])
+
+    def test_unicode_printed_escape_handoff_problem(self):   # session_start.py:128: a handoff problem line (handoff.md not UTF-8)
+        self.put(PS + "/2026-10-31-\U0001fae8/handoff.md", b"\xff\xfe\n")
+        self.own_line("FAIL hook.session-start.handoff.", "FAIL hook.session-start.handoff.%s: %s: not valid UTF-8" % (self.ESC_REL, self.ESC_REL))
+
+    def test_unicode_printed_escape_handoff_line(self):   # session_start.py:149: the valid handoff line
+        row = self.escaped_handoff()
+        self.own_line("handoff ", "handoff %s: %s" % (self.ESC_REL, row["resume"]))
+
+    def test_unicode_printed_escape_not_added_line(self):   # session_start.py:196: the not-added line (no kind takes the handoff)
+        self.escaped_handoff()
+        self.own_line("FAIL hook.session-start.handoff.", NOT_ADDED % (self.ESC_REL, 1))
+
+    def test_unicode_printed_escape_resume_line(self):   # session_start.py:228: the resume line
+        self.escaped_handoff()
+        self.own_line("resume ", resume_expected(self.ESC_REL, "strict-delivery", 1, 4))
+
     def test_required_refuses_argument_classes(self):   # F2a (row 34): the real context.required, one ValueError per argument class
         from gates.lib import context
         D, L, T, S = (type(n, (b,), {}) for n, b in (("D", dict), ("L", list), ("T", tuple), ("S", str)))

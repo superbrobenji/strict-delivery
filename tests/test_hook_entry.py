@@ -843,6 +843,15 @@ class PostReadTest(EntryCase):
                 rows = receipts.load(self.repo, cfg, "u-" + str(ord(name[0])))
                 self.assertEqual(rows, [{"path": p, "sha": blob(b"u\n")}])
 
+    def test_unicode_version_printed_escape_record(self):   # F3b (row 19, post_read.py:35): a name read from disk is printed escaped
+        # A Read of an absent file whose name holds U+1FAE8 (unassigned in Unicode 13.0.0 of Python 3.9, assigned on 3.13): the
+        # record error names the path; through safe_text it is the escaped `\U0001fae8` on both interpreters, never the raw character.
+        p = os.path.join(self.top, "\U0001fae8.txt")
+        want = "FAIL hook.post-read.record: %s/\\U0001fae8.txt: cannot read file (%s)" % (self.top, os.strerror(errno.ENOENT))
+        got = self.read(p, session="esc-1")
+        self.expect_reported(got, want, "esc-1")
+        self.assertNotIn("\U0001fae8", got.stderr)
+
     def test_nested_paths_config_cases(self):   # row 22: config.load has no nesting check at this head (see the report)
         ctx_path = os.path.join(self.repo, ".strict-delivery", "context.yml")
         ctx_before = rb(ctx_path)
@@ -851,7 +860,11 @@ class PostReadTest(EntryCase):
                  ({"receipts": ".strict-delivery"}, None), ({"receipts": ".strict-delivery/state/plans"}, None),
                  ({"receipts": "docs/strict-delivery"}, None),
                  # F4 (R16-1): another configured path set inside the receipts directory; the outcome is a recorded row
-                 ({"receipts": "rcpt", "plan_state": "rcpt/plans"}, None), ({"receipts": "rcpt2", "index": "rcpt2/INDEX.md"}, None)]
+                 ({"receipts": "rcpt", "plan_state": "rcpt/plans"}, None), ({"receipts": "rcpt2", "index": "rcpt2/INDEX.md"}, None),
+                 # F4b (R16-1, review 2 F-B2): neither spec section 6 nor config.py refuses nested or overlapping paths.*, so
+                 # no overlap is a refusal; no file sits at either path in the fixture, so each is a recorded row
+                 ({"receipts": "docs/strict-delivery/INDEX.md", "index": "docs/strict-delivery/INDEX.md"}, None),   # receipts = index
+                 ({"receipts": ".strict-delivery/state/plans/rc", "plan_state": ".strict-delivery/state/plans"}, None)]   # inside plan_state
         for paths, line in cases:
             rec = paths["receipts"]
             with self.subTest(paths=paths):
