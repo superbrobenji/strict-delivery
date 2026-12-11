@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261211-96fu
+status: open
+source: "residual R3.1 delta review 3 (residual/R3.1-review-3.md) L2: R16-1 overlap cells in tests/test_hook_entry.py:859-868 are hand-typed, not the generated product of paths.receipts against every other paths.* key (stream-common :69, :79); state, decisions, findings, claims, programs, playbooks, architecture, specs, plans, reviews uncovered; not fix-caused. Owner: R3.1 follow-up (proposed)."
+severity: LOW
+class: "R16-1 configured-path overlap pairs: receipts vs each of the 13 other paths.* keys (gates/lib/config.py:20-35) x equal, inside, contains; covered: context, plan_state, index, .strict-delivery; search: sed -n 20,35p gates/lib/config.py against the cases list"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: R3.1-follow-up-proposed
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 6300c6747a49ac8e7199a14a6e5b1136dd170fbd
+    by: controller-residual-23
+review_round: 3
+caused_by_change: false
+dimension: R16-1 nested configured paths

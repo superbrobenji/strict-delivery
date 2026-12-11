@@ -4,6 +4,10 @@ Expected lines are written by hand from the plan (P:3474-3486), the domain table
 whole stdout is compared as a list of lines wherever the table gives the lines. Failures that cannot be made with real
 files (a raising library function, another framework directory) are injected by a ``sitecustomize`` on the PYTHONPATH of
 the subprocess, never by editing the tree."""
+import builtins
+import dataclasses
+import hashlib
+import itertools
 import json
 import os
 import re
@@ -12,7 +16,7 @@ import sys
 import tempfile
 import unittest
 
-from gates.lib import session, yamlsub
+from gates.lib import hookio, session, yamlsub
 from tests.helpers import GitIsolatedTestCase, commit_all, git, make_repo, minimal_config, write_record
 from tests.hookrun import FW, payload, run_hook
 
@@ -21,12 +25,26 @@ SITE = ("import json, os\n"
         "if spec:\n"
         "    import importlib\n"
         "    import gates.lib.result as r\n"
-        "    kinds = {'GateError': r.GateError, 'OSError': OSError, 'ValueError': ValueError}\n"
+        "    import builtins\n"
+        "    kinds = {'GateError': r.GateError, 'OSError': OSError, 'ValueError': ValueError,\n"
+        "             'KeyboardInterrupt': lambda m: KeyboardInterrupt(), 'SystemExit': lambda m: SystemExit(0)}\n"
+        "    if hasattr(builtins, 'BaseExceptionGroup'):   # Task R3.1: absent before Python 3.11\n"
+        "        kinds['ExceptionGroup'] = lambda m: builtins.BaseExceptionGroup(m, [ValueError('v')])\n"
+        "        kinds['BaseExceptionGroup'] = lambda m: builtins.BaseExceptionGroup(m, [KeyboardInterrupt()])\n"
         "    for target, (kind, msg) in json.loads(spec).items():\n"
         "        modname, attr = target.rsplit('.', 1)\n"
+        "        mod = importlib.import_module(modname)\n"
+        "        if kind in ('SubDict', 'SubList'):   # Task R3.1 F2: the real function's result, as a subclass\n"
+        "            class D(dict): pass\n"
+        "            class L(list): pass\n"
+        "            def wrap(*a, _real=getattr(mod, attr), _k=kind, **kw):\n"
+        "                got = _real(*a, **kw)\n"
+        "                return D(got) if _k == 'SubDict' else (got[0], got[1], L(got[2])) + tuple(got[3:])\n"
+        "            setattr(mod, attr, wrap)\n"
+        "            continue\n"
         "        def raiser(*a, _c=kinds[kind], _m=msg, **kw):\n"
         "            raise _c(_m)\n"
-        "        setattr(importlib.import_module(modname), attr, raiser)\n"
+        "        setattr(mod, attr, raiser)\n"
         "fw = os.environ.get('HOOKTEST_FW')\n"
         "if fw:\n"
         "    import gates.hook as h\n"
@@ -667,6 +685,421 @@ class PromptSubmitTest(Base):
         self.cfg("strict")
         lines, _ = self.go("UserPromptSubmit")
         self.assertEqual(lines[0].encode("utf-8"), b"strict-delivery (strict): follow the strict-delivery skill; decisions are asked, never assumed")
+
+
+# Task R3.1 (plan R3.1; spec section 9; owner answer Q-RS13-1 (b)): SessionStart prints the required-read list of every kind
+# present in context.yml, each list under its kind name, in context_cli's line form. The hook input carries no session kind
+# and no plan, program, stream or brief, so a placeholder of those never resolves: its entry is one FAIL line.
+KINDS = ("plan", "program", "program-controller", "stream-block", "sync")
+CTX_STATES = ("context.yml absent", "context.yml invalid", "no entries", "entries resolve", "entry placeholder unresolved")
+HANDOFF_STATES = ("no handoff for the kind", "valid handoff with required_reads", "handoff fails handoff/1",
+                  "default handoff file absent", "handoff placeholders unresolved")
+HAS_HANDOFF = ("plan", "stream-block")   # the kinds of context.HANDOFFS, typed from the plan (Task 5a.1)
+LEDGER = "{paths.plan_state}/{plan}/ledger.md"
+NOTES = "{paths.plan_state}/{plan}/notes.md"
+A_DATA, B_DATA = b"alpha\nbeta\n", b"gamma\n"
+FAIL_CTX = "FAIL hook.session-start.context"
+CTX = ".strict-delivery/context.yml"
+NOT_ADDED = ("FAIL hook.session-start.handoff.%s: %d required reads not added: context.yml lists no kind that takes "
+             "this handoff")   # ruling R16-6 (placement), controller 23 (the word `added`), hand-typed
+
+
+def blob(data):
+    return hashlib.sha1(b"blob %d\0" % len(data) + data, usedforsecurity=False).hexdigest()
+
+
+def read_cells():
+    """``(kept, filtered)`` of the product kind x context.yml x handoff; the filter drops a handoff state the kind cannot have."""
+    kept, filtered = [], []
+    for kind, ctx, ho in itertools.product(KINDS, CTX_STATES, HANDOFF_STATES):
+        if (kind in HAS_HANDOFF) == (ho == "no handoff for the kind"):
+            filtered.append((kind, ctx, ho))
+        else:
+            kept.append((kind, ctx, ho))
+    return kept, filtered
+
+
+def ctx_yml(kind, entries):
+    text = "schema: context/1\nkinds:\n  %s:\n" % kind
+    for e in entries:
+        text += '    - path: "%s"\n' % e[0] + ('      lines: "%s"\n' % e[2] if len(e) > 2 else "") + "      why: %s\n" % e[1]
+    return text
+
+
+class RequiredReadsTest(Base):
+    def setUp(self):
+        super().setUp()
+        self.top = os.path.realpath(self.repo)
+        self.a = self.put("docs/read-a.md", A_DATA)
+        self.b = self.put("docs/read-b.md", B_DATA)
+        commit_all(self.repo, "reads")
+
+    def rd(self, path, a, b, data, why):
+        return "read %s lines %d-%d blob %s -- %s" % (path, a, b, blob(data), why)
+
+    def unresolved(self, kind, path, needs="plan"):
+        return "%s.%s: unresolved %s: needs {%s}" % (FAIL_CTX, kind, path, needs)
+
+    def check(self, lines, want):
+        self.assertEqual(len(lines), len(want), lines)
+        for got, exp in zip(lines, want):
+            if type(exp) is tuple:   # ("startswith", text): the reason text is the library's own
+                self.assertTrue(got.startswith(exp[1]), got)
+                self.assertNotIn("Traceback", got)
+            else:
+                self.assertEqual(got, exp)
+
+    def test_session_start_prints_required_reads(self):   # rows 27 and 28: one subTest per kept cell of the 125-cell product
+        kept, filtered = read_cells()
+        self.assertEqual((len(kept), len(filtered)), (55, 70))   # 5 * 5 * 5 = 125; 3 * 5 * 1 + 2 * 5 * 4 = 55 kept
+        for kind, cx, ho in kept:
+            with self.subTest(kind=kind, context=cx, handoff=ho):
+                try:
+                    self.cell(kind, cx, ho)
+                finally:
+                    self.reset_cell()
+
+    def reset_cell(self):
+        for rel in ("%s/2026-10-31-x/handoff.md" % PS,):
+            if os.path.lexists(os.path.join(self.repo, *rel.split("/"))):
+                os.unlink(os.path.join(self.repo, *rel.split("/")))
+        d = os.path.join(self.repo, *(PS + "/2026-10-31-x").split("/"))
+        if os.path.isdir(d):
+            os.rmdir(d)
+        write_record(self.repo, CTX, {"schema": "context/1"})
+
+    def cell(self, kind, cx, ho):
+        entries, extras = [("docs/read-a.md", "why a")], []
+        if cx == "entry placeholder unresolved":
+            entries.append((LEDGER, "why l"))
+        text = {"context.yml absent": None, "context.yml invalid": "schema: context/1\nkinds: 3\n",
+                "no entries": "schema: context/1\n"}.get(cx, ctx_yml(kind, entries))
+        if text is None:
+            os.unlink(os.path.join(self.repo, *CTX.split("/")))
+        else:
+            self.put(CTX, text)
+        reads = {"valid handoff with required_reads": [{"path": "docs/read-b.md", "why": "why b"}],
+                 "handoff placeholders unresolved": [{"path": NOTES, "why": "why n"}]}.get(ho)
+        top = [header(), "regenerate: PASS"]
+        if ho in ("valid handoff with required_reads", "handoff placeholders unresolved"):
+            rel, row = self.handoff("2026-10-31-x", required_reads=reads)
+            top += ["handoff %s: %s" % (rel, row["resume"]), resume_expected(rel, "strict-delivery", 1, 4)]
+            extras = [self.rd(self.b, 1, 1, B_DATA, "why b")] if ho.startswith("valid") else [self.unresolved(kind, NOTES)]
+        elif ho == "handoff fails handoff/1":
+            rel, _row = self.handoff("2026-10-31-x", head="zz")
+            top += [("startswith", "FAIL hook.session-start.handoff.%s: " % rel)]
+        elif ho == "default handoff file absent":
+            os.makedirs(os.path.join(self.repo, *(PS + "/2026-10-31-x").split("/")))
+        entry_lines = [self.rd(self.a, 1, 2, A_DATA, "why a")]
+        if cx == "entry placeholder unresolved":
+            entry_lines.append(self.unresolved(kind, LEDGER))
+        if cx == "context.yml absent":
+            ctx_lines = ["%s: %s: missing; run /strict-delivery:init" % (FAIL_CTX, CTX)]
+        elif cx == "context.yml invalid":
+            ctx_lines = [("startswith", "%s: %s: " % (FAIL_CTX, CTX))]
+        elif cx == "no entries":   # F1 (ruling R16-6): a handoff's reads that no printed kind takes are one FAIL line, never dropped
+            ctx_lines = ([NOT_ADDED % (rel, 1)] if ho in ("valid handoff with required_reads", "handoff placeholders unresolved")
+                         else [])
+        else:
+            ctx_lines = ["context %s:" % kind] + entry_lines + (extras if kind in HAS_HANDOFF else [])
+        lines, _ = self.go()
+        self.check(lines, top + [load_line()] + ctx_lines + [SKILL_LINE])
+
+    def test_session_start_every_kind(self):   # row 28 (Q-RS13-1 (b)): every kind present, each list under its kind name
+        self.put(CTX, ('schema: context/1\nevery:\n  - path: docs/read-a.md\n    why: why a\n'
+                       'kinds:\n  program:\n    - path: docs/read-b.md\n      why: why b\n'
+                       '    - path: docs/read-a.md\n      lines: 2-end\n      why: why a2\n'
+                       '  plan:\n    - path: "%s"\n      why: why l\n'
+                       '  sync:\n    - path: docs/read-b.md\n      why: why b\n' % LEDGER))
+        lines, _ = self.go()
+        a = self.rd(self.a, 1, 2, A_DATA, "why a")
+        b = self.rd(self.b, 1, 1, B_DATA, "why b")
+        self.assertEqual(lines[2:-1], [load_line(), "context plan:", a, self.unresolved("plan", LEDGER),
+                                       "context program:", a, b, self.rd(self.a, 2, 2, A_DATA, "why a2"),
+                                       "context sync:", a, b])
+        self.assertEqual(lines[-1], SKILL_LINE)
+
+    def test_session_start_every_only(self):   # the every list stands under the name `every` when no kind is present
+        self.put(CTX, "schema: context/1\nevery:\n  - path: docs/read-b.md\n    why: why b\n")
+        lines, _ = self.go()
+        self.assertEqual(lines, self.baseline()[:-1] + ["context every:", self.rd(self.b, 1, 1, B_DATA, "why b"), SKILL_LINE])
+
+    def handoff_top(self, rel, row, n):
+        return [header(), "regenerate: PASS",
+                "handoff %s: %s" % (rel, row["resume"]), resume_expected(rel, "strict-delivery", n, 4)]
+
+    def test_handoff_reads_no_kinds_no_every(self):   # F1a member (a), ruling R16-6: context.yml holds neither `kinds` nor `every`
+        rel, row = self.handoff("2026-10-31-x", required_reads=[{"path": "docs/read-b.md", "why": "why b"},
+                                                                {"path": "docs/read-a.md", "why": "why a"}])
+        lines, _ = self.go()
+        self.assertEqual(lines, self.handoff_top(rel, row, 2) + [load_line(), NOT_ADDED % (rel, 2), SKILL_LINE])
+
+    def test_handoff_reads_kinds_without_plan_and_stream_block(self):   # F1a member (b): kinds lists only kinds that take no handoff
+        self.put(CTX, "schema: context/1\nkinds:\n" + "".join(
+            "  %s:\n    - path: docs/read-a.md\n      why: why a\n" % k for k in ("sync", "program", "program-controller")))
+        rel, row = self.handoff("2026-10-31-x", required_reads=[{"path": "docs/read-b.md", "why": "why b"}])
+        lines, _ = self.go()
+        a = self.rd(self.a, 1, 2, A_DATA, "why a")
+        self.assertEqual(lines, self.handoff_top(rel, row, 1) + [load_line(), NOT_ADDED % (rel, 1), "context program:", a,
+                                                                  "context program-controller:", a, "context sync:", a, SKILL_LINE])
+
+    def test_handoff_reads_every_only(self):   # F1a member (c): only `every` (printed as `context every:`, which takes no handoff)
+        self.put(CTX, "schema: context/1\nevery:\n  - path: docs/read-a.md\n    why: why a\n")
+        rel, row = self.handoff("2026-10-31-x", required_reads=[{"path": "docs/read-b.md", "why": "why b"}])
+        lines, _ = self.go()
+        self.assertEqual(lines, self.handoff_top(rel, row, 1) + [load_line(), NOT_ADDED % (rel, 1), "context every:",
+                                                                  self.rd(self.a, 1, 2, A_DATA, "why a"), SKILL_LINE])
+
+    def test_handoff_reads_taken_or_none(self):   # F1 invariants: a taking kind prints the reads and no FAIL line; no reads, no FAIL line
+        rel, row = self.handoff("2026-10-31-x", required_reads=[{"path": "docs/read-b.md", "why": "why b"}])
+        self.put(CTX, ctx_yml("stream-block", [("docs/read-a.md", "why a")]))
+        lines, _ = self.go()
+        self.assertEqual(lines, self.handoff_top(rel, row, 1) + [load_line(), "context stream-block:", self.rd(self.a, 1, 2, A_DATA, "why a"),
+                                                                  self.rd(self.b, 1, 1, B_DATA, "why b"), SKILL_LINE])
+        self.put(CTX, "schema: context/1\n")
+        rel, row = self.handoff("2026-10-31-x")   # a valid handoff with no required_reads: nothing is dropped
+        lines, _ = self.go()
+        self.assertEqual(lines, self.handoff_top(rel, row, 0) + [load_line(), SKILL_LINE])
+
+    def test_handoff_reads_taking_and_non_taking_kinds(self):   # F1d (spsr): a taking kind beside a non-taking one: reads under the taking kind, no FAIL
+        a, b, p = (self.rd(self.a, 1, 2, A_DATA, "why a"), self.rd(self.b, 1, 1, B_DATA, "why b"),
+                    self.rd(self.a, 1, 2, A_DATA, "why p"))
+        # both kinds of context.HANDOFFS take the same handoff.md (one code path); kinds print in context.KINDS order
+        for taking, want in (("plan", ["context plan:", a, b, "context program:", p]),
+                             ("stream-block", ["context program:", p, "context stream-block:", a, b])):
+            with self.subTest(taking=taking):
+                rel, row = self.handoff("2026-10-31-x", required_reads=[{"path": "docs/read-b.md", "why": "why b"}])
+                self.put(CTX, ctx_yml(taking, [("docs/read-a.md", "why a")]) + "  program:\n    - path: docs/read-a.md\n      why: why p\n")
+                lines, _ = self.go()
+                self.assertEqual(lines, self.handoff_top(rel, row, 1) + [load_line()] + want + [SKILL_LINE])
+                self.assertFalse([x for x in lines if x.startswith("FAIL hook.session-start.handoff.")], lines)
+
+    def test_handoff_reads_every_entry_equals_a_read(self):   # F1e (mrjt): an `every` entry equal to the handoff's read, kinds.program only
+        # The read prints once, under its `every` entry; no kind takes the handoff, so its one read is `not added` (the count of
+        # reads the handoff adds to no kind, here 1) and the read is not printed a second time.
+        self.put(CTX, "schema: context/1\nevery:\n  - path: docs/read-b.md\n    why: why e\n"
+                      "kinds:\n  program:\n    - path: docs/read-a.md\n      why: why a\n")
+        rel, row = self.handoff("2026-10-31-x", required_reads=[{"path": "docs/read-b.md", "why": "why b"}])
+        lines, _ = self.go()
+        self.assertEqual(lines, self.handoff_top(rel, row, 1) + [
+            load_line(), NOT_ADDED % (rel, 1), "context program:", self.rd(self.b, 1, 1, B_DATA, "why e"),
+            self.rd(self.a, 1, 2, A_DATA, "why a"), SKILL_LINE])
+        self.assertEqual(len([x for x in lines if x.startswith("read ") and "read-b.md" in x]), 1, lines)
+
+    def test_handoff_reads_two_handoffs_counts(self):   # F1: one line per handoff, in path order, each with its own count
+        rx, row_x = self.handoff("2026-10-31-x", required_reads=[{"path": "docs/read-b.md", "why": "why b"}])
+        ry, row_y = self.handoff("2026-10-31-y", required_reads=[{"path": "docs/read-b.md", "why": "why b"},
+                                                                {"path": "docs/read-a.md", "why": "why a"}])
+        lines, _ = self.go()
+        self.assertEqual(lines, [header(), "regenerate: PASS", "handoff %s: %s" % (rx, row_x["resume"]), "handoff %s: %s" % (ry, row_y["resume"]),
+                                             resume_expected(rx, "strict-delivery", 1, 4), resume_expected(ry, "strict-delivery", 2, 4),
+                                             load_line(), NOT_ADDED % (rx, 1), NOT_ADDED % (ry, 2), SKILL_LINE])
+
+    def test_session_start_entry_problems(self):   # a missing, linked, outside or ranged entry is one FAIL line, the rest still print
+        os.symlink(self.a, os.path.join(self.repo, "docs", "link.md"))
+        os.symlink(self.tmp, os.path.join(self.repo, "outside"))
+        self.put("x.md", b"x\n", root=self.tmp)
+        sibling = self.top + "-sibling"   # a directory whose name starts with the repository path, not inside it
+        os.makedirs(sibling)
+        self.put("y.md", b"y\n", root=sibling)
+        os.symlink(sibling, os.path.join(self.repo, "docs", "sib"))
+        self.put("docs/empty.md", b"")
+        self.put(CTX, ctx_yml("plan", [("docs/nope.md", "why n"), ("docs/link.md", "why k"), ("outside/x.md", "why o"),
+                                       ("docs/sib/y.md", "why s"), ("docs/read-a.md", "why r", "5-9"),
+                                       ("docs/empty.md", "why e"), ("docs/read-b.md", "why b")]))
+        lines, _ = self.go()
+        ctx = lines[lines.index("context plan:"):-1]
+        self.assertEqual(ctx[0], "context plan:")
+        self.assertEqual(ctx[1], "%s.plan: missing %s/docs/nope.md -- why n" % (FAIL_CTX, self.top))
+        self.assertEqual(ctx[2], "%s.plan: %s/docs/link.md: is a symbolic link; no blob id can be taken (gitinfo.blob_ids "
+                                 "refuses it)" % (FAIL_CTX, self.top))
+        self.assertEqual(ctx[3], "%s.plan: %s/outside/x.md: outside this repository's tree; no blob id can be taken"
+                         % (FAIL_CTX, self.top))
+        self.assertEqual(ctx[4], "%s.plan: %s/docs/sib/y.md: outside this repository's tree; no blob id can be taken"
+                         % (FAIL_CTX, self.top))
+        self.assertTrue(ctx[5].startswith(FAIL_CTX + ".plan: ") and "past the end" in ctx[5], ctx[5])
+        self.assertTrue(ctx[6].startswith(FAIL_CTX + ".plan: "), ctx[6])
+        self.assertEqual(ctx[7], self.rd(self.b, 1, 1, B_DATA, "why b"))
+        self.assertEqual(len(ctx), 8, ctx)
+
+    def test_handoff_reads_refused(self):   # a handoff that passes handoff/1 but whose required_reads context refuses: one FAIL line
+        rel, _row = self.handoff("2026-10-31-x", required_reads=[{"path": "docs/{nope}.md", "why": "w"}])
+        self.put(CTX, ctx_yml("plan", [("docs/read-b.md", "why b")]))
+        lines, _ = self.go()
+        self.assertEqual(lines, [header(), "regenerate: PASS",
+                                 "FAIL hook.session-start.handoff.%s: %s/%s: required_reads.0.path: unknown placeholder {nope} "
+                                 "in 'docs/{nope}.md'" % (rel, self.top, rel),
+                                 load_line(), "context plan:", self.rd(self.b, 1, 1, B_DATA, "why b"), SKILL_LINE])
+
+    def test_session_start_no_plugin_data(self):   # row 29: the session line, and the reads still printed
+        self.put(CTX, ctx_yml("program", [("docs/read-b.md", "why b")]))
+        lines, _ = self.go(data=None)
+        self.assertEqual(lines[0], "FAIL hook.session-start.session: CLAUDE_PLUGIN_DATA is not set")
+        self.assertEqual(lines[1:], [header(), "regenerate: PASS", load_line(), "context program:",
+                                     self.rd(self.b, 1, 1, B_DATA, "why b"), SKILL_LINE])
+
+    def test_session_start_every_profile(self):   # row 30: the same list under every profile
+        self.put(CTX, ctx_yml("program", [("docs/read-b.md", "why b")]))
+        for profile in ("light", "standard", "strict"):
+            with self.subTest(profile=profile):
+                write_record(self.repo, ".strict-delivery/config.yml", {**minimal_config(), "profile": profile})
+                lines, _ = self.go()
+                self.assertEqual(lines, [header(profile=profile), "regenerate: PASS", load_line(), "context program:",
+                                         self.rd(self.b, 1, 1, B_DATA, "why b"), SKILL_LINE])
+
+    def test_handoff_range_digit_text(self):   # row 18: 4300 and 4301 digits both fail handoff/1, one FAIL line, no traceback
+        for n in (4300, 4301):
+            with self.subTest(digits=n):
+                rel, _row = self.handoff("2026-10-31-x", required_reads=[{"path": "docs/read-b.md", "lines": "1-" + "9" * n,
+                                                                         "why": "w"}])
+                lines, _ = self.go()
+                fails = [x for x in lines if x.startswith("FAIL hook.session-start.handoff.%s: " % rel)]
+                self.assertEqual(len(fails), 1, lines)
+                self.assertFalse([x for x in lines if x.startswith("handoff ") or "Traceback" in x], lines)
+
+    def test_unicode_version_code_point(self):   # row 19: the same verdict and text on both interpreters
+        self.put("docs/\u0130.md", B_DATA)
+        self.put(CTX, ctx_yml("program", [("docs/\u0130.md", "why i")]))
+        lines, _ = self.go()
+        self.assertEqual(lines[-3:-1], ["context program:", "read %s/docs/\u0130.md lines 1-1 blob %s -- why i" % (self.top, blob(B_DATA))])
+        self.put(CTX, ctx_yml("program", [("docs/read-b.md", "why \U0001fae8")]))   # not printable in Unicode 13.0.0 on either
+        lines, _ = self.go()
+        self.assertTrue(lines[-2].startswith("%s: %s: " % (FAIL_CTX, CTX)), lines)
+        self.assertEqual(self.go()[0][-2], lines[-2])
+        self.handoff("2026-10-31-x", required_reads=[{"path": "docs/read-b.md", "why": "w\U0001fae8"}])   # handoff text is ASCII
+        lines, _ = self.go()
+        self.assertEqual(len([x for x in lines if x.startswith("FAIL hook.session-start.handoff.")]), 1, lines)
+
+    def test_unicode_version_printed_escape(self):   # F3a (row 19): U+1FAE8 is never loaded from context.yml (path and why are refused),
+        # so the one place it reaches a printed line is a name read from the disk: a plan folder of the handoff scan.
+        # Printed through safe_text, its text is the escaped `\U0001fae8` on 3.9 and 3.13 alike (hand-typed).
+        name = "2026-10-31-\U0001fae8"
+        self.put("%s/%s/handoff.md" % (PS, name), "---\nschema: handoff/1\n---\nbody\n")
+        lines, _ = self.go()
+        fails = [x for x in lines if x.startswith("FAIL hook.session-start.handoff.")]
+        self.assertEqual(len(fails), 1, lines)
+        self.assertTrue(fails[0].startswith("FAIL hook.session-start.handoff.%s/2026-10-31-\\U0001fae8/handoff.md: " % PS), fails[0])
+        self.assertFalse([x for x in lines if "\U0001fae8" in x], lines)
+
+    # F3b (5gut, review 2 F-B1): every printed route of a plan-folder name holding U+1FAE8 (unassigned in Unicode 13.0.0 of 3.9,
+    # assigned on 3.13) is the escaped `\U0001fae8` on both interpreters. One test per line of the class, each asserting only its own
+    # line (picked by prefix), so a bug at one line fails one test on that line. session_start.py:147 is asserted by
+    # test_unicode_version_printed_escape; post_read.py:35 by tests/test_hook_entry.py test_unicode_version_printed_escape_record.
+    ESC_REL = PS + "/2026-10-31-\\U0001fae8/handoff.md"
+
+    def escaped_handoff(self):   # a valid handoff (ASCII row) whose plan folder is named with U+1FAE8, one required read
+        rel, row = self.handoff("2026-10-31-x", required_reads=[{"path": "docs/read-b.md", "why": "why b"}])
+        os.rename(os.path.join(self.repo, *(PS + "/2026-10-31-x").split("/")),
+                  os.path.join(self.repo, *(PS + "/2026-10-31-\U0001fae8").split("/")))
+        return row
+
+    def own_line(self, prefix, want):
+        lines, _ = self.go()
+        own = [x for x in lines if x.startswith(prefix)]
+        self.assertEqual(own, [want])
+        self.assertNotIn("\U0001fae8", own[0])
+
+    def test_unicode_printed_escape_handoff_problem(self):   # session_start.py:128: a handoff problem line (handoff.md not UTF-8)
+        self.put(PS + "/2026-10-31-\U0001fae8/handoff.md", b"\xff\xfe\n")
+        self.own_line("FAIL hook.session-start.handoff.", "FAIL hook.session-start.handoff.%s: %s: not valid UTF-8" % (self.ESC_REL, self.ESC_REL))
+
+    def test_unicode_printed_escape_handoff_line(self):   # session_start.py:149: the valid handoff line
+        row = self.escaped_handoff()
+        self.own_line("handoff ", "handoff %s: %s" % (self.ESC_REL, row["resume"]))
+
+    def test_unicode_printed_escape_not_added_line(self):   # session_start.py:196: the not-added line (no kind takes the handoff)
+        self.escaped_handoff()
+        self.own_line("FAIL hook.session-start.handoff.", NOT_ADDED % (self.ESC_REL, 1))
+
+    def test_unicode_printed_escape_resume_line(self):   # session_start.py:228: the resume line
+        self.escaped_handoff()
+        self.own_line("resume ", resume_expected(self.ESC_REL, "strict-delivery", 1, 4))
+
+    def test_required_refuses_argument_classes(self):   # F2a (row 34): the real context.required, one ValueError per argument class
+        from gates.lib import context
+        D, L, T, S = (type(n, (b,), {}) for n, b in (("D", dict), ("L", list), ("T", tuple), ("S", str)))
+        ctx, dicts = {"schema": "context/1"}, "required: ctx and values must be dicts and extras a list"
+        kinds = "unknown kind; the kinds are plan, program, program-controller, stream-block, sync"
+        cases = [("ctx dict subclass", (D(ctx), "plan", None, {}, [], None), dicts),
+                 ("values dict subclass", (ctx, "plan", None, D(), [], None), dicts),
+                 ("extras list subclass", (ctx, "plan", None, {}, L(), None), dicts),
+                 ("extras tuple subclass", (ctx, "plan", None, {}, T(), None), dicts),
+                 ("extras not a sequence", (ctx, "plan", None, {}, "ab", None), dicts),
+                 ("kind str subclass", (ctx, S("plan"), None, {}, [], None), kinds),
+                 ("kind unknown", (ctx, "nope", None, {}, [], None), kinds),
+                 ("role str subclass", (ctx, "plan", S("r"), {}, [], None), "role must be a string or None")]
+        for name, args, text in cases:
+            with self.subTest(case=name):
+                with self.assertRaises(ValueError) as cm:
+                    context.required(*args)
+                self.assertEqual(str(cm.exception), text)
+        for args in ((ctx, "plan", None, {}, [], None), (ctx, "plan", "r", {}, (), None)):   # exact types are accepted
+            self.assertEqual(context.required(*args), [])
+
+    def test_session_start_required_argument_types(self):   # row 34, hook level: a ValueError of the real `required` is one FAIL line
+        # The call's kind, role (None) and values ({}) are literals, so only its ctx (the loaded row) and extras (the handoff reads)
+        # can be subclasses at run time; both are made one in the hook process and reach the real `required` (library level above).
+        self.put(CTX, ctx_yml("plan", [("docs/read-b.md", "why b")]))
+        self.handoff("2026-10-31-x", required_reads=[{"path": "docs/read-a.md", "why": "why a"}])
+        want = "%s.plan: ValueError: required: ctx and values must be dicts and extras a list" % FAIL_CTX
+        for target, kind in (("gates.lib.context.load", "SubDict"), ("gates.hooks.session_start._handoffs", "SubList")):
+            with self.subTest(argument=kind):
+                lines, _ = self.go(patch={target: [kind, ""]})
+                self.assertEqual(lines[-4:], [load_line(), "context plan:", want, SKILL_LINE])
+                self.assertFalse([x for x in lines if "Traceback" in x], lines)
+
+    def test_session_start_required_raises(self):   # row 34: a raising context.required is one FAIL line, never a traceback
+        self.put(CTX, ctx_yml("plan", [("docs/read-b.md", "why b")]))
+        cases = [("ValueError", "bad kind", "ValueError: bad kind"), ("GateError", "gate says", "gate says")]
+        if hasattr(builtins, "BaseExceptionGroup"):
+            cases.append(("ExceptionGroup", "g", "ExceptionGroup: g (1 sub-exception)"))
+        for kind, msg, shown in cases:
+            with self.subTest(kind=kind):
+                lines, _ = self.go(patch={"gates.lib.context.required": [kind, msg]})
+                self.assertEqual(lines[-4:], [load_line(), "context plan:", "%s.plan: %s" % (FAIL_CTX, shown), SKILL_LINE])
+
+    def test_blob_id_failure_names_entry(self):   # F7a: a blob id that cannot be made is one FAIL line that names the entry
+        self.put(CTX, ctx_yml("plan", [("docs/read-a.md", "why a"), ("docs/read-b.md", "why b")]))
+        lines, _ = self.go(patch={"gates.lib.gitinfo.blob_ids": ["GateError", "git add failed (exit 128)"]})
+        self.assertEqual(lines[-5:], [load_line(), "context plan:",
+                                      "%s.plan: %s/docs/read-a.md: git add failed (exit 128)" % (FAIL_CTX, self.top),
+                                      "%s.plan: %s/docs/read-b.md: git add failed (exit 128)" % (FAIL_CTX, self.top), SKILL_LINE])
+
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root reads a mode 000 file")
+    def test_blob_id_failure_unreadable_file(self):   # F7a: the real failure of the review's reproducer (mode 000), the others still print
+        path = self.put("docs/noperm.md", b"n\n")
+        os.chmod(path, 0)
+        self.addCleanup(os.chmod, path, 0o644)
+        self.put(CTX, ctx_yml("plan", [("docs/noperm.md", "why n"), ("docs/read-b.md", "why b")]))
+        lines, _ = self.go()
+        ctx = lines[lines.index("context plan:"):-1]
+        self.assertEqual(len(ctx), 3, ctx)
+        self.assertTrue(ctx[1].startswith("%s.plan: %s/docs/noperm.md: " % (FAIL_CTX, self.top)), ctx[1])
+        self.assertEqual(ctx[2], self.rd(self.b, 1, 1, B_DATA, "why b"))
+
+    def test_base_exception_group_never_blocks(self):   # row 20: a BaseException ends in the entry's FAIL line, exit 0
+        self.put(CTX, ctx_yml("plan", [("docs/read-b.md", "why b")]))
+        cases = ["KeyboardInterrupt", "SystemExit"] + (["BaseExceptionGroup"] if hasattr(builtins, "BaseExceptionGroup") else [])
+        for kind in cases:
+            with self.subTest(kind=kind):
+                lines, p = self.go(patch={"gates.lib.context.required": [kind, "g"]})
+                self.assertEqual(len(lines), 1, lines)
+                self.assertTrue(lines[0].startswith("FAIL hook.SessionStart: "), lines)
+        if not hasattr(builtins, "BaseExceptionGroup"):
+            with self.subTest(kind="BaseExceptionGroup"):
+                self.skipTest("BaseExceptionGroup does not exist before Python 3.11")
+
+    def test_session_start_ctx_exact_type(self):   # row 32 (D-EXACT): a TypeError naming the parameter
+        from gates.hooks import session_start
+        raw = payload("SessionStart", self.repo)
+        good = hookio.context("SessionStart", raw, {"PATH": os.environ["PATH"], "CLAUDE_PLUGIN_DATA": self.data}, FW)
+        sub = type("Sub", (hookio.HookContext,), {})(**{f.name: getattr(good, f.name) for f in dataclasses.fields(good)})
+        for bad in (None, {}, "x", sub):
+            with self.subTest(ctx=type(bad).__name__):
+                with self.assertRaises(TypeError) as cm:
+                    session_start.handle(bad)
+                self.assertEqual(str(cm.exception), "ctx must be HookContext, got %s" % type(bad).__name__)
+        self.assertEqual(session_start.handle(good).text[-1], SKILL_LINE)
 
 
 if __name__ == "__main__":

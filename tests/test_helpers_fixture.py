@@ -4077,7 +4077,8 @@ class MemberOracleTest(Base):
 
     Members (file: test):
       1 test_gate_index.py: Writes.test_gate_writes_nothing (size and mtime of every entry, .git included)
-      2 test_hook_entry.py: PostReadTest.test_post_read_writes_nothing (sha256 of every file, .git included)
+      2 test_hook_entry.py: PostReadTest.test_no_config_noop (sha256 of every file, .git included; Task R3.1 retired
+        test_post_read_writes_nothing and this test carries its snapshot oracle)
       3 test_claims_lib.py: ArgvChunkTests.test_large_claim_file_gives_verdicts, test_invariants_hold_across_chunks,
         test_failure_in_a_later_chunk (index_state: bytes and mtime of .git/index)
       4 test_gitinfo.py: test_dirty_paths_does_not_write_the_index (DP12, index bytes)
@@ -4564,7 +4565,7 @@ def unlisted_oracle_tests(tests_dir):
 # N-reads-mtime: compares the mtime of a work-tree file it did not set, never of a path under ``.git``.
 LISTED_TESTS = {
     "test_gate_index.py::Writes.test_gate_writes_nothing": "M1",
-    "test_hook_entry.py::PostReadTest.test_post_read_writes_nothing": "M2",
+    "test_hook_entry.py::PostReadTest.test_no_config_noop": "M2",
     "test_claims_lib.py::ArgvChunkTests.test_failure_in_a_later_chunk": "M3",
     "test_claims_lib.py::ArgvChunkTests.test_invariants_hold_across_chunks": "M3",
     "test_claims_lib.py::ArgvChunkTests.test_large_claim_file_gives_verdicts": "M3",
