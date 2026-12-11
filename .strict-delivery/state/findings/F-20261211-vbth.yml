@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261211-vbth
-status: in-progress
+status: fixed-unpinned
 source: "residual R3.2 delta review 2 part B (residual/R3.2-review-2b.md) F2: tests/test_hook_context_gate.py:527-558 F1_TEXT filter drops buildable (subcommand, place) pairs and states no filter rule (stream-common :79)"
 severity: LOW
 class: "F1a generator pairs dropped though buildable: cherry-pick/revert/rebase x absent; ci x option value, path after --, ref name; lg x path, ref name; show x option value; rev-parse x option value; branch, tag, stash list, notes x path after --"
@@ -23,6 +23,9 @@ history:
     by: implementer-R3.2-r2
   - status: in-progress
     sha: e2c0ad3b4fd47733dc194612accbc50fc64c052e
+    by: implementer-R3.2-r2
+  - status: fixed-unpinned
+    sha: 02da94651674034d23c029d49ddccda6f30de191
     by: implementer-R3.2-r2
 review_round: 2
 caused_by_change: true
