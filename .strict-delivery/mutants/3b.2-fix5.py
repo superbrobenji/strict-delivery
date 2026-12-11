@@ -6,15 +6,13 @@
 
 M = {
     'M5-1': ('gates/lib/bashpolicy.py', '        if word == "-i":\n', '        if word == "-i" and len(operands) < 2:\n'),
-    'M5-2': ('gates/hooks/pre_bash.py', '        lines = list(call.lines)', '        lines = [ln for ln in call.lines if not ln.startswith(("FAIL hook.bash.target: GIT", "FAIL hook.bash.index"))]'),
+    # dropped M5-2: :84.1 and line 100 (assignment at gates/hooks/pre_bash.py:198, not a condition or guard)
 }
 KILL = {
     'M5-1': ('tests.test_bashpolicy',),
-    'M5-2': ('tests.test_hook_bash', 'tests.test_hook_bash_rules'),
 }
 GUARD = (
     'M5-1',
-    'M5-2',
 )
 # Re-pointed M5-2 (F-20261205-43fb, stream-common line 76): its old text was the dead not-git filter of pre_bash._judged, removed
 # as dead code (line 77); it now mutates the line that replaced it (`lines = list(call.lines)`): the same test kills it.

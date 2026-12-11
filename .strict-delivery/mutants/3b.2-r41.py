@@ -33,11 +33,11 @@ M = {
     # K tests.test_bashpolicy.R41NestedOperandTest (test_boundaries)
     "R41-14": ("gates/lib/bashpolicy.py", '")", "\\n"))   # shellscan', '")", "x\\n"))   # shellscan'),
     # K tests.test_bashpolicy.R41NestedOperandTest (test_boundaries)
-    "R41-15": ("gates/lib/bashpolicy.py", '_SPLIT_STRING = "split-string"', '_SPLIT_STRING = "split-strinx"'),
+    # dropped R41-15: :84.1 and line 100 (constant at gates/lib/bashpolicy.py:293, not a condition or guard)
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N10_other_text_taking_forms: --split-string=)
     # --- _operands (D1)
     # R41-16 to R41-18 re-pointed with more context: _stdin_shell (D10) held the same two lines until D11 (R6-35, R6-36)
-    # dropped R41-16: :84.1 and line 100 (constant at gates/lib/bashpolicy.py:314, not a condition or guard)
+    "R41-16": ("gates/lib/bashpolicy.py", '    joined = None\n    for word in words + (";",):\n', '    joined = None\n    for word in words + ("x",):\n'),
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N10_other_text_taking_forms: the last eval join is not flushed)
     "R41-17": ("gates/lib/bashpolicy.py", '(";",):\n        if word in _COMMAND_ENDS:\n            if joined', '(";",):\n        if word not in _COMMAND_ENDS:\n            if joined'),
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N3_record_anchors)
@@ -107,9 +107,9 @@ M = {
     # dropped R41-48: :84.1 and line 100 (call at gates/lib/bashpolicy.py:333, not a condition or guard)
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N10_other_text_taking_forms: --split-string='git p""ush')
     # --- _nested_views (D1, D2, D4)
-    # dropped R41-49: :84.1 and line 100 (call at gates/lib/bashpolicy.py:441, not a condition or guard)
+    "R41-49": ("gates/lib/bashpolicy.py", "            views.append((one, \" \".join(words)))\n", "            views.append((one, \"\".join(words)))\n"),
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N3_record_anchors)
-    # dropped R41-50: :84.1 and line 100 (call at gates/lib/bashpolicy.py:441, not a condition or guard)
+    "R41-50": ("gates/lib/bashpolicy.py", "            views.append((one, \" \".join(words)))\n", "            views.append((\" \".join(words), \" \".join(words)))\n"),
     # K tests.test_bashpolicy.WriteTextRefusalsTest (test_the_git_token_spellings: the raw view of '"git"x')
     # R41-51 re-pointed: D9 split the call into `nested = _operands(words)` and `below.extend(nested)`
     # dropped R41-51: :84.1 and line 100 (call at gates/lib/bashpolicy.py:443, not a condition or guard)
@@ -260,14 +260,14 @@ KILL = {
     "R41-5": ("tests.test_bashpolicy",), "R41-6": ("tests.test_bashpolicy",),
     "R41-7": ("tests.test_bashpolicy",), "R41-8": ("tests.test_bashpolicy",), "R41-9": ("tests.test_bashpolicy",),
     "R41-10": ("tests.test_bashpolicy",), "R41-11": ("tests.test_bashpolicy",), "R41-12": ("tests.test_bashpolicy",),
-    "R41-13": ("tests.test_bashpolicy",), "R41-14": ("tests.test_bashpolicy",), "R41-15": ("tests.test_bashpolicy",),
+    "R41-13": ("tests.test_bashpolicy",), "R41-14": ("tests.test_bashpolicy",), "R41-16": ("tests.test_bashpolicy",),
     "R41-17": ("tests.test_bashpolicy",), "R41-18": ("tests.test_bashpolicy",),
     "R41-19": ("tests.test_bashpolicy",),    "R41-23": ("tests.test_bashpolicy",),    "R41-25": ("tests.test_bashpolicy",), "R41-26": ("tests.test_bashpolicy",), "R41-27": ("tests.test_bashpolicy",),
     "R41-28": ("tests.test_bashpolicy",), "R41-30": ("tests.test_bashpolicy",),
     "R41-31": ("tests.test_bashpolicy",), "R41-32": ("tests.test_bashpolicy",), "R41-33": ("tests.test_bashpolicy",),
     "R41-34": ("tests.test_bashpolicy",), "R41-35": ("tests.test_bashpolicy",), "R41-36": ("tests.test_bashpolicy",),
     "R41-37": ("tests.test_bashpolicy",), "R41-38": ("tests.test_bashpolicy",),    "R41-41": ("tests.test_bashpolicy",),    "R41-44": ("tests.test_bashpolicy",), "R41-45": ("tests.test_bashpolicy",),
-    "R41-46": ("tests.test_bashpolicy",),    "R41-53": ("tests.test_bashpolicy",), "R41-54": ("tests.test_bashpolicy",),
+    "R41-46": ("tests.test_bashpolicy",), "R41-49": ("tests.test_bashpolicy",), "R41-50": ("tests.test_bashpolicy",),    "R41-53": ("tests.test_bashpolicy",), "R41-54": ("tests.test_bashpolicy",),
     "R41-55": ("tests.test_bashpolicy",), "R41-56": ("tests.test_bashpolicy",), "R41-57": ("tests.test_bashpolicy",),
     "R41-63": ("tests.test_bashpolicy",),
     "R41-64": ("tests.test_bashpolicy",), "R41-65": ("tests.test_bashpolicy",),
@@ -294,7 +294,7 @@ GUARD = (
     "R41-145",
     "R41-146",
     "R41-147",
-    "R41-15",
+    "R41-16",
     "R41-150",
     "R41-151",
     "R41-152",
@@ -328,6 +328,8 @@ GUARD = (
     "R41-44",
     "R41-45",
     "R41-46",
+    "R41-49",
+    "R41-50",
     "R41-5",
     "R41-53",
     "R41-54",
