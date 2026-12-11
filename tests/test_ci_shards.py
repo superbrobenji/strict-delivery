@@ -434,8 +434,20 @@ class ModuleSetTest(FixtureCase):
         # 61 decisions_cli shard 2 (2013); 58 hook_bash shard 2 (2071); 57 tipread shard 1 (2073); 56 gate_dispatch shard 2 (2127); 55
         # init_migrate shard 1 (2128). One assertion moved: test_init_reviews names shard 1 now (it was shard 2); the other nine keep
         # their shards (none dropped or loosened).
+        # Task 3b.3 part 1c-A (the gh list, F-20261210-yvhk): test_hook_bash_rules.py grew to 129021 bytes (86); every other weight is
+        # as above. Walked by hand, heaviest first, to the lighter shard (a tie to shard 1): 376 gate_checkpoint shard 1 (376); 359
+        # self_adoption shard 2 (359); 328 bashpolicy shard 2 (687); 258 gate_streams shard 1 (634); 227 drift_lib shard 1 (861); 215
+        # questions_cli shard 2 (902); 208 gate_streams_rows shard 1 (1069); 176 gate_cleanup shard 2 (1078); 127 githooks shard 1
+        # (1196); 125 ci_mutants shard 2 (1203); 123 helpers_fixture shard 1 (1319); 110 gitinfo shard 2 (1313); 103 index shard 2
+        # (1416); 103 run_all shard 1 (1422); 97 argparse_text shard 2 (1513); 92 ci_proofs shard 1 (1514); 91 init shard 2 (1604); 86
+        # hook_bash_rules shard 1 (1600); 83 findings_cli shard 1 (1683); 83 gate_evidence shard 2 (1687); 79 release shard 1 (1762);
+        # 75 shellscan shard 2 (1762); 74 cleanup_lib shard 1 (1836); 66 docmove shard 2 (1828); 66 gate_drift_rows shard 2 (1894); 66
+        # hook_agent shard 1 (1902); 65 init_reviews shard 2 (1959); 64 gate_register shard 1 (1966); 64 programs_lib shard 2 (2023);
+        # 61 decisions_cli shard 1 (2027); 58 hook_bash shard 2 (2081); 57 tipread shard 1 (2084); 56 gate_dispatch shard 2 (2137); 55
+        # init_migrate shard 1 (2139). One assertion moved: test_init_reviews names shard 2 again (it was shard 1); the other nine keep
+        # their shards (none dropped or loosened).
         self.assertIn("test_init", b)
-        self.assertIn("test_init_reviews", a)
+        self.assertIn("test_init_reviews", b)
         self.assertIn("test_init_migrate", a)
 
 
