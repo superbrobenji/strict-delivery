@@ -1534,3 +1534,468 @@ def _p2c_s1_anchor(kind):
 
 for _kind in gl.P2C_SPELLINGS:
     setattr(P2cAnchorsTest, "test_S1_anchor_%s" % _kind.replace("-", "_"), _p2c_s1_anchor(_kind))
+
+
+# ---- Task 3b.3 part 1c-A (hooks stream controller 18; table revision 2, section 2.2 (R-GH) and 3.5): `gh_refusals` (the
+# whole-class rule, the program word, the `cd` form, the option before the subcommand, split words, the config error,
+# `gh repo sync`, `gh alias`), its wiring in `pre_bash.handle` (WH1-WH9 as far as the gh list), the stated limits for gh, the
+# version rows, and F-20261210-yvhk (the action writes in the bound agent's ref list). Expected lines are written by hand from
+# the rows. `gh pr merge` and `gh api` are STUBS in this part: every form is refused with the planned id (fail closed);
+# Task 3b.3 part 1c-B narrows them to the plan's pass shapes (GM1-GM17, GA1-GA16 and the verdicts of V1a-V1c, V4, HR9). The
+# rows of 1c-B that this part can only pin at the stub (digits, endpoint characters, percent forms) are pinned as "the stub
+# line, no exception, identical on both interpreters" and 1c-B re-points them (the stub constants G_MERGE, G_API).
+SHA40 = "0123456789abcdef0123456789abcdef01234567"
+G_COMPOUND = "FAIL hook.bash.compound: gh runs as its own command (%s); " + WAY
+G_NOT_GH = "FAIL hook.bash.not-gh: the program is not gh; " + WAY
+G_SHELL = G_COMPOUND % "the program is not gh"   # GT2 `sh -c 'gh api x'`: a shell runs the text, so the compound line (controller decision 2)
+G_OPTION = "FAIL hook.bash.not-gh: a gh option before the subcommand is refused; " + WAY
+G_SYNC = "FAIL hook.bash.gh-sync: gh repo sync can update the base branch on the host; " + WAY
+G_ALIAS = "FAIL hook.bash.gh-alias: gh alias set and gh alias import can hide a pull-request merge; " + WAY
+G_MERGE = "FAIL hook.bash.pr-merge: every gh pr merge is refused until Task 3b.3 part 1c-B builds its rules; " + WAY   # the stub
+G_API = "FAIL hook.bash.gh-api: every gh api call is refused until Task 3b.3 part 1c-B builds its rules; " + WAY   # the stub
+G_MERGE_CMD = "gh pr merge 7 --merge --match-head-commit " + SHA40
+G_BYPASS = ("FAIL hook.bash.bypass.no-verify: --no-verify and its abbreviations are refused; "
+            "the human can run the command with the ! prefix")
+
+
+def gh(text, **kw):
+    """``gh_refusals`` for the policy ``kw`` (defaults of ``gl.pol``); a state read or a git call is a failure (the list
+    reads neither, rows WH5 and WH6)."""
+    def boom():
+        raise AssertionError("state read")
+    kw.setdefault("state_access", boom)
+    return gl.bp.gh_refusals(text, gl.pol(**kw))
+
+
+class GhListTest(unittest.TestCase):
+    """The library list (tb rows): ``gl.pol`` policies, no repository; ``gitinfo._run`` fails the test when it is reached."""
+
+    def setUp(self):
+        patcher = mock.patch.object(gitinfo, "_run", side_effect=AssertionError("git read"))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def rows(self, rows, **kw):
+        for text, want in rows:
+            with self.subTest(text=text[:80]):
+                self.assertEqual(gh(text, **kw), want)
+
+    def test_gt1_trigger_forms(self):   # GT1, GM13, GM16, LM2 (the trigger words and what runs the rules)
+        self.rows(((G_MERGE_CMD, [G_MERGE]), ("gh api x", [G_API]), ("gh 'api' x", [G_API]), ("gh repo sync", [G_SYNC]),
+                   ("gh alias set a b", [G_ALIAS]),
+                   ("gh pr  merge 7", [G_MERGE]),   # two spaces: plain, the words are equal (GM13)
+                   ("gh pr view 7", []), ("gh pr comment 7 -b 'see gh api'", []), ("gh pr list --search merge", []),
+                   ("gh repo view", []), ("gh alias list", []), ("gh alias delete a", []), ("gh auth status", []),
+                   ("gh alias", []), ("gh", []), ("gh pr", []),
+                   ("gh pr view 7 --json number,headRefOid,mergeCommit,mergedAt,mergedBy", []), ("gh pr create", []),
+                   ("gh pr checks 7", []), ("gh pr close 7", []), ("gh pr ready 7", []), ("gh pr edit 7 --base main", []),
+                   ("gh pr review --approve", []), ("gh pr merge-x", []), ("gh pr Merge 7", []), ("gh PR merge 7", []),
+                   ("gh API x", []), ("gh Repo sync", []), ("gh ALIAS set a b", []),   # exact case: the words are not the rows' words
+                   ("gh pm 7", []), ("gh extension exec x", []), ("gh myext api", [])))   # LM2 and the extension limit (plan :3792)
+        # each word of a pair is a word of the group or the action only: a text naming the pair elsewhere runs no rule
+        self.rows((("gh pr view 7 merge", []), ("gh repo view sync", []), ("gh repo merge pr", []), ("gh x sync repo", []),
+                   ("gh config set alias x", []), ("gh x import alias", []), ("gh pr view 7 && ls", []), ("gh repo view; ls", [])))
+
+    def test_gt2_not_plain(self):   # GT2, GA5, GA15, GS3: the whole text is one command, else the compound line with the scanner's reason
+        for text, reason in ((G_MERGE_CMD + " && echo ok", "operator &&"), (G_MERGE_CMD + "; ls", "operator ;"),
+                             (G_MERGE_CMD + " | cat", "operator |"), ("gh api repos/o/r | jq .", "operator |"),
+                             ("gh api repos/o/r > f", "redirection"), ("gh api repos/o/r/pulls/1/merge && true", "operator &&"),
+                             ("gh api repos/o/r/pulls/1/merge?x=1", "expansion"), ("gh repo sync && ls", "operator &&"),
+                             ("gh alias set a b; true", "operator ;"), ("gh api x &", "operator &"),
+                             ("command gh api", "reserved word"), ("! gh api x", "reserved word"), ("time gh api x", "reserved word"),
+                             ("GH_TOKEN=x gh api x", "assignment"), ("FOO=1 gh repo sync", "assignment"),
+                             ("gh api $(echo x)", "substitution"), ("(gh api x)", "grouping"), ("\\gh api x", "command word")):
+            with self.subTest(text=text):
+                self.assertEqual(gh(text), [G_COMPOUND % reason])
+
+    def test_gt3_program_word(self):   # GT3: another program is refused (R-GH), `gh` by basename is not; `env` unwrapped as for git
+        self.rows([(text, [G_NOT_GH]) for text in (
+            "echo gh api repos/o/r", "nohup gh api x", "xargs gh pr merge 7", "GH api x", "env GH_TOKEN=x gh api x",
+            "grep 'gh api' notes.md", "git commit -m 'gh api'",
+            "git log --grep='gh alias'", "python3 -c \"import os; os.system('gh api x')\"", "env -S 'gh api x'",
+            "env -i GH_TOKEN=x gh api x", "ghx api x gh", "echo gh pr merge")])
+        self.rows((("sh -c 'gh api x'", [G_SHELL]), ("bash -c 'gh repo sync'", [G_SHELL]), ("env sh -c 'gh api x'", [G_SHELL]),   # GT2 member: a shell
+                   ("/bin/zsh -c 'gh alias set a b'", [G_SHELL])))
+        self.rows((("/usr/local/bin/gh api x", [G_API]), ("./gh repo sync", [G_SYNC]), ("env gh api x", [G_API]),
+                   ("env -i gh api x", [G_API]), ("env -u HOME gh repo sync", [G_SYNC]), ("LANG=C gh alias set a b", [G_ALIAS]),
+                   ("env LANG=C gh repo sync", [G_SYNC])))
+
+    def test_gt4_cd_form(self):   # GT4: `cd <dir> &&` is plain; the rules read the command after it
+        self.rows((("cd /w && " + G_MERGE_CMD, [G_MERGE]), ("cd /w && gh api repos/o/r", [G_API]), ("cd /w && gh repo sync", [G_SYNC]),
+                   ("cd /w && gh alias set a b", [G_ALIAS]), ("cd /w && gh pr view 7", []), ("cd /w && echo gh api x", [G_NOT_GH]),
+                   ("cd /w; gh api x", [G_COMPOUND % "operator ;"])))
+
+    def test_gt5_option_before_the_subcommand(self):   # GT5 (decision Q16 (i) (a)): an option before the checked word hides it from argv[1:3]
+        self.rows((("gh --repo o/r pr merge 7 --merge --match-head-commit " + SHA40, [G_OPTION]), ("gh -R o/r api x", [G_OPTION]),
+                   ("gh --help api", [G_OPTION]), ("gh --version", []), ("gh -R o/r pr view 7", []),
+                   ("gh pr --repo o/r merge 7", [G_OPTION]), ("gh pr -R o/r merge 7", [G_OPTION]),
+                   ("gh repo -R o/r sync", [G_OPTION]), ("gh alias --foo set a b", [G_OPTION]), ("gh pr --help", [])))
+
+    def test_gt6_split_words(self):   # GT6: a quote-split word is read through the quote-removed view and makes the text not plain
+        for text, reason in (('gh pr mer""ge 7', "quoting"), ('gh a""pi x', "quoting"), ('gh re""po sync', "quoting"),
+                             ('gh al""ias set a b', "quoting"), ('gh p""r merge 7', "quoting"), ('g""h api x', "command word")):
+            with self.subTest(text=text):
+                self.assertEqual(gh(text), [G_COMPOUND % reason])
+
+    def test_gt7_config_error_and_no_config(self):   # GT7: only `pr merge` needs the config; the others never read it
+        for kw in (dict(cfg=None, cfg_error="the config does not load"), dict(cfg={"merge": {"mode": "controller"}}),
+                   dict(cfg={"merge": {"mode": "host"}}), dict(cfg={})):
+            with self.subTest(kw=kw):
+                self.rows(((G_MERGE_CMD, [G_MERGE]), ("gh api repos/o/r", [G_API]), ("gh repo sync", [G_SYNC]),
+                           ("gh alias import f", [G_ALIAS]), ("gh pr view 7", [])), **kw)
+
+    def test_gs_repo_sync_and_alias(self):   # GS1, GS2
+        self.rows((("gh repo sync", [G_SYNC]), ("gh repo sync o/r", [G_SYNC]), ("gh repo sync -b main", [G_SYNC]),
+                   ("gh repo sync --force", [G_SYNC]), ("gh  repo  sync", [G_SYNC]), ("gh repo view", []), ("gh repo clone o/r", []),
+                   ("cd /w && gh repo sync", [G_SYNC]),
+                   ("gh alias set pm 'pr merge'", [G_ALIAS]), ("gh alias set -s x '!git push'", [G_ALIAS]),
+                   ("gh alias import f", [G_ALIAS]), ("gh alias import -", [G_ALIAS]), ("gh alias list", []),
+                   ("gh alias delete pm", []), ("gh alias", [])))
+
+    def test_every_actor_gets_the_same_lines(self):   # WH8: no agent condition in the list
+        for key in ("session", "a1", "a2"):
+            for text, want in (("gh repo sync", [G_SYNC]), ("gh alias set a b", [G_ALIAS]), (G_MERGE_CMD, [G_MERGE]),
+                               ("gh api x", [G_API]), ("echo gh api x", [G_NOT_GH]), ("gh pr view 7", [])):
+                with self.subTest(key=key, text=text):
+                    self.assertEqual(gh(text, agent_key=key), want)
+
+    def test_wh2_texts_without_the_words_pass(self):   # WH2, LM1, LM3, LM4: no `gh` token, or none of the checked words
+        self.rows([(text, []) for text in (
+            "ls", "git status", "git log", "gh pr view 7", "gh auth status", "echo api", "grep api notes.md", "make alias",
+            "curl -X PUT -H 'Authorization: token x' https://api.github.com/repos/o/r/pulls/1/merge", "wget https://api.github.com/x",
+            "python3 -c 'import urllib.request'", "sh c.sh", "python3 x.py", "git mypush origin main", "git-push origin main",
+            "echo gh", "gh-api x", "ghx api x", "gh_api x", "echo 'gha pi'", "",
+            "echo gh pr view 7", "echo gh repo view", "echo pr merge", "echo repo sync")])   # a half pair with `gh`, a pair with no `gh`
+
+    def test_wh5_wh6_the_list_reads_nothing(self):   # WH5, WH6: no git call, no state read, no config read (`gh` rows need none in this part)
+        for text in ("gh repo sync", "gh alias set a b", G_MERGE_CMD, "gh api x", "echo gh api x", "gh api x; ls", "gh pr view 7"):
+            with self.subTest(text=text):
+                self.assertIs(type(gh(text, cfg={})), list)
+
+    def test_hr9_endpoint_characters_reach_the_stub_only(self):   # HR9 at the stub: no exception, one line, bounded; 1c-B gives the verdicts
+        for endpoint in ("repos/o/../pulls/1/merge", "repos/o/r/pulls/%2e%2e/merge", "'repos/o/r/pulls/1/merge%00'", "x" * 4096,
+                         "./repos/o/r/pulls/1/merge", "'repos\\o\\r\\pulls\\1\\merge'", "'repos/o/r/pulls/1%2Fmerge'",
+                         "'repos/o/r/pulls/1%252Fmerge'", "'repos/o/r/pulls/1%zz'", "'repos/o/r/pulls/1/merge%'", "'%ff'"):
+            with self.subTest(endpoint=endpoint[:60]):
+                got = gl.bounded(lambda: gh("gh api " + endpoint, cfg={}), seconds=30)
+                self.assertEqual(got, [G_API])
+
+    def test_v1_digits_4300_and_4301(self):   # V1a, V1b, V1c, V1d at the stub and for the other words: a number is text, never converted
+        for count in (4300, 4301):
+            digits = "9" * count
+            for text, want in (("gh pr merge %s --merge --match-head-commit %s" % (digits, SHA40), [G_MERGE]),
+                               ("gh pr merge 7 --merge --match-head-commit " + digits, [G_MERGE]),
+                               ("gh api repos/o/r/pulls/%s/merge" % digits, [G_API]), ("gh api repos/o/r/pulls/" + digits, [G_API]),
+                               ("gh repo sync " + digits, [G_SYNC]), ("gh alias set %s x" % digits, [G_ALIAS]),
+                               ("gh pr view " + digits, []), ("gh pr comment 7 -b " + digits, [])):
+                with self.subTest(count=count, text=text[:40]):
+                    got = gh(text, cfg={})
+                    self.assertEqual(got, want)
+                    self.assertFalse(any(digits[:20] in line for line in got))   # the value is never echoed
+
+    def test_v2_code_points_judged_as_ascii_only(self):   # V2a, V2b: U+A7C0 (case mapping differs 3.9/3.13), U+017F, U+212A, U+FB06
+        self.rows((("gh repo sync 'Ꟁ'", [G_SYNC]), ("gh alias set 'ꟁ' x", [G_ALIAS]), ("gh api 'repos/Ꟁ/r/pulls/1/merge'", [G_API]),
+                   ("gh repo 'ſync'", []), ("gh alias 'ſet' a b", []), ("gh 'ſapi' x", []), ("gh repo 'sync2'", []),
+                   ("gh repo sync 'ﬆ'", [G_SYNC]), ("gh 'ꟀAPI' x", []), ("'ɢH' api x", []), ("gh 'ａpi' x", []),
+                   ("gh pr 'merge' 7", [G_MERGE]), ("gh pr 'Ꟁmerge' 7", [])))
+
+    def test_v3_a_base_exception_is_not_swallowed(self):   # V3: a BaseException stand-in (BaseExceptionGroup on 3.11+) propagates
+        import builtins
+
+        class Stand(BaseException):
+            pass
+        raisers = [Stand("stand-in")]
+        if hasattr(builtins, "BaseExceptionGroup"):
+            raisers.append(builtins.BaseExceptionGroup("g", [KeyboardInterrupt()]))
+        for exc in raisers:
+            with self.subTest(exc=type(exc).__name__):
+                with mock.patch.object(gl.bp.shellscan, "scan", side_effect=exc):
+                    with self.assertRaises(type(exc)):
+                        gh("gh api x")
+
+    def test_v4_percent_forms_same_result(self):   # V4 at the stub: the nine forms of B13 give the same line (no unquote in this part)
+        for tail in ("%2f", "%2F", "%252F", "%zz", "%", "%ff", "%00", "%2e%2e", "%41"):
+            with self.subTest(tail=tail):
+                self.assertEqual(gh("gh api 'repos/o/r/pulls/1%smerge'" % tail, cfg={}), [G_API])
+
+    def test_long_input_is_linear(self):   # C4-1 (stream-common): 10**5 words per path of the list
+        many = " ".join("w" * 3 for _ in range(10 ** 5))
+        for text, want in (("gh pr view 7 " + many, []), ("gh api x " + many, [G_API]), ("gh repo sync " + many, [G_SYNC]),
+                           ("gh alias set a " + many, [G_ALIAS]), ("echo gh api " + many, [G_NOT_GH]),
+                           ("gh api x ; " + many, [G_COMPOUND % "operator ;"]), ("ls " + many, [])):
+            with self.subTest(text=text[:20]):
+                self.assertEqual(gl.bounded(lambda: gh(text), seconds=60), want)
+
+    def test_et1_text_exact_str(self):   # ET1: refused before any scan or git call
+        for bad in (gl._StrSub("gh api x"), b"gh api x", bytearray(b"x"), None, 1, ["gh"], ("gh",)):
+            with self.subTest(text=type(bad).__name__):
+                with mock.patch.object(gl.bp.shellscan, "scan", side_effect=AssertionError("scan")):
+                    with self.assertRaises(TypeError) as cm:
+                        gl.bp.gh_refusals(bad, gl.pol())
+                self.assertIn("text must be str, not %s" % type(bad).__name__, str(cm.exception))
+
+    def test_et2_p_exact_policy(self):   # ET2: a subclass, a dict, None, a namespace with the fields
+        class P2(gl.bp.Policy):
+            pass
+        good = gl.pol()
+        for bad in (None, {}, gl.types_ns(good), object(), P2(**{f.name: getattr(good, f.name) for f in gl.bp.dataclasses.fields(good)})):
+            with self.subTest(p=type(bad).__name__):
+                with self.assertRaises(TypeError) as cm:
+                    gl.bp.gh_refusals("gh api x", bad)
+                self.assertIn("p must be Policy, not %s" % type(bad).__name__, str(cm.exception))
+
+    def test_et5_et6_policy_branch_and_base(self):   # ET5, ET6 (the lists' shared check)
+        with self.assertRaises(TypeError):
+            gl.bp.gh_refusals("gh api x", gl.pol(base=""))
+        with self.assertRaises(TypeError):
+            gl.bp.gh_refusals("gh api x", gl.pol(branch=""))
+        self.assertEqual(gl.bp.gh_refusals("gh repo sync", gl.pol(branch=None)), [G_SYNC])
+
+    def test_et4_result_is_an_exact_list_of_exact_str(self):   # ET4
+        for text in ("gh repo sync", "gh alias set a b", G_MERGE_CMD, "gh api x", "echo gh api x", "gh api x; ls", "gh -R o api x", "ls"):
+            with self.subTest(text=text):
+                got = gh(text)
+                self.assertIs(type(got), list)
+                self.assertTrue(all(type(line) is str for line in got))
+
+
+class GhHookTest(ActorCase):
+    """The gh list through the production hook (th rows): ``python3 -m gates hook PreToolUse``, each member for the three actors
+    where the row says so (WH8), else for the main session at R."""
+
+    def want(self, *lines):
+        return "".join(line + "\n" for line in lines)
+
+    def session(self, command, **kw):
+        return self.B(command, timeout=HOOK_BOUND, **kw)
+
+    def sees(self, command, *lines, **kw):
+        r = self.session(command, **kw)
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", self.want(*lines)), command[:100])
+
+    def test_gt1_wh8_every_actor_gets_the_same_lines(self):   # GT1, WH8 (no agent condition; no target line: a gh command is no git write)
+        for command, lines in ((G_MERGE_CMD, (G_MERGE,)), ("gh api x", (G_API,)), ("gh repo sync", (G_SYNC,)),
+                               ("gh alias set a b", (G_ALIAS,))):
+            self.exact(command, lambda actor, lines=lines: self.want(*lines))
+        for command in ("gh pr view 7", "gh pr comment 7 -b 'see gh api'", "gh pr list --search merge", "gh repo view", "gh alias list",
+                        "gh alias delete a", "gh auth status", "gh pm 7"):
+            for actor in self.actors():
+                with self.subTest(command=command, actor=actor[0]):
+                    self.passes(self.run_actor(command, actor), command)
+
+    def test_gt2_gt3_gt5_gt6_the_refused_shapes(self):   # GT2, GT3, GT5, GT6, GA5, GA15
+        for command, lines in (
+                (G_MERGE_CMD + " && echo ok", (G_COMPOUND % "operator &&",)), ("gh api repos/o/r | jq .", (G_COMPOUND % "operator |",)),
+                ("gh api repos/o/r > f", (G_COMPOUND % "redirection",)), ("gh api repos/o/r/pulls/1/merge?x=1", (G_COMPOUND % "expansion",)),
+                ("echo gh api repos/o/r", (G_NOT_GH,)), ("nohup gh api x", (G_NOT_GH,)), ("xargs gh pr merge 7", (G_NOT_GH,)),
+                ("GH api x", (G_NOT_GH,)), ("env GH_TOKEN=x gh api x", (G_NOT_GH,)), ("sh -c 'gh api x'", (G_SHELL,)), ("bash -c 'gh repo sync'", (G_SHELL,)),
+                ("command gh api", (G_COMPOUND % "reserved word",)),
+                ("/usr/local/bin/gh api x", (G_API,)), ("env gh api x", (G_API,)), ("env -i gh api x", (G_API,)),
+                ("gh --repo o/r pr merge 7 --merge --match-head-commit " + SHA40, (G_OPTION,)), ("gh -R o/r api x", (G_OPTION,)),
+                ("gh --help api", (G_OPTION,)), ('gh pr mer""ge 7', (G_COMPOUND % "quoting",)), ('gh a""pi x', (G_COMPOUND % "quoting",))):
+            with self.subTest(command=command):
+                self.sees(command, *lines)
+        for command in ("gh --version", "gh -R o/r pr view 7"):
+            with self.subTest(command=command):
+                self.passes(self.session(command), command)
+
+    def test_gt4_cd_form(self):   # GT4
+        self.sees("cd %s && gh repo sync" % self.R, G_SYNC)
+        self.sees("cd %s && gh api repos/o/r" % self.R, G_API)
+        self.passes(self.session("cd %s && gh pr view 7" % self.R))
+
+    def test_gt7_config_error(self):   # GT7: a config that does not load; the gh list reads no config in this part
+        write(os.path.join(self.R, ".strict-delivery", "config.yml"), "schema: [\n")
+        for command, lines in (("gh repo sync", (G_SYNC,)), ("gh alias set a b", (G_ALIAS,)), ("gh api repos/o/r", (G_API,)),
+                               (G_MERGE_CMD, (G_MERGE,)), ("echo gh api x", (G_NOT_GH,))):
+            with self.subTest(command=command):
+                self.sees(command, *lines)
+        self.passes(self.session("gh pr view 7"))
+
+    def test_gs3_sync_and_alias_not_plain(self):   # GS3
+        self.sees("gh repo sync && ls", G_COMPOUND % "operator &&")
+        self.sees("gh alias set a b; true", G_COMPOUND % "operator ;")
+
+    def test_d6_np1_texts_naming_both_kinds_of_word(self):   # D6, WH1, WH3, GS2: the git rule and the gh rule are independent; each line once
+        self.sees("git push origin main; gh api x", WLINE.rstrip("\n") % "operator ;", G_COMPOUND % "operator ;")
+        self.sees("bash -c 'git push origin x; gh api y'", WLINE.rstrip("\n") % NOT_GIT, G_SHELL)
+        self.sees("gh alias set -s x '!git push'", WLINE.rstrip("\n") % NOT_GIT, G_ALIAS)
+        self.sees("echo gh api x; echo gh api y", G_COMPOUND % "operator ;")
+        self.sees("git commit -m m && gh api x",
+                  "FAIL hook.bash.compound: git commit runs as its own command (operator &&); " + WAY, G_COMPOUND % "operator &&")
+
+    def test_wh1_wh4_text_refusals_come_first_without_a_config(self):   # WH1, WH4
+        self.sees("gh repo sync --no-verify", G_BYPASS, G_SYNC)
+        write(os.path.join(self.R, ".strict-delivery", "config.yml"), "schema: [\n")
+        self.sees("gh alias set a b --no-verify", G_BYPASS, G_ALIAS)
+
+    def test_wh2_wh6_a_failing_git_does_not_touch_a_gh_text(self):   # WH2, WH6: no git call can fail a gh command; a git error never hides a gh line
+        env = self.failing_git_env('*"--get-regexp"*) echo "fatal: injected" >&2; exit 128 ;;')
+        self.passes(self.session("gh pr view 7", env=env))
+        self.passes(self.session("gh auth status", env=env))
+        r = self.session("gh repo sync", env=env)
+        self.assertEqual((r.returncode, r.stderr), (2, self.want(G_SYNC)))
+        r = self.session("gh alias set a b", env=env)
+        self.assertEqual((r.returncode, r.stderr), (2, self.want(G_ALIAS)))
+
+    def test_lm_stated_limits_pass(self):   # LM1, LM2, LM4 (plan :3792): what names none of the words is not recognised
+        for command in ("curl -X PUT -H 'Authorization: token x' https://api.github.com/repos/o/r/pulls/1/merge", "gh pm 7",
+                        "gh extension exec x", "sh c.sh", "python3 x.py", "make alias"):
+            for actor in self.actors():
+                with self.subTest(command=command, actor=actor[0]):
+                    self.passes(self.run_actor(command, actor), command)
+
+    def test_wh9_leaves_the_repository_as_it_was(self):   # WH9
+        before = git(self.R, "status", "--porcelain", "--untracked-files=all")
+        refs = git(self.R, "for-each-ref")
+        for command in ("gh repo sync", "gh alias set a b", G_MERGE_CMD, "gh api x", "echo gh api x", "gh pr view 7"):
+            self.session(command)
+        self.assertEqual(git(self.R, "status", "--porcelain", "--untracked-files=all"), before)
+        self.assertEqual(git(self.R, "for-each-ref"), refs)
+
+    def test_wh7_the_handler_calls_the_list(self):   # WH7: one module, the library function is the one the hook calls
+        self.assertIs(_p2a_pre_bash.gh_refusals, gl.bp.gh_refusals)
+
+    def test_v3_a_base_exception_in_the_list_is_the_fail_closed_line(self):   # V3, WH6: BaseException and BaseExceptionGroup stand-ins
+        import builtins
+        import io
+        from gates import hook
+
+        class Stand(BaseException):
+            pass
+        raisers = [Stand("stand-in")]
+        group = getattr(builtins, "BaseExceptionGroup", None)
+        if group is not None:
+            raisers.append(group("g", [KeyboardInterrupt()]))
+        data = json.dumps(hookrun.payload("PreToolUse", self.R, tool_input={"command": "gh repo sync", "description": "d"}))
+        for exc in raisers:
+            with self.subTest(exc=type(exc).__name__):
+                out, err = io.StringIO(), io.StringIO()
+                stdin = mock.Mock()
+                stdin.buffer = io.BytesIO(data.encode("utf-8"))
+                with mock.patch.object(_p2a_pre_bash, "gh_refusals", side_effect=exc), \
+                        mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_DATA": self.plugin}), \
+                        mock.patch("sys.stdin", stdin), mock.patch("sys.stdout", out), mock.patch("sys.stderr", err):
+                    code = hook.main(["PreToolUse"])
+                self.assertEqual((code, out.getvalue()), (2, ""))
+                self.assertRegex(err.getvalue(), r"^FAIL hook\.PreToolUse: ")
+
+    def test_v1_digits_4300_and_4301_through_the_hook(self):   # V1a-V1d at the stub, V4: the same verdict on both interpreters
+        for count in (4300, 4301):
+            digits = "9" * count
+            self.sees("gh pr merge %s --merge --match-head-commit %s" % (digits, SHA40), G_MERGE)
+            self.sees("gh api repos/o/r/pulls/%s/merge" % digits, G_API)
+            self.sees("gh repo sync " + digits, G_SYNC)
+            self.passes(self.session("gh pr view " + digits))
+        self.sees("gh api 'repos/o/r/pulls/1%2Fmerge'", G_API)
+
+
+# ---- F-20261210-yvhk: the bound agent's ref list reaches the action writes of WRITE_ACTIONS (and the two read-unless
+# subcommands that are no action write) on a worktree switched away from the recorded branch.
+YV_FORMS = tuple((sub, action) for sub, actions in sorted(gl.bp.WRITE_ACTIONS.items()) for action in actions)
+YV_COUNT = 34   # by hand from the literal: notes 7, reflog 3, remote 7, bisect 9, maintenance 1, submodule 5, scalar 1, hook 1
+YV_UNLESS = (("refs", "migrate"), ("svn", "dcommit"), ("bisect", "slow HEAD"))   # `WRITE_UNLESS` forms: any word that is no read-only one
+YV_READS = ("notes list", "reflog show", "remote -v", "bisect log", "submodule status", "refs verify", "svn info", "maintenance",
+            "hook", "scalar", "status")
+
+
+class YvhkHookTest(HookCase):
+    """``W`` is a worktree on ``p/s/g``; the agent ``a1`` is bound to it with the record ``p/s/g``; the form is run after the
+    worktree was switched to ``other`` (a switch outside the hook)."""
+
+    def setUp(self):
+        super().setUp()
+        self.W = self.worktree("W", "-b", "p/s/g")
+        git(self.R, "branch", "other")
+
+    def ragent(self, worktree, rec):
+        fields = self.agent(worktree, record=False)
+        with session.locked(self.env, "sess-1") as st:
+            session.add_dispatch(st, session.prompt_sha("brief %d" % self.nproj), "implementer", 1, "session", worktree, rec)
+        fields["agent_type"] = "implementer"
+        return fields
+
+    def away(self, command):
+        git(self.W, "switch", "-q", "other")
+        return self.B(command, cwd=self.W, agent=self.ragent(self.W, "p/s/g"), timeout=HOOK_BOUND)
+
+    def assert_ref_refused(self, command):
+        r = self.away(command)
+        self.assertEqual(r.returncode, 2, (command, r.stderr))
+        self.assertIn(ref_line("p/s/g"), r.stderr, command)
+        self.assertEqual(r.stdout, "")
+
+    def test_yv_the_literal_has_the_counted_forms(self):   # the generator reads WRITE_ACTIONS; the count and the subcommands are pinned by hand
+        self.assertEqual(len(YV_FORMS), YV_COUNT)
+        self.assertEqual(sorted({sub for sub, _action in YV_FORMS}),
+                         ["bisect", "hook", "maintenance", "notes", "reflog", "remote", "scalar", "submodule"])
+        self.assertEqual(len(set(YV_FORMS)), YV_COUNT)
+
+    def test_yv_on_the_recorded_branch_no_form_is_refused_by_the_list(self):   # contradiction: only the switch makes the list refuse
+        agent = self.ragent(self.W, "p/s/g")
+        for sub, action in YV_FORMS + YV_UNLESS:
+            with self.subTest(sub=sub, action=action):
+                r = self.B("git %s %s" % (sub, action), cwd=self.W, agent=agent, timeout=HOOK_BOUND)
+                self.assertNotIn("hook.bash.ref", r.stderr)
+
+    def test_yv_the_session_is_not_limited(self):   # RF1: the main session is not limited by the ref list
+        git(self.W, "switch", "-q", "other")
+        for sub, action in YV_FORMS[:8] + YV_UNLESS:
+            with self.subTest(sub=sub, action=action):
+                r = self.B("git %s %s" % (sub, action), cwd=self.W, timeout=HOOK_BOUND)
+                self.assertNotIn("hook.bash.ref", r.stderr)
+
+    def test_yv_unless_forms_refused_when_switched_away(self):   # the WRITE_UNLESS subcommands: the same class (a write by `is_git_write`)
+        for sub, action in YV_UNLESS:
+            with self.subTest(sub=sub, action=action):
+                self.assert_ref_refused("git %s %s" % (sub, action))
+                git(self.W, "switch", "-q", "p/s/g")   # back for the next member
+
+    def test_yv_reads_pass_the_list_when_switched_away(self):   # a read form of the same subcommands is no write
+        git(self.W, "switch", "-q", "other")
+        agent = self.ragent(self.W, "p/s/g")
+        for command in YV_READS:
+            with self.subTest(command=command):
+                r = self.B("git " + command, cwd=self.W, agent=agent, timeout=HOOK_BOUND)
+                self.assertNotIn("hook.bash.ref", r.stderr)
+
+    def test_yv_recorded_empty_refuses_every_form(self):   # RF4 for an action write: a recorded "" is never the checked-out branch
+        agent = self.ragent(self.W, "")
+        for sub, action in YV_FORMS[:6]:
+            with self.subTest(sub=sub, action=action):
+                r = self.B("git %s %s" % (sub, action), cwd=self.W, agent=agent, timeout=HOOK_BOUND)
+                self.assertEqual(r.returncode, 2)
+                self.assertIn(REF_NONE, r.stderr)
+
+
+def _yv_test(sub, action):
+    def test(self):
+        self.assert_ref_refused("git %s %s" % (sub, action))
+    test.__doc__ = "F-20261210-yvhk: `git %s %s` by the bound agent on a switched-away worktree" % (sub, action)
+    return test
+
+
+for _sub, _action in YV_FORMS:
+    setattr(YvhkHookTest, "test_yv_form_%s_%s" % (_sub, _action.replace("-", "_")), _yv_test(_sub, _action))
+
+
+class YvhkLibraryTest(gl.RefListCase):
+    """The library side of yvhk: ``ref_refusals`` on a policy whose worktree is switched away."""
+
+    def test_forms_refused_when_switched_away_and_passing_when_not(self):
+        for sub, action in YV_FORMS + YV_UNLESS:
+            text = "git %s %s" % (sub, action)
+            with self.subTest(text=text):
+                self.on("p/s/g")
+                self.assertEqual(self.ref(text, rec="p/s/g"), [])
+                self.on("other")
+                self.assertEqual(self.ref(text, rec="p/s/g"), [gl.L_REF % "p/s/g"])
+                self.assertEqual(self.ref(text, rec=""), [gl.L_REF_NONE])
+                self.assertEqual(self.ref(text, agent="session", rec="p/s/g"), [])
+
+    def test_ref_words_hold_every_action_subcommand(self):
+        for sub in gl.bp.WRITE_ACTIONS:
+            self.assertIn(sub, gl.bp.REF_WORDS)
+        for sub in gl.bp.WRITE_UNLESS:
+            self.assertIn(sub, gl.bp.REF_WORDS)
+        self.assertEqual(len(set(gl.bp.REF_WORDS)), len(gl.bp.REF_WORDS))

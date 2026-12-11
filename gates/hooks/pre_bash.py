@@ -1,4 +1,7 @@
-"""PreToolUse Bash handler (Task 3b.2): the text refusals, the git-write target check and the refusals of a git commit.
+"""PreToolUse Bash handler (Task 3b.2): the text refusals, the git-write target check and the refusals of a git commit; (Task 3b.3)
+the push, base and ref lists for a plain git command, and the ``gh`` list (``gh_refusals``: a text that names ``gh`` with ``api``,
+``alias``, ``pr merge`` or ``repo sync``; no git, config or state read, so a failing git never hides a gh line; its ``gh pr merge``
+and ``gh api`` rules are fail-closed stubs until part 1c-B).
 
 It reads only ``tool_input["command"]``, prints nothing, writes nothing in the repository (the session store is the only
 write, entered once for a subagent), and builds a ``bashpolicy.Policy`` first for the hook's own root, then for the target
@@ -11,7 +14,7 @@ from typing import Optional
 
 from gates.lib import config, gitinfo, session, shellscan, transcript, worktrees
 from gates.lib.bashpolicy import (INHERITED_GIT_ENV, LIST_SUBS, Policy, base_refusals, base_update_refusals, c_option_in_text,
-                                  commit_refusals, effective_words, expansion_c_option, git_call, is_git_write,
+                                  commit_refusals, effective_words, expansion_c_option, gh_refusals, git_call, is_git_write,
                                   push_refusals, ref_refusals, shell_alias_texts, target_root, text_refusals,
                                   write_text_refusals)
 from gates.lib.hookio import HookContext, Outcome
@@ -54,6 +57,16 @@ def _policy(ctx: HookContext, root: str, aliases: dict) -> Policy:
     return Policy(root=root, cfg=cfg, cfg_error=err, env=ctx.env, aliases=aliases, branch=gitinfo.current_branch(root),
                   base=base, agent_key=ctx.agent_id if ctx.agent_id is not None else "session", cwd=ctx.cwd,
                   state_access=_state_access(ctx))
+
+
+def _gh_lines(ctx: HookContext, command: str) -> list:
+    """The lines of the ``gh`` list (Task 3b.3 part 1c-A): the same for every actor. The policy holds no aliases and no branch
+    (``gh_refusals`` reads no git, config or state), so no git error can hide a gh line (WH6)."""
+    cfg = ctx.cfg
+    base = config.DEFAULTS["base_branch"] if cfg is None else cfg["base_branch"]   # `gh_refusals` reads no base: a non-empty name
+    p = Policy(root=ctx.root, cfg=cfg, cfg_error=ctx.cfg_error, env=ctx.env, aliases={}, branch=None, base=base,
+               agent_key=ctx.agent_id if ctx.agent_id is not None else "session", cwd=ctx.cwd, state_access=_state_access(ctx))
+    return gh_refusals(command, p)
 
 
 def _run_gates(ctx: HookContext):
@@ -221,4 +234,5 @@ def handle(ctx: HookContext) -> Outcome:
         # token (raw or quote-removed) is refused; a command with no `git` token passes (spec §4 "fail closed")
         if _has(_views(command), "git", True):
             deny.append("FAIL hook.bash.git: %s; %s" % (safe_text(e), _WAY))
+    deny += _gh_lines(ctx, command)   # CD9: after the git lines; no git read, so it runs whatever the git lines did
     return Outcome(deny=list(dict.fromkeys(deny)))   # decision Q5 (a): identical lines are printed once

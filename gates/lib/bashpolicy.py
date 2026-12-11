@@ -1026,7 +1026,9 @@ def commit_refusals(text: str, p: Policy, run_gates: Callable, stop: bool = Fals
 BASE_WORDS = ("commit", "merge", "pull", "rebase", "cherry-pick", "revert", "am", "reset")
 UPDATE_WORDS = ("branch", "checkout", "switch", "update-ref", "fetch", "pull", "worktree", "rebase", "symbolic-ref",
                 "filter-branch", "fast-import")
-REF_WORDS = GIT_WRITES + ("branch", "checkout", "switch", "fetch")   # the words of the bound agent's ref list
+# F-20261210-yvhk: the words of the bound agent's ref list: the writes, the ref-moving words, and every subcommand that writes by an
+# action word (WRITE_ACTIONS) or by any first word that is no read-only one (WRITE_UNLESS, so `refs` and `svn` too; fail closed)
+REF_WORDS = GIT_WRITES + ("branch", "checkout", "switch", "fetch") + tuple(dict.fromkeys(tuple(WRITE_ACTIONS) + tuple(WRITE_UNLESS)))
 # F-20261210-c9e9: `git remote update` fetches, so `remote` is a list word when the text also names `update` (``_update_words``)
 LIST_SUBS = frozenset(PUSH_WORDS + BASE_WORDS + UPDATE_WORDS + REF_WORDS + ("remote",))
 _COMPOUND_WRITE = "FAIL hook.bash.compound: a git write runs as its own command (%s); " + _WAY   # the one shared line
@@ -1738,7 +1740,9 @@ def _group_branch_ok(role: str, r: str, args: list) -> bool:
 
 def ref_refusals(text: str, p: Policy) -> list:
     """The ``FAIL hook.bash.ref`` line of a subagent's git command that moves a ref other than its recorded branch (plan
-    :3778-3785): any git write while the worktree is not on the recorded branch or when none is recorded; ``git switch`` /
+    :3778-3785): any git write while the worktree is not on the recorded branch or when none is recorded (the action writes of
+    ``WRITE_ACTIONS`` and ``WRITE_UNLESS`` too, ``git notes add``, ``git remote add``, ``git refs migrate``: F-20261210-yvhk);
+    ``git switch`` /
     ``git checkout`` of anything else, creations, ``git branch`` of another name, a push whose destination is not the recorded
     branch, ``update-ref`` and ``tag``, a fetch with a local destination, ``worktree add`` (except the group branch), a rebase
     with two words, ``stash branch``, ``symbolic-ref`` of two words. The main session is not limited by it. A text that is not
@@ -1781,3 +1785,66 @@ def ref_refusals(text: str, p: Policy) -> list:
     else:
         refused = False
     return [line] if refused else []
+
+
+# ---- Task 3b.3 part 1c-A: the gh list (table revision 2, R-GH, sections 2.2 and 3.5). `gh pr merge` and `gh api` are fail-closed
+# stubs in this part: every form is refused with its planned id until Task 3b.3 part 1c-B narrows them to the plan's pass shapes
+# (plan :3789-3790).
+_NOT_GH = "the program is not gh"
+GH_COMPOUND = "FAIL hook.bash.compound: gh runs as its own command (%s); " + _WAY   # plan :3788, R-GH
+GH_NOT_GH = "FAIL hook.bash.not-gh: the program is not gh; " + _WAY   # CD7: a program word that is not gh
+GH_OPTION = "FAIL hook.bash.not-gh: a gh option before the subcommand is refused; " + _WAY   # decision Q16 (i) (a)
+GH_SYNC = "FAIL hook.bash.gh-sync: gh repo sync can update the base branch on the host; " + _WAY   # plan :3791
+GH_ALIAS = "FAIL hook.bash.gh-alias: gh alias set and gh alias import can hide a pull-request merge; " + _WAY   # plan :3791
+GH_MERGE_STUB = "FAIL hook.bash.pr-merge: every gh pr merge is refused until Task 3b.3 part 1c-B builds its rules; " + _WAY
+GH_API_STUB = "FAIL hook.bash.gh-api: every gh api call is refused until Task 3b.3 part 1c-B builds its rules; " + _WAY
+
+
+def _gh_named(text: str) -> bool:
+    """R-GH trigger: a view of ``text`` (ruling R1, ASCII-folded) holds the whole token ``gh`` and the token ``api`` or ``alias``,
+    or both ``pr`` and ``merge``, or both ``repo`` and ``sync``."""
+    for view in _views(text):
+        toks = set(_runs(view))
+        if "gh" in toks and ("api" in toks or "alias" in toks or {"pr", "merge"} <= toks or {"repo", "sync"} <= toks):
+            return True
+    return False
+
+
+def gh_refusals(text: str, p: Policy) -> list:
+    """The lines of the ``gh`` list (plan :3787-3791, R-GH): a text that names ``gh`` with ``api``, ``alias``, ``pr merge`` or
+    ``repo sync`` is refused unless it is exactly one plain command whose program (after the ``env`` unwrapping of ``git_call``,
+    or the ``cd <dir> &&`` form) is ``gh`` by basename. Not plain, or the program is a shell (T3 row GT2, ``sh -c 'gh api x'``):
+    ``FAIL hook.bash.compound`` with the scanner's reason (``the program is not gh`` for a shell); another program, or a refused
+    ``env`` wrapper: ``FAIL hook.bash.not-gh`` (CD7); an option before the subcommand (decision Q16 (i) (a)): the same id. The
+    rules then read the words of the command: ``gh repo sync`` is ``hook.bash.gh-sync``; ``gh alias set`` and ``gh alias import``
+    are ``hook.bash.gh-alias``. Every form of ``gh pr merge`` and ``gh api`` is refused for now (a stub: part 1c-B gives them the
+    plan's pass shapes). Every actor gets the same lines; no config, state or git read."""
+    _check_list_args(text, p)
+    if not _gh_named(text):
+        return []
+    scan = shellscan.scan(text)
+    if not scan.plain:
+        return [GH_COMPOUND % safe_text(scan.reason)]
+    argv, refused = scan.argv, False
+    if argv and _basename(argv[0]) == "env":
+        argv, _operands, refused = _env_unwrap(argv, [])
+    if refused or not argv:
+        return [GH_NOT_GH]
+    if _basename(argv[0]) in _SHELLS:
+        return [GH_COMPOUND % _NOT_GH]
+    if _basename(argv[0]) != "gh":
+        return [GH_NOT_GH]
+    words = argv[1:]
+    group = words[0] if words else ""
+    action = words[1] if len(words) > 1 else ""
+    if group[:1] == "-" or (group in ("pr", "repo", "alias") and action[:1] == "-"):
+        return [GH_OPTION]
+    if group == "api":
+        return [GH_API_STUB]
+    if group == "pr" and action == "merge":
+        return [GH_MERGE_STUB]
+    if group == "repo" and action == "sync":
+        return [GH_SYNC]
+    if group == "alias" and action in ("set", "import"):
+        return [GH_ALIAS]
+    return []

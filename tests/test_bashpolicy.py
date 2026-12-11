@@ -7825,7 +7825,10 @@ class NarrowBGuardsTest(FetchConfigCase):
                     self.assertFalse(any(ln.startswith("FAIL hook.bash.base.push") for ln in self.push("git push", branch=cur)))
 
     def test_rw_ref_words_membership(self):   # F-20261210-zfmb: dropping the repeated "symbolic-ref" literal leaves the set as it was
-        self.assertEqual(frozenset(bp.REF_WORDS), frozenset(bp.GIT_WRITES) | {"branch", "checkout", "switch", "fetch", "symbolic-ref"})
+        # F-20261210-yvhk: the subcommands that write by an action word (WRITE_ACTIONS) or by the first word that is no read-only
+        # one (WRITE_UNLESS) are ref words too: a bound agent on a switched-away worktree runs none of their writes
+        self.assertEqual(frozenset(bp.REF_WORDS), frozenset(bp.GIT_WRITES) | {"branch", "checkout", "switch", "fetch", "symbolic-ref"}
+                         | frozenset(bp.WRITE_ACTIONS) | frozenset(bp.WRITE_UNLESS))
         self.assertIn("symbolic-ref", bp.GIT_WRITES)
         self.assertEqual(len(set(bp.REF_WORDS)), len(bp.REF_WORDS))   # no word twice
 
