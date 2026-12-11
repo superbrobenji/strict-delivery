@@ -1,0 +1,1142 @@
+"""Tests of ``gate_context`` in the PreToolUse Agent hook and in the gated commit of the Bash hook (Task R3.2; owner answer
+Q-RS18-1 (A); decisions D-R32-W, D-R32-R, D-R32-T, D-R32-K; the input-domain table of the brief with its generated groups
+G1-G5).
+
+Production path: ``python3 -m gates hook PreToolUse`` through ``tests.hookrun.run_hook`` on a temporary repository with the
+real gate and the real receipts; the cases that make the gate raise, give the hook a broken config or ask which arguments
+the gate got call ``handle`` in process with ``gates.gate_context.check`` patched (the gate is a function the hook calls,
+its raising is not reachable by any input). Every repository, root and path lies in the test's own sandbox. Expected lines
+are typed by hand from the plan (R3.2, Step 1), spec section 9 and the decisions above, never read back from the code.
+
+Generated groups (stream-common :79): each group is the product of its dimensions with its filter written next to it; the
+kept count is asserted by hand-typed arithmetic and every kept cell is one subTest."""
+import builtins
+import hashlib
+import itertools
+import json
+import os
+import random
+import unittest
+from unittest import mock
+
+from gates.hooks import pre_agent, pre_bash
+from gates.lib import config, dispatch, receipts, session, shellscan
+from gates.lib.bashpolicy import git_call
+from gates.lib.hookio import HookContext
+from gates.lib.result import Result
+from gates.tools import githooks
+from tests.helpers import GitIsolatedTestCase, commit_all, git, make_repo, minimal_config, write_record
+from tests.hookrun import FW, payload, run_hook
+
+PROMPTS = os.path.join(FW, "skills", "strict-delivery", "prompts")
+WAY = "; the human can disable the plugin with /plugin until a fix merges, and !-prefixed commands still run"
+BWAY = "run it with the ! prefix if you must, or ask the owner"
+WARN = "warning: "
+AGENT_CTX = ("FAIL hook.agent.context: the session's required reads are missing, stale or could not be checked; "
+             "read the files named above and dispatch again" + WAY)
+BASH_CTX = ("FAIL hook.bash.context: the session's required reads are missing, stale or could not be checked; "
+            "read the files named above and commit again; " + BWAY)
+N_FLAG = "FAIL hook.bash.bypass.n-flag: git commit -n skips the hooks; the human can run the command with the ! prefix"
+PROFILE_TEXT = "cfg: profile must be one of light, standard, strict"
+SESSION_TEXT = "session: must be 1 to 128 characters, A-Z a-z 0-9 _ -, starting with a letter or a digit"
+BRANCHES = ("agent", "bash-commit")
+PROFILES = ("light", "standard", "strict")
+HAS_GROUP = hasattr(builtins, "BaseExceptionGroup")
+A, B = b"a\n", b"b\n"
+
+
+def SHA(data):
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
+def E(path):
+    return {"path": path, "why": "w " + path}
+
+
+def real_prompt(role, model="sonnet", brief="b", task="t"):
+    with open(os.path.join(PROMPTS, role + ".md"), "rb") as fh:
+        block = fh.read().decode("utf-8")
+    return ("## Role\n%s\n\n## Brief\n%s\n\n## Findings\n\n## Claims\n\n## Budget: tokens=1000 minutes=10\n\n"
+            "## Model\n%s\n\n## Report\nr\n\n## Strict block\n\n%s\n## Task\n%s\n" % (role, brief, model, block, task))
+
+
+def tin(prompt, **extra):
+    d = {"prompt": prompt, "subagent_type": "general-purpose", "model": "sonnet", "description": "d"}
+    d.update(extra)
+    return d
+
+
+def user_line(text):
+    return json.dumps({"type": "user", "message": {"role": "user", "content": text}})
+
+
+def write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(text)
+
+
+def oracle(profile, fails, other, way):
+    """The verdict the plan and spec section 9 state, as ``(kind, lines)``: ``deny`` lines go to stderr (exit 2), ``allow``
+    lines are the additionalContext (exit 0). Spec 9: the hooks refuse on a gate FAIL under ``strict`` and print it as a
+    warning under ``light`` and ``standard``; D-R32-W: the warnings print whatever else the hook decides (after the other
+    reasons); a strict refusal lists the gate lines verbatim and one way-out line, after the other reasons."""
+    if not fails:
+        return ("deny", list(other)) if other else ("allow", [])
+    if profile == "strict":
+        return "deny", list(other) + list(fails) + [way]
+    warns = [WARN + ln for ln in fails]
+    return ("deny", list(other) + warns) if other else ("allow", warns)
+
+
+def seen_view(p):
+    """``(kind, lines)`` of a finished hook process, after checking its stdout and stderr shape."""
+    if p.returncode == 2:
+        assert p.stdout == "", p.stdout
+        assert p.stderr.endswith("\n"), p.stderr
+        return "deny", p.stderr.split("\n")[:-1]
+    assert p.returncode == 0, (p.returncode, p.stderr)
+    assert p.stderr == "", p.stderr
+    if p.stdout == "":
+        return "allow", []
+    body = json.loads(p.stdout)
+    assert list(body) == ["hookSpecificOutput"] and list(body["hookSpecificOutput"]) == ["hookEventName", "additionalContext"]
+    assert body["hookSpecificOutput"]["hookEventName"] == "PreToolUse"
+    assert p.stdout == json.dumps(body) + "\n"
+    return "allow", body["hookSpecificOutput"]["additionalContext"].split("\n")
+
+
+def out_view(out):
+    if out.deny:
+        assert out.context == [], out.context
+        return "deny", list(out.deny)
+    return "allow", list(out.context)
+
+
+class Env(GitIsolatedTestCase):
+    def setUp(self):
+        super().setUp()
+        self.pd = os.path.join(self.tmp, "pd")
+        os.makedirs(self.pd)
+        self.env = {"PATH": os.environ["PATH"], "HOME": os.environ["HOME"], "GIT_CONFIG_NOSYSTEM": "1",
+                    "GIT_CONFIG_GLOBAL": "/dev/null", "LC_ALL": "C", "CLAUDE_PLUGIN_DATA": self.pd}
+        self.repos = {}
+        self.n = 0
+
+    # ------------------------------------------------------------------------------------------ fixtures
+    def uid(self, prefix):
+        self.n += 1
+        return "%s-%d" % (prefix, self.n)
+
+    def new_repo(self, name, profile="strict", ctx=None, cfg_extra=None):
+        """A repository on branch ``feat`` with the config and the context list committed, the git hooks healthy (a commit
+        runs no gates) and the two required files ``docs/a.md`` and ``docs/b.md`` present and untracked."""
+        root = os.path.join(self.work, name)
+        os.mkdir(root)
+        make_repo(root, dict(minimal_config(), profile=profile, **(cfg_extra or {})))
+        root = os.path.realpath(root)
+        git(root, "checkout", "-q", "-b", "feat")
+        write_record(root, ".strict-delivery/context.yml",
+                     ctx or {"schema": "context/1", "every": [E("docs/a.md"), E("docs/b.md")]})
+        commit_all(root, "context")
+        self.assertEqual(githooks.install(root, FW), [])
+        self.put(root, "docs/a.md", A)
+        self.put(root, "docs/b.md", B)
+        return root
+
+    def repo(self, profile="strict"):
+        if profile not in self.repos:
+            self.repos[profile] = self.new_repo("r-" + profile, profile)
+        return self.repos[profile]
+
+    def put(self, root, rel, data):
+        path = os.path.join(root, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as fh:
+            fh.write(data)
+        return path
+
+    def read(self, root, sid, *rels):
+        cfg = config.load(root)
+        for rel in rels:
+            receipts.record(root, cfg, sid, os.path.join(root, rel))
+
+    def fail_read(self, root, rel, why="not read in this session"):
+        return "FAIL context.read.%s/%s: %s" % (root, rel, why)
+
+    def receipts_state(self, root, sid, state):
+        """The receipts of session ``sid`` for each state of the G1 dimension and the gate FAIL lines it must give."""
+        if state == "complete":
+            self.read(root, sid, "docs/a.md", "docs/b.md")
+            return []
+        if state == "missing one read":
+            self.read(root, sid, "docs/a.md")
+            return [self.fail_read(root, "docs/b.md")]
+        if state == "stale (read at older content)":
+            self.read(root, sid, "docs/a.md", "docs/b.md")
+            self.put(root, "docs/b.md", b"b2\n")
+            return [self.fail_read(root, "docs/b.md", "read at %s, now %s: read it again" % (SHA(B), SHA(b"b2\n")))]
+        if state == "no receipt file":
+            return [self.fail_read(root, "docs/a.md"), self.fail_read(root, "docs/b.md")]
+        raise AssertionError(state)
+
+    def subagent(self, root, sid, role, name=None):
+        """The payload fields of subagent ``a1`` whose dispatch record (role ``role``, bound to ``root``) is in the store."""
+        n = name or self.uid("p")
+        prompt = "brief %s" % n
+        main_t = os.path.join(self.tmp, "main-%s.jsonl" % n)
+        write(main_t, user_line("MAIN") + "\n")
+        write(os.path.join(self.tmp, sid, "subagents", "agent-a1.jsonl"), user_line(prompt) + "\n")
+        if role is not None:
+            with session.locked(self.env, sid) as st:
+                session.add_dispatch(st, session.prompt_sha(prompt), role, 1, "session", root, "feat")
+        return {"agent_id": "a1", "agent_type": role or "general-purpose", "transcript_path": main_t}
+
+    # ------------------------------------------------------------------------------------------ runs
+    def agent_hook(self, root, sid, prompt=None, fields=None, env=None):
+        f = dict(tool_name="Agent", tool_input=tin(prompt or real_prompt("implementer")), session_id=sid)
+        f.update(fields or {})
+        return run_hook("PreToolUse", payload("PreToolUse", root, **f), env or self.env, FW)
+
+    def bash_hook(self, root, sid, command, fields=None, cwd=None, env=None):
+        f = dict(tool_name="Bash", tool_input={"command": command, "description": "d"}, session_id=sid)
+        f.update(fields or {})
+        return run_hook("PreToolUse", payload("PreToolUse", cwd or root, **f), env or self.env, FW)
+
+    def hook(self, branch, root, sid, other=False, fields=None):
+        """The production run of one branch; ``other`` makes the call refused for a reason of its own."""
+        if branch == "agent":
+            task = "worktree: /nonexistent-r32" if other else "t"
+            return self.agent_hook(root, sid, real_prompt("implementer", task=task), fields)
+        return self.bash_hook(root, sid, "git commit -n -m m" if other else "git commit -m m", fields)
+
+    def other_lines(self, branch, other):
+        if not other:
+            return []
+        if branch == "agent":
+            return ["FAIL hook.agent.worktree: /nonexistent-r32 is not the top level of a worktree of this repository" + WAY]
+        return [N_FLAG]
+
+    def way(self, branch):
+        return AGENT_CTX if branch == "agent" else BASH_CTX
+
+    def ctx_of(self, branch, root, sid="s1", agent_id=None, cfg=None, command="git commit -m m", cwd=None, transcript=None):
+        return HookContext(
+            event="PreToolUse", tool_name="Agent" if branch == "agent" else "Bash",
+            tool_input=tin(real_prompt("implementer")) if branch == "agent" else {"command": command, "description": "d"},
+            session_id=sid, agent_id=agent_id, transcript_path=transcript or os.path.join(self.tmp, "main.jsonl"),
+            cwd=cwd or root, root=root, cfg=cfg if cfg is not None else config.load(root), cfg_error=None, framework_dir=FW,
+            env=dict(self.env), raw={})
+
+    @staticmethod
+    def dispatch_pass(args):
+        r = Result("dispatch")
+        r.passed("dispatch.input")
+        return r
+
+    @staticmethod
+    def context_pass(args):
+        r = Result("context")
+        r.passed("context.reads")
+        return r
+
+    def handle(self, branch, ctx):
+        with mock.patch("gates.hooks.pre_agent.gate_dispatch.check", self.dispatch_pass):
+            return (pre_agent if branch == "agent" else pre_bash).handle(ctx)
+
+    def spy(self, branch, ctx):
+        """``(outcome, argument lists the gate got)`` of one in-process call with a passing gate."""
+        calls = []
+
+        def check(args):
+            calls.append(list(args))
+            return self.context_pass(args)
+        with mock.patch("gates.gate_context.check", check):
+            out = self.handle(branch, ctx)
+        return out, calls
+
+
+# ---------------------------------------------------------------------------------------------- the plan's three tests
+
+class PlanSteps(Env):
+    def test_strict_missing_read_refuses_dispatch(self):   # row 6
+        root = self.repo("strict")
+        self.read(root, "s1", "docs/a.md")
+        p = self.agent_hook(root, "s1")
+        self.assertEqual((p.returncode, p.stdout), (2, ""))
+        self.assertEqual(p.stderr, self.fail_read(root, "docs/b.md") + "\n" + AGENT_CTX + "\n")
+
+    def test_standard_missing_read_warns(self):   # row 7
+        root = self.repo("standard")
+        self.read(root, "s1", "docs/a.md")
+        p = self.agent_hook(root, "s1")
+        self.assertEqual((p.returncode, p.stderr), (0, ""))
+        self.assertEqual(json.loads(p.stdout), {"hookSpecificOutput": {
+            "hookEventName": "PreToolUse", "additionalContext": WARN + self.fail_read(root, "docs/b.md")}})
+
+    def test_strict_missing_read_refuses_commit(self):   # row 8
+        root = self.repo("strict")
+        self.read(root, "s1", "docs/a.md")
+        p = self.bash_hook(root, "s1", "git commit -m m")
+        self.assertEqual((p.returncode, p.stdout), (2, ""))
+        self.assertEqual(p.stderr, self.fail_read(root, "docs/b.md") + "\n" + BASH_CTX + "\n")
+        self.read(root, "s1", "docs/b.md")
+        p = self.bash_hook(root, "s1", "git commit -m m")
+        self.assertEqual((p.returncode, p.stdout, p.stderr), (0, "", ""))
+
+
+# ---------------------------------------------------------------------------------------------- review 1, part A (Agent side)
+
+class AgentReview1(Env):
+    """Fix round 1, part A, of R3.2: F-20261210-yi45 (rows A3a), -ds5v (A4a), -itej (A5a). The expected lines are typed by hand."""
+
+    # -- yi45 / row A3a: the two refusals that return before the context gate print their one line only
+    def test_config_refusal_prints_one_line_only(self):   # pre_agent.py :239, hook.agent.config, each profile
+        for profile in PROFILES:
+            with self.subTest(profile=profile):
+                root = self.new_repo(self.uid("cfgerr"), profile)     # reads a.md and b.md are NOT recorded: the gate would have lines
+                cfg_path = os.path.join(root, ".strict-delivery", "config.yml")
+                with open(cfg_path, "a", encoding="utf-8") as fh:
+                    fh.write("not_a_config_key: 1\n")
+                p = self.agent_hook(root, self.uid("s"))
+                self.assertEqual(p.stdout, "")
+                self.assertEqual(p.returncode, 2)
+                self.assertEqual(p.stderr, "FAIL hook.agent.config: .strict-delivery/config.yml: unknown key 'not_a_config_key'; "
+                                           "fix .strict-delivery/config.yml" + WAY + "\n")   # no warning line, no context line, no gate line
+
+    def test_prompt_refusal_prints_one_line_only(self):   # pre_agent.py :249, hook.agent.prompt, each profile and prompt shape
+        shapes = (("absent", {"subagent_type": "general-purpose", "description": "d"}),
+                  ("an int", tin(5)),
+                  ("a lone surrogate", tin("\ud800")))
+        for profile in PROFILES:
+            root = self.repo(profile)     # the required reads are NOT recorded: the gate would have lines
+            for label, tool_input in shapes:
+                with self.subTest(profile=profile, prompt=label):
+                    p = self.agent_hook(root, self.uid("s"), fields={"tool_input": tool_input})
+                    self.assertEqual(p.stdout, "")
+                    self.assertEqual(p.returncode, 2)
+                    self.assertEqual(p.stderr, "FAIL hook.agent.prompt: the Agent call has no usable prompt "
+                                               "(a str that encodes as UTF-8)" + WAY + "\n")
+
+    # -- ds5v / row A4a: the lock-exit path keeps the warning lines of the context and nothing else of it
+    def test_lock_exit_failure_drops_in_force_lines(self):   # pre_agent.py :264 variant `if True`
+        root = self.repo("standard")
+        self.read(root, "s1", "docs/a.md")
+
+        def gate(args):
+            r = Result("dispatch")
+            r.passed("dispatch.in-force.DEC-20261101-k3f9")
+            r.passed("dispatch.in-force.DEC-20261101-aaaa")
+            return r
+        with mock.patch("gates.hooks.pre_agent.gate_dispatch.check", gate), \
+                mock.patch("gates.lib.session._write", side_effect=session.SessionUnavailable("disk full")):
+            out = pre_agent.handle(self.ctx_of("agent", root, sid="s1"))
+        self.assertEqual(out_view(out), ("deny", ["FAIL hook.agent.session: disk full" + WAY,
+                                                  WARN + self.fail_read(root, "docs/b.md")]))   # no PASS dispatch.in-force line
+
+    # -- itej / row A5a: pre_agent.context_gate(cfg, root, session_id, role), exact types
+    def args_of(self):
+        root = self.repo("strict")
+        self.read(root, "s1", "docs/a.md", "docs/b.md")
+        return config.load(root), root, "s1", "implementer"
+
+    def test_context_gate_cfg_exact(self):
+        cfg, root, sid, role = self.args_of()
+
+        class D(dict):
+            pass
+        self.assertEqual(pre_agent.context_gate(cfg, root, sid, role), (True, []))
+        with self.assertRaises(ValueError) as cm:      # None passes the type check; the profile cannot be read (D-Q1 (b))
+            pre_agent.context_gate(None, root, sid, role)
+        self.assertEqual(str(cm.exception), PROFILE_TEXT)
+        for label, bad, name in (("subclass", D(cfg), "D"), ("list", [], "list")):
+            with self.subTest(bad=label):
+                with self.assertRaises(TypeError) as cm:
+                    pre_agent.context_gate(bad, root, sid, role)
+                self.assertEqual(str(cm.exception), "context_gate: cfg must be dict or None, not " + name)
+
+    def test_context_gate_root_exact(self):
+        cfg, root, sid, role = self.args_of()
+
+        class S(str):
+            pass
+        self.assertEqual(pre_agent.context_gate(cfg, root, sid, role), (True, []))
+        for label, bad, name in (("subclass", S(root), "S"), ("bytes", root.encode("utf-8"), "bytes")):
+            with self.subTest(bad=label):
+                with self.assertRaises(TypeError) as cm:
+                    pre_agent.context_gate(cfg, bad, sid, role)
+                self.assertEqual(str(cm.exception), "context_gate: root must be str, not " + name)
+
+    def test_context_gate_session_id_exact(self):
+        cfg, root, sid, role = self.args_of()
+
+        class S(str):
+            pass
+        self.assertEqual(pre_agent.context_gate(cfg, root, sid, role), (True, []))
+        for label, bad, name in (("subclass", S(sid), "S"), ("int", 1, "int")):
+            with self.subTest(bad=label):
+                with self.assertRaises(TypeError) as cm:
+                    pre_agent.context_gate(cfg, root, bad, role)
+                self.assertEqual(str(cm.exception), "context_gate: session_id must be str, not " + name)
+
+    def test_context_gate_role_exact(self):
+        cfg, root, sid, role = self.args_of()
+
+        class S(str):
+            pass
+        self.assertEqual(pre_agent.context_gate(cfg, root, sid, role), (True, []))
+        self.assertEqual(pre_agent.context_gate(cfg, root, sid, None), (True, []))
+        for label, bad, name in (("subclass", S(role), "S"), ("int", 5, "int")):
+            with self.subTest(bad=label):
+                with self.assertRaises(TypeError) as cm:
+                    pre_agent.context_gate(cfg, root, sid, bad)
+                self.assertEqual(str(cm.exception), "context_gate: role must be str, not " + name)
+
+
+# ---------------------------------------------------------------------------------------------- G1
+
+class MatrixG1(Env):
+    def test_context_matrix_g1(self):   # rows 6-8, 16, 17; group G1
+        states = ("complete", "missing one read", "stale (read at older content)", "no receipt file")
+        cells = list(itertools.product(BRANCHES, PROFILES, states, (False, True)))   # no filter: every cell is kept
+        self.assertEqual(len(cells), 2 * 3 * 4 * 2)
+        self.assertEqual(len(cells), 48)
+        for branch, profile, state, other in cells:
+            with self.subTest(branch=branch, profile=profile, state=state, other=other):
+                root = self.repo(profile)
+                sid = self.uid("g1")
+                fails = self.receipts_state(root, sid, state)
+                try:
+                    got = seen_view(self.hook(branch, root, sid, other))
+                finally:
+                    self.put(root, "docs/b.md", B)
+                self.assertEqual(got, oracle(profile, fails, self.other_lines(branch, other), self.way(branch)))
+
+
+# ---------------------------------------------------------------------------------------------- G2
+
+class RaisingG2(Env):
+    RAISES = ("GateError (bad --session key)", "GateError (invalid context.yml)", "Exception (OSError inside check)",
+              "RecursionError", "BaseExceptionGroup (3.13 only)", "context.enforced ValueError (cfg profile not exact str)",
+              "KeyboardInterrupt")
+
+    def exc_of(self, name):
+        if name.startswith("Exception"):
+            return OSError("boom"), "FAIL context.input: OSError: boom"
+        if name == "RecursionError":
+            return RecursionError("deep"), "FAIL context.input: RecursionError: deep"
+        if name.startswith("BaseExceptionGroup"):
+            return builtins.BaseExceptionGroup("g", [OSError("x")]), "FAIL context.input: ExceptionGroup: g (1 sub-exception)"
+        return KeyboardInterrupt(), None
+
+    def test_context_raising_g2(self):   # rows 12, 16; group G2
+        cells = list(itertools.product(BRANCHES, PROFILES, self.RAISES))
+        self.assertEqual(len(cells), 2 * 3 * 7)
+        self.assertEqual(len(cells), 42)
+        kept = [c for c in cells if c[2] != "KeyboardInterrupt"]    # filter: the interrupt is outside the input class, tested below
+        self.assertEqual(len(kept), 2 * 3 * 6)
+        self.assertEqual(len(kept), 36)
+        for branch, profile, name in kept:
+            with self.subTest(branch=branch, profile=profile, raises=name):
+                if name.startswith("BaseExceptionGroup") and not HAS_GROUP:
+                    self.skipTest("BaseExceptionGroup is absent on Python 3.9")
+                self.cell(branch, profile, name)
+
+    def cell(self, branch, profile, name):
+        way = self.way(branch)
+        if name.startswith("GateError (bad"):
+            root = self.repo(profile)
+            got = seen_view(self.hook(branch, root, "_" + self.uid("bad")))
+            line = "FAIL context.input: " + SESSION_TEXT
+            self.assertEqual(got, oracle(profile, [line], [], way))
+            return
+        if name.startswith("GateError (invalid"):
+            root = self.new_repo(self.uid("inv"), profile)
+            write(os.path.join(root, ".strict-delivery", "context.yml"), "schema: [\n")
+            git(root, "add", ".strict-delivery/context.yml")
+            kind, lines = seen_view(self.hook(branch, root, self.uid("g2")))
+            self.assertEqual(kind, "deny" if profile == "strict" else "allow")
+            gate = lines[:-1] if profile == "strict" else lines
+            self.assertEqual(len(gate), 1, lines)
+            self.assertTrue(gate[0].startswith(("" if profile == "strict" else WARN) + "FAIL context.input: "), gate[0])
+            self.assertIn("context.yml", gate[0])
+            if profile == "strict":
+                self.assertEqual(lines[-1], way)
+            return
+        root = self.repo(profile)
+        if name.startswith("context.enforced"):
+            class Sub(str):
+                pass
+            for bad in (Sub(profile), 7, None, ["strict"]):
+                cfg = dict(config.load(root), profile=bad)
+                out, calls = self.spy(branch, self.ctx_of(branch, root, cfg=cfg))
+                hook = ("FAIL hook.agent.context: " + PROFILE_TEXT + WAY) if branch == "agent" else (
+                    "FAIL hook.bash.context: " + PROFILE_TEXT + "; " + BWAY)
+                self.assertEqual(out_view(out), ("deny", [hook]), repr(bad))
+                self.assertEqual(calls, [], "the gate is not run when the profile cannot be read")
+            return
+        exc, line = self.exc_of(name)
+        with mock.patch("gates.gate_context.check", side_effect=exc):
+            out = self.handle(branch, self.ctx_of(branch, root))
+        self.assertEqual(out_view(out), oracle(profile, [line], [], way))
+
+    def test_keyboard_interrupt_propagates(self):   # group G2, the filtered cells: outside the input class
+        for branch, profile in itertools.product(BRANCHES, PROFILES):
+            with self.subTest(branch=branch, profile=profile):
+                root = self.repo(profile)
+                with mock.patch("gates.gate_context.check", side_effect=KeyboardInterrupt()):
+                    with self.assertRaises(KeyboardInterrupt):
+                        self.handle(branch, self.ctx_of(branch, root))
+
+    @unittest.skipUnless(HAS_GROUP, "BaseExceptionGroup is absent on Python 3.9")
+    def test_group_holding_an_interrupt_propagates(self):   # a group with a non-Exception leaf is not an input problem
+        root = self.repo("strict")
+        for branch in BRANCHES:
+            with self.subTest(branch=branch):
+                exc = builtins.BaseExceptionGroup("g", [KeyboardInterrupt()])
+                with mock.patch("gates.gate_context.check", side_effect=exc):
+                    with self.assertRaises(builtins.BaseExceptionGroup):
+                        self.handle(branch, self.ctx_of(branch, root))
+
+    def test_context_session_digits(self):   # row 10: numeric text of 4300 and 4301 digits
+        root = self.repo("strict")
+        for digits in (4300, 4301):
+            for branch in BRANCHES:
+                with self.subTest(digits=digits, branch=branch):
+                    sid = "9" * digits
+                    out = self.handle(branch, self.ctx_of(branch, root, sid=sid))   # never a ValueError from int()
+                    kind, lines = out_view(out)
+                    self.assertEqual(kind, "deny")
+                    self.assertIn("FAIL context.input: " + SESSION_TEXT, lines)
+                    self.assertEqual(lines[-1], self.way(branch))   # the agent's store refuses the id too: its line comes first
+                    data = json.dumps(payload("PreToolUse", root, tool_name="Agent", tool_input=tin("p"), session_id=sid))
+                    p = run_hook("PreToolUse", data.encode("utf-8"), self.env, FW)
+                    self.assertEqual(p.returncode, 2)
+                    self.assertIn("session_id must be 1 to 128 letters, digits, '_' or '-'", p.stderr)
+
+
+# ---------------------------------------------------------------------------------------------- G3
+
+ROLES = ("program_controller", "stream_controller", "controller", "implementer", "implementer_transcription",
+         "task_reviewer", "final_reviewer", "final_verifier", "exception_reviewer", "audit_reviewer", "audit_verifier",
+         "investigator", "plan_writer", "plan_reviewer", "drafter")
+
+
+# Group F1a (F-20261210-82nd): which Bash commands are gated as a commit. Dimensions: the git subcommand x where the word
+# `commit` sits in the text x the compound form. The filter is explicit (F-20261211-vbth, stream-common :79): every
+# (subcommand, place) pair is either a text in F1_TEXT or a reason in F1_DROPPED saying why no text exists (never both, never
+# neither: the test checks the whole product). A pair is buildable when git parses a text that holds the word in that place
+# and reads it there; a pair git reads as another place (a word after `--` that the command reads as a ref, a key or a
+# topic) is dropped, the place it falls into being kept.
+F1_SUBS =("commit", "ci (alias: commit)", "log", "lg (alias: log --grep commit)", "show", "config", "branch", "tag",
+           "rev-parse", "stash list", "notes", "cherry-pick", "revert", "rebase", "help")
+F1_PLACES = ("absent", "the subcommand", "an option value", "a path after --", "a ref name", "a config key")
+F1_FORMS = ("plain", "; ls", "&& ls")
+F1_TEXT = {
+    ("commit", "the subcommand"): "git commit -m m", ("commit", "an option value"): "git commit -m commit",
+    ("commit", "a path after --"): "git commit -m m -- commit", ("commit", "a ref name"): "git commit -C commit",
+    ("ci (alias: commit)", "the subcommand"): "git ci -m m", ("ci (alias: commit)", "an option value"): "git ci -m commit",
+    ("ci (alias: commit)", "a path after --"): "git ci -m m -- commit", ("ci (alias: commit)", "a ref name"): "git ci -C commit",
+    ("log", "absent"): "git log --oneline", ("log", "an option value"): "git log --grep commit",
+    ("log", "a path after --"): "git log --oneline -- commit", ("log", "a ref name"): "git log commit",
+    ("lg (alias: log --grep commit)", "an option value"): "git lg",
+    ("lg (alias: log --grep commit)", "a path after --"): "git lg -- commit",
+    ("lg (alias: log --grep commit)", "a ref name"): "git lg commit",
+    ("show", "absent"): "git show HEAD", ("show", "a path after --"): "git show HEAD -- commit",
+    ("show", "a ref name"): "git show commit", ("show", "an option value"): "git show --grep commit HEAD",
+    ("config", "absent"): "git config user.name x", ("config", "an option value"): "git config --file commit user.name",
+    ("config", "a config key"): "git config alias.commit x",
+    ("branch", "absent"): "git branch -v", ("branch", "an option value"): "git branch --contains commit",
+    ("branch", "a ref name"): "git branch commit", ("branch", "a path after --"): "git branch -- commit",
+    ("tag", "absent"): "git tag -l", ("tag", "an option value"): "git tag -l --contains commit", ("tag", "a ref name"): "git tag commit",
+    ("tag", "a path after --"): "git tag -- commit",
+    ("rev-parse", "absent"): "git rev-parse HEAD", ("rev-parse", "a ref name"): "git rev-parse commit",
+    ("rev-parse", "a path after --"): "git rev-parse HEAD -- commit", ("rev-parse", "an option value"): "git rev-parse --git-path commit",
+    ("stash list", "absent"): "git stash list", ("stash list", "an option value"): "git stash list --grep commit",
+    ("stash list", "a ref name"): "git stash list commit", ("stash list", "a path after --"): "git stash list -- commit",
+    ("notes", "absent"): "git notes list", ("notes", "a ref name"): "git notes list commit",
+    ("notes", "an option value"): "git notes --ref commit list", ("notes", "a path after --"): "git notes list -- commit",
+    ("cherry-pick", "absent"): "git cherry-pick HEAD",
+    ("cherry-pick", "a ref name"): "git cherry-pick commit", ("cherry-pick", "an option value"): "git cherry-pick -m 1 commit",
+    ("revert", "absent"): "git revert HEAD",
+    ("revert", "a ref name"): "git revert commit", ("revert", "an option value"): "git revert -m 1 commit",
+    ("rebase", "absent"): "git rebase main",
+    ("rebase", "a ref name"): "git rebase commit", ("rebase", "an option value"): "git rebase --onto commit HEAD",
+    ("help", "absent"): "git help", ("help", "a ref name"): "git help commit",
+}
+# Every dropped pair with its reason (F-20261211-vbth). Checked against git in a scratch repository where the reason says git
+# reads the word differently: `git cherry-pick HEAD~1 -- commit` and `git revert --no-commit HEAD -- commit` answer "fatal: bad
+# revision 'commit'", `git rebase HEAD -- commit` "no such branch/commit 'commit'", `git help -- commit` and `git help -m commit`
+# open the page of `commit`, `git config -- commit` answers "key does not contain a section: commit".
+_R_SUB = "the subcommand is %s, not the word: only `commit` has the word as its subcommand"
+_R_NOCFG = "takes no config key operand: a config key is only the operand of `git config`"
+_R_ALIAS_SUB = "the subcommand is the alias name, not the word"
+_R_ALIAS_ABSENT = "the alias expands to a text that holds the word, so the word is never absent"
+_R_PATH_REF = "takes no pathspec: git reads the word after -- as a ref (fatal: bad revision), the ref-name place, kept"
+F1_DROPPED = {
+    ("commit", "absent"): "the subcommand is the word, so it is always present",
+    ("commit", "a config key"): _R_NOCFG,
+    ("ci (alias: commit)", "absent"): _R_ALIAS_ABSENT, ("ci (alias: commit)", "a config key"): _R_NOCFG,
+    ("log", "the subcommand"): _R_SUB % "log", ("log", "a config key"): _R_NOCFG,
+    ("lg (alias: log --grep commit)", "absent"): _R_ALIAS_ABSENT,
+    ("lg (alias: log --grep commit)", "the subcommand"): _R_ALIAS_SUB,
+    ("lg (alias: log --grep commit)", "a config key"): _R_NOCFG,
+    ("show", "the subcommand"): _R_SUB % "show", ("show", "a config key"): _R_NOCFG,
+    ("config", "the subcommand"): _R_SUB % "config",
+    ("config", "a path after --"): "takes no pathspec: git reads the word after -- as the key (error: key does not contain a section), the config-key place, kept",
+    ("config", "a ref name"): "takes no ref operand: its only ref is the value of --blob, the option-value place, kept",
+    ("branch", "the subcommand"): _R_SUB % "branch", ("branch", "a config key"): _R_NOCFG,
+    ("tag", "the subcommand"): _R_SUB % "tag", ("tag", "a config key"): _R_NOCFG,
+    ("rev-parse", "the subcommand"): _R_SUB % "rev-parse", ("rev-parse", "a config key"): _R_NOCFG,
+    ("stash list", "the subcommand"): _R_SUB % "stash", ("stash list", "a config key"): _R_NOCFG,
+    ("notes", "the subcommand"): _R_SUB % "notes", ("notes", "a config key"): _R_NOCFG,
+    ("cherry-pick", "the subcommand"): _R_SUB % "cherry-pick", ("cherry-pick", "a path after --"): _R_PATH_REF,
+    ("cherry-pick", "a config key"): _R_NOCFG,
+    ("revert", "the subcommand"): _R_SUB % "revert", ("revert", "a path after --"): _R_PATH_REF, ("revert", "a config key"): _R_NOCFG,
+    ("rebase", "the subcommand"): _R_SUB % "rebase",
+    ("rebase", "a path after --"): "takes no pathspec: git reads the word after -- as a branch or commit (fatal: no such branch/commit), the ref-name place, kept",
+    ("rebase", "a config key"): _R_NOCFG,
+    ("help", "the subcommand"): _R_SUB % "help",
+    ("help", "an option value"): "its options take no value: `-m commit` is a flag and a topic, the ref-name place (a help topic), kept",
+    ("help", "a path after --"): "takes no pathspec: git reads the word after -- as the topic, the ref-name place, kept",
+    ("help", "a config key"): _R_NOCFG,
+}
+
+# Group F1b (F-20261211-5fct): a plain git text whose subcommand cannot be resolved. Dimensions: the alias kind x where the
+# word `commit` sits (generated by a scratch script, printed here as the table the test types in) x the plain form only
+# (the compound forms are F1a's). The filter: a pair is dropped when no text can hold the place (reason in F1B_DROPPED).
+F1B_ALIASES = {"ci": "commit", "lg": "log --grep commit", "x": '!git "$@"', "f": '!f() { git "$@"; }; f',
+               "y": "!git commit", "e": "!echo hi"}
+F1B_KINDS = ("none", "ci", "lg", "x", "f", "y", "e")
+F1B_ARGS = ("absent", "as the subcommand", "an operand of another subcommand")
+F1B_TEXT = {
+    ("none", "absent"): "git status", ("none", "as the subcommand"): "git commit -m m",
+    ("none", "an operand of another subcommand"): "git log commit",
+    ("ci", "absent"): "git ci -m m", ("ci", "as the subcommand"): "git ci -m commit",
+    ("lg", "absent"): "git lg", ("lg", "as the subcommand"): "git lg commit",
+    ("x", "absent"): "git x status", ("x", "as the subcommand"): "git x commit -m m",
+    ("x", "an operand of another subcommand"): "git x log commit",
+    ("f", "absent"): "git f status", ("f", "as the subcommand"): "git f commit -m m",
+    ("f", "an operand of another subcommand"): "git f log commit",
+    ("y", "absent"): "git y -m m", ("y", "as the subcommand"): "git y commit",
+    ("y", "an operand of another subcommand"): "git y log commit",
+    ("e", "absent"): "git e", ("e", "as the subcommand"): "git e commit",
+    ("e", "an operand of another subcommand"): "git e log commit",
+}
+F1B_DROPPED = {
+    ("ci", "an operand of another subcommand"): "the alias name is the subcommand, so no other subcommand can follow it",
+    ("lg", "an operand of another subcommand"): "the alias name is the subcommand, so no other subcommand can follow it",
+}
+# Plain texts with a wrapper in front of git (F-20261211-5fct, the class's wrapper members): the production reading of each.
+F1B_WRAPPERS = ("env git commit -m m", "command git commit -m m", "echo git commit")
+
+
+class RoleG3(Env):
+    def test_roles_tuple_is_dispatch_roles(self):   # G3's role dimension: a new role fails here instead of escaping
+        self.assertEqual(ROLES, tuple(dispatch.ROLES))
+
+    def test_commit_classification_f1a(self):   # F-20261210-82nd: gate_context runs exactly for what the commit refusals judge
+        # The rule, typed by hand from the finding's class and the plan ("gated commit"): a plain command is a commit when its
+        # subcommand, after alias resolution, is `commit` (the reading `commit_refusals` uses for its `-n` step); a text that is
+        # not one plain git command whose words hold `commit` is judged by the commit refusals alone, which refuse it as
+        # a compound commit, and the context lines follow that refusal. Every other command runs no context gate (as at 952ebbb).
+        cells = list(itertools.product(F1_SUBS, F1_PLACES, F1_FORMS))
+        self.assertEqual(len(cells), 15 * 6 * 3)
+        kept = [c for c in cells if (c[0], c[1]) in F1_TEXT]
+        # F-20261211-vbth: the filter is explicit. Every pair of the 15 x 6 product is kept (a text) or dropped (a reason), none
+        # in both and none in neither; the 90 pairs are typed by hand as 53 kept and 37 dropped.
+        pairs = set(itertools.product(F1_SUBS, F1_PLACES))
+        self.assertEqual(len(pairs), 90)
+        self.assertEqual(set(F1_TEXT) & set(F1_DROPPED), set())
+        self.assertEqual(set(F1_TEXT) | set(F1_DROPPED), pairs)
+        self.assertEqual(len(F1_TEXT) + len(F1_DROPPED), 90)
+        # hand count of the kept pairs: commit 4, ci 4, log 4, lg 3, show 4, config 3, branch 4, tag 4, rev-parse 4, stash list 4,
+        # notes 4, cherry-pick 3, revert 3, rebase 3, help 2
+        self.assertEqual(len(F1_TEXT), 4 + 4 + 4 + 3 + 4 + 3 + 4 + 4 + 4 + 4 + 4 + 3 + 3 + 3 + 2)
+        self.assertEqual(len(F1_TEXT), 53)
+        # hand count of the dropped pairs: commit 2, ci 2, log 2, lg 3, show 2, config 3, branch 2, tag 2, rev-parse 2,
+        # stash list 2, notes 2, cherry-pick 3, revert 3, rebase 3, help 4
+        self.assertEqual(len(F1_DROPPED), 2 + 2 + 2 + 3 + 2 + 3 + 2 + 2 + 2 + 2 + 2 + 3 + 3 + 3 + 4)
+        self.assertEqual(len(F1_DROPPED), 37)
+        for pair, why in F1_DROPPED.items():
+            self.assertTrue(why and "\n" not in why, pair)    # one line of reason per dropped pair
+        self.assertEqual(len(kept), 53 * 3)
+        root = self.repo("strict")
+        git(root, "config", "alias.ci", "commit")
+        git(root, "config", "alias.lg", "log --grep commit")
+        for sub, place, form in kept:
+            with self.subTest(sub=sub, place=place, form=form):
+                text = F1_TEXT[(sub, place)] + ("" if form == "plain" else " " + form)
+                if form == "plain":
+                    gated = sub in ("commit", "ci (alias: commit)")
+                else:
+                    gated = place != "absent"     # a compound text holds the word, or it holds no commit at all
+                out, calls = self.spy("bash-commit", self.ctx_of("bash-commit", root, sid="f1", command=text))
+                self.assertEqual(calls, [["--root", root, "--session", "f1"]] if gated else [], text)
+                if not gated and form == "plain":
+                    self.assertEqual(out_view(out), ("allow", []), text)
+
+    def test_commit_unresolvable_subcommand_f1b(self):   # F-20261211-5fct: a text whose subcommand cannot be resolved fails closed
+        # The rule, typed by hand from the plan (R3.2 gates "the gated commit") and decision 23: one plain git text the commit
+        # refusals judge runs the context gate unless its call resolves to a git subcommand other than commit. A `!` alias
+        # (`effective_words` counts it as a commit; its subcommand is None) may run a commit, so it is gated whatever the
+        # arguments; `ci` resolves to commit; `lg` resolves to log and a text with another subcommand holds no commit.
+        cells = list(itertools.product(F1B_KINDS, F1B_ARGS))
+        self.assertEqual(len(cells), 7 * 3)
+        self.assertEqual(set(F1B_TEXT) & set(F1B_DROPPED), set())
+        self.assertEqual(set(F1B_TEXT) | set(F1B_DROPPED), set(cells))
+        self.assertEqual(len(F1B_TEXT), 3 + 2 + 2 + 3 + 3 + 3 + 3)   # none, ci, lg, x, f, y, e
+        self.assertEqual(len(F1B_DROPPED), 2)
+        root = self.repo("strict")
+        for name, value in F1B_ALIASES.items():
+            git(root, "config", "alias." + name, value)
+        for kind, arg in cells:
+            if (kind, arg) not in F1B_TEXT:
+                continue
+            with self.subTest(kind=kind, arg=arg):
+                text = F1B_TEXT[(kind, arg)]
+                # `f` (`!f() { git "$@"; }; f`) is refused by RULE-A (`write_text_refusals`, a `!` body that is a shell function:
+                # `FAIL hook.bash.compound`) before `_judged` runs, at 874f8c3 as now: it gets no context gate, whatever the arguments
+                gated = kind in ("ci", "x", "y", "e") or (kind == "none" and arg == "as the subcommand")
+                out, calls = self.spy("bash-commit", self.ctx_of("bash-commit", root, sid="f1b", command=text))
+                self.assertEqual(calls, [["--root", root, "--session", "f1b"]] if gated else [], text)
+                verdict, lines = out_view(out)
+                if kind == "y":   # 952ebbb refuses a `!` alias whose body holds the word commit: still there
+                    self.assertEqual(verdict, "deny", text)
+                    self.assertTrue(any(ln.startswith("FAIL hook.bash.alias") for ln in lines), (text, lines))
+                elif kind == "f":
+                    self.assertEqual(verdict, "deny", text)
+                    self.assertTrue(any(ln.startswith("FAIL hook.bash.compound") for ln in lines), (text, lines))
+                else:
+                    self.assertEqual((verdict, lines), ("allow", []), text)
+
+    def test_commit_wrapper_texts_f1b(self):   # F-20261211-5fct: wrappers in front of git, each text's call and verdict
+        root = self.repo("strict")
+        want = {   # text: (plain, call is not None, call.sub is None, gate runs): each typed from the production reading
+            "env git commit -m m": (True, True, False, True),   # the call resolves to commit
+            "command git commit -m m": (False, False, True, True),   # not one plain text: judged by the compound refusal
+            "echo git commit": (True, True, True, True),   # a call with no subcommand (program echo): refused as not git
+        }
+        self.assertEqual(tuple(want), F1B_WRAPPERS)
+        for text, (plain, has_call, no_sub, gated) in want.items():
+            with self.subTest(text=text):
+                scan = shellscan.scan(text)
+                call = git_call(scan, {}) if scan.plain else None
+                self.assertEqual((scan.plain, call is not None, call is None or call.sub is None), (plain, has_call, no_sub))
+                out, calls = self.spy("bash-commit", self.ctx_of("bash-commit", root, sid="f1w", command=text))
+                self.assertEqual(calls, [["--root", root, "--session", "f1w"]] if gated else [], text)
+                verdict, lines = out_view(out)
+                if text.startswith("env"):
+                    self.assertEqual((verdict, lines), ("allow", []))
+                elif text.startswith("command"):
+                    self.assertEqual(verdict, "deny")
+                    self.assertTrue(any(ln.startswith("FAIL hook.bash.compound") for ln in lines), lines)
+                else:
+                    self.assertEqual(verdict, "deny")
+                    self.assertTrue(any(ln.startswith("FAIL hook.bash.not-git") for ln in lines), lines)
+
+    def test_commit_word_without_commit_is_not_gated_through_the_hook(self):   # F-20261210-82nd, the reviewer's reproducers
+        root = self.repo("strict")
+        sid = self.uid("f1h")
+        for command in ("git log --grep commit", "git log --oneline -- commit", "git show commit", "git config alias.commit x"):
+            with self.subTest(command=command):
+                self.assertEqual(seen_view(self.bash_hook(root, sid, command)), ("allow", []))
+        with self.subTest(command="git commit -m m"):   # the control: a commit with the reads missing is still refused
+            self.assertEqual(seen_view(self.bash_hook(root, sid, "git commit -m m")),
+                             ("deny", [self.fail_read(root, "docs/a.md"), self.fail_read(root, "docs/b.md"), BASH_CTX]))
+
+    def test_context_role_g3(self):   # row 1; group G3
+        callers = ("main session",) + ROLES + ("dispatcher record missing",)
+        commands = ("git commit", "git status (no commit)", "non-git command")
+        text = {"git commit": "git commit -m m", "git status (no commit)": "git status", "non-git command": "ls"}
+        self.assertEqual(len(callers), 1 + 15 + 1)
+        agent_cells = [("agent", who, "-") for who in callers]
+        bash_cells = [("bash-commit", who, c) for who in callers for c in commands]
+        self.assertEqual(len(agent_cells), 17)
+        self.assertEqual(len(bash_cells), 17 * 3)
+        cells = agent_cells + bash_cells
+        self.assertEqual(len(cells), 68)
+        root = self.repo("strict")
+        for branch, who, command in cells:
+            with self.subTest(branch=branch, caller=who, command=command):
+                sid = self.uid("g3")
+                if who == "main session":
+                    fields, agent_id = {}, None
+                else:
+                    fields = self.subagent(root, sid, None if who == "dispatcher record missing" else who)
+                    agent_id = "a1"
+                ctx = self.ctx_of(branch, root, sid=sid, agent_id=agent_id, command=text.get(command, ""),
+                                  transcript=fields.get("transcript_path"))
+                out, calls = self.spy(branch, ctx)
+                want = ["--root", root, "--session", sid]
+                if who in ROLES:
+                    want += ["--role", who]    # D-R32-R: no --role for the main session or an unknown dispatcher
+                missing = who == "dispatcher record missing"
+                if command in ("git status (no commit)", "non-git command"):
+                    self.assertEqual(calls, [])   # Q-B5plan-4 (a): only a dispatch or a commit is gated
+                elif missing and branch == "bash-commit":
+                    # Decision of controller 20, option (A) (on the first implementer's Decision needed, G3 vs G5): a Bash
+                    # commit by a subagent with no dispatch record has no bound worktree, so its target is refused by the
+                    # existing commit refusal and gate_context is not run (the G5 rule wins: already refused, fail closed)
+                    self.assertEqual(calls, [])
+                else:
+                    self.assertEqual(calls, [want])
+                if missing and command != "git status (no commit)" and command != "non-git command":
+                    self.assertEqual(out_view(out)[0], "deny")   # the hook's own dispatcher / target refusal stands
+                else:
+                    self.assertEqual(out_view(out)[0], "allow")
+
+    def test_role_list_is_gated_and_kind_list_is_not(self):   # row 1 through the production entry
+        ctx = {"schema": "context/1", "every": [E("docs/a.md")], "kinds": {"plan": [E("docs/k.md")]},
+               "roles": {"controller": [E("docs/c.md")], "drafter": [E("docs/d.md")]}}
+        root = self.new_repo("roles", "strict", ctx)
+        for rel in ("k.md", "c.md", "d.md"):
+            self.put(root, "docs/" + rel, b"x\n")
+        sid = self.uid("rl")
+        self.read(root, sid, "docs/a.md")
+        fields = self.subagent(root, sid, "controller")
+        p = self.agent_hook(root, sid, fields=fields)
+        self.assertEqual(seen_view(p), ("deny", [self.fail_read(root, "docs/c.md"), AGENT_CTX]))
+        self.read(root, sid, "docs/c.md")
+        self.assertEqual(seen_view(self.agent_hook(root, sid, fields=fields)), ("allow", []))
+        # the main session has no role: its list is `every` alone
+        sid2 = self.uid("rl")
+        self.read(root, sid2, "docs/a.md")
+        self.assertEqual(seen_view(self.agent_hook(root, sid2)), ("allow", []))
+
+    def test_context_call_has_no_kind(self):   # row 1
+        root = self.repo("strict")
+        for branch in BRANCHES:
+            with self.subTest(branch=branch):
+                out, calls = self.spy(branch, self.ctx_of(branch, root, sid="s1"))
+                self.assertEqual(calls, [["--root", root, "--session", "s1"]])
+                for flag in ("--kind", "--handoff", "--plan", "--program", "--stream", "--brief"):
+                    self.assertNotIn(flag, calls[0])
+
+    def test_context_session_key_passed(self):   # row 9
+        root = self.repo("strict")
+        for sid in ("s1", "a" * 128, "0-_x", "A_b-9"):
+            for branch in BRANCHES:
+                with self.subTest(sid=sid, branch=branch):
+                    out, calls = self.spy(branch, self.ctx_of(branch, root, sid=sid))
+                    self.assertEqual(calls, [["--root", root, "--session", sid]])
+
+
+# ---------------------------------------------------------------------------------------------- G4
+
+class PathG4(Env):
+    def test_context_path_matrix_g4(self):   # rows 11, 16; group G4
+        states = ("regular", "symlink to inside", "symlink to outside", "directory", "FIFO", "absent", "non-UTF-8 name")
+        moments = ("at the Read", "swapped between the Read and the gate")
+        cells = list(itertools.product(states, moments))
+        self.assertEqual(len(cells), 7 * 2)
+        # filter: a name cannot be swapped to non-UTF-8 in place; the rename case is the `absent` cell with its swap
+        kept = [c for c in cells if c != ("non-UTF-8 name", moments[1])]
+        self.assertEqual(len(kept), 7 * 2 - 1)
+        self.assertEqual(len(kept), 13)
+        random.Random(20261210).shuffle(kept)    # seeded: one fixed order, no cell depends on another
+        # F-20261210-79q6: the branch dimension (the dispatch gate and the gated commit) over the same kept list
+        self.assertEqual(len(kept) * len(BRANCHES) * 2, 13 * 2 * 2)
+        for branch in BRANCHES:
+            for state, moment in kept:
+                for profile in ("strict", "standard"):
+                    with self.subTest(branch=branch, state=state, moment=moment, profile=profile):
+                        self.cell(state, moment, profile, branch)
+
+    def cell(self, state, moment, profile, branch="agent"):
+        ctx = {"schema": "context/1", "every": [E("docs/t.md")]}
+        root = self.new_repo(self.uid("g4"), profile, ctx)
+        out_dir = os.path.join(self.tmp, "outside-" + self.uid("o"))
+        os.mkdir(out_dir)
+        T = os.path.join(root, "docs", "t.md")
+        sid = self.uid("g4")
+        swapped = moment != "at the Read"
+        fail_t = lambda why: "FAIL context.read.%s: %s" % (T, why)
+        file_t = "FAIL context.file.%s: not a readable regular file now" % T
+        fails = []
+        if state == "regular":
+            self.put(root, "docs/t.md", b"t\n")
+            self.read(root, sid, "docs/t.md")
+            if swapped:
+                self.put(root, "docs/t.md", b"t2\n")
+                fails = [fail_t("read at %s, now %s: read it again" % (SHA(b"t\n"), SHA(b"t2\n")))]
+        elif state in ("symlink to inside", "symlink to outside"):
+            base = root + "/docs" if state == "symlink to inside" else out_dir
+            self.put(base, "real.md", b"t\n")
+            self.put(base, "other.md", b"o\n")
+            os.symlink(os.path.join(base, "real.md"), T)
+            self.read(root, sid, "docs/t.md")        # the receipt holds the realpath of the link's target
+            if swapped:
+                os.rename(T, T + ".old")
+                os.symlink(os.path.join(base, "other.md"), T)
+                fails = ["FAIL context.read.%s: not read in this session" % os.path.realpath(os.path.join(base, "other.md"))]
+        elif state in ("directory", "FIFO", "absent"):
+            if swapped:
+                self.put(root, "docs/t.md", b"t\n")
+                self.read(root, sid, "docs/t.md")
+                os.rename(T, T + ".old")
+            if state == "directory":
+                os.mkdir(T)
+            elif state == "FIFO":
+                os.mkfifo(T)
+            fails = [file_t]
+        else:   # non-UTF-8 name, at the Read: a link whose target is named with bytes that are not UTF-8
+            os.symlink(os.path.join(os.fsencode(root), b"docs", b"\xff-target"), os.fsencode(T))
+            kind, lines = seen_view(self.hook(branch, root, sid))
+            expect = oracle(profile, ["X"], [], self.way(branch))
+            self.assertEqual(kind, expect[0])
+            gate = [ln for ln in lines if ln != self.way(branch)]
+            self.assertEqual(len(gate), 1, lines)
+            self.assertTrue(gate[0].startswith(("" if profile == "strict" else WARN) + "FAIL context.file."), gate[0])
+            self.assertTrue(gate[0].endswith(": not a readable regular file now"), gate[0])
+            self.assertEqual(lines[-1] == self.way(branch), profile == "strict")
+            return
+        self.assertEqual(seen_view(self.hook(branch, root, sid)), oracle(profile, fails, [], self.way(branch)))
+
+    def test_outside_unread_read_fails(self):   # row 16: a required read resolving outside the tree, never read
+        ctx = {"schema": "context/1", "every": [E("docs/t.md")]}
+        for branch in BRANCHES:   # F-20261210-79q6: on both branches
+            for profile in ("strict", "standard", "light"):
+                with self.subTest(branch=branch, profile=profile):
+                    root = self.new_repo(self.uid("out"), profile, ctx)
+                    out_dir = os.path.join(self.tmp, "outside-" + self.uid("o"))
+                    os.mkdir(out_dir)
+                    self.put(out_dir, "o.md", b"o\n")
+                    os.symlink(os.path.join(out_dir, "o.md"), os.path.join(root, "docs", "t.md"))
+                    got = seen_view(self.hook(branch, root, self.uid("o")))
+                    self.assertEqual(got, oracle(profile, ["FAIL context.read.%s/o.md: not read in this session" % out_dir],
+                                                 [], self.way(branch)))
+
+    def test_context_unicode_name(self):   # row 11: U+1FAE8, a code point whose category differs between 3.9 and 3.13
+        name = "docs/\U0001fae8.md"
+        ctx = {"schema": "context/1", "every": [{"path": name, "why": "w"}]}
+        root = self.new_repo(self.uid("uni"), "strict", ctx)
+        self.put(root, name, b"u\n")
+        sid = self.uid("u")
+        # the gate's printable table is its own (print_table), so U+1FAE8 is refused as a path on both interpreters
+        want = "FAIL context.input: .strict-delivery/context.yml: every.0.path: path holds a character that is not printable"
+        for branch in BRANCHES:
+            with self.subTest(branch=branch):
+                self.assertEqual(seen_view(self.hook(branch, root, sid)), ("deny", [want, self.way(branch)]))
+
+    def test_context_paths_overlap(self):   # row 15: two configured paths equal, or one inside the other (F-20261210-79q6)
+        shared = ".strict-delivery/state/shared"
+        inner = shared + "/inner"
+        # arrangement -> (the paths config, the files that exist, the lines the gate gives, typed by hand: a path read in
+        # twice by the same name is one line, two different files are two lines in the order of `every`)
+        arrangements = {
+            "equal": ({"decisions": shared, "plan_state": shared}, [shared + "/in-force.md"], [shared + "/in-force.md"]),
+            "nested": ({"decisions": shared, "plan_state": inner}, [shared + "/in-force.md", inner + "/in-force.md"],
+                       [shared + "/in-force.md", inner + "/in-force.md"]),
+        }
+        ctx = {"schema": "context/1", "every": [E("{paths.decisions}/in-force.md"), E("{paths.plan_state}/in-force.md")]}
+        for branch in BRANCHES:
+            for name, (paths, files, lines) in arrangements.items():
+                with self.subTest(branch=branch, arrangement=name):
+                    root = self.new_repo(self.uid("ov"), "light", ctx, {"paths": paths})
+                    for rel in files:
+                        self.put(root, rel, b"x\n")
+                    # light: gate_dispatch does not run, so the shared directory is not read as decisions
+                    got = seen_view(self.hook(branch, root, self.uid("ov")))
+                    self.assertEqual(got, ("allow", [WARN + "FAIL context.read.%s/%s: not read in this session" % (root, rel)
+                                                     for rel in lines]))
+
+
+# ---------------------------------------------------------------------------------------------- G5
+
+class RootG5(Env):
+    def test_context_commit_root_g5(self):   # row 1, D-R32-T; group G5
+        targets = ("hook root", "git -C <other worktree of this repo>", "cd <other worktree> && git commit",
+                   "target unresolved")
+        self.assertEqual(len(targets), 4)
+        root = self.repo("strict")
+        W = os.path.join(self.work, "W")
+        git(root, "worktree", "add", "-q", "-b", "wb", W)
+        W = os.path.realpath(W)
+        for target in targets:
+            with self.subTest(target=target):
+                sid = self.uid("g5")
+                bound = root if target == "hook root" else W
+                fields = self.subagent(bound, sid, "implementer")
+                command = {"hook root": "git commit -m m", "git -C <other worktree of this repo>": "git -C %s commit -m m" % W,
+                           "cd <other worktree> && git commit": "cd %s && git commit -m m" % W,
+                           "target unresolved": "git -C %s/nonexistent commit -m m" % self.tmp}[target]
+                ctx = self.ctx_of("bash-commit", root, sid=sid, agent_id="a1", command=command, transcript=fields["transcript_path"])
+                out, calls = self.spy("bash-commit", ctx)
+                if target == "target unresolved":
+                    self.assertEqual(calls, [])
+                    self.assertEqual(out_view(out)[0], "deny")   # refused by the commit refusals, not by the context gate
+                else:
+                    self.assertEqual(calls, [["--root", bound, "--session", sid, "--role", "implementer"]])
+                    self.assertEqual(out_view(out), ("allow", []))
+
+    def test_target_profile_decides(self):   # D-R32-T: the profile of the target root, not the hook root's
+        root = self.repo("strict")
+        W = os.path.join(self.work, "WL")
+        git(root, "worktree", "add", "-q", "-b", "wl", W)
+        W = os.path.realpath(W)
+        write_record(W, ".strict-delivery/config.yml", dict(minimal_config(), profile="light"))
+        git(W, "add", "-A")
+        git(W, "-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", "light")
+        sid = self.uid("tp")
+        fields = self.subagent(W, sid, "implementer")
+        ctx = self.ctx_of("bash-commit", root, sid=sid, agent_id="a1", command="git -C %s commit -m m" % W,
+                          transcript=fields["transcript_path"])
+        out = self.handle("bash-commit", ctx)    # the real gate: W has no docs/a.md and docs/b.md
+        lines = ["FAIL context.file.%s/docs/a.md: not a readable regular file now" % W,
+                 "FAIL context.file.%s/docs/b.md: not a readable regular file now" % W]
+        self.assertEqual(out_view(out), ("allow", [WARN + ln for ln in lines]))
+        git(W, "-c", "core.hooksPath=/dev/null", "commit", "-q", "--allow-empty", "-m", "again")
+
+    def test_non_plain_commit_gets_context_lines_after_the_compound_refusal(self):   # F-20261210-79q6 (F3b)
+        # A text that is not one plain git command and holds `commit` is refused as a compound commit (existing line); the
+        # context lines follow it (D-R32-W: whatever else the hook decides): strict adds the gate lines and the way-out line,
+        # light prints the gate lines as warnings.
+        compound = "FAIL hook.bash.compound: git commit runs as its own command (operator ;); " + BWAY
+        for profile in ("strict", "light"):
+            with self.subTest(profile=profile):
+                root = self.repo(profile)
+                self.read(root, "s1", "docs/a.md")
+                got = seen_view(self.bash_hook(root, "s1", "git commit -m m; ls"))
+                self.assertEqual(got, oracle(profile, [self.fail_read(root, "docs/b.md")], [compound], BASH_CTX))
+
+    def test_non_plain_commit_role_is_the_dispatch_records(self):   # F-20261210-xpds on the non-plain line: D-R32-R
+        root = self.repo("strict")
+        for who, record_role in (("a record", "implementer"), ("no record", None)):
+            with self.subTest(caller=who):
+                sid = self.uid("np")
+                fields = self.subagent(root, sid, record_role)
+                ctx = self.ctx_of("bash-commit", root, sid=sid, agent_id="a1", command="git commit -m m; ls",
+                                  transcript=fields["transcript_path"])
+                out, calls = self.spy("bash-commit", ctx)
+                want = ["--root", root, "--session", sid] + (["--role", record_role] if record_role else [])
+                self.assertEqual(calls, [want])
+                self.assertEqual(out_view(out)[0], "deny")   # the compound refusal stands
+
+    def test_assignments_only_text_is_judged_as_non_plain(self):   # F-20261210-82nd: `git` and `commit` words, no program word
+        # The scanner calls an assignment-only text not plain (reason `assignment`), so the commit refusals refuse it as a
+        # compound commit and the context lines follow, as for any non-plain text with the word (no call object is reached).
+        root = self.repo("strict")
+        out, calls = self.spy("bash-commit", self.ctx_of("bash-commit", root, sid="as", command="x=git y=commit"))
+        self.assertEqual(calls, [["--root", root, "--session", "as"]])
+        self.assertEqual(out_view(out), ("deny", ["FAIL hook.bash.compound: git commit runs as its own command (assignment); "
+                                                  + BWAY]))
+
+
+# ---------------------------------------------------------------------------------------------- the rest
+
+class Misc(Env):
+    def test_agent_handle_ctx_exact_type(self):   # row 13 (row 14 is the existing ET33 test, tests/test_bashpolicy.py test_exact_types_handle_ctx)
+        root = self.repo("strict")
+        self.read(root, "s1", "docs/a.md", "docs/b.md")
+        good = self.ctx_of("agent", root)
+        self.assertEqual(out_view(self.handle("agent", good)), ("allow", []))
+
+        class Sub(HookContext):
+            pass
+        sub = Sub(**{f: getattr(good, f) for f in good.__dataclass_fields__})
+        for label, bad in (("subclass", sub), ("None", None), ("dict", dict(good.__dict__))):
+            with self.subTest(bad=label):
+                with self.assertRaises(TypeError) as cm:
+                    pre_agent.handle(bad)
+                self.assertEqual(str(cm.exception), "ctx must be a HookContext")
+
+    def test_light_context_warns_without_dispatch_gate(self):   # row 17
+        root = self.repo("light")
+        self.read(root, "s1", "docs/a.md")
+        calls = []
+
+        def dispatch_spy(args):
+            calls.append(args)
+            return self.dispatch_pass(args)
+        with mock.patch("gates.hooks.pre_agent.gate_dispatch.check", dispatch_spy):
+            out = pre_agent.handle(self.ctx_of("agent", root, sid="s1"))
+        self.assertEqual(calls, [])    # dispatch.required is False: light with no live program
+        self.assertEqual(out_view(out), ("allow", [WARN + self.fail_read(root, "docs/b.md")]))
+
+    def test_warnings_survive_a_failed_session_write(self):   # D-R32-W on the lock-exit path
+        root = self.repo("standard")
+        self.read(root, "s1", "docs/a.md")
+        with mock.patch("gates.lib.session._write", side_effect=session.SessionUnavailable("disk full")):
+            out = self.handle("agent", self.ctx_of("agent", root, sid="s1"))
+        self.assertEqual(out_view(out), ("deny", ["FAIL hook.agent.session: disk full" + WAY,
+                                                  WARN + self.fail_read(root, "docs/b.md")]))
+
+    def test_commit_config_unloadable_no_context_gate(self):   # R32-B1: the config line alone refuses; the gate is not asked
+        root = self.new_repo(self.uid("cfgx"), "strict")
+        cfg_path = os.path.join(root, ".strict-delivery", "config.yml")
+        os.rename(cfg_path, os.path.join(self.tmp, "config.moved"))
+        os.mkfifo(cfg_path)    # as test_hook_bash HR3: a config that is not a regular file cannot load
+        p = self.bash_hook(root, "s1", "git commit -m m")
+        self.assertEqual((p.returncode, p.stdout), (2, ""))
+        self.assertEqual(p.stderr, "FAIL hook.bash.config: .strict-delivery/config.yml: cannot read file "
+                                   "(not a regular file); no commit runs until the config loads; fix the config file, or "
+                                   "the human can run the command with the ! prefix\n")   # no hook.bash.context line, no gate line
+
+    def test_commit_record_lost_between_state_accesses(self):   # R32-B3, F-20261210-xpds (F2a): one store access per commit
+        # Changed pin (fix round 1): at 07d5fa3 this test pinned "the store gone after the commit refusals: allowed, the gate
+        # gets no --role" (the role was read in a second store access that failed open). The role is now read from the one
+        # access the commit refusals made (module docstring: "entered once"), so a store that goes away after it cannot
+        # change the role: the gate still gets `--role implementer`, and the store is entered once, never twice.
+        root = self.repo("strict")
+        sid = self.uid("lost")
+        fields = self.subagent(root, sid, "implementer")
+        ctx = self.ctx_of("bash-commit", root, sid=sid, agent_id="a1", transcript=fields["transcript_path"])
+        want = [["--root", root, "--session", sid, "--role", "implementer"]]
+        entered, armed, real_refusals, real_locked = [], [], pre_bash.commit_refusals, session.locked
+
+        def refusals(*args, **kw):
+            lines = real_refusals(*args, **kw)
+            armed.append(True)     # from here on the store is gone: a second access would find no record
+            return lines
+
+        def locked(env, key):
+            if armed:
+                raise session.SessionUnavailable("store gone")
+            entered.append(key)
+            return real_locked(env, key)
+        with mock.patch("gates.hooks.pre_bash.commit_refusals", refusals), mock.patch("gates.lib.session.locked", locked):
+            out, calls = self.spy("bash-commit", ctx)
+        self.assertEqual(armed, [True])
+        self.assertEqual(entered, [sid])    # entered once
+        self.assertEqual((out_view(out), calls), (("allow", []), want))   # the role of the one record read
+
+    def test_commit_store_entered_once(self):   # F2a: no second entry on the unmocked path either
+        root = self.repo("strict")
+        sid = self.uid("once")
+        fields = self.subagent(root, sid, "implementer")
+        ctx = self.ctx_of("bash-commit", root, sid=sid, agent_id="a1", transcript=fields["transcript_path"])
+        entered, real_locked = [], session.locked
+
+        def locked(env, key):
+            entered.append(key)
+            return real_locked(env, key)
+        with mock.patch("gates.lib.session.locked", locked):
+            out, calls = self.spy("bash-commit", ctx)
+        self.assertEqual(entered, [sid])
+        self.assertEqual(calls, [["--root", root, "--session", sid, "--role", "implementer"]])
+
+    def test_commit_store_down_refused_before_the_gate(self):   # F2a: the store failing at the one access
+        root = self.repo("strict")
+        sid = self.uid("down")
+        fields = self.subagent(root, sid, "implementer")
+        ctx = self.ctx_of("bash-commit", root, sid=sid, agent_id="a1", transcript=fields["transcript_path"])
+
+        def locked(env, key):
+            raise session.SessionUnavailable("store gone")
+        with mock.patch("gates.lib.session.locked", locked):
+            out, calls = self.spy("bash-commit", ctx)
+        self.assertEqual(calls, [])     # the target is refused first (no worktree is known without the store): no role-less gate
+        kind, lines = out_view(out)
+        self.assertEqual(kind, "deny")
+        self.assertTrue(lines[0].startswith("FAIL hook.bash.target: "), lines)
+
+    def test_store_down_still_gates_context(self):   # the store is unavailable: the context gate still runs
+        root = self.repo("strict")
+        env = {k: v for k, v in self.env.items() if k != "CLAUDE_PLUGIN_DATA"}
+        p = self.agent_hook(root, "s1", env=env)
+        kind, lines = seen_view(p)
+        self.assertEqual(kind, "deny")
+        self.assertIn(self.fail_read(root, "docs/a.md"), lines)
+        self.assertEqual(lines[-1], AGENT_CTX)
+

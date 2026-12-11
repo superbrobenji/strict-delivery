@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261211-ydtf
+status: open
+source: "residual R3.2 delta review 3 (residual/R3.2-review-3.md) F3: mutations/F-20261211-5fct.md RUN 2 records exit=1 and a pipe-free command; the executed run was piped through grep/sed (rc masked; R3.2-fix-r2-impl.md slip). The FAILED result is corroborated by two red runs. Owner: R3.2 follow-up (proposed)."
+severity: LOW
+class: "mutation-transcript lines whose command or exit differs from the executed run: F-20261211-5fct.md RUN 2"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: R3.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: a83126ccf6792a50f0aa68d20cf0436c73643c30
+    by: controller-residual-23
+review_round: 3
+caused_by_change: true
+dimension: mutation transcript text

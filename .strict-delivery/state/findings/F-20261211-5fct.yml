@@ -1,0 +1,32 @@
+schema: finding/1
+id: F-20261211-5fct
+status: fixed-unpinned
+source: "residual R3.2 delta review 2 part B (residual/R3.2-review-2b.md) F1: pre_bash.py:200 gates only call.sub == commit, so a ! alias forwarding \"$@\" (git x commit -m m, x = !git \"$@\") runs a commit with no context gate; gated at 874f8c3"
+severity: LOW
+class: "commands that run a commit but resolve to call.sub other than commit: git x commit -m m (x = !git \"$@\"), git f commit -m m (f = !f() { git \"$@\"; }; f); refused siblings (not members): git y -m m (y = !git commit), git -c alias.q=commit q; search: reviewer probe1.py over 27 texts, git grep -n '\"commit\"' -- gates/hooks"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: R3.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: bc32dd4d7aeac2747c96b50fac6873680a246954
+    by: controller-residual-23
+  - status: planned
+    sha: e2c0ad3b4fd47733dc194612accbc50fc64c052e
+    by: implementer-R3.2-r2
+  - status: in-progress
+    sha: e2c0ad3b4fd47733dc194612accbc50fc64c052e
+    by: implementer-R3.2-r2
+  - status: fixed-unpinned
+    sha: 02da94651674034d23c029d49ddccda6f30de191
+    by: implementer-R3.2-r2
+review_round: 2
+caused_by_change: true
+dimension: command text classified as a commit

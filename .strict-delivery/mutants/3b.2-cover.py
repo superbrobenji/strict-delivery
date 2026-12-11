@@ -296,7 +296,9 @@ M = {
     # pre_bash.py:160 ported: ch/hk2-3b2-mutants-task.py M43
     'CV-task-M43': ('gates/hooks/pre_bash.py', 'return fails + commit_refusals(command, p0, run, stop=True)', 'return fails + commit_refusals(command, p0, run)'),
     # pre_bash.py:161 ported: ch/hk2-3b2-mutants-task.py M42
-    'CV-task-M42': ('gates/hooks/pre_bash.py', 'return commit_refusals(command, _policy(ctx, root, aliases), run)', 'return commit_refusals(command, p0, run)'),
+    # Re-pointed by R3.2 (:76): the target policy is now bound to `target` on the line above its commit_refusals call (the
+    # context gate reads the same policy); the mutant still judges the commit with the hook root's policy, the same test kills it.
+    'CV-task-M42': ('gates/hooks/pre_bash.py', '    target = _policy(ctx, root, aliases)\n', '    target = p0\n'),
     # pre_bash.py:168 message: FAIL hook.bash.input: command must be a string; %s
     'CV-P168-1': ('gates/hooks/pre_bash.py', '    if type(ctx.tool_input) is not dict:   # row ET34: the input line, never an exception\n        return Outcome(deny=["FAIL hook.bash.input: command must be a string; %s" % _WAY])\n', '    if type(ctx.tool_input) is not dict:   # row ET34: the input line, never an exception\n        return Outcome(deny=["FAIL hook.bashx.input: command must be a string; %s" % _WAY])\n'),
     # pre_bash.py:170 ported: ch/hk2-3b2-mutants-task.py M41
