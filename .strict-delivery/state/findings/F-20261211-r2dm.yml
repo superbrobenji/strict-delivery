@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261211-r2dm
+status: open
+source: "residual R3.2 delta review 3 (residual/R3.2-review-3.md) F2: the F1b generator has no cell for 5fct members reaching sub None by another route (chain to a ! alias, -P/--no-pager/-C before the alias, env git x commit, !git commit \"$@\", empty and options-only aliases, -c alias.k=... k commit); production gates them (probe), the tests do not pin it. Owner: R3.2 follow-up (proposed)."
+severity: LOW
+class: "5fct routes to call.sub None untested: chain-to-!, -P/--no-pager/-C prefix, env wrapper, !git commit \"$@\", empty/options-only alias, -c alias.k=...; tested: x, f, y, e, ci, lg, none; search: reviewer probe.py"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: R3.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: a83126ccf6792a50f0aa68d20cf0436c73643c30
+    by: controller-residual-23
+review_round: 3
+caused_by_change: true
+dimension: texts whose subcommand cannot be resolved

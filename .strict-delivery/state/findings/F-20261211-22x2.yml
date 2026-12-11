@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261211-22x2
+status: open
+source: "residual R3.2 delta review 3 (residual/R3.2-review-3.md) F1: vbth remainder: tests/test_hook_context_gate.py:586-587 F1_DROPPED keeps (config, a path after --) and (config, a ref name) with a false reason; git config user.name commit and git config -- alias.ci commit are buildable; omission pre-existing (absent at e2c0ad3). Owner: R3.2 follow-up (proposed)."
+severity: LOW
+class: "F1a generator pairs dropped though buildable: (config, a ref name), (config, a path after --); search: each of the 37 dropped pairs read against git; grep -n F1_DROPPED tests/test_hook_context_gate.py"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: R3.2-follow-up-proposed
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: a83126ccf6792a50f0aa68d20cf0436c73643c30
+    by: controller-residual-23
+review_round: 3
+caused_by_change: false
+dimension: generated case list F1a (subcommand x place x form)
