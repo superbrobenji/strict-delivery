@@ -183,6 +183,32 @@ class TestKeyPairMatrix(KeyPairFixture):
         self.assertEqual(refused, [16, 18, 19])  # the refused cells of each shard, pinned for the shard modules
         self.assertEqual((tuple(refused), sum(refused)), (SHARD_REFUSED, REFUSED_CELLS))
 
+    def test_shard_modules_slice_with_their_own_index(self):  # F-20261210-chmx: the call sites of shard_of, not only its slices
+        """Each shard module's ``SHARD`` is its letter's index (a 0, b 1, c 2) and its ``test_key_pair_matrix`` slices the one shuffled
+        order with ``order = shard_of(order, SHARD)`` before its first loop. Read from the module source with ``ast`` (a module is
+        imported, no cell of the generator runs), so a copied module that keeps another module's ``SHARD``, or drops the slicing call,
+        fails here instead of running one third of the generator twice and one third never."""
+        import ast
+        import importlib
+        want = ast.dump(ast.parse("order = shard_of(order, SHARD)").body[0])
+        for letter, index in (("a", 0), ("b", 1), ("c", 2)):  # written by hand: the letter's position in the alphabet minus one
+            with self.subTest(module="tests.test_init_key_pairs_matrix_" + letter):
+                mod = importlib.import_module("tests.test_init_key_pairs_matrix_" + letter)
+                with open(mod.__file__, encoding="utf-8") as fh:
+                    tree = ast.parse(fh.read())
+                consts = [n.value.value for n in tree.body if isinstance(n, ast.Assign) and isinstance(n.value, ast.Constant)
+                          and [t.id for t in n.targets if isinstance(t, ast.Name)] == ["SHARD"]]
+                self.assertEqual(consts, [index])  # one module-level ``SHARD = <int>``, the index of the module's letter
+                self.assertEqual((mod.SHARD, mod.shard_of is shard_of), (index, True))  # the generator's own slicing function
+                methods = [m for c in tree.body if isinstance(c, ast.ClassDef) for m in c.body
+                           if isinstance(m, ast.FunctionDef) and m.name == "test_key_pair_matrix"]
+                self.assertEqual(len(methods), 1)
+                body = methods[0].body
+                slices = [k for k, s in enumerate(body) if ast.dump(s) == want]
+                loops = [k for k, s in enumerate(body) if isinstance(s, ast.For)]
+                self.assertEqual(len(slices), 1)  # the slicing call is there, once
+                self.assertTrue(loops and slices[0] < loops[0], (slices, loops))  # and runs before the cells are looped over
+
     def test_sibling_prefix_is_accepted(self):
         """The ``/`` boundary of the doctor refusal: ``pp/q`` and ``pp/qx`` (the first a prefix of the second's text, not a
         parent) are two paths for every one of the 91 key pairs; init accepts the layout and doctor passes every line."""
