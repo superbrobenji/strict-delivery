@@ -197,7 +197,9 @@ def _judged(ctx: HookContext, command: str, scan, aliases: dict, p0: Policy, cal
         return fails + commit_refusals(command, p0, run, stop=True)
     target = _policy(ctx, root, aliases)
     lines = commit_refusals(command, target, run)
-    if call is not None and call.sub == "commit":   # F-20261210-82nd: the subcommand `commit_refusals` reads for its `-n` step
+    # F-20261210-82nd: gated when the subcommand `commit_refusals` reads for its `-n` step is `commit`; F-20261211-5fct: also when
+    # it cannot be resolved (`call.sub` None: a `!` alias, which `effective_words` counts as a commit, may run one), fail closed
+    if call is not None and (call.sub is None or call.sub == "commit"):
         return lines + _context_lines(ctx, target, warns, p0.state_access)
     return lines
 

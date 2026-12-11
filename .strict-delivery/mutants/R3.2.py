@@ -50,12 +50,27 @@ M = {
     'R32-B9': ('gates/hooks/pre_bash.py', '"read the files named above and commit again; %s" % _WAY', '"read the files named above and commit againX; %s" % _WAY'),
     'R32-B10': ('gates/hooks/pre_bash.py', '"FAIL hook.bash.context: %s; %s" % (safe_text(e), _WAY)', '"FAIL hook.bash.contextX: %s; %s" % (safe_text(e), _WAY)'),
     # fix round 1, Bash side (F-20261210-82nd, -xpds): the commit classifier of the context gate and the one-entry state access.
-    # No id on the `call is not None` operand of B11's condition: equivalent, a plain text holding a commit word always has a
-    # program word (an assignment-only text is not plain), so `call` is never None there (stream-common :70 equivalence).
-    'R32-B11': ('gates/hooks/pre_bash.py', '    if call is not None and call.sub == "commit":', '    if call is not None:'),
-    'R32-B12': ('gates/hooks/pre_bash.py', 'call.sub == "commit":   # F-20261210-82nd', 'call.sub != "commit":   # F-20261210-82nd'),
+    # No id on the `call is not None` operand of B11's condition (recorded as R32-B15 in the round 2 comment below).
+    # Fix round 2 (F-20261211-5fct) re-points B11 and B12 to the condition `call is not None and (call.sub is None or call.sub ==
+    # "commit")`: B11 drops the whole subcommand test (every plain git text holding the word is gated again, as at 07d5fa3);
+    # B12 swaps `==` for `!=` on the operand that resolves to commit.
+    'R32-B11': ('gates/hooks/pre_bash.py', '    if call is not None and (call.sub is None or call.sub == "commit"):', '    if call is not None:'),
+    'R32-B12': ('gates/hooks/pre_bash.py', 'or call.sub == "commit"):', 'or call.sub != "commit"):'),
     'R32-B13': ('gates/hooks/pre_bash.py', '        if not kept:\n            kept.append(read())', '        if True:\n            kept.append(read())'),
     'R32-B14': ('gates/hooks/pre_bash.py', '        if not kept:\n            kept.append(read())', '        if False:\n            kept.append(read())'),
+    # Fix round 2 (F-20261211-5fct), one id per operand of the new guard `call is not None and (call.sub is None or call.sub ==
+    # "commit")` (boundary variants only, stream-common :84-:90):
+    # R32-B15 (`call is not None` forced True) is dropped as equivalent: a text that reaches the plain branch is plain, and every
+    # plain text has a program word (an assignment-only, redirect-only, grouped or negated text is not plain: probed over 12
+    # such texts, all plain=False), so `call` is never None there and `True and ...` runs the same lines.
+    # R32-B16: the `call.sub is None` operand dropped (a `!` alias gets no context gate again: the 5fct hole).
+    'R32-B16': ('gates/hooks/pre_bash.py', '(call.sub is None or call.sub == "commit"):', '(call.sub == "commit"):'),
+    # R32-B17: the `call.sub is None` operand forced True (every call is gated: log, show, config and the other subcommands too).
+    'R32-B17': ('gates/hooks/pre_bash.py', '(call.sub is None or call.sub == "commit"):', '(True or call.sub == "commit"):'),
+    # R32-B18: the `call.sub == "commit"` operand dropped (a commit and `ci` get no context gate).
+    'R32-B18': ('gates/hooks/pre_bash.py', '(call.sub is None or call.sub == "commit"):', '(call.sub is None):'),
+    # Dropped as equivalent: `call.sub == "commit"` forced True behaves as B17 (every call is gated), `call.sub is None` forced
+    # False behaves as B16, `call.sub == "commit"` forced False behaves as B18; each is the same text change as the id it equals.
 }
 KILL = {
     'R32-C1': ('tests.test_gate_context',),
@@ -100,10 +115,14 @@ KILL = {
     'R32-B12': ('tests.test_hook_context_gate',),
     'R32-B13': ('tests.test_hook_context_gate',),
     'R32-B14': ('tests.test_hook_context_gate',),
+    'R32-B16': ('tests.test_hook_context_gate',),
+    'R32-B17': ('tests.test_hook_context_gate',),
+    'R32-B18': ('tests.test_hook_context_gate',),
 }
 GUARD = (
     'R32-C1', 'R32-C2', 'R32-C3', 'R32-C4',
     'R32-A1', 'R32-A2', 'R32-A3', 'R32-A4', 'R32-A5', 'R32-A6', 'R32-A7', 'R32-A8', 'R32-A9', 'R32-A10',
     'R32-A15', 'R32-A16', 'R32-A17', 'R32-A18', 'R32-A19', 'R32-A20', 'R32-A21', 'R32-A22',
     'R32-B1', 'R32-B2', 'R32-B3', 'R32-B4', 'R32-B5', 'R32-B6', 'R32-B7', 'R32-B8', 'R32-B11', 'R32-B12', 'R32-B13', 'R32-B14',
+    'R32-B16', 'R32-B17', 'R32-B18',
 )

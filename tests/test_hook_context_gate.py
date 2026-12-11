@@ -20,7 +20,8 @@ import unittest
 from unittest import mock
 
 from gates.hooks import pre_agent, pre_bash
-from gates.lib import config, dispatch, receipts, session
+from gates.lib import config, dispatch, receipts, session, shellscan
+from gates.lib.bashpolicy import git_call
 from gates.lib.hookio import HookContext
 from gates.lib.result import Result
 from gates.tools import githooks
@@ -522,38 +523,112 @@ ROLES = ("program_controller", "stream_controller", "controller", "implementer",
 
 
 # Group F1a (F-20261210-82nd): which Bash commands are gated as a commit. Dimensions: the git subcommand x where the word
-# `commit` sits in the text x the compound form. The filter is the table's own keys: a (subcommand, place) pair with no text
-# is unbuildable (the word is the subcommand of `commit` and of its alias, so `commit` has no `absent` and no `a config key`
-# member; a subcommand without that kind of operand has no member for that place).
-F1_SUBS = ("commit", "ci (alias: commit)", "log", "lg (alias: log --grep commit)", "show", "config", "branch", "tag",
+# `commit` sits in the text x the compound form. The filter is explicit (F-20261211-vbth, stream-common :79): every
+# (subcommand, place) pair is either a text in F1_TEXT or a reason in F1_DROPPED saying why no text exists (never both, never
+# neither: the test checks the whole product). A pair is buildable when git parses a text that holds the word in that place
+# and reads it there; a pair git reads as another place (a word after `--` that the command reads as a ref, a key or a
+# topic) is dropped, the place it falls into being kept.
+F1_SUBS =("commit", "ci (alias: commit)", "log", "lg (alias: log --grep commit)", "show", "config", "branch", "tag",
            "rev-parse", "stash list", "notes", "cherry-pick", "revert", "rebase", "help")
 F1_PLACES = ("absent", "the subcommand", "an option value", "a path after --", "a ref name", "a config key")
 F1_FORMS = ("plain", "; ls", "&& ls")
 F1_TEXT = {
     ("commit", "the subcommand"): "git commit -m m", ("commit", "an option value"): "git commit -m commit",
     ("commit", "a path after --"): "git commit -m m -- commit", ("commit", "a ref name"): "git commit -C commit",
-    ("ci (alias: commit)", "the subcommand"): "git ci -m m",
+    ("ci (alias: commit)", "the subcommand"): "git ci -m m", ("ci (alias: commit)", "an option value"): "git ci -m commit",
+    ("ci (alias: commit)", "a path after --"): "git ci -m m -- commit", ("ci (alias: commit)", "a ref name"): "git ci -C commit",
     ("log", "absent"): "git log --oneline", ("log", "an option value"): "git log --grep commit",
     ("log", "a path after --"): "git log --oneline -- commit", ("log", "a ref name"): "git log commit",
     ("lg (alias: log --grep commit)", "an option value"): "git lg",
+    ("lg (alias: log --grep commit)", "a path after --"): "git lg -- commit",
+    ("lg (alias: log --grep commit)", "a ref name"): "git lg commit",
     ("show", "absent"): "git show HEAD", ("show", "a path after --"): "git show HEAD -- commit",
-    ("show", "a ref name"): "git show commit",
+    ("show", "a ref name"): "git show commit", ("show", "an option value"): "git show --grep commit HEAD",
     ("config", "absent"): "git config user.name x", ("config", "an option value"): "git config --file commit user.name",
     ("config", "a config key"): "git config alias.commit x",
     ("branch", "absent"): "git branch -v", ("branch", "an option value"): "git branch --contains commit",
-    ("branch", "a ref name"): "git branch commit",
+    ("branch", "a ref name"): "git branch commit", ("branch", "a path after --"): "git branch -- commit",
     ("tag", "absent"): "git tag -l", ("tag", "an option value"): "git tag -l --contains commit", ("tag", "a ref name"): "git tag commit",
+    ("tag", "a path after --"): "git tag -- commit",
     ("rev-parse", "absent"): "git rev-parse HEAD", ("rev-parse", "a ref name"): "git rev-parse commit",
-    ("rev-parse", "a path after --"): "git rev-parse HEAD -- commit",
+    ("rev-parse", "a path after --"): "git rev-parse HEAD -- commit", ("rev-parse", "an option value"): "git rev-parse --git-path commit",
     ("stash list", "absent"): "git stash list", ("stash list", "an option value"): "git stash list --grep commit",
-    ("stash list", "a ref name"): "git stash list commit",
+    ("stash list", "a ref name"): "git stash list commit", ("stash list", "a path after --"): "git stash list -- commit",
     ("notes", "absent"): "git notes list", ("notes", "a ref name"): "git notes list commit",
-    ("notes", "an option value"): "git notes --ref commit list",
+    ("notes", "an option value"): "git notes --ref commit list", ("notes", "a path after --"): "git notes list -- commit",
+    ("cherry-pick", "absent"): "git cherry-pick HEAD",
     ("cherry-pick", "a ref name"): "git cherry-pick commit", ("cherry-pick", "an option value"): "git cherry-pick -m 1 commit",
+    ("revert", "absent"): "git revert HEAD",
     ("revert", "a ref name"): "git revert commit", ("revert", "an option value"): "git revert -m 1 commit",
+    ("rebase", "absent"): "git rebase main",
     ("rebase", "a ref name"): "git rebase commit", ("rebase", "an option value"): "git rebase --onto commit HEAD",
     ("help", "absent"): "git help", ("help", "a ref name"): "git help commit",
 }
+# Every dropped pair with its reason (F-20261211-vbth). Checked against git in a scratch repository where the reason says git
+# reads the word differently: `git cherry-pick HEAD~1 -- commit` and `git revert --no-commit HEAD -- commit` answer "fatal: bad
+# revision 'commit'", `git rebase HEAD -- commit` "no such branch/commit 'commit'", `git help -- commit` and `git help -m commit`
+# open the page of `commit`, `git config -- commit` answers "key does not contain a section: commit".
+_R_SUB = "the subcommand is %s, not the word: only `commit` has the word as its subcommand"
+_R_NOCFG = "takes no config key operand: a config key is only the operand of `git config`"
+_R_ALIAS_SUB = "the subcommand is the alias name, not the word"
+_R_ALIAS_ABSENT = "the alias expands to a text that holds the word, so the word is never absent"
+_R_PATH_REF = "takes no pathspec: git reads the word after -- as a ref (fatal: bad revision), the ref-name place, kept"
+F1_DROPPED = {
+    ("commit", "absent"): "the subcommand is the word, so it is always present",
+    ("commit", "a config key"): _R_NOCFG,
+    ("ci (alias: commit)", "absent"): _R_ALIAS_ABSENT, ("ci (alias: commit)", "a config key"): _R_NOCFG,
+    ("log", "the subcommand"): _R_SUB % "log", ("log", "a config key"): _R_NOCFG,
+    ("lg (alias: log --grep commit)", "absent"): _R_ALIAS_ABSENT,
+    ("lg (alias: log --grep commit)", "the subcommand"): _R_ALIAS_SUB,
+    ("lg (alias: log --grep commit)", "a config key"): _R_NOCFG,
+    ("show", "the subcommand"): _R_SUB % "show", ("show", "a config key"): _R_NOCFG,
+    ("config", "the subcommand"): _R_SUB % "config",
+    ("config", "a path after --"): "takes no pathspec: git reads the word after -- as the key (error: key does not contain a section), the config-key place, kept",
+    ("config", "a ref name"): "takes no ref operand: its only ref is the value of --blob, the option-value place, kept",
+    ("branch", "the subcommand"): _R_SUB % "branch", ("branch", "a config key"): _R_NOCFG,
+    ("tag", "the subcommand"): _R_SUB % "tag", ("tag", "a config key"): _R_NOCFG,
+    ("rev-parse", "the subcommand"): _R_SUB % "rev-parse", ("rev-parse", "a config key"): _R_NOCFG,
+    ("stash list", "the subcommand"): _R_SUB % "stash", ("stash list", "a config key"): _R_NOCFG,
+    ("notes", "the subcommand"): _R_SUB % "notes", ("notes", "a config key"): _R_NOCFG,
+    ("cherry-pick", "the subcommand"): _R_SUB % "cherry-pick", ("cherry-pick", "a path after --"): _R_PATH_REF,
+    ("cherry-pick", "a config key"): _R_NOCFG,
+    ("revert", "the subcommand"): _R_SUB % "revert", ("revert", "a path after --"): _R_PATH_REF, ("revert", "a config key"): _R_NOCFG,
+    ("rebase", "the subcommand"): _R_SUB % "rebase",
+    ("rebase", "a path after --"): "takes no pathspec: git reads the word after -- as a branch or commit (fatal: no such branch/commit), the ref-name place, kept",
+    ("rebase", "a config key"): _R_NOCFG,
+    ("help", "the subcommand"): _R_SUB % "help",
+    ("help", "an option value"): "its options take no value: `-m commit` is a flag and a topic, the ref-name place (a help topic), kept",
+    ("help", "a path after --"): "takes no pathspec: git reads the word after -- as the topic, the ref-name place, kept",
+    ("help", "a config key"): _R_NOCFG,
+}
+
+# Group F1b (F-20261211-5fct): a plain git text whose subcommand cannot be resolved. Dimensions: the alias kind x where the
+# word `commit` sits (generated by a scratch script, printed here as the table the test types in) x the plain form only
+# (the compound forms are F1a's). The filter: a pair is dropped when no text can hold the place (reason in F1B_DROPPED).
+F1B_ALIASES = {"ci": "commit", "lg": "log --grep commit", "x": '!git "$@"', "f": '!f() { git "$@"; }; f',
+               "y": "!git commit", "e": "!echo hi"}
+F1B_KINDS = ("none", "ci", "lg", "x", "f", "y", "e")
+F1B_ARGS = ("absent", "as the subcommand", "an operand of another subcommand")
+F1B_TEXT = {
+    ("none", "absent"): "git status", ("none", "as the subcommand"): "git commit -m m",
+    ("none", "an operand of another subcommand"): "git log commit",
+    ("ci", "absent"): "git ci -m m", ("ci", "as the subcommand"): "git ci -m commit",
+    ("lg", "absent"): "git lg", ("lg", "as the subcommand"): "git lg commit",
+    ("x", "absent"): "git x status", ("x", "as the subcommand"): "git x commit -m m",
+    ("x", "an operand of another subcommand"): "git x log commit",
+    ("f", "absent"): "git f status", ("f", "as the subcommand"): "git f commit -m m",
+    ("f", "an operand of another subcommand"): "git f log commit",
+    ("y", "absent"): "git y -m m", ("y", "as the subcommand"): "git y commit",
+    ("y", "an operand of another subcommand"): "git y log commit",
+    ("e", "absent"): "git e", ("e", "as the subcommand"): "git e commit",
+    ("e", "an operand of another subcommand"): "git e log commit",
+}
+F1B_DROPPED = {
+    ("ci", "an operand of another subcommand"): "the alias name is the subcommand, so no other subcommand can follow it",
+    ("lg", "an operand of another subcommand"): "the alias name is the subcommand, so no other subcommand can follow it",
+}
+# Plain texts with a wrapper in front of git (F-20261211-5fct, the class's wrapper members): the production reading of each.
+F1B_WRAPPERS = ("env git commit -m m", "command git commit -m m", "echo git commit")
 
 
 class RoleG3(Env):
@@ -568,11 +643,24 @@ class RoleG3(Env):
         cells = list(itertools.product(F1_SUBS, F1_PLACES, F1_FORMS))
         self.assertEqual(len(cells), 15 * 6 * 3)
         kept = [c for c in cells if (c[0], c[1]) in F1_TEXT]
-        # hand count of the table: commit 4, ci 1, log 4, lg 1, show 3, config 3, branch 3, tag 3, rev-parse 3, stash list 3,
-        # notes 3, cherry-pick 2, revert 2, rebase 2, help 2
-        self.assertEqual(len(F1_TEXT), 4 + 1 + 4 + 1 + 3 + 3 + 3 + 3 + 3 + 3 + 3 + 2 + 2 + 2 + 2)
-        self.assertEqual(len(F1_TEXT), 39)
-        self.assertEqual(len(kept), 39 * 3)
+        # F-20261211-vbth: the filter is explicit. Every pair of the 15 x 6 product is kept (a text) or dropped (a reason), none
+        # in both and none in neither; the 90 pairs are typed by hand as 53 kept and 37 dropped.
+        pairs = set(itertools.product(F1_SUBS, F1_PLACES))
+        self.assertEqual(len(pairs), 90)
+        self.assertEqual(set(F1_TEXT) & set(F1_DROPPED), set())
+        self.assertEqual(set(F1_TEXT) | set(F1_DROPPED), pairs)
+        self.assertEqual(len(F1_TEXT) + len(F1_DROPPED), 90)
+        # hand count of the kept pairs: commit 4, ci 4, log 4, lg 3, show 4, config 3, branch 4, tag 4, rev-parse 4, stash list 4,
+        # notes 4, cherry-pick 3, revert 3, rebase 3, help 2
+        self.assertEqual(len(F1_TEXT), 4 + 4 + 4 + 3 + 4 + 3 + 4 + 4 + 4 + 4 + 4 + 3 + 3 + 3 + 2)
+        self.assertEqual(len(F1_TEXT), 53)
+        # hand count of the dropped pairs: commit 2, ci 2, log 2, lg 3, show 2, config 3, branch 2, tag 2, rev-parse 2,
+        # stash list 2, notes 2, cherry-pick 3, revert 3, rebase 3, help 4
+        self.assertEqual(len(F1_DROPPED), 2 + 2 + 2 + 3 + 2 + 3 + 2 + 2 + 2 + 2 + 2 + 3 + 3 + 3 + 4)
+        self.assertEqual(len(F1_DROPPED), 37)
+        for pair, why in F1_DROPPED.items():
+            self.assertTrue(why and "\n" not in why, pair)    # one line of reason per dropped pair
+        self.assertEqual(len(kept), 53 * 3)
         root = self.repo("strict")
         git(root, "config", "alias.ci", "commit")
         git(root, "config", "alias.lg", "log --grep commit")
@@ -587,6 +675,65 @@ class RoleG3(Env):
                 self.assertEqual(calls, [["--root", root, "--session", "f1"]] if gated else [], text)
                 if not gated and form == "plain":
                     self.assertEqual(out_view(out), ("allow", []), text)
+
+    def test_commit_unresolvable_subcommand_f1b(self):   # F-20261211-5fct: a text whose subcommand cannot be resolved fails closed
+        # The rule, typed by hand from the plan (R3.2 gates "the gated commit") and decision 23: one plain git text the commit
+        # refusals judge runs the context gate unless its call resolves to a git subcommand other than commit. A `!` alias
+        # (`effective_words` counts it as a commit; its subcommand is None) may run a commit, so it is gated whatever the
+        # arguments; `ci` resolves to commit; `lg` resolves to log and a text with another subcommand holds no commit.
+        cells = list(itertools.product(F1B_KINDS, F1B_ARGS))
+        self.assertEqual(len(cells), 7 * 3)
+        self.assertEqual(set(F1B_TEXT) & set(F1B_DROPPED), set())
+        self.assertEqual(set(F1B_TEXT) | set(F1B_DROPPED), set(cells))
+        self.assertEqual(len(F1B_TEXT), 3 + 2 + 2 + 3 + 3 + 3 + 3)   # none, ci, lg, x, f, y, e
+        self.assertEqual(len(F1B_DROPPED), 2)
+        root = self.repo("strict")
+        for name, value in F1B_ALIASES.items():
+            git(root, "config", "alias." + name, value)
+        for kind, arg in cells:
+            if (kind, arg) not in F1B_TEXT:
+                continue
+            with self.subTest(kind=kind, arg=arg):
+                text = F1B_TEXT[(kind, arg)]
+                # `f` (`!f() { git "$@"; }; f`) is refused by RULE-A (`write_text_refusals`, a `!` body that is a shell function:
+                # `FAIL hook.bash.compound`) before `_judged` runs, at 874f8c3 as now: it gets no context gate, whatever the arguments
+                gated = kind in ("ci", "x", "y", "e") or (kind == "none" and arg == "as the subcommand")
+                out, calls = self.spy("bash-commit", self.ctx_of("bash-commit", root, sid="f1b", command=text))
+                self.assertEqual(calls, [["--root", root, "--session", "f1b"]] if gated else [], text)
+                verdict, lines = out_view(out)
+                if kind == "y":   # 952ebbb refuses a `!` alias whose body holds the word commit: still there
+                    self.assertEqual(verdict, "deny", text)
+                    self.assertTrue(any(ln.startswith("FAIL hook.bash.alias") for ln in lines), (text, lines))
+                elif kind == "f":
+                    self.assertEqual(verdict, "deny", text)
+                    self.assertTrue(any(ln.startswith("FAIL hook.bash.compound") for ln in lines), (text, lines))
+                else:
+                    self.assertEqual((verdict, lines), ("allow", []), text)
+
+    def test_commit_wrapper_texts_f1b(self):   # F-20261211-5fct: wrappers in front of git, each text's call and verdict
+        root = self.repo("strict")
+        want = {   # text: (plain, call is not None, call.sub is None, gate runs): each typed from the production reading
+            "env git commit -m m": (True, True, False, True),   # the call resolves to commit
+            "command git commit -m m": (False, False, True, True),   # not one plain text: judged by the compound refusal
+            "echo git commit": (True, True, True, True),   # a call with no subcommand (program echo): refused as not git
+        }
+        self.assertEqual(tuple(want), F1B_WRAPPERS)
+        for text, (plain, has_call, no_sub, gated) in want.items():
+            with self.subTest(text=text):
+                scan = shellscan.scan(text)
+                call = git_call(scan, {}) if scan.plain else None
+                self.assertEqual((scan.plain, call is not None, call is None or call.sub is None), (plain, has_call, no_sub))
+                out, calls = self.spy("bash-commit", self.ctx_of("bash-commit", root, sid="f1w", command=text))
+                self.assertEqual(calls, [["--root", root, "--session", "f1w"]] if gated else [], text)
+                verdict, lines = out_view(out)
+                if text.startswith("env"):
+                    self.assertEqual((verdict, lines), ("allow", []))
+                elif text.startswith("command"):
+                    self.assertEqual(verdict, "deny")
+                    self.assertTrue(any(ln.startswith("FAIL hook.bash.compound") for ln in lines), lines)
+                else:
+                    self.assertEqual(verdict, "deny")
+                    self.assertTrue(any(ln.startswith("FAIL hook.bash.not-git") for ln in lines), lines)
 
     def test_commit_word_without_commit_is_not_gated_through_the_hook(self):   # F-20261210-82nd, the reviewer's reproducers
         root = self.repo("strict")
