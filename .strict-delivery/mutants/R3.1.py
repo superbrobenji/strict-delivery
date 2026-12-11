@@ -39,11 +39,12 @@ M = {
     'SS-handoff-reads-except': ('gates/hooks/session_start.py', 'except (GateError, ValueError) as e:', 'except ZeroDivisionError as e:'),
     'SS-handoff-reads-text': ('gates/hooks/session_start.py', 'reasons.append(str(e))', 'reasons.append("")'),
     'SS-handoff-reads-extend': ('gates/hooks/session_start.py', '        reads.extend(found)\n', '        pass\n'),
-    'SS-reads-passed': ('gates/hooks/session_start.py', '_context_lines(ctx.root, cfg, reads)', '_context_lines(ctx.root, cfg, [])'),
-    'SS-lines-wired': ('gates/hooks/session_start.py', '    lines.extend(_context_lines(ctx.root, cfg, reads))\n', '    pass\n'),
+    # removed SS-reads-passed: its line (the _context_lines call) gained the counts argument (line 76); the id was a call argument, not a condition (line 100, :84.1)
+    # removed SS-lines-wired: its line (the _context_lines call) gained the counts argument (line 76); the id was a call statement, not a condition (line 100, :84.1)
     'SS-ctx-load-catch': ('gates/hooks/session_start.py', '    except GateError as e:\n        return ["FAIL hook.session-start.context: " + why(e)]', '    except ZeroDivisionError as e:\n        return ["FAIL hook.session-start.context: " + why(e)]'),
     'SS-ctx-load-label': ('gates/hooks/session_start.py', '"FAIL hook.session-start.context: "', '"FAIL hook.session-start.context-file: "'),
-    'SS-no-kinds-every': ('gates/hooks/session_start.py', '        if not row.get("every"):\n            return []\n', '        if False:\n            return []\n'),
+    # re-pointed SS-no-kinds-every (line 76): its return value became `out` (the handoff lines, F1)
+    'SS-no-kinds-every': ('gates/hooks/session_start.py', '        if not row.get("every"):\n            return out\n', '        if False:\n            return out\n'),
     'SS-every-name': ('gates/hooks/session_start.py', 'names = ["every"]', 'names = ["plan"]'),
     'SS-kinds-order': ('gates/hooks/session_start.py', 'names = [k for k in context.KINDS if k in kinds]', 'names = [k for k in kinds if k in context.KINDS]'),
     'SS-every-kind': ('gates/hooks/session_start.py', 'kind = "plan" if name == "every" else name', 'kind = name'),
@@ -68,6 +69,13 @@ M = {
     'SS-read-form': ('gates/hooks/session_start.py', '"read %s lines %d-%d blob %s -- %s"', '"read %s lines %d-%d sha %s -- %s"'),
     'SS-read-why': ('gates/hooks/session_start.py', 'blob, safe_text(entry["why"]))', 'blob, "")'),
     'SS-read-lines': ('gates/hooks/session_start.py', 'context.split(abs_path, entry.get("lines"), cfg)', 'context.split(abs_path, None, cfg)'),
+    # fix round 1, child 1 (F1 handoff reads never dropped silently, F7 blob-id line names the entry); F6 removed a line with no id
+    'SS-np-off': ('gates/hooks/session_start.py', 'if not any(n in context.HANDOFFS for n in names):', 'if False:'),
+    'SS-np-always': ('gates/hooks/session_start.py', 'if not any(n in context.HANDOFFS for n in names):', 'if True:'),
+    'SS-np-count': ('gates/hooks/session_start.py', 'for rel, n in counts if n > 0]', 'for rel, n in counts if n >= 0]'),
+    'SS-np-msg': ('gates/hooks/session_start.py', '%d required reads not printed', '%d required reads dropped'),
+    'SS-blob-catch': ('gates/hooks/session_start.py', 'except GateError as e:   # the library texts do not all name the file (review 1 F7)', 'except ZeroDivisionError as e:   # the library texts do not all name the file (review 1 F7)'),
+    'SS-blob-msg': ('gates/hooks/session_start.py', 'raise GateError("%s: %s" % (path, e)) from None', 'raise GateError("%s %s" % (path, e)) from None'),
 }
 KILL = {
     'PR-exact-isinstance': ('tests.test_hook_entry',),
@@ -100,8 +108,6 @@ KILL = {
     'SS-handoff-reads-except': ('tests.test_hook_session_start',),
     'SS-handoff-reads-text': ('tests.test_hook_session_start',),
     'SS-handoff-reads-extend': ('tests.test_hook_session_start',),
-    'SS-reads-passed': ('tests.test_hook_session_start',),
-    'SS-lines-wired': ('tests.test_hook_session_start',),
     'SS-ctx-load-catch': ('tests.test_hook_session_start',),
     'SS-ctx-load-label': ('tests.test_hook_session_start',),
     'SS-no-kinds-every': ('tests.test_hook_session_start',),
@@ -129,6 +135,12 @@ KILL = {
     'SS-read-form': ('tests.test_hook_session_start',),
     'SS-read-why': ('tests.test_hook_session_start',),
     'SS-read-lines': ('tests.test_hook_session_start',),
+    'SS-np-off': ('tests.test_hook_session_start',),
+    'SS-np-always': ('tests.test_hook_session_start',),
+    'SS-np-count': ('tests.test_hook_session_start',),
+    'SS-np-msg': ('tests.test_hook_session_start',),
+    'SS-blob-catch': ('tests.test_hook_session_start',),
+    'SS-blob-msg': ('tests.test_hook_session_start',),
 }
 GUARD = (
     'PR-exact-isinstance',
@@ -169,4 +181,10 @@ GUARD = (
     'SS-read-symlink-real',
     'SS-read-outside-off',
     'SS-read-outside-slash',
+    'SS-np-off',
+    'SS-np-always',
+    'SS-np-count',
+    'SS-np-msg',
+    'SS-blob-catch',
+    'SS-blob-msg',
 )
