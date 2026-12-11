@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261210-jtu6
-status: in-progress
+status: fixed-unpinned
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk17-3b3-rv3a.md F-A
 severity: MEDIUM
 class: "configured fetch refspec x command form that applies it: fetch, pull, remote update (refused); remote prune (F-A, passes); remote add -f --mirror=fetch (F-B, passes); fetch/pull under fetch.all (F-C, passes)"
@@ -13,7 +13,10 @@ owner:
   task: 3b.3
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 980887e97f017e4b90e70e8ad1a06d812a4b1c26:tests/test_bashpolicy.py
+  - 980887e97f017e4b90e70e8ad1a06d812a4b1c26:tests/test_hook_bash_rules.py
+  - 980887e97f017e4b90e70e8ad1a06d812a4b1c26:tests/basemover_cases.py
 history:
   - status: open
     sha: 479b790253696abf8a1af1453ee8ba7b58f95f4a
@@ -23,6 +26,9 @@ history:
     by: implementer-hk17n1
   - status: in-progress
     sha: 479b790253696abf8a1af1453ee8ba7b58f95f4a
+    by: implementer-hk17n1
+  - status: fixed-unpinned
+    sha: 980887e97f017e4b90e70e8ad1a06d812a4b1c26
     by: implementer-hk17n1
 review_round: 3
 caused_by_change: false
