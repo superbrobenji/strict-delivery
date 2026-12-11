@@ -413,9 +413,82 @@ ROLES = ("program_controller", "stream_controller", "controller", "implementer",
          "investigator", "plan_writer", "plan_reviewer", "drafter")
 
 
+# Group F1a (F-20261210-82nd): which Bash commands are gated as a commit. Dimensions: the git subcommand x where the word
+# `commit` sits in the text x the compound form. The filter is the table's own keys: a (subcommand, place) pair with no text
+# is unbuildable (the word is the subcommand of `commit` and of its alias, so `commit` has no `absent` and no `a config key`
+# member; a subcommand without that kind of operand has no member for that place).
+F1_SUBS = ("commit", "ci (alias: commit)", "log", "lg (alias: log --grep commit)", "show", "config", "branch", "tag",
+           "rev-parse", "stash list", "notes", "cherry-pick", "revert", "rebase", "help")
+F1_PLACES = ("absent", "the subcommand", "an option value", "a path after --", "a ref name", "a config key")
+F1_FORMS = ("plain", "; ls", "&& ls")
+F1_TEXT = {
+    ("commit", "the subcommand"): "git commit -m m", ("commit", "an option value"): "git commit -m commit",
+    ("commit", "a path after --"): "git commit -m m -- commit", ("commit", "a ref name"): "git commit -C commit",
+    ("ci (alias: commit)", "the subcommand"): "git ci -m m",
+    ("log", "absent"): "git log --oneline", ("log", "an option value"): "git log --grep commit",
+    ("log", "a path after --"): "git log --oneline -- commit", ("log", "a ref name"): "git log commit",
+    ("lg (alias: log --grep commit)", "an option value"): "git lg",
+    ("show", "absent"): "git show HEAD", ("show", "a path after --"): "git show HEAD -- commit",
+    ("show", "a ref name"): "git show commit",
+    ("config", "absent"): "git config user.name x", ("config", "an option value"): "git config --file commit user.name",
+    ("config", "a config key"): "git config alias.commit x",
+    ("branch", "absent"): "git branch -v", ("branch", "an option value"): "git branch --contains commit",
+    ("branch", "a ref name"): "git branch commit",
+    ("tag", "absent"): "git tag -l", ("tag", "an option value"): "git tag -l --contains commit", ("tag", "a ref name"): "git tag commit",
+    ("rev-parse", "absent"): "git rev-parse HEAD", ("rev-parse", "a ref name"): "git rev-parse commit",
+    ("rev-parse", "a path after --"): "git rev-parse HEAD -- commit",
+    ("stash list", "absent"): "git stash list", ("stash list", "an option value"): "git stash list --grep commit",
+    ("stash list", "a ref name"): "git stash list commit",
+    ("notes", "absent"): "git notes list", ("notes", "a ref name"): "git notes list commit",
+    ("notes", "an option value"): "git notes --ref commit list",
+    ("cherry-pick", "a ref name"): "git cherry-pick commit", ("cherry-pick", "an option value"): "git cherry-pick -m 1 commit",
+    ("revert", "a ref name"): "git revert commit", ("revert", "an option value"): "git revert -m 1 commit",
+    ("rebase", "a ref name"): "git rebase commit", ("rebase", "an option value"): "git rebase --onto commit HEAD",
+    ("help", "absent"): "git help", ("help", "a ref name"): "git help commit",
+}
+
+
 class RoleG3(Env):
     def test_roles_tuple_is_dispatch_roles(self):   # G3's role dimension: a new role fails here instead of escaping
         self.assertEqual(ROLES, tuple(dispatch.ROLES))
+
+    def test_commit_classification_f1a(self):   # F-20261210-82nd: gate_context runs exactly for what the commit refusals judge
+        # The rule, typed by hand from the finding's class and the plan ("gated commit"): a plain command is a commit when its
+        # subcommand, after alias resolution, is `commit` (the reading `commit_refusals` uses for its `-n` step); a text that is
+        # not one plain git command whose words hold `commit` is judged by the commit refusals alone, which refuse it as
+        # a compound commit, and the context lines follow that refusal. Every other command runs no context gate (as at 952ebbb).
+        cells = list(itertools.product(F1_SUBS, F1_PLACES, F1_FORMS))
+        self.assertEqual(len(cells), 15 * 6 * 3)
+        kept = [c for c in cells if (c[0], c[1]) in F1_TEXT]
+        # hand count of the table: commit 4, ci 1, log 4, lg 1, show 3, config 3, branch 3, tag 3, rev-parse 3, stash list 3,
+        # notes 3, cherry-pick 2, revert 2, rebase 2, help 2
+        self.assertEqual(len(F1_TEXT), 4 + 1 + 4 + 1 + 3 + 3 + 3 + 3 + 3 + 3 + 3 + 2 + 2 + 2 + 2)
+        self.assertEqual(len(F1_TEXT), 39)
+        self.assertEqual(len(kept), 39 * 3)
+        root = self.repo("strict")
+        git(root, "config", "alias.ci", "commit")
+        git(root, "config", "alias.lg", "log --grep commit")
+        for sub, place, form in kept:
+            with self.subTest(sub=sub, place=place, form=form):
+                text = F1_TEXT[(sub, place)] + ("" if form == "plain" else " " + form)
+                if form == "plain":
+                    gated = sub in ("commit", "ci (alias: commit)")
+                else:
+                    gated = place != "absent"     # a compound text holds the word, or it holds no commit at all
+                out, calls = self.spy("bash-commit", self.ctx_of("bash-commit", root, sid="f1", command=text))
+                self.assertEqual(calls, [["--root", root, "--session", "f1"]] if gated else [], text)
+                if not gated and form == "plain":
+                    self.assertEqual(out_view(out), ("allow", []), text)
+
+    def test_commit_word_without_commit_is_not_gated_through_the_hook(self):   # F-20261210-82nd, the reviewer's reproducers
+        root = self.repo("strict")
+        sid = self.uid("f1h")
+        for command in ("git log --grep commit", "git log --oneline -- commit", "git show commit", "git config alias.commit x"):
+            with self.subTest(command=command):
+                self.assertEqual(seen_view(self.bash_hook(root, sid, command)), ("allow", []))
+        with self.subTest(command="git commit -m m"):   # the control: a commit with the reads missing is still refused
+            self.assertEqual(seen_view(self.bash_hook(root, sid, "git commit -m m")),
+                             ("deny", [self.fail_read(root, "docs/a.md"), self.fail_read(root, "docs/b.md"), BASH_CTX]))
 
     def test_context_role_g3(self):   # row 1; group G3
         callers = ("main session",) + ROLES + ("dispatcher record missing",)
@@ -507,12 +580,15 @@ class PathG4(Env):
         self.assertEqual(len(kept), 7 * 2 - 1)
         self.assertEqual(len(kept), 13)
         random.Random(20261210).shuffle(kept)    # seeded: one fixed order, no cell depends on another
-        for state, moment in kept:
-            for profile in ("strict", "standard"):
-                with self.subTest(state=state, moment=moment, profile=profile):
-                    self.cell(state, moment, profile)
+        # F-20261210-79q6: the branch dimension (the dispatch gate and the gated commit) over the same kept list
+        self.assertEqual(len(kept) * len(BRANCHES) * 2, 13 * 2 * 2)
+        for branch in BRANCHES:
+            for state, moment in kept:
+                for profile in ("strict", "standard"):
+                    with self.subTest(branch=branch, state=state, moment=moment, profile=profile):
+                        self.cell(state, moment, profile, branch)
 
-    def cell(self, state, moment, profile):
+    def cell(self, state, moment, profile, branch="agent"):
         ctx = {"schema": "context/1", "every": [E("docs/t.md")]}
         root = self.new_repo(self.uid("g4"), profile, ctx)
         out_dir = os.path.join(self.tmp, "outside-" + self.uid("o"))
@@ -551,31 +627,30 @@ class PathG4(Env):
             fails = [file_t]
         else:   # non-UTF-8 name, at the Read: a link whose target is named with bytes that are not UTF-8
             os.symlink(os.path.join(os.fsencode(root), b"docs", b"\xff-target"), os.fsencode(T))
-            kind, lines = seen_view(self.agent_hook(root, sid))
-            expect = oracle(profile, ["X"], [], AGENT_CTX)
+            kind, lines = seen_view(self.hook(branch, root, sid))
+            expect = oracle(profile, ["X"], [], self.way(branch))
             self.assertEqual(kind, expect[0])
-            gate = [ln for ln in lines if ln != AGENT_CTX]
+            gate = [ln for ln in lines if ln != self.way(branch)]
             self.assertEqual(len(gate), 1, lines)
             self.assertTrue(gate[0].startswith(("" if profile == "strict" else WARN) + "FAIL context.file."), gate[0])
             self.assertTrue(gate[0].endswith(": not a readable regular file now"), gate[0])
-            self.assertEqual(lines[-1] == AGENT_CTX, profile == "strict")
+            self.assertEqual(lines[-1] == self.way(branch), profile == "strict")
             return
-        p = run_hook("PreToolUse", payload("PreToolUse", root, tool_name="Agent", tool_input=tin(real_prompt("implementer")),
-                                           session_id=sid), self.env, FW, timeout=60)
-        self.assertEqual(seen_view(p), oracle(profile, fails, [], AGENT_CTX))
+        self.assertEqual(seen_view(self.hook(branch, root, sid)), oracle(profile, fails, [], self.way(branch)))
 
     def test_outside_unread_read_fails(self):   # row 16: a required read resolving outside the tree, never read
         ctx = {"schema": "context/1", "every": [E("docs/t.md")]}
-        for profile in ("strict", "standard", "light"):
-            with self.subTest(profile=profile):
-                root = self.new_repo(self.uid("out"), profile, ctx)
-                out_dir = os.path.join(self.tmp, "outside-" + self.uid("o"))
-                os.mkdir(out_dir)
-                self.put(out_dir, "o.md", b"o\n")
-                os.symlink(os.path.join(out_dir, "o.md"), os.path.join(root, "docs", "t.md"))
-                p = self.agent_hook(root, self.uid("o"))
-                self.assertEqual(seen_view(p), oracle(profile, ["FAIL context.read.%s/o.md: not read in this session" % out_dir],
-                                                      [], AGENT_CTX))
+        for branch in BRANCHES:   # F-20261210-79q6: on both branches
+            for profile in ("strict", "standard", "light"):
+                with self.subTest(branch=branch, profile=profile):
+                    root = self.new_repo(self.uid("out"), profile, ctx)
+                    out_dir = os.path.join(self.tmp, "outside-" + self.uid("o"))
+                    os.mkdir(out_dir)
+                    self.put(out_dir, "o.md", b"o\n")
+                    os.symlink(os.path.join(out_dir, "o.md"), os.path.join(root, "docs", "t.md"))
+                    got = seen_view(self.hook(branch, root, self.uid("o")))
+                    self.assertEqual(got, oracle(profile, ["FAIL context.read.%s/o.md: not read in this session" % out_dir],
+                                                 [], self.way(branch)))
 
     def test_context_unicode_name(self):   # row 11: U+1FAE8, a code point whose category differs between 3.9 and 3.13
         name = "docs/\U0001fae8.md"
@@ -589,14 +664,27 @@ class PathG4(Env):
             with self.subTest(branch=branch):
                 self.assertEqual(seen_view(self.hook(branch, root, sid)), ("deny", [want, self.way(branch)]))
 
-    def test_context_paths_overlap(self):   # row 15: two configured paths equal
-        ctx = {"schema": "context/1", "every": [E("{paths.decisions}/in-force.md"), E("{paths.plan_state}/in-force.md")]}
+    def test_context_paths_overlap(self):   # row 15: two configured paths equal, or one inside the other (F-20261210-79q6)
         shared = ".strict-delivery/state/shared"
-        root = self.new_repo(self.uid("ov"), "light", ctx, {"paths": {"decisions": shared, "plan_state": shared}})
-        self.put(root, shared + "/in-force.md", b"x\n")
-        p = self.agent_hook(root, self.uid("ov"))    # light: gate_dispatch does not run, so the shared directory is not read as decisions
-        self.assertEqual(seen_view(p), ("allow", [WARN + "FAIL context.read.%s/%s/in-force.md: not read in this session"
-                                                  % (root, shared)]))   # one line for the one file
+        inner = shared + "/inner"
+        # arrangement -> (the paths config, the files that exist, the lines the gate gives, typed by hand: a path read in
+        # twice by the same name is one line, two different files are two lines in the order of `every`)
+        arrangements = {
+            "equal": ({"decisions": shared, "plan_state": shared}, [shared + "/in-force.md"], [shared + "/in-force.md"]),
+            "nested": ({"decisions": shared, "plan_state": inner}, [shared + "/in-force.md", inner + "/in-force.md"],
+                       [shared + "/in-force.md", inner + "/in-force.md"]),
+        }
+        ctx = {"schema": "context/1", "every": [E("{paths.decisions}/in-force.md"), E("{paths.plan_state}/in-force.md")]}
+        for branch in BRANCHES:
+            for name, (paths, files, lines) in arrangements.items():
+                with self.subTest(branch=branch, arrangement=name):
+                    root = self.new_repo(self.uid("ov"), "light", ctx, {"paths": paths})
+                    for rel in files:
+                        self.put(root, rel, b"x\n")
+                    # light: gate_dispatch does not run, so the shared directory is not read as decisions
+                    got = seen_view(self.hook(branch, root, self.uid("ov")))
+                    self.assertEqual(got, ("allow", [WARN + "FAIL context.read.%s/%s: not read in this session" % (root, rel)
+                                                     for rel in lines]))
 
 
 # ---------------------------------------------------------------------------------------------- G5
@@ -645,11 +733,45 @@ class RootG5(Env):
         self.assertEqual(out_view(out), ("allow", [WARN + ln for ln in lines]))
         git(W, "-c", "core.hooksPath=/dev/null", "commit", "-q", "--allow-empty", "-m", "again")
 
+    def test_non_plain_commit_gets_context_lines_after_the_compound_refusal(self):   # F-20261210-79q6 (F3b)
+        # A text that is not one plain git command and holds `commit` is refused as a compound commit (existing line); the
+        # context lines follow it (D-R32-W: whatever else the hook decides): strict adds the gate lines and the way-out line,
+        # light prints the gate lines as warnings.
+        compound = "FAIL hook.bash.compound: git commit runs as its own command (operator ;); " + BWAY
+        for profile in ("strict", "light"):
+            with self.subTest(profile=profile):
+                root = self.repo(profile)
+                self.read(root, "s1", "docs/a.md")
+                got = seen_view(self.bash_hook(root, "s1", "git commit -m m; ls"))
+                self.assertEqual(got, oracle(profile, [self.fail_read(root, "docs/b.md")], [compound], BASH_CTX))
+
+    def test_non_plain_commit_role_is_the_dispatch_records(self):   # F-20261210-xpds on the non-plain line: D-R32-R
+        root = self.repo("strict")
+        for who, record_role in (("a record", "implementer"), ("no record", None)):
+            with self.subTest(caller=who):
+                sid = self.uid("np")
+                fields = self.subagent(root, sid, record_role)
+                ctx = self.ctx_of("bash-commit", root, sid=sid, agent_id="a1", command="git commit -m m; ls",
+                                  transcript=fields["transcript_path"])
+                out, calls = self.spy("bash-commit", ctx)
+                want = ["--root", root, "--session", sid] + (["--role", record_role] if record_role else [])
+                self.assertEqual(calls, [want])
+                self.assertEqual(out_view(out)[0], "deny")   # the compound refusal stands
+
+    def test_assignments_only_text_is_judged_as_non_plain(self):   # F-20261210-82nd: `git` and `commit` words, no program word
+        # The scanner calls an assignment-only text not plain (reason `assignment`), so the commit refusals refuse it as a
+        # compound commit and the context lines follow, as for any non-plain text with the word (no call object is reached).
+        root = self.repo("strict")
+        out, calls = self.spy("bash-commit", self.ctx_of("bash-commit", root, sid="as", command="x=git y=commit"))
+        self.assertEqual(calls, [["--root", root, "--session", "as"]])
+        self.assertEqual(out_view(out), ("deny", ["FAIL hook.bash.compound: git commit runs as its own command (assignment); "
+                                                  + BWAY]))
+
 
 # ---------------------------------------------------------------------------------------------- the rest
 
 class Misc(Env):
-    def test_agent_handle_ctx_exact_type(self):   # row 13 (row 14 is the existing ET33 test of test_hook_bash)
+    def test_agent_handle_ctx_exact_type(self):   # row 13 (row 14 is the existing ET33 test, tests/test_bashpolicy.py test_exact_types_handle_ctx)
         root = self.repo("strict")
         self.read(root, "s1", "docs/a.md", "docs/b.md")
         good = self.ctx_of("agent", root)
@@ -696,28 +818,63 @@ class Misc(Env):
                                    "(not a regular file); no commit runs until the config loads; fix the config file, or "
                                    "the human can run the command with the ! prefix\n")   # no hook.bash.context line, no gate line
 
-    def test_commit_record_lost_between_state_accesses(self):   # R32-B3: no record at the context call -> no --role
+    def test_commit_record_lost_between_state_accesses(self):   # R32-B3, F-20261210-xpds (F2a): one store access per commit
+        # Changed pin (fix round 1): at 07d5fa3 this test pinned "the store gone after the commit refusals: allowed, the gate
+        # gets no --role" (the role was read in a second store access that failed open). The role is now read from the one
+        # access the commit refusals made (module docstring: "entered once"), so a store that goes away after it cannot
+        # change the role: the gate still gets `--role implementer`, and the store is entered once, never twice.
         root = self.repo("strict")
         sid = self.uid("lost")
         fields = self.subagent(root, sid, "implementer")
         ctx = self.ctx_of("bash-commit", root, sid=sid, agent_id="a1", transcript=fields["transcript_path"])
-        out, calls = self.spy("bash-commit", ctx)
-        self.assertEqual((out_view(out), calls), (("allow", []), [["--root", root, "--session", sid, "--role", "implementer"]]))
-        armed, real_refusals, real_locked = [], pre_bash.commit_refusals, session.locked
+        want = [["--root", root, "--session", sid, "--role", "implementer"]]
+        entered, armed, real_refusals, real_locked = [], [], pre_bash.commit_refusals, session.locked
 
         def refusals(*args, **kw):
             lines = real_refusals(*args, **kw)
-            armed.append(True)     # from here on the store is gone: the second access finds no record
+            armed.append(True)     # from here on the store is gone: a second access would find no record
             return lines
 
         def locked(env, key):
             if armed:
                 raise session.SessionUnavailable("store gone")
+            entered.append(key)
             return real_locked(env, key)
         with mock.patch("gates.hooks.pre_bash.commit_refusals", refusals), mock.patch("gates.lib.session.locked", locked):
             out, calls = self.spy("bash-commit", ctx)
         self.assertEqual(armed, [True])
-        self.assertEqual((out_view(out), calls), (("allow", []), [["--root", root, "--session", sid]]))   # no --role
+        self.assertEqual(entered, [sid])    # entered once
+        self.assertEqual((out_view(out), calls), (("allow", []), want))   # the role of the one record read
+
+    def test_commit_store_entered_once(self):   # F2a: no second entry on the unmocked path either
+        root = self.repo("strict")
+        sid = self.uid("once")
+        fields = self.subagent(root, sid, "implementer")
+        ctx = self.ctx_of("bash-commit", root, sid=sid, agent_id="a1", transcript=fields["transcript_path"])
+        entered, real_locked = [], session.locked
+
+        def locked(env, key):
+            entered.append(key)
+            return real_locked(env, key)
+        with mock.patch("gates.lib.session.locked", locked):
+            out, calls = self.spy("bash-commit", ctx)
+        self.assertEqual(entered, [sid])
+        self.assertEqual(calls, [["--root", root, "--session", sid, "--role", "implementer"]])
+
+    def test_commit_store_down_refused_before_the_gate(self):   # F2a: the store failing at the one access
+        root = self.repo("strict")
+        sid = self.uid("down")
+        fields = self.subagent(root, sid, "implementer")
+        ctx = self.ctx_of("bash-commit", root, sid=sid, agent_id="a1", transcript=fields["transcript_path"])
+
+        def locked(env, key):
+            raise session.SessionUnavailable("store gone")
+        with mock.patch("gates.lib.session.locked", locked):
+            out, calls = self.spy("bash-commit", ctx)
+        self.assertEqual(calls, [])     # the target is refused first (no worktree is known without the store): no role-less gate
+        kind, lines = out_view(out)
+        self.assertEqual(kind, "deny")
+        self.assertTrue(lines[0].startswith("FAIL hook.bash.target: "), lines)
 
     def test_store_down_still_gates_context(self):   # the store is unavailable: the context gate still runs
         root = self.repo("strict")

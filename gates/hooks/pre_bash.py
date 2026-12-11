@@ -1,8 +1,9 @@
 """PreToolUse Bash handler (Task 3b.2): the text refusals, the git-write target check and the refusals of a git commit.
 
 It reads only ``tool_input["command"]``, prints nothing but the context gate's warnings on a commit (Task R3.2), writes
-nothing in the repository (the session store is the only write, entered once for a subagent), and builds a ``bashpolicy.Policy`` first for the hook's own root, then for the target
-root that ``bashpolicy.target_root`` returns (decision CD2). Stated limit (owner answer 2026-11-29):
+nothing in the repository (the session store is the only write, entered once for a subagent), and builds a
+``bashpolicy.Policy`` first for the hook's own root, then for the target root that ``bashpolicy.target_root`` returns
+(decision CD2). Stated limit (owner answer 2026-11-29):
 ``ssh host '<git write>'`` runs on another host and is outside the hook's scope. Standard library only."""
 from __future__ import annotations
 
@@ -24,8 +25,9 @@ _C_OPTION = "FAIL hook.bash.global-option.-c: git option -c before the subcomman
 
 def _state_access(ctx: HookContext):
     """The zero-argument callable of ``Policy.state_access``: ``(tops, fails, record)`` of the caller. The session store is
-    entered only for a subagent (the main session's ``allowed`` ignores the state)."""
-    def access() -> tuple:
+    entered only for a subagent (the main session's ``allowed`` ignores the state), and once per callable: the first answer
+    is kept (Task R3.2 fix round 1, F-20261210-xpds), so the commit refusals and the context gate read one record."""
+    def read() -> tuple:
         if ctx.agent_id is None:
             tops, fails = worktrees.allowed(ctx, ctx.root, ctx.cfg, None)
             return tops, fails, None
@@ -38,6 +40,12 @@ def _state_access(ctx: HookContext):
             tops, fails = worktrees.allowed(ctx, ctx.root, ctx.cfg, None)
             return tops, fails + [safe_text(e)], None
         return tops, fails, record
+    kept: list = []
+
+    def access() -> tuple:
+        if not kept:
+            kept.append(read())
+        return kept[0]
     return access
 
 
@@ -110,16 +118,17 @@ _CONTEXT = ("FAIL hook.bash.context: the session's required reads are missing, s
             "read the files named above and commit again; %s" % _WAY)
 
 
-def _context_lines(ctx: HookContext, pol: Policy, warns: list) -> list:
+def _context_lines(ctx: HookContext, pol: Policy, warns: list, access) -> list:
     """The refusal lines of ``gate_context`` for the commit judged at ``pol.root`` (Task R3.2, D-R32-T: the target root, with
     its own profile); under light and standard the gate's lines are appended to ``warns`` (D-R32-W). The caller's role is
-    its dispatch record's (D-R32-R: none for the main session or a missing record). A target whose config did not load is
-    already refused by the commit refusals' config line."""
+    its dispatch record's (D-R32-R: none for the main session or a missing record), read from ``access``, the hook root's
+    ``Policy.state_access`` that the commit refusals used (one store entry, F-20261210-xpds). A target whose config did not
+    load is already refused by the commit refusals' config line."""
     if pol.cfg is None:
         return []
     role = None
     if ctx.agent_id is not None:
-        record = _state_access(ctx)()[2]
+        record = access()[2]
         role = record[0] if record is not None else None
     try:
         enforced, fails = pre_agent.context_gate(pol.cfg, pol.root, ctx.session_id, role)
@@ -177,7 +186,7 @@ def _judged(ctx: HookContext, command: str, scan, aliases: dict, p0: Policy, cal
         return []
     run = _run_gates(ctx)
     if not scan.plain:
-        return commit_refusals(command, p0, run) + _context_lines(ctx, p0, warns)
+        return commit_refusals(command, p0, run) + _context_lines(ctx, p0, warns, p0.state_access)
     if is_write and not is_commit:
         lines = list(call.lines)   # `is_write` holds only for a call with a subcommand: it has no not-git line
         lines += _inherited_lines(ctx)
@@ -187,7 +196,10 @@ def _judged(ctx: HookContext, command: str, scan, aliases: dict, p0: Policy, cal
     if root is None:
         return fails + commit_refusals(command, p0, run, stop=True)
     target = _policy(ctx, root, aliases)
-    return commit_refusals(command, target, run) + _context_lines(ctx, target, warns)
+    lines = commit_refusals(command, target, run)
+    if call is not None and call.sub == "commit":   # F-20261210-82nd: the subcommand `commit_refusals` reads for its `-n` step
+        return lines + _context_lines(ctx, target, warns, p0.state_access)
+    return lines
 
 
 def handle(ctx: HookContext) -> Outcome:
