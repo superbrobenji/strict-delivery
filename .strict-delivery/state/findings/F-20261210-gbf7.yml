@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261210-gbf7
-status: open
+status: fixed-unpinned
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk16-3b3-fix2.md U-A
 severity: LOW
 class: "gates/lib/gitinfo.py _run calls subprocess.run with no timeout: a FIFO .git/config with no writer blocks every hook git read; members (git grep -n subprocess gates/lib/gitinfo.py): the one subprocess.run at gates/lib/gitinfo.py:65-66 in _run (line 54 is its return annotation, line 17 the import); routed to Task 3b.3 part 1c"
@@ -13,11 +13,22 @@ owner:
   task: 3b.3
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 6b00564e59161b9e7a45b8cb9f64dbe49a5e0420
+  - tests/test_gitinfo.py
 history:
   - status: open
     sha: ae335ff7837f12b9d962b943dcac946426b7c2e3
     by: implementer-hk17g
+  - status: planned
+    sha: 6b00564e59161b9e7a45b8cb9f64dbe49a5e0420
+    by: implementer-hk18g
+  - status: in-progress
+    sha: 6b00564e59161b9e7a45b8cb9f64dbe49a5e0420
+    by: implementer-hk18g
+  - status: fixed-unpinned
+    sha: 6b00564e59161b9e7a45b8cb9f64dbe49a5e0420
+    by: implementer-hk18g
 review_round: 3
 caused_by_change: false
 dimension: git subprocess reads without a time bound

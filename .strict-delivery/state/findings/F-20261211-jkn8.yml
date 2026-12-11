@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261211-jkn8
-status: open
+status: fixed-unpinned
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk17-3b2f-rv3b.md F1
 severity: MEDIUM
 class: "I1: work-tree states where git status lists a path that git diff --name-only does not (gates/lib/gitinfo.py unstaged_paths / _unstaged_raw, part 2c eea667e): core.autocrlf=true + CRLF file; core.autocrlf=input + CRLF file; .gitattributes '* text eol=crlf' + CRLF file; '* text eol=lf' + CRLF file; '* text' + CRLF file (the work-tree bytes differ from the index only in line endings the index normalises)"
@@ -13,10 +13,21 @@ owner:
   task: 3b.2-F
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 6b00564e59161b9e7a45b8cb9f64dbe49a5e0420
+  - tests/test_githooks.py
 history:
   - status: open
     sha: fd2e7269a1d4123f626d539e763c662489a33e01
+    by: implementer-hk18g
+  - status: planned
+    sha: 6b00564e59161b9e7a45b8cb9f64dbe49a5e0420
+    by: implementer-hk18g
+  - status: in-progress
+    sha: 6b00564e59161b9e7a45b8cb9f64dbe49a5e0420
+    by: implementer-hk18g
+  - status: fixed-unpinned
+    sha: 6b00564e59161b9e7a45b8cb9f64dbe49a5e0420
     by: implementer-hk18g
 review_round: 3
 caused_by_change: true

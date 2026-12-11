@@ -260,6 +260,26 @@ M = {
     # dropped P2C-28: :84.1 and line 100 (call at gates/lib/gitinfo.py:438, not a condition or guard)
     # K tests.test_bashpolicy.UnstagedNonUtf8Test (the fallback is taken only for this message)
     'P2C-29': ('gates/lib/bashpolicy.py', '_NOT_UTF8 = "git status --porcelain gave output that is not valid UTF-8"', '_NOT_UTF8 = "git diff --name-only gave output that is not valid UTF-8"'),
+    # Part 2b, gitinfo group (hooks stream controller 18, review 3 of Task 3b.2-F; the guard statements of this round, one id each:
+    # the seven exact-type refusals of F-20261211-vuva (row ET, Q-RS4-1 (A)) and the time-bound refusal of F-20261210-gbf7). The line-ending
+    # limit of F-20261211-jkn8 (owner Q-HK17-1 (A)) changes no production behaviour (a docstring and the CR tests), so it has no id.
+    # K tests.test_gitinfo.ExactRootTypeTest (test_ET_toplevel_subclass, _bytes, _empty)
+    'P2B-1': ('gates/lib/gitinfo.py', '    _need_root(root)   # F-20261211-vuva (row ET, owner Q-RS4-1 (A)): an exact non-empty str\n    return _toplevel_raw(root)\n', '    return _toplevel_raw(root)\n'),
+    # K tests.test_gitinfo.ExactRootTypeTest (test_ET_head_sha_subclass, _bytes, _empty)
+    'P2B-2': ('gates/lib/gitinfo.py', 'def head_sha(root: str) -> str:\n    _need_root(root)\n', 'def head_sha(root: str) -> str:\n'),
+    # K tests.test_gitinfo.ExactRootTypeTest (test_ET_tracked_files_subclass, _bytes, _empty)
+    'P2B-3': ('gates/lib/gitinfo.py', 'def tracked_files(root: str) -> frozenset:\n    _need_root(root)\n', 'def tracked_files(root: str) -> frozenset:\n'),
+    # K tests.test_gitinfo.ExactRootTypeTest (test_ET_user_email_subclass, _bytes, _empty)
+    'P2B-4': ('gates/lib/gitinfo.py', 'def user_email(root: str) -> Optional[str]:\n    _need_root(root)\n', 'def user_email(root: str) -> Optional[str]:\n'),
+    # K tests.test_gitinfo.ExactRootTypeTest (test_ET_flagged_paths_subclass, _bytes, _empty)
+    'P2B-5': ('gates/lib/gitinfo.py', 'is a GateError: the hook fails closed."""\n    _need_root(root)\n', 'is a GateError: the hook fails closed."""\n'),
+    # K tests.test_gitinfo.ExactRootTypeTest (test_ET_hooks_dir_subclass, _bytes, _empty)
+    'P2B-6': ('gates/lib/gitinfo.py', 'a relative answer taken from ``root``."""\n    _need_root(root)\n', 'a relative answer taken from ``root``."""\n'),
+    # K tests.test_gitinfo.ExactRootTypeTest (test_ET_unstaged_paths_subclass, _bytes, _empty)
+    'P2B-7': ('gates/lib/gitinfo.py', '    _need_root(root)\n    return [_text(raw, "status --porcelain")', '    return [_text(raw, "status --porcelain")'),
+    # Task 3b.3 part 1c, F-20261210-gbf7 (the time bound of `_run`: the timeout refusal; a FIFO .git/config no writer feeds)
+    # K tests.test_gitinfo.GitTimeoutTest (test_TO_fifo_config_without_a_writer_times_out: the TimeoutExpired is no GateError)
+    'P2B-8': ('gates/lib/gitinfo.py', 'except subprocess.TimeoutExpired:', 'except ZeroDivisionError:'),
 }
 
 KILL = {
@@ -317,6 +337,14 @@ KILL = {
     'P2C-23': ('tests.test_githooks',),
     'P2C-24': ('tests.test_githooks',),
     'P2C-29': ('tests.test_bashpolicy',),
+    'P2B-1': ('tests.test_gitinfo',),
+    'P2B-2': ('tests.test_gitinfo',),
+    'P2B-3': ('tests.test_gitinfo',),
+    'P2B-4': ('tests.test_gitinfo',),
+    'P2B-5': ('tests.test_gitinfo',),
+    'P2B-6': ('tests.test_gitinfo',),
+    'P2B-7': ('tests.test_gitinfo',),
+    'P2B-8': ('tests.test_gitinfo',),
 }
 
 # Guard conditions (cut 3): the refusal conditions this port adds or changes: the A2 wrapper tests, the A3 NUL test, the U2 fd-word and
@@ -378,4 +406,12 @@ GUARD = (
     'P2C-21',
     'P2C-23',
     'P2C-24',
+    'P2B-1',
+    'P2B-2',
+    'P2B-3',
+    'P2B-4',
+    'P2B-5',
+    'P2B-6',
+    'P2B-7',
+    'P2B-8',
 )
