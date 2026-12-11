@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261210-q7cz
-status: in-progress
+status: fixed-unpinned
 source: "residual R3.1 task review 1 (residual/R3.1-review-1.md) F5: changed conditions in session_start.py with no mutant id and no recorded equivalence"
 severity: LOW
 class: "changed lines of session_start.py without an M id: :160-161 except OSError, :169 blob_ids call, :183 kinds type guard, :185 if not names, :190 realpath of toplevel (spot mutant survived); found by comparing git diff -U0 8fd7aad e1851ce -- gates/hooks/session_start.py with the M old-texts of .strict-delivery/mutants/R3.1.py"
@@ -24,6 +24,9 @@ history:
   - status: in-progress
     sha: 66cb832e908d62fdd29283cf0ac19e4923ea86d8
     by: implementer-R3.1-r1
+  - status: fixed-unpinned
+    sha: ecac028aabefd27a86e5de75d50e1c8dbf7207b6
+    by: implementer-R3.1-r1c2
 review_round: 1
 caused_by_change: true
 dimension: changed lines without a mutant id
