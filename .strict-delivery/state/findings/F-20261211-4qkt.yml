@@ -1,0 +1,32 @@
+schema: finding/1
+id: F-20261211-4qkt
+status: fixed-unpinned
+source: "residual R3.1 delta review 2 part B (residual/R3.1-review-2b.md) F-B2: class of F-20261210-yaj7 not closed; tests/test_hook_entry.py:850-857 cases lack receipts equal to paths.index and receipts inside paths.plan_state; same at 53ef840"
+severity: LOW
+class: "R16-1 configured-path overlap pairs missing: receipts equal index; receipts inside plan_state (present: receipts vs context, receipts inside context, receipts equal plan_state, receipts contains index, plan_state inside receipts, index inside receipts); search: git grep -n DEFAULTS -A14 gates/lib/config.py against the cases list"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: R3.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 79f2fa4796f19efa356493b0d345208405e6b151
+    by: controller-residual-23
+  - status: planned
+    sha: 0ab33a5d50d534c97173a250cab98be78d854e44
+    by: implementer-R3.1-r2
+  - status: in-progress
+    sha: 0ab33a5d50d534c97173a250cab98be78d854e44
+    by: implementer-R3.1-r2
+  - status: fixed-unpinned
+    sha: 0e3ca91d280d01876d1cdaff0597c95ca2488a7f
+    by: implementer-R3.1-r2
+review_round: 2
+caused_by_change: false
+dimension: R16-1 nested configured paths

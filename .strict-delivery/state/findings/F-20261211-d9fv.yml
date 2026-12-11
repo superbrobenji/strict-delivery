@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261211-d9fv
+status: open
+source: "residual R3.2 delta review 3 (residual/R3.2-review-3.md) unrelated U1: with help.autocorrect=immediate, git comit -m commit runs a real commit while call.sub is comit: no context gate (round 1's narrowing) and n_flag unread (as at 952ebbb); git comit -m x gets no commit refusal at all. Owner: R3.2 follow-up (proposed); a scope question for the owner."
+severity: LOW
+class: "git subcommand spellings that run a commit while call.sub is another word: autocorrected typos (help.autocorrect); members: git comit; search: git grep -n autocorrect -- gates (no match)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: R3.2-follow-up-proposed
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: a83126ccf6792a50f0aa68d20cf0436c73643c30
+    by: controller-residual-23
+review_round: 3
+caused_by_change: false
+dimension: command text classified as a commit

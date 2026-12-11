@@ -1,0 +1,25 @@
+schema: finding/1
+id: F-20261210-a3gk
+status: open
+source: "R4.1 task re-review 2, Unrelated U2 (residual/R4.1-review-2.md:68): a line key that is a str subclass equal to a valid key is accepted (dict([(S(k), v) for k, v in parsed.items()]) with class S(str) returned reasons on aca366d and d26342a). The reviewer notes the exact-type rule (Q-RS4-1) names parameters, not dict keys, so the owner task may close it as no finding. Owner: R4.1 follow-up (proposed; program controller, 2026-12-10)."
+severity: LOW
+class: "small_errors line key exact type: the seven keys of _KEYS (plan, task, round, fix, narrowed, questions, prev-fix-defects) as str subclasses"
+siblings: []
+cites:
+  - file: gates/lib/dispatch.py
+    lines: 460-464
+    sha: d26342aeed35e7bb9e9670c38d3f2de87f7bc50e
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: "R4.1 follow-up: exact-typed line values (proposed)"
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 363992c2cf8c0b70d50ff4b036e35eb0d1163d1d
+    by: residual-controller-16
+caused_by_change: false
+dimension: small_errors line key exact type

@@ -8,7 +8,9 @@ GATES: Dict[str, str] = {"checkpoint": "gates.gate_checkpoint", "cites": "gates.
                          "context": "gates.gate_context",
                          "decisions": "gates.gate_decisions",
                          "dispatch": "gates.gate_dispatch",
+                         "drift": "gates.gate_drift",
                          "evidence": "gates.gate_evidence",
+                         "index": "gates.gate_index",
                          "register": "gates.gate_register",
                          "schema": "gates.gate_schema",
                          "streams": "gates.gate_streams"}  # gate name -> module defining check(args)
@@ -66,6 +68,11 @@ def _continue(args: List[str]) -> int:
 def _decisions(args: List[str]) -> int:
     from gates.tools import decisions_cli
     return decisions_cli.main(args)
+
+
+def _drift(args: List[str]) -> int:
+    from gates.tools import drift_cli
+    return drift_cli.main(args)
 
 
 def _findings(args: List[str]) -> int:
@@ -145,7 +152,7 @@ def _hook(args: List[str]) -> int:
 
 
 COMMANDS: Dict[str, Callable[[List[str]], int]] = {"check": _check, "claims": _claims, "context": _context, "continue": _continue,
-                                                   "decisions": _decisions,
+                                                   "decisions": _decisions, "drift": _drift,
                                                    "findings": _findings, "githook": _githook, "githooks": _githooks, "hook": _hook,
                                                    "index": _index, "loopstats": _loopstats, "program": _program, "questions": _questions,
                                                    "receipt": _receipt, "run_all": _run_all}

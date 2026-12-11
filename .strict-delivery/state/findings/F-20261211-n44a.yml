@@ -1,0 +1,32 @@
+schema: finding/1
+id: F-20261211-n44a
+status: fixed-unpinned
+source: "residual batch 2 CI on 81ba52b (run 48861722067 job 150254121631; docs run 48861722073 job 150254121731): tests.test_helpers_fixture MemberOracleTest.test_member_list_is_complete fails on both CI cells: test_release.py::DescriptorEntry.test_exception_group_in_a_write_propagates_and_writes_nothing_after (6R.2-F, 8c76373; its name holds the writes_nothing oracle pattern) is not in LISTED_TESTS"
+severity: LOW
+class: "tests whose code names an ORACLE_PATTERNS entry but are not in LISTED_TESTS: test_release.py::DescriptorEntry.test_exception_group_in_a_write_propagates_and_writes_nothing_after (the only member: unlisted_oracle_tests on the CI head lists one)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 6R.2-F
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 81ba52b4404605b3d227bfeb13d276ea01c95ba9
+    by: controller-residual-23
+  - status: planned
+    sha: c3dbff20d00906a601bc68ed3ffa658823edbab2
+    by: implementer-b2-n44a
+  - status: in-progress
+    sha: c3dbff20d00906a601bc68ed3ffa658823edbab2
+    by: implementer-b2-n44a
+  - status: fixed-unpinned
+    sha: c3dbff20d00906a601bc68ed3ffa658823edbab2
+    by: implementer-b2-n44a
+review_round: 3
+caused_by_change: true
+dimension: oracle member list (LISTED_TESTS)

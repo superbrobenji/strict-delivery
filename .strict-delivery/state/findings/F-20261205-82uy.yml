@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261205-82uy
-status: open
+status: fixed-unpinned
 source: 6R.2 final review 2 (residual/6R.2-final-review-2.md) Finding 1
 severity: LOW
 class: "site name case: scripts/release.py:139-165 _read: CLAUDE.md stored as claude.md exits 0 on APFS, refused 'is missing' on ubuntu; the other five site names and the two parent directories"
@@ -18,6 +18,15 @@ history:
   - status: open
     sha: 2c9be854c9d2ca2136b85ff85b44867d5cdb1592
     by: residual-controller-13
+  - status: planned
+    sha: 8fd7aadc5d50ecdab71537a6d67be41832fa02d9
+    by: residual-implementer-6r2f
+  - status: in-progress
+    sha: 8fd7aadc5d50ecdab71537a6d67be41832fa02d9
+    by: residual-implementer-6r2f
+  - status: fixed-unpinned
+    sha: a425a5a8f61ed9779ae8e524505ed7c1dd95f565
+    by: residual-implementer-6r2f
 review_round: 5
 caused_by_change: true
 dimension: site name case on case-insensitive file systems

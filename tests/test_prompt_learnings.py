@@ -1,16 +1,20 @@
-"""Task L1.1 (process learnings A1, A2, A4, D3; owner 2026-11-24) and, later, the prompt and document rows of Task L2.1.
+"""Task L1.1 (process learnings A1, A2, A4, D3; owner 2026-11-24) and the prompt and document rows of Task L2.1b
+(process learnings B5, C3).
 
-Every expected text below is typed by hand from the task, none read back from the files under test. The L2 rows are
-added by extending L1_SENTENCES, L1_TOKENS and L1_DOC_PINS with L2_* tuples."""
+Every expected text below is typed by hand from the task, none read back from the files under test. The L2 rows extend
+L1_SENTENCES, L1_TOKENS and L1_DOC_PINS into ALL_SENTENCES, ALL_TOKENS and ALL_DOC_PINS, which every test iterates."""
 import ast
 import hashlib
 import inspect
 import random
 import re
+import subprocess
 import sys
 import unittest
 
+from gates.__main__ import GATES
 from tests import prose_check as pc
+from tests.helpers import GitIsolatedTestCase, write_record
 from tests.prose_check import LABELS, block_problems, forbidden_hits, labels, paragraph, whole_token
 from tests.test_playbook import (MS_DOC, PLAN_DOC, _DEFERRAL, _VERIFIER, deferral_problems, fix1_problems, read,
                                  verifier_step_problems)
@@ -76,6 +80,27 @@ L1_TOKENS = (
     + tuple((r, "Continuation.", t) for r in L1_CONTROLLERS for t in ("planned task of the same stream", "ask the owner"))
     + tuple((r, "Owner-only decisions.", t) for r in DENIAL_ROLES
             for t in ("quoted verbatim", "same action", "another tool or command")))
+PR_BODY = (
+    "Before `gh pr create`, write the pull request's body to a file, each value copied from its record (the ledger, "
+    "the review reports, the suite logs) and each value you do not have yet written as `{{<name>}}`; run `python3 -m "
+    "gates check pr-body --body-file <file>` and open the pull request only when it passes, with `--body-file "
+    "<file>`, never with the body inline.")
+PR_COMMAND = "python3 -m gates check pr-body --body-file <file>"      # the command PR_BODY names (row R2)
+ANCHOR = {   # the sentence PR_BODY follows, per role
+    "controller": (
+        "A finished stream, or a block another stream consumes through an edge in the breakdown, opens a pull request to "
+        "the base branch, and the merge happens per the project merge mode: the owner merges on the host, or the owner "
+        "approves in chat naming the pull request and its head sha, you run `gh pr merge --merge --match-head-commit "
+        "<sha>`, and you record the approval in the ledger."),
+    "stream_controller": (
+        "When the stream is finished, you open its pull request to the base branch with `gh pr create` (a stacked stream "
+        "only after `merged:<stacked_on>` holds) and report up; you never merge that pull request, which is merged only "
+        "on the owner's approval.")}
+L2_SENTENCES = tuple(("C3", r, "Merge and checkpoint.", PR_BODY, ("after", ANCHOR[r])) for r in L1_CONTROLLERS)
+L2_TOKENS = tuple((r, "Merge and checkpoint.", t) for r in L1_CONTROLLERS
+                  for t in ("check pr-body", "--body-file", "{{<name>}}", "never with the body inline"))
+ALL_SENTENCES = L1_SENTENCES + L2_SENTENCES
+ALL_TOKENS = L1_TOKENS + L2_TOKENS
 # role -> (("first three lines", sha256), (label, sha256), ...): the paragraphs L1 does not edit, at the commit L1
 # started from (14b518a), computed by hashlib and again by `shasum -a 256`
 L1_UNCHANGED = {
@@ -225,6 +250,43 @@ L1_DOC_PINS = [
     ("PB-L1-3", "playbook/review.md", PB3_NOW + " " + PB3_ADD, None, 1),
     ("PB-L1-4", "playbook/sessions.md", PB4_NEW, PB4_OLD, 1),
 ]
+SE5_NOW = ("- Test first: a new test is watched red for its stated reason, re-established with a behaviour stub, not only "
+           "a missing import; when tests came after the code, the red check overlays the new tests on a clone of the "
+           "pre-change commit. `review.md`, \"Review methods\".")
+SE5_ADD = ("- Test fixtures: a test fixture that creates a git repository (an init, a clone, a bare remote) runs every git "
+           "command in it with `maintenance.auto` set to `false` and `gc.auto` to `0`, so no detached auto-maintenance or "
+           "garbage collection writes into a repository while a test reads it (process learnings B5; owner "
+           "2026-11-24). `review.md`, \"Review methods\".")
+SE6_NEW = ("a stream whose every block already merged on demand opens a small follow-up pull request for the verifier's "
+           "fixes, which is then its final one; every pull request's body is written to a file before `gh pr create`, "
+           "each value copied from its record and each value not yet known written as `{{<name>}}`, `python3 -m gates "
+           "check pr-body --body-file <file>` passes on that file first, and `gh pr create` reads it with "
+           "`--body-file`, so no unresolved placeholder reaches the host (process learnings C3; owner 2026-11-24);")
+SE7_OLD = "`dispatch`, `context`, `drift`, `checkpoint` and `cleanup` are in no list"
+SE7_NEW = "`dispatch`, `context`, `drift`, `checkpoint`, `cleanup` and `pr-body` are in no list"
+PB5_NOW = ("- Test first: a new test is watched red for its stated reason, re-established with a behaviour stub, not only "
+           "a missing import. When tests came after the code, the red check overlays the new tests on a clone of the "
+           "pre-change commit.")
+PB5_ADD = ("- Test fixtures: a test fixture that creates a git repository (an init, a clone, a bare remote) runs every git "
+           "command in it with `maintenance.auto` set to `false` and `gc.auto` to `0`, so no detached auto-maintenance or "
+           "garbage collection writes into the repository while a test reads it.")
+PB6_ADD = ("- The pull request's body is written to a file before `gh pr create`, each value copied from its record and "
+           "each value not yet known written as `{{<name>}}`; `python3 -m gates check pr-body --body-file <file>` passes "
+           "on it first, and `gh pr create` reads it with `--body-file`.")
+PB6_NEXT = ("- In `controller` mode the owner approves in chat, naming the pull request and its head sha, and the "
+            "controller runs `gh pr merge --merge --match-head-commit` with that head sha as its argument. In `host` "
+            "mode the owner merges on the host.")
+# SE-L2-3's new text begins with its old text, so its pin holds the whole new text and no old text (old is None); the
+# bullet insertions pin the neighbouring bullet and the new bullet together (SE-L2-2, the spec's section 14 sentence, is
+# stream ci's change, owner 2026-11-28)
+L2_DOC_PINS = [
+    ("SE-L2-1", MS_DOC, SE5_NOW + "\n" + SE5_ADD, None, 1),
+    ("SE-L2-3", MS_DOC, SE6_NEW, None, 1),
+    ("SE-L2-4", MS_DOC, SE7_NEW, SE7_OLD, 1),
+    ("PB-L2-1", "playbook/review.md", PB5_NOW + "\n" + PB5_ADD, None, 1),
+    ("PB-L2-2", "playbook/streams.md", PB6_ADD + "\n" + PB6_NEXT, None, 1),
+]
+ALL_DOC_PINS = L1_DOC_PINS + L2_DOC_PINS
 FILLER = ("alpha", "bravo", "delta", "echo", "foxtrot", "golf", "hotel", "india", "kilo", "lima", "mike", "tango")
 X1_PUBLIC = ("l1_problems", "doc_pin_problems")     # every public (no leading underscore) module-level function
 
@@ -240,7 +302,7 @@ def l1_problems(role, text, rows=None):
     if rows is not None:
         _exact("rows", rows, tuple)
     out = []
-    for ident, role_, label, s, (where, anchor) in (L1_SENTENCES if rows is None else rows):
+    for ident, role_, label, s, (where, anchor) in (ALL_SENTENCES if rows is None else rows):
         if role_ != role:
             continue
         try:
@@ -256,7 +318,7 @@ def l1_problems(role, text, rows=None):
               "in": (" " + s + " ") in p or p.endswith(" " + s)}[where]
         if not ok:
             out.append("%s %s: not in place" % (ident, label))
-    for role_, label, token in L1_TOKENS:
+    for role_, label, token in ALL_TOKENS:
         if role_ == role and not whole_token(token, paragraph(text, label)):
             out.append("%s lacks %r" % (label, token))
     return out
@@ -294,9 +356,116 @@ def _pe_pending(fid, text, new):
     return fid == "PE-L1-1" and PE_NOW in text and new not in text
 
 
+def _pr_body_pending(gates):
+    return "pr-body" not in gates
+
+
+# Finding F-20261210-wa3j (L2.1b task review 1, R1-1): every skip this module can take is a hand-typed row here. A row is
+# (the function holding the skip, the skip reference, the `if` conditions it sits under (innermost first), the reason).
+_SKIP_NAMES = ("skipTest", "skip", "skipIf", "skipUnless", "SkipTest", "expectedFailure")
+SKIP_ROWS = (
+    ("LearningsPromptTest.test_new_sentences_in_place_on_disk", "self.skipTest", ("not _has_denial(role)",),
+     "merged:records not on this branch"),
+    ("LearningsPromptTest.test_harmless_rewordings_pass", "self.skipTest", ("old not in paragraph(t, label)",),
+     "reworded on disk; unpinned, so never a failure"),
+    ("LearningsDocsTest.test_every_doc_edit_in_place", "self.skipTest", ("_pe_pending(fid, read(rel), new)",),
+     "docs PR plan text not on this branch"),
+    ("LearningsDocsTest.test_each_doc_pin_fails_restored", "self.skipTest", ("_pe_pending(fid, read(rel), new)",),
+     "docs PR plan text not on this branch"),
+    ("LearningsDocsTest.test_each_doc_pin_fails_without_new", "self.skipTest", ("_pe_pending(fid, read(rel), new)",),
+     "docs PR plan text not on this branch"),
+    ("PrBodyCommandTest.test_named_command_passes_a_passing_body", "self.skipTest", ("_pr_body_pending(GATES)",),
+     "Rq-L2-1 not on this branch"),
+)
+_EXTRA_SKIPS = (          # a skip added after the table was typed, one per mechanism the standard library offers
+    "    def test_a(self):\n        self.skipTest('x')\n",
+    "    def test_a(self):\n        if True:\n            self.skipTest('x')\n",
+    "    def test_a(self):\n        raise unittest.SkipTest('x')\n",
+    "    @unittest.skip('x')\n    def test_a(self):\n        pass\n",
+    "    @unittest.skipIf(True, 'x')\n    def test_a(self):\n        pass\n",
+    "    @unittest.skipUnless(False, 'x')\n    def test_a(self):\n        pass\n",
+    "    @unittest.expectedFailure\n    def test_a(self):\n        pass\n",
+)
+
+
+def _parents(tree):
+    return {child: parent for parent in ast.walk(tree) for child in ast.iter_child_nodes(parent)}
+
+
+def _skip_sites(tree):
+    """Every reference to a skip mechanism in tree, as (line, row, call node or None, enclosing If nodes innermost first)."""
+    parents = _parents(tree)
+    found = []
+    for node in ast.walk(tree):
+        name = node.attr if isinstance(node, ast.Attribute) else node.id if isinstance(node, ast.Name) else None
+        if name not in _SKIP_NAMES:
+            continue
+        call = parents.get(node)
+        call = call if isinstance(call, ast.Call) and call.func is node else None
+        guards, ifs, scope, child, up = [], [], [], node, parents.get(node)
+        while up is not None:
+            if isinstance(up, (ast.If, ast.IfExp)):
+                body = up.body if isinstance(up.body, list) else [up.body]
+                orelse = up.orelse if isinstance(up.orelse, list) else [up.orelse]
+                if any(child is n for n in body):
+                    guards.append(ast.unparse(up.test))
+                    ifs.append(up)
+                elif any(child is n for n in orelse):
+                    guards.append("not (" + ast.unparse(up.test) + ")")
+                    ifs.append(up)
+            if isinstance(up, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                scope.append(up.name)
+            child, up = up, parents.get(up)
+        reason = "<no call>"
+        if call is not None:
+            first = call.args[0] if call.args else None
+            reason = first.value if isinstance(first, ast.Constant) and isinstance(first.value, str) \
+                else ", ".join(ast.unparse(a) for a in call.args)
+        row = (".".join(reversed(scope)) or "<module>", ast.unparse(node), tuple(guards), reason)
+        found.append((node.lineno, row, call, ifs))
+    return sorted(found, key=lambda s: s[0])
+
+
+def _skip_site_problems(tree, rows):
+    """The sites of tree that no row names, and the rows no site matches (each row once per site)."""
+    left = list(rows)
+    out = []
+    for line, row, _, _ in _skip_sites(tree):
+        if row in left:
+            left.remove(row)
+        else:
+            out.append("skip site at line %d is no hand-typed row: %r" % (line, row))
+    return out + ["hand-typed skip row has no site: %r" % (row,) for row in left]
+
+
+def _skip_variants(source):
+    """(label, function of the site, tree) for each mutation of one site of source, then one per appended extra skip."""
+    out = []
+    for i in range(len(_skip_sites(ast.parse(source)))):
+        for kind in ("unconditional", "negated", "reworded"):
+            tree = ast.parse(source)
+            line, row, call, ifs = _skip_sites(tree)[i]
+            if kind == "unconditional":
+                owner = _parents(tree)[ifs[0]]
+                for field in ("body", "orelse", "finalbody"):
+                    seq = getattr(owner, field, None)
+                    if isinstance(seq, list) and any(ifs[0] is n for n in seq):
+                        at = [n is ifs[0] for n in seq].index(True)
+                        seq[at:at + 1] = ifs[0].body
+            elif kind == "negated":
+                ifs[0].test = ast.UnaryOp(ast.Not(), ifs[0].test)
+            else:
+                call.args[0] = ast.Constant("reworded")
+            out.append(("%s, line %d, %s" % (row[0], line, kind), row[0], tree))
+    for extra in _EXTRA_SKIPS:
+        tree = ast.parse(source + "\n\nclass _Extra(unittest.TestCase):\n" + extra)
+        out.append(("appended skip %r" % (extra,), "_Extra", tree))
+    return out
+
+
 class LearningsPromptTest(unittest.TestCase):
     def test_new_sentences_in_place_on_disk(self):                       # P1 P2 F1 F2
-        for role in sorted({r for _, r, _, _, _ in L1_SENTENCES}):
+        for role in sorted({r for _, r, _, _, _ in ALL_SENTENCES}):
             with self.subTest(role=role):
                 t = disk(role)
                 if not _has_denial(role):
@@ -318,7 +487,7 @@ class LearningsPromptTest(unittest.TestCase):
         self.assertFalse(_has_denial("program_controller") and DENIAL not in disk("program_controller"))
 
     def test_sentence_absent_moved_twice_glued_refused(self):             # P3-P6
-        for ident, role, label, s, _ in L1_SENTENCES:
+        for ident, role, label, s, _ in ALL_SENTENCES:
             if not _has_denial(role):
                 continue
             t = disk(role)
@@ -332,14 +501,15 @@ class LearningsPromptTest(unittest.TestCase):
 
     def test_sentence_glued_to_the_text_after_it_refused(self):           # R3 R4 (F-20261128-xe35)
         seen = []
-        for ident, role, label, s, (where, anchor) in L1_SENTENCES:
+        for ident, role, label, s, (where, anchor) in ALL_SENTENCES:
             if where == "last" or not _has_denial(role):
                 continue                              # a `last` sentence has no text after it
             bad = in_para(disk(role), label, lambda p: p.replace(s + " ", s, 1))
             with self.subTest(id=ident, role=role, where=where):
                 self.assertTrue(l1_problems(role, bad))
             seen.append((ident, role, where))
-        for member in (("A4", "controller", "after"), ("A4", "stream_controller", "after"), ("A2", "implementer", "in")):
+        for member in (("A4", "controller", "after"), ("A4", "stream_controller", "after"), ("A2", "implementer", "in"),
+                       ("C3", "controller", "after"), ("C3", "stream_controller", "after")):
             self.assertIn(member, seen)
 
     def test_sentence_ending_its_paragraph_is_in_place(self):             # R3: the paragraph's end is no glue
@@ -355,7 +525,7 @@ class LearningsPromptTest(unittest.TestCase):
                 self.assertEqual(l1_problems("controller", glued, (row,)), ["X Budget.: not in place"])
 
     def test_misplaced_refused(self):                                      # P7
-        for ident, role, label, s, (where, anchor) in L1_SENTENCES:
+        for ident, role, label, s, (where, anchor) in ALL_SENTENCES:
             if where == "in" or not _has_denial(role):
                 continue
             t = disk(role)
@@ -367,7 +537,7 @@ class LearningsPromptTest(unittest.TestCase):
                     self.assertTrue(l1_problems(role, in_para(t, label, lambda p: p + " One more sentence.")))
 
     def test_tokens_joined_or_recased_refused(self):                      # P8
-        for role, label, token in L1_TOKENS:
+        for role, label, token in ALL_TOKENS:
             if not _has_denial(role):
                 continue
             t = disk(role)
@@ -395,11 +565,11 @@ class LearningsPromptTest(unittest.TestCase):
             for label, want in pins[1:]:
                 with self.subTest(role=role, label=label):
                     self.assertEqual(hashlib.sha256(paragraph(t, label).encode("ascii")).hexdigest(), want)
-            edited = {l for _, r, l, _, _ in L1_SENTENCES if r == role}
+            edited = {l for _, r, l, _, _ in ALL_SENTENCES if r == role}
             self.assertEqual(len(pins) - 1 + len(edited), len(LABELS[role]), role)
 
     def test_new_sentences_join_no_class(self):                            # P12 P14
-        for s in (DELTA_CTRL,) + DELTA_FR + (A2_FIND, A2_REREVIEW, A2_IMPL, FOLD, DENIAL):
+        for s in (DELTA_CTRL,) + DELTA_FR + (A2_FIND, A2_REREVIEW, A2_IMPL, FOLD, DENIAL, PR_BODY):
             s.encode("ascii")
             self.assertIsNone(_DEFERRAL.search(s), s)
             self.assertIsNone(_VERIFIER.search(s), s)
@@ -414,7 +584,7 @@ class LearningsPromptTest(unittest.TestCase):
             cp = rng.randrange(0x80, 0x110000)
             if not 0xd800 <= cp <= 0xdfff:
                 chars.append(chr(cp))
-        for ident, role, label, s, _ in L1_SENTENCES:
+        for ident, role, label, s, _ in ALL_SENTENCES:
             if not _has_denial(role):
                 continue
             t = disk(role)
@@ -428,7 +598,7 @@ class LearningsPromptTest(unittest.TestCase):
                     self.assertIn(name, [h[0] for h in forbidden_hits(bad)])
 
     def test_digit_runs_same(self):                                         # V1
-        for ident, role, label, s, _ in L1_SENTENCES:
+        for ident, role, label, s, _ in ALL_SENTENCES:
             if not _has_denial(role):
                 continue
             t = disk(role)
@@ -516,15 +686,15 @@ class LearningsPromptTest(unittest.TestCase):
 
     def test_generated_rewordings_pass(self):                              # G1
         rng = random.Random(20261128)
-        paras = sorted({(r, l) for _, r, l, _, _ in L1_SENTENCES})
+        paras = sorted({(r, l) for _, r, l, _, _ in ALL_SENTENCES})
         for role, label in paras:
             if not _has_denial(role):
                 continue
             t = disk(role)
             p = paragraph(t, label)
-            keep = [s for _, r, l, s, _ in L1_SENTENCES if (r, l) == (role, label)]
-            keep += [a for _, r, l, _, (_, a) in L1_SENTENCES if (r, l) == (role, label) and a is not None]
-            keep += [tok for r, l, tok in L1_TOKENS if (r, l) == (role, label)]
+            keep = [s for _, r, l, s, _ in ALL_SENTENCES if (r, l) == (role, label)]
+            keep += [a for _, r, l, _, (_, a) in ALL_SENTENCES if (r, l) == (role, label) and a is not None]
+            keep += [tok for r, l, tok in ALL_TOKENS if (r, l) == (role, label)]
             spans = [(m.start(), m.end()) for k in keep for m in re.finditer(re.escape(k), p)]
             words = [m for m in re.finditer(r"[A-Za-z]+", p)
                      if m.start() > len(label) and not any(a < m.end() and m.start() < b for a, b in spans)]
@@ -561,7 +731,7 @@ class LearningsPromptTest(unittest.TestCase):
 
 class LearningsDocsTest(unittest.TestCase):
     def test_every_doc_edit_in_place(self):                                # D1 PE
-        for fid, rel, new, old, n in L1_DOC_PINS:
+        for fid, rel, new, old, n in ALL_DOC_PINS:
             with self.subTest(fid=fid):
                 if _pe_pending(fid, read(rel), new):
                     self.skipTest("docs PR plan text not on this branch")
@@ -571,7 +741,7 @@ class LearningsDocsTest(unittest.TestCase):
         refusal = {"trailing": ["new text glued to its neighbour on the trailing side"],
                    "leading": ["new text glued to its neighbour on the leading side"]}
         comma_after = ("SE-L1-4", "PB-L1-4")      # these two pins end mid-sentence, followed by ", never downloaded"
-        for fid, rel, new, old, n in L1_DOC_PINS:
+        for fid, rel, new, old, n in ALL_DOC_PINS:
             text = read(rel)
             if _pe_pending(fid, text, new):
                 # the docs PR is not on this branch: read the plan as that PR leaves it, the new text in the old one's place
@@ -598,7 +768,7 @@ class LearningsDocsTest(unittest.TestCase):
                     self.assertEqual(doc_pin_problems(bad, new, old, n), refusal[side])
 
     def test_each_doc_pin_fails_restored(self):                            # D2 PE
-        for fid, rel, new, old, n in L1_DOC_PINS:
+        for fid, rel, new, old, n in ALL_DOC_PINS:
             with self.subTest(fid=fid):
                 if _pe_pending(fid, read(rel), new):
                     self.skipTest("docs PR plan text not on this branch")
@@ -606,20 +776,76 @@ class LearningsDocsTest(unittest.TestCase):
                     self.assertTrue(fix1_problems(read(rel).replace(new, old), new, old, n))
 
     def test_each_doc_pin_fails_without_new(self):                         # D3r PE
-        for fid, rel, new, old, n in L1_DOC_PINS:
+        for fid, rel, new, old, n in ALL_DOC_PINS:
             with self.subTest(fid=fid):
                 if _pe_pending(fid, read(rel), new):
                     self.skipTest("docs PR plan text not on this branch")
                 self.assertTrue(fix1_problems(read(rel).replace(new, ""), new, old, n))
 
     def test_playbook_edits_keep_playbook_checks(self):                    # D4 (Q-L-2 (b))
-        for rel in ("playbook/review.md", "playbook/sessions.md"):
+        for rel in ("playbook/review.md", "playbook/sessions.md", "playbook/streams.md"):
             t = read(rel)
             self.assertEqual(deferral_problems(t, rel), [])
             self.assertEqual(verifier_step_problems(t, rel), [])
             self.assertEqual(pc.placeholder_hits(t), [])
             self.assertEqual(forbidden_hits(t), [])
             t.encode("ascii")
+
+
+class PrBodyCommandTest(GitIsolatedTestCase):
+    """Row R2: the command PR_BODY names runs. The body file is written in the test's own sandbox (self.work, a mkdtemp
+    directory outside any repository) through tests.helpers.write_record, so this module adds no path operation."""
+
+    def test_pr_body_skip_rule(self):                                      # R2: the skip holds only while GATES lacks the key
+        self.assertTrue(_pr_body_pending({}))
+        self.assertTrue(_pr_body_pending({"checkpoint": "gates.gate_checkpoint", "pr-body-x": "gates.gate_pr_body"}))
+        self.assertFalse(_pr_body_pending({"pr-body": "gates.gate_pr_body"}))
+        self.assertFalse(_pr_body_pending({"checkpoint": "gates.gate_checkpoint", "pr-body": "gates.gate_pr_body"}))
+        self.assertEqual(_pr_body_pending(GATES), "pr-body" not in GATES)
+        if not _pr_body_pending(GATES):
+            self.assertEqual(GATES["pr-body"], "gates.gate_pr_body")
+
+    def test_named_command_passes_a_passing_body(self):                    # R2
+        self.assertIn("`" + PR_COMMAND + "`", PR_BODY)                       # the command under test is the one PR_BODY names
+        if _pr_body_pending(GATES):
+            self.skipTest("Rq-L2-1 not on this branch")
+        body = write_record(self.work, "body.md", {"summary": "ok"})         # "summary: ok\n": no slot, no marker
+        argv = [sys.executable] + [body if a == "<file>" else a for a in PR_COMMAND.split(" ")[1:]]
+        done = subprocess.run(argv, cwd=pc.REPO_ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.assertEqual(done.returncode, 0, (done.stdout, done.stderr))
+
+
+class SkipSitesTest(unittest.TestCase):
+    """Rows S1 and S2 (F-20261210-wa3j): the skips of this module are the hand-typed SKIP_ROWS, each under its exact
+    condition with its exact reason; the sites are generated from the module's own source by ast."""
+
+    def source(self):
+        return inspect.getsource(sys.modules[__name__])
+
+    def test_skip_sites_are_the_hand_typed_rows(self):                     # S1
+        self.assertEqual(len(SKIP_ROWS), 6)                                  # counted by hand: one row per site
+        sites = _skip_sites(ast.parse(self.source()))
+        self.assertEqual(len(sites), 6, [(line, row) for line, row, _, _ in sites])
+        self.assertEqual(_skip_site_problems(ast.parse(self.source()), SKIP_ROWS), [])
+
+    def test_the_r2_skip_is_taken_only_while_the_key_is_absent(self):      # S2
+        row = ("PrBodyCommandTest.test_named_command_passes_a_passing_body", "self.skipTest",
+               ("_pr_body_pending(GATES)",), "Rq-L2-1 not on this branch")
+        self.assertIn(row, [r for _, r, _, _ in _skip_sites(ast.parse(self.source()))])
+        self.assertIn(row, SKIP_ROWS)
+        for variant, owner, tree in _skip_variants(self.source()):
+            if owner == row[0]:
+                with self.subTest(variant=variant):
+                    self.assertTrue([p for p in _skip_site_problems(tree, SKIP_ROWS) if row[0] in p])
+
+    def test_new_moved_unguarded_and_reworded_skips_refused(self):         # S1: generated, one problem naming each
+        variants = _skip_variants(self.source())
+        self.assertEqual(len(variants), 3 * len(SKIP_ROWS) + len(_EXTRA_SKIPS))          # coverage guard
+        for variant, owner, tree in variants:
+            with self.subTest(variant=variant):
+                problems = _skip_site_problems(tree, SKIP_ROWS)
+                self.assertTrue(problems)
+                self.assertTrue([p for p in problems if "no hand-typed row" in p and owner in p], problems)
 
 
 if __name__ == "__main__":

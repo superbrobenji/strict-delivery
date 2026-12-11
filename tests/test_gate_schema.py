@@ -2,7 +2,9 @@
 import builtins
 import contextlib
 import importlib.util
+import inspect
 import io
+import itertools
 import json
 import os
 import re
@@ -12,6 +14,7 @@ import subprocess
 import sys
 import types
 import unittest
+from typing import List
 from unittest import mock
 
 from gates import __main__ as gates_main
@@ -775,21 +778,32 @@ class Enabling(unittest.TestCase):
             self.assertEqual(gates_main.main(["bogus"]), 2)
         self.assertEqual(out.getvalue(), "")
         self.assertEqual(err.getvalue(), "usage: python3 -m gates check <gate> [args]\n"
-                         "gates: checkpoint, cites, claims, cleanup, context, decisions, dispatch, evidence, register, schema, streams\n" * 2 +"usage: python3 -m gates <command> [args]\ncommands: check, claims, context, continue, decisions, findings, githook, githooks, hook, index, loopstats, program, questions, receipt, run_all\n")
+                         "gates: checkpoint, cites, claims, cleanup, context, decisions, dispatch, drift, evidence, index, register, schema, streams\n" * 2 +"usage: python3 -m gates <command> [args]\ncommands: check, claims, context, continue, decisions, drift, findings, githook, githooks, hook, index, loopstats, program, questions, receipt, run_all\n")
         out = io.StringIO()
         with contextlib.redirect_stdout(out), mock.patch("gates.producers.PRODUCER_MODULES", ()):
             self.assertEqual(gates_main.main(["check", "schema", "--root", REPO]), 0)
         self.assertEqual(out.getvalue().splitlines()[:2], ["PASS schema.kinds", "PASS schema.config"])
 
-    def test_context_commands_registered(self):  # R2.1 D3: Rq-5-1 (context and receipt rows), literals from the plan
-        self.assertEqual(gates_main.GATES, {
+    def test_gates_literal(self):  # R2.2 row 1: Rq-5-1 (index and drift rows); replaces R2.1's 11-key literal
+        want = {
             "checkpoint": "gates.gate_checkpoint", "cites": "gates.gate_cites", "claims": "gates.gate_claims",
             "cleanup": "gates.gate_cleanup", "context": "gates.gate_context", "decisions": "gates.gate_decisions",
-            "dispatch": "gates.gate_dispatch", "evidence": "gates.gate_evidence", "register": "gates.gate_register",
-            "schema": "gates.gate_schema", "streams": "gates.gate_streams"})
+            "dispatch": "gates.gate_dispatch", "drift": "gates.gate_drift", "evidence": "gates.gate_evidence",
+            "index": "gates.gate_index", "register": "gates.gate_register", "schema": "gates.gate_schema",
+            "streams": "gates.gate_streams"}
+        self.assertIs(type(gates_main.GATES), dict)
+        self.assertEqual(gates_main.GATES, want)
+        for k, v in gates_main.GATES.items():
+            self.assertIs(type(k), str, k)
+            self.assertIs(type(v), str, k)
+        self.assertNotIn("pr-body", gates_main.GATES)   # D-R22-1: that line is Rq-L2-1, a later task
+
+    def test_commands_literal(self):  # R2.2 row 2: Rq-5-1 (the drift row); replaces R2.1's 15-name literal
         self.assertEqual(sorted(gates_main.COMMANDS), [
-            "check", "claims", "context", "continue", "decisions", "findings", "githook", "githooks", "hook", "index",
-            "loopstats", "program", "questions", "receipt", "run_all"])
+            "check", "claims", "context", "continue", "decisions", "drift", "findings", "githook", "githooks", "hook",
+            "index", "loopstats", "program", "questions", "receipt", "run_all"])
+        for name, fn in gates_main.COMMANDS.items():
+            self.assertTrue(callable(fn), name)
 
     def test_context_producer_listed(self):  # R2.1 D3: Rq-5-2
         from gates import producers
@@ -904,7 +918,173 @@ class CitesDispatchTest(GitIsolatedTestCase):
     def test_json_flag_position(self):  # D8
         code, out, err = self.run_main(["check", "--json", "cites"])
         self.assertEqual((code, out), (2, ""))
-        self.assertIn("gates: checkpoint, cites, claims, cleanup, context, decisions, dispatch, evidence, register, schema, streams\n", err)
+        self.assertIn("gates: checkpoint, cites, claims, cleanup, context, decisions, dispatch, drift, evidence, index, register, schema, streams\n", err)
+
+
+# ---------------------------------------------------------------- Task R2.2, Rq-5-1: the index and drift registry rows
+GATE_NAMES = ("checkpoint", "cites", "claims", "cleanup", "context", "decisions", "dispatch", "drift", "evidence",
+              "index", "register", "schema", "streams")
+COMMAND_NAMES = ("check", "claims", "context", "continue", "decisions", "drift", "findings", "githook", "githooks",
+                 "hook", "index", "loopstats", "program", "questions", "receipt", "run_all")
+GATES_USAGE = ("usage: python3 -m gates check <gate> [args]\ngates: checkpoint, cites, claims, cleanup, context, "
+               "decisions, dispatch, drift, evidence, index, register, schema, streams\n")
+DRIFT_USAGE = "drift: usage: python3 -m gates drift report [--program P]... [--root R]\n"
+NOT_LIVE = ("drift: program 20261103-z is not live: no local branch 20261103-z/integration whose tip holds "
+            "streams.yml\n")
+
+
+class RegistryR22(GitIsolatedTestCase):
+    """Rows 6-11, 14-17 and 19 of the R2.2 table: the registry as ``python3 -m gates`` dispatches it, in process."""
+
+    def setUp(self):
+        super().setUp()
+        self.root = make_repo(self.work)
+
+    def run_cmd(self, fn, argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = fn(list(argv))
+        return out.getvalue(), err.getvalue(), code
+
+    def config(self, text):
+        with open(os.path.join(self.root, CFGFILE), "w", encoding="utf-8") as fh:
+            fh.write(text)
+
+    def test_gate_registered(self):  # row 6: gate x state, 39 cells, no filter
+        states = ("key present", "module file present", "check callable")
+        cells = list(itertools.product(GATE_NAMES, states))
+        self.assertEqual(len(cells), 13 * 3)
+        for gate, state in cells:
+            with self.subTest(gate=gate, state=state):
+                module = "gates.gate_" + gate
+                if state == "key present":
+                    self.assertEqual(gates_main.GATES[gate], module)
+                elif state == "module file present":
+                    self.assertTrue(os.path.isfile(os.path.join(REPO, "gates", "gate_" + gate + ".py")))
+                else:
+                    self.assertTrue(callable(importlib.import_module(module).check))
+
+    def test_command_registered(self):  # row 7: command x state, 32 cells, no filter
+        states = ("key present", "callable")
+        cells = list(itertools.product(COMMAND_NAMES, states))
+        self.assertEqual(len(cells), 16 * 2)
+        for name, state in cells:
+            with self.subTest(command=name, state=state):
+                if state == "key present":
+                    self.assertIn(name, gates_main.COMMANDS)
+                else:
+                    self.assertTrue(callable(gates_main.COMMANDS[name]))
+        self.assertEqual(len(gates_main.COMMANDS), 16)   # the table is the whole key set
+
+    def test_registered_modules_exist(self):  # row 11: no registry line lands before its module
+        for module in ("gates.gate_index", "gates.gate_drift", "gates.tools.drift_cli"):
+            with self.subTest(module=module):
+                self.assertIsNotNone(importlib.util.find_spec(module))
+
+    def test_drift_command_registered(self):  # row 8, plan 5c.2 test_report_none
+        self.assertEqual(self.run_cmd(gates_main.main, ["drift", "report", "--root", self.root]), ("none\n", "", 0))
+
+    def test_drift_passthrough_cases(self):  # row 8: usage 2, not live 1, not a repository 1; equal to drift_cli.main
+        from gates.tools import drift_cli
+        outside = os.path.join(self.tmp, "outside")
+        os.mkdir(outside)
+        cases = (
+            ("none", ["report", "--root", self.root], ("none\n", "", 0)),
+            ("no arguments", [], ("", DRIFT_USAGE, 2)),
+            ("bogus", ["bogus"], ("", DRIFT_USAGE, 2)),
+            ("not live", ["report", "--root", self.root, "--program", "20261103-z"], ("", NOT_LIVE, 1)),
+            ("malformed program", ["report", "--root", self.root, "--program", "nope"],
+             ("", "drift: program name: program name 'nope' is not <YYYYMMDD>-<slug>\n", 1)),
+            ("not a repository", ["report", "--root", outside], None))
+        for label, args, want in cases:
+            with self.subTest(case=label):
+                got = self.run_cmd(gates_main.main, ["drift"] + args)
+                self.assertEqual(got, self.run_cmd(drift_cli.main, args))
+                if want is not None:
+                    self.assertEqual(got, want)
+                else:
+                    self.assertEqual((got[0], got[2]), ("", 1))
+                    self.assertTrue(got[1].startswith("drift: ") and got[1].endswith("; run /strict-delivery:init\n"),
+                                    got[1])
+
+    def test_drift_arguments_forwarded_unchanged(self):  # row 8: the dispatch forwards args[1:]
+        from gates.tools import drift_cli
+        with mock.patch.object(drift_cli, "main", return_value=7) as m:
+            self.assertEqual(gates_main.COMMANDS["drift"](["report", "--program", "x"]), 7)
+            m.assert_called_once_with(["report", "--program", "x"])
+            self.assertEqual(gates_main.main(["drift", "a", "b"]), 7)
+            self.assertEqual(m.call_args[0][0], ["a", "b"])
+
+    def test_check_drift_registered(self):  # row 9, plan 5c.2 test_no_program_passes_one_line
+        self.assertEqual(self.run_cmd(gates_main.main, ["check", "drift", "--root", self.root]),
+                         ("PASS drift.none\n", "", 0))
+
+    def test_check_index_registered(self):  # row 10: this repository, one PASS per check (plan 5b.2)
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") and k != "CLAUDE_PROJECT_DIR"}
+        env["PYTHONDONTWRITEBYTECODE"] = "1"
+        env["PYTHONPATH"] = REPO
+        p = subprocess.run([sys.executable, "-m", "gates", "check", "index", "--root", REPO], cwd=REPO, env=env,
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
+        self.assertEqual((p.returncode, p.stderr), (0, b""))
+        self.assertEqual(p.stdout.decode(), "PASS index.render\nPASS index.valid\nPASS index.tracked\nPASS index.ignored\n")
+
+    def test_registry_numeric_text_both_lengths(self):  # row 14: PC1 4300 and 4301 digits; unchanged by R2.2
+        got = {}
+        for n in (4300, 4301):
+            self.config("schema: %s\nframework_version: 0.0.0\nprofile: strict\ndrift:\n  estimate_factor_pct: %s\n"
+                        % (CURRENT, "9" * n))
+            got[n, "drift"] = self.run_cmd(gates_main.main, ["drift", "report", "--root", self.root])
+            self.config("schema: %s\nframework_version: 0.0.0\nprofile: strict\npaths:\n  index: \"%s\"\n"
+                        % (CURRENT, "1" * n))
+            got[n, "index"] = self.run_cmd(gates_main.main, ["check", "index", "--root", self.root])
+        for kind in ("drift", "index"):
+            with self.subTest(command=kind):
+                short, long_ = got[4300, kind], got[4301, kind]
+                mark = "1" * 4300   # the index path itself is echoed in its lines: compare them with the digit run named
+                self.assertEqual(tuple(s.replace("1" * 4301, "<N>").replace(mark, "<N>") for s in short[:2]) + short[2:],
+                                 tuple(s.replace("1" * 4301, "<N>").replace(mark, "<N>") for s in long_[:2]) + long_[2:])
+                out, err, code = short
+                self.assertNotIn("Traceback", out + err)
+                self.assertEqual(code, 1)
+                if kind == "drift":
+                    self.assertEqual((out, err), ("", "drift: .strict-delivery/config.yml: integer too large (line 5)\n"))
+                else:
+                    self.assertEqual(err, "")
+                    self.assertIn("FAIL index.ignored.", out)   # the fixture ignores nothing: a verdict, never a traceback
+
+    def test_unicode_gate_names_refused(self):  # row 15: exact `in GATES`, no lower(); the usage lists all 13 names
+        for name in ("\U0001fae8", "INDEX", "Index", "ındex", "DRIFT", "Drift"):
+            with self.subTest(name=ascii(name)):
+                self.assertEqual(self.run_cmd(gates_main.main, ["check", name]), ("", GATES_USAGE, 2))
+
+    def test_drift_command_propagates_exception_group(self):  # row 16: pure delegation, no try/except
+        from gates.tools import drift_cli
+        group = getattr(builtins, "BaseExceptionGroup", None)
+        if group is None:
+            self.skipTest("BaseExceptionGroup is absent before Python 3.11")
+        boom = group("boom", [KeyboardInterrupt()])
+        with mock.patch.object(drift_cli, "main", side_effect=boom):
+            with self.assertRaises(group) as cm:
+                gates_main.main(["drift", "report"])
+        self.assertIs(cm.exception, boom)
+
+    def test_registry_value_types(self):  # row 17: exact str for GATES values, plain functions of (args: list) -> int
+        for gate in ("index", "drift"):
+            self.assertIs(type(gates_main.GATES[gate]), str, gate)
+        for name, fn in gates_main.COMMANDS.items():
+            with self.subTest(command=name):
+                self.assertIs(type(fn), types.FunctionType)
+                sig = inspect.signature(fn)
+                self.assertEqual(list(sig.parameters), ["args"])
+                self.assertEqual(sig.parameters["args"].annotation, List[str])
+                self.assertIs(sig.return_annotation, int)
+        self.assertEqual(gates_main.COMMANDS["drift"].__name__, "_drift")
+
+    def test_main_signature_unchanged(self):  # row 19: main(argv) is not altered by R2.2
+        sig = inspect.signature(gates_main.main)
+        self.assertEqual(list(sig.parameters), ["argv"])
+        self.assertEqual(sig.parameters["argv"].annotation, List[str])
+        self.assertIs(sig.return_annotation, int)
 
 
 HEAD = ["PASS schema.kinds", "PASS schema.config"]

@@ -5,18 +5,20 @@ out literally."""
 import builtins
 import contextlib
 import io
+import itertools
 import json
 import os
 import shutil
 import subprocess
 import sys
 import unittest
+from fractions import Fraction
 from unittest import mock
 
 from gates import __main__ as gates_main
-from gates.lib import claims as claims_lib, config, dispatch, migrations, programs
+from gates.lib import claims as claims_lib, config, dispatch, migrations, programs, yamlsub
 from gates.lib.result import GateError
-from tests.test_dispatch_lib import NAME, add_program
+from tests.test_dispatch_lib import FINDINGS_DIR, DROP, NAME, add_program, fin_id, fin_row, write_series
 from tests.helpers import (INT_LIMITS, GitIsolatedTestCase, commit_all, git, int_limit, make_repo, minimal_config,
                            write_record)
 
@@ -471,7 +473,7 @@ class SmallGateTest(GateCase):
         super().setUp()
         self.fid = "F-20261031-k3f9"
         write_record(self.root, ".strict-delivery/state/findings/%s.yml" % self.fid,
-                     {"schema": FTAG, "id": self.fid, "severity": "LOW"})
+                     fin_row(self.fid, 1, "LOW", "d-" + self.fid, False))
         commit_all(self.root, "finding")
         self.a = git(self.root, "rev-parse", "HEAD")
         with open(os.path.join(self.root, "x.txt"), "w") as f:
@@ -529,12 +531,18 @@ class SmallGateTest(GateCase):
                 self.small_line_long_numbers(ln, lim)
 
     def small_line_long_numbers(self, ln, lim):
-        for n in (1, 9, 10, 11, 600):                               # narrowed ids of any length up to 600 digits pass
+        for n in (1, 9, 10, 11, 600):          # narrowed ids of any length up to 600 digits parse; round 2 allows only 1
             with self.subTest(limit=lim, n=n, key="narrowed"):
                 out, code = self.lines(self.small(line=ln.replace("narrowed=none", "narrowed=1,%s" % ("7" * n))))
-                self.assertEqual(code, 0, out)
-                self.assertIn("PASS dispatch.small", out)
-                self.assertIn("PASS dispatch.tier", out)
+                self.assertEqual(code, 1, out)
+                self.assertIn("FAIL dispatch.small: signals: narrowing %s is outside 1..1 (the contract is narrowed "
+                              "after a review, not the last)" % ("7" * n), out)
+                self.assertNotIn("is malformed", "\n".join(out))
+        with self.subTest(limit=lim, key="narrowed", n="one id"):
+            out, code = self.lines(self.small(line=ln.replace("narrowed=none", "narrowed=1")))
+            self.assertEqual(code, 0, out)
+            self.assertIn("PASS dispatch.small", out)
+            self.assertIn("PASS dispatch.tier", out)
         for n in (1, 9, 10, 11, 600):                               # a long round is parsed, then refused as a reason
             with self.subTest(limit=lim, n=n, key="round"):
                 out, code = self.lines(self.small(line=ln.replace("round=2", "round=%s" % ("7" * n))))
@@ -1867,6 +1875,502 @@ class InputShapeTest(ProjectCase):
         with mock.patch.object(config, "load", side_effect=builtins.BaseExceptionGroup("x", [KeyboardInterrupt()])):
             with self.assertRaises(builtins.BaseExceptionGroup):
                 self.run_gate(self.proj())
+
+
+# ---------------------------------------------------------------- Task R4.1: conditions 6-8 of the small re-review
+# Spec section 10 ("Small re-review", "Rules N and T"), plan Task R4.1. The oracle below is written here from the spec:
+# the exact P(S' <= S) by convolution, the boundary test 2S >= N(k-1), E_next = N/k at the boundary and 0 for S = 0,
+# the truncated-geometric fit by float bisection elsewhere, value = E_next * sum_s (n_s / N) * cost_s with E_next and N over W and n_s a number of findings (spec section 10, DN-2 (a)).
+# Nothing is read back from ``loopstats``.
+RN_REASON = "rule N fired"
+RT_REASON = "rule T not converging"
+RE_REASON = "expected next-round cost not below one round"
+CELL_ROUNDS = (1, 2, 3, 4)
+CELL_SERIES = ("converging", "flat", "rising", "boundary-in", "boundary-out")
+CELL_RULE_N = ("fires", "not")
+CELL_COSTS = ("unset", "ev<1", "ev==1", "ev>1")
+CELL_NARROWED = ("none", "one")
+TENTH = Fraction(1, 10)
+
+
+def p_value(w):
+    """P(S' <= S): S' the sum of N = sum(w) independent uniform draws on 0..k-1, S = sum(i * w[i])."""
+    k, n = len(w), sum(w)
+    s = sum(i * x for i, x in enumerate(w))
+    dist = {0: 1}
+    for _ in range(n):
+        nd = {}
+        for t, c in dist.items():
+            for j in range(k):
+                if t + j <= s:
+                    nd[t + j] = nd.get(t + j, 0) + c
+        dist = nd
+    return Fraction(sum(dist.values()), k ** n)
+
+
+def at_boundary(w):
+    k, n = len(w), sum(w)
+    return n > 0 and 2 * sum(i * x for i, x in enumerate(w)) >= n * (k - 1)
+
+
+def e_next(w):
+    """E_next over the weighted tally: 0 when S = 0, N/k at the boundary (exact Fraction), else the truncated-geometric
+    fit a(1-q)q^k with a = N/(1-q^k) and q solving m(q) = S/N (float bisection)."""
+    k, n = len(w), sum(w)
+    s = sum(i * x for i, x in enumerate(w))
+    if s == 0:
+        return Fraction(0)
+    if at_boundary(w):
+        return Fraction(n, k)
+    lo, hi = 0.0, 1.0
+    for _ in range(200):
+        q = (lo + hi) / 2
+        mean = sum(j * q ** j for j in range(k)) / sum(q ** j for j in range(k))
+        lo, hi = (q, hi) if mean < s / n else (lo, q)
+    q = (lo + hi) / 2
+    return n * (1 - q) * q ** k / (1 - q ** k)
+
+
+_EDGES = {}
+
+
+def edge_series(k):
+    """(just inside, just outside): the series of k reviews (counts 0..cap, not all 0) with the largest p <= 1/10 and a
+    finite remainder, and the one with the smallest p > 1/10; ties by the series itself. p = 1/10 is unreachable."""
+    if k not in _EDGES:
+        cap = {3: 8, 4: 5}[k]
+        ins, outs = [], []
+        for s in itertools.product(range(cap + 1), repeat=k):
+            if sum(s) == 0:
+                continue
+            w = [2 * c for c in s]
+            p = p_value(w)
+            if p <= TENTH and not at_boundary(w):
+                ins.append((p, s))
+            elif p > TENTH:
+                outs.append((p, s))
+        _EDGES[k] = (max(ins)[1], min(outs)[1])
+    return _EDGES[k]
+
+
+def shape_counts(k, shape):
+    """The counted findings per review of a series shape at k reviews; None when the shape does not exist at k."""
+    if shape == "flat":
+        return (1,) * k
+    if shape == "converging" and k >= 2:
+        return {2: (4, 3), 3: (8, 4, 2), 4: (8, 4, 2, 1)}[k]
+    if shape == "rising" and k >= 2:
+        return tuple(range(1, k + 1))
+    if shape == "boundary-in" and k >= 3:
+        return edge_series(k)[0]
+    if shape == "boundary-out" and k >= 3:
+        return edge_series(k)[1]
+    return None
+
+
+def cost_for(k, counts, cls):
+    """An integer MEDIUM escape cost of the value class ``cls`` ("unset" for none); None when no integer gives it.
+    Before review 3 the value is not read, so the class is a label only (0, 1, 10 ** 6)."""
+    if cls == "unset":
+        return "unset"
+    if k < 3:
+        return {"ev<1": 0, "ev==1": 1, "ev>1": 10 ** 6}[cls]
+    if cls == "ev<1":
+        return 0
+    if cls == "ev==1":
+        if type(e_next([2 * c for c in counts])) is not Fraction:   # off the boundary E_next is irrational
+            return None
+        return next((c for c in range(1, 51) if ev_value(counts, c) == 1), None)
+    return next((c for c in (1, 2, 3, 10, 100) if ev_value(counts, c) > 2), None)
+
+
+def ev_value(counts, cost):
+    """Spec section 10: value = E_next * sum_s (n_s / N) * escape_cost[s], E_next and N over the weighted tally W, n_s the
+    number of findings of severity s. Every finding is MEDIUM (weight 2), so n_s / N = X_total / (2 * X_total) = 1/2."""
+    w = [2 * c for c in counts]
+    return e_next(w) * Fraction(sum(counts), sum(w)) * cost
+
+
+def expected_reasons(k, counts, fires, cost):
+    """The reasons of spec section 10, conditions 6-8, in the order of the plan."""
+    out = []
+    if fires:
+        out.append(RN_REASON)
+    if k >= 3:
+        w = [2 * c for c in counts]
+        if not (p_value(w) <= TENTH and not at_boundary(w)):
+            out.append(RT_REASON)
+        if cost != "unset" and ev_value(counts, cost) >= 1:
+            out.append(RE_REASON)
+    return out
+
+
+def can_fire(counts):
+    """Rule N with new dimensions (novelty 1): k >= 2, X_k > 0 and X_k >= X_(k-1)."""
+    return len(counts) >= 2 and counts[-1] > 0 and counts[-1] >= counts[-2]
+
+
+def cell_dims(counts, fires):
+    """The dimension of finding j of review r: always new, except in the last review of a "not" cell, which reuses the
+    dimension of the first finding of the earliest earlier review that has one (novelty 0)."""
+    k = len(counts)
+    earlier = next((r for r in range(1, k) if counts[r - 1] > 0), None)
+
+    def dim(r, j):
+        if r == k and not fires and earlier is not None:
+            return "r%d-0" % earlier
+        return "r%d-%d" % (r, j)
+    return dim
+
+
+def small_cells():
+    """(kept, filtered): the full product of the dimensions, each filtered member with its reason."""
+    kept, filtered = [], []
+    for k, shape, rn, ec, nar in itertools.product(CELL_ROUNDS, CELL_SERIES, CELL_RULE_N, CELL_COSTS, CELL_NARROWED):
+        cid = "%d/%s/%s/%s/%s" % (k, shape, rn, ec, nar)
+        counts = shape_counts(k, shape)
+        if counts is None:
+            filtered.append((cid, "no such series at this number of reviews"))
+        elif nar == "one" and k == 1:
+            filtered.append((cid, "no review before the last to narrow after"))
+        elif k == 1 and rn == "fires":
+            filtered.append((cid, "Rule N needs k >= 2"))
+        elif rn == "fires" and not can_fire(counts):
+            filtered.append((cid, "Rule N cannot fire on this series"))
+        elif rn == "not" and can_fire(counts) and all(c == 0 for c in counts[:-1]):
+            filtered.append((cid, "no earlier counted dimension to reuse, so novelty is 1"))
+        else:
+            cost = cost_for(k, counts, ec)
+            if cost is None:
+                filtered.append((cid, "no integer cost gives this value class"))
+                continue
+            fires = rn == "fires"
+            kept.append({"id": cid, "k": k, "counts": counts, "fires": fires, "cost": cost, "narrowed": nar == "one",
+                         "dim": cell_dims(counts, fires), "reasons": expected_reasons(k, counts, fires, cost)})
+    return kept, filtered
+
+
+def extra_cells():
+    """Hand-computed value cells with a positive cost (all findings MEDIUM, weight 2, so the severity share n_s/N of the
+    value is X_total/(2 X_total) = 1/2; boundary series, so E_next = N/k exactly):
+    (0,0,1) k=3: W=(0,0,2), N=2, S=4, 2S=8 >= N(k-1)=4, E_next=2/3, ev = 2/3 * 1/2 * cost = cost/3: cost 1 gives 1/3 (below
+    one), cost 3 gives 1 (not below one), cost 4 gives 4/3;
+    (0,0,1,1) k=4: W=(0,0,2,2), N=4, S=10, 2S=20 >= 12, E_next=4/4=1, ev = cost/2: cost 1 gives 1/2 (below one), cost 2 gives 1;
+    (1,0,0) k=3: W=(2,0,0), S=0, E_next=0: cost 5 gives ev=0, and p=(1/3)^2=1/9 > 1/10."""
+    spec = (("ev 1/3", (0, 0, 1), True, 1, Fraction(1, 3), [RN_REASON, RT_REASON]),
+            ("ev 1 (k=3)", (0, 0, 1), True, 3, Fraction(1), [RN_REASON, RT_REASON, RE_REASON]),
+            ("ev 4/3", (0, 0, 1), True, 4, Fraction(4, 3), [RN_REASON, RT_REASON, RE_REASON]),
+            ("ev 1/2", (0, 0, 1, 1), False, 1, Fraction(1, 2), [RT_REASON]),
+            ("ev 1 (k=4)", (0, 0, 1, 1), False, 2, Fraction(1), [RT_REASON, RE_REASON]),
+            ("ev 0 at cost 5", (1, 0, 0), False, 5, Fraction(0), [RT_REASON]))
+    out = []
+    for name, counts, fires, cost, ev, reasons in spec:
+        assert ev_value(counts, cost) == ev, name
+        out.append({"id": "extra/" + name, "k": len(counts), "counts": counts, "fires": fires, "cost": cost,
+                    "narrowed": False, "dim": cell_dims(counts, fires), "reasons": reasons})
+    return out
+
+
+# Counted by hand from the dimensions (ev == 1 exactly needs a boundary series with an integer cost: only the flat series
+# (1,1,1) and (1,1,1,1) have one, cost 1, since ev = N/k * 1/2 * cost = X_total/k * cost; the other four series have 3
+# cost classes; before review 3 the class is a label):
+#   round 1: flat; Rule N cannot fire; 4 costs; no narrowing                                      = 4
+#   round 2: converging (4,3) cannot fire: 1 x 4 x 2 = 8; flat and rising fire or not: 2 x 2 x 4 x 2 = 32          = 40
+#   round 3: converging 3 costs x 2 narrowed = 6; flat 2 x 4 x 2 = 16; rising 12; boundary-in (8,0,5) 12; boundary-out
+#            (5,7,2) cannot fire 6                                                                                = 52
+#   round 4: converging 6; flat 16; rising 12; boundary-in (5,5,5,2) 6; boundary-out (0,5,0,0) 6                  = 46
+KEPT = 4 + 40 + 52 + 46
+FILTERED = 4 * 5 * 2 * 4 * 2 - KEPT
+
+
+class SmallSignalsTest(GateCase):
+    """``dispatch.small`` and ``dispatch.tier`` read conditions 6-8 through ``gate_dispatch.check`` (plan Task R4.1)."""
+    COST = {"CRITICAL": 0, "HIGH": 0, "MEDIUM": 0, "LOW": 0}
+
+    def setUp(self):
+        super().setUp()
+        self.a = git(self.root, "rev-parse", "HEAD")
+        with open(os.path.join(self.root, "x.txt"), "w") as f:
+            f.write("x\n" * 10)                                       # a qualifying one-file fix of 10 lines
+        self.b = commit_all(self.root, "fix")
+        self.write_config()
+
+    def write_config(self, cost=None, tier="tier1"):
+        extra = {} if cost is None else {"escape_cost": dict(self.COST, MEDIUM=cost)}
+        write_record(self.root, ".strict-delivery/config.yml",
+                     dict(minimal_config(), reviews={"small": {"tier": tier}}, **extra))
+
+    def brief(self, rnd, task="t", narrowed="none", plan="p"):
+        return ("small-re-review: plan=%s task=%s round=%s fix=%s..%s narrowed=%s questions=none prev-fix-defects=0"
+                % (plan, task, rnd, self.a[:12], self.b[:12], narrowed))
+
+    def run_small(self, line, ids, role="task_reviewer", model="haiku"):
+        d = self.base(role, model=model, prompt=prompt(role, model=model, brief="intro\n" + line + "\nend",
+                                                       findings=ids))
+        return self.lines(d)
+
+    def small_line_of(self, out):
+        got = [ln for ln in out if ln.split(":")[0] == "FAIL dispatch.small" or ln.split(":")[0] == "PASS dispatch.small"]
+        self.assertEqual(len(got), 1, out)
+        return got[0]
+
+    def series_run(self, counts, rnd, cost=None, task="t", fires=True):
+        ids = write_series(self.root, counts, dim=cell_dims(counts, fires), task=task)
+        self.write_config(cost)
+        return self.run_small(self.brief(rnd, task=task), ids[0])
+
+    def test_small_passes_on_converging_series(self):              # plan Step 1 (1): (8,4,2,1), round 4, no escape_cost
+        out, code = self.series_run((8, 4, 2, 1), 4)
+        self.assertIn("PASS dispatch.small", out)
+        self.assertIn("PASS dispatch.tier", out)
+        self.assertEqual(code, 0, out)
+
+    def test_small_refused_when_rule_n_fires(self):                # (2): (2,3), review 2 all new dimensions, round 2
+        out, code = self.series_run((2, 3), 2)
+        self.assertIn("FAIL dispatch.small: rule N fired", out)
+        self.assertEqual(code, 1)
+
+    def test_small_refused_when_not_converging_from_round_3(self):  # (3): (4,5,3), round 3, Rule N not firing
+        out, code = self.series_run((4, 5, 3), 3)
+        self.assertIn("FAIL dispatch.small: rule T not converging", out)
+        self.assertNotIn("rule N fired", self.small_line_of(out))
+        self.assertEqual(code, 1)
+
+    def test_small_round_2_ignores_rule_t(self):                   # (4): (4,3), round 2: converging is None
+        out, code = self.series_run((4, 3), 2)
+        self.assertNotIn("rule T", "\n".join(out))
+        self.assertIn("PASS dispatch.small", out)
+        self.assertEqual(code, 0)
+
+    def test_small_refused_when_ev_not_below_one(self):            # (5): (8,4,2), round 3, escape_cost MEDIUM 9
+        out, code = self.series_run((8, 4, 2), 3, cost=9)
+        self.assertIn("FAIL dispatch.small: expected next-round cost not below one round", out)
+        self.assertEqual(code, 1)
+
+    def test_small_ev_ignored_when_escape_cost_unset(self):        # (6): the same series, no escape_cost
+        out, code = self.series_run((8, 4, 2), 3)
+        self.assertNotIn("expected next-round cost", "\n".join(out))
+        self.assertIn("PASS dispatch.small", out)
+
+    def test_small_unclassified_finding_refused(self):             # (7), rows 4-6: a counted finding missing a field
+        for n, field in enumerate(("review_round", "caused_by_change", "dimension")):
+            with self.subTest(field):
+                task = "m%d" % n
+                ids = write_series(self.root, (2, 3), task=task, start=40 * n)
+                bad = fin_id(40 * n + 30)
+                write_record(self.root, "%s/%s.yml" % (FINDINGS_DIR, bad),
+                             fin_row(bad, 2, "MEDIUM", "x", True, task=task, **{field: DROP}))
+                out, code = self.run_small(self.brief(2, task=task), ids[0])
+                line = self.small_line_of(out)
+                self.assertTrue(line.startswith("FAIL dispatch.small: signals: finding %s: %s is missing; loopstats "
+                                                "needs it on " % (bad, field)), line)
+                self.assertEqual(code, 1)
+
+    def test_missing_field_not_counted(self):                      # row 7, D-R41-3
+        ids = write_series(self.root, (3, 2), task="n1", start=0)
+        quiet = fin_id(20)                                         # caused_by_change false, no dimension: not counted
+        write_record(self.root, "%s/%s.yml" % (FINDINGS_DIR, quiet),
+                     fin_row(quiet, 2, "MEDIUM", "x", False, task="n1", dimension=DROP))
+        info = fin_id(21)                                          # INFO is no counted severity, no dimension
+        write_record(self.root, "%s/%s.yml" % (FINDINGS_DIR, info),
+                     fin_row(info, 2, "INFO", "x", True, task="n1", dimension=DROP))
+        out, code = self.run_small(self.brief(2, task="n1"), ids[0])
+        self.assertIn("PASS dispatch.small", out)
+        self.assertEqual(code, 0)
+        for n, field in enumerate(("review_round", "caused_by_change")):
+            with self.subTest(field):
+                bad = fin_id(22 + n)
+                write_record(self.root, "%s/%s.yml" % (FINDINGS_DIR, bad),
+                             fin_row(bad, 2, "MEDIUM", "x", False, task="n1", **{field: DROP}))
+                out, code = self.run_small(self.brief(2, task="n1"), ids[0])
+                self.assertIn("FAIL dispatch.small: signals: finding %s: %s is missing; loopstats needs it on every "
+                              "finding of the task" % (bad, field), out)
+                self.assertEqual(code, 1)
+                write_record(self.root, "%s/%s.yml" % (FINDINGS_DIR, bad), fin_row(bad, 2, "MEDIUM", "x", False,
+                                                                                     task="n1"))
+
+    def test_other_task_finding(self):                             # row 8
+        ids = write_series(self.root, (3, 2), task="o1")
+        other = fin_id(20)
+        for n, over in enumerate(({"task": "o2"}, {"plan": "q"})):
+            with self.subTest(over):
+                write_record(self.root, "%s/%s.yml" % (FINDINGS_DIR, other),
+                             fin_row(other, 2, "MEDIUM", "x", True, review_round=DROP, caused_by_change=DROP,
+                                     dimension=DROP, **over))
+                out, code = self.run_small(self.brief(2, task="o1"), ids[0])
+                self.assertIn("PASS dispatch.small", out)
+                self.assertEqual(code, 0)
+        write_record(self.root, "%s/%s.yml" % (FINDINGS_DIR, other),
+                     fin_row(other, 2, "MEDIUM", "x", True, task="o2", status="bogus"))
+        out, code = self.run_small(self.brief(2, task="o1"), ids[0])
+        self.assertTrue(self.small_line_of(out).startswith("FAIL dispatch.small: signals: finding %s: " % other), out)
+        self.assertEqual(code, 1)
+
+    def test_store_unreadable_one_reason(self):                    # row 9, D-R41-4
+        ids = write_series(self.root, (3, 2), task="s1")
+        with open(os.path.join(self.root, FINDINGS_DIR, "junk.txt"), "w") as fh:
+            fh.write("x\n")
+        out, code = self.run_small(self.brief(2, task="s1"), ids[0])
+        line = self.small_line_of(out)
+        self.assertTrue(line.startswith("FAIL dispatch.small: findings: "), line)
+        self.assertEqual(line.count("findings: "), 1, line)
+        self.assertNotIn("signals:", line)
+        self.assertEqual(code, 1)
+
+    def test_signals_error_without_finding(self):                  # row 10, D-R41-2
+        ids = write_series(self.root, (3, 2), task="g1")
+        out, _ = self.run_small(self.brief(2, task="g1", narrowed="2"), ids[0])
+        self.assertEqual(self.small_line_of(out), "FAIL dispatch.small: signals: narrowing 2 is outside 1..1 (the "
+                                                  "contract is narrowed after a review, not the last)")
+        out, _ = self.run_small(self.brief(1, task="g1", narrowed="1"), ids[0])
+        self.assertEqual(self.small_line_of(out), "FAIL dispatch.small: signals: narrowing 1 is outside 1..0 (the "
+                                                  "contract is narrowed after a review, not the last)")
+
+    def test_signals_only_for_rounds_1_to_4(self):                 # row 3, D-R41-1
+        ids = write_series(self.root, (3, 2), task="r1")
+        bad = fin_id(20)                                           # would make the signals raise, were they computed
+        write_record(self.root, "%s/%s.yml" % (FINDINGS_DIR, bad),
+                     fin_row(bad, 1, "MEDIUM", "x", True, task="r1", review_round=DROP))
+        out, _ = self.run_small(self.brief(2, task="r1"), ids[0])
+        self.assertIn("signals: finding %s: review_round is missing" % bad, self.small_line_of(out))
+        for lim in INT_LIMITS:
+            for rnd in ("5", "99", "100", "7" * 600):
+                with self.subTest(limit=lim, round=rnd[:6]), int_limit(lim):
+                    out, code = self.run_small(self.brief(rnd, task="r1"), ids[0])
+                    self.assertEqual(self.small_line_of(out), "FAIL dispatch.small: round %s: only rounds 1-4 may be "
+                                     "small; round 5 always runs at the minimum tier" % rnd)
+                    self.assertEqual(code, 1)
+
+    def test_small_tier_follows_reasons(self):                     # row 11
+        out, code = self.series_run((2, 3), 2)                     # Rule N fires
+        self.assertTrue(any(ln.startswith("FAIL dispatch.tier: tier1 is below the minimum tier2") for ln in out), out)
+        self.assertIn("FAIL dispatch.small: rule N fired", out)
+        self.assertEqual(code, 1)
+        out, code = self.series_run((3, 2), 2, task="u")           # no reason
+        self.assertIn("PASS dispatch.tier", out)
+        self.assertIn("PASS dispatch.small", out)
+        self.assertEqual(code, 0)
+
+    def test_no_small_line_no_signals(self):                       # row 12
+        from gates.lib import loopstats, store as store_lib
+        real = store_lib.Store.load
+
+        def guard(self_):
+            if self_.directory.endswith("findings"):
+                raise AssertionError("the finding store was read")
+            return real(self_)
+        write_series(self.root, (3, 2), task="z1")
+        with mock.patch.object(store_lib.Store, "load", guard), \
+                mock.patch.object(loopstats, "small_signals", side_effect=AssertionError("signals computed")):
+            out, _ = self.run_small("no small line here", fin_id(0), model="sonnet")
+            self.assertFalse(any("dispatch.small" in ln for ln in out), out)
+            out, _ = self.run_small(self.brief(2, task="z1"), fin_id(0), role="implementer", model="sonnet")
+            self.assertFalse(any("dispatch.small" in ln for ln in out), out)
+
+    def test_record_digit_text(self):                              # row 15: yaml integer cap, same on both interpreters
+        for lim in INT_LIMITS:
+            for n in (4300, 4301):
+                with self.subTest(limit=lim, n=n), int_limit(lim):
+                    fid = fin_id(0)
+                    ids = write_series(self.root, (3, 2), task="d1")
+                    path = os.path.join(self.root, FINDINGS_DIR, ids[1] + ".yml")
+                    with open(path, encoding="utf-8") as fh:
+                        text = fh.read()
+                    self.assertIn("review_round: 1\n", text)
+                    with open(path, "w", encoding="utf-8") as fh:
+                        fh.write(text.replace("review_round: 1\n", "review_round: %s\n" % ("7" * n)))
+                    out, code = self.run_small(self.brief(2, task="d1"), ids[0])
+                    line = self.small_line_of(out)
+                    self.assertTrue(line.startswith("FAIL dispatch.small: findings: "), line[:80])
+                    self.assertNotIn("signals:", line)
+                    self.assertEqual(code, 1)
+                    del fid
+
+    def test_escape_cost_digit_text(self):                         # row 16
+        from gates.lib import loopstats
+        for lim in INT_LIMITS:
+            for n in (4300, 4301):
+                with self.subTest(limit=lim, n=n), int_limit(lim):
+                    text = yamlsub.emit(dict(minimal_config(), reviews={"small": {"tier": "tier1"}},
+                                             escape_cost=dict(self.COST, MEDIUM=1)))
+                    self.assertIn("MEDIUM: 1\n", text)
+                    with open(os.path.join(self.root, ".strict-delivery", "config.yml"), "w", encoding="utf-8") as fh:
+                        fh.write(text.replace("MEDIUM: 1\n", "MEDIUM: %s\n" % ("7" * n)))
+                    ids = write_series(self.root, (3, 2), task="k1")
+                    out, code = self.run_small(self.brief(2, task="k1"), ids[0])
+                    self.assertEqual(code, 1)
+                    self.assertEqual(len(out), 1, out)
+                    self.assertTrue(out[0].startswith("FAIL dispatch.input: "), out)
+        for lim in INT_LIMITS:                 # small_signals itself, called directly: compared as numbers, never as text
+            with int_limit(lim):
+                for cost, ok in ((10 ** 599, True), (10 ** 600, False)):
+                    cfg = {"escape_cost": dict(self.COST, MEDIUM=cost)}
+                    if ok:
+                        self.assertEqual(loopstats.small_signals([], "p", "t", 3, [], cfg)["ev_below_one"], None)
+                    else:
+                        with self.assertRaises(GateError) as e:
+                            loopstats.small_signals([], "p", "t", 3, [], cfg)
+                        self.assertIn("at most 600 digits", str(e.exception))
+
+    def test_unicode_dimension_and_ids(self):                      # row 17: U+1FAE8/U+1FAE9 are unassigned before Unicode 15
+        a, b = "\U0001fae8", "\U0001fae9"
+        for n, (d1, d2, fires) in enumerate(((a, b, True), (a, a, False), (b, a, True))):
+            with self.subTest(d1=ascii(d1), d2=ascii(d2)):
+                task = "w%d" % n
+                ids = write_series(self.root, (2, 2), dim=lambda r, j: d1 if r == 1 else d2, task=task,
+                                   start=10 * n)
+                out, _ = self.run_small(self.brief(2, task=task), ids[0])
+                self.assertEqual(self.small_line_of(out).startswith("FAIL dispatch.small: rule N fired"), fires, out)
+        bad = "F-20261031-zz\U0001fae8x"
+        write_record(self.root, "%s/%s.yml" % (FINDINGS_DIR, bad), fin_row(bad, 1, "MEDIUM", "x", True, task="w0"))
+        out, code = self.run_small(self.brief(2, task="w0"), fin_id(0))
+        line = self.small_line_of(out)
+        self.assertIn("signals: finding F-20261031-zz", line)
+        self.assertIn("U0001fae8", line)
+        self.assertNotIn("\U0001fae8", line)
+        for plan in ("İ", "pİ"):
+            out, _ = self.run_small(self.brief(2, plan=plan), fin_id(0))
+            self.assertEqual(self.small_line_of(out), "FAIL dispatch.small: small-re-review: key plan is malformed")
+
+    def test_base_exception_group_propagates(self):                # row 18
+        if not hasattr(builtins, "BaseExceptionGroup"):
+            self.skipTest("BaseExceptionGroup is absent on this interpreter (3.9)")
+        from gates.lib import loopstats, store as store_lib
+        group = builtins.BaseExceptionGroup("x", [KeyboardInterrupt()])
+        ids = write_series(self.root, (3, 2), task="x1")
+        real = store_lib.Store.load
+
+        def load(self_):
+            if self_.directory.endswith("findings"):
+                raise group
+            return real(self_)
+        with mock.patch.object(store_lib.Store, "load", load):
+            with self.assertRaises(builtins.BaseExceptionGroup):
+                self.run_small(self.brief(2, task="x1"), ids[0])
+        with mock.patch.object(loopstats, "small_signals", side_effect=group):
+            with self.assertRaises(builtins.BaseExceptionGroup):
+                self.run_small(self.brief(2, task="x1"), ids[0])
+
+    def test_small_cells(self):                                    # row 1: the generated product, one subTest per cell
+        kept, filtered = small_cells()
+        # 4 rounds x 5 series x 2 Rule N x 4 escape_cost x 2 narrowed = 320 members; KEPT kept + FILTERED filtered
+        self.assertEqual((KEPT, FILTERED, KEPT + FILTERED), (142, 178, 320))
+        self.assertEqual((len(kept), len(filtered)), (KEPT, FILTERED))
+        self.assertEqual(len(set(c["id"] for c in kept) | set(i for i, _ in filtered)), 320)
+        for n, cell in enumerate(kept + extra_cells()):
+            with self.subTest(cell["id"]):
+                task = "c%d" % n
+                ids = write_series(self.root, cell["counts"], dim=cell["dim"], task=task)
+                self.write_config(None if cell["cost"] == "unset" else cell["cost"])
+                out, code = self.run_small(self.brief(cell["k"], task=task, narrowed="1" if cell["narrowed"] else "none"),
+                                           ids[0])
+                if cell["reasons"]:
+                    self.assertIn("FAIL dispatch.small: " + "; ".join(cell["reasons"]), out)
+                    self.assertEqual(code, 1)
+                else:
+                    self.assertIn("PASS dispatch.small", out)
+                    self.assertIn("PASS dispatch.tier", out)
+                    self.assertEqual(code, 0, out)
 
 
 if __name__ == "__main__":

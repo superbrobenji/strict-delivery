@@ -1,0 +1,25 @@
+schema: finding/1
+id: F-20261210-j4qy
+status: open
+source: "L2.1b task re-review 2, Unrelated U1 (residual/L2.1b-review-2.md:32): skip sites whose condition and reason no test pins exist outside tests/test_prompt_learnings.py. Search: grep -nE 'self\\.skipTest\\(|unittest\\.skip|raise unittest\\.SkipTest' tests/*.py | grep -v test_prompt_learnings: 130 lines in 54 modules at a520b7a (131 lines in 54 modules at ee72d60 after the R4.1 merge). Mostly environment guards (root ignores file modes, 3.9 lacks BaseExceptionGroup, file system refuses non-UTF-8 names) and branch-pending skips. Owner: skip-site pinning sweep (proposed; program controller, 2026-12-10)."
+severity: LOW
+class: "unpinned skip sites in test modules: every skipTest, unittest.skip* decorator and raise unittest.SkipTest outside tests/test_prompt_learnings.py (131 lines in 54 modules at ee72d60, listed by the search in source)"
+siblings: []
+cites:
+  - file: tests/test_ci_mutants.py
+    lines: 2282-2282
+    sha: ee72d6053b8ca8145782acb6a6f1600f68ca065d
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: skip-site pinning sweep (proposed)
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: ee72d6053b8ca8145782acb6a6f1600f68ca065d
+    by: residual-controller-16
+caused_by_change: false
+dimension: skip-site pinning

@@ -5,6 +5,7 @@ fixtures. Expected texts are written by hand from spec 12 and 13, the plan (P:15
 import builtins
 import contextlib
 import importlib
+import inspect
 import io
 import itertools
 import json
@@ -21,19 +22,21 @@ from gates import __main__ as gates_main
 from gates import run_all
 from gates.lib import plugin
 from gates.lib.result import GateError, Line, Result
+from gates.tools import githooks
+from tests import hookrun
 from tests.test_plugin_manifest import NOT_FINITE, NOT_FINITE_BODIES, V2_ROWS
 from tests.helpers import (E128, TOP, GitIsolatedTestCase, check_root_forms, commit_all, git, make_repo,
                            minimal_config, root_forms, write_record)
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SIX = ("schema", "register", "decisions", "claims", "cites", "evidence")   # the gates of standard and strict
+SEVEN = ("schema", "register", "decisions", "claims", "cites", "evidence", "index")   # the gates of standard and strict (Rq-5-3)
 BASE_ONES = ("register", "decisions", "claims", "evidence")
 CONFIG = ".strict-delivery/config.yml"
 UNSET = object()
 HAS_EG = hasattr(builtins, "ExceptionGroup")
-PASS6 = "".join("PASS %s.ok\n" % g for g in SIX)
+PASS7 = "".join("PASS %s.ok\n" % g for g in SEVEN)
 VERSION_PASS = "PASS run_all.version\n"   # Task 3d.1: the last line; config framework_version "0.0.0" = the plugin's
-# the 43 lines the six real gates give on a valid strict fixture repository, written by hand (as in O4)
+# the 47 lines the seven real gates give on a valid strict fixture repository, written by hand (as in O4)
 REAL_PASS = ("PASS schema.kinds\nPASS schema.config\nPASS schema.decision\nPASS schema.finding\nPASS schema.claim\n"
              "PASS schema.request\nPASS schema.streams\nPASS schema.context\nPASS schema.status\nPASS schema.sync-log\nPASS schema.merged-log\nPASS schema.breakdown\n"
              "PASS schema.overview\nPASS schema.in-force\nPASS schema.decision-index\nPASS schema.finding-index\nPASS schema.mutation-transcript\nPASS schema.review-report\n"
@@ -43,7 +46,20 @@ REAL_PASS = ("PASS schema.kinds\nPASS schema.config\nPASS schema.decision\nPASS 
              "PASS decisions.refs\nPASS decisions.open-ref\nPASS decisions.scan\n"
              "PASS claims.schema\nPASS claims.store\nPASS claims.document\nPASS claims.stale\nPASS claims.base\n"
              "PASS cites.doc\nPASS cites.line\nPASS cites.anchor\nPASS cites.landed\n"
-             "PASS evidence.config\nPASS evidence.scope\n")
+             "PASS evidence.config\nPASS evidence.scope\n"
+             "PASS index.render\nPASS index.valid\nPASS index.tracked\nPASS index.ignored\n")
+GENERATED = ("docs/strict-delivery/INDEX.md", ".strict-delivery/state/decisions/index.yml",
+             ".strict-delivery/state/decisions/in-force.md", ".strict-delivery/state/findings/index.yml")   # spec 5, by hand
+
+
+def ignore_generated(root):
+    """Make the four generated files of the ``index`` gate ignored in the fixture repository ``root`` (``.git/info/exclude``:
+    no tracked file changes, so no fixture commit or tree listing moves)."""
+    with open(os.path.join(root, ".git", "info", "exclude"), "a", encoding="utf-8") as fh:
+        fh.write("".join(p + "\n" for p in GENERATED))
+    return root
+
+
 # B6: the values of the class "starts with a dash (or is a control)"; the last two are the table's controls
 DASH_VALUES = ("-r", "-x", "-h", "--root", "--base", "--json", "--x=y", "-", "--", "-1", "^x")
 
@@ -70,7 +86,7 @@ class RunAllCase(GitIsolatedTestCase):
     def fixture(self, profile="strict", config=None):
         d = os.path.join(self.tmp, "repo%d" % next(self._dirs))
         os.mkdir(d)
-        return make_repo(d, config if config is not None else dict(minimal_config(), profile=profile))
+        return ignore_generated(make_repo(d, config if config is not None else dict(minimal_config(), profile=profile)))
 
     # ---- patching of dict entries, restored after the test (only the keys touched, never a whole sys.modules)
     def put(self, d, key, value):
@@ -114,7 +130,7 @@ class RunAllCase(GitIsolatedTestCase):
         return check
 
     def all_pass(self, **lines):
-        for g in SIX:
+        for g in SEVEN:
             self.fake(g, self.recorder(g, lines.get(g)))
 
     def called(self):
@@ -164,8 +180,8 @@ class RunAllCase(GitIsolatedTestCase):
 class ConstantsTest(unittest.TestCase):
     def test_profile_gates_literal(self):  # K1
         want = {"light": ("schema", "register", "decisions"),
-                "standard": ("schema", "register", "decisions", "claims", "cites", "evidence"),
-                "strict": ("schema", "register", "decisions", "claims", "cites", "evidence")}
+                "standard": ("schema", "register", "decisions", "claims", "cites", "evidence", "index"),
+                "strict": ("schema", "register", "decisions", "claims", "cites", "evidence", "index")}
         self.assertIs(type(run_all.PROFILE_GATES), dict)
         self.assertEqual(run_all.PROFILE_GATES, want)
         self.assertEqual(set(run_all.PROFILE_GATES), {"light", "standard", "strict"})
@@ -178,13 +194,13 @@ class ConstantsTest(unittest.TestCase):
 
     def test_profile_gates_registered(self):  # K3
         names = {g for v in run_all.PROFILE_GATES.values() for g in v}
-        self.assertEqual(names, set(SIX))
+        self.assertEqual(names, set(SEVEN))
         for g in names:
             self.assertIn(g, gates_main.GATES)
 
     def test_excluded_gates_absent(self):  # K4
         names = {g for v in run_all.PROFILE_GATES.values() for g in v}
-        for g in ("dispatch", "streams", "context", "drift", "checkpoint", "cleanup", "index", "run_all"):   # Rq-6-3: evidence joined
+        for g in ("dispatch", "streams", "context", "drift", "checkpoint", "cleanup", "run_all"):   # Rq-6-3: evidence joined; Rq-5-3: index joined
             self.assertNotIn(g, names)
         self.assertNotIn("run_all", gates_main.GATES)
 
@@ -209,7 +225,7 @@ class EvidenceProfileTest(RunAllCase):
         self.assertEqual(run_all.PROFILE_GATES["light"], ("schema", "register", "decisions"))
         for profile in ("standard", "strict"):
             self.assertEqual(run_all.PROFILE_GATES[profile],
-                             ("schema", "register", "decisions", "claims", "cites", "evidence"))
+                             ("schema", "register", "decisions", "claims", "cites", "evidence", "index"))
         self.assertEqual(run_all.BASE_GATES, ("decisions", "register", "claims", "evidence"))
 
     def test_light_profile_does_not_call_evidence(self):  # T3
@@ -218,13 +234,14 @@ class EvidenceProfileTest(RunAllCase):
         self.expect(["--root", root], ok_lines("schema", "register", "decisions"), 0, ["schema", "register", "decisions"])
         self.assertNotIn("evidence", self.called())
 
-    def test_standard_and_strict_call_evidence_last(self):  # T1 through the production path
+    def test_standard_and_strict_call_evidence_before_index(self):  # T1 through the production path (Rq-5-3: index is last)
         self.all_pass()
         for profile in ("standard", "strict"):
             with self.subTest(profile=profile):
                 del self.seen[:]
                 root = self.fixture(profile)
-                self.expect(["--root", root], PASS6, 0, ["schema", "register", "decisions", "claims", "cites", "evidence"])
+                self.expect(["--root", root], PASS7, 0,
+                            ["schema", "register", "decisions", "claims", "cites", "evidence", "index"])
 
     def test_evidence_lines_on_a_real_fixture(self):  # R1 through run_all, real gates
         root = self.fixture("strict")
@@ -234,6 +251,208 @@ class EvidenceProfileTest(RunAllCase):
         light = self.fixture("light")
         out, code = self.run_main(["--root", light])
         self.assertNotIn("evidence.", out)
+
+
+class IndexProfileTest(RunAllCase):
+    """Task R2.2, Rq-5-3 (R5b-3, R5c-1): ``index`` joins standard and strict, never light; ``drift`` is in no list. Every
+    literal is written by hand from the plan and spec 12 (table rows 3-5, 10, 12, 18)."""
+
+    LITERAL = {"light": ("schema", "register", "decisions"),
+               "standard": ("schema", "register", "decisions", "claims", "cites", "evidence", "index"),
+               "strict": ("schema", "register", "decisions", "claims", "cites", "evidence", "index")}
+    INDEX_PASS = "PASS index.render\nPASS index.valid\nPASS index.tracked\nPASS index.ignored\n"
+
+    def real_gates(self, profile):
+        """The gate names run_all prints a line for on a clean fixture repository of ``profile``, no live program."""
+        out, _code = self.run_main(["--root", self.fixture(profile)])
+        return {ln.split(" ", 1)[1].split(".", 1)[0].split(":", 1)[0] for ln in out.splitlines()} - {"run_all"}
+
+    def test_index_in_standard_and_strict_only(self):  # row 3
+        self.assertIs(type(run_all.PROFILE_GATES), dict)
+        self.assertEqual(run_all.PROFILE_GATES, self.LITERAL)
+        self.assertIn("index", run_all.PROFILE_GATES["standard"])
+        self.assertIn("index", run_all.PROFILE_GATES["strict"])
+        self.assertNotIn("index", run_all.PROFILE_GATES["light"])
+
+    def test_drift_registered_not_in_run_all(self):  # rows 3, 9: R5c-1
+        self.assertEqual(gates_main.GATES["drift"], "gates.gate_drift")
+        for profile, names in run_all.PROFILE_GATES.items():
+            with self.subTest(profile=profile):
+                self.assertNotIn("drift", names)
+        self.assertNotIn("drift", self.real_gates("strict"))
+
+    def test_base_and_live_literals_unchanged(self):  # row 4: index is not a base gate
+        self.assertEqual(run_all.BASE_GATES, ("decisions", "register", "claims", "evidence"))
+        self.assertEqual(run_all.LIVE_PROGRAM_GATES, ("streams",))
+
+    def test_profile_gates_exact_types(self):  # row 18
+        self.assertIs(type(run_all.PROFILE_GATES), dict)
+        for profile, names in run_all.PROFILE_GATES.items():
+            with self.subTest(profile=profile):
+                self.assertIs(type(profile), str)
+                self.assertIs(type(names), tuple)
+                for g in names:
+                    self.assertIs(type(g), str)
+
+    def test_profile_gate_membership(self):  # row 5: profile x gate, 42 cells, pr-body filtered (D-R22-1)
+        profiles = ("light", "standard", "strict")
+        gates = ("checkpoint", "cites", "claims", "cleanup", "context", "decisions", "dispatch", "drift", "evidence",
+                 "index", "register", "schema", "streams", "pr-body")
+        cells = list(itertools.product(profiles, gates))
+        kept = [(p, g) for p, g in cells if g != "pr-body"]   # pr-body is not a registered gate yet (Rq-L2-1, later)
+        self.assertEqual((len(cells), len(kept), len(cells) - len(kept)), (3 * 14, 3 * 13, 3))
+        printed = {p: self.real_gates(p) for p in profiles}
+        for profile, gate in kept:
+            with self.subTest(profile=profile, gate=gate):
+                runs = gate in self.LITERAL[profile]
+                self.assertEqual(gate in run_all.PROFILE_GATES[profile], runs)
+                self.assertEqual(gate in printed[profile], runs)
+
+    def test_run_all_prints_index_lines(self):  # row 10: the four PASS lines under standard and strict, none under light
+        for profile, want in (("light", ""), ("standard", self.INDEX_PASS), ("strict", self.INDEX_PASS)):
+            with self.subTest(profile=profile):
+                out, code = self.run_main(["--root", self.fixture(profile)])
+                self.assertEqual(code, 0)
+                self.assertEqual("".join(ln + "\n" for ln in out.splitlines() if ln.startswith("PASS index.")), want)
+
+    def test_registration_skips_gone(self):  # row 12: the four tests that skipped while a registry line was absent
+        for module, cls, name in (("tests.test_gate_index", "Registries", "test_index_in_standard_and_strict_only"),
+                                  ("tests.test_gate_index", "Registries", "test_gate_index_registered"),
+                                  ("tests.test_gate_drift", "Arguments", "test_gate_drift_registered"),
+                                  ("tests.test_drift_cli", "Report", "test_drift_command_registered")):
+            with self.subTest(test="%s.%s.%s" % (module, cls, name)):
+                fn = getattr(getattr(importlib.import_module(module), cls), name)
+                self.assertFalse(getattr(fn, "__unittest_skip__", False))
+                source = inspect.getsource(fn)
+                self.assertNotIn("skip", source)
+                self.assertNotIn("not on this branch", source)
+
+
+# F-20261210-ddsd (b2 merge review 1 F1): the index gate (Rq-5-3, standard and strict) reaches a commit or a push through the
+# githooks results and the Bash hook (task 3b.2). The cells are the full product of the three dimensions, as
+# residual/b2-merge-fix-r1-cases-gen.py prints them (that script's ``--check`` compares it with ``CELLS`` below); none is filtered.
+# The order the gate prints its FAIL lines, read by hand from gates/tools/index.py render() and gates/gate_index.py:73; it is
+# not GENERATED's order.
+INDEX_ORDER = (".strict-delivery/state/decisions/index.yml", ".strict-delivery/state/findings/index.yml",
+               ".strict-delivery/state/decisions/in-force.md", "docs/strict-delivery/INDEX.md")
+INDEX_STATES = (("none ignored", INDEX_ORDER), ("all ignored", ())) + tuple(("missing " + p, (p,)) for p in INDEX_ORDER)
+INDEX_CELLS = tuple((profile, entry, name, missing) for profile, entry, (name, missing) in itertools.product(
+    ("light", "standard", "strict"), ("pre_commit_result", "pre_push_result", "bash_hook"), INDEX_STATES))
+INDEX_FAIL = "FAIL index.ignored.%s: add it to .gitignore (spec §5)"                      # spec 5, by hand
+HOOK_FAIL = "FAIL hook.bash.gates: index.ignored.%s: add it to .gitignore (spec §5)"      # the form the Bash hook prints it in
+INDEX_HEAD = ["PASS index.render", "PASS index.valid", "PASS index.tracked"]
+INDEX_PREFIXES = ("PASS index.", "FAIL index.")
+
+
+class IndexThroughGithooksTest(RunAllCase):
+    """Task R2.2 x Task 3b.2 (F-20261210-ddsd): in a repository that does not ignore the four generated files, the standard
+    and strict profiles refuse through ``githooks.pre_commit_result``, ``githooks.pre_push_result`` and the PreToolUse Bash
+    hook (a ``git commit`` in a repository whose pre-commit hook is not installed) with one ``FAIL index.ignored.<path>:
+    add it to .gitignore (spec §5)`` line per missing path; the light profile never prints an index line. Every expected
+    line is written by hand from spec 5 and gate_index.py's text, none is read back from the code under test."""
+
+    CELLS = INDEX_CELLS
+
+    def setUp(self):
+        super().setUp()
+        self.memo = {}
+        self.plugin = os.path.join(self.tmp, "plugin")
+        os.mkdir(self.plugin)
+        self.hook_env = {"CLAUDE_PLUGIN_DATA": self.plugin, "PATH": os.environ["PATH"], "HOME": os.path.join(self.tmp, "home"),
+                         "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null"}
+
+    def build(self, profile, missing):
+        """A repository of ``profile`` on branch ``feat`` that ignores every generated file except ``missing``; strict sets
+        ``commands.test`` to a command that writes a marker file; returns (root, marker)."""
+        root = os.path.join(self.tmp, "repo%d" % next(self._dirs))
+        os.mkdir(root)
+        marker = os.path.join(self.tmp, "marker%d" % next(self._dirs))
+        cfg = dict(minimal_config(), profile=profile)
+        if profile == "strict":
+            cfg["commands"] = {"test": "echo ran >> " + marker}
+        make_repo(root, cfg)
+        git(root, "checkout", "-q", "-b", "feat")
+        with open(os.path.join(root, ".git", "info", "exclude"), "a", encoding="utf-8") as fh:
+            fh.write("".join(p + "\n" for p in INDEX_ORDER if p not in missing))
+        return root, marker
+
+    def run_cell(self, profile, entry, missing):
+        """(lines, refused, marker exists) of one cell; ``lines`` are the Result's lines rendered, or the hook's stderr lines."""
+        key = (profile, entry, missing)
+        if key in self.memo:
+            return self.memo[key]
+        root, marker = self.build(profile, missing)
+        if entry == "pre_commit_result":
+            res = githooks.pre_commit_result(root)
+            out = (res.render(False).splitlines(), not res.ok())
+        elif entry == "pre_push_result":
+            head = git(root, "rev-parse", "HEAD")
+            res = githooks.pre_push_result(root, [("refs/heads/feat", head, "refs/heads/feat")])
+            out = (res.render(False).splitlines(), not res.ok())
+        else:
+            status = githooks.status_result(root, REPO)   # the fixture's pre-commit hook is not installed: the hook runs the gates itself
+            self.assertIn("FAIL githooks.pre-commit", status.render(False))
+            r = hookrun.run_hook("PreToolUse", hookrun.payload("PreToolUse", root, tool_input={"command": "git commit -m m",
+                                                                                              "description": "d"}),
+                                 self.hook_env, REPO)
+            self.assertEqual(r.stdout, "")
+            self.assertIn(r.returncode, (0, 2))
+            self.assertEqual(r.stderr, "".join(ln + "\n" for ln in r.stderr.splitlines()))
+            out = (r.stderr.splitlines(), r.returncode == 2)
+        self.memo[key] = out + (os.path.exists(marker),)
+        return self.memo[key]
+
+    def expect_cell(self, profile, entry, name, missing):
+        lines, refused, marker = self.run_cell(profile, entry, missing)
+        indexed = profile != "light"                        # rows 1, 2: index is in standard and strict only
+        want_refused = indexed and bool(missing)
+        self.assertEqual(refused, want_refused, lines)
+        if entry == "bash_hook":                              # the hook prints FAIL lines only, in its own form, nothing else
+            self.assertEqual(lines, [HOOK_FAIL % p for p in INDEX_ORDER if p in missing] if indexed else [])
+            # strict: the hook ran gates and then commands.test iff the gates passed (the marker the command writes)
+            self.assertEqual(marker, profile == "strict" and not want_refused)
+            return
+        want_fails = [INDEX_FAIL % p for p in INDEX_ORDER if p in missing] if indexed else []
+        index_lines = [ln for ln in lines if ln.startswith(INDEX_PREFIXES)]
+        want = (INDEX_HEAD + want_fails + ([] if missing else ["PASS index.ignored"])) if indexed else []
+        self.assertEqual(index_lines, want)                   # rows 1, 2
+        rest = [ln for ln in lines if not ln.startswith(INDEX_PREFIXES)]
+        base = [ln for ln in self.run_cell(profile, entry, ())[0] if not ln.startswith(INDEX_PREFIXES)]
+        ran = profile == "strict" and entry == "pre_commit_result" and not want_refused   # commands.test runs after clean gates, strict, pre-commit
+        gates_only = [ln for ln in rest if ln != "PASS githook.test"]
+        self.assertEqual(gates_only, [ln for ln in base if ln != "PASS githook.test"])   # row 3: the other gates' lines do not move
+        self.assertEqual(rest.count("PASS githook.test"), 1 if ran else 0)
+        self.assertEqual(marker, ran)
+        self.assertTrue(all(ln.startswith("PASS ") for ln in base), base)
+        self.assertEqual(gates_only[-1], "PASS run_all.version")
+
+    def cells_of(self, entry):
+        got = [c for c in self.CELLS if c[1] == entry]
+        self.assertEqual(len(got), 18)
+        return got
+
+    def test_cells_are_the_full_product(self):  # row 1: 3 profiles x 3 entries x 6 states = 54, none filtered
+        self.assertEqual(len(self.CELLS), 54)
+        self.assertEqual(len(set(self.CELLS)), 54)
+        self.assertEqual({(p, e) for p, e, _n, _m in self.CELLS}, {(p, e) for p in ("light", "standard", "strict")
+                                                                    for e in ("pre_commit_result", "pre_push_result", "bash_hook")})
+        self.assertEqual([(n, len(m)) for _p, _e, n, m in self.CELLS[:6]],
+                         [("none ignored", 4), ("all ignored", 0)] + [("missing " + p, 1) for p in INDEX_ORDER])
+
+    def test_pre_commit_result_cells(self):  # rows 1-3, F1 member 1
+        for profile, entry, name, missing in self.cells_of("pre_commit_result"):
+            with self.subTest(profile=profile, state=name):
+                self.expect_cell(profile, entry, name, missing)
+
+    def test_pre_push_result_cells(self):  # rows 1-3, F1 member 2
+        for profile, entry, name, missing in self.cells_of("pre_push_result"):
+            with self.subTest(profile=profile, state=name):
+                self.expect_cell(profile, entry, name, missing)
+
+    def test_bash_hook_cells(self):  # rows 1-3, F1 member 3: the hook's own entry, exit 2 and the lines on stderr
+        for profile, entry, name, missing in self.cells_of("bash_hook"):
+            with self.subTest(profile=profile, state=name):
+                self.expect_cell(profile, entry, name, missing)
 
 
 class ProfileTest(RunAllCase):
@@ -246,12 +465,12 @@ class ProfileTest(RunAllCase):
     def test_standard_runs_profile_gates_in_order(self):  # P2
         self.all_pass()
         root = self.fixture("standard")
-        self.expect(["--root", root], PASS6, 0, list(SIX))
+        self.expect(["--root", root], PASS7, 0, list(SEVEN))
 
     def test_strict_runs_profile_gates_in_order(self):  # P3
         self.all_pass()
         root = self.fixture("strict")
-        self.expect(["--root", root], PASS6, 0, list(SIX))
+        self.expect(["--root", root], PASS7, 0, list(SEVEN))
 
     def test_bad_profile_is_input_fail(self):  # P4
         reason = ".strict-delivery/config.yml: profile: must be one of light, standard, strict"
@@ -271,7 +490,7 @@ class GateListTest(RunAllCase):
         self.expect(["--root", root],
                     ok_lines("schema", "register", "decisions")
                     + "FAIL run_all.missing.claims: not registered in gates.__main__.GATES\n"
-                    + ok_lines("cites", "evidence"), 1, ["schema", "register", "decisions", "cites", "evidence"])
+                    + ok_lines("cites", "evidence", "index"), 1, ["schema", "register", "decisions", "cites", "evidence", "index"])
 
     def test_import_failure_is_missing(self):  # G2
         root = self.fixture()
@@ -296,8 +515,8 @@ class GateListTest(RunAllCase):
                     reason = "import of %s raised %s" % (name, why)
                 self.expect(["--root", root],
                             ok_lines("schema", "register", "decisions")
-                            + "FAIL run_all.missing.claims: %s\n" % reason + ok_lines("cites", "evidence"), 1,
-                            ["schema", "register", "decisions", "cites", "evidence"])
+                            + "FAIL run_all.missing.claims: %s\n" % reason + ok_lines("cites", "evidence", "index"), 1,
+                            ["schema", "register", "decisions", "cites", "evidence", "index"])
 
     def test_import_keyboardinterrupt_propagates(self):  # G3
         root = self.fixture()
@@ -333,7 +552,7 @@ class GateListTest(RunAllCase):
                 self.expect(["--root", root],
                             ok_lines("schema", "register", "decisions")
                             + "FAIL run_all.missing.claims: reading %s.check raised SystemExit\n" % mod.__name__
-                            + ok_lines("cites", "evidence"), 1, ["schema", "register", "decisions", "cites", "evidence"])
+                            + ok_lines("cites", "evidence", "index"), 1, ["schema", "register", "decisions", "cites", "evidence", "index"])
 
     def test_check_read_baseexception_propagates(self):  # F-1: reading module.check
         root = self.fixture()
@@ -367,7 +586,7 @@ class GateListTest(RunAllCase):
                 self.expect(["--root", root],
                             ok_lines("schema", "register", "decisions")
                             + "FAIL run_all.missing.claims: import of %s raised ModuleNotFoundError\n" % modname
-                            + ok_lines("cites", "evidence"), 1, ["schema", "register", "decisions", "cites", "evidence"])
+                            + ok_lines("cites", "evidence", "index"), 1, ["schema", "register", "decisions", "cites", "evidence", "index"])
 
     def test_module_not_found_without_a_module_name_is_import_failure(self):  # F-5: e.name None or not a module
         root = self.fixture()
@@ -382,7 +601,7 @@ class GateListTest(RunAllCase):
                 self.expect(["--root", root],
                             ok_lines("schema", "register", "decisions")
                             + "FAIL run_all.missing.claims: import of %s raised ModuleNotFoundError\n" % modname
-                            + ok_lines("cites", "evidence"), 1, ["schema", "register", "decisions", "cites", "evidence"])
+                            + ok_lines("cites", "evidence", "index"), 1, ["schema", "register", "decisions", "cites", "evidence", "index"])
 
     def package_module(self, body, init=""):
         """A module ``<package>.gate_x`` as files on the scratch import path; its dotted name is returned."""
@@ -422,8 +641,8 @@ class GateListTest(RunAllCase):
                 self.put(gates_main.GATES, "claims", name)
                 self.expect(["--root", root],
                             ok_lines("schema", "register", "decisions")
-                            + "FAIL run_all.missing.claims: %s\n" % reason + ok_lines("cites", "evidence"), 1,
-                            ["schema", "register", "decisions", "cites", "evidence"])
+                            + "FAIL run_all.missing.claims: %s\n" % reason + ok_lines("cites", "evidence", "index"), 1,
+                            ["schema", "register", "decisions", "cites", "evidence", "index"])
 
     def spec_finder(self, name, second):
         """A meta_path finder: the first lookup of ``name`` raises ``ModuleNotFoundError(name=name)``; the second
@@ -491,7 +710,7 @@ class GateListTest(RunAllCase):
                 self.expect(["--root", root],
                             ok_lines("schema", "register", "decisions")
                             + "FAIL run_all.missing.claims: import of %s raised ModuleNotFoundError\n" % name
-                            + ok_lines("cites", "evidence"), 1, ["schema", "register", "decisions", "cites", "evidence"])
+                            + ok_lines("cites", "evidence", "index"), 1, ["schema", "register", "decisions", "cites", "evidence", "index"])
                 os.environ.pop("TESTS_BROKEN_PARENT", None)
 
     def test_find_spec_systemexit_is_import_failure(self):  # G2b (v), SystemExit as in G2 and G3
@@ -508,7 +727,7 @@ class GateListTest(RunAllCase):
                 self.expect(["--root", root],
                             ok_lines("schema", "register", "decisions")
                             + "FAIL run_all.missing.claims: import of %s raised ModuleNotFoundError\n" % name
-                            + ok_lines("cites", "evidence"), 1, ["schema", "register", "decisions", "cites", "evidence"])
+                            + ok_lines("cites", "evidence", "index"), 1, ["schema", "register", "decisions", "cites", "evidence", "index"])
 
     def assert_find_spec_baseexception_propagates(self, members):
         """G2b (v) x G12: a non-Exception BaseException raised inside ``find_spec`` propagates out of both entry
@@ -552,8 +771,8 @@ class GateListTest(RunAllCase):
         root = self.fixture()
         self.expect(["--root", root],
                     ok_lines("schema", "register", "decisions")
-                    + "FAIL run_all.missing.claims: %s has no check\n" % mod.__name__ + ok_lines("cites", "evidence"), 1,
-                    ["schema", "register", "decisions", "cites", "evidence"])
+                    + "FAIL run_all.missing.claims: %s has no check\n" % mod.__name__ + ok_lines("cites", "evidence", "index"), 1,
+                    ["schema", "register", "decisions", "cites", "evidence", "index"])
 
     def test_check_attribute_read_raising_is_missing(self):  # G4 sibling: reading check raises
         self.all_pass()
@@ -565,7 +784,7 @@ class GateListTest(RunAllCase):
         self.expect(["--root", root],
                     ok_lines("schema", "register", "decisions")
                     + "FAIL run_all.missing.claims: reading %s.check raised ValueError\n" % mod.__name__
-                    + ok_lines("cites", "evidence"), 1, ["schema", "register", "decisions", "cites", "evidence"])
+                    + ok_lines("cites", "evidence", "index"), 1, ["schema", "register", "decisions", "cites", "evidence", "index"])
 
     def test_uncallable_check_is_missing(self):  # G5
         root = self.fixture()
@@ -577,7 +796,7 @@ class GateListTest(RunAllCase):
                 self.expect(["--root", root],
                             ok_lines("schema", "register", "decisions")
                             + "FAIL run_all.missing.claims: %s.check is not callable (%s)\n" % (mod.__name__, tname)
-                            + ok_lines("cites", "evidence"), 1, ["schema", "register", "decisions", "cites", "evidence"])
+                            + ok_lines("cites", "evidence", "index"), 1, ["schema", "register", "decisions", "cites", "evidence", "index"])
 
     def test_raising_gate_fails(self):  # G6
         root = self.fixture()
@@ -595,7 +814,7 @@ class GateListTest(RunAllCase):
                 self.fake("claims", boom)
                 self.expect(["--root", root],
                             ok_lines("schema", "register", "decisions") + "FAIL claims.input: %s\n" % why
-                            + ok_lines("cites", "evidence"), 1, ["schema", "register", "decisions", "cites", "evidence"])
+                            + ok_lines("cites", "evidence", "index"), 1, ["schema", "register", "decisions", "cites", "evidence", "index"])
 
     def test_gate_keyboardinterrupt_propagates(self):  # G7
         root = self.fixture()
@@ -667,7 +886,7 @@ class GateListTest(RunAllCase):
         root = self.fixture()
         self.expect(["--root", root],
                     ok_lines("schema", "register", "decisions") + "FAIL claims.empty: the gate produced no lines\n"
-                    + ok_lines("cites", "evidence"), 1, ["schema", "register", "decisions", "cites", "evidence"])
+                    + ok_lines("cites", "evidence", "index"), 1, ["schema", "register", "decisions", "cites", "evidence", "index"])
 
     def test_non_result_fails(self):  # G9
         root = self.fixture()
@@ -682,7 +901,7 @@ class GateListTest(RunAllCase):
                 self.fake("claims", lambda args, value=value: value)
                 self.expect(["--root", root],
                             ok_lines("schema", "register", "decisions") + "FAIL claims.input: %s\n" % why
-                            + ok_lines("cites", "evidence"), 1, ["schema", "register", "decisions", "cites", "evidence"])
+                            + ok_lines("cites", "evidence", "index"), 1, ["schema", "register", "decisions", "cites", "evidence", "index"])
 
     def test_lines_kept_verbatim_in_order(self):  # G10
         class Bad(str):
@@ -702,19 +921,19 @@ class GateListTest(RunAllCase):
                 + r"PASS r.lit\\n" + "\n" + r"FAIL r.two: a\nb\\n" + "\n"
                 + r"FAIL d.bad: rea\\son" + "\n" + "PASS d.after\n"
                 + "PASS 7\nFAIL 9: 5\n"
-                + "PASS cites.a\nPASS cites.b\nFAIL cites.c: z\nPASS evidence.ok\n")
-        self.expect(["--root", root], want, 1, list(SIX))
+                + "PASS cites.a\nPASS cites.b\nFAIL cites.c: z\nPASS evidence.ok\nPASS index.ok\n")
+        self.expect(["--root", root], want, 1, list(SEVEN))
 
     def test_each_gate_gets_fresh_args(self):  # G11
         root = self.fixture()
         for mutator in ("schema", "register", "decisions", "claims", "evidence"):
             with self.subTest(mutator=mutator):
                 del self.seen[:]
-                for g in SIX:
+                for g in SEVEN:
                     self.fake(g, self.recorder(g, mutate=(g == mutator)))
                 self.run_main(["--root", root, "--base", "x"])
                 got = dict(self.seen)
-                for g in SIX:
+                for g in SEVEN:
                     want = ["--root=" + root] + (["--base=x"] if g in BASE_ONES else [])
                     self.assertEqual(got[g], want, g)
 
@@ -734,7 +953,7 @@ class BaseTest(RunAllCase):
         self.all_pass()
         root = self.fixture()
         self.run_main(["--root", root])
-        self.assertEqual(self.args_of(), {g: ["--root=" + root] for g in SIX})
+        self.assertEqual(self.args_of(), {g: ["--root=" + root] for g in SEVEN})
 
     def test_base_forwarded_exactly(self):  # B3
         self.all_pass()
@@ -755,7 +974,7 @@ class BaseTest(RunAllCase):
     def test_absent_base_ref_real_gates(self):  # B4
         root = self.fixture()
         want = ""
-        for g in SIX:
+        for g in SEVEN:
             alone, _ = self.sub(["--root", root] + (["--base", "nosuchref"] if g in BASE_ONES else []),
                                 command=("check", g))
             want += alone
@@ -782,7 +1001,7 @@ class BaseTest(RunAllCase):
         os.mkdir(parent)
         repo = os.path.join(parent, value)
         os.mkdir(repo)
-        make_repo(repo, dict(minimal_config(), profile="strict"))
+        ignore_generated(make_repo(repo, dict(minimal_config(), profile="strict")))
         cwd = os.getcwd()
         self.addCleanup(os.chdir, cwd)
         os.chdir(parent)
@@ -812,7 +1031,7 @@ class BaseTest(RunAllCase):
                         with mock.patch.dict(os.environ, env):
                             out, code = self.run_main(argv)
                         alone = ""
-                        for g in SIX:
+                        for g in SEVEN:
                             text, rc = self.alone_in_process(g, argv, env)
                             self.assertEqual(rc, 0, g)
                             alone += text
@@ -828,17 +1047,18 @@ class BaseTest(RunAllCase):
         root = self.fixture()
         schema = "".join(ln + "\n" for ln in REAL_PASS.splitlines() if ln.startswith("PASS schema."))
         cites = "".join(ln + "\n" for ln in REAL_PASS.splitlines() if ln.startswith("PASS cites."))
+        index = "".join(ln + "\n" for ln in REAL_PASS.splitlines() if ln.startswith("PASS index."))
         for value in DASH_VALUES:
             with self.subTest(value=value):
                 why = "ref must not start with '%s'" % ("^" if value.startswith("^") else "-")   # spec 13, spec:648
                 want = (schema + "".join("FAIL %s.input: %s\n" % (g, why) for g in ("register", "decisions", "claims"))
-                        + cites + "FAIL evidence.input: %s\n" % why)
+                        + cites + "FAIL evidence.input: %s\n" % why + index)   # index takes no --base: it runs and passes
                 out, code = self.run_main(["--root", root, "--base=" + value])
                 self.assertEqual(out, want + VERSION_PASS)
                 self.assertEqual(code, 1)
                 self.assertNotIn("expected one argument", out)
                 alone = ""
-                for g in SIX:
+                for g in SEVEN:
                     text, rc = self.alone_in_process(
                         g, ["--root", root] + (["--base=" + value] if g in BASE_ONES else []))
                     alone += text
@@ -929,12 +1149,13 @@ class ArgvTest(RunAllCase):
                 lines.append({"status": "FAIL", "id": "claims.x", "reason": "a\\b\nc"})
                 lines.append({"status": "PASS", "id": "cites.ok", "reason": ""})
                 lines.append({"status": "PASS", "id": "evidence.ok", "reason": ""})
+                lines.append({"status": "PASS", "id": "index.ok", "reason": ""})
                 lines.append({"status": "PASS", "id": "run_all.version", "reason": ""})
                 self.assertEqual(json.loads(out), {"gate": "run_all", "ok": False, "lines": lines})
                 self.assertTrue(out.endswith("}\n"))
                 self.assertEqual(out.count("\n"), 1)
                 self.assertEqual(code, 1)
-                self.assertEqual(self.called(), list(SIX))
+                self.assertEqual(self.called(), list(SEVEN))
 
     def test_json_first_text_literal(self):  # A1, byte form
         self.all_pass()
@@ -958,8 +1179,8 @@ class ArgvTest(RunAllCase):
         self.all_pass()
         root = self.fixture()
         with mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": root}):
-            self.expect([], PASS6, 0, list(SIX))
-        self.assertEqual(self.args_of(), {g: ["--root=" + root] for g in SIX})
+            self.expect([], PASS7, 0, list(SEVEN))
+        self.assertEqual(self.args_of(), {g: ["--root=" + root] for g in SEVEN})
         del self.seen[:]
         cwd = os.getcwd()
         self.addCleanup(os.chdir, cwd)
@@ -969,8 +1190,8 @@ class ArgvTest(RunAllCase):
                 del self.seen[:]
                 os.environ.pop("CLAUDE_PROJECT_DIR", None)
                 with mock.patch.dict(os.environ, {} if env is None else {"CLAUDE_PROJECT_DIR": env}):
-                    self.expect([], PASS6, 0, list(SIX))
-                self.assertEqual(self.args_of(), {g: ["--root=" + root] for g in SIX})
+                    self.expect([], PASS7, 0, list(SEVEN))
+                self.assertEqual(self.args_of(), {g: ["--root=" + root] for g in SEVEN})
         del self.seen[:]
         with mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": os.path.join(root, "nodir")}):
             self.expect([], input_fail("CLAUDE_PROJECT_DIR is not a directory"), 1, [])
@@ -992,18 +1213,18 @@ class ArgvTest(RunAllCase):
                 with mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": env}):
                     self.assertEqual(result.repo_root(), env)
                     out, code = self.run_main([])
-                self.assertEqual((out, code), (PASS6 + VERSION_PASS, 0))
-                self.assertEqual(self.args_of(), {g: ["--root=" + env] for g in SIX})
+                self.assertEqual((out, code), (PASS7 + VERSION_PASS, 0))
+                self.assertEqual(self.args_of(), {g: ["--root=" + env] for g in SEVEN})
         del self.seen[:]
         os.chdir(root)
         with mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": "."}):
-            self.expect([], PASS6, 0, list(SIX))
-            self.assertEqual(self.args_of(), {g: ["--root=."] for g in SIX})
+            self.expect([], PASS7, 0, list(SEVEN))
+            self.assertEqual(self.args_of(), {g: ["--root=."] for g in SEVEN})
         del self.seen[:]
         with mock.patch.dict(os.environ, {}):
             os.environ.pop("CLAUDE_PROJECT_DIR", None)
-            self.expect([], PASS6, 0, list(SIX))
-            self.assertEqual(self.args_of(), {g: ["--root=" + result.repo_root()] for g in SIX})
+            self.expect([], PASS7, 0, list(SEVEN))
+            self.assertEqual(self.args_of(), {g: ["--root=" + result.repo_root()] for g in SEVEN})
 
     def test_root_repeated_refused(self):  # A4
         self.all_pass()
@@ -1022,9 +1243,9 @@ class ArgvTest(RunAllCase):
                 del self.seen[:]
                 out, code = self.run_main(["--root", path])
                 if verdict == "ok":
-                    self.assertEqual(out, PASS6 + VERSION_PASS)
+                    self.assertEqual(out, PASS7 + VERSION_PASS)
                     self.assertEqual(code, 0)
-                    self.assertEqual(self.args_of(), {g: ["--root=" + path] for g in SIX})
+                    self.assertEqual(self.args_of(), {g: ["--root=" + path] for g in SEVEN})
                 else:
                     self.assertEqual(out, input_fail(verdict))
                     self.assertEqual(code, 1)
@@ -1067,7 +1288,7 @@ class ArgvTest(RunAllCase):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             self.assertEqual(gates_main.main(["run_all", "--root", root]), 0)
-        self.assertEqual(out.getvalue(), PASS6 + VERSION_PASS)
+        self.assertEqual(out.getvalue(), PASS7 + VERSION_PASS)
 
     def test_module_run_end_to_end(self):  # A9
         root = self.fixture()
@@ -1080,7 +1301,7 @@ class ArgvTest(RunAllCase):
                 self.assertEqual(got, want)
         out, code = self.sub(["--root", root, "--base", "HEAD"])
         self.assertEqual(code, 0)
-        self.assertEqual(len(out.splitlines()), 44)   # the 43 real-gate lines (six more kinds, P2.2; the context kind, Rq-5-2; the two evidence kinds, Rq-6-2; the two evidence lines, Rq-6-3) and the version line
+        self.assertEqual(len(out.splitlines()), 48)   # the 47 real-gate lines (six more kinds, P2.2; the context kind, Rq-5-2; the two evidence kinds, Rq-6-2; the two evidence lines, Rq-6-3; the four index lines, Rq-5-3: 43 + 4) and the version line
 
 
 class ConfigTest(RunAllCase):
@@ -1129,7 +1350,7 @@ class OutputTest(RunAllCase):
         self.all_pass(schema=[Line("PASS", "s.a"), Line("PASS", "s.b")], cites=[Line("PASS", "c.a")])
         root = self.fixture()
         self.expect(["--root", root], "PASS s.a\nPASS s.b\nPASS register.ok\nPASS decisions.ok\n"
-                                      "PASS claims.ok\nPASS c.a\nPASS evidence.ok\n", 0, list(SIX))
+                                      "PASS claims.ok\nPASS c.a\nPASS evidence.ok\nPASS index.ok\n", 0, list(SEVEN))
 
     def test_any_fail_exit_1_no_short_circuit(self):  # O2
         root = self.fixture()
@@ -1137,8 +1358,8 @@ class OutputTest(RunAllCase):
             with self.subTest(bad=bad):
                 del self.seen[:]
                 self.all_pass(**{bad: [Line("FAIL", bad + ".bad", "nope")]})
-                want = "".join(("FAIL %s.bad: nope\n" % g) if g == bad else "PASS %s.ok\n" % g for g in SIX)
-                self.expect(["--root", root], want, 1, list(SIX))
+                want = "".join(("FAIL %s.bad: nope\n" % g) if g == bad else "PASS %s.ok\n" % g for g in SEVEN)
+                self.expect(["--root", root], want, 1, list(SEVEN))
 
     def test_real_gates_pass_on_fixture_repo(self):  # O4
         root = self.fixture()
@@ -1155,7 +1376,8 @@ class OutputTest(RunAllCase):
                 "PASS claims.schema\nPASS claims.store\nPASS claims.document\nPASS claims.stale\n"
                 "PASS claims.base\n"
                 "PASS cites.doc\nPASS cites.line\nPASS cites.anchor\nPASS cites.landed\n"
-             "PASS evidence.config\nPASS evidence.scope\n")
+                "PASS evidence.config\nPASS evidence.scope\n"
+                "PASS index.render\nPASS index.valid\nPASS index.tracked\nPASS index.ignored\n")
         self.assertEqual(out, want + VERSION_PASS)
         self.assertEqual(code, 0)
 
@@ -1185,7 +1407,7 @@ class VersionLineTest(RunAllCase):
 
     def test_version_line_passes_when_equal(self):  # A1; Q-B2plan-24 (a)
         self.all_pass()
-        for profile, gates in (("light", ("schema", "register", "decisions")), ("standard", SIX), ("strict", SIX)):
+        for profile, gates in (("light", ("schema", "register", "decisions")), ("standard", SEVEN), ("strict", SEVEN)):
             with self.subTest(profile=profile):
                 root = self.fixture(profile)
                 out, code = self.run_main(["--root", root])
@@ -1202,14 +1424,14 @@ class VersionLineTest(RunAllCase):
         out, code = self.run_main(["--root", root])
         self.assertEqual(out, "FAIL schema.bad: nope\nPASS register.ok\nPASS decisions.ok\n"
                               "FAIL run_all.missing.claims: not registered in gates.__main__.GATES\n"
-                              "PASS cites.ok\nPASS evidence.ok\nPASS run_all.version\n")
+                              "PASS cites.ok\nPASS evidence.ok\nPASS index.ok\nPASS run_all.version\n")
         self.assertEqual(code, 1)
 
     def test_version_mismatch_names_upgrade(self):  # A3
         self.all_pass()
         root = self.fixture(config=dict(minimal_config(), framework_version="0.1.0"))
         out, code = self.run_main(["--root", root])
-        self.assertEqual(out, PASS6 + self.MISMATCH)
+        self.assertEqual(out, PASS7 + self.MISMATCH)
         self.assertEqual(code, 1)
         self.assertIn("/strict-delivery:upgrade", out)
 
@@ -1220,7 +1442,7 @@ class VersionLineTest(RunAllCase):
                 root = self.fixture(config=dict(minimal_config(), framework_version=fv))
                 out, code = self.run_main(["--root", root])
                 shown = fv.replace("\n", "\\n")
-                self.assertEqual(out, PASS6 + "FAIL run_all.version: framework_version %s does not match the plugin "
+                self.assertEqual(out, PASS7 + "FAIL run_all.version: framework_version %s does not match the plugin "
                                               "version 0.0.0; run /strict-delivery:upgrade\n" % shown)
                 self.assertEqual(code, 1)
 
@@ -1267,7 +1489,7 @@ class VersionLineTest(RunAllCase):
             with self.subTest(label):
                 self.plugin_dir(body)
                 out, code = self.run_main(["--root", root])
-                self.assertEqual(out, PASS6 + "FAIL run_all.version: %s: %s\n" % (pm, why))
+                self.assertEqual(out, PASS7 + "FAIL run_all.version: %s: %s\n" % (pm, why))
                 self.assertEqual(code, 1)
         with self.subTest("M1 .claude-plugin absent"):
             d = os.path.join(self.tmp, "fwnodir")
@@ -1275,12 +1497,12 @@ class VersionLineTest(RunAllCase):
             shutil.copytree(os.path.join(REPO, "profiles"), os.path.join(d, "profiles"))  # Task 4a.2 (see plugin_dir)
             with mock.patch.object(plugin, "framework_dir", return_value=d):
                 self.assertEqual(self.run_main(["--root", root]),
-                                 (PASS6 + "FAIL run_all.version: %s: cannot be read (FileNotFoundError)\n" % pm, 1))
+                                 (PASS7 + "FAIL run_all.version: %s: cannot be read (FileNotFoundError)\n" % pm, 1))
         with self.subTest("M1 directory at the path"):
             d = self.plugin_dir(None)
             os.mkdir(os.path.join(d, ".claude-plugin", "plugin.json"))
             self.assertEqual(self.run_main(["--root", root]),
-                             (PASS6 + "FAIL run_all.version: %s: is not a regular file\n" % pm, 1))
+                             (PASS7 + "FAIL run_all.version: %s: is not a regular file\n" % pm, 1))
 
     def test_bad_manifest_as_subprocess_has_no_traceback(self):  # A4
         root = self.fixture()
@@ -1303,11 +1525,11 @@ class VersionLineTest(RunAllCase):
         self.all_pass()
         self.plugin_dir({"version": "0.1.0"})
         equal = self.fixture(config=dict(minimal_config(), framework_version="0.1.0"))
-        self.assertEqual(self.run_main(["--root", equal]), (PASS6 + VERSION_PASS, 0))
+        self.assertEqual(self.run_main(["--root", equal]), (PASS7 + VERSION_PASS, 0))
         other = self.fixture()   # framework_version 0.0.0 against the installed 0.1.0
         want = ("FAIL run_all.version: framework_version 0.0.0 does not match the plugin version 0.1.0; "
                 "run /strict-delivery:upgrade\n")
-        self.assertEqual(self.run_main(["--root", other]), (PASS6 + want, 1))
+        self.assertEqual(self.run_main(["--root", other]), (PASS7 + want, 1))
         self.assertNotEqual(os.path.realpath(plugin.framework_dir()), os.path.realpath(other))
 
     def test_missing_config_has_no_version_line(self):  # A6
@@ -1332,7 +1554,7 @@ class VersionLineTest(RunAllCase):
         self.assertEqual(code, 0)
         self.assertTrue(doc["ok"])
         self.assertEqual(doc["lines"][-1], {"status": "PASS", "id": "run_all.version", "reason": ""})
-        self.assertEqual(len(doc["lines"]), 7)   # Rq-6-3: the evidence line
+        self.assertEqual(len(doc["lines"]), 8)   # Rq-6-3: the evidence line; Rq-5-3: the index line
         bad = self.fixture(config=dict(minimal_config(), framework_version="0.1.0"))
         out, code = self.run_main(["--json", "--root", bad])
         doc = json.loads(out)
@@ -1358,7 +1580,7 @@ class VersionLineTest(RunAllCase):
                      "https://github.com/o/n", "not a url"):
             with self.subTest(repository=repo):
                 self.plugin_dir({"version": "0.0.0", "repository": repo})
-                self.assertEqual(self.run_main(["--root", root]), (PASS6 + VERSION_PASS, 0))
+                self.assertEqual(self.run_main(["--root", root]), (PASS7 + VERSION_PASS, 0))
                 for fn in (plugin.repository_url, plugin.repository_slug):
                     if repo in ("https://github.com/o/n",):
                         self.assertIn("o", fn(plugin.framework_dir()))
@@ -1380,7 +1602,7 @@ class VersionLineTest(RunAllCase):
         root = self.fixture()
         self.plugin_dir(b'{"version": "0.0.0\\u0007\\\\"}')
         out, code = self.run_main(["--root", root])
-        self.assertEqual(out, PASS6 + "FAIL run_all.version: .claude-plugin/plugin.json: version 0.0.0\\x07\\\\ is "
+        self.assertEqual(out, PASS7 + "FAIL run_all.version: .claude-plugin/plugin.json: version 0.0.0\\x07\\\\ is "
                                       "not of the form X.Y.Z\n")
 
 
@@ -1397,7 +1619,8 @@ class Pc1Test(RunAllCase):
         cites_ok = "PASS cites.doc\nPASS cites.line\nPASS cites.anchor\nPASS cites.landed\n"
         why = "ref must not hold more than 40 hex digits in a row"
         want = (schema_ok + "FAIL register.input: %s\nFAIL decisions.input: %s\nFAIL claims.input: %s\n"
-                % (why, why, why) + cites_ok + "FAIL evidence.input: %s\n" % why)   # expect() appends the version line
+                % (why, why, why) + cites_ok + "FAIL evidence.input: %s\n" % why
+                + "PASS index.render\nPASS index.valid\nPASS index.tracked\nPASS index.ignored\n")   # expect() appends the version line
         for n in (4300, 4301):
             with self.subTest(digits=n):
                 self.expect(["--root", root, "--base", "7" * n], want, 1)
@@ -1436,10 +1659,10 @@ class Pc1Test(RunAllCase):
                             # a quoted number is a non-empty string: config.load accepts it (see the report); it is
                             # not the plugin's version, so the version line is the mismatch
                             out, code = self.run_main(["--root", root])
-                            self.assertEqual(out, PASS6 + "FAIL run_all.version: framework_version %s does not match "
+                            self.assertEqual(out, PASS7 + "FAIL run_all.version: framework_version %s does not match "
                                                   "the plugin version 0.0.0; run /strict-delivery:upgrade\n"
                                                   % ("7" * n))
-                            self.assertEqual((code, self.called()), (1, list(SIX)))
+                            self.assertEqual((code, self.called()), (1, list(SEVEN)))
 
     def test_pc1_long_number_sub_gate_line(self):  # S4
         root = self.fixture()
@@ -1449,7 +1672,7 @@ class Pc1Test(RunAllCase):
                 self.all_pass(claims=[Line("FAIL", "c." + digits, "r" + digits)])
                 out, code = self.run_main(["--root", root])
                 self.assertEqual(out, ok_lines("schema", "register", "decisions")
-                                 + "FAIL c.%s: r%s\n" % (digits, digits) + ok_lines("cites", "evidence") + VERSION_PASS)
+                                 + "FAIL c.%s: r%s\n" % (digits, digits) + ok_lines("cites", "evidence", "index") + VERSION_PASS)
                 self.assertEqual(code, 1)
 
     def test_pc1_long_number_int_id_kept_as_the_gate_alone_renders_it(self):  # S4, int id
@@ -1461,7 +1684,7 @@ class Pc1Test(RunAllCase):
                 self.all_pass(claims=[line])
                 out, code = self.run_main(["--root", root])
                 alone = result.run_check("claims", lambda a: Result("claims", [line]), []).render(False)
-                self.assertEqual(out, ok_lines("schema", "register", "decisions") + alone + ok_lines("cites", "evidence")
+                self.assertEqual(out, ok_lines("schema", "register", "decisions") + alone + ok_lines("cites", "evidence", "index")
                                  + VERSION_PASS)
                 self.assertEqual(code, 0)
                 if digits == 4300:   # renderable on both interpreters: the same digits
@@ -1480,11 +1703,11 @@ class Pc1Test(RunAllCase):
         make_repo(root, minimal_config())
         out, code = self.run_main(["--root", root, "--base", ch])
         self.assertEqual(out, "FAIL schema.%s: r%s\nPASS register.ok\nFAIL decisions.echo: %s\nPASS claims.ok\n"
-                              "PASS cites.ok\nPASS evidence.ok\nPASS run_all.version\n" % (esc, esc, "--base=" + esc))
+                              "PASS cites.ok\nPASS evidence.ok\nPASS index.ok\nPASS run_all.version\n" % (esc, esc, "--base=" + esc))
         self.assertEqual(code, 1)
         out, code = self.run_main(["--root", root])
         self.assertEqual(out, "FAIL schema.%s: r%s\nPASS register.ok\nFAIL decisions.echo: %s\nPASS claims.ok\n"
-                              "PASS cites.ok\nPASS evidence.ok\nPASS run_all.version\n" % (esc, esc, "--root=" + root.replace(ch, esc)))
+                              "PASS cites.ok\nPASS evidence.ok\nPASS index.ok\nPASS run_all.version\n" % (esc, esc, "--root=" + root.replace(ch, esc)))
         out, code = self.run_main(["--json", "--root", root, "--base", ch])
         got = json.loads(out)["lines"]
         self.assertEqual((got[0]["id"], got[0]["reason"]), ("schema." + ch, "r" + ch))
@@ -1513,8 +1736,8 @@ class Pc1Test(RunAllCase):
         root = self.fixture()
         self.expect(["--root", root],
                     ok_lines("schema", "register", "decisions")
-                    + "FAIL claims.input: ExceptionGroup: g (1 sub-exception)\n" + ok_lines("cites", "evidence"), 1,
-                    ["schema", "register", "decisions", "cites", "evidence"])
+                    + "FAIL claims.input: ExceptionGroup: g (1 sub-exception)\n" + ok_lines("cites", "evidence", "index"), 1,
+                    ["schema", "register", "decisions", "cites", "evidence", "index"])
 
 
 class LiveProgramTest(RunAllCase):  # Task P2.3: RA1-RA4, RA9, RA11 (the live program is a branch <p>/integration holding streams.yml)
