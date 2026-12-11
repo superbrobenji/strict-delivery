@@ -1,17 +1,21 @@
 """Tests of Task CI1 (input-domain table task-CI1-domain.md: rows S, M, H, R, W2 and W4 here; the other W rows are pins in
 test_self_adoption). Every test calls ``tests.ci_shards.main`` on the real tests directory or on a fixture tree, or runs
 ``python -m tests.ci_shards``. Expected values are written by hand from the table; M1's oracle is stdlib discover."""
+import ast
 import contextlib
 import functools
+import inspect
 import io
 import itertools
 import os
 import pathlib
 import re
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
+import types
 import unicodedata
 import unittest
 from unittest import mock
@@ -763,7 +767,7 @@ def blocks(out):
 
 
 class WorkerRunTest(FixtureCase):
-    """Task CImut.T5, rows 6, 7 and 11: real worker processes (``python -m unittest -v``) on fixture packages."""
+    """Task CImut.T5, rows 6, 7 and 11: real worker processes (``python ci_shards.py --worker``, which runs the modules as ``python -m unittest -v`` does) on fixture packages."""
 
     def real(self, argv, root=None):
         out, err = io.StringIO(), io.StringIO()
@@ -896,8 +900,10 @@ class WorkerRunTest(FixtureCase):
                  "        self.assertEqual(sys.argv[1:], %(argv)r)\n")
         common = {"cwd": os.path.realpath(parent), "exe": os.path.realpath(sys.executable)}
         pkg = self.package
-        self.tree({"test_a.py": probe % dict(common, n="a", argv=["-v", pkg + ".test_a", pkg + ".test_c"]),
-                   "test_b.py": probe % dict(common, n="b", argv=["-v", pkg + ".test_b"]),
+        # Task CI30.3a (edited on purpose): the worker is this file run as `python ci_shards.py --worker PACKAGE PARENT MODULE...`, so
+        # that each module's MODULE-TIME line is printed; its argv replaces unittest's ["-v", "pkg.test_a", ...] (the same modules)
+        self.tree({"test_a.py": probe % dict(common, n="a", argv=["--worker", pkg, parent, "test_a", "test_c"]),
+                   "test_b.py": probe % dict(common, n="b", argv=["--worker", pkg, parent, "test_b"]),
                    "test_c.py": case("test_in_c")})
         for inherited in ({"PYTHONDONTWRITEBYTECODE": "0"}, {}):
             with self.subTest(inherited):
@@ -979,6 +985,44 @@ class WorkerRunTest(FixtureCase):
                 self.assertEqual(str(ctx.exception), message)
 
 
+class WorkerEntryTest(FixtureCase):
+    """Task CI30.3a: ``worker``, the entry of a worker process (run_workers starts it as ``python ci_shards.py --worker ...``)."""
+
+    def test_worker_arguments_and_exact_types(self):
+        self.tree({"test_a.py": case("test_in_a")})
+        parent = os.path.dirname(self.root)
+        for label, argv in (("none", []), ("no module", [self.package, parent]), ("bad package", ["bad-name", parent, "test_a"]),
+                            ("bad module", [self.package, parent, "x"]), ("one bad module of two", [self.package, parent, "test_a", "test.b"])):
+            with self.subTest(label):
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    self.assertEqual(ci_shards.worker(argv), 2)
+                self.assertTrue(err.getvalue().startswith("ci_shards: refused: a worker needs PACKAGE PARENT MODULE..., got "), err.getvalue())
+        for label, argv, got in (("tuple", (self.package, parent, "test_a"), "tuple"), ("subclass", ListSub([self.package, parent, "test_a"]), "ListSub"),
+                                 ("item subclass", [StrSub(self.package), parent, "test_a"], "list")):
+            with self.subTest(label):
+                with self.assertRaises(TypeError) as ctx:
+                    ci_shards.worker(argv)
+                self.assertEqual(str(ctx.exception), "ci_shards.worker: argv must be a list of str (exact types, no subclass), got %s" % got)
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            self.assertEqual(ci_shards.worker([self.package, parent, "test_a"]), 0)
+        self.assertEqual(out.getvalue(), "")  # unittest's output and the MODULE-TIME line are on stderr
+        self.assertRegex(err.getvalue(), r"(?m)^MODULE-TIME %s test_a [0-9]+$" % re.escape(PY))
+        self.assertRegex(err.getvalue(), r"(?m)^Ran 1 test in ")
+
+    def test_the_script_directory_is_not_on_the_workers_path(self):  # `python -m unittest` has the current directory there, not this one
+        script_dir = os.path.realpath(os.path.dirname(os.path.abspath(ci_shards.__file__)))
+        probe = ("import os\nimport sys\nimport unittest\n\n\nclass T(unittest.TestCase):\n    def test_a(self):\n"
+                 "        paths = [os.path.realpath(p) for p in sys.path]\n        self.assertNotIn(%r, paths)\n"
+                 "        self.assertEqual(paths[0], %r)\n" % (script_dir, os.path.realpath(os.path.dirname(self.root))))
+        self.tree({"test_a.py": probe})
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = ci_shards.run_workers(self.package, os.path.dirname(self.root), [["test_a"]])
+        self.assertEqual(code, 0, out.getvalue())
+
+
 class CommandLineTest(unittest.TestCase):
     def cli(self, *argv):
         """The real command line on the real tests directory. A wrong split could make it run the whole suite, and this module
@@ -1042,6 +1086,587 @@ class SourcePinTest(unittest.TestCase):
                 'of 3.11+)')
         self.assertEqual(lines.count(want), 1)
         self.assertEqual(sum(ln.startswith("NUMBER = ") for ln in lines), 1)
+
+
+PY = "%d.%d" % sys.version_info[:2]  # the label of the running interpreter in a MODULE-TIME line
+GROUP = "Base" + "Exception" + "Group"  # in two parts: test_no_exception_group_in_the_new_files forbids the word in this file
+LINE_SHAPE = re.compile(r"MODULE-TIME ([0-9]+\.[0-9]+) (test[A-Za-z0-9_]*) ([0-9]+)")
+
+
+def sleeper(method, seconds):
+    return ("import time\nimport unittest\n\n\nclass T(unittest.TestCase):\n    def %s(self):\n        time.sleep(%d)\n"
+            % (method, seconds))
+
+
+class ModuleTimeTest(FixtureCase):
+    """Task CI30.3a, rows 4 and 5: the MODULE-TIME line of each module, in process and in workers."""
+
+    def run_shard(self, argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = ci_shards.main(argv, root=self.root)
+        return code, out.getvalue(), err.getvalue()
+
+    def times(self, text):
+        """[(label, module, seconds)] of the MODULE-TIME lines of ``text``, in order; each such line is exactly the grammar."""
+        found = []
+        for line in text.split("\n"):
+            if "MODULE-TIME" in line:
+                shape = LINE_SHAPE.fullmatch(line)
+                self.assertIsNotNone(shape, line)
+                found.append((shape.group(1), shape.group(2), int(shape.group(3))))
+        return found
+
+    def three(self):
+        self.tree({"test_a.py": sleeper("test_in_a", 2), "test_b.py": sleeper("test_in_b", 0), "test_c.py": sleeper("test_in_c", 1)})
+
+    def test_module_time_lines(self):  # row 4: sleeps of 2, 0 and 1 s; the lines are in run order, each after its module's results
+        self.three()
+        code, out, err = self.run_shard(BASE)
+        self.assertEqual((code, err), (0, ""))
+        found = self.times(out)
+        self.assertEqual([(py, name) for py, name, _ in found], [(PY, "test_a"), (PY, "test_b"), (PY, "test_c")])
+        for (_, name, got), want in zip(found, (2, 0, 1)):
+            self.assertLessEqual(abs(got - want), 1, (name, got, want))
+        marks = ["test_in_a (", "MODULE-TIME %s test_a " % PY, "test_in_b (", "MODULE-TIME %s test_b " % PY, "test_in_c (",
+                 "MODULE-TIME %s test_c " % PY, "Ran 3 tests in "]
+        at = [out.index(mark) for mark in marks]
+        self.assertEqual(at, sorted(at), out)
+        self.assertEqual(len(set(at)), len(at))
+
+    def test_module_time_lines_in_workers(self):  # row 4 with --workers 2: worker 1 runs test_a and test_c, worker 2 test_b
+        self.three()
+        code, out, err = self.run_shard(BASE + ["--workers", "2"])
+        self.assertEqual((code, err), (0, ""), out)
+        found = blocks(out)[1]
+        self.assertEqual(len(found), 2)
+        got = [self.times(body) for _, body in found]
+        self.assertEqual([[(py, name) for py, name, _ in one] for one in got], [[(PY, "test_a"), (PY, "test_c")], [(PY, "test_b")]])
+        for one, want in zip(got, ([2, 1], [0])):
+            for (_, name, seconds), expect in zip(one, want):
+                self.assertLessEqual(abs(seconds - expect), 1, (name, seconds, expect))
+        for _, body in found:  # inside the worker's own output, before unittest's summary
+            self.assertLess(body.index("MODULE-TIME"), body.index("Ran "))
+        self.assertEqual(len(self.times(out)), 3)
+
+    def test_a_module_that_did_not_load_has_no_line(self):  # a line says the module ran
+        self.tree({"test_good.py": PASSING, "test_bad.py": "raise RuntimeError('boom')\n"})
+        code, out, err = self.run_shard(BASE)
+        self.assertEqual(code, 1)
+        self.assertEqual([name for _, name, _ in self.times(out)], ["test_good"])
+
+    def exception_group_body(self):
+        return ("import builtins\nimport unittest\n\n\nclass T(unittest.TestCase):\n    def test_a(self):\n"
+                "        group = getattr(builtins, %r, None)\n        if group is None:  # 3.9 has no exception groups\n"
+                "            raise BaseException('stands in')\n        raise group('g', [KeyboardInterrupt()])\n" % GROUP)
+
+    def test_module_time_on_exception_group(self):  # row 5: an exception group raised in a test; the line is printed, the run fails
+        self.tree({"test_a.py": self.exception_group_body(), "test_b.py": case("test_in_b")})
+        code, out, err = self.run_shard(BASE)
+        self.assertEqual(code, 1, out)
+        self.assertEqual([(py, name) for py, name, _ in self.times(out)], [(PY, "test_a"), (PY, "test_b")])
+        self.assertRegex(out, r"(?m)^FAILED \(errors=1\)$")
+        self.new_root()  # and in a worker
+        self.tree({"test_a.py": self.exception_group_body(), "test_b.py": case("test_in_b")})
+        code, out, err = self.run_shard(BASE + ["--workers", "2"])
+        self.assertEqual((code, err), (1, "ci_shards: worker 1 of 2 failed: exit code 1\n"))
+        self.assertEqual([name for _, name, _ in self.times(blocks(out)[1][0][1])], ["test_a"])
+
+    def test_module_time_when_a_keyboard_interrupt_ends_the_run(self):  # row 5: an exception that ends the run still prints the line
+        self.tree({"test_a.py": FIXED % "raise KeyboardInterrupt()", "test_b.py": case("test_in_b")})
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            with self.assertRaises(KeyboardInterrupt):
+                ci_shards.main(BASE, root=self.root)
+        self.assertEqual([(py, name) for py, name, _ in self.times(out.getvalue())], [(PY, "test_a")])
+
+
+REC_VALUES = {"3.9": {"test_a": 11, "test_b": 22}, "3.13": {"test_a": 3, "test_b": 4}}
+REC_LOG = "".join("MODULE-TIME %s %s %d\n" % (label, name, seconds) for label in ("3.9", "3.13")
+                  for name, seconds in sorted(REC_VALUES[label].items()))
+REC_OLD = "# the old table\nWEIGHTS = {}\nPROVISIONAL = {}\n"
+REC_HEAD = ("# Measured seconds per test module and interpreter, written by `python -m tests.ci_shards record`.\n"
+            "# Literals only: WEIGHTS is {interpreter: {module: seconds}}; PROVISIONAL is {} right after a record.\n")
+REC_BODY = ('WEIGHTS = {\n    "3.9": {\n        "test_a": 11,\n        "test_b": 22,\n    },\n    "3.13": {\n        "test_a": 3,\n'
+            '        "test_b": 4,\n    },\n}\nPROVISIONAL = {}\n')
+REC_ONE = REC_HEAD + "# Source: shard logs 'logs/a.log'\n" + REC_BODY
+FILE_ROLES = ("log", "output")
+DIR_ROLES = ("log_parent", "output_parent")
+ROLES = FILE_ROLES + DIR_ROLES
+FILE_STATES = {"regular": None, "absent": "does not exist", "directory": "is not a regular file", "symlink_inside": "is a symbolic link",
+               "symlink_outside": "is a symbolic link", "fifo": "is not a regular file", "non_utf8": "is not valid UTF-8 text",
+               "nul": "contains a NUL byte", "dotdot": "has a .. component", "outside_root": "is outside the repository root"}
+DIR_STATES = {"directory": None, "absent": "does not exist", "regular": "is not a directory", "symlink_inside": "is a symbolic link",
+              "symlink_outside": "is a symbolic link", "fifo": "is not a directory", "non_utf8": "is not valid UTF-8 text"}
+TEXT_STATES = ("non_utf8", "nul", "dotdot", "outside_root")  # properties of the path text, not of the tree
+MOMENTS = ("at_check", "between_check_and_use")
+
+
+def unbuildable(role, state, moment):
+    """Why a (role, state, moment) cell of the path matrix cannot be built, or None: the explicit filter of the product."""
+    table = FILE_STATES if role in FILE_ROLES else DIR_STATES
+    if state not in table:
+        return "a state of the other kind of role"
+    if state in TEXT_STATES and moment != "at_check":
+        return "a property of the path text: nothing can change between the check and the use"
+    if state in ("nul", "dotdot", "outside_root") and role != "log":
+        return "the same text property as role log (the other paths are fixed or derived)"
+    if state == "non_utf8" and role not in ("log", "log_parent"):
+        return "the output path is fixed (tests/ci_weights.py)"
+    if table[state] is None and moment != "at_check":
+        return "a swap with the control state itself: the same as at_check"
+    return None
+
+
+class RecordCase(FixtureCase):
+    """Task CI30.3a, rows 1 to 3 and 6: ``record``. Every path of a test lies in its own mkdtemp sandbox under the test's temp
+    directory; the real tests/ci_weights.py is never passed and never written."""
+
+    def box(self):
+        """A sandbox: repo/tests (test_a, test_b, ci_weights.py), repo/logs/a.log (a valid log), repo/spare, outside/ (the same
+        files, and logs/ and tests/ mirrors), trash/."""
+        base = tempfile.mkdtemp(dir=self.tmp)
+        b = types.SimpleNamespace(base=base)
+        for name in ("repo", "outside", "trash"):
+            setattr(b, name, os.path.join(base, name))
+            os.mkdir(os.path.join(base, name))
+        for where in (b.repo, os.path.join(b.outside)):
+            for sub in ("tests", "logs"):
+                os.mkdir(os.path.join(where, sub))
+            for name in ("test_a.py", "test_b.py"):
+                self.put_file(os.path.join(where, "tests", name), PASSING)
+            self.put_file(os.path.join(where, "tests", "ci_weights.py"), REC_OLD)
+            self.put_file(os.path.join(where, "logs", "a.log"), REC_LOG)
+        b.spare = os.path.join(b.repo, "spare")
+        os.mkdir(b.spare)
+        self.put_file(os.path.join(b.spare, "other.log"), REC_LOG)
+        self.put_file(os.path.join(b.spare, "other.py"), REC_OLD)
+        b.tests, b.logs = os.path.join(b.repo, "tests"), os.path.join(b.repo, "logs")
+        b.log, b.output = os.path.join(b.logs, "a.log"), os.path.join(b.tests, "ci_weights.py")
+        return b
+
+    @staticmethod
+    def put_file(path, text):
+        with open(path, "wb") as fh:
+            fh.write(text if isinstance(text, bytes) else text.encode("utf-8"))
+
+    def log_file(self, b, name, text):
+        path = os.path.join(b.logs, name)
+        self.put_file(path, text)
+        return path
+
+    def record(self, b, logs, tests=None):
+        """(exit code, stdout, stderr) of ``python -m tests.ci_shards record --log ...`` through main() on the sandbox."""
+        argv = ["record"] + [part for log in logs for part in ("--log", log)]
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = ci_shards.main(argv, root=b.tests if tests is None else tests)
+        return code, out.getvalue(), err.getvalue()
+
+    def read(self, path):
+        with open(path, encoding="utf-8") as fh:
+            return fh.read()
+
+    def snapshot(self, b):
+        """{path under the sandbox: (kind, content)} of everything in it, links not followed."""
+        out = {}
+        for here, dirs, files in os.walk(b.base):
+            for name in dirs + files:
+                path = os.path.join(here, name)
+                mode = os.lstat(path).st_mode
+                rel = os.path.relpath(path, b.base)
+                if stat.S_ISLNK(mode):
+                    out[rel] = ("link", os.readlink(path))
+                elif stat.S_ISDIR(mode):
+                    out[rel] = ("dir", None)
+                elif stat.S_ISREG(mode):
+                    with open(path, "rb") as fh:
+                        out[rel] = ("file", fh.read())
+                else:
+                    out[rel] = ("special", stat.S_IFMT(mode))
+        return out
+
+    def refusal(self, code, out, err, message=None):
+        self.assertEqual((code, out), (2, ""), err)
+        self.assertTrue(err.startswith("ci_shards: refused: "), err)
+        self.assertEqual(err.count("\n"), 1, err)
+        if message is not None:
+            self.assertIn(message, err)
+
+    def refused_untouched(self, b, logs, message, tests=None):
+        before = self.snapshot(b)
+        code, out, err = self.record(b, logs, tests)
+        self.refusal(code, out, err, message)
+        self.assertEqual(self.snapshot(b), before)  # nothing written, nothing created
+        return err
+
+
+class RecordGrammarTest(RecordCase):
+    NOISE = [b"", b"some output of a test", b"\xff\xfe a line that is not UTF-8 text and holds no stamp"]
+    REST = ["MODULE-TIME 3.9 test_b 22", "MODULE-TIME 3.13 test_a 3", "MODULE-TIME 3.13 test_b 4"]
+
+    def log_of(self, b, line):
+        """A log whose fourth line is ``line`` (str or bytes): after three noise lines, then the three other required lines."""
+        raw = line.encode("utf-8") if isinstance(line, str) else line
+        return self.log_file(b, "a.log", b"\n".join(self.NOISE + [raw] + [r.encode("utf-8") for r in self.REST]) + b"\n")
+
+    def test_record_line_grammar(self):  # row 1: the line of (3.9, test_a) is the fourth of the log
+        accepted = {
+            "plain": ("MODULE-TIME 3.9 test_a 7", 7),
+            "zero": ("MODULE-TIME 3.9 test_a 0", 0),
+            "five digits": ("MODULE-TIME 3.9 test_a 99999", 99999),
+            "leading zeros": ("MODULE-TIME 3.9 test_a 00007", 7),
+            "gh prefix": ("shard (ubuntu-24.04, 3.9, 1)\tRun python -m tests.ci_shards\tMODULE-TIME 3.9 test_a 7", 7),
+            "timestamp": ("2026-12-10T10:11:12.1234567Z MODULE-TIME 3.9 test_a 7", 7),
+            "timestamp without fraction": ("2026-12-10T10:11:12Z MODULE-TIME 3.9 test_a 7", 7),
+            "prefix and timestamp": ("job\tstep\t2026-12-10T10:11:12.5Z MODULE-TIME 3.9 test_a 7", 7)}
+        for label, (line, seconds) in accepted.items():
+            with self.subTest(label):
+                b = self.box()
+                self.log_of(b, line)
+                code, out, err = self.record(b, [b.log])
+                self.assertEqual((code, err), (0, ""))
+                self.assertEqual(self.read(b.output), REC_ONE.replace('"test_a": 11', '"test_a": %d' % seconds))
+        extra = ["MODULE-TIME  3.9 test_a 7", "MODULE-TIME 3.9  test_a 7", "MODULE-TIME 3.9 test_a  7", "MODULE-TIME 3.9 test_a 7 ",
+                 " MODULE-TIME 3.9 test_a 7", "MODULE-TIME\t3.9 test_a 7", "2026-12-10T10:11:12Z  MODULE-TIME 3.9 test_a 7"]
+        missing = ["MODULE-TIME 3.9 test_a", "MODULE-TIME 3.9", "MODULE-TIME", "MODULE-TIME 3.9 7", "MODULE-TIME test_a 7",
+                   "MODULE-TIME 3.9 test_a 7 8"]
+        digits = ["", "5s", "-", "+7", "7.5", "1e3", "0x7", "٣", "7a", "7٣", "７"]
+        long_ = ["9" * 6, "100000", "9" * 4300, "9" * 4301]  # 4300 and 4301 digits: K1, refused by the bound before int() sees them
+        negative = ["-1", "-0"]
+        names = ["est_a", "Test_a", "test-a", "test.a", "tests.test_a", "test_a.py", "test_é", "test_\U0001E030", "tes", "x"]
+        around = ["x MODULE-TIME 3.9 test_a 7", "MODULE-TIME 3.9 test_a 7\r", "2026-12-10T10:11:12 MODULE-TIME 3.9 test_a 7",
+                  "2026-12-10T10:11:12+00:00 MODULE-TIME 3.9 test_a 7", "2026-12-10 10:11:12Z MODULE-TIME 3.9 test_a 7",
+                  "job\tMODULE-TIME 3.9 test_a 7", "a\tb\tc\tMODULE-TIME 3.9 test_a 7", "\t\tMODULE-TIME 3.9 test_a 7",
+                  "MODULE-TIME 3.9! test_a 7", "MODULE-TIME " + "3" * 17 + " test_a 7", b"MODULE-TIME 3.9 test_a 7\xff"]
+        refused = ([("extra spaces", t) for t in extra] + [("missing field", t) for t in missing]
+                   + [("non-digit seconds", "MODULE-TIME 3.9 test_a " + d) for d in digits]
+                   + [("seconds of %d digits" % len(d), "MODULE-TIME 3.9 test_a " + d) for d in long_]
+                   + [("negative", "MODULE-TIME 3.9 test_a " + d) for d in negative]
+                   + [("module name %r" % n, "MODULE-TIME 3.9 %s 7" % n) for n in names]
+                   + [("text around %r" % (t,), t) for t in around])
+        for label, line in refused:
+            with self.subTest(label):
+                b = self.box()
+                path = self.log_of(b, line)
+                err = self.refused_untouched(b, [path], "line 4: not a valid MODULE-TIME line")
+                self.assertIn("log 'logs/a.log' line 4", err)
+        b = self.box()  # lines without the stamp are ignored, whatever they hold
+        self.log_file(b, "a.log", b"\n".join(self.NOISE + [b"module-time 3.9 test_a x", b"MODULE_TIME", b"MODULE TIME 3.9 test_a -1"]
+                                              + [("MODULE-TIME %s %s %d" % (l, n, s)).encode() for l in ("3.9", "3.13")
+                                                 for n, s in sorted(REC_VALUES[l].items())]) + b"\n")
+        self.assertEqual(self.record(b, [b.log]), (0, "ci_shards: wrote tests/ci_weights.py: 2 interpreters, 2 modules each\n", ""))
+        self.assertEqual(self.read(b.output), REC_ONE)
+
+    def test_record_line_grammar_names_the_right_line(self):  # the number is the line of the log, counted from 1, not of a list
+        b = self.box()
+        text = REC_LOG.splitlines()
+        path = self.log_file(b, "a.log", "\n".join(["noise"] * 6 + text[:2] + ["MODULE-TIME 3.9 test_a -1"] + text[2:]) + "\n")
+        self.refused_untouched(b, [path], "log 'logs/a.log' line 9: not a valid MODULE-TIME line")
+        path = self.log_file(b, "a.log", "\n".join(text[:3] + ["MODULE-TIME 3.13 test_b x"]) + "\n")  # the last line, no more after it
+        self.refused_untouched(b, [path], "log 'logs/a.log' line 4: not a valid MODULE-TIME line")
+        path = self.log_file(b, "b.log", "\n".join(text) + "\nMODULE-TIME bad")  # a last line without its newline
+        self.refused_untouched(b, [path], "log 'logs/b.log' line 5: not a valid MODULE-TIME line")
+        path = self.log_file(b, "c.log", "\n".join(text) + "\n\n\nMODULE-TIME bad\n")  # the empty lines count
+        self.refused_untouched(b, [path], "log 'logs/c.log' line 7: not a valid MODULE-TIME line")
+        path = self.log_file(b, "c.log", "a b\x0cc\x1d\n" + "\n".join(text) + "\nMODULE-TIME bad\n")  # only \n ends a line
+        self.refused_untouched(b, [path], "log 'logs/c.log' line 6: not a valid MODULE-TIME line")
+
+
+class RecordCoverageTest(RecordCase):
+    def test_record_coverage(self):  # row 2: each of the four rows, alone and together; the message names each member
+        cases = {
+            "a module missing for 3.13": (["MODULE-TIME 3.9 test_a 1", "MODULE-TIME 3.9 test_b 1", "MODULE-TIME 3.13 test_a 1"],
+                                          ["missing a line for 3.13 test_b"]),
+            "a module missing for 3.9": (["MODULE-TIME 3.9 test_b 1", "MODULE-TIME 3.13 test_a 1", "MODULE-TIME 3.13 test_b 1"],
+                                         ["missing a line for 3.9 test_a"]),
+            "no line at all": (["noise"], ["missing a line for 3.9 test_a", "missing a line for 3.9 test_b",
+                                           "missing a line for 3.13 test_a", "missing a line for 3.13 test_b"]),
+            "two lines for one module": (REC_LOG.splitlines() + ["MODULE-TIME 3.13 test_a 9"], ["2 lines for 3.13 test_a"]),
+            "three lines for one module": (REC_LOG.splitlines() + ["MODULE-TIME 3.9 test_b 9"] * 2, ["3 lines for 3.9 test_b"]),
+            "a module not in tests": (REC_LOG.splitlines() + ["MODULE-TIME 3.9 test_zzz 9"], ["3.9 test_zzz is no module of tests/"]),
+            "a module of the other interpreter only": (REC_LOG.splitlines() + ["MODULE-TIME 3.13 test_zzz 9"],
+                                                       ["3.13 test_zzz is no module of tests/"]),
+            "a label that is not 3.9 or 3.13": (REC_LOG.splitlines() + ["MODULE-TIME 3.12 test_a 9"], ["label '3.12' is not 3.9 or 3.13"]),
+            "a label like 3.1": (REC_LOG.splitlines() + ["MODULE-TIME 3.1 test_a 9"], ["label '3.1' is not 3.9 or 3.13"]),
+            "a word as label": (REC_LOG.splitlines() + ["MODULE-TIME py39 test_a 9"], ["label 'py39' is not 3.9 or 3.13"]),
+            "all four at once": (["MODULE-TIME 3.9 test_a 1", "MODULE-TIME 3.9 test_a 1", "MODULE-TIME 3.9 test_zzz 1",
+                                  "MODULE-TIME 3.8 test_b 1", "MODULE-TIME 3.13 test_a 1"],
+                                 ["missing a line for 3.9 test_b", "missing a line for 3.13 test_b", "2 lines for 3.9 test_a",
+                                  "3.9 test_zzz is no module of tests/", "label '3.8' is not 3.9 or 3.13"])}
+        for label, (lines, messages) in cases.items():
+            with self.subTest(label):
+                b = self.box()
+                path = self.log_file(b, "a.log", "\n".join(lines) + "\n")
+                err = self.refused_untouched(b, [path], messages[0])
+                for message in messages:
+                    self.assertIn(message, err)
+
+    def test_record_coverage_across_logs(self):  # one line per module and interpreter over all the logs: split between two logs is fine
+        b = self.box()
+        first = self.log_file(b, "one.log", "MODULE-TIME 3.9 test_a 11\nMODULE-TIME 3.13 test_b 4\n")
+        second = self.log_file(b, "two.log", "MODULE-TIME 3.9 test_b 22\nMODULE-TIME 3.13 test_a 3\n")
+        self.assertEqual(self.record(b, [first, second])[0], 0)
+        self.assertEqual(self.read(b.output), REC_HEAD + "# Source: shard logs 'logs/one.log', 'logs/two.log'\n" + REC_BODY)
+        b = self.box()
+        first = self.log_file(b, "one.log", "MODULE-TIME 3.9 test_a 11\nMODULE-TIME 3.13 test_b 4\nMODULE-TIME 3.9 test_b 22\n")
+        second = self.log_file(b, "two.log", "MODULE-TIME 3.9 test_b 22\nMODULE-TIME 3.13 test_a 3\n")
+        self.refused_untouched(b, [first, second], "2 lines for 3.9 test_b")  # the same module in both logs
+
+    def test_record_names_at_most_twelve_problems(self):  # 6 modules x 2 interpreters = 12 missing lines named whole; a 7th module: two more
+        b = self.box()
+        path = self.log_file(b, "a.log", "noise\n")
+        for extra in range(4):
+            self.put_file(os.path.join(b.tests, "test_x%d.py" % extra), PASSING)
+        err = self.refused_untouched(b, [path], "missing a line for 3.9 test_a")  # 6 modules: exactly 12 problems
+        self.assertEqual(err.count("missing a line for"), 12)
+        self.assertNotIn("more", err)
+        self.put_file(os.path.join(b.tests, "test_x4.py"), PASSING)
+        err = self.refused_untouched(b, [path], "missing a line for 3.9 test_a")  # 7 modules: 14 problems, the first 12 named
+        self.assertEqual(err.count("missing a line for"), 12)
+        self.assertTrue(err.endswith("; and 2 more\n"), err)
+
+    def test_record_a_tests_directory_without_modules_writes_empty_tables(self):  # every module has its line: there are none
+        b = self.box()
+        for name in ("test_a.py", "test_b.py"):
+            os.rename(os.path.join(b.tests, name), os.path.join(b.trash, name))
+        path = self.log_file(b, "a.log", "noise\n")
+        code, out, err = self.record(b, [path])
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(out, "ci_shards: wrote tests/ci_weights.py: 2 interpreters, 0 modules each\n")
+        self.assertEqual(self.read(b.output), REC_HEAD + "# Source: shard logs 'logs/a.log'\n"
+                         'WEIGHTS = {\n    "3.9": {},\n    "3.13": {},\n}\nPROVISIONAL = {}\n')
+
+    def test_record_module_set_is_the_tests_directory(self):  # a module added or a tree the runner cannot place changes the set
+        b = self.box()
+        self.put_file(os.path.join(b.tests, "test_c.py"), PASSING)
+        self.refused_untouched(b, [b.log], "missing a line for 3.9 test_c")
+        b = self.box()
+        os.symlink(os.path.join(b.spare, "other.py"), os.path.join(b.tests, "test_c.py"))
+        self.refused_untouched(b, [b.log], "'test_c.py' is not a regular file")
+
+
+class RecordOutputTest(RecordCase):
+    def test_the_output_is_an_atomic_replace_inside_the_root(self):
+        b = self.box()
+        before = os.stat(b.output)
+        names = sorted(os.listdir(b.tests))
+        code, out, err = self.record(b, [b.log])
+        self.assertEqual((code, out, err), (0, "ci_shards: wrote tests/ci_weights.py: 2 interpreters, 2 modules each\n", ""))
+        self.assertEqual(self.read(b.output), REC_ONE)
+        self.assertEqual(sorted(os.listdir(b.tests)), names)  # no temporary file is left
+        after = os.stat(b.output)
+        self.assertNotEqual((before.st_dev, before.st_ino), (after.st_dev, after.st_ino))  # a new file replaced it, not an overwrite
+        self.assertEqual(stat.S_IMODE(after.st_mode) & 0o600, 0o600)
+        self.assertEqual(self.record(b, [b.log])[0], 0)  # and again: the same text
+        self.assertEqual(self.read(b.output), REC_ONE)
+
+    def test_a_replace_that_fails_leaves_the_old_file_and_no_temporary_file(self):
+        b = self.box()
+        before = self.snapshot(b)
+        with mock.patch.object(os, "replace", side_effect=OSError(28, "No space left on device")):
+            code, out, err = self.record(b, [b.log])
+        self.refusal(code, out, err, "tests/ci_weights.py cannot be replaced: ")
+        self.assertIn("No space left on device", err)
+        self.assertEqual(self.snapshot(b), before)
+
+    def test_a_temporary_file_in_the_way_is_refused(self):
+        b = self.box()
+        self.put_file(os.path.join(b.tests, "ci_weights.py.%d.tmp" % os.getpid()), "mine")
+        before = self.snapshot(b)
+        code, out, err = self.record(b, [b.log])
+        self.refusal(code, out, err, "tests/ci_weights.py.%d.tmp cannot be created" % os.getpid())
+        self.assertEqual(self.snapshot(b), before)
+
+    def test_the_committed_weights_module(self):  # literals only, both interpreters, PROVISIONAL empty; weight() does not read it yet
+        path = os.path.join(TESTS, "ci_weights.py")
+        with open(path, encoding="utf-8") as fh:
+            text = fh.read()
+        want = (REC_HEAD + "# Source: none yet; Task CI30.3b fills this from main's push run with `record`.\n"
+                'WEIGHTS = {\n    "3.9": {},\n    "3.13": {},\n}\nPROVISIONAL = {}\n')
+        self.assertEqual(text, want)
+        tree = ast.parse(text)
+        self.assertEqual([type(node).__name__ for node in tree.body], ["Assign", "Assign"])
+        self.assertEqual([ast.literal_eval(node.value) for node in tree.body], [{"3.9": {}, "3.13": {}}, {}])
+        self.assertNotIn("ci_weights", inspect.getsource(ci_shards.weight))  # CI30.3b wires it
+
+
+class RecordPathTest(RecordCase):
+    def swap(self, b, role, state):
+        """Put the object of ``state`` where role ``role`` has its path: the original is moved away (to trash/ or repo/), never deleted."""
+        path = {"log": b.log, "output": b.output, "log_parent": b.logs, "output_parent": b.tests}[role]
+        if (FILE_STATES if role in FILE_ROLES else DIR_STATES)[state] is None or state in TEXT_STATES:
+            return  # the control, or a property of the path text (see log_text)
+        moved = os.path.join(b.trash, "%d-%s" % (next(COUNTER), os.path.basename(path)))
+        if state == "symlink_inside" and role in DIR_ROLES:
+            moved = os.path.join(b.repo, "moved-%d-%s" % (next(COUNTER), os.path.basename(path)))
+        os.rename(path, moved)
+        if state == "directory":
+            os.mkdir(path)
+        elif state == "regular":
+            self.put_file(path, "a file where a directory belongs")
+        elif state == "fifo":
+            os.mkfifo(path)
+        elif state == "symlink_inside":
+            os.symlink(moved if role in DIR_ROLES else os.path.join(b.spare, "other.log" if role == "log" else "other.py"), path)
+        elif state == "symlink_outside":
+            mirror = {"log": ("logs", "a.log"), "output": ("tests", "ci_weights.py"), "log_parent": ("logs",), "output_parent": ("tests",)}
+            os.symlink(os.path.join(b.outside, *mirror[role]), path)
+        else:
+            assert state == "absent", state
+
+    def log_text(self, b, state):
+        return {"non_utf8": os.path.join(b.logs, "\udcff.log"), "nul": os.path.join(b.logs, "a\0.log"),
+                "dotdot": b.logs + "/../logs/a.log", "outside_root": os.path.join(b.outside, "logs", "a.log")}.get(state, b.log)
+
+    def test_record_path_matrix(self):  # row 3: the full product of role x state x moment, with the explicit filter of unbuildable cells
+        cells = [(r, s, m) for r in ROLES for s in sorted(set(FILE_STATES) | set(DIR_STATES)) for m in MOMENTS]
+        built = [cell for cell in cells if unbuildable(*cell) is None]
+        # hand count: log 15 (control 1, five states x two moments 10, four text states 4), output 11, log_parent 12, output_parent 11
+        self.assertEqual(len(built), 49)
+        self.assertEqual(sorted(set(cells) - set(built)), sorted(c for c in cells if unbuildable(*c) is not None))
+        controls = 0
+        for role, state, moment in built:
+            with self.subTest(role=role, state=state, moment=moment):
+                b = self.box()
+                swapped = {}
+                log = self.log_text(b, state) if role in ("log", "log_parent") else b.log
+                if role == "log_parent" and state == "non_utf8":
+                    log = os.path.join(b.repo, "\udcfflogs", "a.log")
+                if moment == "at_check":
+                    self.swap(b, role, state)
+                    swapped["tree"] = self.snapshot(b)
+                    patch = contextlib.nullcontext()
+                else:
+                    stage = "log" if role in ("log", "log_parent") else "output"
+
+                    def checked(seen, stage=stage, role=role, state=state):
+                        if seen == stage:
+                            self.swap(b, role, state)
+                            swapped["tree"] = self.snapshot(b)
+                    patch = mock.patch.object(ci_shards, "_checked", checked)
+                with patch:
+                    code, out, err = self.record(b, [log])
+                table = FILE_STATES if role in FILE_ROLES else DIR_STATES
+                reason = table[state] if moment == "at_check" else "changed while it was read"
+                if reason is None:  # the control cell of the role: accepted, and only the output file changes
+                    controls += 1
+                    self.assertEqual((code, err), (0, ""))
+                    rel = os.path.relpath(b.output, b.base)
+                    after = self.snapshot(b)
+                    self.assertEqual({k: v for k, v in after.items() if k != rel}, {k: v for k, v in swapped["tree"].items() if k != rel})
+                    self.assertEqual(after[rel], ("file", REC_ONE.encode("utf-8")))
+                    continue
+                self.refusal(code, out, err, reason)
+                self.assertEqual(self.snapshot(b), swapped["tree"])  # nothing written, created or removed after the swap
+        self.assertEqual(controls, 4)
+
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root reads every directory")
+    def test_record_unreadable_directory(self):  # a directory the user cannot open, and one the user cannot look into
+        for mode, message in ((0o000, "log 'logs' cannot be read (Permission denied)"),
+                              (0o400, "log 'logs/a.log' cannot be read (Permission denied)")):
+            with self.subTest(oct(mode)):
+                b = self.box()
+                os.chmod(b.logs, mode)
+                self.addCleanup(os.chmod, b.logs, 0o755)
+                code, out, err = self.record(b, [b.log])
+                self.refusal(code, out, err, message)
+                self.assertEqual(self.read(b.output), REC_OLD)
+
+    def test_record_equal_paths(self):  # the line-49 equal-paths row: the same file by any spelling, a hard link, the output file
+        b = self.box()
+        hard = os.path.join(b.logs, "hard.log")
+        os.link(b.log, hard)
+        cases = {"the same path twice": [b.log, b.log], "a spelling with a double slash": [b.log, b.logs + "//a.log"],
+                 "a spelling with a dot": [b.log, b.logs + "/./a.log"], "a hard link": [b.log, hard]}
+        for label, logs in cases.items():
+            with self.subTest(label):
+                err = self.refused_untouched(b, logs, "is the same file as log 'logs/")
+        self.refused_untouched(b, [b.output], "log 'tests/ci_weights.py' is the same file as the output file")
+        via_link = os.path.join(b.logs, "to-output.log")
+        os.link(b.output, via_link)
+        self.refused_untouched(b, [via_link], "log 'logs/to-output.log' is the same file as the output file")
+
+    def test_record_relative_and_unusual_log_paths(self):  # relative paths are read against the current directory
+        b = self.box()
+        for text in ("logs/a.log", "./logs/a.log", "logs//a.log", b.log):
+            with self.subTest(text):
+                with mock.patch.object(os, "getcwd", return_value=b.repo):
+                    self.assertEqual(self.record(b, [text])[0], 0)
+                self.assertEqual(self.read(b.output), REC_ONE)
+                self.put_file(b.output, REC_OLD)
+        with mock.patch.object(os, "getcwd", return_value=b.outside):
+            self.refused_untouched(b, ["logs/a.log"], "is outside the repository root")
+        odd = os.path.join(b.logs, "a log\nwith é and a tab\t.log")
+        self.put_file(odd, REC_LOG)
+        self.assertEqual(self.record(b, [odd])[0], 0)
+        self.assertIn("# Source: shard logs 'logs/a log\\nwith \\xe9 and a tab\\t.log'\n", self.read(b.output))  # one comment line
+        self.assertEqual(len(self.read(b.output).split("\n")), len(REC_ONE.split("\n")))
+
+    def test_record_a_root_reached_through_a_symbolic_link(self):  # the logs may be named by either spelling of the root
+        b = self.box()
+        link = os.path.join(b.base, "linked")
+        os.symlink(b.repo, link)
+        # the root is the trusted anchor (a symbolic link there, such as macOS's /var, is resolved); only what lies below it is refused
+        for tests, log in ((os.path.join(link, "tests"), os.path.join(link, "logs", "a.log")),
+                           (os.path.join(link, "tests"), b.log),
+                           (os.path.realpath(b.tests), os.path.realpath(b.log))):
+            with self.subTest((tests, log)):
+                self.assertEqual(self.record(b, [log], tests=tests), (0, "ci_shards: wrote tests/ci_weights.py: 2 interpreters, 2 modules each\n", ""))
+                self.assertEqual(self.read(b.output), REC_ONE)
+                self.put_file(b.output, REC_OLD)
+
+
+class RecordArgumentsTest(RecordCase):
+    def test_record_arguments(self):
+        b = self.box()
+        usage = "usage: python -m tests.ci_shards record --log FILE [--log FILE ...]"
+        for argv, message in ((["record"], "--log is required; " + usage), (["record", "--log"], "--log needs a value; " + usage),
+                              (["record", "--log", b.log, "--log"], "--log needs a value; " + usage),
+                              (["record", "--bogus"], "unknown argument '--bogus'; " + usage),
+                              (["record", "x.log"], "unknown argument 'x.log'; " + usage),
+                              (["record", "--shards", "1", "--index", "1"], "unknown argument '--shards'; " + usage)):
+            with self.subTest(argv):
+                out, err = io.StringIO(), io.StringIO()
+                before = self.snapshot(b)
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    code = ci_shards.main(argv, root=b.tests)
+                self.refusal(code, out.getvalue(), err.getvalue(), message)
+                self.assertEqual(self.snapshot(b), before)
+
+    def test_record_exact_types(self):  # row 6: argv and root, exact types only; the TypeError comes before anything is read
+        b = self.box()
+        before = self.snapshot(b)
+        for label, argv, root, got in (
+                ("argv tuple", ("--log", b.log), b.tests, "tuple"), ("argv subclass", ListSub(["--log", b.log]), b.tests, "ListSub"),
+                ("argv None", None, b.tests, "NoneType"), ("argv str", "--log " + b.log, b.tests, "str"),
+                ("item subclass", ["--log", StrSub(b.log)], b.tests, "list"), ("item Path", ["--log", pathlib.Path(b.log)], b.tests, "list"),
+                ("item bytes", ["--log", b.log.encode()], b.tests, "list"), ("item int", ["--log", 1], b.tests, "list")):
+            with self.subTest(label):
+                with self.assertRaises(TypeError) as ctx:
+                    ci_shards.record(argv, root=root)
+                self.assertEqual(str(ctx.exception), "ci_shards.record: argv must be a list of str (exact types, no subclass), got %s" % got)
+        for label, root, got in (("root subclass", StrSub(b.tests), "StrSub"), ("root Path", pathlib.Path(b.tests), "PosixPath"),
+                                 ("root bytes", b.tests.encode(), "bytes"), ("root int", 3, "int")):
+            with self.subTest(label):
+                with self.assertRaises(TypeError) as ctx:
+                    ci_shards.record(["--log", b.log], root=root)
+                self.assertEqual(str(ctx.exception), "ci_shards.record: root must be a str (an exact str, no subclass), got %s" % got)
+        self.assertEqual(self.snapshot(b), before)
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):  # exact types, and root None: the real tests directory, refused before any read
+            self.assertEqual(ci_shards.record([], root=None), 2)
+        self.assertTrue(err.getvalue().startswith("ci_shards: refused: --log is required; "), err.getvalue())
+        with self.assertRaises(TypeError):  # main() checks its argv first
+            ci_shards.main(["record", StrSub("--log")], root=b.tests)
+        self.assertEqual(self.snapshot(b), before)
+
+    def test_record_on_the_real_command_line_is_refused_without_logs(self):  # the command exists; no log, so nothing is read or written
+        proc = subprocess.run([sys.executable, "-m", "tests.ci_shards", "record"], cwd=REPO, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, universal_newlines=True)
+        self.assertEqual((proc.returncode, proc.stdout), (2, ""))
+        self.assertTrue(proc.stderr.startswith("ci_shards: refused: --log is required; usage: python -m tests.ci_shards record"),
+                        proc.stderr)
 
 
 class WorkflowTest(unittest.TestCase):

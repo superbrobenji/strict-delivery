@@ -77,7 +77,8 @@ M = {
     'cimut5-workers-stderr': ('tests/ci_shards.py', 'stdout=logs[0], stderr=logs[1])', 'stdout=logs[0], stderr=subprocess.STDOUT)'),
     'cimut5-workers-verdict-stream': ('tests/ci_shards.py', 'reason = _worker_failure(code, texts[1])', 'reason = _worker_failure(code, texts[0])'),
     'cimut5-workers-print-order': ('tests/ci_shards.py', 'for text in texts:  #', 'for text in reversed(texts):  #'),
-    'cimut5-workers-module': ('tests/ci_shards.py', '["%s.%s" % (package, name) for name in group]', '["%s.%s" % (package, name) for name in group[:1]]'),
+    # CI30.3a: re-pointed: the worker command passes the group after the options, no longer as `unittest` names
+    'cimut5-workers-module': ('tests/ci_shards.py', 'WORKER, package, parent] + group', 'WORKER, package, parent] + group[:1]'),
     'cimut5-workers-seek': ('tests/ci_shards.py', '        log.seek(0)\n', '        log.seek(0, 2)\n'),
     'cimut5-workers-not-started': ('tests/ci_shards.py', 'code = None if proc is None else proc.wait()', 'code = None if proc is not None else proc.wait()'),
     'cimut5-workers-start-message': ('tests/ci_shards.py', 'ci_shards: could not start the worker: %s', 'ci_shards: the worker did not start: %s'),
@@ -86,7 +87,8 @@ M = {
     'cimut5-workers-newline-empty': ('tests/ci_shards.py', 'sys.stdout.write(text if text == "" or text.endswith("\\n") else text + "\\n")', 'sys.stdout.write(text if text != "" or text.endswith("\\n") else text + "\\n")'),
     'cimut5-workers-reason': ('tests/ci_shards.py', '        if reason is not None:\n', '        if reason is None:\n'),
     'cimut5-workers-failed-message': ('tests/ci_shards.py', 'print("ci_shards: worker %d of %d failed: %s"', 'print("ci_shards: worker %d of %d did not pass: %s"'),
-    'cimut5-workers-result': ('tests/ci_shards.py', '    return 1 if failed else 0\n\n\ndef main', '    return 1 if not failed else 0\n\n\ndef main'),
+    # CI30.3a: re-pointed: `def worker` now follows run_workers
+    'cimut5-workers-result': ('tests/ci_shards.py', '    return 1 if failed else 0\n\n\ndef worker', '    return 1 if not failed else 0\n\n\ndef worker'),
     'cimut5-main-root-none': ('tests/ci_shards.py', '    if root is not None:\n        _exact_text("main", "root", root)', '    if root is None:\n        _exact_text("main", "root", root)'),
     'cimut5-main-seam-type': ('tests/ci_shards.py', '        if type(seam) not in SEAM_TYPES:', '        if type(seam) in SEAM_TYPES:'),
     'cimut5-main-seam-message': ('tests/ci_shards.py', 'must be a plain function (an exact function type), got %s', 'must be a function (an exact function type), got %s'),
