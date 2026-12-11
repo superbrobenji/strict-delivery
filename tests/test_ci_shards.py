@@ -434,9 +434,19 @@ class ModuleSetTest(FixtureCase):
         # 61 decisions_cli shard 2 (2013); 58 hook_bash shard 2 (2071); 57 tipread shard 1 (2073); 56 gate_dispatch shard 2 (2127); 55
         # init_migrate shard 1 (2128). One assertion moved: test_init_reviews names shard 1 now (it was shard 2); the other nine keep
         # their shards (none dropped or loosened).
-        self.assertIn("test_init", b)
+        # Task 3b.2-F narrowing, part 2b (F-20261210-9fj2 and the killing tests of F-20261205-ezmy): test_bashpolicy.py grew to
+        # 497340 bytes (331); every other weight is as above. The walk is round B's with 331 for bashpolicy (to the lighter, 359
+        # against 376: shard 2, 690); it differs from round B at 91 init: 1514 (shard 1) against 1516 (shard 2), so init goes to
+        # shard 1 (1605), and from there: 83 findings_cli shard 2 (1599); 83 gate_evidence shard 2 (1682); 79 release shard 1
+        # (1684); 75 shellscan shard 2 (1757); 74 cleanup_lib shard 1 (1758); 66 docmove shard 2 (1823); 66 gate_drift_rows shard 1
+        # (1824); 66 hook_agent shard 2 (1889); 65 hook_bash_rules shard 1 (1889); 65 init_reviews, a tie, shard 1 (1954); 64
+        # gate_register shard 2 (1953); 64 programs_lib shard 2 (2017); 61 decisions_cli shard 1 (2015); 58 hook_bash shard 1
+        # (2073); 57 tipread shard 2 (2074); 56 gate_dispatch shard 1 (2129); 55 init_migrate shard 2 (2129). Two assertions
+        # moved: test_init names shard 1 now (it was shard 2) and test_init_migrate shard 2 (it was shard 1); the other eight
+        # keep their shards (none dropped or loosened). Checked with the splitter's own functions on this tree.
+        self.assertIn("test_init", a)
         self.assertIn("test_init_reviews", a)
-        self.assertIn("test_init_migrate", a)
+        self.assertIn("test_init_migrate", b)
 
 
 class WeightTableTest(FixtureCase):

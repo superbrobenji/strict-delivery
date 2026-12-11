@@ -1395,6 +1395,25 @@ class UnstagedNonUtf8Test(Repo):
                     self.assertEqual(out, ["FAIL hook.bash.gates: %s; %s" % (why, BANG)])
                     self.assertEqual(rec.calls, [])
 
+    def test_a_second_failure_of_the_bytes_read_gives_the_first_error(self):  # F-20261129-48td (hk3-fb.C1): the first error is raised
+        d = self.repo()
+        self.add_bad_name(d, b"bad\xffname.txt")
+        real = gitinfo._unstaged_raw
+        calls = []
+
+        def second_fails(root):
+            calls.append(root)
+            if len(calls) == 1:
+                return real(root)   # the decoding read: fails on the name, as it does without this patch
+            raise GateError("second read failed")   # the bytes read of the fallback
+
+        rec = Recorder()
+        with mock.patch.object(gitinfo, "_unstaged_raw", second_fails):
+            out = bp.commit_refusals("git commit -m m", pol(root=d, cwd=d), rec)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(out, ["FAIL hook.bash.gates: git status --porcelain gave output that is not valid UTF-8; " + BANG])
+        self.assertEqual(rec.calls, [])   # no gate runs and no path is listed as clean
+
     def test_git_failure_is_still_a_gates_line(self):
         out = bp.commit_refusals("git commit -m m", pol(root=os.path.join(self.repo(), "a.txt")), Recorder())
         self.assertEqual(len(out), 1)
@@ -7958,6 +7977,61 @@ class Fix1DestinationNamesTest(RefListCase):
                     self.assertEqual(self.ref("git push origin '%s'" % word, rec=rec), want, word)
                 covered.add((rec, dst, force, spell))
         self.assertEqual(len(covered), 6 * 64)
+
+
+class P2bKillingTest(Repo):
+    """Task 3b.2-F narrowing, part 2b (F-20261210-9fj2, F-20261205-ezmy, F-20261205-zgmy; table 3b.2-F-2b.py and hk5-fix3a.F14 of
+    3b.2.py): the cases no other test makes. Expected values are written by hand from the docstrings of the functions."""
+
+    C_LINE = "FAIL hook.bash.global-option.-c: git option -c before the subcommand is refused; " + WAY
+
+    def ctx(self, root):
+        raw = {"tool_name": "Bash", "tool_input": {"command": "ls", "description": "d"}, "session_id": "s1", "cwd": root}
+        return hookio.context("PreToolUse", raw, {"PATH": os.environ["PATH"], "K": "v"}, githooks.framework_dir())
+
+    def test_the_c_line_is_added_once_when_the_call_already_holds_it(self):  # hk5-fix3a.F14 (N1: "after the lines it gets otherwise")
+        d = self.repo()
+        for cmd in ("git -c a=b reset --hard", "git -c a=b commit -m x", "git -c a=b tag t", "git -c a=b branch -D x"):
+            with self.subTest(cmd=cmd):
+                lines = pre_bash._git_lines(self.ctx(d), cmd)
+                self.assertEqual(lines.count(self.C_LINE), 1, lines)
+        self.assertEqual(pre_bash._git_lines(self.ctx(d), "git -c a=b status"), [self.C_LINE])   # a call with no write: added once
+
+    def test_a_command_that_is_neither_a_commit_nor_a_write_has_no_lines_and_no_root(self):  # F2b.G9: _judged's docstring
+        d = self.repo()
+        for cmd in ("git status", "git log", "git diff HEAD"):
+            with self.subTest(cmd=cmd):
+                c = self.ctx(d)
+                scan = shellscan.scan(cmd)
+                self.assertEqual(pre_bash._judged(c, cmd, scan, {}, pre_bash._policy(c, d, {}), bp.git_call(scan, {})), ([], None))
+
+    def test_n_flag_reads_only_words_that_start_with_a_dash(self):  # F2b.B1 (CN1-CN17 table, decision CD9)
+        for args in (["banana"], ["main"], ["name"], ["--", "n"], ["x", "-m", "n"]):
+            with self.subTest(args=args):
+                self.assertIs(bp.n_flag(args), False)
+        self.assertIs(bp.n_flag(["banana", "-n"]), True)
+
+    def test_a_value_option_of_an_alias_expansion_skips_its_value(self):  # F2b.G1 (_resolve skips the value of -c, --git-dir, ...)
+        for value in ("--work-tree /w status", "--git-dir /g status", "-c a=b status", "--namespace n status",
+                      "--config-env a=B status"):
+            with self.subTest(value=value):
+                self.assertEqual(bp.git_call(shellscan.scan("git ci"), {"ci": value}).sub, "status")
+
+    def test_a_cd_target_is_checked_as_the_dash_c_target_is(self):  # F2b.G2 (scan.cd names the directory when -C does not)
+        w = self.repo("w")
+        x = self.repo("x")
+        real = os.path.realpath(w)
+        p = pol(root=w, cwd=w, state_access=lambda: (frozenset({real}), [], None))
+        self.assertEqual(bp.target_root(shellscan.scan("cd %s && git commit" % x), None, p),
+                         (None, ["FAIL hook.bash.target: %s is not a worktree this caller may write in (allowed: %s); %s"
+                                 % (os.path.realpath(x), real, WAY)]))
+        self.assertEqual(bp.target_root(shellscan.scan("cd %s && git commit" % w), None, p), (real, []))
+
+    def test_alias_names_after_git_read_only_the_words_after_a_git_token(self):  # F2b.G3, F2b.G4 (the helper's docstring)
+        al = {"ci": "commit"}
+        self.assertEqual(bp._alias_names_after_git("ls ci", al), [])   # no git token: no name (G3)
+        self.assertEqual(bp._alias_names_after_git("git status ci x", al), ["ci", "ci"])   # only alias names, once per view (G4)
+        self.assertEqual(bp._alias_names_after_git("git status x", al), [])
 
 
 if __name__ == "__main__":

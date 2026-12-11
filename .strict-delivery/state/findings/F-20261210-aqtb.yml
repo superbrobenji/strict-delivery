@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261210-aqtb
-status: open
+status: fixed-unpinned
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk14-3b2-r9-review.md U2
 severity: LOW
 class: "input checks with no mutant id in any 3b.2*.py table: githooks.py:50-53 _check_framework (called at :121 install, :150 status_result); bashpolicy.py shellscan._check_str(text, ...) at :204 text_refusals, :361 effective_words, :667 c_option_in_text, :808 commit_refusals; _check_aliases(aliases) at :362 effective_words; existing tests make one parameter bad at a time, so removal survival is likely but unproven. For Task 3b.2-F"
@@ -13,11 +13,22 @@ owner:
   task: 3b.2
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 346573ab42df327f6f707e1c77dbc1d69ccb8c6c
+  - tests/test_bashpolicy.py
 history:
   - status: open
     sha: 22733ff041d7f4e65e03bdae2a0fa3d2e92d4207
     by: controller
+  - status: planned
+    sha: 346573ab42df327f6f707e1c77dbc1d69ccb8c6c
+    by: implementer-hk18-p1
+  - status: in-progress
+    sha: 346573ab42df327f6f707e1c77dbc1d69ccb8c6c
+    by: implementer-hk18-p1
+  - status: fixed-unpinned
+    sha: 346573ab42df327f6f707e1c77dbc1d69ccb8c6c
+    by: implementer-hk18-p1
 review_round: 10
 caused_by_change: false
 dimension: input checks with no planted bug
