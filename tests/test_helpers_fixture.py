@@ -4713,4 +4713,6 @@ LISTED_TESTS = {
     # verdict (exit code, stdout, stderr per actor) and read no repository bytes, mtime or index: no ``.git`` in the measurement
     "test_hook_bash.py::ShellAliasWriteTest.test_A5_gt_names_a_directory_but_writes_nothing": "N-tree-without-git",
     "test_hook_bash.py::ShellAliasWriteTest.test_A5_gu_cd_but_writes_nothing": "N-tree-without-git",
+    # from 6R.2-F (8c76373): test_release's snapshot() skips ``.git`` (tests/test_release.py:106-110); the K3 test compares only that snapshot
+    "test_release.py::DescriptorEntry.test_exception_group_in_a_write_propagates_and_writes_nothing_after": "N-tree-without-git",
 }
