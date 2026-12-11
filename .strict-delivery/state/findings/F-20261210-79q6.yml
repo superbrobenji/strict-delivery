@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261210-79q6
-status: in-progress
+status: fixed-unpinned
 source: "residual R3.2 task review 1 part B F3: rows tested on one branch only"
 severity: LOW
 class: "table rows without a test on the Bash commit branch: row 15 nested paths (only equal paths, Agent only), row 16 outside root and G4 (Agent only), the non-plain commit line pre_bash.py:180 (git commit -m m; ls: no test)"
@@ -23,6 +23,9 @@ history:
     by: implementer-R3.2-r1b
   - status: in-progress
     sha: 874f8c323322b437c03f5437f582639ad4a72c7a
+    by: implementer-R3.2-r1b
+  - status: fixed-unpinned
+    sha: e45939a5144b4b157b1479b6e35759e37a07eb30
     by: implementer-R3.2-r1b
 review_round: 1
 caused_by_change: true
