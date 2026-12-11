@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261211-nz23
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk17-3b2f-rv3c.md F1
+severity: MEDIUM
+class: "S1: zsh = expansions as the script operand after a stdin shell: =(cat), =(echo x), with each stdin shell word bash, sh, zsh, dash, SHELL variable (all [] at 479b790); =cat and =stdin (command-path expansion, non-literal words under the S1 decision wording)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2-F
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: fd2e7269a1d4123f626d539e763c662489a33e01
+    by: implementer-hk18nb
+review_round: 3
+caused_by_change: false
+dimension: run-time spellings of a stdin path

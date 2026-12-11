@@ -1,0 +1,33 @@
+schema: finding/1
+id: F-20261211-6kbt
+status: fixed-unpinned
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk17-3b3-rv3a.md F-D
+severity: LOW
+class: "guard conditions of the round's new code with a false equivalence reason or no id: _fetch_sources :1403 (two members: the break after the first resolved word, the if resolved and sub != remote break), _ff_only_pull :1366 (args[1][:1] == -), _on_base :1125 (the ASCII fold, current branch Main, MAIN, mAIN)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.3
+pin: null
+ruling: null
+evidence:
+  - b9ad104d21370863cca77ef010392a0ba75e7c30:tests/test_bashpolicy.py
+history:
+  - status: open
+    sha: fd2e7269a1d4123f626d539e763c662489a33e01
+    by: implementer-hk18nb
+  - status: planned
+    sha: 2b0eb073c27fcf70f1f8634a2b8cf854a7e97f75
+    by: implementer-hk18nb
+  - status: in-progress
+    sha: 2b0eb073c27fcf70f1f8634a2b8cf854a7e97f75
+    by: implementer-hk18nb
+  - status: fixed-unpinned
+    sha: 4acf6a7dc99fa94cc89360c812b49845824eced8
+    by: implementer-hk18nb
+review_round: 3
+caused_by_change: true
+dimension: guard conditions with a false equivalence reason or no id

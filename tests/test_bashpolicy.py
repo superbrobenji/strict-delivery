@@ -4618,7 +4618,7 @@ class R7CallableTest(unittest.TestCase):
     member and parameter, run on both interpreters through the runner."""
 
     def test_A2_probe_has_every_member(self):
-        self.assertEqual(len(R7_WRAPPERS) + len(R7_OTHERS), 26)   # 24 of part 1 and the two members of part 2a
+        self.assertEqual(len(R7_WRAPPERS) + len(R7_OTHERS), 27)   # 24 of part 1, the two members of part 2a and the callable staticmethod subclass (F-20261210-gey3)
 
 
 def _r7_callable_test(param, label, obj, want):
@@ -5120,12 +5120,22 @@ P2A_FEED = "echo 'git p\"\"ush'"
 
 # A2 (F-20261210-hfpq b): the two members of the row the part 1 test lacked, both parameters (cached_property is no callable on
 # 3.9 and 3.13; abstractstaticmethod is a staticmethod subclass). Registered in the part 1 member tuples.
+class _R7CallableStatic(staticmethod):
+    """F-20261210-gey3 (delta review 3A F-E): a staticmethod subclass with ``__call__`` is callable on 3.9 and 3.13 (a plain staticmethod
+    object is callable on 3.13 only), so the ``isinstance(..., _CALLABLE_WRAPPERS)`` lines of ``Policy`` (:171), ``commit_refusals``
+    (:974) and ``push_refusals`` (:1213) are the only refusal of it on 3.9 (the ``callable()`` line after each passes it)."""
+
+    def __call__(self, *args):
+        return None
+
+
 R7_WRAPPERS = R7_WRAPPERS + (("cached_property", functools.cached_property(_r7_f0)),
-                             ("abstractstaticmethod", abc.abstractstaticmethod(_r7_f0)))
+                             ("abstractstaticmethod", abc.abstractstaticmethod(_r7_f0)),
+                             ("callable staticmethod subclass", _R7CallableStatic(_r7_f0)))
 for _param, _callable in (("state_access", "Policy.state_access must be callable"), ("run_gates", "run_gates must be callable")):
-    for _label in ("cached_property", "abstractstaticmethod"):
+    for _label in ("cached_property", "abstractstaticmethod", "callable staticmethod subclass"):
         _obj = dict(R7_WRAPPERS)[_label]
-        setattr(R7CallableTest, "test_A2_%s_%s" % (_param, _label), _r7_callable_test(_param, _label, _obj, _callable))
+        setattr(R7CallableTest, "test_A2_%s_%s" % (_param, re.sub(r"\W+", "_", _label)), _r7_callable_test(_param, _label, _obj, _callable))
 
 
 def _p2a_refuser(kind):
@@ -7722,6 +7732,83 @@ class NarrowAMoversTest(FetchConfigCase):
                     bp.base_update_refusals(bad, self.pp())
             with self.assertRaises(TypeError):
                 bp.base_update_refusals(text, types.SimpleNamespace(**{f.name: getattr(self.pp(), f.name) for f in bp.dataclasses.fields(self.pp())}))
+
+
+class NarrowBGuardsTest(FetchConfigCase):
+    """Narrowing round B of Task 3b.3 (delta review 3A F-D, F-20261210-gey3, F-20261210-zfmb): the guard conditions of fix round 2 that
+    had a false "equivalent, not written" reason or no id (NB-1 .. NB-5 of .strict-delivery/mutants/3b.3.py), each by name, and the
+    membership of ``REF_WORDS``. ``self.root`` has ``origin`` and ``up2``, ``remotes.grp`` = both."""
+
+    def heads(self, remote):   # the remote's fetch refspec writes refs/heads/*
+        git(self.root, "config", "--unset-all", "remote.%s.fetch" % remote, check=False)
+        git(self.root, "config", "--add", "remote.%s.fetch" % remote, "+refs/heads/*:refs/heads/*")
+
+    def tracking(self, remote):   # the default refspec: remote-tracking refs only
+        git(self.root, "config", "--unset-all", "remote.%s.fetch" % remote, check=False)
+        git(self.root, "config", "--add", "remote.%s.fetch" % remote, "+refs/heads/*:refs/remotes/%s/*" % remote)
+
+    def refused(self, text, **kw):
+        return bp.base_update_refusals(text, self.pp(**kw)) == [L_UPDATE_WHY]
+
+    def test_d1_fetch_walk_ends_at_the_first_resolved_word(self):   # NB-1, NB-3 (`break` of `_fetch_sources`): `grp` is a group and a branch of origin
+        self.heads("up2")
+        for sub in ("fetch", "pull"):
+            for cur in ("feat", "main"):
+                with self.subTest(sub=sub, cur=cur):
+                    self.assertFalse(self.refused("git %s origin grp" % sub, branch=cur))   # origin ends the walk: grp is a branch
+        self.assertTrue(self.refused("git fetch grp"))   # a group alone is read: it holds up2
+        self.assertTrue(self.refused("git fetch nosuch up2"))   # a word that is no remote and no group ends nothing: up2 is read
+        self.assertTrue(self.refused("git fetch up2 origin"))
+        self.heads("origin")
+        self.tracking("up2")
+        self.assertFalse(self.refused("git fetch up2 origin"))   # up2 resolved first and ends the walk: origin is a branch of up2
+        self.assertTrue(self.refused("git fetch origin up2"))
+
+    def test_d1_remote_update_reads_every_named_remote(self):   # NB-2 (`sub != "remote"` of the same `break`): both orders, either remote maps
+        for mapped, other in (("up2", "origin"), ("origin", "up2")):
+            self.tracking(other)
+            self.heads(mapped)
+            for text in ("git remote update origin up2", "git remote update up2 origin", "git remote update", "git remote -v update origin up2",
+                         "git remote update %s" % mapped):
+                with self.subTest(mapped=mapped, text=text):
+                    self.assertTrue(self.refused(text))
+            with self.subTest(mapped=mapped, text="the other remote only"):
+                self.assertFalse(self.refused("git remote update %s" % other))   # the remote that maps into refs/heads is not named
+        self.tracking("origin")
+        self.tracking("up2")
+        for text in ("git remote update origin up2", "git remote update up2 origin", "git remote update"):
+            with self.subTest(text=text, mapped="none"):
+                self.assertFalse(self.refused(text))
+
+    def test_d2_ff_only_pull_with_a_dash_remote_is_not_the_plan_form(self):   # NB-4 (`args[1][:1] == "-"` of `_ff_only_pull`)
+        git(self.root, "config", "rebase.updateRefs", "true")
+        git(self.root, "config", "branch.main.remote", "-x")
+        for cur in ("feat", "main"):
+            with self.subTest(cur=cur):
+                self.assertTrue(self.refused("git pull --ff-only -x main", branch=cur))   # `-x` is the value of branch.main.remote, and no remote
+        git(self.root, "config", "branch.main.remote", "origin")
+        for cur in ("feat", "main"):
+            with self.subTest(cur=cur, remote="origin"):
+                self.assertFalse(self.refused("git pull --ff-only origin main", branch=cur))   # the plan form, plan :3779
+                self.assertTrue(self.refused("git pull --ff-only -x main", branch=cur))   # not the configured remote
+
+    def test_d3_on_base_folds_ascii_case_only(self):   # NB-5 (`_fold` of `_on_base`): the checked-out branch spelled Main, MAIN, mAIN
+        for cur in ("main", "Main", "MAIN", "mAIN"):
+            with self.subTest(cur=cur):
+                self.assertTrue(self.refused("git update-ref HEAD other", branch=cur))
+                self.assertEqual(len(bp.base_refusals("git commit -m x", self.pp(branch=cur))), 1)
+                self.assertTrue(any(ln.startswith("FAIL hook.bash.base.push") for ln in self.push("git push", branch=cur)))
+        for cur in ("feat", "maın", "MAİN", "mainx", None):   # the non-ASCII case aliases of the base stay exact (the stated limit LM6)
+            with self.subTest(cur=cur):
+                self.assertFalse(self.refused("git update-ref HEAD other", branch=cur))
+                self.assertEqual(bp.base_refusals("git commit -m x", self.pp(branch=cur)), [])
+                if cur is not None:   # a refspec-less push from a detached HEAD is refused for its own reason
+                    self.assertFalse(any(ln.startswith("FAIL hook.bash.base.push") for ln in self.push("git push", branch=cur)))
+
+    def test_rw_ref_words_membership(self):   # F-20261210-zfmb: dropping the repeated "symbolic-ref" literal leaves the set as it was
+        self.assertEqual(frozenset(bp.REF_WORDS), frozenset(bp.GIT_WRITES) | {"branch", "checkout", "switch", "fetch", "symbolic-ref"})
+        self.assertIn("symbolic-ref", bp.GIT_WRITES)
+        self.assertEqual(len(set(bp.REF_WORDS)), len(bp.REF_WORDS))   # no word twice
 
 
 class Fix1ReadOnceTest(Lists3b3Case):

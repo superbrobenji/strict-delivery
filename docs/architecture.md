@@ -66,6 +66,27 @@ only), so the target project can be in any language.
 - Large efforts run as programs of parallel streams: a program controller, one stream controller
   per stream, and workers dispatched by role under a fixed contract.
 
+### Known limits of the Bash hook
+
+The Bash hook reads the text of a command; it does not run the command and does not read every file git reads. These limits are
+known, each with its record or row:
+
+- The command-text checks have gaps:
+  - Git's legacy remote sources (`.git/remotes/<name>` and `.git/branches/<name>`) and `url.<base>.insteadOf` are not read, so a fetch
+    or pull whose refspec destination comes from one of them is not seen (finding F-20261210-xuaj, Task 3b.4, planned for v0.1.1).
+  - A non-ASCII case alias of the base branch name is compared exactly, not folded (row LM6 of the Task 3b.3 domain table). Only the
+    ASCII case is folded: `Main` and `MAIN` count as `main`.
+  - The stated limits of rows LM1 to LM7 of that table, which the plan also states ("Stated limits (narrow promise)" in the Task 3b.3
+    row of [the framework plan](strict-delivery/plans/2026-10-31-strict-delivery-framework.md)): LM1 a host call that is not `git` or
+    `gh` (`curl` with a token) passes; LM2 a `gh` alias made before the session passes; LM3 a git external subcommand (`git mypush`,
+    `git-push`) passes; LM4 a script file (`sh c.sh`, `python3 x.py`, `make push`) passes, because its text is not in the command;
+    LM6 a push to the base that the checks miss is stopped only by the host's branch protection; LM7 a command word split by an
+    expansion (`git ${P}ush origin main`) passes. LM5 (words inside an interpreter's text) is refused, so it is not a limit.
+  - Local base-branch moves outside these checks are covered by the host's branch rules where they are set; Task 3b.4 follows in v0.1.1.
+- The commit hook's unstaged check (finding F-20261129-usi6) reads `git status`, not a content diff. A file under line-ending
+  normalisation (`core.autocrlf` set to `true` or `input`, or `text` or `eol` attributes) can therefore be listed as unstaged, and the
+  commit is refused until `git add` stages it again.
+
 ### Profiles
 
 | | light | standard | strict |

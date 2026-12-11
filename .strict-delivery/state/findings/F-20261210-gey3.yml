@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261210-gey3
-status: open
+status: fixed-unpinned
 source: CI run 48554914673 (strict-delivery-mutants on acec65f), summary log .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk17-ci-acec65f-mutants-summary.log
 severity: LOW
 class: "SPLIT (killed on 3.13, survived on 3.9) on acec65f: F1-3"
@@ -13,11 +13,21 @@ owner:
   task: 3b.3
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - b9ad104d21370863cca77ef010392a0ba75e7c30:tests/test_bashpolicy.py
 history:
   - status: open
     sha: ae335ff7837f12b9d962b943dcac946426b7c2e3
     by: implementer-hk17g
+  - status: planned
+    sha: 2b0eb073c27fcf70f1f8634a2b8cf854a7e97f75
+    by: implementer-hk18nb
+  - status: in-progress
+    sha: 2b0eb073c27fcf70f1f8634a2b8cf854a7e97f75
+    by: implementer-hk18nb
+  - status: fixed-unpinned
+    sha: 4acf6a7dc99fa94cc89360c812b49845824eced8
+    by: implementer-hk18nb
 review_round: 3
 caused_by_change: true
 dimension: CI mutants killed on one interpreter only (3b.3.py)

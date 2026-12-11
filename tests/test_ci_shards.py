@@ -421,8 +421,21 @@ class ModuleSetTest(FixtureCase):
         # 61 decisions_cli shard 2 (2011); 58 hook_bash shard 2 (2069); 57 tipread shard 1 (2071); 56 gate_dispatch shard 2 (2125); 55
         # init_migrate shard 1 (2126). The seven assertions above keep their shards; of main's three, test_init and test_init_reviews
         # moved to shard 2 and test_init_migrate stays in shard 1 (the assertions name them now; none dropped or loosened).
+        # Task 3b.3 narrowing round B (F-20261210-gey3 and the new tests of delta review 3A F-D): test_bashpolicy.py grew to 492732 bytes
+        # (328); every other weight is as above. Walked by hand, heaviest first, to the lighter shard (a tie to shard 1): 376
+        # gate_checkpoint shard 1 (376); 359 self_adoption shard 2 (359); 328 bashpolicy to the lighter (359 against 376): shard 2 (687);
+        # 258 gate_streams shard 1 (634); 227 drift_lib to the lighter (634 against 687): shard 1 (861); 215 questions_cli shard 2 (902);
+        # 208 gate_streams_rows to the lighter (861 against 902): shard 1 (1069); 176 gate_cleanup shard 2 (1078); 127 githooks shard 1
+        # (1196); 125 ci_mutants shard 2 (1203); 123 helpers_fixture shard 1 (1319); 110 gitinfo shard 2 (1313); 103 index shard 2
+        # (1416); 103 run_all shard 1 (1422); 97 argparse_text shard 2 (1513); 92 ci_proofs shard 1 (1514); 91 init shard 2 (1604); 83
+        # findings_cli shard 1 (1597); 83 gate_evidence shard 1 (1680); 79 release shard 2 (1683); 75 shellscan shard 1 (1755); 74
+        # cleanup_lib shard 2 (1757); 66 docmove shard 1 (1821); 66 gate_drift_rows shard 2 (1823); 66 hook_agent shard 1 (1887); 65
+        # hook_bash_rules shard 2 (1888); 65 init_reviews shard 1 (1952); 64 gate_register shard 2 (1952); 64 programs_lib shard 1 (2016);
+        # 61 decisions_cli shard 2 (2013); 58 hook_bash shard 2 (2071); 57 tipread shard 1 (2073); 56 gate_dispatch shard 2 (2127); 55
+        # init_migrate shard 1 (2128). One assertion moved: test_init_reviews names shard 1 now (it was shard 2); the other nine keep
+        # their shards (none dropped or loosened).
         self.assertIn("test_init", b)
-        self.assertIn("test_init_reviews", b)
+        self.assertIn("test_init_reviews", a)
         self.assertIn("test_init_migrate", a)
 
 
