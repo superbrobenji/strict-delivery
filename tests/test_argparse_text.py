@@ -950,6 +950,13 @@ def root_fail(p):
 
 
 ROOT_NOT_TOP ="git rev-parse --show-toplevel: root must be the repository top level"  # `--root=` (an empty root)
+# Fix round 4 of Task 3b.2-F (review 4D1 F1, controller decision 17:47; row ER5): `gitinfo.toplevel("")` raises the top-level
+# text, so a gate or tool whose root wrapper appends the init hint to a `toplevel` error prints it with the hint.
+ROOT_NOT_TOP_INIT = "git rev-parse --show-toplevel: root must be the repository top level; run /strict-delivery:init"
+
+
+def root_not_top(p):
+    return ROOT_NOT_TOP if p.key in ("run_all", "check dispatch") else ROOT_NOT_TOP_INIT
 
 
 def valid_ok(p):
@@ -1633,7 +1640,8 @@ class TestDoubleDashValue(CommandLineCase):
             cases.append(("%s --root=--" % p.key, p.words + ok + ["--root=--"], "80", input_fail(p, root_fail(p))))
             for tail in ("-", "---", "--x", "-- "):  # controls: not the text `--`
                 cases.append(("%s --root=%s" % (p.key, tail), p.words + ok + ["--root=" + tail], "80", input_fail(p, root_fail(p))))
-            cases.append(("%s --root=" % p.key, p.words + ok + ["--root="], "80", input_fail(p, ROOT_NOT_TOP)))
+            cases.append(("%s --root=" % p.key, p.words + ok + ["--root="], "80", input_fail(p, root_not_top(p))))
+            cases.append(("%s --root ''" % p.key, p.words + ok + ["--root", ""], "80", input_fail(p, root_not_top(p))))
             if p.gate in ("claims", "decisions", "register"):
                 cases.append(("%s --base=--" % p.key, p.words + ok + ["--base=--"], "80",
                               input_fail(p, "ref must not start with '-'")))

@@ -133,11 +133,13 @@ M = {
     # K tests.test_bashpolicy.RunGatesRound4dTest (test_run_gates_refused: callable object accepted)
     "MD4-57": ("gates/lib/bashpolicy.py", "_SIGNATURE_SOURCES):\n        return False\n", "_SIGNATURE_SOURCES):\n        return True\n"),
     # K tests.test_bashpolicy.RunGatesRound4dTest (test_run_gates_refused: callable object, print, len accepted)
-    # dropped MD4-58: :84.1 and line 100 (call at gates/lib/bashpolicy.py:130, not a condition or guard)
+    # restored MD4-58, MD4-59, MD4-60 (gates/lib/bashpolicy.py:132, the bind inside the try whose except returns False), old
+    # text of cd86ff6^: review 4D1 F3, controller decision 17:47 (the 21:39 reading, as MD4-14 and MD4-15)
+    "MD4-58": ("gates/lib/bashpolicy.py", "        inspect.signature(run).bind(None)\n", "        inspect.signature(run).bind()\n"),
     # K tests.test_bashpolicy.RunGatesRound4dTest (test_run_gates_accepted: lambda root refused)
-    # dropped MD4-59: :84.1 and line 100 (call at gates/lib/bashpolicy.py:130, not a condition or guard)
+    "MD4-59": ("gates/lib/bashpolicy.py", "        inspect.signature(run).bind(None)\n", "        inspect.signature(run).bind(None, None)\n"),
     # K tests.test_bashpolicy.RunGatesRound4dTest (test_run_gates_accepted: lambda root refused)
-    # dropped MD4-60: :84.1 and line 100 (call at gates/lib/bashpolicy.py:130, not a condition or guard)
+    "MD4-60": ("gates/lib/bashpolicy.py", "        inspect.signature(run).bind(None)\n", "        inspect.signature(func).bind(None)\n"),
     # K tests.test_bashpolicy.RunGatesRound4dTest (test_run_gates_accepted: bound method, its __func__ needs self, refused)
     "MD4-61": ("gates/lib/bashpolicy.py", "    except (TypeError, ValueError):   # no one-argument binding", "    except TypeError:   # no one-argument binding"),
     # K tests.test_bashpolicy.RunGatesRound4dTest (test_run_gates_refused: method of a function of no parameter, raw ValueError)
@@ -261,6 +263,9 @@ KILL = {
     "MD4-55": ("tests.test_bashpolicy",),
     "MD4-56": ("tests.test_bashpolicy",),
     "MD4-57": ("tests.test_bashpolicy",),
+    "MD4-58": ("tests.test_bashpolicy",),
+    "MD4-59": ("tests.test_bashpolicy",),
+    "MD4-60": ("tests.test_bashpolicy",),
     "MD4-61": ("tests.test_bashpolicy",),
     "MD4-62": ("tests.test_bashpolicy",),
     "MD4-63": ("tests.test_bashpolicy",),
@@ -340,6 +345,9 @@ GUARD = (
     "MD4-55",
     "MD4-56",
     "MD4-57",
+    "MD4-58",
+    "MD4-59",
+    "MD4-60",
     "MD4-6",
     "MD4-61",
     "MD4-62",
