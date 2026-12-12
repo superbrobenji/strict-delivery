@@ -9,7 +9,7 @@ from ``doctor``'s own text (``gates/tools/doctor.py`` ``_githooks``, ``_dir_safe
 
 * objects: ``.git/hooks`` with ``git_hooks`` false and true; the path keys doctor reads as a file (``architecture``: doctor.indexes,
   a UTF-8 regular file, every parent a real directory; ``index``: doctor.registers, ``schema.overview``, read through
-  ``yamlsub._read_regular_file`` which follows a link; ``context``: doctor.context, which init's ``managed`` plan already judges) or
+  doctor's reader (Task 4d.4 A2), which refuses a link; ``context``: doctor.context, which init's ``managed`` plan already judges) or
   walks as a directory (``reviews``: doctor.registers, ``schema.review-report``, every component a real directory; ``specs`` and
   ``plans``: doctor.indexes, which resolve every link and must stay inside the repository); the state directories
   (``decisions``, ``findings``, ``claims``, ``plan_state``, ``programs``, ``playbooks``: ``_dir_plan`` already judges them) and
@@ -234,10 +234,10 @@ def expected_key(key, layout, state):
                   "link-dir-in": "is not a regular file", "link-dir-out": "is not a regular file",
                   "nonutf8": "is not valid UTF-8", "parent-link-in": SYM % parent_of(path),
                   "parent-link-out": SYM % parent_of(path)}.get(state)
-    elif key == "index":  # read through the link: a link to a valid regular file is accepted, as doctor does
-        reason = {"dir": "is not a regular file", "fifo": "is not a regular file", "link-dir-in": "is not a regular file",
-                  "link-dir-out": "is not a regular file", "dangling": "cannot be read (No such file or directory)",
-                  "nonutf8": "is not valid UTF-8"}.get(state)
+    elif key == "index":  # doctor reads it through its reader (Task 4d.4 A2): every link, dangling or not, is `is a symlink`
+        reason = {"dir": "is not a regular file", "fifo": "is not a regular file", "link-file-in": "is a symlink",
+                  "link-file-out": "is a symlink", "link-dir-in": "is a symlink", "link-dir-out": "is a symlink",
+                  "dangling": "is a symlink", "nonutf8": "is not valid UTF-8"}.get(state)
     elif key == "reviews":
         reason = {"file": NOTDIR % path, "fifo": NOTDIR % path, "dangling": SYM % path, "link-file-in": SYM % path,
                   "link-file-out": SYM % path, "link-dir-in": SYM % path, "link-dir-out": SYM % path,

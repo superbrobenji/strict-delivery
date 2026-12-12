@@ -13,6 +13,8 @@
 # workflow block of `_doctor_existing`; ids 4d4-b-53 to -69. Not planted: the constants (`_REASON_MAX`, the doctor check names of `_EXISTING`), the lambda of the context row.
 # Since the fix of F-20261211-4a2u (round 1 part b2): `_hooks_fault` (base from `doctor._locate`, the `_dir_safe` open check), `_shown`, `_hook_entry_faults`, `_workflow_fault`
 # and the three new branches of `_doctor_existing`; ids 4d4-b-70 to -91. Not planted: `"/".join(parts) or "."` (the root itself unopenable: unreachable), the arguments of the calls.
+# Since the merge of part A (b763146): `_hooks_installed` and `_ci_line` are called with doctor's reader and manifest (ids 4d4-b-74 and -75 re-pointed to the new text; the
+# arguments are no condition, :100) and `_overview_fault` refuses a link, as doctor's reader does (`<rel>: is a symlink`); ids 4d4-b-92 (the condition) and -93 (the message).
 M = {
     '4d4-b-1': ('gates/tools/init.py', '            if e.errno == errno.ENAMETOOLONG:\n', '            if e.errno != errno.ENAMETOOLONG:\n'),
     # dropped 4d4-b-2: it shifted the operand of `i == len(parts) - 1` (-2); stream-common :84.2 plants only `!=` for `==` (review 1 F6, F-20261211-ijdr); 4d4-b-46 is the `!=` id
@@ -93,8 +95,8 @@ M = {
     '4d4-b-71': ('gates/tools/init.py', '    if fault is None and not doctor._dir_safe(base, parts):', '    if fault is not None and not doctor._dir_safe(base, parts):'),
     '4d4-b-72': ('gates/tools/init.py', '    if fault is None and not doctor._dir_safe(base, parts):', '    if fault is None and doctor._dir_safe(base, parts):'),
     '4d4-b-73': ('gates/tools/init.py', '"%s cannot be opened as a directory"', '"%s cannot be open as a directory"'),
-    '4d4-b-74': ('gates/tools/init.py', '    if doctor._locate(root, hooks) is None or not doctor._hooks_installed(root):', '    if doctor._locate(root, hooks) is not None or not doctor._hooks_installed(root):'),
-    '4d4-b-75': ('gates/tools/init.py', '    if doctor._locate(root, hooks) is None or not doctor._hooks_installed(root):', '    if doctor._locate(root, hooks) is None or doctor._hooks_installed(root):'),
+    '4d4-b-74': ('gates/tools/init.py', '    if doctor._locate(root, hooks) is None or not doctor._hooks_installed(doctor._Reader(root), root):', '    if doctor._locate(root, hooks) is not None or not doctor._hooks_installed(doctor._Reader(root), root):'),
+    '4d4-b-75': ('gates/tools/init.py', '    if doctor._locate(root, hooks) is None or not doctor._hooks_installed(doctor._Reader(root), root):', '    if doctor._locate(root, hooks) is None or doctor._hooks_installed(doctor._Reader(root), root):'),
     '4d4-b-76': ('gates/tools/init.py', '        if line.status == "FAIL" and line.reason == "foreign":', '        if line.status != "FAIL" and line.reason == "foreign":'),
     '4d4-b-77': ('gates/tools/init.py', '        if line.status == "FAIL" and line.reason == "foreign":', '        if line.status == "FAIL" and line.reason != "foreign":'),
     '4d4-b-78': ('gates/tools/init.py', '"%s (git hook): not a hook shim of this framework; doctor refuses this repository state "', '"%s (git hook): not a hook shim of this framework; doctor refuses this repository condition "'),
@@ -111,6 +113,8 @@ M = {
     '4d4-b-89': ('gates/tools/init.py', '"cannot be checked: %s" % doctor._why(e)', '"cannot be check: %s" % doctor._why(e)'),
     '4d4-b-90': ('gates/tools/init.py', '    return (CI_PATH, line.reason, "doctor.ci") if line.status == "FAIL" else None', '    return (CI_PATH, line.reason, "doctor.ci") if line.status != "FAIL" else None'),
     '4d4-b-91': ('gates/tools/init.py', '        fault = _workflow_fault(root, cfg, version, answers["ci"])\n        if fault is not None:', '        fault = _workflow_fault(root, cfg, version, answers["ci"])\n        if fault is None:'),
+    '4d4-b-92': ('gates/tools/init.py', '    if os.path.islink(path):', '    if not os.path.islink(path):'),
+    '4d4-b-93': ('gates/tools/init.py', '        return rel, "is a symlink"', '        return rel, "is a symlnk"'),
 }
 KILL = {
     '4d4-b-1': ('tests.test_init_existing_objects',),
@@ -199,6 +203,8 @@ KILL = {
     '4d4-b-89': ('tests.test_init_existing_objects',),
     '4d4-b-90': ('tests.test_init_existing_objects',),
     '4d4-b-91': ('tests.test_init_existing_objects',),
+    '4d4-b-92': ('tests.test_init_existing_objects',),
+    '4d4-b-93': ('tests.test_init_existing_objects',),
 }
 GUARD = (
     '4d4-b-1',
@@ -271,4 +277,5 @@ GUARD = (
     '4d4-b-88',
     '4d4-b-90',
     '4d4-b-91',
+    '4d4-b-92',
 )

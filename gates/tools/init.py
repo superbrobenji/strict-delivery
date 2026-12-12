@@ -732,7 +732,7 @@ def _hook_entry_faults(root: str) -> list:
     regular file, or no header on line 2) is ``FAIL doctor.githooks.<name>: foreign``. The calls are doctor's own, so the verdict is
     its verdict; a hook that is ``missing`` or ``stale`` is not judged here."""
     hooks = gitinfo.hooks_dir(root)
-    if doctor._locate(root, hooks) is None or not doctor._hooks_installed(root):
+    if doctor._locate(root, hooks) is None or not doctor._hooks_installed(doctor._Reader(root), root):
         return []
     out = []
     try:
@@ -767,7 +767,7 @@ def _workflow_fault(root: str, cfg: dict, version: str, ci: bool) -> Optional[tu
     if ci or not managed.is_generated(text):
         return None
     try:
-        line = doctor._ci_line(cfg, version, text)
+        line = doctor._ci_line(cfg, version, text, doctor._Reader(root).manifest(plugin.framework_dir()))
     except GateError as e:
         return CI_PATH, str(e), "doctor.ci"
     except Exception as e:
@@ -787,11 +787,14 @@ def _architecture_fault(root: str, rel: str) -> Optional[tuple]:
 
 
 def _overview_fault(root: str, rel: str) -> Optional[tuple]:
-    """``paths.index`` as ``doctor.registers`` reads it (``schema.overview``, ``yamlsub._read_regular_file``): a link is
-    followed; an existing path must be a UTF-8 regular file whose text the validator ``doctor`` calls
-    (``schema.validate_markdown`` with the schema ``overview``, ``gate_schema._check_file``) accepts (F-20261211-4a2u, U1): its
-    first problem is the reason. The fault is ``(rel, reason)``."""
+    """``paths.index`` as ``doctor.registers`` reads it (``schema.overview``, through the run's reader, Task 4d.4 part A2: a link
+    on the last component is refused, ``<rel>: is a symlink``, whatever it points to or whether it resolves); an existing path
+    must be a UTF-8 regular file whose text the validator ``doctor`` calls (``schema.validate_markdown`` with the schema
+    ``overview``, ``gate_schema._check_file``) accepts (F-20261211-4a2u, U1): its first problem is the reason. The fault is
+    ``(rel, reason)``."""
     path = os.path.join(root, *rel.split("/"))
+    if os.path.islink(path):
+        return rel, "is a symlink"
     if not os.path.lexists(path):
         return None
     data, reason = _read_data(path)
