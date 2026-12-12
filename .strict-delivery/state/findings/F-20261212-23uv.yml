@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261212-23uv
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk20-rv4d1.md U3
+severity: LOW
+class: "unstaged_paths cells where status lists and diff does not: autocrlf=true, autocrlf=input, text eol=crlf, text eol=lf, text, eol=crlf (no text), text=auto, core.eol=crlf+text, ident (gates/lib/gitinfo.py unstaged_paths docstring; the last four unpinned)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2-F
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 4dd93ef258044baad78654506e37826d2da4b882
+    by: implementer-hk20g
+review_round: 4
+caused_by_change: false
+dimension: stated line-ending limit of gitinfo.unstaged_paths
