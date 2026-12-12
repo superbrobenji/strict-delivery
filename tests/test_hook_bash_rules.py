@@ -1551,7 +1551,14 @@ G_SHELL = G_COMPOUND % "the program is not gh"   # GT2 `sh -c 'gh api x'`: a she
 G_OPTION = "FAIL hook.bash.not-gh: a gh option before the subcommand is refused; " + WAY
 G_SYNC = "FAIL hook.bash.gh-sync: gh repo sync can update the base branch on the host; " + WAY
 G_ALIAS = "FAIL hook.bash.gh-alias: gh alias set and gh alias import can hide a pull-request merge; " + WAY
-G_MERGE = "FAIL hook.bash.pr-merge: every gh pr merge is refused until Task 3b.3 part 1c-B builds its rules; " + WAY   # the stub
+G_MERGE = "FAIL hook.bash.pr-merge: %s; " + WAY   # part 1c-B (plan :3789, no stub): the reasons below are hand-written fixed texts
+G_HOST = G_MERGE % "merge.mode is host, so an agent may not run gh pr merge"
+G_REQUIRED = G_MERGE % "gh pr merge needs --merge (or -m) and --match-head-commit with a 40-character lowercase hex sha, each once"
+G_SELECTOR = G_MERGE % "gh pr merge takes at most one pull request selector, and it is not empty"
+G_OTHER = G_MERGE % ("gh pr merge allows only --delete-branch, --subject, --body, --body-file and --repo besides its two required "
+                     "options, each at most once, with a value for the last four")
+G_CONFIG = G_MERGE % "merge.mode cannot be read (%s), so gh pr merge is refused"
+CTRL = {"merge": {"mode": "controller"}}   # `merge.agent_may_merge(cfg)` is true
 G_API = "FAIL hook.bash.gh-api: every gh api call is refused until Task 3b.3 part 1c-B builds its rules; " + WAY   # the stub
 G_MERGE_CMD = "gh pr merge 7 --merge --match-head-commit " + SHA40
 G_BYPASS = ("FAIL hook.bash.bypass.no-verify: --no-verify and its abbreviations are refused; "
@@ -1581,9 +1588,9 @@ class GhListTest(unittest.TestCase):
                 self.assertEqual(gh(text, **kw), want)
 
     def test_gt1_trigger_forms(self):   # GT1, GM13, GM16, LM2 (the trigger words and what runs the rules)
-        self.rows(((G_MERGE_CMD, [G_MERGE]), ("gh api x", [G_API]), ("gh 'api' x", [G_API]), ("gh repo sync", [G_SYNC]),
+        self.rows(((G_MERGE_CMD, []), ("gh api x", [G_API]), ("gh 'api' x", [G_API]), ("gh repo sync", [G_SYNC]),
                    ("gh alias set a b", [G_ALIAS]),
-                   ("gh pr  merge 7", [G_MERGE]),   # two spaces: plain, the words are equal (GM13)
+                   ("gh pr  merge 7", [G_REQUIRED]),   # two spaces: plain, the words are equal (GM13); no flags: refused
                    ("gh pr view 7", []), ("gh pr comment 7 -b 'see gh api'", []), ("gh pr list --search merge", []),
                    ("gh repo view", []), ("gh alias list", []), ("gh alias delete a", []), ("gh auth status", []),
                    ("gh alias", []), ("gh", []), ("gh pr", []),
@@ -1591,7 +1598,7 @@ class GhListTest(unittest.TestCase):
                    ("gh pr checks 7", []), ("gh pr close 7", []), ("gh pr ready 7", []), ("gh pr edit 7 --base main", []),
                    ("gh pr review --approve", []), ("gh pr merge-x", []), ("gh pr Merge 7", []), ("gh PR merge 7", []),
                    ("gh API x", []), ("gh Repo sync", []), ("gh ALIAS set a b", []),   # exact case: the words are not the rows' words
-                   ("gh pm 7", []), ("gh extension exec x", []), ("gh myext api", [])))   # LM2 and the extension limit (plan :3792)
+                   ("gh pm 7", []), ("gh extension exec x", []), ("gh myext api", [])), cfg=CTRL)   # LM2 and the extension limit (plan :3792)
         # each word of a pair is a word of the group or the action only: a text naming the pair elsewhere runs no rule
         self.rows((("gh pr view 7 merge", []), ("gh repo view sync", []), ("gh repo merge pr", []), ("gh x sync repo", []),
                    ("gh config set alias x", []), ("gh x import alias", []), ("gh pr view 7 && ls", []), ("gh repo view; ls", [])))
@@ -1621,9 +1628,10 @@ class GhListTest(unittest.TestCase):
                    ("env LANG=C gh repo sync", [G_SYNC])))
 
     def test_gt4_cd_form(self):   # GT4: `cd <dir> &&` is plain; the rules read the command after it
-        self.rows((("cd /w && " + G_MERGE_CMD, [G_MERGE]), ("cd /w && gh api repos/o/r", [G_API]), ("cd /w && gh repo sync", [G_SYNC]),
+        self.rows((("cd /w && " + G_MERGE_CMD, []), ("cd /w && gh pr merge 7 --merge", [G_REQUIRED]),
+                   ("cd /w && gh api repos/o/r", [G_API]), ("cd /w && gh repo sync", [G_SYNC]),
                    ("cd /w && gh alias set a b", [G_ALIAS]), ("cd /w && gh pr view 7", []), ("cd /w && echo gh api x", [G_NOT_GH]),
-                   ("cd /w; gh api x", [G_COMPOUND % "operator ;"])))
+                   ("cd /w; gh api x", [G_COMPOUND % "operator ;"])), cfg=CTRL)
 
     def test_gt5_option_before_the_subcommand(self):   # GT5 (decision Q16 (i) (a)): an option before the checked word hides it from argv[1:3]
         self.rows((("gh --repo o/r pr merge 7 --merge --match-head-commit " + SHA40, [G_OPTION]), ("gh -R o/r api x", [G_OPTION]),
@@ -1637,11 +1645,14 @@ class GhListTest(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(gh(text), [G_COMPOUND % reason])
 
-    def test_gt7_config_error_and_no_config(self):   # GT7: only `pr merge` needs the config; the others never read it
-        for kw in (dict(cfg=None, cfg_error="the config does not load"), dict(cfg={"merge": {"mode": "controller"}}),
-                   dict(cfg={"merge": {"mode": "host"}}), dict(cfg={})):
+    def test_gt7_config_error_and_no_config(self):   # GT7: only `pr merge` reads the config; the others never do
+        for kw, want in ((dict(cfg=None, cfg_error="the config does not load"), [G_CONFIG % "the config does not load"]),
+                         (dict(cfg=None), [G_CONFIG % "cfg: merge.mode is missing"]),   # no error text: the GateError of `agent_may_merge`
+                         (dict(cfg={"merge": {"mode": "controller"}}), []), (dict(cfg={"merge": {"mode": "host"}}), [G_HOST]),
+                         (dict(cfg={}), [G_CONFIG % "cfg: merge.mode is missing"]),
+                         (dict(cfg={"merge": {"mode": "bogus"}}), [G_CONFIG % "cfg: merge.mode must be one of host, controller"])):
             with self.subTest(kw=kw):
-                self.rows(((G_MERGE_CMD, [G_MERGE]), ("gh api repos/o/r", [G_API]), ("gh repo sync", [G_SYNC]),
+                self.rows(((G_MERGE_CMD, want), ("gh api repos/o/r", [G_API]), ("gh repo sync", [G_SYNC]),
                            ("gh alias import f", [G_ALIAS]), ("gh pr view 7", [])), **kw)
 
     def test_gs_repo_sync_and_alias(self):   # GS1, GS2
@@ -1654,10 +1665,10 @@ class GhListTest(unittest.TestCase):
 
     def test_every_actor_gets_the_same_lines(self):   # WH8: no agent condition in the list
         for key in ("session", "a1", "a2"):
-            for text, want in (("gh repo sync", [G_SYNC]), ("gh alias set a b", [G_ALIAS]), (G_MERGE_CMD, [G_MERGE]),
+            for text, want in (("gh repo sync", [G_SYNC]), ("gh alias set a b", [G_ALIAS]), (G_MERGE_CMD, []),
                                ("gh api x", [G_API]), ("echo gh api x", [G_NOT_GH]), ("gh pr view 7", [])):
                 with self.subTest(key=key, text=text):
-                    self.assertEqual(gh(text, agent_key=key), want)
+                    self.assertEqual(gh(text, agent_key=key, cfg=CTRL), want)
 
     def test_wh2_texts_without_the_words_pass(self):   # WH2, LM1, LM3, LM4: no `gh` token, or none of the checked words
         self.rows([(text, []) for text in (
@@ -1667,7 +1678,7 @@ class GhListTest(unittest.TestCase):
             "echo gh", "gh-api x", "ghx api x", "gh_api x", "echo 'gha pi'", "",
             "echo gh pr view 7", "echo gh repo view", "echo pr merge", "echo repo sync")])   # a half pair with `gh`, a pair with no `gh`
 
-    def test_wh5_wh6_the_list_reads_nothing(self):   # WH5, WH6: no git call, no state read, no config read (`gh` rows need none in this part)
+    def test_wh5_wh6_the_list_reads_nothing(self):   # WH5, WH6: no git call, no state read (only `pr merge` reads the config, from the policy)
         for text in ("gh repo sync", "gh alias set a b", G_MERGE_CMD, "gh api x", "echo gh api x", "gh api x; ls", "gh pr view 7"):
             with self.subTest(text=text):
                 self.assertIs(type(gh(text, cfg={})), list)
@@ -1683,13 +1694,13 @@ class GhListTest(unittest.TestCase):
     def test_v1_digits_4300_and_4301(self):   # V1a, V1b, V1c, V1d at the stub and for the other words: a number is text, never converted
         for count in (4300, 4301):
             digits = "9" * count
-            for text, want in (("gh pr merge %s --merge --match-head-commit %s" % (digits, SHA40), [G_MERGE]),
-                               ("gh pr merge 7 --merge --match-head-commit " + digits, [G_MERGE]),
+            for text, want in (("gh pr merge %s --merge --match-head-commit %s" % (digits, SHA40), []),   # a selector: text, passes (GM9)
+                               ("gh pr merge 7 --merge --match-head-commit " + digits, [G_REQUIRED]),   # a sha of digits: refused (GM6)
                                ("gh api repos/o/r/pulls/%s/merge" % digits, [G_API]), ("gh api repos/o/r/pulls/" + digits, [G_API]),
                                ("gh repo sync " + digits, [G_SYNC]), ("gh alias set %s x" % digits, [G_ALIAS]),
                                ("gh pr view " + digits, []), ("gh pr comment 7 -b " + digits, [])):
                 with self.subTest(count=count, text=text[:40]):
-                    got = gh(text, cfg={})
+                    got = gh(text, cfg=CTRL)
                     self.assertEqual(got, want)
                     self.assertFalse(any(digits[:20] in line for line in got))   # the value is never echoed
 
@@ -1697,7 +1708,7 @@ class GhListTest(unittest.TestCase):
         self.rows((("gh repo sync 'Ꟁ'", [G_SYNC]), ("gh alias set 'ꟁ' x", [G_ALIAS]), ("gh api 'repos/Ꟁ/r/pulls/1/merge'", [G_API]),
                    ("gh repo 'ſync'", []), ("gh alias 'ſet' a b", []), ("gh 'ſapi' x", []), ("gh repo 'sync2'", []),
                    ("gh repo sync 'ﬆ'", [G_SYNC]), ("gh 'ꟀAPI' x", []), ("'ɢH' api x", []), ("gh 'ａpi' x", []),
-                   ("gh pr 'merge' 7", [G_MERGE]), ("gh pr 'Ꟁmerge' 7", [])))
+                   ("gh pr 'merge' 7", [G_REQUIRED]), ("gh pr 'Ꟁmerge' 7", [])), cfg=CTRL)   # the quoted word is `merge`: no flags, refused
 
     def test_v3_a_base_exception_is_not_swallowed(self):   # V3: a BaseException stand-in (BaseExceptionGroup on 3.11+) propagates
         import builtins
@@ -1774,7 +1785,7 @@ class GhHookTest(ActorCase):
         self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", self.want(*lines)), command[:100])
 
     def test_gt1_wh8_every_actor_gets_the_same_lines(self):   # GT1, WH8 (no agent condition; no target line: a gh command is no git write)
-        for command, lines in ((G_MERGE_CMD, (G_MERGE,)), ("gh api x", (G_API,)), ("gh repo sync", (G_SYNC,)),
+        for command, lines in ((G_MERGE_CMD, (G_HOST,)), ("gh api x", (G_API,)), ("gh repo sync", (G_SYNC,)),   # R is in host mode
                                ("gh alias set a b", (G_ALIAS,))):
             self.exact(command, lambda actor, lines=lines: self.want(*lines))
         for command in ("gh pr view 7", "gh pr comment 7 -b 'see gh api'", "gh pr list --search merge", "gh repo view", "gh alias list",
@@ -1804,12 +1815,16 @@ class GhHookTest(ActorCase):
         self.sees("cd %s && gh api repos/o/r" % self.R, G_API)
         self.passes(self.session("cd %s && gh pr view 7" % self.R))
 
-    def test_gt7_config_error(self):   # GT7: a config that does not load; the gh list reads no config in this part
+    def test_gt7_config_error(self):   # GT7: a config that does not load; only `pr merge` needs the config (refused with its reason)
         write(os.path.join(self.R, ".strict-delivery", "config.yml"), "schema: [\n")
         for command, lines in (("gh repo sync", (G_SYNC,)), ("gh alias set a b", (G_ALIAS,)), ("gh api repos/o/r", (G_API,)),
-                               (G_MERGE_CMD, (G_MERGE,)), ("echo gh api x", (G_NOT_GH,))):
+                               ("echo gh api x", (G_NOT_GH,))):
             with self.subTest(command=command):
                 self.sees(command, *lines)
+        r = self.session(G_MERGE_CMD)
+        self.assertEqual((r.returncode, r.stdout), (2, ""))
+        head, tail = G_CONFIG.split("%s")   # the config's own text sits between; the line is one line
+        self.assertTrue(r.stderr.startswith(head) and r.stderr.endswith(tail + "\n") and r.stderr.count("\n") == 1, r.stderr)
         self.passes(self.session("gh pr view 7"))
 
     def test_gs3_sync_and_alias_not_plain(self):   # GS3
@@ -1883,7 +1898,7 @@ class GhHookTest(ActorCase):
     def test_v1_digits_4300_and_4301_through_the_hook(self):   # V1a-V1d at the stub, V4: the same verdict on both interpreters
         for count in (4300, 4301):
             digits = "9" * count
-            self.sees("gh pr merge %s --merge --match-head-commit %s" % (digits, SHA40), G_MERGE)
+            self.sees("gh pr merge %s --merge --match-head-commit %s" % (digits, SHA40), G_HOST)   # R is in host mode (controller: GhMergeHookTest)
             self.sees("gh api repos/o/r/pulls/%s/merge" % digits, G_API)
             self.sees("gh repo sync " + digits, G_SYNC)
             self.passes(self.session("gh pr view " + digits))
@@ -1999,3 +2014,338 @@ class YvhkLibraryTest(gl.RefListCase):
         for sub in gl.bp.WRITE_UNLESS:
             self.assertIn(sub, gl.bp.REF_WORDS)
         self.assertEqual(len(set(gl.bp.REF_WORDS)), len(gl.bp.REF_WORDS))
+
+
+# ---- Task 3b.3 part 1c-B, `gh pr merge` (plan :3789, oracle O6a; T3 rows GM1-GM17, GT7, V, WH; R2 section 5). Expected lines are
+# written by hand from the rows (the reasons are the constants G_HOST ... G_CONFIG above). The shape: `gh pr merge [<sel>] --merge
+# --match-head-commit <SHA40> [--delete-branch|-d] [--subject|-t x] [--body|-b x] [--body-file|-F x] [--repo|-R x]` in
+# controller mode, every option at most once, `=` only for the sha, no cluster, exact case, at most one selector.
+def mm(*words):
+    """A ``gh pr merge`` command with the given words (the two required options are NOT added)."""
+    return " ".join(("gh", "pr", "merge") + words)
+
+
+MM_OK = (" --merge --match-head-commit " + SHA40).strip()   # the required options
+SHA_BAD = (   # GM6: each is no 40-character lowercase hex sha (the row's members, written out)
+    SHA40[:39], SHA40 + "8", SHA40.upper(), "0123456789ABCDEF0123456789abcdef01234567", SHA40[:39] + "g", SHA40 + SHA40[:24],
+    "''", "HEAD", "abc1234", "' " + SHA40[:39] + "'", "'" + SHA40[:39] + " '", "0x" + SHA40[:38], "'" + SHA40 + "\n'",
+    "9" * 4300, "9" * 4301, "'" + SHA40[:39] + "K'", "'" + SHA40[:39] + "Ꟁ'", "'" + SHA40[:39] + "ａ'",
+    "'" + SHA40[:39] + "١'", "'" + SHA40[:20] + "K" + SHA40[21:] + "'")   # non-ASCII text is plain only inside quotes
+
+
+class GhMergeListTest(unittest.TestCase):
+    """The library list for ``gh pr merge`` (tb rows): ``gl.pol`` policies in controller mode, no repository; a git call, a state
+    read is a failure. A refused row's line never holds a word of the command (the values are never echoed)."""
+
+    def setUp(self):
+        patcher = mock.patch.object(gitinfo, "_run", side_effect=AssertionError("git read"))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def rows(self, rows, **kw):
+        kw.setdefault("cfg", CTRL)
+        for text, want in rows:
+            with self.subTest(text=text[:90]):
+                got = gh(text, **kw)
+                self.assertEqual(got, want)
+                for word in text.split():
+                    if len(word) >= 3 and not word.startswith("-") and word not in ("gh", "pr", "merge"):
+                        self.assertFalse(any(word.strip("'\"") in line for line in got), word[:30])
+
+    def test_gm1_controller_both_flags(self):   # GM1, GM9 (a selector between options and after all), GT4
+        # `#7` as a selector must be quoted: an unquoted `#7` starts a shell comment (the text is not plain: the compound line)
+        self.rows(((mm("#7", "--merge", "--match-head-commit", SHA40), [G_COMPOUND % "comment"]),))
+        sels = ("7", "'#7'", "https://github.com/o/r/pull/7", "feat-x", "o:feat", "9" * 4300, "9" * 4301)
+        self.rows([(mm(*words), []) for words in (
+            ("--merge", "--match-head-commit", SHA40), ("--match-head-commit", SHA40, "--merge"),
+            ("-m", "--match-head-commit", SHA40), ("--match-head-commit=" + SHA40, "--merge"))])
+        self.rows([(mm(s, "--merge", "--match-head-commit", SHA40), []) for s in sels])
+        self.rows([(mm("--merge", s, "--match-head-commit", SHA40), []) for s in sels])   # between the options
+        self.rows([(mm("--merge", "--match-head-commit", SHA40, s), []) for s in sels])   # after all
+        self.rows([(mm("--match-head-commit", SHA40, s, "-m", "-d", "-R", "o/r"), []) for s in sels])
+
+    def test_gm2_host_mode(self):   # GM2: one line, the host one, whatever else the words hold
+        host = dict(cfg={"merge": {"mode": "host"}})
+        self.rows(((G_MERGE_CMD, [G_HOST]), (mm("--admin"), [G_HOST]), (mm(), [G_HOST]), (mm("7", "8", "--merge", "--merge"), [G_HOST]),
+                   (mm("--merge", "--match-head-commit", SHA40[:39]), [G_HOST])), **host)
+
+    def test_gm3_short_merge(self):   # GM3
+        self.rows(((mm("7", "-m", "--match-head-commit", SHA40), []), (mm("-m", "--match-head-commit=" + SHA40), []),
+                   (mm("7", "-m", "--merge", "--match-head-commit", SHA40), [G_OTHER])))   # `-m --merge`: GM10
+
+    def test_gm4_equals_forms(self):   # GM4: `=` only for the sha
+        self.rows(((mm("--merge", "--match-head-commit=" + SHA40), []),
+                   (mm("--merge=true", "--match-head-commit", SHA40), [G_OTHER]),
+                   (mm("--merge", "--match-head-commit", SHA40, "--subject=x"), [G_OTHER]),
+                   (mm("--merge", "--match-head-commit", SHA40, "--body=x"), [G_OTHER]),
+                   (mm("--merge", "--match-head-commit", SHA40, "--repo=o/r"), [G_OTHER]),
+                   (mm("--merge", "--match-head-commit", SHA40, "--body-file=f"), [G_OTHER]),
+                   (mm("--merge", "--match-head-commit", SHA40, "--delete-branch=true"), [G_OTHER]),
+                   (mm("--merge", "--match-head-commit", SHA40, "-m=true"), [G_OTHER]),
+                   (mm("--merge", "--match-head-commit="), [G_REQUIRED]),
+                   (mm("--merge", "--match-head-commit=" + SHA40[:39]), [G_REQUIRED]),
+                   (mm("--merge", "--match-head-commit=" + SHA40, "--match-head-commit", SHA40), [G_REQUIRED]),
+                   (mm("--merge", "--match-head-commitx", SHA40), [G_OTHER])))   # another option that starts with it
+
+    def test_gm5_flags_missing(self):   # GM5
+        self.rows(((mm("7"), [G_REQUIRED]), (mm(), [G_REQUIRED]), (mm("7", "--match-head-commit", SHA40), [G_REQUIRED]),
+                   (mm("7", "--merge"), [G_REQUIRED]), (mm("7", "-m"), [G_REQUIRED]), (mm("7", "--delete-branch"), [G_REQUIRED]),
+                   (mm("7", "--merge", "--match-head-commit"), [G_REQUIRED]),   # the sha flag last with no value
+                   (mm("7", "--match-head-commit"), [G_REQUIRED]),
+                   (mm("7", "--match-head-commit", "--merge"), [G_REQUIRED]),   # its value is `--merge`: the merge flag is missing too
+                   (mm("7", "--merge", "--match-head-commit", "--delete-branch"), [G_REQUIRED])))
+
+    def test_gm6_sha_shapes(self):   # GM6: only 40 lowercase hex passes (a full match, ASCII only); the value is never echoed
+        self.rows([(mm("7", "--merge", "--match-head-commit", sha), [G_REQUIRED]) for sha in SHA_BAD])
+        self.rows([(mm("7", "--merge", "--match-head-commit=" + sha), [G_REQUIRED]) for sha in SHA_BAD if " " not in sha])
+        self.rows(((mm("7", "--merge", "--match-head-commit", "0" * 40), []), (mm("7", "--merge", "--match-head-commit", "f" * 40), []),
+                   (mm("7", "--merge", "--match-head-commit", "'" + SHA40 + "'"), [])))   # quotes are removed by the scan
+
+    def test_gm7_extra_options(self):   # GM7
+        for extra in (("--admin",), ("--auto",), ("--squash",), ("-s",), ("--rebase",), ("-r",), ("--disable-auto",),
+                      ("--author-email", "x"), ("-A", "x"), ("--help",), ("-h",), ("--zz",), ("-z",), ("-",), ("--",)):
+            self.rows(((mm(*(extra + ("--merge", "--match-head-commit", SHA40))), [G_OTHER]),
+                       (mm("--merge", "--match-head-commit", SHA40, *extra), [G_OTHER])))
+
+    def test_gm8_permitted_extras(self):   # GM8: each extra, and all together; a value option needs its value
+        extras = (("--delete-branch",), ("-d",), ("--subject", "x"), ("-t", "x"), ("--body", "x"), ("-b", "x"), ("--body-file", "f"),
+                  ("-F", "f"), ("--repo", "o/r"), ("-R", "o/r"))
+        self.rows([(mm("7", "--merge", "--match-head-commit", SHA40, *extra), []) for extra in extras])
+        self.rows([(mm(*(extra + ("--merge", "--match-head-commit", SHA40))), []) for extra in extras])
+        self.rows(((mm("7", "--merge", "--match-head-commit", SHA40, "--delete-branch", "--subject", "s", "--body", "b", "--body-file", "f",
+                       "--repo", "o/r"), []),
+                   (mm("-R", "o/r", "-t", "s", "-b", "b", "-F", "f", "-d", "-m", "--match-head-commit", SHA40, "7"), []),
+                   (mm("7", "--merge", "--match-head-commit", SHA40, "--subject"), [G_OTHER]),
+                   (mm("7", "--merge", "--match-head-commit", SHA40, "-t"), [G_OTHER]),
+                   (mm("7", "--merge", "--match-head-commit", SHA40, "--repo"), [G_OTHER]),
+                   (mm("7", "--merge", "--match-head-commit", SHA40, "-F"), [G_OTHER])))
+
+    def test_gm9_selectors(self):   # GM9: at most one; `-x` is an option; digits are text
+        self.rows(((mm("7", "8", "--merge", "--match-head-commit", SHA40), [G_SELECTOR]),
+                   (mm("7", "--merge", "8", "--match-head-commit", SHA40), [G_SELECTOR]),
+                   (mm("--merge", "--match-head-commit", SHA40, "7", "8"), [G_SELECTOR]),
+                   (mm("9" * 4300, "9" * 4301, "--merge", "--match-head-commit", SHA40), [G_SELECTOR]),
+                   (mm("-x", "--merge", "--match-head-commit", SHA40), [G_OTHER]),
+                   (mm("7", "-x", "--merge", "--match-head-commit", SHA40), [G_OTHER]),
+                   (mm("''", "--merge", "--match-head-commit", SHA40), [G_SELECTOR]),   # an empty selector: refused (unstated shape)
+                   (mm("7", "''", "--merge", "--match-head-commit", SHA40), [G_SELECTOR]),
+                   (mm("7", "--merge", "--match-head-commit", SHA40, "--subject", "8"), [])))   # `8` is the subject's value
+
+    def test_gm10_repeats(self):   # GM10: a repeat is another, unlisted argument
+        flags = ("--merge", "--match-head-commit", SHA40)
+        self.rows(((mm("--merge", *flags), [G_OTHER]), (mm("-m", *flags), [G_OTHER]), (mm(*flags, "-m"), [G_OTHER]),
+                   (mm(*flags, "--match-head-commit", SHA40), [G_REQUIRED]),
+                   (mm(*flags, "--match-head-commit", "''"), [G_REQUIRED]),   # a later empty value cannot replace the pinned sha
+                   (mm("--match-head-commit", "''", *flags), [G_REQUIRED]),
+                   (mm(*flags, "--match-head-commit=" + SHA40), [G_REQUIRED]),
+                   (mm(*flags, "-d", "-d"), [G_OTHER]), (mm(*flags, "-d", "--delete-branch"), [G_OTHER]),
+                   (mm(*flags, "--subject", "a", "--subject", "b"), [G_OTHER]), (mm(*flags, "-t", "a", "--subject", "b"), [G_OTHER]),
+                   (mm(*flags, "--body", "a", "-b", "b"), [G_OTHER]), (mm(*flags, "-F", "a", "--body-file", "b"), [G_OTHER]),
+                   (mm(*flags, "-R", "a", "--repo", "b"), [G_OTHER]),
+                   (mm(*flags, "--body", "a", "--body-file", "b"), [])))   # two different names
+
+    def test_gm11_option_values(self):   # GM11: the word after a value option is its value, whatever it starts with
+        flags = ("--merge", "--match-head-commit", SHA40)
+        self.rows(((mm(*flags, "--subject", "--admin"), []), (mm(*flags, "-t", "-x"), []), (mm(*flags, "-F", "-"), []),
+                   (mm(*flags, "-b", "''"), []), (mm(*flags, "--repo", "--merge"), []),   # `--merge` here is the value of `--repo`, no repeat
+                   (mm("--subject", "--merge", "--match-head-commit", SHA40), [G_REQUIRED]),   # `--merge` is the value: no merge flag
+                   (mm("--merge", "--subject", "--match-head-commit", SHA40), [G_REQUIRED])))   # the flag is the value: no sha
+
+    def test_gm12_clusters_and_attached_shorts(self):   # GM12
+        flags = ("--merge", "--match-head-commit", SHA40)
+        for word in ("-md", "-dm", "-mdt", "-tx", "-bx", "-Ff", "-Ro/r", "-mm", "-md=x"):
+            self.rows(((mm(*flags, word), [G_OTHER]), (mm(*flags, word, "x"), [G_OTHER]), (mm(word, "--match-head-commit", SHA40), [G_OTHER])))
+
+    def test_gm13_subcommand_exact(self):   # GM13: the words are equal and in the exact case
+        self.rows(((mm("7", "--merge", "--match-head-commit", SHA40).replace("pr merge", "pr  merge"), []),
+                   ("gh pr  merge 7", [G_REQUIRED]), ("gh pr merge-x 7 --admin", []), ("gh pr Merge 7 --admin", []),
+                   ("gh PR merge 7 --admin", []), ("gh pr merge 7 --MERGE --match-head-commit " + SHA40, [G_OTHER]),
+                   ("gh pr merge 7 --merge --Match-Head-Commit " + SHA40, [G_OTHER]), ("gh pr merge 7 -M --match-head-commit " + SHA40, [G_OTHER])))
+
+    def test_gm14_compound(self):   # GM14: the read-back is its own command
+        read = "gh pr view 7 --json number,headRefOid,mergeCommit,mergedAt,mergedBy"
+        self.rows(((G_MERGE_CMD + " && " + read, [G_COMPOUND % "operator &&"]), (G_MERGE_CMD + "; " + read, [G_COMPOUND % "operator ;"]),
+                   (G_MERGE_CMD + " | cat", [G_COMPOUND % "operator |"]), (read, [])))
+
+    def test_gm15_mode_values(self):   # GM15
+        self.rows(((G_MERGE_CMD, []),), cfg={"merge": {"mode": "controller"}})
+        self.rows(((G_MERGE_CMD, [G_HOST]),), cfg={"merge": {"mode": "host"}})
+        for mode, reason in (("Controller", "must be one of host, controller"), ("HOST", "must be one of host, controller"),
+                             ("other", "must be one of host, controller"), ("", "must be a non-empty string"),
+                             (None, "must be a non-empty string"), (1, "must be a non-empty string")):
+            with self.subTest(mode=mode):   # an invalid mode is a GateError of `agent_may_merge`: a refusal, never True
+                self.rows(((G_MERGE_CMD, [G_CONFIG % ("cfg: merge.mode " + reason)]),), cfg={"merge": {"mode": mode}})
+
+    def test_gm16_other_pr_subcommands_pass(self):   # GM16: whatever the mode or the config
+        texts = ("gh pr view 7 --json number,headRefOid,mergeCommit,mergedAt,mergedBy", "gh pr create", "gh pr comment 7 -b x",
+                 "gh pr checks 7", "gh pr close 7", "gh pr ready 7", "gh pr edit 7 --base main", "gh pr review --approve",
+                 "gh pr list --search merge", "gh pr diff 7", "gh pr status")
+        for kw in (dict(cfg=CTRL), dict(cfg={"merge": {"mode": "host"}}), dict(cfg=None, cfg_error="broken"), dict(cfg={})):
+            self.rows([(text, []) for text in texts], **kw)
+
+    def test_gm17_every_actor_gets_the_same_lines(self):   # GM17
+        for key in ("session", "a1", "a2"):
+            self.rows(((G_MERGE_CMD, []), (mm("--admin"), [G_OTHER]), (mm("7"), [G_REQUIRED])), agent_key=key)
+
+    def test_gt7_the_config_is_read_for_pr_merge_only(self):   # GT7: nothing else calls `agent_may_merge`
+        with mock.patch.object(gl.bp, "agent_may_merge", side_effect=AssertionError("config read")):
+            for text, want in (("gh repo sync", [G_SYNC]), ("gh alias set a b", [G_ALIAS]), ("gh api x", [G_API]), ("gh pr view 7", []),
+                               ("gh pr merge-x 7", []), ("echo gh pr merge 7", [G_NOT_GH]), (G_MERGE_CMD + " && ls", [G_COMPOUND % "operator &&"]),
+                               ("gh --repo o/r pr merge 7", [G_OPTION])):
+                with self.subTest(text=text):
+                    self.assertEqual(gh(text), want)
+        with mock.patch.object(gl.bp, "agent_may_merge", return_value=True) as called:
+            self.assertEqual(gh(G_MERGE_CMD, cfg=CTRL), [])
+        called.assert_called_once_with(CTRL)
+
+    def test_gt7_config_reason_is_one_line(self):   # GT7: the config's text is made safe (one line)
+        got = gh(G_MERGE_CMD, cfg=None, cfg_error="bad\nline\\x")
+        self.assertEqual(got, [G_CONFIG % "bad\\nline\\\\x"])
+        # a cfg that is not None but invalid reports the GateError's text, not a stale cfg_error
+        self.assertEqual(gh(G_MERGE_CMD, cfg={}, cfg_error="stale"), [G_CONFIG % "cfg: merge.mode is missing"])
+
+    def test_d8_exact_types(self):   # D8 (R2 section 5): `text` and `p` exact; a refused argument runs nothing
+        class P2(gl.bp.Policy):
+            pass
+        good = gl.pol(cfg=CTRL)
+        for bad in (gl._StrSub(G_MERGE_CMD), G_MERGE_CMD.encode(), None, 7, [G_MERGE_CMD]):
+            with self.subTest(text=type(bad).__name__):
+                with mock.patch.object(gl.bp, "agent_may_merge", side_effect=AssertionError("config")), \
+                        mock.patch.object(gl.bp.shellscan, "scan", side_effect=AssertionError("scan")):
+                    with self.assertRaises(TypeError):
+                        gl.bp.gh_refusals(bad, good)
+        for bad in (None, {}, object(), gl.types_ns(good),
+                    P2(**{f.name: getattr(good, f.name) for f in gl.bp.dataclasses.fields(good)})):
+            with self.subTest(p=type(bad).__name__):
+                with self.assertRaises(TypeError):
+                    gl.bp.gh_refusals(G_MERGE_CMD, bad)
+        class D(dict):
+            pass
+        with self.assertRaises(TypeError):
+            gl.pol(cfg=D(CTRL))   # a dict subclass could answer `agent_may_merge` with overridden keys
+        with self.assertRaises(TypeError):
+            gl.pol(cfg=None, cfg_error=gl._StrSub("x"))
+        for text in (G_MERGE_CMD, mm("--admin"), mm()):
+            got = gh(text)
+            self.assertIs(type(got), list)
+            self.assertTrue(all(type(line) is str for line in got))
+        self.assertEqual([name for name in ("merge_line", "merge_args_reason", "sha40") if hasattr(gl.bp, name)], [])   # helpers are private
+
+    def test_v1_digits_and_the_word_limit(self):   # V1a-V1d: a number is text on both interpreters
+        for count in (4300, 4301):
+            digits = "9" * count
+            self.rows(((mm(digits, "--merge", "--match-head-commit", SHA40), []),
+                       (mm("7", "--merge", "--match-head-commit", digits), [G_REQUIRED]),
+                       (mm("7", "--merge", "--match-head-commit=" + digits), [G_REQUIRED]),
+                       (mm("7", "--merge", "--match-head-commit", SHA40, "--subject", digits), [])))
+
+    def test_v2_code_points_are_judged_as_ascii(self):   # V2: U+A7C0 (Cn on 3.9, Lu on 3.13), U+212A, U+017F, fullwidth and Arabic-Indic digits
+        flags = ("--merge", "--match-head-commit", SHA40)
+        for ch in ("Ꟁ", "ꟁ", "K", "ſ", "ﬆ", "ａ", "١"):
+            q = "'" + ch + "'"   # non-ASCII text is plain only inside quotes
+            self.rows(((mm(q, *flags), []), (mm(*flags, "--subject", q), []), (mm(*flags, "--subject", "'x" + ch + "'"), []),
+                       (mm("7", "--merge", "--match-head-commit", "'" + SHA40[:39] + ch + "'"), [G_REQUIRED]),
+                       (mm("7", "--merge", "--match-head-commit='" + ch + SHA40[1:] + "'"), [G_REQUIRED]),
+                       (mm("7", "--merge", "--match-head-commit", "'" + ch * 40 + "'"), [G_REQUIRED]),
+                       (mm("'" + ch + "-m'", *flags), []), (mm("'-" + ch + "'", *flags), [G_OTHER])))   # a selector that holds the letter; an option of it
+
+    def test_v3_a_base_exception_is_not_swallowed(self):   # V3: BaseException, BaseExceptionGroup (3.11+) and a non-GateError propagate
+        import builtins
+
+        class Stand(BaseException):
+            pass
+        raisers = [Stand("stand-in"), ValueError("not a GateError")]
+        if hasattr(builtins, "BaseExceptionGroup"):
+            raisers.append(builtins.BaseExceptionGroup("g", [KeyboardInterrupt()]))
+        for exc in raisers:
+            with self.subTest(exc=type(exc).__name__):
+                with mock.patch.object(gl.bp, "agent_may_merge", side_effect=exc):
+                    with self.assertRaises(type(exc)):
+                        gh(G_MERGE_CMD, cfg=CTRL)
+                with mock.patch.object(gl.bp.shellscan, "scan", side_effect=exc):
+                    with self.assertRaises(type(exc)):
+                        gh(G_MERGE_CMD, cfg=CTRL)
+
+    def test_long_input_is_linear(self):   # C4-1: 10**5 words after the sha
+        many = " ".join("w" * 3 for _ in range(10 ** 5))
+        self.assertEqual(gl.bounded(lambda: gh(G_MERGE_CMD + " 7 " + many, cfg=CTRL), seconds=60), [G_SELECTOR])
+        self.assertEqual(gl.bounded(lambda: gh(G_MERGE_CMD + " -d " * 5000, cfg=CTRL), seconds=60), [G_OTHER])
+        self.assertEqual(gl.bounded(lambda: gh(mm("--merge", "--match-head-commit", SHA40, "--subject", many), cfg=CTRL), seconds=60), [G_SELECTOR])
+
+
+class GhMergeHookTest(ActorCase):
+    """``gh pr merge`` through the production hook (th rows) in a repository whose config sets ``merge.mode: controller``; each
+    member for the three actors where the row says so (GM17); the host default is pinned in ``GhHookTest``."""
+
+    def setUp(self):
+        super().setUp()
+        self.config(controller=True)
+
+    def config(self, controller=True, mode=None):
+        cfg = dict(minimal_config())
+        cfg["commands"] = {"test": "echo ran >> %s" % self.marker}
+        cfg["merge"] = {"mode": mode if mode is not None else ("controller" if controller else "host")}
+        for root in (self.R, self.W):   # the subagent at W reads the config of its own checkout
+            write(os.path.join(root, ".strict-delivery", "config.yml"), emit(cfg))
+
+    def want(self, *lines):
+        return "".join(line + "\n" for line in lines)
+
+    def test_wh_gm1_gm3_gm4_gm17_the_pass_shapes_print_nothing(self):   # WH, GM1, GM3, GM4, GM17
+        for command in (G_MERGE_CMD, mm("--merge", "--match-head-commit", SHA40), mm("7", "-m", "--match-head-commit=" + SHA40, "-d"),
+                        mm("feat-x", "--merge", "--match-head-commit", SHA40, "-t", "s", "-b", "b", "-F", "f", "-R", "o/r")):
+            for actor in self.actors():
+                with self.subTest(command=command[:60], actor=actor[0]):
+                    self.passes(self.run_actor(command, actor), command)
+
+    def test_wh_gm5_gm7_gm9_the_refused_shapes(self):   # WH, GM5, GM7, GM9, GM10, GM12, GM17: exit 2 with the one line, for every actor
+        for command, line in ((mm("7", "--merge", "--admin", "--match-head-commit", SHA40), G_OTHER),
+                              (mm("7", "--match-head-commit", SHA40), G_REQUIRED), (mm("7", "--merge"), G_REQUIRED),
+                              (mm("7", "8", "--merge", "--match-head-commit", SHA40), G_SELECTOR),
+                              (mm("7", "-md", "--match-head-commit", SHA40), G_OTHER),
+                              (mm("7", "--merge", "--merge", "--match-head-commit", SHA40), G_OTHER),
+                              (mm("7", "--merge", "--match-head-commit", SHA40[:39]), G_REQUIRED)):
+            self.exact(command, lambda actor, line=line: self.want(line))
+
+    def test_wh_gm14_gm16_compound_refused_and_others_pass(self):   # GM14, GM16
+        read = "gh pr view 7 --json number,headRefOid,mergeCommit,mergedAt,mergedBy"
+        r = self.B(G_MERGE_CMD + " && " + read, timeout=HOOK_BOUND)
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", self.want(G_COMPOUND % "operator &&")))
+        for command in (read, "gh pr create", "gh pr comment 7 -b x", "gh pr checks 7", "gh pr close 7", "gh pr ready 7"):
+            with self.subTest(command=command):
+                self.passes(self.B(command, timeout=HOOK_BOUND), command)
+
+    def test_wh_gm2_host_mode(self):   # GM2 through the hook: the host line for every actor
+        self.config(controller=False)
+        self.exact(G_MERGE_CMD, lambda actor: self.want(G_HOST))
+
+    def test_wh_gt7_gm15_an_invalid_mode_is_the_config_line(self):   # GT7, GM15: the config does not load: the config reason, one line
+        head, tail = G_CONFIG.split("%s")
+        for mode in ("bogus", "Controller", ""):
+            self.config(mode=mode)
+            with self.subTest(mode=mode):
+                r = self.B(G_MERGE_CMD, timeout=HOOK_BOUND)
+                self.assertEqual((r.returncode, r.stdout), (2, ""))
+                self.assertTrue(r.stderr.startswith(head) and r.stderr.endswith(tail + "\n") and r.stderr.count("\n") == 1, r.stderr)
+                self.passes(self.B("gh pr view 7", timeout=HOOK_BOUND))
+
+    def test_wh_v1_digits_4300_and_4301(self):   # V1a-V1d through the hook: a selector of digits passes, a sha of digits is refused
+        for count in (4300, 4301):
+            digits = "9" * count
+            self.passes(self.B(mm(digits, "--merge", "--match-head-commit", SHA40), timeout=HOOK_BOUND))
+            r = self.B(mm("7", "--merge", "--match-head-commit", digits), timeout=HOOK_BOUND)
+            self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", self.want(G_REQUIRED)))
+
+    def test_wh_v2_code_points_in_the_sha(self):   # V2: U+212A and U+A7C0 in the sha are no hex digit (the same verdict on both interpreters)
+        for ch in ("K", "Ꟁ"):
+            r = self.B(mm("7", "--merge", "--match-head-commit", "'" + SHA40[:39] + ch + "'"), timeout=HOOK_BOUND)
+            self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", self.want(G_REQUIRED)))
+        self.passes(self.B(mm("7", "--merge", "--match-head-commit", SHA40, "--subject", "'Ꟁ'"), timeout=HOOK_BOUND))
+
+    def test_wh9_leaves_the_repository_as_it_was(self):   # WH9: a refused or passed `gh pr merge` writes nothing
+        before = git(self.R, "status", "--porcelain", "--untracked-files=all")
+        refs = git(self.R, "for-each-ref")
+        for command in (G_MERGE_CMD, mm("--admin"), mm()):
+            self.B(command, timeout=HOOK_BOUND)
+        self.assertEqual(git(self.R, "status", "--porcelain", "--untracked-files=all"), before)
+        self.assertEqual(git(self.R, "for-each-ref"), refs)

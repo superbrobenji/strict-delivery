@@ -18,6 +18,7 @@ import types
 from typing import Callable, Mapping, Optional
 
 from gates.lib import gitinfo, shellscan, worktrees
+from gates.lib.merge import agent_may_merge
 from gates.lib.result import GateError, Result, safe_text
 
 COMMIT_WORDS = ("commit",)
@@ -1816,7 +1817,6 @@ GH_NOT_GH = "FAIL hook.bash.not-gh: the program is not gh; " + _WAY   # CD7: a p
 GH_OPTION = "FAIL hook.bash.not-gh: a gh option before the subcommand is refused; " + _WAY   # decision Q16 (i) (a)
 GH_SYNC = "FAIL hook.bash.gh-sync: gh repo sync can update the base branch on the host; " + _WAY   # plan :3791
 GH_ALIAS = "FAIL hook.bash.gh-alias: gh alias set and gh alias import can hide a pull-request merge; " + _WAY   # plan :3791
-GH_MERGE_STUB = "FAIL hook.bash.pr-merge: every gh pr merge is refused until Task 3b.3 part 1c-B builds its rules; " + _WAY
 GH_API_STUB = "FAIL hook.bash.gh-api: every gh api call is refused until Task 3b.3 part 1c-B builds its rules; " + _WAY
 
 
@@ -1830,6 +1830,79 @@ def _gh_named(text: str) -> bool:
     return False
 
 
+GH_MERGE = "FAIL hook.bash.pr-merge: %s; " + _WAY   # plan :3789; the reasons below are fixed texts, never a value of the command
+_MERGE_HOST = "merge.mode is host, so an agent may not run gh pr merge"
+_MERGE_CONFIG = "merge.mode cannot be read (%s), so gh pr merge is refused"
+_MERGE_REQUIRED = "gh pr merge needs --merge (or -m) and --match-head-commit with a 40-character lowercase hex sha, each once"
+_MERGE_SELECTOR = "gh pr merge takes at most one pull request selector, and it is not empty"
+_MERGE_OTHER = ("gh pr merge allows only --delete-branch, --subject, --body, --body-file and --repo besides its two required "
+                "options, each at most once, with a value for the last four")
+_SHA40 = re.compile(r"[0-9a-f]{40}")   # used with fullmatch: plan :3789 "40 lowercase hex" (ASCII class, no Unicode fold)
+_SHA_EQUALS = "--match-head-commit="
+_MERGE_FLAGS = {"--merge": "merge", "-m": "merge", "--delete-branch": "delete", "-d": "delete"}   # plan :3789; a name counts once
+_MERGE_VALUES = {"--subject": "subject", "-t": "subject", "--body": "body", "-b": "body", "--body-file": "body-file",
+                 "-F": "body-file", "--repo": "repo", "-R": "repo"}
+
+
+def _merge_args_reason(args: list) -> str:
+    """The reason (``""`` for none) that the words after ``gh pr merge`` are not the plan's pass shape (plan :3789, oracle O6a,
+    CD8): exactly one ``--merge``/``-m`` and one ``--match-head-commit <sha>`` (or ``=sha``), the sha full-matching
+    ``[0-9a-f]{40}``; besides those only ``--delete-branch``/``-d`` and the value options ``--subject``/``-t``,
+    ``--body``/``-b``, ``--body-file``/``-F``, ``--repo``/``-R`` (the next word is the value, whatever it starts with), each
+    name at most once (a repeat is another, unlisted argument); at most one selector (a word that is not an option, not
+    empty). No ``=`` form but the sha's, no cluster, exact case. Values are never echoed."""
+    seen: set = set()
+    selectors, i = 0, 0
+    while i < len(args):
+        word = args[i]
+        i += 1
+        if word == "--match-head-commit" or word.startswith(_SHA_EQUALS):
+            if "sha" in seen:
+                return _MERGE_REQUIRED
+            seen.add("sha")
+            if word == "--match-head-commit":
+                if i >= len(args):
+                    return _MERGE_REQUIRED
+                word = args[i]
+                i += 1
+            else:
+                word = word[len(_SHA_EQUALS):]
+            if _SHA40.fullmatch(word) is None:
+                return _MERGE_REQUIRED
+        elif word in _MERGE_FLAGS or word in _MERGE_VALUES:
+            name = _MERGE_FLAGS[word] if word in _MERGE_FLAGS else _MERGE_VALUES[word]
+            if name in seen:
+                return _MERGE_OTHER
+            seen.add(name)
+            if word in _MERGE_VALUES:
+                if i >= len(args):
+                    return _MERGE_OTHER
+                i += 1
+        elif word[:1] == "-":
+            return _MERGE_OTHER
+        else:
+            selectors += 1
+            if selectors > 1 or word == "":
+                return _MERGE_SELECTOR
+    if "merge" not in seen or "sha" not in seen:
+        return _MERGE_REQUIRED
+    return ""
+
+
+def _merge_line(args: list, p: Policy) -> list:
+    """The ``hook.bash.pr-merge`` lines of ``gh pr merge <args>`` (plan :3789): refused unless ``agent_may_merge(p.cfg)``; a
+    config that cannot say (a ``GateError``: ``cfg`` None, an invalid ``merge.mode``) is a refusal with the config reason
+    (T3 row GT7, GM15); then the shape of ``args`` (``_merge_args_reason``). Every actor gets the same line."""
+    try:
+        allowed = agent_may_merge(p.cfg)
+    except GateError as e:
+        return [GH_MERGE % (_MERGE_CONFIG % safe_text(p.cfg_error if p.cfg is None and p.cfg_error is not None else e))]
+    if not allowed:
+        return [GH_MERGE % _MERGE_HOST]
+    reason = _merge_args_reason(args)
+    return [GH_MERGE % reason] if reason else []
+
+
 def gh_refusals(text: str, p: Policy) -> list:
     """The lines of the ``gh`` list (plan :3787-3791, R-GH): a text that names ``gh`` with ``api``, ``alias``, ``pr merge`` or
     ``repo sync`` is refused unless it is exactly one plain command whose program (after the ``env`` unwrapping of ``git_call``,
@@ -1837,8 +1910,10 @@ def gh_refusals(text: str, p: Policy) -> list:
     ``FAIL hook.bash.compound`` with the scanner's reason (``the program is not gh`` for a shell); another program, or a refused
     ``env`` wrapper: ``FAIL hook.bash.not-gh`` (CD7); an option before the subcommand (decision Q16 (i) (a)): the same id. The
     rules then read the words of the command: ``gh repo sync`` is ``hook.bash.gh-sync``; ``gh alias set`` and ``gh alias import``
-    are ``hook.bash.gh-alias``. Every form of ``gh pr merge`` and ``gh api`` is refused for now (a stub: part 1c-B gives them the
-    plan's pass shapes). Every actor gets the same lines; no config, state or git read."""
+    are ``hook.bash.gh-alias``. ``gh pr merge`` is refused (``hook.bash.pr-merge``, a fixed reason) unless ``agent_may_merge`` of
+    the config is true and its words are the plan's pass shape (``_merge_line``); every other ``gh pr`` subcommand passes. Every
+    form of ``gh api`` is refused for now (a stub: part 1c-B gives it the plan's pass shapes). Every actor gets the same lines; the
+    config is read for ``pr merge`` only, and no state or git read."""
     _check_list_args(text, p)
     if not _gh_named(text):
         return []
@@ -1862,7 +1937,7 @@ def gh_refusals(text: str, p: Policy) -> list:
     if group == "api":
         return [GH_API_STUB]
     if group == "pr" and action == "merge":
-        return [GH_MERGE_STUB]
+        return _merge_line(words[2:], p)
     if group == "repo" and action == "sync":
         return [GH_SYNC]
     if group == "alias" and action in ("set", "import"):
