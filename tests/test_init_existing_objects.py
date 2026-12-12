@@ -29,6 +29,22 @@ a parent that several keys lie below is one object, one line naming the parent, 
 members ``pair-planned-git``, ``pair-below-hooks``, ``pair-migrate-link``, ``pair-migrate-ctl`` (the control: an unrelated fault
 still gets its line), ``pair-grandparent-out`` and the ``parent-link-*`` states).
 
+Fix round 1 part b1 (F-20261211-4a2u, review 1 F3; the hooks members stay F-20261211-4a2u's part b2): the members of 58db's
+class that the first product left out, each a cell of the product and not a hand list:
+
+* E1 the state directories with mode 000 (state ``unreadable``): ``reviews`` (doctor.registers, ``schema.entries_of`` lists
+  it), ``specs`` and ``plans`` (doctor.indexes, ``index._md_files`` lists them), and the state controls ``decisions``,
+  ``findings``, ``plan_state`` (doctor.registers and doctor.indexes: the stores and ``_tree_handoffs`` list them), ``claims`` and
+  ``programs`` (doctor.registers); ``receipts`` and ``playbooks`` are never listed by doctor: controls, accepted.
+* E2 ``.github/workflows/strict-delivery.yml`` with ``ci`` false (object ``ci-off``; ``doctor._Ci`` reads it with ``_read_bytes``:
+  doctor.extras): a directory, FIFO, link (dangling, inside, outside), non-UTF-8 bytes, mode 000 (not a parent that is no directory: see ``CI_STATES``).
+* E3 (U1) the content of an existing ``context.yml`` (``doctor._context`` calls ``context.load_text`` on the bytes it reads:
+  doctor.context) and ``INDEX.md`` (``gate_schema._check_file`` calls ``schema.validate_markdown`` on them: doctor.registers):
+  states ``invalid``, ``wrong-tag``, and for the context a 4300- and a 4301-digit integer (PC1: one verdict on both interpreters).
+  The line names the validator's reason, which this module does not copy (it checks the form of the line, not the text).
+* N1 the workflow object beside another line naming it: ``pair-ci-arch`` (``paths.architecture`` is the workflow path: one object,
+  one line naming both keys) and ``pair-ci-named`` (a state directory below it: ``_dir_plan``'s line names it, ours adds none).
+
 The class text, per member: no FIFO is ever opened blocking (the reads of ``init`` and of this module use ``O_NONBLOCK``)."""
 import contextlib
 import errno
@@ -68,15 +84,35 @@ CHECK = {"architecture": "doctor.indexes", "index": "doctor.registers", "reviews
          "specs": "doctor.indexes", "plans": "doctor.indexes"}
 LINKS = ("link-file-in", "link-file-out", "link-dir-in", "link-dir-out")
 PARENT = ("parent-link-in", "parent-link-out")
+# Mode 000 is readable by root: the member states ``unreadable`` are filtered out there (the explicit filter, F-20261211-4a2u).
+CAN_LOCK = os.geteuid() != 0
+LOCKED = ("unreadable",) if CAN_LOCK else ()
+CI = ".github/workflows/strict-delivery.yml"
+CONTEXT_BAD = {"invalid": "x: 1\n", "wrong-tag": "schema: context/2\n",
+               "int4300": "schema: context/1\nevery: " + "9" * 4300 + "\n",
+               "int4301": "schema: context/1\nevery: " + "9" * 4301 + "\n"}
+INDEX_BAD = {"invalid": "x\n", "wrong-tag": OVERVIEW.replace("overview/2", "overview/1")}
+BAD_TEXT = {"index": INDEX_BAD, "context": CONTEXT_BAD}
 # By hand: the states of each object (the filter of unbuildable members: a directory-typed key has no non-UTF-8 state).
 STATES = {
     "architecture": ("absent", "file", "dir", "fifo", "dangling", *LINKS, "nonutf8", *PARENT),
-    "index": ("absent", "file", "dir", "fifo", "dangling", *LINKS, "nonutf8", *PARENT),
-    "reviews": ("absent", "file", "dir", "fifo", "dangling", *LINKS, *PARENT),
-    "specs": ("absent", "file", "dir", "fifo", "dangling", "dangling-out", *LINKS, *PARENT),
-    "plans": ("absent", "file", "dir", "fifo", "dangling", "dangling-out", *LINKS, *PARENT),
-    "context": ("absent", "file", "dir", "fifo", "dangling", "link-file-in", "link-file-out", "nonutf8"),
+    "index": ("absent", "file", "dir", "fifo", "dangling", *LINKS, "nonutf8", *PARENT, *INDEX_BAD),
+    "reviews": ("absent", "file", "dir", "fifo", "dangling", *LINKS, *PARENT, *LOCKED),
+    "specs": ("absent", "file", "dir", "fifo", "dangling", "dangling-out", *LINKS, *PARENT, *LOCKED),
+    "plans": ("absent", "file", "dir", "fifo", "dangling", "dangling-out", *LINKS, *PARENT, *LOCKED),
+    "context": ("absent", "file", "dir", "fifo", "dangling", "link-file-in", "link-file-out", "nonutf8", *CONTEXT_BAD),
 }
+# The workflow's parents (``.github``, ``.github/workflows`` a link or a file) are no state of the product: doctor FAILs on them
+# (``doctor.extras``: ``parent .github is not a directory``), but tests.test_init_path_matrix pins them accepted at plan (cells HP-gh and
+# HP-ghwf, hand oracle ``doctor_fails``, unchanged by this round): a divergence of the brief, reported under Decision needed.
+CI_STATES = ("absent", "file", "dir", "fifo", "dangling", "link-file-in", "link-file-out", "nonutf8", *LOCKED)
+LOCKED_KEYS = ("decisions", "findings", "claims", "plan_state", "programs")  # doctor lists these directories
+# By hand, from doctor's text: the doctor checks that FAIL on an unreadable state directory (the stores are read by registers
+# and by the index render, claims and programs by registers only).
+LOCKED_CHECKS = {"decisions": ("doctor.registers", "doctor.indexes"), "findings": ("doctor.registers", "doctor.indexes"),
+                 "claims": ("doctor.registers",), "plan_state": ("doctor.registers", "doctor.indexes"),
+                 "programs": ("doctor.registers",)}
+UNREADABLE = "cannot read the directory (Permission denied)"
 HOOKS_STATES = ("absent", "dir", "file", "fifo", "dangling", "link-file-in", "link-dir-in", "link-dir-out", "nonutf8",
                 "git-link")
 WT_STATES = ("absent", "dir", "file", "fifo", "dangling", "link-dir-in")  # the common git directory of a linked worktree
@@ -84,9 +120,10 @@ HP_STATES = ("absent", "dir", "file", "fifo", "link-dir-in")  # core.hooksPath i
 CONTROL_STATES = ("absent", "file", "dir", "fifo", "link-dir-in")
 SINGLES = ("pair-arch-index", "pair-specs-plans", "pair-hooks-named", "pair-named-parent", "pair-specs-eq-plans",
            "pair-outside-both", "pair-nonascii", "pair-planned-git", "pair-below-hooks", "pair-migrate-link",
-           "pair-migrate-ctl", "pair-grandparent-out", "pc1-4300", "pc1-4301", "pc1-a7c0", "healthy-default", "healthy-moved",
-           "healthy-specs-root")
-N_GUARDED = {"architecture": 12, "index": 12, "reviews": 11, "specs": 12, "plans": 12, "context": 8}
+           "pair-migrate-ctl", "pair-grandparent-out", "pair-ci-arch", "pair-ci-named", "pc1-4300", "pc1-4301", "pc1-a7c0",
+           "pc1-a7c0-state", "healthy-default", "healthy-moved", "healthy-specs-root")
+N_GUARDED = {"architecture": 12, "index": 14, "reviews": 11 + len(LOCKED), "specs": 12 + len(LOCKED),
+             "plans": 12 + len(LOCKED), "context": 12}
 
 
 def members():
@@ -99,15 +136,17 @@ def members():
                         ("hp-in", HP_STATES), ("hp-out", ("file", "fifo")), ("hp-on", ("file",)),
                         ("hp-dd", ("file",))):
         out.extend((obj, "default", st) for st in states)
+    out.extend(("ci-off", "default", st) for st in CI_STATES)
     for key in (*STATE_KEYS, "receipts"):
-        out.extend(("ctl-" + key, "default", st) for st in CONTROL_STATES)
+        out.extend(("ctl-" + key, "default", st) for st in CONTROL_STATES + LOCKED)
     out.extend((s, "moved" if s == "healthy-moved" else "default", "-") for s in SINGLES)
     return out
 
 
-# By hand: guarded keys 24 + 24 + 22 + 24 + 24 + 16 = 134; hooks 10 + 10 + 6 + 5 + 2 + 1 + 1 = 35; controls 7 x 5 = 35;
-# singles 13 + 5 (``SINGLES``: the five added by F-20261211-y6iv and -ijdr, ``pair-planned-git`` to ``pair-grandparent-out``).
-MEMBER_COUNT = 134 + 35 + 35 + 18
+# By hand (L = 1 unless root): guarded keys 24 + 28 + 2 (11 + L) + 2 (12 + L) + 2 (12 + L) + 24 = 146 + 6 L; hooks 10 + 10 + 6 + 5 + 2 + 1 + 1
+# = 35; controls 7 (5 + L) = 35 + 7 L; the workflow 8 + L; singles 13 + 5 (the five of F-20261211-y6iv and -ijdr, ``pair-planned-git``
+# to ``pair-grandparent-out``) + 3 (``pair-ci-arch``, ``pair-ci-named``, ``pc1-a7c0-state``): 21. 222 before this round.
+MEMBER_COUNT = 146 + 35 + 35 + 8 + 21 + 14 * len(LOCKED)
 
 
 def snapshot(root):
@@ -120,8 +159,11 @@ def snapshot(root):
             if stat.S_ISLNK(st.st_mode):
                 out.append((p, "link", os.readlink(p)))
             elif stat.S_ISREG(st.st_mode):
-                with open(p, "rb") as fh:
-                    out.append((p, st.st_mode, fh.read()))
+                try:
+                    with open(p, "rb") as fh:
+                        out.append((p, st.st_mode, fh.read()))
+                except PermissionError:  # a mode 000 file: its mode is the snapshot
+                    out.append((p, st.st_mode, None))
             else:
                 out.append((p, st.st_mode, None))
     return out
@@ -168,10 +210,12 @@ def expected_key(key, layout, state):
     elif key == "reviews":
         reason = {"file": NOTDIR % path, "fifo": NOTDIR % path, "dangling": SYM % path, "link-file-in": SYM % path,
                   "link-file-out": SYM % path, "link-dir-in": SYM % path, "link-dir-out": SYM % path,
-                  "parent-link-in": SYM % parent_of(path), "parent-link-out": SYM % parent_of(path)}.get(state)
-    else:  # specs, plans: doctor resolves every link and refuses a directory outside the repository
-        reason = "resolves outside the repository" if state in ("link-file-out", "link-dir-out", "dangling-out",
-                                                                "parent-link-out") else None
+                  "parent-link-in": SYM % parent_of(path), "parent-link-out": SYM % parent_of(path),
+                  "unreadable": UNREADABLE}.get(state)
+    else:  # specs, plans: doctor resolves every link and refuses a directory outside the repository, and lists the directory
+        reason = ("resolves outside the repository" if state in ("link-file-out", "link-dir-out", "dangling-out",
+                                                                 "parent-link-out") else
+                  UNREADABLE if state == "unreadable" else None)
     if state in PARENT:  # F-20261211-ijdr F5: the object is the linked parent, whichever key's path lies below it
         path = parent_of(path)
     return None if reason is None else key_line(path, [key], reason, [check])
@@ -205,9 +249,25 @@ def expected_hooks(obj, state):
     return None
 
 
+def obj_line(path, labels, reason, checks):
+    return "%s (%s): %s; doctor refuses this repository state (%s)" % (path, ", ".join(labels), reason, ", ".join(checks))
+
+
 def expected(m):
-    """``None`` (accepted), ``"old"`` (an earlier refusal of init stands), or the one conflict line (by hand)."""
+    """``None`` (accepted), ``"old"`` (an earlier refusal of init stands), ``("content", path, key, check)`` (the line's form: the
+    validator's own reason is not copied), or the conflict lines (by hand)."""
     obj, layout, state = m
+    if obj in BAD_TEXT and state in BAD_TEXT[obj]:  # E3: doctor's own validator refuses the bytes
+        return ("content", LAYOUTS[layout][obj], obj, "doctor.context" if obj == "context" else "doctor.registers")
+    if obj == "ci-off":  # E2: ``doctor._Ci`` reads the workflow with ``_read_bytes``, whatever ``ci`` says of installing it
+        if state in ("absent", "file"):
+            return None
+        reason = {"nonutf8": "is not valid UTF-8", "unreadable": "cannot be read (Permission denied)"}.get(
+            state, "is not a regular file")
+        return [obj_line(CI, ["CI workflow"], reason, ["doctor.extras"])]
+    if obj.startswith("ctl-") and state == "unreadable":  # E1: the state directories doctor lists; receipts, playbooks it never reads
+        key = obj[4:]
+        return [obj_line(STATE_KEYS[key], ["paths." + key], UNREADABLE, LOCKED_CHECKS[key])] if key in LOCKED_KEYS else None
     if obj in LAYOUTS[layout] and obj != "context":
         if state in PARENT and layout == "default":
             # the five default paths share the parent ``docs/strict-delivery``: a link there is one object, one line (F5), naming
@@ -252,6 +312,10 @@ def expected(m):
         return ["docs (paths.architecture, paths.reviews, paths.specs, paths.plans): docs is a symlink; directories must be "
                 "real directories; resolves outside the repository; doctor refuses this repository state "
                 "(doctor.indexes, doctor.registers)"]
+    if obj == "pair-ci-arch":  # the architecture file is the workflow, a FIFO: one object, one line naming both keys
+        return [obj_line(CI, ["paths.architecture", "CI workflow"], "is not a regular file", ["doctor.indexes", "doctor.extras"])]
+    if obj == "pair-ci-named":  # a state directory below the workflow, a FIFO: ``_dir_plan``'s line names it, ours adds none
+        return CI + ": exists and is not a directory"
     if obj == "pair-hooks-named":  # the state directory ``decisions`` is the hooks directory: ``_dir_plan``'s line names it
         return ".git/hooks: exists and is not a directory"
     if obj == "pair-specs-plans":
@@ -272,6 +336,7 @@ class Cases(helpers.GitIsolatedTestCase):
         self.ans_off = self.put_answers("off", False)
         self.ans_on = self.put_answers("on", True)
         self.ans_mig = self.put_answers("mig", False, migrate=True)
+        self.locked = []  # the mode 000 paths of the member being run: the mode is restored before its sandbox is removed
 
     def put_answers(self, name, hooks, migrate=None):
         path = os.path.join(self.tmp, "answers-%s.yml" % name)
@@ -365,6 +430,14 @@ class Cases(helpers.GitIsolatedTestCase):
             target = inside if state.endswith("in") else outside
             os.mkdir(target)
             os.symlink(target, path)
+        elif state == "unreadable":  # E1: a directory nobody may list
+            os.mkdir(path)
+            os.chmod(path, 0)
+            self.locked.append(path)
+        elif state == "unreadable-file":  # E2: a file nobody may read
+            self.write(path, text)
+            os.chmod(path, 0)
+            self.locked.append(path)
         elif state == "nonutf8":
             with open(path, "wb") as fh:
                 fh.write(b"\xff\xfe\x00bad\n")
@@ -385,7 +458,12 @@ class Cases(helpers.GitIsolatedTestCase):
         custom = None
         if obj.startswith("pc1"):
             long_path = "docs/" + "9" * (4300 if obj.endswith("4300") else 4301) + ".md"
-            custom = {"architecture": {"pc1-4300": long_path, "pc1-4301": long_path, "pc1-a7c0": "docs/Ꟁ.md"}[obj]}
+            custom = ({"decisions": "design/Ꟁ/decisions"} if obj == "pc1-a7c0-state" else
+                      {"architecture": {"pc1-4300": long_path, "pc1-4301": long_path, "pc1-a7c0": "docs/Ꟁ.md"}[obj]})
+        elif obj == "pair-ci-arch":
+            custom = {"architecture": CI}
+        elif obj == "pair-ci-named":
+            custom = {"claims": CI + "/c"}
         elif obj == "pair-hooks-named":
             custom = {"decisions": ".git/hooks"}
         elif obj == "pair-named-parent":
@@ -407,7 +485,14 @@ class Cases(helpers.GitIsolatedTestCase):
             shutil.copytree(self.template(layout, custom), root, symlinks=True)
         if obj in paths:
             text = {"architecture": ARCH_TEXT, "index": OVERVIEW, "context": CONTEXT_TEXT}.get(obj, "x\n")
+            if state in BAD_TEXT.get(obj, {}):  # E3: a regular file whose content doctor's validator refuses
+                text, state = BAD_TEXT[obj][state], "file"
             self.shape(d, root, os.path.join(root, paths[obj]), state, text)
+        elif obj == "ci-off":  # E2
+            self.shape(d, root, os.path.join(root, *CI.split("/")), "unreadable-file" if state == "unreadable" else state, "x\n")
+        elif obj in ("pair-ci-arch", "pair-ci-named"):  # the workflow path is a FIFO
+            os.makedirs(os.path.join(root, ".github", "workflows"))
+            os.mkfifo(os.path.join(root, *CI.split("/")))
         elif obj in ("hooks-off", "hooks-on"):
             answers = self.ans_on if obj == "hooks-on" else self.ans_off
             hooks = os.path.join(root, ".git", "hooks")
@@ -488,12 +573,17 @@ class Cases(helpers.GitIsolatedTestCase):
             return RECORDS[m]
         with tempfile.TemporaryDirectory(dir=self.tmp) as d:
             d = os.path.realpath(d)
-            root, answers = self.build(d, m)
-            before = snapshot(d)
-            plan = self.init("plan", root, answers)
-            plan_same = snapshot(d) == before
-            applied = self.init("apply", root, answers)
-            apply_same = snapshot(d) == before
+            self.locked = []
+            try:
+                root, answers = self.build(d, m)
+                before = snapshot(d)
+                plan = self.init("plan", root, answers)
+                plan_same = snapshot(d) == before
+                applied = self.init("apply", root, answers)
+                apply_same = snapshot(d) == before
+            finally:
+                for path in reversed(self.locked):  # the sandbox must be removable: the mode is restored, whatever happened
+                    os.chmod(path, 0o700)
             rec = {"plan": (plan[0], plan[1].replace(d, "<D>")), "apply": (applied[0], applied[1].replace(d, "<D>")),
                    "plan_same": plan_same, "apply_same": apply_same}
         RECORDS[m] = rec
@@ -528,9 +618,17 @@ class Cases(helpers.GitIsolatedTestCase):
             elif want == "NON-ASCII":  # D1's line names the spelling; the existing FIFO gets no second line
                 self.assertEqual(len(lines), 1, po)
                 self.assertIn("holds a character outside ASCII space to '~'", lines[0])
+            elif type(want) is tuple:  # E3: one line of the right form; the reason is the validator's own
+                _kind, path, key, check = want
+                head, tail = "%s (paths.%s): " % (path, key), "; doctor refuses this repository state (%s)" % check
+                self.assertEqual(len(lines), 1, po)
+                self.assertTrue(lines[0].startswith(head) and lines[0].endswith(tail), lines)
+                self.assertGreater(len(lines[0]), len(head) + len(tail), lines)
+                self.assertFalse(lines[0][len(head):].startswith("cannot be checked"), lines)  # the validator refused: a GateError
             elif want == "CONFIG-REFUSED":  # config.load refuses U+A7C0 (not printable on every Unicode version), before any plan
                 self.assertEqual((lines, po.startswith("FAIL init.config: ")), ([], True), po)
-                self.assertIn("paths.architecture: must be a non-empty normalised repo-relative path of printable characters", po)
+                key = "decisions" if m[0] == "pc1-a7c0-state" else "architecture"
+                self.assertIn("paths.%s: must be a non-empty normalised repo-relative path of printable characters" % key, po)
             else:
                 self.assertEqual(lines, want, po)
 
@@ -542,7 +640,7 @@ class TestMembers(Cases):
     def test_generator(self):  # the product of the dimensions, counted by hand
         ms = members()
         self.assertEqual((len(ms), len(set(ms))), (MEMBER_COUNT, MEMBER_COUNT))
-        self.assertEqual(MEMBER_COUNT, 222)
+        self.assertEqual(MEMBER_COUNT, 259 if CAN_LOCK else 245)
         for obj, n in N_GUARDED.items():
             self.assertEqual(len(STATES[obj]), n, obj)
         self.assertEqual(sorted(DEFAULT), sorted(MOVED))
@@ -566,16 +664,16 @@ class TestMembers(Cases):
         self.assertEqual(self.group(lambda m: m[0] in ("wt-hooks", "hp-in", "hp-out", "hp-on", "hp-dd")), 15)
 
     def test_file_keys(self):  # G3, G4: architecture, index, context, at the default and the moved layout
-        self.assertEqual(self.group(lambda m: m[0] in ("architecture", "index", "context")), 64)
+        self.assertEqual(self.group(lambda m: m[0] in ("architecture", "index", "context")), 76)
 
     def test_directory_keys(self):  # G3, G4: reviews, specs, plans
-        self.assertEqual(self.group(lambda m: m[0] in ("reviews", "specs", "plans")), 70)
+        self.assertEqual(self.group(lambda m: m[0] in ("reviews", "specs", "plans")), 70 + 6 * len(LOCKED))
 
     def test_controls(self):  # the state directories and receipts: init's earlier verdicts stand
-        self.assertEqual(self.group(lambda m: m[0].startswith("ctl-") or m[0].startswith("healthy")), 35 + 3)
+        self.assertEqual(self.group(lambda m: m[0].startswith("ctl-") or m[0].startswith("healthy")), 35 + 7 * len(LOCKED) + 3)
 
     def test_one_line_per_object(self):  # H: two keys naming one object, one line; two directories that are one
-        self.assertEqual(self.group(lambda m: m[0].startswith("pair-")), 12)
+        self.assertEqual(self.group(lambda m: m[0].startswith("pair-")), 14)
 
     def test_unreadable_component(self):  # an lstat error that is neither ENOENT nor ENAMETOOLONG is the fault, in doctor's words
         want = ("docs/strict-delivery/architecture.md (paths.architecture): docs/strict-delivery/architecture.md cannot be "
@@ -597,8 +695,25 @@ class TestMembers(Cases):
                 self.assertEqual((code, self.conflicts(out)), (1, [want]), out)
             self.assertEqual(snapshot(d), before)
 
-    def test_path_edges(self):  # PC1: 4300 and 4301 digits, U+A7C0: one verdict (init's own line), none of ours
-        self.assertEqual(self.group(lambda m: m[0].startswith("pc1-")), 3)
+    def test_workflow(self):  # E2: the CI workflow with ci false, doctor.extras reads it
+        self.assertEqual(self.group(lambda m: m[0] == "ci-off"), 8 + len(LOCKED))
+
+    def test_context_cannot_be_checked(self):  # E3: an exception that is no GateError is doctor's "cannot be checked" FAIL (``_guarded``)
+        want = (".strict-delivery/context.yml (paths.context): cannot be checked: ValueError: boom; doctor refuses this "
+                "repository state (doctor.context)")
+        with tempfile.TemporaryDirectory(dir=self.tmp) as d:
+            root = os.path.join(d, "r")
+            shutil.copytree(self.template("default"), root, symlinks=True)
+            self.write(os.path.join(root, ".strict-delivery", "context.yml"), CONTEXT_TEXT)
+            before = snapshot(d)
+            with mock.patch.object(init.context, "load_text", side_effect=ValueError("boom")):
+                results = [self.init(sub, root, self.ans_off) for sub in ("plan", "apply")]
+            for code, out in results:
+                self.assertEqual((code, self.conflicts(out)), (1, [want]), out)
+            self.assertEqual(snapshot(d), before)
+
+    def test_path_edges(self):  # PC1: 4300 and 4301 digits (a path; a context integer), U+A7C0 (a path, a state directory): one verdict
+        self.assertEqual(self.group(lambda m: m[0].startswith("pc1-") or (m[0] == "context" and m[2] in ("int4300", "int4301"))), 8)
 
     def test_invariant_and_nothing_written(self):  # I1, W1: the whole product
         ms = members()

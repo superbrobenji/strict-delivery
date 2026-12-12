@@ -9,9 +9,12 @@
 # the repeated message "cannot be read (%s)" of `_read_fault`'s second handler (one id per distinct message: the first stands for it), `range(1, len(parts))` of
 # `_escape_fault` as `range(0, len(parts))` or `range(1, len(parts) + 1)` (the empty prefix resolves to the root, which lies inside; the whole path is outside already: the same result).
 # Since the fix of F-20261211-y6iv and -ijdr (round 1 of Task 4d.4 part B): `_named_objects` (the names a plan line holds) and `_escape_fault`'s object; ids 4d4-b-46 to -52.
+# Since the fix of F-20261211-4a2u (round 1 part b1, review 1 F3): `_unreadable_fault`, `_directory_fault`, `_overview_fault`'s and `_context_fault`'s content judges and the
+# workflow block of `_doctor_existing`; ids 4d4-b-53 to -69. Not planted: the constants (`_REASON_MAX`, the doctor check names of `_EXISTING`), the lambda of the context row.
 M = {
     '4d4-b-1': ('gates/tools/init.py', '            if e.errno == errno.ENAMETOOLONG:\n', '            if e.errno != errno.ENAMETOOLONG:\n'),
     # dropped 4d4-b-2: it shifted the operand of `i == len(parts) - 1` (-2); stream-common :84.2 plants only `!=` for `==` (review 1 F6, F-20261211-ijdr); 4d4-b-46 is the `!=` id
+    # re-pointed in the fix of F-20261211-4a2u (`_read_fault` became `_read_data`, which returns the bytes with the fault; the call of `_doctor_existing` takes `cfg`): 4d4-b-14, -15, -19, -29, -45
     # dropped 4d4-b-3: it shifted the operand of `i == len(parts) - 1` (+0); the same rule, the same replacement 4d4-b-46
     # re-pointed in the fix of F-20261211-y6iv, -ijdr (their old text changed with `_walk_fault`'s `where` and the judges' `(object, reason)` result; same mutation): 4d4-b-12, -13, -26 to -32, -37 to -43
     '4d4-b-4': ('gates/tools/init.py', '        if i == len(parts) - 1 and last == "file":\n', '        if i == len(parts) - 1 and last != "file":\n'),
@@ -24,12 +27,12 @@ M = {
     '4d4-b-11': ('gates/tools/init.py', '"%s is not a directory" % sub', '"%s is no directory" % sub'),
     '4d4-b-12': ('gates/tools/init.py', 'else "is not a regular file", sub\n', 'else "is no regular file", sub\n'),
     '4d4-b-13': ('gates/tools/init.py', 'return obj, "resolves outside the repository"', 'return obj, "resolves out of the repository"'),
-    '4d4-b-14': ('gates/tools/init.py', 'return "is not valid UTF-8"', 'return "is not valid utf-8"'),
-    '4d4-b-15': ('gates/tools/init.py', '        return "cannot be read (%s)" % (e.strerror or type(e).__name__)\n    try:\n        if not stat.S_ISREG', '        return "cannot be reading (%s)" % (e.strerror or type(e).__name__)\n    try:\n        if not stat.S_ISREG'),
+    '4d4-b-14': ('gates/tools/init.py', 'return None, "is not valid UTF-8"', 'return None, "is not valid utf-8"'),
+    '4d4-b-15': ('gates/tools/init.py', '        return None, "cannot be read (%s)" % (e.strerror or type(e).__name__)\n    try:\n        if not stat.S_ISREG', '        return None, "cannot be reading (%s)" % (e.strerror or type(e).__name__)\n    try:\n        if not stat.S_ISREG'),
     '4d4-b-16': ('gates/tools/init.py', '"%s (git hooks directory): %s; doctor refuses this repository state (%s)"', '"%s (git hook directory): %s; doctor refuses this repository state (%s)"'),
     '4d4-b-17': ('gates/tools/init.py', '        out.append("%s (%s): %s; doctor refuses this repository state (%s)"', '        out.append("%s (%s): %s; doctor refuses this repository condition (%s)"'),
     '4d4-b-18': ('gates/tools/init.py', 'one directory; doctor refuses this layout (doctor.indexes)', 'one folder; doctor refuses this layout (doctor.indexes)'),
-    '4d4-b-19': ('gates/tools/init.py', '        if not stat.S_ISREG(os.fstat(fd).st_mode):\n            return "is not a regular file"', '        if stat.S_ISREG(os.fstat(fd).st_mode):\n            return "is not a regular file"'),
+    '4d4-b-19': ('gates/tools/init.py', '        if not stat.S_ISREG(os.fstat(fd).st_mode):\n            return None, "is not a regular file"', '        if stat.S_ISREG(os.fstat(fd).st_mode):\n            return None, "is not a regular file"'),
     '4d4-b-20': ('gates/tools/init.py', '        if fd >= 0:\n            os.close(fd)', '        if True:\n            os.close(fd)'),
     '4d4-b-21': ('gates/tools/init.py', '    if rel == ".." or rel.startswith(".." + os.sep):\n        if githooks', '    if rel != ".." or rel.startswith(".." + os.sep):\n        if githooks'),
     '4d4-b-22': ('gates/tools/init.py', 'rel.startswith(".." + os.sep):\n        if githooks', 'rel.startswith(".."):\n        if githooks'),
@@ -39,7 +42,7 @@ M = {
     '4d4-b-26': ('gates/tools/init.py', '    if fault is not None or not present:\n        return None if fault is None', '    if fault is None or not present:\n        return None if fault is None'),
     '4d4-b-27': ('gates/tools/init.py', '    if fault is not None or not present:\n        return None if fault is None', '    if fault is not None or present:\n        return None if fault is None'),
     '4d4-b-28': ('gates/tools/init.py', '    if fault is not None or not present:\n        return None if fault is None', '    if fault is not None and not present:\n        return None if fault is None'),
-    '4d4-b-29': ('gates/tools/init.py', '    reason = _read_fault(path) if os.path.lexists(path) else None', '    reason = _read_fault(path) if not os.path.lexists(path) else None'),
+    '4d4-b-29': ('gates/tools/init.py', '    if not os.path.lexists(path):\n        return None\n    data, reason = _read_data(path)\n    if reason is None:\n        errs', '    if os.path.lexists(path):\n        return None\n    data, reason = _read_data(path)\n    if reason is None:\n        errs'),
     '4d4-b-30': ('gates/tools/init.py', '    return real == base or real.startswith(base.rstrip(os.sep) + os.sep)\n', '    return real != base or real.startswith(base.rstrip(os.sep) + os.sep)\n'),
     '4d4-b-31': ('gates/tools/init.py', 'real.startswith(base.rstrip(os.sep) + os.sep)\n', 'real.startswith(base.rstrip(os.sep))\n'),
     '4d4-b-32': ('gates/tools/init.py', '    return real == base or real.startswith(base.rstrip(os.sep) + os.sep)\n', '    return real == base and real.startswith(base.rstrip(os.sep) + os.sep)\n'),
@@ -55,7 +58,7 @@ M = {
     '4d4-b-42': ('gates/tools/init.py', '    if specs != plans and not faulted & {specs, plans}:', '    if not faulted & {specs, plans}:'),
     '4d4-b-43': ('gates/tools/init.py', '    if specs != plans and not faulted & {specs, plans}:', '    if specs != plans and faulted & {specs, plans}:'),
     '4d4-b-44': ('gates/tools/init.py', '        if same:\n            out.append(', '        if not same:\n            out.append('),
-    '4d4-b-45': ('gates/tools/init.py', '_doctor_existing(root, cfg["paths"], not extra.hooks_refused, conflicts)', '_doctor_existing(root, cfg["paths"], extra.hooks_refused, conflicts)'),
+    '4d4-b-45': ('gates/tools/init.py', '_doctor_existing(root, cfg, not extra.hooks_refused, conflicts)', '_doctor_existing(root, cfg, extra.hooks_refused, conflicts)'),
     # F-20261211-ijdr F6 (the `!=` id of `_walk_fault`'s last-component guard) and the guards added by the fix of F-20261211-y6iv, -ijdr F5
     '4d4-b-46': ('gates/tools/init.py', '        if i == len(parts) - 1 and last == "file":\n', '        if i != len(parts) - 1 and last == "file":\n'),
     '4d4-b-47': ('gates/tools/init.py', '        if pair is not None:\n', '        if pair is None:\n'),
@@ -64,6 +67,24 @@ M = {
     '4d4-b-50': ('gates/tools/init.py', '    for i in range(1, len(parts)):\n', '    for i in range(2, len(parts)):\n'),
     '4d4-b-51': ('gates/tools/init.py', '    for i in range(1, len(parts)):\n', '    for i in range(1, len(parts) - 1):\n'),
     '4d4-b-52': ('gates/tools/init.py', '    if _within(os.path.realpath(os.path.join(root, *parts)), base):\n', '    if not _within(os.path.realpath(os.path.join(root, *parts)), base):\n'),
+    # F-20261211-4a2u (review 1 F3, the non-hooks members): the listing judge, the content judges of INDEX.md and context.yml and the workflow file
+    '4d4-b-53': ('gates/tools/init.py', '    if reason is None:\n        errs = schema.validate_markdown', '    if reason is not None:\n        errs = schema.validate_markdown'),
+    '4d4-b-54': ('gates/tools/init.py', 'reason = errs[0][:_REASON_MAX] if errs else None', 'reason = errs[0][:_REASON_MAX] if not errs else None'),
+    '4d4-b-55': ('gates/tools/init.py', '    if not os.path.lexists(path):\n        return None\n    data, reason = _read_data(path)\n    if reason is None:\n        try:', '    if os.path.lexists(path):\n        return None\n    data, reason = _read_data(path)\n    if reason is None:\n        try:'),
+    '4d4-b-56': ('gates/tools/init.py', '    if reason is None:\n        try:\n            context.load_text', '    if reason is not None:\n        try:\n            context.load_text'),
+    '4d4-b-57': ('gates/tools/init.py', '"cannot be checked: %s: %s" % (type(e).__name__, e)', '"cannot be check: %s: %s" % (type(e).__name__, e)'),
+    '4d4-b-58': ('gates/tools/init.py', '        except GateError as e:\n            reason = str(e)', '        except KeyError as e:\n            reason = str(e)'),
+    '4d4-b-59': ('gates/tools/init.py', '    except (FileNotFoundError, NotADirectoryError):\n        return None\n    except OSError as e:\n        return rel, ', '    except (NotADirectoryError,):\n        return None\n    except OSError as e:\n        return rel, '),
+    '4d4-b-60': ('gates/tools/init.py', '    except (FileNotFoundError, NotADirectoryError):\n        return None\n    except OSError as e:\n        return rel, ', '    except (FileNotFoundError,):\n        return None\n    except OSError as e:\n        return rel, '),
+    '4d4-b-61': ('gates/tools/init.py', '"cannot read the directory (%s)" % (e.strerror', '"cannot read the directories (%s)" % (e.strerror'),
+    '4d4-b-62': ('gates/tools/init.py', '    return _unreadable_fault(root, rel) if fault is None else (where, fault)', '    return _unreadable_fault(root, rel) if fault is not None else (where, fault)'),
+    '4d4-b-63': ('gates/tools/init.py', '    return _escape_fault(root, rel) or _unreadable_fault(root, rel)', '    return _escape_fault(root, rel) and _unreadable_fault(root, rel)'),
+    '4d4-b-64': ('gates/tools/init.py', '    return _escape_fault(root, rel) or _unreadable_fault(root, rel)', '    return _unreadable_fault(root, rel)'),
+    '4d4-b-65': ('gates/tools/init.py', '    return _escape_fault(root, rel) or _unreadable_fault(root, rel)', '    return _escape_fault(root, rel)'),
+    '4d4-b-66': ('gates/tools/init.py', '    if not _is_reported(CI_PATH, names):', '    if _is_reported(CI_PATH, names):'),
+    '4d4-b-67': ('gates/tools/init.py', '        fault = _architecture_fault(root, CI_PATH)\n        if fault is not None and fault[0] == CI_PATH:', '        fault = _architecture_fault(root, CI_PATH)\n        if fault is None and fault[0] == CI_PATH:'),
+    '4d4-b-68': ('gates/tools/init.py', 'note(fault[0], "CI workflow", fault[1]', 'note(fault[0], "CI workflows", fault[1]'),
+    '4d4-b-69': ('gates/tools/init.py', '        if fault is not None and fault[0] == CI_PATH:', '        if fault is not None and fault[0] != CI_PATH:'),
 }
 KILL = {
     '4d4-b-1': ('tests.test_init_existing_objects',),
@@ -116,6 +137,23 @@ KILL = {
     '4d4-b-50': ('tests.test_init_existing_objects',),
     '4d4-b-51': ('tests.test_init_existing_objects',),
     '4d4-b-52': ('tests.test_init_existing_objects',),
+    '4d4-b-53': ('tests.test_init_existing_objects',),
+    '4d4-b-54': ('tests.test_init_existing_objects',),
+    '4d4-b-55': ('tests.test_init_existing_objects',),
+    '4d4-b-56': ('tests.test_init_existing_objects',),
+    '4d4-b-57': ('tests.test_init_existing_objects',),
+    '4d4-b-58': ('tests.test_init_existing_objects',),
+    '4d4-b-59': ('tests.test_init_existing_objects',),
+    '4d4-b-60': ('tests.test_init_existing_objects',),
+    '4d4-b-61': ('tests.test_init_existing_objects',),
+    '4d4-b-62': ('tests.test_init_existing_objects',),
+    '4d4-b-63': ('tests.test_init_existing_objects',),
+    '4d4-b-64': ('tests.test_init_existing_objects',),
+    '4d4-b-65': ('tests.test_init_existing_objects',),
+    '4d4-b-66': ('tests.test_init_existing_objects',),
+    '4d4-b-67': ('tests.test_init_existing_objects',),
+    '4d4-b-68': ('tests.test_init_existing_objects',),
+    '4d4-b-69': ('tests.test_init_existing_objects',),
 }
 GUARD = (
     '4d4-b-1',
@@ -158,4 +196,18 @@ GUARD = (
     '4d4-b-50',
     '4d4-b-51',
     '4d4-b-52',
+    '4d4-b-53',
+    '4d4-b-54',
+    '4d4-b-55',
+    '4d4-b-56',
+    '4d4-b-58',
+    '4d4-b-59',
+    '4d4-b-60',
+    '4d4-b-62',
+    '4d4-b-63',
+    '4d4-b-64',
+    '4d4-b-65',
+    '4d4-b-66',
+    '4d4-b-67',
+    '4d4-b-69',
 )

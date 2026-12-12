@@ -22,7 +22,7 @@ import sys
 from dataclasses import dataclass, field
 from typing import Optional
 
-from gates.lib import (config, detect, dispatch, docmove, gitinfo, host, managed, migrations, plugin, print_table,
+from gates.lib import (config, context, detect, dispatch, docmove, gitinfo, host, managed, migrations, plugin, print_table,
                        profiles, schema, templates, yamlsub)
 from gates.lib.result import GateError, GitNotFound, _GateParser, run_check, safe_text
 from gates.tools import doctor, githooks
@@ -664,29 +664,34 @@ def _walk_fault(base: str, parts: list, last: str) -> tuple:
     return True, None, None
 
 
-def _read_fault(path: str) -> Optional[str]:
-    """The fault of reading ``path`` as a UTF-8 regular file, or ``None``. A link is followed (as ``doctor`` reads the
-    index file); the descriptor is opened non-blocking and ``fstat``ed, so a FIFO is never blocked on and never read."""
+_REASON_MAX = 200  # characters of a validator's reason shown in a conflict line (a content problem can echo the file)
+
+
+def _read_data(path: str) -> tuple:
+    """``(data, fault)`` of reading ``path`` as a UTF-8 regular file: the bytes and ``None``, or ``None`` and the fault. A link is
+    followed (as ``doctor`` reads the index file); the descriptor is opened non-blocking and ``fstat``ed, so a FIFO is never
+    blocked on and never read. The file is read once: the content judges (``_overview_fault``, ``_context_fault``) take the
+    bytes this read returns (F-20261211-4a2u)."""
     try:
         fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))
     except OSError as e:
-        return "cannot be read (%s)" % (e.strerror or type(e).__name__)
+        return None, "cannot be read (%s)" % (e.strerror or type(e).__name__)
     try:
         if not stat.S_ISREG(os.fstat(fd).st_mode):
-            return "is not a regular file"
+            return None, "is not a regular file"
         with os.fdopen(fd, "rb") as fh:
             fd = -1
             data = fh.read()
     except OSError as e:
-        return "cannot be read (%s)" % (e.strerror or type(e).__name__)
+        return None, "cannot be read (%s)" % (e.strerror or type(e).__name__)
     finally:
         if fd >= 0:
             os.close(fd)
     try:
         data.decode("utf-8")
     except UnicodeDecodeError:
-        return "is not valid UTF-8"
-    return None
+        return None, "is not valid UTF-8"
+    return data, None
 
 
 _HOOKS_CHECK = "doctor.githooks.pre-commit and doctor.githooks.pre-push: foreign"
@@ -719,24 +724,63 @@ def _architecture_fault(root: str, rel: str) -> Optional[tuple]:
     present, fault, where = _walk_fault(root, rel.split("/"), "file")
     if fault is not None or not present:
         return None if fault is None else (where, fault)
-    reason = _read_fault(os.path.join(root, *rel.split("/")))
+    reason = _read_data(os.path.join(root, *rel.split("/")))[1]
     return None if reason is None else (rel, reason)
 
 
 def _overview_fault(root: str, rel: str) -> Optional[tuple]:
     """``paths.index`` as ``doctor.registers`` reads it (``schema.overview``, ``yamlsub._read_regular_file``): a link is
-    followed; an existing path must be a UTF-8 regular file. The content is not judged (doctor's schema is its own rule).
-    The fault is ``(rel, reason)``."""
+    followed; an existing path must be a UTF-8 regular file whose text the validator ``doctor`` calls
+    (``schema.validate_markdown`` with the schema ``overview``, ``gate_schema._check_file``) accepts (F-20261211-4a2u, U1): its
+    first problem is the reason. The fault is ``(rel, reason)``."""
     path = os.path.join(root, *rel.split("/"))
-    reason = _read_fault(path) if os.path.lexists(path) else None
+    if not os.path.lexists(path):
+        return None
+    data, reason = _read_data(path)
+    if reason is None:
+        errs = schema.validate_markdown(schema.load_schema(os.path.join(schema.SCHEMAS_DIR, "overview.yml")), data.decode("utf-8"))
+        reason = errs[0][:_REASON_MAX] if errs else None
     return None if reason is None else (rel, reason)
+
+
+def _context_fault(root: str, rel: str, cfg: dict) -> Optional[tuple]:
+    """``paths.context`` as ``doctor.context`` reads it (``doctor._context``): a present file whose bytes the validator
+    ``context.load_text`` refuses with a ``GateError`` (or with any other exception: ``doctor._guarded`` reports that as
+    ``cannot be checked``). The path is judged only when a plan line has not named it already: ``managed`` refuses a link, a
+    non-regular file and non-UTF-8 bytes for the context write (F-20261211-4a2u, U1). The fault is ``(rel, reason)``."""
+    path = os.path.join(root, *rel.split("/"))
+    if not os.path.lexists(path):
+        return None
+    data, reason = _read_data(path)
+    if reason is None:
+        try:
+            context.load_text(data, rel, cfg)
+        except GateError as e:
+            reason = str(e).removeprefix(rel + ": ")[:_REASON_MAX]
+        except Exception as e:
+            reason = ("cannot be checked: %s: %s" % (type(e).__name__, e))[:_REASON_MAX]
+    return None if reason is None else (rel, reason)
+
+
+def _unreadable_fault(root: str, rel: str) -> Optional[tuple]:
+    """A directory ``doctor`` lists (``schema.entries_of`` ``_names``, ``index._md_files``, ``index._tree_handoffs``, the register
+    stores) that cannot be listed (mode 000): ``(rel, reason)``. An absent path or a file is no fault of this listing (the
+    walks and ``_dir_plan`` judge them). A link is followed, as the listing follows it (F-20261211-4a2u, E1)."""
+    try:
+        os.listdir(os.path.join(root, *rel.split("/")))
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    except OSError as e:
+        return rel, "cannot read the directory (%s)" % (e.strerror or type(e).__name__)
+    return None
 
 
 def _reviews_fault(root: str, rel: str) -> Optional[tuple]:
     """``paths.reviews`` as ``doctor.registers`` walks it (``schema.entries_of``, kind ``review-report``): every component a
-    real directory; absent is no fault. The fault is ``(object, reason)``, the object the component the walk faults in."""
+    real directory that can be listed; absent is no fault. The fault is ``(object, reason)``, the object the component the walk
+    faults in, or the directory that cannot be listed (F-20261211-4a2u, E1)."""
     _present, fault, where = _walk_fault(root, rel.split("/"), "directory")
-    return None if fault is None else (where, fault)
+    return _unreadable_fault(root, rel) if fault is None else (where, fault)
 
 
 def _within(real: str, base: str) -> bool:
@@ -761,9 +805,22 @@ def _escape_fault(root: str, rel: str) -> Optional[tuple]:
     return obj, "resolves outside the repository"
 
 
-_EXISTING = (("architecture", "doctor.indexes", _architecture_fault), ("index", "doctor.registers", _overview_fault),
-             ("reviews", "doctor.registers", _reviews_fault), ("specs", "doctor.indexes", _escape_fault),
-             ("plans", "doctor.indexes", _escape_fault))
+def _directory_fault(root: str, rel: str) -> Optional[tuple]:
+    """``paths.specs`` and ``paths.plans``: ``_escape_fault``, then the listing ``index._md_files`` makes (F-20261211-4a2u, E1)."""
+    return _escape_fault(root, rel) or _unreadable_fault(root, rel)
+
+
+# (key, the doctor checks that FAIL, the judge): the path keys doctor reads from the file system. The state directories
+# (``decisions``, ``findings``, ``plan_state``: registers and the index render; ``claims``, ``programs``: registers) are judged for
+# the one fault ``_dir_plan`` does not see, a listing that fails; ``receipts`` and ``playbooks`` are never read by doctor.
+_EXISTING = (("architecture", ("doctor.indexes",), _architecture_fault), ("index", ("doctor.registers",), _overview_fault),
+             ("reviews", ("doctor.registers",), _reviews_fault), ("specs", ("doctor.indexes",), _directory_fault),
+             ("plans", ("doctor.indexes",), _directory_fault),
+             ("decisions", ("doctor.registers", "doctor.indexes"), _unreadable_fault),
+             ("findings", ("doctor.registers", "doctor.indexes"), _unreadable_fault),
+             ("claims", ("doctor.registers",), _unreadable_fault),
+             ("plan_state", ("doctor.registers", "doctor.indexes"), _unreadable_fault),
+             ("programs", ("doctor.registers",), _unreadable_fault))
 
 
 _OBJECT_HEAD = re.compile(r"(.+?) \([^()]*\)(?: and (.+?) \([^()]*\))?")
@@ -788,7 +845,7 @@ def _named_objects(reported: list) -> list:
     return names
 
 
-def _doctor_existing(root: str, paths: dict, hooks: bool, reported: list) -> list:
+def _doctor_existing(root: str, cfg: dict, hooks: bool, reported: list) -> list:
     """F-20261210-58db (owner answer Q-CFG21-1 (a), 2026-12-10: "init refuses up front what doctor would FAIL, with its
     matrix cells"): one conflict line for each existing object ``apply``'s doctor FAILs on although the plan accepted it. The
     objects are the hooks directory (``hooks`` true: judged here; false: ``_plan_hooks`` refused it already) and the path keys
@@ -799,8 +856,13 @@ def _doctor_existing(root: str, paths: dict, hooks: bool, reported: list) -> lis
     its object: the component the file system walk faults in (a symlinked parent of several keys is one object, one line
     naming the keys below it and every doctor check) or the path itself. ``specs`` and ``plans`` of two spellings that are
     one directory through a link, and fault in no other way, get one line (``doctor.indexes``: ``index._same_dir``). An
-    object ``doctor`` does not FAIL on is not named."""
+    object ``doctor`` does not FAIL on is not named. F-20261211-4a2u (review 1 F3, the non-hooks members): the state
+    directories ``doctor`` lists, the content of ``context.yml`` and ``INDEX.md`` (judged by the validators ``doctor`` calls on
+    the same bytes) and the CI workflow file (``doctor.extras``, whatever ``ci`` says) are objects too. A parent of the
+    workflow that is no directory is left accepted: tests.test_init_path_matrix pins it (cells ``HP-gh``, ``HP-ghwf``), a
+    divergence of the brief that the report puts to the controller."""
     out = []
+    paths = cfg["paths"]
     names = _named_objects(reported)
     if hooks:
         found = _hooks_fault(root)
@@ -809,18 +871,25 @@ def _doctor_existing(root: str, paths: dict, hooks: bool, reported: list) -> lis
             names.append(_fold(found[0]))  # a key below the hooks directory is no second line
     faults: dict = {}
     faulted = set()
-    for key, check, judge in _EXISTING:
+
+    def note(where: str, label: str, reason: str, checks: tuple) -> None:
+        keys, reasons, names_ = faults.setdefault(where, ([], [], []))
+        keys.append(label)
+        reasons.append(reason)
+        names_.extend(checks)
+    context_row = ("context", ("doctor.context",), lambda r, v: _context_fault(r, v, cfg))  # its judge reads the plan's config
+    for key, check, judge in _EXISTING + (context_row,):
         value = paths[key]
         if _outside_ascii(value) or _is_reported(value, names):
             continue
         fault = judge(root, value)
         if fault is not None:
-            where, reason = fault
-            keys, reasons, checks = faults.setdefault(where, ([], [], []))
-            keys.append("paths." + key)
-            reasons.append(reason)
-            checks.append(check)
+            note(fault[0], "paths." + key, fault[1], check)
             faulted.add(value)
+    if not _is_reported(CI_PATH, names):  # ``doctor._Ci`` reads the workflow whatever ``ci`` says (F-20261211-4a2u, E2)
+        fault = _architecture_fault(root, CI_PATH)
+        if fault is not None and fault[0] == CI_PATH:  # the file itself: a parent that is no directory stays accepted (see below)
+            note(fault[0], "CI workflow", fault[1], ("doctor.extras",))
     for where, (keys, reasons, checks) in faults.items():
         out.append("%s (%s): %s; doctor refuses this repository state (%s)"
                    % (where, ", ".join(keys), "; ".join(dict.fromkeys(reasons)), ", ".join(dict.fromkeys(checks))))
@@ -1029,7 +1098,7 @@ def _build(root: str, answers: dict) -> tuple:
         else:
             moves = []
         # F-20261210-58db, last: it judges the existing objects against every line above, the migrate lines included (y6iv)
-        conflicts.extend(_doctor_existing(root, cfg["paths"], not extra.hooks_refused, conflicts))
+        conflicts.extend(_doctor_existing(root, cfg, not extra.hooks_refused, conflicts))
         conflicts[:] = dict.fromkeys(conflicts)  # PO2 after the hook, key and move compares
         host_calls, host_error = [], None
         if initialised and (answers["protect_base"] or answers.get("migrate") is True):
