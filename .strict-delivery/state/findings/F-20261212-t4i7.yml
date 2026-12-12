@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261212-t4i7
-status: in-progress
+status: fixed-unpinned
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk19-rv4b.md F2
 severity: LOW
 class: "guard ids whose recorded killer does not tell the mutant from the code: GH-10 (refused or not argv; only a refused env wrapper with an operand-shaped word of basename gh, env a-b=/x/gh api x, tells them apart; no test held it)"
@@ -13,7 +13,8 @@ owner:
   task: 3b.3
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 4125692dfca8077d7b35fb6e18ccd5048cc25884:tests/test_hook_bash_rules.py
 history:
   - status: open
     sha: 4dd93ef258044baad78654506e37826d2da4b882
@@ -23,6 +24,9 @@ history:
     by: implementer-hk20b
   - status: in-progress
     sha: 4dd93ef258044baad78654506e37826d2da4b882
+    by: implementer-hk20b
+  - status: fixed-unpinned
+    sha: 4125692dfca8077d7b35fb6e18ccd5048cc25884
     by: implementer-hk20b
 review_round: 4
 caused_by_change: true
