@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261212-itq8
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c31-review-5a.md F4
+severity: LOW
+class: "ci-off link states vs doctor.extras without a cell: .github/workflows/strict-delivery.yml link-dir-in, link-dir-out (init correct by probe, untested; the oracle default would say is not a regular file)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: a494e7ae36bb303f715aae47f55eade97b32fd7c
+    by: stream-config-31
+review_round: 5
+caused_by_change: true
+dimension: input-domain row values without a test

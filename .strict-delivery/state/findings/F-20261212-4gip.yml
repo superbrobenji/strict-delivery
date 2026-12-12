@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261212-4gip
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c31-review-5a.md F1
+severity: MEDIUM
+class: "init accepts at plan what doctor's reader refuses since part A (plan exit 0, apply exit 1), merge-caused: .strict-delivery/config.yml a last-component symlink (link-file-in, link-file-out; init.py:113-116 config.load follows it; FAIL doctor.input: is a symlink); with F2's member and the fixed INDEX.md link member (eb1388d)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: a494e7ae36bb303f715aae47f55eade97b32fd7c
+    by: stream-config-31
+review_round: 5
+caused_by_change: true
+dimension: init plan accepts what apply's doctor refuses after part A

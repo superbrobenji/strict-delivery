@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261212-639t
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c31-review-5b.md R5B-2
+severity: LOW
+class: "reader refusal of the public parameters A1 and A2 added: yamlsub.read_via read, yamlsub.load_read read (a non-callable gives a raw TypeError; siblings name it)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: a494e7ae36bb303f715aae47f55eade97b32fd7c
+    by: stream-config-31
+review_round: 5
+caused_by_change: false
+dimension: exact-type restriction on new public parameters

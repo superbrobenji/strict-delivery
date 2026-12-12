@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261212-a3cb
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c31-review-5a.md F3
+severity: LOW
+class: "red-on-parent transcript for a behaviour-pinning commit: eb1388d's INDEX.md link rule (red b1-run.txt, green b2-run.txt cited only in ch/c31-low.md)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: a494e7ae36bb303f715aae47f55eade97b32fd7c
+    by: stream-config-31
+review_round: 5
+caused_by_change: true
+dimension: mutation transcript states the run made

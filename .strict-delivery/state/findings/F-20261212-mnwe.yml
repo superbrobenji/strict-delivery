@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261212-mnwe
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c31-review-5a.md F2
+severity: MEDIUM
+class: "init accepts at plan what doctor's reader refuses since part A, merge-caused: INDEX.md below a symlinked parent (paths.index design/idx/INDEX.md with design/idx a link to a real directory, inside or outside; FAIL doctor.registers schema.overview: parent design/idx is a symlink)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: a494e7ae36bb303f715aae47f55eade97b32fd7c
+    by: stream-config-31
+review_round: 5
+caused_by_change: true
+dimension: init plan accepts what apply's doctor refuses after part A
