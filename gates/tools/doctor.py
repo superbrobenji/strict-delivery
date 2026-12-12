@@ -194,7 +194,7 @@ class _Reader:
             raise GateError("%s: not a normalised relative path" % safe_text(rel))
         if base != self.root and base != os.path.abspath(self.root) and base != self._common():
             raise GateError("%s: not the root or the git common directory of the root" % safe_text(base))  # F-20261212-z4da
-        slot =("file", base, rel)  # a 3-tuple: it never equals the key of a manifest (a 2-tuple)
+        slot = ("file", base, rel)  # a 3-tuple: it never equals the key of a manifest (a 2-tuple)
         if slot not in self._memo:
             try:
                 self._memo[slot] = (True, _read_bytes(base, rel))

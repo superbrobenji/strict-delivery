@@ -118,6 +118,9 @@ M = {
     '4d4-low-11': ('gates/tools/doctor.py', 'not the root or the git common directory of the root', 'not the root or the git common directory of the rooT'),
     '4d4-low-12': ('gates/tools/doctor.py', '        if self._common_dir_memo is None:', '        if self._common_dir_memo is not None:'),
     '4d4-low-13': ('gates/tools/doctor.py', '            raise OSError(errno.EIO, str(e)) from None', '            return None'),
+    # round 6 (F-20261212-639t): yamlsub._need_callable, the refusal of a non-callable reader of read_via and load_read
+    '4d4-low-14': ('gates/lib/yamlsub.py', '    if not callable(read):', '    if callable(read):'),
+    '4d4-low-15': ('gates/lib/yamlsub.py', 'read must be callable, got {type(read).__name__}")', 'read must be callable, got {type(read).__name__}X")'),
 }
 KILL = {
     "4d4-a1-1": ("tests.test_doctor_bytes",),
@@ -207,6 +210,8 @@ KILL = {
     '4d4-low-11': ('tests.test_doctor_bytes',),
     '4d4-low-12': ('tests.test_doctor_bytes',),
     '4d4-low-13': ('tests.test_doctor_path_matrix',),
+    '4d4-low-14': ('tests.test_doctor_bytes',),
+    '4d4-low-15': ('tests.test_doctor_bytes',),
 }
 GUARD = (
     "4d4-a1-1",
@@ -277,4 +282,5 @@ GUARD = (
     '4d4-low-9',
     '4d4-low-10',
     '4d4-low-13',
+    '4d4-low-14',
 )

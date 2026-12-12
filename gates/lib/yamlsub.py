@@ -537,11 +537,20 @@ def _exact(value: object, want: type, fn: str, param: str) -> None:
         raise YamlError(0, f"{fn}: {param} must be of type {want.__name__}, got {type(value).__name__}")
 
 
+def _need_callable(read: object, fn: str) -> None:
+    """Refuse a ``read`` that is not callable (``None`` included: ``read_via`` and ``load_read`` call it unconditionally): a
+    ``YamlError`` naming the function and the parameter, before ``read`` is called (F-20261212-639t)."""
+    if not callable(read):
+        raise YamlError(0, f"{fn}: read must be callable, got {type(read).__name__}")
+
+
 def read_via(read: Callable[[], Optional[bytes]], shown: str) -> bytes:
     """The bytes ``read()`` gives for the file ``shown``: exact ``bytes`` only. ``None`` (absent) and any other type, a
     ``bytes`` subclass included, are a ``YamlError`` naming ``shown`` (the texts of ``load`` for an absent file and a
-    wrong type); whatever ``read`` raises passes through. ``shown`` is an exact ``str``, checked before ``read`` is called."""
+    wrong type); whatever ``read`` raises passes through. ``shown`` is an exact ``str`` and ``read`` is callable (``None``
+    is refused), both checked before ``read`` is called."""
     _exact(shown, str, "read_via", "shown")
+    _need_callable(read, "read_via")
     data = read()
     if data is None:
         raise YamlError(0, f"{shown}: cannot read file ({os.strerror(errno.ENOENT)})")
@@ -551,8 +560,10 @@ def read_via(read: Callable[[], Optional[bytes]], shown: str) -> bytes:
 
 
 def load_read(read: Callable[[], Optional[bytes]], shown: str) -> object:
-    """``load`` for a caller that reads the file itself: ``read_via`` and then ``load_bytes``. ``shown`` is an exact ``str``."""
+    """``load`` for a caller that reads the file itself: ``read_via`` and then ``load_bytes``. ``shown`` is an exact ``str``
+    and ``read`` is callable (``None`` is refused); each refusal is a ``YamlError`` naming ``load_read``."""
     _exact(shown, str, "load_read", "shown")
+    _need_callable(read, "load_read")
     return load_bytes(read_via(read, shown), shown)
 
 

@@ -495,6 +495,33 @@ class DoctorBytesTest(Base):
             self.assertIn("schema.%s.%s" % (kind, rel), failed)
             self.assertEqual(calls.count(rel), 1, rel)
 
+    def test_g1_a_non_callable_reader_of_read_via_and_load_read_is_refused_by_name(self):  # R1, R2, X1, PC1 (F-20261212-639t)
+        class Obj:  # not callable
+            pass
+
+        class Caller:
+            def __call__(self):
+                return b"a: 1\n"
+
+        class Holder:
+            def get(self):
+                return b"a: 1\n"
+
+        def func():
+            return b"a: 1\n"
+        for what, read in (("function", func), ("lambda", lambda: b"a: 1\n"), ("bound method", Holder().get),
+                           ("callable object", Caller())):
+            with self.subTest(accepted=what):
+                self.assertEqual(yamlsub.read_via(read, "x.yml"), b"a: 1\n")
+                self.assertEqual(yamlsub.load_read(read, "x.yml"), {"a": 1})
+        for bad, name in ((5, "int"), (None, "NoneType"), ("x", "str"), (b"x", "bytes"), (object(), "object"), (Obj(), "Obj")):
+            for shown in ("x.yml", "Ꟁ.yml"):  # PC1: U+A7C0 in ``shown`` gives the same text
+                for fn, call, text in (("read_via", yamlsub.read_via, "read_via: read must be callable, got %s"),
+                                       ("load_read", yamlsub.load_read, "load_read: read must be callable, got %s")):
+                    with self.subTest(fn=fn, read=name, shown=shown), self.assertRaises(yamlsub.YamlError) as ctx:
+                        call(bad, shown)
+                    self.assertEqual((ctx.exception.line, ctx.exception.reason), (0, text % name))
+
     def test_a2_read_contract_and_exact_types(self):  # X1: every parameter of each function added or changed
         class B(bytes):
             pass
@@ -1018,9 +1045,10 @@ class DoctorBytesTest(Base):
         put(folder + b"/handoff.md", self.HANDOFF)
         self.alarmed()
         code, out, err = self.run_doctor()
-        self.assertEqual(err, "")  # no traceback: one indexes line, a verdict, and the exit code of one
-        self.assertIn(code, (0, 1))
-        self.assertTrue(self.indexes_line(out).startswith(("PASS doctor.indexes", "FAIL doctor.indexes: ")))
+        # the folder name is only a dict key of the index (a regular, valid handoff.md inside): the verdicts at 034e709 stand
+        # (c50.md rows D1 and H), the repository is otherwise green: the one line is exactly PASS, the exit code 0, no stderr
+        self.assertEqual(self.indexes_line(out), "PASS doctor.indexes")
+        self.assertEqual((code, err), (0, ""))
 
     # ------------------------------------------------------------- F-20261129-ck53: doctor.context rows with no test
     CTX_BAD_PATH = ("FAIL doctor.input: .strict-delivery/config.yml: paths.context: "
