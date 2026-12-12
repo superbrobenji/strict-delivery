@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261212-wk39
-status: open
+status: fixed-unpinned
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk20-dvb.md DB-2
 severity: LOW
 class: "mutation transcript claims that name no output file: mutations/3b.3-fix4-b.txt line 108 (GH-10 'exactly 1 of 370 texts')"
@@ -13,10 +13,21 @@ owner:
   task: 3b.3
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 02907b2c922fd4b05005c8952189e4756a256710
+  - 02907b2c922fd4b05005c8952189e4756a256710:.strict-delivery/state/plans/2026-10-31-strict-delivery-framework/mutations/3b.3-fix4-b.txt
 history:
   - status: open
     sha: a474e969cc63e55523e7f6e3808a41939a830216
+    by: implementer-hk21p
+  - status: planned
+    sha: c4a5541ef663a94391e4eb41aac5e25cc42c74bc
+    by: implementer-hk21p
+  - status: in-progress
+    sha: c4a5541ef663a94391e4eb41aac5e25cc42c74bc
+    by: implementer-hk21p
+  - status: fixed-unpinned
+    sha: c4a5541ef663a94391e4eb41aac5e25cc42c74bc
     by: implementer-hk21p
 review_round: 5
 caused_by_change: true
