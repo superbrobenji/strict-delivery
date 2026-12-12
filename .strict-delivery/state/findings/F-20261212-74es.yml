@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261212-74es
-status: open
+status: in-progress
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk20-rv4d1.md F2
 severity: LOW
 class: "exact-type members of the root argument the ET tests do not pin: None, an int, a pathlib.Path, for toplevel, head_sha, tracked_files, user_email, flagged_paths, hooks_dir, unstaged_paths (tests/test_gitinfo.py ExactRootTypeTest)"
@@ -17,6 +17,12 @@ evidence: []
 history:
   - status: open
     sha: 4dd93ef258044baad78654506e37826d2da4b882
+    by: implementer-hk20g
+  - status: planned
+    sha: 5243b9aa9c9e791c409588199282191407a0cba4
+    by: implementer-hk20g
+  - status: in-progress
+    sha: 5243b9aa9c9e791c409588199282191407a0cba4
     by: implementer-hk20g
 review_round: 4
 caused_by_change: true

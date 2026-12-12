@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261212-whrz
-status: open
+status: in-progress
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk20-rv4d1.md F3
 severity: LOW
 class: "validation or try/except calls that raise or return a refusal, dropped by dd540c6 against the 21:39 reading: hk5-fix3b.MB11 (.strict-delivery/mutants/3b.2.py), MD4-58, MD4-59, MD4-60 (.strict-delivery/mutants/3b.2-fix4d.py); controller ruling 17:47 adds hk2-tb.M33 (restored), hk2-tb.M33a, M33b and hk5-fix3a.G1-G3 (stay dropped, reason stated)"
@@ -17,6 +17,12 @@ evidence: []
 history:
   - status: open
     sha: 4dd93ef258044baad78654506e37826d2da4b882
+    by: implementer-hk20g
+  - status: planned
+    sha: 5243b9aa9c9e791c409588199282191407a0cba4
+    by: implementer-hk20g
+  - status: in-progress
+    sha: 5243b9aa9c9e791c409588199282191407a0cba4
     by: implementer-hk20g
 review_round: 4
 caused_by_change: true
