@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261212-mycy
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c30-review-2.md F1
 severity: LOW
 class: "exact types (:63): yamlsub.load_bytes data (bytes subclass and bytearray accepted, str a raw TypeError), yamlsub.load_bytes shown, yamlsub.read_via shown, yamlsub.load_read shown, config.load_read root"
@@ -13,11 +13,17 @@ owner:
   task: 4d.4
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - f15e16c9e494d417c416df24ad042e1d63956fe6
+  - 0a56b9e7a4ac2abe1c9963a2e811a6707a577409
 history:
   - status: open
     sha: 0abbcf847d9281dd234d7791e4cdfaaac9a6f719
     by: stream-config-31
+  - status: closed
+    sha: 0a56b9e7a4ac2abe1c9963a2e811a6707a577409
+    by: "stream-config-32 (Task 4d.4 narrowing round, ch/c32-review-6b.md Records closable F-20261212-mycy, with 639t): tests/test_doctor_bytes.py:227 DoctorBytesTest.test_f1_exact_types_of_the_bytes_and_the_names (load_bytes data, shown of the three, config.load_read root; evidence f15e16c) and tests/test_doctor_bytes.py:498 DoctorBytesTest.test_g1_a_non_callable_reader_of_read_via_and_load_read_is_refused_by_name (the read parameter, the last members of the class; evidence 0a56b9e)"
+resolved_by: 2026-10-31-strict-delivery-framework
 review_round: 2
 caused_by_change: true
 dimension: exact-type restriction on new public parameters

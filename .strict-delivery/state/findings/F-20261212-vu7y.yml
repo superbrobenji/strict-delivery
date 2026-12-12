@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261212-vu7y
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c31-review-5b.md R5B-1
 severity: LOW
 class: "test oracle that can pass on the wrong behaviour: tests/test_doctor_bytes.py test_c1_a_plan_folder_name_of_invalid_utf8_bytes_gives_one_verdict (code in (0, 1), PASS or FAIL); rows D1 and H pin PASS doctor.indexes, exit 0"
@@ -13,11 +13,16 @@ owner:
   task: 4d.4
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 0a56b9e7a4ac2abe1c9963a2e811a6707a577409
 history:
   - status: open
     sha: a494e7ae36bb303f715aae47f55eade97b32fd7c
     by: stream-config-31
+  - status: closed
+    sha: 0a56b9e7a4ac2abe1c9963a2e811a6707a577409
+    by: "stream-config-32 (Task 4d.4 narrowing round, ch/c32-review-6b.md Records closable F-20261212-vu7y): tests/test_doctor_bytes.py:1036 DoctorBytesTest.test_c1_a_plan_folder_name_of_invalid_utf8_bytes_gives_one_verdict (the oracle is exactly PASS doctor.indexes, exit 0, empty stderr; the test is skipped on APFS and runs on ubuntu CI, see the reviewer's U2 for what it cannot see)"
+resolved_by: 2026-10-31-strict-delivery-framework
 review_round: 5
 caused_by_change: true
 dimension: test oracle that cannot fail

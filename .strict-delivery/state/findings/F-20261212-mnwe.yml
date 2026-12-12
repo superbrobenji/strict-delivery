@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261212-mnwe
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c31-review-5a.md F2
 severity: MEDIUM
 class: "init accepts at plan what doctor's reader refuses since part A, merge-caused: INDEX.md below a symlinked parent (paths.index design/idx/INDEX.md with design/idx a link to a real directory, inside or outside; FAIL doctor.registers schema.overview: parent design/idx is a symlink)"
@@ -13,11 +13,16 @@ owner:
   task: 4d.4
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - eb86bf23d4be4eb49e60f30e5ff90dd6aa2c302a
 history:
   - status: open
     sha: a494e7ae36bb303f715aae47f55eade97b32fd7c
     by: stream-config-31
+  - status: closed
+    sha: eb86bf23d4be4eb49e60f30e5ff90dd6aa2c302a
+    by: "stream-config-32 (Task 4d.4 narrowing round, ch/c32-review-6a.md Closable records F-20261212-mnwe): tests/test_init_existing_objects.py:888 TestMembers.test_file_keys (the index parent-link-in and parent-link-out cells, both layouts, each parent link to a directory that holds a valid INDEX.md) and tests/test_init_existing_objects.py:977 TestMembers.test_invariant_and_nothing_written (the whole product); the grandparent link is a separate finding of review 6, not part of this record"
+resolved_by: 2026-10-31-strict-delivery-framework
 review_round: 5
 caused_by_change: true
 dimension: init plan accepts what apply's doctor refuses after part A
