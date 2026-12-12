@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261212-mycy
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c30-review-2.md F1
+severity: LOW
+class: "exact types (:63): yamlsub.load_bytes data (bytes subclass and bytearray accepted, str a raw TypeError), yamlsub.load_bytes shown, yamlsub.read_via shown, yamlsub.load_read shown, config.load_read root"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 0abbcf847d9281dd234d7791e4cdfaaac9a6f719
+    by: stream-config-31
+review_round: 2
+caused_by_change: true
+dimension: exact-type restriction on new public parameters

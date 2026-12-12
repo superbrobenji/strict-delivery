@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261212-upuw
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c30-review-2.md F4
+severity: LOW
+class: "ids whose mutant is refused downstream by another guard: 4d4-a1-13 (doctor._Reader.manifest isinstance boundary; KILL tests.test_doctor_bytes asserts only assertRaises(GateError))"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 0abbcf847d9281dd234d7791e4cdfaaac9a6f719
+    by: stream-config-31
+review_round: 2
+caused_by_change: true
+dimension: planted bug with no killing test

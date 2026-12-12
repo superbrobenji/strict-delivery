@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261212-pmdf
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c30-review-2.md F3
+severity: LOW
+class: "reason text chosen by _Unreadable.kind without the component position: doctor._config_reason kind == symlink branch (a dangling symlinked parent .strict-delivery reads 'cannot read file (No such file or directory)', right text 'parent .strict-delivery is a symlink')"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 0abbcf847d9281dd234d7791e4cdfaaac9a6f719
+    by: stream-config-31
+review_round: 2
+caused_by_change: true
+dimension: refusal reason text

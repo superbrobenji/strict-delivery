@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261212-5k6z
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c30-review-fr1.md R2-2
+severity: LOW
+class: "transcript TEST lines naming a test: mutations/4d4-b-fr1c.md line 3 (TestPathMatrix; the class is PathMatrixTest)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 0abbcf847d9281dd234d7791e4cdfaaac9a6f719
+    by: stream-config-31
+review_round: 3
+caused_by_change: true
+dimension: mutation transcript states the run made
