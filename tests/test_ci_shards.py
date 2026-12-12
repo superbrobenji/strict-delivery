@@ -440,9 +440,22 @@ class ModuleSetTest(FixtureCase):
         # recomputed on the merged tree with the splitter's own functions (tests/ci_shards.py list_modules, weight, split; N=2) by
         # the hooks controller 18 (scratch shards.py, output in stream-hooks-18-log.md): loads 2735 and 2734; the seven assertions
         # above hold; the three below are its result, the same three assertion lines as both sides (none dropped or loosened).
-        self.assertIn("test_init", a)
-        self.assertIn("test_init_reviews", b)
-        self.assertIn("test_init_migrate", a)
+        # Task 3b.3 part 1c-B (the gh api group, hk19/ga): test_hook_bash_rules.py grew to 153810 bytes (102) and test_bashpolicy.py
+        # weighs 341 on this tree; every other weight is as above. Walked heaviest first, to the lighter shard (a tie to shard 1) with
+        # the splitter's own functions (tests/ci_shards.py list_modules, weight, split; N=2): 376 gate_checkpoint shard 1 (376); 359
+        # self_adoption shard 2 (359); 341 bashpolicy shard 2 (700); 258 gate_streams shard 1 (634); 227 drift_lib shard 1 (861); 215
+        # questions_cli shard 2 (915); 208 gate_streams_rows shard 1 (1069); 176 gate_cleanup shard 2 (1091); 127 githooks shard 1
+        # (1196); 125 ci_mutants shard 2 (1216); 123 helpers_fixture shard 1 (1319); 110 gitinfo shard 2 (1326); 103 index shard 1
+        # (1422); 103 run_all shard 2 (1429); 102 hook_bash_rules shard 1 (1524); 97 argparse_text shard 2 (1526); 92 ci_proofs shard 1
+        # (1616); 91 init shard 2 (1617); 83 findings_cli shard 1 (1699); 83 gate_evidence shard 2 (1700); 79 release shard 1 (1778); 75
+        # shellscan shard 2 (1775); 74 cleanup_lib shard 2 (1849); 66 docmove shard 1 (1844); 66 gate_drift_rows shard 1 (1910); 66
+        # hook_agent shard 2 (1915); 65 init_reviews shard 1 (1975); 64 gate_register shard 2 (1979); 64 programs_lib shard 1 (2039); 61
+        # decisions_cli shard 2 (2040); 58 hook_bash shard 1 (2097); 57 tipread shard 2 (2097); 56 gate_dispatch shard 1 (2153); 55
+        # init_migrate shard 2 (2152); loads 2748 and 2747. The seven assertions above hold; the three below are the result (test_init
+        # b, test_init_reviews a, test_init_migrate b), the same three assertion lines (none dropped or loosened).
+        self.assertIn("test_init", b)
+        self.assertIn("test_init_reviews", a)
+        self.assertIn("test_init_migrate", b)
 
 
 class WeightTableTest(FixtureCase):

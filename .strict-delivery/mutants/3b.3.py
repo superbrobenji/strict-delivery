@@ -394,8 +394,8 @@ M = {
     'GH-16': ('gates/lib/bashpolicy.py', 'group in ("pr", "repo", "alias") and action[:1]', 'group in ("pr", "alias") and action[:1]'),
     'GH-17': ('gates/lib/bashpolicy.py', 'group in ("pr", "repo", "alias") and action[:1]', 'group in ("pr", "repo") and action[:1]'),
     'GH-18': ('gates/lib/bashpolicy.py', 'in ("pr", "repo", "alias") and action[:1] == "-"):', 'in ("pr", "repo", "alias") and True):'),
-    # GH-19..GH-26: the word pairs of the four rules (`api`, `pr merge`, `repo sync`, `alias set|import`), each operand
-    'GH-19': ('gates/lib/bashpolicy.py', '    if group == "api":\n        return [GH_API_STUB]\n', '    if False:\n        return [GH_API_STUB]\n'),
+    # GH-20..GH-26: the word pairs of the three rules (`pr merge`, `repo sync`, `alias set|import`), each operand (GH-19, the `api` stub dispatch,
+    # is removed by part 1c-B: `gh api` has its own ids GA-1 .. GA-25 below; GH-33, the text of the stub constant, is removed with it)
     'GH-20': ('gates/lib/bashpolicy.py', '    if group == "pr" and action == "merge":\n', '    if group == "pr":\n'),
     'GH-21': ('gates/lib/bashpolicy.py', '    if group == "pr" and action == "merge":\n', '    if action == "merge":\n'),
     'GH-22': ('gates/lib/bashpolicy.py', '    if group == "repo" and action == "sync":\n', '    if group == "repo":\n'),
@@ -410,7 +410,6 @@ M = {
     'GH-30': ('gates/lib/bashpolicy.py', 'GH_SYNC = "FAIL hook.bash.gh-sync: gh repo sync can update the base branch on the host; "', 'GH_SYNC = "FAIL hook.bash.gh-sync: gh repo sync can update the base branch; "'),
     'GH-31': ('gates/lib/bashpolicy.py', 'GH_ALIAS = "FAIL hook.bash.gh-alias: gh alias set and gh alias import can hide a pull-request merge; "', 'GH_ALIAS = "FAIL hook.bash.gh-alias: gh alias set can hide a pull-request merge; "'),
     'GH-32': ('gates/lib/bashpolicy.py', 'GH_MERGE_STUB = "FAIL hook.bash.pr-merge: every gh pr merge is refused until Task 3b.3 part 1c-B builds its rules; "', 'GH_MERGE_STUB = "FAIL hook.bash.pr-merge: every gh pr merge is refused; "'),
-    'GH-33': ('gates/lib/bashpolicy.py', 'GH_API_STUB = "FAIL hook.bash.gh-api: every gh api call is refused until Task 3b.3 part 1c-B builds its rules; "', 'GH_API_STUB = "FAIL hook.bash.gh-api: every gh api call is refused; "'),
     'GH-34': ('gates/lib/bashpolicy.py', '_NOT_GH = "the program is not gh"', '_NOT_GH = "the program is not git"'),
     # GH-35..GH-37: REF_WORDS (F-20261210-yvhk): the two sources of the added words and the dedupe
     'GH-35': ('gates/lib/bashpolicy.py', 'dict.fromkeys(tuple(WRITE_ACTIONS) + tuple(WRITE_UNLESS))', 'dict.fromkeys(tuple(WRITE_UNLESS))'),
@@ -418,6 +417,33 @@ M = {
     'GH-37': ('gates/lib/bashpolicy.py', 'tuple(dict.fromkeys(tuple(WRITE_ACTIONS) + tuple(WRITE_UNLESS)))', 'tuple(tuple(WRITE_ACTIONS) + tuple(WRITE_UNLESS))'),
     # GH-38: the wiring (WH1, WH7)
     'GH-38': ('gates/hooks/pre_bash.py', '    deny += _gh_lines(ctx, command)', '    pass'),
+    # --- part 1c-B, `gh api` (ruling (3b), O6b, Q17 (a), Q18 (a)): guard conditions only; per-operand ids only where the D9 generator does
+    # not enumerate the operand (cut 4); the fold, the collapse and the prefix strip are statements, not conditions (line 100)
+    'GA-1': ('gates/lib/bashpolicy.py', '    if group == "api":\n        reason = _api_reason(words[1:])\n', '    if False:\n        reason = _api_reason(words[1:])\n'),
+    'GA-2': ('gates/lib/bashpolicy.py', '            if reason is None and len(segs) == 6 and (segs[0], segs[3], segs[5]) == ("repos", "pulls", "merge"):\n', '            if False:\n'),
+    'GA-3': ('gates/lib/bashpolicy.py', 'if reason is None and len(segs) == 6 and', 'if reason is None and len(segs) >= 6 and'),
+    'GA-4': ('gates/lib/bashpolicy.py', '        for _round in range(_API_ROUNDS + 1):\n', '        for _round in range(_API_ROUNDS):\n'),
+    'GA-5': ('gates/lib/bashpolicy.py', '    except ValueError:   # UnicodeError', '    except KeyError:   # UnicodeError'),
+    'GA-6': ('gates/lib/bashpolicy.py', 'any(ord(ch) < 32 or 127 <= ord(ch) < 160 for ch in path)', 'any(ord(ch) <= 32 or 127 <= ord(ch) < 160 for ch in path)'),
+    'GA-7': ('gates/lib/bashpolicy.py', 'any(ord(ch) < 32 or 127 <= ord(ch) < 160 for ch in path)', 'any(ord(ch) < 32 or 128 <= ord(ch) < 160 for ch in path)'),
+    'GA-8': ('gates/lib/bashpolicy.py', 'any(seg in (".", "..") for seg in path.split("/"))', 'any(seg in ("..",) for seg in path.split("/"))'),
+    'GA-9': ('gates/lib/bashpolicy.py', 'any(seg in (".", "..") for seg in path.split("/"))', 'any(seg in (".",) for seg in path.split("/"))'),
+    'GA-10': ('gates/lib/bashpolicy.py', '            if value[:1] == "=":\n                return "an option value that starts with = is refused"\n', '            if False:\n                return "an option value that starts with = is refused"\n'),
+    'GA-11': ('gates/lib/bashpolicy.py', '        if name in _API_FLAGS:\n            if value is not None:\n', '        if name in _API_FLAGS:\n            if False:\n'),
+    'GA-12': ('gates/lib/bashpolicy.py', '        if name not in _API_VALUED and name not in _API_METHOD and name not in _API_FIELD:\n', '        if False:\n'),
+    'GA-13': ('gates/lib/bashpolicy.py', '            if i >= len(args):\n', '            if i > len(args):\n'),
+    'GA-14': ('gates/lib/bashpolicy.py', '    if len(methods) > 1:\n', '    if len(methods) > 2:\n'),
+    'GA-15': ('gates/lib/bashpolicy.py', '    if methods and methods[0] != "GET":\n', '    if methods and methods[0] not in ("GET", "get"):\n'),
+    'GA-16': ('gates/lib/bashpolicy.py', '    if methods and graphql:\n', '    if False:\n'),
+    'GA-17': ('gates/lib/bashpolicy.py', '    if len(endpoints) != 1:\n', '    if len(endpoints) < 1:\n'),
+    'GA-18': ('gates/lib/bashpolicy.py', '    graphql = path == "graphql"\n', '    graphql = path != "graphql"\n'),
+    'GA-19': ('gates/lib/bashpolicy.py', '        return "a field option is refused outside graphql" if fields else None\n', '        return None\n'),
+    'GA-20': ('gates/lib/bashpolicy.py', '            if name not in _API_RAW:\n', '            if False:\n'),
+    'GA-21': ('gates/lib/bashpolicy.py', '        if not eq:\n', '        if False:\n'),
+    'GA-22': ('gates/lib/bashpolicy.py', '    if len(queries) != 1:\n', '    if len(queries) < 1:\n'),
+    'GA-23': ('gates/lib/bashpolicy.py', 'token in ("mutation", "mergepullrequest")', 'token in ("mergepullrequest",)'),
+    'GA-24': ('gates/lib/bashpolicy.py', 'token in ("mutation", "mergepullrequest")', 'token in ("mutation",)'),
+    'GA-25': ('gates/lib/bashpolicy.py', '_API_TOKEN = re.compile(r"[A-Za-z0-9_]+")', '_API_TOKEN = re.compile(r"[A-Za-z0-9]+")'),
 }
 
 KILL = {
@@ -559,14 +585,24 @@ KILL = {
     'GH-10': ('tests.test_hook_bash_rules',), 'GH-11': ('tests.test_hook_bash_rules',), 'GH-12': ('tests.test_hook_bash_rules',),
     'GH-13': ('tests.test_hook_bash_rules',), 'GH-14': ('tests.test_hook_bash_rules',), 'GH-15': ('tests.test_hook_bash_rules',),
     'GH-16': ('tests.test_hook_bash_rules',), 'GH-17': ('tests.test_hook_bash_rules',), 'GH-18': ('tests.test_hook_bash_rules',),
-    'GH-19': ('tests.test_hook_bash_rules',), 'GH-20': ('tests.test_hook_bash_rules',), 'GH-21': ('tests.test_hook_bash_rules',),
+    'GH-20': ('tests.test_hook_bash_rules',), 'GH-21': ('tests.test_hook_bash_rules',),
     'GH-22': ('tests.test_hook_bash_rules',), 'GH-23': ('tests.test_hook_bash_rules',), 'GH-24': ('tests.test_hook_bash_rules',),
     'GH-25': ('tests.test_hook_bash_rules',), 'GH-26': ('tests.test_hook_bash_rules',), 'GH-27': ('tests.test_hook_bash_rules',),
     'GH-28': ('tests.test_hook_bash_rules',), 'GH-29': ('tests.test_hook_bash_rules',), 'GH-30': ('tests.test_hook_bash_rules',),
-    'GH-31': ('tests.test_hook_bash_rules',), 'GH-32': ('tests.test_hook_bash_rules',), 'GH-33': ('tests.test_hook_bash_rules',),
+    'GH-31': ('tests.test_hook_bash_rules',), 'GH-32': ('tests.test_hook_bash_rules',),
     'GH-34': ('tests.test_hook_bash_rules',),
     'GH-35': ('tests.test_bashpolicy', 'tests.test_hook_bash_rules'), 'GH-36': ('tests.test_bashpolicy', 'tests.test_hook_bash_rules'),
     'GH-37': ('tests.test_bashpolicy', 'tests.test_hook_bash_rules'), 'GH-38': ('tests.test_hook_bash_rules',),
+    # part 1c-B, `gh api`
+    'GA-1': ('tests.test_hook_bash_rules',), 'GA-2': ('tests.test_hook_bash_rules',), 'GA-3': ('tests.test_hook_bash_rules',),
+    'GA-4': ('tests.test_hook_bash_rules',), 'GA-5': ('tests.test_hook_bash_rules',), 'GA-6': ('tests.test_hook_bash_rules',),
+    'GA-7': ('tests.test_hook_bash_rules',), 'GA-8': ('tests.test_hook_bash_rules',), 'GA-9': ('tests.test_hook_bash_rules',),
+    'GA-10': ('tests.test_hook_bash_rules',), 'GA-11': ('tests.test_hook_bash_rules',), 'GA-12': ('tests.test_hook_bash_rules',),
+    'GA-13': ('tests.test_hook_bash_rules',), 'GA-14': ('tests.test_hook_bash_rules',), 'GA-15': ('tests.test_hook_bash_rules',),
+    'GA-16': ('tests.test_hook_bash_rules',), 'GA-17': ('tests.test_hook_bash_rules',), 'GA-18': ('tests.test_hook_bash_rules',),
+    'GA-19': ('tests.test_hook_bash_rules',), 'GA-20': ('tests.test_hook_bash_rules',), 'GA-21': ('tests.test_hook_bash_rules',),
+    'GA-22': ('tests.test_hook_bash_rules',), 'GA-23': ('tests.test_hook_bash_rules',), 'GA-24': ('tests.test_hook_bash_rules',),
+    'GA-25': ('tests.test_hook_bash_rules',),
 }
 
 # The ids that sit on a guard condition (a refusal, permission, path or safety check; stream-common line 92). The others
@@ -591,6 +627,8 @@ GUARD = (
     'F2-G3','F1-32', 'N169', 'N171', 'N173', 'N174', 'N262',
     # part 1c-A: every GH id but the seven message ids and the shell reason (GH-27 .. GH-34)
     'GH-1', 'GH-2', 'GH-3', 'GH-4', 'GH-5', 'GH-6', 'GH-7', 'GH-8', 'GH-9', 'GH-10', 'GH-11', 'GH-12', 'GH-13', 'GH-14', 'GH-15',
-    'GH-16', 'GH-17', 'GH-18', 'GH-19', 'GH-20', 'GH-21', 'GH-22', 'GH-23', 'GH-24', 'GH-25', 'GH-26', 'GH-35', 'GH-36', 'GH-37',
+    'GH-16', 'GH-17', 'GH-18', 'GH-20', 'GH-21', 'GH-22', 'GH-23', 'GH-24', 'GH-25', 'GH-26', 'GH-35', 'GH-36', 'GH-37',
     'GH-38',
+    # part 1c-B: every GA id sits on a guard condition
+    'GA-1', 'GA-2', 'GA-3', 'GA-4', 'GA-5', 'GA-6', 'GA-7', 'GA-8', 'GA-9', 'GA-10', 'GA-11', 'GA-12', 'GA-13', 'GA-14', 'GA-15', 'GA-16', 'GA-17', 'GA-18', 'GA-19', 'GA-20', 'GA-21', 'GA-22', 'GA-23', 'GA-24', 'GA-25',
 )
