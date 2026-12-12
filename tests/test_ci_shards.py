@@ -440,15 +440,14 @@ class ModuleSetTest(FixtureCase):
         # recomputed on the merged tree with the splitter's own functions (tests/ci_shards.py list_modules, weight, split; N=2) by
         # the hooks controller 18 (scratch shards.py, output in stream-hooks-18-log.md): loads 2735 and 2734; the seven assertions
         # above hold; the three below are its result, the same three assertion lines as both sides (none dropped or loosened).
-        # Task 3b.3 part 1c-B (hk19/gm, `gh pr merge`, and hk19/ga, `gh api`, merged by the hooks controller 19): each side walked
-        # its own tree (gm: test_hook_bash_rules.py 155629 bytes, 103: test_init b, test_init_reviews a, test_init_migrate a; ga:
-        # 153810 bytes, 102: b, a, b). On the merged tree test_hook_bash_rules.py is 180413 bytes (120) and test_bashpolicy.py
-        # 512450 (341); the split was recomputed there with the splitter's own functions (tests/ci_shards.py list_modules, weight,
-        # split; N=2; scratch shards.py, output in stream-hooks-19-log.md): loads 2757 and 2756; the seven assertions above hold;
-        # the three below are its result (test_init b, test_init_reviews a, test_init_migrate b), the same three assertion lines as
-        # both sides (none dropped or loosened).
+        # Task 3b.3 part 1c-B (hk19/gm and hk19/ga) and Task 3b.2-F narrowing eq with the wc8r pins (hk19/eq), merged by the hooks
+        # controller 19: each side walked its own tree (gm: b, a, a; ga: b, a, b; eq: a, a, b for test_init, test_init_reviews,
+        # test_init_migrate). On the merged tree test_bashpolicy.py is 520356 bytes (346) and test_hook_bash_rules.py 182313 (121); the
+        # split was recomputed there with the splitter's own functions (tests/ci_shards.py list_modules, weight, split; N=2; scratch
+        # shards.py, output in stream-hooks-19-log.md): loads 2760 and 2759; the seven assertions above hold; the three below are its
+        # result (test_init b, test_init_reviews b, test_init_migrate b), the same three assertion lines (none dropped or loosened).
         self.assertIn("test_init", b)
-        self.assertIn("test_init_reviews", a)
+        self.assertIn("test_init_reviews", b)
         self.assertIn("test_init_migrate", b)
 
 
