@@ -53,6 +53,10 @@ Fix round 1 part b2 (F-20261211-4a2u, the rest): W the CI workflow's parents wit
 of 4300 and 4301 digits. A hook that is ``missing`` or ``stale`` beside a valid shim (``doctor.githooks.<name>``) and a hooks path with
 an installed shim (``doctor.githooks.hooks-path``) are not in the product: init does not judge them (reported).
 
+Fix round 2 (review 5, C58): CF ``.strict-delivery/config.yml`` and its parent in every state (``CONFIG_STATES``, F-20261212-4gip: ``init``
+read it with ``config.load``, which follows a link, while ``doctor`` refuses it), and the workflow's link-to-directory states
+(F-20261212-itq8).
+
 The class text, per member: no FIFO is ever opened blocking (the reads of ``init`` and of this module use ``O_NONBLOCK``)."""
 import contextlib
 import errno
@@ -115,8 +119,15 @@ STATES = {
 # are states of the product too; ``doctor._read_bytes`` FAILs on a parent that is a link or no directory (``doctor.extras``). D:
 # a generated workflow (its first line the generated-file header) that ``doctor._ci_line`` FAILs on (``doctor.ci``): another pin,
 # the right pin and other bytes, no pin line; the current one is the control.
-CI_STATES = ("absent", "file", "dir", "fifo", "dangling", "link-file-in", "link-file-out", "nonutf8", *LOCKED,
-             "gen-oldpin", "gen-stale", "gen-nopin", "gen-current")
+CI_STATES = ("absent", "file", "dir", "fifo", "dangling", "link-file-in", "link-file-out", "link-dir-in", "link-dir-out",
+             "nonutf8", *LOCKED, "gen-oldpin", "gen-stale", "gen-nopin", "gen-current")
+# Fix round 2 (F-20261212-4gip): ``.strict-delivery/config.yml`` is an object of the product beside the path keys: ``doctor`` reads it
+# through its reader (``_parents``, ``_Reader.bytes``, ``_config_reason``: ``doctor.input``), and refuses every state below but the
+# regular file. The parent ``.strict-delivery`` is a link to a directory inside or outside the root that holds a valid config.yml,
+# a dangling link, or a regular file. One layout (the config is no path key).
+CONFIG = ".strict-delivery/config.yml"
+CONFIG_STATES = ("absent", "file", "dir", "fifo", "dangling", "link-file-in", "link-file-out", "link-dir-in", "link-dir-out",
+                 "nonutf8", "parent-link-in", "parent-link-out", "parent-dangling", "parent-file")
 GEN_REASON = {"gen-oldpin": "pin v0.0.9 differs from v0.1.0", "gen-stale": "stale",
               "gen-nopin": "pin not found differs from v0.1.0"}
 PARENT_STATES = ("absent", "dir", "file", "fifo", "dangling", "link-file-in", "link-file-out", "link-dir-in", "link-dir-out",
@@ -164,6 +175,7 @@ def members():
     for obj in HOOK_NAMES:
         out.extend((obj, "default", st) for st in HOOK_ENTRY_STATES)
     out.extend(("ci-off", "default", st) for st in CI_STATES)
+    out.extend(("config", "default", st) for st in CONFIG_STATES)
     for obj in PARENT_OBJECTS:
         out.extend((obj, "default", st) for st in PARENT_STATES)
     for key in (*STATE_KEYS, "receipts"):
@@ -176,8 +188,9 @@ def members():
 # (6 + L) + 5 + 2 + 1 + 1 = 35 + 3 L; the hooks path in a linked worktree's common directory (U2) 9 + L; the hook entries 2 (8 + L)
 # = 16 + 2 L; the workflow's parents 4 (10 + L) = 40 + 4 L; controls 7 (5 + L) = 35 + 7 L; the workflow 12 + L (8 + L, and the four
 # generated texts of D); singles 21 + 4 (``hook-ok``, ``hook-both``, ``pair-hookentry-named``, ``pc1-a7c0-hooks``) = 25.
-# 259 (245 as root) before this round: 318 + 24 L.
-MEMBER_COUNT = 146 + 35 + 9 + 16 + 40 + 35 + 12 + 25 + 24 * len(LOCKED)
+# 259 (245 as root) before this round: 318 + 24 L. Fix round 2: the workflow's two link-to-directory states (12 + 2 = 14), and the 14
+# states of ``config.yml``: 318 + 2 + 14 = 334 + 24 L.
+MEMBER_COUNT = 146 + 35 + 9 + 16 + 40 + 35 + 14 + 14 + 25 + 24 * len(LOCKED)
 
 
 def snapshot(root):
@@ -314,10 +327,33 @@ def obj_line(path, labels, reason, checks):
     return "%s (%s): %s; doctor refuses this repository state (%s)" % (path, ", ".join(labels), reason, ", ".join(checks))
 
 
+def expected_config(state):
+    """By hand, from ``doctor``'s own text (``_parents``, ``_Reader.bytes`` over ``_read_bytes``, ``_config_reason``, ``main``'s
+    ``FAIL doctor.input: .strict-delivery/config.yml: <reason>``), never read back from ``init``: ``None`` (doctor reads it) or
+    ``("config", reason)``: the reason after the path. A last component that is a link is ``is a symlink`` when it resolves (to a
+    file or a directory, inside or outside) and ``cannot read file (<strerror>)`` when it does not (``_config_reason``); a directory
+    and a FIFO are ``cannot read file (not a regular file)``; the bytes are ``not valid UTF-8`` (``yamlsub.load_bytes``); a parent that
+    is a link, dangling or not, is ``parent .strict-delivery is a symlink`` and one that is no directory ``parent .strict-delivery is
+    not a directory`` (``_parents``, before the config is read). A parent that hides the config (a dangling link, a regular file)
+    is refused by the conflict lines of ``init``'s own plan (``.strict-delivery`` is the object of a planned directory and of the
+    config write): ``"old"``, as ever, and not changed here."""
+    if state in ("absent", "file"):
+        return None
+    if state in ("parent-dangling", "parent-file"):
+        return "old"
+    reason = {"dir": "cannot read file (not a regular file)", "fifo": "cannot read file (not a regular file)",
+              "dangling": "cannot read file (No such file or directory)", "nonutf8": "not valid UTF-8"}.get(state)
+    if reason is None:
+        reason = "parent .strict-delivery is a symlink" if state.startswith("parent-") else "is a symlink"
+    return ("config", reason)
+
+
 def expected(m):
     """``None`` (accepted), ``"old"`` (an earlier refusal of init stands), ``("content", path, key, check)`` (the line's form: the
     validator's own reason is not copied), or the conflict lines (by hand)."""
     obj, layout, state = m
+    if obj == "config":  # F-20261212-4gip: ``doctor.input``
+        return expected_config(state)
     if obj in BAD_TEXT and state in BAD_TEXT[obj]:  # E3: doctor's own validator refuses the bytes
         return ("content", LAYOUTS[layout][obj], obj, "doctor.context" if obj == "context" else "doctor.registers")
     if obj in PARENT_OBJECTS:  # W1, W2
@@ -337,7 +373,8 @@ def expected(m):
             return None
         reason = {"nonutf8": "is not valid UTF-8", "unreadable": "cannot be read (Permission denied)",
                   "dangling": "is a symlink", "link-file-in": "is a symlink",  # doctor.extras' text (``_read_bytes``), F-20261212-9vpq
-                  "link-file-out": "is a symlink"}.get(state, "is not a regular file")
+                  "link-file-out": "is a symlink", "link-dir-in": "is a symlink",  # a link to a directory too (F-20261212-itq8)
+                  "link-dir-out": "is a symlink"}.get(state, "is not a regular file")
         return [obj_line(CI, ["CI workflow"], reason, ["doctor.extras"])]
     if obj.startswith("ctl-") and state == "unreadable":  # E1: the state directories doctor lists; receipts, playbooks it never reads
         key = obj[4:]
@@ -519,6 +556,27 @@ class Cases(helpers.GitIsolatedTestCase):
         else:
             raise AssertionError(state)
 
+    def shape_config(self, d, root, state):
+        """F-20261212-4gip: ``.strict-delivery/config.yml`` in ``state``. The file states keep a valid config where a link points (a
+        file) and an empty directory (a directory); a parent state moves the whole ``.strict-delivery`` directory (it holds a valid
+        config.yml) behind a link inside or outside the root, or leaves a dangling link or a regular file in its place."""
+        parent = os.path.join(root, ".strict-delivery")
+        path = os.path.join(root, *CONFIG.split("/"))
+        if not state.startswith("parent-"):
+            with open(path, encoding="utf-8") as fh:
+                self.shape(d, root, path, state, fh.read())
+            return
+        if state in ("parent-link-in", "parent-link-out"):
+            target = os.path.join(root if state.endswith("in") else d, "real-parent")
+            os.rename(parent, target)
+            os.symlink(target, parent)
+            return
+        os.rename(parent, parent + ".old")
+        if state == "parent-dangling":
+            os.symlink("no-such-dir", parent)
+        else:
+            self.write(parent, "x\n")
+
     def shim(self, path, name):
         """A valid hook shim at ``path``: what ``githooks.status`` calls ``ok`` (the bytes ``githooks.shim`` gives, mode 0o755)."""
         os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -584,6 +642,8 @@ class Cases(helpers.GitIsolatedTestCase):
             if state in BAD_TEXT.get(obj, {}):  # E3: a regular file whose content doctor's validator refuses
                 text, state = BAD_TEXT[obj][state], "file"
             self.shape(d, root, os.path.join(root, paths[obj]), state, text)
+        elif obj == "config":  # F-20261212-4gip
+            self.shape_config(d, root, state)
         elif obj == "ci-off" and state.startswith("gen-"):  # D
             self.generated(root, state)
         elif obj == "ci-off":  # E2
@@ -743,6 +803,9 @@ class Cases(helpers.GitIsolatedTestCase):
             elif want == "NON-ASCII":  # D1's line names the spelling; the existing FIFO gets no second line
                 self.assertEqual(len(lines), 1, po)
                 self.assertIn("holds a character outside ASCII space to '~'", lines[0])
+            elif type(want) is tuple and want[0] == "config":  # init.config: doctor's reason after the path, init's own suffix
+                self.assertEqual(po, "FAIL init.config: %s: %s; run /strict-delivery:doctor and /strict-delivery:upgrade\n"
+                                 % (CONFIG, want[1]))
             elif type(want) is tuple and want[0] == "input":  # init's own input refusal (no conflict line) stands
                 self.assertEqual(po, want[1])
             elif type(want) is tuple:  # E3: one line of the right form; the reason is the validator's own
@@ -769,7 +832,7 @@ class TestMembers(Cases):
     def test_generator(self):  # the product of the dimensions, counted by hand
         ms = members()
         self.assertEqual((len(ms), len(set(ms))), (MEMBER_COUNT, MEMBER_COUNT))
-        self.assertEqual(MEMBER_COUNT, 342 if CAN_LOCK else 318)
+        self.assertEqual(MEMBER_COUNT, 358 if CAN_LOCK else 334)
         for obj, n in N_GUARDED.items():
             self.assertEqual(len(STATES[obj]), n, obj)
         self.assertEqual(sorted(DEFAULT), sorted(MOVED))
@@ -835,7 +898,10 @@ class TestMembers(Cases):
             self.assertEqual(snapshot(d), before)
 
     def test_workflow(self):  # E2: the CI workflow with ci false, doctor.extras reads it
-        self.assertEqual(self.group(lambda m: m[0] == "ci-off"), 12 + len(LOCKED))  # E2, and D (the four generated texts)
+        self.assertEqual(self.group(lambda m: m[0] == "ci-off"), 14 + len(LOCKED))  # E2, and D (the four generated texts)
+
+    def test_config(self):  # F-20261212-4gip: ``.strict-delivery/config.yml`` and its parent, doctor.input
+        self.assertEqual(self.group(lambda m: m[0] == "config"), len(CONFIG_STATES))
 
     def test_hook_status_refuses(self):  # K2: a ``githooks.status`` that raises a GateError is init's input refusal (as in ``_plan_hooks``)
         with tempfile.TemporaryDirectory(dir=self.tmp) as d:

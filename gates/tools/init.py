@@ -109,9 +109,21 @@ def _check_root(root: object) -> str:
 
 
 def _load_config(root: str):
-    """``(cfg, initialised)``: the loaded config, or a copy of the defaults when the config is absent."""
-    if not os.path.lexists(os.path.join(root, config.CONFIG_PATH)):
+    """``(cfg, initialised)``: the loaded config, or a copy of the defaults when the config is absent. The config is read as
+    ``doctor`` reads it (Task 4d.4 part A: ``doctor._parents`` and ``_config_reason``, ``FAIL doctor.input``), so a parent link
+    (``<config>: parent <dir> is a symlink``) and a last component that is a link which resolves (``<config>: is a symlink``,
+    inside or outside the root, to a file or a directory) are refused here, in doctor's words, whatever the config holds
+    (F-20261212-4gip); a link that does not resolve keeps the text ``config.load`` gives (the same as doctor's)."""
+    path = os.path.join(root, config.CONFIG_PATH)
+    if not os.path.lexists(path):
         return copy.deepcopy(config.DEFAULTS), False
+    parent = os.path.dirname(config.CONFIG_PATH)
+    if os.path.islink(os.path.join(root, parent)):
+        raise InitError("init.config", "%s: parent %s is a symlink; run /strict-delivery:doctor and /strict-delivery:upgrade"
+                        % (config.CONFIG_PATH, parent))
+    if os.path.islink(path) and os.path.exists(path):
+        raise InitError("init.config", "%s: is a symlink; run /strict-delivery:doctor and /strict-delivery:upgrade"
+                        % config.CONFIG_PATH)
     try:
         return config.load(root), True
     except GateError as e:
