@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261212-7hkt
-status: open
+status: fixed-unpinned
 source: CI run 49014048250 job 150764116098 (a474e96 planted-bug baseline)
 severity: LOW
 class: "os.path.realpath on a -C or cd word that holds a lone surrogate: tests/test_hook_bash_rules.py test_cd6 (:2871-:2876) pins gates/hooks/pre_bash.py _named_top (:93) and gates/lib/bashpolicy.py target_root (:765), which catch GateError only; os.path.realpath raises UnicodeEncodeError for a lone high surrogate (\\ud800) on 3.13 on every platform and on 3.9 on Linux (CI 3.9.25: the hook's catch-all line, not G_CD), and returns on 3.9 on macOS; a lone low surrogate (\\udc80-\\udcff, surrogateescape) encodes on every platform; other members searched: gates/lib/bashpolicy.py:2048 realpath of a path from git's output and a constant, gates/lib/gitinfo.py:372 lstat of a caller path list, gates/lib/bashpolicy.py:157 os.path.isabs (pure)"
@@ -13,10 +13,23 @@ owner:
   task: 3b.3
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - e8ba741117c0c76c518a6051ccb4916effe4ab86
+  - e8ba741117c0c76c518a6051ccb4916effe4ab86:gates/hooks/pre_bash.py
+  - e8ba741117c0c76c518a6051ccb4916effe4ab86:gates/lib/bashpolicy.py
+  - 8c451656d772625d26dc83732a1e79222b3b44b2:.strict-delivery/state/plans/2026-10-31-strict-delivery-framework/mutations/3b.3-sur.txt
 history:
   - status: open
     sha: 89b3527b619e5d5d0649bc6e6570517608c0e3bb
+    by: implementer-hk21s
+  - status: planned
+    sha: 8c451656d772625d26dc83732a1e79222b3b44b2
+    by: implementer-hk21s
+  - status: in-progress
+    sha: 8c451656d772625d26dc83732a1e79222b3b44b2
+    by: implementer-hk21s
+  - status: fixed-unpinned
+    sha: 8c451656d772625d26dc83732a1e79222b3b44b2
     by: implementer-hk21s
 review_round: 5
 caused_by_change: true
