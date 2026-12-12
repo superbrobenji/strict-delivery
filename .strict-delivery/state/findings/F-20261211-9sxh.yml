@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261211-9sxh
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c29-review-1.md F2
 severity: MEDIUM
 class: "tests pinning plan 0 / apply 1 for existing objects: tests/test_init_key_pairs_planned.py:115 test_planned_cells_are_doctor_fails (architecture, index, reviews x .git, .GIT, .git/hooks, .GIT/HOOKS, .git/hooks/pre-commit/x x installed, missing, nodir) and test_git_dir_is_planned_without_hooks (61 failures at 7c3ecea)"
@@ -13,11 +13,16 @@ owner:
   task: 4d.4
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - e612cdedc6b212d239f987c0906bd2f3ce70295b
 history:
   - status: open
     sha: 7c3ecea2f24371a40d0fb193ceda7bf017887410
     by: stream-config-29
+  - status: closed
+    sha: e612cdedc6b212d239f987c0906bd2f3ce70295b
+    by: "stream-config-31 (Task 4d.4 part B fix round 1 part a, ch/c30-review-fr1.md item 9: 9sxh closes at e612cde): tests/test_init_key_pairs_planned.py:173 test_planned_cells_are_doctor_fails, :177 test_planned_cells_case_sensitive_verdicts, :199 test_git_dir_is_planned_without_hooks"
+resolved_by: 2026-10-31-strict-delivery-framework
 review_round: 1
 caused_by_change: true
 dimension: tests pinning the closed plan-0 apply-1 gap

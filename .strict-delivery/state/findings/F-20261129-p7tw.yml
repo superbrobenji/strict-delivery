@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261129-p7tw
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/4d3-partb-2.md matrix cell F6.S7.W (run 20)
 severity: LOW
 class: "doctor path matrix cell F6.S7.W: githooks.status reads by path and blocks on a FIFO swapped in after the check (the cell does not return; member of F-20261128-76jn)"
@@ -13,10 +13,15 @@ owner:
   task: 4d.4
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 034e7097eb5ca3c0437e6259bc2ef478e487faca
 history:
   - status: open
     sha: 1b9d927af72ad903e71f9af15c72e7604798a9fc
     by: stream-config-20
+  - status: closed
+    sha: 034e7097eb5ca3c0437e6259bc2ef478e487faca
+    by: "stream-config-31 (Task 4d.4 part A3, ch/c31-review-3a.md item 9): tests/test_doctor_path_matrix.py:824 test_pm_matrix_windows_recorded (cell F6.S7.W), tests/test_doctor_bytes.py:542 test_a3_status_of_a_hook_swapped_to_a_fifo_after_its_check_is_foreign_and_never_blocks"
+resolved_by: 2026-10-31-strict-delivery-framework
 parent: F-20261128-76jn
 dimension: file state x moment of doctor's library reads by path
