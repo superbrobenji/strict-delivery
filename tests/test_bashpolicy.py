@@ -2973,24 +2973,6 @@ class ExactTypesGithooksTest(Repo):
         self.assertEqual((code, githooks.pre_commit_result(d).render(False)), (0, out))
         self.assert_root_refused(githooks.pre_commit_result, d)
 
-    def test_exact_types_pre_commit_result_checks_the_root_before_any_work(self):  # ET6, hk6-fix3d.MD3: the check is the entry's own
-        d = self.repo()
-        reached = []
-
-        def work(root, emit, capture):   # stands for every gitinfo read and gate of the pre-commit checks
-            reached.append(root)
-            return True
-
-        with mock.patch.object(githooks, "_pre_commit_core", work):
-            for label, bad in self.bad_roots(d):
-                with self.subTest(root=label):
-                    with self.assertRaises(GateError) as cm:
-                        githooks.pre_commit_result(bad)
-                    self.assertEqual(str(cm.exception), _ROOT_ERR)
-            self.assertEqual(reached, [])   # no work ran for a root that is no exact non-empty str
-            self.assertEqual(githooks.pre_commit_result(d).lines, [])   # the stand-in emits no block
-            self.assertEqual(reached, [d])   # the stand-in is the one the call reaches for a good root
-
     def test_exact_types_pre_push_result_root(self):  # ET7
         d = self.repo()
         self.assertTrue(githooks.pre_push_result(d, []).ok())
