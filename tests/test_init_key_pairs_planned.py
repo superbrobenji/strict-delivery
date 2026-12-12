@@ -15,6 +15,38 @@ from gates.tools import doctor, init
 from tests import helpers, test_init as ti, test_init_reviews as tir, test_init_key_pairs as tkp
 
 FW_VERSION = tkp.FW_VERSION
+PREFIX = "FAIL init.conflict: "
+# F-20261211-9sxh (part B of Task 4d.4, F-20261210-58db, owner answer Q-CFG21-1 (a)): a configured path equal to or below an
+# object that exists in the fixture layout, which ``doctor`` FAILs on, is refused by ``init``'s plan itself, with the planned-path
+# rule off or not. The objects of each layout, by hand from ``tests.test_init_reviews.TestPairMatrix.layouts`` (``git init``
+# makes ``.git``; the layout ``nodir`` renames ``.git/hooks`` away; ``installed`` holds two shims; ``config.yml`` is written
+# into every run): the directories and the regular files.
+EXISTING_DIRS = {"missing": (".git", ".git/hooks"), "installed": (".git", ".git/hooks"), "nodir": (".git",)}
+EXISTING_FILES = {"missing": (".strict-delivery/config.yml",),
+                  "installed": (".strict-delivery/config.yml", ".git/hooks/pre-commit", ".git/hooks/pre-push"),
+                  "nodir": (".strict-delivery/config.yml",)}
+
+
+def existing_lines(row, value, layout, fs_folds):
+    """By hand from what ``doctor`` reads (``index._architecture``: a UTF-8 regular file below real directories, a directory is
+    a FAIL; ``schema.overview``: ``index`` a regular file; ``schema.entries_of``: ``reviews`` a real directory all the way, a
+    regular file on the way or as the last component is a FAIL): the conflict lines of the existing-object rule for key ``row``
+    set to ``value`` in ``layout``, ``[]`` when doctor reads nothing wrong there. The configured spelling is shown; on a
+    case-sensitive file system (``fs_folds`` false) an upper-case respelling is another, absent path."""
+    key = value.lower() if fs_folds else value
+    if row in ("architecture", "index") and key in EXISTING_DIRS[layout]:
+        return ["%s (paths.%s): is not a regular file; doctor refuses this repository state (%s)"
+                % (value, row, "doctor.indexes" if row == "architecture" else "doctor.registers")]
+    if row in ("architecture", "reviews"):
+        for f in EXISTING_FILES[layout]:
+            if key.startswith(f + "/") or (row == "reviews" and key == f):
+                return ["%s (paths.%s): %s is not a directory; doctor refuses this repository state (%s)"
+                        % (value[:len(f)], row, value[:len(f)], "doctor.indexes" if row == "architecture" else "doctor.registers")]
+    return []
+
+
+def conflict_lines(out):
+    return [ln[len(PREFIX):] for ln in out.splitlines() if ln.startswith(PREFIX)]
 
 
 class TestKeyPairPlanned(tkp.KeyPairFixture):
@@ -60,6 +92,9 @@ class TestKeyPairPlanned(tkp.KeyPairFixture):
                     code, out = self.matrix_main(fw, ans, sub, root, ci)
                     self.assertEqual(code, 1, (sub, out))
                     self.assertEqual(sorted(ti.planned_lines(out)), sorted(want), (sub, out))
+                    # F-20261211-y6iv, one line per object: the existing-object rule adds none to a path this line names
+                    if value.lower() != ".strict-delivery":  # (the 8 runs of the config directory also hold the state checks' lines)
+                        self.assertEqual(len(conflict_lines(out)), len(want), (sub, out))
                     self.assertEqual(ti.snapshot(root), before, sub)
                 n += 1
         self.assertEqual(n, 140)
@@ -103,12 +138,27 @@ class TestKeyPairPlanned(tkp.KeyPairFixture):
                 helpers.write_record(root, ".strict-delivery/config.yml", {
                     "schema": "config/2", "framework_version": FW_VERSION, "profile": "standard",
                     "commands": ti.answers()["commands"], "paths": {row: value}})
+                before = ti.snapshot(root)
                 with mock.patch.object(init, "_doctor_planned", return_value=[]):
                     plan = self.matrix_main(fw, ans, "plan", root, ci)
                     apply = self.matrix_main(fw, ans, "apply", root, ci)
                 if value.lower() == ".strict-delivery":  # refused by the state-directory checks even with this rule off
                     self.assertEqual((plan[0], apply[0]), (1, 1), (plan, apply))
                     continue
+                held = existing_lines(row, value, layout, fs_folds)
+                if held:  # F-20261211-9sxh: the object exists: the plan refuses it with its one line, writes nothing
+                    self.assertEqual((plan[0], apply[0]), (1, 1), (plan, apply))
+                    self.assertEqual((conflict_lines(plan[1]), conflict_lines(apply[1])), (held, held), (plan, apply))
+                    self.assertEqual(ti.snapshot(root), before)
+                    root = os.path.join(d, "r-off")  # the contradiction: with that rule off too, plan 0 and apply's doctor FAILs
+                    shutil.copytree(lay[layout], root, symlinks=True)
+                    helpers.write_record(root, ".strict-delivery/config.yml", {
+                        "schema": "config/2", "framework_version": FW_VERSION, "profile": "standard",
+                        "commands": ti.answers()["commands"], "paths": {row: value}})
+                    with mock.patch.object(init, "_doctor_planned", return_value=[]), \
+                            mock.patch.object(init, "_doctor_existing", return_value=[]):
+                        plan = self.matrix_main(fw, ans, "plan", root, ci)
+                        apply = self.matrix_main(fw, ans, "apply", root, ci)
                 with mock.patch.object(plugin, "framework_dir", return_value=fw):
                     fails = [ln.id for ln in doctor.check(["--root", root]).lines if ln.status == "FAIL"]
                 if expected[1] == 1:  # plan :4787: doctor FAILs, exit 1; the named checks FAIL
@@ -116,6 +166,7 @@ class TestKeyPairPlanned(tkp.KeyPairFixture):
                     self.assertTrue(expected[2] <= set(fails), (expected, fails))
                 else:  # an upper-case respelling on a case-sensitive file system: another path, doctor passes
                     self.assertEqual((plan[0], apply[0], fails), (0, 0, []), (plan, apply, fails))
+                    self.assertEqual(held, [])
                 ran += 1
         return ran, oracle_only
 

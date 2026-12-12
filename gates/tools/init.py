@@ -635,12 +635,14 @@ def _doctor_planned(paths: dict, files: list, dirs: list, reported: list) -> lis
 
 
 def _walk_fault(base: str, parts: list, last: str) -> tuple:
-    """``(present, fault)`` of the components ``parts`` below ``base``, each looked at with ``lstat`` from the first, the
+    """``(present, fault, where)`` of the components ``parts`` below ``base``, each looked at with ``lstat`` from the first, the
     walk ``doctor`` makes (``index._architecture`` for a file, ``schema.entries_of`` for a directory, ``doctor._dir_safe``
-    for the hooks directory). The walk ends at the first absent component: ``(False, None)``, doctor reads nothing there. A
+    for the hooks directory). The walk ends at the first absent component: ``(False, None, None)``, doctor reads nothing there. A
     symlink or a non-directory on the way is a fault in doctor's words, as is the last component when ``last`` is
-    ``"directory"``; when ``last`` is ``"file"`` a last component that is not a regular file is. A path ``lstat`` refuses as
-    too long is no fault of this walk: ``_over_long`` refuses it with its own line (one line per fault)."""
+    ``"directory"``; when ``last`` is ``"file"`` a last component that is not a regular file is. ``where`` is the component
+    (``parts`` joined up to it) the fault is in: the object a conflict line names (F-20261211-ijdr F5, one line per object).
+    A path ``lstat`` refuses as too long is no fault of this walk: ``_over_long`` refuses it with its own line (one line per
+    fault)."""
     cur = base
     for i, part in enumerate(parts):
         cur = os.path.join(cur, part)
@@ -648,18 +650,18 @@ def _walk_fault(base: str, parts: list, last: str) -> tuple:
         try:
             mode = os.lstat(cur).st_mode
         except FileNotFoundError:
-            return False, None
+            return False, None, None
         except OSError as e:
             if e.errno == errno.ENAMETOOLONG:
-                return False, None
-            return True, "%s cannot be read (%s)" % (sub, e.strerror or type(e).__name__)
+                return False, None, None
+            return True, "%s cannot be read (%s)" % (sub, e.strerror or type(e).__name__), sub
         if i == len(parts) - 1 and last == "file":
-            return True, None if stat.S_ISREG(mode) else "is not a regular file"
+            return True, None if stat.S_ISREG(mode) else "is not a regular file", sub
         if stat.S_ISLNK(mode):
-            return True, "%s is a symlink; directories must be real directories" % sub
+            return True, "%s is a symlink; directories must be real directories" % sub, sub
         if not stat.S_ISDIR(mode):
-            return True, "%s is not a directory" % sub
-    return True, None
+            return True, "%s is not a directory" % sub, sub
+    return True, None, None
 
 
 def _read_fault(path: str) -> Optional[str]:
@@ -710,36 +712,53 @@ def _hooks_fault(root: str) -> Optional[tuple]:
     return shown, "%s (git hooks directory): %s; doctor refuses this repository state (%s)" % (shown, fault, _HOOKS_CHECK)
 
 
-def _architecture_fault(root: str, rel: str) -> Optional[str]:
+def _architecture_fault(root: str, rel: str) -> Optional[tuple]:
     """``paths.architecture`` as ``doctor.indexes`` reads it (``index._architecture``): every parent a real directory, the file
-    a UTF-8 regular file; absent is no fault. The file is read once."""
-    present, fault = _walk_fault(root, rel.split("/"), "file")
+    a UTF-8 regular file; absent is no fault. The file is read once. The fault is ``(object, reason)``: the object is the
+    component the walk faults in, or ``rel`` for a file that cannot be read."""
+    present, fault, where = _walk_fault(root, rel.split("/"), "file")
     if fault is not None or not present:
-        return fault
-    return _read_fault(os.path.join(root, *rel.split("/")))
+        return None if fault is None else (where, fault)
+    reason = _read_fault(os.path.join(root, *rel.split("/")))
+    return None if reason is None else (rel, reason)
 
 
-def _overview_fault(root: str, rel: str) -> Optional[str]:
+def _overview_fault(root: str, rel: str) -> Optional[tuple]:
     """``paths.index`` as ``doctor.registers`` reads it (``schema.overview``, ``yamlsub._read_regular_file``): a link is
-    followed; an existing path must be a UTF-8 regular file. The content is not judged (doctor's schema is its own rule)."""
+    followed; an existing path must be a UTF-8 regular file. The content is not judged (doctor's schema is its own rule).
+    The fault is ``(rel, reason)``."""
     path = os.path.join(root, *rel.split("/"))
-    return _read_fault(path) if os.path.lexists(path) else None
+    reason = _read_fault(path) if os.path.lexists(path) else None
+    return None if reason is None else (rel, reason)
 
 
-def _reviews_fault(root: str, rel: str) -> Optional[str]:
+def _reviews_fault(root: str, rel: str) -> Optional[tuple]:
     """``paths.reviews`` as ``doctor.registers`` walks it (``schema.entries_of``, kind ``review-report``): every component a
-    real directory; absent is no fault."""
-    return _walk_fault(root, rel.split("/"), "directory")[1]
+    real directory; absent is no fault. The fault is ``(object, reason)``, the object the component the walk faults in."""
+    _present, fault, where = _walk_fault(root, rel.split("/"), "directory")
+    return None if fault is None else (where, fault)
 
 
-def _escape_fault(root: str, rel: str) -> Optional[str]:
+def _within(real: str, base: str) -> bool:
+    """``real`` is ``base`` or lies below it (both resolved)."""
+    return real == base or real.startswith(base.rstrip(os.sep) + os.sep)
+
+
+def _escape_fault(root: str, rel: str) -> Optional[tuple]:
     """``paths.specs`` and ``paths.plans`` as ``doctor.indexes`` reads them (``index._inside_root``): the directory with every
-    link resolved lies in the resolved root."""
+    link resolved lies in the resolved root. The fault is ``(object, reason)``: the object is the first component whose own
+    resolved path lies outside the root (a link above ``rel`` is the one object of every key below it), or ``rel`` when no
+    component above it does."""
     base = os.path.realpath(root)
-    real = os.path.realpath(os.path.join(root, *rel.split("/")))
-    if real == base or real.startswith(base.rstrip(os.sep) + os.sep):
+    parts = rel.split("/")
+    if _within(os.path.realpath(os.path.join(root, *parts)), base):
         return None
-    return "resolves outside the repository"
+    obj = rel
+    for i in range(1, len(parts)):
+        if not _within(os.path.realpath(os.path.join(root, *parts[:i])), base):
+            obj = "/".join(parts[:i])
+            break
+    return obj, "resolves outside the repository"
 
 
 _EXISTING = (("architecture", "doctor.indexes", _architecture_fault), ("index", "doctor.registers", _overview_fault),
@@ -747,37 +766,66 @@ _EXISTING = (("architecture", "doctor.indexes", _architecture_fault), ("index", 
              ("plans", "doctor.indexes", _escape_fault))
 
 
+_OBJECT_HEAD = re.compile(r"(.+?) \([^()]*\)(?: and (.+?) \([^()]*\))?")
+_PARENT_TEXT = re.compile(r"parent (.+) is not a directory")
+
+
+def _named_objects(reported: list) -> list:
+    """The folded paths that the conflict lines ``reported`` name, for ``_doctor_existing`` (F-20261211-y6iv): the head before
+    the first ``": "`` (``X``, ``X (what)``, or both paths of ``A (what) and B (what)``: ``_dir_plan``, ``_doctor_planned``,
+    ``_doctor_layout``, ``_over_long`` and the managed lines) and the ``P`` of a ``parent P is not a directory`` text (the
+    migrate lines, ``<target>: parent P is not a directory``, name ``P`` in their text, not in their head)."""
+    names = []
+    for line in reported:
+        head, _, text = line.partition(": ")
+        names.append(_fold(head))
+        pair = _OBJECT_HEAD.fullmatch(head)
+        if pair is not None:
+            names.extend(_fold(p) for p in pair.groups() if p is not None)
+        parent = _PARENT_TEXT.fullmatch(text)
+        if parent is not None:
+            names.append(_fold(parent.group(1)))
+    return names
+
+
 def _doctor_existing(root: str, paths: dict, hooks: bool, reported: list) -> list:
     """F-20261210-58db (owner answer Q-CFG21-1 (a), 2026-12-10: "init refuses up front what doctor would FAIL, with its
     matrix cells"): one conflict line for each existing object ``apply``'s doctor FAILs on although the plan accepted it. The
     objects are the hooks directory (``hooks`` true: judged here; false: ``_plan_hooks`` refused it already) and the path keys
-    doctor reads from the file system (``_EXISTING``: the doctor check named in the line). One line per object: keys whose
-    configured path is the same one are named together, and a path an earlier conflict line (``reported``) names, or that
-    holds a character outside ASCII (D1's line), gets none; ``specs`` and ``plans`` of two spellings that are one directory
-    through a link, and fault in no other way, get one line (``doctor.indexes``: ``index._same_dir``). An object ``doctor``
-    does not FAIL on is not named."""
+    doctor reads from the file system (``_EXISTING``: the doctor check named in the line). One line per object
+    (F-20261211-y6iv, F-20261211-ijdr F5): ``reported`` is every conflict line the plan already holds, the migrate lines
+    included; a path that ``_named_objects`` finds named there, or that lies below such a path, or that holds a character
+    outside ASCII (D1's line), gets none, and the hooks directory counts as named once its line is out. A fault is named by
+    its object: the component the file system walk faults in (a symlinked parent of several keys is one object, one line
+    naming the keys below it and every doctor check) or the path itself. ``specs`` and ``plans`` of two spellings that are
+    one directory through a link, and fault in no other way, get one line (``doctor.indexes``: ``index._same_dir``). An
+    object ``doctor`` does not FAIL on is not named."""
     out = []
-    names = _reported_names(reported)
+    names = _named_objects(reported)
     if hooks:
         found = _hooks_fault(root)
         if found is not None and not _is_reported(found[0], names):  # ``_dir_plan`` names ``.git`` or ``.git/hooks`` itself
             out.append(found[1])
+            names.append(_fold(found[0]))  # a key below the hooks directory is no second line
     faults: dict = {}
+    faulted = set()
     for key, check, judge in _EXISTING:
         value = paths[key]
         if _outside_ascii(value) or _is_reported(value, names):
             continue
-        reason = judge(root, value)
-        if reason is not None:
-            keys, reasons, checks = faults.setdefault(value, ([], [], []))
+        fault = judge(root, value)
+        if fault is not None:
+            where, reason = fault
+            keys, reasons, checks = faults.setdefault(where, ([], [], []))
             keys.append("paths." + key)
             reasons.append(reason)
             checks.append(check)
-    for value, (keys, reasons, checks) in faults.items():
+            faulted.add(value)
+    for where, (keys, reasons, checks) in faults.items():
         out.append("%s (%s): %s; doctor refuses this repository state (%s)"
-                   % (value, ", ".join(keys), "; ".join(dict.fromkeys(reasons)), ", ".join(dict.fromkeys(checks))))
+                   % (where, ", ".join(keys), "; ".join(dict.fromkeys(reasons)), ", ".join(dict.fromkeys(checks))))
     specs, plans = paths["specs"], paths["plans"]
-    if specs != plans and not faults.keys() & {specs, plans}:  # equal spellings are ``_doctor_layout``'s line
+    if specs != plans and not faulted & {specs, plans}:  # equal spellings are ``_doctor_layout``'s line
         try:
             same = os.path.samefile(os.path.join(root, *specs.split("/")), os.path.join(root, *plans.split("/")))
         except OSError:
@@ -959,7 +1007,6 @@ def _build(root: str, answers: dict) -> tuple:
         conflicts.extend(_doctor_planned(cfg["paths"], planned_files + hook_files, git_dirs, conflicts))  # the same, cause (b)
         conflicts.extend(_over_long(root, cfg["paths"], extra.dirs, planned_files + hook_files
                                     + [os.path.join(extra.hooks_dir, n) for n in extra.hook_names if hooks_rel.startswith("..")]))
-        conflicts.extend(_doctor_existing(root, cfg["paths"], not extra.hooks_refused, conflicts))  # F-20261210-58db
         if extra.migrate:
             moves = list(all_moves)
             conflicts.extend(move_conflicts)
@@ -981,6 +1028,8 @@ def _build(root: str, answers: dict) -> tuple:
                 extra.rewrite_diffs.append((src_of.get(path, path), path, old[1] if old[0] == "text" else "", new))
         else:
             moves = []
+        # F-20261210-58db, last: it judges the existing objects against every line above, the migrate lines included (y6iv)
+        conflicts.extend(_doctor_existing(root, cfg["paths"], not extra.hooks_refused, conflicts))
         conflicts[:] = dict.fromkeys(conflicts)  # PO2 after the hook, key and move compares
         host_calls, host_error = [], None
         if initialised and (answers["protect_base"] or answers.get("migrate") is True):

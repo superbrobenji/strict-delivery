@@ -23,6 +23,12 @@ from ``doctor``'s own text (``gates/tools/doctor.py`` ``_githooks``, ``_dir_safe
 * the invariant (``test_invariant_and_nothing_written``): plan exit 0 implies apply exit 0 (the fixtures hold no other fault, so a
   doctor FAIL is the object's), and a refused plan prints the same lines at apply and leaves the whole sandbox unchanged.
 
+One line per object (F-20261211-y6iv, F-20261211-ijdr F5): an object that another line of the plan names (a planned
+directory, a migrate line's ``parent P is not a directory``, the hooks directory's own line) gets no second line, and a link on
+a parent that several keys lie below is one object, one line naming the parent, the keys below it and the doctor checks (the
+members ``pair-planned-git``, ``pair-below-hooks``, ``pair-migrate-link``, ``pair-migrate-ctl`` (the control: an unrelated fault
+still gets its line), ``pair-grandparent-out`` and the ``parent-link-*`` states).
+
 The class text, per member: no FIFO is ever opened blocking (the reads of ``init`` and of this module use ``O_NONBLOCK``)."""
 import contextlib
 import errno
@@ -77,7 +83,8 @@ WT_STATES = ("absent", "dir", "file", "fifo", "dangling", "link-dir-in")  # the 
 HP_STATES = ("absent", "dir", "file", "fifo", "link-dir-in")  # core.hooksPath inside the root
 CONTROL_STATES = ("absent", "file", "dir", "fifo", "link-dir-in")
 SINGLES = ("pair-arch-index", "pair-specs-plans", "pair-hooks-named", "pair-named-parent", "pair-specs-eq-plans",
-           "pair-outside-both", "pair-nonascii", "pc1-4300", "pc1-4301", "pc1-a7c0", "healthy-default", "healthy-moved",
+           "pair-outside-both", "pair-nonascii", "pair-planned-git", "pair-below-hooks", "pair-migrate-link",
+           "pair-migrate-ctl", "pair-grandparent-out", "pc1-4300", "pc1-4301", "pc1-a7c0", "healthy-default", "healthy-moved",
            "healthy-specs-root")
 N_GUARDED = {"architecture": 12, "index": 12, "reviews": 11, "specs": 12, "plans": 12, "context": 8}
 
@@ -99,8 +106,8 @@ def members():
 
 
 # By hand: guarded keys 24 + 24 + 22 + 24 + 24 + 16 = 134; hooks 10 + 10 + 6 + 5 + 2 + 1 + 1 = 35; controls 7 x 5 = 35;
-# singles 13 (``SINGLES``).
-MEMBER_COUNT = 134 + 35 + 35 + 13
+# singles 13 + 5 (``SINGLES``: the five added by F-20261211-y6iv and -ijdr, ``pair-planned-git`` to ``pair-grandparent-out``).
+MEMBER_COUNT = 134 + 35 + 35 + 18
 
 
 def snapshot(root):
@@ -134,6 +141,16 @@ def parent_of(path):
     return path.rsplit("/", 1)[0]
 
 
+DS = "docs/strict-delivery"  # by hand: the one line of a link on the parent the five default paths share (F-20261211-ijdr F5)
+SHARED_PARENT = {
+    "parent-link-in": "%s (paths.architecture, paths.reviews): %s is a symlink; directories must be real directories; doctor "
+                      "refuses this repository state (doctor.indexes, doctor.registers)" % (DS, DS),
+    "parent-link-out": "%s (paths.architecture, paths.reviews, paths.specs, paths.plans): %s is a symlink; directories must be "
+                       "real directories; resolves outside the repository; doctor refuses this repository state "
+                       "(doctor.indexes, doctor.registers)" % (DS, DS)}
+MIGRATE_LINE = "docs/strict-delivery/specs/a.md: parent docs/strict-delivery/specs is not a directory"
+
+
 def expected_key(key, layout, state):
     """By hand: ``None`` (accepted: doctor does not FAIL) or the one conflict line (doctor FAILs), for ``key`` of ``layout``."""
     path = LAYOUTS[layout][key]
@@ -155,6 +172,8 @@ def expected_key(key, layout, state):
     else:  # specs, plans: doctor resolves every link and refuses a directory outside the repository
         reason = "resolves outside the repository" if state in ("link-file-out", "link-dir-out", "dangling-out",
                                                                 "parent-link-out") else None
+    if state in PARENT:  # F-20261211-ijdr F5: the object is the linked parent, whichever key's path lies below it
+        path = parent_of(path)
     return None if reason is None else key_line(path, [key], reason, [check])
 
 
@@ -191,9 +210,10 @@ def expected(m):
     obj, layout, state = m
     if obj in LAYOUTS[layout] and obj != "context":
         if state in PARENT and layout == "default":
-            # the five default paths share the parent ``docs/strict-delivery``: a link there is every key's state at once
-            keys = ("architecture", "index", "reviews", "specs", "plans")
-            return [ln for ln in (expected_key(k, layout, state) for k in keys) if ln is not None]
+            # the five default paths share the parent ``docs/strict-delivery``: a link there is one object, one line (F5), naming
+            # the keys that fault below it: a link inside the root faults architecture and reviews (a link in a directory
+            # path; index follows it, specs and plans resolve inside), a link out also specs and plans
+            return [SHARED_PARENT[state]]
         line = expected_key(obj, layout, state)
         return None if line is None else [line]
     if obj == "context":
@@ -218,6 +238,20 @@ def expected(m):
         return [key_line(DEFAULT[k], [k], "resolves outside the repository", ["doctor.indexes"]) for k in ("specs", "plans")]
     if obj == "pair-nonascii":
         return "NON-ASCII"
+    if obj == "pair-planned-git":  # F-20261211-y6iv: paths.architecture is ``.git``, a planned directory: its line names it, ours adds none
+        return (".git (paths.architecture) and .git (planned directory): the same path under the ASCII case map; "
+                "doctor refuses this layout (doctor.indexes)")
+    if obj == "pair-below-hooks":  # architecture below the hooks directory, itself a link: the hooks line names ``.git/hooks``
+        return hooks_line(".git/hooks", SYM % ".git/hooks")
+    if obj == "pair-migrate-link":  # specs a link out: the migrate line names it, ours adds none
+        return MIGRATE_LINE
+    if obj == "pair-migrate-ctl":  # the control: an unrelated fault (reviews a regular file) is still ours, after the migrate line
+        return [MIGRATE_LINE, key_line("docs/strict-delivery/reviews", ["reviews"], NOTDIR % "docs/strict-delivery/reviews",
+                                       ["doctor.registers"])]
+    if obj == "pair-grandparent-out":  # ``docs`` a link out: one object for every key below it (the first component)
+        return ["docs (paths.architecture, paths.reviews, paths.specs, paths.plans): docs is a symlink; directories must be "
+                "real directories; resolves outside the repository; doctor refuses this repository state "
+                "(doctor.indexes, doctor.registers)"]
     if obj == "pair-hooks-named":  # the state directory ``decisions`` is the hooks directory: ``_dir_plan``'s line names it
         return ".git/hooks: exists and is not a directory"
     if obj == "pair-specs-plans":
@@ -237,13 +271,16 @@ class Cases(helpers.GitIsolatedTestCase):
         self.tpl = {}
         self.ans_off = self.put_answers("off", False)
         self.ans_on = self.put_answers("on", True)
+        self.ans_mig = self.put_answers("mig", False, migrate=True)
 
-    def put_answers(self, name, hooks):
+    def put_answers(self, name, hooks, migrate=None):
         path = os.path.join(self.tmp, "answers-%s.yml" % name)
         data = {"schema": "init-answers/1", "profile": "standard",
                 "models": {"tiers": {"tier1": "haiku", "tier2": "sonnet", "tier3": "opus"}}, "commands": COMMANDS,
                 "git_hooks": hooks, "ci": False, "merge_mode": "host", "subagents": {"depth": 5, "concurrent": 30},
                 "protect_base": False, "base_branch": "main"}
+        if migrate is not None:
+            data["migrate"] = migrate
         with open(path, "w", encoding="utf-8") as fh:
             fh.write(yamlsub.emit(data))
         return path
@@ -270,6 +307,21 @@ class Cases(helpers.GitIsolatedTestCase):
             git(t, "commit", "-q", "-m", "no context.yml")
             self.tpl[key] = t
         return self.tpl[key]
+
+    def migrate_template(self):
+        """An uninitialised repository (no config, no context) that tracks one superpowers spec: ``init`` plans its migration."""
+        if "migrate" not in self.tpl:
+            t = os.path.join(self.tmp, "tpl-migrate")
+            os.mkdir(t)
+            helpers.make_repo(t, {"schema": "config/2", "framework_version": "0.1.0", "profile": "standard",
+                                  "commands": COMMANDS})
+            git(t, "rm", "-q", "-r", "--", ".strict-delivery")
+            os.makedirs(os.path.join(t, "docs", "superpowers", "specs"))
+            self.write(os.path.join(t, "docs", "superpowers", "specs", "a.md"), "spec a\n")
+            git(t, "add", "-A")
+            git(t, "commit", "-q", "-m", "tracked superpowers spec")
+            self.tpl["migrate"] = t
+        return self.tpl["migrate"]
 
     def init(self, sub, root, answers):
         out, err = io.StringIO(), io.StringIO()
@@ -344,7 +396,15 @@ class Cases(helpers.GitIsolatedTestCase):
             custom = {"architecture": "docs/é.md"}
         elif obj == "pair-arch-index":
             custom = {"architecture": "docs/strict-delivery/shared.md", "index": "docs/strict-delivery/shared.md"}
-        shutil.copytree(self.template(layout, custom), root, symlinks=True)
+        elif obj == "pair-planned-git":
+            custom = {"architecture": ".git"}
+        elif obj == "pair-below-hooks":
+            custom = {"architecture": ".git/hooks/x"}
+        if obj.startswith("pair-migrate"):
+            shutil.copytree(self.migrate_template(), root, symlinks=True)
+            answers = self.ans_mig
+        else:
+            shutil.copytree(self.template(layout, custom), root, symlinks=True)
         if obj in paths:
             text = {"architecture": ARCH_TEXT, "index": OVERVIEW, "context": CONTEXT_TEXT}.get(obj, "x\n")
             self.shape(d, root, os.path.join(root, paths[obj]), state, text)
@@ -398,6 +458,17 @@ class Cases(helpers.GitIsolatedTestCase):
         elif obj == "pair-nonascii":
             os.makedirs(os.path.join(root, "docs"))
             os.mkfifo(os.path.join(root, "docs", "é.md"))
+        elif obj == "pair-below-hooks":  # the hooks directory a link to a directory inside the root
+            self.shape(d, root, os.path.join(root, ".git", "hooks"), "link-dir-in", "x\n")
+        elif obj in ("pair-migrate-link", "pair-migrate-ctl"):  # specs a link to a directory outside the root
+            os.makedirs(os.path.join(root, "docs", "strict-delivery"))
+            os.mkdir(os.path.join(d, "r-outside"))
+            os.symlink(os.path.join(d, "r-outside"), os.path.join(root, DEFAULT["specs"]))
+            if obj == "pair-migrate-ctl":
+                self.write(os.path.join(root, DEFAULT["reviews"]), "x\n")  # reviews a regular file
+        elif obj == "pair-grandparent-out":  # ``docs`` a link to a directory outside the root
+            os.mkdir(os.path.join(d, "r-outside"))
+            os.symlink(os.path.join(d, "r-outside"), os.path.join(root, "docs"))
         elif obj == "healthy-specs-root":  # specs is a link to the root itself: inside the repository, doctor accepts it
             os.makedirs(os.path.join(root, "docs", "strict-delivery"))
             os.symlink(root, os.path.join(root, DEFAULT["specs"]))
@@ -471,7 +542,7 @@ class TestMembers(Cases):
     def test_generator(self):  # the product of the dimensions, counted by hand
         ms = members()
         self.assertEqual((len(ms), len(set(ms))), (MEMBER_COUNT, MEMBER_COUNT))
-        self.assertEqual(MEMBER_COUNT, 217)
+        self.assertEqual(MEMBER_COUNT, 222)
         for obj, n in N_GUARDED.items():
             self.assertEqual(len(STATES[obj]), n, obj)
         self.assertEqual(sorted(DEFAULT), sorted(MOVED))
@@ -504,7 +575,7 @@ class TestMembers(Cases):
         self.assertEqual(self.group(lambda m: m[0].startswith("ctl-") or m[0].startswith("healthy")), 35 + 3)
 
     def test_one_line_per_object(self):  # H: two keys naming one object, one line; two directories that are one
-        self.assertEqual(self.group(lambda m: m[0].startswith("pair-")), 7)
+        self.assertEqual(self.group(lambda m: m[0].startswith("pair-")), 12)
 
     def test_unreadable_component(self):  # an lstat error that is neither ENOENT nor ENAMETOOLONG is the fault, in doctor's words
         want = ("docs/strict-delivery/architecture.md (paths.architecture): docs/strict-delivery/architecture.md cannot be "
