@@ -503,6 +503,9 @@ M = {
     'GA-37': ('gates/lib/bashpolicy.py', 'any(ord(ch) < 32 or 127 <= ord(ch) < 160 for ch in path)', 'any(ord(ch) < 32 or 126 <= ord(ch) < 160 for ch in path)'),
     'GA-38': ('gates/lib/bashpolicy.py', 'any(ord(ch) < 32 or 127 <= ord(ch) < 160 for ch in path)', 'any(ord(ch) < 32 or 127 <= ord(ch) < 159 for ch in path)'),
     'GA-39': ('gates/lib/bashpolicy.py', 'any(ord(ch) < 32 or 127 <= ord(ch) < 160 for ch in path)', 'any(ord(ch) < 32 or 127 <= ord(ch) < 161 for ch in path)'),
+    # fix round 5 (F-20261212-7hkt, hk21/sur): one id per new except clause (a lone-surrogate -C or cd word gets the no-top-level refusal)
+    'LS-1': ('gates/hooks/pre_bash.py', '    except (GateError, UnicodeEncodeError):   # row LS4: realpath raises on a lone', '    except GateError:   # row LS4: realpath raises on a lone'),
+    'LS-2': ('gates/lib/bashpolicy.py', '    except (GateError, UnicodeEncodeError):   # row LS4: the same refusal', '    except GateError:   # row LS4: the same refusal'),
 }
 
 KILL = {
@@ -680,6 +683,7 @@ KILL = {
     'GA-32': ('tests.test_hook_bash_rules',), 'GA-33': ('tests.test_hook_bash_rules',), 'GA-34': ('tests.test_hook_bash_rules',),
     'GA-35': ('tests.test_hook_bash_rules',), 'GA-36': ('tests.test_hook_bash_rules',), 'GA-37': ('tests.test_hook_bash_rules',),
     'GA-38': ('tests.test_hook_bash_rules',), 'GA-39': ('tests.test_hook_bash_rules',),
+    'LS-1': ('tests.test_hook_bash_rules',), 'LS-2': ('tests.test_bashpolicy',),
 }
 
 # The ids that sit on a guard condition (a refusal, permission, path or safety check; stream-common line 92). The others
@@ -713,4 +717,6 @@ GUARD = (
     # part 1c-B: every GA id sits on a guard condition (GA-26..GA-39: fix round 4 group B)
     'GA-26', 'GA-27', 'GA-28', 'GA-29', 'GA-30', 'GA-31', 'GA-32', 'GA-33', 'GA-34', 'GA-35', 'GA-36', 'GA-37', 'GA-38', 'GA-39',
     'GA-1', 'GA-2', 'GA-4', 'GA-5', 'GA-6', 'GA-7', 'GA-8', 'GA-9', 'GA-10', 'GA-11', 'GA-12', 'GA-13', 'GA-14', 'GA-15', 'GA-16', 'GA-17', 'GA-18', 'GA-19', 'GA-20', 'GA-21', 'GA-22', 'GA-23', 'GA-24', 'GA-25',
+    # fix round 5 (F-20261212-7hkt): both except clauses are refusal conditions
+    'LS-1', 'LS-2',
 )
