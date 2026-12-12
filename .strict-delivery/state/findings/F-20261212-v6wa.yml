@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261212-v6wa
-status: open
+status: fixed-unpinned
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk20-rv4d3.md F1
 severity: MEDIUM
 class: "dead branches of the stdin code (_stdin_path, _run_time, _after_shell) after the merge of two fix branches, and their planted-bug ids: the opener branch of _after_shell (gates/lib/bashpolicy.py:404-405 at 8f88763, dead since 7fd8907) and its id SN-7 (unkillable); SN-1..SN-6, SN-8, EQ-1, EQ-2 change verdicts at the head (review 4D3's search)"
@@ -13,10 +13,21 @@ owner:
   task: 3b.2-F
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 85eec99813f74711805f83104624133a67c196a0
+  - 85eec99813f74711805f83104624133a67c196a0:.strict-delivery/state/plans/2026-10-31-strict-delivery-framework/mutations/3b.2-F-fix4-s.txt
 history:
   - status: open
     sha: 8f887631c980f96090e50753a22a2aa22bec3cd3
+    by: implementer-hk20s
+  - status: planned
+    sha: 85eec99813f74711805f83104624133a67c196a0
+    by: implementer-hk20s
+  - status: in-progress
+    sha: 85eec99813f74711805f83104624133a67c196a0
+    by: implementer-hk20s
+  - status: fixed-unpinned
+    sha: 85eec99813f74711805f83104624133a67c196a0
     by: implementer-hk20s
 review_round: 4
 caused_by_change: true
