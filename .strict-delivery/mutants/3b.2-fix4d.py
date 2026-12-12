@@ -33,9 +33,9 @@ M = {
     "MD4-13": ("gates/lib/bashpolicy.py", "    if type(target) is not types.FunctionType:\n", "    if type(target) is not types.BuiltinFunctionType:\n"),
     # K tests.test_bashpolicy.ExactTypesRound4dTest, tests.test_bashpolicy.ExactTypesPolicyTest (every pol() refused). The isinstance
     # relaxation is equivalent (types.FunctionType cannot be subclassed), so it has no entry.
-    # dropped MD4-14: :84.1 and line 100 (call at gates/lib/bashpolicy.py:111, not a condition or guard)
+    "MD4-14": ("gates/lib/bashpolicy.py", "        inspect.signature(fn).bind()\n", "        inspect.signature(fn)\n"),
     # K tests.test_bashpolicy.ExactTypesRound4dTest (lambda x, keyword-only, Recorder().__call__ accepted)
-    # dropped MD4-15: :84.1 and line 100 (call at gates/lib/bashpolicy.py:111, not a condition or guard)
+    "MD4-15": ("gates/lib/bashpolicy.py", "        inspect.signature(fn).bind()\n", "        inspect.signature(target).bind()\n"),
     # K tests.test_bashpolicy.ExactTypesRound4dTest (_Call0().__call__: its __func__ needs self, refused)
     "MD4-16": ("gates/lib/bashpolicy.py", "        inspect.signature(fn).bind()\n    except (TypeError, ValueError):", "        inspect.signature(fn).bind()\n    except TypeError:"),
     # K tests.test_bashpolicy.ExactTypesRound4dTest (the __wrapped__ loop: a raw ValueError)
@@ -87,7 +87,7 @@ M = {
     # K tests.test_bashpolicy.ExactTypesRound4dTest (test_shell_alias_texts_exact_types)
     "MD4-39": ("gates/lib/bashpolicy.py", "    if type(call) is not GitCall:   # row F4d-1a (R4d-1)", "    if not isinstance(call, GitCall):   # row F4d-1a (R4d-1)"),
     # K tests.test_bashpolicy.ExactTypesRound4dTest (the _GitCallSub case)
-    # dropped MD4-40: :84.1 and line 100 (call at gates/lib/bashpolicy.py:784, not a condition or guard)
+    "MD4-40": ("gates/lib/bashpolicy.py", "    _check_aliases(aliases)   # row F4d-1a (as ET12)\n", ""),
     # K tests.test_bashpolicy.ExactTypesRound4dTest (_DictSub, mappingproxy, a str-subclass key accepted)
     "MD4-41": ("gates/lib/bashpolicy.py", '# row F4d-1a (R4d-1)\n        raise TypeError("call must be a GitCall")', '# row F4d-1a (R4d-1)\n        raise TypeError("call must be GitCall")'),
     # K tests.test_bashpolicy.ExactTypesRound4dTest (message)
@@ -217,6 +217,8 @@ KILL = {
     "MD4-11": ("tests.test_bashpolicy",),
     "MD4-12": ("tests.test_bashpolicy",),
     "MD4-13": ("tests.test_bashpolicy",),
+    "MD4-14": ("tests.test_bashpolicy",),
+    "MD4-15": ("tests.test_bashpolicy",),
     "MD4-16": ("tests.test_bashpolicy",),
     "MD4-17": ("tests.test_bashpolicy",),
     "MD4-18": ("tests.test_bashpolicy",),
@@ -241,6 +243,7 @@ KILL = {
     "MD4-37": ("tests.test_bashpolicy",),
     "MD4-38": ("tests.test_bashpolicy",),
     "MD4-39": ("tests.test_bashpolicy",),
+    "MD4-40": ("tests.test_bashpolicy",),
     "MD4-41": ("tests.test_bashpolicy",),
     "MD4-42": ("tests.test_bashpolicy",),
     "MD4-43": ("tests.test_bashpolicy",),
@@ -290,6 +293,8 @@ GUARD = (
     "MD4-11",
     "MD4-12",
     "MD4-13",
+    "MD4-14",
+    "MD4-15",
     "MD4-16",
     "MD4-17",
     "MD4-18",
@@ -316,6 +321,7 @@ GUARD = (
     "MD4-38",
     "MD4-39",
     "MD4-4",
+    "MD4-40",
     "MD4-41",
     "MD4-42",
     "MD4-43",

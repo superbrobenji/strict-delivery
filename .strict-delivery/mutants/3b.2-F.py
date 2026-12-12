@@ -12,8 +12,11 @@ M = {
     # re-pointed to the lines part 2a changed (`_no_operand`'s return, `if stdin and extended`). P2A-1..P2A-20: the conditions part 2a adds or
     # changes beside the lines its red-on-parent transcript covers (cut 5): row K1 `and not operand`, row E1 `_only_expansions`, row W1
     # (`GIT_WRITES`, `is_git_write`, `_action_indicated`), row D1 (nested views of the no-verify check) and row N1 (`pre_bash._nul_in`).
-    # SPLIT on 3.9 (expected, equivalent there): R7-1, R7-2 and R7-6 (a staticmethod object is not callable on 3.9, so the plain
-    #     `not callable` refusal already gives the text; they are killed on 3.13 only).
+    # R7-1, R7-2 and R7-6 were SPLIT on acec65f (a staticmethod object is not callable on 3.9, so the plain `not callable` refusal
+    #     gave the text there; killed on 3.13 only). Since b9ad104 (F-20261210-gey3) the callable staticmethod subclass of `R7_WRAPPERS`
+    #     (callable on 3.9 and 3.13) is refused only by the `isinstance(..., _CALLABLE_WRAPPERS)` line, so R7CallableTest
+    #     test_A2_state_access_callable_staticmethod_subclass (R7-1, R7-2) and test_A2_run_gates_callable_staticmethod_subclass (R7-1, R7-6)
+    #     kill them on both (F-20261210-jggz; the 3.9 messages of each mutant are quoted in the transcript 3b.2-F-part2b-stdin.txt).
     # Dropped as equivalent: `_CALLABLE_WRAPPERS = (staticmethod, staticmethod)` (a classmethod object is not callable on 3.9 or 3.13);
     #     the annotation `quoted: list = []` (no runtime effect); `for word in words if` -> `if True` of the quoted filter (a word with
     #     no quote and no backslash adds no view its text does not hold; the differential of the report shows 0 verdicts differ); the
@@ -280,6 +283,29 @@ M = {
     # Task 3b.3 part 1c, F-20261210-gbf7 (the time bound of `_run`: the timeout refusal; a FIFO .git/config no writer feeds)
     # K tests.test_gitinfo.GitTimeoutTest (test_TO_fifo_config_without_a_writer_times_out: the TimeoutExpired is no GateError)
     'P2B-8': ('gates/lib/gitinfo.py', 'except subprocess.TimeoutExpired:', 'except ZeroDivisionError:'),
+    # Part 2b, stdin group (hooks stream controller 18, review 3 of Task 3b.2-F): F-20261211-ky9a and -jf9g (rows SP, SL: `_stdin_path`),
+    # F-20261211-nz23 (row PS: the process-substitution openers in `_run_time` and `_after_shell`). One id per changed condition; no
+    # per-operand id on the openers, the dot forms or the case letters (cut 4: the generated tests SpStdinPathTest.test_SP_generated_class
+    # and PsProcessSubstitutionTest.test_PS_generated_class enumerate them); the ASCII fold table is a constant, no condition. The
+    # `bounded` helper of tests/test_bashpolicy.py (F-20261210-t6fa) is a test line (never mutated).
+    # K tests.test_bashpolicy.SpStdinPathTest (test_SP_generated_class: `/x/../dev/stdin`, `x/../../dev/stdin`; test_SP_dot_segments_of_other_words)
+    'SN-1': ('gates/lib/bashpolicy.py', '    if ".." in parts or (path[:1] == "/" and "." in parts):', '    if (path[:1] == "/" and "." in parts):'),
+    # K tests.test_bashpolicy.SpStdinPathTest (test_SL_literal_paths_keep_their_verdict: `./run.sh`, `a/./b`, `./a`)
+    'SN-2': ('gates/lib/bashpolicy.py', '    if ".." in parts or (path[:1] == "/" and "." in parts):', '    if ".." in parts or ("." in parts):'),
+    # K tests.test_bashpolicy.SpStdinPathTest (test_SP_generated_class: `/./dev/stdin`, `//./dev//stdin`)
+    'SN-3': ('gates/lib/bashpolicy.py', '    if ".." in parts or (path[:1] == "/" and "." in parts):', '    if ".." in parts:'),
+    # K tests.test_bashpolicy.SpStdinPathTest (test_SL_literal_paths_keep_their_verdict: `a..b`, `...`)
+    'SN-4': ('gates/lib/bashpolicy.py', '    if ".." in parts or (path[:1] == "/" and "." in parts):', '    if ".." in path or (path[:1] == "/" and "." in parts):'),
+    # K tests.test_bashpolicy.SpStdinPathTest (test_SP_generated_class, test_SP_the_review_members: `/DEV/stdin`, `/Proc/self/fd/0`)
+    'SN-5': ('gates/lib/bashpolicy.py', '    return path.translate(_ASCII_FOLD).startswith(("/dev/", "/proc/"))', '    return path.startswith(("/dev/", "/proc/"))'),
+    # K tests.test_bashpolicy.PsProcessSubstitutionTest (test_PS_a_quoted_word_that_starts_with_an_opener)
+    'SN-6': ('gates/lib/bashpolicy.py', '    if word.startswith(_OPENERS):', '    if False:'),
+    # K tests.test_bashpolicy.PsProcessSubstitutionTest (test_PS_generated_class, test_PS_each_opener_with_bash_sh_zsh: the token form `=` `(`)
+    'SN-7': ('gates/lib/bashpolicy.py', '    if word + ahead in _OPENERS:', '    if word in _OPENERS:'),
+    # K tests.test_bashpolicy.PsProcessSubstitutionTest (test_PS_generated_class: the opener head counts as no script operand)
+    'SN-8': ('gates/lib/bashpolicy.py', '(the `(` ends the command)\n        return False, operand, forced\n', '(the `(` ends the command)\n        return False, True, forced\n'),
+    # not written: `and not operand` on the opener branch and a `forced` of True in its return (after an operand the branch returns the
+    # state the fall-through returns, and the `(` that follows ends the command at once: equivalent mutants, so the branch has neither)
 }
 
 KILL = {
@@ -347,6 +373,9 @@ KILL = {
     'P2B-6': ('tests.test_gitinfo',),
     'P2B-7': ('tests.test_gitinfo',),
     'P2B-8': ('tests.test_gitinfo',),
+    'SN-1': ('tests.test_bashpolicy',), 'SN-2': ('tests.test_bashpolicy',), 'SN-3': ('tests.test_bashpolicy',),
+    'SN-4': ('tests.test_bashpolicy',), 'SN-5': ('tests.test_bashpolicy',), 'SN-6': ('tests.test_bashpolicy',),
+    'SN-7': ('tests.test_bashpolicy',), 'SN-8': ('tests.test_bashpolicy',),
 }
 
 # Guard conditions (cut 3): the refusal conditions this port adds or changes: the A2 wrapper tests, the A3 NUL test, the U2 fd-word and
@@ -422,4 +451,12 @@ GUARD = (
     'P2B-6',
     'P2B-7',
     'P2B-8',
+    'SN-1',
+    'SN-2',
+    'SN-3',
+    'SN-4',
+    'SN-5',
+    'SN-6',
+    'SN-7',
+    'SN-8',
 )

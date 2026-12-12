@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261210-jggz
-status: open
+status: fixed-unpinned
 source: CI run 48554914673 (strict-delivery-mutants on acec65f), summary log .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk17-ci-acec65f-mutants-summary.log
 severity: LOW
 class: "SPLIT (killed on 3.13, survived on 3.9) on acec65f: R7-1, R7-2, R7-6 (run_gates wrapper ids; a staticmethod object is not callable on 3.9)"
@@ -13,11 +13,21 @@ owner:
   task: 3b.2-F
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - d2905d7e1e9cf7e64136e7def7945f062cea7003:tests/test_bashpolicy.py
 history:
   - status: open
     sha: ae335ff7837f12b9d962b943dcac946426b7c2e3
     by: implementer-hk17g
+  - status: planned
+    sha: d2905d7e1e9cf7e64136e7def7945f062cea7003
+    by: implementer-hk18p2
+  - status: in-progress
+    sha: d2905d7e1e9cf7e64136e7def7945f062cea7003
+    by: implementer-hk18p2
+  - status: fixed-unpinned
+    sha: d2905d7e1e9cf7e64136e7def7945f062cea7003
+    by: implementer-hk18p2
 review_round: 3
 caused_by_change: false
 dimension: CI mutants killed on one interpreter only (3b.2-F.py)
