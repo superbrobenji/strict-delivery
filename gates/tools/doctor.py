@@ -5,13 +5,14 @@ when every line passes, 1 for a FAIL, 2 for a usage error. ``doctor`` is a comma
 ``GATES`` nor ``run_all``. It makes no git write call, calls no ``gh`` write, and calls ``index.render`` (in memory),
 never ``index.regenerate``. Standard library only.
 
-Files doctor reads itself (CLAUDE.md, .gitignore, settings.json, the CI workflow, the context file, the hook files'
-header lines) go through ``_read_bytes``: each component is opened from the descriptor of the one before with
-``O_NOFOLLOW``. ``.strict-delivery/config.yml`` is read once through the per-run ``_Reader`` (that same walk) and parsed
-by ``config.load_read``; the plugin manifest is read once by ``_Reader.manifest`` (``plugin.manifest``: opened
-non-blocking and ``fstat``ed; a symlinked ``plugin.json`` is followed, FS6). Files a library reads by path are not
-covered by that: the register and index reads through ``gate_schema.check`` (which also loads the config by path) and
-``index.render``, and the hook files' state through ``githooks.status``.
+Files doctor reads itself (CLAUDE.md, .gitignore, settings.json, the CI workflow, the hook files' header lines) go
+through ``_read_bytes``: each component is opened from the descriptor of the one before with ``O_NOFOLLOW``.
+``.strict-delivery/config.yml``, the context file and every register record are read once through the per-run
+``_Reader`` (that same walk): the config is parsed by ``config.load_read``, the context file by ``context.load_text``,
+and ``gate_schema.check`` and ``index.render`` take their bytes from the reader (``read=``, ``_lib_read``), so no file
+is opened twice in a run; the plugin manifest is read once by ``_Reader.manifest`` (``plugin.manifest``: opened
+non-blocking and ``fstat``ed; a symlinked ``plugin.json`` is followed, FS6). Files a library still reads by path are not
+covered by that: the architecture file of ``index.render`` and the hook files' state through ``githooks.status``.
 """
 from __future__ import annotations
 
@@ -23,7 +24,7 @@ import sys
 from typing import Optional
 
 from gates import gate_schema
-from gates.lib import config, context, dispatch, gitinfo, host, managed, plugin, schema, templates
+from gates.lib import config, context, dispatch, gitinfo, host, managed, plugin, schema, templates, yamlsub
 from gates.lib.result import GateError, Line, Result, gate_args, run_check, safe_text
 from gates.tools import githooks, index
 
@@ -235,14 +236,15 @@ def _python() -> Line:
     return _fail("python", "Python %d.%d is older than 3.9" % (sys.version_info[0], sys.version_info[1]))
 
 
-def _context(root: str, cfg: dict) -> Line:
-    """``doctor.context`` (plan :5102, Amendment C; F-20261125-a2wx): the file at ``paths.context`` is read once by
-    ``_read_bytes`` (a symlink, a non-regular file and non-UTF-8 are refused with doctor's file-state texts) and
-    exactly those bytes are validated by the production validator ``context.load_text``, whose ``GateError`` text is
-    the reason (Note C-2: ``<rel>: missing; run /strict-delivery:init`` for an absent file)."""
+def _context(rd: "_Reader", cfg: dict) -> Line:
+    """``doctor.context`` (plan :5102, Amendment C; F-20261125-a2wx): the file at ``paths.context`` is read once by the
+    run's reader (a symlink, a non-regular file and non-UTF-8 are refused with doctor's file-state texts; the schema
+    check of ``doctor.registers`` takes the same bytes) and exactly those bytes are validated by the production
+    validator ``context.load_text``, whose ``GateError`` text is the reason (Note C-2: ``<rel>: missing; run
+    /strict-delivery:init`` for an absent file)."""
     rel = cfg["paths"]["context"]
     try:
-        data = _read_bytes(root, rel)
+        data = rd.bytes(rel)
         if data is not None:
             data.decode("utf-8")
     except _Unreadable as e:
@@ -415,8 +417,19 @@ def _block_line(root: str, cfg: dict, pv: str, rel: str, style: str, kind: str, 
     return _pass(id_)
 
 
-def _registers(root: str) -> Line:
-    res = gate_schema.check(["--root", root])
+def _lib_read(rd: "_Reader"):
+    """The ``read(rel)`` the libraries take (``gate_schema.check``, ``index.render``): the reader's bytes, a refusal as a
+    ``YamlError`` naming the file, the shape their own file errors already have (a schema problem, a refused record)."""
+    def read(rel: str) -> Optional[bytes]:
+        try:
+            return rd.bytes(rel)
+        except _Unreadable as e:
+            raise yamlsub.YamlError(0, "%s: %s" % (rel, e)) from None
+    return read
+
+
+def _registers(root: str, read) -> Line:
+    res = gate_schema.check(["--root", root], read=read)
     if res.ok():
         return _pass("registers")
     ids = []
@@ -566,7 +579,8 @@ def _lines(root: object) -> list:
         lines.append(_fail("input", str(e) if isinstance(e, GateError) else "%s: %s" % (type(e).__name__, e)))
         return lines
     lines.append(_pass("input"))
-    _guarded(lines, "context", lambda: _context(root, cfg))
+    _guarded(lines, "context", lambda: _context(rd, cfg))
+    read = _lib_read(rd)
     fw = plugin.framework_dir()
     pv = None
     try:
@@ -610,11 +624,11 @@ def _lines(root: object) -> list:
             lines.append(_fail(id_, FAILED_VERSION))
         else:
             _guarded(lines, id_, lambda: _block_line(root, cfg, pv, rel, style, id_, render))
-    _guarded(lines, "registers", lambda: _registers(root))
+    _guarded(lines, "registers", lambda: _registers(root, read))
     rendered: dict = {}
 
     def _indexes() -> Line:
-        rendered.update(index.render(root, cfg))
+        rendered.update(index.render(root, cfg, read))
         return _pass("indexes")
     ok = _guarded(lines, "indexes", _indexes) is not None
 

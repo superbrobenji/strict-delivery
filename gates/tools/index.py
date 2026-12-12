@@ -11,7 +11,7 @@ import posixpath
 import stat
 import sys
 import tempfile
-from typing import Optional
+from typing import Callable, Optional
 
 from gates.lib import checkpoints, cleanup, config, decisions, findings, gitinfo, ids, programs, yamlsub
 from gates.lib.result import GateError, gate_args, repo_root, safe_text
@@ -37,11 +37,11 @@ def _cell(text: str) -> str:
     return _one_line(text, "<br>").replace("|", "\\|")
 
 
-def _records(root: str, kind: str, cfg: dict, validate) -> list:
+def _records(root: str, kind: str, cfg: dict, validate, read: Optional[Callable] = None) -> list:
     """The register's records sorted by id; the first record that fails ``validate`` or ``store_errors`` is a
-    GateError naming its file (owner Q-1c3-3 (a))."""
+    GateError naming its file (owner Q-1c3-3 (a)). ``read``: see ``Store.load``."""
     store = Store(root, kind, cfg)
-    records = store.load()
+    records = store.load() if read is None else store.load(read)  # a call without the reader is the call as ever
     for rec in records:
         errs = validate(rec.row, cfg)
         if errs:
@@ -422,11 +422,14 @@ def _overview(root: str, cfg: dict, fins: list, n_in_force: int, in_force_rel: s
     return "\n".join(lines) + "\n"
 
 
-def render(root: str, cfg: dict) -> dict:
-    """Repo-relative path -> text for the four generated files, in a fixed order; writes nothing."""
+def render(root: str, cfg: dict, read: Optional[Callable[[str], Optional[bytes]]] = None) -> dict:
+    """Repo-relative path -> text for the four generated files, in a fixed order; writes nothing. ``read`` (Task 4d.4;
+    ``None``: the records are read by path): the reader of ``Store.load``, asked once per record file; no other file is
+    read through it."""
+    yamlsub.need_read(read)
     gitinfo._require_toplevel(root)
-    decs = _records(root, "decision", cfg, decisions.validate)
-    fins = _records(root, "finding", cfg, findings.validate)
+    decs = _records(root, "decision", cfg, decisions.validate, read)
+    fins = _records(root, "finding", cfg, findings.validate, read)
     paths = cfg["paths"]
     rels = [paths["decisions"] + "/index.yml", paths["findings"] + "/index.yml", paths["decisions"] + "/in-force.md",
             paths["index"]]

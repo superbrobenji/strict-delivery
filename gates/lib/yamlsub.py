@@ -8,9 +8,11 @@ scalars, document markers, duplicate keys, tab indentation) is refused with a
 """
 from __future__ import annotations
 
+import errno
 import os
 import re
 import stat
+from typing import Callable, Optional
 
 from gates.lib import print_table
 
@@ -518,6 +520,31 @@ def _read_regular_file(path: object, shown: str) -> bytes:
 def load(path: str, shown: str) -> object:
     """Read, decode and parse a file; every YamlError names ``shown``."""
     return load_bytes(_read_regular_file(path, shown), shown)
+
+
+def need_read(read: object) -> None:
+    """Refuse a ``read`` that is neither ``None`` nor callable (``TypeError``): the guard of every entry that takes the
+    optional reader of Task 4d.4 (``read(rel)`` returns the exact ``bytes`` of the file ``rel`` below the root, or ``None``
+    when it is absent; a refusal is a ``YamlError`` it raises)."""
+    if read is not None and not callable(read):
+        raise TypeError("read must be callable or None, got %s" % type(read).__name__)
+
+
+def read_via(read: Callable[[], Optional[bytes]], shown: str) -> bytes:
+    """The bytes ``read()`` gives for the file ``shown``: exact ``bytes`` only. ``None`` (absent) and any other type, a
+    ``bytes`` subclass included, are a ``YamlError`` naming ``shown`` (the texts of ``load`` for an absent file and a
+    wrong type); whatever ``read`` raises passes through."""
+    data = read()
+    if data is None:
+        raise YamlError(0, f"{shown}: cannot read file ({os.strerror(errno.ENOENT)})")
+    if type(data) is not bytes:
+        raise YamlError(0, f"{shown}: the bytes read must be of type bytes")
+    return data
+
+
+def load_read(read: Callable[[], Optional[bytes]], shown: str) -> object:
+    """``load`` for a caller that reads the file itself: ``read_via`` and then ``load_bytes``."""
+    return load_bytes(read_via(read, shown), shown)
 
 
 def load_bytes(data: bytes, shown: str) -> object:

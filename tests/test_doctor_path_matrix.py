@@ -68,7 +68,7 @@ NOT_REACHED = 76
 PER_SLOT = {"F1": 18, "F2": 18, "F3": 18, "F4": 18, "F5": 18, "F6": 18, "F7": 18, "F8": 18, "F9": 20, "F10": 20,
             "F11": 20, "P1": 18, "P2": 18, "P3": 18, "P4": 20, "P5": 18, "P6": 18, "P7": 18, "P8": 18, "P9": 18,
             "P10": 18}
-WALKED = ("F1", "F2", "F3", "F4", "F7", "P1", "P2", "P3")  # read by doctor's own descriptor walk (``_read_bytes``)
+WALKED = ("F1", "F2", "F3", "F4", "F7", "F9", "P1", "P2", "P3", "P5", "P6", "P7")  # read by doctor's own descriptor walk
 RECORDED = ("F5", "F6", "P4", "F8", "P10", "F11")  # W: OQ-D2, OQ-D3 (a): no text names this window
 BY_DESIGN_OUTSIDE = ("F7", "F8", "P10")  # a symlink is followed and loads: FS7 (S3), FS6 (OQ-D1 (a)); C moment
 
@@ -309,6 +309,20 @@ def expected_w(cell, base):
     out = list(base)
     if sid == "F7":  # FS7, F-20261129-6rqy: the descriptor walk refuses on the input line; doctor stops there
         return ["PASS doctor.python", ("oneof", "FAIL doctor.input: %s: " % CONFIG, why)]
+    if sid == "P5":  # H4, F-20261129-6rqy: the config read is the first walk to open `.strict-delivery`; doctor stops there
+        return ["PASS doctor.python", "FAIL doctor.input: %s: %s" % (CONFIG, swap_reason(cell))]
+    if sid == "F9":  # FS8, RG5, IX3, F-20261129-6rqy: the register read (the first to open the record) is refused by the
+        # walk: `registers` names the record; the index then lstats a record that is not regular (a symlink, a directory, a
+        # FIFO...) and refuses it as at moment C; swapped to absent, the index lists no record at all
+        out = put_line(out, "doctor.registers", "FAIL doctor.registers: schema.decision.%s" % DEC)
+        return out if cell.state == "S1" else indexes_failed(out, DEC + ": not a regular file named <id>.yml")
+    if sid in ("P6", "P7"):  # FS8 / H4: the register read walks through the swapped parent and is refused there (never
+        # followed); the render's lstat chain then refuses the parent as at moment C; swapped to absent: no records
+        out = put_line(out, "doctor.registers", ("prefix", "FAIL doctor.registers: schema.decision.%s" % DEC))
+        if cell.state == "S1":
+            return out
+        word = "is a symlink" if cell.state in ("S4", "S5", "S6") else "is not a directory"
+        return indexes_failed(out, "%s: %s" % (cell.slot.path, word))
     if sid == "F1":
         return put_line(out, "doctor.claude-block", ("oneof", "FAIL doctor.claude-block: CLAUDE.md: ", why))
     if sid == "F2":
@@ -329,11 +343,8 @@ def expected_w(cell, base):
 _REASON = "owner Q-CFG20-1 (a): read by path; task 'git hooks and doctor judge files from bytes'"
 _INDEXES = ("doctor.indexes", "doctor.generated-tracked")
 OPEN_CELLS = {
-    "F9.S5.W": ((1, _INDEXES, True), _REASON),   # gate_schema / index._records: lstat chain, then open(path)
     "F10.S5.W": ((0, (), True), _REASON),   # index._architecture -> decisions._regular_file_text: lstat chain, then open(path)
-    # the parents of those reads, swapped to a symlink to an outside directory
-    "P6.S5.W": ((1, ("doctor.registers",) + _INDEXES, True), _REASON),
-    "P7.S5.W": ((1, ("doctor.registers",) + _INDEXES, True), _REASON),
+    # the parents of that read, swapped to a symlink to an outside directory
     "P8.S5.W": ((1, _INDEXES, True), _REASON),
     "P9.S5.W": ((1, _INDEXES, True), _REASON),
 }

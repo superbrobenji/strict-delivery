@@ -293,8 +293,10 @@ class TestPythonInputVersion(Base):
                 mock.patch.object(plugin, "version_in", wraps=plugin.version_in) as pv:
             lines = self.lines()
         self.assertEqual(lines[1], "PASS doctor.input")
-        self.assertEqual(lr.call_count, 1)  # doctor's one call (task 4d.4: its bytes come from the descriptor walk)
-        self.assertEqual(ld.call_count, 1)  # gate_schema's own load of the same file (part A2)
+        # task 4d.4: doctor's call and gate_schema's (registers) both take the bytes of the one descriptor read of the run
+        # (test_doctor_bytes: config.yml is opened once); no call of ``config.load`` (it reads by path) is left in a run
+        self.assertEqual(lr.call_count, 2)
+        self.assertEqual(ld.call_count, 0)
         self.assertEqual(pv.call_count, 1)
 
     def test_doctor_input_file_states(self):  # IN6, FS7

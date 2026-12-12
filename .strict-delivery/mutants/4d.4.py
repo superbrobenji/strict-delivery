@@ -4,6 +4,9 @@
 # must be refused); one hand-picked id for every other condition; one id per distinct new message (the changed end of the text,
 # so a test that matches the message by its start does not hide it). Calls, constants and arguments that are not conditions
 # get no id (:100). Run by CI (tests.ci_mutants), never by hand.
+# Part A2 (ids 4d4-a2-*; the optional `read=` reader of gate_schema.check, index.render and Store.load, and the yamlsub helpers
+# need_read, read_via and load_read): the same rules. The `read is None` selectors (by path or through the reader) are conditions
+# that are not guards: one id each. doctor.py's A2 lines (the reader handed on, `_lib_read`) add no condition.
 M = {
     # doctor._Reader.bytes: the exact type of rel, the normalised path, the memo
     "4d4-a1-1": ("gates/tools/doctor.py", '        if type(rel) is not str:', '        if type(rel) is str:'),
@@ -42,6 +45,30 @@ M = {
     "4d4-a1-30": ("gates/lib/plugin.py", '    if type(data) is not dict:\n        raise GateError("%s: the parsed manifest', '    if type(data) is dict:\n        raise GateError("%s: the parsed manifest'),
     "4d4-a1-31": ("gates/lib/plugin.py", '    if type(data) is not dict:\n        raise GateError("%s: the parsed manifest', '    if not isinstance(data, dict):\n        raise GateError("%s: the parsed manifest'),
     "4d4-a1-32": ("gates/lib/plugin.py", '"%s: the parsed manifest must be a dict"', '"%s: the parsed manifest must be a dictX"'),
+    # yamlsub.need_read: read is None or callable (operands, boundary variants), its message
+    "4d4-a2-1": ("gates/lib/yamlsub.py", '    if read is not None and not callable(read):', '    if read is None and not callable(read):'),
+    "4d4-a2-2": ("gates/lib/yamlsub.py", '    if read is not None and not callable(read):', '    if not callable(read):'),
+    "4d4-a2-3": ("gates/lib/yamlsub.py", '    if read is not None and not callable(read):', '    if read is not None and callable(read):'),
+    "4d4-a2-4": ("gates/lib/yamlsub.py", '    if read is not None and not callable(read):', '    if read is not None:'),
+    "4d4-a2-5": ("gates/lib/yamlsub.py", '    if read is not None and not callable(read):', '    if read is not None or not callable(read):'),
+    "4d4-a2-6": ("gates/lib/yamlsub.py", '"read must be callable or None, got %s"', '"read must be callable or None, got %sX"'),
+    # yamlsub.read_via: an absent file, the exact type of the bytes, the two messages
+    "4d4-a2-7": ("gates/lib/yamlsub.py", '    if data is None:\n        raise YamlError(0, f"{shown}: cannot read file', '    if data is not None:\n        raise YamlError(0, f"{shown}: cannot read file'),
+    "4d4-a2-8": ("gates/lib/yamlsub.py", '    if type(data) is not bytes:\n        raise YamlError(0, f"{shown}: the bytes read', '    if type(data) is bytes:\n        raise YamlError(0, f"{shown}: the bytes read'),
+    "4d4-a2-9": ("gates/lib/yamlsub.py", '    if type(data) is not bytes:\n        raise YamlError(0, f"{shown}: the bytes read', '    if not isinstance(data, bytes):\n        raise YamlError(0, f"{shown}: the bytes read'),
+    "4d4-a2-10": ("gates/lib/yamlsub.py", 'cannot read file ({os.strerror(errno.ENOENT)})")', 'cannot read file ({os.strerror(errno.ENOENT)})X")'),
+    "4d4-a2-11": ("gates/lib/yamlsub.py", '{shown}: the bytes read must be of type bytes")', '{shown}: the bytes read must be of type bytesX")'),
+    # Store.load, gate_schema: by path or through the reader
+    "4d4-a2-12": ("gates/lib/store.py", 'yamlsub.load(path, rel) if read is None else yamlsub.load_read(', 'yamlsub.load(path, rel) if read is not None else yamlsub.load_read('),
+    "4d4-a2-13": ("gates/gate_schema.py", '    config_bytes = None if read is None else _config_read(read)', '    config_bytes = None if read is not None else _config_read(read)'),
+    "4d4-a2-14": ("gates/gate_schema.py", '    if data is None and not os.path.lexists(path):', '    if data is not None and not os.path.lexists(path):'),
+    "4d4-a2-15": ("gates/gate_schema.py", '    if data is None and not os.path.lexists(path):', '    if data is None and os.path.lexists(path):'),
+    "4d4-a2-16": ("gates/gate_schema.py", '    if data is None and not os.path.lexists(path):', '    if data is None or not os.path.lexists(path):'),
+    "4d4-a2-17": ("gates/gate_schema.py", '        if data is None:\n            return yamlsub.load(path', '        if data is not None:\n            return yamlsub.load(path'),
+    "4d4-a2-18": ("gates/gate_schema.py", 'cfg = config.load(root) if read is None else config.load_read(', 'cfg = config.load(root) if read is not None else config.load_read('),
+    "4d4-a2-19": ("gates/gate_schema.py", '    if read is None:\n        data = yamlsub._read_regular_file(', '    if read is not None:\n        data = yamlsub._read_regular_file('),
+    "4d4-a2-20": ("gates/gate_schema.py", 'data = yamlsub.load(full, rel) if read is None else yamlsub.load_read(', 'data = yamlsub.load(full, rel) if read is not None else yamlsub.load_read('),
+    "4d4-a2-21": ("gates/tools/index.py", '    records = store.load() if read is None else store.load(read)', '    records = store.load() if read is not None else store.load(read)'),
 }
 KILL = {
     "4d4-a1-1": ("tests.test_doctor_bytes",),
@@ -76,6 +103,27 @@ KILL = {
     "4d4-a1-30": ("tests.test_doctor_bytes",),
     "4d4-a1-31": ("tests.test_doctor_bytes",),
     "4d4-a1-32": ("tests.test_doctor_bytes",),
+    "4d4-a2-1": ("tests.test_doctor_bytes",),
+    "4d4-a2-2": ("tests.test_doctor_bytes",),
+    "4d4-a2-3": ("tests.test_doctor_bytes",),
+    "4d4-a2-4": ("tests.test_doctor_bytes",),
+    "4d4-a2-5": ("tests.test_doctor_bytes",),
+    "4d4-a2-6": ("tests.test_doctor_bytes",),
+    "4d4-a2-7": ("tests.test_doctor_bytes",),
+    "4d4-a2-8": ("tests.test_doctor_bytes",),
+    "4d4-a2-9": ("tests.test_doctor_bytes",),
+    "4d4-a2-10": ("tests.test_doctor_bytes",),
+    "4d4-a2-11": ("tests.test_doctor_bytes",),
+    "4d4-a2-12": ("tests.test_doctor_bytes",),
+    "4d4-a2-13": ("tests.test_doctor_bytes",),
+    "4d4-a2-14": ("tests.test_doctor_bytes", "tests.test_gate_schema"),
+    "4d4-a2-15": ("tests.test_doctor_bytes", "tests.test_gate_schema"),
+    "4d4-a2-16": ("tests.test_doctor_bytes",),
+    "4d4-a2-17": ("tests.test_doctor_bytes",),
+    "4d4-a2-18": ("tests.test_doctor_bytes",),
+    "4d4-a2-19": ("tests.test_doctor_bytes",),
+    "4d4-a2-20": ("tests.test_doctor_bytes",),
+    "4d4-a2-21": ("tests.test_doctor_bytes", "tests.test_index"),
 }
 GUARD = (
     "4d4-a1-1",
@@ -106,4 +154,18 @@ GUARD = (
     "4d4-a1-30",
     "4d4-a1-31",
     "4d4-a1-32",
+    "4d4-a2-1",
+    "4d4-a2-2",
+    "4d4-a2-3",
+    "4d4-a2-4",
+    "4d4-a2-5",
+    "4d4-a2-6",
+    "4d4-a2-7",
+    "4d4-a2-8",
+    "4d4-a2-9",
+    "4d4-a2-10",
+    "4d4-a2-11",
+    "4d4-a2-14",
+    "4d4-a2-15",
+    "4d4-a2-16",
 )

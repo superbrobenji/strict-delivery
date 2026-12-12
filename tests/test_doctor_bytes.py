@@ -1,4 +1,5 @@
-"""Task 4d.4 part A1: doctor judges ``config.yml`` and the plugin manifest from bytes read once.
+"""Task 4d.4 parts A1 and A2: doctor judges ``config.yml``, the plugin manifest, the context file and the register records
+from bytes read once (A2: the ``read=`` reader of ``gate_schema.check``, ``index.render`` and ``Store.load``).
 
 Through ``doctor.main`` (``Base.run_doctor``) on a sandbox repository (every path lies in the test's own mkdtemp
 sandbox, ``self.tmp``): the read count of each file per run (F-20261129-4hj9: ``plugin.json`` once; ``config.yml`` once
@@ -6,19 +7,25 @@ by doctor's reader), the FIFO swapped into ``plugin.json`` after the check (F-20
 ``doctor._Reader``, the exact types of every public function added (``config.load_read``, ``plugin.version_in``,
 ``plugin.repository_slug_in``) and the verdicts that must hold on both interpreters."""
 import builtins
+import errno
 import os
 import signal
 import unittest
 from unittest import mock
 
-from gates.lib import config, plugin
+from gates import gate_schema
+from gates.lib import config, plugin, store, yamlsub
 from gates.lib.result import GateError
-from gates.tools import doctor
+from gates.tools import doctor, index
 from tests.doctor_base import Base, put
-from tests.helpers import make_repo, minimal_config
+from tests.helpers import make_repo, minimal_config, write_record
+from tests.test_index import dec, fnd
 
 CONFIG = ".strict-delivery/config.yml"
 PLUGIN = ".claude-plugin/plugin.json"
+CONTEXT = ".strict-delivery/context.yml"
+DEC = ".strict-delivery/state/decisions/DEC-20261031-k3f9.yml"
+FND = ".strict-delivery/state/findings/F-20261031-k3f9.yml"
 
 
 class Blocked(BaseException):
@@ -316,6 +323,173 @@ class DoctorBytesTest(Base):
         with OpenSpy(self, "config.yml") as spy:
             self.run_doctor("--root", root)
         self.assertEqual(len(spy.fd_opens), 1)
+
+    # ============================================================================================ part A2 (4d.4)
+    def records(self):
+        write_record(self.r, DEC, dec("DEC-20261031-k3f9"))
+        write_record(self.r, FND, fnd("F-20261031-k3f9"))
+
+    def reader_over_files(self, calls):
+        """A reader of the contract the libraries take: ``read(rel)`` -> the bytes, ``None`` for an absent file."""
+        def read(rel):
+            calls.append(rel)
+            path = os.path.join(self.r, rel)
+            if not os.path.lexists(path):
+                return None
+            with open(path, "rb") as fh:
+                return fh.read()
+        return read
+
+    @staticmethod
+    def triples(res):
+        return [(ln.status, ln.id, ln.reason) for ln in res.lines]
+
+    def by_path(self, spy):
+        """The opens by path of a file of the sandbox repository (the framework's own schema files share the names)."""
+        return [p for p in spy.path_opens if p.startswith(self.r + os.sep)]
+
+    def test_a2_config_yml_opened_once_per_run(self):  # R1, F-20261129-4hj9: doctor's read and gate_schema's, one open
+        self.records()
+        with OpenSpy(self, "config.yml") as spy:
+            code, out, err = self.run_doctor()
+        self.assertIn("PASS doctor.registers", out.splitlines())
+        self.assertIn("PASS doctor.indexes", out.splitlines())
+        self.assertEqual(self.by_path(spy), [])  # nothing reads it by path any more
+        self.assertEqual(len(spy.fd_opens), 1, spy.fd_opens)
+
+    def test_a2_each_register_record_and_the_context_file_opened_once_per_run(self):  # R1, F-20261129-4hj9
+        self.records()
+        for name in ("DEC-20261031-k3f9.yml", "F-20261031-k3f9.yml", "context.yml"):
+            with self.subTest(file=name):
+                with OpenSpy(self, name) as spy:
+                    code, out, err = self.run_doctor()
+                self.assertIn("PASS doctor.context", out.splitlines())
+                self.assertIn("PASS doctor.registers", out.splitlines())
+                self.assertIn("PASS doctor.indexes", out.splitlines())
+                self.assertEqual(self.by_path(spy), [])
+                self.assertEqual(len(spy.fd_opens), 1, spy.fd_opens)
+
+    def test_a2_the_libraries_ask_their_reader_once_per_file(self):  # R1, O1: with a reader the result is the by-path result
+        self.records()
+        cfg = config.load(self.r)
+        calls = []
+        read = self.reader_over_files(calls)
+        want = self.triples(gate_schema.check(["--root", self.r]))
+        self.assertEqual(self.triples(gate_schema.check(["--root", self.r], read=read)), want)
+        self.assertEqual(sorted(calls), sorted([CONFIG, CONTEXT, DEC, FND]))  # each file once, no other file
+        del calls[:]
+        self.assertEqual(index.render(self.r, cfg, read=read), index.render(self.r, cfg))
+        self.assertEqual(sorted(calls), sorted([DEC, FND]))
+        del calls[:]
+        recs = store.Store(self.r, "decision", cfg).load(read)
+        self.assertEqual([r.file for r in recs], [DEC])
+        self.assertEqual(calls, [DEC])
+
+    def test_a2_markdown_and_front_matter_kinds_are_judged_from_the_reader_too(self):  # O1: the lines of the by-path run
+        files = {".strict-delivery/state/plans/p/mutations/t.md": "mutation-transcript",
+                 "docs/strict-delivery/reviews/x/r.md": "review-report", "docs/strict-delivery/INDEX.md": "overview"}
+        for rel in files:
+            self.write(rel, "not what the schema asks for\n")
+        calls = []
+        want = self.triples(gate_schema.check(["--root", self.r]))
+        got = self.triples(gate_schema.check(["--root", self.r], read=self.reader_over_files(calls)))
+        self.assertEqual(got, want)
+        failed = [t[1] for t in want if t[0] == "FAIL"]
+        for rel, kind in files.items():  # the precondition: the file was judged, and read once through the reader
+            self.assertIn("schema.%s.%s" % (kind, rel), failed)
+            self.assertEqual(calls.count(rel), 1, rel)
+
+    def test_a2_read_contract_and_exact_types(self):  # X1: every parameter of each function added or changed
+        class B(bytes):
+            pass
+        self.records()
+        cfg = config.load(self.r)
+        yamlsub.need_read(None)
+        yamlsub.need_read(lambda rel: None)
+        for bad in (5, "x", b"x", object()):
+            for name, call in (("need_read", lambda: yamlsub.need_read(bad)),
+                               ("check", lambda: gate_schema.check(["--root", self.r], read=bad)),
+                               ("render", lambda: index.render(self.r, cfg, read=bad)),
+                               ("load", lambda: store.Store(self.r, "decision", cfg).load(bad))):
+                with self.subTest(fn=name, read=type(bad).__name__), self.assertRaises(TypeError) as ctx:
+                    call()
+                self.assertEqual(str(ctx.exception), "read must be callable or None, got %s" % type(bad).__name__)
+        absent = "cannot read file (%s)" % os.strerror(errno.ENOENT)
+        self.assertEqual(yamlsub.read_via(lambda: b"a: 1\n", "x.yml"), b"a: 1\n")
+        self.assertEqual(yamlsub.load_read(lambda: b"a: 1\n", "x.yml"), {"a": 1})
+        for bad, why in ((None, absent), (B(b"a: 1\n"), "the bytes read must be of type bytes"),
+                         ("a: 1\n", "the bytes read must be of type bytes"),
+                         (bytearray(b"a: 1\n"), "the bytes read must be of type bytes"),
+                         (7, "the bytes read must be of type bytes")):
+            with self.subTest(returned=type(bad).__name__):
+                for fn in (yamlsub.read_via, yamlsub.load_read):
+                    with self.assertRaises(yamlsub.YamlError) as ctx:
+                        fn(lambda: bad, "x.yml")
+                    self.assertEqual((ctx.exception.line, ctx.exception.reason), (0, "x.yml: " + why))
+        with self.assertRaises(yamlsub.YamlError) as ctx:
+            yamlsub.load_read(lambda: b"\xff", "x.yml")
+        self.assertEqual(ctx.exception.reason, "x.yml: not valid UTF-8")
+        with self.assertRaises(OSError):  # whatever the reader raises passes through
+            yamlsub.read_via(lambda: (_ for _ in ()).throw(OSError("x")), "x.yml")
+        # the same refusals through the register store, the schema gate and the index, in their own texts
+        for bad, why in ((None, absent), (B(b"x: 1\n"), "the bytes read must be of type bytes")):
+            with self.subTest(store=type(bad).__name__):
+                with self.assertRaises(GateError) as ctx:
+                    store.Store(self.r, "decision", cfg).load(lambda rel: bad)
+                self.assertEqual(str(ctx.exception), "%s: %s" % (DEC, why))
+                with self.assertRaises(GateError) as ctx:
+                    index.render(self.r, cfg, read=lambda rel: bad)
+                self.assertEqual(str(ctx.exception), "%s: %s" % (DEC, why))
+                with self.assertRaises(GateError) as ctx:  # config.yml itself (a direct caller; doctor's is memoised bytes)
+                    gate_schema.check(["--root", self.r], read=lambda rel: bad)
+                self.assertEqual(str(ctx.exception), "%s: %s" % (CONFIG, why))
+        real = self.reader_over_files([])
+        res = gate_schema.check(["--root", self.r], read=lambda rel: B(real(rel)) if rel == DEC else real(rel))
+        self.assertEqual([(ln.id, ln.reason) for ln in res.lines if ln.status == "FAIL"],
+                         [("schema.decision.%s" % DEC, "%s: the bytes read must be of type bytes" % DEC)])
+
+    def test_a2_record_bytes_that_are_not_utf8_keep_the_schema_text(self):  # H: the existing texts, by path and read
+        self.records()
+        put(os.path.join(self.r, DEC), b"schema: decision/1\nid: \xff\n")
+        want = [("FAIL", "schema.decision." + DEC, "%s: not valid UTF-8" % DEC)]
+        for read in (None, self.reader_over_files([])):
+            got = [(ln.status, ln.id, ln.reason) for ln in gate_schema.check(["--root", self.r], read=read).lines
+                   if ln.status == "FAIL"]
+            self.assertEqual(got, want)
+        lines = self.lines()
+        self.assertIn("FAIL doctor.registers: schema.decision.%s" % DEC, lines)
+        self.assertIn("FAIL doctor.indexes: %s: not valid UTF-8" % DEC, lines)
+        self.assertIn("FAIL doctor.generated-tracked: not checked: doctor.indexes failed", lines)
+
+    def test_a2_record_integers_of_4300_and_4301_digits_give_one_verdict(self):  # PC1
+        seen = set()
+        self.green()
+        self.records()
+        for n in (4300, 4301):
+            with self.subTest(digits=n):
+                put(os.path.join(self.r, DEC), ("schema: decision/1\nid: DEC-20261031-k3f9\nzz: " + "1" * n + "\n").encode())
+                lines = self.lines()
+                seen.add(tuple(ln for ln in lines if ln.startswith("FAIL")))
+        self.assertEqual(seen, {("FAIL doctor.registers: schema.decision.%s" % DEC,
+                                 "FAIL doctor.indexes: %s: integer too large (line 3)" % DEC,
+                                 "FAIL doctor.generated-tracked: not checked: doctor.indexes failed")})
+
+    def test_a2_record_name_holding_u_a7c0_gives_one_verdict_and_is_opened_once(self):  # PC1: Cn on 3.9, Lu on 3.13
+        name = "DEC-20261031-k3fꟀ.yml"
+        rel = ".strict-delivery/state/decisions/" + name
+        self.green()
+        write_record(self.r, rel, dec("DEC-20261031-k3f9"))
+        with OpenSpy(self, name) as spy:
+            code, out, err = self.run_doctor()
+        self.assertEqual(self.by_path(spy), [])
+        self.assertEqual(len(spy.fd_opens), 1, spy.fd_opens)
+        shown = rel.replace("Ꟁ", "\\ua7c0")  # safe_text escapes it by the project's own table (print_table): both interpreters
+        self.assertEqual([ln for ln in out.splitlines() if ln.startswith("FAIL")], [
+            "FAIL doctor.indexes: %s: file name %s differs from the record id DEC-20261031-k3f9" % (
+                shown, name.replace("Ꟁ", "\\ua7c0")),
+            "FAIL doctor.generated-tracked: not checked: doctor.indexes failed"])
+        self.assertIn("PASS doctor.registers", out.splitlines())  # the record is schema-valid; only its name differs
+        self.assertEqual(code, 1)
 
 
 if __name__ == "__main__":
