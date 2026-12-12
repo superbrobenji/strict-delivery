@@ -237,5 +237,5 @@ def handle(ctx: HookContext) -> Outcome:
         # token (raw or quote-removed) is refused; a command with no `git` token passes (spec §4 "fail closed")
         if _has(_views(command), "git", True):
             deny.append("FAIL hook.bash.git: %s; %s" % (safe_text(e), _WAY))
-    deny += _gh_lines(ctx, command)   # CD9: after the git lines; no git read, so it runs whatever the git lines did
+    deny += _gh_lines(ctx, command)   # CD9: after the git lines; it runs whatever the git lines did (its one git read, the cd form of a passing `gh pr merge`, turns a git error into a refusal line)
     return Outcome(deny=list(dict.fromkeys(deny)))   # decision Q5 (a): identical lines are printed once

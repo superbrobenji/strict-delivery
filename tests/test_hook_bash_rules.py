@@ -1593,8 +1593,9 @@ G_BYPASS = ("FAIL hook.bash.bypass.no-verify: --no-verify and its abbreviations 
 
 
 def gh(text, **kw):
-    """``gh_refusals`` for the policy ``kw`` (defaults of ``gl.pol``); a state read or a git call is a failure (the list
-    reads neither, rows WH5 and WH6)."""
+    """``gh_refusals`` for the policy ``kw`` (defaults of ``gl.pol``); a state read is a failure (the list reads no state, rows
+    WH5 and WH6, but in the ``cd <dir> &&`` form of a passing ``gh pr merge``, which reads git and state through
+    ``target_root``: ``GhMergeCdHookTest`` runs that form with a policy of its own)."""
     def boom():
         raise AssertionError("state read")
     kw.setdefault("state_access", boom)
@@ -1707,7 +1708,7 @@ class GhListTest(unittest.TestCase):
             "echo gh", "gh-api x", "ghx api x", "gh_api x", "echo 'gha pi'", "",
             "echo gh pr view 7", "echo gh repo view", "echo pr merge", "echo repo sync")])   # a half pair with `gh`, a pair with no `gh`
 
-    def test_wh5_wh6_the_list_reads_nothing(self):   # WH5, WH6: no git call, no state read (only `pr merge` reads the config, from the policy)
+    def test_wh5_wh6_the_list_reads_nothing(self):   # WH5, WH6: these texts (no `cd <dir> &&` form) cause no git call and no state read (only `pr merge` reads the config, from the policy)
         for text in ("gh repo sync", "gh alias set a b", G_MERGE_CMD, "gh api x", "echo gh api x", "gh api x; ls", "gh pr view 7"):
             with self.subTest(text=text):
                 self.assertIs(type(gh(text, cfg={})), list)
@@ -1867,7 +1868,7 @@ class GhHookTest(ActorCase):
         write(os.path.join(self.R, ".strict-delivery", "config.yml"), "schema: [\n")
         self.sees("gh alias set a b --no-verify", G_BYPASS, G_ALIAS)
 
-    def test_wh2_wh6_a_failing_git_does_not_touch_a_gh_text(self):   # WH2, WH6: no git call can fail a gh command; a git error never hides a gh line
+    def test_wh2_wh6_a_failing_git_does_not_touch_a_gh_text(self):   # WH2, WH6: no git call can fail one of these gh commands (none is the `cd <dir> &&` form of a passing `gh pr merge`, where a git error is the config refusal); a git error never hides a gh line
         env = self.failing_git_env('*"--get-regexp"*) echo "fatal: injected" >&2; exit 128 ;;')
         self.passes(self.session("gh pr view 7", env=env))
         self.passes(self.session("gh auth status", env=env))
