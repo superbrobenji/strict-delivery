@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261212-jkxd
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c31-review-3b.md F1
 severity: LOW
 class: "dropped-line cross-references to an equivalence line: .strict-delivery/mutants/4d.3.py:210 (d3-dr-70-2), :247 (d3-dr-213-2) say 'see below' where the lines are above (:40-41)"
@@ -13,11 +13,16 @@ owner:
   task: 4d.4
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - f15e16c9e494d417c416df24ad042e1d63956fe6
 history:
   - status: open
     sha: b763146b2695762173ef19277a6302a88569ef27
     by: stream-config-31
+  - status: closed
+    sha: f15e16c9e494d417c416df24ad042e1d63956fe6
+    by: "stream-config-32 (Task 4d.4 LOW commit f15e16c, ch/c31-review-5b.md item 8, text): `git grep -n \"see below\" -- .strict-delivery/mutants/4d.3.py` prints nothing (rc 1); the lines of d3-dr-70-2 (:210) and d3-dr-213-2 (:247) read `see above`"
+resolved_by: 2026-10-31-strict-delivery-framework
 review_round: 4
 caused_by_change: true
 dimension: table comment text

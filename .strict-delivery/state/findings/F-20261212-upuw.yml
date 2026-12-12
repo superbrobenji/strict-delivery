@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261212-upuw
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c30-review-2.md F4
 severity: LOW
 class: "ids whose mutant is refused downstream by another guard: 4d4-a1-13 (doctor._Reader.manifest isinstance boundary; KILL tests.test_doctor_bytes asserts only assertRaises(GateError))"
@@ -13,11 +13,16 @@ owner:
   task: 4d.4
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - f15e16c9e494d417c416df24ad042e1d63956fe6
 history:
   - status: open
     sha: 0abbcf847d9281dd234d7791e4cdfaaac9a6f719
     by: stream-config-31
+  - status: closed
+    sha: f15e16c9e494d417c416df24ad042e1d63956fe6
+    by: "stream-config-32 (Task 4d.4 LOW commit f15e16c, ch/c31-review-5b.md item 8): tests/test_doctor_bytes.py:304 test_f4_a_str_subclass_framework_dir_goes_to_the_plugin_each_time_and_an_exact_str_is_read_once (kills 4d4-a1-13 of .strict-delivery/mutants/4d.4.py:37)"
+resolved_by: 2026-10-31-strict-delivery-framework
 review_round: 2
 caused_by_change: true
 dimension: planted bug with no killing test
