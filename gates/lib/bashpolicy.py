@@ -366,8 +366,13 @@ def _run_time(word: str) -> bool:
     """Row S1 (F-20261210-4tcy, controller decision): whether ``word`` (quote-removed by the scanner) is no literal word: it
     holds a parameter, command or arithmetic expansion, a backtick, a glob character, a brace, a tilde, or the ``$`` of ANSI-C
     or locale quoting, so bash may make it ``/dev/stdin`` only at run time. Row PS (F-20261211-nz23, controller decision): a
-    word that starts with a process-substitution opener (``=(``, ``<(``, ``>(``) is one too. After a stdin shell such a word
-    gets the line a ``/dev/stdin`` operand gets (fail closed). No Unicode database call (decision CD6)."""
+    word that starts with a process-substitution opener (``=(``, ``<(``, ``>(``) is one too. Row EQ (F-20261211-nz23, controller
+    decision 2026-12-11 23:01): so is a word that starts with ``=``, zsh's equals expansion (``=cat`` is the path of ``cat`` on
+    ``$PATH``); the scanner removes quotes, so a quoted ``'=cat'`` is read as ``=cat`` (fail closed). A ``=`` that is not the
+    first character (``a=b``) is none. After a stdin shell such a word gets the line a ``/dev/stdin`` operand gets (fail
+    closed). No Unicode database call (decision CD6)."""
+    if word[:1] == "=":   # row EQ: zsh's equals expansion `=cat`, `=stdin`, `=`, `==x`
+        return True
     if word.startswith(_OPENERS):   # row PS: a quoted word is kept whole by the scanner
         return True
     return any(ch in _RUN_TIME for ch in word)

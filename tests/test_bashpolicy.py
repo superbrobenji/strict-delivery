@@ -6032,10 +6032,10 @@ class PsProcessSubstitutionTest(unittest.TestCase):
     def test_PS_no_git_token_is_not_refused(self):
         self.check("echo hi | zsh =(cat)", [])
 
-    def test_PS_the_limit_command_path_expansion(self):   # `=cat` and `=stdin`: zsh's command-path expansion names a file of $PATH, not stdin
+    def test_PS_command_path_expansion_is_refused(self):   # `=cat`, `=stdin`: zsh's equals expansion is a run-time word (row EQ, F-20261211-nz23), [] before it
         for word in ("=cat", "=stdin"):
             for shell in SP_SHELLS:
-                self.check("%s | %s %s" % (P2A_FEED, shell, word), [])
+                self.check("%s | %s %s" % (P2A_FEED, shell, word), [R6_OPERATOR])
 
     def test_PS_V1_digits(self):   # never an int(): 4300 and 4301 digits are the same word class
         for n in (4300, 4301):
@@ -6046,6 +6046,139 @@ class PsProcessSubstitutionTest(unittest.TestCase):
         for opener in PS_OPENERS:
             self.check("%s | zsh %secho Ꟁ)" % (P2A_FEED, opener), [R6_OPERATOR])
         self.check("%s | zsh Ꟁ.sh =(cat)" % P2A_FEED, [])
+
+
+EQ_TAILS = ("cat", "stdin", "sh", "", "9" * 4301)
+EQ_POSITIONS = (("first word", "%(shell)s %(word)s"), ("after a value option", "%(shell)s -o x %(word)s"))
+
+
+class EqEqualsExpansionTest(unittest.TestCase):
+    """Row EQ (F-20261211-nz23, the class of F-20261210-4tcy, controller decision 2026-12-11 23:01, fail closed): zsh's ``=word`` is
+    equals expansion (the path of ``word`` found on ``$PATH``), a run-time word like ``~``. After a stdin shell a word that starts
+    with ``=`` where the script operand is expected is refused with the line a ``/dev/stdin`` operand gets (``_run_time``, row
+    S1). The scanner removes quotes, so a quoted ``'=cat'`` reads as ``=cat``: refused too (fail closed, stated). Row EQS: a ``=``
+    that is not the first character, or a word after a first operand, keeps its verdict at c6c97eb3ac41fb954e5306c8c6172facc10e8072."""
+
+    def check(self, text, want):
+        for key in ("session", "a1"):
+            with self.subTest(text=text, key=key):
+                self.assertEqual(bp.write_text_refusals(text, {}, key), want)
+
+    def test_EQ_the_named_members(self):   # each `[]` at c6c97eb3ac41fb954e5306c8c6172facc10e8072
+        for word in ("=cat", "=stdin", "=", "==x", "'=cat'", '"=cat"'):
+            for shell in SP_SHELLS:
+                self.check("%s | %s %s" % (P2A_FEED, shell, word), [R6_OPERATOR])
+
+    def test_EQ_generated_class(self):   # 5 tails x 3 shells x 2 positions = 30, exhaustive, seeded order
+        cases = [(tail, shell, position) for tail in EQ_TAILS for shell in SP_SHELLS for position in EQ_POSITIONS]
+        self.assertEqual(len(cases), 5 * 3 * 2)
+        random.Random(P2A_SEED).shuffle(cases)
+        bad = []
+        for tail, shell, (_label, template) in cases:
+            text = "%s | %s" % (P2A_FEED, template % {"shell": shell, "word": "=" + tail})
+            got = bp.write_text_refusals(text, {}, "session")
+            if got != [R6_OPERATOR]:
+                bad.append("seed=%d text=%r want=%r got=%r" % (P2A_SEED, text[:80], [R6_OPERATOR], got))
+        gen_fail(self, "EQ", P2A_SEED, bad, len(cases))
+
+    def test_EQS_not_leading_or_after_an_operand_keeps_the_verdict(self):   # row EQS, each `[]` at c6c97eb3ac41fb954e5306c8c6172facc10e8072
+        for tail in ("a=b", "x.sh =cat", "-c 'wc -l' =cat", "x.sh a=b", "x.sh =", "a=", "-o x a=b"):
+            for shell in SP_SHELLS:
+                self.check("%s | %s %s" % (P2A_FEED, shell, tail), [])
+
+    def test_EQ_no_git_token_is_not_refused(self):
+        self.check("echo hi | zsh =cat", [])
+
+    def test_EQ_V1_digits(self):   # never an int(): 4300 and 4301 digits are the same word class
+        for n in (4300, 4301):
+            for shell in SP_SHELLS:
+                self.check("%s | %s =%s" % (P2A_FEED, shell, "9" * n), [R6_OPERATOR])
+                self.check("%s | %s a=%s" % (P2A_FEED, shell, "9" * n), [])
+                self.check("%s | %s x.sh =%s" % (P2A_FEED, shell, "9" * n), [])
+
+    def test_EQ_V1_code_point(self):   # U+A7C0: Cn on 3.9, Lu on 3.13: the same verdict
+        cp = "Ꟁ"
+        for shell in SP_SHELLS:
+            self.check("%s | %s =%s" % (P2A_FEED, shell, cp), [R6_OPERATOR])
+            self.check("%s | %s =x%sy" % (P2A_FEED, shell, cp), [R6_OPERATOR])
+            self.check("%s | %s %s=x" % (P2A_FEED, shell, cp), [])
+
+    def test_EQ_V1_base_exception_group(self):   # BaseExceptionGroup is absent on 3.9: the changed functions do not name it, and no call raises
+        import builtins
+        self.assertEqual(hasattr(builtins, "BaseExceptionGroup"), sys.version_info >= (3, 11))
+        for fn in (bp._run_time, bp._after_shell):
+            self.assertNotIn("BaseExceptionGroup", inspect.getsource(fn))
+        for word in ("=cat", "=", "'=cat'"):
+            bp.write_text_refusals("%s | zsh %s" % (P2A_FEED, word), {}, "session")
+
+    def test_ET_run_time_is_private_and_takes_one_word(self):   # row ET: no public signature changes
+        self.assertEqual(list(inspect.signature(bp._run_time).parameters), ["word"])
+        self.assertIs(bp._run_time("=cat"), True)
+        self.assertIs(bp._run_time("a=b"), False)
+        self.assertEqual(list(inspect.signature(bp.write_text_refusals).parameters), ["text", "aliases", "agent_key"])
+
+
+# F-20261129-wc8r (LOW, not caused): programs that run a string as a shell command (`tmux`, `screen`, `at`, `batch`). The
+# members are pinned as the library gives them at c6c97eb3ac41fb954e5306c8c6172facc10e8072 (probe, 3.9.6 and 3.13.18, the same):
+# each is refused, so no production change and no stated limit. Q-HK5-1 (a) line for a git write; the `commit` payload keeps its
+# own line (T:691); R-GH (decision Q16) for a gh payload.
+WC_PROGRAM = "the program is not git"
+WC_FORMS = (("tmux send-keys", "tmux send-keys '%s' Enter", WC_PROGRAM), ("tmux new-session", "tmux new-session '%s'", WC_PROGRAM),
+            ("screen -X stuff", "screen -X stuff '%s'", WC_PROGRAM), ("at", "echo '%s' | at now", "operator |"),
+            ("batch", "echo '%s' | batch", "operator |"), ("at here-string", "at now <<< '%s'", "redirection"))
+WC_GIT_PAYLOADS = ("git push", "git commit -m x", "git checkout main")
+WC_GH_PAYLOADS = ("gh pr merge 7", "gh api -X PUT x")
+
+
+def wc_no_gates(root):
+    raise AssertionError("the gate runner was called")
+
+
+class WcProgramsRunningAStringTest(unittest.TestCase):
+    """F-20261129-wc8r: each form x payload is refused through the production functions (``write_text_refusals`` and
+    ``commit_refusals`` for a git payload, ``gh_refusals`` for a gh payload); the expected lines are written by hand."""
+
+    @staticmethod
+    def git_lines(text):
+        return bp.write_text_refusals(text, {}, "session") + bp.commit_refusals(text, pol(), wc_no_gates)
+
+    @staticmethod
+    def want_git(payload, reason):
+        if "commit" in payload:   # the commit text keeps its own line (T:691); the not-git program has its own id
+            if reason == WC_PROGRAM:
+                return ["FAIL hook.bash.not-git: the program is not git; " + WAY]
+            return ["FAIL hook.bash.compound: git commit runs as its own command (%s); %s" % (reason, WAY)]
+        return [RA_LINE % reason]
+
+    def test_WC_generated_git_members(self):   # 6 forms x 3 payloads = 18, exhaustive, seeded order; every one passed none: all refused at the parent
+        cases = [(form, payload) for form in WC_FORMS for payload in WC_GIT_PAYLOADS]
+        self.assertEqual(len(cases), 6 * 3)
+        random.Random(P2A_SEED).shuffle(cases)
+        bad = []
+        for (_label, template, reason), payload in cases:
+            text = template % payload
+            got = self.git_lines(text)
+            want = self.want_git(payload, reason)
+            if got != want:
+                bad.append("seed=%d text=%r want=%r got=%r" % (P2A_SEED, text, want, got))
+        gen_fail(self, "WC", P2A_SEED, bad, len(cases))
+
+    def test_WG_gh_members(self):   # 6 forms x 2 payloads: R-GH, `not-gh` for another program, the compound line for a pipe or here-string
+        for label, template, reason in WC_FORMS:
+            for payload in WC_GH_PAYLOADS:
+                text = template % payload
+                with self.subTest(text=text):
+                    if reason == WC_PROGRAM:
+                        want = ["FAIL hook.bash.not-gh: the program is not gh; " + WAY]
+                    else:
+                        want = ["FAIL hook.bash.compound: gh runs as its own command (%s); %s" % (reason, WAY)]
+                    self.assertEqual(bp.gh_refusals(text, pol()), want)
+
+    def test_WG_the_git_lists_add_nothing_for_a_gh_payload(self):   # a text with no `git` token passes the git list
+        for _label, template, _reason in WC_FORMS:
+            for payload in WC_GH_PAYLOADS:
+                with self.subTest(text=template % payload):
+                    self.assertEqual(self.git_lines(template % payload), [])
 
 
 class R7WitnessTest(unittest.TestCase):

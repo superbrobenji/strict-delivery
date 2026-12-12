@@ -600,6 +600,33 @@ class R7StdinShellHookTest(ActorCase):
         self.passes_all("echo hi | bash 2>&1")
 
 
+# F-20261129-wc8r through the production hook for the three actors: a program that runs a string as a shell command (`tmux`, `screen`,
+# `at`, `batch`) is refused when the string holds a git write (`git push`, `git commit -m x`, `git checkout main`) or a gh merge or
+# api write; pinned as the hook gives them at c6c97eb3ac41fb954e5306c8c6172facc10e8072 (no production change). The id of the line
+# is checked (the subagent at R also gets the cwd-target line).
+WC_HOOK_FORMS = (("tmux send-keys '%s' Enter", "not-git", "not-gh"), ("tmux new-session '%s'", "not-git", "not-gh"),
+                 ("screen -X stuff '%s'", "not-git", "not-gh"), ("echo '%s' | at now", "compound", "compound"),
+                 ("echo '%s' | batch", "compound", "compound"), ("at now <<< '%s'", "compound", "compound"))
+
+
+class WcProgramsRunningAStringHookTest(ActorCase):
+    def test_WC_git_payloads(self):   # `git commit` keeps its own line (T:691): `not-git` for tmux/screen, `compound` after a pipe or here-string
+        for template, commit_id, _gh_id in WC_HOOK_FORMS:
+            for payload, ident in (("git push", "compound"), ("git commit -m x", commit_id), ("git checkout main", "compound")):
+                command = template % payload
+                for actor in self.actors():
+                    with self.subTest(command=command, actor=actor[0]):
+                        self.refused(self.run_actor(command, actor), ident)
+
+    def test_WG_gh_payloads(self):   # R-GH: `not-gh` for another program, `compound` after a pipe or here-string
+        for template, _commit_id, gh_id in WC_HOOK_FORMS:
+            for payload in ("gh pr merge 7", "gh api -X PUT x"):
+                command = template % payload
+                for actor in self.actors():
+                    with self.subTest(command=command, actor=actor[0]):
+                        self.refused(self.run_actor(command, actor), gh_id)
+
+
 def _r6_prefix_test(prefix):
     def test(self):
         c_line = C_LINE if "-c" in prefix else ""

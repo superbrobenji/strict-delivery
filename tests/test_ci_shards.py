@@ -440,9 +440,13 @@ class ModuleSetTest(FixtureCase):
         # recomputed on the merged tree with the splitter's own functions (tests/ci_shards.py list_modules, weight, split; N=2) by
         # the hooks controller 18 (scratch shards.py, output in stream-hooks-18-log.md): loads 2735 and 2734; the seven assertions
         # above hold; the three below are its result, the same three assertion lines as both sides (none dropped or loosened).
+        # Task 3b.2-F narrowing eq and wc8r pins (hooks controller 19, tree hk19/eq): test_bashpolicy.py and test_hook_bash_rules.py grew
+        # again (weights 346 and 87; scratch shards.py, the splitter's own functions, N=2): loads 2743 and 2742; the seven assertions above
+        # and test_init hold; test_init_reviews moves to shard 1 and test_init_migrate to shard 2, so those two assertions name the other shard now (none
+        # dropped or loosened).
         self.assertIn("test_init", a)
-        self.assertIn("test_init_reviews", b)
-        self.assertIn("test_init_migrate", a)
+        self.assertIn("test_init_reviews", a)
+        self.assertIn("test_init_migrate", b)
 
 
 class WeightTableTest(FixtureCase):
