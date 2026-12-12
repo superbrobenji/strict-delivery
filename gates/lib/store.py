@@ -11,7 +11,7 @@ import posixpath
 import stat
 import tempfile
 from dataclasses import dataclass
-from typing import Callable
+from typing import Callable, Optional
 
 from gates.lib import gitinfo, ids, migrations, yamlsub
 from gates.lib.result import GateError, _raw, safe_text
@@ -97,7 +97,11 @@ class Store:
                 raise GateError("%s: is not a directory (register directory %s)" % (rel, self.directory))
         return True
 
-    def load(self) -> list:
+    def load(self, read: Optional[Callable[[str], Optional[bytes]]] = None) -> list:
+        """The records, sorted by file name. ``read`` (``None``: each file is read by path): a callable ``read(rel)`` that
+        gives the exact ``bytes`` of the record file ``rel`` (or ``None`` for an absent one, or raises a ``YamlError``),
+        asked once per record, for a caller that reads every file itself (Task 4d.4: ``doctor``)."""
+        yamlsub.need_read(read)
         d = self._abs(self.directory)
         if not self._dir_exists():
             return []
@@ -119,7 +123,7 @@ class Store:
                 raise GateError("%s: not a regular file named <id>.yml (only index.yml and in-force.md are "
                                 "allowed besides records)" % rel)
             try:
-                data = yamlsub.load(path, rel)
+                data = yamlsub.load(path, rel) if read is None else yamlsub.load_read(lambda: read(rel), rel)
             except yamlsub.YamlError as e:
                 raise GateError("%s (line %d)" % (e.reason, e.line) if e.line else e.reason) from None
             if type(data) is not dict:
