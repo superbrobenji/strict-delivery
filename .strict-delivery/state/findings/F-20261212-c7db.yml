@@ -1,0 +1,22 @@
+schema: finding/1
+id: F-20261212-c7db
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c31-review-3b.md U2
+severity: LOW
+class: "by-path reads after an lstat (check-then-open window) outside doctor's run: gates/lib/context.py:363, :409, gates/lib/programs.py:1225, gates/lib/cleanup.py:72, gates/lib/gitinfo.py:691, gates/lib/decisions.py:155 (by-path branch of _regular_file_text, landed_errors), gates/lib/dispatch.py:214; not reproduced member by member"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: roadmap
+  plan: 2026-10-31-strict-delivery-framework
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: b763146b2695762173ef19277a6302a88569ef27
+    by: stream-config-31
+review_round: 4
+caused_by_change: false
+dimension: file read by path after a check

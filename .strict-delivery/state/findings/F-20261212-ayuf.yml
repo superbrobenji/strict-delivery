@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261212-ayuf
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c31-review-3b.md F2
+severity: LOW
+class: "C50 table D1/H values without a test through doctor.main: handoff.md symlink to a file inside the repository at the check, the same swapped in after the check, a plan-folder name of invalid UTF-8 bytes"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: b763146b2695762173ef19277a6302a88569ef27
+    by: stream-config-31
+review_round: 4
+caused_by_change: true
+dimension: input-domain row values without a test

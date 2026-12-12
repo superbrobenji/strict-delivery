@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261212-jkxd
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c31-review-3b.md F1
+severity: LOW
+class: "dropped-line cross-references to an equivalence line: .strict-delivery/mutants/4d.3.py:210 (d3-dr-70-2), :247 (d3-dr-213-2) say 'see below' where the lines are above (:40-41)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: b763146b2695762173ef19277a6302a88569ef27
+    by: stream-config-31
+review_round: 4
+caused_by_change: true
+dimension: table comment text

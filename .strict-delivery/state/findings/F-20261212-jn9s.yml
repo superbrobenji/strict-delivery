@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261212-jn9s
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c31-review-3b.md U1
+severity: LOW
+class: "doctor docstring claims of by-path reads: gates/tools/doctor.py:15-16 the landed_in clause (doctor never calls landed_errors)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: b763146b2695762173ef19277a6302a88569ef27
+    by: stream-config-31
+review_round: 4
+caused_by_change: false
+dimension: stale comments and docstrings
