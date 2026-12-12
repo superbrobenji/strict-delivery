@@ -1,0 +1,20 @@
+schema: finding/1
+id: F-20261212-r8i7
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c29-a1.md (C38, proposed row)
+severity: LOW
+class: "configured file read by path through a symlink for gates other than doctor: gates/lib/config.py load and gates/lib/yamlsub.py _read_regular_file follow a symlinked .strict-delivery/config.yml"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: roadmap
+  plan: 2026-10-31-strict-delivery-framework
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 90f0b8448140ae4110ec0a78d0c9f47667a93638
+    by: stream-config-31
+dimension: file read by path after a check
