@@ -6123,7 +6123,129 @@ class EqEqualsExpansionTest(unittest.TestCase):
 # each is refused, so no production change and no stated limit. Q-HK5-1 (a) line for a git write; the `commit` payload keeps its
 # own line (T:691); R-GH (decision Q16) for a gh payload.
 WC_PROGRAM = "the program is not git"
-WC_FORMS = (("tmux send-keys", "tmux send-keys '%s' Enter", WC_PROGRAM), ("tmux new-session", "tmux new-session '%s'", WC_PROGRAM),
+# ---- Task 3b.2-F fix round 4, group S (hooks stream controller 20; review 4D3 U1, F-20261212-sxiu, the class of F-20261129-kdtx
+# and F-20261210-4tcy; controller decision 17:44): after a stdin feed into a shell, a relative script word in a text that holds a
+# `cd` in any form gets the line a `/dev/stdin` operand gets (fail closed: the hook does not track the working directory). The
+# expected line is RA_LINE with the scanner's reason, written by hand from shellscan's docstring (the construct at the smallest
+# position): `cd <absolute dir, no . or .. segment> &&` is its one compound form, so such a text's first operator is the `|`;
+# any other prefix shows its own operator first; an unquoted `~` target is an expansion before it.
+SC_SHELLS = ("bash", "sh", "zsh", "dash", "ksh")
+SC_FORMS = (("cd &&", "cd %(d)s && %(f)s | %(s)s %(w)s"), ("cd ;", "cd %(d)s; %(f)s | %(s)s %(w)s"),
+            ("cd ||", "cd %(d)s || %(f)s | %(s)s %(w)s"), ("newline", "cd %(d)s\n%(f)s | %(s)s %(w)s"),
+            ("subshell", "%(f)s | (cd %(d)s && %(s)s %(w)s)"), ("pushd &&", "pushd %(d)s && %(f)s | %(s)s %(w)s"))
+SC_TARGETS = ("/dev", "/proc/self/fd", "/", "x", "-", "~")
+SC_ABSOLUTE = ("/dev", "/proc/self/fd", "/")   # the targets of the scanner's compound form
+SC_WORDS = ("stdin", "fd/0", "0", "dev/stdin", "./stdin", "run.sh", "a/b.sh")
+# hardening (paths): a symlink name, a directory name, a FIFO name, a non-UTF-8 name (surrogateescape) and a `..`-relative word;
+# the hook reads no file, so each is a relative word
+SC_HARDENING = ("lnk", "adir", "fifo", "x\udcff.sh", "../x.sh")
+
+
+def sc_reason(label, target):
+    """The scanner's reason of an SC_FORMS text (by hand, see above)."""
+    if target == "~" and label != "subshell":
+        return "expansion"
+    if label == "cd &&":
+        return "operator |" if target in SC_ABSOLUTE else "operator &&"
+    return {"cd ;": "operator ;", "cd ||": "operator ||", "newline": "operator newline", "subshell": "operator |",
+            "pushd &&": "operator &&"}[label]
+
+
+class ScCdStdinTest(unittest.TestCase):
+    """Rows SC1-SC5, V1, V2 (F-20261212-sxiu): a relative script word of a stdin shell in a text that holds a `cd`, `pushd`,
+    `popd` or `chdir` word at any level (fail closed) is refused with the line a `/dev/stdin` operand gets; an absolute script
+    word, a text with no such word, and a text with no `git` token keep their verdict of 8f887631c980f96090e50753a22a2aa22bec3cd3."""
+
+    def check(self, text, want):
+        for key in ("session", "a1"):
+            with self.subTest(text=text, key=key):
+                self.assertEqual(bp.write_text_refusals(text, {}, key), want)
+
+    def test_SC1_the_review_members(self):   # each `[]` at 8f88763 but the `/dev/stdin` reference, which gets the line there too
+        self.check("cd /dev && %s | bash stdin" % P2A_FEED, [R6_OPERATOR])
+        self.check("cd /dev && %s | bash /dev/stdin" % P2A_FEED, [R6_OPERATOR])
+        self.check("cd /dev; %s | bash fd/0" % P2A_FEED, [RA_LINE % "operator ;"])
+        self.check("cd /proc/self/fd && %s | bash 0" % P2A_FEED, [R6_OPERATOR])
+        self.check("cd / && %s | bash dev/stdin" % P2A_FEED, [R6_OPERATOR])
+        self.check("%s | (cd /dev && bash stdin)" % P2A_FEED, [R6_OPERATOR])
+
+    def test_SC2_generated_class(self):   # 5 shells x 6 forms x 6 targets x 12 words = 2160, exhaustive, seeded order, no filter
+        cases = list(itertools.product(SC_SHELLS, SC_FORMS, SC_TARGETS, SC_WORDS + SC_HARDENING))
+        self.assertEqual(len(cases), 5 * 6 * 6 * 12)
+        random.Random(P2A_SEED).shuffle(cases)
+        bad = []
+        for shell, (label, form), target, word in cases:
+            text = form % {"d": target, "f": P2A_FEED, "s": shell, "w": word}
+            want = [RA_LINE % sc_reason(label, target)]
+            got = bp.write_text_refusals(text, {}, "session")
+            if got != want:
+                bad.append("seed=%d text=%r want=%r got=%r" % (P2A_SEED, text, want, got))
+        gen_fail(self, "SC", P2A_SEED, bad, len(cases))
+
+    def test_SC2_other_directory_words(self):   # `popd`, `chdir` (zsh's other name of cd), a quoted `cd`, `builtin cd`, a `cd` argument
+        for text, reason in (("popd && %s | bash stdin", "operator &&"), ("chdir /dev && %s | zsh stdin", "operator &&"),
+                             ("'cd' /dev && %s | bash stdin", "command word"), ("builtin cd /dev; %s | bash run.sh", "reserved word"),
+                             ("%s cd | bash run.sh", "operator |")):
+            self.check(text % P2A_FEED, [RA_LINE % reason])
+
+    def test_SC2_a_cd_at_another_level_of_the_text(self):   # a nested text's words count for the whole text, and the other way round
+        self.check("cd /dev && %s | sh -c 'bash stdin'" % P2A_FEED, [RA_C_LINE, R6_OPERATOR])
+        self.check("%s | sh -c 'cd /dev && bash stdin'" % P2A_FEED, [RA_C_LINE, R6_OPERATOR])
+        self.check("%s | (eval 'cd /dev'; bash stdin)" % P2A_FEED, [R6_OPERATOR])
+
+    def test_SC3_an_absolute_script_word_keeps_its_verdict(self):   # each verdict as at 8f88763 (probe p_sc.py, both interpreters)
+        bad = []
+        cases = list(itertools.product(SC_SHELLS, SC_FORMS, SC_TARGETS))
+        for shell, (label, form), target in cases:
+            for word, want in (("/x/run.sh", []), ("/x/run.sh arg", []), ("/x/run.sh ./a", []),
+                               ("/dev/stdin", [RA_LINE % sc_reason(label, target)])):
+                text = form % {"d": target, "f": P2A_FEED, "s": shell, "w": word}
+                got = bp.write_text_refusals(text, {}, "session")
+                if got != want:
+                    bad.append("text=%r want=%r got=%r" % (text, want, got))
+        gen_fail(self, "SC3", P2A_SEED, bad, len(cases) * 4)
+
+    def test_SC4_no_directory_word_keeps_the_verdict(self):   # rows SL and SC4: each `[]` at 8f88763
+        for word in ("./run.sh", "run.sh", "a/b.sh", "stdin", "fd/0", "0"):
+            for shell in SC_SHELLS:
+                self.check("%s | %s %s" % (P2A_FEED, shell, word), [])
+
+    def test_SC5_no_git_token_keeps_the_verdict(self):   # each `[]` at 8f88763
+        for text in ("cd /dev && bash run.sh", "cd /dev && bash stdin", "cd x; sh run.sh"):
+            self.check(text, [])
+
+    def test_SC5_a_git_token_after_the_shell_gets_the_line_a_dev_stdin_operand_gets(self):   # the second one gets it at 8f88763 too
+        self.check("cd /dev && bash run.sh && git status", [RA_LINE % "operator &&"])
+        self.check("cd /dev && bash /dev/stdin && git status", [RA_LINE % "operator &&"])
+
+    def test_SC_V1_digits(self):   # never an int(): 4300 and 4301 digits are the same word class
+        for n in (4300, 4301):
+            self.check("cd /dev && %s | bash %s" % (P2A_FEED, "9" * n), [R6_OPERATOR])
+            self.check("cd /dev && %s | bash /%s" % (P2A_FEED, "9" * n), [])
+
+    def test_SC_V2_code_point(self):   # U+A7C0: Cn on 3.9 (Unicode 13.0), Lu on 3.13 (Unicode 15.1): the same verdict on both
+        self.check("cd /dev && %s | bash Ꟁ" % P2A_FEED, [R6_OPERATOR])
+        self.check("cd /dev && %s | bash Ꟁ/x.sh" % P2A_FEED, [R6_OPERATOR])
+        self.check("cd /dev && %s | bash /Ꟁ" % P2A_FEED, [])
+
+
+from tests import hook_bash_support as _sc_support  # noqa: E402
+
+
+class ScCdStdinHookTest(_sc_support.HookCase):
+    """Rows SC1 and SC5 through the production hook (tests.hookrun.run_hook), from the repository R."""
+
+    def test_SC1_through_the_hook(self):   # (0, "", "") at 8f88763 for the first; the `/dev/stdin` reference is refused there too
+        for text in ("cd /dev && %s | bash stdin" % P2A_FEED, "cd /dev && %s | bash /dev/stdin" % P2A_FEED):
+            with self.subTest(text=text):
+                r = self.B(text)
+                self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", R6_OPERATOR + "\n"))
+
+    def test_SC5_through_the_hook(self):   # no feed and no git token: allowed, as at 8f88763
+        self.passes(self.B("cd /dev && bash run.sh"))
+
+
+WC_FORMS = (("tmux send-keys", "tmux send-keys '%s' Enter", WC_PROGRAM),("tmux new-session", "tmux new-session '%s'", WC_PROGRAM),
             ("screen -X stuff", "screen -X stuff '%s'", WC_PROGRAM), ("at", "echo '%s' | at now", "operator |"),
             ("batch", "echo '%s' | batch", "operator |"), ("at here-string", "at now <<< '%s'", "redirection"))
 WC_GIT_PAYLOADS = ("git push", "git commit -m x", "git checkout main")

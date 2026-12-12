@@ -300,12 +300,8 @@ M = {
     'SN-5': ('gates/lib/bashpolicy.py', '    return path.translate(_ASCII_FOLD).startswith(("/dev/", "/proc/"))', '    return path.startswith(("/dev/", "/proc/"))'),
     # K tests.test_bashpolicy.PsProcessSubstitutionTest (test_PS_a_quoted_word_that_starts_with_an_opener)
     'SN-6': ('gates/lib/bashpolicy.py', '    if word.startswith(_OPENERS):', '    if False:'),
-    # K tests.test_bashpolicy.PsProcessSubstitutionTest (test_PS_generated_class, test_PS_each_opener_with_bash_sh_zsh: the token form `=` `(`)
-    'SN-7': ('gates/lib/bashpolicy.py', '    if word + ahead in _OPENERS:', '    if word in _OPENERS:'),
-    # K tests.test_bashpolicy.PsProcessSubstitutionTest (test_PS_generated_class: the opener head counts as no script operand)
-    'SN-8': ('gates/lib/bashpolicy.py', '(the `(` ends the command)\n        return False, operand, forced\n', '(the `(` ends the command)\n        return False, True, forced\n'),
-    # not written: `and not operand` on the opener branch and a `forced` of True in its return (after an operand the branch returns the
-    # state the fall-through returns, and the `(` that follows ends the command at once: equivalent mutants, so the branch has neither)
+    # dropped SN-7: its branch is removed (dead since 7fd8907; line 77)
+    # dropped SN-8: its branch is removed; a return value, not a condition (line 100)
     # Narrowing eq (hooks stream controller 19, review 3 of Task 3b.2-F; F-20261211-nz23's `=word` member, row EQ): the one condition added,
     # `_run_time`'s leading-`=` test. One id for the condition and its boundary variant (cut 2); no per-operand id (cut 4: the generated test
     # EqEqualsExpansionTest.test_EQ_generated_class enumerates the tails). F-20261129-wc8r changed no production line: no id.
@@ -313,6 +309,22 @@ M = {
     'EQ-1': ('gates/lib/bashpolicy.py', '    if word[:1] == "=":', '    if False:'),
     # K tests.test_bashpolicy.EqEqualsExpansionTest (test_EQS_not_leading_or_after_an_operand_keeps_the_verdict: `a=b`, `x.sh a=b`, `a=`)
     'EQ-2': ('gates/lib/bashpolicy.py', '    if word[:1] == "=":', '    if "=" in word:'),
+    # Fix round 4, group S (hooks stream controller 20; F-20261212-sxiu, review 4D3 U1, row SC): a relative script word of a stdin
+    # shell in a text that holds a directory word (`_CHDIR_WORDS`) at any level. One id per part of the two changed conditions and
+    # one for the branch (cut 2); no per-member id on the words or the forms (cut 4: ScCdStdinTest.test_SC2_generated_class
+    # enumerates them); `_CHDIR_WORDS` is a constant and the `moved` arguments are arguments (line 100).
+    # K tests.test_bashpolicy.SpStdinPathTest (test_SL_literal_paths_keep_their_verdict: `./run.sh`), ScCdStdinTest (test_SC4_no_directory_word_keeps_the_verdict)
+    'SC-1': ('gates/lib/bashpolicy.py', '    if moved and word[:1] != "/" and not operand:', '    if word[:1] != "/" and not operand:'),
+    # K tests.test_bashpolicy.ScCdStdinTest (test_SC3_an_absolute_script_word_keeps_its_verdict: `/x/run.sh`)
+    'SC-2': ('gates/lib/bashpolicy.py', '    if moved and word[:1] != "/" and not operand:', '    if moved and not operand:'),
+    # K tests.test_bashpolicy.ScCdStdinTest (test_SC3_an_absolute_script_word_keeps_its_verdict: `/x/run.sh arg`, `/x/run.sh ./a`)
+    'SC-3': ('gates/lib/bashpolicy.py', '    if moved and word[:1] != "/" and not operand:', '    if moved and word[:1] != "/":'),
+    # K tests.test_bashpolicy.ScCdStdinTest (test_SC1_the_review_members, test_SC2_generated_class)
+    'SC-4': ('gates/lib/bashpolicy.py', '    if moved and word[:1] != "/" and not operand:', '    if False:'),
+    # K tests.test_bashpolicy.ScCdStdinTest (test_SC1_the_review_members, test_SC4_no_directory_word_keeps_the_verdict)
+    'SC-5': ('gates/lib/bashpolicy.py', '    moved = any(not _CHDIR_WORDS.isdisjoint(words) for words in scanned)', '    moved = any(_CHDIR_WORDS.isdisjoint(words) for words in scanned)'),
+    # K tests.test_bashpolicy.ScCdStdinTest (test_SC2_a_cd_at_another_level_of_the_text: `(eval 'cd /dev'; bash stdin)`)
+    'SC-6': ('gates/lib/bashpolicy.py', '    moved = any(not _CHDIR_WORDS.isdisjoint(words) for words in scanned)', '    moved = any(not _CHDIR_WORDS.isdisjoint(words) for words in scanned[:1])'),
 }
 
 KILL = {
@@ -382,8 +394,9 @@ KILL = {
     'P2B-8': ('tests.test_gitinfo',),
     'SN-1': ('tests.test_bashpolicy',), 'SN-2': ('tests.test_bashpolicy',), 'SN-3': ('tests.test_bashpolicy',),
     'SN-4': ('tests.test_bashpolicy',), 'SN-5': ('tests.test_bashpolicy',), 'SN-6': ('tests.test_bashpolicy',),
-    'SN-7': ('tests.test_bashpolicy',), 'SN-8': ('tests.test_bashpolicy',),
     'EQ-1': ('tests.test_bashpolicy',), 'EQ-2': ('tests.test_bashpolicy',),
+    'SC-1': ('tests.test_bashpolicy',), 'SC-2': ('tests.test_bashpolicy',), 'SC-3': ('tests.test_bashpolicy',),
+    'SC-4': ('tests.test_bashpolicy',), 'SC-5': ('tests.test_bashpolicy',), 'SC-6': ('tests.test_bashpolicy',),
 }
 
 # Guard conditions (cut 3): the refusal conditions this port adds or changes: the A2 wrapper tests, the A3 NUL test, the U2 fd-word and
@@ -465,8 +478,12 @@ GUARD = (
     'SN-4',
     'SN-5',
     'SN-6',
-    'SN-7',
-    'SN-8',
     'EQ-1',
     'EQ-2',
+    'SC-1',
+    'SC-2',
+    'SC-3',
+    'SC-4',
+    'SC-5',
+    'SC-6',
 )
