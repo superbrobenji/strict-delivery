@@ -4767,6 +4767,61 @@ class R7NulTest(unittest.TestCase):
         self.assertEqual(pol(cwd="/r\0y").cwd, "/r\0y")
 
 
+class R7SurrogateTest(unittest.TestCase):
+    """Row LS4 (CI red of test_cd6, fix round 5): a lone surrogate in a path input of target_root, high (``realpath`` raises
+    ``UnicodeEncodeError`` on 3.13 and on 3.9 on Linux) or low (surrogateescape: it encodes), gets the same "has no git top
+    level" line as a NUL on every platform and interpreter; one test per named member."""
+
+    def target(self, argv_C, cwd="/nonexistent-root", scan=None):
+        return bp.target_root(scan or shellscan.scan("git commit"), argv_C, pol(cwd=cwd))
+
+    def refused(self, where, argv_C, cwd="/nonexistent-root"):
+        self.assertEqual(self.target(argv_C, cwd), (None, [R7_TARGET % _r7_shown(where)]), repr((argv_C, cwd)))
+
+    def test_LS4_argv_C_absolute_high_start(self):
+        self.refused("/\ud800w", "/\ud800w")
+
+    def test_LS4_argv_C_absolute_high_middle(self):
+        self.refused("/w\ud800x", "/w\ud800x")
+
+    def test_LS4_argv_C_absolute_high_end(self):
+        self.refused("/w\ud800", "/w\ud800")
+
+    def test_LS4_argv_C_absolute_two_high(self):
+        self.refused("/w\ud800\ud800", "/w\ud800\ud800")
+
+    def test_LS4_argv_C_absolute_low(self):
+        self.refused("/w\udc80", "/w\udc80")
+        self.refused("/w\udcffx", "/w\udcffx")
+
+    def test_LS4_argv_C_relative_high(self):
+        self.refused("/nonexistent-root/w\ud800", "w\ud800")
+        self.refused("/nonexistent-root/\ud800w", "\ud800w")
+
+    def test_LS4_argv_C_relative_low(self):
+        self.refused("/nonexistent-root/w\udc80", "w\udc80")
+
+    def test_LS4_cwd_high_and_low(self):   # Policy.cwd from the payload holds one: the line names the joined path
+        self.refused("/r\ud800", None, "/r\ud800")
+        self.refused("/r\udc80", None, "/r\udc80")
+        self.refused("/r\ud800/w", "w", "/r\ud800")
+
+    def test_LS4_scan_cd(self):   # the other source of the named directory: the scanner's `cd` (a Scan built by hand)
+        for word in ("/w\ud800x", "/w\udc80"):
+            scan = dataclasses.replace(shellscan.scan("git commit"), cd=word)
+            self.assertEqual(self.target(None, scan=scan), (None, [R7_TARGET % _r7_shown(word)]))
+
+    def test_LS4_a_realpath_that_raises_unicode_encode_error_is_the_no_top_level_line(self):   # platform-free: 3.9 on macOS never raises
+        def raises(path):
+            raise UnicodeEncodeError("utf-8", path, 0, 1, "surrogates not allowed")
+        with mock.patch.object(os.path, "realpath", raises):
+            self.refused("/w\ud800", "/w\ud800")
+            self.refused("/w", "/w")
+
+    def test_LS5_a_valid_non_ascii_word_keeps_its_verdict(self):
+        self.refused("/wé", "/wé")
+
+
 R7_NUL_DRAWS = 420
 R7_STATES = ("absent", "regular", "directory", "symlink inside", "symlink outside", "fifo", "non-UTF-8 name")
 R7_ROLES = ("cwd", "argv_C relative", "argv_C absolute", "parent of cwd", "parent of argv_C")

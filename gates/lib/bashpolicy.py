@@ -745,7 +745,8 @@ def target_root(scan, argv_C: Optional[str], p: Policy) -> tuple:
     ``cwd`` and ``realpath``ed), or of ``cwd``; ``root`` is ``None`` when ``fails`` is not empty. The top level must be one
     of the worktrees ``p.state_access()`` (the caller's ``worktrees.allowed`` pair plus its dispatch record) names; a
     ``-C`` together with ``cd`` is refused. A NUL in ``cwd`` or in the named directory is refused with the "has no git top
-    level" line before any os call (row A3, R6a-3: ``realpath`` raises ``ValueError`` on 3.13 only)."""
+    level" line before any os call (row A3, R6a-3: ``realpath`` raises ``ValueError`` on 3.13 only). A path ``os`` cannot encode
+    (a lone high surrogate; ``realpath`` raises ``UnicodeEncodeError`` on 3.13 and on 3.9 on Linux) gets the same line (row LS4)."""
     if type(scan) is not shellscan.Scan:   # row ET26 (as ET17)
         raise TypeError("scan must be a shellscan.Scan")
     if argv_C is not None and type(argv_C) is not str:   # row ET27
@@ -763,7 +764,7 @@ def target_root(scan, argv_C: Optional[str], p: Policy) -> tuple:
             return None, ["FAIL hook.bash.target: %s has no git top level; %s" % (safe_text(path), _WAY)]
     try:
         top = os.path.realpath(gitinfo.toplevel(os.path.realpath(where)))
-    except GateError:
+    except (GateError, UnicodeEncodeError):   # row LS4: the same refusal on every interpreter and platform
         return None, ["FAIL hook.bash.target: %s has no git top level; %s" % (safe_text(where), _WAY)]
     got = p.state_access()
     if not _state_shape(got):   # row T1 (F-20261210-xvnb): ET10's exact shape, a wrong one is this check's refusal (fail closed)

@@ -450,9 +450,12 @@ class ModuleSetTest(FixtureCase):
         # the merged tree with the splitter's own functions (scratch shards.py, N=2; stream-hooks-20-log.md): loads 2766 and
         # 2766; the seven assertions above hold; test_init b, test_init_reviews a, test_init_migrate a: two assertion lines name the
         # other shard now (S moved test_init_reviews, the merge moves test_init_migrate), none dropped or loosened.
+        # Fix round 5 (F-20261212-7hkt, hk21/sur): test_bashpolicy.py is 532560 bytes (355) and test_hook_bash_rules.py 198873 (132);
+        # the split recomputed with the splitter's own functions (scratch shards.py, N=2): the seven assertions above hold,
+        # test_init b, test_init_reviews a, test_init_migrate b: the last assertion names the other shard, none dropped or loosened.
         self.assertIn("test_init", b)
         self.assertIn("test_init_reviews", a)
-        self.assertIn("test_init_migrate", a)
+        self.assertIn("test_init_migrate", b)
 
 
 class WeightTableTest(FixtureCase):

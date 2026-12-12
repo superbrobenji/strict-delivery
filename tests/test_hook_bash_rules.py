@@ -1512,6 +1512,66 @@ class P2aNulTest(HookCase):
         self.assertIsNone(_re.search(r"\bint\(", source))
 
 
+SURROGATE_WORDS = ("/\ud800x", "/x/a\ud800b", "/x/a\ud800", "/x/\ud800\ud800", "/x/\udc80", "/x/a\udcff", "rel/\ud800", "\ud800")
+
+
+class SurrogateWordTest(HookCase):
+    """Rows LS2 and LS4 (CI red of test_cd6, fix round 5): a lone surrogate, high (``\\ud800``, no encoding) or low (``\\udc80``,
+    surrogateescape), in a ``-C`` or ``cd`` word names no worktree on any platform and interpreter: no exception, the existing
+    named "has no git top level" line. ``os.path.realpath`` raises ``UnicodeEncodeError`` on 3.13 (every platform) and on 3.9 on
+    Linux, and returns on 3.9 on macOS; the one verdict is the refusal. The class is ``pre_bash._named_top`` and
+    ``bashpolicy.target_root`` (the cd form of ``gh pr merge`` is ``GhMergeCdHookTest``)."""
+
+    def ctx(self, command, cwd):
+        return _P2aContext(event="PreToolUse", tool_name="Bash", tool_input={"command": command, "description": "d"},
+                           session_id="sess-1", agent_id=None, transcript_path=None, cwd=cwd, root=self.R,
+                           cfg=_p2a_config.load(self.R), cfg_error=None, framework_dir=FW, env=self.env, raw={})
+
+    def test_LS4_named_top_with_a_lone_surrogate_word_is_none(self):   # the word joined to cwd; absolute and relative
+        ctx = self.ctx("git status", self.R)
+        for word in SURROGATE_WORDS:
+            with self.subTest(word=ascii(word)):
+                self.assertIsNone(_p2a_pre_bash._named_top(ctx, word))
+        self.assertIsNone(_p2a_pre_bash._named_top(self.ctx("git status", self.R + "/\ud800"), "sub"))   # a cwd holding one
+
+    def test_LS4_a_realpath_that_raises_unicode_encode_error_gives_none(self):   # the platform-free pin: 3.9 on macOS never raises
+        def raises(path):
+            raise UnicodeEncodeError("utf-8", path, 0, 1, "surrogates not allowed")
+        ctx = self.ctx("git status", self.R)
+        with mock.patch.object(os.path, "realpath", raises):
+            self.assertIsNone(_p2a_pre_bash._named_top(ctx, "/x/\ud800"))
+            self.assertIsNone(_p2a_pre_bash._named_top(ctx, "/x/y"))
+
+    def test_LS4_a_git_write_with_a_lone_surrogate_C_word_gets_the_target_line(self):   # through the hook process, target_root
+        for word in ("/x/\ud800", "/x/\udc80", "/x/a\udcffb", "/x/\ud800\ud800", "rel/\ud800", "rel/\udc80"):
+            with self.subTest(word=ascii(word)):
+                r = self.B("git -C '%s' commit -m m" % word)
+                shown = gl._r7_shown(word if word.startswith("/") else os.path.join(self.R, word))
+                self.assertEqual((r.returncode, r.stdout), (2, ""))
+                self.assertIn("FAIL hook.bash.target: %s has no git top level; %s" % (shown, WAY), r.stderr.split("\n"))
+                self.assertNotIn("hook.PreToolUse", r.stderr)
+
+    def test_LS4_a_read_with_a_lone_surrogate_C_word_is_unchanged(self):   # no write, no target step: as on 3.9 (macOS) before the fix
+        for word in ("/x/\ud800", "/x/\udc80", "rel/\ud800"):
+            with self.subTest(word=ascii(word)):
+                self.passes(self.B("git -C '%s' status" % word))
+                if word.startswith("/"):   # a cd word is absolute (the scanner)
+                    self.passes(self.B("cd '%s' && git status" % word))
+
+    def test_LS4_a_git_write_after_a_cd_with_a_lone_surrogate_gets_the_target_line(self):   # the scanner's cd, target_root
+        for word in ("/x/\ud800", "/x/\udc80"):
+            with self.subTest(word=ascii(word)):
+                r = self.B("cd '%s' && git commit -m m" % word)
+                self.assertEqual((r.returncode, r.stdout), (2, ""))
+                self.assertIn("FAIL hook.bash.target: %s has no git top level; %s" % (gl._r7_shown(word), WAY), r.stderr.split("\n"))
+                self.assertNotIn("hook.PreToolUse", r.stderr)
+
+    def test_LS5_a_valid_non_ascii_C_word_keeps_its_verdict(self):   # LS5: the same lines as an absent ASCII directory
+        r = self.B("git -C '/x/é' commit -m m")
+        self.assertIn("FAIL hook.bash.target: /x/é has no git top level; %s" % WAY, r.stderr.split("\n"))
+        self.passes(self.B("git -C '/x/é' status"))
+
+
 if __name__ == "__main__":
     unittest.main()
 
@@ -2864,16 +2924,11 @@ class GhMergeCdHookTest(ActorCase):
         w = self.tree("controller")
         plain = os.path.join(self.tmp, "plain")
         os.mkdir(plain)
-        for target in (plain, os.path.join(self.tmp, "absent"), self.R, "'/x/\udc80'"):   # R is not a1's worktree
+        for target in (plain, os.path.join(self.tmp, "absent"), self.R,   # R is not a1's worktree
+                       "'/x/\ud800'", "'/x/\udc80'", "'/x/\udcff'"):   # LS1, LS3: the same G_CD on every interpreter and platform
             with self.subTest(target=ascii(target)):
                 r = self.merge_at(target, w)
                 self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", G_CD + "\n"))
-        r = self.merge_at("'/x/\ud800'", w)   # a lone high surrogate: 3.13's realpath raises in pre_bash._named_top before the gh list
-        if sys.version_info >= (3, 13):   # the hook's catch-all refusal (an unrelated finding, not this change), one line
-            self.assertEqual((r.returncode, r.stdout), (2, ""))
-            self.assertTrue(r.stderr.startswith("FAIL hook.PreToolUse: UnicodeEncodeError: ") and r.stderr.count("\n") == 1, r.stderr)
-        else:
-            self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", G_CD + "\n"))
         r = self.merge_at(w, None)   # the main session may use only the top level of its cwd
         self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", G_CD + "\n"))
         for target, reason in (("''", "operator &&"), ("-", "operator &&"), ("~", "expansion"), ("$X", "expansion"),
@@ -2881,6 +2936,25 @@ class GhMergeCdHookTest(ActorCase):
             with self.subTest(target=ascii(target)):
                 r = self.merge_at(target, w)
                 self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", G_COMPOUND % reason + "\n"))
+
+    def test_ls2_a_lone_surrogate_in_any_position_of_the_cd_word(self):   # LS2: G_CD on every platform; a relative word is the scanner's
+        w = self.tree("controller")
+        for target in ("'/\ud800x'", "'/x/a\ud800b'", "'/x/a\ud800'", "'/x/\ud800\ud800'", "'/x/\ud800a\ud800'", "'/x/𐂀'",
+                       "'/x/\udc80\ud800'", "'/\udcffx'", "'/x/a\udc80b'", "'/x/a\udcff'", "'/x/\udc80\udcff'"):
+            with self.subTest(target=ascii(target)):
+                r = self.merge_at(target, w)
+                self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", G_CD + "\n"))
+        for target in ("'rel/\ud800'", "'\ud800'", "'rel/\udc80'"):   # a relative word never reaches the directory step: the scanner's line
+            with self.subTest(target=ascii(target)):
+                r = self.merge_at(target, w)
+                self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", G_COMPOUND % "operator &&" + "\n"))
+
+    def test_ls5_v1_v2_a_word_that_names_no_worktree_gets_g_cd(self):   # LS5, V1, V2: valid non-ASCII, 4300/4301 digits, a code point
+        w = self.tree("controller")   # whose category differs between 3.9 (Unicode 13) and 3.13 (Unicode 15.1)
+        for target in ("'/x/é'", "/" + "9" * 4300, "/" + "9" * 4301, "'/x/\U0001fae0'", "'/x/Ꟁ'", "'/x/\U00031350'"):
+            with self.subTest(target=ascii(target)[:40]):
+                r = self.merge_at(target, w)
+                self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", G_CD + "\n"))
 
     def test_cd8_a_host_mode_cwd_refuses_first(self):   # CD8: the cwd's config refuses, whatever the directory's says (unchanged)
         write(os.path.join(self.R, ".strict-delivery", "config.yml"), self.cfg_text("host"))

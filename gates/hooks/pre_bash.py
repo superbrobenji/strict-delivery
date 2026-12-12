@@ -86,12 +86,13 @@ def _run_gates(ctx: HookContext):
 
 
 def _named_top(ctx: HookContext, named: Optional[str]) -> Optional[str]:
-    """The git top level of the directory ``named`` (joined to ``cwd``), or ``None`` when it does not resolve."""
+    """The git top level of the directory ``named`` (joined to ``cwd``), or ``None`` when it does not resolve (a path ``os``
+    cannot encode, a lone high surrogate, resolves to none on every interpreter and platform: row LS4, F-20261212-7hkt)."""
     if not named or _nul_in(ctx, named):   # row N1 (R6a-3, F-20261210-uqx2): a NUL reaches no os call (3.13 raises ValueError)
         return None
     try:
         return gitinfo.toplevel(os.path.realpath(os.path.join(ctx.cwd, named)))
-    except GateError:
+    except (GateError, UnicodeEncodeError):   # row LS4: realpath raises on a lone high surrogate on 3.13 and on 3.9 on Linux
         return None
 
 
