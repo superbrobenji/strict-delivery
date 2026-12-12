@@ -9,6 +9,7 @@ name the git command and never the directory. A ref or sha that starts with ``-`
 """
 from __future__ import annotations
 
+import functools
 import os
 import posixpath
 import re
@@ -146,11 +147,26 @@ def _toplevel_raw(root: str) -> str:
     return _text(p.stdout, "rev-parse --show-toplevel").rstrip("\n")
 
 
+def _empty_root_not_top(fn):
+    """Review 4D1 F1 (task 3b.2-F fix round 4, controller decision 17:47): the root ``""`` of the seven functions that
+    check an exact-type root is the GateError of a root that is not the repository top level, the text ``_require_toplevel``
+    gave it on main, before git runs and whatever the working directory (``git -C ""`` reads the cwd); every other root
+    goes on to the function's own ``_need_root``, whose text ("root must be a string") the other callers keep."""
+    @functools.wraps(fn)
+    def checked(root, *args, **kwargs):
+        if type(root) is str and root == "":
+            raise GateError("git rev-parse --show-toplevel: root must be the repository top level")
+        return fn(root, *args, **kwargs)
+    return checked
+
+
+@_empty_root_not_top
 def toplevel(root: str) -> str:
     _need_root(root)   # F-20261211-vuva (row ET, owner Q-RS4-1 (A)): an exact non-empty str
     return _toplevel_raw(root)
 
 
+@_empty_root_not_top
 def head_sha(root: str) -> str:
     _need_root(root)
     _require_toplevel(root)
@@ -189,6 +205,7 @@ def blob_exists(root: str, sha: str, path: str) -> bool:
     return any(mode in _REGULAR and name == path for mode, _, name in _entries(p.stdout, "ls-tree"))
 
 
+@_empty_root_not_top
 def tracked_files(root: str) -> frozenset:
     _need_root(root)
     _require_toplevel(root)
@@ -376,6 +393,7 @@ def blob_id(root: str, path: str) -> str:
     return blob_ids(root, [path])[path]
 
 
+@_empty_root_not_top
 def user_email(root: str) -> Optional[str]:
     _need_root(root)
     _require_toplevel(root)
@@ -429,6 +447,7 @@ def config_value(root: str, key: str) -> Optional[str]:
     return text[:-1] if text.endswith("\0") else text
 
 
+@_empty_root_not_top
 def unstaged_paths(root: str) -> list:
     """The tracked paths whose work-tree content differs from the index git is using (``GIT_INDEX_FILE`` inherited;
     a relative value resolves against ``root``, because the call runs with ``-C root``): git's own ``diff`` rule, so a
@@ -441,10 +460,13 @@ def unstaged_paths(root: str) -> list:
     ``GIT_OPTIONAL_LOCKS`` unset and 0: same paths, index bytes unchanged) except the line-ending limit stated below, because ``git diff --name-only`` rewrites a stat-dirty ``.git/index`` even under
     ``GIT_OPTIONAL_LOCKS=0``. An unmerged path is listed once (``git diff`` listed it twice). Stated limit (not on the hook path):
     ``changed_paths`` with a revision and the file diff of this module still run ``git diff`` and refresh a stat-dirty index.
-    Stated limit (owner Q-HK17-1 (A), F-20261211-jkn8): a file whose work-tree bytes differ from the index only by line-ending
-    normalisation (``core.autocrlf`` true or input; ``text`` or ``eol`` attributes) is listed as unstaged although ``git diff``
-    lists it not, so the commit is refused until ``git add`` stages it again (fail closed). ``root`` is an exact non-empty ``str``
-    (a GateError "root must be a string" otherwise; F-20261211-vuva)."""
+    Stated limit (owner Q-HK17-1 (A), F-20261211-jkn8; review 4D1 U3): a file whose work-tree bytes differ from the index only
+    in one of the cells below is listed as unstaged although ``git diff`` lists it not, so the commit is refused until
+    ``git add`` stages it again (fail closed). The line-ending cells: ``core.autocrlf`` true or input; the
+    attributes ``text eol=crlf``, ``text eol=lf``, ``text``, ``eol=crlf`` without ``text``, ``text=auto``; ``core.eol=crlf``
+    with ``text``. One cell is not a line ending: the ``ident`` attribute (a work-tree ``$Id: <sha> $`` against the index's
+    ``$Id$``). ``root`` is an exact ``str``: ``""`` is the GateError "git rev-parse --show-toplevel: root must be the
+    repository top level" (review 4D1 F1), any other type the GateError "root must be a string" (F-20261211-vuva)."""
     _need_root(root)
     return [_text(raw, "status --porcelain") for raw in _unstaged_raw(root)]
 
@@ -458,6 +480,7 @@ def _unstaged_raw(root: str) -> list:
     return [entry[3:] for entry in p.stdout.split(b"\0") if len(entry) > 3 and entry[1:2] != b" "]
 
 
+@_empty_root_not_top
 def flagged_paths(root: str) -> list:
     """The tracked paths flagged assume-unchanged (a lowercase ASCII tag in ``git ls-files -v``) or skip-worktree
     (tag ``S``), in git's order: the rule of spec C-29 (``git ls-files -v | grep '^[a-zS]'``), so ``git diff`` cannot
@@ -479,6 +502,7 @@ def flagged_paths(root: str) -> list:
     return out
 
 
+@_empty_root_not_top
 def hooks_dir(root: str) -> str:
     """The absolute directory git runs hooks from (``rev-parse --git-path hooks``: the common git directory's
     ``hooks`` for a linked worktree, ``core.hooksPath`` when set), a relative answer taken from ``root``."""
