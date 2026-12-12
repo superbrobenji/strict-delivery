@@ -364,6 +364,12 @@ _RUN_TIME = frozenset("$`*?[{~")   # `$` also stands for ANSI-C and locale quoti
 _OPENERS = ("=(", "<(", ">(")   # process substitution (``=(`` is zsh's): the scanner splits an unquoted one into its first character and `(`
 
 
+# Row SC (F-20261212-sxiu, controller decision 2026-12-12 17:44): the quote-removed words that change the working directory of
+# the shell that runs them: bash's and zsh's `cd`, `pushd`, `popd` and zsh's `chdir` (its other name of `cd`); any such word of
+# a text, in any position and at any nesting level, counts (fail closed: the hook does not track the working directory).
+_CHDIR_WORDS = frozenset(("cd", "pushd", "popd", "chdir"))
+
+
 def _run_time(word: str) -> bool:
     """Row S1 (F-20261210-4tcy, controller decision): whether ``word`` (quote-removed by the scanner) is no literal word: it
     holds a parameter, command or arithmetic expansion, a backtick, a glob character, a brace, a tilde, or the ``$`` of ANSI-C
@@ -389,24 +395,24 @@ def _no_operand(word: str, ahead: str) -> bool:
     return ahead in _REDIRECTS and bool(word) and _DIGITS.issuperset(word)
 
 
-def _after_shell(state: tuple, word: str, ahead: str) -> tuple:
+def _after_shell(state: tuple, word: str, ahead: str, moved: bool) -> tuple:
     """Decision D11: the ``(skip, operand, forced)`` state of the words after a shell word, one ``word`` further (``ahead``
     is the word after it): ``skip``: this word is a redirection's target or the value of a ``_SHELL_VALUE_OPTIONS`` option
     (it is no script operand); ``operand``: a single-dash ``c`` option or a script operand was seen (not a file-descriptor
     number of a redirection: ``_no_operand``); ``forced``: an ``s`` option was
     seen, or (rows K1, S1) a word that may name stdin (``_stdin_path``) or may become a path only at run time
-    (``_run_time``: F-20261210-4tcy) came before any operand; row PS (F-20261211-nz23): an unquoted process-substitution opener,
-    which the scanner splits into ``word`` (``=``, ``<``, ``>``) and ``ahead`` (``(``), is no script operand (the ``(`` ends the
-    command, so a shell with no operand before it reads stdin: ``_stdin_shell``)."""
+    (``_run_time``: F-20261210-4tcy) came before any operand, or (row SC, F-20261212-sxiu, controller decision 2026-12-12 17:44)
+    a relative word (no leading ``/``) came before any operand in a text that may change the working directory (``moved``:
+    ``_CHDIR_WORDS``): the hook does not track the working directory, so such a word may name stdin (fail closed)."""
     skip, operand, forced = state
     if skip:
-        return False, operand, forced
-    if word + ahead in _OPENERS:   # row PS: `=(cat)`, `<(cat)`, `>(cat)` is no script operand (the `(` ends the command)
         return False, operand, forced
     if word in _REDIRECTS:
         return True, operand, forced
     if word[:1] in ("-", "+"):
         return word in _SHELL_VALUE_OPTIONS, operand or ("c" in word and word[:2] != "--"), forced or "s" in word
+    if moved and word[:1] != "/" and not operand:   # row SC: `cd /dev && ... | bash stdin` (the script is relative to the new directory)
+        return False, operand, True
     if (_stdin_path(word) or _run_time(word)) and not operand:   # rows K1, S1: the script operand may name stdin (now or at run time)
         return False, operand, True
     if _no_operand(word, ahead):   # row U2
@@ -422,12 +428,13 @@ def _shell_word(word: str) -> bool:
     return not (equals and "/" not in name) and (_basename(word) in _SHELLS or word in _SHELL_VARIABLES)
 
 
-def _stdin_shell(words: tuple) -> bool:
+def _stdin_shell(words: tuple, moved: bool) -> bool:
     """Decision D11: whether a simple command of ``words`` runs a shell that reads its commands from stdin: a ``_shell_word``
     at any position, after any prefix, with no single-dash ``c`` option and no script operand after it (a redirection's
     target and a ``_SHELL_VALUE_OPTIONS`` value are none; neither is a file-descriptor number before a redirection nor a
-    word that may become a path only at run time, row S1, ``_run_time``), or with an ``s`` option after it. Each shell word of the
-    command starts one state of ``_after_shell``; equal states merge, so the pass is linear."""
+    word that may become a path only at run time, row S1, ``_run_time``, nor, when ``moved``, a relative word, row SC), or
+    with an ``s`` option after it. Each shell word of the command starts one state of ``_after_shell``; equal states merge,
+    so the pass is linear."""
     states: set = set()
     padded = words + (";",)
     for at, word in enumerate(padded):
@@ -436,7 +443,7 @@ def _stdin_shell(words: tuple) -> bool:
                 return True
             states = set()
         else:
-            states = {_after_shell(state, word, padded[at + 1]) for state in states}
+            states = {_after_shell(state, word, padded[at + 1], moved) for state in states}
             if _shell_word(word):
                 states.add((False, False, False))
     return False
@@ -452,26 +459,30 @@ def _nested_views(text: str, extended: bool = True) -> tuple:
     """``(views, refused, stdin)``: the two views (the raw text, its space-joined quote-removed words; ruling R1) of ``text``
     and of each nested text down to depth ``NESTED_C_DEPTH`` (each text scanned once, decision D4); ``refused``: a text at
     that depth holds one more (decision D2), or a text with a nested text holds ANSI-C quoting with a backslash (decision
-    D9); ``stdin``: a text runs a shell reading stdin (decision D11). When ``stdin`` holds (row U1, F-20261129-yfwb: a
+    D9); ``stdin``: a text runs a shell reading stdin (decision D11; row SC: when a text at any level holds a ``_CHDIR_WORDS``
+    word, a relative script word of every text counts as one that may name stdin). When ``stdin`` holds (row U1, F-20261129-yfwb: a
     ``git`` token split inside the quotes of the text the shell reads), each word of any of those texts that holds a quote
     or a backslash is also judged as a text of its own: its two views are added (a word with neither adds nothing the
     views of its text do not hold). ``extended`` False leaves those added views out (F-20261210-p6q5: the views of the text's own
     words, as 8c9e41c read them)."""
     views: list = []
     quoted: list = []
+    scanned: list = []   # the words of each text, for the stdin reading after the loop (row SC: a directory word at any level counts)
     level = [text]
-    refused = stdin = False
+    refused = False
     for _depth in range(NESTED_C_DEPTH + 1):
         below: list = []
         for one in level:
             words = shellscan.scan(one).words
+            scanned.append(words)
             views.append((one, " ".join(words)))
             quoted.extend(word for word in words if any(ch in word for ch in "\"'\\"))
             nested = _operands(words)
             refused = refused or (bool(nested) and _ansi_escape(one))
-            stdin = stdin or _stdin_shell(words)
             below.extend(nested)
         level = below
+    moved = any(not _CHDIR_WORDS.isdisjoint(words) for words in scanned)
+    stdin = any(_stdin_shell(words, moved) for words in scanned)
     if stdin and extended:   # row U1 (U-1): a stdin shell reads what its feed holds, so each word that holds a quote or a backslash is a text
         views.extend((word, " ".join(shellscan.scan(word).words)) for word in quoted)
     return views, refused or bool(level), stdin

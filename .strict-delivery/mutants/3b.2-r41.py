@@ -237,8 +237,9 @@ M = {
     "R41-150": ("gates/lib/bashpolicy.py", "            refused = refused or (bool(nested) and _ansi_escape(one))\n", "            refused = (bool(nested) and _ansi_escape(one))\n"),
     "R41-151": ("gates/lib/bashpolicy.py", "            refused = refused or (bool(nested) and _ansi_escape(one))\n", "            refused = refused or (_ansi_escape(one))\n"),
     "R41-152": ("gates/lib/bashpolicy.py", "            refused = refused or (bool(nested) and _ansi_escape(one))\n", "            refused = refused or (bool(nested) or _ansi_escape(one))\n"),
-    "R41-153": ("gates/lib/bashpolicy.py", "            stdin = stdin or _stdin_shell(words)\n", "            stdin = _stdin_shell(words)\n"),
-    "R41-154": ("gates/lib/bashpolicy.py", "            stdin = stdin or _stdin_shell(words)\n", "            stdin = stdin or _stdin_shell(())\n"),
+    # R41-153, R41-154 re-pointed (fix round 4, group S, F-20261212-sxiu): `stdin` is read after the loop, over every scanned text
+    "R41-153": ("gates/lib/bashpolicy.py", "    stdin = any(_stdin_shell(words, moved) for words in scanned)\n", "    stdin = any(_stdin_shell(words, moved) for words in scanned[-1:])\n"),
+    "R41-154": ("gates/lib/bashpolicy.py", "    stdin = any(_stdin_shell(words, moved) for words in scanned)\n", "    stdin = any(_stdin_shell((), moved) for words in scanned)\n"),
     "R41-155": ("gates/lib/bashpolicy.py", "    return views, refused or bool(level), stdin\n", "    return views, refused or bool(level), False\n"),
     "R41-156": ("gates/lib/bashpolicy.py", "    return views, refused or bool(level), stdin\n", "    return views, bool(level), stdin\n"),
     "R41-157": ("gates/lib/bashpolicy.py", "    if refused or (stdin and any(", "    if refused or (stdin or any("),

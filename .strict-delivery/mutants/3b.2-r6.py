@@ -125,7 +125,8 @@ M = {
     # K tests.test_bashpolicy.R6StdinShellTest (test_S1_<prefix>)
     "R6-57": ("gates/lib/bashpolicy.py", "                states.add((False, False, False))\n    return False\n", "                states.add((False, False, False))\n    return True\n"),
     # K tests.test_bashpolicy.R6StdinShellTest (test_invariants_of_the_replaced_code, test_V1_code_point: every negative)
-    "R6-58": ("gates/lib/bashpolicy.py", "            states = {_after_shell(state, word, padded[at + 1]) for state in states}\n            if _shell_word(word):\n                states.add((False, False, False))\n", "            if _shell_word(word):\n                states.add((False, False, False))\n            states = {_after_shell(state, word, padded[at + 1]) for state in states}\n"),
+    # R6-58 re-pointed (fix round 4, group S, F-20261212-sxiu): the call also passes `moved`
+    "R6-58": ("gates/lib/bashpolicy.py", "            states = {_after_shell(state, word, padded[at + 1], moved) for state in states}\n            if _shell_word(word):\n                states.add((False, False, False))\n", "            if _shell_word(word):\n                states.add((False, False, False))\n            states = {_after_shell(state, word, padded[at + 1], moved) for state in states}\n"),
     # K tests.test_bashpolicy.R6StdinShellTest (test_S1_<prefix>: the shell word itself would step as an operand)
     # --- _shell_word and its call (the assignment rule)
     "R6-59": ("gates/lib/bashpolicy.py", "            if _shell_word(word):\n", "            if not _shell_word(word):\n"),
