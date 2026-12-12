@@ -15,6 +15,8 @@
 # and the three new branches of `_doctor_existing`; ids 4d4-b-70 to -91. Not planted: `"/".join(parts) or "."` (the root itself unopenable: unreachable), the arguments of the calls.
 # Since the merge of part A (b763146): `_hooks_installed` and `_ci_line` are called with doctor's reader and manifest (ids 4d4-b-74 and -75 re-pointed to the new text; the
 # arguments are no condition, :100) and `_overview_fault` refuses a link, as doctor's reader does (`<rel>: is a symlink`); ids 4d4-b-92 (the condition) and -93 (the message).
+# Since the review 5 fixes (F-20261212-4gip, -itq8, -mnwe): `_load_config` refuses a parent link and a last-component link that resolves (ids 4d4-b-97 to -101; -94 and -95
+# were two operand ids on one condition the generated ci-off matrix enumerates: -95 dropped, :84.4); `_overview_fault` refuses a symlinked parent (ids 4d4-b-102 to -105).
 M = {
     '4d4-b-1': ('gates/tools/init.py', '            if e.errno == errno.ENAMETOOLONG:\n', '            if e.errno != errno.ENAMETOOLONG:\n'),
     # dropped 4d4-b-2: it shifted the operand of `i == len(parts) - 1` (-2); stream-common :84.2 plants only `!=` for `==` (review 1 F6, F-20261211-ijdr); 4d4-b-46 is the `!=` id
@@ -117,8 +119,19 @@ M = {
     '4d4-b-93': ('gates/tools/init.py', '        return rel, "is a symlink"', '        return rel, "is a symlnk"'),
     # the LOW commit (F-20261212-9vpq): the workflow file's link reads as doctor.extras' text
     '4d4-b-94': ('gates/tools/init.py', '            if link is not None and stat.S_ISLNK(mode):', '            if link is None and stat.S_ISLNK(mode):'),
-    '4d4-b-95': ('gates/tools/init.py', '            if link is not None and stat.S_ISLNK(mode):', '            if link is not None and not stat.S_ISLNK(mode):'),
+    # dropped 4d4-b-95: :84.4 one id per condition the generated matrix enumerates (C58, ch/c31-review-5a.md); 4d4-b-94 stands for the condition `link is not None and stat.S_ISLNK(mode)`
     '4d4-b-96': ('gates/tools/init.py', 'link="is a symlink")', 'link="is a symlnk")'),
+    # fix round 2 (F-20261212-4gip): `_load_config` refuses a parent link and a last-component link that resolves, as doctor's reader does (`init.config`)
+    '4d4-b-97': ('gates/tools/init.py', '    if os.path.islink(os.path.join(root, parent)):', '    if not os.path.islink(os.path.join(root, parent)):'),
+    '4d4-b-98': ('gates/tools/init.py', '    if os.path.islink(path) and os.path.exists(path):', '    if not os.path.islink(path) and os.path.exists(path):'),
+    '4d4-b-99': ('gates/tools/init.py', '    if os.path.islink(path) and os.path.exists(path):', '    if os.path.islink(path) and not os.path.exists(path):'),
+    '4d4-b-100': ('gates/tools/init.py', '"%s: parent %s is a symlink; run /strict-delivery:doctor', '"%s: parent %s is a symlnk; run /strict-delivery:doctor'),
+    '4d4-b-101': ('gates/tools/init.py', '"%s: is a symlink; run /strict-delivery:doctor', '"%s: is a symlnk; run /strict-delivery:doctor'),
+    # fix round 2 (F-20261212-mnwe): `_overview_fault` walks the parents of `paths.index` below the root (`_linked_parent`) and refuses a link as doctor's reader does
+    '4d4-b-102': ('gates/tools/init.py', '    linked = _linked_parent(root, rel) if os.path.lexists(path) else None', '    linked = _linked_parent(root, rel) if not os.path.lexists(path) else None'),
+    '4d4-b-103': ('gates/tools/init.py', '    if linked is not None:\n        return linked,', '    if linked is None:\n        return linked,'),
+    '4d4-b-104': ('gates/tools/init.py', '        if os.path.islink(os.path.join(root, shown)):', '        if not os.path.islink(os.path.join(root, shown)):'),
+    '4d4-b-105': ('gates/tools/init.py', '"parent %s is a symlink" % linked', '"parent %s is a symlnk" % linked'),
 }
 KILL = {
     '4d4-b-1': ('tests.test_init_existing_objects',),
@@ -210,8 +223,16 @@ KILL = {
     '4d4-b-92': ('tests.test_init_existing_objects',),
     '4d4-b-93': ('tests.test_init_existing_objects',),
     '4d4-b-94': ('tests.test_init_existing_objects',),
-    '4d4-b-95': ('tests.test_init_existing_objects',),
     '4d4-b-96': ('tests.test_init_existing_objects',),
+    '4d4-b-97': ('tests.test_init_existing_objects',),
+    '4d4-b-98': ('tests.test_init_existing_objects',),
+    '4d4-b-99': ('tests.test_init_existing_objects',),
+    '4d4-b-100': ('tests.test_init_existing_objects',),
+    '4d4-b-101': ('tests.test_init_existing_objects',),
+    '4d4-b-102': ('tests.test_init_existing_objects',),
+    '4d4-b-103': ('tests.test_init_existing_objects',),
+    '4d4-b-104': ('tests.test_init_existing_objects',),
+    '4d4-b-105': ('tests.test_init_existing_objects',),
 }
 GUARD = (
     '4d4-b-1',
@@ -286,5 +307,10 @@ GUARD = (
     '4d4-b-91',
     '4d4-b-92',
     '4d4-b-94',
-    '4d4-b-95',
+    '4d4-b-97',
+    '4d4-b-98',
+    '4d4-b-99',
+    '4d4-b-102',
+    '4d4-b-103',
+    '4d4-b-104',
 )
