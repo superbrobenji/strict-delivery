@@ -259,6 +259,14 @@ def _commit(d, name):
     _git(d, "commit", "-q", "-m", name)
 
 
+def _clone_bare(src, dst):
+    """``git clone -q --bare src dst`` through ``_git`` (run in the current directory, as before: ``-C .``), under ``ENV``: the
+    isolated git config (``GIT_CONFIG_GLOBAL=/dev/null``, ``HOME=/nonexistent``) is the case file's own, so the clone reads no
+    config of the machine. The result is checked (the clone this replaced had ``check=True``)."""
+    done = _git(".", "clone", "-q", "--bare", src, dst)
+    assert done.returncode == 0, done.stderr
+
+
 def make_template(scratch) -> str:
     """``scratch/tpl``: ``main`` (r, m1), ``other`` (r, o1), ``feat`` (r, m1, f1); remotes ``origin`` and ``up2`` (bare, their ``main``
     one commit ahead of the local one, ``other`` too); ``remotes.grp`` = both."""
@@ -275,12 +283,12 @@ def make_template(scratch) -> str:
     _git(d, "checkout", "-q", "main")
     for name in ("up.git", "up2.git"):
         up = os.path.join(scratch, name)
-        subprocess.run(["git", "clone", "-q", "--bare", d, up], env=ENV, check=True, capture_output=True)
+        _clone_bare(d, up)
         _commit(d, "m2-" + name)   # the remote's main is ahead of the local one (a fast-forward)
         _git(up, "fetch", "-q", d, "+main:main")
         _git(d, "reset", "-q", "--hard", "HEAD~1")
     nomain = os.path.join(scratch, "nomain.git")   # a remote without ``main``: ``remote prune`` deletes the heads that map from it
-    subprocess.run(["git", "clone", "-q", "--bare", d, nomain], env=ENV, check=True, capture_output=True)
+    _clone_bare(d, nomain)
     _git(nomain, "update-ref", "-d", "refs/heads/main")
     _git(d, "remote", "add", "origin", os.path.join(scratch, "up.git"))
     _git(d, "remote", "add", "up2", os.path.join(scratch, "up2.git"))
