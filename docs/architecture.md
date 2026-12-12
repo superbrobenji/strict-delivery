@@ -74,14 +74,16 @@ known, each with its record or row:
 - The command-text checks have gaps:
   - Git's legacy remote sources (`.git/remotes/<name>` and `.git/branches/<name>`) and `url.<base>.insteadOf` are not read, so a fetch
     or pull whose refspec destination comes from one of them is not seen (finding F-20261210-xuaj, Task 3b.4, planned for v0.1.1).
-  - A non-ASCII case alias of the base branch name is compared exactly, not folded (row LM6 of the Task 3b.3 domain table). Only the
-    ASCII case is folded: `Main` and `MAIN` count as `main`.
-  - The stated limits of rows LM1 to LM7 of that table, which the plan also states ("Stated limits (narrow promise)" in the Task 3b.3
-    row of [the framework plan](strict-delivery/plans/2026-10-31-strict-delivery-framework.md)): LM1 a host call that is not `git` or
-    `gh` (`curl` with a token) passes; LM2 a `gh` alias made before the session passes; LM3 a git external subcommand (`git mypush`,
-    `git-push`) passes; LM4 a script file (`sh c.sh`, `python3 x.py`, `make push`) passes, because its text is not in the command;
-    LM6 a push to the base that the checks miss is stopped only by the host's branch protection; LM7 a command word split by an
-    expansion (`git ${P}ush origin main`) passes. LM5 (words inside an interpreter's text) is refused, so it is not a limit.
+  - A non-ASCII case alias of the base branch name is compared exactly, not folded. Only the ASCII case is folded: `Main` and
+    `MAIN` count as `main`.
+  - The plan's stated limits ("Stated limits (narrow promise)" in the Task 3b.3 row of
+    [the framework plan](strict-delivery/plans/2026-10-31-strict-delivery-framework.md), line 3794): a host call that is not `git`
+    or `gh` (`curl` with a token) passes; a `gh` alias or extension made before the session passes; a git external subcommand
+    (`git mypush`, `git-push` on `PATH`) passes; a script file or interpreter whose command text names none of the checked words
+    (`sh c.sh`, `python3 x.py`) passes, because its text is not in the command; host branch protection on the base branch is the
+    backstop for a push the checks miss. One more limit is the code's, not the plan's: a command word split by an expansion
+    (`git ${P}ush origin main`) passes. Words of a git write inside an interpreter's text (`python3 -c '...git push...'`) are
+    refused, so they are not a limit.
   - Local base-branch moves outside these checks are covered by the host's branch rules where they are set; Task 3b.4 follows in v0.1.1.
 - The commit hook's unstaged check (finding F-20261129-usi6) reads `git status`, not a content diff. A file under line-ending
   normalisation (`core.autocrlf` set to `true` or `input`, or `text` or `eol` attributes) can therefore be listed as unstaged, and the

@@ -410,10 +410,10 @@ M = {
     'GH-30': ('gates/lib/bashpolicy.py', 'GH_SYNC = "FAIL hook.bash.gh-sync: gh repo sync can update the base branch on the host; "', 'GH_SYNC = "FAIL hook.bash.gh-sync: gh repo sync can update the base branch; "'),
     'GH-31': ('gates/lib/bashpolicy.py', 'GH_ALIAS = "FAIL hook.bash.gh-alias: gh alias set and gh alias import can hide a pull-request merge; "', 'GH_ALIAS = "FAIL hook.bash.gh-alias: gh alias set can hide a pull-request merge; "'),
     'GH-34': ('gates/lib/bashpolicy.py', '_NOT_GH = "the program is not gh"', '_NOT_GH = "the program is not git"'),
-    # GH-35..GH-37: REF_WORDS (F-20261210-yvhk): the two sources of the added words and the dedupe
+    # GH-35, GH-36: REF_WORDS (F-20261210-yvhk): the two sources of the added words
     'GH-35': ('gates/lib/bashpolicy.py', 'dict.fromkeys(tuple(WRITE_ACTIONS) + tuple(WRITE_UNLESS))', 'dict.fromkeys(tuple(WRITE_UNLESS))'),
     'GH-36': ('gates/lib/bashpolicy.py', 'dict.fromkeys(tuple(WRITE_ACTIONS) + tuple(WRITE_UNLESS))', 'dict.fromkeys(tuple(WRITE_ACTIONS))'),
-    'GH-37': ('gates/lib/bashpolicy.py', 'tuple(dict.fromkeys(tuple(WRITE_ACTIONS) + tuple(WRITE_UNLESS)))', 'tuple(tuple(WRITE_ACTIONS) + tuple(WRITE_UNLESS))'),
+    # dropped GH-37: non-condition statement (line 100; N167 precedent) (review 4B F4, F-20261212-bgjq: the dedupe changes no verdict)
     # GH-38: the wiring (WH1, WH7)
     'GH-38': ('gates/hooks/pre_bash.py', '    deny += _gh_lines(ctx, command)', '    pass'),
     # part 1c-B, `gh pr merge` (`_merge_args_reason`, `_merge_line`; GM-1..GM-22), every id on a guard condition: GM-1, GM-2 the sha
@@ -443,11 +443,24 @@ M = {
     'GM-20': ('gates/lib/bashpolicy.py', '        elif word in _MERGE_FLAGS or word in _MERGE_VALUES:', '        elif word in _MERGE_VALUES:'),
     'GM-21': ('gates/lib/bashpolicy.py', '        elif word in _MERGE_FLAGS or word in _MERGE_VALUES:', '        elif word in _MERGE_FLAGS:'),
     'GM-22': ('gates/lib/bashpolicy.py', '            if word == "--match-head-commit":\n                if i >= len(args):', '            if True:\n                if i >= len(args):'),
+    # fix round 4 group B (generated over the changed lines, line 79; transcript mutations/3b.3-fix4-b.txt): GM-23, GM-24 the two
+    # guards of the gm diff without an id (review 4B F3, F-20261212-gavf); GM-25..GM-31 the `cd <dir> &&` form of Q16 (iii) (b)
+    # (review 4B F1, F-20261212-ztya): both operands of the cd guard, the target refusal, the outside check, the config error, the
+    # directory's mode and the call
+    'GM-23': ('gates/lib/bashpolicy.py', '            if word in _MERGE_VALUES:\n', '            if False:\n'),
+    'GM-24': ('gates/lib/bashpolicy.py', '    return [GH_MERGE % reason] if reason else []\n', '    return []\n'),
+    'GM-25': ('gates/lib/bashpolicy.py', '    if not reason and scan.cd is not None:\n', '    if scan.cd is not None:\n'),
+    'GM-26': ('gates/lib/bashpolicy.py', '    if not reason and scan.cd is not None:\n', '    if not reason:\n'),
+    'GM-27': ('gates/lib/bashpolicy.py', '    if fails:\n        return _MERGE_CONFIG % _MERGE_CD\n', '    if False:\n        return _MERGE_CONFIG % _MERGE_CD\n'),
+    'GM-28': ('gates/lib/bashpolicy.py', '    if os.path.commonpath([path, top]) != top:\n', '    if False:\n'),
+    'GM-29': ('gates/lib/bashpolicy.py', '        allowed = agent_may_merge(config.load(top))\n    except GateError as e:\n', '        allowed = agent_may_merge(config.load(top))\n    except KeyError as e:\n'),
+    'GM-30': ('gates/lib/bashpolicy.py', '    return "" if allowed else _MERGE_HOST\n', '    return ""\n'),
+    'GM-31': ('gates/lib/bashpolicy.py', '        reason = _cd_merge_reason(scan, p)\n', '        reason = ""\n'),
     # --- part 1c-B, `gh api` (ruling (3b), O6b, Q17 (a), Q18 (a)): guard conditions only; per-operand ids only where the D9 generator does
     # not enumerate the operand (cut 4); the fold, the collapse and the prefix strip are statements, not conditions (line 100)
     'GA-1': ('gates/lib/bashpolicy.py', '    if group == "api":\n        reason = _api_reason(words[1:])\n', '    if False:\n        reason = _api_reason(words[1:])\n'),
     'GA-2': ('gates/lib/bashpolicy.py', '            if reason is None and len(segs) == 6 and (segs[0], segs[3], segs[5]) == ("repos", "pulls", "merge"):\n', '            if False:\n'),
-    'GA-3': ('gates/lib/bashpolicy.py', 'if reason is None and len(segs) == 6 and', 'if reason is None and len(segs) >= 6 and'),
+    # dropped GA-3: one id per condition (:84.4) (review 4C F3: it sat on GA-2's condition, whose segment count D9 enumerates)
     'GA-4': ('gates/lib/bashpolicy.py', '        for _round in range(_API_ROUNDS + 1):\n', '        for _round in range(_API_ROUNDS):\n'),
     'GA-5': ('gates/lib/bashpolicy.py', '    except ValueError:   # UnicodeError', '    except KeyError:   # UnicodeError'),
     'GA-6': ('gates/lib/bashpolicy.py', 'any(ord(ch) < 32 or 127 <= ord(ch) < 160 for ch in path)', 'any(ord(ch) <= 32 or 127 <= ord(ch) < 160 for ch in path)'),
@@ -470,6 +483,26 @@ M = {
     'GA-23': ('gates/lib/bashpolicy.py', 'token in ("mutation", "mergepullrequest")', 'token in ("mergepullrequest",)'),
     'GA-24': ('gates/lib/bashpolicy.py', 'token in ("mutation", "mergepullrequest")', 'token in ("mutation",)'),
     'GA-25': ('gates/lib/bashpolicy.py', '_API_TOKEN = re.compile(r"[A-Za-z0-9_]+")', '_API_TOKEN = re.compile(r"[A-Za-z0-9]+")'),
+    # fix round 4 group B (generated over the changed lines, line 79): GA-26..GA-35 the guard conditions of the gh api code without
+    # an id (review 4C F3, F-20261212-9ba7; 4B F3's sibling); GA-36..GA-39 with GA-6 and GA-7 both sides of each end of the control
+    # ranges [0, 32) and [127, 160) (review 4C F2, F-20261212-34uy). The probe of each (in memory, 370 gh texts of the two test
+    # modules plus four scratch repositories, both interpreters) is in the transcript.
+    # equivalent GA-26: `if reason is not None` for `if reason` (_api_reason returns None or a non-empty fixed text; probe: 0 of 370 texts change)
+    # equivalent GA-33: `if True` for the first loop's `word[:1] != "-"` (an option word starts with `-`, so its path is never six segments from `repos`; probe: 0 of 370)
+    'GA-26': ('gates/lib/bashpolicy.py', '        return [GH_API % reason] if reason else []\n', '        return []\n'),
+    'GA-27': ('gates/lib/bashpolicy.py', '            if "=" in word:\n', '            if False:\n'),
+    'GA-28': ('gates/lib/bashpolicy.py', '        elif len(word) > 2:\n', '        elif len(word) > 3:\n'),
+    'GA-29': ('gates/lib/bashpolicy.py', '        if name == "--input":\n', '        if False:\n'),
+    'GA-30': ('gates/lib/bashpolicy.py', '    if reason is not None:\n        return reason\n    if path', '    if False:\n        return reason\n    if path'),
+    'GA-31': ('gates/lib/bashpolicy.py', '    if path == "":\n', '    if False:\n'),
+    'GA-32': ('gates/lib/bashpolicy.py', '        if key == "query":\n', '        if False:\n'),
+    'GA-33': ('gates/lib/bashpolicy.py', '        if word[:1] != "-":\n            path, reason = _api_path(word)\n', '        if False:\n            path, reason = _api_path(word)\n'),
+    'GA-34': ('gates/lib/bashpolicy.py', '        if word[:1] != "-":\n            endpoints.append(word)\n', '        if True:\n            endpoints.append(word)\n'),
+    'GA-35': ('gates/lib/bashpolicy.py', '            if decoded == text:\n', '            if False:\n'),
+    'GA-36': ('gates/lib/bashpolicy.py', 'any(ord(ch) < 32 or 127 <= ord(ch) < 160 for ch in path)', 'any(ord(ch) < 31 or 127 <= ord(ch) < 160 for ch in path)'),
+    'GA-37': ('gates/lib/bashpolicy.py', 'any(ord(ch) < 32 or 127 <= ord(ch) < 160 for ch in path)', 'any(ord(ch) < 32 or 126 <= ord(ch) < 160 for ch in path)'),
+    'GA-38': ('gates/lib/bashpolicy.py', 'any(ord(ch) < 32 or 127 <= ord(ch) < 160 for ch in path)', 'any(ord(ch) < 32 or 127 <= ord(ch) < 159 for ch in path)'),
+    'GA-39': ('gates/lib/bashpolicy.py', 'any(ord(ch) < 32 or 127 <= ord(ch) < 160 for ch in path)', 'any(ord(ch) < 32 or 127 <= ord(ch) < 161 for ch in path)'),
 }
 
 KILL = {
@@ -618,7 +651,7 @@ KILL = {
     'GH-31': ('tests.test_hook_bash_rules',),
     'GH-34': ('tests.test_hook_bash_rules',),
     'GH-35': ('tests.test_bashpolicy', 'tests.test_hook_bash_rules'), 'GH-36': ('tests.test_bashpolicy', 'tests.test_hook_bash_rules'),
-    'GH-37': ('tests.test_bashpolicy', 'tests.test_hook_bash_rules'), 'GH-38': ('tests.test_hook_bash_rules',),
+    'GH-38': ('tests.test_hook_bash_rules',),
     # part 1c-B: the `gh pr merge` ids are killed by GhMergeListTest and GhMergeHookTest in tests/test_hook_bash_rules.py
     'GM-1': ('tests.test_hook_bash_rules',), 'GM-2': ('tests.test_hook_bash_rules',), 'GM-3': ('tests.test_hook_bash_rules',),
     'GM-4': ('tests.test_hook_bash_rules',), 'GM-5': ('tests.test_hook_bash_rules',), 'GM-6': ('tests.test_hook_bash_rules',),
@@ -628,8 +661,12 @@ KILL = {
     'GM-16': ('tests.test_hook_bash_rules',), 'GM-17': ('tests.test_hook_bash_rules',), 'GM-18': ('tests.test_hook_bash_rules',),
     'GM-19': ('tests.test_hook_bash_rules',), 'GM-20': ('tests.test_hook_bash_rules',), 'GM-21': ('tests.test_hook_bash_rules',),
     'GM-22': ('tests.test_hook_bash_rules',),
+    # fix round 4 group B: GhMergeHookTest (GM-23), GhListTest test_gt4 and GhMergeCdHookTest (GM-24..GM-31)
+    'GM-23': ('tests.test_hook_bash_rules',), 'GM-24': ('tests.test_hook_bash_rules',), 'GM-25': ('tests.test_hook_bash_rules',),
+    'GM-26': ('tests.test_hook_bash_rules',), 'GM-27': ('tests.test_hook_bash_rules',), 'GM-28': ('tests.test_hook_bash_rules',),
+    'GM-29': ('tests.test_hook_bash_rules',), 'GM-30': ('tests.test_hook_bash_rules',), 'GM-31': ('tests.test_hook_bash_rules',),
     # part 1c-B, `gh api`
-    'GA-1': ('tests.test_hook_bash_rules',), 'GA-2': ('tests.test_hook_bash_rules',), 'GA-3': ('tests.test_hook_bash_rules',),
+    'GA-1': ('tests.test_hook_bash_rules',), 'GA-2': ('tests.test_hook_bash_rules',),
     'GA-4': ('tests.test_hook_bash_rules',), 'GA-5': ('tests.test_hook_bash_rules',), 'GA-6': ('tests.test_hook_bash_rules',),
     'GA-7': ('tests.test_hook_bash_rules',), 'GA-8': ('tests.test_hook_bash_rules',), 'GA-9': ('tests.test_hook_bash_rules',),
     'GA-10': ('tests.test_hook_bash_rules',), 'GA-11': ('tests.test_hook_bash_rules',), 'GA-12': ('tests.test_hook_bash_rules',),
@@ -638,6 +675,11 @@ KILL = {
     'GA-19': ('tests.test_hook_bash_rules',), 'GA-20': ('tests.test_hook_bash_rules',), 'GA-21': ('tests.test_hook_bash_rules',),
     'GA-22': ('tests.test_hook_bash_rules',), 'GA-23': ('tests.test_hook_bash_rules',), 'GA-24': ('tests.test_hook_bash_rules',),
     'GA-25': ('tests.test_hook_bash_rules',),
+    'GA-26': ('tests.test_hook_bash_rules',), 'GA-27': ('tests.test_hook_bash_rules',), 'GA-28': ('tests.test_hook_bash_rules',),
+    'GA-29': ('tests.test_hook_bash_rules',), 'GA-30': ('tests.test_hook_bash_rules',), 'GA-31': ('tests.test_hook_bash_rules',),
+    'GA-32': ('tests.test_hook_bash_rules',), 'GA-33': ('tests.test_hook_bash_rules',), 'GA-34': ('tests.test_hook_bash_rules',),
+    'GA-35': ('tests.test_hook_bash_rules',), 'GA-36': ('tests.test_hook_bash_rules',), 'GA-37': ('tests.test_hook_bash_rules',),
+    'GA-38': ('tests.test_hook_bash_rules',), 'GA-39': ('tests.test_hook_bash_rules',),
 }
 
 # The ids that sit on a guard condition (a refusal, permission, path or safety check; stream-common line 92). The others
@@ -662,11 +704,13 @@ GUARD = (
     'F2-G3','F1-32', 'N169', 'N171', 'N173', 'N174', 'N262',
     # part 1c-A: every GH id but the seven message ids and the shell reason (GH-27 .. GH-34)
     'GH-1', 'GH-2', 'GH-3', 'GH-4', 'GH-5', 'GH-6', 'GH-7', 'GH-8', 'GH-9', 'GH-10', 'GH-11', 'GH-12', 'GH-13', 'GH-14', 'GH-15',
-    'GH-16', 'GH-17', 'GH-18', 'GH-20', 'GH-21', 'GH-22', 'GH-23', 'GH-24', 'GH-25', 'GH-26', 'GH-35', 'GH-36', 'GH-37',
+    'GH-16', 'GH-17', 'GH-18', 'GH-20', 'GH-21', 'GH-22', 'GH-23', 'GH-24', 'GH-25', 'GH-26', 'GH-35', 'GH-36',
     'GH-38',
-    # part 1c-B, `gh pr merge`: every GM id is on a guard condition
+    # part 1c-B, `gh pr merge`: every GM id is on a guard condition (GM-23..GM-31: fix round 4 group B)
     'GM-1', 'GM-2', 'GM-3', 'GM-4', 'GM-5', 'GM-6', 'GM-7', 'GM-8', 'GM-9', 'GM-10', 'GM-11', 'GM-12', 'GM-13', 'GM-14', 'GM-15',
-    'GM-16', 'GM-17', 'GM-18', 'GM-19', 'GM-20', 'GM-21', 'GM-22',
-    # part 1c-B: every GA id sits on a guard condition
-    'GA-1', 'GA-2', 'GA-3', 'GA-4', 'GA-5', 'GA-6', 'GA-7', 'GA-8', 'GA-9', 'GA-10', 'GA-11', 'GA-12', 'GA-13', 'GA-14', 'GA-15', 'GA-16', 'GA-17', 'GA-18', 'GA-19', 'GA-20', 'GA-21', 'GA-22', 'GA-23', 'GA-24', 'GA-25',
+    'GM-16', 'GM-17', 'GM-18', 'GM-19', 'GM-20', 'GM-21', 'GM-22', 'GM-23', 'GM-24', 'GM-25', 'GM-26', 'GM-27', 'GM-28', 'GM-29',
+    'GM-30', 'GM-31',
+    # part 1c-B: every GA id sits on a guard condition (GA-26..GA-39: fix round 4 group B)
+    'GA-26', 'GA-27', 'GA-28', 'GA-29', 'GA-30', 'GA-31', 'GA-32', 'GA-33', 'GA-34', 'GA-35', 'GA-36', 'GA-37', 'GA-38', 'GA-39',
+    'GA-1', 'GA-2', 'GA-4', 'GA-5', 'GA-6', 'GA-7', 'GA-8', 'GA-9', 'GA-10', 'GA-11', 'GA-12', 'GA-13', 'GA-14', 'GA-15', 'GA-16', 'GA-17', 'GA-18', 'GA-19', 'GA-20', 'GA-21', 'GA-22', 'GA-23', 'GA-24', 'GA-25',
 )

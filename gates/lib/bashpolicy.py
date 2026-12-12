@@ -18,7 +18,7 @@ import types
 import urllib.parse
 from typing import Callable, Mapping, Optional
 
-from gates.lib import gitinfo, shellscan, worktrees
+from gates.lib import config, gitinfo, shellscan, worktrees
 from gates.lib.merge import agent_may_merge
 from gates.lib.result import GateError, Result, safe_text
 
@@ -1814,9 +1814,8 @@ def ref_refusals(text: str, p: Policy) -> list:
     return [line] if refused else []
 
 
-# ---- Task 3b.3 part 1c-A: the gh list (table revision 2, R-GH, sections 2.2 and 3.5). `gh pr merge` and `gh api` are fail-closed
-# stubs in this part: every form is refused with its planned id until Task 3b.3 part 1c-B narrows them to the plan's pass shapes
-# (plan :3789-3790).
+# ---- Task 3b.3 part 1c-A: the gh list (table revision 2, R-GH, sections 2.2 and 3.5). Part 1c-B narrows `gh pr merge` and
+# `gh api` to the plan's pass shapes (plan :3789-3790): `_merge_line` and `_api_reason` below.
 _NOT_GH = "the program is not gh"
 GH_COMPOUND = "FAIL hook.bash.compound: gh runs as its own command (%s); " + _WAY   # plan :3788, R-GH
 GH_NOT_GH = "FAIL hook.bash.not-gh: the program is not gh; " + _WAY   # CD7: a program word that is not gh
@@ -1952,6 +1951,8 @@ def _gh_named(text: str) -> bool:
 GH_MERGE = "FAIL hook.bash.pr-merge: %s; " + _WAY   # plan :3789; the reasons below are fixed texts, never a value of the command
 _MERGE_HOST = "merge.mode is host, so an agent may not run gh pr merge"
 _MERGE_CONFIG = "merge.mode cannot be read (%s), so gh pr merge is refused"
+_MERGE_CD = "the cd directory is in no worktree this caller may use"   # Q16 (iii) (b): `target_root` refuses the directory
+_MERGE_OUTSIDE = "the config of the cd directory is outside its repository"
 _MERGE_REQUIRED = "gh pr merge needs --merge (or -m) and --match-head-commit with a 40-character lowercase hex sha, each once"
 _MERGE_SELECTOR = "gh pr merge takes at most one pull request selector, and it is not empty"
 _MERGE_OTHER = ("gh pr merge allows only --delete-branch, --subject, --body, --body-file and --repo besides its two required "
@@ -2008,10 +2009,11 @@ def _merge_args_reason(args: list) -> str:
     return ""
 
 
-def _merge_line(args: list, p: Policy) -> list:
+def _merge_line(args: list, p: Policy, scan) -> list:
     """The ``hook.bash.pr-merge`` lines of ``gh pr merge <args>`` (plan :3789): refused unless ``agent_may_merge(p.cfg)``; a
     config that cannot say (a ``GateError``: ``cfg`` None, an invalid ``merge.mode``) is a refusal with the config reason
-    (T3 row GT7, GM15); then the shape of ``args`` (``_merge_args_reason``). Every actor gets the same line."""
+    (T3 row GT7, GM15); then the shape of ``args`` (``_merge_args_reason``); then, in the ``cd <dir> &&`` form, the
+    directory's own config (``_cd_merge_reason``, decision Q16 (iii) (b)). Every actor gets the same line."""
     try:
         allowed = agent_may_merge(p.cfg)
     except GateError as e:
@@ -2019,7 +2021,27 @@ def _merge_line(args: list, p: Policy) -> list:
     if not allowed:
         return [GH_MERGE % _MERGE_HOST]
     reason = _merge_args_reason(args)
+    if not reason and scan.cd is not None:
+        reason = _cd_merge_reason(scan, p)
     return [GH_MERGE % reason] if reason else []
+
+
+def _cd_merge_reason(scan, p: Policy) -> str:
+    """Decision Q16 (iii) (b) (T3 :500; R2 3.5 GT4): the reason (``""`` for none) the ``cd <dir> &&`` form of a ``gh pr merge``
+    of the pass shape is refused for its directory. The directory resolves as ``target_root`` resolves it (a git top level the
+    caller may use); the config at that top level must allow too (``agent_may_merge`` of ``config.load``, the reading the cwd's
+    config gets); a config that does not load, or whose file resolves outside that top level, is the config reason."""
+    top, fails = target_root(scan, None, p)
+    if fails:
+        return _MERGE_CONFIG % _MERGE_CD
+    path = os.path.realpath(os.path.join(top, config.CONFIG_PATH))
+    if os.path.commonpath([path, top]) != top:
+        return _MERGE_CONFIG % _MERGE_OUTSIDE
+    try:
+        allowed = agent_may_merge(config.load(top))
+    except GateError as e:
+        return _MERGE_CONFIG % safe_text(e)
+    return "" if allowed else _MERGE_HOST
 
 
 def gh_refusals(text: str, p: Policy) -> list:
@@ -2030,12 +2052,14 @@ def gh_refusals(text: str, p: Policy) -> list:
     ``env`` wrapper: ``FAIL hook.bash.not-gh`` (CD7); an option before the subcommand (decision Q16 (i) (a)): the same id. The
     rules then read the words of the command: ``gh repo sync`` is ``hook.bash.gh-sync``; ``gh alias set`` and ``gh alias import``
     are ``hook.bash.gh-alias``. ``gh pr merge`` is refused (``hook.bash.pr-merge``, a fixed reason) unless ``agent_may_merge`` of
-    the config is true and its words are the plan's pass shape (``_merge_line``); every other ``gh pr`` subcommand passes.
+    the config is true and its words are the plan's pass shape (``_merge_line``), and, in the ``cd <dir> &&`` form, the config of
+    the directory's top level allows too (decision Q16 (iii) (b)); every other ``gh pr`` subcommand passes.
     ``gh api`` (ruling (3b), oracle O6b, decisions Q17 (a), Q18 (a)): the pull-request merge endpoint (six non-empty segments
     ``repos/*/*/pulls/*/merge`` after the endpoint is normalised) is ``hook.bash.gh-api`` with every method; any other call
     passes only as a read (no method but ``GET``, no field or input, one endpoint, options of the closed read set; graphql: one
     query from ``-f`` or ``--raw-field`` with no token ``mutation`` or ``mergePullRequest``), else ``hook.bash.gh-api`` with a
-    fixed reason. Every actor gets the same lines; the config is read for ``pr merge`` only, and no state or git read."""
+    fixed reason. Every actor gets the same lines; the config is read for ``pr merge`` only, and git, the caller's worktrees
+    (``target_root``) and a second config only for the cd form of a ``pr merge`` of the pass shape."""
     _check_list_args(text, p)
     if not _gh_named(text):
         return []
@@ -2060,7 +2084,7 @@ def gh_refusals(text: str, p: Policy) -> list:
         reason = _api_reason(words[1:])
         return [GH_API % reason] if reason else []
     if group == "pr" and action == "merge":
-        return _merge_line(words[2:], p)
+        return _merge_line(words[2:], p, scan)
     if group == "repo" and action == "sync":
         return [GH_SYNC]
     if group == "alias" and action in ("set", "import"):

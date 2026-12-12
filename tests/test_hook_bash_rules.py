@@ -1569,9 +1569,9 @@ for _kind in gl.P2C_SPELLINGS:
 # whole-class rule, the program word, the `cd` form, the option before the subcommand, split words, the config error,
 # `gh repo sync`, `gh alias`), its wiring in `pre_bash.handle` (WH1-WH9 as far as the gh list), the stated limits for gh, the
 # version rows, and F-20261210-yvhk (the action writes in the bound agent's ref list). Expected lines are written by hand from
-# the rows. `gh pr merge` is a STUB in this part: every form is refused with the planned id (fail closed); Task 3b.3 part 1c-B
-# narrows it to the plan's pass shapes (GM1-GM17 and the verdicts of V1a-V1c) and re-points the stub constant G_MERGE. `gh api`
-# is built in part 1c-B (GA1-GA16, V4, HR9): its rows are the classes after GhHookTest and the constants GA_* below.
+# the rows. Part 1c-B narrows `gh pr merge` to the plan's pass shapes (GM1-GM17 and the verdicts of V1a-V1c; GhMergeListTest,
+# GhMergeHookTest; its `cd` form GhMergeCdHookTest) and `gh api` (GA1-GA16, V4, HR9): its rows are the classes after GhHookTest
+# and the constants GA_* below.
 SHA40 = "0123456789abcdef0123456789abcdef01234567"
 G_COMPOUND = "FAIL hook.bash.compound: gh runs as its own command (%s); " + WAY
 G_NOT_GH = "FAIL hook.bash.not-gh: the program is not gh; " + WAY
@@ -1579,7 +1579,7 @@ G_SHELL = G_COMPOUND % "the program is not gh"   # GT2 `sh -c 'gh api x'`: a she
 G_OPTION = "FAIL hook.bash.not-gh: a gh option before the subcommand is refused; " + WAY
 G_SYNC = "FAIL hook.bash.gh-sync: gh repo sync can update the base branch on the host; " + WAY
 G_ALIAS = "FAIL hook.bash.gh-alias: gh alias set and gh alias import can hide a pull-request merge; " + WAY
-G_MERGE = "FAIL hook.bash.pr-merge: %s; " + WAY   # part 1c-B (plan :3789, no stub): the reasons below are hand-written fixed texts
+G_MERGE = "FAIL hook.bash.pr-merge: %s; " + WAY   # part 1c-B (plan :3789): the reasons below are hand-written fixed texts
 G_HOST = G_MERGE % "merge.mode is host, so an agent may not run gh pr merge"
 G_REQUIRED = G_MERGE % "gh pr merge needs --merge (or -m) and --match-head-commit with a 40-character lowercase hex sha, each once"
 G_SELECTOR = G_MERGE % "gh pr merge takes at most one pull request selector, and it is not empty"
@@ -1647,15 +1647,17 @@ class GhListTest(unittest.TestCase):
             "echo gh api repos/o/r", "nohup gh api x", "xargs gh pr merge 7", "GH api x", "env GH_TOKEN=x gh api x",
             "grep 'gh api' notes.md", "git commit -m 'gh api'",
             "git log --grep='gh alias'", "python3 -c \"import os; os.system('gh api x')\"", "env -S 'gh api x'",
-            "env -i GH_TOKEN=x gh api x", "ghx api x gh", "echo gh pr merge")])
+            "env -i GH_TOKEN=x gh api x", "ghx api x gh", "echo gh pr merge",
+            "env a-b=/x/gh api x")])   # GT3x (review 4B F2): a refused env wrapper whose operand-shaped word has basename gh (GH-10)
         self.rows((("sh -c 'gh api x'", [G_SHELL]), ("bash -c 'gh repo sync'", [G_SHELL]), ("env sh -c 'gh api x'", [G_SHELL]),   # GT2 member: a shell
                    ("/bin/zsh -c 'gh alias set a b'", [G_SHELL])))
         self.rows((("/usr/local/bin/gh api x", []), ("./gh repo sync", [G_SYNC]), ("env gh api x", []),
                    ("env -i gh api x", []), ("env -u HOME gh repo sync", [G_SYNC]), ("LANG=C gh alias set a b", [G_ALIAS]),
                    ("env LANG=C gh repo sync", [G_SYNC])))
 
-    def test_gt4_cd_form(self):   # GT4: `cd <dir> &&` is plain; the rules read the command after it
-        self.rows((("cd /w && " + G_MERGE_CMD, []), ("cd /w && gh pr merge 7 --merge", [G_REQUIRED]),
+    def test_gt4_cd_form(self):   # GT4: `cd <dir> &&` is plain; the rules read the command after it (the pass shape of `pr merge`
+        # in the cd form also reads the directory's config, Q16 (iii) (b): rows CD1-CD9 in GhMergeCdHookTest)
+        self.rows((("cd /w && gh pr merge 7 --merge", [G_REQUIRED]),
                    ("cd /w && gh api repos/o/r", []), ("cd /w && gh repo sync", [G_SYNC]),
                    ("cd /w && gh alias set a b", [G_ALIAS]), ("cd /w && gh pr view 7", []), ("cd /w && echo gh api x", [G_NOT_GH]),
                    ("cd /w; gh api x", [G_COMPOUND % "operator ;"])), cfg=CTRL)
@@ -1710,7 +1712,7 @@ class GhListTest(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertIs(type(gh(text, cfg={})), list)
 
-    def test_v1_digits_4300_and_4301(self):   # V1a, V1b, V1c, V1d at the stub and for the other words: a number is text, never converted
+    def test_v1_digits_4300_and_4301(self):   # V1a, V1b, V1c, V1d for `gh pr merge` and the other words: a number is text, never converted
         for count in (4300, 4301):
             digits = "9" * count
             for text, want in (("gh pr merge %s --merge --match-head-commit %s" % (digits, SHA40), []),   # a selector: text, passes (GM9)
@@ -1819,7 +1821,8 @@ class GhHookTest(ActorCase):
                 (G_MERGE_CMD + " && echo ok", (G_COMPOUND % "operator &&",)), ("gh api repos/o/r | jq .", (G_COMPOUND % "operator |",)),
                 ("gh api repos/o/r > f", (G_COMPOUND % "redirection",)), ("gh api repos/o/r/pulls/1/merge?x=1", (G_COMPOUND % "expansion",)),
                 ("echo gh api repos/o/r", (G_NOT_GH,)), ("nohup gh api x", (G_NOT_GH,)), ("xargs gh pr merge 7", (G_NOT_GH,)),
-                ("GH api x", (G_NOT_GH,)), ("env GH_TOKEN=x gh api x", (G_NOT_GH,)), ("sh -c 'gh api x'", (G_SHELL,)), ("bash -c 'gh repo sync'", (G_SHELL,)),
+                ("GH api x", (G_NOT_GH,)), ("env GH_TOKEN=x gh api x", (G_NOT_GH,)), ("env a-b=/x/gh api x", (G_NOT_GH,)),   # GT3x
+                ("sh -c 'gh api x'", (G_SHELL,)), ("bash -c 'gh repo sync'", (G_SHELL,)),
                 ("command gh api", (G_COMPOUND % "reserved word",)),
                 ("gh --repo o/r pr merge 7 --merge --match-head-commit " + SHA40, (G_OPTION,)), ("gh -R o/r api x", (G_OPTION,)),
                 ("gh --help api", (G_OPTION,)), ('gh pr mer""ge 7', (G_COMPOUND % "quoting",)), ('gh a""pi x', (G_COMPOUND % "quoting",))):
@@ -1915,7 +1918,7 @@ class GhHookTest(ActorCase):
                 self.assertEqual((code, out.getvalue()), (2, ""))
                 self.assertRegex(err.getvalue(), r"^FAIL hook\.PreToolUse: ")
 
-    def test_v1_digits_4300_and_4301_through_the_hook(self):   # V1a-V1d at the stub, V4: the same verdict on both interpreters
+    def test_v1_digits_4300_and_4301_through_the_hook(self):   # V1a-V1d in host mode, V4: the same verdict on both interpreters
         for count in (4300, 4301):
             digits = "9" * count
             self.sees("gh pr merge %s --merge --match-head-commit %s" % (digits, SHA40), G_HOST)   # R is in host mode (controller: GhMergeHookTest)
@@ -2023,6 +2026,9 @@ class GhApiTest(unittest.TestCase):
                    ("gh api 'repos/o/r/pulls/1%20x'", []), ("gh api 'repos/o/r/pulls/1%c2%a0x'", []),   # space and NBSP are no control characters
                    ("gh api 'repos/o/r/pulls/1%0amerge'", [GA_CHARS]), ("gh api 'repos/o/r/pulls/1%7fmerge'", [GA_CHARS]),
                    ("gh api 'repos/o/r/pulls/1%c2%85'", [GA_CHARS]),
+                   ("gh api 'repos/o/r/pulls/1%1f'", [GA_CHARS]), ("gh api 'repos/o/r/pulls/1%c2%80'", [GA_CHARS]),   # CC1, CC4, CC5:
+                   ("gh api 'repos/o/r/pulls/1%c2%9f'", [GA_CHARS]),   # the inner ends of [0, 32) and [127, 160) (review 4C F2)
+                   ("gh api 'repos/o/r/pulls/1%7e'", []),   # U+007E, the neighbour below 127, is no control character
                    ("gh api 'repos/o/r/pulls/%2e%2e/merge'", [GA_CHARS]), ("gh api 'repos/o/r/pulls/%252e%252e/merge'", [GA_CHARS]),
                    ("gh api 'repos/o/r/pulls/%2E/merge'", [GA_CHARS]), ("gh api 'repos/o/r/pulls/1/merge?%00'", [GA_MERGE])))
         for levels, want in ((16, [GA_MERGE]), (17, [GA_DEEP]), (40, [GA_DEEP])):   # `/` encoded `levels` times: the bound is 16 rounds
@@ -2279,6 +2285,24 @@ class GhApiHookTest(ActorCase):
 
     def test_wh_ga5_unquoted_question_mark_gives_the_compound_line_alone(self):   # GA5 (Q1 (a))
         self.exact("gh api repos/o/r/pulls/1/merge?x=1", lambda actor: self.want(G_COMPOUND % "expansion"))
+
+    def test_wh_cc1_cc6_control_range_ends_and_v2(self):   # CC1-CC6 (review 4C F2): both sides of each end of [0, 32) and [127, 160);
+        # V2: U+A7C0 and U+061D are unassigned (Cn) in 3.9's Unicode 13.0 and assigned in 3.13's 15.1: no category is read
+        for tail, line in (("%1f", GA_CHARS), ("%20", None), ("%7e", None), ("%7f", GA_CHARS), ("%c2%80", GA_CHARS), ("%c2%9f", GA_CHARS),
+                           ("%c2%a0", None), ("%ea%9f%80", None), ("%d8%9d", None)):
+            with self.subTest(tail=tail):
+                r = self.B("gh api 'repos/o/r/pulls/1%s'" % tail, timeout=HOOK_BOUND)
+                if line is None:
+                    self.passes(r, tail)
+                else:
+                    self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", self.want(line)))
+        for text, line in (("gh api 'repos/Ꟁ/r/pulls/1/merge'", GA_MERGE), ("gh api 'repos/o/r/pulls/1/؝merge'", None)):
+            with self.subTest(text=text):
+                r = self.B(text, timeout=HOOK_BOUND)
+                if line is None:
+                    self.passes(r, text)
+                else:
+                    self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", self.want(line)))
 
 
 # ---- F-20261210-yvhk: the bound agent's ref list reaches the action writes of WRITE_ACTIONS (and the two read-unless
@@ -2725,3 +2749,156 @@ class GhMergeHookTest(ActorCase):
             self.B(command, timeout=HOOK_BOUND)
         self.assertEqual(git(self.R, "status", "--porcelain", "--untracked-files=all"), before)
         self.assertEqual(git(self.R, "for-each-ref"), refs)
+
+
+# ---- Task 3b.3 fix round 4, group B (review 4B F1, F-20261212-ztya; decision Q16 (iii) (b): T3 :500, R2 3.5 GT4 KEEP, controller
+# log 2026-12-12 17:14): the `cd <dir> && gh pr merge` form through the production hook. The cwd R is in controller mode; the
+# directory resolves as `target_root` resolves it (a git top level the caller may use: for a subagent its bound worktree, for the
+# main session the top level of its cwd), and the config at that top level must allow too. Expected lines are written by hand
+# from rows CD1-CD9 of the dispatch's table (ch/hk20-fxb-brief.md) and the config texts of gates/lib/config.py:67-68, :259, :355
+# and gates/lib/yamlsub.py:487-501.
+G_CD = G_CONFIG % "the cd directory is in no worktree this caller may use"
+G_OUTSIDE = G_CONFIG % "the config of the cd directory is outside its repository"
+G_MISSING = G_CONFIG % ".strict-delivery/config.yml: missing; run /strict-delivery:init"
+G_NOTREG = G_CONFIG % ".strict-delivery/config.yml: cannot read file (not a regular file)"
+G_DENIED = G_CONFIG % ".strict-delivery/config.yml: cannot read file (Permission denied)"
+G_BADMODE = G_CONFIG % ".strict-delivery/config.yml: merge.mode: must be one of host, controller"
+CD_ROLES = ("top", "sub", "link-top", "link-sub")   # path role: the worktree, its subdirectory, a symlink to either
+CD_STATES = ("controller", "host", "missing", "yaml", "schema", "dir", "fifo", "outside", "mode000")   # the config file's state
+CD_SEED = 20261212
+CD_WANT = {"controller": None, "host": G_HOST, "missing": G_MISSING, "yaml": "yaml", "schema": G_BADMODE, "dir": G_NOTREG,
+           "fifo": G_NOTREG, "outside": G_OUTSIDE, "mode000": G_DENIED}   # None: passes; "yaml": the parser's own text in the line
+
+
+class GhMergeCdHookTest(ActorCase):
+    """Rows CD1-CD9: ``cd <dir> && gh pr merge`` from a controller-mode cwd R; every cell runs the hook in its own worktree of R."""
+
+    def setUp(self):
+        super().setUp()
+        self.n = 0
+        write(os.path.join(self.R, ".strict-delivery", "config.yml"), self.cfg_text("controller"))
+
+    def cfg_text(self, mode):
+        cfg = dict(minimal_config())
+        cfg["commands"] = {"test": "echo ran >> %s" % self.marker}
+        cfg["merge"] = {"mode": mode}
+        return emit(cfg)
+
+    def tree(self, state):
+        """A new worktree of R (with a ``sub`` directory) whose config file is in ``state`` (CD_STATES)."""
+        self.n += 1
+        w = self.worktree("cd%d" % self.n, "-b", "cd%d" % self.n)
+        os.mkdir(os.path.join(w, "sub"))
+        path = os.path.join(w, ".strict-delivery", "config.yml")
+        if state in ("controller", "host"):
+            write(path, self.cfg_text(state))
+        elif state == "yaml":
+            write(path, "schema: [\n")
+        elif state == "schema":
+            write(path, self.cfg_text("bogus"))
+        elif state == "mode000":
+            write(path, self.cfg_text("controller"))
+            os.chmod(path, 0)
+        else:
+            os.rename(path, os.path.join(self.tmp, "away%d.yml" % self.n))   # the checked-out file leaves the tree: missing
+            if state == "dir":
+                os.mkdir(path)
+            elif state == "fifo":
+                os.mkfifo(path)
+            elif state == "outside":
+                outside = os.path.join(self.tmp, "outside%d.yml" % self.n)
+                write(outside, self.cfg_text("controller"))   # a config that would allow, outside the worktree
+                os.symlink(outside, path)
+        return w
+
+    def role(self, w, role):
+        target = os.path.join(w, "sub") if role.endswith("sub") else w
+        if role.startswith("link"):
+            link = os.path.join(self.tmp, "link%d" % self.n)
+            os.symlink(target, link)
+            return link
+        return target
+
+    def merge_at(self, target, w, command=G_MERGE_CMD, cwd=None):
+        """The hook's answer to ``cd <target> && <command>`` for subagent a1 bound to worktree ``w`` (``None``: the main session)."""
+        agent = self.agent(w) if w is not None else None
+        return self.B("cd %s && %s" % (target, command), cwd=cwd or self.R, agent=agent, timeout=HOOK_BOUND)
+
+    @staticmethod
+    def cell_ok(r, want):
+        if want is None:
+            return (r.returncode, r.stdout, r.stderr) == (0, "", "")
+        if want == "yaml":
+            head, tail = G_CONFIG.split("%s")
+            return ((r.returncode, r.stdout) == (2, "") and r.stderr.startswith(head + ".strict-delivery/config.yml: ")
+                    and r.stderr.endswith(tail + "\n") and r.stderr.count("\n") == 1)
+        return (r.returncode, r.stdout, r.stderr) == (2, "", want + "\n")
+
+    def test_cd_matrix_path_role_by_file_state(self):   # CD1, CD2, CD4, CD5, CD7 (line 69): 4 roles x 9 states, every cell, seeded order
+        cells = [(role, state) for role in CD_ROLES for state in CD_STATES]
+        self.assertEqual(len(cells), 4 * 9)
+        random.Random(CD_SEED).shuffle(cells)
+        bad, ran = [], 0
+        for role, state in cells:
+            if state == "mode000" and os.geteuid() == 0:
+                continue   # root reads a file whatever its mode (as tests/test_config.py:223)
+            w = self.tree(state)
+            r = self.merge_at(self.role(w, role), w)
+            ran += 1
+            if not self.cell_ok(r, CD_WANT[state]):
+                bad.append("seed=%d role=%s state=%s got=%r" % (CD_SEED, role, state, (r.returncode, r.stdout, r.stderr)))
+        self.assertEqual(bad, [], "%d of %d cells" % (len(bad), ran))
+
+    def test_cd3_the_same_top_level_and_its_subdirectory(self):   # CD3: the cwd's own top level decides twice; both allow
+        os.mkdir(os.path.join(self.R, "sub"))
+        for target in (self.R, os.path.join(self.R, "sub")):
+            with self.subTest(target=target):
+                self.passes(self.merge_at(target, None))
+        w = self.tree("controller")
+        for target in (w, os.path.join(w, "sub")):   # a1 at its own worktree
+            with self.subTest(target=target):
+                self.passes(self.merge_at(target, w, cwd=w))
+
+    def test_cd6_a_directory_the_hook_cannot_use(self):   # CD6: no git work tree, absent, not the caller's worktree, a bad path
+        w = self.tree("controller")
+        plain = os.path.join(self.tmp, "plain")
+        os.mkdir(plain)
+        for target in (plain, os.path.join(self.tmp, "absent"), self.R, "'/x/\udc80'"):   # R is not a1's worktree
+            with self.subTest(target=ascii(target)):
+                r = self.merge_at(target, w)
+                self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", G_CD + "\n"))
+        r = self.merge_at("'/x/\ud800'", w)   # a lone high surrogate: 3.13's realpath raises in pre_bash._named_top before the gh list
+        if sys.version_info >= (3, 13):   # the hook's catch-all refusal (an unrelated finding, not this change), one line
+            self.assertEqual((r.returncode, r.stdout), (2, ""))
+            self.assertTrue(r.stderr.startswith("FAIL hook.PreToolUse: UnicodeEncodeError: ") and r.stderr.count("\n") == 1, r.stderr)
+        else:
+            self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", G_CD + "\n"))
+        r = self.merge_at(w, None)   # the main session may use only the top level of its cwd
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", G_CD + "\n"))
+        for target, reason in (("''", "operator &&"), ("-", "operator &&"), ("~", "expansion"), ("$X", "expansion"),
+                               ("rel/dir", "operator &&"), ("'/x\0y'", "nul character")):   # the scanner's cd form: absolute, no NUL
+            with self.subTest(target=ascii(target)):
+                r = self.merge_at(target, w)
+                self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", G_COMPOUND % reason + "\n"))
+
+    def test_cd8_a_host_mode_cwd_refuses_first(self):   # CD8: the cwd's config refuses, whatever the directory's says (unchanged)
+        write(os.path.join(self.R, ".strict-delivery", "config.yml"), self.cfg_text("host"))
+        w = self.tree("controller")
+        r = self.merge_at(w, w)
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", G_HOST + "\n"))
+
+    def test_cd9_not_the_cd_form(self):   # CD9: `;` and a subshell are no cd form: the compound line, never a pass
+        w = self.tree("host")
+        for text, reason in (("cd %s; %s" % (w, G_MERGE_CMD), "operator ;"), ("(cd %s && %s)" % (w, G_MERGE_CMD), "grouping")):
+            with self.subTest(text=text[:60]):
+                r = self.B(text, agent=self.agent(w), timeout=HOOK_BOUND)
+                self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", G_COMPOUND % reason + "\n"))
+
+    def test_v1_digits_4300_and_4301_in_the_cd_form(self):   # V1: a selector of digits is text (GM9); the directory's mode decides
+        host, ctl = self.tree("host"), self.tree("controller")
+        for count in (4300, 4301):
+            command = mm("9" * count, "--merge", "--match-head-commit", SHA40)
+            with self.subTest(count=count):
+                r = self.merge_at(host, host, command)
+                self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", G_HOST + "\n"))
+                self.passes(self.merge_at(ctl, ctl, command))

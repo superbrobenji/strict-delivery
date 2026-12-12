@@ -1,0 +1,34 @@
+schema: finding/1
+id: F-20261212-34uy
+status: fixed-unpinned
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk19-rv4c.md F2
+severity: LOW
+class: "control-range boundary of _api_path: U+001F (ord < 32), U+007F (127 <=), U+0080, U+009F (< 160), with their passing neighbours U+0020 and U+00A0; no test and no id on the U+001F, U+0080, U+009F sides"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.3
+pin: null
+ruling: null
+evidence:
+  - 4125692dfca8077d7b35fb6e18ccd5048cc25884:tests/test_hook_bash_rules.py
+  - 4125692dfca8077d7b35fb6e18ccd5048cc25884:.strict-delivery/mutants/3b.3.py
+history:
+  - status: open
+    sha: 4dd93ef258044baad78654506e37826d2da4b882
+    by: implementer-hk20b
+  - status: planned
+    sha: 4dd93ef258044baad78654506e37826d2da4b882
+    by: implementer-hk20b
+  - status: in-progress
+    sha: 4dd93ef258044baad78654506e37826d2da4b882
+    by: implementer-hk20b
+  - status: fixed-unpinned
+    sha: 4125692dfca8077d7b35fb6e18ccd5048cc25884
+    by: implementer-hk20b
+review_round: 4
+caused_by_change: true
+dimension: control-range boundaries of the gh api endpoint
