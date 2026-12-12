@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261212-qajg
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c32-review-6a.md F1
+severity: LOW
+class: "per-operand ids on one condition a generated matrix enumerates (:84.4): 4d4-b-98 and 4d4-b-99 on init.py:124 islink(path) and exists(path)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 06c39fbd5bdaefead7ec1702a18b48e3423ada69
+    by: stream-config-32
+review_round: 6
+caused_by_change: true
+dimension: per-operand planted-bug ids on a generator-enumerated condition

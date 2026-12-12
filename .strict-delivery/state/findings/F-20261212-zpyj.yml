@@ -1,0 +1,22 @@
+schema: finding/1
+id: F-20261212-zpyj
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c32-review-6b.md U1
+severity: LOW
+class: "a non-callable read gives a raw TypeError, unnamed: gates/lib/cites.py:398 problem(cite, tracked, read) only (since bc6aecb; in-repo callers gate_cites.py:83, :104 pass a closure)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: roadmap
+  plan: 2026-10-31-strict-delivery-framework
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 06c39fbd5bdaefead7ec1702a18b48e3423ada69
+    by: stream-config-32
+review_round: 6
+caused_by_change: false
+dimension: reader refusal of public read parameters

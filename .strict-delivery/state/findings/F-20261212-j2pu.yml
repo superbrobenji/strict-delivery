@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261212-j2pu
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c32-review-6a.md F2
+severity: LOW
+class: "generator cells of path keys x states with plan = doctor by probe but no hand-oracle cell: index behind a linked grandparent (in, out); config.yml mode 000, socket; context link-dir-in, link-dir-out, linked parent (default, moved); mode-000 files of index, architecture, context"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 06c39fbd5bdaefead7ec1702a18b48e3423ada69
+    by: stream-config-32
+review_round: 6
+caused_by_change: false
+dimension: generator coverage of path keys x states
