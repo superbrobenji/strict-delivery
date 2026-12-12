@@ -409,7 +409,6 @@ M = {
     'GH-29': ('gates/lib/bashpolicy.py', 'GH_OPTION = "FAIL hook.bash.not-gh: a gh option before the subcommand is refused; "', 'GH_OPTION = "FAIL hook.bash.not-gh: a gh option before the subcommand; "'),
     'GH-30': ('gates/lib/bashpolicy.py', 'GH_SYNC = "FAIL hook.bash.gh-sync: gh repo sync can update the base branch on the host; "', 'GH_SYNC = "FAIL hook.bash.gh-sync: gh repo sync can update the base branch; "'),
     'GH-31': ('gates/lib/bashpolicy.py', 'GH_ALIAS = "FAIL hook.bash.gh-alias: gh alias set and gh alias import can hide a pull-request merge; "', 'GH_ALIAS = "FAIL hook.bash.gh-alias: gh alias set can hide a pull-request merge; "'),
-    'GH-32': ('gates/lib/bashpolicy.py', 'GH_MERGE_STUB = "FAIL hook.bash.pr-merge: every gh pr merge is refused until Task 3b.3 part 1c-B builds its rules; "', 'GH_MERGE_STUB = "FAIL hook.bash.pr-merge: every gh pr merge is refused; "'),
     'GH-33': ('gates/lib/bashpolicy.py', 'GH_API_STUB = "FAIL hook.bash.gh-api: every gh api call is refused until Task 3b.3 part 1c-B builds its rules; "', 'GH_API_STUB = "FAIL hook.bash.gh-api: every gh api call is refused; "'),
     'GH-34': ('gates/lib/bashpolicy.py', '_NOT_GH = "the program is not gh"', '_NOT_GH = "the program is not git"'),
     # GH-35..GH-37: REF_WORDS (F-20261210-yvhk): the two sources of the added words and the dedupe
@@ -418,6 +417,33 @@ M = {
     'GH-37': ('gates/lib/bashpolicy.py', 'tuple(dict.fromkeys(tuple(WRITE_ACTIONS) + tuple(WRITE_UNLESS)))', 'tuple(tuple(WRITE_ACTIONS) + tuple(WRITE_UNLESS))'),
     # GH-38: the wiring (WH1, WH7)
     'GH-38': ('gates/hooks/pre_bash.py', '    deny += _gh_lines(ctx, command)', '    pass'),
+    # part 1c-B, `gh pr merge` (`_merge_args_reason`, `_merge_line`; GM-1..GM-22), every id on a guard condition: GM-1, GM-2 the sha
+    # option (repeat, no value), GM-3..GM-5 the sha shape (full match, case, length), GM-6, GM-7 the repeat and the missing value of
+    # the other options, GM-8 an unknown option, GM-9..GM-11 the selector (count, empty), GM-12, GM-13 the two required options,
+    # GM-14 host mode, GM-15..GM-17 the config error, GM-18..GM-22 the option classes (the `=` form, flags, value options).
+    # GH-32 (the stub line's text) is removed: the stub no longer exists.
+    'GM-1': ('gates/lib/bashpolicy.py', '            if "sha" in seen:\n                return _MERGE_REQUIRED\n', '            if False:\n                return _MERGE_REQUIRED\n'),
+    'GM-2': ('gates/lib/bashpolicy.py', '                if i >= len(args):\n                    return _MERGE_REQUIRED\n', '                if False:\n                    return _MERGE_REQUIRED\n'),
+    'GM-3': ('gates/lib/bashpolicy.py', '_SHA40.fullmatch(word) is None', '_SHA40.match(word) is None'),
+    'GM-4': ('gates/lib/bashpolicy.py', '_SHA40 = re.compile(r"[0-9a-f]{40}")', '_SHA40 = re.compile(r"[0-9a-fA-F]{40}")'),
+    'GM-5': ('gates/lib/bashpolicy.py', '_SHA40 = re.compile(r"[0-9a-f]{40}")', '_SHA40 = re.compile(r"[0-9a-f]{40,}")'),
+    'GM-6': ('gates/lib/bashpolicy.py', '            if name in seen:\n                return _MERGE_OTHER\n', '            if False:\n                return _MERGE_OTHER\n'),
+    'GM-7': ('gates/lib/bashpolicy.py', '                if i >= len(args):\n                    return _MERGE_OTHER\n', '                if False:\n                    return _MERGE_OTHER\n'),
+    'GM-8': ('gates/lib/bashpolicy.py', '        elif word[:1] == "-":\n            return _MERGE_OTHER\n', '        elif False:\n            return _MERGE_OTHER\n'),
+    'GM-9': ('gates/lib/bashpolicy.py', '            if selectors > 1 or word == "":', '            if selectors > 2 or word == "":'),
+    'GM-10': ('gates/lib/bashpolicy.py', '            if selectors > 1 or word == "":', '            if selectors > 1:'),
+    'GM-11': ('gates/lib/bashpolicy.py', '            if selectors > 1 or word == "":', '            if word == "":'),
+    'GM-12': ('gates/lib/bashpolicy.py', '    if "merge" not in seen or "sha" not in seen:', '    if "sha" not in seen:'),
+    'GM-13': ('gates/lib/bashpolicy.py', '    if "merge" not in seen or "sha" not in seen:', '    if "merge" not in seen:'),
+    'GM-14': ('gates/lib/bashpolicy.py', '    if not allowed:\n        return [GH_MERGE % _MERGE_HOST]\n', '    if False:\n        return [GH_MERGE % _MERGE_HOST]\n'),
+    'GM-15': ('gates/lib/bashpolicy.py', '    except GateError as e:\n        return [GH_MERGE % (_MERGE_CONFIG', '    except Exception as e:\n        return [GH_MERGE % (_MERGE_CONFIG'),
+    'GM-16': ('gates/lib/bashpolicy.py', 'p.cfg_error if p.cfg is None and p.cfg_error is not None else e', 'p.cfg_error if p.cfg_error is not None else e'),
+    'GM-17': ('gates/lib/bashpolicy.py', 'p.cfg_error if p.cfg is None and p.cfg_error is not None else e', 'p.cfg_error if p.cfg is None else e'),
+    'GM-18': ('gates/lib/bashpolicy.py', '        if word == "--match-head-commit" or word.startswith(_SHA_EQUALS):', '        if word.startswith(_SHA_EQUALS):'),
+    'GM-19': ('gates/lib/bashpolicy.py', '        if word == "--match-head-commit" or word.startswith(_SHA_EQUALS):', '        if word == "--match-head-commit":'),
+    'GM-20': ('gates/lib/bashpolicy.py', '        elif word in _MERGE_FLAGS or word in _MERGE_VALUES:', '        elif word in _MERGE_VALUES:'),
+    'GM-21': ('gates/lib/bashpolicy.py', '        elif word in _MERGE_FLAGS or word in _MERGE_VALUES:', '        elif word in _MERGE_FLAGS:'),
+    'GM-22': ('gates/lib/bashpolicy.py', '            if word == "--match-head-commit":\n                if i >= len(args):', '            if True:\n                if i >= len(args):'),
 }
 
 KILL = {
@@ -563,10 +589,19 @@ KILL = {
     'GH-22': ('tests.test_hook_bash_rules',), 'GH-23': ('tests.test_hook_bash_rules',), 'GH-24': ('tests.test_hook_bash_rules',),
     'GH-25': ('tests.test_hook_bash_rules',), 'GH-26': ('tests.test_hook_bash_rules',), 'GH-27': ('tests.test_hook_bash_rules',),
     'GH-28': ('tests.test_hook_bash_rules',), 'GH-29': ('tests.test_hook_bash_rules',), 'GH-30': ('tests.test_hook_bash_rules',),
-    'GH-31': ('tests.test_hook_bash_rules',), 'GH-32': ('tests.test_hook_bash_rules',), 'GH-33': ('tests.test_hook_bash_rules',),
+    'GH-31': ('tests.test_hook_bash_rules',), 'GH-33': ('tests.test_hook_bash_rules',),
     'GH-34': ('tests.test_hook_bash_rules',),
     'GH-35': ('tests.test_bashpolicy', 'tests.test_hook_bash_rules'), 'GH-36': ('tests.test_bashpolicy', 'tests.test_hook_bash_rules'),
     'GH-37': ('tests.test_bashpolicy', 'tests.test_hook_bash_rules'), 'GH-38': ('tests.test_hook_bash_rules',),
+    # part 1c-B: the `gh pr merge` ids are killed by GhMergeListTest and GhMergeHookTest in tests/test_hook_bash_rules.py
+    'GM-1': ('tests.test_hook_bash_rules',), 'GM-2': ('tests.test_hook_bash_rules',), 'GM-3': ('tests.test_hook_bash_rules',),
+    'GM-4': ('tests.test_hook_bash_rules',), 'GM-5': ('tests.test_hook_bash_rules',), 'GM-6': ('tests.test_hook_bash_rules',),
+    'GM-7': ('tests.test_hook_bash_rules',), 'GM-8': ('tests.test_hook_bash_rules',), 'GM-9': ('tests.test_hook_bash_rules',),
+    'GM-10': ('tests.test_hook_bash_rules',), 'GM-11': ('tests.test_hook_bash_rules',), 'GM-12': ('tests.test_hook_bash_rules',),
+    'GM-13': ('tests.test_hook_bash_rules',), 'GM-14': ('tests.test_hook_bash_rules',), 'GM-15': ('tests.test_hook_bash_rules',),
+    'GM-16': ('tests.test_hook_bash_rules',), 'GM-17': ('tests.test_hook_bash_rules',), 'GM-18': ('tests.test_hook_bash_rules',),
+    'GM-19': ('tests.test_hook_bash_rules',), 'GM-20': ('tests.test_hook_bash_rules',), 'GM-21': ('tests.test_hook_bash_rules',),
+    'GM-22': ('tests.test_hook_bash_rules',),
 }
 
 # The ids that sit on a guard condition (a refusal, permission, path or safety check; stream-common line 92). The others
@@ -593,4 +628,7 @@ GUARD = (
     'GH-1', 'GH-2', 'GH-3', 'GH-4', 'GH-5', 'GH-6', 'GH-7', 'GH-8', 'GH-9', 'GH-10', 'GH-11', 'GH-12', 'GH-13', 'GH-14', 'GH-15',
     'GH-16', 'GH-17', 'GH-18', 'GH-19', 'GH-20', 'GH-21', 'GH-22', 'GH-23', 'GH-24', 'GH-25', 'GH-26', 'GH-35', 'GH-36', 'GH-37',
     'GH-38',
+    # part 1c-B, `gh pr merge`: every GM id is on a guard condition
+    'GM-1', 'GM-2', 'GM-3', 'GM-4', 'GM-5', 'GM-6', 'GM-7', 'GM-8', 'GM-9', 'GM-10', 'GM-11', 'GM-12', 'GM-13', 'GM-14', 'GM-15',
+    'GM-16', 'GM-17', 'GM-18', 'GM-19', 'GM-20', 'GM-21', 'GM-22',
 )
