@@ -95,12 +95,16 @@ def _md_link(text: str, dest: str) -> str:
     return "[%s](<%s>)" % (_md_escape(text), _md_escape(dest))
 
 
-def _architecture(root: str, rel: str) -> Optional[str]:
-    """The text of the architecture file, None when it is absent; anything else unreadable is a GateError."""
+def _architecture(root: str, rel: str, read: Optional[Callable[[str], Optional[bytes]]] = None) -> Optional[str]:
+    """The text of the architecture file, None when it is absent; anything else unreadable is a GateError. ``read``
+    (Task 4d.4; ``None``: opened by path): the bytes after the ``lstat`` chain come from ``read(rel)``; its refusal (a
+    ``YamlError`` ``"<rel>: <reason>"``) gives ``<reason>`` in the text below."""
     try:
-        return decisions._regular_file_text(root, rel)
+        return decisions._regular_file_text(root, rel, read)
     except FileNotFoundError:
         return None
+    except yamlsub.YamlError as e:
+        raise GateError("%s: cannot be read as a UTF-8 regular file (%s)" % (rel, e.reason.removeprefix(rel + ": "))) from None
     except (OSError, UnicodeDecodeError) as e:
         why = "not valid UTF-8" if isinstance(e, UnicodeDecodeError) else _why(e)
         raise GateError("%s: cannot be read as a UTF-8 regular file (%s)" % (rel, why)) from None
@@ -398,11 +402,12 @@ def _live_programs(root: str, cfg: dict, progs: list) -> list:
     return out
 
 
-def _overview(root: str, cfg: dict, fins: list, n_in_force: int, in_force_rel: str) -> str:
+def _overview(root: str, cfg: dict, fins: list, n_in_force: int, in_force_rel: str,
+              read: Optional[Callable[[str], Optional[bytes]]] = None) -> str:
     paths = cfg["paths"]
     here = posixpath.dirname(paths["index"])
     lines = ["<!-- schema: overview/2 -->", "", "## Architecture"]
-    arch = _architecture(root, paths["architecture"])
+    arch = _architecture(root, paths["architecture"], read)
     if arch is None:
         lines.append("none")
     else:
@@ -424,8 +429,8 @@ def _overview(root: str, cfg: dict, fins: list, n_in_force: int, in_force_rel: s
 
 def render(root: str, cfg: dict, read: Optional[Callable[[str], Optional[bytes]]] = None) -> dict:
     """Repo-relative path -> text for the four generated files, in a fixed order; writes nothing. ``read`` (Task 4d.4;
-    ``None``: the records are read by path): the reader of ``Store.load``, asked once per record file; no other file is
-    read through it."""
+    ``None``: the records and the architecture file are read by path): the reader of ``Store.load``, asked once per
+    record file, and of the architecture file (after its ``lstat`` chain, once); the handoffs are not read through it."""
     yamlsub.need_read(read)
     gitinfo._require_toplevel(root)
     decs = _records(root, "decision", cfg, decisions.validate, read)
@@ -450,7 +455,7 @@ def render(root: str, cfg: dict, read: Optional[Callable[[str], Optional[bytes]]
         rels[0]: _emit({"schema": "decision-index/1", "decisions": dec_entries}, rels[0]),
         rels[1]: _emit({"schema": "finding-index/1", "findings": fin_entries}, rels[1]),
         rels[2]: "\n".join(table) + "\n",
-        rels[3]: _overview(root, cfg, fins, len(force), rels[2]),
+        rels[3]: _overview(root, cfg, fins, len(force), rels[2], read),
     }
 
 

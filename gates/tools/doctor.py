@@ -5,14 +5,15 @@ when every line passes, 1 for a FAIL, 2 for a usage error. ``doctor`` is a comma
 ``GATES`` nor ``run_all``. It makes no git write call, calls no ``gh`` write, and calls ``index.render`` (in memory),
 never ``index.regenerate``. Standard library only.
 
-Files doctor reads itself (CLAUDE.md, .gitignore, settings.json, the CI workflow, the hook files' header lines) go
-through ``_read_bytes``: each component is opened from the descriptor of the one before with ``O_NOFOLLOW``.
-``.strict-delivery/config.yml``, the context file and every register record are read once through the per-run
-``_Reader`` (that same walk): the config is parsed by ``config.load_read``, the context file by ``context.load_text``,
-and ``gate_schema.check`` and ``index.render`` take their bytes from the reader (``read=``, ``_lib_read``), so no file
-is opened twice in a run; the plugin manifest is read once by ``_Reader.manifest`` (``plugin.manifest``: opened
-non-blocking and ``fstat``ed; a symlinked ``plugin.json`` is followed, FS6). Files a library still reads by path are not
-covered by that: the architecture file of ``index.render`` and the hook files' state through ``githooks.status``.
+Files doctor reads itself (CLAUDE.md, .gitignore, settings.json, the CI workflow) go through ``_read_bytes``: each
+component is opened from the descriptor of the one before with ``O_NOFOLLOW``.
+``.strict-delivery/config.yml``, the context file, every register record, the architecture file and the two hook files
+are read once through the per-run ``_Reader`` (that same walk): the config is parsed by ``config.load_read``, the context
+file by ``context.load_text``, and ``gate_schema.check``, ``index.render`` and ``githooks.status`` take their bytes from
+the reader (``read=``, ``_lib_read``, ``_hook_read``), so no file is opened twice in a run; the plugin manifest is read
+once by ``_Reader.manifest`` (``plugin.manifest``: opened non-blocking and ``fstat``ed; a symlinked ``plugin.json`` is
+followed, FS6). Files a library still reads by path are not covered by that: the handoffs of ``index.render`` and the
+files a decision's ``landed_in`` names.
 """
 from __future__ import annotations
 
@@ -155,6 +156,9 @@ class _Reader:
     walk; ``None`` when absent; ``_Unreadable`` for a refusal. The first ask reads; every later ask for the same ``rel``
     returns the same bytes (or ``None``) or raises the same refusal and opens nothing.
 
+    ``at(base, rel)``: the same for ``rel`` below an exact ``str`` ``base`` other than the root (the hooks directory may lie
+    below the git common directory); ``bytes(rel)`` is ``at(root, rel)``, and the memo is keyed by ``(base, rel)``.
+
     ``manifest(framework_dir)``: ``plugin.manifest`` of an exact ``str`` directory, read once the same way (the result
     is the one parsed ``dict``, not to be changed; a ``GateError`` is remembered and raised again with its text). The
     manifest is not read through the walk: a symlinked ``plugin.json`` is followed (FS6, OQ-D1 (a)); the library
@@ -166,17 +170,23 @@ class _Reader:
         self._memo: dict = {}
 
     def bytes(self, rel: str) -> Optional[bytes]:
+        return self.at(self.root, rel)
+
+    def at(self, base: str, rel: str) -> Optional[bytes]:
+        if type(base) is not str:
+            raise GateError("the base to read from must be a str")
         if type(rel) is not str:
             raise GateError("the path to read must be a str")
         parts = rel.split("/")
         if "\x00" in rel or any(p in ("", ".", "..") for p in parts):
             raise GateError("%s: not a normalised relative path" % safe_text(rel))
-        if rel not in self._memo:
+        slot = ("file", base, rel)  # a 3-tuple: it never equals the key of a manifest (a 2-tuple)
+        if slot not in self._memo:
             try:
-                self._memo[rel] = (True, _read_bytes(self.root, rel))
+                self._memo[slot] = (True, _read_bytes(base, rel))
             except _Unreadable as e:
-                self._memo[rel] = (False, e)
-        ok, value = self._memo[rel]
+                self._memo[slot] = (False, e)
+        ok, value = self._memo[slot]
         if ok:
             return value
         raise _Unreadable(str(value), value.kind, value.late)
@@ -310,15 +320,15 @@ def _hooks_dir_safe(root: str, directory: str) -> bool:
     return found is not None and _dir_safe(found[0], found[1])
 
 
-def _has_header(root: str, directory: str, name: str) -> bool:
+def _has_header(rd: "_Reader", root: str, directory: str, name: str) -> bool:
     """True when ``name`` in the hooks ``directory`` is a regular file whose line 2 is the shim header. The file is read
-    by ``_read_bytes`` (every component below its base opened from the one before with ``O_NOFOLLOW``, never outside
-    the root or the common directory, a FIFO never opened blocking); any refusal means no."""
+    once by the run's reader (every component below its base opened from the one before with ``O_NOFOLLOW``, never
+    outside the root or the common directory, a FIFO never opened blocking); any refusal means no."""
     found = _locate(root, directory)
     if found is None:
         return False
     try:
-        data = _read_bytes(found[0], "/".join(found[1] + [name]))
+        data = rd.at(found[0], "/".join(found[1] + [name]))
     except _Unreadable:
         return False
     if data is None:
@@ -327,9 +337,24 @@ def _has_header(root: str, directory: str, name: str) -> bool:
     return len(lines) >= 3 and lines[1] == githooks.HEADER.encode("utf-8")
 
 
-def _hooks_installed(root: str) -> bool:
+def _hooks_installed(rd: "_Reader", root: str) -> bool:
     dirs = [gitinfo.hooks_dir(root), os.path.join(_common_dir(root), "hooks")]
-    return any(_has_header(root, d, n) for d in dirs for n in githooks.NAMES)
+    return any(_has_header(rd, root, d, n) for d in dirs for n in githooks.NAMES)
+
+
+def _hook_read(rd: "_Reader", root: str):
+    """The ``read(path)`` ``githooks.status`` takes: the bytes of the hook at the absolute ``path`` from the run's reader (the
+    read ``_has_header`` made, when it made one), a refusal of the walk as an ``OSError`` (``foreign``). A hooks directory
+    that is neither below the root nor below the git common directory is refused too (nothing there is ever read)."""
+    def read(path: str) -> Optional[bytes]:
+        where = _locate(root, os.path.dirname(path))
+        if where is None:
+            raise OSError(errno.EACCES, "not a hooks directory of the repository")
+        try:
+            return rd.at(where[0], "/".join(where[1] + [os.path.basename(path)]))
+        except _Unreadable as e:
+            raise OSError(errno.EIO, str(e)) from None
+    return read
 
 
 class _Ci:
@@ -358,15 +383,15 @@ def _extras(hooks: bool, ci: _Ci) -> Line:
     return _pass("extras", "git hooks: %s; %s" % ("installed" if hooks else "not installed", cipart))
 
 
-def _githooks(root: str) -> list:
+def _githooks(rd: "_Reader", root: str) -> list:
     out = []
     if not _hooks_dir_safe(root, gitinfo.hooks_dir(root)):
-        # H4, H7 (EX9): the library's status reads by path and follows a symlinked parent; doctor refuses first
+        # H4, H7 (EX9): the library's status, called without a reader, follows a symlinked parent; doctor refuses first
         for name in githooks.NAMES:
             out.append(_fail("githooks." + name, "foreign"))
     else:
         try:
-            res = githooks.status(root, githooks.framework_dir())
+            res = githooks.status(root, githooks.framework_dir(), read=_hook_read(rd, root))
         except githooks._FrameworkError as e:
             out.append(_fail("githooks.framework", str(e)))
         else:
@@ -602,7 +627,7 @@ def _lines(root: object) -> list:
         # an outside dir holding the shims also reports 'not installed', no FAIL": a hooks directory outside the root
         # and the git common dir (`_locate` None) is never read, and the default .git/hooks is then not looked at
         found = _locate(root, gitinfo.hooks_dir(root))
-        installed = found is not None and _hooks_installed(root)
+        installed = found is not None and _hooks_installed(rd, root)
         # F-20261125-h7nn (CD17 "a symlink anywhere is a conflict"; Amendment H H4/H7 fail closed): an unsafe hooks
         # directory is reported `foreign` per hook whatever the installed gate says; owner Q-RC14-2 (b), 2026-11-25: only
         # one inside the repository (below the root or the git common dir): "A hooksPath outside the root with no shim
@@ -612,7 +637,7 @@ def _lines(root: object) -> list:
     except Exception as e:
         lines.append(_fail("extras", "cannot be checked: %s" % _why(e)))
     if installed or unsafe:
-        _guarded(lines, "githooks", lambda: _githooks(root))
+        _guarded(lines, "githooks", lambda: _githooks(rd, root))
     if ci.kind == "managed":
         if pv is None:
             lines.append(_fail("ci", FAILED_VERSION))

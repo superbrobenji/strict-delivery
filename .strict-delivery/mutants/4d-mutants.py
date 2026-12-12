@@ -101,7 +101,7 @@ M = {
     'd3-dr-475-4': ('gates/tools/doctor.py', '"--root holds a NUL character"', "'X-root holds a NUL character'"),
     'd3-dr-500-3': ('gates/tools/doctor.py', '        if cfg["framework_version"] == pv:', '        if cfg["framework_version"] != pv:'),
     'd3-dr-503-4': ('gates/tools/doctor.py', '"framework_version %s differs from the plugin %s; run /strict-delivery:upgrade"', "'Xramework_version %s differs from the plugin %s; run /strict-delivery:upgrade'"),
-    'd3-dr-514-2': ('gates/tools/doctor.py', '        installed = found is not None and _hooks_installed(root)', '        installed = found is None and _hooks_installed(root)'),
+    'd3-dr-514-2': ('gates/tools/doctor.py', '        installed = found is not None and _hooks_installed(rd, root)', '        installed = found is None and _hooks_installed(rd, root)'),
     'd3-dr-519-1': ('gates/tools/doctor.py', '        unsafe = found is not None and not _dir_safe(found[0], found[1])', '        unsafe = True and not _dir_safe(found[0], found[1])'),
     'd3-dr-519-2': ('gates/tools/doctor.py', '        unsafe = found is not None and not _dir_safe(found[0], found[1])', '        unsafe = found is None and not _dir_safe(found[0], found[1])'),
     'd3-dr-519-3': ('gates/tools/doctor.py', '        unsafe = found is not None and not _dir_safe(found[0], found[1])', '        unsafe = found is not object() and not _dir_safe(found[0], found[1])'),

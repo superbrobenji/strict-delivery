@@ -7,6 +7,12 @@
 # Part A2 (ids 4d4-a2-*; the optional `read=` reader of gate_schema.check, index.render and Store.load, and the yamlsub helpers
 # need_read, read_via and load_read): the same rules. The `read is None` selectors (by path or through the reader) are conditions
 # that are not guards: one id each. doctor.py's A2 lines (the reader handed on, `_lib_read`) add no condition.
+# Part A3 (ids 4d4-a3-*; the hook files and the architecture file read once through the run's reader: `_Reader.at`, `_hook_read`,
+# githooks `_state` and status_result's `read=`, decisions `_regular_file_text`'s `read=`, index `_architecture`'s refusal): the
+# same rules. Guard ids: the exact type of `base`, the hooks directory of neither base, the descriptor is a regular file, the exact
+# type of the bytes, `read` is None or callable (five operand ids), the reader's refusal; the `read is None` selectors and the
+# absent-file condition are conditions that are not guards: one id each. Old ids 4d4-a1-10 and -11 are re-pointed (the memo key
+# is now `slot`); 4d.3 d3-dr-255-1 and 4d-mutants d3-dr-514-2 are re-pointed (`_has_header` and `_hooks_installed` take the reader).
 M = {
     # doctor._Reader.bytes: the exact type of rel, the normalised path, the memo
     "4d4-a1-1": ("gates/tools/doctor.py", '        if type(rel) is not str:', '        if type(rel) is str:'),
@@ -18,8 +24,8 @@ M = {
     "4d4-a1-7": ("gates/tools/doctor.py", '        if "\\x00" in rel or any(p in ("", ".", "..") for p in parts):', '        if "\\x00" in rel or any(p in ("", ".") for p in parts):'),
     "4d4-a1-8": ("gates/tools/doctor.py", '        if "\\x00" in rel or any(p in ("", ".", "..") for p in parts):', '        if "\\x00" in rel and any(p in ("", ".", "..") for p in parts):'),
     "4d4-a1-9": ("gates/tools/doctor.py", '"%s: not a normalised relative path"', '"%s: not a normalised relative pathX"'),
-    "4d4-a1-10": ("gates/tools/doctor.py", '        if rel not in self._memo:', '        if rel in self._memo:'),
-    "4d4-a1-11": ("gates/tools/doctor.py", '        ok, value = self._memo[rel]\n        if ok:', '        ok, value = self._memo[rel]\n        if not ok:'),
+    "4d4-a1-10": ("gates/tools/doctor.py", '        if slot not in self._memo:', '        if slot in self._memo:'),
+    "4d4-a1-11": ("gates/tools/doctor.py", '        ok, value = self._memo[slot]\n        if ok:', '        ok, value = self._memo[slot]\n        if not ok:'),
     # doctor._Reader.manifest
     "4d4-a1-12": ("gates/tools/doctor.py", '        if type(framework_dir) is not str:', '        if type(framework_dir) is str:'),
     "4d4-a1-13": ("gates/tools/doctor.py", '        if type(framework_dir) is not str:', '        if not isinstance(framework_dir, str):'),
@@ -69,6 +75,27 @@ M = {
     "4d4-a2-19": ("gates/gate_schema.py", '    if read is None:\n        data = yamlsub._read_regular_file(', '    if read is not None:\n        data = yamlsub._read_regular_file('),
     "4d4-a2-20": ("gates/gate_schema.py", 'data = yamlsub.load(full, rel) if read is None else yamlsub.load_read(', 'data = yamlsub.load(full, rel) if read is not None else yamlsub.load_read('),
     "4d4-a2-21": ("gates/tools/index.py", '    records = store.load() if read is None else store.load(read)', '    records = store.load() if read is not None else store.load(read)'),
+    # Task 4d.4 part A3: hook files and the architecture file through the run's reader
+    '4d4-a3-1': ('gates/tools/doctor.py', '        if type(base) is not str:', '        if type(base) is str:'),
+    '4d4-a3-2': ('gates/tools/doctor.py', '        if type(base) is not str:', '        if not isinstance(base, str):'),
+    '4d4-a3-3': ('gates/tools/doctor.py', '"the base to read from must be a str"', '"the base to read from must be a strX"'),
+    '4d4-a3-4': ('gates/tools/doctor.py', '        if where is None:\n            raise OSError(', '        if where is not None:\n            raise OSError('),
+    '4d4-a3-5': ('gates/tools/doctor.py', '"not a hooks directory of the repository"', '"not a hooks directory of the repositoryX"'),
+    '4d4-a3-6': ('gates/tools/githooks.py', '        if read is None:\n            with os.fdopen(', '        if read is not None:\n            with os.fdopen('),
+    '4d4-a3-7': ('gates/tools/githooks.py', '                if not stat.S_ISREG(os.fstat(fh.fileno()).st_mode):\n                    return "foreign"', '                if stat.S_ISREG(os.fstat(fh.fileno()).st_mode):\n                    return "foreign"'),
+    '4d4-a3-8': ('gates/tools/githooks.py', '                if not stat.S_ISREG(os.fstat(fh.fileno()).st_mode):\n                    return "foreign"', '                if not stat.S_ISDIR(os.fstat(fh.fileno()).st_mode):\n                    return "foreign"'),
+    '4d4-a3-9': ('gates/tools/githooks.py', '    if data is None:\n        return "missing"', '    if data is not None:\n        return "missing"'),
+    '4d4-a3-10': ('gates/tools/githooks.py', '    if type(data) is not bytes:\n        raise GateError("the hook bytes', '    if type(data) is bytes:\n        raise GateError("the hook bytes'),
+    '4d4-a3-11': ('gates/tools/githooks.py', '    if type(data) is not bytes:\n        raise GateError("the hook bytes', '    if not isinstance(data, bytes):\n        raise GateError("the hook bytes'),
+    '4d4-a3-12': ('gates/tools/githooks.py', '"the hook bytes read must be of type bytes"', '"the hook bytes read must be of type bytesX"'),
+    '4d4-a3-13': ('gates/tools/githooks.py', '    if read is not None and not callable(read):\n        raise GateError("the hook reader', '    if read is None and not callable(read):\n        raise GateError("the hook reader'),
+    '4d4-a3-14': ('gates/tools/githooks.py', '    if read is not None and not callable(read):\n        raise GateError("the hook reader', '    if not callable(read):\n        raise GateError("the hook reader'),
+    '4d4-a3-15': ('gates/tools/githooks.py', '    if read is not None and not callable(read):\n        raise GateError("the hook reader', '    if read is not None and callable(read):\n        raise GateError("the hook reader'),
+    '4d4-a3-16': ('gates/tools/githooks.py', '    if read is not None and not callable(read):\n        raise GateError("the hook reader', '    if read is not None:\n        raise GateError("the hook reader'),
+    '4d4-a3-17': ('gates/tools/githooks.py', '    if read is not None and not callable(read):\n        raise GateError("the hook reader', '    if read is not None or not callable(read):\n        raise GateError("the hook reader'),
+    '4d4-a3-18': ('gates/tools/githooks.py', '"the hook reader must be callable or None"', '"the hook reader must be callable or NoneX"'),
+    '4d4-a3-19': ('gates/lib/decisions.py', '    if read is not None:\n        return yamlsub.read_via(', '    if read is None:\n        return yamlsub.read_via('),
+    '4d4-a3-20': ('gates/tools/index.py', '    except yamlsub.YamlError as e:\n        raise GateError("%s: cannot be read as a UTF-8', '    except yamlsub.EmitError as e:\n        raise GateError("%s: cannot be read as a UTF-8'),
 }
 KILL = {
     "4d4-a1-1": ("tests.test_doctor_bytes",),
@@ -124,6 +151,26 @@ KILL = {
     "4d4-a2-19": ("tests.test_doctor_bytes",),
     "4d4-a2-20": ("tests.test_doctor_bytes",),
     "4d4-a2-21": ("tests.test_doctor_bytes", "tests.test_index"),
+    '4d4-a3-1': ('tests.test_doctor_bytes',),
+    '4d4-a3-2': ('tests.test_doctor_bytes',),
+    '4d4-a3-3': ('tests.test_doctor_bytes',),
+    '4d4-a3-4': ('tests.test_doctor_bytes',),
+    '4d4-a3-5': ('tests.test_doctor_bytes',),
+    '4d4-a3-6': ('tests.test_doctor_bytes',),
+    '4d4-a3-7': ('tests.test_doctor_bytes',),
+    '4d4-a3-8': ('tests.test_doctor_bytes',),
+    '4d4-a3-9': ('tests.test_doctor_bytes',),
+    '4d4-a3-10': ('tests.test_doctor_bytes',),
+    '4d4-a3-11': ('tests.test_doctor_bytes',),
+    '4d4-a3-12': ('tests.test_doctor_bytes',),
+    '4d4-a3-13': ('tests.test_doctor_bytes',),
+    '4d4-a3-14': ('tests.test_doctor_bytes',),
+    '4d4-a3-15': ('tests.test_doctor_bytes',),
+    '4d4-a3-16': ('tests.test_doctor_bytes',),
+    '4d4-a3-17': ('tests.test_doctor_bytes',),
+    '4d4-a3-18': ('tests.test_doctor_bytes',),
+    '4d4-a3-19': ('tests.test_doctor_bytes',),
+    '4d4-a3-20': ('tests.test_doctor_bytes',),
 }
 GUARD = (
     "4d4-a1-1",
@@ -168,4 +215,21 @@ GUARD = (
     "4d4-a2-14",
     "4d4-a2-15",
     "4d4-a2-16",
+    '4d4-a3-1',
+    '4d4-a3-2',
+    '4d4-a3-3',
+    '4d4-a3-4',
+    '4d4-a3-5',
+    '4d4-a3-7',
+    '4d4-a3-8',
+    '4d4-a3-10',
+    '4d4-a3-11',
+    '4d4-a3-12',
+    '4d4-a3-13',
+    '4d4-a3-14',
+    '4d4-a3-15',
+    '4d4-a3-16',
+    '4d4-a3-17',
+    '4d4-a3-18',
+    '4d4-a3-20',
 )

@@ -18,7 +18,7 @@ import stat
 import subprocess
 import sys
 import tempfile
-from typing import List, Optional
+from typing import Callable, List, Optional
 
 from gates import run_all
 from gates.lib import config, gitinfo, result
@@ -34,6 +34,7 @@ FLAGGED = ("tracked file is flagged assume-unchanged or skip-worktree; clear the
 TEST_TYPE = "commands.test must be a non-empty string or a non-empty list of non-empty strings"
 _SHA = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})")
 _UNSET = object()
+_NONBLOCK = getattr(os, "O_NONBLOCK", 0)
 _FRAMEWORK = "the framework path must be absolute and hold no control character"
 
 
@@ -65,9 +66,12 @@ def shim(name: str, framework: str) -> bytes:
     return os.fsencode(text)
 
 
-def _state(path: str, expected: bytes) -> str:
+def _state(path: str, expected: bytes, read: Optional[Callable[[str], Optional[bytes]]] = None) -> str:
     """``ok``, ``missing``, ``foreign`` (not a regular file, or no header on line 2) or ``stale`` (own header, other
-    bytes or mode)."""
+    bytes or mode). The ``lstat`` by path gives the kind and the mode. The bytes come from ``read(path)`` (Task 4d.4;
+    ``None`` is a hook that vanished since the ``lstat``: ``missing``; an ``OSError`` is ``foreign``); with no ``read`` the
+    file is opened non-blocking and its descriptor is ``fstat``ed, so an object that became a FIFO since the ``lstat`` is
+    ``foreign`` and never blocks the read."""
     try:
         st = os.lstat(path)
     except (FileNotFoundError, NotADirectoryError):
@@ -77,10 +81,19 @@ def _state(path: str, expected: bytes) -> str:
     if not stat.S_ISREG(st.st_mode):
         return "foreign"
     try:
-        with open(path, "rb") as fh:
-            data = fh.read()
+        if read is None:
+            with os.fdopen(os.open(path, os.O_RDONLY | _NONBLOCK), "rb") as fh:
+                if not stat.S_ISREG(os.fstat(fh.fileno()).st_mode):
+                    return "foreign"
+                data = fh.read()
+        else:
+            data = read(path)
     except OSError:
         return "foreign"
+    if data is None:
+        return "missing"
+    if type(data) is not bytes:
+        raise GateError("the hook bytes read must be of type bytes")
     lines = data.split(b"\n")
     if len(lines) < 2 or lines[1] != HEADER.encode("ascii"):
         return "foreign"
@@ -140,19 +153,26 @@ def install(root: str, framework: str) -> list:
     return []
 
 
-def status(root: str, framework: str) -> Result:
-    """``PASS githooks.<name>`` or ``FAIL githooks.<name>: missing | foreign | stale`` for each hook."""
-    return status_result(root, framework)
+def status(root: str, framework: str, *, read: Optional[Callable[[str], Optional[bytes]]] = None) -> Result:
+    """``PASS githooks.<name>`` or ``FAIL githooks.<name>: missing | foreign | stale`` for each hook. ``read`` is the
+    optional reader of Task 4d.4 (see ``status_result``)."""
+    return status_result(root, framework, read=read)
 
 
-def status_result(root: str, framework: str) -> Result:
-    """The ``Result`` of ``status`` (Task 3b.2): returned, never printed; a bad framework path or root is a GateError."""
+def status_result(root: str, framework: str, *, read: Optional[Callable[[str], Optional[bytes]]] = None) -> Result:
+    """The ``Result`` of ``status`` (Task 3b.2): returned, never printed; a bad framework path or root is a GateError.
+    ``read`` (Task 4d.4; ``None``: each hook is opened by path, non-blocking): for a caller that reads the hook files
+    itself, ``read(path)`` is asked once per hook with its absolute path and returns the exact ``bytes``, or ``None`` for a
+    file that is absent; an ``OSError`` it raises makes the hook ``foreign``. A ``read`` that is not callable and bytes of
+    another type (a subclass included) are a GateError."""
     _check_framework(framework)
     gitinfo._need_root(root)   # row ET4 (Q-RS4-1 (A)): an exact non-empty str
+    if read is not None and not callable(read):
+        raise GateError("the hook reader must be callable or None")
     hooks = gitinfo.hooks_dir(root)
     res = Result("githooks")
     for name in NAMES:
-        state = _state(os.path.join(hooks, name), shim(name, framework))
+        state = _state(os.path.join(hooks, name), shim(name, framework), read)
         if state == "ok":
             res.passed("githooks." + name)
         else:

@@ -10,9 +10,9 @@ import fnmatch
 import os
 import re
 import stat
-from typing import List, Optional
+from typing import Callable, List, Optional
 
-from gates.lib import gitinfo, migrations, print_table, schema
+from gates.lib import gitinfo, migrations, print_table, schema, yamlsub
 from gates.lib.fold_table import FOLD
 from gates.lib.result import GateError, _raw
 
@@ -134,9 +134,11 @@ def _token(id_: str) -> "re.Pattern":
     return re.compile(r"(?<![0-9A-Za-z_-])" + re.escape(id_) + r"(?![0-9A-Za-z_-])")
 
 
-def _regular_file_text(root: str, rel: str) -> str:
+def _regular_file_text(root: str, rel: str, read: Optional[Callable[[str], Optional[bytes]]] = None) -> str:
     """The text of the regular file ``rel`` under ``root``; every parent is a real directory (no symlink).
-    Raises OSError or UnicodeDecodeError, which the caller reports."""
+    Raises OSError or UnicodeDecodeError, which the caller reports. ``read`` (Task 4d.4; ``None``: the file is opened by
+    path): the caller's reader of the file's bytes, asked as ``read(rel)`` after the ``lstat`` chain; an absent file, bytes
+    of another type and whatever the reader refuses with are a ``YamlError``, which the caller reports."""
     cur = root
     parts = rel.split("/")
     for i, part in enumerate(parts):
@@ -147,6 +149,8 @@ def _regular_file_text(root: str, rel: str) -> str:
                 raise OSError("a parent is not a real directory")
         elif not stat.S_ISREG(mode):
             raise OSError("not a regular file")
+    if read is not None:
+        return yamlsub.read_via(lambda: read(rel), rel).decode("utf-8")
     with open(cur, "rb") as fh:
         return fh.read().decode("utf-8")
 

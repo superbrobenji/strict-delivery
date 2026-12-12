@@ -107,7 +107,7 @@ M = {
     'd3-dr-241-1': ('gates/tools/doctor.py', '    if found is None:', '    if found is not None:'),
     'd3-dr-247-1': ('gates/tools/doctor.py', '        return False\n    if data is None:', '        return False\n    if data is not None:'),
     'd3-dr-250-7': ('gates/tools/doctor.py', '    return len(lines) >= 3 and lines[1] == githooks.HEADER.encode("utf-8")', '    return len(lines) >= 3 and lines[1] != githooks.HEADER.encode("utf-8")'),
-    'd3-dr-255-1': ('gates/tools/doctor.py', '    return any(_has_header(root, d, n) for d in dirs for n in githooks.NAMES)', '    return all(_has_header(root, d, n) for d in dirs for n in githooks.NAMES)'),
+    'd3-dr-255-1': ('gates/tools/doctor.py', '    return any(_has_header(rd, root, d, n) for d in dirs for n in githooks.NAMES)', '    return all(_has_header(rd, root, d, n) for d in dirs for n in githooks.NAMES)'),
 }
 KILL = {
     'd3-dr-54-1': ('tests.test_doctor',),

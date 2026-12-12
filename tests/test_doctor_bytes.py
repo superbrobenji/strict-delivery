@@ -10,15 +10,16 @@ import builtins
 import errno
 import os
 import signal
+import stat
 import unittest
 from unittest import mock
 
 from gates import gate_schema
 from gates.lib import config, plugin, store, yamlsub
 from gates.lib.result import GateError
-from gates.tools import doctor, index
+from gates.tools import doctor, githooks, index
 from tests.doctor_base import Base, put
-from tests.helpers import make_repo, minimal_config, write_record
+from tests.helpers import git, make_repo, minimal_config, write_record
 from tests.test_index import dec, fnd
 
 CONFIG = ".strict-delivery/config.yml"
@@ -26,6 +27,7 @@ PLUGIN = ".claude-plugin/plugin.json"
 CONTEXT = ".strict-delivery/context.yml"
 DEC = ".strict-delivery/state/decisions/DEC-20261031-k3f9.yml"
 FND = ".strict-delivery/state/findings/F-20261031-k3f9.yml"
+ARCH = "docs/strict-delivery/architecture.md"
 
 
 class Blocked(BaseException):
@@ -489,6 +491,219 @@ class DoctorBytesTest(Base):
                 shown, name.replace("Ꟁ", "\\ua7c0")),
             "FAIL doctor.generated-tracked: not checked: doctor.indexes failed"])
         self.assertIn("PASS doctor.registers", out.splitlines())  # the record is schema-valid; only its name differs
+        self.assertEqual(code, 1)
+
+    # ============================================================================================ part A3 (4d.4)
+    def hooks_up(self):
+        """Both hook shims installed, the managed blocks, and an architecture file with two headings."""
+        self.green()
+        self.shims()
+        self.write(ARCH, "# Architecture\n\n## Part one\n\n## Part two\n")
+
+    def hook_path(self, name):
+        return os.path.join(self.r, ".git", "hooks", name)
+
+    @staticmethod
+    def hook_triples(res):
+        return [(ln.status, ln.id, ln.reason) for ln in res.lines]
+
+    def swap_after_lstat(self, path):
+        """``(patch, fired)``: while the patch is entered, the first ``os.lstat`` of ``path`` answers as the regular file it
+        is and then ``path`` becomes a FIFO (the file moved aside): the object swapped in after its check."""
+        real, fired = os.lstat, []
+
+        def lstat(p, *a, **kw):
+            st = real(p, *a, **kw)
+            if p == path and not fired:
+                fired.append(1)
+                os.rename(path, path + ".aside")
+                os.mkfifo(path)
+            return st
+        return mock.patch.object(os, "lstat", lstat), fired
+
+    def test_a3_each_hook_file_and_the_architecture_file_opened_once_per_run(self):  # R1, F-20261129-4hj9
+        self.hooks_up()
+        for variant in ("both shims", "foreign pre-commit"):
+            if variant == "foreign pre-commit":  # `_has_header` reads pre-commit, finds no header, then pre-push
+                put(self.hook_path("pre-commit"), b"#!/bin/sh\nexit 0\n")
+                os.chmod(self.hook_path("pre-commit"), 0o755)
+            for name in ("pre-commit", "pre-push", "architecture.md"):
+                with self.subTest(variant=variant, file=name):
+                    with OpenSpy(self, name) as spy:
+                        code, out, err = self.run_doctor()
+                    lines = out.splitlines()
+                    self.assertIn("PASS doctor.githooks.pre-push", lines)
+                    self.assertIn("PASS doctor.indexes", lines)
+                    self.assertEqual(self.by_path(spy), [])  # nothing reads it by path any more
+                    self.assertEqual(len(spy.fd_opens), 1, spy.fd_opens)
+
+    def test_a3_status_of_a_hook_swapped_to_a_fifo_after_its_check_is_foreign_and_never_blocks(self):  # F-20261129-p7tw, FS5
+        self.hooks_up()
+        fw = githooks.framework_dir()
+        path = self.hook_path("pre-push")
+        want = [("PASS", "githooks.pre-commit", ""), ("FAIL", "githooks.pre-push", "foreign")]
+        for fn in (githooks.status, githooks.status_result):
+            with self.subTest(fn=fn.__name__):
+                patch, fired = self.swap_after_lstat(path)
+                self.alarmed()
+                with patch:
+                    res = fn(self.r, fw)
+                self.assertEqual(fired, [1])  # the swap happened between the check and the read
+                self.assertTrue(stat.S_ISFIFO(os.lstat(path).st_mode))
+                self.assertEqual(self.hook_triples(res), want)
+                os.unlink(path)  # back to the shim for the next round
+                os.rename(path + ".aside", path)
+
+    @staticmethod
+    def refuse(path):
+        raise OSError(errno.EACCES, "refused")
+
+    def test_a3_the_hooks_reader_contract_and_exact_types(self):  # X1: every parameter of status and status_result
+        class B(bytes):
+            pass
+        self.hooks_up()
+        fw = githooks.framework_dir()
+        shims = {n: githooks.shim(n, fw) for n in githooks.NAMES}
+        asked = []
+
+        def reader(path):
+            asked.append(path)
+            return shims[os.path.basename(path)]
+        both = [("PASS", "githooks.pre-commit", ""), ("PASS", "githooks.pre-push", "")]
+        for fn in (githooks.status, githooks.status_result):
+            del asked[:]
+            self.assertEqual(self.hook_triples(fn(self.r, fw, read=reader)), both)
+            self.assertEqual(sorted(asked), sorted(self.hook_path(n) for n in githooks.NAMES))  # each hook once
+            self.assertEqual(self.hook_triples(fn(self.r, fw, read=None)), both)
+            for bad in (5, "x", b"x", object()):
+                with self.subTest(fn=fn.__name__, read=type(bad).__name__), self.assertRaises(GateError) as ctx:
+                    fn(self.r, fw, read=bad)
+                self.assertEqual(str(ctx.exception), "the hook reader must be callable or None")
+            for bad in (B(shims["pre-push"]), bytearray(shims["pre-push"]), "text", 7):
+                with self.subTest(fn=fn.__name__, returned=type(bad).__name__), self.assertRaises(GateError) as ctx:
+                    fn(self.r, fw, read=lambda p: bad)
+                self.assertEqual(str(ctx.exception), "the hook bytes read must be of type bytes")
+            with self.assertRaises(TypeError):  # the reader is keyword-only
+                fn(self.r, fw, reader)
+        self.assertEqual(self.hook_triples(githooks.status(self.r, fw, read=lambda p: None)),
+                         [("FAIL", "githooks.pre-commit", "missing"), ("FAIL", "githooks.pre-push", "missing")])
+        self.assertEqual(self.hook_triples(githooks.status(self.r, fw, read=self.refuse)),
+                         [("FAIL", "githooks.pre-commit", "foreign"), ("FAIL", "githooks.pre-push", "foreign")])
+        self.assertEqual(self.hook_triples(githooks.status(self.r, fw, read=lambda p: b"#!/bin/sh\nexit 0\n")),
+                         [("FAIL", "githooks.pre-commit", "foreign"), ("FAIL", "githooks.pre-push", "foreign")])
+        self.assertEqual(self.hook_triples(githooks.status(self.r, fw, read=lambda p: shims[os.path.basename(p)] + b"x\n")),
+                         [("FAIL", "githooks.pre-commit", "stale"), ("FAIL", "githooks.pre-push", "stale")])
+
+    def test_a3_the_architecture_file_is_read_through_the_reader_once(self):  # R1, X1: index.render's own reader contract
+        class B(bytes):
+            pass
+        self.green()
+        cfg = config.load(self.r)
+        calls = []
+        read = self.reader_over_files(calls)
+        self.assertEqual(index.render(self.r, cfg, read=read), index.render(self.r, cfg))
+        self.assertEqual(calls, [])  # an absent file is found absent by the lstat chain: the reader is not asked
+        self.write(ARCH, "# Architecture\n\n## Part one\n")
+        want = index.render(self.r, cfg)
+        self.assertIn("- Part one", want[cfg["paths"]["index"]])
+        self.assertEqual(index.render(self.r, cfg, read=read), want)
+        self.assertEqual(calls, [ARCH])
+        what = "%s: cannot be read as a UTF-8 regular file (%%s)" % ARCH
+        for bad, why in ((None, "cannot read file (%s)" % os.strerror(errno.ENOENT)),
+                         (B(b"# A\n"), "the bytes read must be of type bytes"), ("# A\n", "the bytes read must be of type bytes"),
+                         (b"\xff", "not valid UTF-8")):
+            with self.subTest(returned=type(bad).__name__), self.assertRaises(GateError) as ctx:
+                index.render(self.r, cfg, read=lambda rel: bad if rel == ARCH else read(rel))
+            self.assertEqual(str(ctx.exception), what % why)
+
+        def boom(rel):
+            raise yamlsub.YamlError(0, "%s: boom" % rel)
+        with self.assertRaises(GateError) as ctx:  # the reader's own refusal: its reason, the file name once
+            index.render(self.r, cfg, read=boom)
+        self.assertTrue(str(ctx.exception).endswith("(boom)") or str(ctx.exception).endswith(": boom"), str(ctx.exception))
+
+    def test_a3_reader_at_reads_below_a_base_once_and_refuses_what_is_not_a_path(self):  # R2, X1, H
+        class S(str):
+            pass
+        base = os.path.join(self.r, ".git")
+        put(os.path.join(base, "x.txt"), b"x\n")
+        rd = doctor._Reader(self.r)
+        a = rd.at(base, "x.txt")
+        self.assertEqual(a, b"x\n")
+        with mock.patch.object(os, "open", side_effect=AssertionError("opened")), \
+                mock.patch.object(os, "lstat", side_effect=AssertionError("lstat")):
+            self.assertIs(rd.at(base, "x.txt"), a)  # the second ask opens nothing
+        self.assertIsNone(rd.at(self.r, "x.txt"))  # the same name below another base is another file
+        put(os.path.join(self.r, "y.txt"), b"y\n")
+        self.assertIs(rd.bytes("y.txt"), rd.at(self.r, "y.txt"))  # ``bytes(rel)`` is ``at(root, rel)``
+        for bad in (S(base), os.fsencode(base), 5, None):
+            with self.subTest(base=type(bad).__name__), self.assertRaises(GateError) as ctx:
+                rd.at(bad, "x.txt")
+            self.assertEqual(str(ctx.exception), "the base to read from must be a str")
+        for bad in (S("x.txt"), b"x.txt", 5, None):
+            with self.subTest(rel=type(bad).__name__), self.assertRaises(GateError) as ctx:
+                rd.at(base, bad)
+            self.assertEqual(str(ctx.exception), "the path to read must be a str")
+        for bad in ("", "a//b", "../x", "./x", "a/../b", "x\x00y"):
+            with self.subTest(rel=bad), self.assertRaises(GateError):
+                rd.at(base, bad)
+        link = os.path.join(base, "l.txt")
+        os.symlink(os.path.join(self.tmp, "nowhere"), link)
+        with self.assertRaises(doctor._Unreadable) as ctx:  # a symlink below the base is refused as below the root
+            rd.at(base, "l.txt")
+        self.assertEqual(str(ctx.exception), "is a symlink")
+
+    def test_a3_the_hooks_reader_refuses_a_directory_that_is_neither_below_the_root_nor_the_common_dir(self):  # H: outside
+        self.hooks_up()
+        outside = os.path.join(self.tmp, "outside-hooks")  # inside this test's own mkdtemp sandbox
+        os.mkdir(outside)
+        put(os.path.join(outside, "pre-commit"), githooks.shim("pre-commit", githooks.framework_dir()))
+        read = doctor._hook_read(doctor._Reader(self.r), self.r)
+        with OpenSpy(self, "pre-commit") as spy:
+            with self.assertRaises(OSError) as ctx:
+                read(os.path.join(outside, "pre-commit"))
+        self.assertEqual((spy.fd_opens, spy.path_opens), ([], []))  # nothing outside is ever opened
+        self.assertEqual((ctx.exception.errno, ctx.exception.strerror), (errno.EACCES, "not a hooks directory of the repository"))
+        self.assertEqual(read(self.hook_path("pre-commit")), githooks.shim("pre-commit", githooks.framework_dir()))
+        self.assertIsNone(read(self.hook_path("post-commit")))  # an absent file below a hooks directory of the repository
+
+    def test_a3_hook_bytes_that_are_not_utf8_keep_the_verdicts_by_bytes(self):  # H, FS5 S9
+        self.hooks_up()
+        fw = githooks.framework_dir()
+        head = b"#!/bin/sh\n" + githooks.HEADER.encode("utf-8") + b"\n"
+        for name, data, want in (
+                ("own header, other bytes", head + b"\xff\xfe\n", "stale"),
+                ("non-UTF-8 first line", b"#!\xff\n" + githooks.HEADER.encode("utf-8") + b"\nx\n", "stale"),
+                ("no header", b"#!/bin/sh\n\xff\xfe\n", "foreign")):
+            with self.subTest(case=name):
+                put(self.hook_path("pre-commit"), data)
+                os.chmod(self.hook_path("pre-commit"), 0o755)
+                self.assertEqual(self.hook_triples(githooks.status(self.r, fw))[0], ("FAIL", "githooks.pre-commit", want))
+                lines = self.lines()
+                self.assertIn("FAIL doctor.githooks.pre-commit: %s" % want, lines)
+                self.assertIn("PASS doctor.githooks.pre-push", lines)
+                self.assertIn("PASS doctor.extras: git hooks: installed; CI: not installed", lines)
+
+    def test_a3_architecture_headings_of_4300_and_4301_digits_give_one_verdict(self):  # PC1
+        seen = set()
+        self.green()
+        for n in (4300, 4301):
+            with self.subTest(digits=n):
+                self.write(ARCH, "# Architecture\n\n## " + "1" * n + "\n")
+                lines = self.lines()
+                self.assertIn("PASS doctor.indexes", lines)
+                seen.add(tuple(ln for ln in lines if ln.startswith("FAIL")))
+        self.assertEqual(len(seen), 1)
+
+    def test_a3_a_hooks_path_holding_u_a7c0_gives_one_verdict(self):  # PC1: Cn on 3.9, Lu on 3.13
+        self.hooks_up()
+        name = "hooks-Ꟁ"
+        os.rename(os.path.join(self.r, ".git", "hooks"), os.path.join(self.r, name))
+        git(self.r, "config", "core.hooksPath", name)
+        code, out, err = self.run_doctor()
+        self.assertEqual([ln for ln in out.splitlines() if "githooks" in ln], [
+            "PASS doctor.githooks.pre-commit", "PASS doctor.githooks.pre-push",
+            "FAIL doctor.githooks.hooks-path: core.hooksPath is set (hooks-\\ua7c0); unset it to install the hooks"])
         self.assertEqual(code, 1)
 
 

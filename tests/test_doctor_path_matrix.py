@@ -68,7 +68,7 @@ NOT_REACHED = 76
 PER_SLOT = {"F1": 18, "F2": 18, "F3": 18, "F4": 18, "F5": 18, "F6": 18, "F7": 18, "F8": 18, "F9": 20, "F10": 20,
             "F11": 20, "P1": 18, "P2": 18, "P3": 18, "P4": 20, "P5": 18, "P6": 18, "P7": 18, "P8": 18, "P9": 18,
             "P10": 18}
-WALKED = ("F1", "F2", "F3", "F4", "F7", "F9", "P1", "P2", "P3", "P5", "P6", "P7")  # read by doctor's own descriptor walk
+WALKED = ("F1", "F2", "F3", "F4", "F7", "F9", "F10", "P1", "P2", "P3", "P5", "P6", "P7", "P8", "P9")  # read by doctor's own walk
 RECORDED = ("F5", "F6", "P4", "F8", "P10", "F11")  # W: OQ-D2, OQ-D3 (a): no text names this window
 BY_DESIGN_OUTSIDE = ("F7", "F8", "P10")  # a symlink is followed and loads: FS7 (S3), FS6 (OQ-D1 (a)); C moment
 
@@ -301,6 +301,10 @@ def swap_reason(cell):
 def expected_w(cell, base):
     """The lines of a W cell of a slot read by doctor's own descriptor walk; ``None``: the invariants only."""
     sid = cell.slot.ident
+    if sid == "F6" and cell.state in ("S3", "S4", "S5", "S6", "S7"):  # FS5 (S2-S7 `foreign`), F-20261129-p7tw: the pre-push hook
+        # swapped to a directory, a symlink (to a file inside or outside, or dangling) or a FIFO after the check is refused by
+        # the descriptor walk (never followed, never blocks) and judged `foreign`; the other hook and `extras` keep their lines
+        return put_line(list(base), "doctor.githooks.pre-push", "FAIL doctor.githooks.pre-push: foreign")
     if sid not in WALKED:
         return None
     why = [swap_reason(cell)]
@@ -316,6 +320,12 @@ def expected_w(cell, base):
         # FIFO...) and refuses it as at moment C; swapped to absent, the index lists no record at all
         out = put_line(out, "doctor.registers", "FAIL doctor.registers: schema.decision.%s" % DEC)
         return out if cell.state == "S1" else indexes_failed(out, DEC + ": not a regular file named <id>.yml")
+    if sid in ("F10", "P8", "P9"):  # FS8, IX3, F-20261129-6rqy: the registers were read before the swap and pass; the index
+        # read of the architecture file (the one read of it, by the descriptor walk) is refused with the walk's own reason
+        # (never read outside, never blocked) and `indexes` fails with it; `generated-tracked` is then not checked
+        out = put_line(out, "doctor.indexes", ("oneof", "FAIL doctor.indexes: %s: cannot be read as a UTF-8 regular file (" % ARCH,
+                                               ["%s)" % w for w in why]))
+        return put_line(out, "doctor.generated-tracked", "FAIL doctor.generated-tracked: not checked: doctor.indexes failed")
     if sid in ("P6", "P7"):  # FS8 / H4: the register read walks through the swapped parent and is refused there (never
         # followed); the render's lstat chain then refuses the parent as at moment C; swapped to absent: no records
         out = put_line(out, "doctor.registers", ("prefix", "FAIL doctor.registers: schema.decision.%s" % DEC))
@@ -340,14 +350,7 @@ def expected_w(cell, base):
 # today's behaviour, pinned at that behaviour, each with its observed outcome ``(exit code, ids of the FAIL lines, whether an
 # open reached the outside tree)`` and the reason. The findings of the class are minted by the controller. A fix of the
 # class makes ``test_pm_matrix_open_cells`` fail, so the entry goes with the fix.
-_REASON = "owner Q-CFG20-1 (a): read by path; task 'git hooks and doctor judge files from bytes'"
-_INDEXES = ("doctor.indexes", "doctor.generated-tracked")
-OPEN_CELLS = {
-    "F10.S5.W": ((0, (), True), _REASON),   # index._architecture -> decisions._regular_file_text: lstat chain, then open(path)
-    # the parents of that read, swapped to a symlink to an outside directory
-    "P8.S5.W": ((1, _INDEXES, True), _REASON),
-    "P9.S5.W": ((1, _INDEXES, True), _REASON),
-}
+OPEN_CELLS = {}  # F10.S5.W, P8.S5.W and P9.S5.W (architecture.md by path) went with the fix of Task 4d.4 part A3
 
 
 def observed(res):
@@ -693,10 +696,7 @@ def outcome(res):
         res["code"], "/".join(normalised(res)), res["hang"], res["exc"], res["swapped"], len(res["opened_outside"]))
 
 
-_BY_PATH = "read by path; FIFO swapped in after the check blocks the read; %s, task 4d.4"
-HANGS = {"F11.S7.W": "OQ-D3 (a): git reads a FIFO swapped in after doctor's lstat of GIT_INDEX_FILE and blocks",
-         "F6.S7.W": _BY_PATH % "F-20261129-p7tw",
-         "F10.S7.W": _BY_PATH % "F-20261129-498m"}
+HANGS = {"F11.S7.W": "OQ-D3 (a): git reads a FIFO swapped in after doctor's lstat of GIT_INDEX_FILE and blocks"}
 
 
 def expected_names(cell, base):
@@ -869,6 +869,15 @@ class DoctorPathMatrixTest(MatrixCase):
                 self.assertNotEqual(self.problems(cell), [], why)
                 self.assertEqual(observed(self.result(cell)), want, why)
                 sys.stderr.write("pm open cell %s: %s\n" % (ident, why))
+
+    def test_pm_matrix_hangs_still_hang(self):  # F-20261129-pwzd: a tolerated hang that no longer occurs is a stale entry
+        cells = {c.ident: c for c in all_cells()}
+        for ident, why in sorted(HANGS.items()):
+            self.assertIn(ident, cells)
+            with self.subTest(cell=ident):
+                res = self.result(cells[ident])
+                self.assertTrue(res["hang"] or "did not return within" in res["out"],
+                                "%s no longer hangs: remove it from HANGS (%s)" % (ident, why))
 
     def test_pm_matrix_failing_cells_are_the_open_cells(self):  # no other cell fails; every open cell does
         failing = sorted(c.ident for c in all_cells() if self.problems(c))

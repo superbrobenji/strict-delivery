@@ -27,6 +27,7 @@ on:
       - 'gates/lib/cleanup.py'
       - 'gates/lib/config.py'
       - 'gates/lib/context.py'
+      - 'gates/lib/decisions.py'
       - 'gates/lib/docmove.py'
       - 'gates/lib/drift.py'
       - 'gates/lib/gitinfo.py'
