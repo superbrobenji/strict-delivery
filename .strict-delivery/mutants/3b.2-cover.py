@@ -83,7 +83,7 @@ M = {
     # bashpolicy.py:371 nonguard: alias worklist loop
     'CV-B371-1': ('gates/lib/bashpolicy.py', '        while todo:\n', '        while not (todo):\n'),
     # bashpolicy.py:373 nonguard: alias cycle bookkeeping
-    'CV-B373-1': ('gates/lib/bashpolicy.py', '            if name in seen:\n', '            if name not in seen:\n'),
+    'CV-B373-1': ('gates/lib/bashpolicy.py', '            name = todo.pop()\n            if name in seen:\n', '            name = todo.pop()\n            if name not in seen:\n'),   # re-pointed (hooks 19, line 76): part 1c-B's `_merge_args_reason` adds a second `if name in seen:` at this indent
     # bashpolicy.py:377 guard: alias words reached from a git token
     'CV-B377-1': ('gates/lib/bashpolicy.py', '            if expansion.startswith("!"):\n', '            if expansion.startswith("!x"):\n'),
     # bashpolicy.py:378 ported: ch/hk2-3b2-mutants-task.py M39

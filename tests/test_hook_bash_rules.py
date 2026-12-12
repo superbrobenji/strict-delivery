@@ -2,9 +2,11 @@
 ``tests.hookrun.run_hook``): the RULE-A generators' H tier, the stdin-shell rows (R6, R7), the Task 3b.3 push, base and
 ref list classes and the Task 3b.2-F part 2a classes, split from tests/test_hook_bash.py by class with no test changed
 (Task 3b.3 batch). The expected values are written by hand from the input-domain tables (row ids in the comments)."""
+import itertools
 import json
 import os
 import random
+import re
 import sys
 import time
 import unittest
@@ -1540,10 +1542,9 @@ for _kind in gl.P2C_SPELLINGS:
 # whole-class rule, the program word, the `cd` form, the option before the subcommand, split words, the config error,
 # `gh repo sync`, `gh alias`), its wiring in `pre_bash.handle` (WH1-WH9 as far as the gh list), the stated limits for gh, the
 # version rows, and F-20261210-yvhk (the action writes in the bound agent's ref list). Expected lines are written by hand from
-# the rows. `gh pr merge` and `gh api` are STUBS in this part: every form is refused with the planned id (fail closed);
-# Task 3b.3 part 1c-B narrows them to the plan's pass shapes (GM1-GM17, GA1-GA16 and the verdicts of V1a-V1c, V4, HR9). The
-# rows of 1c-B that this part can only pin at the stub (digits, endpoint characters, percent forms) are pinned as "the stub
-# line, no exception, identical on both interpreters" and 1c-B re-points them (the stub constants G_MERGE, G_API).
+# the rows. `gh pr merge` is a STUB in this part: every form is refused with the planned id (fail closed); Task 3b.3 part 1c-B
+# narrows it to the plan's pass shapes (GM1-GM17 and the verdicts of V1a-V1c) and re-points the stub constant G_MERGE. `gh api`
+# is built in part 1c-B (GA1-GA16, V4, HR9): its rows are the classes after GhHookTest and the constants GA_* below.
 SHA40 = "0123456789abcdef0123456789abcdef01234567"
 G_COMPOUND = "FAIL hook.bash.compound: gh runs as its own command (%s); " + WAY
 G_NOT_GH = "FAIL hook.bash.not-gh: the program is not gh; " + WAY
@@ -1559,7 +1560,6 @@ G_OTHER = G_MERGE % ("gh pr merge allows only --delete-branch, --subject, --body
                      "options, each at most once, with a value for the last four")
 G_CONFIG = G_MERGE % "merge.mode cannot be read (%s), so gh pr merge is refused"
 CTRL = {"merge": {"mode": "controller"}}   # `merge.agent_may_merge(cfg)` is true
-G_API = "FAIL hook.bash.gh-api: every gh api call is refused until Task 3b.3 part 1c-B builds its rules; " + WAY   # the stub
 G_MERGE_CMD = "gh pr merge 7 --merge --match-head-commit " + SHA40
 G_BYPASS = ("FAIL hook.bash.bypass.no-verify: --no-verify and its abbreviations are refused; "
             "the human can run the command with the ! prefix")
@@ -1588,7 +1588,7 @@ class GhListTest(unittest.TestCase):
                 self.assertEqual(gh(text, **kw), want)
 
     def test_gt1_trigger_forms(self):   # GT1, GM13, GM16, LM2 (the trigger words and what runs the rules)
-        self.rows(((G_MERGE_CMD, []), ("gh api x", [G_API]), ("gh 'api' x", [G_API]), ("gh repo sync", [G_SYNC]),
+        self.rows(((G_MERGE_CMD, []), ("gh api x", []), ("gh 'api' x", []), ("gh repo sync", [G_SYNC]),
                    ("gh alias set a b", [G_ALIAS]),
                    ("gh pr  merge 7", [G_REQUIRED]),   # two spaces: plain, the words are equal (GM13); no flags: refused
                    ("gh pr view 7", []), ("gh pr comment 7 -b 'see gh api'", []), ("gh pr list --search merge", []),
@@ -1623,13 +1623,13 @@ class GhListTest(unittest.TestCase):
             "env -i GH_TOKEN=x gh api x", "ghx api x gh", "echo gh pr merge")])
         self.rows((("sh -c 'gh api x'", [G_SHELL]), ("bash -c 'gh repo sync'", [G_SHELL]), ("env sh -c 'gh api x'", [G_SHELL]),   # GT2 member: a shell
                    ("/bin/zsh -c 'gh alias set a b'", [G_SHELL])))
-        self.rows((("/usr/local/bin/gh api x", [G_API]), ("./gh repo sync", [G_SYNC]), ("env gh api x", [G_API]),
-                   ("env -i gh api x", [G_API]), ("env -u HOME gh repo sync", [G_SYNC]), ("LANG=C gh alias set a b", [G_ALIAS]),
+        self.rows((("/usr/local/bin/gh api x", []), ("./gh repo sync", [G_SYNC]), ("env gh api x", []),
+                   ("env -i gh api x", []), ("env -u HOME gh repo sync", [G_SYNC]), ("LANG=C gh alias set a b", [G_ALIAS]),
                    ("env LANG=C gh repo sync", [G_SYNC])))
 
     def test_gt4_cd_form(self):   # GT4: `cd <dir> &&` is plain; the rules read the command after it
         self.rows((("cd /w && " + G_MERGE_CMD, []), ("cd /w && gh pr merge 7 --merge", [G_REQUIRED]),
-                   ("cd /w && gh api repos/o/r", [G_API]), ("cd /w && gh repo sync", [G_SYNC]),
+                   ("cd /w && gh api repos/o/r", []), ("cd /w && gh repo sync", [G_SYNC]),
                    ("cd /w && gh alias set a b", [G_ALIAS]), ("cd /w && gh pr view 7", []), ("cd /w && echo gh api x", [G_NOT_GH]),
                    ("cd /w; gh api x", [G_COMPOUND % "operator ;"])), cfg=CTRL)
 
@@ -1652,7 +1652,7 @@ class GhListTest(unittest.TestCase):
                          (dict(cfg={}), [G_CONFIG % "cfg: merge.mode is missing"]),
                          (dict(cfg={"merge": {"mode": "bogus"}}), [G_CONFIG % "cfg: merge.mode must be one of host, controller"])):
             with self.subTest(kw=kw):
-                self.rows(((G_MERGE_CMD, want), ("gh api repos/o/r", [G_API]), ("gh repo sync", [G_SYNC]),
+                self.rows(((G_MERGE_CMD, want), ("gh api repos/o/r", []), ("gh repo sync", [G_SYNC]),
                            ("gh alias import f", [G_ALIAS]), ("gh pr view 7", [])), **kw)
 
     def test_gs_repo_sync_and_alias(self):   # GS1, GS2
@@ -1666,7 +1666,7 @@ class GhListTest(unittest.TestCase):
     def test_every_actor_gets_the_same_lines(self):   # WH8: no agent condition in the list
         for key in ("session", "a1", "a2"):
             for text, want in (("gh repo sync", [G_SYNC]), ("gh alias set a b", [G_ALIAS]), (G_MERGE_CMD, []),
-                               ("gh api x", [G_API]), ("echo gh api x", [G_NOT_GH]), ("gh pr view 7", [])):
+                               ("gh api x", []), ("echo gh api x", [G_NOT_GH]), ("gh pr view 7", [])):
                 with self.subTest(key=key, text=text):
                     self.assertEqual(gh(text, agent_key=key, cfg=CTRL), want)
 
@@ -1683,20 +1683,12 @@ class GhListTest(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertIs(type(gh(text, cfg={})), list)
 
-    def test_hr9_endpoint_characters_reach_the_stub_only(self):   # HR9 at the stub: no exception, one line, bounded; 1c-B gives the verdicts
-        for endpoint in ("repos/o/../pulls/1/merge", "repos/o/r/pulls/%2e%2e/merge", "'repos/o/r/pulls/1/merge%00'", "x" * 4096,
-                         "./repos/o/r/pulls/1/merge", "'repos\\o\\r\\pulls\\1\\merge'", "'repos/o/r/pulls/1%2Fmerge'",
-                         "'repos/o/r/pulls/1%252Fmerge'", "'repos/o/r/pulls/1%zz'", "'repos/o/r/pulls/1/merge%'", "'%ff'"):
-            with self.subTest(endpoint=endpoint[:60]):
-                got = gl.bounded(lambda: gh("gh api " + endpoint, cfg={}), seconds=30)
-                self.assertEqual(got, [G_API])
-
     def test_v1_digits_4300_and_4301(self):   # V1a, V1b, V1c, V1d at the stub and for the other words: a number is text, never converted
         for count in (4300, 4301):
             digits = "9" * count
             for text, want in (("gh pr merge %s --merge --match-head-commit %s" % (digits, SHA40), []),   # a selector: text, passes (GM9)
                                ("gh pr merge 7 --merge --match-head-commit " + digits, [G_REQUIRED]),   # a sha of digits: refused (GM6)
-                               ("gh api repos/o/r/pulls/%s/merge" % digits, [G_API]), ("gh api repos/o/r/pulls/" + digits, [G_API]),
+                               ("gh api repos/o/r/pulls/%s/merge" % digits, [GA_MERGE]), ("gh api repos/o/r/pulls/" + digits, []),
                                ("gh repo sync " + digits, [G_SYNC]), ("gh alias set %s x" % digits, [G_ALIAS]),
                                ("gh pr view " + digits, []), ("gh pr comment 7 -b " + digits, [])):
                 with self.subTest(count=count, text=text[:40]):
@@ -1705,7 +1697,7 @@ class GhListTest(unittest.TestCase):
                     self.assertFalse(any(digits[:20] in line for line in got))   # the value is never echoed
 
     def test_v2_code_points_judged_as_ascii_only(self):   # V2a, V2b: U+A7C0 (case mapping differs 3.9/3.13), U+017F, U+212A, U+FB06
-        self.rows((("gh repo sync 'Ꟁ'", [G_SYNC]), ("gh alias set 'ꟁ' x", [G_ALIAS]), ("gh api 'repos/Ꟁ/r/pulls/1/merge'", [G_API]),
+        self.rows((("gh repo sync 'Ꟁ'", [G_SYNC]), ("gh alias set 'ꟁ' x", [G_ALIAS]), ("gh api 'repos/Ꟁ/r/pulls/1/merge'", [GA_MERGE]),
                    ("gh repo 'ſync'", []), ("gh alias 'ſet' a b", []), ("gh 'ſapi' x", []), ("gh repo 'sync2'", []),
                    ("gh repo sync 'ﬆ'", [G_SYNC]), ("gh 'ꟀAPI' x", []), ("'ɢH' api x", []), ("gh 'ａpi' x", []),
                    ("gh pr 'merge' 7", [G_REQUIRED]), ("gh pr 'Ꟁmerge' 7", [])), cfg=CTRL)   # the quoted word is `merge`: no flags, refused
@@ -1724,14 +1716,15 @@ class GhListTest(unittest.TestCase):
                     with self.assertRaises(type(exc)):
                         gh("gh api x")
 
-    def test_v4_percent_forms_same_result(self):   # V4 at the stub: the nine forms of B13 give the same line (no unquote in this part)
-        for tail in ("%2f", "%2F", "%252F", "%zz", "%", "%ff", "%00", "%2e%2e", "%41"):
+    def test_v4_percent_forms(self):   # V4: the nine forms of B13 in the segment before `merge`, decoded until stable (Q18 (a))
+        for tail, want in (("%2f", [GA_MERGE]), ("%2F", [GA_MERGE]), ("%252F", [GA_MERGE]), ("%zz", []), ("%", []),
+                           ("%ff", [GA_DECODE]), ("%00", [GA_CHARS]), ("%2e%2e", []), ("%41", [])):
             with self.subTest(tail=tail):
-                self.assertEqual(gh("gh api 'repos/o/r/pulls/1%smerge'" % tail, cfg={}), [G_API])
+                self.assertEqual(gh("gh api 'repos/o/r/pulls/1%smerge'" % tail, cfg={}), want)
 
     def test_long_input_is_linear(self):   # C4-1 (stream-common): 10**5 words per path of the list
         many = " ".join("w" * 3 for _ in range(10 ** 5))
-        for text, want in (("gh pr view 7 " + many, []), ("gh api x " + many, [G_API]), ("gh repo sync " + many, [G_SYNC]),
+        for text, want in (("gh pr view 7 " + many, []), ("gh api x " + many, [GA_ENDPOINTS]), ("gh repo sync " + many, [G_SYNC]),
                            ("gh alias set a " + many, [G_ALIAS]), ("echo gh api " + many, [G_NOT_GH]),
                            ("gh api x ; " + many, [G_COMPOUND % "operator ;"]), ("ls " + many, [])):
             with self.subTest(text=text[:20]):
@@ -1785,10 +1778,10 @@ class GhHookTest(ActorCase):
         self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", self.want(*lines)), command[:100])
 
     def test_gt1_wh8_every_actor_gets_the_same_lines(self):   # GT1, WH8 (no agent condition; no target line: a gh command is no git write)
-        for command, lines in ((G_MERGE_CMD, (G_HOST,)), ("gh api x", (G_API,)), ("gh repo sync", (G_SYNC,)),   # R is in host mode
+        for command, lines in ((G_MERGE_CMD, (G_HOST,)), ("gh repo sync", (G_SYNC,)),   # R is in host mode
                                ("gh alias set a b", (G_ALIAS,))):
             self.exact(command, lambda actor, lines=lines: self.want(*lines))
-        for command in ("gh pr view 7", "gh pr comment 7 -b 'see gh api'", "gh pr list --search merge", "gh repo view", "gh alias list",
+        for command in ("gh api x", "gh pr view 7", "gh pr comment 7 -b 'see gh api'", "gh pr list --search merge", "gh repo view", "gh alias list",
                         "gh alias delete a", "gh auth status", "gh pm 7"):
             for actor in self.actors():
                 with self.subTest(command=command, actor=actor[0]):
@@ -1801,23 +1794,22 @@ class GhHookTest(ActorCase):
                 ("echo gh api repos/o/r", (G_NOT_GH,)), ("nohup gh api x", (G_NOT_GH,)), ("xargs gh pr merge 7", (G_NOT_GH,)),
                 ("GH api x", (G_NOT_GH,)), ("env GH_TOKEN=x gh api x", (G_NOT_GH,)), ("sh -c 'gh api x'", (G_SHELL,)), ("bash -c 'gh repo sync'", (G_SHELL,)),
                 ("command gh api", (G_COMPOUND % "reserved word",)),
-                ("/usr/local/bin/gh api x", (G_API,)), ("env gh api x", (G_API,)), ("env -i gh api x", (G_API,)),
                 ("gh --repo o/r pr merge 7 --merge --match-head-commit " + SHA40, (G_OPTION,)), ("gh -R o/r api x", (G_OPTION,)),
                 ("gh --help api", (G_OPTION,)), ('gh pr mer""ge 7', (G_COMPOUND % "quoting",)), ('gh a""pi x', (G_COMPOUND % "quoting",))):
             with self.subTest(command=command):
                 self.sees(command, *lines)
-        for command in ("gh --version", "gh -R o/r pr view 7"):
+        for command in ("gh --version", "gh -R o/r pr view 7", "/usr/local/bin/gh api x", "env gh api x", "env -i gh api x"):
             with self.subTest(command=command):
                 self.passes(self.session(command), command)
 
     def test_gt4_cd_form(self):   # GT4
         self.sees("cd %s && gh repo sync" % self.R, G_SYNC)
-        self.sees("cd %s && gh api repos/o/r" % self.R, G_API)
+        self.passes(self.session("cd %s && gh api repos/o/r" % self.R))
         self.passes(self.session("cd %s && gh pr view 7" % self.R))
 
     def test_gt7_config_error(self):   # GT7: a config that does not load; only `pr merge` needs the config (refused with its reason)
         write(os.path.join(self.R, ".strict-delivery", "config.yml"), "schema: [\n")
-        for command, lines in (("gh repo sync", (G_SYNC,)), ("gh alias set a b", (G_ALIAS,)), ("gh api repos/o/r", (G_API,)),
+        for command, lines in (("gh repo sync", (G_SYNC,)), ("gh alias set a b", (G_ALIAS,)),
                                ("echo gh api x", (G_NOT_GH,))):
             with self.subTest(command=command):
                 self.sees(command, *lines)
@@ -1826,6 +1818,7 @@ class GhHookTest(ActorCase):
         head, tail = G_CONFIG.split("%s")   # the config's own text sits between; the line is one line
         self.assertTrue(r.stderr.startswith(head) and r.stderr.endswith(tail + "\n") and r.stderr.count("\n") == 1, r.stderr)
         self.passes(self.session("gh pr view 7"))
+        self.passes(self.session("gh api repos/o/r"))
 
     def test_gs3_sync_and_alias_not_plain(self):   # GS3
         self.sees("gh repo sync && ls", G_COMPOUND % "operator &&")
@@ -1899,10 +1892,366 @@ class GhHookTest(ActorCase):
         for count in (4300, 4301):
             digits = "9" * count
             self.sees("gh pr merge %s --merge --match-head-commit %s" % (digits, SHA40), G_HOST)   # R is in host mode (controller: GhMergeHookTest)
-            self.sees("gh api repos/o/r/pulls/%s/merge" % digits, G_API)
+            self.sees("gh api repos/o/r/pulls/%s/merge" % digits, GA_MERGE)
+            self.passes(self.session("gh api repos/o/r/pulls/" + digits))
             self.sees("gh repo sync " + digits, G_SYNC)
             self.passes(self.session("gh pr view " + digits))
-        self.sees("gh api 'repos/o/r/pulls/1%2Fmerge'", G_API)
+        self.sees("gh api 'repos/o/r/pulls/1%2Fmerge'", GA_MERGE)
+
+
+# ---- Task 3b.3 part 1c-B, `gh api` (ruling (3b), oracle O6b; decisions Q17 (a), Q18 (a), Q1 (a)): rows GA1-GA16, HR9, D9, V and
+# WH. The expected lines are written by hand from the rows (the reason texts are pinned here, word for word); the generated
+# test D9 takes its verdicts from a reference normaliser written below from ruling (3b) and O6b, not from the production helper.
+def _ga(reason):
+    return "FAIL hook.bash.gh-api: " + reason + "; " + WAY
+
+
+GA_MERGE = _ga("the pull-request merge endpoint is refused with every method")
+GA_METHOD = _ga("a method other than GET is refused")
+GA_GQL_METHOD = _ga("a method option is refused with graphql")
+GA_TWICE = _ga("a repeated method option is refused")
+GA_FIELD = _ga("a field option is refused outside graphql")
+GA_INPUT = _ga("an input option is refused")
+GA_OPTION = _ga("an option outside the read set is refused")
+GA_FLAGVAL = _ga("a flag with a value is refused")
+GA_NOVALUE = _ga("an option without its value is refused")
+GA_EQSTART = _ga("an option value that starts with = is refused")
+GA_ENDPOINTS = _ga("exactly one endpoint is required")
+GA_EMPTY = _ga("the endpoint is empty")
+GA_DECODE = _ga("the endpoint is not text after percent-decoding")
+GA_DEEP = _ga("the endpoint is percent-encoded too deeply")
+GA_CHARS = _ga("the endpoint holds a dot segment or a control character after decoding")
+GA_NOEQ = _ga("a graphql field without = is refused")
+GA_QSRC = _ga("the graphql query must come from -f or --raw-field")
+GA_QONE = _ga("exactly one graphql query field is required")
+GA_QTOK = _ga("the graphql query holds the token mutation or mergePullRequest")
+GA_MERGE_SPELLINGS = ("repos/o/r/pulls/1/merge", "/repos/o/r/pulls/1/merge", "'repos/o/r/pulls/1/merge?x=1'",
+                      "https://api.github.com/repos/o/r/pulls/1/merge", "repos/O/R/PULLS/1/MERGE", "repos/o/r/pulls/1%2Fmerge")
+
+
+def gq(text):
+    """A graphql read command with ``text`` as the query (``text`` holds no single quote)."""
+    return "gh api graphql -f query='%s'" % text
+
+
+class GhApiTest(unittest.TestCase):
+    """``gh_refusals`` for ``gh api`` (tb rows): no repository, no git call, no state read."""
+
+    def setUp(self):
+        patcher = mock.patch.object(gitinfo, "_run", side_effect=AssertionError("git read"))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def rows(self, rows, **kw):
+        for text, want in rows:
+            with self.subTest(text=text[:90]):
+                self.assertEqual(gh(text, **kw), want)
+
+    def test_ga1_reads_pass(self):   # GA1
+        self.rows([("gh api " + tail, []) for tail in (
+            "repos/o/r/pulls/1", "repos/o/r", "-X GET repos/o/r/pulls/1", "--method GET repos/o/r/pulls/1",
+            "--method=GET repos/o/r/pulls/1", "-XGET repos/o/r/pulls/1", "user", "repos/o/r/pulls/1 -X GET", "x")])
+
+    def test_ga2_write_methods(self):   # GA2: only the exact `GET` passes
+        self.rows([("gh api %s user" % tail, [GA_METHOD]) for tail in (
+            "-X POST", "-X PUT", "-X PATCH", "-X DELETE", "--method=PUT", "--method PUT", "-XPUT", "-X get", "-X ''", "-X Get",
+            "--method=", "-X 'GET '", "-X GETX")])
+        self.rows((("gh api user -X", [GA_NOVALUE]), ("gh api user --method", [GA_NOVALUE]),
+                   ("gh api -X GET -X GET user", [GA_TWICE]), ("gh api -X GET -X POST user", [GA_TWICE]),
+                   ("gh api -X=GET user", [GA_EQSTART])))
+
+    def test_ga3_fields_and_inputs(self):   # GA3: a field or an input is a write, even with GET
+        self.rows([("gh api %s user" % tail, [GA_FIELD]) for tail in (
+            "-f x=y", "-F x=y", "--field x=y", "--raw-field x=y", "-fx=y", "-Fx=y", "--field=x=y", "--raw-field=x=y",
+            "-X GET -f x=y", "-f x=y -X GET")])
+        self.rows([("gh api %s user" % tail, [GA_INPUT]) for tail in ("--input f", "--input -", "--input=f", "-X GET --input f")])
+        self.rows((("gh api user -f", [GA_NOVALUE]), ("gh api -f=x=y user", [GA_EQSTART])))
+
+    def test_ga4_merge_endpoint_every_spelling_every_method(self):   # GA4: GET included
+        for spelling in GA_MERGE_SPELLINGS:
+            for method in ("", "-X GET ", "-X PUT ", "-X POST ", "--method=DELETE ", "-f a=b "):
+                with self.subTest(spelling=spelling, method=method):
+                    self.assertEqual(gh("gh api %s%s" % (method, spelling)), [GA_MERGE])
+
+    def test_ga5_unquoted_question_mark_is_not_plain(self):   # GA5 (Q1 (a)): the compound line alone, no gh-api line
+        for method in ("", "-X GET ", "-X PUT "):
+            with self.subTest(method=method):
+                self.assertEqual(gh("gh api %srepos/o/r/pulls/1/merge?x=1" % method), [G_COMPOUND % "expansion"])
+        self.assertEqual(gh("gh api repos/o/r/pulls/1/merge#f"), [GA_MERGE])   # `#` inside a word is no comment: plain
+
+    def test_ga6_normalisation(self):   # GA6: prefix, query, fragment, repeated and trailing `/`, percent forms, placeholders
+        self.rows([("gh api " + endpoint, [GA_MERGE]) for endpoint in (
+            "http://h/repos/o/r/pulls/1/merge", "HTTPS://API.GITHUB.COM/repos/o/r/pulls/1/merge", "//repos/o/r/pulls/1/merge",
+            "repos//o//r/pulls/1/merge", "repos/o/r/pulls/1/merge/", "'repos/o/r/pulls/1/merge#frag'", "repos/o/r/pulls/1%2fmerge",
+            "repos%2Fo%2Fr%2Fpulls%2F1%2Fmerge", "repos/:owner/:repo/pulls/1/merge", "'repos/{owner}/{repo}/pulls/{n}/merge'",
+            "'repos/o/r/pulls/1/merge?'", "'repos/o/r/pulls/1/merge/?x=1#f'", "repos/o/r/pulls/1/%6Derge", "repos/o/r/pulls/1/%6derge",
+            "'https://api.github.com/repos/o/r/pulls/1/merge?per_page=1'", "ftp://x/repos/o/r/pulls/1/merge")])
+
+    def test_ga7_percent_edge(self):   # GA7 (Q18 (a)): invalid `%` stays literal; decode until stable; bad bytes and controls refused
+        self.rows((("gh api 'repos/o/r/pulls/1%zz'", []), ("gh api 'repos/o/r/pulls/1/merge%zz'", []),
+                   ("gh api 'repos/o/r/pulls/1/merge%'", []), ("gh api 'repos/o/r/pulls/1/merge%2'", []),
+                   ("gh api 'repos/o/r/pulls/1%252Fmerge'", [GA_MERGE]), ("gh api 'repos/o/r/pulls/1%25252Fmerge'", [GA_MERGE]),
+                   ("gh api 'repos/o/r/pulls/1%ff'", [GA_DECODE]), ("gh api 'repos/o/r/pulls/1%c3%28'", [GA_DECODE]),
+                   ("gh api 'repos/o/r/pulls/1%c3%a9'", []), ("gh api 'repos/o/r/pulls/1/merge%00'", [GA_CHARS]),
+                   ("gh api 'repos/o/r/pulls/1%20x'", []), ("gh api 'repos/o/r/pulls/1%c2%a0x'", []),   # space and NBSP are no control characters
+                   ("gh api 'repos/o/r/pulls/1%0amerge'", [GA_CHARS]), ("gh api 'repos/o/r/pulls/1%7fmerge'", [GA_CHARS]),
+                   ("gh api 'repos/o/r/pulls/1%c2%85'", [GA_CHARS]),
+                   ("gh api 'repos/o/r/pulls/%2e%2e/merge'", [GA_CHARS]), ("gh api 'repos/o/r/pulls/%252e%252e/merge'", [GA_CHARS]),
+                   ("gh api 'repos/o/r/pulls/%2E/merge'", [GA_CHARS]), ("gh api 'repos/o/r/pulls/1/merge?%00'", [GA_MERGE])))
+        for levels, want in ((16, [GA_MERGE]), (17, [GA_DEEP]), (40, [GA_DEEP])):   # `/` encoded `levels` times: the bound is 16 rounds
+            with self.subTest(levels=levels):
+                self.assertEqual(gh("gh api 'repos/o/r/pulls/1%%%s2Fmerge'" % ("25" * (levels - 1))), want)
+
+    def test_ga8_pattern_shape(self):   # GA8: exactly six non-empty segments `repos/*/*/pulls/*/merge`
+        shapes = ("repos/o/r/pulls/1/merge/x", "repos/o/r/pulls/merge", "repos/o/r/pulls/1/merge-x", "repos/o/r/issues/1/merge",
+                  "repos/o/r/pulls//merge", "repositories/1/pulls/1/merge", "api/v3/repos/o/r/pulls/1/merge", "repos/o/r/pulls/1/mergE2",
+                  "repos/o/r/pull/1/merge", "repo/o/r/pulls/1/merge")
+        self.rows([("gh api " + shape, []) for shape in shapes])
+        self.rows([("gh api -X PUT " + shape, [GA_METHOD]) for shape in shapes])
+        self.rows((("gh api --hostname h repos/o/r/pulls/1/merge", [GA_MERGE]), ("gh api repos/o/r/pulls/1/merge --hostname h", [GA_MERGE]),
+                   ("gh api repos/o/r/pulls/1/merge --zz", [GA_MERGE]), ("gh api --zz repos/o/r/pulls/1/merge", [GA_MERGE]),
+                   ("gh api repos/o/r user repos/o/r/pulls/1/merge", [GA_MERGE]), ("gh api --input f repos/o/r/pulls/1/merge", [GA_MERGE])))
+
+    def test_ga9_graphql_reads_pass(self):   # GA9
+        self.rows([(command, []) for command in (
+            "gh api graphql -f query='query { viewer { login } }'", "gh api graphql --raw-field query='query { viewer { login } }'",
+            "gh api /graphql -f query=x", "gh api GRAPHQL -f query=x", "gh api https://api.github.com/graphql -f query=x",
+            "gh api -f query=x graphql", "gh api graphql -fquery=x", "gh api graphql --raw-field=query=x", "gh api graphql/ -f query=x",
+            "gh api 'graphql?x=1' -f query=x")])
+
+    def test_ga10_graphql_mutation_token(self):   # GA10: the whole token `mutation`, ASCII-folded; a token is a run of [A-Za-z0-9_]
+        for text in ("mutation { mergePullRequest(input: {}) { clientMutationId } }", "Mutation { x }", "MUTATION { x }", "mutation{x}",
+                     "{mutation}", "# mutation", "query { mutation: viewer { id } }", "mutation-x", "x-mutation", "query {\n mutation { x } }",
+                     "a mutation b"):
+            with self.subTest(text=text):
+                self.assertEqual(gh(gq(text)), [GA_QTOK])
+        for text in ("mutations", "submutation", "mutation_x", "x_mutation", "mutation1", "query { viewer { login } }", "", "Mutatio"):
+            with self.subTest(text=text):
+                self.assertEqual(gh(gq(text)), [])
+
+    def test_ga11_merge_pull_request_token(self):   # GA11
+        for text in ("query { mergePullRequest }", "mergepullrequest", "MERGEPULLREQUEST", "mergePullRequest(input: {})",
+                     "mergePullRequest-x", "{mergePullRequest}"):
+            with self.subTest(text=text):
+                self.assertEqual(gh(gq(text)), [GA_QTOK])
+        for text in ("x_mergePullRequest", "mergePullRequestX", "merge Pull Request", "mergePullRequest2", "merge_pull_request"):
+            with self.subTest(text=text):
+                self.assertEqual(gh(gq(text)), [])
+
+    def test_ga12_query_source(self):   # GA12: the query only from `-f`/`--raw-field query=`, exactly one occurrence
+        self.rows((("gh api graphql -F query=@file", [GA_QSRC]), ("gh api graphql -F query='query { x }'", [GA_QSRC]),
+                   ("gh api graphql -f query=@file", []), ("gh api graphql --field query=x", [GA_QSRC]),
+                   ("gh api graphql --input q.json", [GA_INPUT]), ("gh api graphql -f owner=o", [GA_QONE]), ("gh api graphql", [GA_QONE]),
+                   ("gh api graphql -f query=", []), ("gh api graphql -f query=a -f query=b", [GA_QONE]),
+                   ("gh api graphql -f query=ok -F query=mutation", [GA_QSRC]), ("gh api graphql --raw-field query=x", []),
+                   ("gh api graphql --raw-field=query=x", []), ("gh api graphql -f query", [GA_NOEQ]),
+                   ("gh api graphql -f query=ok -f query=mutation", [GA_QONE]), ("gh api graphql -f Query=x", [GA_QONE]),
+                   ("gh api graphql -f query=mutation", [GA_QTOK]), ("gh api graphql -f owner=mutation -f query=x", []),
+                   ("gh api repos/o/r -f query=x", [GA_FIELD])))
+
+    def test_ga13_graphql_beyond_the_query(self):   # GA13 (Q17 (a)): variables pass, no method option, no header
+        self.rows((("gh api graphql -f owner=o -f query='query { x }'", []), ("gh api graphql -F n=1 -f query='query { x }'", []),
+                   ("gh api graphql -f query=x -X GET", [GA_GQL_METHOD]), ("gh api graphql -f query=x -X POST", [GA_GQL_METHOD]),
+                   ("gh api graphql -f query=x -X PUT", [GA_GQL_METHOD]), ("gh api graphql -f query=x --method=GET", [GA_GQL_METHOD]),
+                   ("gh api graphql -f query=x -H 'Accept: x'", [GA_OPTION]), ("gh api graphql -f query=x --jq .data", []),
+                   ("gh api graphql -f query=x --paginate", []), ("gh api graphql -F n=@f -f query=x", []),
+                   ("gh api graphql -f n -f query=x", [GA_NOEQ])))
+
+    def test_ga14_other_options(self):   # GA14 (Q17 (a)): the closed read set; everything else is refused
+        self.rows([("gh api repos/o/r " + tail, []) for tail in (
+            "--hostname h", "-q .x", "--jq .x", "-t x", "--template x", "--paginate", "--slurp", "-i", "--include", "--silent", "--cache 1h",
+            "--verbose", "-q.x", "--jq=.x", "--cache=1h", "--hostname=h", "-q -x")])
+        self.rows([("gh api repos/o/r " + tail, [GA_OPTION]) for tail in (
+            "-H 'X-HTTP-Method-Override: PUT'", "-H 'Accept: x'", "--header x", "--header=x", "-Hx", "-p x", "--preview x", "--zz", "--",
+            "-", "-h", "--help", "--cache-x 1h")])
+        self.rows((("gh api repos/o/r --paginate=true", [GA_FLAGVAL]), ("gh api repos/o/r -iq", [GA_FLAGVAL]), ("gh api repos/o/r -ip", [GA_FLAGVAL]),
+                   ("gh api repos/o/r -q", [GA_NOVALUE]), ("gh api repos/o/r --hostname", [GA_NOVALUE]),
+                   ("gh api repos/o/r -q=.x", [GA_EQSTART]),
+                   ("gh api", [GA_ENDPOINTS]), ("gh api repos/o/r user", [GA_ENDPOINTS]), ("gh api --paginate", [GA_ENDPOINTS]),
+                   ("gh api ''", [GA_EMPTY]), ("gh api /", [GA_EMPTY]), ("gh api 'https://h'", [GA_EMPTY]), ("gh api '?x=1'", [GA_EMPTY])))
+
+    def test_ga15_not_plain(self):   # GA15, GT2
+        self.rows((("gh api repos/o/r/pulls/1/merge && true", [G_COMPOUND % "operator &&"]), ("gh api x | jq .", [G_COMPOUND % "operator |"]),
+                   ("gh api x; ls", [G_COMPOUND % "operator ;"]), ("gh api repos/o/r > f", [G_COMPOUND % "redirection"]),
+                   ("gh api repos/o/r/pulls/1/merge?x=1", [G_COMPOUND % "expansion"])))
+
+    def test_ga16_line_text(self):   # GA16, CD7: fixed reasons, the endpoint and the values are never echoed
+        self.assertEqual(GA_MERGE, "FAIL hook.bash.gh-api: the pull-request merge endpoint is refused with every method; " + WAY)
+        marker = "zq9marker"
+        for text in ("gh api repos/%s/r/pulls/1/merge" % marker, "gh api -X PUT repos/%s/r" % marker, "gh api -f %s=1 repos/o/r" % marker,
+                     "gh api --input %s repos/o/r" % marker, "gh api --%s repos/o/r" % marker, "gh api repos/%s%%00" % marker,
+                     "gh api repos/%s/../r" % marker, "gh api repos/%s%%ff" % marker, "gh api repos/o/r %s" % marker,
+                     "gh api graphql -f query='mutation %s'" % marker, "gh api graphql -F query=%s" % marker,
+                     "gh api graphql -f %s=x" % marker, "gh api repos/o/r -X %s" % marker, "gh api repos/o/r -H %s" % marker):
+            with self.subTest(text=text):
+                lines = gh(text)
+                self.assertEqual(len(lines), 1)
+                self.assertTrue(lines[0].startswith("FAIL hook.bash.gh-api: "), lines[0])
+                self.assertTrue(lines[0].endswith("; " + WAY), lines[0])
+                self.assertNotIn(marker, lines[0])
+        reasons = {gh(text)[0] for text in ("gh api -X PUT x", "gh api -f a=b x", "gh api --zz x", "gh api", "gh api x/../y")}
+        self.assertEqual(reasons, {GA_METHOD, GA_FIELD, GA_OPTION, GA_ENDPOINTS, GA_CHARS})
+
+    def test_hr9_endpoint_characters(self):   # HR9: dot segments, `%2e%2e`, NUL, invalid UTF-8, a lone `%`, 4096 characters, `./`, `\`
+        for endpoint, want in (("repos/o/../pulls/1/merge", [GA_CHARS]), ("repos/o/r/pulls/%2e%2e/merge", [GA_CHARS]),
+                               ("'repos/o/r/pulls/1/merge%00'", [GA_CHARS]), ("x" * 4096, []), ("./repos/o/r/pulls/1/merge", [GA_CHARS]),
+                               ("'repos\\o\\r\\pulls\\1\\merge'", []), ("'repos/o/r/pulls/1%2Fmerge'", [GA_MERGE]),
+                               ("'repos/o/r/pulls/1%252Fmerge'", [GA_MERGE]), ("'repos/o/r/pulls/1%zz'", []),
+                               ("'repos/o/r/pulls/1/merge%'", []), ("'%ff'", [GA_DECODE]), ("%", []), ("..", [GA_CHARS]), (".", [GA_CHARS]), ("'x\udc80'", [GA_DECODE]),
+                               ("repos/o/r/pulls/1/merge/..", [GA_CHARS]), ("'" + "/" * 4000 + "repos/o/r/pulls/1/merge'", [GA_MERGE]),
+                               ("repos/" + "o" * 4096 + "/r/pulls/1/merge", [GA_MERGE]), ("'%" + "00" * 100 + "'", [GA_CHARS])):
+            with self.subTest(endpoint=endpoint[:60]):
+                self.assertEqual(gl.bounded(lambda: gh("gh api " + endpoint, cfg={}), seconds=30), want)
+
+    def test_hr9_long_percent_runs_are_bounded(self):   # HR9: a long run of `%25` stays linear (the decode is bounded, not repeated per pair)
+        self.assertEqual(gl.bounded(lambda: gh("gh api '%" + "25" * 30000 + "'"), seconds=30), [GA_DEEP])   # nested: one level per round
+        self.assertEqual(gl.bounded(lambda: gh("gh api '" + "%25" * 30000 + "'"), seconds=30), [])   # side by side: stable after one round
+        self.assertEqual(gl.bounded(lambda: gh("gh api '" + "%2f" * 30000 + "x'"), seconds=30), [])
+        self.assertEqual(gl.bounded(lambda: gh("gh api '" + "a%zz" * 30000 + "'"), seconds=30), [])
+
+    def test_v1_digits_in_the_pull_number(self):   # V (PC1): 4300 and 4301 digits are text, never converted
+        for count in (4300, 4301):
+            digits = "9" * count
+            with self.subTest(count=count):
+                self.assertEqual(gh("gh api repos/o/r/pulls/%s/merge" % digits), [GA_MERGE])
+                self.assertEqual(gh("gh api repos/o/r/pulls/%s" % digits), [])
+                self.assertEqual(gh("gh api -X PUT repos/o/r/pulls/%s" % digits), [GA_METHOD])
+                self.assertEqual(gh(gq("query { pr(number: %s) }" % digits)), [])
+
+    def test_v2_code_points_judged_as_ascii_only(self):   # V: U+017F, U+212A, U+FB06, U+A7C0 (and U+A7C1): the fold is ASCII only
+        self.rows((("gh api 'repoſ/o/r/pulls/1/merge'", []), ("gh api 'repos/o/r/pulls/1/Kerge'", []),
+                   ("gh api 'repos/o/r/pulﬆ/1/merge'", []), ("gh api 'repos/o/r/pulls/1/mergeꟀ'", []),
+                   ("gh api 'repos/K/r/pulls/1/merge'", [GA_MERGE]), ("gh api 'repos/Ꟁ/r/pulls/1/merge'", [GA_MERGE]),
+                   ("gh api 'REPOS/ꟁ/r/PULLS/1/MERGE'", [GA_MERGE]),
+                   (gq("mergePullRequſt"), []), (gq("mergePullRequeﬆ"), []), (gq("mutatiKon"), []),
+                   (gq("ſmutation"), [GA_QTOK]), (gq("ꟀMutationꟁ"), [GA_QTOK]), (gq("mergePullRequestK"), [GA_QTOK]),
+                   (gq("KmergePullRequest"), [GA_QTOK]), (gq("ﬆ MUTATION"), [GA_QTOK])))
+
+    def test_v3_a_base_exception_is_not_swallowed(self):   # V: a BaseException stand-in (BaseExceptionGroup on 3.11+) propagates
+        import builtins
+
+        class Stand(BaseException):
+            pass
+        raisers = [Stand("stand-in")]
+        if hasattr(builtins, "BaseExceptionGroup"):
+            raisers.append(builtins.BaseExceptionGroup("g", [KeyboardInterrupt()]))
+        for exc in raisers:
+            with self.subTest(exc=type(exc).__name__):
+                with mock.patch.object(gl.bp.urllib.parse, "unquote_to_bytes", side_effect=exc):
+                    with self.assertRaises(type(exc)):
+                        gh("gh api repos/o/r")
+
+    def test_actor_independent(self):   # WH8 for the api rule: the same lines for every actor key
+        for key in ("session", "a1", "a2"):
+            with self.subTest(key=key):
+                self.assertEqual(gh("gh api repos/o/r/pulls/1/merge", agent_key=key), [GA_MERGE])
+                self.assertEqual(gh("gh api repos/o/r/pulls/1", agent_key=key), [])
+
+
+# D9 (stream-common lines 72 and 79): the endpoint name comparison over the product prefix x case x encoding x suffix x shape x
+# method. The traversal order is shuffled with the recorded seed; `D9_REFERENCE` is the reference normaliser, written from ruling
+# (3b) and O6b with regular expressions (the production helper is a loop over `urllib.parse.unquote_to_bytes`), ASCII only.
+D9_SEED = 20261212
+D9_PREFIXES = ("", "/", "//", "http://h/", "https://api.github.com/", "HTTPS://API.GITHUB.COM/")
+D9_CASES = ("as is", "upper", "mixed")
+D9_ENCODINGS = (("/", None), ("%2F", "%{:02X}"), ("%2f", "%{:02x}"), ("%252F", "%25{:02X}"))   # the form of each `/`, of one letter
+D9_SUFFIXES = ("", "/", "?x=1", "#f")
+D9_SHAPES = (("repos", "o", "r", "pulls", "1", "merge"), ("repos", "o", "r", "pulls", "merge"),
+             ("repos", "o", "r", "pulls", "1", "merge", "x"), ("repos", "o", "r", "pulls", "1", "merge-x"),
+             ("repos", "o", "r", "issues", "1", "merge"), ("repos", "o", "", "pulls", "1", "merge"))
+D9_METHODS = ("", "-X GET", "-X PUT")
+D9_PRODUCT = len(D9_PREFIXES) * len(D9_CASES) * len(D9_ENCODINGS) * len(D9_SUFFIXES) * len(D9_SHAPES) * len(D9_METHODS)
+
+
+def d9_reference(raw):
+    """The merge verdict of ``raw`` by ruling (3b) and O6b: cut at `?` or `#`, drop a ``scheme://host`` prefix, decode ``%XX`` until
+    stable, collapse `/`, ASCII-fold; six non-empty segments ``repos/*/*/pulls/*/merge``."""
+    text = re.split(r"[?#]", raw, maxsplit=1)[0]
+    text = re.sub(r"^[A-Za-z][A-Za-z0-9+.-]*://[^/]*", "", text)
+    while True:
+        nxt = re.sub(r"%([0-9A-Fa-f]{2})", lambda found: chr(int(found.group(1), 16)), text)
+        if nxt == text:
+            break
+        text = nxt
+    segments = [part for part in text.lower().split("/") if part]
+    return len(segments) == 6 and segments[0] == "repos" and segments[3] == "pulls" and segments[5] == "merge"
+
+
+def d9_members():
+    """Every member of the product as ``(command, want)``; the unbuildable ones (none: the endpoint is always one single-quoted
+    word and no member needs a character the shell cannot carry) are dropped by ``buildable``."""
+    rng = random.Random(D9_SEED)
+    members = []
+    for prefix, case, (slash, letter), suffix, shape, method in itertools.product(
+            D9_PREFIXES, D9_CASES, D9_ENCODINGS, D9_SUFFIXES, D9_SHAPES, D9_METHODS):
+        segments = list(shape)
+        if case == "upper":
+            segments = [seg.upper() for seg in segments]
+        elif case == "mixed":
+            segments = [seg.upper() if rng.random() < 0.5 else seg.lower() for seg in segments]
+        if letter is not None:
+            segments[-1] = letter.format(ord(segments[-1][0])) + segments[-1][1:]
+        endpoint = prefix + slash.join(segments) + suffix
+        if not buildable(endpoint):
+            continue
+        want = [GA_MERGE] if d9_reference(endpoint) else ([GA_METHOD] if method == "-X PUT" else [])
+        members.append(("gh api %s'%s'" % (method + " " if method else "", endpoint), want))
+    rng.shuffle(members)
+    return members
+
+
+def buildable(endpoint):
+    return "'" not in endpoint   # the endpoint is one single-quoted word
+
+
+class GhApiGeneratedTest(unittest.TestCase):
+    """D9: one generated test over the whole product, both interpreters (the runner runs the module on each)."""
+
+    def test_d9_endpoint_name_comparison(self):
+        members = d9_members()
+        self.assertEqual(D9_PRODUCT, 5184)
+        self.assertEqual(len(members), D9_PRODUCT)   # nothing was filtered out
+        pol = gl.pol(cfg={})
+        wrong = []
+        for command, want in members:
+            got = gl.bp.gh_refusals(command, pol)
+            if got != want:
+                wrong.append((command, want, got))
+        self.assertEqual(wrong[:5], [])
+        for line in (GA_MERGE, GA_METHOD):   # each expected verdict occurs (the oracle is not constant)
+            self.assertTrue(any(want == [line] for _command, want in members), line)
+        self.assertTrue(any(want == [] for _command, want in members))
+
+
+class GhApiHookTest(ActorCase):
+    """WH: a passing GA1 command and a refused GA4 command through the production hook, each for the three actors."""
+
+    def want(self, *lines):
+        return "".join(line + "\n" for line in lines)
+
+    def test_wh_passing_reads_print_no_line(self):   # GA1, GA9, GA12-GA14 members
+        for command in ("gh api repos/o/r/pulls/1", "gh api -X GET repos/o/r/pulls/1", "gh api user",
+                        "gh api graphql -f query='query { viewer { login } }'", "gh api repos/o/r --jq .name --paginate",
+                        "cd %s && gh api repos/o/r" % self.R, "env gh api user"):
+            for actor in self.actors():
+                with self.subTest(command=command, actor=actor[0]):
+                    self.passes(self.run_actor(command, actor), command)
+
+    def test_wh_merge_endpoint_exit_2_for_every_actor(self):   # GA4, GA16: every method, every actor
+        for command in ("gh api repos/o/r/pulls/1/merge", "gh api -X GET repos/o/r/pulls/1/merge", "gh api -X PUT repos/o/r/pulls/1/merge",
+                        "gh api 'repos/O/R/PULLS/1/MERGE?x=1'", "gh api https://api.github.com/repos/o/r/pulls/1%2Fmerge",
+                        "gh api //repos/o/r/pulls/1/merge/"):
+            self.exact(command, lambda actor: self.want(GA_MERGE))
+
+    def test_wh_refused_writes_and_mutations(self):   # GA2, GA3, GA10, GA14
+        for command, line in (("gh api -X POST repos/o/r/issues/1/comments", GA_METHOD), ("gh api repos/o/r -f body=x", GA_FIELD),
+                              ("gh api graphql -f query='mutation { x }'", GA_QTOK), ("gh api repos/o/r -H 'X: y'", GA_OPTION),
+                              ("gh api repos/o/r/pulls/../1", GA_CHARS), ("gh api", GA_ENDPOINTS)):
+            with self.subTest(command=command):
+                self.exact(command, lambda actor, line=line: self.want(line))
+
+    def test_wh_ga5_unquoted_question_mark_gives_the_compound_line_alone(self):   # GA5 (Q1 (a))
+        self.exact("gh api repos/o/r/pulls/1/merge?x=1", lambda actor: self.want(G_COMPOUND % "expansion"))
 
 
 # ---- F-20261210-yvhk: the bound agent's ref list reaches the action writes of WRITE_ACTIONS (and the two read-unless
@@ -2189,7 +2538,7 @@ class GhMergeListTest(unittest.TestCase):
 
     def test_gt7_the_config_is_read_for_pr_merge_only(self):   # GT7: nothing else calls `agent_may_merge`
         with mock.patch.object(gl.bp, "agent_may_merge", side_effect=AssertionError("config read")):
-            for text, want in (("gh repo sync", [G_SYNC]), ("gh alias set a b", [G_ALIAS]), ("gh api x", [G_API]), ("gh pr view 7", []),
+            for text, want in (("gh repo sync", [G_SYNC]), ("gh alias set a b", [G_ALIAS]), ("gh api x", []), ("gh pr view 7", []),
                                ("gh pr merge-x 7", []), ("echo gh pr merge 7", [G_NOT_GH]), (G_MERGE_CMD + " && ls", [G_COMPOUND % "operator &&"]),
                                ("gh --repo o/r pr merge 7", [G_OPTION])):
                 with self.subTest(text=text):

@@ -1,7 +1,7 @@
 """PreToolUse Bash handler (Task 3b.2): the text refusals, the git-write target check and the refusals of a git commit; (Task 3b.3)
 the push, base and ref lists for a plain git command, and the ``gh`` list (``gh_refusals``: a text that names ``gh`` with ``api``,
-``alias``, ``pr merge`` or ``repo sync``; no git, config or state read, so a failing git never hides a gh line; its ``gh pr merge``
-and ``gh api`` rules are fail-closed stubs until part 1c-B).
+``alias``, ``pr merge`` or ``repo sync``; no git or state read, so a failing git never hides a gh line; its ``gh api``
+rule reads the words of the call (ruling (3b)); its ``gh pr merge`` rule also reads ``merge.mode`` of the loaded config, P:3789).
 
 It reads only ``tool_input["command"]``, prints nothing, writes nothing in the repository (the session store is the only
 write, entered once for a subagent), and builds a ``bashpolicy.Policy`` first for the hook's own root, then for the target
@@ -61,7 +61,8 @@ def _policy(ctx: HookContext, root: str, aliases: dict) -> Policy:
 
 def _gh_lines(ctx: HookContext, command: str) -> list:
     """The lines of the ``gh`` list (Task 3b.3 part 1c-A): the same for every actor. The policy holds no aliases and no branch
-    (``gh_refusals`` reads no git, config or state), so no git error can hide a gh line (WH6)."""
+    (``gh_refusals`` reads no git or state; only ``gh pr merge`` reads ``merge.mode`` of the loaded config), so no git error can
+    hide a gh line (WH6)."""
     cfg = ctx.cfg
     base = config.DEFAULTS["base_branch"] if cfg is None else cfg["base_branch"]   # `gh_refusals` reads no base: a non-empty name
     p = Policy(root=ctx.root, cfg=cfg, cfg_error=ctx.cfg_error, env=ctx.env, aliases={}, branch=None, base=base,
