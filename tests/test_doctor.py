@@ -513,7 +513,7 @@ class TestHardening(Base):
 
 
 class TestConfigParent(Base):
-    def test_h4_config_parent_symlink_or_file_refused(self):  # H4 (HC1, HC2): config.load follows a symlinked parent (U2 class)
+    def test_h4_config_parent_symlink_or_file_refused(self):  # H4 (HC1, HC2): a by-path read follows a symlinked parent (U2 class); doctor reads config.yml through config.load_read and its reader
         out = os.path.join(self.tmp, "out")
         shutil.copytree(os.path.join(self.r, ".strict-delivery"), out)
         shutil.rmtree(os.path.join(self.r, ".strict-delivery"))

@@ -115,6 +115,10 @@ M = {
     '4d4-b-91': ('gates/tools/init.py', '        fault = _workflow_fault(root, cfg, version, answers["ci"])\n        if fault is not None:', '        fault = _workflow_fault(root, cfg, version, answers["ci"])\n        if fault is None:'),
     '4d4-b-92': ('gates/tools/init.py', '    if os.path.islink(path):', '    if not os.path.islink(path):'),
     '4d4-b-93': ('gates/tools/init.py', '        return rel, "is a symlink"', '        return rel, "is a symlnk"'),
+    # the LOW commit (F-20261212-9vpq): the workflow file's link reads as doctor.extras' text
+    '4d4-b-94': ('gates/tools/init.py', '            if link is not None and stat.S_ISLNK(mode):', '            if link is None and stat.S_ISLNK(mode):'),
+    '4d4-b-95': ('gates/tools/init.py', '            if link is not None and stat.S_ISLNK(mode):', '            if link is not None and not stat.S_ISLNK(mode):'),
+    '4d4-b-96': ('gates/tools/init.py', 'link="is a symlink")', 'link="is a symlnk")'),
 }
 KILL = {
     '4d4-b-1': ('tests.test_init_existing_objects',),
@@ -205,6 +209,9 @@ KILL = {
     '4d4-b-91': ('tests.test_init_existing_objects',),
     '4d4-b-92': ('tests.test_init_existing_objects',),
     '4d4-b-93': ('tests.test_init_existing_objects',),
+    '4d4-b-94': ('tests.test_init_existing_objects',),
+    '4d4-b-95': ('tests.test_init_existing_objects',),
+    '4d4-b-96': ('tests.test_init_existing_objects',),
 }
 GUARD = (
     '4d4-b-1',
@@ -278,4 +285,6 @@ GUARD = (
     '4d4-b-90',
     '4d4-b-91',
     '4d4-b-92',
+    '4d4-b-94',
+    '4d4-b-95',
 )

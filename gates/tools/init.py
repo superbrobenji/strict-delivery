@@ -634,12 +634,13 @@ def _doctor_planned(paths: dict, files: list, dirs: list, reported: list) -> lis
     return out
 
 
-def _walk_fault(base: str, parts: list, last: str) -> tuple:
+def _walk_fault(base: str, parts: list, last: str, link: Optional[str] = None) -> tuple:
     """``(present, fault, where)`` of the components ``parts`` below ``base``, each looked at with ``lstat`` from the first, the
     walk ``doctor`` makes (``index._architecture`` for a file, ``schema.entries_of`` for a directory, ``doctor._dir_safe``
     for the hooks directory). The walk ends at the first absent component: ``(False, None, None)``, doctor reads nothing there. A
     symlink or a non-directory on the way is a fault in doctor's words, as is the last component when ``last`` is
-    ``"directory"``; when ``last`` is ``"file"`` a last component that is not a regular file is. ``where`` is the component
+    ``"directory"``; when ``last`` is ``"file"`` a last component that is not a regular file is (``link``, when given, is the
+    reason of a last component that is a symlink, dangling or not: the text of the doctor read that faults on it). ``where`` is the component
     (``parts`` joined up to it) the fault is in: the object a conflict line names (F-20261211-ijdr F5, one line per object).
     A path ``lstat`` refuses as too long is no fault of this walk: ``_over_long`` refuses it with its own line (one line per
     fault)."""
@@ -656,6 +657,8 @@ def _walk_fault(base: str, parts: list, last: str) -> tuple:
                 return False, None, None
             return True, "%s cannot be read (%s)" % (sub, e.strerror or type(e).__name__), sub
         if i == len(parts) - 1 and last == "file":
+            if link is not None and stat.S_ISLNK(mode):
+                return True, link, sub
             return True, None if stat.S_ISREG(mode) else "is not a regular file", sub
         if stat.S_ISLNK(mode):
             return True, "%s is a symlink; directories must be real directories" % sub, sub
@@ -755,7 +758,7 @@ def _workflow_fault(root: str, cfg: dict, version: str, ci: bool) -> Optional[tu
     (``doctor.ci``: another pin, stale, no pin line) is a fault when ``ci`` is false (D); with ``ci`` true init plans the file
     itself and its own note stands (``/strict-delivery:upgrade``)."""
     parts = CI_PATH.split("/")
-    present, fault, where = _walk_fault(root, parts, "file")
+    present, fault, where = _walk_fault(root, parts, "file", link="is a symlink")  # doctor.extras: ``_read_bytes``' text for a link
     if fault is not None:
         return where, fault, "doctor.extras"
     if not present:

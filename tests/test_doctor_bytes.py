@@ -224,6 +224,98 @@ class DoctorBytesTest(Base):
             config.load_read(self.r, good)
         self.assertEqual(str(ctx.exception), "%s: the reader must be callable" % CONFIG)
 
+    def test_f1_exact_types_of_the_bytes_and_the_names(self):  # X1, T1-T3, PC1 (F-20261212-mycy)
+        class B(bytes):
+            pass
+
+        class S(str):
+            pass
+        self.assertEqual(yamlsub.load_bytes(b"a: 1\n", "x.yml"), {"a": 1})
+        self.assertEqual(yamlsub.load_bytes(b"a: 1\n", "Ꟁ.yml"), {"a": 1})  # PC1: U+A7C0 in an exact str is accepted
+        for bad in (B(b"a: 1\n"), bytearray(b"a: 1\n"), memoryview(b"a: 1\n"), "a: 1\n", None):  # T1
+            with self.subTest(data=type(bad).__name__), self.assertRaises(yamlsub.YamlError) as ctx:
+                yamlsub.load_bytes(bad, "x.yml")
+            self.assertEqual((ctx.exception.line, ctx.exception.reason),
+                             (0, "load_bytes: data must be of type bytes, got %s" % type(bad).__name__))
+        for bad in (S("x.yml"), 5, b"x.yml"):  # T2: ``shown`` of each of the three, refused before ``read`` is called
+            calls = []
+
+            def read():
+                calls.append(1)
+                return b"a: 1\n"
+            for name, call in (("load_bytes", lambda: yamlsub.load_bytes(b"a: 1\n", bad)),
+                               ("read_via", lambda: yamlsub.read_via(read, bad)),
+                               ("load_read", lambda: yamlsub.load_read(read, bad))):
+                with self.subTest(fn=name, shown=type(bad).__name__), self.assertRaises(yamlsub.YamlError) as ctx:
+                    call()
+                self.assertEqual((ctx.exception.line, ctx.exception.reason),
+                                 (0, "%s: shown must be of type str, got %s" % (name, type(bad).__name__)))
+            self.assertEqual(calls, [])
+        verdicts = set()  # PC1: 4300 and 4301 digits, one verdict on both interpreters
+        for n in (4300, 4301):
+            try:
+                yamlsub.load_bytes(b"a: " + b"9" * n + b"\n", "x.yml")
+                verdicts.add("loaded")
+            except yamlsub.YamlError as e:
+                verdicts.add(e.reason)
+        self.assertEqual(len(verdicts), 1, verdicts)
+        for bad in (S(self.r), os.fsencode(self.r), 5, None):  # T3: ``config.load_read``'s root
+            with self.subTest(root=type(bad).__name__), self.assertRaises(GateError) as ctx:
+                config.load_read(bad, lambda: b"x")
+            self.assertEqual(str(ctx.exception), "%s: root must be of type str, got %s" % (CONFIG, type(bad).__name__))
+        with open(os.path.join(self.r, CONFIG), "rb") as fh:
+            good = fh.read()
+        self.assertIsInstance(config.load_read(self.r, lambda: good), dict)
+
+    def test_f3_a_symlinked_parent_reads_as_a_parent_and_a_symlinked_file_as_a_file(self):  # R1 (F-20261212-pmdf)
+        sd = os.path.join(self.r, ".strict-delivery")
+        outside = os.path.join(self.tmp, "outside-sd")
+        os.mkdir(outside)
+        put(os.path.join(outside, "config.yml"), b"x: 1\n")
+        absent = "cannot read file (%s)" % os.strerror(errno.ENOENT)
+
+        def reason():
+            with self.assertRaises(doctor._Unreadable) as ctx:
+                doctor._Reader(self.r).bytes(CONFIG)
+            return doctor._config_reason(self.r, ctx.exception)
+        os.rename(sd, sd + ".aside")  # the parent a symlink: dangling, to a directory inside the root, to one outside
+        for name, target in (("dangling", os.path.join(self.tmp, "nowhere")), ("inside", sd + ".aside"), ("outside", outside)):
+            os.symlink(target, sd)
+            try:
+                with self.subTest(parent=name):
+                    self.assertEqual(reason(), "parent .strict-delivery is a symlink")
+            finally:
+                os.unlink(sd)
+        os.rename(sd + ".aside", sd)
+        config_yml = os.path.join(self.r, CONFIG)  # the file a symlink: dangling reads as the lstat-follow failure, a link that resolves as a link
+        inside = os.path.join(self.r, "inside.yml")
+        put(inside, b"x: 1\n")
+        os.rename(config_yml, config_yml + ".aside")
+        for name, target, want in (("dangling", os.path.join(self.tmp, "nowhere"), absent), ("inside", inside, "is a symlink"),
+                                   ("outside", os.path.join(outside, "config.yml"), "is a symlink")):
+            os.symlink(target, config_yml)
+            try:
+                with self.subTest(file=name):
+                    self.assertEqual(reason(), want)
+            finally:
+                os.unlink(config_yml)
+        os.rename(config_yml + ".aside", config_yml)
+
+    def test_f4_a_str_subclass_framework_dir_goes_to_the_plugin_each_time_and_an_exact_str_is_read_once(self):  # K4
+        class S(str):
+            pass
+        rd = doctor._Reader(self.r)
+        with mock.patch.object(plugin, "manifest", wraps=plugin.manifest) as m:
+            for _ in range(2):  # not memoised: the plugin refuses a subclass itself, each time
+                with self.assertRaises(GateError) as ctx:
+                    rd.manifest(S(self.fw))
+                self.assertTrue(str(ctx.exception).startswith("framework_dir "), str(ctx.exception))
+        self.assertEqual(m.call_count, 2)
+        with mock.patch.object(plugin, "manifest", wraps=plugin.manifest) as m:
+            first = rd.manifest(self.fw)
+            self.assertIs(rd.manifest(self.fw), first)
+        self.assertEqual(m.call_count, 1)
+
     def test_a1_reader_refuses_paths_that_are_not_normalised(self):  # H: nothing escapes the root, nothing is opened
         rd = doctor._Reader(self.r)
         with mock.patch.object(os, "open", side_effect=AssertionError("opened")):
@@ -655,6 +747,28 @@ class DoctorBytesTest(Base):
             rd.at(base, "l.txt")
         self.assertEqual(str(ctx.exception), "is a symlink")
 
+    def test_z4da_the_reader_takes_only_the_root_or_the_common_dir_as_a_base(self):  # H: nothing outside is read (F-20261212-z4da)
+        put(os.path.join(self.tmp, "outside.txt"), b"o\n")
+        put(os.path.join(self.r, "x.txt"), b"x\n")
+        put(os.path.join(self.r, ".git", "y.txt"), b"y\n")
+        rd = doctor._Reader(self.r)
+        want = "%s: not the root or the git common directory of the root"
+        self.assertEqual(rd.at(os.path.join(self.r, ".git"), "y.txt"), b"y\n")  # the common directory (``.git`` here), asked of git
+        with mock.patch.object(os, "open", side_effect=AssertionError("opened")), \
+                mock.patch.object(doctor, "_common_dir", side_effect=AssertionError("git asked again")):  # once per reader
+            for base, rel in (("/etc", "hosts"), (self.tmp, "outside.txt"), (os.path.dirname(self.r), "outside.txt"),
+                              ("relative", "x.txt"), (".", "x.txt"), ("", "x.txt"), (self.r + "/.", "x.txt"),
+                              (self.r + os.sep, "x.txt"), (os.path.join(self.r, "sub", ".."), "x.txt"),
+                              (os.path.join(self.r, ".git", "hooks"), "x.txt")):
+                with self.subTest(base=base), self.assertRaises(GateError) as ctx:
+                    rd.at(base, rel)
+                self.assertEqual(str(ctx.exception), want % base)
+        self.assertEqual(rd.at(self.r, "x.txt"), b"x\n")  # the root
+        spelled = doctor._Reader(self.r + "/.")  # a root as its caller spells it: its ``os.path.abspath`` spelling is the root too
+        self.assertEqual(spelled.at(os.path.abspath(self.r), "x.txt"), b"x\n")
+        self.assertEqual(spelled.at(self.r + "/.", "x.txt"), b"x\n")
+        self.assertEqual(spelled.at(os.path.join(self.r, ".git"), "y.txt"), b"y\n")
+
     def test_a3_the_hooks_reader_refuses_a_directory_that_is_neither_below_the_root_nor_the_common_dir(self):  # H: outside
         self.hooks_up()
         outside = os.path.join(self.tmp, "outside-hooks")  # inside this test's own mkdtemp sandbox
@@ -749,6 +863,8 @@ class DoctorBytesTest(Base):
         put(os.path.join(out_dir, "handoff.md"), self.OUTSIDE_HANDOFF)
         out_file = os.path.join(self.tmp, "outside-handoff.md")
         put(out_file, self.OUTSIDE_HANDOFF)
+        in_file = os.path.join(self.r, "inside-handoff.md")  # inside the repository root (self.r), unlike out_file
+        put(in_file, self.HANDOFF)
         folder = os.path.dirname(path)
 
         def aside(p):
@@ -759,6 +875,7 @@ class DoctorBytesTest(Base):
             os.rename(p + ".aside", p)
         return {
             "symlink to an outside file": (lambda: (aside(path), os.symlink(out_file, path)), lambda: back(path), "is a symlink"),
+            "symlink to an inside file": (lambda: (aside(path), os.symlink(in_file, path)), lambda: back(path), "is a symlink"),
             "fifo": (lambda: (aside(path), os.mkfifo(path)), lambda: back(path), "is not a regular file"),
             "directory": (lambda: (aside(path), os.mkdir(path)), lambda: back(path), "is not a regular file"),
             "plan folder to a symlink to an outside directory":
@@ -770,13 +887,16 @@ class DoctorBytesTest(Base):
     def test_c1_the_handoff_at_the_check_keeps_the_verdicts(self):  # D1 C: the lstat chain's verdicts are unchanged
         self.green()
         p = self.handoff_at()
-        inside = os.path.join(self.tmp, "inside-handoff.md")
+        outside = os.path.join(self.tmp, "outside-handoff.md")  # self.tmp holds the repository (self.r) and lies above it
+        put(outside, self.HANDOFF)
+        inside = os.path.join(self.r, "inside-handoff.md")  # a file inside the repository root
         put(inside, self.HANDOFF)
         refused = "FAIL doctor.indexes: %s: cannot be read as a UTF-8 regular file (%%s)" % self.rel_handoff()
         for name, make, want in (
                 ("regular", lambda: put(p, self.HANDOFF), "PASS doctor.indexes"),
                 ("absent", lambda: None, "PASS doctor.indexes"),
-                ("symlink to a file", lambda: os.symlink(inside, p), refused % "not a regular file"),
+                ("symlink to a file outside the repository", lambda: os.symlink(outside, p), refused % "not a regular file"),
+                ("symlink to a file inside the repository", lambda: os.symlink(inside, p), refused % "not a regular file"),
                 ("directory", lambda: os.mkdir(p), refused % "not a regular file"),
                 ("fifo", lambda: os.mkfifo(p), refused % "not a regular file"),
                 ("non-UTF-8 bytes", lambda: put(p, b"---\nblock: \xff\n---\n"), refused % "not valid UTF-8")):
@@ -885,6 +1005,22 @@ class DoctorBytesTest(Base):
             code, out, err = self.run_doctor()
         self.assertEqual(self.indexes_line(out), "PASS doctor.indexes")
         self.assertEqual((self.by_path(spy), len(spy.fd_opens)), ([], 1))
+
+    def test_c1_a_plan_folder_name_of_invalid_utf8_bytes_gives_one_verdict(self):  # H: non-UTF-8 names (F-20261212-ayuf)
+        self.green()
+        folder = os.fsencode(os.path.join(self.r, self.PS)) + b"/p\xff"
+        try:
+            os.makedirs(folder)
+        except OSError as e:
+            if e.errno not in (errno.EILSEQ, errno.EINVAL):
+                raise
+            self.skipTest("this filesystem refuses a name of invalid UTF-8 bytes (%s)" % e.strerror)
+        put(folder + b"/handoff.md", self.HANDOFF)
+        self.alarmed()
+        code, out, err = self.run_doctor()
+        self.assertEqual(err, "")  # no traceback: one indexes line, a verdict, and the exit code of one
+        self.assertIn(code, (0, 1))
+        self.assertTrue(self.indexes_line(out).startswith(("PASS doctor.indexes", "FAIL doctor.indexes: ")))
 
     # ------------------------------------------------------------- F-20261129-ck53: doctor.context rows with no test
     CTX_BAD_PATH = ("FAIL doctor.input: .strict-delivery/config.yml: paths.context: "

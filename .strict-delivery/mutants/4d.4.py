@@ -104,6 +104,20 @@ M = {
     '4d4-a3-20': ('gates/tools/index.py', '    except yamlsub.YamlError as e:\n        raise GateError("%s: cannot be read as a UTF-8', '    except yamlsub.EmitError as e:\n        raise GateError("%s: cannot be read as a UTF-8'),
     # Task 4d.4 part C1: the plan folders' handoffs through the run's reader
     '4d4-c1-1': ('gates/tools/index.py', '        except yamlsub.YamlError as e:\n            raise GateError("%s: cannot be read as a UTF-8', '        except yamlsub.EmitError as e:\n            raise GateError("%s: cannot be read as a UTF-8'),
+    # Task 4d.4 LOW commit (reviews 2 and 3): exact types (F-20261212-mycy), the parent text (-pmdf), the reader's bases (-z4da), the hook handler (-68fb)
+    '4d4-low-1': ('gates/lib/yamlsub.py', '    if type(value) is not want:', '    if type(value) is want:'),
+    '4d4-low-2': ('gates/lib/yamlsub.py', '    if type(value) is not want:', '    if not isinstance(value, want):'),
+    '4d4-low-3': ('gates/lib/yamlsub.py', '{param} must be of type {want.__name__}', '{param} must be of typ {want.__name__}'),
+    '4d4-low-4': ('gates/lib/config.py', 'if type(root) is not str:', 'if type(root) is str:'),
+    '4d4-low-5': ('gates/lib/config.py', 'if type(root) is not str:', 'if not isinstance(root, str):'),
+    '4d4-low-6': ('gates/lib/config.py', 'root must be of type str', 'root must be of typ str'),
+    '4d4-low-7': ('gates/tools/doctor.py', '"symlink" if last else "parent-symlink")', '"symlink" if not last else "parent-symlink")'),
+    '4d4-low-8': ('gates/tools/doctor.py', '        if base != self.root and base != os.path.abspath(self.root) and base != self._common():', '        if base == self.root and base != os.path.abspath(self.root) and base != self._common():'),
+    '4d4-low-9': ('gates/tools/doctor.py', '        if base != self.root and base != os.path.abspath(self.root) and base != self._common():', '        if base != self.root and base == os.path.abspath(self.root) and base != self._common():'),
+    '4d4-low-10': ('gates/tools/doctor.py', '        if base != self.root and base != os.path.abspath(self.root) and base != self._common():', '        if base != self.root and base != os.path.abspath(self.root) and base == self._common():'),
+    '4d4-low-11': ('gates/tools/doctor.py', 'not the root or the git common directory of the root', 'not the root or the git common directory of the rooT'),
+    '4d4-low-12': ('gates/tools/doctor.py', '        if self._common_dir_memo is None:', '        if self._common_dir_memo is not None:'),
+    '4d4-low-13': ('gates/tools/doctor.py', '            raise OSError(errno.EIO, str(e)) from None', '            return None'),
 }
 KILL = {
     "4d4-a1-1": ("tests.test_doctor_bytes",),
@@ -180,6 +194,19 @@ KILL = {
     '4d4-a3-19': ('tests.test_doctor_bytes',),
     '4d4-a3-20': ('tests.test_doctor_bytes',),
     '4d4-c1-1': ('tests.test_doctor_bytes',),
+    '4d4-low-1': ('tests.test_doctor_bytes',),
+    '4d4-low-2': ('tests.test_doctor_bytes',),
+    '4d4-low-3': ('tests.test_doctor_bytes',),
+    '4d4-low-4': ('tests.test_doctor_bytes',),
+    '4d4-low-5': ('tests.test_doctor_bytes',),
+    '4d4-low-6': ('tests.test_doctor_bytes',),
+    '4d4-low-7': ('tests.test_doctor_bytes',),
+    '4d4-low-8': ('tests.test_doctor_bytes',),
+    '4d4-low-9': ('tests.test_doctor_bytes',),
+    '4d4-low-10': ('tests.test_doctor_bytes',),
+    '4d4-low-11': ('tests.test_doctor_bytes',),
+    '4d4-low-12': ('tests.test_doctor_bytes',),
+    '4d4-low-13': ('tests.test_doctor_path_matrix',),
 }
 GUARD = (
     "4d4-a1-1",
@@ -242,4 +269,12 @@ GUARD = (
     '4d4-a3-18',
     '4d4-a3-20',
     '4d4-c1-1',
+    '4d4-low-1',
+    '4d4-low-2',
+    '4d4-low-4',
+    '4d4-low-5',
+    '4d4-low-8',
+    '4d4-low-9',
+    '4d4-low-10',
+    '4d4-low-13',
 )

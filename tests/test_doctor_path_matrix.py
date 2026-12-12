@@ -263,7 +263,7 @@ def expected_c(cell, base):
             return put_line(out, "doctor.githooks.pre-push", None)
         out = put_line(out, "doctor.githooks.pre-commit", "FAIL doctor.githooks.pre-commit: foreign")
         return put_line(out, "doctor.githooks.pre-push", "FAIL doctor.githooks.pre-push: foreign")
-    if sid == "P5":  # H4, FS7 S10: `_parents` before config.load; an absent parent is config.load's own `missing`
+    if sid == "P5":  # H4, FS7 S10: `_parents` before config.load_read (doctor's read, through its reader); an absent parent is config.load_read's own `missing`
         why = parent_reason(st, ".strict-delivery")
         return ["PASS doctor.python", "FAIL doctor.input: %s: %s" % (
             CONFIG, "missing; run /strict-delivery:init" if why is None else why)]

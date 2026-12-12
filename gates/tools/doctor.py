@@ -13,7 +13,8 @@ file by ``context.load_text``, and ``gate_schema.check``, ``index.render`` and `
 the reader (``read=``, ``_lib_read``, ``_hook_read``), so no file is opened twice in a run; the plugin manifest is read
 once by ``_Reader.manifest`` (``plugin.manifest``: opened non-blocking and ``fstat``ed; a symlinked ``plugin.json`` is
 followed, FS6). The plan folders' handoffs of ``index.render`` are read the same way. Files a library still reads by path
-are not covered by that: the files a decision's ``landed_in`` names.
+are not covered by that: the framework's own files (the schemas, templates and profiles under its install directory), which
+lie outside the repository under test.
 """
 from __future__ import annotations
 
@@ -47,7 +48,8 @@ _DIRECTORY = getattr(os, "O_DIRECTORY", 0)
 class _Unreadable(Exception):
     """A file doctor reads itself cannot be read; the message is the reason (without the path).
 
-    ``kind`` names what the ``lstat`` found (``symlink``, ``notregular`` or ``other``); ``late`` is True when the refusal
+    ``kind`` names what the ``lstat`` found (``symlink`` for the last component, ``parent-symlink`` for a component above it,
+    ``notregular`` or ``other``; F-20261212-pmdf: the text of a refusal depends on the position); ``late`` is True when the refusal
     came from the open or the ``fstat`` of the descriptor (the object changed after its ``lstat``), False otherwise."""
 
     def __init__(self, reason: str, kind: str = "other", late: bool = False) -> None:
@@ -92,7 +94,8 @@ def _read_bytes(root: str, rel: str) -> Optional[bytes]:
             except OSError as e:
                 raise _Unreadable("cannot be read (%s)" % (e.strerror or type(e).__name__)) from None
             if stat.S_ISLNK(st.st_mode):
-                raise _Unreadable("is a symlink" if last else "parent %s is a symlink" % shown, "symlink")
+                raise _Unreadable("is a symlink" if last else "parent %s is a symlink" % shown,
+                                  "symlink" if last else "parent-symlink")
             if last and not stat.S_ISREG(st.st_mode):
                 raise _Unreadable("is not a regular file", "notregular")
             if not last and not stat.S_ISDIR(st.st_mode):
@@ -118,8 +121,8 @@ def _read_bytes(root: str, rel: str) -> Optional[bytes]:
 
 
 def _parents(root: str, rel: str) -> None:
-    """Refuse a symlink or a non-directory among the parents of ``rel`` (``config.load`` follows a symlinked parent and
-    would read outside the root); an absent parent is left to the reader's own reason."""
+    """Refuse a symlink or a non-directory among the parents of ``rel`` (``config.load_read`` through a path read would follow a
+    symlinked parent and read outside the root); an absent parent is left to the reader's own reason."""
     parts = rel.split("/")
     for i in range(len(parts) - 1):
         shown = "/".join(parts[:i + 1])
@@ -156,8 +159,10 @@ class _Reader:
     walk; ``None`` when absent; ``_Unreadable`` for a refusal. The first ask reads; every later ask for the same ``rel``
     returns the same bytes (or ``None``) or raises the same refusal and opens nothing.
 
-    ``at(base, rel)``: the same for ``rel`` below an exact ``str`` ``base`` other than the root (the hooks directory may lie
-    below the git common directory); ``bytes(rel)`` is ``at(root, rel)``, and the memo is keyed by ``(base, rel)``.
+    ``at(base, rel)``: the same for ``rel`` below an exact ``str`` ``base``: the root (as given or as ``os.path.abspath``
+    spells it) or the git common directory of the root, the two bases ``_locate`` returns (the hooks directory may lie below
+    the common directory); any other base is a ``GateError`` and nothing is opened (F-20261212-z4da). ``bytes(rel)`` is
+    ``at(root, rel)``, and the memo is keyed by ``(base, rel)``.
 
     ``manifest(framework_dir)``: ``plugin.manifest`` of an exact ``str`` directory, read once the same way (the result
     is the one parsed ``dict``, not to be changed; a ``GateError`` is remembered and raised again with its text). The
@@ -168,6 +173,13 @@ class _Reader:
     def __init__(self, root: str) -> None:
         self.root = root
         self._memo: dict = {}
+        self._common_dir_memo: Optional[str] = None
+
+    def _common(self) -> str:
+        """The git common directory of the root (``_common_dir``), asked of git once per reader."""
+        if self._common_dir_memo is None:
+            self._common_dir_memo = _common_dir(self.root)
+        return self._common_dir_memo
 
     def bytes(self, rel: str) -> Optional[bytes]:
         return self.at(self.root, rel)
@@ -180,7 +192,9 @@ class _Reader:
         parts = rel.split("/")
         if "\x00" in rel or any(p in ("", ".", "..") for p in parts):
             raise GateError("%s: not a normalised relative path" % safe_text(rel))
-        slot = ("file", base, rel)  # a 3-tuple: it never equals the key of a manifest (a 2-tuple)
+        if base != self.root and base != os.path.abspath(self.root) and base != self._common():
+            raise GateError("%s: not the root or the git common directory of the root" % safe_text(base))  # F-20261212-z4da
+        slot =("file", base, rel)  # a 3-tuple: it never equals the key of a manifest (a 2-tuple)
         if slot not in self._memo:
             try:
                 self._memo[slot] = (True, _read_bytes(base, rel))

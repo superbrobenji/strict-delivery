@@ -370,6 +370,8 @@ def load_read(root: str, read: Callable[[], Optional[bytes]]) -> dict:
     file is not opened here."""
     if not callable(read):
         raise GateError("%s: the reader must be callable" % CONFIG_PATH)
+    if type(root) is not str:  # exact type (F-20261212-mycy): a str subclass and bytes are refused, as the bytes ``read`` gives are
+        raise GateError("%s: root must be of type str, got %s" % (CONFIG_PATH, type(root).__name__))
     _require_toplevel(root)
     raw = read()
     if raw is None:

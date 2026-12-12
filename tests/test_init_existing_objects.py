@@ -335,8 +335,9 @@ def expected(m):
             return [obj_line(CI, ["CI workflow"], GEN_REASON[state], ["doctor.ci"])]
         if state in ("absent", "file", "gen-current"):
             return None
-        reason = {"nonutf8": "is not valid UTF-8", "unreadable": "cannot be read (Permission denied)"}.get(
-            state, "is not a regular file")
+        reason = {"nonutf8": "is not valid UTF-8", "unreadable": "cannot be read (Permission denied)",
+                  "dangling": "is a symlink", "link-file-in": "is a symlink",  # doctor.extras' text (``_read_bytes``), F-20261212-9vpq
+                  "link-file-out": "is a symlink"}.get(state, "is not a regular file")
         return [obj_line(CI, ["CI workflow"], reason, ["doctor.extras"])]
     if obj.startswith("ctl-") and state == "unreadable":  # E1: the state directories doctor lists; receipts, playbooks it never reads
         key = obj[4:]

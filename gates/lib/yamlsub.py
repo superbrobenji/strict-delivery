@@ -530,10 +530,18 @@ def need_read(read: object) -> None:
         raise TypeError("read must be callable or None, got %s" % type(read).__name__)
 
 
+def _exact(value: object, want: type, fn: str, param: str) -> None:
+    """Refuse a ``value`` that is not exactly of type ``want`` (a subclass of it included): a ``YamlError`` naming the function
+    and the parameter (F-20261212-mycy, exact types)."""
+    if type(value) is not want:
+        raise YamlError(0, f"{fn}: {param} must be of type {want.__name__}, got {type(value).__name__}")
+
+
 def read_via(read: Callable[[], Optional[bytes]], shown: str) -> bytes:
     """The bytes ``read()`` gives for the file ``shown``: exact ``bytes`` only. ``None`` (absent) and any other type, a
     ``bytes`` subclass included, are a ``YamlError`` naming ``shown`` (the texts of ``load`` for an absent file and a
-    wrong type); whatever ``read`` raises passes through."""
+    wrong type); whatever ``read`` raises passes through. ``shown`` is an exact ``str``, checked before ``read`` is called."""
+    _exact(shown, str, "read_via", "shown")
     data = read()
     if data is None:
         raise YamlError(0, f"{shown}: cannot read file ({os.strerror(errno.ENOENT)})")
@@ -543,12 +551,17 @@ def read_via(read: Callable[[], Optional[bytes]], shown: str) -> bytes:
 
 
 def load_read(read: Callable[[], Optional[bytes]], shown: str) -> object:
-    """``load`` for a caller that reads the file itself: ``read_via`` and then ``load_bytes``."""
+    """``load`` for a caller that reads the file itself: ``read_via`` and then ``load_bytes``. ``shown`` is an exact ``str``."""
+    _exact(shown, str, "load_read", "shown")
     return load_bytes(read_via(read, shown), shown)
 
 
 def load_bytes(data: bytes, shown: str) -> object:
-    """Decode and parse the bytes of a file already read; every YamlError names ``shown`` (the second half of ``load``)."""
+    """Decode and parse the bytes of a file already read; every YamlError names ``shown`` (the second half of ``load``).
+    ``data`` is exact ``bytes`` (a subclass, a ``bytearray``, a ``memoryview``, a ``str`` and ``None`` are refused) and ``shown``
+    an exact ``str``; each refusal is a ``YamlError`` naming the parameter."""
+    _exact(data, bytes, "load_bytes", "data")
+    _exact(shown, str, "load_bytes", "shown")
     try:
         text = _file_text(data)
     except UnicodeDecodeError:

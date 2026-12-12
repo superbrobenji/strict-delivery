@@ -37,8 +37,8 @@
 # dropped d3-dr-40-4: equivalent: the getattr default is used only where os lacks the flag; every supported (POSIX) os has O_NOFOLLOW, O_NONBLOCK and O_DIRECTORY
 # dropped d3-dr-603-2: same message as dr-590-2 (stream-common :70, one id per distinct message in a risky function)
 # dropped d3-dr-68-1: equivalent: split with no maxsplit returns the same list as rsplit
-# dropped d3-dr-70-1: equivalent: os.O_RDONLY is 0 (os.O_RDONLY == 0 measured on /usr/bin/python3 3.9.6 and /opt/homebrew/bin/python3.13 3.13.18, Darwin arm64; the Linux value 0 is the POSIX one and was not measured here; the os module documentation lists O_RDONLY among the flags of os.open), so os.O_RDONLY | _DIRECTORY and _DIRECTORY are the same flag word (probe output: ch/c30-c2-probe-rdonly-py39.txt and ch/c30-c2-probe-rdonly-py313.txt in the framework's .superpowers/sdd directory, run 30 child C51)
-# dropped d3-dr-213-1: equivalent: same as d3-dr-70-1 (os.O_RDONLY is 0, so os.O_RDONLY | _DIRECTORY == _DIRECTORY; same probe files)
+# dropped d3-dr-70-1: equivalent: os.O_RDONLY is 0 (os.O_RDONLY == 0 measured on /usr/bin/python3 3.9.6 and /opt/homebrew/bin/python3.13 3.13.18, Darwin arm64; the Linux value is 0 too: Go's generated Linux syscall tables, zerrors_linux_*.go, give O_RDONLY = 0x0 on eight architectures (read by review 4 part R3b, ch/c31-review-3b.md item 5a; not run on Linux here); the os module documentation lists O_RDONLY among the flags of os.open), so os.O_RDONLY | _DIRECTORY and _DIRECTORY are the same flag word (probe output: ch/c30-c2-probe-rdonly-py39.txt and ch/c30-c2-probe-rdonly-py313.txt in the framework's .superpowers/sdd directory, run 30 child C51)
+# dropped d3-dr-213-1: equivalent: same as d3-dr-70-1 (os.O_RDONLY is 0, so os.O_RDONLY | _DIRECTORY == _DIRECTORY; same probe files; the Linux value O_RDONLY = 0x0 as cited on the line above)
 # dropped d3-dr-82-2: same message as dr-72-2 (stream-common :70, one id per distinct message in a risky function)
 # dropped d3-dr-97-2: same message as dr-86-2 (stream-common :70, one id per distinct message in a risky function)
 # dropped d3-dr-99-1: equivalent: fd = -1 or -2 are both negative and only `fd >= 0` reads it
@@ -57,8 +57,8 @@ M = {
     'd3-dr-76-1': ('gates/tools/doctor.py', '            last = i == len(parts) - 1', '            last = i != len(parts) - 1'),
     'd3-dr-78-1': ('gates/tools/doctor.py', '                st = os.lstat(part, dir_fd=fd)', '                st = os.stat(part, dir_fd=fd)'),
     'd3-dr-82-3': ('gates/tools/doctor.py', '                raise _Unreadable("cannot be read (%s)" % (e.strerror or type(e).__name__)) from None', '                raise _Unreadable("cannot be read (%s)" % (False or type(e).__name__)) from None'),
-    'd3-dr-84-2': ('gates/tools/doctor.py', '                raise _Unreadable("is a symlink" if last else "parent %s is a symlink" % shown, "symlink")', '                raise _Unreadable(\'Xs a symlink\' if last else "parent %s is a symlink" % shown, "symlink")'),
-    'd3-dr-84-4': ('gates/tools/doctor.py', '                raise _Unreadable("is a symlink" if last else "parent %s is a symlink" % shown, "symlink")', '                raise _Unreadable("is a symlink" if last else \'Xarent %s is a symlink\' % shown, "symlink")'),
+    'd3-dr-84-2': ('gates/tools/doctor.py', '                raise _Unreadable("is a symlink" if last else "parent %s is a symlink" % shown,\n', '                raise _Unreadable(\'Xs a symlink\' if last else "parent %s is a symlink" % shown,\n'),
+    'd3-dr-84-4': ('gates/tools/doctor.py', '                raise _Unreadable("is a symlink" if last else "parent %s is a symlink" % shown,\n', '                raise _Unreadable("is a symlink" if last else \'Xarent %s is a symlink\' % shown,\n'),
     'd3-dr-85-2': ('gates/tools/doctor.py', '            if last and not stat.S_ISREG(st.st_mode):', '            if last and stat.S_ISREG(st.st_mode):'),
     'd3-dr-86-2': ('gates/tools/doctor.py', '                raise _Unreadable("is not a regular file", "notregular")', '                raise _Unreadable(\'Xs not a regular file\', "notregular")'),
     'd3-dr-87-1': ('gates/tools/doctor.py', '            if not last and not stat.S_ISDIR(st.st_mode):', '            if last and not stat.S_ISDIR(st.st_mode):'),
@@ -207,7 +207,7 @@ GUARD = (
     'd3-dr-233-2',
 )
 # dropped d3-dr-54-2: :84.1 not a guard condition: one id kept (d3-dr-54-1) at gates/tools/doctor.py:54 _read
-# dropped d3-dr-70-2: :84.4 operand enumerated by tests.test_doctor_path_matrix: 21 path slots x S1-S9 x C and W (swap between check and open); one id per condition kept (d3-dr-70-1, since dropped as equivalent: see below) at gates/tools/doctor.py:70 _read_bytes
+# dropped d3-dr-70-2: :84.4 operand enumerated by tests.test_doctor_path_matrix: 21 path slots x S1-S9 x C and W (swap between check and open); one id per condition kept (d3-dr-70-1, since dropped as equivalent: see above) at gates/tools/doctor.py:70 _read_bytes
 # dropped d3-dr-72-4: :84.1 not a guard condition: one id kept (d3-dr-72-3) at gates/tools/doctor.py:72 _read_bytes
 # dropped d3-dr-75-2: :84.1 not a guard condition: one id kept (d3-dr-75-3) at gates/tools/doctor.py:75 _read_bytes
 # dropped d3-dr-76-2: :84.1 not a guard condition: one id kept (d3-dr-76-1) at gates/tools/doctor.py:76 _read_bytes
@@ -244,7 +244,7 @@ GUARD = (
 # dropped d3-dr-193-2: :84.1 not a guard condition: one id kept (d3-dr-193-1) at gates/tools/doctor.py:193 _common_dir
 # dropped d3-dr-193-5: :84.1 not a guard condition: one id kept (d3-dr-193-3) at gates/tools/doctor.py:193 _common_dir
 # dropped d3-dr-202-3: :84.1 not a guard condition: one id kept (d3-dr-202-1) at gates/tools/doctor.py:202 _locate
-# dropped d3-dr-213-2: :84.4 operand enumerated by tests.test_doctor_path_matrix: hooks directory slots x S1-S9; one id per condition kept (d3-dr-213-1, since dropped as equivalent: see below) at gates/tools/doctor.py:213 _dir_safe
+# dropped d3-dr-213-2: :84.4 operand enumerated by tests.test_doctor_path_matrix: hooks directory slots x S1-S9; one id per condition kept (d3-dr-213-1, since dropped as equivalent: see above) at gates/tools/doctor.py:213 _dir_safe
 # dropped d3-dr-219-1: :84.4 operand enumerated by tests.test_doctor_path_matrix: hooks directory slots x S1-S9; one id per condition kept (d3-dr-219-5) at gates/tools/doctor.py:219 _dir_safe
 # dropped d3-dr-219-2: :84.4 operand enumerated by tests.test_doctor_path_matrix: hooks directory slots x S1-S9; one id per condition kept (d3-dr-219-5) at gates/tools/doctor.py:219 _dir_safe
 # dropped d3-dr-219-3: :84.4 operand enumerated by tests.test_doctor_path_matrix: hooks directory slots x S1-S9; one id per condition kept (d3-dr-219-5) at gates/tools/doctor.py:219 _dir_safe
