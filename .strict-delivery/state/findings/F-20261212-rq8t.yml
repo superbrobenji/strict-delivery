@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261212-rq8t
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk20-dvs.md DS-2
+severity: LOW
+class: "layout slips of 85eec99 in tests/test_bashpolicy.py: the space after WC_PROGRAM), in WC_FORMS (:6248) lost, and the SC block placed between WC_PROGRAM (:6125) and WC_FORMS"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2-F
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: a474e969cc63e55523e7f6e3808a41939a830216
+    by: implementer-hk21p
+review_round: 5
+caused_by_change: true
+dimension: layout of generated-table constants in a test module

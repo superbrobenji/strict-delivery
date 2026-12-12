@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261212-q9qi
+status: open
+source: CI run 49014048212 job 150759854453
+severity: LOW
+class: "repository creations in this stream's test helpers outside the isolation fixture: tests/basemover_cases.py:278, :283 (git clone -q --bare through subprocess.run at module level, cls None); other members searched: tests/basemover_cases.py:267 (_git init), tests/test_bashpolicy.py:2810, tests/test_hook_bash_rules.py:1010"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: a474e969cc63e55523e7f6e3808a41939a830216
+    by: implementer-hk21p
+review_round: 5
+caused_by_change: true
+dimension: repository creations of a test helper outside the isolation rule

@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261212-wk39
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk20-dvb.md DB-2
+severity: LOW
+class: "mutation transcript claims that name no output file: mutations/3b.3-fix4-b.txt line 108 (GH-10 'exactly 1 of 370 texts')"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: a474e969cc63e55523e7f6e3808a41939a830216
+    by: implementer-hk21p
+review_round: 5
+caused_by_change: true
+dimension: mutation transcript claims citing no output file
