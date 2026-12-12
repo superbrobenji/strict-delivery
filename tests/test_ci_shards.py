@@ -446,6 +446,8 @@ class ModuleSetTest(FixtureCase):
         # split was recomputed there with the splitter's own functions (tests/ci_shards.py list_modules, weight, split; N=2; scratch
         # shards.py, output in stream-hooks-19-log.md): loads 2760 and 2759; the seven assertions above hold; the three below are its
         # result (test_init b, test_init_reviews b, test_init_migrate b), the same three assertion lines (none dropped or loosened).
+        # Task 3b.3 fix round 4 group B (hk20/fxb): test_hook_bash_rules.py grew to 193357 bytes (128); the split recomputed with the
+        # splitter's own functions (scratch shards.py, N=2): loads 2763 and 2763; the ten assertions hold (none moved).
         self.assertIn("test_init", b)
         self.assertIn("test_init_reviews", b)
         self.assertIn("test_init_migrate", b)
