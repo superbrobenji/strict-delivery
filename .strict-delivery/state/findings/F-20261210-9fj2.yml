@@ -1,0 +1,34 @@
+schema: finding/1
+id: F-20261210-9fj2
+status: fixed-unpinned
+source: CI run 48554914673 (strict-delivery-mutants on acec65f), summary log .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk17-ci-acec65f-mutants-summary.log
+severity: LOW
+class: "survivors of 3b.2.py on acec65f: hk5-fix3a.F14 (joins F-20261129-48td's part 2b work, which holds hk5-fix3a.F20 and hk3-fb.C1)"
+siblings: []
+cites: []
+repro: "Summary log line 442: 'hk5-fix3a.F14: SURVIVED | modules (targeted SURVIVED) ; 3.9 Ran 577 tests OK ; 3.13 Ran 577 tests OK' and line 1590 'survivor: hk5-fix3a.F14 (.strict-delivery/mutants/3b.2.py)'; the run's own total (line 785) is 570 mutants: KILLED 563, SURVIVED 3, SPLIT 4. The other two survivors are hk5-fix3a.F20 (line 444, already F-20261129-48td's) and N167 (R2)."
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2-F
+pin: null
+ruling: null
+evidence:
+  - 346573ab42df327f6f707e1c77dbc1d69ccb8c6c
+  - tests/test_bashpolicy.py
+history:
+  - status: open
+    sha: ae335ff7837f12b9d962b943dcac946426b7c2e3
+    by: implementer-hk17g
+  - status: planned
+    sha: 346573ab42df327f6f707e1c77dbc1d69ccb8c6c
+    by: implementer-hk18-p1
+  - status: in-progress
+    sha: 346573ab42df327f6f707e1c77dbc1d69ccb8c6c
+    by: implementer-hk18-p1
+  - status: fixed-unpinned
+    sha: 346573ab42df327f6f707e1c77dbc1d69ccb8c6c
+    by: implementer-hk18-p1
+review_round: 3
+caused_by_change: false
+dimension: CI mutant survivors of 3b.2.py

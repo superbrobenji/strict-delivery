@@ -10,7 +10,7 @@ import unittest
 from unittest import mock
 
 from gates.lib import gitinfo
-from gates.lib.result import GateError, GitNotFound
+from gates.lib.result import GateError, GitNotFound, safe_text
 from gates.tools import githooks
 from tests import helpers
 from tests.helpers import GitIsolatedTestCase, git, make_repo, minimal_config, commit_all
@@ -211,6 +211,61 @@ class ConfigValueTest(Repo):
         self.assertEqual(gitinfo.config_value(d, "x.n"), "9" * 4301)
 
 
+class ConfigValuesTest(Repo):
+    """F-20261210-c9e9: ``gitinfo.config_values`` reads every value of a key (rows as ``ConfigValueTest``, GK1-GK9)."""
+
+    def test_config_values_unset_one_many_in_order(self):
+        d = self.repo()
+        self.assertEqual(gitinfo.config_values(d, "remote.o.fetch"), [])
+        git(d, "config", "--add", "remote.o.fetch", "+refs/heads/*:refs/remotes/o/*")
+        self.assertEqual(gitinfo.config_values(d, "remote.o.fetch"), ["+refs/heads/*:refs/remotes/o/*"])
+        git(d, "config", "--add", "remote.o.fetch", "refs/heads/main:refs/heads/main")
+        git(d, "config", "--add", "remote.o.fetch", "")
+        self.assertEqual(gitinfo.config_values(d, "remote.o.fetch"),
+                         ["+refs/heads/*:refs/remotes/o/*", "refs/heads/main:refs/heads/main", ""])
+        self.assertEqual(gitinfo.config_values(d, "REMOTE.o.FETCH"), gitinfo.config_values(d, "remote.o.fetch"))   # section case
+
+    def test_config_values_valueless_and_newline(self):
+        d = self.repo()
+        append_config(d, "[x]\n\tbare\n")
+        git(d, "config", "--add", "x.nl", "a\nb")
+        self.assertEqual(gitinfo.config_values(d, "x.bare"), [""])
+        self.assertEqual(gitinfo.config_values(d, "x.nl"), ["a\nb"])
+
+    def test_config_values_bad_key_error_and_not_utf8(self):
+        d = self.repo()
+        for key in ("", "nodot", "-x", "-x.y", "a.b\0c", "a.b\nc", b"core.x", _StrSub("core.x"), None):
+            with self.subTest(key=repr(key)):
+                with self.assertRaises(GateError) as cm:
+                    gitinfo.config_values(d, key)
+                self.assertIn("config key", str(cm.exception))
+        with self.assertRaises(GateError):   # git's exit 1 with an error is never "unset"
+            gitinfo.config_values(d, "a.")
+        append_config(d, b"[x]\n\tbad = \xff\n")
+        with self.assertRaises(GateError) as cm:
+            gitinfo.config_values(d, "x.bad")
+        self.assertIn("not valid UTF-8", str(cm.exception))
+
+    def test_config_values_root_forms_and_digits(self):   # ET: root exact str, key exact str; V1d: 4301 digits are text
+        d = self.repo()
+        git(d, "config", "x.k", "9" * 4301)
+        forms = helpers.root_forms(self.tmp, d)
+        helpers.check_root_forms(self, forms, {"config_values": lambda r: gitinfo.config_values(r, "x.k")})
+        self.assertEqual(gitinfo.config_values(d, "x.k"), ["9" * 4301])
+        for bad in ("", b"/x", _StrSub(d)):
+            with self.subTest(root=type(bad).__name__):
+                with self.assertRaises(GateError) as cm:
+                    gitinfo.config_values(bad, "x.k")
+                self.assertEqual(str(cm.exception), "root must be a string")
+        with mock.patch.dict(os.environ, {"PATH": "/nonexistent-bin"}):
+            with self.assertRaises(GitNotFound):
+                gitinfo.config_values(d, "x.k")
+        other = self.repo("r2")
+        git(other, "config", "x.k", "other")
+        with mock.patch.dict(os.environ, {"GIT_DIR": os.path.join(other, ".git")}):   # H: a GIT_DIR outside the root is not read
+            self.assertEqual(gitinfo.config_values(d, "x.k"), ["9" * 4301])
+
+
 class ResultFunctionsTest(Repo):
     """GH1-GH4, GH8, GH11: the ``*_result`` functions of githooks."""
 
@@ -359,6 +414,7 @@ class ResultFunctionsTest(Repo):
 from gates.lib import bashpolicy as bp  # noqa: E402
 from gates.lib import shellscan  # noqa: E402
 from gates.lib.result import Result  # noqa: E402
+from tests import basemover_cases as bm  # noqa: E402
 
 
 def pol(root="/nonexistent-root", **kw):
@@ -856,9 +912,11 @@ class TargetRealpathTest(Repo):
 class GitWritesMembersTest(Repo):
     """M36, GW1, GW2: every one of the thirteen members is a write by name, through ``is_git_write`` and the target check."""
 
-    def test_the_thirteen_members(self):  # GW1
-        self.assertEqual(sorted(bp.GIT_WRITES), sorted(THIRTEEN))
-        self.assertEqual(len(bp.GIT_WRITES), 13)
+    def test_the_thirteen_members(self):  # GW1; F-20261129-idtw (3b.2-F part 2a) adds six names: P2aRefWritesTest pins them
+        self.assertEqual(sorted(bp.GIT_WRITES[:13]), sorted(THIRTEEN))
+        self.assertEqual(sorted(bp.GIT_WRITES[13:19]),
+                         ["fast-import", "filter-branch", "gc", "pack-refs", "replace", "symbolic-ref"])
+        self.assertEqual(len(bp.GIT_WRITES), 28)   # F-20261210 part 2c adds nine (P2cGitWritesTest pins them)
 
     def test_each_member_is_a_write(self):  # GW1, GW2
         for sub in THIRTEEN:
@@ -1057,7 +1115,7 @@ import ast  # noqa: E402
 import signal  # noqa: E402
 import time  # noqa: E402
 
-# R3-5 (F-20261126-9r6e), decision of hooks controller 5: every cycle-guard call runs under ``bounded`` for this many seconds,
+# R3-5 (F-20261126-9r6e), decision of hooks controller 5: every cycle-guard call runs under ``bounded`` for this many CPU seconds,
 # so a guard that stops ending the loop FAILS the test (a hang would end as a TIMEOUT of the whole module).
 CYCLE_BOUND = 60
 CYCLE_WHAT = "an alias cycle did not end: a loop guard is broken"
@@ -1337,6 +1395,25 @@ class UnstagedNonUtf8Test(Repo):
                     self.assertEqual(out, ["FAIL hook.bash.gates: %s; %s" % (why, BANG)])
                     self.assertEqual(rec.calls, [])
 
+    def test_a_second_failure_of_the_bytes_read_gives_the_first_error(self):  # F-20261129-48td (hk3-fb.C1): the first error is raised
+        d = self.repo()
+        self.add_bad_name(d, b"bad\xffname.txt")
+        real = gitinfo._unstaged_raw
+        calls = []
+
+        def second_fails(root):
+            calls.append(root)
+            if len(calls) == 1:
+                return real(root)   # the decoding read: fails on the name, as it does without this patch
+            raise GateError("second read failed")   # the bytes read of the fallback
+
+        rec = Recorder()
+        with mock.patch.object(gitinfo, "_unstaged_raw", second_fails):
+            out = bp.commit_refusals("git commit -m m", pol(root=d, cwd=d), rec)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(out, ["FAIL hook.bash.gates: git status --porcelain gave output that is not valid UTF-8; " + BANG])
+        self.assertEqual(rec.calls, [])   # no gate runs and no path is listed as clean
+
     def test_git_failure_is_still_a_gates_line(self):
         out = bp.commit_refusals("git commit -m m", pol(root=os.path.join(self.repo(), "a.txt")), Recorder())
         self.assertEqual(len(out), 1)
@@ -1395,7 +1472,11 @@ class WayOutTailTest(Repo):
                 if node.value == "FAIL hook.bash.gates: %s: %s":
                     continue  # the one pass-through of a block 2 gate line
                 self.assertTrue(any(m in segment for m in ("_WAY", "_BANG", "UNSTAGED_REASON"))
-                                or any(m in node.value for m in ("with the ! prefix", "stage it or stash it")),
+                                or any(m in node.value for m in ("with the ! prefix", "stage it or stash it",
+                                                                 # Task 3b.3: the plan's own lines, each ending in its way out
+                                                                 "; open a pull request", "from a checkout of it",
+                                                                 "work on a branch and open a pull request",
+                                                                 "merge a pull request")),
                                 (node.value, segment))
         self.assertGreaterEqual(len(checked), 25)
         self.assertEqual(checked.count("FAIL hook.bash.gates: %s: %s"), 1)
@@ -1404,7 +1485,7 @@ class WayOutTailTest(Repo):
 def status_text(d):
     """``githooks.status_result(d, FRAMEWORK).render(False)`` under a bound that fails the test when the call blocks (C4-2:
     a hook path that is a FIFO must not be opened for reading)."""
-    return bounded(lambda: githooks.status_result(d, FRAMEWORK).render(False), 10, "githooks.status_result blocked")
+    return bounded(lambda: githooks.status_result(d, FRAMEWORK).render(False), 10, "githooks.status_result blocked", hang=120)
 
 
 def _shim_bytes(name):
@@ -1426,9 +1507,9 @@ class HooksDirPathsTest(Repo):
 
     def commit(self, d, rec):
         """``commit_refusals`` on ``d``, guarded: a call that blocks (a FIFO opened for reading) fails the test (C4-2)."""
-        began = time.process_time()   # R3-6: CPU time, so a loaded machine cannot fail "within 5 s"; the alarm of
+        began = time.process_time()   # R3-6: CPU time, so a loaded machine cannot fail "within 5 s"; ``bounded`` is a CPU bound too
         out = bounded(lambda: bp.commit_refusals("git commit -m m", pol(root=d, cwd=d), self.runner(rec)), 10,
-                      "the commit check blocked")   # ``bounded`` stays the wall-clock bound that fails a blocked call
+                      "the commit check blocked", hang=120)   # ``hang`` is the wall-clock backstop that fails a blocked call
         self.assertLess(time.process_time() - began, 5)
         return out
 
@@ -1536,20 +1617,31 @@ HOME_LINE = ("FAIL hook.bash.bypass.home: moving HOME or XDG_CONFIG_HOME is refu
              "with the ! prefix")
 
 
-def bounded(fn, seconds=30, what="the check is not linear in the command length"):
-    """``fn()`` under a hard wall-clock bound that FAILS the test when the call does not return (C4-2, F-20261126-d2cx): the
-    alarm handler raises in the calling thread, so a call blocked in ``open`` of a FIFO is interrupted (PEP 475 re-raises
-    the handler's exception) and the test ends with an AssertionError within ``seconds``. Linear code takes well under 1 s
-    at 10**5 tokens, the quadratic scan of every remaining token took tens of minutes."""
-    def alarm(_sig, _frm):
-        raise AssertionError("no answer within %d s: %s" % (seconds, what))
-    old = signal.signal(signal.SIGALRM, alarm)
-    signal.alarm(seconds)
+def bounded(fn, seconds=30, what="the check is not linear in the command length", hang=None):
+    """``fn()`` under a CPU-time bound that FAILS the test when the call burns ``seconds`` of the process's CPU time (C4-2,
+    F-20261126-d2cx; F-20261210-t6fa: a wall-clock bound failed under machine load): ``ITIMER_PROF`` raises in the calling thread, so
+    a quadratic scan or a cycle that does not end ends with an AssertionError after ``seconds`` of CPU. Linear code takes well
+    under 1 s of CPU at 10**5 tokens, the quadratic scan of every remaining token took tens of minutes. ``hang`` (seconds of wall
+    time) is the backstop of a call that blocks and so uses no CPU, a FIFO opened for reading (PEP 475 re-raises the handler's
+    exception): the test ends with an AssertionError within ``hang`` seconds; a call that returns does not count against it."""
+    def cpu(_sig, _frm):
+        raise AssertionError("no answer within %d CPU s: %s" % (seconds, what))
+
+    def wall(_sig, _frm):
+        raise AssertionError("blocked for %d s of wall time: %s" % (hang, what))
+    old_prof = signal.signal(signal.SIGPROF, cpu)
+    old_alarm = signal.signal(signal.SIGALRM, wall) if hang else None
+    signal.setitimer(signal.ITIMER_PROF, seconds)
+    if hang:
+        signal.alarm(hang)
     try:
         return fn()
     finally:
-        signal.alarm(0)
-        signal.signal(signal.SIGALRM, old)
+        signal.setitimer(signal.ITIMER_PROF, 0)
+        if hang:
+            signal.alarm(0)
+            signal.signal(signal.SIGALRM, old_alarm)
+        signal.signal(signal.SIGPROF, old_prof)
 
 
 class LinearTimeTest(unittest.TestCase):
@@ -2482,7 +2574,7 @@ class G3GrammarGeneratedTest(Repo):
                     classes.add("allowed" if ok else "no top level" if top is None else "not allowed")
                 if got != want:
                     bad.append("actor=%r form=%r d=%r text=%r want=%r got=%r" % (actor, form, dname, text, want, got))
-        bounded(run, 120, "a target check blocked")
+        bounded(run, 120, "a target check blocked", hang=600)
         self.assertEqual(n, 360)
         gen_fail(self, "G3b", GEN_SEED, bad, n)
         self.assertEqual(classes, G3B_CLASSES)   # R4-4: every oracle class of G3b occurs
@@ -2768,7 +2860,7 @@ class GeneratorReviewChecksTest(unittest.TestCase):
     def test_oracle_names_no_code_under_test(self):
         with open(os.path.abspath(__file__), encoding="utf-8") as fh:
             src = fh.read()
-        with open(os.path.join(SRC, "tests", "test_hook_bash.py"), encoding="utf-8") as fh:
+        with open(os.path.join(SRC, "tests", "test_hook_bash_rules.py"), encoding="utf-8") as fh:   # holds the H-ORACLE block since the split
             hsrc = fh.read()
         for text, tag, count in ((src, "G", 2), (hsrc, "H", 1)):
             blocks = re.findall(r"(?ms)^# ---- %s-ORACLE BEGIN$(.*?)^# ---- %s-ORACLE END$" % (tag, tag), text)
@@ -2782,11 +2874,12 @@ class GeneratorReviewChecksTest(unittest.TestCase):
                                               "test_git_config_env", "test_home_moves", "test_decide_agent_only",
                                               "EffectiveWordsTest", "AliasExpansionTest", "WriteTextRefusalsTest",
                                               "test_shell_alias_bodies", "test_alias_cycles_end", "GlobalCRuleTest"),
-                 "tests/test_hook_bash.py": ("RuleAHookTest", "ShellAliasBodyHookTest", "StatedLimitHookTest",
-                                             "test_non_plain_write_names_no_other_worktree", "test_alias_to_write_non_plain",
+                 "tests/test_hook_bash.py": ("test_non_plain_write_names_no_other_worktree", "test_alias_to_write_non_plain",
                                              "test_global_options_refused", "test_decide_and_withdraw_refused_from_subagents",
-                                             "InheritedEnvWriteTest", "InheritedClassesTest", "QuoteSplitTest",
-                                             "OptionWriteHookTest", "RefusedEnvWriteTest", "HookAliasCycleTest")}
+                                             "InheritedClassesTest", "QuoteSplitTest"),
+                 "tests/test_hook_bash_actors.py": ("RuleAHookTest", "ShellAliasBodyHookTest", "StatedLimitHookTest",
+                                                    "InheritedEnvWriteTest", "OptionWriteHookTest", "RefusedEnvWriteTest",
+                                                    "HookAliasCycleTest")}   # the Task 3b.3 batch split tests/test_hook_bash.py by class
         for path, names in named.items():
             with open(os.path.join(SRC, path), encoding="utf-8") as fh:
                 src = fh.read()
@@ -3134,7 +3227,7 @@ _INPUT_LINE = "FAIL hook.bash.input: command must be a string; " + WAY   # rows 
 
 
 class ExactTypesHandleTest(Repo):
-    """Rows ET33, ET34 (in process; ET34 through the hook in tests/test_hook_bash.py) and the cases of the "yes" row ET35
+    """Rows ET33, ET34 (in process; ET34 through the hook in tests/test_hook_bash_rules.py, ``ExactTypesHookTest``) and the cases of the "yes" row ET35
     no earlier test pins in process (a ``str`` subclass, ``None``, ``int``, a ``list`` command)."""
 
     def ctx(self, root, command):
@@ -4091,6 +4184,8 @@ def r41_case(rng):
         nested, positive = g + " " + (r41_split(word, split, k) if part == "indicator" else word), True
     if quote == "ansi" and any(ch in nested for ch in "'\\"):
         quote = "single"   # N4 `$'...'` holds no quote or backslash here (the ANSI-C escapes: Unrelated findings)
+    if opt == R41_LONG and quote == "ansi":
+        quote = "single"   # F-20261210-4tcy (row S1): `$'...'` after a stdin shell with a long option is a run-time operand, refused (P2cRunTimeStdinTest)
     text = "%s %s %s%s" % (prog, opt, r41_render(nested, quote), outer)
     return (prog, opt, nested, quote, outer), text, r41_want(prog, opt, word, quote, outer, positive)
 
@@ -4303,7 +4398,7 @@ class R41NestedOperandTest(unittest.TestCase):
 # from stdin: when the whole text holds a `git` token in any view (nested views included), it gets the RULE-A line." Owner
 # answer Q-HK6-1 (a): "nothing allowed today becomes allowed". Expected lines are written by hand from rows S1-S6, V1.
 R6_SEED = 20261129
-R6_DRAWS = 2400
+R6_DRAWS = 3600
 R6_OPERATOR = RA_LINE % "operator |"
 R6_XS = ("echo 'git p\"\"ush'", "git log", "printf 'git p\\x75sh'")   # S1: the text that feeds the shell
 # S1: the prefixes of the class with their usual options (a prefix holding `-c` also gets ruling N1's line: `-c` after git)
@@ -4328,18 +4423,34 @@ R6_OPTIONS = (("-e",), ("-x",), ("-s",), ("-l",), ("-i",), ("-v",), ("--norc",),
 R6_CONNECTORS = (("|", "operator |"), ("|", "operator |"), (";", "operator ;"), ("&&", "operator &&"))
 
 
+# R6b-1 (fix round 7a, row B1): the D11 negatives, a script operand or a `-c` cluster after the shell word; the options
+# before the operand are none of `-s` (an `s` option reads stdin whatever follows); a `-c` cluster takes the next word
+R6_NEG_TAILS = (("x.sh",), ("-x", "x.sh"), ("x.sh", "arg"), ("-e", "x.sh", "-x"), ("--norc", "x.sh"), ("-o", "pipefail", "x.sh"),
+                ("--rcfile", "f", "x.sh"), ("-c", "'wc -l'"), ("-ec", "'wc -l'"), ("-xc", "'wc -l'"), ("-lc", "'wc -l'"),
+                ("-x", "-c", "'wc -l'"))
+
+
 def r6_case(rng):
-    """One S2 draw: ``(shell name, text, want)``; the expected lines by construction: the RULE-A line of the text (the
+    """One S2 draw: ``(half, shell name, text, want)``. A positive half (75 %, ``half`` ``"+"``): the shell word is followed
+    by no script operand and no `-c` cluster; the expected lines by construction: the RULE-A line of the text (the
     scanner's reason is its first operator), ruling N1's `-c` line first when the chain holds `-c` (it follows the git
-    token of the feeding text)."""
+    token of the feeding text). A negative half (25 %, ``"-"``, row B1 of fix round 7a): a script operand or a `-c` cluster
+    after the shell word keeps ``[]``, except that a `-c` in the chain (``ionice -c 3``) arms the shell word itself as a
+    nested text (decision D1), so that draw has the positive lines."""
     x = rng.choice(R6_XS)
     connector, reason = rng.choice(R6_CONNECTORS)
     chain = [word for _ in range(rng.randrange(5)) for word in rng.choice(R6_CHAIN)]
     name = rng.choice(R6_SHELLS + R6_SHELL_VARIABLES)
     shell = name if name in R6_SHELL_VARIABLES else rng.choice(R6_DIRS) + name
-    opts = [word for _ in range(rng.randrange(3)) for word in rng.choice(R6_OPTIONS)]
+    negative = rng.random() < 0.25
+    if negative:
+        opts = list(rng.choice(R6_NEG_TAILS))
+    else:
+        opts = [word for _ in range(rng.randrange(3)) for word in rng.choice(R6_OPTIONS)]
     text = " ".join([x, connector] + chain + [shell] + opts)
-    return name, text, ([RA_C_LINE] if "-c" in chain else []) + [RA_LINE % reason]
+    if negative and "-c" not in chain:
+        return "-", name, text, []
+    return ("-" if negative else "+"), name, text, ([RA_C_LINE] if "-c" in chain else []) + [RA_LINE % reason]
 
 
 class R6StdinShellTest(unittest.TestCase):
@@ -4350,17 +4461,21 @@ class R6StdinShellTest(unittest.TestCase):
             with self.subTest(text=text, key=key):
                 self.assertEqual(bp.write_text_refusals(text, dict(aliases or {}), key), want)
 
-    def test_S2_generated_prefix_chains(self):   # G7: 0-4 chain words, a shell word of every kind, 0-2 non-`-c` options
+    def test_S2_generated_prefix_chains(self):   # G7: 0-4 chain words, a shell word of every kind, 0-2 non-`-c` options;
+        #                                           R6b-1 (row B1): a 25 % negative half (a script operand or a `-c` cluster)
         rng = random.Random(R6_SEED)
-        bad, counts = [], {name: 0 for name in R6_SHELLS + R6_SHELL_VARIABLES}
+        names = R6_SHELLS + R6_SHELL_VARIABLES
+        bad, counts = [], {(half, name): 0 for half in "+-" for name in names}
         for _ in range(R6_DRAWS):
-            name, text, want = r6_case(rng)
-            counts[name] += 1
+            half, name, text, want = r6_case(rng)
+            counts[half, name] += 1
             got = bp.write_text_refusals(text, {}, "session")
             if got != want:
                 bad.append("seed=%d text=%r want=%r got=%r" % (R6_SEED, text, want, got))
         gen_fail(self, "G7", R6_SEED, bad, R6_DRAWS)
-        self.assertGreaterEqual(min(counts.values()), 100, counts)
+        self.assertGreaterEqual(min(counts[("+", name)] for name in names), 100, counts)   # per shell, positive half
+        self.assertGreaterEqual(min(counts[("-", name)] for name in names), 30, counts)   # per shell, negative half
+        self.assertGreaterEqual(sum(n for (half, _name), n in counts.items() if half == "-"), R6_DRAWS // 5, counts)
 
     def test_S2_every_shell_word_after_a_prefix(self):   # exhaustive: each shell word, path form and option, one prefix
         n = 0
@@ -4465,6 +4580,551 @@ class R6StdinShellTest(unittest.TestCase):
             self.assertNotIn("ExceptionGroup", fh.read())
 
 
+# ----------------------------------------------------------------------------------------------------------------------
+# Task 3b.2 fix round 7a (hooks stream controller 11; dispatch hk11-3b2-fix7a): R6a-2 (A2), R6a-3 (A3, H), R6b-1 (B1, above),
+# R6b-2 (B2), R6b-3 (B3), U-1 (U1), U-2 (U2), V1, ET. Expected values are written by hand from the controller decisions of
+# the dispatch (04:36 and decision 11), never read back from the code under test.
+R7_SEED = 20261130
+
+
+def _r7_f0():   # a function of no arguments (the state_access shape)
+    return frozenset(), [], None
+
+
+def _r7_f1(root):   # a function of one argument (the run_gates shape)
+    return None
+
+
+class _R7Holder:
+    def m0(self):
+        return frozenset(), [], None
+
+    def m1(self, root):
+        return None
+
+
+class _R7Call0:
+    def __call__(self):
+        return frozenset(), [], None
+
+
+class _R7Call1:
+    def __call__(self, root):
+        return None
+
+
+class _R7Static(staticmethod):
+    pass
+
+
+class _R7Class(classmethod):
+    pass
+
+
+# A2: the wrappers that "must be callable" on both interpreters: callable() is False for a staticmethod object on 3.9 and
+# True on 3.10 and later, and False for a classmethod object on both (the probe of the dispatch lists 28 members; these are
+# the ones that are not callable on 3.9)
+R7_WRAPPERS = (("staticmethod of a function of no arguments", staticmethod(_r7_f0)),
+               ("staticmethod of a function of one argument", staticmethod(_r7_f1)),
+               ("classmethod of a function of no arguments", classmethod(_r7_f0)),
+               ("classmethod of a function of one argument", classmethod(_r7_f1)),
+               ("staticmethod subclass", _R7Static(_r7_f0)), ("classmethod subclass", _R7Class(_r7_f0)),
+               ("staticmethod of a staticmethod", staticmethod(staticmethod(_r7_f0))),
+               ("property", property(_r7_f0)), ("partialmethod", functools.partialmethod(_r7_f0)))
+# A2: every other probe member: the verdict is the one 999a2e6 gave on 3.9 and 3.13 (both agree): "0" accepted as
+# state_access and refused (arity) as run_gates, "1" the reverse, "x" refused (arity) as both
+R7_OTHERS = (("function of no arguments", _r7_f0, "0"), ("lambda of no arguments", lambda: (frozenset(), [], None), "0"),
+             ("bound method of no arguments", _R7Holder().m0, "0"), ("function of one argument", _r7_f1, "1"),
+             ("lambda of one argument", lambda root: None, "1"), ("bound method of one argument", _R7Holder().m1, "1"),
+             ("partial of a function of no arguments", functools.partial(_r7_f0), "x"),
+             ("partial of a function of one argument", functools.partial(_r7_f1), "x"),
+             ("callable instance of no arguments", _R7Call0(), "x"), ("callable instance of one argument", _R7Call1(), "x"),
+             ("builtin len", len, "x"), ("builtin print", print, "x"), ("builtin method", [].copy, "x"),
+             ("builtin class dict", dict, "x"), ("method of a builtin", types.MethodType(len, 1), "x"))
+
+
+class R7CallableTest(unittest.TestCase):
+    """Rows A2 (R6a-2, F-20261129-4sgv) and ET (``Policy.state_access``, ``commit_refusals``' ``run_gates``): one test per
+    member and parameter, run on both interpreters through the runner."""
+
+    def test_A2_probe_has_every_member(self):
+        self.assertEqual(len(R7_WRAPPERS) + len(R7_OTHERS), 27)   # 24 of part 1, the two members of part 2a and the callable staticmethod subclass (F-20261210-gey3)
+
+
+def _r7_callable_test(param, label, obj, want):
+    def test(self):
+        if param == "state_access":
+            call = lambda: pol(state_access=obj)   # noqa: E731
+        else:
+            call = lambda: bp.commit_refusals("ls", pol(), obj)   # noqa: E731
+        if want is None:
+            if param == "state_access":
+                self.assertIs(call().state_access, obj)
+            else:
+                self.assertEqual(call(), [])
+        else:
+            with self.assertRaises(TypeError) as cm:
+                call()
+            self.assertEqual(str(cm.exception), want, label)
+    return test
+
+
+for _param, _callable, _arity in (("state_access", "Policy.state_access must be callable", _STATE_ARITY),
+                                  ("run_gates", "run_gates must be callable", _RUN_ARITY)):
+    for _label, _obj in R7_WRAPPERS:
+        setattr(R7CallableTest, "test_A2_%s_%s" % (_param, re.sub(r"\W+", "_", _label)),
+                _r7_callable_test(_param, _label, _obj, _callable))
+    for _label, _obj, _shape in R7_OTHERS:
+        _accepted = _shape == ("0" if _param == "state_access" else "1")
+        setattr(R7CallableTest, "test_A2_%s_%s" % (_param, re.sub(r"\W+", "_", _label)),
+                _r7_callable_test(_param, _label, _obj, None if _accepted else _arity))
+
+
+# A3: a NUL in a path input of target_root (decision 04:36: the line 3.9 printed, refused before any os call)
+R7_TARGET = "FAIL hook.bash.target: %s has no git top level; " + WAY
+
+
+def _r7_shown(path):
+    """The path as the refusal line shows it (hand-written: the NUL as ``\\x00``, a lone surrogate as ``\\udcNN``)."""
+    return "".join("\\x00" if ch == "\0" else ("\\u%04x" % ord(ch) if 0xD800 <= ord(ch) <= 0xDFFF else ch) for ch in path)
+
+
+class R7NulTest(unittest.TestCase):
+    """Row A3 (R6a-3, F-20261129-v2ri), one test per named member."""
+
+    def target(self, argv_C, cwd="/nonexistent-root", scan=None):
+        return bp.target_root(scan or shellscan.scan("git commit"), argv_C, pol(cwd=cwd))
+
+    def refused(self, where, argv_C, cwd="/nonexistent-root"):
+        self.assertEqual(self.target(argv_C, cwd), (None, [R7_TARGET % _r7_shown(where)]), repr((argv_C, cwd)))
+
+    def test_A3_cwd_start(self):
+        self.refused("/\0r", None, "/\0r")
+
+    def test_A3_cwd_middle(self):
+        self.refused("/r\0y", None, "/r\0y")
+
+    def test_A3_cwd_end(self):
+        self.refused("/r\0", None, "/r\0")
+
+    def test_A3_cwd_with_a_relative_argv_C(self):
+        self.refused("/r\0y/w", "w", "/r\0y")
+
+    def test_A3_cwd_with_a_clean_absolute_argv_C(self):   # "a NUL in Policy.cwd ... alone": the line names the cwd
+        self.refused("/r\0y", "/w", "/r\0y")
+
+    def test_A3_argv_C_relative_start(self):
+        self.refused("/nonexistent-root/\0w", "\0w")
+
+    def test_A3_argv_C_relative_middle(self):
+        self.refused("/nonexistent-root/w\0x", "w\0x")
+
+    def test_A3_argv_C_relative_end(self):
+        self.refused("/nonexistent-root/w\0", "w\0")
+
+    def test_A3_argv_C_absolute_start(self):
+        self.refused("/\0w", "/\0w")
+
+    def test_A3_argv_C_absolute_middle(self):
+        self.refused("/w\0x", "/w\0x")
+
+    def test_A3_argv_C_absolute_end(self):
+        self.refused("/w\0", "/w\0")
+
+    def test_A3_cwd_and_argv_C_relative_together(self):
+        self.refused("/r\0y/w\0x", "w\0x", "/r\0y")
+
+    def test_A3_cwd_and_argv_C_absolute_together(self):
+        self.refused("/w\0x", "/w\0x", "/r\0y")
+
+    def test_A3_scan_cd(self):   # the other source of the named directory: the scanner's `cd` (a Scan built by hand)
+        scan = dataclasses.replace(shellscan.scan("git commit"), cd="w\0x")
+        self.assertEqual(self.target(None, scan=scan), (None, [R7_TARGET % "/nonexistent-root/w\\x00x"]))
+
+    def test_A3_no_os_call(self):   # refused before any os call: nothing resolves the path, nothing runs git
+        def fail(*args, **kwargs):
+            raise AssertionError("an os or git call was made")
+        with mock.patch.object(os.path, "realpath", fail), mock.patch.object(gitinfo, "toplevel", fail):
+            for argv_C, cwd in ((None, "/r\0y"), ("w\0x", "/nonexistent-root"), ("/w\0x", "/r\0y"), ("/w", "/r\0y")):
+                self.assertEqual(self.target(argv_C, cwd)[0], None)
+
+    def test_A3_without_a_nul_the_verdict_is_unchanged(self):   # the 999a2e6 verdicts of the same shapes
+        self.refused("/nonexistent-root", None)
+        self.refused("/nonexistent-root/w", "w")
+        self.refused("/w", "/w")
+        self.assertEqual(self.target("", "/nonexistent-root"),
+                         (None, ["FAIL hook.bash.target: an empty directory has no git top level; " + WAY]))
+
+    def test_ET_argv_C_and_cwd_subclasses_with_a_nul(self):   # exact types: a subclass is refused whatever it holds
+        with self.assertRaises(TypeError) as cm:
+            self.target(_StrSub("w\0"))
+        self.assertEqual(str(cm.exception), "argv_C must be None or a str")
+        with self.assertRaises(TypeError) as cm:
+            pol(cwd=_StrSub("/r\0"))
+        self.assertEqual(str(cm.exception), "Policy.cwd must be a str")
+
+    def test_A3_policy_cwd_with_a_nul_is_built(self):   # the Policy keeps ET20; target_root reads cwd and refuses
+        self.assertEqual(pol(cwd="/r\0y").cwd, "/r\0y")
+
+
+R7_NUL_DRAWS = 420
+R7_STATES = ("absent", "regular", "directory", "symlink inside", "symlink outside", "fifo", "non-UTF-8 name")
+R7_ROLES = ("cwd", "argv_C relative", "argv_C absolute", "parent of cwd", "parent of argv_C")
+R7_POSITIONS = ("start", "middle", "end", "parent component")
+
+
+class R7NulGeneratedTest(Repo):
+    """Rows A3 and H (stream-common line 69): path role x file state x NUL position, the NUL inserted; the same draw without
+    the NUL keeps its 999a2e6 verdict. H: the existing tests that pin the rows without a NUL are
+    TargetRealpathTest.test_target_realpath_applied_to_the_path_and_to_the_top and
+    test_symlinked_parent_and_link_with_real_git (symlink inside and outside the root, a swapped parent through a symlink,
+    a dangling link, a directory); the FIFO, the regular file and the non-UTF-8 name are pinned here (the control half)."""
+
+    def layout(self):
+        d = os.path.join(self.tmp, "t")
+        out = os.path.join(self.tmp, "out")
+        os.mkdir(d)
+        os.mkdir(out)
+        paths = {"absent": os.path.join(d, "absent"), "regular": os.path.join(d, "regular"),
+                 "directory": os.path.join(d, "directory"), "symlink inside": os.path.join(d, "link_in"),
+                 "symlink outside": os.path.join(d, "link_out"), "fifo": os.path.join(d, "fifo"),
+                 "non-UTF-8 name": os.path.join(d, os.fsdecode(b"n\xffm"))}
+        with open(paths["regular"], "w", encoding="utf-8") as fh:
+            fh.write("x")
+        os.mkdir(paths["directory"])
+        os.symlink(paths["directory"], paths["symlink inside"])
+        os.symlink(out, paths["symlink outside"])
+        os.mkfifo(paths["fifo"])
+        try:
+            os.mkdir(paths["non-UTF-8 name"])
+        except OSError:   # macOS refuses a name that is not UTF-8: the path string alone is the member there
+            pass
+        return d, paths
+
+    def test_A3_generated(self):
+        d, paths = self.layout()
+        rng = random.Random(R7_SEED)
+        bad, seen = [], {"states": set(), "roles": set(), "positions": set()}
+        for _ in range(R7_NUL_DRAWS):
+            role, state, position = rng.choice(R7_ROLES), rng.choice(R7_STATES), rng.choice(R7_POSITIONS)
+            seen["states"].add(state)
+            seen["roles"].add(role)
+            seen["positions"].add(position)
+            entity = paths[state]
+            if role == "cwd":
+                varying, cwd, rel = entity, None, False
+            elif role == "parent of cwd":
+                varying, cwd, rel = entity + "/c", None, False
+            elif role == "argv_C relative":
+                varying, cwd, rel = os.path.relpath(entity, d) if state != "non-UTF-8 name" else os.path.basename(entity), d, True
+            elif role == "argv_C absolute":
+                varying, cwd, rel = entity, d, False
+            else:
+                varying, cwd, rel = entity + "/c", d, False
+            floor = 0 if rel else 1   # the first character of an absolute path stays the slash
+            at = {"start": floor, "middle": max(floor, len(varying) // 2), "end": len(varying),
+                  "parent component": varying.rindex("/") + 1 if "/" in varying else 0}[position]
+            for nul in ("\0", ""):
+                text = varying[:at] + nul + varying[at:]
+                argv_C = None if cwd is None else text
+                real_cwd = text if cwd is None else cwd
+                where = real_cwd if argv_C is None else (d + "/" + text if rel else text)
+                try:
+                    got = bp.target_root(shellscan.scan("git commit"), argv_C, pol(cwd=real_cwd))
+                except Exception as exc:   # no exception, whatever the input
+                    got = "RAISED %s %s" % (type(exc).__name__, exc)
+                want = (None, [R7_TARGET % _r7_shown(where)])
+                if got != want:
+                    bad.append("seed=%d role=%s state=%s position=%s nul=%r text=%r want=%r got=%r"
+                               % (R7_SEED, role, state, position, nul, text, want, got))
+        gen_fail(self, "A3", R7_SEED, bad, 2 * R7_NUL_DRAWS)
+        self.assertEqual((seen["states"], seen["roles"], seen["positions"]),
+                         (set(R7_STATES), set(R7_ROLES), set(R7_POSITIONS)))
+
+
+# B2 (R6b-2, F-20261129-gkgs): the outer text holds no `$'`, quote removal builds it (the dropped mutant
+# `_ansi_escape(one)` -> `_ansi_escape(text)` is killed by these)
+R7_DOLLAR_QUOTE = ("\\$\\'", '"$"\\\'', "\\$\"'\"", '"$""\'"', '$""\\\'', '"$"\'\'\\\'', "\\$''\\'")
+
+
+# the scanner's reason of the outer text: an unescaped `$` is an expansion, an escaped one (`\$`) is plain text
+R7_DOLLAR_REASON = (RA_NOT_GIT, "expansion", RA_NOT_GIT, "expansion", "expansion", "expansion", RA_NOT_GIT)
+
+
+def _r7_ansi_test(n, outer):
+    def test(self):
+        text = outer % (R7_DOLLAR_QUOTE[n] + "git\\ p\\\\x75sh")
+        if "$'" not in R7_DOLLAR_QUOTE[n]:   # the outer text itself holds no `$'`: quote removal builds it (the last form holds `$''`)
+            self.assertNotIn("$'", text)
+        self.assertEqual(bp.write_text_refusals(text, {}, "session"), [RA_LINE % R7_DOLLAR_REASON[n]], text)
+    return test
+
+
+class R7AnsiTest(unittest.TestCase):
+    """Row B2: ANSI-C text built by quote removal in the outer text, for `-c` and for `eval`."""
+
+    def test_B2_no_backslash_after_the_built_quote_is_judged_as_other_text(self):
+        for outer in ("bash -c bash\\ -c\\ %s", "eval eval\\ %s"):
+            self.assertEqual(bp.write_text_refusals(outer % ("\\$\\'echo\\ ab"), {}, "session"), [])
+
+    def test_B2_ansi_escape_of_the_text_with_the_nested_text(self):   # the table id: `_ansi_escape(one)` is not `(text)`
+        self.assertEqual(bp.write_text_refusals(r"bash -c bash\ -c\ \$\'git\ p\\x75sh", {}, "session"), [R41_W])
+        self.assertEqual(bp.write_text_refusals(r"eval eval\ \$\'git\ p\\x75sh", {}, "session"), [R41_W])
+
+
+for _n, _form in enumerate(R7_DOLLAR_QUOTE):
+    setattr(R7AnsiTest, "test_B2_c_form%d" % _n, _r7_ansi_test(_n, "bash -c bash\\ -c\\ %s"))
+    setattr(R7AnsiTest, "test_B2_eval_form%d" % _n, _r7_ansi_test(_n, "eval eval\\ %s"))
+
+
+# B3 (R6b-3, F-20261129-845m): `_SHELLS` keeps its ten members; pinned, no side picked. D1 (R4-1 brief): "every word whose
+# basename ... is one of `bash`, `sh`, `zsh`, `dash`, `ksh`"; `_SHELLS` = bash, sh, zsh, dash, ksh, mksh, ash, fish, csh, tcsh.
+class R7ShellsTest(unittest.TestCase):
+    pass
+
+
+def _r7_shell_test(name, form):
+    def test(self):
+        text = "git log | grep %s" % name if form == "argument" else "git log | %s" % name
+        self.assertEqual(bp.write_text_refusals(text, {}, "session"), [R6_OPERATOR])
+    return test
+
+
+for _name in ("mksh", "ash", "fish", "csh", "tcsh"):
+    for _form in ("argument", "stdin"):
+        setattr(R7ShellsTest, "test_B3_%s_%s_form" % (_name, _form), _r7_shell_test(_name, _form))
+
+
+# U1 (U-1, F-20261129-yfwb): a stdin shell fed a text whose `git` token is split inside its quotes. The oracle is the class:
+# the feed, quote-removed word by word (`""`, `''` and the backslash removed), holds `git` and a RULE-A indicator.
+R7_DRAWS = 3000
+R7_SPLITS = ('""', "''", "\\")
+R7_WRITES = ("push", "reset --hard", "merge", "tag", "rebase", "branch -D", "checkout -b")
+R7_FEEDS = ("echo", "printf", "here-string")
+R7_PREFIXES = ("", "nice", "env") + tuple(prefix for _name, prefix in R6_PREFIXES)
+R7_NEGATIVE_FEEDS = ("digit push", "gi{s}thub", "le{s}git reset --hard", "g{s}itk push", "digit{s}al merge", "git{s}hub tag")
+
+
+def r7_feed_holds_a_write(content):
+    """The oracle of the class (U1), from the sentence of the dispatch, not from the code: the feed, quote-removed word by
+    word (the `""`, `''` and the backslash removed), holds the whole token `git` and a RULE-A indicator; ruling R1 reads two
+    views, so the feed as it stands counts too (`le""git` holds the token `git` there: the characters split the tokens)."""
+    removed = content.replace('""', "").replace("''", "").replace("\\", "")
+    raw, quote_removed = (re.findall(r"[0-9A-Za-z_-]+", view) for view in (content, removed))
+    return any("git" in tokens and any(word in tokens for word in RA_INDICATORS) for tokens in (raw, quote_removed))
+
+
+def r7_split_case(rng):
+    """One U1 draw: ``(feed kind, split, shell name, text, want)``."""
+    kind, split = rng.choice(R7_FEEDS), rng.choice(R7_SPLITS)
+    if rng.random() < 0.2:
+        content = rng.choice(R7_NEGATIVE_FEEDS).replace("{s}", split)
+    else:
+        position = rng.randrange(2)
+        word = ("g" + split + "it", "gi" + split + "t")[position]
+        content = word + " " + rng.choice(R7_WRITES)
+    name = rng.choice(R6_SHELLS + R6_SHELL_VARIABLES)
+    shell = name if name in R6_SHELL_VARIABLES else rng.choice(R6_DIRS) + name
+    prefix = rng.choice(R7_PREFIXES)
+    command = " ".join(word for word in (prefix, shell) if word)
+    quote = '"' if split == "''" else "'"   # a `''` split would end a single-quoted feed
+    feed = "%s%s%s" % (quote, content, quote)
+    text = {"echo": "echo %s | %s", "printf": "printf %s | %s", "here-string": "%s"}[kind]
+    text = "%s <<< %s" % (command, feed) if kind == "here-string" else text % (feed, command)
+    reason = shellscan.scan(text).reason   # the scanner's reason (not under test) is the first operator of the text
+    # ruling N1: the `-c` line when a `-c` follows a `git` token, which only the feed as it stands can hold, before the prefix
+    c_line = [RA_C_LINE] if "-c" in prefix and kind != "here-string" and "git" in re.findall(r"[0-9A-Za-z_-]+", content) else []
+    return kind, split, name, text, (c_line + [RA_LINE % reason] if r7_feed_holds_a_write(content) else [])
+
+
+class R7SplitFeedTest(unittest.TestCase):
+    """Row U1: a text that has a stdin shell is also judged word by word, each word as a nested text with its own views."""
+
+    def check(self, text, want):
+        for key in ("session", "a1"):
+            with self.subTest(text=text, key=key):
+                self.assertEqual(bp.write_text_refusals(text, {}, key), want)
+
+    def test_U1_reproducers(self):
+        self.check("echo 'gi\"\"t push' | bash", [R6_OPERATOR])
+        self.check("printf 'g\\it reset --hard' | sh", [R6_OPERATOR])
+        self.check("bash <<< 'gi\"\"t push'", [RA_LINE % "redirection"])
+        self.check("echo 'gi\"\"t push' | nice bash", [R6_OPERATOR])
+        self.check("echo \"g''it push\" | bash", [R6_OPERATOR])   # a `''` split sits in a double-quoted feed
+        self.check("printf \"g\\it merge\" | zsh", [R6_OPERATOR])
+
+    def test_U1_a_feed_word_holding_all_three_quote_characters(self):   # `"`, `'` and a backslash in one word
+        self.check("echo \"gi\\\"\\\"t push '\\\\x'\" | bash", [R6_OPERATOR])
+
+    def test_U1_negatives_keep_their_verdict(self):   # no `git` token after quote removal
+        self.check("echo 'digit push' | bash", [])
+        self.check("echo 'gi\"\"thub' | bash", [])
+        self.check("echo 'g\"\"itk push' | nice bash", [])
+
+    def test_U1_no_stdin_shell_no_new_view(self):   # only a text with a stdin shell is read word by word
+        self.check("echo 'gi\"\"t push' | bash x.sh", [])
+        self.check("echo 'gi\"\"t push'", [])
+
+    def test_U1_nested_text_with_the_stdin_shell(self):   # the words of a nested text count too
+        self.check("bash -c \"echo 'gi\\\"\\\"t push' | sh\"", [RA_LINE % RA_NOT_GIT])
+
+    def test_U1_commit_word_of_a_split_feed(self):   # N7: the effective words read the same views
+        self.assertEqual(bp.effective_words("echo 'gi\"\"t commit' | bash", {}), {"commit"})
+        self.assertEqual(bp.effective_words("echo 'gi\"\"t commit'", {}), set())
+
+    def test_U1_generated(self):
+        rng = random.Random(R7_SEED)
+        bad, kinds, splits, shells, halves = [], {}, {}, {}, {True: 0, False: 0}
+        for _ in range(R7_DRAWS):
+            kind, split, name, text, want = r7_split_case(rng)
+            kinds[kind] = kinds.get(kind, 0) + 1
+            splits[split] = splits.get(split, 0) + 1
+            shells[name] = shells.get(name, 0) + 1
+            halves[bool(want)] += 1
+            got = bp.write_text_refusals(text, {}, "session")
+            if got != want:
+                bad.append("seed=%d text=%r want=%r got=%r" % (R7_SEED, text, want, got))
+        gen_fail(self, "U1", R7_SEED, bad, R7_DRAWS)
+        self.assertEqual((set(kinds), set(splits), set(shells)), (set(R7_FEEDS), set(R7_SPLITS), set(R6_SHELLS + R6_SHELL_VARIABLES)))
+        self.assertGreaterEqual(min(kinds.values()), 800, kinds)
+        self.assertGreaterEqual(min(splits.values()), 800, splits)
+        self.assertGreaterEqual(min(shells.values()), 150, shells)
+        self.assertGreaterEqual(halves[False], 250, halves)   # the negatives (no git token in either view)
+        self.assertGreaterEqual(halves[True], 2000, halves)
+
+
+# U2 (U-2, F-20261129-kdtx): words after a stdin shell that are no script operands: a file-descriptor redirection (the
+# scanner splits `2>&1` into the words `2`, `>&`, `1`), and a word that only expands at run time
+R7_FDS = ("2>&1", "2>/dev/null", "2> f", "2>>f", "2>|f", "2>&-", "1>&2", "1>f", "3<&0", "0<f")
+R7_EXPANSIONS = ("$x", '"$@"', "${x}", "$1", "$(echo)", "`echo`", "$_", "$?", "$$", "$#", "${x:-y}", "$@", "$*", "$!", "$-")
+R7_U2_FEEDS = ("echo 'git p\"\"ush'", "git log")
+
+
+class R7FdRedirectTest(unittest.TestCase):
+    """Row U2: ``write_text_refusals`` of a stdin shell followed by a file-descriptor redirection or an expansion."""
+
+    def check(self, text, want):
+        for key in ("session", "a1"):
+            with self.subTest(text=text, key=key):
+                self.assertEqual(bp.write_text_refusals(text, {}, key), want)
+
+    def test_U2_generated_fd_forms(self):   # exhaustive over the class, in a seeded order
+        names = R6_SHELLS + R6_SHELL_VARIABLES
+        cases = [(fd, name, prefix, option, feed) for fd in R7_FDS for name in names for prefix in ("", "nice", "env")
+                 for option in ((), ("-x",), ("--norc",)) for feed in R7_U2_FEEDS]
+        self.assertEqual(len(cases), 10 * 12 * 3 * 3 * 2)
+        random.Random(R7_SEED).shuffle(cases)
+        bad, fds = [], {}
+        for fd, name, prefix, option, feed in cases:
+            fds[fd] = fds.get(fd, 0) + 1
+            text = "%s | %s" % (feed, " ".join(word for word in (prefix, name) + option + (fd,) if word))
+            got = bp.write_text_refusals(text, {}, "session")
+            if got != [R6_OPERATOR]:
+                bad.append("seed=%d text=%r want=%r got=%r" % (R7_SEED, text, [R6_OPERATOR], got))
+        gen_fail(self, "U2", R7_SEED, bad, len(cases))
+        self.assertEqual(sorted(fds), sorted(R7_FDS))
+        self.assertGreaterEqual(min(fds.values()), 216, fds)
+
+    def test_U2_script_operand_before_the_redirection_keeps_its_verdict(self):
+        rng = random.Random(R7_SEED)
+        for _ in range(400):
+            fd, name = rng.choice(R7_FDS), rng.choice(R6_SHELLS + R6_SHELL_VARIABLES)
+            operand = rng.choice(("x", "x.sh", "./run"))
+            for feed in R7_U2_FEEDS + ("echo hi",):
+                self.check("%s | %s %s %s" % (feed, rng.choice(("", "nice ", "env ")) + name, operand, fd), [])
+
+    def test_U2_a_redirection_alone_with_no_git_token_is_not_refused(self):
+        for fd in R7_FDS:
+            self.check("echo hi | bash " + fd, [])
+
+    def test_U2_spaced_forms(self):   # `2 >&1` scans as `2>&1`: the digit word before a redirection is its fd
+        self.check("echo 'git p\"\"ush' | bash 2 >&1", [R6_OPERATOR])
+        self.check("echo 'git p\"\"ush' | bash 12 > f", [R6_OPERATOR])
+
+    def test_U2_a_word_with_a_literal_part_is_an_operand(self):   # not "only expands": the value is not empty (today's verdict)
+        for word in ("$x.sh", "$HOME/x.sh", "x$y", "$'x.sh'", '$"x.sh"', "${x}.sh", "`echo`x", "'${x'", "$'git fetc\"\"h'"):   # `$x$y` is two expansions: P2aExpansionOnlyTest
+            self.check("echo 'git p\"\"ush' | bash %s" % word, [R6_OPERATOR])   # was []: row S1 (F-20261210-4tcy) refuses a word that is no literal one
+        self.check("csh --command $'git fetc\"\"h' | echo 'git p\"\"ush'", [RA_LINE % "expansion"])   # was []: row S1; the scanner's reason is the `$'`
+
+    def test_U2_every_ascii_digit_is_an_fd_word(self):
+        for digit in "0123456789":
+            self.check("echo 'git p\"\"ush' | bash %s>f" % digit, [R6_OPERATOR])
+            self.check("echo 'git p\"\"ush' | bash x %s>f" % digit, [])
+
+    def test_U2_empty_word_before_a_redirection_is_an_operand(self):   # `''` names no fd: today's verdict
+        self.check("echo 'git p\"\"ush' | bash '' > f", [])
+        self.check("echo 'git p\"\"ush' | bash '' 2>&1", [])
+
+    def test_U2_braces_that_name_nothing(self):   # `{}` and `{` are no fd names; row S1 (F-20261210-4tcy): a brace is no literal word
+        self.check("echo 'git p\"\"ush' | bash {} > f", [R6_OPERATOR])   # was []: a script operand
+        self.check("echo 'git p\"\"ush' | bash { > f", [R6_OPERATOR])
+        self.check("echo 'git p\"\"ush' | bash {fd > f", [R6_OPERATOR])
+        self.check("echo 'git p\"\"ush' | bash fd}> f", [])
+
+    def test_U2_named_fd(self):   # `{fd}>f`: bash's variable form of the same redirection
+        self.check("echo 'git p\"\"ush' | bash {fd}>f", [R6_OPERATOR])
+        self.check("echo 'git p\"\"ush' | bash {a}>f", [R6_OPERATOR])
+        self.check("echo 'git p\"\"ush' | bash x {fd}>f", [])
+
+    def test_U2_digit_word_is_an_operand_without_a_redirection(self):
+        self.check("echo 'git p\"\"ush' | bash 2", [])
+        self.check("echo 'git p\"\"ush' | bash 2 3>&1", [])
+
+    def test_U2_the_target_of_a_redirection_is_not_an_operand(self):
+        self.check("echo 'git p\"\"ush' | bash > f", [R6_OPERATOR])
+        self.check("echo 'git p\"\"ush' | bash 2>&1 -x", [R6_OPERATOR])
+        self.check("echo 'git p\"\"ush' | bash 2>&1 x.sh", [])   # a script operand after the redirection
+
+
+def _r7_expansion_test(form):
+    def test(self):
+        for feed in R7_U2_FEEDS:
+            for prefix in ("", "nice "):
+                self.check("%s | %sbash %s" % (feed, prefix, form), [R6_OPERATOR])
+                self.check("%s | %sbash x.sh %s" % (feed, prefix, form), [])   # a real operand first keeps `[]`
+    return test
+
+
+for _n, _form in enumerate(R7_EXPANSIONS):
+    setattr(R7FdRedirectTest, "test_U2_expansion_form%d" % _n, _r7_expansion_test(_form))
+
+
+# V1: the PC1 rows, on both interpreters through the runner
+class R7V1Test(unittest.TestCase):
+    def check(self, text, want):
+        self.assertEqual(bp.write_text_refusals(text, {}, "session"), want, text[:80])
+
+    def test_V1_digits_as_the_fd_of_a_redirection(self):   # never an int(): 4300 and 4301 digits are the same word class
+        for n in (4300, 4301):
+            self.check("git log | bash %s>&1" % ("9" * n), [R6_OPERATOR])
+            self.check("git log | bash x %s>&1" % ("9" * n), [])
+
+    def test_V1_digits_inside_a_split_feed(self):
+        for n in (4300, 4301):
+            self.check("echo 'g\"\"it push %s' | bash" % ("9" * n), [R6_OPERATOR])
+            self.check("echo 'digit push %s' | bash" % ("9" * n), [])
+
+    def test_V1_code_point_in_a_split_feed(self):   # U+A7C0: Cn on 3.9 (Unicode 13), Lu on 3.13 (Unicode 15.1)
+        cp = "Ꟁ"
+        self.check("echo 'g\"\"it push%s' | bash" % cp, [R6_OPERATOR])
+        self.check("echo 'g\"\"it%s push' | bash" % cp, [R6_OPERATOR])
+        self.check("echo 'g%s\"\"it push' | bash" % cp, [])
+
+    def test_V1_code_point_next_to_the_shell_word(self):
+        cp = "Ꟁ"
+        self.check("echo 'g\"\"it log' | bash %s" % cp, [])
+        self.check("echo 'g\"\"it log' | %sbash" % cp, [])
+        self.check("echo 'g\"\"it log' | b%sash" % cp, [])
+        self.check("echo 'g\"\"it log' | bash %s>&1" % cp, [])   # not an ASCII digit: a script operand
+        self.check("echo 'g\"\"it log' | bash \u0663>&1", [])   # an Arabic-Indic digit is no fd word either
+
+    def test_V1_no_exception_group_and_no_int_conversion(self):
+        with open(os.path.join(SRC, "gates/lib/bashpolicy.py"), encoding="utf-8") as fh:
+            source = fh.read()
+        self.assertNotIn("ExceptionGroup", source)
+        self.assertIsNone(re.search(r"\bint\(", source))
+
+
 def _r6_prefix_test(prefix):
     def test(self):
         for x in R6_XS:
@@ -4475,6 +5135,1230 @@ def _r6_prefix_test(prefix):
 
 for _name, _prefix in R6_PREFIXES:   # S1: one test per prefix of the class (three feeding texts, two shell words)
     setattr(R6StdinShellTest, "test_S1_" + _name, _r6_prefix_test(_prefix))
+
+
+# ---- Task 3b.2-F part 2a (hooks stream controller 15): fix round 1 of the part 1 review and the registered code findings.
+# Expected values are written by hand from the controller decisions of the dispatch, never read back from the code under test.
+import abc  # noqa: E402
+import shlex  # noqa: E402
+import threading  # noqa: E402
+
+P2A_SEED = 20261211
+P2A_SHELLS = R6_SHELLS + R6_SHELL_VARIABLES + ("/bin/bash",)   # 13 shells (F-20261210-p6q5's class)
+P2A_FEED = "echo 'git p\"\"ush'"
+
+
+# A2 (F-20261210-hfpq b): the two members of the row the part 1 test lacked, both parameters (cached_property is no callable on
+# 3.9 and 3.13; abstractstaticmethod is a staticmethod subclass). Registered in the part 1 member tuples.
+class _R7CallableStatic(staticmethod):
+    """F-20261210-gey3 (delta review 3A F-E): a staticmethod subclass with ``__call__`` is callable on 3.9 and 3.13 (a plain staticmethod
+    object is callable on 3.13 only), so the ``isinstance(..., _CALLABLE_WRAPPERS)`` lines of ``Policy`` (:171), ``commit_refusals``
+    (:974) and ``push_refusals`` (:1213) are the only refusal of it on 3.9 (the ``callable()`` line after each passes it)."""
+
+    def __call__(self, *args):
+        return None
+
+
+R7_WRAPPERS = R7_WRAPPERS + (("cached_property", functools.cached_property(_r7_f0)),
+                             ("abstractstaticmethod", abc.abstractstaticmethod(_r7_f0)),
+                             ("callable staticmethod subclass", _R7CallableStatic(_r7_f0)))
+for _param, _callable in (("state_access", "Policy.state_access must be callable"), ("run_gates", "run_gates must be callable")):
+    for _label in ("cached_property", "abstractstaticmethod", "callable staticmethod subclass"):
+        _obj = dict(R7_WRAPPERS)[_label]
+        setattr(R7CallableTest, "test_A2_%s_%s" % (_param, re.sub(r"\W+", "_", _label)), _r7_callable_test(_param, _label, _obj, _callable))
+
+
+def _p2a_refuser(kind):
+    """The texts that the parent (8c9e41c) refused only through D9 (ANSI-C quoting in a nested text) or D2 (depth)."""
+    if kind == "d9 bash -c":
+        return "bash -c $'echo a\\tb'"
+    if kind == "d9 eval":
+        return "eval $'echo a\\tb'"
+    if kind == "d9 sh -c":
+        return "sh -c $'a\\x41'"
+    inner = "echo x"   # D2: five bash -c deep
+    for _ in range(5):
+        inner = "bash -c " + shlex.quote(inner)
+    return inner
+
+
+class P2aSplitCommitTest(unittest.TestCase):
+    """F-20261210-p6q5 (row P1): ``write_text_refusals`` keeps the RULE-A line of a text refused by D9 or D2 when a stdin
+    shell is fed a split ``git commit``: the ``commit`` that only the stdin-feed view adds hides nothing."""
+
+    def test_P1_generated_class(self):   # exhaustive: 4 refusers x 13 shells x 3 prefixes x 3 splits x 2 feeds x 2 orders = 1872
+        cases = [(refuser, shell, prefix, split, feed, order)
+                 for refuser in ("d9 bash -c", "d9 eval", "d9 sh -c", "d2 five deep") for shell in P2A_SHELLS
+                 for prefix in ("", "nice", "env") for split in R7_SPLITS for feed in ("echo", "printf") for order in ("before", "after")]
+        self.assertEqual(len(cases), 1872)
+        random.Random(P2A_SEED).shuffle(cases)
+        bad = []
+        for refuser, shell, prefix, split, feed, order in cases:
+            quote = '"' if split == "''" else "'"
+            content = "gi%st commit" % split
+            command = " ".join(word for word in (prefix, shell) if word)
+            piped = "%s %s%s%s | %s" % (feed, quote, content, quote, command)
+            text = "%s ; %s" % (piped, _p2a_refuser(refuser)) if order == "before" else "%s ; %s" % (_p2a_refuser(refuser), piped)
+            want = [RA_LINE % shellscan.scan(text).reason]
+            got = bp.write_text_refusals(text, {}, "session")
+            if got != want:
+                bad.append("seed=%d text=%r want=%r got=%r" % (P2A_SEED, text, want, got))
+        gen_fail(self, "P1", P2A_SEED, bad, len(cases))
+
+    def test_P1_reproducer(self):
+        text = "echo 'gi\"\"t commit' | bash ; bash -c $'echo a\\tb'"
+        self.assertEqual(bp.write_text_refusals(text, {}, "session"), [RA_LINE % "operator |"])
+        self.assertEqual(bp.effective_words(text, {}), {"commit"})   # the effective words still read the feed (N7)
+
+    def test_P1_own_commit_word_keeps_its_early_return(self):   # a `commit` the text's own words name hides the RULE-A line
+        self.assertEqual(bp.write_text_refusals("bash -c $'echo a\\tb' ; git commit -m m | cat", {}, "session"), [])
+        self.assertEqual(bp.write_text_refusals("echo 'git commit' | bash ; bash -c $'echo a\\tb'", {}, "session"), [])
+
+
+P2A_PATHS = ("/dev/stdin", "/dev/fd/0", "/proc/self/fd/0", "//dev/stdin", "/dev//stdin", "/dev/./stdin", "/dev/../dev/stdin",
+             "/proc/self/fd//0", "/proc/thread-self/fd/0", "/proc/$$/fd/0", "/dev/fd/00", "/proc/self/fd/00",
+             "-e /dev/stdin", "-- /dev/stdin", "-x -- /dev/stdin", "/dev/stdin x", "/dev/fd/0 2>&1", "/dev/stdin 2>&1")
+P2A_PREFIXES = ("", "nice", "env", "timeout 5", "sudo", "exec", "command", "nohup", "stdbuf -oL", "time", "setsid")
+
+
+class P2aStdinPathTest(unittest.TestCase):
+    """F-20261129-kdtx (row K1, the stdin-path half): after a stdin shell, an operand word that starts with ``/dev/`` or
+    ``/proc/`` after its runs of ``/`` are collapsed is no script operand, so the fed text is judged. A relative path or a
+    symlink that reaches ``/dev/stdin`` is a stated limit (no listing of files, plan :3792)."""
+
+    def check(self, text, want):
+        for key in ("session", "a1"):
+            with self.subTest(text=text, key=key):
+                self.assertEqual(bp.write_text_refusals(text, {}, key), want)
+
+    def test_K1_generated_class(self):   # exhaustive: 18 operand shapes x 12 shells x 11 prefixes = 2376, in a seeded order
+        names = R6_SHELLS + R6_SHELL_VARIABLES
+        cases = [(operand, shell, prefix) for operand in P2A_PATHS for shell in names for prefix in P2A_PREFIXES]
+        self.assertEqual(len(cases), 2376)
+        random.Random(P2A_SEED).shuffle(cases)
+        bad, seen = [], set()
+        for operand, shell, prefix in cases:
+            seen.add(operand)
+            text = "%s | %s" % (P2A_FEED, " ".join(word for word in (prefix, shell, operand) if word))
+            got = bp.write_text_refusals(text, {}, "session")
+            if got != [R6_OPERATOR]:
+                bad.append("seed=%d text=%r want=%r got=%r" % (P2A_SEED, text, [R6_OPERATOR], got))
+        gen_fail(self, "K1", P2A_SEED, bad, len(cases))
+        self.assertEqual(seen, set(P2A_PATHS))
+
+    def test_K1_negatives_keep_their_verdict(self):
+        for operand in ("x.sh", "./dev/x", "/devx", "dev/stdin", "/de/v/stdin", "/procx/self", "./proc/self/fd/0", "x.sh /dev/stdin",
+                        "-c 'wc -l' /dev/stdin", "-c 'wc -l'"):
+            for shell in ("bash", "sh", "$SHELL"):
+                self.check("%s | %s %s" % (P2A_FEED, shell, operand), [])
+
+    def test_K1_the_limit_a_relative_path_to_stdin_is_not_listed(self):   # stated limit: the shell may read /dev/stdin by a link
+        self.check("%s | bash ./stdin-link" % P2A_FEED, [])
+
+    def test_K1_no_git_token_is_not_refused(self):
+        self.check("echo hi | bash /dev/stdin", [])
+
+    def test_K1_V1_digits_in_the_path(self):   # never an int(): 4300 and 4301 digits are the same word class
+        for n in (4300, 4301):
+            for form in ("/proc/%s/fd/0", "/proc/self/fd/%s", "/dev/fd/%s"):
+                self.check("%s | bash %s" % (P2A_FEED, form % ("9" * n)), [R6_OPERATOR])
+            self.check("%s | bash x%s" % (P2A_FEED, "9" * n), [])
+
+    def test_K1_V1_code_point_in_the_path(self):   # U+A7C0: Cn on 3.9 (Unicode 13), Lu on 3.13 (Unicode 15.1): same verdict
+        cp = "Ꟁ"
+        self.check("%s | bash /dev/%s" % (P2A_FEED, cp), [R6_OPERATOR])
+        self.check("%s | bash /proc/%s/fd/0" % (P2A_FEED, cp), [R6_OPERATOR])
+        self.check("%s | bash /dev%s/stdin" % (P2A_FEED, cp), [])
+        self.check("%s | bash %s/dev/stdin" % (P2A_FEED, cp), [])
+
+
+P2A_EXPANSIONS = ("$x", "${y}", "$1", '"$@"', "$*", "$?", "`echo`", '"$z"', "$_", "${x:-y}", "$!", "$-", "$#")
+
+
+def p2a_expansion_word(rng, count):
+    """``count`` expansion forms joined with no literal character; a form is unquoted, or the whole word / a form is quoted."""
+    parts = [rng.choice(P2A_EXPANSIONS) for _ in range(count)]
+    if rng.random() < 0.25:
+        return '"%s"' % "".join(part.strip('"') for part in parts)
+    return "".join(parts) if rng.random() < 0.6 else '""'.join(parts)
+
+
+class P2aExpansionOnlyTest(unittest.TestCase):
+    """F-20261210-2vwu (row E1): a word made only of two or more run-time expansions after a stdin shell is no provable
+    script operand (fail closed); a word with a literal part stays an operand."""
+
+    def check(self, text, want):
+        for key in ("session", "a1"):
+            with self.subTest(text=text, key=key):
+                self.assertEqual(bp.write_text_refusals(text, {}, key), want)
+
+    def test_E1_generated(self):
+        rng = random.Random(P2A_SEED)
+        names = R6_SHELLS + R6_SHELL_VARIABLES
+        bad, counts, shells, prefixes, forms = [], set(), set(), set(), set()
+        for _ in range(2400):
+            count, name, prefix = rng.choice((2, 3, 4)), rng.choice(names), rng.choice(P2A_PREFIXES)
+            word = p2a_expansion_word(rng, count)
+            counts.add(count)
+            shells.add(name)
+            prefixes.add(prefix)
+            forms.update(form for form in P2A_EXPANSIONS if form.strip('"') in word)
+            text = "%s | %s" % (P2A_FEED, " ".join(w for w in (prefix, name, word) if w))
+            got = bp.write_text_refusals(text, {}, "session")
+            if got != [R6_OPERATOR]:
+                bad.append("seed=%d text=%r want=%r got=%r" % (P2A_SEED, text, [R6_OPERATOR], got))
+        gen_fail(self, "E1", P2A_SEED, bad, 2400)
+        self.assertEqual((counts, shells, prefixes, forms), ({2, 3, 4}, set(names), set(P2A_PREFIXES), set(P2A_EXPANSIONS)))
+
+    def test_E1_the_review_members(self):   # the members the part 1 review listed
+        for word in ("$x$y", "${x}${y}", "${x}$y", "$x${y}", "$1$2", "$@$*", "$_$_", '"$x$y"', '"$x"$y', '$x"$y"', '"$x""$y"', '$x""$y',
+                     "${x}${y}${z}", "$x$(echo)", "$x$", "$$x", "$x$y$z$w", "`echo``echo`", "$x`echo`"):
+            self.check("%s | bash %s" % (P2A_FEED, word), [R6_OPERATOR])
+
+    def test_E1_negatives_keep_their_verdict(self):   # a literal word is an operand; F-20261210-4tcy (row S1) refuses the rest
+        for word in ("$x.sh", "${x}/run.sh", "x$y", "$x$y.sh", "$HOME/x.sh", "${x}.sh", "$x-y", "`echo`x", "$x$y/z"):
+            self.check("%s | bash %s" % (P2A_FEED, word), [R6_OPERATOR])   # was [] (7a's G6 reason): superseded by the S1 decision
+        self.check("%s | bash x" % P2A_FEED, [])
+        self.check("%s | bash x.sh $x$y" % P2A_FEED, [])   # a real operand first keeps `[]`
+
+    def test_E1_V1_code_point_in_an_expansion_name(self):   # U+A7C0: not an ASCII name character on either interpreter
+        cp = "Ꟁ"
+        self.check("%s | bash $x%s$y" % (P2A_FEED, cp), [R6_OPERATOR])   # was []: the `$` makes the word no literal one (row S1)
+        self.check("%s | bash $%s$y" % (P2A_FEED, cp), [R6_OPERATOR])
+        self.check("%s | bash $x$y%s" % (P2A_FEED, cp), [R6_OPERATOR])
+        self.check("%s | bash ${%s}${y}" % (P2A_FEED, cp), [R6_OPERATOR])
+
+    def test_E1_V1_digits(self):   # never an int(): `$1`... with 4300 and 4301 digits
+        for n in (4300, 4301):
+            self.check("%s | bash $%s$%s" % (P2A_FEED, "9" * n, "9" * n), [R6_OPERATOR])
+            self.check("%s | bash $%s.sh" % (P2A_FEED, "9" * n), [R6_OPERATOR])   # was [] (row S1)
+
+
+P2A_ALWAYS = (("symbolic-ref", "HEAD refs/heads/x"), ("replace", "HEAD~1 HEAD"), ("filter-branch", "-f --env-filter true"),
+              ("pack-refs", "--all"), ("gc", "--prune=now"), ("fast-import", "--quiet"))
+P2A_ACTIONS = (("notes", "add -m x HEAD"), ("notes", "append -m x"), ("notes", "copy a b"), ("notes", "edit HEAD"),
+               ("notes", "merge x"), ("notes", "remove HEAD"), ("notes", "prune"), ("notes", "--ref=x add -m y"),
+               ("reflog", "delete HEAD"), ("reflog", "expire --all"), ("remote", "rename a b"), ("remote", "remove a"),
+               ("remote", "rm a"), ("remote", "add -f x y"), ("remote", "prune a"), ("remote", "set-head a -a"), ("remote", "update"),
+               ("bisect", "start HEAD HEAD~2"), ("bisect", "good"), ("bisect", "bad"), ("bisect", "new"), ("bisect", "old"),
+               ("bisect", "skip"), ("bisect", "reset"), ("bisect", "run make"), ("bisect", "replay f"), ("maintenance", "run"))
+P2A_READS = ("log", "status", "notes list", "notes show HEAD", "notes get-ref", "reflog show", "reflog", "reflog exists refs/heads/x",
+             "remote -v", "remote", "remote show origin", "remote get-url origin", "bisect log", "bisect view", "prune -n", "prune",
+             "maintenance start", "show-ref", "symbolic-ref-x HEAD", "notes-add -m x", "add notes", "rm remote")
+P2A_FORMS = (("bash -c", "the program is not git"), ("sh -c", "the program is not git"), ("eval", "the program is not git"),
+             ("pipe into bash", "operator |"))
+
+
+def p2a_form(form, quoted, prefix):
+    """``quoted`` (a quoted git command) run by ``form``, after ``prefix``."""
+    if form == "pipe into bash":
+        return "echo %s | %s" % (quoted, " ".join(word for word in (prefix, "bash") if word))
+    return " ".join(word for word in (prefix, form, quoted) if word)
+
+
+class P2aRefWritesTest(unittest.TestCase):
+    """F-20261129-idtw (row W1): the git subcommands that write a ref or the reflog (probe: scratch probe7.py against real git,
+    the refs, packed-refs, HEAD and logs of a temporary repository before and after) are writes by name (GIT_WRITES) or by
+    action (WRITE_ACTIONS); RULE-A refuses them in text that is not one plain command; the read forms keep ``[]``."""
+
+    def test_W1_members_of_GIT_WRITES(self):
+        self.assertEqual(tuple(sorted(bp.GIT_WRITES)), tuple(sorted(THIRTEEN + tuple(sub for sub, _a in P2A_ALWAYS) + P2C_NEW_WRITES)))
+        for sub, args in P2A_ALWAYS:
+            with self.subTest(sub=sub):
+                self.assertTrue(bp.is_git_write(sub, []))
+                self.assertTrue(bp.is_git_write(sub, args.split()))
+
+    def test_W1_actions_are_writes_and_reads_are_not(self):
+        for sub, args in P2A_ACTIONS:
+            with self.subTest(sub=sub, args=args):
+                self.assertTrue(bp.is_git_write(sub, args.split()))
+                self.assertNotIn(sub, bp.GIT_WRITES)
+        for sub in ("notes", "reflog", "remote", "bisect", "maintenance"):
+            self.assertFalse(bp.is_git_write(sub, []), sub)
+        for read in P2A_READS:
+            sub, _sp, args = read.partition(" ")
+            with self.subTest(read=read):
+                self.assertFalse(bp.is_git_write(sub, args.split()))
+
+    def test_W1_generated_forms(self):   # subcommand x non-plain form x prefix, exhaustive, seeded order
+        names = ["%s %s" % (sub, args) for sub, args in P2A_ALWAYS + P2A_ACTIONS]
+        cases = [(sub, form, prefix) for sub in names for form in P2A_FORMS for prefix in ("", "nice", "env", "timeout 5")]
+        self.assertEqual(len(cases), 33 * 4 * 4)
+        random.Random(P2A_SEED).shuffle(cases)
+        bad = []
+        for sub, (form, reason), prefix in cases:
+            text = p2a_form(form, "'git %s'" % sub, prefix)
+            got = bp.write_text_refusals(text, {}, "session")
+            if got != [RA_LINE % reason]:
+                bad.append("seed=%d text=%r want=%r got=%r" % (P2A_SEED, text, [RA_LINE % reason], got))
+        gen_fail(self, "W1", P2A_SEED, bad, len(cases))
+
+    def test_W1_read_forms_keep_their_verdict(self):
+        for read in P2A_READS:
+            for form, _reason in P2A_FORMS[:3]:   # not the pipe into bash: any `git` token fed to a stdin shell is refused (D11, accepted cost)
+                text = p2a_form(form, "'git " + read + "'", "")
+                with self.subTest(text=text):
+                    self.assertEqual(bp.write_text_refusals(text, {}, "session"), [], text)
+
+    def test_W1_plain_forms_are_not_refused_by_rule_a(self):   # a plain command is the hook's target check, not RULE-A's
+        for sub, args in P2A_ALWAYS + P2A_ACTIONS:
+            self.assertEqual(bp.write_text_refusals("git %s %s" % (sub, args), {}, "session"), [], sub)
+
+
+R9_NO_VERIFY = "FAIL hook.bash.bypass.no-verify: --no-verify and its abbreviations are refused; " + BANG
+P2A_NESTINGS = ("bash -c", "sh -c", "eval", "pipe", "here-string")
+
+
+def p2a_nested(kind, inner, split):
+    quote = '"' if split == "''" else "'"   # a `''` split would end a single-quoted operand
+    word = quote + inner + quote
+    return {"bash -c": "bash -c " + word, "sh -c": "sh -c " + word, "eval": "eval " + word, "pipe": "echo %s | bash" % word,
+            "here-string": "bash <<< " + word}[kind]
+
+
+class P2aNestedNoVerifyTest(unittest.TestCase):
+    """F-20261129-dgha (row D1): ``text_refusals`` gives the no-verify line, the same text as the plain spelling, for a split
+    spelling inside a nested shell operand; ``-n`` is no text check (the commit refusal reads it): its split forms keep the
+    verdict of the unsplit nested ``-n``."""
+
+    def test_D1_the_plain_spelling_is_the_reference(self):
+        self.assertEqual(bp.text_refusals("git commit --no-verify"), [R9_NO_VERIFY])
+        self.assertEqual(bp.text_refusals("bash -c 'git commit --no-verify'"), [R9_NO_VERIFY])
+
+    def test_D1_reproducer(self):
+        self.assertEqual(bp.text_refusals("bash -c 'git commit --no\"\"-verify'"), [R9_NO_VERIFY])
+
+    def test_D1_generated(self):   # every position of `--no-verify` x 3 splits x 5 nestings x 3 prefixes = 450, exhaustive
+        word = "--no-verify"
+        cases = [(at, split, kind, prefix) for at in range(1, len(word)) for split in R7_SPLITS for kind in P2A_NESTINGS
+                 for prefix in ("", "nice", "env")]
+        self.assertEqual(len(cases), 450)
+        random.Random(P2A_SEED).shuffle(cases)
+        bad = []
+        for at, split, kind, prefix in cases:
+            inner = "git commit " + word[:at] + split + word[at:]
+            text = p2a_nested(kind, inner, split)
+            if prefix:
+                text = text.replace("bash", prefix + " bash", 1) if kind in ("pipe", "here-string") else prefix + " " + text
+            got = bp.text_refusals(text)
+            if got != [R9_NO_VERIFY]:
+                bad.append("seed=%d text=%r want=%r got=%r" % (P2A_SEED, text, [R9_NO_VERIFY], got))
+        gen_fail(self, "D1", P2A_SEED, bad, len(cases))
+
+    def test_D1_n_flag_splits_keep_the_unsplit_verdict(self):   # `-n` is read by commit_refusals, not by a text check
+        for split in R7_SPLITS:
+            for kind in P2A_NESTINGS:
+                text = p2a_nested(kind, "git commit -" + split + "n", split)
+                self.assertEqual(bp.text_refusals(text), bp.text_refusals(p2a_nested(kind, "git commit -n", split)), text)
+
+    def test_D1_negatives_and_the_other_checks_keep_their_verdict(self):
+        self.assertEqual(bp.text_refusals("bash -c 'git commit --no\"\"-x'"), [])
+        self.assertEqual(bp.text_refusals("bash -c 'git log --n\"\"o'"), [])
+        self.assertEqual(bp.text_refusals("echo 'core.hooks\"\"Path' | bash"),   # was []: only the no-verify check read the nested words
+                         ["FAIL hook.bash.bypass.hooks-path: core.hooksPath is refused; " + BANG])   # F-20261210-m87c (row N1)
+        self.assertEqual(bp.text_refusals("bash -c 'git commit --no\"\"-verify; echo $x'"), [R9_NO_VERIFY])
+        self.assertEqual(bp.text_refusals("bash -c 'git commit --no-verify' --config-env=x"),
+                         [R9_NO_VERIFY, "FAIL hook.bash.bypass.git-config-env: GIT_CONFIG_* and --config-env are refused; " + BANG])
+
+
+# ---- Task 3b.2-F part 2c (hooks stream controller 16): rows S1, W1, B1, R1, N1, T1 (finding ids in each class). Expected values are
+# written by hand from the controller decisions of the dispatch.
+W1_HELP_A = (   # `git help -a` of git 2.50.1 (Apple Git-155), the command sections: (name, kind, evidence)
+    # kind: name (GIT_WRITES), action (WRITE_ACTIONS), unless (WRITE_UNLESS), option (WRITE_OPTIONS), text (fetch: WRITE_TEXT_WORDS only,
+    # owner answer Q-HK5-4 (a)), read (no ref written; the evidence says what it writes). probe: scratch probe_w1.py; man: the DESCRIPTION.
+    ('add', 'read', 'index: writes the index and objects, no ref (probe)'),
+    ('am', 'name', 'probe: `git am ../p.mbox` wrote a ref or the reflog'),
+    ('archive', 'read', 'outside: writes an archive file outside the repository (probe)'),
+    ('backfill', 'read', 'objects: downloads objects of a partial clone, no ref (man)'),
+    ('bisect', 'action,unless', 'probe: writes a ref or the reflog in some forms (WRITE_ACTIONS / WRITE_UNLESS name them)'),
+    ('branch', 'option', 'probe: writes a ref or HEAD by option and by plain form; plan :3336 (decision Q4) lists the options: a plain `branch x`, `checkout feat`, `switch feat` is no is_git_write member (owner decision, reported)'),
+    ('bundle', 'read', 'outside: `create` writes a file outside; `unbundle` writes objects and updates no ref (probe)'),
+    ('checkout', 'option', 'probe: writes a ref or HEAD by option and by plain form; plan :3336 (decision Q4) lists the options: a plain `branch x`, `checkout feat`, `switch feat` is no is_git_write member (owner decision, reported)'),
+    ('cherry-pick', 'name', 'man: applies commits to the current branch'),
+    ('citool', 'name', 'man: graphical alternative to git commit'),
+    ('clean', 'read', 'worktree: removes untracked files (probe)'),
+    ('clone', 'read', 'outside: creates another repository; changes no ref of this one (probe)'),
+    ('commit', 'name', 'probe: `git commit -qm x` wrote a ref or the reflog'),
+    ('describe', 'read', 'none: prints (probe)'),
+    ('diff', 'read', 'index: refreshes the index, no ref (probe)'),
+    ('fetch', 'text', 'probe: `fetch origin main:refs/heads/zz` wrote a ref; owner answer Q-HK5-4 (a) keeps it out of GIT_WRITES, in WRITE_TEXT_WORDS'),
+    ('format-patch', 'read', 'outside: writes patch files outside the repository (probe)'),
+    ('gc', 'name', 'probe: `git gc` wrote a ref or the reflog'),
+    ('gitk', 'read', 'none: browses history (man)'),
+    ('grep', 'read', 'none: prints (probe)'),
+    ('gui', 'name', 'man: makes new commits, amends, creates branches, merges, fetches and pushes'),
+    ('init', 'read', 'config: reinitialising writes configuration and no ref; `--separate-git-dir` moves the git directory (probe)'),
+    ('log', 'read', 'none: prints (probe)'),
+    ('maintenance', 'action', 'probe: writes a ref or the reflog in some forms (WRITE_ACTIONS / WRITE_UNLESS name them)'),
+    ('merge', 'name', 'probe: `git merge feat` wrote a ref or the reflog'),
+    ('mv', 'read', 'index: renames in the work tree and the index (probe)'),
+    ('notes', 'action', 'probe: writes a ref or the reflog in some forms (WRITE_ACTIONS / WRITE_UNLESS name them)'),
+    ('pull', 'name', 'man: fetches and integrates (moves the branch)'),
+    ('push', 'name', 'probe: `git push origin HEAD:refs/heads/zz` wrote a ref or the reflog'),
+    ('range-diff', 'read', 'none: prints (probe)'),
+    ('rebase', 'name', 'man: reapplies commits on a new base (moves the branch)'),
+    ('reset', 'name', 'probe: `git reset --hard HEAD~1` wrote a ref or the reflog'),
+    ('restore', 'read', 'worktree: writes the work tree and the index (probe)'),
+    ('revert', 'name', 'man: records new commits that reverse earlier ones'),
+    ('rm', 'read', 'index: removes from the index and the work tree (probe)'),
+    ('scalar', 'action', 'probe: writes a ref or the reflog in some forms (WRITE_ACTIONS / WRITE_UNLESS name them)'),
+    ('shortlog', 'read', 'none: prints (probe)'),
+    ('show', 'read', 'none: prints (probe)'),
+    ('sparse-checkout', 'read', 'config: writes configuration, the sparse file and the work tree, no ref (probe)'),
+    ('stash', 'name', 'probe: `git stash` wrote a ref or the reflog'),
+    ('status', 'read', 'index: refreshes the index, no ref (probe)'),
+    ('submodule', 'action', 'probe: writes a ref or the reflog in some forms (WRITE_ACTIONS / WRITE_UNLESS name them)'),
+    ('switch', 'option', 'probe: writes a ref or HEAD by option and by plain form; plan :3336 (decision Q4) lists the options: a plain `branch x`, `checkout feat`, `switch feat` is no is_git_write member (owner decision, reported)'),
+    ('tag', 'name', 'probe: `git tag t` wrote a ref or the reflog'),
+    ('worktree', 'name', 'probe: `git worktree add ../w` wrote a ref or the reflog'),
+    ('config', 'read', 'config: writes configuration, no ref (probe)'),
+    ('fast-export', 'read', 'outside: prints a stream; `--export-marks` writes a file outside (probe)'),
+    ('fast-import', 'name', 'probe: `git fast-import --quiet` wrote a ref or the reflog'),
+    ('filter-branch', 'name', 'man: rewrites branches; part 2a probe: a rewriting filter wrote the refs'),
+    ('mergetool', 'read', 'worktree: resolves conflicts in the work tree and the index (man)'),
+    ('pack-refs', 'name', 'probe: `git pack-refs --all` wrote a ref or the reflog'),
+    ('prune', 'read', 'objects: removes unreachable objects, no ref (probe)'),
+    ('reflog', 'action', 'probe: writes a ref or the reflog in some forms (WRITE_ACTIONS / WRITE_UNLESS name them)'),
+    ('refs', 'unless', 'probe: writes a ref or the reflog in some forms (WRITE_ACTIONS / WRITE_UNLESS name them)'),
+    ('remote', 'action', 'probe: writes a ref or the reflog in some forms (WRITE_ACTIONS / WRITE_UNLESS name them)'),
+    ('repack', 'read', 'objects: writes packs, no ref (probe)'),
+    ('replace', 'name', 'probe: `git replace HEAD HEAD~1` wrote a ref or the reflog'),
+    ('annotate', 'read', 'none: prints (probe)'),
+    ('blame', 'read', 'none: prints (probe)'),
+    ('bugreport', 'read', 'outside: writes a report file outside the repository (probe)'),
+    ('count-objects', 'read', 'none: prints (probe)'),
+    ('diagnose', 'read', 'outside: writes an archive outside the repository (probe)'),
+    ('difftool', 'read', 'interactive: runs a diff tool, writes no ref (man)'),
+    ('fsck', 'read', 'none: verifies (probe)'),
+    ('gitweb', 'read', 'server: a CGI that browses (man)'),
+    ('help', 'read', 'none: shows documentation (man)'),
+    ('instaweb', 'read', 'server: starts a web server (man)'),
+    ('merge-tree', 'read', 'objects: writes merge trees, no ref (man)'),
+    ('rerere', 'read', 'other: writes .git/rr-cache, no ref (probe)'),
+    ('show-branch', 'read', 'none: prints (probe)'),
+    ('verify-commit', 'read', 'none: verifies a signature (probe)'),
+    ('verify-tag', 'read', 'none: verifies a signature (probe)'),
+    ('version', 'read', 'none: prints (man)'),
+    ('whatchanged', 'read', 'none: prints (probe)'),
+    ('archimport', 'name', 'man: imports a project from Arch repositories (creates branches)'),
+    ('cvsexportcommit', 'read', 'outside: applies a commit to a CVS checkout, no git ref (man)'),
+    ('cvsimport', 'name', 'man: imports a CVS repository into git (creates branches)'),
+    ('cvsserver', 'name', 'man: a CVS emulation layer: a `cvs commit` updates the head ref'),
+    ('imap-send', 'read', 'network: sends patches to an IMAP folder (man)'),
+    ('p4', 'name', 'man: clone, sync, rebase and submit write the refs of the import'),
+    ('quiltimport', 'name', 'man: applies a quilt patchset onto the current branch'),
+    ('request-pull', 'read', 'none: prints (probe)'),
+    ('send-email', 'read', 'network: sends mail (man)'),
+    ('svn', 'unless', 'man: fetch, clone, rebase, dcommit and the like write refs/remotes; find-rev, info, log... print'),
+    ('apply', 'read', 'worktree: writes the work tree and the index, no ref (probe)'),
+    ('checkout-index', 'read', 'worktree: writes work-tree files (probe)'),
+    ('commit-graph', 'read', 'objects: writes the commit-graph file (probe)'),
+    ('commit-tree', 'read', 'objects: writes a commit object, no ref (probe)'),
+    ('hash-object', 'read', 'objects: writes a blob with -w, no ref (probe)'),
+    ('index-pack', 'read', 'outside: writes the index of a pack file (probe)'),
+    ('merge-file', 'read', 'worktree: writes the merged file (probe)'),
+    ('merge-index', 'read', 'worktree: runs a program per file (probe)'),
+    ('mktag', 'read', 'objects: writes a tag object, no ref (probe)'),
+    ('mktree', 'read', 'objects: writes a tree object (probe)'),
+    ('multi-pack-index', 'read', 'objects: writes the multi-pack-index (probe)'),
+    ('pack-objects', 'read', 'outside: writes a pack (probe)'),
+    ('prune-packed', 'read', 'objects: removes loose objects that are packed (probe)'),
+    ('read-tree', 'read', 'index: writes the index (probe)'),
+    ('replay', 'read', 'objects: writes commits and prints the ref updates it would make; 2.50.1 updates none (probe)'),
+    ('symbolic-ref', 'name', 'probe: `git symbolic-ref HEAD refs/heads/feat` wrote a ref or the reflog'),
+    ('unpack-objects', 'read', 'objects: writes loose objects (probe)'),
+    ('update-index', 'read', 'index: writes the index (probe)'),
+    ('update-ref', 'name', 'probe: `git update-ref refs/heads/zz HEAD` wrote a ref or the reflog'),
+    ('write-tree', 'read', 'objects: writes a tree object from the index (probe)'),
+    ('cat-file', 'read', 'none: prints (probe)'),
+    ('cherry', 'read', 'none: prints (probe)'),
+    ('diff-files', 'read', 'none: prints (probe)'),
+    ('diff-index', 'read', 'none: prints (probe)'),
+    ('diff-pairs', 'read', 'none: prints (probe)'),
+    ('diff-tree', 'read', 'none: prints (probe)'),
+    ('for-each-ref', 'read', 'none: prints (probe)'),
+    ('for-each-repo', 'name', 'man: runs a git command in each repository of a list (any subcommand)'),
+    ('get-tar-commit-id', 'read', 'none: prints (probe)'),
+    ('ls-files', 'read', 'none: prints (probe)'),
+    ('ls-remote', 'read', 'none: prints (probe)'),
+    ('ls-tree', 'read', 'none: prints (probe)'),
+    ('merge-base', 'read', 'none: prints (probe)'),
+    ('name-rev', 'read', 'none: prints (probe)'),
+    ('pack-redundant', 'read', 'none: prints (probe)'),
+    ('rev-list', 'read', 'none: prints (probe)'),
+    ('rev-parse', 'read', 'none: prints (probe)'),
+    ('show-index', 'read', 'none: prints (probe)'),
+    ('show-ref', 'read', 'none: prints (probe)'),
+    ('unpack-file', 'read', 'worktree: writes a temporary file (probe)'),
+    ('var', 'read', 'none: prints (probe)'),
+    ('verify-pack', 'read', 'none: verifies (probe)'),
+    ('daemon', 'read', 'server: serves repositories; a ref moves only if a client pushes with receive-pack enabled (man)'),
+    ('fetch-pack', 'read', 'objects: receives objects, updates no ref (probe)'),
+    ('http-backend', 'read', 'server: a CGI; a ref moves only if a client pushes with receive-pack enabled (man)'),
+    ('send-pack', 'name', 'probe: send-pack ../origin.git main:refs/heads/zz wrote refs/heads/zz of the receiving repository (a push)'),
+    ('update-server-info', 'read', 'other: writes info/refs and objects/info/packs, which advertise refs and are no ref (probe)'),
+    ('check-attr', 'read', 'none: prints (probe)'),
+    ('check-ignore', 'read', 'none: prints (probe)'),
+    ('check-mailmap', 'read', 'none: prints (probe)'),
+    ('check-ref-format', 'read', 'none: checks a name (probe)'),
+    ('column', 'read', 'none: filters text (probe)'),
+    ('credential', 'read', 'none: runs a credential helper, no repository file (probe)'),
+    ('credential-cache', 'read', 'none: a daemon of the credential cache (probe)'),
+    ('credential-store', 'read', 'outside: writes the credential file (probe)'),
+    ('fmt-merge-msg', 'read', 'none: prints (probe)'),
+    ('hook', 'action', 'probe: writes a ref or the reflog in some forms (WRITE_ACTIONS / WRITE_UNLESS name them)'),
+    ('interpret-trailers', 'read', 'none: filters text (probe)'),
+    ('mailinfo', 'read', 'outside: writes the message and patch files it is given (probe)'),
+    ('mailsplit', 'read', 'outside: writes the split mailbox outside (probe)'),
+    ('merge-one-file', 'read', 'worktree: the helper of merge-index (probe)'),
+    ('patch-id', 'read', 'none: prints (probe)'),
+    ('sh-i18n', 'read', 'none: shell library (man)'),
+    ('sh-setup', 'read', 'none: shell library (man)'),
+    ('stripspace', 'read', 'none: filters text (probe)'),
+)
+
+
+P2C_FORMS = (("bash -c", RA_NOT_GIT), ("sh -c", RA_NOT_GIT), ("eval", RA_NOT_GIT))
+P2C_NEW_WRITES = ("send-pack", "quiltimport", "archimport", "cvsimport", "cvsserver", "p4", "gui", "citool", "for-each-repo")
+
+
+def p2c_text(form, words):
+    return "%s '%s'" % (form, words)
+
+
+class P2cGitWritesTest(unittest.TestCase):
+    """Row W1 (F-20261210, part 2c, finding 2): every subcommand of ``git help -a`` (git 2.50.1) is, by the table above, in
+    ``GIT_WRITES``, ``WRITE_ACTIONS``, ``WRITE_UNLESS``, ``WRITE_OPTIONS`` or ``WRITE_TEXT_WORDS`` only (a write), or read-only with
+    its reason; ``is_git_write`` and RULE-A (``write_text_refusals``) judge each by its kind."""
+
+    def test_W1_the_table_is_the_help_list(self):
+        names = [row[0] for row in W1_HELP_A]
+        self.assertEqual((len(names), len(set(names))), (149, 149))
+        self.assertEqual(sorted(row[1] for row in W1_HELP_A if row[1] != "read" and "," not in row[1]),
+                         ["action"] * 7 + ["name"] * 28 + ["option"] * 3 + ["text"] + ["unless"] * 2)
+        self.assertEqual(sum(1 for row in W1_HELP_A if row[1] == "read"), 107)
+        self.assertEqual([row[0] for row in W1_HELP_A if row[1] == "action,unless"], ["bisect"])
+        for row in W1_HELP_A:
+            self.assertTrue(type(row[2]) is str and len(row[2]) > 8, row)
+        for table in (bp.GIT_WRITES, bp.WRITE_ACTIONS, bp.WRITE_UNLESS, bp.WRITE_OPTIONS):
+            for name in table:
+                self.assertIn(name, names)
+
+    def test_W1_each_kind_is_the_policy(self):
+        for name, kind, _why in W1_HELP_A:
+            kinds = set(kind.split(","))
+            with self.subTest(name=name, kind=kind):
+                self.assertEqual(name in bp.GIT_WRITES, kind == "name")
+                self.assertEqual(name in bp.WRITE_ACTIONS, "action" in kinds)
+                self.assertEqual(name in bp.WRITE_UNLESS, "unless" in kinds)
+                self.assertEqual(name in bp.WRITE_OPTIONS, kind == "option")
+                self.assertEqual(name in bp.WRITE_TEXT_WORDS, kind in ("name", "option", "text"))
+
+    def test_W1_the_diff_to_GIT_WRITES(self):   # the nine names part 2c adds, after the nineteen of part 2a
+        self.assertEqual(tuple(bp.GIT_WRITES[19:]), P2C_NEW_WRITES)
+        self.assertEqual(len(bp.GIT_WRITES), 28)
+        self.assertEqual(bp.WRITE_ACTIONS["reflog"], ("delete", "expire", "drop"))
+        self.assertEqual({k: v for k, v in bp.WRITE_ACTIONS.items() if k in ("submodule", "scalar", "hook")},
+                         {"submodule": ("add", "update", "foreach", "deinit", "absorbgitdirs"), "scalar": ("run",), "hook": ("run",)})
+
+    def test_W1_is_git_write_by_kind(self):
+        for name, kind, _why in W1_HELP_A:
+            kinds = set(kind.split(","))
+            with self.subTest(name=name, kind=kind):
+                if kind == "name":
+                    self.assertTrue(bp.is_git_write(name, []))
+                    self.assertTrue(bp.is_git_write(name, ["x"]))
+                    continue
+                self.assertFalse(bp.is_git_write(name, []))
+                if "action" in kinds:
+                    for action in bp.WRITE_ACTIONS[name]:
+                        self.assertTrue(bp.is_git_write(name, [action]), action)
+                if "unless" in kinds:
+                    self.assertTrue(bp.is_git_write(name, ["zz-term"]))
+                    self.assertTrue(bp.is_git_write(name, ["--help", "zz-term"]))
+                    for word in bp.WRITE_UNLESS[name]:
+                        self.assertFalse(bp.is_git_write(name, [word]), word)
+                    self.assertFalse(bp.is_git_write(name, ["--help"]))
+                elif kind in ("text", "read", "option"):
+                    self.assertFalse(bp.is_git_write(name, ["x"]))
+                elif kind == "action":
+                    self.assertFalse(bp.is_git_write(name, ["x"]))
+
+    def test_W1_write_members_are_refused_in_text_and_read_members_keep_their_verdict(self):
+        for name, kind, _why in W1_HELP_A:
+            kinds = set(kind.split(","))
+            if kind == "read":
+                tails = ("", " x")
+            elif "unless" in kinds:
+                tails = (" zz-term HEAD",)
+            elif kind == "action":
+                tails = (" " + bp.WRITE_ACTIONS[name][0],)
+            else:
+                tails = ("",)
+            for form, reason in P2C_FORMS:
+                for tail in tails:
+                    text = p2c_text(form, "git %s%s" % (name, tail))
+                    with self.subTest(text=text):
+                        # a text whose words hold `commit` keeps its own line (the commit refusal), so RULE-A gives []
+                        self.assertEqual(bp.write_text_refusals(text, {}, "session"),
+                                         [] if kind == "read" or name == "commit" else [RA_LINE % reason])
+
+    def test_W1_the_pipe_into_bash_refuses_the_new_names(self):
+        for name in P2C_NEW_WRITES:
+            self.assertEqual(bp.write_text_refusals("echo 'git %s' | bash -s" % name, {}, "session"), [R6_OPERATOR], name)
+
+    def test_W1_read_forms_of_the_action_members_stay_reads(self):
+        for read in ("submodule status", "submodule summary", "submodule init", "submodule sync", "scalar list", "scalar diagnose",
+                     "hook list pre-commit", "reflog show", "reflog exists HEAD", "svn log", "svn info", "svn find-rev r1",
+                     "refs verify", "bisect log", "bisect terms", "refs", "bisect"):
+            sub, _sp, args = read.partition(" ")
+            with self.subTest(read=read):
+                self.assertFalse(bp.is_git_write(sub, args.split()))
+                self.assertEqual(bp.write_text_refusals(p2c_text("bash -c", "git " + read), {}, "session"), [])
+
+    def test_W1_a_ref_name_is_no_subcommand_word(self):   # `refs/heads/x`, `svn://host` hold the tokens refs and svn
+        for text in ("git rev-parse refs/heads/x", "git show-ref refs/tags/v1", "git log origin/refs/x", "git clone svn://host/x y",
+                     "git log refs/notes/commits", "git diff refs.bisect/x"):
+            self.assertEqual(bp.write_text_refusals(p2c_text("bash -c", text), {}, "session"), [], text)
+
+    def test_ET_is_git_write_new_members(self):   # every parameter: exact types, subclasses refused
+        for sub in ("bisect", "refs", "svn", "submodule", "send-pack"):
+            for bad in ([_StrSub("x")], [b"x"], (), None, _ListSub(["x"])):
+                with self.subTest(sub=sub, bad=bad):
+                    with self.assertRaises(TypeError):
+                        bp.is_git_write(sub, bad)
+            with self.assertRaises(TypeError):
+                bp.is_git_write(_StrSub(sub), [])
+        self.assertIs(bp.is_git_write("bisect", ["slow"]), True)
+        self.assertIs(bp.is_git_write("refs", []), False)
+
+
+P2C_BISECT_READ = ("log", "visualize", "view", "terms", "help")
+P2C_BISECT_CUSTOM = ("slow", "fast", "old2", "good2", "Bad")
+
+
+class P2cBisectRefsTest(unittest.TestCase):
+    """Rows B1 and R1 (F-20261210-m3ru, F-20261210-fu89): ``git bisect`` with a first word outside the read-only set, and ``git
+    refs`` with a first word outside ``verify``, ``list``, ``exists``, is a write; one test per member."""
+
+    def check_word(self, sub, word, write):
+        self.assertIs(bp.is_git_write(sub, [word]), write)
+        self.assertIs(bp.is_git_write(sub, ["--no-x", word]), write)   # an option before the word does not name the action
+        for form, reason in P2C_FORMS:
+            text = p2c_text(form, "git %s %s HEAD" % (sub, word))
+            self.assertEqual(bp.write_text_refusals(text, {}, "session"), [RA_LINE % reason] if write else [], text)
+
+    def test_B1_no_word_and_help_are_usage(self):
+        for args in ([], ["--help"], ["-h"]):
+            self.assertIs(bp.is_git_write("bisect", args), False, args)
+        self.assertEqual(bp.write_text_refusals(p2c_text("bash -c", "git bisect"), {}, "session"), [])
+
+    def test_B1_a_word_after_a_read_only_word_does_not_make_a_write(self):
+        self.assertIs(bp.is_git_write("bisect", ["log", "HEAD"]), False)
+        self.assertIs(bp.is_git_write("bisect", ["log", "start"]), True)   # an action word anywhere is still a write (part 2a)
+
+    def test_B1_the_terms_option_form(self):   # the reproducer of F-20261210-m3ru: start --term-old=fast --term-new=slow, then `slow HEAD`
+        self.assertIs(bp.is_git_write("bisect", ["start", "--term-old=fast", "--term-new=slow"]), True)
+        self.assertIs(bp.is_git_write("bisect", ["slow", "HEAD"]), True)
+        self.assertEqual(bp.write_text_refusals("bash -c 'git bisect slow HEAD'", {}, "session"), [RA_LINE % RA_NOT_GIT])
+
+    def test_R1_no_word_and_help_are_usage(self):
+        for args in ([], ["--help"], ["-h"]):
+            self.assertIs(bp.is_git_write("refs", args), False, args)
+        self.assertEqual(bp.write_text_refusals(p2c_text("bash -c", "git refs"), {}, "session"), [])
+
+    def test_R1_the_reproducer(self):   # F-20261210-fu89: refs migrate rewrites HEAD, the logs and the refs
+        self.assertIs(bp.is_git_write("refs", ["migrate", "--ref-format=reftable"]), True)
+        self.assertEqual(bp.write_text_refusals("bash -c 'git refs migrate --ref-format=reftable'", {}, "session"), [RA_LINE % RA_NOT_GIT])
+
+
+def _p2c_member(sub, word, write):
+    def test(self):
+        self.check_word(sub, word, write)
+    return test
+
+
+for _word in P2C_BISECT_READ:
+    setattr(P2cBisectRefsTest, "test_B1_read_only_%s" % _word, _p2c_member("bisect", _word, False))
+for _word in bp.WRITE_ACTIONS["bisect"]:
+    setattr(P2cBisectRefsTest, "test_B1_action_%s" % _word, _p2c_member("bisect", _word, True))
+for _word in P2C_BISECT_CUSTOM:
+    setattr(P2cBisectRefsTest, "test_B1_custom_term_%s" % _word, _p2c_member("bisect", _word, True))
+for _word in ("verify", "list", "exists"):
+    setattr(P2cBisectRefsTest, "test_R1_read_only_%s" % _word, _p2c_member("refs", _word, False))
+for _word in ("migrate", "optimize", "zz-new-subcommand"):   # 2.50.1 lists `migrate` and `verify`; a later subcommand is a write until listed
+    setattr(P2cBisectRefsTest, "test_R1_write_%s" % _word.replace("-", "_"), _p2c_member("refs", _word, True))
+
+
+# ---- row S1 (F-20261210-4tcy)
+P2C_TARGETS = ("/dev/stdin", "/dev/fd/0", "/proc/self/fd/0", "x.sh")
+P2C_SPELLINGS = {   # spelling kind -> the word for a target: bash makes each the target only at run time
+    "ansi-c": lambda t: "$'%s'" % t,
+    "ansi-c-hex": lambda t: "$'\\x%02x%s'" % (ord(t[0]), t[1:]),
+    "locale": lambda t: '$"%s"' % t,
+    "glob-star": lambda t: t[:-1] + "*",
+    "glob-question": lambda t: t[:-1] + "?",
+    "glob-class": lambda t: t[:-1] + "[%s]" % t[-1],
+    "brace": lambda t: "{%s,}" % t,
+    "tilde": lambda t: "~/" + t,
+    "parameter": lambda t: "${x:-%s}" % t,
+    "parameter-prefix": lambda t: "$x" + t,
+    "command-substitution": lambda t: '"$(echo %s)"' % t,
+    "backtick": lambda t: "`echo %s`" % t,
+    "arithmetic": lambda t: "$((0))" + t,
+    "process-substitution-eq": lambda t: "=(echo %s)" % t,   # F-20261211-nz23: zsh `=(command)`; the scanner splits it into `=` and `(`
+    "process-substitution-in": lambda t: "<(echo %s)" % t,
+    "process-substitution-out": lambda t: ">(echo %s)" % t,
+}
+
+
+class P2cRunTimeStdinTest(unittest.TestCase):
+    """Row S1 (F-20261210-4tcy, controller decision): after a stdin shell, an operand word that is no literal word (``$``,
+    a backtick, ``*``, ``?``, ``[``, ``{``, ``~``, or the ``$`` of ANSI-C or locale quoting) is refused with the line a
+    ``/dev/stdin`` operand gets; a literal word keeps its verdict."""
+
+    def check(self, text, want):
+        for key in ("session", "a1"):
+            with self.subTest(text=text, key=key):
+                self.assertEqual(bp.write_text_refusals(text, {}, key), want)
+
+    def test_S1_generated_class(self):   # 16 spelling kinds x 4 targets x 12 shells x 2 prefixes = 1536, exhaustive, seeded order
+        names = R6_SHELLS + R6_SHELL_VARIABLES
+        cases = [(kind, target, shell, prefix) for kind in P2C_SPELLINGS for target in P2C_TARGETS for shell in names
+                 for prefix in ("", "nice")]
+        self.assertEqual(len(cases), 16 * 4 * 12 * 2)
+        random.Random(P2A_SEED).shuffle(cases)
+        bad = []
+        for kind, target, shell, prefix in cases:
+            word = P2C_SPELLINGS[kind](target)
+            text = "%s | %s" % (P2A_FEED, " ".join(w for w in (prefix, shell, word) if w))
+            got = bp.write_text_refusals(text, {}, "session")
+            if got != [R6_OPERATOR]:
+                bad.append("seed=%d text=%r want=%r got=%r" % (P2A_SEED, text, [R6_OPERATOR], got))
+        gen_fail(self, "S1", P2A_SEED, bad, len(cases))
+
+    def test_S1_the_review_spellings(self):   # the 16 spellings of the delta review (U1): 11 gave [], 5 were refused
+        for word in ("$'/dev/stdin'", "$'\\x2fdev/stdin'", "/d*/stdin", "/d?v/stdin", "/de[v]/stdin", "/???/stdin", "{/dev/stdin,}",
+                     "~/../../dev/stdin", '"$(echo /dev/stdin)"', "`echo /dev/stdin`", "$PWD/x",
+                     "<(cat)", "<(echo x)", "$0", "${0}", "/dev/s\\tdin"):
+            self.check("%s | bash %s" % (P2A_FEED, word), [R6_OPERATOR])
+
+    def test_S1_negatives_keep_their_verdict(self):
+        for shell in R6_SHELLS + R6_SHELL_VARIABLES:
+            for prefix in ("", "nice"):
+                for word in ("x.sh", "./dev/x", "/devx", "dev/stdin", "script"):
+                    self.check("%s | %s" % (P2A_FEED, " ".join(w for w in (prefix, shell, word) if w)), [])
+
+    def test_S1_a_real_operand_first_keeps_the_verdict(self):   # the first operand is the script; the rest are its arguments
+        for tail in ("x.sh $y", "x.sh *", "x.sh {a,b}", "x.sh ~", "x.sh `echo`", "-c 'wc -l' $x", "-c 'wc -l' *", "-e x.sh $(echo)"):
+            self.check("%s | bash %s" % (P2A_FEED, tail), [])
+
+    def test_S1_no_git_token_is_not_refused(self):
+        self.check("echo hi | bash $x", [])
+        self.check("echo hi | bash /d*/stdin", [])
+
+    def test_S1_V1_digits(self):   # no int(): 4300 and 4301 digits are the same word class
+        for n in (4300, 4301):
+            digits = "9" * n
+            for word in ("$'/dev/fd/%s'" % digits, "/dev/fd/%s*" % digits, "x%s*" % digits, "$%s" % digits):
+                self.check("%s | bash %s" % (P2A_FEED, word), [R6_OPERATOR])
+            self.check("%s | bash x%s" % (P2A_FEED, digits), [])
+
+    def test_S1_V1_code_point(self):   # U+A7C0: Cn on 3.9 (Unicode 13), Lu on 3.13 (Unicode 15.1): the same verdict
+        cp = "Ꟁ"
+        for word in ("$'Ꟁ.sh'", "Ꟁ*", "/dev/Ꟁ", "~/Ꟁ"):
+            self.check("%s | bash %s" % (P2A_FEED, word), [R6_OPERATOR])
+        self.check("%s | bash %s.sh" % (P2A_FEED, cp), [])
+
+
+# ---- rows SP, SL, PS, V1 (Task 3b.2-F narrowing, stdin group: F-20261211-ky9a (3B U1), F-20261211-jf9g (3C U2), F-20261211-nz23 (3C F1))
+SP_SHELLS = ("bash", "sh", "zsh")
+SP_PREFIXES = ("/dev", "/proc/self/fd", "/dev/fd")
+SP_SEPARATORS = ("/", "//")
+SP_DOTS = ("", "/./", "/x/../", "x/../../")   # none; a dot segment; a dot-dot segment after a directory; a relative climb out of the cwd
+SP_TARGETS = ("stdin", "0")
+SP_NAMES = {("/dev", "stdin"), ("/dev/fd", "0"), ("/proc/self/fd", "0")}   # the explicit filter: the only pairs that name stdin
+
+
+def sp_word(prefix, sep, dots, mask, target):
+    """One word of the class: ``prefix`` with its first segment (``dev``, ``proc``) cased by the bits of ``mask`` (a set bit
+    upper-cases that letter), the segments joined by ``sep``, after the dot segments ``dots`` (their ``/`` also ``sep``)."""
+    head, _slash, rest = prefix[1:].partition("/")
+    head = "".join(ch.upper() if mask >> at & 1 else ch for at, ch in enumerate(head))
+    body = sep.join([head] + (rest.split("/") if rest else []) + [target])
+    return (dots.replace("/", sep) if dots else sep) + body
+
+
+def sp_words():
+    out = []
+    for prefix, target in itertools.product(SP_PREFIXES, SP_TARGETS):
+        if (prefix, target) not in SP_NAMES:   # unbuildable: no such device name (`/dev/0`, `/dev/fd/stdin`, ...)
+            continue
+        letters = len(prefix[1:].partition("/")[0])
+        for sep, dots, mask in itertools.product(SP_SEPARATORS, SP_DOTS, range(1 << letters)):
+            out.append(sp_word(prefix, sep, dots, mask, target))
+    return out
+
+
+class SpStdinPathTest(unittest.TestCase):
+    """Rows SP and SL (F-20261211-ky9a, -jf9g; the class of F-20261129-kdtx): after a stdin shell, a word with a ``..`` segment,
+    an absolute word with a ``.`` segment, or a word whose ASCII case-fold starts with ``/dev/`` or ``/proc/`` (after its runs of
+    ``/`` are collapsed) may name stdin: refused with the line a ``/dev/stdin`` operand gets. A literal path with none of these
+    keeps its verdict."""
+
+    def check(self, text, want):
+        for key in ("session", "a1"):
+            with self.subTest(text=text, key=key):
+                self.assertEqual(bp.write_text_refusals(text, {}, key), want)
+
+    def test_SP_generated_class(self):   # 32 (prefix, target, case) x 2 separators x 4 dot forms = 256 words x 3 shells = 768, seeded order
+        words = sp_words()
+        self.assertEqual(len(words), (8 + 16 + 8) * 2 * 4)   # /dev stdin: 2**3 cases; /proc/self/fd 0: 2**4; /dev/fd 0: 2**3
+        self.assertEqual(len(set(words)), len(words))
+        cases = [(word, shell) for word in words for shell in SP_SHELLS]
+        random.Random(P2A_SEED).shuffle(cases)
+        bad = []
+        for word, shell in cases:
+            text = "%s | %s %s" % (P2A_FEED, shell, word)
+            got = bp.write_text_refusals(text, {}, "session")
+            if got != [R6_OPERATOR]:
+                bad.append("seed=%d text=%r want=%r got=%r" % (P2A_SEED, text, [R6_OPERATOR], got))
+        gen_fail(self, "SP", P2A_SEED, bad, len(cases))
+        for dots in SP_DOTS:   # every dimension member occurs
+            self.assertTrue(any(w.startswith(dots.replace("/", sep) if dots else sep) for w in words for sep in SP_SEPARATORS), dots)
+        for letter in "DEVPROC":
+            self.assertTrue(any(letter in w for w in words), letter)
+
+    def test_SP_the_review_members(self):   # the records' own spellings (ky9a, jf9g), each with every shell
+        for word in ("/./dev/stdin", "/./dev/fd/0", "/./proc/self/fd/0", "/tmp/../dev/stdin", "/x/../proc/self/fd/0",
+                     "x/../../dev/stdin", "/DEV/stdin", "/Dev/stdin", "/dEv/stdin", "/DEV/fd/0", "/DEV/fd/1", "/PROC/self/fd/0"):
+            for shell in SP_SHELLS:
+                self.check("%s | %s %s" % (P2A_FEED, shell, word), [R6_OPERATOR])
+
+    def test_SP_option_and_position(self):   # after an option, `--`, a prefix word, and before an argument
+        for operand in ("-e /./dev/stdin", "-- /DEV/stdin", "-x -- x/../../dev/stdin", "/DEV/fd/0 2>&1", "/./dev/stdin x"):
+            for shell in SP_SHELLS:
+                for prefix in ("", "nice "):
+                    self.check("%s | %s%s %s" % (P2A_FEED, prefix, shell, operand), [R6_OPERATOR])
+
+    def test_SP_dot_segments_of_other_words(self):   # `..` anywhere, `.` in an absolute word: it may reach /dev (fail closed)
+        for word in ("a/../b", "..", "../x.sh", "/usr/./bin/x", "/usr/bin/..", "/.", "//./x"):
+            self.check("%s | bash %s" % (P2A_FEED, word), [R6_OPERATOR])
+
+    def test_SL_literal_paths_keep_their_verdict(self):   # each `[]` at 8c5c0d13050d349733b67eb75219b38e70280815 (the table's SL row)
+        for word in ("/usr/bin/x", "./run.sh", "a/b", "/devices/x", "a/./b", "./a", "a..b", "...", "/Usr/bin/x", "/devx", "/procx/self"):
+            for shell in SP_SHELLS:
+                self.check("%s | %s %s" % (P2A_FEED, shell, word), [])
+
+    def test_SP_no_git_token_is_not_refused(self):
+        self.check("echo hi | bash /./dev/stdin", [])
+        self.check("echo hi | bash /DEV/stdin", [])
+
+    def test_SP_V1_digits(self):   # never an int(): 4300 and 4301 digits are the same word class
+        for n in (4300, 4301):
+            digits = "9" * n
+            for form in ("/./dev/fd/%s", "/DEV/fd/%s", "x/../../dev/fd/%s", "/PROC/%s/fd/0", "/proc/self/fd/%s/../0"):
+                self.check("%s | bash %s" % (P2A_FEED, form % digits), [R6_OPERATOR])
+            for form in ("x%s", "./%s", "/x/%s"):
+                self.check("%s | bash %s" % (P2A_FEED, form % digits), [])
+
+    def test_SP_V1_code_point(self):   # U+A7C0: Cn on 3.9 (Unicode 13), Lu on 3.13 (Unicode 15.1): the same verdict; the fold is ASCII only
+        cp = "Ꟁ"
+        for form in ("/./dev/%s", "/DEV/%s/fd/0", "/%s/../dev/stdin", "x/../%s/../../dev/stdin"):
+            self.check("%s | bash %s" % (P2A_FEED, form % cp), [R6_OPERATOR])
+        for form in ("/%s/dev/stdin", "./%s.sh", "/%s", "/dev%s/stdin", "/DEV%s/stdin"):
+            self.check("%s | bash %s" % (P2A_FEED, form % cp), [])
+
+    def test_SP_V1_base_exception_group(self):   # BaseExceptionGroup is absent on 3.9: the changed functions do not name it, and no call raises
+        import builtins
+        self.assertEqual(hasattr(builtins, "BaseExceptionGroup"), sys.version_info >= (3, 11))
+        for fn in (bp._stdin_path, bp._run_time, bp._after_shell):
+            self.assertNotIn("BaseExceptionGroup", inspect.getsource(fn))
+        for word in ("/./dev/stdin", "/DEV/stdin", "x/../../dev/stdin", "=(cat)"):
+            bp.write_text_refusals("%s | bash %s" % (P2A_FEED, word), {}, "session")
+
+    def test_ET_the_private_helpers_and_public_signatures(self):   # row ET: `_stdin_path`, `_run_time` are private, one word each
+        self.assertEqual(list(inspect.signature(bp._stdin_path).parameters), ["word"])
+        self.assertEqual(list(inspect.signature(bp.write_text_refusals).parameters), ["text", "aliases", "agent_key"])
+        self.assertIs(bp._stdin_path("/./dev/stdin"), True)
+        self.assertIs(bp._stdin_path("./run.sh"), False)
+
+
+PS_OPENERS = ("=(", "<(", ">(")
+PS_BODIES = ("cat)", "echo x)", "echo /dev/stdin)")
+PS_POSITIONS = (("operand", "%(shell)s %(word)s"), ("after an option", "%(shell)s -e %(word)s"), ("after --", "%(shell)s -- %(word)s"),
+                ("after a prefix", "nice %(shell)s %(word)s"), ("after a redirection", "%(shell)s 2>&1 %(word)s"))
+
+
+class PsProcessSubstitutionTest(unittest.TestCase):
+    """Row PS (F-20261211-nz23, the class of F-20261210-4tcy): after a stdin shell, a process-substitution opener ``=(`` (zsh), ``<(``
+    or ``>(`` where the script operand is expected makes the operand a run-time word: refused with the line a ``/dev/stdin``
+    operand gets. After a first operand it is an argument of that script and keeps its verdict."""
+
+    def check(self, text, want):
+        for key in ("session", "a1"):
+            with self.subTest(text=text, key=key):
+                self.assertEqual(bp.write_text_refusals(text, {}, key), want)
+
+    def test_PS_generated_class(self):   # 3 openers x 3 bodies x 12 shells x 5 positions = 540, exhaustive, seeded order
+        names = R6_SHELLS + R6_SHELL_VARIABLES
+        cases = [(opener, body, shell, position) for opener in PS_OPENERS for body in PS_BODIES for shell in names
+                 for position in PS_POSITIONS]
+        self.assertEqual(len(cases), 3 * 3 * 12 * 5)
+        random.Random(P2A_SEED).shuffle(cases)
+        bad = []
+        for opener, body, shell, (_label, template) in cases:
+            text = "%s | %s" % (P2A_FEED, template % {"shell": shell, "word": opener + body})
+            got = bp.write_text_refusals(text, {}, "session")
+            if got != [R6_OPERATOR]:
+                bad.append("seed=%d text=%r want=%r got=%r" % (P2A_SEED, text, [R6_OPERATOR], got))
+        gen_fail(self, "PS", P2A_SEED, bad, len(cases))
+
+    def test_PS_each_opener_with_bash_sh_zsh(self):   # the named members
+        for opener in PS_OPENERS:
+            for shell in SP_SHELLS:
+                self.check("%s | %s %scat)" % (P2A_FEED, shell, opener), [R6_OPERATOR])
+
+    def test_PS_a_quoted_word_that_starts_with_an_opener(self):   # the scanner keeps `=(cat)` of a quoted word whole: fail closed, as `_run_time` reads it
+        for word in ("'=(cat)'", '"<(cat)"', "'>(cat)'", '"=(cat)"'):
+            for shell in SP_SHELLS:
+                self.check("%s | %s %s" % (P2A_FEED, shell, word), [R6_OPERATOR])
+
+    def test_PS_after_an_operand_keeps_the_verdict(self):   # the first operand is the script; the rest are its arguments
+        for tail in ("x.sh =(cat)", "x.sh <(cat)", "x.sh >(cat)", "-c 'wc -l' =(cat)", "-c 'wc -l' <(cat)", "-e x.sh =(echo x)"):
+            for shell in SP_SHELLS:
+                self.check("%s | %s %s" % (P2A_FEED, shell, tail), [])
+
+    def test_PS_no_git_token_is_not_refused(self):
+        self.check("echo hi | zsh =(cat)", [])
+
+    def test_PS_command_path_expansion_is_refused(self):   # `=cat`, `=stdin`: zsh's equals expansion is a run-time word (row EQ, F-20261211-nz23), [] before it
+        for word in ("=cat", "=stdin"):
+            for shell in SP_SHELLS:
+                self.check("%s | %s %s" % (P2A_FEED, shell, word), [R6_OPERATOR])
+
+    def test_PS_V1_digits(self):   # never an int(): 4300 and 4301 digits are the same word class
+        for n in (4300, 4301):
+            for opener in PS_OPENERS:
+                self.check("%s | zsh %secho %s)" % (P2A_FEED, opener, "9" * n), [R6_OPERATOR])
+
+    def test_PS_V1_code_point(self):   # U+A7C0: Cn on 3.9, Lu on 3.13: the same verdict
+        for opener in PS_OPENERS:
+            self.check("%s | zsh %secho Ꟁ)" % (P2A_FEED, opener), [R6_OPERATOR])
+        self.check("%s | zsh Ꟁ.sh =(cat)" % P2A_FEED, [])
+
+
+EQ_TAILS = ("cat", "stdin", "sh", "", "9" * 4301)
+EQ_POSITIONS = (("first word", "%(shell)s %(word)s"), ("after a value option", "%(shell)s -o x %(word)s"))
+
+
+class EqEqualsExpansionTest(unittest.TestCase):
+    """Row EQ (F-20261211-nz23, the class of F-20261210-4tcy, controller decision 2026-12-11 23:01, fail closed): zsh's ``=word`` is
+    equals expansion (the path of ``word`` found on ``$PATH``), a run-time word like ``~``. After a stdin shell a word that starts
+    with ``=`` where the script operand is expected is refused with the line a ``/dev/stdin`` operand gets (``_run_time``, row
+    S1). The scanner removes quotes, so a quoted ``'=cat'`` reads as ``=cat``: refused too (fail closed, stated). Row EQS: a ``=``
+    that is not the first character, or a word after a first operand, keeps its verdict at c6c97eb3ac41fb954e5306c8c6172facc10e8072."""
+
+    def check(self, text, want):
+        for key in ("session", "a1"):
+            with self.subTest(text=text, key=key):
+                self.assertEqual(bp.write_text_refusals(text, {}, key), want)
+
+    def test_EQ_the_named_members(self):   # each `[]` at c6c97eb3ac41fb954e5306c8c6172facc10e8072
+        for word in ("=cat", "=stdin", "=", "==x", "'=cat'", '"=cat"'):
+            for shell in SP_SHELLS:
+                self.check("%s | %s %s" % (P2A_FEED, shell, word), [R6_OPERATOR])
+
+    def test_EQ_generated_class(self):   # 5 tails x 3 shells x 2 positions = 30, exhaustive, seeded order
+        cases = [(tail, shell, position) for tail in EQ_TAILS for shell in SP_SHELLS for position in EQ_POSITIONS]
+        self.assertEqual(len(cases), 5 * 3 * 2)
+        random.Random(P2A_SEED).shuffle(cases)
+        bad = []
+        for tail, shell, (_label, template) in cases:
+            text = "%s | %s" % (P2A_FEED, template % {"shell": shell, "word": "=" + tail})
+            got = bp.write_text_refusals(text, {}, "session")
+            if got != [R6_OPERATOR]:
+                bad.append("seed=%d text=%r want=%r got=%r" % (P2A_SEED, text[:80], [R6_OPERATOR], got))
+        gen_fail(self, "EQ", P2A_SEED, bad, len(cases))
+
+    def test_EQS_not_leading_or_after_an_operand_keeps_the_verdict(self):   # row EQS, each `[]` at c6c97eb3ac41fb954e5306c8c6172facc10e8072
+        for tail in ("a=b", "x.sh =cat", "-c 'wc -l' =cat", "x.sh a=b", "x.sh =", "a=", "-o x a=b"):
+            for shell in SP_SHELLS:
+                self.check("%s | %s %s" % (P2A_FEED, shell, tail), [])
+
+    def test_EQ_no_git_token_is_not_refused(self):
+        self.check("echo hi | zsh =cat", [])
+
+    def test_EQ_V1_digits(self):   # never an int(): 4300 and 4301 digits are the same word class
+        for n in (4300, 4301):
+            for shell in SP_SHELLS:
+                self.check("%s | %s =%s" % (P2A_FEED, shell, "9" * n), [R6_OPERATOR])
+                self.check("%s | %s a=%s" % (P2A_FEED, shell, "9" * n), [])
+                self.check("%s | %s x.sh =%s" % (P2A_FEED, shell, "9" * n), [])
+
+    def test_EQ_V1_code_point(self):   # U+A7C0: Cn on 3.9, Lu on 3.13: the same verdict
+        cp = "Ꟁ"
+        for shell in SP_SHELLS:
+            self.check("%s | %s =%s" % (P2A_FEED, shell, cp), [R6_OPERATOR])
+            self.check("%s | %s =x%sy" % (P2A_FEED, shell, cp), [R6_OPERATOR])
+            self.check("%s | %s %s=x" % (P2A_FEED, shell, cp), [])
+
+    def test_EQ_V1_base_exception_group(self):   # BaseExceptionGroup is absent on 3.9: the changed functions do not name it, and no call raises
+        import builtins
+        self.assertEqual(hasattr(builtins, "BaseExceptionGroup"), sys.version_info >= (3, 11))
+        for fn in (bp._run_time, bp._after_shell):
+            self.assertNotIn("BaseExceptionGroup", inspect.getsource(fn))
+        for word in ("=cat", "=", "'=cat'"):
+            bp.write_text_refusals("%s | zsh %s" % (P2A_FEED, word), {}, "session")
+
+    def test_ET_run_time_is_private_and_takes_one_word(self):   # row ET: no public signature changes
+        self.assertEqual(list(inspect.signature(bp._run_time).parameters), ["word"])
+        self.assertIs(bp._run_time("=cat"), True)
+        self.assertIs(bp._run_time("a=b"), False)
+        self.assertEqual(list(inspect.signature(bp.write_text_refusals).parameters), ["text", "aliases", "agent_key"])
+
+
+# F-20261129-wc8r (LOW, not caused): programs that run a string as a shell command (`tmux`, `screen`, `at`, `batch`). The
+# members are pinned as the library gives them at c6c97eb3ac41fb954e5306c8c6172facc10e8072 (probe, 3.9.6 and 3.13.18, the same):
+# each is refused, so no production change and no stated limit. Q-HK5-1 (a) line for a git write; the `commit` payload keeps its
+# own line (T:691); R-GH (decision Q16) for a gh payload.
+WC_PROGRAM = "the program is not git"
+WC_FORMS = (("tmux send-keys", "tmux send-keys '%s' Enter", WC_PROGRAM), ("tmux new-session", "tmux new-session '%s'", WC_PROGRAM),
+            ("screen -X stuff", "screen -X stuff '%s'", WC_PROGRAM), ("at", "echo '%s' | at now", "operator |"),
+            ("batch", "echo '%s' | batch", "operator |"), ("at here-string", "at now <<< '%s'", "redirection"))
+WC_GIT_PAYLOADS = ("git push", "git commit -m x", "git checkout main")
+WC_GH_PAYLOADS = ("gh pr merge 7", "gh api -X PUT x")
+
+
+def wc_no_gates(root):
+    raise AssertionError("the gate runner was called")
+
+
+class WcProgramsRunningAStringTest(unittest.TestCase):
+    """F-20261129-wc8r: each form x payload is refused through the production functions (``write_text_refusals`` and
+    ``commit_refusals`` for a git payload, ``gh_refusals`` for a gh payload); the expected lines are written by hand."""
+
+    @staticmethod
+    def git_lines(text):
+        return bp.write_text_refusals(text, {}, "session") + bp.commit_refusals(text, pol(), wc_no_gates)
+
+    @staticmethod
+    def want_git(payload, reason):
+        if "commit" in payload:   # the commit text keeps its own line (T:691); the not-git program has its own id
+            if reason == WC_PROGRAM:
+                return ["FAIL hook.bash.not-git: the program is not git; " + WAY]
+            return ["FAIL hook.bash.compound: git commit runs as its own command (%s); %s" % (reason, WAY)]
+        return [RA_LINE % reason]
+
+    def test_WC_generated_git_members(self):   # 6 forms x 3 payloads = 18, exhaustive, seeded order; every one passed none: all refused at the parent
+        cases = [(form, payload) for form in WC_FORMS for payload in WC_GIT_PAYLOADS]
+        self.assertEqual(len(cases), 6 * 3)
+        random.Random(P2A_SEED).shuffle(cases)
+        bad = []
+        for (_label, template, reason), payload in cases:
+            text = template % payload
+            got = self.git_lines(text)
+            want = self.want_git(payload, reason)
+            if got != want:
+                bad.append("seed=%d text=%r want=%r got=%r" % (P2A_SEED, text, want, got))
+        gen_fail(self, "WC", P2A_SEED, bad, len(cases))
+
+    def test_WG_gh_members(self):   # 6 forms x 2 payloads: R-GH, `not-gh` for another program, the compound line for a pipe or here-string
+        for label, template, reason in WC_FORMS:
+            for payload in WC_GH_PAYLOADS:
+                text = template % payload
+                with self.subTest(text=text):
+                    if reason == WC_PROGRAM:
+                        want = ["FAIL hook.bash.not-gh: the program is not gh; " + WAY]
+                    else:
+                        want = ["FAIL hook.bash.compound: gh runs as its own command (%s); %s" % (reason, WAY)]
+                    self.assertEqual(bp.gh_refusals(text, pol()), want)
+
+    def test_WG_the_git_lists_add_nothing_for_a_gh_payload(self):   # a text with no `git` token passes the git list
+        for _label, template, _reason in WC_FORMS:
+            for payload in WC_GH_PAYLOADS:
+                with self.subTest(text=template % payload):
+                    self.assertEqual(self.git_lines(template % payload), [])
+
+
+class R7WitnessTest(unittest.TestCase):
+    """F-20261210-jggz (R7-1, R7-2, R7-6 split on 3.9): the callable staticmethod subclass registered in ``R7_WRAPPERS`` (F-20261210-gey3)
+    is callable on 3.9 and 3.13, so only the ``isinstance(..., _CALLABLE_WRAPPERS)`` line of each of the three sites refuses it: the
+    tests ``R7CallableTest.test_A2_state_access_callable_staticmethod_subclass`` (R7-1, R7-2: ``Policy.state_access``, :171) and
+    ``test_A2_run_gates_callable_staticmethod_subclass`` (R7-1, R7-6: ``commit_refusals``, :974) fail without that line on 3.9."""
+
+    def test_A2_the_witness_is_callable_on_both_interpreters(self):
+        witness = dict(R7_WRAPPERS)["callable staticmethod subclass"]
+        self.assertIsInstance(witness, staticmethod)
+        self.assertTrue(callable(witness))   # on 3.9 the plain `callable()` line after the isinstance line passes it
+        self.assertEqual(callable(staticmethod(_r7_f0)), sys.version_info >= (3, 10))   # the plain object is the 3.13-only case
+
+    def test_A2_the_named_tests_exist(self):
+        for name in ("test_A2_state_access_callable_staticmethod_subclass", "test_A2_run_gates_callable_staticmethod_subclass"):
+            self.assertTrue(callable(getattr(R7CallableTest, name)), name)
+
+
+class BoundedCpuTest(unittest.TestCase):
+    """F-20261210-t6fa: ``bounded`` is a CPU-time bound (``ITIMER_PROF``): a loaded machine cannot fail a call that is slow on the
+    wall clock only, and a quadratic or cyclic run, which burns CPU, still fails. ``hang`` is the wall-clock backstop of the calls
+    that block (a FIFO opened for reading uses no CPU)."""
+
+    def test_a_busy_loop_fails_at_the_cpu_limit(self):
+        def spin():
+            while True:
+                pass
+        began = time.process_time()
+        with self.assertRaises(AssertionError) as cm:
+            bounded(spin, 1, "a loop")
+        self.assertEqual(str(cm.exception), "no answer within 1 CPU s: a loop")
+        self.assertLess(time.process_time() - began, 10)
+
+    def test_wall_time_alone_does_not_fail(self):   # 1.5 s on the wall clock, about 0 CPU, limit 1
+        self.assertEqual(bounded(lambda: (time.sleep(1.5), "done")[1], 1, "a sleep"), "done")
+
+    def test_a_blocked_call_fails_at_the_hang_limit(self):
+        began = time.monotonic()
+        with self.assertRaises(AssertionError) as cm:
+            bounded(lambda: time.sleep(30), 30, "a block", hang=1)
+        self.assertEqual(str(cm.exception), "blocked for 1 s of wall time: a block")
+        self.assertLess(time.monotonic() - began, 20)
+
+    def test_timers_and_handlers_are_restored(self):
+        before = (signal.getsignal(signal.SIGPROF), signal.getsignal(signal.SIGALRM))
+        bounded(lambda: None, 5, "x", hang=50)
+        self.assertEqual((signal.getsignal(signal.SIGPROF), signal.getsignal(signal.SIGALRM)), before)
+        self.assertEqual(signal.getitimer(signal.ITIMER_PROF), (0.0, 0.0))
+        self.assertEqual(signal.getitimer(signal.ITIMER_REAL), (0.0, 0.0))
+
+
+# ---- row N1 (F-20261210-m87c)
+P2C_N1_PLAIN = (   # (the plain text, the keyword a split goes into, whether the plain form is refused)
+    ("git config core.hooksPath /tmp/x", "hooksPath", True),
+    ("git -c core.hooksPath=/tmp/x status", "hooksPath", True),
+    ("git -ccore.hooksPath=/tmp/x status", "hooksPath", True),
+    ("git --exec-path=/tmp/x status", "exec-path", False),   # no text check reads it: the plain form gives [], so does every split
+    ("git --config-env=a=b status", "config-env", True),
+    ("git --config-env a=b status", "config-env", True),
+    ("HOME=/x git status", "HOME", True),
+    ("XDG_CONFIG_HOME=/x git status", "XDG_CONFIG_HOME", True),
+    ("env HOME=/x git status", "HOME", True),
+    ("GIT_CONFIG_COUNT=1 git status", "GIT_CONFIG_COUNT", True),
+    ("git decision decide x", "decide", True),   # the sibling the class lists: decide (read with an agent id)
+)
+P2C_N1_NESTINGS = ("bash -c", "sh -c", "eval", "$(...)")
+
+
+def p2c_nest(nesting, inner, split):
+    quote = '"' if split == "''" else "'"
+    if nesting == "$(...)":
+        return "x=$(%s)" % inner
+    return "%s %s%s%s" % (nesting, quote, inner, quote)
+
+
+class P2cNestedOptionsTest(unittest.TestCase):
+    """Row N1 (F-20261210-m87c): a split spelling (``""``, ``''``, ``\\``) inside the text of a nested shell operand gives
+    the lines the plain spelling gives, for the hooks-path, git-config-env, home and decide checks (members of the review's U4
+    text: ``core.hooks""Path`` in ``bash -c`` and in a pipe into bash, ``HO""ME=`` and ``--config-""env`` in ``bash -c``;
+    siblings the generator adds: ``-c`` joined, ``--config-env`` split, ``XDG_CONFIG_HOME``, ``env HOME=``,
+    ``GIT_CONFIG_COUNT``, ``decide``, and the nestings ``sh -c``, ``eval`` and ``$(...)``)."""
+
+    def test_N1_the_review_members(self):
+        want_hooks = "FAIL hook.bash.bypass.hooks-path: core.hooksPath is refused; " + BANG
+        want_env = "FAIL hook.bash.bypass.git-config-env: GIT_CONFIG_* and --config-env are refused; " + BANG
+        want_home = "FAIL hook.bash.bypass.home: moving HOME or XDG_CONFIG_HOME is refused; " + BANG
+        self.assertEqual(bp.text_refusals("bash -c 'git config core.hooks\"\"Path /tmp/x'"), [want_hooks])
+        self.assertEqual(bp.text_refusals("echo 'git config core.hooks\"\"Path /tmp/x' | bash"), [want_hooks])
+        self.assertEqual(bp.text_refusals("bash -c 'HO\"\"ME=/x git status'"), [want_home])
+        self.assertEqual(bp.text_refusals("bash -c 'git status --config-\"\"env=a=b'"), [want_env])
+
+    def test_N1_generated(self):   # every interior position x 3 splits x 4 nestings over the 11 plain texts, exhaustive, seeded order
+        cases = []
+        for plain, keyword, _refused in P2C_N1_PLAIN:
+            for at in range(1, len(keyword)):
+                for split in R7_SPLITS:
+                    for nesting in P2C_N1_NESTINGS:
+                        cases.append((plain, keyword, at, split, nesting))
+        self.assertEqual(len(cases), 1080)
+        random.Random(P2A_SEED).shuffle(cases)
+        bad, refused_seen = [], set()
+        for plain, keyword, at, split, nesting in cases:
+            inner = plain.replace(keyword, keyword[:at] + split + keyword[at:], 1)
+            text = p2c_nest(nesting, inner, split)
+            want = bp.text_refusals(plain, "a1")
+            refused_seen.add((keyword, bool(want)))
+            got = bp.text_refusals(text, "a1")
+            if got != want:
+                bad.append("seed=%d text=%r want=%r got=%r" % (P2A_SEED, text, want, got))
+        gen_fail(self, "N1", P2A_SEED, bad, len(cases))
+        self.assertEqual(refused_seen, {(kw, refused) for _p, kw, refused in P2C_N1_PLAIN})
+
+    def test_N1_negatives_keep_their_verdict(self):
+        for text in ("bash -c 'git log --exec\"\"-path'", "bash -c 'echo hooks\"\"Pat'", "bash -c 'git status --config-\"\"x=a'",
+                     "bash -c 'echo HO\"\"M'", "echo 'core.hooks\"\"Pat' | bash"):
+            self.assertEqual(bp.text_refusals(text, "a1"), [], text)
+
+
+# ---- row T1 (F-20261210-xvnb): target_root's read of Policy.state_access
+class P2cTargetShapeTest(Repo):
+    """Row T1: ``target_root`` accepts only the ET10 shape of ``state_access()``: a tuple of three, the first an exact frozenset
+    of str, the second an exact list of str, the third an exact 4-tuple or ``None``; any other shape is the target check's
+    refusal line (fail closed), never an exception and never a pass."""
+    LINE = ["FAIL hook.bash.target: the caller's allowed worktrees cannot be read (a wrong shape); " + WAY]
+
+    def test_T1_the_good_exact_shape(self):
+        w = self.repo("w")
+        real = os.path.realpath(w)
+        for record in (None, ("implementer", 1, "w", "p/s/g")):
+            got = bp.target_root(shellscan.scan("git commit"), None, pol(cwd=w, state_access=lambda r=record: (frozenset({real}), [], r)))
+            self.assertEqual(got, (real, []), record)
+        got = bp.target_root(shellscan.scan("git commit"), None, pol(cwd=w, state_access=lambda: (frozenset(), ["no worktree"], None)))
+        self.assertEqual(got[0], None)
+        self.assertEqual(len(got[1]), 2)   # the not-a-worktree line and the reason
+
+
+class _FrozensetSub(frozenset):
+    pass
+
+
+P2C_SHAPES = (   # name -> a function of the real top giving the state_access result
+    ("two_tuple", lambda r: (frozenset({r}), [])),
+    ("four_tuple", lambda r: (frozenset({r}), [], None, None)),
+    ("empty_tuple", lambda r: ()),
+    ("int_tops", lambda r: (3, [], None)),
+    ("list_tops", lambda r: ([r], [], None)),
+    ("set_tops", lambda r: ({r}, [], None)),
+    ("tuple_tops", lambda r: ((r,), [], None)),
+    ("none_tops", lambda r: (None, [], None)),
+    ("non_str_member", lambda r: (frozenset({r, 1}), [], None)),
+    ("bytes_member", lambda r: (frozenset({r.encode()}), [], None)),
+    ("str_fails", lambda r: (frozenset({r}), "abc", None)),
+    ("tuple_fails", lambda r: (frozenset({r}), ("a",), None)),
+    ("none_fails", lambda r: (frozenset({r}), None, None)),
+    ("non_str_fail", lambda r: (frozenset({r}), ["a", 2], None)),
+    ("list_result", lambda r: [frozenset({r}), [], None]),
+    ("none_result", lambda r: None),
+    ("str_result", lambda r: "abc"),
+    ("frozenset_subclass", lambda r: (_FrozensetSub({r}), [], None)),
+    ("list_subclass", lambda r: (frozenset({r}), _ListSub(), None)),
+    ("tuple_subclass_result", lambda r: type("T3", (tuple,), {})((frozenset({r}), [], None))),
+    ("record_list", lambda r: (frozenset({r}), [], ["implementer", 1, "w", "p/s/g"])),
+    ("record_three", lambda r: (frozenset({r}), [], ("a", 1, "w"))),
+    ("record_str", lambda r: (frozenset({r}), [], "abcd")),
+)
+
+
+def _p2c_shape_test(build):
+    def test(self):
+        w = self.repo("w")
+        real = os.path.realpath(w)
+        got = bp.target_root(shellscan.scan("git commit"), None, pol(cwd=w, state_access=lambda: build(real)))
+        self.assertEqual(got, (None, self.LINE))
+    return test
+
+
+for _name, _build in P2C_SHAPES:
+    setattr(P2cTargetShapeTest, "test_T1_wrong_shape_%s" % _name, _p2c_shape_test(_build))
+
 
 
 # ---- fix round 9 (review 9 of the stream-end planted-bug run 48387126408): F-20261209-6adt, F-20261209-hpf8 ----
@@ -4541,6 +6425,1990 @@ class Round9SurvivorTest(unittest.TestCase):
                 with self.assertRaises(TypeError) as cm:
                     pol(state_access=bad)
                 self.assertEqual(str(cm.exception), _STATE_ARITY)
+
+
+# ---- Task 3b.3 part 1 (implementer, hooks stream controller 10): the push list, the base-checked-out list, the base-update
+# list. Expected lines are hand-written from the table rows (task-3b.3-domain.md and revision 2); `tb:` tests call the public
+# functions with a hand-built Policy on a real scratch repository. Part 2 (generators H1-H8) appends after this block.
+L_BASE = "FAIL hook.bash.base.push: main is protected; open a pull request"
+L_SRC = "FAIL hook.bash.push-source: push another branch from a checkout of it"
+L_COMPOUND = "FAIL hook.bash.compound: a git write runs as its own command (%s); " + WAY
+L_OUT = "FAIL hook.bash.base.checked-out: main is checked out; work on a branch and open a pull request"
+L_UPD = "FAIL hook.bash.base.update: main is protected; do not move it locally, merge a pull request"
+
+
+class Lists3b3Case(Repo):
+    """``self.root`` is a repository on branch ``feat`` (``main`` exists); ``self.calls`` records the gate runner's calls."""
+
+    def setUp(self):
+        super().setUp()
+        self.root = os.path.realpath(self.repo("l"))
+        git(self.root, "checkout", "-q", "-b", "feat")
+        self.head = git(self.root, "rev-parse", "HEAD")
+        self.calls = []
+
+    def gates(self, root, updates):
+        self.calls.append((root, updates))
+        return Result("g")
+
+    def pp(self, branch="feat", **kw):
+        return pol(root=self.root, branch=branch, **kw)
+
+    def push(self, text, **kw):
+        return bp.push_refusals(text, self.pp(**kw), self.gates)
+
+
+class PushRefspecsTest(Lists3b3Case):
+    def test_refused_forms(self):   # PR1-PR6, PR8-PR14, PR26, PR27, PR34 (the exact id set and line text), Q3 (b), Q4 (a)
+        for words, want in (
+                ("origin main", [L_BASE, L_SRC]), ("origin HEAD:main", [L_BASE]), ("origin refs/heads/main", [L_BASE, L_SRC]),
+                ("origin :main", [L_BASE]), ("origin +main", [L_BASE, L_SRC]), ("origin +HEAD:main", [L_BASE]),
+                ("origin +main:main", [L_BASE, L_SRC]), ("origin +:main", [L_BASE]),
+                ("origin x:refs/heads/main", [L_BASE, L_SRC]), ("--all", [L_BASE]), ("--all origin", [L_BASE]),
+                ("origin --all", [L_BASE]), ("--mirror", [L_BASE]), ("--mirror origin", [L_BASE]),
+                ("--prune origin 'refs/heads/*:refs/heads/*'", [L_BASE]), ("--prune origin feat", [L_BASE]),
+                ("--delete origin main", [L_BASE]), ("origin --delete main", [L_BASE]), ("origin main --delete", [L_BASE]),
+                ("--delete origin refs/heads/main", [L_BASE]), ("-d origin main", [L_BASE]), ("-fd origin main", [L_BASE]),
+                ("-df origin main", [L_BASE]), ("origin 'refs/heads/*:refs/heads/*'", [L_BASE]), ("origin '*:*'", [L_BASE]),
+                ("origin 'refs/heads/*:refs/heads/x'", [L_BASE]), ("origin 'HEAD:refs/heads/*'", [L_BASE]),
+                ("origin '+refs/*:refs/*'", [L_BASE]), ("origin HEAD:heads/main", [L_BASE]),
+                ("origin HEAD:refs/main", [L_BASE]), ("origin HEAD:", [L_BASE]), ("origin :", [L_BASE]),
+                ("origin +", [L_SRC]), ("origin a:b:c", [L_BASE]), ("origin HEAD::main", [L_BASE]),
+                ("origin '^main'", [L_BASE]), ("origin '^refs/heads/main'", [L_BASE]), ("origin HEAD~1:main", [L_BASE, L_SRC]),
+                ("origin HEAD^:main", [L_BASE, L_SRC]), ("origin 'HEAD@{1}:main'", [L_BASE, L_SRC]),
+                ("origin 'feat^{commit}:main'", [L_BASE, L_SRC]), ("origin @:main", [L_BASE]),
+                ("origin 'HEAD:main'", [L_BASE]), ("origin \"HEAD:main\"", [L_BASE]), ("origin 'main'", [L_BASE, L_SRC]),
+                (". HEAD:main", [L_BASE]), ("/path/o.git HEAD:main", [L_BASE]), ("git@h:o/r.git HEAD:main", [L_BASE]),
+                ("origin feat main", [L_BASE, L_SRC]), ("origin main feat", [L_BASE, L_SRC]),
+                ("origin HEAD:feat HEAD:main", [L_BASE]), ("origin main -f", [L_BASE, L_SRC]),
+                ("origin -f main", [L_BASE, L_SRC]), ("origin -- main", [L_BASE, L_SRC]), ("main", [L_BASE]),
+                ("origin HEAD:MAIN", [L_BASE]), ("origin HEAD:Main", [L_BASE])):   # F-20261210-s3k4: the ASCII case aliases (were PR22: PASS)
+            with self.subTest(words=words):
+                self.assertEqual(self.push("git push " + words), want)
+                self.assertEqual(self.calls, [])   # PG8, PG15: no gate runs after a refusal
+
+    def test_passing_forms_run_the_gates_once(self):   # PR16, PR17, PR21-PR23, PR33: exact compare, no fold, other full refs
+        for words in ("origin feat", "origin feat:feat", "-u origin feat", "origin HEAD", "origin HEAD:feat", "origin @", "origin HEAD:@",
+                      "origin 'HEAD:main '", "origin HEAD:refs/for/main",
+                      "origin HEAD:refs/tags/main", "origin HEAD:refs/heads/main/x", "origin HEAD:refs/heads/main-2",
+                      "origin HEAD:refs/remotes/origin/main", "origin HEAD:refs/heads//main", "origin HEAD:main/x",
+                      "origin HEAD:ma", "origin HEAD:refs/heads/x", "-n origin feat", "--force-with-lease origin feat",
+                      "--force-with-lease=x:y origin feat", "--signed=if-asked origin feat", "-fnv origin feat",
+                      "--recurse-submodules=check origin feat", "-4 origin feat", "origin 'HEAD:Ꟁ'"):
+            del self.calls[:]
+            with self.subTest(words=words):
+                self.assertEqual(self.push("git push " + words), [])
+                self.assertEqual(len(self.calls), 1)
+
+    def test_base_options_and_on_the_base(self):   # PR18, PR20, PR21, PR33: other bases; HEAD on the base; the line holds the base
+        self.assertEqual(self.push("git push origin HEAD", branch="main"), [L_BASE])
+        self.assertEqual(self.push("git push origin @", branch="main"), [L_BASE])   # GP1
+        self.assertEqual(self.push("git push origin HEAD:trunk", base="trunk"),
+                         ["FAIL hook.bash.base.push: trunk is protected; open a pull request"])
+        self.assertEqual(self.push("git push origin HEAD:main", base="trunk"), [])
+        self.assertEqual(self.push("git push origin HEAD:release/1", base="release/1")[0].split(":")[0], "FAIL hook.bash.base.push")
+        self.assertEqual(self.push("git push origin HEAD:release", base="release/1"), [])
+        self.assertEqual(self.push("git push origin HEAD:release/1/x", base="release/1"), [])
+        self.assertEqual(self.push("git push origin 'HEAD:maꟀn'", base="maꟀn"),   # V2c: the echoed base goes through safe_text
+                         ["FAIL hook.bash.base.push: %s is protected; open a pull request" % safe_text("maꟀn")])
+        self.assertEqual(self.push("git push origin 'HEAD:Ꟁ'", base="ꟁ"), [])   # V2a: exact compare, no Unicode fold
+
+    def test_detached_and_unknown_option_and_alias(self):   # PR19, PU12 (Q4 (a)), PU14 (Q9 (a))
+        det = "FAIL hook.bash.base.push: HEAD is detached; name the destination; " + WAY
+        self.assertEqual(self.push("git push origin HEAD", branch=None), [det])
+        self.assertEqual(self.push("git push origin HEAD:main", branch=None), [L_BASE])
+        self.assertEqual(self.push("git push origin HEAD:refs/heads/x", branch=None), [])
+        self.assertEqual(self.push("git push", branch=None), [det])
+        unk = "FAIL hook.bash.base.push: unknown push option; " + WAY
+        for words in ("-o origin feat", "-ox origin feat", "--push-option=x origin feat", "--repo=origin feat",
+                      "--receive-pack=x origin feat", "--zz origin feat", "-z origin feat", "-fz origin feat",
+                      "--force=x origin feat", "--all=x origin feat", "--recurse-submodules origin feat"):
+            with self.subTest(words=words):
+                self.assertEqual(self.push("git push " + words), [unk])
+        more = "FAIL hook.bash.base.push: an alias expands to more than push; name the push explicitly; " + WAY
+        self.assertEqual(self.push("git pm", aliases={"pm": "push origin HEAD:main"}), [more])
+        self.assertEqual(self.push("git pf origin feat", aliases={"pf": "push --force"}), [more])
+        self.assertEqual(self.push("git p origin feat", aliases={"p": "push"}), [])
+        self.assertEqual(self.push("git p2 origin main", aliases={"p": "push", "p2": "p"}), [L_BASE, L_SRC])
+
+    def test_updates_shape(self):   # PG6, PG11, PG12 (the tuples git writes to pre-push), CD3
+        zero = "0" * len(self.head)
+        for words, want in (("origin HEAD", [("HEAD", self.head, "refs/heads/feat")]),
+                            ("origin HEAD:refs/heads/zz", [("HEAD", self.head, "refs/heads/zz")]),
+                            ("origin feat", [("feat", self.head, "refs/heads/feat")]),
+                            ("origin refs/heads/feat:feat", [("refs/heads/feat", self.head, "refs/heads/feat")]),
+                            ("origin :old", [("(delete)", zero, "refs/heads/old")]),
+                            ("--delete origin old", [("(delete)", zero, "refs/heads/old")]),
+                            ("origin HEAD:refs/tags/v1", [("HEAD", self.head, "refs/tags/v1")]),
+                            ("origin HEAD:a HEAD:b", [("HEAD", self.head, "refs/heads/a"), ("HEAD", self.head, "refs/heads/b")])):
+            del self.calls[:]
+            with self.subTest(words=words):
+                self.assertEqual(self.push("git push " + words), [])
+                self.assertEqual(self.calls, [(self.root, want)])
+
+    def test_gate_failures_and_errors(self):   # PG14, PG18, PG21
+        def failing(root, updates):
+            res = Result("g")
+            res.fail("githook.dirty", "a.txt: tracked file has a change; commit it before pushing")
+            res.passed("x.pass")
+            return res
+        self.assertEqual(bp.push_refusals("git push origin feat", self.pp(), failing),
+                         ["FAIL hook.bash.gates: githook.dirty: a.txt: tracked file has a change; commit it before pushing"])
+
+        def raising(root, updates):
+            raise GateError("boom")
+        self.assertEqual(bp.push_refusals("git push origin feat", self.pp(), raising),
+                         ["FAIL hook.bash.gates: boom; " + BANG])
+        self.assertEqual(bp.push_refusals("git push origin feat", self.pp(), lambda r, u: None),
+                         ["FAIL hook.bash.gates: the gate runner returned no result; " + BANG])
+
+    def test_config_error(self):   # PU13: Q8 (a)
+        got = self.push("git push origin feat", cfg_error="bad yaml")
+        self.assertEqual(got, ["FAIL hook.bash.config: bad yaml; no push runs until the config loads; fix the config file, or " + BANG])
+        self.assertEqual(self.calls, [])
+
+
+class PushRefspecLessTest(Lists3b3Case):
+    def cfg(self, *args):
+        git(self.root, "config", *args)
+
+    def test_four_cases_and_the_two_added(self):   # PL1-PL10, GP2, GP3, PL12, PL15
+        self.assertEqual(self.push("git push", branch="main"), [L_BASE])   # case 1
+        self.assertEqual(self.push("git push origin", branch="main"), [L_BASE])
+        self.assertEqual(self.push("git push -u origin", branch="main"), [L_BASE])
+        self.assertEqual(self.push("git push --tags", branch="main"), [L_BASE])   # PL12 literal
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.push("git push"), [])   # feat, nothing configured: PL9
+        self.assertEqual(len(self.calls), 1)
+        self.cfg("branch.feat.merge", "refs/heads/feat")
+        self.assertEqual(self.push("git push origin"), [])   # PL7
+        for merge in ("refs/heads/main", "main", "heads/main"):   # case 2 and GP3
+            self.cfg("branch.feat.merge", merge)
+            self.assertEqual(self.push("git push"), [L_BASE], merge)
+        for merge in ("refs/heads/other", "refs/remotes/origin/main", "refs/heads/main/x", "refs/heads/main "):
+            self.cfg("branch.feat.merge", merge)
+            self.assertEqual(self.push("git push"), [], merge)
+        self.cfg("--unset", "branch.feat.merge")
+        for value, refused in (("matching", True), ("simple", False), ("upstream", False), ("current", False)):
+            self.cfg("push.default", value)   # case 3, PL4 exact
+            self.assertEqual(self.push("git push origin"), [L_BASE] if refused else [], value)
+        self.cfg("push.default", "Matching")   # git itself rejects a differently cased value, so no git read works: refused (CD14)
+        self.assertEqual(self.push("git push origin"),
+                         ["FAIL hook.bash.base.push: git rev-parse --show-toplevel failed (exit 128); " + WAY])
+        self.cfg("--unset", "push.default")
+        git(self.root, "remote", "add", "origin", "/nonexistent/o.git")
+        self.assertEqual(self.push("git push origin"), [])
+        self.cfg("remote.origin.push", "refs/heads/feat:refs/heads/feat")   # case 4: whatever its value
+        self.assertEqual(self.push("git push origin"), [L_BASE])
+        self.cfg("--unset", "remote.origin.push")
+        for value in ("true", "false", "TRUE", "0"):   # GP2: any mirror key
+            self.cfg("remote.origin.mirror", value)
+            self.assertEqual(self.push("git push"), [L_BASE], value)
+        self.cfg("--unset", "remote.origin.mirror")
+        git(self.root, "remote", "add", "up", "/nonexistent/u.git")   # PL6: any remote with a key
+        self.cfg("remote.up.push", "HEAD:refs/heads/main")
+        self.assertEqual(self.push("git push origin"), [L_BASE])
+        self.cfg("--unset", "remote.up.push")
+        self.cfg("remote.pushDefault", "up")
+        self.cfg("branch.feat.pushRemote", "up")
+        self.assertEqual(self.push("git push"), [])   # PL15: not read
+
+    def test_updates_of_a_refspec_less_push(self):   # PG13, CD3
+        self.assertEqual(self.push("git push"), [])
+        self.assertEqual(self.calls, [(self.root, [("refs/heads/feat", self.head, "refs/heads/feat")])])
+        self.cfg("branch.feat.merge", "refs/heads/other")
+        del self.calls[:]
+        self.assertEqual(self.push("git push"), [])
+        self.assertEqual(self.calls[0][1], [("refs/heads/feat", self.head, "refs/heads/other")])
+
+    def test_unreadable_config_refuses(self):   # PL11, CD14
+        with mock.patch.object(gitinfo, "config_value", side_effect=GateError("unreadable value")):
+            got = self.push("git push")
+        self.assertEqual(got, ["FAIL hook.bash.base.push: unreadable value; " + WAY])
+        self.assertEqual(self.calls, [])
+
+
+class BaseListsTest(Lists3b3Case):
+    def out(self, text, **kw):
+        return bp.base_refusals(text, self.pp(**dict(dict(branch="main"), **kw)))
+
+    def test_each_subcommand_on_the_base(self):   # BC1, BC2, BC3, BC15-BC17
+        for text in ("git commit -m m", "git merge x", "git pull", "git rebase x", "git cherry-pick x", "git revert x",
+                     "git am p.patch", "git reset --hard", "git merge --abort", "git rebase --abort",
+                     "git cherry-pick --continue"):
+            with self.subTest(text=text):
+                self.assertEqual(self.out(text), [L_OUT])
+                self.assertEqual(self.out(text, branch="feat"), [])   # BC2
+                self.assertEqual(self.out(text, branch=None), [])   # BC15: detached HEAD is not the base
+        for text in ("git status", "git log", "git diff", "git fetch", "git checkout feat", "git switch -c x", "git branch x",
+                     "git stash", "git tag v1", "git restore a", "git clean -n", "git push origin feat"):
+            self.assertEqual(self.out(text), [], text)
+        self.assertEqual(self.out("git commit -m m", base="trunk", branch="trunk"),
+                         ["FAIL hook.bash.base.checked-out: trunk is checked out; work on a branch and open a pull request"])
+        self.assertEqual(self.out("git commit -m m", base="trunk"), [])
+
+    def test_fast_forward_exceptions(self):   # BC4-BC11 (Q-B3plan-3 (a), Q10 (a))
+        git(self.root, "remote", "add", "origin", "/nonexistent/o.git")
+        git(self.root, "config", "branch.main.remote", "origin")
+        for text in ("git pull --ff-only", "git pull --ff-only origin main", "git merge --ff-only origin/main",
+                     "git --no-pager pull --ff-only"):
+            self.assertEqual(self.out(text), [], text)
+        for text in ("git pull", "git pull --rebase", "git pull --ff", "git pull --no-ff", "git pull --ff-only --verbose",
+                     "git pull --ff-only origin", "git pull --ff-only origin main x", "git pull --ff-only origin feat",
+                     "git pull --ff-only main", "git merge origin/main", "git merge --ff-only feat",
+                     "git merge --ff-only origin/feat", "git merge --ff-only origin/main --no-edit",
+                     "git merge --ff-only origin/main origin/x", "git merge origin/main --ff-only",
+                     "git pull --ff-only upstream main", "git merge --ff-only upstream/main"):
+            self.assertEqual(self.out(text), [L_OUT], text)
+        git(self.root, "config", "branch.main.remote", "upstream")   # BC7
+        self.assertEqual(self.out("git merge --ff-only origin/main"), [L_OUT])
+        self.assertEqual(self.out("git pull --ff-only upstream main"), [])
+        git(self.root, "config", "--unset", "branch.main.remote")   # BC8: unset: no <r> to equal
+        self.assertEqual(self.out("git pull --ff-only"), [])
+        self.assertEqual(self.out("git pull --ff-only origin main"), [L_OUT])
+        git(self.root, "config", "branch.main.remote", ".")   # BC9
+        self.assertEqual(self.out("git pull --ff-only . main"), [])
+        git(self.root, "config", "branch.main.remote", "origin")
+        git(self.root, "config", "branch.release/1.remote", "origin")
+        self.assertEqual(bp.base_refusals("git merge --ff-only origin/release/1",
+                                          self.pp(branch="release/1", base="release/1")), [])   # BC11
+        self.assertEqual(bp.base_refusals("git pull --ff-only origin release/1",
+                                          self.pp(branch="release/1", base="release/1")), [])
+
+    def test_aliases_match_on_the_text_only(self):   # BC13, Q9 (a)
+        self.assertEqual(self.out("git ci", aliases={"ci": "commit"}), [L_OUT])
+        self.assertEqual(self.out("git up", aliases={"up": "pull --ff-only"}), [L_OUT])
+        self.assertEqual(self.out("git up --ff-only", aliases={"up": "pull"}), [])
+        self.assertEqual(self.out("git x", aliases={"x": "!git commit"}), [L_COMPOUND % "the program is not git"])
+
+    def test_config_error_and_read_error(self):   # BC19, Q8 (a); CD14
+        self.assertEqual(self.out("git merge x", cfg_error="bad"),
+                         ["FAIL hook.bash.config: bad; no merge runs until the config loads; fix the config file, or " + BANG])
+        self.assertEqual(self.out("git commit -m m", cfg_error="bad"), [L_OUT])   # commit has its own config line
+        with mock.patch.object(gitinfo, "config_value", side_effect=GateError("boom")):
+            self.assertEqual(self.out("git pull --ff-only origin main"), ["FAIL hook.bash.base.checked-out: boom; " + WAY])
+
+
+class BaseUpdateTest(Lists3b3Case):
+    def upd(self, text, **kw):
+        return bp.base_update_refusals(text, self.pp(**kw))
+
+    def test_refused_forms(self):   # BU1, BU3, BU4, BU6, BU7, BU9, BU10, GP4, GP5; from any branch
+        for text in ("git branch -f main x", "git branch -m main y", "git branch -m y main", "git branch -M y main",
+                     "git branch -c main y", "git branch -C y main", "git branch -d main", "git branch -D main",
+                     "git branch -d y main", "git branch --force main x", "git branch --move main y",
+                     "git branch --delete main", "git branch --del main", "git branch -fm main y", "git branch -Df main",
+                     "git branch -f refs/heads/main x", "git checkout -B main", "git checkout -B main origin/main",
+                     "git checkout -Bmain", "git switch -C main", "git switch --force-create main", "git switch -C main HEAD",
+                     "git update-ref refs/heads/main x", "git update-ref main x", "git update-ref -d refs/heads/main",
+                     "git update-ref -m msg refs/heads/main x", "git update-ref --no-deref refs/heads/main x",
+                     "git fetch origin main:main", "git fetch origin +main:main", "git fetch origin main:refs/heads/main",
+                     "git fetch origin refs/heads/main:refs/heads/main", "git fetch -u origin main:main",
+                     "git fetch . x:main", "git fetch origin 'refs/heads/*:refs/heads/*'",
+                     "git fetch origin '+refs/heads/*:refs/heads/*'", "git pull origin main:main",
+                     "git worktree add -B main ../x", "git worktree add -b main ../x", "git worktree add -bmain ../x",
+                     "git rebase feat main", "git rebase --onto x y main", "git symbolic-ref refs/heads/main refs/heads/feat",
+                     "git symbolic-ref main refs/heads/feat",
+                     "git branch -f Main x", "git branch -f refs/heads/MAIN x"):   # BU: were pinned as passing (exact compare), F-20261210-s3k4
+            for branch in ("feat", "main"):
+                with self.subTest(text=text, branch=branch):
+                    self.assertEqual(self.upd(text, branch=branch), [L_UPD])
+
+    def test_passing_forms(self):   # BU2, BU5, BU8, BU13, BU6 (feat)
+        for text in ("git branch -f feat x", "git branch -D old", "git branch -m a b", "git branch -f feature x",
+                     "git checkout -b main", "git switch -c main", "git checkout -B feat", "git switch -C feat",
+                     "git update-ref refs/heads/feat x",
+                     "git fetch", "git fetch origin", "git fetch origin main", "git fetch --all",
+                     "git fetch origin main:refs/remotes/origin/main", "git fetch origin main:feat", "git branch",
+                     "git branch main", "git branch --list main", "git status", "git rebase feat", "git rebase x y",
+                     "git symbolic-ref HEAD", "git worktree add -b y ../x", "git worktree list", "git push origin HEAD:main",
+                     "git checkout main", "git switch main", "git switch --force main", "git switch -f main",
+                     "git checkout -f main"):   # N126: a forced switch to the base moves no ref
+            with self.subTest(text=text):
+                self.assertEqual(self.upd(text), [], text)
+        self.assertEqual(self.upd("git branch -f trunk x", base="trunk"),
+                         ["FAIL hook.bash.base.update: trunk is protected; do not move it locally, merge a pull request"])
+        self.assertEqual(self.upd("git branch -f main x", base="trunk"), [])
+
+    def test_config_error_and_alias(self):   # BU14; BC13-style alias
+        self.assertEqual(self.upd("git branch -f main x", cfg_error="bad"),
+                         ["FAIL hook.bash.config: bad; no branch runs until the config loads; fix the config file, or " + BANG])
+        self.assertEqual(self.upd("git br -f main x", aliases={"br": "branch"}), [L_UPD])
+
+
+class NotReachedTest(Lists3b3Case):
+    def test_the_lists_return_the_shared_compound_line(self):   # NP1, PU3, PU4, PR7, PR15, BC14, BU12, GP6, LM5, LM7 (first half)
+        for text, reason in (("git push origin feat && git status", "operator &&"), ("git push origin main; ls", "operator ;"),
+                             ("true | git push", "operator |"), ("git push origin x &", "operator &"),
+                             ("(git push origin x)", "grouping"), ("echo $(git push origin x)", "substitution"),
+                             ("git push origin x 2>&1", "redirection"), ("git push origin x > log", "redirection"),
+                             ("git push origin 'HEAD:ma''in'", "quoting"), ("git push origin refs/heads/*:refs/heads/*", "expansion"),
+                             ("git status && git commit -m m", "operator &&"), ("git status && git reset --hard", "operator &&"),
+                             ("ls; git rebase x", "operator ;"), ("git branch -f main x && ls", "operator &&"),
+                             ("git fetch origin main:main; ls", "operator ;"), ("git pu\"\"sh origin main", "quoting"),
+                             ("echo git push origin x", "the program is not git"), ("nohup git push", "the program is not git"),
+                             ("xargs git push origin x", "the program is not git"),
+                             ("sh -c 'git push origin x'", "the program is not git"),
+                             ("python3 -c \"import os; os.system('git push origin main')\"", "the program is not git"),
+                             ("env -S 'git push'", "the program is not git")):
+            want = [L_COMPOUND % reason]
+            with self.subTest(text=text):
+                got = [bp.push_refusals(text, self.pp(), self.gates), bp.base_refusals(text, self.pp(branch="main")),
+                       bp.base_update_refusals(text, self.pp())]
+                self.assertTrue(any(g == want for g in got), (text, got))
+                for g in got:
+                    self.assertIn(g, ([], want), (text, g))
+                self.assertEqual(self.calls, [])
+        for text in ("echo push", "grep push notes.md", "git status && ls", "ls", "g push origin main", "git ${P}ush origin main",
+                     "git mypush origin main", "git-push origin main", "curl -X PUT https://api.github.com/x"):   # LM1, LM3, LM7, LM8
+            self.assertEqual(bp.push_refusals(text, self.pp(), self.gates), [], text)
+            self.assertEqual(bp.base_refusals(text, self.pp(branch="main")), [], text)
+        self.assertEqual(self.calls, [])
+
+
+class ExactTypes3b3Test(Lists3b3Case):
+    LISTS = ("push_refusals", "base_refusals", "base_update_refusals")
+
+    def call(self, name, text, p):
+        fn = getattr(bp, name)
+        return fn(text, p, self.gates) if name == "push_refusals" else fn(text, p)
+
+    def test_et1_text_and_et2_p(self):   # ET1, ET2: refused before any scan, git call or gate run
+        class P2(bp.Policy):
+            pass
+        good = self.pp()
+        for name in self.LISTS:
+            for bad in (_StrSub("git push"), b"git push", bytearray(b"x"), None, 1, ["git"], ("git",)):
+                with self.subTest(name=name, text=type(bad).__name__):
+                    with mock.patch.object(gitinfo, "config_value", side_effect=AssertionError("git read")):
+                        with self.assertRaises(TypeError) as cm:
+                            self.call(name, bad, good)
+                    self.assertIn("text must be str, not %s" % type(bad).__name__, str(cm.exception))
+            for bad in (None, {}, types_ns(good), object()):
+                with self.subTest(name=name, p=type(bad).__name__):
+                    with self.assertRaises(TypeError) as cm:
+                        self.call(name, "git push origin feat", bad)
+                    self.assertIn("p must be Policy, not %s" % type(bad).__name__, str(cm.exception))
+            with self.assertRaises(TypeError):   # a subclass of Policy
+                self.call(name, "git status", P2(**{f.name: getattr(good, f.name) for f in bp.dataclasses.fields(good)}))
+        self.assertEqual(self.calls, [])
+
+    def test_et3_run_gates(self):   # ET3
+        for bad in (None, "x", 1, object()):
+            with self.assertRaises(TypeError) as cm:
+                bp.push_refusals("git push origin feat", self.pp(), bad)
+            self.assertEqual(str(cm.exception), "run_gates must be callable")
+
+    def test_et4_results_and_et6_base(self):   # ET4: an exact list of exact str; ET6: base non-empty
+        for name, text in (("push_refusals", "git push origin main"), ("base_refusals", "git commit -m m"),
+                           ("base_update_refusals", "git branch -f main x")):
+            got = self.call(name, text, self.pp(branch="main"))
+            self.assertIs(type(got), list)
+            self.assertTrue(got and all(type(x) is str for x in got))
+        for name in self.LISTS:
+            with self.assertRaises(TypeError):
+                self.call(name, "git push origin feat", self.pp(base=""))
+
+
+def types_ns(p):
+    return types.SimpleNamespace(**{f.name: getattr(p, f.name) for f in bp.dataclasses.fields(p)})
+
+
+class LinearLists3b3Test(Lists3b3Case):
+    def test_long_input_per_list(self):   # C4-1: one long input (10**5 words) per list, bounded in time
+        many = " ".join("w" * 3 for _ in range(10 ** 5))
+        for fn, text in ((lambda t: bp.push_refusals(t, self.pp(), self.gates), "git push origin feat " + many),
+                         (lambda t: bp.base_refusals(t, self.pp(branch="main")), "git commit -m " + many),
+                         (lambda t: bp.base_update_refusals(t, self.pp()), "git branch -f x " + many)):
+            bounded(lambda: fn(text), seconds=60)
+
+
+# ---- Task 3b.3 part 1a, second block (implementer, continuation): the rows the first block left without a test.
+class Rows3b3Test(Lists3b3Case):
+    def all3(self, text):
+        return (bp.push_refusals(text, self.pp(), self.gates), bp.base_refusals(text, self.pp(branch="main")),
+                bp.base_update_refusals(text, self.pp()))
+
+    def test_push_trigger_words(self):   # PU1: whole-token word; `pull` runs the merge words, not the push list
+        for text in ("git status", "git pushx", "git push-all", "git log", "git pull"):
+            self.assertEqual(bp.push_refusals(text, self.pp(), self.gates), [], text)
+        self.assertEqual(self.calls, [])
+        self.assertEqual(bp.push_refusals("git push origin feat", self.pp(), self.gates), [])
+        self.assertEqual(len(self.calls), 1)
+        self.assertEqual(bp.base_refusals("git pull", self.pp(branch="main")), [L_OUT])
+        for text in ("git pushx", "git push-all", "git status"):
+            self.assertEqual(bp.base_refusals(text, self.pp(branch="main")), [], text)
+
+    def test_word_without_a_git_token(self):   # PU2 (T2 Q2 (i) (b)): no `git` token, no list
+        for text in ("echo push", "grep push notes.md", "python3 -m gates decisions ask push", "make push"):
+            for got in self.all3(text):
+                self.assertEqual(got, [], text)
+        self.assertEqual(self.calls, [])
+
+    def test_stated_limits_pass(self):   # LM1-LM4, LM6: not recognised, pinned as PASS
+        for text in ("gh pm 7", "git mypush origin main", "git-push origin main", "sh c.sh", "python3 x.py", "make push",
+                     "wget https://api.github.com/repos/o/r/pulls/1/merge", "python3 -c 'import urllib.request'",
+                     "curl -X PUT -H 'Authorization: token x' https://api.github.com/repos/o/r/pulls/1/merge"):
+            for got in self.all3(text):
+                self.assertEqual(got, [], text)
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.push("git push origin HEAD:MAIN"), [L_BASE])   # LM6 narrowed (F-20261210-s3k4): the ASCII alias is the base
+        self.assertEqual(self.push("git push origin 'HEAD:Ꟁ'"), [])   # a non-ASCII case alias stays a stated limit (exact comparison)
+        self.assertEqual(len(self.calls), 1)
+
+    def test_push_program_word(self):   # PU5: no program-word line, the list judges the plain command
+        for text in ("git push origin feat", "/usr/bin/git push origin feat", "env -i git push origin feat"):
+            del self.calls[:]
+            with self.subTest(text=text):
+                self.assertEqual(self.push(text), [])
+                self.assertEqual(len(self.calls), 1)
+        self.assertEqual(self.push("/usr/bin/git push origin main"), [L_BASE, L_SRC])
+
+    def test_bypass_words_add_nothing_here(self):   # PU10: 3b.2's text ids carry them; the push list adds no line of its own
+        for words in ("--no-verify", "--no-verif", "--no-v", "--no-verify=x", "--no-vx"):
+            del self.calls[:]
+            with self.subTest(words=words):
+                self.assertEqual(self.push("git push %s origin feat" % words), [])
+                self.assertEqual(len(self.calls), 1)
+        self.assertEqual(self.push("git push --no-verify origin main"), [L_BASE, L_SRC])
+        self.assertEqual(self.push("git push -c core.hooksPath=x origin feat"),   # `-c` is no push option: unknown; the words
+                         ["FAIL hook.bash.base.push: unknown push option; " + WAY, L_SRC])   # shift (`origin` is a refspec)
+        self.assertEqual(self.push("git push --verify origin feat"), ["FAIL hook.bash.base.push: unknown push option; " + WAY])
+
+    def test_dry_run_same_checks(self):   # PU11, PG20 (Q7 (a)): `-n` is a dry run with the same checks and gates
+        for words, want, runs in (("-n origin feat", [], 1), ("--dry-run origin feat", [], 1), ("-fn origin x", [L_SRC], 0),
+                                  ("-n origin main", [L_BASE, L_SRC], 0), ("-nv origin HEAD:main", [L_BASE], 0)):
+            del self.calls[:]
+            with self.subTest(words=words):
+                self.assertEqual(self.push("git push " + words), want)
+                self.assertEqual(len(self.calls), runs)
+
+    def test_unresolvable_sources(self):   # PG9: refused, never an exception
+        for words, want in (("origin nosuch:x", [L_SRC]), ("origin %s:x" % ("a" * 41), [L_SRC]), ("origin ^nosuch:x", [L_BASE]),
+                            ("-s:x origin feat", ["FAIL hook.bash.base.push: unknown push option; " + WAY]),
+                            ("origin HEAD~1:x", [L_SRC]), ("origin :x", [])):
+            del self.calls[:]
+            with self.subTest(words=words):
+                self.assertEqual(self.push("git push " + words), want)
+                self.assertEqual(len(self.calls), 1 if want == [] else 0)
+
+    def test_detached_head_source_updates(self):   # PG10
+        self.assertEqual(self.push("git push origin HEAD:feat", branch=None), [])
+        self.assertEqual(self.calls, [(self.root, [("HEAD", self.head, "refs/heads/feat")])])
+
+    def test_deletion_without_a_ref(self):   # fail closed: git refuses it, no update can be built (the ref `refs/heads/None`)
+        want = ["FAIL hook.bash.base.push: a deletion names no ref; name it; " + WAY]
+        for words in ("--delete origin", "-d origin", "--delete"):
+            self.assertEqual(self.push("git push " + words), want, words)
+            self.assertEqual(self.push("git push " + words, branch=None), want, words)
+        self.assertEqual(self.calls, [])
+
+    def test_unusual_names(self):   # HR6, HR8: refspec and branch words compare as `str` exactly
+        for branch in ("a b", "a\nb", "ünï", "\U0001fae0", "x-", "main2"):
+            del self.calls[:]
+            with self.subTest(branch=branch):
+                self.assertEqual(self.push("git push origin HEAD", branch=branch), [])
+                self.assertEqual(self.calls, [(self.root, [("HEAD", self.head, "refs/heads/" + branch)])])
+        self.assertEqual(self.push("git push main HEAD:feat"), [L_BASE])   # HR8: a remote named like the base: string equality
+        self.assertEqual(self.push("git push origin HEAD", branch="main"), [L_BASE])
+        append_config(self.root, b'[branch "feat"]\n\tmerge = \xff\n')   # bytes that are not UTF-8: a refusal, never an exception
+        got = self.push("git push")
+        self.assertEqual(len(got), 1)
+        self.assertTrue(got[0].startswith("FAIL hook.bash.base.push: ") and got[0].endswith("; " + WAY), got)
+        del self.calls[:]
+        self.assertEqual(self.push("git push"), got)
+        self.assertEqual(self.calls, [])   # the gates ran for neither refused push
+
+    def test_digits(self):   # V1d (push half): the digits are words, never `int()`; 4300 and 4301 alike
+        for n in (4300, 4301):
+            digits = "1" * n
+            del self.calls[:]
+            with self.subTest(n=n):
+                self.assertEqual(self.push("git push origin HEAD:" + digits), [])
+                self.assertEqual(len(self.calls), 1)
+                got = self.push("git push origin HEAD:" + digits, base=digits)
+                self.assertEqual(len(got), 1)
+                self.assertTrue(got[0].startswith("FAIL hook.bash.base.push: "), got)
+                self.assertEqual(self.push("git push origin feat", base=digits), [])
+
+    def test_ascii_fold_only(self):   # V2b: casefold and lower reach ASCII from these code points; exact compare does not
+        for base, word in (("k", "K"), ("s", "ſ"), ("st", "ﬆ"), ("K", "k"), ("ſ", "s")):
+            with self.subTest(base=base, word=word):
+                self.assertEqual(self.push("git push origin 'HEAD:" + word + "'", base=base), [])
+                self.assertEqual(self.push("git push origin 'HEAD:" + base + "'", base=base)[:1],
+                                 ["FAIL hook.bash.base.push: %s is protected; open a pull request" % safe_text(base)])
+
+    def test_no_unicode_database_calls(self):   # V2d (CD10): a grep pin over the 3b.3 code
+        for rel in ("gates/lib/bashpolicy.py", "gates/hooks/pre_bash.py"):
+            with open(os.path.join(SRC, rel), encoding="utf-8") as fh:
+                text = fh.read()
+            code = text[text.index("# ---- Task 3b.3"):] if rel.endswith("bashpolicy.py") else text
+            for name in ("unicodedata", ".casefold(", ".isprintable(", ".upper(", ".title("):
+                self.assertNotIn(name, code, (rel, name))
+            if rel.endswith("bashpolicy.py"):
+                self.assertNotIn(".lower(", code)
+
+    def test_raising_stand_in(self):   # V3: a BaseException (BaseExceptionGroup on 3.11+) is not swallowed by a list
+        import builtins
+
+        class Stand(BaseException):
+            pass
+        raisers = [Stand("g")]
+        if hasattr(builtins, "BaseExceptionGroup"):
+            raisers.append(builtins.BaseExceptionGroup("g", [KeyboardInterrupt()]))
+        for exc in raisers:
+            with self.subTest(exc=type(exc).__name__):
+                def run(root, updates, exc=exc):
+                    raise exc
+                with self.assertRaises(type(exc)):
+                    bp.push_refusals("git push origin feat", self.pp(), run)
+                with mock.patch.object(gitinfo, "config_value", side_effect=exc):
+                    with self.assertRaises(type(exc)):
+                        self.push("git push")
+        with open(os.path.join(SRC, "gates/lib/bashpolicy.py"), encoding="utf-8") as fh:
+            text = fh.read()
+        block = text[text.index("# ---- Task 3b.3"):]
+        self.assertNotIn("BaseExceptionGroup", block)
+        self.assertNotIn("except*", block)
+
+    def test_git_errors_in_a_list_refuse_only_its_words(self):   # WH6: GateError and GitNotFound inside a list
+        for exc, text in ((GateError("boom"), "boom"), (GitNotFound("git is not installed"), "git is not installed")):
+            with self.subTest(exc=type(exc).__name__):
+                with mock.patch.object(gitinfo, "config_value", side_effect=exc):
+                    self.assertEqual(self.push("git push"), ["FAIL hook.bash.base.push: %s; %s" % (text, WAY)])
+                    self.assertEqual(self.push("git push origin feat"), [])   # a push with a refspec reads no config here
+                    self.assertEqual(bp.base_refusals("git pull --ff-only origin main", self.pp(branch="main")),
+                                     ["FAIL hook.bash.base.checked-out: %s; %s" % (text, WAY)])
+                    self.assertEqual(bp.base_refusals("git status", self.pp(branch="main")), [])
+                    self.assertEqual(bp.base_update_refusals("git status", self.pp()), [])
+
+    def test_policy_read_once(self):   # WH5: no list reads the branch; no config key is read twice by one list
+        seen = []
+        real = {name: getattr(gitinfo, name) for name in ("config_value", "remotes")}
+
+        def watch(name):
+            def inner(root, *args):
+                seen.append((name,) + args)
+                return real[name](root, *args)
+            return inner
+        git(self.root, "remote", "add", "origin", "/nonexistent/o.git")
+        git(self.root, "config", "branch.feat.merge", "refs/heads/other")
+        with mock.patch.object(gitinfo, "config_value", watch("config_value")), \
+                mock.patch.object(gitinfo, "remotes", watch("remotes")), \
+                mock.patch.object(gitinfo, "current_branch", side_effect=AssertionError("branch read")):
+            self.assertEqual(self.push("git push"), [])
+            self.assertEqual(sorted(seen), sorted([("config_value", "branch.feat.merge"), ("config_value", "push.default"),
+                                                   ("remotes",), ("config_value", "remote.origin.push"),
+                                                   ("config_value", "remote.origin.mirror")]))
+            del seen[:]
+            git(self.root, "config", "branch.main.remote", "origin")
+            self.assertEqual(bp.base_refusals("git pull --ff-only origin main", self.pp(branch="main")), [])
+            self.assertEqual(seen, [("config_value", "branch.main.remote")])
+            del seen[:]
+            self.assertEqual(bp.base_update_refusals("git branch -f main x", self.pp()), [L_UPD])
+            self.assertEqual(seen, [])
+
+    def test_alias_names_reach_by_their_resolved_word(self):   # BU14, BC13 style: an alias of a list word reaches its list
+        al = {"br": "branch", "st": "status", "b2": "br", "loop": "loop", "sw": "switch -C"}
+        self.assertEqual(bp.base_update_refusals("git b2 -f main x", self.pp(aliases=al)), [L_UPD])
+        self.assertEqual(bp.base_update_refusals("git sw main", self.pp(aliases=al)), [L_UPD])
+        self.assertEqual(bp.base_update_refusals("git br -f main x && ls", self.pp(aliases=al)), [L_COMPOUND % "operator &&"])
+        for text in ("git st && ls", "git loop; ls", "git br", "git st", "echo br"):   # unresolved, harmless or no git token
+            for got in (bp.base_update_refusals(text, self.pp(aliases=al)), bp.base_refusals(text, self.pp(branch="main", aliases=al))):
+                self.assertEqual(got, [], text)
+
+    def test_handler_wired(self):   # WH7: one module, no new handler key; the hook calls the three lists of bashpolicy
+        from gates import hook
+        self.assertEqual(sorted(hook.HANDLERS), [("PostToolUse", "read"), ("PreToolUse", "agent"), ("PreToolUse", "bash"),
+                                                 ("PreToolUse", "edit"), ("SessionStart", None), ("SubagentStop", None),
+                                                 ("UserPromptSubmit", None)])
+        self.assertEqual(hook.HANDLERS[("PreToolUse", "bash")], "gates.hooks.pre_bash")
+        for name in ("push_refusals", "base_refusals", "base_update_refusals"):
+            self.assertIs(getattr(pre_bash, name), getattr(bp, name))
+
+
+# ---- Task 3b.3 part 1b: the bound agent's ref list (`ref_refusals`; plan :3778-3785; table rows RF1-RF34, ET1-ET6, ET10)
+L_REF = "FAIL hook.bash.ref: this agent works only on %s; " + WAY
+L_REF_NONE = "FAIL hook.bash.ref: this agent works only on its recorded branch, and none is recorded; " + WAY
+
+
+class RefListCase(Lists3b3Case):
+    """``self.root`` is on ``self.cur`` (``p/s/g``); the recorded branch is ``rec`` (default: the branch checked out)."""
+
+    def setUp(self):
+        super().setUp()
+        self.on("p/s/g")
+        git(self.root, "remote", "add", "origin", "/nonexistent-remote")
+
+    def on(self, branch):
+        git(self.root, "checkout", "-q", "--detach")
+        for name in git(self.root, "for-each-ref", "--format=%(refname:short)", "refs/heads/p").splitlines():
+            low, want = name.lower(), branch.lower()   # a case-insensitive file system also folds the ref files together
+            if low == want or low.startswith(want + "/") or want.startswith(low + "/"):   # a ref cannot be a directory of another
+                git(self.root, "branch", "-q", "-D", name)
+        git(self.root, "checkout", "-q", "-B", branch)
+        self.cur = branch
+
+    def ref(self, text, rec="same", role="implementer", agent="a1", access=None, **kw):
+        record = None if rec is None else (role, 1, self.root, self.cur if rec == "same" else rec)
+        access = access or (lambda: (frozenset([self.root]), [], record))
+        return bp.ref_refusals(text, self.pp(branch=self.cur, agent_key=agent, state_access=access, **kw))
+
+    def all(self, texts, want, **kw):
+        for t in texts:
+            with self.subTest(text=t):
+                self.assertEqual(self.ref("git " + t, **kw), want)
+
+
+class RefWritesTest(RefListCase):
+    WRITES = ("commit -m m", "push origin HEAD", "merge x", "pull", "rebase x", "cherry-pick x", "revert x", "am p", "reset --hard",
+              "update-ref refs/heads/p/s/g HEAD", "tag", "stash", "worktree list", "branch -f other HEAD")
+
+    def test_rf1_session_not_limited(self):   # RF1: the actor decides first; the record is never read
+        def boom():
+            raise AssertionError("state read")
+        for t in ("switch x", "tag v1", "branch -f other HEAD", "update-ref refs/heads/x HEAD", "worktree add ../x",
+                  "push origin +HEAD:other", "fetch origin a:b", "checkout -b x"):
+            with self.subTest(t):
+                self.assertEqual(self.ref("git " + t, agent="session", access=boom), [])
+
+    def test_rf2_own_branch(self):   # RF2
+        self.all(("commit -m m", "merge x", "reset --hard", "push origin HEAD", "push origin HEAD:p/s/g", "push origin p/s/g",
+                  "push origin refs/heads/p/s/g"), [])
+
+    def test_rf3_switched_away(self):   # RF3: every GIT_WRITES member, the line names the recorded branch
+        self.on("other")
+        self.all(self.WRITES, [L_REF % "p/s/g"], rec="p/s/g")
+        self.assertEqual(self.ref("git status", rec="p/s/g"), [])
+
+    def test_rf4_recorded_empty(self):   # RF4
+        self.all(self.WRITES, [L_REF_NONE], rec="")
+
+    def test_rf5_detached(self):   # RF5
+        git(self.root, "checkout", "-q", "--detach")
+        for t in ("commit -m m", "push origin HEAD", "push origin HEAD:p/s/g"):
+            with self.subTest(t):
+                self.assertEqual(bp.ref_refusals("git " + t, self.pp(branch=None, agent_key="a1", state_access=lambda: (
+                    frozenset([self.root]), [], ("implementer", 1, self.root, "p/s/g")))), [L_REF % "p/s/g"])
+
+    def test_rf6_branch_unreadable(self):   # RF6: bound_branch raises (the root is not a worktree top): refused, no exception
+        sub = os.path.join(self.root, "sub")
+        os.mkdir(sub)
+        p = pol(root=sub, branch="p/s/g", agent_key="a1", state_access=lambda: (frozenset(), [], ("implementer", 1, sub, "p/s/g")))
+        self.assertEqual(bp.ref_refusals("git commit -m m", p), [L_REF % "p/s/g"])
+
+    def test_rf7_no_record_and_bad_returns(self):   # RF7, ET10: an unusable record or answer refuses (fail closed)
+        for access in (lambda: (frozenset(), [], None), lambda: [frozenset(), [], None], lambda: (frozenset(), []),
+                       lambda: (frozenset(), [], ["implementer", 1, "w", "p/s/g"]), lambda: (frozenset(), [], ("a", 1, "w")),
+                       lambda: (frozenset(), [], ("implementer", 1, "w", b"p/s/g")),
+                       lambda: [frozenset(), [], ("implementer", 1, "w", "p/s/g")],
+                       lambda: (frozenset(), [], (b"implementer", 1, "w", "p/s/g"))):
+            with self.subTest(access):
+                self.assertEqual(self.ref("git commit -m m", access=access), [L_REF_NONE])
+
+        def gone():
+            raise GateError("store down")
+
+        def other():
+            raise RuntimeError("x")
+        self.assertEqual(self.ref("git commit -m m", access=gone), [L_REF_NONE])
+        with self.assertRaises(RuntimeError):
+            self.ref("git commit -m m", access=other)
+
+    def test_rf8_non_writes(self):   # RF8
+        self.all(("status", "log", "diff", "fetch", "fetch origin", "fetch origin a", "branch", "branch -a", "show"), [], rec="other")
+
+    def test_rf21_update_ref_and_tag(self):   # RF21
+        self.all(("update-ref refs/heads/x HEAD", "update-ref -d refs/heads/p/s/g", "tag v1", "tag", "tag -l", "tag -d v1"),
+                 [L_REF % "p/s/g"])
+
+    def test_rf22_fetch_destination(self):   # RF22 (a pull with a refspec is not named)
+        self.all(("fetch origin a:b", "fetch origin a:refs/remotes/o/a", "fetch origin +a:b"), [L_REF % "p/s/g"])
+        self.all(("fetch origin a", "fetch", "fetch origin a:", "pull origin a:b"), [])
+
+    def test_rf31_other_writes(self):   # RF31 (Q15 (b)) and the words the plan does not list
+        self.all(("rebase main other", "stash branch x", "symbolic-ref HEAD refs/heads/other"), [L_REF % "p/s/g"])
+        self.all(("rebase main", "rebase --onto x y", "rebase --continue", "stash list", "stash", "symbolic-ref HEAD",
+                  "bisect start", "notes add", "replace a b", "checkout-index -a"), [])
+
+    def test_rf33_aliases(self):   # RF33: the alias words are the command's words
+        al = {"sw": "switch", "pu": "push origin HEAD:other", "mine": "push origin HEAD", "br": "branch"}
+        self.all(("sw other", "pu", "br new"), [L_REF % "p/s/g"], aliases=al)
+        self.all(("sw p/s/g", "mine", "br -a"), [], aliases=al)
+
+    def test_rf34_not_plain(self):   # RF34 (Q5 (a)): the shared compound line, for every actor
+        for agent in ("a1", "session"):
+            for text, reason in (("git switch x && git commit", "operator &&"), ("git tag v1; ls", "operator ;"),
+                                 ("git branch new | cat", "operator |")):
+                with self.subTest(text=text, agent=agent):
+                    self.assertEqual(self.ref(text, agent=agent), [L_COMPOUND % reason])
+        self.assertEqual(self.ref("echo git tag v1"), [L_COMPOUND % "the program is not git"])
+        self.assertEqual(self.ref("ls; echo hi"), [])
+
+
+class RefSwitchBranchTest(RefListCase):
+    def test_rf9_switch_to_others(self):   # RF9
+        for sub in ("switch", "checkout"):
+            self.all(["%s %s" % (sub, a) for a in ("p/s2/g", "-", "--detach", "HEAD~1", "origin/x", "feat", "0123456789" * 4)],
+                     [L_REF % "p/s/g"])
+
+    def test_rf10_create(self):   # RF10
+        self.all(("switch -c x", "switch -C x", "checkout -b x", "checkout -B x", "checkout -bx", "checkout --orphan x"),
+                 [L_REF % "p/s/g"])
+
+    def test_rf11_to_own(self):   # RF11
+        self.all(("switch p/s/g", "checkout p/s/g", "switch", "checkout"), [])
+
+    def test_rf12_file_restore(self):   # RF12
+        self.all(("checkout -- a.txt", "checkout HEAD -- a.txt", "checkout -- .", "restore a.txt", "checkout other -- a.txt"), [])
+        self.all(("checkout a.txt", "checkout HEAD a.txt"), [L_REF % "p/s/g"])
+
+    def test_rf13_branch_create(self):   # RF13
+        self.all(("branch new", "branch new HEAD~1", "branch -c x y", "branch -a new", "branch -v new", "branch -t new x"),
+                 [L_REF % "p/s/g"])
+
+    def test_rf14_branch_list_forms(self):   # RF14 (Q14 (a): closed grammar)
+        self.all(("branch", "branch -a", "branch -r", "branch -v", "branch -vv", "branch --list", "branch --show-current",
+                  "branch --contains HEAD~1", "branch --merged x", "branch --no-merged x", "branch --points-at x",
+                  "branch --sort=x", "branch --format=x", "branch -l 'x*'", "branch --list x", "branch --abbrev=7"), [])
+        self.all(("branch --bogus", "branch -a -Z"), [L_REF % "p/s/g"])
+
+    def test_rf15_branch_options_on_others(self):   # RF15
+        self.all(("branch -f p/s2/g HEAD", "branch -m a b", "branch -M a b", "branch -c a b", "branch -C a b", "branch -d x",
+                  "branch -D x", "branch -m y", "branch -d p/s/g x", "branch -m p/s/g y", "branch --delete x", "branch -fd x"),
+                 [L_REF % "p/s/g"])
+
+    def test_rf16_branch_options_on_own(self):   # RF16
+        self.all(("branch -f p/s/g HEAD", "branch -d p/s/g", "branch -D p/s/g", "branch -m p/s/g", "branch -f"), [])
+
+
+class RefPushTest(RefListCase):
+    def test_rf17_destinations(self):   # RF17
+        self.all(("push origin +HEAD:p/s2/main", "push origin HEAD:refs/tags/v1", "push origin HEAD:v1", "push origin HEAD:p/s2/g",
+                  "push origin p/s2/g", "push origin refs/heads/p/s2/g", "push origin :p/s2/g", "push --delete origin p/s2/g",
+                  "push origin HEAD:heads/p/s/g", "push origin HEAD:refs/p/s/g", "push origin HEAD:", "push origin p/s/g:p/s/G",
+                  "push origin HEAD:p/s/g:x", "push origin ^p/s/g", "push origin p/s/g p/s2/g", "push -f origin HEAD:p/s/g2",
+                  "push -o x origin HEAD"), [L_REF % "p/s/g"])
+
+    def test_rf18_own_deletion(self):   # RF18
+        self.all(("push origin :p/s/g", "push --delete origin p/s/g", "push -d origin p/s/g", "push -f origin +HEAD:p/s/g",
+                  "push origin @", "push origin @:p/s/g"), [])
+
+    def test_rf19_refspec_less(self):   # RF19 (Q13 (a)): the destination git resolves, from push.default and the configs
+        def run(text, **cfg):
+            for key, value in cfg.items():
+                git(self.root, "config", key.replace("_", "."), value)
+            try:
+                return self.ref(text)
+            finally:
+                for key in cfg:
+                    git(self.root, "config", "--unset-all", key.replace("_", "."), check=False)
+        other = "refs/heads/p/s2/g"
+        for text in ("git push", "git push origin"):
+            with self.subTest(text):
+                self.assertEqual(run(text), [])
+                self.assertEqual(run(text, **{"push_default": "current"}), [])
+                self.assertEqual(run(text, **{"push_default": "upstream", "branch_p/s/g_merge": "refs/heads/p/s/g"}), [])
+                for cfg in ({"push_default": "upstream", "branch_p/s/g_merge": other},
+                            {"push_default": "simple", "branch_p/s/g_merge": other},
+                            {"branch_p/s/g_merge": other}, {"push_default": "matching"}, {"push_default": "nothing"},
+                            {"remote_origin_push": "HEAD:refs/heads/p/s/g"}, {"remote_origin_mirror": "true"},
+                            {"remote_origin_mirror": "false"}):
+                    self.assertEqual(run(text, **cfg), [L_REF % "p/s/g"], cfg)
+
+    def test_rf20_all_mirror_tags(self):   # RF20 (CD5, fail closed)
+        self.all(("push --all", "push --mirror", "push --prune origin HEAD", "push --tags", "push origin --follow-tags HEAD",
+                  "push origin 'refs/heads/*:refs/heads/*'", "push origin 'HEAD:p/s/*'"), [L_REF % "p/s/g"])   # quoted: an unquoted `*` is an expansion (RULE-A's)
+
+
+class RefWorktreeTest(RefListCase):
+    def sc(self, text, rec="p/s/main", role="stream_controller"):
+        self.on(rec)
+        return self.ref("git " + text, role=role)
+
+    def test_rf23_every_add_form_refused(self):   # RF23: implementer
+        self.all(("worktree add ../x", "worktree add -b y ../x", "worktree add -B y ../x", "worktree add --detach ../x",
+                  "worktree add ../x p/s/g", "worktree add -f ../x", "worktree add --lock ../x", "worktree add -b p/s/g2 ../g2"),
+                 [L_REF % "p/s/g"])
+        self.all(("worktree list", "worktree remove ../x", "worktree prune", "worktree move a b", "worktree lock x"), [])
+
+    def test_rf24_rf25_group_branch(self):   # RF24, RF25
+        for t in ("worktree add -b p/s/g2 ../g2", "worktree add -b p/s/g2 ../g2 main", "worktree add -b p/s/g2 ../g2 HEAD",
+                  "worktree add -b p/s/g2 ../g2 origin/x"):
+            with self.subTest(t):
+                self.assertEqual(self.sc(t), [])
+        self.assertEqual(self.sc("worktree add -b p/s2/g ../g"), [L_REF % "p/s/main"])
+
+    def test_rf26_forbidden_flags(self):   # RF26
+        for t in ("-B p/s/g2 ../g2", "--force -b p/s/g2 ../g2", "-f -b p/s/g2 ../g2", "--detach ../g2", "-b p/s/g2 --detach ../g2",
+                  "-b p/s/g2 -B x ../g2", "-b p/s/g2 -b p/s/g3 ../g2", "-b p/s/g2 -f ../g2"):
+            with self.subTest(t):
+                self.assertEqual(self.sc("worktree add " + t), [L_REF % "p/s/main"])
+
+    def test_rf27_group_name_shapes(self):   # RF27: <g> full-matches [a-z0-9][a-z0-9-]* and is not main
+        for g in ("g2", "a-b", "0", "g-", "a" * 200):
+            with self.subTest(ok=g):
+                self.assertEqual(self.sc("worktree add -b p/s/%s ../g" % g), [])
+        for g in ("main", "Main", "G2", "-x", "", "g/h", "g_2", "g.2", "ǵ", "g\U0001fae0"):
+            with self.subTest(bad=g):
+                self.assertEqual(self.sc("worktree add -b 'p/s/%s' ../g" % g), [L_REF % "p/s/main"])
+        self.assertEqual(self.sc("worktree add -b p//g2 ../g"), [L_REF % "p/s/main"])
+
+    def test_rf27_generated_class(self):   # RF27 / D9: every string of length 0-3 over {a, 0, -, _, ., A} against the rule
+        names = [""] + ["".join(t) for n in (1, 2, 3) for t in itertools.product("a0-_.A", repeat=n)]
+        self.assertEqual(len(names), 259)
+        self.on("p/s/main")
+        random.Random(20261204).shuffle(names)
+        for g in names:
+            want = [] if re.fullmatch(r"[a-z0-9][a-z0-9-]*", g) and g != "main" else [L_REF % "p/s/main"]
+            self.assertEqual(self.ref("git worktree add -b 'p/s/%s' ../g" % g, role="stream_controller"), want, repr(g))
+
+    def test_rf28_forms(self):   # RF28: exactly `add -b <name> <path> [<start>]`
+        for t in ("add ../x p/s/g", "add -b p/s/g2", "add ../g2 -b p/s/g2", "add -bp/s/g2 ../g2", "add -- ../g2",
+                  "add -b p/s/g2 ../g2 main extra", "add -b p/s/g2 -x", "add -b p/s/g2 ../g2 -x", "add", "add -b p/s/g2 -- ../g2"):
+            with self.subTest(t):
+                self.assertEqual(self.sc("worktree " + t), [L_REF % "p/s/main"])
+
+    def test_rf29_role(self):   # RF29: only a stream_controller recorded <p>/<s>/main
+        text = "worktree add -b p/s/g3 ../g3"
+        self.assertEqual(self.sc(text, role="implementer"), [L_REF % "p/s/main"])
+        for rec in ("p/s/g", "main", "p/s/main/x", "p/main", "p/s/Main"):
+            with self.subTest(rec):
+                self.assertEqual(self.sc(text, rec=rec), [L_REF % rec])
+
+    def test_rf30_prefix(self):   # RF30: <p>/<s> are the recorded ones, whatever their characters
+        self.assertEqual(self.sc("worktree add -b p_X/S_y/g ../g", rec="p_X/S_y/main"), [])
+        self.assertEqual(self.sc("worktree add -b p/s/g ../g", rec="p/s2/main"), [L_REF % "p/s2/main"])
+        self.assertEqual(self.sc("worktree add -b q_X/S_y/g ../g", rec="p_X/S_y/main"), [L_REF % "p_X/S_y/main"])
+
+    def test_group_branch_while_switched_away(self):   # the first rule: a write away from the recorded branch refuses first
+        self.on("other")
+        self.assertEqual(self.ref("git worktree add -b p/s/g2 ../g2", rec="p/s/main", role="stream_controller"),
+                         [L_REF % "p/s/main"])
+
+
+class RefNamesAndVersionsTest(RefListCase):
+    def test_d9_destination_names_seeded(self):   # D9 / H4: a destination is the recorded branch only as `r` or `refs/heads/r`
+        rng = random.Random(20261204)
+        r = "p/s/g"
+        dsts = [r, "refs/heads/" + r, r.upper(), r + "x", "x" + r, "heads/" + r, "refs/" + r, r + "/x", "refs/heads/" + r + "/x",
+                "refs/heads//" + r, "refs/tags/" + r, "p/s/ᾮ0", "p/s/ǵ", "", "HEAD", "@"]
+        for _ in range(120):
+            dst, force, spell = rng.choice(dsts), rng.choice(("", "+")), rng.choice(("src:dst", "dst"))
+            word = force + (("HEAD:%s" % dst) if spell == "src:dst" else dst)
+            want = [] if dst in (r, "refs/heads/" + r, "HEAD", "@") else [L_REF % r]
+            self.assertEqual(self.ref("git push origin '%s'" % word), want, word)
+
+    def test_pc1_digits_and_code_points(self):   # PC1 (V1d, V2): digit names of 4300 and 4301 digits, a code point whose category
+        for n in (4300, 4301):                   # differs between 3.9 and 3.13: no int(), no Unicode database
+            self.assertEqual(self.ref("git push origin HEAD:" + "7" * n), [L_REF % "p/s/g"])
+            self.assertEqual(self.ref("git push origin " + "7" * n), [L_REF % "p/s/g"])
+        self.on("p/s/\U0001fae0")
+        self.assertEqual(self.ref("git push origin 'HEAD:p/s/\U0001fae0'"), [])
+        self.assertEqual(self.ref("git push origin HEAD:p/s/g"), [L_REF % safe_text("p/s/\U0001fae0")])   # echoed through safe_text
+        self.on("p/s/éx")
+        self.assertEqual(self.ref("git push origin 'HEAD:p/s/éx'"), [])
+
+    def test_no_unicode_database_and_no_except_star(self):   # V2d, V3: the source names none of them
+        with open(bp.__file__.replace(".pyc", ".py"), encoding="utf-8") as fh:
+            body = fh.read()
+        tail = body[body.index("def ref_refusals"):]
+        for word in ("unicodedata", ".lower(", ".casefold(", ".isalnum(", ".isalpha(", "BaseExceptionGroup", "except*", "except *"):
+            self.assertNotIn(word, tail, word)
+
+    def test_base_exception_propagates(self):   # V3: a BaseException (not an error of the list) is not turned into a line
+        def stop():
+            raise KeyboardInterrupt()
+        with self.assertRaises(KeyboardInterrupt):
+            self.ref("git commit -m m", access=stop)
+
+
+class RefTargetFormsTest(RefListCase):
+    def test_rf32_target_forms(self):   # RF32: `-C <dir>` and `cd <dir> &&` give the same verdicts as the plain form
+        w = self.root
+        self.all(("-C %s switch x" % w, "-C %s tag v1" % w, "-C %s push origin HEAD:p/s2/g" % w, "-C %s branch new" % w),
+                 [L_REF % "p/s/g"])
+        self.all(("-C %s switch p/s/g" % w, "-C %s push origin HEAD:p/s/g" % w, "-C %s commit -m m" % w, "-C %s status" % w), [])
+        self.assertEqual(self.ref("cd %s && git switch x" % w), [L_REF % "p/s/g"])
+        self.assertEqual(self.ref("cd %s && git switch p/s/g" % w), [])
+        self.assertEqual(self.ref("cd %s && git switch x" % w, agent="session"), [])
+
+
+class RefGrammarTest(RefListCase):
+    """Task 3b.3 part 1b, mutation round: the closed grammars of the ref list (decision Q14 (a)), member by member."""
+
+    def test_plain_words_rebase_stash_fetch_symbolic_ref(self):   # RF22, RF31
+        bad = [L_REF % "p/s/g"]
+        self.all(("rebase -- -a -b", "rebase x -", "rebase --onto x y z", "fetch origin -- -x:y", "fetch origin -- a:b",
+                  "symbolic-ref -d refs/heads/x", "symbolic-ref --delete HEAD", "stash branch x", "stash -k branch"), bad)
+        self.all(("fetch host:path", "fetch host:path a", "symbolic-ref -q HEAD", "symbolic-ref --short HEAD", "stash push",
+                  "stash -k list"), [])
+        for option in sorted(bp._REBASE_VALUES):   # every option that takes a value: its value is not a word
+            with self.subTest(option=option):
+                self.assertEqual(self.ref("git rebase %s v main" % option), [])
+
+    def test_branch_option_members(self):   # RF14-RF16: every listed option, long and short, with the verdict of its class
+        for option in sorted(bp._BRANCH_LONG | bp._BRANCH_FILTERS):
+            word = option + "=x" if option in bp._BRANCH_FILTERS else option
+            with self.subTest(option=option):
+                self.assertEqual(self.ref("git branch " + word), [])
+                self.assertEqual(self.ref("git branch %s new" % word), [] if option in bp._BRANCH_LISTING else [L_REF % "p/s/g"])
+        self.all(("branch --sort=a=b", "branch --sort x", "branch --format x", "branch --list x --verbose", "branch -q", "branch -i"), [])
+        self.all(("branch --sort=x new", "branch --list --bogus"), [L_REF % "p/s/g"])
+
+    def test_branch_long_and_short_forms_agree(self):   # RF15, RF16
+        own = ("--move p/s/g", "--copy p/s/g", "--force p/s/g HEAD", "--track p/s/g x", "--no-track p/s/g x", "-t p/s/g x",
+               "-M p/s/g", "-c p/s/g", "-C p/s/g", "-D p/s/g")
+        self.all(["branch " + t for t in own], [])
+        self.all(("branch --delete p/s/g x", "branch -d -f p/s/g x", "branch --copy p/s/g y", "branch -M p/s/g y",
+                  "branch --force x HEAD"), [L_REF % "p/s/g"])
+
+    def test_push_exclusions_and_globs_with_the_own_destination(self):   # RF17, RF20: a destination of `r` does not excuse them
+        self.all(("push origin '^HEAD:p/s/g'", "push origin 'p/s/*:p/s/g'", "push origin HEAD:p/s/g:x", "push origin HEAD:",
+                  "push origin '+^HEAD:p/s/g'"), [L_REF % "p/s/g"])
+
+    def test_refspec_less_push_configs(self):   # RF19 (Q13 (a)): the cases of `_less_destination_ok` not in the other test
+        def run(text, **cfg):
+            for key, value in cfg.items():
+                git(self.root, "config", key.replace("_", "."), value)
+            try:
+                return self.ref(text)
+            finally:
+                for key in cfg:
+                    git(self.root, "config", "--unset-all", key.replace("_", "."), check=False)
+        self.assertEqual(run("git push", push_default="simple"), [])
+        self.assertEqual(run("git push", push_default="simple", **{"branch_p/s/g_merge": "refs/heads/p/s/g"}), [])
+        self.assertEqual(run("git push", push_default="upstream", **{"branch_p/s/g_merge": "p/s/g"}), [])
+        self.assertEqual(run("git push -d origin", push_default="matching"), [])   # a deletion names no destination to resolve
+        with mock.patch.object(gitinfo, "config_value", side_effect=GateError("config down")):
+            self.assertEqual(self.ref("git push"), [L_REF % "p/s/g"])
+            self.assertEqual(self.ref("git push origin HEAD"), [])   # a refspec names its destination: no config is read
+
+
+class RefExactTypesTest(RefListCase):
+    def test_et1_text_et2_p(self):   # ET1, ET2: refused before any scan, git call or state read
+        class P2(bp.Policy):
+            pass
+
+        def boom():
+            raise AssertionError("state read")
+        good = self.pp(agent_key="a1", state_access=boom)
+        for bad in (_StrSub("git tag"), b"git tag", bytearray(b"x"), None, 1, ["git"], ("git",), _StrWrap()):   # ET1 incl. `__str__`
+            with self.subTest(text=type(bad).__name__):
+                with self.assertRaises(TypeError) as cm:
+                    bp.ref_refusals(bad, good)
+                self.assertIn("text must be str, not %s" % type(bad).__name__, str(cm.exception))
+        for bad in (None, {}, types_ns(good), object(), types.MappingProxyType(vars(types_ns(good)))):   # ET2 incl. MappingProxyType
+            with self.subTest(p=type(bad).__name__):
+                with self.assertRaises(TypeError) as cm:
+                    bp.ref_refusals("git tag", bad)
+                self.assertIn("p must be Policy, not %s" % type(bad).__name__, str(cm.exception))
+        with self.assertRaises(TypeError):
+            bp.ref_refusals("git tag", P2(**{f.name: getattr(good, f.name) for f in bp.dataclasses.fields(good)}))
+
+    def test_et4_result_and_et6_base(self):   # ET4, ET6
+        got = self.ref("git tag v1")
+        self.assertIs(type(got), list)
+        self.assertTrue(got and all(type(x) is str for x in got))
+        with self.assertRaises(TypeError):
+            bp.ref_refusals("git tag", self.pp(base=""))
+
+    def test_linear_in_the_command_length(self):   # C4-1: one long input (10**5 words)
+        many = " ".join("w" * 3 for _ in range(10 ** 5))
+        for text in ("git push origin p/s/g " + many, "git branch -d p/s/g " + many, "git fetch origin " + many,
+                     "git rebase x " + many, "git branch -a " + many):
+            bounded(lambda: self.ref(text), seconds=60)
+
+
+# ---- Task 3b.3 fix round 1 (reviews A and B of 8c9e41c, CI survivors, F-20261210-k5c3). Expected values are written by hand
+# from the table rows and the controller's decisions; no list below is read from the module under test.
+L_UPDATE_WHY = "FAIL hook.bash.base.update: main is protected; do not move it locally, merge a pull request"
+L_REMOTE_COLONS = ("FAIL hook.bash.base.push: a remote word with more than one ':' (a URL with a port); "
+                   "push to a configured remote name; " + WAY)
+L_NO_REF = "FAIL hook.bash.base.push: a deletion names no ref; name it; " + WAY
+
+
+class _StrWrap:
+    """ET1: not a ``str`` at all, only an object with ``__str__``."""
+    def __str__(self):
+        return "git push origin feat"
+
+
+class Fix1ExactTypesTest(Lists3b3Case):
+    """A2 rows ET1 (``__str__`` wrapper), ET2 (``types.MappingProxyType``), A3 row ET5 (``Policy.branch == ""``), C2 (``run_gates``)."""
+
+    def lists(self):
+        return (("push_refusals", lambda t, p: bp.push_refusals(t, p, self.gates)), ("base_refusals", bp.base_refusals),
+                ("base_update_refusals", bp.base_update_refusals), ("ref_refusals", bp.ref_refusals))
+
+    def test_et1_str_wrapper_with_dunder_str(self):
+        for name, fn in self.lists():
+            with self.subTest(name=name):
+                with self.assertRaises(TypeError) as cm:
+                    fn(_StrWrap(), self.pp())
+                self.assertEqual(str(cm.exception), "text must be str, not _StrWrap")
+
+    def test_et2_mapping_proxy_policy(self):
+        good = self.pp()
+        proxy = types.MappingProxyType({f.name: getattr(good, f.name) for f in bp.dataclasses.fields(good)})
+        for name, fn in self.lists():
+            with self.subTest(name=name):
+                with self.assertRaises(TypeError) as cm:
+                    fn("git push origin feat", proxy)
+                self.assertEqual(str(cm.exception), "p must be Policy, not mappingproxy")
+
+    def test_et5_empty_branch_one_test_per_list(self):   # review A F3: each list refuses it before any git read or scan
+        for name, fn in self.lists():
+            with self.subTest(name=name):
+                with mock.patch.object(gitinfo, "config_value", side_effect=AssertionError("git read")):
+                    with self.assertRaises(TypeError) as cm:
+                        fn("git push origin HEAD", self.pp(branch=""))
+                self.assertEqual(str(cm.exception), "Policy.branch must be None or a non-empty str")
+        self.assertEqual(self.calls, [])
+        self.assertEqual(bp.push_refusals("git push origin HEAD", self.pp(branch="x"), self.gates), [])   # a non-empty name passes
+
+    def test_et5_empty_branch_is_not_a_detached_head(self):   # None is the detached HEAD: its line is not the ET5 error
+        self.assertEqual(bp.push_refusals("git push origin HEAD", self.pp(branch=None), self.gates),
+                         ["FAIL hook.bash.base.push: HEAD is detached; name the destination; " + WAY])
+
+
+def _c2_test(label, obj):
+    def test(self):   # F-20261210-k5c3: refused before any other use, on 3.9 and 3.13 (a staticmethod object is callable on 3.13)
+        for text in ("git push origin feat", "ls"):
+            with self.assertRaises(TypeError) as cm:
+                bp.push_refusals(text, self.pp(), obj)
+            self.assertEqual(str(cm.exception), "run_gates must be callable", label)
+        self.assertEqual(self.calls, [])
+    return test
+
+
+for _label, _obj in R7_WRAPPERS:
+    setattr(Fix1ExactTypesTest, "test_c2_push_run_gates_%s" % re.sub(r"\W+", "_", _label), _c2_test(_label, _obj))
+
+
+class Fix1PushTest(Lists3b3Case):
+    def test_rs_remote_slot_colons_generated(self):   # review A F4 (decision): scheme x host x port x path, the remote word is quoted whole
+        cells = bm.rs_cells()   # F-20261210-imfa: the generator of tests/basemover_cases.py, the path dimension included
+        self.assertEqual(len(cells), 4 * 3 * 2 * 5)   # coverage: scheme x host x port x path, every word distinct
+        self.assertEqual(len({w for w, _c in cells}), len(cells))
+        for tail in ("/o/r.git", "o/r", "/~u/r", "~u/r", "://git@h/", "/a:b", ":a:b"):   # every path member is in some cell
+            self.assertTrue(any(w.endswith(tail) for w, _c in cells), tail)
+        random.Random(20261210).shuffle(cells)
+        seen = set()
+        for word, colons in cells:
+            with self.subTest(word=word):
+                del self.calls[:]
+                got = self.push("git push '%s' feat" % word)
+                if colons > 1:
+                    self.assertEqual((got, self.calls), ([L_REMOTE_COLONS], []))
+                else:
+                    self.assertEqual((got, len(self.calls)), ([], 1))
+                self.assertEqual(self.push("git push '%s' HEAD:main" % word)[:1], [L_BASE])   # a base destination keeps the base line
+                seen.add(colons)
+        self.assertEqual(seen, {1, 2, 3, 4, 5})
+        for words in ("origin a:b:c", "origin feat:a:b", "origin HEAD::main"):   # a refspec with more than one ':' keeps the base line
+            self.assertEqual(self.push("git push " + words), [L_BASE], words)
+        for words in ("'a:b:*' feat", "'^a:b' feat"):   # `*` and `^` in the remote slot keep the base line
+            self.assertEqual(self.push("git push " + words), [L_BASE], words)
+        self.assertEqual(self.push("git push --zz 'ssh://h:2222/r.git' feat"),   # the first reason is shown
+                         ["FAIL hook.bash.base.push: unknown push option; " + WAY])
+
+    def test_pg7_other_names_of_the_head_commit(self):   # PG7 (Q6): feat2, a tag, the sha and HEAD^{commit} are refused as push-source
+        git(self.root, "branch", "feat2")
+        git(self.root, "tag", "t1")
+        for src in ("feat2:feat", "feat2:x", "t1:x", "%s:x" % self.head, "'HEAD^{commit}:x'", "'feat^{commit}:x'"):
+            with self.subTest(src=src):
+                word = src if src[0] == "'" else "'%s'" % src
+                self.assertEqual(self.push("git push origin " + word), [L_SRC])
+        self.assertEqual(self.calls, [])
+
+    def test_pl3_global_config_sources(self):   # PL3: push.default=matching from the global config, and through include.path
+        glob = os.environ["GIT_CONFIG_GLOBAL"]
+        with open(glob, "ab") as fh:
+            fh.write(b"[push]\n\tdefault = matching\n")
+        for text in ("git push", "git push origin"):
+            self.assertEqual(self.push(text), [L_BASE], text)
+        self.assertEqual(self.calls, [])
+        inc = os.path.join(self.tmp, "included.cfg")
+        with open(inc, "wb") as fh:
+            fh.write(b"[push]\n\tdefault = current\n")
+        with open(glob, "wb") as fh:   # the sandbox's own two keys, then the include of a file that says `matching`
+            fh.write(helpers.GITCONFIG_TEXT.encode("utf-8"))
+        self.assertEqual(self.push("git push"), [])
+        with open(inc, "wb") as fh:
+            fh.write(b"[push]\n\tdefault = matching\n")
+        with open(glob, "ab") as fh:
+            fh.write(("[include]\n\tpath = %s\n" % inc).encode("utf-8"))
+        self.assertEqual(self.push("git push"), [L_BASE])
+
+    def test_survivors_n87_n88_n93_n105(self):   # F-20261210-vf76
+        self.assertEqual(self.push("git push origin -"), [L_SRC])   # N87: a lone `-` is a refspec
+        self.assertEqual(self.push("git push origin -- -x"), [L_SRC])   # N88: after `--` a word is a refspec, not an option
+        self.assertEqual(self.push("git push origin -- --all"), [L_SRC])
+        self.assertEqual(self.push("git push --delete origin", branch="main"), [L_NO_REF])   # N93: no refspec-less read for a deletion
+        self.assertEqual(self.push("git push -d origin"), [L_NO_REF])
+        self.assertEqual(self.calls, [])
+        for text in ("git commit -m push", "git log push", "git status push"):   # N105: another subcommand holding the word `push`
+            self.assertEqual(self.push(text), [], text)
+        self.assertEqual(self.calls, [])
+
+
+class Fix1BaseTest(Lists3b3Case):
+    def test_bu11_configured_base_with_a_slash(self):   # BU11
+        want = ["FAIL hook.bash.base.update: release/1 is protected; do not move it locally, merge a pull request"]
+        for text in ("git branch -D release/1", "git branch -d release/1", "git branch -f release/1 x"):
+            self.assertEqual(bp.base_update_refusals(text, self.pp(base="release/1")), want, text)
+        self.assertEqual(bp.base_update_refusals("git branch -D release", self.pp(base="release/1")), [])
+        self.assertEqual(bp.base_update_refusals("git branch -D release/1", self.pp()), [])
+
+    def test_n118_fast_forward_with_no_remote_recorded(self):   # N118: an unset or empty branch.main.remote excepts nothing
+        for text in ("git merge --ff-only None/main", "git pull --ff-only None main"):
+            self.assertEqual(bp.base_refusals(text, self.pp(branch="main")), [L_OUT], text)
+        git(self.root, "config", "branch.main.remote", "")
+        for text in ("git merge --ff-only /main", "git pull --ff-only"):
+            self.assertEqual(bp.base_refusals(text, self.pp(branch="main")), [] if text.endswith("only") else [L_OUT], text)
+
+    def test_n126_force_create_abbreviations(self):   # N126: git reads --force- as --force-create and --force-x as no option
+        for text in ("git switch --force- main", "git switch --force-c main", "git switch --force-create main",
+                     "git switch --force-create=main", "git switch --force-cr=main"):
+            for branch in ("feat", "main"):
+                self.assertEqual(bp.base_update_refusals(text, self.pp(branch=branch)), [L_UPDATE_WHY], text)
+        for text in ("git switch --force-x main", "git switch --force main", "git switch --force-creates main"):
+            self.assertEqual(bp.base_update_refusals(text, self.pp()), [], text)
+
+
+class Fix1BaseMoversTest(Lists3b3Case):
+    """Rows U1 (A1) and N-ids of the fix: the movers of ``refs/heads/main`` the generator found, from both current branches. The
+    case list is the output of ``tests.basemover_cases.a1_cases`` (F-20261210-imfa): the forms x current branch x
+    ``rebase.updateRefs``. Changed by fix round 2 (F-20261210-qdry): ``update-ref -d HEAD`` from ``feat`` and ``update-ref
+    --no-deref -d HEAD`` from both branches are refused now (they were pinned as passing)."""
+
+    def test_u1_generated_class_seeded(self):
+        cases = bm.a1_cases()
+        rebase_forms = sum(1 for _text, rule in bm.A1_FORMS if rule == "rebase")
+        self.assertEqual(len(cases), 2 * len(bm.A1_FORMS) + 2 * rebase_forms)   # coverage: forms x currents (+ the rebase value)
+        self.assertEqual({c.cur for c in cases}, {"main", "feat"})
+        self.assertEqual({t.split()[1] for t in (c.text for c in cases)},
+                         {"update-ref", "filter-branch", "rebase", "fast-import", "branch", "pull", "switch"})
+        random.Random(20261210).shuffle(cases)
+        seen = 0
+        for rebase in ("unset", "true"):   # the config is set once per value, not once per case
+            if rebase != "unset":
+                git(self.root, "config", "rebase.updateRefs", rebase)
+            for case in (c for c in cases if c.rebase == rebase):
+                with self.subTest(text=case.text, cur=case.cur, rebase=case.rebase):
+                    seen += 1
+                    self.assertEqual(bp.base_update_refusals(case.text, self.pp(branch=case.cur)),
+                                     [L_UPDATE_WHY] if case.refused else [])
+        self.assertEqual(seen, len(cases))
+
+    def test_u1_rebase_update_refs_config(self):   # rebase.updateRefs: unset and every false spelling pass, every other value refuses
+        for value, want in (("true", True), ("TRUE", True), ("yes", True), ("on", True), ("1", True), ("", True), ("garbage", True),
+                            ("false", False), ("FALSE", False), ("no", False), ("off", False), ("0", False)):
+            git(self.root, "config", "rebase.updateRefs", value)
+            for cur in ("main", "feat"):
+                with self.subTest(value=value, cur=cur):
+                    self.assertEqual(bp.base_update_refusals("git rebase other", self.pp(branch=cur)), [L_UPDATE_WHY] if want else [])
+                    self.assertEqual(bp.base_update_refusals("git pull . other", self.pp(branch=cur)), [L_UPDATE_WHY] if want else [])
+            git(self.root, "config", "--unset", "rebase.updateRefs")
+        self.assertEqual(bp.base_update_refusals("git rebase other", self.pp()), [])
+        with mock.patch.object(gitinfo, "config_value", side_effect=GateError("unreadable")):   # a read error refuses
+            self.assertEqual(bp.base_update_refusals("git rebase other", self.pp()), [L_UPDATE_WHY])
+            self.assertEqual(bp.base_update_refusals("git branch -f feat x", self.pp()), [])   # no read for another subcommand
+
+    def test_u1_config_error_refuses_with_the_config_line(self):   # Q8 (a) for the new forms
+        for text in ("git update-ref --stdin", "git filter-branch -f --msg-filter cat", "git fast-import", "git rebase --update-refs x"):
+            self.assertEqual(bp.base_update_refusals(text, self.pp(cfg_error="bad")),
+                             ["FAIL hook.bash.config: bad; no %s runs until the config loads; fix the config file, or %s"
+                              % (text.split()[1], BANG)], text)
+
+    def test_u1_base_option_other_base(self):   # the base is a parameter: trunk checked out, update-ref HEAD
+        want = ["FAIL hook.bash.base.update: trunk is protected; do not move it locally, merge a pull request"]
+        self.assertEqual(bp.base_update_refusals("git update-ref HEAD x", self.pp(branch="trunk", base="trunk")), want)
+        self.assertEqual(bp.base_update_refusals("git update-ref HEAD x", self.pp(branch="main", base="trunk")), [])
+        self.assertEqual(bp.base_update_refusals("git update-ref HEAD x", self.pp(branch=None)), [])   # detached: HEAD is no branch
+
+
+class FetchConfigCase(Lists3b3Case):
+    """``self.root`` has the remotes ``origin`` and ``up2`` and ``remotes.grp`` = both; ``run_cases`` sets the configured fetch
+    refspecs, ``fetch.all`` and ``branch.<current>.remote`` of each generated state once and runs its cases."""
+
+    def setUp(self):
+        super().setUp()
+        for name in ("origin", "up2"):
+            git(self.root, "remote", "add", name, "/nonexistent-remote-" + name)
+        git(self.root, "config", "--add", "remotes.grp", "origin up2")
+
+    def configure(self, fetch, tracked, rebase, second="default", fall="unset"):
+        git(self.root, "config", "--unset-all", "remote.origin.fetch", check=False)   # exit 5 when a state had no value
+        for value in bm.F2_CONFIGS.get(fetch, bm.F2_CONFIGS["default"])[0]:
+            git(self.root, "config", "--add", "remote.origin.fetch", value)
+        git(self.root, "config", "--unset-all", "remote.up2.fetch", check=False)
+        for value in bm.SECONDS[second]:
+            git(self.root, "config", "--add", "remote.up2.fetch", value)
+        git(self.root, "config", "--unset-all", "fetch.all", check=False)
+        if fall in ("true", "false"):
+            git(self.root, "config", "fetch.all", fall)
+        git(self.root, "config", "--unset-all", "rebase.updateRefs", check=False)
+        if rebase != "unset":
+            git(self.root, "config", "rebase.updateRefs", rebase)
+        for branch in ("main", "feat", bm.LATE):
+            git(self.root, "config", "branch.%s.remote" % branch, tracked or "origin")
+
+    def run_cases(self, cases):
+        """Every case through the list it names, grouped by its repository state; returns the number of cases run."""
+        n = 0
+        real_value = gitinfo.config_value
+
+        def fail_fetch_all(root, key):   # ``fetch.all`` unreadable: only that key fails
+            if key == "fetch.all":
+                raise GateError("unreadable")
+            return real_value(root, key)
+
+        states = sorted({(c.fetch, c.tracked or "", c.rebase, c.second, c.fall) for c in cases})
+        for fetch, tracked, rebase, second, fall in states:
+            self.configure(fetch, tracked or None, rebase, second, fall)
+            for case in (c for c in cases if (c.fetch, c.tracked or "", c.rebase, c.second, c.fall)
+                         == (fetch, tracked, rebase, second, fall)):
+                n += 1
+                with self.subTest(text=case.text, cur=case.cur, fetch=fetch, tracked=tracked, rebase=rebase, second=second, fall=fall):
+                    p = self.pp(branch=case.cur)
+                    with contextlib.ExitStack() as stack:
+                        if fetch == "unreadable":   # a git read that fails: fail closed
+                            stack.enter_context(mock.patch.object(gitinfo, "config_values", side_effect=GateError("unreadable")))
+                        if fall == "unreadable":
+                            stack.enter_context(mock.patch.object(gitinfo, "config_value", side_effect=fail_fetch_all))
+                        if case.list == "update":
+                            got = bp.base_update_refusals(case.text, p)
+                            self.assertEqual(got, [L_UPDATE_WHY] if case.refused else [])
+                        elif case.list == "base":
+                            got = bp.base_refusals(case.text, p)
+                            self.assertEqual(bool(got), case.refused)
+                        else:
+                            got = bp.push_refusals(case.text, p, self.gates)
+                            self.assertEqual(any(ln.startswith("FAIL hook.bash.base.push") for ln in got), case.refused)
+        return n
+
+
+class Fix2MoversTest(FetchConfigCase):
+    """Fix round 2 (F-20261210-yk69 F1, -c9e9 F2, -imfa F3, -s3k4 U1, -qdry U2, hardening H, V1, ET), on the output of
+    ``tests.basemover_cases``. Extended by narrowing round A (F-20261210-jtu6 ``remote prune``, -fbra ``remote add``, -84kc
+    ``fetch.all``): the tests of those three are in ``NarrowAMoversTest``; the H and V1 rows here carry their members."""
+
+    def test_f2_generated_fetch_refspecs(self):   # F2 + F1: command form x remote x tracked x config x rebase x current
+        cases = bm.f2_cases()
+        with_r = sum(1 for f in bm.F2_FORMS if "{R}" in f)
+        pulls_r = sum(1 for f in bm.F2_FORMS if "{R}" in f and f.startswith("pull"))
+        pulls = sum(1 for f in bm.F2_FORMS if f.startswith("pull"))
+        per_state = lambda forms_r, forms_n: forms_r * 2 + forms_n   # noqa: E731   (a form without {R} is built once per remote word)
+        self.assertEqual(len(cases), 2 * 2 * len(bm.F2_CONFIGS) * (per_state(with_r, len(bm.F2_FORMS) - with_r)
+                                                                   + per_state(pulls_r, pulls - pulls_r)))
+        self.assertEqual({c.fetch for c in cases}, set(bm.F2_CONFIGS))
+        self.assertEqual({c.text.split()[1] for c in cases}, {"fetch", "pull", "remote"})   # coverage: the three subcommands
+        self.assertEqual({c.text.split()[2] for c in cases if c.text.startswith("git remote")}, {"update", "prune"})
+        self.assertEqual({c.fetch for c in cases if c.text.startswith("git remote prune")}, set(bm.F2_CONFIGS))   # RP: every config
+        self.assertIn("alias", {c.fetch for c in cases})   # RP: the case alias `refs/heads/main:refs/heads/Main`
+        self.assertTrue(all(not c.refused for c in cases if c.text.startswith("git remote prune -n")))   # a dry run writes nothing
+        random.Random(20261210).shuffle(cases)
+        self.assertEqual(self.run_cases(cases), len(cases))
+        # negatives of the table: the default tracking refspec (and a tracking-only value list) keeps every verdict
+        self.assertTrue(any(not c.refused for c in cases if c.fetch in ("default", "tracking") and c.rebase == "unset"))
+        self.assertTrue(all(not c.refused for c in cases if c.fetch in ("default", "tracking") and c.rebase == "unset"
+                            and c.text.split()[1] in ("fetch", "update")))
+
+    def test_f1_ff_only_pulls_under_rebase_update_refs(self):   # plan :3779 (Q-B3plan-3 (a)); real-git transcript in the report
+        git(self.root, "config", "branch.main.remote", "origin")
+        for value in ("true", "", "garbage", "false", None):
+            if value is not None:
+                git(self.root, "config", "rebase.updateRefs", value)
+            for cur in ("main", "feat"):
+                for text, excepted in (("git pull --ff-only", True), ("git pull --ff-only origin main", True),
+                                       ("git pull --ff-only up2 main", False), ("git pull --ff-only origin", False),
+                                       ("git pull --ff-only origin feat", False), ("git pull --ff-only --rebase", False),
+                                       ("git pull --ff-only origin main main", False), ("git pull --ff-only -- origin main", False),
+                                       ("git pull --ff-only -x main", False), ("git pull", False), ("git pull origin main", False),
+                                       ("git pull --rebase", False), ("git pull --ff-only --update-refs", False)):
+                    with self.subTest(value=value, cur=cur, text=text):
+                        refused = value in ("true", "", "garbage") and not excepted
+                        refused = refused or "--update-refs" in text
+                        self.assertEqual(bp.base_update_refusals(text, self.pp(branch=cur)), [L_UPDATE_WHY] if refused else [])
+        git(self.root, "config", "--unset", "branch.main.remote")   # no remote recorded: the two-word form is not the plan's
+        git(self.root, "config", "rebase.updateRefs", "true")
+        self.assertEqual(bp.base_update_refusals("git pull --ff-only origin main", self.pp()), [L_UPDATE_WHY])
+        self.assertEqual(bp.base_update_refusals("git pull --ff-only", self.pp()), [])
+        git(self.root, "config", "branch.main.remote", "origin")
+        with mock.patch.object(gitinfo, "config_value", side_effect=GateError("unreadable")):   # unreadable: refused (fail closed)
+            for text in ("git pull --ff-only", "git pull --ff-only origin main"):
+                self.assertEqual(bp.base_update_refusals(text, self.pp()), [L_UPDATE_WHY], text)
+        with mock.patch.object(gitinfo, "remotes", side_effect=GateError("unreadable")):
+            for text in ("git pull --ff-only", "git fetch", "git remote update"):
+                self.assertEqual(bp.base_update_refusals(text, self.pp()), [L_UPDATE_WHY], text)
+
+    def test_f2_destinations_and_other_remote_subcommands(self):   # the destination rule of a configured refspec; `remote` other than update
+        for value, want in (("+refs/heads/*:refs/heads/feat/*", True), ("+refs/heads/*:heads/*", True), ("+refs/*:refs/*", True),
+                            ("+*:*", True), ("+refs/heads/*:refs/heads/m*", True), ("refs/heads/main:refs/heads/Main", True),
+                            ("refs/heads/x:heads/main", True), ("x:main", True), ("+refs/heads/*:refs/remotes/o/*", False),
+                            ("+refs/tags/*:refs/tags/*", False), ("refs/heads/main:refs/remotes/o/main", False),
+                            ("^refs/heads/main", False), ("refs/heads/main", False), ("refs/heads/main:", False),
+                            ("x:refs/heads/mainx", False), ("x:refs/heads/ma", False), ("x:refs/notes/main", False)):
+            git(self.root, "config", "--replace-all", "remote.origin.fetch", value)
+            with self.subTest(value=value):
+                self.assertEqual(bp.base_update_refusals("git fetch origin", self.pp()), [L_UPDATE_WHY] if want else [])
+        git(self.root, "config", "--replace-all", "remote.origin.fetch", "+refs/heads/*:refs/heads/*")
+        for text in ("git remote", "git remote -v", "git remote show origin", "git remote add n /x", "git remote set-url origin /x",
+                     "git remote prune -n origin", "git remote rename origin o2", "git remote get-url origin"):
+            with self.subTest(text=text):   # narrowing round A (F-20261210-jtu6): `remote prune origin` left this list, `prune -n` stays
+                self.assertEqual(bp.base_update_refusals(text, self.pp()), [], text)
+        for text in ("git remote update", "git remote -v update", "git remote update --prune", "git remote update grp",
+                     "git remote prune origin", "git remote -v prune origin", "git remote prune grp"):
+            with self.subTest(text=text):
+                self.assertEqual(bp.base_update_refusals(text, self.pp()), [L_UPDATE_WHY], text)
+        self.assertEqual(bp.base_update_refusals("git ru", self.pp(aliases={"ru": "remote update"})), [L_UPDATE_WHY])   # an alias
+        self.assertEqual(bp.base_update_refusals("git ru origin", self.pp(aliases={"ru": "remote update"})), [L_UPDATE_WHY])
+        for text in ("git remote -v | cat", "git remote show origin && ls", "git remote -v; git status"):
+            with self.subTest(text=text):   # `remote` is a list word only with `update`, `prune` or `add`: no compound line for a read-only remote command
+                self.assertEqual(bp.base_update_refusals(text, self.pp()), [], text)
+        # `echo git remote add x y` left the passing texts (narrowing round A, F-20261210-fbra: `add` is a list word beside `remote` now;
+        # the text is refused with the shared compound line, with `update` and `prune`)
+        for text in ("git remote update && ls", "echo git remote update", "echo git remote add x y"):   # the shared compound line (decision Q5 (a))
+            with self.subTest(text=text):
+                self.assertEqual(len(bp.base_update_refusals(text, self.pp())), 1, text)
+                self.assertTrue(bp.base_update_refusals(text, self.pp())[0].startswith("FAIL hook.bash.compound: "), text)
+
+    def test_u1_ascii_case_aliases_generated(self):   # U1: the six forms x every base-name site x {Main, MAIN, mAIN}
+        cases = bm.alias_cases()
+        n_alias = len(bm.ALIAS_FORMS) * len(bm.SPELLINGS) * 2
+        n_current = len(bm.CURRENT_FORMS) * len(bm.CURRENT_SPELLINGS)
+        n_negative = (len(bm.CURRENT_FORMS) - 2) * 5   # `push` and `push origin` have no negative (their config decides)
+        self.assertEqual(len(cases), n_alias + n_current + n_negative)
+        self.assertEqual({c.list for c in cases}, {"update", "base", "push"})
+        random.Random(20261210).shuffle(cases)
+        self.assertEqual(self.run_cases(cases), len(cases))
+
+    def test_u1_named_members_and_the_stated_limit(self):   # the six forms of the finding, each by name; a non-ASCII alias is exact
+        for text in ("git update-ref refs/heads/Main x", "git update-ref refs/heads/MAIN x", "git branch -f Main other",
+                     "git checkout -B Main", "git worktree add -B Main ../w1", "git fetch origin other:Main",
+                     "git branch -f refs/heads/MAIN x", "git push origin HEAD:Main", "git rebase --onto x mAIN"):
+            for cur in ("feat", "main"):
+                with self.subTest(text=text, cur=cur):
+                    if text.startswith("git push"):
+                        self.assertEqual(self.push(text, branch=cur)[:1], [L_BASE])
+                    else:
+                        self.assertEqual(bp.base_update_refusals(text, self.pp(branch=cur)), [L_UPDATE_WHY])
+        for name in ("Kain", "MAİN", "maın", "ᴍᴀɪɴ", "maín", "maïn"):   # not an ASCII fold of main
+            for text in ("git branch -f '%s' x", "git update-ref 'refs/heads/%s' x", "git checkout -B '%s'",
+                         "git fetch origin 'other:%s'"):   # quoted: an unquoted non-ASCII word is 3b.2's compound line
+                with self.subTest(name=name, text=text):
+                    self.assertEqual(bp.base_update_refusals(text % name, self.pp()), [])
+            self.assertEqual(self.push("git push origin 'HEAD:%s'" % name), [])
+        self.assertEqual(bp.base_update_refusals("git update-ref HEAD x", self.pp(branch="MAIN", base="Main")),
+                         [L_UPDATE_WHY.replace("main", "Main")])   # the base itself may be configured with capitals
+        git(self.root, "config", "branch.feat.merge", "refs/heads/MAIN")   # a refspec-less push whose upstream is an alias of the base
+        self.assertEqual(self.push("git push"), [L_BASE])
+
+    def test_u2_update_ref_delete_of_head(self):   # F-20261210-qdry: one assertion per member, from both branches
+        members = ("update-ref -d HEAD", "update-ref -d @", "update-ref -d --no-deref HEAD", "update-ref --no-deref -d HEAD",
+                   "update-ref -d --no-deref @", "update-ref --no-deref -d @", "update-ref --delete HEAD", "update-ref --delete --no-deref HEAD",
+                   "update-ref --no-deref --delete HEAD", "update-ref --d --no-deref HEAD", "update-ref --del --no-deref @",
+                   "update-ref --dele --no-deref HEAD", "update-ref -m why -d --no-deref HEAD", "update-ref -zd HEAD",
+                   "update-ref -d -m why --no-deref HEAD other", "update-ref --create-reflog -d --no-deref HEAD", "update-ref -d head")
+        for text in members:
+            for cur in ("main", "feat", None):
+                with self.subTest(text=text, cur=cur):
+                    self.assertEqual(bp.base_update_refusals("git " + text, self.pp(branch=cur)), [L_UPDATE_WHY])
+        for text in ("update-ref -d refs/heads/feat", "update-ref --no-deref -d refs/heads/feat", "update-ref --no-deref HEAD other",
+                     "update-ref ORIG_HEAD other", "update-ref -d ORIG_HEAD", "update-ref -m HEADx feat other"):
+            with self.subTest(text=text):
+                self.assertEqual(bp.base_update_refusals("git " + text, self.pp(branch="feat")), [])
+
+    def test_h_config_path_matrix(self):   # H (stream-common line 69): every config path x fetch/pull/remote update
+        forms = ("git fetch origin", "git pull origin other", "git remote update", "git fetch --all",
+                 "git fetch", "git pull --ff-only", "git remote prune origin")   # narrowing round A: fetch.all and prune read the same file
+        config = os.path.join(self.root, ".git", "config")
+        with open(config, "rb") as fh:
+            good = fh.read()
+        mapped = good + b"[remote \"origin\"]\n\tfetch = +refs/heads/*:refs/heads/*\n"
+        up2_all = good + b"[remote \"up2\"]\n\tfetch = +refs/heads/*:refs/heads/*\n[fetch]\n\tall = true\n"   # F-20261210-84kc
+        elsewhere = os.path.join(self.tmp, "elsewhere.cfg")
+        other = os.path.realpath(self.repo("other"))
+        git(other, "remote", "add", "origin", "/nonexistent")
+        git(other, "config", "--add", "remote.origin.fetch", "+refs/heads/*:refs/heads/*")
+
+        def place(kind):
+            """Replace .git/config by ``kind``; returns a cleanup callable."""
+            os.replace(config, config + ".good")
+            stop = []
+            if kind == "symlink-mapped":
+                with open(elsewhere, "wb") as fh:
+                    fh.write(mapped)
+                os.symlink(elsewhere, config)
+            elif kind == "symlink-plain":
+                with open(elsewhere, "wb") as fh:
+                    fh.write(good)
+                os.symlink(elsewhere, config)
+            elif kind == "fetch-all-symlink":   # `fetch.all = true` and a heads-mapped up2, read through a symlink
+                with open(elsewhere, "wb") as fh:
+                    fh.write(up2_all)
+                os.symlink(elsewhere, config)
+            elif kind == "fetch-all-not-utf8":   # a non-UTF-8 value of `fetch.all` itself
+                with open(config, "wb") as fh:
+                    fh.write(good + b"[remote \"up2\"]\n\tfetch = +refs/heads/*:refs/heads/*\n[fetch]\n\tall = \xff\n")
+            elif kind == "include-loop":
+                with open(config, "wb") as fh:
+                    fh.write(good + b"[include]\n\tpath = " + config.encode("utf-8") + b"\n")
+            elif kind == "directory":
+                os.mkdir(config)
+            elif kind == "not-utf8":
+                with open(config, "wb") as fh:
+                    fh.write(good + b"[remote \"origin\"]\n\tfetch = +refs/heads/*:refs/remotes/o/\xff\n")
+            elif kind == "fifo":
+                os.mkfifo(config)
+                feeder = threading.Thread(target=_feed_fifo, args=(config, good, stop), daemon=True)
+                feeder.start()
+                stop.append(feeder)
+            return stop
+
+        def unplace(kind, stop):
+            if kind == "fifo":
+                stop.append("stop")
+                try:
+                    fd = os.open(config, os.O_RDONLY | os.O_NONBLOCK)   # let a blocked feeder open and finish
+                    os.close(fd)
+                except OSError:
+                    pass
+                stop[0].join(10)
+                os.unlink(config)
+            elif kind == "directory":
+                os.rmdir(config)
+            else:
+                os.unlink(config)
+            os.replace(config + ".good", config)
+
+        # (kind, want): the symlink is read through (mapped: refused; plain: passes); the others are read errors: refused
+        # F-20261210-84kc: `fetch.all` true (a symlinked file) or unreadable (a non-UTF-8 value: every remote counts) and a heads-mapped
+        # up2 refuse the forms that name no remote, `--all` and `remote update`; a form that names origin is not affected
+        reads_all = {"git fetch", "git pull --ff-only", "git fetch --all", "git remote update"}
+        for kind, want in (("symlink-mapped", True), ("symlink-plain", False), ("include-loop", True), ("directory", True),
+                           ("not-utf8", True), ("fifo", False), ("fetch-all-symlink", reads_all), ("fetch-all-not-utf8", reads_all)):
+            stop = place(kind)
+            try:
+                for text in forms:
+                    with self.subTest(kind=kind, text=text):
+                        refused = text in want if isinstance(want, set) else want
+                        self.assertEqual(bp.base_update_refusals(text, self.pp()), [L_UPDATE_WHY] if refused else [])
+            finally:
+                unplace(kind, stop)
+        with mock.patch.dict(os.environ, {"GIT_DIR": os.path.join(other, ".git")}):   # a GIT_DIR outside the root: the root's config decides
+            for text in forms:
+                with self.subTest(kind="GIT_DIR", text=text):
+                    self.assertEqual(bp.base_update_refusals(text, self.pp()), [])
+
+    def test_v1_runtime_rows(self):   # V1: a 4301-digit refspec component, a code point of another Unicode age, no exception
+        for digits in (4300, 4301):
+            git(self.root, "config", "--add", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/%s/*" % ("9" * digits))
+            for text in ("git fetch origin", "git pull origin other", "git remote update origin"):
+                self.assertEqual(bp.base_update_refusals(text, self.pp()), [], (digits, text))
+            git(self.root, "config", "--add", "remote.origin.fetch", "refs/heads/%s:refs/heads/%s" % ("9" * digits, "main"))
+            self.assertEqual(bp.base_update_refusals("git fetch origin", self.pp()), [L_UPDATE_WHY])
+            git(self.root, "config", "--unset-all", "remote.origin.fetch")
+        young = "r\U0001fae0"   # U+1FAE0 is unassigned in Unicode 13 (3.9) and assigned in 14+ (3.13): the same verdict
+        git(self.root, "remote", "add", young, "/nonexistent-remote-young")
+        git(self.root, "config", "--add", "remote.%s.fetch" % young, "+refs/heads/*:refs/heads/*")
+        git(self.root, "checkout", "-q", "-b", "b\U0001fae0")
+        git(self.root, "config", "branch.b\U0001fae0.remote", young)
+        for text, want in (("git fetch '%s'" % young, True), ("git fetch origin", False), ("git remote update '%s'" % young, True),
+                           ("git pull", True), ("git fetch --depth 1 '%s'" % young, True),   # quoted: an unquoted non-ASCII word is 3b.2's compound line
+                           ("git remote prune '%s'" % young, True), ("git remote prune -n '%s'" % young, False),
+                           ("git remote prune origin", False)):
+            with self.subTest(text=text):
+                self.assertEqual(bp.base_update_refusals(text, self.pp(branch="b\U0001fae0")), [L_UPDATE_WHY] if want else [])
+        git(self.root, "config", "fetch.all", "true")   # F-20261210-84kc: every remote, the young one included, from a branch that tracks origin
+        git(self.root, "config", "branch.b\U0001fae0.remote", "origin")
+        for text in ("git fetch", "git pull", "git pull --ff-only"):
+            with self.subTest(text=text):
+                self.assertEqual(bp.base_update_refusals(text, self.pp(branch="b\U0001fae0")), [L_UPDATE_WHY])
+        git(self.root, "config", "fetch.all", "false")
+        for text in ("git fetch", "git pull", "git pull --ff-only"):
+            with self.subTest(text=text, fetch_all="false"):
+                self.assertEqual(bp.base_update_refusals(text, self.pp(branch="b\U0001fae0")), [])
+        for digits in (4300, 4301):   # a remote whose name is a 4300 or 4301 digit run: no int() on a name, the same verdict on both interpreters
+            name = "9" * digits
+            git(self.root, "remote", "add", name, "/nonexistent-remote-digits")
+            git(self.root, "config", "--add", "remote.%s.fetch" % name, "+refs/heads/*:refs/heads/*")
+            for text, want in (("git remote prune %s" % name, True), ("git remote prune -n %s" % name, False),
+                               ("git fetch %s" % name, True), ("git fetch origin", False), ("git remote prune origin", False)):
+                with self.subTest(digits=digits, text=text):
+                    self.assertEqual(bp.base_update_refusals(text, self.pp(branch="b\U0001fae0")), [L_UPDATE_WHY] if want else [])
+            git(self.root, "config", "fetch.all", "true")
+            self.assertEqual(bp.base_update_refusals("git fetch", self.pp(branch="b\U0001fae0")), [L_UPDATE_WHY])
+            git(self.root, "config", "fetch.all", "false")
+            git(self.root, "remote", "remove", name)
+
+    def test_et_helpers_exact_types(self):   # ET: the parameters of the lists (text, p) stay exact; a subclass of either is refused
+        for fn in (bp.base_update_refusals,):
+            for bad in (_StrSub("git fetch"), b"git fetch"):
+                with self.assertRaises(TypeError):
+                    fn(bad, self.pp())
+            with self.assertRaises(TypeError):
+                fn("git fetch", types.SimpleNamespace(**{f.name: getattr(self.pp(), f.name) for f in bp.dataclasses.fields(self.pp())}))
+
+
+def _feed_fifo(path, content, stop):
+    """Serve ``content`` to every reader of the FIFO ``path`` until ``stop`` holds a second item (the test's cleanup)."""
+    while len(stop) < 2:
+        try:
+            with open(path, "wb") as fh:
+                fh.write(content)
+        except OSError:   # a reader that closed before it read everything (EPIPE): serve the next one
+            continue
+
+
+class NarrowAMoversTest(FetchConfigCase):
+    """Narrowing round A of Task 3b.3 (delta review 3A F-A, F-B, F-C; the class of F-20261210-c9e9): ``remote prune`` (F-20261210-jtu6,
+    row RP), ``remote add -f --mirror`` (F-20261210-fbra, row RA) and ``fetch.all`` (F-20261210-84kc, row FA), on the output of
+    ``tests.basemover_cases`` (every generated case was run with git itself by ``python3 -m tests.basemover_cases SCRATCH``: the
+    real-git run found 0 movers that the model does not refuse). Plan :3788 and spec :174: a ``fetch`` refspec whose destination is
+    the base is refused from any branch (``FAIL hook.bash.base.update``), failing closed."""
+
+    def heads(self, remote):
+        git(self.root, "config", "--unset-all", "remote.%s.fetch" % remote, check=False)
+        git(self.root, "config", "--add", "remote.%s.fetch" % remote, "+refs/heads/*:refs/heads/*")
+
+    def test_fa_generated_fetch_all_and_prune(self):   # row FA and the prune members of RP: form x remote x tracked x config x second x fetch.all x current
+        cases = bm.n1_cases()
+        no_remote = [f for f in bm.N1_FORMS if "{R}" not in f and not f.startswith("remote prune")]
+        with_r = [f for f in bm.N1_FORMS if "{R}" in f and not f.startswith("remote prune")]
+        prunes = [f for f in bm.N1_FORMS if f.startswith("remote prune")]
+        per_cur = (len(no_remote) * (2 * (2 + 2 * 2) + 2 * (2 * 2))   # fetch.all unset, false: tracked none (up2 not a source) or up2; true, unreadable
+                   + len(with_r) * (2 + 2 * 2)   # origin: its two configs; up2: its two configs x the two configs of up2
+                   + sum(2 * 2 if "{R}" not in f else 2 + 2 * 2 for f in prunes))
+        self.assertEqual(len(cases), len(bm.CURRENTS3) * per_cur)
+        self.assertEqual({c.cur for c in cases}, {"main", "feat", "zlocal"})   # the late branch sorts after the base
+        self.assertEqual({c.fall for c in cases}, {"unset", "true", "false", "unreadable"})
+        self.assertEqual({c.second for c in cases}, {"default", "heads"})
+        self.assertEqual({c.fetch for c in cases}, {"default", "heads"})
+        self.assertEqual({c.text.split()[1] for c in cases}, {"fetch", "pull", "remote"})
+        self.assertEqual({c.text.split()[2] for c in cases if c.text.startswith("git remote")}, {"prune"})
+        self.assertTrue(any(c.refused for c in cases) and any(not c.refused for c in cases))
+        self.assertTrue(any(c.refused and c.fall in ("true", "unreadable") and c.fetch == "default" for c in cases))   # only up2 maps
+        self.assertTrue(all(not c.refused for c in cases if c.fall in ("unset", "false") and c.text == "git fetch"
+                            and (c.tracked or "origin") == "origin" and c.fetch == "default"))   # unset/false: the current verdict
+        random.Random(20261210).shuffle(cases)
+        self.assertEqual(self.run_cases(cases), len(cases))
+
+    def test_ra_generated_remote_add_forms(self):   # row RA: the fetch forms x current {main, feat, zlocal}
+        cases = bm.ra_cases()
+        self.assertEqual(len(cases), len(bm.RA_FORMS) * 3)
+        self.assertEqual({c.cur for c in cases}, {"main", "feat", "zlocal"})
+        self.assertEqual({c.refused for c in cases}, {True, False})
+        texts = {c.text for c in cases}
+        for member in ("-f --mirror=fetch", "--fetch --mirror=fetch", "-f --mirror ", "--mirror --fetch", "--fet --mirr=fetch",
+                       "-f --mirror=push ", "--mirror=push -f", "-f -t main", " -f n3"):   # the spellings the finding names, each by name
+            self.assertTrue(any(member in t for t in texts), member)
+        random.Random(20261210).shuffle(cases)
+        self.assertEqual(self.run_cases(cases), len(cases))
+
+    def test_rp_prune_members(self):   # row RP by name: one remote, two, a dry run, the case alias, every current branch
+        self.heads("up2")
+        for cur in ("main", "feat", "zlocal", None):
+            for text, want in (("git remote prune up2", True), ("git remote prune origin up2", True), ("git remote prune up2 origin", True),
+                               ("git remote prune origin", False), ("git remote prune", True), ("git remote -v prune up2", True),
+                               ("git remote prune -n up2", False), ("git remote prune --dry-run up2", False),
+                               ("git remote prune --dry up2", False), ("git remote prune --d up2", False),
+                               ("git remote prune -n origin up2", False), ("git remote prune up2 -n", False),
+                               ("git remote prune -n -- up2", False),
+                               ("git remote prune --no-dry-run -n up2", True), ("git remote prune -n --no-dry-run up2", True),
+                               ("git remote prune --n up2", True), ("git remote prune --dry-run --no-dry-run up2", True),
+                               ("git remote prune -nn up2", True), ("git remote prune -- -n up2", True)):
+                with self.subTest(cur=cur, text=text):
+                    self.assertEqual(bp.base_update_refusals(text, self.pp(branch=cur)), [L_UPDATE_WHY] if want else [])
+        for value, want in (("refs/heads/main:refs/heads/Main", True), ("refs/heads/main:refs/heads/main", True),
+                            ("+refs/heads/*:refs/heads/*", True), ("+refs/heads/*:refs/remotes/up2/*", False)):
+            git(self.root, "config", "--replace-all", "remote.up2.fetch", value)
+            with self.subTest(value=value):
+                self.assertEqual(bp.base_update_refusals("git remote prune up2", self.pp()), [L_UPDATE_WHY] if want else [])
+        with mock.patch.object(gitinfo, "config_values", side_effect=GateError("unreadable")):   # a read that fails refuses; a dry run reads nothing
+            self.assertEqual(bp.base_update_refusals("git remote prune origin", self.pp()), [L_UPDATE_WHY])
+            self.assertEqual(bp.base_update_refusals("git remote prune -n origin", self.pp()), [])
+        git(self.root, "config", "--replace-all", "remote.up2.fetch", "+refs/heads/*:refs/heads/*")
+        self.assertEqual(bp.base_update_refusals("git remote prune up2", self.pp(cfg_error="bad")),
+                         ["FAIL hook.bash.config: bad; no remote runs until the config loads; fix the config file, or %s" % BANG])
+        for text in ("git remote prune up2 && ls", "echo git remote prune up2", "git remote prune up2 | cat"):   # the shared compound line (Q5 (a))
+            with self.subTest(text=text):
+                got = bp.base_update_refusals(text, self.pp())
+                self.assertEqual(len(got), 1, text)
+                self.assertTrue(got[0].startswith("FAIL hook.bash.compound: "), text)
+        for text in ("git remote -v | cat", "git remote show up2 && ls", "git remote -v; git status"):   # no new compound line for a read-only remote
+            with self.subTest(text=text):
+                self.assertEqual(bp.base_update_refusals(text, self.pp()), [], text)
+        for alias in ("remote prune", "remote -v prune"):
+            self.assertEqual(bp.base_update_refusals("git rp up2", self.pp(aliases={"rp": alias})), [L_UPDATE_WHY], alias)
+            self.assertEqual(bp.base_update_refusals("git rp -n up2", self.pp(aliases={"rp": alias})), [], alias)
+
+    def test_ra_remote_add_members(self):   # row RA by name: the fetch and mirror spellings, `--`, other remote subcommands, compound and alias
+        for text, want in (("git remote add -f --mirror=fetch n u", True), ("git remote add --fetch --mirror n u", True),
+                           ("git remote add -fm x --mirror=fetch n u", True), ("git remote add --f --mi=fetch n u", True),
+                           ("git remote add -f --mirror=push n u", False), ("git remote add -f --mirror=fetch -- n u", True),
+                           ("git remote add -f -- --mirror=fetch u", False), ("git remote add --mirror=fetch -- -f u", False),
+                           ("git remote add -t main --mirror=fetch n u", False), ("git remote add -f --tags n u", False),
+                           ("git remote add -f --master x n u", False), ("git remote add -f --m=fetch n u", True),
+                           ("git remote add -f --no-mirror n u", False),
+                           ("git remote -v add -f --mirror=fetch n u", True), ("git remote set-url n u", False),
+                           ("git remote rename a b", False), ("git remote remove a", False), ("git remote set-head a -a", False)):
+            for cur in ("main", "feat", "zlocal"):
+                with self.subTest(text=text, cur=cur):
+                    self.assertEqual(bp.base_update_refusals(text, self.pp(branch=cur)), [L_UPDATE_WHY] if want else [])
+        self.assertEqual(bp.base_update_refusals("git remote add -f --mirror=fetch n u", self.pp(cfg_error="bad")),
+                         ["FAIL hook.bash.config: bad; no remote runs until the config loads; fix the config file, or %s" % BANG])
+        self.assertEqual(bp.base_update_refusals("git remote add -f --mirror=push n u", self.pp(cfg_error="bad")), [])
+        for text in ("git remote add -f --mirror=fetch n u && ls", "echo git remote add -f --mirror=fetch n u"):
+            with self.subTest(text=text):
+                got = bp.base_update_refusals(text, self.pp())
+                self.assertEqual(len(got), 1, text)
+                self.assertTrue(got[0].startswith("FAIL hook.bash.compound: "), text)
+        self.assertEqual(bp.base_update_refusals("git ra n u", self.pp(aliases={"ra": "remote add -f --mirror=fetch"})), [L_UPDATE_WHY])
+        self.assertEqual(bp.base_update_refusals("git ra n u", self.pp(aliases={"ra": "remote add -f"})), [])
+
+    def test_fa_fetch_all_members(self):   # row FA by name: the values of fetch.all, the forms with no remote named, a named remote
+        self.heads("up2")
+        no_remote = ("git fetch", "git pull", "git pull --ff-only", "git pull --rebase", "git fetch --depth 1", "git fetch --no-all",
+                     "git pull --no-rebase --ff-only")
+        named = ("git fetch origin", "git pull origin other", "git fetch --prune origin", "git remote prune origin")
+        for value, want in (("true", True), ("TRUE", True), ("yes", True), ("on", True), ("1", True), ("garbage", True), ("", True),
+                            ("false", False), ("FALSE", False), ("no", False), ("off", False), ("0", False), (None, False)):
+            git(self.root, "config", "--unset-all", "fetch.all", check=False)
+            if value is not None:
+                git(self.root, "config", "fetch.all", value)
+            for cur in ("main", "feat", "zlocal"):
+                for text in no_remote:
+                    with self.subTest(value=value, cur=cur, text=text):
+                        self.assertEqual(bp.base_update_refusals(text, self.pp(branch=cur)), [L_UPDATE_WHY] if want else [])
+                for text in named:   # a named remote ignores fetch.all
+                    with self.subTest(value=value, cur=cur, text=text):
+                        self.assertEqual(bp.base_update_refusals(text, self.pp(branch=cur)), [])
+        git(self.root, "config", "--unset-all", "fetch.all", check=False)   # exit 5: the last value of the loop above is unset
+        with open(os.path.join(self.root, ".git", "config"), "a", encoding="utf-8") as fh:
+            fh.write("[fetch]\n\tall\n")   # a valueless key is true
+        self.assertEqual(bp.base_update_refusals("git fetch", self.pp()), [L_UPDATE_WHY])
+        git(self.root, "config", "--unset-all", "fetch.all", check=False)
+        git(self.root, "config", "fetch.all", "true")   # remote.<r>.skipFetchAll only narrows: not read, the superset refuses
+        git(self.root, "config", "remote.up2.skipFetchAll", "true")
+        self.assertEqual(bp.base_update_refusals("git fetch", self.pp()), [L_UPDATE_WHY])
+        git(self.root, "config", "--unset-all", "remote.up2.fetch")   # the plan's ff-only forms keep passing under the default refspecs
+        git(self.root, "config", "--add", "remote.up2.fetch", "+refs/heads/*:refs/remotes/up2/*")
+        for cur in ("main", "feat"):
+            for text in ("git pull --ff-only", "git fetch", "git pull --ff-only origin main"):
+                with self.subTest(cur=cur, text=text):
+                    self.assertEqual(bp.base_update_refusals(text, self.pp(branch=cur)), [])
+        git(self.root, "config", "rebase.updateRefs", "true")   # F1 (plan :3779) and fetch.all together
+        self.assertEqual(bp.base_update_refusals("git pull --ff-only", self.pp(branch="main")), [])
+        self.heads("origin")   # every fetched remote counts: origin alone maps now
+        self.assertEqual(bp.base_update_refusals("git pull --ff-only", self.pp(branch="main")), [L_UPDATE_WHY])
+        git(self.root, "config", "fetch.all", "false")
+        self.assertEqual(bp.base_update_refusals("git pull --ff-only", self.pp(branch="main")), [L_UPDATE_WHY])   # origin is the default
+        git(self.root, "config", "--unset-all", "remote.origin.fetch")
+        git(self.root, "config", "--add", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*")
+        git(self.root, "config", "fetch.all", "true")
+        self.assertEqual(bp.base_update_refusals("git pull --ff-only", self.pp(branch="main")), [])
+
+    def test_fa_remotes_unreadable_refuses(self):   # a failed read of the remote list (fetch.all true or not) refuses
+        for value in ("true", "false"):
+            git(self.root, "config", "fetch.all", value)
+            with mock.patch.object(gitinfo, "remotes", side_effect=GateError("unreadable")):
+                for text in ("git fetch", "git pull --ff-only", "git remote prune origin"):
+                    self.assertEqual(bp.base_update_refusals(text, self.pp()), [L_UPDATE_WHY], (value, text))
+
+    def test_n1_exact_types(self):   # ET: the parameters of the list, text and p, stay exact for the new forms; a subclass is refused
+        for text in ("git remote prune origin", "git remote add -f --mirror=fetch n u", "git fetch"):
+            for bad in (_StrSub(text), text.encode("utf-8")):
+                with self.assertRaises(TypeError):
+                    bp.base_update_refusals(bad, self.pp())
+            with self.assertRaises(TypeError):
+                bp.base_update_refusals(text, types.SimpleNamespace(**{f.name: getattr(self.pp(), f.name) for f in bp.dataclasses.fields(self.pp())}))
+
+
+class NarrowBGuardsTest(FetchConfigCase):
+    """Narrowing round B of Task 3b.3 (delta review 3A F-D, F-20261210-gey3, F-20261210-zfmb): the guard conditions of fix round 2 that
+    had a false "equivalent, not written" reason or no id (NB-1 .. NB-5 of .strict-delivery/mutants/3b.3.py), each by name, and the
+    membership of ``REF_WORDS``. ``self.root`` has ``origin`` and ``up2``, ``remotes.grp`` = both."""
+
+    def heads(self, remote):   # the remote's fetch refspec writes refs/heads/*
+        git(self.root, "config", "--unset-all", "remote.%s.fetch" % remote, check=False)
+        git(self.root, "config", "--add", "remote.%s.fetch" % remote, "+refs/heads/*:refs/heads/*")
+
+    def tracking(self, remote):   # the default refspec: remote-tracking refs only
+        git(self.root, "config", "--unset-all", "remote.%s.fetch" % remote, check=False)
+        git(self.root, "config", "--add", "remote.%s.fetch" % remote, "+refs/heads/*:refs/remotes/%s/*" % remote)
+
+    def refused(self, text, **kw):
+        return bp.base_update_refusals(text, self.pp(**kw)) == [L_UPDATE_WHY]
+
+    def test_d1_fetch_walk_ends_at_the_first_resolved_word(self):   # NB-1, NB-3 (`break` of `_fetch_sources`): `grp` is a group and a branch of origin
+        self.heads("up2")
+        for sub in ("fetch", "pull"):
+            for cur in ("feat", "main"):
+                with self.subTest(sub=sub, cur=cur):
+                    self.assertFalse(self.refused("git %s origin grp" % sub, branch=cur))   # origin ends the walk: grp is a branch
+        self.assertTrue(self.refused("git fetch grp"))   # a group alone is read: it holds up2
+        self.assertTrue(self.refused("git fetch nosuch up2"))   # a word that is no remote and no group ends nothing: up2 is read
+        self.assertTrue(self.refused("git fetch up2 origin"))
+        self.heads("origin")
+        self.tracking("up2")
+        self.assertFalse(self.refused("git fetch up2 origin"))   # up2 resolved first and ends the walk: origin is a branch of up2
+        self.assertTrue(self.refused("git fetch origin up2"))
+
+    def test_d1_remote_update_reads_every_named_remote(self):   # NB-2 (`sub != "remote"` of the same `break`): both orders, either remote maps
+        for mapped, other in (("up2", "origin"), ("origin", "up2")):
+            self.tracking(other)
+            self.heads(mapped)
+            for text in ("git remote update origin up2", "git remote update up2 origin", "git remote update", "git remote -v update origin up2",
+                         "git remote update %s" % mapped):
+                with self.subTest(mapped=mapped, text=text):
+                    self.assertTrue(self.refused(text))
+            with self.subTest(mapped=mapped, text="the other remote only"):
+                self.assertFalse(self.refused("git remote update %s" % other))   # the remote that maps into refs/heads is not named
+        self.tracking("origin")
+        self.tracking("up2")
+        for text in ("git remote update origin up2", "git remote update up2 origin", "git remote update"):
+            with self.subTest(text=text, mapped="none"):
+                self.assertFalse(self.refused(text))
+
+    def test_d2_ff_only_pull_with_a_dash_remote_is_not_the_plan_form(self):   # NB-4 (`args[1][:1] == "-"` of `_ff_only_pull`)
+        git(self.root, "config", "rebase.updateRefs", "true")
+        git(self.root, "config", "branch.main.remote", "-x")
+        for cur in ("feat", "main"):
+            with self.subTest(cur=cur):
+                self.assertTrue(self.refused("git pull --ff-only -x main", branch=cur))   # `-x` is the value of branch.main.remote, and no remote
+        git(self.root, "config", "branch.main.remote", "origin")
+        for cur in ("feat", "main"):
+            with self.subTest(cur=cur, remote="origin"):
+                self.assertFalse(self.refused("git pull --ff-only origin main", branch=cur))   # the plan form, plan :3779
+                self.assertTrue(self.refused("git pull --ff-only -x main", branch=cur))   # not the configured remote
+
+    def test_d3_on_base_folds_ascii_case_only(self):   # NB-5 (`_fold` of `_on_base`): the checked-out branch spelled Main, MAIN, mAIN
+        for cur in ("main", "Main", "MAIN", "mAIN"):
+            with self.subTest(cur=cur):
+                self.assertTrue(self.refused("git update-ref HEAD other", branch=cur))
+                self.assertEqual(len(bp.base_refusals("git commit -m x", self.pp(branch=cur))), 1)
+                self.assertTrue(any(ln.startswith("FAIL hook.bash.base.push") for ln in self.push("git push", branch=cur)))
+        for cur in ("feat", "maın", "MAİN", "mainx", None):   # the non-ASCII case aliases of the base stay exact (the stated limit LM6)
+            with self.subTest(cur=cur):
+                self.assertFalse(self.refused("git update-ref HEAD other", branch=cur))
+                self.assertEqual(bp.base_refusals("git commit -m x", self.pp(branch=cur)), [])
+                if cur is not None:   # a refspec-less push from a detached HEAD is refused for its own reason
+                    self.assertFalse(any(ln.startswith("FAIL hook.bash.base.push") for ln in self.push("git push", branch=cur)))
+
+    def test_rw_ref_words_membership(self):   # F-20261210-zfmb: dropping the repeated "symbolic-ref" literal leaves the set as it was
+        # F-20261210-yvhk: the subcommands that write by an action word (WRITE_ACTIONS) or by the first word that is no read-only
+        # one (WRITE_UNLESS) are ref words too: a bound agent on a switched-away worktree runs none of their writes
+        self.assertEqual(frozenset(bp.REF_WORDS), frozenset(bp.GIT_WRITES) | {"branch", "checkout", "switch", "fetch", "symbolic-ref"}
+                         | frozenset(bp.WRITE_ACTIONS) | frozenset(bp.WRITE_UNLESS))
+        self.assertIn("symbolic-ref", bp.GIT_WRITES)
+        self.assertEqual(len(set(bp.REF_WORDS)), len(bp.REF_WORDS))   # no word twice
+
+
+class Fix1ReadOnceTest(Lists3b3Case):
+    def test_w5_four_lists_read_each_key_once(self):   # WH5 / B4: a refspec-less push by a bound agent and by the session
+        git(self.root, "remote", "add", "origin", "/nonexistent-remote")
+        git(self.root, "checkout", "-q", "-b", "p/s/g")
+        real_config, real_remotes = gitinfo.config_value, gitinfo.remotes
+        want = ["branch.p/s/g.merge", "push.default", "remote.origin.mirror", "remote.origin.push", "remotes"]
+        for agent in ("session", "a1"):
+            for text in ("git push", "git push origin"):   # one Policy per command, handed to the four lists
+                record = ("implementer", 1, self.root, "p/s/g")
+                p = pol(root=self.root, branch="p/s/g", agent_key=agent, state_access=lambda: (frozenset([self.root]), [], record))
+                seen = []
+                with mock.patch.object(gitinfo, "config_value", side_effect=lambda r, k: (seen.append(k), real_config(r, k))[1]), \
+                        mock.patch.object(gitinfo, "remotes", side_effect=lambda r: (seen.append("remotes"), real_remotes(r))[1]):
+                    for fn in (lambda: bp.push_refusals(text, p, self.gates), lambda: bp.base_refusals(text, p),
+                               lambda: bp.base_update_refusals(text, p), lambda: bp.ref_refusals(text, p)):
+                        fn()
+                self.assertEqual(sorted(seen), want, (agent, text))   # each key once across the four lists
+
+
+class Fix1RefTest(RefListCase):
+    def test_et10_six_wrong_shapes_of_state_access(self):   # B3
+        real, good = self.root, ("implementer", 1, self.root, "p/s/g")
+        for label, access in (("bytes in tops", lambda: (frozenset([b"x"]), [], good)),
+                              ("fails a str", lambda: (frozenset([real]), "x", good)),
+                              ("fails a tuple", lambda: (frozenset([real]), (), good)),
+                              ("tops a list", lambda: ([real], [], good)),
+                              ("tops an int", lambda: (5, [], good)),
+                              ("fails holds bytes", lambda: (frozenset([real]), [b"x"], good))):
+            with self.subTest(label):
+                self.assertEqual(self.ref("git commit -m m", access=access), [L_REF_NONE])
+        self.assertEqual(self.ref("git commit -m m", access=lambda: (frozenset([real]), ["a why"], good)), [])   # the good shape
+
+    def test_n190_n222_own_branch_forms(self):   # F-20261210-vf76
+        self.all(("branch --delete p/s/g", "branch --delete p/s/g --force"), [])   # N190: --delete is a mode, not an unknown option
+        self.all(("push --zz origin HEAD", "push -z origin HEAD", "push --repo=x origin HEAD", "push --receive-pack=x origin HEAD",
+                  "push -o x origin HEAD:p/s/g"), [L_REF % "p/s/g"])   # N222: an unknown push option refuses
+        self.all(("push origin -", "push origin -- -x"), [L_REF % "p/s/g"])   # N87/N88 through the ref list: `-` and `-x` are destinations
+
+
+# B1: the closed grammars as explicit literal lists (decision Q14 (a) and the table rows RF14-RF16, RF22, RF27, RF31), never read
+# from the module's constants.
+G_LONG_PLAIN = ("--list", "--all", "--remotes", "--verbose", "--quiet", "--show-current", "--ignore-case", "--no-color",
+                "--no-column", "--no-abbrev", "--omit-empty", "--color", "--column", "--abbrev")
+G_FILTERS = ("--contains", "--no-contains", "--merged", "--no-merged", "--points-at", "--sort", "--format")
+G_LISTING = ("--list", "--show-current", "--contains", "--no-contains", "--merged", "--no-merged", "--points-at")
+G_REBASE_VALUES = ("--onto", "-s", "--strategy", "-X", "--strategy-option", "-x", "--exec", "-C", "--whitespace")
+G_NAME_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789"
+G_BRANCH_LETTERS = "arvqi"        # accepted listing letters
+G_BRANCH_MODE_LETTERS = "dDmMcCftl"   # the write and listing letters: their verdicts are RF13-RF16's
+
+
+class Fix1GrammarTest(RefListCase):
+    def check_branch_members(self):
+        r = [L_REF % "p/s/g"]
+        for option in G_LONG_PLAIN + G_FILTERS:
+            word = option + "=x" if option in G_FILTERS else option
+            self.assertEqual(self.ref("git branch " + word), [], option)
+            self.assertEqual(self.ref("git branch %s new" % word), [] if option in G_LISTING else r, option)
+        self.assertEqual(self.ref("git branch --no-such-option"), r)
+        self.assertEqual(self.ref("git branch --lists"), r)
+
+    def check_rebase_members(self):
+        for option in G_REBASE_VALUES:
+            self.assertEqual(self.ref("git rebase %s v main" % option), [], option)
+        for option in ("-f", "-i", "--bogus", "--force", "-q", "-v"):   # not value options: v is a word, so two words refuse
+            self.assertEqual(self.ref("git rebase %s v main" % option), [L_REF % "p/s/g"], option)
+
+    def check_name_chars(self):
+        for ch in G_NAME_CHARS:
+            for name in (ch, "a" + ch):
+                self.assertEqual(self.ref("git worktree add -b 'p/s/%s' ../g" % name, role="stream_controller"), [], name)
+        self.assertEqual(self.ref("git worktree add -b 'p/s/a-' ../g", role="stream_controller"), [])
+        self.assertEqual(self.ref("git worktree add -b 'p/s/-a' ../g", role="stream_controller"), [L_REF % "p/s/main"])
+        others = "ABCDEFGHIJKLMNOPQRSTUVWXYZ_.~^:?*[]{}@+,=%#!$&;|<>()\\ \""
+        for ch in others:
+            for name in (ch, "a" + ch):
+                self.assertEqual(self.ref("git worktree add -b 'p/s/%s' ../g" % name, role="stream_controller"), [L_REF % "p/s/main"],
+                                 name)
+
+    def test_branch_option_members_literal(self):   # RF14: every member of the three sets, with the verdict of its class
+        self.check_branch_members()
+
+    def test_rebase_value_members_literal(self):   # RF31
+        self.check_rebase_members()
+
+    def test_group_name_characters_literal(self):   # RF27: each of the 36 characters first and later, '-' later only
+        self.on("p/s/main")
+        self.check_name_chars()
+
+    def test_branch_short_letters_literal(self):   # RF14: five accepted letters, every other ASCII letter refused
+        for ch in G_BRANCH_LETTERS:
+            self.assertEqual(self.ref("git branch -%s" % ch), [], ch)
+        for ch in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ":
+            if ch in G_BRANCH_LETTERS or ch in G_BRANCH_MODE_LETTERS:
+                continue
+            with self.subTest(letter=ch):
+                self.assertEqual(self.ref("git branch -%s" % ch), [L_REF % "p/s/g"])
+        for ch, want in (("d", [L_REF % "p/s/g"]), ("m", [L_REF % "p/s/g"]), ("l", [])):   # one name other than r, or a listing
+            self.assertEqual(self.ref("git branch -%s x" % ch), want, ch)
+
+    def test_a_removed_or_added_member_is_noticed(self):   # B1: one member of each frozenset removed, one added
+        for attr, member, extra, check in (("_BRANCH_LONG", "--no-abbrev", "--no-such-option", self.check_branch_members),
+                                           ("_BRANCH_FILTERS", "--no-contains", "--no-such-option", self.check_branch_members),
+                                           ("_BRANCH_LISTING", "--no-contains", "--all", self.check_branch_members),
+                                           ("_REBASE_VALUES", "--exec", "-f", self.check_rebase_members)):
+            original = getattr(bp, attr)
+            with self.subTest(attr=attr, change="removed"):
+                with mock.patch.object(bp, attr, original - {member}):
+                    with self.assertRaises(AssertionError):
+                        check()
+            with self.subTest(attr=attr, change="added"):
+                with mock.patch.object(bp, attr, original | {extra}):
+                    with self.assertRaises(AssertionError):
+                        check()
+        for attr, extra in (("_G_FIRST", "-"), ("_G_REST", "Z")):
+            original = getattr(bp, attr)
+            with self.subTest(attr=attr, change="removed"):
+                with mock.patch.object(bp, attr, original - {"z", "9"}):
+                    self.on("p/s/main")
+                    with self.assertRaises(AssertionError):
+                        self.check_name_chars()
+            with self.subTest(attr=attr, change="added"):
+                with mock.patch.object(bp, attr, original | {extra}):
+                    self.on("p/s/main")
+                    with self.assertRaises(AssertionError):
+                        self.check_name_chars()
+
+
+class Fix1DestinationNamesTest(RefListCase):
+    def test_d9_exhaustive_with_the_recorded_spelling(self):   # B2: 64 cells x the recorded branch spelled in 6 ways
+        r = "p/s/g"
+        dsts = [r, "refs/heads/" + r, r.upper(), r + "x", "x" + r, "heads/" + r, "refs/" + r, r + "/x", "refs/heads/" + r + "/x",
+                "refs/heads//" + r, "refs/tags/" + r, "p/s/ᾮ0", "p/s/ǵ", "", "HEAD", "@"]
+        recorded = ((r, "same"), ("p/s/G", "case"), ("P/S/G", "case, whole"), ("p/s/g\udcff", "surrogate alias of a non-UTF-8 byte"),
+                    ("p/s/ǵ", "combining mark"), ("p/s/ǵ", "normalisation: precomposed, checked out is `p/s/g`"))
+        covered = set()
+        for rec, why in recorded:
+            for dst, force, spell in itertools.product(dsts, ("", "+"), ("src:dst", "dst")):
+                word = force + (("HEAD:%s" % dst) if spell == "src:dst" else dst)
+                if rec == r:
+                    want = [] if dst in (r, "refs/heads/" + r, "HEAD", "@") else [L_REF % r]
+                else:   # the checked-out branch is not the recorded one: the worktree is away from it, whatever the destination
+                    want = [L_REF % safe_text(rec)]
+                with self.subTest(rec=why, word=word):
+                    self.assertEqual(self.ref("git push origin '%s'" % word, rec=rec), want, word)
+                covered.add((rec, dst, force, spell))
+        self.assertEqual(len(covered), 6 * 64)
+
+
+class P2bKillingTest(Repo):
+    """Task 3b.2-F narrowing, part 2b (F-20261210-9fj2, F-20261205-ezmy, F-20261205-zgmy; table 3b.2-F-2b.py and hk5-fix3a.F14 of
+    3b.2.py): the cases no other test makes. Expected values are written by hand from the docstrings of the functions."""
+
+    C_LINE = "FAIL hook.bash.global-option.-c: git option -c before the subcommand is refused; " + WAY
+
+    def ctx(self, root):
+        raw = {"tool_name": "Bash", "tool_input": {"command": "ls", "description": "d"}, "session_id": "s1", "cwd": root}
+        return hookio.context("PreToolUse", raw, {"PATH": os.environ["PATH"], "K": "v"}, githooks.framework_dir())
+
+    def test_the_c_line_is_added_once_when_the_call_already_holds_it(self):  # hk5-fix3a.F14 (N1: "after the lines it gets otherwise")
+        d = self.repo()
+        for cmd in ("git -c a=b reset --hard", "git -c a=b commit -m x", "git -c a=b tag t", "git -c a=b branch -D x"):
+            with self.subTest(cmd=cmd):
+                lines = pre_bash._git_lines(self.ctx(d), cmd)
+                self.assertEqual(lines.count(self.C_LINE), 1, lines)
+        self.assertEqual(pre_bash._git_lines(self.ctx(d), "git -c a=b status"), [self.C_LINE])   # a call with no write: added once
+
+    def test_a_command_that_is_neither_a_commit_nor_a_write_has_no_lines_and_no_root(self):  # F2b.G9: _judged's docstring
+        d = self.repo()
+        for cmd in ("git status", "git log", "git diff HEAD"):
+            with self.subTest(cmd=cmd):
+                c = self.ctx(d)
+                scan = shellscan.scan(cmd)
+                self.assertEqual(pre_bash._judged(c, cmd, scan, {}, pre_bash._policy(c, d, {}), bp.git_call(scan, {})), ([], None))
+
+    def test_n_flag_reads_only_words_that_start_with_a_dash(self):  # F2b.B1 (CN1-CN17 table, decision CD9)
+        for args in (["banana"], ["main"], ["name"], ["--", "n"], ["x", "-m", "n"]):
+            with self.subTest(args=args):
+                self.assertIs(bp.n_flag(args), False)
+        self.assertIs(bp.n_flag(["banana", "-n"]), True)
+
+    def test_a_value_option_of_an_alias_expansion_skips_its_value(self):  # F2b.G1 (_resolve skips the value of -c, --git-dir, ...)
+        for value in ("--work-tree /w status", "--git-dir /g status", "-c a=b status", "--namespace n status",
+                      "--config-env a=B status"):
+            with self.subTest(value=value):
+                self.assertEqual(bp.git_call(shellscan.scan("git ci"), {"ci": value}).sub, "status")
+
+    def test_a_cd_target_is_checked_as_the_dash_c_target_is(self):  # F2b.G2 (scan.cd names the directory when -C does not)
+        w = self.repo("w")
+        x = self.repo("x")
+        real = os.path.realpath(w)
+        p = pol(root=w, cwd=w, state_access=lambda: (frozenset({real}), [], None))
+        self.assertEqual(bp.target_root(shellscan.scan("cd %s && git commit" % x), None, p),
+                         (None, ["FAIL hook.bash.target: %s is not a worktree this caller may write in (allowed: %s); %s"
+                                 % (os.path.realpath(x), real, WAY)]))
+        self.assertEqual(bp.target_root(shellscan.scan("cd %s && git commit" % w), None, p), (real, []))
+
+    def test_alias_names_after_git_read_only_the_words_after_a_git_token(self):  # F2b.G3, F2b.G4 (the helper's docstring)
+        al = {"ci": "commit"}
+        self.assertEqual(bp._alias_names_after_git("ls ci", al), [])   # no git token: no name (G3)
+        self.assertEqual(bp._alias_names_after_git("git status ci x", al), ["ci", "ci"])   # only alias names, once per view (G4)
+        self.assertEqual(bp._alias_names_after_git("git status x", al), [])
 
 
 if __name__ == "__main__":

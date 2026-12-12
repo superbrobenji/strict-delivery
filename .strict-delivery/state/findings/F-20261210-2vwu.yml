@@ -1,0 +1,33 @@
+schema: finding/1
+id: F-20261210-2vwu
+status: fixed-unpinned
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk15-3b2f-p1-rv.md U2
+severity: MEDIUM
+class: "a word made only of several run-time expansions after a stdin shell is taken as a script operand, so the fed text is not judged: echo 'git p\"\"ush' | bash $x$y, ${x}${y}, $1$2 (test_U2_a_word_with_a_literal_part_is_an_operand pins $x$y as an operand); passes on 8c9e41c too"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2-F
+pin: null
+ruling: null
+evidence:
+  - c31ac5b27ae824787e1883c5dd70cfeaeb3bbcde:tests/test_bashpolicy.py
+history:
+  - status: open
+    sha: c270189ef2130d156fe8a12eee5fde59a83ad721
+    by: controller-hk15
+  - status: planned
+    sha: c31ac5b27ae824787e1883c5dd70cfeaeb3bbcde
+    by: implementer
+  - status: in-progress
+    sha: c31ac5b27ae824787e1883c5dd70cfeaeb3bbcde
+    by: implementer
+  - status: fixed-unpinned
+    sha: c31ac5b27ae824787e1883c5dd70cfeaeb3bbcde
+    by: implementer
+review_round: 1
+caused_by_change: false
+dimension: expansion-only words after a stdin shell

@@ -1,0 +1,127 @@
+<!-- schema: mutation-transcript/1 -->
+Task 3b.3 fix round 1 (program 20261110-v01, stream bash, branch block/bash-3b3b, parent 556cdcd6e950ce6bc2904c8c18262fd92eedf7e8, fix commit e5f4a8a4874b7a3984068da4d0ce601510268ba6): reviews A and B of 8c9e41c, the CI survivors of run 48501998684, the run_gates wrapper class and the stale shard literal.
+R = TMPDIR=<fresh mktemp> PAR_SUITE_TIMEOUT=2400 PATH=/Library/Developer/CommandLineTools/usr/bin:$PATH /usr/bin/python3 /Users/benji/projects/personal/strict-delivery-worktrees/_program/par_suite.py --modules tests.test_bashpolicy tests.test_hook_bash (both interpreters in one call: /usr/bin/python3 3.9.6 and /opt/homebrew/bin/python3.13).
+States. Fix present (RUN 1): e5f4a8a, both modules whole, both interpreters, green; evidence is the first implementer's run 2 (ch/hk15-3b3-fix1.md, "Gates run"; its scratch output /private/tmp/claude-501/fix1s/run2.txt: `/usr/bin/python3: Ran 1092 tests; OK (skipped=0)`, `/opt/homebrew/bin/python3.13: Ran 1092 tests; OK (skipped=0)`). Fix reverted (RUN 2): the tests of e5f4a8a with gates/lib/bashpolicy.py checked out from 556cdcd (every production change of the round is in that one file; `git show --stat e5f4a8a` lists gates/lib/bashpolicy.py as the only gates/ file), one R call by the second implementer (hk16a), output /private/tmp/claude-501/hk16s.UeqxjF/red.txt: `/usr/bin/python3: Ran 1092 tests; FAILED (skipped=0)`, `/opt/homebrew/bin/python3.13: Ran 1092 tests; FAILED (skipped=0)`; failing shards: 3.9 test_bashpolicy 101 failures (9 distinct tests), test_hook_bash 13 (2 tests); 3.13 test_bashpolicy 105 (13 tests), test_hook_bash 13 (2 tests). Fix restored (RUN 3): gates/lib/bashpolicy.py checked out again from e5f4a8a, `git status --porcelain --untracked-files=all` 0 lines and `git diff e5f4a8a --stat -- gates tests` empty, so the tree is byte-identical to the tree of RUN 1; the evidence is RUN 1's run (no second run of the 22-minute test_hook_bash, brief step 3).
+A finding whose tests pass on the parent is a pin (a test of behaviour the parent already had, or of removed dead code) and its RUN 2 line says so; the planted bugs of the round are .strict-delivery/mutants/3b.3.py ids F1-1..F1-32 and N169 N171 N173 N174 N262 (checked by `ci_mutants plan`, none run locally).
+
+FINDING F-20261210-j67d
+TEST tests.test_bashpolicy.Fix1BaseMoversTest.test_u1_generated_class_seeded (A1_FORMS x {main, feat}, shuffled, seeded)
+TEST tests.test_bashpolicy.Fix1BaseMoversTest.test_u1_rebase_update_refs_config
+TEST tests.test_bashpolicy.Fix1BaseMoversTest.test_u1_config_error_refuses_with_the_config_line
+TEST tests.test_bashpolicy.Fix1BaseMoversTest.test_u1_base_option_other_base
+TEST tests.test_bashpolicy.Fix1BaseTest.test_n126_force_create_abbreviations (the `--force-` member)
+TEST tests.test_hook_bash.Fix1HookTest.test_a1_base_movers_through_the_hook (one anchor per subcommand)
+MUTANT .strict-delivery/mutants/3b.3.py F1-13 .. F1-32, N126, N32, N127, N128, N136 (the per-condition ids of `_update_hit` and its helpers)
+RUN 1 fix exit=0 command=R at e5f4a8a -> /usr/bin/python3: Ran 1092 tests; OK (skipped=0) | /opt/homebrew/bin/python3.13: Ran 1092 tests; OK (skipped=0) (first implementer's run 2, ch/hk15-3b3-fix1.md)
+RUN 2 mutant exit=1 command=R with gates/lib/bashpolicy.py from 556cdcd -> FAIL on both interpreters: Fix1BaseMoversTest.test_u1_generated_class_seeded x54 subtests, test_u1_rebase_update_refs_config x15, test_u1_config_error_refuses_with_the_config_line x1, test_u1_base_option_other_base x1, Fix1BaseTest.test_n126_force_create_abbreviations x1, Fix1HookTest.test_a1_base_movers_through_the_hook x12 (each count identical on 3.9 and 3.13)
+RUN 3 fix exit=0 command=file restored from e5f4a8a, tree identical to RUN 1 (git diff e5f4a8a --stat -- gates tests empty, status 0 lines) -> the RUN 1 result stands: 1092 tests OK on both interpreters
+
+FINDING F-20261210-jcer
+TEST tests.test_hook_bash.Fix1HookTest.test_pl14_push_target_branch_decides
+TEST tests.test_hook_bash.Fix1HookTest.test_bc12_fast_forward_target_forms
+TEST tests.test_hook_bash.Fix1HookTest.test_bc18_bc20_commit_target_branch_decides
+TEST tests.test_hook_bash.Fix1HookTest.test_pg3_push_hooks_foreign_and_stale
+TEST tests.test_bashpolicy.Fix1PushTest.test_pg7_other_names_of_the_head_commit
+TEST tests.test_bashpolicy.Fix1PushTest.test_pl3_global_config_sources
+TEST tests.test_bashpolicy.Fix1BaseTest.test_bu11_configured_base_with_a_slash
+TEST tests.test_bashpolicy.Fix1ExactTypesTest.test_et1_str_wrapper_with_dunder_str
+TEST tests.test_bashpolicy.Fix1ExactTypesTest.test_et2_mapping_proxy_policy
+MUTANT none: the finding is rows with no test at all (PL14, BC12, BC18, BC20, PG3, PG7, BU11, PL3 global member, ET1 `__str__` wrapper, ET2 MappingProxyType); the tests pin the verdicts the parent already gave (expected values by hand from the rows)
+RUN 1 fix exit=0 command=R at e5f4a8a -> 1092 tests OK on both interpreters (first implementer's run 2)
+RUN 2 mutant exit=0 command=R with gates/lib/bashpolicy.py from 556cdcd -> PASS (a pin): none of the nine tests above fails on the parent's production, on either interpreter; they add tests for rows whose behaviour 556cdcd already had, so there is no red state to show
+RUN 3 fix exit=0 command=file restored from e5f4a8a, tree identical to RUN 1 -> the RUN 1 result stands
+
+FINDING F-20261210-x2ae
+TEST tests.test_bashpolicy.Fix1ExactTypesTest.test_et5_empty_branch_one_test_per_list (4 lists incl. ref; 5 subtests)
+TEST tests.test_bashpolicy.Fix1ExactTypesTest.test_et5_empty_branch_is_not_a_detached_head (a pin: None stays the detached HEAD)
+MUTANT .strict-delivery/mutants/3b.3.py F1-1 (`if p.branch == ""` -> `if False`), F1-2 (the TypeError text)
+RUN 1 fix exit=0 command=R at e5f4a8a -> 1092 tests OK on both interpreters
+RUN 2 mutant exit=1 command=R with gates/lib/bashpolicy.py from 556cdcd -> FAIL on both interpreters: Fix1ExactTypesTest.test_et5_empty_branch_one_test_per_list x5 subtests; test_et5_empty_branch_is_not_a_detached_head passes on the parent (a pin)
+RUN 3 fix exit=0 command=file restored from e5f4a8a, tree identical to RUN 1 -> the RUN 1 result stands
+
+FINDING F-20261210-sxvi
+TEST tests.test_bashpolicy.Fix1PushTest.test_rs_remote_slot_colons_generated (24 cells: scheme x host x port)
+TEST tests.test_hook_bash.Fix1HookTest.test_a4_remote_with_a_port (hook anchor)
+MUTANT .strict-delivery/mutants/3b.3.py F1-4, F1-5, F1-6, F1-7
+RUN 1 fix exit=0 command=R at e5f4a8a -> 1092 tests OK on both interpreters
+RUN 2 mutant exit=1 command=R with gates/lib/bashpolicy.py from 556cdcd -> FAIL on both interpreters: Fix1PushTest.test_rs_remote_slot_colons_generated x17 subtests, Fix1HookTest.test_a4_remote_with_a_port x1 (the parent gives `main is protected; open a pull request` for ssh://git@h:2222/o/r.git where the fix gives `a remote word with more than one ':' (a URL with a port); push to a configured remote name; ...`)
+RUN 3 fix exit=0 command=file restored from e5f4a8a, tree identical to RUN 1 -> the RUN 1 result stands
+
+FINDING F-20261210-2b4n
+TEST tests.test_bashpolicy.Fix1GrammarTest.test_branch_option_members_literal
+TEST tests.test_bashpolicy.Fix1GrammarTest.test_rebase_value_members_literal
+TEST tests.test_bashpolicy.Fix1GrammarTest.test_group_name_characters_literal
+TEST tests.test_bashpolicy.Fix1GrammarTest.test_branch_short_letters_literal
+TEST tests.test_bashpolicy.Fix1GrammarTest.test_a_removed_or_added_member_is_noticed
+MUTANT .strict-delivery/mutants/3b.3.py N169, N171, N173, N174 (restored), N262 (the letter set), F1-23 (the `-` group character)
+RUN 1 fix exit=0 command=R at e5f4a8a -> 1092 tests OK on both interpreters
+RUN 2 mutant exit=0 command=R with gates/lib/bashpolicy.py from 556cdcd -> PASS (a pin): the member tests pin the closed grammars the parent already had (literal lists written from decision Q14 (a) and the rows); a removed or added member fails them on a mutant of the set (the table ids above), shown by the controller's planted-bug run, not by the parent
+RUN 3 fix exit=0 command=file restored from e5f4a8a, tree identical to RUN 1 -> the RUN 1 result stands
+
+FINDING F-20261210-nneu
+TEST tests.test_bashpolicy.Fix1DestinationNamesTest.test_d9_exhaustive_with_the_recorded_spelling (64 cells x 6 recorded spellings, coverage 384 asserted)
+MUTANT none added: the dimension is generated and exhaustive (cut 4); the parent's `_names_base` behaviour is what it pins
+RUN 1 fix exit=0 command=R at e5f4a8a -> 1092 tests OK on both interpreters
+RUN 2 mutant exit=0 command=R with gates/lib/bashpolicy.py from 556cdcd -> PASS (a pin): the test adds the recorded-branch spelling dimension to a verdict the parent already gave
+RUN 3 fix exit=0 command=file restored from e5f4a8a, tree identical to RUN 1 -> the RUN 1 result stands
+
+FINDING F-20261210-vcbk
+TEST tests.test_bashpolicy.Fix1RefTest.test_et10_six_wrong_shapes_of_state_access (6 subtests)
+MUTANT .strict-delivery/mutants/3b.3.py F1-10, F1-11, F1-12
+RUN 1 fix exit=0 command=R at e5f4a8a -> 1092 tests OK on both interpreters
+RUN 2 mutant exit=1 command=R with gates/lib/bashpolicy.py from 556cdcd -> FAIL on both interpreters: Fix1RefTest.test_et10_six_wrong_shapes_of_state_access x6 subtests
+RUN 3 fix exit=0 command=file restored from e5f4a8a, tree identical to RUN 1 -> the RUN 1 result stands
+
+FINDING F-20261210-vysi
+TEST tests.test_bashpolicy.Fix1ReadOnceTest.test_w5_four_lists_read_each_key_once
+MUTANT .strict-delivery/mutants/3b.3.py F1-8 (`if key not in cache` -> `if True`), F1-9 (a cached read error no longer raised)
+RUN 1 fix exit=0 command=R at e5f4a8a -> 1092 tests OK on both interpreters
+RUN 2 mutant exit=1 command=R with gates/lib/bashpolicy.py from 556cdcd -> FAIL on both interpreters: Fix1ReadOnceTest.test_w5_four_lists_read_each_key_once x1 (the parent reads a key twice for a bound agent)
+RUN 3 fix exit=0 command=file restored from e5f4a8a, tree identical to RUN 1 -> the RUN 1 result stands
+
+FINDING F-20261210-vvm9
+TEST none new: the unobservable code (`args[0] != "add"`, the `+` strip of `_fetch_destination`, the delete/move arms of `_branch_refused`) is removed; the existing suites run green on the shorter code (RUN 1)
+MUTANT .strict-delivery/mutants/3b.3.py N237 (dropped: unreachable, reason corrected), N239, N240 (re-pointed to the shortened line)
+RUN 1 fix exit=0 command=R at e5f4a8a -> 1092 tests OK on both interpreters
+RUN 2 mutant exit=0 command=R with gates/lib/bashpolicy.py from 556cdcd -> PASS (a pin, by construction): the finding removes code no input can reach, so no verdict differs between the parent and the fix and no test can fail on the parent
+RUN 3 fix exit=0 command=file restored from e5f4a8a, tree identical to RUN 1 -> the RUN 1 result stands
+
+FINDING F-20261210-v4dq
+TEST tests.test_hook_bash.ProgramTest.test_old_git_subagent_gets_the_ref_line_and_keeps_the_target_check_bash (the renamed test and its comment)
+MUTANT none: a test name and a comment
+RUN 1 fix exit=0 command=R at e5f4a8a -> 1092 tests OK on both interpreters
+RUN 2 mutant exit=0 command=R with gates/lib/bashpolicy.py from 556cdcd -> PASS (a pin): the renamed test asserts the same ref line and exit 2 as before the rename; the finding is the name and the comment
+RUN 3 fix exit=0 command=file restored from e5f4a8a, tree identical to RUN 1 -> the RUN 1 result stands
+
+FINDING F-20261210-jtij
+TEST tests.test_hook_bash.RefHookTest.test_rf2_own_branch_passes_the_list
+TEST tests.test_hook_bash.RefHookTest.test_rf4_rf7_empty_and_missing_record
+TEST tests.test_hook_bash.RefHookTest.test_rf5_detached_bound_worktree
+TEST tests.test_hook_bash.RefHookTest.test_rf9_to_rf22_refused_forms
+TEST tests.test_hook_bash.RefHookTest.test_rf19_refspec_less_push
+TEST tests.test_hook_bash.RefHookTest.test_rf24_rf26_group_branch
+TEST tests.test_hook_bash.RefHookTest.test_rf33_aliases
+TEST tests.test_hook_bash.RefHookTest.test_np1_not_plain_ref_words
+TEST tests.test_bashpolicy.RefExactTypesTest.test_et1_text_et2_p (ET1 and ET2 members added)
+MUTANT none: exact-line assertions replace containment (the table's per-line ids already apply)
+RUN 1 fix exit=0 command=R at e5f4a8a -> 1092 tests OK on both interpreters
+RUN 2 mutant exit=0 command=R with gates/lib/bashpolicy.py from 556cdcd -> PASS (a pin): the edited tests compare whole stderr with the lines the parent already printed (the first implementer's run 1 showed the old containment assertions hid extra true lines; the expected values were corrected from the rows); they fail on a mutant that adds, drops or repeats a line, not on the parent
+RUN 3 fix exit=0 command=file restored from e5f4a8a, tree identical to RUN 1 -> the RUN 1 result stands
+
+FINDING F-20261210-vf76
+TEST tests.test_bashpolicy.Fix1BaseTest.test_n126_force_create_abbreviations (N126: `switch --force- main`, `--force-cr=main` refused, `--force-x main` passes)
+TEST tests.test_bashpolicy.Fix1PushTest.test_survivors_n87_n88_n93_n105 (N87 N88 N93 N105)
+TEST tests.test_bashpolicy.Fix1BaseTest.test_n118_fast_forward_with_no_remote_recorded (N118)
+TEST tests.test_bashpolicy.Fix1RefTest.test_n190_n222_own_branch_forms (N190, N222)
+TEST tests.test_bashpolicy.Fix1GrammarTest.test_branch_short_letters_literal (N201, every ASCII letter outside `arvqi` and the mode letters refused)
+MUTANT .strict-delivery/mutants/3b.3.py N87 N88 N93 N105 N118 N126 N190 N201 N222 (survivors, killed by the tests above); N111 N135 N139 dropped (N111 and N139 equivalent by the first implementer's probe_n111.py and the pre_bash.py:113/:120 argument; N135 operand removed with the code it guarded)
+RUN 1 fix exit=0 command=R at e5f4a8a -> 1092 tests OK on both interpreters
+RUN 2 mutant exit=1 command=R with gates/lib/bashpolicy.py from 556cdcd -> FAIL on both interpreters for N126 only (Fix1BaseTest.test_n126_force_create_abbreviations x1: the parent accepts `switch --force- main`); the other survivor tests (N87 N88 N93 N105 N118 N190 N201 N222) PASS on the parent (pins): a survivor is a mutant the tests did not kill, so the tests pass on the unmutated production by definition; their kill is shown by the controller's planted-bug run
+RUN 3 fix exit=0 command=file restored from e5f4a8a, tree identical to RUN 1 -> the RUN 1 result stands
+
+FINDING F-20261210-k5c3
+TEST tests.test_bashpolicy.Fix1ExactTypesTest.test_c2_push_run_gates_<label> for the 9 members of R7_WRAPPERS (staticmethod of a function of no arguments, of one argument, classmethod of each, staticmethod subclass, classmethod subclass, staticmethod of a staticmethod, property, partialmethod)
+MUTANT .strict-delivery/mutants/3b.3.py F1-3 (`if isinstance(run_gates, _CALLABLE_WRAPPERS)` -> `isinstance(None, ...)`), 3b.2-F.py R7-6 and R7-7 (re-pointed, the line comment added)
+RUN 1 fix exit=0 command=R at e5f4a8a -> 1092 tests OK on both interpreters
+RUN 2 mutant exit=1 command=R with gates/lib/bashpolicy.py from 556cdcd -> FAIL on /opt/homebrew/bin/python3.13 only, 4 tests: test_c2_push_run_gates_staticmethod_of_a_function_of_no_arguments, ..._of_one_argument, ..._staticmethod_subclass, ..._staticmethod_of_a_staticmethod (a staticmethod object is callable on 3.13, so the parent's `callable()` accepted it); on /usr/bin/python3 3.9.6 all nine PASS on the parent (a staticmethod object is not callable on 3.9, so the parent refused it already), and on 3.13 the five others (classmethod x3, property, partialmethod) PASS on the parent (not callable there either): pins
+RUN 3 fix exit=0 command=file restored from e5f4a8a, tree identical to RUN 1 -> the RUN 1 result stands

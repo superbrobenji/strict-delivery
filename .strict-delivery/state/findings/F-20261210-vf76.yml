@@ -1,0 +1,32 @@
+schema: finding/1
+id: F-20261210-vf76
+status: fixed-unpinned
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk15-ci-8c9e41c-mutants-summary.log survivors
+severity: LOW
+class: "3b.3.py ids SURVIVED on CI run 48501998684 (8c9e41c, pr mode): N87, N88, N93, N105, N111, N118, N126, N135, N139, N190, N201, N222"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.3
+pin: null
+ruling: null
+evidence:
+  - e5f4a8a4874b7a3984068da4d0ce601510268ba6:tests/test_bashpolicy.py
+  - e5f4a8a4874b7a3984068da4d0ce601510268ba6:tests/test_hook_bash.py
+history:
+  - status: open
+    sha: e9527556d40c677f4d27416afd8a0ecda5e63199
+    by: controller-hk15
+  - status: planned
+    sha: e5f4a8a4874b7a3984068da4d0ce601510268ba6
+    by: implementer-hk16a
+  - status: in-progress
+    sha: e5f4a8a4874b7a3984068da4d0ce601510268ba6
+    by: implementer-hk16a
+  - status: fixed-unpinned
+    sha: e5f4a8a4874b7a3984068da4d0ce601510268ba6
+    by: implementer-hk16a
+dimension: planted bugs alive

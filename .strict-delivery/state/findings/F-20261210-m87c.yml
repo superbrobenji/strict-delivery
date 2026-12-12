@@ -1,0 +1,33 @@
+schema: finding/1
+id: F-20261210-m87c
+status: fixed-unpinned
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk15-3b2f-p2a-rv.md U4
+severity: LOW
+class: split spellings of hooks-path, home and config-env options inside nested shell text give [] from the library text lists (the hook refuses them through the not-git line)
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2-F
+pin: null
+ruling: null
+evidence:
+  - tests/test_bashpolicy.py
+history:
+  - status: open
+    sha: d6ce004b8550f31463101faae75c157b3b5cee8c
+    by: controller-hk15
+  - status: planned
+    sha: eea667ec6ce8332dbaa4093d87af26b3ccded3de
+    by: implementer
+  - status: in-progress
+    sha: eea667ec6ce8332dbaa4093d87af26b3ccded3de
+    by: implementer
+  - status: fixed-unpinned
+    sha: eea667ec6ce8332dbaa4093d87af26b3ccded3de
+    by: implementer
+review_round: 2
+caused_by_change: false
+dimension: split spellings in nested text
