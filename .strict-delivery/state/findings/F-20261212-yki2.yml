@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261212-yki2
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk20-rv4a.md F1
+severity: LOW
+class: "_check_aliases call sites of gates/lib/bashpolicy.py and their ids at 8f88763: :167 hk6-fix3d.MD17, :485 F2b.CA1, :638 hk6-fix3d.MD28, :811 MD4-40, :924 hk5-fix3b.MB11 (restored by 7eef9cd after review 4A read 4dd93ef)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2-F
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 8f887631c980f96090e50753a22a2aa22bec3cd3
+    by: implementer-hk20s
+review_round: 4
+caused_by_change: false
+dimension: planted-bug ids of input checks

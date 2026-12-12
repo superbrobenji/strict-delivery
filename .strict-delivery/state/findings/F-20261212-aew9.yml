@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261212-aew9
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk20-rv4d3.md F2
+severity: LOW
+class: "ids on statements that are no condition in the stdin rows of .strict-delivery/mutants/3b.2-F.py (SN-1..SN-8, EQ-1, EQ-2): SN-8 (a return value of the opener branch); the other nine mutate a condition"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2-F
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 8f887631c980f96090e50753a22a2aa22bec3cd3
+    by: implementer-hk20s
+review_round: 4
+caused_by_change: true
+dimension: planted-bug ids on statements that are no condition
