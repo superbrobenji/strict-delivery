@@ -801,13 +801,29 @@ def _architecture_fault(root: str, rel: str) -> Optional[tuple]:
     return None if reason is None else (rel, reason)
 
 
+def _linked_parent(root: str, rel: str) -> Optional[str]:
+    """The first component of ``rel`` above its last, from the root, that is a symlink (``doctor._read_bytes`` refuses it as
+    ``parent <shown> is a symlink``), as the path of that component below the root; ``None`` when there is none."""
+    parts = rel.split("/")
+    for i in range(len(parts) - 1):
+        shown = "/".join(parts[:i + 1])
+        if os.path.islink(os.path.join(root, shown)):
+            return shown
+    return None
+
+
 def _overview_fault(root: str, rel: str) -> Optional[tuple]:
     """``paths.index`` as ``doctor.registers`` reads it (``schema.overview``, through the run's reader, Task 4d.4 part A2: a link
     on the last component is refused, ``<rel>: is a symlink``, whatever it points to or whether it resolves); an existing path
     must be a UTF-8 regular file whose text the validator ``doctor`` calls (``schema.validate_markdown`` with the schema
     ``overview``, ``gate_schema._check_file``) accepts (F-20261211-4a2u, U1): its first problem is the reason. The fault is
-    ``(rel, reason)``."""
+    ``(rel, reason)``; for a symlinked parent below the root it is ``(parent, "parent <parent> is a symlink")``, the text of
+    doctor's reader (``_read_bytes``), which reads the path whenever it exists through the link and refuses the first link
+    on the way, before the last component (F-20261212-mnwe)."""
     path = os.path.join(root, *rel.split("/"))
+    linked = _linked_parent(root, rel) if os.path.lexists(path) else None
+    if linked is not None:
+        return linked, "parent %s is a symlink" % linked
     if os.path.islink(path):
         return rel, "is a symlink"
     if not os.path.lexists(path):

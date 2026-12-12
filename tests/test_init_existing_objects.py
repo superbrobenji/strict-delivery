@@ -55,7 +55,9 @@ an installed shim (``doctor.githooks.hooks-path``) are not in the product: init 
 
 Fix round 2 (review 5, C58): CF ``.strict-delivery/config.yml`` and its parent in every state (``CONFIG_STATES``, F-20261212-4gip: ``init``
 read it with ``config.load``, which follows a link, while ``doctor`` refuses it), and the workflow's link-to-directory states
-(F-20261212-itq8).
+(F-20261212-itq8). F-20261212-mnwe: the ``parent-link-*`` cells point the link at a directory that holds a valid object of the key
+(a UTF-8 architecture.md, a valid INDEX.md, an empty reviews, specs or plans directory), so a plan that judges only the last component of
+a path goes red where doctor's reader refuses the first link on the way (INDEX.md).
 
 The class text, per member: no FIFO is ever opened blocking (the reads of ``init`` and of this module use ``O_NONBLOCK``)."""
 import contextlib
@@ -234,7 +236,14 @@ SHARED_PARENT = {
     "parent-link-out": "%s (paths.architecture, paths.reviews, paths.specs, paths.plans): %s is a symlink; directories must be "
                        "real directories; resolves outside the repository; doctor refuses this repository state "
                        "(doctor.indexes, doctor.registers)" % (DS, DS)}
-MIGRATE_LINE = "docs/strict-delivery/specs/a.md: parent docs/strict-delivery/specs is not a directory"
+SHARED_PARENT_INDEX = {  # F-20261212-mnwe: the same parent when a valid INDEX.md lies behind the link (doctor.registers reads it)
+    "parent-link-in": "%s (paths.architecture, paths.index, paths.reviews): %s is a symlink; directories must be real "
+                      "directories; parent %s is a symlink; doctor refuses this repository state (doctor.indexes, doctor.registers)"
+                      % (DS, DS, DS),
+    "parent-link-out": "%s (paths.architecture, paths.index, paths.reviews, paths.specs, paths.plans): %s is a symlink; "
+                       "directories must be real directories; parent %s is a symlink; resolves outside the repository; doctor "
+                       "refuses this repository state (doctor.indexes, doctor.registers)" % (DS, DS, DS)}
+MIGRATE_LINE ="docs/strict-delivery/specs/a.md: parent docs/strict-delivery/specs is not a directory"
 
 
 def expected_key(key, layout, state):
@@ -250,7 +259,10 @@ def expected_key(key, layout, state):
     elif key == "index":  # doctor reads it through its reader (Task 4d.4 A2): every link, dangling or not, is `is a symlink`
         reason = {"dir": "is not a regular file", "fifo": "is not a regular file", "link-file-in": "is a symlink",
                   "link-file-out": "is a symlink", "link-dir-in": "is a symlink", "link-dir-out": "is a symlink",
-                  "dangling": "is a symlink", "nonutf8": "is not valid UTF-8"}.get(state)
+                  "dangling": "is a symlink", "nonutf8": "is not valid UTF-8",
+                  # a linked parent that holds the INDEX.md: the reader refuses the first link on the way (F-20261212-mnwe)
+                  "parent-link-in": "parent %s is a symlink" % parent_of(path),
+                  "parent-link-out": "parent %s is a symlink" % parent_of(path)}.get(state)
     elif key == "reviews":
         reason = {"file": NOTDIR % path, "fifo": NOTDIR % path, "dangling": SYM % path, "link-file-in": SYM % path,
                   "link-file-out": SYM % path, "link-dir-in": SYM % path, "link-dir-out": SYM % path,
@@ -384,6 +396,8 @@ def expected(m):
             # the five default paths share the parent ``docs/strict-delivery``: a link there is one object, one line (F5), naming
             # the keys that fault below it: a link inside the root faults architecture and reviews (a link in a directory
             # path; index follows it, specs and plans resolve inside), a link out also specs and plans
+            if obj == "index":  # the INDEX.md behind the link: doctor's reader refuses it too, so ``paths.index`` joins the keys and
+                return [SHARED_PARENT_INDEX[state]]  # its reason joins the reasons, in the order of the keys (architecture, index, reviews, ...)
             return [SHARED_PARENT[state]]
         line = expected_key(obj, layout, state)
         return None if line is None else [line]
@@ -509,8 +523,10 @@ class Cases(helpers.GitIsolatedTestCase):
         return code, out.getvalue()
 
     # -- shaping one object -------------------------------------------------------------------------------------------------
-    def shape(self, d, root, path, state, text):
-        """Make ``path`` (absolute) of ``state``; what is there moves aside to ``<path>.old``; ``text`` is a valid file."""
+    def shape(self, d, root, path, state, text, below="file"):
+        """Make ``path`` (absolute) of ``state``; what is there moves aside to ``<path>.old``; ``text`` is a valid file. A parent
+        link points at a directory that holds a valid object of the key (F-20261212-mnwe): a file with ``text``, or (``below``
+        ``"dir"``) a directory, at the name of ``path``, so a plan that judges only the last component of ``path`` goes red."""
         if os.path.lexists(path):
             os.rename(path, path + ".old")
         if state == "absent":
@@ -520,6 +536,10 @@ class Cases(helpers.GitIsolatedTestCase):
             os.makedirs(os.path.dirname(parent), exist_ok=True)
             target = os.path.join(root if state.endswith("in") else d, "real-parent")
             os.mkdir(target)
+            if below == "dir":
+                os.mkdir(os.path.join(target, os.path.basename(path)))
+            else:
+                self.write(os.path.join(target, os.path.basename(path)), text)
             os.symlink(target, parent)
             return
         os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -641,7 +661,7 @@ class Cases(helpers.GitIsolatedTestCase):
             text = {"architecture": ARCH_TEXT, "index": OVERVIEW, "context": CONTEXT_TEXT}.get(obj, "x\n")
             if state in BAD_TEXT.get(obj, {}):  # E3: a regular file whose content doctor's validator refuses
                 text, state = BAD_TEXT[obj][state], "file"
-            self.shape(d, root, os.path.join(root, paths[obj]), state, text)
+            self.shape(d, root, os.path.join(root, paths[obj]), state, text, "dir" if obj in ("reviews", "specs", "plans") else "file")
         elif obj == "config":  # F-20261212-4gip
             self.shape_config(d, root, state)
         elif obj == "ci-off" and state.startswith("gen-"):  # D
