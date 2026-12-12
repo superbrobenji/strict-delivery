@@ -1,7 +1,7 @@
 """PreToolUse Bash handler (Task 3b.2): the text refusals, the git-write target check and the refusals of a git commit; (Task 3b.3)
 the push, base and ref lists for a plain git command, and the ``gh`` list (``gh_refusals``: a text that names ``gh`` with ``api``,
-``alias``, ``pr merge`` or ``repo sync``; no git, config or state read, so a failing git never hides a gh line; its ``gh pr merge``
-and ``gh api`` rules are fail-closed stubs until part 1c-B).
+``alias``, ``pr merge`` or ``repo sync``; no git, config or state read, so a failing git never hides a gh line; its ``gh api``
+rule reads the words of the call (ruling (3b)); its ``gh pr merge`` rule is a fail-closed stub until part 1c-B).
 
 It reads only ``tool_input["command"]``, prints nothing, writes nothing in the repository (the session store is the only
 write, entered once for a subagent), and builds a ``bashpolicy.Policy`` first for the hook's own root, then for the target

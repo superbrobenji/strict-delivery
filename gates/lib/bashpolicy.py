@@ -15,6 +15,7 @@ import inspect
 import os
 import re
 import types
+import urllib.parse
 from typing import Callable, Mapping, Optional
 
 from gates.lib import gitinfo, shellscan, worktrees
@@ -1817,7 +1818,120 @@ GH_OPTION = "FAIL hook.bash.not-gh: a gh option before the subcommand is refused
 GH_SYNC = "FAIL hook.bash.gh-sync: gh repo sync can update the base branch on the host; " + _WAY   # plan :3791
 GH_ALIAS = "FAIL hook.bash.gh-alias: gh alias set and gh alias import can hide a pull-request merge; " + _WAY   # plan :3791
 GH_MERGE_STUB = "FAIL hook.bash.pr-merge: every gh pr merge is refused until Task 3b.3 part 1c-B builds its rules; " + _WAY
-GH_API_STUB = "FAIL hook.bash.gh-api: every gh api call is refused until Task 3b.3 part 1c-B builds its rules; " + _WAY
+GH_API = "FAIL hook.bash.gh-api: %s; " + _WAY   # plan :3790, ruling (3b): every reason is fixed text, the endpoint and the values are never echoed
+_API_MERGE = "the pull-request merge endpoint is refused with every method"
+_API_FLAGS = frozenset(("--paginate", "--slurp", "-i", "--include", "--silent", "--verbose"))   # decision Q17 (a): the closed read set
+_API_VALUED = frozenset(("-q", "--jq", "-t", "--template", "--cache", "--hostname"))
+_API_METHOD = frozenset(("-X", "--method"))
+_API_FIELD = frozenset(("-f", "--raw-field", "-F", "--field"))
+_API_RAW = frozenset(("-f", "--raw-field"))
+_API_SCHEME_HOST = re.compile(r"[A-Za-z][A-Za-z0-9+.\-]*://[^/]*")
+_API_SLASHES = re.compile(r"/+")
+_API_TOKEN = re.compile(r"[A-Za-z0-9_]+")
+_API_ROUNDS = 16   # decision Q18 (a): decode until stable; an endpoint that is still changing after this many rounds is refused
+
+
+def _api_path(word: str) -> tuple:
+    """``(path, reason)`` of one endpoint word by ruling (3b) and decision Q18 (a): one leading ``/``, the part from ``?`` or
+    ``#`` and a ``scheme://host`` prefix removed, ``%XX`` decoded until stable (an invalid ``%`` stays literal), runs of ``/``
+    collapsed and trimmed, ASCII-folded; ``reason`` (fixed text, else ``None``) refuses what does not decode to text, a
+    ``.`` or ``..`` segment and a control character after decoding."""
+    text = word[1:] if word[:1] == "/" else word
+    for mark in ("?", "#"):
+        text = text.split(mark, 1)[0]
+    found = _API_SCHEME_HOST.match(text)
+    if found:
+        text = text[found.end():]
+    try:
+        for _round in range(_API_ROUNDS + 1):
+            decoded = urllib.parse.unquote_to_bytes(text).decode("utf-8")
+            if decoded == text:
+                break
+            text = decoded
+        else:
+            return "", "the endpoint is percent-encoded too deeply"
+    except ValueError:   # UnicodeError: a lone surrogate, or bytes that are not UTF-8
+        return "", "the endpoint is not text after percent-decoding"
+    path = _fold(_API_SLASHES.sub("/", text).strip("/"))
+    if any(ord(ch) < 32 or 127 <= ord(ch) < 160 for ch in path) or any(seg in (".", "..") for seg in path.split("/")):
+        return "", "the endpoint holds a dot segment or a control character after decoding"
+    return path, None
+
+
+def _api_reason(args: list) -> Optional[str]:
+    """The fixed reason ``gh api <args>`` is refused for, else ``None`` (ruling (3b), oracle O6b, decision Q17 (a)): the merge
+    endpoint (six non-empty segments ``repos/*/*/pulls/*/merge`` in any word that is no option) with every method; else one
+    endpoint, no method but ``GET``, no field or input (graphql: no method, one query from ``-f`` or ``--raw-field`` without the
+    token ``mutation`` or ``mergePullRequest``, other fields allowed) and only options of the closed read set."""
+    for word in args:
+        if word[:1] != "-":
+            path, reason = _api_path(word)
+            segs = path.split("/")
+            if reason is None and len(segs) == 6 and (segs[0], segs[3], segs[5]) == ("repos", "pulls", "merge"):
+                return _API_MERGE
+    endpoints, methods, fields = [], [], []
+    i = 0
+    while i < len(args):
+        word = args[i]
+        i += 1
+        if word[:1] != "-":
+            endpoints.append(word)
+            continue
+        name, value = word, None
+        if word[:2] == "--":
+            if "=" in word:
+                name, value = word.split("=", 1)
+        elif len(word) > 2:
+            name, value = word[:2], word[2:]
+            if value[:1] == "=":
+                return "an option value that starts with = is refused"
+        if name in _API_FLAGS:
+            if value is not None:
+                return "a flag with a value is refused"
+            continue
+        if name == "--input":
+            return "an input option is refused"
+        if name not in _API_VALUED and name not in _API_METHOD and name not in _API_FIELD:
+            return "an option outside the read set is refused"
+        if value is None:
+            if i >= len(args):
+                return "an option without its value is refused"
+            value = args[i]
+            i += 1
+        if name in _API_METHOD:
+            methods.append(value)
+        elif name in _API_FIELD:
+            fields.append((name, value))
+    if len(endpoints) != 1:
+        return "exactly one endpoint is required"
+    path, reason = _api_path(endpoints[0])
+    if reason is not None:
+        return reason
+    if path == "":
+        return "the endpoint is empty"
+    graphql = path == "graphql"
+    if len(methods) > 1:
+        return "a repeated method option is refused"
+    if methods and graphql:
+        return "a method option is refused with graphql"
+    if methods and methods[0] != "GET":
+        return "a method other than GET is refused"
+    if not graphql:
+        return "a field option is refused outside graphql" if fields else None
+    queries = []
+    for name, value in fields:
+        key, eq, text = value.partition("=")
+        if not eq:
+            return "a graphql field without = is refused"
+        if key == "query":
+            if name not in _API_RAW:
+                return "the graphql query must come from -f or --raw-field"
+            queries.append(text)
+    if len(queries) != 1:
+        return "exactly one graphql query field is required"
+    if any(token in ("mutation", "mergepullrequest") for token in _API_TOKEN.findall(_fold(queries[0]))):
+        return "the graphql query holds the token mutation or mergePullRequest"
+    return None
 
 
 def _gh_named(text: str) -> bool:
@@ -1837,7 +1951,11 @@ def gh_refusals(text: str, p: Policy) -> list:
     ``FAIL hook.bash.compound`` with the scanner's reason (``the program is not gh`` for a shell); another program, or a refused
     ``env`` wrapper: ``FAIL hook.bash.not-gh`` (CD7); an option before the subcommand (decision Q16 (i) (a)): the same id. The
     rules then read the words of the command: ``gh repo sync`` is ``hook.bash.gh-sync``; ``gh alias set`` and ``gh alias import``
-    are ``hook.bash.gh-alias``. Every form of ``gh pr merge`` and ``gh api`` is refused for now (a stub: part 1c-B gives them the
+    are ``hook.bash.gh-alias``. ``gh api`` (ruling (3b), oracle O6b, decisions Q17 (a), Q18 (a)): the pull-request merge endpoint
+    (six non-empty segments ``repos/*/*/pulls/*/merge`` after the endpoint is normalised) is ``hook.bash.gh-api`` with every
+    method; any other call passes only as a read (no method but ``GET``, no field or input, one endpoint, options of the closed
+    read set; graphql: one query from ``-f`` or ``--raw-field`` with no token ``mutation`` or ``mergePullRequest``), else
+    ``hook.bash.gh-api`` with a fixed reason. Every form of ``gh pr merge`` is refused for now (a stub: part 1c-B gives it the
     plan's pass shapes). Every actor gets the same lines; no config, state or git read."""
     _check_list_args(text, p)
     if not _gh_named(text):
@@ -1860,7 +1978,8 @@ def gh_refusals(text: str, p: Policy) -> list:
     if group[:1] == "-" or (group in ("pr", "repo", "alias") and action[:1] == "-"):
         return [GH_OPTION]
     if group == "api":
-        return [GH_API_STUB]
+        reason = _api_reason(words[1:])
+        return [GH_API % reason] if reason else []
     if group == "pr" and action == "merge":
         return [GH_MERGE_STUB]
     if group == "repo" and action == "sync":
