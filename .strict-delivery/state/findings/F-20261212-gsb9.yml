@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261212-gsb9
-status: in-progress
+status: fixed-unpinned
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk20-rv4d1.md F1
 severity: LOW
 class: "empty-root message pins outside gitinfo: tests/test_gate_index.py:204, tests/test_decisions_cli.py:402, tests/test_gate_evidence.py:777, tests/test_argparse_text.py:1636 (13 parsers: check schema, cites, claims, decisions, register, index, decisions ask, decide, withdraw, batch, find, findings new, move); the root \"\" of toplevel, head_sha, tracked_files, user_email, flagged_paths, hooks_dir, unstaged_paths gives 'root must be a string' where main gave the top-level text (gates/lib/gitinfo.py, 6b00564)"
@@ -13,7 +13,11 @@ owner:
   task: 3b.2-F
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 5243b9aa9c9e791c409588199282191407a0cba4
+  - tests/test_gitinfo.py
+  - tests/test_argparse_text.py
+  - 7eef9cdfcc538dd05499c80f49481777c9c0f677:.strict-delivery/state/plans/2026-10-31-strict-delivery-framework/mutations/3b.2-F-fix4-g.txt
 history:
   - status: open
     sha: 4dd93ef258044baad78654506e37826d2da4b882
@@ -23,6 +27,9 @@ history:
     by: implementer-hk20g
   - status: in-progress
     sha: 5243b9aa9c9e791c409588199282191407a0cba4
+    by: implementer-hk20g
+  - status: fixed-unpinned
+    sha: 7eef9cdfcc538dd05499c80f49481777c9c0f677
     by: implementer-hk20g
 review_round: 4
 caused_by_change: true
