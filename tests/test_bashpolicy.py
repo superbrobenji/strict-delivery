@@ -2973,6 +2973,24 @@ class ExactTypesGithooksTest(Repo):
         self.assertEqual((code, githooks.pre_commit_result(d).render(False)), (0, out))
         self.assert_root_refused(githooks.pre_commit_result, d)
 
+    def test_exact_types_pre_commit_result_checks_the_root_before_any_work(self):  # ET6, hk6-fix3d.MD3: the check is the entry's own
+        d = self.repo()
+        reached = []
+
+        def work(root, emit, capture):   # stands for every gitinfo read and gate of the pre-commit checks
+            reached.append(root)
+            return True
+
+        with mock.patch.object(githooks, "_pre_commit_core", work):
+            for label, bad in self.bad_roots(d):
+                with self.subTest(root=label):
+                    with self.assertRaises(GateError) as cm:
+                        githooks.pre_commit_result(bad)
+                    self.assertEqual(str(cm.exception), _ROOT_ERR)
+            self.assertEqual(reached, [])   # no work ran for a root that is no exact non-empty str
+            self.assertEqual(githooks.pre_commit_result(d).lines, [])   # the stand-in emits no block
+            self.assertEqual(reached, [d])   # the stand-in is the one the call reaches for a good root
+
     def test_exact_types_pre_push_result_root(self):  # ET7
         d = self.repo()
         self.assertTrue(githooks.pre_push_result(d, []).ok())
@@ -6118,11 +6136,6 @@ class EqEqualsExpansionTest(unittest.TestCase):
         self.assertEqual(list(inspect.signature(bp.write_text_refusals).parameters), ["text", "aliases", "agent_key"])
 
 
-# F-20261129-wc8r (LOW, not caused): programs that run a string as a shell command (`tmux`, `screen`, `at`, `batch`). The
-# members are pinned as the library gives them at c6c97eb3ac41fb954e5306c8c6172facc10e8072 (probe, 3.9.6 and 3.13.18, the same):
-# each is refused, so no production change and no stated limit. Q-HK5-1 (a) line for a git write; the `commit` payload keeps its
-# own line (T:691); R-GH (decision Q16) for a gh payload.
-WC_PROGRAM = "the program is not git"
 # ---- Task 3b.2-F fix round 4, group S (hooks stream controller 20; review 4D3 U1, F-20261212-sxiu, the class of F-20261129-kdtx
 # and F-20261210-4tcy; controller decision 17:44): after a stdin feed into a shell, a relative script word in a text that holds a
 # `cd` in any form gets the line a `/dev/stdin` operand gets (fail closed: the hook does not track the working directory). The
@@ -6245,7 +6258,12 @@ class ScCdStdinHookTest(_sc_support.HookCase):
         self.passes(self.B("cd /dev && bash run.sh"))
 
 
-WC_FORMS = (("tmux send-keys", "tmux send-keys '%s' Enter", WC_PROGRAM),("tmux new-session", "tmux new-session '%s'", WC_PROGRAM),
+# F-20261129-wc8r (LOW, not caused): programs that run a string as a shell command (`tmux`, `screen`, `at`, `batch`). The
+# members are pinned as the library gives them at c6c97eb3ac41fb954e5306c8c6172facc10e8072 (probe, 3.9.6 and 3.13.18, the same):
+# each is refused, so no production change and no stated limit. Q-HK5-1 (a) line for a git write; the `commit` payload keeps its
+# own line (T:691); R-GH (decision Q16) for a gh payload.
+WC_PROGRAM = "the program is not git"
+WC_FORMS = (("tmux send-keys", "tmux send-keys '%s' Enter", WC_PROGRAM), ("tmux new-session", "tmux new-session '%s'", WC_PROGRAM),
             ("screen -X stuff", "screen -X stuff '%s'", WC_PROGRAM), ("at", "echo '%s' | at now", "operator |"),
             ("batch", "echo '%s' | batch", "operator |"), ("at here-string", "at now <<< '%s'", "redirection"))
 WC_GIT_PAYLOADS = ("git push", "git commit -m x", "git checkout main")
@@ -7738,6 +7756,14 @@ class Fix1BaseMoversTest(Lists3b3Case):
             self.assertEqual(bp.base_update_refusals("git rebase other", self.pp()), [L_UPDATE_WHY])
             self.assertEqual(bp.base_update_refusals("git branch -f feat x", self.pp()), [])   # no read for another subcommand
 
+    def test_f2_5_filter_branch_heads_prefix_ref_folds_ascii_case(self):   # F2-5: `heads/<base>` under the ASCII fold, from a feature branch
+        for ref, want in (("heads/main", True), ("heads/Main", True), ("heads/MAIN", True), ("HEADS/main", True), ("Heads/mAIN", True),
+                          ("heads/feat", False), ("heads/mainx", False), ("heads/Feat", False), ("xheads/main", False)):
+            for cur in ("main", "feat"):
+                with self.subTest(ref=ref, cur=cur):
+                    self.assertEqual(bp.base_update_refusals("git filter-branch -f -- " + ref, self.pp(branch=cur)),
+                                     [L_UPDATE_WHY] if want else [])
+
     def test_u1_config_error_refuses_with_the_config_line(self):   # Q8 (a) for the new forms
         for text in ("git update-ref --stdin", "git filter-branch -f --msg-filter cat", "git fast-import", "git rebase --update-refs x"):
             self.assertEqual(bp.base_update_refusals(text, self.pp(cfg_error="bad")),
@@ -8166,6 +8192,16 @@ class NarrowAMoversTest(FetchConfigCase):
         for alias in ("remote prune", "remote -v prune"):
             self.assertEqual(bp.base_update_refusals("git rp up2", self.pp(aliases={"rp": alias})), [L_UPDATE_WHY], alias)
             self.assertEqual(bp.base_update_refusals("git rp -n up2", self.pp(aliases={"rp": alias})), [], alias)
+
+    def test_rp_remote_subcommand_other_than_update_and_prune_reads_no_refspec(self):   # NA-10: the first word is `prune`, not any word
+        git(self.root, "config", "--replace-all", "remote.origin.fetch", "+refs/heads/*:refs/heads/*")   # origin's refspec writes the base
+        for text, want in (("git remote prune origin", True), ("git remote update origin", True),
+                           ("git remote rename origin update", False), ("git remote rename origin prune", False),
+                           ("git remote rename origin add", False), ("git remote set-url origin prune", False),
+                           ("git remote set-url origin update", False), ("git remote remove origin prune", False)):
+            for cur in ("main", "feat"):
+                with self.subTest(text=text, cur=cur):
+                    self.assertEqual(bp.base_update_refusals(text, self.pp(branch=cur)), [L_UPDATE_WHY] if want else [])
 
     def test_ra_remote_add_members(self):   # row RA by name: the fetch and mirror spellings, `--`, other remote subcommands, compound and alias
         for text, want in (("git remote add -f --mirror=fetch n u", True), ("git remote add --fetch --mirror n u", True),

@@ -2211,6 +2211,27 @@ class UnstagedPathsTest(Repos):
             gitinfo.unstaged_paths(d)
         self.assertEqual(str(e.exception), "git status --porcelain gave output that is not valid UTF-8")   # F-20261129-usi6: was git diff --name-only
 
+    def test_unstaged_paths_entry_shape(self):  # P2C-23: git's ``status`` output replaced at the subprocess boundary; an entry shorter than ``XY p`` is no path
+        d = self.fresh()
+        real = subprocess.run
+
+        def fake(data):
+            def run(argv, *a, **kw):
+                if "status" in argv:
+                    return subprocess.CompletedProcess(argv, 0, stdout=data, stderr=b"")
+                return real(argv, *a, **kw)
+            return mock.patch.object(gitinfo.subprocess, "run", run)
+
+        for label, data, want in (("nothing", b"", []), ("a trailing NUL is not an entry", b" M a.txt\0", ["a.txt"]),
+                                  ("staged only (Y is a space)", b"M  a.txt\0", []),
+                                  ("a one-letter path", b" M a\0", ["a"]),
+                                  ("a one-byte entry", b"M\0 M a.txt\0", ["a.txt"]),
+                                  ("a two-byte entry with a work-tree column", b"MM\0 M a.txt\0", ["a.txt"]),
+                                  ("a three-byte entry with no path", b" M \0 M a.txt\0", ["a.txt"]),
+                                  ("short entries between real ones", b" M a.txt\0XM\0 M b.txt\0 M \0", ["a.txt", "b.txt"])):
+            with self.subTest(label), fake(data):
+                self.assertEqual(gitinfo.unstaged_paths(d), want)
+
     def test_unstaged_paths_index_file(self):  # U13
         d = self.fresh()
         write_file(d, "a.txt", "two\n")

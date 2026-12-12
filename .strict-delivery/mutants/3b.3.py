@@ -339,7 +339,7 @@ M = {
     'F2-28': ('gates/lib/bashpolicy.py', '_fold(w) in ("head", "@")', 'w in ("HEAD", "@")'),
     'F2-29': ('gates/lib/bashpolicy.py', ' or (w[:1] == "-" and w[:2] != "--" and "d" in w) for w in args)', ' for w in args)'),
     'F2-30': ('gates/lib/bashpolicy.py', 'deletes = any(_long_option(w, "--delete") or (', 'deletes = any(False or ('),
-    'F2-31': ('gates/lib/bashpolicy.py', 'UPDATE_WORDS + REF_WORDS + ("remote",))', 'UPDATE_WORDS + REF_WORDS)'),
+    # dropped F2-31: equivalent: "remote" is in REF_WORDS (through WRITE_ACTIONS), so LIST_SUBS is the same frozenset without the explicit entry (probe, both interpreters: LIST_SUBS == frozenset(PUSH_WORDS + BASE_WORDS + UPDATE_WORDS + REF_WORDS) is True)
     'F2-32': ('gates/lib/bashpolicy.py', '    if _names_words(text, ("update", "prune", "add")) or _alias_names(text, p, ("remote",)):', '    if False:'),   # re-pointed by narrowing round A
     'F2-33': ('gates/lib/bashpolicy.py', ' or _alias_names(text, p, ("remote",)):', ':'),
     # dropped F2-G1: :84.1 and line 100 (argument at gates/lib/gitinfo.py:544, not a condition or guard)
@@ -628,7 +628,7 @@ KILL = {
     'F2-19': ('tests.test_bashpolicy',), 'F2-21': ('tests.test_bashpolicy',),
     'F2-22': ('tests.test_bashpolicy',), 'F2-23': ('tests.test_bashpolicy',), 'F2-25': ('tests.test_bashpolicy',),
     'F2-26': ('tests.test_bashpolicy',), 'F2-27': ('tests.test_bashpolicy',), 'F2-28': ('tests.test_bashpolicy',),
-    'F2-29': ('tests.test_bashpolicy',), 'F2-30': ('tests.test_bashpolicy',), 'F2-31': ('tests.test_hook_bash_rules',),
+    'F2-29': ('tests.test_bashpolicy',), 'F2-30': ('tests.test_bashpolicy',),
     'F2-32': ('tests.test_bashpolicy',), 'F2-33': ('tests.test_bashpolicy',),
     'F2-G3': ('tests.test_bashpolicy',),
     'NA-1': ('tests.test_bashpolicy',), 'NA-2': ('tests.test_bashpolicy',), 'NA-3': ('tests.test_bashpolicy',),
@@ -698,7 +698,7 @@ GUARD = (
     'N254', 'N256', 'N257', 'N258', 'N259', 'N261',
     'F1-1', 'F1-3', 'F1-4', 'F1-5', 'F1-7', 'F1-9', 'F1-10', 'F1-11', 'F1-12', 'F1-13', 'F1-14', 'F1-15', 'F1-16', 'F1-17', 'F1-18', 'F1-19', 'F1-20', 'F1-21', 'F1-22', 'F1-23', 'F1-24', 'F1-25', 'F1-26', 'F1-27', 'F1-28', 'F1-29', 'F1-30', 'F1-31',
     'F2-1', 'F2-5', 'F2-6', 'F2-8', 'F2-9', 'F2-10', 'F2-11', 'F2-12', 'F2-13', 'F2-14', 'F2-15', 'F2-17',
-    'F2-18', 'F2-19', 'F2-21', 'F2-22', 'F2-23', 'F2-25', 'F2-26', 'F2-27', 'F2-28', 'F2-29', 'F2-30', 'F2-31', 'F2-32', 'F2-33',
+    'F2-18', 'F2-19', 'F2-21', 'F2-22', 'F2-23', 'F2-25', 'F2-26', 'F2-27', 'F2-28', 'F2-29', 'F2-30', 'F2-32', 'F2-33',
     'NA-1', 'NA-2', 'NA-3', 'NA-4', 'NA-5', 'NA-6', 'NA-7', 'NA-8', 'NA-9', 'NA-10', 'NA-11', 'NA-12',
     'NB-1', 'NB-2', 'NB-3', 'NB-4', 'NB-5',
     'F2-G3','F1-32', 'N169', 'N171', 'N173', 'N174', 'N262',
