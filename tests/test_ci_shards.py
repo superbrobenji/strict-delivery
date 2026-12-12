@@ -440,8 +440,19 @@ class ModuleSetTest(FixtureCase):
         # recomputed on the merged tree with the splitter's own functions (tests/ci_shards.py list_modules, weight, split; N=2) by
         # the hooks controller 18 (scratch shards.py, output in stream-hooks-18-log.md): loads 2735 and 2734; the seven assertions
         # above hold; the three below are its result, the same three assertion lines as both sides (none dropped or loosened).
-        self.assertIn("test_init", a)
-        self.assertIn("test_init_reviews", b)
+        # Task 3b.3 part 1c-B, `gh pr merge` (hk19/gm): test_hook_bash_rules.py grew to 155629 bytes (103) and test_bashpolicy.py is
+        # 512450 bytes (341) on this tree; the split is recomputed for this tree only, with the splitter's own functions (list_modules,
+        # weight, split; N=2; scratch shards.py): loads 2748 and 2748. Walked heaviest first to the lighter shard (a tie to shard 1): 376
+        # gate_checkpoint shard 1 (376); 359 self_adoption shard 2 (359); 341 bashpolicy shard 2 (700); 258 gate_streams shard 1 (634);
+        # 227 drift_lib shard 1 (861); 215 questions_cli shard 2 (915); 208 gate_streams_rows shard 1 (1069); 176 gate_cleanup shard 2
+        # (1091); 127 githooks shard 1 (1196); 125 ci_mutants shard 2 (1216); 123 helpers_fixture shard 1 (1319); 110 gitinfo shard 2
+        # (1326); 103 hook_bash_rules shard 1 (1422); 103 index shard 2 (1429); 103 run_all shard 1 (1525); 97 argparse_text shard 2
+        # (1526); 92 ci_proofs shard 1 (1617); 91 init shard 2 (1617); 83 findings_cli shard 1; 83 gate_evidence shard 2; 79 release shard 1;
+        # 75 shellscan shard 2; 74 cleanup_lib shard 2; 66 docmove shard 1; 66 gate_drift_rows shard 1; 66 hook_agent shard 2; 65
+        # init_reviews shard 1 (1976); and so on to 55 init_migrate shard 1. The seven assertions above keep their shards; test_init
+        # and test_init_reviews moved (init to shard 2, init_reviews to shard 1), init_migrate stays in shard 1 (none dropped or loosened).
+        self.assertIn("test_init", b)
+        self.assertIn("test_init_reviews", a)
         self.assertIn("test_init_migrate", a)
 
 
