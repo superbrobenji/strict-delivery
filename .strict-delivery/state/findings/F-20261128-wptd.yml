@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261128-wptd
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/4d3-partb.md matrix cell P8.S5.W; owner answer Q-CFG20-1 (a)
 severity: LOW
 class: "doctor path matrix cell P8.S5.W: index._architecture reads by path and follows a symlink to an outside object (member of F-20261128-76jn)"
@@ -13,10 +13,15 @@ owner:
   task: 4d.4
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 034e7097eb5ca3c0437e6259bc2ef478e487faca
 history:
   - status: open
     sha: 2bbf1592b3b31325c7f911b5992d3f767fbca683
     by: stream-config-20
+  - status: closed
+    sha: 034e7097eb5ca3c0437e6259bc2ef478e487faca
+    by: "stream-config-31 (Task 4d.4 part A3, ch/c31-review-3a.md item 9): tests/test_doctor_path_matrix.py:821 test_pm_matrix_swap_after_lstat (cell P8.S5.W)"
+resolved_by: 2026-10-31-strict-delivery-framework
 parent: F-20261128-76jn
 dimension: file state x moment of doctor's library reads by path

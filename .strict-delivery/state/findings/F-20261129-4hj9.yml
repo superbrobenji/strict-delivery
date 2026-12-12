@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261129-4hj9
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c21-review-1.md R21-5 (unrelated)
 severity: LOW
 class: "doctor reads one file twice in one run (library reads by path): plugin.json (doctor.py:496 plugin.version, :309 repository_slug), hook files (:236 _has_header, :293 githooks.status), register records (_registers then index.render), config.yml (config.load then gate_schema.check)"
@@ -13,11 +13,18 @@ owner:
   task: 4d.4
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 8447a10dca2500fe9614166887bdacd6d0b6c5a6
+  - e5ff4efd9bb86e8b901162963c92b4c800e9d4ae
+  - 034e7097eb5ca3c0437e6259bc2ef478e487faca
 history:
   - status: open
     sha: 086abb513ea27908d9a3719490c1386410e66afe
     by: stream-config-21
+  - status: closed
+    sha: 034e7097eb5ca3c0437e6259bc2ef478e487faca
+    by: "stream-config-31 (Task 4d.4 parts A1 8447a10, A2 e5ff4ef, A3 034e709; ch/c31-review-3a.md item 9: all four members): plugin.json tests/test_doctor_bytes.py:96 test_a1_plugin_json_opened_once_per_run; config.yml :105 test_a1_config_yml_opened_once_by_doctors_reader and :355 test_a2_config_yml_opened_once_per_run; register records tests/test_doctor_bytes.py:364 test_a2_each_register_record_and_the_context_file_opened_once_per_run; hook files and architecture.md :526 test_a3_each_hook_file_and_the_architecture_file_opened_once_per_run"
+resolved_by: 2026-10-31-strict-delivery-framework
 parent: F-20261128-76jn
 caused_by_change: false
 dimension: doctor-side double read (class of F-20261125-a2wx)
