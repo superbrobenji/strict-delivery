@@ -1,4 +1,5 @@
-"""Task 4d.4 parts A1 and A2: doctor judges ``config.yml``, the plugin manifest, the context file and the register records
+"""Task 4d.4 parts A1 to A3 and C1 (the plan folders' handoffs through the reader: F-20261128-76jn; the doctor.context rows
+of F-20261129-ck53): doctor judges ``config.yml``, the plugin manifest, the context file and the register records
 from bytes read once (A2: the ``read=`` reader of ``gate_schema.check``, ``index.render`` and ``Store.load``).
 
 Through ``doctor.main`` (``Base.run_doctor``) on a sandbox repository (every path lies in the test's own mkdtemp
@@ -11,6 +12,7 @@ import errno
 import os
 import signal
 import stat
+import sys
 import unittest
 from unittest import mock
 
@@ -18,7 +20,7 @@ from gates import gate_schema
 from gates.lib import config, plugin, store, yamlsub
 from gates.lib.result import GateError
 from gates.tools import doctor, githooks, index
-from tests.doctor_base import Base, put
+from tests.doctor_base import Base, CONTEXT_OK, clear, put
 from tests.helpers import git, make_repo, minimal_config, write_record
 from tests.test_index import dec, fnd
 
@@ -705,6 +707,221 @@ class DoctorBytesTest(Base):
             "PASS doctor.githooks.pre-commit", "PASS doctor.githooks.pre-push",
             "FAIL doctor.githooks.hooks-path: core.hooksPath is set (hooks-\\ua7c0); unset it to install the hooks"])
         self.assertEqual(code, 1)
+
+    # ============================================================================================ part C1 (4d.4)
+    PS = ".strict-delivery/state/plans"
+    HANDOFF = b"---\nschema: handoff/1\nplan: p\nblock: 2a\n---\nbody\n"
+    OUTSIDE_HANDOFF = b"---\nschema: handoff/1\nplan: p\nblock: 2a\nnot_a_key: [\n---\n"  # a handoff that does not load
+
+    def handoff_at(self, name="p", data=None):
+        path = os.path.join(self.r, self.PS, name, "handoff.md")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        put(path, self.HANDOFF if data is None else data)
+        return path
+
+    def rel_handoff(self, name="p"):
+        return "%s/%s/handoff.md" % (self.PS, name)
+
+    def indexes_line(self, out):
+        found = [ln for ln in out.splitlines() if ln.split(":")[0].endswith(" doctor.indexes")]
+        self.assertEqual(len(found), 1, found)
+        return found[0]
+
+    def swap_at_the_index_lstat(self, path, swap):
+        """``(patch, fired)``: the first ``os.lstat`` of ``path`` made by ``decisions._regular_file_text`` (the index's own
+        check of the handoff) answers as the regular file it is and then ``swap()`` replaces the object: swapped after the
+        check, before the read. Other lstats of the path (the schema walk, the lister) are not touched."""
+        real, fired = os.lstat, []
+
+        def lstat(p, *a, **kw):
+            st = real(p, *a, **kw)
+            if p == path and not fired and sys._getframe(1).f_code.co_name == "_regular_file_text":
+                fired.append(1)
+                swap()
+            return st
+        return mock.patch.object(os, "lstat", lstat), fired
+
+    def swappers(self, path):
+        """``{name: (swap function, restore function, the reason the descriptor walk gives)}`` for the handoff at ``path``;
+        the outside objects lie in this test's own sandbox."""
+        out_dir = os.path.join(self.tmp, "outside-dir")
+        os.makedirs(out_dir, exist_ok=True)
+        put(os.path.join(out_dir, "handoff.md"), self.OUTSIDE_HANDOFF)
+        out_file = os.path.join(self.tmp, "outside-handoff.md")
+        put(out_file, self.OUTSIDE_HANDOFF)
+        folder = os.path.dirname(path)
+
+        def aside(p):
+            os.rename(p, p + ".aside")
+
+        def back(p):
+            clear(p)
+            os.rename(p + ".aside", p)
+        return {
+            "symlink to an outside file": (lambda: (aside(path), os.symlink(out_file, path)), lambda: back(path), "is a symlink"),
+            "fifo": (lambda: (aside(path), os.mkfifo(path)), lambda: back(path), "is not a regular file"),
+            "directory": (lambda: (aside(path), os.mkdir(path)), lambda: back(path), "is not a regular file"),
+            "plan folder to a symlink to an outside directory":
+                (lambda: (aside(folder), os.symlink(out_dir, folder)), lambda: back(folder), "parent %s/p is a symlink" % self.PS),
+            "plan folder to a file":
+                (lambda: (aside(folder), put(folder, b"x\n")), lambda: back(folder), "parent %s/p is not a directory" % self.PS),
+        }
+
+    def test_c1_the_handoff_at_the_check_keeps_the_verdicts(self):  # D1 C: the lstat chain's verdicts are unchanged
+        self.green()
+        p = self.handoff_at()
+        inside = os.path.join(self.tmp, "inside-handoff.md")
+        put(inside, self.HANDOFF)
+        refused = "FAIL doctor.indexes: %s: cannot be read as a UTF-8 regular file (%%s)" % self.rel_handoff()
+        for name, make, want in (
+                ("regular", lambda: put(p, self.HANDOFF), "PASS doctor.indexes"),
+                ("absent", lambda: None, "PASS doctor.indexes"),
+                ("symlink to a file", lambda: os.symlink(inside, p), refused % "not a regular file"),
+                ("directory", lambda: os.mkdir(p), refused % "not a regular file"),
+                ("fifo", lambda: os.mkfifo(p), refused % "not a regular file"),
+                ("non-UTF-8 bytes", lambda: put(p, b"---\nblock: \xff\n---\n"), refused % "not valid UTF-8")):
+            if os.path.lexists(p):
+                clear(p)
+            make()
+            with self.subTest(state=name):
+                self.alarmed()
+                code, out, err = self.run_doctor()
+                self.assertEqual(self.indexes_line(out), want)
+                self.assertEqual(err, "")
+
+    def test_c1_each_handoff_opened_once_per_run(self):  # D3, R1, F-20261128-76jn: the registers' read and the index's are one
+        self.green()
+        self.handoff_at("p")
+        self.handoff_at("q")
+        with OpenSpy(self, "handoff.md") as spy:
+            code, out, err = self.run_doctor()
+        self.assertEqual(self.indexes_line(out), "PASS doctor.indexes")
+        self.assertEqual(self.by_path(spy), [])  # nothing reads a handoff by path any more
+        self.assertEqual(len(spy.fd_opens), 2, spy.fd_opens)  # one per plan folder
+
+    def test_c1_a_handoff_swapped_after_the_index_check_is_refused_with_the_walks_reason(self):  # D1 W, D2, F-20261128-76jn
+        # (the schema check of doctor.registers does not read handoffs: the index's read is the first ask of the run's reader)
+        self.green()
+        path = self.handoff_at()
+        for name in self.swappers(path):
+            with self.subTest(swapped_to=name):
+                swap, restore, why = self.swappers(path)[name]
+                patch, fired = self.swap_at_the_index_lstat(path, swap)
+                self.alarmed()
+                try:
+                    with patch, OpenSpy(self, "handoff.md") as spy:
+                        code, out, err = self.run_doctor()
+                finally:
+                    if fired:
+                        restore()
+                self.assertEqual(fired, [1])
+                self.assertEqual(self.indexes_line(out), "FAIL doctor.indexes: %s: cannot be read as a UTF-8 regular file (%s)"
+                                 % (self.rel_handoff(), why))
+                self.assertIn("FAIL doctor.generated-tracked: not checked: doctor.indexes failed", out.splitlines())
+                self.assertEqual((spy.fd_opens, spy.path_opens), ([], []))  # refused before any open, inside or outside
+                self.assertEqual((code, err), (1, ""))
+
+    def test_c1_a_handoff_swapped_to_absent_after_the_check_is_refused_on_the_index(self):  # D1 W: fail closed, not "none"
+        self.green()
+        path = self.handoff_at()
+        patch, fired = self.swap_at_the_index_lstat(path, lambda: os.rename(path, path + ".aside"))
+        with patch:
+            code, out, err = self.run_doctor()
+        self.assertEqual(fired, [1])
+        self.assertEqual(self.indexes_line(out), "FAIL doctor.indexes: %s: cannot be read as a UTF-8 regular file "
+                         "(cannot read file (No such file or directory))" % self.rel_handoff())
+
+    def test_c1_the_handoff_read_of_render_takes_exact_bytes_from_the_reader_once(self):  # X1, R1: index.render's reader contract
+        class B(bytes):
+            pass
+        self.green()
+        self.handoff_at()
+        cfg = config.load(self.r)
+        calls = []
+        read = self.reader_over_files(calls)
+        want = index.render(self.r, cfg)
+        self.assertEqual(index.render(self.r, cfg, read=read), want)
+        self.assertEqual(calls, [self.rel_handoff()])  # asked once, after the lstat chain
+        what = "%s: cannot be read as a UTF-8 regular file (%%s)" % self.rel_handoff()
+        for bad, why in ((None, "cannot read file (%s)" % os.strerror(errno.ENOENT)),
+                         (B(self.HANDOFF), "the bytes read must be of type bytes"),
+                         (self.HANDOFF.decode(), "the bytes read must be of type bytes"),
+                         (b"\xff", "not valid UTF-8")):
+            with self.subTest(returned=type(bad).__name__), self.assertRaises(GateError) as ctx:
+                index.render(self.r, cfg, read=lambda rel: bad if rel == self.rel_handoff() else read(rel))
+            self.assertEqual(str(ctx.exception), what % why)
+
+        def boom(rel):
+            raise yamlsub.YamlError(0, "%s: boom" % rel)
+        with self.assertRaises(GateError) as ctx:  # the reader's own refusal: its reason, the file name once
+            index.render(self.r, cfg, read=boom)
+        self.assertEqual(str(ctx.exception), what % "boom")
+        self.assertEqual(index.render(self.r, cfg), want)  # no reader: read by path, as ever
+
+    def test_c1_handoff_blocks_of_4300_and_4301_digits_give_one_verdict(self):  # PC1
+        self.green()
+        for quoted in (False, True):
+            seen = set()
+            for n in (4300, 4301):
+                block = ('"%s"' if quoted else "%s") % ("1" * n)
+                self.handoff_at(data=("---\nschema: handoff/1\nplan: p\nblock: %s\n---\n" % block).encode())
+                with self.subTest(digits=n, quoted=quoted):
+                    code, out, err = self.run_doctor()
+                    seen.add(self.indexes_line(out))
+            self.assertEqual(len(seen), 1, seen)
+            self.assertEqual(seen.pop().startswith("PASS"), quoted)
+
+    def test_c1_a_plan_folder_holding_u_a7c0_gives_one_verdict(self):  # PC1: Cn on 3.9, Lu on 3.13
+        self.green()
+        path = self.handoff_at("pꟀ")
+        os.unlink(path)
+        os.mkdir(path)
+        code, out, err = self.run_doctor()
+        self.assertEqual(self.indexes_line(out), "FAIL doctor.indexes: %s/p\\ua7c0/handoff.md: cannot be read as a UTF-8 "
+                         "regular file (not a regular file)" % self.PS)
+        os.rmdir(path)
+        put(path, self.HANDOFF)
+        with OpenSpy(self, "handoff.md") as spy:
+            code, out, err = self.run_doctor()
+        self.assertEqual(self.indexes_line(out), "PASS doctor.indexes")
+        self.assertEqual((self.by_path(spy), len(spy.fd_opens)), ([], 1))
+
+    # ------------------------------------------------------------- F-20261129-ck53: doctor.context rows with no test
+    CTX_BAD_PATH = ("FAIL doctor.input: .strict-delivery/config.yml: paths.context: "
+                    "must be a non-empty normalised repo-relative path of printable characters")
+
+    def context_run(self, value):
+        self.set_cfg(paths={"context": value})
+        self.alarmed()
+        return self.run_doctor()
+
+    def test_ck53_h5_context_equal_to_the_config_file_is_refused_on_the_context_line(self):  # H5 equal: fail closed
+        code, out, err = self.context_run(CONFIG)
+        lines = out.splitlines()
+        self.assertEqual((code, err), (1, ""))
+        self.assertEqual(lines[:2], ["PASS doctor.python", "PASS doctor.input"])
+        self.assertTrue(lines[2].startswith("FAIL doctor.context: .strict-delivery/config.yml: schema: expected context/1, "
+                                            "got config/2"), lines[2])
+
+    def test_ck53_h5_context_containing_the_config_file_is_refused_on_the_context_line(self):  # H5 nested: a directory
+        code, out, err = self.context_run(".strict-delivery")
+        self.assertEqual((code, err), (1, ""))
+        self.assertEqual(out.splitlines()[:3], ["PASS doctor.python", "PASS doctor.input",
+                                                "FAIL doctor.context: .strict-delivery: is not a regular file"])
+
+    def test_ck53_h7_context_outside_the_root_is_refused_and_nothing_outside_is_read(self):  # H7
+        put(os.path.join(self.tmp, "outside.yml"), CONTEXT_OK)  # beside the repository root, valid as a context file
+        for value, name in (("../outside.yml", "outside.yml"), ("/etc/hosts", "hosts")):
+            with self.subTest(value=value), OpenSpy(self, name) as spy:
+                code, out, err = self.context_run(value)
+                self.assertEqual((code, err, out.splitlines()), (1, "", ["PASS doctor.python", self.CTX_BAD_PATH]))
+                self.assertEqual((spy.fd_opens, spy.path_opens), ([], []))
+
+    def test_ck53_context_path_not_normalised_is_refused(self):  # H5/H7 (IN4): the configured path must be normalised
+        for value in ("a//b.yml", "./ctx.yml", ".strict-delivery/../x.yml"):
+            with self.subTest(value=value):
+                code, out, err = self.context_run(value)
+                self.assertEqual((code, err, out.splitlines()), (1, "", ["PASS doctor.python", self.CTX_BAD_PATH]))
 
 
 if __name__ == "__main__":

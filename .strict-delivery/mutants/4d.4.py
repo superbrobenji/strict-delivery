@@ -13,6 +13,12 @@
 # type of the bytes, `read` is None or callable (five operand ids), the reader's refusal; the `read is None` selectors and the
 # absent-file condition are conditions that are not guards: one id each. Old ids 4d4-a1-10 and -11 are re-pointed (the memo key
 # is now `slot`); 4d.3 d3-dr-255-1 and 4d-mutants d3-dr-514-2 are re-pointed (`_has_header` and `_hooks_installed` take the reader).
+# Part C1 (id 4d4-c1-1; the plan folders' handoffs of `index.render` read through the run's reader: `_tree_handoffs`' refusal of
+# the reader, F-20261128-76jn; same rules): one guard id, the `YamlError` handler. The `read` passed on (`_specs_and_plans`,
+# `_tree_handoffs`, `_regular_file_text`) is an argument, no condition (:100); the `read is None` selector and the exact-type
+# checks are 4d4-a2-*/-a3-* (`need_read`, `_regular_file_text`); the handler's message equals the architecture read's (4d4-a3-20
+# stands). The ck53 tests (doctor.context rows) add no production code and so no id. No old id changed text (git grep -F on
+# index.py and doctor.py in .strict-delivery/mutants/: only 4d4-a2-21 and 4d4-a3-20, both still matching once).
 M = {
     # doctor._Reader.bytes: the exact type of rel, the normalised path, the memo
     "4d4-a1-1": ("gates/tools/doctor.py", '        if type(rel) is not str:', '        if type(rel) is str:'),
@@ -96,6 +102,8 @@ M = {
     '4d4-a3-18': ('gates/tools/githooks.py', '"the hook reader must be callable or None"', '"the hook reader must be callable or NoneX"'),
     '4d4-a3-19': ('gates/lib/decisions.py', '    if read is not None:\n        return yamlsub.read_via(', '    if read is None:\n        return yamlsub.read_via('),
     '4d4-a3-20': ('gates/tools/index.py', '    except yamlsub.YamlError as e:\n        raise GateError("%s: cannot be read as a UTF-8', '    except yamlsub.EmitError as e:\n        raise GateError("%s: cannot be read as a UTF-8'),
+    # Task 4d.4 part C1: the plan folders' handoffs through the run's reader
+    '4d4-c1-1': ('gates/tools/index.py', '        except yamlsub.YamlError as e:\n            raise GateError("%s: cannot be read as a UTF-8', '        except yamlsub.EmitError as e:\n            raise GateError("%s: cannot be read as a UTF-8'),
 }
 KILL = {
     "4d4-a1-1": ("tests.test_doctor_bytes",),
@@ -171,6 +179,7 @@ KILL = {
     '4d4-a3-18': ('tests.test_doctor_bytes',),
     '4d4-a3-19': ('tests.test_doctor_bytes',),
     '4d4-a3-20': ('tests.test_doctor_bytes',),
+    '4d4-c1-1': ('tests.test_doctor_bytes',),
 }
 GUARD = (
     "4d4-a1-1",
@@ -232,4 +241,5 @@ GUARD = (
     '4d4-a3-17',
     '4d4-a3-18',
     '4d4-a3-20',
+    '4d4-c1-1',
 )

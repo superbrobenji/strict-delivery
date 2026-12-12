@@ -12,8 +12,8 @@ are read once through the per-run ``_Reader`` (that same walk): the config is pa
 file by ``context.load_text``, and ``gate_schema.check``, ``index.render`` and ``githooks.status`` take their bytes from
 the reader (``read=``, ``_lib_read``, ``_hook_read``), so no file is opened twice in a run; the plugin manifest is read
 once by ``_Reader.manifest`` (``plugin.manifest``: opened non-blocking and ``fstat``ed; a symlinked ``plugin.json`` is
-followed, FS6). Files a library still reads by path are not covered by that: the handoffs of ``index.render`` and the
-files a decision's ``landed_in`` names.
+followed, FS6). The plan folders' handoffs of ``index.render`` are read the same way. Files a library still reads by path
+are not covered by that: the files a decision's ``landed_in`` names.
 """
 from __future__ import annotations
 

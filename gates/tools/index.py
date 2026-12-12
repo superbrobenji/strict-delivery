@@ -173,9 +173,11 @@ def _handoff(text: str, where: str) -> tuple:
     return block, spec
 
 
-def _tree_handoffs(root: str, plan_state: str) -> dict:
+def _tree_handoffs(root: str, plan_state: str, read: Optional[Callable[[str], Optional[bytes]]] = None) -> dict:
     """``{folder name: (block, specs)}`` for each real folder of ``plan_state`` in the working tree that holds a
-    ``handoff.md``; one that does not read or load is a GateError naming the file."""
+    ``handoff.md``; one that does not read or load is a GateError naming the file. ``read`` (Task 4d.4; ``None``: each
+    file is opened by path): the bytes after the ``lstat`` chain come from ``read(rel)``; its refusal (a ``YamlError``
+    ``"<rel>: <reason>"``) gives ``<reason>`` in the GateError."""
     try:
         names = sorted(os.listdir(os.path.join(root, *plan_state.split("/"))))
     except (FileNotFoundError, NotADirectoryError):
@@ -191,9 +193,11 @@ def _tree_handoffs(root: str, plan_state: str) -> dict:
             continue
         rel = "%s/%s/handoff.md" % (plan_state, n)
         try:
-            text = decisions._regular_file_text(root, rel)
+            text = decisions._regular_file_text(root, rel, read)
         except FileNotFoundError:
             continue
+        except yamlsub.YamlError as e:
+            raise GateError("%s: cannot be read as a UTF-8 regular file (%s)" % (rel, e.reason.removeprefix(rel + ": "))) from None
         except (OSError, UnicodeDecodeError) as e:
             why = "not valid UTF-8" if isinstance(e, UnicodeDecodeError) else _why(e)
             raise GateError("%s: cannot be read as a UTF-8 regular file (%s)" % (rel, why)) from None
@@ -262,8 +266,8 @@ def _inside_root(root: str, directory: str) -> bool:
     return real == base or real.startswith(base.rstrip(os.sep) + os.sep)
 
 
-def _specs_and_plans(root: str, cfg: dict, progs: list) -> list:
-    """The ``## Specs and plans`` lines (programs design 9: every state is derived)."""
+def _specs_and_plans(root: str, cfg: dict, progs: list, read: Optional[Callable[[str], Optional[bytes]]] = None) -> list:
+    """The ``## Specs and plans`` lines (programs design 9: every state is derived). ``read``: see ``_tree_handoffs``."""
     paths = cfg["paths"]
     plan_dir = _norm_dir(paths["plans"], "paths.plans")
     spec_dir = _norm_dir(paths["specs"], "paths.specs")
@@ -274,7 +278,7 @@ def _specs_and_plans(root: str, cfg: dict, progs: list) -> list:
     if plan_dir == spec_dir or _same_dir(root, plan_dir, spec_dir):  # one path would sit in two states
         raise GateError("cfg: paths.plans and paths.specs must be different directories")
     hist = _has_commit(root)
-    handoffs = _tree_handoffs(root, plan_state)
+    handoffs = _tree_handoffs(root, plan_state, read)
     named = {s for _, specs in handoffs.values() for s in specs}
     source = {}   # plan path -> in-progress suffix of the first live program naming it
     local = set(gitinfo.local_branches(root)) if progs else set()
@@ -414,7 +418,7 @@ def _overview(root: str, cfg: dict, fins: list, n_in_force: int, in_force_rel: s
         lines.append(_md_link(posixpath.basename(paths["architecture"]), _link(paths["architecture"], here)))
         lines.extend("- " + _one_line(ln[3:], " ") for ln in arch.split("\n") if ln.startswith("## "))
     progs = _live(root, cfg)
-    lines += ["", "## Specs and plans"] + _specs_and_plans(root, cfg, progs)
+    lines += ["", "## Specs and plans"] + _specs_and_plans(root, cfg, progs, read)
     lines += ["", "## Live programs"] + _live_programs(root, cfg, progs)
     lines += ["", "## Open findings"]
     open_ = [r for r in fins if not findings.is_resolved(r.row)]
@@ -429,8 +433,9 @@ def _overview(root: str, cfg: dict, fins: list, n_in_force: int, in_force_rel: s
 
 def render(root: str, cfg: dict, read: Optional[Callable[[str], Optional[bytes]]] = None) -> dict:
     """Repo-relative path -> text for the four generated files, in a fixed order; writes nothing. ``read`` (Task 4d.4;
-    ``None``: the records and the architecture file are read by path): the reader of ``Store.load``, asked once per
-    record file, and of the architecture file (after its ``lstat`` chain, once); the handoffs are not read through it."""
+    ``None``: the records, the architecture file and the plan folders' handoffs are read by path): the reader of
+    ``Store.load``, asked once per record file, and of the architecture file and each handoff (after its ``lstat`` chain,
+    once)."""
     yamlsub.need_read(read)
     gitinfo._require_toplevel(root)
     decs = _records(root, "decision", cfg, decisions.validate, read)
