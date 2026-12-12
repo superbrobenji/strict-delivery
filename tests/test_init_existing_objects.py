@@ -45,6 +45,14 @@ class that the first product left out, each a cell of the product and not a hand
 * N1 the workflow object beside another line naming it: ``pair-ci-arch`` (``paths.architecture`` is the workflow path: one object,
   one line naming both keys) and ``pair-ci-named`` (a state directory below it: ``_dir_plan``'s line names it, ours adds none).
 
+Fix round 1 part b2 (F-20261211-4a2u, the rest): W the CI workflow's parents with ci false (``ci-gh``, ``ci-ghwf``) and ci true
+(``ci-on-gh``, ``ci-on-ghwf``: ``managed``'s own line stands); K1 ``.git/hooks`` with mode 000 (state ``unreadable`` of ``hooks-off``,
+``hooks-on``, ``wt-hooks``); K2 a hook entry beside a valid shim with git_hooks false (``hook-pc``, ``hook-pp``; the controls
+``hook-ok``, ``hook-both``; ``pair-hookentry-named``); U2 ``core.hooksPath`` inside the common git directory of a linked worktree
+(``hp-cd``); D a generated workflow ``doctor.ci`` FAILs on (``ci-off`` states ``gen-*``); PC1 ``pc1-a7c0-hooks`` and the hook files
+of 4300 and 4301 digits. A hook that is ``missing`` or ``stale`` beside a valid shim (``doctor.githooks.<name>``) and a hooks path with
+an installed shim (``doctor.githooks.hooks-path``) are not in the product: init does not judge them (reported).
+
 The class text, per member: no FIFO is ever opened blocking (the reads of ``init`` and of this module use ``O_NONBLOCK``)."""
 import contextlib
 import errno
@@ -57,7 +65,8 @@ import stat
 import tempfile
 from unittest import mock
 
-from gates.lib import plugin, yamlsub
+from gates.lib import config, plugin, templates, yamlsub
+from gates.lib.result import GateError
 from gates.tools import githooks, init
 from tests import helpers
 from tests.helpers import git
@@ -102,10 +111,21 @@ STATES = {
     "plans": ("absent", "file", "dir", "fifo", "dangling", "dangling-out", *LINKS, *PARENT, *LOCKED),
     "context": ("absent", "file", "dir", "fifo", "dangling", "link-file-in", "link-file-out", "nonutf8", *CONTEXT_BAD),
 }
-# The workflow's parents (``.github``, ``.github/workflows`` a link or a file) are no state of the product: doctor FAILs on them
-# (``doctor.extras``: ``parent .github is not a directory``), but tests.test_init_path_matrix pins them accepted at plan (cells HP-gh and
-# HP-ghwf, hand oracle ``doctor_fails``, unchanged by this round): a divergence of the brief, reported under Decision needed.
-CI_STATES = ("absent", "file", "dir", "fifo", "dangling", "link-file-in", "link-file-out", "nonutf8", *LOCKED)
+# Fix round 1 part b2 (F-20261211-4a2u, W, D): the workflow's parents (``ci-gh``: ``.github``, ``ci-ghwf``: ``.github/workflows``)
+# are states of the product too; ``doctor._read_bytes`` FAILs on a parent that is a link or no directory (``doctor.extras``). D:
+# a generated workflow (its first line the generated-file header) that ``doctor._ci_line`` FAILs on (``doctor.ci``): another pin,
+# the right pin and other bytes, no pin line; the current one is the control.
+CI_STATES = ("absent", "file", "dir", "fifo", "dangling", "link-file-in", "link-file-out", "nonutf8", *LOCKED,
+             "gen-oldpin", "gen-stale", "gen-nopin", "gen-current")
+GEN_REASON = {"gen-oldpin": "pin v0.0.9 differs from v0.1.0", "gen-stale": "stale",
+              "gen-nopin": "pin not found differs from v0.1.0"}
+PARENT_STATES = ("absent", "dir", "file", "fifo", "dangling", "link-file-in", "link-file-out", "link-dir-in", "link-dir-out",
+                 "nonutf8", *LOCKED)
+PARENT_OBJECTS = ("ci-gh", "ci-ghwf", "ci-on-gh", "ci-on-ghwf")  # ci false, then ci true (W2)
+# K2: a hook entry beside a valid shim; the entry states by hand (an absent or stale entry is ``missing`` or ``stale``, no ``foreign``)
+HOOK_ENTRY_STATES = ("file", "fifo", "dangling", "dir", "nonutf8", "link-file-in", "int4300", "int4301",
+                     *(("unreadable-file",) if CAN_LOCK else ()))
+HOOK_NAMES = {"hook-pc": ("pre-commit", "pre-push"), "hook-pp": ("pre-push", "pre-commit")}  # (the entry, the valid shim)
 LOCKED_KEYS = ("decisions", "findings", "claims", "plan_state", "programs")  # doctor lists these directories
 # By hand, from doctor's text: the doctor checks that FAIL on an unreadable state directory (the stores are read by registers
 # and by the index render, claims and programs by registers only).
@@ -113,15 +133,19 @@ LOCKED_CHECKS = {"decisions": ("doctor.registers", "doctor.indexes"), "findings"
                  "claims": ("doctor.registers",), "plan_state": ("doctor.registers", "doctor.indexes"),
                  "programs": ("doctor.registers",)}
 UNREADABLE = "cannot read the directory (Permission denied)"
+UNOPENABLE = "%s cannot be opened as a directory"
 HOOKS_STATES = ("absent", "dir", "file", "fifo", "dangling", "link-file-in", "link-dir-in", "link-dir-out", "nonutf8",
-                "git-link")
-WT_STATES = ("absent", "dir", "file", "fifo", "dangling", "link-dir-in")  # the common git directory of a linked worktree
+                "git-link", *LOCKED)
+WT_STATES = ("absent", "dir", "file", "fifo", "dangling", "link-dir-in", *LOCKED)  # the common git directory of a linked worktree
+HPCD_STATES = ("absent", "dir", "file", "fifo", "dangling", "link-file-in", "link-dir-in", "link-dir-out", "nonutf8",
+               *LOCKED)  # U2: core.hooksPath is ``<common>/myhooks`` of a linked worktree
 HP_STATES = ("absent", "dir", "file", "fifo", "link-dir-in")  # core.hooksPath inside the root
 CONTROL_STATES = ("absent", "file", "dir", "fifo", "link-dir-in")
 SINGLES = ("pair-arch-index", "pair-specs-plans", "pair-hooks-named", "pair-named-parent", "pair-specs-eq-plans",
            "pair-outside-both", "pair-nonascii", "pair-planned-git", "pair-below-hooks", "pair-migrate-link",
            "pair-migrate-ctl", "pair-grandparent-out", "pair-ci-arch", "pair-ci-named", "pc1-4300", "pc1-4301", "pc1-a7c0",
-           "pc1-a7c0-state", "healthy-default", "healthy-moved", "healthy-specs-root")
+           "pc1-a7c0-state", "healthy-default", "healthy-moved", "healthy-specs-root",
+           "hook-ok", "hook-both", "pair-hookentry-named", "pc1-a7c0-hooks")
 N_GUARDED = {"architecture": 12, "index": 14, "reviews": 11 + len(LOCKED), "specs": 12 + len(LOCKED),
              "plans": 12 + len(LOCKED), "context": 12}
 
@@ -136,17 +160,24 @@ def members():
                         ("hp-in", HP_STATES), ("hp-out", ("file", "fifo")), ("hp-on", ("file",)),
                         ("hp-dd", ("file",))):
         out.extend((obj, "default", st) for st in states)
+    out.extend(("hp-cd", "default", st) for st in HPCD_STATES)
+    for obj in HOOK_NAMES:
+        out.extend((obj, "default", st) for st in HOOK_ENTRY_STATES)
     out.extend(("ci-off", "default", st) for st in CI_STATES)
+    for obj in PARENT_OBJECTS:
+        out.extend((obj, "default", st) for st in PARENT_STATES)
     for key in (*STATE_KEYS, "receipts"):
         out.extend(("ctl-" + key, "default", st) for st in CONTROL_STATES + LOCKED)
     out.extend((s, "moved" if s == "healthy-moved" else "default", "-") for s in SINGLES)
     return out
 
 
-# By hand (L = 1 unless root): guarded keys 24 + 28 + 2 (11 + L) + 2 (12 + L) + 2 (12 + L) + 24 = 146 + 6 L; hooks 10 + 10 + 6 + 5 + 2 + 1 + 1
-# = 35; controls 7 (5 + L) = 35 + 7 L; the workflow 8 + L; singles 13 + 5 (the five of F-20261211-y6iv and -ijdr, ``pair-planned-git``
-# to ``pair-grandparent-out``) + 3 (``pair-ci-arch``, ``pair-ci-named``, ``pc1-a7c0-state``): 21. 222 before this round.
-MEMBER_COUNT = 146 + 35 + 35 + 8 + 21 + 14 * len(LOCKED)
+# By hand (L = 1 unless root): guarded keys 24 + 28 + 2 (11 + L) + 2 (12 + L) + 2 (12 + L) + 24 = 146 + 6 L; hooks (10 + L) + (10 + L) +
+# (6 + L) + 5 + 2 + 1 + 1 = 35 + 3 L; the hooks path in a linked worktree's common directory (U2) 9 + L; the hook entries 2 (8 + L)
+# = 16 + 2 L; the workflow's parents 4 (10 + L) = 40 + 4 L; controls 7 (5 + L) = 35 + 7 L; the workflow 12 + L (8 + L, and the four
+# generated texts of D); singles 21 + 4 (``hook-ok``, ``hook-both``, ``pair-hookentry-named``, ``pc1-a7c0-hooks``) = 25.
+# 259 (245 as root) before this round: 318 + 24 L.
+MEMBER_COUNT = 146 + 35 + 9 + 16 + 40 + 35 + 12 + 25 + 24 * len(LOCKED)
 
 
 def snapshot(root):
@@ -236,17 +267,47 @@ def expected_hooks(obj, state):
         return "core.hooksPath is set (.githooks); unset it to install the hooks"
     if obj == "wt-hooks":
         shown, sub = "<D>/r/.git/hooks", "hooks"
+    elif obj == "hp-cd":  # U2: ``doctor._locate`` judges the common git directory as a base, whatever sets the hooks path
+        shown, sub = "<D>/r/.git/myhooks", "myhooks"
     elif obj == "hp-in":
         shown, sub = ".githooks", ".githooks"
     else:
         shown, sub = ".git/hooks", ".git/hooks"
     if state == "git-link":
         return hooks_line(shown, SYM % ".git")
+    if state == "unreadable":  # (a): ``doctor._dir_safe`` opens every component with O_DIRECTORY, which mode 000 refuses
+        if obj == "hooks-on":  # git_hooks true: init's own ``githooks.<name>: foreign`` lines stand, then ours
+            return ["githooks.pre-commit: foreign", "githooks.pre-push: foreign", hooks_line(shown, UNOPENABLE % sub)]
+        return hooks_line(shown, UNOPENABLE % sub)
     if state in ("file", "fifo", "nonutf8"):
         return hooks_line(shown, NOTDIR % sub)
     if state in ("dangling", "link-file-in", "link-dir-in", "link-dir-out"):
         return hooks_line(shown, SYM % sub)
     return None
+
+
+def hook_entry_line(name):
+    """By hand: the one line of a hook entry that ``githooks.status`` calls ``foreign`` while doctor calls it (K2: git_hooks false, the
+    other hook a valid shim, so ``doctor`` runs ``_githooks``)."""
+    return ".git/hooks/%s (git hook): not a hook shim of this framework; doctor refuses this repository state " \
+           "(doctor.githooks.%s: foreign)" % (name, name)
+
+
+def expected_parent(obj, state):
+    """By hand, from ``doctor._read_bytes``: a parent of the workflow that is a link or no directory FAILs ``doctor.extras`` whatever
+    ``ci`` says (W1); ``None`` when it does not. With ``ci`` true init plans the workflow itself, and its own line stands (W2)."""
+    rel = ".github" if obj.endswith("-gh") else ".github/workflows"
+    if state in ("absent", "dir"):
+        return None
+    if obj.startswith("ci-on"):  # W2: init plans the workflow itself; ``managed``'s own refusal names it first, and ours adds none
+        if state == "unreadable":
+            return ("input", "FAIL init.input: %s: cannot read (Permission denied)\n" % CI)
+        return [CI + ": parent %s is not a directory" % rel]
+    if state == "unreadable":  # lstat of the next component fails: that component is the object
+        where = CI if rel == ".github/workflows" else ".github/workflows"
+        return [obj_line(where, ["CI workflow"], "%s cannot be read (Permission denied)" % where, ["doctor.extras"])]
+    reason = (NOTDIR if state in ("file", "fifo", "nonutf8") else SYM) % rel
+    return [obj_line(rel, ["CI workflow"], reason, ["doctor.extras"])]
 
 
 def obj_line(path, labels, reason, checks):
@@ -259,8 +320,20 @@ def expected(m):
     obj, layout, state = m
     if obj in BAD_TEXT and state in BAD_TEXT[obj]:  # E3: doctor's own validator refuses the bytes
         return ("content", LAYOUTS[layout][obj], obj, "doctor.context" if obj == "context" else "doctor.registers")
+    if obj in PARENT_OBJECTS:  # W1, W2
+        return expected_parent(obj, state)
+    if obj in HOOK_NAMES:  # K2: the entry beside a valid shim
+        return [hook_entry_line(HOOK_NAMES[obj][0])]
+    if obj in ("hook-ok", "hook-both"):  # both shims valid; neither a shim, so doctor never calls ``githooks.status``
+        return None
+    if obj == "pair-hookentry-named":  # the state directory ``decisions`` is the entry: ``_dir_plan``'s line names it, ours adds none
+        return ".git/hooks/pre-commit: exists and is not a directory"
+    if obj == "pc1-a7c0-hooks":  # U+A7C0 in core.hooksPath: one line; ``safe_text`` escapes it where it is not printable (3.9)
+        return [hooks_line(".githooksꟀ", NOTDIR % ".githooksꟀ")]
     if obj == "ci-off":  # E2: ``doctor._Ci`` reads the workflow with ``_read_bytes``, whatever ``ci`` says of installing it
-        if state in ("absent", "file"):
+        if state in GEN_REASON:  # D: ``doctor._ci_line`` of a generated workflow
+            return [obj_line(CI, ["CI workflow"], GEN_REASON[state], ["doctor.ci"])]
+        if state in ("absent", "file", "gen-current"):
             return None
         reason = {"nonutf8": "is not valid UTF-8", "unreadable": "cannot be read (Permission denied)"}.get(
             state, "is not a regular file")
@@ -278,7 +351,7 @@ def expected(m):
         return None if line is None else [line]
     if obj == "context":
         return None if state in ("absent", "file") else "old"
-    if obj in ("hooks-off", "hooks-on", "wt-hooks", "hp-in", "hp-on", "hp-dd"):
+    if obj in ("hooks-off", "hooks-on", "wt-hooks", "hp-cd", "hp-in", "hp-on", "hp-dd"):
         return expected_hooks(obj, state)
     if obj == "hp-out":
         return None  # doctor never reads a hooks directory outside the root and the common git directory (Note H-2)
@@ -336,13 +409,14 @@ class Cases(helpers.GitIsolatedTestCase):
         self.ans_off = self.put_answers("off", False)
         self.ans_on = self.put_answers("on", True)
         self.ans_mig = self.put_answers("mig", False, migrate=True)
+        self.ans_ci = self.put_answers("ci", False, ci=True)  # W2: init plans the workflow itself
         self.locked = []  # the mode 000 paths of the member being run: the mode is restored before its sandbox is removed
 
-    def put_answers(self, name, hooks, migrate=None):
+    def put_answers(self, name, hooks, migrate=None, ci=False):
         path = os.path.join(self.tmp, "answers-%s.yml" % name)
         data = {"schema": "init-answers/1", "profile": "standard",
                 "models": {"tiers": {"tier1": "haiku", "tier2": "sonnet", "tier3": "opus"}}, "commands": COMMANDS,
-                "git_hooks": hooks, "ci": False, "merge_mode": "host", "subagents": {"depth": 5, "concurrent": 30},
+                "git_hooks": hooks, "ci": ci, "merge_mode": "host", "subagents": {"depth": 5, "concurrent": 30},
                 "protect_base": False, "base_branch": "main"}
         if migrate is not None:
             data["migrate"] = migrate
@@ -444,6 +518,25 @@ class Cases(helpers.GitIsolatedTestCase):
         else:
             raise AssertionError(state)
 
+    def shim(self, path, name):
+        """A valid hook shim at ``path``: what ``githooks.status`` calls ``ok`` (the bytes ``githooks.shim`` gives, mode 0o755)."""
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as fh:
+            fh.write(githooks.shim(name, githooks.framework_dir()))
+        os.chmod(path, 0o755)
+
+    def generated(self, root, state):
+        """D: the CI workflow as the framework generates it, at another pin, changed, without a pin line, or current."""
+        if state == "gen-nopin":
+            text = "# strict-delivery: generated by the test; do not edit\n"
+        else:
+            text = templates.ci_workflow(config.load(root), "v0.0.9" if state == "gen-oldpin" else "v0.1.0",
+                                         plugin.repository_slug(self.fw))
+            text += "# changed\n" if state == "gen-stale" else ""
+        path = os.path.join(root, *CI.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        self.write(path, text)
+
     @staticmethod
     def write(path, text):
         with open(path, "w", encoding="utf-8") as fh:
@@ -456,7 +549,7 @@ class Cases(helpers.GitIsolatedTestCase):
         paths = LAYOUTS[layout]
         answers = self.ans_off
         custom = None
-        if obj.startswith("pc1"):
+        if obj.startswith("pc1") and obj != "pc1-a7c0-hooks":
             long_path = "docs/" + "9" * (4300 if obj.endswith("4300") else 4301) + ".md"
             custom = ({"decisions": "design/Ꟁ/decisions"} if obj == "pc1-a7c0-state" else
                       {"architecture": {"pc1-4300": long_path, "pc1-4301": long_path, "pc1-a7c0": "docs/Ꟁ.md"}[obj]})
@@ -466,6 +559,8 @@ class Cases(helpers.GitIsolatedTestCase):
             custom = {"claims": CI + "/c"}
         elif obj == "pair-hooks-named":
             custom = {"decisions": ".git/hooks"}
+        elif obj == "pair-hookentry-named":
+            custom = {"decisions": ".git/hooks/pre-commit"}
         elif obj == "pair-named-parent":
             custom = {"reviews": ".strict-delivery/state/claims/rev"}
         elif obj == "pair-specs-eq-plans":
@@ -488,8 +583,37 @@ class Cases(helpers.GitIsolatedTestCase):
             if state in BAD_TEXT.get(obj, {}):  # E3: a regular file whose content doctor's validator refuses
                 text, state = BAD_TEXT[obj][state], "file"
             self.shape(d, root, os.path.join(root, paths[obj]), state, text)
+        elif obj == "ci-off" and state.startswith("gen-"):  # D
+            self.generated(root, state)
         elif obj == "ci-off":  # E2
             self.shape(d, root, os.path.join(root, *CI.split("/")), "unreadable-file" if state == "unreadable" else state, "x\n")
+        elif obj in PARENT_OBJECTS:  # W1, W2: ``.github`` or ``.github/workflows`` in the state, the workflow below it absent
+            answers = self.ans_ci if obj.startswith("ci-on") else self.ans_off
+            self.shape(d, root, os.path.join(root, *(".github" if obj.endswith("-gh") else ".github/workflows").split("/")),
+                       state, "x\n")
+        elif obj in HOOK_NAMES:  # K2: the entry in ``state``, the other hook a valid shim
+            name, other = HOOK_NAMES[obj]
+            hooks = os.path.join(root, ".git", "hooks")
+            self.shim(os.path.join(hooks, other), other)
+            digits = {"int4300": 4300, "int4301": 4301}  # PC1: a hook file of 4300 and 4301 digits
+            self.shape(d, root, os.path.join(hooks, name), "file" if state in digits else state,
+                       "9" * digits[state] + "\n" if state in digits else "x\n")
+        elif obj in ("hook-ok", "hook-both", "pair-hookentry-named"):
+            for name in githooks.NAMES:
+                path = os.path.join(root, ".git", "hooks", name)
+                if obj == "hook-ok" or (obj == "pair-hookentry-named" and name == "pre-push"):
+                    self.shim(path, name)
+                else:
+                    self.write(path, "x\n")
+        elif obj == "pc1-a7c0-hooks":
+            git(root, "config", "core.hooksPath", ".githooksꟀ")
+            self.shape(d, root, os.path.join(root, ".githooksꟀ"), "fifo", "x\n")
+        elif obj == "hp-cd":  # U2: core.hooksPath inside the common git directory of a linked worktree
+            git(root, "worktree", "add", "-q", os.path.join(d, "wt"), "-b", "wt")
+            git(root, "config", "core.hooksPath", os.path.join(root, ".git", "myhooks"))
+            if state != "absent":
+                self.shape(d, root, os.path.join(root, ".git", "myhooks"), state, "x\n")
+            root = os.path.join(d, "wt")
         elif obj in ("pair-ci-arch", "pair-ci-named"):  # the workflow path is a FIFO
             os.makedirs(os.path.join(root, ".github", "workflows"))
             os.mkfifo(os.path.join(root, *CI.split("/")))
@@ -618,6 +742,8 @@ class Cases(helpers.GitIsolatedTestCase):
             elif want == "NON-ASCII":  # D1's line names the spelling; the existing FIFO gets no second line
                 self.assertEqual(len(lines), 1, po)
                 self.assertIn("holds a character outside ASCII space to '~'", lines[0])
+            elif type(want) is tuple and want[0] == "input":  # init's own input refusal (no conflict line) stands
+                self.assertEqual(po, want[1])
             elif type(want) is tuple:  # E3: one line of the right form; the reason is the validator's own
                 _kind, path, key, check = want
                 head, tail = "%s (paths.%s): " % (path, key), "; doctor refuses this repository state (%s)" % check
@@ -630,6 +756,8 @@ class Cases(helpers.GitIsolatedTestCase):
                 key = "decisions" if m[0] == "pc1-a7c0-state" else "architecture"
                 self.assertIn("paths.%s: must be a non-empty normalised repo-relative path of printable characters" % key, po)
             else:
+                if m[0] == "pc1-a7c0-hooks":  # PC1: ``safe_text`` escapes U+A7C0 where the Unicode version does not print it
+                    lines = [ln.replace("\\ua7c0", "Ꟁ") for ln in lines]
                 self.assertEqual(lines, want, po)
 
 
@@ -640,7 +768,7 @@ class TestMembers(Cases):
     def test_generator(self):  # the product of the dimensions, counted by hand
         ms = members()
         self.assertEqual((len(ms), len(set(ms))), (MEMBER_COUNT, MEMBER_COUNT))
-        self.assertEqual(MEMBER_COUNT, 259 if CAN_LOCK else 245)
+        self.assertEqual(MEMBER_COUNT, 342 if CAN_LOCK else 318)
         for obj, n in N_GUARDED.items():
             self.assertEqual(len(STATES[obj]), n, obj)
         self.assertEqual(sorted(DEFAULT), sorted(MOVED))
@@ -654,14 +782,24 @@ class TestMembers(Cases):
             self.check(m)
         return len(ms)
 
-    def test_hooks_git_hooks_false(self):  # G1
-        self.assertEqual(self.group(lambda m: m[0] == "hooks-off"), 10)
+    def test_hooks_git_hooks_false(self):  # G1, K1 (mode 000)
+        self.assertEqual(self.group(lambda m: m[0] == "hooks-off"), 10 + len(LOCKED))
 
     def test_hooks_git_hooks_true(self):  # G2
-        self.assertEqual(self.group(lambda m: m[0] == "hooks-on"), 10)
+        self.assertEqual(self.group(lambda m: m[0] == "hooks-on"), 10 + len(LOCKED))
 
     def test_hooks_elsewhere(self):  # H: a linked worktree's common git directory, core.hooksPath inside and outside the root
-        self.assertEqual(self.group(lambda m: m[0] in ("wt-hooks", "hp-in", "hp-out", "hp-on", "hp-dd")), 15)
+        self.assertEqual(self.group(lambda m: m[0] in ("wt-hooks", "hp-in", "hp-out", "hp-on", "hp-dd")), 15 + len(LOCKED))
+
+    def test_hooks_path_in_common_dir(self):  # U2: core.hooksPath is ``<common>/myhooks`` of a linked worktree
+        self.assertEqual(self.group(lambda m: m[0] == "hp-cd"), 9 + len(LOCKED))
+
+    def test_hook_entries(self):  # K2: one hook an entry in a state, the other a valid shim; the controls: both valid, neither a shim
+        self.assertEqual(self.group(lambda m: m[0] in HOOK_NAMES or m[0] in ("hook-ok", "hook-both")),
+                         2 * len(HOOK_ENTRY_STATES) + 2)
+
+    def test_workflow_parents(self):  # W1, W2: ``.github`` and ``.github/workflows`` in each state, ci false and ci true
+        self.assertEqual(self.group(lambda m: m[0] in PARENT_OBJECTS), 4 * (10 + len(LOCKED)))
 
     def test_file_keys(self):  # G3, G4: architecture, index, context, at the default and the moved layout
         self.assertEqual(self.group(lambda m: m[0] in ("architecture", "index", "context")), 76)
@@ -673,7 +811,7 @@ class TestMembers(Cases):
         self.assertEqual(self.group(lambda m: m[0].startswith("ctl-") or m[0].startswith("healthy")), 35 + 7 * len(LOCKED) + 3)
 
     def test_one_line_per_object(self):  # H: two keys naming one object, one line; two directories that are one
-        self.assertEqual(self.group(lambda m: m[0].startswith("pair-")), 14)
+        self.assertEqual(self.group(lambda m: m[0].startswith("pair-")), 15)
 
     def test_unreadable_component(self):  # an lstat error that is neither ENOENT nor ENAMETOOLONG is the fault, in doctor's words
         want = ("docs/strict-delivery/architecture.md (paths.architecture): docs/strict-delivery/architecture.md cannot be "
@@ -696,7 +834,41 @@ class TestMembers(Cases):
             self.assertEqual(snapshot(d), before)
 
     def test_workflow(self):  # E2: the CI workflow with ci false, doctor.extras reads it
-        self.assertEqual(self.group(lambda m: m[0] == "ci-off"), 8 + len(LOCKED))
+        self.assertEqual(self.group(lambda m: m[0] == "ci-off"), 12 + len(LOCKED))  # E2, and D (the four generated texts)
+
+    def test_hook_status_refuses(self):  # K2: a ``githooks.status`` that raises a GateError is init's input refusal (as in ``_plan_hooks``)
+        with tempfile.TemporaryDirectory(dir=self.tmp) as d:
+            d = os.path.realpath(d)
+            root, answers = self.build(d, ("hook-pc", "default", "file"))
+            before = snapshot(d)
+            with mock.patch.object(init.githooks, "status", side_effect=GateError("framework refused")):
+                results = [self.init(sub, root, answers) for sub in ("plan", "apply")]
+            for code, out in results:
+                self.assertEqual((code, out), (1, "FAIL init.input: framework refused\n"), out)
+            self.assertEqual(snapshot(d), before)
+
+    def test_workflow_check_raises(self):  # D: doctor's ``_guarded``: a GateError is its own reason, any other exception "cannot be checked"
+        for exc, reason in ((GateError("no pin to check"), "no pin to check"),
+                            (ValueError("boom"), "cannot be checked: ValueError: boom")):
+            with self.subTest(reason=reason), tempfile.TemporaryDirectory(dir=self.tmp) as d:
+                root = os.path.join(d, "r")
+                shutil.copytree(self.template("default"), root, symlinks=True)
+                self.generated(root, "gen-current")
+                before = snapshot(d)
+                with mock.patch.object(init.doctor, "_ci_line", side_effect=exc):
+                    results = [self.init(sub, root, self.ans_off) for sub in ("plan", "apply")]
+                for code, out in results:
+                    self.assertEqual((code, self.conflicts(out)), (1, [obj_line(CI, ["CI workflow"], reason, ["doctor.ci"])]), out)
+                self.assertEqual(snapshot(d), before)
+
+    def test_generated_workflow_with_ci_true(self):  # D, W2's neighbour: with ci true the workflow is init's own (a note), no conflict line
+        with tempfile.TemporaryDirectory(dir=self.tmp) as d:
+            root = os.path.join(d, "r")
+            shutil.copytree(self.template("default"), root, symlinks=True)
+            self.generated(root, "gen-oldpin")
+            code, out = self.init("plan", root, self.ans_ci)
+            self.assertEqual((code, self.conflicts(out)), (0, []), out)
+            self.assertIn("note: %s: present at version v0.0.9; run /strict-delivery:upgrade" % CI, out)
 
     def test_context_cannot_be_checked(self):  # E3: an exception that is no GateError is doctor's "cannot be checked" FAIL (``_guarded``)
         want = (".strict-delivery/context.yml (paths.context): cannot be checked: ValueError: boom; doctor refuses this "
@@ -713,7 +885,7 @@ class TestMembers(Cases):
             self.assertEqual(snapshot(d), before)
 
     def test_path_edges(self):  # PC1: 4300 and 4301 digits (a path; a context integer), U+A7C0 (a path, a state directory): one verdict
-        self.assertEqual(self.group(lambda m: m[0].startswith("pc1-") or (m[0] == "context" and m[2] in ("int4300", "int4301"))), 8)
+        self.assertEqual(self.group(lambda m: m[0].startswith("pc1-") or (m[0] in ("context", "hook-pc") and m[2] in ("int4300", "int4301"))), 11)
 
     def test_invariant_and_nothing_written(self):  # I1, W1: the whole product
         ms = members()

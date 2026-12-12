@@ -701,20 +701,78 @@ def _hooks_fault(root: str) -> Optional[tuple]:
     """F-20261210-58db (i), owner answer Q-CFG21-1 (a): ``(path shown, conflict line)`` for a hooks directory ``doctor``
     reports ``foreign`` (``doctor._githooks``: ``_dir_safe`` fails), or ``None``. The directory is the one git runs hooks from, judged as
     doctor judges it: below the root, or, for git's own default outside the root (a linked worktree), below the common
-    git directory; a ``core.hooksPath`` outside the root is never read by doctor (Note H-2). Every component is ``lstat``ed;
-    a link, a non-directory or a FIFO on the way is a fault; an absent one is not."""
+    git directory, whatever sets the hooks path (``doctor._locate``: U2, a ``core.hooksPath`` inside the common git directory of a
+    linked worktree); a hooks path outside both is never read by doctor (Note H-2). Every component is ``lstat``ed;
+    a link, a non-directory or a FIFO on the way is a fault; an absent one is not. A directory that ``doctor._dir_safe`` cannot open
+    (mode 000) is a fault too: ``doctor`` opens each component with ``O_DIRECTORY`` (F-20261211-4a2u, fix round 1 part b2, (a))."""
     hooks = gitinfo.hooks_dir(root)
-    rel = os.path.relpath(hooks, root)
-    if rel == ".." or rel.startswith(".." + os.sep):
-        if githooks._hooks_path(root) is not None:
-            return None
-        base, parts, shown = os.path.dirname(hooks), [os.path.basename(hooks)], hooks
-    else:
-        base, parts, shown = root, rel.split(os.sep), rel
+    found = doctor._locate(root, hooks)  # the two bases doctor judges: the root and the git common directory
+    if found is None:
+        return None
+    base, parts = found
+    shown = _shown(root, hooks)
     fault = _walk_fault(base, parts, "directory")[1]
+    if fault is None and not doctor._dir_safe(base, parts):
+        fault = "%s cannot be opened as a directory" % ("/".join(parts) or ".")
     if fault is None:
         return None
     return shown, "%s (git hooks directory): %s; doctor refuses this repository state (%s)" % (shown, fault, _HOOKS_CHECK)
+
+
+def _shown(root: str, path: str) -> str:
+    """``path`` as a conflict line shows it: relative to ``root`` when it lies below it, else as it is."""
+    rel = os.path.relpath(path, root)
+    return path if rel == ".." or rel.startswith(".." + os.sep) else rel
+
+
+def _hook_entry_faults(root: str) -> list:
+    """K2 (F-20261211-4a2u, fix round 1 part b2, (b)): ``[(path shown, conflict line)]`` for each hook that ``doctor`` calls
+    ``foreign`` when ``git_hooks`` is false: ``doctor`` runs ``githooks.status`` when a valid shim is installed
+    (``doctor._hooks_installed``) in a hooks directory it reads (``_locate``), and a hook that is no shim of this framework (not a
+    regular file, or no header on line 2) is ``FAIL doctor.githooks.<name>: foreign``. The calls are doctor's own, so the verdict is
+    its verdict; a hook that is ``missing`` or ``stale`` is not judged here."""
+    hooks = gitinfo.hooks_dir(root)
+    if doctor._locate(root, hooks) is None or not doctor._hooks_installed(root):
+        return []
+    out = []
+    try:
+        res = githooks.status(root, githooks.framework_dir())
+    except GateError as e:
+        raise _input(e) from None
+    for line in res.lines:
+        if line.status == "FAIL" and line.reason == "foreign":
+            name = line.id.split(".", 1)[1]
+            shown = _shown(root, os.path.join(hooks, name))
+            out.append((shown, "%s (git hook): not a hook shim of this framework; doctor refuses this repository state "
+                               "(doctor.githooks.%s: foreign)" % (shown, name)))
+    return out
+
+
+def _workflow_fault(root: str, cfg: dict, version: str, ci: bool) -> Optional[tuple]:
+    """The CI workflow as ``doctor`` reads it, whatever ``ci`` says (``doctor._Ci``, F-20261211-4a2u): ``(object, reason, doctor
+    check)``, or ``None``. The walk to the file and the read are ``_architecture_fault``'s (``doctor.extras``: the object is the
+    component the walk faults in, or the file). A generated workflow (``managed.is_generated``) that ``doctor._ci_line`` FAILs on
+    (``doctor.ci``: another pin, stale, no pin line) is a fault when ``ci`` is false (D); with ``ci`` true init plans the file
+    itself and its own note stands (``/strict-delivery:upgrade``)."""
+    parts = CI_PATH.split("/")
+    present, fault, where = _walk_fault(root, parts, "file")
+    if fault is not None:
+        return where, fault, "doctor.extras"
+    if not present:
+        return None
+    data, reason = _read_data(os.path.join(root, *parts))
+    if reason is not None:
+        return CI_PATH, reason, "doctor.extras"
+    text = data.decode("utf-8")
+    if ci or not managed.is_generated(text):
+        return None
+    try:
+        line = doctor._ci_line(cfg, version, text)
+    except GateError as e:
+        return CI_PATH, str(e), "doctor.ci"
+    except Exception as e:
+        return CI_PATH, "cannot be checked: %s" % doctor._why(e), "doctor.ci"
+    return (CI_PATH, line.reason, "doctor.ci") if line.status == "FAIL" else None
 
 
 def _architecture_fault(root: str, rel: str) -> Optional[tuple]:
@@ -845,7 +903,7 @@ def _named_objects(reported: list) -> list:
     return names
 
 
-def _doctor_existing(root: str, cfg: dict, hooks: bool, reported: list) -> list:
+def _doctor_existing(root: str, cfg: dict, version: str, answers: dict, hooks: bool, reported: list) -> list:
     """F-20261210-58db (owner answer Q-CFG21-1 (a), 2026-12-10: "init refuses up front what doctor would FAIL, with its
     matrix cells"): one conflict line for each existing object ``apply``'s doctor FAILs on although the plan accepted it. The
     objects are the hooks directory (``hooks`` true: judged here; false: ``_plan_hooks`` refused it already) and the path keys
@@ -858,9 +916,11 @@ def _doctor_existing(root: str, cfg: dict, hooks: bool, reported: list) -> list:
     one directory through a link, and fault in no other way, get one line (``doctor.indexes``: ``index._same_dir``). An
     object ``doctor`` does not FAIL on is not named. F-20261211-4a2u (review 1 F3, the non-hooks members): the state
     directories ``doctor`` lists, the content of ``context.yml`` and ``INDEX.md`` (judged by the validators ``doctor`` calls on
-    the same bytes) and the CI workflow file (``doctor.extras``, whatever ``ci`` says) are objects too. A parent of the
-    workflow that is no directory is left accepted: tests.test_init_path_matrix pins it (cells ``HP-gh``, ``HP-ghwf``), a
-    divergence of the brief that the report puts to the controller."""
+    the same bytes) and the CI workflow file (``doctor.extras``, whatever ``ci`` says) are objects too, and so is a parent of
+    the workflow that is a link or no directory (fix round 1 part b2: the object is the parent). Also part b2: a hooks directory
+    ``doctor`` cannot open (mode 000) or finds in the common git directory (``core.hooksPath`` of a linked worktree), a hook entry
+    that is no shim beside a valid one when ``git_hooks`` is false (``_hook_entry_faults``), and a generated workflow that
+    ``doctor.ci`` FAILs on when ``ci`` is false (``_workflow_fault``)."""
     out = []
     paths = cfg["paths"]
     names = _named_objects(reported)
@@ -869,6 +929,11 @@ def _doctor_existing(root: str, cfg: dict, hooks: bool, reported: list) -> list:
         if found is not None and not _is_reported(found[0], names):  # ``_dir_plan`` names ``.git`` or ``.git/hooks`` itself
             out.append(found[1])
             names.append(_fold(found[0]))  # a key below the hooks directory is no second line
+        elif found is None and not answers["git_hooks"]:  # with git_hooks true ``_plan_hooks`` already refuses a foreign hook
+            for shown, line in _hook_entry_faults(root):
+                if not _is_reported(shown, names):  # ``_dir_plan`` may name the entry (a state directory configured there)
+                    out.append(line)
+                    names.append(_fold(shown))
     faults: dict = {}
     faulted = set()
 
@@ -887,9 +952,9 @@ def _doctor_existing(root: str, cfg: dict, hooks: bool, reported: list) -> list:
             note(fault[0], "paths." + key, fault[1], check)
             faulted.add(value)
     if not _is_reported(CI_PATH, names):  # ``doctor._Ci`` reads the workflow whatever ``ci`` says (F-20261211-4a2u, E2)
-        fault = _architecture_fault(root, CI_PATH)
-        if fault is not None and fault[0] == CI_PATH:  # the file itself: a parent that is no directory stays accepted (see below)
-            note(fault[0], "CI workflow", fault[1], ("doctor.extras",))
+        fault = _workflow_fault(root, cfg, version, answers["ci"])
+        if fault is not None:  # the file itself or the parent the walk faults in (``doctor._read_bytes`` refuses both), or D
+            note(fault[0], "CI workflow", fault[1], (fault[2],))
     for where, (keys, reasons, checks) in faults.items():
         out.append("%s (%s): %s; doctor refuses this repository state (%s)"
                    % (where, ", ".join(keys), "; ".join(dict.fromkeys(reasons)), ", ".join(dict.fromkeys(checks))))
@@ -1098,7 +1163,7 @@ def _build(root: str, answers: dict) -> tuple:
         else:
             moves = []
         # F-20261210-58db, last: it judges the existing objects against every line above, the migrate lines included (y6iv)
-        conflicts.extend(_doctor_existing(root, cfg, not extra.hooks_refused, conflicts))
+        conflicts.extend(_doctor_existing(root, cfg, version, answers, not extra.hooks_refused, conflicts))
         conflicts[:] = dict.fromkeys(conflicts)  # PO2 after the hook, key and move compares
         host_calls, host_error = [], None
         if initialised and (answers["protect_base"] or answers.get("migrate") is True):
