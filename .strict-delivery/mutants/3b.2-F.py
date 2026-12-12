@@ -306,6 +306,13 @@ M = {
     'SN-8': ('gates/lib/bashpolicy.py', '(the `(` ends the command)\n        return False, operand, forced\n', '(the `(` ends the command)\n        return False, True, forced\n'),
     # not written: `and not operand` on the opener branch and a `forced` of True in its return (after an operand the branch returns the
     # state the fall-through returns, and the `(` that follows ends the command at once: equivalent mutants, so the branch has neither)
+    # Narrowing eq (hooks stream controller 19, review 3 of Task 3b.2-F; F-20261211-nz23's `=word` member, row EQ): the one condition added,
+    # `_run_time`'s leading-`=` test. One id for the condition and its boundary variant (cut 2); no per-operand id (cut 4: the generated test
+    # EqEqualsExpansionTest.test_EQ_generated_class enumerates the tails). F-20261129-wc8r changed no production line: no id.
+    # K tests.test_bashpolicy.EqEqualsExpansionTest (test_EQ_the_named_members, test_EQ_generated_class), PsProcessSubstitutionTest (test_PS_command_path_expansion_is_refused)
+    'EQ-1': ('gates/lib/bashpolicy.py', '    if word[:1] == "=":', '    if False:'),
+    # K tests.test_bashpolicy.EqEqualsExpansionTest (test_EQS_not_leading_or_after_an_operand_keeps_the_verdict: `a=b`, `x.sh a=b`, `a=`)
+    'EQ-2': ('gates/lib/bashpolicy.py', '    if word[:1] == "=":', '    if "=" in word:'),
 }
 
 KILL = {
@@ -376,6 +383,7 @@ KILL = {
     'SN-1': ('tests.test_bashpolicy',), 'SN-2': ('tests.test_bashpolicy',), 'SN-3': ('tests.test_bashpolicy',),
     'SN-4': ('tests.test_bashpolicy',), 'SN-5': ('tests.test_bashpolicy',), 'SN-6': ('tests.test_bashpolicy',),
     'SN-7': ('tests.test_bashpolicy',), 'SN-8': ('tests.test_bashpolicy',),
+    'EQ-1': ('tests.test_bashpolicy',), 'EQ-2': ('tests.test_bashpolicy',),
 }
 
 # Guard conditions (cut 3): the refusal conditions this port adds or changes: the A2 wrapper tests, the A3 NUL test, the U2 fd-word and
@@ -459,4 +467,6 @@ GUARD = (
     'SN-6',
     'SN-7',
     'SN-8',
+    'EQ-1',
+    'EQ-2',
 )
