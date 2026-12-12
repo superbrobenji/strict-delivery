@@ -1,0 +1,29 @@
+schema: finding/1
+id: F-20261212-ktkw
+status: in-progress
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk20-rv4a.md D-1
+severity: LOW
+class: "docs/architecture.md clauses that name a source the repository does not hold or the plan does not state: rows LM1-LM7 said to be also stated by the plan (plan :3794 states LM1-LM6 only; LM7 and make push are not in it), row LM6 cited from an untracked SDD file"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 4dd93ef258044baad78654506e37826d2da4b882
+    by: implementer-hk20b
+  - status: planned
+    sha: 4dd93ef258044baad78654506e37826d2da4b882
+    by: implementer-hk20b
+  - status: in-progress
+    sha: 4dd93ef258044baad78654506e37826d2da4b882
+    by: implementer-hk20b
+review_round: 4
+caused_by_change: true
+dimension: docs clauses naming a source the repository does not hold

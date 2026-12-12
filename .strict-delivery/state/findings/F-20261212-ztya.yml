@@ -1,0 +1,29 @@
+schema: finding/1
+id: F-20261212-ztya
+status: in-progress
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk19-rv4b.md F1
+severity: MEDIUM
+class: "which config gh pr merge reads in the cd <dir> && form (Q16 (iii) (b)): cd into a host-mode repo (passes, the finding); cd into a dir with no, unreadable or invalid config; cd into a dir that is no git work tree or no worktree the caller may use; cd through a symlink; cd into the same top level (correct). gh api, repo sync, alias read no config"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 4dd93ef258044baad78654506e37826d2da4b882
+    by: implementer-hk20b
+  - status: planned
+    sha: 4dd93ef258044baad78654506e37826d2da4b882
+    by: implementer-hk20b
+  - status: in-progress
+    sha: 4dd93ef258044baad78654506e37826d2da4b882
+    by: implementer-hk20b
+review_round: 4
+caused_by_change: true
+dimension: which config gh pr merge reads
