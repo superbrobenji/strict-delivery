@@ -791,10 +791,16 @@ D2_OPTIONS = (("-C", ["-C", "P"]), ("-c", ["-c", "k=v"]), ("--config-env=", ["--
               ("--no-lazy-fetch", ["--no-lazy-fetch"]), ("--literal-pathspecs", ["--literal-pathspecs"]),
               ("--glob-pathspecs", ["--glob-pathspecs"]), ("--noglob-pathspecs", ["--noglob-pathspecs"]),
               ("--icase-pathspecs", ["--icase-pathspecs"]), ("--no-optional-locks", ["--no-optional-locks"]),
-              ("--no-advice", ["--no-advice"]))
+              ("--no-advice", ["--no-advice"]),
+              # F-20261213-nukh: the rest of git 2.50's options, from `git` usage (-v, -h, --html-path, --man-path, --info-path) and
+              # measured on this git (--attr-source takes an argument with `=` or as the next element; --list-cmds only with `=`)
+              ("-v", ["-v"]), ("-h", ["-h"]), ("--html-path", ["--html-path"]), ("--man-path", ["--man-path"]),
+              ("--info-path", ["--info-path"]), ("--attr-source=", ["--attr-source=HEAD"]),
+              ("--attr-source sep", ["--attr-source", "HEAD"]), ("--list-cmds=", ["--list-cmds=main"]))
 D2_CREATIONS = ("init", "clone", "submodule")
 D2_OTHERS = ("status", "commit", "log")
-D2_UNKNOWN = (["--foo"], ["-x"], ["-Cfoo"], ["--git-dir-x"], ["-h"], ["--no-pager=1"], ["--exec-path-x"], ["-"])
+D2_UNKNOWN = (["--foo"], ["-x"], ["-Cfoo"], ["--git-dir-x"], ["--no-pager=1"], ["--exec-path-x"], ["-"],
+              ["--super-prefix=x/"], ["--super-prefix"], ["--list-cmds"], ["--attr-source-x"], ["--html-path=x"])  # git 2.50 refuses these too
 D2_NO_SUBCOMMAND = (["git"], ["git", "--version"], ["git", "--help"], ["git", "-C", "x"], ["git", "-c"], ["git", "-C", "init"],
                     ["git", "-c", "init", "status"], ["git", "--git-dir=init", "status"], ["git", "--no-pager"])
 D4_BANNED = ("GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0", "GIT_CONFIG_SYSTEM",
@@ -804,7 +810,12 @@ D9_APIS = ("system", "popen", "spawnv", "spawnve", "spawnvp", "spawnvpe", "spawn
 # D8: every user of git_guard.unguarded outside RunTimeGuardTest: the M2 oracle, and the F5 test of test_gitinfo (a decision
 # of the implementer, reported: it injects GIT_CONFIG_COUNT on purpose and cannot pass the guard otherwise).
 UNGUARDED_USERS = {("tests/test_fixture_git_isolation.py", "FixtureGitConfigTest", "test_oracle_sees_maintenance_without_the_keys"),
-                   ("tests/test_gitinfo.py", "MakeRepoTest", "test_make_repo_branch_is_main")}
+                   ("tests/test_gitinfo.py", "MakeRepoTest", "test_make_repo_branch_is_main"),
+                   # F-20261213-cwev: each builds under a refused name on purpose (the slow path against a slow build)
+                   ("tests/test_helpers_fixture.py", "EquivalenceTest", "test_f4_environment_takes_the_slow_path"),
+                   ("tests/test_helpers_fixture.py", "InheritedEnvTest", "test_g1_generated_environments_equal_a_slow_build"),
+                   ("tests/test_helpers_fixture.py", "SandboxTest", "test_f2_f3_any_member_changed_takes_the_slow_path"),
+                   ("tests/test_helpers_fixture.py", "UserGitFilesTest", "check")}  # check: the four test_f4a_xdg_config_home_* methods
 
 
 class RunTimeGuardTest(GitIsolatedTestCase):
@@ -896,7 +907,8 @@ class RunTimeGuardTest(GitIsolatedTestCase):
         cells = [(opt, sub) for _label, opt in D2_OPTIONS for sub in subs]
         cells += [(a[1] + b[1], rng.choice(subs)) for a in D2_OPTIONS for b in rng.sample(D2_OPTIONS, 4)]
         rng.shuffle(cells)
-        self.assertEqual(len(cells), 25 * 6 + 25 * 4)
+        self.assertEqual(len(cells), len(D2_OPTIONS) * 6 + len(D2_OPTIONS) * 4)
+        self.assertEqual(len(D2_OPTIONS), 33)
         for opt, sub in cells:
             argv = ["git"] + opt + [sub, "x"]
             with self.subTest(argv=argv):

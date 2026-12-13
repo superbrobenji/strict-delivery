@@ -10,7 +10,8 @@ A call is a *git creation* when its program is git (the basename of ``args[0]`` 
 is ``git``) and the first non-option element is ``init``, ``clone`` or ``submodule``, after the global options git
 accepts before a subcommand (``-C``, ``-c``, ``--config-env``, ``--git-dir``, ``--work-tree``, ``--namespace``,
 ``--exec-path``, ``--bare``, ``-p``, ``-P``, ``--paginate``, ``--no-pager``, ``--no-replace-objects``, ``--no-lazy-fetch``,
-the four ``--*-pathspecs``, ``--no-optional-locks``, ``--no-advice``); any other option before the subcommand is refused
+the four ``--*-pathspecs``, ``--no-optional-locks``, ``--no-advice``, ``-v``, ``-h``, ``--html-path``, ``--man-path``,
+``--info-path``, ``--attr-source``, ``--list-cmds=``; ``--super-prefix`` is refused by git 2.50 too); any other option before the subcommand is refused
 ("unknown git option"), so a creation cannot hide behind one. A shell text (``shell=True``, or the arguments of ``sh``,
 ``bash``, ``zsh``, ``dash``) that names the word ``git`` counts as a creation. ``git --version`` and ``git --help`` pass.
 
@@ -66,11 +67,12 @@ CREATIONS = ("init", "clone", "submodule")
 _SHELLS = frozenset(("sh", "bash", "zsh", "dash"))
 _GIT_WORD = re.compile(r"(?<![A-Za-z0-9_.-])git(?![A-Za-z0-9_.-])", re.ASCII | re.IGNORECASE)  # a case-insensitive file system runs GIT
 _ASCII_LOWER = {c: c + 32 for c in range(65, 91)}  # str.translate table: ASCII A-Z only, so no Unicode version matters
-_ARG1 = frozenset(("-C", "-c", "--config-env", "--git-dir", "--work-tree", "--namespace"))
-_ARG_EQ = ("--config-env=", "--git-dir=", "--work-tree=", "--namespace=", "--exec-path=")
+_ARG1 = frozenset(("-C", "-c", "--config-env", "--git-dir", "--work-tree", "--namespace", "--attr-source"))
+_ARG_EQ = ("--config-env=", "--git-dir=", "--work-tree=", "--namespace=", "--exec-path=", "--attr-source=", "--list-cmds=")
 _NOARG = frozenset(("--exec-path", "--bare", "-p", "-P", "--paginate", "--no-pager", "--no-replace-objects",
                     "--no-lazy-fetch", "--literal-pathspecs", "--glob-pathspecs", "--noglob-pathspecs",
-                    "--icase-pathspecs", "--no-optional-locks", "--no-advice"))
+                    "--icase-pathspecs", "--no-optional-locks", "--no-advice", "-v", "-h", "--html-path", "--man-path",
+                    "--info-path"))
 _PASS = frozenset(("--version", "--help"))
 _BANNED = ("GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT", "GIT_CONFIG_SYSTEM", "XDG_CONFIG_HOME") + tuple(CLEARED_ENV)
 _BANNED_PREFIX = ("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_")

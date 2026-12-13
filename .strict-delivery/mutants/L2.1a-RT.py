@@ -4,6 +4,9 @@
 # ``unguarded()``, its off switch in the Popen wrapper and in the other-spawn wrapper, the one-shot read of an iterator argv, and
 # the error message (one id, :70). Calls, constants and arguments carry none (:84.1, :100). Every kept id is a non-guard condition,
 # so GUARD is empty. The test modules' own lines are never mutated (Q-RS9-1).
+# Fix round 1 (F-20261213-aq99): GG18 and GG19 (where the checked env goes: `key is not None`, `positional`) and the dropped lines
+# GG20-GG25 close every `if/elif/while/for/try/except` line of tests/git_guard.py: each is under an id (GG01-GG06, GG18, GG19), a
+# dropped guard line (GG07-GG17, GG24, GG25: stream-common :74) or a dropped equivalent (GG20-GG23: :84.1).
 M = {
     'GG01': ('tests/git_guard.py', '    if getattr(current, _MARK, False):\n        return\n', '    if False:\n        return\n'),
     'GG02': ('tests/git_guard.py', '    finally:\n        _local.off = previous\n', '    finally:\n        _local.off = False\n'),
@@ -11,6 +14,14 @@ M = {
     'GG04': ('tests/git_guard.py', '    if getattr(_local, "off", False):\n        return original(self, *args, **kwargs)\n', '    if False:\n        return original(self, *args, **kwargs)\n'),
     'GG05': ('tests/git_guard.py', '        if not getattr(_local, "off", False):\n            target = where(args, kwargs, argv)[0]\n', '        if True:\n            target = where(args, kwargs, argv)[0]\n'),
     'GG06': ('tests/git_guard.py', '    if not isinstance(prog, (str, bytes, os.PathLike, list, tuple)):\n', '    if False:\n'),
+    'GG18': ('tests/git_guard.py', '                    if key is not None:\n', '                    if True:\n'),
+    'GG19': ('tests/git_guard.py', '                        if positional:\n', '                        if not positional:\n'),
+    # dropped GG20: equivalent (:84.1, :100): `try: import pty` and its `except ImportError`, the arm runs only on a platform with no pty module (none that runs these tests)
+    # dropped GG21: equivalent (:84.1): _popen_init `except TypeError` after `_SIG.bind`, and the `prog is None` early return: either way the caller gets Python's own TypeError of the original __init__ (same type, the message is Python's)
+    # dropped GG22: equivalent (:84.1): _popen_init `try: list(prog)` / `except TypeError` for a non-iterable args: the original raises its own TypeError either way
+    # dropped GG23: equivalent (:84.1): install loop `real is not None and not getattr(real, _MARK, False)`: redundant with the install-once check of GG01 (install is all or nothing), and a missing function exists on no platform that runs these tests
+    # dropped GG24: guard of a shared test helper, not weakened (stream-common :74): _text and _arg, the readable-type conditions and the unreadable-path arm
+    # dropped GG25: guard of a shared test helper, not weakened (stream-common :74): _spawn_wrapper, the `target is not None and (...)` type gate and the `label is not None` check
     # dropped GG07: guard of a shared test helper, not weakened (stream-common :74): _is, the basename test that says a program is git or a shell
     # dropped GG08: guard of a shared test helper, not weakened (stream-common :74): _arg, the exact-type rule of an argument element
     # dropped GG09: guard of a shared test helper, not weakened (stream-common :74): _subcommand, the global-option grammar, the unknown option and the creation list
@@ -28,4 +39,5 @@ KILL = {
     'GG01': ('tests.test_fixture_git_isolation',), 'GG02': ('tests.test_fixture_git_isolation',),
     'GG03': ('tests.test_fixture_git_isolation',), 'GG04': ('tests.test_fixture_git_isolation',),
     'GG05': ('tests.test_fixture_git_isolation',), 'GG06': ('tests.test_fixture_git_isolation',),
+    'GG18': ('tests.test_fixture_git_isolation',), 'GG19': ('tests.test_fixture_git_isolation',),
 }
