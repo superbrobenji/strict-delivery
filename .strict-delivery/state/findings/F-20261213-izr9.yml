@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261213-izr9
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk22-rv1.md RV1-1
+severity: MEDIUM
+class: "configured local-branch destinations read by a git command that fetches or prunes through remote.<r>.fetch, for a bound agent: git remote prune <r> (gates/lib/bashpolicy.py:1828-1829 reads remote update only; the base list reads prune at :1579) passes and real git deletes the local branch; git remote prune -n and --dry-run write nothing; fetch, pull, remote update are refused since c505d7b (a member of F-20261213-krc9's class)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: d189b6d23ee5900eaf7f3f998c8a92af2102498b
+    by: controller-hk22
+review_round: 2
+caused_by_change: true
+dimension: local ref writes through fetch refspecs in the ref list

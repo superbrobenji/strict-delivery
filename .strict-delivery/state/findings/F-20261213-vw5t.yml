@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261213-vw5t
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk22-rv1.md RV1-2
+severity: MEDIUM
+class: "option-supplied fetch refspecs with a local destination: git fetch --refmap=<spec> and --refmap <spec>, git pull --refmap=<spec> and --refmap <spec> (grep -n refmap gates/lib/bashpolicy.py: no line); for a bound agent they pass and real git creates the local branch; the base-update list's reading of --refmap with a base destination is a member to check (a member of F-20261213-krc9's class)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: d189b6d23ee5900eaf7f3f998c8a92af2102498b
+    by: controller-hk22
+review_round: 2
+caused_by_change: true
+dimension: local ref writes through fetch refspecs in the ref list
