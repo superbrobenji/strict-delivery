@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261213-7mps
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk23-dfr.md MF-3
+severity: LOW
+class: "the commit target return split by the merge: N143 covers pre_bash.py :268 only; :269 return lines, root has no id; commit-word plain texts whose subcommand is a list write other than commit (push, branch, checkout, switch, update-ref, symbolic-ref, rebase, fetch, pull, worktree, reset, merge, cherry-pick, revert, am) reach it"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 029650042bee2aa57571c0b06dcb829e5e72dba2
+    by: controller-hk23
+review_round: 1
+caused_by_change: true
+dimension: mutant ids on lines split by a merge

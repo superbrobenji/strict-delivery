@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261213-382q
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk23-dfr.md MF-1
+severity: HIGH
+class: "main-session and bound-agent fixtures of main's R3.2 tests that reach a list rule of Task 3b.3 through a commit or a commit-word text, red at merge 0296500 (48 cells in 11 tests of tests/test_hook_context_gate.py, both interpreters): ReceiptsRootF7fef.test_receipts_root_product_f7fef, test_receipts_root_unusable_h2, test_session_key_forms_h5, test_two_configs_differ_h3, RootG5.test_context_commit_root_g5, RootG5.test_target_profile_decides (hook.bash.ref: the subagent fixture :183 records branch feat for every worktree), Misc.test_commit_record_lost_between_state_accesses and Misc.test_commit_store_entered_once (MF-2), RoleG3.test_commit_classification_f1a rebase cell (base.update, bashpolicy.py:1548 decided rule); tests.test_hook_entry and tests.test_hook_session_start not run"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 029650042bee2aa57571c0b06dcb829e5e72dba2
+    by: controller-hk23
+review_round: 1
+caused_by_change: true
+dimension: main R3.2 test fixtures reaching Task 3b.3 list rules
