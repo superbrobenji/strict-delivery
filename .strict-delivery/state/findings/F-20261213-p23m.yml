@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261213-p23m
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk24-drv.md F1
+severity: LOW
+class: "access=None defaults on the pre_bash.py helpers: _policy (callers only in tests/test_bashpolicy.py), _git_lines (callers only in tests/test_bashpolicy.py), _gh_lines (no caller omits it: dead)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: a9b4e88ad1f9f6d2c8ba7f9a0533621bc74620d3
+    by: controller-hk24
+review_round: 2
+caused_by_change: true
+dimension: dead code left by a fix
