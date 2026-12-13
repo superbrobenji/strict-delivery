@@ -13,7 +13,8 @@ owner:
   task: residual-batch-3
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - becace452dcf0353c82ccb556519f39e121ceae7:.strict-delivery/state/plans/2026-10-31-strict-delivery-framework/mutations/F-20261213-eavz.md
 history:
   - status: open
     sha: 15f3141b5ca808f4c6dee3b637330ea686c2ed6f
