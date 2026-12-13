@@ -12,7 +12,6 @@ import subprocess
 import sys
 import unittest
 
-from gates.__main__ import GATES
 from tests import prose_check as pc
 from tests.helpers import GitIsolatedTestCase, write_record
 from tests.prose_check import LABELS, block_problems, forbidden_hits, labels, paragraph, whole_token
@@ -356,10 +355,6 @@ def _pe_pending(fid, text, new):
     return fid == "PE-L1-1" and PE_NOW in text and new not in text
 
 
-def _pr_body_pending(gates):
-    return "pr-body" not in gates
-
-
 # Finding F-20261210-wa3j (L2.1b task review 1, R1-1): every skip this module can take is a hand-typed row here. A row is
 # (the function holding the skip, the skip reference, the `if` conditions it sits under (innermost first), the reason).
 _SKIP_NAMES = ("skipTest", "skip", "skipIf", "skipUnless", "SkipTest", "expectedFailure")
@@ -374,8 +369,6 @@ SKIP_ROWS = (
      "docs PR plan text not on this branch"),
     ("LearningsDocsTest.test_each_doc_pin_fails_without_new", "self.skipTest", ("_pe_pending(fid, read(rel), new)",),
      "docs PR plan text not on this branch"),
-    ("PrBodyCommandTest.test_named_command_passes_a_passing_body", "self.skipTest", ("_pr_body_pending(GATES)",),
-     "Rq-L2-1 not on this branch"),
 )
 _EXTRA_SKIPS = (          # a skip added after the table was typed, one per mechanism the standard library offers
     "    def test_a(self):\n        self.skipTest('x')\n",
@@ -796,19 +789,8 @@ class PrBodyCommandTest(GitIsolatedTestCase):
     """Row R2: the command PR_BODY names runs. The body file is written in the test's own sandbox (self.work, a mkdtemp
     directory outside any repository) through tests.helpers.write_record, so this module adds no path operation."""
 
-    def test_pr_body_skip_rule(self):                                      # R2: the skip holds only while GATES lacks the key
-        self.assertTrue(_pr_body_pending({}))
-        self.assertTrue(_pr_body_pending({"checkpoint": "gates.gate_checkpoint", "pr-body-x": "gates.gate_pr_body"}))
-        self.assertFalse(_pr_body_pending({"pr-body": "gates.gate_pr_body"}))
-        self.assertFalse(_pr_body_pending({"checkpoint": "gates.gate_checkpoint", "pr-body": "gates.gate_pr_body"}))
-        self.assertEqual(_pr_body_pending(GATES), "pr-body" not in GATES)
-        if not _pr_body_pending(GATES):
-            self.assertEqual(GATES["pr-body"], "gates.gate_pr_body")
-
     def test_named_command_passes_a_passing_body(self):                    # R2
         self.assertIn("`" + PR_COMMAND + "`", PR_BODY)                       # the command under test is the one PR_BODY names
-        if _pr_body_pending(GATES):
-            self.skipTest("Rq-L2-1 not on this branch")
         body = write_record(self.work, "body.md", {"summary": "ok"})         # "summary: ok\n": no slot, no marker
         argv = [sys.executable] + [body if a == "<file>" else a for a in PR_COMMAND.split(" ")[1:]]
         done = subprocess.run(argv, cwd=pc.REPO_ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -816,27 +798,17 @@ class PrBodyCommandTest(GitIsolatedTestCase):
 
 
 class SkipSitesTest(unittest.TestCase):
-    """Rows S1 and S2 (F-20261210-wa3j): the skips of this module are the hand-typed SKIP_ROWS, each under its exact
+    """Row S1 (F-20261210-wa3j): the skips of this module are the hand-typed SKIP_ROWS, each under its exact
     condition with its exact reason; the sites are generated from the module's own source by ast."""
 
     def source(self):
         return inspect.getsource(sys.modules[__name__])
 
     def test_skip_sites_are_the_hand_typed_rows(self):                     # S1
-        self.assertEqual(len(SKIP_ROWS), 6)                                  # counted by hand: one row per site
+        self.assertEqual(len(SKIP_ROWS), 5)                                  # counted by hand: one row per site
         sites = _skip_sites(ast.parse(self.source()))
-        self.assertEqual(len(sites), 6, [(line, row) for line, row, _, _ in sites])
+        self.assertEqual(len(sites), 5, [(line, row) for line, row, _, _ in sites])
         self.assertEqual(_skip_site_problems(ast.parse(self.source()), SKIP_ROWS), [])
-
-    def test_the_r2_skip_is_taken_only_while_the_key_is_absent(self):      # S2
-        row = ("PrBodyCommandTest.test_named_command_passes_a_passing_body", "self.skipTest",
-               ("_pr_body_pending(GATES)",), "Rq-L2-1 not on this branch")
-        self.assertIn(row, [r for _, r, _, _ in _skip_sites(ast.parse(self.source()))])
-        self.assertIn(row, SKIP_ROWS)
-        for variant, owner, tree in _skip_variants(self.source()):
-            if owner == row[0]:
-                with self.subTest(variant=variant):
-                    self.assertTrue([p for p in _skip_site_problems(tree, SKIP_ROWS) if row[0] in p])
 
     def test_new_moved_unguarded_and_reworded_skips_refused(self):         # S1: generated, one problem naming each
         variants = _skip_variants(self.source())
