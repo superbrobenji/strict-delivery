@@ -3,7 +3,7 @@ id: F-20261213-p7vn
 status: open
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/stream-hooks-19-log.md 15:17 (Q-HK19-1)
 severity: LOW
-class: "Task 3b.3 part 2, the seeded generators H1-H8 (hooks 19's design R2; part 2's H6 consumes 1c-B's gh pr merge and gh api rules), not built in the 3b.3 batch (PR #75): owner answer Q-HK19-1 (a), 2026-12-13: defer, register H1-H8 against the follow-up task 3b.3-G, do not build them now (line 103: about 120 s per generator at load 40, about 16 min over eight); the batch's own generators and the per-part tables stand"
+class: "Task 3b.3 part 2, the seeded generators H1-H8 (hooks 19's design R2; part 2's H6 consumes 1c-B's gh pr merge and gh api rules), not built in the 3b.3 batch (PR #75): owner answer Q-HK19-1 (a), 2026-12-13: defer, register H1-H8 against the follow-up task 3b.3-G, do not build them now (line 103: about 120 s per generator at load 40, about 16 min over eight); the batch's own generators and the per-part tables stand; task-3b.3-domain.md rows PR25, PR28-PR32, PR35 are GEN(H1) rows no test cites by id (review hk22-fr F4; their anchors hold through the hook, hk22-fr item 4)"
 siblings: []
 cites: []
 repro: null

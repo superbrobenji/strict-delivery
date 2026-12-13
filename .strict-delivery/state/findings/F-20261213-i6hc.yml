@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261213-i6hc
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk22-fr.md F5
+severity: LOW
+class: "SC generator members missing (tests/test_bashpolicy.py:6182 SC_SHELLS, SC_FORMS) against the class (gates/lib/bashpolicy.py _SHELLS :302, _SHELL_VARIABLES :303, _CHDIR_WORDS :370): shells mksh, ash, fish, csh, tcsh, $SHELL, ${SHELL}; forms popd, chdir"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: c88874e8b9d42df5f66812806b26bb2135e5f450
+    by: controller-hk22
+review_round: 1
+caused_by_change: true
+dimension: the SC generator's dimensions

@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261213-x6r7
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk22-fr.md F1
+severity: MEDIUM
+class: "gh word visible only after a nested text's quote or backslash removal (gates/lib/bashpolicy.py:1953 _gh_named reads _views(text) only, not _nested_views): the -c operand of sh and bash, a stdin-shell feed (echo ... | sh), eval, env -S, watch, parallel, at every depth to NESTED_C_DEPTH; splittings g\\h, g\"\"h, g''h, ap\\i; with gh api (any method), gh pr merge, gh repo sync, gh alias set; ruling 2 of hooks stream controller 22 (spec :174)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: c88874e8b9d42df5f66812806b26bb2135e5f450
+    by: controller-hk22
+review_round: 1
+caused_by_change: true
+dimension: gh words in nested texts
