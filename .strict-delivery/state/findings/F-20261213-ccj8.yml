@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261213-ccj8
+status: open
+source: "residual batch 2 final review part B (residual/b2-final-review-B.md) R-B2: since merge aca7733 (6R.2-F x #59) managed._write and apply refuse a root that is a symlink or not a directory, or a platform without dir_fd; the refusals reach gates/lib/docmove.py:458 (re-raised as GateError at :459) and gates/tools/init.py:973 (managed.apply) with no test; spot mutant 'except managed.ManagedError: continue' at docmove.py:458 survived tests.test_docmove (85 OK both interpreters)"
+severity: LOW
+class: "callers of managed writes receiving 6R.2-F's ManagedError refusals (root {symlink in, symlink out, regular file} at write time x dir_fd {present, absent}): docmove.apply_moves (docmove.py:458) unpinned, init apply (init.py:973) unpinned, release._write_all (release.py:448) pinned; search: git grep -n 'managed\\._write\\|managed\\.apply\\|managed\\._write_at' -- gates scripts"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: residual-batch-2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 498bc20b2f0a8562a6018f2d692f935629bc06bb
+    by: controller-residual-24
+review_round: 1
+caused_by_change: true
+dimension: "managed refusals through #59 callers"
