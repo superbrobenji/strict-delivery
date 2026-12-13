@@ -1087,6 +1087,81 @@ class DoctorBytesTest(Base):
                 code, out, err = self.context_run(value)
                 self.assertEqual((code, err, out.splitlines()), (1, "", ["PASS doctor.python", self.CTX_BAD_PATH]))
 
+    # PC1 (stream-common :6; final review side B, B4): "whatever ``read`` raises passes through" for a BaseExceptionGroup,
+    # which is new in 3.11 and absent on 3.9. One test per reader entry point the batch adds; each calls the public entry.
+    EG_SKIP = "BaseExceptionGroup is new in 3.11"
+
+    @staticmethod
+    def eg_reader():
+        """``(exc, read)``: ``read`` takes any arguments and raises ``exc``, a ``BaseExceptionGroup`` of a ``KeyboardInterrupt``."""
+        exc = builtins.BaseExceptionGroup("g", [KeyboardInterrupt()])
+
+        def read(*args):
+            raise exc
+        return exc, read
+
+    @unittest.skipUnless(hasattr(builtins, "BaseExceptionGroup"), EG_SKIP)
+    def test_pc1_config_load_read_gives_back_the_exception_group_of_its_reader(self):
+        exc, read = self.eg_reader()
+        with self.assertRaises(builtins.BaseExceptionGroup) as cm:
+            config.load_read(self.r, read)
+        self.assertIs(cm.exception, exc)
+
+    @unittest.skipUnless(hasattr(builtins, "BaseExceptionGroup"), EG_SKIP)
+    def test_pc1_yamlsub_read_via_gives_back_the_exception_group_of_its_reader(self):
+        exc, read = self.eg_reader()
+        with self.assertRaises(builtins.BaseExceptionGroup) as cm:
+            yamlsub.read_via(read, "x.yml")
+        self.assertIs(cm.exception, exc)
+
+    @unittest.skipUnless(hasattr(builtins, "BaseExceptionGroup"), EG_SKIP)
+    def test_pc1_yamlsub_load_read_gives_back_the_exception_group_of_its_reader(self):
+        exc, read = self.eg_reader()
+        with self.assertRaises(builtins.BaseExceptionGroup) as cm:
+            yamlsub.load_read(read, "x.yml")
+        self.assertIs(cm.exception, exc)
+
+    @unittest.skipUnless(hasattr(builtins, "BaseExceptionGroup"), EG_SKIP)
+    def test_pc1_gate_schema_check_gives_back_the_exception_group_of_its_reader(self):
+        exc, read = self.eg_reader()
+        with self.assertRaises(builtins.BaseExceptionGroup) as cm:
+            gate_schema.check(["--root", self.r], read=read)
+        self.assertIs(cm.exception, exc)
+
+    @unittest.skipUnless(hasattr(builtins, "BaseExceptionGroup"), EG_SKIP)
+    def test_pc1_index_render_gives_back_the_exception_group_of_its_reader(self):
+        self.records()
+        cfg = config.load(self.r)
+        exc, read = self.eg_reader()
+        with self.assertRaises(builtins.BaseExceptionGroup) as cm:
+            index.render(self.r, cfg, read=read)
+        self.assertIs(cm.exception, exc)
+
+    @unittest.skipUnless(hasattr(builtins, "BaseExceptionGroup"), EG_SKIP)
+    def test_pc1_store_load_gives_back_the_exception_group_of_its_reader(self):
+        self.records()
+        cfg = config.load(self.r)
+        exc, read = self.eg_reader()
+        with self.assertRaises(builtins.BaseExceptionGroup) as cm:
+            store.Store(self.r, "decision", cfg).load(read)
+        self.assertIs(cm.exception, exc)
+
+    @unittest.skipUnless(hasattr(builtins, "BaseExceptionGroup"), EG_SKIP)
+    def test_pc1_githooks_status_gives_back_the_exception_group_of_its_reader(self):
+        self.hooks_up()
+        exc, read = self.eg_reader()
+        with self.assertRaises(builtins.BaseExceptionGroup) as cm:
+            githooks.status(self.r, githooks.framework_dir(), read=read)
+        self.assertIs(cm.exception, exc)
+
+    @unittest.skipUnless(hasattr(builtins, "BaseExceptionGroup"), EG_SKIP)
+    def test_pc1_githooks_status_result_gives_back_the_exception_group_of_its_reader(self):
+        self.hooks_up()
+        exc, read = self.eg_reader()
+        with self.assertRaises(builtins.BaseExceptionGroup) as cm:
+            githooks.status_result(self.r, githooks.framework_dir(), read=read)
+        self.assertIs(cm.exception, exc)
+
 
 if __name__ == "__main__":
     unittest.main()
