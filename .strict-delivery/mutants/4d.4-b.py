@@ -260,6 +260,8 @@ KILL = {
     '4d4-b-114': ('tests.test_init_existing_objects',),
     '4d4-b-115': ('tests.test_init_existing_objects',),
 }
+# 4d4-b-113 to -115 are not in GUARD (stream-common :84.1, the controller's reading of F-20261213 E2): `_spaced`'s filter (gates/tools/init.py:511) and `_mask`'s lookahead pieces (:525-526) only pick
+# the names of a conflict line's head out of its text; none of them refuses input, checks a permission, a path or safety, so each is one hand-picked id.
 GUARD = (
     '4d4-b-1',
     '4d4-b-4',
@@ -340,6 +342,4 @@ GUARD = (
     '4d4-b-103',
     '4d4-b-104',
     '4d4-b-112',
-    '4d4-b-114',
-    '4d4-b-115',
 )
