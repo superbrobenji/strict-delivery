@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261213-brp9
+status: open
+source: "residual batch 2 CI mutants 48867688801 on 7dc1345 (summary job 150393216118): 'survivor: F30 (.strict-delivery/mutants/6R.2-F.py) 3.9 Ran 173 tests OK ; 3.13 Ran 173 tests OK'. F30 drops the _need_dir_fd() call before _write's root open (gates/lib/managed.py:573); _write_at calls _need_dir_fd() again (:597) before any write, so the mutant changes only which refusal is reported when the platform lacks dir_fd and the root is also refused: either a test pins that order from a plan or spec sentence, or the id is dropped as equivalent with that reason"
+severity: LOW
+class: "6R.2-F table ids the first CI run of the table (mutants 48867688801 on 7dc1345, ubuntu 3.13 and 3.9) did not kill: F22 (TIMEOUT), F24 (SURVIVED), F30 (SURVIVED); every other run id of 6R.2-F.py KILLED (32); search: the summary's survivor and FAIL lines for .strict-delivery/mutants/6R.2-F.py"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 6R.2-F
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 7dc13456c201027aea984c2e4abe6c2d6ab59c78
+    by: controller-residual-24
+review_round: 3
+caused_by_change: true
+dimension: planted-bug kill of the 6R.2-F table (root open of _write)
