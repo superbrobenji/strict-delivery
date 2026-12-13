@@ -6229,6 +6229,12 @@ class ScCdStdinTest(unittest.TestCase):
         self.assertEqual(len(SC_SHELLS), len(set(SC_SHELLS)))
         self.assertEqual(set(SC_SHELLS), set(bp._SHELLS) | set(bp._SHELL_VARIABLES))
 
+    def test_SC_forms_are_the_code_s(self):   # RV1-4 (F-20261213-bhus): a directory word added to the code turns this red until a form gains it
+        words = {form.replace("%(f)s | (", "", 1).split()[0] for _label, form in SC_FORMS}   # the first word of a form, past a subshell's `(`
+        self.assertEqual(len(SC_FORMS), 8)
+        self.assertEqual(words, {"cd", "pushd", "popd", "chdir"})   # by hand
+        self.assertEqual(words, set(bp._CHDIR_WORDS))
+
     def test_SC2_generated_class(self):   # 12 shells x 8 forms x 6 targets x 12 words = 6912, exhaustive, seeded order, no filter
         cases = list(itertools.product(SC_SHELLS, SC_FORMS, SC_TARGETS, SC_WORDS + SC_HARDENING))
         self.assertEqual(len(cases), 12 * 8 * 6 * 12)
@@ -7341,7 +7347,7 @@ class RefFetchLocalTest(RefListCase):
                   "+*:*", "+refs/*:refs/*", "+refs/heads/*:refs/heads/m*", "refs/heads/x:heads/main", "+refs/heads/*:refs/h*")
     GOOD_VALUES = ("+refs/heads/*:refs/remotes/origin/*", "refs/heads/main:refs/remotes/origin/main", "+refs/tags/*:refs/tags/*",
                    "^refs/heads/main", "refs/heads/main", "refs/heads/main:", "x:refs/notes/main", "+refs/heads/*:refs/remotes/origin/p/*")
-    COMMANDS = ("fetch", "fetch origin", "pull", "pull origin", "remote update")
+    COMMANDS = ("fetch", "fetch origin", "pull", "pull origin", "remote update", "remote prune origin")   # RV1-1: `remote prune` reads the same values
 
     def configure(self, *values):
         git(self.root, "config", "--unset-all", "remote.origin.fetch", check=False)
@@ -7371,7 +7377,7 @@ class RefFetchLocalTest(RefListCase):
             with self.subTest(refspec=refspec[:40]):
                 self.assertEqual(self.ref("git pull origin " + refspec), [L_COMPOUND % "character"])
 
-    def test_p3_configured_local_destination_refused(self):   # P3: each configured value x each command (9 values x 5 commands)
+    def test_p3_configured_local_destination_refused(self):   # P3: each configured value x each command (9 values x 6 commands)
         for value in self.BAD_VALUES:
             self.configure(value)
             for command in self.COMMANDS:
@@ -7387,7 +7393,7 @@ class RefFetchLocalTest(RefListCase):
         self.assertEqual(self.ref("git fetch up2"), [])   # up2 keeps its default refspec; the bad value belongs to origin
         self.assertEqual(self.ref("git remote update up2"), [])
 
-    def test_p4_configured_default_passes(self):   # P4: 8 values x 5 commands
+    def test_p4_configured_default_passes(self):   # P4: 8 values x 6 commands
         for value in self.GOOD_VALUES:
             self.configure(value)
             for command in self.COMMANDS:
@@ -7448,6 +7454,118 @@ class RefFetchLocalTest(RefListCase):
         self.assertEqual(self.ref("git fetch origin"), [])
         self.configure("+refs/heads/*:refs/heads/\U0001fae0/*")
         self.assertEqual(self.ref("git fetch origin"), [L_REF % "p/s/g"])
+
+    # hk22-rv1 (final-fix round 2): RV1-1 (F-20261213-izr9), RV1-2 (-vw5t), RV1-3 (-dg9g). Expected values by hand from spec :174 "a
+    # fetch into a local branch" and git's own reading: `remote prune` deletes what the configured refspecs map; `--refmap` is a
+    # refspec given on the command line.
+    PRUNE_BAD = ("+refs/heads/main:refs/heads/other", "refs/heads/*:refs/heads/*")
+    CASE_VARIANTS = ("refs/Heads/zed", "refs/HEADS/zed", "Refs/heads/zed", "REFS/HEADS/zed", "refs/heads/zed")
+    REFMAP_SPECS = ("refs/heads/*:refs/heads/z/*", "refs/heads/*:refs/heads/*", "+refs/heads/main:other", "main:refs/heads/x")
+
+    def test_rv1_1_remote_prune(self):   # R1, R2: `remote prune <r>` reads the configured refspecs as `remote update` does
+        git(self.root, "remote", "add", "up", "/nonexistent-remote-up")
+        want = [L_REF % "p/s/g"]
+        for value in self.PRUNE_BAD:
+            self.configure(value)
+            for command in ("remote prune origin", "remote prune origin up", "remote prune up origin", "remote -v prune origin",
+                            "remote prune",   # no name: every configured remote is read (git itself refuses the call; failing closed)
+                            "remote prune --no-dry-run origin", "remote prune -n --no-dry-run origin"):   # a `--n...` option may cancel the dry run
+                with self.subTest(value=value, command=command):
+                    self.assertEqual(self.ref("git " + command), want)
+            for command in ("remote prune -n origin", "remote prune --dry-run origin", "remote prune --dry origin", "remote -v prune -n origin",
+                            "remote prune -n origin up", "remote prune up"):   # a dry run writes nothing; `up` keeps its default refspec
+                with self.subTest(value=value, command=command):
+                    self.assertEqual(self.ref("git " + command), [])
+            self.assertEqual(self.ref("git remote prune origin", agent="session"), [])   # the main session is not limited
+        self.configure("+refs/heads/*:refs/remotes/origin/*")   # the default mapping
+        for command in ("remote prune origin", "remote prune origin up", "remote -v prune origin", "remote prune", "remote prune -n origin"):
+            with self.subTest(command=command):
+                self.assertEqual(self.ref("git " + command), [])
+
+    def test_rv1_2_refmap_generated(self):   # R3: 2 commands x 2 forms x 4 specs x 2 remote arguments = 32, each the ref line
+        want = [L_REF % "p/s/g"]
+        n = 0
+        for command in ("fetch", "pull"):
+            for form in ("--refmap=%s", "--refmap %s"):
+                for spec in self.REFMAP_SPECS:
+                    for remote in ("origin feat2", "origin"):
+                        n += 1
+                        text = "git %s %s %s" % (command, form % ("'%s'" % spec), remote)
+                        with self.subTest(text=text):
+                            self.assertEqual(self.ref(text), want)
+        self.assertEqual(n, 32)
+
+    def test_rv1_2_refmap_rows(self):   # R4: a spec with a destination is read as a refspec word; none, or no colon, writes no local ref
+        want = [L_REF % "p/s/g"]
+        for text in ("git fetch --refmap='refs/heads/*:refs/remotes/origin/*' origin feat2",   # any non-empty destination, as a word `a:refs/remotes/o/a`
+                     "git fetch --refm=main:x origin feat2", "git fetch --refmap main:x", "git fetch origin --refmap=main:x",
+                     "git fetch --refmap=main:x --refmap= origin feat2", "git fetch --refmap= --refmap main:x origin feat2",
+                     "git fetch --no-tags --refmap=main:x origin",
+                     "git fetch --refmap= origin feat2:z", "git fetch --refmap '' origin feat2:z",   # the positional words are still read
+                     "git fetch --refmap=refs/heads/main origin feat2:z"):
+            with self.subTest(text=text):
+                self.assertEqual(self.ref(text), want)
+        for text in ("git fetch --refmap= origin feat2", "git pull --refmap= origin feat2", "git fetch --refmap '' origin feat2",   # empty: the configured mapping off
+                     "git fetch --refmap=refs/heads/main origin feat2", "git fetch --refmap=+refs/heads/main origin feat2",   # no colon: no destination
+                     "git fetch --refmap=main: origin feat2", "git fetch origin feat2 --refmap",   # no value
+                     "git fetch -- --refmap=main:x"):   # after `--` the word is the remote slot
+            with self.subTest(text=text):
+                self.assertEqual(self.ref(text), [])
+
+    def test_rv1_2_refmap_base_list(self):   # R5: the base list reads a refmap value as a refspec word, both forms
+        session = self.pp(agent_key="session")
+        for command in ("fetch", "pull"):
+            for form in ("--refmap=%s", "--refmap %s"):
+                for spec, want in (("refs/heads/*:refs/heads/*", [L_UPDATE_WHY]), ("+main:main", [L_UPDATE_WHY]),
+                                   ("refs/heads/main:refs/heads/main", [L_UPDATE_WHY]), ("+refs/heads/*:refs/heads/z/*", [L_UPDATE_WHY]),
+                                   ("refs/heads/*:refs/remotes/origin/*", [L_UPDATE_WHY]),   # a `*` in a destination counts, as for a word
+                                   ("main:other", []), ("+main:other", []), ("refs/heads/main", []), ("main:", []), ("", [])):
+                    text = "git %s %s origin feat2" % (command, form % ("'%s'" % spec))
+                    with self.subTest(text=text):
+                        self.assertEqual(bp.base_update_refusals(text, session), want)
+
+    def test_rv1_3_case_variants_generated(self):   # R6: 5 spellings x 6 commands = 30, each the ref line
+        n = 0
+        for variant in self.CASE_VARIANTS:
+            self.configure("+refs/heads/main:" + variant)
+            for command in self.COMMANDS:
+                n += 1
+                with self.subTest(variant=variant, command=command):
+                    self.assertEqual(self.ref("git " + command), [L_REF % "p/s/g"])
+        self.assertEqual(n, 30)
+
+    def test_rv1_3_patterns_and_remote_tracking_case(self):   # R7: a case variant that folds to refs/heads/ is local; refs/Remotes/ and refs/tags/ are not
+        for value in ("+refs/heads/*:refs/Heads/*", "+refs/heads/*:refs/HEADS/z/*", "+refs/heads/*:refs/H*", "+refs/heads/*:refs/Heads/*x",
+                      "+refs/heads/main:Refs/Remotes/origin/main",   # not a full ref (the `refs/` test has no fold): git reads a branch name
+                      "+refs/heads/main:refs/heads/../x"):   # H: a `..` destination is a destination (git rejects it as a refspec)
+            self.configure(value)
+            for command in ("fetch", "pull", "remote update", "remote prune origin"):
+                with self.subTest(value=value, command=command):
+                    self.assertEqual(self.ref("git " + command), [L_REF % "p/s/g"])
+        for value in ("+refs/heads/*:refs/Remotes/origin/*", "+refs/heads/main:refs/Remotes/origin/main", "+refs/heads/*:refs/REMOTES/origin/*",
+                      "+refs/tags/*:refs/tags/*", "+refs/heads/*:refs/TAGS/*", "+refs/heads/main:refs/Tags/t"):
+            self.configure(value)
+            for command in ("fetch", "pull", "remote update", "remote prune origin"):
+                with self.subTest(value=value, command=command):
+                    self.assertEqual(self.ref("git " + command), [])
+
+    def test_rv1_h_refmap_destination_names(self):   # H (paths, non-UTF-8 name) and V1, V2 for a refmap destination
+        want = [L_REF % "p/s/g"]
+        for spec in ("a:refs/heads/../x", "a:../../x", "a:refs/heads/9" + "9" * 4300, "a:refs/heads/9" + "9" * 4301):
+            for text in ("git fetch --refmap='%s' origin feat2" % spec, "git pull --refmap '%s' origin" % spec):
+                with self.subTest(text=text[:50]):
+                    self.assertEqual(self.ref(text), want)
+        for spec in ("a:refs/heads/\udcff", "a:\udcff", "a:\U0001fae0", "a:refs/heads/\U0001fae0"):   # the scanner's line for a non-ASCII word
+            with self.subTest(spec=spec[:40]):
+                self.assertEqual(self.ref("git fetch --refmap=" + spec + " origin feat2"), [L_COMPOUND % "character"])
+        for digits in (4300, 4301):
+            self.configure("+refs/heads/main:refs/Heads/" + "9" * digits)
+            with self.subTest(digits=digits):
+                self.assertEqual(self.ref("git remote prune origin"), want)
+        self.configure("+refs/heads/*:refs/Heads/\U0001fae0/*")
+        self.assertEqual(self.ref("git remote prune origin"), want)
+        self.configure("+refs/heads/*:refs/Remotes/origin/\U0001fae0/*")
+        self.assertEqual(self.ref("git remote prune origin"), [])
 
 
 class RefSwitchBranchTest(RefListCase):

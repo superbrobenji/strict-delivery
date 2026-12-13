@@ -1477,10 +1477,13 @@ def _local_destination(dst: str) -> bool:
     """hk22-fr F2 (spec :174 "a fetch into a local branch"): whether the destination of a configured fetch refspec is, or may be
     (fail closed), a local branch: a name that is not a full ref (git reads ``other`` as ``refs/heads/other`` for a branch), a name
     under ``refs/heads/``, or a pattern whose fixed start is a start of ``refs/heads/`` (``refs/*``, ``refs/h*``). The default
-    ``refs/remotes/<r>/*``, tags and notes are not. No case fold: ``Refs/heads/x`` is not a full ref, so it counts."""
-    if not dst.startswith("refs/") or dst.startswith("refs/heads/"):
+    ``refs/remotes/<r>/*``, tags and notes are not. The ``refs/`` test of a full ref has no case fold (``Refs/heads/x`` is not a full
+    ref, git reads it as a branch name, so it counts); the ``refs/heads/`` tests fold ASCII case (``_fold``, as ``_destination_hit``
+    does: a case-insensitive file system gives ``refs/Heads/x`` and ``refs/heads/x`` one ref, F-20261213-dg9g), so ``refs/Heads/x`` and
+    ``refs/HEADS/x`` count; ``refs/Remotes/o/x`` does not fold to ``refs/heads/`` and stays not local."""
+    if not dst.startswith("refs/") or _fold(dst).startswith("refs/heads/"):
         return True
-    return "*" in dst and "refs/heads/".startswith(dst.partition("*")[0])
+    return "*" in dst and "refs/heads/".startswith(_fold(dst.partition("*")[0]))
 
 
 def _fetch_config_hit(sub: str, args: list, p: Policy, local: bool = False) -> bool:
@@ -1530,7 +1533,7 @@ def _update_hit(sub: str, args: list, p: Policy) -> bool:
     ``filter-branch`` unless it names ``--`` and every ref after it is a plain branch name other than the base (``HEAD`` only when
     the base is not checked out); ``fast-import`` (its input is not in the text); ``rebase`` (and ``pull``) with a positional word naming it,
     with ``--update-refs`` or while ``rebase.updateRefs`` may be true; ``branch -m`` of one name while the base is checked out; ``fetch`` and ``pull`` with a refspec whose destination is
-    the base or holds ``*``; ``worktree add -b/-B`` naming it; ``remote update`` and ``remote prune`` (not ``-n``) of a remote whose
+    the base or holds ``*`` (a ``--refmap`` value is such a refspec: F-20261213-vw5t); ``worktree add -b/-B`` naming it; ``remote update`` and ``remote prune`` (not ``-n``) of a remote whose
     fetch refspec hits the base; ``remote add`` with a fetch and a mirror that is not ``--mirror=push``."""
     base = p.base
     on_base = _on_base(p)
@@ -1568,7 +1571,7 @@ def _update_hit(sub: str, args: list, p: Policy) -> bool:
                           or (not _ff_only_pull(args, p) and _rebase_updates_refs(p))):
         return True   # a pull that rebases updates the refs `rebase.updateRefs` names (the config may be true: fail closed)
     if sub in ("fetch", "pull"):
-        for w in words:
+        for w in words + _refmap_specs(args)[0]:   # F-20261213-vw5t: a `--refmap=<spec>` value is read as a refspec word is
             dst = (w[1:] if w[:1] == "+" else w).partition(":")[2]
             if ":" in w and (_is_base(dst, base) or "*" in dst):
                 return True
@@ -1673,9 +1676,40 @@ def _plain_words(args: list, values=frozenset()) -> list:
     return out
 
 
+def _refmap_specs(args: list) -> tuple:
+    """F-20261213-vw5t: ``(specs, rest)`` of a fetch or pull: the values of ``--refmap=<spec>`` and ``--refmap <spec>`` (any
+    unambiguous abbreviation, or one git rejects: ``_long_option``, failing closed; a ``--refmap`` last in the words has no value) and
+    the words without them. A refmap spec is a fetch refspec that maps the refs named on the command line to local refs (git's
+    ``--refmap``), so it is read as a refspec word. The words after a ``--`` are operands."""
+    specs: list = []
+    rest: list = []
+    take = after = False
+    for word in args:
+        if take:
+            specs.append(word)
+            take = False
+        elif after:
+            rest.append(word)
+        elif word == "--":
+            after = True
+            rest.append(word)
+        elif _long_option(word, "--refmap"):
+            name, eq, value = word.partition("=")
+            if eq:
+                specs.append(value)
+            else:
+                take = True
+        else:
+            rest.append(word)
+    return specs, rest
+
+
 def _fetch_destination(args: list) -> bool:
-    """Row RF22: a refspec of a fetch (a word after the remote) with a non-empty destination, which writes a local ref."""
-    for word in _plain_words(args)[1:]:
+    """Row RF22: a refspec of a fetch (a word after the remote) with a non-empty destination, which writes a local ref
+    (F-20261213-vw5t: a ``--refmap`` spec too, whatever the words after the remote; ``--refmap=`` with an empty value only turns the
+    configured mapping off and has no destination)."""
+    specs, rest = _refmap_specs(args)
+    for word in specs + _plain_words(rest)[1:]:
         if word.partition(":")[2] != "":   # a leading `+` (force) does not change the destination
             return True
     return False
@@ -1799,7 +1833,8 @@ def ref_refusals(text: str, p: Policy) -> list:
     ``git switch`` /
     ``git checkout`` of anything else, creations, ``git branch`` of another name, a push whose destination is not the recorded
     branch, ``update-ref`` and ``tag``, a fetch or pull with a local destination (a refspec word, or a configured
-    ``remote.<r>.fetch`` of a remote it fetches from: ``fetch``, ``pull``, ``remote update``; hk22-fr F2), ``worktree add`` (except the group branch), a rebase
+    ``remote.<r>.fetch`` of a remote it fetches from: ``fetch``, ``pull``, ``remote update``, ``remote prune`` (not ``-n``); a
+    ``--refmap`` spec with a destination is a refspec word; hk22-fr F2, hk22-rv1 RV1-1 and RV1-2), ``worktree add`` (except the group branch), a rebase
     with two words, ``stash branch``, ``symbolic-ref`` of two words. The main session is not limited by it. A text that is not
     one plain git command that names one of the words gives the shared compound line (decision Q5 (a))."""
     _check_list_args(text, p)
@@ -1825,8 +1860,9 @@ def ref_refusals(text: str, p: Policy) -> list:
         refused = _push_ref_refused(p, args, r)
     elif sub in ("fetch", "pull"):   # hk22-fr F2 (Ruling 1): `pull` is a fetch into a local branch with a destination; both read the configured refspecs
         refused = _fetch_destination(args) or _fetch_config_hit(sub, args, p, True)
-    elif sub == "remote":
-        refused = _plain_words(args)[:1] == ["update"] and _fetch_config_hit(sub, args, p, True)
+    elif sub == "remote":   # F-20261213-izr9: `remote prune` (not `-n`) deletes the local branches the configured refspecs map, as `update` writes them
+        first = _plain_words(args)[:1]
+        refused = (first == ["update"] or (first == ["prune"] and not _prune_dry_run(args))) and _fetch_config_hit(sub, args, p, True)
     elif sub == "worktree":
         refused = args[:1] == ["add"] and not _group_branch_ok(role, r, args)
     elif sub == "branch":

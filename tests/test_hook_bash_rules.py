@@ -1153,6 +1153,36 @@ class RefHookTest(HookCase):
             with self.subTest(command=command, actor="session"):
                 self.assertNotIn("hook.bash.ref", self.B(command, timeout=HOOK_BOUND).stderr)
 
+    def test_rv1_prune_refmap_and_case_variants(self):   # hk22-rv1 RV1-1 (izr9), RV1-2 (vw5t), RV1-3 (dg9g) through the hook (spec :174 "a fetch into a local branch")
+        agent = self.ragent(self.W, "p/s/g")
+        want = [ref_line("p/s/g").rstrip("\n")]
+        git(self.W, "config", "--replace-all", "remote.origin.fetch", "+refs/heads/main:refs/heads/other")
+        for command, lines in (("git remote prune origin", want), ("git remote -v prune origin", want), ("git remote prune origin up", want),
+                               ("git remote prune -n origin", []), ("git remote prune --dry-run origin", [])):
+            with self.subTest(command):
+                self.assertEqual(self.lines(self.run_in(command, self.W, agent)), lines)
+        self.assertNotIn("hook.bash.ref", self.B("git remote prune origin", timeout=HOOK_BOUND).stderr)   # the session is not limited
+        for variant in ("refs/Heads/zed", "refs/HEADS/zed", "Refs/heads/zed"):
+            git(self.W, "config", "--replace-all", "remote.origin.fetch", "+refs/heads/main:" + variant)
+            for command in ("git fetch", "git pull", "git remote update", "git remote prune origin"):
+                with self.subTest(variant=variant, command=command):
+                    self.assertEqual(self.lines(self.run_in(command, self.W, agent)), want)
+        git(self.W, "config", "--replace-all", "remote.origin.fetch", "+refs/heads/*:refs/Remotes/origin/*")
+        for command in ("git fetch", "git pull", "git remote update", "git remote prune origin"):
+            with self.subTest(command=command):
+                self.assertEqual(self.lines(self.run_in(command, self.W, agent)), [])
+        git(self.W, "config", "--replace-all", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*")
+        upd = [H_UPD.rstrip("\n")]   # a pattern destination is also the base list's (hook.bash.base.update), as for a refspec word
+        for command, lines in (("git fetch --refmap='refs/heads/*:refs/heads/z/*' origin feat2", upd + want),
+                               ("git pull --refmap=main:other origin feat2", want),
+                               ("git fetch --refmap 'refs/heads/*:refs/heads/*' origin", upd + want),
+                               ("git fetch --refmap=+main:other origin", want)):
+            with self.subTest(command):
+                self.assertEqual(self.lines(self.run_in(command, self.W, agent)), lines)
+        for command in ("git fetch --refmap= origin feat2", "git pull --refmap=refs/heads/main origin feat2", "git remote prune origin"):
+            with self.subTest(command):
+                self.assertEqual(self.lines(self.run_in(command, self.W, agent)), [])
+
     def test_rf19_refspec_less_push(self):   # RF19
         agent = self.ragent(self.W, "p/s/g")
         git(self.W, "config", "branch.p/s/g.merge", "refs/heads/p/s2/g")
@@ -1354,6 +1384,15 @@ class Fix2HookTest(ActorCase):
         with open(os.path.join(self.R, ".git", "config"), "ab") as fh:   # V1/H: a value that is not UTF-8 is a read error: refused
             fh.write(b"[remote \"origin\"]\n\tfetch = +refs/heads/*:refs/remotes/o/\xff\n")
         self.assertEqual(self.out("git fetch origin", cwd=self.R), (2, "", H_UPD))
+
+    def test_rv1_refmap_base_update(self):   # hk22-rv1 RV1-2 (vw5t): a `--refmap` value whose destination is the base or a pattern is read as a refspec word is
+        for command in ("git fetch --refmap=+main:main origin feat2", "git fetch --refmap '+main:main' origin feat2",
+                        "git pull --refmap='refs/heads/*:refs/heads/*' origin", "git fetch --refmap 'refs/heads/*:refs/heads/*' origin feat2"):
+            with self.subTest(command=command):
+                self.assertEqual(self.out(command, cwd=self.R), (2, "", H_UPD))
+        for command in ("git fetch --refmap= origin feat2", "git fetch --refmap=main:other origin feat2", "git fetch --refmap=refs/heads/main origin"):
+            with self.subTest(command=command):
+                self.assertEqual(self.out(command, cwd=self.R), (0, "", ""))
 
     def test_narrow_a_anchors_prune_add_and_fetch_all(self):   # rows RP, RA, FA, one anchor each (F-20261210-jtu6, -fbra, -84kc)
         git(self.R, "config", "--replace-all", "remote.origin.fetch", "+refs/heads/*:refs/heads/*")
