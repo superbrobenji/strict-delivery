@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261212-qajg
-status: open
+status: planned
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c32-review-6a.md F1
 severity: LOW
 class: "per-operand ids on one condition a generated matrix enumerates (:84.4): 4d4-b-98 and 4d4-b-99 on init.py:124 islink(path) and exists(path)"
@@ -10,7 +10,7 @@ repro: null
 owner:
   kind: plan
   plan: 2026-10-31-strict-delivery-framework
-  task: 4d.4
+  task: 4d.2-F
 pin: null
 ruling: null
 evidence: []
@@ -18,6 +18,9 @@ history:
   - status: open
     sha: 06c39fbd5bdaefead7ec1702a18b48e3423ada69
     by: stream-config-32
+  - status: planned
+    sha: 9b50effdcb2f4c391c10679936a34f8d7bb35b7e
+    by: "stream-config-33: 4d.4 loop stopped (r6 ESCALATE); owner.task 4d.4 -> 4d.2-F (owner answer Q-CFG32-1 (a), 2026-12-13); review_round and caused_by_change are 4d.4's"
 review_round: 6
 caused_by_change: true
 dimension: per-operand planted-bug ids on a generator-enumerated condition
