@@ -294,19 +294,23 @@ class IndexProfileTest(RunAllCase):
                 for g in names:
                     self.assertIs(type(g), str)
 
-    def test_profile_gate_membership(self):  # row 5: profile x gate, 42 cells, pr-body filtered (D-R22-1)
+    def test_profile_gate_membership(self):  # row 5: profile x gate, 42 cells, none filtered (D-R22-1 ended with Rq-L2-1)
         profiles = ("light", "standard", "strict")
         gates = ("checkpoint", "cites", "claims", "cleanup", "context", "decisions", "dispatch", "drift", "evidence",
                  "index", "register", "schema", "streams", "pr-body")
-        cells = list(itertools.product(profiles, gates))
-        kept = [(p, g) for p, g in cells if g != "pr-body"]   # pr-body is not a registered gate yet (Rq-L2-1, later)
-        self.assertEqual((len(cells), len(kept), len(cells) - len(kept)), (3 * 14, 3 * 13, 3))
+        cells = list(itertools.product(profiles, gates))   # pr-body is a registered gate (Rq-L2-1) in no profile tuple
+        self.assertEqual(len(cells), 3 * 14)
+        self.assertEqual(sorted(gates), sorted(gates_main.GATES))
         printed = {p: self.real_gates(p) for p in profiles}
-        for profile, gate in kept:
+        for profile, gate in cells:
             with self.subTest(profile=profile, gate=gate):
                 runs = gate in self.LITERAL[profile]
                 self.assertEqual(gate in run_all.PROFILE_GATES[profile], runs)
                 self.assertEqual(gate in printed[profile], runs)
+        for profile in profiles:
+            with self.subTest(profile=profile, gate="pr-body", check="no printed line"):
+                out, _code = self.run_main(["--root", self.fixture(profile)])
+                self.assertEqual([ln for ln in out.splitlines() if "pr-body" in ln], [])
 
     def test_run_all_prints_index_lines(self):  # row 10: the four PASS lines under standard and strict, none under light
         for profile, want in (("light", ""), ("standard", self.INDEX_PASS), ("strict", self.INDEX_PASS)):

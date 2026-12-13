@@ -778,25 +778,26 @@ class Enabling(unittest.TestCase):
             self.assertEqual(gates_main.main(["bogus"]), 2)
         self.assertEqual(out.getvalue(), "")
         self.assertEqual(err.getvalue(), "usage: python3 -m gates check <gate> [args]\n"
-                         "gates: checkpoint, cites, claims, cleanup, context, decisions, dispatch, drift, evidence, index, register, schema, streams\n" * 2 +"usage: python3 -m gates <command> [args]\ncommands: check, claims, context, continue, decisions, drift, findings, githook, githooks, hook, index, loopstats, program, questions, receipt, run_all\n")
+                         "gates: checkpoint, cites, claims, cleanup, context, decisions, dispatch, drift, evidence, index, pr-body, register, schema, streams\n" * 2 +"usage: python3 -m gates <command> [args]\ncommands: check, claims, context, continue, decisions, drift, findings, githook, githooks, hook, index, loopstats, program, questions, receipt, run_all\n")
         out = io.StringIO()
         with contextlib.redirect_stdout(out), mock.patch("gates.producers.PRODUCER_MODULES", ()):
             self.assertEqual(gates_main.main(["check", "schema", "--root", REPO]), 0)
         self.assertEqual(out.getvalue().splitlines()[:2], ["PASS schema.kinds", "PASS schema.config"])
 
-    def test_gates_literal(self):  # R2.2 row 1: Rq-5-1 (index and drift rows); replaces R2.1's 11-key literal
+    def test_gates_literal(self):  # R2.2 row 1, Q1 of F-20261213-qfnv: the 13 keys plus pr-body (Rq-L2-1)
         want = {
             "checkpoint": "gates.gate_checkpoint", "cites": "gates.gate_cites", "claims": "gates.gate_claims",
             "cleanup": "gates.gate_cleanup", "context": "gates.gate_context", "decisions": "gates.gate_decisions",
             "dispatch": "gates.gate_dispatch", "drift": "gates.gate_drift", "evidence": "gates.gate_evidence",
-            "index": "gates.gate_index", "register": "gates.gate_register", "schema": "gates.gate_schema",
-            "streams": "gates.gate_streams"}
+            "index": "gates.gate_index", "pr-body": "gates.gate_pr_body", "register": "gates.gate_register",
+            "schema": "gates.gate_schema", "streams": "gates.gate_streams"}
+        self.assertEqual(len(want), 14)
         self.assertIs(type(gates_main.GATES), dict)
         self.assertEqual(gates_main.GATES, want)
         for k, v in gates_main.GATES.items():
             self.assertIs(type(k), str, k)
             self.assertIs(type(v), str, k)
-        self.assertNotIn("pr-body", gates_main.GATES)   # D-R22-1: that line is Rq-L2-1, a later task
+        self.assertEqual(gates_main.GATES["pr-body"], "gates.gate_pr_body")   # D-R22-1 ended: Rq-L2-1 is this line
 
     def test_commands_literal(self):  # R2.2 row 2: Rq-5-1 (the drift row); replaces R2.1's 15-name literal
         self.assertEqual(sorted(gates_main.COMMANDS), [
@@ -918,16 +919,16 @@ class CitesDispatchTest(GitIsolatedTestCase):
     def test_json_flag_position(self):  # D8
         code, out, err = self.run_main(["check", "--json", "cites"])
         self.assertEqual((code, out), (2, ""))
-        self.assertIn("gates: checkpoint, cites, claims, cleanup, context, decisions, dispatch, drift, evidence, index, register, schema, streams\n", err)
+        self.assertIn("gates: checkpoint, cites, claims, cleanup, context, decisions, dispatch, drift, evidence, index, pr-body, register, schema, streams\n", err)
 
 
 # ---------------------------------------------------------------- Task R2.2, Rq-5-1: the index and drift registry rows
 GATE_NAMES = ("checkpoint", "cites", "claims", "cleanup", "context", "decisions", "dispatch", "drift", "evidence",
-              "index", "register", "schema", "streams")
+              "index", "pr-body", "register", "schema", "streams")
 COMMAND_NAMES = ("check", "claims", "context", "continue", "decisions", "drift", "findings", "githook", "githooks",
                  "hook", "index", "loopstats", "program", "questions", "receipt", "run_all")
 GATES_USAGE = ("usage: python3 -m gates check <gate> [args]\ngates: checkpoint, cites, claims, cleanup, context, "
-               "decisions, dispatch, drift, evidence, index, register, schema, streams\n")
+               "decisions, dispatch, drift, evidence, index, pr-body, register, schema, streams\n")
 DRIFT_USAGE = "drift: usage: python3 -m gates drift report [--program P]... [--root R]\n"
 NOT_LIVE = ("drift: program 20261103-z is not live: no local branch 20261103-z/integration whose tip holds "
             "streams.yml\n")
@@ -953,14 +954,14 @@ class RegistryR22(GitIsolatedTestCase):
     def test_gate_registered(self):  # row 6: gate x state, 39 cells, no filter
         states = ("key present", "module file present", "check callable")
         cells = list(itertools.product(GATE_NAMES, states))
-        self.assertEqual(len(cells), 13 * 3)
+        self.assertEqual(len(cells), 14 * 3)
         for gate, state in cells:
             with self.subTest(gate=gate, state=state):
-                module = "gates.gate_" + gate
+                module = "gates.gate_" + gate.replace("-", "_")   # the key `pr-body` names the module gate_pr_body
                 if state == "key present":
                     self.assertEqual(gates_main.GATES[gate], module)
                 elif state == "module file present":
-                    self.assertTrue(os.path.isfile(os.path.join(REPO, "gates", "gate_" + gate + ".py")))
+                    self.assertTrue(os.path.isfile(os.path.join(REPO, "gates", module.split(".")[1] + ".py")))
                 else:
                     self.assertTrue(callable(importlib.import_module(module).check))
 
@@ -1052,8 +1053,10 @@ class RegistryR22(GitIsolatedTestCase):
                     self.assertEqual(err, "")
                     self.assertIn("FAIL index.ignored.", out)   # the fixture ignores nothing: a verdict, never a traceback
 
-    def test_unicode_gate_names_refused(self):  # row 15: exact `in GATES`, no lower(); the usage lists all 13 names
-        for name in ("\U0001fae8", "INDEX", "Index", "ındex", "DRIFT", "Drift"):
+    def test_unicode_gate_names_refused(self):  # row 15: exact `in GATES`, no lower(); the usage lists all 14 names
+        # Q7: the pr-body respellings and 4300/4301 digit names; no number is parsed, each is refused with the usage.
+        for name in ("\U0001fae8", "INDEX", "Index", "ındex", "DRIFT", "Drift", "PR-BODY", "pr_body", "pr-bodY",
+                     "1" * 4300, "1" * 4301):
             with self.subTest(name=ascii(name)):
                 self.assertEqual(self.run_cmd(gates_main.main, ["check", name]), ("", GATES_USAGE, 2))
 

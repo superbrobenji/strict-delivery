@@ -11,6 +11,7 @@ GATES: Dict[str, str] = {"checkpoint": "gates.gate_checkpoint", "cites": "gates.
                          "drift": "gates.gate_drift",
                          "evidence": "gates.gate_evidence",
                          "index": "gates.gate_index",
+                         "pr-body": "gates.gate_pr_body",
                          "register": "gates.gate_register",
                          "schema": "gates.gate_schema",
                          "streams": "gates.gate_streams"}  # gate name -> module defining check(args)
