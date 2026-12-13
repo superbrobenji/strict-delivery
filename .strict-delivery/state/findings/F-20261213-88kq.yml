@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261213-88kq
+status: open
+source: residual batch 3 final review part A FA-1 (residual/b3-final-review-A.md)
+severity: LOW
+class: "mutation-transcript lines that do not match their cited runner output file (stream-common :108), from becace4: mutations/F-20261213-xc5s.md:4 cites bs1gi7mnq.output lines 2651 and 6230 for FAILED (failures=330), which are at 2653 and 6232; mutations/F-20261213-ztta.md:3 holds two TEST statements glued onto one line; search: every TEST/MUTANT/RUN line of eavz.md, ztta.md, xc5s.md (the rest match)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: residual-batch-3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 1daa28e5d7d173bedf77e66154eff6f5ea4f20ed
+    by: controller-residual-27
+review_round: 3
+caused_by_change: true
+dimension: transcript evidence
