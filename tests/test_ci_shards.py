@@ -462,9 +462,13 @@ class ModuleSetTest(FixtureCase):
         # test_hook_bash_rules.py 218120 (145); the split recomputed with the splitter's own functions (scratch shards.py, N=2):
         # loads 2783 and 2783; the seven assertions above hold; test_init b, test_init_reviews a, test_init_migrate a: the last
         # assertion names the other shard again (as at 2777 and 2777), none dropped or loosened.
+        # Narrowing round of the final loop (F-20261213-aqp2 and -rr4v, child hk23/fe): test_bashpolicy.py is 558150 bytes (372) and
+        # test_hook_bash_rules.py 221057 (147); the split recomputed with the splitter's own functions (scratch shards.py, N=2):
+        # loads 2786 and 2785; the seven assertions above hold; test_init b, test_init_reviews a, test_init_migrate b: the last
+        # assertion names the other shard again (as in fix round 5), none dropped or loosened.
         self.assertIn("test_init", b)
         self.assertIn("test_init_reviews", a)
-        self.assertIn("test_init_migrate", a)
+        self.assertIn("test_init_migrate", b)
 
 
 class WeightTableTest(FixtureCase):

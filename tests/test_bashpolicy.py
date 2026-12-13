@@ -7450,8 +7450,8 @@ class RefFetchLocalTest(RefListCase):
     def test_v2_code_point_category_same_on_both_interpreters(self):   # V2: U+1FAE0 is unassigned in 3.9 and a symbol in 3.13
         self.assertEqual(self.ref("git pull origin a:\U0001fae0"), [L_COMPOUND % "character"])   # the scanner's line for a non-ASCII word, on both
         self.assertEqual(self.ref("git pull origin \U0001fae0"), [L_COMPOUND % "character"])
-        self.configure("+refs/heads/*:refs/remotes/origin/\U0001fae0/*")   # a configured value is read as text and not folded: the default shape passes
-        self.assertEqual(self.ref("git fetch origin"), [])
+        self.configure("+refs/heads/*:refs/remotes/origin/\U0001fae0/*")   # hk23-fe (aqp2): any non-ASCII destination counts, no Unicode data (an accepted over-refusal)
+        self.assertEqual(self.ref("git fetch origin"), [L_REF % "p/s/g"])
         self.configure("+refs/heads/*:refs/heads/\U0001fae0/*")
         self.assertEqual(self.ref("git fetch origin"), [L_REF % "p/s/g"])
 
@@ -7564,8 +7564,65 @@ class RefFetchLocalTest(RefListCase):
                 self.assertEqual(self.ref("git remote prune origin"), want)
         self.configure("+refs/heads/*:refs/Heads/\U0001fae0/*")
         self.assertEqual(self.ref("git remote prune origin"), want)
-        self.configure("+refs/heads/*:refs/Remotes/origin/\U0001fae0/*")
-        self.assertEqual(self.ref("git remote prune origin"), [])
+        self.configure("+refs/heads/*:refs/Remotes/origin/\U0001fae0/*")   # hk23-fe (aqp2): a non-ASCII destination counts whatever its prefix
+        self.assertEqual(self.ref("git remote prune origin"), want)
+
+    # hk23-fe (the narrowing round of the final loop; records F-20261213-aqp2, -rr4v). Expected values by hand from spec :174 "a
+    # fetch into a local branch" and :692 "no result depends on the interpreter's Unicode data": a destination with any character
+    # outside ASCII is the fail-closed reading of the file system's Unicode case fold (U+017F folds to `s`), with no Unicode table.
+    NON_ASCII_DST = ("refs/headſ/x", "refs/heads/maſter", "refs/headſ/*", "xé", "refs/remotes/o/é", "refs/tags/ſ",
+                     "refs/heads/x\U0001fae0", "refs/heads/../ſ")   # A1, V2 (U+1FAE0: category differs on 3.9 and 3.13), hardening (`..`)
+
+    def test_aqp2_ref_list_non_ascii_configured_generated(self):   # A1: 8 destinations x 6 commands = 48, each the ref line; the ASCII rows (A4) pass
+        want = [L_REF % "p/s/g"]
+        n = 0
+        for dst in self.NON_ASCII_DST:
+            self.configure(("refs/heads/*:" if "*" in dst else "refs/heads/main:") + dst)
+            for command in self.COMMANDS:
+                n += 1
+                with self.subTest(dst=ascii(dst), command=command):
+                    self.assertEqual(self.ref("git " + command), want)
+        self.assertEqual(n, 48)
+        for value in ("+refs/heads/main:refs/remotes/o/x", "refs/heads/main:refs/tags/t", "+refs/heads/*:refs/remotes/origin/*"):   # A4: ASCII, unchanged
+            self.configure(value)
+            for command in self.COMMANDS:
+                with self.subTest(value=value, command=command):
+                    self.assertEqual(self.ref("git " + command), [])
+
+    def test_aqp2_base_list_non_ascii(self):   # A2: a configured destination, a refspec word and a refmap spec; each on fetch and pull
+        for dst in ("refs/headſ/main", "refs/remotes/o/é"):
+            self.configure("+refs/heads/feat:" + dst)
+            for command in ("fetch", "pull"):
+                with self.subTest(dst=ascii(dst), command=command):   # a fresh policy after each configure: the config read is cached per policy
+                    self.assertEqual(bp.base_update_refusals("git " + command, self.pp(agent_key="session")), [L_UPDATE_WHY])
+        self.configure("+refs/heads/*:refs/remotes/origin/*")
+        session = self.pp(agent_key="session")
+        n = 0
+        for command in ("fetch", "pull"):
+            for form in ("origin '%s'", "--refmap='%s' origin feat", "--refmap '%s' origin feat"):
+                for spec, want in (("feat:refs/headſ/main", [L_UPDATE_WHY]), ("+feat:refs/remotes/o/é", [L_UPDATE_WHY]),
+                                   ("feat:refs/remotes/o/x", [])):   # the ASCII spec is unchanged
+                    n += 1
+                    text = "git %s %s" % (command, form % spec)
+                    with self.subTest(text=ascii(text)):
+                        self.assertEqual(bp.base_update_refusals(text, session), want)
+        self.assertEqual(n, 18)
+        self.configure("+refs/heads/*:refs/remotes/o/*")   # A4: the main session, an ASCII remote-tracking pattern: unchanged
+        for command in ("fetch", "pull"):
+            self.assertEqual(bp.base_update_refusals("git " + command, self.pp(agent_key="session")), [])
+
+    def test_rr4v_refmap_space_form_keeps_the_plain_reading(self):   # B1, B2, B3: 2 commands x 2 options x 5 values; the tail decides
+        want = [L_REF % "p/s/g"]
+        n = 0
+        for command in ("fetch", "pull"):
+            for option in ("--refmap", "--refm"):
+                for value in ("origin", "main", "x", "''", "'^main'"):
+                    for tail, expected in (("main:y", want), ("", []), ("main", [])):   # B1: refused as at 08d7727; B2: no destination passes
+                        n += 1
+                        text = ("git %s %s %s %s" % (command, option, value, tail)).rstrip()
+                        with self.subTest(text=text):
+                            self.assertEqual(self.ref(text), expected)
+        self.assertEqual(n, 60)
 
 
 class RefSwitchBranchTest(RefListCase):
@@ -8254,10 +8311,11 @@ class Fix2MoversTest(FetchConfigCase):
                     else:
                         self.assertEqual(bp.base_update_refusals(text, self.pp(branch=cur)), [L_UPDATE_WHY])
         for name in ("Kain", "MAİN", "maın", "ᴍᴀɪɴ", "maín", "maïn"):   # not an ASCII fold of main
-            for text in ("git branch -f '%s' x", "git update-ref 'refs/heads/%s' x", "git checkout -B '%s'",
-                         "git fetch origin 'other:%s'"):   # quoted: an unquoted non-ASCII word is 3b.2's compound line
+            for text in ("git branch -f '%s' x", "git update-ref 'refs/heads/%s' x", "git checkout -B '%s'"):   # quoted: an unquoted non-ASCII word is 3b.2's compound line
                 with self.subTest(name=name, text=text):
                     self.assertEqual(bp.base_update_refusals(text % name, self.pp()), [])
+            with self.subTest(name=name, text="git fetch origin 'other:%s'"):   # hk23-fe (aqp2): a fetch destination that holds a non-ASCII character is a possible case-fold spelling of the base (fail closed, no Unicode table)
+                self.assertEqual(bp.base_update_refusals("git fetch origin 'other:%s'" % name, self.pp()), [L_UPDATE_WHY])
             self.assertEqual(self.push("git push origin 'HEAD:%s'" % name), [])
         self.assertEqual(bp.base_update_refusals("git update-ref HEAD x", self.pp(branch="MAIN", base="Main")),
                          [L_UPDATE_WHY.replace("main", "Main")])   # the base itself may be configured with capitals

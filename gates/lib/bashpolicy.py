@@ -1463,7 +1463,13 @@ def _fetch_sources(sub: str, args: list, p: Policy) -> list:
 
 def _destination_hit(dst: str, base: str) -> bool:
     """Whether the destination of a fetch refspec is the base or a pattern that can hold it or sits under ``refs/heads``
-    (finding 2, decision of 2026-12-10): ``*`` matches anything, so ``refs/*``, ``refs/heads/*`` and ``refs/heads/m*`` hit."""
+    (finding 2, decision of 2026-12-10): ``*`` matches anything, so ``refs/*``, ``refs/heads/*`` and ``refs/heads/m*`` hit.
+    F-20261213-aqp2 (controller decision of 2026-12-13, narrowing): a destination that holds any character outside ASCII (U+0000-U+007F;
+    a lone surrogate from a non-UTF-8 config value too) is a hit, whatever it spells: the fail-closed reading of the file system's
+    Unicode case fold (U+017F folds to ``s``, so ``refs/head<U+017F>/main`` is ``refs/heads/main`` there), with no Unicode table (spec
+    :692 "no result depends on the interpreter's Unicode data"). It refuses ``refs/remotes/o/<non-ASCII>`` too (an accepted over-refusal)."""
+    if not dst.isascii():
+        return True
     if "*" not in dst:
         return _is_base(dst, base)
     fold, fb = _fold(dst), _fold(base)
@@ -1480,7 +1486,15 @@ def _local_destination(dst: str) -> bool:
     ``refs/remotes/<r>/*``, tags and notes are not. The ``refs/`` test of a full ref has no case fold (``Refs/heads/x`` is not a full
     ref, git reads it as a branch name, so it counts); the ``refs/heads/`` tests fold ASCII case (``_fold``, as ``_destination_hit``
     does: a case-insensitive file system gives ``refs/Heads/x`` and ``refs/heads/x`` one ref, F-20261213-dg9g), so ``refs/Heads/x`` and
-    ``refs/HEADS/x`` count; ``refs/Remotes/o/x`` does not fold to ``refs/heads/`` and stays not local."""
+    ``refs/HEADS/x`` count; ``refs/Remotes/o/x`` does not fold to ``refs/heads/`` and stays not local. F-20261213-aqp2 (controller
+    decision of 2026-12-13, narrowing): a destination that holds any character outside ASCII (U+0000-U+007F; a lone surrogate from
+    a non-UTF-8 config value too) counts, whatever it spells: the fail-closed reading of the file system's Unicode case fold (U+017F
+    folds to ``s``, so ``refs/head<U+017F>/x`` is ``refs/heads/x`` there), with no Unicode table (spec :692 "no result depends on the
+    interpreter's Unicode data"); it counts ``refs/remotes/o/<non-ASCII>`` too (an accepted over-refusal). This is the reading of a
+    configured ``remote.<r>.fetch`` (``fetch``, ``pull``, ``remote update``, ``remote prune``); a refspec word or a refmap spec with
+    a non-empty destination is refused whatever it spells (``_fetch_destination``)."""
+    if not dst.isascii():
+        return True
     if not dst.startswith("refs/") or _fold(dst).startswith("refs/heads/"):
         return True
     return "*" in dst and "refs/heads/".startswith(_fold(dst.partition("*")[0]))
@@ -1573,6 +1587,8 @@ def _update_hit(sub: str, args: list, p: Policy) -> bool:
     if sub in ("fetch", "pull"):
         for w in words + _refmap_specs(args)[0]:   # F-20261213-vw5t: a `--refmap=<spec>` value is read as a refspec word is
             dst = (w[1:] if w[:1] == "+" else w).partition(":")[2]
+            if ":" in w and not dst.isascii():   # F-20261213-aqp2: a possible case-fold spelling of the base (`_destination_hit`), no Unicode table
+                return True
             if ":" in w and (_is_base(dst, base) or "*" in dst):
                 return True
         return _fetch_config_hit(sub, args, p)
@@ -1707,9 +1723,12 @@ def _refmap_specs(args: list) -> tuple:
 def _fetch_destination(args: list) -> bool:
     """Row RF22: a refspec of a fetch (a word after the remote) with a non-empty destination, which writes a local ref
     (F-20261213-vw5t: a ``--refmap`` spec too, whatever the words after the remote; ``--refmap=`` with an empty value only turns the
-    configured mapping off and has no destination)."""
+    configured mapping off and has no destination). F-20261213-rr4v: a space-form ``--refmap <value>`` is read two ways and a
+    destination in either refuses: the refmap-aware reading (``_refmap_specs``: the value is a spec, the words after it are the
+    remote slot and refspecs) and the plain-word reading of the parent (``_plain_words(args)[1:]``: the value is the remote slot, so
+    ``git fetch --refmap origin main:y`` still reads ``main:y``), whatever git reads the value as."""
     specs, rest = _refmap_specs(args)
-    for word in specs + _plain_words(rest)[1:]:
+    for word in specs + _plain_words(rest)[1:] + _plain_words(args)[1:]:
         if word.partition(":")[2] != "":   # a leading `+` (force) does not change the destination
             return True
     return False

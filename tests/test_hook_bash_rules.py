@@ -1183,6 +1183,24 @@ class RefHookTest(HookCase):
             with self.subTest(command):
                 self.assertEqual(self.lines(self.run_in(command, self.W, agent)), [])
 
+    def test_aqp2_rr4v_non_ascii_destination_and_refmap_plain_reading(self):   # hk23-fe (aqp2, rr4v) through the hook (spec :174, :692)
+        agent = self.ragent(self.W, "p/s/g")
+        want = [ref_line("p/s/g").rstrip("\n")]
+        upd = [H_UPD.rstrip("\n")]   # a non-ASCII destination is also a possible base: the base list's line comes first
+        for dst in ("refs/headſ/x", "refs/remotes/o/é", "refs/heads/x\U0001fae0"):   # A1, V2 (U+1FAE0): no Unicode table, the same on 3.9 and 3.13
+            git(self.W, "config", "--replace-all", "remote.origin.fetch", "+refs/heads/main:" + dst)
+            for command in ("git fetch", "git pull", "git remote update", "git remote prune origin"):
+                with self.subTest(dst=ascii(dst), command=command):
+                    self.assertEqual(self.lines(self.run_in(command, self.W, agent)), upd + want)
+        git(self.W, "config", "--replace-all", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*")   # A4
+        for command in ("git fetch", "git pull", "git remote update", "git remote prune origin",
+                        "git fetch --refmap origin", "git pull --refm main main"):   # B2: no destination word passes
+            with self.subTest(command=command):
+                self.assertEqual(self.lines(self.run_in(command, self.W, agent)), [])
+        for command in ("git fetch --refmap origin main:y", "git pull --refm main main:y", "git fetch --refmap '' main:y"):   # B1
+            with self.subTest(command=command):
+                self.assertEqual(self.lines(self.run_in(command, self.W, agent)), want)
+
     def test_rf19_refspec_less_push(self):   # RF19
         agent = self.ragent(self.W, "p/s/g")
         git(self.W, "config", "branch.p/s/g.merge", "refs/heads/p/s2/g")
@@ -1391,6 +1409,21 @@ class Fix2HookTest(ActorCase):
             with self.subTest(command=command):
                 self.assertEqual(self.out(command, cwd=self.R), (2, "", H_UPD))
         for command in ("git fetch --refmap= origin feat2", "git fetch --refmap=main:other origin feat2", "git fetch --refmap=refs/heads/main origin"):
+            with self.subTest(command=command):
+                self.assertEqual(self.out(command, cwd=self.R), (0, "", ""))
+
+    def test_aqp2_non_ascii_base_update(self):   # hk23-fe A2 (aqp2): a non-ASCII destination may be the base under the file system's case fold (spec :692: no Unicode table)
+        for value in ("+refs/heads/feat:refs/headſ/main", "+refs/heads/feat:refs/remotes/o/é"):
+            git(self.R, "config", "--replace-all", "remote.origin.fetch", value)
+            for command in ("git fetch", "git pull"):
+                with self.subTest(value=ascii(value), command=command):
+                    self.assertEqual(self.out(command, cwd=self.R), (2, "", H_UPD))
+        git(self.R, "config", "--replace-all", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*")
+        for command in ("git fetch origin 'feat:refs/headſ/main'", "git pull origin 'feat:refs/headſ/main'",
+                        "git fetch --refmap='feat:refs/headſ/main' origin feat", "git pull --refmap 'feat:refs/headſ/main' origin feat"):
+            with self.subTest(command=ascii(command)):
+                self.assertEqual(self.out(command, cwd=self.R), (2, "", H_UPD))
+        for command in ("git fetch origin feat:refs/remotes/o/x", "git fetch --refmap 'feat:refs/remotes/o/x' origin feat"):   # A4: ASCII, unchanged
             with self.subTest(command=command):
                 self.assertEqual(self.out(command, cwd=self.R), (0, "", ""))
 
