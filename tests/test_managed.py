@@ -20,6 +20,7 @@ from gates.lib.managed import (HASH, HEADER_RE, HTML, Block, ManagedError, Write
                                find_block, is_generated, plan, put_block)
 from gates.lib.result import GateError
 from gates.tools import githooks
+from tests import root_swap
 from tests.helpers import INT_LIMITS, GitIsolatedTestCase, int_limit, make_repo
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -1803,9 +1804,14 @@ class DescriptorTests(FsCase):
         self.put_file("file.txt", "x")
         fifo = self.path("fifo")
         os.mkfifo(fifo)
-        for root in (link, self.path("file.txt"), fifo):
+        os.symlink("loop", os.path.join(self.tmp, "loop"))  # loop -> loop: the walk to a non-final component gives ELOOP (F24)
+        for root in (link, self.path("file.txt"), os.path.join(self.tmp, "loop", "x")):
             with self.subTest(root=root):
                 self.me("root: is a symbolic link or not a directory", managed._write, root, "x.yml", "t\n")
+        # The FIFO: a writer thread opens it, so that a root open without O_DIRECTORY (which blocks for a writer) returns
+        # and the cell fails on the open's result within seconds, not by hanging (F22); released and joined after the call.
+        with self.subTest(root=fifo), root_swap.FifoPeer(fifo):
+            self.me("root: is a symbolic link or not a directory", managed._write, fifo, "x.yml", "t\n")
         with self.assertRaises(FileNotFoundError):
             managed._write(os.path.join(self.r, "missing"), "x.yml", "t\n")
         managed._write(self.r, "x.yml", "t\n")  # a directory proceeds
