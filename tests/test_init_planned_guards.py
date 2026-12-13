@@ -266,3 +266,36 @@ class TestOneLinePerFault(Fixture):
                     self.assertEqual(ti.planned_lines(out), [], (sub, out))
                     self.assertEqual([ln for ln in out.splitlines() if "(paths.index)" in ln], [], (sub, out))
                     self.assertEqual(ti.snapshot(root), before, sub)
+
+
+class TestQuestionsConfigLink(ti.Base):
+    """F-20261212-4gip through the ``questions`` entry point (final review A1, 4d4-b-98 and 4d4-b-99): since 4cb7bcd
+    ``_load_config`` refuses a ``.strict-delivery/config.yml`` that is a symlink resolving to a valid config outside the root,
+    as ``doctor.input`` does (``FAIL doctor.input: ... is a symlink``), and ``init.questions`` calls it. The root and the
+    target lie in the test's own sandbox (``self.tmp``, a mkdtemp). The expected text is written by hand from the record."""
+
+    TEXT = ".strict-delivery/config.yml: is a symlink; run /strict-delivery:doctor and /strict-delivery:upgrade"
+
+    def valid_config(self, directory, name):
+        return helpers.write_record(directory, name, {"schema": "config/2", "framework_version": "0.0.0",
+                                                      "profile": "standard", "commands": ti.answers()["commands"]})
+
+    def test_link_to_valid_config_is_refused(self):
+        real = self.valid_config(self.tmp, "cfg.yml")  # outside the root
+        os.mkdir(os.path.join(self.root, ".strict-delivery"))
+        link = os.path.join(self.root, ".strict-delivery", "config.yml")
+        os.symlink(real, link)
+        with open(real, "rb") as fh:
+            target_before = fh.read()
+        before = ti.snapshot(self.root)
+        with self.assertRaises(init.InitError) as caught:
+            init.questions(self.root)
+        self.assertEqual(caught.exception.ident, "init.config")
+        self.assertEqual(caught.exception.parts, [self.TEXT])
+        self.assertEqual(ti.snapshot(self.root), before)
+        with open(real, "rb") as fh:
+            self.assertEqual(fh.read(), target_before)
+
+    def test_regular_config_is_accepted(self):  # the control cell: the same content as a regular file
+        self.valid_config(self.root, ".strict-delivery/config.yml")
+        self.assertIs(init.questions(self.root)["initialised"], True)

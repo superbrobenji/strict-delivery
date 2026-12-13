@@ -1478,11 +1478,25 @@ class TestConfigRows(More):
         helpers.write_record(self.tmp, "cfg.yml", {"schema": "config/2", "framework_version": "0.0.0", "profile": "standard",
                                                    "commands": answers()["commands"]})
         os.mkdir(os.path.join(self.root, ".strict-delivery"))
-        os.symlink(real, os.path.join(self.root, ".strict-delivery", "config.yml"))
-        self.assertIs(init.questions(self.root)["initialised"], True)
+        link = os.path.join(self.root, ".strict-delivery", "config.yml")
+        os.symlink(real, link)
+        # F-20261212-4gip (final review A1): a config.yml that is a symlink resolving to a valid config is refused, as
+        # doctor.input refuses it; questions and apply both say so, and nothing is written (link and target unchanged)
+        text = ".strict-delivery/config.yml: is a symlink; run /strict-delivery:doctor and /strict-delivery:upgrade"
+        with open(real, "rb") as fh:
+            target_before = fh.read()
+        before = snapshot(self.root)
+        with self.assertRaises(init.InitError) as caught:
+            init.questions(self.root)
+        self.assertEqual(caught.exception.ident, "init.config")
+        self.assertEqual(caught.exception.parts, [text])
         code, out, _ = self.cmd("apply")
-        self.assertEqual(code, 0, out)
-        self.assertTrue(os.path.islink(os.path.join(self.root, ".strict-delivery", "config.yml")))
+        self.assertEqual(code, 1, out)
+        self.assertEqual(out.splitlines(), ["FAIL init.config: " + text])
+        self.assertEqual(snapshot(self.root), before)
+        self.assertEqual(os.readlink(link), real)
+        with open(real, "rb") as fh:
+            self.assertEqual(fh.read(), target_before)
 
     def test_version_numerals_verbatim(self):  # VR1 (c), VR2 (c)
         for n in (4300, 4301):
