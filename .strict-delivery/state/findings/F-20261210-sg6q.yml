@@ -1,0 +1,22 @@
+schema: finding/1
+id: F-20261210-sg6q
+status: open
+source: "R2.2 task review 1, Unrelated U1 (residual/R2.2-review-1.md:106): dead imports and unused constants in about 35 test modules and 5 gates modules, each name listed there with its file:line; search: an AST scan of unused imported or assigned names (reproducer copied to residual/dead-names-unused.py, run as /usr/bin/python3 -I dead-names-unused.py <file>), each name confirmed by grep -cw finding it once (only its import). Owner: dead-code sweep (proposed, after v0.1; program controller, 2026-12-10)."
+severity: LOW
+class: dead names outside any residual change
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: dead-code sweep (proposed, after v0.1)
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: a60601335973b6f3f4be52a50d705bd00b39b59d
+    by: residual-controller-15
+caused_by_change: false
+dimension: dead names

@@ -1,0 +1,33 @@
+schema: finding/1
+id: F-20261213-ugxf
+status: fixed-unpinned
+source: "residual batch 2 delta review 2 part 2 (residual/b2-delta-2.md) F2: the M1 absent cells (tests/test_docmove.py:1765-1796, tests/test_init.py:2308-2338) assert the platform refusal for every root kind with os.supports_dir_fd emptied, so they pin the order platform-refusal before root-refusal that the F30 drop line (6R.2-F.py:33) and brp9 call unpinned and equivalent; F30 would be killed by those cells, and KILL named only tests.test_managed. Correction of F-20261213-brp9 (implementer-b2-nr-a, residual-batch-2 round 3): brp9's closure reason, F30 equivalent and unpinned, is superseded: F30 is restored in the table with KILL tests.test_docmove and is killed by the four absent cells (transcript F-20261213-ugxf.md). brp9 is closed, its only legal move is merged (TRANSITIONS in gates/lib/findings.py) and its evidence is the table path, which now shows F30 restored, so brp9 is left unedited and this record carries the correction"
+severity: LOW
+class: "tests pinning the order platform refusal before root refusal: tests/test_docmove.py:1765-1796 (4 absent cells), tests/test_init.py:2308-2338 (4 absent cells); the table line .strict-delivery/mutants/6R.2-F.py:33 and record F-20261213-brp9 that say otherwise"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: residual-batch-2
+pin: null
+ruling: null
+evidence:
+  - .strict-delivery/mutants/6R.2-F.py
+history:
+  - status: open
+    sha: 2c623ea44eda66752535768b853060f905135d49
+    by: controller-residual-24
+  - status: planned
+    sha: ec3e2e4368c4a09982b0e0e415832ff8a9f532cf
+    by: implementer-b2-nr-a
+  - status: in-progress
+    sha: ec3e2e4368c4a09982b0e0e415832ff8a9f532cf
+    by: implementer-b2-nr-a
+  - status: fixed-unpinned
+    sha: ec3e2e4368c4a09982b0e0e415832ff8a9f532cf
+    by: implementer-b2-nr-a
+review_round: 2
+caused_by_change: true
+dimension: planted-bug kill of the 6R.2-F table (root open of _write)

@@ -245,9 +245,10 @@ class ReleaseCase(GitIsolatedTestCase):
             code = release.main(argv)
         return code, out.getvalue(), err.getvalue()
 
-    def refused(self, *args, root="default", repo=None, want=(), unwanted=(), exact=None):
-        """Run, assert exit 1 with every ``want`` text in stderr, nothing on stdout and no file changed; the stderr.
-        ``exact``: the whole reason (R2-F5), typed by hand; stderr is then ``release: <exact>\\n`` and nothing else."""
+    def refused(self, *args, root="default", repo=None, exact=None):
+        """Run, assert exit 1, nothing on stdout and no file changed; the stderr. ``exact``: the whole reason (R2-F5,
+        F-20261129-6mhc: never a fragment), typed by hand; stderr is then ``release: <exact>\\n`` and nothing else. A
+        caller that gives none asserts the whole line itself on the stderr returned."""
         repo = repo or self.repo
         before = snapshot(self.work)
         head = git(repo, "rev-parse", "HEAD")
@@ -256,10 +257,6 @@ class ReleaseCase(GitIsolatedTestCase):
         self.assertEqual(out, "")
         if exact is not None:
             self.assertEqual(err, "release: %s\n" % exact)
-        for text in want:
-            self.assertIn(text, err)
-        for text in unwanted:
-            self.assertNotIn(text, err)
         self.assertEqual(snapshot(self.work), before)
         self.assertEqual(git(repo, "rev-parse", "HEAD"), head)
         return err
@@ -337,8 +334,7 @@ class VersionRows(ReleaseCase):
                            ("0.1.0 ", "'0.1.0 '"), ("0..0", "'0..0'"), ("a.b.c", "'a.b.c'"),
                            ("0.1.0+build", "'0.1.0+build'"), ("00.0.1", "'00.0.1'")):
             with self.subTest(version=bad):
-                err = self.refused(bad, "--date", DATE, exact="the version " + shown + tail)
-                self.assertNotIn("0.0.0\n", err)
+                self.refused(bad, "--date", DATE, exact="the version " + shown + tail)
 
     def test_not_greater_refused(self):  # A4, A5
         for current, new in (("0.0.0", "0.0.0"), ("0.0.1", "0.0.0"), ("0.0.1", "0.0.1"), ("0.10.0", "0.9.0"),
@@ -677,20 +673,27 @@ class SiteRows(ReleaseCase):
                 (IGNORE, ignore_text("0.0.0") + ignore_text("0.0.0"), ".gitignore: block: more than one begin marker"),
                 (CLAUDE, claude_text("0.0.0").replace("claude-block/1", "gitignore-block/1"),
                  "CLAUDE.md: its block is gitignore-block, not claude-block; run /strict-delivery:upgrade"),
-                (CLAUDE, claude_text("0.0.0").replace("\n", "\r\n"), "CLAUDE.md: block: begin marker malformed: line 5")):
+                (CLAUDE, claude_text("0.0.0").replace("\n", "\r\n"), "CLAUDE.md: holds CRLF line ends; only LF are accepted")):
             with self.subTest(rel=rel, reason=reason):
                 repo = self.fresh(texts={rel: text})
                 self.refused("0.1.0", repo=repo, exact=reason)
 
-    def test_config_version_line_must_be_exact(self):  # S2 (R3-F1: the whole line of these six is pinned just below)
-        for text in ('schema: config/2\nframework_version: "0.0.0" # pinned\nprofile: strict\n',
-                     "schema: config/2\nframework_version: 0.0.0\nprofile: strict\n",
-                     "schema: config/2\nframework_version: '0.0.0'\nprofile: strict\n",
-                     'schema: config/2\nframework_version: "0.0.0"\nframework_version: "0.0.0"\nprofile: strict\n',
-                     'schema: config/2\nprofile: strict\n', 'schema: config/2\nframework_version: ""\nprofile: strict\n'):
+    def test_config_version_line_must_be_exact(self):  # S2 (F-20261129-6mhc: the whole line, as in F1 just below)
+        exact = ".strict-delivery/config.yml: the framework_version line is not of the exact form " \
+                'framework_version: "<version>"'
+        for text, reason in (
+                ('schema: config/2\nframework_version: "0.0.0" # pinned\nprofile: strict\n', exact),
+                ("schema: config/2\nframework_version: 0.0.0\nprofile: strict\n", exact),
+                ("schema: config/2\nframework_version: '0.0.0'\nprofile: strict\n", exact),
+                ('schema: config/2\nframework_version: "0.0.0"\nframework_version: "0.0.0"\nprofile: strict\n',
+                 ".strict-delivery/config.yml: needs exactly one framework_version line, found 2"),
+                ('schema: config/2\nprofile: strict\n',
+                 ".strict-delivery/config.yml: needs exactly one framework_version line, found 0"),
+                ('schema: config/2\nframework_version: ""\nprofile: strict\n',
+                 "the sites disagree on the current version (most hold 0.0.0): .strict-delivery/config.yml holds ")):
             with self.subTest(text=text):
                 repo = self.fresh(texts={CONFIG: text})
-                self.refused("0.1.0", repo=repo, want=(CONFIG,))
+                self.refused("0.1.0", repo=repo, exact=reason)
 
     def test_config_version_refusal_reasons(self):  # F1 (F-20261126-3pka): the exact reason of each member
         exact = 'framework_version line is not of the exact form framework_version: "<version>"'
@@ -807,18 +810,20 @@ class ChangelogRows(ReleaseCase):
                                      % (number, "'" + line.replace("\t", "\\t") + "'"))
 
     def test_lines_that_are_not_near_misses_are_ignored(self):
-        for line in ("- unreleased things", "text ## unreleased", "unreleased", " ## unreleased", "## Released", "## 0.0.0"):
+        # znrx: " ## unreleased" left this list (1-3 leading spaces are a near miss now; NearMissHeadings pins every spelling)
+        for line in ("- unreleased things", "text ## unreleased", "unreleased", "## Released", "## 0.0.0", "    ## Unreleased"):
             with self.subTest(line=line):
                 repo = self.fresh(changelog=CHANGELOG_TEXT + "\n" + line + "\n")
                 self.assertEqual(self.run_release("0.1.0", "--date", DATE, root=repo)[0], 0)
 
     def test_changelog_cr_refused(self):  # CR
-        for text in (CHANGELOG_TEXT.replace("\n", "\r\n"), CHANGELOG_TEXT.replace("- a note", "- a note\rmore"),
-                     CHANGELOG_TEXT + "\r", "\r" + CHANGELOG_TEXT):
+        for text, ends in ((CHANGELOG_TEXT.replace("\n", "\r\n"), "CRLF"),
+                           (CHANGELOG_TEXT.replace("- a note", "- a note\rmore"), "mixed"),
+                           (CHANGELOG_TEXT + "\r", "mixed"), ("\r" + CHANGELOG_TEXT, "mixed"),
+                           (CHANGELOG_TEXT.replace("\n", "\r"), "lone CR")):
             with self.subTest(text=text[:40]):
                 repo = self.fresh(changelog=text)
-                self.refused("0.1.0", repo=repo,
-                             exact="CHANGELOG.md: holds a carriage return (CR); only LF line ends are read")
+                self.refused("0.1.0", repo=repo, exact="CHANGELOG.md: holds %s line ends; only LF are accepted" % ends)
 
     def test_shipped_changelog_shape(self):  # C7
         with open(os.path.join(ROOT, CHANGELOG), "rb") as fh:
@@ -1105,18 +1110,18 @@ class HardeningRows(ReleaseCase):
                              exact="%s: a parent is a symbolic link or not a directory" % first)
 
     def test_swap_between_read_and_write_detected(self):  # H4
-        real = release._read
+        real = release._read_at  # F-20261128-wvga: the comparison and pre-write reads go below the root descriptor
         calls = {}
 
-        def swapping(root, rel):
-            text = real(root, rel)
+        def swapping(root_fd, rel):
+            text = real(root_fd, rel)
             calls[rel] = calls.get(rel, 0) + 1
-            if rel == PLUGIN and calls[rel] == 2:  # the first read of the comparison pass, after the tree check
-                with open(os.path.join(root, *MARKET.split("/")), "ab") as fh:
+            if rel == PLUGIN and calls[rel] == 2:  # the first read of the comparison pass, after the tree check (the run's own read is the first)
+                with open(os.path.join(self.repo, *MARKET.split("/")), "ab") as fh:
                     fh.write(b" ")
             return text
         before = snapshot(self.repo)
-        with mock.patch.object(release, "_read", swapping):
+        with mock.patch.object(release, "_read_at", swapping):
             code, out, err = self.run_release("0.1.0", "--date", DATE)
         self.assertEqual(code, 1)  # R3-F1 (F-20261129-b7rp): the whole line, typed by hand
         self.assertEqual(err, "release: .claude-plugin/marketplace.json: changed after it was read; nothing written\n")
@@ -1126,18 +1131,18 @@ class HardeningRows(ReleaseCase):
         self.assertEqual(after, before)
 
     def test_swap_during_the_writes_reported(self):  # H4
-        real = release._read
+        real = release._read_at
         calls = {}
 
-        def swapping(root, rel):
-            text = real(root, rel)
+        def swapping(root_fd, rel):
+            text = real(root_fd, rel)
             calls[rel] = calls.get(rel, 0) + 1
             if rel == PLUGIN and calls[rel] == 3:  # the read just before the write of the first site
-                with open(os.path.join(root, *MARKET.split("/")), "ab") as fh:
+                with open(os.path.join(self.repo, *MARKET.split("/")), "ab") as fh:
                     fh.write(b" ")
             return text
         before = snapshot(self.repo)
-        with mock.patch.object(release, "_read", swapping):
+        with mock.patch.object(release, "_read_at", swapping):
             code, out, err = self.run_release("0.1.0", "--date", DATE)
         self.assertEqual(code, 1)  # R3-F1 (F-20261129-b7rp): the whole line, typed by hand
         self.assertEqual(err, "release: .claude-plugin/marketplace.json: changed after it was read; "
@@ -1147,18 +1152,18 @@ class HardeningRows(ReleaseCase):
         self.assertEqual(site_version(self.repo, release.RELEASE_SITES[2]), "0.0.0")
 
     def test_site_turned_into_a_link_during_the_run_refused(self):  # H4
-        real = release._read
+        real = release._read_at
         calls = {}
 
-        def swapping(root, rel):
-            text = real(root, rel)
+        def swapping(root_fd, rel):
+            text = real(root_fd, rel)
             calls[rel] = calls.get(rel, 0) + 1
             if rel == PLUGIN and calls[rel] == 3:
-                path = os.path.join(root, *MARKET.split("/"))
+                path = os.path.join(self.repo, *MARKET.split("/"))
                 os.rename(path, path + ".moved")
                 os.symlink(path + ".moved", path)
             return text
-        with mock.patch.object(release, "_read", swapping):
+        with mock.patch.object(release, "_read_at", swapping):
             code, _o, err = self.run_release("0.1.0", "--date", DATE)
         self.assertEqual(code, 1)  # R3-F1 (F-20261129-b7rp): the whole line, typed by hand
         self.assertEqual(err, "release: .claude-plugin/marketplace.json: is a symbolic link; "
@@ -1285,14 +1290,19 @@ class HardeningRows(ReleaseCase):
     def test_main_takes_exact_types(self):  # X1
         good = ["0.1.0", "--date", DATE, "--root", self.repo]
         self.guard(self.repo)
-        bad = [("list subclass", ListSub(good), "ListSub"), ("tuple", tuple(good), "tuple"), ("None", None, "NoneType"),
-               ("str", "0.1.0", "str"), ("dict", {}, "dict"), ("int", 1, "int"),
-               ("str subclass item", ["0.1.0", Sub("--date"), DATE, "--root", self.repo], "Sub"),
-               ("str subclass value", ["0.1.0", "--date", DATE, "--root", Sub(self.repo)], "Sub"),
-               ("bytes item", [b"0.1.0", "--root", self.repo], "bytes"), ("None item", ["0.1.0", None], "NoneType"),
-               ("int item", [1], "int"), ("nested list item", [["0.1.0"]], "list")]
+        # F-20261129-6mhc: the whole reason of each case, typed by hand (the index of an item is part of it)
+        lst = "argv must be a list of str, got %s"
+        item = "argv[%d] must be a str, got %s"
+        bad = [("list subclass", ListSub(good), lst % "ListSub"), ("tuple", tuple(good), lst % "tuple"),
+               ("None", None, lst % "NoneType"), ("str", "0.1.0", lst % "str"), ("dict", {}, lst % "dict"),
+               ("int", 1, lst % "int"),
+               ("str subclass item", ["0.1.0", Sub("--date"), DATE, "--root", self.repo], item % (1, "Sub")),
+               ("str subclass value", ["0.1.0", "--date", DATE, "--root", Sub(self.repo)], item % (4, "Sub")),
+               ("bytes item", [b"0.1.0", "--root", self.repo], item % (0, "bytes")),
+               ("None item", ["0.1.0", None], item % (1, "NoneType")), ("int item", [1], item % (0, "int")),
+               ("nested list item", [["0.1.0"]], item % (0, "list"))]
         before = snapshot(self.work)
-        for name, value, typename in bad:
+        for name, value, reason in bad:
             with self.subTest(case=name):
                 with mock.patch.object(release, "_read", side_effect=AssertionError("read before the type check")):
                     with mock.patch.object(release.gitinfo, "toplevel", side_effect=AssertionError("git before the check")):
@@ -1300,8 +1310,7 @@ class HardeningRows(ReleaseCase):
                         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
                             with self.assertRaises(TypeError) as cm:
                                 release.main(value)
-                self.assertIn("argv", str(cm.exception))
-                self.assertIn(typename, str(cm.exception))
+                self.assertEqual(str(cm.exception), reason)
                 self.assertEqual((out.getvalue(), err.getvalue()), ("", ""))
                 self.assertEqual(snapshot(self.work), before)
         code, _o, err = self.call(list(good))
@@ -1316,12 +1325,14 @@ class HardeningRows(ReleaseCase):
         exact = {("main", "argv"): ["0.1.0", "--root", self.repo]}
         subclass = {("main", "argv"): ListSub(exact[("main", "argv")])}
         for (fn, param), value in exact.items():
-            for name, bad in (("subclass", subclass[(fn, param)]), ("None", None), ("unrelated", 5)):
+            for name, bad, reason in (("subclass", subclass[(fn, param)], "argv must be a list of str, got ListSub"),
+                                      ("None", None, "argv must be a list of str, got NoneType"),
+                                      ("unrelated", 5, "argv must be a list of str, got int")):
                 with self.subTest(function=fn, parameter=param, value=name):
                     with mock.patch.object(release, "_read", side_effect=AssertionError("work before the type check")):
                         with self.assertRaises(TypeError) as cm:
                             getattr(release, fn)(bad)
-                    self.assertIn(param, str(cm.exception))
+                    self.assertEqual(str(cm.exception), reason)
         self.assertEqual(self.call(list(exact[("main", "argv")]) + ["--date", "2026-02-30"])[0], 1)
 
     @staticmethod
@@ -1469,16 +1480,16 @@ class WriteSideRows(ReleaseCase):
     in-process wrapper around ``managed._write`` that changes the state just before the real write."""
     TARGETS = SITES + [CHANGELOG]
 
-    def hooked(self, target, before):
-        real = managed._write
+    def hooked(self, target, before, repo):
+        real = managed._write_at
         calls = []
 
-        def wrapped(root, rel, text):
+        def wrapped(root_fd, rel, text, exact=False):
             if (rel == target or target is None) and not calls:
                 calls.append(rel)
-                before(root, rel)
-            return real(root, rel, text)
-        return calls, mock.patch.object(managed, "_write", wrapped)
+                before(repo, rel)
+            return real(root_fd, rel, text, exact)
+        return calls, mock.patch.object(managed, "_write_at", wrapped)
 
     def test_write_side_target_turned_into_a_link_is_replaced_not_followed(self):  # F2: inside and outside the root
         for rel in self.TARGETS:
@@ -1494,7 +1505,7 @@ class WriteSideRows(ReleaseCase):
                             fh.write(data)
                         os.unlink(os.path.join(root, *r.split("/")))
                         os.symlink(dest, os.path.join(root, *r.split("/")))
-                    calls, patch = self.hooked(rel, before)
+                    calls, patch = self.hooked(rel, before, repo)
                     snap = snapshot(self.work)
                     with patch:
                         code, out, err = self.run_release("0.1.0", "--date", DATE, root=repo)
@@ -1523,7 +1534,7 @@ class WriteSideRows(ReleaseCase):
                     def before(root, r, parent=parent, dest=dest):
                         os.rename(os.path.join(root, parent), dest)
                         os.symlink(dest, os.path.join(root, parent))
-                    calls, patch = self.hooked(first[parent], before)
+                    calls, patch = self.hooked(first[parent], before, repo)
                     with patch:
                         code, out, err = self.run_release("0.1.0", "--date", DATE, root=repo)
                     self.assertEqual(calls, [first[parent]])
@@ -1564,10 +1575,10 @@ class WriteSideRows(ReleaseCase):
                 outside = snapshot(out_dir)
                 old = dict((t, get(repo, t)) for t in self.TARGETS)
                 hold = os.path.join(self.work, "moved-%d" % self.n)
-                real, reads = release._read, {}
+                real, reads = release._read_at, {}
 
-                def swapping(root, rel):
-                    text = real(root, rel)
+                def swapping(root_fd, rel, root=repo):
+                    text = real(root_fd, rel)
                     reads[rel] = reads.get(rel, 0) + 1
                     if rel == MARKET and reads[rel] == 3:  # the read just before the write of the second site
                         os.rename(root, hold)
@@ -1578,7 +1589,7 @@ class WriteSideRows(ReleaseCase):
                         elif state == "regular":
                             put(os.path.dirname(root), os.path.basename(root), "a file\n")
                     return text
-                with mock.patch.object(release, "_read", swapping):
+                with mock.patch.object(release, "_read_at", swapping):
                     code, out, err = self.run_release("0.1.0", "--date", DATE, root=repo)
                 self.assertEqual((code, out), (1, ""))
                 self.assertEqual(err, "release: --root: %s changed during the run; written before it: %s\n"
@@ -1666,6 +1677,36 @@ def pm_expected(role, name, state, moment):
     return 0 if state == "directory" else 1
 
 
+PM_FILE_REASON = {"absent": "is missing", "directory": "is a directory", "symlink-in": "is a symbolic link",
+                  "symlink-out": "is a symbolic link", "fifo": "is not a regular file"}
+PM_PARENT_FIRST = {".claude-plugin": PLUGIN, ".strict-delivery": CONFIG}  # the first site read or written below it
+PM_PARENT_WRITTEN = {".claude-plugin": "nothing written",
+                     ".strict-delivery": "written before it: %s, %s, %s, %s" % (PLUGIN, MARKET, CLAUDE, IGNORE)}
+PM_PARENT_LINK = "a parent is a symbolic link or not a directory"
+
+
+def pm_reason(role, name, state, moment, root_arg):
+    """The whole reason line (after ``release: ``) of a refused cell, typed by hand from the table rows H1-H5 and the
+    messages of the script. A root refused at the check is a path git rev-parse cannot enter (absent, a file, a FIFO, a link
+    to a file, a link to a directory that is no repository, a name that is not UTF-8 and cannot be created): exit 128."""
+    if role == "root":
+        if moment == "between":  # wvga: the first site went below the held descriptor, the next comparison refused
+            return "--root: %s changed during the run; written before it: %s" % (root_arg, PLUGIN)
+        return "--root: git rev-parse --show-toplevel failed (exit 128)"
+    first = PM_PARENT_FIRST.get(name)
+    if moment == "check":
+        if role == "file":
+            return "%s: %s" % (name, PM_FILE_REASON[state])
+        return "%s: %s" % (first, "is missing" if state == "absent" else PM_PARENT_LINK)
+    if role == "file":  # a directory put where the file is: os.replace of a file over a directory fails (EISDIR)
+        before = PM_FILES[:PM_FILES.index(name)]
+        return "%s: cannot be written (%s); %s" % (name, os.strerror(errno.EISDIR),
+                                                    "written before it: " + ", ".join(before) if before else "nothing written")
+    if state in ("directory", "absent"):  # a fresh or created directory: the first site is written, the next is missing
+        return "%s: is missing; written before it: %s" % (MARKET, PLUGIN)
+    return "%s: %s; %s" % (first, PM_PARENT_LINK, PM_PARENT_WRITTEN[name])
+
+
 class PathMatrix(ReleaseCase):
     seq = 0
 
@@ -1715,9 +1756,6 @@ class PathMatrix(ReleaseCase):
         old = dict((t, get(repo, t)) for t in PM_FILES)
         guards, ctx = {}, {"final": repo, "calls": []}
         root_arg, note = repo, None
-        want_token = {"file": name, "parent": name, "root": "--root"}[role]
-        if moment == "between":
-            want_token = name if role != "root" else "--root"
         normal = state == {"file": "regular", "parent": "directory", "root": "directory"}[role]  # nothing to change
         if moment == "check" and not normal:
             if role == "file":
@@ -1786,26 +1824,27 @@ class PathMatrix(ReleaseCase):
                 ctx["calls"].append(rel)
                 ctx["out"] = snapshot(out_dir)
             if role == "root":
-                # R2-F3: the root is swapped after the last comparison read of the first file and before the write (the
-                # read just before the write of the first site, as test_swap_during_the_writes_reported counts it)
-                real_read, reads = release._read, {}
+                # R2-F3, F-20261128-wvga: the root is swapped just after the identity comparison that precedes the write
+                # of the first site (the second call of _root_identity, the first being the run's own); the write goes
+                # below the descriptor and the comparison before the next write refuses
+                real_ident, idents = release._root_identity, []
 
-                def swapping(root, rel):
-                    text = real_read(root, rel)
-                    reads[rel] = reads.get(rel, 0) + 1
-                    if rel == PLUGIN and reads[rel] == 3:
-                        before(root, rel)
-                    return text
-                patch = mock.patch.object(release, "_read", swapping)
+                def swapping(root_path):
+                    got = real_ident(root_path)
+                    idents.append(root_path)
+                    if len(idents) == 2:
+                        before(repo, PLUGIN)
+                    return got
+                patch = mock.patch.object(release, "_root_identity", swapping)
             else:
-                real = managed._write
+                real = managed._write_at
 
-                def wrapped(root, rel, text):
+                def wrapped(root_fd, rel, text, exact=False):
                     hit = (rel == name) if role == "file" else rel.startswith(name + "/")
                     if hit and not ctx["calls"]:
-                        before(root, rel)
-                    return real(root, rel, text)
-                patch = mock.patch.object(managed, "_write", wrapped)
+                        before(repo, rel)
+                    return real(root_fd, rel, text, exact)
+                patch = mock.patch.object(managed, "_write_at", wrapped)
         else:
             patch = contextlib.nullcontext()
         ctx.setdefault("out", snapshot(out_dir))
@@ -1828,12 +1867,10 @@ class PathMatrix(ReleaseCase):
                 self.assertEqual(get(ctx["final"], rel), expected_new(rel, old[rel]), rel)
         else:
             self.assertEqual(out, "")
-            self.assertIn(want_token, err)
-            if role == "root" and moment == "between":  # R2-F3: nothing was written, so the reason says so
-                self.assertEqual(err, "release: --root: %s changed during the run; nothing written\n" % root_arg)
+            reason = pm_reason(role, name, state, moment, root_arg)
             if role == "root" and state == "name-0xff" and ctx["final"] != repo:  # R2-F1: the name could be created
-                self.assertEqual(err, "release: --root: git rev-parse --show-toplevel gave output that is not "
-                                      "valid UTF-8\n")
+                reason = "--root: git rev-parse --show-toplevel gave output that is not valid UTF-8"
+            self.assertEqual(err, "release: %s\n" % reason)
             if moment == "check":
                 self.assertEqual(snapshot(self.work), snap)
         for dest, data in guards.items():
@@ -1855,29 +1892,522 @@ class PathMatrix(ReleaseCase):
         self.assertLessEqual(set(notes), {("root", "", "name-0xff", "check")})
 
 
+# --------------------------------------------------------------------------- W1: the root swap, generated
+# F-20261128-wvga (Task 6R.2-F; stream-common :69, :79). Role {root, each parent of a site} x state {dir, symlink to a
+# dir inside, symlink out, missing} x moment {before the check, between check and write, during the write}. The swap is
+# made through a seam the test patches (never a sleep): "before" at the run's first read, "between" just after the root
+# comparison that precedes a write (``release._root_identity``), "during" just after the write has opened its parent
+# descriptor (``managed._open_parents_at`` with ``create``). The original directory is renamed to ``hold`` (inside the
+# sandbox, outside the repository), so the swapped state is the only thing at the path.
+
+W1_ROLES = ("root", ".claude-plugin", ".strict-delivery")
+W1_STATES = ("dir", "symlink-in", "symlink-out", "missing")
+W1_MOMENTS = ("before", "between", "during")
+W1_CELLS = 36  # 3 roles x 4 states x 3 moments, typed by hand; no cell is unbuildable here (every state needs only os.symlink)
+W1_ALL = tuple(PM_FILES)
+
+
+def w1_unbuildable(role, state, moment, has_symlink=hasattr(os, "symlink")):
+    """The reason a cell cannot be built on this platform, or None."""
+    if state.startswith("symlink") and not has_symlink:
+        return "this platform has no os.symlink"
+    return None
+
+
+def w1_cells():
+    return [(r, s, m) for r in W1_ROLES for s in W1_STATES for m in W1_MOMENTS if w1_unbuildable(r, s, m) is None]
+
+
+def w1_expected(role, state, moment, root):
+    """``(exit code, whole reason or None, {site: "repo" or "hold": where its new text lands})`` of a cell, typed by hand:
+    every write lands below the one descriptor (the original directory, now at ``hold``), or the run is refused."""
+    link = "a parent is a symbolic link or not a directory"
+    linked = state in ("symlink-in", "symlink-out")
+    if moment == "before":
+        if role == "root":
+            if state == "symlink-in":  # the root path is now a link to the moved repository: followed once, as a root link is
+                return 0, None, dict((rel, "hold") for rel in W1_ALL)
+            return 1, "%s: is missing" % PLUGIN, {}
+        first = PM_PARENT_FIRST[role]
+        return 1, "%s: %s" % (first, link if linked else "is missing"), {}
+    if role == "root":  # between and during: the first site lands in hold; the comparison before the next write refuses
+        return 1, "--root: %s changed during the run; written before it: %s" % (root, PLUGIN), {PLUGIN: "hold"}
+    if moment == "between":
+        if role == ".claude-plugin":
+            if linked:
+                return 1, "%s: %s; nothing written" % (PLUGIN, link), {}
+            return 1, "%s: is missing; written before it: %s" % (MARKET, PLUGIN), {PLUGIN: "repo"}
+        if linked:
+            return 1, "%s: %s; %s" % (CONFIG, link, PM_PARENT_WRITTEN[role]), dict((r, "repo") for r in W1_ALL[:4])
+        return 0, None, dict((rel, "repo") for rel in W1_ALL)
+    # during: the held directory (moved to hold) takes the write
+    if role == ".claude-plugin":
+        return 1, "%s: %s; written before it: %s" % (MARKET, link if linked else "is missing", PLUGIN), {PLUGIN: "hold"}
+    new = dict((rel, "repo") for rel in W1_ALL)
+    new[CONFIG] = "hold"
+    return 0, None, new
+
+
+class RootSwapMatrix(ReleaseCase):
+    seq = 0
+
+    def swap(self, repo, role, state, hold, out_dir):
+        target = repo if role == "root" else os.path.join(repo, role)
+        os.rename(target, hold)
+        if state == "dir":
+            os.mkdir(target)
+        elif state == "symlink-in":
+            os.symlink(hold, target)
+        elif state == "symlink-out":
+            os.symlink(out_dir, target)
+        # "missing": nothing is put back
+
+    def seam(self, moment, role, do_swap):
+        """A patch that runs ``do_swap`` once at ``moment``."""
+        fired = []
+        if moment == "before":
+            real = release._read
+
+            def first_read(root, rel):
+                if not fired:
+                    fired.append(rel)
+                    do_swap()
+                return real(root, rel)
+            return fired, mock.patch.object(release, "_read", first_read)
+        if moment == "between":
+            real_ident, calls = release._root_identity, []
+            want = 6 if role == ".strict-delivery" else 2  # the comparison before the write of the first site below role
+
+            def ident(root_path):
+                got = real_ident(root_path)
+                calls.append(root_path)
+                if len(calls) == want:
+                    fired.append(len(calls))
+                    do_swap()
+                return got
+            return fired, mock.patch.object(release, "_root_identity", ident)
+        real_open = managed._open_parents_at
+
+        def opened(root_fd, parents, create, exact=False):
+            got = real_open(root_fd, parents, create, exact)
+            if create and not fired and (role == "root" or parents == [role]):
+                fired.append(parents)
+                do_swap()
+            return got
+        return fired, mock.patch.object(managed, "_open_parents_at", opened)
+
+    def cell(self, role, state, moment):
+        repo = self.fresh()
+        out_dir = os.path.join(self.work, "outside-%d" % self.n)
+        os.mkdir(out_dir)
+        put(out_dir, "sentinel", "outside the root\n")
+        outside = snapshot(out_dir)
+        hold = os.path.join(self.work, "hold-%d" % self.n)
+        old = dict((rel, get(repo, rel)) for rel in W1_ALL)
+        want_code, want_reason, lands = w1_expected(role, state, moment, repo)
+        fired, patch = self.seam(moment, role, lambda: self.swap(repo, role, state, hold, out_dir))
+        with patch:
+            code, out, err = bounded("root swap cell %r" % ((role, state, moment),),
+                                     lambda: self.call(["0.1.0", "--date", DATE, "--root", repo]), 60)
+        self.assertEqual(len(fired), 1, "the seam ran once")
+        self.assertEqual(code, want_code, err)
+        if want_code == 0:
+            self.assertEqual(err, "")
+        else:
+            self.assertEqual((out, err), ("", "release: %s\n" % want_reason))
+        self.assertEqual(snapshot(out_dir), outside, "a byte outside the root changed")
+        for rel in W1_ALL:
+            under = role != "root" and rel.startswith(role + "/")
+            home = os.path.join(hold, os.path.basename(rel)) if under else (
+                os.path.join(hold, *rel.split("/")) if role == "root" else os.path.join(repo, *rel.split("/")))
+            place = lands.get(rel)
+            if place is None:  # not written: the original text is where the run found it
+                with open(home, "rb") as fh:
+                    self.assertEqual(fh.read(), old[rel], rel)
+                continue
+            path = os.path.join(repo, *rel.split("/")) if place == "repo" else home
+            with open(path, "rb") as fh:
+                self.assertEqual(fh.read(), expected_new(rel, old[rel]), "%s: the new text is %s" % (rel, place))
+
+    def test_root_swap_between_writes_stays_inside(self):  # W1, H1 (F-20261128-wvga)
+        cells = w1_cells()
+        self.assertEqual(len(cells), W1_CELLS)
+        self.assertEqual(len(set(cells)), W1_CELLS)
+        random.Random(20261210).shuffle(cells)
+        for c in cells:
+            with self.subTest(cell=c):
+                self.cell(*c)
+
+    def test_root_swap_cells_filtered_with_reasons(self):  # W1: the filter is explicit; it drops the link states only
+        for state in W1_STATES:
+            self.assertEqual(w1_unbuildable("root", state, "before", has_symlink=False),
+                             "this platform has no os.symlink" if state.startswith("symlink") else None, state)
+            self.assertIsNone(w1_unbuildable("root", state, "before", has_symlink=True), state)
+
+
+# --------------------------------------------------------------------------- C1, E1, N1: generated by script
+
+C1_NAMES = tuple(sorted(set(SITES + [CHANGELOG] + list(PM_PARENTS))))
+
+
+def c1_variants(name):
+    """The spellings of the last component of ``name``: exact, lower, upper, one letter flipped (the first letter); the
+    variants equal to the exact spelling are filtered out (unbuildable: that is the exact cell)."""
+    base = name.split("/")[-1]
+    flip = None
+    for i, ch in enumerate(base):
+        if ("a" <= ch <= "z") or ("A" <= ch <= "Z"):
+            flip = base[:i] + (ch.upper() if "a" <= ch <= "z" else ch.lower()) + base[i + 1:]
+            break
+    ascii_lower = "".join(chr(ord(c) + 32) if "A" <= c <= "Z" else c for c in base)
+    ascii_upper = "".join(chr(ord(c) - 32) if "a" <= c <= "z" else c for c in base)
+    out = [("exact", base)]
+    for kind, spelling in (("lower", ascii_lower), ("upper", ascii_upper), ("flip", flip)):
+        if spelling != base:
+            out.append((kind, spelling))
+    return out
+
+
+C1_CELLS = 26  # 8 names x 4 spellings, minus the 6 names whose lower spelling is the exact one (typed by hand)
+
+
+class SiteNameCase(ReleaseCase):
+    """F-20261205-82uy: a site name or parent directory spelled in another case is missing on every file system."""
+
+    def cases(self):
+        out = []
+        for name in C1_NAMES:
+            for kind, spelling in c1_variants(name):
+                out.append((name, kind, spelling))
+        return out
+
+    def test_case_variant_site_names_are_missing_on_every_file_system(self):  # C1
+        cases = self.cases()
+        self.assertEqual(len(cases), C1_CELLS)
+        for name, kind, spelling in cases:
+            with self.subTest(name=name, kind=kind):
+                repo = self.fresh()
+                if kind == "exact":
+                    code, _o, err = self.run_release("0.1.0", "--date", DATE, root=repo)
+                    self.assertEqual((code, err), (0, ""))
+                    continue
+                old_path = os.path.join(repo, *name.split("/"))
+                new_path = os.path.join(os.path.dirname(old_path), spelling)
+                os.rename(old_path, new_path)
+                first = {".claude-plugin": PLUGIN, ".strict-delivery": CONFIG}.get(name, name)
+                self.refused("0.1.0", "--date", DATE, repo=repo, exact="%s: is missing" % first)
+
+    def test_case_variant_at_the_write_is_refused(self):  # C1: the write path (managed._write_at, exact=True) names it
+        repo = self.fresh()
+        real = managed._write_at
+
+        def wrapped(root_fd, rel, text, exact=False):
+            if rel == CLAUDE:  # after the read just before this write: the entry now differs from the name in case
+                os.rename(os.path.join(repo, "CLAUDE.md"), os.path.join(repo, "claude.md"))
+            return real(root_fd, rel, text, exact)
+        with mock.patch.object(managed, "_write_at", wrapped):
+            code, out, err = self.run_release("0.1.0", "--date", DATE, root=repo)
+        self.assertEqual((code, out), (1, ""))
+        self.assertEqual(err, "release: CLAUDE.md: cannot be written (%s); written before it: %s, %s\n"
+                         % (os.strerror(errno.EEXIST), PLUGIN, MARKET))
+
+    def test_listed_case_variant_is_missing_on_every_file_system(self):  # C1 (F-20261210-pafh): F09, F11, RF-A, RF-B
+        # the directory listing, not the file system's case rule, shows the variant: ``os.listdir`` lists the entry in
+        # another case while the entry exists under its exact name, so the verdict is the same on APFS and on ext4
+        real = os.listdir
+        cells = [c for c in self.cases() if c[1] != "exact"]
+        self.assertEqual(len(cells), C1_CELLS - len(C1_NAMES))
+        for name, kind, spelling in cells:
+            with self.subTest(name=name, kind=kind):
+                repo = self.fresh()
+                base = name.split("/")[-1]
+                first = {".claude-plugin": PLUGIN, ".strict-delivery": CONFIG}.get(name, name)
+                with mock.patch.object(os, "listdir", lambda *a, b=base, s=spelling: [s if n == b else n for n in real(*a)]):
+                    self.refused("0.1.0", "--date", DATE, repo=repo, exact="%s: is missing" % first)
+
+    def test_listed_case_variant_at_the_write_is_refused_on_every_file_system(self):  # C1 (pafh): F35, F40
+        real_write, real_list = managed._write_at, os.listdir
+        for what, base in (("parent", ".claude-plugin"), ("target", "plugin.json")):
+            with self.subTest(what=what):
+                repo = self.fresh()
+                before = snapshot(self.work)
+
+                def wrapped(root_fd, rel, text, exact=False, base=base):
+                    if rel != PLUGIN:
+                        return real_write(root_fd, rel, text, exact)
+                    with mock.patch.object(os, "listdir", lambda *a: [n.swapcase() if n == base else n for n in real_list(*a)]):
+                        return real_write(root_fd, rel, text, exact)
+                with mock.patch.object(managed, "_write_at", wrapped):
+                    code, out, err = self.run_release("0.1.0", "--date", DATE, root=repo)
+                self.assertEqual((code, out), (1, ""))
+                self.assertEqual(err, "release: .claude-plugin/plugin.json: cannot be written (File exists); nothing written\n")
+                self.assertEqual(snapshot(self.work), before)
+
+
+class ReadOpenFailures(ReleaseCase):
+    """H1 (F-20261210-fuyu): a read that fails or changes under the run, and a root that cannot be opened, each through
+    release.main with a seam the test patches (never a sleep)."""
+
+    def test_stat_failure_at_the_read_is_refused_by_name(self):  # R3-19
+        real = os.stat
+        before = snapshot(self.work)
+
+        def failing(path, *a, **kw):
+            if kw.get("dir_fd") is not None and path == "plugin.json":
+                raise PermissionError(errno.EACCES, os.strerror(errno.EACCES))
+            return real(path, *a, **kw)
+        with mock.patch.object(os, "stat", failing):
+            code, out, err = self.run_release("0.1.0", "--date", DATE)
+        self.assertEqual((code, out), (1, ""))
+        self.assertEqual(err, "release: .claude-plugin/plugin.json: cannot be read (Permission denied)\n")
+        self.assertEqual(snapshot(self.work), before)
+
+    def test_file_replaced_between_the_stat_and_the_open_is_refused(self):  # R3-20
+        real, done = os.open, []
+        path = os.path.join(self.repo, PLUGIN)
+        before = snapshot(self.work)
+
+        def swapping(p, flags, *a, **kw):
+            if kw.get("dir_fd") is not None and p == "plugin.json" and not done:
+                done.append(p)
+                with open(path + ".new", "wb") as fh:  # the old file still exists: the new one has another inode
+                    fh.write(get(self.repo, PLUGIN))
+                os.replace(path + ".new", path)
+            return real(p, flags, *a, **kw)
+        with mock.patch.object(os, "open", swapping):
+            code, out, err = self.run_release("0.1.0", "--date", DATE)
+        self.assertEqual(done, ["plugin.json"])
+        self.assertEqual((code, out), (1, ""))
+        self.assertEqual(err, "release: .claude-plugin/plugin.json: changed while it was being read\n")
+        self.assertEqual(snapshot(self.work), before)
+
+    def test_root_that_cannot_be_opened_after_the_first_identity_is_refused(self):  # RF-G
+        real, calls = release._root_identity, []
+        hold = os.path.join(self.work, "hold")
+        before = snapshot(self.repo)
+
+        def removing(root):
+            got = real(root)
+            calls.append(root)
+            if len(calls) == 1:  # the run's own identity, just before it opens the root
+                os.rename(root, hold)
+            return got
+        with mock.patch.object(release, "_root_identity", removing):
+            code, out, err = self.run_release("0.1.0", "--date", DATE)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual((code, out), (1, ""))
+        self.assertEqual(err, "release: --root: %s cannot be opened (No such file or directory); nothing written\n" % self.repo)
+        self.assertEqual(snapshot(hold), before)
+
+
+E1_SITES = SITES + [CHANGELOG]
+E1_ENDINGS = ("LF", "CRLF", "lone CR", "mixed")
+E1_CELLS = 24  # 6 files x 4 line ends, typed by hand
+
+
+def e1_text(text, ending):
+    if ending == "LF":
+        return text
+    if ending == "CRLF":
+        return text.replace("\n", "\r\n")
+    if ending == "lone CR":
+        return text.replace("\n", "\r")
+    return text.replace("\n", "\r\n", 1)  # one CRLF, the other line ends LF
+
+
+def e1_expected(rel, ending):
+    """The verdict of a cell and the source of the sentence, typed by hand: the JSON sites take LF and CRLF (plan Task
+    6R.2, Sites: "CRLF in a JSON file (bytes outside the version preserved)"); every other cell is a line end the plan
+    does not state, refused naming the site and the line end (fail closed, F-20261205-4u7q)."""
+    json_site = rel in (PLUGIN, MARKET)
+    if ending == "LF" or (json_site and ending == "CRLF"):
+        return None
+    return "%s: holds %s line ends; only %s are accepted" % (rel, ending, "LF or CRLF" if json_site else "LF")
+
+
+class LineEndsPerSite(ReleaseCase):
+    def test_each_site_by_each_line_end(self):  # E1
+        cells = [(rel, e) for rel in E1_SITES for e in E1_ENDINGS]
+        self.assertEqual(len(cells), E1_CELLS)
+        base = dict(site_texts(None))
+        base[CHANGELOG] = CHANGELOG_TEXT
+        for rel, ending in cells:
+            with self.subTest(site=rel, ending=ending):
+                text = e1_text(base[rel], ending)
+                kw = {"changelog": text} if rel == CHANGELOG else {"texts": {rel: text}}
+                repo = self.fresh(**kw)
+                reason = e1_expected(rel, ending)
+                if reason is not None:
+                    self.refused("0.1.0", "--date", DATE, repo=repo, exact=reason)
+                    continue
+                code, _o, err = self.run_release("0.1.0", "--date", DATE, root=repo)
+                self.assertEqual((code, err), (0, ""))
+                self.assertEqual(get(repo, rel).decode("utf-8"), expected_new(rel, text.encode("utf-8")).decode("utf-8"))
+
+
+# near-miss spellings of the heading (F-20261205-znrx): the full product, one accepted cell
+N1_HASHES = (1, 2, 3, 4, 5, 6)
+N1_SEPS = (" ", "\t", "")
+N1_LEADS = (0, 1, 2, 3)
+N1_BRACKETS = (True, False)
+N1_CASES = ("Unreleased", "unreleased")
+N1_CELLS = 288  # 6 x 3 x 4 x 2 x 2, typed by hand
+N1_SETEXT_CELLS = 96  # 4 leads x 3 texts x 4 underlines x 2 underline leads (0 and 3), typed by hand
+N1_TEXTS = ("Unreleased", "unreleased", "[Unreleased]")
+N1_RULES = ("-", "---", "=", "==========")
+
+
+def n1_headings():
+    for h in N1_HASHES:
+        for sep in N1_SEPS:
+            for lead in N1_LEADS:
+                for brackets in N1_BRACKETS:
+                    for case in N1_CASES:
+                        word = "[%s]" % case if brackets else case
+                        yield (h, sep, lead, brackets, case), " " * lead + "#" * h + sep + word
+
+
+def n1_setext():
+    for lead in N1_LEADS:
+        for text in N1_TEXTS:
+            for rule in N1_RULES:
+                for rule_lead in (0, 3):
+                    yield (lead, text, rule, rule_lead), " " * lead + text, " " * rule_lead + rule
+
+
+class NearMissHeadings(ReleaseCase):
+    NEAR = "CHANGELOG.md: line 3, %s, is not exactly '## Unreleased'"
+
+    def doc(self, *heading_lines):
+        return "# Changelog\n\n" + "\n".join(heading_lines) + "\n\n- a note\n\n## 0.0.0 - 2026-01-01\n\n- first\n"
+
+    def run_doc(self, text):
+        """Put ``text`` in the one fixture repository's changelog and run; the repository is reset after a success."""
+        put(self.repo, CHANGELOG, text)
+        self.commit()
+        code, out, err = self.run_release("0.1.0", "--date", DATE)
+        got = get(self.repo, CHANGELOG).decode("utf-8")
+        if code == 0:
+            git(self.repo, "reset", "-q", "--hard")
+        return code, out, err, got
+
+    def test_every_spelling_but_the_exact_heading_is_a_near_miss(self):  # N1 (SM4 of 6R.2-final-review-2.md)
+        cells = list(n1_headings())
+        self.assertEqual(len(cells), N1_CELLS)
+        accepted = 0
+        for key, line in cells:
+            with self.subTest(cell=key):
+                code, out, err, got = self.run_doc(self.doc(line))
+                if line == "## Unreleased":  # hashes 2, a space, no leading space, no brackets, the exact case
+                    accepted += 1
+                    self.assertEqual((code, err), (0, ""))
+                    self.assertEqual(got, self.doc("## Unreleased\n\n## 0.1.0 - 2026-12-01"))
+                    continue
+                self.assertEqual((code, out, err), (1, "", "release: %s\n" % (self.NEAR % repr(line))))
+                self.assertEqual(got, self.doc(line))
+        self.assertEqual(accepted, 1)
+
+    def test_setext_headings_are_near_misses(self):  # N1 (the setext form)
+        cells = list(n1_setext())
+        self.assertEqual(len(cells), N1_SETEXT_CELLS)
+        for key, text, rule in cells:
+            with self.subTest(cell=key):
+                code, out, err, _got = self.run_doc(self.doc(text, rule))
+                self.assertEqual((code, out, err), (1, "", "release: %s\n" % (self.NEAR % repr(text))))
+
+    def test_other_underlined_lines_are_not_near_misses(self):  # N1: four leading spaces, another word, no underline
+        for lines in (("    Unreleased", "---"), ("Released", "---"), ("Unreleased", "- note"), ("Unreleased x", "---"),
+                      ("Unreleased", "    ---"), ("Unreleased", "--x"), ("Unreleased", "")):
+            with self.subTest(lines=lines):
+                text = "# Changelog\n\n" + "\n".join(lines) + "\n\n## Unreleased\n\n- a note\n"
+                code, _o, err, _got = self.run_doc(text)
+                self.assertEqual((code, err), (0, ""))
+
+    def test_non_ascii_letters_do_not_change_the_verdict(self):  # K2: the case rule is ASCII on both interpreters
+        # U+017F (long s) folds to "s" under Unicode ignore-case rules and not under ASCII ones; U+0130 is a capital
+        # I with a dot, which lowers to two code points on Python 3.9 and 3.13 alike but is no ASCII letter
+        for spelling in ("## Unreleaſed", "## İnreleased"):
+            with self.subTest(spelling=spelling):
+                code, _o, err, _got = self.run_doc("# Changelog\n\n## Unreleased\n\n- a note\n\n" + spelling + "\n")
+                self.assertEqual((code, err), (0, ""))
+
+
+# --------------------------------------------------------------------------- W2, W3, K3: the descriptor
+
+class DescriptorEntry(ReleaseCase):
+    def test_platform_without_dir_fd_is_refused_by_name(self):  # W3
+        before = snapshot(self.work)
+        with mock.patch.object(os, "supports_dir_fd", set()):
+            code, out, err = self.run_release("0.1.0", "--date", DATE)
+        self.assertEqual((code, out), (1, ""))
+        self.assertEqual(err, "release: %s: this platform lacks descriptor-relative file calls "
+                              "(open, mkdir, rename, stat, unlink); nothing written\n" % PLUGIN)
+        self.assertEqual(snapshot(self.work), before)
+
+    def test_exception_group_in_a_write_propagates_and_writes_nothing_after(self):  # K3
+        if sys.version_info < (3, 11):
+            self.skipTest("BaseExceptionGroup is absent before Python 3.11")
+        group = builtins.BaseExceptionGroup("group", [KeyboardInterrupt()])
+        before = snapshot(self.work)
+        with mock.patch.object(os, "fsync", side_effect=group):
+            with self.assertRaises(builtins.BaseExceptionGroup) as cm:
+                self.call(["0.1.0", "--date", DATE, "--root", self.repo])
+        self.assertIs(cm.exception, group)
+        self.assertEqual(snapshot(self.work), before)  # no site written, no temporary file left
+
+    def test_release_opens_the_root_descriptor_once_for_the_writes(self):  # W2
+        real_open, opened = os.open, []
+
+        def spy(path, flags, *a, **kw):
+            if kw.get("dir_fd") is None and path == self.repo:
+                opened.append(flags)
+            return real_open(path, flags, *a, **kw)
+        with mock.patch.object(os, "open", spy), mock.patch.object(os, "supports_dir_fd", os.supports_dir_fd | {spy}):
+            code, _o, err = self.run_release("0.1.0", "--date", DATE)
+        self.assertEqual((code, err), (0, ""))
+        # 6 reads in _run (five sites and the changelog) + 1 descriptor of _write_all; no write opens the root path again
+        self.assertEqual(len(opened), 7)
+        for flags in opened:
+            self.assertTrue(flags & os.O_DIRECTORY)
+
+
 # --------------------------------------------------------------------------- G2: generated changelogs
 
 class GeneratedChangelogs(ReleaseCase):
     POOL = ["# Changelog", "", "", "## 0.0.0 - 2026-01-01", "## 0.0.1", "### Added", "- note", "- another note", "text",
             "  ", "### Unreleased", "##  Unreleased", "## unreleased", "## Unreleased ", "## Unreleased (next)",
             "# Unreleased", "## UNRELEASED", "#unreleased", "## Unreleasedx", "- ## Unreleased", "unreleased",
-            "- unreleased things", "# Other", "#", "## ", "##Unreleased", "text ## unreleased"]
+            "- unreleased things", "# Other", "#", "## ", "##Unreleased", "text ## unreleased", "##\tUnreleased",
+            " ## Unreleased", "## [Unreleased]", "Unreleased", "[Unreleased]", "---", "===", "    ## Unreleased"]
 
     PLAIN = ["# Changelog", "", "## 0.0.0 - 2026-01-01", "## 0.0.1", "# Other", "text", "  ", "- unreleased things"]
     SECTION = ["", "- note", "- another note", "### Added", "text", "  ", "", "- note"]
 
     @staticmethod
     def oracle(doc):
-        """(accepted, rolled text or None) by a hand-written reading of the decision."""
+        """(accepted, rolled text or None, the whole refusal reason or None) by a hand-written reading of the plan row
+        (``## Unreleased`` exactly, once, not empty) and of F-20261205-znrx (every other spelling a Markdown reader takes
+        for that heading is refused, naming its line)."""
         lines = doc.split("\n")
         exact = [i for i, ln in enumerate(lines) if ln == "## Unreleased"]
-        for ln in lines:
-            low = ln.lower()
-            stripped = low.lstrip("#")
-            if low.startswith("#") and stripped.lstrip(" ").startswith("unreleased") and ln != "## Unreleased":
-                return False, None
+        for k, ln in enumerate(lines):
+            lead = len(ln) - len(ln.lstrip(" "))
+            rest = ln.lstrip(" ")
+            near = False
+            if ln != "## Unreleased" and lead <= 3:
+                if rest.startswith("#"):
+                    near = rest.lstrip("#").lstrip(" \t").lstrip("[").lower().startswith("unreleased")
+                nxt = lines[k + 1] if k + 1 < len(lines) else ""
+                under = nxt.lstrip(" ")
+                if (rest.rstrip(" \t").lower() in ("unreleased", "[unreleased", "unreleased]", "[unreleased]")
+                        and len(nxt) - len(under) <= 3 and under.rstrip(" \t") != ""
+                        and set(under.rstrip(" \t")) in ({"="}, {"-"})):
+                    near = True
+            if near:
+                return False, None, "CHANGELOG.md: line %d, %s, is not exactly '## Unreleased'" % (k + 1, repr(ln))
         if len(exact) != 1:
-            return False, None
+            return False, None, ("CHANGELOG.md: has no '## Unreleased' heading" if not exact
+                                 else "CHANGELOG.md: has %d '## Unreleased' headings, not one" % len(exact))
         i = exact[0]
         j = i + 1
         body = []
@@ -1885,9 +2415,9 @@ class GeneratedChangelogs(ReleaseCase):
             body.append(lines[j])
             j += 1
         if all(b.strip() == "" for b in body):
-            return False, None
+            return False, None, "CHANGELOG.md: the section under '## Unreleased' is empty"
         rolled = lines[:i] + ["## Unreleased", "", "## 0.1.0 - 2026-12-01"] + lines[i + 1:]
-        return True, "\n".join(rolled)
+        return True, "\n".join(rolled), None
 
     def test_generated_changelogs(self):  # G2
         rng = random.Random(20261126)
@@ -1902,7 +2432,7 @@ class GeneratedChangelogs(ReleaseCase):
             if rng.random() < 0.3:  # a near-miss line or another odd line somewhere
                 lines.insert(rng.randint(0, len(lines)), rng.choice(self.POOL))
             doc = "\n".join(lines) + rng.choice(("", "\n"))
-            ok, rolled = self.oracle(doc)
+            ok, rolled, reason = self.oracle(doc)
             seen[ok] += 1
             put(repo, CHANGELOG, doc)
             self.commit(repo)
@@ -1913,8 +2443,7 @@ class GeneratedChangelogs(ReleaseCase):
                     self.assertEqual((code, err), (0, ""))
                     self.assertEqual(get(repo, CHANGELOG).decode("utf-8"), rolled)
                 else:
-                    self.assertEqual(code, 1)
-                    self.assertTrue("Unreleased" in err or re.search(r"line [0-9]+", err), err)
+                    self.assertEqual((code, err), (1, "release: %s\n" % reason))
                     self.assertEqual(snapshot(self.work), before)
             if code == 0:
                 git(repo, "reset", "-q", "--hard")

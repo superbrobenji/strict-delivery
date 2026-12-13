@@ -42,6 +42,15 @@ def user_line(text):
     return json.dumps({"type": "user", "message": {"role": "user", "content": text}})
 
 
+def ignore_generated_index(root):
+    """Rq-5-3: run_all runs the index gate under standard and strict, and that gate needs the four generated index files
+    git-ignored (spec 5); a fixture repository that runs the real gates ignores them through .git/info/exclude (the
+    way a repository set up by init does; no tracked file moves, and a linked worktree shares the file)."""
+    with open(os.path.join(root, ".git", "info", "exclude"), "a", encoding="utf-8") as fh:
+        fh.write("docs/strict-delivery/INDEX.md\n.strict-delivery/state/decisions/index.yml\n"
+                 ".strict-delivery/state/decisions/in-force.md\n.strict-delivery/state/findings/index.yml\n")
+
+
 class HookCase(GitIsolatedTestCase):
     """``R`` is a strict-profile repository on branch ``feat`` whose ``commands.test`` appends to a marker file."""
 
@@ -53,6 +62,7 @@ class HookCase(GitIsolatedTestCase):
         cfg = dict(minimal_config())
         cfg["commands"] = {"test": "echo ran >> %s" % self.marker}
         make_repo(self.R, cfg)
+        ignore_generated_index(self.R)
         write(os.path.join(self.R, "a.txt"), "one\n")
         commit_all(self.R, "a")
         git(self.R, "checkout", "-q", "-b", "feat")
@@ -1135,6 +1145,7 @@ class TreeStateTest(HookCase):
         U = os.path.join(self.work, "U")
         os.mkdir(U)
         git(U, "init", "-q", "-b", "main")
+        ignore_generated_index(U)
         cfg = dict(minimal_config())
         cfg["commands"] = {"test": "echo ran >> %s" % self.marker}
         write(os.path.join(U, ".strict-delivery", "config.yml"), emit(cfg))
@@ -1146,15 +1157,21 @@ class TreeStateTest(HookCase):
         # the gates then run on the unborn tree and their own lines (block 2: merge-base needs a commit) refuse, exit 2.
         # Main's #44 (14b518a) added the evidence gate to BASE_GATES (a fourth merge-base line) and made
         # .strict-delivery/context.yml an expected path (U holds only config.yml): five lines, exactly these.
+        # Task R3.2 adds the context gate's two lines after them (the commit's target config loads, so gate_context runs
+        # and its own load of the missing context.yml fails): seven lines, exactly these.
         self.refused(r, "gates", absent=("unstaged", "git"))
         self.assertNotIn("git diff", r.stderr)
-        self.assertEqual([ln.split(":")[0] for ln in r.stderr.splitlines()], ["FAIL hook.bash.gates"] * 5)
+        self.assertEqual([ln.split(":")[0] for ln in r.stderr.splitlines()],
+                         ["FAIL hook.bash.gates"] * 5 + ["FAIL context.input", "FAIL hook.bash.context"])
         self.assertEqual(r.stderr.splitlines(), [
             "FAIL hook.bash.gates: schema.context..strict-delivery/context.yml: missing",
             "FAIL hook.bash.gates: register.input: git merge-base failed (exit 128)",
             "FAIL hook.bash.gates: decisions.input: git merge-base failed (exit 128)",
             "FAIL hook.bash.gates: claims.input: git merge-base failed (exit 128)",
             "FAIL hook.bash.gates: evidence.input: git merge-base failed (exit 128)",
+            "FAIL context.input: .strict-delivery/context.yml: missing; run /strict-delivery:init",
+            "FAIL hook.bash.context: the session's required reads are missing, stale or could not be checked; "
+            "read the files named above and commit again; run it with the ! prefix if you must, or ask the owner",
         ])
 
 

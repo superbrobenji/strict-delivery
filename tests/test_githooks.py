@@ -37,6 +37,7 @@ UNSTAGED = "tracked file has unstaged changes; stage it or stash it, so the gate
 HAS_EG = hasattr(builtins, "BaseExceptionGroup")
 ZEROS = "0" * 40
 GATES6 = ("schema", "register", "decisions", "claims", "cites", "evidence")   # Rq-6-3 appends evidence
+INDEX_PASS = "PASS index.render\nPASS index.valid\nPASS index.tracked\nPASS index.ignored\n"   # Rq-5-3: the real index gate runs last under standard and strict (not faked)
 
 
 def unstaged_line(path):
@@ -93,6 +94,9 @@ class HookCase(GitIsolatedTestCase):
         if commands is not None:
             cfg["commands"] = commands
         make_repo(d, config if config is not None else cfg)
+        with open(os.path.join(d, ".git", "info", "exclude"), "a", encoding="utf-8") as fh:   # Rq-5-3: run_all runs the index gate, which needs its four generated files ignored (spec 5)
+            fh.write("docs/strict-delivery/INDEX.md\n.strict-delivery/state/decisions/index.yml\n"
+                     ".strict-delivery/state/decisions/in-force.md\n.strict-delivery/state/findings/index.yml\n")
         for name in files:
             write_file(d, name)
         commit_all(d, "files")
@@ -203,7 +207,7 @@ class ArgumentsTest(HookCase):
             with self.subTest(argv=argv):
                 rc, out, err = self.hook(argv)
                 self.assertEqual((rc, err), (0, ""))
-                self.assertEqual(out, "".join("PASS %s.ok\n" % g for g in GATES6) + "PASS run_all.version\n")
+                self.assertEqual(out, "".join("PASS %s.ok\n" % g for g in GATES6) + INDEX_PASS + "PASS run_all.version\n")
 
     def test_githook_bad_root(self):  # A3
         top = self.repo()
@@ -573,7 +577,9 @@ class PreCommitTest(HookCase):
                       "expected decision/2, got decision/999; run /strict-delivery:upgrade", lines)
         self.assertIn("FAIL decisions.store.name..strict-delivery/state/decisions/DEC-20261031-k3f9.yml: file name "
                       "DEC-20261031-k3f9.yml differs from the record id None", lines)
-        self.assertEqual(lines[-2:], ["PASS evidence.scope", "PASS run_all.version"])  # Task 3d.1's line comes last
+        self.assertEqual(lines[-3:], ["PASS evidence.scope",   # Task 3d.1's line comes last of its gate; Rq-5-3: the index gate (here its schema FAIL) follows evidence
+                                      "FAIL index.render: .strict-delivery/state/decisions/DEC-20261031-k3f9.yml: schema: expected "
+                                      "decision/2, got decision/999; run /strict-delivery:upgrade", "PASS run_all.version"])
         self.assertEqual([ln for ln in lines if ln.startswith("FAIL githook")], [])  # a gate keeps its own id
         self.assertEqual([ln for ln in lines if not ln.startswith(("PASS ", "FAIL "))], [])
         self.assertNotIn("githook.test", out)  # fail fast: commands.test not run
@@ -1139,7 +1145,7 @@ class PrePushTest(HookCase):
         git(e, "checkout", "-q", "--detach")
         rc, out, err = self.push(e, self.push_line("HEAD", self.head(e), "refs/heads/x"))
         self.assertEqual((rc, err), (0, ""))
-        self.assertEqual(out, "".join("PASS %s.ok\n" % g for g in GATES6) + "PASS run_all.version\n")
+        self.assertEqual(out, "".join("PASS %s.ok\n" % g for g in GATES6) + INDEX_PASS + "PASS run_all.version\n")
 
     def test_pre_push_staged_path_not_utf8(self):  # the same decoding rule as gitinfo's readers (U12)
         d = self.repo()
@@ -2005,7 +2011,7 @@ class DispatchTest(HookCase):
         with mock.patch.object(sys, "stdout", out):
             self.assertEqual(gates_main.main(["githook", "pre-commit", "--root", d]), 0)
             self.assertEqual(gates_main.main(["githooks", "status", "--root", d]), 1)
-        self.assertEqual(out.getvalue(), "".join("PASS %s.ok\n" % g for g in GATES6) + "PASS run_all.version\n"
+        self.assertEqual(out.getvalue(), "".join("PASS %s.ok\n" % g for g in GATES6) + INDEX_PASS + "PASS run_all.version\n"
                          + "FAIL githooks.pre-commit: missing\nFAIL githooks.pre-push: missing\n")
 
 

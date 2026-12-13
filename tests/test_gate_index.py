@@ -858,22 +858,11 @@ class Registries(unittest.TestCase):
         self.assertIn("cites", run_all.PROFILE_GATES["strict"])
         self.assertNotIn("cites", run_all.PROFILE_GATES["light"])
 
-    @unittest.skipUnless("index" in run_all.PROFILE_GATES["standard"], "Rq-5-3 not on this branch")
     def test_index_in_standard_and_strict_only(self):  # C4
         self.assertIn("index", run_all.PROFILE_GATES["standard"])
         self.assertIn("index", run_all.PROFILE_GATES["strict"])
         self.assertNotIn("index", run_all.PROFILE_GATES["light"])
 
-    def test_rq_5_3_skip_reason(self):  # C5
-        fn = Registries.test_index_in_standard_and_strict_only
-        if "index" in run_all.PROFILE_GATES["standard"]:
-            self.assertFalse(getattr(fn, "__unittest_skip__", False))
-            self.assertNotIn("index", run_all.PROFILE_GATES["light"])
-        else:
-            self.assertIs(fn.__unittest_skip__, True)
-            self.assertEqual(fn.__unittest_skip_why__, "Rq-5-3 not on this branch")
-
-    @unittest.skipUnless("index" in gates_main.GATES, "Rq-5-1 not on this branch")
     def test_gate_index_registered(self):  # A13, C7
         self.assertEqual(gates_main.GATES["index"], "gates.gate_index")
 
