@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261213-rdyr
-status: planned
+status: fixed-unpinned
 source: "residual batch 2 CI mutants 48867688801 on 7dc1345 (summary job 150393216118): 'survivor: F24 (.strict-delivery/mutants/6R.2-F.py) 3.9 Ran 173 tests OK ; 3.13 Ran 173 tests OK'. F24 drops errno.ELOOP from _write's root-open errno set (gates/lib/managed.py:577). With O_DIRECTORY|O_NOFOLLOW a symlinked root gives ENOTDIR on Linux and macOS (probe /private/tmp/claude-501/res24.7iuXAr/errno_probe.py: ENOTDIR on darwin 3.9.6 and 3.13.18), so no test reaches the ELOOP member (a symlink loop in the root's path does)"
 severity: LOW
 class: "6R.2-F table ids the first CI run of the table (mutants 48867688801 on 7dc1345, ubuntu 3.13 and 3.9) did not kill: F22 (TIMEOUT), F24 (SURVIVED), F30 (SURVIVED); every other run id of 6R.2-F.py KILLED (32); search: the summary's survivor and FAIL lines for .strict-delivery/mutants/6R.2-F.py"
@@ -20,6 +20,12 @@ history:
     by: controller-residual-24
   - status: planned
     sha: 6ca1368afc39bec315df7e1f0819736e64ba6df7
+    by: implementer-b2-fr1-m
+  - status: in-progress
+    sha: b8dba7ef2997fa5f6f15ba25c2abab08687966e8
+    by: implementer-b2-fr1-m
+  - status: fixed-unpinned
+    sha: b8dba7ef2997fa5f6f15ba25c2abab08687966e8
     by: implementer-b2-fr1-m
 review_round: 3
 caused_by_change: true
