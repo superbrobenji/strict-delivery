@@ -1270,6 +1270,9 @@ def push_refusals(text: str, p: Policy, run_gates: Callable) -> list:
     source_bad = False
     updates: list = []
     refspecs = positionals[1:]
+    # decision Q6 (i) (a): HEAD's source is `HEAD`, `@`, the current branch name or `refs/heads/<current>`; a detached HEAD has
+    # no current branch, so only `HEAD` and `@` (F-20261213-zv8j: `refs/heads/None` was formatted from the missing branch)
+    own = ("HEAD", "@") if p.branch is None else ("HEAD", "@", p.branch, "refs/heads/" + p.branch)
     for n, word in enumerate(positionals):
         x = word[1:] if word[:1] == "+" else word
         if n == 0 and x[:1] != "^" and "*" not in x and x.count(":") > 1:   # review A F4: the remote slot, its own reason
@@ -1294,7 +1297,7 @@ def push_refusals(text: str, p: Policy, run_gates: Callable) -> list:
         if n == 0:
             continue
         gone = deletion or (colon and src == "")
-        if not gone and src not in ("HEAD", "@", p.branch, "refs/heads/%s" % p.branch):
+        if not gone and src not in own:
             source_bad = True
         updates.append((gone, src, dst))
     merge = None

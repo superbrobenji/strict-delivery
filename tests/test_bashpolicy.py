@@ -7699,6 +7699,34 @@ class Fix1PushTest(Lists3b3Case):
                 self.assertEqual(self.push("git push origin " + word), [L_SRC])
         self.assertEqual(self.calls, [])
 
+    def test_f3_detached_head_names_only_head_and_at(self):   # F-20261213-zv8j (final review hk22-fr F3), rows D1-D4, V1, V2
+        # decision Q6 (i) (a): "a source is HEAD's when it is exactly `HEAD`, the current branch name, or `refs/heads/<current>`;
+        # anything else `hook.bash.push-source`": a detached HEAD has no current branch, so only `HEAD` and `@` are its source
+        # (at 3539a92 the missing branch was formatted into the name `refs/heads/None`, which then counted as HEAD's; the bare
+        # `None` was already refused there, because the string differs from the missing branch)
+        git(self.root, "commit", "-q", "--allow-empty", "-m", "second")
+        git(self.root, "branch", "None", "HEAD~1")
+        for src in ("refs/heads/None:feature", "None:feature", "+None:feature", "refs/heads/None", "None",   # D1
+                    "x:feature", "refs/heads/x:feature", "feat:feature", "refs/heads/feat:feature",   # D4
+                    "%s:feature" % ("9" * 4300), "%s:feature" % ("9" * 4301),   # V1: numeric text is a name, never an int
+                    "'Ꟁ:feature'", "'refs/heads/Ꟁ:feature'"):   # V2: U+A7C0 is Cn on 3.9 (Unicode 13.0), Lu on 3.13 (Unicode 15.1)
+            with self.subTest(src=src[:40], detached=True):
+                self.assertEqual(self.push("git push origin " + src, branch=None), [L_SRC])
+        self.assertEqual(self.calls, [])
+        for src in ("HEAD:feature", "@:feature", "+HEAD:feature", "HEAD:refs/heads/feature"):   # D2: as before, to the gates
+            del self.calls[:]
+            with self.subTest(src=src, detached=True):
+                self.assertEqual(self.push("git push origin " + src, branch=None), [])
+                self.assertEqual(len(self.calls), 1)
+        for src in ("None:feature", "refs/heads/None:feature", "HEAD:feature", "@:feature"):   # D3: attached, branch named None
+            del self.calls[:]
+            with self.subTest(src=src, branch="None"):
+                self.assertEqual(self.push("git push origin " + src, branch="None"), [])
+                self.assertEqual(len(self.calls), 1)
+        del self.calls[:]
+        self.assertEqual(self.push("git push origin x:feature", branch="None"), [L_SRC])
+        self.assertEqual(self.calls, [])
+
     def test_pl3_global_config_sources(self):   # PL3: push.default=matching from the global config, and through include.path
         glob = os.environ["GIT_CONFIG_GLOBAL"]
         with open(glob, "ab") as fh:
