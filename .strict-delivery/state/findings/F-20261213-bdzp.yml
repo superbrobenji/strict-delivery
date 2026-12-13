@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261213-bdzp
-status: open
+status: fixed-unpinned
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/stream-hooks-22-log.md 13:20 (controller probe ctl/probe_gh2.py at 79d3515; a member of hk22-fr F1's class the fix left open)
 severity: MEDIUM
 class: "a gh word split across the words of a stdin-shell feed, which the F1 fix (c505d7b, _gh_named over _nested_views) does not read while RULE-A refuses the git analogue: echo 'g\\h' api -X PUT x | sh and echo g\\\\h api -X PUT x | sh exit 0 at 79d3515 on /usr/bin/python3, where echo 'g\\it' push origin main | sh and echo g\\\\it push origin main | sh get 'FAIL hook.bash.compound: a git write runs as its own command (operator |)'; the whole-word feeds (echo 'g\\h api -X PUT x' | sh, printf ... | bash) are refused; members: the gh word quoted or escaped as its own feed word ('g\\h', g\\\\h, \"g\\h\", g''h, 'g'h) or the action word so split ('ap\\i'), fed by echo or printf to a stdin shell, with api, pr merge, repo sync, alias set; not the non-cd directory remainder of F-20261213-tfnh"
@@ -13,11 +13,24 @@ owner:
   task: 3b.3
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 6be2c31f2b473b9743993db7af2917e0b615a30c
+  - 6be2c31f2b473b9743993db7af2917e0b615a30c:gates/lib/bashpolicy.py
+  - 6be2c31f2b473b9743993db7af2917e0b615a30c:tests/test_hook_bash_rules.py
+  - 3c01e7e57826be9710ed6fd0640e9c80e4d9a1dc:.strict-delivery/state/plans/2026-10-31-strict-delivery-framework/mutations/3b.3-final-fc.txt
 history:
   - status: open
     sha: 3233b24664372d4f53cb8055e874694c2262d085
     by: controller-hk22
+  - status: planned
+    sha: 3c01e7e57826be9710ed6fd0640e9c80e4d9a1dc
+    by: implementer-hk22c
+  - status: in-progress
+    sha: 3c01e7e57826be9710ed6fd0640e9c80e4d9a1dc
+    by: implementer-hk22c
+  - status: fixed-unpinned
+    sha: 3c01e7e57826be9710ed6fd0640e9c80e4d9a1dc
+    by: implementer-hk22c
 review_round: 1
 caused_by_change: true
 dimension: gh words in nested texts
