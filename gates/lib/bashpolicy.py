@@ -1973,10 +1973,15 @@ def _gh_named(text: str) -> bool:
     ``_nested_views``: hk22-fr F1, Ruling 2) holds the whole token ``gh`` and the token ``api`` or ``alias``, or both ``pr``
     and ``merge``, or both ``repo`` and ``sync``. A nesting past ``NESTED_C_DEPTH`` and an ANSI-C nested text (the ``refused``
     of ``_nested_views``) add no view here: RULE-A refuses such a text for every actor (``_write_indicated``), git word or not,
-    so the hook refuses it with that line and the gh list adds none."""
-    views = _nested_views(text)[0]
-    for view in (_fold(view) for pair in views for view in pair):
-        toks = set(_runs(view))
+    so the hook refuses it with that line and the gh list adds none. When ``text`` runs a shell reading stdin (``stdin`` of
+    ``_nested_views``, decision D11; hk22-fc, F-20261213-bdzp, Ruling 2) the tokens of every view also count together, as RULE-A
+    reads a ``git`` token in any view (``_write_indicated``): ``echo 'g\\h' api -X PUT x | sh`` names gh through the view of the word
+    ``'g\\h'`` and ``api`` through the view of the text, and ``echo gh pr 'mer\\ge' 1 | sh`` likewise."""
+    views, _refused, stdin = _nested_views(text)
+    sets = [set(_runs(_fold(view))) for pair in views for view in pair]
+    if stdin:
+        sets.append(set().union(*sets))
+    for toks in sets:
         if "gh" in toks and ("api" in toks or "alias" in toks or {"pr", "merge"} <= toks or {"repo", "sync"} <= toks):
             return True
     return False

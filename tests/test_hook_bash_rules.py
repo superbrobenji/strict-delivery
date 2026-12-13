@@ -1853,6 +1853,54 @@ class GhListTest(unittest.TestCase):
                    (u"sh -c 'g\U0001fae0h api x'", []), (u"sh -c 'g\\h pr view \U0001fae0'", []),
                    (u"gh api x\U0001fae0", [G_COMPOUND % "character"])))   # an unquoted non-ASCII word is the scanner's compound line, as at the parent
 
+    # hk22-fc (record F-20261213-bdzp; Ruling 2; spec :174 "every `gh api` call ... that is not a read", "The checks are text checks that
+    # fail closed"): a text that runs a shell reading stdin holds the gh word and the trigger's action word in different views (the
+    # feed's words are read one by one, row U1), as RULE-A reads `echo 'g\it' push origin main | sh` (bashpolicy._write_indicated).
+    FEEDERS = ("echo", "printf '%s\\n'")
+    FEED_GH = ("'g\\h'", "g\\\\h", '"g\\h"', "g''h", "'g'h", "gh")   # six spellings of the gh word as a word of the feed
+    FEED_ACTIONS = ("api -X PUT x", "pr merge 1 --admin", "repo sync", "alias set pm x")
+    FEED_SHELLS = ("sh", "bash")
+
+    def test_s1_stdin_feed_with_split_gh_word(self):   # S1: 2 feeders x 6 gh words x 4 actions x 2 shells = 96 members, exhaustive, the compound line of a pipe
+        n = 0
+        for feeder in self.FEEDERS:
+            for word in self.FEED_GH:
+                for action in self.FEED_ACTIONS:
+                    for shell in self.FEED_SHELLS:
+                        n += 1
+                        text = "%s %s %s | %s" % (feeder, word, action, shell)
+                        with self.subTest(text=text):
+                            # the scanner's first reason: a word quoted in the middle (`g''h`, `'g'h`) is "quoting", before the pipe is reached
+                            reason = "quoting" if word in ("g''h", "'g'h") else "operator |"
+                            self.assertEqual(gh(text), [G_COMPOUND % reason])
+        self.assertEqual(n, 96)
+
+    def test_s2_stdin_feed_with_split_action_word(self):   # S2: the action word split instead (the gh word plain)
+        self.rows(((r"echo gh 'ap\i' -X PUT x | sh", [G_COMPOUND % "operator |"]),
+                   (r"echo gh pr 'mer\ge' 1 | sh", [G_COMPOUND % "operator |"]),
+                   (r"echo gh 're\po' sync | sh", [G_COMPOUND % "operator |"]),
+                   (r"echo gh 'ali\as' set pm x | sh", [G_COMPOUND % "operator |"])))
+
+    def test_s4_stdin_feed_reads_and_other_words(self):   # S4: the parent's verdicts (hand-written): the trigger needs gh and an action word
+        self.rows(((r"echo gh pr view | sh", []), (r"echo 'g\h' pr view | sh", []), ("echo gh | sh", []), ("echo api | sh", []),
+                   (r"echo 'g\h' repo view | sh", []), (r"echo 'g\h' pr list | sh", []), ("echo pr merge | sh", []),
+                   ("echo sync | sh", [])))
+
+    def test_s5_no_stdin_shell(self):   # S5: no shell reads the feed: the parent's verdict, the word is only an argument of echo
+        self.rows(((r"echo 'g\h' api -X PUT x", []), (r"echo 'g\h' api -X PUT x | cat", []), (r"echo 'g\h' pr merge 1 | cat", []),
+                   (r"echo 'g\h' repo sync > f", [])))
+
+    def test_s6_stdin_feed_inside_a_nested_text(self):   # S6: the feed and its shell are inside a -c operand
+        self.rows(((r"""sh -c "echo 'g\h' api -X PUT x | sh" """, [G_SHELL]), (r"""bash -c "echo 'g\h' pr merge 1 | sh" """, [G_SHELL])))
+
+    def test_v1_v2_stdin_feed_digits_and_code_points(self):   # V1 (4300/4301 digits as the endpoint), V2 (U+1FAE0 in the feed): the same on both interpreters
+        for digits in (4300, 4301):
+            with self.subTest(digits=digits):
+                self.assertEqual(gh("echo 'g\\h' api %s | sh" % ("9" * digits)), [G_COMPOUND % "operator |"])
+        self.rows(((u"echo 'g\\h' api x\U0001fae0 | sh", [G_COMPOUND % "character"]),   # an unquoted non-ASCII word: the scanner's reason
+                   (u"echo 'g\U0001fae0h' api x | sh", []),   # no gh word: the character splits the word
+                   (u"echo 'g\\h' pr view \U0001fae0 | sh", [])))
+
     def test_gt7_config_error_and_no_config(self):   # GT7: only `pr merge` reads the config; the others never do
         for kw, want in ((dict(cfg=None, cfg_error="the config does not load"), [G_CONFIG % "the config does not load"]),
                          (dict(cfg=None), [G_CONFIG % "cfg: merge.mode is missing"]),   # no error text: the GateError of `agent_may_merge`
@@ -2023,6 +2071,21 @@ class GhHookTest(ActorCase):
         self.sees(gl.r41_nest(r"g\h api x", 5), WLINE.rstrip("\n") % NOT_GIT)   # N2, depth 5: RULE-A's line (git N5, D2), for every text; the gh list adds none
         for command in (r"sh -c 'g\h pr view 1'", r"sh -c 'g\h repo view'", "sh -c 'echo gh'", gl.r41_nest("ls", 4)):
             with self.subTest(command=command[:60]):
+                self.passes(self.session(command), command)
+
+    def test_s1_s6_stdin_feed_split_gh_words(self):   # hk22-fc F-20261213-bdzp, through the hook: the gh compound line of a pipe; S3 and S4 and S5 keep the parent's verdicts
+        for command in (r"echo 'g\h' api -X PUT x | sh", r"echo g\\h api -X PUT x | sh", r"printf '%s\n' 'g\h' pr merge 1 --admin | bash",
+                        r"echo gh 'ap\i' -X PUT x | sh", r"echo gh pr 'mer\ge' 1 | sh", r"echo gh 're\po' sync | sh"):
+            with self.subTest(command=command):
+                self.sees(command, G_COMPOUND % "operator |")
+        self.sees(r"echo g''h alias set pm x | sh", G_COMPOUND % "quoting")   # the scanner's first reason for a word that is quoted in the middle
+        self.sees(r"""sh -c "echo 'g\h' api -X PUT x | sh" """, G_SHELL)   # S6
+        for command in (r"echo 'g\it' push origin main | sh", r"echo g\\it push origin main | sh"):   # S3: the git rule, `_write_indicated` (bashpolicy.py:877)
+            with self.subTest(command=command):
+                self.sees(command, WLINE.rstrip("\n") % "operator |")
+        for command in (r"echo gh pr view | sh", r"echo 'g\h' pr view | sh", "echo gh | sh", "echo api | sh",   # S4
+                        r"echo 'g\h' api -X PUT x", r"echo 'g\h' api -X PUT x | cat"):   # S5
+            with self.subTest(command=command):
                 self.passes(self.session(command), command)
 
     def test_gt4_cd_form(self):   # GT4
