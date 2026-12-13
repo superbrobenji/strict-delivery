@@ -436,6 +436,15 @@ class TestE4(Ex):
                          [(CONFIG, fail("indexes", "two generated files would share a path (dec2/index.yml, dec2/index.yml, "
                                                    "dec2/in-force.md, docs/strict-delivery/INDEX.md); configure distinct paths"))])
 
+    def test_e4_indexes_object_drops_a_line_number_suffix(self):  # `<path>:<line>: ...` (a program's status.md) is about <path>
+        self.full()
+        self.write("plan.md", "x\n")
+        self.write("12", "x\n")
+        for reason, obj in (("plan.md:12: bad row", "plan.md"), ("plan.md:x: bad row", CONFIG), ("plan.md:: bad row", CONFIG),
+                            ("12: bad row", "12"), (":12: bad row", CONFIG), ("nothing.md:12: bad row", CONFIG)):
+            with self.subTest(reason=reason), mock.patch.object(doctor, "_rendered", side_effect=GateError(reason)):
+                self.assertEqual(self.ex(), [(obj, fail("indexes", reason)), (obj, fail("generated-tracked", _NOT_CHECKED))])
+
     def test_e4_registers_kinds_and_config_ids_are_the_config(self):
         self.full()
         real = doctor.schema.scan_dir
