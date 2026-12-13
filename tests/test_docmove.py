@@ -19,6 +19,7 @@ from unittest import mock
 
 from gates.lib import config, docmove, managed
 from gates.lib.result import GateError, GitNotFound
+from tests import root_swap
 from tests.helpers import (INT_LIMITS, TOP, GitIsolatedTestCase, check_root_forms, commit_all, git, int_limit,
                            make_repo, root_forms, watched)
 
@@ -1689,7 +1690,7 @@ class ParentSwapTest(ApplyBase):
             os.rename(os.path.join(top, "docs/guide"), os.path.join(tempfile.mkdtemp(dir=self.tmp), "aside"))
             return real(root, path, text)
         with mock.patch("gates.lib.managed._write", side_effect=write):
-            docmove.apply_moves(top, [], [(self.G, "NEW\n")])  # no error: `_open_parents(.., create=True)` makes it
+            docmove.apply_moves(top, [], [(self.G, "NEW\n")])  # no error: `_write_at` -> `_open_parents_at(.., True, ..)` makes it
         self.assertEqual(hits, [self.G])
         self.assertEqual(slurp(os.path.join(top, self.G)), "NEW\n")
         self.assertEqual(snap(out, index=False), outside)
@@ -1750,6 +1751,84 @@ class ParentSwapTest(ApplyBase):
                 self.assertRaises(GateError) as cm:
             docmove.apply_moves(top, [], [(self.G, "NEW\n")])
         self.assertEqual(str(cm.exception), self.NOT_REG)
+
+
+class RootRefusalTest(ApplyBase):
+    """F-20261213-ccj8 (row M1, the docmove caller): the root of a change's write is swapped after ``_still_regular``,
+    right before ``managed._write`` opens it, for a symlink (to the repository moved aside, to a directory outside it), a
+    regular file or a FIFO, with and without ``dir_fd`` support (``tests.root_swap.cells``). ``apply_moves`` raises the
+    managed refusal as a ``GateError`` of that text alone (no path: the change is the first one) and writes nothing."""
+
+    G = "docs/guide/g.md"
+
+    def test_m1_root_refused_at_the_write(self):
+        expected = {"present": root_swap.ROOT_MSG, "absent": root_swap.LACKS_MSG}  # by hand, from managed.py's two messages
+        for kind, dir_fd, reason in root_swap.cells():
+            with self.subTest(root=kind, dir_fd=dir_fd):
+                if reason:
+                    self.skipTest(reason)
+                top = self.new([self.G])
+                out = tempfile.mkdtemp(dir=self.tmp)
+                with open(os.path.join(out, "keep.txt"), "w") as fh:
+                    fh.write("OUTSIDE\n")
+                outside, repo, names = root_swap.tree(out), root_swap.tree(top), sorted(os.listdir(self.tmp))
+                swap = root_swap.RootSwap(kind, self.tmp, out)
+                real = managed._write
+
+                def write(root, path, text):
+                    if not swap.swapped:
+                        swap(root)
+                    return real(root, path, text)
+                try:
+                    with root_swap.dir_fd_state(dir_fd), mock.patch("gates.lib.managed._write", side_effect=write), \
+                            self.assertRaises(GateError) as cm:
+                        docmove.apply_moves(top, [], [(self.G, "NEW\n")])
+                finally:
+                    swap.release()  # a FIFO's writer thread is joined and its descriptor closed
+                self.assertEqual(str(cm.exception), expected[dir_fd])
+                self.assertIsNone(cm.exception.__cause__)
+                self.assertTrue(cm.exception.__suppress_context__)  # raised from None: no traceback chain
+                self.assertEqual(swap.swapped, [top])  # the seam fired once, on the root the caller passed
+                self.assertEqual(root_swap.tree(out), outside)  # nothing was written outside the repository
+                self.assertEqual(root_swap.tree(swap.aside), repo)  # nor into the repository moved aside
+                self.assertEqual(root_swap.temp_leftovers(self.tmp), [])
+                self.assertEqual(sorted(os.listdir(self.tmp)), sorted(names + [os.path.basename(os.path.dirname(swap.aside))]))
+
+    H = "docs/guide/h.md"
+
+    def test_x1_root_refused_at_a_later_write(self):  # F-20261213-x5xp (X1, X2): the second of two writes; the first stays
+        expected = {"present": root_swap.ROOT_MSG, "absent": root_swap.LACKS_MSG}  # by hand, from managed.py's two messages
+        written = "; written before it: docs/guide/g.md"  # docmove.py:455, the path of the first change
+        cells = root_swap.new_cells("docmove")
+        self.assertEqual([(c[1], c[2], c[3]) for c in cells], [("later", k, d) for k in root_swap.ROOT_KINDS for d in root_swap.DIR_FD])
+        for caller, moment, kind, dir_fd, reason in cells:
+            with self.subTest(caller=caller, moment=moment, root=kind, dir_fd=dir_fd):
+                if reason:
+                    self.skipTest(reason)
+                top = self.new([self.G, self.H])
+                out = tempfile.mkdtemp(dir=self.tmp)
+                with open(os.path.join(out, "keep.txt"), "w") as fh:
+                    fh.write("OUTSIDE\n")
+                outside, repo, names = root_swap.tree(out), root_swap.tree(top), sorted(os.listdir(self.tmp))
+                swap = root_swap.RootSwap(kind, self.tmp, out)
+                seam = root_swap.WriteSeam(swap, managed._write, moment, dir_fd)
+                try:
+                    with mock.patch("gates.lib.managed._write", side_effect=seam), self.assertRaises(GateError) as cm:
+                        docmove.apply_moves(top, [], [(self.G, "NEW\n"), (self.H, "NEW2\n")])
+                finally:
+                    swap.release()  # a FIFO's writer thread is joined and its descriptor closed
+                self.assertEqual(str(cm.exception), expected[dir_fd] + written)
+                self.assertIsNone(cm.exception.__cause__)
+                self.assertTrue(cm.exception.__suppress_context__)
+                self.assertEqual((seam.fired, seam.calls), (2, [self.G, self.H]))  # X2: fired at the second write, once
+                self.assertEqual(swap.swapped, [top])  # on the root the caller passed
+                after = root_swap.tree(swap.aside)  # exactly the first change is written; the second is not
+                self.assertEqual(sorted(p for p in after if after[p] != repo.get(p)), [self.G])
+                self.assertEqual(after[self.G][1], b"NEW\n")
+                self.assertEqual(sorted(set(repo) - set(after)), [])
+                self.assertEqual(root_swap.tree(out), outside)  # nothing was written outside the repository
+                self.assertEqual(root_swap.temp_leftovers(self.tmp), [])
+                self.assertEqual(sorted(os.listdir(self.tmp)), sorted(names + [os.path.basename(os.path.dirname(swap.aside))]))
 
 
 if __name__ == "__main__":

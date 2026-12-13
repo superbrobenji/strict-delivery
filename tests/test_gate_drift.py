@@ -221,8 +221,6 @@ class Arguments(Gate):
         self.assertTrue(callable(gate_drift.main))
 
     def test_gate_drift_registered(self):  # A17
-        if "drift" not in entry.GATES:
-            self.skipTest("Rq-5-1 not on this branch")
         self.assertEqual(entry.GATES["drift"], "gates.gate_drift")
         self.insync()
         out, _e, code = self.run_main(entry.main, ["check", "drift", "--root", self.root])

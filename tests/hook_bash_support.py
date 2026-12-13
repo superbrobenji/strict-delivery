@@ -39,6 +39,15 @@ def user_line(text):
     return json.dumps({"type": "user", "message": {"role": "user", "content": text}})
 
 
+def ignore_generated_index(root):
+    """Rq-5-3: run_all runs the index gate under standard and strict, and that gate needs the four generated index files
+    git-ignored (spec 5); a fixture repository that runs the real gates ignores them through .git/info/exclude (the
+    way a repository set up by init does; no tracked file moves, and a linked worktree shares the file)."""
+    with open(os.path.join(root, ".git", "info", "exclude"), "a", encoding="utf-8") as fh:
+        fh.write("docs/strict-delivery/INDEX.md\n.strict-delivery/state/decisions/index.yml\n"
+                 ".strict-delivery/state/decisions/in-force.md\n.strict-delivery/state/findings/index.yml\n")
+
+
 class HookCase(GitIsolatedTestCase):
     """``R`` is a strict-profile repository on branch ``feat`` whose ``commands.test`` appends to a marker file."""
 
@@ -50,6 +59,7 @@ class HookCase(GitIsolatedTestCase):
         cfg = dict(minimal_config())
         cfg["commands"] = {"test": "echo ran >> %s" % self.marker}
         make_repo(self.R, cfg)
+        ignore_generated_index(self.R)
         write(os.path.join(self.R, "a.txt"), "one\n")
         commit_all(self.R, "a")
         git(self.R, "checkout", "-q", "-b", "feat")

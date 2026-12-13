@@ -18,7 +18,7 @@ from gates.lib.yamlsub import emit
 from gates.tools import githooks
 from tests import hookrun
 from tests.helpers import commit_all, git, make_repo, minimal_config
-from tests.hook_bash_support import ALIAS_LINE, cpu_seconds, FW, HookCase, WAY, WLINE, write
+from tests.hook_bash_support import ALIAS_LINE, cpu_seconds, FW, HookCase, ignore_generated_index, WAY, WLINE, write
 
 
 ASK = "ask-id"
@@ -1058,6 +1058,7 @@ class TreeStateTest(HookCase):
         U = os.path.join(self.work, "U")
         os.mkdir(U)
         git(U, "init", "-q", "-b", "main")
+        ignore_generated_index(U)
         cfg = dict(minimal_config())
         cfg["commands"] = {"test": "echo ran >> %s" % self.marker}
         write(os.path.join(U, ".strict-delivery", "config.yml"), emit(cfg))
@@ -1069,17 +1070,24 @@ class TreeStateTest(HookCase):
         # the gates then run on the unborn tree and their own lines (block 2: merge-base needs a commit) refuse, exit 2.
         # Main's #44 (14b518a) added the evidence gate to BASE_GATES (a fourth merge-base line) and made
         # .strict-delivery/context.yml an expected path (U holds only config.yml): five lines, exactly these.
+        # Task R3.2 adds the context gate's two lines after them (the commit's target config loads, so gate_context runs
+        # and its own load of the missing context.yml fails): seven lines, exactly these.
         self.refused(r, "gates", absent=("unstaged", "git"))
         self.assertNotIn("git diff", r.stderr)
-        # Task 3b.3 (BC16, the stated consequence): the unborn branch is the base `main`, so the base list adds its own line.
+        # Task 3b.3 (BC16, the stated consequence): the unborn branch is the base `main`, so the base list adds its own line,
+        # after the commit judgment's lines (merge of main df22e07: the gates' five, then the context gate's two).
         self.assertEqual([ln.split(":")[0] for ln in r.stderr.splitlines()],
-                         ["FAIL hook.bash.gates"] * 5 + ["FAIL hook.bash.base.checked-out"])
+                         ["FAIL hook.bash.gates"] * 5 + ["FAIL context.input", "FAIL hook.bash.context"]
+                         + ["FAIL hook.bash.base.checked-out"])
         self.assertEqual(r.stderr.splitlines(), [
             "FAIL hook.bash.gates: schema.context..strict-delivery/context.yml: missing",
             "FAIL hook.bash.gates: register.input: git merge-base failed (exit 128)",
             "FAIL hook.bash.gates: decisions.input: git merge-base failed (exit 128)",
             "FAIL hook.bash.gates: claims.input: git merge-base failed (exit 128)",
             "FAIL hook.bash.gates: evidence.input: git merge-base failed (exit 128)",
+            "FAIL context.input: .strict-delivery/context.yml: missing; run /strict-delivery:init",
+            "FAIL hook.bash.context: the session's required reads are missing, stale or could not be checked; "
+            "read the files named above and commit again; run it with the ! prefix if you must, or ask the owner",
             "FAIL hook.bash.base.checked-out: main is checked out; work on a branch and open a pull request",
         ])
 

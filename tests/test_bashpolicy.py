@@ -25,6 +25,15 @@ def append_config(root, text):
         fh.write(text if isinstance(text, bytes) else text.encode("utf-8"))
 
 
+def ignore_generated_index(root):
+    """Rq-5-3: run_all runs the index gate under standard and strict, and that gate needs the four generated index files
+    git-ignored (spec 5); a fixture repository that runs the real gates ignores them through .git/info/exclude (the way a
+    repository set up by init does; no tracked file moves)."""
+    with open(os.path.join(root, ".git", "info", "exclude"), "a", encoding="utf-8") as fh:
+        fh.write("docs/strict-delivery/INDEX.md\n.strict-delivery/state/decisions/index.yml\n"
+                 ".strict-delivery/state/decisions/in-force.md\n.strict-delivery/state/findings/index.yml\n")
+
+
 class Repo(GitIsolatedTestCase):
     def repo(self, name="r", profile=None, commands=None):
         d = os.path.join(self.tmp, name)
@@ -35,6 +44,7 @@ class Repo(GitIsolatedTestCase):
         if commands is not None:
             cfg["commands"] = commands
         make_repo(d, cfg)
+        ignore_generated_index(d)
         with open(os.path.join(d, "a.txt"), "w", encoding="utf-8") as fh:
             fh.write("one\n")
         commit_all(d, "files")
@@ -8896,9 +8906,9 @@ class P2bKillingTest(Repo):
         d = self.repo()
         for cmd in ("git -c a=b reset --hard", "git -c a=b commit -m x", "git -c a=b tag t", "git -c a=b branch -D x"):
             with self.subTest(cmd=cmd):
-                lines = pre_bash._git_lines(self.ctx(d), cmd)
+                lines = pre_bash._git_lines(self.ctx(d), cmd, [])   # merge of main df22e07: `warns` (Task R3.2) is the third argument
                 self.assertEqual(lines.count(self.C_LINE), 1, lines)
-        self.assertEqual(pre_bash._git_lines(self.ctx(d), "git -c a=b status"), [self.C_LINE])   # a call with no write: added once
+        self.assertEqual(pre_bash._git_lines(self.ctx(d), "git -c a=b status", []), [self.C_LINE])   # a call with no write: added once
 
     def test_a_command_that_is_neither_a_commit_nor_a_write_has_no_lines_and_no_root(self):  # F2b.G9: _judged's docstring
         d = self.repo()
@@ -8906,7 +8916,7 @@ class P2bKillingTest(Repo):
             with self.subTest(cmd=cmd):
                 c = self.ctx(d)
                 scan = shellscan.scan(cmd)
-                self.assertEqual(pre_bash._judged(c, cmd, scan, {}, pre_bash._policy(c, d, {}), bp.git_call(scan, {})), ([], None))
+                self.assertEqual(pre_bash._judged(c, cmd, scan, {}, pre_bash._policy(c, d, {}), bp.git_call(scan, {}), []), ([], None))
 
     def test_n_flag_reads_only_words_that_start_with_a_dash(self):  # F2b.B1 (CN1-CN17 table, decision CD9)
         for args in (["banana"], ["main"], ["name"], ["--", "n"], ["x", "-m", "n"]):

@@ -60,7 +60,7 @@ class ContextRegistry(GitIsolatedTestCase):
                 code, out, err = run(["gates", name], self.root)
                 self.assertEqual((code, out), (2, b""))
                 self.assertEqual(err.decode(), "usage: python3 -m gates <command> [args]\ncommands: check, claims, "
-                                 "context, continue, decisions, findings, githook, githooks, hook, index, loopstats, "
+                                 "context, continue, decisions, drift, findings, githook, githooks, hook, index, loopstats, "
                                  "program, questions, receipt, run_all\n")
 
     def test_pc1_digits_pass_through(self):  # P1

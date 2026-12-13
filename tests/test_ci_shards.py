@@ -466,8 +466,16 @@ class ModuleSetTest(FixtureCase):
         # test_hook_bash_rules.py 221057 (147); the split recomputed with the splitter's own functions (scratch shards.py, N=2):
         # loads 2786 and 2785; the seven assertions above hold; test_init b, test_init_reviews a, test_init_migrate b: the last
         # assertion names the other shard again (as in fix round 5), none dropped or loosened.
+        # Residual batch 2 round 4 (F-20261213-vuae; edited on purpose, a cross-stream literal of stream ci): the narrowing round grew test_init
+        # (144487 bytes, 96), test_init_migrate (88299, 58) and test_docmove (105811, 70); test_bashpolicy (179), test_hook_bash (117) and
+        # test_release (99) are also off the table and weigh their size; test_managed and test_ci_shards are in the table (2 each), so their growth
+        # moves nothing. (Main's walk, on main's tree: test_init a, test_init_reviews a, test_init_migrate b.)
+        # Merge of origin/main df22e07 (#73, residual batch 2) into the 3b.3 batch by the hooks controller 23: both sides moved the walk, so
+        # the split was recomputed on the merged tree with the splitter's own functions (scratch shards.py, N=2): loads 2830 and 2830; the
+        # seven assertions above hold; test_init b, test_init_reviews b, test_init_migrate b: test_init_reviews names the other shard
+        # now, none dropped or loosened.
         self.assertIn("test_init", b)
-        self.assertIn("test_init_reviews", a)
+        self.assertIn("test_init_reviews", b)
         self.assertIn("test_init_migrate", b)
 
 

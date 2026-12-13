@@ -1,0 +1,35 @@
+schema: finding/1
+id: F-20261210-itej
+status: fixed-unpinned
+source: "residual R3.2 task review 1 part A F5: context_gate has no exact-type row"
+severity: LOW
+class: "public functions the change adds without an exact-type row (stream-common :63): pre_agent.context_gate(cfg, root, session_id, role)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: R3.2
+pin: null
+ruling: null
+evidence:
+  - 6f1a2d02e50ed1f2e5ab07963e846d2befccf4e2
+  - 6f1a2d02e50ed1f2e5ab07963e846d2befccf4e2:tests/test_hook_context_gate.py
+  - 207fa8cdf9776f1327717c8941d4b742a623bf04:.strict-delivery/state/plans/2026-10-31-strict-delivery-framework/mutations/F-20261210-itej.md
+history:
+  - status: open
+    sha: 07d5fa3a50397c16f15da3e1ec2a5708309db523
+    by: controller-residual-21
+  - status: planned
+    sha: 874f8c323322b437c03f5437f582639ad4a72c7a
+    by: implementer-R3.2-r1a
+  - status: in-progress
+    sha: 874f8c323322b437c03f5437f582639ad4a72c7a
+    by: implementer-R3.2-r1a
+  - status: fixed-unpinned
+    sha: 207fa8cdf9776f1327717c8941d4b742a623bf04
+    by: implementer-R3.2-r1a
+review_round: 1
+caused_by_change: true
+dimension: exact types of new public parameters

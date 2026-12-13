@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261129-5bgc
-status: open
+status: fixed-unpinned
 source: 6R.2 review 4 (residual/6R.2-review-4.md) Unrelated 3
 severity: LOW
 class: "finding records whose status move rests on a ruling only the commit subject carries: F-20261128-mw3y (class text unchanged, ruling null; narrowing to the E2E body and G1 by Decision (controller), residual 10)"
@@ -18,6 +18,15 @@ history:
   - status: open
     sha: d62186efddce1d975830b665dd8076bb88fc94e2
     by: residual-controller-12
+  - status: planned
+    sha: 75c2c61d145de7881e73c4d36dac58d8415ad54a
+    by: residual-controller-17
+  - status: in-progress
+    sha: 75c2c61d145de7881e73c4d36dac58d8415ad54a
+    by: residual-controller-17
+  - status: fixed-unpinned
+    sha: 75c2c61d145de7881e73c4d36dac58d8415ad54a
+    by: residual-controller-17
 review_round: 4
 caused_by_change: false
 dimension: record ruling text

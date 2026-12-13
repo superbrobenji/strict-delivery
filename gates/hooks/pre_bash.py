@@ -5,15 +5,17 @@ git there is a refusal, so a failing git never hides a gh line; its ``gh api`` r
 its ``gh pr merge`` rule also reads ``merge.mode`` of the loaded config, P:3789, and in the ``cd <dir> &&`` form the config of
 the directory's top level, decision Q16 (iii) (b)).
 
-It reads only ``tool_input["command"]``, prints nothing, writes nothing in the repository (the session store is the only
-write, entered once for a subagent), and builds a ``bashpolicy.Policy`` first for the hook's own root, then for the target
-root that ``bashpolicy.target_root`` returns (decision CD2). Stated limit (owner answer 2026-11-29):
+It reads only ``tool_input["command"]``, prints nothing but the context gate's warnings on a commit (Task R3.2), writes
+nothing in the repository (the session store is the only write, entered once for a subagent), and builds a
+``bashpolicy.Policy`` first for the hook's own root, then for the target root that ``bashpolicy.target_root`` returns
+(decision CD2). Stated limit (owner answer 2026-11-29):
 ``ssh host '<git write>'`` runs on another host and is outside the hook's scope. Standard library only."""
 from __future__ import annotations
 
 import os
 from typing import Optional
 
+from gates.hooks import pre_agent
 from gates.lib import config, gitinfo, session, shellscan, transcript, worktrees
 from gates.lib.bashpolicy import (INHERITED_GIT_ENV, LIST_SUBS, Policy, base_refusals, base_update_refusals, c_option_in_text,
                                   commit_refusals, effective_words, expansion_c_option, gh_refusals, git_call, is_git_write,
@@ -29,8 +31,9 @@ _C_OPTION = "FAIL hook.bash.global-option.-c: git option -c before the subcomman
 
 def _state_access(ctx: HookContext):
     """The zero-argument callable of ``Policy.state_access``: ``(tops, fails, record)`` of the caller. The session store is
-    entered only for a subagent (the main session's ``allowed`` ignores the state)."""
-    def access() -> tuple:
+    entered only for a subagent (the main session's ``allowed`` ignores the state), and once per callable: the first answer
+    is kept (Task R3.2 fix round 1, F-20261210-xpds), so the commit refusals and the context gate read one record."""
+    def read() -> tuple:
         if ctx.agent_id is None:
             tops, fails = worktrees.allowed(ctx, ctx.root, ctx.cfg, None)
             return tops, fails, None
@@ -43,6 +46,12 @@ def _state_access(ctx: HookContext):
             tops, fails = worktrees.allowed(ctx, ctx.root, ctx.cfg, None)
             return tops, fails + [safe_text(e)], None
         return tops, fails, record
+    kept: list = []
+
+    def access() -> tuple:
+        if not kept:
+            kept.append(read())
+        return kept[0]
     return access
 
 
@@ -129,7 +138,38 @@ def _c_option(scan, call, other_program: bool, command: str, aliases: dict) -> b
     return c_option_in_text(command)
 
 
-def _git_lines(ctx: HookContext, command: str) -> list:
+_CONTEXT = ("FAIL hook.bash.context: the session's required reads are missing, stale or could not be checked; "
+            "read the files named above and commit again; %s" % _WAY)
+
+
+def _context_lines(ctx: HookContext, pol: Policy, warns: list, access) -> list:
+    """The refusal lines of ``gate_context`` for the commit judged at ``pol.root`` (Task R3.2, D-R32-T: the target root, with
+    its own profile; the required reads and their paths are the target's too); the session's read receipts are the hook root's
+    (``ctx.root``, ``ctx.cfg``), where ``post_read`` recorded them (F-20261213-7fef; spec section 9: the gate "checks the reads
+    of the session making the dispatch or commit"). Under light and standard the gate's lines are appended to ``warns``
+    (D-R32-W). The caller's role is
+    its dispatch record's (D-R32-R: none for the main session or a missing record), read from ``access``, the hook root's
+    ``Policy.state_access`` that the commit refusals used (one store entry, F-20261210-xpds). A target whose config did not
+    load is already refused by the commit refusals' config line."""
+    if pol.cfg is None:
+        return []
+    role = None
+    if ctx.agent_id is not None:
+        record = access()[2]
+        role = record[0] if record is not None else None
+    try:
+        enforced, fails = pre_agent.context_gate(pol.cfg, pol.root, ctx.session_id, role, ctx.root, ctx.cfg)
+    except ValueError as e:
+        return ["FAIL hook.bash.context: %s; %s" % (safe_text(e), _WAY)]
+    if not fails:
+        return []
+    if enforced:
+        return fails + [_CONTEXT]
+    warns += [pre_agent.WARNING + ln for ln in fails]
+    return []
+
+
+def _git_lines(ctx: HookContext, command: str, warns: list) -> list:
     scan = shellscan.scan(command)
     aliases = dict(gitinfo.aliases(ctx.root))
     p0 = _policy(ctx, ctx.root, aliases)
@@ -157,7 +197,7 @@ def _git_lines(ctx: HookContext, command: str) -> list:
             env_lines = [ln for ln in call.lines if ln.startswith("FAIL hook.bash.not-git")]
         c_line = [_C_OPTION] if _c_option(scan, call, other_program, command, aliases) else []
         return env_lines + _inherited_lines(ctx) + c_line + [ln for ln in rule if ln != _C_OPTION]
-    lines, root = _judged(ctx, command, scan, aliases, p0, call)
+    lines, root = _judged(ctx, command, scan, aliases, p0, call, warns)
     lines += _list_lines(ctx, command, scan, aliases, call, root, lines)
     if _nul_in(ctx, named):   # row N1 (R6a-3, F-20261210-uqx2): the line target_root gives a write, for every command
         lines.append("FAIL hook.bash.target: %s has no git top level; %s" % (safe_text(os.path.join(ctx.cwd, named)), _WAY))   # `handle` prints it once
@@ -199,10 +239,11 @@ def _list_lines(ctx: HookContext, command: str, scan, aliases: dict, call, root:
             + ref_refusals(command, p))
 
 
-def _judged(ctx: HookContext, command: str, scan, aliases: dict, p0: Policy, call) -> tuple:
+def _judged(ctx: HookContext, command: str, scan, aliases: dict, p0: Policy, call, warns: list) -> tuple:
     """``(lines, root)``: the lines of the commit and write judgment of ``command`` (``[]`` for a command that is neither)
     and the target root it found (``None`` when it found none or the target was refused). A text that is not one plain git
-    command is judged here for ``commit`` only: its writes are RULE-A's (``write_text_refusals``)."""
+    command is judged here for ``commit`` only: its writes are RULE-A's (``write_text_refusals``). The context gate's lines
+    of a commit (Task R3.2) are added to the lines, or to ``warns`` under light and standard (``_context_lines``)."""
     words = effective_words(command, aliases)
     is_commit = "commit" in words
     is_write = scan.plain and call is not None and call.sub is not None and is_git_write(call.sub, call.args)
@@ -210,7 +251,7 @@ def _judged(ctx: HookContext, command: str, scan, aliases: dict, p0: Policy, cal
         return [], None
     run = _run_gates(ctx)
     if not scan.plain:
-        return commit_refusals(command, p0, run), None
+        return commit_refusals(command, p0, run) + _context_lines(ctx, p0, warns, p0.state_access), None
     if is_write and not is_commit:
         lines = list(call.lines)   # `is_write` holds only for a call with a subcommand: it has no not-git line
         lines += _inherited_lines(ctx)
@@ -219,7 +260,13 @@ def _judged(ctx: HookContext, command: str, scan, aliases: dict, p0: Policy, cal
     root, fails = target_root(scan, call.argv_C if call is not None else None, p0)
     if root is None:
         return fails + commit_refusals(command, p0, run, stop=True), None
-    return commit_refusals(command, _policy(ctx, root, aliases), run), root
+    target = _policy(ctx, root, aliases)
+    lines = commit_refusals(command, target, run)
+    # F-20261210-82nd: gated when the subcommand `commit_refusals` reads for its `-n` step is `commit`; F-20261211-5fct: also when
+    # it cannot be resolved (`call.sub` None: a `!` alias, which `effective_words` counts as a commit, may run one), fail closed
+    if call is not None and (call.sub is None or call.sub == "commit"):
+        return lines + _context_lines(ctx, target, warns, p0.state_access), root
+    return lines, root
 
 
 def handle(ctx: HookContext) -> Outcome:
@@ -231,12 +278,16 @@ def handle(ctx: HookContext) -> Outcome:
     if type(command) is not str:
         return Outcome(deny=["FAIL hook.bash.input: command must be a string; %s" % _WAY])
     deny = text_refusals(command, ctx.agent_id)
+    warns: list = []   # the context gate's warnings (light, standard): printed whatever else the hook decides (D-R32-W)
     try:
-        deny += _git_lines(ctx, command)
+        deny += _git_lines(ctx, command, warns)
     except GateError as e:
         # D3-1: the policy or the aliases cannot be read, so any git word may be a write: a command holding a `git`
         # token (raw or quote-removed) is refused; a command with no `git` token passes (spec §4 "fail closed")
         if _has(_views(command), "git", True):
             deny.append("FAIL hook.bash.git: %s; %s" % (safe_text(e), _WAY))
     deny += _gh_lines(ctx, command)   # CD9: after the git lines; it runs whatever the git lines did (its one git read, the cd form of a passing `gh pr merge`, turns a git error into a refusal line)
-    return Outcome(deny=list(dict.fromkeys(deny)))   # decision Q5 (a): identical lines are printed once
+    deny = list(dict.fromkeys(deny))   # decision Q5 (a): identical lines are printed once
+    if deny:
+        return Outcome(deny=deny + warns)
+    return Outcome(context=warns)

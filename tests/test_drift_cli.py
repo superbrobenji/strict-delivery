@@ -223,8 +223,6 @@ class Report(Cli):
         self.assertNotIn("FAIL", out + err)
 
     def test_drift_command_registered(self):  # R21
-        if "drift" not in entry.COMMANDS:
-            self.skipTest("Rq-5-1 not on this branch")
         self.over()
         self.assertEqual(self.run_main(entry.main, ["drift", "report", "--root", self.root]), (OVER, "", 0))
 

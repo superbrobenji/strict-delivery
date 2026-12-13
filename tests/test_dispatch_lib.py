@@ -429,6 +429,45 @@ class SmallLineTest(unittest.TestCase):
 
 
 FTAG = "finding/%d" % migrations.current_version("finding")
+FINDINGS_DIR = ".strict-delivery/state/findings"
+ALPHA32 = "23456789abcdefghijkmnpqrstuvwxyz"          # the id alphabet of spec section 7.2, typed by hand
+SHA = "a1b2c3d"
+
+
+def fin_id(i):
+    """The i-th fixture finding id, F-20261031-<4 characters of ALPHA32> (i below 32 ** 4)."""
+    return "F-20261031-%s%s%s%s" % (ALPHA32[i // 32768 % 32], ALPHA32[i // 1024 % 32], ALPHA32[i // 32 % 32],
+                                    ALPHA32[i % 32])
+
+
+DROP = object()
+
+
+def fin_row(fid, rnd, sev="MEDIUM", dim="d", caused=True, plan="p", task="t", **over):
+    """A valid finding row owned by ``plan``/``task`` with the Rule N and T fields; a value of ``DROP`` in ``over``
+    removes that key."""
+    row = {"schema": FTAG, "id": fid, "status": "open", "source": "review", "severity": sev, "class": "bug",
+           "siblings": [], "cites": [{"file": "src/x.py", "lines": "1-2", "sha": SHA}], "repro": None,
+           "owner": {"kind": "plan", "plan": plan, "task": task}, "pin": None, "ruling": None, "evidence": [],
+           "history": [{"status": "open", "sha": SHA, "by": "agent"}],
+           "review_round": rnd, "caused_by_change": caused, "dimension": dim}
+    row.update(over)
+    return {k: v for k, v in row.items() if v is not DROP}
+
+
+def write_series(root, counts, dim=None, plan="p", task="t", sev="MEDIUM", start=0):
+    """Write ``counts[r - 1]`` counted findings of review ``r`` (new dimension ``r<r>-<j>`` unless ``dim(r, j)`` says
+    otherwise); returns their ids. The ids run from ``fin_id(start)``."""
+    out = []
+    n = start
+    for r, c in enumerate(counts, 1):
+        for j in range(c):
+            fid = fin_id(n)
+            n += 1
+            write_record(root, "%s/%s.yml" % (FINDINGS_DIR, fid),
+                         fin_row(fid, r, sev, dim(r, j) if dim else "r%d-%d" % (r, j), True, plan, task))
+            out.append(fid)
+    return out
 
 
 class SmallErrorsTest(GitIsolatedTestCase):
@@ -453,7 +492,7 @@ class SmallErrorsTest(GitIsolatedTestCase):
 
     def finding(self, fid, severity):
         write_record(self.root, ".strict-delivery/state/findings/%s.yml" % fid,
-                     {"schema": FTAG, "id": fid, "severity": severity})
+                     fin_row(fid, 1, severity, "d-" + fid, False))
         commit_all(self.root, "finding")
 
     def line(self, a, b, **kw):
@@ -531,12 +570,13 @@ class SmallErrorsTest(GitIsolatedTestCase):
     def test_round_5_never_small(self):                             # S8
         a, b = self.fix({"src/r.txt": "x\n"})
         self.finding(self.fid, "LOW")
+        write_series(self.root, [8])      # eight counted findings of review 1: from round 3 Rule T converges (p = 3^-16)
         for r in (1, 2, 3, 4):
             self.assertEqual(small_errors(self.line(a, b, round=r), [self.fid], self.root, self.cfg), [])
         got = small_errors(self.line(a, b, round=5), [self.fid], self.root, self.cfg)
         self.assertEqual(len(got), 1)
         self.assertIn("round 5", got[0])
-        for r in (10 ** 8, 10 ** 9, 10 ** 10):                      # F-2c3-R1-4: a long round is a reason, not malformed
+        for r in (0, -1, 10 ** 8, 10 ** 9, 10 ** 10):               # F-2c3-R1-4: a long round is a reason, not malformed
             got = small_errors(self.line(a, b, round=r), [self.fid], self.root, self.cfg)
             self.assertEqual(got, ["round %d: only rounds 1-4 may be small; round 5 always runs at the minimum tier" % r])
 
@@ -583,6 +623,137 @@ class SmallErrorsTest(GitIsolatedTestCase):
         self.assertEqual(small_errors(self.line(a, b), [self.fid], self.root, self.cfg), plain)
         a, b = self.fix({"src/small.txt": "x\n"})
         self.assertEqual(small_errors(self.line(a, b), [self.fid], self.root, self.cfg), [])
+
+    # ------------------------------------------------ Task R4.1: conditions 6-8 (plan Produces; spec section 10)
+    COST9 = {"CRITICAL": 9, "HIGH": 9, "MEDIUM": 9, "LOW": 9}
+
+    def test_small_errors_signal_reasons(self):                     # R4.1 rows 1-2, D-R41-1: the three reasons by hand
+        a, b = self.fix({"src/q.txt": "x\n"})
+        cases = (("(2,3) r2: all new dimensions, X_2 >= X_1", [2, 3], 2, None, ["rule N fired"]),
+                 ("(4,5,3) r3: p > 1/10", [4, 5, 3], 3, None, ["rule T not converging"]),
+                 ("(4,3) r2: Rule T not yet", [4, 3], 2, None, []),
+                 ("(8,4,2,1) r4: converging", [8, 4, 2, 1], 4, None, []),
+                 ("(8,4,2) r3 cost 9", [8, 4, 2], 3, self.COST9, ["expected next-round cost not below one round"]),
+                 ("(8,4,2) r3 no cost", [8, 4, 2], 3, None, []))
+        for n, (name, counts, rnd, cost, want) in enumerate(cases):
+            with self.subTest(name):
+                task = "t%d" % n
+                ids = write_series(self.root, counts, task=task, start=100 * (n + 1))
+                cfg = self.cfg if cost is None else dict(self.cfg, escape_cost=cost)
+                got = small_errors(self.line(a, b, round=rnd, task=task), [ids[0]], self.root, cfg)
+                self.assertEqual(got, want)
+
+    def test_small_errors_signals_error_is_one_reason(self):        # R4.1 rows 4-6, 10 (D-R41-2): a GateError is a reason
+        a, b = self.fix({"src/e.txt": "x\n"})
+        ids = write_series(self.root, [2, 3], task="e1", start=200)
+        write_record(self.root, "%s/%s.yml" % (FINDINGS_DIR, fin_id(300)),
+                     fin_row(fin_id(300), 2, "MEDIUM", "x", True, task="e1", review_round=DROP))
+        got = small_errors(self.line(a, b, task="e1"), [ids[0]], self.root, self.cfg)
+        self.assertEqual(got, ["signals: finding %s: review_round is missing; loopstats needs it on every finding of "
+                               "the task" % fin_id(300)])
+        got = small_errors(self.line(a, b, task="e2", narrowed=["2"]), [ids[0]], self.root, self.cfg)
+        self.assertEqual(got, ["signals: narrowing 2 is outside 1..1 (the contract is narrowed after a review, not "
+                               "the last)"])
+
+    def test_small_errors_store_unreadable_one_reason(self):        # R4.1 row 9, D-R41-4
+        a, b = self.fix({"src/u.txt": "x\n"})
+        write_series(self.root, [2, 3], task="u1", start=400)
+        with open(os.path.join(self.root, FINDINGS_DIR, "junk.txt"), "w") as fh:
+            fh.write("x\n")
+        got = small_errors(self.line(a, b, task="u1"), [fin_id(400)], self.root, self.cfg)
+        self.assertEqual(len(got), 1, got)
+        self.assertTrue(got[0].startswith("findings: "), got)
+
+    def test_small_errors_param_types(self):                        # R4.1 rows 19-25, D-EXACT
+        a, b = self.fix({"src/x.txt": "x\n"})
+        self.finding(self.fid, "LOW")
+        write_series(self.root, [8], start=500)
+
+        class D(dict):
+            pass
+
+        class L(list):
+            pass
+
+        class S(str):
+            pass
+
+        class I(int):
+            pass
+        line = self.line(a, b)
+        ok = lambda **kw: small_errors(kw.get("line", line), kw.get("ids", [self.fid]), kw.get("root", self.root),
+                                       kw.get("cfg", self.cfg))
+        self.assertEqual(ok(), [])
+        bad = (("line", "line", (D(line), [line], None)),
+               ("findings_ids", "ids", ((self.fid,), L([self.fid]), None, "x")),
+               ("root", "root", (S(self.root), self.root.encode("utf-8"), None)),
+               ("cfg", "cfg", (D(self.cfg), [self.cfg], None)))
+        for name, arg, values in bad:
+            for v in values:
+                with self.subTest(param=name, value=type(v).__name__):
+                    with self.assertRaises(TypeError) as e:
+                        ok(**{arg: v})
+                    self.assertTrue(str(e.exception).startswith("small_errors: %s must be exactly " % name),
+                                    str(e.exception))
+        fields = (("line[\"round\"]", "round", (True, I(2), "2", 2.0, None)),
+                  ("line[\"narrowed\"]", "narrowed", (L([]), (), None, "")),
+                  ("line[\"narrowed\"][0]", "narrowed", ([1], [S("1")], [True], [None])),
+                  ("line[\"plan\"]", "plan", (S("p"), 1, None)),
+                  ("line[\"task\"]", "task", (S("t"), 1, None)))
+        for name, key, values in fields:
+            for v in values:
+                with self.subTest(param=name, value=repr(v)):
+                    with self.assertRaises(TypeError) as e:
+                        small_errors(dict(line, **{key: v}), [self.fid], self.root, self.cfg)
+                    self.assertTrue(str(e.exception).startswith("small_errors: %s must be exactly " % name),
+                                    str(e.exception))
+        self.assertEqual(small_errors(dict(line, narrowed=["1"], round=2), [self.fid], self.root, self.cfg), [])
+
+    def test_small_errors_line_keys(self):                          # R4.1 fix round 1, rows K1, K2 (F1, U1): the line's key set
+        # The production entry here is the lib call: gate_dispatch.check reaches small_errors only with small_line's
+        # result, which always holds the seven keys, so a fixture brief cannot drop one.
+        a, b = self.fix({"src/k.txt": "x\n"})
+        self.finding(self.fid, "LOW")
+        line = self.line(a, b)
+        keys = ("plan", "task", "round", "fix", "narrowed", "questions", "prev-fix-defects")     # small_line's seven keys
+        parsed = small_line(LINE % (A7, B40))
+        self.assertEqual(sorted(parsed), sorted(keys))
+        self.assertEqual(sorted(line), sorted(keys))
+        self.assertEqual(small_errors(line, [self.fid], self.root, self.cfg), [])
+        cells = [(key, {k: v for k, v in parsed.items() if k != key}) for key in keys]           # K1: each key removed
+        self.assertEqual(len(cells), 7)
+        for key, short in cells:
+            with self.subTest(missing=key):
+                with self.assertRaises(TypeError) as e:
+                    small_errors(short, [self.fid], self.root, self.cfg)
+                self.assertEqual(str(e.exception), "small_errors: line lacks key " + key)
+        with self.subTest(missing="all"):                           # the first missing key in small_line's order
+            with self.assertRaises(TypeError) as e:
+                small_errors({}, [self.fid], self.root, self.cfg)
+            self.assertEqual(str(e.exception), "small_errors: line lacks key plan")
+        for extra, text in (("extra", "extra"), (1, "1"), ("a\nb", "a\\nb")):                    # K2: an extra key
+            with self.subTest(extra=repr(extra)):
+                with self.assertRaises(TypeError) as e:
+                    small_errors(dict(list(line.items()) + [(extra, 0)]), [self.fid], self.root, self.cfg)
+                self.assertEqual(str(e.exception), "small_errors: line has unknown key " + text)
+        with self.subTest(both="missing and extra"):                # a missing key is named before an extra one
+            both = dict([(k, v) for k, v in line.items() if k != "task"] + [("extra", 0)])
+            with self.assertRaises(TypeError) as e:
+                small_errors(both, [self.fid], self.root, self.cfg)
+            self.assertEqual(str(e.exception), "small_errors: line lacks key task")
+
+    def test_small_errors_narrowed_text(self):                      # R4.1 rows 14, 24: an id is decimal text of 1-600 digits
+        a, b = self.fix({"src/n.txt": "x\n"})
+        self.finding(self.fid, "LOW")
+        for text in ("", "0", "01", "-1", "1.0", " 1", "٥", "7" * 601, "7" * 4300, "7" * 4301):
+            with self.subTest(text=text[:12], n=len(text)):
+                with self.assertRaises(ValueError) as e:
+                    small_errors(self.line(a, b, narrowed=[text]), [self.fid], self.root, self.cfg)
+                self.assertTrue(str(e.exception).startswith("small_errors: line[\"narrowed\"][0] is not a decimal id of 1 to 600 "
+                                                            "digits"), str(e.exception))
+        got = small_errors(self.line(a, b, narrowed=["7" * 600]), [self.fid], self.root, self.cfg)
+        self.assertEqual(len(got), 1)
+        self.assertTrue(got[0].startswith("signals: narrowing 7777"), got)
 
 
 # ---------------------------------------------------------------- Task P4.3: required and program_errors

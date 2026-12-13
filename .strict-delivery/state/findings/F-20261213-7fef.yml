@@ -1,0 +1,32 @@
+schema: finding/1
+id: F-20261213-7fef
+status: fixed-unpinned
+source: "residual batch 2 final review part A (residual/b2-final-review-A.md) F1: R3.1 records receipts under the hook root (gates/hooks/post_read.py:33, root = hookio toplevel(cwd)) while R3.2's plain-commit gate loads them under the commit's target root (pre_bash.py:203 -> pre_agent.py:48 --root -> gate_context.py:125 receipts.load), so under strict a worktree-bound subagent's git -C W commit and cd W && git commit are refused 'not read in this session' whatever it read; reproducer /private/tmp/claude-501/revA.cAVi4H/test_zz_revA.py fails at 81ba52b and 498bc20, passes at both parents 2649b76 and e3674d2 (both interpreters)"
+severity: HIGH
+class: "writer root vs reader root of read receipts: generated product writer cwd top {R, W} x commit target {plain, git -C W, cd W && git commit, git -C R, non-plain compound} x copy read {R, W} = 20 cells, 3 mismatching: (cwd R, git -C W, W's copy), (cwd R, cd W && git commit, W's copy), (cwd W, git -C R, R's copy); readers: gate_context.py:125 via pre_agent.py:58 (consistent), pre_bash.py:189 (consistent), pre_bash.py:203 (mismatch); writers post_read.py:33, tools/receipt_cli.py:37; search: git grep -n 'receipts\\.record\\|receipts\\.load\\|context_gate(\\|gate_context\\.check' -- gates scripts"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: residual-batch-2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 498bc20b2f0a8562a6018f2d692f935629bc06bb
+    by: controller-residual-24
+  - status: planned
+    sha: f363c12546d62da52b962d4e287c039ffce05fbf
+    by: implementer-b2-fr1-h
+  - status: in-progress
+    sha: f363c12546d62da52b962d4e287c039ffce05fbf
+    by: implementer-b2-fr1-h
+  - status: fixed-unpinned
+    sha: 59e5443707c50096ff5c2756f3270a4ed7f54a2f
+    by: implementer-b2-fr1-h
+review_round: 1
+caused_by_change: true
+dimension: receipts root across R3.1 and R3.2

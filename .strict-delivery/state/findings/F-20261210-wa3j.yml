@@ -1,0 +1,32 @@
+schema: finding/1
+id: F-20261210-wa3j
+status: fixed-unpinned
+source: L2.1b task review 1 (residual/L2.1b-review-1.md) R1-1
+severity: LOW
+class: "skipTest sites of tests/test_prompt_learnings.py whose condition no test pins: :369, :581, :634, :671, :679, :708 (and every other skipTest the search finds)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: L2.1b
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: a60601335973b6f3f4be52a50d705bd00b39b59d
+    by: implementer-L2.1b-r1
+  - status: planned
+    sha: a60601335973b6f3f4be52a50d705bd00b39b59d
+    by: implementer-L2.1b-r1
+  - status: in-progress
+    sha: a60601335973b6f3f4be52a50d705bd00b39b59d
+    by: implementer-L2.1b-r1
+  - status: fixed-unpinned
+    sha: c89f55d3bdb556a496967242c3b5895c509a3669
+    by: implementer-L2.1b-r1
+review_round: 1
+caused_by_change: true
+dimension: skip condition pinned
