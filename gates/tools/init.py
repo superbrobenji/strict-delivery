@@ -79,6 +79,7 @@ class _Extra:
     hooks_dir: Optional[str] = None
     hooks_refused: bool = False  # ``_plan_hooks`` already refused the hooks directory (a conflict line of its own)
     hook_names: list = field(default_factory=list)  # every hook init plans or keeps there: missing, stale, ok
+    labelled: list = field(default_factory=list)  # F-20261213-7aw3: the object (as ``_shown`` gives it) a ``_plan_hooks`` line names by a label
     context_path: Optional[str] = None
     diffs: list = field(default_factory=list)  # (path, old, new)
     actions: list = field(default_factory=list)  # (path, new) from managed.plan
@@ -982,7 +983,7 @@ def _named_objects(reported: list, spaced: list) -> list:
     return names
 
 
-def _doctor_existing(root: str, cfg: dict, version: str, answers: dict, hooks: bool, reported: list) -> list:
+def _doctor_existing(root: str, cfg: dict, version: str, answers: dict, hooks: bool, reported: list, labelled: list) -> list:
     """F-20261210-58db (owner answer Q-CFG21-1 (a), 2026-12-10: "init refuses up front what doctor would FAIL, with its
     matrix cells"): one conflict line for each existing object ``apply``'s doctor FAILs on although the plan accepted it. The
     objects are the hooks directory (``hooks`` true: judged here; false: ``_plan_hooks`` refused it already) and the path keys
@@ -999,10 +1000,12 @@ def _doctor_existing(root: str, cfg: dict, version: str, answers: dict, hooks: b
     the workflow that is a link or no directory (fix round 1 part b2: the object is the parent). Also part b2: a hooks directory
     ``doctor`` cannot open (mode 000) or finds in the common git directory (``core.hooksPath`` of a linked worktree), a hook entry
     that is no shim beside a valid one when ``git_hooks`` is false (``_hook_entry_faults``), and a generated workflow that
-    ``doctor.ci`` FAILs on when ``ci`` is false (``_workflow_fault``)."""
+    ``doctor.ci`` FAILs on when ``ci`` is false (``_workflow_fault``). F-20261213-7aw3: ``labelled`` holds the objects a line of
+    ``_plan_hooks`` names by a label, not by its path (``githooks.<name>: foreign``: the hook file; ``core.hooksPath is set`` and the
+    absolute ``<hooks>: exists and is not a directory``: the hooks directory); they count as named too."""
     out = []
     paths = cfg["paths"]
-    names = _named_objects(reported, _spaced(paths.values()))
+    names = _named_objects(reported, _spaced(paths.values())) + [_fold(p) for p in labelled]
     if hooks:
         found = _hooks_fault(root)
         if found is not None and not _is_reported(found[0], names):  # ``_dir_plan`` names ``.git`` or ``.git/hooks`` itself
@@ -1096,10 +1099,12 @@ def _plan_hooks(root: str, answers: dict, conflicts: list, notes: list, extra: _
     value = githooks._hooks_path(root)
     if value is not None:
         conflicts.append("core.hooksPath is set (%s); unset it to install the hooks" % value)
+        extra.labelled.append(_shown(root, hooks))  # the line of the hooks directory (git's ``--git-path hooks``), by its setting
         extra.hooks_refused = True
         return
     if _hooks_dir_blocked(hooks):
         conflicts.append("%s: exists and is not a directory" % hooks)
+        extra.labelled.append(_shown(root, hooks))  # the line shows the absolute path
         extra.hooks_refused = True
         return
     try:
@@ -1113,6 +1118,7 @@ def _plan_hooks(root: str, answers: dict, conflicts: list, notes: list, extra: _
             name = line.id.split(".", 1)[1]
             if state == "foreign":
                 conflicts.append("githooks.%s: foreign" % name)
+                extra.labelled.append(_shown(root, os.path.join(hooks, name)))
                 foreign.append(name)
             elif state == "missing":
                 extra.hooks.append(name)
@@ -1243,7 +1249,7 @@ def _build(root: str, answers: dict) -> tuple:
         else:
             moves = []
         # F-20261210-58db, last: it judges the existing objects against every line above, the migrate lines included (y6iv)
-        conflicts.extend(_doctor_existing(root, cfg, version, answers, not extra.hooks_refused, conflicts))
+        conflicts.extend(_doctor_existing(root, cfg, version, answers, not extra.hooks_refused, conflicts, extra.labelled))
         conflicts[:] = dict.fromkeys(conflicts)  # PO2 after the hook, key and move compares
         host_calls, host_error = [], None
         if initialised and (answers["protect_base"] or answers.get("migrate") is True):

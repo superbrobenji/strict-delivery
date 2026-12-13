@@ -65,7 +65,8 @@ M = {
     '4d4-b-42': ('gates/tools/init.py', '    if specs != plans and not faulted & {specs, plans}:', '    if not faulted & {specs, plans}:'),
     '4d4-b-43': ('gates/tools/init.py', '    if specs != plans and not faulted & {specs, plans}:', '    if specs != plans and faulted & {specs, plans}:'),
     '4d4-b-44': ('gates/tools/init.py', '        if same:\n            out.append(', '        if not same:\n            out.append('),
-    '4d4-b-45': ('gates/tools/init.py', '_doctor_existing(root, cfg, version, answers, not extra.hooks_refused, conflicts)', '_doctor_existing(root, cfg, version, answers, extra.hooks_refused, conflicts)'),
+    # re-pointed in final review fix round 4 (F-20261213-7aw3: the call passes `extra.labelled`, the objects `_plan_hooks` names by a label; same mutation): 4d4-b-45
+    '4d4-b-45': ('gates/tools/init.py', '_doctor_existing(root, cfg, version, answers, not extra.hooks_refused, conflicts, extra.labelled)', '_doctor_existing(root, cfg, version, answers, extra.hooks_refused, conflicts, extra.labelled)'),
     # F-20261211-ijdr F6 (the `!=` id of `_walk_fault`'s last-component guard) and the guards added by the fix of F-20261211-y6iv, -ijdr F5
     '4d4-b-46': ('gates/tools/init.py', '        if i == len(parts) - 1 and last == "file":\n', '        if i != len(parts) - 1 and last == "file":\n'),
     '4d4-b-47': ('gates/tools/init.py', '        if pair is not None:\n', '        if pair is None:\n'),

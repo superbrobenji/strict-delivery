@@ -140,6 +140,31 @@ NAME_SITES = ("dup", "sib", "overlap", "ctx", "planned")
 COLLIDE = {"named": "a: is a symlink", "overlap": "CLAUDE.md: is a symlink", "planned": ".claude: is a symlink",
            "managed": ".gitignore: managed block malformed"}
 OTHER_NAME = {"a: b": "a: x", "a (b)": "a (x)", "a: is a symlink": "a"}  # the second state directory of ``ctx``
+# Final review fix round 4 (F-20261213-7aw3, the rule of F-20261211-y6iv: one line per object): an object that a line of ``_plan_hooks``
+# names by a label, not by its path (``githooks.<name>: foreign``, ``<absolute hooks>: exists and is not a directory``, ``core.hooksPath is
+# set (<value>)``), gets no second line from ``_doctor_existing``. The product (``label_members``) is producer x judged object x relation
+# (equal, below, above, unrelated) x spelling (exact, folded), git_hooks true. Producers (the object, by hand): a foreign hook ``pc``, ``pp``;
+# the hooks directory a file, FIFO, link, dangling link (``hk-*``); ``core.hooksPath`` a directory or file (``hp-dir``, ``hp-file``), the
+# CI workflow as a FIFO (``hp-ci``) or ``.github`` as a file (``hp-gh``: the workflow below it). Judged: the file and directory keys and
+# the context (``LABEL_KEYS``) and the CI workflow (``ci``: equal to ``hp-ci``'s object, below ``hp-gh``'s). Explicit filter
+# (``pre_named``): a cell where a line of a plan step before ``_plan_hooks`` already names the object (managed's context line for a context
+# below the object or equal to one that is no regular file; ``_doctor_planned``'s ``planned directory`` line for a key equal to a linked
+# hooks directory) and the state directories (``_dir_plan``'s line names them first): those two-line outputs predate this batch (main
+# prints them) and are reported, not changed here. An object at the top level has no ``above``; ``above`` and ``unrelated`` are spelled
+# exactly. Hardening (hook file a link, directory, FIFO: still ``foreign``), the other hook states (stale, missing, a valid shim: the
+# planned hook's line, no label) and git_hooks false (``_hook_entry_faults`` judges) are controls.
+PC = ".git/hooks/pre-commit"
+FOREIGN = "#!/bin/sh\necho mine\n"
+LABEL_OBJECT = {"pc": PC, "pp": ".git/hooks/pre-push", "hk-file": ".git/hooks", "hk-fifo": ".git/hooks", "hk-link": ".git/hooks",
+                "hk-dangling": ".git/hooks", "hp-dir": ".githooks", "hp-file": ".githooks", "hp-ci": CI, "hp-gh": ".github"}
+LABEL_KEYS = ("architecture", "index", "reviews", "specs", "plans", "context")
+NOT_REGULAR = ("hk-fifo", "hk-link", "hk-dangling", "hp-dir", "hp-ci")  # objects that are no regular file: managed names a context there
+HARDENING = {"pc-link": "link-file-in", "pc-dir": "dir", "pc-fifo": "fifo"}
+HOOK_STATES = ("st-stale", "st-missing", "st-shim")
+# By hand: 10 producers x 6 keys x (equal, below) x 2 spellings = 240, less ``pre_named`` (context below: 9 x 2; context equal: 5 x 2;
+# hk-link architecture and index equal: 2 x 2) = 208; above 7 x 6 = 42; unrelated 8; ci 2 x 2 = 4; hardening 3 x 5 = 15; hook states 3;
+# git_hooks false 2.
+LABEL_COUNT = 208 + 42 + 8 + 4 + 15 + 3 + 2
 # Fix round 1 part b2 (F-20261211-4a2u, W, D): the workflow's parents (``ci-gh``: ``.github``, ``ci-ghwf``: ``.github/workflows``)
 # are states of the product too; ``doctor._read_bytes`` FAILs on a parent that is a link or no directory (``doctor.extras``). D:
 # a generated workflow (its first line the generated-file header) that ``doctor._ci_line`` FAILs on (``doctor.ci``): another pin,
@@ -212,6 +237,33 @@ def members():
     out.extend((s, "moved" if s == "healthy-moved" else "default", "-") for s in SINGLES)
     out.extend(("name-" + site, "default", n) for site in NAME_SITES for n in NAMES)
     out.extend(("collide-" + site, "default", n) for site, n in COLLIDE.items())
+    return out + label_members()
+
+
+def pre_named(prod, key, rel):
+    """The explicit filter of ``label_members`` (by hand): a plan step before ``_plan_hooks`` already names the object."""
+    return (key == "context" and rel == "below" and prod != "hp-dir") or (key == "context" and rel == "equal" and prod in NOT_REGULAR) \
+        or (prod == "hk-link" and rel == "equal" and key in ("architecture", "index"))
+
+
+def label_members():
+    """F-20261213-7aw3: the members ``("label-<producer>", "default", "<judged>|<relation>|<spelling>")``, in a fixed order."""
+    out = []
+    for prod, obj in LABEL_OBJECT.items():
+        for key in LABEL_KEYS:
+            out.extend(("label-" + prod, "default", "%s|%s|%s" % (key, rel, sp)) for rel in ("equal", "below")
+                       for sp in ("exact", "folded") if not pre_named(prod, key, rel))
+            if "/" in obj:
+                out.append(("label-" + prod, "default", key + "|above|exact"))
+        if prod in ("hp-ci", "hp-gh"):
+            rel = "equal" if prod == "hp-ci" else "below"
+            out.extend(("label-" + prod, "default", "ci|%s|%s" % (rel, sp)) for sp in ("exact", "folded"))
+        else:
+            out.append(("label-" + prod, "default", "-|unrelated|exact"))
+    for prod in HARDENING:
+        out.extend(("label-" + prod, "default", key + "|equal|exact") for key in LABEL_KEYS if key != "context")
+    out.extend(("label-" + prod, "default", "context|equal|exact") for prod in HOOK_STATES)
+    out.extend(("label-" + prod, "default", "reviews|equal|exact") for prod in ("off", "off-shim"))
     return out
 
 
@@ -223,7 +275,8 @@ def members():
 # states of ``config.yml``: 318 + 2 + 14 = 334 + 24 L. Final review fix round 1: A4 adds the state ``unreadable`` to the three file
 # keys at two layouts (6 L, so the guarded keys are 146 + 12 L), A3 the names x sites product 2 x 4 = 8: 342 + 30 L.
 # Fix round 2: D1 and D2 make it 3 names x 5 sites = 15, and the 4 members of COLLIDE: 8 + 11 = 19, so 353 + 30 L.
-MEMBER_COUNT = 146 + 35 + 9 + 16 + 40 + 35 + 14 + 14 + 25 + 19 + 30 * len(LOCKED)
+# Final review fix round 4: the label product, LABEL_COUNT = 282, so 635 + 30 L.
+MEMBER_COUNT = 146 + 35 + 9 + 16 + 40 + 35 + 14 + 14 + 25 + 19 + LABEL_COUNT + 30 * len(LOCKED)
 
 
 def snapshot(root):
@@ -435,10 +488,53 @@ def expected_collide(site, n):
     return [".gitignore: managed block malformed: block: begin marker malformed: line 1"]
 
 
+def label_value(prod, spell):
+    """The object of ``prod`` as spelled: exact, or folded (upper case, the ASCII map's other side)."""
+    obj = LABEL_OBJECT.get(prod, PC)
+    return obj.upper() if spell == "folded" else obj
+
+
+def label_line(prod, spell):
+    """By hand, from ``_plan_hooks``'s texts: the label line of ``prod`` (``spell``: the spelling of the hooks path)."""
+    if prod.startswith("hk-"):
+        return "<D>/r/.git/hooks: exists and is not a directory"
+    if prod.startswith("hp-"):
+        return "core.hooksPath is set (%s); unset it to install the hooks" % label_value(prod, spell)
+    return "githooks.%s: foreign" % ("pre-push" if prod == "pp" else "pre-commit")
+
+
+def expected_label(prod, state):
+    """By hand: the conflict lines of a label member. Equal and below: the label line alone (the object is named once). Above: the line
+    of the other object (the parent) stands: managed's ``exists and is not framework-managed`` for the context, ``_doctor_planned``'s
+    ``planned directory`` line for ``.git`` and ``.git/hooks`` (architecture, index), ``_architecture_fault``'s and ``_overview_fault``'s
+    ``is not a regular file`` for the directory ``.github/workflows``. The controls: the planned hook's own line, doctor's lines."""
+    key, rel, spell = state.split("|")
+    if prod in HOOK_STATES:  # the hook is planned or kept: ``_hook_overlap``'s line, managed's text
+        return [PC + ": two writes name the same path"]
+    if prod == "off":  # git_hooks false, no valid shim beside: doctor never runs ``githooks.status``; the reviews key keeps its line
+        return [key_line(PC, ["reviews"], NOTDIR % PC, ["doctor.registers"])]
+    if prod == "off-shim":  # K2: the entry beside a valid shim is ``_hook_entry_faults``'s line, and the key below it adds none
+        return [hook_entry_line("pre-commit")]
+    line = label_line(prod, spell if key == "ci" else "exact")
+    if rel != "above":
+        return [line]
+    where = parent_of(LABEL_OBJECT[prod])
+    if key == "context":
+        return ["%s: exists and is not framework-managed" % where, line]
+    if key in ("architecture", "index") and prod == "hp-ci":
+        return [line, key_line(where, [key], "is not a regular file", [CHECK[key]])]
+    if key in ("architecture", "index"):
+        return [line, "%s (paths.%s) and %s (planned directory): the same path under the ASCII case map; doctor refuses this layout (%s)"
+                % (where, key, where, CHECK[key])]
+    return [line]
+
+
 def expected(m):
     """``None`` (accepted), ``"old"`` (an earlier refusal of init stands), ``("content", path, key, check)`` (the line's form: the
     validator's own reason is not copied), or the conflict lines (by hand)."""
     obj, layout, state = m
+    if obj.startswith("label-"):  # F-20261213-7aw3: an object a ``_plan_hooks`` line names by a label
+        return expected_label(obj[6:], state)
     if obj == "config":  # F-20261212-4gip: ``doctor.input``
         return expected_config(state)
     if obj.startswith("name-"):  # A3 (U1): a path that holds ": " or " (" is one name; the lines by hand, each object once
@@ -710,6 +806,36 @@ class Cases(helpers.GitIsolatedTestCase):
         else:
             os.symlink(target, os.path.join(root, {"named": "a", "overlap": "CLAUDE.md", "planned": ".claude"}[site]))
 
+    def shape_label(self, d, root, prod, state):
+        """F-20261213-7aw3: the producer ``prod`` of a label member (``expected_label`` has the lines); returns the answers file."""
+        hooks = os.path.join(root, ".git", "hooks")
+        os.makedirs(hooks, exist_ok=True)
+        if prod in ("pc", "pp", "off", "off-shim"):
+            self.write(os.path.join(hooks, "pre-push" if prod == "pp" else "pre-commit"), FOREIGN)
+            if prod == "off-shim":
+                self.shim(os.path.join(hooks, "pre-push"), "pre-push")
+        elif prod in HARDENING:
+            self.shape(d, root, os.path.join(root, PC), HARDENING[prod], FOREIGN)
+        elif prod.startswith("hk-"):
+            self.shape(d, root, hooks, {"hk-file": "file", "hk-fifo": "fifo", "hk-link": "link-dir-in", "hk-dangling": "dangling"}[prod],
+                       "x\n")
+        elif prod in ("st-stale", "st-shim"):
+            self.shim(os.path.join(root, PC), "pre-commit")
+            if prod == "st-stale":
+                os.chmod(os.path.join(root, PC), 0o644)
+        elif prod.startswith("hp-"):  # the hooks path spelled as the ``ci`` member says; its object made there
+            value = label_value(prod, state.split("|")[2] if state.startswith("ci|") else "exact")
+            git(root, "config", "core.hooksPath", value)
+            path = os.path.join(root, *value.split("/"))
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            if prod == "hp-dir":
+                os.mkdir(path)
+            elif prod == "hp-ci":
+                os.mkfifo(path)
+            else:
+                self.write(path, "x\n")
+        return self.ans_off if prod.startswith("off") else self.ans_on
+
     def shim(self, path, name):
         """A valid hook shim at ``path``: what ``githooks.status`` calls ``ok`` (the bytes ``githooks.shim`` gives, mode 0o755)."""
         os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -771,6 +897,10 @@ class Cases(helpers.GitIsolatedTestCase):
                       "overlap": {"decisions": "CLAUDE.md/" + state},
                       "ctx": {"decisions": other_name(state), "claims": state, "context": state + "/ctx.yml"},
                       "planned": {"decisions": planned_name(state), "architecture": ".claude"}}[obj[5:]]
+        elif obj.startswith("label-") and state.split("|")[0] in LABEL_KEYS:  # F-20261213-7aw3: the judged key at its relation
+            key, rel, spell = state.split("|")
+            value = label_value(obj[6:], spell)
+            custom = {key: {"equal": value, "below": value + "/x", "above": parent_of(value)}[rel]}
         elif obj.startswith("collide-"):  # D1: ``state`` is the configured name that spells another object's line
             custom = {"named": {"decisions": "a/x", "claims": state, "reviews": "a/rev"},
                       "overlap": {"decisions": "CLAUDE.md/x", "claims": state},
@@ -816,6 +946,8 @@ class Cases(helpers.GitIsolatedTestCase):
                     self.shim(path, name)
                 else:
                     self.write(path, "x\n")
+        elif obj.startswith("label-"):  # F-20261213-7aw3
+            answers = self.shape_label(d, root, obj[6:], state)
         elif obj == "pc1-a7c0-hooks":
             git(root, "config", "core.hooksPath", ".githooksꟀ")
             self.shape(d, root, os.path.join(root, ".githooksꟀ"), "fifo", "x\n")
@@ -982,7 +1114,8 @@ class TestMembers(Cases):
     def test_generator(self):  # the product of the dimensions, counted by hand
         ms = members()
         self.assertEqual((len(ms), len(set(ms))), (MEMBER_COUNT, MEMBER_COUNT))
-        self.assertEqual(MEMBER_COUNT, 383 if CAN_LOCK else 353)
+        self.assertEqual(MEMBER_COUNT, 665 if CAN_LOCK else 635)
+        self.assertEqual(len(label_members()), LABEL_COUNT)
         for obj, n in N_GUARDED.items():
             self.assertEqual(len(STATES[obj]), n, obj)
         self.assertEqual(sorted(DEFAULT), sorted(MOVED))
@@ -1026,6 +1159,9 @@ class TestMembers(Cases):
 
     def test_one_line_per_object(self):  # H: two keys naming one object, one line; two directories that are one
         self.assertEqual(self.group(lambda m: m[0].startswith("pair-")), 15)
+
+    def test_label_named_objects(self):  # F-20261213-7aw3: an object a ``_plan_hooks`` line names by a label gets one line (y6iv)
+        self.assertEqual(self.group(lambda m: m[0].startswith("label-")), LABEL_COUNT)
 
     def test_names(self):  # A3, U1: a path that holds ": " or " (" is one name at every site that reads a conflict line's head
         self.assertEqual(self.group(lambda m: m[0].startswith("name-")), len(NAMES) * len(NAME_SITES))
