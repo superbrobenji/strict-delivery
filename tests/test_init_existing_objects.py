@@ -165,6 +165,26 @@ HOOK_STATES = ("st-stale", "st-missing", "st-shim")
 # hk-link architecture and index equal: 2 x 2) = 208; above 7 x 6 = 42; unrelated 8; ci 2 x 2 = 4; hardening 3 x 5 = 15; hook states 3;
 # git_hooks false 2.
 LABEL_COUNT = 208 + 42 + 8 + 4 + 15 + 3 + 2
+# Final review fix round 5 (F-20261213-uyxs, the rule of F-20261211-y6iv held exactly): a label names its own object only. A different
+# object below a labelled directory, present and faulting on its own, keeps doctor's line beside the label line (round 4's "or lies
+# below" test dropped it). The product (``below_members``) is producer x judged key x state of ``<object>/y`` x spelling of the key.
+# Producers (the object a real directory, by hand): ``core.hooksPath`` a directory in the root (``hp-dir``, ``hp-docs``, ``hp-ghdir``,
+# ``hp-sd``) and a foreign hook that is a directory (``pc-dir``, ``pp-dir``). Explicit filter (``below_states``): ``hp-dir`` and
+# ``pc-dir`` (one of each kind) run every state, the others one faulting state per key (``BELOW_ONE``); the state keys run ``unreadable``
+# only (``_dir_plan`` names the other states first, U1 (a)); the context runs a regular file whose text doctor.context refuses (``x``:
+# ``top level: must be a mapping``), as managed names a context in any other state before ``_plan_hooks`` (U1 (b)). ``ci``: the workflow
+# below ``.github`` (``hp-ghdir``), the hooks path spelled exact or folded. ``at-*``: a key below a labelled link (``at-hp-link``: the hooks
+# path a link to a directory in the root; ``at-pc-link``: the foreign hook such a link), whose walk faults in the labelled object itself
+# (doctor's ``<link> is a symlink`` on the way) or finds nothing (specs, plans resolve the link): the label line alone; exact only (on a
+# case-sensitive file system the folded name is another, real directory).
+BELOW_OBJECT = {"hp-dir": ".githooks", "hp-docs": "docs", "hp-ghdir": ".github", "hp-sd": ".strict-delivery", "pc-dir": PC,
+                "pp-dir": ".git/hooks/pre-push", "at-hp-link": ".githooks", "at-pc-link": PC}
+BELOW_KEYS = ("architecture", "index", "reviews", "specs", "plans", "context")
+BELOW_STATES = ("file", "dir", "fifo", "link-dir-out", "link-file-out", *LOCKED)
+BELOW_ONE = {"architecture": "dir", "index": "dir", "reviews": "file", "specs": "link-dir-out", "plans": "link-dir-out", "context": "file"}
+# By hand: hp-dir, pc-dir 2 x (5 keys x (5 + L) states + context 1 + 5 state keys x L) x 2 spellings = 104 + 40 L; hp-docs, hp-ghdir,
+# hp-sd, pp-dir 4 x 6 keys x 2 = 48; ci (5 + L) states x 2 spellings = 10 + 2 L; at-hp-link, at-pc-link 2 x 5 keys x 1 state (dir) = 10.
+BELOW_COUNT = 104 + 48 + 10 + 10 + 42 * len(LOCKED)
 # Fix round 1 part b2 (F-20261211-4a2u, W, D): the workflow's parents (``ci-gh``: ``.github``, ``ci-ghwf``: ``.github/workflows``)
 # are states of the product too; ``doctor._read_bytes`` FAILs on a parent that is a link or no directory (``doctor.extras``). D:
 # a generated workflow (its first line the generated-file header) that ``doctor._ci_line`` FAILs on (``doctor.ci``): another pin,
@@ -237,7 +257,7 @@ def members():
     out.extend((s, "moved" if s == "healthy-moved" else "default", "-") for s in SINGLES)
     out.extend(("name-" + site, "default", n) for site in NAME_SITES for n in NAMES)
     out.extend(("collide-" + site, "default", n) for site, n in COLLIDE.items())
-    return out + label_members()
+    return out + label_members() + below_members()
 
 
 def pre_named(prod, key, rel):
@@ -267,6 +287,26 @@ def label_members():
     return out
 
 
+def below_states(prod, key):
+    """The explicit filter of ``below_members`` (by hand): the states of ``<object>/y`` run for ``key`` below ``prod``'s object."""
+    if key in LOCKED_KEYS:
+        return LOCKED if prod in ("hp-dir", "pc-dir") else ()
+    if prod.startswith("at-"):
+        return () if key == "context" else ("dir",)
+    return BELOW_STATES if prod in ("hp-dir", "pc-dir") and key != "context" else (BELOW_ONE[key],)
+
+
+def below_members():
+    """F-20261213-uyxs: the members ``("below-<producer>", "default", "<judged>|<state>|<spelling>")``, in a fixed order."""
+    out = []
+    for prod in BELOW_OBJECT:
+        for key in BELOW_KEYS + LOCKED_KEYS:
+            out.extend(("below-" + prod, "default", "%s|%s|%s" % (key, st, sp)) for st in below_states(prod, key)
+                       for sp in (("exact",) if prod.startswith("at-") else ("exact", "folded")))
+    out.extend(("below-hp-ghdir", "default", "ci|%s|%s" % (st, sp)) for st in BELOW_STATES for sp in ("exact", "folded"))
+    return out
+
+
 # By hand (L = 1 unless root): guarded keys 24 + 28 + 2 (11 + L) + 2 (12 + L) + 2 (12 + L) + 24 = 146 + 6 L; hooks (10 + L) + (10 + L) +
 # (6 + L) + 5 + 2 + 1 + 1 = 35 + 3 L; the hooks path in a linked worktree's common directory (U2) 9 + L; the hook entries 2 (8 + L)
 # = 16 + 2 L; the workflow's parents 4 (10 + L) = 40 + 4 L; controls 7 (5 + L) = 35 + 7 L; the workflow 12 + L (8 + L, and the four
@@ -275,8 +315,9 @@ def label_members():
 # states of ``config.yml``: 318 + 2 + 14 = 334 + 24 L. Final review fix round 1: A4 adds the state ``unreadable`` to the three file
 # keys at two layouts (6 L, so the guarded keys are 146 + 12 L), A3 the names x sites product 2 x 4 = 8: 342 + 30 L.
 # Fix round 2: D1 and D2 make it 3 names x 5 sites = 15, and the 4 members of COLLIDE: 8 + 11 = 19, so 353 + 30 L.
-# Final review fix round 4: the label product, LABEL_COUNT = 282, so 635 + 30 L.
-MEMBER_COUNT = 146 + 35 + 9 + 16 + 40 + 35 + 14 + 14 + 25 + 19 + LABEL_COUNT + 30 * len(LOCKED)
+# Final review fix round 4: the label product, LABEL_COUNT = 282, so 635 + 30 L. Fix round 5: the below product, BELOW_COUNT = 172 + 42 L,
+# so 807 + 72 L.
+MEMBER_COUNT = 146 + 35 + 9 + 16 + 40 + 35 + 14 + 14 + 25 + 19 + LABEL_COUNT + BELOW_COUNT + 30 * len(LOCKED)
 
 
 def snapshot(root):
@@ -330,9 +371,10 @@ SHARED_PARENT_INDEX = {  # F-20261212-mnwe: the same parent when a valid INDEX.m
 MIGRATE_LINE ="docs/strict-delivery/specs/a.md: parent docs/strict-delivery/specs is not a directory"
 
 
-def expected_key(key, layout, state):
-    """By hand: ``None`` (accepted: doctor does not FAIL) or the one conflict line (doctor FAILs), for ``key`` of ``layout``."""
-    path = LAYOUTS[layout][key]
+def expected_key(key, layout, state, path=None):
+    """By hand: ``None`` (accepted: doctor does not FAIL) or the one conflict line (doctor FAILs), for ``key`` of ``layout`` (or at
+    ``path``)."""
+    path = LAYOUTS[layout][key] if path is None else path
     check = CHECK.get(key)
     if key == "architecture":
         reason = {"dir": "is not a regular file", "fifo": "is not a regular file", "dangling": "is not a regular file",
@@ -529,12 +571,46 @@ def expected_label(prod, state):
     return [line]
 
 
+def below_value(prod, key, spell):
+    """The configured path of ``key`` in a below member: ``<object>/y`` as spelled (folded: upper case)."""
+    value = BELOW_OBJECT[prod] + "/y"
+    return value.upper() if spell == "folded" else value
+
+
+def expected_below(prod, state):
+    """By hand (F-20261213-uyxs): the label line of ``prod``'s object, then the line doctor's text gives the different object below it
+    (``expected_key``'s reasons at that path; ``LOCKED_CHECKS`` for a state directory nobody may list; the context validator's ``top
+    level: must be a mapping`` for the text ``x``; the CI workflow's ``ci-off`` reasons), or the label line alone where doctor does not
+    FAIL on it or faults in the labelled object itself (``at-*``)."""
+    key, st, spell = state.split("|")
+    obj = BELOW_OBJECT[prod]
+    if prod.endswith("pc-dir") or prod.endswith("pc-link"):
+        line = "githooks.pre-commit: foreign"
+    elif prod == "pp-dir":
+        line = "githooks.pre-push: foreign"
+    else:
+        line = "core.hooksPath is set (%s); unset it to install the hooks" % (obj.upper() if key == "ci" and spell == "folded" else obj)
+    if prod.startswith("at-"):
+        return [line]
+    if key == "ci":
+        return [line] + (expected(("ci-off", "default", st)) or [])
+    path = below_value(prod, key, spell)
+    if key in LOCKED_KEYS:
+        return [line, key_line(path, [key], UNREADABLE, LOCKED_CHECKS[key])]
+    if key == "context":
+        return [line, key_line(path, [key], "top level: must be a mapping", ["doctor.context"])]
+    own = expected_key(key, None, st, path)
+    return [line] + ([own] if own else [])
+
+
 def expected(m):
     """``None`` (accepted), ``"old"`` (an earlier refusal of init stands), ``("content", path, key, check)`` (the line's form: the
     validator's own reason is not copied), or the conflict lines (by hand)."""
     obj, layout, state = m
     if obj.startswith("label-"):  # F-20261213-7aw3: an object a ``_plan_hooks`` line names by a label
         return expected_label(obj[6:], state)
+    if obj.startswith("below-"):  # F-20261213-uyxs: a different object below a labelled one keeps its own line
+        return expected_below(obj[6:], state)
     if obj == "config":  # F-20261212-4gip: ``doctor.input``
         return expected_config(state)
     if obj.startswith("name-"):  # A3 (U1): a path that holds ": " or " (" is one name; the lines by hand, each object once
@@ -836,6 +912,33 @@ class Cases(helpers.GitIsolatedTestCase):
                 self.write(path, "x\n")
         return self.ans_off if prod.startswith("off") else self.ans_on
 
+    def shape_below(self, d, root, prod, state):
+        """F-20261213-uyxs: ``prod``'s labelled object (a real directory; for ``at-*`` a link to a directory in the root) and, below it,
+        the object of ``state`` at the judged key's path (``ci``: the workflow); returns the answers file (git_hooks true, ci false)."""
+        key, st, spell = state.split("|")
+        obj = BELOW_OBJECT[prod]
+        where = os.path.join(root, *obj.split("/"))
+        os.makedirs(os.path.join(root, ".git", "hooks"), exist_ok=True)
+        if prod.startswith("at-"):
+            os.makedirs(os.path.dirname(where), exist_ok=True)
+            os.mkdir(os.path.join(root, "linked"))
+            os.symlink(os.path.join(root, "linked"), where)
+        else:
+            os.makedirs(where, exist_ok=True)
+        if "hp-" in prod:  # the hooks path as the ``ci`` member spells it, a directory there too
+            value = obj.upper() if key == "ci" and spell == "folded" else obj
+            git(root, "config", "core.hooksPath", value)
+            os.makedirs(os.path.join(root, *value.split("/")), exist_ok=True)
+        if key == "ci":
+            self.shape(d, root, os.path.join(root, *CI.split("/")), "unreadable-file" if st == "unreadable" else st, "x\n")
+        else:
+            text = {"architecture": ARCH_TEXT, "index": OVERVIEW}.get(key, "x\n")
+            if st == "unreadable" and key in ("architecture", "index"):  # A4: a file nobody may read
+                st = "unreadable-file"
+            self.shape(d, root, os.path.join(root, *below_value(prod, key, spell).split("/")), st, text,
+                       "dir" if key in ("reviews", "specs", "plans") else "file")
+        return self.ans_on
+
     def shim(self, path, name):
         """A valid hook shim at ``path``: what ``githooks.status`` calls ``ok`` (the bytes ``githooks.shim`` gives, mode 0o755)."""
         os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -901,6 +1004,9 @@ class Cases(helpers.GitIsolatedTestCase):
             key, rel, spell = state.split("|")
             value = label_value(obj[6:], spell)
             custom = {key: {"equal": value, "below": value + "/x", "above": parent_of(value)}[rel]}
+        elif obj.startswith("below-") and not state.startswith("ci|"):  # F-20261213-uyxs: the judged key at ``<object>/y``
+            key, _st, spell = state.split("|")
+            custom = {key: below_value(obj[6:], key, spell)}
         elif obj.startswith("collide-"):  # D1: ``state`` is the configured name that spells another object's line
             custom = {"named": {"decisions": "a/x", "claims": state, "reviews": "a/rev"},
                       "overlap": {"decisions": "CLAUDE.md/x", "claims": state},
@@ -948,6 +1054,8 @@ class Cases(helpers.GitIsolatedTestCase):
                     self.write(path, "x\n")
         elif obj.startswith("label-"):  # F-20261213-7aw3
             answers = self.shape_label(d, root, obj[6:], state)
+        elif obj.startswith("below-"):  # F-20261213-uyxs
+            answers = self.shape_below(d, root, obj[6:], state)
         elif obj == "pc1-a7c0-hooks":
             git(root, "config", "core.hooksPath", ".githooksꟀ")
             self.shape(d, root, os.path.join(root, ".githooksꟀ"), "fifo", "x\n")
@@ -1114,8 +1222,10 @@ class TestMembers(Cases):
     def test_generator(self):  # the product of the dimensions, counted by hand
         ms = members()
         self.assertEqual((len(ms), len(set(ms))), (MEMBER_COUNT, MEMBER_COUNT))
-        self.assertEqual(MEMBER_COUNT, 665 if CAN_LOCK else 635)
+        self.assertEqual(MEMBER_COUNT, 879 if CAN_LOCK else 807)
         self.assertEqual(len(label_members()), LABEL_COUNT)
+        self.assertEqual(len(below_members()), BELOW_COUNT)
+        self.assertEqual(BELOW_COUNT, 214 if CAN_LOCK else 172)
         for obj, n in N_GUARDED.items():
             self.assertEqual(len(STATES[obj]), n, obj)
         self.assertEqual(sorted(DEFAULT), sorted(MOVED))
@@ -1162,6 +1272,9 @@ class TestMembers(Cases):
 
     def test_label_named_objects(self):  # F-20261213-7aw3: an object a ``_plan_hooks`` line names by a label gets one line (y6iv)
         self.assertEqual(self.group(lambda m: m[0].startswith("label-")), LABEL_COUNT)
+
+    def test_below_labelled_objects(self):  # F-20261213-uyxs: a different object below a labelled one keeps its own line (y6iv)
+        self.assertEqual(self.group(lambda m: m[0].startswith("below-")), BELOW_COUNT)
 
     def test_names(self):  # A3, U1: a path that holds ": " or " (" is one name at every site that reads a conflict line's head
         self.assertEqual(self.group(lambda m: m[0].startswith("name-")), len(NAMES) * len(NAME_SITES))

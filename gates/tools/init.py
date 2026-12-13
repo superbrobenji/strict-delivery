@@ -1002,10 +1002,12 @@ def _doctor_existing(root: str, cfg: dict, version: str, answers: dict, hooks: b
     that is no shim beside a valid one when ``git_hooks`` is false (``_hook_entry_faults``), and a generated workflow that
     ``doctor.ci`` FAILs on when ``ci`` is false (``_workflow_fault``). F-20261213-7aw3: ``labelled`` holds the objects a line of
     ``_plan_hooks`` names by a label, not by its path (``githooks.<name>: foreign``: the hook file; ``core.hooksPath is set`` and the
-    absolute ``<hooks>: exists and is not a directory``: the hooks directory); they count as named too."""
+    absolute ``<hooks>: exists and is not a directory``: the hooks directory); a fault whose object is one of them gets no line.
+    F-20261213-uyxs: the label names that object only; a different object below it keeps its own line."""
     out = []
     paths = cfg["paths"]
-    names = _named_objects(reported, _spaced(paths.values())) + [_fold(p) for p in labelled]
+    names = _named_objects(reported, _spaced(paths.values()))
+    labels = [_fold(p) for p in labelled]
     if hooks:
         found = _hooks_fault(root)
         if found is not None and not _is_reported(found[0], names):  # ``_dir_plan`` names ``.git`` or ``.git/hooks`` itself
@@ -1020,6 +1022,8 @@ def _doctor_existing(root: str, cfg: dict, version: str, answers: dict, hooks: b
     faulted = set()
 
     def note(where: str, label: str, reason: str, checks: tuple) -> None:
+        if _fold(where) in labels:  # the fault's own object is the one a ``_plan_hooks`` label names (7aw3, uyxs)
+            return
         keys, reasons, names_ = faults.setdefault(where, ([], [], []))
         keys.append(label)
         reasons.append(reason)

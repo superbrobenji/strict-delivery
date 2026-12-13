@@ -149,6 +149,8 @@ M = {
     # the exclusion of managed's own `": managed block malformed: <field>: "` separator (the condition of `own`), and the end of the line as the end of a name (`|$`, removed)
     '4d4-b-114': ('gates/tools/init.py', 'if k.endswith(_MALFORMED) else ""', 'if not k.endswith(_MALFORMED) else ""'),
     '4d4-b-115': ('gates/tools/init.py', '| \\(| is not a directory)" % (re.escape(k), own)', '| \\(| is not a directory|$)" % (re.escape(k), own)'),
+    # final review fix round 5 (F-20261213-uyxs, :84.1 one hand-picked id): `note` drops a fault only when its own object is one a `_plan_hooks` label names
+    '4d4-b-116': ('gates/tools/init.py', '        if _fold(where) in labels:', '        if _fold(where) not in labels:'),
 }
 KILL = {
     '4d4-b-1': ('tests.test_init_existing_objects',),
@@ -260,9 +262,12 @@ KILL = {
     '4d4-b-113': ('tests.test_init_existing_objects',),
     '4d4-b-114': ('tests.test_init_existing_objects',),
     '4d4-b-115': ('tests.test_init_existing_objects',),
+    '4d4-b-116': ('tests.test_init_existing_objects',),
 }
 # 4d4-b-113 to -115 are not in GUARD (stream-common :84.1, the controller's reading of F-20261213 E2): `_spaced`'s filter (gates/tools/init.py:511) and `_mask`'s lookahead pieces (:525-526) only pick
 # the names of a conflict line's head out of its text; none of them refuses input, checks a permission, a path or safety, so each is one hand-picked id.
+# 4d4-b-47, -48 left GUARD in final review fix round 5 (F-20261213-tz95, the same reading): `_named_objects`'s pair and parent tests (gates/tools/init.py:978, :981) only pick names out of a line.
+# 4d4-b-116 is not in GUARD (the same reading): `note`'s label test (F-20261213-uyxs) decides which line names an object, not whether input is refused (exit 1 stands by the label line).
 GUARD = (
     '4d4-b-1',
     '4d4-b-4',
@@ -297,8 +302,6 @@ GUARD = (
     '4d4-b-44',
     '4d4-b-45',
     '4d4-b-46',
-    '4d4-b-47',
-    '4d4-b-48',
     '4d4-b-49',
     '4d4-b-50',
     '4d4-b-51',
