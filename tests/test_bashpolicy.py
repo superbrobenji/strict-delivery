@@ -6179,10 +6179,16 @@ class EqEqualsExpansionTest(unittest.TestCase):
 # expected line is RA_LINE with the scanner's reason, written by hand from shellscan's docstring (the construct at the smallest
 # position): `cd <absolute dir, no . or .. segment> &&` is its one compound form, so such a text's first operator is the `|`;
 # any other prefix shows its own operator first; an unquoted `~` target is an expansion before it.
-SC_SHELLS = ("bash", "sh", "zsh", "dash", "ksh")
+# F-20261213-i6hc (final review hk22-fr F5): the shell dimension is the class's, the ten `_SHELLS` names and the two variables
+# (written by hand; test_SC_shells_are_the_code_s pins it against the code), and the form dimension holds every word of
+# `_CHDIR_WORDS`: `popd` takes no directory, so its form carries no `%(d)s` (its six targets give six equal texts) and its
+# reason does not depend on the target; `chdir` (zsh's other name of `cd`) reads as `pushd` does: `chdir <dir> && ...`, never
+# the scanner's compound form, which is `cd` only.
+SC_SHELLS = ("bash", "sh", "zsh", "dash", "ksh", "mksh", "ash", "fish", "csh", "tcsh", "$SHELL", "${SHELL}")
 SC_FORMS = (("cd &&", "cd %(d)s && %(f)s | %(s)s %(w)s"), ("cd ;", "cd %(d)s; %(f)s | %(s)s %(w)s"),
             ("cd ||", "cd %(d)s || %(f)s | %(s)s %(w)s"), ("newline", "cd %(d)s\n%(f)s | %(s)s %(w)s"),
-            ("subshell", "%(f)s | (cd %(d)s && %(s)s %(w)s)"), ("pushd &&", "pushd %(d)s && %(f)s | %(s)s %(w)s"))
+            ("subshell", "%(f)s | (cd %(d)s && %(s)s %(w)s)"), ("pushd &&", "pushd %(d)s && %(f)s | %(s)s %(w)s"),
+            ("popd &&", "popd && %(f)s | %(s)s %(w)s"), ("chdir &&", "chdir %(d)s && %(f)s | %(s)s %(w)s"))
 SC_TARGETS = ("/dev", "/proc/self/fd", "/", "x", "-", "~")
 SC_ABSOLUTE = ("/dev", "/proc/self/fd", "/")   # the targets of the scanner's compound form
 SC_WORDS = ("stdin", "fd/0", "0", "dev/stdin", "./stdin", "run.sh", "a/b.sh")
@@ -6193,12 +6199,12 @@ SC_HARDENING = ("lnk", "adir", "fifo", "x\udcff.sh", "../x.sh")
 
 def sc_reason(label, target):
     """The scanner's reason of an SC_FORMS text (by hand, see above)."""
-    if target == "~" and label != "subshell":
+    if target == "~" and label not in ("subshell", "popd &&"):   # `popd` has no target word, a subshell shows its `|` first
         return "expansion"
     if label == "cd &&":
         return "operator |" if target in SC_ABSOLUTE else "operator &&"
     return {"cd ;": "operator ;", "cd ||": "operator ||", "newline": "operator newline", "subshell": "operator |",
-            "pushd &&": "operator &&"}[label]
+            "pushd &&": "operator &&", "popd &&": "operator &&", "chdir &&": "operator &&"}[label]
 
 
 class ScCdStdinTest(unittest.TestCase):
@@ -6219,9 +6225,13 @@ class ScCdStdinTest(unittest.TestCase):
         self.check("cd / && %s | bash dev/stdin" % P2A_FEED, [R6_OPERATOR])
         self.check("%s | (cd /dev && bash stdin)" % P2A_FEED, [R6_OPERATOR])
 
-    def test_SC2_generated_class(self):   # 5 shells x 6 forms x 6 targets x 12 words = 2160, exhaustive, seeded order, no filter
+    def test_SC_shells_are_the_code_s(self):   # S2: a shell added to the code turns this red until the hand list gains it
+        self.assertEqual(len(SC_SHELLS), len(set(SC_SHELLS)))
+        self.assertEqual(set(SC_SHELLS), set(bp._SHELLS) | set(bp._SHELL_VARIABLES))
+
+    def test_SC2_generated_class(self):   # 12 shells x 8 forms x 6 targets x 12 words = 6912, exhaustive, seeded order, no filter
         cases = list(itertools.product(SC_SHELLS, SC_FORMS, SC_TARGETS, SC_WORDS + SC_HARDENING))
-        self.assertEqual(len(cases), 5 * 6 * 6 * 12)
+        self.assertEqual(len(cases), 12 * 8 * 6 * 12)
         random.Random(P2A_SEED).shuffle(cases)
         bad = []
         for shell, (label, form), target, word in cases:
