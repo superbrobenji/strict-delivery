@@ -919,6 +919,16 @@ class FixtureGitConfigTest(GitIsolatedTestCase):
         ):
             with self.subTest(cell=label):
                 self.assertIs(is_creation(call), verdict)
+        # a source file with the 4301-digit literal: 3.9 parses it (found), 3.13 refuses it in ast.parse itself (SyntaxError, 4300-digit
+        # limit); the scan never converts a constant, so its verdict is the parser's on each interpreter
+        big_src = 'helpers.git(r, "-C", %s, "init")\n' % ("9" * 4301)
+        try:
+            ast.parse(big_src)
+        except SyntaxError:
+            with self.assertRaises(SyntaxError):
+                self.scan(big_src)
+        else:
+            self.assertEqual(self.scan(big_src), [(1, None, None)])
         cp = "\U0001E030"  # a letter in Unicode 15.1 (3.13), unassigned in Unicode 13 (3.9): in a string it must not change a verdict
         text = 'helpers.git(r, "-C", "%s", "init")\nhelpers.git(r, "%sinit")\nhelpers.git(r, "init%s")\nhelpers.git(r, "init")  # %s\n' % (cp, cp, cp, cp)
         self.assertEqual([line for line, _cls, _func in self.scan("from tests import helpers\n" + text)], [2, 5])
@@ -936,6 +946,17 @@ class FixtureGitConfigTest(GitIsolatedTestCase):
         used = {n.id for n in ast.walk(own) if isinstance(n, ast.Name)} | {n.attr for n in ast.walk(own) if isinstance(n, ast.Attribute)}
         self.assertEqual(sorted(u for u in used if u.endswith("ExceptionGroup")), [])  # K3: neither used nor caught
         self.assertEqual([n for n in ast.walk(own) if type(n).__name__ == "TryStar"], [])
+
+    def test_scan_docstrings_list_the_known_limits(self):  # the limits are in the docstring, and the scan never accepts a class on its own
+        doc = " ".join(is_creation.__doc__.split())
+        for limit in ("a wrapper chain of three or more functions", "an argv built in another function or module",
+                      "calls built with ``getattr`` or ``eval``", "an alias of a git subcommand", "other spawn APIs than ``subprocess``",
+                      "a module-level replacement of ``os.environ``", "The scan never accepts a class on its own",
+                      "the run-time guard (``tests/git_guard.py``) is the acceptance"):
+            with self.subTest(limit=limit):
+                self.assertIn(limit, doc)
+        self.assertIn("never the acceptance of a class", " ".join(creation_calls.__doc__.split()))
+        self.assertIn("module-level-helper rule", " ".join(creation_calls.__doc__.split()))
 
     def test_real_tree_parses_as_python_3_9(self):  # S6: no tests/*.py uses syntax only 3.10+ accepts (3.9 is supported)
         with self.assertRaises(SyntaxError):  # control: feature_version rejects 3.10 syntax on this interpreter
