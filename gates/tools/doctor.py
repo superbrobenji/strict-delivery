@@ -220,6 +220,53 @@ class _Reader:
         raise GateError(str(value))
 
 
+def _normalised(rel: str) -> bool:
+    """True when ``rel`` is a normalised relative path: no NUL and no empty, ``.`` or ``..`` component (the rule of ``_Reader.at``)."""
+    return "\x00" not in rel and not any(p in ("", ".", "..") for p in rel.split("/"))
+
+
+def _need_root(root: object, name: str) -> None:
+    if type(root) is not str or root == "" or "\x00" in root:
+        raise GateError("%s: must be a non-empty str without a NUL character" % name)
+
+
+def _need_paths(paths: object, name: str) -> None:
+    """Every element of ``paths`` is an exact ``str`` that is a normalised relative path (``planned`` keys, ``skip``)."""
+    for rel in paths:  # type: ignore[attr-defined]
+        if type(rel) is not str or not _normalised(rel):
+            raise GateError("%s: %s is not a normalised relative path of type str" % (name, safe_text(rel)))
+
+
+def _need_planned(planned: object, name: str = "planned") -> None:
+    if type(planned) is not dict:
+        raise GateError("%s: must be a dict" % name)
+    _need_paths(planned, name)
+    for rel, data in planned.items():
+        if data is not None and type(data) is not bytes:
+            raise GateError("%s: the value of %s must be bytes or None" % (name, safe_text(rel)))
+
+
+class _Planned(_Reader):
+    """The reader of ``existing`` (owner Q-CFG30-1 (b)): the bytes init plans to write (``planned[rel]``, exact ``bytes``) are served
+    for ``rel`` below the root, so doctor judges the repository as it will stand after the apply; every other ask (a ``None`` value
+    is a block write, whose file is read as it stands; a path not in ``planned``; the git common directory) is the reader's own walk.
+    ``root`` is an exact non-empty ``str`` without NUL; ``planned`` an exact ``dict`` of normalised relative paths to ``bytes``
+    or ``None``; else a ``GateError`` naming the parameter."""
+
+    def __init__(self, root: str, planned: dict) -> None:
+        _need_root(root, "root")
+        _need_planned(planned)
+        super().__init__(root)
+        self._planned = dict(planned)
+
+    def at(self, base: str, rel: str) -> Optional[bytes]:
+        if type(base) is str and type(rel) is str and (base == self.root or base == os.path.abspath(self.root)):
+            data = self._planned.get(rel)
+            if type(data) is bytes:
+                return data
+        return super().at(base, rel)
+
+
 def _config_reason(root: str, e: _Unreadable) -> str:
     """The reason of ``doctor.input`` for a refusal of the config read. A refusal of the descriptor walk (``late``: the
     object changed after the check) is its own text. A refusal at the check keeps the texts of FS7 and the P1 file-slot
@@ -467,15 +514,30 @@ def _lib_read(rd: "_Reader"):
     return read
 
 
-def _registers(root: str, read) -> Line:
+def _register_fails(root: str, read, skip: frozenset) -> dict:
+    """The failing ids of ``gate_schema.check`` in order, each with its reasons: ``{id: [reason, ...]}``. An id
+    ``schema.<kind>.<rel>`` whose ``rel`` is in ``skip`` is dropped (the file is one init writes; ``rel`` is the text after the
+    second ``.``, for a kind holds no ``.``); ``schema.kinds.*`` (the framework's own schemas) is never dropped."""
+    if type(skip) is not frozenset:
+        raise GateError("skip: must be a frozenset")
+    _need_paths(skip, "skip")
     res = gate_schema.check(["--root", root], read=read)
-    if res.ok():
-        return _pass("registers")
-    ids = []
+    fails: dict = {}
     for ln in res.lines:
-        if ln.status == "FAIL" and ln.id not in ids:
-            ids.append(ln.id)
-    return _fail("registers", ", ".join(ids))
+        if ln.status != "FAIL":
+            continue
+        parts = ln.id.split(".", 2)
+        if len(parts) == 3 and parts[1] != "kinds" and parts[2] in skip:
+            continue
+        fails.setdefault(ln.id, []).append(ln.reason)
+    return fails
+
+
+def _registers(root: str, read, skip: frozenset = frozenset()) -> Line:
+    fails = _register_fails(root, read, skip)
+    if not fails:
+        return _pass("registers")
+    return _fail("registers", ", ".join(fails))
 
 
 class _IntText(str):
@@ -593,6 +655,60 @@ def _guarded(lines: list, id_: str, fn) -> object:
     return out
 
 
+def _version_line(cfg: dict, pv: str) -> Line:
+    if cfg["framework_version"] == pv:
+        return _pass("version")
+    return _fail("version", "framework_version %s differs from the plugin %s; run /strict-delivery:upgrade"
+                 % (cfg["framework_version"], pv))
+
+
+def _blocks() -> tuple:
+    """``(id, rel, style, render)`` of the two managed blocks, the renderers looked up at the call."""
+    return (("claude-block", "CLAUDE.md", managed.HTML, templates.claude_block_body),
+            ("gitignore-block", ".gitignore", managed.HASH, templates.gitignore_block_body))
+
+
+def _hooks_state(rd: "_Reader", root: str, extra_installed: bool) -> tuple:
+    """``(found, installed, unsafe)`` of the hooks directory git uses: ``found`` is ``_locate``'s answer (``None``: outside the
+    repository, never read); ``installed``: a shim of ours is there, or ``extra_installed``; ``unsafe``: a component of it is a
+    symlink or not a directory."""
+    # owner Q-RC14-3, 2026-11-25 (Note H-2): "D-1: judge only the hooks dir git actually uses; with hooksPath
+    # outside the root and no shim there, report 'not installed', no FAIL, even if old shims sit in .git/hooks. D-2:
+    # an outside dir holding the shims also reports 'not installed', no FAIL": a hooks directory outside the root
+    # and the git common dir (`_locate` None) is never read, and the default .git/hooks is then not looked at
+    found = _locate(root, gitinfo.hooks_dir(root))
+    installed = found is not None and (extra_installed or _hooks_installed(rd, root))
+    # F-20261125-h7nn (CD17 "a symlink anywhere is a conflict"; Amendment H H4/H7 fail closed): an unsafe hooks
+    # directory is reported `foreign` per hook whatever the installed gate says; owner Q-RC14-2 (b), 2026-11-25: only
+    # one inside the repository (below the root or the git common dir): "A hooksPath outside the root with no shim
+    # reports 'not installed', with no FAIL"
+    unsafe = found is not None and not _dir_safe(found[0], found[1])
+    return found, installed, unsafe
+
+
+def _rendered(root: str, cfg: dict, read) -> dict:
+    """The generated files ``index.render`` makes (in memory), ``{rel: text}``; a refusal is its ``GateError``."""
+    return dict(index.render(root, cfg, read))
+
+
+def _tracked_hits(root: str, rendered: dict) -> list:
+    idx = os.environ.get("GIT_INDEX_FILE")  # GT13: inherited by design, but it must name a regular file (a FIFO would block git)
+    if idx is not None:
+        try:
+            regular = stat.S_ISREG(os.lstat(os.path.join(root, idx)).st_mode)
+        except (OSError, ValueError):
+            regular = False
+        if not regular:
+            raise GateError("cannot be checked: GIT_INDEX_FILE %s is not a regular file" % idx)
+    tracked = gitinfo.tracked_files(root)
+    return sorted(k for k in rendered if k in tracked)
+
+
+def _tracked(root: str, rendered: dict) -> Line:
+    hit = _tracked_hits(root, rendered)
+    return _fail("generated-tracked", ", ".join(hit)) if hit else _pass("generated-tracked")
+
+
 def _lines(root: object) -> list:
     lines: list = []
     _guarded(lines, "python", _python)
@@ -627,26 +743,12 @@ def _lines(root: object) -> list:
     except GateError as e:
         lines.append(_fail("version", str(e)))
     else:
-        if cfg["framework_version"] == pv:
-            lines.append(_pass("version"))
-        else:
-            lines.append(_fail("version", "framework_version %s differs from the plugin %s; run /strict-delivery:upgrade"
-                               % (cfg["framework_version"], pv)))
+        lines.append(_version_line(cfg, pv))
     ci = _Ci(root)
     installed = False
     unsafe = False
     try:
-        # owner Q-RC14-3, 2026-11-25 (Note H-2): "D-1: judge only the hooks dir git actually uses; with hooksPath
-        # outside the root and no shim there, report 'not installed', no FAIL, even if old shims sit in .git/hooks. D-2:
-        # an outside dir holding the shims also reports 'not installed', no FAIL": a hooks directory outside the root
-        # and the git common dir (`_locate` None) is never read, and the default .git/hooks is then not looked at
-        found = _locate(root, gitinfo.hooks_dir(root))
-        installed = found is not None and _hooks_installed(rd, root)
-        # F-20261125-h7nn (CD17 "a symlink anywhere is a conflict"; Amendment H H4/H7 fail closed): an unsafe hooks
-        # directory is reported `foreign` per hook whatever the installed gate says; owner Q-RC14-2 (b), 2026-11-25: only
-        # one inside the repository (below the root or the git common dir): "A hooksPath outside the root with no shim
-        # reports 'not installed', with no FAIL"
-        unsafe = found is not None and not _dir_safe(found[0], found[1])
+        _found, installed, unsafe = _hooks_state(rd, root, False)
         lines.append(_extras(installed, ci))
     except Exception as e:
         lines.append(_fail("extras", "cannot be checked: %s" % _why(e)))
@@ -657,8 +759,7 @@ def _lines(root: object) -> list:
             lines.append(_fail("ci", FAILED_VERSION))
         else:
             _guarded(lines, "ci", lambda: _ci_line(cfg, pv, ci.text, rd.manifest(fw)))
-    for id_, rel, style, render in (("claude-block", "CLAUDE.md", managed.HTML, templates.claude_block_body),
-                                    ("gitignore-block", ".gitignore", managed.HASH, templates.gitignore_block_body)):
+    for id_, rel, style, render in _blocks():
         if pv is None:
             lines.append(_fail(id_, FAILED_VERSION))
         else:
@@ -667,30 +768,154 @@ def _lines(root: object) -> list:
     rendered: dict = {}
 
     def _indexes() -> Line:
-        rendered.update(index.render(root, cfg, read))
+        rendered.update(_rendered(root, cfg, read))
         return _pass("indexes")
     ok = _guarded(lines, "indexes", _indexes) is not None
-
-    def _tracked() -> Line:
-        idx = os.environ.get("GIT_INDEX_FILE")  # GT13: inherited by design, but it must name a regular file (a FIFO would block git)
-        if idx is not None:
-            try:
-                regular = stat.S_ISREG(os.lstat(os.path.join(root, idx)).st_mode)
-            except (OSError, ValueError):
-                regular = False
-            if not regular:
-                raise GateError("cannot be checked: GIT_INDEX_FILE %s is not a regular file" % idx)
-        tracked = gitinfo.tracked_files(root)
-        hit = sorted(k for k in rendered if k in tracked)
-        return _fail("generated-tracked", ", ".join(hit)) if hit else _pass("generated-tracked")
     if ok:
-        _guarded(lines, "generated-tracked", _tracked)
+        _guarded(lines, "generated-tracked", lambda: _tracked(root, rendered))
     else:
         lines.append(_fail("generated-tracked", FAILED_INDEXES))
     _guarded(lines, "subagents", lambda: _subagents(root))
     lines.append(_pass("merge-mode", "merge.mode is %s" % cfg["merge"]["mode"]))
     _guarded(lines, "protection", lambda: _protection(root, cfg))
     return lines
+
+
+def _fails_of(id_: str, fn) -> list:
+    """The FAIL lines of ``_guarded(.., id_, fn)``."""
+    got: list = []
+    _guarded(got, id_, fn)
+    return [ln for ln in got if ln.status == "FAIL"]
+
+
+def _need_hooks(hooks: object) -> None:
+    if type(hooks) is not frozenset:
+        raise GateError("hooks: must be a frozenset")
+    for name in hooks:  # type: ignore[attr-defined]
+        if type(name) is not str or name not in githooks.NAMES:
+            raise GateError("hooks: %s is not a hook of this framework" % safe_text(name))
+
+
+def _index_object(root: str, cfg: dict, reason: str) -> str:
+    """The object a ``doctor.indexes`` refusal is about: ``paths.<k>`` named by a ``cfg: paths.<k> ...`` text gives its configured
+    directory; the head of the text before ``: `` (its ``:<line>`` suffix dropped) when that names an existing repository path;
+    else the config."""
+    if reason.startswith("cfg: paths."):
+        value = cfg["paths"].get(reason[len("cfg: paths."):].split(" ", 1)[0])
+        if type(value) is str:
+            return value
+    head = reason.split(": ", 1)[0]
+    base, _, line = head.rpartition(":")
+    if base != "" and line != "" and all(c in "0123456789" for c in line):  # ASCII digits only (no Unicode table)
+        head = base
+    if _normalised(head) and os.path.lexists(os.path.join(root, head)):
+        return head
+    return CONFIG
+
+
+def _hooks_shown(root: str, found: tuple) -> str:
+    """The hooks directory as doctor shows it: below the root as a relative path, below the git common directory as an absolute one."""
+    base, parts = found
+    if base == os.path.abspath(root):
+        return "/".join(parts) or "."
+    return os.path.join(base, *parts)
+
+
+def existing(root: str, planned: dict, hooks: frozenset) -> list:
+    """The FAIL lines ``doctor`` would print after an init apply that writes exactly ``planned`` and installs exactly ``hooks``,
+    restricted to the objects the apply leaves as they are (owner Q-CFG30-1 (b), Q-CFG33-1 (a): a catch-all that init's plan runs
+    after its own judges). ``[(object, Line), ...]``: ``object`` is the repository-relative path (or ``core.hooksPath``) a FAIL is
+    about, the ``Line`` is doctor's own FAIL line; only FAIL lines, in the order of doctor's stages, each stage gated off when the
+    apply writes the object it reads. ``root``: the real top level (an exact non-empty ``str`` without NUL); ``planned``: an exact
+    ``dict`` of normalised relative paths to the bytes init writes (a block write is ``None``); ``hooks``: an exact ``frozenset``
+    of the hook names (``githooks.NAMES``) init installs; else a ``GateError`` naming the parameter. Excluded: ``python`` (the
+    interpreter), ``merge-mode`` (never a FAIL), ``protection`` (it reads the host). Reads only; writes nothing, uses no network."""
+    _need_root(root, "root")
+    _need_planned(planned)
+    _need_hooks(hooks)
+    root = os.path.abspath(root)
+    rd = _Planned(root, planned)
+    out: list = []
+    try:
+        _parents(root, CONFIG)
+        cfg = config.load_read(root, lambda: rd.bytes(CONFIG))
+    except _Unreadable as e:
+        return [(CONFIG, _fail("input", "%s: %s" % (CONFIG, _config_reason(root, e))))]
+    except (GateError, ValueError, OSError) as e:
+        return [(CONFIG, _fail("input", str(e) if isinstance(e, GateError) else "%s: %s" % (type(e).__name__, e)))]
+    read = _lib_read(rd)
+    fw = plugin.framework_dir()
+    pv = None
+    try:
+        pv = plugin.version_in(rd.manifest(fw))
+    except GateError as e:
+        out.append((CONFIG, _fail("version", str(e))))
+    else:
+        line = _version_line(cfg, pv)
+        if CONFIG not in planned and line.status == "FAIL":
+            out.append((CONFIG, line))
+    ctx = cfg["paths"]["context"]
+    if ctx not in planned:
+        out.extend((ctx, ln) for ln in _fails_of("context", lambda: _context(rd, cfg)))
+    ci = _Ci(root) if WORKFLOW not in planned else None
+    if ci is not None and ci.kind == "error":
+        out.append((WORKFLOW, _extras(False, ci)))
+    try:
+        found, installed, unsafe = _hooks_state(rd, root, bool(hooks))
+    except Exception as e:
+        out.append((WORKFLOW, _fail("extras", "cannot be checked: %s" % _why(e))))
+        found, installed, unsafe = None, False, False
+    if found is not None and (installed or unsafe):
+        shown = _hooks_shown(root, found)
+        for ln in _fails_of("githooks", lambda: _githooks(rd, root)):
+            name = ln.id[len("doctor.githooks."):]
+            if name == "hooks-path":
+                out.append(("core.hooksPath", ln))
+            elif name == "framework":
+                out.append((shown, ln))
+            elif name in hooks and ln.reason == "missing":
+                continue  # apply installs this hook
+            elif unsafe:
+                out.append((shown, ln))  # the hooks directory itself is the fault, whichever hook the line names
+            else:
+                out.append((name if shown == "." else shown + "/" + name, ln))
+    if ci is not None and ci.kind == "managed":
+        if pv is None:
+            out.append((WORKFLOW, _fail("ci", FAILED_VERSION)))
+        else:
+            out.extend((WORKFLOW, ln) for ln in _fails_of("ci", lambda: _ci_line(cfg, pv, ci.text, rd.manifest(fw))))
+    for id_, rel, style, render in _blocks():
+        if rel in planned:
+            continue
+        if pv is None:
+            out.append((rel, _fail(id_, FAILED_VERSION)))
+        else:
+            out.extend((rel, ln) for ln in _fails_of(id_, lambda: _block_line(root, cfg, pv, rel, style, id_, render)))
+    try:
+        fails = _register_fails(root, read, frozenset(planned))
+    except GateError as e:
+        out.append((CONFIG, _fail("registers", str(e))))
+    except Exception as e:
+        out.append((CONFIG, _fail("registers", "cannot be checked: %s" % _why(e))))
+    else:
+        for id_, reasons in fails.items():
+            parts = id_.split(".", 2)
+            out.append((CONFIG if parts[1] == "kinds" else parts[2], _fail("registers", "; ".join(reasons))))
+    rendered: dict = {}
+
+    def _indexes() -> Line:
+        rendered.update(_rendered(root, cfg, read))
+        return _pass("indexes")
+    got = _fails_of("indexes", _indexes)
+    if got:
+        where = _index_object(root, cfg, got[0].reason)
+        out.extend([(where, got[0]), (where, _fail("generated-tracked", FAILED_INDEXES))])
+    else:
+        for ln in _fails_of("generated-tracked", lambda: [_fail("generated-tracked", p) for p in _tracked_hits(root, rendered)]):
+            out.append((ln.reason if ln.reason in rendered else CONFIG, ln))
+    if SETTINGS not in planned:
+        out.extend((SETTINGS, ln) for ln in _fails_of("subagents", lambda: _subagents(root)))
+    return out
 
 
 def check(args: list) -> Result:

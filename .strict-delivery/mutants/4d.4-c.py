@@ -29,13 +29,13 @@ M = {
     # doctor._block_line: a schema error of the block
     "4d4-c-j7": ("gates/tools/doctor.py", '    if errs:\n        return _fail(id_, "malformed: %s" % errs[0])', '    if not errs:\n        return _fail(id_, "malformed: %s" % errs[0])'),
     # doctor._registers: a passing register check
-    "4d4-c-j8": ("gates/tools/doctor.py", '    if res.ok():\n        return _pass("registers")', '    if not res.ok():\n        return _pass("registers")'),
+    "4d4-c-j8": ("gates/tools/doctor.py", '    if not fails:\n        return _pass("registers")', '    if fails:\n        return _pass("registers")'),  # re-pointed (FR1-c child 1): `res.ok()` became `not fails` (the ids left after skip) in _registers; the same passing-register condition inverted
     # doctor._protection: a missing protection setting
     "4d4-c-j9": ("gates/tools/doctor.py", '    if missing:\n        return _fail("protection", "; ".join(missing))', '    if not missing:\n        return _fail("protection", "; ".join(missing))'),
     # doctor._lines: the root inside the framework directory is refused
     "4d4-c-j10": ("gates/tools/doctor.py", '        if _inside_framework(root):\n            lines.append(_fail("input", NOT_FW % root))', '        if not _inside_framework(root):\n            lines.append(_fail("input", NOT_FW % root))'),
     # doctor._lines: the indexes rendered, so generated-tracked is checked
-    "4d4-c-j11": ("gates/tools/doctor.py", '    if ok:\n        _guarded(lines, "generated-tracked", _tracked)', '    if not ok:\n        _guarded(lines, "generated-tracked", _tracked)'),
+    "4d4-c-j11": ("gates/tools/doctor.py", '    if ok:\n        _guarded(lines, "generated-tracked", lambda: _tracked(root, rendered))', '    if not ok:\n        _guarded(lines, "generated-tracked", lambda: _tracked(root, rendered))'),  # re-pointed (FR1-c child 1): _tracked now takes (root, rendered)
     # init.py, round-4 conditions of Task 4d.1 (table 8, ids kept)
     "t8-r1": ("gates/tools/init.py", 'for p in [*dirs, state]:', 'for p in dirs:'),
     "t8-r2": ("gates/tools/init.py", 'dir_name, file_name = {}, {_fold(f): f for f in files}', 'dir_name, file_name = {}, {f: f for f in files}'),
