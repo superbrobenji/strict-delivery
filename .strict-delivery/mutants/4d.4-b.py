@@ -3,7 +3,7 @@
 # init's plan refuses every existing object that apply's doctor would FAIL on (one conflict line per object naming the path and the doctor check).
 # Rules: stream-common :84 (per-operand ids with boundary variants only, on the guard conditions this change adds; one id per other condition),
 # :70 (one id per distinct message), :100 (calls, constants and arguments that are not conditions get none), :73 (CI runs the table; par_mutants is not run here).
-# Ids 4d4-b-<n>. KILL is the generated member product tests/test_init_existing_objects.py (every id; no other module is needed).
+# Ids 4d4-b-<n>. KILL is the generated member product tests/test_init_existing_objects.py (every id but 4d4-b-112, whose pin test lives in tests/test_init_fifo_open.py).
 # Equivalent or unobservable variants, not planted: `if fd >= 0:` -> `if fd > 0:` (a descriptor is never 0 here), `if fd >= 0:` -> `if False:` (a leaked
 # descriptor is no output), the second operand `plans in faults` of the pair guard (the guard is one set test: both keys fault together or not at all),
 # the repeated message "cannot be read (%s)" of `_read_data`'s second handler (one id per distinct message: the first stands for it), `range(1, len(parts))` of
@@ -134,15 +134,20 @@ M = {
     '4d4-b-105': ('gates/tools/init.py', '"parent %s is a symlink" % linked', '"parent %s is a symlnk" % linked'),
     # final review fix round 1 (C67 A2, :84.1: one hand-picked id per changed condition that is no guard): the ternaries `None if ... is None else (object, reason)` of the three file judges and of
     # `_architecture_fault`'s walk, `_load_config`'s absent-config test and the `p is not None` filter of `_named_objects`; and (Decision (controller)) the open flag of `_read_data`
-    # (a path-safety guard statement, the class of F-20261210-hs7g: a FIFO is never opened blocking), pinned by test_fifo_is_opened_nonblocking (its id 4d4-b-112 is dropped below); A3's `_spaced` filter (:89 needs no id for the fix itself)
+    # (a path-safety guard statement, the class of F-20261210-hs7g: a FIFO is never opened blocking), pinned by test_fifo_is_opened_nonblocking (id 4d4-b-112; fix round 2, D3: the test moved to
+# tests/test_init_fifo_open.py, its own KILL module, because the mutant blocks every FIFO member of tests.test_init_existing_objects until the runner's limit, a TIMEOUT that fails the CI summary); A3's `_spaced` filter (:89 needs no id for the fix itself)
     '4d4-b-106': ('gates/tools/init.py', '    if not os.path.lexists(path):\n        return copy.deepcopy(config.DEFAULTS), False', '    if os.path.lexists(path):\n        return copy.deepcopy(config.DEFAULTS), False'),
     '4d4-b-107': ('gates/tools/init.py', '        return None if fault is None else (where, fault)', '        return None if fault is not None else (where, fault)'),
     '4d4-b-108': ('gates/tools/init.py', '[1]\n    return None if reason is None else (rel, reason)', '[1]\n    return None if reason is not None else (rel, reason)'),
     '4d4-b-109': ('gates/tools/init.py', 'if errs else None\n    return None if reason is None else (rel, reason)', 'if errs else None\n    return None if reason is not None else (rel, reason)'),
     '4d4-b-110': ('gates/tools/init.py', '[:_REASON_MAX]\n    return None if reason is None else (rel, reason)', '[:_REASON_MAX]\n    return None if reason is not None else (rel, reason)'),
     '4d4-b-111': ('gates/tools/init.py', 'for p in pair.groups() if p is not None)', 'for p in pair.groups() if p is None)'),
-# dropped 4d4-b-112: :89 (`os.O_RDONLY | getattr(os, "O_NONBLOCK", 0)` -> `os.O_RDONLY`, init.py `_read_data`): on its whole KILL module the mutant blocks every FIFO member (TIMEOUT on both interpreters, mutations/fr-a2-a4.md RUN 3), and a TIMEOUT fails the CI summary; the flag is pinned by test_fifo_is_opened_nonblocking, whose kill of this mutant is recorded in mutations/fr-a2-a4.md (scratch table, that one method, KILLED on both interpreters)
+    '4d4-b-112': ('gates/tools/init.py', '        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))', '        fd = os.open(path, os.O_RDONLY)'),
     '4d4-b-113': ('gates/tools/init.py', 'for k in found if " " in k)', 'for k in found if ": " in k)'),
+    # final review fix round 2 (D1, :84.1 one hand-picked id per changed regex piece of `_mask`'s lookahead; the red-on-parent run of mutations/fr2-d1-d3.md covers the pair, :89):
+    # the exclusion of managed's own `": managed block malformed: <field>: "` separator (the condition of `own`), and the end of the line as the end of a name (`|$`, removed)
+    '4d4-b-114': ('gates/tools/init.py', 'if k.endswith(_MALFORMED) else ""', 'if not k.endswith(_MALFORMED) else ""'),
+    '4d4-b-115': ('gates/tools/init.py', '| \\(| is not a directory)" % (re.escape(k), own)', '| \\(| is not a directory|$)" % (re.escape(k), own)'),
 }
 KILL = {
     '4d4-b-1': ('tests.test_init_existing_objects',),
@@ -250,7 +255,10 @@ KILL = {
     '4d4-b-109': ('tests.test_init_existing_objects',),
     '4d4-b-110': ('tests.test_init_existing_objects',),
     '4d4-b-111': ('tests.test_init_existing_objects',),
+    '4d4-b-112': ('tests.test_init_fifo_open',),
     '4d4-b-113': ('tests.test_init_existing_objects',),
+    '4d4-b-114': ('tests.test_init_existing_objects',),
+    '4d4-b-115': ('tests.test_init_existing_objects',),
 }
 GUARD = (
     '4d4-b-1',
@@ -331,4 +339,7 @@ GUARD = (
     '4d4-b-102',
     '4d4-b-103',
     '4d4-b-104',
+    '4d4-b-112',
+    '4d4-b-114',
+    '4d4-b-115',
 )

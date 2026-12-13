@@ -511,11 +511,19 @@ def _spaced(paths) -> list:
     return sorted((k for k in found if " " in k), key=len, reverse=True)
 
 
+_MALFORMED = ": managed block malformed"  # ``managed.plan``'s separator (gates/lib/managed.py): its reason ``<field>: <text>`` holds a ": " too
+
+
 def _mask(line: str, spaced: list) -> str:
     """``line`` with each name of ``spaced`` that stands where a plan line puts an object (the start, after ``" and "``, after
-    ``"parent "``, and ends the name: ``": "``, ``" ("``, ``" is not a directory"`` or the end) replaced by a token without a space."""
+    ``"parent "``) and is followed by the separator its producer writes after an object (``": "``, ``" ("`` or ``" is not a
+    directory"``) replaced by a token without a space. Never at the end of a line (final review fix round 2, D1: a line
+    ``a: is a symlink`` is the line of ``a``, not of a configured path spelled so). A name that ends in ``_MALFORMED`` and is
+    followed by ``": <field>: "`` is the path of ``managed.plan``'s line ``<path>: managed block malformed: <field>: <text>``
+    plus its separator, not a name: that line's object is the path before the separator."""
     for i, k in enumerate(spaced):
-        pattern = r"(?:^|(?<= and )|(?<=parent ))%s(?=: | \(| is not a directory|$)" % re.escape(k)
+        own = r"(?!: [a-z]+: )" if k.endswith(_MALFORMED) else ""
+        pattern = r"(?:^|(?<= and )|(?<=parent ))%s%s(?=: | \(| is not a directory)" % (re.escape(k), own)
         line = re.sub(pattern, lambda _m, i=i: "\0%d\0" % i, line)
     return line
 

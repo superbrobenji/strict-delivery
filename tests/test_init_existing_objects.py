@@ -124,8 +124,22 @@ STATES = {
 # the state directory ``CLAUDE.md/<n>`` below the planned file ``CLAUDE.md`` is ``_dir_plan``'s line already) and ``ctx`` (the
 # context-overlap filter of ``_build``, U1: the state directory ``a: x`` is ``_dir_plan``'s line, and its name must not hide the line
 # of the context inside the state directory ``<n>``). The product is names x sites; no member is filtered out.
-NAMES = ("a: b", "a (b)")
-NAME_SITES = ("dup", "sib", "overlap", "ctx")
+#
+# Final review fix round 2 (D1, D2): ``NAMES`` gains ``a: is a symlink``, a configured name that spells the whole line of another
+# object (the link ``a``: ``a: is a symlink``), and NAME_SITES gains ``planned`` (D2: ``_doctor_planned``, the caller of
+# ``_reported_names`` no site reached; the decisions path is the name with its ``a`` read as ``.claude``, a planned directory). The
+# site ``ctx`` reads the link ``a`` (the head of the third name) as its other state directory, so the third name is the line of
+# another object there. The other members of the class of D1 are ``COLLIDE``: a configured name that equals another object's head
+# plus ``": "`` and its reason, at each reader of a conflict line's head: ``named`` (``_named_objects``: the link ``a``, the reviews
+# link ``a/rev`` below it, one line), ``overlap`` (``_state_overlap``: the link ``CLAUDE.md``, the state directory ``CLAUDE.md/x``
+# below it), ``planned`` (``_doctor_planned``: the link ``.claude``, architecture ``.claude``) and ``managed`` (``managed``'s own
+# line ``<path>: managed block malformed: <reason>`` holds ``": "`` in its reason: the name ``.gitignore: managed block malformed``
+# must not hide the path ``.gitignore`` that ``_doctor_planned`` compares).
+NAMES = ("a: b", "a (b)", "a: is a symlink")
+NAME_SITES = ("dup", "sib", "overlap", "ctx", "planned")
+COLLIDE = {"named": "a: is a symlink", "overlap": "CLAUDE.md: is a symlink", "planned": ".claude: is a symlink",
+           "managed": ".gitignore: managed block malformed"}
+OTHER_NAME = {"a: b": "a: x", "a (b)": "a (x)", "a: is a symlink": "a"}  # the second state directory of ``ctx``
 # Fix round 1 part b2 (F-20261211-4a2u, W, D): the workflow's parents (``ci-gh``: ``.github``, ``ci-ghwf``: ``.github/workflows``)
 # are states of the product too; ``doctor._read_bytes`` FAILs on a parent that is a link or no directory (``doctor.extras``). D:
 # a generated workflow (its first line the generated-file header) that ``doctor._ci_line`` FAILs on (``doctor.ci``): another pin,
@@ -197,6 +211,7 @@ def members():
         out.extend(("ctl-" + key, "default", st) for st in CONTROL_STATES + LOCKED)
     out.extend((s, "moved" if s == "healthy-moved" else "default", "-") for s in SINGLES)
     out.extend(("name-" + site, "default", n) for site in NAME_SITES for n in NAMES)
+    out.extend(("collide-" + site, "default", n) for site, n in COLLIDE.items())
     return out
 
 
@@ -207,7 +222,8 @@ def members():
 # 259 (245 as root) before this round: 318 + 24 L. Fix round 2: the workflow's two link-to-directory states (12 + 2 = 14), and the 14
 # states of ``config.yml``: 318 + 2 + 14 = 334 + 24 L. Final review fix round 1: A4 adds the state ``unreadable`` to the three file
 # keys at two layouts (6 L, so the guarded keys are 146 + 12 L), A3 the names x sites product 2 x 4 = 8: 342 + 30 L.
-MEMBER_COUNT = 146 + 35 + 9 + 16 + 40 + 35 + 14 + 14 + 25 + 8 + 30 * len(LOCKED)
+# Fix round 2: D1 and D2 make it 3 names x 5 sites = 15, and the 4 members of COLLIDE: 8 + 11 = 19, so 353 + 30 L.
+MEMBER_COUNT = 146 + 35 + 9 + 16 + 40 + 35 + 14 + 14 + 25 + 19 + 30 * len(LOCKED)
 
 
 def snapshot(root):
@@ -376,8 +392,14 @@ def expected_config(state):
 
 
 def other_name(n):
-    """A second name of the same form as ``n`` (``a: b`` and ``a: x``, ``a (b)`` and ``a (x)``): the two share the head ``a``."""
-    return n.replace("b", "x")
+    """The second state directory of site ``ctx`` for name ``n`` (``OTHER_NAME``, by hand): ``a: x`` and ``a (x)`` share the head ``a``
+    with ``a: b`` and ``a (b)``; for ``a: is a symlink`` it is ``a`` itself, the object whose line (``a: is a symlink``) spells the name."""
+    return OTHER_NAME[n]
+
+
+def planned_name(n):
+    """Site ``planned``: the name ``n`` with its leading ``a`` read as ``.claude``, a directory init plans (``.claude/settings.json``)."""
+    return ".claude" + n[1:]
 
 
 def expected_name(site, n):
@@ -391,8 +413,26 @@ def expected_name(site, n):
         return [link % n, key_line("a/rev", ["reviews"], SYM % "a/rev", ["doctor.registers"])]
     if site == "overlap":  # ``CLAUDE.md`` is a directory: managed's line; the state directory below it is ``_dir_plan``'s line
         return [link % ("CLAUDE.md/" + n), "CLAUDE.md: exists and is not framework-managed"]
+    if site == "planned":  # D2: decisions is the link ``.claude...``; architecture ``.claude`` is a planned directory, another object
+        return [link % planned_name(n), ".claude (paths.architecture) and .claude (planned directory): the same path under the ASCII "
+                "case map; doctor refuses this layout (doctor.indexes)"]
     # ctx: the context lies inside the state directory ``n`` (claims); the state directory ``other`` is a link, another object
     return [link % other_name(n), "%s/ctx.yml: inside the state directory %s" % (n, n)]
+
+
+def expected_collide(site, n):
+    """By hand, from ``_dir_plan``'s, ``_doctor_layout``'s and ``managed``'s own texts: the conflict lines of a ``COLLIDE`` member, each
+    object once (F-20261211-y6iv). The configured name ``n`` is no object of the plan beside the one whose line it spells."""
+    if site == "named":  # decisions ``a/x`` and reviews ``a/rev`` lie below the link ``a``: one object, one line
+        return ["a: is a symlink"]
+    if site == "overlap":  # the state directory ``CLAUDE.md/x`` lies below the link ``CLAUDE.md``: ``_dir_plan``'s line names it
+        return ["CLAUDE.md: is a symlink"]
+    if site == "planned":  # architecture ``.claude`` is the link: named by ``_dir_plan``, no ``planned directory`` line for it
+        return [".claude: is a symlink", ".claude/settings.json: parent .claude is not a directory",
+                ".claude (architecture) and .claude/d (decisions): one lies inside the other under the ASCII case map; "
+                "doctor refuses this layout (doctor.indexes)"]
+    # managed: the reviews path ``.gitignore`` is the file whose block is malformed: managed's line names it, once
+    return [".gitignore: managed block malformed: block: begin marker malformed: line 1"]
 
 
 def expected(m):
@@ -403,6 +443,8 @@ def expected(m):
         return expected_config(state)
     if obj.startswith("name-"):  # A3 (U1): a path that holds ": " or " (" is one name; the lines by hand, each object once
         return expected_name(obj[5:], state)
+    if obj.startswith("collide-"):  # D1: a configured name that spells another object's whole conflict line
+        return expected_collide(obj[8:], state)
     if obj in BAD_TEXT and state in BAD_TEXT[obj]:  # E3: doctor's own validator refuses the bytes
         return ("content", LAYOUTS[layout][obj], obj, "doctor.context" if obj == "context" else "doctor.registers")
     if obj in PARENT_OBJECTS:  # W1, W2
@@ -651,9 +693,22 @@ class Cases(helpers.GitIsolatedTestCase):
         elif site == "overlap":  # ``CLAUDE.md`` a directory holding the link ``<n>``
             os.makedirs(os.path.join(root, "CLAUDE.md"))
             os.symlink(target, os.path.join(root, "CLAUDE.md", n))
+        elif site == "planned":  # D2: ``<n>`` (decisions) a link whose head starts ``.claude``; architecture ``.claude`` is absent
+            os.symlink(target, os.path.join(root, planned_name(n)))
         else:  # ctx: ``other`` a link, ``<n>`` (claims) a real directory
             os.symlink(target, os.path.join(root, other_name(n)))
             os.mkdir(os.path.join(root, n))
+
+    def shape_collide(self, root, site):
+        """D1: the files of a ``COLLIDE`` member (``expected_collide`` has the lines). The object whose line the name spells is a link to
+        the real directory ``target`` (``named``: ``a``, ``overlap``: ``CLAUDE.md``, ``planned``: ``.claude``), or a file with a
+        malformed managed block (``managed``: ``.gitignore``)."""
+        target = os.path.join(root, "target")
+        os.mkdir(target)
+        if site == "managed":
+            self.write(os.path.join(root, ".gitignore"), "# strict-delivery:begin x\n")
+        else:
+            os.symlink(target, os.path.join(root, {"named": "a", "overlap": "CLAUDE.md", "planned": ".claude"}[site]))
 
     def shim(self, path, name):
         """A valid hook shim at ``path``: what ``githooks.status`` calls ``ok`` (the bytes ``githooks.shim`` gives, mode 0o755)."""
@@ -714,7 +769,13 @@ class Cases(helpers.GitIsolatedTestCase):
             custom = {"dup": {"specs": state + "/specs", "plans": state + "/specs"},
                       "sib": {"decisions": state, "reviews": "a/rev"},
                       "overlap": {"decisions": "CLAUDE.md/" + state},
-                      "ctx": {"decisions": other_name(state), "claims": state, "context": state + "/ctx.yml"}}[obj[5:]]
+                      "ctx": {"decisions": other_name(state), "claims": state, "context": state + "/ctx.yml"},
+                      "planned": {"decisions": planned_name(state), "architecture": ".claude"}}[obj[5:]]
+        elif obj.startswith("collide-"):  # D1: ``state`` is the configured name that spells another object's line
+            custom = {"named": {"decisions": "a/x", "claims": state, "reviews": "a/rev"},
+                      "overlap": {"decisions": "CLAUDE.md/x", "claims": state},
+                      "planned": {"decisions": ".claude/d", "architecture": ".claude", "claims": state},
+                      "managed": {"reviews": ".gitignore", "claims": state}}[obj[8:]]
         if obj.startswith("pair-migrate"):
             shutil.copytree(self.migrate_template(), root, symlinks=True)
             answers = self.ans_mig
@@ -731,6 +792,8 @@ class Cases(helpers.GitIsolatedTestCase):
             self.shape_config(d, root, state)
         elif obj.startswith("name-"):  # A3 (U1)
             self.shape_name(d, root, obj[5:], state)
+        elif obj.startswith("collide-"):  # D1
+            self.shape_collide(root, obj[8:])
         elif obj == "ci-off" and state.startswith("gen-"):  # D
             self.generated(root, state)
         elif obj == "ci-off":  # E2
@@ -919,7 +982,7 @@ class TestMembers(Cases):
     def test_generator(self):  # the product of the dimensions, counted by hand
         ms = members()
         self.assertEqual((len(ms), len(set(ms))), (MEMBER_COUNT, MEMBER_COUNT))
-        self.assertEqual(MEMBER_COUNT, 372 if CAN_LOCK else 342)
+        self.assertEqual(MEMBER_COUNT, 383 if CAN_LOCK else 353)
         for obj, n in N_GUARDED.items():
             self.assertEqual(len(STATES[obj]), n, obj)
         self.assertEqual(sorted(DEFAULT), sorted(MOVED))
@@ -967,19 +1030,11 @@ class TestMembers(Cases):
     def test_names(self):  # A3, U1: a path that holds ": " or " (" is one name at every site that reads a conflict line's head
         self.assertEqual(self.group(lambda m: m[0].startswith("name-")), len(NAMES) * len(NAME_SITES))
 
-    def test_fifo_is_opened_nonblocking(self):  # A2 (init.py ``_read_data``): a FIFO is never opened blocking, so the open flag has O_NONBLOCK
-        real, flags = os.open, []
+    def test_collisions(self):  # D1: a configured name that spells another object's whole conflict line, at each reader of a line's head
+        self.assertEqual(self.group(lambda m: m[0].startswith("collide-")), len(COLLIDE))
 
-        def opener(path, flag, *args, **kwargs):
-            if type(path) is str and path.endswith("/INDEX.md"):
-                flags.append(flag)
-            return real(path, flag | os.O_NONBLOCK, *args, **kwargs)  # the test itself never blocks, whatever ``init`` passes
-        with tempfile.TemporaryDirectory(dir=self.tmp) as d:
-            root, answers = self.build(os.path.realpath(d), ("index", "default", "fifo"))
-            with mock.patch.object(init.os, "open", side_effect=opener):
-                code, out = self.init("plan", root, answers)
-        self.assertEqual(code, 1, out)
-        self.assertTrue(flags and all(f & os.O_NONBLOCK for f in flags), flags)
+    # test_fifo_is_opened_nonblocking moved (not deleted) to tests/test_init_fifo_open.py (fix round 2, D3): a mutant of its open flag
+    # blocks every FIFO member of this module, so its planted bug 4d4-b-112 needs a module of its own to be killed without a TIMEOUT.
 
     def test_unreadable_component(self):  # an lstat error that is neither ENOENT nor ENAMETOOLONG is the fault, in doctor's words
         want = ("docs/strict-delivery/architecture.md (paths.architecture): docs/strict-delivery/architecture.md cannot be "
