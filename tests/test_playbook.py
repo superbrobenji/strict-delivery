@@ -171,18 +171,18 @@ def intro(text):
 def key_problems(rows):
     out = []
     for i, key in SPEC8_KEYS.items():
-        if i > len(rows) or key.lower() not in rows[i - 1]["rule"].lower():
+        if i > len(rows) or not pinned_in(key, rows[i - 1]["rule"]):     # F-20261213-xc5s: whole word run, as the pins
             out.append("key %d %r" % (i, key))
     return out
 
 
 def phrase_problems(rows):
-    rule = {r["id"]: r["rule"].lower() for r in rows}
+    rule = {r["id"]: r["rule"] for r in rows}
     out = []
     for table in (RULE_PHRASES, RESUME_PHRASES):
         for rid, phrases in table.items():
             for s in phrases:
-                if s.lower() not in rule.get(rid, ""):
+                if not pinned_in(s, rule.get(rid, "")):                 # F-20261213-xc5s
                     out.append("phrase %s %r" % (rid, s))
     return out
 
@@ -199,7 +199,7 @@ def column_problems(rows):
 
 
 def intro_problems(text):
-    return ["intro %r" % s for s in INTRO_REQUIRED if s not in intro(text)]
+    return ["intro %r" % s for s in INTRO_REQUIRED if not pinned_in(s, intro(text), fold=False)]   # F-20261213-xc5s
 
 
 # A pinned text counts only as a whole word run (F-20261213-eavz): where the pin's first or last character is an ASCII
@@ -210,10 +210,10 @@ def intro_problems(text):
 _WORD = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
 
 
-def pinned_in(pin, cell):
-    """Whether `pin` occurs in `cell` (case-insensitive) with no ASCII letter or digit touching an end of the pin that
-    is itself a letter or a digit."""
-    low, p = cell.lower(), pin.lower()
+def pinned_in(pin, cell, fold=True):
+    """Whether `pin` occurs in `cell` (case-insensitive unless fold is False) with no ASCII letter or digit touching an
+    end of the pin that is itself a letter or a digit."""
+    low, p = (cell.lower(), pin.lower()) if fold else (cell, pin)
     at = low.find(p)
     while p and at >= 0:
         end = at + len(p)
@@ -252,7 +252,8 @@ def why17_problems(rows):
 
 def restored_problems(rows):
     rule = {r["id"]: r["rule"] for r in rows}
-    return ["restored %s %r" % (rid, p) for rid, ps in RESTORED.items() for p in ps if p not in rule.get(rid, "")]
+    return ["restored %s %r" % (rid, p) for rid, ps in RESTORED.items() for p in ps
+            if not pinned_in(p, rule.get(rid, ""), fold=False)]       # F-20261213-xc5s
 
 
 def fixed_split(text):
@@ -696,9 +697,10 @@ class ContentChecksRefuseTest(unittest.TestCase):
         t = changed(t, self.cell("SD-R8", 1), self.cell("SD-R8", 1) + " An epic too.")
         self.assertEqual(key_problems(table_rows(t)), ["key 7 'epic'"])
 
-    def test_key_inside_longer_word_accepted(self):            # K1: substring, so 'epics' satisfies 'epic'
+    def test_key_inside_longer_word_refused(self):             # K1, F-20261213-xc5s: 'epics' no longer satisfies 'epic'
+        # (was test_key_inside_longer_word_accepted, which pinned the substring check; the stricter check is the point)
         rows = table_rows(self.with_cell("SD-R7", 1, self.cell("SD-R7", 1).replace("an epic", "epics")))
-        self.assertEqual(key_problems(rows), [])
+        self.assertEqual(key_problems(rows), ["key 7 'epic'"])
 
     def test_each_key_missing(self):                           # K2, K12, K16, K18
         for i, key in SPEC8_KEYS.items():
@@ -993,6 +995,89 @@ class PinGlueTest(unittest.TestCase):
         t = self.text.replace(cell, "Files pile upx and also xpile up.", 1)
         self.assertEqual(pin_problems(t, table_rows(t)), ["pin missing SD-R13 why 'pile up'",
                                                           "unpinned sentence SD-R13 why 'Files pile upx and also xpile up.'"])
+
+
+def phrase_sites(text, rows):
+    """Every required-text check of this module over its literals (F-20261213-xc5s): (site, base text, cell, phrase,
+    fold, the problem line that check gives for the phrase, the check run on a changed base text)."""
+    rule = {r["id"]: r["rule"] for r in rows}
+    out = []
+    for i, key in SPEC8_KEYS.items():
+        out.append(("key_problems", text, rows[i - 1]["rule"], key, True, "key %d %r" % (i, key),
+                    lambda t: key_problems(table_rows(t))))
+    for table in (RULE_PHRASES, RESUME_PHRASES):
+        for rid, phrases in table.items():
+            for s in phrases:
+                out.append(("phrase_problems", text, rule[rid], s, True, "phrase %s %r" % (rid, s),
+                            lambda t: phrase_problems(table_rows(t))))
+    for s in INTRO_REQUIRED:
+        out.append(("intro_problems", text, intro(text), s, False, "intro %r" % s, intro_problems))
+    for rid, ps in RESTORED.items():
+        for p in ps:
+            out.append(("restored_problems", text, rule[rid], p, False, "restored %s %r" % (rid, p),
+                        lambda t: restored_problems(table_rows(t))))
+    for stem, secs in PLAYBOOK_SECTIONS.items():
+        base = read("playbook/%s.md" % stem)
+        for h, phrases in secs:
+            for s in phrases:
+                out.append(("b3_key_phrase_problems", base, pc.section(base, h), s, True, "%s %r" % (h, s),
+                            lambda t, stem=stem: b3_key_phrase_problems(stem, t)))
+    return out
+
+
+class PhraseGlueTest(unittest.TestCase):
+    """F-20261213-xc5s: a required phrase counts only where no letter or digit touches it, at every required-text check
+    of this module; each cell below changes the real file (or the real playbook file of the section)."""
+    DIGITS = "0123456789"
+
+    def setUp(self):
+        self.text = read(RULES)
+        self.sites = phrase_sites(self.text, table_rows(self.text))
+
+    def sides(self, phrase):
+        """(buildable sides, filtered (side, reason) pairs): an edge that is not an ASCII letter or digit has no
+        boundary to break."""
+        built, filtered = [], []
+        for side in ("after", "before"):
+            edge = phrase[-1] if side == "after" else phrase[0]
+            if edge.isascii() and edge.isalnum():
+                built.append(side)
+            else:
+                filtered.append((side, "the %s edge %r is not a letter or digit" % (side, edge)))
+        return built, filtered
+
+    def test_generator_covers_every_literal(self):
+        want = {"key_problems": len(SPEC8_KEYS),
+                "phrase_problems": sum(len(p) for t in (RULE_PHRASES, RESUME_PHRASES) for p in t.values()),
+                "intro_problems": len(INTRO_REQUIRED),
+                "restored_problems": sum(len(p) for p in RESTORED.values()),
+                "b3_key_phrase_problems": sum(len(p) for secs in PLAYBOOK_SECTIONS.values() for _, p in secs)}
+        got = {}
+        for site, *_ in self.sites:
+            got[site] = got.get(site, 0) + 1
+        self.assertEqual(got, want)
+        for n in want.values():
+            self.assertGreater(n, 0)
+        self.assertEqual(self.sides("`rule-override`"), ([], [("after", "the after edge '`' is not a letter or digit"),
+                                                              ("before", "the before edge '`' is not a letter or digit")]))
+        self.assertEqual(self.sides("epic")[0], ["after", "before"])
+
+    def test_every_required_phrase_refused_with_a_character_glued_either_side(self):   # seeded: one ASCII letter or digit per cell
+        rng = random.Random(20261213)
+        bases = {}
+        for site, base, cell, s, fold, line, run in self.sites:
+            if (site, id(base)) not in bases:             # the real file passes each check, once per base text
+                with self.subTest(site=site, case="unglued"):
+                    self.assertEqual(run(base), [])
+                    bases[(site, id(base))] = True
+            built, _ = self.sides(s)
+            for side in built:
+                ch = rng.choice(LETTERS + self.DIGITS)
+                with self.subTest(site=site, phrase=s, side=side, glued=ch):
+                    self.assertEqual(base.count(cell), 1)
+                    t = base.replace(cell, glue(cell, s, side, ch), 1)
+                    self.assertNotEqual(t, base)
+                    self.assertIn(line, run(t))
 
 
 # F-B21RR2-1 members: stops, closer runs and what follows the run with no whitespace (expected sentence = the text after
@@ -1615,7 +1700,7 @@ class PlaybookFilesTest(unittest.TestCase):
             for h, phrases in secs:
                 body = pc.section(t, h)
                 for s in phrases:
-                    self.assertIn(s.lower(), body.lower(), (stem, h, s))
+                    self.assertTrue(pinned_in(s, body), (stem, h, s))      # F-20261213-xc5s: whole word run
 
     def test_key_phrase_only_in_another_section_fails(self):      # A5: the check reads the named section only
         t = read("playbook/review.md")
@@ -3031,8 +3116,8 @@ def b3_in_section(text, heading, fn):
 def b3_key_phrase_problems(stem, text):
     out = []
     for h, phrases in PLAYBOOK_SECTIONS.get(stem, []):
-        body = pc.section(text, h).lower()
-        out += ["%s %r" % (h, s) for s in phrases if s.lower() not in body]
+        body = pc.section(text, h)
+        out += ["%s %r" % (h, s) for s in phrases if not pinned_in(s, body)]      # F-20261213-xc5s
     return out
 
 
