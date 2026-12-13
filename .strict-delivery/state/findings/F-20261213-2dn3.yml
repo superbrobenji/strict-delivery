@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261213-2dn3
-status: open
+status: fixed-unpinned
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk22-rv2.md F2-4
 severity: LOW
 class: "mutation transcripts whose red run precedes a correction of the tests' expected values: mutations/3b.3-final-fd.txt (red-run.txt 16:12 before the two expectations of test_rv1_prune_refmap_and_case_variants were corrected at 16:22); the reviewer confirmed both members red at 08d7727 with either expectation"
@@ -13,11 +13,22 @@ owner:
   task: 3b.3
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 84a4846945ec18fdcf9eed36a395e9b9f47e4db7
+  - 84a4846945ec18fdcf9eed36a395e9b9f47e4db7:.strict-delivery/state/plans/2026-10-31-strict-delivery-framework/mutations/3b.3-final-fd.txt
 history:
   - status: open
     sha: cc5a1243244811eb2d99da6ca6beb4f15f1e2819
     by: controller-hk22
+  - status: planned
+    sha: 84a4846945ec18fdcf9eed36a395e9b9f47e4db7
+    by: implementer-hk23e
+  - status: in-progress
+    sha: 84a4846945ec18fdcf9eed36a395e9b9f47e4db7
+    by: implementer-hk23e
+  - status: fixed-unpinned
+    sha: 84a4846945ec18fdcf9eed36a395e9b9f47e4db7
+    by: implementer-hk23e
 review_round: 3
 caused_by_change: true
 dimension: mutation transcript red evidence
