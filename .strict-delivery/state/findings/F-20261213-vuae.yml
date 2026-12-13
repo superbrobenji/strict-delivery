@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261213-vuae
+status: open
+source: "CI strict-delivery-docs 49114649380 on c62eb26, job docs (1) 151082059905: tests.test_ci_shards ModuleSetTest.test_real_tree_split_is_the_hand_computed_greedy_split FAILED at tests/test_ci_shards.py:366 (test_init_reviews not in shard 2): the narrowing round grew tests/test_init.py, tests/test_init_migrate.py, tests/test_managed.py and tests/test_docmove.py, which changes the size-weighted greedy split the test's hand-computed walk pins; shards 3-5 were cancelled (fail-fast), so their result is unknown"
+severity: LOW
+class: "size-weighted shard pins of the real tree made stale by test-module growth: tests/test_ci_shards.py:347-368 (the hand-computed walk; search the module for other real-tree pins)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: residual-batch-2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: d521e65d2b118fb0544ac4cd3ebfe25ff7de6fca
+    by: controller-residual-25
+review_round: 3
+caused_by_change: true
+dimension: "cross-stream test literal: CI shard split"

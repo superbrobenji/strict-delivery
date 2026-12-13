@@ -10,7 +10,7 @@ repro: null
 owner:
   kind: plan
   plan: 2026-10-31-strict-delivery-framework
-  task: "6R.2-F follow-up: parent swap during a write (proposed)"
+  task: residual-batch-2
 pin: null
 ruling: null
 evidence: []
