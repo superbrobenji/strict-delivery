@@ -77,7 +77,7 @@ def _gh_lines(ctx: HookContext, command: str, access) -> list:
     (``gh_refusals`` reads no git or state but for the ``cd <dir> &&`` form of a passing ``gh pr merge``, where a git error is
     the config refusal; ``gh pr merge`` reads ``merge.mode`` of the loaded config), so no git error can hide a gh line (WH6)."""
     cfg = ctx.cfg
-    base =config.DEFAULTS["base_branch"] if cfg is None else cfg["base_branch"]   # `gh_refusals` reads no base: a non-empty name
+    base = config.DEFAULTS["base_branch"] if cfg is None else cfg["base_branch"]   # `gh_refusals` reads no base: a non-empty name
     p = Policy(root=ctx.root, cfg=cfg, cfg_error=ctx.cfg_error, env=ctx.env, aliases={}, branch=None, base=base,
                agent_key=ctx.agent_id if ctx.agent_id is not None else "session", cwd=ctx.cwd, state_access=access)
     return gh_refusals(command, p)
