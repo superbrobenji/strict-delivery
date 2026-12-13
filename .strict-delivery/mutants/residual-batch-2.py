@@ -16,6 +16,7 @@ M = {
     'RS11': ('tests/root_swap.py', '        if len(self.calls) != WRITE_AT[self.moment]:\n', '        if len(self.calls) == WRITE_AT[self.moment]:\n'),
     'RS12': ('tests/root_swap.py', '            if WRITE_AT[moment] > FIXTURE_WRITES[caller]:\n', '            if WRITE_AT[moment] >= FIXTURE_WRITES[caller]:\n'),
     'RS13': ('tests/root_swap.py', 'if c[0] == caller and (c[0], c[1]) not in PINNED]', 'if c[0] == caller and (c[0], c[1]) in PINNED]'),
+    'RS27': ('tests/root_swap.py', 'dir_fd, short or unbuildable(kind)))', 'dir_fd, short and unbuildable(kind)))'),
     # dropped RS14: guard of a shared test helper, not weakened (stream-common :74): _str, the exact-type check of every public parameter
     # dropped RS15: guard of a shared test helper, not weakened (stream-common :74): _below, the strict containment of a path in the sandbox
     # dropped RS16: guard of a shared test helper, not weakened (stream-common :74): unbuildable, the os.mkfifo reason
@@ -36,5 +37,5 @@ KILL = {
     'RS04': ('tests.test_managed',), 'RS05': ('tests.test_managed',), 'RS06': ('tests.test_managed',),
     'RS07': ('tests.test_managed',), 'RS08': ('tests.test_managed',), 'RS09': ('tests.test_managed',),
     'RS10': ('tests.test_managed',), 'RS11': ('tests.test_managed',), 'RS12': ('tests.test_managed',),
-    'RS13': ('tests.test_managed',),
+    'RS13': ('tests.test_managed',), 'RS27': ('tests.test_managed',),
 }
