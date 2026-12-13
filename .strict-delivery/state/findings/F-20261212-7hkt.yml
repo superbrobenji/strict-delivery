@@ -3,9 +3,12 @@ id: F-20261212-7hkt
 status: fixed-unpinned
 source: CI run 49014048250 job 150764116098 (a474e96 planted-bug baseline)
 severity: LOW
-class: "os.path.realpath on a -C or cd word that holds a lone surrogate: tests/test_hook_bash_rules.py test_cd6 (:2871-:2876) pins gates/hooks/pre_bash.py _named_top (:93) and gates/lib/bashpolicy.py target_root (:765), which catch GateError only; os.path.realpath raises UnicodeEncodeError for a lone high surrogate (\\ud800) on 3.13 on every platform and on 3.9 on Linux (CI 3.9.25: the hook's catch-all line, not G_CD), and returns on 3.9 on macOS; a lone low surrogate (\\udc80-\\udcff, surrogateescape) encodes on every platform; other members searched: gates/lib/bashpolicy.py:2048 realpath of a path from git's output and a constant, gates/lib/gitinfo.py:372 lstat of a caller path list, gates/lib/bashpolicy.py:157 os.path.isabs (pure)"
+class: "os.path.realpath on a -C or cd word that holds a lone surrogate: tests/test_hook_bash_rules.py test_cd6 (:2871-:2876) pins gates/hooks/pre_bash.py _named_top (:93) and gates/lib/bashpolicy.py target_root (:765), which catch GateError only; os.path.realpath raises UnicodeEncodeError for a lone high surrogate (\\ud800) on 3.13 on every platform and on 3.9 on Linux (CI 3.9.25: the hook's catch-all line, not G_CD), and returns on 3.9 on macOS; a lone low surrogate (\\udc80-\\udcff, surrogateescape) encodes on every platform; other members searched: gates/lib/bashpolicy.py:2048 realpath of a path from git's output and a constant, gates/lib/gitinfo.py:372 lstat of a caller path list, gates/lib/bashpolicy.py:157 os.path.isabs (pure); read verdict (review hk21-rvb F1, Decision (controller) of hooks stream controller 21): a read naming such a directory (git -C or cd with status or fetch) passes on every cell, as a read naming an absent directory does, per spec docs/strict-delivery/specs/2026-10-31-strict-delivery-framework-design.md:692 'Matrix: Python 3.9 and 3.13 on ubuntu and macOS. Gate output does not depend on the interpreter'; a write or the cd form of gh pr merge gets the named refusal on every cell"
 siblings: []
-cites: []
+cites:
+  - file: docs/strict-delivery/specs/2026-10-31-strict-delivery-framework-design.md
+    lines: "692"
+    sha: 72419f9
 repro: null
 owner:
   kind: plan

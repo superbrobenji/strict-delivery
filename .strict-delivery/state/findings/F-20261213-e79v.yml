@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261213-e79v
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk21-rv.md F2
+severity: LOW
+class: record F-20261212-q9qi's class statement left out review hk21-rv F1's members (tests/basemover_cases.py:266, :275 and the nine creations inside covered classes) and named :267, now :275; text only (round rule 1)
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 72419f98261b9302499f1950d908b6179bce0e0b
+    by: controller-hk22
+review_round: 5
+caused_by_change: true
+dimension: record class statement completeness

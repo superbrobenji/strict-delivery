@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261213-3pvj
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk21-rvb.md F1
+severity: LOW
+class: "reads with a lone-high-surrogate -C or cd word newly pass on 3.13 and Linux 3.9 (the parent 89b3527 gave the hook's catch-all): git -C '/x/\\ud800' status, git -C '/x/\\ud800' fetch, cd '/x/\\ud800' && git status, cd '/x/\\ud800' && git fetch; decided (controller, hooks 21) per spec :692 'Gate output does not depend on the interpreter'; the fix report quoted no sentence; the quote is added to mutations/3b.3-sur.txt and record F-20261212-7hkt"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 72419f98261b9302499f1950d908b6179bce0e0b
+    by: controller-hk22
+review_round: 5
+caused_by_change: true
+dimension: the read verdict for a directory word os cannot encode

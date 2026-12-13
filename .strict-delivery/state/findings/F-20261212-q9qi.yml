@@ -3,7 +3,7 @@ id: F-20261212-q9qi
 status: fixed-unpinned
 source: CI run 49014048212 job 150759854453
 severity: LOW
-class: "repository creations in this stream's test helpers outside the isolation fixture: tests/basemover_cases.py:278, :283 (git clone -q --bare through subprocess.run at module level, cls None); other members searched: tests/basemover_cases.py:267 (_git init), tests/test_bashpolicy.py:2810, tests/test_hook_bash_rules.py:1010"
+class: "repository creations in this stream's test helpers outside the isolation fixture: tests/basemover_cases.py:278, :283 (git clone -q --bare through subprocess.run at module level, cls None); other members searched: tests/basemover_cases.py:267 (_git init), tests/test_bashpolicy.py:2810, tests/test_hook_bash_rules.py:1010 (line numbers at a474e96); the fix 9af3ca3 moves the two clones into _git (_clone_bare), a form the scan does not see, so they leave the scan by form, isolated in substance under the module's closed ENV (review hk21-rv F1, F2); class (hk21-rv F1, the scan's form gap, registered as F-20261213-tt8m and F-20261213-iuw8 for Task L2.1a-F): repository creations the isolation scan cannot see (a call other than the Name git or subprocess.*([git, ...])): outside a covered class tests/basemover_cases.py:266 (_clone_bare), :275 (_git init); inside covered classes tests/test_docmove_path_matrix.py:299, tests/test_init_over_long.py:249 (helpers.git), tests/test_fixture_git_isolation.py:212 (sub), tests/test_helpers_fixture.py:64, :240 (rawok), :535, :546, :747, :757 (raw) (line numbers at 72419f9)"
 siblings: []
 cites: []
 repro: null
