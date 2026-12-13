@@ -57,18 +57,54 @@ def creation_calls(tests_dir):
 
     This scan is a best-effort lint, never the acceptance of a class: the run-time guard (``tests/git_guard.py``) is the
     acceptance. The lint exists so that a class that creates repositories is visibly a ``GitIsolatedTestCase``.
-    ``tests_dir`` is exactly ``str`` (``TypeError`` otherwise)."""
+    ``tests_dir`` is exactly ``str`` (``TypeError`` otherwise).
+
+    The walk (F-20261213-wadx; stream-common :49, :69) reads each ``*.py`` entry by ``lstat`` first and refuses, with a
+    ``ValueError`` naming the entry, a symbolic link, a directory, a FIFO or any other entry that is not a regular file (a
+    FIFO is never opened: the open uses ``O_NOFOLLOW`` and ``O_NONBLOCK`` and compares ``fstat`` with the ``lstat``), and a
+    file whose bytes are not UTF-8; it refuses the same way a tests directory that is absent, a link or not a directory. A
+    file or directory name that is not UTF-8 is read like any other. Listed limit: the moment between the check and the use
+    (a swap after the ``lstat``): the ``fstat`` compare and ``O_NOFOLLOW`` narrow it, nothing closes it."""
     if type(tests_dir) is not str:
         raise TypeError("creation_calls takes the tests directory as exactly str, not %s" % type(tests_dir).__name__)
+    try:
+        mode = os.lstat(tests_dir).st_mode
+    except (OSError, ValueError) as e:
+        raise ValueError("creation_calls: the tests directory %r cannot be read: %s" % (tests_dir, e)) from None
+    if not stat.S_ISDIR(mode):
+        raise ValueError("creation_calls: the tests directory %r is not a directory (a link, a file or a FIFO is refused)" % tests_dir)
     out = []
     for fn in sorted(os.listdir(tests_dir)):
         if not fn.endswith(".py"):
             continue
-        with open(os.path.join(tests_dir, fn), encoding="utf-8") as fh:
-            tree = ast.parse(fh.read())
+        tree = ast.parse(_read_entry(os.path.join(tests_dir, fn), "tests/" + fn))
         for line, cls, func in _scan_tree(tree):
             out.append(("tests/" + fn, line, cls, func))
     return out
+
+
+def _read_entry(path, label):
+    """The UTF-8 text of the regular file ``path`` (``label`` names it in a ``ValueError``): ``lstat``, then an open that
+    follows no link and never blocks on a FIFO, then the ``fstat`` of the descriptor must be the same file."""
+    try:
+        st = os.lstat(path)
+        if not stat.S_ISREG(st.st_mode):
+            raise ValueError("creation_calls: %r is %s, not a regular file" % (label, "a symbolic link" if stat.S_ISLNK(st.st_mode) else "not a regular file (a directory, a FIFO or another entry)"))
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+        try:
+            st2 = os.fstat(fd)
+            if not stat.S_ISREG(st2.st_mode) or (st2.st_dev, st2.st_ino) != (st.st_dev, st.st_ino):
+                raise ValueError("creation_calls: %r changed between the check and the open" % label)
+            with os.fdopen(fd, "rb", closefd=False) as fh:
+                data = fh.read()
+        finally:
+            os.close(fd)
+    except OSError as e:
+        raise ValueError("creation_calls: %r cannot be read: %s" % (label, e)) from None
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        raise ValueError("creation_calls: %r is not UTF-8" % label) from None
 
 
 class _Module(object):
@@ -194,22 +230,38 @@ def is_creation(call, module=None, scope=None):
     ``import tests.helpers as <alias>`` or ``from tests import helpers as <alias>``; ``<name>(...)`` after
     ``from tests.helpers import git as <name>``; ``subprocess.<attr>(<argv>)`` where the argv is a literal list or literal
     lists joined by ``+`` (``["git", "-C", d] + ["init"]``); a literal list joined to a non-literal operand
-    (``["git", "-C", d] + cmd``) counts when a string constant ``init``, ``clone`` or ``submodule`` appears in ``scope``
-    (the enclosing function), which over-approximates; and a call of a module-local wrapper (a function, nested or a
+    (``["git", "-C", d] + cmd``) counts when a string constant ``init``, ``clone`` or ``submodule`` appears in ``scope``: the
+    outermost function that encloses the call (so a constant of every function that encloses the call counts, an outer one
+    for a nested one), or the module for a call at module level; this over-approximates. A call of a module-local wrapper (a function, nested or a
     method, whose body runs git with a parameter at the subcommand position: ``*args``, or a list or text parameter) with
     a creation at its subcommand position, resolved over two levels (``raw`` and ``rawok``). The ``.git`` attribute of any
     other object (``self.git``, ``repo.git``) is not the helper. ``module`` is the scan's per-module record (default:
-    the names ``git`` and ``helpers``, no wrappers). ``call`` is exactly ``ast.Call`` (``TypeError`` otherwise).
+    the names ``git`` and ``helpers``, no wrappers). Exact types (``TypeError`` otherwise): ``call`` is exactly ``ast.Call``,
+    ``module`` exactly ``_Module`` or ``None``, ``scope`` exactly ``ast.Module``, ``ast.FunctionDef``, ``ast.AsyncFunctionDef``
+    or ``None``.
+
+    The scan reads the guard's option lists (``_ARG1``, ``_ARG_EQ``, ``_NOARG``) and does not read the guard's pass list
+    (``--version``, ``--help``): ``git --help init`` is reported as a creation (fail closed), where the guard lets it pass.
+    The two options git 2.50.1 takes that the guard does not list, ``--no-literal-pathspecs`` and ``--shallow-file`` count as
+    unknown options: a creation constant after them is found.
 
     Known limits (a lint, best effort): a wrapper chain of three or more functions; an argv built in another function or
     module; calls built with ``getattr`` or ``eval``; an alias of a git subcommand (``git alias``) or of a function
     (``g = git``); other spawn APIs than ``subprocess`` (``os.system``, ``os.spawn*``, ``pty.spawn``); a keyword
     argument at the subcommand position; ``import tests.helpers`` without ``as`` and an import that is not at module
-    level; a module-level replacement of ``os.environ`` (the scan reads sources, never the environment a call runs in).
+    level; a module-level replacement of ``os.environ`` (the scan reads sources, never the environment a call runs in); a
+    creation constant at module level does not reach a call inside a function; the argv given as the keyword ``args=``
+    (``subprocess.run(args=[...])``); a tuple argv; an argv held in a local variable of the same function; a ``subprocess``
+    module alias (``import subprocess as sp``); ``from subprocess import <attr>``.
     The scan never accepts a class on its own: the run-time guard (``tests/git_guard.py``) is the acceptance, and this
     lint only makes a class that creates repositories visibly a ``GitIsolatedTestCase``."""
     if type(call) is not ast.Call:
         raise TypeError("is_creation takes an ast.Call, not %s" % type(call).__name__)
+    if module is not None and type(module) is not _Module:
+        raise TypeError("is_creation takes the module record as exactly _Module or None, not %s" % type(module).__name__)
+    if scope is not None and type(scope) not in (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef):
+        raise TypeError("is_creation takes the scope as exactly ast.Module, ast.FunctionDef, ast.AsyncFunctionDef or None, not %s"
+                        % type(scope).__name__)
     info = _Module() if module is None else module
     return any(_scan_items(items, tail, info, scope) for items, tail in _runs(call, info))
 
@@ -281,24 +333,25 @@ def _scan_tree(tree):
     hits = []
     sites = {}
 
-    def walk(node, cls, func, top):
+    def walk(node, cls, func, top, outer):
         for child in ast.iter_child_nodes(node):
-            c, f, t = cls, func, top
+            c, f, t, o = cls, func, top, outer
             if isinstance(child, ast.ClassDef):
                 c = child.name
             elif isinstance(child, FUNCS):
                 f = child
+                o = outer if outer is not None else child  # the hint scope: the outermost function that encloses the call
                 if node is tree:
                     t = child.name
             elif isinstance(child, ast.Call):
                 name = f.name if f is not None else None
-                if is_creation(child, info, f if f is not None else tree):
+                if is_creation(child, info, outer if outer is not None else tree):
                     hits.append((child.lineno, cls, name, top if cls is None else None))
                 if isinstance(child.func, ast.Name):
                     sites.setdefault(child.func.id, []).append((child.lineno, cls, name, top))
-            walk(child, c, f, t)
+            walk(child, c, f, t, o)
 
-    walk(tree, None, None, None)
+    walk(tree, None, None, None, None)
     out, done = set(), set()
     for line, cls, name, top in hits:
         calls = [(l, c, n) for l, c, n, t in sites.get(top, ()) if t != top] if top is not None else []
@@ -324,7 +377,17 @@ def uncovered(calls, load=importlib.import_module):
     """The problems of a ``creation_calls`` result: ``"<rel>:<line> <class>"`` for every creation that is not under a
     ``GitIsolatedTestCase`` class. A creation with no class (module level, ``setUpModule``, or a module-level helper with
     no call site) is reported as ``module level``. ``tests/helpers.py``'s three fixture builders are skipped (their
-    callers are in other modules); ``EXEMPT`` entries are skipped."""
+    callers are in other modules); ``EXEMPT`` entries are skipped. Exact types (stream-common :63): ``calls`` is exactly a ``list`` of
+    exactly 4-``tuple`` of (exactly ``str``, exactly ``int`` and not ``bool``, exactly ``str`` or ``None``, exactly ``str`` or
+    ``None``); ``load`` is any callable (``TypeError`` otherwise)."""
+    if type(calls) is not list:
+        raise TypeError("uncovered takes the calls as exactly a list, not %s" % type(calls).__name__)
+    if not callable(load):
+        raise TypeError("uncovered takes load as a callable, not %s" % type(load).__name__)
+    for entry in calls:
+        if type(entry) is not tuple or len(entry) != 4 or type(entry[0]) is not str or type(entry[1]) is not int or any(
+                x is not None and type(x) is not str for x in entry[2:]):
+            raise TypeError("uncovered takes each call as a (str, int, str or None, str or None) tuple, not %r" % (entry,))
     problems = []
     for rel, line, cls, func in calls:
         if rel == "tests/helpers.py" and func in ("make_repo", "_make_repo_slow", "root_forms"):  # _make_repo_slow: make_repo's old body, called only by make_repo
@@ -337,7 +400,30 @@ def uncovered(calls, load=importlib.import_module):
 
 
 SCAN_SUBS = ("init", "clone", "submodule", "status", "commit")
-# form -> (header lines, one-line template with {a} the arguments after the root, whether the form is never a creation)
+# F-20261213-pafx: the oracle of the generated product, typed by hand from git 2.50.1 (Apple Git-155): the usage text of ``git --help``,
+# ``git help --all``, and a probe of each option as ``git OPT version``, ``git OPT x version`` and ``git OPT=x version`` (final review B's
+# probe found 31 accepted options). It never reads ``tests/git_guard.py``. Arity of each option before a subcommand:
+#   none: no argument; sep: the next element is its argument (``--name=x`` is refused by git); sep-or-eq: the next element or ``=x``;
+#   eq: only ``=x``; end: git ends the option parse there (``version``, ``help``, or it prints a path and exits);
+#   end-or-eq: ``--exec-path`` alone ends the parse, ``--exec-path=x`` is an ordinary option.
+GIT_OPTIONS = {
+    "-C": "sep", "-c": "sep", "--shallow-file": "sep",
+    "--config-env": "sep-or-eq", "--git-dir": "sep-or-eq", "--work-tree": "sep-or-eq", "--namespace": "sep-or-eq",
+    "--attr-source": "sep-or-eq",
+    "--list-cmds": "eq",
+    "--exec-path": "end-or-eq",
+    "--bare": "none", "-p": "none", "-P": "none", "--paginate": "none", "--no-pager": "none", "--no-replace-objects": "none",
+    "--no-lazy-fetch": "none", "--literal-pathspecs": "none", "--no-literal-pathspecs": "none", "--glob-pathspecs": "none",
+    "--noglob-pathspecs": "none", "--icase-pathspecs": "none", "--no-optional-locks": "none", "--no-advice": "none",
+    "--version": "end", "--help": "end", "-v": "end", "-h": "end", "--html-path": "end", "--man-path": "end", "--info-path": "end",
+}
+HAND_CREATIONS = ("init", "clone", "submodule")  # the subcommands that create a repository (git help --all)
+# The differences between the guard and the table, each an over-refusal against git (fail closed, listed in the guard's docstring):
+D2A_ARG1 = frozenset(("--shallow-file",))  # D2a: valid in git, absent from the guard (refused as an unknown option)
+D2A_NOARG = frozenset(("--no-literal-pathspecs",))  # D2a: the same
+D2B = frozenset(("-v", "-h", "--html-path", "--man-path", "--info-path", "--exec-path"))  # D2b: git ends the parse, the guard continues
+# form -> (header lines, one-line template, whether the form is never a creation). The template takes {a} the arguments after the
+# root (options, the subcommand, ``-q`` after a creation), {o} the options alone and {s} the subcommand text
 SCAN_FORMS = {
     "name git": ([], "git(r, {a})", False),
     "subprocess list": ([], 'subprocess.run(["git", {a}])', False),
@@ -353,15 +439,27 @@ SCAN_FORMS = {
     "self.git": ([], "self.git(r, {a})", True),
     "repo.git": ([], "repo.git(r, {a})", True),
 }
+# F-20261213-keer: the other subprocess attributes beside ``run``, the list-concatenation form with a non-literal right operand
+# with the subcommand text as a constant of the enclosing function (found when it names a creation) and with none (never found)
+SCAN_ATTRS = ("call", "check_call", "check_output", "Popen")
+for _attr in SCAN_ATTRS:
+    SCAN_FORMS["subprocess.%s list" % _attr] = ([], 'subprocess.%s(["git", {a}])' % _attr, False)
+for _attr in ("run",) + SCAN_ATTRS:
+    SCAN_FORMS["non-literal tail, constant in scope: %s" % _attr] = ([], 'def nl(cmd): x = {s}; subprocess.%s(["git", {o}] + cmd)' % _attr, False)
+SCAN_FORMS["non-literal tail, no constant in scope"] = ([], 'def nl(cmd): subprocess.run(["git", {o}] + cmd)', True)
 
 
 def option_prefixes():
-    """``[(label, [source text of each argument])]``: no option, each global option ``git_guard`` lists before a subcommand
-    with each arity (one value, ``--name=value`` in one argument, none), and one unknown option."""
+    """``[(label, [source text of each argument])]``: no option, each option of ``GIT_OPTIONS`` (the hand table of git 2.50.1)
+    with each arity it takes (a separate value, ``--name=value`` in one argument, none), and one unknown option."""
     out = [("none", [])]
-    out += [("%s <v>" % o, [repr(o), repr("v")]) for o in sorted(git_guard._ARG1)]
-    out += [("%sv" % o, [repr(o + "v")]) for o in git_guard._ARG_EQ]
-    out += [(o, [repr(o)]) for o in sorted(git_guard._NOARG)]
+    for name, arity in sorted(GIT_OPTIONS.items()):
+        if arity in ("sep", "sep-or-eq"):
+            out.append(("%s <v>" % name, [repr(name), repr("v")]))
+        if arity in ("sep-or-eq", "eq", "end-or-eq"):
+            out.append(("%s=v" % name, [repr(name + "=v")]))
+        if arity in ("none", "end", "end-or-eq"):
+            out.append((name, [repr(name)]))
     out.append(("unknown", [repr("--bogus-option")]))
     return out
 
@@ -780,6 +878,31 @@ class FixtureGitConfigTest(GitIsolatedTestCase):
               "def c(cmd):",
               '    subprocess.run(["git", "status"] + cmd)',
               '    x = "clone"']),
+            # F-20261213-keer (S1b): the hint scope is every function that encloses the call, up to the outermost; at module level, the module
+            ("hint scope: the innermost function", ["def f(cmd):", '    x = "init"', '    subprocess.run(["git"] + cmd)  # found']),
+            ("hint scope: an outer function's constant counts for a nested function",
+             ["def outer():", '    x = "init"', "    def inner(cmd):", '        subprocess.run(["git"] + cmd)  # found', "    inner(x)"]),
+            ("hint scope: two levels up", ["def a():", '    x = "clone"', "    def b():", "        def c(cmd):",
+                                           '            subprocess.run(["git", "-C", d] + cmd)  # found']),
+            ("hint scope: a call at module level and a constant at module level", ['x = "submodule"', 'subprocess.run(["git"] + cmd)  # found']),
+            ("hint scope: no creation constant anywhere", ["def outer():", '    x = "status"', "    def inner(cmd):",
+                                                           '        subprocess.run(["git"] + cmd)', "    inner(x)"]),
+            ("hint scope: a module-level constant does not reach a call inside a function (a listed limit)",
+             ['x = "init"', "def f(cmd):", '    subprocess.run(["git"] + cmd)']),
+            # F-20261213-9tjb (S3a): five forms the scan does not read, each a listed limit
+            ("limit: the argv as the keyword args=", ['subprocess.run(args=["git", "init"])']),
+            ("limit: a tuple argv", ['subprocess.run(("git", "init"))']),
+            ("limit: an argv held in a local variable of the same function", ["def f():", '    cmd = ["git", "init"]', "    subprocess.run(cmd)"]),
+            ("limit: a subprocess module alias", ["import subprocess as sp", 'sp.run(["git", "init"])']),
+            ("limit: from subprocess import <attr>", ["from subprocess import run", 'run(["git", "init"])']),
+            # F-20261213-hkbe: the scan reads the guard's option lists, never its pass list; the options git 2.50.1 takes that the guard
+            # does not list count as unknown options (a creation constant after them is found)
+            ("the guard passes git --help init, the scan reports it (fail closed)",
+             ['subprocess.run(["git", "--help", "init"])  # found', 'git(r, "--version", "clone", a)  # found', 'git(r, "--help", "status")']),
+            ("options git 2.50.1 accepts that the guard does not list", ['git(r, "--no-literal-pathspecs", "init")  # found',
+                                                                         'git(r, "--shallow-file", "p", "clone", a)  # found',
+                                                                         'git(r, "--shallow-file", "p", "status")',
+                                                                         'git(r, "--no-literal-pathspecs", "status")']),
             ("submodule", ['git(r, "submodule", "add", u)  # found', 'subprocess.run(["git", "submodule", "update"])  # found',
                            'git(r, "-C", d, "submodule", "init")  # found']),
             ("global options before the subcommand", ['git(r, "-c", "k=v", "init")  # found',
@@ -794,7 +917,8 @@ class FixtureGitConfigTest(GitIsolatedTestCase):
                                                     'w(r, "status")', 'w("init")']),
             ("a wrapper of a list parameter", ["def w(cmd):", '    subprocess.run(["git"] + cmd)',
                                               'w(["init", "-q"])  # found', 'w("init")  # found', 'w(["status"])', "w(cmd_var)"]),
-            ("a nested wrapper (sub)", ["def outer():", "    def sub(*args):", '        subprocess.run(["git"] + list(args), check=True)',
+            # F-20261213-keer: the creation constant "init" of outer() reaches the call inside sub (the widened hint scope), so line 3 is found too
+            ("a nested wrapper (sub)", ["def outer():", "    def sub(*args):", '        subprocess.run(["git"] + list(args), check=True)  # found',
                                        '    sub("init", "-q")  # found', '    sub("status")']),
             ("a method wrapper", ["class T:", "    def run(self, root, *a):", "        git(root, *a)", "    def t(self):",
                                   '        self.run(r, "init")  # found', '        self.run(r, "status")', '        run(r, "init")']),
@@ -829,7 +953,9 @@ class FixtureGitConfigTest(GitIsolatedTestCase):
     def test_creation_scan_product(self):  # S1, S2: form x subcommand x option before it, generated, seeded; one file per form
         rng = random.Random(20261213)
         options = option_prefixes()
-        self.assertEqual(len(options), 1 + len(git_guard._ARG1) + len(git_guard._ARG_EQ) + len(git_guard._NOARG) + 1)
+        # by hand from GIT_OPTIONS: no option; 3 sep (x1) + 5 sep-or-eq (x2) + 1 eq + end-or-eq (x2) + 14 none + 7 end; one unknown
+        self.assertEqual(len(options), 1 + (3 + 5 * 2 + 1 + 2 + 14 + 7) + 1)
+        self.assertEqual(len(SCAN_FORMS), 13 + 4 + 5 + 1)  # the old 13, four subprocess attrs, five non-literal forms, one without a constant
         for form, (header, template, never) in sorted(SCAN_FORMS.items()):
             cells = [(sub, opt) for sub in SCAN_SUBS for opt in options]
             rng.shuffle(cells)
@@ -837,10 +963,10 @@ class FixtureGitConfigTest(GitIsolatedTestCase):
             expected = []
             labels = {}
             for sub, (olabel, oargs) in cells:
-                args = oargs + [repr(sub)] + (["'-q'"] if sub in git_guard.CREATIONS else [])
-                lines.append(template.format(a=", ".join(args)))
+                args = oargs + [repr(sub)] + (["'-q'"] if sub in HAND_CREATIONS else [])
+                lines.append(template.format(a=", ".join(args), o=", ".join(oargs), s=repr(sub)))
                 labels[len(lines)] = "%s after %s" % (sub, olabel)
-                if sub in git_guard.CREATIONS and not never:
+                if sub in HAND_CREATIONS and not never:
                     expected.append(len(lines))
             found = [line for line, _cls, _func in self.scan("\n".join(lines) + "\n")]
             with self.subTest(form=form):
@@ -904,6 +1030,197 @@ class FixtureGitConfigTest(GitIsolatedTestCase):
                 with self.assertRaises(TypeError):
                     creation_calls(bad)
 
+    def test_s7a_is_creation_module_and_scope_exact_types(self):  # S7a (:63): module exactly _Module or None; scope exactly Module, FunctionDef, AsyncFunctionDef or None
+        call = ast.parse('subprocess.run(["git"] + cmd)').body[0].value
+        tree = ast.parse("x = 'init'\n")
+        func = ast.parse("def f(cmd):\n    x = 'init'\n").body[0]
+        afunc = ast.parse("async def f(cmd):\n    x = 'init'\n").body[0]
+
+        class SubModule(_Module):
+            pass
+
+        class SubFunc(ast.FunctionDef):
+            pass
+
+        sub_func = SubFunc(**{field: getattr(func, field) for field in func._fields})
+        for scope in (None, tree, func, afunc):
+            with self.subTest(scope=type(scope).__name__):
+                self.assertIs(is_creation(call, _Module(), scope), scope is not None)
+        self.assertIs(is_creation(call, None, func), True)
+        for bad in (SubModule(), types.SimpleNamespace(git_names={"git"}, helper_names={"helpers"}, wrappers={}, hints={}), {}, "module", 3, b"x"):
+            with self.subTest(module=type(bad).__name__):
+                with self.assertRaises(TypeError):
+                    is_creation(call, bad, func)
+        for bad in (sub_func, ast.Name(id="x"), ast.Expr(value=ast.Constant(1)), call, "def f(): pass", [func], (func,), 3, b"x"):
+            with self.subTest(scope=type(bad).__name__):
+                with self.assertRaises(TypeError):
+                    is_creation(call, _Module(), bad)
+
+    def test_s7a_uncovered_calls_exact_types(self):  # S7a (:63): a list of tuples (str, int, str or None, str or None), exactly
+        iso = type("Iso", (GitIsolatedTestCase,), {})
+        load = {"tests.x": types.SimpleNamespace(Iso=iso)}.__getitem__
+        good = ("tests/x.py", 3, "Iso", "t")
+
+        class SubList(list):
+            pass
+
+        class SubTuple(tuple):
+            pass
+
+        class SubStr(str):
+            pass
+
+        class SubInt(int):
+            pass
+
+        self.assertEqual(uncovered([good, ("tests/x.py", 4, None, None)], load), ["tests/x.py:4 module level (None)"])
+        self.assertEqual(uncovered([], load), [])
+        for bad in (SubList([good]), (good,), iter([good]), None, "x", 3, {good}, [list(good)], [good + ("x",)], [good[:3]], [SubTuple(good)],
+                    [("tests/x.py", True, "Iso", "t")], [(SubStr("tests/x.py"), 3, "Iso", "t")], [("tests/x.py", SubInt(3), "Iso", "t")],
+                    [("tests/x.py", 3, SubStr("Iso"), "t")], [("tests/x.py", 3, "Iso", SubStr("t"))], [("tests/x.py", 3.0, "Iso", "t")],
+                    [(b"tests/x.py", 3, "Iso", "t")], [("tests/x.py", 3, 5, "t")], [("tests/x.py", 3, "Iso", 5)], ["x"], [None]):
+            with self.subTest(calls=repr(bad)[:60]):
+                with self.assertRaises(TypeError):
+                    uncovered(bad, load)
+
+    def test_s7a_uncovered_load_must_be_callable(self):  # S7a (:63): load is the module loader: any callable, nothing else
+        self.assertEqual(uncovered([], importlib.import_module), [])
+        self.assertEqual(uncovered([], lambda name: None), [])
+        for bad in (None, 3, "importlib.import_module", {}, [], ("tests.x",)):
+            with self.subTest(load=type(bad).__name__):
+                with self.assertRaises(TypeError):
+                    uncovered([], bad)
+
+    def test_s7a_git_isolation_error_subcommand_and_reason_exact_types(self):  # S7a (:63): exactly str for both; a subclass or any other type is a TypeError
+        class SubStr(str):
+            pass
+
+        error = git_guard.GitIsolationError("init", "no reason")
+        self.assertEqual(str(error), "git init refused: no reason")
+        self.assertEqual((error.subcommand, error.reason), ("init", "no reason"))
+        for bad in (SubStr("init"), b"init", None, 3, ["init"], PurePosixPath("init")):
+            with self.subTest(subcommand=type(bad).__name__):
+                with self.assertRaises(TypeError):
+                    git_guard.GitIsolationError(bad, "no reason")
+        for bad in (SubStr("no reason"), b"no reason", None, 3, ["no reason"], PurePosixPath("no reason")):
+            with self.subTest(reason=type(bad).__name__):
+                with self.assertRaises(TypeError):
+                    git_guard.GitIsolationError("init", bad)
+
+    def walk_cell(self, role, state):
+        """``(path, name, creation_calls expected on success)`` of one cell of the walk matrix, built in its own sandbox: ``path`` is the
+        directory handed to ``creation_calls``; for the role ``entry`` it holds ``ok.py`` and the entry ``name`` in ``state``; for the
+        role ``tests directory`` the directory itself is in ``state``. Skips a cell whose non-UTF-8 name the file system refuses."""
+        sandbox = tempfile.mkdtemp(dir=self.tmp)
+        other = os.path.join(sandbox, "other")  # a directory outside the tests directory, with a source file that holds a creation
+        os.mkdir(other)
+        make = 'git(r, "clone", a, b)\n'
+
+        def write(path, data=make.encode("utf-8")):
+            with open(path, "wb") as fh:
+                fh.write(data)
+
+        write(os.path.join(other, "out.py"))
+        try:
+            if role == "entry":
+                path, name = os.path.join(sandbox, "tests"), "e.py"
+                os.mkdir(path)
+                write(os.path.join(path, "ok.py"), b'git(r, "init")\n')
+                entry = os.path.join(path, name)
+                if state == "non-UTF-8 name":
+                    name = "e" + FF + ".py"
+                    entry = os.path.join(path, name)
+                if state in ("regular", "non-UTF-8 name"):
+                    write(entry)
+                elif state == "non-UTF-8 content":
+                    write(entry, make.encode("utf-8") + b"# \xff\n")
+                elif state == "directory":
+                    os.mkdir(entry)
+                elif state == "symlink to inside":
+                    os.symlink(os.path.join(path, "ok.py"), entry)
+                elif state == "symlink to outside":
+                    os.symlink(os.path.join(other, "out.py"), entry)
+                elif state == "FIFO":
+                    os.mkfifo(entry)
+                names = ["ok.py"] + ([name] if state in ("regular", "non-UTF-8 name") else [])
+                return path, name, [("tests/" + n, 1, None, None) for n in sorted(names)]
+            path = os.path.join(sandbox, "tests" + (FF if state == "non-UTF-8 name" else ""))
+            if state in ("directory", "non-UTF-8 name"):
+                os.mkdir(path)
+                write(os.path.join(path, "ok.py"), b'git(r, "init")\n')
+            elif state == "regular":
+                write(path)
+            elif state in ("symlink to inside", "symlink to outside"):
+                real = os.path.join(sandbox, "real")
+                os.mkdir(real)
+                write(os.path.join(real, "ok.py"), b'git(r, "init")\n')
+                os.symlink(real if state.endswith("inside") else other, path)
+            elif state == "FIFO":
+                os.mkfifo(path)
+            return path, os.path.basename(path), [("tests/ok.py", 1, None, None)]
+        except OSError as e:
+            if e.errno == errno.EILSEQ:
+                self.skipTest(SKIP_FF)
+            raise
+
+    def test_s9_the_walk_generated_path_matrix(self):  # S9 (:49, :69): role x state at the check; between check and use is a listed limit
+        roles = ("entry", "tests directory")
+        states = ("absent", "regular", "directory", "symlink to inside", "symlink to outside", "FIFO", "non-UTF-8 name", "non-UTF-8 content")
+        cells = [(role, state) for role in roles for state in states if (role, state) != ("tests directory", "non-UTF-8 content")]  # a directory has no content
+        verdict = {  # typed by hand: what the walk does with each cell
+            ("entry", "absent"): "scanned", ("entry", "regular"): "scanned", ("entry", "directory"): "refused",
+            ("entry", "symlink to inside"): "refused", ("entry", "symlink to outside"): "refused", ("entry", "FIFO"): "refused",
+            ("entry", "non-UTF-8 name"): "scanned", ("entry", "non-UTF-8 content"): "refused",
+            ("tests directory", "absent"): "refused", ("tests directory", "regular"): "refused", ("tests directory", "directory"): "scanned",
+            ("tests directory", "symlink to inside"): "refused", ("tests directory", "symlink to outside"): "refused",
+            ("tests directory", "FIFO"): "refused", ("tests directory", "non-UTF-8 name"): "scanned"}
+        self.assertEqual(sorted(cells), sorted(verdict))
+        self.assertEqual(len(cells), 2 * 8 - 1)
+        random.Random(20261213).shuffle(cells)
+        real_open = os.open
+        for role, state in cells:
+            with self.subTest(role=role, state=state):
+                path, name, expected = self.walk_cell(role, state)
+                opened = []
+
+                def hooked(p, *a, **k):
+                    opened.append(p)
+                    return real_open(p, *a, **k)
+
+                with mock.patch("os.open", hooked):
+                    if verdict[(role, state)] == "scanned":
+                        self.assertEqual(within(lambda: creation_calls(path)), expected)
+                    else:
+                        with self.assertRaises(ValueError) as caught:
+                            within(lambda: creation_calls(path))
+                        self.assertIn(name, str(caught.exception))
+                        if state == "non-UTF-8 content":
+                            self.assertIn("UTF-8", str(caught.exception))
+                if state == "FIFO":
+                    self.assertNotIn(os.path.join(path, name), opened)  # a FIFO is never opened
+                    self.assertNotIn(path, opened)
+
+    def test_p1_k1_a_4301_digit_option_value(self):  # PC1 K1: the scan and the guard read an option value as text, never as an int
+        digits = "9" * 4301
+        self.assertEqual(self.scan('git(r, "--shallow-file", "%s", "init")  # found\ngit(r, "-C", "%s", "status")\n' % (digits, digits)),
+                         [(1, None, None)])
+        d = tempfile.mkdtemp(dir=self.tmp)
+        with open(os.path.join(d, "x.py"), "w", encoding="utf-8") as fh:
+            fh.write('git(r, "clone", "%s")\n' % digits)
+        self.assertEqual(creation_calls(d), [("tests/x.py", 1, None, None)])
+
+    def test_p1_k2_a_code_point_in_a_walked_file_name(self):  # PC1 K2: U+1E030 is a letter on 3.13 and unassigned on 3.9; the verdict is the same
+        cp = "\U0001E030"
+        d = tempfile.mkdtemp(dir=self.tmp)
+        try:
+            with open(os.path.join(d, cp + "x.py"), "w", encoding="utf-8") as fh:
+                fh.write('git(r, "init")\n')
+        except OSError as e:
+            if e.errno == errno.EILSEQ:
+                self.skipTest(SKIP_FF)
+            raise
+        self.assertEqual(creation_calls(d), [("tests/" + cp + "x.py", 1, None, None)])
+
     def test_scan_numbers_unicode_and_syntax(self):  # S6, S8: K1 (int limit), K2 (Unicode version), K3 (ExceptionGroup)
         huge = ast.Constant(value=10 ** 4300)  # 4301 digits: str() of it raises ValueError on 3.11+, so the scan must never convert
         helper = ast.Attribute(value=ast.Name(id="helpers"), attr="git")
@@ -952,11 +1269,25 @@ class FixtureGitConfigTest(GitIsolatedTestCase):
         for limit in ("a wrapper chain of three or more functions", "an argv built in another function or module",
                       "calls built with ``getattr`` or ``eval``", "an alias of a git subcommand", "other spawn APIs than ``subprocess``",
                       "a module-level replacement of ``os.environ``", "The scan never accepts a class on its own",
-                      "the run-time guard (``tests/git_guard.py``) is the acceptance"):
+                      "the run-time guard (``tests/git_guard.py``) is the acceptance",
+                      # F-20261213-9tjb: five forms the scan does not read
+                      "the argv given as the keyword ``args=``", "a tuple argv", "an argv held in a local variable of the same function",
+                      "a ``subprocess`` module alias (``import subprocess as sp``)", "``from subprocess import <attr>``",
+                      # F-20261213-keer: the hint scope; F-20261213-hkbe: the guard's pass list and the options it does not list
+                      "every function that encloses the call", "a creation constant at module level does not reach a call inside a function",
+                      "does not read the guard's pass list (``--version``, ``--help``)", "``git --help init`` is reported as a creation (fail closed)",
+                      "``--no-literal-pathspecs`` and ``--shallow-file`` count as unknown options"):
             with self.subTest(limit=limit):
                 self.assertIn(limit, doc)
-        self.assertIn("never the acceptance of a class", " ".join(creation_calls.__doc__.split()))
-        self.assertIn("module-level-helper rule", " ".join(creation_calls.__doc__.split()))
+        walk_doc = " ".join(creation_calls.__doc__.split())
+        self.assertIn("never the acceptance of a class", walk_doc)
+        self.assertIn("module-level-helper rule", walk_doc)
+        # F-20261213-wadx: the walk refuses what is not a regular UTF-8 file, with a named error; the swap after the check is a listed limit
+        for phrase in ("``ValueError`` naming the entry", "a symbolic link, a directory, a FIFO or any other entry that is not a regular file",
+                       "a file whose bytes are not UTF-8", "a tests directory that is absent, a link or not a directory",
+                       "a FIFO is never opened", "the moment between the check and the use"):
+            with self.subTest(walk=phrase):
+                self.assertIn(phrase, walk_doc)
 
     def test_real_tree_parses_as_python_3_9(self):  # S6: no tests/*.py uses syntax only 3.10+ accepts (3.9 is supported)
         with self.assertRaises(SyntaxError):  # control: feature_version rejects 3.10 syntax on this interpreter
@@ -1426,6 +1757,101 @@ class RunTimeGuardTest(GitIsolatedTestCase):
         argv = ["git", "init", "x"]
         self.refused(iter(argv), "git init", env=self.bad())  # an iterator is read once: the child gets the whole list
         self.assertEqual(self.passed(iter(argv), env=self.good()), (argv, self.good()))
+
+    def d2a(self, option):
+        """An option git 2.50.1 accepts that the guard does not list: refused as unknown before status and before init, under either environment."""
+        for value in ("p", "9" * 4301):  # the second is a 4301-digit value (PC1 K1): read as text, never as an int
+            args = [option[0]] + ([value] if len(option) == 2 else [])
+            for sub in ("status", "init"):
+                for label, env in (("fixture env", self.good()), ("polluted env", self.bad())):
+                    with self.subTest(option=option[0], sub=sub, env=label, digits=len(value)):
+                        self.refused(["git"] + args + [sub, "x"], "unknown git option", env=env)
+
+    def test_d2a_no_literal_pathspecs_is_refused_as_unknown(self):  # F-20261213-hkbe D2a: passes on a5cfea0 (it pins the verdict); an over-refusal, fail closed
+        self.d2a(["--no-literal-pathspecs"])
+
+    def test_d2a_shallow_file_is_refused_as_unknown(self):  # F-20261213-hkbe D2a: passes on a5cfea0 (it pins the verdict); an over-refusal, fail closed
+        self.d2a(["--shallow-file", "p"])
+
+    def test_d2b_options_where_git_ends_its_parse_keep_the_guard_parsing(self):  # F-20261213-hkbe D2b: passes on a5cfea0 (it pins the verdict)
+        self.assertEqual(sorted(D2B), ["--exec-path", "--html-path", "--info-path", "--man-path", "-h", "-v"])
+        for option in sorted(D2B):
+            with self.subTest(option=option):
+                argv = ["git", option, "init", "x"]
+                self.refused(argv, "git init", env=self.bad())
+                self.assertEqual(self.passed(argv, env=self.good()), (argv, self.good()))
+                self.passed(["git", option, "status", "x"], env=self.bad())
+        self.passed(["git", "--help", "init", "x"], env=self.bad())  # --help and --version end the parse in the guard too (the scan does not read that)
+        self.passed(["git", "--version", "init", "x"], env=self.bad())
+
+    def test_d2c_the_guard_lists_equal_the_hand_table_but_for_the_named_differences(self):  # F-20261213-pafx D2c: the oracle is typed by hand
+        self.assertEqual(len(GIT_OPTIONS), 31)  # final review B's probe: 31 options accepted by git 2.50.1
+        sep = {o for o, arity in GIT_OPTIONS.items() if arity in ("sep", "sep-or-eq")}
+        eq = {o + "=" for o, arity in GIT_OPTIONS.items() if arity in ("sep-or-eq", "eq", "end-or-eq")}
+        none = {o for o, arity in GIT_OPTIONS.items() if arity == "none"}
+        end = {o for o, arity in GIT_OPTIONS.items() if arity in ("end", "end-or-eq")}
+        self.assertEqual((len(sep), len(eq), len(none), len(end)), (8, 7, 14, 8))
+        self.assertTrue(D2A_ARG1 <= sep and D2A_NOARG <= none and D2B <= end)  # each named difference is a member of its class
+        self.assertEqual(git_guard._ARG1, sep - D2A_ARG1)
+        self.assertEqual(set(git_guard._ARG_EQ), eq)
+        self.assertEqual(len(git_guard._ARG_EQ), len(eq))
+        self.assertEqual(git_guard._NOARG, (none - D2A_NOARG) | D2B)
+        self.assertEqual(git_guard._PASS, end - D2B)
+        for name in D2A_ARG1 | D2A_NOARG:  # the differences are real: the guard lists none of them anywhere
+            self.assertFalse(name in git_guard._ARG1 or name in git_guard._NOARG or name in git_guard._PASS, name)
+
+    def test_guard_docstring_names_the_option_limits(self):  # F-20261213-hkbe: each difference is a listed limit that fails closed
+        doc = " ".join(git_guard.__doc__.split())
+        for phrase in ("each an over-refusal (fail closed", "``--no-literal-pathspecs`` and ``--shallow-file <path>``",
+                       "refuses them as unknown", "git ends the option parse", "``-v``, ``-h``, ``--html-path``, ``--man-path``, ``--info-path`` and ``--exec-path``",
+                       "the guard keeps parsing, so a creation word after them is checked as a creation"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, doc)
+
+    def test_a_path_like_argument_that_reads_as_a_str_subclass_is_refused_by_name(self):  # F-20261213-wadx S7a: GitIsolationError takes exactly str
+        class SubStr(str):
+            pass
+
+        class Like(object):
+            def __init__(self, text):
+                self.text = text
+
+            def __fspath__(self):
+                return self.text
+
+        refused = self.refused(["git", Like(SubStr("init")), "x"], "not an exact str", env=self.bad())
+        self.assertIn("git (no subcommand read) refused", refused)
+        self.assertEqual(len(self.passed(["git", Like("status"), "x"], env=self.bad())[0]), 3)  # a path-like that reads as a plain str is no creation
+
+    def test_d11a_a_reload_of_the_guard_module_keeps_the_captured_state(self):  # F-20261213-qswr D11a: the claim of tests/git_guard.py:62
+        wrapper = subprocess.Popen.__init__
+        self.assertTrue(getattr(wrapper, "_git_guard", False))  # the guard is installed before the reload
+        saved = dict(vars(git_guard))
+        environ, orig, local = git_guard._ENVIRON, git_guard._ORIG, git_guard._local
+        self.assertIs(environ, wrapper._git_guard_environ)
+
+        def restore():
+            vars(git_guard).clear()
+            vars(git_guard).update(saved)
+
+        self.addCleanup(restore)
+        with mock.patch.object(os, "environ", {"ONLY": "this"}):  # a reload that re-read os.environ would capture this dict
+            importlib.reload(git_guard)
+        try:
+            self.assertIs(subprocess.Popen.__init__, wrapper)  # a reload installs nothing and wraps nothing twice
+            self.assertIs(git_guard._ENVIRON, environ)
+            self.assertIs(git_guard._ORIG, orig)
+            self.assertIs(git_guard._local, local)
+            git_guard.install()
+            self.assertIs(subprocess.Popen.__init__, wrapper)
+            self.refused(["git", "init", self.target()], "GIT_CONFIG_GLOBAL", env=self.bad())  # the installed wrapper still checks, through the reloaded module
+            self.assertEqual(self.passed(["git", "init", self.target()], env=self.good())[1], self.good())
+            with git_guard.unguarded():  # the thread-local switch is the same object the wrapper reads
+                self.passed(["git", "init", self.target()], env=self.bad())
+        finally:
+            restore()
+        self.assertIs(git_guard.GitIsolationError, saved["GitIsolationError"])  # the state before the test is back
+        self.refused(["git", "init", self.target()], "GIT_CONFIG_GLOBAL", env=self.bad())
 
     def test_d3_env_none_reads_the_captured_environ(self):  # D3: the child gets the checked mapping
         args, env = self.passed(["git", "init", self.target()])

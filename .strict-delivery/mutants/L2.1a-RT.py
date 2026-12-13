@@ -16,6 +16,15 @@ M = {
     'GG06': ('tests/git_guard.py', '    if not isinstance(prog, (str, bytes, os.PathLike, list, tuple)):\n', '    if False:\n'),
     'GG18': ('tests/git_guard.py', '                    if key is not None:\n', '                    if True:\n'),
     'GG19': ('tests/git_guard.py', '                        if positional:\n', '                        if not positional:\n'),
+    # Fix round 2 (F-20261213-qswr): GG26-GG29 are the module-level defaults that a reload of tests.git_guard must keep (:59, :61, :62) and
+    # the module choice of the install loop (:302); GG30-GG32 are dropped lines of the same round (a guard line of a shared helper, :74, and an equivalent)
+    'GG26': ('tests/git_guard.py', '_ENVIRON = getattr(subprocess.Popen.__init__, "_git_guard_environ", os.environ)', '_ENVIRON = os.environ'),
+    'GG27': ('tests/git_guard.py', '_ORIG: dict = globals().get("_ORIG", {})', '_ORIG: dict = {}'),
+    'GG28': ('tests/git_guard.py', '_local = globals().get("_local") or threading.local()', '_local = threading.local()'),
+    'GG29': ('tests/git_guard.py', '        module = os if modname == "os" else pty\n', '        module = os\n'),
+    # dropped GG30: guard of a shared test helper, not weakened (stream-common :74): GitIsolationError.__init__, the exact-str check of the subcommand and the reason
+    # dropped GG31: guard of a shared test helper, not weakened (stream-common :74): _arg, the check that a path-like argument reads as exactly str
+    # dropped GG32: equivalent (:84.1): install loop `real = getattr(module, attr, None) if module is not None else None` (:304): `module` is None only on a platform with no pty module, which runs none of these tests
     # dropped GG20: equivalent (:84.1, :100): `try: import pty` and its `except ImportError`, the arm runs only on a platform with no pty module (none that runs these tests)
     # dropped GG21: equivalent (:84.1): _popen_init `except TypeError` after `_SIG.bind`, and the `prog is None` early return: either way the caller gets Python's own TypeError of the original __init__ (same type, the message is Python's)
     # dropped GG22: equivalent (:84.1): _popen_init `try: list(prog)` / `except TypeError` for a non-iterable args: the original raises its own TypeError either way
@@ -40,4 +49,6 @@ KILL = {
     'GG03': ('tests.test_fixture_git_isolation',), 'GG04': ('tests.test_fixture_git_isolation',),
     'GG05': ('tests.test_fixture_git_isolation',), 'GG06': ('tests.test_fixture_git_isolation',),
     'GG18': ('tests.test_fixture_git_isolation',), 'GG19': ('tests.test_fixture_git_isolation',),
+    'GG26': ('tests.test_fixture_git_isolation',), 'GG27': ('tests.test_fixture_git_isolation',),
+    'GG28': ('tests.test_fixture_git_isolation',), 'GG29': ('tests.test_fixture_git_isolation',),
 }
