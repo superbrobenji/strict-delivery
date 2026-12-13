@@ -30,7 +30,7 @@ M = {
     'F27': ('gates/lib/managed.py', '    _need(path, str, "path")\n', '    pass\n'),
     'F28': ('gates/lib/managed.py', '    _need(text, str, "text")\n', '    pass\n'),
     'F29': ('gates/lib/managed.py', '    _need_dir_fd()\n    parts = path.split("/")\n', '    parts = path.split("/")\n'),
-    'F30': ('gates/lib/managed.py', '    _need_dir_fd()\n    try:\n        d = os.open(root,', '    try:\n        d = os.open(root,'),
+    # dropped F30: equivalent: _write_at repeats _need_dir_fd() before any write; only the choice between two named refusals changes when both apply, and no plan or spec sentence orders them (batch 2 final review B)
     'F31': ('gates/lib/managed.py', '        if exact:\n            names = os.listdir(d)\n', '        if False:\n            names = os.listdir(d)\n'),
     'F32': ('gates/lib/managed.py', '            if parts[-1] not in names and parts[-1].translate', '            if parts[-1] in names and parts[-1].translate'),
     'F33': ('gates/lib/managed.py', '            if parts[-1] not in names and parts[-1].translate', '            if parts[-1] not in names or parts[-1].translate'),
@@ -43,7 +43,7 @@ M = {
 }
 GUARD = (
     'F01', 'F02', 'F04', 'F05', 'F06', 'F07', 'F09', 'F10', 'F11', 'F14', 'F15', 'F16', 'F17', 'F18', 'F19',
-    'F21', 'F22', 'F23', 'F24', 'F25', 'F27', 'F28', 'F29', 'F30', 'F31', 'F32', 'F33', 'F34', 'F35', 'F37', 'F38',
+    'F21', 'F22', 'F23', 'F24', 'F25', 'F27', 'F28', 'F29', 'F31', 'F32', 'F33', 'F34', 'F35', 'F37', 'F38',
     'F40', 'F41',
 )
 KILL = {
@@ -56,7 +56,7 @@ KILL = {
     'F20': ('tests.test_managed',), 'F21': ('tests.test_managed',), 'F22': ('tests.test_managed',),
     'F23': ('tests.test_managed',), 'F24': ('tests.test_managed',), 'F25': ('tests.test_managed',),
     'F26': ('tests.test_managed',), 'F27': ('tests.test_managed',), 'F28': ('tests.test_managed',),
-    'F29': ('tests.test_managed', 'tests.test_release'), 'F30': ('tests.test_managed',),
+    'F29': ('tests.test_managed', 'tests.test_release'),
     'F31': ('tests.test_managed', 'tests.test_release'), 'F32': ('tests.test_managed',),
     'F33': ('tests.test_managed',), 'F34': ('tests.test_managed',), 'F35': ('tests.test_managed',),
     'F37': ('tests.test_managed',), 'F38': ('tests.test_managed',),
