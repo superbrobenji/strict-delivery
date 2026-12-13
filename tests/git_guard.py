@@ -14,6 +14,11 @@ the four ``--*-pathspecs``, ``--no-optional-locks``, ``--no-advice``, ``-v``, ``
 ``--info-path``, ``--attr-source``, ``--list-cmds=``; ``--super-prefix`` is refused by git 2.50 too); any other option before the subcommand is refused
 ("unknown git option"), so a creation cannot hide behind one. A shell text (``shell=True``, or the arguments of ``sh``,
 ``bash``, ``zsh``, ``dash``) that names the word ``git`` counts as a creation. ``git --version`` and ``git --help`` pass.
+Listed limits of that grammar against git 2.50.1, each an over-refusal (fail closed; accepting them would be new behaviour):
+``--no-literal-pathspecs`` and ``--shallow-file <path>`` are options git accepts and the guard refuses them as unknown; after
+``-v``, ``-h``, ``--html-path``, ``--man-path``, ``--info-path`` and ``--exec-path`` (without ``=``) git ends the option parse (it
+runs ``version`` or ``help``, or prints a path and exits) and the guard keeps parsing, so a creation word after them is checked as
+a creation. The tests pin each (D2a, D2b) and a hand-written table of git's options with their arities (D2c).
 
 For a creation the guard reads the environment the child will get (``env``; for ``env=None`` the ``os._Environ`` object
 captured at install, so a later ``os.environ = {}``, ``os.__dict__["environ"] = {}`` or ``setattr(os, "environ", {})``
@@ -83,6 +88,9 @@ class GitIsolationError(BaseException):
     ``subcommand`` and ``reason`` are the two parts of the message; no environment value is ever in it."""
 
     def __init__(self, subcommand: str, reason: str) -> None:
+        if type(subcommand) is not str or type(reason) is not str:  # exact types (stream-common :63)
+            raise TypeError("GitIsolationError takes exactly str for subcommand and reason, not %s and %s"
+                            % (type(subcommand).__name__, type(reason).__name__))
         self.subcommand = subcommand
         self.reason = reason
         super().__init__("git %s refused: %s" % (subcommand, reason))
@@ -120,7 +128,7 @@ def _arg(x, subcommand: str) -> str:
         return x
     if type(x) is bytes or (not isinstance(x, (str, bytes)) and isinstance(x, os.PathLike)):
         text = _text(x)
-        if text is not None:
+        if type(text) is str:  # a path-like whose __fspath__ gives a str subclass is refused below, never read as a label
             return text
     raise GitIsolationError(subcommand, "a git argument is not an exact str, bytes or path-like value")
 

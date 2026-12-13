@@ -373,6 +373,14 @@ class ModuleSetTest(FixtureCase):
         # cleanup_lib to 1 (1717 against 1790); 70 docmove to 2 (1790 against 1791); 66 gate_drift_rows to 1 (1791 against 1860); 66 hook_agent to
         # 1 (1857 against 1860); 65 test_init_reviews to shard 2 (1860 against 1923; it was shard 1); 64 gate_register to 1 (1923 against 1925);
         # 64 programs_lib to 2 (1925 against 1987); 61 decisions_cli to 1 (1987 against 1989); 58 test_init_migrate to shard 2 (1989 against 2048)
+        # Residual batch 3, L2.1a-RT fix round 2 (F-20261213-wadx; edited on purpose, a cross-stream literal of stream ci; the comment only, no
+        # assertion changed): test_fixture_git_isolation grew from 114733 to 144815 bytes (weight 76 to 96), so the walk after 97 argparse_text to
+        # 2 (1452 against 1453) is, shard and then the two loads, lighter against heavier: 96 fixture_git_isolation to 1 (1453 against 1549); 96
+        # test_init to 1 (1549 against 1549, a tie goes to shard 1); 92 ci_proofs to 2 (1549 against 1645); 83 findings_cli to 2 (1641 against
+        # 1645); 83 gate_evidence to 1 (1645 against 1724); 75 shellscan to 2 (1724 against 1728); 74 cleanup_lib to 1 (1728 against 1799); 70
+        # docmove to 2 (1799 against 1802); 66 gate_drift_rows to 1 (1802 against 1869); 66 hook_agent to 1 (1868 against 1869); 65
+        # test_init_reviews to 2 (1869 against 1934); 64 gate_register to 1 (1934 against 1934, a tie); 64 programs_lib to 2 (1934 against 1998);
+        # 61 decisions_cli to 1 (1998 against 1998, a tie); 58 test_init_migrate to 2 (1998 against 2059); the final loads are 2709 and 2708
         self.assertIn("test_init", a)
         self.assertIn("test_fixture_git_isolation", a)
         self.assertIn("test_init_reviews", b)
