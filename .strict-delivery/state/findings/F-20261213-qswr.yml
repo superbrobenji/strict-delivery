@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261213-qswr
+status: open
+source: residual batch 3 final review part B F2 (residual/b3-final-review-B.md)
+severity: LOW
+class: "aq99 closure members still open: tests/git_guard.py:59 _ENVIRON reload default (mutant MG survived on both interpreters; no test reloads git_guard), :61 globals().get default, :62 boolop, :302 and :304 conditional expressions of the install loop (no id and no dropped line); transcript mutations/F-20261213-aq99.md MUTANT line says no saved file though par_mutants saved GG18.out and GG19.out; mutations/F-20261213-nukh.md red run cites no output file and one interpreter only"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: L2.1a-RT
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 48818bed8e23a2d46ace2ee83b3a8fee3506ed92
+    by: controller-residual-27
+review_round: 2
+caused_by_change: true
+dimension: table coverage

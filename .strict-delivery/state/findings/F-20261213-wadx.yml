@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261213-wadx
+status: open
+source: residual batch 3 final review part B F3 and U1 (residual/b3-final-review-B.md)
+severity: LOW
+class: "stream-common rows missing from the L2.1a-RT tables: :49/:69 rows for creation_calls' directory walk (tests/test_fixture_git_isolation.py:49-71: a *.py symlink to outside is followed and labelled tests/, a directory named *.py raises an unnamed IsADirectoryError, a FIFO named *.py would block, non-UTF-8 name and content; walk behaviour pre-existing since df22e07 :43-47); :63 exact-type rows for is_creation(module, scope), uncovered(calls, load), GitIsolationError(subcommand, reason)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: L2.1a-RT
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 48818bed8e23a2d46ace2ee83b3a8fee3506ed92
+    by: controller-residual-27
+review_round: 2
+caused_by_change: true
+dimension: required table rows
