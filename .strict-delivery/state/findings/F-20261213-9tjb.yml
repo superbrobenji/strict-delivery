@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261213-9tjb
-status: in-progress
+status: fixed-unpinned
 source: L2.1a-RT part B task review 1 F2 (residual/b3-rtB-review-1.md)
 severity: LOW
 class: "scan limits neither listed in the is_creation/creation_calls docstring (tests/test_fixture_git_isolation.py:204-208) nor pinned: keyword args= argv, tuple argv, argv held in a local variable of the same function, a subprocess module alias, from subprocess import <attr>"
@@ -23,6 +23,9 @@ history:
     by: implementer-b3-fx2
   - status: in-progress
     sha: a5cfea0d2e6c89480bd59373b6e7dae2021f568b
+    by: implementer-b3-fx2
+  - status: fixed-unpinned
+    sha: 0a0049e34bd4d0e8779325212386f20fb945de0f
     by: implementer-b3-fx2
 review_round: 2
 caused_by_change: false

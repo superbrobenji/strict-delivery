@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261213-hkbe
-status: in-progress
+status: fixed-unpinned
 source: residual batch 3 final review part B F1 (residual/b3-final-review-B.md)
 severity: LOW
 class: "git global options before the subcommand, guard (tests/git_guard.py:70-76, :143-150) and scan (tests/test_fixture_git_isolation.py:99-104) vs git 2.50.1 (31 accepted options from a 925-candidate probe): --no-literal-pathspecs absent; --shallow-file <path> absent; -v and -h end git's option parse but the guard keeps parsing; --html-path, --man-path, --info-path, --exec-path (no =) make git exit but the guard keeps parsing; the scan does not read _PASS (--version, --help)"
@@ -23,6 +23,9 @@ history:
     by: implementer-b3-fx2
   - status: in-progress
     sha: a5cfea0d2e6c89480bd59373b6e7dae2021f568b
+    by: implementer-b3-fx2
+  - status: fixed-unpinned
+    sha: 0a0049e34bd4d0e8779325212386f20fb945de0f
     by: implementer-b3-fx2
 review_round: 2
 caused_by_change: true
