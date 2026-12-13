@@ -247,9 +247,11 @@ class Env(GitIsolatedTestCase):
     def spy(self, branch, ctx):
         """``(outcome, argument lists the gate got)`` of one in-process call with a passing gate."""
         calls = []
+        self.receipts_at = []   # the second argument of each call: the root and config the receipts are loaded from (7fef)
 
-        def check(args):
+        def check(args, receipts_at=None):
             calls.append(list(args))
+            self.receipts_at.append(receipts_at)
             return self.context_pass(args)
         with mock.patch("gates.gate_context.check", check):
             out = self.handle(branch, ctx)
@@ -345,14 +347,14 @@ class AgentReview1(Env):
 
         class D(dict):
             pass
-        self.assertEqual(pre_agent.context_gate(cfg, root, sid, role), (True, []))
+        self.assertEqual(pre_agent.context_gate(cfg, root, sid, role, root, cfg), (True, []))
         with self.assertRaises(ValueError) as cm:      # None passes the type check; the profile cannot be read (D-Q1 (b))
-            pre_agent.context_gate(None, root, sid, role)
+            pre_agent.context_gate(None, root, sid, role, root, cfg)
         self.assertEqual(str(cm.exception), PROFILE_TEXT)
         for label, bad, name in (("subclass", D(cfg), "D"), ("list", [], "list")):
             with self.subTest(bad=label):
                 with self.assertRaises(TypeError) as cm:
-                    pre_agent.context_gate(bad, root, sid, role)
+                    pre_agent.context_gate(bad, root, sid, role, root, cfg)
                 self.assertEqual(str(cm.exception), "context_gate: cfg must be dict or None, not " + name)
 
     def test_context_gate_root_exact(self):
@@ -360,11 +362,11 @@ class AgentReview1(Env):
 
         class S(str):
             pass
-        self.assertEqual(pre_agent.context_gate(cfg, root, sid, role), (True, []))
+        self.assertEqual(pre_agent.context_gate(cfg, root, sid, role, root, cfg), (True, []))
         for label, bad, name in (("subclass", S(root), "S"), ("bytes", root.encode("utf-8"), "bytes")):
             with self.subTest(bad=label):
                 with self.assertRaises(TypeError) as cm:
-                    pre_agent.context_gate(cfg, bad, sid, role)
+                    pre_agent.context_gate(cfg, bad, sid, role, root, cfg)
                 self.assertEqual(str(cm.exception), "context_gate: root must be str, not " + name)
 
     def test_context_gate_session_id_exact(self):
@@ -372,11 +374,11 @@ class AgentReview1(Env):
 
         class S(str):
             pass
-        self.assertEqual(pre_agent.context_gate(cfg, root, sid, role), (True, []))
+        self.assertEqual(pre_agent.context_gate(cfg, root, sid, role, root, cfg), (True, []))
         for label, bad, name in (("subclass", S(sid), "S"), ("int", 1, "int")):
             with self.subTest(bad=label):
                 with self.assertRaises(TypeError) as cm:
-                    pre_agent.context_gate(cfg, root, bad, role)
+                    pre_agent.context_gate(cfg, root, bad, role, root, cfg)
                 self.assertEqual(str(cm.exception), "context_gate: session_id must be str, not " + name)
 
     def test_context_gate_role_exact(self):
@@ -384,13 +386,51 @@ class AgentReview1(Env):
 
         class S(str):
             pass
-        self.assertEqual(pre_agent.context_gate(cfg, root, sid, role), (True, []))
-        self.assertEqual(pre_agent.context_gate(cfg, root, sid, None), (True, []))
+        self.assertEqual(pre_agent.context_gate(cfg, root, sid, role, root, cfg), (True, []))
+        self.assertEqual(pre_agent.context_gate(cfg, root, sid, None, root, cfg), (True, []))
         for label, bad, name in (("subclass", S(role), "S"), ("int", 5, "int")):
             with self.subTest(bad=label):
                 with self.assertRaises(TypeError) as cm:
-                    pre_agent.context_gate(cfg, root, sid, bad)
+                    pre_agent.context_gate(cfg, root, sid, bad, root, cfg)
                 self.assertEqual(str(cm.exception), "context_gate: role must be str, not " + name)
+
+    def test_context_gate_receipts_root_exact(self):   # F-20261213-7fef, row H6: the receipts root is exactly a str
+        cfg, root, sid, role = self.args_of()
+
+        class S(str):
+            pass
+        for label, bad, name in (("subclass", S(root), "S"), ("bytes", root.encode("utf-8"), "bytes"), ("None", None, "NoneType")):
+            with self.subTest(bad=label):
+                with self.assertRaises(TypeError) as cm:
+                    pre_agent.context_gate(cfg, root, sid, role, bad, cfg)
+                self.assertEqual(str(cm.exception), "context_gate: receipts_root must be str, not " + name)
+
+    def test_context_gate_receipts_cfg_exact(self):   # F-20261213-7fef, row H6: the receipts config is exactly a dict or None
+        cfg, root, sid, role = self.args_of()
+
+        class D(dict):
+            pass
+        for label, bad, name in (("subclass", D(cfg), "D"), ("list", [], "list")):
+            with self.subTest(bad=label):
+                with self.assertRaises(TypeError) as cm:
+                    pre_agent.context_gate(cfg, root, sid, role, root, bad)
+                self.assertEqual(str(cm.exception), "context_gate: receipts_cfg must be dict or None, not " + name)
+        # None is accepted by the type check: the gate's own line refuses it (H2), the receipts of that root were never recorded
+        enforced, fails = pre_agent.context_gate(cfg, root, sid, role, root, None)
+        self.assertEqual((enforced, fails), (True, ["FAIL context.input: receipts root %s: its config did not load, so no read "
+                                                    "of this session was recorded there; fix its .strict-delivery/config.yml"
+                                                    % root]))
+
+    def test_context_gate_receipts_are_loaded_from_the_receipts_root(self):   # F-20261213-7fef, rows H1, H3 at the call
+        cfg, root, sid, role = self.args_of()   # `root` holds both reads of session s1, of its own files
+        other = self.new_repo(self.uid("rr"), "strict")      # holds no receipt of s1
+        ocfg = config.load(other)
+        # the required reads are `other`'s (the first root), the receipts are `root`'s: they name root's files, not other's
+        self.assertEqual(pre_agent.context_gate(ocfg, other, sid, role, root, cfg),
+                         (True, [self.fail_read(other, "docs/a.md"), self.fail_read(other, "docs/b.md")]))
+        # the required reads are `root`'s, the receipts are `other`'s: it holds none
+        self.assertEqual(pre_agent.context_gate(cfg, root, sid, role, other, ocfg),
+                         (True, [self.fail_read(root, "docs/a.md"), self.fail_read(root, "docs/b.md")]))
 
 
 # ---------------------------------------------------------------------------------------------- G1
@@ -1021,6 +1061,195 @@ class RootG5(Env):
         self.assertEqual(calls, [["--root", root, "--session", "as"]])
         self.assertEqual(out_view(out), ("deny", ["FAIL hook.bash.compound: git commit runs as its own command (assignment); "
                                                   + BWAY]))
+
+
+# ---------------------------------------------------------------------------------------------- F-20261213-7fef
+
+COMPOUND = "FAIL hook.bash.compound: git commit runs as its own command (operator ;); " + BWAY
+# Generated product of the finding's class (stream-common :79): the top level of the hook input's cwd (where the PostToolUse Read
+# hook writes the receipts) x the commit text x the copy of docs/a.md the session read. The subagent is bound to the worktree the
+# commit text names (a subagent may write only in its bound worktree, so the bound worktree is the commit's target); the compound
+# text is judged at the hook root, so it is bound to the cwd's top level. Filter: no cell is unbuildable (each of the 20 holds a
+# buildable repository, binding and text: `cd W` and `git -C W` from a cwd that is already W name that same worktree), so none
+# is dropped.
+F7_CWDS = ("R", "W")
+F7_TEXTS = {   # text: (the command with R and W given, where the gate loads the required reads: "cwd", "R" or "W")
+    "plain": ("git commit -m m", "cwd"),
+    "git -C W": ("git -C {W} commit -m m", "W"),
+    "cd W &&": ("cd {W} && git commit -m m", "W"),
+    "git -C R": ("git -C {R} commit -m m", "R"),
+    "compound": ("git commit -m m; ls", "cwd"),
+}
+F7_COPIES = ("R", "W")
+
+
+def f7_gate_at(cwd_top, text):
+    """The worktree whose required reads the gate wants for the commit ``text`` run from ``cwd_top``."""
+    where = F7_TEXTS[text][1]
+    return cwd_top if where == "cwd" else where
+
+
+class ReceiptsRootF7fef(Env):
+    """F-20261213-7fef: the receipts the Read hook writes are the ones the commit gate reads (spec section 9: "It checks the
+    reads of the session making the dispatch or commit"), while the required reads, their paths and the profile are the
+    commit target's (D-R32-T). Every case runs the real PostToolUse Read hook and then the real PreToolUse Bash hook on a
+    temporary repository R with a linked worktree W. Expected lines are typed by hand from the spec sentence."""
+
+    def pair(self, profile, ctx=None, cfg_extra=None):
+        """``(R, W)``: a repository and a linked worktree, each holding its own untracked copy of ``docs/a.md``."""
+        name = self.uid("f7")
+        R = self.new_repo(name, profile, ctx or {"schema": "context/1", "every": [E("docs/a.md")]}, cfg_extra)
+        W = os.path.join(self.work, name + "-W")
+        git(R, "worktree", "add", "-q", "-b", "wb-" + name, W)
+        W = os.path.realpath(W)
+        self.put(W, "docs/a.md", A)
+        return R, W
+
+    def read_hook(self, cwd, sid, path, fields):
+        return run_hook("PostToolUse", payload("PostToolUse", cwd, tool_name="Read", session_id=sid,
+                                               tool_input={"file_path": path}, **fields), self.env, FW)
+
+    def test_receipts_root_product_f7fef(self):   # rows H1, H4 (the compound text, hook root), H8 (equal roots, linked worktree)
+        cells = list(itertools.product(PROFILES, F7_CWDS, F7_TEXTS, F7_COPIES))
+        self.assertEqual(len(cells), 3 * 2 * 5 * 2)   # 60 cells
+        # Filter (a cost cut, not an unbuildable cell): under light and standard only the cells that read the target's copy are
+        # kept (they must print no warning, spec section 9); the 20 others print the gate's lines as warnings, the text the
+        # module's existing tests pin and strict's 10 refused cells pin here for the same cells. 20 strict + 10 + 10.
+        kept = [c for c in cells if c[0] == "strict" or c[3] == f7_gate_at(c[1], c[2])]
+        self.assertEqual(len(kept), 20 + 10 + 10)
+        pairs = {profile: self.pair(profile) for profile in PROFILES}
+        for profile, cwd_top, text, copy in kept:
+            with self.subTest(profile=profile, cwd=cwd_top, text=text, copy=copy):
+                R, W = pairs[profile]
+                tops = {"R": R, "W": W}
+                command = F7_TEXTS[text][0]
+                gate_at = f7_gate_at(cwd_top, text)
+                sid = self.uid("f7s")
+                fields = self.subagent(tops[gate_at], sid, "implementer")
+                p = self.read_hook(tops[cwd_top], sid, tops[copy] + "/docs/a.md", fields)
+                self.assertEqual((p.returncode, p.stdout, p.stderr), (0, "", ""))
+                got = seen_view(self.bash_hook(tops[cwd_top], sid, command.format(R=R, W=W), fields=fields))
+                # spec section 9: the gate checks the reads of the session; it wants the target's copy, read or not
+                fails = [] if copy == gate_at else [self.fail_read(tops[gate_at], "docs/a.md")]
+                want = oracle(profile, fails, [COMPOUND] if text == "compound" else [], BASH_CTX)
+                self.assertEqual(got, want)
+
+    # -- H2: the hook root's receipts cannot be used: refused (strict) or warned, never read from the target's file
+    F7_UNUSABLE = ("config does not load", "file is a symlink", "file is a directory", "file is a FIFO", "file has a wrong header")
+
+    def test_receipts_root_unusable_h2(self):
+        REMEDY = "; delete it to start the session's receipts again"
+        for profile in PROFILES:
+            for state in self.F7_UNUSABLE:
+                with self.subTest(profile=profile, state=state):
+                    R, W = self.pair(profile)
+                    sid = self.uid("f7u")
+                    self.read(W, sid, "docs/a.md")    # the TARGET's receipt file holds the read: a fallback to it would pass
+                    shown = ".strict-delivery/receipts/%s.yml" % sid
+                    mine = os.path.join(R, shown)
+                    if state == "config does not load":
+                        cfg_path = os.path.join(R, ".strict-delivery", "config.yml")
+                        os.rename(cfg_path, os.path.join(self.tmp, "config.moved-" + sid))
+                        os.mkfifo(cfg_path)     # a config that is not a regular file cannot load (as test_commit_config_unloadable)
+                        line = ("FAIL context.input: receipts root %s: its config did not load, so no read of this session was "
+                                "recorded there; fix its .strict-delivery/config.yml" % R)
+                    else:
+                        os.makedirs(os.path.dirname(mine), exist_ok=True)
+                        if state == "file is a symlink":
+                            self.put(self.tmp, "elsewhere.yml", b"schema: receipt/1\nreads:\n")
+                            os.symlink(os.path.join(self.tmp, "elsewhere.yml"), mine)
+                            line = "FAIL context.input: %s: is a symlink; receipt files must be regular files%s" % (shown, REMEDY)
+                        elif state == "file is a directory":
+                            os.mkdir(mine)
+                            line = "FAIL context.input: %s: is not a regular file; receipt files must be regular files%s" % (shown, REMEDY)
+                        elif state == "file is a FIFO":
+                            os.mkfifo(mine)
+                            line = "FAIL context.input: %s: is not a regular file; receipt files must be regular files%s" % (shown, REMEDY)
+                        else:
+                            self.put(os.path.dirname(mine), sid + ".yml", b"schema: receipt/9\nreads:\n")
+                            line = None
+                    fields = self.subagent(W, sid, "implementer")
+                    got = seen_view(self.bash_hook(R, sid, "git -C %s commit -m m" % W, fields=fields))
+                    if line is None:     # the schema's own sentence is not retyped here: the one gate line names the file
+                        self.assertEqual(got[0], "deny" if profile == "strict" else "allow")
+                        gate = [ln for ln in got[1] if "FAIL context.input" in ln]
+                        self.assertEqual(len(gate), 1, got)
+                        self.assertTrue(gate[0].replace(WARN, "").startswith("FAIL context.input: " + shown + ": "), gate[0])
+                        self.assertTrue(gate[0].endswith(REMEDY), gate[0])
+                        self.assertEqual(got[1][-1] == BASH_CTX, profile == "strict")
+                    else:
+                        self.assertEqual(got, oracle(profile, [line], [], BASH_CTX))
+
+    # -- H3: the hook root's paths.receipts differs from the target's; the target keeps its reads and its profile
+    def test_two_configs_differ_h3(self):
+        R, W = self.pair("strict")
+        write_record(W, ".strict-delivery/config.yml", dict(minimal_config(), profile="strict", paths={"receipts": "rcpt-w"}))
+        write_record(W, ".strict-delivery/context.yml",
+                     {"schema": "context/1", "every": [E("docs/a.md"), E("docs/w.md")]})
+        git(W, "add", ".strict-delivery")
+        git(W, "-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", "w config")
+        self.put(W, "docs/w.md", B)
+        for reads, fails in ((("docs/a.md", "docs/w.md"), []), (("docs/a.md",), [self.fail_read(W, "docs/w.md")])):
+            with self.subTest(reads=reads):
+                sid = self.uid("f7c")
+                fields = self.subagent(W, sid, "implementer")
+                for rel in reads:
+                    p = self.read_hook(R, sid, os.path.join(W, rel), fields)
+                    self.assertEqual((p.returncode, p.stdout, p.stderr), (0, "", ""))
+                self.assertTrue(os.path.isfile(os.path.join(R, ".strict-delivery", "receipts", sid + ".yml")))   # R's own place
+                self.assertFalse(os.path.exists(os.path.join(W, "rcpt-w")))
+                got = seen_view(self.bash_hook(R, sid, "git -C %s commit -m m" % W, fields=fields))
+                self.assertEqual(got, oracle("strict", fails, [], BASH_CTX))
+        # the profile is the target's: W is light, R is strict, one required read of W missing
+        write_record(W, ".strict-delivery/config.yml", dict(minimal_config(), profile="light", paths={"receipts": "rcpt-w"}))
+        git(W, "add", ".strict-delivery")
+        git(W, "-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", "w light")
+        sid = self.uid("f7c")
+        fields = self.subagent(W, sid, "implementer")
+        self.assertEqual(self.read_hook(R, sid, os.path.join(W, "docs/a.md"), fields).returncode, 0)
+        got = seen_view(self.bash_hook(R, sid, "git -C %s commit -m m" % W, fields=fields))
+        self.assertEqual(got, oracle("light", [self.fail_read(W, "docs/w.md")], [], BASH_CTX))
+
+    # -- H4: the Agent branch reads the receipts at the hook root and keeps its verdicts
+    def test_agent_dispatch_unchanged_h4(self):
+        R, W = self.pair("strict")
+        for copy in ("R", "W"):
+            with self.subTest(copy=copy):
+                sid = self.uid("f7a")
+                top = {"R": R, "W": W}[copy]
+                for rel in ("docs/a.md",):
+                    p = self.read_hook(R, sid, os.path.join(top, rel), {})
+                    self.assertEqual((p.returncode, p.stdout, p.stderr), (0, "", ""))
+                got = seen_view(self.agent_hook(R, sid))
+                want = ("allow", []) if copy == "R" else ("deny", [self.fail_read(R, "docs/a.md"), AGENT_CTX])
+                self.assertEqual(got, want)
+
+    # -- H5: the session key forms the hooks accept reach the same receipt file in both hooks
+    def test_session_key_forms_h5(self):
+        R, W = self.pair("strict")
+        for sid in ("s", "a" * 128, "0-_x", "A_b-9"):
+            with self.subTest(sid=sid[:8]):
+                fields = self.subagent(W, sid, "implementer")
+                p = self.read_hook(R, sid, os.path.join(W, "docs/a.md"), fields)
+                self.assertEqual((p.returncode, p.stdout, p.stderr), (0, "", ""))
+                self.assertTrue(os.path.isfile(os.path.join(R, ".strict-delivery", "receipts", sid + ".yml")))
+                self.assertEqual(seen_view(self.bash_hook(R, sid, "git -C %s commit -m m" % W, fields=fields)), ("allow", []))
+
+    # -- H8: a target outside the hook root's repository is refused as before, and no receipt is read for it
+    def test_target_outside_the_repository_h8(self):
+        R, W = self.pair("strict")
+        X = os.path.join(self.work, "X")
+        os.mkdir(X)
+        make_repo(X, dict(minimal_config(), profile="strict"))
+        X = os.path.realpath(X)
+        sid = self.uid("f7o")
+        fields = self.subagent(R, sid, "implementer")
+        got = seen_view(self.bash_hook(R, sid, "git -C %s commit -m m" % X, fields=fields))
+        self.assertEqual(got[0], "deny")
+        self.assertEqual(got[1][0], "FAIL hook.bash.target: %s is not a worktree this caller may write in (allowed: %s); %s"
+                         % (X, R, BWAY))
+        self.assertEqual([ln for ln in got[1] if "context" in ln], [])    # no context gate ran for it
+        self.assertFalse(os.path.exists(os.path.join(R, ".strict-delivery", "receipts")))
 
 
 # ---------------------------------------------------------------------------------------------- the rest

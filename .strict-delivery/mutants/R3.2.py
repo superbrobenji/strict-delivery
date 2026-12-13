@@ -37,6 +37,18 @@ M = {
     'R32-A21': ('gates/hooks/pre_agent.py', '    if role is not None:\n        shellscan._check_str(role,', '    if False:\n        shellscan._check_str(role,'),
     'R32-A22': ('gates/hooks/pre_agent.py', '    if role is not None:\n        shellscan._check_str(role,', '    if True:\n        shellscan._check_str(role,'),
     'R32-A23': ('gates/hooks/pre_agent.py', 'raise TypeError("context_gate: cfg must be dict or None, not %s"', 'raise TypeError("context_gate: cfg must be a dict or None, not %s"'),
+    # fix round 1 of the batch final review (F-20261213-7fef: the receipts root and config of the hook that recorded the reads).
+    # One id per new guard condition (refusal conditions of exact types and the named refusal of an unusable receipts config);
+    # the call that passes the receipts root and config (the fix itself) has its red-on-parent transcript (stream-common :89.5)
+    # and no id (:100).
+    'R32-A24': ('gates/hooks/pre_agent.py', '    shellscan._check_str(receipts_root, "context_gate: receipts_root")', '    pass'),
+    'R32-A25': ('gates/hooks/pre_agent.py', '    if receipts_cfg is not None and type(receipts_cfg) is not dict:', '    if False:'),
+    'R32-F1': ('gates/gate_context.py', '    if receipts_at is not None:\n        _check_receipts_at(receipts_at)', '    if False:\n        _check_receipts_at(receipts_at)'),
+    'R32-F2': ('gates/gate_context.py', '    if type(receipts_at) is not tuple:', '    if not isinstance(receipts_at, tuple):'),
+    'R32-F3': ('gates/gate_context.py', '    if len(receipts_at) != 2:', '    if len(receipts_at) > 2:'),
+    'R32-F4': ('gates/gate_context.py', '    if type(receipts_at[0]) is not str:', '    if not isinstance(receipts_at[0], str):'),
+    'R32-F5': ('gates/gate_context.py', '    if receipts_at[1] is not None and type(receipts_at[1]) is not dict:', '    if False:'),
+    'R32-F6': ('gates/gate_context.py', '    if receipts_cfg is None:\n        raise GateError("receipts root', '    if False:\n        raise GateError("receipts root'),
     # ---- gates/hooks/pre_bash.py
     'R32-B1': ('gates/hooks/pre_bash.py', '    if pol.cfg is None:\n        return []', '    if False:\n        return []'),
     # B2 re-pointed (fix round 1, F-20261210-xpds): the record is read from the commit refusals' state access, `access()[2]`, no longer a second `_state_access(ctx)()` call
@@ -118,6 +130,14 @@ KILL = {
     'R32-B16': ('tests.test_hook_context_gate',),
     'R32-B17': ('tests.test_hook_context_gate',),
     'R32-B18': ('tests.test_hook_context_gate',),
+    'R32-A24': ('tests.test_hook_context_gate',),
+    'R32-A25': ('tests.test_hook_context_gate',),
+    'R32-F1': ('tests.test_gate_context',),
+    'R32-F2': ('tests.test_gate_context',),
+    'R32-F3': ('tests.test_gate_context',),
+    'R32-F4': ('tests.test_gate_context',),
+    'R32-F5': ('tests.test_gate_context',),
+    'R32-F6': ('tests.test_gate_context',),
 }
 GUARD = (
     'R32-C1', 'R32-C2', 'R32-C3', 'R32-C4',
@@ -125,4 +145,5 @@ GUARD = (
     'R32-A15', 'R32-A16', 'R32-A17', 'R32-A18', 'R32-A19', 'R32-A20', 'R32-A21', 'R32-A22',
     'R32-B1', 'R32-B2', 'R32-B3', 'R32-B4', 'R32-B5', 'R32-B6', 'R32-B7', 'R32-B8', 'R32-B11', 'R32-B12', 'R32-B13', 'R32-B14',
     'R32-B16', 'R32-B17', 'R32-B18',
+    'R32-A24', 'R32-A25', 'R32-F1', 'R32-F2', 'R32-F3', 'R32-F4', 'R32-F5', 'R32-F6',
 )
