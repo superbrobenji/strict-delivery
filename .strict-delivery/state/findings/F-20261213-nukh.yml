@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261213-nukh
-status: open
+status: fixed-unpinned
 source: L2.1a-RT part A task review 1 F-C (residual/b3-rtA-review-1.md)
 severity: LOW
 class: "D2 closed global-option list (tests/git_guard.py:69-74, :148) vs git 2.50 usage: -v, -h, --html-path, --man-path, --info-path, --attr-source, --super-prefix, --list-cmds refused as unknown even for non-creations"
@@ -18,6 +18,15 @@ history:
   - status: open
     sha: 5b09892254ef32c397a4c5bf06cb8821495edc2e
     by: controller-residual-26
+  - status: planned
+    sha: fdef3db800294b958b85a72d5340a06f74c6cf8f
+    by: implementer-b3-rta
+  - status: in-progress
+    sha: fdef3db800294b958b85a72d5340a06f74c6cf8f
+    by: implementer-b3-rta
+  - status: fixed-unpinned
+    sha: fdef3db800294b958b85a72d5340a06f74c6cf8f
+    by: implementer-b3-rta
 review_round: 1
 caused_by_change: true
 dimension: git global options
