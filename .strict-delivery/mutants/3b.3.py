@@ -379,7 +379,8 @@ M = {
     'GH-3': ('gates/lib/bashpolicy.py', 'or "alias" in toks or {"pr", "merge"}', 'or False or {"pr", "merge"}'),
     'GH-4': ('gates/lib/bashpolicy.py', '{"pr", "merge"} <= toks', '{"pr"} <= toks'),
     'GH-5': ('gates/lib/bashpolicy.py', '{"repo", "sync"} <= toks', '{"repo"} <= toks'),
-    'GH-6': ('gates/lib/bashpolicy.py', '    for view in _views(text):\n        toks = set(_runs(view))\n        if "gh"', '    for view in _views(text)[:1]:\n        toks = set(_runs(view))\n        if "gh"'),
+    # GH-6 re-pointed (hk22-fr F1, x6r7): `_gh_named` now reads the pairs of `_nested_views`; the mutant still drops the quote-removed view (`pair[:1]`) of every text
+    'GH-6': ('gates/lib/bashpolicy.py', '    for view in (_fold(view) for pair in views for view in pair):\n        toks = set(_runs(view))\n        if "gh"', '    for view in (_fold(view) for pair in views for view in pair[:1]):\n        toks = set(_runs(view))\n        if "gh"'),
     # GH-7..GH-12: the not-plain, program and shell refusals of `gh_refusals` (GT1-GT3, GT6)
     'GH-7': ('gates/lib/bashpolicy.py', '    if not _gh_named(text):\n        return []\n', '    if False:\n        return []\n'),
     'GH-8': ('gates/lib/bashpolicy.py', '    if not scan.plain:\n        return [GH_COMPOUND % safe_text(scan.reason)]\n', '    if False:\n        return [GH_COMPOUND % safe_text(scan.reason)]\n'),
