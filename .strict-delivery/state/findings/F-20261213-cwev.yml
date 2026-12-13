@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261213-cwev
+status: open
+source: L2.1a-RT part A task review 1 F-A (residual/b3-rtA-review-1.md)
+severity: MEDIUM
+class: "run-time guard vs tests that build a repository on purpose under an env carrying a refused name through make_repo, slow_build or cached_history: tests/test_helpers_fixture.py EquivalenceTest.test_f4_environment_takes_the_slow_path; InheritedEnvTest.test_g1_generated_environments_equal_a_slow_build; SandboxTest.test_f2_f3_any_member_changed_takes_the_slow_path; SandboxTest.test_s2_f_3cbb_members_pass_under_inherited_git_names; UserGitFilesTest.test_f4a_xdg_config_home_attributes, _ignore, _set_but_empty, _set_without_files (module FAILED at 5b09892, OK at df22e07, both interpreters); plus any member the batch CI finds in another module"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: L2.1a-RT
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 5b09892254ef32c397a4c5bf06cb8821495edc2e
+    by: controller-residual-26
+review_round: 1
+caused_by_change: true
+dimension: guard vs deliberate polluted-env builds
