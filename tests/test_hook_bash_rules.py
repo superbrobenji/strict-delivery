@@ -718,6 +718,20 @@ class Lists3b3HookTest(ActorCase):
         self.assertEqual(r.stderr, self.outside())
 
 
+class CommitWordListHookTest(HookCase):
+    """MF-3 (F-20261213-7mps): a plain git text that holds the word ``commit`` but whose subcommand is a list write other than
+    ``commit`` (``_judged``'s commit return that is not the commit subcommand's) keeps the target root it found, so the push,
+    base and ref lists judge it as they judge the same text without the word. Expected lines are typed by hand from the rows
+    PR1-PR6 (push to the base) and BU1-BU7 (update of the base), probed through the production hook before the run."""
+
+    def test_commit_word_does_not_hide_the_base_lines(self):   # M1 (push, base.push + push-source) and M2 (branch -f, base.update)
+        for command, want in (("git push origin main:main", H_BASE + H_SRC), ("git push origin main:main commit", H_BASE + H_SRC),
+                              ("git branch -f main x", H_UPD), ("git branch -f main commit", H_UPD)):
+            with self.subTest(command=command):
+                r = self.B(command, timeout=HOOK_BOUND)
+                self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", want))   # no gates_ran check: a commit-word text runs the commit gates
+
+
 # ---- Task 3b.3 part 1a, second block (implementer, continuation): the th rows the first block left without a test.
 BANGH = "the human can run the command with the ! prefix"
 H_NOVERIFY = "FAIL hook.bash.bypass.no-verify: --no-verify and its abbreviations are refused; " + BANGH + "\n"

@@ -474,9 +474,13 @@ class ModuleSetTest(FixtureCase):
         # the split was recomputed on the merged tree with the splitter's own functions (scratch shards.py, N=2): loads 2830 and 2830; the
         # seven assertions above hold; test_init b, test_init_reviews b, test_init_migrate b: test_init_reviews names the other shard
         # now, none dropped or loosened.
+        # Merge loop fix round 1 (F-20261213-382q, 83zn, 7mps; hooks controller 23, implementer hk23g; edited on purpose, a cross-stream
+        # literal of stream ci): the new tests grew test_hook_bash_rules.py (222215 bytes, 148); the split recomputed with the splitter's own
+        # functions (scratch shards.py, N=2): loads 2832 and 2831; the seven assertions above hold; test_init b, test_init_reviews b,
+        # test_init_migrate a: the last assertion names the other shard, none dropped or loosened.
         self.assertIn("test_init", b)
         self.assertIn("test_init_reviews", b)
-        self.assertIn("test_init_migrate", b)
+        self.assertIn("test_init_migrate", a)
 
 
 class WeightTableTest(FixtureCase):

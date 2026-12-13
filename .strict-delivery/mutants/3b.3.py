@@ -164,6 +164,9 @@ M = {
     'N142': ('gates/hooks/pre_bash.py', '            healthy = not any(ln.status == "FAIL" and ln.id == "githooks.pre-push" for ln in status.lines)\n        except GateError:\n            healthy = False\n        if healthy:\n            return Result("hook.bash.gates", [])\n        return githooks.pre_push_result', '            healthy = not any(ln.status == "FAIL" and ln.id == "githooks.pre-push" for ln in status.lines)\n        except GateError:\n            healthy = True\n        if healthy:\n            return Result("hook.bash.gates", [])\n        return githooks.pre_push_result'),
     # re-pointed N143 (merge of main df22e07: Task R3.2 split the commit's target return; a commit returns its root with the context lines)
     'N143': ('gates/hooks/pre_bash.py', '        return lines + _context_lines(ctx, target, warns, p0.state_access), root\n', '        return lines + _context_lines(ctx, target, warns, p0.state_access), None\n'),
+    # new N143b (MF-3, F-20261213-7mps): the other half of the split N143 return, the commit-word text whose subcommand is not `commit`
+    # (`git push origin main:main commit`, `git branch -f main commit`); root -> None drops the base, push-source and update lines of the lists
+    'N143b': ('gates/hooks/pre_bash.py', '    return lines, root\n', '    return lines, None\n'),
     # re-pointed N144 (merge: fix round 8 removed the dead `if call is not None` arm of this call, F-20261205-43fb)
     'N144': ('gates/hooks/pre_bash.py', '        root, fails = target_root(scan, call.argv_C, p0)\n        return lines + fails, root\n', '        root, fails = target_root(scan, call.argv_C, p0)\n        return lines + fails, None\n'),
     # --- part 1b: the ref list. Text and the words it reads (REF_WORDS, LIST_SUBS), the character classes of a group name
@@ -421,7 +424,8 @@ M = {
     'GH-36': ('gates/lib/bashpolicy.py', 'dict.fromkeys(tuple(WRITE_ACTIONS) + tuple(WRITE_UNLESS))', 'dict.fromkeys(tuple(WRITE_ACTIONS))'),
     # dropped GH-37: non-condition statement (line 100; N167 precedent) (review 4B F4, F-20261212-bgjq: the dedupe changes no verdict)
     # GH-38: the wiring (WH1, WH7)
-    'GH-38': ('gates/hooks/pre_bash.py', '    deny += _gh_lines(ctx, command)', '    pass'),
+    # re-pointed by MF-2 (F-20261213-83zn, :76): `_gh_lines` now gets the call's one state-access callable as its third argument
+    'GH-38': ('gates/hooks/pre_bash.py', '    deny += _gh_lines(ctx, command, access)', '    pass'),
     # part 1c-B, `gh pr merge` (`_merge_args_reason`, `_merge_line`; GM-1..GM-22), every id on a guard condition: GM-1, GM-2 the sha
     # option (repeat, no value), GM-3..GM-5 the sha shape (full match, case, length), GM-6, GM-7 the repeat and the missing value of
     # the other options, GM-8 an unknown option, GM-9..GM-11 the selector (count, empty), GM-12, GM-13 the two required options,
@@ -554,7 +558,7 @@ KILL = {
     'N72d': ('tests.test_hook_bash_rules',), 'N72e': ('tests.test_hook_bash_rules',), 'N140': ('tests.test_hook_bash_rules',),
     'N16': ('tests.test_hook_bash_rules',), 'N141': ('tests.test_hook_bash_rules',), 'N17': ('tests.test_hook_bash_rules',),
     'N18': ('tests.test_hook_bash_rules',), 'N142': ('tests.test_hook_bash_rules',), 'N143': ('tests.test_hook_bash_rules',),
-    'N144': ('tests.test_hook_bash_rules',),
+    'N143b': ('tests.test_hook_bash_rules',), 'N144': ('tests.test_hook_bash_rules',),
     # part 1a continuation: killed by tests.test_bashpolicy Rows3b3Test (test_bypass_words_add_nothing_here,
     # test_deletion_without_a_ref) and PushRefspecLessTest.test_updates_of_a_refspec_less_push (N147)
     'N145': ('tests.test_bashpolicy',), 'N147': ('tests.test_bashpolicy',),
@@ -693,7 +697,7 @@ KILL = {
 }
 
 # The ids that sit on a guard condition (a refusal, permission, path or safety check; stream-common line 92). The others
-# are message strings and values handed on (22 ids, plus F1-2, F1-6 and F1-8 of fix round 1): N101, N102, N113, N116, N121, N134, N137, N141, N143, N144, N147, N148, N151, N158, N159, N161, N162, N181, N20, N21, N96, N97.
+# are message strings and values handed on (23 ids, plus F1-2, F1-6 and F1-8 of fix round 1): N101, N102, N113, N116, N121, N134, N137, N141, N143, N143b, N144, N147, N148, N151, N158, N159, N161, N162, N181, N20, N21, N96, N97.
 GUARD = (
     'B3-N1', 'N74', 'B3-N2', 'N76', 'N77', 'B3-N3', 'N4', 'N78', 'N10', 'N79', 'N80', 'N5', 'N6', 'N7', 'N8', 'N9', 'N84',
     'N85', 'N87', 'N88', 'N12', 'N13', 'N14', 'N15', 'N89', 'N90', 'N91', 'N92', 'N93', 'N95', 'N145', 'N149',
