@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261213-tz95
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c35-delta4.md G2
+severity: LOW
+class: "GUARD list of .strict-delivery/mutants/4d.4-b.py against stream-common :84.1 (guards are refusal, permission, path and safety conditions; c80fada took _mask's ids out): 4d4-b-47 and 4d4-b-48 (_named_objects, gates/tools/init.py:978, :981) are still in GUARD (since e612cde)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d-mutants
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: cb3cc8a48583b566fa90e04850ce66f6db3f4fb3
+    by: stream-config-35
+review_round: 5
+caused_by_change: false
+dimension: planted-bug guard classification

@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261213-uyxs
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c35-delta4.md G1
+severity: MEDIUM
+class: "fix round 4 over-masks: a labelled object (_Extra.labelled) is matched by _is_reported's 'or lies below' test against every configured value, so a different object below it with its own fault loses its only line: gates/tools/init.py:1008 names via :1030 (the _EXISTING keys and the context row) and :1036 (the CI workflow); labelled producers core.hooksPath (:1102) and a foreign hook that is a directory (:1121); reproducer /private/tmp/claude-501/c78.wY0RAl/probe_g1.py (hooksPath docs with docs/strict-delivery/INDEX.md a directory: f5d1748 prints the doctor.registers line, cb3cc8a does not; also .githooks/INDEX.md, the CI workflow FIFO under hooksPath .github, a pre-commit hook directory holding INDEX.md)"
+siblings: []
+cites:
+  - file: gates/tools/init.py
+    lines: "1008"
+    sha: cb3cc8a48583b566fa90e04850ce66f6db3f4fb3
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: cb3cc8a48583b566fa90e04850ce66f6db3f4fb3
+    by: stream-config-35
+review_round: 5
+caused_by_change: true
+dimension: one line per object for objects an earlier conflict line names by a label
