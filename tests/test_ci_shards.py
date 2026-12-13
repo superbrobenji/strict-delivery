@@ -381,8 +381,18 @@ class ModuleSetTest(FixtureCase):
         # docmove to 2 (1799 against 1802); 66 gate_drift_rows to 1 (1802 against 1869); 66 hook_agent to 1 (1868 against 1869); 65
         # test_init_reviews to 2 (1869 against 1934); 64 gate_register to 1 (1934 against 1934, a tie); 64 programs_lib to 2 (1934 against 1998);
         # 61 decisions_cli to 1 (1998 against 1998, a tie); 58 test_init_migrate to 2 (1998 against 2059); the final loads are 2709 and 2708
+        # Residual batch 3, L2.1a-RT fix round 2 (F-20261213-fyiu; edited on purpose, a cross-stream literal of stream ci): the scan of the
+        # creating helpers grew test_fixture_git_isolation from 144815 to 153693 bytes (weight 96 to 102), so it moves up the walk, in front of
+        # 99 release, and the walk from 103 run_all to 1 (1453 against 1353) is, shard and then the two loads: 102 fixture_git_isolation to 2
+        # (1453 against 1455); 99 release to 1 (1552 against 1455); 97 argparse_text to 2 (1552 against 1552); 96 test_init to 1 (1648 against
+        # 1552, a tie goes to shard 1); 92 ci_proofs to 2 (1648 against 1644); 83 findings_cli to 2 (1648 against 1727); 83 gate_evidence to 1
+        # (1731 against 1727); 75 shellscan to 2 (1731 against 1802); 74 cleanup_lib to 1 (1805 against 1802); 70 docmove to 2 (1805 against 1872);
+        # 66 gate_drift_rows to 1 (1871 against 1872); 66 hook_agent to 1 (1937 against 1872); 65 test_init_reviews to 2 (1937 against 1937); 64
+        # gate_register to 1 (2001 against 1937, a tie); 64 programs_lib to 2 (2001 against 2001); 61 decisions_cli to 1 (2062 against 2001, a
+        # tie); 58 test_init_migrate to 2 (2062 against 2059); the final loads are 2712 and 2711. Only the shard of fixture_git_isolation changed
+        # (1 to 2); test_init, test_init_reviews and test_init_migrate stay where they were
         self.assertIn("test_init", a)
-        self.assertIn("test_fixture_git_isolation", a)
+        self.assertIn("test_fixture_git_isolation", b)
         self.assertIn("test_init_reviews", b)
         self.assertIn("test_init_migrate", b)
 

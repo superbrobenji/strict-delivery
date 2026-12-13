@@ -37,23 +37,30 @@ SKIP_FF = "APFS refuses non-UTF-8 names (EILSEQ)"
 MAINT = {"maintenance", "gc"}
 EXPECTED_TEXT = "[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n"
 # Every class that creates a repository and is not (yet) a GitIsolatedTestCase, with the request that fixes it.
-EXEMPT = {}  # Rq-L2-2 (test_drift_lib's MergedAt) is closed: MergedAt is a GitIsolatedTestCase now (Task L2.1a-RT)
+# Rq-L2-2 (test_drift_lib's MergedAt) is closed: MergedAt is a GitIsolatedTestCase now (Task L2.1a-RT). F-20261213-fyiu: the scan now
+# finds the make_repo call of test_drift_lib's setUpModule (class None); that call runs under the fixture environment the function sets
+# itself (``fixture_gitconfig``, GIT_CONFIG_NOSYSTEM, no other GIT_* name), which the run-time guard checks on every creation.
+EXEMPT = {("tests/test_drift_lib.py", None): "F-20261213-fyiu: setUpModule builds under the fixture environment it sets itself"}
 IDENTITY = {"GIT_AUTHOR_NAME": "A", "GIT_AUTHOR_EMAIL": "a@example.invalid", "GIT_COMMITTER_NAME": "A",
             "GIT_COMMITTER_EMAIL": "a@example.invalid"}
 
 
 FUNCS = (ast.FunctionDef, ast.AsyncFunctionDef)
 WRAPPER_ROUNDS = 2  # a function that runs git, and a function that forwards its parameters to one (raw, rawok); a third level is a listed limit
+MAKERS = ("make_repo", "cached_history", "root_forms")  # F-20261213-fyiu: the creating helpers of tests/helpers.py (each runs git init inside)
 
 
 def creation_calls(tests_dir):
     """``(rel, line, class, function)`` of every git repository creation found in ``tests/*.py``, the guard's creation set
     (``init``, ``clone``, ``submodule``; ``is_creation`` lists the forms). ``class`` and ``function`` are the innermost
     enclosing names, ``None`` at module level. A creation in a module-level function is reported at each call site of
-    that function in the same module, under the caller's class and function (the module-level-helper rule, one level: a
-    call from another module-level function is reported under ``class`` ``None``); a module-level function with
-    creations and no call site in its module is reported once per creation, with ``class`` ``None``, and so is a call from
-    module level, from ``setUpModule`` or from a plain ``TestCase``'s method (``covered`` refuses a ``None`` class).
+    that function in the same module, under the caller's class and function (the module-level-helper rule, through every
+    level: a module-level function that calls one with a creation is itself a creator and is reported at its own call
+    sites, F-20261213-fyiu); a module-level function with creations, or calls of creators, and no call site in its module
+    is reported once per creation, with ``class`` ``None``, and so is a call from module level or from ``setUpModule``
+    (``covered`` refuses a ``None`` class); a call from a plain ``TestCase``'s method is reported under that class. A call
+    of a creating helper of ``tests/helpers.py`` (``make_repo``, ``cached_history``, ``root_forms``) is a creation at its call
+    site (``is_creation`` lists the call forms).
 
     This scan is a best-effort lint, never the acceptance of a class: the run-time guard (``tests/git_guard.py``) is the
     acceptance. The lint exists so that a class that creates repositories is visibly a ``GitIsolatedTestCase``.
@@ -114,6 +121,7 @@ class _Module(object):
     def __init__(self):
         self.git_names = {"git"}
         self.helper_names = {"helpers"}
+        self.maker_names = set()  # the names a creating helper of tests.helpers goes by (``from tests.helpers import make_repo [as x]``)
         self.wrappers = {}
         self.hints = {}
 
@@ -235,7 +243,10 @@ def is_creation(call, module=None, scope=None):
     for a nested one), or the module for a call at module level; this over-approximates. A call of a module-local wrapper (a function, nested or a
     method, whose body runs git with a parameter at the subcommand position: ``*args``, or a list or text parameter) with
     a creation at its subcommand position, resolved over two levels (``raw`` and ``rawok``). The ``.git`` attribute of any
-    other object (``self.git``, ``repo.git``) is not the helper. ``module`` is the scan's per-module record (default:
+    other object (``self.git``, ``repo.git``) is not the helper. A call of a creating helper of ``tests/helpers.py``
+    (``make_repo``, ``cached_history``, ``root_forms``) is a creation too: ``<name>(...)`` after ``from tests.helpers import
+    <name>`` (also ``as`` an alias), and ``helpers.<name>(...)`` or ``<alias>.<name>(...)`` for a ``tests.helpers`` module
+    alias; ``self.<name>`` and ``<obj>.<name>`` of any other object are not the helper. ``module`` is the scan's per-module record (default:
     the names ``git`` and ``helpers``, no wrappers). Exact types (``TypeError`` otherwise): ``call`` is exactly ``ast.Call``,
     ``module`` exactly ``_Module`` or ``None``, ``scope`` exactly ``ast.Module``, ``ast.FunctionDef``, ``ast.AsyncFunctionDef``
     or ``None``.
@@ -263,7 +274,17 @@ def is_creation(call, module=None, scope=None):
         raise TypeError("is_creation takes the scope as exactly ast.Module, ast.FunctionDef, ast.AsyncFunctionDef or None, not %s"
                         % type(scope).__name__)
     info = _Module() if module is None else module
-    return any(_scan_items(items, tail, info, scope) for items, tail in _runs(call, info))
+    return _is_maker(call, info) or any(_scan_items(items, tail, info, scope) for items, tail in _runs(call, info))
+
+
+def _is_maker(call, info):
+    """Whether ``call`` calls a creating helper of ``tests/helpers.py`` (``MAKERS``): the bare name after ``from tests.helpers
+    import <name> [as <alias>]``, or ``<alias>.<name>`` for a ``tests.helpers`` module alias (``helpers`` after ``from tests
+    import helpers``)."""
+    f = call.func
+    if isinstance(f, ast.Name):
+        return f.id in info.maker_names
+    return isinstance(f, ast.Attribute) and f.attr in MAKERS and isinstance(f.value, ast.Name) and f.value.id in info.helper_names
 
 
 def _param_ref(node, params, vararg):
@@ -321,6 +342,8 @@ def _module_info(tree):
                     info.helper_names.add(a.asname or a.name)
                 elif node.module == "tests.helpers" and a.name == "git":
                     info.git_names.add(a.asname or a.name)
+                elif node.module == "tests.helpers" and a.name in MAKERS:
+                    info.maker_names.add(a.asname or a.name)
     for _ in range(WRAPPER_ROUNDS):
         for name, kind, pos, is_method in _find_wrappers(tree, info):
             info.wrappers.setdefault(name, set()).add((kind, pos, is_method))
@@ -331,7 +354,7 @@ def _scan_tree(tree):
     """``[(line, class, function)]`` of the creations of one parsed module, the module-level-helper rule applied."""
     info = _module_info(tree)
     hits = []
-    sites = {}
+    sites = []
 
     def walk(node, cls, func, top, outer):
         for child in ast.iter_child_nodes(node):
@@ -348,19 +371,25 @@ def _scan_tree(tree):
                 if is_creation(child, info, outer if outer is not None else tree):
                     hits.append((child.lineno, cls, name, top if cls is None else None))
                 if isinstance(child.func, ast.Name):
-                    sites.setdefault(child.func.id, []).append((child.lineno, cls, name, top))
+                    sites.append((child.func.id, child.lineno, cls, name, top))
             walk(child, c, f, t, o)
 
     walk(tree, None, None, None, None)
-    out, done = set(), set()
-    for line, cls, name, top in hits:
-        calls = [(l, c, n) for l, c, n, t in sites.get(top, ()) if t != top] if top is not None else []
-        if calls:
-            if top not in done:
-                out.update(calls)
-                done.add(top)
-        else:
-            out.add((line, cls, name))
+    # the module-level-helper rule (F-20261213-fyiu: through every level of module-level functions, a call-graph fixpoint): a
+    # module-level function that holds a creation, or calls one that does, is a creator; each call of a creator is a creation
+    # at its call site, reported under the caller's class and function
+    creators = {top for _line, _cls, _name, top in hits if top is not None}
+    grew = True
+    while grew:
+        grew = False
+        for callee, _line, cls, _name, top in sites:
+            if callee in creators and cls is None and top is not None and top != callee and top not in creators:
+                creators.add(top)
+                grew = True
+    called = {callee for callee, _line, _cls, _name, top in sites if callee in creators and top != callee}
+    events = list(hits) + [(line, cls, name, top if cls is None else None) for callee, line, cls, name, top in sites
+                           if callee in creators and top != callee]
+    out = {(line, cls, name) for line, cls, name, top in events if not (top is not None and top in creators and top in called)}
     return sorted(out, key=lambda hit: (hit[0], hit[1] or "", hit[2] or ""))
 
 
@@ -802,11 +831,13 @@ class FixtureGitConfigTest(GitIsolatedTestCase):
                     rel = "tests/" + fn
                     mod = importlib.import_module("tests." + fn[:-3])
                     # covered exactly when the class is a GitIsolatedTestCase subclass (read here from the class's MRO)
-                    found[rel] = {cls: covered(rel, cls) for cls in sorted(creating.get(rel, ()))}
+                    found[rel] = {cls: covered(rel, cls) for cls in sorted(creating.get(rel, ()), key=lambda c: c or "")}
                     for cls, verdict in found[rel].items():
-                        self.assertEqual(verdict, GitIsolatedTestCase in getattr(mod, cls).__mro__, cls)
-        # hand-typed: test_drift_lib's MergedAt is a GitIsolatedTestCase since Task L2.1a-RT (it was EXEMPT, Rq-L2-2), as Fresh is
-        self.assertEqual(found, {"tests/test_drift_lib.py": {"MergedAt": True, "Fresh": True}})
+                        if cls is not None:
+                            self.assertEqual(verdict, GitIsolatedTestCase in getattr(mod, cls).__mro__, cls)
+        # hand-typed: test_drift_lib's MergedAt is a GitIsolatedTestCase since Task L2.1a-RT (it was EXEMPT, Rq-L2-2), as Fresh is;
+        # the class None is its setUpModule's make_repo (F-20261213-fyiu), never covered by a class: EXEMPT carries it
+        self.assertEqual(found, {"tests/test_drift_lib.py": {None: False, "MergedAt": True, "Fresh": True}})
 
     def test_no_unused_module_function(self):  # F10, R2-2, R3e: every module-level function, import and constant is used
         with open(os.path.abspath(__file__), encoding="utf-8") as fh:
@@ -990,9 +1021,17 @@ class FixtureGitConfigTest(GitIsolatedTestCase):
             ("called from both a GitIsolatedTestCase and a plain TestCase",
              ["class Iso:", "    def test(self):", "        mk(r)", "class Plain:", "    def test(self):", "        mk(r)"],
              [(5, "Iso", "test"), (8, "Plain", "test")], ["tests/x.py:8 Plain"]),
-            ("called from another module-level function: one level only, so it is reported (a listed limit)",
-             ["def other(r):", "    mk(r)", "class Iso:", "    def test(self):", "        other(r)"], [(4, None, "other")],
-             ["tests/x.py:4 module level (other)"]),
+            # F-20261213-fyiu: through every level (it was one level): the middle function is a creator, reported at its call sites
+            ("called through another module-level function from a GitIsolatedTestCase method",
+             ["def other(r):", "    mk(r)", "class Iso:", "    def test(self):", "        other(r)"], [(7, "Iso", "test")], []),
+            ("called through another module-level function from a plain TestCase",
+             ["def other(r):", "    mk(r)", "class Plain:", "    def test(self):", "        other(r)"], [(7, "Plain", "test")],
+             ["tests/x.py:7 Plain"]),
+            ("called through two module-level functions from a plain TestCase",
+             ["def other(r):", "    mk(r)", "def third(r):", "    other(r)", "class Plain:", "    def test(self):", "        third(r)"],
+             [(9, "Plain", "test")], ["tests/x.py:9 Plain"]),
+            ("called through another module-level function that nothing calls: reported at the middle function",
+             ["def other(r):", "    mk(r)"], [(4, None, "other")], ["tests/x.py:4 module level (other)"]),
             ("a creation in a nested function of a method is the method's class; the uncalled helper beside it is reported",
              ["class Iso:", "    def test(self):", "        def inner():", '            git(r, "clone", a, b)'],
              [(2, None, "mk"), (6, "Iso", "inner")], ["tests/x.py:2 module level (mk)"]),
@@ -1002,6 +1041,57 @@ class FixtureGitConfigTest(GitIsolatedTestCase):
                 found = self.scan(src)
                 self.assertEqual(found, sites)
                 self.assertEqual(uncovered([("tests/x.py", line, cls, func) for line, cls, func in found], load), problems)
+
+    def test_creating_helper_calls(self):  # F-20261213-fyiu: a call of make_repo, cached_history or root_forms is a creation at its call site
+        iso = type("Iso", (GitIsolatedTestCase,), {})
+        plain = type("Plain", (unittest.TestCase,), {})
+        load = {"tests.x": types.SimpleNamespace(Iso=iso, Plain=plain)}.__getitem__
+        forms = (  # (label, header, call text); the helper name is NAME
+            ("bare name", ["from tests.helpers import NAME"], "NAME(r)"),
+            ("bare name as an alias", ["from tests.helpers import NAME as q"], "q(r)"),
+            ("helpers.NAME", ["from tests import helpers"], "helpers.NAME(r)"),
+            ("import tests.helpers as alias", ["import tests.helpers as th"], "th.NAME(r)"),
+            ("from tests import helpers as alias", ["from tests import helpers as hh"], "hh.NAME(r)"),
+        )
+        callers = (  # (label, body with CALL, class, function, whether the class is a GitIsolatedTestCase)
+            ("an isolated method", ["class Iso:", "    def test(self):", "        CALL  # found"], "Iso", "test", True),
+            ("a plain method", ["class Plain:", "    def test(self):", "        CALL  # found"], "Plain", "test", False),
+            ("a same-module helper called from an isolated method",
+             ["def mk(r):", "    CALL", "class Iso:", "    def test(self):", "        mk(r)  # found"], "Iso", "test", True),
+            ("a same-module helper called from a plain method",
+             ["def mk(r):", "    CALL", "class Plain:", "    def test(self):", "        mk(r)  # found"], "Plain", "test", False),
+            ("a helper behind a helper, called from a plain method",
+             ["def mk(r):", "    CALL", "def mk2(r):", "    mk(r)", "class Plain:", "    def test(self):", "        mk2(r)  # found"],
+             "Plain", "test", False),
+        )
+        self.assertEqual(len(MAKERS), 3)
+        self.assertEqual(len(forms) * len(callers) * len(MAKERS), 75)  # 5 forms x 5 callers x 3 helpers, by hand
+        for name in MAKERS:
+            for flabel, header, call in forms:
+                for clabel, body, cls, func, isolated in callers:
+                    cell = [h.replace("NAME", name) for h in header] + [b.replace("CALL", call.replace("NAME", name)) for b in body]
+                    expected = [(i + 1, cls, func) for i, text in enumerate(cell) if text.endswith("# found")]
+                    with self.subTest(helper=name, form=flabel, caller=clabel):
+                        found = self.scan("\n".join(cell) + "\n")
+                        self.assertEqual(found, expected)
+                        problems = [] if isolated else ["tests/x.py:%d %s" % (expected[0][0], cls)]
+                        self.assertEqual(uncovered([("tests/x.py", line, c, f) for line, c, f in found], load), problems)
+        for label, cell in (  # nothing: not a creating helper, or not the helper of tests/helpers.py
+            ("a helper of tests.helpers that does not create", ["from tests.helpers import commit_all", "class Plain:", "    def test(self):",
+                                                              "        commit_all(r, 'x')"]),
+            ("make_repo without an import (any local function of that name)", ["class Plain:", "    def test(self):", "        make_repo(r)"]),
+            ("make_repo imported from another module", ["from tests.other import make_repo", "class Plain:", "    def test(self):",
+                                                       "        make_repo(r)"]),
+            ("self.make_repo", ["from tests.helpers import make_repo", "class Plain:", "    def test(self):", "        self.make_repo(r)"]),
+            ("obj.make_repo", ["from tests.helpers import make_repo", "class Plain:", "    def test(self):", "        obj.make_repo(r)"]),
+            ("a name that only ends like a creating helper", ["from tests.helpers import make_repo", "class Plain:", "    def test(self):",
+                                                              "        remake_repo(r)"]),
+            ("helpers.<other name>", ["from tests import helpers", "class Plain:", "    def test(self):", "        helpers.commit_all(r, 'x')"]),
+            ("the name used as a value, not called", ["from tests.helpers import make_repo", "class Plain:", "    def test(self):",
+                                                       "        f = make_repo"]),
+        ):
+            with self.subTest(cell=label):
+                self.assertEqual(self.scan("\n".join(cell) + "\n"), [])
 
     def test_is_creation_exact_types(self):  # S7 (stream-common :63): ast.Call only; the tests directory exactly str
         call = ast.parse('git(r, "init")').body[0].value
@@ -1282,6 +1372,11 @@ class FixtureGitConfigTest(GitIsolatedTestCase):
         walk_doc = " ".join(creation_calls.__doc__.split())
         self.assertIn("never the acceptance of a class", walk_doc)
         self.assertIn("module-level-helper rule", walk_doc)
+        # F-20261213-fyiu: the helper rule runs through every level, and a call of a creating helper of tests/helpers.py is a creation
+        self.assertIn("through every level", walk_doc)
+        self.assertIn("(``make_repo``, ``cached_history``, ``root_forms``) is a creation at its call site", walk_doc)
+        self.assertIn("``<name>(...)`` after ``from tests.helpers import <name>`` (also ``as`` an alias)", doc)
+        self.assertIn("``self.<name>`` and ``<obj>.<name>`` of any other object are not the helper", doc)
         # F-20261213-wadx: the walk refuses what is not a regular UTF-8 file, with a named error; the swap after the check is a listed limit
         for phrase in ("``ValueError`` naming the entry", "a symbolic link, a directory, a FIFO or any other entry that is not a regular file",
                        "a file whose bytes are not UTF-8", "a tests directory that is absent, a link or not a directory",
