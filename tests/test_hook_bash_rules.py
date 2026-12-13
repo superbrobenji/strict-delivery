@@ -848,6 +848,35 @@ class Rows3b3HookTest(ActorCase):
         self.assertEqual(self.stderr_of("git push origin HEAD"),
                          (2, "", "FAIL hook.bash.base.push: HEAD is detached; name the destination; " + WAY + "\n"))
 
+    def test_f3_detached_head_names_only_head_and_at(self):   # F-20261213-zv8j, rows D1-D3, D5 (decision Q6 (i) (a)), V1, V2
+        git(self.R, "commit", "-q", "--allow-empty", "-m", "second")
+        git(self.R, "branch", "None", "HEAD~1")   # a branch named None, one commit before the detached HEAD
+        git(self.R, "checkout", "-q", "--detach")
+        for command in ("git push origin refs/heads/None:feature", "git push origin None:feature", "git push origin None",
+                        "git push origin x:feature", "git push origin %s:feature" % ("9" * 4300),
+                        "git push origin %s:feature" % ("9" * 4301), "git push origin 'Ꟁ:feature'"):   # D1, D4, V1, V2
+            with self.subTest(command=command[:50]):
+                self.assertEqual(self.stderr_of(command), (2, "", H_SRC))
+        for command in ("git push origin HEAD:feature", "git push origin @:feature"):   # D2
+            with self.subTest(command=command):
+                self.assertEqual(self.stderr_of(command), (0, "", ""))
+        git(self.R, "checkout", "-q", "None")   # D3: attached to the branch named None
+        for command in ("git push origin None:feature", "git push origin refs/heads/None:feature", "git push origin HEAD:feature"):
+            with self.subTest(command=command):
+                self.assertEqual(self.stderr_of(command), (0, "", ""))
+
+    def test_f3_a_bound_agent_on_a_detached_head(self):   # D5: the source line, then the ref line the agent already got
+        git(self.W, "commit", "-q", "--allow-empty", "-m", "second")
+        git(self.W, "branch", "None", "HEAD~1")
+        git(self.W, "checkout", "-q", "--detach")
+        agent = self.agent(self.W)   # a detached worktree: the record falls back to `feat`
+        ref = "FAIL hook.bash.ref: this agent works only on feat; " + WAY
+        for command, want in (("git push origin refs/heads/None:feature", [H_SRC.rstrip("\n"), ref]),
+                              ("git push origin None:feature", [H_SRC.rstrip("\n"), ref]),
+                              ("git push origin HEAD:feature", [ref])):
+            with self.subTest(command=command):
+                self.assertEqual(self.B(command, cwd=self.W, agent=agent, timeout=HOOK_BOUND).stderr.splitlines(), want)
+
     def test_not_listed_words_pass_without_a_config_read(self):   # WH2, WH6: a failing config read refuses only its words
         env = self.failing_git_env('*"branch.feat.merge"*) echo boom >&2; exit 4 ;;')
         for command in ("ls", "git status", "git log", "git push origin feat", "gh pr view 7", "gh auth status"):

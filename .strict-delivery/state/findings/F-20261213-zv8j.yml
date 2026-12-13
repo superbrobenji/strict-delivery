@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261213-zv8j
-status: open
+status: fixed-unpinned
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk22-fr.md F3
 severity: LOW
 class: "a None current branch formatted into a ref name: gates/lib/bashpolicy.py:1297 'refs/heads/%s' % p.branch on a detached HEAD lets source refs/heads/None count as HEAD's (decision Q6 (i) (a)); other members searched (grep '% p.branch'): :1235, :1454 guarded by a p.branch is None check first, :1320 reached only with no refspec, where a detached HEAD is refused"
@@ -13,11 +13,23 @@ owner:
   task: 3b.3
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 8fc5cb28a75a979bea40a36127782ebf579fe7f2
+  - 8fc5cb28a75a979bea40a36127782ebf579fe7f2:gates/lib/bashpolicy.py
+  - 2d9749296c6c4d5bbe373174e7e211207514602c:.strict-delivery/state/plans/2026-10-31-strict-delivery-framework/mutations/3b.3-final-fb.txt
 history:
   - status: open
     sha: c88874e8b9d42df5f66812806b26bb2135e5f450
     by: controller-hk22
+  - status: planned
+    sha: 2d9749296c6c4d5bbe373174e7e211207514602c
+    by: implementer-hk22b
+  - status: in-progress
+    sha: 2d9749296c6c4d5bbe373174e7e211207514602c
+    by: implementer-hk22b
+  - status: fixed-unpinned
+    sha: 2d9749296c6c4d5bbe373174e7e211207514602c
+    by: implementer-hk22b
 review_round: 1
 caused_by_change: true
 dimension: the push source on a detached HEAD

@@ -82,9 +82,12 @@ M = {
     'N96': ('gates/lib/bashpolicy.py', 'is protected; open a pull request"   # the plan', 'is protected; open a pull-request"   # the plan'),
     'N97': ('gates/lib/bashpolicy.py', 'PUSH_SOURCE = "FAIL hook.bash.push-source: push another branch from a checkout of it"', 'PUSH_SOURCE = "FAIL hook.bash.push-source: push another branch from a checkout"'),
     'N19': ('gates/lib/bashpolicy.py', '    if source_bad:\n        out.append(PUSH_SOURCE)\n', '    if False:\n        out.append(PUSH_SOURCE)\n'),
-    'N98': ('gates/lib/bashpolicy.py', '        if not gone and src not in ("HEAD", "@", p.branch, "refs/heads/%s" % p.branch):\n', '        if not gone and src not in ("HEAD", p.branch, "refs/heads/%s" % p.branch):\n'),
+    # re-pointed (F-20261213-zv8j, the source tuple is now `own`, built once before the refspec loop): N98 drops the `@` of the
+    # attached tuple at its new line, the same mutation as before
+    'N98': ('gates/lib/bashpolicy.py', '    own = ("HEAD", "@") if p.branch is None else ("HEAD", "@", p.branch, "refs/heads/" + p.branch)\n', '    own = ("HEAD", "@") if p.branch is None else ("HEAD", p.branch, "refs/heads/" + p.branch)\n'),
     # dropped N99: cut 1 (the `refs/heads/` operand of the condition N98 and N100 already cover)
-    'N100': ('gates/lib/bashpolicy.py', '        if not gone and src not in ("HEAD", "@", p.branch, "refs/heads/%s" % p.branch):\n', '        if src not in ("HEAD", "@", p.branch, "refs/heads/%s" % p.branch):\n'),
+    # re-pointed (F-20261213-zv8j, the condition now reads `src not in own`): N100 drops `not gone and` at its new text, the same mutation
+    'N100': ('gates/lib/bashpolicy.py', '        if not gone and src not in own:\n', '        if src not in own:\n'),
     'N20': ('gates/lib/bashpolicy.py', '    if out:\n        return out\n    try:\n        head = gitinfo.head_sha(p.root)\n', '    try:\n        head = gitinfo.head_sha(p.root)\n'),
     # dropped N21: :84.1 and line 100 (call at gates/lib/bashpolicy.py:1276, not a condition or guard)
     # dropped N22: cut 1 (the same hand-picked condition as N21: the old-sha column of the pre-push tuple)
