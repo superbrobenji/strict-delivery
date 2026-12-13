@@ -13,6 +13,7 @@ M = {
     "4d4e-gh-found": ("gates/tools/doctor.py", '    if found is not None and (installed or unsafe):', '    if found is None and (installed or unsafe):'),
     "4d4e-gh-or": ("gates/tools/doctor.py", '    if found is not None and (installed or unsafe):', '    if found is not None and (installed and unsafe):'),
     "4d4e-gh-hooks": ("gates/tools/doctor.py", '_hooks_found(rd, root, bool(hooks))', '_hooks_found(rd, root, False)'),  # re-pointed (fix round 1, K2): `_hooks_state` is now `_hooks_found` and `_hooks_unsafe`, same mutation on the same call
+    "4d4e-hs-extra": ("gates/tools/doctor.py", '(extra_installed or _hooks_installed(rd, root))', '(extra_installed and _hooks_installed(rd, root))'),  # fix round 1 (K3): the `extra_installed` operand of `_hooks_found`
     "4d4e-gh-hookspath": ("gates/tools/doctor.py", '            if name == "hooks-path":', '            if name != "hooks-path":'),
     "4d4e-gh-framework": ("gates/tools/doctor.py", '            elif name == "framework":', '            elif name != "framework":'),
     "4d4e-gh-drop-name": ("gates/tools/doctor.py", '            elif name in hooks and ln.reason == "missing":', '            elif name not in hooks and ln.reason == "missing":'),
@@ -28,6 +29,7 @@ M = {
     "4d4e-reg-kinds": ("gates/tools/doctor.py", '        if len(parts) == 3 and parts[1] != "kinds" and parts[2] in skip:', '        if len(parts) == 3 and parts[1] == "kinds" and parts[2] in skip:'),
     "4d4e-reg-skip": ("gates/tools/doctor.py", '        if len(parts) == 3 and parts[1] != "kinds" and parts[2] in skip:', '        if len(parts) == 3 and parts[1] != "kinds" and parts[2] not in skip:'),
     "4d4e-reg-obj": ("gates/tools/doctor.py", 'out.append((CONFIG if parts[1] == "kinds" else parts[2],', 'out.append((CONFIG if parts[1] != "kinds" else parts[2],'),
+    "4d4e-fails-filter": ("gates/tools/doctor.py", '    return [ln for ln in got if ln.status == "FAIL"]', '    return [ln for ln in got if ln.status != "FAIL"]'),  # fix round 1 (K3): the FAIL-only filter of `_fails_of`, boundary variant
     "4d4e-idx-got": ("gates/tools/doctor.py", '    if got:\n        where = ', '    if not got:\n        where = '),
     "4d4e-idx-obj": ("gates/tools/doctor.py", 'out.append((ln.reason if ln.reason in rendered else CONFIG, ln))', 'out.append((ln.reason if ln.reason not in rendered else CONFIG, ln))'),
     "4d4e-set-planned": ("gates/tools/doctor.py", '    if SETTINGS not in planned:', '    if SETTINGS in planned:'),
@@ -36,6 +38,8 @@ M = {
     "4d4e-obj-cfg": ("gates/tools/doctor.py", '    if reason.startswith("cfg: paths."):', '    if not reason.startswith("cfg: paths."):'),
     "4d4e-obj-str": ("gates/tools/doctor.py", '        if type(value) is str:', '        if type(value) is not str:'),
     "4d4e-obj-line": ("gates/tools/doctor.py", '    if base != "" and line != "" and all(c in "0123456789" for c in line):', '    if base != "" and line != "" and not all(c in "0123456789" for c in line):'),
+    "4d4e-obj-base": ("gates/tools/doctor.py", '    if base != "" and line != "" and all(c in "0123456789" for c in line):', '    if base == "" and line != "" and all(c in "0123456789" for c in line):'),  # fix round 1 (K3): the `base != ""` operand, boundary variant; not equivalent (a bare digit name that exists)
+    "4d4e-obj-lineno": ("gates/tools/doctor.py", '    if base != "" and line != "" and all(c in "0123456789" for c in line):', '    if base != "" and line == "" and all(c in "0123456789" for c in line):'),  # fix round 1 (K3): the `line != ""` operand, boundary variant; not equivalent (a head that ends in ":")
     "4d4e-obj-path": ("gates/tools/doctor.py", '    if _normalised(head) and os.path.lexists(os.path.join(root, head)):', '    if _normalised(head) or os.path.lexists(os.path.join(root, head)):'),
     "4d4e-shown-root": ("gates/tools/doctor.py", '    if base == os.path.abspath(root):\n        return "/".join(parts) or "."', '    if base != os.path.abspath(root):\n        return "/".join(parts) or "."'),
     # exact-type guards
@@ -55,6 +59,7 @@ M = {
     "4d4e-x-skip-type": ("gates/tools/doctor.py", '    if type(skip) is not frozenset:', '    if type(skip) is frozenset:'),
     "4d4e-x-at-base": ("gates/tools/doctor.py", '        if type(base) is str and type(rel) is str and (base == self.root or base == os.path.abspath(self.root)):', '        if type(base) is not str and type(rel) is str and (base == self.root or base == os.path.abspath(self.root)):'),
     "4d4e-x-at-rel": ("gates/tools/doctor.py", '        if type(base) is str and type(rel) is str and (base == self.root or base == os.path.abspath(self.root)):', '        if type(base) is str and type(rel) is not str and (base == self.root or base == os.path.abspath(self.root)):'),
+    # 4d4e-x-at-root is NOT equivalent for an absolute root (fix round 1, K3; C81's report said it was): the relative-root cell of test_x2_planned_reader kills it (C82's spot mutant of the same text: KILLED on both interpreters)
     "4d4e-x-at-root": ("gates/tools/doctor.py", '        if type(base) is str and type(rel) is str and (base == self.root or base == os.path.abspath(self.root)):', '        if type(base) is str and type(rel) is str and (base != self.root or base == os.path.abspath(self.root)):'),
     "4d4e-x-at-abs": ("gates/tools/doctor.py", '        if type(base) is str and type(rel) is str and (base == self.root or base == os.path.abspath(self.root)):', '        if type(base) is str and type(rel) is str and (base == self.root or base != os.path.abspath(self.root)):'),
     "4d4e-x-at-bytes": ("gates/tools/doctor.py", '            if type(data) is bytes:\n                return data', '            if type(data) is not bytes:\n                return data'),
@@ -79,6 +84,7 @@ KILL = {
     "4d4e-gh-found": ("tests.test_doctor_existing",),
     "4d4e-gh-or": ("tests.test_doctor_existing",),
     "4d4e-gh-hooks": ("tests.test_doctor_existing",),
+    "4d4e-hs-extra": ("tests.test_doctor_existing",),
     "4d4e-gh-hookspath": ("tests.test_doctor_existing",),
     "4d4e-gh-framework": ("tests.test_doctor_existing",),
     "4d4e-gh-drop-name": ("tests.test_doctor_existing",),
@@ -94,6 +100,7 @@ KILL = {
     "4d4e-reg-kinds": ("tests.test_doctor_existing",),
     "4d4e-reg-skip": ("tests.test_doctor_existing",),
     "4d4e-reg-obj": ("tests.test_doctor_existing",),
+    "4d4e-fails-filter": ("tests.test_doctor_existing",),
     "4d4e-idx-got": ("tests.test_doctor_existing",),
     "4d4e-idx-obj": ("tests.test_doctor_existing",),
     "4d4e-set-planned": ("tests.test_doctor_existing",),
@@ -101,6 +108,8 @@ KILL = {
     "4d4e-obj-cfg": ("tests.test_doctor_existing",),
     "4d4e-obj-str": ("tests.test_doctor_existing",),
     "4d4e-obj-line": ("tests.test_doctor_existing",),
+    "4d4e-obj-base": ("tests.test_doctor_existing",),
+    "4d4e-obj-lineno": ("tests.test_doctor_existing",),
     "4d4e-obj-path": ("tests.test_doctor_existing",),
     "4d4e-shown-root": ("tests.test_doctor_existing",),
     "4d4e-x-root-type": ("tests.test_doctor_existing",),
@@ -142,6 +151,7 @@ GUARD = (
     "4d4e-gh-found",
     "4d4e-gh-or",
     "4d4e-gh-hooks",
+    "4d4e-hs-extra",
     "4d4e-gh-hookspath",
     "4d4e-gh-framework",
     "4d4e-gh-drop-name",
@@ -155,6 +165,7 @@ GUARD = (
     "4d4e-reg-len",
     "4d4e-reg-kinds",
     "4d4e-reg-skip",
+    "4d4e-fails-filter",
     "4d4e-set-planned",
     "4d4e-input-gate",
     "4d4e-x-root-type",
