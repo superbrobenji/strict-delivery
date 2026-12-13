@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261213-up6h
-status: open
+status: planned
 source: "residual batch 2 final review part B (residual/b2-final-review-B.md) R-B3: tests/test_docmove.py:1692 and tests/test_init.py:588 say _write goes through _open_parents(.., create=True); since merge aca7733 _write uses _write_at -> _open_parents_at (managed.py:599); _open_parents is used only by _inspect (:336, create=False)"
 severity: LOW
 class: "comments naming _open_parents for a write: tests/test_docmove.py:1692, tests/test_init.py:588; search: git grep -n '_open_parents[^_]' -- tests docs playbook skills gates scripts"
@@ -18,6 +18,9 @@ history:
   - status: open
     sha: 498bc20b2f0a8562a6018f2d692f935629bc06bb
     by: controller-residual-24
+  - status: planned
+    sha: 6ca1368afc39bec315df7e1f0819736e64ba6df7
+    by: implementer-b2-fr1-m
 review_round: 1
 caused_by_change: true
 dimension: stale comments after the managed change
