@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261213-fyiu
+status: open
+source: "CI on 2555260 (PR #77): strict-delivery 49159430501 job 151224573844 and strict-delivery-docs 49159430511 job 151224574390, tests.test_checkpoints_lib FAILED (errors=694)"
+severity: MEDIUM
+class: "plain unittest.TestCase classes that reach a creating helper of tests/helpers.py (make_repo, cached_history, root_forms, _make_repo_slow) outside a GitIsolatedTestCase sandbox, so make_repo takes its slow path and git init runs in the real environment, which the guard refuses (GitIsolationError: git init refused: GIT_CONFIG_GLOBAL is absent or empty); census (read-only, census_mk.py over tests/ at 6030fbd): test_checkpoints_lib CapErrors, CheckpointLines, FixRound1, HandoffErrors, HandoffSchema, LedgerErrors, LedgerPatterns, MergedLines, ParseHandoff, Repository, RulingSectionSign, SourceRules6K (114 methods; the 12 classes CI shows red); test_evidence_lib RenderPin, SourceRules, TranscriptErrors, TranscriptLines (52); test_doctor TestArgv, TestRoot; test_doctor_extras TestExtras; test_drift_cli Report; test_gate_cleanup ArgvTests; test_gate_drift Arguments; test_init_reviews TestPairMatrix; test_program_rows_c CreateC; test_drift_lib setUpModule (fixture env since part A); the B6 scan's make_repo carve-out in uncovered() hides every such call site"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: L2.1a-RT
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 6030fbd9b6e97936aa01e1c2382a35090eb7ab64
+    by: controller-residual-27
+review_round: 2
+caused_by_change: true
+dimension: guard members
