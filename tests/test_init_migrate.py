@@ -11,12 +11,13 @@ import os
 import shutil
 import socket
 import subprocess
+import tempfile
 from unittest import mock
 
-from gates.lib import config, managed, plugin, templates
+from gates.lib import config, docmove, managed, plugin, templates
 from gates.lib.result import GateError
 from gates.tools import doctor, init
-from tests import helpers, test_init as ti
+from tests import helpers, root_swap, test_init as ti
 from tests.helpers import git
 
 BODY = ti.BODY
@@ -494,6 +495,63 @@ class Mig(ti.More):
         self.assertTrue(os.path.isfile(os.path.join(self.root, ".strict-delivery/config.yml")))  # the file writes stay
         log = self.ghlog()  # the host calls did not run after the failed migration; the last two are doctor's reads
         self.assertEqual((log[:2], sorted(log[2:])), ([G_REPO, G_PROT], sorted([G_REPO, G_PROT])))
+
+    def migrate_repo(self, name):
+        """A repository of its own below the sandbox: README.md, a spec and a plan that name the spec's path, tracked, so
+        the migrate step moves the two documents and rewrites three files (README.md, the moved plan, the moved spec)."""
+        root = os.path.join(self.tmp, name)
+        os.mkdir(root)
+        git(root, "init", "-q", "-b", "main")
+        git(root, "config", "user.email", "f@example.invalid")
+        git(root, "config", "user.name", "F")
+        git(root, "config", "commit.gpgsign", "false")
+        self.write_in(root, "README.md", "ref docs/superpowers/specs/a.md\n")
+        self.write_in(root, SPEC_OLD, "see docs/superpowers/specs/a.md here\n")
+        self.write_in(root, PLAN_OLD, "plan docs/superpowers/specs/a.md\n")
+        git(root, "add", "-A")
+        git(root, "commit", "-q", "-m", "docs")
+        return root
+
+    def test_x1_migrate_refuses_the_root_at_a_managed_write(self):  # F-20261213-x5xp (X1, X2): init.py:1045, both moments
+        expected = {"present": root_swap.ROOT_MSG, "absent": root_swap.LACKS_MSG}  # by hand, from managed.py's two messages
+        # the rewrites docmove writes, in order (a run at the head): README.md, then the moved plan, then the moved spec
+        old = {"README.md": b"ref docs/superpowers/specs/a.md\n", PLAN_NEW: b"plan docs/superpowers/specs/a.md\n",
+               SPEC_NEW: b"see docs/superpowers/specs/a.md here\n"}
+        cells = root_swap.new_cells("migrate")
+        self.assertEqual([(c[1], c[2], c[3]) for c in cells],
+                         [(m, k, d) for m in ("first", "later") for k in root_swap.ROOT_KINDS for d in root_swap.DIR_FD])
+        for caller, moment, kind, dir_fd, reason in cells:
+            with self.subTest(caller=caller, moment=moment, root=kind, dir_fd=dir_fd):
+                if reason:
+                    self.skipTest(reason)
+                root = self.migrate_repo("repo-%s-%s-%s" % (moment, kind, dir_fd))
+                out = tempfile.mkdtemp(dir=self.tmp)
+                with open(os.path.join(out, "keep.txt"), "w") as fh:
+                    fh.write("OUTSIDE\n")
+                self.put_answers(dict(answers(), migrate=True))  # the answers file exists before the listing is taken
+                outside, repo, names = root_swap.tree(out), root_swap.tree(root), sorted(os.listdir(self.tmp))
+                swap = root_swap.RootSwap(kind, self.tmp, out)
+                seam = root_swap.WriteSeam(swap, managed._write, moment, dir_fd)
+                try:  # the seam counts only the writes of the migrate step: init's own writes come first
+                    with mock.patch.object(managed, "_write", seam), \
+                            mock.patch.object(docmove, "apply_moves", seam.scope(docmove.apply_moves)):
+                        code, text, err = self.run_init("apply", "--root", root, "--answers", self.ans)
+                finally:
+                    swap.release()  # a FIFO's writer thread is joined and its descriptor closed
+                tail = {"first": "", "later": "; written before it: README.md"}[moment]  # docmove.py:455
+                self.assertEqual((code, err), (1, ""))
+                lines = text.splitlines()
+                self.assertEqual([ln for ln in lines if ln.startswith("FAIL init.migrate")],
+                                 ["FAIL init.migrate: " + expected[dir_fd] + tail])  # the whole line, once
+                self.assertEqual((seam.fired, seam.calls),
+                                 ({"first": 1, "later": 2}[moment], ["README.md", PLAN_NEW][:{"first": 1, "later": 2}[moment]]))
+                self.assertEqual(swap.swapped, [root])  # once, on the root init passed
+                after = root_swap.tree(swap.aside)  # git mv ran first; exactly the earlier rewrites are written
+                want =dict(old, **({"README.md": b"ref docs/strict-delivery/specs/a.md\n"} if moment == "later" else {}))
+                self.assertEqual({p: after[p][1] for p in old}, want)
+                self.assertEqual(root_swap.tree(out), outside)  # nothing was written outside the repository
+                self.assertEqual(root_swap.temp_leftovers(self.tmp), [])
+                self.assertEqual(sorted(os.listdir(self.tmp)), sorted(names + [os.path.basename(os.path.dirname(swap.aside))]))
 
     def test_never_commits(self):  # IN-A13 (the plan's name): no commit, no push
         self.docs()

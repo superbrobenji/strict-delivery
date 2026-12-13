@@ -53,6 +53,7 @@ on:
       - 'skills/strict-delivery/prompts/task_reviewer.md'
       - 'tests/ci_shards.py'
       - 'tests/helpers.py'
+      - 'tests/root_swap.py'
 
 permissions:
   contents: read
