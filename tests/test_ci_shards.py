@@ -366,12 +366,16 @@ class ModuleSetTest(FixtureCase):
         # (1001 against 1124); 123 helpers_fixture to 1 (1124 against 1126); 117 hook_bash to 2 (1126 against 1247); 110 gitinfo to 2 (1243 against
         # 1247); 103 index to 1 (1247 against 1353); 103 run_all to 1 (1350 against 1353); 99 release to 2 (1353 against 1453); 97 argparse_text to 2
         # (1452 against 1453); 96 test_init to 1 (1453 against 1549); 92 ci_proofs to 1 (1549 against 1549, a tie goes to shard 1); 83 findings_cli
-        # to 2 (1549 against 1641); 83 gate_evidence to 2 (1632 against 1641); 75 shellscan to 1 (1641 against 1715); 74 cleanup_lib to 2 (1715
-        # against 1716); 70 docmove to 1 (1716 against 1789); 66 gate_drift_rows to 1 (1786 against 1789); 66 hook_agent to 2 (1789 against 1852);
-        # 65 test_init_reviews to shard 1 (1852 against 1855; it was shard 2); 64 gate_register to 2 (1855 against 1917); 64 programs_lib to 1
-        # (1917 against 1919); 61 decisions_cli to 2 (1919 against 1981); 58 test_init_migrate to shard 2 (1980 against 1981)
+        # to 2 (1549 against 1641); 83 gate_evidence to 2 (1632 against 1641)
+        # Residual batch 3, L2.1a-RT part B (F-20261213-fzis; edited on purpose, a cross-stream literal of stream ci): test_fixture_git_isolation is
+        # off the table and grew from 82176 to 114733 bytes (weight 54 to 76), so 76 fixture_git_isolation goes to 1 (1641 against 1715) and the
+        # rest of the walk moves, each step shard and then the two loads, lighter against heavier: 75 shellscan to 2 (1715 against 1717); 74
+        # cleanup_lib to 1 (1717 against 1790); 70 docmove to 2 (1790 against 1791); 66 gate_drift_rows to 1 (1791 against 1860); 66 hook_agent to
+        # 1 (1857 against 1860); 65 test_init_reviews to shard 2 (1860 against 1923; it was shard 1); 64 gate_register to 1 (1923 against 1925);
+        # 64 programs_lib to 2 (1925 against 1987); 61 decisions_cli to 1 (1987 against 1989); 58 test_init_migrate to shard 2 (1989 against 2048)
         self.assertIn("test_init", a)
-        self.assertIn("test_init_reviews", a)
+        self.assertIn("test_fixture_git_isolation", a)
+        self.assertIn("test_init_reviews", b)
         self.assertIn("test_init_migrate", b)
 
 
