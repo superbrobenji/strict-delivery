@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261213-imwn
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c34-fx2.md (Unrelated findings, delta review round 2)
 severity: HIGH
 class: "test pins outside the batch that its init changes make stale: tests/test_docmove_path_matrix.py test_pm_matrix_init_cells (c34-fx2.md cites :933; the def at 92dfcaa is :932) and test_pm_matrix_named_review2_cells (c34-fx2.md cites :972; the def at 92dfcaa is :935) are members found so far (CI full run lists the rest): 28 cells such as I.HP-gh.S2.C1 pin exit 0 where init now refuses a .github that is not a directory with FAIL init.conflict: .github (CI workflow): .github is not a directory; doctor refuses this repository state (doctor.extras)"
@@ -13,11 +13,16 @@ owner:
   task: 4d.4
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - c80fadabcc98b8e7e9220c708407ffcadeb5267e
 history:
   - status: open
     sha: 92dfcaafdf5e6ec870d8a1af2b47ffd23a14c1fd
     by: stream-config-34
+  - status: closed
+    sha: c80fadabcc98b8e7e9220c708407ffcadeb5267e
+    by: "stream-config-34 (fix round 3, ch/c34-fx3.md): the 28 cells I.{HP-gh,HP-ghwf}.{S2,S4-S9}.{C1,C2} of tests/test_docmove_path_matrix.py re-pinned to plan exit 1 with init's CI workflow parent conflict line (doctor.extras); test_pm_matrix_init_cells and test_pm_matrix_named_review2_cells OK on both interpreters (20 tests); no other module pins the old acceptance (24 read)"
 review_round: 2
 caused_by_change: true
 dimension: tests outside the batch that pin init behaviour the batch changed (a suite module fails on CI, the class of A1)
+resolved_by: 2026-10-31-strict-delivery-framework
