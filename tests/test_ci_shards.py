@@ -453,6 +453,11 @@ class ModuleSetTest(FixtureCase):
         # Fix round 5 (F-20261212-7hkt, hk21/sur): test_bashpolicy.py is 532560 bytes (355) and test_hook_bash_rules.py 198873 (132);
         # the split recomputed with the splitter's own functions (scratch shards.py, N=2): the seven assertions above hold,
         # test_init b, test_init_reviews a, test_init_migrate b: the last assertion names the other shard, none dropped or loosened.
+        # Final-review fix round 1 (hk22-fr F1-F5), children hk22/fa, hk22/fb and hk22/fc merged: test_bashpolicy.py is 544538 bytes
+        # (363) and test_hook_bash_rules.py 214606 (143); the split recomputed on the merged tree with the splitter's own functions
+        # (scratch shards.py, N=2): loads 2779 and 2779; the seven assertions above hold; test_init b, test_init_reviews a,
+        # test_init_migrate b. No assertion line names another shard than before (the merge of fa and fb alone, at loads 2777 and
+        # 2777, gave test_init_migrate a; fc's additions move it back); none dropped or loosened.
         self.assertIn("test_init", b)
         self.assertIn("test_init_reviews", a)
         self.assertIn("test_init_migrate", b)
