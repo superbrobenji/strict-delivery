@@ -42,52 +42,273 @@ IDENTITY = {"GIT_AUTHOR_NAME": "A", "GIT_AUTHOR_EMAIL": "a@example.invalid", "GI
             "GIT_COMMITTER_EMAIL": "a@example.invalid"}
 
 
+FUNCS = (ast.FunctionDef, ast.AsyncFunctionDef)
+WRAPPER_ROUNDS = 2  # a function that runs git, and a function that forwards its parameters to one (raw, rawok); a third level is a listed limit
+
+
 def creation_calls(tests_dir):
-    """``(rel, line, class, function)`` of every ``git(<root>, "init"|"clone", ...)`` and
-    ``subprocess.*(["git", "init"|"clone", ...])`` call in ``tests/*.py`` (``ast``; class and function are the
-    innermost enclosing names, ``None`` at module level)."""
+    """``(rel, line, class, function)`` of every git repository creation found in ``tests/*.py``, the guard's creation set
+    (``init``, ``clone``, ``submodule``; ``is_creation`` lists the forms). ``class`` and ``function`` are the innermost
+    enclosing names, ``None`` at module level. A creation in a module-level function is reported at each call site of
+    that function in the same module, under the caller's class and function (the module-level-helper rule, one level: a
+    call from another module-level function is reported under ``class`` ``None``); a module-level function with
+    creations and no call site in its module is reported once per creation, with ``class`` ``None``, and so is a call from
+    module level, from ``setUpModule`` or from a plain ``TestCase``'s method (``covered`` refuses a ``None`` class).
+
+    This scan is a best-effort lint, never the acceptance of a class: the run-time guard (``tests/git_guard.py``) is the
+    acceptance. The lint exists so that a class that creates repositories is visibly a ``GitIsolatedTestCase``.
+    ``tests_dir`` is exactly ``str`` (``TypeError`` otherwise)."""
+    if type(tests_dir) is not str:
+        raise TypeError("creation_calls takes the tests directory as exactly str, not %s" % type(tests_dir).__name__)
     out = []
     for fn in sorted(os.listdir(tests_dir)):
         if not fn.endswith(".py"):
             continue
         with open(os.path.join(tests_dir, fn), encoding="utf-8") as fh:
             tree = ast.parse(fh.read())
-
-        def walk(node, cls, func):
-            for child in ast.iter_child_nodes(node):
-                c, f = cls, func
-                if isinstance(child, ast.ClassDef):
-                    c = child.name
-                elif isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                    f = child.name
-                elif isinstance(child, ast.Call) and is_creation(child):
-                    out.append(("tests/" + fn, child.lineno, cls, func))
-                walk(child, c, f)
-
-        walk(tree, None, None)
+        for line, cls, func in _scan_tree(tree):
+            out.append(("tests/" + fn, line, cls, func))
     return out
 
 
-def _const(node, *values):
-    return isinstance(node, ast.Constant) and node.value in values
+class _Module(object):
+    """What one module says about its calls: the names that run the fixture ``git`` helper, the names its ``tests.helpers``
+    module goes by, the wrappers it defines (``name -> {(kind, position, method)}``) and a cache of the scope hints."""
+
+    def __init__(self):
+        self.git_names = {"git"}
+        self.helper_names = {"helpers"}
+        self.wrappers = {}
+        self.hints = {}
 
 
-def _creation_items(items):
-    """Whether the nodes after ``git`` (and after the root, for the helper) name an ``init`` or a ``clone``, with an
-    optional ``-C <dir>`` before the subcommand."""
-    i = 2 if items and _const(items[0], "-C") else 0
-    return len(items) > i and _const(items[i], "init", "clone")
+def _is_str(node):
+    return isinstance(node, ast.Constant) and type(node.value) is str
 
 
-def is_creation(call):
+def _skip_options(items):
+    """``(index, state)`` after the global options git takes before a subcommand (the closed list of ``git_guard``):
+    ``sub`` (``items[index]`` is the subcommand text), ``unknown`` (an option git_guard does not list), ``other`` (a node
+    that is not a str constant: a name, a call, a starred argument) or ``end`` (no item left)."""
+    i = 0
+    while i < len(items):
+        node = items[i]
+        if not _is_str(node):
+            return i, "other"
+        text = node.value
+        if text in git_guard._ARG1:
+            i += 2
+        elif text.startswith(git_guard._ARG_EQ) or text in git_guard._NOARG:
+            i += 1
+        elif text.startswith("-"):
+            return i, "unknown"
+        else:
+            return i, "sub"
+    return i, "end"
+
+
+def _argv(node):
+    """``(items, tail)`` of an argv expression that starts with a literal list whose first element is the constant
+    ``"git"``: the items after ``git`` that the literal lists give (lists joined by ``+`` are read in order) and the first
+    operand or starred element that is not a literal (``None`` when there is none); ``None`` for any other expression."""
+    operands = []
+
+    def flat(n):
+        if isinstance(n, ast.BinOp) and isinstance(n.op, ast.Add):
+            flat(n.left)
+            flat(n.right)
+        else:
+            operands.append(n)
+
+    flat(node)
+    items, tail = [], None
+    for op in operands:
+        if not isinstance(op, ast.List):
+            tail = op
+            break
+        for el in op.elts:
+            if isinstance(el, ast.Starred):
+                tail = el
+                break
+            items.append(el)
+        if tail is not None:
+            break
+    if not items or not isinstance(operands[0], ast.List) or not (_is_str(items[0]) and items[0].value == "git"):
+        return None
+    return items[1:], tail
+
+
+def _runs(call, info):
+    """``[(items, tail)]`` of what a call hands to git as the arguments of a subcommand: the fixture helper (``git`` or an
+    import of it ``as`` a name; ``helpers.git`` or ``<alias>.git`` for a ``tests.helpers`` alias imported at module level),
+    ``subprocess.<attr>`` with a literal argv, and a call of a wrapper the module defines (``info.wrappers``). An
+    attribute ``.git`` of any other object (``self.git``, ``repo.git``) is nothing."""
     f = call.func
-    if isinstance(f, ast.Name) and f.id == "git":
-        return len(call.args) >= 2 and _creation_items(call.args[1:])
+    if (isinstance(f, ast.Name) and f.id in info.git_names) or (
+            isinstance(f, ast.Attribute) and f.attr == "git" and isinstance(f.value, ast.Name) and f.value.id in info.helper_names):
+        return [(call.args[1:], None)] if len(call.args) >= 2 else []
     if isinstance(f, ast.Attribute) and isinstance(f.value, ast.Name) and f.value.id == "subprocess":
-        if call.args and isinstance(call.args[0], ast.List):
-            el = call.args[0].elts
-            return len(el) >= 2 and _const(el[0], "git") and _creation_items(el[1:])
+        argv = _argv(call.args[0]) if call.args else None
+        return [argv] if argv else []
+    name, method = None, False
+    if isinstance(f, ast.Name):
+        name = f.id
+    elif isinstance(f, ast.Attribute) and isinstance(f.value, ast.Name) and f.value.id in ("self", "cls"):
+        name, method = f.attr, True
+    out = []
+    for kind, pos, is_method in sorted(info.wrappers.get(name, ())):
+        if is_method != method or any(isinstance(a, ast.Starred) for a in call.args[:pos]):
+            continue
+        if kind == "spread":
+            out.append((call.args[pos:], None))
+        elif len(call.args) > pos:
+            arg = call.args[pos]
+            out.append((arg.elts if isinstance(arg, ast.List) else [arg], None))
+    return out
+
+
+def _has_creation_constant(scope, info):
+    key = id(scope)
+    if key not in info.hints:
+        info.hints[key] = any(_is_str(n) and n.value in git_guard.CREATIONS for n in ast.walk(scope))
+    return info.hints[key]
+
+
+def _scan_items(items, tail, info, scope):
+    i, state = _skip_options(items)
+    hint = tail is not None and scope is not None and _has_creation_constant(scope, info)
+    if state == "sub":
+        return items[i].value in git_guard.CREATIONS
+    if state == "unknown":  # fail closed: an option the guard does not list, then a creation constant anywhere after it
+        return hint or any(_is_str(x) and x.value in git_guard.CREATIONS for x in items[i + 1:])
+    if state == "end":
+        return hint  # the subcommand is in a non-literal operand: a creation constant in the enclosing function (over-approximates)
     return False
+
+
+def is_creation(call, module=None, scope=None):
+    """Whether the ``ast.Call`` ``call`` runs a git repository creation: ``init``, ``clone`` or ``submodule`` (the guard's
+    set) as the subcommand, after any of the global options ``tests/git_guard.py`` lists (``-C <dir>``, ``-c <kv>``,
+    ``--git-dir=...``, ``--no-pager``, ...); an unknown option before a creation constant counts (fail closed). Forms:
+    the fixture helper ``git(<root>, ...)``; ``helpers.git(...)`` and ``<alias>.git(...)`` for a module-level
+    ``import tests.helpers as <alias>`` or ``from tests import helpers as <alias>``; ``<name>(...)`` after
+    ``from tests.helpers import git as <name>``; ``subprocess.<attr>(<argv>)`` where the argv is a literal list or literal
+    lists joined by ``+`` (``["git", "-C", d] + ["init"]``); a literal list joined to a non-literal operand
+    (``["git", "-C", d] + cmd``) counts when a string constant ``init``, ``clone`` or ``submodule`` appears in ``scope``
+    (the enclosing function), which over-approximates; and a call of a module-local wrapper (a function, nested or a
+    method, whose body runs git with a parameter at the subcommand position: ``*args``, or a list or text parameter) with
+    a creation at its subcommand position, resolved over two levels (``raw`` and ``rawok``). The ``.git`` attribute of any
+    other object (``self.git``, ``repo.git``) is not the helper. ``module`` is the scan's per-module record (default:
+    the names ``git`` and ``helpers``, no wrappers). ``call`` is exactly ``ast.Call`` (``TypeError`` otherwise).
+
+    Known limits (a lint, best effort): a wrapper chain of three or more functions; an argv built in another function or
+    module; calls built with ``getattr`` or ``eval``; an alias of a git subcommand (``git alias``) or of a function
+    (``g = git``); other spawn APIs than ``subprocess`` (``os.system``, ``os.spawn*``, ``pty.spawn``); a keyword
+    argument at the subcommand position; ``import tests.helpers`` without ``as`` and an import that is not at module
+    level; a module-level replacement of ``os.environ`` (the scan reads sources, never the environment a call runs in).
+    The scan never accepts a class on its own: the run-time guard (``tests/git_guard.py``) is the acceptance, and this
+    lint only makes a class that creates repositories visibly a ``GitIsolatedTestCase``."""
+    if type(call) is not ast.Call:
+        raise TypeError("is_creation takes an ast.Call, not %s" % type(call).__name__)
+    info = _Module() if module is None else module
+    return any(_scan_items(items, tail, info, scope) for items, tail in _runs(call, info))
+
+
+def _param_ref(node, params, vararg):
+    """``(kind, position)`` when ``node`` is a parameter of a function standing at its subcommand position: ``spread``
+    (``*args``: the subcommand is the call argument at ``position`` and the rest follow) or ``single`` (a parameter
+    holding the subcommand text or a list of the arguments); ``None`` otherwise."""
+    if isinstance(node, ast.Starred):
+        node = node.value
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in ("list", "tuple") and len(node.args) == 1:
+        node = node.args[0]
+    if isinstance(node, ast.Name):
+        if node.id == vararg:
+            return "spread", len(params)
+        if node.id in params:
+            return "single", params.index(node.id)
+    return None
+
+
+def _find_wrappers(tree, info):
+    """The wrappers one round finds: functions whose body runs git (``_runs`` with the wrappers known so far) with a
+    parameter at the subcommand position."""
+    methods = {id(item) for cls in ast.walk(tree) if isinstance(cls, ast.ClassDef) for item in cls.body if isinstance(item, FUNCS)}
+    found = set()
+    for fn in ast.walk(tree):
+        if not isinstance(fn, FUNCS):
+            continue
+        is_method = id(fn) in methods
+        static = any(isinstance(d, ast.Name) and d.id == "staticmethod" for d in fn.decorator_list)
+        params = [a.arg for a in fn.args.posonlyargs + fn.args.args]
+        if is_method and not static:
+            params = params[1:]
+        vararg = fn.args.vararg.arg if fn.args.vararg else None
+        for call in ast.walk(fn):
+            if not isinstance(call, ast.Call):
+                continue
+            for items, tail in _runs(call, info):
+                i, state = _skip_options(items)
+                source = items[i] if state == "other" else tail if state == "end" else None
+                ref = _param_ref(source, params, vararg) if source is not None else None
+                if ref is not None:
+                    found.add((fn.name, ref[0], ref[1], is_method))
+    return found
+
+
+def _module_info(tree):
+    info = _Module()
+    for node in tree.body:
+        if isinstance(node, ast.Import):
+            for a in node.names:
+                if a.name == "tests.helpers" and a.asname:
+                    info.helper_names.add(a.asname)
+        elif isinstance(node, ast.ImportFrom) and node.level == 0:
+            for a in node.names:
+                if node.module == "tests" and a.name == "helpers":
+                    info.helper_names.add(a.asname or a.name)
+                elif node.module == "tests.helpers" and a.name == "git":
+                    info.git_names.add(a.asname or a.name)
+    for _ in range(WRAPPER_ROUNDS):
+        for name, kind, pos, is_method in _find_wrappers(tree, info):
+            info.wrappers.setdefault(name, set()).add((kind, pos, is_method))
+    return info
+
+
+def _scan_tree(tree):
+    """``[(line, class, function)]`` of the creations of one parsed module, the module-level-helper rule applied."""
+    info = _module_info(tree)
+    hits = []
+    sites = {}
+
+    def walk(node, cls, func, top):
+        for child in ast.iter_child_nodes(node):
+            c, f, t = cls, func, top
+            if isinstance(child, ast.ClassDef):
+                c = child.name
+            elif isinstance(child, FUNCS):
+                f = child
+                if node is tree:
+                    t = child.name
+            elif isinstance(child, ast.Call):
+                name = f.name if f is not None else None
+                if is_creation(child, info, f if f is not None else tree):
+                    hits.append((child.lineno, cls, name, top if cls is None else None))
+                if isinstance(child.func, ast.Name):
+                    sites.setdefault(child.func.id, []).append((child.lineno, cls, name, top))
+            walk(child, c, f, t)
+
+    walk(tree, None, None, None)
+    out, done = set(), set()
+    for line, cls, name, top in hits:
+        calls = [(l, c, n) for l, c, n, t in sites.get(top, ()) if t != top] if top is not None else []
+        if calls:
+            if top not in done:
+                out.update(calls)
+                done.add(top)
+        else:
+            out.add((line, cls, name))
+    return sorted(out, key=lambda hit: (hit[0], hit[1] or "", hit[2] or ""))
 
 
 def covered(rel, cls, load=importlib.import_module):
@@ -97,6 +318,52 @@ def covered(rel, cls, load=importlib.import_module):
     mod = load(rel[:-3].replace("/", "."))
     c = getattr(mod, cls, None) if cls is not None else None
     return isinstance(c, type) and issubclass(c, GitIsolatedTestCase)
+
+
+def uncovered(calls, load=importlib.import_module):
+    """The problems of a ``creation_calls`` result: ``"<rel>:<line> <class>"`` for every creation that is not under a
+    ``GitIsolatedTestCase`` class. A creation with no class (module level, ``setUpModule``, or a module-level helper with
+    no call site) is reported as ``module level``. ``tests/helpers.py``'s three fixture builders are skipped (their
+    callers are in other modules); ``EXEMPT`` entries are skipped."""
+    problems = []
+    for rel, line, cls, func in calls:
+        if rel == "tests/helpers.py" and func in ("make_repo", "_make_repo_slow", "root_forms"):  # _make_repo_slow: make_repo's old body, called only by make_repo
+            continue
+        if (rel, cls) in EXEMPT:
+            continue
+        if not covered(rel, cls, load):
+            problems.append("%s:%d %s" % (rel, line, cls if cls is not None else "module level (%s)" % func))
+    return problems
+
+
+SCAN_SUBS = ("init", "clone", "submodule", "status", "commit")
+# form -> (header lines, one-line template with {a} the arguments after the root, whether the form is never a creation)
+SCAN_FORMS = {
+    "name git": ([], "git(r, {a})", False),
+    "subprocess list": ([], 'subprocess.run(["git", {a}])', False),
+    "helpers.git": (["from tests import helpers"], "helpers.git(r, {a})", False),
+    "import as alias": (["import tests.helpers as hi"], "hi.git(r, {a})", False),
+    "from import as alias": (["from tests import helpers as hf"], "hf.git(r, {a})", False),
+    "git imported as a name": (["from tests.helpers import git as gn"], "gn(r, {a})", False),
+    "list concatenation": ([], 'subprocess.run(["git"] + [{a}])', False),
+    "list concatenation after -C": ([], 'subprocess.run(["git", "-C", d] + [{a}])', False),
+    "wrapper of *args": (["def w1(*a):", "    git(r, *a)"], "w1({a})", False),
+    "wrapper of root and *args": (["def w2(root, *a):", '    subprocess.run(["git", "-C", root] + list(a))'], "w2(r, {a})", False),
+    "wrapper of a list parameter": (["def w3(cmd):", '    subprocess.run(["git"] + cmd)'], "w3([{a}])", False),
+    "self.git": ([], "self.git(r, {a})", True),
+    "repo.git": ([], "repo.git(r, {a})", True),
+}
+
+
+def option_prefixes():
+    """``[(label, [source text of each argument])]``: no option, each global option ``git_guard`` lists before a subcommand
+    with each arity (one value, ``--name=value`` in one argument, none), and one unknown option."""
+    out = [("none", [])]
+    out += [("%s <v>" % o, [repr(o), repr("v")]) for o in sorted(git_guard._ARG1)]
+    out += [("%sv" % o, [repr(o + "v")]) for o in git_guard._ARG_EQ]
+    out += [(o, [repr(o)]) for o in sorted(git_guard._NOARG)]
+    out.append(("unknown", [repr("--bogus-option")]))
+    return out
 
 
 R3_IMPORTS = ("import os\nimport tempfile\nimport unittest\nfrom unittest import mock\n"
@@ -380,16 +647,11 @@ class FixtureGitConfigTest(GitIsolatedTestCase):
 
     def test_every_repository_creation_is_covered(self):  # B6, the whole class
         calls = creation_calls(TESTS_DIR)
+        # a smoke check only (F-20261213-fzis): a count cannot notice a creation in a form the scan misses; the forms are
+        # pinned by test_creation_scan_forms and test_scan_finds_the_known_members, and the acceptance of a class is the
+        # run-time guard (tests/git_guard.py), never this lint
         self.assertGreaterEqual(len(calls), 100)
-        problems = []
-        for rel, line, cls, func in calls:
-            if rel == "tests/helpers.py" and func in ("make_repo", "_make_repo_slow", "root_forms"):  # _make_repo_slow: make_repo's old body, called only by make_repo
-                continue
-            if (rel, cls) in EXEMPT:
-                continue
-            if not covered(rel, cls):
-                problems.append("%s:%d %s" % (rel, line, cls))
-        self.assertEqual(problems, [])
+        self.assertEqual(uncovered(calls), [])
 
     def test_exempt_entries_still_needed(self):  # B6: an EXEMPT entry whose class is now covered is stale
         for (rel, cls), request in EXEMPT.items():
@@ -487,6 +749,220 @@ class FixtureGitConfigTest(GitIsolatedTestCase):
             fh.write("\n".join(lines) + "\n")
         self.assertEqual([line for _rel, line, _cls, _func in creation_calls(os.path.join(self.tmp, "scan"))],
                          [1, 2, 3, 4, 5, 6, 7, 8])
+        # F-20261213-fzis, F-20261210-84ix: one typed cell per new form, each found (a line ending "# found") and its negative
+        # (the other lines of the cell); the expected lines are read from the markers, never from a count
+        for label, cell in (
+            ("helpers.git", ["from tests import helpers",
+                             'helpers.git(r, "init", "-q")  # found',
+                             'helpers.git(r, "status")']),
+            ("import as alias, from import as alias", ["import tests.helpers as h1", "from tests import helpers as h2",
+                                                      'h1.git(r, "init")  # found',
+                                                      'h2.git(r, "clone", a, b)  # found',
+                                                      'h1.git(r, "status")',
+                                                      'h2.git(r, "commit")']),
+            ("git imported as a name", ["from tests.helpers import git as run_git",
+                                        'run_git(r, "init")  # found',
+                                        'run_git(r, "status")',
+                                        'other(r, "init")']),
+            ("an unrelated object's .git attribute is not the helper (self, repo, an alias of os, an unimported name)",
+             ["import os as h1", 'self.git(r, "init")', 'repo.git(r, "init")', 'h1.git(r, "init")', 'helper.git(r, "init")']),
+            ("list concatenation with a literal right operand", ['subprocess.run(["git", "-C", d] + ["init", "-q"])  # found',
+                                                                  'subprocess.run(["git"] + ["init"])  # found',
+                                                                  'subprocess.run(["git", "clone"] + more)  # found',
+                                                                  'subprocess.run(["git"] + ["status"])',
+                                                                  'subprocess.run(["git", "-C", d] + ["commit"] + ["init"])']),
+            ("list concatenation with a non-literal right operand: an init constant in the enclosing function",
+             ["def a(cmd):",
+              '    subprocess.run(["git", "-C", d] + cmd)',
+              "def b(cmd):",
+              '    subprocess.run(["git", "-C", d] + cmd)  # found',
+              '    x = "init"',
+              "def c(cmd):",
+              '    subprocess.run(["git", "status"] + cmd)',
+              '    x = "clone"']),
+            ("submodule", ['git(r, "submodule", "add", u)  # found', 'subprocess.run(["git", "submodule", "update"])  # found',
+                           'git(r, "-C", d, "submodule", "init")  # found']),
+            ("global options before the subcommand", ['git(r, "-c", "k=v", "init")  # found',
+                                                      'git(r, "--git-dir=x", "--no-pager", "clone", a)  # found',
+                                                      'subprocess.run(["git", "--bare", "-C", d, "init"])  # found',
+                                                      'git(r, "--bogus-option", "init")  # found',
+                                                      'git(r, "--bogus-option", "status")',
+                                                      'git(r, "-c", "init", "status")']),
+            ("a wrapper of *args", ["def w(*a):", "    git(r, *a)", 'w("init", "-q")  # found', 'w("status")']),
+            ("a wrapper of a root and *args (raw)", ["def w(root, *a):", '    subprocess.run(["git", "-C", root] + list(a))',
+                                                    'w(r, "init")  # found', 'w(r, "clone", x, y)  # found',
+                                                    'w(r, "status")', 'w("init")']),
+            ("a wrapper of a list parameter", ["def w(cmd):", '    subprocess.run(["git"] + cmd)',
+                                              'w(["init", "-q"])  # found', 'w("init")  # found', 'w(["status"])', "w(cmd_var)"]),
+            ("a nested wrapper (sub)", ["def outer():", "    def sub(*args):", '        subprocess.run(["git"] + list(args), check=True)',
+                                       '    sub("init", "-q")  # found', '    sub("status")']),
+            ("a method wrapper", ["class T:", "    def run(self, root, *a):", "        git(root, *a)", "    def t(self):",
+                                  '        self.run(r, "init")  # found', '        self.run(r, "status")', '        run(r, "init")']),
+            ("the basemover _git shape (on #75, not on main)",
+             ["def _git(d, *args, stdin=None):",
+              '    return subprocess.run(["git", "-C", d] + list(args), env=ENV, input=stdin, capture_output=True, text=True, timeout=120)',
+              '_git(d, "init", "-q", "-b", "main")  # found', '_git(".", "clone", "-q", "--bare", src, dst)  # found',
+              '_git(d, "add", name)']),
+            ("a wrapper that reaches git through helpers.git", ["from tests import helpers", "def w(root, *a):", "    helpers.git(root, *a)",
+                                                                'w(r, "init")  # found', 'w(r, "status")']),
+            ("a wrapper of a wrapper (raw, rawok): the two levels the scan resolves",
+             ["def raw(root, *args):", '    subprocess.run(["git", "-C", root] + list(args))',
+              "def rawok(root, *args):", "    raw(root, *args)", 'raw(r, "init")  # found', 'rawok(r, "init")  # found', 'rawok(r, "status")']),
+            ("a chain of three wrappers is a listed limit: the third is not found",
+             ["def inner(*a):", '    subprocess.run(["git"] + list(a))', "def mid(*a):", "    inner(*a)", "def top(*a):", "    mid(*a)",
+              'inner("init")  # found', 'mid("init")  # found', 'top("init")']),
+            ("a wrapper that never takes the subcommand from its parameters adds nothing",
+             ["def w(root):", '    git(root, "status")', 'w("init")', 'w(r)']),
+            ("a wrapper never called with a creation adds nothing", ["def w(*a):", "    git(r, *a)", 'w("status")', 'w("commit", "-m", "init")']),
+        ):
+            with self.subTest(cell=label):
+                expected = [i + 1 for i, text in enumerate(cell) if text.endswith("# found")]
+                self.assertEqual([line for line, _cls, _func in self.scan("\n".join(cell) + "\n")], expected)
+
+    def scan(self, src):
+        """``[(line, class, function)]`` of ``creation_calls`` on one typed source file in a fresh directory of the sandbox."""
+        d = tempfile.mkdtemp(dir=self.tmp)
+        with open(os.path.join(d, "x.py"), "w", encoding="utf-8") as fh:
+            fh.write(src)
+        return [(line, cls, func) for _rel, line, cls, func in creation_calls(d)]
+
+    def test_creation_scan_product(self):  # S1, S2: form x subcommand x option before it, generated, seeded; one file per form
+        rng = random.Random(20261213)
+        options = option_prefixes()
+        self.assertEqual(len(options), 1 + len(git_guard._ARG1) + len(git_guard._ARG_EQ) + len(git_guard._NOARG) + 1)
+        for form, (header, template, never) in sorted(SCAN_FORMS.items()):
+            cells = [(sub, opt) for sub in SCAN_SUBS for opt in options]
+            rng.shuffle(cells)
+            lines = list(header)
+            expected = []
+            labels = {}
+            for sub, (olabel, oargs) in cells:
+                args = oargs + [repr(sub)] + (["'-q'"] if sub in git_guard.CREATIONS else [])
+                lines.append(template.format(a=", ".join(args)))
+                labels[len(lines)] = "%s after %s" % (sub, olabel)
+                if sub in git_guard.CREATIONS and not never:
+                    expected.append(len(lines))
+            found = [line for line, _cls, _func in self.scan("\n".join(lines) + "\n")]
+            with self.subTest(form=form):
+                self.assertEqual(len(cells), len(SCAN_SUBS) * len(options))
+                self.assertEqual([labels[n] for n in sorted(set(found) ^ set(expected))], [])
+                self.assertEqual(found, expected)
+
+    def test_module_level_helper_rule(self):  # S4: a creation in a module-level function counts at each call site, under the caller's class
+        iso = type("Iso", (GitIsolatedTestCase,), {})
+        plain = type("Plain", (unittest.TestCase,), {})
+        load = {"tests.x": types.SimpleNamespace(Iso=iso, Plain=plain)}.__getitem__
+        helper = ["def mk(r):", '    git(r, "init")']
+        for label, body, sites, problems in (
+            ("called from a GitIsolatedTestCase method", ["class Iso:", "    def test(self):", "        mk(r)"], [(5, "Iso", "test")], []),
+            ("called from a plain TestCase", ["class Plain:", "    def test(self):", "        mk(r)"], [(5, "Plain", "test")],
+             ["tests/x.py:5 Plain"]),
+            ("called at module level", ["mk(r)"], [(3, None, None)], ["tests/x.py:3 module level (None)"]),
+            ("called from setUpModule", ["def setUpModule():", "    mk(r)"], [(4, None, "setUpModule")],
+             ["tests/x.py:4 module level (setUpModule)"]),
+            ("never called: reported at the creation, as module level", [], [(2, None, "mk")], ["tests/x.py:2 module level (mk)"]),
+            ("called from both a GitIsolatedTestCase and a plain TestCase",
+             ["class Iso:", "    def test(self):", "        mk(r)", "class Plain:", "    def test(self):", "        mk(r)"],
+             [(5, "Iso", "test"), (8, "Plain", "test")], ["tests/x.py:8 Plain"]),
+            ("called from another module-level function: one level only, so it is reported (a listed limit)",
+             ["def other(r):", "    mk(r)", "class Iso:", "    def test(self):", "        other(r)"], [(4, None, "other")],
+             ["tests/x.py:4 module level (other)"]),
+            ("a creation in a nested function of a method is the method's class; the uncalled helper beside it is reported",
+             ["class Iso:", "    def test(self):", "        def inner():", '            git(r, "clone", a, b)'],
+             [(2, None, "mk"), (6, "Iso", "inner")], ["tests/x.py:2 module level (mk)"]),
+        ):
+            with self.subTest(cell=label):
+                src = "\n".join(helper + body) + "\n"
+                found = self.scan(src)
+                self.assertEqual(found, sites)
+                self.assertEqual(uncovered([("tests/x.py", line, cls, func) for line, cls, func in found], load), problems)
+
+    def test_is_creation_exact_types(self):  # S7 (stream-common :63): ast.Call only; the tests directory exactly str
+        call = ast.parse('git(r, "init")').body[0].value
+
+        class SubCall(ast.Call):
+            pass
+
+        self.assertIs(is_creation(call), True)
+        self.assertIs(is_creation(ast.parse('git(r, "status")').body[0].value), False)
+        for bad in (ast.Name(id="git"), ast.parse("x").body[0], ast.parse('git(r, "init")'), "git(r, 'init')", None, 3, b"git",
+                    [call], SubCall(func=call.func, args=call.args, keywords=[])):
+            with self.subTest(type=type(bad).__name__):
+                with self.assertRaises(TypeError):
+                    is_creation(bad)
+
+        class Sub(str):
+            pass
+
+        d = os.path.join(self.tmp, "types")
+        os.mkdir(d)
+        with open(os.path.join(d, "x.py"), "w", encoding="utf-8") as fh:
+            fh.write('git(r, "init")\n')
+        self.assertEqual(creation_calls(d), [("tests/x.py", 1, None, None)])
+        for bad in (os.fsencode(d), PurePosixPath(d), Sub(d), None, 3, [d]):
+            with self.subTest(type=type(bad).__name__):
+                with self.assertRaises(TypeError):
+                    creation_calls(bad)
+
+    def test_scan_numbers_unicode_and_syntax(self):  # S6, S8: K1 (int limit), K2 (Unicode version), K3 (ExceptionGroup)
+        huge = ast.Constant(value=10 ** 4300)  # 4301 digits: str() of it raises ValueError on 3.11+, so the scan must never convert
+        helper = ast.Attribute(value=ast.Name(id="helpers"), attr="git")
+        argv = ast.Attribute(value=ast.Name(id="subprocess"), attr="run")
+        for label, call, verdict in (
+            ("-C <huge> init", ast.Call(func=helper, args=[ast.Name(id="r"), ast.Constant("-C"), huge, ast.Constant("init")], keywords=[]), True),
+            ("<huge> at the subcommand", ast.Call(func=helper, args=[ast.Name(id="r"), huge, ast.Constant("init")], keywords=[]), False),
+            ("argv list with a huge constant after init",
+             ast.Call(func=argv, args=[ast.List(elts=[ast.Constant("git"), ast.Constant("init"), huge])], keywords=[]), True),
+            ("argv list with a huge constant at the subcommand",
+             ast.Call(func=argv, args=[ast.List(elts=[ast.Constant("git"), huge, ast.Constant("init")])], keywords=[]), False),
+            ("a 4301-digit str constant", ast.Call(func=helper, args=[ast.Name(id="r"), ast.Constant("1" * 4301)], keywords=[]), False),
+        ):
+            with self.subTest(cell=label):
+                self.assertIs(is_creation(call), verdict)
+        cp = "\U0001E030"  # a letter in Unicode 15.1 (3.13), unassigned in Unicode 13 (3.9): in a string it must not change a verdict
+        text = 'helpers.git(r, "-C", "%s", "init")\nhelpers.git(r, "%sinit")\nhelpers.git(r, "init%s")\nhelpers.git(r, "init")  # %s\n' % (cp, cp, cp, cp)
+        self.assertEqual([line for line, _cls, _func in self.scan("from tests import helpers\n" + text)], [2, 5])
+        tree = ast.parse("from tests import helpers as zz\nzz.git(r, 'init')\n")  # the identifier is built in memory: 3.9 cannot parse it
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Name) and node.id == "zz":
+                node.id = cp
+            elif isinstance(node, ast.alias):
+                node.asname = cp
+        self.assertEqual(_scan_tree(tree), [(2, None, None)])
+        self.assertEqual([(l, c, f) for l, c, f in self.scan("from tests import helpers as h\u00e9\ndef caf\u00e9(r):\n    h\u00e9.git(r, 'init')\n"
+                                                              "class T\u00ebst:\n    def t(self):\n        caf\u00e9(r)\n")], [(6, "T\u00ebst", "t")])
+        with open(os.path.abspath(__file__), encoding="utf-8") as fh:
+            own = ast.parse(fh.read())
+        used = {n.id for n in ast.walk(own) if isinstance(n, ast.Name)} | {n.attr for n in ast.walk(own) if isinstance(n, ast.Attribute)}
+        self.assertEqual(sorted(u for u in used if u.endswith("ExceptionGroup")), [])  # K3: neither used nor caught
+        self.assertEqual([n for n in ast.walk(own) if type(n).__name__ == "TryStar"], [])
+
+    def test_real_tree_parses_as_python_3_9(self):  # S6: no tests/*.py uses syntax only 3.10+ accepts (3.9 is supported)
+        with self.assertRaises(SyntaxError):  # control: feature_version rejects 3.10 syntax on this interpreter
+            ast.parse("match x:\n    case 1:\n        pass\n", feature_version=(3, 9))
+        with self.assertRaises(SyntaxError):
+            self.scan("def (:\n")
+        names = [fn for fn in sorted(os.listdir(TESTS_DIR)) if fn.endswith(".py")]
+        self.assertGreater(len(names), 100)
+        for fn in names:
+            with open(os.path.join(TESTS_DIR, fn), encoding="utf-8") as fh:
+                ast.parse(fh.read(), feature_version=(3, 9))
+
+    def test_scan_finds_the_known_members(self):  # F-20261213-fzis, F-20261210-84ix: the real-tree members of each new form, by name
+        found = {(rel, cls, func) for rel, _line, cls, func in creation_calls(TESTS_DIR)}
+        for member in (  # (module, class, function): each function holds no creation in an older form
+            ("tests/test_docmove_path_matrix.py", "PathMatrixTest", "build_template"),  # helpers.git
+            ("tests/test_init_over_long.py", "TestOverLongPaths", "deep_root"),  # helpers.git
+            ("tests/test_docs_links.py", "SymlinkFixtureTest", "make_swapped"),  # list concatenation, non-literal right operand
+            ("tests/test_docs_links.py", "SymlinkFixtureTest", "make_root"),
+            ("tests/test_helpers_fixture.py", "HistoryTemplateTest", "test_h2_regular_file_and_missing_dest"),  # raw
+            ("tests/test_helpers_fixture.py", "EquivalenceTest", "test_f3_existing_files_and_dot_git"),  # rawok, and slow_build (the helper rule)
+            ("tests/test_fixture_git_isolation.py", "FixtureGitConfigTest", "k_subprocess_init"),  # the local wrapper sub
+            ("tests/test_bashpolicy.py", "UnstagedNonUtf8Test", "test_submodule_still_listed_beside_a_non_utf8_name"),  # submodule
+            ("tests/test_githooks.py", "PrePushTest", "test_pre_push_staged_submodule_ignore_config"),  # add_submodule (the helper rule)
+        ):
+            with self.subTest(member=member):
+                self.assertIn(member, found)
 
 
 class NoWrite(object):
