@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261213-jefc
+status: open
+source: b3-ug task review 1 F1 (residual/b3-ug-review-1.md)
+severity: LOW
+class: "mutation-transcript lines not borne out by a cited runner output file (stream-common :108): mutations/F-20261213-eavz.md :4 red-on-parent 'FAILED (failures=297) on both interpreters' (the run was piped through grep, no output file); search: every TEST/MUTANT/RUN line of mutations/F-20261213-eavz.md and -ztta.md (ztta's re-run by the reviewer and held)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: residual-batch-3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 15f3141b5ca808f4c6dee3b637330ea686c2ed6f
+    by: controller-residual-26
+review_round: 2
+caused_by_change: true
+dimension: transcript evidence
