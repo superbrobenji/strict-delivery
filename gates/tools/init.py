@@ -683,10 +683,12 @@ _REASON_MAX = 200  # characters of a validator's reason shown in a conflict line
 
 
 def _read_data(path: str) -> tuple:
-    """``(data, fault)`` of reading ``path`` as a UTF-8 regular file: the bytes and ``None``, or ``None`` and the fault. A link is
-    followed (as ``doctor`` reads the index file); the descriptor is opened non-blocking and ``fstat``ed, so a FIFO is never
-    blocked on and never read. The file is read once: the content judges (``_overview_fault``, ``_context_fault``) take the
-    bytes this read returns (F-20261211-4a2u)."""
+    """``(data, fault)`` of reading ``path`` as a UTF-8 regular file: the bytes and ``None``, or ``None`` and the fault. The open
+    follows a link (no ``O_NOFOLLOW``), so a caller refuses a link on the last component first: ``_architecture_fault`` and
+    ``_workflow_fault`` through ``_walk_fault``, ``_overview_fault`` with ``os.path.islink``. ``_context_fault`` reaches it with
+    a link only for a path no plan line named (``managed.plan`` names a link ``is a symlink``, and ``_doctor_existing`` skips a
+    named path). The descriptor is opened non-blocking and ``fstat``ed, so a FIFO is never blocked on and never read. The file
+    is read once: the content judges (``_overview_fault``, ``_context_fault``) take the bytes this read returns (F-20261211-4a2u)."""
     try:
         fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))
     except OSError as e:

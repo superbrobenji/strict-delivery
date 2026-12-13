@@ -1,4 +1,4 @@
-# Mutant table of Task 4d.4 part B (F-20261210-58db; gates/tools/init.py: `_walk_fault`, `_read_fault`, `_hooks_fault`, the `_architecture_fault`,
+# Mutant table of Task 4d.4 part B (F-20261210-58db; gates/tools/init.py: `_walk_fault`, `_read_data`, `_hooks_fault`, the `_architecture_fault`,
 # `_overview_fault`, `_reviews_fault` and `_escape_fault` judges, `_doctor_existing` and its call in `_build`). Owner answer Q-CFG21-1 (a), 2026-12-10:
 # init's plan refuses every existing object that apply's doctor would FAIL on (one conflict line per object naming the path and the doctor check).
 # Rules: stream-common :84 (per-operand ids with boundary variants only, on the guard conditions this change adds; one id per other condition),
@@ -6,7 +6,7 @@
 # Ids 4d4-b-<n>. KILL is the generated member product tests/test_init_existing_objects.py (every id; no other module is needed).
 # Equivalent or unobservable variants, not planted: `if fd >= 0:` -> `if fd > 0:` (a descriptor is never 0 here), `if fd >= 0:` -> `if False:` (a leaked
 # descriptor is no output), the second operand `plans in faults` of the pair guard (the guard is one set test: both keys fault together or not at all),
-# the repeated message "cannot be read (%s)" of `_read_fault`'s second handler (one id per distinct message: the first stands for it), `range(1, len(parts))` of
+# the repeated message "cannot be read (%s)" of `_read_data`'s second handler (one id per distinct message: the first stands for it), `range(1, len(parts))` of
 # `_escape_fault` as `range(0, len(parts))` or `range(1, len(parts) + 1)` (the empty prefix resolves to the root, which lies inside; the whole path is outside already: the same result).
 # Since the fix of F-20261211-y6iv and -ijdr (round 1 of Task 4d.4 part B): `_named_objects` (the names a plan line holds) and `_escape_fault`'s object; ids 4d4-b-46 to -52.
 # Since the fix of F-20261211-4a2u (round 1 part b1, review 1 F3): `_unreadable_fault`, `_directory_fault`, `_overview_fault`'s and `_context_fault`'s content judges and the
