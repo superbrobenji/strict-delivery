@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261213-ckxr
+status: open
+source: "residual batch 2 delta review 2 part 2 (residual/b2-delta-2.md) F4: the new shared helper tests/root_swap.py (137 lines) has no mutant table or drop lines, no test of its own guards (unbuildable's reason branches, RootSwap's ValueError, FifoPeer.release's alive/error AssertionError and second-call guard, FifoPeer._open's error capture, dir_fd_state's non-absent branch), and RootSwap.__call__ renames root without checking it lies below sandbox; spot mutant FifoPeer(root).start() -> FifoPeer(root) at :121 survived tests.test_docmove tests.test_init (247 OK both)"
+severity: LOW
+class: "shared test helper added without a table or a containment check: tests/root_swap.py (only member in these diffs)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: residual-batch-2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 2c623ea44eda66752535768b853060f905135d49
+    by: controller-residual-24
+review_round: 2
+caused_by_change: true
+dimension: shared test helper guards

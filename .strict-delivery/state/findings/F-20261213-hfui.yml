@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261213-hfui
+status: open
+source: "residual batch 2 delta review 2 part 2 (residual/b2-delta-2.md) F1: the qfnv fix left dead skips: tests/test_gate_pr_body.py:349-350 skipTest('Rq-L2-1 not on this branch') and tests/test_prompt_learnings.py's _pr_body_pending helper, SKIP_ROWS row, test_pr_body_skip_rule, the R2 skip and its S2 test can no longer fire (GATES holds pr-body); parent f363c12 64 tests skipped=20, head 65 skipped=18"
+severity: LOW
+class: "skips and branches conditioned on pr-body absent from GATES: tests/test_gate_pr_body.py:349-350; tests/test_prompt_learnings.py:359-360, 377-378, 799-806, 810-811, 826-828, 831-840; search: git grep -n -e 'Rq-L2-1 not on this branch' -e 'pr-body\" not in' -e '_pr_body_pending' -- tests"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: residual-batch-2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 2c623ea44eda66752535768b853060f905135d49
+    by: controller-residual-24
+review_round: 2
+caused_by_change: true
+dimension: dead code left by the fix
