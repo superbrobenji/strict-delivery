@@ -7299,9 +7299,9 @@ class RefWritesTest(RefListCase):
         self.all(("update-ref refs/heads/x HEAD", "update-ref -d refs/heads/p/s/g", "tag v1", "tag", "tag -l", "tag -d v1"),
                  [L_REF % "p/s/g"])
 
-    def test_rf22_fetch_destination(self):   # RF22 (a pull with a refspec is not named)
-        self.all(("fetch origin a:b", "fetch origin a:refs/remotes/o/a", "fetch origin +a:b"), [L_REF % "p/s/g"])
-        self.all(("fetch origin a", "fetch", "fetch origin a:", "pull origin a:b"), [])
+    def test_rf22_fetch_destination(self):   # RF22; hk22-fr F2 (Ruling 1): `pull origin a:b` left the pass list (spec :174 names the effect: a fetch into a local branch)
+        self.all(("fetch origin a:b", "fetch origin a:refs/remotes/o/a", "fetch origin +a:b", "pull origin a:b"), [L_REF % "p/s/g"])
+        self.all(("fetch origin a", "fetch", "fetch origin a:", "pull origin a", "pull origin a:"), [])
 
     def test_rf31_other_writes(self):   # RF31 (Q15 (b)) and the words the plan does not list
         self.all(("rebase main other", "stash branch x", "symbolic-ref HEAD refs/heads/other"), [L_REF % "p/s/g"])
@@ -7321,6 +7321,123 @@ class RefWritesTest(RefListCase):
                     self.assertEqual(self.ref(text, agent=agent), [L_COMPOUND % reason])
         self.assertEqual(self.ref("echo git tag v1"), [L_COMPOUND % "the program is not git"])
         self.assertEqual(self.ref("ls; echo hi"), [])
+
+
+class RefFetchLocalTest(RefListCase):
+    """hk22-fr F2 (record F-20261213-krc9; hooks stream controller 22, Ruling 1; spec :174 "a fetch into a local branch"): a bound
+    agent's ``git pull <remote> <src>:<dst>`` (rows P1, P2) and a configured ``remote.<r>.fetch`` value whose destination is a
+    local branch, read by ``fetch``, ``pull`` and ``remote update`` (rows P3-P5); the main session is not limited (P6)."""
+    BAD_VALUES = ("+refs/heads/main:refs/heads/other", "refs/heads/*:refs/heads/*", "main:other", "+refs/heads/*:heads/*",
+                  "+*:*", "+refs/*:refs/*", "+refs/heads/*:refs/heads/m*", "refs/heads/x:heads/main", "+refs/heads/*:refs/h*")
+    GOOD_VALUES = ("+refs/heads/*:refs/remotes/origin/*", "refs/heads/main:refs/remotes/origin/main", "+refs/tags/*:refs/tags/*",
+                   "^refs/heads/main", "refs/heads/main", "refs/heads/main:", "x:refs/notes/main", "+refs/heads/*:refs/remotes/origin/p/*")
+    COMMANDS = ("fetch", "fetch origin", "pull", "pull origin", "remote update")
+
+    def configure(self, *values):
+        git(self.root, "config", "--unset-all", "remote.origin.fetch", check=False)
+        for value in values:
+            git(self.root, "config", "--add", "remote.origin.fetch", value)
+
+    def test_p1_pull_refspec_generated(self):   # P1: 5 options x 3 remotes x 5 refspecs = 75 members, each the ref line
+        want = [L_REF % "p/s/g"]
+        n = 0
+        for option in ("", "--rebase ", "--no-rebase ", "--force ", "--ff-only "):
+            for remote in ("origin", ".", "../up"):
+                for refspec in ("a:b", "+a:b", "a:refs/heads/b", "a:p/s2/g", "main:other"):
+                    n += 1
+                    with self.subTest(option=option, remote=remote, refspec=refspec):
+                        self.assertEqual(self.ref("git pull %s%s %s" % (option, remote, refspec)), want)
+        self.assertEqual(n, 75)
+
+    def test_p2_pull_without_destination_passes(self):   # P2 (and the options alone)
+        self.all(("pull", "pull origin", "pull origin a", "pull origin a:", "pull --rebase origin a", "pull --ff-only", "pull . a"), [])
+
+    def test_p1_hardening_destination_names(self):   # H (paths): a `..` destination: any non-empty destination is refused (git itself says "invalid refspec" for `..`)
+        for refspec in ("a:refs/heads/../x", "a:../../x", "a:refs/heads/9" + "9" * 4300, "a:refs/heads/9" + "9" * 4301):
+            with self.subTest(refspec=refspec[:40]):
+                self.assertEqual(self.ref("git pull origin " + refspec), [L_REF % "p/s/g"])
+        # H (non-UTF-8 name): a lone surrogate (what a byte of a non-UTF-8 name decodes to) or a non-ASCII word is the scanner's compound line, as for any git write
+        for refspec in ("a:refs/heads/\udcff", "a:\udcff", "a:\U0001fae0", "a:refs/heads/\U0001fae0"):
+            with self.subTest(refspec=refspec[:40]):
+                self.assertEqual(self.ref("git pull origin " + refspec), [L_COMPOUND % "character"])
+
+    def test_p3_configured_local_destination_refused(self):   # P3: each configured value x each command (9 values x 5 commands)
+        for value in self.BAD_VALUES:
+            self.configure(value)
+            for command in self.COMMANDS:
+                with self.subTest(value=value, command=command):
+                    self.assertEqual(self.ref("git " + command), [L_REF % "p/s/g"])
+
+    def test_p3_second_value_and_other_remotes(self):   # P3: one bad value among good ones; only the remotes the command fetches from count
+        git(self.root, "remote", "add", "up2", "/nonexistent-remote-up2")
+        self.configure("+refs/heads/*:refs/remotes/origin/*", "+refs/heads/main:refs/heads/other")
+        for command in ("fetch origin", "fetch --all", "remote update", "fetch origin main"):
+            with self.subTest(command=command):
+                self.assertEqual(self.ref("git " + command), [L_REF % "p/s/g"])
+        self.assertEqual(self.ref("git fetch up2"), [])   # up2 keeps its default refspec; the bad value belongs to origin
+        self.assertEqual(self.ref("git remote update up2"), [])
+
+    def test_p4_configured_default_passes(self):   # P4: 8 values x 5 commands
+        for value in self.GOOD_VALUES:
+            self.configure(value)
+            for command in self.COMMANDS:
+                with self.subTest(value=value, command=command):
+                    self.assertEqual(self.ref("git " + command), [])
+
+    def test_p4_other_remote_subcommands_pass(self):   # `remote` words other than update
+        self.configure("+refs/heads/*:refs/heads/*")
+        for command in ("remote", "remote -v", "remote show origin", "remote get-url origin", "remote prune -n origin"):
+            with self.subTest(command=command):
+                self.assertEqual(self.ref("git " + command), [])
+
+    def test_p5_config_read_that_fails_refuses(self):   # P5: the c9e9 tests' way (Fix2MoversTest): `config_values` or `remotes` raises GateError
+        for name in ("config_values", "remotes"):
+            with mock.patch.object(gitinfo, name, side_effect=GateError("unreadable")):
+                for command in self.COMMANDS:
+                    with self.subTest(name=name, command=command):
+                        self.assertEqual(self.ref("git " + command), [L_REF % "p/s/g"])
+                self.assertEqual(self.ref("git status"), [])   # no other word reads these
+
+    def test_p5_config_value_not_utf8_refuses(self):   # H: a value that is not UTF-8 makes `config_values` raise (GK rows): refused
+        append_config(self.root, b"[remote \"origin\"]\n\tfetch = +refs/heads/*:refs/remotes/o/\xff\n")
+        for command in self.COMMANDS:
+            with self.subTest(command=command):
+                self.assertEqual(self.ref("git " + command), [L_REF % "p/s/g"])
+
+    def test_p6_main_session_unchanged(self):   # P6: the ref list is agent-only; the base.update list (decision of c9e9) still reads these values by its own rule
+        pulls = ["git pull %s%s %s" % (o, r, s) for o in ("", "--rebase ") for r in ("origin", ".") for s in ("a:b", "+a:b", "a:refs/heads/b")]
+        for value in self.BAD_VALUES + self.GOOD_VALUES:
+            self.configure(value)
+            for text in pulls + ["git " + c for c in self.COMMANDS]:
+                with self.subTest(value=value, text=text):
+                    self.assertEqual(self.ref(text, agent="session"), [])
+        for text in pulls:
+            with self.subTest(text=text):
+                self.assertEqual(bp.base_update_refusals(text, self.pp(agent_key="session")), [])   # no destination is the base
+        for value, want in (("+refs/heads/main:refs/heads/other", False), ("main:other", False), ("refs/heads/*:refs/heads/*", True),
+                            ("+refs/heads/*:refs/remotes/origin/*", False)):
+            self.configure(value)
+            with self.subTest(value=value):
+                self.assertEqual(bp.base_update_refusals("git fetch origin", self.pp(agent_key="session")),
+                                 [L_UPDATE_WHY] if want else [])
+
+    def test_v1_digits_same_on_both_interpreters(self):   # V1: 4300 and 4301 digits as a destination (text and configured): the same verdicts
+        for digits in (4300, 4301):
+            nines = "9" * digits
+            with self.subTest(digits=digits):
+                self.assertEqual(self.ref("git pull origin a:" + nines), [L_REF % "p/s/g"])
+                self.configure("+refs/heads/main:refs/heads/" + nines)
+                self.assertEqual(self.ref("git fetch origin"), [L_REF % "p/s/g"])
+                self.configure("+refs/heads/*:refs/remotes/origin/%s/*" % nines)   # the default shape (`*` in both sides: git rejects any other)
+                self.assertEqual(self.ref("git fetch origin"), [])
+
+    def test_v2_code_point_category_same_on_both_interpreters(self):   # V2: U+1FAE0 is unassigned in 3.9 and a symbol in 3.13
+        self.assertEqual(self.ref("git pull origin a:\U0001fae0"), [L_COMPOUND % "character"])   # the scanner's line for a non-ASCII word, on both
+        self.assertEqual(self.ref("git pull origin \U0001fae0"), [L_COMPOUND % "character"])
+        self.configure("+refs/heads/*:refs/remotes/origin/\U0001fae0/*")   # a configured value is read as text and not folded: the default shape passes
+        self.assertEqual(self.ref("git fetch origin"), [])
+        self.configure("+refs/heads/*:refs/heads/\U0001fae0/*")
+        self.assertEqual(self.ref("git fetch origin"), [L_REF % "p/s/g"])
 
 
 class RefSwitchBranchTest(RefListCase):

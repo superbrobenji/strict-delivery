@@ -1470,16 +1470,28 @@ def _destination_hit(dst: str, base: str) -> bool:
                for name in (fb, "heads/" + fb, "refs/heads/" + fb))
 
 
-def _fetch_config_hit(sub: str, args: list, p: Policy) -> bool:
+def _local_destination(dst: str) -> bool:
+    """hk22-fr F2 (spec :174 "a fetch into a local branch"): whether the destination of a configured fetch refspec is, or may be
+    (fail closed), a local branch: a name that is not a full ref (git reads ``other`` as ``refs/heads/other`` for a branch), a name
+    under ``refs/heads/``, or a pattern whose fixed start is a start of ``refs/heads/`` (``refs/*``, ``refs/h*``). The default
+    ``refs/remotes/<r>/*``, tags and notes are not. No case fold: ``Refs/heads/x`` is not a full ref, so it counts."""
+    if not dst.startswith("refs/") or dst.startswith("refs/heads/"):
+        return True
+    return "*" in dst and "refs/heads/".startswith(dst.partition("*")[0])
+
+
+def _fetch_config_hit(sub: str, args: list, p: Policy, local: bool = False) -> bool:
     """Finding 2 (F-20261210-c9e9): a configured ``remote.<r>.fetch`` value of a remote the command may fetch from whose
     destination is the base or a pattern under ``refs/heads`` moves the local base (``git fetch <r> <branch>`` too: git updates
-    the remote-tracking ref of a named branch through the configured refspecs). A read that fails refuses (fail closed)."""
+    the remote-tracking ref of a named branch through the configured refspecs). ``local`` (hk22-fr F2, the bound agent's ref
+    list): a destination that is a local branch (``_local_destination``) is a hit, whatever branch. A read that fails refuses
+    (fail closed)."""
     try:
         for name in _fetch_sources(sub, args, p):
             for spec in _config_all(p, "remote.%s.fetch" % name):
                 spec = spec[1:] if spec[:1] == "+" else spec
                 src, colon, dst = spec.partition(":")
-                if colon and spec[:1] != "^" and dst != "" and _destination_hit(dst, p.base):
+                if colon and spec[:1] != "^" and dst != "" and (_local_destination(dst) if local else _destination_hit(dst, p.base)):
                     return True
     except GateError:
         return True
@@ -1783,7 +1795,8 @@ def ref_refusals(text: str, p: Policy) -> list:
     ``WRITE_ACTIONS`` and ``WRITE_UNLESS`` too, ``git notes add``, ``git remote add``, ``git refs migrate``: F-20261210-yvhk);
     ``git switch`` /
     ``git checkout`` of anything else, creations, ``git branch`` of another name, a push whose destination is not the recorded
-    branch, ``update-ref`` and ``tag``, a fetch with a local destination, ``worktree add`` (except the group branch), a rebase
+    branch, ``update-ref`` and ``tag``, a fetch or pull with a local destination (a refspec word, or a configured
+    ``remote.<r>.fetch`` of a remote it fetches from: ``fetch``, ``pull``, ``remote update``; hk22-fr F2), ``worktree add`` (except the group branch), a rebase
     with two words, ``stash branch``, ``symbolic-ref`` of two words. The main session is not limited by it. A text that is not
     one plain git command that names one of the words gives the shared compound line (decision Q5 (a))."""
     _check_list_args(text, p)
@@ -1807,8 +1820,10 @@ def ref_refusals(text: str, p: Policy) -> list:
         refused = True
     elif sub == "push":
         refused = _push_ref_refused(p, args, r)
-    elif sub == "fetch":
-        refused = _fetch_destination(args)
+    elif sub in ("fetch", "pull"):   # hk22-fr F2 (Ruling 1): `pull` is a fetch into a local branch with a destination; both read the configured refspecs
+        refused = _fetch_destination(args) or _fetch_config_hit(sub, args, p, True)
+    elif sub == "remote":
+        refused = _plain_words(args)[:1] == ["update"] and _fetch_config_hit(sub, args, p, True)
     elif sub == "worktree":
         refused = args[:1] == ["add"] and not _group_branch_ok(role, r, args)
     elif sub == "branch":
@@ -1951,9 +1966,13 @@ def _api_reason(args: list) -> Optional[str]:
 
 
 def _gh_named(text: str) -> bool:
-    """R-GH trigger: a view of ``text`` (ruling R1, ASCII-folded) holds the whole token ``gh`` and the token ``api`` or ``alias``,
-    or both ``pr`` and ``merge``, or both ``repo`` and ``sync``."""
-    for view in _views(text):
+    """R-GH trigger: a view of ``text`` or of a text nested in it (ruling R1, ASCII-folded; the texts RULE-A reads for git,
+    ``_nested_views``: hk22-fr F1, Ruling 2) holds the whole token ``gh`` and the token ``api`` or ``alias``, or both ``pr``
+    and ``merge``, or both ``repo`` and ``sync``. A nesting past ``NESTED_C_DEPTH`` and an ANSI-C nested text (the ``refused``
+    of ``_nested_views``) add no view here: RULE-A refuses such a text for every actor (``_write_indicated``), git word or not,
+    so the hook refuses it with that line and the gh list adds none."""
+    views = _nested_views(text)[0]
+    for view in (_fold(view) for pair in views for view in pair):
         toks = set(_runs(view))
         if "gh" in toks and ("api" in toks or "alias" in toks or {"pr", "merge"} <= toks or {"repo", "sync"} <= toks):
             return True

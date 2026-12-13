@@ -1102,6 +1102,28 @@ class RefHookTest(HookCase):
                 upd = ["FAIL hook.bash.base.update: main is protected; do not move it locally, merge a pull request"] if command == "git rebase main other" else []
                 self.assertEqual(self.lines(r), upd + [ref_line("p/s/g").rstrip("\n")])
 
+    def test_f2_pull_refspec_and_configured_destination(self):   # hk22-fr F2 (krc9), P1-P6 through the hook (spec :174 "a fetch into a local branch")
+        agent = self.ragent(self.W, "p/s/g")
+        for command in ("git pull origin main:other", "git pull --rebase origin +main:other", "git pull origin main:refs/heads/other",
+                        "git pull --force origin +main:p/s2/g"):
+            with self.subTest(command):
+                self.assertEqual(self.lines(self.run_in(command, self.W, agent)), [ref_line("p/s/g").rstrip("\n")])
+        for command in ("git pull", "git pull origin", "git pull origin main", "git pull origin main:", "git fetch origin"):
+            with self.subTest(command):
+                self.assertEqual(self.lines(self.run_in(command, self.W, agent)), [])
+        git(self.W, "config", "--replace-all", "remote.origin.fetch", "+refs/heads/main:refs/heads/other")
+        for command in ("git fetch", "git fetch origin", "git pull", "git pull origin", "git remote update"):
+            with self.subTest(command):
+                self.assertEqual(self.lines(self.run_in(command, self.W, agent)), [ref_line("p/s/g").rstrip("\n")])
+        git(self.W, "config", "--replace-all", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*")
+        for command in ("git fetch", "git fetch origin", "git pull", "git pull origin", "git remote update"):
+            with self.subTest(command):
+                self.assertEqual(self.lines(self.run_in(command, self.W, agent)), [])
+        git(self.W, "config", "--replace-all", "remote.origin.fetch", "+refs/heads/main:refs/heads/other")
+        for command in ("git pull origin main:other", "git pull", "git fetch origin", "git remote update"):   # P6: the session is not limited
+            with self.subTest(command=command, actor="session"):
+                self.assertNotIn("hook.bash.ref", self.B(command, timeout=HOOK_BOUND).stderr)
+
     def test_rf19_refspec_less_push(self):   # RF19
         agent = self.ragent(self.W, "p/s/g")
         git(self.W, "config", "branch.p/s/g.merge", "refs/heads/p/s2/g")
@@ -1294,8 +1316,8 @@ class Fix2HookTest(ActorCase):
                 self.assertEqual(self.out(command, cwd=self.R), (2, "", H_UPD))
         git(self.R, "config", "branch.main.remote", "origin")
         for command in ("git pull --ff-only", "git pull --ff-only origin main"):   # the plan forms are refused too: fail closed
-            with self.subTest(command=command):
-                self.assertEqual(self.out(command, cwd=self.M, agent=self.mrec), (2, "", H_UPD))
+            with self.subTest(command=command):   # hk22-fr F2 (Ruling 1): the bound agent also gets the ref line (the config writes a local branch)
+                self.assertEqual(self.out(command, cwd=self.M, agent=self.mrec), (2, "", H_UPD + ref_line("main")))
         git(self.R, "config", "--replace-all", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*")   # the default: unchanged
         for command in ("git fetch", "git fetch origin", "git fetch --all", "git remote update", "git pull origin main"):
             with self.subTest(command=command):
@@ -1735,6 +1757,73 @@ class GhListTest(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(gh(text), [G_COMPOUND % reason])
 
+    # hk22-fr F1 (record F-20261213-x6r7; hooks stream controller 22, Ruling 2; spec :174 "every `gh api` call ... that is not a read",
+    # "The checks are text checks that fail closed"): the gh word is looked for in every text RULE-A reads for git (`_nested_views`).
+    # Expected lines are written by hand from the program word of each wrapper (GT2, GT3): a shell and the text of a pipe into a shell
+    # are the compound line, any other program (eval, env, watch, parallel) the not-gh line.
+    NEST_CALLS = (("api -X PUT repos/o/r/pulls/1/merge", "ap\\i -X PUT repos/o/r/pulls/1/merge"),
+                  ("pr merge 1 --admin", "pr mer\\ge 1 --admin"), ("repo sync", "repo syn\\c"),
+                  ("alias set pm 'pr merge'", "ali\\as set pm 'pr merge'"))
+    NEST_GH = ("gh", "g\\h", 'g""h', "g''h", None)   # None: `gh` plain and the second word split (`ap\i`, `mer\ge`, `syn\c`, `ali\as`)
+
+    DEPTH5_SEEN = ("gh api -X PUT repos/o/r/pulls/1/merge", "gh pr merge 1 --admin", "gh repo sync", "gh alias set pm 'pr merge'",
+                   "gh ali\\as set pm 'pr merge'")   # hand-listed: the texts whose plain words `gh` and `pr merge` / `alias` / `api` / `sync` show in the raw top-level view
+
+    @staticmethod
+    def sq(text):
+        return "'" + text.replace("'", "'\\''") + "'"
+
+    @staticmethod
+    def dq(text):
+        return '"' + text.replace('"', '\\"') + '"'   # the generated calls hold no `$`, backtick, newline or backslash before a quote
+
+    def nest_texts(self):
+        """The 5 x 4 = 20 texts a wrapper holds: the gh word spelled five ways before each call."""
+        for plain, split in self.NEST_CALLS:
+            for word in self.NEST_GH:
+                yield (("gh " + split) if word is None else ("%s %s" % (word, plain))), word, plain
+
+    def test_n1_nested_wrappers_split_gh_words(self):   # N1: 7 wrappers x 5 spellings x 4 calls = 140 members, exhaustive
+        wrappers = (("sh -c", lambda t: "sh -c " + self.sq(t), G_SHELL), ("bash -c", lambda t: "bash -c " + self.dq(t), G_SHELL),
+                    ("echo | sh", lambda t: "echo %s | sh" % self.sq(t), G_COMPOUND % "operator |"),
+                    ("eval", lambda t: "eval " + self.sq(t), G_NOT_GH), ("env -S", lambda t: "env -S " + self.sq(t), G_NOT_GH),
+                    ("watch", lambda t: "watch " + self.sq(t), G_NOT_GH), ("parallel", lambda t: "parallel ::: " + self.sq(t), G_NOT_GH))
+        n = 0
+        for name, render, line in wrappers:
+            for text, word, plain in self.nest_texts():
+                n += 1
+                with self.subTest(wrapper=name, text=text):
+                    self.assertEqual(gh(render(text)), [line])
+        self.assertEqual(n, 140)
+
+    def test_n2_depth(self):   # N2: depths 1-4 (NESTED_C_DEPTH) read the nested text; depth 5 is read as RULE-A reads it (N5, D2): the gh list adds no line
+        n = 0
+        for depth in (1, 2, 3, 4, 5):
+            for text, word, plain in self.nest_texts():
+                n += 1
+                with self.subTest(depth=depth, text=text):
+                    # depth 5: the nested text is not read; only a plain `gh` word (and `pr merge` as plain words) shows in the outermost views
+                    self.assertEqual(gh(gl.r41_nest(text, depth)), [G_SHELL] if depth < 5 or text in self.DEPTH5_SEEN else [])
+        self.assertEqual(n, 100)
+        self.assertEqual(gh(gl.r41_nest("ls", 4)), [])   # within the bound with no gh: nothing
+        self.assertEqual(gh(gl.r41_nest("ls", 5)), [])   # the parent's verdict; RULE-A's line (git N5) refuses it at the hook, see GhHookTest
+
+    def test_n3_nested_reads_and_other_gh_words(self):   # N3: the first five rows keep the parent's verdict ([]); the last three are Ruling 2's cost
+        self.rows(((r"sh -c 'g\h pr view 1'", []), (r"sh -c 'g\h repo view'", []), ("sh -c 'echo gh'", []), ("sh -c 'gh pr view 1'", []),
+                   (r"sh -c 'echo g\h pr view 1'", []),
+                   (r"sh -c 'g\h pr list --search merge'", [G_SHELL]),   # new: the nested view holds gh, pr and merge, as `sh -c 'gh pr list --search merge'` does
+                   (r"sh -c 'echo g\h api'", [G_SHELL]),   # new: the nested view names gh and api, as the top-level `echo gh api` does
+                   (r"sh -c 'g\h api repos/o/r'", [G_SHELL])))   # new: a nested read is refused like the top-level `sh -c 'gh api repos/o/r'`
+
+    def test_v1_v2_nested_digits_and_code_points(self):   # V1 (4300/4301 digits), V2 (U+1FAE0: unassigned in 3.9, a symbol in 3.13): the same verdicts on both
+        for digits in (4300, 4301):
+            with self.subTest(digits=digits):
+                self.assertEqual(gh("sh -c 'g\\h api %s'" % ("9" * digits)), [G_SHELL])
+                self.assertEqual(gh("gh api " + "9" * digits), [])
+        self.rows(((u"sh -c 'g\\h api x\U0001fae0'", [G_SHELL]), (u"sh -c 'g\\h\U0001fae0 api x'", [G_SHELL]),
+                   (u"sh -c 'g\U0001fae0h api x'", []), (u"sh -c 'g\\h pr view \U0001fae0'", []),
+                   (u"gh api x\U0001fae0", [G_COMPOUND % "character"])))   # an unquoted non-ASCII word is the scanner's compound line, as at the parent
+
     def test_gt7_config_error_and_no_config(self):   # GT7: only `pr merge` reads the config; the others never do
         for kw, want in ((dict(cfg=None, cfg_error="the config does not load"), [G_CONFIG % "the config does not load"]),
                          (dict(cfg=None), [G_CONFIG % "cfg: merge.mode is missing"]),   # no error text: the GateError of `agent_may_merge`
@@ -1891,6 +1980,20 @@ class GhHookTest(ActorCase):
                 self.sees(command, *lines)
         for command in ("gh --version", "gh -R o/r pr view 7", "/usr/local/bin/gh api x", "env gh api x", "env -i gh api x"):
             with self.subTest(command=command):
+                self.passes(self.session(command), command)
+
+    def test_n1_n2_nested_split_gh_words(self):   # hk22-fr F1 (x6r7), through the hook: one member per wrapper kind, depth 4 and 5, and the reads that stay
+        for command, line in ((r"sh -c 'g\h api -X PUT repos/o/r/pulls/1/merge'", G_SHELL),
+                              (r'bash -c "g\h pr merge 1 --admin"', G_SHELL),
+                              (r"echo 'g\h api -X PUT repos/o/r/pulls/1/merge' | sh", G_COMPOUND % "operator |"),
+                              (r"eval 'g\h repo sync'", G_NOT_GH), (r"env -S 'g\h api x'", G_NOT_GH),
+                              (r"watch 'g\h alias set pm x'", G_NOT_GH), ("sh -c 'g\"\"h repo sync'", G_SHELL),
+                              ('sh -c "gh ap\\i -X PUT x"', G_SHELL), (gl.r41_nest(r"g\h api x", 4), G_SHELL)):
+            with self.subTest(command=command[:60]):
+                self.sees(command, line)
+        self.sees(gl.r41_nest(r"g\h api x", 5), WLINE.rstrip("\n") % NOT_GIT)   # N2, depth 5: RULE-A's line (git N5, D2), for every text; the gh list adds none
+        for command in (r"sh -c 'g\h pr view 1'", r"sh -c 'g\h repo view'", "sh -c 'echo gh'", gl.r41_nest("ls", 4)):
+            with self.subTest(command=command[:60]):
                 self.passes(self.session(command), command)
 
     def test_gt4_cd_form(self):   # GT4
