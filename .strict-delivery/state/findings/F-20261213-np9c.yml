@@ -1,0 +1,28 @@
+schema: finding/1
+id: F-20261213-np9c
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c34-final-b.md B2
+severity: LOW
+class: "operand attributions in the 689n texts that name an operand absent from a named condition: tests/test_docmove_refusals.py:17-19, the only member. Search: git grep -n -e 'newline operands' -e 'empty-path operands' -e 'trailing-slash' -- tests/test_docmove_refusals.py .strict-delivery/state/plans/2026-10-31-strict-delivery-framework/mutations/"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d-mutants
+pin: null
+ruling: null
+evidence:
+  - 6aafb246a8ebe294b02b5bdf807f8b2ace5071a9
+history:
+  - status: open
+    sha: 92dfcaafdf5e6ec870d8a1af2b47ffd23a14c1fd
+    by: stream-config-34
+  - status: closed
+    sha: 6aafb246a8ebe294b02b5bdf807f8b2ace5071a9
+    by: "stream-config-34 (fix round 1, ch/c34-fx-b.md B2): tests/test_docmove_refusals.py docstring names the operands per condition of _pair_list and _changes_list (text only; tests.test_docmove_refusals Ran 74 OK with test_doctor_bytes); F-20261211-689n already closed with this commit"
+review_round: 1
+caused_by_change: true
+dimension: mutation transcript and test docstring state the run made (operands per condition of _pair_list and _changes_list)
+resolved_by: 2026-10-31-strict-delivery-framework
