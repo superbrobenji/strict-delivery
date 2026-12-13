@@ -675,7 +675,8 @@ M = {
     'd2-ho-270-1': ('gates/lib/host.py', '    p = _exec(root, argv, body_text() if is_put else None)\n    if p.returncode != 0:', '    p = _exec(root, argv, body_text() if is_put else None)\n    if p.returncode == 0:'),
     'in-492-3': ('gates/tools/init.py', '    return any(_fold(path) == n or _fold(path).startswith(n + "/") for n in names)', '    return any(_fold(path) != n or _fold(path).startswith(n + "/") for n in names)'),
     'f2b-h-5': ('gates/tools/init.py', '        if _is_reported(d, names):', '        if False:'),
-    'in-612-1': ('gates/tools/init.py', '            dir_conflicts = dir_conflicts + [c for c in overlap if not _is_reported(c.split(": ", 1)[0], names)]', '            dir_conflicts = dir_conflicts + [c for c in overlap if _is_reported(c.split(": ", 1)[0], names)]'),
+    # re-pointed in the final review fix round 1 (A3/U1): the head of an overlap line is cut by `_head_of(c, spaced)`, not `c.split(": ", 1)[0]` (same mutation: the filter's `not` removed)
+    'in-612-1': ('gates/tools/init.py', '            dir_conflicts = dir_conflicts + [c for c in overlap if not _is_reported(_head_of(c, spaced), names)]', '            dir_conflicts = dir_conflicts + [c for c in overlap if _is_reported(_head_of(c, spaced), names)]'),
     'd2-in-685-1': ('gates/tools/init.py', '    if slug is None:', '    if slug is not None:'),
     'd2-in-686-2': ('gates/tools/init.py', '"no GitHub remote recognised; branch protection is not offered"', "'Xo GitHub remote recognised; branch protection is not offered'"),
     'd2-in-693-2': ('gates/tools/init.py', '"protected"', "'Xrotected'"),

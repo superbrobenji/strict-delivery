@@ -110,13 +110,22 @@ INDEX_BAD = {"invalid": "x\n", "wrong-tag": OVERVIEW.replace("overview/2", "over
 BAD_TEXT = {"index": INDEX_BAD, "context": CONTEXT_BAD}
 # By hand: the states of each object (the filter of unbuildable members: a directory-typed key has no non-UTF-8 state).
 STATES = {
-    "architecture": ("absent", "file", "dir", "fifo", "dangling", *LINKS, "nonutf8", *PARENT),
-    "index": ("absent", "file", "dir", "fifo", "dangling", *LINKS, "nonutf8", *PARENT, *INDEX_BAD),
+    "architecture": ("absent", "file", "dir", "fifo", "dangling", *LINKS, "nonutf8", *PARENT, *LOCKED),
+    "index": ("absent", "file", "dir", "fifo", "dangling", *LINKS, "nonutf8", *PARENT, *INDEX_BAD, *LOCKED),
     "reviews": ("absent", "file", "dir", "fifo", "dangling", *LINKS, *PARENT, *LOCKED),
     "specs": ("absent", "file", "dir", "fifo", "dangling", "dangling-out", *LINKS, *PARENT, *LOCKED),
     "plans": ("absent", "file", "dir", "fifo", "dangling", "dangling-out", *LINKS, *PARENT, *LOCKED),
-    "context": ("absent", "file", "dir", "fifo", "dangling", "link-file-in", "link-file-out", "nonutf8", *CONTEXT_BAD),
+    "context": ("absent", "file", "dir", "fifo", "dangling", "link-file-in", "link-file-out", "nonutf8", *CONTEXT_BAD, *LOCKED),
 }
+# Final review fix round 1 (A3, with U1): a configured path that holds ``": "`` or ``" ("`` is one name, not a head cut at the first ``": "``
+# or read as ``X (what)``. The sites that read a conflict line's head: ``dup`` (``_named_objects``: the pair head of ``_doctor_layout``
+# names ``<n>/specs`` twice, and the object's own fault gets no second line), ``sib`` (``_named_objects``: a state directory named
+# ``<n>`` must not name its sibling ``a``: the reviews link ``a/rev`` keeps its own line), ``overlap`` (``_reported_names``, U1:
+# the state directory ``CLAUDE.md/<n>`` below the planned file ``CLAUDE.md`` is ``_dir_plan``'s line already) and ``ctx`` (the
+# context-overlap filter of ``_build``, U1: the state directory ``a: x`` is ``_dir_plan``'s line, and its name must not hide the line
+# of the context inside the state directory ``<n>``). The product is names x sites; no member is filtered out.
+NAMES = ("a: b", "a (b)")
+NAME_SITES = ("dup", "sib", "overlap", "ctx")
 # Fix round 1 part b2 (F-20261211-4a2u, W, D): the workflow's parents (``ci-gh``: ``.github``, ``ci-ghwf``: ``.github/workflows``)
 # are states of the product too; ``doctor._read_bytes`` FAILs on a parent that is a link or no directory (``doctor.extras``). D:
 # a generated workflow (its first line the generated-file header) that ``doctor._ci_line`` FAILs on (``doctor.ci``): another pin,
@@ -146,6 +155,10 @@ LOCKED_CHECKS = {"decisions": ("doctor.registers", "doctor.indexes"), "findings"
                  "claims": ("doctor.registers",), "plan_state": ("doctor.registers", "doctor.indexes"),
                  "programs": ("doctor.registers",)}
 UNREADABLE = "cannot read the directory (Permission denied)"
+# A4: a mode 000 file key. By hand: ``_read_data``'s open failure ``cannot be read (<strerror>)`` (doctor's own text for the index file,
+# ``doctor._read_bytes``: ``cannot be read (Permission denied)``, doctor.registers; ``index._architecture`` says ``cannot be read as a
+# UTF-8 regular file (Permission denied)``, doctor.indexes); the context is ``managed``'s own refusal of an unreadable path, ``init.input``.
+UNREAD_FILE = "cannot be read (Permission denied)"
 UNOPENABLE = "%s cannot be opened as a directory"
 HOOKS_STATES = ("absent", "dir", "file", "fifo", "dangling", "link-file-in", "link-dir-in", "link-dir-out", "nonutf8",
                 "git-link", *LOCKED)
@@ -159,8 +172,8 @@ SINGLES = ("pair-arch-index", "pair-specs-plans", "pair-hooks-named", "pair-name
            "pair-migrate-ctl", "pair-grandparent-out", "pair-ci-arch", "pair-ci-named", "pc1-4300", "pc1-4301", "pc1-a7c0",
            "pc1-a7c0-state", "healthy-default", "healthy-moved", "healthy-specs-root",
            "hook-ok", "hook-both", "pair-hookentry-named", "pc1-a7c0-hooks")
-N_GUARDED = {"architecture": 12, "index": 14, "reviews": 11 + len(LOCKED), "specs": 12 + len(LOCKED),
-             "plans": 12 + len(LOCKED), "context": 12}
+N_GUARDED = {"architecture": 12 + len(LOCKED), "index": 14 + len(LOCKED), "reviews": 11 + len(LOCKED),
+             "specs": 12 + len(LOCKED), "plans": 12 + len(LOCKED), "context": 12 + len(LOCKED)}
 
 
 def members():
@@ -183,6 +196,7 @@ def members():
     for key in (*STATE_KEYS, "receipts"):
         out.extend(("ctl-" + key, "default", st) for st in CONTROL_STATES + LOCKED)
     out.extend((s, "moved" if s == "healthy-moved" else "default", "-") for s in SINGLES)
+    out.extend(("name-" + site, "default", n) for site in NAME_SITES for n in NAMES)
     return out
 
 
@@ -191,8 +205,9 @@ def members():
 # = 16 + 2 L; the workflow's parents 4 (10 + L) = 40 + 4 L; controls 7 (5 + L) = 35 + 7 L; the workflow 12 + L (8 + L, and the four
 # generated texts of D); singles 21 + 4 (``hook-ok``, ``hook-both``, ``pair-hookentry-named``, ``pc1-a7c0-hooks``) = 25.
 # 259 (245 as root) before this round: 318 + 24 L. Fix round 2: the workflow's two link-to-directory states (12 + 2 = 14), and the 14
-# states of ``config.yml``: 318 + 2 + 14 = 334 + 24 L.
-MEMBER_COUNT = 146 + 35 + 9 + 16 + 40 + 35 + 14 + 14 + 25 + 24 * len(LOCKED)
+# states of ``config.yml``: 318 + 2 + 14 = 334 + 24 L. Final review fix round 1: A4 adds the state ``unreadable`` to the three file
+# keys at two layouts (6 L, so the guarded keys are 146 + 12 L), A3 the names x sites product 2 x 4 = 8: 342 + 30 L.
+MEMBER_COUNT = 146 + 35 + 9 + 16 + 40 + 35 + 14 + 14 + 25 + 8 + 30 * len(LOCKED)
 
 
 def snapshot(root):
@@ -255,11 +270,11 @@ def expected_key(key, layout, state):
                   "link-file-in": "is not a regular file", "link-file-out": "is not a regular file",
                   "link-dir-in": "is not a regular file", "link-dir-out": "is not a regular file",
                   "nonutf8": "is not valid UTF-8", "parent-link-in": SYM % parent_of(path),
-                  "parent-link-out": SYM % parent_of(path)}.get(state)
+                  "parent-link-out": SYM % parent_of(path), "unreadable": UNREAD_FILE}.get(state)
     elif key == "index":  # doctor reads it through its reader (Task 4d.4 A2): every link, dangling or not, is `is a symlink`
         reason = {"dir": "is not a regular file", "fifo": "is not a regular file", "link-file-in": "is a symlink",
                   "link-file-out": "is a symlink", "link-dir-in": "is a symlink", "link-dir-out": "is a symlink",
-                  "dangling": "is a symlink", "nonutf8": "is not valid UTF-8",
+                  "dangling": "is a symlink", "nonutf8": "is not valid UTF-8", "unreadable": UNREAD_FILE,
                   # a linked parent that holds the INDEX.md: the reader refuses the first link on the way (F-20261212-mnwe)
                   "parent-link-in": "parent %s is a symlink" % parent_of(path),
                   "parent-link-out": "parent %s is a symlink" % parent_of(path)}.get(state)
@@ -360,12 +375,34 @@ def expected_config(state):
     return ("config", reason)
 
 
+def other_name(n):
+    """A second name of the same form as ``n`` (``a: b`` and ``a: x``, ``a (b)`` and ``a (x)``): the two share the head ``a``."""
+    return n.replace("b", "x")
+
+
+def expected_name(site, n):
+    """By hand, from ``_dir_plan``'s, ``_doctor_layout``'s and ``managed``'s own texts: the conflict lines of a ``names`` member
+    (``site`` of ``NAME_SITES``, name ``n``), each object once and in the order the plan holds them."""
+    link = "%s: is a symlink"
+    if site == "dup":  # specs and plans are one path, a link out: ``_doctor_layout``'s line names it, ``_doctor_existing`` adds none
+        return ["%s/specs (specs) and %s/specs (plans): the same path (exact spelling); doctor refuses this layout (doctor.indexes)"
+                % (n, n)]
+    if site == "sib":  # decisions is the link ``n``; reviews ``a/rev`` is another object (a link), not named by ``n``: it keeps its line
+        return [link % n, key_line("a/rev", ["reviews"], SYM % "a/rev", ["doctor.registers"])]
+    if site == "overlap":  # ``CLAUDE.md`` is a directory: managed's line; the state directory below it is ``_dir_plan``'s line
+        return [link % ("CLAUDE.md/" + n), "CLAUDE.md: exists and is not framework-managed"]
+    # ctx: the context lies inside the state directory ``n`` (claims); the state directory ``other`` is a link, another object
+    return [link % other_name(n), "%s/ctx.yml: inside the state directory %s" % (n, n)]
+
+
 def expected(m):
     """``None`` (accepted), ``"old"`` (an earlier refusal of init stands), ``("content", path, key, check)`` (the line's form: the
     validator's own reason is not copied), or the conflict lines (by hand)."""
     obj, layout, state = m
     if obj == "config":  # F-20261212-4gip: ``doctor.input``
         return expected_config(state)
+    if obj.startswith("name-"):  # A3 (U1): a path that holds ": " or " (" is one name; the lines by hand, each object once
+        return expected_name(obj[5:], state)
     if obj in BAD_TEXT and state in BAD_TEXT[obj]:  # E3: doctor's own validator refuses the bytes
         return ("content", LAYOUTS[layout][obj], obj, "doctor.context" if obj == "context" else "doctor.registers")
     if obj in PARENT_OBJECTS:  # W1, W2
@@ -402,6 +439,8 @@ def expected(m):
         line = expected_key(obj, layout, state)
         return None if line is None else [line]
     if obj == "context":
+        if state == "unreadable":  # A4: ``managed._inspect`` raises ``<path>: cannot read (<strerror>)`` for a path it cannot open
+            return ("input", "FAIL init.input: %s: cannot read (Permission denied)\n" % LAYOUTS[layout]["context"])
         return None if state in ("absent", "file") else "old"
     if obj in ("hooks-off", "hooks-on", "wt-hooks", "hp-cd", "hp-in", "hp-on", "hp-dd"):
         return expected_hooks(obj, state)
@@ -597,6 +636,25 @@ class Cases(helpers.GitIsolatedTestCase):
         else:
             self.write(parent, "x\n")
 
+    def shape_name(self, d, root, site, n):
+        """A3 (U1): the files of a ``names`` member (``expected_name`` has the lines). ``target`` is a real directory a link may point at."""
+        target = os.path.join(root, "target")
+        os.mkdir(target)
+        if site == "dup":  # ``<n>`` a real directory, ``<n>/specs`` a link to a directory outside the root
+            os.makedirs(os.path.join(root, n))
+            os.mkdir(os.path.join(d, "r-outside"))
+            os.symlink(os.path.join(d, "r-outside"), os.path.join(root, n, "specs"))
+        elif site == "sib":  # ``<n>`` a link; ``a`` a real directory holding the link ``rev``
+            os.symlink(target, os.path.join(root, n))
+            os.mkdir(os.path.join(root, "a"))
+            os.symlink(target, os.path.join(root, "a", "rev"))
+        elif site == "overlap":  # ``CLAUDE.md`` a directory holding the link ``<n>``
+            os.makedirs(os.path.join(root, "CLAUDE.md"))
+            os.symlink(target, os.path.join(root, "CLAUDE.md", n))
+        else:  # ctx: ``other`` a link, ``<n>`` (claims) a real directory
+            os.symlink(target, os.path.join(root, other_name(n)))
+            os.mkdir(os.path.join(root, n))
+
     def shim(self, path, name):
         """A valid hook shim at ``path``: what ``githooks.status`` calls ``ok`` (the bytes ``githooks.shim`` gives, mode 0o755)."""
         os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -652,6 +710,11 @@ class Cases(helpers.GitIsolatedTestCase):
             custom = {"architecture": ".git"}
         elif obj == "pair-below-hooks":
             custom = {"architecture": ".git/hooks/x"}
+        elif obj.startswith("name-"):  # A3 (U1): the configured paths of the site, ``state`` is the name
+            custom = {"dup": {"specs": state + "/specs", "plans": state + "/specs"},
+                      "sib": {"decisions": state, "reviews": "a/rev"},
+                      "overlap": {"decisions": "CLAUDE.md/" + state},
+                      "ctx": {"decisions": other_name(state), "claims": state, "context": state + "/ctx.yml"}}[obj[5:]]
         if obj.startswith("pair-migrate"):
             shutil.copytree(self.migrate_template(), root, symlinks=True)
             answers = self.ans_mig
@@ -661,9 +724,13 @@ class Cases(helpers.GitIsolatedTestCase):
             text = {"architecture": ARCH_TEXT, "index": OVERVIEW, "context": CONTEXT_TEXT}.get(obj, "x\n")
             if state in BAD_TEXT.get(obj, {}):  # E3: a regular file whose content doctor's validator refuses
                 text, state = BAD_TEXT[obj][state], "file"
+            if state == "unreadable" and obj in ("architecture", "index", "context"):  # A4: a file nobody may read
+                state = "unreadable-file"
             self.shape(d, root, os.path.join(root, paths[obj]), state, text, "dir" if obj in ("reviews", "specs", "plans") else "file")
         elif obj == "config":  # F-20261212-4gip
             self.shape_config(d, root, state)
+        elif obj.startswith("name-"):  # A3 (U1)
+            self.shape_name(d, root, obj[5:], state)
         elif obj == "ci-off" and state.startswith("gen-"):  # D
             self.generated(root, state)
         elif obj == "ci-off":  # E2
@@ -852,7 +919,7 @@ class TestMembers(Cases):
     def test_generator(self):  # the product of the dimensions, counted by hand
         ms = members()
         self.assertEqual((len(ms), len(set(ms))), (MEMBER_COUNT, MEMBER_COUNT))
-        self.assertEqual(MEMBER_COUNT, 358 if CAN_LOCK else 334)
+        self.assertEqual(MEMBER_COUNT, 372 if CAN_LOCK else 342)
         for obj, n in N_GUARDED.items():
             self.assertEqual(len(STATES[obj]), n, obj)
         self.assertEqual(sorted(DEFAULT), sorted(MOVED))
@@ -886,7 +953,7 @@ class TestMembers(Cases):
         self.assertEqual(self.group(lambda m: m[0] in PARENT_OBJECTS), 4 * (10 + len(LOCKED)))
 
     def test_file_keys(self):  # G3, G4: architecture, index, context, at the default and the moved layout
-        self.assertEqual(self.group(lambda m: m[0] in ("architecture", "index", "context")), 76)
+        self.assertEqual(self.group(lambda m: m[0] in ("architecture", "index", "context")), 76 + 6 * len(LOCKED))  # A4: mode 000
 
     def test_directory_keys(self):  # G3, G4: reviews, specs, plans
         self.assertEqual(self.group(lambda m: m[0] in ("reviews", "specs", "plans")), 70 + 6 * len(LOCKED))
@@ -896,6 +963,23 @@ class TestMembers(Cases):
 
     def test_one_line_per_object(self):  # H: two keys naming one object, one line; two directories that are one
         self.assertEqual(self.group(lambda m: m[0].startswith("pair-")), 15)
+
+    def test_names(self):  # A3, U1: a path that holds ": " or " (" is one name at every site that reads a conflict line's head
+        self.assertEqual(self.group(lambda m: m[0].startswith("name-")), len(NAMES) * len(NAME_SITES))
+
+    def test_fifo_is_opened_nonblocking(self):  # A2 (init.py ``_read_data``): a FIFO is never opened blocking, so the open flag has O_NONBLOCK
+        real, flags = os.open, []
+
+        def opener(path, flag, *args, **kwargs):
+            if type(path) is str and path.endswith("/INDEX.md"):
+                flags.append(flag)
+            return real(path, flag | os.O_NONBLOCK, *args, **kwargs)  # the test itself never blocks, whatever ``init`` passes
+        with tempfile.TemporaryDirectory(dir=self.tmp) as d:
+            root, answers = self.build(os.path.realpath(d), ("index", "default", "fifo"))
+            with mock.patch.object(init.os, "open", side_effect=opener):
+                code, out = self.init("plan", root, answers)
+        self.assertEqual(code, 1, out)
+        self.assertTrue(flags and all(f & os.O_NONBLOCK for f in flags), flags)
 
     def test_unreadable_component(self):  # an lstat error that is neither ENOENT nor ENAMETOOLONG is the fault, in doctor's words
         want = ("docs/strict-delivery/architecture.md (paths.architecture): docs/strict-delivery/architecture.md cannot be "

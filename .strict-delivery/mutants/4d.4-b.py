@@ -132,6 +132,17 @@ M = {
     '4d4-b-103': ('gates/tools/init.py', '    if linked is not None:\n        return linked,', '    if linked is None:\n        return linked,'),
     '4d4-b-104': ('gates/tools/init.py', '        if os.path.islink(os.path.join(root, shown)):', '        if not os.path.islink(os.path.join(root, shown)):'),
     '4d4-b-105': ('gates/tools/init.py', '"parent %s is a symlink" % linked', '"parent %s is a symlnk" % linked'),
+    # final review fix round 1 (C67 A2, :84.1: one hand-picked id per changed condition that is no guard): the ternaries `None if ... is None else (object, reason)` of the three file judges and of
+    # `_architecture_fault`'s walk, `_load_config`'s absent-config test and the `p is not None` filter of `_named_objects`; and (Decision (controller)) one GUARD id for the open flag of
+    # `_read_data` (a path-safety guard statement, the class of F-20261210-hs7g: a FIFO is never opened blocking), killed by test_fifo_is_opened_nonblocking; A3's `_spaced` filter (:89 needs no id for the fix itself)
+    '4d4-b-106': ('gates/tools/init.py', '    if not os.path.lexists(path):\n        return copy.deepcopy(config.DEFAULTS), False', '    if os.path.lexists(path):\n        return copy.deepcopy(config.DEFAULTS), False'),
+    '4d4-b-107': ('gates/tools/init.py', '        return None if fault is None else (where, fault)', '        return None if fault is not None else (where, fault)'),
+    '4d4-b-108': ('gates/tools/init.py', '[1]\n    return None if reason is None else (rel, reason)', '[1]\n    return None if reason is not None else (rel, reason)'),
+    '4d4-b-109': ('gates/tools/init.py', 'if errs else None\n    return None if reason is None else (rel, reason)', 'if errs else None\n    return None if reason is not None else (rel, reason)'),
+    '4d4-b-110': ('gates/tools/init.py', '[:_REASON_MAX]\n    return None if reason is None else (rel, reason)', '[:_REASON_MAX]\n    return None if reason is not None else (rel, reason)'),
+    '4d4-b-111': ('gates/tools/init.py', 'for p in pair.groups() if p is not None)', 'for p in pair.groups() if p is None)'),
+    '4d4-b-112': ('gates/tools/init.py', 'os.O_RDONLY | getattr(os, "O_NONBLOCK", 0)', 'os.O_RDONLY'),
+    '4d4-b-113': ('gates/tools/init.py', 'for k in found if " " in k)', 'for k in found if ": " in k)'),
 }
 KILL = {
     '4d4-b-1': ('tests.test_init_existing_objects',),
@@ -233,6 +244,14 @@ KILL = {
     '4d4-b-103': ('tests.test_init_existing_objects',),
     '4d4-b-104': ('tests.test_init_existing_objects',),
     '4d4-b-105': ('tests.test_init_existing_objects',),
+    '4d4-b-106': ('tests.test_init_existing_objects',),
+    '4d4-b-107': ('tests.test_init_existing_objects',),
+    '4d4-b-108': ('tests.test_init_existing_objects',),
+    '4d4-b-109': ('tests.test_init_existing_objects',),
+    '4d4-b-110': ('tests.test_init_existing_objects',),
+    '4d4-b-111': ('tests.test_init_existing_objects',),
+    '4d4-b-112': ('tests.test_init_existing_objects',),
+    '4d4-b-113': ('tests.test_init_existing_objects',),
 }
 GUARD = (
     '4d4-b-1',
@@ -313,4 +332,5 @@ GUARD = (
     '4d4-b-102',
     '4d4-b-103',
     '4d4-b-104',
+    '4d4-b-112',
 )

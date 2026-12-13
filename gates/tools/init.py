@@ -499,9 +499,43 @@ def _hook_overlap(root: str, ctx: str, hooks: str, names: list) -> list:
     return ["%s: parent %s is not a directory" % (shown, hook_name[h]) for h in hook_files if ctx.startswith(h + "/")]
 
 
-def _reported_names(reported: list) -> list:
-    """The folded paths that the conflict lines ``reported`` name (the text before the first ``": "``)."""
-    return [_fold(c.split(": ", 1)[0]) for c in reported]
+def _spaced(paths) -> list:
+    """The paths of ``paths`` and every ancestor of one that holds a space, longest first (final review fix round 1, A3 and U1,
+    F-20261211-y6iv: one line per object). A configured path may hold ``": "``, ``" ("`` or ``" and "``, which a conflict line's
+    head grammar (``X``, ``X (what)``, ``A (what) and B (what)``, then ``": "``) reads as its own separators; these are the
+    names ``_mask`` keeps whole."""
+    found = set()
+    for p in paths:
+        parts = p.split("/")
+        found.update("/".join(parts[:i]) for i in range(1, len(parts) + 1))
+    return sorted((k for k in found if " " in k), key=len, reverse=True)
+
+
+def _mask(line: str, spaced: list) -> str:
+    """``line`` with each name of ``spaced`` that stands where a plan line puts an object (the start, after ``" and "``, after
+    ``"parent "``, and ends the name: ``": "``, ``" ("``, ``" is not a directory"`` or the end) replaced by a token without a space."""
+    for i, k in enumerate(spaced):
+        pattern = r"(?:^|(?<= and )|(?<=parent ))%s(?=: | \(| is not a directory|$)" % re.escape(k)
+        line = re.sub(pattern, lambda _m, i=i: "\0%d\0" % i, line)
+    return line
+
+
+def _unmask(text: str, spaced: list) -> str:
+    """The inverse of ``_mask``."""
+    for i, k in enumerate(spaced):
+        text = text.replace("\0%d\0" % i, k)
+    return text
+
+
+def _head_of(line: str, spaced: list) -> str:
+    """The text of ``line`` before its first ``": "``, a name of ``spaced`` at the start counted whole."""
+    return _unmask(_mask(line, spaced).split(": ", 1)[0], spaced)
+
+
+def _reported_names(reported: list, spaced: list) -> list:
+    """The folded paths that the conflict lines ``reported`` name (the text before the first ``": "``, a name of ``spaced``
+    counted whole)."""
+    return [_fold(_head_of(c, spaced)) for c in reported]
 
 
 def _is_reported(path: str, names: list) -> bool:
@@ -516,7 +550,7 @@ def _state_overlap(dirs: list, files: list, reported: list = ()) -> list:
     (F-20261125-iu7y): a directory that is, or lies below, a path an earlier conflict line (``reported``) already
     names is not reported again."""
     out = []
-    names = _reported_names(reported)
+    names = _reported_names(reported, _spaced([*dirs, *files]))
     for d in dirs:
         if _is_reported(d, names):
             continue
@@ -616,7 +650,7 @@ def _doctor_planned(paths: dict, files: list, dirs: list, reported: list) -> lis
     One line per fault (F-20261125-iu7y): a configured path that an earlier conflict line (``reported``) already names, or
     lies below, gets no line here (``index`` equal to ``.claude`` is ``_context_overlap``'s line already)."""
     f = {k: _fold(v) for k, v in paths.items()}
-    seen = _reported_names(reported)
+    seen = _reported_names(reported, _spaced([*paths.values(), *files]))
     quiet = [k for k, v in paths.items() if _is_reported(v, seen)]
     planned_dirs = []
     for p in dirs + files:
@@ -921,21 +955,22 @@ _OBJECT_HEAD = re.compile(r"(.+?) \([^()]*\)(?: and (.+?) \([^()]*\))?")
 _PARENT_TEXT = re.compile(r"parent (.+) is not a directory")
 
 
-def _named_objects(reported: list) -> list:
+def _named_objects(reported: list, spaced: list) -> list:
     """The folded paths that the conflict lines ``reported`` name, for ``_doctor_existing`` (F-20261211-y6iv): the head before
     the first ``": "`` (``X``, ``X (what)``, or both paths of ``A (what) and B (what)``: ``_dir_plan``, ``_doctor_planned``,
     ``_doctor_layout``, ``_over_long`` and the managed lines) and the ``P`` of a ``parent P is not a directory`` text (the
-    migrate lines, ``<target>: parent P is not a directory``, name ``P`` in their text, not in their head)."""
+    migrate lines, ``<target>: parent P is not a directory``, name ``P`` in their text, not in their head). A configured path
+    that holds ``": "``, ``" ("`` or ``" and "`` (``spaced``) is one name (``_mask``), not cut at those separators."""
     names = []
     for line in reported:
-        head, _, text = line.partition(": ")
-        names.append(_fold(head))
+        head, _, text = _mask(line, spaced).partition(": ")
+        names.append(_fold(_unmask(head, spaced)))
         pair = _OBJECT_HEAD.fullmatch(head)
         if pair is not None:
-            names.extend(_fold(p) for p in pair.groups() if p is not None)
+            names.extend(_fold(_unmask(p, spaced)) for p in pair.groups() if p is not None)
         parent = _PARENT_TEXT.fullmatch(text)
         if parent is not None:
-            names.append(_fold(parent.group(1)))
+            names.append(_fold(_unmask(parent.group(1), spaced)))
     return names
 
 
@@ -959,7 +994,7 @@ def _doctor_existing(root: str, cfg: dict, version: str, answers: dict, hooks: b
     ``doctor.ci`` FAILs on when ``ci`` is false (``_workflow_fault``)."""
     out = []
     paths = cfg["paths"]
-    names = _named_objects(reported)
+    names = _named_objects(reported, _spaced(paths.values()))
     if hooks:
         found = _hooks_fault(root)
         if found is not None and not _is_reported(found[0], names):  # ``_dir_plan`` names ``.git`` or ``.git/hooks`` itself
@@ -1147,8 +1182,9 @@ def _build(root: str, answers: dict) -> tuple:
         dir_conflicts = dir_conflicts + _state_overlap(paths, planned_files[1:], dir_conflicts)
         overlap = _context_overlap(extra.context_path, paths, planned_files, cfg["paths"]["state"])
         if overlap:  # H5: no write is planned for a path equal to or nested with another planned path
-            names = _reported_names(dir_conflicts)  # iu7y: an existing context file under a state key is _dir_plan's line
-            dir_conflicts = dir_conflicts + [c for c in overlap if not _is_reported(c.split(": ", 1)[0], names)]
+            spaced = _spaced([*paths, extra.context_path])
+            names = _reported_names(dir_conflicts, spaced)  # iu7y: an existing context file under a state key is _dir_plan's line
+            dir_conflicts = dir_conflicts + [c for c in overlap if not _is_reported(_head_of(c, spaced), names)]
         elif not _outside_ascii(extra.context_path) and managed._inspect(root, extra.context_path)[0] != "text":
             # CX1, CX2: a present file is never rewritten; a non-ASCII context is D1's line (managed.plan would raise on its
             # path and end the sources after it: F-20261206-dzkm, plan :4094)
