@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261213-74iw
-status: open
+status: fixed-unpinned
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk21-rvb.md F2
 severity: LOW
 class: "mutation transcript lines whose run result cites no output file (stream-common line 108): mutations/3b.3-sur.txt line 10, 'R --modules tests.test_ci_mutants with the table: both interpreters Ran 264 tests; OK'; other result lines of 3b.3-sur.txt cite their file (sur-red, sur-green1-3, sur-mut, sur-LS-1, sur-LS-2)"
@@ -13,10 +13,21 @@ owner:
   task: 3b.3
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - e702934745ebf80e7de3ca89873932ee2053b60c
+  - e702934745ebf80e7de3ca89873932ee2053b60c:.strict-delivery/state/plans/2026-10-31-strict-delivery-framework/mutations/3b.3-sur.txt
 history:
   - status: open
     sha: 72419f98261b9302499f1950d908b6179bce0e0b
+    by: controller-hk22
+  - status: planned
+    sha: e702934745ebf80e7de3ca89873932ee2053b60c
+    by: controller-hk22
+  - status: in-progress
+    sha: e702934745ebf80e7de3ca89873932ee2053b60c
+    by: controller-hk22
+  - status: fixed-unpinned
+    sha: e702934745ebf80e7de3ca89873932ee2053b60c
     by: controller-hk22
 review_round: 5
 caused_by_change: true
