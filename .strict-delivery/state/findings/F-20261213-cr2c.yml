@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261213-cr2c
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c36-fr1c-doc-rev.md K2
+severity: LOW
+class: "_lines byte parity under a raise inside an extracted block: _hooks_state (the only extraction with sequential assignments in one try): its tuple is assigned only on return (doctor.py:751), so when _dir_safe raises after installed is computed, _lines skips the githooks stage f3090ca ran (f3090ca doctor.py:644-654): the parent prints FAIL doctor.githooks cannot be checked, the head does not (C82 probe divA.py)"
+siblings: []
+cites:
+  - file: gates/tools/doctor.py
+    lines: 683-697
+    sha: b80bf391aa0342066fa238146aed59c1d2505c52
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: b80bf391aa0342066fa238146aed59c1d2505c52
+    by: stream-config-36
+review_round: 1
+caused_by_change: true
+dimension: _lines byte parity under a raise inside an extracted block

@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261213-6avf
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c36-fr1c-doc-rev.md K3
+severity: LOW
+class: "conditions b80bf39 adds with no id in .strict-delivery/mutants/4d.4-e.py and no recorded equivalence: _fails_of FAIL filter (doctor.py:788), _index_object base != \"\" and line != \"\" operands (doctor.py:809), _hooks_state extra_installed or operand (doctor.py:680); also the 4d4e-x-at-root equivalence comment is wrong (C82 spot mutant s-at-root KILLED)"
+siblings: []
+cites:
+  - file: gates/tools/doctor.py
+    lines: "788"
+    sha: b80bf391aa0342066fa238146aed59c1d2505c52
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: b80bf391aa0342066fa238146aed59c1d2505c52
+    by: stream-config-36
+review_round: 1
+caused_by_change: true
+dimension: conditions b80bf39 adds with no planted-bug id
