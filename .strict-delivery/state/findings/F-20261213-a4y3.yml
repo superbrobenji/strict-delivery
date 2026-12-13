@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261213-a4y3
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk22-rv2.md F2-3
+severity: LOW
+class: "main-session =-form refmap values whose destination holds * but cannot hold the base, newly refused by hook.bash.base.update at 68ea68a (:1574 reads refmap specs by the refspec-word rule '_is_base(dst, base) or * in dst'): --refmap='refs/heads/*:refs/remotes/o/*', refs/REMOTES/o/*, refs/Tags/*, the default refs/remotes/origin/*, on fetch and pull; the space form and the plain refspec word were already refused at 08d7727"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: cc5a1243244811eb2d99da6ca6beb4f15f1e2819
+    by: controller-hk22
+review_round: 3
+caused_by_change: true
+dimension: base-update list fetch destinations

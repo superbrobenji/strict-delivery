@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261213-emnr
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk22-rv1.md U1 (registered by the program controller against Task 3b.3-G, 2026-12-13)
+severity: LOW
+class: "ANSI-C escapes spelling a program word inside a stdin feed: echo $'g\\x69t' push origin main | sh and echo $'g\\x68' api -X PUT x | sh exit 0 (same at 3539a92); the whole word $'git' is refused with (expansion); the stated expansion limit (plan :3792, F-20261126-gzqn's class); in the class the owner sent to Task 3b.3-G under Q-HK20-1 (a)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.3-G
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: cc5a1243244811eb2d99da6ca6beb4f15f1e2819
+    by: controller-hk22
+review_round: 2
+caused_by_change: false
+dimension: the working directory of a stdin shell's script operand after a non-cd directory change

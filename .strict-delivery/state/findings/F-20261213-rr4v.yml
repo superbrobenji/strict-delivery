@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261213-rr4v
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk22-rv2.md F2-2
+severity: LOW
+class: "refmap value words that swallow the remote slot, newly accepted by 68ea68a (_refmap_specs :1679-1704 takes the next word as the value, then _fetch_destination reads past the remote): git fetch|pull --refmap|--refm <value without a destination: origin, main, x, '', ^main> main:y, 20 members; refused (hook.bash.ref) at 08d7727"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: cc5a1243244811eb2d99da6ca6beb4f15f1e2819
+    by: controller-hk22
+review_round: 3
+caused_by_change: true
+dimension: local ref writes through fetch refspecs in the ref list
