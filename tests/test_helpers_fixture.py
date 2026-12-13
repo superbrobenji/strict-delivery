@@ -4071,6 +4071,15 @@ class TranscriptCiteTest(unittest.TestCase):
                                  "seed %d family %s transcript %s plants %r" % (seed, label, name, plants))
 
 
+class ParentProbe(GitIsolatedTestCase):
+    """A parent test case of the shape ``run_real`` runs: ``self.root`` is a repository of its own (F-20261126-hk6k). A module-level
+    class, not one nested in ``MemberOracleTest``: the scan of tests/*.py names a creation's class by its module attribute
+    (F-20261213-fyiu)."""
+    def setUp(self):
+        super().setUp()
+        self.root = make_repo(self.work)
+
+
 class MemberOracleTest(Base):
     """Row L2: every oracle in tests/ that observes ``.git`` bytes, mtimes or the index across a probe, found by
     grep (mtime, st_mtime, getmtime, index, "writes nothing", snapshot); one test per member. A member is
@@ -4337,12 +4346,6 @@ class MemberOracleTest(Base):
 
     # F-20261126-hk6k: ``run_real`` fails when the real test fails, errors or skips (teeth: a deliberately failing,
     # erroring and skipping parent test case, and each of the nine real tests replaced by such a body).
-    class Probe(GitIsolatedTestCase):
-        """A parent test case of the shape ``run_real`` runs: ``self.root`` is a repository of its own."""
-        def setUp(self):
-            super().setUp()
-            self.root = make_repo(self.work)
-
     BODIES = {
         "failure": lambda self: self.fail("deliberate failure"),
         "error": lambda self: (_ for _ in ()).throw(RuntimeError("deliberate error")),
@@ -4351,7 +4354,7 @@ class MemberOracleTest(Base):
     }
 
     def probe_module(self, mode):
-        probe = type("Probe", (self.Probe,), {"test_body": self.BODIES[mode]})
+        probe = type("Probe", (ParentProbe,), {"test_body": self.BODIES[mode]})
         return types.SimpleNamespace(Probe=probe)
 
     def test_run_real_fails_when_the_real_test_fails_errors_or_skips(self):
