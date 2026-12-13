@@ -180,11 +180,11 @@ LABEL_COUNT = 208 + 42 + 8 + 4 + 15 + 3 + 2
 BELOW_OBJECT = {"hp-dir": ".githooks", "hp-docs": "docs", "hp-ghdir": ".github", "hp-sd": ".strict-delivery", "pc-dir": PC,
                 "pp-dir": ".git/hooks/pre-push", "at-hp-link": ".githooks", "at-pc-link": PC}
 BELOW_KEYS = ("architecture", "index", "reviews", "specs", "plans", "context")
-BELOW_STATES = ("file", "dir", "fifo", "link-dir-out", "link-file-out", *LOCKED)
+BELOW_STATES = ("file", "dir", "fifo", "link-dir-in", "link-file-in", "link-dir-out", "link-file-out", *LOCKED)
 BELOW_ONE = {"architecture": "dir", "index": "dir", "reviews": "file", "specs": "link-dir-out", "plans": "link-dir-out", "context": "file"}
-# By hand: hp-dir, pc-dir 2 x (5 keys x (5 + L) states + context 1 + 5 state keys x L) x 2 spellings = 104 + 40 L; hp-docs, hp-ghdir,
-# hp-sd, pp-dir 4 x 6 keys x 2 = 48; ci (5 + L) states x 2 spellings = 10 + 2 L; at-hp-link, at-pc-link 2 x 5 keys x 1 state (dir) = 10.
-BELOW_COUNT = 104 + 48 + 10 + 10 + 42 * len(LOCKED)
+# By hand: hp-dir, pc-dir 2 x (5 keys x (7 + L) states + context 1 + 5 state keys x L) x 2 spellings = 144 + 40 L; hp-docs, hp-ghdir,
+# hp-sd, pp-dir 4 x 6 keys x 2 = 48; ci (7 + L) states x 2 spellings = 14 + 2 L; at-hp-link, at-pc-link 2 x 5 keys x 1 state (dir) = 10.
+BELOW_COUNT = 144 + 48 + 14 + 10 + 42 * len(LOCKED)
 # Fix round 1 part b2 (F-20261211-4a2u, W, D): the workflow's parents (``ci-gh``: ``.github``, ``ci-ghwf``: ``.github/workflows``)
 # are states of the product too; ``doctor._read_bytes`` FAILs on a parent that is a link or no directory (``doctor.extras``). D:
 # a generated workflow (its first line the generated-file header) that ``doctor._ci_line`` FAILs on (``doctor.ci``): another pin,
@@ -315,8 +315,8 @@ def below_members():
 # states of ``config.yml``: 318 + 2 + 14 = 334 + 24 L. Final review fix round 1: A4 adds the state ``unreadable`` to the three file
 # keys at two layouts (6 L, so the guarded keys are 146 + 12 L), A3 the names x sites product 2 x 4 = 8: 342 + 30 L.
 # Fix round 2: D1 and D2 make it 3 names x 5 sites = 15, and the 4 members of COLLIDE: 8 + 11 = 19, so 353 + 30 L.
-# Final review fix round 4: the label product, LABEL_COUNT = 282, so 635 + 30 L. Fix round 5: the below product, BELOW_COUNT = 172 + 42 L,
-# so 807 + 72 L.
+# Final review fix round 4: the label product, LABEL_COUNT = 282, so 635 + 30 L. Fix round 5: the below product, BELOW_COUNT = 216 + 42 L,
+# so 851 + 72 L.
 MEMBER_COUNT = 146 + 35 + 9 + 16 + 40 + 35 + 14 + 14 + 25 + 19 + LABEL_COUNT + BELOW_COUNT + 30 * len(LOCKED)
 
 
@@ -1222,10 +1222,10 @@ class TestMembers(Cases):
     def test_generator(self):  # the product of the dimensions, counted by hand
         ms = members()
         self.assertEqual((len(ms), len(set(ms))), (MEMBER_COUNT, MEMBER_COUNT))
-        self.assertEqual(MEMBER_COUNT, 879 if CAN_LOCK else 807)
+        self.assertEqual(MEMBER_COUNT, 923 if CAN_LOCK else 851)
         self.assertEqual(len(label_members()), LABEL_COUNT)
         self.assertEqual(len(below_members()), BELOW_COUNT)
-        self.assertEqual(BELOW_COUNT, 214 if CAN_LOCK else 172)
+        self.assertEqual(BELOW_COUNT, 258 if CAN_LOCK else 216)
         for obj, n in N_GUARDED.items():
             self.assertEqual(len(STATES[obj]), n, obj)
         self.assertEqual(sorted(DEFAULT), sorted(MOVED))
