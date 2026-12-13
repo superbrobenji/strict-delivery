@@ -52,6 +52,7 @@ on:
       - 'skills/strict-delivery/prompts/stream_controller.md'
       - 'skills/strict-delivery/prompts/task_reviewer.md'
       - 'tests/ci_shards.py'
+      - 'tests/git_guard.py'
       - 'tests/helpers.py'
       - 'tests/root_swap.py'
 

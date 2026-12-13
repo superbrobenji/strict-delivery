@@ -74,6 +74,7 @@ from unittest import mock
 from urllib.parse import unquote
 
 from tests import prose_check as pc
+from tests.helpers import GitIsolatedTestCase
 
 DOCS = ("README.md", "docs/status.md", "docs/architecture.md", "docs/roadmap.md", "CONTRIBUTING.md", "SECURITY.md")
 README_LINKS = ("docs/status.md", "docs/architecture.md", "docs/roadmap.md", "CONTRIBUTING.md", "SECURITY.md", "LICENSE")
@@ -465,7 +466,7 @@ class LinkProblemsTest(unittest.TestCase):
 PUNCTUATION = """!"#$%&'()*+,./:;<=>?@[\\]^`{|}~"""
 
 
-class SymlinkFixtureTest(unittest.TestCase):
+class SymlinkFixtureTest(GitIsolatedTestCase):  # its fixtures run git init (F-20261210-84ix): the fixture git environment
     def make_swapped(self, tmp, where):
         """A repo whose tracked docs/real.md sits under ``docs``, a directory that is then replaced by a symlink to a
         directory inside the root (``where`` is "inside") or outside it ("outside"); the index still lists docs/real.md."""
