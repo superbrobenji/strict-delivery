@@ -7,6 +7,7 @@ values are written by hand from doctor's own message texts (the lines ``doctor.m
 read back from ``existing``. Rows: E1 (``STAGES``, a generated test per stage), E2, E3, E4, RO, X1, X2, H1-H7 (``HSLOTS`` x
 ``HSTATES``, the full product), PC1."""
 import builtins
+import errno
 import os
 import shutil
 import socket
@@ -792,34 +793,11 @@ class TestHardeningLayout(Ex):
         want = {i for i in self.doctor_fails() if i not in OTHERS}
         self.assertEqual({t.split(":")[0].split(" ", 1)[1] for _, t in self.ex() if "doctor.registers" not in t}, want)
 
-    def test_h_swap_after_the_check_is_doctors_own_line(self):  # H4 (the moment W)
-        self.full()
-        path = os.path.join(self.r, "CLAUDE.md")
-        real = os.open
-        done = []
-
-        def swap(name, flags, *a, **k):
-            if name == "CLAUDE.md" and k.get("dir_fd") is not None and not done:
-                done.append(1)
-                os.unlink(path)
-                os.symlink("other.txt", path)
-            return real(name, flags, *a, **k)
-        with mock.patch.object(os, "open", swap):
-            self.assertEqual(self.ex(), [("CLAUDE.md", fail("claude-block", "CLAUDE.md: is a symlink"))])
-        self.assertEqual(done, [1])
-
-    def test_h_non_utf8_names(self):  # H6: a record file whose name is not UTF-8 text
+    def test_h_non_utf8_names(self):  # H6: record files whose names hold control and bidi characters (valid UTF-8 everywhere)
         self.full()
         folder = os.path.join(os.fsencode(self.r), b".strict-delivery/state/decisions")
         os.makedirs(folder, exist_ok=True)
-        names = [b"DEC-new\nline.yml", b"DEC-tab\there.yml", "DEC-é‮.yml".encode("utf-8")]
-        try:  # a file system that refuses a name that is not UTF-8 (macOS) cannot hold the fourth
-            with open(os.path.join(folder, b"DEC-\xff.yml"), "wb") as fh:
-                fh.write(b"x: 1\n")
-            names.append(b"DEC-\xff.yml")
-        except OSError:
-            pass
-        for name in names[:3]:
+        for name in (b"DEC-new\nline.yml", b"DEC-tab\there.yml", "DEC-é‮.yml".encode("utf-8")):
             with open(os.path.join(folder, name), "wb") as fh:
                 fh.write(b"x: 1\n")
         got = self.ex()
@@ -829,6 +807,108 @@ class TestHardeningLayout(Ex):
         shown = {o for o, _ in got}
         self.assertIn(".strict-delivery/state/decisions/DEC-new\nline.yml", shown)
         self.assertEqual(self.ex(), got)  # the same verdict twice
+
+    def test_h_invalid_utf8_name_is_its_own_object(self):  # H6: a file name that is not UTF-8 text (bytes \xff)
+        self.full()
+        folder = os.path.join(os.fsencode(self.r), b".strict-delivery/state/decisions")
+        os.makedirs(folder, exist_ok=True)
+        try:
+            with open(os.path.join(folder, b"DEC-\xff.yml"), "wb") as fh:
+                fh.write(b"x: 1\n")
+        except OSError as e:
+            if e.errno != errno.EILSEQ:
+                raise
+            self.skipTest("EILSEQ: this file system refuses a file name that is not UTF-8 (macOS); Linux CI runs the cell")
+        own = ".strict-delivery/state/decisions/" + os.fsdecode(b"DEC-\xff.yml")
+        got = self.ex()
+        self.assertIn("FAIL doctor.registers", [t.split(":")[0] for o, t in got if o == own], got)  # the pair of its own object
+        self.assertEqual(self.ex(), got)  # the same verdict twice
+
+
+# H4, the moment W: the object is swapped for a symlink after its check, before the descriptor walk opens it. One cell per object
+# `existing` reads from disk: (slot, repository-relative path, the final name the walk opens, prepare, the pairs `existing`
+# returns, written by hand from doctor's texts). Each cell also compares the ids with the lines `doctor.check` gives for the same state.
+_SW_HANDOFF = b"---\nschema: handoff/1\nplan: p\nblock: 2a\n---\nbody\n"
+_SW_SYMLINK = ": is a symlink"
+SWAPS = [
+    ("config", CONFIG, "config.yml", None, [(CONFIG, fail("input", CONFIG + _SW_SYMLINK))]),
+    ("context", CONTEXT, "context.yml", None, [(CONTEXT, fail("context", CONTEXT + _SW_SYMLINK)),
+                                               (CONTEXT, fail("registers", CONTEXT + _SW_SYMLINK))]),
+    ("workflow", WF, "strict-delivery.yml", None, [(WF, fail("extras", WF + _SW_SYMLINK))]),
+    ("claude", "CLAUDE.md", "CLAUDE.md", None, [("CLAUDE.md", fail("claude-block", "CLAUDE.md" + _SW_SYMLINK))]),
+    ("gitignore", ".gitignore", ".gitignore", None, [(".gitignore", fail("gitignore-block", ".gitignore" + _SW_SYMLINK))]),
+    ("settings", SETTINGS, "settings.json", None, [(SETTINGS, fail("subagents", SETTINGS + _SW_SYMLINK))]),
+    ("hook", ".git/hooks/pre-commit", "pre-commit", None, [(".git/hooks/pre-commit", fail("githooks.pre-commit", "foreign"))]),
+    ("record", HANDOFF, "handoff.md", _SW_HANDOFF,
+     [(HANDOFF, fail("indexes", HANDOFF + ": cannot be read as a UTF-8 regular file (is a symlink)")),
+      (HANDOFF, fail("generated-tracked", _NOT_CHECKED))]),
+]
+_SW_ALIKE = ("registers", "generated-tracked")  # ids whose reason is the gate's own wording, not the one doctor.check prints
+
+
+def _swap_cell(rel, leaf, record, want):
+    def test(self):
+        self.full()
+        path = os.path.join(self.r, rel)
+        if record is not None:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            put(path, record)
+        self.assertEqual(self.ex(), [])  # the state before the swap is green
+        with open(path, "rb") as fh:
+            saved = fh.read()
+        outside = os.path.join(self.tmp, "outside.txt")  # the link leads to the very bytes the file held: a read through it would pass
+        put(outside, saved)
+        real, done = os.open, []
+
+        def swap(name, flags, *a, **k):
+            if name == leaf and k.get("dir_fd") is not None and not done:
+                done.append(1)
+                os.rename(path, path + ".aside")
+                os.symlink(outside, path)
+                try:
+                    return real(name, flags, *a, **k)
+                finally:  # only this one open meets the link: every check made by path (a hook's lstat) sees the file again
+                    os.unlink(path)
+                    os.rename(path + ".aside", path)
+            return real(name, flags, *a, **k)
+        with mock.patch.object(os, "open", swap):
+            self.assertEqual(self.ex(), want)
+        self.assertEqual(done, [1])  # the swap happened between the check and the open
+        done.clear()
+        with mock.patch.object(os, "open", swap):
+            theirs = self.doctor_fails()
+        self.assertEqual(done, [1])
+        for _obj, text in want:
+            id_ = text.split(":")[0].split(" ", 1)[1]
+            if id_.split(".", 1)[1] not in _SW_ALIKE:
+                self.assertEqual(theirs.get(id_), text.split(": ", 1)[1], id_)  # doctor's own line for the same state
+    return test
+
+
+for _slot, _rel, _leaf, _record, _want in SWAPS:
+    setattr(TestHardeningLayout, "test_h_swap_after_the_check_%s" % _slot, _swap_cell(_rel, _leaf, _record, _want))
+
+
+# ---------------------------------------------------------------------------------------------------- P1 (K2)
+class TestParity(Ex):
+    """P1: ``_lines`` (doctor's own output) is byte-for-byte what f3090ca printed when ``_dir_safe`` raises after the shims are
+    known to be installed: the extras line, then the githooks stage with its own line (the plan: "`_lines` (doctor's own output)
+    stays byte-identical on every existing doctor test"; C33 item 2: the extractions are "called by both `_lines` and `existing`,
+    with text unchanged"). The two expected lines are written by hand from the message texts of ``_extras`` and ``_guarded``."""
+
+    def test_p1_dir_safe_raising_after_installed_is_known_prints_extras_then_githooks(self):
+        self.full()
+        with mock.patch.object(doctor, "_dir_safe", side_effect=RuntimeError("boom")):
+            code, out, _err = self.run_doctor()
+        got = [ln for ln in out.splitlines() if ln.startswith(("FAIL doctor.extras", "FAIL doctor.githooks"))]
+        self.assertEqual(got, [fail("extras", "cannot be checked: RuntimeError: boom"),
+                               fail("githooks", "cannot be checked: RuntimeError: boom")])
+        self.assertEqual(code, 1)
+
+    def test_p1_existing_keeps_its_one_extras_pair_for_that_raise(self):  # `existing`'s own documented behaviour, unchanged
+        self.full()
+        with mock.patch.object(doctor, "_dir_safe", side_effect=RuntimeError("boom")):
+            self.assertEqual(self.ex(), [(WF, fail("extras", "cannot be checked: RuntimeError: boom"))])
 
 
 # ---------------------------------------------------------------------------------------------------- PC1
@@ -854,19 +934,18 @@ class TestPC1(Ex):
             with self.subTest(digits=digits):
                 self.write(DEC, "schema: decision/1\nnumber: %s\n" % ("1" * digits))
                 got = self.ex()
-                self.assertEqual({o for o, _ in got}, {DEC, DEC} if got else set())
+                why = DEC + ": integer too large (line 2)"  # the one reason on 3.9 and 3.13 (the number is never turned into an int)
+                self.assertEqual(got, [(DEC, fail("registers", why)), (DEC, fail("indexes", why)),
+                                       (DEC, fail("generated-tracked", _NOT_CHECKED))])
                 self.assertEqual(got, self.ex())
-                self.assertEqual(sorted({t.split(":")[0] for _, t in got}),
-                                 ["FAIL doctor.generated-tracked", "FAIL doctor.indexes", "FAIL doctor.registers"])
 
     def test_pc1_code_point_of_another_unicode_version_in_a_record_name(self):
         self.full()
         name = ".strict-delivery/state/decisions/DEC-20261031-\U0001FAE0.yml"  # unassigned in Unicode 13 (3.9), a symbol in 15 (3.13)
         self.write(name, "schema: decision/1\n")
-        got = self.ex()
-        self.assertEqual(sorted({o for o, _ in got}), [name])
-        self.assertEqual(sorted({t.split(":")[0] for _, t in got}),
-                         ["FAIL doctor.generated-tracked", "FAIL doctor.indexes", "FAIL doctor.registers"])
+        why = "schema: expected decision/2, got decision/1; run /strict-delivery:upgrade"  # the record's own schema tag, whatever the name
+        self.assertEqual(self.ex(), [(name, fail("registers", why)), (name, fail("indexes", name + ": " + why)),
+                                     (name, fail("generated-tracked", _NOT_CHECKED))])
 
     def test_pc1_no_except_star_in_existing(self):
         import ast

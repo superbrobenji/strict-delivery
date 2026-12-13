@@ -668,22 +668,27 @@ def _blocks() -> tuple:
             ("gitignore-block", ".gitignore", managed.HASH, templates.gitignore_block_body))
 
 
-def _hooks_state(rd: "_Reader", root: str, extra_installed: bool) -> tuple:
-    """``(found, installed, unsafe)`` of the hooks directory git uses: ``found`` is ``_locate``'s answer (``None``: outside the
-    repository, never read); ``installed``: a shim of ours is there, or ``extra_installed``; ``unsafe``: a component of it is a
-    symlink or not a directory."""
+def _hooks_found(rd: "_Reader", root: str, extra_installed: bool) -> tuple:
+    """``(found, installed)`` of the hooks directory git uses: ``found`` is ``_locate``'s answer (``None``: outside the
+    repository, never read); ``installed``: a shim of ours is there, or ``extra_installed``. Apart from ``_hooks_unsafe``, so that
+    a raise of the safety check leaves the caller ``installed``, as ``_lines`` had it at f3090ca."""
     # owner Q-RC14-3, 2026-11-25 (Note H-2): "D-1: judge only the hooks dir git actually uses; with hooksPath
     # outside the root and no shim there, report 'not installed', no FAIL, even if old shims sit in .git/hooks. D-2:
     # an outside dir holding the shims also reports 'not installed', no FAIL": a hooks directory outside the root
     # and the git common dir (`_locate` None) is never read, and the default .git/hooks is then not looked at
     found = _locate(root, gitinfo.hooks_dir(root))
     installed = found is not None and (extra_installed or _hooks_installed(rd, root))
+    return found, installed
+
+
+def _hooks_unsafe(found: Optional[tuple]) -> bool:
+    """``unsafe``: a component of the hooks directory ``found`` is a symlink or not a directory."""
     # F-20261125-h7nn (CD17 "a symlink anywhere is a conflict"; Amendment H H4/H7 fail closed): an unsafe hooks
     # directory is reported `foreign` per hook whatever the installed gate says; owner Q-RC14-2 (b), 2026-11-25: only
     # one inside the repository (below the root or the git common dir): "A hooksPath outside the root with no shim
     # reports 'not installed', with no FAIL"
     unsafe = found is not None and not _dir_safe(found[0], found[1])
-    return found, installed, unsafe
+    return unsafe
 
 
 def _rendered(root: str, cfg: dict, read) -> dict:
@@ -748,7 +753,8 @@ def _lines(root: object) -> list:
     installed = False
     unsafe = False
     try:
-        _found, installed, unsafe = _hooks_state(rd, root, False)
+        found, installed = _hooks_found(rd, root, False)
+        unsafe = _hooks_unsafe(found)
         lines.append(_extras(installed, ci))
     except Exception as e:
         lines.append(_fail("extras", "cannot be checked: %s" % _why(e)))
@@ -861,7 +867,8 @@ def existing(root: str, planned: dict, hooks: frozenset) -> list:
     if ci is not None and ci.kind == "error":
         out.append((WORKFLOW, _extras(False, ci)))
     try:
-        found, installed, unsafe = _hooks_state(rd, root, bool(hooks))
+        found, installed = _hooks_found(rd, root, bool(hooks))
+        unsafe = _hooks_unsafe(found)
     except Exception as e:
         out.append((WORKFLOW, _fail("extras", "cannot be checked: %s" % _why(e))))
         found, installed, unsafe = None, False, False

@@ -12,7 +12,7 @@ M = {
     "4d4e-extras-kind": ("gates/tools/doctor.py", '    if ci is not None and ci.kind == "error":', '    if ci is not None and ci.kind != "error":'),
     "4d4e-gh-found": ("gates/tools/doctor.py", '    if found is not None and (installed or unsafe):', '    if found is None and (installed or unsafe):'),
     "4d4e-gh-or": ("gates/tools/doctor.py", '    if found is not None and (installed or unsafe):', '    if found is not None and (installed and unsafe):'),
-    "4d4e-gh-hooks": ("gates/tools/doctor.py", '_hooks_state(rd, root, bool(hooks))', '_hooks_state(rd, root, False)'),
+    "4d4e-gh-hooks": ("gates/tools/doctor.py", '_hooks_found(rd, root, bool(hooks))', '_hooks_found(rd, root, False)'),  # re-pointed (fix round 1, K2): `_hooks_state` is now `_hooks_found` and `_hooks_unsafe`, same mutation on the same call
     "4d4e-gh-hookspath": ("gates/tools/doctor.py", '            if name == "hooks-path":', '            if name != "hooks-path":'),
     "4d4e-gh-framework": ("gates/tools/doctor.py", '            elif name == "framework":', '            elif name != "framework":'),
     "4d4e-gh-drop-name": ("gates/tools/doctor.py", '            elif name in hooks and ln.reason == "missing":', '            elif name not in hooks and ln.reason == "missing":'),
