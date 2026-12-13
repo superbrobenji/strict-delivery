@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261213-ekpc
+status: planned
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c35-delta5.md H1
+severity: LOW
+class: "GUARD list of .strict-delivery/mutants/4d.4-b.py, skip-when-already-named tests of _doctor_existing: 4d4-b-116 (note's label test, gates/tools/init.py:1025) is outside GUARD while the same kind of test is inside it: 4d4-b-34 to -39, -66, -82; one reading for all (table only)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.2-F
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: e8a238e6d1f77c9cab9f29ae95f19e9bb41b6931
+    by: stream-config-35
+  - status: planned
+    sha: e8a238e6d1f77c9cab9f29ae95f19e9bb41b6931
+    by: "stream-config-35: final review loop at LOW_PLATEAU since delta review 3 (stream-common :78); registered to Task 4d.2-F, which owns .strict-delivery/mutants/4d.4-b.py trims (qajg, tz9t) beside E1 (93fz); listed in the PR body (Decision (controller), stream-config-35-log.md)"
+review_round: 6
+caused_by_change: true
+dimension: planted-bug guard classification
