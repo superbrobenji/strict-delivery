@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261213-qfnv
-status: in-progress
+status: fixed-unpinned
 source: "residual batch 2 final review part B (residual/b2-final-review-B.md) R-B1: controller.md:23, stream_controller.md:23, spec :613 and playbook/streams.md:52 (L2.1b, b18a2c7) tell controllers to run python3 -m gates check pr-body --body-file <file>, which exits 2 (usage) at 498bc20: GATES has no pr-body key; Rq-L2-1 (plan Task L2.1a: one GATES line, in no profile tuple, joins residual batch 2) was not built; L2.1b's R2 test (tests/test_prompt_learnings.py:805-811) still skips"
 severity: MEDIUM
 class: "texts naming gates check pr-body while GATES lacks the key: skills/strict-delivery/prompts/controller.md:23, stream_controller.md:23, docs/strict-delivery/specs/2026-10-31-strict-delivery-framework-design.md:613, playbook/streams.md:52; skipped test tests/test_prompt_learnings.py:810; search: git grep -n -i 'pr-body\\|pr_body\\|body-file' -- skills docs/strict-delivery/specs playbook"
@@ -23,6 +23,9 @@ history:
     by: implementer-b2-fr1-r
   - status: in-progress
     sha: f363c12546d62da52b962d4e287c039ffce05fbf
+    by: implementer-b2-fr1-r
+  - status: fixed-unpinned
+    sha: 629605244ed11bc8d636f2406d837b80ea6b05b3
     by: implementer-b2-fr1-r
 review_round: 1
 caused_by_change: true
