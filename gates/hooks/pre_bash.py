@@ -55,12 +55,9 @@ def _state_access(ctx: HookContext):
     return access
 
 
-def _policy(ctx: HookContext, root: str, aliases: dict, access=None) -> Policy:
-    """The ``Policy`` of ``root``. ``access`` is the call's one ``_state_access(ctx)`` callable (``handle`` builds it once, so
-    every Policy of one Bash hook call shares it and the session store is entered at most once: F-20261213-83zn); ``None``
-    (a caller outside ``handle``) builds its own."""
-    if access is None:
-        access = _state_access(ctx)
+def _policy(ctx: HookContext, root: str, aliases: dict, access) -> Policy:
+    """The ``Policy`` of ``root``. ``access`` is the call's one ``_state_access(ctx)`` callable, required (``handle`` builds it
+    once, so every Policy of one Bash hook call shares it and the session store is entered at most once: F-20261213-83zn)."""
     if root == ctx.root:
         cfg, err = ctx.cfg, ctx.cfg_error
     else:
@@ -75,14 +72,12 @@ def _policy(ctx: HookContext, root: str, aliases: dict, access=None) -> Policy:
                   state_access=access)
 
 
-def _gh_lines(ctx: HookContext, command: str, access=None) -> list:
+def _gh_lines(ctx: HookContext, command: str, access) -> list:
     """The lines of the ``gh`` list (Task 3b.3 part 1c-A): the same for every actor. The policy holds no aliases and no branch
     (``gh_refusals`` reads no git or state but for the ``cd <dir> &&`` form of a passing ``gh pr merge``, where a git error is
     the config refusal; ``gh pr merge`` reads ``merge.mode`` of the loaded config), so no git error can hide a gh line (WH6)."""
-    if access is None:
-        access = _state_access(ctx)
     cfg = ctx.cfg
-    base = config.DEFAULTS["base_branch"] if cfg is None else cfg["base_branch"]   # `gh_refusals` reads no base: a non-empty name
+    base =config.DEFAULTS["base_branch"] if cfg is None else cfg["base_branch"]   # `gh_refusals` reads no base: a non-empty name
     p = Policy(root=ctx.root, cfg=cfg, cfg_error=ctx.cfg_error, env=ctx.env, aliases={}, branch=None, base=base,
                agent_key=ctx.agent_id if ctx.agent_id is not None else "session", cwd=ctx.cwd, state_access=access)
     return gh_refusals(command, p)
@@ -176,9 +171,7 @@ def _context_lines(ctx: HookContext, pol: Policy, warns: list, access) -> list:
     return []
 
 
-def _git_lines(ctx: HookContext, command: str, warns: list, access=None) -> list:
-    if access is None:
-        access = _state_access(ctx)   # `handle` passes the call's one callable to every Policy of the call (F-20261213-83zn)
+def _git_lines(ctx: HookContext, command: str, warns: list, access) -> list:
     scan = shellscan.scan(command)
     aliases = dict(gitinfo.aliases(ctx.root))
     p0 = _policy(ctx, ctx.root, aliases, access)

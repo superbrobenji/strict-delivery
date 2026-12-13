@@ -983,22 +983,27 @@ class PolicyBuildTest(Repo):
 
     def test_policy_agent_key(self):  # PO2
         d = self.repo()
-        self.assertEqual(pre_bash._policy(self.ctx(d), d, {}).agent_key, "session")
-        self.assertEqual(pre_bash._policy(self.ctx(d, agent="a1"), d, {}).agent_key, "a1")
+        c = self.ctx(d)
+        self.assertEqual(pre_bash._policy(c, d, {}, pre_bash._state_access(c)).agent_key, "session")
+        c = self.ctx(d, agent="a1")
+        self.assertEqual(pre_bash._policy(c, d, {}, pre_bash._state_access(c)).agent_key, "a1")
 
     def test_policy_base(self):  # PO3
         d = self.repo()
-        self.assertEqual(pre_bash._policy(self.ctx(d), d, {}).base, "main")
+        c = self.ctx(d)
+        self.assertEqual(pre_bash._policy(c, d, {}, pre_bash._state_access(c)).base, "main")
         cfg = minimal_config()
         cfg["base_branch"] = "trunk"
         e = os.path.join(self.tmp, "e")
         os.mkdir(e)
         make_repo(e, cfg)
-        p = pre_bash._policy(self.ctx(e), e, {})
+        c = self.ctx(e)
+        p = pre_bash._policy(c, e, {}, pre_bash._state_access(c))
         self.assertEqual((p.base, p.cfg["base_branch"], p.cfg_error), ("trunk", "trunk", None))
         with open(os.path.join(e, ".strict-delivery", "config.yml"), "w", encoding="utf-8") as fh:
             fh.write("schema: [\n")
-        p = pre_bash._policy(self.ctx(e), e, {})
+        c = self.ctx(e)
+        p = pre_bash._policy(c, e, {}, pre_bash._state_access(c))
         self.assertIsNone(p.cfg)
         self.assertIsNotNone(p.cfg_error)
         self.assertEqual(p.base, "main")  # config.DEFAULTS["base_branch"]
@@ -1006,20 +1011,23 @@ class PolicyBuildTest(Repo):
     def test_policy_branch(self):  # PO4
         d = self.repo()
         git(d, "checkout", "-q", "-b", "feat")
-        self.assertEqual(pre_bash._policy(self.ctx(d), d, {}).branch, "feat")
+        c = self.ctx(d)
+        self.assertEqual(pre_bash._policy(c, d, {}, pre_bash._state_access(c)).branch, "feat")
         git(d, "checkout", "-q", "--detach")
-        self.assertIsNone(pre_bash._policy(self.ctx(d), d, {}).branch)
+        c = self.ctx(d)
+        self.assertIsNone(pre_bash._policy(c, d, {}, pre_bash._state_access(c)).branch)
         git(d, "checkout", "-q", "--orphan", "unborn")
-        self.assertEqual(pre_bash._policy(self.ctx(d), d, {}).branch, "unborn")
+        c = self.ctx(d)
+        self.assertEqual(pre_bash._policy(c, d, {}, pre_bash._state_access(c)).branch, "unborn")
         git(d, "symbolic-ref", "HEAD", "refs/odd/x")
         c = self.ctx(d)
         with self.assertRaises(GateError):  # not swallowed: the policy cannot be built
-            pre_bash._policy(c, d, {})
+            pre_bash._policy(c, d, {}, pre_bash._state_access(c))
 
     def test_policy_env_readonly(self):  # PO7
         d = self.repo()
         c = self.ctx(d)
-        p = pre_bash._policy(c, d, {})
+        p = pre_bash._policy(c, d, {}, pre_bash._state_access(c))
         self.assertEqual(dict(p.env), {"PATH": os.environ["PATH"], "K": "v"})
         with self.assertRaises(TypeError):
             p.env["K"] = "w"
@@ -1032,10 +1040,12 @@ class PolicyBuildTest(Repo):
         os.mkdir(sub)
         link = os.path.join(self.tmp, "dlink")
         os.symlink(d, link)
-        p = pre_bash._policy(self.ctx(d, cwd=sub), d, {})
+        c = self.ctx(d, cwd=sub)
+        p = pre_bash._policy(c, d, {}, pre_bash._state_access(c))
         self.assertEqual(p.cwd, sub)
         self.assertEqual(p.root, d)
-        p = pre_bash._policy(self.ctx(d, cwd=os.path.join(link, "sub")), d, {})
+        c = self.ctx(d, cwd=os.path.join(link, "sub"))
+        p = pre_bash._policy(c, d, {}, pre_bash._state_access(c))
         self.assertEqual(p.cwd, os.path.join(link, "sub"))  # the field is not realpathed
 
 
@@ -8906,9 +8916,11 @@ class P2bKillingTest(Repo):
         d = self.repo()
         for cmd in ("git -c a=b reset --hard", "git -c a=b commit -m x", "git -c a=b tag t", "git -c a=b branch -D x"):
             with self.subTest(cmd=cmd):
-                lines = pre_bash._git_lines(self.ctx(d), cmd, [])   # merge of main df22e07: `warns` (Task R3.2) is the third argument
+                c = self.ctx(d)
+                lines = pre_bash._git_lines(c, cmd, [], pre_bash._state_access(c))   # merge of main df22e07: `warns` (Task R3.2) is the third argument
                 self.assertEqual(lines.count(self.C_LINE), 1, lines)
-        self.assertEqual(pre_bash._git_lines(self.ctx(d), "git -c a=b status", []), [self.C_LINE])   # a call with no write: added once
+        c = self.ctx(d)
+        self.assertEqual(pre_bash._git_lines(c, "git -c a=b status", [], pre_bash._state_access(c)), [self.C_LINE])   # a call with no write: added once
 
     def test_a_command_that_is_neither_a_commit_nor_a_write_has_no_lines_and_no_root(self):  # F2b.G9: _judged's docstring
         d = self.repo()
@@ -8916,7 +8928,7 @@ class P2bKillingTest(Repo):
             with self.subTest(cmd=cmd):
                 c = self.ctx(d)
                 scan = shellscan.scan(cmd)
-                self.assertEqual(pre_bash._judged(c, cmd, scan, {}, pre_bash._policy(c, d, {}), bp.git_call(scan, {}), []), ([], None))
+                self.assertEqual(pre_bash._judged(c, cmd, scan, {}, pre_bash._policy(c, d, {}, pre_bash._state_access(c)), bp.git_call(scan, {}), []), ([], None))
 
     def test_n_flag_reads_only_words_that_start_with_a_dash(self):  # F2b.B1 (CN1-CN17 table, decision CD9)
         for args in (["banana"], ["main"], ["name"], ["--", "n"], ["x", "-m", "n"]):
