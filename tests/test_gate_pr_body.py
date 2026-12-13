@@ -346,8 +346,6 @@ class PrBodyGateTest(SubGate):
                     self.assertNotIn(word, src)
 
     def test_registered_in_no_run_all_list(self):  # R1
-        if "pr-body" not in gates_main.GATES:
-            self.skipTest("Rq-L2-1 not on this branch")
         self.assertEqual(gates_main.GATES["pr-body"], "gates.gate_pr_body")
         self.assertNotIn("pr-body", BASE_GATES)
         for profile, gates in PROFILE_GATES.items():
@@ -364,6 +362,28 @@ class PrBodyGateTest(SubGate):
     def test_main_module_runs_as_script(self):  # O1: the module's own entry point
         self.put("ok\n")
         self.assertEqual(self.run_gate(), (0, PASS))
+
+    def run_check_entry(self, *argv):
+        """``(exit code, stdout, stderr)`` of ``python3 -m gates check pr-body`` (the command the prompts name)."""
+        env = dict(os.environ, PYTHONPATH=REPO)
+        p = subprocess.run([sys.executable, "-m", "gates", "check", "pr-body"] + list(argv), cwd=REPO, timeout=60,
+                           env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        return p.returncode, p.stdout.decode("utf-8"), p.stderr.decode("utf-8")
+
+    def test_check_entry_equals_module_entry(self):  # F-20261213-qfnv Q4: both entries give the same answer for three argument sets
+        placeholder = "FAIL pr-body.placeholder.1: {{, }}\n"
+        for label, body, argv, want in (
+                ("passing file", CLEAN, ["--root", self.root, "--body-file", self.body], (0, PASS, "")),
+                ("passing file, repository root", CLEAN, ["--body-file", self.body], (0, PASS, "")),
+                ("--body-file missing", CLEAN, ["--root", self.root],
+                 (1, "FAIL pr-body.input: --body-file is required\n", "")),
+                ("placeholder slot", b"Full suite: {{full_suite}}\n", ["--root", self.root, "--body-file", self.body],
+                 (1, placeholder, ""))):
+            with self.subTest(case=label):
+                self.put(body)
+                got = self.run_check_entry(*argv)
+                self.assertEqual(got, self.run_full(*argv))
+                self.assertEqual(got, want)
 
 
 class ExactTypesTest(GitIsolatedTestCase):

@@ -1,0 +1,25 @@
+schema: finding/1
+id: F-20261210-is4v
+status: open
+source: "Found by the R4.1 implementer (residual/R4.1-impl.md :66), checked by residual controller 15 (stream-residual-15-log.md); unrelated to any residual change. Reproducer: /private/tmp/claude-501/res15.GIJRYJ/repro_loopstats.py, copied to .superpowers/sdd/2026-10-31-strict-delivery-framework/residual/repro_loopstats.py; on python3.13 at 8fd7aad: default int limit gives GateError, sys.set_int_max_str_digits(640) gives ValueError 'Exceeds the limit (640 digits) for integer string conversion'. Owner: the loopstats follow-up of Task 6E.3 (program controller, 2026-12-10)."
+severity: LOW
+class: "numeric text formatting in loopstats: record integers formatted with %d under a lowered int-string limit: review_round (gates/lib/loopstats.py:206); the other %d sites of record integers in loopstats.py not yet searched"
+siblings: []
+cites:
+  - file: gates/lib/loopstats.py
+    lines: "206"
+    sha: 8fd7aad
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 6E.3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 2864e68e8113f44266cf3ef54ee4f6bf7d46992b
+    by: residual-controller-15
+caused_by_change: false
+dimension: numeric text formatting in loopstats

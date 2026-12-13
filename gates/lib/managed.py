@@ -235,6 +235,12 @@ def _encodable(path: str, text: str) -> None:
 
 
 _DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+# The ``os`` calls the descriptor writes make, taken at import (a test or a caller that patches ``os.open`` later
+# changes no verdict). os.replace takes src_dir_fd and dst_dir_fd where os.rename does; CPython lists only os.rename in
+# ``os.supports_dir_fd``.
+_DIR_FD_CALLS = (("open", os.open), ("mkdir", os.mkdir), ("rename", os.rename), ("stat", os.stat), ("unlink", os.unlink))
+_LISTDIR = os.listdir
+_ASCII_LOWER = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")  # no Unicode-version table (K2)
 
 
 class _NotDirectory(Exception):
@@ -249,9 +255,44 @@ def _open_parents(root: str, parents: list, create: bool) -> int:
     (``ELOOP`` or ``ENOTDIR``); every other ``OSError`` is raised as it is. Every descriptor but the one returned is
     closed."""
     d = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        return _open_parents_at(d, parents, create)
+    finally:
+        os.close(d)
+
+
+def _need(value: object, kind: type, name: str) -> None:
+    """X1: ``value`` is exactly of type ``kind`` (a subclass, or a ``bool`` for an ``int``, is a ``TypeError``)."""
+    if type(value) is not kind:
+        raise TypeError("%s must be %s, got %s" % (name, kind.__name__, type(value).__name__))
+
+
+def _exact_name(d: int, name: str) -> None:
+    """``FileNotFoundError`` unless the directory ``d`` lists ``name`` spelled exactly (C1: a case-insensitive file
+    system finds a name that differs only in case; this check does not)."""
+    if name not in os.listdir(d):
+        raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), name)
+
+
+def _open_parents_at(root_fd: int, parents: list, create: bool, exact: bool = False) -> int:
+    """The descriptor of the directory ``parents`` below the directory ``root_fd`` holds: each component from the
+    descriptor of the one before (``dir_fd``, ``O_DIRECTORY | O_NOFOLLOW``), so no swap of a component, or of the
+    path ``root_fd`` was opened from, can redirect the walk. ``root_fd`` is not closed; the descriptor returned is a
+    new one the caller closes (a ``dup`` of ``root_fd`` when ``parents`` is empty). An absent component is created
+    with ``os.mkdir(dir_fd=...)`` when ``create`` is set, else ``FileNotFoundError`` is raised; with ``exact`` a
+    component the directory does not list spelled exactly counts as absent. A component that is a symlink or not a
+    directory raises ``_NotDirectory`` (``ELOOP`` or ``ENOTDIR``); every other ``OSError`` is raised as it is.
+    Every descriptor but the one returned is closed."""
+    _need(root_fd, int, "root_fd")
+    _need(parents, list, "parents")
+    _need(create, bool, "create")
+    _need(exact, bool, "exact")
+    d = os.dup(root_fd)
     for i, name in enumerate(parents):
         try:
             try:
+                if exact:
+                    _exact_name(d, name)
                 nd = os.open(name, _DIR_FLAGS, dir_fd=d)
             except FileNotFoundError:
                 if not create:
@@ -488,6 +529,8 @@ def apply(root: str, actions: list) -> list:
             _write(root, path, new)
         except _NotDirectory as e:  # a parent swapped after the re-check
             raise _fail("apply refused: %s: parent %s is not a directory" % (path, e.args[0]), written) from None
+        except ManagedError as e:  # the root is a symlink or not a directory, or dir_fd is not supported (W2, W3)
+            raise _fail("apply refused: %s" % e, written) from None
         except OSError as e:
             raise _fail("%s: cannot write (%s)" % (path, e.strerror), written) from None
         written.append(path)
@@ -515,14 +558,50 @@ def _temp(d: int):
     raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST))
 
 
+def _need_dir_fd() -> None:
+    """W3: a platform whose ``os`` calls lack ``dir_fd`` support is refused by name; no write falls back to a path walk."""
+    missing = [name for name, f in _DIR_FD_CALLS if f not in os.supports_dir_fd]
+    if _LISTDIR not in os.supports_fd:
+        missing.append("listdir")
+    if missing:
+        raise ManagedError("this platform lacks descriptor-relative file calls (%s)" % ", ".join(missing))
+
+
 def _write(root: str, path: str, text: str) -> None:
-    """Write ``text`` to ``path``: every component below ``root`` is reached through descriptors (``_open_parents``,
-    an absent one created), the temporary file is made in the parent's descriptor and moved over the target with
-    ``os.replace`` by descriptor, so no swap of a component can redirect the write outside ``root``. A parent that is
-    a symlink or not a directory raises ``_NotDirectory``."""
-    parts = path.split("/")
-    d = _open_parents(root, parts[:-1], True)
+    """Write ``text`` to ``path`` below ``root``: the root is opened once, ``O_DIRECTORY | O_NOFOLLOW`` (a root that is
+    a symlink or not a directory raises ``ManagedError``), and the write is ``_write_at`` that descriptor."""
+    _need_dir_fd()
     try:
+        d = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except OSError as e:
+        if e.errno in (errno.ELOOP, errno.ENOTDIR):
+            raise ManagedError("root: is a symbolic link or not a directory") from None
+        raise
+    try:
+        _write_at(d, path, text)
+    finally:
+        os.close(d)
+
+
+def _write_at(root_fd: int, path: str, text: str, exact: bool = False) -> None:
+    """Write ``text`` to ``path`` below the directory ``root_fd`` holds: every component is reached through
+    descriptors (``_open_parents_at``, an absent one created), the temporary file is made in the parent's descriptor
+    and moved over the target with ``os.replace`` by descriptor, so no swap of a component, or of the path
+    ``root_fd`` was opened from, can redirect the write outside that directory. With ``exact`` every parent must be
+    listed spelled exactly (a case variant is absent: ``FileNotFoundError`` or, creating it, the file system's error)
+    and a target name whose case variant is listed raises ``FileExistsError`` (ASCII case only, the same on every
+    interpreter). A parent that is a symlink or not a directory raises ``_NotDirectory``; a platform without
+    ``dir_fd`` support raises ``ManagedError``."""
+    _need(path, str, "path")
+    _need(text, str, "text")
+    _need_dir_fd()
+    parts = path.split("/")
+    d = _open_parents_at(root_fd, parts[:-1], True, exact)
+    try:
+        if exact:
+            names = os.listdir(d)
+            if parts[-1] not in names and parts[-1].translate(_ASCII_LOWER) in [n.translate(_ASCII_LOWER) for n in names]:
+                raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), parts[-1])  # a case variant is there
         try:
             mode = stat.S_IMODE(os.stat(parts[-1], dir_fd=d, follow_symlinks=False).st_mode)
         except FileNotFoundError:

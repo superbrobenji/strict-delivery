@@ -7,8 +7,10 @@ dispatch or a commit through Claude Code. It does not check the reads of a role 
 was opened at that content, not that it was read in full (the Read tool truncates long files, so a full read cannot
 be told apart).
 
-``--session KEY --kind KIND`` are required. The list is ``context.required`` over ``every``, the kind, the role and
-the handoff's ``required_reads``; one line per id, in list order: ``context.unresolved.<path>`` (a placeholder has no
+``--session KEY`` is required. With ``--kind KIND`` the list is ``context.required`` over ``every``, the kind, the role and
+the handoff's ``required_reads``. Without ``--kind`` (the hooks' call, owner answer Q-RS18-1 (A), Task R3.2) it is
+``every`` and the role's list alone, and ``--handoff``, ``--plan``, ``--program``, ``--stream`` and ``--brief`` are
+refused (``--<flag> needs --kind``); one line per id, in list order: ``context.unresolved.<path>`` (a placeholder has no
 value), ``context.file.<path>`` (the resolved file is not a readable regular file now), ``context.read.<path>`` (no
 receipt row of the session holds the file, or none at its current content). ``PASS context.reads`` when nothing
 failed. An entry with ``lines`` passes on any current receipt of the file (owner answer Q-RD-7 (a)). Every input
@@ -23,6 +25,7 @@ import os
 import posixpath
 import stat
 import sys
+from typing import Optional
 
 from gates.lib import config, context, dispatch, gitinfo, receipts
 from gates.lib.result import GateError, Result, _Once, gate_args, repo_root, run_gate
@@ -32,7 +35,9 @@ PRODUCES: tuple = ("context",)
 
 def _args(args: list):
     p = gate_args("context")
-    for flag, text in (("--session", "the session key (required)"), ("--kind", "the session kind (required)"),
+    for flag, text in (("--session", "the session key (required)"),
+                       ("--kind", "the session kind (optional: without it the list is every plus roles[--role], and "
+                                  "--plan, --program, --stream, --brief and --handoff are refused)"),
                        ("--role", "the role"), ("--plan", "the plan slug"), ("--program", "the program name"),
                        ("--stream", "the stream id"), ("--brief", "the brief path"),
                        ("--handoff", "the handoff whose required_reads join the list")):
@@ -85,32 +90,65 @@ def _extras(root: str, cfg: dict, kind: str, vals: dict, ns) -> list:
     return context.handoff_reads(path, cfg)
 
 
-def check(args: list) -> Result:
+def _check_receipts_at(receipts_at: object) -> None:
+    """Exact types of the in-process ``receipts_at`` (stream-common :63): a ``tuple`` of two, ``(root, cfg)``, ``root`` exactly
+    a ``str`` and ``cfg`` exactly a ``dict`` or ``None``; anything else, a subclass included, is a ``TypeError``."""
+    if type(receipts_at) is not tuple:
+        raise TypeError("check: receipts_at must be None or a (root, cfg) tuple, not %s" % type(receipts_at).__name__)
+    if len(receipts_at) != 2:
+        raise TypeError("check: receipts_at must be a (root, cfg) tuple of 2, not %d" % len(receipts_at))
+    if type(receipts_at[0]) is not str:
+        raise TypeError("check: receipts_at root must be str, not %s" % type(receipts_at[0]).__name__)
+    if receipts_at[1] is not None and type(receipts_at[1]) is not dict:
+        raise TypeError("check: receipts_at cfg must be dict or None, not %s" % type(receipts_at[1]).__name__)
+
+
+def check(args: list, receipts_at: Optional[tuple] = None) -> Result:
+    """The gate. ``receipts_at`` is for the Claude Code hooks only (F-20261213-7fef; spec section 9: the gate "checks the reads
+    of the session making the dispatch or commit"): ``(root, cfg)`` of the hook that recorded the session's Read receipts
+    (``post_read`` records under its own root and config). The receipts are then loaded from there, while the required reads,
+    their paths and the profile stay ``--root``'s. ``None`` (the command line) loads them at ``--root`` with its config. A
+    ``cfg`` of ``None`` (the receipts root's config did not load: nothing was recorded there) fails ``context.input``; it never
+    falls back to the other root's file."""
+    if receipts_at is not None:
+        _check_receipts_at(receipts_at)
     ns = _args(args)
     if ns.session is None:
         raise GateError("--session KEY is required")
-    if ns.kind is None:
-        raise GateError("--kind KIND is required")
+    if ns.kind is None:   # D-R32-K: no value source without a kind
+        for flag in ("handoff", "plan", "program", "stream", "brief"):
+            if getattr(ns, flag) is not None:
+                raise GateError("--%s needs --kind" % flag)
     problem = receipts.session_problem(ns.session)
     if problem:
         raise GateError(problem)
-    try:
-        kind, _ = context.kind_of(ns.kind)
-    except ValueError as e:
-        raise GateError(str(e)) from None
+    kind = None
+    if ns.kind is not None:
+        try:
+            kind, _ = context.kind_of(ns.kind)
+        except ValueError as e:
+            raise GateError(str(e)) from None
     if ns.role is not None and ns.role not in dispatch.ROLES:
         raise GateError("--role: unknown role %s; the roles are %s" % (ns.role, ", ".join(dispatch.ROLES)))
     root = _root(ns)
     cfg = config.load(root)
     ctx = context.load(root, cfg)
     try:
-        vals = context.values_for(root, cfg, ns.kind, ns.plan, ns.program, ns.stream, ns.brief)
-        extras = _extras(root, cfg, kind, vals, ns)
-        needed = context.required(ctx, kind, ns.role, vals, extras, cfg)
+        if kind is None:   # Q-RS18-1 (A): `every` and the role's list only (no kind list, no handoff, no values)
+            vals = {}
+            needed = context.required(dict(ctx, kinds={}), "plan", ns.role, vals, [], cfg)
+        else:
+            vals = context.values_for(root, cfg, ns.kind, ns.plan, ns.program, ns.stream, ns.brief)
+            extras = _extras(root, cfg, kind, vals, ns)
+            needed = context.required(ctx, kind, ns.role, vals, extras, cfg)
     except ValueError as e:
         raise GateError(str(e)) from None
     by_path: dict = {}
-    for row in receipts.load(root, cfg, ns.session):
+    receipts_root, receipts_cfg = (root, cfg) if receipts_at is None else receipts_at
+    if receipts_cfg is None:
+        raise GateError("receipts root %s: its config did not load, so no read of this session was recorded there; fix its "
+                        ".strict-delivery/config.yml" % receipts_root)
+    for row in receipts.load(receipts_root, receipts_cfg, ns.session):
         by_path.setdefault(row["path"], []).append(row["sha"])
     res = Result("context")
     seen: set = set()

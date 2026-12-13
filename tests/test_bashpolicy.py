@@ -25,6 +25,15 @@ def append_config(root, text):
         fh.write(text if isinstance(text, bytes) else text.encode("utf-8"))
 
 
+def ignore_generated_index(root):
+    """Rq-5-3: run_all runs the index gate under standard and strict, and that gate needs the four generated index files
+    git-ignored (spec 5); a fixture repository that runs the real gates ignores them through .git/info/exclude (the way a
+    repository set up by init does; no tracked file moves)."""
+    with open(os.path.join(root, ".git", "info", "exclude"), "a", encoding="utf-8") as fh:
+        fh.write("docs/strict-delivery/INDEX.md\n.strict-delivery/state/decisions/index.yml\n"
+                 ".strict-delivery/state/decisions/in-force.md\n.strict-delivery/state/findings/index.yml\n")
+
+
 class Repo(GitIsolatedTestCase):
     def repo(self, name="r", profile=None, commands=None):
         d = os.path.join(self.tmp, name)
@@ -35,6 +44,7 @@ class Repo(GitIsolatedTestCase):
         if commands is not None:
             cfg["commands"] = commands
         make_repo(d, cfg)
+        ignore_generated_index(d)
         with open(os.path.join(d, "a.txt"), "w", encoding="utf-8") as fh:
             fh.write("one\n")
         commit_all(d, "files")

@@ -356,14 +356,22 @@ class ModuleSetTest(FixtureCase):
         self.assertIn("test_questions_cli", a)
         self.assertIn("test_gate_streams_rows", b)
         # FR-1 round 3 (F-20261206-uv6i; edited on purpose, a cross-stream literal of stream ci, Task CImut.T5): tests/test_init.py was split by
-        # class, and test_init (137900 bytes), test_init_reviews (97817) and test_init_migrate (83574) are not in the table, so each weighs its size
-        # // 1500 (91, 65, 55); the table is a measurement of two named CI runs and takes no entry for them. The walk goes on from 1317 against 1290
-        # (97 argparse_text to shard 1): 92 ci_proofs to shard 2 (1317 against 1290); 91 test_init to shard 1 (1317 against 1382); 83 findings_cli
-        # to 2, 83 gate_evidence to 1, 79 release to 2, 75 shellscan to 1, 74 cleanup_lib to 2, 66 docmove to 1, 66 gate_drift_rows to 2, 66 hook_agent
-        # to 1 (1698 against 1684); 65 test_init_reviews to shard 2 (1698 against 1684); 64 gate_register to 1, 64 programs_lib to 2, 61 decisions_cli
-        # to 1, 57 tipread to 2, 56 gate_dispatch to 1 (1879 against 1870); 55 test_init_migrate to shard 2 (1879 against 1870)
+        # class, and test_init, test_init_reviews and test_init_migrate are not in the table, so each weighs its size // 1500; the table is a
+        # measurement of two named CI runs and takes no entry for them.
+        # Residual batch 2 round 4 (F-20261213-vuae; edited on purpose, a cross-stream literal of stream ci): the narrowing round grew test_init
+        # (144487 bytes, 96), test_init_migrate (88299, 58) and test_docmove (105811, 70); test_bashpolicy (179), test_hook_bash (117) and
+        # test_release (99) are also off the table and weigh their size; test_managed and test_ci_shards are in the table (2 each), so their growth
+        # moves nothing. The walk after 208 gate_streams_rows to shard 2 (818 against 825) is, shard and then the two loads, lighter against heavier:
+        # 179 bashpolicy to 1 (818 against 825); 176 gate_cleanup to 2 (825 against 997); 127 githooks to 1 (997 against 1001); 125 ci_mutants to 2
+        # (1001 against 1124); 123 helpers_fixture to 1 (1124 against 1126); 117 hook_bash to 2 (1126 against 1247); 110 gitinfo to 2 (1243 against
+        # 1247); 103 index to 1 (1247 against 1353); 103 run_all to 1 (1350 against 1353); 99 release to 2 (1353 against 1453); 97 argparse_text to 2
+        # (1452 against 1453); 96 test_init to 1 (1453 against 1549); 92 ci_proofs to 1 (1549 against 1549, a tie goes to shard 1); 83 findings_cli
+        # to 2 (1549 against 1641); 83 gate_evidence to 2 (1632 against 1641); 75 shellscan to 1 (1641 against 1715); 74 cleanup_lib to 2 (1715
+        # against 1716); 70 docmove to 1 (1716 against 1789); 66 gate_drift_rows to 1 (1786 against 1789); 66 hook_agent to 2 (1789 against 1852);
+        # 65 test_init_reviews to shard 1 (1852 against 1855; it was shard 2); 64 gate_register to 2 (1855 against 1917); 64 programs_lib to 1
+        # (1917 against 1919); 61 decisions_cli to 2 (1919 against 1981); 58 test_init_migrate to shard 2 (1980 against 1981)
         self.assertIn("test_init", a)
-        self.assertIn("test_init_reviews", b)
+        self.assertIn("test_init_reviews", a)
         self.assertIn("test_init_migrate", b)
 
 

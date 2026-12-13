@@ -1,0 +1,25 @@
+schema: finding/1
+id: F-20261210-4afx
+status: open
+source: "R4.1 task re-review 2, Unrelated U1' (residual/R4.1-review-2.md:67): small_errors' line item values are not exact-typed; reproducer vals.py there (small_line's result with one value replaced), identical on aca366d and d26342a; small_line always supplies a 2-tuple of str, 0 and none, so the production path cannot reach these. Owner: R4.1 follow-up (proposed; program controller, 2026-12-10)."
+severity: LOW
+class: "small_errors line item values not exact-typed: fix (None, int, 1-tuple, 3-tuple, int pair give bare TypeError/ValueError/AttributeError; list and str accepted where a pair is meant), prev-fix-defects (False, 0.0 pass as 0), questions (str subclass equal to none accepted)"
+siblings: []
+cites:
+  - file: gates/lib/dispatch.py
+    lines: 485-489
+    sha: d26342aeed35e7bb9e9670c38d3f2de87f7bc50e
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: "R4.1 follow-up: exact-typed line values (proposed)"
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 363992c2cf8c0b70d50ff4b036e35eb0d1163d1d
+    by: residual-controller-16
+caused_by_change: false
+dimension: small_errors line value exact type
