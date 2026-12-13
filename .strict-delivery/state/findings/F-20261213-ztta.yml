@@ -3,7 +3,7 @@ id: F-20261213-ztta
 status: fixed-unpinned
 source: "plan :6615 Registered U-3 (program ledger L:1583, 2026-11-29, relguard review 3 unrelated): load_text refusal type-name texts unpinned for __class__-claiming objects"
 severity: LOW
-class: "refusal type-name texts for __class__-claiming objects: load_text text (gates/lib/context.py:252: claims bytes or a bytes subclass, as a property or a class attribute) and rel (:254: claims str or a str subclass, as a property or a class attribute); load's rel, cfg, cfg.paths already pinned (F-20261129-2hi6, -3q4a)"
+class: "refusal type-name texts for __class__-claiming objects: load_text text (gates/lib/context.py:252: claims bytes or a bytes subclass, as a property or a class attribute) and rel (:254: claims str or a str subclass, as a property or a class attribute); load's rel, cfg, cfg.paths already pinned (F-20261129-2hi6 for rel, F-20261129-zkxa for cfg and cfg.paths)"
 siblings: []
 cites: []
 repro: null

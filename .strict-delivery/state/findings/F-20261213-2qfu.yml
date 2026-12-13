@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261213-2qfu
-status: open
+status: fixed-unpinned
 source: b3-ug task review 1 F2 (residual/b3-ug-review-1.md)
 severity: LOW
 class: "wrong record id cited for load's cfg and cfg.paths pins (the record is F-20261129-zkxa, not -3q4a): .strict-delivery/state/findings/F-20261213-ztta.yml :6 class, mutations/F-20261213-ztta.md :4; search: git grep -n 3q4a -- .strict-delivery/state tests"
@@ -18,6 +18,15 @@ history:
   - status: open
     sha: 15f3141b5ca808f4c6dee3b637330ea686c2ed6f
     by: controller-residual-26
+  - status: planned
+    sha: 561d553549ab852966dfe2007812cf0fd510db0c
+    by: implementer-b3-ug
+  - status: in-progress
+    sha: 561d553549ab852966dfe2007812cf0fd510db0c
+    by: implementer-b3-ug
+  - status: fixed-unpinned
+    sha: 561d553549ab852966dfe2007812cf0fd510db0c
+    by: implementer-b3-ug
 review_round: 2
 caused_by_change: true
 dimension: record cites

@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261213-xc5s
-status: open
+status: fixed-unpinned
 source: b3-ug task review 1 unrelated U1 (residual/b3-ug-review-1.md)
 severity: LOW
 class: "required-phrase substring checks that accept a letter glued to the phrase (same dimension as F-20261213-eavz): tests/test_playbook.py:174 (key in rule), :185 (phrase in rule), :202 (INTRO_REQUIRED in intro), :255 (RESTORED in rule), :3035 (phrases in body), tests/test_skill.py:193 (phrase in body); search: the reviewer's scan script (b3-ug-review-1.md), same result at df22e07 and 15f3141"
@@ -18,6 +18,15 @@ history:
   - status: open
     sha: 15f3141b5ca808f4c6dee3b637330ea686c2ed6f
     by: controller-residual-26
+  - status: planned
+    sha: 561d553549ab852966dfe2007812cf0fd510db0c
+    by: implementer-b3-ug
+  - status: in-progress
+    sha: 561d553549ab852966dfe2007812cf0fd510db0c
+    by: implementer-b3-ug
+  - status: fixed-unpinned
+    sha: 561d553549ab852966dfe2007812cf0fd510db0c
+    by: implementer-b3-ug
 review_round: 2
 caused_by_change: false
 dimension: pin boundary
