@@ -865,6 +865,65 @@ class Inputs(Base):
 # ------------------------------------------------------------------------------------------ receipts and files
 
 class Receipts(Base):
+    def other_root(self):
+        other = os.path.join(self.tmp, "receipts-root")
+        os.mkdir(other)
+        make_repo(other, dict(minimal_config(), paths={"receipts": "elsewhere/rcpt"}))
+        return other, config.load(other)
+
+    def test_receipts_at_names_the_receipts_root_and_config(self):  # F-20261213-7fef, rows H1, H3: in process only, the CLI is as before
+        other, ocfg = self.other_root()
+        receipts.record(other, ocfg, S, self.A)    # the one read of the required file is in the OTHER root's own receipts place
+        self.assertEqual([(l.status, l.id) for l in gate_context.check(self.args(), (other, ocfg)).lines],
+                         [("PASS", "context.reads")])
+        self.assertTrue(os.path.isfile(other + "/elsewhere/rcpt/" + S + ".yml"))     # its paths.receipts, not --root's
+        self.assertFalse(os.path.exists(self.rd))
+        self.assertEqual(self.go(), (self.fail_a(), 1))        # the command line loads at --root: no read there
+        self.assertEqual([(l.status, l.id) for l in gate_context.check(self.args(), None).lines],
+                         [("FAIL", "context.read." + self.A)])
+        self.read_a()      # --root's own place now holds the read: the named place is still the one asked
+        os.rename(other + "/elsewhere", other + "/moved-away")
+        self.assertEqual([(l.status, l.id) for l in gate_context.check(self.args(), (other, ocfg)).lines],
+                         [("FAIL", "context.read." + self.A)])
+
+    def test_receipts_at_config_none_fails_closed(self):  # F-20261213-7fef, row H2: no fallback to --root's file
+        other, ocfg = self.other_root()
+        self.read_a()     # --root's own receipts hold the read: a fallback would pass
+        with self.assertRaises(GateError) as cm:
+            gate_context.check(self.args(), (other, None))
+        self.assertEqual(str(cm.exception), "receipts root %s: its config did not load, so no read of this session was "
+                                            "recorded there; fix its .strict-delivery/config.yml" % other)
+
+    def test_receipts_at_exact_types(self):  # F-20261213-7fef, row H6
+        other, ocfg = self.other_root()
+
+        class T(tuple):
+            pass
+
+        class D(dict):
+            pass
+
+        class S2(str):
+            pass
+        for label, bad, text in (("list", [other, ocfg], "check: receipts_at must be None or a (root, cfg) tuple, not list"),
+                                 ("tuple subclass", T((other, ocfg)), "check: receipts_at must be None or a (root, cfg) tuple, not T"),
+                                 ("length 1", (other,), "check: receipts_at must be a (root, cfg) tuple of 2, not 1"),
+                                 ("length 3", (other, ocfg, 1), "check: receipts_at must be a (root, cfg) tuple of 2, not 3"),
+                                 ("str subclass", (S2(other), ocfg), "check: receipts_at root must be str, not S2"),
+                                 ("root None", (None, ocfg), "check: receipts_at root must be str, not NoneType"),
+                                 ("dict subclass", (other, D(ocfg)), "check: receipts_at cfg must be dict or None, not D"),
+                                 ("cfg list", (other, []), "check: receipts_at cfg must be dict or None, not list")):
+            with self.subTest(bad=label):
+                with self.assertRaises(TypeError) as cm:
+                    gate_context.check(self.args(), bad)
+                self.assertEqual(str(cm.exception), text)
+
+    def test_receipts_at_unusable_root_fails_input(self):  # F-20261213-7fef, row H2: a root that is not a directory is receipts.load's refusal
+        _, ocfg = self.other_root()
+        with self.assertRaises(GateError) as cm:
+            gate_context.check(self.args(), (self.tmp + "/no-such-root", ocfg))
+        self.assertEqual(str(cm.exception), "%s/no-such-root: root is not a directory" % self.tmp)
+
     def test_missing_read_fails_naming_path(self):  # RC1
         self.assertEqual(self.go(), (self.fail_a(), 1))
         self.assertFalse(os.path.exists(self.rd))

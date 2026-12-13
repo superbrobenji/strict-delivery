@@ -25,6 +25,7 @@ import os
 import posixpath
 import stat
 import sys
+from typing import Optional
 
 from gates.lib import config, context, dispatch, gitinfo, receipts
 from gates.lib.result import GateError, Result, _Once, gate_args, repo_root, run_gate
@@ -89,7 +90,28 @@ def _extras(root: str, cfg: dict, kind: str, vals: dict, ns) -> list:
     return context.handoff_reads(path, cfg)
 
 
-def check(args: list) -> Result:
+def _check_receipts_at(receipts_at: object) -> None:
+    """Exact types of the in-process ``receipts_at`` (stream-common :63): a ``tuple`` of two, ``(root, cfg)``, ``root`` exactly
+    a ``str`` and ``cfg`` exactly a ``dict`` or ``None``; anything else, a subclass included, is a ``TypeError``."""
+    if type(receipts_at) is not tuple:
+        raise TypeError("check: receipts_at must be None or a (root, cfg) tuple, not %s" % type(receipts_at).__name__)
+    if len(receipts_at) != 2:
+        raise TypeError("check: receipts_at must be a (root, cfg) tuple of 2, not %d" % len(receipts_at))
+    if type(receipts_at[0]) is not str:
+        raise TypeError("check: receipts_at root must be str, not %s" % type(receipts_at[0]).__name__)
+    if receipts_at[1] is not None and type(receipts_at[1]) is not dict:
+        raise TypeError("check: receipts_at cfg must be dict or None, not %s" % type(receipts_at[1]).__name__)
+
+
+def check(args: list, receipts_at: Optional[tuple] = None) -> Result:
+    """The gate. ``receipts_at`` is for the Claude Code hooks only (F-20261213-7fef; spec section 9: the gate "checks the reads
+    of the session making the dispatch or commit"): ``(root, cfg)`` of the hook that recorded the session's Read receipts
+    (``post_read`` records under its own root and config). The receipts are then loaded from there, while the required reads,
+    their paths and the profile stay ``--root``'s. ``None`` (the command line) loads them at ``--root`` with its config. A
+    ``cfg`` of ``None`` (the receipts root's config did not load: nothing was recorded there) fails ``context.input``; it never
+    falls back to the other root's file."""
+    if receipts_at is not None:
+        _check_receipts_at(receipts_at)
     ns = _args(args)
     if ns.session is None:
         raise GateError("--session KEY is required")
@@ -122,7 +144,11 @@ def check(args: list) -> Result:
     except ValueError as e:
         raise GateError(str(e)) from None
     by_path: dict = {}
-    for row in receipts.load(root, cfg, ns.session):
+    receipts_root, receipts_cfg = (root, cfg) if receipts_at is None else receipts_at
+    if receipts_cfg is None:
+        raise GateError("receipts root %s: its config did not load, so no read of this session was recorded there; fix its "
+                        ".strict-delivery/config.yml" % receipts_root)
+    for row in receipts.load(receipts_root, receipts_cfg, ns.session):
         by_path.setdefault(row["path"], []).append(row["sha"])
     res = Result("context")
     seen: set = set()

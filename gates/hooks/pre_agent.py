@@ -29,7 +29,8 @@ _CONTEXT = ("FAIL hook.agent.context: the session's required reads are missing, 
             "read the files named above and dispatch again" + WAY_OUT)
 
 
-def context_gate(cfg: Optional[dict], root: str, session_id: str, role: Optional[str]) -> tuple:
+def context_gate(cfg: Optional[dict], root: str, session_id: str, role: Optional[str], receipts_root: str,
+                 receipts_cfg: Optional[dict]) -> tuple:
     """``(enforced, fails)`` of ``gate_context`` for the session ``session_id`` at ``root`` (Task R3.2; owner answer
     Q-RS18-1 (A)): the hook input carries no session kind, so the call has the ``every`` list and the caller's role list
     only (``--role`` is given only for a role in ``dispatch.ROLES``; the main session and an unknown dispatcher have none,
@@ -37,25 +38,35 @@ def context_gate(cfg: Optional[dict], root: str, session_id: str, role: Optional
     cannot be read) is the caller's to refuse: it fails closed (D-Q1 (b)). A gate that raises is a ``FAIL context.input``
     line, as ``run_check`` makes it; an interrupt propagates. Exact types (owner Q-RS4-1 (A), stream-common :63): ``cfg`` is
     exactly a ``dict`` or ``None`` (``None`` is then the ``ValueError`` of ``context.enforced``), ``root`` and ``session_id``
-    exactly ``str``, ``role`` exactly ``str`` or ``None``; any other type, a subclass included, is a ``TypeError``."""
+    exactly ``str``, ``role`` exactly ``str`` or ``None``; any other type, a subclass included, is a ``TypeError``.
+
+    ``cfg`` and ``root`` are the commit's or dispatch's target (its required reads, their paths and its profile, D-R32-T).
+    ``receipts_root`` and ``receipts_cfg`` are the root and config of the hook that recorded the session's Read receipts
+    (F-20261213-7fef; spec section 9: the gate "checks the reads of the session making the dispatch or commit"): the receipts are
+    loaded from there, never from ``root``. Both are required, with no default that could fall back to ``root``;
+    ``receipts_root`` is exactly ``str``, ``receipts_cfg`` exactly a ``dict`` or ``None`` (``None``: that config did not
+    load, nothing was recorded there, and the gate's ``FAIL context.input`` line is the refusal)."""
     if cfg is not None and type(cfg) is not dict:
         raise TypeError("context_gate: cfg must be dict or None, not %s" % type(cfg).__name__)
     shellscan._check_str(root, "context_gate: root")
     shellscan._check_str(session_id, "context_gate: session_id")
     if role is not None:
         shellscan._check_str(role, "context_gate: role")
+    shellscan._check_str(receipts_root, "context_gate: receipts_root")
+    if receipts_cfg is not None and type(receipts_cfg) is not dict:
+        raise TypeError("context_gate: receipts_cfg must be dict or None, not %s" % type(receipts_cfg).__name__)
     enforced = context.enforced(cfg)
     args = ["--root", root, "--session", session_id]
     if role in dispatch.ROLES:
         args += ["--role", role]
-    result = run_check("context", gate_context.check, args)
+    result = run_check("context", lambda a: gate_context.check(a, (receipts_root, receipts_cfg)), args)
     return enforced, [ln for ln in result.render(False).split("\n") if ln.startswith("FAIL ")]
 
 
 def _context(ctx: HookContext, role: Optional[str]) -> tuple:
     """``(refuse, warn)``: strict refuses with the gate's lines and one way-out line, light and standard warn."""
     try:
-        enforced, fails = context_gate(ctx.cfg, ctx.root, ctx.session_id, role)
+        enforced, fails = context_gate(ctx.cfg, ctx.root, ctx.session_id, role, ctx.root, ctx.cfg)
     except ValueError as e:
         return ["FAIL hook.agent.context: %s%s" % (safe_text(e), WAY_OUT)], []
     if not fails:

@@ -120,7 +120,10 @@ _CONTEXT = ("FAIL hook.bash.context: the session's required reads are missing, s
 
 def _context_lines(ctx: HookContext, pol: Policy, warns: list, access) -> list:
     """The refusal lines of ``gate_context`` for the commit judged at ``pol.root`` (Task R3.2, D-R32-T: the target root, with
-    its own profile); under light and standard the gate's lines are appended to ``warns`` (D-R32-W). The caller's role is
+    its own profile; the required reads and their paths are the target's too); the session's read receipts are the hook root's
+    (``ctx.root``, ``ctx.cfg``), where ``post_read`` recorded them (F-20261213-7fef; spec section 9: the gate "checks the reads
+    of the session making the dispatch or commit"). Under light and standard the gate's lines are appended to ``warns``
+    (D-R32-W). The caller's role is
     its dispatch record's (D-R32-R: none for the main session or a missing record), read from ``access``, the hook root's
     ``Policy.state_access`` that the commit refusals used (one store entry, F-20261210-xpds). A target whose config did not
     load is already refused by the commit refusals' config line."""
@@ -131,7 +134,7 @@ def _context_lines(ctx: HookContext, pol: Policy, warns: list, access) -> list:
         record = access()[2]
         role = record[0] if record is not None else None
     try:
-        enforced, fails = pre_agent.context_gate(pol.cfg, pol.root, ctx.session_id, role)
+        enforced, fails = pre_agent.context_gate(pol.cfg, pol.root, ctx.session_id, role, ctx.root, ctx.cfg)
     except ValueError as e:
         return ["FAIL hook.bash.context: %s; %s" % (safe_text(e), _WAY)]
     if not fails:
