@@ -346,8 +346,6 @@ class PrBodyGateTest(SubGate):
                     self.assertNotIn(word, src)
 
     def test_registered_in_no_run_all_list(self):  # R1
-        if "pr-body" not in gates_main.GATES:
-            self.skipTest("Rq-L2-1 not on this branch")
         self.assertEqual(gates_main.GATES["pr-body"], "gates.gate_pr_body")
         self.assertNotIn("pr-body", BASE_GATES)
         for profile, gates in PROFILE_GATES.items():
