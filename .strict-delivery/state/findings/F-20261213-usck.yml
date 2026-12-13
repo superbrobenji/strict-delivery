@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261213-usck
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c35-fx4.md U1
+severity: MEDIUM
+class: "one line per object (F-20261211-y6iv) where a plan step other than _doctor_existing and a _plan_hooks label line name one object (pre-existing on origin/main e08c796): (a) _dir_plan (gates/tools/init.py:410-433) then the label: every state key equal to or below a foreign hook, a blocked hooks directory or the hooksPath directory (decisions=.git/hooks/pre-commit with a foreign hook prints '.git/hooks/pre-commit: exists and is not a directory' then 'githooks.pre-commit: foreign'); (b) managed's context line then the label: context below an object that is no directory, or equal to one that is no regular file; (c) _doctor_planned (init.py:1222) after the label: architecture or index = .git/hooks when .git/hooks links to a directory, both spellings"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 930a02756d9e698bd40107c8d7d9f98e15d0178f
+    by: stream-config-35
+review_round: 4
+caused_by_change: false
+dimension: one line per object for objects an earlier conflict line names by a label
