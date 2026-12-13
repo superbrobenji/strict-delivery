@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261129-jgqm
-status: open
+status: planned
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c21-final-review.md FR-4
 severity: LOW
 class: "bare-expression conditions without a mutant id: host.py:234, :253, :255; docmove.py:248, :336; doctor.py:83, :119, :133, :329, :344, :443, :479, :556, ternaries :48, :134, :281; init.py:632, :858"
@@ -10,7 +10,7 @@ repro: null
 owner:
   kind: plan
   plan: 2026-10-31-strict-delivery-framework
-  task: 4d.2
+  task: 4d.2-F
 pin: null
 ruling: null
 evidence: []
@@ -18,6 +18,9 @@ history:
   - status: open
     sha: 20b8c08750707090100d0024e510d3ccf1c2c09c
     by: stream-config-22
+  - status: planned
+    sha: 38cac8397e03ffc230a6e5253a3e2f59abf0ac53
+    by: "stream-config-34: owner.task 4d.2 -> 4d.2-F (owner answer Q-CFG33-3 (a), 2026-12-13: jgqm to 4d.2-F); the one open member is gates/tools/init.py:1216 `if extra.migrate:` (:1178 at 0975f82; no planted-bug id; confirmed by the final review side A, ch/c34-final-a.md); the class's other line numbers are those of its opening sha"
 review_round: 1
 caused_by_change: true
 dimension: stream-common :70 mutant ids per condition

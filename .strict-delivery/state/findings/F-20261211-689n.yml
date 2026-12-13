@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261211-689n
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c28-review-3.md N1
 severity: LOW
 class: "prose claiming every operand has its own refusing input: tests/test_docmove_refusals.py:17-19 docstring, mutations/4dm-docmove-refusals.md:6 (also 'six' for 7 dropped ids); with mutations/4dm-docmove.md:8 'every supported POSIX system' uncited"
@@ -13,11 +13,17 @@ owner:
   task: 4d-mutants
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 2f9b4e4c1ef71a10e7d46b6fb3dcdb60fd1bbc4e
+  - 6aafb246a8ebe294b02b5bdf807f8b2ace5071a9
 history:
   - status: open
     sha: f45d90c1d5d39480e592e41b7db64501069975cf
     by: stream-config-28
+  - status: closed
+    sha: 6aafb246a8ebe294b02b5bdf807f8b2ace5071a9
+    by: "stream-config-34: members 2 (mutations/4dm-docmove-refusals.md:6) and 3 (mutations/4dm-docmove.md:8) fixed in 2f9b4e4 and checked by the final review side B (ch/c34-final-b.md, 689n verdict); member 1 (tests/test_docmove_refusals.py module docstring) rewritten per condition in 6aafb24 (final review B2, ch/c34-fx-b.md)"
 review_round: 3
 caused_by_change: true
 dimension: mutation transcript states the run made
+resolved_by: 2026-10-31-strict-delivery-framework
