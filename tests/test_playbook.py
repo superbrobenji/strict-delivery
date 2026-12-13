@@ -202,19 +202,45 @@ def intro_problems(text):
     return ["intro %r" % s for s in INTRO_REQUIRED if s not in intro(text)]
 
 
-def pin_problems(text, rows):
-    out = []
+# A pinned text counts only as a whole word run (F-20261213-eavz): where the pin's first or last character is an ASCII
+# letter or digit, the character beside it in the cell must not be one. The set is spelled out, so no Unicode database
+# decides a boundary (the cells are limited to the rules.md character set by `sentences`; a glued non-ASCII character
+# is no boundary here and is refused there with a ValueError naming its code point). `_` and `-` are not letters or
+# digits and stay boundaries.
+_WORD = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
+
+
+def pinned_in(pin, cell):
+    """Whether `pin` occurs in `cell` (case-insensitive) with no ASCII letter or digit touching an end of the pin that
+    is itself a letter or a digit."""
+    low, p = cell.lower(), pin.lower()
+    at = low.find(p)
+    while p and at >= 0:
+        end = at + len(p)
+        if ((p[0] not in _WORD or at == 0 or low[at - 1] not in _WORD)
+                and (p[-1] not in _WORD or end == len(low) or low[end] not in _WORD)):
+            return True
+        at = low.find(p, at + 1)
+    return False
+
+
+def pin_cells(text, rows):
+    """(name, cell, pins) of the intro paragraph and of the rule and why cell of every row."""
     cells = [("intro", intro(text).split("\n\n")[1].strip("\n"), INTRO_PINS)]
     for r in rows:
         rule_pins, why_pins = PINS.get(r["id"], ([], []))
         cells += [(r["id"] + " rule", r["rule"], rule_pins), (r["id"] + " why", r["why"], why_pins)]
-    for name, cell, pins in cells:
-        low = cell.lower()
+    return cells
+
+
+def pin_problems(text, rows):
+    out = []
+    for name, cell, pins in pin_cells(text, rows):
         for p in pins:
-            if p.lower() not in low:
+            if not pinned_in(p, cell):
                 out.append("pin missing %s %r" % (name, p))
         for s in sentences(cell):
-            if not any(p.lower() in s.lower() for p in pins):
+            if not any(pinned_in(p, s) for p in pins):
                 out.append("unpinned sentence %s %r" % (name, s[:40]))
     return out
 
@@ -857,6 +883,116 @@ class ContentChecksRefuseTest(unittest.TestCase):
             with self.subTest(tail=tail):
                 t = self.with_cell("SD-R6", 1, rule[:-1] + " via " + tail + ".")
                 self.assertEqual(pin_problems(t, table_rows(t)), [])
+
+
+LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+
+def glue(cell, pin, side, ch):
+    """cell with ch inserted next to every case-insensitive occurrence of pin: after it, or before it."""
+    low, p = cell.lower(), pin.lower()
+    at = [i for i in range(len(low)) if low.startswith(p, i)]
+    for i in reversed(at):
+        j = i + len(p) if side == "after" else i
+        cell = cell[:j] + ch + cell[j:]
+    return cell
+
+
+def glue_cells(text, rows):
+    """The whole product of pin x side over INTRO_PINS and every rule and why list of PINS, from the literals through
+    pin_cells: (buildable cells as (name, cell, pin, side), filtered cells as (name, pin, side, reason)). A side whose
+    edge character of the pin is not an ASCII letter or digit has no boundary to break and is filtered."""
+    built, filtered = [], []
+    for name, cell, pins in pin_cells(text, rows):
+        for p in pins:
+            for side in ("after", "before"):
+                edge = p[-1] if side == "after" else p[0]
+                if edge.isascii() and edge.isalnum():
+                    built.append((name, cell, p, side))
+                else:
+                    filtered.append((name, p, side, "the %s edge %r is not a letter or digit" % (side, edge)))
+    return built, filtered
+
+
+class PinGlueTest(unittest.TestCase):
+    """F-20261213-eavz: a pinned text counts only where no letter or digit touches it. Each test changes the real file."""
+
+    def setUp(self):
+        self.text = read(RULES)
+        self.rows = table_rows(self.text)
+
+    def glued(self, name, cell, p, side, ch):
+        self.assertEqual(self.text.count(cell), 1, name)
+        return self.text.replace(cell, glue(cell, p, side, ch), 1)
+
+    def test_glue_product_is_every_pin_on_both_sides(self):    # G1: the generator itself
+        built, filtered = glue_cells(self.text, self.rows)
+        pins = len(INTRO_PINS) + sum(len(a) + len(b) for a, b in PINS.values())
+        self.assertGreater(pins, 0)
+        self.assertEqual(len(built) + len(filtered), 2 * pins)
+        self.assertEqual(len({(n, p, s) for n, _, p, s in built} | {(n, p, s) for n, p, s, _ in filtered}), 2 * pins)
+        self.assertIn(("SD-R13 why", "pile up", "after"), [(n, p, s) for n, _, p, s in built])
+        self.assertIn(("SD-R13 why", "pile up", "before"), [(n, p, s) for n, _, p, s in built])
+        self.assertIn(("intro", "`rule-override`", "after"), [(n, p, s) for n, p, s, _ in filtered])
+        self.assertIn(("SD-R11 rule", "`gate_checkpoint` counts", "before"), [(n, p, s) for n, p, s, _ in filtered])
+        self.assertNotIn(("SD-R11 rule", "`gate_checkpoint` counts", "after"), [(n, p, s) for n, p, s, _ in filtered])
+        for n, p, s, why in filtered:
+            self.assertIn("not a letter or digit", why)
+
+    def test_each_pin_refused_with_a_letter_glued_either_side(self):    # G1 (seeded: the letter of each cell)
+        self.assertEqual(pin_problems(self.text, self.rows), [])
+        rng = random.Random(20261213)
+        built, _ = glue_cells(self.text, self.rows)
+        self.assertGreater(len(built), 0)
+        for name, cell, p, side in built:
+            ch = rng.choice(LETTERS)
+            with self.subTest(cell=name, pin=p, side=side, glued=ch):
+                t = self.glued(name, cell, p, side, ch)
+                self.assertNotEqual(t, self.text)
+                got = [x for x in pin_problems(t, table_rows(t)) if x.startswith("pin missing")]
+                self.assertEqual(got, ["pin missing %s %r" % (name, p)])
+
+    def test_each_pin_refused_with_a_digit_glued_either_side(self):     # G3: a digit touches the pin like a letter
+        built, _ = glue_cells(self.text, self.rows)
+        for name, cell, p, side in built:
+            with self.subTest(cell=name, pin=p, side=side):
+                t = self.glued(name, cell, p, side, "7")
+                got = [x for x in pin_problems(t, table_rows(t)) if x.startswith("pin missing")]
+                self.assertEqual(got, ["pin missing %s %r" % (name, p)])
+
+    def test_glue_characters(self):                            # G3, P1 (K1, K2); one pin, both sides
+        built, _ = glue_cells(self.text, self.rows)
+        name, cell, p = next((n, c, q) for n, c, q, s in built if (n, q, s) == ("SD-R13 why", "pile up", "after"))
+        missing = ["pin missing SD-R13 why 'pile up'"]
+        # letters and digits refuse; an underscore and a hyphen are no letter or digit, so no boundary is touched
+        # (prose_check.whole_token counts both as token characters: its own rule, not this one)
+        # U+00E9 and U+2C2F are no ASCII letter or digit to the boundary (U+2C2F is Cn in Unicode 13 of Python 3.9 and
+        # Lu in Unicode 15 of 3.13; no category is read), so the character-set checks refuse them with a ValueError
+        # naming the code point, the same on both interpreters: table_rows on the changed file and `sentences`, through
+        # pin_problems, on rows that hold the changed cell; a run of 4301 digits is one more digit
+        verdicts = (("x", missing), ("Z", missing), ("7", missing), ("9" * 4301, missing), ("_", []), ("-", []),
+                    ("é", "U+00E9"), ("Ⱟ", "U+2C2F"))
+        for side in ("after", "before"):
+            for ch, want in verdicts:
+                with self.subTest(side=side, glued=ch[:2], n=len(ch)):
+                    t = self.glued(name, cell, p, side, ch)
+                    if type(want) is str:
+                        with self.assertRaisesRegex(ValueError, re.escape(want)):
+                            table_rows(t)
+                        rows = [dict(r, why=glue(cell, p, side, ch)) if r["why"] == cell else r for r in self.rows]
+                        with self.assertRaisesRegex(ValueError, re.escape(want)):
+                            pin_problems(t, rows)
+                    else:
+                        got = [x for x in pin_problems(t, table_rows(t)) if x.startswith("pin missing")]
+                        self.assertEqual(got, want)
+
+    def test_one_whole_occurrence_among_glued_ones_is_enough(self):    # G1: the scan goes on past a glued occurrence
+        cell = next(c for n, c, _ in pin_cells(self.text, self.rows) if n == "SD-R13 why")
+        t = self.text.replace(cell, "Files pile upx and also pile up.", 1)
+        self.assertEqual(pin_problems(t, table_rows(t)), [])
+        t = self.text.replace(cell, "Files pile upx and also xpile up.", 1)
+        self.assertEqual(pin_problems(t, table_rows(t)), ["pin missing SD-R13 why 'pile up'",
+                                                          "unpinned sentence SD-R13 why 'Files pile upx and also xpile up.'"])
 
 
 # F-B21RR2-1 members: stops, closer runs and what follows the run with no whitespace (expected sentence = the text after
