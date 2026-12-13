@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261213-7aw3
+status: open
+source: "CI run 49121004170 job 151102060535 (docs (5), head 92dfcaa): tests.test_init_reviews.TestPairMatrix.test_ctx_equals_foreign_hook_keeps_existing_text"
+severity: MEDIUM
+class: "one line per object (F-20261211-y6iv) where an earlier conflict line names the object by a label, not its path: gates/tools/init.py _named_objects (:966) does not map githooks.<hook>: foreign (_plan_hooks :1115) to <hooks dir>/<hook>, so _doctor_existing (:985) judges paths.context = .git/hooks/pre-commit again (doctor.context line); candidate members: githooks.pre-commit, githooks.pre-push, core.hooksPath is set (:1098), <hooks>: exists and is not a directory (:1102), each against every _EXISTING key, the context row and the CI workflow equal to or below the object"
+siblings: []
+cites:
+  - file: tests/test_init_reviews.py
+    lines: 1332-1334
+    sha: a50bb23dde34d04cfd79b35905c7c91270947ef6
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: a50bb23dde34d04cfd79b35905c7c91270947ef6
+    by: stream-config-35
+review_round: 4
+caused_by_change: true
+dimension: one line per object for objects an earlier conflict line names by a label
