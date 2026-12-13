@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261213-bhus
-status: open
+status: fixed-unpinned
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk22-rv1.md RV1-4
 severity: LOW
 class: "SC generator dimensions not pinned to the code's sets: SC_FORMS (tests/test_bashpolicy.py:6184-6190) against bashpolicy._CHDIR_WORDS (:370); the shell dimension is pinned (test_SC_shells_are_the_code_s...) since 95d0320"
@@ -13,11 +13,23 @@ owner:
   task: 3b.2-F
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 68ea68a5159fe2f44d59dd2b6e0440fa3655c0d4
+  - 68ea68a5159fe2f44d59dd2b6e0440fa3655c0d4:tests/test_bashpolicy.py
+  - 1665a858025d91304eb7ed3de87476823ae87b2a:.strict-delivery/state/plans/2026-10-31-strict-delivery-framework/mutations/3b.3-final-fd.txt
 history:
   - status: open
     sha: d189b6d23ee5900eaf7f3f998c8a92af2102498b
     by: controller-hk22
+  - status: planned
+    sha: 1665a858025d91304eb7ed3de87476823ae87b2a
+    by: implementer-hk22d
+  - status: in-progress
+    sha: 1665a858025d91304eb7ed3de87476823ae87b2a
+    by: implementer-hk22d
+  - status: fixed-unpinned
+    sha: 1665a858025d91304eb7ed3de87476823ae87b2a
+    by: implementer-hk22d
 review_round: 2
 caused_by_change: true
 dimension: the SC generator's dimensions
