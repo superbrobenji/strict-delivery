@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261213-pwxf
-status: in-progress
+status: fixed-unpinned
 source: "residual batch 2 delta review 3 part B (residual/b2-delta-3b.md) F1: tests/root_swap.py:67 'short or unbuildable(kind)' (the boolean that picks a generated cell's unbuildable reason) has neither an id nor a # dropped line in .strict-delivery/mutants/residual-batch-2.py; by reading, 'and' for 'or' is killed by test_x2_a_cell_the_fixture_cannot_reach_is_unbuildable_with_its_reason, so only the table line is missing"
 severity: LOW
 class: "table coverage of tests/root_swap.py conditions: tests/root_swap.py:67 (only member; the other 31 condition lines are RS01-RS13 or drop lines RS14-RS26)"
@@ -23,6 +23,9 @@ history:
     by: implementer-b2-fr4
   - status: in-progress
     sha: 7b9e051d83bf14aa95f717c1605fb43b4b164658
+    by: implementer-b2-fr4
+  - status: fixed-unpinned
+    sha: 308cffb65700fa228fab77bc173e749f2c122479
     by: implementer-b2-fr4
 review_round: 3
 caused_by_change: true
