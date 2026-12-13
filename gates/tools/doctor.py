@@ -208,7 +208,7 @@ class _Reader:
     def manifest(self, framework_dir: str) -> dict:
         if type(framework_dir) is not str:
             return plugin.manifest(framework_dir)  # refuses it with its own GateError
-        key = ("manifest", framework_dir)  # a tuple: it never equals a ``bytes`` key (a str)
+        key = ("manifest", framework_dir)  # a 2-tuple: it never equals a file key (a 3-tuple)
         if key not in self._memo:
             try:
                 self._memo[key] = (True, plugin.manifest(framework_dir))
