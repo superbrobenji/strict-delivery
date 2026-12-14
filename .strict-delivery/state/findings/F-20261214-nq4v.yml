@@ -1,0 +1,29 @@
+schema: finding/1
+id: F-20261214-nq4v
+status: planned
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c39-4e1-mdr.md U1
+severity: LOW
+class: "refusal texts written more than once in gates/lib/managed.py, lines of 92e02a6 (pre-existing): managed.py:343, 346, 349, 355, 359, 366, 367, 380 (_inspect) and 544, 548, 552 (apply) repeat the texts of _cannot, _PARENT, _SYMLINK and _refused"
+siblings: []
+cites:
+  - file: gates/lib/managed.py
+    lines: 343-552
+    sha: 55e4d3985bf596f85761f4d95e5e2b068917d688
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.2-F
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 55e4d3985bf596f85761f4d95e5e2b068917d688
+    by: stream-config-39
+  - status: planned
+    sha: 55e4d3985bf596f85761f4d95e5e2b068917d688
+    by: "stream-config-39: unrelated (lines of 92e02a6), registered to Task 4d.2-F, the config follow-up of registered LOWs; listed in the batch PR body"
+review_round: 2
+caused_by_change: false
+dimension: refusal texts written more than once in managed.py

@@ -317,11 +317,11 @@ def _absent(root: str, path: str, existing: list):
     try:
         os.close(_open_parents(root, existing, False))
     except _NotDirectory as e:
-        return ("conflict", "parent %s is not a directory" % e.args[0])
+        return ("conflict", _PARENT % e.args[0])
     except FileNotFoundError:
         pass
     except OSError as e:
-        raise ManagedError("%s: cannot read (%s)" % (path, e.strerror)) from None
+        raise _cannot(path, "read", e) from None
     return ("absent",)
 
 

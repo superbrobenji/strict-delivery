@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261214-8myv
+status: open
+source: config run 38, task review R1 (C91) of Task 4e.1 child M, ch/c38-4e1-r1.md U1 (unrelated, from reading); registered to Task 4e.1 child A by the program controller
+severity: LOW
+class: "_recheck raises in managed.apply's write loop outside _fail, so the '; written before it: ...' suffix is lost: a present target below a no-read directory (pre-existing), an absent target below a no-read directory (the gh2i member)"
+siblings: []
+cites:
+  - file: gates/lib/managed.py
+    lines: 520-545
+    sha: 6e0102394cdf7ef179067f08d7cc7fbc09c5cd2c
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 6e0102394cdf7ef179067f08d7cc7fbc09c5cd2c
+    by: stream-config-38
+review_round: 1
+caused_by_change: false
+dimension: apply write-loop failures x written-before suffix

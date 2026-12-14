@@ -17,11 +17,22 @@
 # the judgement `_judged` now gives both functions and both checks), 4e1m-37 (`_answer`'s raise-or-return test), 4e1m-38 to -40
 # (`check_overwrite`'s root and path, `expected` type and `expected` encodability refusals), 4e1m-41 and -42 (`check_remove`'s root
 # and path, and `match` refusals). Not planted (:100): the `_nothing` step, the `_judged`/`_on_root` call arguments, `return None`.
+# Task review R1 fix round 1 (F-20261214-8x96): `_absent` wrote `parent %s is not a directory` and `%s: cannot read (%s)` a second
+# time; it now uses `_PARENT` and `_cannot`, so 4e1m-02 and 4e1m-04 are re-pointed to the new text of the same clauses (the clause
+# mutated is the same, the old text moved), and 4e1m-32 (`_PARENT`) and 4e1m-34 (the `_cannot` template) now also stand for `_absent`'s texts.
+# Fix round 1 (F-20261214-p5ni): one id per guard clause the change added without one, all in GUARD, on the table's convention
+# (`except X` to `except KeyError`: the clause stops matching): 4e1m-43 `_parent_at` OSError, 4e1m-44 `_read_target` stat OSError,
+# 4e1m-46 its read OSError, 4e1m-47 `_still` OSError, 4e1m-48 `_unlink` FileNotFoundError, 4e1m-49 `_unlink` OSError, 4e1m-50 `_replace`
+# OSError around `_temp`, 4e1m-51 `_replace` OSError around the write and the replace, 4e1m-52 `_check` ManagedError. 4e1m-45 is
+# `_read_target`'s open clause: that clause also holds the ELOOP test (4e1m-11), so a `KeyError` there would be killed by the symlink
+# tests whatever its `cannot read` line does; 4e1m-45 therefore changes only that line (`raise _cannot(...)` to a bare `raise`).
+# Owner answer Q-DEN-C91 (a), 2026-12-14: 4e1m-43, -44, -45, -46 and -47 are the five `cannot read` clauses next to `_on_root`'s
+# (4e1m-17); the CI mutants run decides whether they are dead code, and a survivor among them is removed as dead code later (:77).
 M = {
     '4e1m-01': ('gates/lib/managed.py', '            return _absent(root, path, parts[:i])\n', '            return ("absent",)\n'),
-    '4e1m-02': ('gates/lib/managed.py', '    except _NotDirectory as e:\n        return ("conflict", "parent %s is not a directory" % e.args[0])\n    except FileNotFoundError:\n        pass\n', '    except KeyError as e:\n        return ("conflict", "parent %s is not a directory" % e.args[0])\n    except FileNotFoundError:\n        pass\n'),
+    '4e1m-02': ('gates/lib/managed.py', '    except _NotDirectory as e:\n        return ("conflict", _PARENT % e.args[0])\n    except FileNotFoundError:\n        pass\n', '    except KeyError as e:\n        return ("conflict", _PARENT % e.args[0])\n    except FileNotFoundError:\n        pass\n'),
     '4e1m-03': ('gates/lib/managed.py', '    except FileNotFoundError:\n        pass\n    except OSError as e:\n', '    except KeyError:\n        pass\n    except OSError as e:\n'),
-    '4e1m-04': ('gates/lib/managed.py', '        pass\n    except OSError as e:\n        raise ManagedError("%s: cannot read (%s)" % (path, e.strerror)) from None\n    return ("absent",)\n', '        pass\n    except KeyError as e:\n        raise ManagedError("%s: cannot read (%s)" % (path, e.strerror)) from None\n    return ("absent",)\n'),
+    '4e1m-04': ('gates/lib/managed.py', '        pass\n    except OSError as e:\n        raise _cannot(path, "read", e) from None\n    return ("absent",)\n', '        pass\n    except KeyError as e:\n        raise _cannot(path, "read", e) from None\n    return ("absent",)\n'),
     '4e1m-05': ('gates/lib/managed.py', '    except _NotDirectory as e:\n        raise _refused(path, _PARENT % e.args[0]) from None\n', '    except KeyError as e:\n        raise _refused(path, _PARENT % e.args[0]) from None\n'),
     '4e1m-06': ('gates/lib/managed.py', '_PARENT % e.args[0]) from None\n    except FileNotFoundError:\n', '_PARENT % e.args[0]) from None\n    except KeyError:\n'),
     '4e1m-07': ('gates/lib/managed.py', '        pre = os.stat(name, dir_fd=d, follow_symlinks=False)\n    except FileNotFoundError:\n', '        pre = os.stat(name, dir_fd=d, follow_symlinks=False)\n    except KeyError:\n'),
@@ -60,6 +71,16 @@ M = {
     '4e1m-40': ('gates/lib/managed.py', '        _encodable(path, expected)\n    return', '        pass\n    return'),
     '4e1m-41': ('gates/lib/managed.py', '        _root_path(root, path)\n        _check_match(path, match)\n', '        _check_match(path, match)\n'),
     '4e1m-42': ('gates/lib/managed.py', '        _check_match(path, match)\n    return', '        pass\n    return'),
+    '4e1m-43': ('gates/lib/managed.py', '    except FileNotFoundError:\n        raise _refused(path, _ABSENT) from None\n    except OSError as e:\n        raise _cannot(path, "read", e) from None\n\n\ndef _read_target', '    except FileNotFoundError:\n        raise _refused(path, _ABSENT) from None\n    except KeyError as e:\n        raise _cannot(path, "read", e) from None\n\n\ndef _read_target'),
+    '4e1m-44': ('gates/lib/managed.py', '    except OSError as e:\n        raise _cannot(path, "read", e) from None\n    if stat.S_ISLNK(pre.st_mode):\n', '    except KeyError as e:\n        raise _cannot(path, "read", e) from None\n    if stat.S_ISLNK(pre.st_mode):\n'),
+    '4e1m-45': ('gates/lib/managed.py', '            raise _refused(path, _SYMLINK) from None\n        raise _cannot(path, "read", e) from None\n    try:\n        st = os.fstat(fd)\n', '            raise _refused(path, _SYMLINK) from None\n        raise\n    try:\n        st = os.fstat(fd)\n'),
+    '4e1m-46': ('gates/lib/managed.py', '    except OSError as e:\n        raise _cannot(path, "read", e) from None\n    finally:\n        os.close(fd)\n    return b"".join(chunks), st\n', '    except KeyError as e:\n        raise _cannot(path, "read", e) from None\n    finally:\n        os.close(fd)\n    return b"".join(chunks), st\n'),
+    '4e1m-47': ('gates/lib/managed.py', '    except OSError as e:\n        raise _cannot(path, "read", e) from None\n    if now.st_dev != st.st_dev', '    except KeyError as e:\n        raise _cannot(path, "read", e) from None\n    if now.st_dev != st.st_dev'),
+    '4e1m-48': ('gates/lib/managed.py', '        os.unlink(name, dir_fd=d)\n    except FileNotFoundError:\n', '        os.unlink(name, dir_fd=d)\n    except KeyError:\n'),
+    '4e1m-49': ('gates/lib/managed.py', '    except OSError as e:\n        raise _cannot(path, "remove", e) from None\n', '    except KeyError as e:\n        raise _cannot(path, "remove", e) from None\n'),
+    '4e1m-50': ('gates/lib/managed.py', '        fd, tmp = _temp(d)\n    except OSError as e:\n', '        fd, tmp = _temp(d)\n    except KeyError as e:\n'),
+    '4e1m-51': ('gates/lib/managed.py', '        except OSError as e:\n            raise _cannot(path, "write", e) from None\n    finally:\n', '        except KeyError as e:\n            raise _cannot(path, "write", e) from None\n    finally:\n'),
+    '4e1m-52': ('gates/lib/managed.py', '    except ManagedError as e:\n        return _answer(e)\n', '    except KeyError as e:\n        return _answer(e)\n'),
 }
 KILL = {
     '4e1m-01': ('tests.test_managed_overwrite',),
@@ -104,6 +125,16 @@ KILL = {
     '4e1m-40': ('tests.test_managed_overwrite',),
     '4e1m-41': ('tests.test_managed_overwrite',),
     '4e1m-42': ('tests.test_managed_overwrite',),
+    '4e1m-43': ('tests.test_managed_overwrite',),
+    '4e1m-44': ('tests.test_managed_overwrite',),
+    '4e1m-45': ('tests.test_managed_overwrite',),
+    '4e1m-46': ('tests.test_managed_overwrite',),
+    '4e1m-47': ('tests.test_managed_overwrite',),
+    '4e1m-48': ('tests.test_managed_overwrite',),
+    '4e1m-49': ('tests.test_managed_overwrite',),
+    '4e1m-50': ('tests.test_managed_overwrite',),
+    '4e1m-51': ('tests.test_managed_overwrite',),
+    '4e1m-52': ('tests.test_managed_overwrite',),
 }
 GUARD = (
     '4e1m-01',
@@ -141,4 +172,14 @@ GUARD = (
     '4e1m-40',
     '4e1m-41',
     '4e1m-42',
+    '4e1m-43',
+    '4e1m-44',
+    '4e1m-45',
+    '4e1m-46',
+    '4e1m-47',
+    '4e1m-48',
+    '4e1m-49',
+    '4e1m-50',
+    '4e1m-51',
+    '4e1m-52',
 )
