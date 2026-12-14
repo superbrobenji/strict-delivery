@@ -1,0 +1,28 @@
+schema: finding/1
+id: F-20261213-dcst
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c34-final-b.md B1
+severity: LOW
+class: "stale memo-key comments in doctor._Reader: gates/tools/doctor.py:211 (search git grep -n 'never equals' -- gates/: two hits; :197 is correct, :211 is stale)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence:
+  - 6aafb246a8ebe294b02b5bdf807f8b2ace5071a9
+history:
+  - status: open
+    sha: 92dfcaafdf5e6ec870d8a1af2b47ffd23a14c1fd
+    by: stream-config-34
+  - status: closed
+    sha: 6aafb246a8ebe294b02b5bdf807f8b2ace5071a9
+    by: "stream-config-34 (fix round 1, ch/c34-fx-b.md B1): gates/tools/doctor.py:211 comment now says the key is a 2-tuple that never equals a file key (a 3-tuple) (text only, no test; tests.test_ci_mutants Ran 264 OK on both)"
+review_round: 1
+caused_by_change: true
+dimension: comments on the memo keys of doctor._Reader
+resolved_by: 2026-10-31-strict-delivery-framework

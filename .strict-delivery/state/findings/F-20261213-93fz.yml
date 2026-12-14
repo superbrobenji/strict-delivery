@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261213-93fz
+status: planned
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c34-delta3.md E1
+severity: LOW
+class: "conflict-line head masking of a configured name before ' (': gates/tools/init.py:526-527 _mask (a claims value that spells a _doctor_planned line minus its check suffix gives 2 lines for .claude (paths.architecture)); the rest of D1's class is fixed in 86d2f1c"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.2-F
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: c80fadabcc98b8e7e9220c708407ffcadeb5267e
+    by: stream-config-34
+  - status: planned
+    sha: c80fadabcc98b8e7e9220c708407ffcadeb5267e
+    by: "stream-config-34: final review loop at LOW_PLATEAU after delta review 3 (stream-common :78); registered to Task 4d.2-F, which owns the init.py 4d.4-b.py trims (qajg, tz9t) and this conflict-line class (Decision (controller), stream-config-34-log.md 16:39)"
+review_round: 3
+caused_by_change: false
+dimension: one line per object (F-20261211-y6iv) for configured names that spell another object's line

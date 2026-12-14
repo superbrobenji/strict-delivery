@@ -1,0 +1,28 @@
+schema: finding/1
+id: F-20261212-rg5g
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c30-review-2.md F2
+severity: LOW
+class: "report statements about plugin.manifest text changes: ch/c29-a1.md:82 (a directory swapped in after the stat still reads 'cannot be read (IsADirectoryError)'; only a FIFO, socket or device reaches the fstat check)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence:
+  - f15e16c9e494d417c416df24ad042e1d63956fe6
+history:
+  - status: open
+    sha: 0abbcf847d9281dd234d7791e4cdfaaac9a6f719
+    by: stream-config-31
+  - status: closed
+    sha: f15e16c9e494d417c416df24ad042e1d63956fe6
+    by: "stream-config-32 (Task 4d.4 LOW commit f15e16c, ch/c31-review-5b.md item 8, text): `git grep -n \"IsADirectory\" -- gates tests .strict-delivery` finds the claim of ch/c29-a1.md:82 only in this record and in mutations/4d4-low.md line 16, which quotes the grep itself; `git grep -n IsADirectory -- gates tests` prints nothing (rc 1)"
+resolved_by: 2026-10-31-strict-delivery-framework
+review_round: 2
+caused_by_change: true
+dimension: report claim the runs do not bear out

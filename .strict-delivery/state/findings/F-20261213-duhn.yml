@@ -1,0 +1,28 @@
+schema: finding/1
+id: F-20261213-duhn
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c34-final-b.md B4
+severity: LOW
+class: "new reader entry points whose whatever-read-raises-passes-through has no BaseExceptionGroup row (D7, stream-common :6): gates/lib/config.py load_read, gates/lib/yamlsub.py read_via and load_read, gates/gate_schema.py check(read=), gates/tools/index.py render(read), gates/lib/store.py Store.load(read), gates/tools/githooks.py status and status_result(read=). Search: git grep -n -c 'ExceptionGroup' -- tests/test_doctor_bytes.py tests/test_doctor_path_matrix.py tests/test_doctor_survivors.py (no hit)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence:
+  - 6aafb246a8ebe294b02b5bdf807f8b2ace5071a9
+history:
+  - status: open
+    sha: 92dfcaafdf5e6ec870d8a1af2b47ffd23a14c1fd
+    by: stream-config-34
+  - status: closed
+    sha: 6aafb246a8ebe294b02b5bdf807f8b2ace5071a9
+    by: "stream-config-34 (fix round 1, ch/c34-fx-b.md B4): tests/test_doctor_bytes.py:1104 to :1158 eight test_pc1_* tests (config.load_read, yamlsub.read_via and load_read, gate_schema.check, index.render, Store.load, githooks.status and status_result), each assertIs on the BaseExceptionGroup its reader raises, skipped by name on 3.9; planted bugs b4-* all KILLED (ch/c34-delta.md B4: RESOLVED)"
+review_round: 1
+caused_by_change: true
+dimension: "D7 row: BaseExceptionGroup absent on 3.9 gives one verdict on both interpreters, for the read= entries"
+resolved_by: 2026-10-31-strict-delivery-framework

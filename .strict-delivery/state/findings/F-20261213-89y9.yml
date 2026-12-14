@@ -1,0 +1,28 @@
+schema: finding/1
+id: F-20261213-89y9
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c34-delta.md D1
+severity: LOW
+class: "conflict-line head parsing with a configured name that holds \": \" or \" (\" and equals another object's head plus separator text: _named_objects (init.py:966, through _doctor_existing :997), and _reported_names/_head_of (:532, :538) through _state_overlap :553, _doctor_planned :653 and the _build overlap filter :1187. Search: git grep -n -E '_mask\\(|_head_of\\(' -- gates/tools/init.py. Only _named_objects was probed; the others are members by reading: they share _mask"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence:
+  - 86d2f1cd153a9e4943b3920d575667ca90e8e178
+history:
+  - status: open
+    sha: 92dfcaafdf5e6ec870d8a1af2b47ffd23a14c1fd
+    by: stream-config-34
+  - status: closed
+    sha: 86d2f1cd153a9e4943b3920d575667ca90e8e178
+    by: "stream-config-34 (fix round 2, ch/c34-fx2.md D1): gates/tools/init.py _MALFORMED and _mask (a name is masked only where its producer's separator follows it, never at the end of a line); tests/test_init_existing_objects.py:1033 test_collisions (collide-named, collide-overlap, collide-planned, collide-managed) and name-ctx in :1030 test_names; planted ids 4d4-b-114 and 4d4-b-115 KILLED on both interpreters"
+review_round: 2
+caused_by_change: true
+dimension: "one conflict line per object (F-20261211-y6iv): _mask reads a configured name that spells a whole line of another object as that object"
+resolved_by: 2026-10-31-strict-delivery-framework

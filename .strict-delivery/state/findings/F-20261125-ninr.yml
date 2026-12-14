@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261125-ninr
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/4d1-review-3.md R3-1
 severity: MEDIUM
 class: "hardening H5: paths.context equal to or below a hook file init writes: members: .git/hooks/pre-commit, .git/hooks/pre-push, a path below each (and the hooks directory of core.hooksPath)"
@@ -13,11 +13,16 @@ owner:
   task: 4d.1
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - cdbb3807417472fa26f70af23faf4ee6e5e755c5
 history:
   - status: open
     sha: 1d5bf08739996bef92f2c1e1bb6de09c669b554d
     by: stream-config
+  - status: closed
+    sha: cdbb3807417472fa26f70af23faf4ee6e5e755c5
+    by: "stream-config-29 (Task 4d.4 part D, af2i): tests/test_init_reviews.py:956 test_ctx_equals_pre_commit_hook, :959 test_ctx_equals_pre_push_hook, :962 test_ctx_below_pre_commit_hook, :966 test_ctx_below_pre_push_hook, :998 test_ctx_equals_hooks_path_dir"
+resolved_by: 2026-10-31-strict-delivery-framework
 review_round: 3
 caused_by_change: false
 dimension: H5 equal or nested configured paths (context vs hook shims)

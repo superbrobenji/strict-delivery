@@ -1,0 +1,28 @@
+schema: finding/1
+id: F-20261213-94ep
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c34-final-a.md A1
+severity: HIGH
+class: "tests pinning init's acceptance of a linked config.yml or a config read below a linked .strict-delivery (search: git grep -n -E \"symlink\\(\" -- 'tests/*.py' | grep -i -E 'config\\.yml|CONFIG_PATH|\"\\.strict-delivery\"'); members on side A: tests/test_init.py:1481 test_config_parent_and_valid_symlink (questions :1482, apply :1483-1485)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence:
+  - c343d7101d432df90d1774b1c35372d77ec02a40
+history:
+  - status: open
+    sha: 92dfcaafdf5e6ec870d8a1af2b47ffd23a14c1fd
+    by: stream-config-34
+  - status: closed
+    sha: c343d7101d432df90d1774b1c35372d77ec02a40
+    by: "stream-config-34 (fix round 1, ch/c34-fx-a1.md): tests/test_init.py:1466 test_config_parent_and_valid_symlink re-pinned to the refusal (questions raises InitError init.config, apply exits 1 with the one line, nothing written) and tests/test_init_planned_guards.py:283 test_link_to_valid_config_is_refused; delta review C72 re-ran the body through init and found it holds (ch/c34-delta.md A1: RESOLVED); tests.test_init itself is CI-only and was not run locally"
+review_round: 1
+caused_by_change: true
+dimension: test pins behaviour the batch removed (init refuses a symlinked config.yml since 4cb7bcd)
+resolved_by: 2026-10-31-strict-delivery-framework
