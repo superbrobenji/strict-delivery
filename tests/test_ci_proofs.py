@@ -1302,8 +1302,9 @@ class CacheTest(Base):
         self.assertEqual(ran, want)
 
     def test_cache_keeps_the_answer_of_a_file_changed_after_its_read(self):  # row 4, the moment of line 69 (R4.10-R4.12)
-        """The limit of the cache (plan row 6, not reachable in a plan: it refuses a dirty tree before any row): a file
-        changed after the first row's read keeps the first answer for the later rows, the uncached path reads it again.
+        """The limit of the cache (the tree problem is read at the first row that reaches it and kept, so a change after it
+        is not seen; on CI the checkout does not change during a plan): a file changed after the first row's read keeps the
+        first answer for the later rows, the uncached path reads it again.
         A regular file that becomes a syntax error, and a syntax error that becomes a regular file again."""
         broken = "def (:\n"
         for role, rel, rows in self.ROLES:

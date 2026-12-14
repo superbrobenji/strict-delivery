@@ -19,7 +19,6 @@ import stat
 import subprocess
 import sys
 import threading
-import time
 import tokenize
 import types
 import unittest
