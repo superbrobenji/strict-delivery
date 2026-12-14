@@ -197,9 +197,12 @@ def _decode_lines(text):
     """The list of lines ``text`` (an exact str, from the environment) encodes: the decoded text cut at "\\n" only. An empty
     list of lines encodes to the text that decodes to ``[""]``. Anything else raises _Refused with the reason: ``not zlib1
     base64 text`` (ENCODED does not match the whole text, a trailing line break included), ``base64: <error>``,
-    ``zlib: <error>``, ``larger than 8 MiB`` (the text inflates to more than MAX_DECODED_BYTES: at most that many bytes are
-    inflated, then one more is asked for) or ``not ASCII``. An exception of the zlib or base64 module that is none of these
-    is not caught."""
+    ``base64: not canonical`` (the base64 text is not the one ``base64.b64encode`` gives for the bytes it decodes to: extra
+    padding after a complete group, which Python 3.9 accepts and 3.13 refuses itself as ``base64: <error>``, or unused bits
+    that are not zero), ``zlib: <error>``, ``zlib: incomplete stream`` (the data ends before the end of the zlib stream, the
+    empty data included), ``zlib: trailing data`` (bytes follow the end of the stream), ``larger than 8 MiB`` (the text
+    inflates to more than MAX_DECODED_BYTES: at most that many bytes are inflated, then one more is asked for) or ``not
+    ASCII``. An exception of the zlib or base64 module that is none of these is not caught."""
     if type(text) is not str:
         raise _Refused("text must be an exact str (a subclass, bytes or another type is refused), got type %s"
                        % _clean(type(text).__name__, 40))
@@ -209,6 +212,8 @@ def _decode_lines(text):
         data = base64.b64decode(text[len(LINES_FORMAT):], validate=True)
     except ValueError as err:  # binascii.Error
         raise _Refused("base64: %s" % _clean(str(err), 80))
+    if base64.b64encode(data).decode("ascii") != text[len(LINES_FORMAT):]:  # one text per byte string, on 3.9 and 3.13 alike
+        raise _Refused("base64: not canonical")
     inflater = zlib.decompressobj()
     try:
         inflated = inflater.decompress(data, MAX_DECODED_BYTES + 1)
@@ -216,6 +221,10 @@ def _decode_lines(text):
         raise _Refused("zlib: %s" % _clean(str(err), 80))
     if len(inflated) > MAX_DECODED_BYTES or inflater.unconsumed_tail:
         raise _Refused("larger than 8 MiB")
+    if not inflater.eof:
+        raise _Refused("zlib: incomplete stream")
+    if inflater.unused_data:
+        raise _Refused("zlib: trailing data")
     try:
         return inflated.decode("ascii").split("\n")
     except UnicodeDecodeError:

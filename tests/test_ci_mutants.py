@@ -2000,10 +2000,40 @@ class TransportTest(Fx):
         sizes = [len(ci_mutants._encode_lines([every[i] for _, i in block])) for block in blocks]
         self.assertLessEqual(sum(sizes), 1 << 20, sizes)
 
+    def stream(self, residue):
+        """The zlib level 9 stream of one result line (a detail of 0 to 63 x's) whose length is ``residue`` mod 3: its base64 text has
+        no padding sign of its own for 0, ``==`` for 1 and ``=`` for 2."""
+        for pad in range(64):
+            raw = zlib.compress(("s1: KILLED | " + "x" * pad).encode("ascii"), 9)
+            if len(raw) % 3 == residue:
+                return raw
+        self.fail("no stream length is %d mod 3" % residue)
+
     def test_summary_refuses_undecodable_lines(self):  # CI30.T row 3 (rows 3.1-3.6, and the rest of the whole-text rule)
         good = wire("\n".join(self.plain_parts()[:1]))
         bomb = lambda n: "zlib1:" + base64.b64encode(zlib.compress(b"a" * n, 9)).decode("ascii")  # noqa: E731
+        text = lambda data: "zlib1:" + base64.b64encode(data).decode("ascii")  # noqa: E731
+        full = zlib.compress("\n".join(self.plain_parts()[:1]).encode("ascii"), 9)
+        self.assertEqual(wire("\n".join(self.plain_parts()[:1])), text(full))  # the stream of the good text, which the cuts below start from
+        # the unused bits of the last base64 character are zero in the text b64encode gives; one more makes the same bytes a second text
+        alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+        slack = []
+        for residue in (1, 2):  # ``==`` (four unused bits) and ``=`` (two): QQ== and QR==
+            plain = text(self.stream(residue))
+            at = len(plain.rstrip("=")) - 1
+            slack.append(plain[:at] + alphabet[alphabet.index(plain[at]) + 1] + plain[at + 1:])
+            self.assertEqual(base64.b64decode(slack[-1][len("zlib1:"):]), self.stream(residue))  # the same bytes as the canonical text
+        extra_pad = "base64: (not canonical|Excess padding not allowed)"  # 3.9 reaches the canonical check, 3.13 refuses the sign itself
         members = [
+            ("Z.1 a stream cut 4 bytes before its end (truncated)", text(full[:-4]), "zlib: incomplete stream"),
+            ("Z.1 a stream cut in half", text(full[:len(full) // 2]), "zlib: incomplete stream"),
+            ("Z.2 a stream followed by abc (trailing data)", text(full + b"abc"), "zlib: trailing data"),
+            ("Z.2 a stream followed by one zero byte", text(full + b"\0"), "zlib: trailing data"),
+            ("Z.3 the empty payload", "zlib1:", "zlib: incomplete stream"),
+            ("B.1 one padding sign after a complete group", text(self.stream(0)) + "=", extra_pad),
+            ("B.1 two padding signs after a complete group", text(self.stream(0)) + "==", extra_pad),
+            ("B.2 unused bits that are not zero (two padding signs)", slack[0], "base64: not canonical"),
+            ("B.2 unused bits that are not zero (one padding sign)", slack[1], "base64: not canonical"),
             ("3.1 plain text lines (the old format)", self.plain_parts()[0], "not zlib1 base64 text"),
             ("3.2 bad base64: one data character", "zlib1:A", "base64: .+"),
             ("3.2 bad base64: a missing pad", "zlib1:AAA", "base64: .+"),
@@ -2044,19 +2074,15 @@ class TransportTest(Fx):
         self.assertRegex(out, r"(?m)^FAIL job 1: undecodable lines \(larger than 8 MiB\)$")
         self.assertNotIn("unreadable line", out)
 
-    def test_padding_after_a_complete_group_is_refused_where_base64_is_strict(self):  # CI30.T row 3.2, a version difference
-        for pad in range(64):  # a stream whose length is a multiple of 3 has no padding of its own
-            raw = zlib.compress(("s1: KILLED | " + "x" * pad).encode("ascii"), 9)
-            if len(raw) % 3 == 0:
-                break
-        else:
-            self.fail("no stream length is a multiple of 3")
-        text = "zlib1:" + base64.b64encode(raw).decode("ascii")
+    def test_padding_after_a_complete_group_is_refused_on_both_interpreters(self):  # CI30.T row 3.2 / B.1, a version difference
+        text = "zlib1:" + base64.b64encode(self.stream(0)).decode("ascii")  # a stream whose length is a multiple of 3: no padding of its own
         self.assertFalse(text.endswith("="))
+        # base64.b64decode(validate=True) accepts the extra sign on 3.9 (the canonical check refuses it) and refuses it itself from
+        # binascii's strict mode on 3.13: the same refusal of the text, the reason of the interpreter's own check
+        reason = "base64: Excess padding not allowed" if sys.version_info >= (3, 13) else "base64: not canonical"
         code, out, err = self.summary([text + "=", wire(self.plain_parts()[1])])
-        self.assertEqual(code, 1, out)
-        if sys.version_info >= (3, 13):  # base64.b64decode(validate=True) is strict from binascii's strict mode (3.9: it accepts the sign)
-            self.assertRegex(out, r"(?m)^FAIL job 1: undecodable lines \(base64: .+\)$")
+        self.assertEqual((code, err), (1, ""), out)
+        self.assertRegex(out, r"(?m)^FAIL job 1: undecodable lines \(%s\)$" % re.escape(reason))
         code, out, err = self.summary([text, wire(self.plain_parts()[1])])  # without the extra sign it is read: the line is a result line
         self.assertNotIn("undecodable", out)
 
