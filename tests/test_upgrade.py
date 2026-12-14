@@ -223,7 +223,7 @@ class TestArgv(Base):
 
     def test_argv_plan_apply_dispatch(self):  # AV3
         self.assertEqual(self.run_main("plan", "--root", self.r), (0, "no changes\n", ""))
-        self.assertEqual(self.run_main("apply", "--root", self.r), (1, "FAIL upgrade.input: apply: not built yet\n", ""))
+        self.assertEqual(self.run_main("apply", "--root", self.r), (0, "no changes\n", ""))  # child A1 built apply
 
     def test_argv_root_required(self):  # AV4
         for argv in (["plan"], ["apply"], ["plan", "--hooks", "yes"]):

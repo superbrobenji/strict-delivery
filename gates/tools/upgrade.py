@@ -1,7 +1,9 @@
 """Tool ``upgrade``: ``python3 -m gates.tools.upgrade <plan|apply> --root R [--profile P] [--hooks yes|no] [--ci yes|no]``
 (Task 4e.1; child P1 built the plan side of steps 1 and 6, ``main`` and the ``plan`` output; child P2 steps 2-5).
 
-``plan`` shows every change as a diff, a removal or a note, and writes nothing. ``apply`` is not built yet (child A).
+``plan`` shows every change as a diff, a removal or a note, and writes nothing. ``apply`` (child A1) plans, refuses on a
+conflict before anything runs (Q11 (a)), runs ``doctor`` and ``run_all``, writes, runs them again, prints the notes, the
+git diff of what it wrote and the lines that are newly failing (plan :4853-4859).
 The plan steps (plan :4872-4891): 1 the config, 2 records, 3 managed blocks, 4 the CI workflow, 5 the hook shims, 6 the
 profile. Each step adds its rows to the ``UpgradePlan`` fields below.
 Standard library only; Python 3.9 or newer.
@@ -16,8 +18,9 @@ import sys
 from dataclasses import dataclass
 from typing import Optional
 
+from gates import run_all
 from gates.lib import config, gitinfo, managed, migrations, plugin, profiles, schema, templates, yamlsub
-from gates.lib.result import GateError, safe_text
+from gates.lib.result import GateError, Result, run_check, safe_text
 from gates.lib.store import Store
 from gates.tools import doctor, githooks, init
 
@@ -595,6 +598,156 @@ def _fail(ident: str, reasons: list) -> None:
         sys.stdout.write("FAIL %s: %s\n" % (safe_text(ident), safe_text(reason)))
 
 
+# ------------------------------------------------------------------------------------------------------------- apply
+WRITE_ID = "upgrade.write"
+DIFF_ID = "upgrade.diff"
+DIFF_OPTS = ["--no-color", "--no-ext-diff", "--no-textconv"]  # Q12 (a); every git call is literal (OQ-R10 (a))
+BLOCK_FILES = tuple(managed._KIND_FILE.values())
+NEWLY = "newly failing:\n"
+NONE_WRITTEN = "nothing"
+
+
+def _idle(plan: UpgradePlan) -> bool:
+    return not (plan.writes or plan.records or plan.removals or plan.hooks)
+
+
+def _checks(root: str) -> list:
+    """The lines of ``doctor.check`` and then ``run_all.check``, each through ``run_check`` (CD-3): a check that cannot run
+    (a ``config/1`` file) is one ``<gate>.input`` FAIL line, never a traceback."""
+    lines: list = []
+    for name, check in (("doctor", doctor.check), ("run_all", run_all.check)):
+        lines.extend(run_check(name, check, ["--root=" + root]).lines)
+    return lines
+
+
+def _put_record(root: str, cfg: dict, rel: str, old: str, new: str) -> None:
+    """A record of step 2: front matter through ``managed.overwrite`` (Q-CFG36-2 (a)), a decision or finding through
+    ``Store.replace`` (OQ-R13 (a): its check-then-write window stays)."""
+    if new.startswith(FRONT + "\n"):
+        managed.overwrite(root, rel, old, new)
+        return
+    row = yamlsub.load_bytes(new.encode("utf-8"), rel)
+    Store(root, row["schema"].partition("/")[0], cfg).replace(row)
+
+
+def _put(root: str, path: str, old: str, new: str) -> None:
+    """A file of ``plan.writes``: a block file or a new file through ``managed.apply``; the config and a present workflow
+    through ``managed.overwrite``, which re-reads the file and refuses a change since the plan (Q5 (a))."""
+    if path in BLOCK_FILES or old == "":
+        managed.apply(root, [(path, new)])
+    else:
+        managed.overwrite(root, path, old, new)
+
+
+def _drop(root: str, path: str) -> None:
+    """A removal: the workflow below the root, or a shim, which is removed from its own directory (it need not lie below
+    the root: a linked worktree's hooks are in the common directory)."""
+    if os.path.isabs(path):
+        managed.remove(os.path.dirname(path), os.path.basename(path), managed.GENERATED)
+    else:
+        managed.remove(root, path, managed.GENERATED)
+
+
+def _install(root: str, hooks: tuple, written: list) -> None:
+    """``githooks.install`` (it writes both shims); a line it returns is a refusal. The shims that are current after a
+    failure are listed as written."""
+    fw = githooks.framework_dir()
+    lines = githooks.install(root, fw)
+    if not lines:
+        written.extend(hooks)
+        return
+    written.extend(p for p in hooks if githooks._state(p, githooks.shim(os.path.basename(p), fw)) == "ok")
+    shims = [os.path.join(os.path.dirname(hooks[0]), n) for n in githooks.NAMES]  # the two files install writes
+    texts = []
+    for ln in lines:
+        path = next((p for p in shims if ln.reason.startswith(p + ": ")), None)
+        if ln.id == "githooks.write" and path is not None:  # "<path>: <strerror>" as the managed writers say it
+            texts.append("%s: cannot write (%s)" % (path, ln.reason[len(path) + 2:]))
+        else:
+            texts.append("%s: %s" % (ln.id, ln.reason))
+    raise GateError("; ".join(texts))
+
+
+def _write_plan(root: str, plan: UpgradePlan, written: list) -> None:
+    """The writes in CD10's order: records (sorted by path), the files of ``writes`` (the config, ``CLAUDE.md``,
+    ``.gitignore``, the workflow), the removals, the shims. ``written`` gains each path once it is done, so a refusal
+    leaves the list of what was done before it (CD12: no rollback)."""
+    for rel, old, new in plan.records:
+        _put_record(root, plan.cfg, rel, old, new)
+        written.append(rel)
+    for path, old, new in plan.writes:
+        _put(root, path, old, new)
+        written.append(path)
+    for path in plan.removals:
+        _drop(root, path)
+        written.append(path)
+    if plan.hooks:
+        _install(root, plan.hooks, written)
+
+
+def _lines_of(text: str) -> str:
+    """``text`` line by line through ``safe_text`` (as ``init._diff_text`` prints a diff line)."""
+    lines = text.split("\n")
+    if lines[-1] == "":
+        lines.pop()
+    return "".join(safe_text(line) + "\n" for line in lines)
+
+
+def _git_diff(root: str, paths: list) -> str:
+    """The ``git diff`` of the paths ``apply`` changed below the root, then the names of those that are untracked (Q12 (a)).
+    No path means no git call (``_chunks`` of nothing is nothing), never a diff of the whole tree."""
+    fixed = ["diff"] + DIFF_OPTS + ["--"]
+    opts = gitinfo.FSMONITOR_OFF
+    out = []
+    for chunk in gitinfo._chunks(gitinfo._argv(root, fixed, True, opts), paths):
+        p = gitinfo._run(root, "diff", fixed + chunk, literal=True, opts=opts)
+        out.append(_lines_of(gitinfo._text(p.stdout, "diff")))
+    ls = ["ls-files", "--others", "--exclude-standard", "-z", "--"]
+    for chunk in gitinfo._chunks(gitinfo._argv(root, ls, True, None), paths):
+        p = gitinfo._run(root, "ls-files", ls + chunk, literal=True)
+        out.extend("untracked: %s\n" % safe_text(gitinfo._text(raw, "ls-files"))
+                   for raw in p.stdout.split(b"\0") if raw)
+    return "".join(out)
+
+
+def _newly_failing(before: list, after: list) -> list:
+    """The ``after`` lines that FAIL under an id that has no FAIL line in ``before`` (CD9, Q13 (a)), in the order of ``after``."""
+    failed = {ln.id for ln in before if ln.status == "FAIL"}
+    return [ln for ln in after if ln.status == "FAIL" and ln.id not in failed]
+
+
+def _apply(root: str, plan: UpgradePlan) -> int:
+    """``apply`` for a plan without a conflict (Q11 (a)): nothing to change prints ``no changes`` and the notes and runs no
+    check (CD11); else the checks, the writes, the checks again, then the notes, the diff and ``newly failing:`` (CD10);
+    1 when that list is not empty or the diff cannot be made."""
+    if _idle(plan):
+        sys.stdout.write(render_plan(plan))
+        return 0
+    before = _checks(root)
+    written: list = []
+    try:
+        _write_plan(root, plan, written)
+    except GateError as e:  # CD12: no after-run and no rollback
+        _fail(WRITE_ID, [str(e)])
+        sys.stdout.write("written: %s\n" % (", ".join(safe_text(p) for p in written) or NONE_WRITTEN))
+        return 1
+    out = ["note: %s\n" % safe_text(n) for n in plan.notes]
+    paths = [p for p in [r[0] for r in plan.records] + [w[0] for w in plan.writes] + list(plan.removals)
+             if not os.path.isabs(p)]
+    code = 0
+    try:  # no path below the root (only shims were installed or removed): no git call
+        out.append(_git_diff(root, paths))
+    except GateError as e:
+        out.append("FAIL %s: %s\n" % (DIFF_ID, safe_text(e)))
+        code = 1
+    newly = _newly_failing(before, _checks(root))
+    if newly:
+        out.append(NEWLY + doctor.format_lines(Result("upgrade", newly)))
+        code = 1
+    sys.stdout.write("".join(out))
+    return code
+
+
 def main(argv: list) -> int:
     """``python3 -m gates.tools.upgrade``: 2 on a usage error, 1 on a refusal or a conflict, 0 otherwise."""
     if type(argv) is not list or any(type(a) is not str for a in argv):
@@ -605,11 +758,9 @@ def main(argv: list) -> int:
         sys.stderr.write(USAGE)
         return 2
     sub, root, opts = parsed
-    if sub == "apply":  # child A builds it
-        _fail("upgrade.input", ["apply: not built yet"])
-        return 1
     try:
         plan = plan_upgrade(root, opts)
+        real = _root(root) if sub == "apply" else root
     except UpgradeError as e:
         for ident, reason in e.lines:
             _fail(ident, [reason])
@@ -620,6 +771,8 @@ def main(argv: list) -> int:
     if plan.conflicts:
         _fail("upgrade.conflict", list(plan.conflicts))
         return 1
+    if sub == "apply":
+        return _apply(real, plan)
     sys.stdout.write(render_plan(plan))
     return 0
 

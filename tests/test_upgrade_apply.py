@@ -1,0 +1,787 @@
+"""Task 4e.1 child A1: ``gates.tools.upgrade`` apply side (plan :4853-4859, :4887-4893, :4905-4906).
+
+Every expected text is a literal written from the plan sentence, the domain row (task-4e.1-domain.md Producers 10-11 and the
+W-moment cells) or the report row it cites, never read back from upgrade.py. ``apply`` runs through ``upgrade.main`` on
+fixture repositories with no remote. The two checks of apply are replaced by ``FakeChecks`` wherever the test is not
+about their lines; the rows that are, run the real ``doctor.check`` and ``run_all.check``.
+"""
+import contextlib
+import errno
+import io
+import os
+import stat
+import subprocess
+from unittest import mock
+
+from gates import gate_decisions, run_all
+from gates.lib import config, gitinfo, managed, migrations, yamlsub
+from gates.lib.result import Line, Result, run_check
+from gates.lib.store import Store
+from gates.tools import doctor, githooks, upgrade
+from tests.helpers import INT_LIMITS, commit_all, git, int_limit, make_repo, minimal_config
+from tests.test_upgrade import (CFG, CLAUDE_MD, CURRENT, DEC_DIR, FOREIGN, GITIGNORE, GI_BODY, HANDOFF, ID_D, NEW, NOTE_FOREIGN,
+                                OLD, PV, USAGE, WF, FakeStep, Extras, claude_block, ignore_block, put, read_text, snap, workflow)
+
+OLD_PLAIN = "schema: config/1\nframework_version: 0.0.0\nprofile: strict\n"
+STATE = ".strict-delivery/state"
+NOT_MANAGED = "exists and is not framework-managed"
+ROOT_EUID = hasattr(os, "geteuid") and os.geteuid() == 0
+
+
+def dec_text(status, tag="decision/1", did=ID_D, landed="CLAUDE.md", extra=""):
+    """A decision record written by hand in the form ``yamlsub.emit`` writes (the tag aside, a migration keeps it)."""
+    text = ("schema: %s\nid: %s\nstatus: %s\nclass: scope\nquestion: Keep X?\noptions:\n  - label: yes\n    cost: none\n"
+            "  - label: no\n    cost: some\nasked_at: a1b2c3d\nasked_by: agent\ntopics:\n  - ids\napplies_to:\n  - src/*\n"
+            "checked_against: []\neffect: lasting\n" % (tag, did, status))
+    if status == "answered":
+        text += "answer: Yes\nanswered_at:\n  at: b2c3d4e\n  by: who@example.invalid\nrule: Keep X.\nlanded_in:\n  - %s\n" % landed
+    if status == "withdrawn":
+        text += "withdrawn:\n  at: a1b2c3d\n  by: who@example.invalid\n  reason: asked twice\n"
+    return text + extra
+
+
+def dec_path(did=ID_D, directory=DEC_DIR):
+    return "%s/%s.yml" % (directory, did)
+
+
+class FakeChecks:
+    """``doctor.check`` and ``run_all.check`` replaced: call n of each returns the n-th run of its list, ``(status, id,
+    reason)`` triples (the last run repeats). ``calls`` lists ``(name, args)``; ``on_call(name, n)`` runs inside each call
+    (a test changes the tree there: after the plan, before the first write, or after the last)."""
+
+    def __init__(self, doctor_runs=None, run_all_runs=None, on_call=None, raises=None):
+        self.runs = {"doctor": doctor_runs or [[("PASS", "doctor.ok", "")]],
+                     "run_all": run_all_runs or [[("PASS", "run_all.ok", "")]]}
+        self.calls, self.on_call, self.raises = [], on_call, raises or {}
+
+    def _make(self, name):
+        def check(args):
+            n = sum(1 for c in self.calls if c[0] == name)
+            self.calls.append((name, list(args)))
+            if self.on_call is not None:
+                self.on_call(name, n)
+            if (name, n) in self.raises:
+                raise self.raises[(name, n)]
+            runs = self.runs[name]
+            return Result(name, [Line(*t) for t in runs[min(n, len(runs) - 1)]])
+        return check
+
+    def __enter__(self):
+        self.stack = contextlib.ExitStack()
+        self.stack.enter_context(mock.patch.object(doctor, "check", side_effect=self._make("doctor")))
+        self.stack.enter_context(mock.patch.object(run_all, "check", side_effect=self._make("run_all")))
+        return self
+
+    def __exit__(self, *exc):
+        self.stack.close()
+
+
+class Apply(Extras):
+    def apply(self, *flags, root=None):
+        return self.run_main("apply", "--root", root or self.r, *flags)
+
+    def old_repo(self, name, cfg=OLD):
+        """A repository with the old config ``cfg`` committed (plan: one config write), both blocks current."""
+        top = self.fresh(name)
+        put(os.path.join(top, CFG), cfg)
+        commit_all(top, "old config")
+        return top
+
+    def hooks(self, top):
+        return os.path.join(os.path.realpath(top), ".git", "hooks")
+
+    def put_shims(self, top, names=("pre-commit", "pre-push")):
+        for n in names:
+            path = os.path.join(self.hooks(top), n)
+            put(path, githooks.shim(n, githooks.framework_dir()))
+            os.chmod(path, 0o755)
+
+    def read(self, top, rel):
+        return read_text(os.path.join(top, rel))
+
+    def read_bytes(self, path):
+        with open(path, "rb") as fh:
+            return fh.read()
+
+    def no_write(self, top, rel):
+        """``rel`` is read-only for the test (a directory without a write bit), restored for the clean-up."""
+        if ROOT_EUID:
+            self.skipTest("root ignores the write bit")
+        path = os.path.join(top, rel)
+        os.chmod(path, 0o555)
+        self.addCleanup(os.chmod, path, 0o755)
+
+
+class TestMigrates(Apply):
+    """Row MG1: an old fixture per registered migration, then apply, then the gates (plan :4897, :4911; F-1)."""
+
+    def run_all_rc(self, top):
+        with contextlib.redirect_stdout(io.StringIO()):
+            return run_all.main(["--root", top])
+
+    def test_upgrade_migrates_old_fixture(self):  # the plan's name; spec §15
+        for name, cfg, tail in (("config/1 with comments", OLD, NEW), ("config/1 without comments", OLD_PLAIN, CURRENT)):
+            with self.subTest(fixture=name):
+                top = self.old_repo("cfg-" + str(len(cfg)), cfg)
+                code, out, err = self.apply(root=top)
+                self.assertEqual((code, err), (0, ""), out)
+                self.assertNotIn("newly failing:", out)
+                self.assertEqual(self.read(top, CFG), tail)
+                self.assertEqual(self.read(top, CFG).splitlines()[1] == "# my comment", cfg is OLD)
+                self.assertEqual(self.run_all_rc(top), 0)
+        top = self.fresh("decs")
+        put(os.path.join(top, CLAUDE_MD), claude_block() + "Decision DEC-20261111-a333 is landed here.\n")
+        olds = {}
+        for i, status in enumerate(("open", "answered", "withdrawn")):
+            did = "DEC-20261111-a%d%d%d" % ((i + 2,) * 3)
+            olds[did] = dec_text(status, did=did)
+            put(os.path.join(top, dec_path(did)), olds[did])
+        base = commit_all(top, "decision/1 records")
+        control = gate_decisions.check(["--root=" + top, "--base=" + base])
+        self.assertFalse(control.ok())  # decision/1 under a decision/2 plugin: the gate asks for the upgrade
+        code, out, err = self.apply(root=top)
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertNotIn("newly failing:", out)
+        for did, old in olds.items():
+            self.assertEqual(yamlsub.load(os.path.join(top, dec_path(did)), "x")["schema"],
+                             "decision/%d" % migrations.current_version("decision"))
+            self.assertEqual(self.read(top, dec_path(did)), old.replace("schema: decision/1", "schema: decision/2", 1))
+        got = gate_decisions.check(["--root=" + top, "--base=" + base])
+        self.assertTrue(got.ok(), [(ln.id, ln.reason) for ln in got.lines if ln.status == "FAIL"])
+        self.assertEqual(self.run_all_rc(top), 0)
+
+
+class TestConflictsAndChecks(Apply):
+    """Rows AP1 (conflicts), AP2 and AP3 (when the checks run), AP25 (a check raises), AP26-AP27 (re-plan, cwd)."""
+
+    def test_apply_conflicts_write_nothing(self):  # AP1, Q11 (a)
+        top = self.old_repo("conf")
+        put(os.path.join(top, WF), FOREIGN)
+        put(os.path.join(self.hooks(top), "pre-commit"), b"#!/bin/sh\necho mine\n")
+        before = snap(top)
+        with FakeChecks() as fc:
+            got = self.apply("--ci", "yes", "--hooks", "yes", root=top)
+        self.assertEqual(got, (1, "FAIL upgrade.conflict: %s: %s\nFAIL upgrade.conflict: githooks.pre-commit: foreign\n"
+                               % (WF, NOT_MANAGED), ""))
+        self.assertEqual(fc.calls, [])  # no check runs on a conflict
+        self.assertEqual(snap(top), before)
+
+    def test_apply_checks_before_and_after(self):  # AP2: once before the first write, once after the last
+        top = self.old_repo("chk")
+        seen = []
+        with FakeChecks(on_call=lambda name, n: seen.append((name, n, read_text(os.path.join(top, CFG))))) as fc:
+            code, out, err = self.apply(root=top)
+        real = "--root=" + os.path.realpath(top)
+        self.assertEqual(fc.calls, [("doctor", [real]), ("run_all", [real]), ("doctor", [real]), ("run_all", [real])])
+        self.assertEqual(seen, [("doctor", 0, OLD), ("run_all", 0, OLD), ("doctor", 1, NEW), ("run_all", 1, NEW)])
+        self.assertEqual((code, err), (0, ""))
+
+    def test_apply_checks_raise(self):  # AP25: run_check turns each into one input FAIL line; a BaseException propagates
+        def boom(exc):
+            def check(args):
+                raise exc
+            return check
+        for exc in (upgrade.GateError("boom"), ValueError("bad"), OSError(errno.EIO, "io"), KeyError("k")):
+            text = run_check("doctor", boom(exc), []).lines[0].reason  # the one line result.run_check makes of it
+            self.assertTrue(text.startswith("boom" if type(exc) is upgrade.GateError else type(exc).__name__ + ": "), text)
+            with self.subTest(exc=type(exc).__name__):
+                top = self.old_repo("raise-" + type(exc).__name__)
+                with FakeChecks(raises={("doctor", 1): exc}):  # only the after-run raises: the line is new
+                    code, out, err = self.apply(root=top)
+                self.assertEqual((code, err), (1, ""))
+                self.assertTrue(out.endswith("newly failing:\nFAIL doctor.input: %s\n" % text), out)
+                before = self.old_repo("raise2-" + type(exc).__name__)
+                with FakeChecks(raises={("doctor", 0): exc, ("doctor", 1): exc}):  # FAIL before and after: not listed
+                    self.assertEqual(self.apply(root=before)[0], 0)
+        top = self.old_repo("interrupt")
+        with FakeChecks(raises={("run_all", 1): KeyboardInterrupt()}):
+            with self.assertRaises(KeyboardInterrupt):
+                self.apply(root=top)
+
+    def test_apply_replans_and_cwd_unchanged(self):  # AP26, AP27
+        top = self.old_repo("replan")
+        self.assertEqual(self.plan(root=top)[0], 0)
+        put(os.path.join(top, CFG), NEW)  # someone upgraded the config after the plan was printed
+        cwd = os.getcwd()
+        with FakeChecks() as fc:
+            self.assertEqual(self.apply(root=top), (0, "no changes\n", ""))
+        self.assertEqual((fc.calls, os.getcwd()), ([], cwd))
+
+    def test_apply_exit_codes(self):  # AP14
+        code, out, err = self.run_main("apply")
+        self.assertEqual((code, out, err), (2, "", USAGE))
+        code, out, err = self.run_main("apply", "--root", os.path.join(self.tmp, "nowhere"))
+        self.assertEqual((code, err), (1, ""))
+        self.assertTrue(out.startswith("FAIL upgrade.input: "), out)
+
+
+class TestNewlyFailing(Apply):
+    """Rows AP2, AP7-AP13 (newly failing)."""
+
+    def cell(self, before, after, tail, code):
+        top = self.old_repo("nf-%d" % id(after))
+        with FakeChecks(doctor_runs=before + after):  # run 0 is the before-run, run 1 the after-run
+            got = self.apply(root=top)
+        self.assertEqual((got[0], got[2]), (code, ""))
+        self.assertTrue(got[1].endswith(tail), got[1])
+        self.assertEqual(got[1].count("newly failing:"), 1 if tail else 0, got[1])
+        return got[1]
+
+    def test_newly_failing_cells(self):
+        P, F = "PASS", "FAIL"
+        cells = (
+            ("none", [[(P, "decisions.schema", "")]], [[(P, "decisions.schema", "")]], "", 0),
+            ("PASS before, FAIL after", [[(P, "decisions.schema", "")]], [[(F, "decisions.schema", "r")]],
+             "newly failing:\nFAIL decisions.schema: r\n", 1),
+            ("FAIL before and after", [[(F, "decisions.schema", "r")]], [[(F, "decisions.schema", "r")]], "", 0),
+            ("reason changes between runs", [[(F, "decisions.schema", "r1")]], [[(F, "decisions.schema", "r2")]], "", 0),
+            ("absent before", [[(P, "doctor.ok", "")]], [[(P, "doctor.ok", ""), (F, "decisions.store", "r")]],
+             "newly failing:\nFAIL decisions.store: r\n", 1),
+            ("PASS before, absent after", [[(P, "decisions.schema", "")]], [[(P, "doctor.ok", "")]], "", 0),
+            ("id repeats, one FAIL before", [[(P, "x.a", ""), (F, "x.a", "r1")]], [[(F, "x.a", "r2")]], "", 0),
+            ("id repeats after, PASS before", [[(P, "x.a", "")]], [[(P, "x.a", ""), (F, "x.a", "r2")]],
+             "newly failing:\nFAIL x.a: r2\n", 1),
+            ("after-run order, doctor first", [[(P, "a.ok", "")]], [[(F, "doctor.z", "1"), (F, "doctor.a", "2")]],
+             "newly failing:\nFAIL doctor.z: 1\nFAIL doctor.a: 2\n", 1))
+        for name, before, after, tail, code in cells:
+            with self.subTest(cell=name):
+                self.cell(before, after, tail, code)
+        out = self.cell([[(P, "doctor.ok", "")]], [[(F, "doctor.x", "a\nb")]], "newly failing:\nFAIL doctor.x: a\\nb\n", 1)
+        self.assertNotIn("a\nb", out)  # AP13: each line goes through format_lines (safe_text)
+
+    def test_newly_failing_listed(self):  # the plan's name, Q13 (a): an old config gives only the input lines before
+        top = self.old_repo("nfl")
+        put(os.path.join(top, dec_path()), dec_text("answered", tag="decision/2", landed="docs/nope.md"))
+        commit_all(top, "answered, landed file missing")
+        code, out, err = self.apply(root=top)
+        self.assertTrue("newly failing:\nFAIL decisions." in out and code == 1, out)
+        self.assertEqual(err, "")
+        self.assertIn("FAIL decisions.landed", out)
+        self.assertNotIn("FAIL doctor.input", out)
+
+    def test_newly_failing_before_and_after_not_listed(self):  # AP9 with the real checks
+        top = self.fresh("nfba")
+        put(os.path.join(top, dec_path()), dec_text("answered", tag="decision/2", landed="docs/nope.md"))
+        put(os.path.join(top, CLAUDE_MD), claude_block("0.0.9"))
+        commit_all(top, "answered, landed file missing; old block")
+        code, out, err = self.apply(root=top)
+        self.assertEqual((code, err), (0, ""))
+        self.assertNotIn("newly failing:", out)
+        self.assertIn("-<!-- strict-delivery:begin schema=claude-block/1 version=0.0.9 -->", out)
+
+
+class TestDiff(Apply):
+    """Row AP3: the git diff of the paths apply wrote (Q12 (a), OQ-R10 (a)), then the untracked names."""
+
+    def test_apply_diff_tracked_and_untracked(self):
+        top = self.old_repo("diff")
+        put(os.path.join(top, "README.md"), "mine\n")  # an edit of the owner's: never shown
+        put(os.path.join(top, GITIGNORE), "plain\n" + ignore_block())
+        with FakeChecks():
+            code, out, err = self.apply("--ci", "yes", root=top)
+        self.assertEqual((code, err), (0, ""))
+        lines = out.split("\n")
+        head = ("diff --git a/%s b/%s" % (CFG, CFG))
+        self.assertEqual(lines[0], head)
+        self.assertRegex(lines[1], r"^index [0-9a-f]+\.\.[0-9a-f]+ 100644$")
+        want = ("--- a/%s\n+++ b/%s\n@@ -1,4 +1,4 @@\n-schema: config/1\n+schema: config/2\n # my comment\n"
+                "-framework_version: 0.0.0\n+framework_version: 0.1.0\n profile: strict\n" % (CFG, CFG))
+        self.assertTrue(out.split("\n", 2)[2].startswith(want), out)
+        self.assertTrue(out.endswith("untracked: %s\n" % WF), out)  # the new workflow has no diff, only its name
+        self.assertNotIn("README.md", out)
+        self.assertNotIn("+++ b/" + WF, out)
+
+    def test_apply_diff_deletion_of_tracked_workflow(self):
+        top = self.fresh("difdel")
+        put(os.path.join(top, WF), workflow("v0.1.0"))
+        commit_all(top, "wf")
+        with FakeChecks():
+            code, out, err = self.apply("--ci", "no", root=top)
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("deleted file mode 100644", out)
+        self.assertIn("--- a/%s\n+++ /dev/null\n" % WF, out)
+        self.assertNotIn("untracked:", out)
+
+    def test_apply_diff_literal_pathspecs(self):  # OQ-R10 (a): a path with pathspec magic names itself only
+        for directory, other in (("a*b", "axb"), ("x[1]", "x1"), ("w?", "wz")):
+            with self.subTest(directory=directory):
+                top = os.path.join(self.tmp, "lit-%d" % len(directory) + other)
+                os.mkdir(top)
+                make_repo(top, dict(minimal_config(), framework_version=PV, paths={"plan_state": directory}))
+                self.blocks(top)
+                put(os.path.join(top, directory, "p1", "handoff.md"), "---\nschema: handoff/1\nid: X1\n---\nbody\n")
+                put(os.path.join(top, other, "p1", "handoff.md"), "same\n")
+                commit_all(top, "paths")
+                put(os.path.join(top, other, "p1", "handoff.md"), "edited by the owner\n")
+                with FakeStep("handoff", 1), FakeChecks():
+                    code, out, err = self.apply(root=top)
+                self.assertEqual((code, err), (0, ""), out)
+                self.assertIn("-schema: handoff/1\n+schema: handoff/2\n", out)
+                self.assertNotIn("edited by the owner", out)  # a glob reading would show the sibling
+                self.assertNotIn("diff --git a/%s/" % other, out)
+
+    def test_apply_hooks_only_runs_no_git_diff(self):  # a shim lies outside the work tree: no pathspec, so no diff at all
+        top = self.fresh("hookonly")
+        put(os.path.join(top, "README.md"), "mine\n")
+        calls = []
+        real = gitinfo._run
+
+        def spy(root, name, *a, **k):
+            calls.append(name)
+            return real(root, name, *a, **k)
+        with FakeChecks(), mock.patch.object(gitinfo, "_run", side_effect=spy):
+            self.assertEqual(self.apply("--hooks", "yes", root=top), (0, "", ""))
+        self.assertNotIn("diff", calls)
+        self.assertNotIn("ls-files", calls)
+        for n in ("pre-commit", "pre-push"):
+            with open(os.path.join(self.hooks(top), n), "rb") as fh:
+                self.assertEqual(fh.read(), githooks.shim(n, githooks.framework_dir()))
+
+    def test_apply_diff_failure_is_a_line_and_exit_1(self):
+        top = self.old_repo("diffail")
+        real = gitinfo._run
+
+        def boom(root, name, *a, **k):
+            if name == "diff":
+                raise upgrade.GateError("git diff failed (exit 128)")
+            return real(root, name, *a, **k)
+        with FakeChecks(), mock.patch.object(gitinfo, "_run", side_effect=boom):
+            self.assertEqual(self.apply(root=top), (1, "FAIL upgrade.diff: git diff failed (exit 128)\n", ""))
+        self.assertEqual(self.read(top, CFG), NEW)  # the writes stand
+
+
+class TestNever(Apply):
+    """Rows AP4 (never commits, never touches settings), AP15, AP16, AP24, AP19."""
+
+    def state(self, top):
+        return (git(top, "rev-parse", "HEAD"), git(top, "ls-files", "-s"), git(top, "for-each-ref"), git(top, "stash", "list"))
+
+    def test_apply_never_commits_or_touches_settings(self):
+        settings = ".claude/settings.json"
+        for name, make in (("absent", lambda p: None), ("valid", lambda p: put(p, '{"a": 1}\n')),
+                           ("invalid", lambda p: put(p, "{not json")),
+                           ("symlink", lambda p: (os.makedirs(os.path.dirname(p)), os.symlink(os.path.join(self.tmp, "out.json"), p)))):
+            with self.subTest(settings=name):
+                top = self.fresh("set-" + name)
+                put(os.path.join(self.tmp, "out.json"), "{}\n")
+                make(os.path.join(top, settings))
+                put(os.path.join(top, CFG), OLD)
+                commit_all(top, "x")
+                path = os.path.join(top, settings)
+                shot = lambda: (os.path.lexists(path) and os.lstat(path)[:9] + (os.lstat(path).st_mtime_ns,),  # noqa: E731
+                                os.path.islink(path) and os.readlink(path))
+                before, state, fw = shot(), self.state(top), snap(self.fw)
+                outside = read_text(os.path.join(self.tmp, "out.json"))
+                with FakeChecks():
+                    self.assertEqual(self.apply(root=top)[0], 0)
+                self.assertEqual((shot(), self.state(top), snap(self.fw)), (before, state, fw))
+                self.assertEqual(read_text(os.path.join(self.tmp, "out.json")), outside)
+                self.assertEqual(self.read(top, CFG), NEW)  # and the upgrade itself happened
+
+
+class TestWriteOrder(Apply):
+    """Rows AP4 (write order, CD10) and AP5 (the written files are exactly the planned ones), AP19 (no temp file)."""
+
+    def spy(self, calls):
+        stack = contextlib.ExitStack()
+        for obj, name, label, pick in ((Store, "replace", "replace", lambda a: a[1]["id"]),  # autospec: a[0] is the Store
+                                       (managed, "overwrite", "overwrite", lambda a: a[1]),
+                                       (managed, "apply", "apply", lambda a: a[1][0][0]),
+                                       (managed, "remove", "remove", lambda a: a[1]),
+                                       (githooks, "install", "install", lambda a: "")):
+            real = getattr(obj, name)
+
+            def make(real=real, label=label, pick=pick):
+                def f(*a, **k):
+                    calls.append((label, pick(a)))
+                    return real(*a, **k)
+                return f
+            stack.enter_context(mock.patch.object(obj, name, autospec=True, side_effect=make()))
+        return stack
+
+    def files(self, top):
+        return {r[0]: r[3] for r in snap(top) if stat.S_ISREG(r[1]) and (not r[0].startswith(".git/") or r[0].startswith(".git/hooks/"))}
+
+    def test_apply_write_order_and_exactly_planned_paths(self):
+        top = self.fresh("order")
+        put(os.path.join(top, CFG), OLD)
+        put(os.path.join(top, dec_path()), dec_text("open"))
+        put(os.path.join(top, dec_path("DEC-20261111-bbbb")), dec_text("open", did="DEC-20261111-bbbb"))
+        put(os.path.join(top, CLAUDE_MD), claude_block("0.0.9"))
+        put(os.path.join(top, GITIGNORE), ignore_block("0.0.9"))
+        put(os.path.join(top, WF), workflow("v0.0.9"))
+        commit_all(top, "everything old")
+        before, calls = self.files(top), []
+        with FakeChecks(), self.spy(calls):
+            code, out, err = self.apply("--hooks", "yes", root=top)
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertEqual(calls, [("replace", ID_D), ("replace", "DEC-20261111-bbbb"), ("overwrite", CFG),
+                                 ("apply", CLAUDE_MD), ("apply", GITIGNORE), ("overwrite", WF), ("install", "")])
+        after = self.files(top)
+        changed = {p for p in set(before) | set(after) if before.get(p) != after.get(p)}
+        self.assertEqual(changed, {dec_path(), dec_path("DEC-20261111-bbbb"), CFG, CLAUDE_MD, GITIGNORE, WF,
+                                   ".git/hooks/pre-commit", ".git/hooks/pre-push"})
+        self.assertEqual(self.read(top, CFG), NEW)
+        self.assertEqual(self.read(top, CLAUDE_MD), claude_block())
+        self.assertEqual(self.read(top, GITIGNORE), ignore_block())
+        self.assertEqual(self.read(top, WF), workflow("v0.1.0"))
+        left = [n for dp, _, fns in os.walk(top) for n in fns if n.startswith((".sd-managed-", ".sd-hook-")) or n.endswith(".tmp")]
+        self.assertEqual(left, [])
+        self.assertEqual(self.run_main("apply", "--root", top, "--hooks", "yes"), (0, "no changes\n", ""))
+
+    def test_apply_removals_come_after_writes(self):
+        top = self.old_repo("remove-order")
+        put(os.path.join(top, WF), workflow("v0.1.0"))
+        commit_all(top, "wf")
+        self.put_shims(top)
+        calls = []
+        with FakeChecks(), self.spy(calls):
+            code, out, err = self.apply("--ci", "no", "--hooks", "no", root=top)
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertEqual(calls, [("overwrite", CFG), ("remove", WF), ("remove", "pre-commit"), ("remove", "pre-push")])
+        self.assertFalse(os.path.exists(os.path.join(top, WF)))
+        self.assertEqual(os.listdir(self.hooks(top)).count("pre-commit"), 0)
+
+    def test_apply_interrupt_leaves_no_temp_file(self):  # AP18: a KeyboardInterrupt in the replace propagates, no temp stays
+        top = self.old_repo("intr")
+        with FakeChecks(), mock.patch.object(os, "replace", side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                self.apply(root=top)
+        self.assertEqual(self.read(top, CFG), OLD)
+        left = [n for n in os.listdir(os.path.join(top, ".strict-delivery")) if n.startswith(".sd-managed-")]
+        self.assertEqual(left, [])
+
+
+class TestWriteFailure(Apply):
+    """Row AP5 (CD12): ``FAIL upgrade.write: ...``, ``written: <paths so far>``, exit 1, no after-run, no rollback."""
+
+    def check(self, top, flags, text, written, calls=1):
+        with FakeChecks() as fc:
+            got = self.apply(*flags, root=top)
+        self.assertEqual(got, (1, "FAIL upgrade.write: %s\nwritten: %s\n" % (text, written), ""))
+        self.assertEqual([c[0] for c in fc.calls], ["doctor", "run_all"] * calls)  # the before-run only
+
+    def test_apply_write_failure_overwrite_present_target_in_a_read_only_directory(self):
+        # C89 decision 3: check_overwrite gives None for a 0o555 directory, overwrite then raises
+        top = self.old_repo("wf-over")
+        put(os.path.join(top, dec_path()), dec_text("open"))
+        commit_all(top, "dec")
+        self.assertIsNone(managed.check_overwrite(top, CFG, OLD))
+        self.no_write(top, ".strict-delivery")
+        self.check(top, (), "%s: cannot write (Permission denied)" % CFG, dec_path())
+        self.assertEqual(self.read(top, dec_path()), dec_text("open", tag="decision/2"))  # no rollback of the record
+        self.assertEqual(self.read(top, CFG), OLD)
+
+    def test_apply_write_failure_remove(self):
+        top = self.old_repo("wf-rm")
+        put(os.path.join(top, WF), workflow("v0.1.0"))
+        commit_all(top, "wf")
+        self.no_write(top, ".github/workflows")
+        self.check(top, ("--ci", "no"), "%s: cannot remove (Permission denied)" % WF, CFG)
+
+    def test_apply_write_failure_store_replace(self):
+        top = self.old_repo("wf-store")
+        put(os.path.join(top, dec_path()), dec_text("open"))
+        commit_all(top, "dec")
+        self.no_write(top, DEC_DIR)
+        self.check(top, (), "%s: cannot write (Permission denied)" % dec_path(), "nothing")
+        self.assertEqual(self.read(top, CFG), OLD)  # the config was not reached
+
+    def test_apply_write_failure_managed_apply_new_workflow(self):
+        top = self.fresh("wf-apply")
+        os.makedirs(os.path.join(top, ".github"))
+        self.no_write(top, ".github")
+        self.check(top, ("--ci", "yes"), "%s: cannot write (Permission denied)" % WF, "nothing")
+
+    def test_apply_write_failure_githooks_install(self):
+        top = self.fresh("wf-hooks")
+        self.no_write(top, ".git/hooks")
+        hooks = self.hooks(top)
+        self.check(top, ("--hooks", "yes"), "%s/pre-commit: cannot write (Permission denied)" % hooks, "nothing")
+
+    def test_apply_write_failure_second_shim_lists_the_first(self):
+        top = self.fresh("wf-hooks2")
+        real = githooks._write
+
+        def second_fails(path, data):
+            if path.endswith("pre-push"):
+                raise OSError(errno.ENOSPC, "No space left on device")
+            return real(path, data)
+        hooks = self.hooks(top)
+        with mock.patch.object(githooks, "_write", side_effect=second_fails):
+            self.check(top, ("--hooks", "yes"), "%s/pre-push: cannot write (No space left on device)" % hooks, hooks + "/pre-commit")
+
+    def test_apply_write_failure_current_shim_rewritten_by_install(self):  # install rewrites a shim that is already current
+        top = self.fresh("wf-hooks3")
+        self.put_shims(top, ("pre-commit",))
+        real = githooks._write
+
+        def first_fails(path, data):
+            if path.endswith("pre-commit"):
+                raise OSError(errno.ENOSPC, "No space left on device")
+            return real(path, data)
+        with mock.patch.object(githooks, "_write", side_effect=first_fails):
+            self.check(top, ("--hooks", "yes"), "%s/pre-commit: cannot write (No space left on device)" % self.hooks(top), "nothing")
+
+    def test_apply_write_failure_front_matter_record(self):
+        top = self.old_repo("wf-fm")
+        put(os.path.join(top, HANDOFF), "---\nschema: handoff/1\nid: X1\n---\nbody\n")
+        commit_all(top, "handoff")
+        self.no_write(top, os.path.dirname(HANDOFF))
+        with FakeStep("handoff", 1):
+            self.check(top, (), "%s: cannot write (Permission denied)" % HANDOFF, "nothing")
+
+
+class TestChangedBetweenPlanAndWrite(Apply):
+    """Row AP6 (the W2 moment; Q5 (a), OQ-R13 (a)): the change is made inside the before-run, after the plan, before the write."""
+
+    def between(self, top, flags, mutate, steps=()):
+        def hook(name, n):
+            if (name, n) == ("doctor", 0):
+                mutate()
+        with contextlib.ExitStack() as stack:
+            for s in steps:
+                stack.enter_context(s)
+            with FakeChecks(on_call=hook) as fc:
+                got = self.apply(*flags, root=top)
+        return got, fc
+
+    def refused(self, got, fc, path, written="nothing"):
+        self.assertEqual(got, (1, "FAIL upgrade.write: apply refused: %s: %s\nwritten: %s\n" % (path, NOT_MANAGED, written), ""))
+        self.assertEqual(len(fc.calls), 2)  # no after-run
+
+    def test_apply_changed_between_plan_and_write_config(self):
+        top = self.old_repo("cb-cfg")
+        got, fc = self.between(top, (), lambda: put(os.path.join(top, CFG), OLD + "extra: 1\n"))
+        self.refused(got, fc, CFG)
+        self.assertEqual(self.read(top, CFG), OLD + "extra: 1\n")
+
+    def test_apply_changed_between_plan_and_write_workflow(self):
+        top = self.fresh("cb-wf")
+        put(os.path.join(top, WF), workflow("v0.0.9"))
+        commit_all(top, "wf")
+        got, fc = self.between(top, (), lambda: put(os.path.join(top, WF), workflow("v0.0.9") + "# hand edit\n"))
+        self.refused(got, fc, WF)
+        self.assertEqual(self.read(top, WF), workflow("v0.0.9") + "# hand edit\n")
+
+    def test_apply_changed_between_plan_and_write_blocks(self):
+        for rel, make, first in ((CLAUDE_MD, claude_block, ""), (GITIGNORE, ignore_block, CLAUDE_MD)):
+            with self.subTest(file=rel):
+                top = self.fresh("cb-bl-" + rel.strip("."))
+                put(os.path.join(top, CLAUDE_MD), claude_block("0.0.9"))
+                put(os.path.join(top, GITIGNORE), ignore_block("0.0.9"))
+                commit_all(top, "old blocks")
+                got, fc = self.between(top, (), lambda: put(os.path.join(top, rel), "mine\n" + make("0.0.9")))
+                self.refused(got, fc, rel, first or "nothing")
+                self.assertEqual(self.read(top, rel), "mine\n" + make("0.0.9"))
+
+    def test_apply_changed_between_plan_and_write_block_body_is_rewritten(self):
+        # managed.apply compares the text outside the block only: an edit inside the managed block is replaced (D: PS rows)
+        top = self.fresh("cb-body")
+        put(os.path.join(top, CLAUDE_MD), claude_block("0.0.9"))
+        commit_all(top, "old block")
+        got, fc = self.between(top, (), lambda: put(os.path.join(top, CLAUDE_MD), claude_block("0.0.9", "edited body\n")))
+        self.assertEqual(got[0], 0, got)
+        self.assertEqual(self.read(top, CLAUDE_MD), claude_block())
+
+    def test_apply_changed_between_plan_and_write_shim_removal(self):
+        top = self.fresh("cb-rm")
+        self.put_shims(top)
+        path = os.path.join(self.hooks(top), "pre-commit")
+        got, fc = self.between(top, ("--hooks", "no"), lambda: put(path, b"#!/bin/sh\necho mine\n"))
+        self.assertEqual(got, (1, "FAIL upgrade.write: apply refused: pre-commit: %s\nwritten: nothing\n" % NOT_MANAGED, ""))
+        self.assertEqual(self.read_bytes(path), b"#!/bin/sh\necho mine\n")
+
+    def test_apply_changed_between_plan_and_write_shim_install(self):
+        top = self.fresh("cb-in")
+        path = os.path.join(self.hooks(top), "pre-commit")
+        got, fc = self.between(top, ("--hooks", "yes"), lambda: put(path, b"#!/bin/sh\necho mine\n"))
+        self.assertEqual(got, (1, "FAIL upgrade.write: githooks.pre-commit: foreign\nwritten: nothing\n", ""))
+        self.assertEqual(self.read_bytes(path), b"#!/bin/sh\necho mine\n")
+
+    def test_apply_changed_between_plan_and_write_record_window_stays(self):  # OQ-R13 (a): Store.replace has no re-read
+        top = self.old_repo("cb-rec")
+        put(os.path.join(top, dec_path()), dec_text("open"))
+        commit_all(top, "dec")
+        got, fc = self.between(top, (), lambda: put(os.path.join(top, dec_path()), dec_text("open", extra="topic: mine\n")))
+        self.assertEqual(got[0], 0, got)
+        self.assertEqual(self.read(top, dec_path()), dec_text("open", tag="decision/2"))  # the owner's edit is replaced
+
+    def test_apply_changed_between_plan_and_write_front_matter_record(self):  # Q-CFG36-2 (a): managed.overwrite re-reads
+        top = self.fresh("cb-fm")
+        old = "---\nschema: handoff/1\nid: X1\n---\nbody\n"
+        put(os.path.join(top, HANDOFF), old)
+        commit_all(top, "handoff")
+        got, fc = self.between(top, (), lambda: put(os.path.join(top, HANDOFF), old + "more\n"), (FakeStep("handoff", 1),))
+        self.refused(got, fc, HANDOFF)
+        self.assertEqual(self.read(top, HANDOFF), old + "more\n")
+
+
+class TestExtrasApply(Apply):
+    """Row CI-A (the apply half of P2's plan tests), the front-matter record, ID2-ID6 (a second apply, flags)."""
+
+    def test_ci_no_removes_managed_only(self):
+        top = self.fresh("cirm")
+        put(os.path.join(top, WF), workflow("v0.1.0"))
+        commit_all(top, "wf")
+        with FakeChecks():
+            code, out, err = self.apply("--ci", "no", root=top)
+        self.assertTrue(not os.path.exists(os.path.join(top, WF)) and code == 0, (code, out))
+
+    def test_ci_no_leaves_foreign_workflow(self):
+        top = self.fresh("cifo")
+        put(os.path.join(top, WF), FOREIGN)
+        with FakeChecks() as fc:
+            code, out, err = self.apply("--ci", "no", root=top)
+        self.assertTrue(self.read(top, WF) == FOREIGN and "a project workflow, not the framework template; left as is" in out)
+        self.assertEqual((code, out, err, fc.calls), (0, "no changes\nnote: %s\n" % NOTE_FOREIGN, "", []))
+
+    def test_ci_yes_foreign_workflow_conflict(self):
+        top = self.fresh("ciyf")
+        put(os.path.join(top, WF), FOREIGN)
+        with FakeChecks():
+            code, out, err = self.apply("--ci", "yes", root=top)
+        self.assertTrue(code == 1 and self.read(top, WF) == FOREIGN)
+        self.assertEqual(out, "FAIL upgrade.conflict: %s: %s\n" % (WF, NOT_MANAGED))
+
+    def test_hooks_no_removes_the_shims(self):
+        top = self.fresh("hkno")
+        self.put_shims(top)
+        put(os.path.join(self.hooks(top), "pre-commit.sample"), "keep\n")
+        with FakeChecks():
+            self.assertEqual(self.apply("--hooks", "no", root=top), (0, "", ""))
+        left = os.listdir(self.hooks(top))
+        self.assertTrue("pre-commit" not in left and "pre-push" not in left and "pre-commit.sample" in left, left)
+
+    def test_front_matter_body_byte_identical(self):
+        bodies = ("body\n", "---\nin the body\n---\n", "a\r\nb\r\n", "no final newline", "café\n中\n", "", "x" * 1000000)
+        for i, body in enumerate(bodies):
+            with self.subTest(body=body[:12]):
+                top = self.fresh("fm%d" % i)
+                old = "---\nschema: handoff/1\nid: X1\n---\n" + body
+                put(os.path.join(top, HANDOFF), old.encode("utf-8"))
+                commit_all(top, "handoff")
+                with FakeStep("handoff", 1), FakeChecks():
+                    code, out, err = self.apply(root=top)
+                self.assertEqual((code, err), (0, ""))
+                with open(os.path.join(top, HANDOFF), "rb") as fh:
+                    self.assertEqual(fh.read(), ("---\nschema: handoff/2\nid: X1\n---\n" + body).encode("utf-8"))
+
+    def test_second_apply_noop(self):  # the plan's name (ID1, AP20): plan prints exactly ``no changes``
+        top = self.old_repo("second")
+        put(os.path.join(top, dec_path()), dec_text("open"))
+        commit_all(top, "dec")
+        with FakeChecks() as fc:
+            self.assertEqual(self.apply("--hooks", "yes", root=top)[0], 0)
+            after = snap(top)
+            self.assertEqual(self.plan("--hooks", "yes", root=top), (0, "no changes\n", ""))
+            self.assertEqual(self.apply("--hooks", "yes", root=top), (0, "no changes\n", ""))
+        self.assertEqual(len(fc.calls), 4)  # the second apply ran no check
+        self.assertEqual(snap(top), after)
+
+    def test_second_apply_notes_persist(self):  # ID2, ID3, AP21
+        top = self.old_repo("notes")
+        put(os.path.join(top, GITIGNORE), "docs/strict-delivery/INDEX.md\n" + ignore_block())
+        put(os.path.join(top, WF), FOREIGN)
+        commit_all(top, "plain duplicate, foreign workflow")
+        dup = "note: .gitignore:1: docs/strict-delivery/INDEX.md duplicates a block entry\n"
+        with FakeChecks():
+            code, out, err = self.apply("--ci", "no", root=top)
+            self.assertEqual((code, err), (0, ""))
+            self.assertTrue(out.startswith(dup + "note: %s\n" % NOTE_FOREIGN + "diff --git a/%s " % CFG), out)  # notes first
+            self.assertEqual(self.apply("--ci", "no", root=top), (0, "no changes\n" + dup + "note: %s\n" % NOTE_FOREIGN, ""))
+
+    def test_flags_are_state(self):  # ID4, ID5, ID6
+        top = self.fresh("flags")
+        with FakeChecks():
+            self.assertEqual(self.apply("--ci", "no", root=top), (0, "no changes\n", ""))
+            code, out, err = self.apply("--ci", "yes", "--hooks", "yes", root=top)
+            self.assertEqual((code, err), (0, ""))
+            self.assertEqual(self.read(top, WF), workflow("v0.1.0"))
+            self.assertEqual(self.apply(root=top), (0, "no changes\n", ""))  # flags omitted: installed pieces stay
+            code, out, err = self.apply("--ci", "no", "--hooks", "no", root=top)
+            self.assertEqual((code, err), (0, ""))
+            self.assertFalse(os.path.exists(os.path.join(top, WF)))
+            self.assertEqual(os.listdir(self.hooks(top)).count("pre-push"), 0)
+
+    def test_adoption_route(self):  # ID6: a project workflow, plain duplicates; ``--hooks yes --ci no``
+        top = self.fresh("adopt")
+        os.unlink(os.path.join(top, CLAUDE_MD))
+        put(os.path.join(top, GITIGNORE), ".strict-delivery/receipts/\n")
+        put(os.path.join(top, WF), FOREIGN)
+        commit_all(top, "a clone-like repository")
+        with FakeChecks():
+            code, out, err = self.apply("--hooks", "yes", "--ci", "no", root=top)
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(self.read(top, WF), FOREIGN)
+        self.assertEqual(self.read(top, CLAUDE_MD), claude_block())
+        self.assertEqual(self.read(top, GITIGNORE), ".strict-delivery/receipts/\n" + ignore_block())
+        self.assertTrue(out.startswith("note: .gitignore:1: .strict-delivery/receipts/ duplicates a block entry\nnote: %s\n"
+                                       % NOTE_FOREIGN), out)
+
+    def test_apply_profile_twice(self):  # AP28: each run changes only the profile line
+        top = self.fresh("prof")
+        with FakeChecks():
+            for want in ("light", "standard"):
+                before = self.read(top, CFG)
+                code, out, err = self.apply("--profile", want, root=top)
+                self.assertEqual((code, err), (0, ""), out)
+                after = self.read(top, CFG)
+                self.assertEqual([a for a in after.split("\n") if a not in before.split("\n")], ["profile: " + want])
+                self.assertEqual(len(after.split("\n")), len(before.split("\n")))
+
+    def test_apply_writes_nothing_under_the_framework(self):  # AP24
+        top = self.old_repo("fwdir")
+        before = snap(self.fw)
+        with FakeChecks():
+            self.apply("--hooks", "yes", "--ci", "yes", root=top)
+        self.assertEqual(snap(self.fw), before)
+
+
+class TestTypesAndText(Apply):
+    """Rows XR (no new public name; apply's argv is main's) and PC1."""
+
+    def test_exact_types_apply(self):
+        class S(str):
+            pass
+        public = sorted(n for n in dir(upgrade) if not n.startswith("_") and getattr(getattr(upgrade, n), "__module__", None) == upgrade.__name__
+                        and callable(getattr(upgrade, n)))
+        self.assertEqual(public, ["UpgradeError", "UpgradePlan", "main", "plan_upgrade", "render_plan"])
+        for argv in (None, ("apply", "--root", self.r), ["apply", "--root", S(self.r)], [S("apply"), "--root", self.r],
+                     ["apply", "--root", self.r, "--ci", S("yes")], ["apply", "--root", self.r, "--hooks", "maybe"]):
+            with self.subTest(argv=repr(argv)), FakeChecks() as fc:
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                    code = upgrade.main(argv)
+                self.assertEqual((code, fc.calls), (2, []))
+
+    def test_pc1_apply(self):
+        for digits in (4300, 4301):
+            for limit in INT_LIMITS:
+                with self.subTest(digits=digits, limit=limit), int_limit(limit):
+                    top = self.old_repo("pc1-%d-%s" % (digits, limit))
+                    old = dec_text("open", extra='n: "%s"\n' % ("9" * digits))
+                    put(os.path.join(top, dec_path()), old)
+                    commit_all(top, "dec")
+                    with FakeChecks():
+                        code, out, err = self.apply(root=top)
+                    self.assertEqual((code, err), (0, ""), out[:300])
+                    self.assertEqual(self.read(top, dec_path()), old.replace("decision/1", "decision/2", 1))
+        outcomes = set()
+        for limit in INT_LIMITS:  # a bare numeral value: the one verdict and text under every limit
+            with int_limit(limit):
+                top = self.old_repo("pc1b-%s" % limit)
+                put(os.path.join(top, dec_path()), dec_text("open", extra="n: %s\n" % ("9" * 4301)))
+                commit_all(top, "dec")
+                with FakeChecks():
+                    code, out, err = self.apply(root=top)
+                self.assertEqual(err, "")
+                outcomes.add((code, out.replace(top, "R") if code else "ok"))
+        self.assertEqual(len(outcomes), 1, outcomes)
+        # a record name with U+1FAE0 (assigned from Unicode 14): the plan refuses it the same way on 3.9 and 3.13; nothing is written
+        top = self.old_repo("pc1cp")
+        put(os.path.join(top, DEC_DIR + "/DEC-20261111-\U0001FAE0.yml"), "schema: decision/1\nid: DEC-20261111-abcd\n")
+        before = snap(top)
+        with FakeChecks() as fc:
+            self.assertEqual(self.apply(root=top),
+                             (1, "FAIL upgrade.migrate.%s/DEC-20261111-\\U0001fae0.yml: no writer for kind decision\n" % DEC_DIR, ""))
+        self.assertEqual((fc.calls, snap(top)), ([], before))
