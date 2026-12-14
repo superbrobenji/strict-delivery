@@ -45,6 +45,8 @@ tuples GEN_* and NAME_* below, their member counts are asserted):
   C1  path x pattern, generated: every supported form (each optionally negated) x ALL_PATHS -> the model ``included`` above, and
       the hand oracle ``is_docs`` for the real lists -> test_matcher_generated
   C2  changed sets (docs only, code only, mixed, empty, only the plans root) -> true, false, false, true, true -> test_suite_decision
+  C2b more than 300 changed paths (GitHub's path filter reads only the first 300) -> true and a stderr line; 300 or fewer unchanged
+      -> test_more_than_300_files_run_the_suite
   C3  names, generated (spaces, quotes, newline, non-UTF-8, surrogate-escaped, case variants, pathspec magic) -> exact and
       case-sensitive; non-UTF-8 -> true -> test_names_generated
   C4  unsupported patterns and shapes of the list -> true and a stderr line naming the entry -> test_unknown_pattern_runs_suite
@@ -966,6 +968,20 @@ class SuiteDecisionTest(CaseBase):
                 self.assertEqual(git.calls, [["git", "-C", self.root, "merge-base", BASE, HEAD],
                                              ["git", "-C", self.root, "diff", "--name-only", "-z", "--no-renames", MERGE_BASE, HEAD]])
                 self.assertIs(ci_changes.decide(changed, MAIN), want == "true")
+
+    def test_more_than_300_files_run_the_suite(self):  # C2b: rows K.1-K.5; GitHub's path filter reads only the first 300 files of a pull request
+        reason = "more than 300 files changed (GitHub's path filter reads only the first 300)"
+        code = ["gates/f%03d.py" % number for number in range(301)]
+        docs = ["docs/f%03d.md" % number for number in range(301)]
+        for name, changed, want, why in (
+                ("K.1 300 code paths", code[:300], "false", None),
+                ("K.2 301 code paths", code, "true", reason),
+                ("K.3 301 docs paths", docs, "true", reason),
+                ("K.4 299 docs paths then one code path", docs[:299] + code[:1], "false", None),
+                ("K.5 300 docs paths then one code path (the case the limit hides)", docs[:300] + code[:1], "true", reason)):
+            with self.subTest(name):
+                self.assertEqual(len(set(changed)), len(changed))
+                self.assert_suite(self.run_main(git_seam(changed)), want, why)
 
     def test_the_default_root_is_the_repository(self):  # C2: root None reads this repository's strict-delivery.yml
         out, err = io.StringIO(), io.StringIO()
