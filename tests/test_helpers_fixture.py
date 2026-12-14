@@ -4121,7 +4121,9 @@ class MemberOracleTest(Base):
         shared cells; content-level)
      28 test_init.py snapshot(): path, mode and bytes of every entry of the root, ``.git`` included (3 tests)
      29 test_doctor_registers.py TestProtection.test_doctor_writes_nothing (doctor_base.snap: size, sha256 and mtime_ns of
-        every entry of the repository, ``.git`` included)
+        every entry of the repository, ``.git`` included) and test_doctor_existing.py TestReadOnly.test_ro_snapshot_and_guards
+        (the same snap, plus ``TestReadOnly.index_bytes``: the bytes of ``.git/index`` read before and after one
+        ``doctor.existing`` call; the test takes no ``helpers.git`` probe between its readings, CIF1)
      Members 15-23 and 25 are checked by running the real test itself on a stat-dirty fixture (``run_real``). The complete list,
      per test with the checked non-members and their reasons, is LISTED_TESTS; ``test_member_list_is_complete`` compares
      it per test (a test that names an oracle pattern itself or through a helper of its file), not per file.
@@ -4672,6 +4674,11 @@ LISTED_TESTS = {
     "test_doctor_registers.py::TestRowsLate.test_doctor_generated_git_index_file": "N-env",
     "test_doctor_registers.py::TestRowsLate.test_doctor_generated_git_index_file_not_regular": "N-env",
     "test_doctor_registers.py::TestRowsLate.test_doctor_generated_git_index_file_relative": "N-env",
+    # test_doctor_existing (CIF1): TestReadOnly.test_ro_snapshot_and_guards takes doctor_base.snap (M29) and the bytes of
+    # .git/index (its own index_bytes, a plain read of the file) before and after one doctor.existing call, with no
+    # helpers.git probe between its readings: the guards refuse every subprocess outside the git subcommands rev-parse,
+    # ls-files, log, ls-tree, for-each-ref, cat-file and ``config --get``, none of which rewrites the index
+    "test_doctor_existing.py::TestReadOnly.test_ro_snapshot_and_guards": "M29",
     # test_docmove: snap(top) = the tree without .git plus ``ls-files -s`` (M26); the dn1 tests (through ParentSwapTest.fresh)
     # and test_oq3 snapshot only a plain outside directory (snap(out, index=False): no repository, no .git read)
     "test_docmove.py::ApplyRowsTest.test_ra1_os_errors_are_named": "M26",
