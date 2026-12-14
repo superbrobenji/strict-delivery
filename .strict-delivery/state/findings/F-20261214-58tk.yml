@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261214-58tk
+status: open
+source: CI30.T review 1 (records/ci30-t-review-1.md F1; -1b.md F1)
+severity: LOW
+class: "references to the unmerged branch's files: tests/ci_mutants.py:944 (tests/ci_changes.py), tests/test_ci_mutants.py:2909 (creates_only_in_the_sandbox); the search found no other member"
+siblings: []
+cites:
+  - file: tests/ci_mutants.py
+    lines: 940-948
+    sha: f544c21dba93b54b08655c0a94aeb7a1aa0bfbdf
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: CI30.T
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: c08a9857374506ddfc8205c0702b4048fdd3adf5
+    by: stream-records
+review_round: 1
+caused_by_change: true
+dimension: references to the unmerged branch's files

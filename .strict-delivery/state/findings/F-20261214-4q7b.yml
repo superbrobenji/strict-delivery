@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261214-4q7b
+status: open
+source: CI30.T review 1b (records/ci30-t-review-1b.md F4)
+severity: LOW
+class: "planned planted bugs without a unique old text: CI30.T-8 (8 occurrences), CI30.T2-6b (2); CI30.T2-6, T2-6c, T2-11, T2-12 give no exact old and new text"
+siblings: []
+cites:
+  - file: tests/ci_mutants.py
+    lines: 200-230
+    sha: f544c21dba93b54b08655c0a94aeb7a1aa0bfbdf
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: CI30.T
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: c08a9857374506ddfc8205c0702b4048fdd3adf5
+    by: stream-records
+review_round: 1
+caused_by_change: true
+dimension: planned planted bugs without a unique old text
