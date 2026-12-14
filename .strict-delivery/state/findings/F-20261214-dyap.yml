@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261214-dyap
+status: open
+source: config run 38, task review R2 (C92) of Task 4e.1 child P, ch/c38-4e1-r2.md F2
+severity: MEDIUM
+class: "tag reader for kind/0: the config reader (_tag_error via schema._TAG [1-9], upgrade.py:167-175) gives 'schema: must be config/2' where D: CF12 says FAIL upgrade.migrate..strict-delivery/config.yml: no registered migration from config/0; the record (RECORD_TAG) and markdown (MARKDOWN_TAG) readers give the gap text, as D: MG5 says"
+siblings: []
+cites:
+  - file: gates/tools/upgrade.py
+    lines: 167-175
+    sha: f1a24080f57690f18b0a5b2c1849ef9f229c110f
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: f1a24080f57690f18b0a5b2c1849ef9f229c110f
+    by: stream-config-38
+review_round: 1
+caused_by_change: true
+dimension: kind/0 tags x the three tag readers

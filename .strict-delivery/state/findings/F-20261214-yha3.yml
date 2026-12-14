@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261214-yha3
+status: open
+source: config run 38, task review R2 (C92) of Task 4e.1 child P, ch/c38-4e1-r2.md F4
+severity: MEDIUM
+class: "rows D: states that the code does not implement: HK14 (the shared hooks directory note for a linked worktree, as init.py:1136-1137); R-DEC OQ-R11 (a) (FAIL upgrade.conflict: <path>: named by <key> and managed, for CLAUDE.md, .gitignore, the workflow, the shims, the config as a record); MG23 (a file listed by two record kinds is a conflict; upgrade.py:412 keeps the later kind)"
+siblings: []
+cites:
+  - file: gates/tools/upgrade.py
+    lines: 400-420
+    sha: f1a24080f57690f18b0a5b2c1849ef9f229c110f
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: f1a24080f57690f18b0a5b2c1849ef9f229c110f
+    by: stream-config-38
+review_round: 1
+caused_by_change: true
+dimension: "two roles for one path; D: rows unbuilt"
