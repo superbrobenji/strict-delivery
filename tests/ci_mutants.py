@@ -941,7 +941,7 @@ def _run_rows(root, rows, tracked, protected_files, pythons, timeout, execute, e
 def _write_output(env, items):
     """Append ``items``, a list of (name, text, False), to the GITHUB_OUTPUT file as the one line ``name=text`` each (a number,
     a JSON list or the encoded lines of a part, never a newline); the problem text, or ''. The third value is kept for the
-    callers that pass it (``tests/ci_changes.py``) and must be exactly ``False``: the multi-line form ``name<<delimiter`` is gone
+    callers that pass it and must be exactly ``False``: the multi-line form ``name<<delimiter`` is gone
     (no caller asks for it since Task CI30.T), and an item with any other third value (``True``, ``0``, ``None``, an int
     subclass) is refused, with nothing written, as ``output item <name>: the third value must be exactly False``.
 

@@ -391,10 +391,29 @@ class ModuleSetTest(FixtureCase):
         # gate_register to 1 (2001 against 1937, a tie); 64 programs_lib to 2 (2001 against 2001); 61 decisions_cli to 1 (2062 against 2001, a
         # tie); 58 test_init_migrate to 2 (2062 against 2059); the final loads are 2712 and 2711. Only the shard of fixture_git_isolation changed
         # (1 to 2); test_init, test_init_reviews and test_init_migrate stay where they were
-        self.assertIn("test_init", a)
+        # CI30.T fix 1 (edited on purpose, the red of draft PR #81 run 49416532223; two assertions changed, five added): the branch grew
+        # tests/test_ci_proofs.py to 164439 bytes (off the table: weight 109, it was 92), which moves it up the walk in front of 103
+        # index, and test_init_existing_objects (94953 bytes, weight 63) is off the table too. Weights, size // 1500: bashpolicy 179,
+        # hook_bash 117, ci_proofs 109, fixture_git_isolation 102, release 99, test_init 96, docmove 70, init_reviews 65, init_existing_objects
+        # 63, init_migrate 58. The walk from 110 gitinfo to 2 (1247 against 1353) is, shard and then the two loads, lighter against heavier:
+        # 109 ci_proofs to 1 (1247 against 1353); 103 index to 2 (1356 against 1353; it was 1); 103 run_all to 1 (1356 against 1456); 102
+        # fixture_git_isolation to 2 (1459 against 1456); 99 release to 1 (1459 against 1558); 97 argparse_text to 1 (1558 against 1558, a tie
+        # goes to shard 1; it was 2); 96 test_init to 2 (1655 against 1558; it was 1); 83 findings_cli to 2 (1655 against 1654); 83
+        # gate_evidence to 1 (1655 against 1737); 75 shellscan to 2 (1738 against 1737); 74 cleanup_lib to 1 (1738 against 1812); 70 docmove
+        # to 1 (1812 against 1812, a tie); 66 gate_drift_rows to 2 (1882 against 1812); 66 hook_agent to 2 (1882 against 1878); 65
+        # test_init_reviews to 1 (1882 against 1944; it was 2); 64 gate_register to 2 (1947 against 1944); 64 programs_lib to 1 (1947 against
+        # 2008); 63 init_existing_objects to 2 (2011 against 2008); 61 decisions_cli to 1 (2011 against 2071); 58 test_init_migrate to 2 (2072
+        # against 2071); the final loads are 2798 and 2797 (modules below 58 only fill in). So test_init moved to shard 2 and
+        # test_init_reviews to shard 1; test_fixture_git_isolation and test_init_migrate stay in 2
+        self.assertIn("test_init", b)
         self.assertIn("test_fixture_git_isolation", b)
-        self.assertIn("test_init_reviews", b)
+        self.assertIn("test_init_reviews", a)
         self.assertIn("test_init_migrate", b)
+        self.assertIn("test_ci_proofs", a)
+        self.assertIn("test_index", b)
+        self.assertIn("test_argparse_text", a)
+        self.assertIn("test_docmove", a)
+        self.assertIn("test_init_existing_objects", b)
 
 
 class WeightTableTest(FixtureCase):

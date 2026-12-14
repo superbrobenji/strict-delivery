@@ -2909,8 +2909,7 @@ class JobEnvTest(Fx):  # F-20261126-zzcq (G1: a job index outside 1..parts) and 
 
     @contextlib.contextmanager
     def creates_only_in(self, box, swap=None):
-        """F-20261214-642g, the tripwire of C-a.2 (tests/test_ci_changes.py ``creates_only_in_the_sandbox``) on ``os.open`` as
-        ``tests.ci_mutants`` calls it. The writer opens ``/`` and creates the output with ``dir_fd``, so a relative path is never
+        """F-20261214-642g, a tripwire on ``os.open`` as ``tests.ci_mutants`` calls it. The writer opens ``/`` and creates the output with ``dir_fd``, so a relative path is never
         resolved against the working directory: an open that creates a file (``O_CREAT``) in a directory that is not ``box`` or
         one of its subdirectories (compared by device and inode: ``/dev/fd/N`` is not portable) raises AssertionError before
         anything is created. The real open is called for every other open, and for a create that is let through.
@@ -3087,12 +3086,7 @@ class JobEnvTest(Fx):  # F-20261126-zzcq (G1: a job index outside 1..parts) and 
                     os.makedirs(os.path.dirname(path))
                 env["GITHUB_OUTPUT"] = path
                 want = 0
-            before = os.getcwd()
-            # (edited on purpose, F-20261214-642g: the old comment said an accepted relative path would resolve in the sandbox; the
-            # writer opens ``/`` and creates with ``dir_fd``, so the working directory plays no part and such a file would land in
-            # ``/``. The tripwire of this case, not this chdir, keeps every create inside ``box``.)
-            os.chdir(box)
-            fifo = {"fifo": path, "fifo-as-parent": os.path.join(box, "holder")}.get(kind)
+            fifo ={"fifo": path, "fifo-as-parent": os.path.join(box, "holder")}.get(kind)
 
             def release():  # a reader frees a blocked writer, a writer frees a blocked reader
                 for flag in (os.O_RDONLY, os.O_WRONLY):
@@ -3100,13 +3094,10 @@ class JobEnvTest(Fx):  # F-20261126-zzcq (G1: a job index outside 1..parts) and 
                         fds.append(os.open(fifo, flag | os.O_NONBLOCK))
                     except OSError:
                         pass
-            try:
-                with self.creates_only_in(box, swap) as (let_through, fired):  # (edited on purpose, F-20261214-642g and CI30.T part 2)
-                    code, out, err = self.bounded(lambda: self.call(self.argv(), execute=Fake(self.root), env=env), release,
-                                                  "seed=%d case=%d kind=%s: O_NONBLOCK is missing from the open of GITHUB_OUTPUT"
-                                                  % (seed, n, kind))
-            finally:
-                os.chdir(before)
+            with self.creates_only_in(box, swap) as (let_through, fired):  # (edited on purpose, F-20261214-642g and CI30.T part 2)
+                code, out, err = self.bounded(lambda: self.call(self.argv(), execute=Fake(self.root), env=env), release,
+                                              "seed=%d case=%d kind=%s: O_NONBLOCK is missing from the open of GITHUB_OUTPUT"
+                                              % (seed, n, kind))
             why = "seed=%d case=%d kind=%s path=%r\n%s" % (seed, n, kind, env.get("GITHUB_OUTPUT"), out)
             self.assertEqual(code, want, why)
             self.assertEqual(err, "", why)
