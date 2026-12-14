@@ -29,21 +29,48 @@ Input-domain table (row: input -> verdict -> test):
   P8  the two lists agree: what strict-delivery.yml removes is what docs.yml adds, what it puts back is what docs.yml removes
       -> ListsAgreeTest
   P9  exact text of both trigger blocks and of docs.yml; a push is not filtered; no paths-ignore -> TextPinsTest
-  P10 docs.yml's job: the five shards, gates in shard 3, the pull-request job; the brief's modules are in the shards -> DocsJobTest
+  P10 docs.yml's jobs: changes, the docs job (the five shards, after changes), docs-gates (the gates, always), the pull-request job;
+      the brief's modules are in the shards -> DocsJobTest (Task C-a.2: the gates left shard 3 for their own job)
   F3  no pattern uses ? + [ ] or an inner ! -> test_no_pattern_uses_a_character_the_model_does_not_cover
   T1-T3 (Task C-a.1) every job of both workflows has a literal timeout-minutes within its ceiling; the helper's value rows, K1 and
       K2 (K3 has no exception path) -> TimeoutPinTest
   PC1 numeric text of 4300 and 4301 digits, Unicode look-alikes (no str.lower, int() or exception group here) and BaseException-
       Group (absent on 3.9) -> PC1Test
-  H1  path-reading rows (symlink, FIFO, parent swapped, outside the root): not applicable, nothing here opens a path: the
-      workflows hold patterns and the test models read the workflow text."""
+  H1  path-reading rows (symlink, FIFO, parent swapped, outside the root): not applicable to the models above, nothing there opens
+      a path: the workflows hold patterns and the test models read the workflow text. The one path tests.ci_changes reads from
+      its input is GITHUB_OUTPUT (row C6 below).
+
+Task C-a.2 (tests of tests/ci_changes.py; each row is run on 3.9 and 3.13 by CI; the generators of C1 and C3 are the dimension
+tuples GEN_* and NAME_* below, their member counts are asserted):
+  C1  path x pattern, generated: every supported form (each optionally negated) x ALL_PATHS -> the model ``included`` above, and
+      the hand oracle ``is_docs`` for the real lists -> test_matcher_generated
+  C2  changed sets (docs only, code only, mixed, empty, only the plans root) -> true, false, false, true, true -> test_suite_decision
+  C3  names, generated (spaces, quotes, newline, non-UTF-8, surrogate-escaped, case variants, pathspec magic) -> exact and
+      case-sensitive; non-UTF-8 -> true -> test_names_generated
+  C4  unsupported patterns and shapes of the list -> true and a stderr line naming the entry -> test_unknown_pattern_runs_suite
+  C5  git failures (the git seam, and a real git) -> true -> test_git_failure_runs_suite, RealGitTest
+  C6  GITHUB_OUTPUT refused (a symbolic link) -> exit 1, nothing written; the docs job still runs -> test_output_refusal_fails_closed
+  C7  exact types and K1-K3 -> exit 2, refused, literal, true -> test_ci_changes_pc1_and_types
+  C8  wiring of docs.yml -> DocsJobTest, TextPinsTest
+  C9  timeouts of the two new jobs -> TimeoutPinTest
+  The shared writer ci_mutants._write_output has its own path and type rows in tests/test_ci_mutants.py (the line-69 matrix for
+  GITHUB_OUTPUT); row C6 is the one row that proves this command refuses and reports its refusal."""
+import builtins
+import contextlib
 import functools
+import io
 import itertools
 import os
 import re
+import subprocess
+import sys
+import tempfile
 import unittest
+from unittest import mock
 
+from tests import ci_changes
 from tests import ci_shards
+from tests import helpers as h
 from tests import test_self_adoption as sa
 
 REPO = sa.REPO
@@ -117,6 +144,11 @@ DOCS_HEAD = (
     "# (the same five shards as strict-delivery.yml, so no list of test modules can drift) and the pull-request job. The list below is the\n"
     "# one strict-delivery.yml removes from its own pull_request filter (a test pins that the two agree); a pull request that changes both\n"
     "# docs and code runs both workflows. A push is never filtered here: it has no trigger.\n"
+    # Task C-a.2 (edited on purpose): the suite waits for the job changes, and the gates have a job of their own
+    "# Task C-a.2 (owner approval 2026-12-14): the suite (the job docs) runs only when strict-delivery.yml does not run for the pull request:\n"
+    "# the job changes decides (python -m tests.ci_changes prints suite=false only when it is certain that strict-delivery.yml runs), and the\n"
+    "# condition of the job docs is fail closed (!= 'false': a changes job that failed or printed nothing still runs the suite). The gates run\n"
+    "# in a job of their own, docs-gates, which always runs.\n"
     "on:\n" + "\n".join(DOCS_ON) + "\n"
     "\n"
     "permissions:\n"
@@ -127,7 +159,27 @@ DOCS_HEAD = (
     "  cancel-in-progress: true\n"
     "\n"
     "jobs:\n"
+    "  changes:\n"
+    "    runs-on: ubuntu-24.04\n"
+    "    timeout-minutes: 10\n"
+    "    outputs:\n"
+    "      suite: ${{ steps.c.outputs.suite }}\n"
+    "    steps:\n"
+    "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1\n"
+    "        with:\n"
+    "          fetch-depth: 0\n"
+    "      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0\n"
+    "        with:\n"
+    "          python-version: \"3.13\"\n"
+    "      - id: c\n"
+    "        env:\n"
+    "          BASE_REF: ${{ github.base_ref }}\n"
+    "          HEAD_SHA: ${{ github.event.pull_request.head.sha }}\n"
+    "        run: python -m tests.ci_changes --base \"origin/$BASE_REF\" --head \"$HEAD_SHA\"\n"
+    "\n"
     "  docs:\n"
+    "    needs: changes\n"
+    "    if: ${{ !cancelled() && needs.changes.outputs.suite != 'false' }}\n"
     "    runs-on: ubuntu-24.04\n"
     "    timeout-minutes: 30\n"  # Task C-a.1 (edited on purpose; owner D1 (a) 2026-12-14): a literal timeout on the job
     "    strategy:\n"
@@ -143,18 +195,27 @@ DOCS_HEAD = (
     "        with:\n"
     "          python-version: \"3.13\"\n"
     "      - run: " + sa.SUITE_UBUNTU + "\n"  # Task CImut.T5 (edited on purpose): this job is ubuntu only: one worker
-    "      # the gates run in the lightest shard, as in strict-delivery.yml\n"
+    "\n"
+    # Task C-a.2 (edited on purpose): the gates left shard 3 for a job of their own (the three steps lost their `if`)
+    "  # the gates of a docs pull request: they run whether or not the suite does\n"
+    "  docs-gates:\n"
+    "    runs-on: ubuntu-24.04\n"
+    "    timeout-minutes: 15\n"
+    "    steps:\n"
+    "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1\n"
+    "        with:\n"
+    "          fetch-depth: 0\n"
+    "      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0\n"
+    "        with:\n"
+    "          python-version: \"3.13\"\n"
     "      - name: Index the generated files\n"
-    "        if: ${{ !cancelled() && matrix.shard == 3 }}\n"
     "        run: python -m gates index\n"
     "      - name: Create the local base branch\n"
-    "        if: ${{ !cancelled() && matrix.shard == 3 }}\n"
     "        env:\n"
     "          BASE_REF: ${{ github.base_ref }}\n"
     "        run: |\n"
     "          git rev-parse --verify --quiet \"refs/heads/$BASE_REF\" > /dev/null || git branch \"$BASE_REF\" \"origin/$BASE_REF\"\n"
     "      - name: Run the gates\n"
-    "        if: ${{ !cancelled() && matrix.shard == 3 }}\n"
     "        run: python -m gates run_all --base origin/${{ github.base_ref }}\n"
     "\n"
     "  # Task P3.1: a pull request is also checked at its head sha, with every integration branch of a program present.\n"
@@ -524,13 +585,37 @@ class DocsJobTest(unittest.TestCase):
         self.assertNotIn("unittest", self.docs)  # no hand-picked list of modules that could drift
         self.assertNotIn("tests.test_", self.docs)
 
-    def test_the_gates_run_in_the_lightest_shard_after_the_suite(self):  # P10 (owner addition 1 for this file too)
-        main_shard = sa.job_text(sa.read_text(os.path.join(REPO, MAIN_WF)), "shard")
+    def test_the_gates_run_in_their_own_job(self):  # P10 (Task C-a.2, edited on purpose; was test_the_gates_run_in_the_lightest_shard_after_the_suite)
+        # the docs job holds the suite only: its three gates steps left for the job docs-gates, which has no `if` and no `needs`
         runs_ = [st["run"] for st in sa.steps(self.job) if "run" in st]
-        self.assertEqual(runs_, [sa.SUITE_UBUNTU, "python -m gates index", "|", "python -m gates run_all --base origin/${{ github.base_ref }}"])
-        self.assertEqual([st["if"] for st in sa.steps(self.job) if "if" in st], ["${{ !cancelled() && matrix.shard == 3 }}"] * 3)
-        self.assertEqual([st["if"] for st in sa.steps(main_shard) if "if" in st][0], "${{ !cancelled() && matrix.shard == 3 }}")  # the same shard
-        self.assertEqual(sa.step_order(self.job), ["checkout", "setup-python", "shard", "index", "base", "run_all"])
+        self.assertEqual(runs_, [sa.SUITE_UBUNTU])
+        self.assertEqual([st["if"] for st in sa.steps(self.job) if "if" in st], [])
+        self.assertEqual(sa.step_order(self.job), ["checkout", "setup-python", "shard"])
+        gates = sa.job_text(self.docs, "docs-gates")
+        self.assertNotEqual(gates, "")
+        self.assertEqual([st["run"] for st in sa.steps(gates) if "run" in st],
+                         ["python -m gates index", "|", "python -m gates run_all --base origin/${{ github.base_ref }}"])
+        self.assertEqual(sa.step_order(gates), ["checkout", "setup-python", "index", "base", "run_all"])
+        self.assertEqual([st for st in sa.steps(gates) if "if" in st], [])  # no step has an `if`
+        self.assertEqual([ln for ln in gates.split("\n") if re.match(r"    (if|needs):", ln)], [])  # nor does the job: it always runs
+        self.assertEqual(sa.steps(gates)[0]["fetch-depth"], "0")  # the gates read the base branch and the history
+        self.assertEqual([st["python-version"] for st in sa.steps(gates) if "python-version" in st], ['"3.13"'])
+        self.assertIn("    runs-on: ubuntu-24.04", sa.code_lines(gates))
+        self.assertEqual(self.docs.count("  docs-gates:\n"), 1)
+
+    def test_the_docs_job_waits_for_changes_with_a_fail_closed_condition(self):  # P10 (Task C-a.2, row 8.1)
+        # != 'false', not == 'true': a changes job that failed or printed nothing has an empty output, and the suite still runs
+        lines = self.job.split("\n")
+        self.assertIn("    needs: changes", lines)
+        self.assertIn("    if: ${{ !cancelled() && needs.changes.outputs.suite != 'false' }}", lines)
+        self.assertNotIn("== 'true'", self.docs)
+        changes = sa.job_text(self.docs, "changes")
+        self.assertEqual(sa.steps(changes)[2]["id"], "c")
+        self.assertEqual(sa.steps(changes)[2]["run"], 'python -m tests.ci_changes --base "origin/$BASE_REF" --head "$HEAD_SHA"')
+        self.assertIn("      suite: ${{ steps.c.outputs.suite }}", changes.split("\n"))
+        self.assertEqual(sa.steps(changes)[0]["fetch-depth"], "0")
+        self.assertEqual([st["python-version"] for st in sa.steps(changes) if "python-version" in st], ['"3.13"'])
+        self.assertEqual(self.docs.count("  changes:\n"), 1)
 
     def test_the_pull_request_job_is_the_one_of_the_main_workflow(self):  # P10 (owner addition 3)
         main = sa.read_text(os.path.join(REPO, MAIN_WF))
@@ -547,24 +632,17 @@ class DocsJobTest(unittest.TestCase):
         self.assertEqual(sorted(placed), sorted(listed))  # every module, once: the five shards are the whole suite
 
     def test_actions_are_the_pinned_ones(self):  # P10
-        expect = ["%s@%s" % (repo, sa.PINS[repo][0]) for repo in ("actions/checkout", "actions/setup-python")] * 2  # docs job, pr job
+        # Task C-a.2 (edited on purpose): four jobs hold the pair (changes, docs, docs-gates, pull-request); was two
+        expect = ["%s@%s" % (repo, sa.PINS[repo][0]) for repo in ("actions/checkout", "actions/setup-python")] * 4
         self.assertEqual(sa.uses(self.docs), expect)
         for repo, (sha, tag) in sa.PINS.items():
             self.assertIn("uses: %s@%s  # %s\n" % (repo, sha, tag), self.docs)
         self.assertEqual(sa.steps(self.job)[0]["fetch-depth"], "0")
 
-    def test_the_lightest_shard_is_a_shard_of_the_split(self):  # P10: shard 3 exists; its load is within one module of the lightest
-        root = os.path.join(REPO, "tests")
-        weights = {n: ci_shards.weight(root, n) for n in ci_shards.list_modules(root)}
-        loads = [sum(weights[n] for n in shard) for shard in ci_shards.split(weights, 5)]
-        self.assertEqual(len(loads), 5)
-        self.assertLessEqual(loads[2] - min(loads), max(weights.values()))  # the greedy split keeps every shard within one module
-
-
 # ---- Task C-a.1: every job of the two suite workflows has a literal timeout within its ceiling (C-a.2 and CI30.4a reuse these) ----
 # The ceilings are written by hand (owner D1 (a), 2026-12-14: the shard job 75 minutes now, 30 after Task CI30.3b)
 CEILING = {(MAIN_WF, "shard"): 75, (MAIN_WF, "gates"): 10, (MAIN_WF, "pull-request"): 15,
-           (DOCS_WF, "docs"): 30, (DOCS_WF, "pull-request"): 15}
+           (DOCS_WF, "changes"): 10, (DOCS_WF, "docs"): 30, (DOCS_WF, "docs-gates"): 15, (DOCS_WF, "pull-request"): 15}  # C-a.2: two jobs
 TIMEOUT_KEY = "timeout-minutes"
 TIMEOUT_LINE = "    timeout-minutes: "  # a job's own key, at four spaces; the text after it is the raw value
 
@@ -637,6 +715,8 @@ class TimeoutPinTest(unittest.TestCase):
         self.assertEqual(CEILING, {(".github/workflows/strict-delivery.yml", "shard"): 75,
                                    (".github/workflows/strict-delivery.yml", "gates"): 10,
                                    (".github/workflows/strict-delivery.yml", "pull-request"): 15,
+                                   # Task C-a.2 (edited on purpose): the two jobs it adds to docs.yml, by hand (plan C-a.2)
+                                   (".github/workflows/docs.yml", "changes"): 10, (".github/workflows/docs.yml", "docs-gates"): 15,
                                    (".github/workflows/docs.yml", "docs"): 30, (".github/workflows/docs.yml", "pull-request"): 15})
 
     def test_timeout_pin_accepts_a_literal_within_the_ceiling(self):  # T2
@@ -708,6 +788,494 @@ class PC1Test(unittest.TestCase):
             data.decode("ascii")
         with open(os.path.join(REPO, "tests", "test_ci_changes.py"), "rb") as fh:  # this module's own code (not its comments)
             self.assertNotIn(b"except " + b"*", fh.read())
+
+
+# ---- Task C-a.2: tests/ci_changes.py decides whether the docs suite must run ----
+REAL_MAIN_TEXT = sa.read_text(os.path.join(REPO, MAIN_WF))
+BASE = "origin/main"
+HEAD = "89abcdef0123456789abcdef0123456789abcdef"
+MERGE_BASE = "0123456789abcdef0123456789abcdef01234567"
+
+# C1 generator (dimensions, then the full product, no filter: every member is only a string): form x stem x negation
+GEN_FORMS = (("**", ("",)),
+             ("X/**", ("docs", "gates", ".strict-delivery/state/plans", "a b", ".superpowers")),
+             ("**.md", ("",)),
+             ("X/**.md", ("gates", ".strict-delivery", "docs", "a/b")),
+             ("exact", ("README.md", "LICENSE", "docs", "x.md", "a/b.md", "my file.md")))
+GEN_NEGATION = ("", "!")
+GEN_PAIR = ("**", "!**", "docs/**", "!docs/**", "**.md", "!**.md", "gates/**.md", "!gates/**.md", "README.md", "!README.md")  # ordered pairs
+GEN_EXTRA = ("xmd", "docs/xmd", "gates/xmd", "a b/x", "a b/x.md", "a b", "a/b.md", "a/b.md/c", "a/b", "docs/", "gates/", ".md", "docs/.md",
+             "gates/.md", "docs/a.md/", "README.md/", "README.md/x", "gates", "gatesx.md", "LICENSE/x", "x/README.md", "my file.md.x")
+# C3 generator: directory part x name part; the filter drops the empty name and any name with a NUL (git cannot print one)
+NAME_DIRS = ("", "docs/", "gates/", "Gates/", "TESTS/", "tests/", "Docs/", "DOCS/", ".strict-delivery/state/plans/", ".Strict-Delivery/",
+             "a/", "a b/", 'q"u/', "n\nl/", ":(top)", ":(top)gates/", "docs /")
+NAME_STEMS = ("x.py", "x.md", "README.md", "readme.md", "LICENSE", "License", "my file.md", 'q"uote.py', "a\nb.md", ":(top)x", ":(top)x.md",
+              ":(glob)*.py", "-x", "x y.md", "xmd")
+# C3 bytes members that are not UTF-8 (the last two: a surrogate-escaped name and a lone surrogate written with surrogatepass)
+NAME_NON_UTF8 = (b"\xff", b"a\xffb.md", b"docs/\xc3(.md", b"gates/\xfe\xff.py", b"\xed\xa0\x80", b"gates/\xc0\xaf.py",
+                 "docs/a\udcffb.md".encode("utf-8", "surrogateescape"), "docs/\ud800x.md".encode("utf-8", "surrogatepass"))
+
+
+def pattern_text(form, stem):
+    return {"**": "**", "X/**": stem + "/**", "**.md": "**.md", "X/**.md": stem + "/**.md", "exact": stem}[form]
+
+
+def gen_patterns():
+    return [neg + pattern_text(form, stem) for form, stems in GEN_FORMS for stem in stems for neg in GEN_NEGATION]
+
+
+def gen_names():
+    return sorted({d + s for d in NAME_DIRS for s in NAME_STEMS if d + s and "\0" not in d + s})
+
+
+class Str(str):
+    pass
+
+
+class Dict(dict):
+    pass
+
+
+class List(list):
+    pass
+
+
+def git_seam(changed=(), merge_base=None, diff=None):
+    """A git seam: ``merge_base`` and ``diff`` are each a result (exit code, bytes) or an exception to raise; the default answers a
+    clean merge base and the NUL-terminated names of ``changed``. ``.calls`` holds every command list it was given."""
+    calls = []
+
+    def git(argv):
+        calls.append(list(argv))
+        answer = merge_base if argv[3] == "merge-base" else diff
+        if answer is None:
+            answer = (0, (MERGE_BASE + "\n").encode()) if argv[3] == "merge-base" else (
+                0, b"".join(name.encode("utf-8") + b"\0" for name in changed))
+        if isinstance(answer, BaseException):
+            raise answer
+        return answer
+    git.calls = calls
+    return git
+
+
+class CaseBase(unittest.TestCase):
+    """A root holding the real strict-delivery.yml, an output file path and ``run_main``, which calls the production ``main``."""
+
+    def setUp(self):
+        holder = tempfile.TemporaryDirectory()
+        self.addCleanup(holder.cleanup)
+        self.tmp = os.path.realpath(holder.name)
+        self.root = os.path.join(self.tmp, "root")
+        self.output = os.path.join(self.tmp, "github_output")  # a file a test makes itself; run_main uses a fresh one per call
+        self.calls = 0
+        self.put_workflow(REAL_MAIN_TEXT.encode("utf-8"))
+
+    def put_workflow(self, data, root=None):
+        path = os.path.join(self.root if root is None else root, MAIN_WF)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as fh:
+            fh.write(data)
+
+    def run_main(self, git, argv=None, env=None, root=None):
+        """(exit code, stdout, stderr, text of the output file or None) of ``ci_changes.main``. Without ``env`` the output file is a
+        fresh path of this test's directory, so the text written is that of this call alone."""
+        argv = ["--base", BASE, "--head", HEAD] if argv is None else argv
+        self.calls += 1
+        env = {"GITHUB_OUTPUT": os.path.join(self.tmp, "github_output_%d" % self.calls)} if env is None else env
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = ci_changes.main(argv, root=self.root if root is None else root, env=env, git=git)
+        written, path = None, env.get("GITHUB_OUTPUT") if isinstance(env, dict) else None
+        if type(path) is str and os.path.isfile(path):
+            with open(path, encoding="utf-8") as fh:
+                written = fh.read()
+        return code, out.getvalue(), err.getvalue(), written
+
+    def assert_suite(self, result, suite, reason=None):
+        """Exit 0, ``suite=<suite>`` printed and written, and stderr holding exactly the one fallback line ``reason`` (None: nothing)."""
+        code, out, err, written = result
+        self.assertEqual((code, out, written), (0, "suite=%s\n" % suite, "suite=%s\n" % suite), result)
+        if reason is None:
+            self.assertEqual(err, "")
+        else:
+            self.assertEqual(err, "ci_changes: suite=true because %s\n" % reason)
+
+
+def workflow_with(entries, before="", after=""):
+    """A workflow text whose pull_request trigger lists ``entries`` (each quoted as written)."""
+    return ("name: fixture\n\non:\n  push:\n    branches: [main]\n  pull_request:\n" + before + "    paths:\n"
+            + "".join("      - '%s'\n" % entry for entry in entries) + after + "\njobs: {}\n")
+
+
+class MatcherTest(unittest.TestCase):
+    PATHS = sorted(set(ALL_PATHS) | set(GEN_EXTRA))
+
+    def test_supported_forms_and_the_generator(self):  # C1
+        self.assertEqual(ci_changes.SUPPORTED, ("**", "X/**", "**.md", "X/**.md", "exact"))
+        self.assertEqual([form for form, _ in GEN_FORMS], list(ci_changes.SUPPORTED))  # the generator has every form, in order
+        self.assertEqual(len(gen_patterns()), 34)
+        self.assertEqual(len(set(gen_patterns())), 34)
+        self.assertEqual((len(ALL_PATHS), len(self.PATHS)), (1185, 1203))  # the 1185 paths of the model's tests and 18 more
+        self.assertEqual(ci_changes.read_patterns("on:\n" + "\n".join(MAIN_ON) + "\n"), MAIN)  # every entry of both real lists is a supported form
+        self.assertEqual(ci_changes.read_patterns("on:\n" + "\n".join(DOCS_ON) + "\n"), DOCS)
+        self.assertEqual(ci_changes.read_patterns(REAL_MAIN_TEXT), MAIN)  # and the real file is read as the pinned list
+
+    def test_matcher_generated(self):  # C1: rows 1.1-1.11
+        bad = []
+        for pattern in gen_patterns():  # 1.1-1.10: each form, plain and negated, single-form lists
+            for path in self.PATHS:
+                if ci_changes.included([pattern], path) is not included([pattern], path):
+                    bad.append((pattern, path))
+        for first, second in itertools.product(GEN_PAIR, GEN_PAIR):  # the order rule: every ordered pair of lists of two
+            for path in self.PATHS:
+                if ci_changes.included([first, second], path) is not included([first, second], path):
+                    bad.append(([first, second], path))
+        self.assertEqual(bad[:5], [])
+        for path in self.PATHS:  # 1.11: the real lists against the hand oracle
+            self.assertIs(ci_changes.included(MAIN, path), not is_docs(path), path)
+            self.assertIs(ci_changes.included(DOCS, path), is_docs(path), path)
+
+    def test_hand_cases(self):  # C1: a hand-written verdict per form, so the model cannot make the generated rows vacuous
+        for patterns, path, want in ((["**"], "a/b", True), (["**"], "", True), (["**", "!**"], "a", False), (["!**", "**"], "a", True),
+                                     (["docs/**"], "docs/a/b", True), (["docs/**"], "docsx/a", False), (["docs/**"], "docs", False),
+                                     (["docs/**"], "a/docs/x", False), (["**.md"], "a\nb.md", True), (["**.md"], "xmd", False),
+                                     (["**.md"], "x.md.bak", False), (["gates/**.md"], "gates/a/x.md", True),
+                                     (["gates/**.md"], "gates/x.py", False), (["gates/**.md"], "x.md", False),
+                                     (["gates/**.md"], "gatesx/x.md", False), (["gates/**.md"], "gates/xmd", False),
+                                     (["README.md"], "README.md", True), (["README.md"], "README.md/x", False),
+                                     (["README.md"], "readme.md", False), (["**", "!docs/**", "docs/a/**"], "docs/a/b", True),
+                                     (["**", "docs/a/**", "!docs/**"], "docs/a/b", False), ([], "a", False)):
+            self.assertIs(ci_changes.included(patterns, path), want, (patterns, path))
+        for patterns, changed, want in ((["**"], ["a"], False), (["**"], [], True), (["docs/**"], ["a", "b"], True),
+                                        (["docs/**"], ["a", "docs/b"], False), ([], ["a"], True)):
+            self.assertIs(ci_changes.decide(changed, patterns), want, (patterns, changed))
+
+
+class SuiteDecisionTest(CaseBase):
+    def test_suite_decision(self):  # C2: rows 2.1-2.5
+        cases = ((["docs/a.md", "README.md"], "true"),  # 2.1 docs only
+                 (["gates/x.py"], "false"),  # 2.2 code only
+                 (["docs/a.md", "gates/x.py"], "false"),  # 2.3 mixed
+                 ([], "true"),  # 2.4 empty (fail closed, with its stderr line)
+                 ([".strict-delivery/state/plans/p/ledger.md"], "true"))  # 2.5 only the plans root
+        for changed, want in cases:
+            with self.subTest(changed):
+                git = git_seam(changed)
+                result = self.run_main(git)
+                self.assert_suite(result, want, None if changed else "no file changed")
+                self.assertEqual(git.calls, [["git", "-C", self.root, "merge-base", BASE, HEAD],
+                                             ["git", "-C", self.root, "diff", "--name-only", "-z", "--no-renames", MERGE_BASE, HEAD]])
+                self.assertIs(ci_changes.decide(changed, MAIN), want == "true")
+
+    def test_the_default_root_is_the_repository(self):  # C2: root None reads this repository's strict-delivery.yml
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = ci_changes.main(["--base", BASE, "--head", HEAD], env={}, git=git_seam(["gates/x.py"]))
+        self.assertEqual((code, out.getvalue(), err.getvalue()), (0, "suite=false\n", ""))
+
+    def test_the_output_is_one_line_appended(self):  # C2: the writer appends: an earlier line stays, no multi-line form
+        with open(self.output, "w", encoding="utf-8") as fh:
+            fh.write("earlier=1\n")
+        result = self.run_main(git_seam(["gates/x.py"]), env={"GITHUB_OUTPUT": self.output})
+        self.assertEqual(result, (0, "suite=false\n", "", "earlier=1\nsuite=false\n"))
+
+
+class NamesTest(CaseBase):
+    def test_names_generated(self):  # C3: rows 3.1-3.7
+        names = gen_names()
+        self.assertEqual(len(names), 254)  # 17 directory forms x 15 name forms = 255; the filter drops one (":(top)" + "x.md" is ":(top)x.md")
+        for name in names:
+            want = is_docs(name)  # the hand oracle: docs -> the suite must run
+            self.assertIs(ci_changes.included(MAIN, name), not want, ascii(name))  # exact and case-sensitive
+            result = self.run_main(git_seam([name]), env={})
+            self.assertEqual(result, (0, "suite=%s\n" % ("true" if want else "false"), "", None), ascii(name))
+        # 3.6 case variants: the roots are case-sensitive (the first line of the list includes the name, an .md is removed again)
+        self.assertIs(ci_changes.included(MAIN, "Gates/x.md"), False)
+        self.assertIs(ci_changes.included(MAIN, "TESTS/x.md"), False)
+        self.assertIs(ci_changes.included(MAIN, "gates/x.md"), True)
+        self.assertIs(ci_changes.included(MAIN, "Gates/x.py"), True)
+        # 3.7 pathspec magic is only text: no name is a pathspec, and :(top)x is an ordinary file name
+        self.assertIs(ci_changes.included(["!:(top)x", "**"], ":(top)x"), True)
+        self.assertIs(ci_changes.included([":(top)x"], "x"), False)
+        self.assertIs(ci_changes.included([":(top)x"], ":(top)x"), True)
+        self.assertEqual(self.run_main(git_seam([":(top)x.md"]), env={})[1], "suite=true\n")
+
+    def test_a_name_that_is_not_utf8_runs_the_suite(self):  # C3: rows 3.4-3.5, alone and next to a name that would make it false
+        reason = "a changed path is not UTF-8"
+        for raw in NAME_NON_UTF8:
+            for before in (b"", b"gates/x.py\0", b"README.md\0"):
+                with self.subTest(ascii(raw), before=before):
+                    git = git_seam(diff=(0, before + raw + b"\0"))
+                    self.assert_suite(self.run_main(git), "true", reason)
+
+
+class UnsupportedPatternTest(CaseBase):
+    BAD = ("*.py", "?", "[a]", "{a,b}", "a!b", "*", "a?b", "a+b", "a]", "!!x", "!a!b", "\\a", "", "!", "**/x", "a/**/b", "docs/*", "a**.md",
+           "/**", "x/**.mdx", "**.MD", "***", "docs/**/", "*.md", "a/*.md", "X/**{", "**.md?")
+
+    def test_unknown_pattern_runs_suite(self):  # C4: rows 4.1-4.5 and the rest of the class
+        for bad in self.BAD:
+            with self.subTest(bad):
+                self.put_workflow(workflow_with(["**", bad]).encode("utf-8"))
+                result = self.run_main(git_seam(["gates/x.py"]))  # would be false with the supported entry alone
+                code, out, err, written = result
+                self.assertEqual((code, out, written), (0, "suite=true\n", "suite=true\n"), result)
+                self.assertEqual(err.count("\n"), 1, err)
+                self.assertTrue(err.startswith("ci_changes: suite=true because unsupported pattern %s" % ascii(bad)), err)
+                with self.assertRaises(ValueError) as caught:  # the library functions refuse it too, naming the entry
+                    ci_changes.read_patterns(workflow_with(["**", bad]))
+                self.assertIn(ascii(bad), str(caught.exception))
+                with self.assertRaises(ValueError):
+                    ci_changes.included(["**", bad], "a")
+                with self.assertRaises(ValueError):
+                    ci_changes.decide(["a"], ["**", bad])
+
+    def test_read_patterns_reads_only_the_shape_it_knows(self):  # C4
+        self.assertEqual(ci_changes.read_patterns(workflow_with(["**", "!docs/**"])), ["**", "!docs/**"])
+        self.assertEqual(ci_changes.read_patterns(workflow_with(["a"], before="    types: [opened]\n")), ["a"])
+        self.assertEqual(ci_changes.read_patterns(workflow_with(["a", "!b"], after="      # a comment\n\n      - 'c'  # kept\n")), ["a", "!b", "c"])
+        self.assertEqual(ci_changes.read_patterns("name: x\n"), [])  # no trigger: nothing included, so the suite runs
+        self.assertEqual(ci_changes.read_patterns("on:\n  push:\n    paths:\n      - 'x'\n"), [])  # only pull_request is read
+        for text in (workflow_with(["a"], before="    branches: [main]\n"), workflow_with(["a"], before="    paths-ignore:\n      - 'b'\n"),
+                     workflow_with(["a"], after="      - \"b\"\n"), workflow_with(["a"], after="      - b\n"),
+                     workflow_with(["a"], after="      - 'b' 'c'\n")):
+            with self.subTest(text):
+                with self.assertRaises(ValueError):
+                    ci_changes.read_patterns(text)
+                self.put_workflow(text.encode("utf-8"))
+                result = self.run_main(git_seam(["gates/x.py"]))
+                self.assertEqual(result[:2], (0, "suite=true\n"), result)
+                self.assertTrue(result[2].startswith("ci_changes: suite=true because unsupported "), result)
+
+    def test_an_unreadable_workflow_runs_the_suite(self):  # C4: an unreadable strict-delivery.yml
+        git = git_seam(["gates/x.py"])
+        result = self.run_main(git, root=os.path.join(self.tmp, "no_such_root"))
+        self.assert_suite(result, "true", "%s cannot be read (No such file or directory)" % MAIN_WF)
+        self.assertEqual(git.calls, [])  # nothing is asked of git before the list is known
+        bad = os.path.join(self.tmp, "bad_root")
+        self.put_workflow(b"on:\n  pull_request:\n    paths:\n      - '\xff'\n", root=bad)  # not UTF-8
+        self.assert_suite(self.run_main(git_seam(["gates/x.py"]), root=bad), "true", "%s cannot be read (UnicodeDecodeError)" % MAIN_WF)
+
+
+class GitFailureTest(CaseBase):
+    def test_git_failure_runs_suite(self):  # C5: rows 5.1-5.4 and the odd outputs; each would make the suite false if it were believed
+        names = b"gates/x.py\0"
+        ok = (0, (MERGE_BASE + "\n").encode())
+        cases = (
+            ("merge-base fails, prints a commit id", git_seam(merge_base=(128, ok[1]), diff=(0, names)), "git merge-base failed (exit 128)"),  # 5.1
+            ("no shared history", git_seam(merge_base=(1, b""), diff=(0, names)), "git merge-base failed (exit 1)"),  # 5.2
+            ("diff fails, prints a name", git_seam(diff=(128, names)), "git diff failed (exit 128)"),  # 5.3
+            ("diff output is not NUL-terminated", git_seam(diff=(0, b"gates/x.py\0docs/a.md")), "git diff output is not NUL-terminated"),  # 5.4
+            ("one name, no NUL", git_seam(diff=(0, b"gates/x.py")), "git diff output is not NUL-terminated"),
+            ("merge-base prints nothing", git_seam(merge_base=(0, b""), diff=(0, names)), "git merge-base printed no commit id"),
+            ("merge-base prints an option", git_seam(merge_base=(0, b"--output=x\n"), diff=(0, names)), "git merge-base printed no commit id"),
+            ("merge-base prints a short id", git_seam(merge_base=(0, b"abc123\n"), diff=(0, names)), "git merge-base printed no commit id"),
+            ("merge-base prints two lines", git_seam(merge_base=(0, ok[1] * 2), diff=(0, names)), "git merge-base printed no commit id"),
+            ("git cannot start", git_seam(merge_base=OSError("no git")), "git could not run (OSError)"),
+            ("git raises in diff", git_seam(diff=RuntimeError("x")), "git could not run (RuntimeError)"),
+            ("a list, not a tuple", git_seam(diff=[0, names]), "git returned a result that is not (exit code, bytes)"),
+            ("text, not bytes", git_seam(diff=(0, "gates/x.py\0")), "git returned a result that is not (exit code, bytes)"),
+            ("a bool exit code", git_seam(merge_base=(True, ok[1])), "git returned a result that is not (exit code, bytes)"),
+            ("three items", git_seam(diff=(0, names, b"")), "git returned a result that is not (exit code, bytes)"),
+            ("None", git_seam(diff=(None, None)), "git returned a result that is not (exit code, bytes)"))
+        for name, git, reason in cases:
+            with self.subTest(name):
+                self.assert_suite(self.run_main(git), "true", reason)
+
+    def test_a_sha256_merge_base_is_accepted(self):  # C5: the merge base may be 64 hex digits
+        git = git_seam(["gates/x.py"], merge_base=(0, ("a" * 64 + "\n").encode()))
+        self.assert_suite(self.run_main(git), "false")
+        self.assertEqual(git.calls[1][-2], "a" * 64)
+
+
+class OutputRefusalTest(CaseBase):
+    def test_output_refusal_fails_closed(self):  # C6: row 6.1
+        target = os.path.join(self.tmp, "target")
+        with open(target, "w", encoding="utf-8") as fh:
+            fh.write("")
+        link = os.path.join(self.tmp, "link")
+        os.symlink(target, link)
+        result = self.run_main(git_seam(["README.md"]), env={"GITHUB_OUTPUT": link})
+        code, out, err, _ = result
+        self.assertEqual(code, 1)
+        self.assertEqual(out, "suite=true\n")  # the value is still printed
+        self.assertTrue(err.startswith("ERROR output: cannot write GITHUB_OUTPUT ("), err)
+        self.assertEqual(err.count("\n"), 1, err)
+        with open(target, encoding="utf-8") as fh:
+            self.assertEqual(fh.read(), "")  # nothing was written through the link
+        self.assertTrue(os.path.islink(link))
+        # the job `changes` fails and its output stays empty, and the docs job still runs: its condition is != 'false'
+        job = sa.job_text(sa.read_text(os.path.join(REPO, DOCS_WF)), "docs")
+        condition = [ln for ln in job.split("\n") if ln.startswith("    if: ")]
+        self.assertEqual(condition, ["    if: ${{ !cancelled() && needs.changes.outputs.suite != 'false' }}"])
+        for output, runs_suite in (("", True), ("true", True), ("false", False)):  # (the condition, read by hand)
+            self.assertIs(output != "false", runs_suite)
+
+    def test_a_relative_output_path_is_refused(self):  # C6: the writer's own refusal of a relative path, reported the same way
+        code, out, err, _ = self.run_main(git_seam(["README.md"]), env={"GITHUB_OUTPUT": "out.txt"})
+        self.assertEqual((code, out), (1, "suite=true\n"))
+        self.assertEqual(err, "ERROR output: GITHUB_OUTPUT must be an absolute path, got 'out.txt'\n")
+        self.assertFalse(os.path.exists("out.txt"))
+
+
+class TypesTest(CaseBase):
+    def refused(self, git, **kwargs):
+        argv = kwargs.pop("argv", ["--base", BASE, "--head", HEAD])
+        result = self.run_main(git, argv=argv, **kwargs)
+        self.assertEqual((result[0], result[1], result[3]), (2, "", None), result)  # nothing printed, nothing written
+        self.assertTrue(result[2].startswith("ci_changes: refused: "), result)
+        self.assertEqual(result[2].count("\n"), 1, result)
+        self.assertLess(len(result[2]), 500)  # a long value is cut, not copied
+        return result
+
+    def test_ci_changes_pc1_and_types(self):  # C7: rows 7.1-7.7
+        git = git_seam(["gates/x.py"])
+        self.refused(git, argv=("--base", BASE, "--head", HEAD))  # 7.1 a tuple
+        self.refused(git, argv=List(["--base", BASE, "--head", HEAD]))  # a list subclass
+        self.refused(git, argv=["--base", Str(BASE), "--head", HEAD])  # 7.2 a str subclass item
+        self.refused(git, argv=["--base", BASE, "--head", b"abc"])  # a bytes item
+        self.refused(git, root=Str(self.root))  # 7.7 root a str subclass
+        self.refused(git, root=self.root.encode())  # root bytes
+        self.refused(git, env=Dict({"GITHUB_OUTPUT": self.output}))  # env a dict subclass
+        self.refused(git, env={"GITHUB_OUTPUT": Str(self.output)})  # a str-subclass value
+        self.refused(git, env={"A": 1})  # a non-str value
+        self.refused(git, env=[("A", "b")])  # not a mapping
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):  # git not callable
+            code = ci_changes.main(["--base", BASE, "--head", HEAD], root=self.root, env={}, git=5)
+        self.assertEqual((code, out.getvalue()), (2, ""))
+        self.assertTrue(err.getvalue().startswith("ci_changes: refused: git must be None or a callable"), err.getvalue())
+        self.assertEqual(git.calls, [])  # nothing ran before the refusal
+        # os.environ itself and None are accepted as env (the real mapping; GITHUB_OUTPUT is set here to a file of this test)
+        with mock.patch.dict(os.environ, {"GITHUB_OUTPUT": self.output}):
+            for env in (None, os.environ):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(ci_changes.main(["--base", BASE, "--head", HEAD], root=self.root, env=env, git=git_seam(["gates/x.py"])), 0)
+        with open(self.output, encoding="utf-8") as fh:
+            self.assertEqual(fh.read(), "suite=false\nsuite=false\n")
+
+    def test_k1_digits_in_a_ref_are_refused_and_in_a_name_are_text(self):  # C7: rows 7.3-7.4, under every int limit of this interpreter
+        for limit in h.INT_LIMITS:
+            with h.int_limit(limit):
+                for digits in (4300, 4301):
+                    with self.subTest(limit=limit, digits=digits):
+                        git = git_seam(["gates/x.py"])
+                        self.refused(git, argv=["--base", "9" * digits, "--head", HEAD])  # 7.3, 7.4
+                        self.refused(git, argv=["--base", BASE, "--head", "9" * digits])
+                        self.assertEqual(git.calls, [])
+                        name = "9" * digits
+                        self.assertEqual(self.run_main(git_seam(["gates/" + name + ".md"]), env={})[1], "suite=false\n")
+                        self.assertEqual(self.run_main(git_seam(["docs/" + name + ".md"]), env={})[1], "suite=true\n")
+
+    def test_k2_a_supplementary_code_point_in_a_name_is_literal(self):  # C7: row 7.5
+        for name, suite in (("docs/\U0001e030.md", "true"), ("gates/\U0001e030.py", "false"), ("\U0001e030.md", "true"),
+                            ("\U0001e030/x.py", "false"), ("Gates/\U0001e030.md", "true")):
+            with self.subTest(ascii(name)):
+                self.assertEqual(self.run_main(git_seam([name]), env={}), (0, "suite=%s\n" % suite, "", None))
+        self.assertIs(ci_changes.included(["\U0001e030.md"], "\U0001e030.md"), True)
+        self.assertIs(ci_changes.included(["\U0001e030/**"], "\U0001e030/a"), True)
+        self.assertIs(ci_changes.included(["\U0001e030/**"], "\U0001e031/a"), False)
+
+    def test_k3_an_exception_group_from_the_git_seam_runs_the_suite(self):  # C7: row 7.6
+        if hasattr(builtins, "BaseExceptionGroup"):
+            group = getattr(builtins, "BaseExceptionGroup")
+            errors = (group("g", [KeyboardInterrupt(), ValueError("x")]), group("g", [ValueError("x"), OSError("y")]))
+            reason = "git could not run (%s)"
+            members = [(errors[0], reason % "BaseExceptionGroup"), (errors[1], reason % "ExceptionGroup")]
+        else:  # 3.9 has no exception group: the member that stands for it is a plain OSError
+            members = [(OSError("y"), "git could not run (OSError)")]
+        for error, reason in members:
+            for where in ("merge-base", "diff"):
+                with self.subTest(type(error).__name__, where=where):
+                    seam = {"merge_base": error} if where == "merge-base" else {"diff": error}
+                    self.assert_suite(self.run_main(git_seam(["gates/x.py"], **seam)), "true", reason)
+
+    def test_argv_refusals(self):  # C7: the grammar of the two options
+        git = git_seam(["gates/x.py"])
+        for argv in ([], ["--base", "a"], ["--head", "b"], ["--base", "a", "--head", "b", "--extra"], ["--base", "a", "--base", "b", "--head", "c"],
+                     ["--base", "-x", "--head", "b"], ["--base", "a b", "--head", "b"], ["--base", "", "--head", "b"], ["--base", "a", "--head"],
+                     ["--base", "é", "--head", "b"], ["--base", "a", "--head", "b", "c"], ["--base", "a" * 201, "--head", "b"],
+                     ["--base", "a", "--head", "--base"], ["--base", "a\n", "--head", "b"], ["--head", "b", "--head", "c", "--base", "a"],
+                     ["-base", "a", "--head", "b"], ["--base=a", "--head", "b"], ["--base", "a", "--head", "b\0"]):
+            with self.subTest(argv):
+                self.refused(git, argv=argv)
+        self.assertEqual(git.calls, [])
+        for argv in (["--base", "a" * 200, "--head", HEAD], ["--head", HEAD, "--base", BASE], ["--base", "origin/release/1.0+x@y_z-w", "--head", "0"]):
+            with self.subTest(argv):
+                self.assertEqual(self.run_main(git_seam(["gates/x.py"]), argv=argv, env={})[:2], (0, "suite=false\n"))
+
+    def test_the_command_line_is_wired(self):  # C7: `python -m tests.ci_changes` through the real interpreter, a refused argument
+        env = dict(os.environ)
+        env["PYTHONDONTWRITEBYTECODE"] = "1"
+        done = subprocess.run([sys.executable, "-m", "tests.ci_changes", "--base", "-x", "--head", "y"], cwd=REPO, env=env, check=False,
+                              stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.assertEqual((done.returncode, done.stdout), (2, b""))
+        self.assertTrue(done.stderr.startswith(b"ci_changes: refused: --base needs a ref or sha"), done.stderr)
+
+
+class RealGitTest(h.GitIsolatedTestCase):
+    """The same decisions through a real git (the default seam): a base branch, a feature branch, the changed set of `git diff -z`."""
+
+    def setUp(self):
+        super().setUp()
+        self.repo = self.work
+        h.git(self.repo, "init", "-q", "-b", "main")
+        h.git(self.repo, "config", "user.email", "fixture@example.invalid")
+        h.git(self.repo, "config", "user.name", "Fixture")
+        h.git(self.repo, "config", "commit.gpgsign", "false")
+        self.put(MAIN_WF, REAL_MAIN_TEXT)
+        self.put("gates/g.py", "g\n")
+        self.put("README.md", "r\n")
+        self.base = h.commit_all(self.repo, "base")
+        h.git(self.repo, "checkout", "-q", "-b", "feature")
+
+    def put(self, rel, text):
+        path = os.path.join(self.repo, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(text)
+
+    def decide(self, base="main", head=None):
+        head = head or h.git(self.repo, "rev-parse", "HEAD")
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = ci_changes.main(["--base", base, "--head", head], root=self.repo, env={})
+        self.assertEqual(code, 0)
+        return out.getvalue(), err.getvalue()
+
+    def test_docs_only_and_code_branches(self):  # C2 through a real git
+        self.put("docs/a.md", "a\n")
+        self.put("notes/n.md", "n\n")
+        h.commit_all(self.repo, "docs")
+        self.assertEqual(self.decide(), ("suite=true\n", ""))
+        self.put("gates/x.py", "x\n")
+        h.commit_all(self.repo, "code")
+        self.assertEqual(self.decide(), ("suite=false\n", ""))
+
+    def test_names_with_spaces_quotes_and_newlines_are_read_with_nul(self):  # C3 through a real git
+        self.put('docs/we"ird\nname b.md', "a\n")
+        h.commit_all(self.repo, "docs")
+        self.assertEqual(self.decide(), ("suite=true\n", ""))
+        self.put('gates/we"ird\nname b.py', "a\n")
+        h.commit_all(self.repo, "code")
+        self.assertEqual(self.decide(), ("suite=false\n", ""))
+
+    def test_a_rename_lists_both_names(self):  # C2: --no-renames, so a move out of a code root is a change of the code root
+        os.makedirs(os.path.join(self.repo, "docs"))
+        h.git(self.repo, "mv", "gates/g.py", "docs/g.py")
+        h.commit_all(self.repo, "move")
+        self.assertEqual(self.decide(), ("suite=false\n", ""))
+
+    def test_a_missing_base_and_no_shared_history_run_the_suite(self):  # C5 through a real git
+        self.put("gates/x.py", "x\n")
+        sha = h.commit_all(self.repo, "code")
+        out, err = self.decide(base="nosuch", head=sha)
+        self.assertEqual(out, "suite=true\n")
+        self.assertTrue(err.startswith("ci_changes: suite=true because git merge-base failed (exit "), err)
+        self.assertEqual(err.count("\n"), 1)
+        h.git(self.repo, "checkout", "-q", "--orphan", "other")
+        other = h.commit_all(self.repo, "unrelated")
+        self.assertEqual(self.decide(base="main", head=other), ("suite=true\n", "ci_changes: suite=true because git merge-base failed (exit 1)\n"))
 
 
 if __name__ == "__main__":
