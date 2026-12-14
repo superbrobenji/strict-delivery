@@ -66,7 +66,8 @@ M = {
     '4d4-b-43': ('gates/tools/init.py', '    if specs != plans and not faulted & {specs, plans}:', '    if specs != plans and faulted & {specs, plans}:'),
     '4d4-b-44': ('gates/tools/init.py', '        if same:\n            out.append(', '        if not same:\n            out.append('),
     # re-pointed in final review fix round 4 (F-20261213-7aw3: the call passes `extra.labelled`, the objects `_plan_hooks` names by a label; same mutation): 4d4-b-45
-    '4d4-b-45': ('gates/tools/init.py', '_doctor_existing(root, cfg, version, answers, not extra.hooks_refused, conflicts, extra.labelled)', '_doctor_existing(root, cfg, version, answers, extra.hooks_refused, conflicts, extra.labelled)'),
+    # re-pointed in FR1-c child 2a1 (the call passes `writes, extra.hooks` after `extra.labelled`, so the old text is a prefix of the line; same mutation): 4d4-b-45
+    '4d4-b-45': ('gates/tools/init.py', '_doctor_existing(root, cfg, version, answers, not extra.hooks_refused, conflicts, extra.labelled,', '_doctor_existing(root, cfg, version, answers, extra.hooks_refused, conflicts, extra.labelled,'),
     # F-20261211-ijdr F6 (the `!=` id of `_walk_fault`'s last-component guard) and the guards added by the fix of F-20261211-y6iv, -ijdr F5
     '4d4-b-46': ('gates/tools/init.py', '        if i == len(parts) - 1 and last == "file":\n', '        if i != len(parts) - 1 and last == "file":\n'),
     '4d4-b-47': ('gates/tools/init.py', '        if pair is not None:\n', '        if pair is None:\n'),
@@ -151,6 +152,21 @@ M = {
     '4d4-b-115': ('gates/tools/init.py', '| \\(| is not a directory)" % (re.escape(k), own)', '| \\(| is not a directory|$)" % (re.escape(k), own)'),
     # final review fix round 5 (F-20261213-uyxs, :84.1 one hand-picked id): `note` drops a fault only when its own object is one a `_plan_hooks` label names
     '4d4-b-116': ('gates/tools/init.py', '        if _fold(where) in labels:', '        if _fold(where) not in labels:'),
+    # FR1-c child 2a1 (Q-CFG30-1 (b), Q-CFG33-1 (a): `_existing_lines`, the call of `doctor.existing`; :84.1 guards per operand with boundary variants, :70 one id per
+    # message, none on calls, constants or arguments (:100); the 15 record kinds, the hook names and the fixed labels are enumerated by G-B (:84.4), so only the conditions are planted)
+    '4d4-b-117': ('gates/tools/init.py', 'ln.reason == doctor.FAILED_INDEXES:', 'ln.reason != doctor.FAILED_INDEXES:'),
+    '4d4-b-118': ('gates/tools/init.py', '        if (not judged and ln.id.startswith("doctor.githooks.")) or _fold(obj) in labels:', '        if (judged and ln.id.startswith("doctor.githooks.")) or _fold(obj) in labels:'),
+    '4d4-b-119': ('gates/tools/init.py', '        if faulted and ln.id == "doctor.githooks.hooks-path":', '        if not faulted and ln.id == "doctor.githooks.hooks-path":'),
+    '4d4-b-120': ('gates/tools/init.py', '            if full is not None and len(full) > len(cut):', '            if full is not None and len(full) < len(cut):'),
+    '4d4-b-121': ('gates/tools/init.py', '            elif obj == doctor.CONFIG and (cut in keys', '            elif obj != doctor.CONFIG and (cut in keys'),
+    '4d4-b-122': ('gates/tools/init.py', '            obj = where if fault is not None and where else head', '            obj = where if fault is None and where else head'),
+    '4d4-b-123': ('gates/tools/init.py', '        if _fold(obj) in labels:  # the object a', '        if _fold(obj) not in labels:  # the object a'),
+    '4d4-b-124': ('gates/tools/init.py', '        if _is_reported(obj, names):\n            continue\n        what, reasons, checks = grouped[obj]', '        if not _is_reported(obj, names):\n            continue\n        what, reasons, checks = grouped[obj]'),
+    '4d4-b-125': ('gates/tools/init.py', '        reasons.append(ln.reason[len(head) + 2:] if ln.reason.startswith(head + ": ") else ln.reason)', '        reasons.append(ln.reason[len(head) + 2:] if not ln.reason.startswith(head + ": ") else ln.reason)'),
+    '4d4-b-126': ('gates/tools/init.py', '    planned = {w.path: (w.text.encode("utf-8") if w.kind == "file" else None) for w in writes}', '    planned = {w.path: (w.text.encode("utf-8") if w.kind != "file" else None) for w in writes}'),
+    '4d4-b-127': ('gates/tools/init.py', '        lines.append("%s (%s): %s; doctor refuses this repository state (%s)" % (', '        lines.append("%s (%s): %s; doctor refuses this repository state (%s" % ('),
+    '4d4-b-128': ('gates/tools/init.py', '        return "%s record" % kind if kind is not None', '        return "%s recrd" % kind if kind is not None'),
+    '4d4-b-129': ('gates/tools/init.py', 'head in keys or head == CI_PATH or any(head.startswith(v + "/") for v in keys)):', 'head in keys or head != CI_PATH or any(head.startswith(v + "/") for v in keys)):'),
 }
 KILL = {
     '4d4-b-1': ('tests.test_init_existing_objects',),
@@ -263,7 +279,21 @@ KILL = {
     '4d4-b-114': ('tests.test_init_existing_objects',),
     '4d4-b-115': ('tests.test_init_existing_objects',),
     '4d4-b-116': ('tests.test_init_existing_objects',),
+    '4d4-b-117': ('tests.test_init_doctor_b',),
+    '4d4-b-118': ('tests.test_init_existing_objects',),
+    '4d4-b-119': ('tests.test_init_doctor_b', 'tests.test_init_existing_objects'),
+    '4d4-b-120': ('tests.test_init_existing_objects',),
+    '4d4-b-121': ('tests.test_init_doctor_b',),
+    '4d4-b-122': ('tests.test_init_existing_objects',),
+    '4d4-b-123': ('tests.test_init_existing_objects',),
+    '4d4-b-124': ('tests.test_init_doctor_b',),
+    '4d4-b-125': ('tests.test_init_doctor_b',),
+    '4d4-b-126': ('tests.test_init_doctor_b',),
+    '4d4-b-127': ('tests.test_init_doctor_b',),
+    '4d4-b-128': ('tests.test_init_doctor_b',),
+    '4d4-b-129': ('tests.test_init_existing_objects',),
 }
+# FR1-c child 2a1: no old id is dropped (planted-bug-drops.txt lists none of this table); 4d4-b-117 to -129 are new, -117 to -126 and -129 guards. -127 and -128 are messages, so not in GUARD.
 # 4d4-b-113 to -115 are not in GUARD (stream-common :84.1, the controller's reading of F-20261213 E2): `_spaced`'s filter (gates/tools/init.py:511) and `_mask`'s lookahead pieces (:525-526) only pick
 # the names of a conflict line's head out of its text; none of them refuses input, checks a permission, a path or safety, so each is one hand-picked id.
 # 4d4-b-47, -48 left GUARD in final review fix round 5 (F-20261213-tz95, the same reading): `_named_objects`'s pair and parent tests (gates/tools/init.py:978, :981) only pick names out of a line.
@@ -346,4 +376,15 @@ GUARD = (
     '4d4-b-103',
     '4d4-b-104',
     '4d4-b-112',
+    '4d4-b-117',
+    '4d4-b-118',
+    '4d4-b-119',
+    '4d4-b-120',
+    '4d4-b-121',
+    '4d4-b-122',
+    '4d4-b-123',
+    '4d4-b-124',
+    '4d4-b-125',
+    '4d4-b-126',
+    '4d4-b-129',
 )
