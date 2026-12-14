@@ -1855,6 +1855,26 @@ class OutputFileTest(Fx):
             self.assertEqual(len(got), 1, got)
             self.assertRegex(got[0], r"\Ai%d: SURVIVED \|[^\n]*\Z" % k)
 
+    def test_the_writer_refuses_an_item_whose_third_value_is_not_exactly_false(self):  # CI30.T part 2, rows W.1 and W.2
+        class Zero(int):  # (bool cannot be subclassed: an int subclass equal to 0 is the nearest member)
+            pass
+        path = os.path.join(self.tmp, "github_output")
+        env = {"GITHUB_OUTPUT": path}
+        for label, value, shown in (("True (the removed multi-line form)", True, "True"), ("0", 0, "0"), ("1", 1, "1"),
+                                    ("None", None, "None"), ("an int subclass equal to 0", Zero(0), "0"), ("0.0", 0.0, "0.0"),
+                                    ("an empty str", "", "''"), ("the str False", "False", "'False'"), ("an empty tuple", (), "()")):
+            for where, items in (("only item", [("lines_1", "x", value)]), ("second item", [("a", "1", False), ("b", "2", value)])):
+                with self.subTest((label, where)):
+                    got = ci_mutants._write_output(env, items)
+                    self.assertEqual(got, "output item %r: the third value must be exactly False (the multi-line form is not written), got %s"
+                                     % (items[-1][0], shown))
+                    self.assertFalse(os.path.exists(path))  # nothing written: not even the first, valid item
+        got = ci_mutants._write_output({}, [("a", "1", True)])  # refused too when there is no GITHUB_OUTPUT (a caller's bug is not hidden)
+        self.assertRegex(got, r"\Aoutput item 'a': the third value must be exactly False")
+        self.assertEqual(ci_mutants._write_output(env, [("a", "1", False), ("b", "x=y", False)]), "")  # control: exactly False
+        with open(path, encoding="utf-8") as fh:
+            self.assertEqual(fh.read(), "a=1\nb=x=y\n")  # one line each, no delimiter form
+
     def test_an_unwritable_output_file_is_an_error(self):  # T10 fail closed
         self.repo()
         code, out, err = self.call(self.argv(), execute=Fake(self.root), env={"GITHUB_OUTPUT": os.path.join(self.tmp, "nodir", "x")})
@@ -2884,6 +2904,54 @@ class JobEnvTest(Fx):  # F-20261126-zzcq (G1: a job index outside 1..parts) and 
             env["MUTANT_LINES_%d" % k] = "\n" * rng.randint(1, 3) + env["MUTANT_LINES_%d" % k].replace("\n", "\n" * rng.randint(1, 3)) + "\n"
             self.assertEqual(self.summary(parts, env)[0], 0, "seed=%d control %d" % (seed, n))
 
+    @contextlib.contextmanager
+    def creates_only_in(self, box, swap=None):
+        """F-20261214-642g, the tripwire of C-a.2 (tests/test_ci_changes.py ``creates_only_in_the_sandbox``) on ``os.open`` as
+        ``tests.ci_mutants`` calls it. The writer opens ``/`` and creates the output with ``dir_fd``, so a relative path is never
+        resolved against the working directory: an open that creates a file (``O_CREAT``) in a directory that is not ``box`` or
+        one of its subdirectories (compared by device and inode: ``/dev/fd/N`` is not portable) raises AssertionError before
+        anything is created. The real open is called for every other open, and for a create that is let through.
+        ``swap``, when given, is called once, just before the first open of ``/``: the moment between the check of the path and
+        its use (H1; it is the first open of the writer: the runner opens its own files by path under the repository root).
+        Yields (the names of the creating opens let through, a list that holds one item once ``swap`` has run)."""
+        real_open, let_through, fired = os.open, [], []
+
+        def guarded(path, flags, mode=0o777, *, dir_fd=None):
+            if swap is not None and path == "/" and not fired:
+                fired.append(1)
+                swap()
+            if dir_fd is not None and flags & os.O_CREAT:
+                inside = {(st.st_dev, st.st_ino) for st in [os.stat(box)] + [
+                    os.stat(os.path.join(top, name)) for top, names, _ in os.walk(box) for name in names]}
+                here = os.fstat(dir_fd)
+                if (here.st_dev, here.st_ino) not in inside:
+                    raise AssertionError("an open would create %r outside the sandbox %s" % (path, box))
+                let_through.append(path)
+            return real_open(path, flags, mode, dir_fd=dir_fd)
+        with mock.patch.object(ci_mutants.os, "open", guarded):
+            yield let_through, fired
+
+    def test_the_output_matrix_tripwire_refuses_a_create_outside_the_sandbox(self):  # F-20261214-642g: the seam above works
+        box, other = os.path.join(self.tmp, "box"), os.path.join(self.tmp, "other")
+        os.makedirs(os.path.join(box, "sub", "deeper"))
+        os.mkdir(other)
+        outside = os.path.join(other, "out.txt")  # a sibling of the box: where a create through a broken sandbox would land, not ``/``
+        with self.creates_only_in(box) as (let_through, fired):
+            with self.assertRaises(AssertionError):
+                ci_mutants._write_output({"GITHUB_OUTPUT": outside}, [("suite", "true", False)])
+        self.assertEqual((let_through, fired), ([], []))
+        self.assertFalse(os.path.exists(outside))  # raised before the file was created
+        for inside in (os.path.join(box, "x.txt"), os.path.join(box, "sub", "deeper", "y.txt")):  # the box and a subdirectory
+            with self.creates_only_in(box) as (let_through, fired):
+                self.assertEqual(ci_mutants._write_output({"GITHUB_OUTPUT": inside}, [("suite", "true", False)]), "")
+            self.assertEqual(let_through, [os.fsencode(os.path.basename(inside))])  # (the writer passes each name as bytes)
+            with open(inside, encoding="utf-8") as fh:
+                self.assertEqual(fh.read(), "suite=true\n")
+        calls = []  # the swap runs once, before the first open of ``/``, and the write after it is let through
+        with self.creates_only_in(box, lambda: calls.append(os.path.exists(os.path.join(box, "z.txt")))) as (let_through, fired):
+            self.assertEqual(ci_mutants._write_output({"GITHUB_OUTPUT": os.path.join(box, "z.txt")}, [("a", "1", False)]), "")
+        self.assertEqual((calls, fired, len(let_through)), ([False], [1], 1))
+
     def bounded(self, fn, release, what):
         """``fn()`` run in a thread joined with a timeout. On timeout ``release()`` frees the thread (it is called until the
         thread ends), then the test fails: a blocked open is a failure, never a hang. An exception of ``fn`` is re-raised."""
@@ -3017,7 +3085,10 @@ class JobEnvTest(Fx):  # F-20261126-zzcq (G1: a job index outside 1..parts) and 
                 env["GITHUB_OUTPUT"] = path
                 want = 0
             before = os.getcwd()
-            os.chdir(box)  # a relative GITHUB_OUTPUT (and "../x") resolves inside this case's sandbox even if it is accepted
+            # (edited on purpose, F-20261214-642g: the old comment said an accepted relative path would resolve in the sandbox; the
+            # writer opens ``/`` and creates with ``dir_fd``, so the working directory plays no part and such a file would land in
+            # ``/``. The tripwire of this case, not this chdir, keeps every create inside ``box``.)
+            os.chdir(box)
             fifo = {"fifo": path, "fifo-as-parent": os.path.join(box, "holder")}.get(kind)
 
             def release():  # a reader frees a blocked writer, a writer frees a blocked reader
@@ -3026,14 +3097,8 @@ class JobEnvTest(Fx):  # F-20261126-zzcq (G1: a job index outside 1..parts) and 
                         fds.append(os.open(fifo, flag | os.O_NONBLOCK))
                     except OSError:
                         pass
-            fired = []
-
-            def hook(nbytes, real_hex=ci_mutants.secrets.token_hex):
-                fired.append(1)
-                swap()
-                return real_hex(nbytes)
             try:
-                with mock.patch.object(ci_mutants.secrets, "token_hex", hook) if swap else contextlib.nullcontext():
+                with self.creates_only_in(box, swap) as (let_through, fired):  # (edited on purpose, F-20261214-642g and CI30.T part 2)
                     code, out, err = self.bounded(lambda: self.call(self.argv(), execute=Fake(self.root), env=env), release,
                                                   "seed=%d case=%d kind=%s: O_NONBLOCK is missing from the open of GITHUB_OUTPUT"
                                                   % (seed, n, kind))
@@ -3043,6 +3108,10 @@ class JobEnvTest(Fx):  # F-20261126-zzcq (G1: a job index outside 1..parts) and 
             self.assertEqual(code, want, why)
             self.assertEqual(err, "", why)
             self.assertEqual(bool(fired), swap is not None, why)  # the swap ran after the runner had checked the path
+            if kind in ("missing", "empty", "relative", "nul", "lone-surrogate", "surrogate-escaped", "no-file-name"):
+                self.assertEqual(let_through, [], why)  # refused (or nothing to write) before any file was opened for creation
+            if kind in ("new-file", "nested-new-file", "existing-file", "write-only-file", "escaped-utf8-alias"):
+                self.assertEqual(len(let_through), 1, why)  # the one create of the output file, inside the sandbox
             if want:
                 self.assertRegex(out, r"(?m)^ERROR output: ", why)
             if kind in ("lone-surrogate", "surrogate-escaped"):  # the same refusal on every platform, not an open that fails
@@ -3661,7 +3730,9 @@ PRIVATE_USES_HERE = {"_Refused": "the named error of split, open_target and coun
                      "_regular_problem":"F5: a test pins the text of this function's docstring (the link-count clause); a "
                                          "docstring cannot be read through a public name",
                      "_encode_lines": "CI30.T row 1 and 2: the round trip and the size of the encoded lines of a part",
-                     "_decode_lines": "CI30.T row 1 and 7: the round trip, and the exact-type refusal (the summary only ever passes a str)"}
+                     "_decode_lines": "CI30.T row 1 and 7: the round trip, and the exact-type refusal (the summary only ever passes a str)",
+                     "_write_output": "CI30.T part 2 W.1/W.2 and F-20261214-642g: the writer's refusal of a third value that is not exactly "
+                                      "False cannot be reached through main() (no command passes one), and the tripwire seam is tested on it"}
 
 
 # A private name that a file outside the module uses on another module's own object: {path: {alias of that module: names}}.

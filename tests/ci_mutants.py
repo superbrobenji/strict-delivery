@@ -102,7 +102,6 @@ import base64
 import hashlib
 import os
 import re
-import secrets
 import signal
 import stat
 import subprocess
@@ -940,9 +939,11 @@ def _run_rows(root, rows, tracked, protected_files, pythons, timeout, execute, e
 
 
 def _write_output(env, items):
-    """Append ``items``, a list of (name, text, multiline), to the GITHUB_OUTPUT file: a multi-line output
-    ``name<<delimiter`` (no caller asks for it since Task CI30.T), or the one line ``name=text`` (a number, a JSON list or
-    the encoded lines of a part, never a newline); the problem text, or ''.
+    """Append ``items``, a list of (name, text, False), to the GITHUB_OUTPUT file as the one line ``name=text`` each (a number,
+    a JSON list or the encoded lines of a part, never a newline); the problem text, or ''. The third value is kept for the
+    callers that pass it (``tests/ci_changes.py``) and must be exactly ``False``: the multi-line form ``name<<delimiter`` is gone
+    (no caller asks for it since Task CI30.T), and an item with any other third value (``True``, ``0``, ``None``, an int
+    subclass) is refused, with nothing written, as ``output item <name>: the third value must be exactly False``.
 
     GITHUB_OUTPUT missing: nothing is written (a local run; the summary fails ``no line`` for every id of the part).
     Set, it must be an absolute path (empty or relative: refused) of valid UTF-8 text (a lone surrogate or a surrogate-escaped
@@ -950,6 +951,10 @@ def _write_output(env, items):
     another special file is refused (nothing blocks, nothing is followed), and so is a symbolic link in any parent component:
     every parent is opened as a directory with O_NOFOLLOW, one step at a time from the root (as ``open_target`` does), so a
     link swapped in after the check is refused too."""
+    for name, _text, multiline in items:
+        if multiline is not False:
+            return "output item %s: the third value must be exactly False (the multi-line form is not written), got %s" % (
+                _show(name), _show(multiline))
     path = env.get("GITHUB_OUTPUT")
     if path is None:
         return ""
@@ -963,7 +968,6 @@ def _write_output(env, items):
     names = [name for name in raw.split(b"/") if name]
     if raw.endswith(b"/"):  # (a path of slashes only ends in one too, so ``names`` is never empty below)
         return "GITHUB_OUTPUT must name a file, got %s" % _show(path)
-    delim = "ci_mutants_" + secrets.token_hex(16)
     flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
     try:
         dfd = os.open("/", os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
@@ -981,8 +985,8 @@ def _write_output(env, items):
         with os.fdopen(fd, "a", encoding="utf-8") as fh:  # the file object owns the descriptor from here
             if not stat.S_ISREG(os.fstat(fh.fileno()).st_mode):
                 return "GITHUB_OUTPUT is not a regular file"
-            for name, text, multiline in items:
-                fh.write("%s<<%s\n%s\n%s\n" % (name, delim, text, delim) if multiline else "%s=%s\n" % (name, text))
+            for name, text, _multiline in items:
+                fh.write("%s=%s\n" % (name, text))
     except OSError as err:
         return "cannot write GITHUB_OUTPUT (%s)" % (err.strerror or type(err).__name__)
     return ""
