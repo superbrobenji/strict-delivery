@@ -4494,22 +4494,62 @@ class CacheMadeAfterTheChecksTest(Fx):  # row 6
 
 
 class RealTreePlanTest(Fx):  # row 9
+    """The plan of the real repository at its head (mode push, the production ``main``), over a named subset of its real
+    tables: the 1061 rows of every table cost 90 s on 3.9 and 120 s on 3.13, about three git calls per row that the cache does
+    not remove, so row 9 plans two tables. Their rows give the two properties the count needs: a target that several rows
+    share, and two targets whose closures share an imported module (a second parse of one file shows as a path twice)."""
+    SUBSET = {
+        "3b.2-fix4": "seven rows target gates/lib/bashpolicy.py and three gates/hooks/pre_bash.py, which imports bashpolicy.py",
+        "3b.2-fix5": "one row each on bashpolicy.py and pre_bash.py again, so a target is shared across two tables",
+    }
+    TARGETS = ("gates/lib/bashpolicy.py", "gates/hooks/pre_bash.py")  # two targets whose closures share the next modules
+    SHARED = ("gates/lib/shellscan.py", "gates/lib/gitinfo.py")  # both targets import both (checked below against the source)
+
     def test_plan_on_real_tree_parses_each_file_once(self):  # row 9: a count, not a time
         head = git(REPO, "rev-parse", "HEAD")
+        wanted = {".strict-delivery/mutants/%s.py" % name for name in self.SUBSET}
+        seen = {}
+        real_table_paths, real_orphans = ci_mutants._table_paths, ci_proofs.orphans
+
+        def narrowed(tracked):  # only the named real tables are read; a table error of the real function is kept
+            paths, errors = real_table_paths(tracked)
+            seen.update(all=paths, tracked=tracked)
+            return [p for p in paths if p in wanted], errors
+
+        def orphans(root, rels):  # the real check, against every real table: the other tables' proof files are no orphans
+            return real_orphans(root, seen["all"])
+
         out, err = io.StringIO(), io.StringIO()
-        started = time.time()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
+                mock.patch.object(ci_mutants, "_table_paths", narrowed), mock.patch.object(ci_proofs, "orphans", orphans), \
                 mock.patch.object(ci_proofs, "_imports", wraps=ci_proofs._imports) as seam:
             code = ci_mutants.main(["plan", "--head", head, "--mode", "push"], root=REPO, env={})
         self.assertEqual((code, err.getvalue()), (0, ""), out.getvalue()[:2000])
         parsed = [c.args[1] for c in seam.call_args_list]
-        self.assertEqual(len(parsed), len(set(parsed)))  # no file twice
-        # The plan (ci30-plan.md row 9) names the bound "the tracked tests/ and target .py files"; the real tree reaches 206
-        # files, more than that bound (158): a target imports modules of gates/ that are neither. The bound written here is
-        # the one that holds by construction: a file is parsed once, and only a tracked .py file is parsed.
+        # Row 9's bound (the controller's ruling, records stream 30; ci30-plan.md :50, :62; v02-design.md :693): every path the
+        # plan parses is parsed once and is a tracked .py file. A target's closure reaches gates/ files that are neither
+        # tests/ nor targets, so a count of those files is not the bound; a count cannot exceed the tracked files once
+        # each, which the two assertions below already say.
+        self.assertEqual(len(parsed), len(set(parsed)), sorted(p for p in set(parsed) if parsed.count(p) > 1))  # no file twice
         tracked_py = {p for p in git(REPO, "ls-files", "-z").split("\0") if p.endswith(".py")}
         self.assertEqual(set(parsed) - tracked_py, set())
-        self.assertLessEqual(len(parsed), len(tracked_py), (len(parsed), time.time() - started))
+        # the subset keeps what row 9 needs: it is not empty, a target is shared by rows, and the shared modules are parsed
+        kept = sorted(p for p in seen["all"] if p in wanted)
+        self.assertEqual(kept, sorted(wanted))
+        rows = [row for rel in kept for row in ci_mutants._load_table(REPO, rel, seen["tracked"])[0]]
+        self.assertTrue(len(rows) >= 2 and all(row.path in self.TARGETS for row in rows), [row.path for row in rows])
+        by_target = collections.Counter(row.path for row in rows)
+        self.assertTrue(all(by_target[t] >= 2 for t in self.TARGETS), by_target)  # rows share a target
+        lines = [ln for ln in out.getvalue().splitlines() if ln.startswith("  .strict-delivery/mutants/")]
+        self.assertEqual(len(lines), len(rows), out.getvalue()[:2000])  # every row was planned
+        for target in self.TARGETS:
+            self.assertIn(target, parsed)
+            source = sa.read_text(os.path.join(REPO, target))
+            for shared in self.SHARED:  # the hand oracle: the source of each target imports each shared module
+                module = shared[len("gates/lib/"):-len(".py")]
+                self.assertIsNotNone(re.search(r"(?m)^from gates\.lib import .*\b%s\b" % module, source), (target, shared))
+        for shared in self.SHARED:
+            self.assertIn(shared, parsed)
 
 
 # the sha256 of the pull-request job's text on origin/main at 22b9cb2 (the job Task CI3 leaves unchanged)
