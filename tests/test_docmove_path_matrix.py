@@ -199,6 +199,27 @@ def model_plan(sw):
     return sorted(out)
 
 
+CI_WORKFLOW_PARENTS = (".github", ".github/workflows")  # the parents of CI_PATH (.github/workflows/strict-delivery.yml, absent in the fixture)
+
+
+def model_ci_conflicts(sw):
+    """The conflict line init's plan adds for a CI workflow file doctor refuses (Task 4d.4 part B, owner answers Q-CFG21-1 (a)): a parent
+    of ``.github/workflows/strict-delivery.yml`` that is a symlink or not a directory is a fault, in doctor's words (``doctor.extras``),
+    written by hand from init's message text; the walk ends at the first absent parent, which is no fault."""
+    for parent in CI_WORKFLOW_PARENTS:
+        k = kind(parent, sw)
+        if k in ("absent", "unreach"):
+            return []
+        if k == "lnk":
+            reason = "%s is a symlink; directories must be real directories" % parent
+        elif k != "dir":
+            reason = "%s is not a directory" % parent
+        else:
+            continue
+        return ["%s (CI workflow): %s; doctor refuses this repository state (doctor.extras)" % (parent, reason)]
+    return []
+
+
 def model_rewrites(sw):
     """``(changes dict, notes list)`` of ``rewrites`` for the moves (V7, V8, V10)."""
     changes, notes = {}, []
@@ -913,6 +934,8 @@ class PathMatrixTest(helpers.GitIsolatedTestCase):
             return None  # recorded: the 4d.1 verdicts of the state directories (V9) are listed per cell, not asserted
         sw = (slot, st)
         conflicts = model_plan(sw)
+        if moment != "C3":  # at C3 the swap lands after init's plan (Q16's recompute), so only docmove's own conflicts can show
+            conflicts = sorted(conflicts + model_ci_conflicts(sw))
         want_changes, want_notes = model_rewrites(sw)
         if conflicts:
             lines = ["FAIL init.conflict: %s\n" % t for t in conflicts]

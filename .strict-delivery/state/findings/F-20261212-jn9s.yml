@@ -1,0 +1,28 @@
+schema: finding/1
+id: F-20261212-jn9s
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c31-review-3b.md U1
+severity: LOW
+class: "doctor docstring claims of by-path reads: gates/tools/doctor.py:15-16 the landed_in clause (doctor never calls landed_errors)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence:
+  - f15e16c9e494d417c416df24ad042e1d63956fe6
+history:
+  - status: open
+    sha: b763146b2695762173ef19277a6302a88569ef27
+    by: stream-config-31
+  - status: closed
+    sha: f15e16c9e494d417c416df24ad042e1d63956fe6
+    by: "stream-config-32 (Task 4d.4 LOW commit f15e16c, ch/c31-review-5b.md item 8, text): `git grep -n \"landed_in\\|landed_errors\" -- gates/tools/doctor.py` prints nothing (rc 1); the docstring at gates/tools/doctor.py:11-12 names config.load_read and context.load_text, read through the per-run reader"
+resolved_by: 2026-10-31-strict-delivery-framework
+review_round: 4
+caused_by_change: false
+dimension: stale comments and docstrings

@@ -1,0 +1,28 @@
+schema: finding/1
+id: F-20261213-33sh
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c34-delta.md D2
+severity: LOW
+class: "callers of _reported_names/_head_of with no NAME_SITES cell: _doctor_planned (gates/tools/init.py:653). The others are covered: _state_overlap by overlap, _build :1187 by ctx, _named_objects by dup and sib (tests/test_init_existing_objects.py NAME_SITES = dup, sib, overlap, ctx)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence:
+  - 86d2f1cd153a9e4943b3920d575667ca90e8e178
+history:
+  - status: open
+    sha: 92dfcaafdf5e6ec870d8a1af2b47ffd23a14c1fd
+    by: stream-config-34
+  - status: closed
+    sha: 86d2f1cd153a9e4943b3920d575667ca90e8e178
+    by: "stream-config-34 (fix round 2, ch/c34-fx2.md D2): site planned added to NAME_SITES (tests/test_init_existing_objects.py:139) for every name, run through tests/test_init_existing_objects.py:1030 test_names; no production change"
+review_round: 2
+caused_by_change: false
+dimension: test cells for the callers of _reported_names/_head_of
+resolved_by: 2026-10-31-strict-delivery-framework

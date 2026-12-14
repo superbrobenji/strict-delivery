@@ -42,6 +42,14 @@ def blob(root, rel):
     return git(root, "hash-object", "--", rel)
 
 
+def ignore_generated_index(root):
+    """Rq-5-3: run_all runs the index gate, which needs the four generated index files git-ignored (spec 5); a fixture
+    repository that runs the real run_all ignores them through .git/info/exclude (no tracked file moves)."""
+    with open(os.path.join(root, ".git", "info", "exclude"), "a", encoding="utf-8") as fh:
+        fh.write("docs/strict-delivery/INDEX.md\n.strict-delivery/state/decisions/index.yml\n"
+                 ".strict-delivery/state/decisions/in-force.md\n.strict-delivery/state/findings/index.yml\n")
+
+
 class Seq:
     """A stand-in for the mint's generator: ``choice`` yields the given characters in order."""
 
@@ -701,6 +709,7 @@ class AddEffectTests(Base):
         code, out, err = self.sub("check", "claims")
         for cat in ("schema", "store", "document", "stale", "base"):
             self.assertIn("PASS claims." + cat, out)
+        ignore_generated_index(self.root)
         code, out, err = self.sub("run_all")
         self.assertEqual(code, 0, out + err)
 
@@ -883,6 +892,7 @@ class VerifyTests(Base):
         os.symlink(sys.executable, os.path.join(bin_dir, "python3"))
         write_record(self.root, ".strict-delivery/config.yml", dict(minimal_config(), commands={"test": "true"}))
         commit_all(self.root, "config with a test command")
+        ignore_generated_index(self.root)
         self.assertEqual(githooks.install(self.root, REPO), [])
         self.edit_and_stage()
         self.assertEqual(self.verify(self.cid)[0], 0)

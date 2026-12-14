@@ -1,0 +1,28 @@
+schema: finding/1
+id: F-20261212-4gip
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c31-review-5a.md F1
+severity: MEDIUM
+class: "init accepts at plan what doctor's reader refuses since part A (plan exit 0, apply exit 1), merge-caused: .strict-delivery/config.yml a last-component symlink (link-file-in, link-file-out; init.py:113-116 config.load follows it; FAIL doctor.input: is a symlink); with F2's member and the fixed INDEX.md link member (eb1388d)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence:
+  - 4cb7bcdab6ea4bf8264420b3de177d88284502bf
+history:
+  - status: open
+    sha: a494e7ae36bb303f715aae47f55eade97b32fd7c
+    by: stream-config-31
+  - status: closed
+    sha: 4cb7bcdab6ea4bf8264420b3de177d88284502bf
+    by: "stream-config-32 (Task 4d.4 narrowing round, ch/c32-review-6a.md Closable records F-20261212-4gip): tests/test_init_existing_objects.py:923 TestMembers.test_config (config.yml and its parent .strict-delivery in every state: link-file-in, link-file-out, parent-link-in, parent-link-out among them, through plan and apply against doctor.input), tests/test_init_existing_objects.py:977 TestMembers.test_invariant_and_nothing_written (plan exit 0 implies apply's doctor holds no FAIL, the whole product)"
+resolved_by: 2026-10-31-strict-delivery-framework
+review_round: 5
+caused_by_change: true
+dimension: init plan accepts what apply's doctor refuses after part A

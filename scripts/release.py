@@ -44,9 +44,14 @@ RELEASE_SITES = (
 )
 _BLOCK_STYLE = {"claude-block": managed.HTML, "gitignore-block": managed.HASH}
 _DATE = re.compile(r"([0-9]{4})-([0-9]{2})-([0-9]{2})\Z")
-_NEAR_MISS = re.compile(r"#+ *unreleased", re.ASCII | re.IGNORECASE)
+# A line that a Markdown reader takes for an "Unreleased" heading but is not exactly UNRELEASED (znrx): 0-3 leading
+# spaces, any number of hashes, spaces or tabs or nothing after them, an optional "[", the word in any case.
+_NEAR_MISS = re.compile(r" {0,3}#+[ \t]*\[?unreleased", re.ASCII | re.IGNORECASE)
+# The text line and the underline of a setext heading (``Unreleased`` over ``---`` or ``===``).
+_SETEXT_TEXT = re.compile(r" {0,3}\[?unreleased\]?[ \t]*", re.ASCII | re.IGNORECASE)
+_SETEXT_RULE = re.compile(r" {0,3}(?:=+|-+)[ \t]*")
 _CONFIG_KEY = "framework_version:"
-_CONFIG_LINE = re.compile(r'framework_version: "([^"\r\n]*)"\r?')
+_CONFIG_LINE = re.compile(r'framework_version: "([^"\r\n]*)"')
 _PRINTABLE_ASCII = re.compile(r"[\x20-\x7e]*")
 _BOM = "\N{ZERO WIDTH NO-BREAK SPACE}"
 _USAGE = "usage: python3 scripts/release.py <X.Y.Z> [--date YYYY-MM-DD] [--root R]"
@@ -137,11 +142,26 @@ def _date(text):
 
 
 def _read(root: str, rel: str) -> str:
-    """The text of ``rel`` below ``root``: reached through descriptors (no component is a symbolic link), a regular
+    """``_read_at`` the directory the path ``root`` leads to (opened ``O_DIRECTORY``, once for this call)."""
+    try:
+        fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+    except FileNotFoundError:
+        raise _Refusal("%s: is missing" % rel) from None
+    except OSError as e:
+        raise _Refusal("%s: cannot be read (%s)" % (rel, e.strerror)) from None
+    try:
+        return _read_at(fd, rel)
+    finally:
+        os.close(fd)
+
+
+def _read_at(root_fd: int, rel: str) -> str:
+    """The text of ``rel`` below the directory ``root_fd`` holds: reached through descriptors (no component is a
+    symbolic link), each name spelled exactly as listed (a case variant is missing on every file system), a regular
     file only (a FIFO is never opened), strict UTF-8, bytes unchanged (no newline translation)."""
     parts = rel.split("/")
     try:
-        d = managed._open_parents(root, parts[:-1], False)
+        d = managed._open_parents_at(root_fd, parts[:-1], False, True)
     except managed._NotDirectory:
         raise _Refusal("%s: a parent is a symbolic link or not a directory" % rel) from None
     except FileNotFoundError:
@@ -150,6 +170,7 @@ def _read(root: str, rel: str) -> str:
         raise _Refusal("%s: cannot be read (%s)" % (rel, e.strerror)) from None
     try:
         try:
+            managed._exact_name(d, parts[-1])
             st = os.stat(parts[-1], dir_fd=d, follow_symlinks=False)
         except FileNotFoundError:
             raise _Refusal("%s: is missing" % rel) from None
@@ -289,6 +310,27 @@ def _config_old(rel: str, text: str) -> str:
     return m.group(1)
 
 
+def _line_end_kind(text: str) -> str:
+    """``LF`` (no CR), ``CRLF`` (every line end is CR LF), ``lone CR`` (CR and no LF) or ``mixed``."""
+    if "\r" not in text:
+        return "LF"
+    crlf = text.count("\r\n")
+    if text.count("\r") == crlf and text.count("\n") == crlf:
+        return "CRLF"
+    if "\n" not in text:
+        return "lone CR"
+    return "mixed"
+
+
+def _check_line_ends(rel: str, kind: str, text: str) -> None:
+    """The JSON sites take LF or CRLF (plan Task 6R.2, Sites: "CRLF in a JSON file (bytes outside the version
+    preserved)"); every other file takes LF only, and a line end the plan does not state is refused (4u7q)."""
+    found = _line_end_kind(text)
+    allowed = ("LF", "CRLF") if kind in ("plugin-json", "marketplace-json") else ("LF",)
+    if found not in allowed:
+        raise _Refusal("%s: holds %s line ends; only %s are accepted" % (rel, found, " or ".join(allowed)))
+
+
 def _current(rel: str, kind: str, text: str) -> str:
     if kind in ("plugin-json", "marketplace-json"):
         return _json_needle(rel, kind, text)[0]
@@ -297,7 +339,7 @@ def _current(rel: str, kind: str, text: str) -> str:
     return _config_old(rel, text)
 
 
-def _bumped(rel: str, kind: str, text: str, old: str, new: str) -> str:
+def _bumped(rel: str, kind: str, text: str, new: str) -> str:
     if kind in ("plugin-json", "marketplace-json"):
         needle = _json_needle(rel, kind, text)[1]
         out = text.replace(needle, '"version": "%s"' % new)
@@ -313,11 +355,10 @@ def _bumped(rel: str, kind: str, text: str, old: str, new: str) -> str:
             return managed.put_block(text, _BLOCK_STYLE[kind], kind, new, block.body)
         except GateError as e:
             raise _Refusal("%s: %s" % (rel, e)) from None
-    old_line = '%s "%s"' % (_CONFIG_KEY, old)
     lines = text.split("\n")
     for i, ln in enumerate(lines):
         if ln.startswith(_CONFIG_KEY):
-            lines[i] = '%s "%s"' % (_CONFIG_KEY, new) + ln[len(old_line):]
+            lines[i] = '%s "%s"' % (_CONFIG_KEY, new)
     return "\n".join(lines)
 
 
@@ -335,14 +376,13 @@ def _agree(versions: list) -> str:
 
 
 def _roll(text: str, new: str, date: str) -> str:
-    if "\r" in text:
-        raise _Refusal("%s: holds a carriage return (CR); only LF line ends are read" % CHANGELOG)
     lines = text.split("\n")
     heads = []
     for i, line in enumerate(lines):
         if line == UNRELEASED:
             heads.append(i)
-        elif _NEAR_MISS.match(line):
+        elif _NEAR_MISS.match(line) or (_SETEXT_TEXT.fullmatch(line) is not None and i + 1 < len(lines)
+                                        and _SETEXT_RULE.fullmatch(lines[i + 1]) is not None):
             raise _Refusal("%s: line %d, %s, is not exactly '%s'" % (CHANGELOG, i + 1, _shown(line), UNRELEASED))
     if not heads:
         raise _Refusal("%s: has no '%s' heading" % (CHANGELOG, UNRELEASED))
@@ -371,39 +411,54 @@ def _root_identity(root: str) -> tuple:
 
 
 def _write_all(root: str, plan: list) -> None:
-    """Write ``(path, old text, new text)`` of the plan: every file is read again and compared with the text the plan
-    was made from before the first write, and again just before its own write; a mismatch names the file and the
-    files already written. The identity of the root path (``lstat`` and ``stat``: the link itself and what it leads to)
-    is taken before the first comparison and compared again just before each write: a root that was swapped (for a
-    link, another directory, a file, or removed) in between is refused naming ``--root`` and the files already written.
-    Stated limit: the window between that last comparison and the write itself stays open (``managed._write`` walks the
-    root path again); closing it needs a descriptor-rooted write (owner question Q-RS9-2, not built here), and a root
-    swapped for a path with the identical identity (a bind mount of the same directory) is not seen."""
-    first = _root_identity(root)
-    for rel, old, _new in plan:
-        if _read(root, rel) != old:
-            raise _Refusal("%s: changed after it was read; nothing written" % rel)
+    """Write ``(path, old text, new text)`` of the plan: the root is opened once (``O_DIRECTORY``) and every read and
+    every write of the run goes below that one descriptor (``managed._write_at``), so a root swapped for a link or
+    another directory after the last check cannot place a file outside the directory this run opened (F-20261128-wvga).
+    The identity of the root path (``lstat`` and ``stat``: the link itself and what it leads to) is taken before the
+    descriptor is opened and the descriptor's own (``fstat``) must be that of what the path led to; every file is read
+    again and compared with the text the plan was made from before the first write, and again just before its own
+    write; a mismatch names the file and the files already written. The path's identity is compared again just before
+    each write: a root path that was swapped (for a link, another directory, a file, or removed) in between is refused
+    naming ``--root`` and the files already written, so the files are never silently left in a directory that is no
+    longer at ``--root``. A root swapped for a path with the identical identity (a bind mount of the same directory)
+    is not seen."""
     written: list = []
 
     def fail(reason: str) -> _Refusal:
         tail = "; written before it: " + ", ".join(written) if written else "; nothing written"
         return _Refusal(reason + tail)
-    for rel, old, new in plan:
-        try:
-            if _read(root, rel) != old:
-                raise fail("%s: changed after it was read" % rel)
-            if not first or _root_identity(root) != first:
-                raise fail("--root: %s changed during the run" % root)
-            managed._write(root, rel, new)
-        except _Refusal as e:
-            if written and "written before it" not in e.args[0]:
-                raise fail(e.args[0]) from None
-            raise
-        except managed._NotDirectory:
-            raise fail("%s: a parent is a symbolic link or not a directory" % rel) from None
-        except OSError as e:
-            raise fail("%s: cannot be written (%s)" % (rel, e.strerror)) from None
-        written.append(rel)
+    first = _root_identity(root)
+    try:
+        root_fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+    except OSError as e:
+        raise fail("--root: %s cannot be opened (%s)" % (root, e.strerror)) from None
+    try:
+        held = os.fstat(root_fd)
+        if not first or (held.st_dev, held.st_ino) != first[1]:
+            raise fail("--root: %s changed during the run" % root)
+        for rel, old, _new in plan:
+            if _read_at(root_fd, rel) != old:
+                raise _Refusal("%s: changed after it was read; nothing written" % rel)
+        for rel, old, new in plan:
+            try:
+                if _read_at(root_fd, rel) != old:
+                    raise fail("%s: changed after it was read" % rel)
+                if _root_identity(root) != first:
+                    raise fail("--root: %s changed during the run" % root)
+                managed._write_at(root_fd, rel, new, True)
+            except _Refusal as e:
+                if written and "written before it" not in e.args[0]:
+                    raise fail(e.args[0]) from None
+                raise
+            except managed._NotDirectory:
+                raise fail("%s: a parent is a symbolic link or not a directory" % rel) from None
+            except managed.ManagedError as e:
+                raise fail("%s: %s" % (rel, e)) from None
+            except OSError as e:
+                raise fail("%s: cannot be written (%s)" % (rel, e.strerror)) from None
+            written.append(rel)
+    finally:
+        os.close(root_fd)
 
 
 def _run(argv: list) -> None:
@@ -425,6 +480,9 @@ def _run(argv: list) -> None:
         raise _Refusal("--root must be the repository top level")
     texts = {rel: _read(root, rel) for rel, _kind in RELEASE_SITES}
     changelog = _read(root, CHANGELOG)
+    for rel, kind in RELEASE_SITES:
+        _check_line_ends(rel, kind, texts[rel])
+    _check_line_ends(CHANGELOG, "changelog", changelog)
     current = _agree([(rel, _current(rel, kind, texts[rel])) for rel, kind in RELEASE_SITES])
     cur_t = _version_tuple(current, "the current version")
     if not new_t > cur_t:
@@ -450,7 +508,7 @@ def _run(argv: list) -> None:
     for what, name in (("the current branch", branch), ("base_branch", base)):
         if _PRINTABLE_ASCII.fullmatch(name) is None:
             raise _Refusal("%s %s holds a character outside printable ASCII (U+0020-U+007E)" % (what, _shown(name)))
-    plan = [(rel, texts[rel], _bumped(rel, kind, texts[rel], current, version)) for rel, kind in RELEASE_SITES]
+    plan = [(rel, texts[rel], _bumped(rel, kind, texts[rel], version)) for rel, kind in RELEASE_SITES]
     plan.append((CHANGELOG, changelog, new_changelog))
     _write_all(root, plan)
     paths = [rel for rel, _old, _new in plan]

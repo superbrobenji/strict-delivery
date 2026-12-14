@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261124-x78m
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/4d1-review-1.md R1-1
 severity: MEDIUM
 class: "input-domain: ST11 settings.json shape values untested: top level \"x\", 5, null, true; env null, \"x\", 5"
@@ -13,11 +13,16 @@ owner:
   task: 4d.1
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 0a8c03b34ceccaba0d84282ce8783d1571ed67a8
 history:
   - status: open
     sha: cebc7b51ac9c18dfd7f869fd1fc3cdfae7b664f5
     by: stream-config-hooks
+  - status: closed
+    sha: 0a8c03b34ceccaba0d84282ce8783d1571ed67a8
+    by: "stream-config-29 (Task 4d.4 part D, af2i): tests/test_init_reviews.py:61 test_settings_shape_conflicts"
+resolved_by: 2026-10-31-strict-delivery-framework
 review_round: 1
 caused_by_change: true
 dimension: input-domain

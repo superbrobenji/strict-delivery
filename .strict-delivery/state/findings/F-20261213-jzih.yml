@@ -1,0 +1,28 @@
+schema: finding/1
+id: F-20261213-jzih
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c34-delta.md D3
+severity: LOW
+class: "transcript and table sentences of this round that their cited source does not bear out. Search: grep -n -E 'stands as killed|dropped 4d4-b-112: :89' .strict-delivery/state/plans/2026-10-31-strict-delivery-framework/mutations/fr-a2-a4.md .strict-delivery/mutants/4d.4-b.py. Members: mutations/fr-a2-a4.md:14 (a TIMEOUT stands as killed, against tests/ci_mutants.py:81) and .strict-delivery/mutants/4d.4-b.py:144 (4d4-b-112 dropped under :89)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence:
+  - 86d2f1cd153a9e4943b3920d575667ca90e8e178
+history:
+  - status: open
+    sha: 92dfcaafdf5e6ec870d8a1af2b47ffd23a14c1fd
+    by: stream-config-34
+  - status: closed
+    sha: 86d2f1cd153a9e4943b3920d575667ca90e8e178
+    by: "stream-config-34 (fix round 2, ch/c34-fx2.md D3): mutations/fr-a2-a4.md says a TIMEOUT is no kill (tests/ci_mutants.py:80-81); 4d4-b-112 restored as a row of .strict-delivery/mutants/4d.4-b.py:145 with KILL tests.test_init_fifo_open, killed by tests/test_init_fifo_open.py:18 test_fifo_is_opened_nonblocking (batch: KILLED on both interpreters, no TIMEOUT)"
+review_round: 2
+caused_by_change: true
+dimension: sentences of the mutation transcript and table that the cited source (tests/ci_mutants.py, stream-common :89) does not bear out
+resolved_by: 2026-10-31-strict-delivery-framework

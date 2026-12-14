@@ -3,6 +3,7 @@
 Row ids (BL, MK, FB, PB, HG, WR, PL, AP, PV) are those of the task's input-domain table. Expected values are literals
 written by hand; ``schema.validate_managed_block`` and ``OUT`` (a hand-written splitter) are the independent oracles."""
 import ast
+import builtins
 import contextlib
 import dataclasses
 import errno
@@ -11,6 +12,8 @@ import socket
 import stat
 import subprocess
 import sys
+import tempfile
+import threading
 import unittest
 from unittest import mock
 
@@ -19,6 +22,7 @@ from gates.lib.managed import (HASH, HEADER_RE, HTML, Block, ManagedError, Write
                                find_block, is_generated, plan, put_block)
 from gates.lib.result import GateError
 from gates.tools import githooks
+from tests import root_swap
 from tests.helpers import INT_LIMITS, GitIsolatedTestCase, int_limit, make_repo
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -685,12 +689,12 @@ class PlanTests(FsCase):
         import pathlib
         self.me("root: must be a string", plan, pathlib.Path(self.r), [], "0.1.0")
 
-    def test_plan_symlinked_root(self):  # PL3, PL43
+    def test_plan_symlinked_root(self):  # PL3, PL43 (F-20261128-wvga W2: plan follows the link, the write refuses it)
         link = os.path.join(self.tmp, "rootlink")
         os.symlink(self.r, link)
         self.assertEqual(plan(link, [Write("a/x.yml", "t\n", "file")], "0.1.0"), ([("a/x.yml", "t\n")], []))
-        self.assertEqual(apply(link, [("a/x.yml", "t\n")]), ["a/x.yml"])
-        self.assertEqual(self.read("a/x.yml"), "t\n")
+        self.me("apply refused: root: is a symbolic link or not a directory", apply, link, [("a/x.yml", "t\n")])
+        self.assertFalse(os.path.lexists(self.path("a")))
 
     def test_plan_root_spellings(self):  # PL4
         self.assertEqual(plan(self.r + "/", [Write("x.yml", "t\n", "file")], "0.1.0")[1], [])
@@ -1293,14 +1297,14 @@ class ApplyTests(FsCase):
         outside = self.outside_dir("b.yml")
         os.chmod(os.path.join(outside, "b.yml"), 0o640)
         self.put_file("a/b.yml", H + "\nold\n", mode=0o600)
-        real = managed._open_parents
+        real = managed._open_parents_at  # F-20261128-wvga: _write walks below its one root descriptor now
 
-        def walk_then_swap(root, parents, create):
-            d = real(root, parents, create)
+        def walk_then_swap(root_fd, parents, create, exact=False):
+            d = real(root_fd, parents, create, exact)
             if create:  # _write's walk only: the swap comes after the descriptor is held
                 self.swap_to_link("a", outside)
             return d
-        with mock.patch.object(managed, "_open_parents", side_effect=walk_then_swap):
+        with mock.patch.object(managed, "_open_parents_at", side_effect=walk_then_swap):
             self.assertEqual(apply(self.r, [("a/b.yml", H + "\nnew\n")]), ["a/b.yml"])
         self.assertEqual(self.read("a.real/b.yml"), H + "\nnew\n")
         self.assertEqual(stat.S_IMODE(os.lstat(self.path("a.real/b.yml")).st_mode), 0o600)  # the held directory's file
@@ -1740,6 +1744,640 @@ class ApplyTests(FsCase):
         self.assertFalse(os.path.exists(self.path("n.yml")))
         self.assertTrue(all(n.startswith(".sd-managed-") or n in (".git", ".strict-delivery", "w.yml")
                             for n in os.listdir(self.r)))
+
+
+class IntSub(int):
+    pass
+
+
+class ListSub(list):
+    pass
+
+
+LACKS = "this platform lacks descriptor-relative file calls (%s)"
+
+
+class DescriptorTests(FsCase):
+    """F-20261128-wvga: the write below one root descriptor (``_write_at``), W2, W3, X1, K3."""
+
+    def root_fd(self, path=None):
+        fd = os.open(path or self.r, os.O_RDONLY | os.O_DIRECTORY)
+        self.addCleanup(os.close, fd)
+        return fd
+
+    def test_write_at_lands_below_the_descriptor_after_the_root_path_is_swapped(self):  # W1
+        fd = self.root_fd()
+        outside = os.path.join(self.tmp, "outside")
+        os.mkdir(outside)
+        hold = os.path.join(self.tmp, "hold")
+        os.rename(self.r, hold)
+        os.symlink(outside, self.r)  # the path the descriptor was opened from now leads out of the sandbox
+        managed._write_at(fd, "a/x.yml", "t\n")
+        self.assertEqual(os.listdir(outside), [])
+        with open(os.path.join(hold, "a", "x.yml"), encoding="utf-8") as fh:
+            self.assertEqual(fh.read(), "t\n")
+
+    def test_open_parents_at_leaves_the_root_descriptor_open_and_returns_a_new_one(self):  # W1
+        fd = self.root_fd()
+        os.mkdir(self.path("a"))
+        for parents, where in (([], self.r), (["a"], self.path("a"))):
+            got = managed._open_parents_at(fd, parents, False)
+            try:
+                self.assertNotEqual(got, fd)
+                self.assertEqual(os.fstat(got).st_ino, os.lstat(where).st_ino)
+            finally:
+                os.close(got)
+            os.fstat(fd)  # still open
+
+    def test_open_parents_at_refuses_a_link_and_a_file_by_name(self):  # H1
+        fd = self.root_fd()
+        os.symlink(self.r, self.path("l"))
+        self.put_file("f", "x")
+        os.mkfifo(self.path("p"))
+        for name in ("l", "f", "p"):
+            with self.subTest(name=name):
+                with self.assertRaises(managed._NotDirectory) as cm:
+                    managed._open_parents_at(fd, [name], True)
+                self.assertEqual(cm.exception.args, (name,))
+
+    def test_write_refuses_a_root_that_is_not_a_directory_not_through_a_link(self):  # W2
+        link = os.path.join(self.tmp, "rootlink")
+        os.symlink(self.r, link)
+        self.put_file("file.txt", "x")
+        fifo = self.path("fifo")
+        os.mkfifo(fifo)
+        os.symlink("loop", os.path.join(self.tmp, "loop"))  # loop -> loop: the walk to a non-final component gives ELOOP (F24)
+        for root in (link, self.path("file.txt"), os.path.join(self.tmp, "loop", "x")):
+            with self.subTest(root=root):
+                self.me("root: is a symbolic link or not a directory", managed._write, root, "x.yml", "t\n")
+        # The FIFO: a writer thread opens it, so that a root open without O_DIRECTORY (which blocks for a writer) returns
+        # and the cell fails on the open's result within seconds, not by hanging (F22); released and joined after the call.
+        with self.subTest(root=fifo), root_swap.FifoPeer(fifo):
+            self.me("root: is a symbolic link or not a directory", managed._write, fifo, "x.yml", "t\n")
+        with self.assertRaises(FileNotFoundError):
+            managed._write(os.path.join(self.r, "missing"), "x.yml", "t\n")
+        managed._write(self.r, "x.yml", "t\n")  # a directory proceeds
+        self.assertEqual(self.read("x.yml"), "t\n")
+        self.assertEqual(self.temp_files(), [])
+
+    def test_write_with_a_non_utf8_root_name(self):  # W2, H1
+        root = os.path.join(self.tmp, "r\udcff")
+        try:
+            os.mkdir(root)
+        except OSError as e:
+            self.skipTest("this file system refuses the name (%s)" % e.strerror)
+        managed._write(root, "x.yml", "t\n")
+        with open(os.path.join(root, "x.yml"), encoding="utf-8") as fh:
+            self.assertEqual(fh.read(), "t\n")
+
+    def test_platform_without_dir_fd_is_refused_by_name(self):  # W3
+        for patched, names in (("supports_dir_fd", "open, mkdir, rename, stat, unlink"), ("supports_fd", "listdir")):
+            with self.subTest(patched=patched):
+                with mock.patch.object(os, patched, set()):
+                    self.me(LACKS % names, managed._write, self.r, "x.yml", "t\n")
+                    self.me(LACKS % names, managed._write_at, self.root_fd(), "x.yml", "t\n")
+                    self.me("apply refused: " + LACKS % names, apply, self.r, [("x.yml", "t\n")])
+                self.assertFalse(os.path.lexists(self.path("x.yml")))
+
+    def test_exact_names_refuse_a_case_variant(self):  # C1
+        fd = self.root_fd()
+        os.mkdir(self.path("dir"))
+        self.put_file("dir/file.yml", "x")
+        for parents in (["Dir"], ["DIR"], ["dIr"]):
+            with self.assertRaises(FileNotFoundError):
+                managed._open_parents_at(fd, parents, False, True)
+        os.close(managed._open_parents_at(fd, ["dir"], False, True))
+        with self.assertRaises(FileExistsError):
+            managed._write_at(fd, "dir/File.yml", "t\n", True)  # a variant of an entry: refused whatever the file system
+        managed._write_at(fd, "dir/other.yml", "t\n", True)
+        self.assertEqual(self.read("dir/other.yml"), "t\n")
+        self.assertEqual(sorted(os.listdir(self.path("dir"))), ["file.yml", "other.yml"])
+
+    def test_listed_case_variant_is_missing_whatever_the_file_system(self):  # C1 (F-20261210-pafh): F09, F10, F11
+        fd = self.root_fd()
+        os.mkdir(self.path("dir"))
+        self.put_file("dir/file.yml", "x")
+        real = os.listdir
+        d = managed._open_parents_at(fd, ["dir"], False, True)
+        self.addCleanup(os.close, d)
+        managed._exact_name(d, "file.yml")  # listed as it is: found
+        # the listing shows every entry in the other case while the entries exist under their exact names
+        with mock.patch.object(os, "listdir", lambda *a: [n.swapcase() for n in real(*a)]):
+            with self.assertRaises(FileNotFoundError) as cm:
+                managed._exact_name(d, "file.yml")
+            self.assertEqual((cm.exception.errno, cm.exception.filename), (errno.ENOENT, "file.yml"))
+            with self.assertRaises(FileNotFoundError):
+                managed._open_parents_at(fd, ["dir"], False, True)
+            os.close(managed._open_parents_at(fd, ["dir"], False, False))  # exact off: the file system's own rule
+
+    def test_write_at_exact_refuses_a_variant_target_and_a_listed_variant_parent(self):  # C1 (F-20261210-fuyu): F35, F40
+        fd = self.root_fd()
+        os.mkdir(self.path("dir"))
+        self.put_file("dir/FILE.yml", "x")
+        with self.assertRaises(FileExistsError):  # file.yml is a variant of the listed FILE.yml: refused whatever the file system
+            managed._write_at(fd, "dir/file.yml", "t\n", True)
+        real = os.listdir
+        with mock.patch.object(os, "listdir", lambda *a: [n.swapcase() if n == "dir" else n for n in real(*a)]):
+            with self.assertRaises(FileExistsError):  # the parent is listed as DIR: absent, and creating it finds it there
+                managed._write_at(fd, "dir/other.yml", "t\n", True)
+        self.assertEqual(os.listdir(self.path("dir")), ["FILE.yml"])
+        self.assertEqual(self.read("dir/FILE.yml"), "x")
+        self.assertEqual(self.temp_files(), [])
+
+    def test_exact_types(self):  # X1
+        fd = self.root_fd()
+        for args, msg in (((True, [], False), "root_fd must be int, got bool"),
+                          ((IntSub(fd), [], False), "root_fd must be int, got IntSub"),
+                          ((str(fd), [], False), "root_fd must be int, got str"),
+                          ((fd, ("a",), False), "parents must be list, got tuple"),
+                          ((fd, ListSub(), False), "parents must be list, got ListSub"),
+                          ((fd, [], 0), "create must be bool, got int"),
+                          ((fd, [], None), "create must be bool, got NoneType")):
+            with self.subTest(args=args[1:]):
+                with self.assertRaises(TypeError) as cm:
+                    managed._open_parents_at(*args)
+                self.assertEqual(str(cm.exception), msg)
+        with self.assertRaises(TypeError) as cm:
+            managed._open_parents_at(fd, [], False, 1)
+        self.assertEqual(str(cm.exception), "exact must be bool, got int")
+        for path, text, msg in ((Sub("x.yml"), "t", "path must be str, got Sub"), (None, "t", "path must be str, got NoneType"),
+                                ("x.yml", Sub("t"), "text must be str, got Sub"), ("x.yml", b"t", "text must be str, got bytes")):
+            with self.subTest(path=path, text=text):
+                with self.assertRaises(TypeError) as cm:
+                    managed._write_at(fd, path, text)
+                self.assertEqual(str(cm.exception), msg)
+        self.assertEqual(self.temp_files(), [])
+
+    def test_exception_group_in_a_write_propagates_and_leaves_nothing(self):  # K3
+        if sys.version_info < (3, 11):
+            self.skipTest("BaseExceptionGroup is absent before Python 3.11")
+        group = builtins.BaseExceptionGroup("group", [KeyboardInterrupt()])
+        self.put_file("x.yml", "old\n")
+        with mock.patch.object(os, "fsync", side_effect=group):
+            with self.assertRaises(builtins.BaseExceptionGroup) as cm:
+                managed._write(self.r, "x.yml", "new\n")
+        self.assertIs(cm.exception, group)
+        self.assertEqual(self.read("x.yml"), "old\n")
+        self.assertEqual(self.temp_files(), [])
+
+
+@contextlib.contextmanager
+def without(name):
+    """``os.<name>`` is absent for the duration (a platform without it), restored after."""
+    saved = getattr(os, name)
+    delattr(os, name)
+    try:
+        yield
+    finally:
+        setattr(os, name, saved)
+
+
+class AliveThread:
+    """A writer thread that never finishes: ``join`` returns at once, ``is_alive`` stays true."""
+
+    def __init__(self):
+        self.timeouts = []
+
+    def join(self, timeout):
+        self.timeouts.append(timeout)
+
+    def is_alive(self):
+        return True
+
+
+class RootSwapHelperTest(GitIsolatedTestCase):
+    """F-20261213-ckxr (rows K1 to K7) and -x5xp (X2): the guards, refusals and seams of ``tests/root_swap.py``, each
+    run in a sandbox of its own below the test's private root; no path of a test here lies outside ``self.tmp``."""
+
+    STATES = ("dir", "symlink", "file", "fifo", "absent", "dir-nonutf8", "absent-nonutf8")  # K1: what the root is
+    PLACES = ("below", "below-via-link", "equal", "parent", "outside")  # K1: where it is, against the sandbox
+
+    def cell(self):
+        """``(base, sandbox, out)``: ``base`` is the cell's directory, ``sandbox`` and ``out`` lie below it."""
+        base = tempfile.mkdtemp(dir=self.tmp)
+        sandbox = os.path.join(base, "sandbox")
+        out = os.path.join(sandbox, "out")
+        os.makedirs(out)
+        os.mkdir(os.path.join(base, "beside"))  # a directory of the base outside the sandbox
+        return base, sandbox, out
+
+    def root_at(self, state, place, base, sandbox):
+        """``(root path, reason)``: a root in ``state`` at ``place``; the reason when the cell cannot be built."""
+        if place in ("equal", "parent"):  # the sandbox and its parent are directories (the filter of the K1 generator)
+            return (sandbox if place == "equal" else base), None
+        if place == "below":
+            holder = os.path.join(sandbox, "in")
+            os.mkdir(holder)
+        elif place == "below-via-link":
+            reason = root_swap.unbuildable("symlink-in")
+            if reason:
+                return None, reason
+            holder = os.path.join(sandbox, "via")
+            os.symlink(os.path.join(base, "beside"), holder)  # a link of the sandbox to a directory outside it
+        else:
+            holder = os.path.join(base, "beside")
+        if state == "dir":
+            path = os.path.join(holder, "x")
+            os.mkdir(path)
+        elif state == "dir-nonutf8":
+            path = os.path.join(holder, "x\udcff")
+            try:
+                os.mkdir(path)
+            except OSError as e:
+                return None, "this file system refuses a non-UTF-8 name (%s)" % e.strerror
+        elif state == "symlink":
+            reason = root_swap.unbuildable("symlink-in")
+            if reason:
+                return None, reason
+            path = os.path.join(holder, "x")
+            os.symlink(holder, path)
+        elif state == "file":
+            path = os.path.join(holder, "x")
+            with open(path, "w") as fh:
+                fh.write("F\n")
+        elif state == "fifo":
+            reason = root_swap.unbuildable("fifo")
+            if reason:
+                return None, reason
+            path = os.path.join(holder, "x")
+            os.mkfifo(path)
+        elif state == "absent":
+            path = os.path.join(holder, "x")
+        else:  # "absent-nonutf8"
+            path = os.path.join(holder, "x\udcff")
+        return path, None
+
+    # --- K1: RootSwap root and out ------------------------------------------------------------------------------
+    def test_k1_root_and_out_refused_before_anything_moves(self):
+        accepted, filtered = [], []
+        cells = [(s, p) for s in self.STATES for p in self.PLACES]
+        self.assertEqual(len(cells), 35)
+        for state, place in cells:
+            if state != "dir" and place in ("equal", "parent"):  # filtered: the sandbox and its parent are directories
+                filtered.append((state, place))
+                continue
+            with self.subTest(root=state, place=place):
+                base, sandbox, out = self.cell()
+                root, reason = self.root_at(state, place, base, sandbox)
+                if reason:
+                    self.skipTest(reason)
+                before = root_swap.tree(base)
+                swap = root_swap.RootSwap("file", sandbox, out)
+                if state in ("dir", "dir-nonutf8") and place == "below":
+                    accepted.append((state, place))
+                    swap(root)
+                    self.assertEqual(swap.swapped, [root])
+                    self.assertTrue(os.path.isfile(root))
+                    continue
+                if state not in ("dir", "dir-nonutf8"):  # by hand: the real-directory check comes before containment
+                    msg = "root is not a real directory: %s" % root
+                else:
+                    msg = "root is not strictly below the sandbox: %s" % root
+                with self.assertRaises(ValueError) as cm:
+                    swap(root)
+                self.assertEqual(str(cm.exception), msg)
+                self.assertEqual((swap.swapped, swap.aside, swap.peer), ([], None, None))
+                self.assertEqual(root_swap.tree(base), before)  # nothing moved, linked or written
+        self.assertEqual(filtered, [(s, p) for s in self.STATES[1:] for p in ("equal", "parent")])  # 6 states x 2 places
+        self.assertIn(("dir", "below"), accepted)  # the only accepted place of the product (plus its non-UTF-8 twin)
+        self.assertLessEqual(len(accepted), 2)
+
+    def test_k1_out_refused_before_anything_moves(self):
+        for place in ("below", "equal", "outside", "below-via-link"):
+            with self.subTest(out=place):
+                base, sandbox, out = self.cell()
+                root = os.path.join(sandbox, "root")
+                os.mkdir(root)
+                outs = {"below": out, "equal": sandbox, "outside": os.path.join(base, "beside"), "below-via-link": None}
+                if place == "below-via-link":
+                    outs[place] = os.path.join(sandbox, "lnk")
+                    os.symlink(os.path.join(base, "beside"), outs[place])
+                before = root_swap.tree(base)
+                swap = root_swap.RootSwap("file", sandbox, outs[place])
+                if place == "below":
+                    swap(root)
+                    self.assertTrue(os.path.isfile(root))
+                    continue
+                with self.assertRaises(ValueError) as cm:
+                    swap(root)
+                self.assertEqual(str(cm.exception), "out is not below the sandbox: %s" % outs[place])
+                self.assertEqual(root_swap.tree(base), before)
+                self.assertEqual(swap.swapped, [])
+
+    def test_k1_accepted_cell_for_every_kind(self):
+        for kind in root_swap.ROOT_KINDS:
+            with self.subTest(kind=kind):
+                reason = root_swap.unbuildable(kind)
+                if reason:
+                    self.skipTest(reason)
+                base, sandbox, out = self.cell()
+                root = os.path.join(sandbox, "root")
+                os.mkdir(root)
+                swap = root_swap.RootSwap(kind, sandbox, out)
+                try:
+                    swap(root)
+                    self.assertEqual(swap.swapped, [root])
+                    self.assertTrue(os.path.isdir(swap.aside) and not os.path.islink(swap.aside))
+                    self.assertEqual(os.path.dirname(os.path.dirname(swap.aside)), sandbox)
+                    if kind == "symlink-in":
+                        self.assertEqual(os.readlink(root), swap.aside)
+                    elif kind == "symlink-out":
+                        self.assertEqual(os.readlink(root), out)
+                    elif kind == "file":
+                        self.assertEqual(root_swap.tree(sandbox)["root"][1], b"F\n")
+                    else:
+                        self.assertTrue(stat.S_ISFIFO(os.lstat(root).st_mode))
+                    self.assertEqual(swap.peer is not None, kind == "fifo")
+                finally:
+                    swap.release()
+                    swap.release()  # twice is safe
+                if kind == "fifo":
+                    self.assertTrue(swap.peer.done)  # released: the writer thread joined, its descriptor closed
+                    self.assertFalse(swap.peer.thread.is_alive())
+
+    # --- K2: an unknown kind -------------------------------------------------------------------------------------
+    def test_k2_unknown_kind_refused_before_the_rename(self):
+        for kind in ("", "bogus", "File", "FIFO", "symlink", "symlink-in "):
+            with self.subTest(kind=kind):
+                base, sandbox, out = self.cell()
+                root = os.path.join(sandbox, "root")
+                os.mkdir(root)
+                before = root_swap.tree(base)
+                swap = root_swap.RootSwap(kind, sandbox, out)
+                with self.assertRaises(ValueError) as cm:
+                    swap(root)
+                self.assertEqual(str(cm.exception), "unknown root kind %r" % kind)
+                self.assertEqual(root_swap.tree(base), before)  # the root was not moved aside
+                self.assertTrue(os.path.isdir(root) and not os.path.islink(root))
+                self.assertEqual((swap.swapped, swap.aside), ([], None))
+
+    # --- K3: dir_fd_state ----------------------------------------------------------------------------------------
+    def test_k3_dir_fd_state_refuses_an_unknown_state(self):
+        for state in ("", "Absent", "present ", "ABSENT", "none"):
+            with self.subTest(state=state):
+                saved = os.supports_dir_fd
+                with self.assertRaises(ValueError) as cm, root_swap.dir_fd_state(state):
+                    self.fail("the block of an unknown state must not run")
+                self.assertEqual(str(cm.exception), "dir_fd state %r is not one of ('present', 'absent')" % state)
+                self.assertIs(os.supports_dir_fd, saved)
+
+    def test_k3_dir_fd_state_values(self):
+        saved = os.supports_dir_fd
+        with root_swap.dir_fd_state("present"):
+            self.assertIs(os.supports_dir_fd, saved)
+        with root_swap.dir_fd_state("absent"):
+            self.assertEqual(os.supports_dir_fd, set())
+        self.assertIs(os.supports_dir_fd, saved)
+        with self.assertRaises(KeyError), root_swap.dir_fd_state("absent"):
+            raise KeyError("x")
+        self.assertIs(os.supports_dir_fd, saved)  # restored after an exception too
+
+    # --- K4: FifoPeer.release ------------------------------------------------------------------------------------
+    def fifo(self):
+        path = os.path.join(tempfile.mkdtemp(dir=self.tmp), "f")
+        os.mkfifo(path)
+        return path
+
+    def test_k4_release_twice(self):
+        peer = root_swap.FifoPeer(self.fifo()).start()
+        self.assertIsNone(peer.release())
+        self.assertTrue(peer.done)
+        for fd in peer.fds:
+            with self.assertRaises(OSError):  # closed by the first release
+                os.fstat(fd)
+        with mock.patch.object(os, "open", side_effect=AssertionError("opened again")):
+            self.assertIsNone(peer.release())  # the second call opens nothing
+
+    def test_k4_release_never_started(self):
+        peer = root_swap.FifoPeer(os.path.join(tempfile.mkdtemp(dir=self.tmp), "missing"))
+        with mock.patch.object(os, "open", side_effect=AssertionError("opened")):
+            self.assertIsNone(peer.release())
+        self.assertFalse(peer.done)
+        self.assertEqual((peer.fds, peer.error, peer.thread), ([], None, None))
+
+    def test_k4_release_after_a_failed_open_raises(self):
+        path = tempfile.mkdtemp(dir=self.tmp)  # a directory: a write open of it fails
+        peer = root_swap.FifoPeer(path).start()
+        with self.assertRaises(AssertionError) as cm:
+            peer.release()
+        self.assertEqual(str(cm.exception), "the FIFO writer thread did not finish (IsADirectoryError(21, 'Is a directory'))")
+        self.assertIsInstance(peer.error, IsADirectoryError)
+        self.assertEqual(peer.fds, [])
+        self.assertIsNone(peer.release())  # done: a second call returns
+
+    def test_k4_release_raises_when_the_writer_is_still_alive(self):
+        peer = root_swap.FifoPeer(self.fifo())
+        peer.thread = AliveThread()
+        with self.assertRaises(AssertionError) as cm:
+            peer.release()
+        self.assertEqual(str(cm.exception), "the FIFO writer thread did not finish (None)")
+        self.assertEqual(peer.thread.timeouts, [10])
+
+    def test_k4_context_manager_starts_and_releases(self):
+        with root_swap.FifoPeer(self.fifo()) as peer:
+            self.assertIsNotNone(peer.thread)
+            self.assertFalse(peer.done)
+        self.assertTrue(peer.done)
+        self.assertFalse(peer.thread.is_alive())
+
+    # --- K5: the FIFO hang guard ---------------------------------------------------------------------------------
+    def test_k5_a_blocking_read_open_of_a_swapped_fifo_returns_at_once(self):
+        reason = root_swap.unbuildable("fifo")
+        if reason:
+            self.skipTest(reason)
+        base, sandbox, out = self.cell()
+        root = os.path.join(sandbox, "root")
+        os.mkdir(root)
+        swap = root_swap.RootSwap("fifo", sandbox, out)
+        fds = []
+        opener = threading.Thread(target=lambda: fds.append(os.open(root, os.O_RDONLY)), daemon=True)  # may block: a daemon
+        try:
+            swap(root)
+            opener.start()
+            opener.join(10)
+            alive = opener.is_alive()
+            if alive:  # a broken guard: free the reader with a writer of our own, so no thread stays blocked
+                try:
+                    fds.append(os.open(root, os.O_WRONLY | os.O_NONBLOCK))
+                except OSError:
+                    pass
+                opener.join(2)
+            self.assertFalse(alive, "a blocking read open of the swapped FIFO did not return: no writer peer is running")
+            self.assertEqual(len(fds), 1)
+        finally:
+            for fd in fds:
+                os.close(fd)
+            swap.release()
+
+    # --- K6: unbuildable -----------------------------------------------------------------------------------------
+    def test_k6_unbuildable_reasons(self):
+        for kind in root_swap.ROOT_KINDS:
+            self.assertIsNone(root_swap.unbuildable(kind), kind)
+        with without("mkfifo"):
+            self.assertEqual(root_swap.unbuildable("fifo"), "this platform has no os.mkfifo")
+            for kind in ("symlink-in", "symlink-out", "file"):
+                self.assertIsNone(root_swap.unbuildable(kind), kind)
+        with without("symlink"):
+            for kind in ("symlink-in", "symlink-out"):
+                self.assertEqual(root_swap.unbuildable(kind), "this platform has no os.symlink", kind)
+            for kind in ("file", "fifo"):
+                self.assertIsNone(root_swap.unbuildable(kind), kind)
+
+    # --- K7: exact types -----------------------------------------------------------------------------------------
+    BAD = [None, 1, b"x", ["x"], Sub("x")]
+
+    def test_k7_exact_str_parameters(self):
+        base, sandbox, out = self.cell()
+        root = os.path.join(sandbox, "root")
+        os.mkdir(root)
+        good = ("file", sandbox, out)
+        for bad in self.BAD:
+            for i, name in enumerate(("kind", "sandbox", "out")):
+                with self.subTest(param="RootSwap." + name, bad=bad):
+                    args = list(good)
+                    args[i] = bad
+                    with self.assertRaises(TypeError) as cm:
+                        root_swap.RootSwap(*args)
+                    self.assertEqual(str(cm.exception), "%s must be a str, not %s" % (name, type(bad).__name__))
+            with self.subTest(param="RootSwap.__call__ root", bad=bad):
+                with self.assertRaises(TypeError):
+                    root_swap.RootSwap(*good)(bad)
+                self.assertTrue(os.path.isdir(root))
+            with self.subTest(param="unbuildable", bad=bad):
+                with self.assertRaises(TypeError):
+                    root_swap.unbuildable(bad)
+            with self.subTest(param="dir_fd_state", bad=bad):
+                with self.assertRaises(TypeError), root_swap.dir_fd_state(bad):
+                    self.fail("must not run")
+            with self.subTest(param="new_cells", bad=bad):
+                with self.assertRaises(TypeError):
+                    root_swap.new_cells(bad)
+            for i, name in enumerate(("moment", "dir_fd")):
+                with self.subTest(param="WriteSeam." + name, bad=bad):
+                    args = ["first", "present"]
+                    args[i] = bad
+                    with self.assertRaises(TypeError):
+                        root_swap.WriteSeam(None, None, *args)
+            for i, name in enumerate(("root", "path", "text")):
+                with self.subTest(param="WriteSeam.__call__ " + name, bad=bad):
+                    args = [root, "p", "t"]
+                    args[i] = bad
+                    with self.assertRaises(TypeError) as cm:
+                        root_swap.WriteSeam(None, None, "first", "present")(*args)
+                    self.assertEqual(str(cm.exception), "%s must be a str, not %s" % (name, type(bad).__name__))
+        self.assertIsNone(root_swap.unbuildable("file"))  # exact str is accepted
+        with root_swap.dir_fd_state("present"):
+            pass
+        self.assertEqual(len(root_swap.new_cells("migrate")), 16)
+        root_swap.WriteSeam(None, None, "later", "absent")
+
+    # --- X2: the moment seam, the generator ----------------------------------------------------------------------
+    def test_x2_seam_fires_at_the_chosen_write_and_only_once(self):
+        for moment, at in (("first", 1), ("later", 2)):
+            for dir_fd in root_swap.DIR_FD:
+                with self.subTest(moment=moment, dir_fd=dir_fd):
+                    base, sandbox, out = self.cell()
+                    root = os.path.join(sandbox, "root")
+                    os.mkdir(root)
+                    seen = []
+
+                    def real(r, p, t):
+                        seen.append((p, len(os.supports_dir_fd) == 0, os.path.isdir(r)))
+                        return "R:" + p
+                    swap = root_swap.RootSwap("file", sandbox, out)
+                    seam = root_swap.WriteSeam(swap, real, moment, dir_fd)
+                    self.assertEqual([seam(root, p, "t") for p in ("a", "b", "c")], ["R:a", "R:b", "R:c"])
+                    self.assertEqual((seam.fired, seam.calls, swap.swapped), (at, ["a", "b", "c"], [root]))  # once
+                    # the dir_fd patch holds during the chosen write only; the root is a file from that write on
+                    self.assertEqual([s[1] for s in seen], [dir_fd == "absent" and i == at - 1 for i in range(3)])
+                    self.assertEqual([s[2] for s in seen], [i < at - 1 for i in range(3)])
+                    self.assertTrue(len(os.supports_dir_fd) > 0)  # restored
+
+    def test_x2_scope_counts_only_the_writes_made_inside(self):
+        base, sandbox, out = self.cell()
+        root = os.path.join(sandbox, "root")
+        os.mkdir(root)
+        swap = root_swap.RootSwap("file", sandbox, out)
+        seam = root_swap.WriteSeam(swap, lambda r, p, t: p, "first", "present")
+
+        def inner(x, y):
+            return [seam(root, "in1", "t"), seam(root, "in2", "t"), x + y]
+        scoped = seam.scope(inner)
+        self.assertEqual(seam(root, "before", "t"), "before")  # outside the scope: not counted, no swap
+        self.assertEqual((seam.calls, seam.fired, swap.swapped), ([], None, []))
+        self.assertEqual(scoped(1, 2), ["in1", "in2", 3])
+        self.assertEqual((seam.calls, seam.fired, swap.swapped), (["in1", "in2"], 1, [root]))
+        self.assertEqual(seam(root, "after", "t"), "after")  # the scope ended
+        self.assertEqual(seam.calls, ["in1", "in2"])
+
+        def boom():
+            seam(root, "boom", "t")
+            raise KeyError("x")
+        with self.assertRaises(KeyError):
+            seam.scope(boom)()
+        self.assertFalse(seam.inside)  # left even by an exception
+        self.assertEqual(seam.calls, ["in1", "in2", "boom"])
+
+    def test_x2_seam_refuses_unknown_names(self):
+        for moment, dir_fd in (("", "present"), ("First", "present"), ("last", "absent"), ("first", ""), ("first", "Absent")):
+            with self.subTest(moment=moment, dir_fd=dir_fd), self.assertRaises(ValueError):
+                root_swap.WriteSeam(None, None, moment, dir_fd)
+
+    def test_x1_generator(self):
+        product = root_swap.product()
+        self.assertEqual(len(product), 48)  # 3 callers x 2 moments x 4 kinds x 2 dir_fd values
+        self.assertEqual(product[0][:4], ("docmove", "first", "symlink-in", "present"))
+        self.assertEqual(product[-1][:4], ("migrate", "later", "fifo", "absent"))
+        self.assertEqual(len({c[:4] for c in product}), 48)
+        self.assertEqual([c for c in product if c[4] is not None], [])  # every cell is buildable here
+        self.assertEqual(len(root_swap.cells()), 8)
+        self.assertEqual(sum(1 for c in product if (c[0], c[1]) in root_swap.PINNED), 16)  # docmove and init apply x first
+        self.assertEqual([len(root_swap.new_cells(c)) for c in root_swap.CALLERS], [8, 8, 16])  # 48 - 16 = 32 new cells
+        self.assertEqual({c[1] for c in root_swap.new_cells("docmove") + root_swap.new_cells("init")}, {"later"})
+        self.assertEqual({c[1] for c in root_swap.new_cells("migrate")}, {"first", "later"})
+        self.assertEqual(root_swap.new_cells("nobody"), [])
+
+    def test_x2_a_cell_the_fixture_cannot_reach_is_unbuildable_with_its_reason(self):
+        with mock.patch.dict(root_swap.FIXTURE_WRITES, {"docmove": 1, "init": 5, "migrate": 3}):
+            cells = root_swap.new_cells("docmove")
+            self.assertEqual({c[4] for c in cells}, {"the docmove fixture has 1 managed write(s); the later moment needs 2"})
+            self.assertEqual({c[4] for c in root_swap.product() if c[0] == "docmove" and c[1] == "first"}, {None})
+        with without("mkfifo"):
+            reasons = {(c[2], c[4]) for c in root_swap.new_cells("init")}
+            self.assertEqual(reasons, {("symlink-in", None), ("symlink-out", None), ("file", None),
+                                       ("fifo", "this platform has no os.mkfifo")})
+
+    # --- the plain helpers: tree and temp_leftovers --------------------------------------------------------------
+    def test_tree_lists_the_work_tree_without_git(self):
+        d = tempfile.mkdtemp(dir=self.tmp)
+        with open(os.path.join(d, "f.txt"), "wb") as fh:
+            fh.write(b"A\n")
+        os.chmod(os.path.join(d, "f.txt"), 0o640)
+        os.mkdir(os.path.join(d, "sub"))
+        with open(os.path.join(d, "sub", "g.txt"), "wb") as fh:
+            fh.write(b"G\n")
+        os.mkdir(os.path.join(d, ".git"))
+        with open(os.path.join(d, ".git", "HEAD"), "wb") as fh:
+            fh.write(b"H\n")
+        os.symlink("f.txt", os.path.join(d, "lnk"))
+        got = root_swap.tree(d)
+        self.assertEqual(sorted(got), ["f.txt", "lnk", "sub", "sub/g.txt"])
+        self.assertEqual((got["f.txt"][0], got["f.txt"][1]), (0o100640, b"A\n"))
+        self.assertEqual((stat.S_ISDIR(got["sub"][0]), got["sub"][1]), (True, None))
+        self.assertEqual(got["sub/g.txt"][1], b"G\n")
+        self.assertEqual((stat.S_ISLNK(got["lnk"][0]), got["lnk"][1]), (True, "f.txt"))  # the link, not what it points at
+
+    def test_temp_leftovers_lists_managed_temporaries_everywhere(self):
+        d = tempfile.mkdtemp(dir=self.tmp)
+        os.makedirs(os.path.join(d, ".git", "x"))
+        os.mkdir(os.path.join(d, "sub"))
+        for rel in (".sd-managed-1", "sub/.sd-managed-2", ".git/.sd-managed-3", "sub/x.sd-managed-4", "sd-managed-5", ".sd-manage"):
+            with open(os.path.join(d, rel), "w") as fh:
+                fh.write("t")
+        os.mkdir(os.path.join(d, ".sd-managed-6"))
+        want = sorted(os.path.join(d, rel) for rel in (".sd-managed-1", "sub/.sd-managed-2", ".git/.sd-managed-3", ".sd-managed-6"))
+        self.assertEqual(root_swap.temp_leftovers(d), want)
+        self.assertEqual(root_swap.temp_leftovers(os.path.join(d, "sub", "nope")), [])
 
 
 class SourceTests(Base):

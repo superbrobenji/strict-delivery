@@ -149,6 +149,15 @@ def fixture_gitconfig(home: str) -> str:
     symlinked parent directory is followed (the file lands in its target)."""
     if type(home) is not str:
         raise TypeError("home must be an exact str, got %s" % type(home).__name__)
+    unencodable = "\x00" in home
+    if not unencodable:
+        try:
+            os.fsencode(home)
+        except UnicodeEncodeError:  # a lone surrogate that is not a byte of a name (U+DC80-U+DCFF)
+            unencodable = True
+    if unencodable:
+        raise FixtureGitConfigRefused("home must not hold a NUL or a character the file system encoding cannot encode: %s"
+                                      % ascii(home))
     trimmed = home.rstrip("/")
     holder, name = os.path.split(trimmed)
     if not os.path.isabs(home) or not trimmed or name in (".", ".."):

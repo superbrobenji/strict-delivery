@@ -1,0 +1,28 @@
+schema: finding/1
+id: F-20261211-y6iv
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c29-review-1.md F1
+severity: MEDIUM
+class: "init conflict text of refused-anyway plans (tests.test_init_path_matrix red at 7c3ecea, OK at 2f9b4e4): _doctor_existing runs before move_conflicts join conflicts, so docs and docs/strict-delivery are named twice: 14 I.SP-docs cells, 14 I.TP-ds cells, I.TP-dsp.S5, I.TP-dss.S5 (C1, C2)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence:
+  - e612cdedc6b212d239f987c0906bd2f3ce70295b
+history:
+  - status: open
+    sha: 7c3ecea2f24371a40d0fb193ceda7bf017887410
+    by: stream-config-29
+  - status: closed
+    sha: e612cdedc6b212d239f987c0906bd2f3ce70295b
+    by: "stream-config-31 (Task 4d.4 part B fix round 1 part a, ch/c30-review-fr1.md item 9: y6iv closes at e612cde): tests/test_init_path_matrix.py:648 test_pm_matrix_source_parents and :657 test_pm_matrix_target_parents (the 32 cells I.SP-docs, I.TP-ds, I.TP-dsp.S5, I.TP-dss.S5 at C1 and C2), tests/test_init_existing_objects.py:813 test_one_line_per_object (members pair-planned-git, pair-below-hooks, pair-migrate-link, pair-migrate-ctl), tests/test_init_key_pairs_planned.py:80 test_planned_cells_are_refused"
+resolved_by: 2026-10-31-strict-delivery-framework
+review_round: 1
+caused_by_change: true
+dimension: init conflict lines for objects another plan step already names

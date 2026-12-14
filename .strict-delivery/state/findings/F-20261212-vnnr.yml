@@ -1,0 +1,20 @@
+schema: finding/1
+id: F-20261212-vnnr
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c31-review-3a.md Unrelated
+severity: LOW
+class: "file read by path after its check, githooks callers without a reader: gates/tools/githooks.py _state opens a hook by path without O_NOFOLLOW after the lstat (install :142, status_result :175; callers gates/hooks/pre_bash.py:61, gates/tools/init.py:687, githooks main :219)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: roadmap
+  plan: 2026-10-31-strict-delivery-framework
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 90f0b8448140ae4110ec0a78d0c9f47667a93638
+    by: stream-config-31
+dimension: file read by path after a check

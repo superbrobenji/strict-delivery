@@ -10,8 +10,8 @@ from gates.lib import config, gitinfo, plugin, programs, result
 
 PROFILE_GATES: dict = {
     "light": ("schema", "register", "decisions"),
-    "standard": ("schema", "register", "decisions", "claims", "cites", "evidence"),
-    "strict": ("schema", "register", "decisions", "claims", "cites", "evidence"),
+    "standard": ("schema", "register", "decisions", "claims", "cites", "evidence", "index"),
+    "strict": ("schema", "register", "decisions", "claims", "cites", "evidence", "index"),
 }
 BASE_GATES: tuple = ("decisions", "register", "claims", "evidence")
 # Task P2.3 (controller ruling, plan P:2843): appended to the profile's list while a program is live or the current branch

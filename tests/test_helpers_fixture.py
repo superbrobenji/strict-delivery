@@ -22,7 +22,7 @@ import types
 import unittest
 from unittest import mock
 
-from tests import helpers
+from tests import git_guard, helpers
 from tests.helpers import GitIsolatedTestCase, git, make_repo, minimal_config
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -262,17 +262,18 @@ class EquivalenceTest(Base):
                     if name == "GIT_EXEC_PATH":
                         continue  # a bad exec path breaks git itself: only the decision is checked below
                     a = self.fresh("a-" + name)
-                    with self.no_copy():
+                    with self.no_copy(), git_guard.unguarded():  # the refused name is the input of this row (L2.1a-RT)
                         make_repo(a)
                     b = self.fresh("b-" + name)
-                    slow_build(b)
+                    with git_guard.unguarded():
+                        slow_build(b)
                     self.assertEqual(facts(a), facts(b))
                     self.assertEqual(os.path.exists(os.path.join(a, ".git", "marker.txt")), name == "GIT_TEMPLATE_DIR")
         with mock.patch.dict(os.environ, {"GIT_EXEC_PATH": "/nonexistent"}):
             self.assertFalse(helpers._fast_path_ok(self.fresh("execpath"), helpers._template_root()))
         with mock.patch.dict(os.environ):  # GIT_CONFIG_NOSYSTEM unset
             os.environ.pop("GIT_CONFIG_NOSYSTEM")
-            with self.no_copy():
+            with self.no_copy(), git_guard.unguarded():
                 make_repo(self.fresh("nosys"))
         # any other GIT_* name leaves the sandbox: the slow path, no template, equal to a slow build in that environment
         for name, value in (("GIT_SOMETHING_ELSE", "1"), ("GIT_OPTIONAL_LOCKS", "1"), ("GIT_EDITOR", "ci2-editor")):
@@ -2662,10 +2663,11 @@ class InheritedEnvTest(Base):
                         got = self.outcome(lambda: make_repo(a))
                     self.assertTrue(got[0] == "err" or copied.call_count > 0, where)
                 else:
-                    with self.no_copy():
+                    with self.no_copy(), git_guard.unguarded():  # the drawn names are the input of this row (L2.1a-RT)
                         got = self.outcome(lambda: make_repo(a))
                 b = self.fresh("b%d" % seed)
-                want = self.outcome(lambda: slow_build(b))
+                with git_guard.unguarded():
+                    want = self.outcome(lambda: slow_build(b))
                 self.assertEqual(got, want, where)  # both end the same: the same failure type, or both built
                 if got[0] == "ok":
                     self.assertEqual(facts(a), facts(b), where)
@@ -2842,10 +2844,11 @@ class UserGitFilesTest(Base):
             self.assertEqual(helpers.watched(lambda: helpers._fast_path_ok(a, helpers._template_root())), ("ok", False),
                              where)  # watched: an open of a FIFO by name would block and fail here by name
             with fed(list(fifos)):
-                with self.no_copy(), self.never_opened(files):
+                with self.no_copy(), self.never_opened(files), git_guard.unguarded():  # XDG_CONFIG_HOME is the input (L2.1a-RT)
                     got = InheritedEnvTest.outcome(lambda: make_repo(a))
                 b = self.fresh("b-" + label)
-                want = InheritedEnvTest.outcome(lambda: slow_build(b))
+                with git_guard.unguarded():
+                    want = InheritedEnvTest.outcome(lambda: slow_build(b))
                 self.assertEqual(got, want, where)
                 if got[0] == "ok":
                     self.assertEqual(facts(a), facts(b), where)
@@ -3590,7 +3593,7 @@ class SandboxTest(Base):
             action, decision_only = members[label]
             where = "seed %d, member %r" % (seed, label)
             cls = type("_M", (_Mutated,), {"decision_only": decision_only})
-            with self.subTest(seed=seed, member=label):
+            with self.subTest(seed=seed, member=label), git_guard.unguarded():  # each member changes the environment on purpose
                 report, problems, before, after = run_inner(cls, {}, lambda tc, a=action, r=rng: a(tc, r))
                 self.assertEqual((report, problems), (want_decision if decision_only else want_build, []), where)
                 self.assertEqual(after, before, where)
@@ -4068,6 +4071,15 @@ class TranscriptCiteTest(unittest.TestCase):
                                  "seed %d family %s transcript %s plants %r" % (seed, label, name, plants))
 
 
+class ParentProbe(GitIsolatedTestCase):
+    """A parent test case of the shape ``run_real`` runs: ``self.root`` is a repository of its own (F-20261126-hk6k). A module-level
+    class, not one nested in ``MemberOracleTest``: the scan of tests/*.py names a creation's class by its module attribute
+    (F-20261213-fyiu)."""
+    def setUp(self):
+        super().setUp()
+        self.root = make_repo(self.work)
+
+
 class MemberOracleTest(Base):
     """Row L2: every oracle in tests/ that observes ``.git`` bytes, mtimes or the index across a probe, found by
     grep (mtime, st_mtime, getmtime, index, "writes nothing", snapshot); one test per member. A member is
@@ -4077,7 +4089,8 @@ class MemberOracleTest(Base):
 
     Members (file: test):
       1 test_gate_index.py: Writes.test_gate_writes_nothing (size and mtime of every entry, .git included)
-      2 test_hook_entry.py: PostReadTest.test_post_read_writes_nothing (sha256 of every file, .git included)
+      2 test_hook_entry.py: PostReadTest.test_no_config_noop (sha256 of every file, .git included; Task R3.1 retired
+        test_post_read_writes_nothing and this test carries its snapshot oracle)
       3 test_claims_lib.py: ArgvChunkTests.test_large_claim_file_gives_verdicts, test_invariants_hold_across_chunks,
         test_failure_in_a_later_chunk (index_state: bytes and mtime of .git/index)
       4 test_gitinfo.py: test_dirty_paths_does_not_write_the_index (DP12, index bytes)
@@ -4333,12 +4346,6 @@ class MemberOracleTest(Base):
 
     # F-20261126-hk6k: ``run_real`` fails when the real test fails, errors or skips (teeth: a deliberately failing,
     # erroring and skipping parent test case, and each of the nine real tests replaced by such a body).
-    class Probe(GitIsolatedTestCase):
-        """A parent test case of the shape ``run_real`` runs: ``self.root`` is a repository of its own."""
-        def setUp(self):
-            super().setUp()
-            self.root = make_repo(self.work)
-
     BODIES = {
         "failure": lambda self: self.fail("deliberate failure"),
         "error": lambda self: (_ for _ in ()).throw(RuntimeError("deliberate error")),
@@ -4347,7 +4354,7 @@ class MemberOracleTest(Base):
     }
 
     def probe_module(self, mode):
-        probe = type("Probe", (self.Probe,), {"test_body": self.BODIES[mode]})
+        probe = type("Probe", (ParentProbe,), {"test_body": self.BODIES[mode]})
         return types.SimpleNamespace(Probe=probe)
 
     def test_run_real_fails_when_the_real_test_fails_errors_or_skips(self):
@@ -4564,7 +4571,7 @@ def unlisted_oracle_tests(tests_dir):
 # N-reads-mtime: compares the mtime of a work-tree file it did not set, never of a path under ``.git``.
 LISTED_TESTS = {
     "test_gate_index.py::Writes.test_gate_writes_nothing": "M1",
-    "test_hook_entry.py::PostReadTest.test_post_read_writes_nothing": "M2",
+    "test_hook_entry.py::PostReadTest.test_no_config_noop": "M2",
     "test_claims_lib.py::ArgvChunkTests.test_failure_in_a_later_chunk": "M3",
     "test_claims_lib.py::ArgvChunkTests.test_invariants_hold_across_chunks": "M3",
     "test_claims_lib.py::ArgvChunkTests.test_large_claim_file_gives_verdicts": "M3",
@@ -4712,4 +4719,6 @@ LISTED_TESTS = {
     # verdict (exit code, stdout, stderr per actor) and read no repository bytes, mtime or index: no ``.git`` in the measurement
     "test_hook_bash.py::ShellAliasWriteTest.test_A5_gt_names_a_directory_but_writes_nothing": "N-tree-without-git",
     "test_hook_bash.py::ShellAliasWriteTest.test_A5_gu_cd_but_writes_nothing": "N-tree-without-git",
+    # from 6R.2-F (8c76373): test_release's snapshot() skips ``.git`` (tests/test_release.py:106-110); the K3 test compares only that snapshot
+    "test_release.py::DescriptorEntry.test_exception_group_in_a_write_propagates_and_writes_nothing_after": "N-tree-without-git",
 }

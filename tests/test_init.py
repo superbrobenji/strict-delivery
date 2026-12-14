@@ -8,13 +8,14 @@ import shutil
 import stat
 import subprocess
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
 from gates.lib import config, managed, plugin, yamlsub
 from gates.lib.result import GateError
 from gates.tools import githooks, init
-from tests import helpers
+from tests import helpers, root_swap
 from tests.helpers import GitIsolatedTestCase, git
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -585,8 +586,9 @@ class TestPieces(Base):
             return real_apply(root, actions)
 
         def rec_mkdir(p, *a, **kw):
-            # init's own calls pass a path below the root; main's managed._open_parents calls os.mkdir(name, dir_fd=fd)
-            # with a component name relative to a descriptor, recorded as "mkdir:dir_fd:<name>"; both pass through
+            # init's own calls pass a path below the root; managed._write_at -> _open_parents_at calls
+            # os.mkdir(name, dir_fd=fd) with a component name relative to a descriptor, recorded as
+            # "mkdir:dir_fd:<name>"; both pass through
             if kw.get("dir_fd") is None:
                 calls.append(("mkdir", os.path.relpath(p, self.root)))
             else:
@@ -1478,11 +1480,25 @@ class TestConfigRows(More):
         helpers.write_record(self.tmp, "cfg.yml", {"schema": "config/2", "framework_version": "0.0.0", "profile": "standard",
                                                    "commands": answers()["commands"]})
         os.mkdir(os.path.join(self.root, ".strict-delivery"))
-        os.symlink(real, os.path.join(self.root, ".strict-delivery", "config.yml"))
-        self.assertIs(init.questions(self.root)["initialised"], True)
+        link = os.path.join(self.root, ".strict-delivery", "config.yml")
+        os.symlink(real, link)
+        # F-20261212-4gip (final review A1): a config.yml that is a symlink resolving to a valid config is refused, as
+        # doctor.input refuses it; questions and apply both say so, and nothing is written (link and target unchanged)
+        text = ".strict-delivery/config.yml: is a symlink; run /strict-delivery:doctor and /strict-delivery:upgrade"
+        with open(real, "rb") as fh:
+            target_before = fh.read()
+        before = snapshot(self.root)
+        with self.assertRaises(init.InitError) as caught:
+            init.questions(self.root)
+        self.assertEqual(caught.exception.ident, "init.config")
+        self.assertEqual(caught.exception.parts, [text])
         code, out, _ = self.cmd("apply")
-        self.assertEqual(code, 0, out)
-        self.assertTrue(os.path.islink(os.path.join(self.root, ".strict-delivery", "config.yml")))
+        self.assertEqual(code, 1, out)
+        self.assertEqual(out.splitlines(), ["FAIL init.config: " + text])
+        self.assertEqual(snapshot(self.root), before)
+        self.assertEqual(os.readlink(link), real)
+        with open(real, "rb") as fh:
+            self.assertEqual(fh.read(), target_before)
 
     def test_version_numerals_verbatim(self):  # VR1 (c), VR2 (c)
         for n in (4300, 4301):
@@ -2279,6 +2295,101 @@ roles:
       why: the dispatch brief this agent works from
 """
 CTX = ".strict-delivery/context.yml"
+
+
+class RootRefusalTest(Base):
+    """F-20261213-ccj8 (row M1, the init caller): the root of ``init apply`` is swapped after the apply's own checks, right
+    before ``managed._write`` opens it, for a symlink (to the repository moved aside, to a directory outside it), a
+    regular file or a FIFO, with and without ``dir_fd`` support (``tests.root_swap.cells``). ``managed.apply`` wraps the
+    managed refusal as ``apply refused: <it>`` and ``init`` prints it as the ``init.write`` failure of the first write
+    (the config), exits 1 and lists nothing written."""
+
+    def fresh_root(self, name):
+        """A repository of its own below the sandbox, as ``Base.setUp`` makes ``self.root`` (one commit, README.md)."""
+        root = os.path.join(self.tmp, name)
+        os.mkdir(root)
+        git(root, "init", "-q", "-b", "main")
+        git(root, "config", "user.email", "f@example.invalid")
+        git(root, "config", "user.name", "F")
+        git(root, "config", "commit.gpgsign", "false")
+        with open(os.path.join(root, "README.md"), "w", encoding="utf-8") as fh:
+            fh.write("hello\n")
+        git(root, "add", "-A")
+        git(root, "commit", "-q", "-m", "first")
+        return root
+
+    def test_m1_root_refused_at_the_write(self):
+        expected = {"present": "apply refused: " + root_swap.ROOT_MSG, "absent": "apply refused: " + root_swap.LACKS_MSG}
+        for kind, dir_fd, reason in root_swap.cells():
+            with self.subTest(root=kind, dir_fd=dir_fd):
+                if reason:
+                    self.skipTest(reason)
+                root = self.fresh_root("repo-%s-%s" % (kind, dir_fd))
+                out = tempfile.mkdtemp(dir=self.tmp)
+                with open(os.path.join(out, "keep.txt"), "w") as fh:
+                    fh.write("OUTSIDE\n")
+                self.put_answers()  # the answers file exists before the listing is taken
+                outside, repo, names = root_swap.tree(out), root_swap.tree(root), sorted(os.listdir(self.tmp))
+                swap = root_swap.RootSwap(kind, self.tmp, out)
+                real = managed._write
+
+                def write(root_arg, path, text):
+                    if not swap.swapped:
+                        swap(root_arg)
+                    return real(root_arg, path, text)
+                try:
+                    with root_swap.dir_fd_state(dir_fd), mock.patch.object(managed, "_write", write):
+                        code, text, err = self.cmd("apply", root=root)
+                finally:
+                    swap.release()  # a FIFO's writer thread is joined and its descriptor closed
+                self.assertEqual((code, err), (1, ""))
+                self.assertTrue(text.endswith("FAIL init.write: %s\nwritten: \n" % expected[dir_fd]), text)
+                self.assertEqual(swap.swapped, [root])  # the seam fired once, on the root init passed
+                self.assertEqual(root_swap.tree(out), outside)  # nothing was written outside the repository
+                self.assertEqual(root_swap.tree(swap.aside), repo)  # nor into the repository moved aside
+                self.assertEqual(root_swap.temp_leftovers(self.tmp), [])
+                self.assertEqual(sorted(os.listdir(self.tmp)), sorted(names + [os.path.basename(os.path.dirname(swap.aside))]))
+
+    # What init apply has written when the second managed write (CLAUDE.md) is refused: the config, then the state and
+    # playbook directories (``_apply`` makes them between the config and CLAUDE.md), typed by hand from a run at the head.
+    WRITTEN = (".strict-delivery/config.yml, .strict-delivery/state/, .strict-delivery/state/decisions/, "
+               ".strict-delivery/state/findings/, .strict-delivery/state/claims/, .strict-delivery/state/plans/, "
+               ".strict-delivery/state/programs/, .strict-delivery/playbooks/")
+    ADDED = [".strict-delivery", ".strict-delivery/config.yml", ".strict-delivery/playbooks", ".strict-delivery/state",
+             ".strict-delivery/state/claims", ".strict-delivery/state/decisions", ".strict-delivery/state/findings",
+             ".strict-delivery/state/plans", ".strict-delivery/state/programs"]
+
+    def test_x1_root_refused_at_a_later_write(self):  # F-20261213-x5xp (X1, X2): the second managed write; the first stays
+        expected = {"present": "apply refused: " + root_swap.ROOT_MSG, "absent": "apply refused: " + root_swap.LACKS_MSG}
+        cells = root_swap.new_cells("init")
+        self.assertEqual([(c[1], c[2], c[3]) for c in cells], [("later", k, d) for k in root_swap.ROOT_KINDS for d in root_swap.DIR_FD])
+        for caller, moment, kind, dir_fd, reason in cells:
+            with self.subTest(caller=caller, moment=moment, root=kind, dir_fd=dir_fd):
+                if reason:
+                    self.skipTest(reason)
+                root = self.fresh_root("repo-%s-%s" % (kind, dir_fd))
+                out = tempfile.mkdtemp(dir=self.tmp)
+                with open(os.path.join(out, "keep.txt"), "w") as fh:
+                    fh.write("OUTSIDE\n")
+                self.put_answers()  # the answers file exists before the listing is taken
+                outside, repo, names = root_swap.tree(out), root_swap.tree(root), sorted(os.listdir(self.tmp))
+                swap = root_swap.RootSwap(kind, self.tmp, out)
+                seam = root_swap.WriteSeam(swap, managed._write, moment, dir_fd)
+                try:
+                    with mock.patch.object(managed, "_write", seam):
+                        code, text, err = self.cmd("apply", root=root)
+                finally:
+                    swap.release()  # a FIFO's writer thread is joined and its descriptor closed
+                self.assertEqual((code, err), (1, ""))
+                self.assertTrue(text.endswith("FAIL init.write: %s\nwritten: %s\n" % (expected[dir_fd], self.WRITTEN)), text)
+                self.assertEqual((seam.fired, seam.calls), (2, [".strict-delivery/config.yml", "CLAUDE.md"]))  # X2
+                self.assertEqual(swap.swapped, [root])  # on the root init passed, once
+                after = root_swap.tree(swap.aside)  # exactly what the written line lists is there; CLAUDE.md is not
+                self.assertEqual(sorted(set(after) - set(repo)), self.ADDED)
+                self.assertEqual(sorted(set(repo) - set(after)), [])
+                self.assertEqual(root_swap.tree(out), outside)  # nothing was written outside the repository
+                self.assertEqual(root_swap.temp_leftovers(self.tmp), [])
+                self.assertEqual(sorted(os.listdir(self.tmp)), sorted(names + [os.path.basename(os.path.dirname(swap.aside))]))
 
 
 SAME = "%s: two writes name the same path"

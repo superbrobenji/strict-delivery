@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261210-7zka
+status: open
+source: "6R.2-F task review 1 (residual/6R.2-F-review-1.md) Unrelated 1: a root swapped after the identity comparison that precedes the last write (the CHANGELOG) exits 0 with nothing reported; probe at 8fd7aad: calls=7 code=0 outside=['CHANGELOG.md'] (written through the new link); at 4f15c0d: code=0, the text lands in the moved original. Exit 0 is the same before and after. Owner: 6R.2-F follow-up (proposed), with F-20261210-bntd."
+severity: LOW
+class: "release writes: --root swapped after the last identity comparison (root x after the last comparison x exit 0): the run exits 0 and the last site's text is not under --root; sibling of F-20261210-bntd (parent x during)"
+siblings: []
+cites:
+  - file: scripts/release.py
+    lines: 373-405
+    sha: c6e162d578da90e378b60757231d4daea4c5b4df
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: "6R.2-F follow-up: parent swap during a write (proposed)"
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 05704a17bd590c0277ce514cf03ddde5d29d8269
+    by: residual-controller-17
+review_round: 1
+caused_by_change: false
+dimension: root swap after the last identity comparison

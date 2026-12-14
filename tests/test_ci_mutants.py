@@ -2401,8 +2401,11 @@ class StrictDeliveryWorkflowTest(unittest.TestCase):
     def test_the_mutation_jobs_are_gone_and_the_rest_is_as_it_was(self):  # T20
         names = re.findall(r"(?m)^  ([a-z][a-z0-9-]*):$", self.text.split("\njobs:\n", 1)[1])
         self.assertEqual(names, ["shard", "gates", "pull-request"])
-        for needle in ("mutants", "ci_mutants", "MUTANT_", "timeout-minutes"):
+        # Task C-a.1 (edited on purpose): the suite jobs now hold a literal timeout (pinned in test_ci_changes TimeoutPinTest and in
+        # sa.GATES_JOB / sa.SHARD_JOB); the needle "timeout-minutes" became the mutation jobs' 180
+        for needle in ("mutants", "ci_mutants", "MUTANT_"):
             self.assertNotIn(needle, self.text)
+        self.assertEqual(self.text.count("timeout-minutes: 180"), 0)
         self.assertEqual(sa.job_text(self.text, "gates"), sa.GATES_JOB)
         self.assertEqual(sa.job_text(self.text, "shard"), sa.SHARD_JOB)
         pr = sa.job_text(self.text, "pull-request")
@@ -4938,7 +4941,9 @@ class RealTreePlanTest(Fx):  # row 9
 
 
 # the sha256 of the pull-request job's text on origin/main at 22b9cb2 (the job Task CI3 leaves unchanged)
-PULL_REQUEST_SHA256 = "8cc5ff6b4ab4956c074304f2f823b894cf04a3ade424dffa991df6314dc62b56"
+# Task C-a.1 (edited on purpose): plus the one line `    timeout-minutes: 15` after runs-on (the text at 22b9cb2 hashes to
+# 8cc5ff6b4ab4956c074304f2f823b894cf04a3ade424dffa991df6314dc62b56)
+PULL_REQUEST_SHA256 = "19761ee4a5ce17454f20d2942d44f5ec7df2958882a80e0e460919468ca31c15"
 
 
 if __name__ == "__main__":
