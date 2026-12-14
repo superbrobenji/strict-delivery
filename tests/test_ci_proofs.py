@@ -1174,9 +1174,14 @@ class CacheTest(Base):
         ("an imported module", "lib2/imp.py", (("lib/t.py", ("tests.test_a",)), ("lib/u.py", ("tests.test_b",)),
                                                 ("lib/t.py", ("tests.test_b",)))),
     )
-    STATES = ("a symlink", "a directory", "a FIFO", "a parent that is a symlink", "two hard links", "over the size limit",
-              "a syntax error", "non-UTF-8 bytes")
-    WHY = {"a symlink": "is a symbolic link", "a directory": "is not a regular file (a directory or special file)",
+    STATES = ("a symlink to outside", "a symlink to inside", "absent", "a directory", "a FIFO", "a parent that is a symlink",
+              "two hard links", "over the size limit", "a syntax error", "non-UTF-8 bytes")
+    # the text after ``dependency unknown: <rel> ``, written by hand from ``_why``/``_checked``/``_file_imports`` (ci_proofs.py):
+    # ``"is %s" % _why(err)`` with ELOOP -> "a symbolic link" (O_NOFOLLOW: where the link points does not matter), the
+    # ``problem`` of ``_checked``, ``"is larger than %d bytes"``, ``"%s cannot be read"`` (``_read_file`` gives None for an
+    # absent file) and ``"%s cannot be parsed"``
+    WHY = {"a symlink to outside": "is a symbolic link", "a symlink to inside": "is a symbolic link",
+           "absent": "cannot be read", "a directory": "is not a regular file (a directory or special file)",
            "a FIFO": "is not a regular file (a directory or special file)", "two hard links": "has more than one hard link",
            "over the size limit": "is larger than 8388608 bytes", "a syntax error": "cannot be parsed",
            "non-UTF-8 bytes": "cannot be parsed"}
@@ -1215,8 +1220,12 @@ class CacheTest(Base):
             os.symlink(gone, os.path.dirname(path))
             return
         os.rename(path, gone)
-        if state == "a symlink":
+        if state == "a symlink to outside":  # the moved file: inside the test's sandbox, outside the repository
             os.symlink(gone, path)
+        elif state == "a symlink to inside":  # another tracked file of the repository, by its absolute path
+            os.symlink(os.path.join(self.root, "src", "b.py"), path)
+        elif state == "absent":
+            pass
         elif state == "a directory":
             os.mkdir(path)
         elif state == "a FIFO":
@@ -1266,9 +1275,11 @@ class CacheTest(Base):
         self.assertEqual((plain, cached), (want, want))
 
     # -- row 4 (and the hardening rows of line 49, the matrix of line 69: role x state x with and without the cache)
-    def test_cache_keeps_refusals(self):  # row 4
+    def test_cache_keeps_refusals(self):  # row 4 (R4.1-R4.9 and the 7 states of line 49)
+        ran = []
         for role, rel, rows in self.ROLES:
             for state in self.STATES:
+                ran.append((role, state))
                 with self.subTest(role=role, state=state):
                     self.build(self.EXTRA)
                     self.damage(state, rel)
@@ -1282,6 +1293,37 @@ class CacheTest(Base):
                                                        "symbolic link)$" % (re.escape(rel), re.escape(rel.split("/")[0])))
                             else:
                                 self.assertEqual(text, "dependency unknown: %s %s" % (rel, self.WHY[state]))
+        # the product ran whole: 3 roles x 10 states, an independent product over literal lists (cached and uncached in each member)
+        want = list(itertools.product(
+            ("the target", "a killing module", "an imported module"),
+            ("a symlink to outside", "a symlink to inside", "absent", "a directory", "a FIFO", "a parent that is a symlink",
+             "two hard links", "over the size limit", "a syntax error", "non-UTF-8 bytes")))
+        self.assertEqual(len(want), 30)
+        self.assertEqual(ran, want)
+
+    def test_cache_keeps_the_answer_of_a_file_changed_after_its_read(self):  # row 4, the moment of line 69 (R4.10-R4.12)
+        """The limit of the cache (plan row 6, not reachable in a plan: it refuses a dirty tree before any row): a file
+        changed after the first row's read keeps the first answer for the later rows, the uncached path reads it again.
+        A regular file that becomes a syntax error, and a syntax error that becomes a regular file again."""
+        broken = "def (:\n"
+        for role, rel, rows in self.ROLES:
+            for direction in ("regular file to syntax error", "syntax error to regular file"):
+                for cached in (False, True):
+                    with self.subTest(role=role, direction=direction, cached=cached):
+                        self.build(self.EXTRA)
+                        refused = "dependency unknown: %s cannot be parsed" % rel  # the file the rows reach, by hand
+                        to_broken = direction == "regular file to syntax error"
+                        if not to_broken:
+                            self.put(rel, broken)  # the first row reads the broken file
+                        cache = cp.PlanCache() if cached else None
+                        got = [self.reason(self.base, rows[0][0], rows[0][1], cache)]
+                        if to_broken:
+                            self.put(rel, broken)  # between the first and the second row
+                        else:
+                            git(self.root, "checkout", "-q", "--", rel)  # the committed regular file is back (tree clean)
+                        got += [self.reason(self.base, path, modules, cache) for path, modules in rows[1:]]
+                        first, new = ("", refused) if to_broken else (refused, "")
+                        self.assertEqual(got, [first] + [first if cached else new] * 2)
 
     def test_cache_reads_an_unreadable_file_and_refuses_a_closure_once(self):  # row 4: the refusal is cached too
         self.put("lib2/imp.py", "def (:\n")

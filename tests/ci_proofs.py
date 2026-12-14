@@ -577,8 +577,10 @@ class PlanCache:
     (``_file_imports``) once; each closure once per (roots tuple, only_tests). A refusal (_Unsafe) is kept like an answer, so
     every row that reaches an unreadable file sees the same reason. ``stale_reason`` binds the cache to the root and head of
     its first call and refuses another (_Refused). It lives for one command and is never written to disk; ``stale_reason``
-    without it (``cache=None``) reads everything again for every row. It has no public method (``stale_reason`` is its one
-    caller) and takes no parameter."""
+    without it (``cache=None``) reads everything again for every row. A file changed after the first row's read keeps the
+    first answer for the later rows (the uncached path reads it again); the plan refuses a dirty tree before any row (CI30.1
+    row 6), so on CI nothing changes mid-plan. It has no public method (``stale_reason`` is its one caller) and takes no
+    parameter."""
 
     def __init__(self):
         self._bound = None
