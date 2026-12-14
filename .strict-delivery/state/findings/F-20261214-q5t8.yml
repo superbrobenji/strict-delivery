@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261214-q5t8
-status: open
+status: closed
 source: C-a.2 review 2b (records/ca-2-review-2b.md, C-2b-1)
 severity: LOW
 class: "guard tests passing a path outside their sandbox: test_a_relative_output_path_is_refused (the writer opens / with dir_fd, so an accepted relative out.txt lands in /, not the chdir sandbox)"
@@ -16,11 +16,16 @@ owner:
   task: C-a.2
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 4193ab9ec7dd8cc417aefbb4fd3b844696091e21
 history:
   - status: open
     sha: f213ba24ff5182bdf5af52b8e07b1f1420d76dca
     by: stream-records
+  - status: closed
+    sha: 4193ab9ec7dd8cc417aefbb4fd3b844696091e21
+    by: stream-records
 review_round: 2
 caused_by_change: true
 dimension: guard tests passing a path outside their sandbox
+resolved_by: 2026-10-31-strict-delivery-framework

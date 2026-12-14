@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261214-si6j
-status: open
+status: closed
 source: C-a.2 review 2a (records/ca-2-review-2a.md, 3)
 severity: LOW
 class: "table header line cites: C-a.2.py header names :70, :80, :114, :119, :155, :177, :253; at f213ba2 they are :72, :82, :116, :121, :157, :179, :257"
@@ -16,11 +16,16 @@ owner:
   task: C-a.2
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - eb7f24451b2f8ae60adfc05b8f6db1875f8fff89
 history:
   - status: open
     sha: f213ba24ff5182bdf5af52b8e07b1f1420d76dca
     by: stream-records
+  - status: closed
+    sha: eb7f24451b2f8ae60adfc05b8f6db1875f8fff89
+    by: stream-records
 review_round: 2
 caused_by_change: true
 dimension: table header line cites
+resolved_by: 2026-10-31-strict-delivery-framework

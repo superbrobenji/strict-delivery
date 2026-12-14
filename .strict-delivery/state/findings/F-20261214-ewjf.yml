@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261214-ewjf
+status: open
+source: C-a.2 review 3b (records/ca-2-review-3b.md, 1)
+severity: MEDIUM
+class: "tree-wide private-name scan (E0, tests/test_ci_mutants.py:3438-3452) against the branch's new files: tests/ci_changes.py :13 and :258, tests/test_ci_changes.py :60, :1172 and :1178 use ci_mutants._write_output with no exemption; the other tree-wide pins pass"
+siblings: []
+cites:
+  - file: tests/test_ci_mutants.py
+    lines: 3438-3452
+    sha: eb7f24451b2f8ae60adfc05b8f6db1875f8fff89
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: C-a.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: eb7f24451b2f8ae60adfc05b8f6db1875f8fff89
+    by: stream-records
+review_round: 3
+caused_by_change: false
+dimension: tree-wide private-name scan against the branch's new files
