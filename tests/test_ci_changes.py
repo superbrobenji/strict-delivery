@@ -1011,7 +1011,9 @@ class NamesTest(CaseBase):
 
 class UnsupportedPatternTest(CaseBase):
     BAD = ("*.py", "?", "[a]", "{a,b}", "a!b", "*", "a?b", "a+b", "a]", "!!x", "!a!b", "\\a", "", "!", "**/x", "a/**/b", "docs/*", "a**.md",
-           "/**", "x/**.mdx", "**.MD", "***", "docs/**/", "*.md", "a/*.md", "X/**{", "**.md?")
+           "/**", "x/**.mdx", "**.MD", "***", "docs/**/", "*.md", "a/*.md", "X/**{", "**.md?",
+           "*/**", "**/**", "a*/**", "*/**.md", "**/**.md",  # a star in the stem of X/** and X/**.md (the operand `"*" not in stem`)
+           "a[", "a}")  # the specials `[` and `}` alone (the other specials have a lone entry above)
 
     def test_unknown_pattern_runs_suite(self):  # C4: rows 4.1-4.5 and the rest of the class
         for bad in self.BAD:
@@ -1112,10 +1114,12 @@ class OutputRefusalTest(CaseBase):
             self.assertIs(output != "false", runs_suite)
 
     def test_a_relative_output_path_is_refused(self):  # C6: the writer's own refusal of a relative path, reported the same way
-        code, out, err, _ = self.run_main(git_seam(["README.md"]), env={"GITHUB_OUTPUT": "out.txt"})
-        self.assertEqual((code, out), (1, "suite=true\n"))
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.tmp)  # line 65: a relative path resolves against the working directory, so it is the sandbox, never the repository
+        code, out, err, written = self.run_main(git_seam(["README.md"]), env={"GITHUB_OUTPUT": "out.txt"})
+        self.assertEqual((code, out, written), (1, "suite=true\n", None))
         self.assertEqual(err, "ERROR output: GITHUB_OUTPUT must be an absolute path, got 'out.txt'\n")
-        self.assertFalse(os.path.exists("out.txt"))
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "out.txt")))  # nothing was written, not even inside the sandbox
 
 
 class TypesTest(CaseBase):
