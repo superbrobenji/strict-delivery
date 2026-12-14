@@ -17,11 +17,14 @@
 # the judgement `_judged` now gives both functions and both checks), 4e1m-37 (`_answer`'s raise-or-return test), 4e1m-38 to -40
 # (`check_overwrite`'s root and path, `expected` type and `expected` encodability refusals), 4e1m-41 and -42 (`check_remove`'s root
 # and path, and `match` refusals). Not planted (:100): the `_nothing` step, the `_judged`/`_on_root` call arguments, `return None`.
+# Task review R1 fix round 1 (F-20261214-8x96): `_absent` wrote `parent %s is not a directory` and `%s: cannot read (%s)` a second
+# time; it now uses `_PARENT` and `_cannot`, so 4e1m-02 and 4e1m-04 are re-pointed to the new text of the same clauses (the clause
+# mutated is the same, the old text moved), and 4e1m-32 (`_PARENT`) and 4e1m-34 (the `_cannot` template) now also stand for `_absent`'s texts.
 M = {
     '4e1m-01': ('gates/lib/managed.py', '            return _absent(root, path, parts[:i])\n', '            return ("absent",)\n'),
-    '4e1m-02': ('gates/lib/managed.py', '    except _NotDirectory as e:\n        return ("conflict", "parent %s is not a directory" % e.args[0])\n    except FileNotFoundError:\n        pass\n', '    except KeyError as e:\n        return ("conflict", "parent %s is not a directory" % e.args[0])\n    except FileNotFoundError:\n        pass\n'),
+    '4e1m-02': ('gates/lib/managed.py', '    except _NotDirectory as e:\n        return ("conflict", _PARENT % e.args[0])\n    except FileNotFoundError:\n        pass\n', '    except KeyError as e:\n        return ("conflict", _PARENT % e.args[0])\n    except FileNotFoundError:\n        pass\n'),
     '4e1m-03': ('gates/lib/managed.py', '    except FileNotFoundError:\n        pass\n    except OSError as e:\n', '    except KeyError:\n        pass\n    except OSError as e:\n'),
-    '4e1m-04': ('gates/lib/managed.py', '        pass\n    except OSError as e:\n        raise ManagedError("%s: cannot read (%s)" % (path, e.strerror)) from None\n    return ("absent",)\n', '        pass\n    except KeyError as e:\n        raise ManagedError("%s: cannot read (%s)" % (path, e.strerror)) from None\n    return ("absent",)\n'),
+    '4e1m-04': ('gates/lib/managed.py', '        pass\n    except OSError as e:\n        raise _cannot(path, "read", e) from None\n    return ("absent",)\n', '        pass\n    except KeyError as e:\n        raise _cannot(path, "read", e) from None\n    return ("absent",)\n'),
     '4e1m-05': ('gates/lib/managed.py', '    except _NotDirectory as e:\n        raise _refused(path, _PARENT % e.args[0]) from None\n', '    except KeyError as e:\n        raise _refused(path, _PARENT % e.args[0]) from None\n'),
     '4e1m-06': ('gates/lib/managed.py', '_PARENT % e.args[0]) from None\n    except FileNotFoundError:\n', '_PARENT % e.args[0]) from None\n    except KeyError:\n'),
     '4e1m-07': ('gates/lib/managed.py', '        pre = os.stat(name, dir_fd=d, follow_symlinks=False)\n    except FileNotFoundError:\n', '        pre = os.stat(name, dir_fd=d, follow_symlinks=False)\n    except KeyError:\n'),
