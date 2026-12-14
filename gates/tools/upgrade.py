@@ -131,7 +131,7 @@ def _root(root: str) -> str:
 def _core(line: str, first: bool) -> tuple:
     """``(bom, body, cr)`` of one line (split on ``"\\n"`` only): a BOM on the first line and a CR before the newline are
     set apart, so an edit keeps the line's own terminator (CD4)."""
-    bom = "﻿" if first and line.startswith("﻿") else ""
+    bom = "\ufeff" if first and line.startswith("\ufeff") else ""
     body = line[len(bom):]
     cr = "\r" if body.endswith("\r") else ""
     return bom, body[:len(body) - len(cr)], cr

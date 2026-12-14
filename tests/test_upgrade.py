@@ -165,7 +165,7 @@ class TestArgv(Base):
 
     def test_argv_subcommand_exact(self):  # AV2
         for sub in ([], [""], ["Plan"], ["PLAN"], ["plan "], [" plan"], ["plan\n"], ["plans"], ["pla"],
-                    ["--root", self.r], ["apply\x00"], ["﻿plan"], ["plan\u0000"]):
+                    ["--root", self.r], ["apply\x00"], ["\ufeffplan"], ["plan\u0000"]):
             with self.subTest(argv=sub):
                 self.usage(sub + (["--root", self.r] if sub[:1] != ["--root"] else []), repr(sub))
 
@@ -198,7 +198,7 @@ class TestArgv(Base):
             with self.subTest(profile=p):
                 self.assertEqual(self.plan("--profile", p)[0], 0)
                 self.assertEqual(self.run_main("plan", "--root", self.r, "--profile=" + p)[0], 0)
-        for bad in ("", "Strict", "STRICT", "strict ", "​strict", "extreme", "strict\n", "1", "x" * 5000, "a\x00b"):
+        for bad in ("", "Strict", "STRICT", "strict ", "\u200bstrict", "extreme", "strict\n", "1", "x" * 5000, "a\x00b"):
             with self.subTest(profile=bad[:12]):
                 self.usage(["plan", "--root", self.r, "--profile", bad])
         self.assertEqual(self.plan()[1], "no changes\n")  # absent leaves the profile as it is
@@ -208,7 +208,7 @@ class TestArgv(Base):
             for good in ("yes", "no"):
                 with self.subTest(flag=flag, value=good):
                     self.assertEqual(self.plan(flag, good), (0, "no changes\n", ""))
-            for bad in ("Yes", "YES", "y", "true", "1", "on", "", "yes ", "no\n", "﻿yes", "ＹＥＳ"):
+            for bad in ("Yes", "YES", "y", "true", "1", "on", "", "yes ", "no\n", "\ufeffyes", "\uff39\uff25\uff33"):
                 with self.subTest(flag=flag, value=bad):
                     self.usage(["plan", "--root", self.r, flag, bad])
 
@@ -345,8 +345,8 @@ class TestConfig(Base):
             "lf": lambda t: t,
             "crlf": lambda t: t.replace("\n", "\r\n"),
             "no final newline": lambda t: t[:-1],
-            "bom": lambda t: "﻿" + t,
-            "bom crlf no final newline": lambda t: "﻿" + t.replace("\n", "\r\n")[:-2],
+            "bom": lambda t: "\ufeff" + t,
+            "bom crlf no final newline": lambda t: "\ufeff" + t.replace("\n", "\r\n")[:-2],
             "mixed": lambda t: t.replace("\n", "\r\n", 1),
         }
         for name, f in variants.items():
@@ -424,7 +424,7 @@ class TestConfig(Base):
         for tag, line in (("config/3", newer), ("config/" + digits, newer.replace("config/3", "config/" + digits)),
                           ("config/02", bad), ("config", bad),
                           ("config/", bad), ("decision/1", bad), ("2", bad), ("'config/1 '", bad), ("Config/1", bad),
-                          ("config/١", bad)):
+                          ("config/\u0661", bad)):
             for limit in INT_LIMITS:
                 with self.subTest(tag=tag[:16], limit=limit), int_limit(limit):
                     self.cfg_text("schema: %s\nframework_version: 0.0.0\nprofile: strict\n" % tag)
