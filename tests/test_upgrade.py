@@ -479,14 +479,20 @@ class TestConfig(Base):
         for tag, line in (("config/3", newer), ("config/" + digits, newer.replace("config/3", "config/" + digits)),
                           ("config/02", bad), ("config", bad),
                           ("config/", bad), ("decision/1", bad), ("2", bad), ("'config/1 '", bad), ("Config/1", bad),
-                          ("config/\u0661", bad)):
+                          ("config/\u0661", bad), ("config/00", bad), ("config/01", bad), ("config/-1", bad),  # K-M
+                          ("config/" + "9" * 4300, newer.replace("config/3", "config/" + "9" * 4300))):  # PC1
             for limit in INT_LIMITS:
                 with self.subTest(tag=tag[:16], limit=limit), int_limit(limit):
                     self.cfg_text("schema: %s\nframework_version: 0.0.0\nprofile: strict\n" % tag)
                     self.refused(line)
 
-    def test_config_gap_refused(self):  # plan :4847 for the config file
+    def test_config_gap_refused(self):  # plan :4847 for the config file; D: CF12 (the row's test_upgrade_config_gap_refused)
+        gap0 = "FAIL upgrade.migrate..strict-delivery/config.yml: no registered migration from config/0"
+        self.cfg_text("schema: config/0\nframework_version: 0.0.0\nprofile: strict\n")  # D: CF12, no ("config", 0) step
+        self.refused(gap0)
         with FakeConfig3():
+            self.cfg_text("schema: config/0\nframework_version: 0.0.0\nprofile: strict\n")
+            self.refused(gap0)
             for tag in ("config/1", "config/2"):
                 with self.subTest(tag=tag), mock.patch.dict(migrations.MIGRATIONS, {}, clear=False):
                     migrations.MIGRATIONS.pop(("config", 2), None)
@@ -769,16 +775,26 @@ class TestVersionRows(Base):
 
 class FakeStep:
     """The kind's current version raised to ``frm + 1`` with a registered step ``frm`` -> ``frm + 1`` (a fake migration); the
-    step changes the tag and, when given, sets ``extra`` keys."""
+    step changes the tag and, when given, sets ``extra`` keys. The kind's schema (``schema.schemas()``) gets the same
+    version, so a migrated row is validated against the migrated (current) schema (D: MG14): the fields stay the on-disk
+    ones and the expected tag is ``<kind>/<frm + 1>``."""
 
     def __init__(self, kind, frm, extra=None):
         self.kind, self.frm, self.extra = kind, frm, extra or {}
 
     def __enter__(self):
         real, kind, frm, extra = migrations.current_version, self.kind, self.frm, self.extra
+        real_schemas = schema.schemas
         self.stack = contextlib.ExitStack()
         step = lambda row: dict(row, schema="%s/%d" % (kind, frm + 1), **extra)  # noqa: E731
+
+        def schemas(*args, **kwargs):
+            loaded = real_schemas(*args, **kwargs)
+            loaded[kind].version = frm + 1
+            return loaded
+
         self.stack.enter_context(mock.patch.dict(migrations.MIGRATIONS, {(kind, frm): step}))
+        self.stack.enter_context(mock.patch.object(schema, "schemas", side_effect=schemas))
         self.stack.enter_context(mock.patch.object(migrations, "current_version",
                                                    side_effect=lambda k: frm + 1 if k == kind else real(k)))
 
@@ -794,6 +810,32 @@ FIND_DIR = STATE + "/findings"
 HANDOFF = STATE + "/plans/p1/handoff.md"
 LEDGER = STATE + "/plans/p1/ledger.md"
 OVERVIEW = "docs/strict-delivery/INDEX.md"
+SHA7 = "a1b2c3d"
+# Rows written by hand that are valid at the version the migrated row is validated against (D: MG14): a decision (tag
+# decision/1, carried to decision/2), a finding (finding/1) and a handoff (handoff/1).
+DEC_ROW = {"schema": "decision/1", "id": ID_D, "status": "open", "class": "scope", "question": "Keep X?",
+           "options": [{"label": "yes", "cost": "none"}, {"label": "no", "cost": "some"}], "asked_at": SHA7,
+           "asked_by": "agent", "topics": ["ids"], "applies_to": ["src/*"], "checked_against": [], "effect": "lasting"}
+FIND_ROW = {"schema": "finding/1", "id": ID_F, "status": "open", "source": "review", "severity": "HIGH", "class": "bug",
+            "siblings": [], "cites": [{"file": "src/x.py", "lines": "1-2", "sha": SHA7}], "repro": None,
+            "owner": {"kind": "plan", "plan": "p", "task": "1a.2"}, "pin": None, "ruling": None, "evidence": [],
+            "history": [{"status": "open", "sha": SHA7, "by": "agent"}]}
+HAND_ROW = {"schema": "handoff/1", "plan": "docs/strict-delivery/plans/x.md", "spec": ["docs/strict-delivery/specs/s.md"],
+            "branch": "block/p1", "head": "abcdef1", "base": "0123456789abcdef0123456789abcdef01234567",
+            "ledger": ".strict-delivery/state/plans/x/ledger.md",
+            "resume": "Resume strict-delivery plan docs/strict-delivery/plans/x.md at P1.3; branch block/p1; head abcdef1; "
+                      "open questions: none.",
+            "block": "P1", "next_task": "P1.3", "findings_in_flight": [], "open_decisions": [], "rulings": 0, "grant": None,
+            "live_subagents": [], "role": "controller", "budget": {"tokens": 300000, "minutes": 150},
+            "worktrees": [{"path": ".", "branch": "block/p1", "head": "abcdef1", "porcelain": ""}],
+            "skills": ["strict-delivery"], "ledger_from": 3, "batch_cut": None, "questions": []}
+VALID_ROW = {"decision": DEC_ROW, "finding": FIND_ROW, "handoff": HAND_ROW}
+
+
+def row_text(kind, **over):
+    """The valid row of ``kind`` with ``over`` applied (a value ``...`` drops the key), as the file text."""
+    row = {k: v for k, v in dict(VALID_ROW[kind], **over).items() if v is not ...}
+    return "---\n" + emit(row) + "---\nbody\n" if kind == "handoff" else emit(row)
 
 
 class Records(Base):
@@ -859,9 +901,12 @@ class TestRecordTags(Records):
                 "digits4301": kind + "/" + "9" * 4301}[cls]
 
     def text_of(self, kind, tag, to=None):
-        row = {} if tag is None else {"schema": tag}
-        row["id"] = self.ROW_ID.get(kind, "X1")
-        row["x"] = 1
+        # the three kinds a plan can write (decision, finding, handoff) hold a row valid at the migrated version (D: MG14);
+        # every other kind is refused before any validation, so its body stays the two-key row
+        base = VALID_ROW.get(kind, {"id": self.ROW_ID.get(kind, "X1"), "x": 1})
+        row = {k: v for k, v in base.items() if k != "schema"}
+        if tag is not None:
+            row = dict(schema=tag, **row)
         text = emit(row)
         return "---\n" + text + "---\nbody\n" if kind == "handoff" else text
 
@@ -872,10 +917,8 @@ class TestRecordTags(Records):
         if cls == "current":
             return ("idle",)
         if cls == "below_step":
-            if kind in ("decision", "finding"):
-                return ("write", "schema: %s/%d\nid: %s\nx: 1\n" % (kind, cur + 1, self.ROW_ID[kind]))
-            if kind == "handoff":
-                return ("write", "---\nschema: handoff/2\nid: X1\nx: 1\n---\nbody\n")
+            if kind in ("decision", "finding", "handoff"):
+                return ("write", "schema: %s/%d\n" % (kind, cur + 1))  # only the tag line changes: the valid row's other lines stay
             return ("fail", "no writer for kind %s" % kind)
         if cls == "below_gap":
             return ("fail", "no registered migration from %s/0" % kind)
@@ -911,7 +954,8 @@ class TestRecordTags(Records):
                 self.assertEqual(got[0], 0)
                 self.assertEqual(got[2], "")
                 pl = upgrade.plan_upgrade(top, {"profile": None, "hooks": None, "ci": None})
-                self.assertEqual((pl.records, pl.writes, pl.conflicts), (((rel, text, what[1]),), (), ()))
+                new = text.replace("schema: %s/%d\n" % (kind, self.VERSION.get(kind, 1)), what[1], 1)
+                self.assertEqual((pl.records, pl.writes, pl.conflicts), (((rel, text, new),), (), ()))
         self.assertEqual(snap(top), before)  # plan writes nothing, and nothing is planned on a FAIL
 
     def test_gap_refused_writes_nothing(self):  # the plan's name; D: MG5, MG6
@@ -920,7 +964,7 @@ class TestRecordTags(Records):
         gap = DEC_DIR + "/" + ID_D + ".yml"
         good = DEC_DIR + "/DEC-20261111-wxyz.yml"
         self.put_in(top, gap, "schema: decision/0\nid: %s\nx: 1\n" % ID_D)
-        self.put_in(top, good, "schema: decision/1\nid: DEC-20261111-wxyz\nx: 1\n")
+        self.put_in(top, good, row_text("decision", id="DEC-20261111-wxyz"))  # valid after the step (D: MG14)
         before = snap(top)
         code, out, err = self.plan(root=top)
         self.assertEqual((code, out, err), (1, self.fail_line(gap, "no registered migration from decision/0"), ""))
@@ -940,9 +984,12 @@ class TestRecordTags(Records):
         rows = {}
         for i, status in enumerate(("open", "answered", "withdrawn")):
             rid = "DEC-20261111-a%d%d%d" % ((i + 2,) * 3)
-            rows[rid] = "schema: decision/1\nid: %s\nstatus: %s\n" % (rid, status)
+            more = {"open": {}, "answered": {"answer": "Yes", "answered_at": {"at": "b2c3d4e", "by": "agent"},
+                                             "rule": "Keep X.", "landed_in": ["CLAUDE.md"]},
+                    "withdrawn": {"withdrawn": {"at": "b2c3d4e", "by": "agent", "reason": "asked twice"}}}[status]
+            rows[rid] = row_text("decision", id=rid, status=status, **more)  # valid after the step (D: MG14)
             self.put_in(top, "%s/%s.yml" % (DEC_DIR, rid), rows[rid])
-        self.put_in(top, DEC_DIR + "/DEC-20261111-cur2.yml", "schema: decision/2\nid: DEC-20261111-cur2\nstatus: open\n")
+        self.put_in(top, DEC_DIR + "/DEC-20261111-cur2.yml", row_text("decision", id="DEC-20261111-cur2", schema="decision/2"))
         pl = self.records_of(top)
         want = tuple(("%s/%s.yml" % (DEC_DIR, rid), old, old.replace("decision/1", "decision/2"))
                      for rid, old in sorted(rows.items()))
@@ -952,10 +999,10 @@ class TestRecordTags(Records):
     def test_writer_finding_through_fake_step(self):
         top = self.fresh("find")
         rel = "%s/%s.yml" % (FIND_DIR, ID_F)
-        self.put_in(top, rel, "schema: finding/1\nid: %s\nx: 1\n" % ID_F)
+        old = row_text("finding")  # a valid finding row (D: MG14)
+        self.put_in(top, rel, old)
         with FakeStep("finding", 1):
-            self.assertEqual(self.records_of(top).records,
-                             ((rel, "schema: finding/1\nid: %s\nx: 1\n" % ID_F, "schema: finding/2\nid: %s\nx: 1\n" % ID_F),))
+            self.assertEqual(self.records_of(top).records, ((rel, old, old.replace("finding/1", "finding/2")),))
 
     def test_writer_name_differs_from_id(self):  # Q2 (a): Store.replace writes <id>.yml only
         top = self.fresh("name")
@@ -986,10 +1033,68 @@ class TestRecordTags(Records):
         self.refuse_with(top, [self.fail_line(shown, "no registered migration from decision/0")])
 
 
+class TestMigratedRows(Records):
+    """Rows MG14-Y, MG14-F (D: MG14: a migrated row that does not validate is ``FAIL upgrade.migrate.<file>: <first
+    reason>``, nothing written) and K0 (D: MG5, CF12: ``kind/0`` is a gap for every kind of file). The reasons are
+    literals from the schema's own rules (``schema.validate``, ``schema.validate_front_matter``)."""
+
+    def test_upgrade_migrated_row_invalid_refused(self):  # D: MG14, MG14-Y
+        cases = (
+            ("decision unknown key", "decision", {"bogus": 1}, "bogus: unknown key"),
+            ("decision bad status", "decision", {"status": "bogus"}, "status: must be one of open, answered, withdrawn"),
+            ("decision missing key", "decision", {"question": ...}, "question: required key is missing"),
+            ("decision two reasons, the first", "decision", {"bogus": 1, "status": "bogus"},
+             "status: must be one of open, answered, withdrawn"),
+            ("finding unknown key", "finding", {"bogus": 1}, "bogus: unknown key"),
+            ("finding bad severity", "finding", {"severity": "URGENT"},
+             "severity: must be one of CRITICAL, HIGH, MEDIUM, LOW, INFO"),
+            ("finding missing key", "finding", {"history": ...}, "history: required key is missing"))
+        for n, (name, kind, over, reason) in enumerate(cases):
+            rel = "%s/%s.yml" % (DEC_DIR if kind == "decision" else FIND_DIR, ID_D if kind == "decision" else ID_F)
+            # decision: the registered step 1 -> 2; finding: a fake step 1 -> 2 (no finding step is registered)
+            with self.subTest(case=name), (FakeStep("finding", 1) if kind == "finding" else contextlib.nullcontext()):
+                top = self.fresh("mg14y%d" % n)
+                self.cfg_text(OLD, root=top)  # an old config would be written if anything were
+                self.put_in(top, rel, row_text(kind, **over))
+                self.refuse_with(top, [self.fail_line(rel, reason)])
+
+    def test_upgrade_migrated_front_matter_invalid_refused(self):  # D: MG14, MG14-F, through a fake handoff step 1 -> 2
+        # (a step from 0 can never run: migrations.migrate reads a tag with schema._TAG, whose version is [1-9][0-9]*)
+        cases = (("unknown key", {"bogus": 1}, "bogus: unknown key"),
+                 ("missing key", {"block": ...}, "block: required key is missing"),
+                 ("below the minimum", {"rulings": -1}, "rulings: must be at least 0"),
+                 ("two reasons, the first", {"bogus": 1, "rulings": -1}, "rulings: must be at least 0"))
+        for n, (name, over, reason) in enumerate(cases):
+            with self.subTest(case=name), FakeStep("handoff", 1):
+                top = self.fresh("mg14f%d" % n)
+                self.put_in(top, HANDOFF, row_text("handoff", **over))
+                self.refuse_with(top, [self.fail_line(HANDOFF, reason)])
+        with self.subTest(case="valid control"), FakeStep("handoff", 1):
+            top = self.fresh("mg14fv")
+            old = row_text("handoff")
+            self.put_in(top, HANDOFF, old)
+            self.assertEqual(self.records_of(top).records, ((HANDOFF, old, old.replace("handoff/1", "handoff/2")),))
+
+    def test_upgrade_kind_zero_is_a_gap(self):  # D: MG5, CF12: the class of kind/0 readers (the config's is in the gap test)
+        gap = "no registered migration from %s/0"
+        for name, rel, text, reason in (
+                ("yaml record", "%s/%s.yml" % (DEC_DIR, ID_D), row_text("decision", schema="decision/0"), gap % "decision"),
+                ("finding record", "%s/%s.yml" % (FIND_DIR, ID_F), row_text("finding", schema="finding/0"), gap % "finding"),
+                ("front matter", HANDOFF, row_text("handoff", schema="handoff/0"), gap % "handoff"),
+                ("markdown ledger", LEDGER, "<!-- schema: ledger/0 -->\n# ledger\n", gap % "ledger"),
+                ("markdown overview", OVERVIEW, "<!-- schema: overview/0 -->\n# Index\n",
+                 gap % "overview" + "; run python3 -m gates index regenerate")):
+            with self.subTest(case=name):
+                top = self.fresh("k0-" + name.replace(" ", "-"))
+                self.put_in(top, rel, text)
+                self.refuse_with(top, [self.fail_line(rel, reason)])
+
+
 class TestFrontMatterAndMarkdown(Records):
     """Rows MG4 (front matter), MG5 (markdown kinds), MG6 (layout) and the record-file reads."""
 
     HEAD = "---\nschema: handoff/1\nx: 1\n---\n"
+    VALID_HEAD = "---\n" + emit(HAND_ROW) + "---\n"  # a valid handoff front matter (D: MG14), tag handoff/1
 
     def test_front_matter_current_untouched(self):
         top = self.fresh("fmcur")
@@ -1004,19 +1109,20 @@ class TestFrontMatterAndMarkdown(Records):
         bodies = ("", "text", "a\n---\nb\n", "crlf\r\nline\r\n", "﻿bom\n", "no final newline", "é\U0001F600\n",
                   "0123456789abcdef" * 65536, "---\n", "\n\n")
         for i, body in enumerate(bodies):
-            with self.subTest(body=body[:12]), FakeStep("handoff", 1, {"y": "two"}):
+            with self.subTest(body=body[:12]), FakeStep("handoff", 1, {"program": "two"}):  # a valid optional key (D: MG14)
                 top = self.fresh("fm%d" % i)
-                self.put_in(top, HANDOFF, self.HEAD + body)
+                self.put_in(top, HANDOFF, self.VALID_HEAD + body)
                 pl = self.records_of(top)
-                self.assertEqual(pl.records, ((HANDOFF, self.HEAD + body,
-                                               "---\nschema: handoff/2\nx: 1\ny: two\n---\n" + body),))
+                self.assertEqual(pl.records, ((HANDOFF, self.VALID_HEAD + body,
+                                               self.VALID_HEAD.replace("handoff/1", "handoff/2")[:-4] + "program: two\n---\n" + body),))
                 self.assertEqual((pl.writes, pl.conflicts, pl.removals, pl.hooks), ((), (), (), ()))
 
     def test_front_matter_without_body_and_without_final_newline(self):
         with FakeStep("handoff", 1):
             top = self.fresh("fmend")
-            self.put_in(top, HANDOFF, "---\nschema: handoff/1\n---")
-            self.assertEqual(self.records_of(top).records, ((HANDOFF, "---\nschema: handoff/1\n---", "---\nschema: handoff/2\n---"),))
+            old = self.VALID_HEAD[:-1]  # the closing fence is the last line, no final newline
+            self.put_in(top, HANDOFF, old)
+            self.assertEqual(self.records_of(top).records, ((HANDOFF, old, old.replace("handoff/1", "handoff/2")),))
 
     def test_front_matter_refusals(self):
         non_utf8 = b"---\nschema: handoff/1\n---\n\xff\xfe\n"
@@ -1629,7 +1735,7 @@ class TestExtrasTypes(Extras):
     def test_exact_types_plan_fields(self):
         top = self.fresh("xr")
         self.cfg_text(OLD, root=top)
-        put(os.path.join(top, DEC_DIR, "DEC-20261111-abcd.yml"), "schema: decision/1\nid: DEC-20261111-abcd\n")
+        put(os.path.join(top, DEC_DIR, "DEC-20261111-abcd.yml"), row_text("decision"))
         os.unlink(os.path.join(top, GITIGNORE))
         put(os.path.join(top, WF), workflow("v0.1.0"))
         pl = upgrade.plan_upgrade(top, {"profile": None, "hooks": "yes", "ci": "no"})

@@ -165,8 +165,9 @@ def _edit_lines(text: str, edits: dict) -> str:
 
 
 def _tag_error(tag: object, current: int, want: str) -> UpgradeError:
-    """The refusal for a config tag that ``migrate`` did not carry to ``want`` (Q4 (a); plan :4881 for a gap)."""
-    m = schema._TAG.fullmatch(tag) if type(tag) is str else None
+    """The refusal for a config tag that ``migrate`` did not carry to ``want`` (Q4 (a); plan :4881 for a gap). The tag is
+    read as the record and markdown readers read it (``RECORD_TAG``: ``config/0`` is an older tag, D: CF12)."""
+    m = RECORD_TAG.fullmatch(tag) if type(tag) is str else None
     if m is None or m.group(1) != "config":
         return _config(str(config._bad("schema", "must be '%s'" % want)))
     digits = m.group(2)
@@ -331,9 +332,11 @@ def _parse_record(fmt: str, rel: str, text: str) -> tuple:
     return row, lines, end
 
 
-def _record_row(root: str, cfg: dict, kind: str, fmt: str, rel: str, text: str, row: dict, lines, end) -> tuple:
+def _record_row(root: str, cfg: dict, kind: str, sch: schema.Schema, rel: str, text: str, row: dict, lines, end) -> tuple:
     """``(old, new)`` of the file ``rel`` carried to the current version, ``None`` when it needs no write; a ``str``
-    reason when it is refused. A tag that is not the current one is carried by ``migrate`` or refused by ``_tag_reason``."""
+    reason when it is refused. A tag that is not the current one is carried by ``migrate`` or refused by ``_tag_reason``;
+    a migrated row is validated against the schema (D: MG14) and its first reason is the refusal."""
+    fmt = sch.format
     current = migrations.current_version(kind)
     want = "%s/%d" % (kind, current)
     tag = row.get("schema")
@@ -354,8 +357,13 @@ def _record_row(root: str, cfg: dict, kind: str, fmt: str, rel: str, text: str, 
     except yamlsub.EmitError as e:
         return "cannot emit the record (%s)" % e
     if fmt == "yaml":
-        return text, emitted
-    return text, "\n".join(["---\n" + emitted + "---"] + lines[end + 1:])  # Q-CFG36-2 (a): the body is byte-identical
+        new, errs = emitted, schema.validate(sch, migrated, cfg)
+    else:  # Q-CFG36-2 (a): the body is byte-identical
+        new = "\n".join(["---\n" + emitted + "---"] + lines[end + 1:])
+        errs = schema.validate_front_matter(sch, new, cfg)
+    if errs:  # D: MG14: an invalid migrated row is FAIL upgrade.migrate.<file>: <first reason>, nothing written
+        return errs[0]
+    return text, new
 
 
 def _plan_records(root: str, cfg: dict) -> tuple:
@@ -405,7 +413,7 @@ def _plan_records(root: str, cfg: dict) -> tuple:
             if type(parsed) is str:
                 refuse(rel, parsed)
                 continue
-            got = _record_row(root, cfg, kind, sch.format, rel, text, *parsed)
+            got = _record_row(root, cfg, kind, sch, rel, text, *parsed)
             if type(got) is str:
                 refuse(rel, got)
             elif got is not None:
