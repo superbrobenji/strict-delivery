@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261214-d4z5
+status: open
+source: C-a.2 review 2a (records/ca-2-review-2a.md, 2)
+severity: LOW
+class: "per-operand ids on guard conditions (line 84 rule 1): :72, :82, :157, :173 (multi-operand, one id each), :114, :119 (elif, none)"
+siblings: []
+cites:
+  - file: .strict-delivery/mutants/C-a.2.py
+    lines: 1-80
+    sha: f213ba24ff5182bdf5af52b8e07b1f1420d76dca
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: C-a.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: f213ba24ff5182bdf5af52b8e07b1f1420d76dca
+    by: stream-records
+review_round: 2
+caused_by_change: true
+dimension: per-operand ids on guard conditions

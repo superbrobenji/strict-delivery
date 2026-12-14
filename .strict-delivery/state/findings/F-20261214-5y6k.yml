@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261214-5y6k
-status: open
+status: closed
 source: C-a.2 review 1 (records/ca-2-review-1.md, A)
 severity: MEDIUM
 class: "_form refusal dimension: the star-in-stem guard at :80 for tail /** and /**.md (*/**, **/**, a*/**, */**.md, **/**.md), SPECIAL alone [ and } (a[, a})"
@@ -16,11 +16,16 @@ owner:
   task: C-a.2
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - a26da360834b8fed17a2cef4fb11c166f8ae1567
 history:
   - status: open
     sha: c841670e0fbc0280e619c49db3df4174794820c1
     by: stream-records
+  - status: closed
+    sha: a26da360834b8fed17a2cef4fb11c166f8ae1567
+    by: stream-records
 review_round: 1
 caused_by_change: true
 dimension: _form refusal dimension
+resolved_by: 2026-10-31-strict-delivery-framework

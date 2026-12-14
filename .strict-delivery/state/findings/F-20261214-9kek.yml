@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261214-9kek
-status: open
+status: closed
 source: C-a.2 review 1 (records/ca-2-review-1.md, C)
 severity: LOW
 class: "guard tests passing a path outside their sandbox: test_a_relative_output_path_is_refused"
@@ -16,11 +16,16 @@ owner:
   task: C-a.2
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - a26da360834b8fed17a2cef4fb11c166f8ae1567
 history:
   - status: open
     sha: c841670e0fbc0280e619c49db3df4174794820c1
     by: stream-records
+  - status: closed
+    sha: a26da360834b8fed17a2cef4fb11c166f8ae1567
+    by: stream-records
 review_round: 1
 caused_by_change: true
 dimension: guard tests passing a path outside their sandbox
+resolved_by: 2026-10-31-strict-delivery-framework

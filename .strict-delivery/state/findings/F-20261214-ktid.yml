@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261214-ktid
-status: open
+status: closed
 source: C-a.2 review 1 (records/ca-2-review-1.md, controller question), controller class decision
 severity: MEDIUM
 class: "change-set size past GitHub's path-filter limit: a pull request of more than 300 changed files (strict-delivery.yml's paths filter reads only the first 300, so it may not run while ci_changes answers suite=false)"
@@ -16,11 +16,16 @@ owner:
   task: C-a.2
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - e37fe05bf834a4c1bb7dce2207001edf486138c8
 history:
   - status: open
     sha: c841670e0fbc0280e619c49db3df4174794820c1
     by: stream-records
+  - status: closed
+    sha: e37fe05bf834a4c1bb7dce2207001edf486138c8
+    by: stream-records
 review_round: 1
 caused_by_change: true
 dimension: change-set size past GitHub's path-filter limit
+resolved_by: 2026-10-31-strict-delivery-framework
