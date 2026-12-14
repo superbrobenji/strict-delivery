@@ -604,6 +604,98 @@ class GhTests(Sandbox):
         self.assertEqual(kind, ("conflict", "parent a is not a directory"))
         self.assertEqual(os.listdir(self.out), ["secret"])
 
+    def test_parent_gone_after_the_lstat_is_absent(self):  # the directory above an absent target removed after the lstat
+        os.mkdir(self.path("a"))
+        real = os.lstat
+        fired = []
+
+        def wrap(p, *a, **k):
+            if p == os.path.join(self.path("a"), "x.yml") and not fired:
+                fired.append(1)
+                os.rmdir(self.path("a"))
+            return real(p, *a, **k)
+        with mock.patch("os.lstat", side_effect=wrap):
+            self.assertEqual(managed._inspect(self.r, "a/x.yml"), ("absent",))
+        self.assertEqual(fired, [1])
+
+
+class SwapWindows(Sandbox):
+    """The windows inside the new functions: between the check of the target by name and its open, and between the read
+    and the re-check of the identity."""
+
+    def opening(self, name, action):
+        """Run ``action()`` once, just before the ``os.open(name, ..., dir_fd=...)`` of the target."""
+        real = os.open
+        state = {"fired": False}
+
+        def wrap(p, *a, **k):
+            if k.get("dir_fd") is not None and p == name and not state["fired"]:
+                state["fired"] = True
+                action()
+            return real(p, *a, **k)
+        return mock.patch("os.open", side_effect=wrap), state
+
+    def test_target_swapped_between_the_check_and_the_open(self):  # the open and the fstat judge what is there
+        swaps = {"fifo": (lambda p: os.mkfifo(p), NM), "symlink": (lambda p: os.symlink(os.path.join(self.out, "secret"), p),
+                                                                    "is a symlink"),
+                 "absent": (lambda p: None, "does not exist"), "directory": (lambda p: os.mkdir(p), NM)}
+        for fn in ("overwrite", "remove"):
+            for kind, (build, reason) in swaps.items():
+                with self.subTest(fn=fn, kind=kind):
+                    self.put("x.yml", OLD)
+
+                    def action():
+                        os.rename(self.path("x.yml"), self.path("x.orig"))
+                        build(self.path("x.yml"))
+                    patch, state = self.opening("x.yml", action)
+                    with patch:
+                        err = call(managed.overwrite if fn == "overwrite" else managed.remove, self.r, "x.yml", *(
+                            (OLD, NEW) if fn == "overwrite" else (GENERATED,)))
+                    self.assertTrue(state["fired"])
+                    self.assertIs(type(err), ManagedError)
+                    self.assertEqual(str(err), ref("x.yml", reason))
+                    self.assertEqual(self.read("x.orig"), OLD)
+                    with open(os.path.join(self.out, "secret")) as fh:
+                        self.assertEqual(fh.read(), "SECRET")
+                    self.assertEqual(self.temps(), [])
+                    for n in ("x.yml", "x.orig"):
+                        p = self.path(n)
+                        if os.path.isdir(p) and not os.path.islink(p):
+                            os.rmdir(p)
+                        elif os.path.lexists(p):
+                            os.unlink(p)
+
+    def test_identity_compares_device_and_inode(self):  # OQ-M4 (ii): both fields count; a stat that differs in either refuses
+        real = os.stat
+
+        def patched(delta_dev, delta_ino):
+            seen = {"n": 0}
+
+            def wrap(p, *a, **k):
+                r = real(p, *a, **k)
+                if k.get("dir_fd") is not None and p == "x.yml":
+                    seen["n"] += 1
+                    if seen["n"] == 2:  # the re-check
+                        return mock.Mock(st_mode=r.st_mode, st_dev=r.st_dev + delta_dev, st_ino=r.st_ino + delta_ino)
+                return r
+            return mock.patch("os.stat", side_effect=wrap)
+        for fn in ("overwrite", "remove"):
+            for dev, ino, ok in ((0, 0, True), (1, 0, False), (0, 1, False), (1, 1, False)):
+                with self.subTest(fn=fn, dev=dev, ino=ino):
+                    self.put("x.yml", OLD)
+                    with patched(dev, ino):
+                        err = call(managed.overwrite if fn == "overwrite" else managed.remove, self.r, "x.yml", *(
+                            (OLD, NEW) if fn == "overwrite" else (GENERATED,)))
+                    if ok:
+                        self.assertIsNone(err)
+                    else:
+                        self.assertIs(type(err), ManagedError)
+                        self.assertEqual(str(err), ref("x.yml", NM))
+                        self.assertEqual(self.read("x.yml"), OLD)
+                    self.assertEqual(self.temps(), [])
+                    if os.path.lexists(self.path("x.yml")):
+                        os.unlink(self.path("x.yml"))
+
 
 # ---- M3: the generated hardening product (G2, stream-common :49, :69, :79) ----
 
