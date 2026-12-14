@@ -1,0 +1,28 @@
+schema: finding/1
+id: F-20261213-vrzk
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c34-final-a.md A4
+severity: LOW
+class: "file-state x file object cells missing from the product: architecture x unreadable (default, moved), index x unreadable (default, moved), context x unreadable (default, moved). Search: grep -n -E 'LOCKED' tests/test_init_existing_objects.py (tests/test_init_existing_objects.py:112-119 STATES)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence:
+  - 34a39b3606a7186ecf57c269804dd8e34aee0423
+history:
+  - status: open
+    sha: 92dfcaafdf5e6ec870d8a1af2b47ffd23a14c1fd
+    by: stream-config-34
+  - status: closed
+    sha: 34a39b3606a7186ecf57c269804dd8e34aee0423
+    by: "stream-config-34 (fix round 1, ch/c34-fx-a2.md): LOCKED (mode 000) added to the STATES rows of architecture, index and context in tests/test_init_existing_objects.py with hand verdicts; tests/test_init_existing_objects.py:1018 test_file_keys counts 76 + 6L cells (ch/c34-delta.md A4: RESOLVED)"
+review_round: 1
+caused_by_change: true
+dimension: file-state dimension of D6 (mode 000 file keys) of the existing-objects product
+resolved_by: 2026-10-31-strict-delivery-framework

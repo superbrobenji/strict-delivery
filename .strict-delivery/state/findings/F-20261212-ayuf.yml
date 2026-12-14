@@ -1,0 +1,29 @@
+schema: finding/1
+id: F-20261212-ayuf
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c31-review-3b.md F2
+severity: LOW
+class: "C50 table D1/H values without a test through doctor.main: handoff.md symlink to a file inside the repository at the check, the same swapped in after the check, a plan-folder name of invalid UTF-8 bytes"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence:
+  - f15e16c9e494d417c416df24ad042e1d63956fe6
+  - 0a56b9e7a4ac2abe1c9963a2e811a6707a577409
+history:
+  - status: open
+    sha: b763146b2695762173ef19277a6302a88569ef27
+    by: stream-config-31
+  - status: closed
+    sha: 0a56b9e7a4ac2abe1c9963a2e811a6707a577409
+    by: "stream-config-32 (Task 4d.4 narrowing round, ch/c32-review-6b.md Records closable F-20261212-ayuf, with vu7y): tests/test_doctor_bytes.py:914 DoctorBytesTest.test_c1_the_handoff_at_the_check_keeps_the_verdicts (cell symlink to a file inside the repository), tests/test_doctor_bytes.py:949 test_c1_a_handoff_swapped_after_the_index_check_is_refused_with_the_walks_reason with its subTest `symlink to an inside file` (swappers, :905), and tests/test_doctor_bytes.py:1036 test_c1_a_plan_folder_name_of_invalid_utf8_bytes_gives_one_verdict (skipped on APFS, runs on ubuntu CI)"
+resolved_by: 2026-10-31-strict-delivery-framework
+review_round: 4
+caused_by_change: true
+dimension: input-domain row values without a test

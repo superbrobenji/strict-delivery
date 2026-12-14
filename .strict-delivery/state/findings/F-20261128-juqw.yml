@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261128-juqw
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/4d3-partb.md matrix cell P5.S5.W; owner answer Q-CFG20-1 (a)
 severity: LOW
 class: "doctor path matrix cell P5.S5.W: config.load reads by path and follows a symlink to an outside object (member of F-20261128-76jn)"
@@ -13,10 +13,15 @@ owner:
   task: 4d.4
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - e5ff4efd9bb86e8b901162963c92b4c800e9d4ae
 history:
   - status: open
     sha: 2bbf1592b3b31325c7f911b5992d3f767fbca683
     by: stream-config-20
+  - status: closed
+    sha: e5ff4efd9bb86e8b901162963c92b4c800e9d4ae
+    by: "stream-config-31 (Task 4d.4 part A2, ch/c30-review-2.md item 9; the fix of 8447a10 took the cell out of OPEN_CELLS, e5ff4ef pins its W lines for the first time): tests/test_doctor_path_matrix.py:821 test_pm_matrix_swap_after_lstat (cell P5.S5.W)"
+resolved_by: 2026-10-31-strict-delivery-framework
 parent: F-20261128-76jn
 dimension: file state x moment of doctor's library reads by path

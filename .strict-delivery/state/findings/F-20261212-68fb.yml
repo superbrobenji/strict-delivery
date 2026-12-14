@@ -1,0 +1,28 @@
+schema: finding/1
+id: F-20261212-68fb
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c31-review-3a.md R3A-1
+severity: LOW
+class: "planted-bug coverage of fail-closed handlers A3 added: gates/tools/doctor.py:355 _hook_read 'except _Unreadable' raising OSError(EIO) (index.py's YamlError handler is covered by 4d4-a3-20)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence:
+  - f15e16c9e494d417c416df24ad042e1d63956fe6
+history:
+  - status: open
+    sha: 90f0b8448140ae4110ec0a78d0c9f47667a93638
+    by: stream-config-31
+  - status: closed
+    sha: f15e16c9e494d417c416df24ad042e1d63956fe6
+    by: "stream-config-32 (Task 4d.4 LOW commit f15e16c, ch/c31-review-5b.md item 8): table id 4d4-low-13 at .strict-delivery/mutants/4d.4.py:120 (GUARD), killed by tests/test_doctor_path_matrix.py:882 test_pm_matrix_failing_cells_are_the_open_cells (mut-low-13 in mutations/4d4-low.md line 12)"
+resolved_by: 2026-10-31-strict-delivery-framework
+review_round: 4
+caused_by_change: true
+dimension: condition with no planted bug

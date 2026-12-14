@@ -1142,7 +1142,7 @@ class TestReview3(ti.More):
         # an NFD-spelled context against an NFC state directory: both are non-ASCII, so neither reaches the compare; D1 lists
         # both (decisions, then context: the order of paths), exit 1, nothing written (F-20261206-dzkm, round 3: before it,
         # managed's init.input for the context was the only line; that line stays for a context that is the one non-ASCII
-        # value: tests/test_init_key_pairs.py test_lone_non_ascii_context_and_lone_other_keys_are_unchanged)
+        # value: tests/test_init_key_pairs_ascii.py test_lone_non_ascii_context_and_lone_other_keys_are_unchanged)
         self.init_config(paths={"decisions": "réc", "context": "réc/c.yml"})
         before = snapshot(self.root)
         want = ("FAIL init.conflict: réc (paths.decisions): holds a character outside ASCII space to '~'; init compares "

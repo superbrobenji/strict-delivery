@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261212-6mqt
+status: planned
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c32-review-6a.md U1
+severity: LOW
+class: "init text cannot read file (Permission denied) / cannot read (Permission denied) where doctor says cannot be read (Permission denied), plan 1 and apply 1 (text only): .strict-delivery/config.yml mode 000, .strict-delivery mode 000, .strict-delivery/context.yml mode 000"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.2-F
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 06c39fbd5bdaefead7ec1702a18b48e3423ada69
+    by: stream-config-32
+  - status: planned
+    sha: 9b50effdcb2f4c391c10679936a34f8d7bb35b7e
+    by: "stream-config-33: 4d.4 loop stopped (r6 ESCALATE); owner.task 4d.4 -> 4d.2-F (owner answer Q-CFG32-1 (a), 2026-12-13); review_round and caused_by_change are 4d.4's"
+review_round: 6
+caused_by_change: false
+dimension: init refusal text vs doctor text for unreadable states

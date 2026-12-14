@@ -1,0 +1,28 @@
+schema: finding/1
+id: F-20261212-639t
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c31-review-5b.md R5B-2
+severity: LOW
+class: "reader refusal of the public parameters A1 and A2 added: yamlsub.read_via read, yamlsub.load_read read (a non-callable gives a raw TypeError; siblings name it)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence:
+  - 0a56b9e7a4ac2abe1c9963a2e811a6707a577409
+history:
+  - status: open
+    sha: a494e7ae36bb303f715aae47f55eade97b32fd7c
+    by: stream-config-31
+  - status: closed
+    sha: 0a56b9e7a4ac2abe1c9963a2e811a6707a577409
+    by: "stream-config-32 (Task 4d.4 narrowing round, ch/c32-review-6b.md Records closable F-20261212-639t): tests/test_doctor_bytes.py:498 DoctorBytesTest.test_g1_a_non_callable_reader_of_read_via_and_load_read_is_refused_by_name (a non-callable read of yamlsub.read_via and yamlsub.load_read gives a YamlError naming it, not a raw TypeError)"
+resolved_by: 2026-10-31-strict-delivery-framework
+review_round: 5
+caused_by_change: false
+dimension: exact-type restriction on new public parameters

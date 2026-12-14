@@ -1,0 +1,28 @@
+schema: finding/1
+id: F-20261211-gvm6
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c29-review-1.md item 8
+severity: LOW
+class: "part D closes whose proof is not in the repository: F-20261125-fqg3 (mutant ids t8-r1..r3 only in ch/4d1-mutants-8-table.py, never run) and F-20261125-ju85 (D139, D140 argued equivalent in ch/4d3-fix-2.md only)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence:
+  - 6ce16ad90257f842c7749c12946314cb121d73fb
+history:
+  - status: open
+    sha: 7c3ecea2f24371a40d0fb193ceda7bf017887410
+    by: stream-config-29
+  - status: closed
+    sha: 6ce16ad90257f842c7749c12946314cb121d73fb
+    by: "stream-config-31 (Task 4d.4 part C2, ch/c31-review-3b.md item 10: fqg3 and ju85 close on this proof): the proof is now in the tree, .strict-delivery/mutants/4d.4-c.py ids t8-r1..t8-r3 (:40-42) and the # dropped D139 and D140 lines (:15-16)"
+resolved_by: 2026-10-31-strict-delivery-framework
+review_round: 1
+caused_by_change: true
+dimension: records closed without proof in the tree

@@ -1,0 +1,21 @@
+schema: finding/1
+id: F-20261212-qzdh
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c29-d.md (C40)
+severity: LOW
+class: "dead test conditionals: tests/test_doctor_extras.py:55 and :63 'if False' branches (mh4m's class)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.2-F
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 90f0b8448140ae4110ec0a78d0c9f47667a93638
+    by: stream-config-31
+dimension: dead code

@@ -211,6 +211,21 @@ def state_dir_lines(slot_id, state):
     return [fault]
 
 
+# F-20261211-4a2u (fix round 1 part b2): the parents of the CI workflow (``HP-gh``: ``.github``, ``HP-ghwf``: ``.github/workflows``)
+# that are no real directory FAIL ``doctor.extras`` (``doctor._read_bytes`` reads the workflow whatever ``ci`` says), so the plan refuses
+# them (F-20261210-58db: plan refuses what doctor FAILs), at C1 and C2; at C3 the swap comes after the plan (see ``problems``).
+CI_LINE = "%s (CI workflow): %s; doctor refuses this repository state (doctor.extras)"
+CI_PARENT = {"HP-gh": ".github", "HP-ghwf": ".github/workflows"}
+CI_PARENT_REFUSED = ("S2", "S4", "S5", "S6", "S7", "S8", "S9")  # not a real directory (S9: a character device, ``lstat`` patched)
+
+
+def ci_parent_line(slot_id, state):
+    """The one conflict line of a CI-workflow parent cell, by hand: a link (S4, S5, S6) or anything else that is no directory."""
+    rel = CI_PARENT[slot_id]
+    why = ("%s is a symlink; directories must be real directories" if state in ("S4", "S5", "S6") else "%s is not a directory") % rel
+    return CI_LINE % (rel, why)
+
+
 # the cells the review found open (R2B-3, P7): each with its expected stdout written out in full, a second oracle that
 # shares no code with ``Oracle``. (slot, state, moment) -> the lines of ``FAIL init.conflict`` or the ``note:`` lines
 NAMED_CELLS = {
@@ -224,16 +239,23 @@ NAMED_CELLS = {
     ("H-wf", "S5"): ["note: .github/workflows/other.yml: not a regular file; not read"],
     ("H-guide", "S5"): ["note: docs/guide/g.md: not a regular file; not read"],
     ("HP-guide", "S5"): ["note: docs/guide/g.md: not a regular file; not read"],
-    ("HP-gh", "S5"): ["note: .github/workflows/other.yml: not a regular file; not read"],
-    ("HP-ghwf", "S5"): ["note: .github/workflows/other.yml: not a regular file; not read"],
+    # F-20261211-4a2u (fix round 1 part b2, controller decision: refuse the CI workflow's parents, option A): the two cells below pinned
+    # "plan 0 and a note" for a parent of ``.github/workflows/strict-delivery.yml`` that is a link, and ``doctor.extras`` FAILs on it at
+    # apply (``doctor._read_bytes``: ``parent .github is a symlink``): the stale pin of the gap F-20261210-58db closes. Written by hand:
+    # the plan refuses it with the one line naming the parent and the doctor check, and writes nothing.
+    ("HP-gh", "S5"): ["FAIL init.conflict: " + CI_LINE % (".github", ".github is a symlink; directories must be real directories")],
+    ("HP-ghwf", "S5"): ["FAIL init.conflict: " + CI_LINE % (".github/workflows", ".github/workflows is a symlink; "
+                                                              "directories must be real directories")],
     ("H-state", "S5"): ["note: %s: not a regular file; not read" % HOLDER_RECORD],
 }
 NAMED_PARENT_S2 = {  # the same parents, replaced by a regular file, at C1 only
     "SP-plansx": NAMED_CELLS[("SP-plansx", "S5")], "TP-ds": NAMED_CELLS[("TP-ds", "S5")],
     "TP-dss": NAMED_CELLS[("TP-dss", "S5")], "TP-dsp": NAMED_CELLS[("TP-dsp", "S5")],
     "TP-dspx": NAMED_CELLS[("TP-dspx", "S5")],
-    "HP-guide": NAMED_CELLS[("HP-guide", "S5")], "HP-gh": NAMED_CELLS[("HP-gh", "S5")],
-    "HP-ghwf": NAMED_CELLS[("HP-ghwf", "S5")],
+    "HP-guide": NAMED_CELLS[("HP-guide", "S5")],
+    # the parent a regular file (F-20261211-4a2u, by hand): "is not a directory", where S5's link is "is a symlink"
+    "HP-gh": ["FAIL init.conflict: " + CI_LINE % (".github", ".github is not a directory")],
+    "HP-ghwf": ["FAIL init.conflict: " + CI_LINE % (".github/workflows", ".github/workflows is not a directory")],
 }
 
 
@@ -256,8 +278,8 @@ def doctor_fails(slot, state, moment):
         return ["doctor.generated-tracked"] if moment == "C3" else []
     if slot == "H-state" and state in NOT_REAL:  # the tracked decision record is no regular file: registers and indexes FAIL
         return ["doctor.registers", "doctor.indexes", "doctor.generated-tracked"]
-    if slot in ("HP-gh", "HP-ghwf") and state in NOT_DIR:  # the CI workflow's parent is not a real directory
-        return ["doctor.extras"]
+    if slot in ("HP-gh", "HP-ghwf") and state in NOT_DIR and moment == "C3":  # the CI workflow's parent is not a real directory: the swap
+        return ["doctor.extras"]  # of C3 comes after the plan, so apply writes and doctor FAILs (C2: the plan refuses it, ``problems``)
     if moment == "C3" and slot in ("SP-docs", "TP-ds") and state in NOT_DIR + ("S9",):  # the swapped docs directory
         return ["doctor.registers", "doctor.indexes", "doctor.generated-tracked"]
     if moment == "C3" and slot in ("TP-dss", "TP-dsp") and state == "S5":  # a link below the architecture file's directory
@@ -527,6 +549,9 @@ class MatrixCase(helpers.GitIsolatedTestCase):
         else:
             lines = oracle.move_conflicts()
             expect_notes = oracle.not_read()
+            if slot.ident in CI_PARENT and state in CI_PARENT_REFUSED and moment != "C3":  # F-20261211-4a2u: plan refuses it
+                lines = lines + [ci_parent_line(slot.ident, state)]
+                expect_notes = []
         if lines:
             if moment == "C3":
                 want = ["FAIL init.migrate: " + "; ".join(lines)]
