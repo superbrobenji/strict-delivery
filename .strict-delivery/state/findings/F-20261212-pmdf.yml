@@ -1,0 +1,28 @@
+schema: finding/1
+id: F-20261212-pmdf
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c30-review-2.md F3
+severity: LOW
+class: "reason text chosen by _Unreadable.kind without the component position: doctor._config_reason kind == symlink branch (a dangling symlinked parent .strict-delivery reads 'cannot read file (No such file or directory)', right text 'parent .strict-delivery is a symlink')"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence:
+  - f15e16c9e494d417c416df24ad042e1d63956fe6
+history:
+  - status: open
+    sha: 0abbcf847d9281dd234d7791e4cdfaaac9a6f719
+    by: stream-config-31
+  - status: closed
+    sha: f15e16c9e494d417c416df24ad042e1d63956fe6
+    by: "stream-config-32 (Task 4d.4 LOW commit f15e16c, ch/c31-review-5b.md item 8): tests/test_doctor_bytes.py:270 test_f3_a_symlinked_parent_reads_as_a_parent_and_a_symlinked_file_as_a_file"
+resolved_by: 2026-10-31-strict-delivery-framework
+review_round: 2
+caused_by_change: true
+dimension: refusal reason text

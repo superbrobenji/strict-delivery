@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261125-ftqk
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/4d3-review-1.md R1-2
 severity: LOW
 class: "input-domain rows without a test: members: VR1 (d) 4300/4301-digit integer in config.yml"
@@ -13,11 +13,16 @@ owner:
   task: 4d.3
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - e07593e9c647994bc403a2eeff823f83f1be354c
 history:
   - status: open
     sha: bc46b65cb95fc6bee6230abf40ca7075e14854a5
     by: stream-config
+  - status: closed
+    sha: e07593e9c647994bc403a2eeff823f83f1be354c
+    by: "stream-config-29 (Task 4d.4 part D, af2i): tests/test_doctor.py:275 test_doctor_config_integers_4300_4301_digits"
+resolved_by: 2026-10-31-strict-delivery-framework
 review_round: 1
 caused_by_change: true
 dimension: "PC1 version rows: numeric text at 4300 and 4301 digits"

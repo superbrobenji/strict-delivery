@@ -1,0 +1,28 @@
+schema: finding/1
+id: F-20261212-z4da
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c31-review-3a.md R3A-2
+severity: LOW
+class: "read below a caller-chosen base: doctor._Reader.at (doctor.py:175) checks only that base is a str, so _Reader(root).at('/etc', 'hosts') reads outside the root; callers bytes (base = root), _has_header, _hook_read"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence:
+  - f15e16c9e494d417c416df24ad042e1d63956fe6
+history:
+  - status: open
+    sha: 90f0b8448140ae4110ec0a78d0c9f47667a93638
+    by: stream-config-31
+  - status: closed
+    sha: f15e16c9e494d417c416df24ad042e1d63956fe6
+    by: "stream-config-32 (Task 4d.4 LOW commit f15e16c, ch/c31-review-5b.md item 8): tests/test_doctor_bytes.py:750 test_z4da_the_reader_takes_only_the_root_or_the_common_dir_as_a_base"
+resolved_by: 2026-10-31-strict-delivery-framework
+review_round: 4
+caused_by_change: true
+dimension: path outside the root

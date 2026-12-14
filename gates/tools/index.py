@@ -11,7 +11,7 @@ import posixpath
 import stat
 import sys
 import tempfile
-from typing import Optional
+from typing import Callable, Optional
 
 from gates.lib import checkpoints, cleanup, config, decisions, findings, gitinfo, ids, programs, yamlsub
 from gates.lib.result import GateError, gate_args, repo_root, safe_text
@@ -37,11 +37,11 @@ def _cell(text: str) -> str:
     return _one_line(text, "<br>").replace("|", "\\|")
 
 
-def _records(root: str, kind: str, cfg: dict, validate) -> list:
+def _records(root: str, kind: str, cfg: dict, validate, read: Optional[Callable] = None) -> list:
     """The register's records sorted by id; the first record that fails ``validate`` or ``store_errors`` is a
-    GateError naming its file (owner Q-1c3-3 (a))."""
+    GateError naming its file (owner Q-1c3-3 (a)). ``read``: see ``Store.load``."""
     store = Store(root, kind, cfg)
-    records = store.load()
+    records = store.load() if read is None else store.load(read)  # a call without the reader is the call as ever
     for rec in records:
         errs = validate(rec.row, cfg)
         if errs:
@@ -95,12 +95,16 @@ def _md_link(text: str, dest: str) -> str:
     return "[%s](<%s>)" % (_md_escape(text), _md_escape(dest))
 
 
-def _architecture(root: str, rel: str) -> Optional[str]:
-    """The text of the architecture file, None when it is absent; anything else unreadable is a GateError."""
+def _architecture(root: str, rel: str, read: Optional[Callable[[str], Optional[bytes]]] = None) -> Optional[str]:
+    """The text of the architecture file, None when it is absent; anything else unreadable is a GateError. ``read``
+    (Task 4d.4; ``None``: opened by path): the bytes after the ``lstat`` chain come from ``read(rel)``; its refusal (a
+    ``YamlError`` ``"<rel>: <reason>"``) gives ``<reason>`` in the text below."""
     try:
-        return decisions._regular_file_text(root, rel)
+        return decisions._regular_file_text(root, rel, read)
     except FileNotFoundError:
         return None
+    except yamlsub.YamlError as e:
+        raise GateError("%s: cannot be read as a UTF-8 regular file (%s)" % (rel, e.reason.removeprefix(rel + ": "))) from None
     except (OSError, UnicodeDecodeError) as e:
         why = "not valid UTF-8" if isinstance(e, UnicodeDecodeError) else _why(e)
         raise GateError("%s: cannot be read as a UTF-8 regular file (%s)" % (rel, why)) from None
@@ -169,9 +173,11 @@ def _handoff(text: str, where: str) -> tuple:
     return block, spec
 
 
-def _tree_handoffs(root: str, plan_state: str) -> dict:
+def _tree_handoffs(root: str, plan_state: str, read: Optional[Callable[[str], Optional[bytes]]] = None) -> dict:
     """``{folder name: (block, specs)}`` for each real folder of ``plan_state`` in the working tree that holds a
-    ``handoff.md``; one that does not read or load is a GateError naming the file."""
+    ``handoff.md``; one that does not read or load is a GateError naming the file. ``read`` (Task 4d.4; ``None``: each
+    file is opened by path): the bytes after the ``lstat`` chain come from ``read(rel)``; its refusal (a ``YamlError``
+    ``"<rel>: <reason>"``) gives ``<reason>`` in the GateError."""
     try:
         names = sorted(os.listdir(os.path.join(root, *plan_state.split("/"))))
     except (FileNotFoundError, NotADirectoryError):
@@ -187,9 +193,11 @@ def _tree_handoffs(root: str, plan_state: str) -> dict:
             continue
         rel = "%s/%s/handoff.md" % (plan_state, n)
         try:
-            text = decisions._regular_file_text(root, rel)
+            text = decisions._regular_file_text(root, rel, read)
         except FileNotFoundError:
             continue
+        except yamlsub.YamlError as e:
+            raise GateError("%s: cannot be read as a UTF-8 regular file (%s)" % (rel, e.reason.removeprefix(rel + ": "))) from None
         except (OSError, UnicodeDecodeError) as e:
             why = "not valid UTF-8" if isinstance(e, UnicodeDecodeError) else _why(e)
             raise GateError("%s: cannot be read as a UTF-8 regular file (%s)" % (rel, why)) from None
@@ -258,8 +266,8 @@ def _inside_root(root: str, directory: str) -> bool:
     return real == base or real.startswith(base.rstrip(os.sep) + os.sep)
 
 
-def _specs_and_plans(root: str, cfg: dict, progs: list) -> list:
-    """The ``## Specs and plans`` lines (programs design 9: every state is derived)."""
+def _specs_and_plans(root: str, cfg: dict, progs: list, read: Optional[Callable[[str], Optional[bytes]]] = None) -> list:
+    """The ``## Specs and plans`` lines (programs design 9: every state is derived). ``read``: see ``_tree_handoffs``."""
     paths = cfg["paths"]
     plan_dir = _norm_dir(paths["plans"], "paths.plans")
     spec_dir = _norm_dir(paths["specs"], "paths.specs")
@@ -270,7 +278,7 @@ def _specs_and_plans(root: str, cfg: dict, progs: list) -> list:
     if plan_dir == spec_dir or _same_dir(root, plan_dir, spec_dir):  # one path would sit in two states
         raise GateError("cfg: paths.plans and paths.specs must be different directories")
     hist = _has_commit(root)
-    handoffs = _tree_handoffs(root, plan_state)
+    handoffs = _tree_handoffs(root, plan_state, read)
     named = {s for _, specs in handoffs.values() for s in specs}
     source = {}   # plan path -> in-progress suffix of the first live program naming it
     local = set(gitinfo.local_branches(root)) if progs else set()
@@ -398,18 +406,19 @@ def _live_programs(root: str, cfg: dict, progs: list) -> list:
     return out
 
 
-def _overview(root: str, cfg: dict, fins: list, n_in_force: int, in_force_rel: str) -> str:
+def _overview(root: str, cfg: dict, fins: list, n_in_force: int, in_force_rel: str,
+              read: Optional[Callable[[str], Optional[bytes]]] = None) -> str:
     paths = cfg["paths"]
     here = posixpath.dirname(paths["index"])
     lines = ["<!-- schema: overview/2 -->", "", "## Architecture"]
-    arch = _architecture(root, paths["architecture"])
+    arch = _architecture(root, paths["architecture"], read)
     if arch is None:
         lines.append("none")
     else:
         lines.append(_md_link(posixpath.basename(paths["architecture"]), _link(paths["architecture"], here)))
         lines.extend("- " + _one_line(ln[3:], " ") for ln in arch.split("\n") if ln.startswith("## "))
     progs = _live(root, cfg)
-    lines += ["", "## Specs and plans"] + _specs_and_plans(root, cfg, progs)
+    lines += ["", "## Specs and plans"] + _specs_and_plans(root, cfg, progs, read)
     lines += ["", "## Live programs"] + _live_programs(root, cfg, progs)
     lines += ["", "## Open findings"]
     open_ = [r for r in fins if not findings.is_resolved(r.row)]
@@ -422,11 +431,15 @@ def _overview(root: str, cfg: dict, fins: list, n_in_force: int, in_force_rel: s
     return "\n".join(lines) + "\n"
 
 
-def render(root: str, cfg: dict) -> dict:
-    """Repo-relative path -> text for the four generated files, in a fixed order; writes nothing."""
+def render(root: str, cfg: dict, read: Optional[Callable[[str], Optional[bytes]]] = None) -> dict:
+    """Repo-relative path -> text for the four generated files, in a fixed order; writes nothing. ``read`` (Task 4d.4;
+    ``None``: the records, the architecture file and the plan folders' handoffs are read by path): the reader of
+    ``Store.load``, asked once per record file, and of the architecture file and each handoff (after its ``lstat`` chain,
+    once)."""
+    yamlsub.need_read(read)
     gitinfo._require_toplevel(root)
-    decs = _records(root, "decision", cfg, decisions.validate)
-    fins = _records(root, "finding", cfg, findings.validate)
+    decs = _records(root, "decision", cfg, decisions.validate, read)
+    fins = _records(root, "finding", cfg, findings.validate, read)
     paths = cfg["paths"]
     rels = [paths["decisions"] + "/index.yml", paths["findings"] + "/index.yml", paths["decisions"] + "/in-force.md",
             paths["index"]]
@@ -447,7 +460,7 @@ def render(root: str, cfg: dict) -> dict:
         rels[0]: _emit({"schema": "decision-index/1", "decisions": dec_entries}, rels[0]),
         rels[1]: _emit({"schema": "finding-index/1", "findings": fin_entries}, rels[1]),
         rels[2]: "\n".join(table) + "\n",
-        rels[3]: _overview(root, cfg, fins, len(force), rels[2]),
+        rels[3]: _overview(root, cfg, fins, len(force), rels[2], read),
     }
 
 

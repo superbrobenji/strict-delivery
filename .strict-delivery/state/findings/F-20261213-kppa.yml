@@ -1,0 +1,28 @@
+schema: finding/1
+id: F-20261213-kppa
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c34-delta3.md E3
+severity: LOW
+class: "transcript sentences their cited source does not bear out: mutations/fr-a2-a4.md:14 (reads tests/ci_mutants.py:58 'stands' as KILLED only)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence:
+  - c80fadabcc98b8e7e9220c708407ffcadeb5267e
+history:
+  - status: open
+    sha: c80fadabcc98b8e7e9220c708407ffcadeb5267e
+    by: stream-config-34
+  - status: closed
+    sha: c80fadabcc98b8e7e9220c708407ffcadeb5267e
+    by: "stream-config-34 (fix round 3, ch/c34-fx3.md E3): mutations/fr-a2-a4.md:14 now says KILLED, TIMEOUT and ERROR stand for a targeted run (tests/ci_mutants.py:57-58) and the summary fails on any TIMEOUT (:80-81)"
+review_round: 3
+caused_by_change: true
+dimension: mutation transcript states what its cited source says (stream-common :108)
+resolved_by: 2026-10-31-strict-delivery-framework

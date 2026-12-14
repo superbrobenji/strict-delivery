@@ -478,9 +478,14 @@ class ModuleSetTest(FixtureCase):
         # literal of stream ci): the new tests grew test_hook_bash_rules.py (222215 bytes, 148); the split recomputed with the splitter's own
         # functions (scratch shards.py, N=2): loads 2832 and 2831; the seven assertions above hold; test_init b, test_init_reviews b,
         # test_init_migrate a: the last assertion names the other shard, none dropped or loosened.
+        # Merge of origin/main 56b9687 (#76, config batch) into the 3b.3 batch by the hooks controller 24 (edited on purpose, a
+        # cross-stream literal of stream ci): main grew test_init.py (145292 bytes) and the table's other modules; the split
+        # recomputed on the merged tree with the splitter's own functions (scratch shards.py, N=2): loads 2909 and 2909; the seven
+        # assertions above hold; test_init b, test_init_reviews b, test_init_migrate b: the last assertion names the other shard
+        # again (as at the df22e07 merge), none dropped or loosened.
         self.assertIn("test_init", b)
         self.assertIn("test_init_reviews", b)
-        self.assertIn("test_init_migrate", a)
+        self.assertIn("test_init_migrate", b)
 
 
 class WeightTableTest(FixtureCase):

@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261212-3q56
+status: planned
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c32-review-6b.md U2
+severity: LOW
+class: "oracle blind spot of the invalid-UTF-8 plan-folder state: tests/test_doctor_bytes.py test_c1_a_plan_folder_name_of_invalid_utf8_bytes_gives_one_verdict cannot see doctor skipping the folder (no negative twin)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.2-F
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 06c39fbd5bdaefead7ec1702a18b48e3423ada69
+    by: stream-config-32
+  - status: planned
+    sha: 9b50effdcb2f4c391c10679936a34f8d7bb35b7e
+    by: "stream-config-33: 4d.4 loop stopped (r6 ESCALATE); owner.task 4d.4 -> 4d.2-F (owner answer Q-CFG32-1 (a), 2026-12-13); review_round and caused_by_change are 4d.4's"
+review_round: 6
+caused_by_change: false
+dimension: test oracle that cannot fail on a wrong verdict

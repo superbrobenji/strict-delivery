@@ -1,0 +1,28 @@
+schema: finding/1
+id: F-20261212-wwr7
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c30-review-2.md F5
+severity: LOW
+class: "stale comments naming config.load as doctor's read: gates/tools/doctor.py:120, tests/test_doctor.py:516, tests/test_doctor_path_matrix.py:266"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence:
+  - f15e16c9e494d417c416df24ad042e1d63956fe6
+history:
+  - status: open
+    sha: 0abbcf847d9281dd234d7791e4cdfaaac9a6f719
+    by: stream-config-31
+  - status: closed
+    sha: f15e16c9e494d417c416df24ad042e1d63956fe6
+    by: "stream-config-32 (Task 4d.4 LOW commit f15e16c, ch/c31-review-5b.md item 8, text): the three comments name config.load_read: gates/tools/doctor.py:124 (`_parents` docstring), tests/test_doctor.py:516 (test_h4 comment), tests/test_doctor_path_matrix.py:266 (P5 comment); the remaining `config.load` mentions in those files are not claims of doctor's read"
+resolved_by: 2026-10-31-strict-delivery-framework
+review_round: 2
+caused_by_change: true
+dimension: stale comments and docstrings

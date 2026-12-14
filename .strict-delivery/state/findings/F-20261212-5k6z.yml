@@ -1,0 +1,28 @@
+schema: finding/1
+id: F-20261212-5k6z
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c30-review-fr1.md R2-2
+severity: LOW
+class: "transcript TEST lines naming a test: mutations/4d4-b-fr1c.md line 3 (TestPathMatrix; the class is PathMatrixTest)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence:
+  - f15e16c9e494d417c416df24ad042e1d63956fe6
+history:
+  - status: open
+    sha: 0abbcf847d9281dd234d7791e4cdfaaac9a6f719
+    by: stream-config-31
+  - status: closed
+    sha: f15e16c9e494d417c416df24ad042e1d63956fe6
+    by: "stream-config-32 (Task 4d.4 LOW commit f15e16c, ch/c31-review-5b.md item 8, text): .strict-delivery/state/plans/2026-10-31-strict-delivery-framework/mutations/4d4-b-fr1c.md:4 names PathMatrixTest (class at tests/test_init_path_matrix.py:609); `git grep -n \"TestPathMatrix\" -- .strict-delivery` matches only this record's class text and mutations/4d4-low.md:20, which quotes the grep"
+resolved_by: 2026-10-31-strict-delivery-framework
+review_round: 3
+caused_by_change: true
+dimension: mutation transcript states the run made

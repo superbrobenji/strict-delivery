@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261124-vcnq
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/4d1-review-2.md R2-3
 severity: LOW
 class: "apply recheck before the first write: members: the CLAUDE.md block and the .gitignore block (the managed.apply actions of one run)"
@@ -13,11 +13,16 @@ owner:
   task: 4d.1
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - fc13c8379e3389f38f164e4be37b240c20349c62
 history:
   - status: open
     sha: 599381525d6f2fbf34a91a0f19b51068046a6b0d
     by: stream-config
+  - status: closed
+    sha: fc13c8379e3389f38f164e4be37b240c20349c62
+    by: "stream-config-29 (Task 4d.4 part D, af2i): tests/test_init_reviews.py:905 test_gitignore_swapped_after_plan_nothing_is_written, :909 test_claude_md_swapped_after_plan_nothing_is_written"
+resolved_by: 2026-10-31-strict-delivery-framework
 review_round: 2
 caused_by_change: true
 dimension: AP3 recheck of every managed action before the first write

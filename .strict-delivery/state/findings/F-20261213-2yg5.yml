@@ -1,0 +1,28 @@
+schema: finding/1
+id: F-20261213-2yg5
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c34-delta3.md E2
+severity: LOW
+class: "non-guard ids in GUARD of .strict-delivery/mutants/4d.4-b.py: 4d4-b-114, 4d4-b-115 (:342-344)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence:
+  - c80fadabcc98b8e7e9220c708407ffcadeb5267e
+history:
+  - status: open
+    sha: c80fadabcc98b8e7e9220c708407ffcadeb5267e
+    by: stream-config-34
+  - status: closed
+    sha: c80fadabcc98b8e7e9220c708407ffcadeb5267e
+    by: "stream-config-34 (fix round 3, ch/c34-fx3.md E2): 4d4-b-114 and -115 removed from GUARD of .strict-delivery/mutants/4d.4-b.py; 4d4-b-113 stays out (_spaced's name filter is no refusal); tests.test_ci_mutants OK on both interpreters"
+review_round: 3
+caused_by_change: true
+dimension: GUARD holds only guard conditions (stream-common :84.1, :92)
+resolved_by: 2026-10-31-strict-delivery-framework
