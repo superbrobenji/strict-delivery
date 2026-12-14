@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261214-hevx
-status: open
+status: closed
 source: CI30.1 review 2a (records/ci30-1-review-2a.md, F1)
 severity: LOW
 class: "dead code left by fix 1a: tests/test_ci_mutants.py:22 import time"
@@ -16,11 +16,16 @@ owner:
   task: CI30.1
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 638df6fac5b5928e42455f851ee6155ce1300f2e
 history:
   - status: open
     sha: 24d2af4f1aeb16abc6b5ffcb5f31f6d178c32fbc
     by: stream-records
+  - status: closed
+    sha: 638df6fac5b5928e42455f851ee6155ce1300f2e
+    by: stream-records
 review_round: 2
 caused_by_change: true
 dimension: dead code
+resolved_by: 2026-10-31-strict-delivery-framework
