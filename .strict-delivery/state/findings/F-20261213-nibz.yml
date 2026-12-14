@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261213-nibz
-status: open
+status: closed
 source: "CI run 49131658426 job 151136034043 (ubuntu 3.9 shard 3) and run 49131658272 job 151135912373 (docs (3)), head cb3cc8a: tests.test_ci_shards.ModuleSetTest.test_real_tree_split_is_the_hand_computed_greedy_split"
 severity: LOW
 class: "real-tree shard-split pin (tests/test_ci_shards.py:347) against the batch's grown test modules: e08c796's hand split no longer matched ('test_init_migrate' not found); main's recomputed pin (F-20261213-vuae, df22e07) is the only member"
@@ -13,11 +13,16 @@ owner:
   task: 4d.4
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - e8a238e6d1f77c9cab9f29ae95f19e9bb41b6931
 history:
   - status: open
     sha: e8a238e6d1f77c9cab9f29ae95f19e9bb41b6931
     by: stream-config-35
+  - status: closed
+    sha: e8a238e6d1f77c9cab9f29ae95f19e9bb41b6931
+    by: "stream-config-36: CI on e8a238e green on every job: strict-delivery 49144001250 (all 20 shards, both interpreters, ubuntu and macOS, full-matrix) and docs 49144001041 success, so the real-tree shard pin tests/test_ci_shards.py passes with main's recomputed pin (F-20261213-vuae) on the merged tree"
 review_round: 6
 caused_by_change: true
 dimension: test literals that pin the real tree
+resolved_by: 2026-10-31-strict-delivery-framework

@@ -1,0 +1,29 @@
+schema: finding/1
+id: F-20261213-swux
+status: planned
+source: "CI strict-delivery-mutants run 49144001084 on e8a238e (summary job 151255018682): 697 mutants, KILLED 688, SURVIVED 9"
+severity: LOW
+class: "planted bugs of the config batch tables that SURVIVED the seeded CI sample on e8a238e (run 49144001084; 9 survivors, 8 in config tables): 4d-mutants.py d2-in-643-1 (init.py move_conflicts test, tests.test_init), d3-dr-376-1 (value != value), d3-dr-376-3 (value in (inf, -inf)), d3-dr-376-6 (\"inf\"), d3-dr-376-8 (\"-inf\") (doctor.py, tests.test_doctor), d3-dr-116-1 (doctor.py lstat to stat, tests.test_doctor; the id exists on main); 4d.4-b.py 4d4-b-37 (init.py _outside_ascii operand dropped) and 4d4-b-79 (except GateError to KeyError) (tests.test_init_existing_objects); each is closed by a killing test or a recorded equivalence; hk5-fix3a.F20 is the hooks stream's"
+siblings: []
+cites:
+  - file: .strict-delivery/mutants/4d-mutants.py
+    lines: "29"
+    sha: e8a238e6d1f77c9cab9f29ae95f19e9bb41b6931
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.2-F
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: f3090ca84cfcb38064b00d1ac0a1916ed06af8bc
+    by: stream-config-36
+  - status: planned
+    sha: e8a238e6d1f77c9cab9f29ae95f19e9bb41b6931
+    by: "stream-config-36: PR #76 loop past k = 5 (ESCALATE; stream-common :11): open LOWs go to a named follow-up task; registered to Task 4d.2-F, whose files hold tests/test_init.py, tests/test_doctor_bytes.py, tests/test_init_existing_objects.py and .strict-delivery/mutants/4d.4-b.py, beside ekpc (Q-CFG35-1); the owner names the task (question raised); listed in the PR body (Decision (controller), stream-config-36-log.md)"
+review_round: 7
+caused_by_change: true
+dimension: planted bugs that survive the batch CI sample
