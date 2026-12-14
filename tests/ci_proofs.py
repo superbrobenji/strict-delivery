@@ -577,13 +577,14 @@ class PlanCache:
     (``_file_imports``) once; each closure once per (roots tuple, only_tests). A refusal (_Unsafe) is kept like an answer, so
     every row that reaches an unreadable file sees the same reason. ``stale_reason`` binds the cache to the root and head of
     its first call and refuses another (_Refused). It lives for one command and is never written to disk; ``stale_reason``
-    without it (``cache=None``) reads everything again for every row."""
+    without it (``cache=None``) reads everything again for every row. It has no public method (``stale_reason`` is its one
+    caller) and takes no parameter."""
 
     def __init__(self):
         self._bound = None
         self._memo = {}
 
-    def bind(self, root, head):
+    def _bind(self, root, head):
         """Serve ``root`` at ``head`` from now on; _Refused when the cache was made for another root or head."""
         if self._bound is None:
             self._bound = (root, head)
@@ -603,23 +604,23 @@ class PlanCache:
             raise _Unsafe(value)
         return value
 
-    def tracked(self):
+    def _tracked_set(self):
         return self._once(("tracked",), lambda: frozenset(_tracked(self._bound[0])))
 
-    def head_output(self):
+    def _head_output(self):
         """(exit code, stdout) of ``git rev-parse HEAD``."""
         return self._once(("head",), lambda: _git(self._bound[0], "rev-parse", "HEAD"))
 
-    def tree_problem(self):
+    def _tree_status(self):
         return self._once(("tree",), lambda: _tree_problem(self._bound[0]))
 
-    def imports(self, rel):
+    def _imports_of(self, rel):
         return self._once(("file", rel), lambda: _file_imports(self._bound[0], rel))
 
-    def closure(self, roots, only_tests):
+    def _closure_of(self, roots, only_tests):
         """``_closure`` of the tuple ``roots``, made once per (roots, only_tests)."""
         return self._once(("closure", roots, only_tests),
-                          lambda: _closure(self._bound[0], list(roots), self.tracked(), only_tests, self.imports))
+                          lambda: _closure(self._bound[0], list(roots), self._tracked_set(), only_tests, self._imports_of))
 
 
 def _closure(root, roots, tracked, only_tests, imports=None):
@@ -684,7 +685,7 @@ def stale_reason(root, head, path, modules, proof, current_fingerprint, cache=No
         if SHA.fullmatch(proof[0]) is None or FP.fullmatch(proof[1]) is None or _tests_problem(proof[2], None):
             raise _Refused("proof must hold a sha, a fingerprint and tests of the grammar")
     if cache is not None:
-        cache.bind(root, head)
+        cache._bind(root, head)
     if proof is None:
         return "no proof recorded"
     sha = proof[0]
@@ -707,17 +708,17 @@ def stale_reason(root, head, path, modules, proof, current_fingerprint, cache=No
             deps, wide = _closure(root, [path], tracked, False)
             more, spread = _closure(root, roots, tracked, True)
         else:
-            deps, wide = cache.closure((path,), False)
-            more, spread = cache.closure(tuple(roots), True)
+            deps, wide = cache._closure_of((path,), False)
+            more, spread = cache._closure_of(tuple(roots), True)
     except _Unsafe as unsafe:
         return "dependency unknown: %s" % _clean(str(unsafe), 160)
     deps, wide = deps | more, wide | spread
-    code, out = _git(root, "rev-parse", "HEAD") if cache is None else cache.head_output()
+    code, out = _git(root, "rev-parse", "HEAD") if cache is None else cache._head_output()
     if code != 0:
         return "git failed (rev-parse HEAD, exit %d)" % code
     if out.decode("ascii", "replace").strip() != head:
         return "the head %s is not checked out (HEAD is %s)" % (head[:12], _clean(out.decode("ascii", "replace").strip()[:12], 12))
-    problem = _tree_problem(root) if cache is None else cache.tree_problem()
+    problem = _tree_problem(root) if cache is None else cache._tree_status()
     if problem:
         return problem
     pathspec = ["--"] + ([] if "" in wide else sorted(deps) + list(FIXED_DEPS) + sorted(wide))  # "--": a file may be named like a revision

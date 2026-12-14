@@ -1360,6 +1360,15 @@ class CacheTest(Base):
         git(self.root, "checkout", "-q", self.base)  # the refusals changed nothing: the first root and head are still served
         self.assertEqual(self.reason(self.base, "src/lonely.py", ("tests.test_a",), cache), "")
 
+    def test_plan_cache_has_no_public_attribute(self):  # row 7 (line 63): the class has no public method, so no parameter to type
+        self.assertEqual(sorted(n for n in vars(cp.PlanCache) if not n.startswith("_")), [])
+        self.assertEqual(sorted(n for n in vars(cp.PlanCache()) if not n.startswith("_")), [])
+        for args, kwargs in (((1,), {}), ((self.root,), {}), ((None,), {}), (("a", "b"), {}), ((), {"root": self.root}),
+                             ((), {"cache": None})):
+            with self.subTest(args=args, kwargs=kwargs):
+                with self.assertRaises(TypeError):
+                    cp.PlanCache(*args, **kwargs)  # the class takes no parameter
+
     # -- row 8 (PC1: K1-K3)
     def test_cache_pc1_rows(self):  # row 8
         head_text = "9" * 4301  # K1: a sha text of 4301 digits
