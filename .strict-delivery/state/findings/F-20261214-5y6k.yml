@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261214-5y6k
+status: open
+source: C-a.2 review 1 (records/ca-2-review-1.md, A)
+severity: MEDIUM
+class: "_form refusal dimension: the star-in-stem guard at :80 for tail /** and /**.md (*/**, **/**, a*/**, */**.md, **/**.md), SPECIAL alone [ and } (a[, a})"
+siblings: []
+cites:
+  - file: tests/ci_changes.py
+    lines: 76-82
+    sha: c841670e0fbc0280e619c49db3df4174794820c1
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: C-a.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: c841670e0fbc0280e619c49db3df4174794820c1
+    by: stream-records
+review_round: 1
+caused_by_change: true
+dimension: _form refusal dimension

@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261214-y478
+status: open
+source: C-a.2 review 1 (records/ca-2-review-1.md, B)
+severity: MEDIUM
+class: "guard conditions of tests/ci_changes.py without id or recorded rule: :70, :80, :114, :119, :155, :177, :253"
+siblings: []
+cites:
+  - file: tests/ci_changes.py
+    lines: 70-253
+    sha: c841670e0fbc0280e619c49db3df4174794820c1
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: C-a.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: c841670e0fbc0280e619c49db3df4174794820c1
+    by: stream-records
+review_round: 1
+caused_by_change: true
+dimension: guard conditions without a planted id
