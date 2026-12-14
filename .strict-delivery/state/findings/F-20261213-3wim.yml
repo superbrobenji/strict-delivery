@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261213-3wim
+status: open
+source: L2.1a-RT fix round 2 delta review B M1 (residual/b3-delta-B.md)
+severity: LOW
+class: "the every-level module-level-helper rule of d83e866 makes the lint report fewer: of 48 generated cells (creation form x chain depth 0-3 x 6 caller kinds) 6 report fewer problems (depth 1-3 with a GitIsolatedTestCase-method caller: the old scan reported module level (f1), the new one nothing), 0 more; EXEMPT entry (tests/test_drift_lib.py, None) skips every class-None creation of that module, not only setUpModule at :130 (an invented creation at line 9999 returns []), and test_exempt_entries_still_needed checks neither function nor line"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: L2.1a-RT
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 1ae7fcaa419cd0c3851aa9f749f43333f0e5bc82
+    by: controller-residual-27
+review_round: 3
+caused_by_change: true
+dimension: scan helper rule

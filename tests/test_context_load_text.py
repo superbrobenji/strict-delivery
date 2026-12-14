@@ -107,6 +107,18 @@ class LoadText(Base):
                 self.assertIn(name, str(cm.exception))
                 parse.assert_not_called()
 
+    def test_text_types_named_by_the_real_type(self):  # U1 (F-20261213-ztta): the refusal names type(text), not a claim
+        # the real type is not bytes, only its __class__ claims bytes (isinstance believes the claim, type() does not):
+        # a __class__-based name would read "bytes" or "SubBytes" here
+        for value, name in ((ClaimBytesProp(), "ClaimBytesProp"), (ClaimBytesAttr(), "ClaimBytesAttr"),
+                            (ClaimSubBytesProp(), "ClaimSubBytesProp"), (ClaimSubBytesAttr(), "ClaimSubBytesAttr"),
+                            (SubBytes(TAG), "SubBytes"), (bytearray(TAG), "bytearray"), (memoryview(TAG), "memoryview")):
+            with self.subTest(text=name), mock.patch.object(yamlsub, "parse") as parse:
+                with self.assertRaises(TypeError) as cm:
+                    load_text(value, REL, self.cfg)
+                self.assertEqual(str(cm.exception), "text must be bytes, got " + name)
+                parse.assert_not_called()
+
     def test_rel(self):  # LT-rel (T3)
         self.assertEqual(self.lt(TAG, ""), ROW)
         self.assertEqual(self.lt_err(b"", "a b/é.yml"), "a b/é.yml: top level: must be a mapping")
@@ -123,6 +135,18 @@ class LoadText(Base):
                     load_text(TAG, v, self.cfg)
                 self.assertIn("rel", str(cm.exception))
                 self.assertIn(name, str(cm.exception))
+                parse.assert_not_called()
+
+    def test_rel_types_named_by_the_real_type(self):  # U2 (F-20261213-ztta): the refusal names type(rel), not a claim
+        # the four CLAIMS objects are not str, only their __class__ claims str or a str subclass (a __class__-based name
+        # would read "str" or "SubText"); SubText is a real str subclass
+        for value, name in ((ClaimStrProp(), "ClaimStrProp"), (ClaimStrAttr(), "ClaimStrAttr"),
+                            (ClaimSubProp(), "ClaimSubProp"), (ClaimSubAttr(), "ClaimSubAttr"),
+                            (SubText(REL), "SubText")):
+            with self.subTest(rel=name), mock.patch.object(yamlsub, "parse") as parse:
+                with self.assertRaises(TypeError) as cm:
+                    load_text(TAG, value, self.cfg)
+                self.assertEqual(str(cm.exception), "rel must be str, got " + name)
                 parse.assert_not_called()
 
     def test_empty(self):  # LT-empty (L8)
@@ -363,6 +387,26 @@ class ClaimSubAttr:         # not a str: its __class__ (a class attribute) claim
 
 
 CLAIMS = ("prop-str", "attr-str", "prop-sub", "attr-sub")   # the four ways an object's __class__ may claim str
+
+
+class SubBytes(bytes):
+    pass
+
+
+class ClaimBytesProp:       # not bytes: its __class__ (a property) claims bytes
+    __class__ = property(lambda self: bytes)
+
+
+class ClaimBytesAttr:       # not bytes: its __class__ (a class attribute) claims bytes
+    __class__ = bytes
+
+
+class ClaimSubBytesProp:    # not bytes: its __class__ (a property) claims a bytes subclass
+    __class__ = property(lambda self: SubBytes)
+
+
+class ClaimSubBytesAttr:    # not bytes: its __class__ (a class attribute) claims a bytes subclass
+    __class__ = SubBytes
 
 
 SCHEMA_ERR = ": schema: expected context/1, got context/2; run /strict-delivery:upgrade"

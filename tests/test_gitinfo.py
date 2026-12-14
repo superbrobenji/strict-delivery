@@ -8,6 +8,7 @@ from unittest import mock
 
 from gates.lib import gitinfo
 from gates.lib.result import GateError, GitNotFound
+from tests import git_guard
 from tests.helpers import (E128, TOP, GitIsolatedTestCase, check_root_forms, commit_all, git, make_repo,
                            root_forms)
 
@@ -72,7 +73,7 @@ class MakeRepoTest(GitIsolatedTestCase):
     def test_make_repo_branch_is_main(self):  # F5, even with init.defaultBranch=master configured
         env = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "init.defaultBranch",
                "GIT_CONFIG_VALUE_0": "master"}
-        with mock.patch.dict(os.environ, env):
+        with git_guard.unguarded(), mock.patch.dict(os.environ, env):  # the test injects GIT_CONFIG_COUNT on purpose (run-time guard, L2.1a-RT)
             root = make_repo(self.work)
             self.assertEqual(git(root, "symbolic-ref", "HEAD"), "refs/heads/main")
             probe = os.path.join(self.tmp, "probe")
