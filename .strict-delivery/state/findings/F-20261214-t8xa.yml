@@ -1,0 +1,25 @@
+schema: finding/1
+id: F-20261214-t8xa
+status: open
+source: CI30.1 review 3 (records/ci30-1-review-3.md, unrelated U1)
+severity: LOW
+class: "platform skip on any OSError instead of the name-refusal errno: tests/test_helpers_fixture.py:1876 (from 955feb2)"
+siblings: []
+cites:
+  - file: tests/test_helpers_fixture.py
+    lines: 1872-1877
+    sha: 4dfa1c6df0c8c6fd014549ffb0ff757165d0eee2
+repro: null
+owner:
+  kind: roadmap
+  plan: 2026-10-31-strict-delivery-framework
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 4dfa1c6df0c8c6fd014549ffb0ff757165d0eee2
+    by: stream-records
+review_round: 3
+caused_by_change: false
+dimension: platform skip on any OSError
