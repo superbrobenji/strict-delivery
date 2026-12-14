@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261214-a5ja
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c38-fr1c-2a1.md Unrelated findings
+severity: MEDIUM
+class: "object attribution of a doctor.indexes FAIL in doctor._index_object (gates/tools/doctor.py:805-819, added by b80bf39, FR1-c child 1): (a) a configured path that holds \": \" is cut at the first \": \" (:813), so paths.decisions \"a: b\" gives the config, or \"a\" when a path \"a\" exists; (b) a head that names no path on disk (absent, or reached through a symlinked or non-directory parent) maps to the config (:817-819) instead of the object the reason names; reproducer c39 repro_idx.py on dcc5343: _index_object(root, {paths: {decisions: \"a: b\"}}, \"a: b: is a symlink\") returns \".strict-delivery/config.yml\", and \"a\" once a directory \"a\" exists; init.py re-derives the mapping on its side (C90 decision 4a), which goes dead once doctor is fixed"
+siblings: []
+cites:
+  - file: gates/tools/doctor.py
+    lines: 805-819
+    sha: dcc5343a20a667782901aae4b73171788e6a1574
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: dcc5343a20a667782901aae4b73171788e6a1574
+    by: stream-config-39
+review_round: 4
+caused_by_change: true
+dimension: object attribution of doctor.indexes refusals in doctor.existing
