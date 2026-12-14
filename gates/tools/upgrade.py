@@ -584,12 +584,15 @@ def _plan_hooks(root: str, hooks: Optional[str]) -> tuple:
     """Step 5 (plan :4850): ``(hooks, removals, conflicts)``. Installed means a shim with the header in either directory.
     The shims are installed (``hook <path>``) when installed or ``--hooks yes``: ``githooks.install``'s conflicts apply
     (``core.hooksPath`` set, a foreign file). ``--hooks no`` removes the shims with the header in both directories; a
-    foreign file there is a conflict."""
+    foreign file there is a conflict. A shim is read through the repository walk of ``doctor._hook_read`` (every component
+    opened from the one before with ``O_NOFOLLOW``), so an object swapped for a link after the check is ``foreign`` and
+    never read outside the repository."""
     try:
         fw = githooks.framework_dir()
         githooks._check_framework(fw)
         dirs = _hook_dirs(root)
-        states = {d: {n: githooks._state(os.path.join(d, n), githooks.shim(n, fw)) for n in githooks.NAMES}
+        read = doctor._hook_read(doctor._Reader(root), root)  # F-20261214-2z3k: the bytes come by descriptor, as doctor reads them
+        states = {d: {n: githooks._state(os.path.join(d, n), githooks.shim(n, fw), read) for n in githooks.NAMES}
                   for d, safe in dirs if safe}
         installed = any(s in ("ok", "stale") for per in states.values() for s in per.values())
         if hooks == "yes" or (hooks is None and installed):
