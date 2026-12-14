@@ -1,0 +1,30 @@
+schema: finding/1
+id: F-20261214-xn2s
+status: planned
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c39-4e1-mdr.md F1
+severity: LOW
+class: "conditions child M adds with no planted-bug id (a member p5ni left out): managed.py:787-788, the cleanup `except OSError: pass` of `_replace`; no test pins it either (the reviewer spot mutant did not apply: its old text matched twice)"
+siblings: []
+cites:
+  - file: gates/lib/managed.py
+    lines: 787-788
+    sha: 55e4d3985bf596f85761f4d95e5e2b068917d688
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 55e4d3985bf596f85761f4d95e5e2b068917d688
+    by: stream-config-39
+  - status: planned
+    sha: 55e4d3985bf596f85761f4d95e5e2b068917d688
+    by: "stream-config-39: loop 4e.1-M at LOW_PLATEAU (r1 and r2 all LOW; :78); registered to Task 4e.1 child G, which writes the 4e.1 tables (an id and its killing test for managed.py:787); listed in the batch PR body"
+parent: F-20261214-p5ni
+review_round: 2
+caused_by_change: true
+dimension: guard clauses child M adds x planted-bug ids

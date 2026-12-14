@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261214-8x96
-status: open
+status: closed
 source: config run 38, task review R1 (C91) of Task 4e.1 child M, ch/c38-4e1-r1.md F3 (from reading)
 severity: LOW
 class: "refusal texts written more than once in the change (brief: every refusal text is a literal you write once): _absent repeats '%s: cannot read (%s)' and 'parent %s is not a directory' beside the _cannot template and the _PARENT constant"
@@ -16,11 +16,16 @@ owner:
   task: 4e.1
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 820721262aacc9f1c28fe43a5f8769965835bdea
 history:
   - status: open
     sha: 6e0102394cdf7ef179067f08d7cc7fbc09c5cd2c
     by: stream-config-38
+  - status: closed
+    sha: 820721262aacc9f1c28fe43a5f8769965835bdea
+    by: "stream-config-39 (fix round 1): _absent uses _cannot and _PARENT, output byte-identical; delta review ch/c39-4e1-mdr.md: RESOLVED; the older duplicate literals of 92e02a6 are F-20261214 U1 (not caused), registered separately"
 review_round: 1
 caused_by_change: true
 dimension: refusal literals x one definition
+resolved_by: 2026-10-31-strict-delivery-framework
