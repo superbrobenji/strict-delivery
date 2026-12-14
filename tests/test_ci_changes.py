@@ -1202,6 +1202,8 @@ class TypesTest(CaseBase):
         self.refused(git, env=Dict({"GITHUB_OUTPUT": self.output}))  # env a dict subclass
         self.refused(git, env={"GITHUB_OUTPUT": Str(self.output)})  # a str-subclass value
         self.refused(git, env={"A": 1})  # a non-str value
+        self.refused(git, env={Str("A"): "b"})  # a str-subclass key
+        self.refused(git, env={1: "b"})  # a non-str key
         self.refused(git, env=[("A", "b")])  # not a mapping
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):  # git not callable
@@ -1259,7 +1261,8 @@ class TypesTest(CaseBase):
                      ["--base", "-x", "--head", "b"], ["--base", "a b", "--head", "b"], ["--base", "", "--head", "b"], ["--base", "a", "--head"],
                      ["--base", "é", "--head", "b"], ["--base", "a", "--head", "b", "c"], ["--base", "a" * 201, "--head", "b"],
                      ["--base", "a", "--head", "--base"], ["--base", "a\n", "--head", "b"], ["--head", "b", "--head", "c", "--base", "a"],
-                     ["-base", "a", "--head", "b"], ["--base=a", "--head", "b"], ["--base", "a", "--head", "b\0"]):
+                     ["-base", "a", "--head", "b"], ["--base=a", "--head", "b"], ["--base", "a", "--head", "b\0"],
+                     ["--base", "a", "--head", "b", "--extra", "x"]):  # an unknown option with a value (the other rows end in a missing value)
             with self.subTest(argv):
                 self.refused(git, argv=argv)
         self.assertEqual(git.calls, [])
