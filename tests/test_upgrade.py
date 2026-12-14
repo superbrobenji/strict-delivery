@@ -1515,6 +1515,9 @@ class TestCi(Extras):
         code, out, _ = self.plan("--ci", "yes", root=top)
         self.assertEqual(code, 1)
         self.assertTrue(out.startswith("FAIL upgrade.input: .claude-plugin/plugin.json: "), out)
+        before = snap(top)  # CI18-a: D: "the plugin.py message (E3), nothing written", the whole line
+        self.refused("FAIL upgrade.input: .claude-plugin/plugin.json: repository is missing", "--ci", "yes", root=top)
+        self.assertEqual(snap(top), before)
 
     def test_ci_pin_ref_digits(self):  # PC1: a 4301-digit pin ref in a managed workflow is replaced like any other
         digits = "9" * 4301
@@ -2459,6 +2462,195 @@ class TestRecordRows(Records):
         for kind, rel in sorted(self.MARKDOWN_KINDS.items()):
             with self.subTest(current=kind):
                 self.assertIn(rel, read)  # the file was read and classified, then left alone
+
+
+class TestBlockRows(Extras):
+    """Rows BK10 (the marker forms; BK10-a and BK10-b are test_blocks_malformed_is_a_conflict), BK11, BK14 of
+    task-4e.1-domain.md (:153, :154, :157). Every oracle is a literal written from the D: row."""
+
+    def test_upgrade_block_malformed_conflict(self):  # BK10-c to BK10-h
+        user = "mine\n"
+        begin = "<!-- strict-delivery:begin schema=claude-block/1 version=0.1.0 -->"
+        for name, text, reason in (
+                # BK10-c: D: lists "a BOM on line 1 before a marker" as a structural problem; managed.plan reads the
+                # marker line whole (the BOM is not part of the begin pattern), so the line is a malformed begin
+                ("BK10-c bom on line 1", "﻿" + claude_block(), "block: begin marker malformed: line 1"),
+                # BK10-d: "\r" ends the begin line, so the pattern does not match it (the line number is the user line's + 1)
+                ("BK10-d crlf markers", user + claude_block().replace("\n", "\r\n"), "block: begin marker malformed: line 2"),
+                ("BK10-d crlf, begin only", user + begin + "\r\n" + CL_BODY + "<!-- strict-delivery:end -->\n",
+                 "block: begin marker malformed: line 2"),
+                # BK10-e: the kind is lower-case letters and hyphens
+                ("BK10-e upper-case kind", user + claude_block().replace("schema=claude-block", "schema=Claude-block"),
+                 "block: begin marker malformed: line 2"),
+                # BK10-h: D: "schema: expected claude-block/1, got gitignore-block/1; run /strict-delivery:upgrade"
+                ("BK10-h gitignore-block kind", claude_block().replace("claude-block/1", "gitignore-block/1"),
+                 "schema: expected claude-block/1, got gitignore-block/1; run /strict-delivery:upgrade")):
+            with self.subTest(case=name):
+                top = self.fresh("bm-%s" % name.replace(" ", "-").replace(",", ""))
+                put(os.path.join(top, CLAUDE_MD), text)
+                self.refused("FAIL upgrade.conflict: CLAUDE.md: managed block malformed: %s" % reason, root=top)
+                pl = self.records_of(top)
+                self.assertEqual((pl.writes, pl.records, pl.removals, pl.hooks, pl.notes), ((), (), (), (), ()))
+                self.assertEqual(pl.conflicts, ("CLAUDE.md: managed block malformed: %s" % reason,))
+        for n in ("0", "7"):  # BK10-f, BK10-g: E5, find_block does not read the number; the block is re-rendered at /1
+            with self.subTest(number=n):
+                top = self.fresh("bn%s" % n)
+                old = "mine\n" + claude_block().replace("claude-block/1", "claude-block/" + n)
+                put(os.path.join(top, CLAUDE_MD), old)
+                pl = self.records_of(top)
+                self.assertEqual(pl.writes, ((CLAUDE_MD, old, "mine\n" + claude_block()),))  # re-rendered at claude-block/1
+                self.assertEqual((pl.conflicts, pl.records, pl.removals, pl.hooks, pl.notes), ((), (), (), (), ()))
+                out = self.plan(root=top)
+                self.assertEqual((out[0], out[2]), (0, ""))
+                changed = [line for line in out[1].split("\n")[2:] if line[:1] in ("-", "+")]
+                self.assertEqual(changed, ["-<!-- strict-delivery:begin schema=claude-block/%s version=0.1.0 -->" % n,
+                                           "+<!-- strict-delivery:begin schema=claude-block/1 version=0.1.0 -->"])
+
+    QUOTED = ("Example of the ignore block, quoted:\n\n```\n# strict-delivery:begin schema=gitignore-block/1 version=0.0.1\n"
+              ".strict-delivery/state/decisions/index.yml\n# strict-delivery:end\n```\n")
+    QUOTED_BEGIN = "```\n# strict-delivery:begin schema=gitignore-block/1 version=0.0.1\n```\n"
+
+    def test_upgrade_quoted_marker_in_claude_md(self):  # BK11: the style comes from the path's kind, never from the text
+        for name, user in (("whole example", self.QUOTED), ("begin only", self.QUOTED_BEGIN), ("no example", "mine\n")):
+            for state, old, new in (("block absent", user, user + claude_block()),
+                                    ("old version", user + claude_block("0.0.9"), user + claude_block()),
+                                    ("current", user + claude_block(), user + claude_block())):
+                with self.subTest(text=name, state=state):
+                    top = self.fresh("bq-%s-%s" % (name.replace(" ", "-"), state.replace(" ", "-")))
+                    put(os.path.join(top, CLAUDE_MD), old)
+                    pl = self.records_of(top)
+                    self.assertEqual((pl.conflicts, pl.records, pl.removals, pl.hooks, pl.notes), ((), (), (), (), ()))
+                    self.assertEqual(pl.writes, () if old == new else ((CLAUDE_MD, old, new),))
+                    if old == new:
+                        self.assertEqual(self.plan(root=top), (0, "no changes\n", ""))
+
+    def test_upgrade_block_version_digits(self):  # BK14-a, BK14-b: the marker text is the manifest's text, no int()
+        for limit in INT_LIMITS:
+            for n in (4300, 4301):
+                pv = "1.0." + "7" * n
+                with self.subTest(limit=limit, digits=n), int_limit(limit):
+                    top = self.fresh("bv%s-%d" % (limit, n))
+                    self.set_version(top, pv)
+                    put(os.path.join(top, CLAUDE_MD), claude_block(PV))
+                    put(os.path.join(top, GITIGNORE), ignore_block(PV))
+                    pl = self.records_of(top)
+                    self.assertEqual(pl.writes, ((CLAUDE_MD, claude_block(PV), claude_block(pv)),
+                                                 (GITIGNORE, ignore_block(PV), ignore_block(pv))))
+                    self.assertEqual((pl.conflicts, pl.records, pl.removals, pl.hooks, pl.notes), ((), (), (), (), ()))
+                    self.assertIn("+<!-- strict-delivery:begin schema=claude-block/1 version=%s -->\n" % pv,
+                                  self.plan(root=top)[1])
+                    put(os.path.join(top, CLAUDE_MD), claude_block(pv))  # the marker already holds the text: equal, no change
+                    put(os.path.join(top, GITIGNORE), ignore_block(pv))
+                    self.assertEqual(self.plan(root=top), (0, "no changes\n", ""))
+
+
+class TestCiRows(Extras):
+    """Rows CI18, CI21, CI23, CI24 of task-4e.1-domain.md (:183, :186, :188, :189); CI18-a is also pinned, with the whole
+    line, in test_ci_manifest_without_repository."""
+
+    def manifest(self, **over):
+        data = dict(MANIFEST)
+        data.update(over)
+        put(os.path.join(self.fw, ".claude-plugin", "plugin.json"), json.dumps(data))
+
+    def test_upgrade_ci_plugin_unreadable(self):  # CI18-b, CI18-c (CI18-a: test_ci_manifest_without_repository)
+        for k, (name, over, flags, line) in enumerate((
+                ("CI18-b http repository", {"repository": "http://x"}, ("--ci", "yes"),
+                 "FAIL upgrade.input: .claude-plugin/plugin.json: repository http://x is not https://github.com/<owner>/<name>"),
+                ("CI18-b, managed workflow, no flag", {"repository": "http://x"}, (),
+                 "FAIL upgrade.input: .claude-plugin/plugin.json: repository http://x is not https://github.com/<owner>/<name>"),
+                ("CI18-c version 01.0.0", {"version": "01.0.0"}, ("--ci", "yes"),
+                 "FAIL upgrade.input: .claude-plugin/plugin.json: version 01.0.0 is not of the form X.Y.Z"),
+                ("CI18-c, no flag", {"version": "01.0.0"}, (),
+                 "FAIL upgrade.input: .claude-plugin/plugin.json: version 01.0.0 is not of the form X.Y.Z"))):
+            with self.subTest(case=name):
+                top = self.fresh("cp%d" % k)
+                if "managed" in name:
+                    self.put_wf(top, workflow("v0.0.9"))
+                self.manifest(**over)
+                self.refused(line, *flags, root=top)
+
+    def test_upgrade_ci_long_version(self):  # CI21-a, CI21-b: the workflow is compared as text, no int()
+        for limit in INT_LIMITS:
+            for n in (4300, 4301):
+                pv = "1.0." + "9" * n
+                fetch = "          git fetch --depth 1 https://github.com/acme/framework v%s\n" % pv
+                with self.subTest(limit=limit, digits=n), int_limit(limit):
+                    top = self.fresh("cl%s-%d" % (limit, n))
+                    self.set_version(top, pv)
+                    put(os.path.join(top, CLAUDE_MD), claude_block(pv))
+                    put(os.path.join(top, GITIGNORE), ignore_block(pv))
+                    self.put_wf(top, workflow("v" + pv))  # pinned at the version: equal as text
+                    self.assertEqual(self.plan(root=top), (0, "no changes\n", ""))
+                    self.put_wf(top, workflow("v0.1.0"))  # an older pin is rewritten to v<PV>, the text of the manifest
+                    pl = self.records_of(top)
+                    self.assertEqual([w[0] for w in pl.writes], [WF])
+                    self.assertEqual(pl.writes[0][1], workflow("v0.1.0"))
+                    self.assertEqual(pl.writes[0][2].count(fetch), 1)
+                    self.assertEqual(pl.writes[0][2].count(pv), 1)
+                    os.unlink(os.path.join(top, WF))
+                    pl = self.records_of(top, "--ci", "yes")  # absent under yes: rendered at v<PV>
+                    self.assertEqual([(w[0], w[1]) for w in pl.writes], [(WF, "")])
+                    self.assertEqual(pl.writes[0][2].count(fetch), 1)
+
+    def test_upgrade_extras_independent_conflict_all_or_nothing(self):  # CI23-a, CI23-b
+        none = ((), (), (), (), ())
+        with self.subTest(case="CI23-a control: no conflict"):
+            top = self.fresh("ex-a0")
+            for name in self.NAMES:
+                self.put_hook(top, name, "ok")
+            pl = self.records_of(top, "--ci", "yes", "--hooks", "no")
+            self.assertEqual(pl.writes, ((WF, "", workflow("v0.1.0")),))
+            self.assertEqual(pl.removals, tuple(os.path.join(self.hooks(top), n) for n in self.NAMES))
+            self.assertEqual(pl.conflicts, ())
+        with self.subTest(case="CI23-a: conflict in the hooks extra only"):
+            top = self.fresh("ex-a1")
+            self.put_hook(top, "pre-commit", "foreign")
+            put(os.path.join(top, CLAUDE_MD), claude_block("0.0.9"))  # a block row is not planned either
+            self.refused("FAIL upgrade.conflict: githooks.pre-commit: foreign", "--ci", "yes", "--hooks", "no", root=top)
+            pl = self.records_of(top, "--ci", "yes", "--hooks", "no")
+            self.assertEqual((pl.writes, pl.records, pl.removals, pl.hooks, pl.notes), none)
+            self.assertEqual(pl.conflicts, ("githooks.pre-commit: foreign",))
+        with self.subTest(case="CI23-b control: no conflict"):
+            top = self.fresh("ex-b0")
+            pl = self.records_of(top, "--ci", "no", "--hooks", "yes")
+            self.assertEqual(pl.hooks, tuple(os.path.join(self.hooks(top), n) for n in self.NAMES))
+            self.assertEqual((pl.writes, pl.removals, pl.conflicts), ((), (), ()))
+        with self.subTest(case="CI23-b: conflict in the workflow extra only"):
+            top = self.fresh("ex-b1")
+            os.makedirs(os.path.join(top, ".github", "workflows"))
+            os.symlink("nowhere", os.path.join(top, WF))
+            put(os.path.join(top, CLAUDE_MD), claude_block("0.0.9"))
+            self.refused("FAIL upgrade.conflict: %s: is a symlink" % WF, "--ci", "no", "--hooks", "yes", root=top)
+            pl = self.records_of(top, "--ci", "no", "--hooks", "yes")
+            self.assertEqual((pl.writes, pl.records, pl.removals, pl.hooks, pl.notes), none)
+            self.assertEqual(pl.conflicts, (WF + ": is a symlink",))
+
+    def test_upgrade_ci_diff_shape(self):  # CI24: the diff is the lines that differ; no other workflow is planned
+        top = self.fresh("cd")
+        self.put_wf(top, workflow("v0.0.9"))
+        put(os.path.join(top, ".github", "workflows", "other.yml"), FOREIGN)
+        put(os.path.join(top, ".github", "workflows", "older.yml"), workflow("v0.0.8"))  # managed header, not the framework's path
+        diff = ("--- a/.github/workflows/strict-delivery.yml\n+++ b/.github/workflows/strict-delivery.yml\n"
+                "@@ -23,7 +23,7 @@\n"
+                "         run: |\n"
+                "           git init \"$RUNNER_TEMP/strict-delivery\"\n"
+                "           cd \"$RUNNER_TEMP/strict-delivery\"\n"
+                "-          git fetch --depth 1 https://github.com/acme/framework v0.0.9\n"
+                "+          git fetch --depth 1 https://github.com/acme/framework v0.1.0\n"
+                "           git checkout --detach FETCH_HEAD\n"
+                "       - name: Index the generated files\n"
+                "         working-directory: ${{ runner.temp }}/strict-delivery\n")
+        for flags in ((), ("--ci", "yes")):
+            with self.subTest(flags=flags):
+                before = snap(top)
+                self.assertEqual(self.plan(*flags, root=top), (0, diff, ""))
+                pl = self.records_of(top, *flags)
+                self.assertEqual([w[0] for w in pl.writes], [WF])
+                self.assertEqual((pl.removals, pl.conflicts, pl.records, pl.hooks, pl.notes), ((), (), (), (), ()))
+                self.assertEqual(snap(top), before)
+        with self.subTest(flags=("--ci", "no")):  # the removal names the one path too
+            self.assertEqual(self.plan("--ci", "no", root=top), (0, "remove %s\n" % WF, ""))
 
 
 if __name__ == "__main__":
