@@ -1,5 +1,31 @@
 # Proofs of .strict-delivery/mutants/6R.2.py: written by python -m tests.ci_proofs record; do not edit by hand.
-# Emptied by Task 6R.2-F fix round 1: 32 of the 126 recorded ids were no longer in the table (check error "stale proof") and
-# every recorded fingerprint predates the descriptor change of scripts/release.py; the stream-end full run records them again.
 PROOF = {
+    "A2": ("1487d52813068b87331dc45960361782b5f08ff9", "88936b03be7ecc58", ("tests.test_release.HardeningRows.test_huge_component",)),
+    "A3": ("1487d52813068b87331dc45960361782b5f08ff9", "23676aad66227a44", ("tests.test_release.VersionRows.test_not_greater_refused", "tests.test_release.VersionRows.test_second_run_with_the_same_version_refused")),
+    "C1": ("1487d52813068b87331dc45960361782b5f08ff9", "3100df828e19a88b", ("tests.test_release.ChangelogRows.test_no_unreleased_refused", "tests.test_release.GeneratedChangelogs.test_generated_changelogs")),
+    "D2": ("1487d52813068b87331dc45960361782b5f08ff9", "4a0f60bc3db9e7ec", ("tests.test_release.HardeningRows.test_public_functions_take_exact_types", "tests.test_release.TreeBranchDateRows.test_bad_date_refused")),
+    "H7": ("1487d52813068b87331dc45960361782b5f08ff9", "49b3c639709d9761", ("tests.test_release.HardeningRows.test_non_utf8_refused",)),
+    "P1": ("1487d52813068b87331dc45960361782b5f08ff9", "255a4f3732bdb802", ("tests.test_release.HardeningRows.test_non_ascii_digits_refused", "tests.test_release.VersionRows.test_bad_version_refused")),
+    "P2": ("1487d52813068b87331dc45960361782b5f08ff9", "6e00dbbdc9baf5bb", ("tests.test_release.HardeningRows.test_base_exception_propagates", "tests.test_release.HardeningRows.test_ordinary_exceptions_are_not_swallowed_as_refusals")),
+    "P3": ("1487d52813068b87331dc45960361782b5f08ff9", "1a3734c88e339091", ("tests.test_release.HardeningRows.test_ordinary_exceptions_are_not_swallowed_as_refusals",)),
+    "R1-02": ("1487d52813068b87331dc45960361782b5f08ff9", "36bc45f1b4612971", ("tests.test_release.SiteRows.test_json_huge_integer_in_a_child_process", "tests.test_release.SiteRows.test_json_huge_integer_in_process", "tests.test_release.SiteRows.test_json_integer_band_under_a_lowered_limit")),
+    "R1-06": ("1487d52813068b87331dc45960361782b5f08ff9", "5223ff6fc0bd8c2a", ("tests.test_release.SiteRows.test_json_key_repeated_refused", "tests.test_release.SiteRows.test_json_repeated_key_refused")),
+    "R1-07": ("1487d52813068b87331dc45960361782b5f08ff9", "18740b7e25d38d8c", ("tests.test_release.ChangelogRows.test_changelog_rolled", "tests.test_release.ChangelogRows.test_lines_that_are_not_near_misses_are_ignored", "tests.test_release.ChangelogRows.test_shipped_changelog_shape", "tests.test_release.ChangelogRows.test_unreleased_last_section", "tests.test_release.DescriptorEntry.test_platform_without_dir_fd_is_refused_by_name", "tests.test_release.DescriptorEntry.test_release_opens_the_root_descriptor_once_for_the_writes", "tests.test_release.GeneratedChangelogs.test_generated_changelogs", "tests.test_release.HardeningRows.test_base_exception_propagates")),
+    "R1-21": ("1487d52813068b87331dc45960361782b5f08ff9", "1e23e892e778b40f", ("tests.test_release.SiteRows.test_json_huge_integer_in_a_child_process", "tests.test_release.SiteRows.test_json_huge_integer_in_process", "tests.test_release.SiteRows.test_json_integer_band_under_a_lowered_limit")),
+    "R1-23": ("1487d52813068b87331dc45960361782b5f08ff9", "1e9509ea89ebf559", ("tests.test_release.SiteRows.test_json_key_repeated_refused", "tests.test_release.SiteRows.test_json_repeated_key_refused")),
+    "R1-28": ("1487d52813068b87331dc45960361782b5f08ff9", "42dbb44ef7322dfe", ("tests.test_release.SiteRows.test_json_huge_integer_in_a_child_process", "tests.test_release.SiteRows.test_json_huge_integer_in_process", "tests.test_release.SiteRows.test_json_integer_band_under_a_lowered_limit")),
+    "R1-29": ("1487d52813068b87331dc45960361782b5f08ff9", "c0a5aefe24880e06", ("tests.test_release.SiteRows.test_json_number_is_never_a_version", "tests.test_release.SiteRows.test_json_wrong_shapes_refused")),
+    "R2-H3": ("1487d52813068b87331dc45960361782b5f08ff9", "1308a7fe935ff90f", ("tests.test_release.SiteRows.test_json_non_finite_numbers_refused",)),
+    "R2-H4": ("1487d52813068b87331dc45960361782b5f08ff9", "9512a11759f2cc31", ("tests.test_release.SiteRows.test_json_huge_integer_in_a_child_process", "tests.test_release.SiteRows.test_json_huge_integer_in_process", "tests.test_release.SiteRows.test_json_integer_band_under_a_lowered_limit")),
+    "R2-H7": ("1487d52813068b87331dc45960361782b5f08ff9", "a96542ce9c7ad60a", ("tests.test_release.SiteRows.test_malformed_or_foreign_block_refused",)),
+    "R3-10": ("1487d52813068b87331dc45960361782b5f08ff9", "a4f3c90d78a8d3e6", ("tests.test_release.VersionRows.test_usage_refused",)),
+    "R3-19": ("1487d52813068b87331dc45960361782b5f08ff9", "b69fbb93681c4a0c", ("tests.test_release.ReadOpenFailures.test_stat_failure_at_the_read_is_refused_by_name",)),
+    "R6-01": ("1487d52813068b87331dc45960361782b5f08ff9", "6ef4dd500b63265f", ("tests.test_release.HardeningRows.test_main_takes_exact_types",)),
+    "RF-B": ("1487d52813068b87331dc45960361782b5f08ff9", "3f25069c54706d78", ("tests.test_release.SiteNameCase.test_listed_case_variant_is_missing_on_every_file_system",)),
+    "RF-G": ("1487d52813068b87331dc45960361782b5f08ff9", "901bd0406104c584", ("tests.test_release.ReadOpenFailures.test_root_that_cannot_be_opened_after_the_first_identity_is_refused",)),
+    "RF-H3": ("1487d52813068b87331dc45960361782b5f08ff9", "d622e77b97957641", ("tests.test_release.ChangelogRows.test_changelog_cr_refused", "tests.test_release.LineEndsPerSite.test_each_site_by_each_line_end")),
+    "RF-J1": ("1487d52813068b87331dc45960361782b5f08ff9", "8da26c00eecf9c67", ("tests.test_release.GeneratedChangelogs.test_generated_changelogs", "tests.test_release.NearMissHeadings.test_every_spelling_but_the_exact_heading_is_a_near_miss")),
+    "RF-J2": ("1487d52813068b87331dc45960361782b5f08ff9", "3770d25052f01d23", ("tests.test_release.GeneratedChangelogs.test_generated_changelogs", "tests.test_release.NearMissHeadings.test_every_spelling_but_the_exact_heading_is_a_near_miss")),
+    "RF-K3": ("1487d52813068b87331dc45960361782b5f08ff9", "75aeb30ed6ab9c45", ("tests.test_release.NearMissHeadings.test_setext_headings_are_near_misses",)),
+    "X3": ("1487d52813068b87331dc45960361782b5f08ff9", "1fbb607c247e968c", ("tests.test_release.HardeningRows.test_main_takes_exact_types",)),
 }
