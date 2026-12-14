@@ -592,6 +592,16 @@ class TestChangedBetweenPlanAndWrite(Apply):
         self.assertEqual(got, (1, "FAIL upgrade.write: apply refused: pre-commit: %s\nwritten: nothing\n" % NOT_MANAGED, ""))
         self.assertEqual(self.read_bytes(path), b"#!/bin/sh\necho mine\n")
 
+    def test_apply_changed_between_plan_and_write_workflow_removal(self):  # RP26: W3 for the workflow
+        for name, mutate, text in (("foreign", lambda p: put(p, FOREIGN), NOT_MANAGED), ("gone", os.unlink, "does not exist")):
+            with self.subTest(change=name):
+                top = self.fresh("cb-wfrm-" + name)
+                put(os.path.join(top, WF), workflow("v0.1.0"))
+                commit_all(top, "wf")
+                got, fc = self.between(top, ("--ci", "no"), lambda: mutate(os.path.join(top, WF)))
+                self.assertEqual(got, (1, "FAIL upgrade.write: apply refused: %s: %s\nwritten: nothing\n" % (WF, text), ""))
+                self.assertEqual(os.path.exists(os.path.join(top, WF)), name == "foreign")
+
     def test_apply_changed_between_plan_and_write_shim_install(self):
         top = self.fresh("cb-in")
         path = os.path.join(self.hooks(top), "pre-commit")
@@ -643,6 +653,16 @@ class TestExtrasApply(Apply):
             code, out, err = self.apply("--ci", "yes", root=top)
         self.assertTrue(code == 1 and self.read(top, WF) == FOREIGN)
         self.assertEqual(out, "FAIL upgrade.conflict: %s: %s\n" % (WF, NOT_MANAGED))
+
+    def test_hooks_no_in_a_linked_worktree(self):  # the shims lie in the common directory, outside the work tree: no diff of them
+        top = self.fresh("wtmain")
+        wt = os.path.join(self.tmp, "wtlinked")
+        git(top, "worktree", "add", "-q", "-b", "wt", wt)
+        self.put_shims(top)
+        common = os.path.join(os.path.realpath(top), ".git", "hooks")
+        with FakeChecks():
+            self.assertEqual(self.apply("--hooks", "no", root=wt), (0, "", ""))
+        self.assertTrue("pre-commit" not in os.listdir(common) and "pre-push" not in os.listdir(common))
 
     def test_hooks_no_removes_the_shims(self):
         top = self.fresh("hkno")
