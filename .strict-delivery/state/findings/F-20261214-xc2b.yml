@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261214-xc2b
+status: open
+source: config run 38, task review R1 (C91) of Task 4e.1 child M, ch/c38-4e1-r1.md F1 (from reading; the review stopped DENIED before its runs)
+severity: LOW
+class: "_inspect callers that reach an absent target below a search-without-read directory (0o300, 0o311, 0o100; the gh2i change makes them raise cannot read at plan) with no test through their production call: gates/tools/init.py:138 (_read_settings), :440 (_plan_block), :1186 (CI_PATH), :1206 (context path), :1283 (diff loop); gates/lib/docmove.py:146"
+siblings: []
+cites:
+  - file: gates/lib/managed.py
+    lines: 318-326
+    sha: 6e0102394cdf7ef179067f08d7cc7fbc09c5cd2c
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 6e0102394cdf7ef179067f08d7cc7fbc09c5cd2c
+    by: stream-config-38
+review_round: 1
+caused_by_change: true
+dimension: _inspect callers x absent target below a no-read directory

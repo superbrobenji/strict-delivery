@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261214-8x96
+status: open
+source: config run 38, task review R1 (C91) of Task 4e.1 child M, ch/c38-4e1-r1.md F3 (from reading)
+severity: LOW
+class: "refusal texts written more than once in the change (brief: every refusal text is a literal you write once): _absent repeats '%s: cannot read (%s)' and 'parent %s is not a directory' beside the _cannot template and the _PARENT constant"
+siblings: []
+cites:
+  - file: gates/lib/managed.py
+    lines: 318-326
+    sha: 6e0102394cdf7ef179067f08d7cc7fbc09c5cd2c
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 6e0102394cdf7ef179067f08d7cc7fbc09c5cd2c
+    by: stream-config-38
+review_round: 1
+caused_by_change: true
+dimension: refusal literals x one definition
