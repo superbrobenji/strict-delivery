@@ -1844,7 +1844,9 @@ class GhListTest(unittest.TestCase):
         self.rows([(text, [G_NOT_GH]) for text in (
             "echo gh api repos/o/r", "nohup gh api x", "xargs gh pr merge 7", "GH api x", "env GH_TOKEN=x gh api x",
             "grep 'gh api' notes.md", "git commit -m 'gh api'",
-            "git log --grep='gh alias'", "python3 -c \"import os; os.system('gh api x')\"", "env -S 'gh api x'",
+            "git log --grep='gh alias'",
+            "python3 -c \"import os; os.system('gh api x')\"",
+            "env -S 'gh api x'",
             "env -i GH_TOKEN=x gh api x", "ghx api x gh", "echo gh pr merge",
             "env a-b=/x/gh api x")])   # GT3x (review 4B F2): a refused env wrapper whose operand-shaped word has basename gh (GH-10)
         self.rows((("sh -c 'gh api x'", [G_SHELL]), ("bash -c 'gh repo sync'", [G_SHELL]), ("env sh -c 'gh api x'", [G_SHELL]),   # GT2 member: a shell

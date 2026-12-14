@@ -23,7 +23,15 @@ Dimensions
 
 ``real_moves`` runs a case in a scratch repository with git itself (``python3 -m tests.basemover_cases SCRATCH`` runs every
 generated case and prints the counts): the property is "a case that really moves ``refs/heads/main`` (or deletes ``.git/HEAD``) is
-refused by its list"; the rule of a case may refuse more (possible movers, fail closed)."""
+refused by its list"; the rule of a case may refuse more (possible movers, fail closed).
+
+The real-git run is a hand-run tool, not a test of the suite, and it runs under the isolation of ``tests.helpers.GitIsolatedTestCase``
+(F-20261214-fent): every git call of it (``make_template``'s init, ``_clone_bare``'s clone, every ``_git`` call of ``real_moves``) is
+reached only from ``RealGitRun.test_real_git``, a method of a ``GitIsolatedTestCase`` subclass defined here, so the scan of
+``tests/test_fixture_git_isolation.py`` (B6) counts each creation as covered and the run-time guard of ``tests/git_guard.py`` accepts
+it (``GIT_CONFIG_GLOBAL`` is the fixture file, ``GIT_CONFIG_NOSYSTEM`` is ``1``). The ``__main__`` block runs that one class with
+unittest, with ``SCRATCH`` set to the argument, and exits non-zero when ``missed`` is not 0 or the class fails. The module is no
+``test*.py`` module and no test module binds the class name, so suite discovery never collects it."""
 import collections
 import itertools
 import os
@@ -31,6 +39,9 @@ import shlex
 import shutil
 import subprocess
 import sys
+import unittest
+
+from tests.helpers import GitIsolatedTestCase
 
 BASE = "main"
 CURRENTS = ("main", "feat")
@@ -242,14 +253,27 @@ def rs_cells() -> list:
 
 
 # ---- real git
-ENV = {"PATH": "/Library/Developer/CommandLineTools/usr/bin:/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin", "HOME": "/nonexistent",
-       "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_AUTHOR_NAME": "a", "GIT_AUTHOR_EMAIL": "a@x",
+# The closed environment of a run (F-20261214-fent): ``ENV`` names no git config and no home; ``_env()`` adds the three names that the
+# sandbox of ``GitIsolatedTestCase`` sets (``HOME``, ``GIT_CONFIG_GLOBAL`` = the fixture file, ``GIT_CONFIG_NOSYSTEM`` = ``1``), read
+# from ``os.environ`` at each call. No ``CLEARED_ENV`` name and no ``XDG_CONFIG_HOME`` is ever in it.
+ENV = {"PATH": "/Library/Developer/CommandLineTools/usr/bin:/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin",
+       "GIT_AUTHOR_NAME": "a", "GIT_AUTHOR_EMAIL": "a@x",
        "GIT_COMMITTER_NAME": "a", "GIT_COMMITTER_EMAIL": "a@x", "GIT_EDITOR": "true", "GIT_SEQUENCE_EDITOR": "true",
        "GIT_TERMINAL_PROMPT": "0", "FILTER_BRANCH_SQUELCH_WARNING": "1"}
+SANDBOX_NAMES = ("HOME", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM")   # taken from the sandbox of GitIsolatedTestCase
+
+
+def _env() -> dict:
+    """``ENV`` plus ``SANDBOX_NAMES`` from ``os.environ``; ``KeyError`` when the run is not under a ``GitIsolatedTestCase`` (a name
+    is missing), so the run fails closed instead of reading the config of the machine."""
+    env = dict(ENV)
+    for name in SANDBOX_NAMES:
+        env[name] = os.environ[name]
+    return env
 
 
 def _git(d, *args, stdin=None):
-    return subprocess.run(["git", "-C", d] + list(args), env=ENV, input=stdin, capture_output=True, text=True, timeout=120)
+    return subprocess.run(["git", "-C", d] + list(args), env=_env(), input=stdin, capture_output=True, text=True, timeout=120)
 
 
 def _commit(d, name):
@@ -260,9 +284,9 @@ def _commit(d, name):
 
 
 def _clone_bare(src, dst):
-    """``git clone -q --bare src dst`` through ``_git`` (run in the current directory, as before: ``-C .``), under ``ENV``: the
-    isolated git config (``GIT_CONFIG_GLOBAL=/dev/null``, ``HOME=/nonexistent``) is the case file's own, so the clone reads no
-    config of the machine. The result is checked (the clone this replaced had ``check=True``)."""
+    """``git clone -q --bare src dst`` through ``_git`` (run in the current directory, as before: ``-C .``), under ``_env()``: the
+    isolated git config is the sandbox of ``GitIsolatedTestCase`` (``GIT_CONFIG_GLOBAL`` is the fixture file, ``HOME`` its empty
+    ``home``), so the clone reads no config of the machine and the run-time guard accepts it. The result is checked (the clone this replaced had ``check=True``)."""
     done = _git(".", "clone", "-q", "--bare", src, dst)
     assert done.returncode == 0, done.stderr
 
@@ -336,7 +360,8 @@ def real_moves(case, tpl, scratch, n) -> bool:
 
 def main(scratch):
     """Every F2 and A1 case with git itself: ``moved`` counts the cases that really move the base, ``missed`` those that move and
-    are not refused by the model (must be 0)."""
+    are not refused by the model (must be 0). Run only under a ``GitIsolatedTestCase`` (``RealGitRun``): ``_env()`` raises
+    ``KeyError`` in any other process state."""
     tpl = make_template(scratch)
     n = moved = missed = 0
     for case in (a1_cases() + f2_cases() + n1_cases() + ra_cases()
@@ -355,5 +380,19 @@ def main(scratch):
     return missed
 
 
+SCRATCH = None   # the scratch directory of the run; the ``__main__`` block sets it to its argument
+
+
+class RealGitRun(GitIsolatedTestCase):
+    """The hand-run tool as one test of a ``GitIsolatedTestCase`` (F-20261214-fent): ``python3 -m tests.basemover_cases SCRATCH``."""
+
+    def test_real_git(self):
+        if SCRATCH is None:
+            self.fail("SCRATCH is not set: run python3 -m tests.basemover_cases SCRATCH")
+        self.assertEqual(main(SCRATCH), 0, "a case that really moves the base is not refused by its list")
+
+
 if __name__ == "__main__":
-    sys.exit(1 if main(sys.argv[1]) else 0)
+    SCRATCH = sys.argv[1]
+    outcome = unittest.TextTestRunner(verbosity=0).run(unittest.defaultTestLoader.loadTestsFromTestCase(RealGitRun))
+    sys.exit(0 if outcome.wasSuccessful() else 1)

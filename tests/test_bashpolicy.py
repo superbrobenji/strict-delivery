@@ -6962,7 +6962,8 @@ class NotReachedTest(Lists3b3Case):
                              ("echo git push origin x", "the program is not git"), ("nohup git push", "the program is not git"),
                              ("xargs git push origin x", "the program is not git"),
                              ("sh -c 'git push origin x'", "the program is not git"),
-                             ("python3 -c \"import os; os.system('git push origin main')\"", "the program is not git"),
+                             ("python3 -c \"import os; os.system("
+                              "'git push origin main')\"", "the program is not git"),
                              ("env -S 'git push'", "the program is not git")):
             want = [L_COMPOUND % reason]
             with self.subTest(text=text):
