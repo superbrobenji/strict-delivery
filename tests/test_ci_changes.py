@@ -52,6 +52,8 @@ tuples GEN_* and NAME_* below, their member counts are asserted):
   C4  unsupported patterns and shapes of the list -> true and a stderr line naming the entry -> test_unknown_pattern_runs_suite
   C5  git failures (the git seam, and a real git) -> true -> test_git_failure_runs_suite, RealGitTest
   C6  GITHUB_OUTPUT refused (a symbolic link) -> exit 1, nothing written; the docs job still runs -> test_output_refusal_fails_closed
+      (a relative path: exit 1, the ERROR line, under a tripwire on the writer's os.open -> test_a_relative_output_path_is_refused,
+      test_the_tripwire_refuses_a_create_outside_the_sandbox)
   C7  exact types and K1-K3 -> exit 2, refused, literal, true -> test_ci_changes_pc1_and_types
   C8  wiring of docs.yml -> DocsJobTest, TextPinsTest
   C9  timeouts of the two new jobs -> TimeoutPinTest
@@ -71,6 +73,7 @@ import unittest
 from unittest import mock
 
 from tests import ci_changes
+from tests import ci_mutants
 from tests import ci_shards
 from tests import helpers as h
 from tests import test_self_adoption as sa
@@ -893,6 +896,27 @@ class CaseBase(unittest.TestCase):
                 written = fh.read()
         return code, out.getvalue(), err.getvalue(), written
 
+    @contextlib.contextmanager
+    def creates_only_in_the_sandbox(self):
+        """A tripwire on ``os.open`` as ``tests.ci_mutants`` calls it (the shared writer opens ``/`` and creates the output with
+        ``dir_fd``, so a relative path is never resolved against the working directory): an open that creates a file
+        (``O_CREAT``) in a directory that is not ``self.tmp`` or one of its subdirectories raises AssertionError before anything is
+        created. The directories are compared by device and inode (``/dev/fd/N`` is not portable). Yields the names of the
+        creating opens that were let through (all inside the sandbox)."""
+        real_open, let_through = os.open, []
+
+        def guarded(path, flags, mode=0o777, *, dir_fd=None):
+            if dir_fd is not None and flags & os.O_CREAT:
+                inside = {(st.st_dev, st.st_ino) for st in [os.stat(self.tmp)] + [
+                    os.stat(os.path.join(top, name)) for top, names, _ in os.walk(self.tmp) for name in names]}
+                here = os.fstat(dir_fd)
+                if (here.st_dev, here.st_ino) not in inside:
+                    raise AssertionError("an open would create %r outside the sandbox %s" % (path, self.tmp))
+                let_through.append(path)
+            return real_open(path, flags, mode, dir_fd=dir_fd)
+        with mock.patch.object(ci_mutants.os, "open", guarded):
+            yield let_through
+
     def assert_suite(self, result, suite, reason=None):
         """Exit 0, ``suite=<suite>`` printed and written, and stderr holding exactly the one fallback line ``reason`` (None: nothing)."""
         code, out, err, written = result
@@ -1029,7 +1053,8 @@ class UnsupportedPatternTest(CaseBase):
     BAD = ("*.py", "?", "[a]", "{a,b}", "a!b", "*", "a?b", "a+b", "a]", "!!x", "!a!b", "\\a", "", "!", "**/x", "a/**/b", "docs/*", "a**.md",
            "/**", "x/**.mdx", "**.MD", "***", "docs/**/", "*.md", "a/*.md", "X/**{", "**.md?",
            "*/**", "**/**", "a*/**", "*/**.md", "**/**.md",  # a star in the stem of X/** and X/**.md (the operand `"*" not in stem`)
-           "a[", "a}")  # the specials `[` and `}` alone (the other specials have a lone entry above)
+           "a[", "a}", "a{",  # the specials `[`, `}` and `{` alone (the other specials have a lone entry above)
+           "*a/**", "a*b/**", "docs/*/**", "*a/**.md", "a*b/**.md", "docs/*/**.md")  # a star in the stem, not at its end: leading, inner, a whole component
 
     def test_unknown_pattern_runs_suite(self):  # C4: rows 4.1-4.5 and the rest of the class
         for bad in self.BAD:
@@ -1130,12 +1155,30 @@ class OutputRefusalTest(CaseBase):
             self.assertIs(output != "false", runs_suite)
 
     def test_a_relative_output_path_is_refused(self):  # C6: the writer's own refusal of a relative path, reported the same way
-        self.addCleanup(os.chdir, os.getcwd())
-        os.chdir(self.tmp)  # line 65: a relative path resolves against the working directory, so it is the sandbox, never the repository
-        code, out, err, written = self.run_main(git_seam(["README.md"]), env={"GITHUB_OUTPUT": "out.txt"})
-        self.assertEqual((code, out, written), (1, "suite=true\n", None))
+        # If the guard accepted it, the writer would create ``out.txt`` in ``/`` (it opens ``/`` and creates with ``dir_fd``; the working
+        # directory plays no part): the tripwire raises AssertionError before that file is created, so this test never writes outside self.tmp
+        with self.creates_only_in_the_sandbox() as let_through:
+            code, out, err, _ = self.run_main(git_seam(["README.md"]), env={"GITHUB_OUTPUT": "out.txt"})
+        self.assertEqual((code, out), (1, "suite=true\n"))
         self.assertEqual(err, "ERROR output: GITHUB_OUTPUT must be an absolute path, got 'out.txt'\n")
-        self.assertFalse(os.path.exists(os.path.join(self.tmp, "out.txt")))  # nothing was written, not even inside the sandbox
+        self.assertEqual(let_through, [])  # refused before any file was opened for creation
+
+    def test_the_tripwire_refuses_a_create_outside_the_sandbox(self):  # C6: the seam of the test above works (it is test code too)
+        other = tempfile.TemporaryDirectory()  # a second mkdtemp directory: where a broken tripwire would put the file, not `/`
+        self.addCleanup(other.cleanup)
+        outside = os.path.join(os.path.realpath(other.name), "out.txt")
+        with self.creates_only_in_the_sandbox() as let_through:
+            with self.assertRaises(AssertionError):
+                ci_mutants._write_output({"GITHUB_OUTPUT": outside}, [("suite", "true", False)])
+        self.assertEqual(let_through, [])
+        self.assertFalse(os.path.exists(outside))  # raised before the file was created
+        os.makedirs(os.path.join(self.tmp, "sub", "deeper"))
+        for inside in (os.path.join(self.tmp, "x.txt"), os.path.join(self.tmp, "sub", "deeper", "y.txt")):  # the sandbox and a subdirectory
+            with self.creates_only_in_the_sandbox() as let_through:
+                self.assertEqual(ci_mutants._write_output({"GITHUB_OUTPUT": inside}, [("suite", "true", False)]), "")
+            self.assertEqual(let_through, [os.path.basename(inside)])
+            with open(inside, encoding="utf-8") as fh:
+                self.assertEqual(fh.read(), "suite=true\n")
 
 
 class TypesTest(CaseBase):
