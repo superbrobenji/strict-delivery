@@ -2005,6 +2005,462 @@ class TestExtrasTypes(Extras):
             self.assertEqual([type(x) for x in row], [str, str, str])
 
 
+# ---------------------------------------------------------------------------------------------------------------------
+# Fix round 1 part PF2a (F-20261214-p6bb, part 1): the D: per-value rows that had no test. Every expected text below is a
+# literal written from the row of task-4e.1-domain.md it names, never read back from upgrade.py.
+# ---------------------------------------------------------------------------------------------------------------------
+class TestRootRows(Base):
+    """Rows RT3, RT5 and RT9."""
+
+    def test_upgrade_framework_via_link_or_case(self):  # RT3-a, RT3-b
+        git(self.fw, "init", "-q", "-b", "main")  # the real framework is a checkout: the case variant reaches git's verdict
+        link = os.path.join(self.r, "fwlink")  # RT3-a: a symlink inside the root, to the framework and to a directory in it
+        os.symlink(self.fw, link)
+        sublink = os.path.join(self.r, "gateslink")
+        os.symlink(os.path.join(self.fw, "gates"), sublink)
+        before_fw, before_r = snap(self.fw), snap(self.r)
+        for path in (link, link + "/", sublink):
+            with self.subTest(link=path):
+                self.assertEqual(self.run_main("plan", "--root", path), (1, TestRoot.FW_TEXT % path, ""))
+        upper = os.path.join(self.tmp, "FW")  # RT3-b: a case variant of the framework path
+        insensitive = os.path.exists(upper)  # the volume probe, as test_upgrade_overlapping_record_dirs_folded does
+        for path in (upper, upper + "/", upper + "/gates"):
+            with self.subTest(case_variant=path, insensitive=insensitive):
+                code, out, err = self.run_main("plan", "--root", path)
+                self.assertEqual((code, err, out.count("\n")), (1, "", 1))
+                if insensitive:  # the realpath compare does not fold case; git gives the top level in the real case
+                    self.assertEqual(out, "FAIL upgrade.input: %s: not the repository top level (%s)\n" % (path, self.fw))
+                else:  # the variant is no directory on a case-sensitive volume: git refuses it
+                    self.assertTrue(out.startswith("FAIL upgrade.input: %s: " % path), out)
+        self.assertEqual((snap(self.fw), snap(self.r)), (before_fw, before_r))
+
+    def test_upgrade_root_text_classes(self):  # RT5-a to RT5-f (RT5-g is test_root_nul_and_empty)
+        nowhere = self.tmp + "/nowhere/"  # no such directory: git has no top level there
+        git_text = "git rev-parse --show-toplevel failed (exit 128)"
+        # (name, argv value of --root, the text shown in the FAIL line); one text on both interpreters (U+1FAE0 is assigned
+        # from Unicode 14 and unassigned in 13: the frozen table of safe_text prints neither)
+        cases = (("5000 characters", "x" * 5000, "x" * 5000),
+                 ("non-ASCII", nowhere + "d\u00e9\U0001FAE0", nowhere + "d\u00e9\\U0001fae0"),
+                 ("leading dash", "-x", "-x"),
+                 ("newline", nowhere + "a\nb", nowhere + "a\\nb"),
+                 ("escape character", nowhere + "a\x1bb", nowhere + "a\\x1bb"),
+                 ("lone surrogate", nowhere + os.fsdecode(b"\xff"), nowhere + "\\udcff"))
+        for name, root, shown in cases:
+            with self.subTest(root=name):
+                argv = ["plan", "--root=" + root] if root.startswith("-") else ["plan", "--root", root]
+                self.assertEqual(self.run_main(*argv), (1, "FAIL upgrade.input: %s: %s\n" % (shown, git_text), ""))
+
+    def test_upgrade_cwd_ignored(self):  # RT9-a, RT9-b, RT9-c
+        self.cfg_text(OLD)
+        sub = os.path.join(self.r, "sub")
+        os.mkdir(sub)
+        other = self.bare_repo("other")  # another repository with its own refusing config
+        put(os.path.join(other, CFG), "- a\n")
+        bare = self.bare_repo("noconfig")
+
+        def at(cwd, root):
+            here = os.getcwd()
+            os.chdir(cwd)
+            try:
+                return self.run_main("plan", "--root", root)
+            finally:
+                os.chdir(here)
+        want = (0, OLD_DIFF, "")
+        refusal = (1, "FAIL upgrade.config: .strict-delivery/config.yml: missing; run /strict-delivery:init\n", "")
+        self.assertEqual(at(self.tmp, self.r), want)  # the neutral directory
+        self.assertEqual(at(self.tmp, bare), refusal)
+        for name, cwd in (("framework directory", self.fw), ("R/sub", sub), ("another repository", other)):
+            with self.subTest(cwd=name):
+                self.assertEqual(at(cwd, self.r), want)
+                self.assertEqual(at(cwd, bare), refusal)
+
+
+class TestConfigRows(Base):
+    """Rows CF6, CF8 and CF11 (the rows the older CF tests do not pin: CF6 `0.0.0 # pin` is test_edited_key_with_trailing_comment_refused,
+    `1` is test_config_refused_invalid, the empty value is test_config_framework_version_empty, the 4300 and 4301 digit
+    components are test_pc1_numeric_text_4300_4301)."""
+
+    HEAD = "schema: config/2\nframework_version: %s\nprofile: strict\n"
+    REASON = "FAIL upgrade.config: .strict-delivery/config.yml: framework_version: must be a non-empty string"
+
+    def test_upgrade_framework_version_shapes(self):  # CF6-a, CF6-d, CF6-e, CF6-g
+        for shape in ("0.0.0", "latest", "v1"):  # any non-empty str is replaced (config.load accepts it)
+            with self.subTest(replaced=shape):
+                self.cfg_text(self.HEAD % shape)
+                self.assertEqual(self.new_text(), (self.HEAD % shape, CURRENT))
+        # D: CF6 names `1.0` "a float"; the yaml subset has no float type (yamlsub: plain scalars are int, bool, null or str),
+        # so `1.0` is the str "1.0": replaced like any str (config.load accepts it too). Decided point, reported.
+        self.cfg_text(self.HEAD % "1.0")
+        self.assertEqual(self.new_text(), (self.HEAD % "1.0", CURRENT))
+        for shape in ("~", "[0.0.0]", "true"):  # a null, a list and a bool are not a str
+            with self.subTest(refused=shape):
+                self.cfg_text(self.HEAD % shape)
+                self.refused(self.REASON)
+
+    def test_upgrade_config_lookalike_lines(self):  # CF8-a to CF8-e
+        base = "schema: config/1\nframework_version: 0.0.0\nprofile: strict\n"
+        done = "schema: config/2\nframework_version: 0.1.0\nprofile: strict\n"
+        pfx = "FAIL upgrade.config: .strict-delivery/config.yml: "
+        tiers = "models:\n  tiers:\n    schema: config/1\n"  # a valid member of an open map, indented
+        block = "commands:\n  test: |\n    schema: config/1\n"  # a block scalar line that starts `schema:`
+        for name, text, new in (("CF8-b comment line", "# schema: config/1\n" + base, "# schema: config/1\n" + done),
+                                ("CF8-c indented under a map", base + tiers, done + tiers),
+                                ("CF8-e block scalar line", base + block, done + block)):
+            with self.subTest(edited=name):
+                self.cfg_text(text)
+                self.assertEqual(self.new_text(), (text, new))
+        for name, text, line in (("CF8-a schema_x", base + "schema_x: config/1\n", pfx + "unknown key 'schema_x'"),
+                                 ("CF8-c indented, invalid", base + "budgets:\n  schema: config/1\n",
+                                  pfx + "budgets.schema: must be a mapping"),
+                                 # CF8-d: the parser reads `schema : config/1` as the key schema, but the line is no `schema:`
+                                 # key line at column 0, so a tag that needs an edit is refused, never guessed (CF4's rule)
+                                 ("CF8-d space before the colon", "schema : config/1\nframework_version: 0.0.0\nprofile: strict\n",
+                                  "FAIL upgrade.config: schema: expected exactly one line at column 0, found 0")):
+            with self.subTest(refused=name):
+                self.cfg_text(text)
+                self.refused(line)
+        self.cfg_text("schema : config/2\nframework_version: 0.1.0\nprofile: strict\n")  # CF8-d with nothing to edit
+        self.assertEqual(self.plan(), (0, "no changes\n", ""))
+
+    def test_upgrade_config_comment_definition(self):  # CF11-a to CF11-e
+        head = "schema: config/2\nframework_version: 0.0.0\nprofile: strict\n"
+        comment = ("FAIL upgrade.config: migration changes more than the tag and the file has comments; migrate by hand")
+        # a migration that changes a key re-emits the file, so any `#` anywhere refuses it (Q3 (a): no quote scanner)
+        for name, text in (("CF11-a full-line comment", "# c\n" + head),
+                           ("CF11-a indented comment, no space", head + "commands:\n  #c\n  test: make\n"),
+                           ("CF11-b # in a quoted value", head + 'commands:\n  test: "make # x"\n'),
+                           ("CF11-c inline comment", head + "commands:\n  test: make # c\n"),
+                           ("CF11-d # in a key", head + "commands:\n  te#st: x\n")):
+            with self.subTest(comment=name), FakeConfig3():
+                self.cfg_text(text)
+                self.refused(comment)
+        with self.subTest(comment="CF11-e blank lines only"), FakeConfig3():  # not a comment: re-emitted
+            self.cfg_text("\n" + head + "\n\n")
+            self.assertEqual(self.new_text(), ("\n" + head + "\n\n",
+                                               "schema: config/3\nframework_version: 0.1.0\nprofile: strict\nbase_branch: trunk\n"))
+
+
+class TestMigratedConfigUse(Extras):
+    """Rows CF14, CI6 and CI7: the merged config of the migrated text is what steps 2 to 5 use."""
+
+    def test_upgrade_uses_migrated_config(self):  # CF14-a, CF14-b
+        top = self.fresh("cf14")
+        text = ("schema: config/1\nframework_version: 0.0.0\nprofile: strict\nbase_branch: develop\n"
+                "paths:\n  decisions: rec/d\n")
+        self.cfg_text(text, root=top)
+        rel = "rec/d/%s.yml" % ID_D
+        self.put_in(top, rel, row_text("decision"))
+        self.put_wf(top, workflow("v0.1.0"))  # rendered for `main`
+        pl = self.pl(top)
+        self.assertEqual(pl.conflicts, ())
+        self.assertEqual(pl.records, ((rel, row_text("decision"), row_text("decision").replace("decision/1", "decision/2")),))
+        wf_new = workflow("v0.1.0").replace("branches: [main]", "branches: [develop]")
+        self.assertIn("branches: [develop]", wf_new)
+        ignored = ignore_block(body=GI_BODY.replace(".strict-delivery/state/decisions/", "rec/d/"))
+        self.assertEqual(pl.writes, ((CFG, text, text.replace("config/1", "config/2").replace("0.0.0", "0.1.0")),
+                                     (GITIGNORE, ignore_block(), ignored), (WF, workflow("v0.1.0"), wf_new)))
+        self.assertEqual(pl.cfg["paths"]["decisions"], "rec/d")
+        self.assertEqual(pl.cfg["base_branch"], "develop")
+
+    def test_upgrade_ci_framework_moved(self):  # CI6
+        top = self.fresh("ci6")
+        self.set_version(top, "0.0.0")  # a pre-release plugin: the workflow pins the framework commit
+        moved = "b" * 40
+        self.put_wf(top, workflow(SHA))
+        for sha, want in ((moved, [(WF, workflow(SHA), workflow(moved))]), (SHA, [])):  # the second is the control
+            with self.subTest(framework_head=sha[:4]), mock.patch.object(init, "_framework_sha", return_value=sha):
+                self.assertEqual([w for w in self.pl(top).writes if w[0] == WF], want)
+        self.assertEqual(workflow(moved).count(moved), 1)  # the new sha is the one pin of the rendered text
+
+    def test_upgrade_ci_base_branch_rerendered(self):  # CI7
+        top = self.fresh("ci7")
+        base = "schema: config/2\nframework_version: 0.1.0\nprofile: strict\nbase_branch: %s\n"
+        old = workflow("v0.1.0")  # rendered for `main`
+        self.assertIn("branches: [main]", old)
+        self.put_wf(top, old)
+        self.cfg_text(base % "main", root=top)
+        self.assertEqual([w for w in self.pl(top).writes if w[0] == WF], [])  # the control: equal to the render
+        self.cfg_text(base % "develop", root=top)
+        for flags in ((), ("--ci", "yes")):
+            with self.subTest(flags=flags):
+                self.assertEqual([w for w in self.pl(top, *flags).writes if w[0] == WF],
+                                 [(WF, old, old.replace("branches: [main]", "branches: [develop]"))])
+
+
+class TestProfileRows(Base):
+    """Rows PF5, PF6 and PF9 (PF11 is the apply half's row: see the report)."""
+
+    PFX = "FAIL upgrade.config: .strict-delivery/config.yml: "
+    HEAD = "schema: config/2\nframework_version: 0.1.0\nprofile: strict\n"
+
+    def entry(self, key="block.max_tasks", body="    value: 4\n    decision: %s\n" % DEC):
+        return "overrides:\n  %s:\n%s" % (key, body)
+
+    def test_upgrade_profile_override_unknown_key(self):  # PF5
+        # D: PF5 says "conflict"; the file is already invalid under config.load, so the refusal is upgrade.config (as the
+        # PF6 rows say: "the file is already invalid under config.load; upgrade refuses with the config.load reason")
+        for key in ("nonsense.key", "limits.nonsense", "block", "1"):
+            for flags in ((), ("--profile", "light")):
+                with self.subTest(key=key, flags=flags):
+                    self.cfg_text(self.HEAD + self.entry(key))
+                    self.refused(self.PFX + "overrides.%s: not a policy key of profile strict and not a limits key" % key, *flags)
+
+    def test_upgrade_profile_override_shapes(self):  # PF6-a to PF6-f
+        entry = "    value: 4\n    decision: %s\n" % DEC
+        cases = (("PF6-a a list", "overrides: [a]\n", "overrides: must be a mapping"),
+                 ("PF6-a a str", "overrides: x\n", "overrides: must be a mapping"),
+                 ("PF6-a empty", "overrides:\n", "overrides: must be a mapping"),
+                 ("PF6-b entry is an int", "overrides:\n  block.max_tasks: 4\n", "overrides.block.max_tasks: must be a mapping"),
+                 ("PF6-b entry is a list", "overrides:\n  block.max_tasks: [4]\n", "overrides.block.max_tasks: must be a mapping"),
+                 ("PF6-c no value", self.entry(body="    decision: %s\n" % DEC), "overrides.block.max_tasks.value: required key is missing"),
+                 ("PF6-d no decision", self.entry(body="    value: 4\n"), "overrides.block.max_tasks.decision: required key is missing"),
+                 ("PF6-e unknown member", self.entry(body=entry + "    x: 1\n"), "overrides.block.max_tasks.x: unknown key"),
+                 # PF6-f: a yaml key is always a str (an int-looking key is the str "1"), so a key that is no str cannot be
+                 # written in the file: the str "1" is refused as no policy key
+                 ("PF6-f int-looking key", self.entry("1"), "overrides.1: not a policy key of profile strict and not a limits key"))
+        for name, text, reason in cases:
+            for flags in ((), ("--profile", "light")):
+                with self.subTest(case=name, flags=flags):
+                    self.cfg_text(self.HEAD + text)
+                    self.refused(self.PFX + reason, *flags)
+
+    def test_upgrade_profile_defaults_via_load(self):  # PF9
+        put(os.path.join(self.fw, "profiles", "standard.yml"),
+            "schema: profile/1\nprofile: standard\ndefaults:\n  top_tier_roles: [final_verifier]\npolicy:\n  block:\n    max_tasks: 5\n")
+        by_hand = "schema: config/2\nframework_version: 0.1.0\nprofile: standard\n"
+        self.assertEqual(config.load_read(self.r, lambda: by_hand.encode())["top_tier_roles"], ["final_verifier"])
+        for name, tail, roles in (("omitted", "", ["final_verifier"]),
+                                  ("set by the file", "top_tier_roles: [exception_reviewer]\n", ["exception_reviewer"])):
+            with self.subTest(top_tier_roles=name):
+                self.cfg_text(CURRENT + tail)
+                pl = upgrade.plan_upgrade(self.r, {"profile": "standard"})
+                self.assertEqual(pl.writes, ((CFG, CURRENT + tail, by_hand + tail),))  # only the profile line changes
+                self.assertEqual(pl.cfg, config.load_read(self.r, lambda: (by_hand + tail).encode()))
+                self.assertEqual(pl.cfg["top_tier_roles"], roles)
+        self.cfg_text(CURRENT)  # the control: the profile left as it is keeps strict's own defaults
+        self.assertEqual(upgrade.plan_upgrade(self.r, {}).cfg["top_tier_roles"], ["final_verifier", "exception_reviewer"])
+
+
+class TestOutputRows(Extras):
+    """Rows PO7, PO8, PO9 and PO10."""
+
+    def test_upgrade_output_escaped(self):  # PO7-a to PO7-e
+        # one repository whose directory name holds the three characters a name can hold (no NUL, no lone surrogate), so the
+        # hook lines show the path and the shared-directory note of a linked worktree shows the main repository's; the same
+        # four characters (NUL too) are in a line of CLAUDE.md that the diff shows as context
+        chars = (("PO7-a", "\x1b", "\\x1b"), ("PO7-b", "\r", "\\r"), ("PO7-e", "\u200f", "\\u200f"), ("PO7-c", "\x00", "\\x00"))
+        top = self.fresh("po7-\x1b\r\u200fq")
+        linked = os.path.join(self.tmp, "po7wt")
+        git(top, "worktree", "add", "-q", linked, "-b", "po7b")
+        put(os.path.join(top, CLAUDE_MD), "a" + "".join(c[1] for c in chars) + "b\n" + claude_block(version="0.0.9"))
+        hooks = self.hooks(top).replace("\x1b", "\\x1b").replace("\r", "\\r").replace("\u200f", "\\u200f")
+        code, out, err = self.plan("--hooks", "yes", root=top)
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("\n a\\x1b\\r\\u200f\\x00b\n-<!-- strict-delivery:begin", out)  # the diff's context line
+        self.assertTrue(out.endswith("hook %s/pre-commit\nhook %s/pre-push\n" % (hooks, hooks)), out)  # the hook lines
+        code, note, err = self.plan("--hooks", "yes", root=linked)  # the note names the main repository's directory
+        self.assertEqual((code, note, err), (0, "hook %s/pre-commit\nhook %s/pre-push\nnote: hooks go to %s, shared by every "
+                                                "worktree of this repository\n" % (hooks, hooks, hooks), ""))
+        for name, raw, shown in chars:
+            with self.subTest(char=name):
+                self.assertIn(shown, out)
+                self.assertNotIn(raw, out)
+                self.assertNotIn(raw, note)
+        # PO7-d: a lone surrogate is no file content (UTF-8 refuses its bytes), so it is refused earlier, naming the file;
+        # as a root text it is escaped (test_upgrade_root_text_classes)
+        put(os.path.join(top, CLAUDE_MD), b"a\xed\xa0\x80b\n" + claude_block(version="0.0.9").encode())
+        self.assertEqual(self.plan(root=top), (1, "FAIL upgrade.conflict: CLAUDE.md: " + NOT_MANAGED + "\n", ""))
+
+    def test_upgrade_plan_large_file(self):  # PO8
+        top = self.fresh("po8")
+        n = 111000
+        user = "".join("line %08d %s\n" % (i, "y" * 80) for i in range(n))  # 10.5 MB: more than 10 MiB
+        self.assertGreater(len(user), 10 * 1024 * 1024)
+        put(os.path.join(top, CLAUDE_MD), user + claude_block(version="0.0.9"))
+        code, out, err = self.plan(root=top)
+        body = CL_BODY.split("\n")
+        want = ("--- a/CLAUDE.md\n+++ b/CLAUDE.md\n@@ -%d,7 +%d,7 @@\n" % (n - 2, n - 2)  # only the hunk of the changed line
+                + "".join(" line %08d %s\n" % (i, "y" * 80) for i in (n - 3, n - 2, n - 1))
+                + "-<!-- strict-delivery:begin schema=claude-block/1 version=0.0.9 -->\n"
+                + "+<!-- strict-delivery:begin schema=claude-block/1 version=0.1.0 -->\n"
+                + " %s\n %s\n %s\n" % (body[0], body[1], body[2]))
+        self.assertEqual((code, err, out), (0, "", want))
+        self.assertLess(len(out), 2000)  # the diff's size bound, not a time
+
+    def test_upgrade_plan_git_calls(self):  # PO9
+        allowed = {"rev-parse", "ls-files", "log", "ls-tree", "for-each-ref", "cat-file"}  # the read-only subcommands
+        seen = []
+        real_run, real_popen = subprocess.run, subprocess.Popen
+
+        def subcommand(argv):
+            i = 1
+            while i < len(argv) and argv[i].startswith("-"):
+                i += 2 if argv[i] in ("-C", "-c") else 1
+            return argv[i] if i < len(argv) else None
+
+        def run(argv, *a, **k):
+            seen.append(list(argv))
+            return real_run(argv, *a, **k)
+
+        def popen(argv, *a, **k):
+            seen.append(list(argv))
+            return real_popen(argv, *a, **k)
+        linked = os.path.join(self.tmp, "po9wt")
+        git(self.r, "worktree", "add", "-q", linked, "-b", "po9")
+        git(self.r, "config", "core.hooksPath", ".githooks")
+        self.cfg_text(OLD)
+        with mock.patch.object(subprocess, "run", run), mock.patch.object(subprocess, "Popen", popen):
+            for root, flags in ((self.r, ()), (self.r, ("--hooks", "yes", "--ci", "yes", "--profile", "light")),
+                                (linked, ("--hooks", "no")), (self.tmp, ())):
+                self.plan(*flags, root=root)
+        self.assertGreater(len(seen), 4)
+        for argv in seen:
+            with self.subTest(argv=argv[3:]):
+                self.assertEqual(os.path.basename(argv[0]), "git")
+                sub = subcommand(argv)
+                self.assertTrue(sub in allowed or (sub == "config" and "--get" in argv), argv)
+
+    def test_upgrade_plan_order(self):  # PO10 through the real plan (test_plan_order stays: it patches the plan)
+        shown = ("--- a/", "remove ", "hook ", "note: ")
+
+        def sections(out):
+            return [line for line in out.split("\n") if line.startswith(shown)]
+        cfg = "schema: config/1\nframework_version: 0.0.0\nprofile: strict\npaths:\n  decisions: zzz/d\n"
+        dec = "zzz/d/%s.yml" % ID_D  # the kind order is decision < finding; the path order is the other way round
+        fnd = "%s/%s.yml" % (FIND_DIR, ID_F)
+        dup = ".gitignore:1: .strict-delivery/receipts/ duplicates a block entry"
+        for name, flags, tail in (("install", ("--hooks", "yes"), ["hook %s/pre-commit", "hook %s/pre-push"]),
+                                  ("remove", ("--ci", "no", "--hooks", "no"),
+                                   ["remove " + WF, "remove %s/pre-commit", "remove %s/pre-push"])):
+            with self.subTest(cell=name), FakeStep("finding", 1):
+                top = self.fresh("po10-" + name)
+                self.cfg_text(cfg, root=top)
+                self.put_in(top, dec, row_text("decision"))
+                self.put_in(top, fnd, row_text("finding"))
+                put(os.path.join(top, CLAUDE_MD), claude_block(version="0.0.9"))
+                put(os.path.join(top, GITIGNORE), ".strict-delivery/receipts/\n" + ignore_block(version="0.0.9"))
+                self.put_wf(top, workflow("v0.0.9"))
+                if name == "remove":
+                    for hook in self.NAMES:
+                        self.put_hook(top, hook, "ok")
+                hooks = self.hooks(top)
+                code, out, err = self.plan(*flags, root=top)
+                self.assertEqual((code, err), (0, ""))
+                want = ["--- a/" + CFG, "--- a/" + fnd, "--- a/" + dec, "--- a/" + CLAUDE_MD, "--- a/" + GITIGNORE]
+                want += ["--- a/" + WF] if name == "install" else []
+                want += [t % hooks if "%s" in t else t for t in tail] + ["note: " + dup]
+                self.assertEqual(sections(out), want)
+
+
+class TestRecordRows(Records):
+    """Rows MG10, MG11, MG16 and MG21."""
+
+    MARKDOWN_KINDS = {  # the six markdown kinds the older tests leave out (ledger and overview are tested above), one path each
+        "in-force": DEC_DIR + "/in-force.md", "merged-log": STATE + "/programs/p1/merged.md",
+        "mutation-transcript": STATE + "/plans/p1/mutations/t1.md", "review-report": "docs/strict-delivery/reviews/r1/report.md",
+        "status": STATE + "/programs/p1/status.md", "sync-log": STATE + "/programs/p1/sync-log.md"}
+
+    def test_upgrade_record_bytes_and_names(self):  # MG16-a to MG16-h
+        # (one plan lists every refused file, so the refusals of the first repository are read from one run)
+        top = self.fresh("mg16-refused")
+        refused = {}  # the file -> (its bytes, the reason shown after the colon)
+        refused[DEC_DIR + "/nonutf8.yml"] = (b"schema: decision/1\n\xff\n", NOT_MANAGED)  # MG16-a
+        nul = DEC_DIR + "/nul.yml"  # MG16-d: the control character is on line 3
+        refused[nul] = ("schema: decision/1\nid: x\nstatus: o\x00pen\n", nul + ": control character not allowed (line 3)")
+        for name, spelled in (("MG16-e non-ASCII", "caf\u00e9"), ("MG16-e a code point of Unicode 14", "a\U0001FAE0b"),
+                              ("MG16-e right-to-left mark", "a\u200fb"), ("MG16-e escape character", "a\x1bb"),
+                              ("MG16-f newline", "a\nb"), ("MG16-f carriage return", "a\rb"),
+                              ("MG16-g leading dot", ".hidden"), ("MG16-g two leading dots", "..x")):
+            # D: gives no verdict for a leading dot: files_of lists the name like any other, so it is read and refused
+            refused["%s/%s.yml" % (DEC_DIR, spelled)] = ("- a\n", "top level: must be a mapping")
+        for rel, (data, reason) in refused.items():
+            self.put_in(top, rel, data)
+        shown = {rel: rel.replace("\U0001FAE0", "\\U0001fae0").replace("\u200f", "\\u200f").replace("\x1b", "\\x1b")
+                 .replace("\n", "\\n").replace("\r", "\\r") for rel in refused}
+        before = snap(top)
+        code, out, err = self.plan(root=top)
+        self.assertEqual((code, err, snap(top)), (1, "", before))
+        lines = out.split("\n")[:-1]
+        for rel, (data, reason) in refused.items():
+            with self.subTest(file=shown[rel]):
+                self.assertIn(self.fail_line(shown[rel], reason)[:-1], lines)
+        self.assertEqual(len(lines), len(refused))  # and no other line
+        # the second repository: old tags with a BOM (MG16-b) and CRLF (MG16-c) are migrated and re-emitted by the production
+        # emit (LF, no BOM); the same two with the current tag are never written; a 10 MB record (MG16-h; D: gives no verdict)
+        # is planned like any record, with only its tag line changed
+        top = self.fresh("mg16-bytes")
+        ids = {"bom": ID_D, "crlf": "DEC-20261111-bbbb", "bom current": "DEC-20261111-cccc",
+               "crlf current": "DEC-20261111-dddd", "10 MB": "DEC-20261111-eeee"}
+        texts = {}
+        for name, rid in ids.items():
+            row = row_text("decision", id=rid, schema="decision/2" if "current" in name else "decision/1",
+                           **({"question": "x" * (10 * 1024 * 1024 + 1)} if name == "10 MB" else {}))
+            texts[name] = "\ufeff" + row if name.startswith("bom") else row.replace("\n", "\r\n") if name.startswith("crlf") else row
+            self.put_in(top, "%s/%s.yml" % (DEC_DIR, rid), texts[name])
+        pl = self.records_of(top)
+        self.assertEqual((pl.writes, pl.conflicts), ((), ()))
+        self.assertEqual(len(pl.records), 3)  # the two with the current tag are not among them
+        for (name, rid), got in zip((("bom", ids["bom"]), ("crlf", ids["crlf"]), ("10 MB", ids["10 MB"])), pl.records):
+            with self.subTest(bytes=name):
+                new = emit(dict(DEC_ROW, id=rid, schema="decision/2"))
+                if name == "10 MB":  # the emit of the same row: only the tag line differs from the file
+                    new = texts[name].replace("schema: decision/1", "schema: decision/2", 1)
+                self.assertEqual(got[0], "%s/%s.yml" % (DEC_DIR, rid))
+                self.assertTrue(got[1] == texts[name] and got[2] == new, "old text, new text")  # a 10 MB text is never printed
+                self.assertNotIn("\ufeff", new[:20])
+                self.assertNotIn("\r", new[:5000])
+
+    def test_upgrade_kinds_without_files(self):  # MG21-a, MG21-b
+        sch = schema.schemas()
+        self.assertEqual(sorted(k for k in sch if not sch[k].files), ["init-answers", "profile"])
+        top = self.fresh("mg21")
+        for rel in ("init-answers.yml", "profile.yml", ".strict-delivery/init-answers.yml", ".strict-delivery/profile.yml"):
+            self.put_in(top, rel, "- a\n")  # files no kind lists: never read as records
+        listed = []
+        real = schema.files_of
+
+        def spy(s, root, cfg):
+            listed.append(s.kind)
+            return real(s, root, cfg)
+        with mock.patch.object(schema, "files_of", side_effect=spy):
+            self.assertEqual(self.plan(root=top), (0, "no changes\n", ""))
+        self.assertTrue(listed)
+        for kind in ("init-answers", "profile"):
+            self.assertNotIn(kind, listed)
+
+    def test_upgrade_markdown_kinds_old_and_current(self):  # MG10, MG11 for the markdown kinds not yet tested
+        sch = schema.schemas()
+        every = sorted(k for k in sch if sch[k].format == "markdown")
+        keep = [k for k in every if k not in ("ledger", "overview")]  # explicit filter: tested by the tests of their own
+        print("MDK markdown kinds=%d filtered out=%d tested here=%d" % (len(every), len(every) - len(keep), len(keep)))
+        self.assertEqual(keep, sorted(self.MARKDOWN_KINDS))
+        self.assertEqual((len(every), len(keep)), (8, 6))
+        top = self.fresh("mdk")  # one plan lists every refused file, so the six kinds share a repository and a run
+        for kind, rel in self.MARKDOWN_KINDS.items():
+            self.put_in(top, rel, "<!-- schema: %s/0 -->\nx\n" % kind)  # MG10: an older tag has no migration
+        before = snap(top)
+        code, out, err = self.plan(root=top)
+        self.assertEqual((code, err, snap(top)), (1, "", before))
+        lines = out.split("\n")[:-1]
+        for kind, rel in sorted(self.MARKDOWN_KINDS.items()):
+            with self.subTest(old=kind):
+                self.assertIn(self.fail_line(rel, "no registered migration from %s/0" % kind)[:-1], lines)
+        self.assertEqual(len(lines), 6)
+        for kind, rel in self.MARKDOWN_KINDS.items():
+            self.put_in(top, rel, "<!-- schema: %s/1 -->\nx\n" % kind)  # MG11: the current tag is left alone
+        read = []
+        real = managed._inspect
+
+        def spy(root, rel):
+            read.append(rel)
+            return real(root, rel)
+        with mock.patch.object(managed, "_inspect", side_effect=spy):
+            self.assertEqual(self.plan(root=top), (0, "no changes\n", ""))
+        for kind, rel in sorted(self.MARKDOWN_KINDS.items()):
+            with self.subTest(current=kind):
+                self.assertIn(rel, read)  # the file was read and classified, then left alone
+
+
 if __name__ == "__main__":
     import unittest
     unittest.main()
