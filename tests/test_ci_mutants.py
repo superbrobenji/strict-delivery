@@ -4369,8 +4369,10 @@ class CountedPlanCache:
 class CachedPlanTest(WireFx):  # rows 2, 3: the plan of a cached run equals the plan of an uncached run
     """The oracle is the uncached plan: ``ci_proofs.PlanCache`` is replaced by a function that answers None, so ``_make_plan``
     hands every ``_stale`` call no cache (today's path). The plan is the product of table layouts (one table of nine ids, or one
-    table per target) x six assignments of the six proof states to the nine ids (a seeded shuffle of a rotation, so every id
-    meets every state) x the modes pr, full and push; the ids are every pair of 3 targets x 3 KILL tuples."""
+    table per target) x six assignments of the six proof states to the nine ids x the modes pr, full and push; the ids are
+    every pair of 3 targets x 3 KILL tuples. The six assignments of a layout are a Latin square: assignment j gives id i the
+    state S[(i + j) % 6], S being the states under one seeded permutation of that layout, so every id meets every state in
+    each layout (the test checks the set it built against the product of the literal dimensions)."""
     TARGETS = ("src/t1.py", "src/t2.py", "src/t3.py")
     KILLS = (("tests.test_a",), ("tests.test_b",), ("tests.test_a", "tests.test_b"))
     STATES = ("none", "fingerprint changed", "sha unknown", "not an ancestor", "dependency changed", "PROVEN")
@@ -4406,6 +4408,7 @@ class CachedPlanTest(WireFx):  # rows 2, 3: the plan of a cached run equals the 
             entries = []
             for ident, target, kill in group:
                 state = states[ident]
+                self.built.add((layout, ident, state))
                 if state != "none":
                     fp = "0" * 16 if state == "fingerprint changed" else ci_proofs.fingerprint(target, "VALUE = 1", "VALUE = 2", kill)
                     entries.append('    "%s": ("%s", "%s", ()),\n' % (ident, shas[state], fp))
@@ -4427,10 +4430,12 @@ class CachedPlanTest(WireFx):  # rows 2, 3: the plan of a cached run equals the 
     def test_cached_plan_equals_uncached_generated(self):  # rows 2, 3
         rng = random.Random(self.SEED)
         seen = set()
-        for layout in ("one table", "three tables"):
-            for k in range(len(self.STATES)):
-                states = [self.STATES[(i + k) % len(self.STATES)] for i in range(9)]
-                rng.shuffle(states)
+        self.built = set()  # (layout, id, state) of every repo the test built
+        for layout in ("one table", "one table per target"):
+            order = list(self.STATES)
+            rng.shuffle(order)  # one seeded permutation per layout: it relabels the states and keeps the Latin square
+            for k in range(len(order)):
+                states = [order[(i + k) % len(order)] for i in range(9)]  # id i meets order[(i + k) % 6]
                 with self.subTest(layout=layout, k=k):
                     self.build_repo(layout, {r[0]: s for r, s in zip(self.rows(), states)})
                     for mode in ("pr", "full", "push"):
@@ -4441,6 +4446,11 @@ class CachedPlanTest(WireFx):  # rows 2, 3: the plan of a cached run equals the 
                         self.assertEqual((plain_made, cached_made), (0, 1))  # the cached plan did use a PlanCache
                         if mode == "push":
                             seen.update(plan_lines(cached[1]).values())
+        full = set(itertools.product(("one table", "one table per target"),  # the product, written from its dimensions
+                                     ("g11", "g12", "g13", "g21", "g22", "g23", "g31", "g32", "g33"),
+                                     ("none", "fingerprint changed", "sha unknown", "not an ancestor", "dependency changed", "PROVEN")))
+        self.assertEqual(len(full), 108)
+        self.assertEqual(self.built, full)  # every id met every state in each layout
         for fragment in ("RUN stale (no proof recorded)", "RUN stale (the row changed (fingerprint ", "is unknown to git)",
                          "is not an ancestor of the head)", "RUN stale (tests/helper_a.py changed since the proof at ",
                          "RUN stale (src/t1.py changed since the proof at ", "PROVEN | at "):
