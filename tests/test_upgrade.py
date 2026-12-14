@@ -18,7 +18,7 @@ import subprocess
 import sys
 from unittest import mock
 
-from gates.lib import config, managed, migrations, plugin, templates
+from gates.lib import config, managed, migrations, plugin, schema, templates, yamlsub
 from gates.lib.result import GateError
 from gates.lib.yamlsub import emit
 from gates.tools import init, upgrade
@@ -1098,6 +1098,24 @@ class TestFrontMatterAndMarkdown(Records):
         os.symlink(outside, os.path.join(top, STATE))
         self.refuse_with(top, [self.fail_line(STATE, "is a symlink; directories must be real directories")])
 
+    def test_record_file_unreadable(self):  # a mode-000 record: managed's own text, never a traceback
+        top = self.fresh("unr")
+        rel = DEC_DIR + "/DEC-20261111-abcd.yml"
+        self.put_in(top, rel, "schema: decision/1\nid: DEC-20261111-abcd\n")
+        os.chmod(os.path.join(top, rel), 0)
+        self.assertEqual(self.plan(root=top), (1, self.fail_line(rel, "cannot read (Permission denied)"), ""))
+
+    def test_record_schema_and_emit_errors(self):  # a broken schema directory and an unwritable row are named refusals
+        top = self.fresh("sch")
+        with mock.patch.object(schema, "schemas", side_effect=schema.SchemaError("schemas: boom")):
+            self.assertEqual(self.plan(root=top), (1, "FAIL upgrade.input: schemas: boom\n", ""))
+        with mock.patch.object(schema, "files_of", side_effect=schema.SchemaError("files: boom")):
+            self.assertEqual(self.plan(root=top), (1, "FAIL upgrade.input: files: boom\n", ""))
+        rel = DEC_DIR + "/DEC-20261111-abcd.yml"
+        self.put_in(top, rel, "schema: decision/1\nid: DEC-20261111-abcd\n")
+        with mock.patch.object(yamlsub, "emit", side_effect=yamlsub.EmitError("boom")):
+            self.assertEqual(self.plan(root=top), (1, self.fail_line(rel, "cannot emit the record (boom)"), ""))
+
     def test_record_file_unparsable(self):  # D: MG15
         top = self.fresh("unp")
         rel = DEC_DIR + "/DEC-20261111-abcd.yml"
@@ -1176,6 +1194,11 @@ class TestBlocks(Records):
         self.assertEqual(pl.conflicts, ("CLAUDE.md: managed block malformed: block: more than one end marker",))
         self.assertEqual(self.plan(root=top)[1], "FAIL upgrade.conflict: CLAUDE.md: managed block malformed: "
                                                  "block: more than one end marker\n")
+
+    def test_blocks_unreadable_file(self):  # managed.plan raises its own text; it is a conflict, never a traceback
+        top = self.fresh("bu")
+        os.chmod(os.path.join(top, CLAUDE_MD), 0)
+        self.assertEqual(self.plan(root=top), (1, "FAIL upgrade.conflict: CLAUDE.md: cannot read (Permission denied)\n", ""))
 
     def test_blocks_renderer_refusal(self):  # D: BK13
         top = self.fresh("bt")
@@ -1350,6 +1373,15 @@ class TestCi(Extras):
             self.assertEqual(self.plan("--ci", "no", root=top)[0], 0)  # removal needs none
             self.put_wf(top, FOREIGN)
             self.assertEqual(self.plan(root=top)[0], 0)
+
+    def test_ci_unreadable_file(self):  # mode 000: a conflict under yes and no, left alone when --ci is omitted
+        top = self.fresh("ciu")
+        self.put_wf(top, workflow("v0.1.0"))
+        os.chmod(os.path.join(top, WF), 0)
+        for flag in ("yes", "no"):
+            self.assertEqual(self.plan("--ci", flag, root=top),
+                             (1, "FAIL upgrade.conflict: %s: cannot read (Permission denied)\n" % WF, ""))
+        self.assertEqual(self.plan(root=top), (0, "no changes\n", ""))
 
     def test_ci_manifest_without_repository(self):
         top = self.fresh("cimr")
