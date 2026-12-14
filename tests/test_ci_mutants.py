@@ -3360,10 +3360,21 @@ PRIVATE_USES_HERE = {"_Refused": "the named error of split, open_target and coun
 # caught (F-20261205-6bwj).
 OTHER_MODULES_PRIVATE = {"tests/test_ci_proofs.py": {"cp": {"_Refused", "_" + "git"}}}
 
+# A private name of ci_mutants that a file outside the module may use, in any form: {path: {name: reason}} (the name is built, so
+# that this file's own scan does not find it). Task C-a.2 (plan: the command prints and writes its output through the shared
+# writer, ``the writer and its path rows are shared``): tests/ci_changes.py calls it and tests/test_ci_changes.py tests that call
+# (its path and type rows stay with the writer's own tests in this file). The exemption is for the one name in those two paths:
+# the same name in another path, and any other private name in these two, are still caught (F-20261214-ewjf).
+_SHARED_WRITER = "_" + "write_output"
+SHARED_WRITER_USES = {
+    "tests/ci_changes.py": {_SHARED_WRITER: "the plan's shared writer: main appends suite=<value> to GITHUB_OUTPUT through it"},
+    "tests/test_ci_changes.py": {_SHARED_WRITER: "the plan's shared writer: its tripwire test calls it and the module docstring names it"},
+}
+
 
 def outside_uses(rel, text):
     """The private names of ci_mutants that the file ``rel`` (its ``text``) uses and may not."""
-    return private_uses(text, PRIVATE_NAMES, owned=OTHER_MODULES_PRIVATE.get(rel))
+    return private_uses(text, PRIVATE_NAMES, owned=OTHER_MODULES_PRIVATE.get(rel)) - set(SHARED_WRITER_USES.get(rel, ()))
 
 
 def private_uses(text, names, python=True, owned=None):
@@ -3467,6 +3478,35 @@ class InterfaceNamesTest(unittest.TestCase):  # E0
                 self.assertEqual(outside_uses(rel, own.replace("%s", name)), set())
             with self.subTest(("another file", name)):  # the exemption belongs to the one path
                 self.assertEqual(outside_uses("tests/test_x.py", own.replace("%s", name)), {name})
+
+    def test_the_shared_writer_is_exempt_in_its_two_paths_only_and_no_other_private_name_is(self):  # F-20261214-ewjf
+        name = _SHARED_WRITER
+        self.assertEqual(sorted(SHARED_WRITER_USES), ["tests/ci_changes.py", "tests/test_ci_changes.py"])  # the two paths, by hand
+        for rel in SHARED_WRITER_USES:
+            self.assertEqual(set(SHARED_WRITER_USES[rel]), {name}, rel)
+            self.assertTrue(SHARED_WRITER_USES[rel][name], rel)  # each with its reason
+        forms = ("from tests import ci_mutants\nci_mutants.%s(1)\n", "from tests import ci_mutants\nci_mutants . %s\n",
+                 "from tests import ci_mutants\nmock.patch.object(ci_mutants, '%s')\n", "from tests.ci_mutants import %s\n",
+                 "import tests.ci_mutants as cm\ncm.%s\n", "from tests import ci_mutants\ngetattr(ci_mutants, '%s')\n",
+                 "mock.patch('tests.ci_mutants.%s')\n", '"""the writer tests.ci_mutants.%s"""\n')
+        for form in forms:
+            text = form.replace("%s", name)
+            with self.subTest(form):
+                self.assertEqual(private_uses(text, PRIVATE_NAMES), {name})  # the scan itself still sees every form of the name
+                for rel in SHARED_WRITER_USES:
+                    self.assertEqual(outside_uses(rel, text), set(), rel)  # every form, in the two paths: not counted
+                for other in ("tests/test_x.py", "tests/test_ci_proofs.py", "tests/ci_proofs.py", "tests/ci_changes.py.bak"):
+                    self.assertEqual(outside_uses(other, text), {name}, other)  # the same use in any other path: caught
+        for other_name in ("_Refused", "_" + "git", "_" + "show"):  # any other private name, in the two paths and in the others
+            for form in forms:
+                text = form.replace("%s", other_name)
+                for rel in list(SHARED_WRITER_USES) + ["tests/test_x.py"]:
+                    with self.subTest((rel, other_name, form)):
+                        self.assertEqual(outside_uses(rel, text), {other_name})
+            both = "from tests import ci_mutants\nci_mutants.%s(1)\nci_mutants.%s(2)\n" % (name, other_name)
+            for rel in SHARED_WRITER_USES:
+                with self.subTest((rel, other_name, "both")):
+                    self.assertEqual(outside_uses(rel, both), {other_name})  # the writer is dropped, the other name stays
 
     def test_this_test_module_uses_only_the_listed_private_names(self):  # E0
         got = private_uses(sa.read_text(os.path.abspath(__file__)), PRIVATE_NAMES)

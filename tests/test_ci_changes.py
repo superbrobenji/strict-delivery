@@ -902,7 +902,7 @@ class CaseBase(unittest.TestCase):
         ``dir_fd``, so a relative path is never resolved against the working directory): an open that creates a file
         (``O_CREAT``) in a directory that is not ``self.tmp`` or one of its subdirectories raises AssertionError before anything is
         created. The directories are compared by device and inode (``/dev/fd/N`` is not portable). Yields the names of the
-        creating opens that were let through (all inside the sandbox)."""
+        creating opens that were let through (all inside the sandbox), as the writer passes them: bytes."""
         real_open, let_through = os.open, []
 
         def guarded(path, flags, mode=0o777, *, dir_fd=None):
@@ -1176,7 +1176,7 @@ class OutputRefusalTest(CaseBase):
         for inside in (os.path.join(self.tmp, "x.txt"), os.path.join(self.tmp, "sub", "deeper", "y.txt")):  # the sandbox and a subdirectory
             with self.creates_only_in_the_sandbox() as let_through:
                 self.assertEqual(ci_mutants._write_output({"GITHUB_OUTPUT": inside}, [("suite", "true", False)]), "")
-            self.assertEqual(let_through, [os.path.basename(inside)])
+            self.assertEqual(let_through, [os.fsencode(os.path.basename(inside))])  # the writer passes the name as bytes (os.fsencode of the path)
             with open(inside, encoding="utf-8") as fh:
                 self.assertEqual(fh.read(), "suite=true\n")
 
