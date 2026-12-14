@@ -6,6 +6,8 @@ mutant tables. The test runs the runner would start are replaced by a recorded f
 ``RealRunTest``, which runs the real ``unittest`` of this interpreter on a tiny fixture. Expected values are written by
 hand from the table; T6 is a generated cross product (stream-common "Pair matrix" rule)."""
 import ast
+import base64
+import builtins
 import collections
 import contextlib
 import hashlib
@@ -22,6 +24,7 @@ import threading
 import tokenize
 import types
 import unittest
+import zlib
 from unittest import mock
 
 from tests import ci_mutants
@@ -79,6 +82,24 @@ def lines_of(out):
 
 def verdicts(out):
     return {k: v[0] for k, v in lines_of(out).items()}
+
+
+def wire(text):
+    """The job-output form of the lines ``text`` (joined by "\\n"), written by hand from the plan (Task CI30.T), not through
+    ci_mutants: ``zlib1:`` and the base64 of the zlib level 9 compression. "" stays "" (a part with no output). Non-ASCII text
+    is compressed as UTF-8 (the summary refuses it)."""
+    return "" if text == "" else "zlib1:" + base64.b64encode(zlib.compress(text.encode("utf-8"), 9)).decode("ascii")
+
+
+def unwire(text):
+    """The list of lines of ``text`` in the job-output form: the hand-written inverse of ``wire``."""
+    assert text.startswith("zlib1:"), text
+    return zlib.decompress(base64.b64decode(text[len("zlib1:"):], validate=True)).decode("ascii").split("\n")
+
+
+def wire_env(env):
+    """A copy of the summary environment ``env`` whose MUTANT_LINES_* values (the plain text of the lines) are in the job-output form."""
+    return {name: wire(text) if name.startswith("MUTANT_LINES_") else text for name, text in env.items()}
 
 
 class Fake:
@@ -1620,7 +1641,7 @@ class SummaryTest(Fx):
             env["MUTANT_RESULT"] = run
         for k, text in enumerate(lines, 1):
             if text is not None:
-                env["MUTANT_LINES_%d" % k] = text
+                env["MUTANT_LINES_%d" % k] = wire(text)  # (edited on purpose, CI30.T: the lines are in the job-output form)
         return env
 
     def summary(self, plan, run, lines, parts=2, **kw):
@@ -1801,23 +1822,25 @@ class SummaryTest(Fx):
 
 # ---- GITHUB_OUTPUT ------------------------------------------------------------------------------------------------
 class OutputFileTest(Fx):
-    def test_lines_are_written_as_a_multiline_output(self):  # T13: the summary reads them back through the job output
+    def test_run_writes_one_encoded_line(self):  # CI30.T row 5 (replaces test_lines_are_written_as_a_multiline_output)
         self.repo()
         path = os.path.join(self.tmp, "github_output")
         fake = Fake(self.root, killed_by_mutation)
         code, out, err = self.call(self.argv(), execute=fake, env={"GITHUB_OUTPUT": path})
         with open(path, encoding="utf-8") as fh:
             text = fh.read()
-        m = re.fullmatch(r"lines_1<<(ci_mutants_[0-9a-f]{32})\n(.*)\n\1\n", text, re.S)
+        m = re.fullmatch(r"lines_1=(zlib1:[A-Za-z0-9+/]*={0,2})\n", text)  # exactly one line, and no ``<<`` delimiter
         self.assertIsNotNone(m, text)
-        self.assertEqual(verdicts(m.group(2)), {"i1": "KILLED", "i2": "KILLED"})
-        self.assertEqual(sorted(m.group(2).splitlines()), sorted(ln for ln in out.splitlines() if LINE.match(ln)))
+        self.assertNotIn("<<", text)
+        decoded = "\n".join(unwire(m.group(1)))
+        self.assertEqual(verdicts(decoded), {"i1": "KILLED", "i2": "KILLED"})
+        self.assertEqual(sorted(decoded.splitlines()), sorted(ln for ln in out.splitlines() if LINE.match(ln)))  # the log keeps them
         # the summary accepts exactly that text
-        env = {"MUTANT_PLAN_RESULT": "success", "MUTANT_RESULT": "success", "MUTANT_LINES_1": m.group(2)}
+        env = {"MUTANT_PLAN_RESULT": "success", "MUTANT_RESULT": "success", "MUTANT_LINES_1": m.group(1)}
         code, out2, err = self.call(self.argv("summary"), env=env)
         self.assertEqual(code, 0, out2)
 
-    def test_each_part_writes_its_own_key(self):  # T13 row 13
+    def test_each_part_writes_its_own_key(self):  # T13 row 13 (edited on purpose, CI30.T: the one-line form)
         self.repo()
         self.ipp = 1
         for k in (1, 2):
@@ -1826,7 +1849,11 @@ class OutputFileTest(Fx):
             self.assertEqual(code, 0, out)
             with open(path, encoding="utf-8") as fh:
                 text = fh.read()
-            self.assertRegex(text, r"\Alines_%d<<ci_mutants_[0-9a-f]{32}\ni%d: SURVIVED \|[^\n]*\nci_mutants_[0-9a-f]{32}\n\Z" % (k, k))
+            m = re.fullmatch(r"lines_%d=(zlib1:[A-Za-z0-9+/]*={0,2})\n" % k, text)
+            self.assertIsNotNone(m, text)
+            got = unwire(m.group(1))
+            self.assertEqual(len(got), 1, got)
+            self.assertRegex(got[0], r"\Ai%d: SURVIVED \|[^\n]*\Z" % k)
 
     def test_an_unwritable_output_file_is_an_error(self):  # T10 fail closed
         self.repo()
@@ -1836,6 +1863,261 @@ class OutputFileTest(Fx):
         code, out, err = self.call(self.argv("plan"), env={"GITHUB_OUTPUT": os.path.join(self.tmp, "nodir", "x")})
         self.assertEqual(code, 1, out)
         self.assertRegex(out, r"(?m)^ERROR output: ")
+
+
+# ---- Task CI30.T: the lines of a part reach the summary compressed (zlib + base64) ------------------------------------
+def real_table_rows():
+    """[(id, KILL modules)] of every table of this repository, read as text with ast (the literal assignments M and KILL)."""
+    rows = []
+    tdir = os.path.join(REPO, ci_mutants.TABLE_DIR)
+    for name in sorted(os.listdir(tdir)):
+        if not name.endswith(".py"):
+            continue
+        found = {}
+        for node in ast.parse(sa.read_text(os.path.join(tdir, name))).body:
+            if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name) \
+                    and node.targets[0].id in ("M", "KILL"):
+                found[node.targets[0].id] = ast.literal_eval(node.value)
+        for ident in sorted(found.get("M", {})):
+            rows.append((ident, tuple(found.get("KILL", {}).get(ident, ()))))
+    return rows
+
+
+def module_test_ids(module, cache):
+    """The ids ``tests.test<x>.<Class>.<method>`` of the test methods of a KILL module, read as text with ast ([] when the
+    module file is not there or holds a non-ASCII name)."""
+    if module not in cache:
+        ids = []
+        try:
+            tree = ast.parse(sa.read_text(os.path.join(REPO, *module.split(".")) + ".py"))
+        except OSError:
+            tree = ast.Module(body=[], type_ignores=[])
+        for node in tree.body:
+            if isinstance(node, ast.ClassDef):
+                ids += ["%s.%s.%s" % (module, node.name, sub.name) for sub in node.body
+                        if isinstance(sub, ast.FunctionDef) and sub.name.startswith("test")]
+        cache[module] = [t for t in ids if t.isascii()]
+    return cache[module]
+
+
+class SeamStop(BaseException):
+    """What a seam raises to show an exception that is not an Exception (like the group type of 3.11) is not swallowed."""
+
+
+class TransportTest(Fx):
+    IDS = ["s%d" % i for i in range(1, 7)]
+    ipp = 3  # six ids, three per part: two parts
+    PLAIN = "3.9 Ran 3 tests FAILED ; 3.13 Ran 3 tests FAILED"
+    TESTS = "tests.test_a.T.test_add"
+    DETAILS = (None, "plain", "tests")  # no detail at all, a detail without ``tests=``, a detail with it
+    VERDICTS = ci_mutants.VERDICTS
+
+    def setUp(self):
+        super().setUp()
+        self.repo({TABLE: table({i: ("src/a.py", "a + b", "a - b") for i in self.IDS}, {i: ("tests.test_a",) for i in self.IDS})})
+
+    def line(self, ident, verdict, detail):
+        return "%s: %s" % (ident, verdict) + {None: "", "plain": " | " + self.PLAIN, "tests": " | %s ; tests=%s" % (self.PLAIN, self.TESTS)}[detail]
+
+    def plain_parts(self, pairs=None):
+        """The plain text of the lines of the two parts: {id: verdict} (default every id KILLED), the ids of a part together."""
+        pairs = pairs or {}
+        return ["\n".join(self.line(i, pairs.get(i, "KILLED"), "plain") for _, i in part)
+                for part in ci_mutants.split([(TABLE, i) for i in self.IDS], 2)]
+
+    def summary(self, values, extra=None):
+        env = {"MUTANT_PLAN_RESULT": "success", "MUTANT_RESULT": "success"}
+        env.update({"MUTANT_LINES_%d" % k: v for k, v in enumerate(values, 1) if v is not None})
+        env.update(extra or {})
+        return self.call(self.argv("summary", parts=2), env=env)
+
+    def test_lines_round_trip_generated(self):  # CI30.T row 1 (rows 1.1-1.11), seeded
+        seed = 20261214
+        rng = random.Random(seed)
+        # 0, 1 and 160 lines (the plan's bound: IDS_PER_PART 8 x MAX_PARTS 20, tests/ci_mutants.py:122-123) are members
+        sizes = [0, 1, 2, 3, 6, 8, 9, 159, 160] + [rng.randint(0, 160) for _ in range(30)]
+        seen_verdicts, seen_details = set(), set()
+        for case, size in enumerate(sizes):
+            lines = []
+            for i in range(size):
+                verdict = self.VERDICTS[(i + case) % len(self.VERDICTS)] if case % 2 == 0 else rng.choice(self.VERDICTS)
+                detail = self.DETAILS[(i + case) % 3] if case % 3 == 0 else rng.choice(self.DETAILS)
+                seen_verdicts.add(verdict)
+                seen_details.add(detail)
+                lines.append(self.line("g%d" % i, verdict, detail))
+            why = "seed=%d case=%d size=%d" % (seed, case, size)
+            for line in lines:
+                self.assertIsNotNone(ci_mutants.LINE.fullmatch(line), (why, line))
+            encoded = ci_mutants._encode_lines(lines)
+            self.assertIsNotNone(ci_mutants.ENCODED.fullmatch(encoded), why)
+            self.assertNotIn("\n", encoded, why)
+            self.assertEqual(ci_mutants._decode_lines(encoded), lines if lines else [""], why)  # 0 lines: the plan's [""]
+            self.assertEqual(unwire(encoded), lines if lines else [""], why)  # the hand-written inverse agrees
+            self.assertEqual(encoded, wire("\n".join(lines)) if lines else "zlib1:eNoDAAAAAAE=", why)  # (that literal: zlib of b"")
+        self.assertEqual(seen_verdicts, set(self.VERDICTS))
+        self.assertEqual(seen_details, set(self.DETAILS))
+
+    def test_the_summary_of_the_encoded_lines_equals_the_summary_of_the_plain_lines(self):  # CI30.T row 1: "equals today's"
+        rng = random.Random(20261215)
+        cases = [dict(zip(self.IDS, self.VERDICTS))]  # every verdict once
+        cases += [{i: rng.choice(self.VERDICTS) for i in self.IDS} for _ in range(12)]
+        for case, verdict_of in enumerate(cases):
+            blocks = ci_mutants.split([(TABLE, i) for i in self.IDS], 2)
+            plain = ["\n".join(self.line(i, verdict_of[i], rng.choice(self.DETAILS)) for _, i in block) for block in blocks]
+            got = self.summary([wire(t) for t in plain])
+            # today's summary cut the text of a job at "\n" and read the lines: the same text through a decoder that only cuts
+            with mock.patch.object(ci_mutants, "_decode_lines", lambda text: text.split("\n")):
+                want = self.summary(plain)
+            self.assertEqual(got, want, (case, plain))
+            self.assertIn("ci_mutants: summary: 6 mutants: ", got[1])
+
+    def test_an_encoded_empty_list_is_no_line_for_every_id(self):  # CI30.T row 1.1 through the summary
+        code, out, err = self.summary([ci_mutants._encode_lines([]), wire("\n".join(self.plain_parts()[1:]))])
+        self.assertEqual((code, err), (1, ""), out)
+        for ident in self.IDS[:3]:
+            self.assertIn("FAIL %s: no line" % ident, out.splitlines())
+        self.assertNotIn("undecodable", out)
+
+    def test_encoded_part_fits_the_shared_budget(self):  # CI30.T row 2: the real tables' ids and tests, seeded
+        rows = real_table_rows()
+        self.assertGreaterEqual(len(rows), 160)
+        rng = random.Random(20261214)
+        cache = {}
+
+        def line_of(ident, modules):
+            pool = sorted(t for m in modules for t in module_test_ids(m, cache))
+            chosen = sorted(rng.sample(pool, min(len(pool), rng.randint(1, ci_proofs.MAX_TESTS))))
+            return "%s: KILLED | 3.9 Ran %d tests FAILED ; 3.13 Ran %d tests FAILED ; tests=%s" % (
+                ident, rng.randint(1, 3000), rng.randint(1, 3000), ",".join(chosen) or "-")
+        lines = [line_of(ident, modules) for ident, modules in rng.sample(rows, 160)]
+        for line in lines:
+            self.assertIsNotNone(ci_mutants.LINE.fullmatch(line), line)
+        encoded = ci_mutants._encode_lines(lines)
+        self.assertLessEqual(len(encoded), (1 << 20) // 40, "160 lines encode to %d characters" % len(encoded))
+        # and the whole run of the tables as they are: at most MAX_PARTS parts together stay below the shared 1 MiB
+        every = {ident: line_of(ident, modules) for ident, modules in rows}
+        blocks = ci_mutants.split([(TABLE, i) for i in every], ci_mutants.MAX_PARTS)
+        sizes = [len(ci_mutants._encode_lines([every[i] for _, i in block])) for block in blocks]
+        self.assertLessEqual(sum(sizes), 1 << 20, sizes)
+
+    def test_summary_refuses_undecodable_lines(self):  # CI30.T row 3 (rows 3.1-3.6, and the rest of the whole-text rule)
+        good = wire("\n".join(self.plain_parts()[:1]))
+        bomb = lambda n: "zlib1:" + base64.b64encode(zlib.compress(b"a" * n, 9)).decode("ascii")  # noqa: E731
+        members = [
+            ("3.1 plain text lines (the old format)", self.plain_parts()[0], "not zlib1 base64 text"),
+            ("3.2 bad base64: one data character", "zlib1:A", "base64: .+"),
+            ("3.2 bad base64: a missing pad", "zlib1:AAA", "base64: .+"),
+            ("3.3 base64 of bytes that are no zlib stream", "zlib1:" + base64.b64encode(b"hello world").decode("ascii"), "zlib: .+"),
+            ("3.4 a zlib bomb, one byte over 8 MiB", bomb((8 << 20) + 1), "larger than 8 MiB"),
+            ("3.4 a zlib bomb of 32 MiB", bomb(4 * (8 << 20)), "larger than 8 MiB"),
+            ("3.5 non-ASCII decompressed bytes", wire("s1: KILLED | caf\xe9"), "not ASCII"),
+            ("3.6 a trailing line break", good + "\n", "not zlib1 base64 text"),
+            ("a leading space", " " + good, "not zlib1 base64 text"),
+            ("a line break inside", good[:12] + "\n" + good[12:], "not zlib1 base64 text"),
+            ("no prefix", good[len("zlib1:"):], "not zlib1 base64 text"),
+            ("an upper-case prefix", "ZLIB1:" + good[len("zlib1:"):], "not zlib1 base64 text"),
+            ("a padding sign inside", "zlib1:AA=A", "not zlib1 base64 text"),
+            ("three padding signs", "zlib1:AAAA===", "not zlib1 base64 text"),
+            ("a character outside the alphabet", "zlib1:AAA*", "not zlib1 base64 text"),
+            ("the prefix of another format", "zlib2:" + good[len("zlib1:"):], "not zlib1 base64 text"),
+        ]
+        for label, bad, reason in members:
+            for k in (1, 2):
+                with self.subTest((label, k)):
+                    values = [good, wire(self.plain_parts()[1])]
+                    values[k - 1] = bad
+                    code, out, err = self.summary(values)
+                    self.assertEqual((code, err), (1, ""), (label, out))
+                    self.assertRegex(out, r"(?m)^FAIL job %d: undecodable lines \(%s\)$" % (k, reason), (label, out))
+                    other = ("s4", "s5", "s6") if k == 1 else ("s1", "s2", "s3")  # the other part is still read
+                    for ident in other:
+                        self.assertNotIn("FAIL %s: no line" % ident, out.splitlines(), label)
+                    self.assertIn("ci_mutants: summary FAILED", out)
+
+    def test_the_decoded_size_limit_is_exact(self):  # CI30.T row 3.4: 8 MiB itself is decoded, one byte more is refused
+        job = lambda n: "zlib1:" + base64.b64encode(zlib.compress(b"a" * n, 9)).decode("ascii")  # noqa: E731
+        code, out, err = self.summary([job(8 << 20), wire(self.plain_parts()[1])])
+        self.assertEqual((code, err), (1, ""), out)  # the 8 MiB line is read, and is no result line
+        self.assertRegex(out, r"(?m)^FAIL job 1: unreadable line ")
+        self.assertNotIn("undecodable", out)
+        code, out, err = self.summary([job((8 << 20) + 1), wire(self.plain_parts()[1])])
+        self.assertRegex(out, r"(?m)^FAIL job 1: undecodable lines \(larger than 8 MiB\)$")
+        self.assertNotIn("unreadable line", out)
+
+    def test_padding_after_a_complete_group_is_refused_where_base64_is_strict(self):  # CI30.T row 3.2, a version difference
+        for pad in range(64):  # a stream whose length is a multiple of 3 has no padding of its own
+            raw = zlib.compress(("s1: KILLED | " + "x" * pad).encode("ascii"), 9)
+            if len(raw) % 3 == 0:
+                break
+        else:
+            self.fail("no stream length is a multiple of 3")
+        text = "zlib1:" + base64.b64encode(raw).decode("ascii")
+        self.assertFalse(text.endswith("="))
+        code, out, err = self.summary([text + "=", wire(self.plain_parts()[1])])
+        self.assertEqual(code, 1, out)
+        if sys.version_info >= (3, 13):  # base64.b64decode(validate=True) is strict from binascii's strict mode (3.9: it accepts the sign)
+            self.assertRegex(out, r"(?m)^FAIL job 1: undecodable lines \(base64: .+\)$")
+        code, out, err = self.summary([text, wire(self.plain_parts()[1])])  # without the extra sign it is read: the line is a result line
+        self.assertNotIn("undecodable", out)
+
+    def test_summary_empty_and_extra_parts(self):  # CI30.T row 4
+        a, b = self.plain_parts()
+        for label, first in (("empty", ""), ("missing", None)):  # 4.1: no lines for k <= N: every id of the part has no line
+            with self.subTest(label):
+                code, out, err = self.summary([first, wire(b)])
+                self.assertEqual((code, err), (1, ""), out)
+                lines = out.splitlines()
+                for ident in ("s1", "s2", "s3"):
+                    self.assertIn("FAIL %s: no line" % ident, lines)
+                for ident in ("s4", "s5", "s6"):
+                    self.assertNotIn("FAIL %s: no line" % ident, lines)
+                self.assertNotIn("undecodable", out)
+        for label, value in (("a valid encoding", wire(a)), ("text that is no encoding", "x"), ("the old format", a),
+                             ("a bomb", "zlib1:" + base64.b64encode(zlib.compress(b"a" * ((8 << 20) + 1), 9)).decode("ascii"))):
+            for k in (3, 4, 20):  # 4.2: any value for k > N is past the plan's parts, and is not decoded
+                with self.subTest((label, k)):
+                    values = [wire(a), wire(b)] + [""] * (k - 3) + [value]
+                    code, out, err = self.summary(values)
+                    self.assertEqual((code, err), (1, ""), out)
+                    self.assertRegex(out, r"(?m)^FAIL job %d: lines past the plan's 2 parts$" % k)
+                    self.assertIn("ci_mutants: summary FAILED (1 problems)", out)
+                    self.assertNotIn("undecodable", out)
+        code, out, err = self.summary([wire(a), wire(b), ""])  # an empty value above N is fine
+        self.assertEqual((code, err), (0, ""), out)
+
+    def test_transport_pc1_rows(self):  # CI30.T row 6: K1 (4300 and 4301 digits), K2 (U+1E030), K3 (the group type)
+        good = wire(self.plain_parts()[1])
+        for label, bad, reason in (("6.1 K1: 4301 base64 digits", "zlib1:" + "A" * 4301, "base64: .+"),
+                                   ("6.2 K1: 4300 base64 digits", "zlib1:" + "A" * 4300, "zlib: .+"),
+                                   ("6.3 K2: U+1E030 after the prefix", "zlib1:\U0001e030", "not zlib1 base64 text"),
+                                   ("6.3 K2: U+1E030 inside the digits", "zlib1:AAAA\U0001e030AAAA", "not zlib1 base64 text"),
+                                   ("6.3 K2: U+1E030 as the prefix", "\U0001e030", "not zlib1 base64 text")):
+            with self.subTest(label):
+                code, out, err = self.summary([bad, good])
+                self.assertEqual((code, err), (1, ""), out)
+                self.assertRegex(out, r"(?m)^FAIL job 1: undecodable lines \(%s\)$" % reason, out)
+        # 6.4 K3: an exception that is not an Exception, raised by the zlib seam, is not caught as a refusal and ends main()
+        group = getattr(builtins, "Base" + "Exception" + "Group", None)  # absent on 3.9: that member is the plain BaseException below
+        members = [SeamStop("seam")] + ([group("seam", [SeamStop("inner")])] if group is not None else [])
+        for exc in members:
+            with self.subTest(type(exc).__name__):
+                with mock.patch.object(ci_mutants.zlib, "decompressobj", side_effect=exc):
+                    with self.assertRaises(type(exc)) as caught:
+                        self.summary([good, good])
+                self.assertIs(caught.exception, exc)
+
+    def test_decode_exact_type(self):  # CI30.T row 7: the summary passes an exact str from the environment; nothing else is decoded
+        text = wire("s1: KILLED")
+        self.assertEqual(ci_mutants._decode_lines(text), ["s1: KILLED"])  # control: the exact str
+        for label, value in (("7.1 a str subclass", StrSub(text)), ("7.2 bytes", text.encode("ascii")), ("7.2 None", None),
+                             ("an int", 1), ("a list", [text]), ("an empty str subclass", StrSub(""))):
+            with self.subTest(label):
+                with self.assertRaises(ci_mutants._Refused) as caught:
+                    ci_mutants._decode_lines(value)
+                self.assertIn("exact str", str(caught.exception))
+        with self.assertRaises(ci_mutants._Refused) as caught:  # the empty exact str is no encoding either
+            ci_mutants._decode_lines("")
+        self.assertEqual(str(caught.exception), "not zlib1 base64 text")
 
 
 # ---- the real runner on a real fixture ----------------------------------------------------------------------------
@@ -2113,10 +2395,10 @@ class TwentyPartsTest(Fx):
                     self.assertEqual((code, err), (0, ""), (k, out))
                     with open(path, encoding="utf-8") as fh:
                         text = fh.read()
-                    m_out = re.fullmatch(r"lines_%d<<(ci_mutants_[0-9a-f]{32})\n(.*)\n\1\n" % k, text, re.S)
+                    m_out = re.fullmatch(r"lines_%d=(zlib1:[A-Za-z0-9+/]*={0,2})\n" % k, text)  # (edited on purpose, CI30.T)
                     self.assertIsNotNone(m_out, text)
                     self.assertTrue(verdicts(out), (k, out))  # every part holds at least one id
-                    env["MUTANT_LINES_%d" % k] = m_out.group(2)
+                    env["MUTANT_LINES_%d" % k] = m_out.group(1)
                     ran.extend(verdicts(out))
                     self.assertEqual(self.status(), "")
                 self.assertEqual(sorted(ran), ids)  # the parts together run every id once
@@ -2408,7 +2690,7 @@ class JobEnvTest(Fx):  # F-20261126-zzcq (G1: a job index outside 1..parts) and 
 
     def summary(self, parts, env):
         self.ipp = -(-len(self.IDS) // parts)  # the ids per part that make the plan hold ``parts`` parts
-        return self.call(self.argv("summary", parts=parts), env=env)
+        return self.call(self.argv("summary", parts=parts), env=wire_env(env))  # (edited on purpose, CI30.T: the job-output form)
 
     def test_the_valid_environment_passes(self):  # G1 control
         self.setup_repo()
@@ -2564,7 +2846,10 @@ class JobEnvTest(Fx):  # F-20261126-zzcq (G1: a job index outside 1..parts) and 
             code, out, err = self.summary(parts, env)
             why = "seed=%d case=%d parts=%d k=%d %s\n%s" % (seed, n, parts, k, label, out)
             self.assertEqual(code, 1, why)
-            self.assertRegex(out, r"(?m)^FAIL (job %d: unreadable line|s\d: no line)" % k, why)
+            if char.isascii():
+                self.assertRegex(out, r"(?m)^FAIL (job %d: unreadable line|s\d: no line)" % k, why)
+            else:  # (edited on purpose, CI30.T: the transport refuses non-ASCII text before any line is read)
+                self.assertRegex(out, r"(?m)^FAIL job %d: undecodable lines \(not ASCII\)$" % k, why)
             self.assertEqual(err, "", why)
         for n in range(20):  # the valid environment and the empty lines of "\n" stay accepted (control)
             parts = rng.choice([1, 2, 3])
@@ -2754,8 +3039,9 @@ class JobEnvTest(Fx):  # F-20261126-zzcq (G1: a job index outside 1..parts) and 
                 os.chmod(path, 0o600)
                 with open(path, "rb") as fh:
                     text = fh.read().decode("utf-8")
-                self.assertTrue(text.startswith("BEFORE\n" if kind in ("existing-file", "write-only-file") else "lines_1<<ci_mutants_"), why)
-                self.assertIn("i1: SURVIVED", text, why)
+                self.assertTrue(text.startswith("BEFORE\nlines_1=zlib1:" if kind in ("existing-file", "write-only-file")
+                                                else "lines_1=zlib1:"), why)  # (edited on purpose, CI30.T: was "lines_1<<ci_mutants_")
+                self.assertIn("i1: SURVIVED", "\n".join(unwire(re.search(r"(?m)^lines_1=(zlib1:[^\n]*)$", text).group(1))), why)
             if kind == "relative":
                 self.assertEqual(self.status(), "", why)  # nothing was written below the repository root either
             self.assertEqual(self.status(), "", why)
@@ -3259,10 +3545,11 @@ class PartsTest(Fx):  # rows 11, 12, 13
             code, out, err = self.call(self.argv(parts=2, part=k), execute=Fake(self.root), env={"GITHUB_OUTPUT": path})
             with open(path, encoding="utf-8") as fh:
                 text = fh.read()
-            m = re.fullmatch(r"lines_%d<<(ci_mutants_[0-9a-f]{32})\n(.*)\n\1\n" % k, text, re.S)
+            m = re.fullmatch(r"lines_%d=(zlib1:[A-Za-z0-9+/]*={0,2})\n" % k, text)  # (edited on purpose, CI30.T)
             self.assertIsNotNone(m, text)
-            self.assertEqual(len(m.group(2).splitlines()), 5 if k == 1 else 4)  # 9 ids: blocks of 5 and 4
-            self.assertEqual(sorted(verdicts(m.group(2))), sorted(verdicts(out)))
+            got = unwire(m.group(1))
+            self.assertEqual(len(got), 5 if k == 1 else 4)  # 9 ids: blocks of 5 and 4
+            self.assertEqual(sorted(verdicts("\n".join(got))), sorted(verdicts(out)))
 
     def test_the_part_count_of_summary_must_equal_the_plans(self):  # row 14
         self.ids(9)
@@ -3334,7 +3621,7 @@ INTERNAL_NAMES = ("Refused Stop show clean number parse git tracked_files tree_p
                   "command_plan").split()
 # Private functions added after the rename by the final-review fixes (F-20261126-5nhg: the import closure of the oracle).
 ADDED_PRIVATE = {"_import_closure", "_" + "parse_module", "_" + "verdict", "_" + "killers", "_" + "mutated_run",
-                 "_" + "proof_line", "_" + "of_modules"}  # (the last five: CImut T3; built, so that this file's own scan does not find them)  # (the second, F-20261126-7bbd, is built: PRIVATE_USES_HERE stays as it was)
+                 "_" + "proof_line", "_" + "of_modules", "_" + "encode_lines", "_" + "decode_lines"}  # (edited on purpose, CI30.T: the last two are new, 50 in all)  # (the five before them: CImut T3; built, so that this file's own scan does not find them)  # (the second, F-20261126-7bbd, is built: PRIVATE_USES_HERE stays as it was)
 PRIVATE_NAMES = {"_" + name for name in INTERNAL_NAMES} | ADDED_PRIVATE
 # The private names of ci_mutants that this test module itself uses, each with the reason (E0: "nothing outside the module
 # uses a private name" has this one exception, because the tests name the refusal class of E2-E4).
@@ -3346,7 +3633,9 @@ PRIVATE_USES_HERE = {"_Refused": "the named error of split, open_target and coun
                      "_load_table": "T17: the same (the rows of one table, each with its target path)",
                      "_stale": "Task CImut T2: the seam of the proof records; a test replaces it to model a PROVEN id, and a test pins its docstring",
                      "_regular_problem":"F5: a test pins the text of this function's docstring (the link-count clause); a "
-                                         "docstring cannot be read through a public name"}
+                                         "docstring cannot be read through a public name",
+                     "_encode_lines": "CI30.T row 1 and 2: the round trip and the size of the encoded lines of a part",
+                     "_decode_lines": "CI30.T row 1 and 7: the round trip, and the exact-type refusal (the summary only ever passes a str)"}
 
 
 # A private name that a file outside the module uses on another module's own object: {path: {alias of that module: names}}.
@@ -3403,7 +3692,7 @@ class InterfaceNamesTest(unittest.TestCase):  # E0
         self.assertEqual(public, PUBLIC_NAMES)
         self.assertEqual(len(names), len(set(names)))  # no name defined twice
         self.assertEqual(len(INTERNAL_NAMES), 41)
-        self.assertEqual(len(PRIVATE_NAMES), 48)
+        self.assertEqual(len(PRIVATE_NAMES), 50)  # (edited on purpose, CI30.T: was 48; _encode_lines and _decode_lines are new)
 
     def test_the_generated_private_list_equals_the_expected_set(self):  # E0
         self.assertEqual(self.module_names()[1], PRIVATE_NAMES)
@@ -3821,7 +4110,7 @@ class ProvenTest(WireFx):  # rows 1, 12
         code, out, err, fake = self.run_all(killed_by_mutation)
         line = [ln for ln in out.splitlines() if ln.startswith("i2: ")]
         code, out, err = self.call(self.argv("summary", mode="push"), env={
-            "MUTANT_PLAN_RESULT": "success", "MUTANT_RESULT": "success", "MUTANT_LINES_1": "\n".join(line)})
+            "MUTANT_PLAN_RESULT": "success", "MUTANT_RESULT": "success", "MUTANT_LINES_1": wire("\n".join(line))})
         self.assertEqual(code, 0, out)
         self.assertIn("proven: i1 (%s) PROVEN | at %s" % (TABLE, self.proof_sha), out.splitlines())
         self.assertIn("ci_mutants: summary: 1 mutants: KILLED 1", out)
@@ -4172,7 +4461,7 @@ class SummaryProofLineTest(WireFx):  # row 9
     def summary(self, line_texts, **kw):
         lines = "\n".join(line_texts)
         return self.call(self.argv("summary", mode="push", **kw), env={
-            "MUTANT_PLAN_RESULT": "success", "MUTANT_RESULT": "success", "MUTANT_LINES_1": lines})
+            "MUTANT_PLAN_RESULT": "success", "MUTANT_RESULT": "success", "MUTANT_LINES_1": wire(lines)})
 
     def test_one_proof_line_per_killed_id_after_the_listing(self):  # row 9
         self.proofed({}, tables={TABLE: SIMPLE})
@@ -4238,7 +4527,7 @@ class RoundTripTest(WireFx):  # row 9, the end-to-end run of the brief (item 6)
         self.assertEqual((code, verdicts(out)), (0, {"i1": "KILLED", "i2": "KILLED", "i3": "SURVIVED"}), out)
         job_lines = "\n".join(ln for ln in out.splitlines() if LINE.match(ln))
         code, out, err = self.call(self.argv("summary", mode="full"), env={
-            "MUTANT_PLAN_RESULT": "success", "MUTANT_RESULT": "success", "MUTANT_LINES_1": job_lines})
+            "MUTANT_PLAN_RESULT": "success", "MUTANT_RESULT": "success", "MUTANT_LINES_1": wire(job_lines)})
         self.assertEqual(code, 0, out)
         log = os.path.join(self.tmp, "summary.log")
         with open(log, "w") as fh:

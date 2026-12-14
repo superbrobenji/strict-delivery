@@ -69,13 +69,15 @@ baseline, a runner failure or a dirty tree. A KILLED line ends with `` ; tests=<
 of the id's KILL modules that failed on both interpreters (``ci_proofs.killing_tests`` of each interpreter's output; a test of another
 module, imported by a killing one, is left out), sorted, at most ``ci_proofs.MAX_TESTS``, or
 `` ; tests=-`` when either interpreter's failures cannot be read or no such test failed on both. The lines are also appended to the file named by the environment variable
-GITHUB_OUTPUT as the multi-line output ``lines_<K>``: GITHUB_OUTPUT must be an absolute path of valid UTF-8 text that names a
+GITHUB_OUTPUT as the one-line output ``lines_<K>=zlib1:<base64>``, the lines joined by "\\n" and compressed (zlib level 9, then
+base64: the 20 parts share the 1 MiB of a job's outputs; ``_encode_lines``, ``_decode_lines``). GITHUB_OUTPUT must be an absolute path of valid UTF-8 text that names a
 regular file or a file that does not exist yet, reached without a symbolic link in any component (the file included; every
 component is opened with O_NOFOLLOW from the root, so a swap after the check is refused too); a symbolic link, a directory,
 a FIFO or another special file, a name too long, a path that is not UTF-8 text (a lone surrogate, a surrogate-escaped byte)
 or does not name a file is ``ERROR output: <reason>`` and exit 1, never a traceback. ``summary --parts N`` recomputes the plan
 (N must equal its count) and reads the plan job's result (MUTANT_PLAN_RESULT), the matrix job's aggregate result
-(MUTANT_RESULT) and the lines of each part (MUTANT_LINES_1..MUTANT_LINES_20) from the environment. It fails unless the plan
+(MUTANT_RESULT) and the lines of each part (MUTANT_LINES_1..MUTANT_LINES_20, each empty, meaning no lines, or the encoded text above;
+any other text is ``FAIL job k: undecodable lines (<reason>)``) from the environment. It fails unless the plan
 job is ``success`` and the matrix job is ``success`` (N > 0) or ``skipped`` (N = 0), and on a missing, duplicated, unknown
 or unreadable line, a line of an id the plan did not run, a non-empty MUTANT_LINES_k with k above N, and any NOT_APPLIED,
 TIMEOUT or ERROR; survivors, SPLIT ids, PROVEN ids and NOT_SAMPLED ids are listed and do not fail it. After that listing it
@@ -96,6 +98,7 @@ unreadable or unparsable one; the run is refused before anything is mutated). Ex
 test modules, or the test ids of a targeted run). POSIX only.
 """
 import ast
+import base64
 import hashlib
 import os
 import re
@@ -105,6 +108,7 @@ import stat
 import subprocess
 import sys
 import threading
+import zlib
 
 from tests import ci_proofs
 
@@ -121,6 +125,8 @@ MODES = ("pr", "full", "push")
 SAMPLE_PERCENT = 25  # v0.2's mutants.sample_percent default (V2-65 cut 3)
 IDS_PER_PART = 8  # the plan cuts the ids to run into parts of at most this many
 MAX_PARTS = 20  # and into at most this many parts
+LINES_FORMAT = "zlib1:"  # the start of a part's lines on the wire: zlib level 9, then base64 (the 20 parts share 1 MiB of job outputs)
+MAX_DECODED_BYTES = 8 << 20  # the most a part's lines may inflate to: a bomb is refused, never expanded
 
 NUMBER = re.compile(r"[1-9][0-9]{0,5}")  # at most six digits: option values are never long numeric text
 PARTS_NUMBER = re.compile(r"0|[1-9][0-9]{0,5}")  # --parts of summary may be 0 (a plan with nothing to run)
@@ -135,6 +141,7 @@ ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 MODULE = re.compile(r"tests\.test[A-Za-z0-9_]*")
 PATH_CHARS = re.compile(r"[A-Za-z0-9_./+@=,-]+")
 LINE = re.compile(r"([A-Za-z0-9][A-Za-z0-9._-]{0,63}): (KILLED|SURVIVED|SPLIT|NOT_APPLIED|TIMEOUT|ERROR)( \|[ -~]*)?")  # the detail is printable ASCII
+ENCODED = re.compile(r"zlib1:[A-Za-z0-9+/]*={0,2}")  # a part's lines on the wire: LINES_FORMAT and base64 text, no line break
 RAN = re.compile(r"^Ran (\d+) tests?", re.M)
 TESTS = re.compile(r"(?:^| ; )tests=([^ ;|]*)$")  # the end of a KILLED line's detail: the tests that killed the id
 PROVEN_PREFIX = "PROVEN at "  # what _stale returns for a proven id, followed by the proof's sha
@@ -176,6 +183,43 @@ def _clean(text, limit=200):
     text = text if len(text) <= limit else text[:limit] + "..."
     text = text.encode("ascii", "backslashreplace").decode("ascii")
     return re.sub(r"[^ -~]", lambda m: "\\x%02x" % ord(m.group()), text)
+
+
+# ---- the lines of a part on the wire --------------------------------------------------------------------------------
+def _encode_lines(lines):
+    """The one-line text of the result ``lines`` of a part (each a LINE, so ASCII) that ``run`` writes to GITHUB_OUTPUT:
+    LINES_FORMAT, then the base64 of the zlib level 9 compression of the lines joined by "\\n". No list of lines gives text
+    with a line break in it (base64 has none)."""
+    return LINES_FORMAT + base64.b64encode(zlib.compress("\n".join(lines).encode("ascii"), 9)).decode("ascii")
+
+
+def _decode_lines(text):
+    """The list of lines ``text`` (an exact str, from the environment) encodes: the decoded text cut at "\\n" only. An empty
+    list of lines encodes to the text that decodes to ``[""]``. Anything else raises _Refused with the reason: ``not zlib1
+    base64 text`` (ENCODED does not match the whole text, a trailing line break included), ``base64: <error>``,
+    ``zlib: <error>``, ``larger than 8 MiB`` (the text inflates to more than MAX_DECODED_BYTES: at most that many bytes are
+    inflated, then one more is asked for) or ``not ASCII``. An exception of the zlib or base64 module that is none of these
+    is not caught."""
+    if type(text) is not str:
+        raise _Refused("text must be an exact str (a subclass, bytes or another type is refused), got type %s"
+                       % _clean(type(text).__name__, 40))
+    if ENCODED.fullmatch(text) is None:
+        raise _Refused("not zlib1 base64 text")
+    try:
+        data = base64.b64decode(text[len(LINES_FORMAT):], validate=True)
+    except ValueError as err:  # binascii.Error
+        raise _Refused("base64: %s" % _clean(str(err), 80))
+    inflater = zlib.decompressobj()
+    try:
+        inflated = inflater.decompress(data, MAX_DECODED_BYTES + 1)
+    except zlib.error as err:
+        raise _Refused("zlib: %s" % _clean(str(err), 80))
+    if len(inflated) > MAX_DECODED_BYTES or inflater.unconsumed_tail:
+        raise _Refused("larger than 8 MiB")
+    try:
+        return inflated.decode("ascii").split("\n")
+    except UnicodeDecodeError:
+        raise _Refused("not ASCII")
 
 
 # ---- arguments ----------------------------------------------------------------------------------------------------
@@ -888,8 +932,8 @@ def _run_rows(root, rows, tracked, protected_files, pythons, timeout, execute, e
 
 def _write_output(env, items):
     """Append ``items``, a list of (name, text, multiline), to the GITHUB_OUTPUT file: a multi-line output
-    ``name<<delimiter`` (the lines of a part), or the one line ``name=text`` (a number or a JSON list, never a newline);
-    the problem text, or ''.
+    ``name<<delimiter`` (no caller asks for it since Task CI30.T), or the one line ``name=text`` (a number, a JSON list or
+    the encoded lines of a part, never a newline); the problem text, or ''.
 
     GITHUB_OUTPUT missing: nothing is written (a local run; the summary fails ``no line`` for every id of the part).
     Set, it must be an absolute path (empty or relative: refused) of valid UTF-8 text (a lone surrogate or a surrogate-escaped
@@ -1161,7 +1205,7 @@ def _command_run(opts, root, execute, env):
     files = set(PROTECTED_FILES) | _import_closure(root, sorted({m for r in rows for m in r.modules}))
     errored = _run_rows(root, todo, tracked, {f.lower() for f in files}, opts["--python"],
                         opts.get("--timeout", DEFAULT_TIMEOUT), execute, emit)
-    problem = _write_output(env, [("lines_%d" % k, "\n".join(lines), True)])
+    problem = _write_output(env, [("lines_%d" % k, _encode_lines(lines), False)])
     if problem:
         _say("ERROR output: " + problem)
         return 1
@@ -1206,7 +1250,14 @@ def _command_summary(opts, root, env):
         if k > n and text != "":
             problems.append("FAIL job %d: lines past the plan's %d parts" % (k, n))
             continue
-        for text_line in text.split("\n"):  # the lines are cut at "\n" only
+        if text == "":  # no lines (a part that did not run: its ids fail ``no line`` below)
+            continue
+        try:
+            decoded = _decode_lines(text)
+        except _Refused as err:
+            problems.append("FAIL job %d: undecodable lines (%s)" % (k, err))
+            continue
+        for text_line in decoded:  # the lines are cut at "\n" only
             if text_line == "":
                 continue
             m = LINE.fullmatch(text_line)
