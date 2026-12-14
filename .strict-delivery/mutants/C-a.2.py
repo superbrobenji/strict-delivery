@@ -1,13 +1,16 @@
 # CI mutant table of Task C-a.2 (the docs suite runs only when strict-delivery.yml does not; tests/ci_changes.py is not a protected path).
-# Sized by stream-common lines 84-90 and 100: per-operand ids only on the matcher's guard conditions (the order of include and exclude, the
-# `!` handling, the `**` prefix and suffix tests, the `.md` suffix), boundary variants only; one id on each other guard condition of the
-# module: the refusal of an entry in _form (:70 the empty or special entry, :80 the star in the stem), the keys and entries read_patterns
-# refuses (:114, :119), the shape of a git result (:155), the exit and the output of a git call, the empty and the over-300 change lists
-# (:177, the limit) and the refusal report of main (:253); one id each for the refusal message and the over-300 message. Not planted, by
-# line 100 (a call, constant or argument that is not a condition) and line 84 rule 4 (the generated matrix of test_matcher_generated
-# already enumerates the forms of the real lists): the SPECIAL character set, the REF and COMMIT patterns, the git timeout, the argv
-# grammar and the type checks of main (tests.test_ci_changes TypesTest holds their rows). The refusal conditions of _form are not in
-# that matrix (its entries are the accepted forms): the hand-written BAD list of test_unknown_pattern_runs_suite kills their ids.
+# Sized by stream-common lines 84-90 and 100: per-operand ids (line 84 rule 1; the boundary variant or the dropped operand, rule 2) on
+# every guard condition of the module that has more than one operand: the matcher's order of include and exclude, the `!` handling, the
+# `**` prefix and suffix tests, the `.md` suffix, the empty or special entry of _form (:74, two operands), the tail and the stem of an
+# X/** entry (:84, three), the two elifs of read_patterns (:116 and :121, two operands each), the shape of a git result (:159, four) and
+# the NUL end of the diff (:175, two); one id on each single-operand guard condition: the keys and entries read_patterns refuses (:118,
+# :123), the exit of each git call (:167, :173), the empty and the over-3000 change lists (:181, :183, the limit) and the refusal report
+# of main (:259); one id each for the refusal message and the over-3000 message. Not planted, by line 100 (a call, constant or argument
+# that is not a condition) and line 84 rule 4 (the generated matrix of test_matcher_generated already enumerates the forms of the real
+# lists): the SPECIAL character set, the REF and COMMIT patterns, the git timeout, the argv grammar and the type checks of main
+# (tests.test_ci_changes TypesTest holds their rows). No operand of the conditions above is in that matrix (its entries are the
+# accepted forms): the hand-written BAD list of test_unknown_pattern_runs_suite kills the ids of _form, test_supported_forms_and_the_generator
+# the ids of read_patterns and test_git_failure_runs_suite the ids of the git result.
 M = {
     'ci-ca2-included-order': ('tests/ci_changes.py', '    for entry in patterns:\n        negated, form, stem = _form(entry)\n', '    for entry in reversed(patterns):\n        negated, form, stem = _form(entry)\n'),
     'ci-ca2-included-keep': ('tests/ci_changes.py', '            keep = not negated\n', '            keep = negated\n'),
@@ -20,12 +23,24 @@ M = {
     'ci-ca2-merge-base-exit': ('tests/ci_changes.py', '    if code != 0:\n        raise _Fallback("git merge-base failed', '    if code < 0:\n        raise _Fallback("git merge-base failed'),
     'ci-ca2-diff-exit': ('tests/ci_changes.py', '    if code != 0:\n        raise _Fallback("git diff failed', '    if code < 0:\n        raise _Fallback("git diff failed'),
     'ci-ca2-diff-nul': ('tests/ci_changes.py', 'if out and not out.endswith(b"\\0"):', 'if not out.endswith(b"\\0"):'),
+    'ci-ca2-diff-nul-end': ('tests/ci_changes.py', 'if out and not out.endswith(b"\\0"):', 'if out:'),
     'ci-ca2-message-unsupported': ('tests/ci_changes.py', '"unsupported pattern %s (it is empty', '"unsupported entry %s (it is empty'),
     'ci-ca2-form-refusal': ('tests/ci_changes.py', '    if not body or SPECIAL_RE.search(body):\n', '    if not body and SPECIAL_RE.search(body):\n'),
+    'ci-ca2-form-empty': ('tests/ci_changes.py', '    if not body or SPECIAL_RE.search(body):\n', '    if SPECIAL_RE.search(body):\n'),
+    'ci-ca2-form-special': ('tests/ci_changes.py', '    if not body or SPECIAL_RE.search(body):\n', '    if not body:\n'),
+    'ci-ca2-form-tail': ('tests/ci_changes.py', 'if body.endswith(tail) and stem and', 'if stem and'),
+    'ci-ca2-form-stem': ('tests/ci_changes.py', 'body.endswith(tail) and stem and "*"', 'body.endswith(tail) and "*"'),
     'ci-ca2-form-star-stem': ('tests/ci_changes.py', 'and stem and "*" not in stem:', 'and stem:'),
+    'ci-ca2-read-block-on': ('tests/ci_changes.py', 'elif block != "on" and indent == 4:', 'elif block == "on" and indent == 4:'),
+    'ci-ca2-read-indent-key': ('tests/ci_changes.py', 'elif block != "on" and indent == 4:', 'elif block != "on" and indent != 4:'),
+    'ci-ca2-read-block-paths': ('tests/ci_changes.py', 'elif block == "paths" and indent == 6:', 'elif block != "paths" and indent == 6:'),
+    'ci-ca2-read-indent-entry': ('tests/ci_changes.py', 'elif block == "paths" and indent == 6:', 'elif block == "paths" and indent != 6:'),
     'ci-ca2-read-key': ('tests/ci_changes.py', 'if key not in ("types", "paths"):', 'if key not in ("types", "paths", "branches"):'),
     'ci-ca2-read-entry': ('tests/ci_changes.py', '            if found is None:\n', '            if found is False:\n'),
+    'ci-ca2-call-tuple': ('tests/ci_changes.py', 'if type(result) is not tuple or len(', 'if len('),
+    'ci-ca2-call-length': ('tests/ci_changes.py', 'or len(result) != 2 or', 'or len(result) < 2 or'),
     'ci-ca2-call-shape': ('tests/ci_changes.py', 'or type(result[0]) is not int or', 'or not isinstance(result[0], int) or'),
+    'ci-ca2-call-bytes': ('tests/ci_changes.py', ' or type(result[1]) is not bytes:', ':'),
     'ci-ca2-names-empty': ('tests/ci_changes.py', '    if not names:\n', '    if names is None:\n'),
     'ci-ca2-changed-limit': ('tests/ci_changes.py', 'if len(names) > 3000:', 'if len(names) >= 3000:'),
     'ci-ca2-message-limit': ('tests/ci_changes.py', '"more than 3000 files changed (GitHub\'s', '"more than 3000 files were changed (GitHub\'s'),
@@ -43,12 +58,24 @@ KILL = {
     'ci-ca2-merge-base-exit': ('tests.test_ci_changes',),
     'ci-ca2-diff-exit': ('tests.test_ci_changes',),
     'ci-ca2-diff-nul': ('tests.test_ci_changes',),
+    'ci-ca2-diff-nul-end': ('tests.test_ci_changes',),
     'ci-ca2-message-unsupported': ('tests.test_ci_changes',),
     'ci-ca2-form-refusal': ('tests.test_ci_changes',),
+    'ci-ca2-form-empty': ('tests.test_ci_changes',),
+    'ci-ca2-form-special': ('tests.test_ci_changes',),
+    'ci-ca2-form-tail': ('tests.test_ci_changes',),
+    'ci-ca2-form-stem': ('tests.test_ci_changes',),
     'ci-ca2-form-star-stem': ('tests.test_ci_changes',),
+    'ci-ca2-read-block-on': ('tests.test_ci_changes',),
+    'ci-ca2-read-indent-key': ('tests.test_ci_changes',),
+    'ci-ca2-read-block-paths': ('tests.test_ci_changes',),
+    'ci-ca2-read-indent-entry': ('tests.test_ci_changes',),
     'ci-ca2-read-key': ('tests.test_ci_changes',),
     'ci-ca2-read-entry': ('tests.test_ci_changes',),
+    'ci-ca2-call-tuple': ('tests.test_ci_changes',),
+    'ci-ca2-call-length': ('tests.test_ci_changes',),
     'ci-ca2-call-shape': ('tests.test_ci_changes',),
+    'ci-ca2-call-bytes': ('tests.test_ci_changes',),
     'ci-ca2-names-empty': ('tests.test_ci_changes',),
     'ci-ca2-changed-limit': ('tests.test_ci_changes',),
     'ci-ca2-message-limit': ('tests.test_ci_changes',),
@@ -66,11 +93,23 @@ GUARD = (
     'ci-ca2-merge-base-exit',
     'ci-ca2-diff-exit',
     'ci-ca2-diff-nul',
+    'ci-ca2-diff-nul-end',
     'ci-ca2-form-refusal',
+    'ci-ca2-form-empty',
+    'ci-ca2-form-special',
+    'ci-ca2-form-tail',
+    'ci-ca2-form-stem',
     'ci-ca2-form-star-stem',
+    'ci-ca2-read-block-on',
+    'ci-ca2-read-indent-key',
+    'ci-ca2-read-block-paths',
+    'ci-ca2-read-indent-entry',
     'ci-ca2-read-key',
     'ci-ca2-read-entry',
+    'ci-ca2-call-tuple',
+    'ci-ca2-call-length',
     'ci-ca2-call-shape',
+    'ci-ca2-call-bytes',
     'ci-ca2-names-empty',
     'ci-ca2-changed-limit',
     'ci-ca2-main-problem',
