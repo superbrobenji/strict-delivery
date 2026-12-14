@@ -19,7 +19,7 @@ from unittest import mock
 from gates.lib import config, drift, gitinfo, programs
 from gates.lib.result import GateError
 from gates.lib.store import Record
-from tests.helpers import CLEARED_ENV, GitIsolatedTestCase, commit_all, git, make_repo
+from tests.helpers import CLEARED_ENV, GitIsolatedTestCase, commit_all, fixture_gitconfig, git, make_repo
 from tests.tipkinds import set_entry
 
 P = "20261101-x"
@@ -119,9 +119,11 @@ def setUpModule():
     tmp = os.path.realpath(_TMP.name)
     home = os.path.join(tmp, "home")
     os.mkdir(home)
-    _PATCH = mock.patch.dict(os.environ, {"HOME": home, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null"})
+    # the fixture git environment of GitIsolatedTestCase (the run-time guard refuses a creation under any other one)
+    _PATCH = mock.patch.dict(os.environ, {"HOME": home, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": fixture_gitconfig(home)})
     _PATCH.start()
-    for name in CLEARED_ENV:
+    for name in [k for k in os.environ if k.startswith("GIT_") and k not in ("GIT_CONFIG_NOSYSTEM", "GIT_CONFIG_GLOBAL")] + \
+            list(CLEARED_ENV) + ["XDG_CONFIG_HOME"]:
         os.environ.pop(name, None)
     root = os.path.join(tmp, "repo")
     os.mkdir(root)
@@ -249,7 +251,7 @@ def prog_pending(streams, name="20261102-d"):
     return program(streams, name=name)
 
 
-class MergedAt(unittest.TestCase):
+class MergedAt(GitIsolatedTestCase):
     """Rows M1-M19."""
 
     def t(self, name):

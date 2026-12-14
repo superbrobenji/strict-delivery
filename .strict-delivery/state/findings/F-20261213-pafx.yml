@@ -1,0 +1,32 @@
+schema: finding/1
+id: F-20261213-pafx
+status: fixed-unpinned
+source: L2.1a-RT part B task review 1 F1 (residual/b3-rtB-review-1.md)
+severity: LOW
+class: "scan-oracle: option arity and prefix list of the generated product (tests/test_fixture_git_isolation.py:358-366, :829-849) read from git_guard's own _ARG1/_ARG_EQ/_NOARG, so a wrong arity in the guard leaves the product green: --git-dir, --work-tree, --namespace, --config-env, --attr-source (5 of 7 _ARG1; only -C and -c hand-pinned); --config-env=, --work-tree=, --namespace=, --exec-path=, --attr-source=, --list-cmds= (6 of 7 _ARG_EQ); 17 of 19 _NOARG entries"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: L2.1a-RT
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 2555260ad93c0bee9484e783531da0057ec960f9
+    by: controller-residual-27
+  - status: planned
+    sha: a5cfea0d2e6c89480bd59373b6e7dae2021f568b
+    by: implementer-b3-fx2
+  - status: in-progress
+    sha: a5cfea0d2e6c89480bd59373b6e7dae2021f568b
+    by: implementer-b3-fx2
+  - status: fixed-unpinned
+    sha: 0a0049e34bd4d0e8779325212386f20fb945de0f
+    by: implementer-b3-fx2
+review_round: 2
+caused_by_change: true
+dimension: scan oracle

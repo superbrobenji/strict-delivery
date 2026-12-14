@@ -256,7 +256,7 @@ class SchemaFiles(GitIsolatedTestCase):
 
 
 # ---------------------------------------------------------------- TL: transcript lines
-class TranscriptLines(SchemaCase):
+class TranscriptLines(SchemaCase, GitIsolatedTestCase):
     def test_transcript_lines_conform(self):  # TL1
         self.assertEqual(self.tl(good()), [])
         self.assertEqual(self.tl(T("FINDING " + F, "TEST t", "MUTANT revert", run_line(1, "fix", 0))), [])
@@ -510,7 +510,7 @@ class ParseTranscript(GitIsolatedTestCase):
 
 
 # ---------------------------------------------------------------- TE: transcript_errors
-class TranscriptErrors(unittest.TestCase):
+class TranscriptErrors(GitIsolatedTestCase):
     def assertNames(self, errors, *needles):
         self.assertTrue(errors, "expected errors")
         for n in needles:
@@ -1056,7 +1056,7 @@ BAD_IDS_RP13 = ["a b", "it's", "a;rm x", "$(x)", "`x`", 'a"b', "a\\b", "*", "~",
                 "a>b", "a<b", "(x)", "a\tb", " lead", "trail ", "\xe9", U_NEW, U_LOW, "١", "a=b", "a,b", "a:b", "a/b", "a@b"]
 
 
-class RenderPin(unittest.TestCase):
+class RenderPin(GitIsolatedTestCase):
     def test_render_string_quotes_id(self):  # RP1
         d, run = render_pin(cfg_of(STR_T), "adds totals")
         self.assertEqual((d, run), ("runtests -k 'adds totals'", "runtests -k 'adds totals'"))
@@ -1425,7 +1425,7 @@ class RunPin(GitIsolatedTestCase):
 
 
 # ---------------------------------------------------------------- K3, hygiene
-class SourceRules(unittest.TestCase):
+class SourceRules(GitIsolatedTestCase):
     def test_pc1_no_exception_group(self):  # K3
         with open(EVIDENCE_PY, encoding="utf-8") as fh:
             src = fh.read()

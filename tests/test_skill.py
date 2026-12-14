@@ -6,12 +6,13 @@ an owner answer, typed here, never read back from SKILL.md. The only computed or
 playbook/rules.md, both read with the production helpers of tests/prose_check.py. Bad samples are the real file with
 one change each, and assert which check refuses them."""
 import os
+import random
 import re
 import unittest
 
 from tests import prose_check as pc
 from tests.prose_check import SPEC_ROLES, forbidden_hits, section, table_rows
-from tests.test_playbook import sentences
+from tests.test_playbook import glue, pinned_in, sentences
 
 SKILL = "skills/strict-delivery/SKILL.md"
 DESCRIPTION = ("Use at the start of every session, after a compaction, and before every change of any size (code, "
@@ -154,7 +155,7 @@ def check_precedence(t):                         # plan test_precedence_order; P
     for item, key in zip(items, PRECEDENCE_KEYS):
         start = p.index(item)
         need(start <= p.index(key) < start + len(item), "precedence: %r first named outside item %r" % (key, item))
-    need("the higher layer wins" in p, "precedence: the higher layer wins")
+    need(pinned_in("the higher layer wins", p, fold=False), "precedence: the higher layer wins")   # F-20261213-xc5s
 
 
 def check_roles(t):                              # plan test_roles_and_classes_named, roles half; RT1
@@ -183,14 +184,14 @@ def check_classes(t):                            # plan test_roles_and_classes_n
 
 
 def check_search(t):                             # plan test_search_before_asking; DC3
-    need("search before asking" in t.lower(), "search before asking")
+    need(pinned_in("search before asking", t), "search before asking")                      # F-20261213-xc5s
 
 
 def check_phrases(t):                            # plan test_skill_section_phrases
     for h, phrases in SKILL_PHRASES.items():
-        body = section(t, h).lower()
+        body = section(t, h)
         for s in phrases:
-            need(s.lower() in body, "phrase: %s %r" % (h, s))
+            need(pinned_in(s, body), "phrase: %s %r" % (h, s))             # F-20261213-xc5s: a whole word run
 
 
 def section_sentences(body):
@@ -903,6 +904,45 @@ class RepoSkillTest(unittest.TestCase):
                     "stop only the work the difference affects"):
             with self.subTest(new=new):
                 self.assertEqual(t.count(new), 1)
+
+
+class SkillPhraseGlueTest(unittest.TestCase):
+    """F-20261213-xc5s: a required phrase of SKILL.md counts only where no letter or digit touches it, at each check
+    that reads it as text: check_phrases (SKILL_PHRASES), check_precedence and check_search. Each changes the real file."""
+
+    def sites(self, t):
+        """(check, cell, phrase, fold, the message that check raises for the phrase), generated from the literals."""
+        out = [(check_phrases, section(t, h), s, True, "phrase: %s %r" % (h, s))
+               for h, phrases in SKILL_PHRASES.items() for s in phrases]
+        out.append((check_precedence, section(t, "Precedence"), "the higher layer wins", False,
+                    "precedence: the higher layer wins"))
+        out.append((check_search, t, "search before asking", True, "search before asking"))
+        return out
+
+    def test_every_required_phrase_refused_with_a_character_glued_either_side(self):   # seeded: one character per cell
+        t = read(SKILL)
+        want = sum(len(p) for p in SKILL_PHRASES.values()) + 2
+        sites = self.sites(t)
+        self.assertEqual(len(sites), want)
+        for check in (check_phrases, check_precedence, check_search):
+            check(t)                                   # the real file passes each
+        rng = random.Random(20261213)
+        built = 0
+        for check, cell, s, fold, message in sites:
+            for side in ("after", "before"):
+                edge = s[-1] if side == "after" else s[0]
+                if not (edge.isascii() and edge.isalnum()):
+                    continue                           # a backtick or other edge has no letter or digit to touch
+                built += 1
+                ch = rng.choice("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
+                with self.subTest(check=check.__name__, phrase=s, side=side, glued=ch):
+                    self.assertEqual(t.count(cell), 1)
+                    bad = t.replace(cell, glue(cell, s, side, ch), 1)
+                    self.assertNotEqual(bad, t)
+                    with self.assertRaises(AssertionError) as cm:
+                        check(bad)
+                    self.assertEqual(str(cm.exception), message)
+        self.assertGreater(built, 0)
 
 
 if __name__ == "__main__":
