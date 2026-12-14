@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261214-pfx3
+status: open
+source: CI30.1 review 2b (records/ci30-1-review-2b.md, finding 1)
+severity: LOW
+class: "docstring claims of the fix: tests/ci_proofs.py:580-583 and tests/test_ci_proofs.py:1305-1306 say the plan refuses a dirty tree before any row; the code reads the tree problem per row (stale_reason), once per command with a cache"
+siblings: []
+cites:
+  - file: tests/ci_proofs.py
+    lines: 580-583
+    sha: 24d2af4f1aeb16abc6b5ffcb5f31f6d178c32fbc
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: CI30.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 24d2af4f1aeb16abc6b5ffcb5f31f6d178c32fbc
+    by: stream-records
+review_round: 2
+caused_by_change: true
+dimension: docstring claims of the fix
