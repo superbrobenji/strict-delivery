@@ -18,7 +18,7 @@ import subprocess
 import sys
 from unittest import mock
 
-from gates.lib import config, migrations, plugin, templates
+from gates.lib import config, managed, migrations, plugin, templates
 from gates.lib.result import GateError
 from gates.lib.yamlsub import emit
 from gates.tools import init, upgrade
@@ -995,7 +995,9 @@ class TestFrontMatterAndMarkdown(Records):
         top = self.fresh("fmcur")
         self.put_in(top, HANDOFF, self.HEAD + "body \r\n---\n\xe9\n")
         before = snap(top)
-        self.assertEqual(self.plan(root=top), (0, "no changes\n", ""))
+        with mock.patch.object(managed, "_inspect", wraps=managed._inspect) as spy:
+            self.assertEqual(self.plan(root=top), (0, "no changes\n", ""))
+        self.assertIn(HANDOFF, [c.args[1] for c in spy.call_args_list])  # it was read and classified, then left alone
         self.assertEqual(snap(top), before)
 
     def test_front_matter_fake_step_body_identical(self):  # Q-CFG36-2 (a)
@@ -1214,7 +1216,9 @@ class TestBlocks(Records):
     def test_claude_md_plain_lines_are_no_notes(self):  # D: BK9
         top = self.fresh("pc")
         put(os.path.join(top, CLAUDE_MD), "- Specs: `docs/strict-delivery/specs`\n" + claude_block())
-        self.assertEqual(self.plan(root=top), (0, "no changes\n", ""))
+        put(os.path.join(top, GITIGNORE), "docs/strict-delivery/INDEX.md\n" + ignore_block())  # the same line IS a note here
+        self.assertEqual(self.plan(root=top), (0, "no changes\nnote: .gitignore:1: docs/strict-delivery/INDEX.md "
+                                                  "duplicates a block entry\n", ""))
 
 
 SHA = "a" * 40
