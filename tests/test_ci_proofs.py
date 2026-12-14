@@ -1210,6 +1210,8 @@ class CacheTest(Base):
             with open(bad, "wb") as fh:
                 fh.write(b"def (:\n")
         except OSError as err:
+            if err.errno != errno.EILSEQ:  # F-20261214-q248: only the file system's refusal of the name skips; any other error is a failure
+                raise
             self.skipTest("the file system refuses a file name that is not UTF-8 (%s)" % err)
         self.base = commit_all(self.root, "base")
 
@@ -1300,6 +1302,32 @@ class CacheTest(Base):
         plain, cached = self.both(head, rows)
         want = [self.at("src/c.py"), "", self.at("src/c.py"), self.at("src/c.py"), self.at("src/c.py")]
         self.assertEqual((plain, cached), (want, want))
+
+    def build_outcome(self, code):
+        """What ``build_with_a_non_utf8_name`` does when the open of ``sp/bad<0xff>.py`` raises OSError(``code``; None: no errno at
+        all) and every other open is real: "skipped", the OSError it raises, or "built"."""
+        real_open = open
+
+        def refusing(path, *args, **kwargs):
+            if isinstance(path, bytes) and path.endswith(b"bad\xff.py"):
+                raise OSError("no errno") if code is None else OSError(code, os.strerror(code), path)
+            return real_open(path, *args, **kwargs)
+        with mock.patch("builtins.open", refusing):
+            try:
+                self.build_with_a_non_utf8_name()
+            except unittest.SkipTest:
+                return "skipped"
+            except OSError as err:
+                return err
+        return "built"
+
+    def test_the_non_utf8_name_member_skips_only_on_the_name_refusal(self):  # F-20261214-q248 (rows Q.1, Q.2), class: platform skip on any OSError
+        self.assertEqual(self.build_outcome(errno.EILSEQ), "skipped")  # Q.1: the refusal of the name (APFS) skips
+        for code in (errno.EACCES, errno.ENOSPC, errno.EEXIST, errno.EIO, errno.EINVAL, None):  # Q.2: any other OSError is raised
+            with self.subTest(errno.errorcode.get(code, "no errno")):
+                got = self.build_outcome(code)
+                self.assertIsInstance(got, OSError, got)  # (a skip or a built tree is the failure)
+                self.assertEqual(got.errno, code)
 
     # -- row 4 (and the hardening rows of line 49, the matrix of line 69: role x state x with and without the cache)
     def test_cache_keeps_refusals(self):  # row 4 (R4.1-R4.9, the 7 states of line 49 and the member "a non-UTF-8 name")
