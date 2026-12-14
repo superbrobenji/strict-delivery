@@ -1371,6 +1371,26 @@ class Extras(Records):
     def pl(self, top, *flags):
         return self.records_of(top, *flags)
 
+    NAMES = ("pre-commit", "pre-push")
+
+    def hooks(self, top):
+        return os.path.join(os.path.realpath(top), ".git", "hooks")
+
+    def shim(self, name):
+        return githooks.shim(name, githooks.framework_dir())
+
+    def put_hook(self, top, name, state):
+        path = os.path.join(self.hooks(top), name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        if state == "ok":
+            put(path, self.shim(name))
+        elif state == "stale":
+            put(path, self.shim(name) + b"# older\n")
+        elif state == "foreign":
+            put(path, b"#!/bin/sh\necho mine\n")
+        if state != "missing":
+            os.chmod(path, 0o755)
+
 
 class TestCi(Extras):
     """Rows CI1 (12 cells), CI2 (the pin moves to a tag), CI3 (no pin)."""
@@ -1507,26 +1527,6 @@ class TestCi(Extras):
 
 class TestHooks(Extras):
     """Row HK1: 5 hook states x 3 flags, and core.hooksPath."""
-
-    NAMES = ("pre-commit", "pre-push")
-
-    def hooks(self, top):
-        return os.path.join(os.path.realpath(top), ".git", "hooks")
-
-    def shim(self, name):
-        return githooks.shim(name, githooks.framework_dir())
-
-    def put_hook(self, top, name, state):
-        path = os.path.join(self.hooks(top), name)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        if state == "ok":
-            put(path, self.shim(name))
-        elif state == "stale":
-            put(path, self.shim(name) + b"# older\n")
-        elif state == "foreign":
-            put(path, b"#!/bin/sh\necho mine\n")
-        if state != "missing":
-            os.chmod(path, 0o755)
 
     def test_hooks_matrix(self):
         h = lambda top, *names: tuple(os.path.join(self.hooks(top), n) for n in names)  # noqa: E731
@@ -1727,6 +1727,263 @@ class TestExtrasHardening(Extras):
             os.symlink(outdir, os.path.join(top, DEC_DIR))
             got = within(lambda: self.plan(root=top))
             self.assertEqual(got, (1, "FAIL upgrade.migrate.%s: is a symlink; directories must be real directories\n" % DEC_DIR, ""))
+
+
+class TestSharedHooks(Extras):
+    """Row HK14 (D: task-4e.1-domain.md :210): in a linked worktree the hooks directory is the main repository's, shared by
+    every worktree; the plan writes or removes the shims there and says so, in the words of init.py:1137."""
+
+    def note(self, directory):
+        return "note: hooks go to %s, shared by every worktree of this repository\n" % directory
+
+    def test_upgrade_hooks_shared_worktree_note(self):  # HK14, HK14-C
+        common = os.path.join(os.path.realpath(self.r), ".git", "hooks")
+        wt = os.path.join(self.tmp, "wt")
+        git(self.r, "worktree", "add", "-q", wt, "-b", "other")
+        hook_lines = "".join("hook %s\n" % os.path.join(common, n) for n in self.NAMES)
+        remove_lines = "".join("remove %s\n" % os.path.join(common, n) for n in self.NAMES)
+        with self.subTest(root="linked", hooks="yes"):
+            before = snap(wt)
+            self.assertEqual(self.plan("--hooks", "yes", root=wt), (0, hook_lines + self.note(common), ""))
+            self.assertEqual(snap(wt), before)
+        with self.subTest(root="main", hooks="yes"):  # the control: no note in the main worktree
+            self.assertEqual(self.plan("--hooks", "yes", root=self.r), (0, hook_lines, ""))
+        for name in self.NAMES:
+            self.put_hook(self.r, name, "ok")
+        with self.subTest(root="linked", hooks="no"):
+            self.assertEqual(self.plan("--hooks", "no", root=wt), (0, remove_lines + self.note(common), ""))
+        with self.subTest(root="main", hooks="no"):
+            self.assertEqual(self.plan("--hooks", "no", root=self.r), (0, remove_lines, ""))
+        with self.subTest(root="linked", hooks="yes", planned="nothing"):  # both shims already ok: nothing is written
+            self.assertEqual(self.plan("--hooks", "yes", root=wt), (0, "no changes\n", ""))
+
+    def test_upgrade_hooks_note_only_for_the_shared_directory(self):  # HK14 with core.hooksPath inside the worktree
+        common = os.path.join(os.path.realpath(self.r), ".git", "hooks")
+        wt = os.path.join(self.tmp, "wt2")
+        git(self.r, "worktree", "add", "-q", wt, "-b", "other2")
+        git(self.r, "config", "core.hooksPath", ".githooks")  # a relative path: each worktree's own directory, not shared
+        put(os.path.join(wt, ".githooks", "pre-commit"), self.shim("pre-commit"))
+        os.chmod(os.path.join(wt, ".githooks", "pre-commit"), 0o755)
+        put(os.path.join(common, "pre-push"), self.shim("pre-push"))
+        os.chmod(os.path.join(common, "pre-push"), 0o755)
+        got = self.plan("--hooks", "no", root=wt)
+        want = ("remove %s\nremove %s\n" % (os.path.join(os.path.realpath(wt), ".githooks", "pre-commit"),
+                                           os.path.join(common, "pre-push")) + self.note(common))
+        self.assertEqual(got, (0, want, ""))
+
+
+class TestTwoRoles(Extras):
+    """Rows R11, R11-R, MG23, CF5 and FOLD: a file that is two things at once (D: OQ-R11 (a) at :986, MG23 at :133,
+    HR-CF5 at :350) is refused with a conflict line before anything is planned. Every expected line is a literal."""
+
+    SEED = 20261217
+    KEYS = ("context", "architecture", "index")
+    FILES = (CLAUDE_MD, GITIGNORE, WF, CFG, ".git/hooks/pre-commit", ".git/hooks/pre-push")
+    HOOKS = (None, "yes")
+    SPELLINGS = ("exact", "folded")
+    RECORD_DIRS = {"decisions": ".strict-delivery/state/decisions", "findings": ".strict-delivery/state/findings",
+                   "claims": ".strict-delivery/state/claims", "plan_state": ".strict-delivery/state/plans",
+                   "programs": ".strict-delivery/state/programs", "receipts": ".strict-delivery/receipts",
+                   "reviews": "docs/strict-delivery/reviews"}
+
+    def with_paths(self, **paths):
+        return CURRENT + "paths:\n" + "".join("  %s: %s\n" % kv for kv in paths.items())
+
+    def clean(self, top, *flags):
+        """A control cell plans without a conflict (the rendered blocks may differ for a changed layout: the plan can write)."""
+        before = snap(top)
+        code, out, err = self.plan(*flags, root=top)
+        self.assertEqual((code, err), (0, ""))
+        self.assertNotIn("FAIL", out)
+        self.assertEqual(snap(top), before)
+
+    def named_line(self, value, key):
+        return "FAIL upgrade.conflict: %s: named by paths.%s and managed" % (value, key)
+
+    def buildable(self, top, key, value):
+        """The explicit filter: a member whose config the loader itself refuses cannot be built (config.load_read)."""
+        text = self.with_paths(**{key: value}).encode("utf-8")
+        try:
+            config.load_read(top, lambda: text)
+        except GateError:
+            return False
+        return True
+
+    def test_upgrade_named_and_managed_refused(self):  # R11, FOLD, PC1
+        top = self.fresh("r11probe")
+        full = list(itertools.product(self.KEYS, self.FILES, self.HOOKS, self.SPELLINGS))
+        cells = [c for c in full if self.buildable(top, c[0], c[1] if c[3] == "exact" else c[1].upper())]
+        random.Random(self.SEED).shuffle(cells)
+        print("R11 seed=%d dimensions=key%d x file%d x hooks%d x spelling%d product=%d buildable=%d"
+              % (self.SEED, len(self.KEYS), len(self.FILES), len(self.HOOKS), len(self.SPELLINGS), len(full), len(cells)))
+        self.assertEqual(len(full), 72)
+        conflicts = controls = 0
+        for n, (key, rel, hooks, spelling) in enumerate(cells):
+            with self.subTest(key=key, file=rel, hooks=hooks, spelling=spelling):
+                value = rel if spelling == "exact" else rel.upper()
+                shim = rel.startswith(".git/hooks/")
+                flags = () if hooks is None else ("--hooks", hooks)
+                top = self.fresh("r11-%d" % n)
+                self.cfg_text(self.with_paths(**{key: value}), root=top)
+                if shim and hooks is None:  # a shim nothing plans is not managed here: the control cell
+                    controls += 1
+                    self.clean(top, *flags)
+                    continue
+                conflicts += 1
+                self.refused(self.named_line(value, key), *flags, root=top)
+                pl = self.pl(top, *flags)
+                self.assertEqual((pl.writes, pl.records, pl.removals, pl.hooks, pl.notes), ((), (), (), (), ()))
+                self.assertEqual(pl.conflicts, (self.named_line(value, key)[len("FAIL upgrade.conflict: "):],))
+        self.assertEqual((len(cells), conflicts, controls), (72, 60, 12))  # 3 keys x 2 shims x 2 spellings are the controls
+
+    def test_upgrade_named_and_managed_removed_shim(self):  # R11 with a shim planned for removal, inside the repository
+        top = self.fresh("r11rm")
+        for name in self.NAMES:
+            self.put_hook(top, name, "ok")
+        self.cfg_text(self.with_paths(context=".git/hooks/pre-push"), root=top)
+        self.refused(self.named_line(".git/hooks/pre-push", "context"), "--hooks", "no", root=top)
+        git(top, "config", "core.hooksPath", ".githooks")  # the shim in a directory below the root, named by a key
+        put(os.path.join(top, ".githooks", "pre-commit"), self.shim("pre-commit"))
+        os.chmod(os.path.join(top, ".githooks", "pre-commit"), 0o755)
+        self.cfg_text(self.with_paths(index=".githooks/pre-commit"), root=top)
+        self.refused(self.named_line(".githooks/pre-commit", "index"), "--hooks", "no", root=top)
+
+    def test_upgrade_named_and_managed_two_keys_listed(self):  # R11: every conflict is listed, none twice
+        top = self.fresh("r11two")
+        self.cfg_text(self.with_paths(context=CLAUDE_MD, architecture=GITIGNORE, index=CLAUDE_MD), root=top)
+        self.refused(self.named_line(CLAUDE_MD, "context") + "\n" + self.named_line(GITIGNORE, "architecture") + "\n"
+                     + self.named_line(CLAUDE_MD, "index"), root=top)
+
+    def test_upgrade_named_and_managed_record_dir(self):  # R11-R, FOLD
+        n = 0
+        for key, directory in self.RECORD_DIRS.items():
+            parent = directory.rsplit("/", 1)[0]
+            cells = (("equal", directory, True), ("inside", directory + "/ctx.yml", True),
+                     ("deeper", directory + "/a/b/ctx.yml", True), ("folded equal", directory.upper(), True),
+                     ("folded inside", directory.upper() + "/ctx.yml", True),
+                     ("shares the prefix only", directory + "x/ctx.yml", False), ("the parent", parent + "/ctx.yml", False))
+            for name, value, refused in cells:
+                with self.subTest(dir=key, cell=name):
+                    n += 1
+                    top = self.fresh("r11r-%d" % n)
+                    self.cfg_text(self.with_paths(**{key: directory, "context": value}), root=top)
+                    if refused:
+                        self.refused(self.named_line(value, "context"), root=top)
+                    else:
+                        self.clean(top)
+
+    def test_upgrade_named_and_managed_record_dir_other_keys(self):  # D: Q2: architecture is no record; MG23 finds index
+        top = self.fresh("r11o")
+        self.cfg_text(self.with_paths(architecture=DEC_DIR + "/arch.md"), root=top)
+        self.put_in(top, DEC_DIR + "/arch.md", "x\n")
+        self.clean(top)
+
+    def test_upgrade_named_and_managed_path_characters(self):  # PC1: configured paths with non-ASCII characters
+        directory = "déc-\U0001F600"
+        for name, value, refused in (("inside", directory + "/ctx.yml", True),
+                                     ("folded by ASCII only", "DéC-\U0001F600/ctx.yml", True),
+                                     ("another accent is no fold", "dÉc-\U0001F600/ctx.yml", False)):
+            with self.subTest(cell=name):
+                top = self.fresh("pc1-" + str(len(name)))
+                self.cfg_text(self.with_paths(decisions=directory, context=value), root=top)
+                if refused:
+                    self.refused(self.named_line(value, "context"), root=top)
+                else:
+                    self.clean(top)
+
+    def overlap(self, top, **paths):
+        self.cfg_text(self.with_paths(**paths), root=top)
+
+    def inspected(self, top, *flags):
+        """``(plan, rels)``: the plan and every path ``managed._inspect`` read while planning."""
+        seen = []
+        real = managed._inspect
+
+        def spy(root, rel):
+            seen.append(rel)
+            return real(root, rel)
+        with mock.patch.object(managed, "_inspect", side_effect=spy):
+            pl = self.pl(top, *flags)
+        return pl, seen
+
+    def lines(self, *pairs):
+        return "".join("FAIL upgrade.conflict: %s: listed by %s\n" % p for p in pairs)
+
+    def test_upgrade_overlapping_record_dirs(self):  # MG23, I1
+        dec = "%s/%s.yml" % (DEC_DIR, ID_D)
+        fnd = "%s/%s.yml" % (FIND_DIR, ID_F)
+        with self.subTest(cell="control: the default layout, paths.state holds both"):
+            top = self.fresh("mg23c")
+            self.put_in(top, dec, row_text("decision"))
+            self.put_in(top, fnd, row_text("finding"))
+            pl, seen = self.inspected(top)
+            self.assertEqual(pl.records, ((dec, row_text("decision"), row_text("decision").replace("decision/1", "decision/2")),))
+            self.assertEqual((pl.conflicts, seen.count(dec), seen.count(fnd)), ((), 1, 1))  # each file read once
+        with self.subTest(cell="control: one directory inside the other, no file listed twice"):
+            top = self.fresh("mg23n")
+            inner = FIND_DIR + "/d"
+            self.overlap(top, decisions=inner)
+            self.put_in(top, inner + "/" + ID_D + ".yml", row_text("decision"))
+            self.put_in(top, fnd, row_text("finding"))
+            pl, seen = self.inspected(top)
+            self.assertEqual((len(pl.records), pl.conflicts), (1, ()))
+            self.assertEqual((seen.count(inner + "/" + ID_D + ".yml"), seen.count(fnd)), (1, 1))
+        with self.subTest(cell="decisions equal to findings"):
+            top = self.fresh("mg23e")
+            self.overlap(top, findings=DEC_DIR)
+            self.put_in(top, dec, row_text("decision"))
+            self.put_in(top, DEC_DIR + "/index.yml", "x: 1\n")
+            want = self.lines((dec, "decision and finding"), (DEC_DIR + "/index.yml", "decision-index and finding-index"))
+            self.assertEqual(self.plan(root=top), (1, want, ""))
+            pl, seen = self.inspected(top)
+            self.assertEqual((pl.writes, pl.records, seen.count(dec), seen.count(DEC_DIR + "/index.yml")), ((), (), 0, 0))
+            self.assertEqual(len(pl.conflicts), 2)
+        with self.subTest(cell="one directory inside the other, a file listed twice (breakdown and decision)"):
+            top = self.fresh("mg23i")
+            plans = STATE + "/plans"
+            self.overlap(top, decisions=plans + "/p1")
+            self.put_in(top, plans + "/p1/breakdown.yml", "x: 1\n")
+            self.refuse_with(top, [self.lines((plans + "/p1/breakdown.yml", "breakdown and decision"))])
+        with self.subTest(cell="a file-valued key equal to a file another kind lists (index and in-force)"):
+            top = self.fresh("mg23x")
+            self.overlap(top, index=DEC_DIR + "/in-force.md")
+            self.put_in(top, DEC_DIR + "/in-force.md", "x\n")
+            self.refuse_with(top, [self.lines((DEC_DIR + "/in-force.md", "in-force and overview"))])
+        with self.subTest(cell="HR-WF5: a record directory above the workflow"):
+            top = self.fresh("mg23w")
+            self.overlap(top, decisions=".github/workflows")
+            self.put_in(top, WF, workflow("v0.1.0"))
+            self.refuse_with(top, [self.lines((WF, "decision and workflow"))])
+
+    def test_upgrade_overlapping_record_dirs_folded(self):  # MG23, FOLD (CD-5): the same lines, on either kind of volume
+        top = self.fresh("mg23f")
+        upper = ".STRICT-DELIVERY/STATE/DECISIONS"
+        insensitive = os.path.exists(os.path.join(top, ".STRICT-DELIVERY"))  # the volume probe (RU8)
+        self.overlap(top, findings=upper)
+        dec = "%s/%s.yml" % (DEC_DIR, ID_D)
+        self.put_in(top, dec, row_text("decision"))
+        self.put_in(top, DEC_DIR + "/index.yml", "x: 1\n")
+        if not insensitive:  # a case-sensitive volume: a second directory with the same names is the folded twin
+            self.put_in(top, upper + "/" + ID_D + ".yml", row_text("finding"))
+            self.put_in(top, upper + "/index.yml", "x: 1\n")
+        want = self.lines((dec, "decision and finding"), (DEC_DIR + "/index.yml", "decision-index and finding-index"))
+        self.assertEqual(self.plan(root=top), (1, want, ""))
+
+    def test_upgrade_config_inside_record_dir(self):  # CF5, MG22, I4: the config is written once and never as a record
+        old = "schema: config/1\nframework_version: 0.0.0\nprofile: strict\n"
+        cfg_line = "%s: listed by config and %%s\n" % CFG
+        for key, kind in (("decisions", "decision"), ("findings", "finding"), ("receipts", "receipt")):
+            with self.subTest(key=key, context="moved away"):
+                top = self.fresh("cf5-" + key)
+                self.cfg_text(old + "paths:\n  %s: .strict-delivery\n  context: ctx/context.yml\n" % key, root=top)
+                self.refuse_with(top, ["FAIL upgrade.conflict: " + cfg_line % kind])
+                pl = self.pl(top)
+                self.assertEqual((pl.writes, pl.records), ((), ()))
+        with self.subTest(key="decisions", context="the default, inside the same directory"):
+            top = self.fresh("cf5-ctx")
+            self.cfg_text(old + "paths:\n  decisions: .strict-delivery\n", root=top)
+            self.refuse_with(top, [self.named_line(".strict-delivery/context.yml", "context") + "\n",
+                                   "FAIL upgrade.conflict: " + cfg_line % "decision"])
 
 
 class TestExtrasTypes(Extras):

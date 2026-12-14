@@ -366,10 +366,71 @@ def _record_row(root: str, cfg: dict, kind: str, sch: schema.Schema, rel: str, t
     return text, new
 
 
-def _plan_records(root: str, cfg: dict) -> tuple:
-    """Step 2 (plan :4844-4847): the ``(path, old, new)`` of every file ``files_of`` lists that migrates, sorted by path.
-    Every file is classified; one that cannot be carried to the current version is a refusal, listed with the others as
-    ``upgrade.migrate.<file>`` lines, and then nothing at all is written."""
+FILE_KEYS = ("context", "architecture", "index")  # D: OQ-R11: the file-valued keys of ``paths``
+NAMED_TEXT = "%s: named by paths.%s and managed"  # D: OQ-R11 (a); the key is spelled as the config spells it
+LISTED_TEXT = "%s: listed by %s"  # D: MG23 and HR-CF5: a file two kinds (or a kind and a managed file) list
+
+
+def _managed_files(root: str, rows: tuple) -> dict:
+    """``{path: name}`` of the files ``upgrade`` itself writes or removes: the config, the two managed-block files, the
+    workflow (always, whether or not this run plans it) and each planned hook shim (``rows``, absolute paths) that lies
+    below the root. A hooks directory outside the root (a linked worktree's) cannot be named by a ``paths`` key."""
+    found = {config.CONFIG_PATH: "config", managed._KIND_FILE["claude-block"]: "claude-block",
+             managed._KIND_FILE["gitignore-block"]: "gitignore-block", init.CI_PATH: "workflow"}
+    for path in rows:
+        rel = os.path.relpath(path, root)
+        if rel != ".." and not rel.startswith(".." + os.sep):
+            found.setdefault(rel, "hook")
+    return found
+
+
+def _joined(names: list) -> str:
+    """``a and b``, or ``a, b and c``."""
+    names = sorted(names)
+    return " and ".join([", ".join(names[:-1]), names[-1]] if len(names) > 2 else names)
+
+
+def _named_and_managed(cfg: dict, named: dict, scope: list) -> list:
+    """D: OQ-R11 (a) (controller decision, run 38): ``(path, line)`` for each file-valued key (``FILE_KEYS``) whose path is
+    a managed file (``named``), and for ``paths.context`` equal to or inside a record directory (the directory of a
+    ``dir`` item of a kind in ``scope``): the file would be a record and a managed file at once. Paths compare under the
+    ASCII fold init uses (CD-5); the line names the configured spelling."""
+    paths = cfg["paths"]
+    managed_paths = [init._fold(p) for p in named]
+    record_dirs = [init._fold(paths[item["dir"]]) for _, sch in scope for item in sch.files if "dir" in item]
+    found = []
+    for key in FILE_KEYS:
+        value = paths[key]
+        folded = init._fold(value)
+        hit = folded in managed_paths
+        if key == "context":
+            hit = hit or any(folded == d or folded.startswith(d + "/") for d in record_dirs)
+        if hit:
+            found.append((value, NAMED_TEXT % (value, key)))
+    return found
+
+
+def _listed_twice(listing: list, named: dict, reported: set) -> list:
+    """D: MG23 and HR-CF5: one line for each file that two kinds list, or that a kind lists and ``upgrade`` manages
+    (``named``: the config, the workflow, a shim): never read nor written twice. Paths compare under the ASCII fold; a path
+    in ``reported`` (already named by a ``FILE_KEYS`` line) is not named again. Sorted by path."""
+    owners: dict = {init._fold(p): (p, [name]) for p, name in named.items()}
+    for kind, _, files in listing:
+        for rel in files:
+            first, names = owners.setdefault(init._fold(rel), (rel, []))
+            if kind not in names:
+                names.append(kind)
+    return sorted(LISTED_TEXT % (first, _joined(names)) for key, (first, names) in owners.items()
+                  if len(names) > 1 and key not in reported)
+
+
+def _plan_records(root: str, cfg: dict, named: dict) -> tuple:
+    """Step 2 (plan :4844-4847): ``(records, conflicts)``: the ``(path, old, new)`` of every file ``files_of`` lists that
+    migrates, sorted by path. Every file is classified; one that cannot be carried to the current version is a refusal,
+    listed with the others as ``upgrade.migrate.<file>`` lines, and then nothing at all is written. ``named`` is
+    ``_managed_files``. Two roles for one file are conflicts first (Q11 (a)): a file-valued key naming a managed file or
+    ``context`` inside a record directory (D: OQ-R11 (a)), and a file two kinds list (D: MG23, HR-CF5). With any conflict
+    no file is read: ``records`` is empty, and a migrate refusal is shown once the layout is fixed."""
     try:
         schemas = schema.schemas()
     except schema.SchemaError as e:
@@ -381,17 +442,21 @@ def _plan_records(root: str, cfg: dict) -> tuple:
         if (MIGRATE + rel, reason) not in failures:
             failures.append((MIGRATE + rel, reason))
 
-    for kind in sorted(schemas):
-        sch = schemas[kind]
-        if kind in SKIP_KINDS or sch.format not in RECORD_FORMATS or not sch.files:
-            continue
+    scope = [(kind, schemas[kind]) for kind in sorted(schemas)
+             if kind not in SKIP_KINDS and schemas[kind].format in RECORD_FORMATS and schemas[kind].files]
+    roles = _named_and_managed(cfg, named, scope)
+    listing = []
+    for kind, sch in scope:
         try:
-            files = schema.files_of(sch, root, cfg)
+            listing.append((kind, sch, schema.files_of(sch, root, cfg)))
         except schema.LayoutError as e:
             refuse(e.rel, str(e))
-            continue
         except schema.SchemaError as e:
             raise _input(str(e)) from None
+    conflicts = [line for _, line in roles] + _listed_twice(listing, named, {init._fold(p) for p, _ in roles})
+    if conflicts:
+        return (), conflicts
+    for kind, sch, files in listing:
         for rel in files:
             try:
                 state = managed._inspect(root, rel)
@@ -420,7 +485,7 @@ def _plan_records(root: str, cfg: dict) -> tuple:
                 records[rel] = (rel,) + got
     if failures:
         raise UpgradeError(failures[0][0], failures[0][1], tuple(failures[1:]))
-    return tuple(records[rel] for rel in sorted(records))
+    return tuple(records[rel] for rel in sorted(records)), []
 
 
 # ------------------------------------------------------------------------------------------ step 3: the managed blocks
@@ -558,6 +623,23 @@ def _plan_hooks(root: str, hooks: Optional[str]) -> tuple:
     return (), (), []
 
 
+def _hook_notes(root: str, rows: tuple) -> list:
+    """D: HK14, as ``init._plan_hooks`` words it: in a linked worktree (the main worktree is another directory) the note
+    ``hooks go to <dir>, shared by every worktree of this repository`` for each directory that holds a shim ``rows`` writes
+    or removes and that is the git common directory's ``hooks``. A repository with no main worktree gets no note."""
+    if not rows:
+        return []
+    try:
+        main = gitinfo.main_worktree(root)
+    except GateError:
+        return []
+    if os.path.realpath(main) == os.path.realpath(root):
+        return []
+    shared = os.path.realpath(os.path.join(doctor._common_dir(root), "hooks"))
+    return ["hooks go to %s, shared by every worktree of this repository" % d
+            for d in dict.fromkeys(os.path.dirname(p) for p in rows) if os.path.realpath(d) == shared]
+
+
 # ----------------------------------------------------------------------------------------------------------- the plan
 def plan_upgrade(root: str, opts: dict) -> UpgradePlan:
     """The plan of ``upgrade`` for the repository at ``root`` (steps 1 to 6); writes nothing. ``root`` is an exact
@@ -573,15 +655,18 @@ def plan_upgrade(root: str, opts: dict) -> UpgradePlan:
     old, new, cfg, conflicts = _plan_config(real, version, opts.get("profile"))
     conflicts = list(conflicts)
     writes = [(config.CONFIG_PATH, old, new)] if new != old and not conflicts else []
-    records = _plan_records(real, cfg)
+    hooks, hook_removals, hook_conflicts = _plan_hooks(real, opts.get("hooks"))
+    records, role_conflicts = _plan_records(real, cfg, _managed_files(real, hooks + hook_removals))
+    if role_conflicts:  # Q11 (a): the blocks are rendered from the layout (a refusal of their own beside two roles for a file)
+        return UpgradePlan(conflicts=tuple(conflicts + hook_conflicts + role_conflicts), cfg=cfg)
     block_writes, block_conflicts, notes = _plan_blocks(real, cfg, version)
     ci_writes, removals, ci_conflicts, ci_notes = _plan_ci(real, cfg, version, opts.get("ci"))
-    hooks, hook_removals, hook_conflicts = _plan_hooks(real, opts.get("hooks"))
     conflicts += block_conflicts + ci_conflicts + hook_conflicts
     if conflicts:
         return UpgradePlan(conflicts=tuple(conflicts), cfg=cfg)
     return UpgradePlan(writes=tuple(writes) + block_writes + ci_writes, records=records,
-                       removals=tuple(removals) + hook_removals, hooks=hooks, notes=tuple(notes + ci_notes), cfg=cfg)
+                       removals=tuple(removals) + hook_removals, hooks=hooks,
+                       notes=tuple(notes + ci_notes + _hook_notes(real, hooks + hook_removals)), cfg=cfg)
 
 
 def render_plan(plan: UpgradePlan) -> str:
