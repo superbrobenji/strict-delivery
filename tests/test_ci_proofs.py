@@ -1175,7 +1175,20 @@ class CacheTest(Base):
                                                 ("lib/t.py", ("tests.test_b",)))),
     )
     STATES = ("a symlink to outside", "a symlink to inside", "absent", "a directory", "a FIFO", "a parent that is a symlink",
-              "two hard links", "over the size limit", "a syntax error", "non-UTF-8 bytes")
+              "two hard links", "over the size limit", "a syntax error", "non-UTF-8 bytes", "a non-UTF-8 name")
+    # the member "a non-UTF-8 name" (line 69): a role whose name the grammar fixes cannot have one (filtered, with the reason);
+    # an imported module can, when a wide import (``from sp import *``) lists every tracked ``.py`` file under ``sp/``: the
+    # name comes from git's bytes through ``os.fsdecode`` (tests/ci_proofs.py:437), so it holds a lone surrogate
+    UNBUILDABLE = {
+        "the target": "the path of a target is refused unless it matches PATH_CHARS [A-Za-z0-9_./+@=,-]+ "
+                      "(tests/ci_proofs.py:678, tests/ci_mutants.py:660): ASCII only",
+        "a killing module": "a KILL module is refused unless it matches MODULE tests\\.test[A-Za-z0-9_]* "
+                            "(tests/ci_proofs.py:91, tests/ci_mutants.py:135): ASCII only"}
+    NAME_ROWS = (("forms/wide.py", ("tests.test_a",)), ("forms/wide.py", ("tests.test_b",)),
+                 ("forms/wide.py", ("tests.test_a", "tests.test_k")))  # each reaches sp/ by ``from sp import *``
+    # the name as ``_clean`` prints it: the byte 0xff of the file name is the lone surrogate U+DCFF (``os.fsdecode``),
+    # ``encode("ascii", "backslashreplace")`` writes it as a backslash, "udcff"
+    NAME_SHOWN = "sp/bad\\udcff.py"
     # the text after ``dependency unknown: <rel> ``, written by hand from ``_why``/``_checked``/``_file_imports`` (ci_proofs.py):
     # ``"is %s" % _why(err)`` with ELOOP -> "a symbolic link" (O_NOFOLLOW: where the link points does not matter), the
     # ``problem`` of ``_checked``, ``"is larger than %d bytes"``, ``"%s cannot be read"`` (``_read_file`` gives None for an
@@ -1184,7 +1197,21 @@ class CacheTest(Base):
            "absent": "cannot be read", "a directory": "is not a regular file (a directory or special file)",
            "a FIFO": "is not a regular file (a directory or special file)", "two hard links": "has more than one hard link",
            "over the size limit": "is larger than 8388608 bytes", "a syntax error": "cannot be parsed",
-           "non-UTF-8 bytes": "cannot be parsed"}
+           "non-UTF-8 bytes": "cannot be parsed", "a non-UTF-8 name": "cannot be parsed"}
+
+    def build_with_a_non_utf8_name(self):
+        """A repository with ``forms/wide.py`` (``from sp import *``) and ``sp/bad<0xff>.py``, a tracked syntax error, made
+        with a bytes path in the test's own sandbox; skipTest where the file system refuses the name (macOS APFS)."""
+        self.root = self.new_root()
+        for rel, text in dict(BASE, **self.EXTRA, **{"forms/wide.py": "from sp import *\n", "sp/__init__.py": ""}).items():
+            self.put(rel, text)
+        bad = os.path.join(os.fsencode(self.root), b"sp", b"bad\xff.py")
+        try:
+            with open(bad, "wb") as fh:
+                fh.write(b"def (:\n")
+        except OSError as err:
+            self.skipTest("the file system refuses a file name that is not UTF-8 (%s)" % err)
+        self.base = commit_all(self.root, "base")
 
     def setUp(self):
         super().setUp()
@@ -1275,15 +1302,27 @@ class CacheTest(Base):
         self.assertEqual((plain, cached), (want, want))
 
     # -- row 4 (and the hardening rows of line 49, the matrix of line 69: role x state x with and without the cache)
-    def test_cache_keeps_refusals(self):  # row 4 (R4.1-R4.9 and the 7 states of line 49)
-        ran = []
+    def test_cache_keeps_refusals(self):  # row 4 (R4.1-R4.9, the 7 states of line 49 and the member "a non-UTF-8 name")
+        ran, filtered, conditional, built = [], [], [], []
         for role, rel, rows in self.ROLES:
             for state in self.STATES:
                 ran.append((role, state))
                 with self.subTest(role=role, state=state):
-                    self.build(self.EXTRA)
-                    self.damage(state, rel)
-                    plain, cached = self.both(self.base, rows)
+                    shown, reached = rel, rows  # the file the rows reach, as the verdict prints it, and the rows
+                    if state == "a non-UTF-8 name":
+                        if role in self.UNBUILDABLE:  # the grammar of this role fixes the name: no such member can exist
+                            self.assertTrue(self.UNBUILDABLE[role])  # with its reason
+                            filtered.append((role, state))
+                            continue
+                        conditional.append((role, state))  # an imported module, reached by a wide import
+                    built.append((role, state))  # every member that was not filtered
+                    if state == "a non-UTF-8 name":
+                        self.build_with_a_non_utf8_name()  # built where the file system allows the name (skipTest here otherwise)
+                        shown, reached = self.NAME_SHOWN, self.NAME_ROWS
+                    else:
+                        self.build(self.EXTRA)
+                        self.damage(state, rel)
+                    plain, cached = self.both(self.base, reached)
                     self.assertEqual(cached, plain)
                     for got in (plain, cached):
                         self.assertEqual(len(got), 3)  # every row that reaches the file, not only the first
@@ -1292,14 +1331,20 @@ class CacheTest(Base):
                                 self.assertRegex(text, "^dependency unknown: %s %s is (a symbolic link|not a directory or a "
                                                        "symbolic link)$" % (re.escape(rel), re.escape(rel.split("/")[0])))
                             else:
-                                self.assertEqual(text, "dependency unknown: %s %s" % (rel, self.WHY[state]))
-        # the product ran whole: 3 roles x 10 states, an independent product over literal lists (cached and uncached in each member)
+                                self.assertEqual(text, "dependency unknown: %s %s" % (shown, self.WHY[state]))
+        # the product ran whole: 3 roles x 11 states = 33, an independent product over literal lists (cached and uncached in each
+        # member): 2 filtered (the target and a killing module x "a non-UTF-8 name"), 1 built only where the file system
+        # allows the name (an imported module x "a non-UTF-8 name"), 30 built everywhere
         want = list(itertools.product(
             ("the target", "a killing module", "an imported module"),
             ("a symlink to outside", "a symlink to inside", "absent", "a directory", "a FIFO", "a parent that is a symlink",
-             "two hard links", "over the size limit", "a syntax error", "non-UTF-8 bytes")))
-        self.assertEqual(len(want), 30)
+             "two hard links", "over the size limit", "a syntax error", "non-UTF-8 bytes", "a non-UTF-8 name")))
+        self.assertEqual(len(want), 33)
         self.assertEqual(ran, want)
+        self.assertEqual(filtered, [("the target", "a non-UTF-8 name"), ("a killing module", "a non-UTF-8 name")])
+        self.assertEqual(conditional, [("an imported module", "a non-UTF-8 name")])
+        self.assertEqual(len(want) - len(filtered) - len(conditional), 30)
+        self.assertEqual(built, [m for m in want if m not in filtered])  # the 31 that were not filtered, the conditional one included
 
     def test_cache_keeps_the_answer_of_a_file_changed_after_its_read(self):  # row 4, the moment of line 69 (R4.10-R4.12)
         """The limit of the cache (the tree problem is read at the first row that reaches it and kept, so a change after it
