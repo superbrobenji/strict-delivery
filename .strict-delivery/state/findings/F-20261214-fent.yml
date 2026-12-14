@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261214-fent
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk25-dfr.md F1
+severity: MEDIUM
+class: "git creations in tests/*.py outside a GitIsolatedTestCase at f4ba2f5 (creation_calls + uncovered over tests/): tests/basemover_cases.py:359 (reaching the clone at :266 and the init at :275, under GIT_CONFIG_GLOBAL=/dev/null at :246)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: f4ba2f53788b5768e4f454614e1be22da03c0294
+    by: controller-hk25
+review_round: 1
+caused_by_change: true
+dimension: git creations outside a GitIsolatedTestCase (main B6 scan, run-time guard)
