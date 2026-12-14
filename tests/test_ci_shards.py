@@ -366,12 +366,34 @@ class ModuleSetTest(FixtureCase):
         # (1001 against 1124); 123 helpers_fixture to 1 (1124 against 1126); 117 hook_bash to 2 (1126 against 1247); 110 gitinfo to 2 (1243 against
         # 1247); 103 index to 1 (1247 against 1353); 103 run_all to 1 (1350 against 1353); 99 release to 2 (1353 against 1453); 97 argparse_text to 2
         # (1452 against 1453); 96 test_init to 1 (1453 against 1549); 92 ci_proofs to 1 (1549 against 1549, a tie goes to shard 1); 83 findings_cli
-        # to 2 (1549 against 1641); 83 gate_evidence to 2 (1632 against 1641); 75 shellscan to 1 (1641 against 1715); 74 cleanup_lib to 2 (1715
-        # against 1716); 70 docmove to 1 (1716 against 1789); 66 gate_drift_rows to 1 (1786 against 1789); 66 hook_agent to 2 (1789 against 1852);
-        # 65 test_init_reviews to shard 1 (1852 against 1855; it was shard 2); 64 gate_register to 2 (1855 against 1917); 64 programs_lib to 1
-        # (1917 against 1919); 61 decisions_cli to 2 (1919 against 1981); 58 test_init_migrate to shard 2 (1980 against 1981)
+        # to 2 (1549 against 1641); 83 gate_evidence to 2 (1632 against 1641)
+        # Residual batch 3, L2.1a-RT part B (F-20261213-fzis; edited on purpose, a cross-stream literal of stream ci): test_fixture_git_isolation is
+        # off the table and grew from 82176 to 114733 bytes (weight 54 to 76), so 76 fixture_git_isolation goes to 1 (1641 against 1715) and the
+        # rest of the walk moves, each step shard and then the two loads, lighter against heavier: 75 shellscan to 2 (1715 against 1717); 74
+        # cleanup_lib to 1 (1717 against 1790); 70 docmove to 2 (1790 against 1791); 66 gate_drift_rows to 1 (1791 against 1860); 66 hook_agent to
+        # 1 (1857 against 1860); 65 test_init_reviews to shard 2 (1860 against 1923; it was shard 1); 64 gate_register to 1 (1923 against 1925);
+        # 64 programs_lib to 2 (1925 against 1987); 61 decisions_cli to 1 (1987 against 1989); 58 test_init_migrate to shard 2 (1989 against 2048)
+        # Residual batch 3, L2.1a-RT fix round 2 (F-20261213-wadx; edited on purpose, a cross-stream literal of stream ci; the comment only, no
+        # assertion changed): test_fixture_git_isolation grew from 114733 to 144815 bytes (weight 76 to 96), so the walk after 97 argparse_text to
+        # 2 (1452 against 1453) is, shard and then the two loads, lighter against heavier: 96 fixture_git_isolation to 1 (1453 against 1549); 96
+        # test_init to 1 (1549 against 1549, a tie goes to shard 1); 92 ci_proofs to 2 (1549 against 1645); 83 findings_cli to 2 (1641 against
+        # 1645); 83 gate_evidence to 1 (1645 against 1724); 75 shellscan to 2 (1724 against 1728); 74 cleanup_lib to 1 (1728 against 1799); 70
+        # docmove to 2 (1799 against 1802); 66 gate_drift_rows to 1 (1802 against 1869); 66 hook_agent to 1 (1868 against 1869); 65
+        # test_init_reviews to 2 (1869 against 1934); 64 gate_register to 1 (1934 against 1934, a tie); 64 programs_lib to 2 (1934 against 1998);
+        # 61 decisions_cli to 1 (1998 against 1998, a tie); 58 test_init_migrate to 2 (1998 against 2059); the final loads are 2709 and 2708
+        # Residual batch 3, L2.1a-RT fix round 2 (F-20261213-fyiu; edited on purpose, a cross-stream literal of stream ci): the scan of the
+        # creating helpers grew test_fixture_git_isolation from 144815 to 153693 bytes (weight 96 to 102), so it moves up the walk, in front of
+        # 99 release, and the walk from 103 run_all to 1 (1453 against 1353) is, shard and then the two loads: 102 fixture_git_isolation to 2
+        # (1453 against 1455); 99 release to 1 (1552 against 1455); 97 argparse_text to 2 (1552 against 1552); 96 test_init to 1 (1648 against
+        # 1552, a tie goes to shard 1); 92 ci_proofs to 2 (1648 against 1644); 83 findings_cli to 2 (1648 against 1727); 83 gate_evidence to 1
+        # (1731 against 1727); 75 shellscan to 2 (1731 against 1802); 74 cleanup_lib to 1 (1805 against 1802); 70 docmove to 2 (1805 against 1872);
+        # 66 gate_drift_rows to 1 (1871 against 1872); 66 hook_agent to 1 (1937 against 1872); 65 test_init_reviews to 2 (1937 against 1937); 64
+        # gate_register to 1 (2001 against 1937, a tie); 64 programs_lib to 2 (2001 against 2001); 61 decisions_cli to 1 (2062 against 2001, a
+        # tie); 58 test_init_migrate to 2 (2062 against 2059); the final loads are 2712 and 2711. Only the shard of fixture_git_isolation changed
+        # (1 to 2); test_init, test_init_reviews and test_init_migrate stay where they were
         self.assertIn("test_init", a)
-        self.assertIn("test_init_reviews", a)
+        self.assertIn("test_fixture_git_isolation", b)
+        self.assertIn("test_init_reviews", b)
         self.assertIn("test_init_migrate", b)
 
 

@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261213-egyw
+status: open
+source: residual batch 3 final review part A FA-2 (residual/b3-final-review-A.md)
+severity: LOW
+class: "required-phrase checks that accept a phrase as a plain substring of a real prose file, so a glued letter passes (siblings of F-20261213-xc5s, unchanged since df22e07): tests/test_playbook.py :1659, :1694, :1738, :1756, :1784, :1786, :1807, :2099, :2551, :2607, :2610, :2612, :2615, :2620, :2622, :3588, :3591, :3759, :3763, :3818, :3898, :3909; tests/test_prompt_blocks.py :261, :262, :263, :268, :269, :274, :886, :891, :892, :898, :900; tests/test_templates.py :677, :683, :687, :691; tests/test_ci_mutants.py :4321, :4335 (line numbers at 2555260); the F-20261213-xc5s record lists 6 of the 9 sites narrowed"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: residual-glue-sweep-after-v0.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 1daa28e5d7d173bedf77e66154eff6f5ea4f20ed
+    by: controller-residual-27
+review_round: 3
+caused_by_change: false
+dimension: required-phrase boundary

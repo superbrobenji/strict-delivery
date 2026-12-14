@@ -144,7 +144,7 @@ def pattern_ok(line):
 
 # ======================================================================== handoff schema (producer 1)
 
-class HandoffSchema(unittest.TestCase):
+class HandoffSchema(GitIsolatedTestCase):
     def test_valid_handoff(self):  # HF0, HE1, plan P:2474-2475
         text = text_of(ROW)
         self.assertEqual(validate_front_matter(load_schema(HANDOFF_YML), text, cfg()), [])
@@ -518,7 +518,7 @@ class ResumeLine(unittest.TestCase):
         self.assertEqual(got.replace("none.", "<ids or none>."), want)
 
 
-class ParseHandoff(unittest.TestCase):
+class ParseHandoff(GitIsolatedTestCase):
     def test_parse_handoff_valid(self):  # PH1
         t = text_of(ROW) + "---\nmore body\n"
         self.assertEqual(parse_handoff(t), ROW)
@@ -546,7 +546,7 @@ class ParseHandoff(unittest.TestCase):
 
 # ======================================================================== handoff_errors (producer 5)
 
-class HandoffErrors(unittest.TestCase):
+class HandoffErrors(GitIsolatedTestCase):
     def test_resume_line_must_match_fields(self):  # HE2, plan P:2476-2477
         self.assertIn("resume: expected '" + resume_line(ROW) + "'", handoff_errors({**ROW, "resume": "x"}, cfg()))
         good = resume()
@@ -986,7 +986,7 @@ def ruling_variants():
     return sorted(out)
 
 
-class LedgerPatterns(unittest.TestCase):
+class LedgerPatterns(GitIsolatedTestCase):
     def test_ledger_first_line(self):  # LP1
         want = ["first line: expected '<!-- schema: ledger/1 -->'"]
         for t in (C0 + "\n", "<!-- schema: ledger/2 -->\n" + C0, "<!-- schema: ledger/1 --> \n" + C0,
@@ -1263,7 +1263,7 @@ MERGED_FINAL = M0H.replace("final=no", "final=yes")
 MERGED_FINAL2 = MERGED_FINAL.replace("pr=3", "pr=4", 1)
 
 
-class CheckpointLines(unittest.TestCase):
+class CheckpointLines(GitIsolatedTestCase):
     def test_checkpoint_lines_parsed_in_order(self):  # CP1, plan P:2493-2494
         self.assertEqual([c["next"] for c in checkpoint_lines(LEDGER)], ["1a.2", "1a.3"])
         self.assertEqual(checkpoint_lines(LEDGER), [
@@ -1334,7 +1334,7 @@ class CheckpointLines(unittest.TestCase):
         self.assertIsInstance(merged_lines(text), list)
 
 
-class MergedLines(unittest.TestCase):
+class MergedLines(GitIsolatedTestCase):
     def test_merged_line_form_and_single_final(self):  # ML1, ML2, LE7, LE8; plan P:2490-2492 (owner Q-15 (a))
         self.assertEqual(merged_lines(LH + MERGED_FINAL)[0]["final"], "yes")
         self.assertTrue(any("final=yes after a final line" in e for e in ledger_errors(LH + MERGED_FINAL + "\n" + MERGED_FINAL2 + "\n", cfg())))
@@ -1388,7 +1388,7 @@ class MergedLines(unittest.TestCase):
                     self.assertEqual(len(ledger_errors(t, cfg())), 1)
 
 
-class LedgerErrors(unittest.TestCase):
+class LedgerErrors(GitIsolatedTestCase):
     def test_ledger_clean(self):  # LE1, LP3
         self.assertEqual(lerr(C0 + "\n" + R0), [])
         for line in (C0, R0, Q0, U0, M0H, M0C):
@@ -1510,7 +1510,7 @@ def _ruling_with(i, part):
     return "Ruling: " + " -- ".join(ps)
 
 
-class RulingSectionSign(unittest.TestCase):
+class RulingSectionSign(GitIsolatedTestCase):
     def test_pattern_text_only_gained_the_escape(self):  # the dialect, and nothing else changed
         pat = LS.rules["Ruling"][0]
         self.assertEqual(schema._pattern_problem(pat), "")
@@ -1587,7 +1587,7 @@ class RulingSectionSign(unittest.TestCase):
 
 # ======================================================================== the repository and the versions
 
-class Repository(unittest.TestCase):
+class Repository(GitIsolatedTestCase):
     def test_handoff_and_ledger_unproduced_not_checked(self):  # GS1 (P:2456)
         from io import StringIO
         out = StringIO()
@@ -1654,7 +1654,7 @@ class Repository(unittest.TestCase):
 
 
 
-class FixRound1(unittest.TestCase):
+class FixRound1(GitIsolatedTestCase):
     """Fix round 1 of Task P1.2 (findings F-20261118-rkcp, -s325, -n8fn, -2tif)."""
 
     def test_empty_nested_strings_refused(self):  # F-20261118-rkcp: every nested str field refuses ""
@@ -2104,7 +2104,7 @@ class LedgerRulings(unittest.TestCase):
                     self.assertEqual(ledger_rulings(text, block), ref_rulings(items, block))
 
 
-class CapErrors(unittest.TestCase):
+class CapErrors(GitIsolatedTestCase):
     def test_cap_over_fails_and_unset_passes(self):  # CE1 CE3 CE16 (the plan's own test)
         self.assertEqual(cap_errors(H6(), FOUR, PLAN_FOUR, cfgx(max_tasks=3), 0),
                          ["block: 4 tasks in ledger exceed block.max_tasks 3", "block: 4 tasks in plan exceed block.max_tasks 3"])
@@ -2818,7 +2818,7 @@ class RecordsAt(GitIsolatedTestCase):
                     self.assertIs(cm.exception, exc)
 
 
-class SourceRules6K(unittest.TestCase):
+class SourceRules6K(GitIsolatedTestCase):
     NEW = ("ledger_tasks", "plan_tasks", "ledger_rulings", "cap_errors", "records_at", "record_errors", "last_line_errors",
            "_need_block", "_need_lines", "_cap_value", "_digits_ok", "_status_text", "_index_records")
 

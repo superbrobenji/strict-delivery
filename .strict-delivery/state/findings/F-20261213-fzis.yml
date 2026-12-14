@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261213-fzis
-status: open
+status: fixed-unpinned
 source: "hooks 21 review ch/hk21-rv.md F1 (LOW) and U1 (LOW, unrelated), owner answer Q-HK21-1 (a), program ledger df866d6 2026-12-13: a Task L2.1a follow-up row (teach is_creation those forms plus a module-level-helper rule; about 120k plus a small review), owned by stream residual, no code in batch 2. tests/test_fixture_git_isolation.py is_creation (:75) matches only the Name git and subprocess.<attr>([...]), so creations through helpers.git (an Attribute call) and module-local wrappers are invisible, and test_every_repository_creation_is_covered (assertGreaterEqual(len(calls), 100)) cannot notice a new uncovered creation written in those forms"
 severity: LOW
 class: "isolation-scan forms is_creation cannot see (members beyond F-20261210-84ix's raw/rawok/sub/list-concatenation list): helpers.git Attribute calls (tests/test_docmove_path_matrix.py:299 in PathMatrixTest(GitIsolatedTestCase); tests/test_init_over_long.py:249 in TestOverLongPaths, a GitIsolatedTestCase subclass); the module-level _git wrapper outside any GitIsolatedTestCase (tests/basemover_cases.py:266 in _clone_bare and :275 _git(d, 'init'), on block/bash-3b3b 72419f9, both isolated by ENV in substance); the count-only floor of test_every_repository_creation_is_covered; search: hk21-rv scratchpad/scan_wrapped.py (ast scan of every call that is not git(...) or subprocess.*([...]) with init or clone as a git subcommand) plus git grep -n -e '_git(' -e 'def _git' -- tests"
@@ -18,6 +18,15 @@ history:
   - status: open
     sha: 7dc13456c201027aea984c2e4abe6c2d6ab59c78
     by: controller-residual-24
+  - status: planned
+    sha: b60b993a2c23e3e86634e43ce1e0ca8d5bef97f0
+    by: implementer-b3-rtb
+  - status: in-progress
+    sha: b60b993a2c23e3e86634e43ce1e0ca8d5bef97f0
+    by: implementer-b3-rtb
+  - status: fixed-unpinned
+    sha: b60b993a2c23e3e86634e43ce1e0ca8d5bef97f0
+    by: implementer-b3-rtb
 parent: F-20261210-84ix
 review_round: 4
 caused_by_change: false
