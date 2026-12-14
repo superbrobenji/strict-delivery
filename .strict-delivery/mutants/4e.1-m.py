@@ -9,6 +9,14 @@
 # is not producible on a regular file in a test; the loop is the same as `_write_at`'s), `_at_root`'s root open (its lines are
 # `_write`'s old lines moved unchanged, and 6R.2-F.py F21-F26, F30 still target them), `GENERATED`'s `__repr__`.
 # 6R.2-F.py (the other table on this target): every old text still occurs exactly once after this change; no id is re-pointed.
+# Child M part 2 (OQ-M8 (a), `check_overwrite` and `check_remove`; the two functions and the checks share `_judged`, `_equals`,
+# `_matching`, `_root_path` and `_check_match`): re-pointed because the shared helper moved their old text: 4e1m-18 (the compare
+# is now `_equals`' lambda), 4e1m-19 (the temp cleanup is now `_replace`, one indent level less), 4e1m-24 and -27 (`_root_path`
+# replaces the `_check_root`/`_check_path` pair), 4e1m-17 (the text after `_on_root` is now `def _equals`), 4e1m-25 (`_str(expected, ...)` now also stands in `check_overwrite`: a longer
+# old text keeps it unique). Added, all guards, one per condition or guard statement the checks add: 4e1m-36 (`if not holds(data)`,
+# the judgement `_judged` now gives both functions and both checks), 4e1m-37 (`_answer`'s raise-or-return test), 4e1m-38 to -40
+# (`check_overwrite`'s root and path, `expected` type and `expected` encodability refusals), 4e1m-41 and -42 (`check_remove`'s root
+# and path, and `match` refusals). Not planted (:100): the `_nothing` step, the `_judged`/`_on_root` call arguments, `return None`.
 M = {
     '4e1m-01': ('gates/lib/managed.py', '            return _absent(root, path, parts[:i])\n', '            return ("absent",)\n'),
     '4e1m-02': ('gates/lib/managed.py', '    except _NotDirectory as e:\n        return ("conflict", "parent %s is not a directory" % e.args[0])\n    except FileNotFoundError:\n        pass\n', '    except KeyError as e:\n        return ("conflict", "parent %s is not a directory" % e.args[0])\n    except FileNotFoundError:\n        pass\n'),
@@ -26,17 +34,17 @@ M = {
     '4e1m-14': ('gates/lib/managed.py', '        now = os.stat(name, dir_fd=d, follow_symlinks=False)\n    except FileNotFoundError:\n', '        now = os.stat(name, dir_fd=d, follow_symlinks=False)\n    except KeyError:\n'),
     '4e1m-15': ('gates/lib/managed.py', '    if now.st_dev != st.st_dev or now.st_ino != st.st_ino:\n', '    if False or now.st_ino != st.st_ino:\n'),
     '4e1m-16': ('gates/lib/managed.py', '    if now.st_dev != st.st_dev or now.st_ino != st.st_ino:\n', '    if now.st_dev != st.st_dev or False:\n'),
-    '4e1m-17': ('gates/lib/managed.py', '    except OSError as e:\n        raise _cannot(path, "read", e) from None\n\n\ndef _overwrite_at', '    except KeyError as e:\n        raise _cannot(path, "read", e) from None\n\n\ndef _overwrite_at'),
-    '4e1m-18': ('gates/lib/managed.py', '        if data != expected.encode("utf-8"):\n', '        if data == expected.encode("utf-8"):\n'),
-    '4e1m-19': ('gates/lib/managed.py', '            if not replaced:', '            if False:'),
+    '4e1m-17': ('gates/lib/managed.py', '    except OSError as e:\n        raise _cannot(path, "read", e) from None\n\n\ndef _equals', '    except KeyError as e:\n        raise _cannot(path, "read", e) from None\n\n\ndef _equals'),
+    '4e1m-18': ('gates/lib/managed.py', '    return lambda data: data == expected.encode("utf-8")\n', '    return lambda data: data != expected.encode("utf-8")\n'),
+    '4e1m-19': ('gates/lib/managed.py', '        if not replaced:', '        if False:'),
     '4e1m-20': ('gates/lib/managed.py', '    if match is GENERATED:\n        try:\n', '    if match is not GENERATED:\n        try:\n'),
     '4e1m-21': ('gates/lib/managed.py', '        except UnicodeDecodeError:\n            return False\n', '        except KeyError:\n            return False\n'),
     '4e1m-22': ('gates/lib/managed.py', '    if match is not GENERATED:\n        if type(match) is not str:\n', '    if match is GENERATED:\n        if type(match) is not str:\n'),
     '4e1m-23': ('gates/lib/managed.py', '        if type(match) is not str:\n            raise ManagedError("match', '        if False:\n            raise ManagedError("match'),
-    '4e1m-24': ('gates/lib/managed.py', '    _check_root(root)\n    _check_path(path)\n    _str(expected, "expected")\n', '    _str(expected, "expected")\n'),
-    '4e1m-25': ('gates/lib/managed.py', '    _str(expected, "expected")\n', '    pass\n'),
+    '4e1m-24': ('gates/lib/managed.py', '    _root_path(root, path)\n    _str(expected, "expected")\n    _str(new, "new")\n', '    _str(expected, "expected")\n    _str(new, "new")\n'),
+    '4e1m-25': ('gates/lib/managed.py', '    _str(expected, "expected")\n    _str(new', '    pass\n    _str(new'),
     '4e1m-26': ('gates/lib/managed.py', '    _str(new, "new")\n', '    pass\n'),
-    '4e1m-27': ('gates/lib/managed.py', '    _check_root(root)\n    _check_path(path)\n    if match is not GENERATED:\n', '    if match is not GENERATED:\n'),
+    '4e1m-27': ('gates/lib/managed.py', '    _root_path(root, path)\n    _check_match(path, match)\n', '    _check_match(path, match)\n'),
     '4e1m-28': ('gates/lib/managed.py', '    _encodable(path, expected)\n    _encodable(path, new)\n', '    pass\n'),
     '4e1m-29': ('gates/lib/managed.py', '        _encodable(path, match)\n', '        pass\n'),
     '4e1m-30': ('gates/lib/managed.py', '_ABSENT = "does not exist"\n', '_ABSENT = "does not existX"\n'),
@@ -45,6 +53,13 @@ M = {
     '4e1m-33': ('gates/lib/managed.py', 'return ManagedError("apply refused: %s: %s" % (path, reason))', 'return ManagedError("apply refused: %s: %sX" % (path, reason))'),
     '4e1m-34': ('gates/lib/managed.py', '"%s: cannot %s (%s)" % (path, verb, e.strerror)', '"%s: cannot %s (%s)X" % (path, verb, e.strerror)'),
     '4e1m-35': ('gates/lib/managed.py', '"match: must be a string or managed.GENERATED"', '"match: must be a string or managed.GENERATEDX"'),
+    '4e1m-36': ('gates/lib/managed.py', '        if not holds(data):\n', '        if False:\n'),
+    '4e1m-37': ('gates/lib/managed.py', '    if _MUST in str(e):\n', '    if _MUST not in str(e):\n'),
+    '4e1m-38': ('gates/lib/managed.py', '        _root_path(root, path)\n        _str(expected, "expected")\n', '        _str(expected, "expected")\n'),
+    '4e1m-39': ('gates/lib/managed.py', '        _str(expected, "expected")\n        _encodable(path, expected)\n', '        _encodable(path, expected)\n'),
+    '4e1m-40': ('gates/lib/managed.py', '        _encodable(path, expected)\n    return', '        pass\n    return'),
+    '4e1m-41': ('gates/lib/managed.py', '        _root_path(root, path)\n        _check_match(path, match)\n', '        _check_match(path, match)\n'),
+    '4e1m-42': ('gates/lib/managed.py', '        _check_match(path, match)\n    return', '        pass\n    return'),
 }
 KILL = {
     '4e1m-01': ('tests.test_managed_overwrite',),
@@ -82,6 +97,13 @@ KILL = {
     '4e1m-33': ('tests.test_managed_overwrite',),
     '4e1m-34': ('tests.test_managed_overwrite',),
     '4e1m-35': ('tests.test_managed_overwrite',),
+    '4e1m-36': ('tests.test_managed_overwrite',),
+    '4e1m-37': ('tests.test_managed_overwrite',),
+    '4e1m-38': ('tests.test_managed_overwrite',),
+    '4e1m-39': ('tests.test_managed_overwrite',),
+    '4e1m-40': ('tests.test_managed_overwrite',),
+    '4e1m-41': ('tests.test_managed_overwrite',),
+    '4e1m-42': ('tests.test_managed_overwrite',),
 }
 GUARD = (
     '4e1m-01',
@@ -112,4 +134,11 @@ GUARD = (
     '4e1m-27',
     '4e1m-28',
     '4e1m-29',
+    '4e1m-36',
+    '4e1m-37',
+    '4e1m-38',
+    '4e1m-39',
+    '4e1m-40',
+    '4e1m-41',
+    '4e1m-42',
 )

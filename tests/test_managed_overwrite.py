@@ -856,5 +856,220 @@ class Hardening(Sandbox):
                 self.run_cell(fn, moment, kind, parent, name, exact)
 
 
+# ---- OQ-M8 (a): the public read-only checks (rows CK1-CK3, RO, XR16, PC1) ----
+
+GEN = "<GENERATED>"  # a stand-in in the variant tables below, resolved to the sentinel when a call is made
+# (name, bytes the regular target holds, the `expected` or `match`, hand-written verdict: None or the refusal reason)
+OVW_VARIANTS = (("equal", OLD, OLD, None), ("differs", OLD, "other\n", NM), ("undecodable", b"\xff\xfe", "x", NM))
+RMV_VARIANTS = (("exact equal", OLD, OLD, None), ("exact differs", OLD, "other\n", NM), ("generated header", OLD, GEN, None),
+                ("generated hand text", b"hand\n", GEN, NM), ("generated undecodable", b"\xff\xfe", GEN, NM),
+                ("exact undecodable", b"\xff\xfe", "x", NM))
+
+
+class Checks(Sandbox):
+    build = Hardening.build  # the generator's target builder, unchanged
+
+    def full(self):
+        """Mode, type, size, mtime (ns) of every path in the sandbox, the sandbox itself included, and the bytes of every
+        regular file and the text of every link (links not followed; a FIFO or a socket is never opened)."""
+        res = {}
+        paths = [self.tmp]
+        for d, ds, fs in os.walk(self.tmp, followlinks=False):
+            paths.extend(os.path.join(d, n) for n in ds + fs)
+        for p in paths:
+            st = os.lstat(p)
+            item = [stat.S_IFMT(st.st_mode), stat.S_IMODE(st.st_mode), st.st_size, st.st_mtime_ns, None]
+            if stat.S_ISREG(st.st_mode):
+                with open(p, "rb") as fh:
+                    item[4] = fh.read()
+            elif stat.S_ISLNK(st.st_mode):
+                item[4] = os.readlink(p)
+            res[os.path.relpath(p, self.tmp)] = tuple(item)
+        return res
+
+    def verdict(self, fn, *a):
+        """What ``fn(*a)`` returns, run under ``watched``; an exception fails the test by name."""
+        kind, val = watched(lambda: fn(*a), 20)
+        if kind == "err":
+            self.fail("%s raised %r" % (fn.__name__, val))
+        return val
+
+    def checked(self, name, a, expected_text, function, fargs):
+        """``check`` is read-only (the sandbox is byte, mode and mtime identical, no temporary file), its answer is the hand
+        text, and the function raises that very text (or, for ``None``, succeeds)."""
+        before = self.full()
+        text = self.verdict(*a)
+        self.assertEqual(text, expected_text, name)
+        self.assertEqual(self.full(), before, name)
+        self.assertEqual(self.temps(), [], name)
+        if expected_text is None:
+            self.assertIsNone(function(*fargs), name)
+        else:
+            self.me(expected_text, function, *fargs)
+
+    def cell(self, fn, kind, parent, name, content, match, reason):
+        """One generated cell at the moment "check": the state is built, ``check_<fn>`` is called and judged."""
+        self.setUp()
+        rel = "a/" + name
+        if parent == "dir":
+            os.mkdir(self.path("a"))
+            self.build(kind, self.path(rel))
+            if content is not None:
+                with open(self.path(rel), "wb") as fh:
+                    fh.write(content if isinstance(content, bytes) else content.encode("utf-8"))
+        elif parent == "symlink":
+            os.symlink(self.out, self.path("a"))
+            self.build(kind, os.path.join(self.out, name))
+        elif parent == "file":
+            self.put("a", "i am a file")
+        want = GENERATED if match == GEN else match
+        if parent != "dir":
+            text = ref(rel, PARENT_REASON[parent])
+        elif kind == "regular":
+            text = None if reason is None else ref(rel, reason)
+        else:
+            text = ref(rel, AT_CHECK[kind])
+        if fn == "overwrite":
+            self.checked((fn, kind, parent, name, match), (managed.check_overwrite, self.r, rel, want), text,
+                         managed.overwrite, (self.r, rel, want, NEW))
+        else:
+            self.checked((fn, kind, parent, name, match), (managed.check_remove, self.r, rel, want), text,
+                         managed.remove, (self.r, rel, want))
+
+    def run_generated(self, fn, variants):
+        rng = random.Random(SEED)
+        allc = [c for c in cells() if c[0] == fn and c[1] == "check"]
+        self.assertEqual(len(allc), len(TARGETS) * len(PARENTS))  # 9 * 4 = 36
+        built = [c for c in allc if c[4] is None]
+        skipped = sorted({(c[2], c[4]) for c in allc if c[4] is not None})
+        rng.shuffle(built)
+        runs = 0
+        for _fn, _moment, kind, parent, _ in built:
+            name = rng.choice(NAMES)
+            if kind == "regular" and parent == "dir":  # the content and the expected text vary: every variant runs
+                todo = list(variants)
+            else:  # the target is judged before the text is compared: exact text or the header test, drawn
+                todo = [("exact", OLD, OLD, None)] if rng.choice((True, False)) or fn == "overwrite" else \
+                    [("generated", OLD, GEN, None)]
+            for vname, content, match, reason in todo:
+                runs += 1
+                with self.subTest(fn=fn, kind=kind, parent=parent, name=name, variant=vname):
+                    self.cell(fn, kind, parent, name, content if kind == "regular" and parent == "dir" else None, match,
+                              reason)
+        print("test_check_%s_generated: seed=%d cells=%d built=%d unbuildable=%d runs=%d %s"
+              % (fn, SEED, len(allc), len(built), len(allc) - len(built), runs, skipped))
+        return runs
+
+    def test_check_overwrite_generated(self):  # CK1 + RO: the 36 target x parent states, expected equal and differing
+        self.assertEqual(self.run_generated("overwrite", OVW_VARIANTS), 31 + len(OVW_VARIANTS))
+
+    def test_check_remove_generated(self):  # CK2 + RO: the same states, exact text, GENERATED, hand text, undecodable
+        self.assertEqual(self.run_generated("remove", RMV_VARIANTS), 31 + len(RMV_VARIANTS))
+
+    def test_check_functions_no_read_directories(self):  # CK3: GH1-GH6, GH10 (0o100, R38-1), GH11 and the controls
+        self.needs_unprivileged()
+        cannot = "%s: cannot read (Permission denied)"
+        # (directory whose mode changes, target, the target is present, parent `a` exists)
+        states = [("root", "x.yml", False, False), ("root", "x.yml", True, False), ("root", "a/x.yml", False, False),
+                  ("parent", "a/x.yml", False, True), ("parent", "a/x.yml", True, True), ("parent", "a/b/x.yml", False, True)]
+        for where, rel, present, parent_exists in states:
+            for mode in (0o300, 0o311, 0o200, 0o000, 0o100, 0o555, 0o755):
+                with self.subTest(where=where, rel=rel, present=present, mode=oct(mode)):
+                    self.setUp()
+                    if parent_exists:
+                        os.mkdir(self.path("a"))
+                    if present:
+                        self.put(rel, OLD)
+                    d = self.r if where == "root" else self.path("a")
+                    self.restore(d)
+                    # hand-written verdicts: no read bit (the 0o300 and 0o311 of gh2i, 0o200 and 0o000, and 0o100 by R38-1):
+                    # the plain text, the target present or not (GH12); a readable directory: an absent target or parent
+                    # is `does not exist`, a present target passes (a check never writes, so it cannot see a missing write bit)
+                    if mode in (0o300, 0o311, 0o200, 0o000, 0o100):
+                        text = "%s: cannot read (Permission denied)" % rel
+                    else:
+                        text = None if present else ref(rel, "does not exist")
+                    before = self.full()
+                    os.chmod(d, mode)
+                    got = (self.verdict(managed.check_overwrite, self.r, rel, OLD),
+                           self.verdict(managed.check_remove, self.r, rel, GENERATED),
+                           self.verdict(managed.check_remove, self.r, rel, OLD))
+                    os.chmod(d, 0o755)
+                    self.assertEqual(got, (text, text, text))
+                    self.assertEqual(self.full(), before)  # read-only: the modes restored, nothing else differs
+                    self.assertEqual(self.temps(), [])
+                    os.chmod(d, mode)  # the functions in the same state raise the very text the checks returned
+                    if text is None and mode == 0o555:  # the target present: the functions fail at the write
+                        self.me("%s: cannot write (Permission denied)" % rel, managed.overwrite, self.r, rel, OLD, NEW)
+                        self.me("%s: cannot remove (Permission denied)" % rel, managed.remove, self.r, rel, GENERATED)
+                    elif text is not None:
+                        self.me(text, managed.overwrite, self.r, rel, OLD, NEW)
+                        self.me(text, managed.remove, self.r, rel, GENERATED)
+                    os.chmod(d, 0o755)
+
+    def test_check_functions_same_types(self):  # XR16: the check refuses what the function refuses, with the same text
+        self.put("x.yml", OLD)
+        bad_text = [Sub("a"), b"a", None, 1, True, ["a"]]
+        for v in [Sub(self.r), b"r", None, 1, pathlib.Path(self.r)]:
+            self.me("root: must be a string", managed.check_overwrite, v, "x.yml", OLD)
+            self.me("root: must be a string", managed.check_remove, v, "x.yml", GENERATED)
+            self.me("root: must be a string", managed.overwrite, v, "x.yml", OLD, NEW)
+        for v in [Sub("x.yml"), b"x.yml", None, 1, True]:
+            self.me("path: must be a string", managed.check_overwrite, self.r, v, OLD)
+            self.me("path: must be a string", managed.check_remove, self.r, v, GENERATED)
+            self.me("path: must be a string", managed.overwrite, self.r, v, OLD, NEW)
+        for v in bad_text:
+            self.me("expected: must be a string", managed.check_overwrite, self.r, "x.yml", v)
+            self.me("expected: must be a string", managed.overwrite, self.r, "x.yml", v, NEW)
+        for v in bad_text + [object(), type(GENERATED)]:
+            self.me("match: must be a string or managed.GENERATED", managed.check_remove, self.r, "x.yml", v)
+            self.me("match: must be a string or managed.GENERATED", managed.remove, self.r, "x.yml", v)
+        for p in ("", "/abs", "~x", "a:b", "a\\b", "a//b", "a/../b", "x\n", "é"):  # the path grammar is a `must be` refusal too
+            self.me(PATH_MSG, managed.check_overwrite, self.r, p, OLD)
+            self.me(PATH_MSG, managed.check_remove, self.r, p, GENERATED)
+        self.assertEqual(self.read("x.yml"), OLD)
+        self.assertIsNone(managed.check_overwrite(self.r, "x.yml", OLD))  # the exact types are accepted
+        self.assertIsNone(managed.check_remove(self.r, "x.yml", OLD))
+        self.assertIsNone(managed.check_remove(self.r, "x.yml", GENERATED))
+        self.assertEqual(self.read("x.yml"), OLD)
+
+    def test_check_root_and_text_refusals_are_returned(self):  # the state-dependent refusals are returned, never raised
+        self.put("x.yml", OLD)
+        link = os.path.join(self.tmp, "rootlink")
+        os.symlink(self.r, link)
+        self.put("file", "x", base=self.tmp)
+        fn = os.path.join(self.tmp, "file")
+        for root, text in (("", "root: not a directory"), (os.path.join(self.tmp, "missing"), "root: not a directory"),
+                           (fn, "root: not a directory"), (link, ROOT_MSG)):
+            with self.subTest(root=root):
+                self.assertEqual(managed.check_overwrite(root, "x.yml", OLD), text)
+                self.assertEqual(managed.check_remove(root, "x.yml", GENERATED), text)
+        for bad in ("\udc80",):
+            self.assertEqual(managed.check_overwrite(self.r, "x.yml", bad), "x.yml: text is not encodable as UTF-8")
+            self.assertEqual(managed.check_remove(self.r, "x.yml", bad), "x.yml: text is not encodable as UTF-8")
+        self.assertEqual(self.read("x.yml"), OLD)
+
+    def test_check_pc1(self):  # PC1: 4300 and 4301 digits, code points whose category differs between Unicode versions
+        for n in (4300, 4301):
+            with self.subTest(digits=n):
+                text = "9" * n + "\n"
+                self.put("x.yml", text)
+                self.assertIsNone(managed.check_overwrite(self.r, "x.yml", text))
+                self.assertIsNone(managed.check_remove(self.r, "x.yml", text))
+                self.assertEqual(managed.check_overwrite(self.r, "x.yml", "8" * n + "\n"), ref("x.yml", NM))
+        for ch in ("ೳ", "\U0001e030"):
+            with self.subTest(ch=ch):
+                text = "# strict-delivery: generated by %s; do not edit\nbody\n" % ch
+                self.put("y.yml", text)
+                self.assertIsNone(managed.check_remove(self.r, "y.yml", GENERATED))
+                self.assertIsNone(managed.check_overwrite(self.r, "y.yml", text))
+                self.me(PATH_MSG, managed.check_overwrite, self.r, "n%s.yml" % ch, "a")  # a name outside ASCII is refused
+                self.me(PATH_MSG, managed.check_remove, self.r, "n%s.yml" % ch, "a")
+        src = pathlib.Path(ROOT, "gates", "lib", "managed.py").read_text(encoding="utf-8")
+        names = {n.id for n in ast.walk(ast.parse(src)) if isinstance(n, ast.Name)}
+        self.assertFalse(names & {"BaseExceptionGroup", "ExceptionGroup"})  # the module the checks live in: no `except*`
+        self.assertNotIn("except*", src)
+
+
 if __name__ == "__main__":
     unittest.main()
