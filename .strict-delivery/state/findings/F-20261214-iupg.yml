@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261214-iupg
+status: open
+source: config run 38, child C87 (4e.1 child P1) report ch/c38-4e1-p1.md, unrelated finding UF-P1; registered to the config stream by the program controller
+severity: MEDIUM
+class: "a command takes an empty --root as the current directory, against plan :4095 (F-B4p-1: init, doctor and upgrade require --root and never default it from the current directory): os.path.realpath('') is the cwd; members: init._check_root (gates/tools/init.py:92-109, by reading: no empty-string refusal before realpath and gitinfo.toplevel), doctor's root handling (gates/tools/doctor.py:331 _inside_framework and its callers, by reading, unverified-by-run); upgrade refuses an empty root itself (C87 decision 4, gates/tools/upgrade.py on block/config-b2-4e1p); reproducer: from the top level of any repository, init._check_root('') returns that repository's real path"
+siblings: []
+cites:
+  - file: gates/tools/init.py
+    lines: 92-109
+    sha: 92e02a60ddcf06a76750ae4bd4a23c9a72aeed1d
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.2-F
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 92e02a60ddcf06a76750ae4bd4a23c9a72aeed1d
+    by: stream-config-38
+review_round: 1
+caused_by_change: false
+dimension: "root argument forms: the empty string"
