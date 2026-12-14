@@ -18,13 +18,15 @@ The matcher accepts only the five forms of the paths list (SUPPORTED, each optio
 ``read_patterns`` raise ``ValueError`` naming it, and the command falls back to ``suite=true``. The fallbacks, each with one stderr
 line ``ci_changes: suite=true because ...``: any git failure (the command cannot run, a non-zero exit, output that is not a
 commit id or not NUL-terminated), an unsupported pattern, a changed path that is not UTF-8, an unreadable strict-delivery.yml, an
-empty change list and a change list of more than 300 paths (GitHub's path filter reads only the first 300, so strict-delivery.yml
-may not run although a later path is included).
+empty change list and a change list of more than 3000 paths. GitHub's workflow syntax reference (section "Git diff comparisons",
+https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax) says: "If the generated diff contains more
+than 3,000 files and the files the workflow filter matches are not in the first 3,000" the workflow does not run; so, with more
+than 3000 changed paths, strict-delivery.yml may not run although a later path is included.
 
 Input domain (row: input -> verdict -> test in tests/test_ci_changes.py):
   1 path x pattern, generated -> equals the model and the hand oracle -> test_matcher_generated
   2 changed sets -> true, false, false, true, true -> test_suite_decision
-  2b 300 changed paths -> unchanged; 301 -> true and a stderr line -> test_more_than_300_files_run_the_suite
+  2b 3000 changed paths -> unchanged; 3001 -> true and a stderr line -> test_more_than_3000_files_run_the_suite
   3 names, generated (spaces, quotes, newline, non-UTF-8, case, pathspec magic) -> exact match; non-UTF-8 true -> test_names_generated
   4 unsupported patterns -> true and a stderr line naming the entry -> test_unknown_pattern_runs_suite
   5 git failures -> true -> test_git_failure_runs_suite
@@ -178,8 +180,8 @@ def _changed(root, base, head, git):
         raise _Fallback("a changed path is not UTF-8")
     if not names:
         raise _Fallback("no file changed")
-    if len(names) > 300:
-        raise _Fallback("more than 300 files changed (GitHub's path filter reads only the first 300)")
+    if len(names) > 3000:
+        raise _Fallback("more than 3000 files changed (GitHub's path filter reads only the first 3000)")
     return names
 
 

@@ -27,8 +27,8 @@ M = {
     'ci-ca2-read-entry': ('tests/ci_changes.py', '            if found is None:\n', '            if found is False:\n'),
     'ci-ca2-call-shape': ('tests/ci_changes.py', 'or type(result[0]) is not int or', 'or not isinstance(result[0], int) or'),
     'ci-ca2-names-empty': ('tests/ci_changes.py', '    if not names:\n', '    if names is None:\n'),
-    'ci-ca2-changed-limit': ('tests/ci_changes.py', 'if len(names) > 300:', 'if len(names) >= 300:'),
-    'ci-ca2-message-limit': ('tests/ci_changes.py', '"more than 300 files changed (GitHub\'s', '"more than 300 files were changed (GitHub\'s'),
+    'ci-ca2-changed-limit': ('tests/ci_changes.py', 'if len(names) > 3000:', 'if len(names) >= 3000:'),
+    'ci-ca2-message-limit': ('tests/ci_changes.py', '"more than 3000 files changed (GitHub\'s', '"more than 3000 files were changed (GitHub\'s'),
     'ci-ca2-main-problem': ('tests/ci_changes.py', '    if problem:\n', '    if problem is None:\n'),
 }
 KILL = {
