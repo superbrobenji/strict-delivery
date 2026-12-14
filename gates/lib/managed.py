@@ -309,11 +309,28 @@ def _open_parents_at(root_fd: int, parents: list, create: bool, exact: bool = Fa
     return d
 
 
+def _absent(root: str, path: str, existing: list):
+    """``("absent",)`` for a target whose component below the directories ``existing`` is missing, once those
+    directories are opened through descriptors (F-20261124-gh2i, OQ-M2 (a)): a directory with no read permission raises
+    ``<path>: cannot read (<strerror>)``, as ``apply`` does for it, and a component swapped to a symlink or a file after
+    the ``lstat`` is the conflict ``parent <p> is not a directory``."""
+    try:
+        os.close(_open_parents(root, existing, False))
+    except _NotDirectory as e:
+        return ("conflict", "parent %s is not a directory" % e.args[0])
+    except FileNotFoundError:
+        pass
+    except OSError as e:
+        raise ManagedError("%s: cannot read (%s)" % (path, e.strerror)) from None
+    return ("absent",)
+
+
 def _inspect(root: str, path: str):
     """``("absent",)``, ``("conflict", reason)`` or ``("text", content)`` for the target; every component is looked at
     with ``lstat`` first (a symlink is never followed), then reached through descriptors (``_open_parents``, and the
     last component opened ``O_NOFOLLOW | O_NONBLOCK`` from the parent's descriptor): the descriptor walk decides, so a
-    component swapped after the ``lstat`` is never followed. Only a regular file is read."""
+    component swapped after the ``lstat`` is never followed. Only a regular file is read. An absent component is
+    reported only after the directories above it that exist are opened by descriptor (``_absent``)."""
     parts = path.split("/")
     cur = root
     for i, part in enumerate(parts):
@@ -321,7 +338,7 @@ def _inspect(root: str, path: str):
         try:
             st = os.lstat(cur)
         except FileNotFoundError:
-            return ("absent",)
+            return _absent(root, path, parts[:i])
         except OSError as e:
             raise ManagedError("%s: cannot read (%s)" % (path, e.strerror)) from None
         if i < len(parts) - 1:
@@ -567,9 +584,9 @@ def _need_dir_fd() -> None:
         raise ManagedError("this platform lacks descriptor-relative file calls (%s)" % ", ".join(missing))
 
 
-def _write(root: str, path: str, text: str) -> None:
-    """Write ``text`` to ``path`` below ``root``: the root is opened once, ``O_DIRECTORY | O_NOFOLLOW`` (a root that is
-    a symlink or not a directory raises ``ManagedError``), and the write is ``_write_at`` that descriptor."""
+def _at_root(root: str, fn, *args) -> None:
+    """``fn(root_fd, *args)`` with the root opened once, ``O_DIRECTORY | O_NOFOLLOW`` (a root that is a symlink or not a
+    directory raises ``ManagedError``; a platform without ``dir_fd`` support raises it too)."""
     _need_dir_fd()
     try:
         d = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
@@ -578,9 +595,14 @@ def _write(root: str, path: str, text: str) -> None:
             raise ManagedError("root: is a symbolic link or not a directory") from None
         raise
     try:
-        _write_at(d, path, text)
+        fn(d, *args)
     finally:
         os.close(d)
+
+
+def _write(root: str, path: str, text: str) -> None:
+    """Write ``text`` to ``path`` below ``root``: the write is ``_write_at`` the root's descriptor (``_at_root``)."""
+    _at_root(root, _write_at, path, text)
 
 
 def _write_at(root_fd: int, path: str, text: str, exact: bool = False) -> None:
@@ -625,3 +647,194 @@ def _write_at(root_fd: int, path: str, text: str, exact: bool = False) -> None:
             raise
     finally:
         os.close(d)
+
+
+class _Generated:
+    """The type of ``GENERATED``, the ``match`` of ``remove`` that tests the generated-file header (``is_generated``)."""
+
+    def __repr__(self) -> str:
+        return "managed.GENERATED"
+
+
+GENERATED = _Generated()
+
+_ABSENT = "does not exist"
+_SYMLINK = "is a symlink"
+_PARENT = "parent %s is not a directory"
+
+
+def _refused(path: str, reason: str) -> ManagedError:
+    return ManagedError("apply refused: %s: %s" % (path, reason))
+
+
+def _cannot(path: str, verb: str, e: OSError) -> ManagedError:
+    """The plain ``<path>: cannot read|write|remove (<strerror>)`` (F-20261124-i4fy, OQ-M1 (b): no ``apply refused:``)."""
+    return ManagedError("%s: cannot %s (%s)" % (path, verb, e.strerror))
+
+
+def _parent_at(root_fd: int, path: str):
+    """``(descriptor of the parent directory, last component)``: the parent is walked from ``root_fd`` by descriptor,
+    nothing is created; the caller closes the descriptor."""
+    parts = path.split("/")
+    try:
+        return _open_parents_at(root_fd, parts[:-1], False), parts[-1]
+    except _NotDirectory as e:
+        raise _refused(path, _PARENT % e.args[0]) from None
+    except FileNotFoundError:
+        raise _refused(path, _ABSENT) from None
+    except OSError as e:
+        raise _cannot(path, "read", e) from None
+
+
+def _read_target(d: int, name: str, path: str):
+    """``(bytes, fstat)`` of the regular file ``name`` in the directory ``d``: looked at by name without following (a
+    symlink, a directory, a FIFO, a socket or a device is refused before any open, so a FIFO is never opened), then
+    opened ``O_NOFOLLOW | O_NONBLOCK`` from ``d`` and judged by ``fstat`` again (a swap in between is refused)."""
+    try:
+        pre = os.stat(name, dir_fd=d, follow_symlinks=False)
+    except FileNotFoundError:
+        raise _refused(path, _ABSENT) from None
+    except OSError as e:
+        raise _cannot(path, "read", e) from None
+    if stat.S_ISLNK(pre.st_mode):
+        raise _refused(path, _SYMLINK)
+    if not stat.S_ISREG(pre.st_mode):
+        raise _refused(path, _NOT_MANAGED)
+    try:
+        fd = os.open(name, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=d)
+    except FileNotFoundError:
+        raise _refused(path, _ABSENT) from None
+    except OSError as e:
+        if e.errno == errno.ELOOP:  # a symlink put in place after the check
+            raise _refused(path, _SYMLINK) from None
+        raise _cannot(path, "read", e) from None
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            raise _refused(path, _NOT_MANAGED)
+        chunks = []
+        while True:
+            chunk = os.read(fd, 1 << 20)
+            if not chunk:
+                break
+            chunks.append(chunk)
+    except OSError as e:
+        raise _cannot(path, "read", e) from None
+    finally:
+        os.close(fd)
+    return b"".join(chunks), st
+
+
+def _still(d: int, name: str, path: str, st) -> None:
+    """OQ-M4 (ii): the name in ``d`` still denotes the file read (same ``st_dev`` and ``st_ino``), checked just before the
+    replace or the unlink; a missing name is ``does not exist``, any other file or link there is ``NM``."""
+    try:
+        now = os.stat(name, dir_fd=d, follow_symlinks=False)
+    except FileNotFoundError:
+        raise _refused(path, _ABSENT) from None
+    except OSError as e:
+        raise _cannot(path, "read", e) from None
+    if now.st_dev != st.st_dev or now.st_ino != st.st_ino:
+        raise _refused(path, _NOT_MANAGED)
+
+
+def _on_root(root: str, path: str, fn, *args) -> None:
+    """``fn(root_fd, *args)`` through ``_at_root``; the root's own open failing (a directory without read permission) is
+    ``<path>: cannot read (<strerror>)``."""
+    try:
+        _at_root(root, fn, *args)
+    except OSError as e:
+        raise _cannot(path, "read", e) from None
+
+
+def _overwrite_at(root_fd: int, path: str, expected: str, new: str) -> None:
+    d, name = _parent_at(root_fd, path)
+    try:
+        data, st = _read_target(d, name, path)
+        if data != expected.encode("utf-8"):
+            raise _refused(path, _NOT_MANAGED)
+        try:
+            fd, tmp = _temp(d)
+        except OSError as e:
+            raise _cannot(path, "write", e) from None
+        replaced = False
+        try:
+            try:
+                try:
+                    view = memoryview(new.encode("utf-8"))
+                    while len(view):
+                        view = view[os.write(fd, view):]
+                    os.fsync(fd)
+                    os.fchmod(fd, stat.S_IMODE(st.st_mode))
+                finally:
+                    os.close(fd)
+                _still(d, name, path, st)
+                os.replace(tmp, name, src_dir_fd=d, dst_dir_fd=d)
+                replaced = True
+            except OSError as e:
+                raise _cannot(path, "write", e) from None
+        finally:
+            if not replaced:  # a refusal, an error or an interrupt: the temporary file never stays
+                try:
+                    os.unlink(tmp, dir_fd=d)
+                except OSError:
+                    pass
+    finally:
+        os.close(d)
+
+
+def overwrite(root: str, path: str, expected: str, new: str) -> None:
+    """Replace the regular file ``path`` below ``root`` with ``new`` when its bytes are exactly ``expected`` (UTF-8). Every
+    component is reached through descriptors (no symlink is followed, nothing is created); the target is looked at by name
+    and read from its own descriptor, a temporary file is written in the parent's directory with the target's mode, and
+    just before ``os.replace`` the name is checked to still denote the file read (same ``st_dev`` and ``st_ino``). Refused
+    with ``ManagedError``: an absent target or parent, a symlink, a file that is not regular, a parent that is not a
+    directory, text that differs, a file replaced after the read; a hard link is recorded as ``os.replace`` leaves it (the
+    other name keeps the old bytes)."""
+    _check_root(root)
+    _check_path(path)
+    _str(expected, "expected")
+    _str(new, "new")
+    _encodable(path, expected)
+    _encodable(path, new)
+    _on_root(root, path, _overwrite_at, path, expected, new)
+
+
+def _matches(data: bytes, match) -> bool:
+    if match is GENERATED:
+        try:
+            return is_generated(data.decode("utf-8"))
+        except UnicodeDecodeError:
+            return False
+    return data == match.encode("utf-8")
+
+
+def _remove_at(root_fd: int, path: str, match) -> None:
+    d, name = _parent_at(root_fd, path)
+    try:
+        data, st = _read_target(d, name, path)
+        if not _matches(data, match):
+            raise _refused(path, _NOT_MANAGED)
+        _still(d, name, path, st)
+        try:
+            os.unlink(name, dir_fd=d)
+        except FileNotFoundError:
+            raise _refused(path, _ABSENT) from None
+        except OSError as e:
+            raise _cannot(path, "remove", e) from None
+    finally:
+        os.close(d)
+
+
+def remove(root: str, path: str, match) -> None:
+    """Remove the regular file ``path`` below ``root`` when ``match`` holds: ``match`` is the exact text of the file
+    (``str``, UTF-8) or ``GENERATED`` (the file decodes as UTF-8 and ``is_generated`` holds; undecodable bytes are not
+    managed). The walk, the checks and the refusals are ``overwrite``'s; the unlink is ``os.unlink(name, dir_fd=...)``
+    after the same identity check, and only the file is removed (no parent, no sibling)."""
+    _check_root(root)
+    _check_path(path)
+    if match is not GENERATED:
+        if type(match) is not str:
+            raise ManagedError("match: must be a string or managed.GENERATED")
+        _encodable(path, match)
+    _on_root(root, path, _remove_at, path, match)
