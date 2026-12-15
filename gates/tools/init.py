@@ -1047,12 +1047,9 @@ def _existing_lines(root: str, cfg: dict, writes: list, installs: list, judged: 
         if faulted and ln.id == "doctor.githooks.hooks-path":
             continue  # the hooks directory the path names has its line already: one fault, one line
         head = obj
-        if ln.id == "doctor.indexes":  # doctor cuts the head at the first ``: ``, and maps a head that is no path on disk to the config
-            full = max((v for v in keys if ln.reason.startswith(v + ": ")), key=len, default=None)  # a configured path that holds ``: ``
+        if ln.id == "doctor.indexes":  # an unnormalised head below a configured path (``p/``, ``p//x``, ``p/./x``, ``p/../x``) is no path on disk: doctor maps it to the config, and the line names it by its head
             cut = ln.reason.split(": ", 1)[0]
-            if full is not None and len(full) > len(cut):
-                head = full
-            elif obj == doctor.CONFIG and (cut in keys or any(cut.startswith(v + "/") for v in keys)):  # a configured path or one below it
+            if obj == doctor.CONFIG and any(cut.startswith(v + "/") for v in keys):
                 head = cut
         if ln.id in ("doctor.indexes", "doctor.registers", "doctor.extras") and (
                 head in keys or head == CI_PATH or any(head.startswith(v + "/") for v in keys)):
