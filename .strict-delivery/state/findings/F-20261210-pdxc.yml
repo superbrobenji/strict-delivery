@@ -1,0 +1,32 @@
+schema: finding/1
+id: F-20261210-pdxc
+status: fixed-unpinned
+source: "L2.1a delta review 4 R4-3 (residual/L2.1a-delta-review-4.md): PR #60 body stale after round 3"
+severity: LOW
+class: "PR body sections stale after round 3: Retired tests, the fix-round list, Updates from main, Edits to follow main's code, follow-up tasks; and the What-it-does claim that tests/test_fixture_git_isolation.py covers every repository-creation site (false per R4-2)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: L2.1a
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: a7a39d3a381a4867ad977eeb6d7c19b0a26f2c25
+    by: residual-controller-15
+  - status: planned
+    sha: a7a39d3a381a4867ad977eeb6d7c19b0a26f2c25
+    by: residual-controller-15
+  - status: in-progress
+    sha: a7a39d3a381a4867ad977eeb6d7c19b0a26f2c25
+    by: residual-controller-15
+  - status: fixed-unpinned
+    sha: a7a39d3a381a4867ad977eeb6d7c19b0a26f2c25
+    by: residual-controller-15
+review_round: 4
+caused_by_change: true
+dimension: PR body sections stale after a round

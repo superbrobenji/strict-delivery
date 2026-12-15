@@ -1,0 +1,153 @@
+name: strict-delivery
+
+# Task CIdocs (owner 2026-11-29): a pull request whose changed files are all docs paths does not run this workflow
+# (.github/workflows/docs.yml runs the docs checks instead). Order matters in a paths list: the first line includes every
+# file, each line starting with ! removes the docs paths, and the next lines put back every directory that holds code, templates
+# or files that code or tests read (their *.md files are not docs), the last line removing the plans again. A push is not filtered.
+# Task C-a.1 (owner approval 2026-12-14): types adds ready_for_review to the default types, so a draft pull request turned ready runs again
+# (the run of the draft head is cancelled if it still runs: the concurrency group below is the pull request's).
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - '**'
+      - '!README.md'
+      - '!LICENSE'
+      - '!docs/**'
+      - '!.strict-delivery/state/plans/**'
+      - '!.superpowers/**'
+      - '!**.md'
+      - 'gates/**'
+      - 'tests/**'
+      - 'skills/**'
+      - 'playbook/**'
+      - 'profiles/**'
+      - 'hooks/**'
+      - 'templates/**'
+      - '.claude-plugin/**'
+      - '.claude/**'
+      - '.github/**'
+      - '.strict-delivery/**'
+      - '!.strict-delivery/state/plans/**'
+
+permissions:
+  contents: read
+
+# Task CI2b.6: a newer push to a pull request cancels the older head's run; a push (keyed by its sha) is never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Task CI1: the full suite runs as parallel shards of the test modules (tests/ci_shards.py); the gates job below waits for all of them.
+  # Task CI2b.7 (owner answer 2026-11-28), Task C-a.1 (owner approval 2026-12-14): a pull request that is ready for review runs the two
+  # Python 3.13 cells (ubuntu and macOS); the first exclude entry below drops the 3.9 cells unless the pull request is ready and carries the
+  # label full-matrix (the label is read from the event: it takes effect at the next push or reopen); the second entry drops the macOS
+  # cells from a draft pull request, so a draft runs ubuntu 3.13 alone; a push runs all four cells (an entry's value 'none' matches no
+  # cell). The gates job has the same entries. Each job has a literal timeout (a hung run is stopped, not waited for): the shard job's 75
+  # minutes are tightened to 30 after Task CI30.3b.
+  shard:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    strategy:
+      fail-fast: ${{ github.event_name == 'pull_request' }}
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+        python-version: ["3.9", "3.13"]
+        shard: [1, 2, 3, 4, 5]
+        exclude:
+          - python-version: ${{ github.event_name == 'pull_request' && (github.event.pull_request.draft || !contains(github.event.pull_request.labels.*.name, 'full-matrix')) && '3.9' || 'none' }}
+          - os: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft && 'macos-15' || 'none' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: python -m tests.ci_shards --shards 5 --index ${{ matrix.shard }} --workers ${{ matrix.os == 'macos-15' && 3 || 1 }}
+      # Task CIdocs (owner 2026-11-29, ci-workflow-review.md item 1): the gates run here, in the lightest shard of each cell (shard 3,
+      # weight 844 against 844 to 845 for the others), after the suite and unless the run was cancelled; they no longer run in a
+      # macOS job that waited 12 to 28 minutes for a slot after the shards.
+      - name: Index the generated files
+        if: ${{ !cancelled() && matrix.shard == 3 }}
+        run: python -m gates index
+      - name: Create the local base branch
+        if: ${{ !cancelled() && matrix.shard == 3 && github.event_name == 'pull_request' }}
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git rev-parse --verify --quiet "refs/heads/$BASE_REF" > /dev/null || git branch "$BASE_REF" "origin/$BASE_REF"
+      - name: Run the gates
+        if: ${{ !cancelled() && matrix.shard == 3 }}
+        run: python -m gates run_all --base origin/${{ github.event_name == 'pull_request' && github.base_ref || github.event.repository.default_branch }}
+
+  # Task CI1: always runs, so a failed, cancelled or skipped shard fails the gates check instead of leaving it skipped
+  # (a skipped check counts as passed); its only step fails unless every shard job succeeded (the gates themselves run in a shard).
+  # Task CIdocs: an ubuntu job, one per cell as before so the check names stay, that never waits for a macOS slot.
+  gates:
+    needs: shard
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+        python-version: ["3.9", "3.13"]
+        exclude:
+          - python-version: ${{ github.event_name == 'pull_request' && (github.event.pull_request.draft || !contains(github.event.pull_request.labels.*.name, 'full-matrix')) && '3.9' || 'none' }}
+          - os: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft && 'macos-15' || 'none' }}
+    steps:
+      - name: Require every shard
+        env:
+          SHARD_RESULT: ${{ needs.shard.result }}
+        run: |
+          [ "$SHARD_RESULT" = success ] || { echo "the shard jobs did not all succeed (result: $SHARD_RESULT)" >&2; exit 1; }
+
+  # Task P3.1: a pull request is also checked at its head sha, with every integration branch of a program present.
+  pull-request:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Create the local integration branches
+        run: |
+          for ref in $(git for-each-ref --format='%(refname:short)' 'refs/remotes/origin/*/integration'); do
+            name="${ref#origin/}"
+            git branch "$name" "$ref"
+          done
+      - name: Create the local base branch
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git rev-parse --verify --quiet "refs/heads/$BASE_REF" > /dev/null || git branch "$BASE_REF" "origin/$BASE_REF"
+      - name: Check the streams of the head branch
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: python -m gates check streams --branch "$HEAD_REF"
+      # Task P3.3: a cleanup/<plan> head is also judged by check cleanup; any other head skips the step.
+      # A tail that names a program is a program close, checked by hand with --program and --decision.
+      - name: Check the cleanup of a cleanup head
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          case "$HEAD_REF" in
+            cleanup/*) ;;
+            *) exit 0 ;;
+          esac
+          PLAN="${HEAD_REF#cleanup/}"
+          if python -c 'import sys; from gates.lib import programs; sys.exit(0 if programs.program_problem(sys.argv[1]) == "" else 1)' "$PLAN"; then
+            echo "program close: check it by hand with check cleanup --program NAME --decision DEC"
+            exit 0
+          fi
+          python -m gates check cleanup --plan="$PLAN"

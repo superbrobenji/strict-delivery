@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261129-rtaq
+status: open
+source: CI 46226104028 and 46234028679 mutants-1, mutants-2 (runner lost communication, CPU or memory)
+severity: MEDIUM
+class: "mutant ids whose run never ends and exhausts the CI runner: d2-dm-221-1, d2-dm-256-1, d2-dm-256-2, d2-dm-258-2 (every while loop of the tables' target files: docmove.py:219 and :256)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 20b8c08750707090100d0024e510d3ccf1c2c09c
+    by: stream-config-22
+review_round: 1
+caused_by_change: true
+dimension: mutant ids that never terminate on CI

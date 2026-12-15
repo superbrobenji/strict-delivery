@@ -1,0 +1,32 @@
+schema: finding/1
+id: F-20261128-gmnr
+status: open
+source: 5c.4 task review 2 (records/5c.4-review-2.md, R2-F3)
+severity: LOW
+class: "operands of the changed conditions with no mutant id: or to and at drift.py:207 and :210, is None to is not None at :207 and :210, the os.path.samefile arguments at :193 (a, a and b, b), the except OSError type at :194; one dropped reason is false: the 'rev-parse ' + what strings at :179 and :182 reach the user when git exits other than 0 or 128 (git older than 2.31 exits 129); the remote == '.' drop needs the review-1 reason"
+siblings: []
+cites:
+  - file: gates/lib/drift.py
+    lines: "207"
+    sha: bd54de1293fff7d4b46a919ceb621418d256831a
+  - file: gates/lib/drift.py
+    lines: "210"
+    sha: bd54de1293fff7d4b46a919ceb621418d256831a
+  - file: gates/lib/drift.py
+    lines: 193-194
+    sha: bd54de1293fff7d4b46a919ceb621418d256831a
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 5c.4
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: bd54de1293fff7d4b46a919ceb621418d256831a
+    by: stream-records
+review_round: 2
+caused_by_change: true
+dimension: per-operand mutant ids of the lines the change adds or changes

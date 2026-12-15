@@ -1,0 +1,29 @@
+schema: finding/1
+id: F-20261213-ka8q
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c34-final-a.md A3 (with U1)
+severity: LOW
+class: "conflict-line head parsing at the first \": \" (search: git grep -n -E 'partition\\(\": \"\\)|split\\(\": \", 1\\)' -- gates/tools/init.py). Members: init.py:929 _named_objects (batch, e612cde); init.py:504 _reported_names and init.py:1149 (the _build overlap filter) are pre-existing (U1, unchanged at origin/main); init.py:933, the second path of a pair head (A (what) and B (what)), shown by the spot mutant c67-s4 (SURVIVED), recorded equivalent in c34-fx-a2.md"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence:
+  - 34a39b3606a7186ecf57c269804dd8e34aee0423
+  - 86d2f1cd153a9e4943b3920d575667ca90e8e178
+history:
+  - status: open
+    sha: 92dfcaafdf5e6ec870d8a1af2b47ffd23a14c1fd
+    by: stream-config-34
+  - status: closed
+    sha: 86d2f1cd153a9e4943b3920d575667ca90e8e178
+    by: "stream-config-34 (34a39b3, ch/c34-fx-a2.md; the D1 follow-up in 86d2f1c, ch/c34-fx2.md): _spaced, _mask, _unmask and _head_of keep a configured path whole at _named_objects, _reported_names and the _build overlap filter (U1 members included); pinned by tests/test_init_existing_objects.py:1030 test_names (NAMES x NAME_SITES) and :1033 test_collisions; the second-path member (c67-s4) is recorded equivalent in ch/c34-fx-a2.md and accepted by C72"
+review_round: 1
+caused_by_change: true
+dimension: "one conflict line per object (F-20261211-y6iv, F-20261211-ijdr F5): a configured path that holds \": \" or \" (\""
+resolved_by: 2026-10-31-strict-delivery-framework

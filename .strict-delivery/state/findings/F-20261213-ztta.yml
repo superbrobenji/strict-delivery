@@ -1,0 +1,33 @@
+schema: finding/1
+id: F-20261213-ztta
+status: fixed-unpinned
+source: "plan :6615 Registered U-3 (program ledger L:1583, 2026-11-29, relguard review 3 unrelated): load_text refusal type-name texts unpinned for __class__-claiming objects"
+severity: LOW
+class: "refusal type-name texts for __class__-claiming objects: load_text text (gates/lib/context.py:252: claims bytes or a bytes subclass, as a property or a class attribute) and rel (:254: claims str or a str subclass, as a property or a class attribute); load's rel, cfg, cfg.paths already pinned (F-20261129-2hi6 for rel, F-20261129-zkxa for cfg and cfg.paths)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: residual-batch-3
+pin: null
+ruling: null
+evidence:
+  - a21ac0d703069966ee4ed8c0009f80b872f7d02d
+history:
+  - status: open
+    sha: df22e07aaca33e2c2cd2a8fdaa97162167a07f40
+    by: controller-residual-26
+  - status: planned
+    sha: 4ee2982d50fe7f2166a19d12f36129a6deddd785
+    by: implementer-b3-ug
+  - status: in-progress
+    sha: 4ee2982d50fe7f2166a19d12f36129a6deddd785
+    by: implementer-b3-ug
+  - status: fixed-unpinned
+    sha: 4ee2982d50fe7f2166a19d12f36129a6deddd785
+    by: implementer-b3-ug
+review_round: 1
+caused_by_change: false
+dimension: refusal type-name texts

@@ -1,0 +1,29 @@
+schema: finding/1
+id: F-20261206-uxf6
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c23-fix2-review.md U1
+severity: LOW
+class: a component over 255 bytes in decisions, findings, claims, plan_state, programs, playbooks, context (apply exit 1 after a partial write); a path over 1024 bytes in specs, plans, context (doctor FAIL after writes)
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.1
+pin: null
+ruling: null
+evidence:
+  - c42f5be01a2a68fa572f8f08ce1aaee473824c2c
+  - ee8ca35f3c8d7a7fcf1e2481c50b160fcc2177ea
+history:
+  - status: open
+    sha: f8fa020ff97117f697f833ef0b5f2ade2379f72c
+    by: stream-config-23
+  - status: closed
+    sha: ee8ca35f3c8d7a7fcf1e2481c50b160fcc2177ea
+    by: stream-config-25
+review_round: 3
+caused_by_change: false
+dimension: over-long configured path components or lengths reaching lstat/mkdir after a plan that listed them
+resolved_by: 2026-10-31-strict-delivery-framework

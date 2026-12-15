@@ -8,9 +8,13 @@ scalars, document markers, duplicate keys, tab indentation) is refused with a
 """
 from __future__ import annotations
 
+import errno
 import os
 import re
 import stat
+from typing import Callable, Optional
+
+from gates.lib import print_table
 
 MAX_DEPTH = 50
 MAX_INT_CHARS = 1000
@@ -515,7 +519,60 @@ def _read_regular_file(path: object, shown: str) -> bytes:
 
 def load(path: str, shown: str) -> object:
     """Read, decode and parse a file; every YamlError names ``shown``."""
-    data = _read_regular_file(path, shown)
+    return load_bytes(_read_regular_file(path, shown), shown)
+
+
+def need_read(read: object) -> None:
+    """Refuse a ``read`` that is neither ``None`` nor callable (``TypeError``): the guard of every entry that takes the
+    optional reader of Task 4d.4 (``read(rel)`` returns the exact ``bytes`` of the file ``rel`` below the root, or ``None``
+    when it is absent; a refusal is a ``YamlError`` it raises)."""
+    if read is not None and not callable(read):
+        raise TypeError("read must be callable or None, got %s" % type(read).__name__)
+
+
+def _exact(value: object, want: type, fn: str, param: str) -> None:
+    """Refuse a ``value`` that is not exactly of type ``want`` (a subclass of it included): a ``YamlError`` naming the function
+    and the parameter (F-20261212-mycy, exact types)."""
+    if type(value) is not want:
+        raise YamlError(0, f"{fn}: {param} must be of type {want.__name__}, got {type(value).__name__}")
+
+
+def _need_callable(read: object, fn: str) -> None:
+    """Refuse a ``read`` that is not callable (``None`` included: ``read_via`` and ``load_read`` call it unconditionally): a
+    ``YamlError`` naming the function and the parameter, before ``read`` is called (F-20261212-639t)."""
+    if not callable(read):
+        raise YamlError(0, f"{fn}: read must be callable, got {type(read).__name__}")
+
+
+def read_via(read: Callable[[], Optional[bytes]], shown: str) -> bytes:
+    """The bytes ``read()`` gives for the file ``shown``: exact ``bytes`` only. ``None`` (absent) and any other type, a
+    ``bytes`` subclass included, are a ``YamlError`` naming ``shown`` (the texts of ``load`` for an absent file and a
+    wrong type); whatever ``read`` raises passes through. ``shown`` is an exact ``str`` and ``read`` is callable (``None``
+    is refused), both checked before ``read`` is called."""
+    _exact(shown, str, "read_via", "shown")
+    _need_callable(read, "read_via")
+    data = read()
+    if data is None:
+        raise YamlError(0, f"{shown}: cannot read file ({os.strerror(errno.ENOENT)})")
+    if type(data) is not bytes:
+        raise YamlError(0, f"{shown}: the bytes read must be of type bytes")
+    return data
+
+
+def load_read(read: Callable[[], Optional[bytes]], shown: str) -> object:
+    """``load`` for a caller that reads the file itself: ``read_via`` and then ``load_bytes``. ``shown`` is an exact ``str``
+    and ``read`` is callable (``None`` is refused); each refusal is a ``YamlError`` naming ``load_read``."""
+    _exact(shown, str, "load_read", "shown")
+    _need_callable(read, "load_read")
+    return load_bytes(read_via(read, shown), shown)
+
+
+def load_bytes(data: bytes, shown: str) -> object:
+    """Decode and parse the bytes of a file already read; every YamlError names ``shown`` (the second half of ``load``).
+    ``data`` is exact ``bytes`` (a subclass, a ``bytearray``, a ``memoryview``, a ``str`` and ``None`` are refused) and ``shown``
+    an exact ``str``; each refusal is a ``YamlError`` naming the parameter."""
+    _exact(data, bytes, "load_bytes", "data")
+    _exact(shown, str, "load_bytes", "shown")
     try:
         text = _file_text(data)
     except UnicodeDecodeError:
@@ -568,7 +625,7 @@ def _dq(s: str) -> str:
             out.append("\\n")
         elif c == "\t":
             out.append("\\t")
-        elif ord(c) < 0x20 or ord(c) == 0x7F or (not c.isprintable() and ord(c) <= 0xFFFF):
+        elif ord(c) < 0x20 or ord(c) == 0x7F or (not print_table.is_printable(c) and ord(c) <= 0xFFFF):
             out.append("\\u%04x" % ord(c))
         else:
             out.append(c)
@@ -582,7 +639,7 @@ def _str_text(s: str, pos: str) -> str:
 
 def _block_form(s: str):
     """Return (header, lines) if s can be written as '|' or '|-', else None."""
-    if "\n" not in s or not all(c == "\n" or c.isprintable() for c in s):
+    if "\n" not in s or not all(c == "\n" or print_table.is_printable(c) for c in s):
         return None
     if s.endswith("\n"):
         body, header = s[:-1], "|"

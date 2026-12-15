@@ -1,0 +1,31 @@
+schema: finding/1
+id: F-20261128-7i99
+status: closed
+source: "CI run 46150900841 mutants-summary (PR #50 head 8f0e0a7): KILLED 89, SURVIVED 13"
+severity: MEDIUM
+class: "CI2.py ids SURVIVED on CI (tests.test_helpers_fixture, Ran 168 tests, both interpreters): ci2-ch-build-msg-actual, ci2-ch-key-git-unsorted, ci2-ch-key-git-values-dropped, ci2-ch-mkdtemp-prefix, ci2-fast-path-oserror-class, ci2-make-repo-key-git-unsorted, ci2-make-repo-key-git-values-dropped, ci2-make-repo-slow-config, ci2-make-repo-template-check, ci2-make-repo-template-get, ci2-overlaps-below-prefix, ci2-private-root-realpath-dropped, ci2-template-lock-null; most sit on the fast path, which the CI runner may never take (XDG_CONFIG_HOME, Q-CI8-2)"
+siblings: []
+cites:
+  - file: .strict-delivery/mutants/CI2.py
+    lines: "1"
+    sha: 8f0e0a7c4de5005804fccdc35b663af17ee5cc2a
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: CI2
+pin: null
+ruling: null
+evidence:
+  - 53537f0
+history:
+  - status: open
+    sha: 332fa8b70015ebf9d6fcb2975ed638588b8c61c2
+    by: stream-ci
+  - status: closed
+    sha: 064aa19def51ec12e4d6cd33b7a92771e75403a6
+    by: stream-ci
+review_round: 8
+caused_by_change: true
+dimension: T1-T6 mutant table
+resolved_by: 2026-10-31-strict-delivery-framework

@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261205-pqqj
+status: open
+source: CImut T5 task review (CImut-T5-review.md) F2
+severity: LOW
+class: "planted-bug rules (stream-common 84): cimut5-parse-workers-key, cimut5-failure-signal-sign, cimut5-workers-env-name, cimut5-workers-header-total, cimut5-workers-header-join, cimut5-workers-newline-or, cimut5-workers-newline-end, cimut5-workers-failed-stream, plus the borderline line groups of the review"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: CImut-T5
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 6d8a083ca41c40bc4e026a3e15246dfb57e1f703
+    by: stream-ci-CImut-controller
+review_round: 1
+caused_by_change: true
+dimension: planted-bug rules

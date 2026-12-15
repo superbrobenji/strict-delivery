@@ -1,0 +1,28 @@
+schema: finding/1
+id: F-20261212-a3cb
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c31-review-5a.md F3
+severity: LOW
+class: "red-on-parent transcript for a behaviour-pinning commit: eb1388d's INDEX.md link rule (red b1-run.txt, green b2-run.txt cited only in ch/c31-low.md)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence:
+  - af8f467db1b87a8d2a186c5a105d2d42e0438c39
+history:
+  - status: open
+    sha: a494e7ae36bb303f715aae47f55eade97b32fd7c
+    by: stream-config-31
+  - status: closed
+    sha: af8f467db1b87a8d2a186c5a105d2d42e0438c39
+    by: "stream-config-32 (Task 4d.4 narrowing round, controller's delegation for this child, the records of C62 and C65): the transcript .strict-delivery/state/plans/2026-10-31-strict-delivery-framework/mutations/4d4-merge-m2.md, first line `<!-- schema: mutation-transcript/1 -->`: eb1388d's INDEX.md link rule, red from ch/c32-m2/b1-run.txt (Ran 19 tests, failures=9 on both interpreters), green from b2-run.txt and b3-run.txt; its test lines :805 and :891 are the lines at af8f467 (the two tests stand at :888 and :977 at the head of this commit)"
+resolved_by: 2026-10-31-strict-delivery-framework
+review_round: 5
+caused_by_change: true
+dimension: mutation transcript states the run made

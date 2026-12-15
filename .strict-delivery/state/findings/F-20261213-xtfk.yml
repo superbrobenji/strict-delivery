@@ -1,0 +1,24 @@
+schema: finding/1
+id: F-20261213-xtfk
+status: open
+source: "residual batch 2 final review part A (residual/b2-final-review-A.md) U1: gates/gate_dispatch.py:323 small_ok = False is assigned and never read (on main e08c796 too); F-20261210-sg6q's class does not name gate_dispatch"
+severity: LOW
+class: "dead names outside any residual change: gates/gate_dispatch.py:323 small_ok; search: git grep -n small_ok -- gates"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: dead-code sweep (proposed)
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 498bc20b2f0a8562a6018f2d692f935629bc06bb
+    by: controller-residual-24
+parent: F-20261210-sg6q
+review_round: 1
+caused_by_change: false
+dimension: dead names

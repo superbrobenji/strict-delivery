@@ -1,0 +1,32 @@
+schema: finding/1
+id: F-20261213-w6ci
+status: fixed-unpinned
+source: "residual batch 2 delta review 3 part B (residual/b2-delta-3b.md) F2: tests/test_init_migrate.py:515 Mig.test_x1_migrate_refuses_the_root_at_a_managed_write (16 cells) is inherited by TestFix2b(Mig) (:1289), so it runs twice per interpreter (about 10-15 s extra each; 215 -> 217 tests), against stream-common :103"
+severity: LOW
+class: "test classes with a subclass that re-runs a new heavy test: tests/test_init_migrate.py Mig -> TestFix2b (only member; RootRefusalTest and RootSwapHelperTest are leaf classes)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: residual-batch-2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: c62eb2600b568dd6686a350dc4fcf331938cc925
+    by: controller-residual-25
+  - status: planned
+    sha: 918d9897edb07c1efea101ebbee89a196bbb70b0
+    by: implementer-b2-fr4
+  - status: in-progress
+    sha: 918d9897edb07c1efea101ebbee89a196bbb70b0
+    by: implementer-b2-fr4
+  - status: fixed-unpinned
+    sha: 918d9897edb07c1efea101ebbee89a196bbb70b0
+    by: implementer-b2-fr4
+review_round: 3
+caused_by_change: true
+dimension: test run cost (stream-common :103)

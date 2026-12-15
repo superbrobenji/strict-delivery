@@ -1,0 +1,29 @@
+schema: finding/1
+id: F-20261210-bntd
+status: open
+source: "6R.2-F implementer report (residual/6R.2-F-impl.md), Unrelated 1: a parent directory of a release site swapped during its own write (after managed opens the parent's descriptor) lets the release run exit 0 with the new text written into the moved original directory; RootSwapMatrix cells .strict-delivery x during of tests/test_release.py on block/residual-b2-6r2f expect exit 0. Same behaviour at main 8fd7aad: managed._write walks parents by descriptor and os.replace lands in whatever directory that descriptor names, and release._write_all reads nothing back. Owner: 6R.2-F follow-up (proposed; program controller, 2026-12-10)."
+severity: LOW
+class: "release writes: a parent directory of a site swapped after its descriptor is opened (parent x swap x during the write): .strict-delivery (config.yml), .claude-plugin (plugin.json, marketplace.json); the run exits 0 and the new text lands in the moved original, not under --root"
+siblings: []
+cites:
+  - file: gates/lib/managed.py
+    lines: 518-548
+    sha: c6e162d578da90e378b60757231d4daea4c5b4df
+  - file: scripts/release.py
+    lines: 373-405
+    sha: c6e162d578da90e378b60757231d4daea4c5b4df
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: "6R.2-F follow-up: parent swap during a write (proposed)"
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: c6e162d578da90e378b60757231d4daea4c5b4df
+    by: residual-controller-17
+review_round: 1
+caused_by_change: false
+dimension: parent swap after descriptor open

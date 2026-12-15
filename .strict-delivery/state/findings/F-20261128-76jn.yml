@@ -1,0 +1,29 @@
+schema: finding/1
+id: F-20261128-76jn
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/4d3-partb.md (Amendment P matrix probe); owner answer Q-CFG20-1 (a) 2026-11-28
+severity: LOW
+class: "doctor's library reads by path follow a symlink (4d.3 Amendment P open cells): to an outside object at F7.S5.W, F9.S5.W, F10.S5.W, P5.S5.W, P6.S5.W, P7.S5.W, P8.S5.W, P9.S5.W (swapped after the check) and F7.S5.C; to a file inside the root at F7.S4.C (FS7 task-4d.3-domain.md:489 'S3 loads' against Amendment P :736 and H4 'never reads outside the root'); readers config.load, gate_schema, index._architecture; and block on a FIFO swapped in after the check (run 20 matrix): F6.S7.W (githooks.status), F8.S7.W (plugin.version), F10.S7.W (index._architecture)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence:
+  - 8447a10dca2500fe9614166887bdacd6d0b6c5a6
+  - e5ff4efd9bb86e8b901162963c92b4c800e9d4ae
+  - 034e7097eb5ca3c0437e6259bc2ef478e487faca
+  - 2027e05ffa08f616857c7efc222f6204072b340d
+history:
+  - status: open
+    sha: 2bbf1592b3b31325c7f911b5992d3f767fbca683
+    by: stream-config-20
+  - status: closed
+    sha: 2027e05ffa08f616857c7efc222f6204072b340d
+    by: "stream-config-31 (Task 4d.4 parts A1 8447a10, A2 e5ff4ef, A3 034e709 and C1 2027e05; ch/c31-review-3b.md item 10; the framework install files are outside the class by the controller ruling, log 20:32): the last member, the handoff read, tests/test_doctor_bytes.py:802 test_c1_a_handoff_swapped_after_the_index_check_is_refused_with_the_walks_reason, :824 test_c1_a_handoff_swapped_to_absent_after_the_check_is_refused_on_the_index, :792 test_c1_each_handoff_opened_once_per_run; the other members are the closed child records of this parent"
+resolved_by: 2026-10-31-strict-delivery-framework
+dimension: file state x moment of doctor's library reads by path

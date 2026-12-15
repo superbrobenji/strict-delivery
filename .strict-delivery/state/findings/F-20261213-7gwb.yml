@@ -1,0 +1,24 @@
+schema: finding/1
+id: F-20261213-7gwb
+status: open
+source: "residual batch 2 delta review 2 part 1 (residual/b2-delta-1.md) Finding 1: a Read at one hook cwd followed by a commit at another cwd of the same session (a persisted cd between R and its worktree W) is refused 'not read in this session' under strict: post_read.py:33 writes under the Read hook's cwd top, pre_bash.py:137 loads from the Bash hook's cwd top; fails closed, the remedy (read again) works; not caused by the fix (f363c12 refuses the same cells, by reading)"
+severity: LOW
+class: "writer root vs reader root of read receipts, Read hook cwd top x Bash hook cwd top of one session: (Read cwd R, Bash cwd W), (Read cwd W, Bash cwd R); search: git grep -n 'receipts\\.record\\|receipts\\.load\\|context_gate(' -- gates"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: R3.2-follow-up-after-v0.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 2c623ea44eda66752535768b853060f905135d49
+    by: controller-residual-24
+parent: F-20261213-7fef
+review_round: 2
+caused_by_change: false
+dimension: receipts root across R3.1 and R3.2

@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261129-efxv
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c21-final-review.md FR-7
+severity: LOW
+class: "comments that name a caller which does not exist: init.py:368 (4d.3 imports this)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 20b8c08750707090100d0024e510d3ccf1c2c09c
+    by: stream-config-22
+review_round: 1
+caused_by_change: true
+dimension: dead code (stream-common :77)

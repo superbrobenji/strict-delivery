@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261210-gz54
+status: open
+source: 5c.4-F review 3 (records/5c.4-F-review-3.md, A3)
+severity: LOW
+class: "texts of the order dimension: the pair_child_first_unbuildable docstring (tests/test_drift_lib.py:709-711) says None means 'two entries at sibling paths', but None is returned for 8 layouts (below-root, outside, root-below, equal-root, equal-linked, base-side-equal, rb-r-below-b, rb-b-at-r) and the sentence is true of 2 (rb-r-below-b, rb-b-at-r); the other order texts (:702, :752-755, :1760-1763, :1880-1883, :1935-1937) are true"
+siblings: []
+cites:
+  - file: tests/test_drift_lib.py
+    lines: 709-711
+    sha: 78ff3181d389e22b66de7c57de7fa5bae979331e
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 5c.4-G (proposed)
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 78ff3181d389e22b66de7c57de7fa5bae979331e
+    by: stream-records
+review_round: 4
+caused_by_change: true
+dimension: docstring and comment claims of the pair matrix

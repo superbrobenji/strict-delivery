@@ -1,0 +1,31 @@
+schema: finding/1
+id: F-20261210-wtfz
+status: closed
+source: 5c.4-F review 1 (records/5c.4-F-review-1.md, F1)
+severity: LOW
+class: "docs: docstring claims about which call detects a change: the two parentheticals of the _is_checkout docstring at drift.py:210-213 (a .git re-pointed gives that repository's common dir: true in both moments; a .git removed with an outer repository gives that repository's toplevel: false for the cell before --git-common-dir, gitgone-outer, where the --git-common-dir call catches the entry)"
+siblings: []
+cites:
+  - file: gates/lib/drift.py
+    lines: 210-213
+    sha: 7ccbe10d4dcc70bdba39e7a4fb9f72c24b52202f
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 5c.4-F
+pin: null
+ruling: null
+evidence:
+  - 2617457134d02a35d981a95854d75633731ba099
+history:
+  - status: open
+    sha: 7ccbe10d4dcc70bdba39e7a4fb9f72c24b52202f
+    by: stream-records
+  - status: closed
+    sha: 2617457134d02a35d981a95854d75633731ba099
+    by: stream-records
+review_round: 1
+caused_by_change: true
+dimension: docstring claims of the fix
+resolved_by: 2026-10-31-strict-delivery-framework

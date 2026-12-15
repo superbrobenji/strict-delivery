@@ -1,0 +1,28 @@
+schema: finding/1
+id: F-20261210-2zvf
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c24-r3-review.md F3
+severity: LOW
+class: "tests/test_init_over_long.py test_ol_matrix: the sys.platform == darwin assert has no Linux counterpart (earlier == [] and all 56 cells counted)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.1
+pin: null
+ruling: null
+evidence:
+  - ee8ca35f3c8d7a7fcf1e2481c50b160fcc2177ea
+history:
+  - status: open
+    sha: fb4c3d7728d02b6c954dbd961d44c4c21411da66
+    by: stream-config-24
+  - status: closed
+    sha: ee8ca35f3c8d7a7fcf1e2481c50b160fcc2177ea
+    by: stream-config-25
+review_round: 4
+caused_by_change: true
+dimension: platform guards in the over-long module
+resolved_by: 2026-10-31-strict-delivery-framework

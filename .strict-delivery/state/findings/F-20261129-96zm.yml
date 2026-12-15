@@ -1,0 +1,33 @@
+schema: finding/1
+id: F-20261129-96zm
+status: fixed-unpinned
+source: L1.1 final review (residual/L1.1-final-review.md) F2
+severity: LOW
+class: "changed sentence x CI table id: A2_FIND (task_reviewer.md:7, final_reviewer.md:9) has no id in .strict-delivery/mutants/L1.1.py"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: L1.1
+pin: null
+ruling: null
+evidence:
+  - de3151d6533985ba0d4c647f84540f2c7db096da
+history:
+  - status: open
+    sha: 6f75bd2f471beb5b230eab1bcd55d5d95138e2ab
+    by: residual-controller-11
+  - status: planned
+    sha: 29f468c9a8085eb0c8852f2508bc9073e54819f5
+    by: implementer-L1.1-fix2
+  - status: in-progress
+    sha: 29f468c9a8085eb0c8852f2508bc9073e54819f5
+    by: implementer-L1.1-fix2
+  - status: fixed-unpinned
+    sha: 29f468c9a8085eb0c8852f2508bc9073e54819f5
+    by: implementer-L1.1-fix2
+review_round: 3
+caused_by_change: true
+dimension: changed sentence x CI table id

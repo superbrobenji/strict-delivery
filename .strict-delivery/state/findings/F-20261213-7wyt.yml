@@ -1,0 +1,29 @@
+schema: finding/1
+id: F-20261213-7wyt
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c34-final-a.md A2
+severity: LOW
+class: "changed conditions without an id (stream-common :84.1: every other changed condition gets one hand-picked id, or a recorded equivalence): gates/tools/init.py:118 if not os.path.lexists(path): (_load_config; the line was rewritten, the condition is the same); init.py:799 return None if fault is None else (where, fault) (_architecture_fault); init.py:801 return None if reason is None else (rel, reason) (_architecture_fault); init.py:835 same (_overview_fault); init.py:854 same (_context_fault); init.py:933 if p is not None (_named_objects); a related guard statement has no id either: init.py:691 os.O_RDONLY | getattr(os, O_NONBLOCK, 0), the no-block-on-FIFO open (the controller decides whether :691 is in the class)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence:
+  - 34a39b3606a7186ecf57c269804dd8e34aee0423
+  - 86d2f1cd153a9e4943b3920d575667ca90e8e178
+history:
+  - status: open
+    sha: 92dfcaafdf5e6ec870d8a1af2b47ffd23a14c1fd
+    by: stream-config-34
+  - status: closed
+    sha: 86d2f1cd153a9e4943b3920d575667ca90e8e178
+    by: "stream-config-34 (fix round 1 34a39b3, ch/c34-fx-a2.md; fix round 2 86d2f1c, ch/c34-fx2.md): ids 4d4-b-106 to -111 and -113 added to .strict-delivery/mutants/4d.4-b.py, KILLED on both interpreters by tests.test_init_existing_objects; 4d4-b-112 (the O_NONBLOCK open, init.py _read_data) restored as a row by 86d2f1c with KILL tests.test_init_fifo_open (tests/test_init_fifo_open.py:18 test_fifo_is_opened_nonblocking); the 2e66b7e drop of 4d4-b-112 was reverted by 86d2f1c (ch/c34-delta.md A2: RESOLVED, D3)"
+review_round: 1
+caused_by_change: true
+dimension: planted-bug ids for the conditions the batch adds or changes in init.py
+resolved_by: 2026-10-31-strict-delivery-framework

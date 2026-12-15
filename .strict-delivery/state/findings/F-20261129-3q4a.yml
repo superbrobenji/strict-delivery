@@ -1,0 +1,34 @@
+schema: finding/1
+id: F-20261129-3q4a
+status: fixed-unpinned
+source: relguard review 3 (residual/relguard-review-3.md) F-5
+severity: LOW
+class: "counts and lists in the relguard table header that name the table's ids: .strict-delivery/mutants/relguard.py:22 (each of the 20 kept ids; 21 since 5316c81)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: relguard
+pin: null
+ruling: null
+evidence:
+  - ad704804fc9f55caba13af4bd2dd7892b665b4c0
+  - ad704804fc9f55caba13af4bd2dd7892b665b4c0:.strict-delivery/mutants/relguard.py
+history:
+  - status: open
+    sha: 632beb7626a77cebc063c35e11f3edef196402e1
+    by: residual-controller-11
+  - status: planned
+    sha: 38d8de025226f1d973e989c1a177e039548af272
+    by: implementer
+  - status: in-progress
+    sha: 38d8de025226f1d973e989c1a177e039548af272
+    by: implementer
+  - status: fixed-unpinned
+    sha: 38d8de025226f1d973e989c1a177e039548af272
+    by: implementer
+review_round: 3
+caused_by_change: true
+dimension: counts and lists in the relguard table header

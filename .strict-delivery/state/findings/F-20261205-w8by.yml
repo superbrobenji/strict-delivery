@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261205-w8by
+status: open
+source: CImut delta final review (CImut-final-review2.md) F3
+severity: LOW
+class: "plan rows on mode full: stream-ci-CImut-plan.md T2 row 9 (:101), T3 row 1 (:120) still state the old mode full (data model :32 states Q1 B)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: CImut-T3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: d45f0a0d8e3f8c0200efe36a1334398a3c83cedf
+    by: stream-ci-CImut-controller
+review_round: 2
+caused_by_change: true
+dimension: plan

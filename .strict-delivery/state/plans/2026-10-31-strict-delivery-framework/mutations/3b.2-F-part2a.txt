@@ -1,0 +1,131 @@
+<!-- schema: mutation-transcript/1 -->
+Task 3b.2-F part 2a (Task 3b.2 follow-up; program 20261110-v01, stream bash, branch block/bash-3b2f, parent e9527556d40c677f4d27416afd8a0ecda5e63199): fix round 1 of the part 1 review (F-20261210-p6q5, -b3ka, -hfpq) and the code findings registered for 3b.2-F (F-20261129-kdtx stdin-path half, F-20261210-2vwu, -uqx2, F-20261129-idtw, F-20261210-irpr, F-20261129-dgha); fix commit c31ac5b.
+R = TMPDIR=<fresh mktemp> PAR_SUITE_TIMEOUT=2400 PATH=/Library/Developer/CommandLineTools/usr/bin:$PATH /usr/bin/python3 /Users/benji/projects/personal/strict-delivery-worktrees/_program/par_suite.py (both interpreters, /usr/bin/python3 3.9.6 and /opt/homebrew/bin/python3.13, in one call)
+States. Fix present (RUN 1/RUN 3): the worktree at c31ac5b, both interpreters, tests.test_bashpolicy and tests.test_hook_bash whole. Fix reverted (RUN 2): the tests of c31ac5b with gates/lib/bashpolicy.py and gates/hooks/pre_bash.py at e9527556d40c677f4d27416afd8a0ecda5e63199 (git checkout e9527556d40c677f4d27416afd8a0ecda5e63199 -- gates/lib/bashpolicy.py gates/hooks/pre_bash.py, restored by git checkout HEAD -- <the same two files>; git status --porcelain 0 lines afterwards). One red run names the ten test classes of the part and serves every finding below.
+
+Red run (fix reverted), the runner's totals:
+  /usr/bin/python3: Ran 135 tests in 83.216s
+  /usr/bin/python3: FAILED (failures=171)
+  /opt/homebrew/bin/python3.13: Ran 135 tests in 64.884s
+  /opt/homebrew/bin/python3.13: FAILED (failures=171, errors=1)
+
+Red run, FAIL lines per interpreter (count and Class.test; the subtests of one test are counted; /usr/bin/python3, the /opt/homebrew/bin/python3.13 list is the same except that test_N1_named_top_with_a_nul_word_does_not_raise is an ERROR (ValueError: embedded null character) there and passes on 3.9, which returns None):
+    FAIL    1 GitWritesMembersTest.test_the_thirteen_members
+    FAIL    9 P2aAnchorsTest.test_D1_split_no_verify_in_a_nested_operand
+    FAIL    9 P2aAnchorsTest.test_E1_expansions_only
+    FAIL    3 P2aAnchorsTest.test_K1_collapsed_slashes_with_an_argument
+    FAIL    3 P2aAnchorsTest.test_K1_dev_stdin
+    FAIL    3 P2aAnchorsTest.test_K1_proc_self_fd_after_a_prefix
+    FAIL    3 P2aAnchorsTest.test_P1_split_commit_feed_keeps_the_rule_a_line
+    FAIL    4 P2aAnchorsTest.test_W1_a_plain_action_form_gets_the_target_check
+    FAIL    3 P2aAnchorsTest.test_W1_anchor_bisect_start
+    FAIL    3 P2aAnchorsTest.test_W1_anchor_fast_import___quiet
+    FAIL    3 P2aAnchorsTest.test_W1_anchor_filter_branch__f
+    FAIL    3 P2aAnchorsTest.test_W1_anchor_gc___prune=now
+    FAIL    3 P2aAnchorsTest.test_W1_anchor_maintenance_run
+    FAIL    3 P2aAnchorsTest.test_W1_anchor_notes_add
+    FAIL    3 P2aAnchorsTest.test_W1_anchor_pack_refs___all
+    FAIL    3 P2aAnchorsTest.test_W1_anchor_reflog_delete
+    FAIL    3 P2aAnchorsTest.test_W1_anchor_remote_rename
+    FAIL    3 P2aAnchorsTest.test_W1_anchor_replace_HEAD~1
+    FAIL    3 P2aAnchorsTest.test_W1_anchor_symbolic_ref_HEAD
+    FAIL    1 P2aExpansionOnlyTest.test_E1_generated
+    FAIL   36 P2aExpansionOnlyTest.test_E1_the_review_members
+    FAIL    2 P2aExpansionOnlyTest.test_E1_V1_code_point_in_an_expansion_name
+    FAIL    4 P2aExpansionOnlyTest.test_E1_V1_digits
+    FAIL    1 P2aNestedNoVerifyTest.test_D1_generated
+    FAIL    1 P2aNestedNoVerifyTest.test_D1_negatives_and_the_other_checks_keep_their_verdict
+    FAIL    1 P2aNestedNoVerifyTest.test_D1_reproducer
+    FAIL    1 P2aNulTest.test_N1_generated
+    FAIL    8 P2aNulTest.test_N1_named_top_with_a_nul_word_makes_no_os_call
+    FAIL   27 P2aRefWritesTest.test_W1_actions_are_writes_and_reads_are_not
+    FAIL    1 P2aRefWritesTest.test_W1_generated_forms
+    FAIL    1 P2aRefWritesTest.test_W1_members_of_GIT_WRITES
+    FAIL    1 P2aSplitCommitTest.test_P1_generated_class
+    FAIL    1 P2aSplitCommitTest.test_P1_reproducer
+    FAIL    1 P2aStdinPathTest.test_K1_generated_class
+    FAIL    4 P2aStdinPathTest.test_K1_V1_code_point_in_the_path
+    FAIL   12 P2aStdinPathTest.test_K1_V1_digits_in_the_path
+
+Green run at c31ac5b (RUN 1 and RUN 3), the runner's totals:
+  /usr/bin/python3: Ran 1110 tests; OK (skipped=0)
+  /opt/homebrew/bin/python3.13: Ran 1110 tests; OK (skipped=0)
+(part 1's head ran 1053 tests; the 57 more are the new tests. Every 3b.3 test of both modules is green and unedited: no 3b.3 test changed its verdict.)
+
+Pins that pass on the parent production (no FAIL line; the production already gives the verdict): R7CallableTest test_A2_*_cached_property and test_A2_*_abstractstaticmethod (F-20261210-hfpq b: a test gap, the behaviour was right), the corrected R7FdRedirectTest.test_U2_a_word_with_a_literal_part_is_an_operand, P2aSplitCommitTest.test_P1_own_commit_word_keeps_its_early_return, the negatives of P2aStdinPathTest, P2aExpansionOnlyTest, P2aRefWritesTest.test_W1_read_forms_keep_their_verdict and test_W1_plain_forms_are_not_refused_by_rule_a, P2aNestedNoVerifyTest.test_D1_the_plain_spelling_is_the_reference and test_D1_n_flag_splits_keep_the_unsplit_verdict, the K1/E1/W1 negative anchors of P2aAnchorsTest, and, on 3.9 only, P2aNulTest.test_N1_named_top_with_a_nul_word_does_not_raise (3.9 returns None for a NUL path).
+
+FINDING F-20261210-p6q5
+TEST tests.test_bashpolicy.P2aSplitCommitTest.test_P1_generated_class (1872 members: 4 refusers x 13 shells x 3 prefixes x 3 splits x 2 feeds x 2 orders; red on the parent)
+TEST tests.test_bashpolicy.P2aSplitCommitTest.test_P1_reproducer
+TEST tests.test_hook_bash.P2aAnchorsTest.test_P1_split_commit_feed_keeps_the_rule_a_line (three actors)
+MUTANT no new id (cut 5: no extra id for the line fixed with a red-on-parent run); the lines are covered by the re-pointed ids R7-89, R7-90 (`if stdin and extended`) and 3b.2.py hk5-fix3b.MB15 (the early return `_effective_words(text, aliases, False)`) of .strict-delivery/mutants
+RUN 1 fix exit=0 command=R --modules tests.test_bashpolicy tests.test_hook_bash -> the green run above
+RUN 2 mutant exit=1 command=R --modules tests.test_bashpolicy.P2aSplitCommitTest tests.test_bashpolicy.P2aStdinPathTest tests.test_bashpolicy.P2aExpansionOnlyTest tests.test_bashpolicy.P2aRefWritesTest tests.test_bashpolicy.P2aNestedNoVerifyTest tests.test_bashpolicy.R7CallableTest tests.test_bashpolicy.GitWritesMembersTest tests.test_bashpolicy.R7FdRedirectTest tests.test_hook_bash.P2aAnchorsTest tests.test_hook_bash.P2aNulTest -> the red run above, the FAIL lines of the tests named here
+RUN 3 fix exit=0 command=R --modules tests.test_bashpolicy tests.test_hook_bash -> the same green run at c31ac5b (production restored: git status 0 lines)
+
+FINDING F-20261129-kdtx
+TEST tests.test_bashpolicy.P2aStdinPathTest.test_K1_generated_class (2376 members: 18 operand shapes x 12 shells x 11 prefixes; red on the parent)
+TEST tests.test_bashpolicy.P2aStdinPathTest.test_K1_negatives_keep_their_verdict
+TEST tests.test_hook_bash.P2aAnchorsTest.test_K1_dev_stdin (three actors; also test_K1_proc_self_fd_after_a_prefix, test_K1_collapsed_slashes_with_an_argument)
+MUTANT P2A-1 of .strict-delivery/mutants/3b.2-F.py (`and not operand` of the K1 branch of `_after_shell`); the stdin-path half only: the fd-form half was fixed in part 1 (189b74e)
+RUN 1 fix exit=0 command=R --modules tests.test_bashpolicy tests.test_hook_bash -> the green run above
+RUN 2 mutant exit=1 command=R --modules tests.test_bashpolicy.P2aSplitCommitTest tests.test_bashpolicy.P2aStdinPathTest tests.test_bashpolicy.P2aExpansionOnlyTest tests.test_bashpolicy.P2aRefWritesTest tests.test_bashpolicy.P2aNestedNoVerifyTest tests.test_bashpolicy.R7CallableTest tests.test_bashpolicy.GitWritesMembersTest tests.test_bashpolicy.R7FdRedirectTest tests.test_hook_bash.P2aAnchorsTest tests.test_hook_bash.P2aNulTest -> the red run above, the FAIL lines of the tests named here
+RUN 3 fix exit=0 command=R --modules tests.test_bashpolicy tests.test_hook_bash -> the same green run at c31ac5b (production restored: git status 0 lines)
+
+FINDING F-20261210-2vwu
+TEST tests.test_bashpolicy.P2aExpansionOnlyTest.test_E1_generated (2400 seeded draws: forms x count 2-4 x 12 shells x 11 prefixes; red on the parent)
+TEST tests.test_bashpolicy.P2aExpansionOnlyTest.test_E1_the_review_members
+TEST tests.test_hook_bash.P2aAnchorsTest.test_E1_expansions_only (three actors)
+MUTANT P2A-2, P2A-3, P2A-4, P2A-5, P2A-6 of .strict-delivery/mutants/3b.2-F.py (`_only_expansions`: the piece count, `$$x`, the literal return, the backtick pair, the `_no_operand` wiring)
+RUN 1 fix exit=0 command=R --modules tests.test_bashpolicy tests.test_hook_bash -> the green run above
+RUN 2 mutant exit=1 command=R --modules tests.test_bashpolicy.P2aSplitCommitTest tests.test_bashpolicy.P2aStdinPathTest tests.test_bashpolicy.P2aExpansionOnlyTest tests.test_bashpolicy.P2aRefWritesTest tests.test_bashpolicy.P2aNestedNoVerifyTest tests.test_bashpolicy.R7CallableTest tests.test_bashpolicy.GitWritesMembersTest tests.test_bashpolicy.R7FdRedirectTest tests.test_hook_bash.P2aAnchorsTest tests.test_hook_bash.P2aNulTest -> the red run above, the FAIL lines of the tests named here
+RUN 3 fix exit=0 command=R --modules tests.test_bashpolicy tests.test_hook_bash -> the same green run at c31ac5b (production restored: git status 0 lines)
+
+FINDING F-20261210-uqx2
+TEST tests.test_hook_bash.P2aNulTest.test_N1_generated (112 members: role x NUL position x file state, through pre_bash.handle; red on the parent)
+TEST tests.test_hook_bash.P2aNulTest.test_N1_named_top_with_a_nul_word_makes_no_os_call
+TEST tests.test_hook_bash.P2aNulTest.test_N1_named_top_with_a_nul_word_does_not_raise (3.13: ValueError on the parent)
+MUTANT P2A-15, P2A-16, P2A-17, P2A-18, P2A-19, P2A-20 of .strict-delivery/mutants/3b.2-F.py (`pre_bash._nul_in`, its two uses and the line), 3b.2-cover.py CV-P73-1 re-pointed
+RUN 1 fix exit=0 command=R --modules tests.test_bashpolicy tests.test_hook_bash -> the green run above
+RUN 2 mutant exit=1 command=R --modules tests.test_bashpolicy.P2aSplitCommitTest tests.test_bashpolicy.P2aStdinPathTest tests.test_bashpolicy.P2aExpansionOnlyTest tests.test_bashpolicy.P2aRefWritesTest tests.test_bashpolicy.P2aNestedNoVerifyTest tests.test_bashpolicy.R7CallableTest tests.test_bashpolicy.GitWritesMembersTest tests.test_bashpolicy.R7FdRedirectTest tests.test_hook_bash.P2aAnchorsTest tests.test_hook_bash.P2aNulTest -> the red run above, the FAIL lines of the tests named here
+RUN 3 fix exit=0 command=R --modules tests.test_bashpolicy tests.test_hook_bash -> the same green run at c31ac5b (production restored: git status 0 lines)
+
+FINDING F-20261129-idtw
+TEST tests.test_bashpolicy.P2aRefWritesTest.test_W1_generated_forms (528 members: 33 subcommand forms x 4 non-plain forms x 4 prefixes; red on the parent)
+TEST tests.test_bashpolicy.P2aRefWritesTest.test_W1_actions_are_writes_and_reads_are_not
+TEST tests.test_bashpolicy.P2aRefWritesTest.test_W1_read_forms_keep_their_verdict
+TEST tests.test_hook_bash.P2aAnchorsTest.test_W1_anchor_symbolic_ref_HEAD (one anchor per added subcommand, three actors each)
+MUTANT P2A-7, P2A-8, P2A-9, P2A-10, P2A-11, P2A-12 of .strict-delivery/mutants/3b.2-F.py (the GIT_WRITES name, `is_git_write`'s action branch, `_action_indicated`, its wiring), 3b.2.py hk2-tb.M36 re-pointed
+RUN 1 fix exit=0 command=R --modules tests.test_bashpolicy tests.test_hook_bash -> the green run above
+RUN 2 mutant exit=1 command=R --modules tests.test_bashpolicy.P2aSplitCommitTest tests.test_bashpolicy.P2aStdinPathTest tests.test_bashpolicy.P2aExpansionOnlyTest tests.test_bashpolicy.P2aRefWritesTest tests.test_bashpolicy.P2aNestedNoVerifyTest tests.test_bashpolicy.R7CallableTest tests.test_bashpolicy.GitWritesMembersTest tests.test_bashpolicy.R7FdRedirectTest tests.test_hook_bash.P2aAnchorsTest tests.test_hook_bash.P2aNulTest -> the red run above, the FAIL lines of the tests named here
+RUN 3 fix exit=0 command=R --modules tests.test_bashpolicy tests.test_hook_bash -> the same green run at c31ac5b (production restored: git status 0 lines)
+
+FINDING F-20261129-dgha
+TEST tests.test_bashpolicy.P2aNestedNoVerifyTest.test_D1_generated (450 members: every position of --no-verify x 3 splits x 5 nestings x 3 prefixes; red on the parent)
+TEST tests.test_bashpolicy.P2aNestedNoVerifyTest.test_D1_reproducer
+TEST tests.test_hook_bash.P2aAnchorsTest.test_D1_split_no_verify_in_a_nested_operand (three actors)
+MUTANT P2A-13, P2A-14 of .strict-delivery/mutants/3b.2-F.py (the nested views of the no-verify check, the stdin views), 3b.2-cover.py CV-task-M1 re-pointed
+RUN 1 fix exit=0 command=R --modules tests.test_bashpolicy tests.test_hook_bash -> the green run above
+RUN 2 mutant exit=1 command=R --modules tests.test_bashpolicy.P2aSplitCommitTest tests.test_bashpolicy.P2aStdinPathTest tests.test_bashpolicy.P2aExpansionOnlyTest tests.test_bashpolicy.P2aRefWritesTest tests.test_bashpolicy.P2aNestedNoVerifyTest tests.test_bashpolicy.R7CallableTest tests.test_bashpolicy.GitWritesMembersTest tests.test_bashpolicy.R7FdRedirectTest tests.test_hook_bash.P2aAnchorsTest tests.test_hook_bash.P2aNulTest -> the red run above, the FAIL lines of the tests named here
+RUN 3 fix exit=0 command=R --modules tests.test_bashpolicy tests.test_hook_bash -> the same green run at c31ac5b (production restored: git status 0 lines)
+
+FINDING F-20261210-irpr
+TEST tests.test_bashpolicy.Round9SurvivorTest (the n-flag tests that already kill CV-B831-1; no test changes verdict)
+MUTANT CV-B831-1 of .strict-delivery/mutants/3b.2-cover.py re-pointed to `if n_flag(call.args):` -> `if False:` (the operand variant it held is gone with the operand)
+RUN 1 fix exit=0 command=R --modules tests.test_bashpolicy tests.test_hook_bash -> the green run above
+not a fix with a red test: removing a redundant operand changes no verdict; there is no RUN 2. Equivalence: the R1 differential (bashpolicy.py with the operand re-added against the head; write_text_refusals, text_refusals, commit_refusals over 60000 seeded texts of seeds 20261130 and 20261210 plus 400000 more): 0 differing outputs.
+RUN 3 fix exit=0 command=R --modules tests.test_bashpolicy tests.test_hook_bash -> the same green run at c31ac5b (production restored: git status 0 lines)
+
+FINDING F-20261210-hfpq
+TEST tests.test_bashpolicy.R7CallableTest.test_A2_state_access_cached_property (and abstractstaticmethod, and run_gates: four tests; pins, both interpreters)
+MUTANT R7-4, R7-8, R7-28, R7-29, R7-31, R7-32, R7-34, R7-36, R7-39, R7-42, R7-48, R7-49, R7-50, R7-52, R7-53, R7-56, R7-58, R7-59, R7-61, R7-70, R7-73, R7-74, R7-75 of .strict-delivery/mutants/3b.2-F.py (restored; all in GUARD)
+RUN 1 fix exit=0 command=R --modules tests.test_bashpolicy tests.test_hook_bash -> the green run above
+a pin and a table change, not a fix: the A2 members pass on the parent production (probe_a2 of the review: both give `must be callable` on both interpreters, both parameters); the 23 restored ids are CI table ids (no local batch).
+RUN 3 fix exit=0 command=R --modules tests.test_bashpolicy tests.test_hook_bash -> the same green run at c31ac5b (production restored: git status 0 lines)
+
+FINDING F-20261210-b3ka
+TEST tests.test_bashpolicy.R7CallableTest (the tests that kill R7-1, 16, 17, 18, 20, 21, 40, 43, 54, 67, 71, 72, 76, 77, 78, 80, 84, 87, 93; unchanged)
+MUTANT R7-1, R7-16, R7-17, R7-18, R7-20, R7-21, R7-40, R7-43, R7-54, R7-67, R7-71, R7-72, R7-76, R7-77, R7-78, R7-80, R7-84, R7-87, R7-93 of .strict-delivery/mutants/3b.2-F.py (now in GUARD)
+RUN 1 fix exit=0 command=R --modules tests.test_bashpolicy tests.test_hook_bash -> the green run above
+a table-only finding: no production change; there is no RUN 2. The check is the table: BAD 0 of 93, and the plan lists the ids as guard ids.
+RUN 3 fix exit=0 command=R --modules tests.test_bashpolicy tests.test_hook_bash -> the same green run at c31ac5b (production restored: git status 0 lines)

@@ -1,0 +1,28 @@
+schema: finding/1
+id: F-20261210-bvv7
+status: open
+source: "CI strict-delivery run 48456252835 on PR #60 head e0bfe21 (proof files only), shard (macos-15, 3.9, 2), job 148844965306, log lines 1987-1999: FAIL: test_coarse_clock_linear_shape (tests.test_shellscan.Ch6GrowthTest): CH6 shape fast base 2500: a small sample of 2 calls read 0 CPU seconds (clock_gettime(CLOCK_PROCESS_CPUTIME_ID), resolution 1e-06); Ran 717 tests, failures=1. The same test passed on ef85f9e (run 48446359737); the head changed no code, so a timing flake on a loaded macOS 3.9 runner. Owner: hooks stream, shellscan follow-up (proposed; program controller, 2026-12-10)."
+severity: LOW
+class: "CPU-time growth assertions with small samples in tests/test_shellscan.py: Ch6GrowthTest.test_coarse_clock_linear_shape (a 2-call sample read 0 CPU seconds on macos-15 3.9)"
+siblings: []
+cites:
+  - file: tests/test_shellscan.py
+    lines: 195-204
+    sha: ee72d6053b8ca8145782acb6a6f1600f68ca065d
+  - file: tests/test_shellscan.py
+    lines: 1042-1047
+    sha: ee72d6053b8ca8145782acb6a6f1600f68ca065d
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: "hooks stream: shellscan follow-up (proposed)"
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: ee72d6053b8ca8145782acb6a6f1600f68ca065d
+    by: residual-controller-16
+caused_by_change: false
+dimension: CPU-time sample size

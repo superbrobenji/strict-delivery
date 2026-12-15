@@ -1,0 +1,34 @@
+<!-- schema: mutation-transcript/1 -->
+Task 3b.2 fix round 5 (review 5 half f4: R5f-1 to R5f-3): test-only pins, commit 8a55c65 (no production change: git diff baedcf5 8a55c65 -- gates is empty).
+Runner (program rule): R = PATH=/Library/Developer/CommandLineTools/usr/bin:$PATH /usr/bin/python3 /Users/benji/projects/personal/strict-delivery-worktrees/_program/par_suite.py
+(both interpreters, /usr/bin/python3 3.9.6 and /opt/homebrew/bin/python3.13, in one call; exit 0 = both OK, exit 1 = a failing shard).
+States. Pin present (RUN 1): the worktree with the content of 8a55c65 ("/usr/bin/python3: Ran 633 tests; OK (skipped=0)",
+"/opt/homebrew/bin/python3.13: Ran 633 tests; OK (skipped=0)"). Behaviour mutated (RUN 2): one scratch detached worktree at
+8a55c65 (git worktree add --detach, in the implementer's mktemp scratch, never the worktree), each mutant applied there with
+the Edit tool and reverted before the next; the worktree removed with git worktree remove --force after git status --porcelain
+showed one file. Restored (RUN 3): the worktree at the record commit, the gate call of the chore commit (result lines in the
+report hk9-3b2-fix5f.md, claim "RUN 3"). Test strength on unchanged production code: red-on-parent does not apply (brief).
+
+FINDING F-20261128-yim3
+TEST tests.test_bashpolicy.EnvOperandsThenOptionGeneratedTest
+MUTANT M5-1: gates/lib/bashpolicy.py `if word == "-i":` -> `if word == "-i" and len(operands) < 2:` (the reviewer's mutant: -i after two or more operands read as a refused env option); RUN 2 lines "/usr/bin/python3: Ran 6 tests; FAILED (skipped=0)", "/opt/homebrew/bin/python3.13: Ran 6 tests; FAILED (skipped=0)": test_anchors FAIL (5 subtests: env LANG=C TZ=1 -i git status, env LANG=C TZ=1 -i git reset --hard, env LANG=C -i TZ=1 -i git reset, env GIT_DIR=x LANG=C -i git status, env GIT_INDEX_FILE=<4301 digits> TZ=1 -i GIT_WORK_TREE=x git status), test_refused_later_operand FAIL, test_option_after_an_operand FAIL, test_exhaustive_counts_positions_names and test_seeded_values ERROR (TypeError: subcommand must be a str, is_git_write on the refused reading's sub None), on both
+RUN 1 fix exit=0 command=R --modules tests.test_bashpolicy tests.test_hook_bash
+RUN 2 mutant exit=1 command=R --modules tests.test_bashpolicy.EnvOperandsThenOptionGeneratedTest
+RUN 3 fix exit=0 command=R --modules tests.test_bashpolicy tests.test_hook_bash tests.test_self_adoption tests.test_gate_schema
+
+FINDING F-20261128-ya65
+TEST tests.test_hook_bash.EnvOperandThenOptionHookTest.test_allowed_names_judged_as_git
+MUTANT M5-2: gates/hooks/pre_bash.py `_judged`, write branch: `if not ln.startswith("FAIL hook.bash.not-git")` -> `if not ln.startswith(("FAIL hook.bash.not-git", "FAIL hook.bash.target: GIT", "FAIL hook.bash.index"))` (the operand's target or index line dropped for the text and the text without -i alike); RUN 2 lines "/usr/bin/python3: Ran 3 tests; FAILED (skipped=0)", "/opt/homebrew/bin/python3.13: Ran 3 tests; FAILED (skipped=0)": test_allowed_names_judged_as_git FAIL for exactly the 15 write members (GIT_INDEX_FILE, GIT_DIR, GIT_WORK_TREE, GIT_COMMON_DIR, GIT_OBJECT_DIRECTORY x reset --hard x session at R, subagent at R, subagent at W), on both; round 4's form of the test (r equal to r0, assertIn "FAIL hook.bash.target: ") would pass the GIT_DIR-family members for the subagent at R, whose cwd-target line also starts with that text
+RUN 1 fix exit=0 command=R --modules tests.test_bashpolicy tests.test_hook_bash
+RUN 2 mutant exit=1 command=R --modules tests.test_hook_bash.EnvOperandThenOptionHookTest
+RUN 3 fix exit=0 command=R --modules tests.test_bashpolicy tests.test_hook_bash tests.test_self_adoption tests.test_gate_schema
+
+FINDING F-20261128-4n53
+TEST tests.test_hook_bash.G1RuleAHookGeneratedTest
+TEST tests.test_hook_bash.G2AliasHookGeneratedTest
+TEST tests.test_hook_bash.G3GrammarHookGeneratedTest
+TEST tests.test_hook_bash.G4TextTokenHookGeneratedTest
+MUTANT scratch copy of tests/test_hook_bash.py only (never committed; no production line, the assertion is the pin): each H test's case list omits one oracle class and its call count is adjusted, so only the coverage assertion can fail: G1 `G1_H_REFERENCE = ()` (one plain git command), G2 the V4 forms tuple emptied and 30 -> 27 (refused, text), G3 the form `env TZ=x git reset --hard` removed and 24 -> 23 (env accepted), G4 "decide" removed from G4_H_POSITIVE with the text `python3 -m gates decisions decide X --no-verify` and 24 -> 20 (decide); RUN 2 lines "/usr/bin/python3: Ran 450 tests; FAILED (skipped=0)", "/opt/homebrew/bin/python3.13: Ran 450 tests; FAILED (skipped=0)": exactly the four test_seeded_hook_calls FAIL, each at its coverage assertion ("Items in the second set but not the first": 'one plain git command', 'refused, text', 'env accepted', 'decide'), on both
+RUN 1 fix exit=0 command=R --modules tests.test_bashpolicy tests.test_hook_bash
+RUN 2 mutant exit=1 command=R --modules tests.test_hook_bash
+RUN 3 fix exit=0 command=R --modules tests.test_bashpolicy tests.test_hook_bash tests.test_self_adoption tests.test_gate_schema

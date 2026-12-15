@@ -1,0 +1,34 @@
+schema: finding/1
+id: F-20261129-w9ep
+status: fixed-unpinned
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk9-3b2-r41.md
+severity: MEDIUM
+class: "stdin shell after any prefix: a shell word (bash, sh, zsh, dash, ksh, mksh, ash, fish, csh, tcsh with or without a path, $SHELL, ${SHELL}) after a prefix outside D10's wrapper list (nice, timeout, stdbuf, time, chrt, ionice, setsid, a generated prefix chain; with env, exec, command, nohup, xargs, sudo, busybox) x feeding text (echo 'git p\"\"ush', git log, printf 'git p\\x75sh') x options after the shell (none, -s, an option with a value, --rcfile) x nested views (bash -c, eval): git log | nice bash passes"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2
+pin: null
+ruling: null
+evidence:
+  - 222390e3fadcca0fcfc4216f32d07c814bb72653
+  - 222390e3fadcca0fcfc4216f32d07c814bb72653:tests/test_bashpolicy.py
+history:
+  - status: open
+    sha: 222390e3fadcca0fcfc4216f32d07c814bb72653
+    by: implementer
+  - status: planned
+    sha: 222390e3fadcca0fcfc4216f32d07c814bb72653
+    by: implementer
+  - status: in-progress
+    sha: 222390e3fadcca0fcfc4216f32d07c814bb72653
+    by: implementer
+  - status: fixed-unpinned
+    sha: 222390e3fadcca0fcfc4216f32d07c814bb72653
+    by: implementer
+review_round: 5
+caused_by_change: false
+dimension: stdin shell after any prefix

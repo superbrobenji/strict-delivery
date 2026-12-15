@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261210-ghmh
+status: open
+source: 5c.4-F review 3 (records/5c.4-F-review-3.md, A1)
+severity: LOW
+class: "H5 pair cells filtered as unbuildable that are buildable (the dimension of F-20261210-ggnh): equal-root x gitgone x (exact, folded-linked, folded-root), first order, 3 cells; built by renaming the root to <root>.moved and leaving a directory without .git at the old path (git lists the entry locked, on main; git -C exits 128 inside), so the reason at tests/test_drift_lib.py:731-732 ('removing it removes the repository itself') is not an impossibility; the reason text is new in 507dfbe, the filtering dates from 2239310"
+siblings: []
+cites:
+  - file: tests/test_drift_lib.py
+    lines: 731-732
+    sha: 78ff3181d389e22b66de7c57de7fa5bae979331e
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 5c.4-G (proposed)
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 78ff3181d389e22b66de7c57de7fa5bae979331e
+    by: stream-records
+review_round: 4
+caused_by_change: true
+dimension: H5 pair cells filtered as unbuildable that are buildable

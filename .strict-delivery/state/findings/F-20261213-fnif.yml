@@ -1,0 +1,28 @@
+schema: finding/1
+id: F-20261213-fnif
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c34-final-b.md B3
+severity: LOW
+class: "closing citations tests/<file>.py:<line> <test> of records closed in this batch whose test def is now more than 3 lines away (the cited test exists in every case). Side B: F-20261125-h7nn, -wch7, -xs22, -y5ty, F-20261128-76jn, -9feb, -p7wd, -qyzm, F-20261129-4hj9, -ck53, -p7tw, F-20261212-z4da. Cross-side (side A's tests): F-20261211-9sxh, -y6iv, F-20261212-9vpq"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence:
+  - 92dfcaafdf5e6ec870d8a1af2b47ffd23a14c1fd
+history:
+  - status: open
+    sha: 92dfcaafdf5e6ec870d8a1af2b47ffd23a14c1fd
+    by: stream-config-34
+  - status: closed
+    sha: 92dfcaafdf5e6ec870d8a1af2b47ffd23a14c1fd
+    by: "stream-config-34: closed without a change by the controller decision of 11:55 in stream-config-34-log.md: each cited line holds at the sha its history entry records (checked: git show 2027e05:tests/test_doctor_bytes.py lines 898, 906, 912 and 920 are the four test_ck53 defs F-20261129-ck53 cites; at the head they are :1062, :1070, :1076 and :1084); evidence is the current head sha"
+review_round: 1
+caused_by_change: true
+dimension: line numbers in closed finding records after later batch commits grew the test modules
+resolved_by: 2026-10-31-strict-delivery-framework

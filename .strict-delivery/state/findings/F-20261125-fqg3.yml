@@ -1,0 +1,29 @@
+schema: finding/1
+id: F-20261125-fqg3
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/4d1-review-4.md R4-2
+severity: LOW
+class: "round-4 conditions without a mutant id: members: [*dirs, state] composition, file_name key fold, hook_name key fold, stale table header comment"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence:
+  - e369e6ef1e5ff08fc812ef1339a3b8323452ef39
+  - 6ce16ad90257f842c7749c12946314cb121d73fb
+history:
+  - status: open
+    sha: 4b6cc8f657efdf8d311c6c291146209e24c20ad8
+    by: stream-config
+  - status: closed
+    sha: 6ce16ad90257f842c7749c12946314cb121d73fb
+    by: "stream-config-31 (Task 4d.4 part C2, ch/c31-review-3b.md item 10): mutant ids t8-r1, t8-r2, t8-r3 at .strict-delivery/mutants/4d.4-c.py:40-42 (KILL :56-58, GUARD), killed on both interpreters by tests/test_init_reviews.py:1113 test_configured_state_parent_folds_to_ctx, :784 test_ctx_below_claude_md, :1100 test_ctx_folds_below_claude_md, :1128 test_ctx_folds_below_hook_in_upper_case_git_dir; the stale header member is in no committed file (git grep 'not built' finds only the quotation at 4d.4-c.py:12)"
+resolved_by: 2026-10-31-strict-delivery-framework
+review_round: 4
+caused_by_change: true
+dimension: input-domain mutant ids

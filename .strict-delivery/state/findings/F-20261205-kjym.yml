@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261205-kjym
+status: open
+source: CImut T5 task review (CImut-T5-review.md) F1
+severity: LOW
+class: "worker verdict: RAN.findall over the merged worker output: tests/ci_shards.py:215"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: CImut-T5
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 6d8a083ca41c40bc4e026a3e15246dfb57e1f703
+    by: stream-ci-CImut-controller
+review_round: 1
+caused_by_change: true
+dimension: worker verdict

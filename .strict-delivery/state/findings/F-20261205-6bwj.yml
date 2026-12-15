@@ -1,0 +1,33 @@
+schema: finding/1
+id: F-20261205-6bwj
+status: fixed-unpinned
+source: CImut delta final review (CImut-final-review2.md) F1
+severity: LOW
+class: "private-name scan exemptions by name, not owner: tests/test_ci_mutants.py:3356 OTHER_MODULES_PRIVATE exempts _git and _Refused for tests/test_ci_proofs.py by name only, so a use of ci_mutants' own _git or _Refused there passes"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: CImut-T3
+pin: null
+ruling: null
+evidence:
+  - e6d9c3f8ecb67fec5da5608802d75226f7a10998
+history:
+  - status: open
+    sha: d45f0a0d8e3f8c0200efe36a1334398a3c83cedf
+    by: stream-ci-CImut-controller
+  - status: planned
+    sha: d45f0a0d8e3f8c0200efe36a1334398a3c83cedf
+    by: implementer-CImut-Q1
+  - status: in-progress
+    sha: d45f0a0d8e3f8c0200efe36a1334398a3c83cedf
+    by: implementer-CImut-Q1
+  - status: fixed-unpinned
+    sha: e6d9c3f8ecb67fec5da5608802d75226f7a10998
+    by: implementer-CImut-Q1
+review_round: 2
+caused_by_change: true
+dimension: tests

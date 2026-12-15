@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261213-tfnh
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk20-rv4d3.md U1 (remainder, Q-HK20-1)
+severity: MEDIUM
+class: "relative script words after a stdin feed into a shell, in a text whose working directory changes other than by a cd, pushd, popd or chdir word (the cd forms are fixed under F-20261212-sxiu): env -C D and env --chdir D, sudo -D D and sudo --chdir D, a run-time command word ($c /dev), $'cd', $\"cd\", $'c\\x64', nsenter --wd D and nsenter -w D, chroot D, the brace form {cd,/dev}, an alias (alias c=cd); owner answer Q-HK20-1 (a), 2026-12-13: fold into Task 3b.3-G (about 150k plus a delta review there); the PR #75 body lists them as limits"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.3-G
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 72419f98261b9302499f1950d908b6179bce0e0b
+    by: controller-hk22
+review_round: 4
+caused_by_change: false
+dimension: the working directory of a stdin shell's script operand after a non-cd directory change

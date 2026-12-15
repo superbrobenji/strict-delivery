@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261205-75ue
+status: open
+source: CImut T2 task review (CImut-T2-review.md) F1 F2 U-2
+severity: LOW
+class: "message text of untrusted non-ASCII input unpinned: tests/ci_mutants.py:393 duplicate-key message, :318 _ident_text (3.9 proves nothing with U+1FAE8), :133 _show (pre-existing)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: CImut-T3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: fce27fe6d01f137b8d0acfda4ba58512405322ef
+    by: stream-ci-CImut-controller
+review_round: 1
+caused_by_change: true
+dimension: message text of untrusted input

@@ -1,0 +1,28 @@
+schema: finding/1
+id: F-20261128-yee4
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/4d2-review-3a.md C7 (DN-1); PR-4d merge gate g4d-1
+severity: LOW
+class: "exceptions that main's managed.py raises into docmove.apply_moves that are neither GateError nor OSError: managed._NotDirectory from _write -> _open_parents (the only member, review 3 C7); seen as matrix cell D.HP-guide.S5.B3 'traceback _NotDirectory: docs/guide' on the main+4d2 merge"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.2
+pin: null
+ruling: null
+evidence:
+  - e617e2c5f4697874b8085c6705fc43735482117e
+history:
+  - status: open
+    sha: 9b6778af4dcbfde03b750db7a71efba58a468319
+    by: stream-config-19
+  - status: closed
+    sha: a076121e043539b2cdc80fc2c27fa465dd869c3d
+    by: stream-config-21
+review_round: 3
+resolved_by: 2026-10-31-strict-delivery-framework
+caused_by_change: true
+dimension: "integration: exceptions from main's managed.py"

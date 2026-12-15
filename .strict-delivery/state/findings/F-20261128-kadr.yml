@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261128-kadr
+status: open
+source: task-CI2-fix-6-report.md N1 (CI2 r6)
+severity: LOW
+class: "directories in a private root that rmtree cannot open (mode 0o000 or no read/execute), empty or not, in both roots: the _private_root exit handler raises TypeError and leaves the root"
+siblings: []
+cites:
+  - file: tests/helpers.py
+    lines: "1"
+    sha: 4e0d21b38e547d62038a8338fca38142db97055e
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: CI2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 4e0d21b38e547d62038a8338fca38142db97055e
+    by: stream-ci
+review_round: 6
+caused_by_change: true
+dimension: F7 cleanup

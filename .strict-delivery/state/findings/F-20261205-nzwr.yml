@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261205-nzwr
+status: open
+source: CImut T5 re-review (CImut-T5-review2.md) F4
+severity: LOW
+class: "worker verdict: stderr text written after unittest's summary (an atexit hook) fakes the count on 3.9: tests/ci_shards.py:217"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: CImut-final-fix
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: c41988436d58873b633d1687b87a24e119447c0f
+    by: stream-ci-CImut-controller
+review_round: 2
+caused_by_change: false
+dimension: worker verdict

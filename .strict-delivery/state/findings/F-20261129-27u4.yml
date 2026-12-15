@@ -1,0 +1,34 @@
+schema: finding/1
+id: F-20261129-27u4
+status: fixed-unpinned
+source: relguard final review (residual/relguard-final-review.md) F-3
+severity: LOW
+class: "quoted documentation in the relguard table header: .strict-delivery/mutants/relguard.py:30 (RG-B-14's git rev-parse quote)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: relguard
+pin: null
+ruling: null
+evidence:
+  - 62654ec64cd54a221b05342765583069100e5ec2
+  - 62654ec64cd54a221b05342765583069100e5ec2:.strict-delivery/mutants/relguard.py
+history:
+  - status: open
+    sha: ac33e520c1ebb873acf06a4cce93de761b13b1c2
+    by: residual-controller-10
+  - status: planned
+    sha: 2a0e302d27d80b8dfbb6173e00698fa683743170
+    by: implementer
+  - status: in-progress
+    sha: 2a0e302d27d80b8dfbb6173e00698fa683743170
+    by: implementer
+  - status: fixed-unpinned
+    sha: 2a0e302d27d80b8dfbb6173e00698fa683743170
+    by: implementer
+review_round: 2
+caused_by_change: true
+dimension: quoted documentation in the relguard table

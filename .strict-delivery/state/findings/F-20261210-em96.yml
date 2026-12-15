@@ -1,0 +1,32 @@
+schema: finding/1
+id: F-20261210-em96
+status: fixed-unpinned
+source: R2.2 task review 1 F2
+severity: LOW
+class: "row 8 drift passthrough values without a test: drift report --program nope (malformed program name)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: R2.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: f5e90437bb25cd15cba6e14bd6e4de76624c1e85
+    by: implementer-R2.2-r1
+  - status: planned
+    sha: f5e90437bb25cd15cba6e14bd6e4de76624c1e85
+    by: implementer-R2.2-r1
+  - status: in-progress
+    sha: f5e90437bb25cd15cba6e14bd6e4de76624c1e85
+    by: implementer-R2.2-r1
+  - status: fixed-unpinned
+    sha: 564f06b8a756babefe58066ea846368102e9d0bc
+    by: implementer-R2.2-r1
+review_round: 1
+caused_by_change: true
+dimension: row 8 values tested

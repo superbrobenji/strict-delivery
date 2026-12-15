@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261205-77a7
+status: open
+source: CImut T1 review 2 (CImut-T1-review2.md) F4
+severity: LOW
+class: "mutation transcripts missing: F-20261205-ebuj (record on block/ci-mut 4408397, no transcript)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: CImut-T1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: dc110e5fae7bc2af1081d9cb3796900b05881e4e
+    by: stream-ci-CImut-controller
+review_round: 2
+caused_by_change: true
+dimension: process-records

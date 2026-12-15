@@ -1,0 +1,33 @@
+schema: finding/1
+id: F-20261129-cskx
+status: fixed-unpinned
+source: relguard final review (residual/relguard-final-review.md) F-4
+severity: LOW
+class: "tests retired by the PR and not named in its body: test_non_str_rel_is_unchanged (PR #55)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: relguard
+pin: null
+ruling: null
+evidence:
+  - f50ce24346088b1f5ed77a43a94e07e61244a7b0:tests/test_context_load_text.py
+history:
+  - status: open
+    sha: ac33e520c1ebb873acf06a4cce93de761b13b1c2
+    by: residual-controller-10
+  - status: planned
+    sha: f50ce24346088b1f5ed77a43a94e07e61244a7b0
+    by: residual-controller-11
+  - status: in-progress
+    sha: f50ce24346088b1f5ed77a43a94e07e61244a7b0
+    by: residual-controller-11
+  - status: fixed-unpinned
+    sha: f50ce24346088b1f5ed77a43a94e07e61244a7b0
+    by: residual-controller-11
+review_round: 2
+caused_by_change: true
+dimension: tests retired by the PR, named in its body

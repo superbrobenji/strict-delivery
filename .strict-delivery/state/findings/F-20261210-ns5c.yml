@@ -1,0 +1,28 @@
+schema: finding/1
+id: F-20261210-ns5c
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c24-r3-review.md F2
+severity: LOW
+class: "the uxf6 transcript, ch/c24-r3fix.md and ch/c24-gate2.md runs: macOS only; the module depends on kernel lstat answers"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.1
+pin: null
+ruling: null
+evidence:
+  - ee8ca35f3c8d7a7fcf1e2481c50b160fcc2177ea
+history:
+  - status: open
+    sha: fb4c3d7728d02b6c954dbd961d44c4c21411da66
+    by: stream-config-24
+  - status: closed
+    sha: ee8ca35f3c8d7a7fcf1e2481c50b160fcc2177ea
+    by: stream-config-25
+review_round: 4
+caused_by_change: true
+dimension: gates run only on the implementers' platform
+resolved_by: 2026-10-31-strict-delivery-framework

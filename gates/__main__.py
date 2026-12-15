@@ -3,7 +3,18 @@ import importlib
 import sys
 from typing import Callable, Dict, List
 
-GATES: Dict[str, str] = {"cites": "gates.gate_cites", "schema": "gates.gate_schema"}  # gate name -> module defining check(args)
+GATES: Dict[str, str] = {"checkpoint": "gates.gate_checkpoint", "cites": "gates.gate_cites", "claims": "gates.gate_claims",
+                         "cleanup": "gates.gate_cleanup",
+                         "context": "gates.gate_context",
+                         "decisions": "gates.gate_decisions",
+                         "dispatch": "gates.gate_dispatch",
+                         "drift": "gates.gate_drift",
+                         "evidence": "gates.gate_evidence",
+                         "index": "gates.gate_index",
+                         "pr-body": "gates.gate_pr_body",
+                         "register": "gates.gate_register",
+                         "schema": "gates.gate_schema",
+                         "streams": "gates.gate_streams"}  # gate name -> module defining check(args)
 _OWNER: Dict[str, str] = {"cites": " (stream C, Task C2.2)"}  # who delivers a gate module that may be absent
 
 
@@ -30,7 +41,122 @@ def _check(args: List[str]) -> int:
     return run_gate(name, run, args[1:])
 
 
-COMMANDS: Dict[str, Callable[[List[str]], int]] = {"check": _check}
+def _index(args: List[str]) -> int:
+    from gates.tools import index
+    return index.main(args)
+
+
+def _claims(args: List[str]) -> int:
+    from gates.tools import claims_cli
+    return claims_cli.main(args)
+
+
+def _context(args: List[str]) -> int:
+    from gates.tools import context_cli
+    return context_cli.main(args)
+
+
+def _receipt(args: List[str]) -> int:
+    from gates.tools import receipt_cli
+    return receipt_cli.main(args)
+
+
+def _continue(args: List[str]) -> int:
+    from gates.tools import continue_cli
+    return continue_cli.main(args)
+
+
+def _decisions(args: List[str]) -> int:
+    from gates.tools import decisions_cli
+    return decisions_cli.main(args)
+
+
+def _drift(args: List[str]) -> int:
+    from gates.tools import drift_cli
+    return drift_cli.main(args)
+
+
+def _findings(args: List[str]) -> int:
+    from gates.tools import findings_cli
+    return findings_cli.main(args)
+
+
+def _program(args: List[str]) -> int:
+    from gates.tools import program_cli
+    return program_cli.main(args)
+
+
+def _questions(args: List[str]) -> int:
+    from gates.tools import questions_cli
+    return questions_cli.main(args)
+
+
+def _loopstats(args: List[str]) -> int:
+    from gates import loopstats
+    return loopstats.main(args)
+
+
+def _run_all(args: List[str]) -> int:
+    from gates import run_all
+    return run_all.main(args)
+
+
+def _githook(args: List[str]) -> int:
+    from gates.tools import githooks
+    return githooks.main(args)
+
+
+def _githooks(args: List[str]) -> int:
+    from gates.tools import githooks
+    return githooks.manage(args)
+
+
+def _hook(args: List[str]) -> int:
+    """Delegate to ``gates.hook.main(args)``, imported here (stream ``runtime``'s file). Fail closed with exit 2 and
+    one stderr line: ``hook.missing`` when ``gates/hook.py`` is absent, ``hook.import`` when it cannot be used (a hook
+    exit of 1 does not block). A ``SystemExit`` raised by the import is ``hook.import`` too; any other ``BaseException``
+    that is not an ``Exception`` propagates, as does anything ``main`` itself raises."""
+    import importlib.util
+    try:
+        mod = importlib.import_module("gates.hook")
+    except ImportError as e:
+        if type(e.name) is str and e.name == "gates.hook":   # the type first: no __eq__ of the caller's runs
+            try:
+                absent = importlib.util.find_spec("gates.hook") is None
+            except Exception:
+                absent = False
+            if absent:
+                sys.stderr.write("FAIL hook.missing: gates.hook is not installed\n")
+                return 2
+        from gates.lib import result
+        shown = result.safe_text(e.name) if type(e.name) is str and e.name else result._type_name(e)
+        sys.stderr.write("FAIL hook.import: %s\n" % shown)
+        return 2
+    except (Exception, SystemExit) as e:   # a SystemExit at import is a failure, whatever its code (plan :3266)
+        from gates.lib import result
+        sys.stderr.write("FAIL hook.import: %s\n" % result._type_name(e))
+        return 2
+    try:
+        main_fn = mod.main
+        usable = callable(main_fn)
+    except Exception:
+        usable = False
+    if not usable:
+        sys.stderr.write("FAIL hook.import: gates.hook has no callable main\n")
+        return 2
+    rc = main_fn(args)
+    if type(rc) is not int:   # None would exit 0: fail open (plan :3266 "(fail closed)")
+        from gates.lib import result
+        sys.stderr.write("FAIL hook.result: gates.hook main returned %s\n" % result._type_name(rc))
+        return 2
+    return rc
+
+
+COMMANDS: Dict[str, Callable[[List[str]], int]] = {"check": _check, "claims": _claims, "context": _context, "continue": _continue,
+                                                   "decisions": _decisions, "drift": _drift,
+                                                   "findings": _findings, "githook": _githook, "githooks": _githooks, "hook": _hook,
+                                                   "index": _index, "loopstats": _loopstats, "program": _program, "questions": _questions,
+                                                   "receipt": _receipt, "run_all": _run_all}
 
 
 def main(argv: List[str]) -> int:

@@ -1,0 +1,22 @@
+schema: finding/1
+id: F-20261129-mh4m
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c21-review-1.md R21-6, R21-7 (unrelated)
+severity: LOW
+class: "always-true or always-false test code: tests/test_docmove.py:343 assertTrue(... or True); tests/test_docmove_path_matrix.py:912 'or slot.group == \"TGT\" and False'"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.2-F
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 086abb513ea27908d9a3719490c1386410e66afe
+    by: stream-config-21
+caused_by_change: false
+dimension: dead test code in 4d test modules

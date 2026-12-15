@@ -1,0 +1,27 @@
+schema: finding/1
+id: F-20261129-ck53
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c21-review-1.md R21-4 (unrelated)
+severity: LOW
+class: "doctor.context rows with no test through doctor.main (behaviour fails closed today): H5 equal (paths.context = .strict-delivery/config.yml), H5 nested (= .strict-delivery), H7 outside (../outside.yml, /etc/hosts), non-normalised (a//b.yml, ./ctx.yml, .strict-delivery/../x.yml)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence:
+  - 2027e05ffa08f616857c7efc222f6204072b340d
+history:
+  - status: open
+    sha: 086abb513ea27908d9a3719490c1386410e66afe
+    by: stream-config-21
+  - status: closed
+    sha: 2027e05ffa08f616857c7efc222f6204072b340d
+    by: "stream-config-31 (Task 4d.4 part C1, ch/c31-review-3b.md item 10): tests/test_doctor_bytes.py:898 test_ck53_h5_context_equal_to_the_config_file_is_refused_on_the_context_line, :906 test_ck53_h5_context_containing_the_config_file_is_refused_on_the_context_line, :912 test_ck53_h7_context_outside_the_root_is_refused_and_nothing_outside_is_read, :920 test_ck53_context_path_not_normalised_is_refused"
+resolved_by: 2026-10-31-strict-delivery-framework
+caused_by_change: false
+dimension: doctor.context hardening rows untested

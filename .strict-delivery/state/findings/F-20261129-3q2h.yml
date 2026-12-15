@@ -1,0 +1,27 @@
+schema: finding/1
+id: F-20261129-3q2h
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/4d3-partb-2.md matrix cell F8.S7.W (run 20)
+severity: LOW
+class: "doctor path matrix cell F8.S7.W: plugin.version reads by path and blocks on a FIFO swapped in after the check (the cell does not return; member of F-20261128-76jn)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence:
+  - 8447a10dca2500fe9614166887bdacd6d0b6c5a6
+history:
+  - status: open
+    sha: 1b9d927af72ad903e71f9af15c72e7604798a9fc
+    by: stream-config-20
+  - status: closed
+    sha: 8447a10dca2500fe9614166887bdacd6d0b6c5a6
+    by: "stream-config-31 (Task 4d.4 part A1, ch/c30-review-2.md item 9): tests/test_doctor_path_matrix.py:824 test_pm_matrix_windows_recorded (cell F8.S7.W), tests/test_doctor_bytes.py:157 test_a1_fifo_swapped_into_plugin_json_after_the_check_does_not_block, :170 test_a1_symlinked_plugin_json_is_still_followed"
+resolved_by: 2026-10-31-strict-delivery-framework
+parent: F-20261128-76jn
+dimension: file state x moment of doctor's library reads by path

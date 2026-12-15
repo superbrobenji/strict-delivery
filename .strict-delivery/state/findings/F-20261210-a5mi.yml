@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261210-a5mi
+status: open
+source: "residual b2 merge re-review 2 (residual/b2-merge-review-2.md) F2: members missing from F-20261210-ddsd's class"
+severity: LOW
+class: "unpinned merge-composed behaviour (R2.2 index gate x the run_all callers), members F-20261210-ddsd missed: githooks.main pre-commit (gates/tools/githooks.py:334), githooks.main pre-push (:367ff), gates run_all; no test pins FAIL index.ignored through them (git grep -n 'index\\.ignored\\.' -- tests | grep -v '^tests/test_gate_index.py'); main pre-commit pins FAIL index.render only (tests/test_githooks.py:581)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: "R2.2 follow-up: index FAIL pins through githooks.main and gates run_all (proposed)"
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 90cefd47dea08fc5736a7361697abfa3012374ad
+    by: controller-residual-19
+review_round: 2
+caused_by_change: true
+dimension: composed behaviour of the githooks results and the Bash hook with run_all's PROFILE_GATES

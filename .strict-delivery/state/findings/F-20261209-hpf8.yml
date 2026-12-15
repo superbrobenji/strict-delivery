@@ -1,0 +1,37 @@
+schema: finding/1
+id: F-20261209-hpf8
+status: fixed-unpinned
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk13-mut-full-48387126408-summary.log survivors CV-B485-1, CV-B687-1, CV-B831-2, CV-P168-1, MD4-16
+severity: LOW
+class: "other survivors of run 48387126408 in the 3b.2 tables: CV-B485-1 (bashpolicy.py alias expansion startswith('!') -> '!x'), CV-B687-1 (the -c option loop n < len(words) -> <=), CV-B831-2 (n_flag(call.expansion_words) -> False), CV-P168-1 (pre_bash.py hook.bash.input line text for a non-dict tool_input, tests.test_hook_bash), MD4-16 (bashpolicy.py arity check except (TypeError, ValueError) -> except TypeError)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2
+pin: null
+ruling: null
+evidence:
+  - a0a9ff1bddfba8be38d3fb2533cb05476354c434
+  - a0a9ff1bddfba8be38d3fb2533cb05476354c434:tests/test_bashpolicy.py
+  - a0a9ff1bddfba8be38d3fb2533cb05476354c434:tests/test_hook_bash.py
+  - 9311f051606ce9c38621034c432d596840b7d55e:.strict-delivery/state/plans/2026-10-31-strict-delivery-framework/mutations/3b.2-fix9.txt
+  - 454261ce8cdbbd2c401a51729751c111742b20d4:.strict-delivery/mutants/3b.2-cover.py
+history:
+  - status: open
+    sha: c3b5fef0aefc1503e2ed26991fbba371fbaf48c8
+    by: controller
+  - status: planned
+    sha: 12d94fdf7eff1434cf19693b11709e7b0de3c56e
+    by: implementer-3b2-fix9
+  - status: in-progress
+    sha: a0a9ff1bddfba8be38d3fb2533cb05476354c434
+    by: implementer-3b2-fix9
+  - status: fixed-unpinned
+    sha: 454261ce8cdbbd2c401a51729751c111742b20d4
+    by: controller-hk14
+review_round: 9
+caused_by_change: true
+dimension: planted bugs surviving the stream-end run

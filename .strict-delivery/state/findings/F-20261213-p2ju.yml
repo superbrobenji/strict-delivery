@@ -1,0 +1,32 @@
+schema: finding/1
+id: F-20261213-p2ju
+status: fixed-unpinned
+source: "residual batch 2 CI mutants 48867688801 on 7dc1345 (summary job 150393216118): 'FAIL F22: TIMEOUT 3.9 timed out ; 3.13 timed out'. F22 drops O_DIRECTORY from _write's root open (gates/lib/managed.py:575); a FIFO root then blocks in os.open(O_RDONLY|O_NOFOLLOW) waiting for a writer, so the FIFO-root test hangs instead of failing and CImut's summary counts a problem"
+severity: LOW
+class: "6R.2-F table ids the first CI run of the table (mutants 48867688801 on 7dc1345, ubuntu 3.13 and 3.9) did not kill: F22 (TIMEOUT), F24 (SURVIVED), F30 (SURVIVED); every other run id of 6R.2-F.py KILLED (32); search: the summary's survivor and FAIL lines for .strict-delivery/mutants/6R.2-F.py"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 6R.2-F
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 7dc13456c201027aea984c2e4abe6c2d6ab59c78
+    by: controller-residual-24
+  - status: planned
+    sha: 6ca1368afc39bec315df7e1f0819736e64ba6df7
+    by: implementer-b2-fr1-m
+  - status: in-progress
+    sha: b8dba7ef2997fa5f6f15ba25c2abab08687966e8
+    by: implementer-b2-fr1-m
+  - status: fixed-unpinned
+    sha: b8dba7ef2997fa5f6f15ba25c2abab08687966e8
+    by: implementer-b2-fr1-m
+review_round: 3
+caused_by_change: true
+dimension: planted-bug kill of the 6R.2-F table (root open of _write)

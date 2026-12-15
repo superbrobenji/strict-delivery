@@ -1,0 +1,32 @@
+schema: finding/1
+id: F-20261128-jvdb
+status: open
+source: 5c.4 mutant batch b3vziacgc at bd54de1 (stream-records-18-report.md addendum; review 2)
+severity: LOW
+class: "mutants of 5c.4.py that survive tests.test_drift_lib on both interpreters at bd54de1: 5c.4-same-except (except OSError returns True, drift.py:195), 5c.4-top-eq (the not _same_dir(top, path) operand dropped, :207), 5c.4-top-arg (:207), 5c.4-own-none (own is None dropped, :210); each needs a killing test or a shown equivalence"
+siblings: []
+cites:
+  - file: gates/lib/drift.py
+    lines: "195"
+    sha: bd54de1293fff7d4b46a919ceb621418d256831a
+  - file: gates/lib/drift.py
+    lines: "207"
+    sha: bd54de1293fff7d4b46a919ceb621418d256831a
+  - file: gates/lib/drift.py
+    lines: "210"
+    sha: bd54de1293fff7d4b46a919ceb621418d256831a
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 5c.4
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: bd54de1293fff7d4b46a919ceb621418d256831a
+    by: stream-records
+review_round: 2
+caused_by_change: true
+dimension: surviving mutants of the changed lines

@@ -1,0 +1,33 @@
+schema: finding/1
+id: F-20261129-8mdh
+status: fixed-unpinned
+source: relguard review 3 (residual/relguard-review-3.md) F-6
+severity: LOW
+class: "statements of the PR #55 body's retired-tests section: No assertion is dropped (the six join-text equalities are replaced by rel must be str texts)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: relguard
+pin: null
+ruling: null
+evidence:
+  - 2b17252359302f3a6523bccaf0157cb9473195e7:.strict-delivery/mutants/relguard.py
+history:
+  - status: open
+    sha: 632beb7626a77cebc063c35e11f3edef196402e1
+    by: residual-controller-11
+  - status: planned
+    sha: 2b17252359302f3a6523bccaf0157cb9473195e7
+    by: residual-controller-11
+  - status: in-progress
+    sha: 2b17252359302f3a6523bccaf0157cb9473195e7
+    by: residual-controller-11
+  - status: fixed-unpinned
+    sha: 2b17252359302f3a6523bccaf0157cb9473195e7
+    by: residual-controller-11
+review_round: 3
+caused_by_change: true
+dimension: statements of the PR body's retired-tests section
