@@ -44,6 +44,23 @@ def dec_path(did=ID_D, directory=DEC_DIR):
     return "%s/%s.yml" % (directory, did)
 
 
+HAND_HEAD = (  # a valid handoff/1 front matter (gates/schemas/handoff.yml, D: MG14: the migrated row is validated), tag handoff/1
+    "---\nschema: handoff/1\nplan: docs/strict-delivery/plans/x.md\nspec:\n  - docs/strict-delivery/specs/s.md\n"
+    "branch: block/p1\nhead: abcdef1\nbase: 0123456789abcdef0123456789abcdef01234567\n"
+    "ledger: .strict-delivery/state/plans/x/ledger.md\n"
+    'resume: "Resume strict-delivery plan docs/strict-delivery/plans/x.md at P1.3; branch block/p1; head abcdef1; '
+    'open questions: none."\n'
+    "block: P1\nnext_task: P1.3\nfindings_in_flight: []\nopen_decisions: []\nrulings: 0\ngrant: null\nlive_subagents: []\n"
+    "role: controller\nbudget:\n  tokens: 300000\n  minutes: 150\nworktrees:\n  - path: .\n    branch: block/p1\n"
+    '    head: abcdef1\n    porcelain: ""\nskills:\n  - strict-delivery\nledger_from: 3\nbatch_cut: null\nquestions: []\n'
+    "---\n")
+
+
+def hand_text(body="body\n", tag="handoff/1"):
+    """The handoff record ``HAND_HEAD`` and ``body``, with the tag ``tag`` (a migration changes the tag and keeps the rest)."""
+    return HAND_HEAD.replace("schema: handoff/1", "schema: " + tag, 1) + body
+
+
 class FakeChecks:
     """``doctor.check`` and ``run_all.check`` replaced: call n of each returns the n-th run of its list, ``(status, id,
     reason)`` triples (the last run repeats). ``calls`` lists ``(name, args)``; ``on_call(name, n)`` runs inside each call
@@ -309,7 +326,7 @@ class TestDiff(Apply):
                 os.mkdir(top)
                 make_repo(top, dict(minimal_config(), framework_version=PV, paths={"plan_state": directory}))
                 self.blocks(top)
-                put(os.path.join(top, directory, "p1", "handoff.md"), "---\nschema: handoff/1\nid: X1\n---\nbody\n")
+                put(os.path.join(top, directory, "p1", "handoff.md"), hand_text())
                 put(os.path.join(top, other, "p1", "handoff.md"), "same\n")
                 commit_all(top, "paths")
                 put(os.path.join(top, other, "p1", "handoff.md"), "edited by the owner\n")
@@ -525,7 +542,7 @@ class TestWriteFailure(Apply):
 
     def test_apply_write_failure_front_matter_record(self):
         top = self.old_repo("wf-fm")
-        put(os.path.join(top, HANDOFF), "---\nschema: handoff/1\nid: X1\n---\nbody\n")
+        put(os.path.join(top, HANDOFF), hand_text())
         commit_all(top, "handoff")
         self.no_write(top, os.path.dirname(HANDOFF))
         with FakeStep("handoff", 1):
@@ -613,13 +630,13 @@ class TestChangedBetweenPlanAndWrite(Apply):
         top = self.old_repo("cb-rec")
         put(os.path.join(top, dec_path()), dec_text("open"))
         commit_all(top, "dec")
-        got, fc = self.between(top, (), lambda: put(os.path.join(top, dec_path()), dec_text("open", extra="topic: mine\n")))
+        got, fc = self.between(top, (), lambda: put(os.path.join(top, dec_path()), dec_text("open", extra="source: mine\n")))
         self.assertEqual(got[0], 0, got)
         self.assertEqual(self.read(top, dec_path()), dec_text("open", tag="decision/2"))  # the owner's edit is replaced
 
     def test_apply_changed_between_plan_and_write_front_matter_record(self):  # Q-CFG36-2 (a): managed.overwrite re-reads
         top = self.fresh("cb-fm")
-        old = "---\nschema: handoff/1\nid: X1\n---\nbody\n"
+        old = hand_text()
         put(os.path.join(top, HANDOFF), old)
         commit_all(top, "handoff")
         got, fc = self.between(top, (), lambda: put(os.path.join(top, HANDOFF), old + "more\n"), (FakeStep("handoff", 1),))
@@ -678,14 +695,14 @@ class TestExtrasApply(Apply):
         for i, body in enumerate(bodies):
             with self.subTest(body=body[:12]):
                 top = self.fresh("fm%d" % i)
-                old = "---\nschema: handoff/1\nid: X1\n---\n" + body
+                old = hand_text(body)
                 put(os.path.join(top, HANDOFF), old.encode("utf-8"))
                 commit_all(top, "handoff")
                 with FakeStep("handoff", 1), FakeChecks():
                     code, out, err = self.apply(root=top)
                 self.assertEqual((code, err), (0, ""))
                 with open(os.path.join(top, HANDOFF), "rb") as fh:
-                    self.assertEqual(fh.read(), ("---\nschema: handoff/2\nid: X1\n---\n" + body).encode("utf-8"))
+                    self.assertEqual(fh.read(), hand_text(body, "handoff/2").encode("utf-8"))
 
     def test_second_apply_noop(self):  # the plan's name (ID1, AP20): plan prints exactly ``no changes``
         top = self.old_repo("second")
@@ -779,7 +796,7 @@ class TestTypesAndText(Apply):
             for limit in INT_LIMITS:
                 with self.subTest(digits=digits, limit=limit), int_limit(limit):
                     top = self.old_repo("pc1-%d-%s" % (digits, limit))
-                    old = dec_text("open", extra='n: "%s"\n' % ("9" * digits))
+                    old = dec_text("open", extra='source: "%s"\n' % ("9" * digits))  # ``source``: an optional text field
                     put(os.path.join(top, dec_path()), old)
                     commit_all(top, "dec")
                     with FakeChecks():
@@ -790,7 +807,7 @@ class TestTypesAndText(Apply):
         for limit in INT_LIMITS:  # a bare numeral value: the one verdict and text under every limit
             with int_limit(limit):
                 top = self.old_repo("pc1b-%s" % limit)
-                put(os.path.join(top, dec_path()), dec_text("open", extra="n: %s\n" % ("9" * 4301)))
+                put(os.path.join(top, dec_path()), dec_text("open", extra="source: %s\n" % ("9" * 4301)))
                 commit_all(top, "dec")
                 with FakeChecks():
                     code, out, err = self.apply(root=top)
@@ -799,7 +816,7 @@ class TestTypesAndText(Apply):
         self.assertEqual(len(outcomes), 1, outcomes)
         # a record name with U+1FAE0 (assigned from Unicode 14): the plan refuses it the same way on 3.9 and 3.13; nothing is written
         top = self.old_repo("pc1cp")
-        put(os.path.join(top, DEC_DIR + "/DEC-20261111-\U0001FAE0.yml"), "schema: decision/1\nid: DEC-20261111-abcd\n")
+        put(os.path.join(top, DEC_DIR + "/DEC-20261111-\U0001FAE0.yml"), dec_text("open"))
         before = snap(top)
         with FakeChecks() as fc:
             self.assertEqual(self.apply(root=top),
