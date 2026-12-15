@@ -1,0 +1,31 @@
+schema: finding/1
+id: F-20261215-487c
+status: closed
+source: C-a PR 2 delta final review (records/ca-pr2-delta-review.md, 1)
+severity: MEDIUM
+class: "the 3000-file cap (tests/ci_changes.py:183-184; unsafe: 1500 deletions + 1501 docs adds + tests/zz.py gave 1502 names and suite=false while GitHub's diff holds 3002), the UTF-8 decode check (:177-180; a widening for a deleted non-UTF-8 name), the empty-list check (:181-182; narrowing only); search: _changed (:164-185) read whole, one diff call"
+siblings: []
+cites:
+  - file: tests/ci_changes.py
+    lines: 172-185
+    sha: 459145975404ba0b1c8e6e8d6b401f93598f6baa
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: C-a.2
+pin: null
+ruling: null
+evidence:
+  - 904e281bf024
+history:
+  - status: open
+    sha: 904e281bf02498d0e06d589605819cf33679c59a
+    by: stream-records
+  - status: closed
+    sha: 904e281bf024
+    by: stream-records
+review_round: 7
+caused_by_change: true
+dimension: guards of the changed set applied after the --diff-filter=d filter
+resolved_by: 2026-10-31-strict-delivery-framework
