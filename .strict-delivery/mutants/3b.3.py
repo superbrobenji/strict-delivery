@@ -493,7 +493,7 @@ M = {
     'GA-21': ('gates/lib/bashpolicy.py', '        if not eq:\n', '        if False:\n'),
     # dropped GA-22: :84.2 (`!=` -> `<` is a non-boundary comparison variant); GA-22b is its boundary variant
     'GA-22b': ('gates/lib/bashpolicy.py', '    if len(queries) != 1:\n', '    if len(queries) == 1:\n'),
-    # K tests.test_hook_bash_rules.GhApiTest (a graphql query count other than one)
+    # K tests.test_hook_bash_rules.GhApiTest (test_ga12_query_source, test_ga13_graphql_beyond_the_query)
     'GA-23': ('gates/lib/bashpolicy.py', 'token in ("mutation", "mergepullrequest")', 'token in ("mergepullrequest",)'),
     'GA-24': ('gates/lib/bashpolicy.py', 'token in ("mutation", "mergepullrequest")', 'token in ("mutation",)'),
     'GA-25': ('gates/lib/bashpolicy.py', '_API_TOKEN = re.compile(r"[A-Za-z0-9_]+")', '_API_TOKEN = re.compile(r"[A-Za-z0-9]+")'),

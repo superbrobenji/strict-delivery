@@ -132,11 +132,12 @@ def _inherited_lines(ctx: HookContext) -> list:
 def _c_option(scan, call, other_program: bool, command: str, aliases: dict) -> bool:
     """Ruling N1 (F-20261126-2z9y): whether ``git -c`` is in play. A plain git command: its global options (before the
     subcommand, after alias resolution) hold ``-c``, or a ``!`` body it reaches holds a whole token ``-c`` after ``git``. Any
-    other text (not plain, or a program that is not git): a whole token ``-c`` after a ``git`` token, either view."""
-    if scan.plain and not other_program:
-        return call is not None and (any(ln.startswith("FAIL hook.bash.global-option.-c:") for ln in call.lines)
-                                     or expansion_c_option(call)
-                                     or any(c_option_in_text(t) for t in shell_alias_texts(call, aliases)))
+    other text (not plain, a program that is not git, or a plain scan with no program word, ``git_call`` None, such as
+    ``LANG='git -c a=b push'``; F-20261215-z6cz): a whole token ``-c`` after a ``git`` token, either view."""
+    if scan.plain and call is not None and not other_program:
+        return (any(ln.startswith("FAIL hook.bash.global-option.-c:") for ln in call.lines)
+                or expansion_c_option(call)
+                or any(c_option_in_text(t) for t in shell_alias_texts(call, aliases)))
     return c_option_in_text(command)
 
 

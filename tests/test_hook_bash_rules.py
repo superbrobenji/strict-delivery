@@ -444,6 +444,63 @@ class ExactTypesHookTest(HookCase):
                 self.assertEqual(pre_bash.handle(c), hookio.Outcome(deny=[self.INPUT_LINE]))
 
 
+# F-20261215-z6cz (hooks 27; ruling N1, F-20261126-2z9y): a plain scan with no program word (only allowed assignments, such as
+# ``LANG='git -c a=b push'``) is "any other text" for the -c line: a whole token ``-c`` after a ``git`` token, either view.
+# Plan :3335 lists "`git -c` / `--config-env` before a subcommand" in the bypass list; the G1 hook oracle (h_rule_a above):
+# "ruling N1 on any text holding `git -c`". Expected values are written by hand from rows D3 to D5 of the hooks 27 brief.
+Z6CZ_NAMES = ("GIT_INDEX_FILE", "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "LANG", "LC_ALL", "TZ")
+Z6CZ_SPELLINGS = ("'git -c %s %s'", '"git -c %s %s"', "git,-c,%s,%s")   # the value of the assignment: quoted or comma-joined words
+Z6CZ_C = "FAIL hook.bash.global-option.-c: git option -c before the subcommand is refused; " + WAY
+Z6CZ_W = "FAIL hook.bash.compound: a git write runs as its own command (the program is not git); " + WAY
+
+
+class PlainScanNoProgramWordCOptionHookTest(HookCase):
+    """Rows D3 (96 members: 8 assignment names x 3 value spellings x 2 prefixes x 2 words), D3h (through the hook entry), D3c
+    (controls), D4 (numeric text at the integer-conversion limit) and D5 (a code point whose Unicode version differs)."""
+
+    def handle(self, command):
+        from gates.hooks import pre_bash
+        from gates.lib import hookio
+        raw = {"tool_name": "Bash", "tool_input": {"command": command, "description": "d"}, "session_id": "s1", "cwd": self.R}
+        c = hookio.context("PreToolUse", raw, {"PATH": os.environ["PATH"]}, githooks.framework_dir())
+        return pre_bash.handle(c).deny
+
+    def test_D3_generated_product(self):
+        seen = 0
+        for name in Z6CZ_NAMES:
+            for spelling in Z6CZ_SPELLINGS:
+                for prefix in ("", "cd %s && " % self.R):
+                    for word, want in (("push", [Z6CZ_C, Z6CZ_W]), ("status", [Z6CZ_C])):   # the -c line right before the compound line
+                        command = prefix + name + "=" + spelling % ("a=b", word)
+                        with self.subTest(command=command):
+                            self.assertEqual(self.handle(command), want)
+                        seen += 1
+        self.assertEqual(seen, 96)
+
+    def test_D3h_through_the_hook_entry(self):
+        r = self.B("LANG='git -c a=b push'")
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", Z6CZ_C + "\n" + Z6CZ_W + "\n"))
+
+    def test_D3c_controls(self):
+        for command, want in (("LANG='git a=b push'", [Z6CZ_W]),   # no -c
+                              ("LANG=x", []),   # no git
+                              ("LANG='-c git push'", [Z6CZ_W]),   # -c before git
+                              ("git -c a=b status", [Z6CZ_C])):   # a plain git call: tests/test_bashpolicy.py:8948, test_hook_bash_actors.py:532
+            with self.subTest(command=command):
+                self.assertEqual(self.handle(command), want)
+
+    def test_D4_numeric_text(self):   # the integer-conversion limit (4300 digits) on 3.9 and 3.13
+        for digits in (1, 4300, 4301):
+            command = "LANG='git -c a=%s push'" % ("7" * digits)
+            with self.subTest(digits=digits):
+                self.assertEqual(self.handle(command), [Z6CZ_C, Z6CZ_W])
+
+    def test_D5_unicode_version(self):   # a code point unassigned in 3.9's Unicode 13 and an uppercase letter in 3.13's Unicode 15
+        deny = self.handle("LANG='git -c a=b%s push'" % gl._NEW_CP)
+        self.assertEqual(deny.count(Z6CZ_C), 1, deny)
+        self.assertTrue(deny[-1].startswith("FAIL hook.bash.compound: a git write runs as its own command ("), deny)
+
+
 # Task 3b.2 R4-1 (Q-HK6-1 (a)): nested shell -c operands
 # F-20261128-pqc4, through the production hook for the three actors (session at R, subagent bound to W at R and at W).
 # Owner answer Q-HK6-1 (a): "RULE-A judges each `-c` operand recursively, so a git write inside it is refused as in plain
