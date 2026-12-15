@@ -803,20 +803,24 @@ def _need_hooks(hooks: object) -> None:
 
 
 def _index_object(root: str, cfg: dict, reason: str) -> str:
-    """The object a ``doctor.indexes`` refusal is about: ``paths.<k>`` named by a ``cfg: paths.<k> ...`` text gives its configured
-    directory; the head of the text before ``: `` (its ``:<line>`` suffix dropped) when that names an existing repository path;
-    else the config."""
+    """The object a ``doctor.indexes`` refusal is about (FR1-c c33 item 2): ``paths.<k>`` named by a ``cfg: paths.<k> ...`` text gives
+    its configured directory; else the head of the text before ``: `` (its ``:<line>`` suffix dropped) when that names an existing
+    repository path; else the config. A configured path that itself holds ``: `` is read whole: the head starts with the longest
+    configured path the text starts with (then ``/``, ``:`` or ``: ``)."""
     if reason.startswith("cfg: paths."):
         value = cfg["paths"].get(reason[len("cfg: paths."):].split(" ", 1)[0])
         if type(value) is str:
             return value
-    head = reason.split(": ", 1)[0]
-    base, _, line = head.rpartition(":")
-    if base != "" and line != "" and all(c in "0123456789" for c in line):  # ASCII digits only (no Unicode table)
-        head = base
-    if _normalised(head) and os.path.lexists(os.path.join(root, head)):
-        return head
-    return CONFIG
+    cut = 0
+    for configured in cfg["paths"].values():
+        if type(configured) is str and len(configured) > cut and reason.startswith(configured) and reason[len(configured):][:1] in ("/", ":"):
+            cut = len(configured)
+    tail = reason[cut:].split(": ", 1)[0]
+    base, _, line = tail.rpartition(":")
+    if line != "" and all(c in "0123456789" for c in line) and (base != "" or cut > 0):  # ASCII digits only (no Unicode table)
+        tail = base
+    head = reason[:cut] + tail
+    return head if _normalised(head) and os.path.lexists(os.path.join(root, head)) else CONFIG
 
 
 def _hooks_shown(root: str, found: tuple) -> str:
