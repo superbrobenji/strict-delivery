@@ -185,37 +185,49 @@ class TestReview1(ti.More):
         self.assertTrue(os.path.exists(os.path.join(self.root, "CLAUDE.md")))
 
     # --- R1-7 (rda6): notes after no changes -------------------------------------------------------------------
-    def stale_block(self):
+    NOTE_INITIALISED = "note: initialised repository: document migration and branch protection are not offered\n"
+
+    def settled(self):
+        """FR1-c 2a2-b: an initialised repository whose second run changes nothing; ``protect_base`` true then adds the one note
+        of an initialised repository (Q13), which stays whatever doctor says (the notes of a stale block and of a stale hook went
+        with their states: those are refused, ``test_stale_block_is_refused``)."""
         self.assertEqual(self.cmd("apply")[0], 0)
-        text = self.read("CLAUDE.md")
-        version = plugin.version(plugin.framework_dir())
-        self.assertIn(version, text)
-        self.write("CLAUDE.md", text.replace(version, "90.0.0"))
-        return "note: CLAUDE.md: present at version 90.0.0; run /strict-delivery:upgrade\n"
 
     def test_plan_no_changes_then_notes(self):  # PO6, PO7, D-Q5 (a)
-        note = self.stale_block()
+        self.settled()
         before = snapshot(self.root)
-        self.assertEqual(self.cmd("plan"), (0, "no changes\n" + note, ""))
+        self.assertEqual(self.cmd("plan", protect_base=True), (0, "no changes\n" + self.NOTE_INITIALISED, ""))
         self.assertEqual(snapshot(self.root), before)
 
     def test_apply_no_changes_then_notes(self):  # PO6, PO7, D-Q5 (a)
-        note = self.stale_block()
+        self.settled()
         before = snapshot(self.root)
-        code, out, _ = self.cmd("apply")
-        # plan :4787 ("exits 1 when any doctor line FAILs"): the stale block is a FAIL line of doctor's, the exit is 1
-        self.assertEqual(code, 1)
-        self.assertIn("FAIL doctor.claude-block: version 90.0.0 differs from the plugin %s\n"
-                      % plugin.version(plugin.framework_dir()), out)
+        note = self.NOTE_INITIALISED
+        code, out, _ = self.cmd("apply", protect_base=True)
+        self.assertEqual(code, 0, out)  # the written tree is the one the first apply left: every doctor check passes
         self.assertTrue(out.startswith("no changes\n" + note + "?? "), out)
         self.assertEqual(out.count("note:"), 1)
+        self.assertNotIn("FAIL doctor.", out)
         self.assertEqual(snapshot(self.root), before)
         # F-20261206-yjxq (plan :4799 "The written files stay either way, and the report says so"): nothing was written
-        # by this run, so the report does not say "files were written"; doctor's lines and the exit are as before
+        # by this run, so the report does not say "files were written"
         lines = out.splitlines()
         at = next(n for n, line in enumerate(lines) if line.startswith(("PASS doctor.", "FAIL doctor.")))
         self.assertEqual(lines[:at], ["no changes", note.rstrip("\n")] + STATUS_FRESH)
         self.assertNotIn(NOTE_WRITTEN, lines)
+
+    def test_stale_block_is_refused(self):  # FR1-c 2a2-b: PO6/PO7's former state, now a conflict (doctor.claude-block: R3)
+        self.settled()
+        text = self.read("CLAUDE.md")
+        version = plugin.version(plugin.framework_dir())
+        self.assertIn(version, text)
+        self.write("CLAUDE.md", text.replace(version, "90.0.0"))
+        before = snapshot(self.root)
+        want = ("FAIL init.conflict: CLAUDE.md (managed block): version 90.0.0 differs from the plugin %s; "
+                "doctor refuses this repository state (doctor.claude-block)\n" % version)
+        for sub in ("plan", "apply"):
+            self.assertEqual(self.cmd(sub)[:2], (1, want), sub)
+            self.assertEqual(snapshot(self.root), before, sub)
 
     def test_second_run_prints_exactly_no_changes(self):  # PO6, IN3: no note, nothing else
         self.assertEqual(self.cmd("apply")[0], 0)
@@ -448,31 +460,26 @@ class TestSurvivors(ti.More):
         self.put_answers(a)
         self.assertEqual(self.run_init("plan", "--root", self.root, "--answers", self.ans)[0], 0)
 
-    # --- D-Q5 (a): a block present at this version with another body is left alone, with a note -----------------
-    def test_block_same_version_other_body_is_a_note(self):  # D-Q5 (a); kills s-a18 (CLAUDE.md)
+    # --- D-Q5 (a), changed by Q-CFG33-2 (i) (FR1-c 2a2-b): a block present at this version with another body is refused ------
+    def test_block_same_version_other_body_is_refused(self):  # D-Q5 (a), Q-CFG33-2 (i); test_init_doctor_b R3 is the matrix cell
         self.assertEqual(self.cmd("apply")[0], 0)
         self.write("CLAUDE.md", self.read("CLAUDE.md").replace("- Plans:", "- My plans:"))
         before = snapshot(self.root)
-        for sub in ("plan", "apply"):
-            code, out, _ = self.cmd(sub)
-            # plan :4787: apply exits 1 when any doctor line FAILs (the block differs from the plugin's: "stale")
-            self.assertEqual(code, 0 if sub == "plan" else 1, sub)
-            self.assertEqual("FAIL doctor.claude-block: stale; run /strict-delivery:upgrade\n" in out, sub == "apply", out)
-            self.assertTrue(out.startswith("no changes\nnote: CLAUDE.md: present at version 0.0.0; "
-                                           "run /strict-delivery:upgrade\n"), (sub, out))
+        want = ("FAIL init.conflict: CLAUDE.md (managed block): stale; run /strict-delivery:upgrade; "
+                "doctor refuses this repository state (doctor.claude-block)\n")
+        for sub in ("plan", "apply"):  # one line and exit 1 on both, nothing written, no note beside it
+            self.assertEqual(self.cmd(sub)[:2], (1, want), sub)
             self.assertEqual(snapshot(self.root), before, sub)
         self.assertIn("- My plans:", self.read("CLAUDE.md"))
 
-    def test_gitignore_block_same_version_other_body_is_a_note(self):  # D-Q5 (a); kills s-a18 (.gitignore)
+    def test_gitignore_block_same_version_other_body_is_refused(self):  # D-Q5 (a), Q-CFG33-2 (i); R3
         self.assertEqual(self.cmd("apply")[0], 0)
         self.write(".gitignore", self.read(".gitignore").replace("/in-force.md", "/mine.md"))
         before = snapshot(self.root)
+        want = ("FAIL init.conflict: .gitignore (managed block): stale; run /strict-delivery:upgrade; "
+                "doctor refuses this repository state (doctor.gitignore-block)\n")
         for sub in ("plan", "apply"):
-            code, out, _ = self.cmd(sub)
-            self.assertEqual(code, 0 if sub == "plan" else 1, sub)  # plan :4787, as in the CLAUDE.md test above
-            self.assertEqual("FAIL doctor.gitignore-block: stale; run /strict-delivery:upgrade\n" in out, sub == "apply", out)
-            self.assertTrue(out.startswith("no changes\nnote: .gitignore: present at version 0.0.0; "
-                                           "run /strict-delivery:upgrade\n"), (sub, out))
+            self.assertEqual(self.cmd(sub)[:2], (1, want), sub)
             self.assertEqual(snapshot(self.root), before, sub)
 
     # --- CD13: the direct-call argument checks -------------------------------------------------------------------
