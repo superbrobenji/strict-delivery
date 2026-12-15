@@ -4,9 +4,9 @@ M = {
     # "K tests.<module>.<Class> (<test>)"; KILL below names the module (CI3 format). The run_gates arity member of R4d-3
     # is not in this commit (NEEDS_DECISION), so it has no entry.
     # --- R4d-5: Policy frozen; F4d-5b: GitCall frozen
-    "MD4-1": ("gates/lib/bashpolicy.py", "@dataclasses.dataclass(frozen=True)\nclass Policy:", "@dataclasses.dataclass(frozen=False)\nclass Policy:"),
+    # dropped MD4-1: :84.1 and line 100 (argument at gates/lib/bashpolicy.py:136, not a condition or guard)
     # K tests.test_bashpolicy.ExactTypesRound4dTest (test_policy_frozen)
-    "MD4-2": ("gates/lib/bashpolicy.py", "@dataclasses.dataclass(frozen=True)\nclass GitCall:", "@dataclasses.dataclass(frozen=False)\nclass GitCall:"),
+    # dropped MD4-2: :84.1 and line 100 (argument at gates/lib/bashpolicy.py:529, not a condition or guard)
     # K tests.test_bashpolicy.ExactTypesRound4dTest (test_git_call_frozen)
     # --- R4d-2: Policy.agent_key non-empty
     "MD4-3": ("gates/lib/bashpolicy.py", '        if self.agent_key == "":   # row F4d-2 (R4d-2)', "        if False:   # row F4d-2 (R4d-2)"),
@@ -133,6 +133,8 @@ M = {
     # K tests.test_bashpolicy.RunGatesRound4dTest (test_run_gates_refused: callable object accepted)
     "MD4-57": ("gates/lib/bashpolicy.py", "_SIGNATURE_SOURCES):\n        return False\n", "_SIGNATURE_SOURCES):\n        return True\n"),
     # K tests.test_bashpolicy.RunGatesRound4dTest (test_run_gates_refused: callable object, print, len accepted)
+    # restored MD4-58, MD4-59, MD4-60 (gates/lib/bashpolicy.py:132, the bind inside the try whose except returns False), old
+    # text of cd86ff6^: review 4D1 F3, controller decision 17:47 (the 21:39 reading, as MD4-14 and MD4-15)
     "MD4-58": ("gates/lib/bashpolicy.py", "        inspect.signature(run).bind(None)\n", "        inspect.signature(run).bind()\n"),
     # K tests.test_bashpolicy.RunGatesRound4dTest (test_run_gates_accepted: lambda root refused)
     "MD4-59": ("gates/lib/bashpolicy.py", "        inspect.signature(run).bind(None)\n", "        inspect.signature(run).bind(None, None)\n"),
@@ -206,8 +208,6 @@ M = {
     # K test_git_call_fields_exact_types: every accepted env_refused raises (type(False) is bool, which is not int)
 }
 KILL = {
-    "MD4-1": ("tests.test_bashpolicy",),
-    "MD4-2": ("tests.test_bashpolicy",),
     "MD4-3": ("tests.test_bashpolicy",),
     "MD4-4": ("tests.test_bashpolicy",),
     "MD4-5": ("tests.test_bashpolicy",),
@@ -294,7 +294,6 @@ KILL = {
     "MD4-86": ("tests.test_bashpolicy",),
 }
 GUARD = (
-    "MD4-1",
     "MD4-10",
     "MD4-11",
     "MD4-12",
@@ -305,7 +304,6 @@ GUARD = (
     "MD4-17",
     "MD4-18",
     "MD4-19",
-    "MD4-2",
     "MD4-20",
     "MD4-21",
     "MD4-22",
@@ -349,8 +347,8 @@ GUARD = (
     "MD4-57",
     "MD4-58",
     "MD4-59",
-    "MD4-6",
     "MD4-60",
+    "MD4-6",
     "MD4-61",
     "MD4-62",
     "MD4-63",

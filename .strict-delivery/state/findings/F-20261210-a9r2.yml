@@ -1,0 +1,27 @@
+schema: finding/1
+id: F-20261210-a9r2
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk15-3b3-fix1.md divergence
+severity: MEDIUM
+class: "GIT_WRITES lacks fast-import and filter-branch, so a bound agent's ref list does not judge them: filter-branch -- <a branch the agent does not own> from the agent's own branch rewrites it (base.update covers only the base); members: fast-import, filter-branch; the full member list is to be generated from git help -a by Task 3b.2-F part 2c"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2-F
+pin: null
+ruling: null
+evidence:
+  - c31ac5b:gates/lib/bashpolicy.py
+history:
+  - status: open
+    sha: e5f4a8a4874b7a3984068da4d0ce601510268ba6
+    by: controller-hk16
+  - status: closed
+    sha: acec65f3e677f45b5bed4d01065b2f3aa4089b0d
+    by: controller-hk16
+caused_by_change: false
+dimension: git write subcommands missing from GIT_WRITES
+resolved_by: c31ac5b

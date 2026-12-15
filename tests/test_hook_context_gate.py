@@ -36,6 +36,7 @@ AGENT_CTX = ("FAIL hook.agent.context: the session's required reads are missing,
              "read the files named above and dispatch again" + WAY)
 BASH_CTX = ("FAIL hook.bash.context: the session's required reads are missing, stale or could not be checked; "
             "read the files named above and commit again; " + BWAY)
+BASE_UPDATE = "FAIL hook.bash.base.update: main is protected; do not move it locally, merge a pull request"   # MF-1: the batch's line
 N_FLAG = "FAIL hook.bash.bypass.n-flag: git commit -n skips the hooks; the human can run the command with the ! prefix"
 PROFILE_TEXT = "cfg: profile must be one of light, standard, strict"
 SESSION_TEXT = "session: must be 1 to 128 characters, A-Z a-z 0-9 _ -, starting with a letter or a digit"
@@ -188,8 +189,12 @@ class Env(GitIsolatedTestCase):
         write(main_t, user_line("MAIN") + "\n")
         write(os.path.join(self.tmp, sid, "subagents", "agent-a1.jsonl"), user_line(prompt) + "\n")
         if role is not None:
+            # MF-1 (F-20261213-382q): the dispatch records the branch the bound worktree has checked out, read through git here
+            # (spec section 4: "a subagent may commit, push or move only the branch its bound worktree had checked out when the
+            # dispatch was recorded"); a worktree on `feat` records "feat" as before, a linked worktree on `wb-<name>` its own
+            branch = git(root, "symbolic-ref", "--short", "HEAD")
             with session.locked(self.env, sid) as st:
-                session.add_dispatch(st, session.prompt_sha(prompt), role, 1, "session", root, "feat")
+                session.add_dispatch(st, session.prompt_sha(prompt), role, 1, "session", root, branch)
         return {"agent_id": "a1", "agent_type": role or "general-purpose", "transcript_path": main_t}
 
     # ------------------------------------------------------------------------------------------ runs
@@ -714,7 +719,11 @@ class RoleG3(Env):
                 out, calls = self.spy("bash-commit", self.ctx_of("bash-commit", root, sid="f1", command=text))
                 self.assertEqual(calls, [["--root", root, "--session", "f1"]] if gated else [], text)
                 if not gated and form == "plain":
-                    self.assertEqual(out_view(out), ("allow", []), text)
+                    # MF-1 (F-20261213-382q): `git rebase main` moves the protected base: the batch's decided rule (bashpolicy.py
+                    # `_update_hit`: rebase with a positional word naming the base; decisions Q11 (b), GP4, GP5) refuses it from
+                    # any branch, so the cell expects the base.update line where main's R3.2 expected allow; no other cell changes
+                    want = ("deny", [BASE_UPDATE]) if text == "git rebase main" else ("allow", [])
+                    self.assertEqual(out_view(out), want, text)
 
     def test_commit_unresolvable_subcommand_f1b(self):   # F-20261211-5fct: a text whose subcommand cannot be resolved fails closed
         # The rule, typed by hand from the plan (R3.2 gates "the gated commit") and decision 23: one plain git text the commit
@@ -1344,6 +1353,29 @@ class Misc(Env):
             out, calls = self.spy("bash-commit", ctx)
         self.assertEqual(entered, [sid])
         self.assertEqual(calls, [["--root", root, "--session", sid, "--role", "implementer"]])
+
+    def test_every_policy_of_a_call_shares_one_store_entry(self):   # MF-2 (F-20261213-83zn): the list rules read the commit's record
+        # The rule, quoted from pre_bash.py `_state_access` (F-20261210-xpds): the session store is "entered only for a subagent
+        # ..., and once per callable: the first answer is kept ..., so the commit refusals and the context gate read one record".
+        # One Bash hook call builds one callable that every Policy of the call shares (`p0`, `target`, the list rules' `p`, the
+        # gh policy); a bound agent's text of each kind enters the store at most once. Hand-typed counts: the commit, the push
+        # and the fetch read the record once (the ref rule reads it); `gh pr merge 1` in its cd form reads none.
+        root = self.repo("strict")
+        sid = self.uid("shared")
+        fields = self.subagent(root, sid, "implementer")
+        real_locked = session.locked
+        for command, want in (("git commit -m m", 1), ("git push origin HEAD", 1), ("git fetch origin main:x", 1),
+                              ("cd %s && gh pr merge 1" % root, 0)):
+            with self.subTest(command=command):
+                ctx = self.ctx_of("bash-commit", root, sid=sid, agent_id="a1", transcript=fields["transcript_path"], command=command)
+                entered = []
+
+                def locked(env, key):
+                    entered.append(key)
+                    return real_locked(env, key)
+                with mock.patch("gates.lib.session.locked", locked):
+                    self.spy("bash-commit", ctx)
+                self.assertEqual(entered, [sid] * want)
 
     def test_commit_store_down_refused_before_the_gate(self):   # F2a: the store failing at the one access
         root = self.repo("strict")

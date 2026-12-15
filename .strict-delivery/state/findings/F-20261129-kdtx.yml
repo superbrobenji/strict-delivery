@@ -1,9 +1,9 @@
 schema: finding/1
 id: F-20261129-kdtx
-status: open
+status: fixed-unpinned
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk10-3b2-review-6b.md U-2
 severity: MEDIUM
-class: "words after a stdin shell that are not script operands counted as operands: fd-prefixed redirections 2>&1, 2>/dev/null, 2> f, 2>>f, 2>|f, 2>&-, 1>&2, 1>f, 3<&0, 0<f; and (final review of 0ea2ebd, ch/hk12-3b2-final-review.md, unrelated, same at 8db0305) a script operand that names stdin read as not reading stdin: {/dev/stdin, /dev/fd/0, /proc/self/fd/0} x every shell of _SHELLS, $SHELL, ${SHELL} x every prefix (e.g. `echo git reset --hard | bash /dev/stdin` passes the hook)"
+class: "words after a stdin shell that are not script operands counted as operands: fd-prefixed redirections 2>&1, 2>/dev/null, 2> f, 2>>f, 2>|f, 2>&-, 1>&2, 1>f, 3<&0, 0<f; and (final review of 0ea2ebd, ch/hk12-3b2-final-review.md, unrelated, same at 8db0305) a script operand that names stdin read as not reading stdin: {/dev/stdin, /dev/fd/0, /proc/self/fd/0} x every shell of _SHELLS, $SHELL, ${SHELL} x every prefix (e.g. `echo git reset --hard | bash /dev/stdin` passes the hook); spellings found by the 3b.2-F part 1 review (ch/hk15-3b2f-p1-rv.md, 2376 of 3168 generated texts not refused at c270189): //dev/stdin, /dev//stdin, /dev/./stdin, /dev/../dev/stdin, /proc/self/fd//0, /proc/thread-self/fd/0, /proc/$$/fd/0, /dev/fd/00, /proc/self/fd/00, each also after options, with a positional argument or with a redirection. The fd-form half is fixed in 3b.2-F part 1 (189b74e); the stdin-path half is open for 3b.2-F part 2"
 siblings: []
 cites: []
 repro: null
@@ -13,11 +13,22 @@ owner:
   task: 3b.2
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - c31ac5b27ae824787e1883c5dd70cfeaeb3bbcde:tests/test_bashpolicy.py
+  - d2905d7e1e9cf7e64136e7def7945f062cea7003:tests/test_bashpolicy.py
 history:
   - status: open
     sha: 086faa2da91b8227f4af9932e6885f27770e0044
     by: controller
+  - status: planned
+    sha: c31ac5b27ae824787e1883c5dd70cfeaeb3bbcde
+    by: implementer
+  - status: in-progress
+    sha: c31ac5b27ae824787e1883c5dd70cfeaeb3bbcde
+    by: implementer
+  - status: fixed-unpinned
+    sha: c31ac5b27ae824787e1883c5dd70cfeaeb3bbcde
+    by: implementer
 review_round: 6
 caused_by_change: false
 dimension: text a stdin shell reads

@@ -1,0 +1,38 @@
+<!-- schema: mutation-transcript/1 -->
+Task 3b.2-F narrowing eq and Task 3b.3 record F-20261129-wc8r (hooks stream controller 19, implementer hk19e; program 20261110-v01, stream bash, branch hk19/eq from c6c97eb3ac41fb954e5306c8c6172facc10e8072): F-20261211-nz23's `=word` member (row EQ) and F-20261129-wc8r (rows WC, WG). Fix commit: 7fd890797762953642f67fb549d691e1b5e686af.
+FINDING F-20261211-nz23
+TEST tests.test_bashpolicy.EqEqualsExpansionTest (test_EQ_the_named_members, test_EQ_generated_class, test_EQS_not_leading_or_after_an_operand_keeps_the_verdict, test_EQ_no_git_token_is_not_refused, test_EQ_V1_digits, test_EQ_V1_code_point, test_EQ_V1_base_exception_group, test_ET_run_time_is_private_and_takes_one_word), tests.test_bashpolicy.PsProcessSubstitutionTest.test_PS_command_path_expansion_is_refused
+MUTANT gates/lib/bashpolicy.py `_run_time`: the leading-`=` test removed (`if False:`, id EQ-1) or widened to any `=` (`"=" in word`, id EQ-2); the parent's production (c6c97eb3ac41fb954e5306c8c6172facc10e8072) is the same as EQ-1 for the tests
+R = TMPDIR=<fresh mktemp> PAR_SUITE_TIMEOUT=2400 PATH=/Library/Developer/CommandLineTools/usr/bin:$PATH /usr/bin/python3 /Users/benji/projects/personal/strict-delivery-worktrees/_program/par_suite.py (both interpreters, one call). Runner output files are in /private/tmp/claude-501/hk19e.RTpuxp/ (run1_red.txt, run2_green.txt, run4_shards.txt).
+
+Red run, fix reverted (RUN 1; cited file run1_red.txt): R --modules tests.test_bashpolicy tests.test_hook_bash_rules, made before the production edit with the new tests already in the tree: the worktree's gates/lib/bashpolicy.py WAS the parent's file (git diff HEAD -- gates empty at that moment), so no checkout was needed.
+  run1_red.txt lines 2462-2463: /usr/bin/python3: Ran 967 tests; FAILED; /opt/homebrew/bin/python3.13: Ran 967 tests; FAILED. Failures are all in the tests.test_bashpolicy shard (lines 1189-1191 and 2458-2460: Ran 717 tests; FAILED (failures=74), on each interpreter); the tests.test_hook_bash_rules shard passed on both.
+  Failing tests (6 distinct, each on both interpreters; 74 subtest failures per interpreter: 36 + 12 + 12 + 1 + 1 + 12): EqEqualsExpansionTest test_EQ_the_named_members (36), test_EQ_V1_digits (12), test_EQ_V1_code_point (12), test_EQ_generated_class (1), test_ET_run_time_is_private_and_takes_one_word (1); PsProcessSubstitutionTest test_PS_command_path_expansion_is_refused (12; it asserted `[]` before and now asserts the refusal line).
+  Pass on the parent by design (pins of the verdict kept, or tests of a record that needs no fix): test_EQS_not_leading_or_after_an_operand_keeps_the_verdict, test_EQ_no_git_token_is_not_refused, test_EQ_V1_base_exception_group, WcProgramsRunningAStringTest (3 tests), WcProgramsRunningAStringHookTest (2 tests).
+
+F-20261211-nz23 (row EQ: a word that starts with `=` after a stdin shell)
+  Fix present: the named members `=cat`, `=stdin`, `=`, `==x`, `'=cat'`, `"=cat"` x bash, sh, zsh; the generated test (5 tails {cat, stdin, sh, empty, 4301 digits} x 3 shells x 2 positions {first word, after `-o x`} = 30, exhaustive, seeded order P2A_SEED 20261211); 4300 and 4301 digits; U+A7C0; every text is refused with the line a /dev/stdin operand gets (`FAIL hook.bash.compound: a git write runs as its own command (operator |); ...`). The reproducer `write_text_refusals("echo 'git p\"\"ush' | zsh =cat", {}, "session")` returns [] at the parent and the operator line at the fix (probe probe.py, 3.9.6 and 3.13.18, the same).
+  Fix reverted: RUN 1 above (the six failing tests).
+  Fix restored: GREEN run 2 below.
+  Row EQS (kept verdicts, each [] at the parent, quoted from the probe and asserted by test_EQS_...): `a=b`, `x.sh =cat`, `-c 'wc -l' =cat`, `x.sh a=b`, `x.sh =`, `a=`, `-o x a=b`, each after bash, sh, zsh. `=cat x.sh` was [] at the parent and is now refused (the first word is the run-time word, as `$x x.sh` is).
+
+F-20261129-wc8r (programs that run a string as a shell command): no production change, so there is no fix to revert; the transcript sentence is: at the parent every member is refused, and the tests pin it.
+  Members probed on both interpreters at the parent (probe.py, probe2.py, probe3.py): git payloads `git push`, `git commit -m x`, `git checkout main` in `tmux send-keys 'P' Enter`, `tmux new-session 'P'`, `screen -X stuff 'P'`, `echo 'P' | at now`, `echo 'P' | batch`, `at now <<< 'P'`: 18 of 18 refused (write_text_refusals gives the Q-HK5-1 (a) compound line for push and checkout, `[]` for commit, whose own line comes from commit_refusals: `not-git` for tmux and screen, the compound `git commit runs as its own command` line for the pipe and here-string forms); gh payloads `gh pr merge 7`, `gh api -X PUT x` in the same six forms: 12 of 12 refused by gh_refusals (R-GH: `hook.bash.not-gh` for tmux and screen, `hook.bash.compound: gh runs as its own command (operator | or redirection)` for at, batch and the here-string). No member passed, so no stated limit is written in docs/architecture.md.
+  Pins (green at the parent and at the fix): WcProgramsRunningAStringTest.test_WC_generated_git_members (18), test_WG_gh_members (12), test_WG_the_git_lists_add_nothing_for_a_gh_payload (12); WcProgramsRunningAStringHookTest.test_WC_git_payloads (18 x 3 actors), test_WG_gh_payloads (12 x 3 actors).
+
+Mutant ids (table .strict-delivery/mutants/3b.2-F.py; both guard conditions, so both in GUARD; no par_mutants batch run by the implementer, the controller runs any): EQ-1, EQ-2. Probe pmut.py (the table rows applied to an in-memory copy of gates/lib/bashpolicy.py at the fix; 54 texts that must be refused and 21 that must keep `[]`; 3.9.6 and 3.13.18, the same):
+  unmutated refuse-mismatch 0 of 54, keep-mismatch 0 of 21
+  EQ-1 refuse-mismatch 54 of 54 (the named members, the generated class, the digits and code-point texts), keep-mismatch 0
+  EQ-2 refuse-mismatch 0, keep-mismatch 9 of 21 (`a=b`, `x.sh a=b`, `a=` x 3 shells)
+  Every mutant changes a verdict the named tests assert. No id for the other lines: `_after_shell` and `_stdin_shell` are unchanged; SN-6 (the opener branch) still applies.
+  Tables whose target text my change touches: only 3b.2-F.py (SN-6 and P2A-1/P2C-1/P2C-2 target lines are unchanged text; bad.py: BAD 0 of 94 in 3b.2-F.py, BAD 0 in all tables, ids in more than one table: {}).
+
+GREEN runs (fix present):
+Green run 2 (the fix commit's production and tests): R --modules tests.test_bashpolicy tests.test_hook_bash_rules (cited file run2_green.txt)
+  /usr/bin/python3: Ran 967 tests; OK (skipped=0)
+  /opt/homebrew/bin/python3.13: Ran 967 tests; OK (skipped=0)
+Green run 3 (a first run of R --modules tests.test_ci_shards tests.test_ci_mutants failed test_real_tree_split_is_the_hand_computed_greedy_split on a wrong literal of mine (test_init_reviews named shard 2; run3_shards.txt); the literal was corrected, run 4 is the green one): R --modules tests.test_ci_shards tests.test_ci_mutants (cited file run4_shards.txt)
+  /usr/bin/python3: Ran 337 tests; OK (skipped=1)
+  /opt/homebrew/bin/python3.13: Ran 337 tests; OK (skipped=1)
+  Shard literal: tests/test_bashpolicy.py is 520356 bytes (weight 346, was 331 at c6c97eb), tests/test_hook_bash_rules.py 130921 bytes (87); the splitter's own functions (scratch shards.py: list_modules, weight, split, N=2) give loads 2743 and 2742; test_init stays in shard 1, test_init_reviews moves to shard 1, test_init_migrate moves to shard 2; the assertions are updated for those two (none dropped or loosened).
+Other gates on the staged tree: `python3 -m gates check schema|decisions|register|cites|claims` rc 0 each; `python3 -m gates run_all` rc 0 (0 FAIL lines).

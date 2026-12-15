@@ -1,0 +1,32 @@
+schema: finding/1
+id: F-20261210-k5c3
+status: fixed-unpinned
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk15-3b2f-p1.md unrelated
+severity: LOW
+class: "push_refusals checks run_gates with callable() only: a staticmethod object is refused on 3.9 and accepted on 3.13 (class of R6a-2; commit_refusals uses _CALLABLE_WRAPPERS after 189b74e); members: staticmethod, classmethod, staticmethod subclass, abstractstaticmethod, staticmethod(staticmethod)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.3
+pin: null
+ruling: null
+evidence:
+  - e5f4a8a4874b7a3984068da4d0ce601510268ba6:tests/test_bashpolicy.py
+  - e5f4a8a4874b7a3984068da4d0ce601510268ba6:tests/test_hook_bash.py
+history:
+  - status: open
+    sha: e9527556d40c677f4d27416afd8a0ecda5e63199
+    by: controller-hk15
+  - status: planned
+    sha: e5f4a8a4874b7a3984068da4d0ce601510268ba6
+    by: implementer-hk16a
+  - status: in-progress
+    sha: e5f4a8a4874b7a3984068da4d0ce601510268ba6
+    by: implementer-hk16a
+  - status: fixed-unpinned
+    sha: e5f4a8a4874b7a3984068da4d0ce601510268ba6
+    by: implementer-hk16a
+dimension: non-function callable wrappers
