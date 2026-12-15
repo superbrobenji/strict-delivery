@@ -609,7 +609,8 @@ class RulesTest(Sandbox):
         # X1-X7: the file also holds a plain ``y is not object()``, so the gate regex passes and the walk runs; each row is wrong in
         # one condition of ``_is_not_object_call`` only, so a mutant that drops that condition alone makes the row a dup
         beside = "z = y is not object()\nif SENTINEL:\n    pass\n"
-        # Y1-Y5: a comparison inside an f-string is never normalised, on every interpreter (3.9 reports other columns there)
+        # Y1-Y4: a comparison inside an f-string is never normalised, on every interpreter (3.9 reports other columns there); the
+        # controls Y5 (a plain comparison beside an f-string) and Y6 (an f-string inside the compared expression) are normalised
         cases = [  # (name, target, a_new, b_new, is a dup)
             ("name", plain, "True", "x is not object()", True),
             ("dotted name", plain, "True", "a.b is not object()", True),
