@@ -1,0 +1,29 @@
+schema: finding/1
+id: F-20261215-bz5p
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c51-4e1-g1a1-rev.md U1 (C144, task review round 2 of Task 4e.1, part G1a-1; unrelated to the part, 4e.1 own code)
+severity: MEDIUM
+class: "untested-refusal-handlers: except clauses of upgrade.py whose exception no test makes the try body raise: gates/tools/upgrade.py :195 (_emit, yamlsub.EmitError; ids 4e1u-047, -048 expected survivors), :219 (_plan_config, managed.ManagedError on an unreadable config; id 4e1u-053), at 54e1a5a8; checked and reached: :135 :188 :205 :229 :263 :326 :331 :355 :361 :440 :456 :458 :467 :501 (C144 over :1-510; the :511-937 handlers to be re-checked by the same search in the fix)"
+siblings: []
+cites:
+  - file: gates/tools/upgrade.py
+    lines: "195"
+    sha: 54e1a5a8
+  - file: gates/tools/upgrade.py
+    lines: "219"
+    sha: 54e1a5a8
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 0b345812fa4aa58d78123e3e198345914dc4bb48
+    by: stream-config-52
+review_round: 2
+caused_by_change: false
+dimension: except clauses x a test that raises into them

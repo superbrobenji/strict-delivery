@@ -1,0 +1,29 @@
+schema: finding/1
+id: F-20261215-vjee
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c51-4e1-g1a1-rev.md RG1a1-1 (C144, task review round 2 of Task 4e.1, part G1a-1)
+severity: LOW
+class: "guard-operand-ids: guard operands with no planted-bug id where the :84.4 reading does not hold (no generated matrix enumerates them: test_upgrade.py:895 filters the config kind out of the tag matrix, :878 names no markdown kind): gates/tools/upgrade.py :175 m is None (4e1u-041 plants only the second operand), :307 m is None (4e1u-086 likewise), at 54e1a5a8"
+siblings: []
+cites:
+  - file: gates/tools/upgrade.py
+    lines: "175"
+    sha: 54e1a5a8
+  - file: gates/tools/upgrade.py
+    lines: "307"
+    sha: 54e1a5a8
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 0b345812fa4aa58d78123e3e198345914dc4bb48
+    by: stream-config-52
+review_round: 2
+caused_by_change: true
+dimension: guard conditions x per-operand ids

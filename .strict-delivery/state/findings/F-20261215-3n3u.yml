@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261215-3n3u
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c51-4e1-g1a2-rev.md RG1a2-3 (C145, task review round 2 of Task 4e.1, part G1a-2)
+severity: LOW
+class: "apply-side branches no test pins: gates/tools/upgrade.py :919 real = _root(root) if sub == \"apply\" else root (id 4e1u-212 survives: every apply test passes an already canonical root, so no test applies through a trailing-slash, relative or symlinked root), at 54e1a5a8"
+siblings: []
+cites:
+  - file: gates/tools/upgrade.py
+    lines: "919"
+    sha: 54e1a5a8
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 0b345812fa4aa58d78123e3e198345914dc4bb48
+    by: stream-config-52
+review_round: 2
+caused_by_change: true
+dimension: main root normalisation for apply x root spellings

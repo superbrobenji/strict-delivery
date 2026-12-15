@@ -1,0 +1,29 @@
+schema: finding/1
+id: F-20261215-a954
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c51-4e1-g1a2-rev.md U1 (C145, task review round 2 of Task 4e.1, part G1a-2; unrelated to the part, 4e.1 own code); member :468 added by stream-config-52 from git grep -n "else str(e)" -- gates/tools/upgrade.py
+severity: LOW
+class: "dead-prefix-strip-arms: arms of str(e)[len(x) + 2:] if str(e).startswith(x + \": \") else str(e) that a managed error text never reaches, if every ManagedError the try body can raise starts with \"<path>: \" (managed.py:343, :359, :367, :380, :675): gates/tools/upgrade.py :559 (_plan_ci, after managed._inspect), :468 (after the managed call at :467; to be checked), at 54e1a5a8; remove a dead arm under stream-common :77 or test it"
+siblings: []
+cites:
+  - file: gates/tools/upgrade.py
+    lines: "559"
+    sha: 54e1a5a8
+  - file: gates/tools/upgrade.py
+    lines: "468"
+    sha: 54e1a5a8
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 0b345812fa4aa58d78123e3e198345914dc4bb48
+    by: stream-config-52
+review_round: 2
+caused_by_change: false
+dimension: prefix-strip arms x managed error texts
