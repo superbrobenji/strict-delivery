@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261215-4tqc
+status: open
+source: CI strict-delivery run 49515498157 on 29ff9b85, shard (ubuntu-24.04, 3.13, 5)
+severity: LOW
+class: "assertions of tests/test_ci_shards.py test_real_tree_split_is_the_hand_computed_greedy_split that L2.2's growth of tests/test_hook_bash_rules.py moved on the merged tree (N=2): test_init_reviews (b to a), test_init_migrate (a to b); unmoved: the seven at :377-383, test_init, test_fixture_git_isolation"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: L2.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 29ff9b851d46aae9ab64334ef8dc6df21200a620
+    by: controller-residual-30
+review_round: 2
+caused_by_change: true
+dimension: real-tree greedy-split pin

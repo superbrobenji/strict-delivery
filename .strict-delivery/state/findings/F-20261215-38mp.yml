@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261215-38mp
+status: open
+source: L2.2 delta review 1a N2 (residual/b4-L22-dr1a.md)
+severity: LOW
+class: "header comment lines of .strict-delivery/mutants/L2.2.py that quote an old text of an id fix 1 re-pointed: L22-D1 (:25); L22-D2 (:26) names no old text"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: L2.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 29ff9b851d46aae9ab64334ef8dc6df21200a620
+    by: controller-residual-30
+review_round: 2
+caused_by_change: true
+dimension: mutant table header text
