@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261215-956w
-status: open
+status: fixed-unpinned
 source: L2.2 final review 1 F4 (residual/b4-fr1.md)
 severity: LOW
 class: "draft L2.2 rows V1-V2 (as Task L2.1 V1-V2): 4300 and 4301 digit lines and the version-dependent code points U+2C2F, U+0870, U+1FAE8 inside a body file; K1 and K2 put them only in --title and --milestone"
@@ -13,11 +13,22 @@ owner:
   task: L2.2
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 0e14124c1a9cfea456411277181566fa62536eae
+  - 0e14124c1a9cfea456411277181566fa62536eae:tests/test_hook_bash_rules.py
 history:
   - status: open
     sha: ad844dded73bd621dcd79272b8c5675c9374cafd
     by: controller-residual-29
+  - status: planned
+    sha: 0e14124c1a9cfea456411277181566fa62536eae
+    by: controller-residual-30
+  - status: in-progress
+    sha: 0e14124c1a9cfea456411277181566fa62536eae
+    by: controller-residual-30
+  - status: fixed-unpinned
+    sha: 0e14124c1a9cfea456411277181566fa62536eae
+    by: controller-residual-30
 review_round: 1
 caused_by_change: true
 dimension: PC1 version rows in the body file
