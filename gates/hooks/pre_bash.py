@@ -1,6 +1,6 @@
 """PreToolUse Bash handler (Task 3b.2): the text refusals, the git-write target check and the refusals of a git commit; (Task 3b.3)
 the push, base and ref lists for a plain git command, and the ``gh`` list (``gh_refusals``: a text that names ``gh`` with ``api``,
-``alias``, ``pr merge`` or ``repo sync``; no git or state read but in the cd form of a passing ``gh pr merge``, and a failing
+``alias``, ``pr merge``, ``pr create`` (``pr new`` is gh's alias of it) or ``repo sync``; no git or state read but in the cd form of a passing ``gh pr merge``, and a failing
 git there is a refusal, so a failing git never hides a gh line; its ``gh api`` rule reads the words of the call (ruling (3b));
 its ``gh pr merge`` rule also reads ``merge.mode`` of the loaded config, P:3789, and in the ``cd <dir> &&`` form the config of
 the directory's top level, decision Q16 (iii) (b)).

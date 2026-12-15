@@ -1,0 +1,34 @@
+schema: finding/1
+id: F-20261215-3tii
+status: fixed-unpinned
+source: L2.2 final review 1 F3 and task review 1 F1 (residual/b4-fr1.md, residual/b4-L22-tr1.md)
+severity: LOW
+class: "comparison variants of L2.2.py: L22-C1 and L22-C2 plant len(bodies) != 1 as > 1 and < 1; stream-common :86 (owner Q-PB-1 (a)) allows only == for !=; every other comparison id of the table (G4 >= to >, S1 == to !=, W1 < to <=) is an allowed swap"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: L2.2
+pin: null
+ruling: null
+evidence:
+  - dc9c3b2468e5d54819352b65bd26d5c6feb8b0f7
+  - dc9c3b2468e5d54819352b65bd26d5c6feb8b0f7:.strict-delivery/mutants/L2.2.py
+history:
+  - status: open
+    sha: ad844dded73bd621dcd79272b8c5675c9374cafd
+    by: controller-residual-29
+  - status: planned
+    sha: dc9c3b2468e5d54819352b65bd26d5c6feb8b0f7
+    by: controller-residual-30
+  - status: in-progress
+    sha: dc9c3b2468e5d54819352b65bd26d5c6feb8b0f7
+    by: controller-residual-30
+  - status: fixed-unpinned
+    sha: dc9c3b2468e5d54819352b65bd26d5c6feb8b0f7
+    by: controller-residual-30
+review_round: 1
+caused_by_change: true
+dimension: planted-bug comparison variants

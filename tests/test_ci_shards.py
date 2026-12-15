@@ -518,9 +518,16 @@ class ModuleSetTest(FixtureCase):
         # own functions (scratch shards.py, N=2) over the eleven modules both sides assert: the seven assertions above hold; test_init a,
         # test_fixture_git_isolation b, test_init_reviews b, test_init_migrate a. Main's four assertions are kept as they were but
         # test_init_migrate, which names the other shard on the merged tree; none dropped or loosened.
+        # Residual batch 4, Task L2.2 fix round 2 (F-20261215-4tqc, the CI run 49515498157, shard 5; edited on purpose, a cross-stream literal of
+        # stream ci): the growth of test_hook_bash_rules.py moved the weight, 242780 bytes (161) at 29ff9b85 and 243518 (162) with the cd-form
+        # cells of the path matrix; the split recomputed with the splitter's own functions (tests/ci_shards.py list_modules, weight, split; N=2;
+        # scratch shards.py): loads 2955 and 2954 (2954 and 2954 at weight 161); the seven assertions above hold; test_init a,
+        # test_fixture_git_isolation b, test_init_reviews a, test_init_migrate a. At weight 161 the split gave test_init_reviews a and
+        # test_init_migrate b, which the old lines (b and a) did not match, and the CI run was red. test_init_reviews names the other shard
+        # now, the three others stay; none dropped or loosened.
         self.assertIn("test_init", a)
         self.assertIn("test_fixture_git_isolation", b)
-        self.assertIn("test_init_reviews", b)
+        self.assertIn("test_init_reviews", a)
         self.assertIn("test_init_migrate", a)
 
 

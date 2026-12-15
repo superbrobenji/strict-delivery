@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261215-a5a7
+status: open
+source: L2.2 delta review 1b unrelated 1 (residual/b4-L22-dr1b.md); program controller answer (a) 2026-12-15
+severity: LOW
+class: "stream-common :69 path role each parent of the gh pr create body file, depth 2 or more (deep/l2/b.md) x states absent, regular, directory, symlink inside, symlink outside, FIFO, non-UTF-8 name: no member generated; test_pr_create_path_matrix builds the one-level parent only"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.3-G
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 29ff9b851d46aae9ab64334ef8dc6df21200a620
+    by: controller-residual-30
+review_round: 2
+caused_by_change: false
+dimension: generated path matrix, parent depth
