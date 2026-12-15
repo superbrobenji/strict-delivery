@@ -1614,7 +1614,7 @@ def _run(sub: str, ns) -> int:
             _show_plan(plan, extra)
         return 0
     if _idle(plan, extra):
-        _out("no changes\n")  # PO6, IN3; a note of D-Q5 (a) follows it, as on ``plan`` (PO7)
+        _out("no changes\n")  # PO6, IN3; the Q13 note of an initialised repository (``protect_base`` or ``migrate`` asked) follows it, as on ``plan`` (PO7)
     for n in plan.notes:
         _out("note: %s\n" % safe_text(n))
     written: list = []
