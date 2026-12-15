@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261215-3n3u
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c51-4e1-g1a2-rev.md RG1a2-3 (C145, task review round 2 of Task 4e.1, part G1a-2)
 severity: LOW
 class: "apply-side branches no test pins: gates/tools/upgrade.py :919 real = _root(root) if sub == \"apply\" else root (id 4e1u-212 survives: every apply test passes an already canonical root, so no test applies through a trailing-slash, relative or symlinked root), at 54e1a5a8"
@@ -16,11 +16,16 @@ owner:
   task: 4e.1
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - d4768377
 history:
   - status: open
     sha: 0b345812fa4aa58d78123e3e198345914dc4bb48
     by: stream-config-52
+  - status: closed
+    sha: d620fb0b2cae20fa467b542ca2380a4a6135ea14
+    by: "stream-config-53 (FX2b C150 d4768377: test_apply_root_forms; delta review R-C ch/c53-4e1-drc.md (C153): clean, 4e1u-212 KILLED on both interpreters, one failure per root form)"
 review_round: 2
 caused_by_change: true
 dimension: main root normalisation for apply x root spellings
+resolved_by: 2026-10-31-strict-delivery-framework
