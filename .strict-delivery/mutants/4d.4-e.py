@@ -37,10 +37,12 @@ M = {
     # existing: object helpers
     "4d4e-obj-cfg": ("gates/tools/doctor.py", '    if reason.startswith("cfg: paths."):', '    if not reason.startswith("cfg: paths."):'),
     "4d4e-obj-str": ("gates/tools/doctor.py", '        if type(value) is str:', '        if type(value) is not str:'),
-    "4d4e-obj-line": ("gates/tools/doctor.py", '    if base != "" and line != "" and all(c in "0123456789" for c in line):', '    if base != "" and line != "" and not all(c in "0123456789" for c in line):'),
-    "4d4e-obj-base": ("gates/tools/doctor.py", '    if base != "" and line != "" and all(c in "0123456789" for c in line):', '    if base == "" and line != "" and all(c in "0123456789" for c in line):'),  # fix round 1 (K3): the `base != ""` operand, boundary variant; not equivalent (a bare digit name that exists)
-    "4d4e-obj-lineno": ("gates/tools/doctor.py", '    if base != "" and line != "" and all(c in "0123456789" for c in line):', '    if base != "" and line == "" and all(c in "0123456789" for c in line):'),  # fix round 1 (K3): the `line != ""` operand, boundary variant; not equivalent (a head that ends in ":")
-    "4d4e-obj-path": ("gates/tools/doctor.py", '    if _normalised(head) and os.path.lexists(os.path.join(root, head)):', '    if _normalised(head) or os.path.lexists(os.path.join(root, head)):'),
+    # re-pointed (F-20261214-a5ja, child 2b-1): `_index_object` now cuts the head after the longest configured path, so the line-suffix condition reads `line != "" and all(...) and (base != "" or cut > 0)`; same mutation on the same operand
+    "4d4e-obj-line": ("gates/tools/doctor.py", 'if line != "" and all(c in "0123456789" for c in line)', 'if line != "" and not all(c in "0123456789" for c in line)'),
+    # dropped 4d4e-obj-base: the `base != ""` operand of a non-guard condition (:84.1; planted-bug-audit-2026-12-15.md)
+    # dropped 4d4e-obj-lineno: the `line != ""` operand of a non-guard condition (:84.1; planted-bug-audit-2026-12-15.md)
+    # re-pointed (F-20261214-a5ja): the head's return line is now `return head if _normalised(head) and os.path.lexists(...) else CONFIG`; same mutation
+    "4d4e-obj-path": ("gates/tools/doctor.py", 'return head if _normalised(head) and os.path.lexists(os.path.join(root, head)) else CONFIG', 'return head if _normalised(head) or os.path.lexists(os.path.join(root, head)) else CONFIG'),
     "4d4e-shown-root": ("gates/tools/doctor.py", '    if base == os.path.abspath(root):\n        return "/".join(parts) or "."', '    if base != os.path.abspath(root):\n        return "/".join(parts) or "."'),
     # exact-type guards
     "4d4e-x-root-type": ("gates/tools/doctor.py", '    if type(root) is not str or root == "" or "\\x00" in root:', '    if type(root) is str or root == "" or "\\x00" in root:'),
@@ -50,6 +52,11 @@ M = {
     "4d4e-x-path-norm": ("gates/tools/doctor.py", '        if type(rel) is not str or not _normalised(rel):', '        if type(rel) is not str or _normalised(rel):'),
     "4d4e-x-norm-nul": ("gates/tools/doctor.py", '    return "\\x00" not in rel and not any(', '    return "\\x00" in rel and not any('),
     "4d4e-x-norm-parts": ("gates/tools/doctor.py", '    return "\\x00" not in rel and not any(', '    return "\\x00" not in rel and any('),
+    # F-20261213-b5k9: the three members of the component guard of `_normalised` (one id per member removed, :84.1) and its `in`/`not in` swap (:84.2)
+    "4d4e-x-norm-empty": ("gates/tools/doctor.py", 'any(p in ("", ".", "..") for p in rel.split("/"))', 'any(p in (".", "..") for p in rel.split("/"))'),
+    "4d4e-x-norm-dot": ("gates/tools/doctor.py", 'any(p in ("", ".", "..") for p in rel.split("/"))', 'any(p in ("", "..") for p in rel.split("/"))'),
+    "4d4e-x-norm-dotdot": ("gates/tools/doctor.py", 'any(p in ("", ".", "..") for p in rel.split("/"))', 'any(p in ("", ".") for p in rel.split("/"))'),
+    "4d4e-x-norm-in": ("gates/tools/doctor.py", 'any(p in ("", ".", "..") for p in rel.split("/"))', 'any(p not in ("", ".", "..") for p in rel.split("/"))'),
     "4d4e-x-planned-type": ("gates/tools/doctor.py", '    if type(planned) is not dict:', '    if type(planned) is dict:'),
     "4d4e-x-value-none": ("gates/tools/doctor.py", '        if data is not None and type(data) is not bytes:', '        if data is None and type(data) is not bytes:'),
     "4d4e-x-value-type": ("gates/tools/doctor.py", '        if data is not None and type(data) is not bytes:', '        if data is not None and type(data) is bytes:'),
@@ -73,6 +80,8 @@ M = {
     "4d4e-m-skip": ("gates/tools/doctor.py", '"skip: must be a frozenset"', "'Xkip: must be a frozenset'"),
     "4d4e-m-extras": ("gates/tools/doctor.py", '        out.append((WORKFLOW, _fail("extras", "cannot be checked: %s" % _why(e))))', '        out.append((WORKFLOW, _fail("extras", \'Xannot be checked: %s\' % _why(e))))'),
     "4d4e-m-registers": ("gates/tools/doctor.py", '        out.append((CONFIG, _fail("registers", "cannot be checked: %s" % _why(e))))', '        out.append((CONFIG, _fail("registers", \'Xannot be checked: %s\' % _why(e))))'),
+    # F-20261213-b5k9: the message of the registers stage's `except GateError` (the GateError's own text, one id, :100)
+    "4d4e-m-registers-gate": ("gates/tools/doctor.py", '        out.append((CONFIG, _fail("registers", str(e))))', '        out.append((CONFIG, _fail("registers", "X" + str(e))))'),
 }
 KILL = {
     "4d4e-ver-planned": ("tests.test_doctor_existing",),
@@ -108,8 +117,6 @@ KILL = {
     "4d4e-obj-cfg": ("tests.test_doctor_existing",),
     "4d4e-obj-str": ("tests.test_doctor_existing",),
     "4d4e-obj-line": ("tests.test_doctor_existing",),
-    "4d4e-obj-base": ("tests.test_doctor_existing",),
-    "4d4e-obj-lineno": ("tests.test_doctor_existing",),
     "4d4e-obj-path": ("tests.test_doctor_existing",),
     "4d4e-shown-root": ("tests.test_doctor_existing",),
     "4d4e-x-root-type": ("tests.test_doctor_existing",),
@@ -119,6 +126,10 @@ KILL = {
     "4d4e-x-path-norm": ("tests.test_doctor_existing",),
     "4d4e-x-norm-nul": ("tests.test_doctor_existing",),
     "4d4e-x-norm-parts": ("tests.test_doctor_existing",),
+    "4d4e-x-norm-empty": ("tests.test_doctor_existing",),
+    "4d4e-x-norm-dot": ("tests.test_doctor_existing",),
+    "4d4e-x-norm-dotdot": ("tests.test_doctor_existing",),
+    "4d4e-x-norm-in": ("tests.test_doctor_existing",),
     "4d4e-x-planned-type": ("tests.test_doctor_existing",),
     "4d4e-x-value-none": ("tests.test_doctor_existing",),
     "4d4e-x-value-type": ("tests.test_doctor_existing",),
@@ -140,6 +151,7 @@ KILL = {
     "4d4e-m-skip": ("tests.test_doctor_existing",),
     "4d4e-m-extras": ("tests.test_doctor_existing",),
     "4d4e-m-registers": ("tests.test_doctor_existing",),
+    "4d4e-m-registers-gate": ("tests.test_doctor_existing",),
 }
 GUARD = (
     "4d4e-ver-planned",
@@ -175,6 +187,10 @@ GUARD = (
     "4d4e-x-path-norm",
     "4d4e-x-norm-nul",
     "4d4e-x-norm-parts",
+    "4d4e-x-norm-empty",
+    "4d4e-x-norm-dot",
+    "4d4e-x-norm-dotdot",
+    "4d4e-x-norm-in",
     "4d4e-x-planned-type",
     "4d4e-x-value-none",
     "4d4e-x-value-type",
