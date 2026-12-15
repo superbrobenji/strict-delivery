@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261215-cyg7
+status: open
+source: PB-LINT final review (records/pblint-final-review.md, F2)
+severity: LOW
+class: tests/test_ci_shards.py:528-538 keeps both merge paragraphs (main's and the branch's), and each says test_init_migrate names the other shard now while every assertion names b; it reads as two moves
+siblings: []
+cites:
+  - file: tests/test_ci_shards.py
+    lines: 528-538
+    sha: a8d00b80bf2eae83dfc71eb38524b95e61b0a52c
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: PB-LINT
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: a8d00b80bf2eae83dfc71eb38524b95e61b0a52c
+    by: stream-records
+review_round: 4
+caused_by_change: true
+dimension: comments that state the split pin's history
