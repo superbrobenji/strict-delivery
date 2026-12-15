@@ -13,30 +13,22 @@ M = {
     'PR-exact-off': ('gates/hooks/post_read.py', '    if type(ctx) is not HookContext:\n', '    if False:\n'),
     'PR-exact-msg': ('gates/hooks/post_read.py', '"ctx must be HookContext, got %s"', '"ctx must be a HookContext, got %s"'),
     'PR-config-off': ('gates/hooks/post_read.py', '    if ctx.cfg is None:\n', '    if False:\n'),
-    'PR-config-label': ('gates/hooks/post_read.py', '_report("config", ctx.cfg_error)', '_report("input", ctx.cfg_error)'),
     'PR-config-return': ('gates/hooks/post_read.py', '        _report("config", ctx.cfg_error)\n        return Outcome()\n', '        _report("config", ctx.cfg_error)\n'),
     'PR-input-isinstance': ('gates/hooks/post_read.py', '    if type(path) is not str:\n', '    if not isinstance(path, str):\n'),
     'PR-input-off': ('gates/hooks/post_read.py', '    if type(path) is not str:\n', '    if False:\n'),
     'PR-input-dict': ('gates/hooks/post_read.py', 'path = tool_input.get("file_path") if type(tool_input) is dict else None', 'path = tool_input.get("file_path")'),
-    'PR-input-msg': ('gates/hooks/post_read.py', 'tool_input.file_path must be a string', 'tool_input.file_path must be text'),
     # dropped PR-input-label: the check name of the one input message, which PR-input-msg already mutates (duplicate message, line 70) (:84.1, line 100)
     'PR-input-return': ('gates/hooks/post_read.py', 'must be a string")\n        return Outcome()\n', 'must be a string")\n'),
     # dropped PR-record-args: swaps the arguments of the receipts.record call; an argument, not a condition (:84.1, line 100)
     # dropped PR-record-agent: replaces an argument of the receipts.record call; an argument, not a condition (:84.1, line 100)
     # dropped PR-record-removed: removes the receipts.record call statement; a call, not a condition (:84.1, line 100)
-    'PR-catch-gateerror': ('gates/hooks/post_read.py', '    except Exception as e:\n', '    except GateError as e:\n'),
     'PR-catch-base': ('gates/hooks/post_read.py', '    except Exception as e:\n', '    except BaseException as e:\n'),
-    'PR-catch-label': ('gates/hooks/post_read.py', '_report("record", ', '_report("config", '),
-    'PR-catch-typed': ('gates/hooks/post_read.py', 'safe_text(e) if isinstance(e, GateError) else safe_text("%s: %s" % (type(e).__name__, e))', 'safe_text("%s: %s" % (type(e).__name__, e))'),
     'PR-catch-escape': ('gates/hooks/post_read.py', '_report("record", safe_text(e) if', '_report("record", str(e) if'),
-    'PR-line-newline': ('gates/hooks/post_read.py', '"FAIL hook.post-read.%s: %s\\n"', '"FAIL hook.post-read.%s: %s"'),
     # dropped PR-line-stream: swaps the stream of the one sys.stderr.write call; a call, not a condition (:84.1, line 100)
     'SS-exact-isinstance': ('gates/hooks/session_start.py', '    if type(ctx) is not HookContext:\n', '    if not isinstance(ctx, HookContext):\n'),
-    'SS-exact-off': ('gates/hooks/session_start.py', '    if type(ctx) is not HookContext:\n', '    if False:\n'),
     'SS-exact-msg': ('gates/hooks/session_start.py', '"ctx must be HookContext, got %s"', '"ctx must be a HookContext, got %s"'),
     'SS-handoff-reads-guard': ('gates/hooks/session_start.py', '        if not reasons:\n            try:\n                found =', '        if False:\n            try:\n                found ='),
     # dropped SS-handoff-reads-abs: replaces the path argument of the context.handoff_reads call; an argument, not a condition (:84.1, line 100)
-    'SS-handoff-reads-except': ('gates/hooks/session_start.py', 'except (GateError, ValueError) as e:', 'except ZeroDivisionError as e:'),
     'SS-handoff-reads-text': ('gates/hooks/session_start.py', 'reasons.append(str(e))', 'reasons.append("")'),
     # dropped SS-handoff-reads-extend: removes the reads.extend(found) call statement; a call, not a condition (:84.1, line 100)
     # removed SS-reads-passed: its line (the _context_lines call) gained the counts argument (line 76); the id was a call argument, not a condition (line 100, :84.1)
@@ -57,15 +49,11 @@ M = {
     'SS-required-catch-base': ('gates/hooks/session_start.py', '        except Exception as e:\n            out.append(fail + why(e))\n            continue', '        except BaseException as e:\n            out.append(fail + why(e))\n            continue'),
     'SS-unresolved-off': ('gates/hooks/session_start.py', '            if resolved is None:\n', '            if False:\n'),
     'SS-unresolved-text': ('gates/hooks/session_start.py', '"%sunresolved %s: needs {%s}"', '"%sunresolved %s: needs (%s)"'),
-    'SS-entry-catch': ('gates/hooks/session_start.py', '            except GateError as e:\n                out.append(fail + why(e))', '            except ZeroDivisionError as e:\n                out.append(fail + why(e))'),
-    'SS-read-stat': ('gates/hooks/session_start.py', 'regular = stat.S_ISREG(os.stat(abs_path).st_mode)', 'regular = True'),
     # F5: the catch of that stat (F-20261210-q7cz); no id on the gitinfo.blob_ids call or the os.path.realpath call of session_start.py (calls, not conditions: :84.1, line 100; the blob_ids call is wrapped by SS-blob-catch and SS-blob-msg)
     'SS-read-stat-catch': ('gates/hooks/session_start.py', '    except OSError:\n        regular = False\n', '    except ZeroDivisionError:\n        regular = False\n'),
     'SS-read-regular-off': ('gates/hooks/session_start.py', '    if not regular:\n', '    if False:\n'),
-    'SS-read-missing-text': ('gates/hooks/session_start.py', '"missing %s -- %s"', '"missing %s - %s"'),
     'SS-read-symlink-off': ('gates/hooks/session_start.py', 'if stat.S_ISLNK(os.lstat(path).st_mode):', 'if False:'),
     'SS-read-symlink-real': ('gates/hooks/session_start.py', 'os.lstat(path).st_mode', 'os.lstat(abs_path).st_mode'),
-    'SS-read-outside-off': ('gates/hooks/session_start.py', '    if not abs_path.startswith(top.rstrip("/") + "/"):\n', '    if False:\n'),
     'SS-read-outside-slash': ('gates/hooks/session_start.py', 'abs_path.startswith(top.rstrip("/") + "/")', 'abs_path.startswith(top.rstrip("/"))'),
     # dropped SS-read-rel: shifts the slice offset of rel = abs_path[...]; a constant in an expression, not a condition (:84.1, line 100)
     'SS-read-form': ('gates/hooks/session_start.py', '"read %s lines %d-%d blob %s -- %s"', '"read %s lines %d-%d sha %s -- %s"'),
@@ -73,7 +61,6 @@ M = {
     # dropped SS-read-lines: replaces the lines argument of the context.split call; an argument, not a condition (:84.1, line 100)
     # fix round 1, child 1 (F1 handoff reads never dropped silently, F7 blob-id line names the entry); F6 removed a line with no id
     'SS-np-off': ('gates/hooks/session_start.py', 'if not any(n in context.HANDOFFS for n in names):', 'if False:'),
-    'SS-np-always': ('gates/hooks/session_start.py', 'if not any(n in context.HANDOFFS for n in names):', 'if True:'),
     'SS-np-any': ('gates/hooks/session_start.py', 'if not any(n in context.HANDOFFS for n in names):', 'if not names or not all(n in context.HANDOFFS for n in names):'),   # round 2 (spsr): the `any` operand, killed by a taking + a non-taking kind
     'SS-np-count': ('gates/hooks/session_start.py', 'for rel, n in counts if n > 0]', 'for rel, n in counts if n >= 0]'),
     # round 2 (mrjt): re-pointed, the message says `not added` since controller 23 (a read an `every` or non-taking entry prints is printed)
@@ -86,24 +73,16 @@ KILL = {
     'PR-exact-off': ('tests.test_hook_entry',),
     'PR-exact-msg': ('tests.test_hook_entry',),
     'PR-config-off': ('tests.test_hook_entry',),
-    'PR-config-label': ('tests.test_hook_entry',),
     'PR-config-return': ('tests.test_hook_entry',),
     'PR-input-isinstance': ('tests.test_hook_entry',),
     'PR-input-off': ('tests.test_hook_entry',),
     'PR-input-dict': ('tests.test_hook_entry',),
-    'PR-input-msg': ('tests.test_hook_entry',),
     'PR-input-return': ('tests.test_hook_entry',),
-    'PR-catch-gateerror': ('tests.test_hook_entry',),
     'PR-catch-base': ('tests.test_hook_entry',),
-    'PR-catch-label': ('tests.test_hook_entry',),
-    'PR-catch-typed': ('tests.test_hook_entry',),
     'PR-catch-escape': ('tests.test_hook_entry',),
-    'PR-line-newline': ('tests.test_hook_entry',),
     'SS-exact-isinstance': ('tests.test_hook_session_start',),
-    'SS-exact-off': ('tests.test_hook_session_start',),
     'SS-exact-msg': ('tests.test_hook_session_start',),
     'SS-handoff-reads-guard': ('tests.test_hook_session_start',),
-    'SS-handoff-reads-except': ('tests.test_hook_session_start',),
     'SS-handoff-reads-text': ('tests.test_hook_session_start',),
     'SS-ctx-load-catch': ('tests.test_hook_session_start',),
     'SS-ctx-load-label': ('tests.test_hook_session_start',),
@@ -116,18 +95,13 @@ KILL = {
     'SS-required-catch-base': ('tests.test_hook_session_start',),
     'SS-unresolved-off': ('tests.test_hook_session_start',),
     'SS-unresolved-text': ('tests.test_hook_session_start',),
-    'SS-entry-catch': ('tests.test_hook_session_start',),
-    'SS-read-stat': ('tests.test_hook_session_start',),
     'SS-read-stat-catch': ('tests.test_hook_session_start',),
     'SS-read-regular-off': ('tests.test_hook_session_start',),
-    'SS-read-missing-text': ('tests.test_hook_session_start',),
     'SS-read-symlink-off': ('tests.test_hook_session_start',),
     'SS-read-symlink-real': ('tests.test_hook_session_start',),
-    'SS-read-outside-off': ('tests.test_hook_session_start',),
     'SS-read-outside-slash': ('tests.test_hook_session_start',),
     'SS-read-form': ('tests.test_hook_session_start',),
     'SS-np-off': ('tests.test_hook_session_start',),
-    'SS-np-always': ('tests.test_hook_session_start',),
     'SS-np-any': ('tests.test_hook_session_start',),
     'SS-np-count': ('tests.test_hook_session_start',),
     'SS-np-msg': ('tests.test_hook_session_start',),
@@ -139,22 +113,15 @@ GUARD = (
     'PR-exact-off',
     'PR-exact-msg',
     'PR-config-off',
-    'PR-config-label',
     'PR-config-return',
     'PR-input-isinstance',
     'PR-input-off',
     'PR-input-dict',
-    'PR-input-msg',
     'PR-input-return',
-    'PR-catch-gateerror',
     'PR-catch-base',
-    'PR-catch-label',
-    'PR-catch-typed',
     'PR-catch-escape',
     'SS-exact-isinstance',
-    'SS-exact-off',
     'SS-exact-msg',
-    'SS-handoff-reads-except',
     'SS-handoff-reads-text',
     'SS-ctx-load-catch',
     'SS-ctx-load-label',
@@ -164,19 +131,28 @@ GUARD = (
     'SS-required-catch-base',
     'SS-unresolved-off',
     'SS-unresolved-text',
-    'SS-entry-catch',
     'SS-read-stat-catch',
     'SS-read-regular-off',
-    'SS-read-missing-text',
     'SS-read-symlink-off',
     'SS-read-symlink-real',
-    'SS-read-outside-off',
     'SS-read-outside-slash',
     'SS-np-off',
-    'SS-np-always',
     'SS-np-any',
     'SS-np-count',
     'SS-np-msg',
     'SS-blob-catch',
     'SS-blob-msg',
 )
+# dropped PR-catch-gateerror: proven e8a238e6, owner 3b / V2-64
+# dropped PR-catch-label: proven e8a238e6, owner 3b / V2-64
+# dropped PR-catch-typed: proven e8a238e6, owner 3b / V2-64
+# dropped PR-config-label: proven e8a238e6, owner 3b / V2-64
+# dropped PR-input-msg: proven e8a238e6, owner 3b / V2-64
+# dropped PR-line-newline: proven e8a238e6, owner 3b / V2-64
+# dropped SS-entry-catch: proven e8a238e6, owner 3b / V2-64
+# dropped SS-exact-off: proven e8a238e6, owner 3b / V2-64
+# dropped SS-handoff-reads-except: proven e8a238e6, owner 3b / V2-64
+# dropped SS-np-always: proven e8a238e6, owner 3b / V2-64
+# dropped SS-read-missing-text: proven e8a238e6, owner 3b / V2-64
+# dropped SS-read-outside-off: proven e8a238e6, owner 3b / V2-64
+# dropped SS-read-stat: proven e8a238e6, owner 3b / V2-64
