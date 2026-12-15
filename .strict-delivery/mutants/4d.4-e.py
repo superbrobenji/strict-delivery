@@ -41,8 +41,9 @@ M = {
     "4d4e-obj-line": ("gates/tools/doctor.py", 'if line != "" and all(c in "0123456789" for c in line)', 'if line != "" and not all(c in "0123456789" for c in line)'),
     # dropped 4d4e-obj-base: the `base != ""` operand of a non-guard condition (:84.1; planted-bug-audit-2026-12-15.md)
     # dropped 4d4e-obj-lineno: the `line != ""` operand of a non-guard condition (:84.1; planted-bug-audit-2026-12-15.md)
-    # re-pointed (F-20261214-a5ja): the head's return line is now `return head if _normalised(head) and os.path.lexists(...) else CONFIG`; same mutation
-    "4d4e-obj-path": ("gates/tools/doctor.py", 'return head if _normalised(head) and os.path.lexists(os.path.join(root, head)) else CONFIG', 'return head if _normalised(head) or os.path.lexists(os.path.join(root, head)) else CONFIG'),
+    # re-pointed (F-20261214-a5ja member (b), child 2b-1b): the head's return line is now `return head if _normalised(head) and (os.path.lexists(...) or on_config) else CONFIG`; same mutation (`and` -> `or` on the normalised operand)
+    # no new id for the `on_config` condition (head equals a configured path or lies below one): it is object attribution, not a refusal (:84.1), and its red-on-parent transcript (mutations/fr1c-2b1b.md) stands in for a planted bug (:89)
+    "4d4e-obj-path": ("gates/tools/doctor.py", 'return head if _normalised(head) and (os.path.lexists(os.path.join(root, head)) or on_config) else CONFIG', 'return head if _normalised(head) or (os.path.lexists(os.path.join(root, head)) or on_config) else CONFIG'),
     "4d4e-shown-root": ("gates/tools/doctor.py", '    if base == os.path.abspath(root):\n        return "/".join(parts) or "."', '    if base != os.path.abspath(root):\n        return "/".join(parts) or "."'),
     # exact-type guards
     "4d4e-x-root-type": ("gates/tools/doctor.py", '    if type(root) is not str or root == "" or "\\x00" in root:', '    if type(root) is str or root == "" or "\\x00" in root:'),

@@ -805,7 +805,8 @@ def _need_hooks(hooks: object) -> None:
 def _index_object(root: str, cfg: dict, reason: str) -> str:
     """The object a ``doctor.indexes`` refusal is about (FR1-c c33 item 2): ``paths.<k>`` named by a ``cfg: paths.<k> ...`` text gives
     its configured directory; else the head of the text before ``: `` (its ``:<line>`` suffix dropped) when that names an existing
-    repository path; else the config. A configured path that itself holds ``: `` is read whole: the head starts with the longest
+    repository path, or equals a configured path or lies below one (exact comparison; absent, or reached through a link or a file);
+    else the config (a record id, a prose head, a reason with no ``: ``). A configured path that itself holds ``: `` is read whole: the head starts with the longest
     configured path the text starts with (then ``/``, ``:`` or ``: ``)."""
     if reason.startswith("cfg: paths."):
         value = cfg["paths"].get(reason[len("cfg: paths."):].split(" ", 1)[0])
@@ -820,7 +821,8 @@ def _index_object(root: str, cfg: dict, reason: str) -> str:
     if line != "" and all(c in "0123456789" for c in line) and (base != "" or cut > 0):  # ASCII digits only (no Unicode table)
         tail = base
     head = reason[:cut] + tail
-    return head if _normalised(head) and os.path.lexists(os.path.join(root, head)) else CONFIG
+    on_config = any(type(v) is str and (head == v or head.startswith(v + "/")) for v in cfg["paths"].values())
+    return head if _normalised(head) and (os.path.lexists(os.path.join(root, head)) or on_config) else CONFIG
 
 
 def _hooks_shown(root: str, found: tuple) -> str:

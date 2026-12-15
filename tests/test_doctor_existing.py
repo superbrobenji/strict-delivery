@@ -794,10 +794,9 @@ for _slot, _rel, _ids in HSLOTS:
 # F-20261214-a5ja. The rule is c33 item 2 (the `indexes` row): the head of the GateError before ": " when it is a repo path;
 # `cfg: paths.<k> ...` -> cfg["paths"][k]; otherwise the config. Member (a): a configured path that itself holds ": " is named whole
 # (the longest such path the head starts with), whatever follows it (`/...`, `:<digits>`, `: `). Member (b), the head that names no
-# path on disk: NEEDS_DECISION (ch/c43-fr1c-2b1.md); until it is ruled the cells below keep the CURRENT rule for it (an absent head,
-# or one whose parent is a link or a file the walk cannot enter, is the config; a head that exists is the object), so each test names
-# the cells (`absent`, and `_IDX_PENDING_B`) a ruling flips.
-_IDX_PENDING_B = "the object of an absent head is the config until the controller rules member (b)"
+# path on disk (absent, or reached through a symlinked or non-directory parent), as ruled by the controller (config 43, run 44):
+# the head is the object when it equals a configured path or lies below one (exact str equality, or `head.startswith(path + "/")`:
+# no case fold, no normpath); every other head that names no existing path (a record id, prose, a reason with no `: `) is the config.
 _IDX_SEED = 20261215
 _IDX_KINDS = ("exact", "case-changed", "basename-only", "prefix", "extra-leading-directory", "trailing-slash", "line-suffix",
               "line-suffix-U+0661", "descendant")
@@ -806,13 +805,19 @@ _IDX_COLON = {k: "%s: dir/%s: leaf" % (k, k) for k in config.DEFAULTS["paths"]} 
 _IDX_FORMS = (("plain", config.DEFAULTS["paths"]), ("colon", _IDX_COLON))  # (form, the configured paths of the repository)
 
 
+def _idx_on_config(named, paths):
+    """The ruling of member (b), written from the plan text and the two Decisions (never read from doctor): ``named`` is a configured
+    path (exact string equality) or lies below one (``startswith(path + "/")``; no case fold, no normpath)."""
+    return named is not None and any(named == v or named.startswith(v + "/") for v in paths.values())
+
+
 def _idx_cells(paths, rng):
     """The full product key x kind of one form: ``[(key, kind, head, suffix, message, named)]``. The reason of a cell is
     ``head + suffix + ": " + message``; ``named`` is the path the reason names, written by hand per kind from the rule above (never
     read from doctor; ``None``: no normalised path): a configured path (or a descendant of it, or it with an ASCII ``:<digits>``
     suffix) names itself; the same with a Unicode digit suffix names the suffixed name (the suffix is not cut); a head with a
     trailing ``/`` is no normalised path; every other head is the text before its first ": " (a normalised relative path). The
-    object is ``named`` when that path exists, else the config (``_IDX_PENDING_B``)."""
+    object is ``named`` when that path exists or is a configured path or lies below one (``_idx_on_config``), else the config."""
     cells = []
     for key in sorted(paths):
         p = paths[key]
@@ -863,27 +868,79 @@ class TestIndexObject(Ex):
                 self.only("a: b", "a: b:12: bad row")  # A-a3: a line suffix after the configured path
                 self.only("a: b", "a: b: bad row")
 
-    def test_index_object_head_absent_or_below_a_link(self):  # A-b1, A-b2, A-b3 (pending member (b): _IDX_PENDING_B), A-c
-        self.full()
-        os.symlink(tempfile.mkdtemp(dir=self.tmp), os.path.join(self.r, "lnk"))
-        self.write("f", "x\n")
-        self.write("plan.md", "x\n")
-        self.write("lnk/there.md", "x\n")
-        for obj, reason in ((CONFIG, "docs/x/y.md: bad row"),  # A-b1: absent (the object a ruling on (b) flips)
-                            (CONFIG, "docs/x/y.md:7: bad row"),
-                            (CONFIG, "lnk/f.md: bad row"),  # A-b2: below a symlinked parent, absent (flips)
-                            ("lnk/there.md", "lnk/there.md: bad row"),  # below a symlinked parent, there
-                            ("lnk", "lnk: bad row"),
-                            (CONFIG, "f/x: bad row"),  # A-b3: below a regular file (flips)
-                            ("f", "f: bad row"),
-                            ("plan.md", "plan.md:12: bad row")):
+    def rows(self, rows):
+        for obj, reason in rows:
             with self.subTest(reason=reason):
                 self.only(obj, reason)
+
+    def test_index_object_head_absent_or_below_a_link(self):  # B1-B12 (c33 :102 as narrowed; A-b1..A-b3, A-c), one sandbox per group
+        rev = "docs/strict-delivery/reviews"  # paths.reviews: no stage of doctor reads it
+        dec = ".strict-delivery/state/decisions"  # paths.decisions, below paths.state
+        self.full()
+        self.assertFalse(os.path.lexists(os.path.join(self.r, rev)))
+        self.write("f", "x\n")
+        self.write("plan.md", "x\n")
+        self.rows((
+            (rev, rev + ": bad row"),  # B1: a configured path, absent
+            (rev, rev + ":12: bad row"),  # B8: with an ASCII line suffix (cut)
+            (rev, rev + ":007: bad row"),
+            (rev + "/DEC-x.yml", rev + "/DEC-x.yml: bad row"),  # B2: below a configured path, absent
+            (rev + "/a/b.yml", rev + "/a/b.yml:7: bad row"),
+            (dec + "/x/y.yml", dec + "/x/y.yml: bad row"),  # B10: below the inner of two nested configured paths
+            (".strict-delivery/state/zzz/y.yml", ".strict-delivery/state/zzz/y.yml: bad row"),  # below the outer one only
+            (rev + "/" + os.fsdecode(b"x\xff.yml"), rev + "/" + os.fsdecode(b"x\xff.yml") + ": bad row"),  # B12: a non-UTF-8 name, absent
+            (CONFIG, "DEC-20261031-x: duplicate id"),  # B5: a record id, prose, a reason with no ": "; no configured path
+            (CONFIG, "cfg: bad row"),
+            (CONFIG, "schema: bad row"),
+            (CONFIG, "two generated files would share a path (dec2/index.yml, dec3/index.yml); configure distinct paths"),
+            (CONFIG, "docs/x/y.md: bad row"),  # absent, no configured path above it (A-b1)
+            (CONFIG, "docs/x/y.md:7: bad row"),
+            (CONFIG, rev.upper() + ": bad row"),  # B6: a case-changed spelling is no configured path (exact comparison)
+            (CONFIG, rev.upper() + "/x.md: bad row"),
+            (CONFIG, rev + "X: bad row"),  # B7: a string prefix, not a path prefix
+            (CONFIG, rev + "X/y: bad row"),
+            ("plan.md", "plan.md:12: bad row"),  # exists: the existing rule
+            ("f", "f: bad row"),
+            (CONFIG, "f/x: bad row"),  # below a regular file that is no configured path
+        ))
         for reason in (": bad row", ".: bad row", "..: bad row", "../x: bad row", "a/./b: bad row", "a//b: bad row", "a/../b: bad row",
-                       "/abs: bad row", "a\x00b: bad row", "plan.md/: bad row", ":12: bad row", "nothing"):  # A-c: no normalised path
+                       "/abs: bad row", "a\x00b: bad row", "plan.md/: bad row", ":12: bad row", "nothing",  # B9 (A-c): no normalised path
+                       rev + "/: bad row", rev + "/../x: bad row", rev + "//x: bad row", rev + "/./x: bad row", "/" + rev + ": bad row",
+                       rev + "/a\x00b: bad row"):
             with self.subTest(reason=reason):
                 got = self.pairs(reason)
                 self.assertEqual([o for o, _ in got], [CONFIG, CONFIG], got)
+        # B3: the head is reached through a symlinked parent (the link dangling, or pointing outside the root)
+        self.full()
+        playbooks, receipts = ".strict-delivery/playbooks", ".strict-delivery/receipts"
+        for rel in (playbooks, receipts):
+            self.assertFalse(os.path.lexists(os.path.join(self.r, rel)))
+        os.symlink(os.path.join(tempfile.mkdtemp(dir=self.tmp), "gone"), os.path.join(self.r, playbooks))  # dangling
+        os.symlink(tempfile.mkdtemp(dir=self.tmp), os.path.join(self.r, receipts))  # a directory outside the root
+        self.rows((
+            (playbooks, playbooks + ": bad row"),
+            (playbooks + "/x.md", playbooks + "/x.md: bad row"),
+            (playbooks + "/a/b.md", playbooks + "/a/b.md:3: bad row"),
+            (receipts, receipts + ": bad row"),
+            (receipts + "/x.md", receipts + "/x.md: bad row"),
+            (receipts + "/a/b.md", receipts + "/a/b.md: bad row"),
+            (CONFIG, ".strict-delivery/other/x.md: bad row"),  # a link that is no configured path above it changes nothing
+        ))
+        # B4 (a non-directory parent) and B11 (a FIFO, a directory)
+        self.full()
+        arch = "docs/strict-delivery/architecture.md"  # paths.architecture, a regular file
+        self.write(arch, "x\n")
+        os.makedirs(os.path.join(self.r, rev, "sub"))
+        os.mkfifo(os.path.join(self.r, rev, "ff"))
+        self.rows((
+            (arch + "/x.md", arch + "/x.md: bad row"),  # B4
+            (arch + "/x/y.md", arch + "/x/y.md: bad row"),
+            (arch, arch + ": bad row"),
+            (rev + "/ff", rev + "/ff: bad row"),  # B11
+            (rev + "/sub", rev + "/sub: bad row"),
+            (rev, rev + ": bad row"),
+            (rev + "/ff/x.md", rev + "/ff/x.md: bad row"),  # below a FIFO: absent, below a configured path
+        ))
 
     def test_index_object_generated(self):  # A-G, A-PV, A-cfg (the cfg: paths.<k> cell): the lookup product, seeded
         rng = random.Random(_IDX_SEED)
@@ -911,7 +968,9 @@ class TestIndexObject(Ex):
                     for key, kind, head, suffix, msg, named in cells:
                         if usable[(state, key, kind)]:
                             count += 1
-                            want = named if named is not None and state != "absent" else CONFIG  # _IDX_PENDING_B: absent is the config
+                            # present and below-a-symlink (the name is made through the link): the existing path; absent: a configured
+                            # path or a descendant of one is itself the object (member (b)), every other head is the config
+                            want = named if named is not None and (state != "absent" or _idx_on_config(named, paths)) else CONFIG
                             reason = head + suffix + ": " + msg
                             with self.subTest(form=form, state=state, key=key, kind=kind):
                                 with mock.patch.object(doctor, "_rendered", side_effect=GateError(reason)):
