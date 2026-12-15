@@ -6613,7 +6613,7 @@ Runs at the enable point of owner answer Q-PLG-1 (a) (the (3d) hook-timing line,
   - part B is the G3 file-reason rows, the hook wiring test, SE-L2-5 and its pin in `tests/test_prompt_learnings.py`, and the table `.strict-delivery/mutants/L2.2.py` with an explicit GUARD.
 - Decisions (owner delegation, stream residual 28 log; the ledger line names the id and the fixed texts): the reason texts are fixed and never echo a value; one line per placeholder line; the `=` form is allowed only for `--body-file`; run-time words are left to `shellscan`'s plain check.
 
-### Residual batch 2 — COMPLETE (merged #73, df22e07): L2.1b + 6R.2-F + batch 2, with RG and Rq-L2-1; L2.2 moved to residual batch 4 (program controller L:2059; it waited for #75)
+### Residual batch 2 — COMPLETE (merged #73, df22e07): L2.1b + 6R.2-F + batch 2, with RG and Rq-L2-1; L2.2 moved to residual batch 4 (program controller L:2068, L:2156; it waited for #75)
 
 - Owner answers applied: `L:1016 "batch 2 = one PR (R2.2, R3.1, R3.2, R4.1, and R5.1 once enabled) after its dependencies merge"` (2026-11-24); batch `L:1607 "residual after #55/#57/#60: L2.1b + L2.2 + 6R.3 + batch 2"` (2026-11-29; the ledger's 6R.3 is Task 6R.2-F); RG (the rel-guard follow-up) and Rq-L2-1 join this batch (program controller, 2026-11-29).
 - Tasks: R2.2, R3.1, R3.2, R4.1 as planned; R5.1 only once the plugin is enabled by the owner (`L:1529 "plugin enablement waits for the owner even after PR-bash merges"`). The registry hand-off to init4 moves to this merge.
@@ -6674,7 +6674,7 @@ Part B (the scan). Every row runs on 3.9 and 3.13.
 - Task 2c.1-f: the refusal order of `decisions ask` (F-20261118-b4dw, -guat, -xsyj; owner `L:911 "follow-up task "2c.1-f" approved"`).
 - Task M-schema-lines: bounded-cost matching for schema `lines` patterns (F-20261118-ff4c MEDIUM, `gates/lib/schema.py`; owner Q-A9-1 (a), `L:911`).
 - Task P2-own-f: P2 ownership follow-up, pin `-c diff.interHunkContext=0 -c diff.algorithm=myers -c diff.indentHeuristic=false` in `gitinfo.file_hunks` (F-20261118-i4jx) and refuse a shared entry over a stream's own plan file (N-1, P:2837 (ii)); owner `L:921 "P2 follow-up task approved"`.
-- Task 5a.2-f: receipts directory TOCTOU hardening (owner `L:938`): built; open findings after the tag. Built and merged (67d71ea, merge 79d40da, into main by c025108). Open after the tag: F-20261122-3ckx MEDIUM (FIFO tests fail by name, never hang) and F-20261124-ndkg LOW (`gates/lib/receipts.py:134` `dir` branch with no killing test); F-20261121-vhs6's record is closed against 67d71ea.
+- Task 5a.2-f: receipts directory TOCTOU hardening (owner `L:938`): built; open findings after the tag. Built and merged (67d71eea, merge 79d40da, into main by c025108). Open after the tag: F-20261122-3ckx MEDIUM (FIFO tests fail by name, never hang) and F-20261124-ndkg LOW (`gates/lib/receipts.py:134` `dir` branch with no killing test); F-20261121-vhs6's record is closed against 67d71eea.
 - Task L2.1a-RT-f: the ESCALATE leftovers F-20261213-pexh, -856x, -3wim, -iprk and the is_creation form gap (owner Q-HK21-1 (a) `L:2048`, Q-RS27-2 (a) `L:2098`).
 - Task residual-glue-sweep: F-20261213-egyw, 39 required-phrase substring checks (owner Q-RS27-1 (a) `L:2098 "egyw follow-up row after the tag"`).
 
