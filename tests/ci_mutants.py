@@ -96,7 +96,8 @@ THE BUDGET. ``run --budget SECONDS`` (a ``run`` option only; 60 to 1680, default
 may spend, counted from the start of ``main``. A test run (a baseline, or an id's run on both interpreters) starts only while the
 budget less the time since that start is more than 0; when a run cannot start, its id and every id not yet run that would have
 run print ``<id>: NOT_RUN | budget`` (ids already done keep their lines, and so does an id that needs no test run: an id whose
-path was refused, or that has no recorded tests and whose baseline failed, stays an ERROR; an id whose old text is not in its
+path was refused, or that has no recorded tests and whose baseline failed, or that has recorded tests and whose baseline and
+whose KILL modules' baseline both failed before the cut (both read from the cache), stays an ERROR; an id whose old text is not in its
 file exactly once stays NOT_APPLIED; an id whose file no longer opens as the checked regular file stays an ERROR), and no run
 starts after that. Each run's timeout is the smaller of
 ``--timeout`` and the budget left. A run whose timeout was the budget left (that is at most ``--timeout``) and that timed out was
@@ -879,9 +880,10 @@ def _mutated_run(root, row, data, first, units, run):
 
 def _one_row(root, row, run, baseline, dry):
     """The finished line of one id whose path and first baseline are fine, and whether the tree is still clean. ``dry`` is True
-    once the budget has cut the part: nothing may run and nothing is written, so the id ends after its two checks that need no
-    run (the file opens as the checked regular file: else the ERROR line; its old text is in it exactly once: else NOT_APPLIED)
-    and is ``NOT_RUN | budget`` when both pass. An id with
+    once the budget has cut the part: nothing may run and nothing is written, so the id ends after its three checks that need no
+    run (the file opens as the checked regular file: else the ERROR line; its old text is in it exactly once: else NOT_APPLIED;
+    it has recorded tests and both their baseline and the baseline of its KILL modules failed before the cut, both read from
+    the cache: else the ``baseline failed`` ERROR line) and is ``NOT_RUN | budget`` when all pass. An id with
     recorded tests runs them first (``targeted``) unless their baseline failed; when that run SURVIVED or SPLIT, or their baseline
     failed, the file is restored, ``baseline`` (the unmutated run of the KILL modules, which says why it failed or '', or None
     when the budget cut it) is asked, and the id runs on its whole KILL modules (``modules``), whose verdict counts. TIMEOUT,
@@ -895,7 +897,9 @@ def _one_row(root, row, run, baseline, dry):
     first, problem = count_problem(data, row.old)
     if first < 0:
         return "%s: NOT_APPLIED | %s of old in %s" % (row.id, problem, row.path), True
-    if dry:  # the checks above need no run: an id that gets here would have run
+    if dry:  # the checks above need no run, nor do the two cached baselines below (``run`` is cut: none starts): else it would have run
+        if row.targets and baseline(row.targets) and baseline(tuple(row.modules)):  # both failed before the cut: as uncut, no run
+            return "%s: ERROR | baseline failed: %s" % (row.id, baseline(tuple(row.modules))), True
         return NOT_RUN_LINE % row.id, True
     stages = [row.targets, tuple(row.modules)] if row.targets else [tuple(row.modules)]
     note = []  # which run decided, when the id has recorded tests
@@ -930,7 +934,8 @@ def _run_rows(root, rows, tracked, protected_files, pythons, timeout, execute, e
     is more than 0, and its timeout is ``timeout`` or the budget left when that is less. A run that cannot start, and a run
     that times out when its timeout was the budget left, end the part's runs for good: that id and every id not yet run that
     would have run is ``NOT_RUN | budget``. An id that needs no test run keeps its own line: an ERROR (the tree is dirty, the
-    part stopped, its path was refused, its baseline failed and it has no recorded tests, or its file no longer opens as the
+    part stopped, its path was refused, its baseline failed and it has no recorded tests, it has recorded tests and both their
+    baseline and the baseline of its KILL modules failed before the cut, or its file no longer opens as the
     checked regular file) or NOT_APPLIED (its old text is not in its file exactly once); the result is True when any line is
     an ERROR."""
     problems = {row.id: _path_problem(root, row.path, tracked, protected_files, PROTECTED_DIRS) for row in rows}

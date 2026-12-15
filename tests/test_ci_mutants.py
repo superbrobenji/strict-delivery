@@ -5336,6 +5336,8 @@ class BudgetPointsTest(WireFx):
     # ---- F-20261215-wypp (Q-REC32-2 (a)): after a cut, an id that needs no test run keeps its own line ----------------------
     ERROR_PATH = "%s: ERROR | path 'src/missing.py' is not a tracked regular file"
     ERROR_FAILED = "%s: ERROR | baseline failed: tests.test_a failed on 3.9 Ran 3 tests FAILED and 3.13 Ran 3 tests FAILED"
+    ERROR_FAILED_G3 = ("%s: ERROR | baseline failed: tests.test_c tests.test_a failed on 3.9 Ran 3 tests FAILED and "
+                       "3.13 Ran 3 tests FAILED")  # F-20261215-bpn6: the KILL tuple of g3 (MODULES) fails unmutated
     ERROR_DIRTY = "%s: ERROR | the tree is not clean (1 entries, first: ?? litter.txt) after the baseline"
     KILLED_TARGETED_FAILED = ("%s: KILLED | modules (targeted baseline failed) ; 3.9 Ran 3 tests FAILED ; "
                               "3.13 Ran 3 tests FAILED ; tests=-")
@@ -5344,10 +5346,11 @@ class BudgetPointsTest(WireFx):
     NOT_APPLIED_2 = "%s: NOT_APPLIED | 2 or more matches of old in src/b.py"
     ERROR_UNSAFE = "%s: ERROR | path 'src/b.py' changed after the check (it has more than one hard link)"
 
-    def test_budget_cut_keeps_errors(self):  # F-20261215-wypp, 7wky, xucz: generated, the whole product, nothing sampled
+    def test_budget_cut_keeps_errors(self):  # F-20261215-wypp, 7wky, xucz, bpn6: generated, the whole product, nothing sampled
         """The rule: once the budget has cut the part, an id that would have run is ``NOT_RUN | budget``; an id that needs no test
         run keeps its own line (its path is refused, or the baseline of its first run failed, or the tree is dirty: ERROR; its old
-        text is not in its file exactly once: NOT_APPLIED; its file no longer opens as the checked regular file: ERROR); ids done
+        text is not in its file exactly once: NOT_APPLIED; its file no longer opens as the checked regular file: ERROR; it has
+        recorded tests and both their baseline and the baseline of its KILL modules failed before the cut: ERROR, from the cache); ids done
         before the cut keep their lines; ``run`` exits 1 when any line is an ERROR and 0 when there is none (NOT_RUN and
         NOT_APPLIED are no ERROR).
         The product is the problem of one id x its position (before or after the cut point in the order of the part) x where the
@@ -5358,21 +5361,27 @@ class BudgetPointsTest(WireFx):
         the baselines run in sorted order, the first runs and the second is refused), so a failing baseline of the probe is
         buildable after the cut point as well. Problems: ``none`` (the probe would run), ``path`` (its path is no tracked file),
         ``fail`` (the baseline of its KILL modules fails, it has no recorded tests), ``fail_tests`` (its recorded test fails
-        unmutated, so it falls back to its KILL modules and would run), ``absent`` (its old text is not in its file: 0 matches),
+        unmutated, so it falls back to its KILL modules and would run), ``fail_both`` (its recorded test fails unmutated and so
+        does its KILL tuple: in the ``baseline`` cuts that tuple was never baselined (the cut falls before it), so the id would
+        still have run: NOT_RUN; in the ``id`` cuts the KILL tuple is also the first run of the sibling id g3 (probe g1) or g1
+        (probe g3), which has no recorded tests, so it was baselined up front and failed: the probe ends in the cached ERROR
+        after the cut as before it, and so does the sibling), ``absent`` (its old text is not in its file: 0 matches),
         ``twice`` (its old text is in its file twice: 2 or more matches), ``unsafe`` (its file gets a second hard link after the
         path check, while the first baseline runs: the open refuses it), ``dirty`` (the tree is dirty after the up-front
         baselines: a baseline run writes litter.txt; that is a problem of the whole part, not of one id, so every id is an ERROR
         whatever its position). The one filter, the cells that cannot be built: ``dirty`` x ``id`` (the dirty tree ends every id
-        before any id runs, so no id can be cut): 8 x 2 x 2 - 2 = 30 cells. The expected lines and exit codes below are written
+        before any id runs, so no id can be cut): 9 x 2 x 2 - 2 = 34 cells. The expected lines and exit codes below are written
         by hand from the rule."""
         K, N, P, F, D, T = (self.KILLED, self.NOT_RUN, self.ERROR_PATH, self.ERROR_FAILED, self.ERROR_DIRTY,
                             self.KILLED_TARGETED_FAILED)
+        F3 = self.ERROR_FAILED_G3
         A, B, U = self.NOT_APPLIED_0, self.NOT_APPLIED_2, self.ERROR_UNSAFE
         want = {  # (problem, position, cut): ((line of g1, of g2, of g3), exit code of run)
             ("none", "before", "baseline"): ((N, N, N), 0), ("none", "after", "baseline"): ((N, N, N), 0),
             ("path", "before", "baseline"): ((P, N, N), 1), ("path", "after", "baseline"): ((N, N, P), 1),
             ("fail", "before", "baseline"): ((F, N, N), 1), ("fail", "after", "baseline"): ((N, N, F), 1),
             ("fail_tests", "before", "baseline"): ((N, N, N), 0), ("fail_tests", "after", "baseline"): ((N, N, N), 0),
+            ("fail_both", "before", "baseline"): ((N, N, N), 0), ("fail_both", "after", "baseline"): ((N, N, N), 0),
             ("absent", "before", "baseline"): ((A, N, N), 0), ("absent", "after", "baseline"): ((N, N, A), 0),
             ("twice", "before", "baseline"): ((B, N, N), 0), ("twice", "after", "baseline"): ((N, N, B), 0),
             ("unsafe", "before", "baseline"): ((U, N, N), 1), ("unsafe", "after", "baseline"): ((N, N, U), 1),
@@ -5381,12 +5390,14 @@ class BudgetPointsTest(WireFx):
             ("path", "before", "id"): ((P, N, N), 1), ("path", "after", "id"): ((K, N, P), 1),
             ("fail", "before", "id"): ((F, N, N), 1), ("fail", "after", "id"): ((K, N, F), 1),
             ("fail_tests", "before", "id"): ((T, N, N), 0), ("fail_tests", "after", "id"): ((K, N, N), 0),
+            ("fail_both", "before", "id"): ((F, N, F), 1), ("fail_both", "after", "id"): ((F3, N, F3), 1),
             ("absent", "before", "id"): ((A, N, N), 0), ("absent", "after", "id"): ((K, N, A), 0),
             ("twice", "before", "id"): ((B, N, N), 0), ("twice", "after", "id"): ((K, N, B), 0),
             ("unsafe", "before", "id"): ((U, N, N), 1), ("unsafe", "after", "id"): ((K, N, U), 1),
         }
         seen = []
-        for problem, position, cut in itertools.product(("none", "path", "fail", "fail_tests", "absent", "twice", "unsafe", "dirty"),
+        for problem, position, cut in itertools.product(("none", "path", "fail", "fail_tests", "fail_both", "absent", "twice", "unsafe",
+                                                         "dirty"),
                                                         ("before", "after"), ("baseline", "id")):
             if problem == "dirty" and cut == "id":
                 continue  # the one filter, see the docstring
@@ -5395,11 +5406,11 @@ class BudgetPointsTest(WireFx):
             with self.subTest(problem=problem, position=position, cut=cut):
                 self.cut_cell(problem, position, cut, [t % i for t, i in zip(lines, ("g1", "g2", "g3"))], code)
         self.assertEqual(sorted(seen), sorted(want))
-        self.assertEqual(len(seen), 30)
+        self.assertEqual(len(seen), 34)
 
     def cut_cell(self, problem, position, cut, want, code):
         probe = "g1" if position == "before" else "g3"
-        targeted = problem == "fail_tests"
+        targeted = problem in ("fail_tests", "fail_both")
         rows = {i: ("src/a.py",) + self.OLD_NEW[i] for i in ("g1", "g2", "g3")}
         if problem == "path":
             rows[probe] = ("src/missing.py",) + self.OLD_NEW[probe]
@@ -5418,6 +5429,8 @@ class BudgetPointsTest(WireFx):
                 kill[probe] = ("tests.test_a",)
         if targeted:
             kill[probe] = self.MODULES[probe]  # the fingerprint of FPS is that of the row with these modules
+            if problem == "fail_both" and cut == "id":  # the sibling (no recorded tests) shares the tuple: baselined up front
+                kill["g3" if position == "before" else "g1"] = self.MODULES[probe]
             self.proofed({probe: (self.FPS[probe], (TEST_A,))}, change=A_CHANGE, tables={TABLE: table(rows, kill)})
         else:
             self.repo({TABLE: table(rows, kill)})
@@ -5435,7 +5448,8 @@ class BudgetPointsTest(WireFx):
                         os.link(os.path.join(self.root, "src/b.py"), os.path.join(self.root, ".git", "b-link"))
                     except FileExistsError:
                         pass  # the other interpreter's thread made it first (the two runs of a baseline are concurrent)
-                if (problem == "fail" and mods == ("tests.test_a",)) or (targeted and mods == (TEST_A,)):
+                if ((problem == "fail" and mods == ("tests.test_a",)) or (targeted and mods == (TEST_A,))
+                        or (problem == "fail_both" and mods == self.MODULES[probe])):
                     return FAIL
                 return PASS
             if self.MARK["g2"] in self.read("src/a.py"):  # the run of g2 times out: the budget left was its timeout

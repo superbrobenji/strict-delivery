@@ -37,12 +37,15 @@ Input-domain table (row: input -> verdict -> test):
       30 minutes), so a fourth file fails it until its jobs are in CEILING -> TimeoutPinTest
   PC1 numeric text of 4300 and 4301 digits, Unicode look-alikes (no str.lower, int() or exception group here) and BaseException-
       Group (absent on 3.9) -> PC1Test
-  H1  path-reading rows (symlink, FIFO, parent swapped, outside the root): not applicable, nothing here opens a path: the
-      workflows hold patterns and the test models read the workflow text."""
+  H1  path-reading rows (symlink, FIFO, parent swapped, outside the root): the listing of the workflow directory
+      (workflow_entries) refuses a symlink to a file, to a directory or to nothing, and a FIFO, named like a workflow, and lists
+      a hidden name ``.yml`` -> test_timeout_pin_workflow_file_rule; no other path is opened here (the workflows hold patterns
+      and the test models read the workflow text), so the other rows are not applicable."""
 import functools
 import itertools
 import os
 import re
+import stat
 import tempfile
 import unittest
 
@@ -631,25 +634,51 @@ def timeout_fixture(value, job="shard"):
     return "\n".join(lines + ["    steps:", "      - run: true", ""])
 
 
-def workflow_files(root):
-    """The workflow files under ``root``, as ``.github/workflows/<name>`` sorted: the regular files of the directory itself (not
-    of a subdirectory: GitHub reads none there) whose name ends in ``.yml`` or ``.yaml`` (GitHub reads both). The suffix is read
-    without regard to case (``re.I``), so a name that only some reader might take for a workflow (``x.YML``) is covered too (fail
-    closed)."""
+REFUSED_ENTRY = "%s: workflow entry is not a regular file reached without a link (a symbolic link, a FIFO or another special file)"
+
+
+def workflow_entries(root):
+    """(the workflow files, the refused entries) under ``root``, each as ``.github/workflows/<name>`` sorted. The entries looked
+    at are those of the directory itself (GitHub reads none below it) whose name ends in ``.yml`` or ``.yaml`` (GitHub reads
+    both; a hidden name ``.yml`` is such a name and is listed like any other). The suffix is read without regard to case
+    (``re.I``), so a name that only some reader might take for a workflow (``x.YML``) is covered too (fail closed). Each entry is
+    looked at without following a link (``os.lstat``): a regular file is a workflow file; a real directory is neither listed nor
+    refused (its files are not read); anything else (a symbolic link to a file, to a directory or to nothing, a FIFO, a socket, a
+    device) is refused: it is not a regular file reached without a link, so it is neither read nor ignored and
+    ``workflow_problems`` fails on it, naming it."""
     directory = os.path.join(root, WORKFLOW_DIR)
-    return sorted("%s/%s" % (WORKFLOW_DIR, name) for name in os.listdir(directory)
-                  if re.search(r"\.ya?ml\Z", name, re.I) and os.path.isfile(os.path.join(directory, name)))
+    files, refused = [], []
+    for name in sorted(os.listdir(directory)):
+        if not re.search(r"\.ya?ml\Z", name, re.I):
+            continue
+        mode = os.lstat(os.path.join(directory, name)).st_mode
+        if stat.S_ISREG(mode):
+            files.append("%s/%s" % (WORKFLOW_DIR, name))
+        elif not stat.S_ISDIR(mode):
+            refused.append("%s/%s" % (WORKFLOW_DIR, name))
+    return files, refused
+
+
+def workflow_files(root):
+    """The workflow files under ``root``, as ``.github/workflows/<name>`` sorted: the regular files of the directory itself, reached
+    without a link, whose name ends in ``.yml`` or ``.yaml`` (see ``workflow_entries``). A link of that name, to anything, and a
+    FIFO or other special file of that name are not listed: ``workflow_problems`` refuses them, naming them (they are neither
+    read nor ignored)."""
+    return workflow_entries(root)[0]
 
 
 def workflow_problems(root, ceiling):
     """The problems of every workflow file under ``root`` against ``ceiling``: ``timeout_problems`` of each file, a file that no
-    ceiling names (even one with no job), and a path of the ceilings that has no file."""
-    problems, files = [], workflow_files(root)
+    ceiling names (even one with no job), an entry named like a workflow that is not a regular file reached without a link (a
+    symbolic link, a FIFO or another special file: refused, naming it), and a path of the ceilings that has no file."""
+    (files, refused), problems = workflow_entries(root), []
     named = {path for (path, _job) in ceiling}
     for path in files:
         problems.extend(timeout_problems(path, sa.read_text(os.path.join(root, path)), ceiling))
         if path not in named:
             problems.append("%s: workflow file has no ceiling" % ascii(path))
+    for path in refused:
+        problems.append(REFUSED_ENTRY % ascii(path))
     for path in sorted(named - set(files)):
         problems.append("%s: in the ceilings but not a workflow file" % ascii(path))
     return problems
@@ -705,8 +734,9 @@ class TimeoutPinTest(unittest.TestCase):
                              ["'%s': in the ceilings but not a workflow file" % path])
 
     def test_timeout_pin_workflow_file_rule(self):  # T1 (CI30.4a row 2.3): the rule of workflow_files, pinned by what it lists
-        # The rule: the regular files of .github/workflows itself whose name ends in .yml or .yaml (GitHub reads both), case
-        # ignored (fail closed); any other file, and a subdirectory (GitHub reads none there), is not a workflow file.
+        # The rule: the regular files of .github/workflows itself, reached without a link, whose name ends in .yml or .yaml
+        # (GitHub reads both), case ignored (fail closed); a file of another name, and a real subdirectory (GitHub reads none
+        # there), is not a workflow file; a link or special file named like one is refused (below).
         real = workflow_files(REPO)
         for name in ("extra.yaml", "extra.YML", "extra.Yaml"):  # each is covered: its job has no ceiling
             with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
@@ -727,6 +757,40 @@ class TimeoutPinTest(unittest.TestCase):
                 fh.write(timeout_fixture("5", job="inner"))
             self.assertEqual(workflow_files(tmp), real)
             self.assertEqual(workflow_problems(tmp, CEILING), [])
+        # F-20261215-tciy (stream-common line 49, hardening rows): an entry named like a workflow that is not a regular file
+        # reached without a link is refused, naming it, and is neither read nor ignored; a hidden name `.yml` is listed. Each member
+        # is built in its own sandbox; the verdicts are written by hand.
+        real_name = os.path.basename(real[0])
+
+        def link_to_file(directory, name):
+            os.symlink(real_name, os.path.join(directory, name))
+
+        def link_to_directory(directory, name):
+            os.makedirs(os.path.join(directory, "sub"))
+            os.symlink("sub", os.path.join(directory, name))
+
+        def broken_link(directory, name):
+            os.symlink("no-such-target", os.path.join(directory, name))
+
+        def fifo(directory, name):
+            os.mkfifo(os.path.join(directory, name))
+        for label, name, build in (("symlink to a regular file", "link.yml", link_to_file),
+                                   ("symlink to a directory", "dirlink.yml", link_to_directory),
+                                   ("broken symlink", "broken.yml", broken_link), ("FIFO", "pipe.yml", fifo)):
+            with self.subTest(label), tempfile.TemporaryDirectory() as tmp:
+                if build is fifo and not hasattr(os, "mkfifo"):
+                    self.skipTest("os.mkfifo is absent on this platform")
+                sandbox(tmp, {})
+                build(os.path.join(tmp, WORKFLOW_DIR), name)
+                self.assertEqual(workflow_files(tmp), real)  # not listed (so not read)
+                self.assertEqual(workflow_problems(tmp, CEILING),
+                                 ["'.github/workflows/%s': workflow entry is not a regular file reached without a link "
+                                  "(a symbolic link, a FIFO or another special file)" % name])
+        with self.subTest("hidden name .yml"), tempfile.TemporaryDirectory() as tmp:  # an ordinary name: listed, its job has no ceiling
+            sandbox(tmp, {".yml": timeout_fixture("5", job="extra")})
+            self.assertEqual(workflow_files(tmp), sorted(real + [".github/workflows/.yml"]))
+            self.assertEqual(workflow_problems(tmp, CEILING), ["'.github/workflows/.yml': job 'extra' has no ceiling",
+                                                               "'.github/workflows/.yml': workflow file has no ceiling"])
 
     def test_the_ceilings_are_the_owner_approved_ones(self):  # T1: D1 (a), 2026-12-14, by hand; CI30.4a: the mutants jobs, 30 each
         self.assertEqual(CEILING, {(".github/workflows/strict-delivery.yml", "shard"): 75,
