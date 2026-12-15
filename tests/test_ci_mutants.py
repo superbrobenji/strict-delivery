@@ -5330,54 +5330,69 @@ class BudgetPointsTest(WireFx):
         self.assertEqual(self.read("src/a.py"), self.original)
         self.assertEqual(self.status(), "")
 
-    # ---- F-20261215-wypp (Q-REC32-2 (a)): after a cut, an id that needs no run keeps its ERROR line -------------------------
+    # ---- F-20261215-wypp (Q-REC32-2 (a)): after a cut, an id that needs no test run keeps its own line ----------------------
     ERROR_PATH = "%s: ERROR | path 'src/missing.py' is not a tracked regular file"
     ERROR_FAILED = "%s: ERROR | baseline failed: tests.test_a failed on 3.9 Ran 3 tests FAILED and 3.13 Ran 3 tests FAILED"
     ERROR_DIRTY = "%s: ERROR | the tree is not clean (1 entries, first: ?? litter.txt) after the baseline"
     KILLED_TARGETED_FAILED = ("%s: KILLED | modules (targeted baseline failed) ; 3.9 Ran 3 tests FAILED ; "
                               "3.13 Ran 3 tests FAILED ; tests=-")
+    # F-20261215-7wky: the two no-run verdicts of _one_row (its old text is not in the file exactly once; its path no longer opens)
+    NOT_APPLIED_0 = "%s: NOT_APPLIED | 0 matches of old in src/a.py"
+    NOT_APPLIED_2 = "%s: NOT_APPLIED | 2 or more matches of old in src/b.py"
+    ERROR_UNSAFE = "%s: ERROR | path 'src/b.py' changed after the check (it has more than one hard link)"
 
-    def test_budget_cut_keeps_errors(self):  # F-20261215-wypp: generated, the whole product, nothing sampled
-        """The rule: once the budget has cut the part, an id that would have run is ``NOT_RUN | budget``; an id that needs no run
-        keeps its ERROR line (its path is refused, or the baseline of its first run failed, or the tree is dirty); ids done before
-        the cut keep their lines; ``run`` exits 1 when any line is an ERROR and 0 when there is none (NOT_RUN is no ERROR).
+    def test_budget_cut_keeps_errors(self):  # F-20261215-wypp, 7wky, xucz: generated, the whole product, nothing sampled
+        """The rule: once the budget has cut the part, an id that would have run is ``NOT_RUN | budget``; an id that needs no test
+        run keeps its own line (its path is refused, or the baseline of its first run failed, or the tree is dirty: ERROR; its old
+        text is not in its file exactly once: NOT_APPLIED; its file no longer opens as the checked regular file: ERROR); ids done
+        before the cut keep their lines; ``run`` exits 1 when any line is an ERROR and 0 when there is none (NOT_RUN and
+        NOT_APPLIED are no ERROR).
         The product is the problem of one id x its position (before or after the cut point in the order of the part) x where the
         cut falls (``baseline``: the second baseline of the part's up-front baselines is refused by the clock; ``id``: the mutated
         run of id g2 times out with the budget left as its timeout). Three ids, g1 g2 g3; the id with the problem (the probe) is g1
-        before the cut point and g3 after it; g2 is the id the cut falls on in the ``id`` cuts. Problems: ``none`` (the probe
-        would run), ``path`` (its path is no tracked file), ``fail`` (the baseline of its KILL modules fails, it has no recorded
-        tests), ``fail_tests`` (its recorded test fails unmutated, so it falls back to its KILL modules and would run),
-        ``dirty`` (the tree is dirty after the up-front baselines: a baseline run writes litter.txt; that is a problem of the
-        whole part, not of one id, so every id is an ERROR whatever its position). The filter, the cells that cannot be built:
-        ``dirty`` x ``id`` (the dirty tree ends every id before any id runs, so no id can be cut), and ``fail`` or ``fail_tests``
-        x ``baseline`` x ``after`` (a baseline that the cut refuses never ran, so it cannot have failed): 20 - 4 = 16 cells.
-        The expected lines and exit codes below are written by hand from the rule."""
+        before the cut point and g3 after it; g2 is the id the cut falls on in the ``id`` cuts. In the ``baseline`` cuts the three
+        ids have three distinct first runs, ordered so that the probe's is the first to be baselined (test_a, then the others:
+        the baselines run in sorted order, the first runs and the second is refused), so a failing baseline of the probe is
+        buildable after the cut point as well. Problems: ``none`` (the probe would run), ``path`` (its path is no tracked file),
+        ``fail`` (the baseline of its KILL modules fails, it has no recorded tests), ``fail_tests`` (its recorded test fails
+        unmutated, so it falls back to its KILL modules and would run), ``absent`` (its old text is not in its file: 0 matches),
+        ``twice`` (its old text is in its file twice: 2 or more matches), ``unsafe`` (its file gets a second hard link after the
+        path check, while the first baseline runs: the open refuses it), ``dirty`` (the tree is dirty after the up-front
+        baselines: a baseline run writes litter.txt; that is a problem of the whole part, not of one id, so every id is an ERROR
+        whatever its position). The one filter, the cells that cannot be built: ``dirty`` x ``id`` (the dirty tree ends every id
+        before any id runs, so no id can be cut): 8 x 2 x 2 - 2 = 30 cells. The expected lines and exit codes below are written
+        by hand from the rule."""
         K, N, P, F, D, T = (self.KILLED, self.NOT_RUN, self.ERROR_PATH, self.ERROR_FAILED, self.ERROR_DIRTY,
                             self.KILLED_TARGETED_FAILED)
+        A, B, U = self.NOT_APPLIED_0, self.NOT_APPLIED_2, self.ERROR_UNSAFE
         want = {  # (problem, position, cut): ((line of g1, of g2, of g3), exit code of run)
             ("none", "before", "baseline"): ((N, N, N), 0), ("none", "after", "baseline"): ((N, N, N), 0),
             ("path", "before", "baseline"): ((P, N, N), 1), ("path", "after", "baseline"): ((N, N, P), 1),
-            ("fail", "before", "baseline"): ((F, N, N), 1),
-            ("fail_tests", "before", "baseline"): ((N, N, N), 0),
+            ("fail", "before", "baseline"): ((F, N, N), 1), ("fail", "after", "baseline"): ((N, N, F), 1),
+            ("fail_tests", "before", "baseline"): ((N, N, N), 0), ("fail_tests", "after", "baseline"): ((N, N, N), 0),
+            ("absent", "before", "baseline"): ((A, N, N), 0), ("absent", "after", "baseline"): ((N, N, A), 0),
+            ("twice", "before", "baseline"): ((B, N, N), 0), ("twice", "after", "baseline"): ((N, N, B), 0),
+            ("unsafe", "before", "baseline"): ((U, N, N), 1), ("unsafe", "after", "baseline"): ((N, N, U), 1),
             ("dirty", "before", "baseline"): ((D, D, D), 1), ("dirty", "after", "baseline"): ((D, D, D), 1),
             ("none", "before", "id"): ((K, N, N), 0), ("none", "after", "id"): ((K, N, N), 0),
             ("path", "before", "id"): ((P, N, N), 1), ("path", "after", "id"): ((K, N, P), 1),
             ("fail", "before", "id"): ((F, N, N), 1), ("fail", "after", "id"): ((K, N, F), 1),
             ("fail_tests", "before", "id"): ((T, N, N), 0), ("fail_tests", "after", "id"): ((K, N, N), 0),
+            ("absent", "before", "id"): ((A, N, N), 0), ("absent", "after", "id"): ((K, N, A), 0),
+            ("twice", "before", "id"): ((B, N, N), 0), ("twice", "after", "id"): ((K, N, B), 0),
+            ("unsafe", "before", "id"): ((U, N, N), 1), ("unsafe", "after", "id"): ((K, N, U), 1),
         }
         seen = []
-        for problem, position, cut in itertools.product(("none", "path", "fail", "fail_tests", "dirty"), ("before", "after"),
-                                                        ("baseline", "id")):
+        for problem, position, cut in itertools.product(("none", "path", "fail", "fail_tests", "absent", "twice", "unsafe", "dirty"),
+                                                        ("before", "after"), ("baseline", "id")):
             if problem == "dirty" and cut == "id":
-                continue  # the filter, see the docstring
-            if problem in ("fail", "fail_tests") and cut == "baseline" and position == "after":
-                continue
+                continue  # the one filter, see the docstring
             seen.append((problem, position, cut))
             lines, code = want[(problem, position, cut)]
             with self.subTest(problem=problem, position=position, cut=cut):
                 self.cut_cell(problem, position, cut, [t % i for t, i in zip(lines, ("g1", "g2", "g3"))], code)
         self.assertEqual(sorted(seen), sorted(want))
-        self.assertEqual(len(seen), 16)
+        self.assertEqual(len(seen), 30)
 
     def cut_cell(self, problem, position, cut, want, code):
         probe = "g1" if position == "before" else "g3"
@@ -5385,8 +5400,15 @@ class BudgetPointsTest(WireFx):
         rows = {i: ("src/a.py",) + self.OLD_NEW[i] for i in ("g1", "g2", "g3")}
         if problem == "path":
             rows[probe] = ("src/missing.py",) + self.OLD_NEW[probe]
-        if cut == "baseline":  # three distinct first runs, in this order: the first runs, the second is refused by the clock
-            kill = {"g1": ("tests.test_a",), "g2": ("tests.test_b",), "g3": ("tests.test_c",)}
+        elif problem == "absent":
+            rows[probe] = ("src/a.py", "NOT IN THE FILE", "x")  # 0 matches
+        elif problem == "twice":
+            rows[probe] = ("src/b.py", "o", "x")  # src/b.py is "X = 'one'\nY = 'two'\n": two o, so 2 or more matches
+        elif problem == "unsafe":
+            rows[probe] = ("src/b.py", "'two'", "'three'")  # (one match; the open of the file is what fails)
+        if cut == "baseline":  # three distinct first runs: the probe's is baselined first, the second is refused by the clock
+            kill = ({"g1": ("tests.test_a",), "g2": ("tests.test_b",), "g3": ("tests.test_c",)} if position == "before"
+                    else {"g1": ("tests.test_b",), "g2": ("tests.test_c",), "g3": ("tests.test_a",)})
         else:  # one first run for every id but a ``fail`` probe, whose KILL modules fail unmutated
             kill = {i: ("tests.test_b",) for i in rows}
             if problem == "fail":
@@ -5397,11 +5419,19 @@ class BudgetPointsTest(WireFx):
         else:
             self.repo({TABLE: table(rows, kill)})
         original = self.read("src/a.py")
+        old_ns = 10 ** 18  # an old mtime: any write to a file changes it
+        for rel in ("src/a.py", "src/b.py"):
+            os.utime(os.path.join(self.root, rel), ns=(old_ns, old_ns))
 
         def policy(py, mods, mutated):
             if not mutated:
                 if problem == "dirty":
                     self.put("litter.txt", "x")  # a baseline run leaves a file behind: the tree is dirty after the baselines
+                if problem == "unsafe":  # the path check is past: the probe's file gets a second hard link (in .git: tree clean)
+                    try:
+                        os.link(os.path.join(self.root, "src/b.py"), os.path.join(self.root, ".git", "b-link"))
+                    except FileExistsError:
+                        pass  # the other interpreter's thread made it first (the two runs of a baseline are concurrent)
                 if (problem == "fail" and mods == ("tests.test_a",)) or (targeted and mods == (TEST_A,)):
                     return FAIL
                 return PASS
@@ -5417,7 +5447,10 @@ class BudgetPointsTest(WireFx):
         if cut == "baseline":
             self.assertEqual(len(fake.calls), 2)  # the first baseline on both interpreters; nothing starts after the cut
             self.assertEqual(clock.readings, 3)  # the entry of main, the first baseline, the refused one
+            for rel in ("src/a.py", "src/b.py"):  # no id ran: a cut id's file is read, never written (not even its own bytes back)
+                self.assertEqual(os.stat(os.path.join(self.root, rel)).st_mtime_ns, old_ns, rel)
         self.assertEqual(self.read("src/a.py"), original)
+        self.assertEqual(self.read("src/b.py"), BASE_FILES["src/b.py"].encode())  # no cell writes the probe's file either
         self.assertEqual(self.status().split(), ["??", "litter.txt"] if problem == "dirty" else [])
 
     def test_budget_cut_two_baselines(self):  # F-20261215-wypp and se4j: the up-front baselines of two distinct first runs
