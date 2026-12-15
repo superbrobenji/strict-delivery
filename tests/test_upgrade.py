@@ -18,7 +18,7 @@ import subprocess
 import sys
 from unittest import mock
 
-from gates.lib import config, managed, migrations, plugin, schema, templates, yamlsub
+from gates.lib import config, gitinfo, managed, migrations, plugin, schema, templates, yamlsub
 from gates.lib.result import GateError
 from gates.lib.yamlsub import emit
 from gates.tools import init, upgrade
@@ -2037,6 +2037,28 @@ class TestSharedHooks(Extras):
                                            os.path.join(common, "pre-push")) + self.note(common))
         self.assertEqual(got, (0, want, ""))
 
+    def test_upgrade_hooks_note_no_main_worktree(self):  # HK14: a repository with no main worktree gets no note (F-20261215-e3s3)
+        top = os.path.join(self.tmp, "sep")
+        gitdir = os.path.join(self.tmp, "sep-gitdir.git")  # git init --separate-git-dir: the common directory is not named .git
+        os.mkdir(top)
+        git(self.tmp, "init", "-q", "-b", "main", "--separate-git-dir", gitdir, top)
+        self.cfg_text(CURRENT, root=top)
+        self.blocks(top)
+        with self.assertRaises(GateError):  # the fixture reaches the branch: there is no main worktree to compare with
+            gitinfo.main_worktree(top)
+        hooks = os.path.join(gitdir, "hooks")
+        before = snap(top)
+        with self.subTest(hooks="yes"):  # e3s3-a: the two hook rows are planned, no note
+            want = "".join("hook %s\n" % os.path.join(hooks, n) for n in self.NAMES)
+            self.assertEqual(self.plan("--hooks", "yes", root=top), (0, want, ""))
+        for name in self.NAMES:
+            put(os.path.join(hooks, name), self.shim(name))
+            os.chmod(os.path.join(hooks, name), 0o755)
+        with self.subTest(hooks="no"):  # e3s3-b: the two removal rows, no note
+            want = "".join("remove %s\n" % os.path.join(hooks, n) for n in self.NAMES)
+            self.assertEqual(self.plan("--hooks", "no", root=top), (0, want, ""))
+        self.assertEqual(snap(top), before)
+
 
 class TestTwoRoles(Extras):
     """Rows R11, R11-R, MG23, CF5 and FOLD: a file that is two things at once (D: OQ-R11 (a) at :986, MG23 at :133,
@@ -2113,6 +2135,23 @@ class TestTwoRoles(Extras):
         os.chmod(os.path.join(top, ".githooks", "pre-commit"), 0o755)
         self.cfg_text(self.with_paths(index=".githooks/pre-commit"), root=top)
         self.refused(self.named_line(".githooks/pre-commit", "index"), "--hooks", "no", root=top)
+
+    def test_upgrade_hooks_no_conflict_keeps_no_removal(self):  # HK11 with R11 (F-20261215-iees)
+        # --hooks no with a managed pre-commit and a foreign pre-push in a directory below the root: the conflict refuses
+        # the whole run (HK11, plan :4859: pre-commit is not removed either), so the shim is neither removed nor written and
+        # a key naming it is not a second role (D: OQ-R11 (a): "named by <key> and managed" needs a file that is managed)
+        top = self.fresh("hk11-key")
+        git(top, "config", "core.hooksPath", ".githooks")
+        put(os.path.join(top, ".githooks", "pre-commit"), self.shim("pre-commit"))
+        put(os.path.join(top, ".githooks", "pre-push"), b"#!/bin/sh\necho mine\n")
+        for name in self.NAMES:
+            os.chmod(os.path.join(top, ".githooks", name), 0o755)
+        # architecture, not index: the index file is read as a record (an overview), and the shim is no overview
+        self.cfg_text(self.with_paths(architecture=".githooks/pre-commit"), root=top)
+        self.refused("FAIL upgrade.conflict: githooks.pre-push: foreign", "--hooks", "no", root=top)
+        pl = self.pl(top, "--hooks", "no")
+        self.assertEqual((pl.writes, pl.records, pl.removals, pl.hooks, pl.notes), ((), (), (), (), ()))
+        self.assertEqual(pl.conflicts, ("githooks.pre-push: foreign",))
 
     def test_upgrade_named_and_managed_two_keys_listed(self):  # R11: every conflict is listed, none twice
         top = self.fresh("r11two")
