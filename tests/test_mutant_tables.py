@@ -1,13 +1,14 @@
 """Task PB-LINT (records stream 34; owner Q-PB-1 (a), 2026-12-15; planted-bug-audit-2026-12-15.md section 5 (a)): the lint of the
 planted-bug tables under ``.strict-delivery/mutants/``.
 
-The four checks (stream-common lines 70, 84, 100) over every table as it is staged in the git index (in CI the index is HEAD):
+The checks (stream-common lines 70, 84, 100) over every table as it is staged in the git index (in CI the index is HEAD):
 
     84.1   one id per non-GUARD target line, over all tables (a message id is not counted here; see 70);
     70     one id per message: one message id for each string token of a line, over all tables;
     84.2   a comparison swap only on the boundary: > and >=, < and <=, == and !=, in and not in, is and is not;
     dup    no two ids, in any tables, with the same effect (identical mutated target, ``<expr> is not object()`` read as True);
-    guard  a GUARD literal in every table (``GUARD = ()`` counts: it says that no id is a guard id).
+    guard  a GUARD literal in every table (``GUARD = ()`` counts: it says that no id is a guard id);
+    unclassified  no id whose ``old`` or ``new`` holds an f-string with a brace (see VERSION DIFFERENCES): it has no kind.
 
 and, besides them, ``load``: a table or a target that cannot be read as the check needs it (see below).
 
@@ -25,10 +26,10 @@ exactly once in its target's bytes (overlapping occurrences count, as in ``tests
 table that is none of those three assignments is left to the CI runner.
 
 THE LINE AND THE KIND OF AN ID. The line of an id is the 1-based line of the start of ``old`` in the target. Its kind comes from the
-``tokenize`` tokens of ``old`` and ``new`` (an f-string is one STRING token on every interpreter; a text that does not tokenize, holds
-an ERRORTOKEN, a form of the list below or ever closes more brackets than it has opened has no kind): a MESSAGE when both have the
-same token types and every differing token is a STRING; a comparison SWAP when the only difference is one comparison operator,
-``not in`` and ``is not`` counted as one operator; else other.
+``tokenize`` tokens of ``old`` and ``new`` (an f-string without a brace is one STRING token on every interpreter; a text that holds
+an f-string with a brace, does not tokenize, holds an ERRORTOKEN, a form of the list below or ever closes more brackets than it has
+opened has no kind): a MESSAGE when both have the same token types and every differing token is a STRING; a comparison SWAP when
+the only difference is one comparison operator, ``not in`` and ``is not`` counted as one operator; else other.
 
 VERSION DIFFERENCES of ``tokenize``, each decided so that every interpreter gives one verdict (or, for the second, a stated limit):
     - a fragment that closes more brackets than it opens (``or a == b):``) raises TokenError on 3.9 and tokenizes on 3.12+; the
@@ -36,15 +37,20 @@ VERSION DIFFERENCES of ``tokenize``, each decided so that every interpreter give
       interpreter: ``_tokens`` returns None when the depth of ``(``, ``[``, ``{`` goes below 0 at any token.
     - an identifier holding a code point assigned after Unicode 13 (U+1E030 is Unicode 15.0) is an ERRORTOKEN on 3.9 and a NAME on
       3.12+; the real tables hold none, and the same code point inside a string token is a STRING on both (row K2).
-    - the other differences (F-20261215-4gic): an ``old`` or ``new`` that holds one of these forms (outside an f-string, but for
-      the last) has no kind on every interpreter: a CR that ends no CRLF (3.9 ERRORTOKEN, 3.12+ a line end); a last line that is a
+    - the other differences (F-20261215-4gic): an ``old`` or ``new`` that holds one of these forms (outside a string token)
+      has no kind on every interpreter: a CR that ends no CRLF (3.9 ERRORTOKEN, 3.12+ a line end); a last line that is a
       comment (3.9 adds a NEWLINE token after it, 3.12+ does not) or blanks (3.12+ adds an NL token, 3.9 does not); an OP ``$``,
       ``?``, ``!`` or a backtick (3.9 ERRORTOKEN); a leading-zero integer such as ``0777`` (3.12+ one NUMBER, 3.9 two); a NUMBER
-      directly followed by a NAME or a NUMBER, as in ``0x``, ``1__0``, ``0b12`` (3.9 splits it, 3.12+ raises); an f-string whose
-      replacement fields do not close (``f"{x"``, ``f"{a)}"``, ``f"{(a}"``) or that holds a ``}`` outside a field (``f"{x}}"``)
-      (3.12+ raises, 3.9 reads one STRING token). A stated limit: what stands inside a field that closes (``f"{1_}"``, a comment
-      or a quote reused in a field) is read by 3.12+ and not by 3.9, so a fragment holding such an f-string can get a kind on one
-      interpreter only; no real id is read differently.
+      directly followed by a NAME or a NUMBER, as in ``0x``, ``1__0``, ``0b12`` (3.9 splits it, 3.12+ raises).
+    - an f-string with a brace (F-20261215-3gra): the two interpreters read what stands in a replacement field differently
+      (``f"{x"``, ``f"{x}}"``, ``f"{1_}"``, ``f"{0x}"``, a comment or a newline in a field, a quote reused in a field), so the rule
+      is on the text, before ``tokenize`` runs (``classify``): an ``old`` or ``new`` that holds an f-string prefix directly before a
+      quote (``FSTRING_QUOTE``: ``f``, ``F``, ``rf``, ``fr`` in any case, not after a letter or an underscore) and a ``{`` or ``}``
+      anywhere has no kind on every interpreter, and its id is an ``unclassified`` break. The id still counts as an other id for
+      84.1 and dup and is never a message or a swap. The rule fails closed: it also refuses a text that holds no f-string
+      (``"f" in {x}``). Without a brace an f-string is one STRING token on 3.9 and, after the merge in ``_tokens``, one STRING of
+      the same text on 3.12+ (probed: every prefix spelling and quote kind, escapes, a continuation, a triple-quoted newline, an
+      empty body, beside a plain string), so every difference between the two needs a field or a brace.
 
 DECISIONS (owner delegation, test detail; the controller ledgered D1-D5 and the fix-round rulings R1-R4):
     - 84.1 and 70 count ids over all tables, keyed by (path, line) and by (path, line, differing STRING token text) as D3 says; the
@@ -91,6 +97,9 @@ BLANK_LAST = re.compile(r"(?:\A|\n)[ \t\f]+\Z")  # a last line of blanks: 3.12+ 
 LEADING_ZERO = re.compile(r"0[0-9_]*[1-9][0-9_]*")  # a decimal integer with a leading zero (``0777``): 3.12+ one NUMBER, 3.9 two
 FSTRING_START = getattr(tokenize, "FSTRING_START", None)  # None before 3.12, where an f-string is one STRING token
 FSTRING_END = getattr(tokenize, "FSTRING_END", None)
+# an f-string prefix (f, F, rf, fr in any case) directly before a quote, not after a letter or an underscore (a name ending in f); a
+# digit before it passes (``1f"{x}"`` is a number and an f-string), so that no f-string with a brace escapes ``classify``'s refusal
+FSTRING_QUOTE = re.compile(r"""(?<![^\W\d])(?:[fF][rR]?|[rR][fF])['"]""")
 EMPTY_BLOB = "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"  # the sha1 object id of an empty file (git hash-object of an empty file)
 Row = collections.namedtuple("Row", "stem ident path line kind detail guard key")
 
@@ -194,37 +203,11 @@ def _unstable(raw):
     return False
 
 
-def _fields_closed(token):
-    """False for an f-string STRING token whose replacement fields do not close (``{x``, ``{a)}``, ``{(a}``) or that holds a ``}``
-    outside a field (``{x}}``); True for any other token. ``{{`` and ``}}`` outside a field are literal braces; inside a field every
-    ``(``, ``[``, ``{`` opens and every ``)``, ``]``, ``}`` closes one level, as the depth rule of ``_tokens`` counts them. 3.12+
-    raises on these texts and 3.9 reads the f-string as one STRING token."""
-    prefix = re.match(r"[A-Za-z]*", token).group()
-    if "f" not in prefix.lower():
-        return True
-    body, i, depth = token[len(prefix):], 0, 0
-    while i < len(body):
-        if depth == 0:
-            if body[i:i + 2] in ("{{", "}}"):
-                i += 2
-                continue
-            if body[i] == "}":
-                return False
-            if body[i] == "{":
-                depth = 1
-        elif body[i] in "([{":
-            depth += 1
-        elif body[i] in ")]}":
-            depth -= 1
-        i += 1
-    return depth == 0
-
-
 def _tokens(text):
-    """[(type, string)] of ``text`` with each f-string as one STRING token, or None (no kind) when it does not tokenize, holds an
-    ERRORTOKEN, a bare CR, a last line of blanks or a form of ``_unstable``, holds an f-string whose fields do not close
-    (``_fields_closed``), or when its tokens ever close more brackets than they have opened (3.9 raises on a text that closes more
-    than it opens, 3.12+ tokenizes it; 3.9 tokenizes ``) (`` and 3.13 raises): one verdict on every interpreter."""
+    """[(type, string)] of ``text`` with each f-string as one STRING token (an f-string with a brace never gets here: ``classify``
+    refuses it first), or None (no kind) when it does not tokenize, holds an ERRORTOKEN, a bare CR, a last line of blanks or a form
+    of ``_unstable``, or when its tokens ever close more brackets than they have opened (3.9 raises on a text that closes more than
+    it opens, 3.12+ tokenizes it; 3.9 tokenizes ``) (`` and 3.13 raises): one verdict on every interpreter."""
     if BARE_CR.search(text) or BLANK_LAST.search(text):
         return None
     try:
@@ -253,8 +236,6 @@ def _tokens(text):
                 out.append((t.type, t.string))
     open_brackets = 0
     for typ, string in out:
-        if typ == tokenize.STRING and not _fields_closed(string):
-            return None
         if typ == tokenize.OP and string in ("(", "[", "{"):
             open_brackets += 1
         elif typ == tokenize.OP and string in (")", "]", "}"):
@@ -287,7 +268,11 @@ def _comparisons(tokens):
 
 
 def classify(old, new):
-    """("message", differing old tokens), ("swap", (old operator, new operator)) or ("other", None)."""
+    """("message", differing old tokens), ("swap", (old operator, new operator)), ("other", None) or ("unclassified", None): the last
+    when ``old`` or ``new`` holds an f-string prefix before a quote (``FSTRING_QUOTE``) and a ``{`` or ``}``, checked on the text
+    before ``tokenize`` runs, so that every interpreter gives the one verdict."""
+    if any(FSTRING_QUOTE.search(text) and ("{" in text or "}" in text) for text in (old, new)):
+        return "unclassified", None
     a, b = _tokens(old), _tokens(new)
     if a is None or b is None:
         return "other", None
@@ -420,6 +405,9 @@ def lint_files(modes, read):
             lines[(row.path, row.line)].append((row.stem, row.ident))
         if row.kind == "swap" and frozenset(row.detail) not in BOUNDARY_PAIRS:
             add(row.stem, row.ident, "84.2", "%s:%d %s -> %s" % (row.path, row.line, row.detail[0], row.detail[1]))
+        if row.kind == "unclassified":
+            add(row.stem, row.ident, "unclassified", "%s:%d holds an f-string with a brace: unclassified on every interpreter "
+                "(3.9 and 3.12+ tokenize f-string fields differently)" % (row.path, row.line))
     for (path, line), ids in lines.items():
         for stem, ident in sorted(ids)[1:]:
             add(stem, ident, "84.1", "%s:%d" % (path, line))
@@ -660,9 +648,13 @@ class RulesTest(Sandbox):
             files[table_path("c%d" % i)] = table_text({"a": ("c%d.py" % i, "SENTINEL", a_new), "b": ("c%d.py" % i, "SENTINEL", b_new)},
                                                       ("a", "b"))
         breaks, where = lint(self.build(files))
+        holds_fstring = ("Y6 an f-string in the compared expression",)  # the one ``b_new`` that holds an f-string with a brace
         for i, (name, content, a_new, b_new, is_dup) in enumerate(cases):
             with self.subTest(name):
-                self.assertEqual([b for b in breaks if b[0] == "c%d" % i], [("c%d" % i, "b", "dup")] if is_dup else [])
+                expected = [("c%d" % i, "b", "dup")] if is_dup else []
+                if name in holds_fstring:  # its fragment is unclassified (F-20261215-3gra) besides being a dup
+                    expected.append(("c%d" % i, "b", "unclassified"))
+                self.assertEqual([b for b in breaks if b[0] == "c%d" % i], expected)
 
     def test_rule_guard_required(self):  # L11, L12
         files = {"t.py": "A = alpha + beta\n"}
@@ -803,8 +795,13 @@ class RulesTest(Sandbox):
         m["f-msg-1"] = ("k.py", 'f"{v} body"', 'f"{v} bodz"')
         m["f-msg-2"] = ("k.py", 'f"{v} body"', 'f"{v} bodk"')
         breaks, where = lint(self.build({"k.py": target, table_path("pc1"): table_text(m)}))
-        # the boundary swaps (a4300, a4301) and the message ids (u-msg, f-msg-1: one message each, u-other next to a message) pass
-        self.assertEqual(breaks, [("pc1", "b4300", "84.2"), ("pc1", "b4301", "84.2"), ("pc1", "f-msg-2", "70"), ("pc1", "u-msg2", "70")])
+        # the boundary swaps (a4300, a4301) and the message id u-msg (one message, u-other next to a message) pass; the two ids on one
+        # f-string with a brace are unclassified (F-20261215-3gra), and as other ids on one line the second is an 84.1 break
+        self.assertEqual(breaks, [("pc1", "b4300", "84.2"), ("pc1", "b4301", "84.2"), ("pc1", "f-msg-1", "unclassified"),
+                                  ("pc1", "f-msg-2", "84.1"), ("pc1", "f-msg-2", "unclassified"), ("pc1", "u-msg2", "70")])
+        self.assertEqual(where[("pc1", "f-msg-1", "unclassified")], "k.py:6 holds an f-string with a brace: unclassified on every "
+                         "interpreter (3.9 and 3.12+ tokenize f-string fields differently)")
+        self.assertEqual(where[("pc1", "f-msg-2", "84.1")], "k.py:6")
         # F1a-F1f (the version difference of ``tokenize``): a fragment that ever closes more brackets than it opens has no kind on
         # every interpreter. The swaps are off the boundary (== to <), so a fragment read as a swap would be an 84.2 break; the two ids
         # on one message token would be a 70 break if the fragment were a message, and are an 84.1 break as plain ids.
@@ -826,7 +823,8 @@ class RulesTest(Sandbox):
             self.assertEqual(breaks, [("pc1-closer", "m2", "84.1"), ("pc1-closer", "s-bal", "84.2"), ("pc1-closer", "u2", "84.1")])
         # Z1-Z4 (F-20261215-4gic): the other differences of ``tokenize`` between 3.9 and 3.12+. Each id is an off-boundary swap
         # (== to <) of a line that ends in one of the forms below; a fragment holding one has no kind on every interpreter, so none
-        # is an 84.2 break. The forms of ``ok`` tokenize alike on both and stay swaps.
+        # is an 84.2 break (the first four of ``refused``, which hold an f-string with a brace, are ``unclassified`` breaks, and so
+        # are the first three of ``ok``). The other forms of ``ok`` tokenize alike on both and stay swaps.
         with self.subTest("tokenize version differences"):
             refused = [
                 'f"{x"', 'f"{a)}"', 'f"{(a}"', 'f"{x}}"',  # Z1: an f-string field with an unterminated brace, or a closer
@@ -845,7 +843,58 @@ class RulesTest(Sandbox):
             target += "# c-only\n"
             breaks, where = lint(self.build({"v.py": target, table_path("pc1-bad"): table_text(m_bad),
                                              table_path("pc1-ok"): table_text(m_ok)}))
-            self.assertEqual(breaks, [("pc1-ok", "k%02d" % j, "84.2") for j in range(len(ok))])
+            self.assertEqual(breaks, [("pc1-bad", "z%02d" % j, "unclassified") for j in range(4)]
+                             + [("pc1-ok", "k%02d" % j, "unclassified") for j in range(3)]
+                             + [("pc1-ok", "k%02d" % j, "84.2") for j in range(3, len(ok))])
+        # W1-W10 (F-20261215-3gra): an f-string with a brace has no kind on every interpreter, whatever stands in its fields: the rule
+        # is on the text (``FSTRING_QUOTE`` and a brace), so the two interpreters cannot differ. Each id is an off-boundary swap
+        # (== to <) of a line that ends in the tail: an ``unclassified`` break is the verdict of a refused tail, an 84.2 break shows
+        # that a control is read as a swap, and no break that a tail is read and is no kind.
+        with self.subTest("f-string rule"):
+            prefixes = ("f", "F", "rf", "rF", "Rf", "RF", "fr", "fR", "Fr", "FR")
+            quotes = ("'", '"', "'''", '"""')
+            pairs = [(p, q) for p in prefixes for q in quotes]
+            self.assertEqual(len(pairs), 40)
+            refused = {  # id -> tail
+                "w1": 'f"{1_}"', "w2": 'f"{0x}"', "w3": 'f"{x # c\n}"', "w4": 'f"{x\n}"', "w5": 'f"{v} body"',
+                # W10: a digit before the prefix is a number and an f-string, not a name (``1f"{1_}"``: 3.9 one STRING token, 3.13 raises)
+                "w10-1": '1f"{x}"', "w10-2": '1f"{1_}"', "w10-3": '0f"{x"', "w10-4": '1e5f"{x}"', "w10-5": '1.f"{x}"',
+                "w10-6": '9F"{x}"', "w10-7": '1rf"{x}"', "w10-8": 'a1f"{x}"',  # the last is a name and a string: a false refusal
+                "w8-3": '"f" in {x}',  # W8: a false refusal the rule accepts (fail closed)
+            }
+            for j, (p, q) in enumerate(pairs):  # W6: every prefix spelling by every quote kind around a field
+                refused["w6-%02d" % j] = "%s%s{x}%s" % (p, q, q)
+            # W8: no prefix: a name ending in f, ``"f"`` with no brace (3b.3 NA-6), a hex number then a string, ``1_f`` then a string,
+            # a name that starts with an underscore
+            controls = {"c1": 'xf"{x}"', "c2": '"f" in w', "c3": '0xf"{x}"', "c4": '1_f"{x}"', "c5": '_f"{x}"'}
+            target, m_bad, m_ctl, m_msg = "", {}, {}, {}
+            for ident, tail in sorted(refused.items()):
+                old = "%s == w %s" % (ident.replace("-", "_"), tail)
+                target += old + "\n"
+                m_bad[ident] = ("f.py", old, old.replace("==", "<", 1))
+            for ident, tail in sorted(controls.items()):
+                old = "%s == w %s" % (ident, tail)
+                target += old + "\n"
+                m_ctl[ident] = ("f.py", old, old.replace("==", "<", 1))
+            for j, (p, q) in enumerate(pairs):  # W7: no brace: a message, two ids on one token
+                old = "%s%sab%02d%s" % (p, q, j, q)
+                target += "m%02d = %s\n" % (j, old)
+                m_msg["w7-%02d-a" % j] = ("f.py", old, old.replace("ab", "ac", 1))
+                m_msg["w7-%02d-b" % j] = ("f.py", old, old.replace("ab", "ad", 1))
+            files = {"f.py": target, table_path("pc1-fbad"): table_text(m_bad), table_path("pc1-fctl"): table_text(m_ctl),
+                     table_path("pc1-fmsg"): table_text(m_msg)}
+            breaks, where = lint(self.build(files))
+            for ident in refused:
+                with self.subTest(ident):
+                    self.assertIn(("pc1-fbad", ident, "unclassified"), breaks)
+            self.assertEqual([b for b in breaks if b[0] == "pc1-fbad"], sorted(("pc1-fbad", ident, "unclassified") for ident in refused))
+            # c1, c2, c3 and c5 tokenize alike on both interpreters and are swaps (84.2); c4 has no kind on both (``1_f`` is a NUMBER
+            # then a NAME on 3.9, an error on 3.13): no break
+            self.assertEqual([b for b in breaks if b[0] == "pc1-fctl"], [("pc1-fctl", c, "84.2") for c in ("c1", "c2", "c3", "c5")])
+            # W7: brace-free f-strings are messages (the second id on a token is a 70 break, not an unclassified one)
+            self.assertEqual([b for b in breaks if b[0] == "pc1-fmsg"], [("pc1-fmsg", "w7-%02d-b" % j, "70") for j in range(40)])
+            self.assertEqual(where[("pc1-fbad", "w1", "unclassified")], "f.py:1 holds an f-string with a brace: unclassified on every "
+                             "interpreter (3.9 and 3.12+ tokenize f-string fields differently)")
 
 
 class RealTreeTest(unittest.TestCase):
