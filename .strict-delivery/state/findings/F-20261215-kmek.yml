@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261215-kmek
-status: in-progress
+status: fixed-unpinned
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/docs-d1-review-2.md F-1
 severity: MEDIUM
 class: "cites written on 8abba30f ledger numbering read 6 lines late after the move: members: .strict-delivery/state/findings/F-20261215-ewci.yml:26 (:1197, :1201, :1264), pr-docs-d1-body.md:18 and :7/:20 (main ledger is a prefix), stream-docs-1-log.md:15"
@@ -15,7 +15,8 @@ owner:
   plan: 2026-10-31-strict-delivery-framework
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 6427a5a63b5997f6070fda478b17ec4ad585ca5d
 history:
   - status: open
     sha: 6d3bcbf7b53e996c63d5bcaa864bdd25ca5ef4cf
@@ -26,6 +27,9 @@ history:
   - status: in-progress
     sha: 6d3bcbf7b53e996c63d5bcaa864bdd25ca5ef4cf
     by: controller-docs1
+  - status: fixed-unpinned
+    sha: 6427a5a63b5997f6070fda478b17ec4ad585ca5d
+    by: controller-docs1 (ewci cites moved to :1191, :1195, :1258, checked against the ledger at this tree; PR body and log corrected outside git)
 review_round: 2
 caused_by_change: true
 dimension: ledger line numbering
