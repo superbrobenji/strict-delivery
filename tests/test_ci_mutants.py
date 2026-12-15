@@ -5424,6 +5424,14 @@ class BudgetTest(Fx):
         # Mutated path: _verdict raises the same kind of AttributeError in _one_row, which the one ``except Exception`` of _run_rows
         # around _one_row turns into the ERROR line of the id (exit 1); _mutated_run's ``finally`` has put the file back.
         # (The budget left, 1500 s, is more than --timeout, 900 s: ``run`` itself does not read ``timed_out`` of a Result here.)
+        # Budget left at or below --timeout (F-20261215-89mt, owner Q-REC32-1 (a) "as today": no production change, pinned as it
+        # is): ``run`` reads ``timed_out`` of the two Results right after ``_run_pair`` (``remaining <= timeout and any(r.timed_out
+        # ...)``), so the AttributeError is raised inside ``run``, before ``_verdict`` could. Baseline path: ``baseline()``'s one
+        # ``except Exception`` around ``run`` keeps it as the reason the unit failed, and each id gets its own line ``iK: ERROR |
+        # baseline failed: <its KILL module>: AttributeError: ...``; nothing is mutated, the part goes on to the end (exit 1).
+        # Mutated path: ``_mutated_run``'s ``except Exception`` (the mutation was written, its ``finally`` puts the file back)
+        # gives the line ``iK: ERROR | AttributeError: ...``, the same text as the ``_run_rows`` handler gives above (exit 1).
+        # (--budget 900 is the boundary: remaining equals --timeout, and ``<=`` holds.)
         self.repo()
         group = getattr(builtins, "Base" + "Exception" + "Group", None)  # absent on 3.9
         for label, make in (("a BaseException that is no group", lambda: SeamStop("seam")),
@@ -5434,10 +5442,14 @@ class BudgetTest(Fx):
                     self.skipTest("the group type of PC1 row K3 does not exist on this interpreter (new in Python 3.11)")
                 for phase in ("baseline", "mutated"):
                     self.pc1_phase(label + ", " + phase, make(), phase)
+                for budget in (100, ci_mutants.DEFAULT_TIMEOUT):  # the budget left is at or below --timeout
+                    for phase in ("baseline", "mutated"):
+                        self.pc1_phase("%s, %s, budget %d" % (label, phase, budget), make(), phase, budget)
 
-    def pc1_phase(self, label, exc, phase):
+    def pc1_phase(self, label, exc, phase, budget=None):
         """One run of the SIMPLE part whose ``execute`` raises ``exc`` in every unmutated run (phase ``baseline``) or in every
-        mutated run (phase ``mutated``), on both interpreters."""
+        mutated run (phase ``mutated``), on both interpreters. ``budget`` None: the default budget (1500 s, more than --timeout);
+        else --budget of that many seconds (at or below --timeout, 900 s: the case of F-20261215-89mt)."""
         seen = []
 
         def policy(py, mods, mutated):
@@ -5446,8 +5458,8 @@ class BudgetTest(Fx):
             return PASS
         fake = Fake(self.root, policy)
         path = os.path.join(self.tmp, "github_output_%d" % next(COUNTER))
-        argv = self.argv()
-        if phase == "baseline":
+        argv = self.argv(extra=[] if budget is None else ["--budget", str(budget)])
+        if phase == "baseline" and budget is None:
             out, err = io.StringIO(), io.StringIO()
             with mock.patch.object(threading, "excepthook", seen.append), contextlib.redirect_stdout(out), \
                     contextlib.redirect_stderr(err), mock.patch.object(ci_mutants, "IDS_PER_PART", self.ipp):
@@ -5463,17 +5475,22 @@ class BudgetTest(Fx):
         else:
             with mock.patch.object(threading, "excepthook", seen.append):
                 code, out, err = self.call(argv, execute=fake, clock=StepClock(), env={"GITHUB_OUTPUT": path})
-            want = ["i1: ERROR | AttributeError: 'NoneType' object has no attribute 'timed_out'",
-                    "i2: ERROR | AttributeError: 'NoneType' object has no attribute 'timed_out'"]
+            error = "AttributeError: 'NoneType' object has no attribute 'timed_out'"
+            if phase == "baseline":  # (a budget at or below --timeout only) each id has the line of the baseline of its KILL module
+                want = ["i1: ERROR | baseline failed: tests.test_a: " + error, "i2: ERROR | baseline failed: tests.test_b: " + error]
+                calls, mutated_calls = 4, 0  # the two baselines, each on both interpreters; no id ran, nothing was mutated
+            else:
+                want = ["i1: ERROR | " + error, "i2: ERROR | " + error]
+                calls, mutated_calls = 8, 4  # two baselines and two ids, each on both interpreters
             self.assertEqual((code, err), (1, ""), (label, out))
             self.assertEqual([m.group(0) for m in LINE.finditer(out)], want, label)
             with open(path, encoding="utf-8") as fh:  # the part wrote its lines: the ERROR lines are what the summary reads
                 m = re.fullmatch(r"lines_1=(zlib1:[A-Za-z0-9+/]*={0,2})\n", fh.read())
             self.assertIsNotNone(m, label)
             self.assertEqual(unwire(m.group(1)), want, label)
-            self.assertEqual(len(seen), 4, label)  # i1's two runs and i2's two runs
-            self.assertEqual(len(fake.calls), 8, label)  # two baselines and two ids, each on both interpreters
-            self.assertEqual(len(fake.mutated_calls()), 4, label)
+            self.assertEqual(len(seen), 4, label)  # four threads end on exc: two pairs of runs (the two baselines, or i1's and i2's)
+            self.assertEqual(len(fake.calls), calls, label)
+            self.assertEqual(len(fake.mutated_calls()), mutated_calls, label)
         self.assertEqual({a.exc_type for a in seen}, {type(exc)}, label)
         self.assertEqual(self.status(), "", label)
         self.assertEqual(self.read("src/a.py"), BASE_FILES["src/a.py"].encode(), label)
