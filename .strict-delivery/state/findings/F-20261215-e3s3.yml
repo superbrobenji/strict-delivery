@@ -1,0 +1,29 @@
+schema: finding/1
+id: F-20261215-e3s3
+status: open
+source: config run 41, P delta review R-a (C102 ch/c41-4e1-ra.md F-R1; C105 ch/c41-4e1-ra2.md S1 SURVIVED); remainder of F-20261214-yha3
+severity: LOW
+class: "GateError handlers in gates/tools/upgrade.py that return or set a default instead of refusing, with no test that reaches them: _hook_notes except GateError (no main worktree, reachable with git init --separate-git-dir; mutant S1 re-raise SURVIVED), _record_row except GateError: writable = False (:351-352). Search: grep -n 'except GateError' -A2 gates/tools/upgrade.py (12 handlers, 10 re-raise or record)"
+siblings: []
+cites:
+  - file: gates/tools/upgrade.py
+    lines: 634-640
+    sha: 035c433bd3ea8251b035ed7f8bdd840b31d56ffe
+  - file: gates/tools/upgrade.py
+    lines: 349-353
+    sha: 035c433bd3ea8251b035ed7f8bdd840b31d56ffe
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 035c433bd3ea8251b035ed7f8bdd840b31d56ffe
+    by: stream-config-41
+review_round: 2
+caused_by_change: true
+dimension: GateError handlers that swallow the error x tests

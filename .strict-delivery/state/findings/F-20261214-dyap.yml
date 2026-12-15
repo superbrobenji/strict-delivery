@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261214-dyap
-status: open
+status: closed
 source: config run 38, task review R2 (C92) of Task 4e.1 child P, ch/c38-4e1-r2.md F2
 severity: MEDIUM
 class: "tag reader for kind/0: the config reader (_tag_error via schema._TAG [1-9], upgrade.py:167-175) gives 'schema: must be config/2' where D: CF12 says FAIL upgrade.migrate..strict-delivery/config.yml: no registered migration from config/0; the record (RECORD_TAG) and markdown (MARKDOWN_TAG) readers give the gap text, as D: MG5 says"
@@ -16,11 +16,16 @@ owner:
   task: 4e.1
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - e49691003eb2a1a9a6cb54626d8ccb79a1d3e6bd
 history:
   - status: open
     sha: f1a24080f57690f18b0a5b2c1849ef9f229c110f
     by: stream-config-38
+  - status: closed
+    sha: 035c433bd3ea8251b035ed7f8bdd840b31d56ffe
+    by: "stream-config-41 (PF1a C97 e4969100; delta review R-a ch/c41-4e1-ra.md: config/0 a gap, controls unchanged, all three readers read 0; the markdown cases' mutant proof is T1, a child record)"
 review_round: 1
 caused_by_change: true
 dimension: kind/0 tags x the three tag readers
+resolved_by: 2026-10-31-strict-delivery-framework

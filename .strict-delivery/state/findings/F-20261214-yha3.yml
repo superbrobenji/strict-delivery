@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261214-yha3
-status: open
+status: closed
 source: config run 38, task review R2 (C92) of Task 4e.1 child P, ch/c38-4e1-r2.md F4
 severity: MEDIUM
 class: "rows D: states that the code does not implement: HK14 (the shared hooks directory note for a linked worktree, as init.py:1136-1137); R-DEC OQ-R11 (a) (FAIL upgrade.conflict: <path>: named by <key> and managed, for CLAUDE.md, .gitignore, the workflow, the shims, the config as a record); MG23 (a file listed by two record kinds is a conflict; upgrade.py:412 keeps the later kind)"
@@ -16,11 +16,16 @@ owner:
   task: 4e.1
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - c320cc1d4831324ed6af4d2f3184c68bc79eb256
 history:
   - status: open
     sha: f1a24080f57690f18b0a5b2c1849ef9f229c110f
     by: stream-config-38
+  - status: closed
+    sha: 035c433bd3ea8251b035ed7f8bdd840b31d56ffe
+    by: "stream-config-41 (PF1b C98 c320cc1d; delta review R-a ch/c41-4e1-ra.md and -ra2.md: R11 generator 72 = 72, CF5 and MG23 refused, S4 S5 KILLED; the untested _hook_notes except is F-R1, a child record)"
 review_round: 1
 caused_by_change: true
 dimension: "two roles for one path; D: rows unbuilt"
+resolved_by: 2026-10-31-strict-delivery-framework

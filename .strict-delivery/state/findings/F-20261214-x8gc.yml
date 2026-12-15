@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261214-x8gc
-status: open
+status: closed
 source: config run 38, task review R2 (C92) of Task 4e.1 child P, ch/c38-4e1-r2.md F5
 severity: MEDIUM
 class: "Q7 (a) hooks directory dimension untested: {hooks_dir(root) only, common dir only, both equal, both different with shims, both different with a foreign file in each}; spot mutants R2-A (upgrade.py:503 first directory) and R2-B (:545 conflict dedupe) SURVIVED on both interpreters"
@@ -16,11 +16,16 @@ owner:
   task: 4e.1
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 2fa8d8b61a125cf255a3c8552d7177f04b153050
 history:
   - status: open
     sha: f1a24080f57690f18b0a5b2c1849ef9f229c110f
     by: stream-config-38
+  - status: closed
+    sha: 035c433bd3ea8251b035ed7f8bdd840b31d56ffe
+    by: "stream-config-41 (PF2c C101: test_upgrade_hooks_dirs_product, 135 cells, 63 buildable, seed 20261218; R2-A and R2-B KILLED; delta review R-b ch/c41-4e1-rb.md: RESOLVED, product re-derived equal)"
 review_round: 1
 caused_by_change: true
 dimension: hooks directories x shim states
+resolved_by: 2026-10-31-strict-delivery-framework

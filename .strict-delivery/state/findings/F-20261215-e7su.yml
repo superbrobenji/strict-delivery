@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261215-e7su
+status: open
+source: config run 41, P delta review R-a remainder (C105 ch/c41-4e1-ra2.md T1); remainder of F-20261214-dyap
+severity: LOW
+class: "transcript lines of PF1a whose cited file bears out only part of the sentence: the K-M/PC1 TEST line (its parent half rests on red3.out, not cited), the K0 TEST line (mutant PF1A-5 kills the yaml record, front matter and finding record cases only; the markdown cases ledger/0 and overview/0 of test_upgrade_kind_zero_is_a_gap are pinned by no planted id)"
+siblings: []
+cites:
+  - file: .strict-delivery/state/plans/2026-10-31-strict-delivery-framework/mutations/4e1-upgrade.md
+    lines: "8"
+    sha: 035c433bd3ea8251b035ed7f8bdd840b31d56ffe
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 035c433bd3ea8251b035ed7f8bdd840b31d56ffe
+    by: stream-config-41
+review_round: 2
+caused_by_change: true
+dimension: PF1a transcript lines x cited files

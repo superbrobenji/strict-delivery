@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261214-p6bb
-status: open
+status: closed
 source: config run 38, task review R2 (C92) of Task 4e.1 child P, ch/c38-4e1-r2.md F3
 severity: MEDIUM
 class: "D: per-value rows with no test (the code is right where the reviewer probed): RT3, RT5, RT9, CF6, CF8, CF11, CF14/CI6/CI7, PF5, PF6, PF9, PF11, PO7-PO10, MG16, MG21, the untested markdown kinds (in-force, merged-log, mutation-transcript, review-report, status, sync-log), BK10, BK11, BK14, CI18, CI21, CI23, CI24, HK3, HK8, HK11, HK15, HK16 (ch/c38-4e1-r2.md F3 lists each value)"
@@ -16,11 +16,18 @@ owner:
   task: 4e.1
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 0c59427d95c8fc6274c3fb53949ad4bd436c43b2
+  - 095b0339fa4b1a1e3a35b370ee40c9b445012822
+  - 2fa8d8b61a125cf255a3c8552d7177f04b153050
 history:
   - status: open
     sha: f1a24080f57690f18b0a5b2c1849ef9f229c110f
     by: stream-config-38
+  - status: closed
+    sha: 035c433bd3ea8251b035ed7f8bdd840b31d56ffe
+    by: "stream-config-41 (fix round 1 PF2a C99, PF2b C100, PF2c C101: 44 D: row tests; delta review R-b ch/c41-4e1-rb.md: RESOLVED, row check clean; the HK11 corner is F-RB1)"
 review_round: 1
 caused_by_change: true
 dimension: "D: per-value rows x tests"
+resolved_by: 2026-10-31-strict-delivery-framework
