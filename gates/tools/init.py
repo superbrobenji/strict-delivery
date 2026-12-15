@@ -435,7 +435,7 @@ def _dir_plan(root: str, paths: list):
     return create, conflicts
 
 
-def _plan_block(root: str, kind: str, body: str, version: str, notes: list, writes: list) -> None:
+def _plan_block(root: str, kind: str, body: str, writes: list) -> None:
     path = managed._KIND_FILE[kind]
     state = managed._inspect(root, path)
     if state[0] == "text":
@@ -444,10 +444,7 @@ def _plan_block(root: str, kind: str, body: str, version: str, notes: list, writ
         except GateError:
             found = None  # malformed: managed.plan reports it as a conflict
         if found is not None and found.kind == kind:  # another kind: managed.plan reports it as malformed
-            if found.version == version and found.body == body:
-                return
-            notes.append("%s: present at version %s; run /strict-delivery:upgrade" % (path, found.version))
-            return
+            return  # a present block is never rewritten; at another version or body ``doctor.existing`` refuses it (FR1-c 2a1)
     writes.append(managed.Write(path, body, kind))
 
 
@@ -1226,8 +1223,7 @@ def _plan_hooks(root: str, answers: dict, conflicts: list, notes: list, extra: _
                 foreign.append(name)
             elif state == "missing":
                 extra.hooks.append(name)
-            else:
-                notes.append("%s: present and stale; run /strict-delivery:upgrade" % os.path.join(hooks, name))
+            # any other FAIL state (stale): no write and no note here; ``doctor.existing`` refuses it (FR1-c 2a1)
     extra.hook_names = [n for n in githooks.NAMES if n not in foreign]
     try:
         main = gitinfo.main_worktree(root)
@@ -1272,8 +1268,8 @@ def _build(root: str, answers: dict) -> tuple:
         extra.dirs, dir_conflicts = _dir_plan(root, paths)
         if extra.config_path:
             extra.dirs = [d for d in extra.dirs if d != ".strict-delivery"]
-        _plan_block(root, "claude-block", templates.claude_block_body(cfg), version, notes, writes)
-        _plan_block(root, "gitignore-block", templates.gitignore_block_body(cfg), version, notes, writes)
+        _plan_block(root, "claude-block", templates.claude_block_body(cfg), writes)
+        _plan_block(root, "gitignore-block", templates.gitignore_block_body(cfg), writes)
         if _fold(cfg["paths"]["decisions"]) == _fold(cfg["paths"]["findings"]):  # decision U-3 (a), F-20261125-38fh
             raise _input("two ignore lines are equal: %s/index.yml" % cfg["paths"]["findings"])
         if answers["ci"]:
