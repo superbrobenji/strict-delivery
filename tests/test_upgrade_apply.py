@@ -292,6 +292,80 @@ class TestNewlyFailing(Apply):
         self.assertIn("-<!-- strict-delivery:begin schema=claude-block/1 version=0.0.9 -->", out)
 
 
+PF_CLAIM = ("schema: claim/1\ndocument: docs/a.md\nclaims:\n  - id: C-20261111-abcd\n    text: t\n    cites:\n"
+            "      - path: docs/b.md\n        blob: %s\n    direct: d\n    contradiction: c\n    by: x\n")
+PF_CLAIM_PATH = ".strict-delivery/state/claims/docs--a.yml"
+PF_ZERO_BLOB = "0" * 40
+PF_STALE_ID = "claims.stale.C-20261111-abcd"
+PF_CITE_ID = "cites.line.docs/b.md:3"
+PF_LIGHT = ("schema.", "register.", "decisions.", "run_all.version")  # run_all.PROFILE_GATES["light"], then the version line
+PF_DROPPED = ("claims.", "cites.", "evidence.", "index.")  # the gates strict has and light has not
+
+
+class TestProfileChangeGateList(Apply):
+    """Row PF11 (D:232): ``run_all.check`` after the write runs the new profile's gate list; ``doctor.check`` is stubbed (CD10)."""
+
+    def repo(self, name, profile, claims_defect, cites_defect):
+        """Two docs, a claim file citing ``docs/b.md`` and the config at the profile, committed. The claim's blob is the
+        wrong one with ``claims_defect`` (``claims.stale``); ``docs/b.md`` cites ``docs/a.md:99`` (a file of 2 lines) with
+        ``cites_defect`` (``cites.line``). A scratch run of ``run_all.check`` showed that neither defect makes a ``schema.*`` line FAIL."""
+        top = self.fresh(name)
+        put(os.path.join(top, "docs/a.md"), "# A\nline two\n")
+        put(os.path.join(top, "docs/b.md"), "# B\n\nSee `docs/a.md:%d`.\n" % (99 if cites_defect else 2))
+        blob = PF_ZERO_BLOB if claims_defect else git(top, "hash-object", os.path.join(top, "docs", "b.md"))
+        put(os.path.join(top, PF_CLAIM_PATH), PF_CLAIM % blob)
+        put(os.path.join(top, CFG), "schema: config/2\nframework_version: 0.1.0\nprofile: %s\n" % profile)
+        commit_all(top, "claims and cites, " + profile)
+        return top, git(top, "hash-object", os.path.join(top, "docs", "b.md"))
+
+    def run_profile(self, top, profile):
+        """``(code, out, err), runs``: apply ``--profile <profile>``, and each ``run_all.check`` run as ``[(status, id)]``."""
+        runs, real = [], run_all.check
+
+        def record(args):
+            res = real(args)
+            runs.append([(ln.status, ln.id) for ln in res.lines])
+            return res
+        stub = Result("doctor", [Line("PASS", "doctor.ok", "")])
+        with mock.patch.object(doctor, "check", return_value=stub), mock.patch.object(run_all, "check", side_effect=record):
+            return self.apply("--profile", profile, root=top), runs
+
+    def test_upgrade_profile_change_gate_list(self):
+        # PF11-a, PF11-c: strict to light, claims and cites FAIL before
+        top, blob = self.repo("pf-a", "strict", True, True)
+        (code, out, err), runs = self.run_profile(top, "light")
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertNotIn("newly failing:", out)
+        before, after = runs
+        self.assertIn(("FAIL", PF_STALE_ID), before)
+        self.assertIn(("FAIL", PF_CITE_ID), before)
+        self.assertEqual([i for s, i in before if s == "FAIL"], [PF_STALE_ID, PF_CITE_ID])  # the only two lines that FAIL
+        self.assertTrue(all(i.startswith(PF_LIGHT) for s, i in after), after)  # PF11-c: the light list only
+        self.assertFalse([i for s, i in after if i.startswith(PF_DROPPED)], after)
+        self.assertEqual([s for s, i in after if s != "PASS"], [])
+        # PF11-b: strict to light, claims and cites PASS before
+        top, blob = self.repo("pf-b", "strict", False, False)
+        (code, out, err), runs = self.run_profile(top, "light")
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertNotIn("newly failing:", out)
+        before, after = runs
+        self.assertIn(("PASS", "claims.stale"), before)
+        self.assertIn(("PASS", "cites.line"), before)
+        self.assertEqual([s for s, i in before if s != "PASS"], [])
+        self.assertFalse([i for s, i in after if i.startswith(PF_DROPPED)], after)
+        # PF11-d: light to strict, a stale claim: absent before, FAIL after
+        top, blob = self.repo("pf-d", "light", True, False)
+        (code, out, err), runs = self.run_profile(top, "strict")
+        before, after = runs
+        self.assertFalse([i for s, i in before if i.startswith(PF_DROPPED)], before)
+        self.assertIn(("FAIL", PF_STALE_ID), after)
+        self.assertEqual(code, 1)
+        self.assertEqual(err, "")
+        self.assertTrue(out.endswith("newly failing:\nFAIL %s: cites.0: docs/b.md has blob %s; the claim records %s\n"
+                                     % (PF_STALE_ID, blob, PF_ZERO_BLOB)), out)
+        self.assertEqual(out.count("newly failing:"), 1)
+
+
 class TestDiff(Apply):
     """Row AP3: the git diff of the paths apply wrote (Q12 (a), OQ-R10 (a)), then the untracked names."""
 
@@ -552,6 +626,26 @@ class TestWriteFailure(Apply):
         self.no_write(top, os.path.dirname(HANDOFF))
         with FakeStep("handoff", 1):
             self.check(top, (), "%s: cannot write (Permission denied)" % HANDOFF, "nothing")
+
+    def test_apply_write_failure_cannot_read_lists_written(self):  # 8M-4 (CD12; AP17 D:273): CLAUDE.md is an overwrite target
+        if ROOT_EUID:
+            self.skipTest("root ignores the read bit")
+        top = self.old_repo("wf-cannot-read")
+        put(os.path.join(top, CLAUDE_MD), claude_block("0.0.9"))
+        commit_all(top, "old block")
+        path = os.path.join(top, CLAUDE_MD)
+        self.addCleanup(os.chmod, path, 0o644)
+
+        def lose_read(name, n):  # after the plan, inside the before-run, before the first write
+            if (name, n) == ("doctor", 0):
+                os.chmod(path, 0o000)
+        with FakeChecks(on_call=lose_read) as fc:
+            got = self.apply(root=top)
+        self.assertEqual(got, (1, "FAIL upgrade.write: CLAUDE.md: cannot read (Permission denied)\nwritten: %s\n" % CFG, ""))
+        self.assertEqual([c[0] for c in fc.calls], ["doctor", "run_all"])  # the before-run only: no after-run
+        os.chmod(path, 0o644)
+        self.assertEqual(self.read(top, CFG), NEW)  # the config was written before the refusal and stays (no rollback)
+        self.assertEqual(self.read(top, CLAUDE_MD), claude_block("0.0.9"))  # not rolled back, not written
 
 
 class TestChangedBetweenPlanAndWrite(Apply):
