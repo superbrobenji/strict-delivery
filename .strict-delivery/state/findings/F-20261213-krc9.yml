@@ -1,0 +1,36 @@
+schema: finding/1
+id: F-20261213-krc9
+status: fixed-unpinned
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk22-fr.md F2
+severity: MEDIUM
+class: "a bound agent's git command that writes a local branch through a fetch refspec, which ref_refusals (gates/lib/bashpolicy.py:1810) misses: a pull refspec with a non-empty destination (git pull r a:b, +a:b, --rebase r a:b, r a:refs/heads/b, --force r +a:b); a configured remote.<r>.fetch value with a local-branch destination read by git fetch, git fetch <r>, git pull, git pull <r>, git remote update; ruling 1 of hooks stream controller 22 (spec :174 'a fetch into a local branch'); domain row RF22's pull pass changes to refused; legacy remotes and url.<x>.insteadOf stay F-20261210-xuaj (Task 3b.4)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.3
+pin: null
+ruling: null
+evidence:
+  - c505d7b031ad5c5507ade05a96603c32a25d28d8
+  - c505d7b031ad5c5507ade05a96603c32a25d28d8:gates/lib/bashpolicy.py
+  - c505d7b031ad5c5507ade05a96603c32a25d28d8:tests/test_bashpolicy.py
+  - d2f05498e0474a3c0ab7578b9d46ff46705e8fea:.strict-delivery/state/plans/2026-10-31-strict-delivery-framework/mutations/3b.3-final-fa.txt
+history:
+  - status: open
+    sha: c88874e8b9d42df5f66812806b26bb2135e5f450
+    by: controller-hk22
+  - status: planned
+    sha: d2f05498e0474a3c0ab7578b9d46ff46705e8fea
+    by: implementer-hk22a
+  - status: in-progress
+    sha: d2f05498e0474a3c0ab7578b9d46ff46705e8fea
+    by: implementer-hk22a
+  - status: fixed-unpinned
+    sha: d2f05498e0474a3c0ab7578b9d46ff46705e8fea
+    by: implementer-hk22a
+review_round: 1
+caused_by_change: true
+dimension: local ref writes through fetch refspecs in the ref list

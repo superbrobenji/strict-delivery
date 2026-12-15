@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261213-xd3h
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk22-rv2.md U2-1 (registered by the program controller against Task 3b.3-G, 2026-12-13; reproduced by controller hk23 probe_u21.py, hook verdict only)
+severity: LOW
+class: "git subcommands outside REF_WORDS that write local branches by their own import code pass the ref list for a bound agent (run_hook exit 0 on 3.9 and 3.13 at e8b089b; git update-ref refs/heads/p4/master is refused): git p4 sync --import-local (git-p4 :4050 refPrefix refs/heads/p4/, :4058-4059 update-ref and branch -D p4), git p4 sync --branch refs/heads/<b> (fullP4Ref :1109 uses a refs/ name exactly), git p4 clone, git p4 rebase, git svn fetch and git svn fetch --all (svn-remote.<n>.fetch may map into refs/heads), git svn rebase; not run against a Perforce or Subversion server"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.3-G
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: e8b089ba5065efa79e782b2ec65f7414df28fcd4
+    by: controller-hk23
+review_round: 3
+caused_by_change: false
+dimension: git subcommands outside REF_WORDS that import into local branches

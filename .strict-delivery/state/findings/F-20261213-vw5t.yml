@@ -1,0 +1,37 @@
+schema: finding/1
+id: F-20261213-vw5t
+status: fixed-unpinned
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk22-rv1.md RV1-2
+severity: MEDIUM
+class: "option-supplied fetch refspecs with a local destination: git fetch --refmap=<spec> and --refmap <spec>, git pull --refmap=<spec> and --refmap <spec> (grep -n refmap gates/lib/bashpolicy.py: no line); for a bound agent they pass and real git creates the local branch; the base-update list's reading of --refmap with a base destination is a member to check (a member of F-20261213-krc9's class)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.3
+pin: null
+ruling: null
+evidence:
+  - 68ea68a5159fe2f44d59dd2b6e0440fa3655c0d4
+  - 68ea68a5159fe2f44d59dd2b6e0440fa3655c0d4:gates/lib/bashpolicy.py
+  - 68ea68a5159fe2f44d59dd2b6e0440fa3655c0d4:tests/test_bashpolicy.py
+  - 68ea68a5159fe2f44d59dd2b6e0440fa3655c0d4:tests/test_hook_bash_rules.py
+  - 1665a858025d91304eb7ed3de87476823ae87b2a:.strict-delivery/state/plans/2026-10-31-strict-delivery-framework/mutations/3b.3-final-fd.txt
+history:
+  - status: open
+    sha: d189b6d23ee5900eaf7f3f998c8a92af2102498b
+    by: controller-hk22
+  - status: planned
+    sha: 1665a858025d91304eb7ed3de87476823ae87b2a
+    by: implementer-hk22d
+  - status: in-progress
+    sha: 1665a858025d91304eb7ed3de87476823ae87b2a
+    by: implementer-hk22d
+  - status: fixed-unpinned
+    sha: 1665a858025d91304eb7ed3de87476823ae87b2a
+    by: implementer-hk22d
+review_round: 2
+caused_by_change: true
+dimension: local ref writes through fetch refspecs in the ref list

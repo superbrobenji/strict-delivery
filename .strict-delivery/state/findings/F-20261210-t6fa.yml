@@ -1,0 +1,33 @@
+schema: finding/1
+id: F-20261210-t6fa
+status: fixed-unpinned
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk16-3b3-fix2.md U-B
+severity: LOW
+class: "tests/test_bashpolicy.py R41NestedOperandTest.test_N9_linear: a 30 s wall-clock bound failed once at load 29-55; members (every use of the signal.alarm helper bounded() or CYCLE_BOUND in tests/test_bashpolicy.py; the grep time.(monotonic|time|perf_counter) matches none, the one process_time use at lines 1491-1494 is CPU time): EffectiveWordsTest.test_aliases :578, test_alias_cycles_end :585, test_alias_expansion_read_through_both_views :600; AliasExpansionTest.lines :1138; WayOutTailTest.status_text :1469; HooksDirPathsTest.commit :1492; LinearTimeTest.test_text_refusals_linear :1626, test_text_refusals_linear_when_refusing :1633, test_commit_refusals_linear :1637; GlobalCRuleTest.test_c_option_in_text_linear :1676, test_shell_alias_texts_cycles_end :1705; WriteTextRefusalsTest.test_shell_alias_bodies_of_the_pins :1796, test_linear :1833; G2AliasGeneratedTest.test_seeded_chains :2420 and run :2432; G3GrammarGeneratedTest.run :2547; R41NestedOperandTest.test_N9_linear :4349 and :4352; LinearLists3b3Test.test_long_input_per_list :6420; RefExactTypesTest.test_linear_in_the_command_length :7017; routed to part 2b"
+siblings: []
+cites: []
+repro: "tests/test_bashpolicy.py:4349 bounded(..., 30, ...) in R41NestedOperandTest.test_N9_linear: `no answer within 30 s` once on /usr/bin/python3 at machine load 29-55 (ch/hk16-3b3-fix2.md U-B: green1.txt failed, green3 and green4 passed, write_text_refusals not edited there). bounded() at tests/test_bashpolicy.py:1601-1613 is a signal.alarm wall-clock bound."
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2-F
+pin: null
+ruling: null
+evidence:
+  - d2905d7e1e9cf7e64136e7def7945f062cea7003:tests/test_bashpolicy.py
+history:
+  - status: open
+    sha: ae335ff7837f12b9d962b943dcac946426b7c2e3
+    by: implementer-hk17g
+  - status: planned
+    sha: d2905d7e1e9cf7e64136e7def7945f062cea7003
+    by: implementer-hk18p2
+  - status: in-progress
+    sha: d2905d7e1e9cf7e64136e7def7945f062cea7003
+    by: implementer-hk18p2
+  - status: fixed-unpinned
+    sha: d2905d7e1e9cf7e64136e7def7945f062cea7003
+    by: implementer-hk18p2
+review_round: 3
+caused_by_change: false
+dimension: wall-clock bounds in tests
