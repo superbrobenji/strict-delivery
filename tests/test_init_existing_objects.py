@@ -148,25 +148,45 @@ OTHER_NAME = {"a: b": "a: x", "a (b)": "a (x)", "a: is a symlink": "a"}  # the s
 # (equal, below, above, unrelated) x spelling (exact, folded), git_hooks true. Producers (the object, by hand): a foreign hook ``pc``, ``pp``;
 # the hooks directory a file, FIFO, link, dangling link (``hk-*``); ``core.hooksPath`` a directory or file (``hp-dir``, ``hp-file``), the
 # CI workflow as a FIFO (``hp-ci``) or ``.github`` as a file (``hp-gh``: the workflow below it). Judged: the file and directory keys and
-# the context (``LABEL_KEYS``) and the CI workflow (``ci``: equal to ``hp-ci``'s object, below ``hp-gh``'s). Explicit filter
-# (``pre_named``): a cell where a line of a plan step before ``_plan_hooks`` already names the object (managed's context line for a context
-# below the object or equal to one that is no regular file; ``_doctor_planned``'s ``planned directory`` line for a key equal to a linked
-# hooks directory) and the state directories (``_dir_plan``'s line names them first): those two-line outputs predate this batch (main
-# prints them) and are reported, not changed here. An object at the top level has no ``above``; ``above`` and ``unrelated`` are spelled
-# exactly. Hardening (hook file a link, directory, FIFO: still ``foreign``), the other hook states (stale, missing, a valid shim: the
-# planned hook's line, no label) and git_hooks false (``_hook_entry_faults`` judges) are controls.
+# the context (``LABEL_KEYS``) and the CI workflow (``ci``: equal to ``hp-ci``'s object, below ``hp-gh``'s). No filter: the cells where a
+# plan step that runs before ``_plan_hooks`` (or ``_doctor_planned``, after it) already names the object are members too, under F-20261213-usck
+# (the rule of F-20261211-y6iv, one line per object; the step that runs first in ``_build`` keeps its line): managed's context line for a
+# context below the object (``parent <object> is not a directory``) or equal to one that is no regular file (``exists and is not
+# framework-managed``, ``is a symlink``) stands alone, and so does the label line where ``_doctor_planned``'s ``planned directory`` line
+# would name a key equal to a linked hooks directory (``hk-link``, architecture or index). The label line is left out only for the very object
+# an earlier line names (equal, as ``_doctor_existing`` compares labelled objects): in the ``above`` cells the earlier line names the parent,
+# another object, and both lines stand. The state directories are the product of ``skey_members`` below. An object at the top level has no
+# ``above``; ``above`` and ``unrelated`` are spelled exactly. Hardening (hook
+# file a link, directory, FIFO: still ``foreign``), the other hook states (stale, missing, a valid shim: the planned hook's line, no
+# label) and git_hooks false (``_hook_entry_faults`` judges) are controls.
 PC = ".git/hooks/pre-commit"
 FOREIGN = "#!/bin/sh\necho mine\n"
 LABEL_OBJECT = {"pc": PC, "pp": ".git/hooks/pre-push", "hk-file": ".git/hooks", "hk-fifo": ".git/hooks", "hk-link": ".git/hooks",
                 "hk-dangling": ".git/hooks", "hp-dir": ".githooks", "hp-file": ".githooks", "hp-ci": CI, "hp-gh": ".github"}
 LABEL_KEYS = ("architecture", "index", "reviews", "specs", "plans", "context")
-NOT_REGULAR = ("hk-fifo", "hk-link", "hk-dangling", "hp-dir", "hp-ci")  # objects that are no regular file: managed names a context there
 HARDENING = {"pc-link": "link-file-in", "pc-dir": "dir", "pc-fifo": "fifo"}
 HOOK_STATES = ("st-stale", "st-missing", "st-shim")
-# By hand: 10 producers x 6 keys x (equal, below) x 2 spellings = 240, less ``pre_named`` (context below: 9 x 2; context equal: 5 x 2;
-# hk-link architecture and index equal: 2 x 2) = 208; above 7 x 6 = 42; unrelated 8; ci 2 x 2 = 4; hardening 3 x 5 = 15; hook states 3;
-# git_hooks false 2.
-LABEL_COUNT = 208 + 42 + 8 + 4 + 15 + 3 + 2
+# By hand: what each producer's object is on disk (``shape_label``): a regular file, a directory, a FIFO, a link (to a directory or dangling).
+OBJECT_KIND = {"pc": "file", "pp": "file", "hk-file": "file", "hk-fifo": "fifo", "hk-link": "link", "hk-dangling": "link",
+               "hp-dir": "dir", "hp-file": "file", "hp-ci": "fifo", "hp-gh": "file", "pc-link": "link", "pc-dir": "dir",
+               "pc-fifo": "fifo"}
+# By hand: 10 producers x 6 keys x (equal, below) x 2 spellings = 240 (the 32 cells ``pre_named`` filtered before F-20261213-usck are in:
+# context below 9 x 2, context equal 5 x 2, hk-link architecture and index equal 2 x 2); above 7 x 6 = 42; unrelated 8; ci 2 x 2 = 4;
+# hardening 3 x 5 = 15; hook states 3; git_hooks false 2.
+LABEL_COUNT = 240 + 42 + 8 + 4 + 15 + 3 + 2
+# F-20261213-usck (the rule of F-20261211-y6iv held for a plan step beside a label line: the step that runs first in ``_build`` keeps its
+# line, the later one gets none, so the output has one line per object): the state keys (``STATE_KEYS``) equal to or below the object of every
+# producer, ``label_members``' 10 and ``HARDENING``'s 3, in both spellings. ``_dir_plan`` (it looks at each component with ``lstat``, so a link
+# is a conflict too) names the object when it is a file, a FIFO or a link: its line is the only one. A directory is no conflict of
+# ``_dir_plan`` (``hp-dir``, ``pc-dir``): the label line stands. A folded spelling names the object only on a file system that folds case
+# (``FS``): elsewhere it is another, absent path and the label line is the only one, as for the label members above. The pair cell
+# (``skey-pair``, H3): two configured paths at one object, a state key and ``architecture`` both equal to the foreign hook: one line for the
+# object and the layout pair line of ``_doctor_layout`` (a pair line, not an object line: it stays). Two cells of the generalisation of
+# (c) (``skey-plan-dir``, ``skey-plan-file``): ``core.hooksPath`` at a planned directory (``.claude``) and at a planned file (``CLAUDE.md``),
+# the key equal to it, the label line alone. By hand: 13 producers x 6 keys x 2 relations x 2 spellings = 312, the pair cell 1, the two cells 2.
+SKEY_PRODUCERS = tuple(LABEL_OBJECT) + tuple(HARDENING)
+SKEY_COUNT = 13 * 6 * 2 * 2 + 1 + 2
+FS: dict = {}  # "folds": the file system under the sandboxes treats upper and lower case as one name (probed once, ``Cases.setUp``)
 # Final review fix round 5 (F-20261213-uyxs, the rule of F-20261211-y6iv held exactly): a label names its own object only. A different
 # object below a labelled directory, present and faulting on its own, keeps doctor's line beside the label line (round 4's "or lies
 # below" test dropped it). The product (``below_members``) is producer x judged key x state of ``<object>/y`` x spelling of the key.
@@ -259,13 +279,15 @@ def members():
     out.extend((s, "moved" if s == "healthy-moved" else "default", "-") for s in SINGLES)
     out.extend(("name-" + site, "default", n) for site in NAME_SITES for n in NAMES)
     out.extend(("collide-" + site, "default", n) for site, n in COLLIDE.items())
-    return out + label_members() + below_members()
+    return out + label_members() + below_members() + skey_members()
 
 
-def pre_named(prod, key, rel):
-    """The explicit filter of ``label_members`` (by hand): a plan step before ``_plan_hooks`` already names the object."""
-    return (key == "context" and rel == "below" and prod != "hp-dir") or (key == "context" and rel == "equal" and prod in NOT_REGULAR) \
-        or (prod == "hk-link" and rel == "equal" and key in ("architecture", "index"))
+def skey_members():
+    """F-20261213-usck: the members ``("skey-<producer>", "default", "<state key>|<relation>|<spelling>")``, in a fixed order, then the pair
+    cell and the two cells of the generalisation of (c). No filter: every member of the product can be built."""
+    out = [("skey-" + prod, "default", "%s|%s|%s" % (key, rel, sp)) for prod in SKEY_PRODUCERS for key in STATE_KEYS
+           for rel in ("equal", "below") for sp in ("exact", "folded")]
+    return out + [("skey-pair", "default", "-"), ("skey-plan-dir", "default", "-"), ("skey-plan-file", "default", "-")]
 
 
 def label_members():
@@ -274,7 +296,7 @@ def label_members():
     for prod, obj in LABEL_OBJECT.items():
         for key in LABEL_KEYS:
             out.extend(("label-" + prod, "default", "%s|%s|%s" % (key, rel, sp)) for rel in ("equal", "below")
-                       for sp in ("exact", "folded") if not pre_named(prod, key, rel))
+                       for sp in ("exact", "folded"))
             if "/" in obj:
                 out.append(("label-" + prod, "default", key + "|above|exact"))
         if prod in ("hp-ci", "hp-gh"):
@@ -318,8 +340,9 @@ def below_members():
 # keys at two layouts (6 L, so the guarded keys are 146 + 12 L), A3 the names x sites product 2 x 4 = 8: 342 + 30 L.
 # Fix round 2: D1 and D2 make it 3 names x 5 sites = 15, and the 4 members of COLLIDE: 8 + 11 = 19, so 353 + 30 L.
 # Final review fix round 4: the label product, LABEL_COUNT = 282, so 635 + 30 L. Fix round 5: the below product, BELOW_COUNT = 216 + 42 L,
-# so 851 + 72 L.
-MEMBER_COUNT = 146 + 35 + 9 + 16 + 40 + 35 + 14 + 14 + 25 + 19 + LABEL_COUNT + BELOW_COUNT + 30 * len(LOCKED)
+# so 851 + 72 L. F-20261213-usck: the 32 cells ``pre_named`` filtered join the label product (LABEL_COUNT = 314) and the state-key product
+# adds SKEY_COUNT = 315, so 851 + 32 + 315 = 1198 + 72 L.
+MEMBER_COUNT = 146 + 35 + 9 + 16 + 40 + 35 + 14 + 14 + 25 + 19 + LABEL_COUNT + BELOW_COUNT + SKEY_COUNT + 30 * len(LOCKED)
 
 
 def snapshot(root):
@@ -560,6 +583,8 @@ def expected_label(prod, state):
     if prod == "off-shim":  # K2: the entry beside a valid shim is ``_hook_entry_faults``'s line, and the key below it adds none
         return [hook_entry_line("pre-commit")]
     line = label_line(prod, spell if key == "ci" else "exact")
+    if key == "context" and rel != "above" and managed_context_line(prod, rel, spell) is not None:  # F-20261213-usck (b)
+        return [managed_context_line(prod, rel, spell)]
     if rel != "above":
         return [line]
     where = parent_of(LABEL_OBJECT[prod])
@@ -571,6 +596,44 @@ def expected_label(prod, state):
         return [line, "%s (paths.%s) and %s (planned directory): the same path under the ASCII case map; doctor refuses this layout (%s)"
                 % (where, key, where, CHECK[key])]
     return [line]
+
+
+def sees(spell):
+    """A configured spelling reaches the object: the exact one always, the upper-case one on a file system that folds case only."""
+    return spell == "exact" or FS["folds"]
+
+
+def managed_context_line(prod, rel, spell):
+    """By hand, from ``managed._inspect``'s texts: the line of the context write at ``prod``'s object (equal) or below it, or ``None`` where
+    managed has none (the object is a directory with the context below it, a regular file with the context equal to it: the text is
+    managed's ``text`` state, no write; an upper-case spelling where the file system keeps two names)."""
+    value, kind = label_value(prod, spell), OBJECT_KIND[prod]
+    if not sees(spell):
+        return None
+    if rel == "below":
+        return None if kind == "dir" else "%s/x: parent %s is not a directory" % (value, value)
+    return None if kind == "file" else "%s: %s" % (value, "is a symlink" if kind == "link" else "exists and is not framework-managed")
+
+
+def expected_skey(prod, state):
+    """By hand (F-20261213-usck (a)): one line for the object a state key names. ``_dir_plan`` looks at each component with ``lstat`` and
+    stops at the object when it is a file, a FIFO or a link (``<object as configured>: exists and is not a directory`` or ``is a symlink``);
+    a directory is no conflict, and the label line stands. An upper-case spelling the file system keeps apart from the object is absent: the
+    label line. The pair cell: the line of the object, then the layout pair line of ``_doctor_layout`` (stays). The two plan cells: the label
+    line, no ``planned directory`` or ``planned file`` line."""
+    if prod == "pair":
+        return [PC + ": exists and is not a directory",
+                "%s (architecture) and %s (decisions): the same path under the ASCII case map; doctor refuses this layout (doctor.indexes)"
+                % (PC, PC)]
+    if prod == "plan-dir":
+        return ["core.hooksPath is set (.claude); unset it to install the hooks"]
+    if prod == "plan-file":
+        return ["core.hooksPath is set (CLAUDE.md); unset it to install the hooks"]
+    key, rel, spell = state.split("|")
+    kind = OBJECT_KIND[prod]
+    if kind == "dir" or not sees(spell):
+        return [label_line(prod, "exact")]
+    return ["%s: %s" % (label_value(prod, spell), "is a symlink" if kind == "link" else "exists and is not a directory")]
 
 
 def below_value(prod, key, spell):
@@ -611,6 +674,8 @@ def expected(m):
     obj, layout, state = m
     if obj.startswith("label-"):  # F-20261213-7aw3: an object a ``_plan_hooks`` line names by a label
         return expected_label(obj[6:], state)
+    if obj.startswith("skey-"):  # F-20261213-usck: a state key at an object a ``_plan_hooks`` line labels: one line per object
+        return expected_skey(obj[5:], state)
     if obj.startswith("below-"):  # F-20261213-uyxs: a different object below a labelled one keeps its own line
         return expected_below(obj[6:], state)
     if obj == "config":  # F-20261212-4gip: ``doctor.input``
@@ -718,6 +783,10 @@ class Cases(helpers.GitIsolatedTestCase):
         self.ans_mig = self.put_answers("mig", False, migrate=True)
         self.ans_ci = self.put_answers("ci", False, ci=True)  # W2: init plans the workflow itself
         self.locked = []  # the mode 000 paths of the member being run: the mode is restored before its sandbox is removed
+        if "folds" not in FS:  # once per process: does the file system under the sandboxes keep ``ab`` and ``AB`` one name?
+            with tempfile.TemporaryDirectory(dir=self.tmp) as probe:
+                os.mkdir(os.path.join(probe, "ab"))
+                FS["folds"] = os.path.isdir(os.path.join(probe, "AB"))
 
     def put_answers(self, name, hooks, migrate=None, ci=False):
         path = os.path.join(self.tmp, "answers-%s.yml" % name)
@@ -1006,6 +1075,16 @@ class Cases(helpers.GitIsolatedTestCase):
             key, rel, spell = state.split("|")
             value = label_value(obj[6:], spell)
             custom = {key: {"equal": value, "below": value + "/x", "above": parent_of(value)}[rel]}
+        elif obj == "skey-pair":  # F-20261213-usck, H3: a state key and ``architecture`` at one object
+            custom = {"decisions": PC, "architecture": PC}
+        elif obj == "skey-plan-dir":
+            custom = {"architecture": ".claude"}
+        elif obj == "skey-plan-file":
+            custom = {"reviews": "CLAUDE.md"}
+        elif obj.startswith("skey-"):  # F-20261213-usck: the state key at the object, or below it
+            key, rel, spell = state.split("|")
+            value = label_value(obj[5:], spell)
+            custom = {key: value if rel == "equal" else value + "/x"}
         elif obj.startswith("below-") and not state.startswith("ci|"):  # F-20261213-uyxs: the judged key at ``<object>/y``
             key, _st, spell = state.split("|")
             custom = {key: below_value(obj[6:], key, spell)}
@@ -1056,6 +1135,13 @@ class Cases(helpers.GitIsolatedTestCase):
                     self.write(path, "x\n")
         elif obj.startswith("label-"):  # F-20261213-7aw3
             answers = self.shape_label(d, root, obj[6:], state)
+        elif obj == "skey-pair":  # H3: the foreign hook is the object of both keys
+            answers = self.shape_label(d, root, "pc", state)
+        elif obj in ("skey-plan-dir", "skey-plan-file"):  # ``core.hooksPath`` at a planned directory, a planned file
+            git(root, "config", "core.hooksPath", ".claude" if obj.endswith("dir") else "CLAUDE.md")
+            answers = self.ans_on
+        elif obj.startswith("skey-"):  # F-20261213-usck: the producer's object, the state key set in ``custom`` above
+            answers = self.shape_label(d, root, obj[5:], state)
         elif obj.startswith("below-"):  # F-20261213-uyxs
             answers = self.shape_below(d, root, obj[6:], state)
         elif obj == "pc1-a7c0-hooks":
@@ -1224,8 +1310,10 @@ class TestMembers(Cases):
     def test_generator(self):  # the product of the dimensions, counted by hand
         ms = members()
         self.assertEqual((len(ms), len(set(ms))), (MEMBER_COUNT, MEMBER_COUNT))
-        self.assertEqual(MEMBER_COUNT, 923 if CAN_LOCK else 851)
+        self.assertEqual(MEMBER_COUNT, 1270 if CAN_LOCK else 1198)
         self.assertEqual(len(label_members()), LABEL_COUNT)
+        self.assertEqual(len(skey_members()), SKEY_COUNT)
+        self.assertEqual((LABEL_COUNT, SKEY_COUNT), (314, 315))
         self.assertEqual(len(below_members()), BELOW_COUNT)
         self.assertEqual(BELOW_COUNT, 258 if CAN_LOCK else 216)
         for obj, n in N_GUARDED.items():
@@ -1274,6 +1362,9 @@ class TestMembers(Cases):
 
     def test_label_named_objects(self):  # F-20261213-7aw3: an object a ``_plan_hooks`` line names by a label gets one line (y6iv)
         self.assertEqual(self.group(lambda m: m[0].startswith("label-")), LABEL_COUNT)
+
+    def test_state_key_label_one_line(self):  # F-20261213-usck: a state key at a labelled object, one line per object, exit 1, nothing written
+        self.assertEqual(self.group(lambda m: m[0].startswith("skey-")), SKEY_COUNT)
 
     def test_below_labelled_objects(self):  # F-20261213-uyxs: a different object below a labelled one keeps its own line (y6iv)
         self.assertEqual(self.group(lambda m: m[0].startswith("below-")), BELOW_COUNT)
