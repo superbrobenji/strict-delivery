@@ -525,10 +525,15 @@ class ModuleSetTest(FixtureCase):
         # test_fixture_git_isolation b, test_init_reviews a, test_init_migrate a. At weight 161 the split gave test_init_reviews a and
         # test_init_migrate b, which the old lines (b and a) did not match, and the CI run was red. test_init_reviews names the other shard
         # now, the three others stay; none dropped or loosened.
+        # Merge of origin/main 163de7e3 (#84) into PB-LINT (records stream 36; edited on purpose, a cross-stream literal of stream ci,
+        # line 18): the branch adds tests/test_mutant_tables.py (59355 bytes, weight 39) on the phase-1 tree; the split recomputed on the
+        # merged tree with the splitter's own functions (tests/ci_shards.py weight, split; N=2; scratch shards36.py): loads 2972 and 2972;
+        # the seven assertions above hold; test_init a, test_fixture_git_isolation b, test_init_reviews a, test_init_migrate b.
+        # test_init_migrate names the other shard now, the three others stay; none dropped or loosened.
         self.assertIn("test_init", a)
         self.assertIn("test_fixture_git_isolation", b)
         self.assertIn("test_init_reviews", a)
-        self.assertIn("test_init_migrate", a)
+        self.assertIn("test_init_migrate", b)
 
 
 class WeightTableTest(FixtureCase):
