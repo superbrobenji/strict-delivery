@@ -3371,6 +3371,42 @@ SHARED_WRITER_USES = {
     "tests/test_ci_changes.py": {_SHARED_WRITER: "the plan's shared writer: its tripwire test calls it and the module docstring names it"},
 }
 
+# The near paths of an exact-key exemption map (F-20261215-4in2, F-20261215-p46n; stream-common lines 79 and 113): the product of the
+# map's keys and these folds, so that no hand-written list can miss a kind of lookup mutation. Each fold is one respelling of a key
+# ``d/b`` (directory ``d``, basename ``b``) that a lookup folded away from the exact key could still find: a case fold, the basename
+# alone, ``rel.endswith(key)`` (a leading directory: ``x/``, ``./``, ``/``), ``key.endswith(rel)`` (the basename), ``rel.startswith(key)``
+# (a suffix after the key), ``key.startswith(rel)`` and a substring (a prefix of the key), a normpath (``./``, ``/./``, ``//``), a
+# sub directory, and a letter before the basename (``rel.endswith(basename)``). Every member is a different string from every key.
+PATH_FOLDS = (
+    ("case-basename", lambda d, b: d + "/" + b[0].upper() + b[1:]),
+    ("case-whole", lambda d, b: (d + "/" + b).upper()),
+    ("basename", lambda d, b: b),
+    ("sub-directory", lambda d, b: d + "/sub/" + b),
+    ("leading-directory", lambda d, b: "x/" + d + "/" + b),
+    ("leading-dot", lambda d, b: "./" + d + "/" + b),
+    ("absolute", lambda d, b: "/" + d + "/" + b),
+    ("inner-dot", lambda d, b: d + "/./" + b),
+    ("double-slash", lambda d, b: d + "//" + b),
+    ("letter-before-basename", lambda d, b: d + "/x" + b),
+    ("suffix-after-key", lambda d, b: d + "/" + b + ".bak"),
+    ("key-without-extension", lambda d, b: d + "/" + b.rsplit(".", 1)[0]),
+    ("directory-only", lambda d, b: d),
+)
+
+
+def near_paths(keys):
+    """[(key, fold name, near path)]: every key of ``keys`` under every fold of PATH_FOLDS. The filter drops a member that is
+    one of the keys (unbuildable as a near path: it is that key, or another key), an empty path (the directory of a key with none)
+    and a path that the key already has from another fold."""
+    keys = sorted(keys)
+    members = []
+    for key, (name, make) in itertools.product(keys, PATH_FOLDS):
+        directory, _, base = key.rpartition("/")
+        path = make(directory, base)
+        if path and path not in keys and path not in [p for k, _, p in members if k == key]:
+            members.append((key, name, path))
+    return members
+
 
 def outside_uses(rel, text):
     """The private names of ci_mutants that the file ``rel`` (its ``text``) uses and may not."""
@@ -3479,6 +3515,46 @@ class InterfaceNamesTest(unittest.TestCase):  # E0
             with self.subTest(("another file", name)):  # the exemption belongs to the one path
                 self.assertEqual(outside_uses("tests/test_x.py", own.replace("%s", name)), {name})
 
+    def test_no_near_path_of_the_ci_proofs_path_owns_its_private_names(self):  # F-20261215-p46n
+        # the exact-key lookup of OTHER_MODULES_PRIVATE against every near path (PATH_FOLDS x its keys): each use through the alias that
+        # the key owns is still reported in a near path, though not in the key
+        own = ("from tests import ci_proofs as ALIAS\nfrom tests import ci_mutants\nreal = ALIAS.NAME\n"
+               "mock.patch.object(ALIAS, 'NAME', real)\nself.assertRaises(ALIAS.NAME, f)\nx = getattr(ALIAS, 'NAME')\n")
+        members = near_paths(OTHER_MODULES_PRIVATE)
+        self.assertEqual({key for key, _, _ in members}, set(OTHER_MODULES_PRIVATE))
+        for key, aliases in sorted(OTHER_MODULES_PRIVATE.items()):
+            for alias, names in sorted(aliases.items()):
+                self.assertEqual(names, {"_Refused", "_" + "git"})  # (cp._Refused and cp._git: the two names the reports of 6bwj name)
+                for name in sorted(names):
+                    text = own.replace("ALIAS", alias).replace("NAME", name)
+                    with self.subTest((key, alias, name, "the key")):
+                        self.assertEqual(outside_uses(key, text), set())  # the exact key owns the name
+                    for _, fold, path in [m for m in members if m[0] == key]:
+                        with self.subTest((key, alias, name, fold, path)):
+                            self.assertEqual(outside_uses(path, text), {name}, path)  # a near path does not
+
+    def test_the_near_path_generator_builds_every_fold_for_every_key(self):  # F-20261215-4in2, F-20261215-p46n: the generator, checked
+        for owner in (OTHER_MODULES_PRIVATE, SHARED_WRITER_USES):
+            members = near_paths(owner)
+            self.assertEqual(len(members), len(owner) * len(PATH_FOLDS))  # none of the real keys filters a member
+            self.assertEqual({fold for _, fold, _ in members}, {name for name, _ in PATH_FOLDS})
+            self.assertEqual(len(PATH_FOLDS), len({name for name, _ in PATH_FOLDS}))
+            for key, fold, path in members:
+                self.assertNotIn(path, owner, (key, fold))  # a different string from every key
+                self.assertNotEqual(path, "", (key, fold))
+            self.assertEqual(len({(key, path) for key, _, path in members}), len(members))
+        # the filter: a fold that gives another key, or the same path twice for one key, is dropped
+        got = near_paths(["tests/x.py", "x.py"])
+        self.assertNotIn("x.py", [path for key, fold, path in got if key == "tests/x.py"])  # its basename fold is the other key
+        self.assertEqual([m for m in got if m[0] == "tests/x.py" and m[1] == "basename"], [])
+        self.assertIn(("tests/x.py", "sub-directory", "tests/sub/x.py"), got)
+        self.assertEqual([m for m in got if m[0] == "x.py" and m[1] == "basename"], [])  # its own basename is itself
+        self.assertEqual([m for m in got if m[0] == "x.py" and m[1] == "directory-only"], [])  # its directory is empty: no path
+        self.assertEqual([m for m in got if m[0] == "x.py" and m[1] == "double-slash"], [])  # "//x.py" is the absolute fold's path already
+        self.assertEqual(len([m for m in got if m[0] == "x.py"]), len(PATH_FOLDS) - 3)
+        self.assertEqual(len([m for m in got if m[0] == "tests/x.py"]), len(PATH_FOLDS) - 1)
+        self.assertEqual(near_paths([]), [])
+
     def test_the_shared_writer_is_exempt_in_its_two_paths_only_and_no_other_private_name_is(self):  # F-20261214-ewjf
         name = _SHARED_WRITER
         self.assertEqual(sorted(SHARED_WRITER_USES), ["tests/ci_changes.py", "tests/test_ci_changes.py"])  # the two paths, by hand
@@ -3489,14 +3565,10 @@ class InterfaceNamesTest(unittest.TestCase):  # E0
                  "from tests import ci_mutants\nmock.patch.object(ci_mutants, '%s')\n", "from tests.ci_mutants import %s\n",
                  "import tests.ci_mutants as cm\ncm.%s\n", "from tests import ci_mutants\ngetattr(ci_mutants, '%s')\n",
                  "mock.patch('tests.ci_mutants.%s')\n", '"""the writer tests.ci_mutants.%s"""\n')
-        # F-20261215-vdw3: the near paths of each exempt path under each fold of the exact-key lookup (a case fold, a parent directory,
-        # the basename alone, a prefix letter), generated as the product of the two paths and the four folds: none is exempt
-        folds = (("case", lambda d, b: d + "/" + b[0].upper() + b[1:]), ("directory", lambda d, b: d + "/sub/" + b),
-                 ("basename", lambda d, b: b), ("suffix", lambda d, b: d + "/x" + b))
-        near = [make(*rel.rsplit("/", 1)) for rel, (_, make) in itertools.product(sorted(SHARED_WRITER_USES), folds)]
-        self.assertEqual(sorted(near), sorted([  # the eight members, by hand
-            "tests/Ci_changes.py", "tests/sub/ci_changes.py", "ci_changes.py", "tests/xci_changes.py",
-            "tests/Test_ci_changes.py", "tests/sub/test_ci_changes.py", "test_ci_changes.py", "tests/xtest_ci_changes.py"]))
+        # F-20261215-vdw3, F-20261215-4in2: the near paths of each exempt path under each fold of the exact-key lookup, generated as
+        # the product of the two paths and PATH_FOLDS (a case fold, a leading directory, the basename, a suffix, ...): none is exempt
+        near = [path for _, _, path in near_paths(SHARED_WRITER_USES)]
+        self.assertEqual(len(near), len(SHARED_WRITER_USES) * len(PATH_FOLDS))
         for form in forms:
             text = form.replace("%s", name)
             with self.subTest(form):
