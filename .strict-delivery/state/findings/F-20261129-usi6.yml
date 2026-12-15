@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261129-usi6
-status: open
+status: fixed-unpinned
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk11-3b2-fix7b.md C2
 severity: LOW
 class: "hook git calls that refresh a stat-dirty index: gitinfo.unstaged_paths (gates/lib/gitinfo.py:427, git diff --name-only against the work tree, no GIT_OPTIONAL_LOCKS, run twice per commit text; measured: rewrites .git/index of a stat-dirty repository for git commit --no-verify -m m, git commit -m m, git commit -am m, and also under GIT_OPTIONAL_LOCKS=0) and its not-UTF-8 fallback (gates/lib/bashpolicy.py:840, same command); other git diff calls of gates/lib that diff against the work tree and are not on the traced hook path (gitinfo.py:581 changed_paths with a revision, :743 file diff without a second revision, dispatch.py:421 numstat) refresh the same way and are listed for the owner of this record"
@@ -13,11 +13,21 @@ owner:
   task: 3b.2
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - tests/test_githooks.py
 history:
   - status: open
     sha: 722f77a357594cedc9e269856dac8c0d99792766
     by: controller
+  - status: planned
+    sha: eea667ec6ce8332dbaa4093d87af26b3ccded3de
+    by: implementer
+  - status: in-progress
+    sha: eea667ec6ce8332dbaa4093d87af26b3ccded3de
+    by: implementer
+  - status: fixed-unpinned
+    sha: eea667ec6ce8332dbaa4093d87af26b3ccded3de
+    by: implementer
 review_round: 6
 caused_by_change: false
 dimension: hook side effects on .git

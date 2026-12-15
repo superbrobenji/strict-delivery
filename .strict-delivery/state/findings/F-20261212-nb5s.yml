@@ -1,0 +1,35 @@
+schema: finding/1
+id: F-20261212-nb5s
+status: fixed-unpinned
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk20-dvb.md DB-1
+severity: LOW
+class: "statements that the gh pr merge cd form (or the Bash hook) reads no git / no state, stale after the cd form began reading the directory's git config: tests/test_hook_bash_rules.py :1597, :1710, :1870, gates/hooks/pre_bash.py :240"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.3
+pin: null
+ruling: null
+evidence:
+  - 02907b2c922fd4b05005c8952189e4756a256710
+  - 02907b2c922fd4b05005c8952189e4756a256710:gates/hooks/pre_bash.py
+  - 02907b2c922fd4b05005c8952189e4756a256710:tests/test_hook_bash_rules.py
+history:
+  - status: open
+    sha: a474e969cc63e55523e7f6e3808a41939a830216
+    by: implementer-hk21p
+  - status: planned
+    sha: c4a5541ef663a94391e4eb41aac5e25cc42c74bc
+    by: implementer-hk21p
+  - status: in-progress
+    sha: c4a5541ef663a94391e4eb41aac5e25cc42c74bc
+    by: implementer-hk21p
+  - status: fixed-unpinned
+    sha: c4a5541ef663a94391e4eb41aac5e25cc42c74bc
+    by: implementer-hk21p
+review_round: 5
+caused_by_change: true
+dimension: comments and docstrings stating what a code path reads

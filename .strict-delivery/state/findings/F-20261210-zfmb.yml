@@ -1,0 +1,33 @@
+schema: finding/1
+id: F-20261210-zfmb
+status: fixed-unpinned
+source: CI run 48554914673 (strict-delivery-mutants on acec65f), summary log .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk17-ci-acec65f-mutants-summary.log
+severity: LOW
+class: "survivors of 3b.3.py on acec65f: N167"
+siblings: []
+cites: []
+repro: "Summary log line 544: 'N167: SURVIVED | 3.9 Ran 574 tests OK ; 3.13 Ran 574 tests OK' (3b.3.py, CI run 48554914673 on acec65f): no test of the 574 run fails when N167 is applied."
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.3
+pin: null
+ruling: null
+evidence:
+  - b9ad104d21370863cca77ef010392a0ba75e7c30:tests/test_bashpolicy.py
+history:
+  - status: open
+    sha: ae335ff7837f12b9d962b943dcac946426b7c2e3
+    by: implementer-hk17g
+  - status: planned
+    sha: 2b0eb073c27fcf70f1f8634a2b8cf854a7e97f75
+    by: implementer-hk18nb
+  - status: in-progress
+    sha: 2b0eb073c27fcf70f1f8634a2b8cf854a7e97f75
+    by: implementer-hk18nb
+  - status: fixed-unpinned
+    sha: 4acf6a7dc99fa94cc89360c812b49845824eced8
+    by: implementer-hk18nb
+review_round: 3
+caused_by_change: true
+dimension: CI mutant survivors of 3b.3.py

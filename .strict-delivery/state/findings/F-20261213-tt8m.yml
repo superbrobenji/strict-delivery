@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261213-tt8m
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk21-rv.md F1
+severity: LOW
+class: "repository creations the isolation scan cannot see (tests/test_fixture_git_isolation.py is_creation sees only a call to the Name git and subprocess.*([git, ...]); covered() needs a GitIsolatedTestCase subclass): outside a covered class tests/basemover_cases.py:266 (_clone_bare through _git, this batch's 9af3ca3), :275 (_git init); inside covered classes tests/test_docmove_path_matrix.py:299, tests/test_init_over_long.py:249 (helpers.git), tests/test_fixture_git_isolation.py:212 (sub), tests/test_helpers_fixture.py:64, :240 (rawok), :535, :546, :747, :757 (raw) (line numbers at 72419f9); the creations of basemover_cases.py run under its closed ENV (GIT_CONFIG_GLOBAL=/dev/null, GIT_CONFIG_NOSYSTEM=1, HOME=/nonexistent), so isolated in substance; owner answer Q-HK21-1 (a), 2026-12-13: Task L2.1a's follow-up teaches is_creation the Attribute form and module-local wrappers"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: L2.1a-F
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 72419f98261b9302499f1950d908b6179bce0e0b
+    by: controller-hk22
+review_round: 5
+caused_by_change: true
+dimension: repository creations the isolation scan cannot see

@@ -1,0 +1,33 @@
+schema: finding/1
+id: F-20261211-jf9g
+status: fixed-unpinned
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk17-3b2f-rv3c.md U2
+severity: LOW
+class: "S1 literal stdin path spellings with a folded directory part on a case-insensitive volume: /DEV/stdin, /Dev/stdin, /dEv/stdin, /DEV/fd/0, /DEV/fd/1"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2-F
+pin: null
+ruling: null
+evidence:
+  - d2905d7e1e9cf7e64136e7def7945f062cea7003:tests/test_bashpolicy.py
+history:
+  - status: open
+    sha: fd2e7269a1d4123f626d539e763c662489a33e01
+    by: implementer-hk18nb
+  - status: planned
+    sha: d2905d7e1e9cf7e64136e7def7945f062cea7003
+    by: implementer-hk18p2
+  - status: in-progress
+    sha: d2905d7e1e9cf7e64136e7def7945f062cea7003
+    by: implementer-hk18p2
+  - status: fixed-unpinned
+    sha: d2905d7e1e9cf7e64136e7def7945f062cea7003
+    by: implementer-hk18p2
+review_round: 3
+caused_by_change: false
+dimension: run-time stdin spellings

@@ -1,0 +1,36 @@
+schema: finding/1
+id: F-20261213-x6r7
+status: fixed-unpinned
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk22-fr.md F1
+severity: MEDIUM
+class: "gh word visible only after a nested text's quote or backslash removal (gates/lib/bashpolicy.py:1953 _gh_named reads _views(text) only, not _nested_views): the -c operand of sh and bash, a stdin-shell feed (echo ... | sh), eval, env -S, watch, parallel, at every depth to NESTED_C_DEPTH; splittings g\\h, g\"\"h, g''h, ap\\i; with gh api (any method), gh pr merge, gh repo sync, gh alias set; ruling 2 of hooks stream controller 22 (spec :174)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.3
+pin: null
+ruling: null
+evidence:
+  - c505d7b031ad5c5507ade05a96603c32a25d28d8
+  - c505d7b031ad5c5507ade05a96603c32a25d28d8:gates/lib/bashpolicy.py
+  - c505d7b031ad5c5507ade05a96603c32a25d28d8:tests/test_hook_bash_rules.py
+  - d2f05498e0474a3c0ab7578b9d46ff46705e8fea:.strict-delivery/state/plans/2026-10-31-strict-delivery-framework/mutations/3b.3-final-fa.txt
+history:
+  - status: open
+    sha: c88874e8b9d42df5f66812806b26bb2135e5f450
+    by: controller-hk22
+  - status: planned
+    sha: d2f05498e0474a3c0ab7578b9d46ff46705e8fea
+    by: implementer-hk22a
+  - status: in-progress
+    sha: d2f05498e0474a3c0ab7578b9d46ff46705e8fea
+    by: implementer-hk22a
+  - status: fixed-unpinned
+    sha: d2f05498e0474a3c0ab7578b9d46ff46705e8fea
+    by: implementer-hk22a
+review_round: 1
+caused_by_change: true
+dimension: gh words in nested texts

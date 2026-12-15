@@ -1,8 +1,11 @@
 """Tests for the git helpers (gates.lib.gitinfo), on real repositories built with plain git."""
 import hashlib
 import os
+import pathlib
 import shutil
+import signal
 import subprocess
+import tempfile
 import unittest
 from unittest import mock
 
@@ -1031,6 +1034,229 @@ class RootGuardTest(Fixture):
                 with self.assertRaises(GateError) as e:
                     fn(sub, "-x", "dir")
                 self.assertEqual(str(e.exception), "ref must not start with '-'")
+
+
+class _RootStr(str):
+    pass
+
+
+class ExactRootTypeTest(Fixture):
+    """Task 3b.2-F part 2b, F-20261211-vuva (row ET, owner Q-RS4-1 (A), decision D-Q14): `unstaged_paths`, `flagged_paths`,
+    `head_sha`, `hooks_dir`, `toplevel`, `tracked_files` and `user_email` take an exact ``str`` root; a ``str`` subclass,
+    ``bytes``, ``None``, an ``int`` and a ``pathlib.Path`` are a GateError "root must be a string" (rows ET, ER3). Fix round 4
+    (review 4D1 F1, controller decision 17:47; rows ER1, ER2): ``""`` is the GateError "git rev-parse --show-toplevel: root
+    must be the repository top level" from a repository's top level, a subdirectory of it and a directory outside any
+    repository, never a path. One test per function and member; both texts are written by hand."""
+
+    NAMES = ("unstaged_paths", "flagged_paths", "head_sha", "hooks_dir", "toplevel", "tracked_files", "user_email")
+
+    def bad(self, fn, root):
+        with self.assertRaises(GateError) as cm:
+            fn(root)
+        self.assertEqual(str(cm.exception), "root must be a string")
+
+    def empty(self, fn):   # rows ER1 (cwd the top level), ER2 (cwd a subdirectory, cwd outside any repository)
+        outside = tempfile.mkdtemp(dir=self.tmp)
+        self.assertNotEqual(subprocess.run(["git", "-C", outside, "rev-parse", "--git-dir"], stdout=subprocess.PIPE,
+                                           stderr=subprocess.PIPE, check=False).returncode, 0)   # no repository there
+        before = os.getcwd()
+        self.addCleanup(os.chdir, before)
+        for label, cwd in (("top level", self.root), ("subdirectory", os.path.join(self.root, "dir")),
+                           ("outside", outside)):
+            with self.subTest(cwd=label):
+                os.chdir(cwd)
+                try:
+                    with self.assertRaises(GateError) as cm:
+                        fn("")
+                finally:
+                    os.chdir(before)
+                self.assertEqual(str(cm.exception), "git rev-parse --show-toplevel: root must be the repository top level")
+
+    def test_ET_other_types(self):   # row ER3 (review 4D1 F2): None, an int, a Path, a str subclass of "" for each function
+        for name in self.NAMES:
+            for label, root in (("None", None), ("int", 0), ("Path", pathlib.Path(self.root)),
+                                ("empty subclass", _RootStr(""))):
+                with self.subTest(fn=name, root=label):
+                    self.bad(getattr(gitinfo, name), root)
+
+    def sub(self):
+        return _RootStr(self.root)
+
+    def by(self):
+        return self.root.encode("utf-8")
+
+    # unstaged_paths
+    def test_ET_unstaged_paths_subclass(self):
+        self.bad(gitinfo.unstaged_paths, self.sub())
+
+    def test_ET_unstaged_paths_bytes(self):
+        self.bad(gitinfo.unstaged_paths, self.by())
+
+    def test_ET_unstaged_paths_empty(self):
+        self.empty(gitinfo.unstaged_paths)
+
+    def test_ET_unstaged_paths_exact_str(self):
+        self.assertIsInstance(gitinfo.unstaged_paths(self.root), list)
+
+    # flagged_paths
+    def test_ET_flagged_paths_subclass(self):
+        self.bad(gitinfo.flagged_paths, self.sub())
+
+    def test_ET_flagged_paths_bytes(self):
+        self.bad(gitinfo.flagged_paths, self.by())
+
+    def test_ET_flagged_paths_empty(self):
+        self.empty(gitinfo.flagged_paths)
+
+    def test_ET_flagged_paths_exact_str(self):
+        self.assertEqual(gitinfo.flagged_paths(self.root), [])
+
+    # head_sha
+    def test_ET_head_sha_subclass(self):
+        self.bad(gitinfo.head_sha, self.sub())
+
+    def test_ET_head_sha_bytes(self):
+        self.bad(gitinfo.head_sha, self.by())
+
+    def test_ET_head_sha_empty(self):
+        self.empty(gitinfo.head_sha)
+
+    def test_ET_head_sha_exact_str(self):
+        self.assertEqual(gitinfo.head_sha(self.root), self.head)
+
+    # hooks_dir
+    def test_ET_hooks_dir_subclass(self):
+        self.bad(gitinfo.hooks_dir, self.sub())
+
+    def test_ET_hooks_dir_bytes(self):
+        self.bad(gitinfo.hooks_dir, self.by())
+
+    def test_ET_hooks_dir_empty(self):
+        self.empty(gitinfo.hooks_dir)
+
+    def test_ET_hooks_dir_exact_str(self):
+        self.assertEqual(gitinfo.hooks_dir(self.root), os.path.join(self.root, ".git", "hooks"))
+
+    # toplevel
+    def test_ET_toplevel_subclass(self):
+        self.bad(gitinfo.toplevel, self.sub())
+
+    def test_ET_toplevel_bytes(self):
+        self.bad(gitinfo.toplevel, self.by())
+
+    def test_ET_toplevel_empty(self):
+        self.empty(gitinfo.toplevel)
+
+    def test_ET_toplevel_exact_str(self):
+        self.assertEqual(os.path.realpath(gitinfo.toplevel(self.root)), os.path.realpath(self.root))
+
+    # tracked_files
+    def test_ET_tracked_files_subclass(self):
+        self.bad(gitinfo.tracked_files, self.sub())
+
+    def test_ET_tracked_files_bytes(self):
+        self.bad(gitinfo.tracked_files, self.by())
+
+    def test_ET_tracked_files_empty(self):
+        self.empty(gitinfo.tracked_files)
+
+    def test_ET_tracked_files_exact_str(self):
+        self.assertIn("a.txt", gitinfo.tracked_files(self.root))
+
+    # user_email
+    def test_ET_user_email_subclass(self):
+        self.bad(gitinfo.user_email, self.sub())
+
+    def test_ET_user_email_bytes(self):
+        self.bad(gitinfo.user_email, self.by())
+
+    def test_ET_user_email_empty(self):
+        self.empty(gitinfo.user_email)
+
+    def test_ET_user_email_exact_str(self):
+        self.assertEqual(gitinfo.user_email(self.root), "fixture@example.invalid")
+
+
+class ConversionCellsTest(GitIsolatedTestCase):
+    """Rows CR1-CR4 (review 4D1 U3; the stated limit of ``unstaged_paths``, owner Q-HK17-1 (A), F-20261211-jkn8): a file whose
+    work-tree bytes differ from the committed bytes only in a conversion cell that ``git diff --name-only`` does not list is
+    listed by ``unstaged_paths`` (so the pre-commit hook refuses the commit) until ``git add`` stages it again. Each cell
+    commits ``a.txt`` before the attribute or config is set, then writes the work-tree bytes; the lists are written by hand."""
+
+    def cell(self, config, attributes, committed, work):
+        d = make_repo(self.work)
+        with open(os.path.join(d, "a.txt"), "wb") as fh:
+            fh.write(committed)
+        commit_all(d, "a")
+        for key, value in config:
+            git(d, "config", key, value)
+        os.makedirs(os.path.join(d, ".git", "info"), exist_ok=True)
+        with open(os.path.join(d, ".git", "info", "attributes"), "w", encoding="utf-8") as fh:
+            fh.write(attributes)
+        with open(os.path.join(d, "a.txt"), "wb") as fh:
+            fh.write(work)
+        self.assertEqual(gitinfo.unstaged_paths(d), ["a.txt"])
+        # the cell: git diff lists nothing (read second, because it may refresh a stat-dirty index)
+        self.assertEqual(git(d, "diff", "--name-only"), "")
+        git(d, "add", "a.txt")
+        self.assertEqual(gitinfo.unstaged_paths(d), [])
+
+    def test_CR1_eol_crlf_without_text(self):
+        self.cell([], "* eol=crlf\n", b"one\n", b"one\r\n")
+
+    def test_CR2_text_auto(self):
+        self.cell([], "* text=auto\n", b"one\n", b"one\r\n")
+
+    def test_CR3_core_eol_crlf_with_text(self):
+        self.cell([("core.eol", "crlf")], "* text\n", b"one\n", b"one\r\n")
+
+    def test_CR4_ident(self):   # not a line ending: the ident attribute collapses `$Id: <sha> $` to `$Id$` on add
+        self.cell([], "* ident\n", b"$Id$\n", b"$Id: 0123456789abcdef0123456789abcdef01234567 $\n")
+
+
+class GitTimeoutTest(GitIsolatedTestCase):
+    """Task 3b.3 part 1c, F-20261210-gbf7 (row TO, fail closed): every git read has a time bound; a read that exceeds it is a
+    GateError naming the command and the bound."""
+
+    ALARM = 60   # seconds: a hung read (no bound in `_run`) fails the test instead of blocking the runner
+
+    def setUp(self):
+        super().setUp()
+        self.root = make_repo(self.work)
+
+    def test_TO_the_bound_is_300_seconds(self):
+        self.assertEqual(gitinfo.GIT_TIMEOUT, 300)
+
+    def test_TO_a_normal_read_passes_the_bound_and_is_unchanged(self):
+        seen = []
+        real = subprocess.run
+
+        def spy(argv, *a, **kw):
+            seen.append(kw.get("timeout"))
+            return real(argv, *a, **kw)
+        with mock.patch.object(gitinfo.subprocess, "run", spy):
+            sha = gitinfo.head_sha(self.root)
+        self.assertEqual(sha, git(self.root, "rev-parse", "HEAD"))
+        self.assertTrue(seen)
+        self.assertEqual(set(seen), {300})
+
+    def test_TO_fifo_config_without_a_writer_times_out(self):
+        cfg = os.path.join(self.root, ".git", "config")
+        os.unlink(cfg)
+        os.mkfifo(cfg)   # inside this test's own sandbox: git opens it for reading and blocks (no writer)
+
+        def hung(signum, frame):
+            raise AssertionError("the git read hung: no time bound")
+        old = signal.signal(signal.SIGALRM, hung)
+        signal.alarm(self.ALARM)
+        try:
+            with mock.patch.object(gitinfo, "GIT_TIMEOUT", 2):
+                with self.assertRaises(GateError) as cm:
+                    gitinfo.head_sha(self.root)
+        finally:
+            signal.alarm(0)
+            signal.signal(signal.SIGALRM, old)
+        self.assertEqual(str(cm.exception), "git rev-parse --show-toplevel timed out after 2 s")
 
 
 # ======================================================================== Task P1.3: current_branch, dirty_paths,
