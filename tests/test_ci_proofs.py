@@ -1181,9 +1181,9 @@ class CacheTest(Base):
     # name comes from git's bytes through ``os.fsdecode`` (tests/ci_proofs.py:437), so it holds a lone surrogate
     UNBUILDABLE = {
         "the target": "the path of a target is refused unless it matches PATH_CHARS [A-Za-z0-9_./+@=,-]+ "
-                      "(tests/ci_proofs.py:678, tests/ci_mutants.py:660): ASCII only",
+                      "(tests/ci_proofs.py:678, PATH_CHARS of tests/ci_mutants.py): ASCII only",
         "a killing module": "a KILL module is refused unless it matches MODULE tests\\.test[A-Za-z0-9_]* "
-                            "(tests/ci_proofs.py:91, tests/ci_mutants.py:135): ASCII only"}
+                            "(tests/ci_proofs.py:91, MODULE of tests/ci_mutants.py): ASCII only"}
     NAME_ROWS = (("forms/wide.py", ("tests.test_a",)), ("forms/wide.py", ("tests.test_b",)),
                  ("forms/wide.py", ("tests.test_a", "tests.test_k")))  # each reaches sp/ by ``from sp import *``
     # the name as ``_clean`` prints it: the byte 0xff of the file name is the lone surrogate U+DCFF (``os.fsdecode``),

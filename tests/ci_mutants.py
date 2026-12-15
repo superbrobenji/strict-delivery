@@ -94,12 +94,14 @@ outside printable ASCII) is ``FAIL job k: unreadable line``.
 
 THE BUDGET. ``run --budget SECONDS`` (a ``run`` option only; 60 to 1680, default PART_BUDGET = 1500, 25 minutes) is the time a part
 may spend, counted from the start of ``main``. A test run (a baseline, or an id's run on both interpreters) starts only while the
-budget less the time since that start is more than 0; when a run cannot start, its id and every id not yet run print
-``<id>: NOT_RUN | budget`` (ids already done keep their lines), and no run starts after that. Each run's timeout is the smaller of
+budget less the time since that start is more than 0; when a run cannot start, its id and every id not yet run that would have
+run print ``<id>: NOT_RUN | budget`` (ids already done keep their lines, and so does an id that needs no run: an id whose path
+was refused or whose baseline failed stays an ERROR), and no run starts after that. Each run's timeout is the smaller of
 ``--timeout`` and the budget left. A run whose timeout was the budget left (that is at most ``--timeout``) and that timed out was
 cut by the budget: it ends the part's runs the same way, its id is ``NOT_RUN | budget`` and not TIMEOUT, so TIMEOUT keeps its
 meaning (a run whose timeout was ``--timeout``, the budget left being more, that times out is a TIMEOUT). The file of a cut id is
-put back byte for byte, as after any run. ``run`` exits 0 for a NOT_RUN line (``summary`` fails on it).
+put back byte for byte, as after any run. ``run`` exits 0 for a NOT_RUN line, as for a TIMEOUT (``summary`` fails on it), and 1
+when any line it writes is an ERROR.
 
 Exit 0: success. Exit 1: a table, base or head refused, or an ERROR line (``ERROR <where>: <reason>`` names the table and
 id), or a ``tests`` module that the closure of the oracle reaches and cannot read and parse (``ERROR oracle <path>:
@@ -700,9 +702,7 @@ class _Result:
 
 
 def _run_pair(execute, pythons, modules, root, timeout):
-    """Run ``modules`` on both interpreters at once; the two Results in order. An exception of execute is re-raised; a run that
-    ends on something that is no Exception (a thread ends on it and leaves no Result) is a RuntimeError, never a missing
-    Result handed on."""
+    """Run ``modules`` on both interpreters at once; the two Results in order. An exception of execute is re-raised."""
     slots = [None, None]
 
     def work(i):
@@ -719,8 +719,6 @@ def _run_pair(execute, pythons, modules, root, timeout):
     for slot in slots:
         if isinstance(slot, Exception):
             raise slot
-    if any(slot is None for slot in slots):
-        raise RuntimeError("a test run ended without a result")
     return slots
 
 
@@ -897,9 +895,9 @@ def _one_row(root, row, run, baseline):
     if row.targets and baseline(row.targets):  # a recorded test is gone or fails unmutated: the whole KILL modules decide
         stages, note = stages[1:], ["modules (targeted baseline failed)"]
     for stage, units in enumerate(stages):
-        why = baseline(units)  # (cached: a first run was baselined before any id ran)
-        if why is None:
-            return NOT_RUN_LINE % row.id, True
+        # (cached: a first run was baselined before any id ran. None: the budget cut it; ``run`` then refuses every later run, so
+        # ``_mutated_run`` below gives results None and the id is NOT_RUN)
+        why = baseline(units)
         if why:
             return "%s: ERROR | baseline failed: %s" % (row.id, why), True
         results, line, problem = _mutated_run(root, row, data, first, units, run)
@@ -923,8 +921,9 @@ def _run_rows(root, rows, tracked, protected_files, pythons, timeout, execute, e
     """Run ``rows``; ``emit(line)`` gets one finished line per row, in order. Returns whether any line is an ERROR. ``left()``
     is the seconds of the part's budget left (one reading of the clock): a run (a baseline or an id's) starts only while that
     is more than 0, and its timeout is ``timeout`` or the budget left when that is less. A run that cannot start, and a run
-    that times out when its timeout was the budget left, end the part's runs for good: that id and every id not yet run is
-    ``NOT_RUN | budget``."""
+    that times out when its timeout was the budget left, end the part's runs for good: that id and every id not yet run that
+    would have run is ``NOT_RUN | budget``. An id that needs no run keeps its ERROR line (its path was refused, its baseline
+    failed, the tree is dirty, or the part stopped); the result is True when any line is an ERROR."""
     problems = {row.id: _path_problem(root, row.path, tracked, protected_files, PROTECTED_DIRS) for row in rows}
     failed, ran = {}, set()
     cut = []  # [True] once the budget has ended the part
@@ -979,12 +978,12 @@ def _run_rows(root, rows, tracked, protected_files, pythons, timeout, execute, e
             line = "%s: ERROR | %s after the baseline" % (row.id, why)
         elif stopped:
             line = "%s: ERROR | not run: %s" % (row.id, stopped)
-        elif cut:
-            line = NOT_RUN_LINE % row.id
         elif problems[row.id]:
             line = "%s: ERROR | %s" % (row.id, problems[row.id])
         elif first in failed and not row.targets:  # (an id with recorded tests falls back to the KILL modules in _one_row)
             line = "%s: ERROR | baseline failed: %s" % (row.id, failed[first])
+        elif cut:  # after the ERROR cases: an id that needs no run keeps its ERROR line, an id that would have run is NOT_RUN
+            line = NOT_RUN_LINE % row.id
         else:
             try:
                 line, restored = _one_row(root, row, run, baseline)

@@ -5190,38 +5190,68 @@ class BudgetTest(Fx):
         self.assertEqual(self.read(rel), body)
         self.assertEqual(self.status(), "")
 
-    def test_budget_pc1_rows(self):  # row 7.1 (K3): what execute raises that is no Exception
+    def test_budget_pc1_rows(self):  # row 7.1 (K3): what execute raises that is no Exception: today's behaviour, no catch-all
+        # Today (Q-REC32-1 (a), plan :430 "propagates out of main() as today"): _run_pair catches Exception only, so the thread
+        # of the run ends on the exception (threading.excepthook gets it) and leaves no Result: _run_pair hands on [None, None].
+        # Baseline path: ``bad = [r for r in results if not r.passed]`` (outside baseline's try) raises an AttributeError that
+        # nothing of _run_rows or main() catches: it escapes main() (a traceback, exit 1 of the interpreter), no line, no output.
+        # Mutated path: _verdict raises the same kind of AttributeError in _one_row, which the one ``except Exception`` of _run_rows
+        # around _one_row turns into the ERROR line of the id (exit 1); _mutated_run's ``finally`` has put the file back.
+        # (The budget left, 1500 s, is more than --timeout, 900 s: ``run`` itself does not read ``timed_out`` of a Result here.)
         self.repo()
         group = getattr(builtins, "Base" + "Exception" + "Group", None)  # absent on 3.9
         for label, make in (("a BaseException that is no group", lambda: SeamStop("seam")),
+                            ("a thread that ends on SystemExit", lambda: SystemExit(3)),
                             ("the group type", lambda: group("seam", [SeamStop("inner")]))):
             with self.subTest(label):
                 if group is None and label == "the group type":
                     self.skipTest("the group type of PC1 row K3 does not exist on this interpreter (new in Python 3.11)")
                 for phase in ("baseline", "mutated"):
-                    exc = make()
-                    seen = []
+                    self.pc1_phase(label + ", " + phase, make(), phase)
 
-                    def policy(py, mods, mutated, exc=exc, phase=phase):
-                        if mutated == (phase == "mutated"):
-                            raise exc
-                        return PASS
-                    # today: _run_pair catches Exception only, so the thread of the run ends on exc (threading.excepthook gets
-                    # it) and leaves no Result; the run is then an ERROR through the named RuntimeError, never a missing Result
-                    with mock.patch.object(threading, "excepthook", seen.append):
-                        code, out, err, fake = self.go(Fake(self.root, policy))
-                    self.assertEqual(code, 1, (label, phase, out))
-                    self.assertEqual(len(seen), 4, (label, phase))  # two runs of two interpreters ended on it
-                    self.assertEqual({a.exc_type for a in seen}, {type(exc)})
-                    ended = "RuntimeError: a test run ended without a result"
-                    if phase == "baseline":
-                        want = ["i1: ERROR | baseline failed: tests.test_a: " + ended, "i2: ERROR | baseline failed: tests.test_b: " + ended]
-                    else:
-                        want = ["i1: ERROR | " + ended, "i2: ERROR | " + ended]
-                    self.assertEqual([m.group(0) for m in LINE.finditer(out)], want, (label, phase))
-                    self.assertEqual(self.status(), "", (label, phase))
-                    self.assertEqual(self.read("src/a.py"), BASE_FILES["src/a.py"].encode())
-                    self.assertEqual(fake.mutated_calls() == [], phase == "baseline", (label, phase))
+    def pc1_phase(self, label, exc, phase):
+        """One run of the SIMPLE part whose ``execute`` raises ``exc`` in every unmutated run (phase ``baseline``) or in every
+        mutated run (phase ``mutated``), on both interpreters."""
+        seen = []
+
+        def policy(py, mods, mutated):
+            if mutated == (phase == "mutated"):
+                raise exc
+            return PASS
+        fake = Fake(self.root, policy)
+        path = os.path.join(self.tmp, "github_output_%d" % next(COUNTER))
+        argv = self.argv()
+        if phase == "baseline":
+            out, err = io.StringIO(), io.StringIO()
+            with mock.patch.object(threading, "excepthook", seen.append), contextlib.redirect_stdout(out), \
+                    contextlib.redirect_stderr(err), mock.patch.object(ci_mutants, "IDS_PER_PART", self.ipp):
+                with self.assertRaises(AttributeError) as caught:  # not exc: exc only ended its thread
+                    ci_mutants.main(argv, root=self.root, execute=fake, env={"GITHUB_OUTPUT": path}, clock=StepClock())
+            self.assertEqual(str(caught.exception), "'NoneType' object has no attribute 'passed'", label)
+            self.assertEqual([m.group(0) for m in LINE.finditer(out.getvalue())], [], label)  # no result line at all
+            self.assertEqual(err.getvalue(), "", label)
+            self.assertFalse(os.path.exists(path), label)  # no ``lines_1`` output
+            self.assertEqual(len(seen), 2, label)  # the first baseline's two runs; main() ended before the second tuple
+            self.assertEqual(len(fake.calls), 2, label)
+            self.assertEqual(fake.mutated_calls(), [], label)
+        else:
+            with mock.patch.object(threading, "excepthook", seen.append):
+                code, out, err = self.call(argv, execute=fake, clock=StepClock(), env={"GITHUB_OUTPUT": path})
+            want = ["i1: ERROR | AttributeError: 'NoneType' object has no attribute 'timed_out'",
+                    "i2: ERROR | AttributeError: 'NoneType' object has no attribute 'timed_out'"]
+            self.assertEqual((code, err), (1, ""), (label, out))
+            self.assertEqual([m.group(0) for m in LINE.finditer(out)], want, label)
+            with open(path, encoding="utf-8") as fh:  # the part wrote its lines: the ERROR lines are what the summary reads
+                m = re.fullmatch(r"lines_1=(zlib1:[A-Za-z0-9+/]*={0,2})\n", fh.read())
+            self.assertIsNotNone(m, label)
+            self.assertEqual(unwire(m.group(1)), want, label)
+            self.assertEqual(len(seen), 4, label)  # i1's two runs and i2's two runs
+            self.assertEqual(len(fake.calls), 8, label)  # two baselines and two ids, each on both interpreters
+            self.assertEqual(len(fake.mutated_calls()), 4, label)
+        self.assertEqual({a.exc_type for a in seen}, {type(exc)}, label)
+        self.assertEqual(self.status(), "", label)
+        self.assertEqual(self.read("src/a.py"), BASE_FILES["src/a.py"].encode(), label)
+        self.assertEqual(self.read("src/b.py"), BASE_FILES["src/b.py"].encode(), label)
 
 
 class BudgetPointsTest(WireFx):
@@ -5299,6 +5329,140 @@ class BudgetPointsTest(WireFx):
         self.assertEqual(clock.readings, reads)  # the entry of main, each run's start, and none once the budget is spent
         self.assertEqual(self.read("src/a.py"), self.original)
         self.assertEqual(self.status(), "")
+
+    # ---- F-20261215-wypp (Q-REC32-2 (a)): after a cut, an id that needs no run keeps its ERROR line -------------------------
+    ERROR_PATH = "%s: ERROR | path 'src/missing.py' is not a tracked regular file"
+    ERROR_FAILED = "%s: ERROR | baseline failed: tests.test_a failed on 3.9 Ran 3 tests FAILED and 3.13 Ran 3 tests FAILED"
+    ERROR_DIRTY = "%s: ERROR | the tree is not clean (1 entries, first: ?? litter.txt) after the baseline"
+    KILLED_TARGETED_FAILED = ("%s: KILLED | modules (targeted baseline failed) ; 3.9 Ran 3 tests FAILED ; "
+                              "3.13 Ran 3 tests FAILED ; tests=-")
+
+    def test_budget_cut_keeps_errors(self):  # F-20261215-wypp: generated, the whole product, nothing sampled
+        """The rule: once the budget has cut the part, an id that would have run is ``NOT_RUN | budget``; an id that needs no run
+        keeps its ERROR line (its path is refused, or the baseline of its first run failed, or the tree is dirty); ids done before
+        the cut keep their lines; ``run`` exits 1 when any line is an ERROR and 0 when there is none (NOT_RUN is no ERROR).
+        The product is the problem of one id x its position (before or after the cut point in the order of the part) x where the
+        cut falls (``baseline``: the second baseline of the part's up-front baselines is refused by the clock; ``id``: the mutated
+        run of id g2 times out with the budget left as its timeout). Three ids, g1 g2 g3; the id with the problem (the probe) is g1
+        before the cut point and g3 after it; g2 is the id the cut falls on in the ``id`` cuts. Problems: ``none`` (the probe
+        would run), ``path`` (its path is no tracked file), ``fail`` (the baseline of its KILL modules fails, it has no recorded
+        tests), ``fail_tests`` (its recorded test fails unmutated, so it falls back to its KILL modules and would run),
+        ``dirty`` (the tree is dirty after the up-front baselines: a baseline run writes litter.txt; that is a problem of the
+        whole part, not of one id, so every id is an ERROR whatever its position). The filter, the cells that cannot be built:
+        ``dirty`` x ``id`` (the dirty tree ends every id before any id runs, so no id can be cut), and ``fail`` or ``fail_tests``
+        x ``baseline`` x ``after`` (a baseline that the cut refuses never ran, so it cannot have failed): 20 - 4 = 16 cells.
+        The expected lines and exit codes below are written by hand from the rule."""
+        K, N, P, F, D, T = (self.KILLED, self.NOT_RUN, self.ERROR_PATH, self.ERROR_FAILED, self.ERROR_DIRTY,
+                            self.KILLED_TARGETED_FAILED)
+        want = {  # (problem, position, cut): ((line of g1, of g2, of g3), exit code of run)
+            ("none", "before", "baseline"): ((N, N, N), 0), ("none", "after", "baseline"): ((N, N, N), 0),
+            ("path", "before", "baseline"): ((P, N, N), 1), ("path", "after", "baseline"): ((N, N, P), 1),
+            ("fail", "before", "baseline"): ((F, N, N), 1),
+            ("fail_tests", "before", "baseline"): ((N, N, N), 0),
+            ("dirty", "before", "baseline"): ((D, D, D), 1), ("dirty", "after", "baseline"): ((D, D, D), 1),
+            ("none", "before", "id"): ((K, N, N), 0), ("none", "after", "id"): ((K, N, N), 0),
+            ("path", "before", "id"): ((P, N, N), 1), ("path", "after", "id"): ((K, N, P), 1),
+            ("fail", "before", "id"): ((F, N, N), 1), ("fail", "after", "id"): ((K, N, F), 1),
+            ("fail_tests", "before", "id"): ((T, N, N), 0), ("fail_tests", "after", "id"): ((K, N, N), 0),
+        }
+        seen = []
+        for problem, position, cut in itertools.product(("none", "path", "fail", "fail_tests", "dirty"), ("before", "after"),
+                                                        ("baseline", "id")):
+            if problem == "dirty" and cut == "id":
+                continue  # the filter, see the docstring
+            if problem in ("fail", "fail_tests") and cut == "baseline" and position == "after":
+                continue
+            seen.append((problem, position, cut))
+            lines, code = want[(problem, position, cut)]
+            with self.subTest(problem=problem, position=position, cut=cut):
+                self.cut_cell(problem, position, cut, [t % i for t, i in zip(lines, ("g1", "g2", "g3"))], code)
+        self.assertEqual(sorted(seen), sorted(want))
+        self.assertEqual(len(seen), 16)
+
+    def cut_cell(self, problem, position, cut, want, code):
+        probe = "g1" if position == "before" else "g3"
+        targeted = problem == "fail_tests"
+        rows = {i: ("src/a.py",) + self.OLD_NEW[i] for i in ("g1", "g2", "g3")}
+        if problem == "path":
+            rows[probe] = ("src/missing.py",) + self.OLD_NEW[probe]
+        if cut == "baseline":  # three distinct first runs, in this order: the first runs, the second is refused by the clock
+            kill = {"g1": ("tests.test_a",), "g2": ("tests.test_b",), "g3": ("tests.test_c",)}
+        else:  # one first run for every id but a ``fail`` probe, whose KILL modules fail unmutated
+            kill = {i: ("tests.test_b",) for i in rows}
+            if problem == "fail":
+                kill[probe] = ("tests.test_a",)
+        if targeted:
+            kill[probe] = self.MODULES[probe]  # the fingerprint of FPS is that of the row with these modules
+            self.proofed({probe: (self.FPS[probe], (TEST_A,))}, change=A_CHANGE, tables={TABLE: table(rows, kill)})
+        else:
+            self.repo({TABLE: table(rows, kill)})
+        original = self.read("src/a.py")
+
+        def policy(py, mods, mutated):
+            if not mutated:
+                if problem == "dirty":
+                    self.put("litter.txt", "x")  # a baseline run leaves a file behind: the tree is dirty after the baselines
+                if (problem == "fail" and mods == ("tests.test_a",)) or (targeted and mods == (TEST_A,)):
+                    return FAIL
+                return PASS
+            if self.MARK["g2"] in self.read("src/a.py"):  # the run of g2 times out: the budget left was its timeout
+                return HANG
+            return FAIL  # every other id is killed
+        fake = Fake(self.root, policy)
+        clock = StepClock({2: self.BUDGET + 5} if cut == "baseline" else {})  # reading 2: the second baseline is past the budget
+        argv = self.argv(mode="push" if targeted else "full", extra=["--budget", str(self.BUDGET)])
+        got_code, out, err = self.call(argv, execute=fake, clock=clock)
+        self.assertEqual([m.group(0) for m in LINE.finditer(out)], want, out)
+        self.assertEqual((got_code, err), (code, ""), out)
+        if cut == "baseline":
+            self.assertEqual(len(fake.calls), 2)  # the first baseline on both interpreters; nothing starts after the cut
+            self.assertEqual(clock.readings, 3)  # the entry of main, the first baseline, the refused one
+        self.assertEqual(self.read("src/a.py"), original)
+        self.assertEqual(self.status().split(), ["??", "litter.txt"] if problem == "dirty" else [])
+
+    def test_budget_cut_two_baselines(self):  # F-20261215-wypp and se4j: the up-front baselines of two distinct first runs
+        self.repo()  # SIMPLE: i1 runs tests.test_a, i2 runs tests.test_b: two distinct first runs, baselined in that order
+        argv = self.argv(extra=["--budget", str(self.BUDGET)])
+        # the first fails and the second is refused by the clock: i1 keeps its ERROR line, i2 is NOT_RUN, exit 1
+        fake = Fake(self.root, lambda py, mods, mutated: FAIL if mods == ("tests.test_a",) else PASS)
+        clock = StepClock({2: self.BUDGET + 5})
+        code, out, err = self.call(argv, execute=fake, clock=clock)
+        self.assertEqual([m.group(0) for m in LINE.finditer(out)],
+                         [self.ERROR_FAILED % "i1", self.NOT_RUN % "i2"], out)
+        self.assertEqual((code, err), (1, ""), out)
+        self.assertEqual(len(fake.calls), 2)  # the first baseline only
+        self.assertEqual(clock.readings, 3)
+        # the first is refused by the clock: every id is NOT_RUN and the second never starts (the part ends there), exit 0
+        fake = Fake(self.root, lambda py, mods, mutated: PASS)
+        clock = StepClock({1: self.BUDGET + 5})
+        code, out, err = self.call(argv, execute=fake, clock=clock)
+        self.assertEqual([m.group(0) for m in LINE.finditer(out)], [self.NOT_RUN % "i1", self.NOT_RUN % "i2"], out)
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertEqual(fake.calls, [])  # no run of any kind: execute is not called again after the cut
+        self.assertEqual(clock.readings, 2)  # the entry of main and the first baseline: the clock is not read again
+        self.assertEqual(self.status(), "")
+
+    def test_budget_cut_stopped_stays_error(self):  # F-20261215-wypp: the ``stopped`` case, read from _run_rows
+        # An id that ends in a dirty tree stops the part: its own line is the ERROR of the tree (even when its run was the one
+        # the budget cut, so its NOT_RUN is replaced) and every later id is ``ERROR | not run: ...``, never NOT_RUN: ``stopped``
+        # comes before the cut in _run_rows. The verdict of the stopped case after a cut is ERROR, and run exits 1.
+        self.build("plain", 3)
+
+        def policy(py, mods, mutated):
+            if not mutated:
+                return PASS
+            if self.MARK["g2"] in self.read("src/a.py"):
+                self.put("litter.txt", "x")  # g2's run leaves a file behind and times out
+                return HANG
+            return FAIL
+        fake, clock = Fake(self.root, policy), StepClock()
+        code, out, err = self.call(self.argv(extra=["--budget", str(self.BUDGET)]), execute=fake, clock=clock)
+        self.assertEqual([m.group(0) for m in LINE.finditer(out)],
+                         [self.KILLED % "g1", "g2: ERROR | the tree is not clean (1 entries, first: ?? litter.txt) after this id",
+                          "g3: ERROR | not run: the tree is not clean after g2"], out)
+        self.assertEqual((code, err), (1, ""), out)
+        self.assertEqual(self.read("src/a.py"), self.original)
+        self.assertEqual(self.status().split(), ["??", "litter.txt"])
 
 
 # the sha256 of the pull-request job's text on origin/main at 22b9cb2 (the job Task CI3 leaves unchanged)
