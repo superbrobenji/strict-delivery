@@ -18,7 +18,7 @@ import types
 import urllib.parse
 from typing import Callable, Mapping, Optional
 
-from gates.lib import config, gitinfo, shellscan, worktrees
+from gates.lib import config, gitinfo, prbody, shellscan, worktrees
 from gates.lib.merge import agent_may_merge
 from gates.lib.result import GateError, Result, safe_text
 
@@ -2026,7 +2026,7 @@ def _api_reason(args: list) -> Optional[str]:
 def _gh_named(text: str) -> bool:
     """R-GH trigger: a view of ``text`` or of a text nested in it (ruling R1, ASCII-folded; the texts RULE-A reads for git,
     ``_nested_views``: hk22-fr F1, Ruling 2) holds the whole token ``gh`` and the token ``api`` or ``alias``, or both ``pr``
-    and ``merge``, or both ``repo`` and ``sync``. A nesting past ``NESTED_C_DEPTH`` and an ANSI-C nested text (the ``refused``
+    and ``merge``, or both ``pr`` and ``create`` (Task L2.2), or both ``repo`` and ``sync``. A nesting past ``NESTED_C_DEPTH`` and an ANSI-C nested text (the ``refused``
     of ``_nested_views``) add no view here: RULE-A refuses such a text for every actor (``_write_indicated``), git word or not,
     so the hook refuses it with that line and the gh list adds none. When ``text`` runs a shell reading stdin (``stdin`` of
     ``_nested_views``, decision D11; hk22-fc, F-20261213-bdzp, Ruling 2) the tokens of every view also count together, as RULE-A
@@ -2037,7 +2037,8 @@ def _gh_named(text: str) -> bool:
     if stdin:
         sets.append(set().union(*sets))
     for toks in sets:
-        if "gh" in toks and ("api" in toks or "alias" in toks or {"pr", "merge"} <= toks or {"repo", "sync"} <= toks):
+        if "gh" in toks and ("api" in toks or "alias" in toks or {"pr", "merge"} <= toks or {"pr", "create"} <= toks
+                             or {"repo", "sync"} <= toks):
             return True
     return False
 
@@ -2138,16 +2139,72 @@ def _cd_merge_reason(scan, p: Policy) -> str:
     return "" if allowed else _MERGE_HOST
 
 
+PR_CREATE = "FAIL hook.bash.pr-create: %s; " + _WAY   # Task L2.2 (process learnings C3): every reason is fixed text, no value is echoed
+_PR_GRAMMAR = ("gh pr create allows only --base, --head, --title, --body-file, --repo, --label, --reviewer, --assignee, "
+               "--milestone and --project (each with its next word as the value, or --body-file=<file>), --draft and "
+               "--no-maintainer-edit, and their short forms")
+_PR_COUNT = "gh pr create needs exactly one --body-file (or -F)"
+_PR_STDIN = "the body file - is standard input, which is not read"
+_PR_VALUES = frozenset(("--base", "-B", "--head", "-H", "--title", "-t", "--repo", "-R", "--label", "-l", "--reviewer", "-r",
+                        "--assignee", "-a", "--milestone", "-m", "--project", "-p"))
+_PR_BODY_FILE = frozenset(("--body-file", "-F"))
+_PR_FLAGS = frozenset(("--draft", "-d", "--no-maintainer-edit"))
+_PR_BODY_EQUALS = "--body-file="
+
+
+def _pr_create_lines(args: list, p: Policy, scan) -> list:
+    """The ``hook.bash.pr-create`` lines of ``gh pr create <args>`` (Task L2.2, process learnings C3), every actor the same, no git,
+    config or state read. The words lie in a closed grammar, read left to right, the first word outside it refusing at once: the
+    value options of ``_PR_VALUES`` and ``--body-file``/``-F`` (the next word is the value, whatever it starts with), the one
+    ``=`` form ``--body-file=<value>``, and the flags of ``_PR_FLAGS``; a repeat is allowed but the body file options together
+    occur exactly once. The value ``-`` (standard input) is refused. The file is the value joined to the command's working
+    directory (the ``cd`` directory of the ``cd <dir> &&`` form, else ``p.cwd``; an absolute value stays itself); it is read by
+    ``prbody.read_raw``, then judged by ``prbody.text_problems`` and ``prbody.placeholder_hits`` (one line per line holding
+    hits, as ``gate_pr_body`` groups them). A passing body gives no line."""
+    bodies, i = [], 0
+    while i < len(args):
+        word = args[i]
+        i += 1
+        if word.startswith(_PR_BODY_EQUALS):
+            bodies.append(word[len(_PR_BODY_EQUALS):])
+        elif word in _PR_VALUES or word in _PR_BODY_FILE:
+            if i >= len(args):
+                return [PR_CREATE % _PR_GRAMMAR]
+            if word in _PR_BODY_FILE:
+                bodies.append(args[i])
+            i += 1
+        elif word not in _PR_FLAGS:
+            return [PR_CREATE % _PR_GRAMMAR]
+    if len(bodies) != 1:
+        return [PR_CREATE % _PR_COUNT]
+    if bodies[0] == "-":
+        return [PR_CREATE % _PR_STDIN]
+    try:
+        raw = prbody.read_raw(os.path.join(scan.cd if scan.cd is not None else p.cwd, bodies[0]))
+    except GateError as e:
+        return [PR_CREATE % ("the body file is %s" % e)]
+    problems = prbody.text_problems(raw)
+    if problems:
+        return [PR_CREATE % ("the body file fails check pr-body.%s: %s" % problems[0])]
+    by_line: dict = {}
+    for line, token in prbody.placeholder_hits(raw.decode("utf-8")):
+        by_line.setdefault(line, []).append(token)
+    return [PR_CREATE % ("the body file fails check pr-body.placeholder.%d: %s" % (line, ", ".join(by_line[line])))
+            for line in sorted(by_line)]
+
+
 def gh_refusals(text: str, p: Policy) -> list:
-    """The lines of the ``gh`` list (plan :3787-3791, R-GH): a text that names ``gh`` with ``api``, ``alias``, ``pr merge`` or
-    ``repo sync`` is refused unless it is exactly one plain command whose program (after the ``env`` unwrapping of ``git_call``,
+    """The lines of the ``gh`` list (plan :3787-3791, R-GH): a text that names ``gh`` with ``api``, ``alias``, ``pr merge``,
+    ``pr create`` or ``repo sync`` is refused unless it is exactly one plain command whose program (after the ``env`` unwrapping of ``git_call``,
     or the ``cd <dir> &&`` form) is ``gh`` by basename. Not plain, or the program is a shell (T3 row GT2, ``sh -c 'gh api x'``):
     ``FAIL hook.bash.compound`` with the scanner's reason (``the program is not gh`` for a shell); another program, or a refused
     ``env`` wrapper: ``FAIL hook.bash.not-gh`` (CD7); an option before the subcommand (decision Q16 (i) (a)): the same id. The
     rules then read the words of the command: ``gh repo sync`` is ``hook.bash.gh-sync``; ``gh alias set`` and ``gh alias import``
     are ``hook.bash.gh-alias``. ``gh pr merge`` is refused (``hook.bash.pr-merge``, a fixed reason) unless ``agent_may_merge`` of
     the config is true and its words are the plan's pass shape (``_merge_line``), and, in the ``cd <dir> &&`` form, the config of
-    the directory's top level allows too (decision Q16 (iii) (b)); every other ``gh pr`` subcommand passes.
+    the directory's top level allows too (decision Q16 (iii) (b)). ``gh pr create`` (Task L2.2, process learnings C3) is refused
+    (``hook.bash.pr-create``, fixed reasons) unless its words lie in the closed grammar of ``_pr_create_lines`` and its one body
+    file passes the ``prbody`` checks; every other ``gh pr`` subcommand passes.
     ``gh api`` (ruling (3b), oracle O6b, decisions Q17 (a), Q18 (a)): the pull-request merge endpoint (six non-empty segments
     ``repos/*/*/pulls/*/merge`` after the endpoint is normalised) is ``hook.bash.gh-api`` with every method; any other call
     passes only as a read (no method but ``GET``, no field or input, one endpoint, options of the closed read set; graphql: one
@@ -2179,6 +2236,8 @@ def gh_refusals(text: str, p: Policy) -> list:
         return [GH_API % reason] if reason else []
     if group == "pr" and action == "merge":
         return _merge_line(words[2:], p, scan)
+    if group == "pr" and action == "create":
+        return _pr_create_lines(words[2:], p, scan)
     if group == "repo" and action == "sync":
         return [GH_SYNC]
     if group == "alias" and action in ("set", "import"):

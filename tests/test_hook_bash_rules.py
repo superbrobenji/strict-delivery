@@ -2,19 +2,21 @@
 ``tests.hookrun.run_hook``): the RULE-A generators' H tier, the stdin-shell rows (R6, R7), the Task 3b.3 push, base and
 ref list classes and the Task 3b.2-F part 2a classes, split from tests/test_hook_bash.py by class with no test changed
 (Task 3b.3 batch). The expected values are written by hand from the input-domain tables (row ids in the comments)."""
+import inspect
 import itertools
 import json
 import os
 import random
 import re
 import sys
+import tempfile
 import time
 import unittest
 from unittest import mock
 
 from gates.hooks import pre_bash as _p2a_pre_bash
 from gates.lib import config as _p2a_config
-from gates.lib import gitinfo, session
+from gates.lib import gitinfo, prbody, session
 from gates.lib.hookio import HookContext as _P2aContext
 from gates.lib.yamlsub import emit
 from gates.tools import githooks
@@ -1785,6 +1787,16 @@ G_OTHER = G_MERGE % ("gh pr merge allows only --delete-branch, --subject, --body
 G_CONFIG = G_MERGE % "merge.mode cannot be read (%s), so gh pr merge is refused"
 CTRL = {"merge": {"mode": "controller"}}   # `merge.agent_may_merge(cfg)` is true
 G_MERGE_CMD = "gh pr merge 7 --merge --match-head-commit " + SHA40
+# Task L2.2 part A (residual batch 4; process learnings C3): `gh pr create`. Hand-written from the input-domain table, never read from the code.
+G_PR = "FAIL hook.bash.pr-create: %s; " + WAY
+G_PR_GRAMMAR = G_PR % ("gh pr create allows only --base, --head, --title, --body-file, --repo, --label, --reviewer, --assignee, "
+                       "--milestone and --project (each with its next word as the value, or --body-file=<file>), --draft and "
+                       "--no-maintainer-edit, and their short forms")
+G_PR_COUNT = G_PR % "gh pr create needs exactly one --body-file (or -F)"
+G_PR_STDIN = G_PR % "the body file - is standard input, which is not read"
+G_PR_READ = G_PR % "the body file is %s"
+G_PR_TEXT = G_PR % "the body file fails check pr-body.%s: %s"
+G_PR_HIT = G_PR % "the body file fails check pr-body.placeholder.%d: %s"
 G_BYPASS = ("FAIL hook.bash.bypass.no-verify: --no-verify and its abbreviations are refused; "
             "the human can run the command with the ! prefix")
 
@@ -1819,7 +1831,7 @@ class GhListTest(unittest.TestCase):
                    ("gh pr view 7", []), ("gh pr comment 7 -b 'see gh api'", []), ("gh pr list --search merge", []),
                    ("gh repo view", []), ("gh alias list", []), ("gh alias delete a", []), ("gh auth status", []),
                    ("gh alias", []), ("gh", []), ("gh pr", []),
-                   ("gh pr view 7 --json number,headRefOid,mergeCommit,mergedAt,mergedBy", []), ("gh pr create", []),
+                   ("gh pr view 7 --json number,headRefOid,mergeCommit,mergedAt,mergedBy", []), ("gh pr create", [G_PR_COUNT]),   # L2.2: no body file
                    ("gh pr checks 7", []), ("gh pr close 7", []), ("gh pr ready 7", []), ("gh pr edit 7 --base main", []),
                    ("gh pr review --approve", []), ("gh pr merge-x", []), ("gh pr Merge 7", []), ("gh PR merge 7", []),
                    ("gh API x", []), ("gh Repo sync", []), ("gh ALIAS set a b", []),   # exact case: the words are not the rows' words
@@ -2793,7 +2805,7 @@ class GhMergeListTest(unittest.TestCase):
                 got = gh(text, **kw)
                 self.assertEqual(got, want)
                 for word in text.split():
-                    if len(word) >= 3 and not word.startswith("-") and word not in ("gh", "pr", "merge"):
+                    if len(word) >= 3 and not word.startswith("-") and word not in ("gh", "pr", "merge", "create"):   # L2.2: the `gh pr create` lines name their own command
                         self.assertFalse(any(word.strip("'\"") in line for line in got), word[:30])
 
     def test_gm1_controller_both_flags(self):   # GM1, GM9 (a selector between options and after all), GT4
@@ -2921,11 +2933,12 @@ class GhMergeListTest(unittest.TestCase):
                 self.rows(((G_MERGE_CMD, [G_CONFIG % ("cfg: merge.mode " + reason)]),), cfg={"merge": {"mode": mode}})
 
     def test_gm16_other_pr_subcommands_pass(self):   # GM16: whatever the mode or the config
-        texts = ("gh pr view 7 --json number,headRefOid,mergeCommit,mergedAt,mergedBy", "gh pr create", "gh pr comment 7 -b x",
+        texts = ("gh pr view 7 --json number,headRefOid,mergeCommit,mergedAt,mergedBy", "gh pr comment 7 -b x",
                  "gh pr checks 7", "gh pr close 7", "gh pr ready 7", "gh pr edit 7 --base main", "gh pr review --approve",
                  "gh pr list --search merge", "gh pr diff 7", "gh pr status")
         for kw in (dict(cfg=CTRL), dict(cfg={"merge": {"mode": "host"}}), dict(cfg=None, cfg_error="broken"), dict(cfg={})):
-            self.rows([(text, []) for text in texts], **kw)
+            # L2.2: `gh pr create` is no longer a pass; its own line (no body file) comes whatever the config says
+            self.rows([(text, []) for text in texts] + [("gh pr create", [G_PR_COUNT])], **kw)
 
     def test_gm17_every_actor_gets_the_same_lines(self):   # GM17
         for key in ("session", "a1", "a2"):
@@ -3055,9 +3068,11 @@ class GhMergeHookTest(ActorCase):
         read = "gh pr view 7 --json number,headRefOid,mergeCommit,mergedAt,mergedBy"
         r = self.B(G_MERGE_CMD + " && " + read, timeout=HOOK_BOUND)
         self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", self.want(G_COMPOUND % "operator &&")))
-        for command in (read, "gh pr create", "gh pr comment 7 -b x", "gh pr checks 7", "gh pr close 7", "gh pr ready 7"):
+        for command in (read, "gh pr comment 7 -b x", "gh pr checks 7", "gh pr close 7", "gh pr ready 7"):
             with self.subTest(command=command):
                 self.passes(self.B(command, timeout=HOOK_BOUND), command)
+        r = self.B("gh pr create", timeout=HOOK_BOUND)   # L2.2: no body file, the one line
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", self.want(G_PR_COUNT)))
 
     def test_wh_gm2_host_mode(self):   # GM2 through the hook: the host line for every actor
         self.config(controller=False)
@@ -3260,3 +3275,108 @@ class GhMergeCdHookTest(ActorCase):
                 r = self.merge_at(host, host, command)
                 self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", G_HOST + "\n"))
                 self.passes(self.merge_at(ctl, ctl, command))
+
+
+# ---- Task L2.2 part A (residual batch 4, process learnings C3): `gh pr create` needs one checked body file. Library calls of
+# `gh_refusals`; every file lies in the test's own mkdtemp sandbox; the expected lines are the G_PR_* constants above. Part B adds the
+# file-reason rows (G3), the hook wiring test and the spec sentence.
+PR_VALUE_OPTIONS = ("--base", "-B", "--head", "-H", "--title", "-t", "--repo", "-R", "--label", "-l", "--reviewer", "-r",
+                    "--assignee", "-a", "--milestone", "-m", "--project", "-p")
+PR_FLAGS = ("--draft", "-d", "--no-maintainer-edit")
+# G2a-o: each other body source, as the words it is typed with
+PR_OTHER_SOURCES = (("--body", "x"), ("-b", "x"), ("--fill",), ("-f",), ("--fill-first",), ("--fill-verbose",), ("-T", "t"),
+                    ("--template", "t"), ("-e",), ("--editor",), ("-w",), ("--web",), ("--recover", "x"), ("--dry-run",))
+
+
+class PrCreateListTest(unittest.TestCase):
+    """Task L2.2 part A: the library list for ``gh pr create`` (``gh_refusals``), policies of ``gl.pol(cwd=<sandbox>)``; no git read,
+    no state read (``gh`` fails the test on one)."""
+
+    def setUp(self):
+        patcher = mock.patch.object(gitinfo, "_run", side_effect=AssertionError("git read"))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = tmp.name
+        self.ok = os.path.join(self.dir, "ok.md")   # `<ok>`: a regular file holding `ok\n`, named by an absolute path
+        write(self.ok, "ok\n")
+
+    def other_dir(self, name="other"):
+        path = os.path.join(self.dir, name)
+        os.makedirs(path)
+        return path
+
+    def check(self, text, want, **kw):
+        kw.setdefault("cwd", self.dir)
+        with self.subTest(text=text[:90]):
+            self.assertEqual(gh(text, **kw), want)
+
+    def test_pr_create_needs_one_checked_body_file(self):   # G1a-g
+        for form in ("--body-file " + self.ok, "-F " + self.ok, "--body-file=" + self.ok):   # G1a, G1b, G1c
+            self.check("gh pr create --title t " + form, [])
+        self.check("gh pr create --title t", [G_PR_COUNT])   # G1d
+        for form in ("-F %s -F %s", "-F %s --body-file %s", "--body-file=%s -F %s"):   # G1e
+            self.check("gh pr create " + form % (self.ok, self.ok), [G_PR_COUNT])
+        self.check("gh pr create --title -F", [G_PR_COUNT])   # G1f: the -F is the title's value
+        self.check("gh pr create --title t -F", [G_PR_GRAMMAR])   # G1g: a value option with no next word
+
+    def test_pr_create_other_body_sources_refused(self):   # G2a-q
+        for words in PR_OTHER_SOURCES:   # G2a-o, with -F <ok> before and after
+            self.check("gh pr create %s -F %s" % (" ".join(words), self.ok), [G_PR_GRAMMAR])
+            self.check("gh pr create -F %s %s" % (self.ok, " ".join(words)), [G_PR_GRAMMAR])
+        self.check("gh pr create -F -", [G_PR_STDIN])   # G2p
+        self.check("gh pr create --body-file=-", [G_PR_STDIN])   # G2q
+
+    def test_pr_create_listed_options_pass(self):   # L1
+        for name in PR_VALUE_OPTIONS:
+            self.check("gh pr create %s v -F %s" % (name, self.ok), [])
+            self.check("gh pr create %s --body -F %s" % (name, self.ok), [])   # the next word is the value, whatever it starts with
+        for name in PR_FLAGS:
+            self.check("gh pr create %s -F %s" % (name, self.ok), [])
+        self.check("gh pr create --label a --label b -F %s" % self.ok, [])   # a repeat
+        self.check("gh pr create -F %s --draft -d --no-maintainer-edit --no-maintainer-edit" % self.ok, [])
+
+    def test_pr_create_unlisted_words_refused(self):   # L2
+        for word in ("--title=x", "--draft=true", "--", "extra", "--help", "-h", "--unknown"):
+            self.check("gh pr create %s -F %s" % (word, self.ok), [G_PR_GRAMMAR])
+            self.check("gh pr create -F %s %s" % (self.ok, word), [G_PR_GRAMMAR])
+        for text in ("gh pr create -dF " + self.ok, "gh pr create -F" + self.ok, "gh pr create --BODY-FILE " + self.ok):
+            self.check(text, [G_PR_GRAMMAR])
+
+    def test_pr_create_shapes(self):   # G4a-e
+        self.check("gh pr create -F %s && ls" % self.ok, [G_COMPOUND % "operator &&"])   # G4a
+        # G4b: a quote that splits a token (`--bo''dy-file`) is not plain: the scanner's reason (tests row said [], the scanner refuses it)
+        self.check("gh pr create '--bo''dy-file' " + self.ok, [G_COMPOUND % "quoting"])
+        self.check("gh pr create '--body-file' '%s'" % self.ok, [])   # a quoted word is the word as the shell reads it
+        self.check("gh -R o/r pr create -F " + self.ok, [G_OPTION])   # G4c
+        self.check("echo gh pr create", [G_NOT_GH])   # G4d
+        self.check("sh -c 'gh pr create -F %s'" % self.ok, [G_SHELL])
+        for text in ("gh pr Create", "gh PR create"):   # G4e: exact case, not the rows' words
+            self.check(text, [])
+
+    def test_pr_create_path_resolution(self):   # P1-P7
+        here, there = self.dir, self.other_dir()
+        write(os.path.join(here, "b.md"), "ok\n")
+        self.check("gh pr create -F b.md", [])   # P1
+        self.check("gh pr create -F b.md", [G_PR_READ % "missing"], cwd=there)   # P2: b.md is not in there
+        write(os.path.join(there, "b.md"), "ok\n")
+        self.check("cd %s && gh pr create -F b.md" % there, [])   # P3
+        self.check("gh pr create -F " + self.ok, [], cwd=there)   # P5: an absolute value stays itself
+        fresh = self.other_dir("fresh")
+        self.check("cd %s && gh pr create -F b.md" % fresh, [G_PR_READ % "missing"])   # P4: b.md is in p.cwd, not in fresh
+        with mock.patch.object(prbody, "read_raw", side_effect=AssertionError("file read")):
+            for word in ("$F", "~/b.md", "b*"):   # P6: run-time words, no file read
+                self.check("gh pr create -F " + word, [G_COMPOUND % "expansion"])
+        self.check("gh pr create -F '$F'", [G_PR_READ % "missing"])   # P7a
+        write(os.path.join(here, "$F"), "ok\n")
+        self.check("gh pr create -F '$F'", [])   # P7b: a file literally named $F
+
+    def test_pr_create_version_rows(self):   # K1-K3 (PC1: numeric text, the Unicode version, BaseExceptionGroup)
+        for digits in (4300, 4301):   # K1: numbers are text
+            self.check("gh pr create --title %s -F %s" % ("9" * digits, self.ok), [])
+        self.check("gh pr create --milestone %s -F %s" % ("9" * 4301, self.ok), [])
+        self.check("gh pr create --title 'Ⱟࡰ\U0001fae8' -F " + self.ok, [])   # K2: U+2C2F, U+0870, U+1FAE8
+        source = inspect.getsource(gl.bp._pr_create_lines)   # K3
+        for name in ("unicodedata", "isprintable", "BaseExceptionGroup", "splitlines", ".lower("):
+            self.assertNotIn(name, source)
