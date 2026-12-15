@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261215-yevn
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c47-fr1c-2b-rev2b.md RC1
+severity: MEDIUM
+class: "the rest of F-20261213-usck (one line per object, F-20261211-y6iv): a labelled object (the hooks directory or a hook file; its label line may itself be dropped) named a second time by a plan step that runs after _plan_hooks: _context_overlap for index, _context_overlap for receipts, _over_long (any paths key), the migrate move lines (parent P is not a directory); at hooksPath values that are a state directory, a planned file (CLAUDE.md), a path below a planned file (CLAUDE.md/x), a planned directory (.claude), an over-long component, or a tracked spec path that is a regular file; and a hooks-directory link with context below plus index equal. Not members (read and probed by C131): _hook_overlap, _state_overlap for hook files, _doctor_layout pair lines. Reproducers in ch/c47-fr1c-2b-rev2b.md RC1 (c131.rkCpWc/probe4.py)"
+siblings: []
+cites:
+  - file: gates/tools/init.py
+    lines: 1319-1362
+    sha: 9450f650aa1b2622d7203903dc342066b54d1838
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: fdd4f8e7118fd90cf19d8da0c8d922b032d3bb94
+    by: stream-config-48
+review_round: 2
+caused_by_change: false
+dimension: plan steps after _plan_hooks that name a labelled object a second time

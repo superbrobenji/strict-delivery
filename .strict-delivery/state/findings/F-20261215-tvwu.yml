@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261215-tvwu
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c47-fr1c-2b-rev2b.md U1 (unrelated)
+severity: MEDIUM
+class: "one line per object (F-20261211-y6iv): managed context line (managed.plan, init.py:1313-1314) and the _context_overlap index or receipts line (init.py:1325-1328) for the same object: context equal index, context equal receipts, at an existing FIFO, link or file that is no framework-managed context. Reproducer: hooks directory .git/hooks a link to a directory, paths.context = paths.index = .git/hooks, git_hooks true: init plan prints .git/hooks: is a symlink and .git/hooks: two writes name the same path (c131.rkCpWc/probe_mut.py scenario S3). Owner task 4d.2-F (its files hold init.py, where _context_overlap is called), as the program controller directed"
+siblings: []
+cites:
+  - file: gates/tools/init.py
+    lines: 1313-1328
+    sha: 9450f650aa1b2622d7203903dc342066b54d1838
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.2-F
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: fdd4f8e7118fd90cf19d8da0c8d922b032d3bb94
+    by: stream-config-48
+review_round: 2
+caused_by_change: false
+dimension: two non-label plan steps naming one object

@@ -116,12 +116,14 @@ M = {
     'd3-fr1-81': ('gates/tools/init.py', '_NAME_MAX = 255  #', '_NAME_MAX = 256  #'),
     'd3-fr1-82': ('gates/tools/init.py', 'elif len(os.fsencode(os.path.join(root, path))) > _JOINED_MAX:', 'elif len(os.fsencode(os.path.join(root, path))) >= _JOINED_MAX:'),
     'd3-fr1-83': ('gates/tools/init.py', '_JOINED_MAX = 1023  #', '_JOINED_MAX = 1024  #'),
-    'd3-fr1-84': ('gates/tools/init.py', '        conflicts.extend(_over_long(root, cfg["paths"], extra.dirs, planned_files + hook_files\n                                    + [os.path.join(extra.hooks_dir, n) for n in extra.hook_names if hooks_rel.startswith("..")]))', '        conflicts.extend([])'),
+    # re-pointed in FR1-c child 2b-2c part 2 (F-20261215-yevn, stream-common :76: `_build` keeps the `_over_long` lines in `over_long` and extends `conflicts` with `_unlabelled(over_long, ...)`, so the old text is gone; same mutation, no over-long line): d3-fr1-84; d3-fr1-90 (its old text ended in `]))`, now `])`)
+    # No id for the new function `_unlabelled`, its three calls and its comparison (:84.1, :89, :100): it attributes an object to the line that names it first, it refuses nothing; the red-on-parent transcript mutations/fr1c-yevn.md proves it (119 cells red at d49af71d, the same 119 with `_unlabelled` returning its input).
+    'd3-fr1-84': ('gates/tools/init.py', '        over_long = _over_long(root, cfg["paths"], extra.dirs, planned_files + hook_files\n                               + [os.path.join(extra.hooks_dir, n) for n in extra.hook_names if hooks_rel.startswith("..")])', '        over_long = []'),
     'd3-fr1-85': ('gates/tools/init.py', 'fault = "a component holds more than 255 bytes"', 'fault = "X component holds more than 255 bytes"'),
     'd3-fr1-86': ('gates/tools/init.py', 'fault = "the path joined to the root holds more than 1023 bytes"', 'fault = "Xhe path joined to the root holds more than 1023 bytes"'),
     'd3-fr1-87': ('gates/tools/init.py', 'out.append("%s (%s): %s; init refuses the path on every platform (%s)" % (path, what, fault, why))', 'out.append("%s (%s): %s; Xnit refuses the path on every platform (%s)" % (path, what, fault, why))'),
     'd3-fr1-88': ('gates/tools/init.py', '            if p not in named:', '            if p in named:'),
-    'd3-fr1-90': ('gates/tools/init.py', 'for n in extra.hook_names if hooks_rel.startswith("..")]))', 'for n in extra.hook_names if not hooks_rel.startswith("..")]))'),
+    'd3-fr1-90': ('gates/tools/init.py', 'for n in extra.hook_names if hooks_rel.startswith("..")])', 'for n in extra.hook_names if not hooks_rel.startswith("..")])'),
     'd3-fr1-91': ('gates/tools/init.py', '        elif len(os.fsencode(os.path.join(root, path))) > _JOINED_MAX:', '        if len(os.fsencode(os.path.join(root, path))) > _JOINED_MAX:'),
     'd3-fr1-92': ('gates/tools/init.py', 'elif len(os.fsencode(os.path.join(root, path))) > _JOINED_MAX:', 'elif len(os.fsencode(path)) > _JOINED_MAX:'),
 }
