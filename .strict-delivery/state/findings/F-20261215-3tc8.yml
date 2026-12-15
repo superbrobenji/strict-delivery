@@ -1,0 +1,21 @@
+schema: finding/1
+id: F-20261215-3tc8
+status: open
+source: L2.2 task review 1 U1 (residual/b4-L22-tr1.md); program controller ruling 2026-12-15
+severity: LOW
+class: "gh subcommands whose text reaches the host with no prbody check: gh pr comment (-b, --body, -F, --body-file), gh pr review (-b, --body, -F, --body-file), gh pr merge (--body, --body-file); gh pr edit is the L2.2 draft's stated limit (residual/L1-L2-plan-draft.md :458)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.3-G
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: dc9c3b2468e5d54819352b65bd26d5c6feb8b0f7
+    by: controller-residual-29
+dimension: gh subcommands that set a pull-request body or comment text
