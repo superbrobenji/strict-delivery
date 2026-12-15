@@ -509,22 +509,25 @@ def _duplicate_notes(text: str, body: str) -> list:
 
 def _plan_blocks(root: str, cfg: dict, version: str) -> tuple:
     """Step 3 (plan :4848): ``(writes, conflicts, notes)`` of the two managed blocks, each re-rendered at ``version`` or
-    inserted when absent (``managed.plan``); with any conflict, no write."""
+    inserted when absent (``managed.plan``); with any conflict, no write. Each file is read once, before ``managed.plan``
+    reads it (F-20261215-jday): the ``old`` text of a row is the text the check pass later compares, so a change between
+    the two reads is a conflict there and never a silent overwrite."""
     try:
         bodies = {"claude-block": templates.claude_block_body(cfg), "gitignore-block": templates.gitignore_block_body(cfg)}
     except GateError as e:
         raise _input(str(e)) from None
     writes = [managed.Write(managed._KIND_FILE[k], bodies[k], k) for k in ("claude-block", "gitignore-block")]
     try:
+        read = {w.path: managed._inspect(root, w.path) for w in writes}
         actions, conflicts = managed.plan(root, writes, version)
     except managed.ManagedError as e:
         return (), [str(e)], []
     out = []
     for path, new in actions:
-        state = managed._inspect(root, path)
+        state = read[path]
         out.append((path, state[1] if state[0] == "text" else "", new))
     notes = []
-    state = managed._inspect(root, managed._KIND_FILE["gitignore-block"])
+    state = read[managed._KIND_FILE["gitignore-block"]]
     if state[0] == "text":
         notes = _duplicate_notes(state[1], bodies["gitignore-block"])
     return tuple(out), list(conflicts), notes
@@ -646,11 +649,64 @@ def _hook_notes(root: str, rows: tuple) -> list:
             for d in dict.fromkeys(os.path.dirname(p) for p in rows) if os.path.realpath(d) == shared]
 
 
+# ------------------------------------------------------------------------------------------------------------ the writers
+CREATE, REPLACE, STORE = "create", "replace", "store"  # ``managed.apply``, ``managed.overwrite``, ``Store.replace``
+
+
+def _file_writer(old: str) -> str:
+    """The writer of a row of ``plan.writes`` (R39-1): a file that is absent (``old == ""``) is created by
+    ``managed.apply``; every present one (the config, a block file, a workflow) is replaced by ``managed.overwrite``."""
+    return CREATE if old == "" else REPLACE
+
+
+def _record_writer(new: str) -> str:
+    """The writer of a record of step 2 (Q-CFG36-2 (a), OQ-R13 (a)): front matter is replaced by ``managed.overwrite``; a
+    decision or a finding is written by ``Store.replace``."""
+    return REPLACE if new.startswith(FRONT + "\n") else STORE
+
+
+def _removal_target(root: str, path: str) -> tuple:
+    """``(root, path)`` ``managed.remove`` is called with: the workflow is below the root, a shim (an absolute path, which
+    need not lie below the root: a linked worktree's hooks are in the common directory) is removed from its own directory."""
+    if os.path.isabs(path):
+        return os.path.dirname(path), os.path.basename(path)
+    return root, path
+
+
+def _refusals(root: str, writes: tuple, records: tuple, removals: tuple) -> list:
+    """OQ-M8 (a), PO6: the answers of ``managed.check_overwrite`` and ``managed.check_remove`` for every target ``apply``
+    would overwrite or remove, each as the refusal ``apply`` would give, in CD10's write order (records, the files of
+    ``writes``, the removals), each text once. A check raises only for a ``path`` outside managed's grammar: that is the
+    refusal ``<path>: <text>``. A target that no check judges (a new file, a decision or finding) has no row here."""
+    found: list = []
+
+    def ask(path: str, check) -> None:
+        try:
+            answer = check()
+        except managed.ManagedError as e:
+            answer = "%s: %s" % (path, e)
+        if answer is not None and answer not in found:
+            found.append(answer)
+
+    for rel, old, new in records:
+        if _record_writer(new) == REPLACE:
+            ask(rel, lambda: managed.check_overwrite(root, rel, old))
+    for path, old, _ in writes:
+        if _file_writer(old) == REPLACE:
+            ask(path, lambda: managed.check_overwrite(root, path, old))
+    for path in removals:
+        base, name = _removal_target(root, path)
+        ask(path, lambda: managed.check_remove(base, name, managed.GENERATED))
+    return found
+
+
 # ----------------------------------------------------------------------------------------------------------- the plan
 def plan_upgrade(root: str, opts: dict) -> UpgradePlan:
     """The plan of ``upgrade`` for the repository at ``root`` (steps 1 to 6); writes nothing. ``root`` is an exact
     ``str`` and ``opts`` an exact ``dict`` of ``profile``, ``hooks`` and ``ci`` (``None`` or an exact ``str`` in its
-    choices). ``UpgradeError`` carries the id of a refusal; a conflict is listed in ``conflicts``, and then no row is."""
+    choices). ``UpgradeError`` carries the id of a refusal; a conflict is listed in ``conflicts``, and then no row is. When
+    steps 1 to 6 found no conflict, the public checks of ``managed`` judge every overwrite and removal target, and each
+    refusal ``apply`` would give is a conflict too (OQ-M8 (a); D: PO6, ``plan`` and ``apply`` print the same conflicts)."""
     _exact("root", root, str)
     opts = _check_opts(opts)
     real = _root(root)
@@ -670,8 +726,12 @@ def plan_upgrade(root: str, opts: dict) -> UpgradePlan:
     conflicts += block_conflicts + ci_conflicts + hook_conflicts
     if conflicts:
         return UpgradePlan(conflicts=tuple(conflicts), cfg=cfg)
-    return UpgradePlan(writes=tuple(writes) + block_writes + ci_writes, records=records,
-                       removals=tuple(removals) + hook_removals, hooks=hooks,
+    all_writes = tuple(writes) + block_writes + ci_writes
+    all_removals = tuple(removals) + hook_removals
+    refused = _refusals(real, all_writes, records, all_removals)  # PO6: plan lists what apply would refuse
+    if refused:
+        return UpgradePlan(conflicts=tuple(refused), cfg=cfg)
+    return UpgradePlan(writes=all_writes, records=records, removals=all_removals, hooks=hooks,
                        notes=tuple(notes + ci_notes + _hook_notes(real, hooks + hook_removals)), cfg=cfg)
 
 
@@ -718,7 +778,7 @@ def _checks(root: str) -> list:
 def _put_record(root: str, cfg: dict, rel: str, old: str, new: str) -> None:
     """A record of step 2: front matter through ``managed.overwrite`` (Q-CFG36-2 (a)), a decision or finding through
     ``Store.replace`` (OQ-R13 (a): its check-then-write window stays)."""
-    if new.startswith(FRONT + "\n"):
+    if _record_writer(new) == REPLACE:
         managed.overwrite(root, rel, old, new)
         return
     row = yamlsub.load_bytes(new.encode("utf-8"), rel)
@@ -728,20 +788,17 @@ def _put_record(root: str, cfg: dict, rel: str, old: str, new: str) -> None:
 def _put(root: str, path: str, old: str, new: str) -> None:
     """A file of ``plan.writes``: a new file (``old == ""``) through ``managed.apply``; every present file (the config, a
     block file, a workflow) through ``managed.overwrite``, which re-reads the file and refuses a change since the plan,
-    inside a managed block or outside it (Q5 (a), R39-1)."""
-    if old == "":
+    inside a managed block or outside it (Q5 (a), R39-1). ``_file_writer`` makes the choice, as the plan's check pass does."""
+    if _file_writer(old) == CREATE:
         managed.apply(root, [(path, new)])
     else:
         managed.overwrite(root, path, old, new)
 
 
 def _drop(root: str, path: str) -> None:
-    """A removal: the workflow below the root, or a shim, which is removed from its own directory (it need not lie below
-    the root: a linked worktree's hooks are in the common directory)."""
-    if os.path.isabs(path):
-        managed.remove(os.path.dirname(path), os.path.basename(path), managed.GENERATED)
-    else:
-        managed.remove(root, path, managed.GENERATED)
+    """A removal: the workflow below the root, or a shim, which is removed from its own directory (``_removal_target``)."""
+    base, name = _removal_target(root, path)
+    managed.remove(base, name, managed.GENERATED)
 
 
 def _install(root: str, hooks: tuple, written: list) -> None:

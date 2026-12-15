@@ -5,20 +5,25 @@ W-moment cells) or the report row it cites, never read back from upgrade.py. ``a
 fixture repositories with no remote. The two checks of apply are replaced by ``FakeChecks`` wherever the test is not
 about their lines; the rows that are, run the real ``doctor.check`` and ``run_all.check``.
 """
+import builtins
 import contextlib
 import errno
 import io
+import itertools
 import os
+import random
+import shutil
 import stat
 import subprocess
+import unittest
 from unittest import mock
 
 from gates import gate_decisions, run_all
-from gates.lib import config, gitinfo, managed, migrations, yamlsub
+from gates.lib import config, gitinfo, managed, migrations, schema, yamlsub
 from gates.lib.result import Line, Result, run_check
 from gates.lib.store import Store
 from gates.tools import doctor, githooks, upgrade
-from tests.helpers import INT_LIMITS, commit_all, git, int_limit, make_repo, minimal_config
+from tests.helpers import INT_LIMITS, commit_all, git, int_limit, make_repo, minimal_config, within
 from tests.test_upgrade import (CFG, CLAUDE_MD, CURRENT, DEC_DIR, FOREIGN, GITIGNORE, GI_BODY, HANDOFF, ID_D, NEW, NOTE_FOREIGN,
                                 OLD, PV, USAGE, WF, FakeStep, Extras, claude_block, ignore_block, put, read_text, snap, workflow)
 
@@ -859,3 +864,302 @@ class TestTypesAndText(Apply):
             self.assertEqual(self.apply(root=top),
                              (1, "FAIL upgrade.migrate.%s/DEC-20261111-\\U0001fae0.yml: no writer for kind decision\n" % DEC_DIR, ""))
         self.assertEqual((fc.calls, snap(top)), ([], before))
+
+
+# ------------------------------------------------------------------------- OQ-M8 (a): plan calls the check functions (A2b-C)
+def snap_safe(path):
+    """``snap`` of a tree in which a test made a file unreadable (mode 0o000): that file is taken by mode and size only."""
+    out = []
+    for dp, dns, fns in os.walk(path, followlinks=False):
+        for n in sorted(dns + fns):
+            p = os.path.join(dp, n)
+            st = os.lstat(p)
+            digest = None
+            if stat.S_ISREG(st.st_mode):
+                try:
+                    with open(p, "rb") as fh:
+                        digest = fh.read()
+                except PermissionError:
+                    digest = "unreadable"
+            elif stat.S_ISLNK(st.st_mode):
+                digest = os.readlink(p)
+            out.append((os.path.relpath(p, path), st.st_mode, st.st_size, digest, st.st_mtime_ns))
+    return sorted(out)
+
+
+CK_REFUSED = "FAIL upgrade.conflict: %s\n"
+
+
+class TestPlanCheckMoment(Apply):
+    """Rows CK-G (the generated product), CK-S1-S3, CK-P, CK-N1-N5, CK-PC1a-d and CK-B13 (OQ-M8 (a); D: PO6 "``plan`` and
+    ``apply`` print the same conflicts"). Each text is written by hand from the D: row it cites. The moment of a cell: the state
+    of the one target is changed after the plan has read every file and before the plan's check of that target (the injection
+    wraps ``managed.check_overwrite`` and ``managed.check_remove``, so a later plan step never sees the change)."""
+
+    SEED = 20261215
+    KINDS = ("CFG", "WFo", "FMR", "CLM", "GI", "WFr", "HK")  # overwrite: config, workflow, front-matter record, CLAUDE.md, .gitignore
+    STATES = ("none", "gone", "link-in", "link-out", "directory", "FIFO", "changed text", "changed undecodable", "parent link",
+              "0o000")
+    NO_PARENT = ("CLM", "GI", "HK")  # below their root there is no parent directory (D: HR-CB4 "not reached")
+    SPEC = {  # label (the <p> of a refusal), path below the root, flags, parent, the text a "changed text" cell writes
+        "CFG": (CFG, CFG, (), ".strict-delivery", lambda: OLD + "extra: 1\n"),
+        "WFo": (WF, WF, (), ".github/workflows", lambda: workflow("v0.0.9") + "# hand edit\n"),
+        "FMR": (HANDOFF, HANDOFF, (), os.path.dirname(HANDOFF), lambda: hand_text() + "more\n"),
+        "CLM": (CLAUDE_MD, CLAUDE_MD, (), None, lambda: "mine\n" + claude_block("0.0.9")),
+        "GI": (GITIGNORE, GITIGNORE, (), None, lambda: "mine\n" + ignore_block("0.0.9")),
+        "WFr": (WF, WF, ("--ci", "no"), ".github/workflows", lambda: FOREIGN),
+        "HK": ("pre-commit", ".git/hooks/pre-commit", ("--hooks", "no"), None, lambda: b"#!/bin/sh\necho mine\n")}
+    REASON = {"gone": "does not exist", "link-in": "is a symlink", "link-out": "is a symlink", "directory": NOT_MANAGED,
+              "FIFO": NOT_MANAGED, "changed text": NOT_MANAGED, "changed undecodable": NOT_MANAGED}
+
+    def setUp(self):
+        super().setUp()
+        self.template = {}
+
+    def template_of(self, kind):
+        """The repository of ``kind`` with its one target planned: committed once, copied for each cell."""
+        if kind not in self.template:
+            top = self.fresh("tpl-" + kind)
+            if kind == "CFG":
+                put(os.path.join(top, CFG), OLD)
+            elif kind in ("WFo", "WFr"):
+                put(os.path.join(top, WF), workflow("v0.0.9" if kind == "WFo" else "v0.1.0"))
+            elif kind == "FMR":
+                put(os.path.join(top, HANDOFF), hand_text())
+            elif kind == "CLM":
+                put(os.path.join(top, CLAUDE_MD), claude_block("0.0.9"))
+            elif kind == "GI":
+                put(os.path.join(top, GITIGNORE), ignore_block("0.0.9"))
+            commit_all(top, "fixture " + kind)
+            if kind == "HK":
+                self.put_shims(top)  # after the commit: an installed pre-commit shim would run the gates on it
+            self.template[kind] = top
+        return self.template[kind]
+
+    def clone(self, kind, name):
+        top = os.path.join(self.tmp, name)
+        shutil.copytree(self.template_of(kind), top, symlinks=True)
+        return top
+
+    def inject(self, state, kind, top, path):
+        """Change the target ``path`` of the repository ``top`` to ``state``."""
+        if state == "gone":
+            os.unlink(path)
+        elif state in ("link-in", "link-out"):
+            target = os.path.join(top if state == "link-in" else self.tmp, "%s-target-%s.txt" % (state, os.path.basename(top)))
+            put(target, state[5:] + "\n")
+            os.unlink(path)
+            os.symlink(target, path)
+        elif state in ("directory", "FIFO"):
+            os.unlink(path)
+            os.mkdir(path) if state == "directory" else os.mkfifo(path)
+        elif state == "changed text":
+            os.unlink(path)
+            put(path, self.SPEC[kind][4]())
+        elif state == "changed undecodable":
+            os.unlink(path)
+            put(path, b"\xff\xfe\n")
+        elif state == "parent link":
+            parent, moved = os.path.join(top, self.SPEC[kind][3]), os.path.join(self.tmp, "moved-" + os.path.basename(top))
+            os.rename(parent, moved)
+            os.symlink(moved, parent)
+        elif state == "0o000":
+            os.chmod(path, 0)
+
+    def untouched(self, state, top, path):
+        """What a refusal leaves: a link still points at its target and the target is unchanged; a FIFO is still one."""
+        if state in ("link-in", "link-out"):
+            target = os.path.join(top if state == "link-in" else self.tmp, "%s-target-%s.txt" % (state, os.path.basename(top)))
+            self.assertEqual(os.readlink(path), target)
+            self.assertEqual(read_text(target), state[5:] + "\n")
+        elif state == "FIFO":
+            self.assertTrue(stat.S_ISFIFO(os.lstat(path).st_mode))
+
+    def target_of(self, kind, top):
+        return os.path.join(os.path.realpath(top), *self.SPEC[kind][1].split("/"))
+
+    def refusal(self, kind, state):
+        """The text ``apply`` gives for the state (D: OQ-M3 (a) :674, OW10 :522, OW5 :517, CI22 :604, HK18 :606, OQ-M7 (a) :754,
+        HR-CF4 :619, HR-WF4 :623, OQ-M1 (b) :665)."""
+        label = self.SPEC[kind][0]
+        if state == "0o000":
+            return "%s: cannot read (Permission denied)" % label
+        if state == "parent link":
+            return "apply refused: %s: parent %s is not a directory" % (label, self.SPEC[kind][3])
+        return "apply refused: %s: %s" % (label, self.REASON[state])
+
+    def run_cell(self, kind, state, name, sub):
+        """``upgrade <sub>`` on a copy of the repository of ``kind`` whose target is changed to ``state`` when its check is
+        called. ``(top, target, output, checked paths, tree right after the change, FakeChecks)``."""
+        top = self.clone(kind, name)
+        target = self.target_of(kind, top)
+        checked, shot = [], []
+        real = {"check_overwrite": managed.check_overwrite, "check_remove": managed.check_remove}
+
+        def spy(which):
+            def check(root, path, arg):
+                here = os.path.join(os.path.realpath(root), path)
+                checked.append(here)
+                if here == target and not shot:
+                    self.inject(state, kind, top, target)
+                    shot.append(snap_safe(top))
+                return real[which](root, path, arg)
+            return check
+        steps = FakeStep("handoff", 1) if kind == "FMR" else contextlib.nullcontext()
+        with steps, mock.patch.object(managed, "check_overwrite", side_effect=spy("check_overwrite")), \
+                mock.patch.object(managed, "check_remove", side_effect=spy("check_remove")), FakeChecks() as fc:
+            got = within(lambda: self.run_main(sub, "--root", top, *self.SPEC[kind][2]))
+        return top, target, got, checked, shot, fc
+
+    def cell(self, kind, state, n):
+        shown = "%s-%s-%d" % (kind, state.replace(" ", "").replace("0o", "z"), n)
+        top, target, got, checked, shot, fc = self.run_cell(kind, state, "p-" + shown, "plan")
+        self.assertEqual(checked, [os.path.join(os.path.dirname(target), nm) for nm in ("pre-commit", "pre-push")]
+                         if kind == "HK" else [target])  # every overwrite and removal target is checked, once
+        self.assertEqual(fc.calls, [])
+        if state == "none":  # the control: no conflict, the rows as without the check
+            marker = "remove %s\n" % (WF if kind == "WFr" else target) if kind in ("WFr", "HK") else "+++ b/%s\n" % self.SPEC[kind][1]
+            self.assertEqual((got[0], got[2]), (0, ""), got)
+            self.assertIn(marker, got[1])
+            return
+        line = CK_REFUSED % self.refusal(kind, state)
+        self.assertEqual(got, (1, line, ""))
+        self.assertEqual(snap_safe(top), shot[0])  # nothing written
+        self.untouched(state, top, target)
+        top2, target2, got2, checked2, shot2, fc2 = self.run_cell(kind, state, "a-" + shown, "apply")
+        self.assertEqual(got2, got)  # PO6: apply prints what plan printed
+        self.assertEqual(fc2.calls, [])  # no check runs on a conflict
+        self.assertEqual(snap_safe(top2), shot2[0])
+        self.untouched(state, top2, target2)
+
+    @classmethod
+    def product(cls):
+        full = list(itertools.product(cls.KINDS, cls.STATES))
+        keep = [c for c in full if not (c[1] == "parent link" and c[0] in cls.NO_PARENT)]
+        random.Random(cls.SEED).shuffle(keep)
+        print("CK-G seed=%d dimensions=kind%d x state%d product=%d buildable=%d"
+              % (cls.SEED, len(cls.KINDS), len(cls.STATES), len(full), len(keep)))
+        return keep
+
+    def test_plan_check_moment_generated(self):  # CK-G
+        cells = self.product()
+        self.assertEqual((len(self.KINDS) * len(self.STATES), len(cells)), (70, 67))
+        for n, (kind, state) in enumerate(cells):
+            with self.subTest(kind=kind, state=state):
+                if state == "0o000" and ROOT_EUID:
+                    self.skipTest("root reads a file with no read bit")
+                self.cell(kind, state, n)
+
+    def test_plan_hooks_no_shim_not_generated(self):  # CK-S1, CK-S2, CK-S3 (D: OQ-M7 (a) :678, :754; HK11 :207; P:4490)
+        head = b"#!/bin/sh\n" + githooks.HEADER.encode("ascii") + b"\n"
+        cd_line = githooks.shim("pre-commit", githooks.framework_dir()).split(b"\n")[2] + b"\n"
+        for row, name, data in (("CK-S1", "pre-commit", head + b"\xff\n"),
+                                ("CK-S2", "pre-commit", b"echo x\n" + githooks.HEADER.encode("ascii") + b"\n" + cd_line),
+                                ("CK-S3", "pre-push", head + b"\xff\n")):
+            for sub in ("plan", "apply"):
+                with self.subTest(row=row, sub=sub):
+                    top = self.fresh("s-%s-%s" % (row, sub))
+                    self.put_shims(top)
+                    path = os.path.join(self.hooks(top), name)
+                    put(path, data)
+                    os.chmod(path, 0o755)
+                    shims = {n: self.read_bytes(os.path.join(self.hooks(top), n)) for n in githooks.NAMES}
+                    before = snap(top)
+                    with FakeChecks() as fc:
+                        got = self.run_main(sub, "--root", top, "--hooks", "no")
+                    self.assertEqual(got, (1, CK_REFUSED % ("apply refused: %s: %s" % (name, NOT_MANAGED)), ""))
+                    self.assertEqual(fc.calls, [])
+                    self.assertEqual(snap(top), before)  # both shims stay (HK11: all or nothing)
+                    self.assertEqual({n: self.read_bytes(os.path.join(self.hooks(top), n)) for n in githooks.NAMES}, shims)
+
+    def test_plan_check_platform_without_dir_fd(self):  # CK-P (W3; fail closed): one line, though two targets are refused
+        top = self.old_repo("nodirfd")
+        put(os.path.join(top, WF), workflow("v0.1.0"))
+        commit_all(top, "wf")
+        before = snap(top)
+        line = CK_REFUSED % "this platform lacks descriptor-relative file calls (open, mkdir, rename, stat, unlink)"
+        with mock.patch.object(os, "supports_dir_fd", set()):
+            self.assertEqual(self.plan("--ci", "no", root=top), (1, line, ""))
+            with FakeChecks() as fc:
+                self.assertEqual(self.apply("--ci", "no", root=top), (1, line, ""))
+        self.assertEqual((fc.calls, snap(top)), ([], before))
+
+    def test_plan_check_record_name_outside_grammar(self):  # CK-N1-N5 (CD2; managed.py _check_path: ASCII ``!``..``~``, no ``:`` or ``\``)
+        names = (("CK-N1", "p:1", "p:1"), ("CK-N2", "p\\1", "p\\\\1"), ("CK-N3", "pé", "pé"),
+                 ("CK-N4", "p\U0001FAE0", "p\\U0001fae0"), ("CK-N5", "p\n1", "p\\n1"))  # the name, then as safe_text prints it
+        for row, name, shown in names:
+            for sub in ("plan", "apply"):
+                with self.subTest(row=row, sub=sub):
+                    top = self.fresh("n-%s-%s" % (row, sub))
+                    rel = "%s/plans/%s/handoff.md" % (STATE, name)
+                    put(os.path.join(top, rel), hand_text())
+                    commit_all(top, "handoff")
+                    listed = schema.files_of(schema.schemas()["handoff"], top, config.load(top))
+                    self.assertIn(rel, listed)  # the grammar of managed is narrower than the layout's: files_of lists the name
+                    before = snap(top)
+                    with FakeStep("handoff", 1), FakeChecks() as fc:
+                        got = self.run_main(sub, "--root", top)
+                    self.assertEqual(got, (1, CK_REFUSED % ("%s/plans/%s/handoff.md: path: must be a relative path inside the root"
+                                                            % (STATE, shown)), ""))
+                    self.assertEqual((fc.calls, snap(top)), ([], before))
+
+    def test_pc1_check_numeric_text(self):  # CK-PC1a, CK-PC1b, CK-PC1c: a long numeral is never refused by the check pass
+        for digits in (4300, 4301):
+            for limit in INT_LIMITS:
+                with self.subTest(row="CK-PC1a/b", digits=digits, limit=limit), int_limit(limit):
+                    top = self.fresh("pc1-fm-%d-%s" % (digits, limit))
+                    old = HAND_HEAD[:-len("---\n")] + 'program: "%s"\n---\nbody\n' % ("9" * digits)
+                    put(os.path.join(top, HANDOFF), old)
+                    commit_all(top, "handoff")
+                    with FakeStep("handoff", 1):
+                        code, out, err = self.plan(root=top)
+                    self.assertEqual((code, err), (0, ""), out[:300])
+                    self.assertIn("+++ b/%s\n" % HANDOFF, out)
+                    with FakeStep("handoff", 1), FakeChecks():
+                        code, out, err = self.apply(root=top)
+                    self.assertEqual((code, err), (0, ""), out[:300])
+                    self.assertEqual(self.read_bytes(os.path.join(top, HANDOFF)),
+                                     old.replace("schema: handoff/1", "schema: handoff/2", 1).encode("utf-8"))
+        for limit in INT_LIMITS:
+            with self.subTest(row="CK-PC1c", limit=limit), int_limit(limit):
+                top = self.fresh("pc1-cl-%s" % limit)
+                line = "9" * 4301 + "\n"
+                put(os.path.join(top, CLAUDE_MD), line + claude_block("0.0.9"))
+                commit_all(top, "long line")
+                self.assertEqual(self.plan(root=top)[0], 0)
+                with FakeChecks():
+                    code, out, err = self.apply(root=top)
+                self.assertEqual((code, err), (0, ""), out[:300])
+                self.assertEqual(self.read(top, CLAUDE_MD), line + claude_block())
+
+    @unittest.skipUnless(hasattr(builtins, "BaseExceptionGroup"), "BaseExceptionGroup exists from Python 3.11")
+    def test_pc1_check_exception_group_propagates(self):  # CK-PC1d: the module has no ``except*`` (test_pc1_no_except_star)
+        top = self.old_repo("grp")
+        before = snap(top)
+        for sub in ("plan", "apply"):
+            boom = builtins.BaseExceptionGroup("g", [KeyboardInterrupt()])
+            with mock.patch.object(managed, "check_overwrite", side_effect=boom), FakeChecks() as fc:
+                with self.assertRaises(builtins.BaseExceptionGroup):
+                    self.run_main(sub, "--root", top)
+            self.assertEqual(fc.calls, [])
+        self.assertEqual(snap(top), before)
+
+    def test_plan_block_changed_while_planning(self):  # CK-B13, F-20261215-jday (CD6 (b)): old is read before managed.plan reads
+        edited = claude_block("0.0.9", "edited body\n")
+        for sub in ("plan", "apply"):
+            with self.subTest(sub=sub):
+                top = self.fresh("b13-" + sub)
+                put(os.path.join(top, CLAUDE_MD), claude_block("0.0.9"))
+                commit_all(top, "old block")
+                real, seen = managed._inspect, []
+
+                def spy(root, path):
+                    state = real(root, path)
+                    if path == CLAUDE_MD and not seen:  # upgrade's own read of ``old``: the block body changes right after it
+                        seen.append(state)
+                        put(os.path.join(top, CLAUDE_MD), edited)
+                    return state
+                with mock.patch.object(managed, "_inspect", side_effect=spy), FakeChecks() as fc:
+                    got = self.run_main(sub, "--root", top)
+                self.assertEqual(got, (1, CK_REFUSED % ("apply refused: %s: %s" % (CLAUDE_MD, NOT_MANAGED)), ""))
+                self.assertEqual((fc.calls, self.read(top, CLAUDE_MD), seen), ([], edited, [("text", claude_block("0.0.9"))]))
