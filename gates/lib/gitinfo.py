@@ -9,6 +9,7 @@ name the git command and never the directory. A ref or sha that starts with ``-`
 """
 from __future__ import annotations
 
+import functools
 import os
 import posixpath
 import re
@@ -32,6 +33,7 @@ CLEARED_ENV = ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTO
 # ``_run`` puts these options before ``-C root`` and the subcommand; they override every config source, including
 # ``git -c`` and GIT_CONFIG_COUNT (measured with git 2.50.1).
 FSMONITOR_OFF = ["-c", "core.fsmonitor=false"]
+GIT_TIMEOUT = 300  # seconds: the bound of every git read (F-20261210-gbf7, Task 3b.3 part 1c): a FIFO .git/config blocked git
 REFUSED_LEAD = ("-", "^")  # an option, or an exclusion marker that names no object (F-1a-ver-2)
 
 
@@ -63,9 +65,11 @@ def _run(root: str, name: str, args: List[str], ok: Optional[tuple] = (0,),
     argv = _argv(root, args, literal, opts)
     try:
         p = subprocess.run(argv, env=env, stdin=subprocess.DEVNULL, check=False,
-                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=GIT_TIMEOUT)
     except FileNotFoundError:
         raise GitNotFound("git not found on PATH; install git") from None
+    except subprocess.TimeoutExpired:   # F-20261210-gbf7: fail closed; subprocess.run has killed git
+        raise GateError("git %s timed out after %s s" % (name, GIT_TIMEOUT)) from None
     except (OSError, ValueError):
         raise GateError("git %s failed: unusable argument" % name) from None
     if ok is not None and p.returncode not in ok:
@@ -100,7 +104,7 @@ def _ensure_repo(root: str) -> None:
 def _require_toplevel(root: str) -> None:
     """Every function that maps a repo-relative path goes through here (owner Q-1a-fin-1): git reads
     ``--full-tree`` paths from the top level, so a root that is a subdirectory would silently see another tree."""
-    top = toplevel(root)  # a missing or non-repository root is a GateError here
+    top = _toplevel_raw(root)  # a missing or non-repository root is a GateError here
     try:
         same = os.path.samefile(root, top)
     except OSError:
@@ -136,12 +140,35 @@ def _entries(stdout: bytes, what: str) -> list:
     return out
 
 
-def toplevel(root: str) -> str:
+def _toplevel_raw(root: str) -> str:
+    """``toplevel`` without the exact-type check of ``root``: the check of each public function sits in that function,
+    so ``_require_toplevel`` does not change the verdict of a function that has none (task 3b.2-F part 2b)."""
     p = _run(root, "rev-parse --show-toplevel", ["rev-parse", "--show-toplevel"])
     return _text(p.stdout, "rev-parse --show-toplevel").rstrip("\n")
 
 
+def _empty_root_not_top(fn):
+    """Review 4D1 F1 (task 3b.2-F fix round 4, controller decision 17:47): the root ``""`` of the seven functions that
+    check an exact-type root is the GateError of a root that is not the repository top level, the text ``_require_toplevel``
+    gave it on main, before git runs and whatever the working directory (``git -C ""`` reads the cwd); every other root
+    goes on to the function's own ``_need_root``, whose text ("root must be a string") the other callers keep."""
+    @functools.wraps(fn)
+    def checked(root, *args, **kwargs):
+        if type(root) is str and root == "":
+            raise GateError("git rev-parse --show-toplevel: root must be the repository top level")
+        return fn(root, *args, **kwargs)
+    return checked
+
+
+@_empty_root_not_top
+def toplevel(root: str) -> str:
+    _need_root(root)   # F-20261211-vuva (row ET, owner Q-RS4-1 (A)): an exact non-empty str
+    return _toplevel_raw(root)
+
+
+@_empty_root_not_top
 def head_sha(root: str) -> str:
+    _need_root(root)
     _require_toplevel(root)
     p = _run(root, "rev-parse HEAD", ["rev-parse", "HEAD"])
     return _text(p.stdout, "rev-parse").strip()
@@ -178,9 +205,11 @@ def blob_exists(root: str, sha: str, path: str) -> bool:
     return any(mode in _REGULAR and name == path for mode, _, name in _entries(p.stdout, "ls-tree"))
 
 
+@_empty_root_not_top
 def tracked_files(root: str) -> frozenset:
+    _need_root(root)
     _require_toplevel(root)
-    top = toplevel(root)
+    top = _toplevel_raw(root)
     p = _run(top, "ls-files", ["ls-files", "-z", "--stage"])
     return frozenset(name for mode, _, name in _entries(p.stdout, "ls-files") if mode in _REGULAR)
 
@@ -364,7 +393,9 @@ def blob_id(root: str, path: str) -> str:
     return blob_ids(root, [path])[path]
 
 
+@_empty_root_not_top
 def user_email(root: str) -> Optional[str]:
+    _need_root(root)
     _require_toplevel(root)
     p = _run(root, "config user.email", ["config", "user.email"], ok=(0, 1))
     value = _text(p.stdout, "config").strip()
@@ -416,24 +447,46 @@ def config_value(root: str, key: str) -> Optional[str]:
     return text[:-1] if text.endswith("\0") else text
 
 
+@_empty_root_not_top
 def unstaged_paths(root: str) -> list:
     """The tracked paths whose work-tree content differs from the index git is using (``GIT_INDEX_FILE`` inherited;
     a relative value resolves against ``root``, because the call runs with ``-C root``): git's own ``diff`` rule, so a
     stat-only change is not listed, and a deleted file, an intent-to-add file and a changed submodule are (task 2b.2;
     owner Q-RC-1 (a): colour, external diff and text conversion are switched off; ruling R-G1-1:
     ``--ignore-submodules=none``, so ``diff.ignoreSubmodules`` and ``submodule.<name>.ignore`` cannot hide a changed
-    submodule, and a submodule holding only untracked files is listed too)."""
+    submodule, and a submodule holding only untracked files is listed too). F-20261129-usi6 (task 3b.2-F part 2c): read
+    with ``git --no-optional-locks status --porcelain=v1 -z -uno --no-renames --ignore-submodules=none``, whose work-tree
+    column names the paths of ``git diff --name-only`` in every probed state (12 work-tree states x clean and stat-dirty index x
+    ``GIT_OPTIONAL_LOCKS`` unset and 0: same paths, index bytes unchanged) except the line-ending limit stated below, because ``git diff --name-only`` rewrites a stat-dirty ``.git/index`` even under
+    ``GIT_OPTIONAL_LOCKS=0``. An unmerged path is listed once (``git diff`` listed it twice). Stated limit (not on the hook path):
+    ``changed_paths`` with a revision and the file diff of this module still run ``git diff`` and refresh a stat-dirty index.
+    Stated limit (owner Q-HK17-1 (A), F-20261211-jkn8; review 4D1 U3): a file whose work-tree bytes differ from the index only
+    in one of the cells below is listed as unstaged although ``git diff`` lists it not, so the commit is refused until
+    ``git add`` stages it again (fail closed). The line-ending cells: ``core.autocrlf`` true or input; the
+    attributes ``text eol=crlf``, ``text eol=lf``, ``text``, ``eol=crlf`` without ``text``, ``text=auto``; ``core.eol=crlf``
+    with ``text``. One cell is not a line ending: the ``ident`` attribute (a work-tree ``$Id: <sha> $`` against the index's
+    ``$Id$``). ``root`` is an exact ``str``: ``""`` is the GateError "git rev-parse --show-toplevel: root must be the
+    repository top level" (review 4D1 F1), any other type the GateError "root must be a string" (F-20261211-vuva)."""
+    _need_root(root)
+    return [_text(raw, "status --porcelain") for raw in _unstaged_raw(root)]
+
+
+def _unstaged_raw(root: str) -> list:
+    """The names (bytes) ``unstaged_paths`` decodes, in git's order: the entries of ``git status --porcelain=v1 -z`` whose
+    work-tree column (``Y`` of ``XY``) is not a space (``-uno``: no untracked path; ``--no-renames``: one path per entry)."""
     _require_toplevel(root)
-    p = _run(root, "diff --name-only", ["diff", "--no-color", "--name-only", "-z", "--no-ext-diff", "--no-textconv",
-                                        "--ignore-submodules=none"], opts=FSMONITOR_OFF)
-    return [_text(raw, "diff --name-only") for raw in p.stdout.split(b"\0") if raw]
+    p = _run(root, "status --porcelain", ["status", "--porcelain=v1", "-z", "-uno", "--no-renames", "--ignore-submodules=none"],
+             opts=["--no-optional-locks"] + FSMONITOR_OFF)
+    return [entry[3:] for entry in p.stdout.split(b"\0") if len(entry) > 3 and entry[1:2] != b" "]
 
 
+@_empty_root_not_top
 def flagged_paths(root: str) -> list:
     """The tracked paths flagged assume-unchanged (a lowercase ASCII tag in ``git ls-files -v``) or skip-worktree
     (tag ``S``), in git's order: the rule of spec C-29 (``git ls-files -v | grep '^[a-zS]'``), so ``git diff`` cannot
     show a change to them (task 2b.2, owner Q-G1-3 (a), D-14; ``GIT_INDEX_FILE`` inherited as in ``unstaged_paths``).
     An entry that is not ``<ASCII letter> <space> <path>`` is a GateError: the hook fails closed."""
+    _need_root(root)
     _require_toplevel(root)
     p = _run(root, "ls-files -v", ["ls-files", "-v", "-z"], opts=FSMONITOR_OFF)
     data = p.stdout
@@ -449,9 +502,11 @@ def flagged_paths(root: str) -> list:
     return out
 
 
+@_empty_root_not_top
 def hooks_dir(root: str) -> str:
     """The absolute directory git runs hooks from (``rev-parse --git-path hooks``: the common git directory's
     ``hooks`` for a linked worktree, ``core.hooksPath`` when set), a relative answer taken from ``root``."""
+    _need_root(root)
     _require_toplevel(root)
     p = _run(root, "rev-parse --git-path hooks", ["rev-parse", "--git-path", "hooks"])
     path = _text(p.stdout, "rev-parse --git-path hooks")
@@ -520,6 +575,22 @@ def upstream_sha(root: str) -> Optional[str]:
     if p.returncode == 1:
         return None
     return _text(p.stdout, "rev-parse").strip()
+
+
+def config_values(root: str, key: str) -> List[str]:
+    """Every value git resolves for ``key``, in git's order (F-20261210-c9e9: ``remote.<r>.fetch`` and ``remotes.<g>`` hold several
+    values), or ``[]`` when it is unset. The key rules, the NUL separation and the exit 1 rule are those of ``config_value``."""
+    _need_root(root)
+    if (type(key) is not str or key == "" or "." not in key or key.startswith("-") or "\0" in key
+            or "\n" in key):
+        raise GateError("config key must be a string of the form section.name")
+    _require_toplevel(root)
+    p = _run(root, "config --get-all", ["config", "--null", "--get-all", "--", key], ok=(0, 1))
+    if p.returncode == 1:
+        if p.stdout or p.stderr:
+            raise GateError("git config --get-all failed (exit 1)")
+        return []
+    return [_text(raw, "config") for raw in p.stdout.split(b"\0")[:-1]]
 
 
 def remotes(root: str) -> list:

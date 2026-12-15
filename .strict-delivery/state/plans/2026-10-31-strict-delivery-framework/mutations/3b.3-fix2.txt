@@ -1,0 +1,55 @@
+<!-- schema: mutation-transcript/1 -->
+Task 3b.3 fix round 2 (program 20261110-v01, stream bash, branch block/bash-3b3b, parent b4c65150573beff9b9aa7f3b3fe56afe1c4f41b1, fix commit c8bc81f94ec09d34079b7cf1b90aec7d0e136574): delta review 2 (ch/hk16-3b3-rv2.md) findings F-20261210-yk69, -c9e9, -imfa, -s3k4, -qdry.
+R = TMPDIR=<fresh mktemp> PAR_SUITE_TIMEOUT=2400 PATH=/Library/Developer/CommandLineTools/usr/bin:$PATH /usr/bin/python3 /Users/benji/projects/personal/strict-delivery-worktrees/_program/par_suite.py --modules tests.test_bashpolicy tests.test_hook_bash_rules (both interpreters in one call: /usr/bin/python3 3.9.6 and /opt/homebrew/bin/python3.13).
+States. Fix present (RUN 1): the tree of c8bc81f (the later commit adds only the table, the records and this file), R, output /private/tmp/claude-501/sdtmp.hPq0L5/green4.txt: `/usr/bin/python3: Ran 736 tests; OK (skipped=0)`, `/opt/homebrew/bin/python3.13: Ran 736 tests; OK (skipped=0)`; tests.test_ci_shards and tests.test_ci_mutants on the same tree (green5.txt): both interpreters `Ran 337 tests; OK (skipped=1)`. Fix reverted (RUN 2): the tests of c8bc81f with gates/lib/bashpolicy.py and gates/lib/gitinfo.py (the only two gates/ files of the round) written from b4c6515 (`git show b4c6515:<path>`), one R call, output /private/tmp/claude-501/sdtmp.hPq0L5/red1.txt: both interpreters `Ran 736 tests; FAILED (skipped=0)`, 36 failing tests-with-subtests per interpreter listed per finding below. Fix restored (RUN 3): both files copied back (md5 of bashpolicy.py 93b486361e1f47cf06d9566c41507630 and gitinfo.py 7c90c5a1a91fd56dc825fa8173b254ac, equal to the saved copies), `git status --porcelain` listed the same modified paths as before the revert, and the commit c8bc81f holds them; RUN 1 stands (no second run, the tree is byte-identical).
+A finding whose tests pass on the parent is a pin and its RUN 2 line says so. The planted bugs of the round are .strict-delivery/mutants/3b.3.py ids F2-1, F2-4 .. F2-6, F2-8 .. F2-23, F2-25 .. F2-33, F2-G1 .. F2-G3 (32 new) and the re-pointed B3-N2, N12, N13, N33, N77, N119, N129, N168, F1-20, F1-26 (checked by `ci_mutants plan`, none run locally).
+
+FINDING F-20261210-yk69
+TEST tests.test_bashpolicy.Fix2MoversTest.test_f1_ff_only_pulls_under_rebase_update_refs (rebase.updateRefs {true, "", garbage, false, unset} x current {main, feat} x 13 pull forms; unreadable config)
+TEST tests.test_bashpolicy.Fix2MoversTest.test_f2_generated_fetch_refspecs (the pull forms x rebase {unset, true})
+TEST tests.test_hook_bash_rules.Fix2HookTest.test_yk69_ff_only_pulls_pass_under_rebase_update_refs (plain, `-C W`, `cd W &&`, with `<r> <base>`)
+MUTANT .strict-delivery/mutants/3b.3.py F2-6 F2-8 F2-9 F2-10 F2-11 (and F1-26 re-pointed)
+REAL GIT probe_ff.out (ch/hk16-3b3-fix2.md, claim 1): pull.rebase=true and rebase.updateRefs=true, `git pull --ff-only [origin main]` moves only the current branch when it fast-forwards and aborts (rc 128, nothing moves) when diverged; `git pull` and `git pull origin main` rewrite the second branch (side, mside); so only the plan's two forms are excepted.
+RUN 1 fix exit=0 command=R -> 736 tests OK on both interpreters
+RUN 2 mutant exit=1 command=R with gates/lib/bashpolicy.py and gitinfo.py from b4c6515 -> FAIL on both interpreters: Fix2MoversTest.test_f1_ff_only_pulls_under_rebase_update_refs x24 subtests (the plan's forms refused under the config), test_f2_generated_fetch_refspecs, Fix2HookTest.test_yk69_ff_only_pulls_pass_under_rebase_update_refs x20
+RUN 3 fix exit=0 command=files restored (md5 as above), tree identical to RUN 1 -> the RUN 1 result stands
+
+FINDING F-20261210-c9e9
+TEST tests.test_bashpolicy.Fix2MoversTest.test_f2_generated_fetch_refspecs (1176 cases: 20 command forms x remote word x branch.<cur>.remote x 7 configs x rebase x current; coverage assertion on the product size; unreadable by mocking gitinfo.config_values)
+TEST tests.test_bashpolicy.Fix2MoversTest.test_f2_destinations_and_other_remote_subcommands (17 destination values; read-only `remote` commands; an alias of `remote update`; compound text)
+TEST tests.test_bashpolicy.Fix2MoversTest.test_h_config_path_matrix (symlinked config both ways, include loop, directory, FIFO, non-UTF-8, GIT_DIR outside the root x 4 forms)
+TEST tests.test_bashpolicy.Fix2MoversTest.test_v1_runtime_rows (4300/4301-digit components, U+1FAE0 in a remote and a branch name)
+TEST tests.test_bashpolicy.ConfigValuesTest (4 tests: config_values, exact types, key rules, not UTF-8, 4301 digits)
+TEST tests.test_hook_bash_rules.Fix2HookTest.test_c9e9_configured_fetch_refspec_movers
+MUTANT .strict-delivery/mutants/3b.3.py F2-12 .. F2-23, F2-25, F2-31 .. F2-33, F2-G1 .. F2-G3 (F2-31 killed by tests.test_hook_bash_rules)
+RUN 1 fix exit=0 command=R -> 736 tests OK on both interpreters
+RUN 2 mutant exit=1 command=R with gates/lib/bashpolicy.py and gitinfo.py from b4c6515 -> FAIL on both interpreters: test_f2_generated_fetch_refspecs (672 FAIL + 336 ERROR subtests over the two interpreters), test_f2_destinations_and_other_remote_subcommands x26, test_h_config_path_matrix x28, test_v1_runtime_rows x2, ConfigValuesTest x4 tests (ERROR: gitinfo has no config_values), Fix2HookTest.test_c9e9_configured_fetch_refspec_movers x26
+RUN 3 fix exit=0 command=files restored (md5 as above), tree identical to RUN 1 -> the RUN 1 result stands
+
+FINDING F-20261210-imfa
+TEST tests.test_bashpolicy.Fix1BaseMoversTest.test_u1_generated_class_seeded (tests/basemover_cases.py a1_cases: 154 cases = 2 x 77 forms + 2 x the rebase forms; the A1_FORMS literal is gone)
+TEST tests.test_bashpolicy.Fix2MoversTest.test_f2_generated_fetch_refspecs, test_u1_ascii_case_aliases_generated (389 cases), PushRefspecsTest-style RS test tests.test_bashpolicy.Fix1PushTest.test_rs_remote_slot_colons_generated (120 cells: scheme x host x port x path, coverage assertions)
+MUTANT none: the finding is the generator and its coverage assertions (the generator is a test helper, never mutated)
+RUN 1 fix exit=0 command=R -> 736 tests OK on both interpreters
+RUN 2 mutant exit=1 command=R with the two production files from b4c6515 -> FAIL on both interpreters: Fix1BaseMoversTest.test_u1_generated_class_seeded x48 (the generator holds the qdry rows) and the F2 and alias tests above; Fix1PushTest.test_rs_remote_slot_colons_generated PASSES on the parent (a pin: the RS path dimension tests behaviour the parent already had)
+RUN 3 fix exit=0 command=files restored, tree identical to RUN 1 -> the RUN 1 result stands
+
+FINDING F-20261210-s3k4
+TEST tests.test_bashpolicy.Fix2MoversTest.test_u1_ascii_case_aliases_generated (31 forms x {main, Main, MAIN, mAIN} x {main, feat}, current-branch spellings x forms, negatives), test_u1_named_members_and_the_stated_limit (the six forms of the finding; non-ASCII aliases stay exact)
+TEST tests.test_bashpolicy.BaseUpdateTest.test_refused_forms (CHANGED: `git branch -f Main x` and `git branch -f refs/heads/MAIN x` moved from test_passing_forms to the refused forms)
+TEST tests.test_bashpolicy.PushRefspecsTest.test_refused_forms (CHANGED: `origin HEAD:MAIN`, `origin HEAD:Main` moved from test_passing_forms_run_the_gates_once)
+TEST tests.test_bashpolicy.Rows3b3Test.test_stated_limits_pass (CHANGED: LM6 `git push origin HEAD:MAIN` is refused now; a non-ASCII alias stays a stated limit)
+TEST tests.test_hook_bash_rules.Fix2HookTest.test_s3k4_ascii_case_aliases_of_the_base
+MUTANT .strict-delivery/mutants/3b.3.py F2-1 F2-4 F2-5 (re-pointed B3-N2 N12 N13 N33 N77 N119 N129 F1-20)
+RUN 1 fix exit=0 command=R -> 736 tests OK on both interpreters
+RUN 2 mutant exit=1 command=R with the two production files from b4c6515 -> FAIL on both interpreters: test_u1_ascii_case_aliases_generated x486 subtests, test_u1_named_members_and_the_stated_limit x36, BaseUpdateTest.test_refused_forms x4 subtests, PushRefspecsTest.test_refused_forms x4, Rows3b3Test.test_stated_limits_pass x2, Fix2HookTest.test_s3k4 x16
+RUN 3 fix exit=0 command=files restored, tree identical to RUN 1 -> the RUN 1 result stands
+
+FINDING F-20261210-qdry
+TEST tests.test_bashpolicy.Fix2MoversTest.test_u2_update_ref_delete_of_head (17 members x {main, feat, detached}; 6 negatives)
+TEST tests.test_bashpolicy.Fix1BaseMoversTest.test_u1_generated_class_seeded (CHANGED rows: `update-ref -d HEAD` from feat and `update-ref --no-deref -d HEAD` from both branches were pinned as passing, now refused)
+TEST tests.test_hook_bash_rules.Fix2HookTest.test_qdry_update_ref_delete_head
+MUTANT .strict-delivery/mutants/3b.3.py F2-26 F2-27 F2-28 F2-29 F2-30
+RUN 1 fix exit=0 command=R -> 736 tests OK on both interpreters
+RUN 2 mutant exit=1 command=R with the two production files from b4c6515 -> FAIL on both interpreters: test_u2_update_ref_delete_of_head x94 subtests, Fix1BaseMoversTest.test_u1_generated_class_seeded x48, Fix2HookTest.test_qdry_update_ref_delete_head x10
+RUN 3 fix exit=0 command=files restored, tree identical to RUN 1 -> the RUN 1 result stands

@@ -1,0 +1,160 @@
+<!-- schema: mutation-transcript/1 -->
+Task 3b.2-F part 1 (Task 3b.2 follow-up; program 20261110-v01, stream bash, branch block/bash-3b2f from 8c9e41c = block/bash-3b3b): fix round 7a (1b64f68 on block/bash-r7, parent 999a2e6) ported by `git cherry-pick -x` as 189b74ed481e4143c1e0c2ea2beb0878ff88dfe4.
+R = TMPDIR=<fresh mktemp> PAR_SUITE_TIMEOUT=2400 PATH=/Library/Developer/CommandLineTools/usr/bin:$PATH /usr/bin/python3 /Users/benji/projects/personal/strict-delivery-worktrees/_program/par_suite.py (both interpreters, /usr/bin/python3 3.9.6 and /opt/homebrew/bin/python3.13, in one call)
+States. Fix present (RUN 1/RUN 3): the worktree at the port head, both interpreters, tests.test_bashpolicy and tests.test_hook_bash whole (the 3b.3 tests of both modules are green and unedited). Fix reverted (RUN 2): the tests of the port head with gates/lib/bashpolicy.py at 8c9e41c (git checkout 8c9e41c -- gates/lib/bashpolicy.py, restored by git checkout HEAD -- gates/lib/bashpolicy.py; status 0 lines afterwards).
+
+Red run (fix reverted), the runner's totals:
+  /usr/bin/python3: Ran 175 tests in 19.121s
+  /usr/bin/python3: FAILED (failures=195)
+  /opt/homebrew/bin/python3.13: Ran 175 tests in 14.963s
+  /opt/homebrew/bin/python3.13: FAILED (failures=204, errors=13)
+
+Red run, FAIL/ERROR lines per interpreter (count and Class.test; the subtests of one test are counted):
+  == /usr/bin/python3 195
+    FAIL   20 R7FdRedirectTest.test_U2_every_ascii_digit_is_an_fd_word
+    FAIL    8 R7FdRedirectTest.test_U2_expansion_form0
+    FAIL    8 R7FdRedirectTest.test_U2_expansion_form1
+    FAIL    8 R7FdRedirectTest.test_U2_expansion_form10
+    FAIL    8 R7FdRedirectTest.test_U2_expansion_form11
+    FAIL    8 R7FdRedirectTest.test_U2_expansion_form12
+    FAIL    8 R7FdRedirectTest.test_U2_expansion_form13
+    FAIL    8 R7FdRedirectTest.test_U2_expansion_form14
+    FAIL    8 R7FdRedirectTest.test_U2_expansion_form2
+    FAIL    8 R7FdRedirectTest.test_U2_expansion_form3
+    FAIL    8 R7FdRedirectTest.test_U2_expansion_form4
+    FAIL    8 R7FdRedirectTest.test_U2_expansion_form5
+    FAIL    8 R7FdRedirectTest.test_U2_expansion_form6
+    FAIL    8 R7FdRedirectTest.test_U2_expansion_form7
+    FAIL    8 R7FdRedirectTest.test_U2_expansion_form8
+    FAIL    8 R7FdRedirectTest.test_U2_expansion_form9
+    FAIL    1 R7FdRedirectTest.test_U2_generated_fd_forms
+    FAIL    4 R7FdRedirectTest.test_U2_named_fd
+    FAIL    4 R7FdRedirectTest.test_U2_spaced_forms
+    FAIL    2 R7FdRedirectTest.test_U2_the_target_of_a_redirection_is_not_an_operand
+    FAIL    1 R7NulTest.test_A3_cwd_with_a_clean_absolute_argv_C
+    FAIL    1 R7NulTest.test_A3_no_os_call
+    FAIL    2 R7SplitFeedTest.test_U1_a_feed_word_holding_all_three_quote_characters
+    FAIL    1 R7SplitFeedTest.test_U1_commit_word_of_a_split_feed
+    FAIL    1 R7SplitFeedTest.test_U1_generated
+    FAIL    2 R7SplitFeedTest.test_U1_nested_text_with_the_stdin_shell
+    FAIL   12 R7SplitFeedTest.test_U1_reproducers
+    FAIL    3 R7StdinShellHookTest.test_U1_after_a_prefix
+    FAIL    3 R7StdinShellHookTest.test_U1_echo_split_in_single_quotes
+    FAIL    3 R7StdinShellHookTest.test_U1_here_string
+    FAIL    3 R7StdinShellHookTest.test_U1_printf_backslash_split
+    FAIL    3 R7StdinShellHookTest.test_U2_expansion_word
+    FAIL    3 R7StdinShellHookTest.test_U2_fd_redirection_to_a_file_after_a_prefix_and_option
+    FAIL    3 R7StdinShellHookTest.test_U2_fd_redirection_to_a_stream
+    FAIL    1 R7V1Test.test_V1_code_point_in_a_split_feed
+    FAIL    1 R7V1Test.test_V1_digits_as_the_fd_of_a_redirection
+    FAIL    1 R7V1Test.test_V1_digits_inside_a_split_feed
+  == /opt/homebrew/bin/python3.13 217
+    ERROR   1 R7NulTest.test_A3_argv_C_absolute_end
+    ERROR   1 R7NulTest.test_A3_argv_C_absolute_middle
+    ERROR   1 R7NulTest.test_A3_argv_C_absolute_start
+    ERROR   1 R7NulTest.test_A3_argv_C_relative_end
+    ERROR   1 R7NulTest.test_A3_argv_C_relative_middle
+    ERROR   1 R7NulTest.test_A3_argv_C_relative_start
+    ERROR   1 R7NulTest.test_A3_cwd_and_argv_C_absolute_together
+    ERROR   1 R7NulTest.test_A3_cwd_and_argv_C_relative_together
+    ERROR   1 R7NulTest.test_A3_cwd_end
+    ERROR   1 R7NulTest.test_A3_cwd_middle
+    ERROR   1 R7NulTest.test_A3_cwd_start
+    ERROR   1 R7NulTest.test_A3_cwd_with_a_relative_argv_C
+    ERROR   1 R7NulTest.test_A3_scan_cd
+    FAIL    1 R7CallableTest.test_A2_run_gates_staticmethod_of_a_function_of_no_arguments
+    FAIL    1 R7CallableTest.test_A2_run_gates_staticmethod_of_a_function_of_one_argument
+    FAIL    1 R7CallableTest.test_A2_run_gates_staticmethod_of_a_staticmethod
+    FAIL    1 R7CallableTest.test_A2_run_gates_staticmethod_subclass
+    FAIL    1 R7CallableTest.test_A2_state_access_staticmethod_of_a_function_of_no_arguments
+    FAIL    1 R7CallableTest.test_A2_state_access_staticmethod_of_a_function_of_one_argument
+    FAIL    1 R7CallableTest.test_A2_state_access_staticmethod_of_a_staticmethod
+    FAIL    1 R7CallableTest.test_A2_state_access_staticmethod_subclass
+    FAIL   20 R7FdRedirectTest.test_U2_every_ascii_digit_is_an_fd_word
+    FAIL    8 R7FdRedirectTest.test_U2_expansion_form0
+    FAIL    8 R7FdRedirectTest.test_U2_expansion_form1
+    FAIL    8 R7FdRedirectTest.test_U2_expansion_form10
+    FAIL    8 R7FdRedirectTest.test_U2_expansion_form11
+    FAIL    8 R7FdRedirectTest.test_U2_expansion_form12
+    FAIL    8 R7FdRedirectTest.test_U2_expansion_form13
+    FAIL    8 R7FdRedirectTest.test_U2_expansion_form14
+    FAIL    8 R7FdRedirectTest.test_U2_expansion_form2
+    FAIL    8 R7FdRedirectTest.test_U2_expansion_form3
+    FAIL    8 R7FdRedirectTest.test_U2_expansion_form4
+    FAIL    8 R7FdRedirectTest.test_U2_expansion_form5
+    FAIL    8 R7FdRedirectTest.test_U2_expansion_form6
+    FAIL    8 R7FdRedirectTest.test_U2_expansion_form7
+    FAIL    8 R7FdRedirectTest.test_U2_expansion_form8
+    FAIL    8 R7FdRedirectTest.test_U2_expansion_form9
+    FAIL    1 R7FdRedirectTest.test_U2_generated_fd_forms
+    FAIL    4 R7FdRedirectTest.test_U2_named_fd
+    FAIL    4 R7FdRedirectTest.test_U2_spaced_forms
+    FAIL    2 R7FdRedirectTest.test_U2_the_target_of_a_redirection_is_not_an_operand
+    FAIL    1 R7NulGeneratedTest.test_A3_generated
+    FAIL    1 R7NulTest.test_A3_cwd_with_a_clean_absolute_argv_C
+    FAIL    1 R7NulTest.test_A3_no_os_call
+    FAIL    2 R7SplitFeedTest.test_U1_a_feed_word_holding_all_three_quote_characters
+    FAIL    1 R7SplitFeedTest.test_U1_commit_word_of_a_split_feed
+    FAIL    1 R7SplitFeedTest.test_U1_generated
+    FAIL    2 R7SplitFeedTest.test_U1_nested_text_with_the_stdin_shell
+    FAIL   12 R7SplitFeedTest.test_U1_reproducers
+    FAIL    3 R7StdinShellHookTest.test_U1_after_a_prefix
+    FAIL    3 R7StdinShellHookTest.test_U1_echo_split_in_single_quotes
+    FAIL    3 R7StdinShellHookTest.test_U1_here_string
+    FAIL    3 R7StdinShellHookTest.test_U1_printf_backslash_split
+    FAIL    3 R7StdinShellHookTest.test_U2_expansion_word
+    FAIL    3 R7StdinShellHookTest.test_U2_fd_redirection_to_a_file_after_a_prefix_and_option
+    FAIL    3 R7StdinShellHookTest.test_U2_fd_redirection_to_a_stream
+    FAIL    1 R7V1Test.test_V1_code_point_in_a_split_feed
+    FAIL    1 R7V1Test.test_V1_digits_as_the_fd_of_a_redirection
+    FAIL    1 R7V1Test.test_V1_digits_inside_a_split_feed
+
+Green run at the port head (RUN 1 and RUN 3), the runner's totals:
+  /usr/bin/python3: Ran 1053 tests; OK (skipped=0)
+  /opt/homebrew/bin/python3.13: Ran 1053 tests; OK (skipped=0)
+
+History (999a2e6 red run of fix round 7a, quoted from ch/hk11-fix7a-wip/red1_keep.txt; production of 999a2e6, 10 classes): `waited 3841 s for the suite lock`; /usr/bin/python3: `Ran 165 tests in 23.464s FAILED (failures=131)`; /opt/homebrew/bin/python3.13: `Ran 165 tests in 17.431s FAILED (failures=140, errors=13)`. That run predates R7V1Test's last members and the R7 hook anchors, so its counts differ from the red run above.
+
+FINDING F-20261129-4sgv
+TEST tests.test_bashpolicy.R7CallableTest.test_A2_state_access_staticmethod_subclass (R6a-2, Policy.state_access; also the staticmethod of a function of no and of one argument and the staticmethod of a staticmethod)
+TEST tests.test_bashpolicy.R7CallableTest.test_A2_run_gates_staticmethod_subclass (R6a-2, commit_refusals' run_gates; the same members)
+MUTANT R7-2, R7-3, R7-6, R7-7 of .strict-delivery/mutants/3b.2-F.py (the two `isinstance(..., _CALLABLE_WRAPPERS)` conditions); the parent production stands for the reverted fix
+RUN 1 fix exit=0 command=R --modules tests.test_bashpolicy tests.test_hook_bash -> tests.test_bashpolicy and tests.test_hook_bash green at the port head (see the green run above)
+RUN 2 mutant exit=1 command=R --modules tests.test_bashpolicy.R6StdinShellTest tests.test_bashpolicy.R7CallableTest tests.test_bashpolicy.R7NulTest tests.test_bashpolicy.R7NulGeneratedTest tests.test_bashpolicy.R7AnsiTest tests.test_bashpolicy.R7ShellsTest tests.test_bashpolicy.R7SplitFeedTest tests.test_bashpolicy.R7FdRedirectTest tests.test_bashpolicy.R7V1Test tests.test_hook_bash.R7StdinShellHookTest with the production file of the parent (8c9e41c) -> 3.13: 8 FAIL of R7CallableTest (staticmethod, subclass, staticmethod of a staticmethod x state_access and run_gates; the arity text instead of 'must be callable'); 3.9: no FAIL (a staticmethod object is not callable there: the SPLIT ids R7-1, R7-2, R7-6 are equivalent on 3.9)
+RUN 3 fix exit=0 command=R --modules tests.test_bashpolicy tests.test_hook_bash -> the same green run at the port head (production restored: git status 0 lines)
+
+FINDING F-20261129-v2ri
+TEST tests.test_bashpolicy.R7NulTest.test_A3_cwd_middle (R6a-3; 16 named members: cwd, argv_C relative, argv_C absolute, both together, the scanner's cd)
+TEST tests.test_bashpolicy.R7NulGeneratedTest.test_A3_generated (seed 20261130, role x state x NUL position)
+MUTANT R7-10, R7-13, R7-14, R7-15, R7-16, R7-17, R7-18, R7-20 of .strict-delivery/mutants/3b.2-F.py (the `for path in (where, p.cwd)` loop, its `"\0" in path` test and the line it returns)
+RUN 1 fix exit=0 command=R --modules tests.test_bashpolicy tests.test_hook_bash -> tests.test_bashpolicy and tests.test_hook_bash green at the port head (see the green run above)
+RUN 2 mutant exit=1 command=R --modules tests.test_bashpolicy.R6StdinShellTest tests.test_bashpolicy.R7CallableTest tests.test_bashpolicy.R7NulTest tests.test_bashpolicy.R7NulGeneratedTest tests.test_bashpolicy.R7AnsiTest tests.test_bashpolicy.R7ShellsTest tests.test_bashpolicy.R7SplitFeedTest tests.test_bashpolicy.R7FdRedirectTest tests.test_bashpolicy.R7V1Test tests.test_hook_bash.R7StdinShellHookTest with the production file of the parent (8c9e41c) -> 3.13: 13 ERROR (ValueError, embedded null character) and FAIL of R7NulTest.test_A3_cwd_with_a_clean_absolute_argv_C, R7NulTest.test_A3_no_os_call and R7NulGeneratedTest.test_A3_generated; 3.9: 2 FAIL (test_A3_cwd_with_a_clean_absolute_argv_C, test_A3_no_os_call)
+RUN 3 fix exit=0 command=R --modules tests.test_bashpolicy tests.test_hook_bash -> the same green run at the port head (production restored: git status 0 lines)
+
+FINDING F-20261129-yfwb
+TEST tests.test_bashpolicy.R7SplitFeedTest.test_U1_reproducers (U-1: feed {echo, printf, <<<} x split x shell x prefix; hand members)
+TEST tests.test_bashpolicy.R7SplitFeedTest.test_U1_generated (seeded, oracle in the test)
+TEST tests.test_hook_bash.R7StdinShellHookTest.test_U1_echo_split_in_single_quotes (hook anchor; three actors)
+MUTANT R7-82, R7-84, R7-87, R7-89, R7-90, R7-93 of .strict-delivery/mutants/3b.2-F.py (the quoted-word filter and the views `_nested_views` adds when a text has a stdin shell)
+RUN 1 fix exit=0 command=R --modules tests.test_bashpolicy tests.test_hook_bash -> tests.test_bashpolicy and tests.test_hook_bash green at the port head (see the green run above)
+RUN 2 mutant exit=1 command=R --modules tests.test_bashpolicy.R6StdinShellTest tests.test_bashpolicy.R7CallableTest tests.test_bashpolicy.R7NulTest tests.test_bashpolicy.R7NulGeneratedTest tests.test_bashpolicy.R7AnsiTest tests.test_bashpolicy.R7ShellsTest tests.test_bashpolicy.R7SplitFeedTest tests.test_bashpolicy.R7FdRedirectTest tests.test_bashpolicy.R7V1Test tests.test_hook_bash.R7StdinShellHookTest with the production file of the parent (8c9e41c) -> both interpreters: FAIL in R7SplitFeedTest (test_U1_reproducers 12, test_U1_generated, test_U1_commit_word_of_a_split_feed, test_U1_nested_text_with_the_stdin_shell, test_U1_a_feed_word_holding_all_three_quote_characters), R7V1Test (split feed), R7StdinShellHookTest (test_U1_*, 3 actors each)
+RUN 3 fix exit=0 command=R --modules tests.test_bashpolicy tests.test_hook_bash -> the same green run at the port head (production restored: git status 0 lines)
+
+FINDING F-20261129-gkgs
+TEST tests.test_bashpolicy.R7AnsiTest.test_B2_no_backslash_after_the_built_quote_is_judged_as_other_text
+TEST tests.test_bashpolicy.R7AnsiTest.test_B2_ansi_escape_of_the_text_with_the_nested_text (the table id `_ansi_escape(one)` -> `(text)`)
+MUTANT R7-95 of .strict-delivery/mutants/3b.2-F.py (`_ansi_escape(one)` -> `_ansi_escape(text)`), the id of the dropped-as-equivalent reason of 3b.2-r41.py that was false
+a pin, not a fix: the tests pass on the parent production (the red run lists no FAIL line of them); there is no RUN 2 to record; the R7AnsiTest tests pass on the parent production: the production already refuses these texts; the pins are killed by R7-95 (CI table run, no local batch)
+
+FINDING F-20261129-3e2r
+TEST tests.test_bashpolicy.R6StdinShellTest.test_S2_generated_prefix_chains (R6b-1: G7 draws a 25 percent negative half; minimum counts per half and per shell)
+MUTANT none: the production already holds the verdicts; the generator now draws the negatives
+a pin, not a fix: the tests pass on the parent production (the red run lists no FAIL line of them); there is no RUN 2 to record; R6StdinShellTest shows no FAIL line in the red run
+
+FINDING F-20261129-845m
+TEST tests.test_bashpolicy.R7ShellsTest.test (R6b-3: mksh, ash, fish, csh, tcsh x argument and stdin form)
+MUTANT none: `_SHELLS` keeps its ten members (controller decision R6b-3); id R41-65 of 3b.2-r41.py mutates the set
+a pin, not a fix: the tests pass on the parent production (the red run lists no FAIL line of them); there is no RUN 2 to record; R7ShellsTest shows no FAIL line in the red run. Divergence, both quotes: D1 (R4-1 brief) 'every word whose basename ... is one of `bash`, `sh`, `zsh`, `dash`, `ksh`'; code `_SHELLS = frozenset(("bash", "sh", "zsh", "dash", "ksh", "mksh", "ash", "fish", "csh", "tcsh"))`
+
+F-20261129-kdtx (U-2) is NOT recorded as fixed here: its class (the final review's widening) names the operands {/dev/stdin, /dev/fd/0, /proc/self/fd/0} of a stdin shell; the ported code does not treat them as a stdin read (probe: `echo 'gi""t reset --hard' | bash /dev/stdin` gives []). The record stays open; see the report's Decision needed.
+The U-2 tests of the port (tests.test_bashpolicy.R7FdRedirectTest, tests.test_hook_bash.R7StdinShellHookTest.test_U2_*) are red on the parent (see the FAIL lines above) and green at the head.

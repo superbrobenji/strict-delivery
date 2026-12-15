@@ -1,0 +1,26 @@
+<!-- schema: mutation-transcript/1 -->
+Task 3b.2-F part 2c (Task 3b.2 follow-up; program 20261110-v01, stream bash, branch hk16/p2c from b4c65150573beff9b9aa7f3b3fe56afe1c4f41b1): F-20261210-4tcy, -xvnb, -m3ru, -fu89, -m87c and F-20261129-usi6. Fix commit eea667ec6ce8332dbaa4093d87af26b3ccded3de.
+R = TMPDIR=<fresh mktemp> PAR_SUITE_TIMEOUT=2400 PATH=/Library/Developer/CommandLineTools/usr/bin:$PATH /usr/bin/python3 /Users/benji/projects/personal/strict-delivery-worktrees/_program/par_suite.py (both interpreters, one call).
+States. Fix present: the tree at eea667e. Fix reverted: eea667e's tests with gates/lib/bashpolicy.py and gates/lib/gitinfo.py checked out from b4c65150573beff9b9aa7f3b3fe56afe1c4f41b1 (gates/hooks/pre_bash.py is unchanged by the part), restored by `git checkout HEAD -- gates/lib/bashpolicy.py gates/lib/gitinfo.py`; fix restored: status shows only the two table files.
+
+Fix present, green (RUN 1): R --modules tests.test_hook_bash tests.test_hook_bash_actors tests.test_hook_bash_rules
+  /usr/bin/python3: Ran 597 tests; OK (skipped=0)
+  /opt/homebrew/bin/python3.13: Ran 597 tests; OK (skipped=0)
+Fix present, green (RUN 2): R --modules tests.test_bashpolicy tests.test_githooks (on the tree before the one-line change of R41's r41_case generator, below)
+  /usr/bin/python3: Ran 782 tests; FAILED (one failure: R41NestedOperandTest.test_G6_seeded, 31 of 4000 draws: `shell --command $'...'`, a long option and ANSI-C quoting, kept [] and is now a run-time operand refused by row S1; the draw sequence is unchanged, the generator now renders that one combination single-quoted)
+  /opt/homebrew/bin/python3.13: Ran 782 tests; FAILED (the same one failure)
+  The corrected generator was checked by a scratch probe over the same 4000 draws (production write_text_refusals against r41_case and o1_lines: bad 0; refused 2509, not refused 1491); tests.test_bashpolicy was not run a second time (the cap of one run).
+
+Red run (fix reverted, RUN 3): R --modules tests.test_bashpolicy tests.test_githooks tests.test_hook_bash tests.test_hook_bash_rules
+  /usr/bin/python3: Ran 1246 tests; FAILED
+  /opt/homebrew/bin/python3.13: Ran 1246 tests; FAILED
+  808 FAIL/ERROR lines (612 tests.test_bashpolicy, 66 tests.test_githooks, 16 tests.test_hook_bash, 114 tests.test_hook_bash_rules; subtests counted per interpreter).
+Red run, failing tests of this part (class.test, the repeats are subtests or the two interpreters):
+  F-20261210-4tcy: P2cRunTimeStdinTest test_S1_generated_class, test_S1_the_review_spellings, test_S1_V1_digits, test_S1_V1_code_point; P2cAnchorsTest test_S1_anchor_{ansi_c, ansi_c_hex, locale, glob*?, brace, tilde, parameter_prefix, command_substitution, backtick} (the anchors use the target /dev/stdin, so glob_star, glob_question, glob_class start with /dev/ and the parent's K1 rule refused them, and parameter and arithmetic are one expansion the parent's U2 rule refused: those five pass on the parent); the superseded pins P2aExpansionOnlyTest test_E1_negatives_keep_their_verdict, test_E1_V1_*, R7FdRedirectTest test_U2_a_word_with_a_literal_part_is_an_operand, test_U2_braces_that_name_nothing, P2aAnchorsTest test_E1_negatives.
+  F-20261210-m3ru, -fu89, the W1 list: P2cGitWritesTest (5 tests), P2cBisectRefsTest test_B1_custom_term_*, test_B1_the_terms_option_form, test_R1_write_*, test_R1_the_reproducer; GitWritesMembersTest.test_the_thirteen_members, P2aRefWritesTest.test_W1_members_of_GIT_WRITES; P2cAnchorsTest test_W1_*.
+  F-20261210-m87c: P2cNestedOptionsTest test_N1_generated, test_N1_the_review_members; P2aNestedNoVerifyTest.test_D1_negatives_and_the_other_checks_keep_their_verdict; P2cAnchorsTest.test_N1_hooks_path_home_and_config_env_in_a_nested_operand.
+  F-20261210-xvnb: P2cTargetShapeTest test_T1_wrong_shape_* (22 members: ERROR for the two-tuple, empty tuple, four-tuple, int tops, None tops, None result; FAIL for the others).
+  F-20261129-usi6: UnstagedPathsTest test_I1_index_bytes_and_paths_matrix, test_I1_an_unmerged_path_is_listed_once, test_I1_not_utf8_name_raw_and_index_bytes (ERROR: no _unstaged_raw), test_unstaged_paths_argv, test_unstaged_paths_git_failure, test_unstaged_paths_invalid_utf8_name; CommandShapeTest.test_I1_hook_leaves_the_index_bytes_of_a_stat_dirty_repository.
+Pins that pass on the parent (listed): P2cRunTimeStdinTest test_S1_negatives_keep_their_verdict, test_S1_a_real_operand_first_keeps_the_verdict, test_S1_no_git_token_is_not_refused; P2cGitWritesTest test_W1_the_pipe_into_bash_refuses_the_new_names, test_W1_read_forms_of_the_action_members_stay_reads, test_W1_a_ref_name_is_no_subcommand_word; P2cBisectRefsTest test_B1_read_only_*, test_B1_action_*, test_B1_no_word_and_help_are_usage, test_R1_read_only_*, test_R1_no_word_and_help_are_usage, test_B1_a_word_after_a_read_only_word_does_not_make_a_write; P2cNestedOptionsTest test_N1_negatives_keep_their_verdict; P2cTargetShapeTest test_T1_the_good_exact_shape; UnstagedPathsTest test_I1_the_old_call_does_rewrite_a_stat_dirty_index (the contradiction: it passes on both because it runs git diff itself); P2cAnchorsTest test_W1_reads_keep_exit_0.
+
+Fix restored: git status --porcelain shows only the two mutant tables; the green runs above are the restored production (RUN 1 and RUN 2 ran on eea667e's production).

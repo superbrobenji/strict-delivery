@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261129-3e2r
-status: open
+status: fixed-unpinned
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk10-3b2-review-6b.md R6b-1
 severity: LOW
 class: "D11 negatives (script operand or -c cluster after the shell word) without a generated or anchored test: prefixes env, exec, command, nohup, xargs, sudo, busybox, stdbuf, time, chrt, ionice, setsid; shells $SHELL, ${SHELL}, mksh, ash, fish, csh, tcsh"
@@ -13,11 +13,21 @@ owner:
   task: 3b.2
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 189b74ed481e4143c1e0c2ea2beb0878ff88dfe4:tests/test_bashpolicy.py
 history:
   - status: open
     sha: 086faa2da91b8227f4af9932e6885f27770e0044
     by: controller
+  - status: planned
+    sha: 189b74ed481e4143c1e0c2ea2beb0878ff88dfe4
+    by: implementer
+  - status: in-progress
+    sha: 189b74ed481e4143c1e0c2ea2beb0878ff88dfe4
+    by: implementer
+  - status: fixed-unpinned
+    sha: 189b74ed481e4143c1e0c2ea2beb0878ff88dfe4
+    by: implementer
 review_round: 6
 caused_by_change: true
 dimension: D11 negatives drawn by the generator

@@ -1,0 +1,30 @@
+schema: finding/1
+id: F-20261215-pq73
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/docs-d1-review-2.md F-2
+severity: LOW
+class: "a review report cites the 8abba30f ledger numbering: members: docs-d1-review-1.md:179-195 (states its basis, the 2160-line D1 head)"
+siblings: []
+cites:
+  - file: .strict-delivery/state/plans/2026-10-31-strict-delivery-framework/ledger.md
+    lines: "1191"
+    sha: 6d3bcbf7b53e996c63d5bcaa864bdd25ca5ef4cf
+repro: null
+owner:
+  kind: roadmap
+  plan: 2026-10-31-strict-delivery-framework
+pin: null
+ruling: null
+evidence:
+  - 6d3bcbf7b53e996c63d5bcaa864bdd25ca5ef4cf
+history:
+  - status: open
+    sha: 6d3bcbf7b53e996c63d5bcaa864bdd25ca5ef4cf
+    by: controller-docs1
+  - status: closed
+    sha: 6d3bcbf7b53e996c63d5bcaa864bdd25ca5ef4cf
+    by: "controller-docs1 (Decision (controller): no change; docs-d1-review-1.md is a gitignored review record that states its basis, the 2160-line D1 head 8abba30f)"
+review_round: 2
+caused_by_change: false
+dimension: ledger line numbering
+resolved_by: 2026-10-31-strict-delivery-framework

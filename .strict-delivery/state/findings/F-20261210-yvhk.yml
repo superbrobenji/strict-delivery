@@ -1,0 +1,32 @@
+schema: finding/1
+id: F-20261210-yvhk
+status: fixed-unpinned
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk15-3b2f-p2a-rv.md U3
+severity: LOW
+class: "a bound agent on a switched-away worktree can run the action writes of notes, reflog, remote, bisect and maintenance (26 action forms): REF_WORDS does not hold WRITE_ACTIONS. Counted at 2b5fcd5 (part 1c-A, controller decision 1): WRITE_ACTIONS holds 34 action forms (notes 7, reflog 3, remote 7, bisect 9, maintenance 1, submodule 5, scalar 1, hook 1); the fix also adds the WRITE_UNLESS subcommands refs and svn to REF_WORDS (same class, fail closed)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.3
+pin: null
+ruling: null
+evidence:
+  - 6cd1e65edbc350028971f1b579d391ab19ae67bb
+  - 6cd1e65edbc350028971f1b579d391ab19ae67bb:tests/test_hook_bash_rules.py
+history:
+  - status: open
+    sha: d6ce004b8550f31463101faae75c157b3b5cee8c
+    by: controller-hk15
+  - status: planned
+    sha: 6cd1e65edbc350028971f1b579d391ab19ae67bb
+    by: implementer
+  - status: in-progress
+    sha: 6cd1e65edbc350028971f1b579d391ab19ae67bb
+    by: implementer
+  - status: fixed-unpinned
+    sha: 6cd1e65edbc350028971f1b579d391ab19ae67bb
+    by: implementer
+dimension: ref list and action writes
