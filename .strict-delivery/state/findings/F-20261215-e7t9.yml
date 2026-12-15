@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261215-e7t9
+status: open
+source: hooks 24 delta final review U1 (.superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk24-dfr.md); program ledger 2026-12-14 04:4x register row (2) (docs queue)
+severity: LOW
+class: "dead names outside any change: gates/lib/decisions.py:42 _present_text (no caller since 8828ee1); search: top-level def, class and assigned names of gates/**.py with one whole-word occurrence in the tracked .py, .json, .yml, .toml and .sh files at b599c879: 1 member"
+siblings: []
+cites:
+  - file: gates/lib/decisions.py
+    lines: "42"
+    sha: b599c879a44f8f595bad8f529c23b653ea78c5f1
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: dead-code sweep (proposed, after v0.1)
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: b599c879a44f8f595bad8f529c23b653ea78c5f1
+    by: controller-docs1-d2b
+review_round: 1
+caused_by_change: false
+dimension: dead names

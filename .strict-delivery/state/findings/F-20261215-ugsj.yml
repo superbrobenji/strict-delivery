@@ -1,0 +1,35 @@
+schema: finding/1
+id: F-20261215-ugsj
+status: fixed-unpinned
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/docs-d2-inv-text.md U1
+severity: MEDIUM
+class: "ledger line numbering used by cites: every L:n cite with n >= 698 in tracked docs, finding records and the reports read 6 lines early at 50a795f7/8abba30f, because the six carried b1c lines sat at 698-703 inside docs-resume numbering (272 quoted cites checked, 0 matched at 8abba30f)"
+siblings: []
+cites:
+  - file: .strict-delivery/state/plans/2026-10-31-strict-delivery-framework/ledger.md
+    lines: 698-703
+    sha: 8abba30fbdada91d9d018a469c56b3369770d0b7
+repro: null
+owner:
+  kind: roadmap
+  plan: 2026-10-31-strict-delivery-framework
+pin: null
+ruling: null
+evidence:
+  - 6d3bcbf7b53e996c63d5bcaa864bdd25ca5ef4cf
+history:
+  - status: open
+    sha: 6d3bcbf7b53e996c63d5bcaa864bdd25ca5ef4cf
+    by: controller-docs1
+  - status: planned
+    sha: 6d3bcbf7b53e996c63d5bcaa864bdd25ca5ef4cf
+    by: controller-docs1
+  - status: in-progress
+    sha: 6d3bcbf7b53e996c63d5bcaa864bdd25ca5ef4cf
+    by: controller-docs1
+  - status: fixed-unpinned
+    sha: 6d3bcbf7b53e996c63d5bcaa864bdd25ca5ef4cf
+    by: "controller-docs1 (fix 6d3bcbf7: the six carried lines moved to the ledger end; two separate scans: the controller's cite_check.py found 272 quoted cites, 270 match at 6d3bcbf7 and 0 at 8abba30f; review 2 (docs-d1-review-2.md), over a wider file set, found 273: its compare matched 269 at 6d3bcbf7 and 0 at 8abba30f, and it cleared 2 more by reading (271); in both scans the cites left unmatched are the two L:2156 cites, written after f83baef8)"
+review_round: 1
+caused_by_change: true
+dimension: ledger line numbering

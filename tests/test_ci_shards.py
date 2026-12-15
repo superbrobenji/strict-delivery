@@ -523,9 +523,22 @@ class ModuleSetTest(FixtureCase):
         # splitter's own functions (config 44 scratch shards.py: `git ls-tree -l` sizes, ci_shards.WEIGHTS and ci_shards.split, N=2):
         # loads 2977 and 2977; the seven assertions above hold; test_init b, test_fixture_git_isolation b, test_init_reviews b,
         # test_init_migrate a: test_init names the other shard now, none dropped or loosened.
+        # Residual batch 4, Task L2.2 fix round 2 (F-20261215-4tqc, the CI run 49515498157, shard 5; edited on purpose, a cross-stream literal of
+        # stream ci): the growth of test_hook_bash_rules.py moved the weight, 242780 bytes (161) at 29ff9b85 and 243518 (162) with the cd-form
+        # cells of the path matrix; the split recomputed with the splitter's own functions (tests/ci_shards.py list_modules, weight, split; N=2;
+        # scratch shards.py): loads 2955 and 2954 (2954 and 2954 at weight 161); the seven assertions above hold; test_init a,
+        # test_fixture_git_isolation b, test_init_reviews a, test_init_migrate a. At weight 161 the split gave test_init_reviews a and
+        # test_init_migrate b, which the old lines (b and a) did not match, and the CI run was red. test_init_reviews names the other shard
+        # now, the three others stay; none dropped or loosened.
+        # Merge of origin/main 31d8fa0f into config batch 2 (#78) by the config controller 47 (edited on purpose, a cross-stream literal of
+        # stream ci): the conflict was the two sides' paragraphs and the test_init assertion; both paragraphs are kept, and the split was
+        # recomputed on the merged tree with the splitter's own functions (scratch shards2.py: working-tree sizes, ci_shards.WEIGHTS,
+        # BYTES_PER_SECOND and split, N=2; the same method gives main's own four lines on 31d8fa0f): loads 2993 and 2993; the seven
+        # assertions above hold; test_init b (the batch's line: FR1-c grew test_init.py to weight 98), test_fixture_git_isolation b,
+        # test_init_reviews a (main's line), test_init_migrate a; none dropped or loosened.
         self.assertIn("test_init", b)
         self.assertIn("test_fixture_git_isolation", b)
-        self.assertIn("test_init_reviews", b)
+        self.assertIn("test_init_reviews", a)
         self.assertIn("test_init_migrate", a)
 
 
