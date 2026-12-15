@@ -23,7 +23,7 @@ from gates.lib import config, gitinfo, managed, migrations, schema, yamlsub
 from gates.lib.result import Line, Result, run_check
 from gates.lib.store import Store
 from gates.tools import doctor, githooks, upgrade
-from tests.helpers import INT_LIMITS, commit_all, git, int_limit, make_repo, minimal_config, within
+from tests.helpers import INT_LIMITS, commit_all, git, int_limit, make_repo, minimal_config, root_forms, within
 from tests.test_upgrade import (CFG, CLAUDE_MD, CURRENT, DEC_DIR, FOREIGN, GITIGNORE, GI_BODY, HANDOFF, ID_D, NEW, NOTE_FOREIGN,
                                 OLD, PV, USAGE, WF, FakeStep, Extras, claude_block, ignore_block, put, read_text, snap, workflow)
 
@@ -228,6 +228,36 @@ class TestConflictsAndChecks(Apply):
         with FakeChecks() as fc:
             self.assertEqual(self.apply(root=top), (0, "no changes\n", ""))
         self.assertEqual((fc.calls, os.getcwd()), ([], cwd))
+
+    def test_apply_root_forms(self):  # RT1 on apply (F-20261215-3n3u): main normalises the root, the writes and the checks see the real path
+        for name, label in (("top/", "slash"), ("link", "link"), ("link/", "linkslash"), ("relative", "rel")):
+            with self.subTest(form=name):
+                top = self.old_repo("rf-" + label)
+                self.assertEqual(top, os.path.realpath(top))  # the oracle: the real path is the repository's own spelling
+                around = os.path.join(self.tmp, "rfx-" + label)
+                os.mkdir(around)
+                forms = {n: (p, v) for n, p, v in root_forms(around, top)}
+                base = os.path.dirname(forms["link"][0])  # the directory that holds the link, the worktree and the other forms
+                before = snap(base)
+                cwd = os.getcwd()
+                try:
+                    if name == "relative":
+                        os.chdir(os.path.dirname(top))  # the form is the repository's name, from its parent
+                        root = os.path.basename(top)
+                    else:
+                        root, verdict = forms[name]
+                        self.assertEqual(verdict, "ok")  # a form the root check accepts
+                    with FakeChecks() as fc:
+                        code, out, err = self.apply(root=root)
+                finally:
+                    os.chdir(cwd)
+                self.assertEqual((code, err), (0, ""), out)
+                self.assertEqual(self.read(top, CFG), NEW)  # the write landed in the real repository
+                want = "--root=" + top
+                self.assertEqual(fc.calls, [("doctor", [want]), ("run_all", [want]), ("doctor", [want]), ("run_all", [want])])
+                self.assertEqual(snap(base), before)  # nothing written through the link name, the worktree or the other forms
+                self.assertTrue(os.path.islink(forms["link"][0]))
+                self.assertEqual(os.readlink(forms["link"][0]), top)
 
     def test_apply_exit_codes(self):  # AP14
         code, out, err = self.run_main("apply")
@@ -755,7 +785,8 @@ class TestChangedBetweenPlanAndWrite(Apply):
     def test_apply_present_empty_block_file_changed_refused(self):
         # rows E1-E5 and H (F-20261215-jrbh; R39-1: a block file changed between plan and write is refused like every other
         # writer, D:426 Q5 (a), OW17 D:529, OQ-M3 (a) D:674): CLAUDE.md and .gitignore are present but empty at the plan, so
-        # each is a replace target (only a file absent at the plan is created, B12). Changed to a block-only file with
+        # each is a replace target (only a file whose first read gave no text is created: absent, a link, a FIFO, a directory
+        # or not UTF-8, B12; a present empty file is ""). Changed to a block-only file with
         # another body: refused and the change stays (E1, E2); unchanged: overwritten, equal to the render (E3, E4);
         # removed: does not exist (E5); a link, a directory or a FIFO at the write moment: managed's own refusal (H)
         def link(path, target, other):
