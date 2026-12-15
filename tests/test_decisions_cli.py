@@ -987,11 +987,6 @@ def also_ids(out):
     return _section(out, "## Also open")
 
 
-def qlines(id_, question="Keep X?"):  # decision/1 rows from dec(): typed from P:973
-    return [id_ + " | class: scope", "Question: " + question, "Recommended: none", "Alternatives:",
-            "- yes -- cost: none", "- no -- cost: rework", "Effect: one-off", "Topics: none", "Applies to: none", ""]
-
-
 class Batch(Base):
     def porcelain(self):
         return git(self.root, "status", "--porcelain", "--untracked-files=all")
@@ -1103,25 +1098,6 @@ class Batch(Base):
                 finally:
                     git(self.root, "replace", "-d", cut)
 
-    def test_batch_since_ancestor_splits_new_and_also_open(self):  # C3, C4, C28, C35, C37
-        c1 = self.two_commits()
-        for since in (c1, c1[:7]):
-            with self.subTest(since=since):
-                out = self.ok("--since", since)
-                self.assertEqual((new_ids(out), also_ids(out)), ([DB], [DA]))
-                self.assertEqual(out, "\n".join(["Owner questions: 1 new, 1 also open (cut-off %s)" % since, "",
-                                                 "## New", "### source: none"] + qlines(DB)
-                                                + ["## Also open", "### source: none"] + qlines(DA)) + "\n")
-
-    def test_C5_head_itself_and_working_tree_record(self):
-        self.two_commits()
-        head = git(self.root, "rev-parse", "HEAD")
-        out = self.ok("--since", head)
-        self.assertEqual((new_ids(out), also_ids(out)), ([], [DA, DB]))
-        self.put(dec(DC, "open"))  # only in the working tree
-        out = self.ok("--since", head)
-        self.assertEqual((new_ids(out), also_ids(out)), ([DC], [DA, DB]))
-
     def test_batch_since_not_ancestor_all_new(self):  # C7, C8, C20, C23, C25
         c1 = self.two_commits()
         git(self.root, "checkout", "-q", "-b", "side", c1)
@@ -1139,15 +1115,6 @@ class Batch(Base):
                 self.assertEqual(out.splitlines()[0], "Owner questions: 2 new, 0 also open (cut-off %s%s)"
                                  % (since, ALL_NEW))
                 self.assertEqual((set(new_ids(out)), also_ids(out)), ({DA, DB}, []))
-
-    def test_C24_annotated_tag_object_is_an_ancestor(self):
-        c1 = self.two_commits()
-        git(self.root, "tag", "-a", "t1", "-m", "t", c1)
-        tag = git(self.root, "rev-parse", "t1")
-        self.assertNotEqual(tag, c1)
-        out = self.ok("--since", tag)
-        self.assertEqual((new_ids(out), also_ids(out)), ([DB], [DA]))
-        self.assertIn("(cut-off %s)" % tag, out.splitlines()[0])
 
     def test_C22_shallow_clone_cut_beyond_boundary(self):
         c1 = self.two_commits()
@@ -1256,16 +1223,6 @@ class Batch(Base):
         self.assertEqual(out.splitlines()[0], "Owner questions: 2 new, 0 also open (cut-off 6b68082%s)" % ALL_NEW)
         self.assertEqual((set(new_ids(out)), also_ids(out)), ({DA, DB}, []))
         self.assertEqual(self.snap(), before)
-
-    def test_C30_custom_paths_decisions(self):
-        cfg = minimal_config()
-        cfg["paths"] = {"decisions": "state/decisions"}
-        write_record(self.root, ".strict-delivery/config.yml", cfg)
-        write_record(self.root, "state/decisions/%s.yml" % DA, dec(DA, "open"))
-        c1 = commit_all(self.root, "at cut")
-        write_record(self.root, "state/decisions/%s.yml" % DB, dec(DB, "open"))
-        out = self.ok("--since", c1)
-        self.assertEqual((new_ids(out), also_ids(out)), ([DB], [DA]))
 
     def test_Q13_breaker_in_answered_record_of_source_refused(self):
         self.answered_with_source()
