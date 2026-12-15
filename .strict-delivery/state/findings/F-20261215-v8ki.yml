@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261215-v8ki
+status: open
+source: hooks 24 delta final review F1 class (.superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk24-dfr.md); program ledger 2026-12-14 04:4x register row (1) (docs queue)
+severity: LOW
+class: "finding history: implementer-only states (fixed-unpinned, pinned; playbook/roles.md:10, spec :566) set by a controller role: F-20261129-5bgc (residual-controller-17), F-20261129-8mdh, F-20261129-cskx (residual-controller-11), F-20261209-hpf8, F-20261210-7dhc (controller-hk14), F-20261210-pdxc (residual-controller-15), F-20261213-3pvj, F-20261213-74iw, F-20261213-e79v (controller-hk22), and two made after the ledger count of nine: F-20261215-ugsj, F-20261215-kmek (controller-docs1); F-20261213-r4d6 was a further member, closed by hooks 24; search: every fixed-unpinned or pinned history entry whose by is not implementer* (the test of ch/hk24-rolestate.py) over the records at b599c879: 11 hits, no other non-implementer by on such entries"
+siblings: []
+cites:
+  - file: .strict-delivery/state/findings/F-20261129-5bgc.yml
+    lines: 27-29
+    sha: b599c879a44f8f595bad8f529c23b653ea78c5f1
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: dead-code sweep (proposed, after v0.1)
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: b599c879a44f8f595bad8f529c23b653ea78c5f1
+    by: controller-docs1-d2b
+review_round: 1
+caused_by_change: false
+dimension: implementer-only states set by a controller role
