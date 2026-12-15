@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261215-bpn6
-status: open
+status: closed
 source: CI30.4b review 3 (records/ci30-4b-review-3.md, A)
 severity: LOW
 class: "ids that need no test run reported after a budget cut: path refused, failed baseline without recorded tests, dirty tree, stopped, NOT_APPLIED, unsafe open (all fixed); an id with recorded tests whose targeted and KILL-tuple baselines both failed before the cut prints NOT_RUN (tests/ci_mutants.py:898-899 dry return), uncut it prints ERROR baseline failed from the cache (:903-909); docstrings :97-101, :931-935 and the :898 comment omit it"
@@ -16,11 +16,16 @@ owner:
   task: CI30.4b
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 01eb60626cc2c47ef7ab833093f884cea14ce6c7
 history:
   - status: open
     sha: 5d08ff4b4edb2aa4ab83517e0f1f5bbe3e0f45ab
     by: stream-records
+  - status: closed
+    sha: 01eb60626cc2c47ef7ab833093f884cea14ce6c7
+    by: stream-records
 review_round: 3
 caused_by_change: false
 dimension: ids that need no test run reported after a budget cut
+resolved_by: 2026-10-31-strict-delivery-framework

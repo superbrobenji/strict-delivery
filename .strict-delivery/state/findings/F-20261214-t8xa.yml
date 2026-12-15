@@ -3,7 +3,7 @@ id: F-20261214-t8xa
 status: open
 source: CI30.1 review 3 (records/ci30-1-review-3.md, unrelated U1)
 severity: LOW
-class: "platform skip on any OSError instead of the name-refusal errno: tests/test_helpers_fixture.py:1876 (from 955feb2)"
+class: "platform skip on any OSError instead of the name-refusal errno (members generated per stream-common line 113 at bb6ac757 by records 34's ast scan: an `except OSError` handler, alone or in a tuple, whose try body creates a path or whose skip text names a refused name, that skips or gives up without reading an errno): tests/test_bashpolicy.py:8499, tests/test_ci_shards.py:323, tests/test_ci_shards.py:650, tests/test_dispatch_lib.py:1242, tests/test_docmove.py:84, tests/test_drift_lib.py:2470, tests/test_gitinfo.py:1449, tests/test_helpers_fixture.py:589, :808, :961, :1877 (the original, from 955feb2), :2925, :3680, tests/test_managed.py:1827; 8 more handlers of the same shape read the errno and are not members"
 siblings: []
 cites:
   - file: tests/test_helpers_fixture.py
