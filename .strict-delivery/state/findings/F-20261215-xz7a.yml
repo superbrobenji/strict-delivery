@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261215-xz7a
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/docs-d2-final-review.md F7
+severity: LOW
+class: "L:n cites whose line on main is a carried b1c line: members: plan :6610, :6611, :6616 cite L:2156 (on main the carried line Sub-block 1c0 block end; on block/docs-resume the 09:57 residual 28 entry they quote); search: git grep -E \"L:21(5[5-9]|[6-9][0-9])|L:2[2-9][0-9]{2}\" finds none at b599c879 and these three at 1629fd01; they resolve once the ledger lands with the program controller entries ahead of the six carried lines (disclosed in the PR body)"
+siblings: []
+cites:
+  - file: docs/strict-delivery/plans/2026-10-31-strict-delivery-framework.md
+    lines: 6610-6616
+    sha: 1629fd012b18aefd27d8959807144dd56398adeb
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: docs D3 (next docs PR; carries the program ledger to main)
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 1629fd012b18aefd27d8959807144dd56398adeb
+    by: controller-docs2
+review_round: 2
+caused_by_change: true
+dimension: L:n cites past main ledger numbering

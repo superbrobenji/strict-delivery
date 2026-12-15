@@ -525,10 +525,16 @@ class ModuleSetTest(FixtureCase):
         # test_fixture_git_isolation b, test_init_reviews a, test_init_migrate a. At weight 161 the split gave test_init_reviews a and
         # test_init_migrate b, which the old lines (b and a) did not match, and the CI run was red. test_init_reviews names the other shard
         # now, the three others stay; none dropped or loosened.
+        # Merge of origin/main 163de7e3 (#84, residual batch 4) into the phase-1 PR (#83) by the records controller 37 (edited on purpose,
+        # a cross-stream literal of stream ci, line 15): both sides' text is kept (#84's paragraph and test_init_reviews a above); the split
+        # recomputed on the merged tree with the splitter's own functions (scratch shards36.py: tests/ci_shards.py weight and split copied
+        # by ast; N=2; 3.9.6 and 3.13.18 alike): loads 2953 and 2952; the seven assertions above hold; test_init a,
+        # test_fixture_git_isolation b, test_init_reviews a, test_init_migrate b. test_init_migrate names the other shard now, the three
+        # others stay; none dropped or loosened.
         self.assertIn("test_init", a)
         self.assertIn("test_fixture_git_isolation", b)
         self.assertIn("test_init_reviews", a)
-        self.assertIn("test_init_migrate", a)
+        self.assertIn("test_init_migrate", b)
 
 
 class WeightTableTest(FixtureCase):
@@ -1199,7 +1205,7 @@ class CommandLineTest(unittest.TestCase):
 
 
 class SourcePinTest(unittest.TestCase):
-    def test_the_number_line_is_byte_identical(self):  # row 10: .strict-delivery/mutants/CI3.py (ci3-killed) targets this line
+    def test_the_number_line_is_byte_identical(self):  # row 10: the CI3.py id ci3-killed targeted this line; dropped at phase 1 (owner 3b / V2-64)
         with open(os.path.join(TESTS, "ci_shards.py"), encoding="utf-8") as fh:
             lines = fh.read().split("\n")
         want = ('NUMBER = re.compile(r"[1-9][0-9]{0,5}")  # at most six digits, so int() never sees long text (4300-digit limit '

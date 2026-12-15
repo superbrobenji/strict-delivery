@@ -26,17 +26,15 @@ M = {
     'L2b-C3-sc-sentence': ('skills/strict-delivery/prompts/stream_controller.md', " Before `gh pr create`, write the pull request's body to a file, each value copied from its record (the ledger, the review reports, the suite logs) and each value you do not have yet written as `{{<name>}}`; run `python3 -m gates check pr-body --body-file <file>` and open the pull request only when it passes, with `--body-file <file>`, never with the body inline.", ''),
     'L2b-SE-L2-1': ('docs/strict-delivery/specs/2026-10-31-strict-delivery-framework-design.md', '\n- Test fixtures: a test fixture that creates a git repository (an init, a clone, a bare remote) runs every git command in it with `maintenance.auto` set to `false` and `gc.auto` to `0`, so no detached auto-maintenance or garbage collection writes into a repository while a test reads it (process learnings B5; owner 2026-11-24). `review.md`, "Review methods".', ''),
     'L2b-SE-L2-3': ('docs/strict-delivery/specs/2026-10-31-strict-delivery-framework-design.md', " every pull request's body is written to a file before `gh pr create`, each value copied from its record and each value not yet known written as `{{<name>}}`, `python3 -m gates check pr-body --body-file <file>` passes on that file first, and `gh pr create` reads it with `--body-file`, so no unresolved placeholder reaches the host (process learnings C3; owner 2026-11-24);", ''),
-    'L2b-SE-L2-4': ('docs/strict-delivery/specs/2026-10-31-strict-delivery-framework-design.md', '`checkpoint`, `cleanup` and `pr-body` are in no list', '`checkpoint` and `cleanup` are in no list'),
     'L2b-PB-L2-1': ('playbook/review.md', '\n- Test fixtures: a test fixture that creates a git repository (an init, a clone, a bare remote) runs every git command in it with `maintenance.auto` set to `false` and `gc.auto` to `0`, so no detached auto-maintenance or garbage collection writes into the repository while a test reads it.', ''),
-    'L2b-PB-L2-2': ('playbook/streams.md', "- The pull request's body is written to a file before `gh pr create`, each value copied from its record and each value not yet known written as `{{<name>}}`; `python3 -m gates check pr-body --body-file <file>` passes on it first, and `gh pr create` reads it with `--body-file`.\n", ''),
 }
 KILL = {
     'L2b-C3-ctl-sentence': ('tests.test_prompt_learnings',),
     'L2b-C3-sc-sentence': ('tests.test_prompt_learnings',),
     'L2b-SE-L2-1': ('tests.test_prompt_learnings',),
     'L2b-SE-L2-3': ('tests.test_prompt_learnings',),
-    'L2b-SE-L2-4': ('tests.test_prompt_learnings',),
     'L2b-PB-L2-1': ('tests.test_prompt_learnings',),
-    'L2b-PB-L2-2': ('tests.test_prompt_learnings',),
 }
 GUARD = ()
+# dropped L2b-PB-L2-2: proven e8a238e6, owner 3b / V2-64
+# dropped L2b-SE-L2-4: proven e8a238e6, owner 3b / V2-64

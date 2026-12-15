@@ -1,0 +1,29 @@
+schema: finding/1
+id: F-20261215-ga3p
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/docs-d2-final-review.md F3
+severity: LOW
+class: "implementer-only states set by a controller role, F-20261215-v8ki class at the tip: 14 members, v8ki lists 11 (right at b599c879): 5bgc, 8mdh, cskx, hpf8, 7dhc, pdxc, 3pvj, 74iw, e79v, kmek, ugsj, plus gxvd, cqcs, yjqd (fixed-unpinned set by controller-docs1 in 1629fd01, lines 30-32 of each); census: /private/tmp/claude-501/sdtmp.cLZR3G/records_check.py <repo> b599c879 1629fd01"
+siblings: []
+cites:
+  - file: .strict-delivery/state/findings/F-20261215-v8ki.yml
+    lines: "6"
+    sha: 1629fd012b18aefd27d8959807144dd56398adeb
+  - file: .strict-delivery/state/findings/F-20261215-gxvd.yml
+    lines: 30-32
+    sha: 1629fd012b18aefd27d8959807144dd56398adeb
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: dead-code sweep (proposed, after v0.1)
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 1629fd012b18aefd27d8959807144dd56398adeb
+    by: controller-docs2
+review_round: 2
+caused_by_change: true
+dimension: implementer-only states set by a controller role

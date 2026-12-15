@@ -31,45 +31,27 @@
 # R1-PB-L1-1-gate (L1-PB1-delta) are dropped, cut 1; R1-DELTA_FR-suite is dropped, cut 5 (F-20261129-5dfa has a transcript);
 # R1-DELTA_CTRL-controller stays (its sentence is in controller.md, which has no other id for it). GUARD is empty: no id sits
 # on a refusal, permission, path or safety condition of code.
-M = {
-    'L1-A1-ctrl-uses': ('skills/strict-delivery/prompts/stream_controller.md', "names and the branch's uses of them, and one full suite on the new head; dispatch a fresh review", 'names, and one full suite on the new head; dispatch a fresh review'),
-    'L1-A1-fr-blocked': ('skills/strict-delivery/prompts/final_reviewer.md', 'otherwise report BLOCKED naming the commit', 'otherwise report DONE naming the commit'),
-    'L1-A2-find-search': ('skills/strict-delivery/prompts/task_reviewer.md', 'record the search command in the report', 'record the search in the report'),
-    'L1-A2-find-order': ('skills/strict-delivery/prompts/task_reviewer.md', "run each finding's search again before you judge the fix", "run each finding's search again after you judge the fix"),
-    'L1-A2-impl-refused': ('skills/strict-delivery/prompts/implementer.md', 'is narrowed, its input refused, or reported', 'is narrowed, its input accepted, or reported'),
-    'L1-A4-fold-new': ('skills/strict-delivery/prompts/controller.md', 'and a new task only when no such task exists or the fix is too large', 'and a new task when no such task exists or the fix is too large'),
-    'L1-D3-denial-agent': ('skills/strict-delivery/prompts/controller.md', 'so you never run it another way and never ask another agent to run it.', 'so you never run it another way.'),
-    'L1-SE1-owner': ('docs/strict-delivery/specs/2026-10-31-strict-delivery-framework-design.md', 'reviewed as a delta (process learnings A1; owner 2026-11-24)', 'reviewed as a delta (process learnings A1)'),
-    'L1-SE2-rereview': ('docs/strict-delivery/specs/2026-10-31-strict-delivery-framework-design.md', 'a re-review first runs each search again and reports a missing member as a finding', 'a re-review reports a missing member as a finding'),
-    'L1-SE3-planned': ('docs/strict-delivery/specs/2026-10-31-strict-delivery-framework-design.md', 'recommends a planned task of the same stream whose files include a path the findings name', 'recommends a task whose files include a path the findings name'),
-    'L1-SE4-verbatim': ('docs/strict-delivery/specs/2026-10-31-strict-delivery-framework-design.md', 'surfaces the denial to the owner, quoted verbatim; the same effect', 'surfaces the denial to the owner, quoted verbatim; the effect'),
-    'L1-PB1-delta': ('playbook/review.md', 'An update from the base branch after this review is reviewed as a delta:', 'An update from the base branch after this review is reviewed as a whole:'),
-    'L1-PB2-rerun': ('playbook/review.md', 'the fix tests each member, and a re-review first runs the search again', 'the fix tests each member, and a re-review runs the search again'),
-    'L1-PB3-new': ('playbook/review.md', 'and a new task only when no such task exists or the fix is too large for that task', 'and a new task when no such task exists or the fix is too large for that task'),
-    'L1-PB4-waits': ('playbook/sessions.md', "is the same action and waits for the owner's answer too; a resumed agent", 'is the same action; a resumed agent'),
-    'R1-DELTA_CTRL-controller': ('skills/strict-delivery/prompts/controller.md', 'changed beyond fix diffs that were reviewed, or a gate is red. Write the ledger', 'changed beyond fix diffs that were reviewed. Write the ledger'),
-}
-KILL = {
-    'L1-A1-ctrl-uses': ('tests.test_prompt_learnings',),
-    'L1-A1-fr-blocked': ('tests.test_prompt_learnings',),
-    'L1-A2-find-search': ('tests.test_prompt_learnings',),
-    'L1-A2-find-order': ('tests.test_prompt_learnings',),
-    'L1-A2-impl-refused': ('tests.test_prompt_learnings',),
-    'L1-A4-fold-new': ('tests.test_prompt_learnings',),
-    'L1-D3-denial-agent': ('tests.test_prompt_learnings',),
-    'L1-SE1-owner': ('tests.test_prompt_learnings',),
-    'L1-SE2-rereview': ('tests.test_prompt_learnings',),
-    'L1-SE3-planned': ('tests.test_prompt_learnings',),
-    'L1-SE4-verbatim': ('tests.test_prompt_learnings',),
-    'L1-PB1-delta': ('tests.test_prompt_learnings',),
-    'L1-PB2-rerun': ('tests.test_prompt_learnings',),
-    'L1-PB3-new': ('tests.test_prompt_learnings',),
-    'L1-PB4-waits': ('tests.test_prompt_learnings',),
-    'R1-DELTA_CTRL-controller': ('tests.test_prompt_learnings',),
-}
+M = {}
+KILL = {}
 GUARD = ()
 # V2-65 trim (CImut T4, owner cuts 1, 2, 4 and 5 and the planted-bug drops list): 20 ids before, 16 kept, 4 dropped, 0 on a guard condition (GUARD)
 # dropped R1-DELTA_CTRL-stream_controller: V2-65 cut 1 (non-guard condition; kept L1-A1-ctrl-uses) at skills/strict-delivery/prompts/stream_controller.md:23
 # dropped R1-DELTA_FR-suite: V2-65 cut 5 (F-20261129-5dfa)
 # dropped R1-SE-L1-1-gate: V2-65 cut 1 (non-guard condition; kept L1-SE1-owner) at docs/strict-delivery/specs/2026-10-31-strict-delivery-framework-design.md:583
 # dropped R1-PB-L1-1-gate: V2-65 cut 1 (non-guard condition; kept L1-PB1-delta) at playbook/review.md:11
+# dropped L1-A1-ctrl-uses: proven 5eaa641b, owner 3b / V2-64
+# dropped L1-A1-fr-blocked: proven 5eaa641b, owner 3b / V2-64
+# dropped L1-A2-find-order: proven e8a238e6, owner 3b / V2-64
+# dropped L1-A2-find-search: proven 5eaa641b, owner 3b / V2-64
+# dropped L1-A2-impl-refused: proven 5eaa641b, owner 3b / V2-64
+# dropped L1-A4-fold-new: proven 5eaa641b, owner 3b / V2-64
+# dropped L1-D3-denial-agent: proven 5eaa641b, owner 3b / V2-64
+# dropped L1-PB1-delta: proven 5eaa641b, owner 3b / V2-64
+# dropped L1-PB2-rerun: proven 5eaa641b, owner 3b / V2-64
+# dropped L1-PB3-new: proven 5eaa641b, owner 3b / V2-64
+# dropped L1-PB4-waits: proven e8a238e6, owner 3b / V2-64
+# dropped L1-SE1-owner: proven 5eaa641b, owner 3b / V2-64
+# dropped L1-SE2-rereview: proven e8a238e6, owner 3b / V2-64
+# dropped L1-SE3-planned: proven 5eaa641b, owner 3b / V2-64
+# dropped L1-SE4-verbatim: proven e8a238e6, owner 3b / V2-64
+# dropped R1-DELTA_CTRL-controller: proven 5eaa641b, owner 3b / V2-64
