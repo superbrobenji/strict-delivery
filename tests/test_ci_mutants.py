@@ -10,6 +10,7 @@ import base64
 import builtins
 import collections
 import contextlib
+import errno
 import hashlib
 import io
 import itertools
@@ -17,6 +18,7 @@ import os
 import pathlib
 import random
 import re
+import socket
 import stat
 import subprocess
 import sys
@@ -42,6 +44,203 @@ FAIL = (1, "F..\n---------------------------------------------------------------
            "FAILED (failures=1)\n", False)
 HANG = (-9, "", True)
 LINE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*): (KILLED|SURVIVED|SPLIT|NOT_APPLIED|TIMEOUT|ERROR|NOT_RUN)(.*)$", re.M)  # (edited on purpose, CI30.4b part 1: NOT_RUN is a verdict)
+
+class UnsafeEntry(AssertionError):
+    """An entry of a real directory that a repository reader refuses (F-20261215-f9pa): the test fails and the message names it."""
+
+
+def _entry_parts(rel):
+    """The components of the repository path ``rel`` ("/" between them, below the root). UnsafeEntry for an empty, "." or ".."
+    component and for a name that is not valid UTF-8 (a name of bytes that do not decode: ``os.listdir`` hands it back with a
+    lone surrogate in it)."""
+    parts = rel.split("/")
+    for part in parts:
+        if part in ("", ".", ".."):
+            raise UnsafeEntry("%s: the path has an empty, '.' or '..' component" % ascii(rel))
+        try:
+            part.encode("utf-8")
+        except UnicodeEncodeError:
+            raise UnsafeEntry("%s: the name %s is not valid UTF-8" % (ascii(rel), ascii(part)))
+    return parts
+
+
+def _kind(mode):
+    return ("a symbolic link" if stat.S_ISLNK(mode) else "a directory" if stat.S_ISDIR(mode)
+            else "a special file (a FIFO, socket or device)")
+
+
+def _real_directory(root, rel):
+    """The path of ``root``/``rel`` once every component of ``rel`` is known (``os.lstat``, nothing followed) to be a real
+    directory: a symbolic link, to a directory or not, is refused naming it (UnsafeEntry). A component that is another kind of
+    file is a NotADirectoryError, an absent one a FileNotFoundError (what the plain path gave). ``root`` itself is not checked."""
+    path, walked = root, []
+    for part in _entry_parts(rel):
+        path = os.path.join(path, part)
+        walked.append(part)
+        mode = os.lstat(path).st_mode
+        if stat.S_ISLNK(mode):
+            raise UnsafeEntry("%s: %s is a symbolic link" % (ascii(rel), ascii("/".join(walked))))
+        if not stat.S_ISDIR(mode):
+            raise NotADirectoryError(errno.ENOTDIR, os.strerror(errno.ENOTDIR), path)
+    return path
+
+
+def repo_text(rel, root=REPO):
+    """The text (UTF-8) of the regular file ``rel`` below ``root`` (the repository), read by a test of the real tree
+    (F-20261215-f9pa). Nothing is followed and nothing blocks: every parent component below ``root`` is a real directory, the
+    last one is looked at with ``os.lstat`` and must be a regular file (a symbolic link to a file, to a directory or broken, a
+    FIFO, a socket or a device is UnsafeEntry naming ``rel``), and is opened with O_NOFOLLOW and O_NONBLOCK and checked again
+    on the opened file. A name that is not valid UTF-8 and content that is not valid UTF-8 are UnsafeEntry too."""
+    parts = _entry_parts(rel)
+    path = os.path.join(_real_directory(root, "/".join(parts[:-1])) if len(parts) > 1 else root, parts[-1])
+    mode = os.lstat(path).st_mode
+    if not stat.S_ISREG(mode):
+        raise UnsafeEntry("%s: %s, not a regular file" % (ascii(rel), _kind(mode)))
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+    with os.fdopen(fd, "rb") as fh:
+        if not stat.S_ISREG(os.fstat(fh.fileno()).st_mode):
+            raise UnsafeEntry("%s: not a regular file when opened (swapped after the check)" % ascii(rel))
+        data = fh.read()
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        raise UnsafeEntry("%s: the content is not valid UTF-8" % ascii(rel))
+
+
+def repo_texts(rel_dir, root=REPO, recursive=False, suffix=""):
+    """[(rel, text)] of the regular files whose name ends with ``suffix`` in the directory ``rel_dir`` below ``root`` (and below
+    its directories when ``recursive``), in the order of a sorted walk; read by a test of the real tree (F-20261215-f9pa). The
+    directory and every parent component below ``root`` is a real directory, and every entry of every scanned directory
+    is looked at with ``os.lstat`` whatever its name: a symbolic link (to a file, to a directory or broken), a FIFO, a socket, a
+    device and a name that is not valid UTF-8 are UnsafeEntry naming the entry; a real directory is entered only when
+    ``recursive``; a file is read by ``repo_text``."""
+    found = []
+
+    def scan(rel, path):
+        for name in sorted(os.listdir(path)):
+            child = rel + "/" + name
+            _entry_parts(child)
+            mode = os.lstat(os.path.join(path, name)).st_mode
+            if stat.S_ISDIR(mode):
+                if recursive:
+                    scan(child, os.path.join(path, name))
+            elif not stat.S_ISREG(mode):
+                raise UnsafeEntry("%s: %s, not a regular file or directory" % (ascii(child), _kind(mode)))
+            elif name.endswith(suffix):
+                found.append((child, repo_text(child, root)))
+    scan(rel_dir, _real_directory(root, rel_dir))
+    return found
+
+
+class RepoReaderTest(GitIsolatedTestCase):
+    """F-20261215-f9pa, rows A3a-A3g: the reader that the tests of the real tree call (``repo_text``, ``repo_texts``), run on a
+    sandbox root made in the test's own mkdtemp directory (no repository is made, so no git is run). Every refusal is an
+    UnsafeEntry whose message names the entry."""
+
+    def setUp(self):
+        super().setUp()
+        self.root = os.path.join(self.tmp, "reader")
+        os.mkdir(self.root)
+
+    def put(self, rel, data=b"x\n"):
+        path = os.path.join(self.root, *rel.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as fh:
+            fh.write(data)
+
+    def link(self, rel, target):  # a symbolic link ``rel`` whose text is ``target``
+        path = os.path.join(self.root, *rel.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        os.symlink(target, path)
+
+    def refused(self, label, name, call, *args, **kw):
+        with self.subTest(label):
+            with self.assertRaises(UnsafeEntry) as caught:
+                call(*args, root=self.root, **kw)
+            self.assertIn(name, str(caught.exception), label)  # the message names the entry
+
+    def test_a_regular_file_is_read(self):  # A3a
+        self.put("reg/ok.txt", b"ok\n")
+        self.put("reg/top.py", b"t\n")
+        self.put("reg/sub/in.py", b"i\n")
+        self.put("reg/sub/deeper/z.txt", b"z\n")
+        self.assertEqual(repo_text("reg/ok.txt", self.root), "ok\n")
+        self.assertEqual(repo_texts("reg", self.root), [("reg/ok.txt", "ok\n"), ("reg/top.py", "t\n")])  # a directory is entered only when recursive
+        self.assertEqual(repo_texts("reg", self.root, recursive=True), [
+            ("reg/ok.txt", "ok\n"), ("reg/sub/deeper/z.txt", "z\n"), ("reg/sub/in.py", "i\n"), ("reg/top.py", "t\n")])
+        self.assertEqual(repo_texts("reg", self.root, suffix=".py"), [("reg/top.py", "t\n")])
+        self.assertEqual(repo_texts("reg", self.root, recursive=True, suffix=".py"), [("reg/sub/in.py", "i\n"), ("reg/top.py", "t\n")])
+        os.symlink(self.root, os.path.join(self.tmp, "rootlink"))  # the root itself may be reached through a link (a /tmp that is one)
+        self.assertEqual(repo_text("reg/ok.txt", os.path.join(self.tmp, "rootlink")), "ok\n")
+
+    def test_a_symbolic_link_is_refused_to_a_file_to_a_directory_and_broken(self):  # A3b, A3c, A3d
+        self.put("flink/real.txt")
+        self.link("flink/link.txt", "real.txt")
+        self.put("dlink/real/in.txt")
+        self.link("dlink/linkdir", "real")
+        self.link("broken/gone", "nowhere.txt")
+        for label, rel, name in (("file", "flink", "flink/link.txt"), ("directory", "dlink", "dlink/linkdir"),
+                                 ("broken", "broken", "broken/gone")):
+            self.refused(label + " listed", name, repo_texts, rel)
+            self.refused(label + " listed with a suffix that does not match its name", name, repo_texts, rel, suffix=".py")
+            self.refused(label + " listed recursively", name, repo_texts, rel, recursive=True)
+            self.refused(label + " read", name, repo_text, name)
+        self.refused("a file below a link to a directory", "dlink/linkdir", repo_text, "dlink/linkdir/in.txt")
+
+    def test_a_fifo_is_refused_without_opening_it(self):  # A3e
+        os.makedirs(os.path.join(self.root, "pipes"))
+        os.mkfifo(os.path.join(self.root, "pipes", "fifo"))
+        with mock.patch.object(os, "open", wraps=os.open) as seam:
+            self.refused("listed", "pipes/fifo", repo_texts, "pipes")
+            self.refused("read", "pipes/fifo", repo_text, "pipes/fifo")
+        self.assertEqual(seam.call_args_list, [])  # a blocking open of a FIFO is never tried
+        with self.subTest("a socket"):  # the same branch: neither a regular file nor a directory
+            os.makedirs(os.path.join(self.root, "socks"))
+            sock = socket.socket(socket.AF_UNIX)
+            try:
+                try:
+                    sock.bind(os.path.join(self.root, "socks", "s"))
+                except OSError as err:
+                    self.skipTest("this system refuses the socket file here (%s)" % err)
+                self.refused("listed", "socks/s", repo_texts, "socks")
+                self.refused("read", "socks/s", repo_text, "socks/s")
+            finally:
+                sock.close()
+
+    def test_a_scanned_directory_or_a_parent_that_is_a_link_is_refused(self):  # A3f
+        self.put("real/sub/f.txt")
+        self.link("linkroot", "real")
+        self.link("real/lsub", "sub")
+        self.assertEqual(repo_texts("real/sub", self.root), [("real/sub/f.txt", "x\n")])  # the control: the same files by their own path
+        self.refused("the directory is a link", "linkroot", repo_texts, "linkroot")
+        self.refused("a parent of the directory is a link", "linkroot", repo_texts, "linkroot/sub")
+        self.refused("a parent of the file is a link", "linkroot", repo_text, "linkroot/sub/f.txt")
+        self.refused("the directory is a link below the first component", "real/lsub", repo_texts, "real/lsub")
+        self.refused("a parent of the file is a link below the first component", "real/lsub", repo_text, "real/lsub/f.txt")
+
+    def test_a_name_that_is_not_utf8_is_refused(self):  # A3g
+        with self.subTest("a name of bytes"):
+            folder = os.path.join(os.fsencode(self.root), b"bytes")
+            os.mkdir(folder)
+            try:
+                with open(os.path.join(folder, b"bad\xff.txt"), "wb") as fh:
+                    fh.write(b"x\n")
+            except OSError as err:
+                self.skipTest("this file system refuses a name that is not valid UTF-8 (%s)" % err.strerror)
+            self.refused("listed", "bad", repo_texts, "bytes")
+            with self.assertRaises(UnsafeEntry) as caught:
+                repo_texts("bytes", root=self.root)
+            self.assertIn("not valid UTF-8", str(caught.exception))
+        with self.subTest("a path of a lone surrogate"):  # the path form of the same name, which no system has to create
+            self.refused("read", "bad", repo_text, "bytes/bad\udcff.txt")
+        self.put("content/bin.txt", b"\xff\xfe\n")
+        self.refused("content that is not UTF-8", "content/bin.txt", repo_text, "content/bin.txt")
+
+    def test_a_path_that_leaves_the_root_is_refused(self):
+        for rel in ("../x", "a/../x", "/etc/passwd", "a//b", "./a"):
+            self.refused(rel, rel, repo_text, rel)
+            self.refused("directory " + rel, rel, repo_texts, rel)
+
 
 BASE_FILES = {
     ".gitignore": "__pycache__/\n",
@@ -1943,12 +2142,9 @@ class OutputFileTest(Fx):
 def real_table_rows():
     """[(id, KILL modules)] of every table of this repository, read as text with ast (the literal assignments M and KILL)."""
     rows = []
-    tdir = os.path.join(REPO, ci_mutants.TABLE_DIR)
-    for name in sorted(os.listdir(tdir)):
-        if not name.endswith(".py"):
-            continue
+    for _, text in repo_texts(ci_mutants.TABLE_DIR, suffix=".py"):
         found = {}
-        for node in ast.parse(sa.read_text(os.path.join(tdir, name))).body:
+        for node in ast.parse(text).body:
             if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name) \
                     and node.targets[0].id in ("M", "KILL"):
                 found[node.targets[0].id] = ast.literal_eval(node.value)
@@ -1963,7 +2159,7 @@ def module_test_ids(module, cache):
     if module not in cache:
         ids = []
         try:
-            tree = ast.parse(sa.read_text(os.path.join(REPO, *module.split(".")) + ".py"))
+            tree = ast.parse(repo_text("/".join(module.split(".")) + ".py"))
         except OSError:
             tree = ast.Module(body=[], type_ignores=[])
         for node in tree.body:
@@ -2331,7 +2527,7 @@ def mode_of(event_name, labels):
 class MutantsWorkflowTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.text = sa.read_text(os.path.join(REPO, MUTANTS_WF))
+        cls.text = repo_text(MUTANTS_WF)
 
     def job(self, name):
         return sa.job_text(self.text, name)
@@ -2421,7 +2617,7 @@ class MutantsWorkflowTest(unittest.TestCase):
     def test_the_ascii_file_names_no_exception_group(self):  # K3 (PC1)
         self.text.encode("ascii")
         self.assertNotIn("Exception" + "Group", self.text)
-        src = sa.read_text(os.path.join(REPO, "tests/ci_mutants.py"))
+        src = repo_text("tests/ci_mutants.py")
         self.assertNotIn("Exception" + "Group", src)
         self.assertIsNone(re.search(r"\bexcept\s*\*", src))  # row 0c: no ``except*`` (3.11+ syntax) in the runner
 
@@ -2453,7 +2649,7 @@ class StaleTargetListTest(Fx):
 class StrictDeliveryWorkflowTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.text = sa.read_text(os.path.join(REPO, sa.WORKFLOW))
+        cls.text = repo_text(sa.WORKFLOW)
 
     def test_the_mutation_jobs_are_gone_and_the_rest_is_as_it_was(self):  # T20
         names = re.findall(r"(?m)^  ([a-z][a-z0-9-]*):$", self.text.split("\njobs:\n", 1)[1])
@@ -2472,10 +2668,10 @@ class StrictDeliveryWorkflowTest(unittest.TestCase):
 
     def test_no_exception_group_in_the_files(self):  # K3 (PC1)
         for rel in ("tests/ci_mutants.py", "tests/test_ci_mutants.py", sa.WORKFLOW, MUTANTS_WF):
-            self.assertNotIn("Exception" + "Group", sa.read_text(os.path.join(REPO, rel)), rel)
+            self.assertNotIn("Exception" + "Group", repo_text(rel), rel)
 
     def test_runner_sources_read_numbers_as_text_only(self):  # K1: no int() of table text
-        src = sa.read_text(os.path.join(REPO, "tests/ci_mutants.py"))
+        src = repo_text("tests/ci_mutants.py")
         self.assertEqual(len(re.findall(r"\bint\(", src)), 1)  # the one int() of a short run of ASCII digits (_to_int)
 
 
@@ -3207,7 +3403,7 @@ class DocstringTest(unittest.TestCase):  # F-20261126-pwu6: the docs of the path
                       "same order, on both interpreters)", doc)
         stale = re.compile(r"(every|each|per|one)[ -](killing )?" + "mod" + "ule", re.I)  # (the word is split: this file is scanned)
         for rel in ("tests/ci_mutants.py", "tests/test_ci_mutants.py"):
-            source = sa.read_text(os.path.join(REPO, rel))
+            source = repo_text(rel)
             texts = [t.string for t in tokenize.generate_tokens(io.StringIO(source).readline) if t.type == tokenize.COMMENT]
             tree = ast.parse(source)
             texts += [ast.get_docstring(n) or "" for n in ast.walk(tree)
@@ -3831,7 +4027,7 @@ def private_uses(text, names, python=True, owned=None):
 class InterfaceNamesTest(unittest.TestCase):  # E0
     def module_names(self):
         """(public, private, all) names of the module-level functions and classes, from an ast scan of the file."""
-        tree = ast.parse(sa.read_text(os.path.join(REPO, "tests/ci_mutants.py")))
+        tree = ast.parse(repo_text("tests/ci_mutants.py"))
         names = [n.name for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))]
         return ({n for n in names if not n.startswith("_")}, {n for n in names if n.startswith("_")}, names)
 
@@ -3870,18 +4066,14 @@ class InterfaceNamesTest(unittest.TestCase):  # E0
 
     def test_no_file_outside_the_module_uses_a_private_name(self):  # E0: tests/*.py and .github/
         checked = []
-        for name in sorted(os.listdir(os.path.join(REPO, "tests"))):
-            rel = "tests/" + name
-            if not name.endswith(".py") or rel in ("tests/ci_mutants.py", "tests/test_ci_mutants.py"):
+        for rel, text in repo_texts("tests", suffix=".py"):  # (F-20261215-f9pa: no link, FIFO or other special file is read)
+            if rel in ("tests/ci_mutants.py", "tests/test_ci_mutants.py"):
                 continue
             checked.append(rel)
-            got = outside_uses(rel, sa.read_text(os.path.join(REPO, rel)))
-            self.assertEqual(got, set(), rel)
-        for top, _, files in os.walk(os.path.join(REPO, ".github")):
-            for name in sorted(files):
-                path = os.path.join(top, name)
-                checked.append(os.path.relpath(path, REPO))
-                self.assertEqual(private_uses(sa.read_text(path), PRIVATE_NAMES, python=False), set(), path)
+            self.assertEqual(outside_uses(rel, text), set(), rel)
+        for rel, text in repo_texts(".github", recursive=True):
+            checked.append(rel)
+            self.assertEqual(private_uses(text, PRIVATE_NAMES, python=False), set(), rel)
         self.assertIn(sa.WORKFLOW, checked)
         self.assertIn("tests/test_self_adoption.py", checked)
 
@@ -3902,7 +4094,7 @@ class InterfaceNamesTest(unittest.TestCase):  # E0
                 self.assertEqual(outside_uses("tests/test_x.py", own.replace("%s", name)), {name})
 
     def test_this_test_module_uses_only_the_listed_private_names(self):  # E0
-        got = private_uses(sa.read_text(os.path.abspath(__file__)), PRIVATE_NAMES)
+        got = private_uses(repo_text("tests/test_ci_mutants.py"), PRIVATE_NAMES)
         self.assertEqual(got, set(PRIVATE_USES_HERE))
 
     def test_the_refusal_class_is_a_value_error(self):  # E2-E4: the named error
@@ -4778,7 +4970,7 @@ class WireDocsTest(unittest.TestCase):  # rows 11, 0c
         self.assertTrue("until then no id has a proof" not in self.flat(ci_mutants._stale.__doc__))
 
     def test_contributing_names_the_record_step_and_the_workflow_trigger(self):  # row 11
-        text = self.flat(sa.read_text(os.path.join(REPO, "CONTRIBUTING.md")))
+        text = self.flat(repo_text("CONTRIBUTING.md"))
         for needle in ("mutants-full", "python -m tests.ci_proofs record --head <sha> --log <saved summary log>",
                        "mutation workflow runs only when a table, a proof, a runner file or a table target changes",
                        "is proven once a proof is recorded", "`tests/__init__.py`", "not an ancestor of the head or is unknown to git",
@@ -4791,8 +4983,8 @@ class WireDocsTest(unittest.TestCase):  # rows 11, 0c
     def test_the_dependency_set_and_mode_full_are_stated_as_the_code_has_them(self):  # F-20261205-ww5q, CImut Q1 (docs rows)
         docs = {"tests/ci_mutants.py": self.flat(ci_mutants.__doc__),
                 "tests/ci_proofs.py": self.flat(ci_proofs.__doc__),
-                "CONTRIBUTING.md": self.flat(sa.read_text(os.path.join(REPO, "CONTRIBUTING.md"))),
-                ".github/workflows/mutants.yml": self.flat(re.sub(r"(?m)^\s*#\s?", "", sa.read_text(os.path.join(REPO, ".github/workflows/mutants.yml"))))}
+                "CONTRIBUTING.md": self.flat(repo_text("CONTRIBUTING.md")),
+                ".github/workflows/mutants.yml": self.flat(re.sub(r"(?m)^\s*#\s?", "", repo_text(".github/workflows/mutants.yml")))}
         for name in ("tests/ci_mutants.py", "CONTRIBUTING.md"):  # the wrong statement: a killing module's imports, all of them
             for wrong in ("killing modules and what those import", "killing test modules and what those import"):
                 self.assertTrue(wrong not in docs[name], (name, wrong))
@@ -4817,7 +5009,7 @@ class WireDocsTest(unittest.TestCase):  # rows 11, 0c
         self.assertTrue("every id without a proof" not in docs[".github/workflows/mutants.yml"])
 
     def test_no_except_star_in_the_module(self):  # row 0c: absent on 3.9 (the name is pinned by StrictDeliveryWorkflowTest, K3)
-        source = sa.read_text(os.path.join(REPO, "tests/ci_mutants.py"))
+        source = repo_text("tests/ci_mutants.py")
         self.assertIsNone(re.search(r"except\s*\*", source))
         self.assertFalse([n for n in ast.walk(ast.parse(source)) if type(n).__name__ == "TryStar"])
 
@@ -4972,30 +5164,73 @@ class CacheMadeAfterTheChecksTest(Fx):  # row 6
             self.assertIn("ERROR table", out)
 
 
-class RealTreePlanTest(Fx):  # row 9
-    """The plan of the real repository at its head (mode push, the production ``main``), over a named subset of its real
-    tables: the 1061 rows of every table (when this test was written; other streams trim and add rows, so the count moves) cost
-    90 s on 3.9 and 120 s on 3.13, about three git calls per row that the cache does not remove, so row 9 plans one table. Its rows
-    give the two properties the count needs: a target that several rows share, and two targets whose closures share an imported
-    module (a second parse of one file shows as a path twice). The table is the one whose rows on both targets are many enough to
-    stay at two or more when a stream trims the tables (3b.2-fix4 and 3b.2-fix5 together held one row on pre_bash.py after #75)."""
-    SUBSET = {
-        "3b.2-cover": "every row targets gates/lib/bashpolicy.py or gates/hooks/pre_bash.py, which imports bashpolicy.py: 118 and 27 "
-                      "rows at ed5fc8b2, 22 and 20 at 3eb85479 (the phase-1 id cut)",
+class SandboxPlanTest(WireFx):  # row 9
+    """The plan of a sandbox tree, written by hand in the test's own mkdtemp sandbox (mode push, the production ``main``), parses
+    each file once. The tree carries the two properties the plan's cache is for, and no other stream can trim them (the plan of
+    the real tables used to be the premise of row 9: 145 rows, and every trim by another stream broke it): two targets T1 and T2
+    that two rows each share, whose closures share two imported modules S1 and S2 (a second parse of one of them shows as a
+    path twice), and a third module S3 that only S1 imports, so that it is reached through one more step of the closure. Every
+    row is proven by its proof (the proof sha is the commit before the proof file), so every row reads both closures."""
+    T1, T2 = "src/t1.py", "src/t2.py"
+    FILES = {
+        "src/t1.py": "from src import s1, s2\nVALUE = 1\nOTHER = 10\n",
+        "src/t2.py": "from src import s1, s2\nVALUE = 1\nOTHER = 10\n",
+        "src/s1.py": "from src import s3\nS = 1\n",  # the third module is imported by S1 alone
+        "src/s2.py": "S = 2\n",
+        "src/s3.py": "S = 3\n",
     }
-    TARGETS = ("gates/lib/bashpolicy.py", "gates/hooks/pre_bash.py")  # two targets whose closures share the next modules
-    SHARED = ("gates/lib/shellscan.py", "gates/lib/gitinfo.py")  # both targets import both (checked below against the source)
+    ROWS = {"i1": ("src/t1.py", "VALUE = 1", "VALUE = 2"), "i2": ("src/t1.py", "OTHER = 10", "OTHER = 11"),
+            "i3": ("src/t2.py", "VALUE = 1", "VALUE = 2"), "i4": ("src/t2.py", "OTHER = 10", "OTHER = 11")}
+
+    def test_plan_on_sandbox_tree_parses_each_file_once(self):  # row 9: a count, not a time
+        kill = {ident: ("tests.test_a",) for ident in self.ROWS}
+        self.repo({TABLE: table(self.ROWS, kill)}, base_extra=self.FILES)
+        self.commit_proof({ident: (ci_proofs.fingerprint(path, old, new, kill[ident]), ())
+                           for ident, (path, old, new) in self.ROWS.items()})
+        self.assertEqual(dict(collections.Counter(path for path, _, _ in self.ROWS.values())), {self.T1: 2, self.T2: 2})  # rows share a target
+        for target in (self.T1, self.T2):  # the hand oracle: each target imports S1 and S2, and not S3
+            self.assertIn("from src import s1, s2\n", self.FILES[target])
+            self.assertNotIn("s3", self.FILES[target])
+        self.assertIn("from src import s3\n", self.FILES["src/s1.py"])
+        with mock.patch.object(ci_proofs, "_imports", wraps=ci_proofs._imports) as seam:
+            code, out, err = self.call(self.argv("plan", mode="push"))
+        self.assertEqual((code, err), (0, ""), out)
+        parsed = [c.args[1] for c in seam.call_args_list]
+        # Row 9's bound (the controller's ruling, records stream 30; ci30-plan.md :50, :62; v02-design.md :693): every path the
+        # plan parses is parsed once and is a tracked .py file.
+        self.assertEqual(len(parsed), len(set(parsed)), sorted(p for p in set(parsed) if parsed.count(p) > 1))  # no file twice
+        tracked_py = {p for p in git(self.root, "ls-files", "-z").split("\0") if p.endswith(".py")}
+        self.assertEqual(set(parsed) - tracked_py, set())
+        for path in (self.T1, self.T2, "src/s1.py", "src/s2.py", "src/s3.py"):  # the targets, the shared modules and the third one
+            self.assertEqual(parsed.count(path), 1, path)
+        lines = plan_lines(out)
+        self.assertEqual(sorted(lines), sorted(self.ROWS), out)  # every row was planned, one line each
+        self.assertEqual(set(lines.values()), {"PROVEN | at " + self.proof_sha}, out)  # and every closure was read to its end
+
+
+class RealTreePlanTest(Fx):  # row 9
+    """The plan of the real repository at its head (mode push, the production ``main``) over one real table parses each file
+    once. The table is chosen when the test runs: the real table with the fewest rows, at least one, ties broken by path, so the
+    plan costs its three git calls per row for a few rows and no premise names a table or counts rows (other streams trim and add
+    rows and tables; a named table or a count then breaks this test, as it broke CI run 49500185959). It is a smoke test of the
+    production call path on the real tree: the properties the cache is for (a target several rows share, two closures that share
+    a module) are tested on the sandbox tree of ``SandboxPlanTest``."""
 
     def test_plan_on_real_tree_parses_each_file_once(self):  # row 9: a count, not a time
         head = git(REPO, "rev-parse", "HEAD")
-        wanted = {".strict-delivery/mutants/%s.py" % name for name in self.SUBSET}
         seen = {}
         real_table_paths, real_orphans = ci_mutants._table_paths, ci_proofs.orphans
 
-        def narrowed(tracked):  # only the named real tables are read; a table error of the real function is kept
+        def narrowed(tracked):  # only the chosen real table is read; a table error of the real function is kept
             paths, errors = real_table_paths(tracked)
-            seen.update(all=paths, tracked=tracked)
-            return [p for p in paths if p in wanted], errors
+            if not seen:
+                counts = {}
+                for rel in paths:
+                    rows = ci_mutants._load_table(REPO, rel, tracked)[0]
+                    if rows:
+                        counts[rel] = len(rows)
+                seen.update(all=paths, counts=counts, chosen=min(counts, key=lambda rel: (counts[rel], rel)) if counts else None)
+            return [seen["chosen"]] if seen["chosen"] is not None else [], errors
 
         def orphans(root, rels):  # the real check, against every real table: the other tables' proof files are no orphans
             return real_orphans(root, seen["all"])
@@ -5006,31 +5241,17 @@ class RealTreePlanTest(Fx):  # row 9
                 mock.patch.object(ci_proofs, "_imports", wraps=ci_proofs._imports) as seam:
             code = ci_mutants.main(["plan", "--head", head, "--mode", "push"], root=REPO, env={})
         self.assertEqual((code, err.getvalue()), (0, ""), out.getvalue()[:2000])
+        chosen, counts = seen["chosen"], seen["counts"]
+        self.assertIsNotNone(chosen, "no real table has a row")
+        self.assertEqual(sorted(p for p in counts if (counts[p], p) < (counts[chosen], chosen)), [])  # the fewest rows, then the path
         parsed = [c.args[1] for c in seam.call_args_list]
         # Row 9's bound (the controller's ruling, records stream 30; ci30-plan.md :50, :62; v02-design.md :693): every path the
-        # plan parses is parsed once and is a tracked .py file. A target's closure reaches gates/ files that are neither
-        # tests/ nor targets, so a count of those files is not the bound; a count cannot exceed the tracked files once
-        # each, which the two assertions below already say.
+        # plan parses is parsed once and is a tracked .py file.
         self.assertEqual(len(parsed), len(set(parsed)), sorted(p for p in set(parsed) if parsed.count(p) > 1))  # no file twice
         tracked_py = {p for p in git(REPO, "ls-files", "-z").split("\0") if p.endswith(".py")}
         self.assertEqual(set(parsed) - tracked_py, set())
-        # the subset keeps what row 9 needs: it is not empty, a target is shared by rows, and the shared modules are parsed
-        kept = sorted(p for p in seen["all"] if p in wanted)
-        self.assertEqual(kept, sorted(wanted))
-        rows = [row for rel in kept for row in ci_mutants._load_table(REPO, rel, seen["tracked"])[0]]
-        self.assertTrue(len(rows) >= 2 and all(row.path in self.TARGETS for row in rows), [row.path for row in rows])
-        by_target = collections.Counter(row.path for row in rows)
-        self.assertTrue(all(by_target[t] >= 2 for t in self.TARGETS), by_target)  # rows share a target
-        lines = [ln for ln in out.getvalue().splitlines() if ln.startswith("  .strict-delivery/mutants/")]
-        self.assertEqual(len(lines), len(rows), out.getvalue()[:2000])  # every row was planned
-        for target in self.TARGETS:
-            self.assertIn(target, parsed)
-            source = sa.read_text(os.path.join(REPO, target))
-            for shared in self.SHARED:  # the hand oracle: the source of each target imports each shared module
-                module = shared[len("gates/lib/"):-len(".py")]
-                self.assertIsNotNone(re.search(r"(?m)^from gates\.lib import .*\b%s\b" % module, source), (target, shared))
-        for shared in self.SHARED:
-            self.assertIn(shared, parsed)
+        lines = [ln for ln in out.getvalue().splitlines() if ln.startswith("  %s " % chosen)]
+        self.assertEqual(len(lines), counts[chosen], out.getvalue()[:2000])  # every row of the table was planned
 
 
 # ---- Task CI30.4b part 2: a part stops at its budget ---------------------------------------------------------------------
@@ -5203,6 +5424,14 @@ class BudgetTest(Fx):
         # Mutated path: _verdict raises the same kind of AttributeError in _one_row, which the one ``except Exception`` of _run_rows
         # around _one_row turns into the ERROR line of the id (exit 1); _mutated_run's ``finally`` has put the file back.
         # (The budget left, 1500 s, is more than --timeout, 900 s: ``run`` itself does not read ``timed_out`` of a Result here.)
+        # Budget left at or below --timeout (F-20261215-89mt, owner Q-REC32-1 (a) "as today": no production change, pinned as it
+        # is): ``run`` reads ``timed_out`` of the two Results right after ``_run_pair`` (``remaining <= timeout and any(r.timed_out
+        # ...)``), so the AttributeError is raised inside ``run``, before ``_verdict`` could. Baseline path: ``baseline()``'s one
+        # ``except Exception`` around ``run`` keeps it as the reason the unit failed, and each id gets its own line ``iK: ERROR |
+        # baseline failed: <its KILL module>: AttributeError: ...``; nothing is mutated, the part goes on to the end (exit 1).
+        # Mutated path: ``_mutated_run``'s ``except Exception`` (the mutation was written, its ``finally`` puts the file back)
+        # gives the line ``iK: ERROR | AttributeError: ...``, the same text as the ``_run_rows`` handler gives above (exit 1).
+        # (--budget 900 is the boundary: remaining equals --timeout, and ``<=`` holds.)
         self.repo()
         group = getattr(builtins, "Base" + "Exception" + "Group", None)  # absent on 3.9
         for label, make in (("a BaseException that is no group", lambda: SeamStop("seam")),
@@ -5213,10 +5442,14 @@ class BudgetTest(Fx):
                     self.skipTest("the group type of PC1 row K3 does not exist on this interpreter (new in Python 3.11)")
                 for phase in ("baseline", "mutated"):
                     self.pc1_phase(label + ", " + phase, make(), phase)
+                for budget in (100, ci_mutants.DEFAULT_TIMEOUT):  # the budget left is at or below --timeout
+                    for phase in ("baseline", "mutated"):
+                        self.pc1_phase("%s, %s, budget %d" % (label, phase, budget), make(), phase, budget)
 
-    def pc1_phase(self, label, exc, phase):
+    def pc1_phase(self, label, exc, phase, budget=None):
         """One run of the SIMPLE part whose ``execute`` raises ``exc`` in every unmutated run (phase ``baseline``) or in every
-        mutated run (phase ``mutated``), on both interpreters."""
+        mutated run (phase ``mutated``), on both interpreters. ``budget`` None: the default budget (1500 s, more than --timeout);
+        else --budget of that many seconds (at or below --timeout, 900 s: the case of F-20261215-89mt)."""
         seen = []
 
         def policy(py, mods, mutated):
@@ -5225,8 +5458,8 @@ class BudgetTest(Fx):
             return PASS
         fake = Fake(self.root, policy)
         path = os.path.join(self.tmp, "github_output_%d" % next(COUNTER))
-        argv = self.argv()
-        if phase == "baseline":
+        argv = self.argv(extra=[] if budget is None else ["--budget", str(budget)])
+        if phase == "baseline" and budget is None:
             out, err = io.StringIO(), io.StringIO()
             with mock.patch.object(threading, "excepthook", seen.append), contextlib.redirect_stdout(out), \
                     contextlib.redirect_stderr(err), mock.patch.object(ci_mutants, "IDS_PER_PART", self.ipp):
@@ -5242,17 +5475,22 @@ class BudgetTest(Fx):
         else:
             with mock.patch.object(threading, "excepthook", seen.append):
                 code, out, err = self.call(argv, execute=fake, clock=StepClock(), env={"GITHUB_OUTPUT": path})
-            want = ["i1: ERROR | AttributeError: 'NoneType' object has no attribute 'timed_out'",
-                    "i2: ERROR | AttributeError: 'NoneType' object has no attribute 'timed_out'"]
+            error = "AttributeError: 'NoneType' object has no attribute 'timed_out'"
+            if phase == "baseline":  # (a budget at or below --timeout only) each id has the line of the baseline of its KILL module
+                want = ["i1: ERROR | baseline failed: tests.test_a: " + error, "i2: ERROR | baseline failed: tests.test_b: " + error]
+                calls, mutated_calls = 4, 0  # the two baselines, each on both interpreters; no id ran, nothing was mutated
+            else:
+                want = ["i1: ERROR | " + error, "i2: ERROR | " + error]
+                calls, mutated_calls = 8, 4  # two baselines and two ids, each on both interpreters
             self.assertEqual((code, err), (1, ""), (label, out))
             self.assertEqual([m.group(0) for m in LINE.finditer(out)], want, label)
             with open(path, encoding="utf-8") as fh:  # the part wrote its lines: the ERROR lines are what the summary reads
                 m = re.fullmatch(r"lines_1=(zlib1:[A-Za-z0-9+/]*={0,2})\n", fh.read())
             self.assertIsNotNone(m, label)
             self.assertEqual(unwire(m.group(1)), want, label)
-            self.assertEqual(len(seen), 4, label)  # i1's two runs and i2's two runs
-            self.assertEqual(len(fake.calls), 8, label)  # two baselines and two ids, each on both interpreters
-            self.assertEqual(len(fake.mutated_calls()), 4, label)
+            self.assertEqual(len(seen), 4, label)  # four threads end on exc: two pairs of runs (the two baselines, or i1's and i2's)
+            self.assertEqual(len(fake.calls), calls, label)
+            self.assertEqual(len(fake.mutated_calls()), mutated_calls, label)
         self.assertEqual({a.exc_type for a in seen}, {type(exc)}, label)
         self.assertEqual(self.status(), "", label)
         self.assertEqual(self.read("src/a.py"), BASE_FILES["src/a.py"].encode(), label)

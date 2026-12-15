@@ -20,6 +20,7 @@ from unittest import mock
 
 from tests import ci_proofs as cp
 from tests.helpers import INT_LIMITS, GitIsolatedTestCase, commit_all, git, int_limit, make_repo, within
+from tests.test_ci_mutants import repo_text
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PY39, PY313 = "/usr/bin/python3", "/opt/homebrew/bin/python3.13"
@@ -146,8 +147,7 @@ class Base(GitIsolatedTestCase):
 # ---- the module itself: rows 0c, constants, exact types -----------------------------------------------------------------
 class SourceTest(unittest.TestCase):
     def source(self):
-        with open(os.path.join(REPO, "tests", "ci_proofs.py"), encoding="utf-8") as fh:
-            return fh.read()
+        return repo_text("tests/ci_proofs.py")  # F-20261215-f9pa: a link or a special file there fails the test, named
 
     def test_no_exception_group_syntax_or_names(self):  # row 0c: BaseExceptionGroup is absent on Python 3.9
         text = self.source()
