@@ -2,6 +2,7 @@
 ``tests.hookrun.run_hook``): the RULE-A generators' H tier, the stdin-shell rows (R6, R7), the Task 3b.3 push, base and
 ref list classes and the Task 3b.2-F part 2a classes, split from tests/test_hook_bash.py by class with no test changed
 (Task 3b.3 batch). The expected values are written by hand from the input-domain tables (row ids in the comments)."""
+import errno
 import inspect
 import itertools
 import json
@@ -22,7 +23,7 @@ from gates.lib.yamlsub import emit
 from gates.tools import githooks
 from tests import hookrun
 from tests import test_bashpolicy as gl
-from tests.helpers import git, make_repo, minimal_config
+from tests.helpers import git, make_repo, minimal_config, within
 from tests.hook_bash_support import (ActorCase, C_LINE, cpu_seconds, FW, HOOK_BOUND, HookCase, N_FLAG_LINE, NOT_GIT, WAY,
     WLINE, write)
 
@@ -3307,10 +3308,12 @@ class PrCreateListTest(unittest.TestCase):
         os.makedirs(path)
         return path
 
-    def check(self, text, want, **kw):
+    def check(self, text, want, row="", bounded=False, **kw):
+        """``bounded``: the call is run under ``within`` (a body file that is a FIFO must not block it)."""
         kw.setdefault("cwd", self.dir)
-        with self.subTest(text=text[:90]):
-            self.assertEqual(gh(text, **kw), want)
+        with self.subTest(row=row, text=text[:90]):
+            got = within(lambda: gh(text, **kw)) if bounded else gh(text, **kw)
+            self.assertEqual(got, want)
 
     def test_pr_create_needs_one_checked_body_file(self):   # G1a-g
         for form in ("--body-file " + self.ok, "-F " + self.ok, "--body-file=" + self.ok):   # G1a, G1b, G1c
@@ -3354,6 +3357,7 @@ class PrCreateListTest(unittest.TestCase):
         self.check("sh -c 'gh pr create -F %s'" % self.ok, [G_SHELL])
         for text in ("gh pr Create", "gh PR create"):   # G4e: exact case, not the rows' words
             self.check(text, [])
+        self.check("gh issue create --title pr --body x", [])   # G4f: another group that names `pr` and `create` gets no line
 
     def test_pr_create_path_resolution(self):   # P1-P7
         here, there = self.dir, self.other_dir()
@@ -3380,3 +3384,114 @@ class PrCreateListTest(unittest.TestCase):
         source = inspect.getsource(gl.bp._pr_create_lines)   # K3
         for name in ("unicodedata", "isprintable", "BaseExceptionGroup", "splitlines", ".lower("):
             self.assertNotIn(name, source)
+
+    def test_pr_create_body_file_rows(self):   # G3: the failing and passing values of Task L2.1's H, S, E and T rows, one subTest each
+        d = self.dir
+
+        def path(name):
+            return os.path.join(d, name)
+
+        def put(name, raw):
+            with open(path(name), "wb") as fh:   # binary: a row needs its exact bytes
+                fh.write(raw)
+            return path(name)
+
+        def read(reason):
+            return [G_PR_READ % reason]
+
+        def hit(line, tokens):
+            return G_PR_HIT % (line, tokens)
+
+        # H1, H2, H3: the path kinds, each in this test's own sandbox (stream-common :65)
+        os.mkdir(path("adir"))
+        os.symlink(self.ok, path("link-ok"))
+        os.symlink(path("nowhere"), path("dangling"))
+        os.mkfifo(path("fifo"))
+        os.mkdir(path("real"))
+        put("real/ok.md", b"ok\n")
+        os.symlink(path("real"), path("link"))
+        os.mkdir(path(".git"))
+        put(".git/b.md", b"ok\n")
+        rows = [("H1a", "-F " + path("adir"), read("not a regular file"), False),
+                ("H1b", "-F " + path("link-ok"), read("a symlink"), False),
+                ("H1c", "-F " + path("dangling"), read("a symlink"), False),
+                ("H1d", "-F " + path("fifo"), read("not a regular file"), True),
+                ("H1e", "-F /dev/null", read("not a regular file"), False),
+                ("H2a", "-F link/ok.md", [], False),
+                ("H3a", "-F .", read("not a regular file"), False),
+                ("H3b", "-F ''", read("not a regular file"), False),
+                ("H3c", "-F .git/b.md", [], False)]
+        if os.geteuid() != 0:   # H1f: mode 000 refuses a non-root reader only
+            os.chmod(put("nomode.md", b"ok\n"), 0)
+            rows.append(("H1f", "-F " + path("nomode.md"), read("unreadable"), False))
+        # H5: a name holding byte 0xff (as tests.test_gate_pr_body.test_non_utf8_name; only EILSEQ skips)
+        name = os.fsdecode(b"b\xff.md")
+        try:
+            with open(os.fsencode(path(name)), "wb") as fh:
+                fh.write(b"ok\n")
+        except OSError as e:
+            if e.errno != errno.EILSEQ:
+                raise
+            with self.subTest(row="H5a-b"):
+                self.skipTest("APFS refuses non-UTF-8 names (EILSEQ)")
+        else:
+            rows.append(("H5a", "-F '%s'" % path(name), [], False))
+            rows.append(("H5b", "-F '%s'" % path(name + "2"), read("missing"), False))   # the name is never echoed
+        rows.append(("H5c", "-F %s" % path(name), [G_COMPOUND % "character"], False))
+        for row, args, want, bounded in rows:
+            self.check("gh pr create " + args, want, row=row, bounded=bounded)
+        # S1, E1-E3, T1-T4: the bytes of the body file
+        bodies = [("S1a", b"a" * 1048575 + b"\n", []),
+                  ("S1b", b"a" * 1048577, read("over 1048576 bytes")),
+                  ("E1a", b"\xff\n", [G_PR_TEXT % ("encoding", "not UTF-8")]),
+                  ("E1b", b"\xef\xbb\xbfok\n", [G_PR_TEXT % ("encoding", "starts with a byte order mark")]),
+                  ("E1c", b"ok\x00\n", [G_PR_TEXT % ("encoding", "control character U+0000 at line 1")]),
+                  ("E1d", b"ok\n\x1b\n", [G_PR_TEXT % ("encoding", "control character U+001B at line 2")]),
+                  ("E1e", b"ok\x7f\n", [G_PR_TEXT % ("encoding", "control character U+007F at line 1")]),
+                  ("E1f", b"ok\tx\n", []),
+                  ("E2a", b"ok\r\n", [G_PR_TEXT % ("line-ending", "CR at line 1")]),
+                  ("E2b", b"a\nb\rc\n", [G_PR_TEXT % ("line-ending", "CR at line 2")]),
+                  ("E2c", b"ok", []),
+                  ("E3a", b"", [G_PR_TEXT % ("empty", "no text")]),
+                  ("E3b", b"\n", [G_PR_TEXT % ("empty", "no text")]),
+                  ("E3c", b" \t\n \n", [G_PR_TEXT % ("empty", "no text")]),
+                  ("T1a", b"Full suite: {{full_suite}}\n", [hit(1, "{{, }}")]),
+                  ("T1b", b"a {{ b\n", [hit(1, "{{")]),
+                  ("T1c", b"a }} b\n", [hit(1, "}}")]),
+                  ("T1d", b"{{{x}}}\n", [hit(1, "{{, }}")]),
+                  ("T1e", b"{ {\n", []),
+                  ("T1f", b"x `{{y}}` z\n", [hit(1, "{{, }}")]),
+                  ("T1g", b"```\n{{y}}\n```\n", [hit(2, "{{, }}")]),
+                  ("T2a", b"TBD\n", [hit(1, "TBD")]),
+                  ("T2b", b"TODO\n", [hit(1, "TODO")]),
+                  ("T2c", b"TODO: x\n", [hit(1, "TODO")]),
+                  ("T2d", b"(TBD)\n", [hit(1, "TBD")]),
+                  ("T2e", b"XTODO\n", []),
+                  ("T2f", b"TODOs\n", []),
+                  ("T2g", b"todo\n", []),
+                  ("T2h", b"TODO_x\n", []),
+                  ("T3a", b"TODO\nok\nTBD\n", [hit(1, "TODO"), hit(3, "TBD")]),
+                  ("T3b", b"TBD {{ TODO\n", [hit(1, "TBD, {{, TODO")]),
+                  ("T4", b"ok\n" * 4999 + b"TODO\n", [hit(5000, "TODO")])]
+        for row, raw, want in bodies:
+            self.check("gh pr create -F " + put("body-%s.md" % row, raw), want, row=row)
+
+
+class PrCreateHookTest(HookCase):
+    """Task L2.2 part B: the wiring of ``gh pr create`` through the real PreToolUse Bash hook (rows W1-W3), exactly three hook
+    subprocesses (stream-common :103); the files lie in the test's own ``self.tmp`` and ``self.work``."""
+
+    def test_pr_create_through_the_hook(self):
+        ok = os.path.join(self.tmp, "ok.md")
+        write(ok, "ok\n")
+        self.passes(self.B("gh pr create --title t -F " + ok, timeout=HOOK_BOUND))   # W1: an absolute body file that passes
+        here = os.path.join(self.R, "here")   # inside the fixture repository: the hook does nothing for a cwd outside a repository
+        os.mkdir(here)
+        write(os.path.join(here, "b.md"), "ok\nTODO\n")
+        r = self.B("gh pr create -F b.md", cwd=here, timeout=HOOK_BOUND)   # W2: the event's cwd is the policy's cwd
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", G_PR_HIT % (2, "TODO") + "\n"))
+        there = os.path.join(self.work, "there")
+        os.mkdir(there)
+        write(os.path.join(there, "b.md"), "ok\n")
+        # W3: the `cd` directory, not the event's cwd (self.R holds no b.md)
+        self.passes(self.B("cd %s && gh pr create -F b.md" % there, timeout=HOOK_BOUND))
