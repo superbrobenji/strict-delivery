@@ -433,7 +433,7 @@ class TestWriteOrder(Apply):
             code, out, err = self.apply("--hooks", "yes", root=top)
         self.assertEqual((code, err), (0, ""), out)
         self.assertEqual(calls, [("replace", ID_D), ("replace", "DEC-20261111-bbbb"), ("overwrite", CFG),
-                                 ("apply", CLAUDE_MD), ("apply", GITIGNORE), ("overwrite", WF), ("install", "")])
+                                 ("overwrite", CLAUDE_MD), ("overwrite", GITIGNORE), ("overwrite", WF), ("install", "")])
         after = self.files(top)
         changed = {p for p in set(before) | set(after) if before.get(p) != after.get(p)}
         self.assertEqual(changed, {dec_path(), dec_path("DEC-20261111-bbbb"), CFG, CLAUDE_MD, GITIGNORE, WF,
@@ -592,14 +592,50 @@ class TestChangedBetweenPlanAndWrite(Apply):
                 self.refused(got, fc, rel, first or "nothing")
                 self.assertEqual(self.read(top, rel), "mine\n" + make("0.0.9"))
 
-    def test_apply_changed_between_plan_and_write_block_body_is_rewritten(self):
-        # managed.apply compares the text outside the block only: an edit inside the managed block is replaced (D: PS rows)
+    def test_apply_changed_between_plan_and_write_block_body_refused(self):
+        # R39-1 (D: Q5 (a), OW5): a block file is written through managed.overwrite, which compares the whole text, so an edit
+        # inside the managed block is refused like one outside it (row B1)
         top = self.fresh("cb-body")
         put(os.path.join(top, CLAUDE_MD), claude_block("0.0.9"))
         commit_all(top, "old block")
-        got, fc = self.between(top, (), lambda: put(os.path.join(top, CLAUDE_MD), claude_block("0.0.9", "edited body\n")))
-        self.assertEqual(got[0], 0, got)
-        self.assertEqual(self.read(top, CLAUDE_MD), claude_block())
+        edited = claude_block("0.0.9", "edited body\n")
+        got, fc = self.between(top, (), lambda: put(os.path.join(top, CLAUDE_MD), edited))
+        self.refused(got, fc, CLAUDE_MD)
+        self.assertEqual(self.read(top, CLAUDE_MD), edited)
+
+    def test_apply_changed_between_plan_and_write_block_cells(self):
+        # rows B3, B5, B7, B9, B10: a change inside, inside and outside, or to exactly the new render; the planned old text
+        # (the 0.0.9 block) no longer matches, so each is refused, the edit stays, and the file before it is written
+        for rel, make, first in ((CLAUDE_MD, claude_block, "nothing"), (GITIGNORE, ignore_block, CLAUDE_MD)):
+            for name, text in (("inside", make("0.0.9", "edited body\n")),
+                               ("both", "mine\n" + make("0.0.9", "edited body\n")),
+                               ("new render", make())):
+                with self.subTest(file=rel, change=name):
+                    top = self.fresh("cb-cell-%s-%s" % (rel.strip("."), name.replace(" ", "")))
+                    put(os.path.join(top, CLAUDE_MD), claude_block("0.0.9"))
+                    put(os.path.join(top, GITIGNORE), ignore_block("0.0.9"))
+                    commit_all(top, "old blocks")
+                    got, fc = self.between(top, (), lambda: put(os.path.join(top, rel), text))
+                    self.refused(got, fc, rel, first)
+                    self.assertEqual(self.read(top, rel), text)
+
+    def test_apply_absent_block_file_created_between_plan_and_write(self):
+        # rows B12a-c: CLAUDE.md is absent at the plan (old == ""), so managed.apply writes it and re-checks what plan would
+        # now report: foreign text is refused; the new text or a file holding only a block is replaced (CD5 (a))
+        new = claude_block()
+        for name, text, want in (("foreign", "mine\n", None), ("equal", new, new),
+                                 ("other block", claude_block("0.0.9", "other body\n"), new)):
+            with self.subTest(created=name):
+                top = self.fresh("cb-abs-" + name.replace(" ", ""))
+                os.unlink(os.path.join(top, CLAUDE_MD))
+                commit_all(top, "no CLAUDE.md")
+                got, fc = self.between(top, (), lambda: put(os.path.join(top, CLAUDE_MD), text))
+                if want is None:
+                    self.refused(got, fc, CLAUDE_MD)
+                    self.assertEqual(self.read(top, CLAUDE_MD), text)
+                else:
+                    self.assertEqual(got[0], 0, got)
+                    self.assertEqual(self.read(top, CLAUDE_MD), want)
 
     def test_apply_changed_between_plan_and_write_shim_removal(self):
         top = self.fresh("cb-rm")

@@ -698,7 +698,6 @@ def _fail(ident: str, reasons: list) -> None:
 WRITE_ID = "upgrade.write"
 DIFF_ID = "upgrade.diff"
 DIFF_OPTS = ["--no-color", "--no-ext-diff", "--no-textconv"]  # Q12 (a); every git call is literal (OQ-R10 (a))
-BLOCK_FILES = tuple(managed._KIND_FILE.values())
 NEWLY = "newly failing:\n"
 NONE_WRITTEN = "nothing"
 
@@ -727,9 +726,10 @@ def _put_record(root: str, cfg: dict, rel: str, old: str, new: str) -> None:
 
 
 def _put(root: str, path: str, old: str, new: str) -> None:
-    """A file of ``plan.writes``: a block file or a new file through ``managed.apply``; the config and a present workflow
-    through ``managed.overwrite``, which re-reads the file and refuses a change since the plan (Q5 (a))."""
-    if path in BLOCK_FILES or old == "":
+    """A file of ``plan.writes``: a new file (``old == ""``) through ``managed.apply``; every present file (the config, a
+    block file, a workflow) through ``managed.overwrite``, which re-reads the file and refuses a change since the plan,
+    inside a managed block or outside it (Q5 (a), R39-1)."""
+    if old == "":
         managed.apply(root, [(path, new)])
     else:
         managed.overwrite(root, path, old, new)
