@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261215-p73q
+status: open
+source: "C-b named items part A (records/b3-items-a.md :75, unrelated U1); owner row: v0.1.1 test-hygiene sweep (program controller, records 35)"
+severity: LOW
+class: "tests that read repository files of a real directory without refusing links or special files, members from a scan, each to be confirmed: tests/test_helpers_fixture.py:4510 and :1128 (os.listdir of tests then open), tests/test_fixture_git_isolation.py:84 and its os.listdir(TESTS_DIR), tests/test_githooks.py:2863 (os.listdir of tests), tests/test_argparse_text.py:885 and tests/test_index.py:1353 (os.walk of gates), tests/test_print_table.py:155 (recursive glob of gates), tests/test_ci_shards.py:247 (a discover of TESTS), tests/test_profiles.py:500 (os.path.exists of a REPO path). Fix shape: the repo_text/repo_texts helper of tests/test_ci_mutants.py (f9pa)"
+siblings: []
+cites:
+  - file: tests/test_githooks.py
+    lines: "2863"
+    sha: a858a329830ddd99a30be49935fc96bf3df1db39
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: v0.1.1-test-hygiene-sweep
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: a858a329830ddd99a30be49935fc96bf3df1db39
+    by: stream-records
+review_round: 1
+caused_by_change: false
+dimension: real-tree readers that follow links or open special files (stream-common line 49), outside the C-b PR's modules

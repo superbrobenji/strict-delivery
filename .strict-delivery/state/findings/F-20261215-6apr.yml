@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261215-6apr
+status: open
+source: C-b core final review part (ii) (records/cb-final-review-2.md, F2)
+severity: LOW
+class: tests/test_ci_changes.py:47 says the scan pins that no other REPO or TESTS read is left, but READERS has no discover, so test_ci_shards.py:248 (a discover of TESTS, a p73q member) is a read it cannot see
+siblings: []
+cites:
+  - file: tests/test_ci_changes.py
+    lines: 47-48
+    sha: 04f43150e723c58c290c995059cc36c69973ac88
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: CI30.4a
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 04f43150e723c58c290c995059cc36c69973ac88
+    by: stream-records
+review_round: 5
+caused_by_change: true
+dimension: statements of what the repository-read scan pins (f9pa class)
