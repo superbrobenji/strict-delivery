@@ -457,8 +457,9 @@ def outcome(res):
     return "%s|%s|err=%s|hang=%d|exc=%s" % (res["code"], "/".join(normalised(res)), err, res["hang"], res["exc"])
 
 
-class UpgradePathMatrixTest(MatrixCase):
-    """The 185 cells of moment C (``cells_of("C")``), each judged by ``problems``."""
+class CellVerdicts(MatrixCase):
+    """The verdict helpers of every moment module (``class X(pm.CellVerdicts)``): ``problems`` judges one cell,
+    ``run_class`` a list of cells in the seeded order."""
 
     def problems(self, cell, code, lines, err="", untouched=True):
         """Every way ``cell`` differs from its hand-written verdict ``(code, lines)``; an empty list is a pass. A cell never
@@ -492,6 +493,10 @@ class UpgradePathMatrixTest(MatrixCase):
         for c in shuffled(cells):
             with self.subTest(cell=c.ident):
                 self.assertEqual(self.problems(c, code, lines_of(c)), [], c.ident)
+
+
+class UpgradePathMatrixTest(CellVerdicts):
+    """The 185 cells of moment C (``cells_of("C")``), each judged by ``problems``."""
 
     def c_cells(self, slot_ids, states):
         return [c for c in cells_of("C") if c.slot.ident in slot_ids and c.state in states]
