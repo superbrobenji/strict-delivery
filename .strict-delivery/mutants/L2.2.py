@@ -45,8 +45,10 @@ M = {
     'L22-S1': ('gates/lib/bashpolicy.py', '    if bodies[0] == "-":\n', '    if bodies[0] != "-":\n'),
     'L22-P1': ('gates/lib/bashpolicy.py', 'os.path.join(scan.cd if scan.cd is not None else p.cwd, bodies[0])', 'os.path.join(p.cwd, bodies[0])'),
     'L22-X1': ('gates/lib/bashpolicy.py', '    problems = prbody.text_problems(raw)\n    if problems:\n', '    problems = prbody.text_problems(raw)\n    if False:\n'),
-    'L22-D1': ('gates/lib/bashpolicy.py', '    if group == "pr" and action == "create":\n', '    if action == "create":\n'),
-    'L22-D2': ('gates/lib/bashpolicy.py', '    if group == "pr" and action == "create":\n', '    if group == "pr":\n'),
+    # re-pointed (fix 1): the dispatch condition is now `group == "pr" and action in ("create", "new")` (F-20261215-s5tb), so the old text no longer occurs
+    'L22-D1': ('gates/lib/bashpolicy.py', '    if group == "pr" and action in ("create", "new"):', '    if action in ("create", "new"):'),
+    # re-pointed (fix 1): as L22-D1
+    'L22-D2': ('gates/lib/bashpolicy.py', '    if group == "pr" and action in ("create", "new"):', '    if group == "pr":'),
     'L22-W1': ('gates/lib/bashpolicy.py', '    while i < len(args):\n        word = args[i]\n        i += 1\n        if word.startswith(_PR_BODY_EQUALS):', '    while i <= len(args):\n        word = args[i]\n        i += 1\n        if word.startswith(_PR_BODY_EQUALS):'),
     'L22-M-ID': ('gates/lib/bashpolicy.py', 'PR_CREATE = "FAIL hook.bash.pr-create: %s; "', 'PR_CREATE = "FAIL hook.bash.pr-created: %s; "'),
     'L22-M-GRAMMAR': ('gates/lib/bashpolicy.py', '_PR_GRAMMAR = ("gh pr create allows only --base,', '_PR_GRAMMAR = ("gh pr create allows just --base,'),

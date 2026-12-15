@@ -2026,7 +2026,8 @@ def _api_reason(args: list) -> Optional[str]:
 def _gh_named(text: str) -> bool:
     """R-GH trigger: a view of ``text`` or of a text nested in it (ruling R1, ASCII-folded; the texts RULE-A reads for git,
     ``_nested_views``: hk22-fr F1, Ruling 2) holds the whole token ``gh`` and the token ``api`` or ``alias``, or both ``pr``
-    and ``merge``, or both ``pr`` and ``create`` (Task L2.2), or both ``repo`` and ``sync``. A nesting past ``NESTED_C_DEPTH`` and an ANSI-C nested text (the ``refused``
+    and ``merge``, or both ``pr`` and ``create`` (Task L2.2), or both ``pr`` and ``new`` (gh's alias of ``pr create``,
+    F-20261215-s5tb), or both ``repo`` and ``sync``. A nesting past ``NESTED_C_DEPTH`` and an ANSI-C nested text (the ``refused``
     of ``_nested_views``) add no view here: RULE-A refuses such a text for every actor (``_write_indicated``), git word or not,
     so the hook refuses it with that line and the gh list adds none. When ``text`` runs a shell reading stdin (``stdin`` of
     ``_nested_views``, decision D11; hk22-fc, F-20261213-bdzp, Ruling 2) the tokens of every view also count together, as RULE-A
@@ -2038,7 +2039,7 @@ def _gh_named(text: str) -> bool:
         sets.append(set().union(*sets))
     for toks in sets:
         if "gh" in toks and ("api" in toks or "alias" in toks or {"pr", "merge"} <= toks or {"pr", "create"} <= toks
-                             or {"repo", "sync"} <= toks):
+                             or {"pr", "new"} <= toks or {"repo", "sync"} <= toks):
             return True
     return False
 
@@ -2153,7 +2154,8 @@ _PR_BODY_EQUALS = "--body-file="
 
 
 def _pr_create_lines(args: list, p: Policy, scan) -> list:
-    """The ``hook.bash.pr-create`` lines of ``gh pr create <args>`` (Task L2.2, process learnings C3), every actor the same, no git,
+    """The ``hook.bash.pr-create`` lines of ``gh pr create <args>``, or of its alias ``gh pr new <args>`` (Task L2.2, process
+    learnings C3; F-20261215-s5tb), every actor the same, no git,
     config or state read. The words lie in a closed grammar, read left to right, the first word outside it refusing at once: the
     value options of ``_PR_VALUES`` and ``--body-file``/``-F`` (the next word is the value, whatever it starts with), the one
     ``=`` form ``--body-file=<value>``, and the flags of ``_PR_FLAGS``; a repeat is allowed but the body file options together
@@ -2202,8 +2204,8 @@ def gh_refusals(text: str, p: Policy) -> list:
     rules then read the words of the command: ``gh repo sync`` is ``hook.bash.gh-sync``; ``gh alias set`` and ``gh alias import``
     are ``hook.bash.gh-alias``. ``gh pr merge`` is refused (``hook.bash.pr-merge``, a fixed reason) unless ``agent_may_merge`` of
     the config is true and its words are the plan's pass shape (``_merge_line``), and, in the ``cd <dir> &&`` form, the config of
-    the directory's top level allows too (decision Q16 (iii) (b)). ``gh pr create`` (Task L2.2, process learnings C3) is refused
-    (``hook.bash.pr-create``, fixed reasons) unless its words lie in the closed grammar of ``_pr_create_lines`` and its one body
+    the directory's top level allows too (decision Q16 (iii) (b)). ``gh pr create`` and its alias ``gh pr new`` (Task L2.2, process learnings C3;
+    F-20261215-s5tb) are refused (``hook.bash.pr-create``, fixed reasons) unless their words lie in the closed grammar of ``_pr_create_lines`` and its one body
     file passes the ``prbody`` checks; every other ``gh pr`` subcommand passes.
     ``gh api`` (ruling (3b), oracle O6b, decisions Q17 (a), Q18 (a)): the pull-request merge endpoint (six non-empty segments
     ``repos/*/*/pulls/*/merge`` after the endpoint is normalised) is ``hook.bash.gh-api`` with every method; any other call
@@ -2236,7 +2238,7 @@ def gh_refusals(text: str, p: Policy) -> list:
         return [GH_API % reason] if reason else []
     if group == "pr" and action == "merge":
         return _merge_line(words[2:], p, scan)
-    if group == "pr" and action == "create":
+    if group == "pr" and action in ("create", "new"):   # `new` is gh's alias of `create` (F-20261215-s5tb)
         return _pr_create_lines(words[2:], p, scan)
     if group == "repo" and action == "sync":
         return [GH_SYNC]

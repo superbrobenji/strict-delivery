@@ -3359,6 +3359,23 @@ class PrCreateListTest(unittest.TestCase):
             self.check(text, [])
         self.check("gh issue create --title pr --body x", [])   # G4f: another group that names `pr` and `create` gets no line
 
+    def test_pr_new_is_pr_create(self):   # N1, N2 (F-20261215-s5tb): `gh pr new` is gh's alias of `gh pr create` (gh 2.97.0, ALIASES)
+        there = self.other_dir()
+        write(os.path.join(there, "b.md"), "ok\n")
+        write(os.path.join(self.dir, "t1a.md"), "Full suite: {{full_suite}}\n")
+        for word in ("create", "new"):
+            rows = [("G1a", "gh pr %s --title t --body-file %s" % (word, self.ok), []),
+                    ("G1d", "gh pr %s --title t" % word, [G_PR_COUNT]),
+                    ("G2 -b", "gh pr %s -b x -F %s" % (word, self.ok), [G_PR_GRAMMAR]),
+                    ("G2p", "gh pr %s -F -" % word, [G_PR_STDIN]),
+                    ("L2 --fill", "gh pr %s --fill -F %s" % (word, self.ok), [G_PR_GRAMMAR]),
+                    ("T1a", "gh pr %s -F %s" % (word, os.path.join(self.dir, "t1a.md")), [G_PR_HIT % (1, "{{, }}")]),
+                    ("P3", "cd %s && gh pr %s -F b.md" % (there, word), [])]
+            for row, text, want in rows:
+                self.check(text, want, row="%s %s" % (word, row))
+        for text in ("gh pr New -b x", "gh PR new -b x"):   # N2: exact case, as G4e
+            self.check(text, [], row="N2")
+
     def test_pr_create_path_resolution(self):   # P1-P7
         here, there = self.dir, self.other_dir()
         write(os.path.join(here, "b.md"), "ok\n")
