@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261215-fkvs
+status: open
+source: config run 41, P delta review r3 (C107 ch/c41-4e1-r3.md F-r3-1)
+severity: LOW
+class: "transcript RUN lines of PF2a, PF2b and PF2c whose command text is not exact (the yx67 class beyond PF1a and PF1b): 4e1-upgrade.md:50, 51, 57, 58, 71, 72, 73 carry sdtmp.XXXXXX, <that worktree at ...> or PF2x-1 ... PF2x-n. Text only (stream-common :93 (1)); planned to Task 4e.1 child G's next transcript commit"
+siblings: []
+cites:
+  - file: .strict-delivery/state/plans/2026-10-31-strict-delivery-framework/mutations/4e1-upgrade.md
+    lines: 50-73
+    sha: e951753df81ff0d4041829c4e5375e17ba438935
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: e951753df81ff0d4041829c4e5375e17ba438935
+    by: stream-config-41
+review_round: 3
+caused_by_change: false
+dimension: PF2 transcript command text x the commands run

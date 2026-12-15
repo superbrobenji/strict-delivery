@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261215-e7su
-status: open
+status: closed
 source: config run 41, P delta review R-a remainder (C105 ch/c41-4e1-ra2.md T1); remainder of F-20261214-dyap
 severity: LOW
 class: "transcript lines of PF1a whose cited file bears out only part of the sentence: the K-M/PC1 TEST line (its parent half rests on red3.out, not cited), the K0 TEST line (mutant PF1A-5 kills the yaml record, front matter and finding record cases only; the markdown cases ledger/0 and overview/0 of test_upgrade_kind_zero_is_a_gap are pinned by no planted id)"
@@ -16,11 +16,16 @@ owner:
   task: 4e.1
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - e951753df81ff0d4041829c4e5375e17ba438935
 history:
   - status: open
     sha: 035c433bd3ea8251b035ed7f8bdd840b31d56ffe
     by: stream-config-41
+  - status: closed
+    sha: e951753df81ff0d4041829c4e5375e17ba438935
+    by: "stream-config-41 (PF3 C106: PF3-M KILLED by the markdown cases; K-M/PC1 and K0 lines rewritten; r3 ch/c41-4e1-r3.md: lines match their files)"
 review_round: 2
 caused_by_change: true
 dimension: PF1a transcript lines x cited files
+resolved_by: 2026-10-31-strict-delivery-framework
