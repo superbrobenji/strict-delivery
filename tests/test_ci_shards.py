@@ -518,7 +518,12 @@ class ModuleSetTest(FixtureCase):
         # own functions (scratch shards.py, N=2) over the eleven modules both sides assert: the seven assertions above hold; test_init a,
         # test_fixture_git_isolation b, test_init_reviews b, test_init_migrate a. Main's four assertions are kept as they were but
         # test_init_migrate, which names the other shard on the merged tree; none dropped or loosened.
-        self.assertIn("test_init", a)
+        # Config batch 2 (#78, FR1-c 2a2-b's pins and F-20261215-9rqj; edited on purpose, a cross-stream literal of stream ci): test_init.py
+        # grew to 147000 bytes (weight 98) and test_init_migrate.py to 88706 (59); the split recomputed on the branch tree with the
+        # splitter's own functions (config 44 scratch shards.py: `git ls-tree -l` sizes, ci_shards.WEIGHTS and ci_shards.split, N=2):
+        # loads 2977 and 2977; the seven assertions above hold; test_init b, test_fixture_git_isolation b, test_init_reviews b,
+        # test_init_migrate a: test_init names the other shard now, none dropped or loosened.
+        self.assertIn("test_init", b)
         self.assertIn("test_fixture_git_isolation", b)
         self.assertIn("test_init_reviews", b)
         self.assertIn("test_init_migrate", a)
