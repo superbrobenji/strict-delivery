@@ -293,7 +293,8 @@ class MatrixCase(helpers.GitIsolatedTestCase):
         replaces the ``--root`` argument (the probe of row SB)."""
         ctx = self.build()
         slot = cell.slot
-        res = {"code": None, "out": "", "err": "", "exc": None, "hang": False, "outside": [], "calls": 0, "tmp": self.tmp}
+        res = {"code": None, "out": "", "err": "", "exc": None, "hang": False, "outside": [], "reached": [], "calls": 0,
+               "tmp": self.tmp}
         real_open, real_lstat, real_stat = os.open, os.lstat, os.stat
         top = ctx.fw if slot.tree == "fw" else ctx.root
         slot_abs = os.path.join(top, slot.path)
@@ -349,11 +350,29 @@ class MatrixCase(helpers.GitIsolatedTestCase):
                 return fake_chr
             return real_lstat(path, *a, dir_fd=dir_fd, **kw)
 
+        def target_ids():
+            """The identities of everything in the ``inside`` and ``outside`` directories: where S4 and S5 move the real
+            object, and the sentinel. An ``open`` or a following ``stat`` that lands on one of them has read through a link."""
+            ids = set()
+            for d in (ctx.inside, ctx.outside):
+                for dp, dns, fns in os.walk(d):
+                    for n in dns + fns:
+                        st = real_lstat(os.path.join(dp, n))
+                        ids.add((st.st_dev, st.st_ino))
+            return ids
+
+        def reached(kind, name, st):
+            if (st.st_dev, st.st_ino) in target_ids():
+                res["reached"].append((kind, os.fsdecode(name) if isinstance(name, (str, bytes, os.PathLike)) else name))
+
         def spy_stat(path, *a, dir_fd=None, **kw):
             watch("stat", path, dir_fd)
             if chr_fake(path, dir_fd) and kw.get("follow_symlinks", True):
                 return fake_chr
-            return real_stat(path, *a, dir_fd=dir_fd, **kw)
+            st = real_stat(path, *a, dir_fd=dir_fd, **kw)
+            if kw.get("follow_symlinks", True):
+                reached("stat", path, st)
+            return st
 
         def spy_open(path, flags_, *a, dir_fd=None, **kw):
             watch("open", path, dir_fd, flags_)
@@ -361,7 +380,9 @@ class MatrixCase(helpers.GitIsolatedTestCase):
                 if slot.kind == "dir":
                     raise OSError(errno.ENOTDIR, os.strerror(errno.ENOTDIR), os.fsdecode(path))
                 return real_open(os.devnull, os.O_RDONLY)
-            return real_open(path, flags_, *a, dir_fd=dir_fd, **kw)
+            fd = real_open(path, flags_, *a, dir_fd=dir_fd, **kw)
+            reached("open", path, os.fstat(fd))
+            return fd
 
         def call(sub_=sub, flags_=flags):
             out, err = io.StringIO(), io.StringIO()
@@ -455,6 +476,8 @@ class UpgradePathMatrixTest(MatrixCase):
             bad.append("the outside tree changed")
         if violations(res):
             bad.append("an access outside the sandbox: %r" % (violations(res)[:3],))
+        if res["reached"]:
+            bad.append("an object a link points to was opened or stat-ed: %r" % (res["reached"][:3],))
         if not (res["exc"] or res["hang"]):
             if res["code"] != code:
                 bad.append("exit %r, want %r" % (res["code"], code))
@@ -510,6 +533,39 @@ class UpgradePathMatrixTest(MatrixCase):
         self.assertEqual(sorted(order), sorted(c.ident for c in cells_of("C")))
 
     # ------------------------------------------------------------------------------------------------- the rows
+    def test_pm_controls(self):  # row RP27 (C): each slot in its baseline state is the unchanged repository
+        cells = [c for c in cells_of("C") if c.state == c.slot.baseline]
+        self.assertEqual(len(cells), 19)
+        self.run_class(cells, 0, lambda c: ["no changes"])
+
+    def test_pm_cfg_absent(self):  # row RP1 (RT7): C, CFG S1; P_sd S1
+        cells = self.c_cells(("CFG",), ("S1",)) + self.c_cells(("P_sd",), ("S1",))
+        self.assertEqual([c.ident for c in cells], ["CFG.S1.C", "P_sd.S1.C"])
+        self.run_class(cells, 1, lambda c: ["FAIL upgrade.config: .strict-delivery/config.yml: missing; "
+                                            "run /strict-delivery:init"])
+
+    # test_pm_cfg_special (row RP2: CFG S3, S7, S8, S9) is NOT here: the four cells print `exists and is not framework-managed`
+    # where the row says `cannot read file (not a regular file)`; reported to the controller (c51-4e1-g2a.md, NEEDS_DECISION).
+
+    def test_pm_cfg_symlink(self):  # row RP3 (HR-CF1): C, CFG S4, S5, S6; the link target (inside, outside, dangling) unchanged
+        cells = self.c_cells(("CFG",), ("S4", "S5", "S6"))
+        self.assertEqual(len(cells), 3)
+        self.run_class(cells, 1, lambda c: ["FAIL upgrade.config: .strict-delivery/config.yml: is a symlink"])
+        # byte- and mode-identical: ``problems`` compares the snapshots before and after; here the target is shown to be in them
+        # (S4 moved the real file inside the repository, S5 outside it, S6 points at nothing), so the comparison is not empty
+        for c in cells:
+            with self.subTest(cell=c.ident, target="present"):
+                res = self.result(c)
+                self.assertEqual("zz-inside/CFG" in [row[0] for row in res["root1"]], c.state == "S4", c.ident)
+                self.assertEqual("CFG" in [row[0] for row in res["out1"]], c.state == "S5", c.ident)
+
+    def test_pm_cfg_parent(self):  # row RP4 (HR-CF4): C, P_sd S2, S4, S5, S6, S7, S8, S9
+        cells = self.c_cells(("P_sd",), ("S2", "S4", "S5", "S6", "S7", "S8", "S9"))
+        self.assertEqual(len(cells), 7)
+        # refused with the 4c.1 text of a parent that is no directory (domain :342, :834 for the same parents), whatever it is
+        # (a file, a link to a directory inside or outside, a dangling link, a FIFO, a socket, a character device)
+        self.run_class(cells, 1, lambda c: ["FAIL upgrade.config: .strict-delivery/config.yml: "
+                                            "parent .strict-delivery is not a directory"])
 
 
 if __name__ == "__main__":
