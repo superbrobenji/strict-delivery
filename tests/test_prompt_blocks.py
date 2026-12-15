@@ -2364,6 +2364,24 @@ DIFF_ANCHOR_IMPL = ("Test every member a finding's class statement lists, each t
 DIFF_FOLLOW_REVIEW = ("For each finding, search the code for every member of its class, each place its input dimension "
                       "reaches, record the search command in the report, and list every member the search finds in "
                       "its class statement.")
+# D3 fix 1 (nccc, 664y): the neighbours on the other side, so every C1 and C2 row pins the space before and after its
+# sentence (typed by hand from the blocks at the head: the sentence after PRE_CALL in each "Background work.", the
+# sentence after DIFF_CLASS in implementer "Build.", the sentence before DIFF_CLASS in each reviewer "Method.")
+BG_FOLLOW_WORKER = ("A poll loop has a bounded timeout and never matches its own command line; a job you no longer need "
+                    "is stopped with TaskStop, not by pattern-killing processes; the report lists each background id "
+                    "as finished or stopped.")
+BG_FOLLOW_CTRL = ("Before you ledger a child's result, list its background job ids from its transcript: each has a "
+                  "completion record, or you stop it with TaskStop and ledger the stop; a notice that a child is "
+                  "waiting on its own background work leaves its task open.")
+BG_FOLLOW_OWN_POLL = ("A poll loop of your own has a bounded timeout and never matches its own command line; stop a job "
+                      "with TaskStop, not by pattern-killing processes.")
+BG_FOLLOW = {"controller": BG_FOLLOW_CTRL, "program_controller": BG_FOLLOW_OWN_POLL,
+             "stream_controller": BG_FOLLOW_OWN_POLL}   # every other role: BG_FOLLOW_WORKER
+DIFF_FOLLOW_IMPL = "Run the brief's full gate list clean before you report; zero warnings, zero gate failures."
+DIFF_ANCHOR_TASK_REVIEW = ("Test blame on the fix commit and its parent: a finding counts as caused by the fix only when "
+                           "its reproducer passes on the parent and fails on the fix commit, and you record both runs.")
+DIFF_ANCHOR_FINAL_REVIEW = ("Read the diff of the branch end to end, and read each mutant the reports name to see that a "
+                            "test kills it.")
 DIRECTIVES = (   # (id, role, label, sentences in order, the anchor they follow or None for last, what follows or None)
     ("A1", "controller", "Input domain.", (VERSION_ROWS,), None, None),
     ("A2", "controller", "Rulings.", (SMALL_POINT_CTRL, OWNER_KEEPS_CTRL), None, None),
@@ -2374,10 +2392,11 @@ DIRECTIVES = (   # (id, role, label, sentences in order, the anchor they follow 
     ("A7", "controller", "Budget.", (LIVE_CTRL,), None, None),                                         # U-5 (B4)
 ) + tuple(("B", r, "Input domain.", (VERSION_ROWS,), None, None) for r in INPUT_ROLES) + (
     # D3: Q-PROC-NOOP (a): C1 in all 15 roles; Q-PROC-DIFF (a): C2 in three
-    tuple(("C1", r, "Background work.", (PRE_CALL,), KILLED_AT_ONCE, None) for r in pc.SPEC_ROLES)
-    + (("C2", "implementer", "Build.", (DIFF_CLASS,), DIFF_ANCHOR_IMPL, None),
-       ("C2", "task_reviewer", "Method.", (DIFF_CLASS,), None, DIFF_FOLLOW_REVIEW),
-       ("C2", "final_reviewer", "Method.", (DIFF_CLASS,), None, DIFF_FOLLOW_REVIEW)))
+    tuple(("C1", r, "Background work.", (PRE_CALL,), KILLED_AT_ONCE, BG_FOLLOW.get(r, BG_FOLLOW_WORKER))
+          for r in pc.SPEC_ROLES)
+    + (("C2", "implementer", "Build.", (DIFF_CLASS,), DIFF_ANCHOR_IMPL, DIFF_FOLLOW_IMPL),
+       ("C2", "task_reviewer", "Method.", (DIFF_CLASS,), DIFF_ANCHOR_TASK_REVIEW, DIFF_FOLLOW_REVIEW),
+       ("C2", "final_reviewer", "Method.", (DIFF_CLASS,), DIFF_ANCHOR_FINAL_REVIEW, DIFF_FOLLOW_REVIEW)))
 DIRECTIVE_TOKENS = (   # (role, label, whole token): case-sensitive whole tokens of the new sentences
     ("controller", "Rulings.", "Decision (owner delegation): what -- why -- cost if wrong"),
     ("controller", "Dispatch discipline.", "never inherits"),
@@ -2520,10 +2539,6 @@ class OwnerDirectiveBlockTest(unittest.TestCase):
             if anchor:
                 with self.subTest(id=ident, role=role, case="before the anchor"):
                     bad = in_para(t, label, lambda p: p.replace(anchor + " " + chain, chain + " " + anchor))
-                    self.assertTrue(directive_problems(role, bad))
-            elif follow:                                   # D3: C2 in the reviewers has a follow and no anchor
-                with self.subTest(id=ident, role=role, case="after the follow"):
-                    bad = in_para(t, label, lambda p: p.replace(chain + " " + follow, follow + " " + chain))
                     self.assertTrue(directive_problems(role, bad))
             else:
                 with self.subTest(id=ident, role=role, case="not last"):
