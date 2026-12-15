@@ -450,7 +450,7 @@ KILL = {
     'CV-P159-1': ('tests.test_hook_bash', 'tests.test_hook_bash_actors'),
     'CV-task-M43': ('tests.test_hook_bash',),
     'CV-task-M42': ('tests.test_hook_bash',),
-    'CV-P168-1': ('tests.test_hook_bash',),
+    'CV-P168-1': ('tests.test_hook_bash_rules',),   # d0a51133 moved test_input_line_for_a_tool_input_that_is_not_a_dict to test_hook_bash_rules
     'CV-task-M41': ('tests.test_hook_bash',),
     'CV-P179-1': ('tests.test_hook_bash', 'tests.test_hook_bash_rules'),
 }

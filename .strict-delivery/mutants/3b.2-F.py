@@ -45,10 +45,8 @@ M = {
     # K tests.test_bashpolicy.R7NulTest (test_A3_cwd_middle)
     'R7-16': ('gates/lib/bashpolicy.py', '            return None, ["FAIL hook.bash.target: %s has no git top level; %s" % (safe_text(path), _WAY)]', '            return where, ["FAIL hook.bash.target: %s has no git top level; %s" % (safe_text(path), _WAY)]'),
     # K tests.test_bashpolicy.R7NulTest (test_A3_cwd_middle)
-    'R7-17': ('gates/lib/bashpolicy.py', '            return None, ["FAIL hook.bash.target: %s has no git top level; %s" % (safe_text(path), _WAY)]', '            return None, ["FAIL hook.bash.target: %s has no git top level; %s" % (safe_text(where), _WAY)]'),
-    # K tests.test_bashpolicy.R7NulTest (test_A3_cwd_with_a_clean_absolute_argv_C)
-    'R7-18': ('gates/lib/bashpolicy.py', '            return None, ["FAIL hook.bash.target: %s has no git top level; %s" % (safe_text(path), _WAY)]', '            return None, ["FAIL hook.bash.target: %s has no git top level; %s" % (safe_text(p.cwd), _WAY)]'),
-    # K tests.test_bashpolicy.R7NulTest (test_A3_argv_C_relative_middle)
+    # dropped R7-17: message rule (line 70, :100): a message argument; R7-20 holds the `has no git top level` message
+    # dropped R7-18: message rule (line 70, :100): a message argument; R7-20 holds the `has no git top level` message
     'R7-20': ('gates/lib/bashpolicy.py', '            return None, ["FAIL hook.bash.target: %s has no git top level; %s" % (safe_text(path), _WAY)]', '            return None, ["FAIL hook.bash.target: %s has no git top level %s" % (safe_text(path), _WAY)]'),
     # K tests.test_bashpolicy.R7NulTest (test_A3_cwd_middle)
     'R7-21': ('gates/lib/bashpolicy.py', '_DIGITS = frozenset("0123456789")\n', '_DIGITS = frozenset("123456789")\n'),
@@ -145,8 +143,7 @@ M = {
     # K tests.test_hook_bash_rules.P2aNulTest (test_N1_generated)
     'P2A-18': ('gates/hooks/pre_bash.py', '"FAIL hook.bash.target: %s has no git top level; %s" % (safe_text(os.path.join(ctx.cwd, named)), _WAY)', '"FAIL hook.bash.target: %s has no git top level %s" % (safe_text(os.path.join(ctx.cwd, named)), _WAY)'),
     # K tests.test_hook_bash_rules.P2aNulTest (test_N1_generated: the shown path is the joined one)
-    'P2A-19': ('gates/hooks/pre_bash.py', 'safe_text(os.path.join(ctx.cwd, named))', 'safe_text(named)'),
-    # K tests.test_hook_bash_rules.P2aNulTest (test_N1_generated: no `-C` or `cd` word raises TypeError)
+    # dropped P2A-19: message rule (line 70, :100): a message argument; P2A-18 holds the `has no git top level` message
     'P2A-20': ('gates/hooks/pre_bash.py', '    return bool(named) and "\\0" in os.path.join(ctx.cwd, named)\n', '    return True and "\\0" in os.path.join(ctx.cwd, named)\n'),
     # dropped R7-79: cut 4: index variants of `padded[at + 1]`, enumerated by test_U2_generated_fd_forms; R7-78 and R7-80 hold the call
     # dropped R7-81: cut 4: index variants of `padded[at + 1]`, enumerated by test_U2_generated_fd_forms; R7-78 and R7-80 hold the call
@@ -218,8 +215,7 @@ M = {
     # K tests.test_bashpolicy.P2cBisectRefsTest (test_B1_custom_term_slow: an option before the word)
     'P2C-6': ('gates/lib/bashpolicy.py', '        first = next((word for word in args if word[:1] != "-"), None)\n', '        first = next((word for word in args if word[:1] == "-"), None)\n'),
     # K tests.test_bashpolicy.P2cBisectRefsTest (test_B1_no_word_and_help_are_usage, test_R1_no_word_and_help_are_usage)
-    'P2C-7': ('gates/lib/bashpolicy.py', '        return first is not None and first not in WRITE_UNLESS[sub]\n', '        return first not in WRITE_UNLESS[sub]\n'),
-    # K tests.test_bashpolicy.P2cGitWritesTest (test_W1_is_git_write_by_kind: `notes` with no action)
+    # dropped P2C-7: :84.1 (a second id on bashpolicy.py:551, a line the table does not declare GUARD; P2C-5 keeps it)
     'P2C-8': ('gates/lib/bashpolicy.py', '    if sub in WRITE_ACTIONS:\n        return False\n', '    if sub in WRITE_ACTIONS:\n        return True\n'),
     # K tests.test_bashpolicy.P2cBisectRefsTest (test_B1_custom_term_slow, test_R1_the_reproducer: a text)
     'P2C-9': ('gates/lib/bashpolicy.py', '    return _unless_indicated(view)\n', '    return False\n'),
@@ -331,7 +327,7 @@ KILL = {
     'R7-1': ('tests.test_bashpolicy',), 'R7-2': ('tests.test_bashpolicy',), 'R7-3': ('tests.test_bashpolicy',),
     'R7-5': ('tests.test_bashpolicy',), 'R7-6': ('tests.test_bashpolicy',), 'R7-7': ('tests.test_bashpolicy',),
     'R7-9': ('tests.test_bashpolicy',), 'R7-10': ('tests.test_bashpolicy',), 'R7-13': ('tests.test_bashpolicy',), 'R7-14': ('tests.test_bashpolicy',), 'R7-15': ('tests.test_bashpolicy',), 'R7-16': ('tests.test_bashpolicy',),
-    'R7-17': ('tests.test_bashpolicy',), 'R7-18': ('tests.test_bashpolicy',), 'R7-20': ('tests.test_bashpolicy',),
+    'R7-20': ('tests.test_bashpolicy',),
     'R7-21': ('tests.test_bashpolicy',), 'R7-24': ('tests.test_bashpolicy',), 
     'R7-37': ('tests.test_bashpolicy',), 'R7-38': ('tests.test_bashpolicy',), 'R7-40': ('tests.test_bashpolicy',),
     'R7-69': ('tests.test_bashpolicy',), 'R7-71': ('tests.test_bashpolicy',), 'R7-72': ('tests.test_bashpolicy',),
@@ -358,7 +354,6 @@ KILL = {
     'P2A-16': ('tests.test_hook_bash_rules',),
     'P2A-17': ('tests.test_hook_bash_rules',),
     'P2A-18': ('tests.test_hook_bash_rules',),
-    'P2A-19': ('tests.test_hook_bash_rules',),
     'P2A-20': ('tests.test_hook_bash_rules',),
     'P2C-1': ('tests.test_bashpolicy',),
     'P2C-2': ('tests.test_bashpolicy',),
@@ -366,7 +361,6 @@ KILL = {
     'P2C-4': ('tests.test_bashpolicy',),
     'P2C-5': ('tests.test_bashpolicy',),
     'P2C-6': ('tests.test_bashpolicy',),
-    'P2C-7': ('tests.test_bashpolicy',),
     'P2C-8': ('tests.test_bashpolicy',),
     'P2C-9': ('tests.test_bashpolicy',),
     'P2C-10': ('tests.test_bashpolicy',),
@@ -421,8 +415,6 @@ GUARD = (
     'R7-93',
     'R7-1',
     'R7-16',
-    'R7-17',
-    'R7-18',
     'R7-20',
     'R7-21',
     'R7-40',
