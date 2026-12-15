@@ -23,7 +23,7 @@ history:
     by: controller-docs1
   - status: closed
     sha: 50a795f7de5afefa154c3449b56ed6f2b2aa1e78
-    by: "controller-docs1 (Decision (controller), stream-docs-1-log.md: no change; the notes are the owner-conversation record begun at ledger :1197 and scoped at :1201, feeding the design approved at :1264)"
+    by: "controller-docs1 (Decision (controller), stream-docs-1-log.md: no change; the notes are the owner-conversation record begun at ledger :1191 and scoped at :1195, feeding the design approved at :1258)"
 review_round: 1
 caused_by_change: true
 dimension: approval cite of added docs
