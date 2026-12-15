@@ -45,7 +45,30 @@
 #   r70 duplicate message: :629 (the text of :615).
 # r84.4: :585 and :628 are one id each (the generated product test_upgrade_hooks_dirs_product of tests/test_upgrade.py enumerates the directory and the foreign
 # operands); r84.1: the other operands of the non-guard conditions :605 :744 :768 :820 :872 :888 are covered by the one hand id of the line.
-# Hand-picked, not guard (r84.1): 4e1u-140, -145, -148, -151, -153, -156, -157, -165, -166, -175, -177, -182, -185, -188, -192 to -194, -198 to -203, -205, -206, -212, -216, -217.
+# Hand-picked, not guard (r84.1): 4e1u-140, -145, -148, -151, -153, -156, -157, -165, -166, -175, -177, -182, -185, -188, -192 to -194, -198 to -203, -205, -206, -212, -217 (-216 is a guard since FX1, below).
+# Round-3 fix FX1 (config run 52; F-20261215-e84k, -jyif, -vjee): the generator is now ch/c52-g1a-gen-fx.py and its output ch/c52-g1a-gen-fx.out (whole file: 560 candidates).
+# The 513 candidates of ch/c50-g1a-gen.out are unchanged (their sha256 4287629a...0610 holds); the new generator adds two kinds: `text` (every str expression outside a docstring
+# that holds a space, a % or ends in a newline: output formats, refusal and note texts, separators, templates; the same text again is marked dup:N: one id per distinct text,
+# r70) and `id text` (the first argument of UpgradeError(...) and _fail(...), the id of a FAIL line): 47 new candidates, 42 text and 5 id text. Ids 4e1u-221 to 4e1u-241 are
+# added (21 ids; M and KILL 241, GUARD 119); no id of 001-220 is changed or dropped. GUARD gains: 4e1u-216 (`sub == "apply"` decides whether anything is written: Decision
+# (controller), run 51); the two guard operands `m is None` of :175 and :307, 4e1u-240 and -241 (r84.4 does not reach them: the generated tag matrix test_tag_classes_generated
+# of tests/test_upgrade.py :939 builds no config kind, :895, and no markdown kind, :878; a scratch script found every other r84.4 operand, :285 :292 of the tag matrix and :585
+# :628 of the hooks product :1809, taking both values over its cells); and the ids of the guard statements and guard constants that are FAIL-line ids (r100: :49 :53 :180 -> 4e1u-221,
+# -222, -223; WRITE_ID and DIFF_ID -> 4e1u-233, -234; :928 -> 4e1u-239). Message and output-format ids are not guards.
+# The 47 new candidates, each with its id or its reason (r70 duplicate, r100 not printed or not a condition or guard statement, r89.5 as above):
+#   planted: :49 4e1u-221, :53 -222, :180 -223 (the FAIL-line ids upgrade.input, upgrade.config, upgrade.migrate.), :649 -226 (the note: r89.5 would allow none, one id per distinct
+#     message, r70), :689 -227 (ask's refusal text), :743 -228 (`note: %s\n`), :745 -229 (`no changes\n`), :749 -230, :750 -231, :756 -232 (`FAIL %s: %s\n`), :849 -235 (the `"\n"` that ends
+#     a printed diff line; the generator's dup:157 mark is the text alone: :157 splits file text), :864 -236, :888 -237, :897 -238 (the FAIL line of the diff, another template than
+#     :756), :928 -239 (upgrade.conflict); already planted (the generator now lists them as text): :561 -218, :567 -219, :569 -220, :821 -195, :823 -196.
+#   old candidates the review class names, now planted (one id per distinct message): :374 NAMED_TEXT -224 and :375 LISTED_TEXT -225 (listed r89.5 above: the red-on-parent transcript
+#     names the texts, an id is added all the same), :760 WRITE_ID -233 and :761 DIFF_ID -234 (listed r100 above, the ids of the FAIL lines).
+#   r70 duplicate of a planted text: :925 (`_fail("upgrade.input", ...)`: the text of :49, -221), :273 MIGRATE (the text `upgrade.migrate.` of :180, -223; listed r100 above), :890 (dup:743,
+#     -228), :628 (dup:615, -163).
+#   r100 not printed, or not a condition or guard statement: :167 (the line written into the config file), :303 :240 :290 :309 :345 (the tag values compared with the tag and passed as
+#     the arguments of the planted messages), :277 (a pattern), :366 `"---\n"` (the delimiter of the written file), the `"\n"` split and join separators of file text :157 :168 :302
+#     :321 :328 :366 :498 :504 :846 and the one of `FRONT + "\n"` :667 (not printed), :150 `" "` (an operand of 4e1u-033's tuple), :163 `" \t"` (the strip characters), the `": "` of
+#     :559 and :819 (dup:468, inside the conditions 4e1u-145 and -193).
+#   r89.5 as above: :394 `" and "` and `", "` (the joiners of LISTED_TEXT, whose texts are 4e1u-225's).
 M = {
     '4e1u-001': ('gates/tools/upgrade.py', 'USAGE = ("usage: python3', 'USAGE = ("usagX: python3'),
     '4e1u-002': ('gates/tools/upgrade.py', 'ARGV_TEXT = "upgrade: argv: must be a list of str', 'ARGV_TEXT = "upgrade: argv: must be a list of strX'),
@@ -267,6 +290,27 @@ M = {
     '4e1u-218': ('gates/tools/upgrade.py', '["%s: %s" % (path, state[1])]', '["%s: %sX" % (path, state[1])]'),
     '4e1u-219': ('gates/tools/upgrade.py', '"%s: exists and is not framework-managed" % path', '"%s: exists and is not framework-managedX" % path'),
     '4e1u-220': ('gates/tools/upgrade.py', '"%s: a project workflow, not the framework template; left as is" % path', '"%s: a project workflow, not the framework template; left as isX" % path'),
+    '4e1u-221': ('gates/tools/upgrade.py', 'UpgradeError("upgrade.input", reason)', 'UpgradeError("upgrade.inputX", reason)'),
+    '4e1u-222': ('gates/tools/upgrade.py', 'UpgradeError("upgrade.config", reason)', 'UpgradeError("upgrade.configX", reason)'),
+    '4e1u-223': ('gates/tools/upgrade.py', '"upgrade.migrate." + config.CONFIG_PATH', '"upgrade.migrateX." + config.CONFIG_PATH'),
+    '4e1u-224': ('gates/tools/upgrade.py', 'NAMED_TEXT = "%s: named by paths.%s and managed"', 'NAMED_TEXT = "%s: named by paths.%s and managedX"'),
+    '4e1u-225': ('gates/tools/upgrade.py', 'LISTED_TEXT = "%s: listed by %s"', 'LISTED_TEXT = "%s: listed by %sX"'),
+    '4e1u-226': ('gates/tools/upgrade.py', '"hooks go to %s, shared by every worktree of this repository" % d', '"hooks go to %s, shared by every worktree of this repositoryX" % d'),
+    '4e1u-227': ('gates/tools/upgrade.py', 'answer = "%s: %s" % (path, e)', 'answer = "%s: %sX" % (path, e)'),
+    '4e1u-228': ('gates/tools/upgrade.py', 'notes = ["note: %s\\n" % safe_text(n) for n in plan.notes]', 'notes = ["note: %sX\\n" % safe_text(n) for n in plan.notes]'),
+    '4e1u-229': ('gates/tools/upgrade.py', 'return "".join(["no changes\\n"] + notes)', 'return "".join(["no changesX\\n"] + notes)'),
+    '4e1u-230': ('gates/tools/upgrade.py', 'out += ["remove %s\\n" % safe_text(p) for p in plan.removals]', 'out += ["remove %sX\\n" % safe_text(p) for p in plan.removals]'),
+    '4e1u-231': ('gates/tools/upgrade.py', 'out += ["hook %s\\n" % safe_text(p) for p in plan.hooks]', 'out += ["hook %sX\\n" % safe_text(p) for p in plan.hooks]'),
+    '4e1u-232': ('gates/tools/upgrade.py', 'sys.stdout.write("FAIL %s: %s\\n" % (safe_text(ident), safe_text(reason)))', 'sys.stdout.write("FAIL %s: %sX\\n" % (safe_text(ident), safe_text(reason)))'),
+    '4e1u-233': ('gates/tools/upgrade.py', 'WRITE_ID = "upgrade.write"', 'WRITE_ID = "upgrade.writeX"'),
+    '4e1u-234': ('gates/tools/upgrade.py', 'DIFF_ID = "upgrade.diff"', 'DIFF_ID = "upgrade.diffX"'),
+    '4e1u-235': ('gates/tools/upgrade.py', 'safe_text(line) + "\\n" for line in lines)', 'safe_text(line) + "\\nX" for line in lines)'),
+    '4e1u-236': ('gates/tools/upgrade.py', '"untracked: %s\\n" % safe_text(gitinfo._text(raw, "ls-files"))', '"untracked: %sX\\n" % safe_text(gitinfo._text(raw, "ls-files"))'),
+    '4e1u-237': ('gates/tools/upgrade.py', '"written: %s\\n" % (', '"written: %sX\\n" % ('),
+    '4e1u-238': ('gates/tools/upgrade.py', 'out.append("FAIL %s: %s\\n" % (DIFF_ID, safe_text(e)))', 'out.append("FAIL %s: %sX\\n" % (DIFF_ID, safe_text(e)))'),
+    '4e1u-239': ('gates/tools/upgrade.py', '_fail("upgrade.conflict", list(plan.conflicts))', '_fail("upgrade.conflictX", list(plan.conflicts))'),
+    '4e1u-240': ('gates/tools/upgrade.py', '    if m is None or m.group(1) != "config":\n', '    if m is not None or m.group(1) != "config":\n'),
+    '4e1u-241': ('gates/tools/upgrade.py', '    if m is None or m.group(1) != kind:\n        return "first line: expected', '    if m is not None or m.group(1) != kind:\n        return "first line: expected'),
 }
 KILL = {
     '4e1u-001': ('tests.test_upgrade',),
@@ -489,6 +533,27 @@ KILL = {
     '4e1u-218': ('tests.test_upgrade',),
     '4e1u-219': ('tests.test_upgrade',),
     '4e1u-220': ('tests.test_upgrade',),
+    '4e1u-221': ('tests.test_upgrade',),
+    '4e1u-222': ('tests.test_upgrade',),
+    '4e1u-223': ('tests.test_upgrade',),
+    '4e1u-224': ('tests.test_upgrade',),
+    '4e1u-225': ('tests.test_upgrade',),
+    '4e1u-226': ('tests.test_upgrade',),
+    '4e1u-227': ('tests.test_upgrade',),
+    '4e1u-228': ('tests.test_upgrade',),
+    '4e1u-229': ('tests.test_upgrade',),
+    '4e1u-230': ('tests.test_upgrade',),
+    '4e1u-231': ('tests.test_upgrade',),
+    '4e1u-232': ('tests.test_upgrade',),
+    '4e1u-233': ('tests.test_upgrade_apply',),
+    '4e1u-234': ('tests.test_upgrade_apply',),
+    '4e1u-235': ('tests.test_upgrade_apply',),
+    '4e1u-236': ('tests.test_upgrade_apply',),
+    '4e1u-237': ('tests.test_upgrade_apply',),
+    '4e1u-238': ('tests.test_upgrade_apply',),
+    '4e1u-239': ('tests.test_upgrade',),
+    '4e1u-240': ('tests.test_upgrade',),
+    '4e1u-241': ('tests.test_upgrade',),
 }
 GUARD = (
     '4e1u-005', '4e1u-007', '4e1u-009', '4e1u-012', '4e1u-014', '4e1u-016', '4e1u-017', '4e1u-020', '4e1u-021', '4e1u-022',
@@ -503,4 +568,5 @@ GUARD = (
     '4e1u-171', '4e1u-172', '4e1u-173', '4e1u-174', '4e1u-176', '4e1u-178', '4e1u-179', '4e1u-180', '4e1u-181', '4e1u-183',
     '4e1u-184', '4e1u-189', '4e1u-190', '4e1u-191', '4e1u-197', '4e1u-204', '4e1u-207', '4e1u-208', '4e1u-209', '4e1u-210',
     '4e1u-211', '4e1u-213', '4e1u-214', '4e1u-215',
+    '4e1u-216', '4e1u-221', '4e1u-222', '4e1u-223', '4e1u-233', '4e1u-234', '4e1u-239', '4e1u-240', '4e1u-241',
 )
