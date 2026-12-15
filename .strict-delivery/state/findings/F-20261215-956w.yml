@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261215-956w
+status: open
+source: L2.2 final review 1 F4 (residual/b4-fr1.md)
+severity: LOW
+class: "draft L2.2 rows V1-V2 (as Task L2.1 V1-V2): 4300 and 4301 digit lines and the version-dependent code points U+2C2F, U+0870, U+1FAE8 inside a body file; K1 and K2 put them only in --title and --milestone"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: L2.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: ad844dded73bd621dcd79272b8c5675c9374cafd
+    by: controller-residual-29
+review_round: 1
+caused_by_change: true
+dimension: PC1 version rows in the body file

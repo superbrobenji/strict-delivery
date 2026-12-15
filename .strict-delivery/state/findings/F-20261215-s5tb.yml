@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261215-s5tb
+status: open
+source: L2.2 final review 1 F2 (residual/b4-fr1.md)
+severity: HIGH
+class: "gh pr create subcommand spellings gh accepts: create, new (gh 2.97.0 gh pr create --help ALIASES: gh pr new); gh pr new -b x passes the whole hook because _gh_named and the gh_refusals dispatch name create only"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: L2.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: ad844dded73bd621dcd79272b8c5675c9374cafd
+    by: controller-residual-29
+review_round: 1
+caused_by_change: true
+dimension: gh pr create subcommand spellings

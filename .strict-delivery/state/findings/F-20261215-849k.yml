@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261215-849k
+status: open
+source: L2.2 task review 1 F2 (residual/b4-L22-tr1.md)
+severity: LOW
+class: "stream-common :69 matrix for the path _pr_create_lines reads: roles (the body file, its parent, the cwd or cd directory) x states (absent, regular, directory, symlink inside, symlink outside, FIFO, non-UTF-8 name); part A and part B tables list members by hand, none generated"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: L2.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: ad844dded73bd621dcd79272b8c5675c9374cafd
+    by: controller-residual-29
+review_round: 1
+caused_by_change: true
+dimension: generated path matrix of the body-file join
