@@ -408,6 +408,13 @@ def _config_text(answers: dict, version: str) -> str:
         raise _input("config: %s" % e) from None
 
 
+def _planned_config(root: str, text: str) -> dict:
+    """The config ``doctor`` reads after ``apply`` on an uninitialised repository: ``text`` (``_config_text``'s output) through the
+    config loader (``config.load_read``), never a merge of the defaults by hand (U1, owner answer Q-CFG43-1 (a)). A text the
+    loader refuses is a ``GateError``: the plan refuses it as ``init.input``, where ``doctor`` would FAIL ``doctor.input`` after apply."""
+    return config.load_read(root, lambda: text.encode("utf-8"))
+
+
 def _dir_plan(root: str, paths: list):
     """``(to_create, conflicts)`` for the state directories: every component is looked at with ``lstat``."""
     create: list = []
@@ -812,8 +819,9 @@ def _workflow_fault(root: str, cfg: dict, version: str, ci: bool) -> Optional[tu
     """The CI workflow as ``doctor`` reads it, whatever ``ci`` says (``doctor._Ci``, F-20261211-4a2u): ``(object, reason, doctor
     check)``, or ``None``. The walk to the file and the read are ``_architecture_fault``'s (``doctor.extras``: the object is the
     component the walk faults in, or the file). A generated workflow (``managed.is_generated``) that ``doctor._ci_line`` FAILs on
-    (``doctor.ci``: another pin, stale, no pin line) is a fault when ``ci`` is false (D); with ``ci`` true init plans the file
-    itself and its own note stands (``/strict-delivery:upgrade``)."""
+    (``doctor.ci``: another pin, stale, no pin line) is a fault when ``ci`` is false (D), judged against ``cfg``: the planned config
+    (``_planned_config``, U1), the one ``doctor`` reads after apply; with ``ci`` true init plans the file itself and its own note
+    stands (``/strict-delivery:upgrade``)."""
     parts = CI_PATH.split("/")
     present, fault, where = _walk_fault(root, parts, "file", link="is a symlink")  # doctor.extras: ``_read_bytes``' text for a link
     if fault is not None:
@@ -1269,6 +1277,7 @@ def _build(root: str, answers: dict) -> tuple:
             text = _config_text(answers, version)
             writes.append(managed.Write(config.CONFIG_PATH, text, "file"))
             extra.config_path = config.CONFIG_PATH
+            cfg = extra.cfg = _planned_config(root, text)  # U1: every step below reads the config ``doctor`` reads after apply
         paths = []
         for key in STATE_KEYS:
             if cfg["paths"][key] not in paths:
@@ -1280,7 +1289,7 @@ def _build(root: str, answers: dict) -> tuple:
         _plan_block(root, "gitignore-block", templates.gitignore_block_body(cfg), writes)
         if _fold(cfg["paths"]["decisions"]) == _fold(cfg["paths"]["findings"]):  # decision U-3 (a), F-20261125-38fh
             raise _input("two ignore lines are equal: %s/index.yml" % cfg["paths"]["findings"])
-        if answers["ci"]:
+        if answers["ci"]:  # U1: the body, and the note that compares a present workflow with it, come from the planned config
             fw = plugin.framework_dir()
             try:
                 pin = templates.ci_pin(version, _framework_sha())
@@ -1349,7 +1358,8 @@ def _build(root: str, answers: dict) -> tuple:
                 if not move_conflicts:  # a name ``plan_moves`` refused, ``rewrites`` refuses too: that is reported alone
                     raise
             # No target-versus-planned-path compare: ``migrate`` runs only on an uninitialised repository (Q13), whose
-            # ``cfg`` is the defaults, so no target equals, holds or lies below a path init plans (the matrix's "docs" cell)
+            # ``cfg`` is the planned config, whose paths are the defaults', so no target equals, holds or lies below a path init
+            # plans (the matrix's "docs" cell)
             src_of = {dst: src for src, dst in moves}
             for path, new in changes:
                 old = docmove._read_text(root, src_of.get(path, path))
