@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261214-g642
-status: open
+status: closed
 source: CI30.T review 1 (records/ci30-t-review-1.md F2; -1b.md F2)
 severity: LOW
 class: "dead cwd setup in guard tests of an absolute-path writer: tests/test_ci_mutants.py:3087, :3091, :3106 (before = os.getcwd(), os.chdir(box), the restore)"
@@ -16,11 +16,16 @@ owner:
   task: CI30.T
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 0c5a65f29314
 history:
   - status: open
     sha: c08a9857374506ddfc8205c0702b4048fdd3adf5
     by: stream-records
+  - status: closed
+    sha: 0c5a65f29314
+    by: stream-records
 review_round: 1
 caused_by_change: true
 dimension: dead cwd setup in guard tests of an absolute-path writer
+resolved_by: 2026-10-31-strict-delivery-framework

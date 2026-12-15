@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261214-qv5i
-status: open
+status: closed
 source: CI30.T review 1b (records/ci30-t-review-1b.md F3)
 severity: LOW
 class: "planned planted bugs killed on one interpreter only: CI30.T-2 (validate=True dropped) is equivalent on 3.9 and killed on 3.13 only, so it would be SPLIT"
@@ -16,11 +16,16 @@ owner:
   task: CI30.T
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 0c5a65f29314
 history:
   - status: open
     sha: c08a9857374506ddfc8205c0702b4048fdd3adf5
     by: stream-records
+  - status: closed
+    sha: 0c5a65f29314
+    by: stream-records
 review_round: 1
 caused_by_change: true
 dimension: planned planted bugs killed on one interpreter only
+resolved_by: 2026-10-31-strict-delivery-framework

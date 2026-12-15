@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261215-cscp
+status: open
+source: CI30.T review 2 (records/ci30-t-review-2.md, A)
+severity: LOW
+class: "spacing slips on lines the fix re-typed: tests/test_ci_mutants.py:3089 'fifo ={' (was 'fifo = {'); git grep -F ' ={' over the three changed files finds no other"
+siblings: []
+cites:
+  - file: tests/test_ci_mutants.py
+    lines: 3089-3089
+    sha: 0c5a65f2931485b6b14a36a71978725bd03772b6
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: CI30.T
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 0c5a65f2931485b6b14a36a71978725bd03772b6
+    by: stream-records
+review_round: 2
+caused_by_change: true
+dimension: spacing slips on lines the fix re-typed
