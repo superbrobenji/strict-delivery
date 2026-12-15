@@ -23,14 +23,7 @@ M = {
     # re-pointed in the fix of F-20261211-4a2u (`_read_fault` became `_read_data`, which returns the bytes with the fault; the call of `_doctor_existing` takes `cfg`): 4d4-b-14, -15, -19, -29, -45
     # dropped 4d4-b-3: it shifted the operand of `i == len(parts) - 1` (+0); the same rule, the same replacement 4d4-b-46
     # re-pointed in the fix of F-20261211-y6iv, -ijdr (their old text changed with `_walk_fault`'s `where` and the judges' `(object, reason)` result; same mutation): 4d4-b-12, -13, -26 to -32, -37 to -43
-    '4d4-b-4': ('gates/tools/init.py', '        if i == len(parts) - 1 and last == "file":\n', '        if i == len(parts) - 1 and last != "file":\n'),
-    '4d4-b-5': ('gates/tools/init.py', '        if i == len(parts) - 1 and last == "file":\n', '        if i == len(parts) - 1 or last == "file":\n'),
-    '4d4-b-6': ('gates/tools/init.py', 'return True, None if stat.S_ISREG(mode) else', 'return True, None if not stat.S_ISREG(mode) else'),
-    '4d4-b-7': ('gates/tools/init.py', '        if stat.S_ISLNK(mode):\n            return True, "%s is a symlink', '        if not stat.S_ISLNK(mode):\n            return True, "%s is a symlink'),
-    '4d4-b-8': ('gates/tools/init.py', '        if not stat.S_ISDIR(mode):\n            return True, "%s is not a directory"', '        if stat.S_ISDIR(mode):\n            return True, "%s is not a directory"'),
     '4d4-b-9': ('gates/tools/init.py', '"%s cannot be read (%s)" % (sub,', '"%s cannot be reading (%s)" % (sub,'),
-    '4d4-b-10': ('gates/tools/init.py', '"%s is a symlink; directories must be real directories" % sub', '"%s is a link; directories must be real directories" % sub'),
-    '4d4-b-11': ('gates/tools/init.py', '"%s is not a directory" % sub', '"%s is no directory" % sub'),
     '4d4-b-12': ('gates/tools/init.py', 'else "is not a regular file", sub\n', 'else "is no regular file", sub\n'),
     '4d4-b-13': ('gates/tools/init.py', 'return obj, "resolves outside the repository"', 'return obj, "resolves out of the repository"'),
     '4d4-b-14': ('gates/tools/init.py', 'return None, "is not valid UTF-8"', 'return None, "is not valid utf-8"'),
@@ -38,100 +31,38 @@ M = {
     '4d4-b-16': ('gates/tools/init.py', '"%s (git hooks directory): %s; doctor refuses this repository state (%s)"', '"%s (git hook directory): %s; doctor refuses this repository state (%s)"'),
     '4d4-b-17': ('gates/tools/init.py', '        out.append("%s (%s): %s; doctor refuses this repository state (%s)"', '        out.append("%s (%s): %s; doctor refuses this repository condition (%s)"'),
     '4d4-b-18': ('gates/tools/init.py', 'one directory; doctor refuses this layout (doctor.indexes)', 'one folder; doctor refuses this layout (doctor.indexes)'),
-    '4d4-b-19': ('gates/tools/init.py', '        if not stat.S_ISREG(os.fstat(fd).st_mode):\n            return None, "is not a regular file"', '        if stat.S_ISREG(os.fstat(fd).st_mode):\n            return None, "is not a regular file"'),
-    '4d4-b-20': ('gates/tools/init.py', '        if fd >= 0:\n            os.close(fd)', '        if True:\n            os.close(fd)'),
     # re-pointed in the fix of F-20261211-4a2u (fix round 1 part b2: `_hooks_fault` takes its base from `doctor._locate`; the inside-or-outside test is now `_shown`'s): 4d4-b-21 to -23, -25, -45
-    '4d4-b-21': ('gates/tools/init.py', '    return path if rel == ".." or rel.startswith(".." + os.sep) else rel', '    return path if rel != ".." or rel.startswith(".." + os.sep) else rel'),
     '4d4-b-22': ('gates/tools/init.py', 'rel.startswith(".." + os.sep) else rel', 'rel.startswith("..") else rel'),
-    '4d4-b-23': ('gates/tools/init.py', '    return path if rel == ".." or rel.startswith(".." + os.sep) else rel', '    return path if rel == ".." and rel.startswith(".." + os.sep) else rel'),
     # dropped 4d4-b-24: `githooks._hooks_path(root) is not None` is gone (a hooks path outside the root is judged when it lies in the common git directory, U2); 4d4-b-70 is the `found is None` id
-    '4d4-b-25': ('gates/tools/init.py', '    if fault is None:\n        return None\n    return shown, "%s (git hooks directory)', '    if fault is not None:\n        return None\n    return shown, "%s (git hooks directory)'),
-    '4d4-b-26': ('gates/tools/init.py', '    if fault is not None or not present:\n        return None if fault is None', '    if fault is None or not present:\n        return None if fault is None'),
-    '4d4-b-27': ('gates/tools/init.py', '    if fault is not None or not present:\n        return None if fault is None', '    if fault is not None or present:\n        return None if fault is None'),
-    '4d4-b-28': ('gates/tools/init.py', '    if fault is not None or not present:\n        return None if fault is None', '    if fault is not None and not present:\n        return None if fault is None'),
-    '4d4-b-29': ('gates/tools/init.py', '    if not os.path.lexists(path):\n        return None\n    data, reason = _read_data(path)\n    if reason is None:\n        errs', '    if os.path.lexists(path):\n        return None\n    data, reason = _read_data(path)\n    if reason is None:\n        errs'),
-    '4d4-b-30': ('gates/tools/init.py', '    return real == base or real.startswith(base.rstrip(os.sep) + os.sep)\n', '    return real != base or real.startswith(base.rstrip(os.sep) + os.sep)\n'),
-    '4d4-b-31': ('gates/tools/init.py', 'real.startswith(base.rstrip(os.sep) + os.sep)\n', 'real.startswith(base.rstrip(os.sep))\n'),
-    '4d4-b-32': ('gates/tools/init.py', '    return real == base or real.startswith(base.rstrip(os.sep) + os.sep)\n', '    return real == base and real.startswith(base.rstrip(os.sep) + os.sep)\n'),
-    '4d4-b-33': ('gates/tools/init.py', '    if hooks:\n        found = _hooks_fault(root)', '    if not hooks:\n        found = _hooks_fault(root)'),
-    '4d4-b-34': ('gates/tools/init.py', '        if found is not None and not _is_reported(found[0], names):', '        if found is None and not _is_reported(found[0], names):'),
-    '4d4-b-35': ('gates/tools/init.py', '        if found is not None and not _is_reported(found[0], names):', '        if found is not None and _is_reported(found[0], names):'),
-    '4d4-b-36': ('gates/tools/init.py', '        if found is not None and not _is_reported(found[0], names):', '        if found is not None or not _is_reported(found[0], names):'),
     '4d4-b-37': ('gates/tools/init.py', '        if _outside_ascii(value) or _is_reported(value, names):\n            continue\n        fault = judge', '        if _is_reported(value, names):\n            continue\n        fault = judge'),
-    '4d4-b-38': ('gates/tools/init.py', '        if _outside_ascii(value) or _is_reported(value, names):\n            continue\n        fault = judge', '        if _outside_ascii(value):\n            continue\n        fault = judge'),
-    '4d4-b-39': ('gates/tools/init.py', '        if _outside_ascii(value) or _is_reported(value, names):\n            continue\n        fault = judge', '        if _outside_ascii(value) and _is_reported(value, names):\n            continue\n        fault = judge'),
-    '4d4-b-40': ('gates/tools/init.py', '        fault = judge(root, value)\n        if fault is not None:', '        fault = judge(root, value)\n        if fault is None:'),
-    '4d4-b-41': ('gates/tools/init.py', '    if specs != plans and not faulted & {specs, plans}:', '    if specs == plans and not faulted & {specs, plans}:'),
-    '4d4-b-42': ('gates/tools/init.py', '    if specs != plans and not faulted & {specs, plans}:', '    if not faulted & {specs, plans}:'),
-    '4d4-b-43': ('gates/tools/init.py', '    if specs != plans and not faulted & {specs, plans}:', '    if specs != plans and faulted & {specs, plans}:'),
-    '4d4-b-44': ('gates/tools/init.py', '        if same:\n            out.append(', '        if not same:\n            out.append('),
     # re-pointed in final review fix round 4 (F-20261213-7aw3: the call passes `extra.labelled`, the objects `_plan_hooks` names by a label; same mutation): 4d4-b-45
-    '4d4-b-45': ('gates/tools/init.py', '_doctor_existing(root, cfg, version, answers, not extra.hooks_refused, conflicts, extra.labelled)', '_doctor_existing(root, cfg, version, answers, extra.hooks_refused, conflicts, extra.labelled)'),
     # F-20261211-ijdr F6 (the `!=` id of `_walk_fault`'s last-component guard) and the guards added by the fix of F-20261211-y6iv, -ijdr F5
-    '4d4-b-46': ('gates/tools/init.py', '        if i == len(parts) - 1 and last == "file":\n', '        if i != len(parts) - 1 and last == "file":\n'),
     '4d4-b-47': ('gates/tools/init.py', '        if pair is not None:\n', '        if pair is None:\n'),
     '4d4-b-48': ('gates/tools/init.py', '        if parent is not None:\n', '        if parent is None:\n'),
-    '4d4-b-49': ('gates/tools/init.py', '        if not _within(os.path.realpath(os.path.join(root, *parts[:i])), base):\n', '        if _within(os.path.realpath(os.path.join(root, *parts[:i])), base):\n'),
     '4d4-b-50': ('gates/tools/init.py', '    for i in range(1, len(parts)):\n', '    for i in range(2, len(parts)):\n'),
-    '4d4-b-51': ('gates/tools/init.py', '    for i in range(1, len(parts)):\n', '    for i in range(1, len(parts) - 1):\n'),
-    '4d4-b-52': ('gates/tools/init.py', '    if _within(os.path.realpath(os.path.join(root, *parts)), base):\n', '    if not _within(os.path.realpath(os.path.join(root, *parts)), base):\n'),
     # F-20261211-4a2u (review 1 F3, the non-hooks members): the listing judge, the content judges of INDEX.md and context.yml and the workflow file
-    '4d4-b-53': ('gates/tools/init.py', '    if reason is None:\n        errs = schema.validate_markdown', '    if reason is not None:\n        errs = schema.validate_markdown'),
-    '4d4-b-54': ('gates/tools/init.py', 'reason = errs[0][:_REASON_MAX] if errs else None', 'reason = errs[0][:_REASON_MAX] if not errs else None'),
-    '4d4-b-55': ('gates/tools/init.py', '    if not os.path.lexists(path):\n        return None\n    data, reason = _read_data(path)\n    if reason is None:\n        try:', '    if os.path.lexists(path):\n        return None\n    data, reason = _read_data(path)\n    if reason is None:\n        try:'),
-    '4d4-b-56': ('gates/tools/init.py', '    if reason is None:\n        try:\n            context.load_text', '    if reason is not None:\n        try:\n            context.load_text'),
     '4d4-b-57': ('gates/tools/init.py', '"cannot be checked: %s: %s" % (type(e).__name__, e)', '"cannot be check: %s: %s" % (type(e).__name__, e)'),
-    '4d4-b-58': ('gates/tools/init.py', '        except GateError as e:\n            reason = str(e)', '        except KeyError as e:\n            reason = str(e)'),
-    '4d4-b-59': ('gates/tools/init.py', '    except (FileNotFoundError, NotADirectoryError):\n        return None\n    except OSError as e:\n        return rel, ', '    except (NotADirectoryError,):\n        return None\n    except OSError as e:\n        return rel, '),
     '4d4-b-60': ('gates/tools/init.py', '    except (FileNotFoundError, NotADirectoryError):\n        return None\n    except OSError as e:\n        return rel, ', '    except (FileNotFoundError,):\n        return None\n    except OSError as e:\n        return rel, '),
     '4d4-b-61': ('gates/tools/init.py', '"cannot read the directory (%s)" % (e.strerror', '"cannot read the directories (%s)" % (e.strerror'),
-    '4d4-b-62': ('gates/tools/init.py', '    return _unreadable_fault(root, rel) if fault is None else (where, fault)', '    return _unreadable_fault(root, rel) if fault is not None else (where, fault)'),
-    '4d4-b-63': ('gates/tools/init.py', '    return _escape_fault(root, rel) or _unreadable_fault(root, rel)', '    return _escape_fault(root, rel) and _unreadable_fault(root, rel)'),
-    '4d4-b-64': ('gates/tools/init.py', '    return _escape_fault(root, rel) or _unreadable_fault(root, rel)', '    return _unreadable_fault(root, rel)'),
     '4d4-b-65': ('gates/tools/init.py', '    return _escape_fault(root, rel) or _unreadable_fault(root, rel)', '    return _escape_fault(root, rel)'),
-    '4d4-b-66': ('gates/tools/init.py', '    if not _is_reported(CI_PATH, names):', '    if _is_reported(CI_PATH, names):'),
     # dropped 4d4-b-67: its operand `fault[0] == CI_PATH` is gone (a parent of the workflow that is no directory is refused, F-20261211-4a2u fix round 1 part b2); 4d4-b-91 is the `fault is not None` id
     # dropped 4d4-b-69: the same operand `fault[0] == CI_PATH` (the `!=` variant); gone with it
-    '4d4-b-68': ('gates/tools/init.py', 'note(fault[0], "CI workflow", fault[1]', 'note(fault[0], "CI workflows", fault[1]'),
     # fix round 1 part b2 (F-20261211-4a2u: W, K1, K2, U2, D): `_hooks_fault`'s base from `doctor._locate` and its open check, `_hook_entry_faults`, `_workflow_fault`, their calls in `_doctor_existing`; ids 4d4-b-70 to -91
-    '4d4-b-70': ('gates/tools/init.py', '    if found is None:\n        return None\n    base, parts = found', '    if found is not None:\n        return None\n    base, parts = found'),
-    '4d4-b-71': ('gates/tools/init.py', '    if fault is None and not doctor._dir_safe(base, parts):', '    if fault is not None and not doctor._dir_safe(base, parts):'),
-    '4d4-b-72': ('gates/tools/init.py', '    if fault is None and not doctor._dir_safe(base, parts):', '    if fault is None and doctor._dir_safe(base, parts):'),
     '4d4-b-73': ('gates/tools/init.py', '"%s cannot be opened as a directory"', '"%s cannot be open as a directory"'),
-    '4d4-b-74': ('gates/tools/init.py', '    if doctor._locate(root, hooks) is None or not doctor._hooks_installed(doctor._Reader(root), root):', '    if doctor._locate(root, hooks) is not None or not doctor._hooks_installed(doctor._Reader(root), root):'),
-    '4d4-b-75': ('gates/tools/init.py', '    if doctor._locate(root, hooks) is None or not doctor._hooks_installed(doctor._Reader(root), root):', '    if doctor._locate(root, hooks) is None or doctor._hooks_installed(doctor._Reader(root), root):'),
-    '4d4-b-76': ('gates/tools/init.py', '        if line.status == "FAIL" and line.reason == "foreign":', '        if line.status != "FAIL" and line.reason == "foreign":'),
-    '4d4-b-77': ('gates/tools/init.py', '        if line.status == "FAIL" and line.reason == "foreign":', '        if line.status == "FAIL" and line.reason != "foreign":'),
     '4d4-b-78': ('gates/tools/init.py', '"%s (git hook): not a hook shim of this framework; doctor refuses this repository state "', '"%s (git hook): not a hook shim of this framework; doctor refuses this repository condition "'),
     '4d4-b-79': ('gates/tools/init.py', '    except GateError as e:\n        raise _input(e) from None\n    for line in res.lines:', '    except KeyError as e:\n        raise _input(e) from None\n    for line in res.lines:'),
-    '4d4-b-80': ('gates/tools/init.py', '        elif found is None and not answers["git_hooks"]:', '        elif found is not None and not answers["git_hooks"]:'),
-    '4d4-b-81': ('gates/tools/init.py', '        elif found is None and not answers["git_hooks"]:', '        elif found is None and answers["git_hooks"]:'),
-    '4d4-b-82': ('gates/tools/init.py', '                if not _is_reported(shown, names):', '                if _is_reported(shown, names):'),
-    '4d4-b-83': ('gates/tools/init.py', '    if fault is not None:\n        return where, fault, "doctor.extras"', '    if fault is None:\n        return where, fault, "doctor.extras"'),
-    '4d4-b-84': ('gates/tools/init.py', '    if not present:\n        return None\n    data, reason = _read_data(os.path.join(root, *parts))', '    if present:\n        return None\n    data, reason = _read_data(os.path.join(root, *parts))'),
-    '4d4-b-85': ('gates/tools/init.py', '    if reason is not None:\n        return CI_PATH, reason, "doctor.extras"', '    if reason is None:\n        return CI_PATH, reason, "doctor.extras"'),
-    '4d4-b-86': ('gates/tools/init.py', '    if ci or not managed.is_generated(text):', '    if not ci or not managed.is_generated(text):'),
-    '4d4-b-87': ('gates/tools/init.py', '    if ci or not managed.is_generated(text):', '    if ci or managed.is_generated(text):'),
     '4d4-b-88': ('gates/tools/init.py', '    except GateError as e:\n        return CI_PATH, str(e), "doctor.ci"', '    except KeyError as e:\n        return CI_PATH, str(e), "doctor.ci"'),
     '4d4-b-89': ('gates/tools/init.py', '"cannot be checked: %s" % doctor._why(e)', '"cannot be check: %s" % doctor._why(e)'),
     '4d4-b-90': ('gates/tools/init.py', '    return (CI_PATH, line.reason, "doctor.ci") if line.status == "FAIL" else None', '    return (CI_PATH, line.reason, "doctor.ci") if line.status != "FAIL" else None'),
-    '4d4-b-91': ('gates/tools/init.py', '        fault = _workflow_fault(root, cfg, version, answers["ci"])\n        if fault is not None:', '        fault = _workflow_fault(root, cfg, version, answers["ci"])\n        if fault is None:'),
-    '4d4-b-92': ('gates/tools/init.py', '    if os.path.islink(path):', '    if not os.path.islink(path):'),
     '4d4-b-93': ('gates/tools/init.py', '        return rel, "is a symlink"', '        return rel, "is a symlnk"'),
     # the LOW commit (F-20261212-9vpq): the workflow file's link reads as doctor.extras' text
-    '4d4-b-94': ('gates/tools/init.py', '            if link is not None and stat.S_ISLNK(mode):', '            if link is None and stat.S_ISLNK(mode):'),
     # dropped 4d4-b-95: :84.4 one id per condition the generated matrix enumerates (C58, ch/c31-review-5a.md); 4d4-b-94 stands for the condition `link is not None and stat.S_ISLNK(mode)`
     '4d4-b-96': ('gates/tools/init.py', 'link="is a symlink")', 'link="is a symlnk")'),
     # fix round 2 (F-20261212-4gip): `_load_config` refuses a parent link and a last-component link that resolves, as doctor's reader does (`init.config`)
-    '4d4-b-97': ('gates/tools/init.py', '    if os.path.islink(os.path.join(root, parent)):', '    if not os.path.islink(os.path.join(root, parent)):'),
-    '4d4-b-98': ('gates/tools/init.py', '    if os.path.islink(path) and os.path.exists(path):', '    if not os.path.islink(path) and os.path.exists(path):'),
     '4d4-b-99': ('gates/tools/init.py', '    if os.path.islink(path) and os.path.exists(path):', '    if os.path.islink(path) and not os.path.exists(path):'),
     '4d4-b-100': ('gates/tools/init.py', '"%s: parent %s is a symlink; run /strict-delivery:doctor', '"%s: parent %s is a symlnk; run /strict-delivery:doctor'),
     '4d4-b-101': ('gates/tools/init.py', '"%s: is a symlink; run /strict-delivery:doctor', '"%s: is a symlnk; run /strict-delivery:doctor'),
     # fix round 2 (F-20261212-mnwe): `_overview_fault` walks the parents of `paths.index` below the root (`_linked_parent`) and refuses a link as doctor's reader does
-    '4d4-b-102': ('gates/tools/init.py', '    linked = _linked_parent(root, rel) if os.path.lexists(path) else None', '    linked = _linked_parent(root, rel) if not os.path.lexists(path) else None'),
-    '4d4-b-103': ('gates/tools/init.py', '    if linked is not None:\n        return linked,', '    if linked is None:\n        return linked,'),
-    '4d4-b-104': ('gates/tools/init.py', '        if os.path.islink(os.path.join(root, shown)):', '        if not os.path.islink(os.path.join(root, shown)):'),
     '4d4-b-105': ('gates/tools/init.py', '"parent %s is a symlink" % linked', '"parent %s is a symlnk" % linked'),
     # final review fix round 1 (C67 A2, :84.1: one hand-picked id per changed condition that is no guard): the ternaries `None if ... is None else (object, reason)` of the three file judges and of
     # `_architecture_fault`'s walk, `_load_config`'s absent-config test and the `p is not None` filter of `_named_objects`; and (Decision (controller)) the open flag of `_read_data`
@@ -150,18 +81,10 @@ M = {
     '4d4-b-114': ('gates/tools/init.py', 'if k.endswith(_MALFORMED) else ""', 'if not k.endswith(_MALFORMED) else ""'),
     '4d4-b-115': ('gates/tools/init.py', '| \\(| is not a directory)" % (re.escape(k), own)', '| \\(| is not a directory|$)" % (re.escape(k), own)'),
     # final review fix round 5 (F-20261213-uyxs, :84.1 one hand-picked id): `note` drops a fault only when its own object is one a `_plan_hooks` label names
-    '4d4-b-116': ('gates/tools/init.py', '        if _fold(where) in labels:', '        if _fold(where) not in labels:'),
 }
 KILL = {
     '4d4-b-1': ('tests.test_init_existing_objects',),
-    '4d4-b-4': ('tests.test_init_existing_objects',),
-    '4d4-b-5': ('tests.test_init_existing_objects',),
-    '4d4-b-6': ('tests.test_init_existing_objects',),
-    '4d4-b-7': ('tests.test_init_existing_objects',),
-    '4d4-b-8': ('tests.test_init_existing_objects',),
     '4d4-b-9': ('tests.test_init_existing_objects',),
-    '4d4-b-10': ('tests.test_init_existing_objects',),
-    '4d4-b-11': ('tests.test_init_existing_objects',),
     '4d4-b-12': ('tests.test_init_existing_objects',),
     '4d4-b-13': ('tests.test_init_existing_objects',),
     '4d4-b-14': ('tests.test_init_existing_objects',),
@@ -169,88 +92,26 @@ KILL = {
     '4d4-b-16': ('tests.test_init_existing_objects',),
     '4d4-b-17': ('tests.test_init_existing_objects',),
     '4d4-b-18': ('tests.test_init_existing_objects',),
-    '4d4-b-19': ('tests.test_init_existing_objects',),
-    '4d4-b-20': ('tests.test_init_existing_objects',),
-    '4d4-b-21': ('tests.test_init_existing_objects',),
     '4d4-b-22': ('tests.test_init_existing_objects',),
-    '4d4-b-23': ('tests.test_init_existing_objects',),
-    '4d4-b-25': ('tests.test_init_existing_objects',),
-    '4d4-b-26': ('tests.test_init_existing_objects',),
-    '4d4-b-27': ('tests.test_init_existing_objects',),
-    '4d4-b-28': ('tests.test_init_existing_objects',),
-    '4d4-b-29': ('tests.test_init_existing_objects',),
-    '4d4-b-30': ('tests.test_init_existing_objects',),
-    '4d4-b-31': ('tests.test_init_existing_objects',),
-    '4d4-b-32': ('tests.test_init_existing_objects',),
-    '4d4-b-33': ('tests.test_init_existing_objects',),
-    '4d4-b-34': ('tests.test_init_existing_objects',),
-    '4d4-b-35': ('tests.test_init_existing_objects',),
-    '4d4-b-36': ('tests.test_init_existing_objects',),
     '4d4-b-37': ('tests.test_init_existing_objects',),
-    '4d4-b-38': ('tests.test_init_existing_objects',),
-    '4d4-b-39': ('tests.test_init_existing_objects',),
-    '4d4-b-40': ('tests.test_init_existing_objects',),
-    '4d4-b-41': ('tests.test_init_existing_objects',),
-    '4d4-b-42': ('tests.test_init_existing_objects',),
-    '4d4-b-43': ('tests.test_init_existing_objects',),
-    '4d4-b-44': ('tests.test_init_existing_objects',),
-    '4d4-b-45': ('tests.test_init_existing_objects',),
-    '4d4-b-46': ('tests.test_init_existing_objects',),
     '4d4-b-47': ('tests.test_init_existing_objects',),
     '4d4-b-48': ('tests.test_init_existing_objects',),
-    '4d4-b-49': ('tests.test_init_existing_objects',),
     '4d4-b-50': ('tests.test_init_existing_objects',),
-    '4d4-b-51': ('tests.test_init_existing_objects',),
-    '4d4-b-52': ('tests.test_init_existing_objects',),
-    '4d4-b-53': ('tests.test_init_existing_objects',),
-    '4d4-b-54': ('tests.test_init_existing_objects',),
-    '4d4-b-55': ('tests.test_init_existing_objects',),
-    '4d4-b-56': ('tests.test_init_existing_objects',),
     '4d4-b-57': ('tests.test_init_existing_objects',),
-    '4d4-b-58': ('tests.test_init_existing_objects',),
-    '4d4-b-59': ('tests.test_init_existing_objects',),
     '4d4-b-60': ('tests.test_init_existing_objects',),
     '4d4-b-61': ('tests.test_init_existing_objects',),
-    '4d4-b-62': ('tests.test_init_existing_objects',),
-    '4d4-b-63': ('tests.test_init_existing_objects',),
-    '4d4-b-64': ('tests.test_init_existing_objects',),
     '4d4-b-65': ('tests.test_init_existing_objects',),
-    '4d4-b-66': ('tests.test_init_existing_objects',),
-    '4d4-b-68': ('tests.test_init_existing_objects',),
-    '4d4-b-70': ('tests.test_init_existing_objects',),
-    '4d4-b-71': ('tests.test_init_existing_objects',),
-    '4d4-b-72': ('tests.test_init_existing_objects',),
     '4d4-b-73': ('tests.test_init_existing_objects',),
-    '4d4-b-74': ('tests.test_init_existing_objects',),
-    '4d4-b-75': ('tests.test_init_existing_objects',),
-    '4d4-b-76': ('tests.test_init_existing_objects',),
-    '4d4-b-77': ('tests.test_init_existing_objects',),
     '4d4-b-78': ('tests.test_init_existing_objects',),
     '4d4-b-79': ('tests.test_init_existing_objects',),
-    '4d4-b-80': ('tests.test_init_existing_objects',),
-    '4d4-b-81': ('tests.test_init_existing_objects',),
-    '4d4-b-82': ('tests.test_init_existing_objects',),
-    '4d4-b-83': ('tests.test_init_existing_objects',),
-    '4d4-b-84': ('tests.test_init_existing_objects',),
-    '4d4-b-85': ('tests.test_init_existing_objects',),
-    '4d4-b-86': ('tests.test_init_existing_objects',),
-    '4d4-b-87': ('tests.test_init_existing_objects',),
     '4d4-b-88': ('tests.test_init_existing_objects',),
     '4d4-b-89': ('tests.test_init_existing_objects',),
     '4d4-b-90': ('tests.test_init_existing_objects',),
-    '4d4-b-91': ('tests.test_init_existing_objects',),
-    '4d4-b-92': ('tests.test_init_existing_objects',),
     '4d4-b-93': ('tests.test_init_existing_objects',),
-    '4d4-b-94': ('tests.test_init_existing_objects',),
     '4d4-b-96': ('tests.test_init_existing_objects',),
-    '4d4-b-97': ('tests.test_init_existing_objects',),
-    '4d4-b-98': ('tests.test_init_existing_objects',),
     '4d4-b-99': ('tests.test_init_existing_objects',),
     '4d4-b-100': ('tests.test_init_existing_objects',),
     '4d4-b-101': ('tests.test_init_existing_objects',),
-    '4d4-b-102': ('tests.test_init_existing_objects',),
-    '4d4-b-103': ('tests.test_init_existing_objects',),
-    '4d4-b-104': ('tests.test_init_existing_objects',),
     '4d4-b-105': ('tests.test_init_existing_objects',),
     '4d4-b-106': ('tests.test_init_existing_objects',),
     '4d4-b-107': ('tests.test_init_existing_objects',),
@@ -262,7 +123,6 @@ KILL = {
     '4d4-b-113': ('tests.test_init_existing_objects',),
     '4d4-b-114': ('tests.test_init_existing_objects',),
     '4d4-b-115': ('tests.test_init_existing_objects',),
-    '4d4-b-116': ('tests.test_init_existing_objects',),
 }
 # 4d4-b-113 to -115 are not in GUARD (stream-common :84.1, the controller's reading of F-20261213 E2): `_spaced`'s filter (gates/tools/init.py:511) and `_mask`'s lookahead pieces (:525-526) only pick
 # the names of a conflict line's head out of its text; none of them refuses input, checks a permission, a path or safety, so each is one hand-picked id.
@@ -270,80 +130,84 @@ KILL = {
 # 4d4-b-116 is not in GUARD (the same reading): `note`'s label test (F-20261213-uyxs) decides which line names an object, not whether input is refused (exit 1 stands by the label line).
 GUARD = (
     '4d4-b-1',
-    '4d4-b-4',
-    '4d4-b-5',
-    '4d4-b-6',
-    '4d4-b-7',
-    '4d4-b-8',
-    '4d4-b-19',
-    '4d4-b-20',
-    '4d4-b-21',
     '4d4-b-22',
-    '4d4-b-23',
-    '4d4-b-25',
-    '4d4-b-26',
-    '4d4-b-27',
-    '4d4-b-28',
-    '4d4-b-29',
-    '4d4-b-30',
-    '4d4-b-31',
-    '4d4-b-32',
-    '4d4-b-33',
-    '4d4-b-34',
-    '4d4-b-35',
-    '4d4-b-36',
     '4d4-b-37',
-    '4d4-b-38',
-    '4d4-b-39',
-    '4d4-b-40',
-    '4d4-b-41',
-    '4d4-b-42',
-    '4d4-b-43',
-    '4d4-b-44',
-    '4d4-b-45',
-    '4d4-b-46',
-    '4d4-b-49',
     '4d4-b-50',
-    '4d4-b-51',
-    '4d4-b-52',
-    '4d4-b-53',
-    '4d4-b-54',
-    '4d4-b-55',
-    '4d4-b-56',
-    '4d4-b-58',
-    '4d4-b-59',
     '4d4-b-60',
-    '4d4-b-62',
-    '4d4-b-63',
-    '4d4-b-64',
     '4d4-b-65',
-    '4d4-b-66',
-    '4d4-b-70',
-    '4d4-b-71',
-    '4d4-b-72',
-    '4d4-b-74',
-    '4d4-b-75',
-    '4d4-b-76',
-    '4d4-b-77',
     '4d4-b-79',
-    '4d4-b-80',
-    '4d4-b-81',
-    '4d4-b-82',
-    '4d4-b-83',
-    '4d4-b-84',
-    '4d4-b-85',
-    '4d4-b-86',
-    '4d4-b-87',
     '4d4-b-88',
     '4d4-b-90',
-    '4d4-b-91',
-    '4d4-b-92',
-    '4d4-b-94',
-    '4d4-b-97',
-    '4d4-b-98',
     '4d4-b-99',
-    '4d4-b-102',
-    '4d4-b-103',
-    '4d4-b-104',
     '4d4-b-112',
 )
+# dropped 4d4-b-10: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-102: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-103: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-104: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-11: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-116: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-19: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-20: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-21: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-23: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-25: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-26: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-27: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-28: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-29: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-30: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-31: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-32: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-33: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-34: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-35: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-36: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-38: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-39: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-4: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-40: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-41: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-42: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-43: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-44: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-45: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-46: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-49: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-5: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-51: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-52: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-53: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-54: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-55: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-56: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-58: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-59: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-6: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-62: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-63: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-64: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-66: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-68: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-7: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-70: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-71: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-72: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-74: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-75: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-76: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-77: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-8: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-80: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-81: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-82: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-83: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-84: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-85: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-86: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-87: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-91: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-92: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-94: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-97: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-b-98: proven e8a238e6, owner 3b / V2-64

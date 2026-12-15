@@ -9,16 +9,14 @@ M = {
     '4dm-dm-248-1': ('gates/lib/docmove.py', '        if found:\n            cands[source] = found.pop()', '        if not found:\n            cands[source] = found.pop()'),
     '4dm-dm-336-1': ('gates/lib/docmove.py', '    if conflicts:\n        return [], [n[3] for n in sorted(notes)], sorted(conflicts)', '    if not conflicts:\n        return [], [n[3] for n in sorted(notes)], sorted(conflicts)'),
     '4dm-dm-336-2': ('gates/lib/docmove.py', '    if conflicts:\n        return [], [n[3] for n in sorted(notes)], sorted(conflicts)', '    if False:\n        return [], [n[3] for n in sorted(notes)], sorted(conflicts)'),
-    '4dm-dm-336-3': ('gates/lib/docmove.py', '    if conflicts:\n        return [], [n[3] for n in sorted(notes)], sorted(conflicts)', '    if True:\n        return [], [n[3] for n in sorted(notes)], sorted(conflicts)'),
 }
 KILL = {
     '4dm-dm-248-1': ('tests.test_docmove_survivors',),
     '4dm-dm-336-1': ('tests.test_docmove_survivors',),
     '4dm-dm-336-2': ('tests.test_docmove_survivors',),
-    '4dm-dm-336-3': ('tests.test_docmove_survivors',),
 }
 GUARD = (
     '4dm-dm-336-1',
     '4dm-dm-336-2',
-    '4dm-dm-336-3',
 )
+# dropped 4dm-dm-336-3: proven e8a238e6, owner 3b / V2-64

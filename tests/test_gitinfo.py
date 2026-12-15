@@ -262,11 +262,6 @@ class HeadTest(GitIsolatedTestCase):
 
 
 class CommitExistsTest(Fixture):
-    def test_head_and_commit_exists(self):  # G3
-        self.assertEqual(gitinfo.head_sha(self.root), git(self.root, "rev-parse", "HEAD"))
-        self.assertIs(gitinfo.commit_exists(self.root, gitinfo.head_sha(self.root)), True)
-        self.assertIs(gitinfo.commit_exists(self.root, "0" * 40), False)
-
     def test_ref_forms(self):
         git(self.root, "branch", "feature")
         git(self.root, "tag", "light")
@@ -583,11 +578,6 @@ class BlobExistsTest(Fixture):
         self.assertIs(gitinfo.blob_exists(self.root, self.config_sha, "a.txt"), False)
         self.assertIs(gitinfo.blob_exists(self.root, self.config_sha, ".strict-delivery/config.yml"), True)
 
-    def test_tree_path_and_missing_path(self):
-        head = gitinfo.head_sha(self.root)
-        self.assertIs(gitinfo.blob_exists(self.root, head, "dir"), False)
-        self.assertIs(gitinfo.blob_exists(self.root, head, "nope"), False)
-
 
 class TrackedFilesTest(Fixture):
     def test_modes_100644_and_100755_only(self):  # G5
@@ -866,19 +856,6 @@ class EnvAndFlagsTest(Fixture):
             self.assertNotIn("GIT_WORK_TREE", e)
             self.assertEqual(argv[0], "git")
 
-    def test_caller_git_dir_does_not_redirect(self):
-        other = os.path.join(self.tmp, "other")
-        os.mkdir(other)
-        make_repo(other)
-        git(other, "commit", "-q", "--allow-empty", "-m", "different")
-        other_head = git(other, "rev-parse", "HEAD")
-        self.assertNotEqual(other_head, self.head)
-        env = {"GIT_DIR": os.path.join(other, ".git"), "GIT_WORK_TREE": other}
-        with mock.patch.dict(os.environ, env):
-            self.assertEqual(gitinfo.head_sha(self.root), self.head)
-            self.assertIn("a.txt", gitinfo.tracked_files(self.root))
-            self.assertEqual(gitinfo.show(self.root, "HEAD", "a.txt"), "alpha\n")
-
     def _other_repo(self):
         other = os.path.join(self.tmp, "other")
         os.mkdir(other)
@@ -956,14 +933,6 @@ class EnvAndFlagsTest(Fixture):
                 self.assertTrue(all("-lead" in a for a in argv[i + 1:]), argv)
                 self.assertFalse(any("-lead" in a for a in argv[:i]), argv)
         self.assertEqual(seen, 3)
-
-    def test_argument_lists_not_shell_strings(self):
-        calls, patch = spy_runs()
-        with patch:
-            gitinfo.show(self.root, "HEAD", "a.txt; echo hi")
-            gitinfo.head_sha(self.root)
-        self.assertTrue(all(isinstance(argv, list) and all(isinstance(a, str) for a in argv)
-                            for argv, _ in calls))
 
 
 

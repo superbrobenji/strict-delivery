@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261215-en4h
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/docs-d2-final-review.md F1
+severity: LOW
+class: "hang guards in tests by mechanism, outside the signal.alarm class of F-20261215-5he6: members: 5he6.yml:6 lists tests/test_release.py:129 bounded (watched: a thread join, tests/helpers.py:28-40), narrowed to signal.alarm in 0beec600; thread-join guards (watched/within) at b599c879 in 18 modules, registered by no record: helpers 3, test_ci_proofs 4, test_ci_shards 1, test_context_cli 2, test_context_lib 3, test_docmove 7, test_doctor_registers 1, test_fixture_git_isolation 5, test_gate_context 3, test_gate_pr_body 3, test_helpers_fixture 7, test_hook_edit 2, test_init 9, test_init_migrate 3, test_init_reviews 9, test_receipt_cli 1, test_receipts_lib 19, test_release 2; search: git grep -c -E \"(watched|within)\\(\" b599c879 -- tests; also the missing space in 5he6 class text \"members):tests\""
+siblings: []
+cites:
+  - file: .strict-delivery/state/findings/F-20261215-5he6.yml
+    lines: "6"
+    sha: 1629fd012b18aefd27d8959807144dd56398adeb
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 1t.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 1629fd012b18aefd27d8959807144dd56398adeb
+    by: controller-docs2
+review_round: 2
+caused_by_change: true
+dimension: hang-guard mechanism in tests

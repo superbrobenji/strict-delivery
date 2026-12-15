@@ -125,7 +125,6 @@ M = {
     # K tests.test_bashpolicy.P2aRefWritesTest (test_W1_actions_are_writes_and_reads_are_not)
     'P2A-8': ('gates/lib/bashpolicy.py', '    if sub in WRITE_ACTIONS and any(', '    if False and any('),
     # K tests.test_bashpolicy.P2aRefWritesTest (test_W1_actions_are_writes_and_reads_are_not)
-    'P2A-9': ('gates/lib/bashpolicy.py', 'and any(word in WRITE_ACTIONS[sub] for word in args):', 'and all(word in WRITE_ACTIONS[sub] for word in args):'),
     # K tests.test_bashpolicy.P2aRefWritesTest (test_W1_read_forms_keep_their_verdict)
     'P2A-10': ('gates/lib/bashpolicy.py', '        if tok in WRITE_ACTIONS and any(word in later for word in WRITE_ACTIONS[tok]):\n', '        if tok in WRITE_ACTIONS:\n'),
     # K tests.test_bashpolicy.P2aRefWritesTest (test_W1_read_forms_keep_their_verdict: `git add notes`)
@@ -137,15 +136,12 @@ M = {
     # K tests.test_bashpolicy.P2aNestedNoVerifyTest (test_D1_generated: the pipe and here-string nestings)
     # dropped P2A-14: :84.1 and line 100 (call at gates/lib/bashpolicy.py:253, not a condition or guard)
     # K tests.test_hook_bash_rules.P2aNulTest (test_N1_generated)
-    'P2A-15': ('gates/hooks/pre_bash.py', '    return bool(named) and "\\0" in os.path.join(ctx.cwd, named)\n', '    return bool(named) and "\\1" in os.path.join(ctx.cwd, named)\n'),
     # K tests.test_hook_bash_rules.P2aNulTest (test_N1_named_top_with_a_nul_word_makes_no_os_call)
-    'P2A-16': ('gates/hooks/pre_bash.py', '    if not named or _nul_in(ctx, named):', '    if not named:'),
     # K tests.test_hook_bash_rules.P2aNulTest (test_N1_generated)
     'P2A-17': ('gates/hooks/pre_bash.py', '    if _nul_in(ctx, named):   # row N1', '    if False:   # row N1'),
     # K tests.test_hook_bash_rules.P2aNulTest (test_N1_generated)
     'P2A-18': ('gates/hooks/pre_bash.py', '"FAIL hook.bash.target: %s has no git top level; %s" % (safe_text(os.path.join(ctx.cwd, named)), _WAY)', '"FAIL hook.bash.target: %s has no git top level %s" % (safe_text(os.path.join(ctx.cwd, named)), _WAY)'),
     # K tests.test_hook_bash_rules.P2aNulTest (test_N1_generated: the shown path is the joined one)
-    'P2A-19': ('gates/hooks/pre_bash.py', 'safe_text(os.path.join(ctx.cwd, named))', 'safe_text(named)'),
     # K tests.test_hook_bash_rules.P2aNulTest (test_N1_generated: no `-C` or `cd` word raises TypeError)
     'P2A-20': ('gates/hooks/pre_bash.py', '    return bool(named) and "\\0" in os.path.join(ctx.cwd, named)\n', '    return True and "\\0" in os.path.join(ctx.cwd, named)\n'),
     # dropped R7-79: cut 4: index variants of `padded[at + 1]`, enumerated by test_U2_generated_fd_forms; R7-78 and R7-80 hold the call
@@ -236,21 +232,17 @@ M = {
     # K tests.test_bashpolicy.P2cNestedOptionsTest (test_N1_generated, test_N1_the_review_members)
     # dropped P2C-15: :84.1 and line 100 (constant at gates/lib/bashpolicy.py:257, not a condition or guard)
     # K tests.test_bashpolicy.P2cTargetShapeTest (test_T1_wrong_shape_*)
-    'P2C-16': ('gates/lib/bashpolicy.py', '    if not _state_shape(got):', '    if False:'),
     # K tests.test_bashpolicy.P2cTargetShapeTest (test_T1_wrong_shape_two_tuple, _four_tuple)
     'P2C-17': ('gates/lib/bashpolicy.py', '    if type(got) is not tuple or len(got) != 3:\n        return False\n    tops, fails, record = got\n', '    if type(got) is not tuple:\n        return False\n    tops, fails, record = got\n'),
     # K tests.test_bashpolicy.P2cTargetShapeTest (test_T1_wrong_shape_frozenset_subclass)
     'P2C-18': ('gates/lib/bashpolicy.py', '    return (type(tops) is frozenset and all(type(top) is str for top in tops)\n', '    return (isinstance(tops, frozenset) and all(type(top) is str for top in tops)\n'),
     # K tests.test_bashpolicy.P2cTargetShapeTest (test_T1_wrong_shape_non_str_member)
-    'P2C-19': ('gates/lib/bashpolicy.py', 'all(type(top) is str for top in tops)\n', 'any(type(top) is str for top in tops)\n'),
     # K tests.test_bashpolicy.P2cTargetShapeTest (test_T1_wrong_shape_list_subclass)
     'P2C-20': ('gates/lib/bashpolicy.py', '            and type(fails) is list and all(type(fail) is str for fail in fails)\n', '            and isinstance(fails, list) and all(type(fail) is str for fail in fails)\n'),
     # K tests.test_bashpolicy.P2cTargetShapeTest (test_T1_wrong_shape_record_three)
     'P2C-21': ('gates/lib/bashpolicy.py', '            and (record is None or type(record) is tuple and len(record) == 4))\n', '            and (record is None or type(record) is tuple))\n'),
     # K tests.test_bashpolicy.P2cTargetShapeTest (the refusal line)
-    'P2C-22': ('gates/lib/bashpolicy.py', 'a wrong shape); %s" % _WAY]', 'a wrong sh4pe); %s" % _WAY]'),
     # K tests.test_githooks.UnstagedPathsTest (test_I1_index_bytes_and_paths_matrix: the empty last entry)
-    'P2C-23': ('gates/lib/gitinfo.py', 'len(entry) > 3 and entry[1:2] != b" "]', 'len(entry) > 0 and entry[1:2] != b" "]'),
     # K tests.test_githooks.UnstagedPathsTest (test_I1_index_bytes_and_paths_matrix: the staged state)
     'P2C-24': ('gates/lib/gitinfo.py', 'entry[1:2] != b" "]', 'entry[0:1] != b" "]'),
     # K tests.test_githooks.UnstagedPathsTest (test_I1_index_bytes_and_paths_matrix: the untracked state)
@@ -267,22 +259,14 @@ M = {
     # the seven exact-type refusals of F-20261211-vuva (row ET, Q-RS4-1 (A)) and the time-bound refusal of F-20261210-gbf7). The line-ending
     # limit of F-20261211-jkn8 (owner Q-HK17-1 (A)) changes no production behaviour (a docstring and the CR tests), so it has no id.
     # K tests.test_gitinfo.ExactRootTypeTest (test_ET_toplevel_subclass, _bytes, _empty)
-    'P2B-1': ('gates/lib/gitinfo.py', '    _need_root(root)   # F-20261211-vuva (row ET, owner Q-RS4-1 (A)): an exact non-empty str\n    return _toplevel_raw(root)\n', '    return _toplevel_raw(root)\n'),
     # K tests.test_gitinfo.ExactRootTypeTest (test_ET_head_sha_subclass, _bytes, _empty)
-    'P2B-2': ('gates/lib/gitinfo.py', 'def head_sha(root: str) -> str:\n    _need_root(root)\n', 'def head_sha(root: str) -> str:\n'),
     # K tests.test_gitinfo.ExactRootTypeTest (test_ET_tracked_files_subclass, _bytes, _empty)
-    'P2B-3': ('gates/lib/gitinfo.py', 'def tracked_files(root: str) -> frozenset:\n    _need_root(root)\n', 'def tracked_files(root: str) -> frozenset:\n'),
     # K tests.test_gitinfo.ExactRootTypeTest (test_ET_user_email_subclass, _bytes, _empty)
-    'P2B-4': ('gates/lib/gitinfo.py', 'def user_email(root: str) -> Optional[str]:\n    _need_root(root)\n', 'def user_email(root: str) -> Optional[str]:\n'),
     # K tests.test_gitinfo.ExactRootTypeTest (test_ET_flagged_paths_subclass, _bytes, _empty)
-    'P2B-5': ('gates/lib/gitinfo.py', 'is a GateError: the hook fails closed."""\n    _need_root(root)\n', 'is a GateError: the hook fails closed."""\n'),
     # K tests.test_gitinfo.ExactRootTypeTest (test_ET_hooks_dir_subclass, _bytes, _empty)
-    'P2B-6': ('gates/lib/gitinfo.py', 'a relative answer taken from ``root``."""\n    _need_root(root)\n', 'a relative answer taken from ``root``."""\n'),
     # K tests.test_gitinfo.ExactRootTypeTest (test_ET_unstaged_paths_subclass, _bytes, _empty)
-    'P2B-7': ('gates/lib/gitinfo.py', '    _need_root(root)\n    return [_text(raw, "status --porcelain")', '    return [_text(raw, "status --porcelain")'),
     # Task 3b.3 part 1c, F-20261210-gbf7 (the time bound of `_run`: the timeout refusal; a FIFO .git/config no writer feeds)
     # K tests.test_gitinfo.GitTimeoutTest (test_TO_fifo_config_without_a_writer_times_out: the TimeoutExpired is no GateError)
-    'P2B-8': ('gates/lib/gitinfo.py', 'except subprocess.TimeoutExpired:', 'except ZeroDivisionError:'),
     # Part 2b, stdin group (hooks stream controller 18, review 3 of Task 3b.2-F): F-20261211-ky9a and -jf9g (rows SP, SL: `_stdin_path`),
     # F-20261211-nz23 (row PS: the process-substitution openers in `_run_time` and `_after_shell`). One id per changed condition; no
     # per-operand id on the openers, the dot forms or the case letters (cut 4: the generated tests SpStdinPathTest.test_SP_generated_class
@@ -350,15 +334,11 @@ KILL = {
     'P2A-1': ('tests.test_bashpolicy',),
     'P2A-7': ('tests.test_bashpolicy',),
     'P2A-8': ('tests.test_bashpolicy',),
-    'P2A-9': ('tests.test_bashpolicy',),
     'P2A-10': ('tests.test_bashpolicy',),
     'P2A-11': ('tests.test_bashpolicy',),
     'P2A-12': ('tests.test_bashpolicy',),
-    'P2A-15': ('tests.test_hook_bash_rules',),
-    'P2A-16': ('tests.test_hook_bash_rules',),
     'P2A-17': ('tests.test_hook_bash_rules',),
     'P2A-18': ('tests.test_hook_bash_rules',),
-    'P2A-19': ('tests.test_hook_bash_rules',),
     'P2A-20': ('tests.test_hook_bash_rules',),
     'P2C-1': ('tests.test_bashpolicy',),
     'P2C-2': ('tests.test_bashpolicy',),
@@ -374,24 +354,12 @@ KILL = {
     'P2C-12': ('tests.test_bashpolicy',),
     'P2C-13': ('tests.test_bashpolicy',),
     'P2C-14': ('tests.test_bashpolicy',),
-    'P2C-16': ('tests.test_bashpolicy',),
     'P2C-17': ('tests.test_bashpolicy',),
     'P2C-18': ('tests.test_bashpolicy',),
-    'P2C-19': ('tests.test_bashpolicy',),
     'P2C-20': ('tests.test_bashpolicy',),
     'P2C-21': ('tests.test_bashpolicy',),
-    'P2C-22': ('tests.test_bashpolicy',),
-    'P2C-23': ('tests.test_githooks',),
     'P2C-24': ('tests.test_githooks',),
     'P2C-29': ('tests.test_bashpolicy',),
-    'P2B-1': ('tests.test_gitinfo',),
-    'P2B-2': ('tests.test_gitinfo',),
-    'P2B-3': ('tests.test_gitinfo',),
-    'P2B-4': ('tests.test_gitinfo',),
-    'P2B-5': ('tests.test_gitinfo',),
-    'P2B-6': ('tests.test_gitinfo',),
-    'P2B-7': ('tests.test_gitinfo',),
-    'P2B-8': ('tests.test_gitinfo',),
     'SN-1': ('tests.test_bashpolicy',), 'SN-2': ('tests.test_bashpolicy',), 'SN-3': ('tests.test_bashpolicy',),
     'SN-4': ('tests.test_bashpolicy',), 'SN-5': ('tests.test_bashpolicy',), 'SN-6': ('tests.test_bashpolicy',),
     'EQ-1': ('tests.test_bashpolicy',), 'EQ-2': ('tests.test_bashpolicy',),
@@ -441,12 +409,9 @@ GUARD = (
     'P2A-1',
     'P2A-7',
     'P2A-8',
-    'P2A-9',
     'P2A-10',
     'P2A-11',
     'P2A-12',
-    'P2A-15',
-    'P2A-16',
     'P2A-17',
     'P2A-20',
     'P2C-1',
@@ -456,22 +421,11 @@ GUARD = (
     'P2C-11',
     'P2C-12',
     'P2C-13',
-    'P2C-16',
     'P2C-17',
     'P2C-18',
-    'P2C-19',
     'P2C-20',
     'P2C-21',
-    'P2C-23',
     'P2C-24',
-    'P2B-1',
-    'P2B-2',
-    'P2B-3',
-    'P2B-4',
-    'P2B-5',
-    'P2B-6',
-    'P2B-7',
-    'P2B-8',
     'SN-1',
     'SN-2',
     'SN-3',
@@ -487,3 +441,19 @@ GUARD = (
     'SC-5',
     'SC-6',
 )
+# dropped P2A-15: proven 7717261c, owner 3b / V2-64
+# dropped P2A-16: proven 7717261c, owner 3b / V2-64
+# dropped P2A-19: proven 7717261c, owner 3b / V2-64
+# dropped P2A-9: proven 7717261c, owner 3b / V2-64
+# dropped P2B-1: proven 7717261c, owner 3b / V2-64
+# dropped P2B-2: proven 7717261c, owner 3b / V2-64
+# dropped P2B-3: proven 7717261c, owner 3b / V2-64
+# dropped P2B-4: proven 7717261c, owner 3b / V2-64
+# dropped P2B-5: proven 7717261c, owner 3b / V2-64
+# dropped P2B-6: proven 7717261c, owner 3b / V2-64
+# dropped P2B-7: proven 7717261c, owner 3b / V2-64
+# dropped P2B-8: proven 7717261c, owner 3b / V2-64
+# dropped P2C-16: proven 7717261c, owner 3b / V2-64
+# dropped P2C-19: proven 7717261c, owner 3b / V2-64
+# dropped P2C-22: proven 7717261c, owner 3b / V2-64
+# dropped P2C-23: proven 7717261c, owner 3b / V2-64

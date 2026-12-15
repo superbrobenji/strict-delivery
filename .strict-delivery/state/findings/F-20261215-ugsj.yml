@@ -29,7 +29,7 @@ history:
     by: controller-docs1
   - status: fixed-unpinned
     sha: 6d3bcbf7b53e996c63d5bcaa864bdd25ca5ef4cf
-    by: "controller-docs1 (fix 6d3bcbf7: the six carried lines moved to the ledger end; cite_check.py 270 of 272 quoted cites match at 6d3bcbf7, 0 at 8abba30f; review docs-d1-review-2.md 271 of 273)"
+    by: "controller-docs1 (fix 6d3bcbf7: the six carried lines moved to the ledger end; two separate scans: the controller's cite_check.py found 272 quoted cites, 270 match at 6d3bcbf7 and 0 at 8abba30f; review 2 (docs-d1-review-2.md), over a wider file set, found 273: its compare matched 269 at 6d3bcbf7 and 0 at 8abba30f, and it cleared 2 more by reading (271); in both scans the cites left unmatched are the two L:2156 cites, written after f83baef8)"
 review_round: 1
 caused_by_change: true
 dimension: ledger line numbering
