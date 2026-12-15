@@ -14,8 +14,10 @@ with its own process, so a contributor follows the same pipeline the maintainers
 - Work on a branch from `main`, push the branch and open a pull request. A pull request is
   merged only when its review is clean and CI is green on its exact head.
 - A pull request that changes only documentation runs a smaller CI workflow (`docs.yml`); every
-  other change runs the full one. By default a pull request runs Python 3.13 only; a
-  maintainer adds the `full-matrix` label when a change may behave differently on Python 3.9.
+  other change runs the full one. A draft pull request runs Python 3.13 on Ubuntu only; a pull
+  request that is ready for review runs Python 3.13 on Ubuntu and macOS, and a maintainer adds the
+  `full-matrix` label when a change may behave differently on Python 3.9 (read on ready pull
+  requests only).
 - Merged branches are deleted by GitHub; start the next change from a fresh branch.
 
 ## The pipeline a change follows

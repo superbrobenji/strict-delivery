@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261215-a5t3
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/docs-d2-final-review.md F6
+severity: LOW
+class: "Q-PB-1 (a) elements missing from the V2-65 revision note (v02-design.md:706): members: no two ids with the same effect; the lint as a V2-65 gate; a class tag per GUARD entry (option (a) text at .superpowers/sdd/2026-10-31-strict-delivery-framework/owner-questions-pending.md:179: framework: the same lint as a V2-65 gate with a class tag per GUARD entry); the note says only a table-lint test checks tables against these rules"
+siblings: []
+cites:
+  - file: docs/strict-delivery/specs/2026-11-26-v02-design.md
+    lines: "706"
+    sha: 1629fd012b18aefd27d8959807144dd56398adeb
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: docs D3 (next docs PR; carries the program ledger to main)
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 1629fd012b18aefd27d8959807144dd56398adeb
+    by: controller-docs2
+review_round: 2
+caused_by_change: true
+dimension: owner-answer elements carried into spec text
