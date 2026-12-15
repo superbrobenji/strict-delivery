@@ -1,0 +1,31 @@
+schema: finding/1
+id: F-20261215-84tq
+status: closed
+source: CI30.4b review 1b (records/ci30-4b-review-1b.md, A)
+severity: MEDIUM
+class: "outcome of a non-Exception raised by execute: tests/ci_mutants.py:722-723 RuntimeError makes a BaseExceptionGroup an ERROR line with exit 1, against plan :430 row 6 and the program controller's 2026-12-15 00:35 decision (an uncaught exception: a traceback, exit 1; no FAIL or ERROR line); the parent fails closed on both paths (baseline: AttributeError traceback; mutated: an ERROR line); test :5193; plan-change question"
+siblings: []
+cites:
+  - file: tests/ci_mutants.py
+    lines: 718-724
+    sha: 616d44572c9ff5fd1e0d37667f0b6d29e13fc233
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: CI30.4b
+pin: null
+ruling: null
+evidence:
+  - 8cbe7823aead564b54819899aeace9a436e91a90
+history:
+  - status: open
+    sha: 616d44572c9ff5fd1e0d37667f0b6d29e13fc233
+    by: stream-records
+  - status: closed
+    sha: 8cbe7823aead564b54819899aeace9a436e91a90
+    by: stream-records
+review_round: 1
+caused_by_change: true
+dimension: outcome of a non-Exception raised by execute against the plan and its ledger decision
+resolved_by: 2026-10-31-strict-delivery-framework

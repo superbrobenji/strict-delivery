@@ -1,0 +1,31 @@
+schema: finding/1
+id: F-20261215-tciy
+status: closed
+source: CI30.4b review 3 / CI30.4a review 1 (records/ci30-4b-review-3.md, B)
+severity: LOW
+class: "entry types and spellings of workflow_files (tests/test_ci_changes.py:634-642): symlink to a file (listed and read; the docstring says regular files), symlink to a directory, broken symlink, FIFO (silently ignored), hidden name .yml (listed), non-UTF-8 content (fails closed by the read); none pinned by test_timeout_pin_workflow_file_rule (:699-722)"
+siblings: []
+cites:
+  - file: tests/test_ci_changes.py
+    lines: 634-642
+    sha: 5d08ff4b4edb2aa4ab83517e0f1f5bbe3e0f45ab
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: CI30.4a
+pin: null
+ruling: null
+evidence:
+  - 12dc41f079461e895a0d76d68839af8d69c054bc
+history:
+  - status: open
+    sha: 5d08ff4b4edb2aa4ab83517e0f1f5bbe3e0f45ab
+    by: stream-records
+  - status: closed
+    sha: 12dc41f079461e895a0d76d68839af8d69c054bc
+    by: stream-records
+review_round: 1
+caused_by_change: true
+dimension: entry types of the workflow directory listing (stream-common line 49 hardening rows)
+resolved_by: 2026-10-31-strict-delivery-framework

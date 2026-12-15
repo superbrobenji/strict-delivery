@@ -2349,6 +2349,39 @@ FIX_WHOLE = "A row without a test is a finding, and the fix re-checks the whole 
 LIVE_CTRL = ("Before you write your handoff, dispatch nothing new and wait, inside your turn, for the handback of every "
              "child still running; a child that a usage-limit stop cuts off before its handback is listed in your "
              "handoff's `live_subagents`.")
+# D3: Q-PROC-NOOP (a): the pre-call check, in every block's "Background work." right after the killed-at-once sentence
+PRE_CALL = ("Before each Bash call, read its last command: it must be a command whose output you need, nothing follows "
+            "it, and the call has one purpose; never add a probe, a no-op or a discard to a command.")
+KILLED_AT_ONCE = "A job whose result you replaced or no longer need is killed at once, never left running."
+# D3: Q-PROC-DIFF (a): the difference-class rule, in implementer "Build." and the two reviewers' "Method."
+DIFF_CLASS = ("A finding class defined by a difference between two implementations or versions is closed by one rule "
+              "that fails closed and covers the whole difference, never by listing the members found so far; a review "
+              "that finds a second member of such a class asks for the rule.")
+# the neighbours DIFF_CLASS is placed against (tests/test_prompt_learnings.py A2_IMPL and A2_FIND, written out here)
+DIFF_ANCHOR_IMPL = ("Test every member a finding's class statement lists, each through the production call path; a "
+                    "member the fix rule does not let you fix is narrowed, its input refused, or reported under "
+                    "Decision needed, never left untested.")
+DIFF_FOLLOW_REVIEW = ("For each finding, search the code for every member of its class, each place its input dimension "
+                      "reaches, record the search command in the report, and list every member the search finds in "
+                      "its class statement.")
+# D3 fix 1 (nccc, 664y): the neighbours on the other side, so every C1 and C2 row pins the space before and after its
+# sentence (typed by hand from the blocks at the head: the sentence after PRE_CALL in each "Background work.", the
+# sentence after DIFF_CLASS in implementer "Build.", the sentence before DIFF_CLASS in each reviewer "Method.")
+BG_FOLLOW_WORKER = ("A poll loop has a bounded timeout and never matches its own command line; a job you no longer need "
+                    "is stopped with TaskStop, not by pattern-killing processes; the report lists each background id "
+                    "as finished or stopped.")
+BG_FOLLOW_CTRL = ("Before you ledger a child's result, list its background job ids from its transcript: each has a "
+                  "completion record, or you stop it with TaskStop and ledger the stop; a notice that a child is "
+                  "waiting on its own background work leaves its task open.")
+BG_FOLLOW_OWN_POLL = ("A poll loop of your own has a bounded timeout and never matches its own command line; stop a job "
+                      "with TaskStop, not by pattern-killing processes.")
+BG_FOLLOW = {"controller": BG_FOLLOW_CTRL, "program_controller": BG_FOLLOW_OWN_POLL,
+             "stream_controller": BG_FOLLOW_OWN_POLL}   # every other role: BG_FOLLOW_WORKER
+DIFF_FOLLOW_IMPL = "Run the brief's full gate list clean before you report; zero warnings, zero gate failures."
+DIFF_ANCHOR_TASK_REVIEW = ("Test blame on the fix commit and its parent: a finding counts as caused by the fix only when "
+                           "its reproducer passes on the parent and fails on the fix commit, and you record both runs.")
+DIFF_ANCHOR_FINAL_REVIEW = ("Read the diff of the branch end to end, and read each mutant the reports name to see that a "
+                            "test kills it.")
 DIRECTIVES = (   # (id, role, label, sentences in order, the anchor they follow or None for last, what follows or None)
     ("A1", "controller", "Input domain.", (VERSION_ROWS,), None, None),
     ("A2", "controller", "Rulings.", (SMALL_POINT_CTRL, OWNER_KEEPS_CTRL), None, None),
@@ -2357,7 +2390,13 @@ DIRECTIVES = (   # (id, role, label, sentences in order, the anchor they follow 
     ("A5", "controller", "Dispatch discipline.", (U2_CTRL,), CHOOSE_MODEL, EXPLICIT_MODEL),            # U-2 (B4)
     ("A6", "controller", "Input domain.", (OPEN_GRAMMAR,), FIX_WHOLE, VERSION_ROWS),                   # U-4 (B4)
     ("A7", "controller", "Budget.", (LIVE_CTRL,), None, None),                                         # U-5 (B4)
-) + tuple(("B", r, "Input domain.", (VERSION_ROWS,), None, None) for r in INPUT_ROLES)
+) + tuple(("B", r, "Input domain.", (VERSION_ROWS,), None, None) for r in INPUT_ROLES) + (
+    # D3: Q-PROC-NOOP (a): C1 in all 15 roles; Q-PROC-DIFF (a): C2 in three
+    tuple(("C1", r, "Background work.", (PRE_CALL,), KILLED_AT_ONCE, BG_FOLLOW.get(r, BG_FOLLOW_WORKER))
+          for r in pc.SPEC_ROLES)
+    + (("C2", "implementer", "Build.", (DIFF_CLASS,), DIFF_ANCHOR_IMPL, DIFF_FOLLOW_IMPL),
+       ("C2", "task_reviewer", "Method.", (DIFF_CLASS,), DIFF_ANCHOR_TASK_REVIEW, DIFF_FOLLOW_REVIEW),
+       ("C2", "final_reviewer", "Method.", (DIFF_CLASS,), DIFF_ANCHOR_FINAL_REVIEW, DIFF_FOLLOW_REVIEW)))
 DIRECTIVE_TOKENS = (   # (role, label, whole token): case-sensitive whole tokens of the new sentences
     ("controller", "Rulings.", "Decision (owner delegation): what -- why -- cost if wrong"),
     ("controller", "Dispatch discipline.", "never inherits"),
@@ -2375,7 +2414,10 @@ DIRECTIVE_TOKENS = (   # (role, label, whole token): case-sensitive whole tokens
     ("implementer", "Unstated behaviour.", "proposed task"),
     ("implementer", "Commit gate.", "touched-area tests"),
     ("implementer_transcription", "Commit gate.", "touched-area tests"),
-)
+    # D3: Q-PROC-NOOP (a): the pre-call check in every role; Q-PROC-DIFF (a): the difference-class rule in three
+) + tuple((r, "Background work.", t) for r in pc.SPEC_ROLES for t in ("no-op", "discard")) + tuple(
+    (r, label, t) for r, label in (("implementer", "Build."), ("task_reviewer", "Method."), ("final_reviewer", "Method."))
+    for t in ("fails closed", "second member"))
 DIRECTIVE_HARMLESS = (   # (role, label, old, new): an unpinned word elsewhere in the same paragraph; every check passes
     ("controller", "Input domain.", "Dispatch no task", "Send no task"),
     ("controller", "Rulings.", "Rule at most", "Rule no more than"),
@@ -2844,7 +2886,7 @@ SYNC_UNCHANGED = (
     ("Owner-only decisions.", "c1a4235f2f6d0c3cfb1482b4db6d5ea67151cd261190cb957e07f96aebf8f4df"),
     ("Continuation.", "f41686f6e73c8aafd2a03404fcd5c1f1faf14d30708fef3d54f6f805f598d8e5"),
     ("Budget.", "e7ba7cf9490b69535c51f75708ae6be6aa6fbad3cc4929c14666e1d59cb566c6"),
-    ("Background work.", "7b806027a546591d490568e32e4f1c96437ec9c2a45855dfadde189b69d17c74"),
+    ("Background work.", "7579b8ae93f027525cde521bc13ccc624284a5d15b787fda5434d423b607569a"),   # D3: Q-PROC-NOOP (a)
     ("Report contract.", "42ed636bfe503c4ef9e596474c2ea5ab4a9a89bb2e09ce587a8249225a1eb4d7"),
 )
 

@@ -113,7 +113,7 @@ L1_UNCHANGED = {
         ('Finding class.', '66d28797419b25a59f80ab35dc4d2870a1bd5bd2f49d28f92f79a200c8c1604e'),
         ('Zero bugs.', '5a6303a00548443cb0a9baaf5c8b8c0d81baacf1ae283c8161d1451c60a06b55'),
         ('Budget.', 'e7ba7cf9490b69535c51f75708ae6be6aa6fbad3cc4929c14666e1d59cb566c6'),
-        ('Background work.', '824eb10242c361649d3d1666517fa658637c35ad64851bf59969c5827fdf7293'),
+        ('Background work.', '3f2d545c49b850cf25c299321724f4833dbeb3e777983f60ceff30217caefce0'),   # D3: Q-PROC-NOOP (a)
         ('Report contract.', 'dc7bc77da8add1d4f587f8a58afa9d3704b80204b827c050d096e2827e16f7cd'),
     ),
     'stream_controller': (
@@ -126,7 +126,7 @@ L1_UNCHANGED = {
         ('Finding class.', '66d28797419b25a59f80ab35dc4d2870a1bd5bd2f49d28f92f79a200c8c1604e'),
         ('Zero bugs.', 'fb9bb7b99d5393f05356aa645fa9df253dcb49cc116a20d836b7bb00e135b80f'),
         ('Budget.', 'e7ba7cf9490b69535c51f75708ae6be6aa6fbad3cc4929c14666e1d59cb566c6'),
-        ('Background work.', '7b806027a546591d490568e32e4f1c96437ec9c2a45855dfadde189b69d17c74'),
+        ('Background work.', '7579b8ae93f027525cde521bc13ccc624284a5d15b787fda5434d423b607569a'),   # D3: Q-PROC-NOOP (a)
         ('Report contract.', '191b2e2da3b9a49c28feeffc2d5a5e7808e3d6600ea3e3030853ab67d1179730'),
     ),
     'final_reviewer': (
@@ -139,7 +139,7 @@ L1_UNCHANGED = {
         ('No subagents.', 'ff5dbd4120af31ad1dac544195acfa7ee15e6159aa1f59e89adea252a83d6771'),
         ('Owner-only decisions.', 'da8450b08a114a475935f18c88e79ab55182e177bde7eace26a1394d42137dd6'),
         ('Budget.', 'add9c756a7a13ef11ccb1273ca8efd88ed2cbdfecb17de2ce581fe06a5e2a28e'),
-        ('Background work.', 'e2a0224ff6f220b574a08d491c427637d3b7d6ada3508128409f79f47de93192'),
+        ('Background work.', 'a8502db5ed9c434c87fab671f5294e743c537078aaad621820e20679a23fa4f1'),   # D3: Q-PROC-NOOP (a)
         ('Report contract.', 'c93fd7394fc51b2bf903fa020c7d04f18fc343a9c56e64a40b041860fd91a389'),
     ),
     'task_reviewer': (
@@ -152,7 +152,7 @@ L1_UNCHANGED = {
         ('No subagents.', 'ff5dbd4120af31ad1dac544195acfa7ee15e6159aa1f59e89adea252a83d6771'),
         ('Owner-only decisions.', 'da8450b08a114a475935f18c88e79ab55182e177bde7eace26a1394d42137dd6'),
         ('Budget.', 'add9c756a7a13ef11ccb1273ca8efd88ed2cbdfecb17de2ce581fe06a5e2a28e'),
-        ('Background work.', 'e2a0224ff6f220b574a08d491c427637d3b7d6ada3508128409f79f47de93192'),
+        ('Background work.', 'a8502db5ed9c434c87fab671f5294e743c537078aaad621820e20679a23fa4f1'),   # D3: Q-PROC-NOOP (a)
         ('Report contract.', 'c93fd7394fc51b2bf903fa020c7d04f18fc343a9c56e64a40b041860fd91a389'),
     ),
     'implementer': (
@@ -165,7 +165,7 @@ L1_UNCHANGED = {
         ('No subagents.', 'ff5dbd4120af31ad1dac544195acfa7ee15e6159aa1f59e89adea252a83d6771'),
         ('Owner-only decisions.', '23cf7caeb1da22e6c96c3158e7bbeaf7429e0c3fbfa0bfc6070e1143957b520c'),
         ('Budget.', 'c4fd61d7bde9453b49a1576ce558f18c947114a74f3d6e8f4b4b43a7a6ee8687'),
-        ('Background work.', 'e2a0224ff6f220b574a08d491c427637d3b7d6ada3508128409f79f47de93192'),
+        ('Background work.', 'a8502db5ed9c434c87fab671f5294e743c537078aaad621820e20679a23fa4f1'),   # D3: Q-PROC-NOOP (a)
         ('Report contract.', 'ef86f7b70c5928beb829b93da59b9d59015192ecb9fa97228df839ab1cc7a9f9'),
     ),
     'program_controller': (       # its "Owner-only decisions." paragraph is edited from merged:records (F2)
@@ -176,7 +176,7 @@ L1_UNCHANGED = {
         ('Merge relay.', '48bc6e37f950a76e88635f6d97ffa3828f3b48a3e9c6df1a03fcc48fafeaebeb'),
         ('Continuation.', 'f41686f6e73c8aafd2a03404fcd5c1f1faf14d30708fef3d54f6f805f598d8e5'),
         ('Budget.', 'e7ba7cf9490b69535c51f75708ae6be6aa6fbad3cc4929c14666e1d59cb566c6'),
-        ('Background work.', '7b806027a546591d490568e32e4f1c96437ec9c2a45855dfadde189b69d17c74'),
+        ('Background work.', '7579b8ae93f027525cde521bc13ccc624284a5d15b787fda5434d423b607569a'),   # D3: Q-PROC-NOOP (a)
         ('Report contract.', '42ed636bfe503c4ef9e596474c2ea5ab4a9a89bb2e09ce587a8249225a1eb4d7'),
     ),
 }

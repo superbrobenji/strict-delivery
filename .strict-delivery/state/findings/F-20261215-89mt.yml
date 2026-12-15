@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261215-89mt
+status: open
+source: CI30.4b review 3 (records/ci30-4b-review-3.md, unrelated) and b3 review 4 U2 (records/b3-review-4.md:124)
+severity: LOW
+class: "a worker thread of tests/ci_mutants.py _run_pair (:708-724) that ends on a BaseException that is not an Exception leaves its slot None, and _run_pair returns it: readers of the pair's Results: :958 any(r.timed_out for r in results), :839 any(r.timed_out for r in results), and every other caller of _run_pair (found by git grep -n _run_pair). Folded into the C-b core final-review round (program controller, records 35 brief)"
+siblings: []
+cites:
+  - file: tests/ci_mutants.py
+    lines: 708-724
+    sha: da171f3dcf1e8c61fc1778af87ff6402130db975
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: CI30.4b
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: da171f3dcf1e8c61fc1778af87ff6402130db975
+    by: stream-records
+review_round: 3
+caused_by_change: false
+dimension: worker results of _run_pair read without a check that each worker produced one
