@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261215-nqja
-status: open
+status: closed
 source: C-a.2 review 4b (records/ca-2-review-4b.md, unrelated 2; controller, records 31 log)
 severity: LOW
 class: "guard conditions of tests/ci_changes.py without a planted id: :136 if _matches(form, stem, path) in included (the include decision; line 84 rule 4 gives one id); the generator of review 4b lists no other"
@@ -16,11 +16,16 @@ owner:
   task: C-a.2
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - c595e3427557
 history:
   - status: open
     sha: 725c3d09498bcc5919832c981a0bd10834020913
     by: stream-records
+  - status: closed
+    sha: c595e3427557
+    by: stream-records
 review_round: 4
 caused_by_change: false
 dimension: guard conditions of tests/ci_changes.py without a planted id
+resolved_by: 2026-10-31-strict-delivery-framework

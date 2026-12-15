@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261215-vdw3
-status: open
+status: closed
 source: C-a.2 review 4a (records/ca-2-review-4a.md, 1)
 severity: LOW
 class: "exact path vs near path in the shared-writer exemption test (tests/test_ci_mutants.py:3498 other paths): a prefix fold is killed; a case fold (tests/CI_changes.py), a directory or basename fold (tests/sub/ci_changes.py) and an endswith fold (tests/xci_changes.py) of the exact-key lookup are not"
@@ -16,11 +16,16 @@ owner:
   task: C-a.2
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 83d7b80947d3
 history:
   - status: open
     sha: 725c3d09498bcc5919832c981a0bd10834020913
     by: stream-records
+  - status: closed
+    sha: 83d7b80947d3
+    by: stream-records
 review_round: 4
 caused_by_change: true
 dimension: exact path vs near path in the shared-writer exemption test
+resolved_by: 2026-10-31-strict-delivery-framework

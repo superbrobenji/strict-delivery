@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261215-25fz
-status: open
+status: closed
 source: C-a.2 review 4b (records/ca-2-review-4b.md, unrelated 1)
 severity: LOW
 class: "table header operand counts against the table's ids: :74 is stated as two operands with one id each, but carries three ids; ci-ca2-form-refusal (or to and) is a connective variant whose every kill is also a kill of ci-ca2-form-empty or ci-ca2-form-special; every other counted condition agrees"
@@ -16,11 +16,16 @@ owner:
   task: C-a.2
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - c595e3427557
 history:
   - status: open
     sha: 725c3d09498bcc5919832c981a0bd10834020913
     by: stream-records
+  - status: closed
+    sha: c595e3427557
+    by: stream-records
 review_round: 4
 caused_by_change: false
 dimension: table header operand counts against the table's ids
+resolved_by: 2026-10-31-strict-delivery-framework
