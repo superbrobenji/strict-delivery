@@ -1,0 +1,35 @@
+schema: finding/1
+id: F-20261214-fent
+status: fixed-unpinned
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk25-dfr.md F1
+severity: MEDIUM
+class: "git creations in tests/*.py outside a GitIsolatedTestCase at f4ba2f5 (creation_calls + uncovered over tests/): tests/basemover_cases.py:359 (reaching the clone at :266 and the init at :275, under GIT_CONFIG_GLOBAL=/dev/null at :246)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.3
+pin: null
+ruling: null
+evidence:
+  - 07996667031071fed691e97331b4aac947867deb
+  - 07996667031071fed691e97331b4aac947867deb:tests/basemover_cases.py
+  - 05cc04ef61e6824a408ed156b95a3a8d9b3ff991:.strict-delivery/state/plans/2026-10-31-strict-delivery-framework/mutations/3b.3-upd3-fh.txt
+history:
+  - status: open
+    sha: f4ba2f53788b5768e4f454614e1be22da03c0294
+    by: controller-hk25
+  - status: planned
+    sha: 05cc04ef61e6824a408ed156b95a3a8d9b3ff991
+    by: implementer-hk25h
+  - status: in-progress
+    sha: 05cc04ef61e6824a408ed156b95a3a8d9b3ff991
+    by: implementer-hk25h
+  - status: fixed-unpinned
+    sha: 05cc04ef61e6824a408ed156b95a3a8d9b3ff991
+    by: implementer-hk25h
+review_round: 1
+caused_by_change: true
+dimension: git creations outside a GitIsolatedTestCase (main B6 scan, run-time guard)

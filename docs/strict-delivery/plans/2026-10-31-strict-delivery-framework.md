@@ -3299,7 +3299,7 @@ Blocks 3-6 run as one program after the programs block (owner's `program-create`
 | Stream | Owns |
 |---|---|
 | `runtime` | `gates/hook.py`; `gates/hooks/__init__.py`, `gates/hooks/session_start.py`, `gates/hooks/prompt_submit.py`, `gates/hooks/post_read.py`; `gates/lib/hookio.py`, `gates/lib/session.py`, `gates/lib/transcript.py`, `gates/lib/worktrees.py`; `hooks/hooks.json`; `tests/hookrun.py`, `tests/test_session_store.py`, `tests/test_transcript.py`, `tests/test_worktrees.py`, `tests/test_hookio.py`, `tests/test_hook_entry.py`, `tests/test_hook_session_start.py`; its plan workspace |
-| `bash` | `gates/lib/shellscan.py`, `gates/lib/bashpolicy.py`, `gates/hooks/pre_bash.py`; `gates/lib/gitinfo.py` (additive only); `gates/tools/githooks.py` (additive refactor only); `tests/test_shellscan.py`, `tests/test_bashpolicy.py`, `tests/test_hook_bash.py`; its plan workspace |
+| `bash` | `gates/lib/shellscan.py`, `gates/lib/bashpolicy.py`, `gates/hooks/pre_bash.py`; `gates/lib/gitinfo.py` (additive only); `gates/tools/githooks.py` (additive refactor only); `tests/test_shellscan.py`, `tests/test_bashpolicy.py`, `tests/test_hook_bash.py`, `tests/test_hook_bash_actors.py`, `tests/test_hook_bash_rules.py`, `tests/hook_bash_support.py`; its plan workspace |
 | `tools` | `gates/hooks/pre_edit.py`, `gates/hooks/pre_agent.py`, `gates/hooks/subagent_stop.py`; `tests/test_hook_edit.py`, `tests/test_hook_agent.py`; its plan workspace |
 | `package` | `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`; `gates/lib/plugin.py`; `gates/__main__.py`, `gates/producers.py`, `gates/run_all.py`, `tests/test_run_all.py` (controller ruling, binding for the program of blocks 3-6); `tests/test_plugin_manifest.py`; its plan workspace |
 

@@ -66,6 +66,29 @@ only), so the target project can be in any language.
 - Large efforts run as programs of parallel streams: a program controller, one stream controller
   per stream, and workers dispatched by role under a fixed contract.
 
+### Known limits of the Bash hook
+
+The Bash hook reads the text of a command; it does not run the command and does not read every file git reads. These limits are
+known, each with its record or row:
+
+- The command-text checks have gaps:
+  - Git's legacy remote sources (`.git/remotes/<name>` and `.git/branches/<name>`) and `url.<base>.insteadOf` are not read, so a fetch
+    or pull whose refspec destination comes from one of them is not seen (finding F-20261210-xuaj, Task 3b.4, planned for v0.1.1).
+  - A non-ASCII case alias of the base branch name is compared exactly, not folded. Only the ASCII case is folded: `Main` and
+    `MAIN` count as `main`.
+  - The plan's stated limits ("Stated limits (narrow promise)" in the Task 3b.3 row of
+    [the framework plan](strict-delivery/plans/2026-10-31-strict-delivery-framework.md), line 3794): a host call that is not `git`
+    or `gh` (`curl` with a token) passes; a `gh` alias or extension made before the session passes; a git external subcommand
+    (`git mypush`, `git-push` on `PATH`) passes; a script file or interpreter whose command text names none of the checked words
+    (`sh c.sh`, `python3 x.py`) passes, because its text is not in the command; host branch protection on the base branch is the
+    backstop for a push the checks miss. One more limit is the code's, not the plan's: a command word split by an expansion
+    (`git ${P}ush origin main`) passes. Words of a git write inside an interpreter's text (`python3 -c '...git push...'`) are
+    refused, so they are not a limit.
+  - Local base-branch moves outside these checks are covered by the host's branch rules where they are set; Task 3b.4 follows in v0.1.1.
+- The commit hook's unstaged check (finding F-20261129-usi6) reads `git status`, not a content diff. A file under line-ending
+  normalisation (`core.autocrlf` set to `true` or `input`, or `text` or `eol` attributes) can therefore be listed as unstaged, and the
+  commit is refused until `git add` stages it again.
+
 ### Profiles
 
 | | light | standard | strict |

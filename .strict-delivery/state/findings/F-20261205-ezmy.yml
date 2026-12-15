@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261205-ezmy
-status: open
+status: fixed-unpinned
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk12-3b2-fix8-review.md Finding 2
 severity: LOW
 class: "bool-valued nodes of bashpolicy.py and pre_bash.py with no id whose old text spans them (cov2.py at 1bc094b, TOTAL 2): bashpolicy.py:571 (only id CV-B571-1 dropped as equivalent; negation killed), bashpolicy.py:765 shell = value.startswith('!') (outside the generator's dimension)"
@@ -13,11 +13,22 @@ owner:
   task: 3b.2
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 346573ab42df327f6f707e1c77dbc1d69ccb8c6c
+  - tests/test_bashpolicy.py
 history:
   - status: open
     sha: 1bc094b9720132f4a93f896689eeb92c4914fc85
     by: controller
+  - status: planned
+    sha: 346573ab42df327f6f707e1c77dbc1d69ccb8c6c
+    by: implementer-hk18-p1
+  - status: in-progress
+    sha: 346573ab42df327f6f707e1c77dbc1d69ccb8c6c
+    by: implementer-hk18-p1
+  - status: fixed-unpinned
+    sha: 346573ab42df327f6f707e1c77dbc1d69ccb8c6c
+    by: implementer-hk18-p1
 review_round: 8
 caused_by_change: true
 dimension: condition lines without a live planted bug

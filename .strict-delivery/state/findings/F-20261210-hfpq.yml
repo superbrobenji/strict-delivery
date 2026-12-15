@@ -1,0 +1,33 @@
+schema: finding/1
+id: F-20261210-hfpq
+status: fixed-unpinned
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk15-3b2f-p1-rv.md F3
+severity: LOW
+class: "(a) dropped ids of 3b.2-F.py whose cited rule does not hold: R7-4, R7-8, R7-28, R7-29, R7-31, R7-32, R7-34, R7-36, R7-39, R7-42, R7-48, R7-49, R7-50, R7-52, R7-53, R7-56, R7-58, R7-59, R7-61, R7-70, R7-73, R7-74, R7-75 (cut 1 cited for guard conditions; cut 4 cited for brace-name fd operands the R7_FDS matrix does not enumerate); (b) A2 members without a test: cached_property, abstractstaticmethod"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2-F
+pin: null
+ruling: null
+evidence:
+  - c31ac5b27ae824787e1883c5dd70cfeaeb3bbcde:tests/test_bashpolicy.py
+history:
+  - status: open
+    sha: c270189ef2130d156fe8a12eee5fde59a83ad721
+    by: controller-hk15
+  - status: planned
+    sha: c31ac5b27ae824787e1883c5dd70cfeaeb3bbcde
+    by: implementer
+  - status: in-progress
+    sha: c31ac5b27ae824787e1883c5dd70cfeaeb3bbcde
+    by: implementer
+  - status: fixed-unpinned
+    sha: c31ac5b27ae824787e1883c5dd70cfeaeb3bbcde
+    by: implementer
+review_round: 1
+caused_by_change: true
+dimension: dropped-id reasons and A2 members

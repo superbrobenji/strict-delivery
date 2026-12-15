@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261210-xuaj
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk16-3b3-fix2.md stated limits of F2 (line 40)
+severity: LOW
+class: "fetch/pull destinations from legacy .git/remotes/<name> Pull: lines, .git/branches/<name>, and url.<x>.insteadOf are not read by the c9e9 refspec check"
+siblings: []
+cites: []
+repro: "ch/hk16-3b3-fix2.md line 40 (stated limits of F2): `.git/remotes/<name>` and `.git/branches/<name>` legacy remote files (their `Pull:` lines) and `url.<x>.insteadOf` are not read by the c9e9 refspec check; a fetch or pull whose destination comes from one of them is not seen. Registered to Task 3b.4 (row draft ch/hk16-task-3b4-row.md, not yet in the plan)."
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.4
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: ae335ff7837f12b9d962b943dcac946426b7c2e3
+    by: implementer-hk17g
+review_round: 3
+caused_by_change: false
+dimension: fetch destination sources not read
