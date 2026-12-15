@@ -17,6 +17,7 @@ import unittest
 from unittest import mock
 
 from tests import ci_shards
+from tests import test_ci_changes as chg  # F-20261215-f9pa: its file_text, file_bytes and checked_listing are the real-tree readers here
 from tests import test_self_adoption as sa
 from tests.helpers import within
 
@@ -48,7 +49,7 @@ HEAD_MODULES = frozenset([
 
 def real_modules():
     """The module names at the top of tests/, by a hand-written filter (M1's second oracle)."""
-    return sorted(n[:-3] for n in os.listdir(TESTS) if re.fullmatch(r"test[A-Za-z0-9_]*\.py", n))
+    return sorted(n[:-3] for n in chg.checked_listing(REPO, "tests") if re.fullmatch(r"test[A-Za-z0-9_]*\.py", n))
 
 
 def sized(size):
@@ -415,8 +416,7 @@ class WeightTableTest(FixtureCase):
         self.assertEqual(sorted(HEAD_MODULES - set(real_modules())), [])  # and each still has its file
 
     def test_the_comment_names_the_runs_and_the_size_rule_constant(self):  # row 8: the method and the runs are written above the table
-        with open(os.path.join(TESTS, "ci_shards.py"), encoding="utf-8") as fh:
-            source = fh.read()
+        source = chg.file_text(REPO, "tests/ci_shards.py")
         head = source.split("WEIGHTS = {")[0]
         for run_id in ("46325468288", "46318328619"):
             self.assertIn(run_id, head)
@@ -545,8 +545,7 @@ class OutcomeTest(FixtureCase):
         word = "Exception" + "Group"
         star = "except" + "*"  # Task CImut.T5 (row 0c): the `except` form of exception groups is a syntax error before 3.11
         for rel in ("tests/ci_shards.py", "tests/test_ci_shards.py"):
-            with open(os.path.join(REPO, rel), encoding="utf-8") as fh:
-                text = fh.read()
+            text = chg.file_text(REPO, rel)
             self.assertNotIn(word, text, rel)  # the base class of exception groups ends in the same word
             self.assertNotIn(star, text, rel)
             self.assertIsNone(re.search(r"except\s*\*", text), rel)
@@ -1057,8 +1056,7 @@ class CommandLineTest(unittest.TestCase):
 
 class SourcePinTest(unittest.TestCase):
     def test_the_number_line_is_byte_identical(self):  # row 10: .strict-delivery/mutants/CI3.py (ci3-killed) targets this line
-        with open(os.path.join(TESTS, "ci_shards.py"), encoding="utf-8") as fh:
-            lines = fh.read().split("\n")
+        lines = chg.file_text(REPO, "tests/ci_shards.py").split("\n")
         want = ('NUMBER = re.compile(r"[1-9][0-9]{0,5}")  # at most six digits, so int() never sees long text (4300-digit limit '
                 'of 3.11+)')
         self.assertEqual(lines.count(want), 1)
@@ -1068,7 +1066,7 @@ class SourcePinTest(unittest.TestCase):
 class WorkflowTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.text = sa.read_text(os.path.join(REPO, sa.WORKFLOW))
+        cls.text = chg.file_text(REPO, sa.WORKFLOW)
         cls.gates = sa.job_text(cls.text, "gates")
         cls.shard = sa.job_text(cls.text, "shard")
 
