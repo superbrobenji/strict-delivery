@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261215-shge
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c49-4e1-g1b-rev.md U1 (unrelated)
+severity: LOW
+class: a CLAUDE.md or .gitignore that is a symlink, FIFO or directory at upgrade's first read and a text file at its second read gets old None and is written by managed.apply (CREATE), not refused as R39-1 requires of a file present at plan; identical at dc62f3ee and bc476f35 (C139 RACE cell, c139.hlz7AW/g1b_check.py out313.txt :65); a narrow window
+siblings: []
+cites:
+  - file: gates/tools/upgrade.py
+    lines: "529"
+    sha: bc476f35
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: bc476f35d51ad3f01b007fc3c80d8fe64ce456ac
+    by: stream-config-49
+review_round: 2
+caused_by_change: false
+dimension: a block file whose kind changes between upgrade's two reads
