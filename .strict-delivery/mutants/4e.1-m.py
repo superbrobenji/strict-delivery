@@ -28,6 +28,9 @@
 # tests whatever its `cannot read` line does; 4e1m-45 therefore changes only that line (`raise _cannot(...)` to a bare `raise`).
 # Owner answer Q-DEN-C91 (a), 2026-12-14: 4e1m-43, -44, -45, -46 and -47 are the five `cannot read` clauses next to `_on_root`'s
 # (4e1m-17); the CI mutants run decides whether they are dead code, and a survivor among them is removed as dead code later (:77).
+# Child A2b-F (F-20261214-8myv): the `try/except ManagedError` around `_recheck` in `apply`'s write loop maps a raise to `_fail(str(e),
+# written)`. It is error mapping, not a guard (:84.1), and a finding fixed with a red-on-parent transcript needs no planted bug for the
+# same line (:89.5): none planted. No old text of this table, of 6R.2-F.py or of 6R.2.py is on those lines (`git grep -n -i recheck` is empty).
 M = {
     '4e1m-01': ('gates/lib/managed.py', '            return _absent(root, path, parts[:i])\n', '            return ("absent",)\n'),
     '4e1m-02': ('gates/lib/managed.py', '    except _NotDirectory as e:\n        return ("conflict", _PARENT % e.args[0])\n    except FileNotFoundError:\n        pass\n', '    except KeyError as e:\n        return ("conflict", _PARENT % e.args[0])\n    except FileNotFoundError:\n        pass\n'),
