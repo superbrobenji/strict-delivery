@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261215-7ikn
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c47-fr1c-2b-rev2a.md RB1
+severity: LOW
+class: "table comments naming a dropped id inside an id range (the xtb6 fix matched explicit ids only): .strict-delivery/mutants/4d.4-b.py:288 '4d4-b-117 to -129 are new' spans the dropped -120 (the one member; scratch c130.CJGQ1m/table.py)"
+siblings: []
+cites:
+  - file: .strict-delivery/mutants/4d.4-b.py
+    lines: "288"
+    sha: 3222d0d035173bfc711543a0c144bc7594395418
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 9450f650aa1b2622d7203903dc342066b54d1838
+    by: stream-config-47
+review_round: 2
+caused_by_change: true
+dimension: table comments naming a dropped id inside a range

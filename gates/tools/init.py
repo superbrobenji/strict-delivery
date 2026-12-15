@@ -79,7 +79,7 @@ class _Extra:
     hooks_dir: Optional[str] = None
     hooks_refused: bool = False  # ``_plan_hooks`` already refused the hooks directory (a conflict line of its own)
     hook_names: list = field(default_factory=list)  # every hook init plans or keeps there: missing, stale, ok
-    labelled: list = field(default_factory=list)  # F-20261213-7aw3: the object (as ``_shown`` gives it) a ``_plan_hooks`` line names by a label
+    labelled: list = field(default_factory=list)  # F-20261213-7aw3: the object (as ``_shown`` gives it) a ``_plan_hooks`` line names by a label (the line itself is left out when an earlier line names the object: F-20261213-usck)
     context_path: Optional[str] = None
     diffs: list = field(default_factory=list)  # (path, old, new)
     actions: list = field(default_factory=list)  # (path, new) from managed.plan
@@ -642,7 +642,7 @@ def _doctor_layout(paths: dict) -> list:
     return out
 
 
-def _doctor_planned(paths: dict, files: list, dirs: list, reported: list) -> list:
+def _doctor_planned(paths: dict, files: list, dirs: list, reported: list, labelled: list) -> list:
     """Q-CFG21-1 (a) (the same owner answer; F-20261129-4uxf, cause (b): a configured path against init's own planned
     paths): one conflict line for each configured path whose written tree ``doctor`` FAILs because of a file or a
     directory init plans. ``files`` are the planned files, ``dirs`` the directories git keeps there (``.git``,
@@ -654,10 +654,13 @@ def _doctor_planned(paths: dict, files: list, dirs: list, reported: list) -> lis
     directory, ``reviews`` equal to a planned file or below one, and ``claims`` holding a planned ``.yml`` file directly
     (``doctor.registers``). Compared under the ASCII map (Note H-1), the configured spelling shown, the outer path first.
     One line per fault (F-20261125-iu7y): a configured path that an earlier conflict line (``reported``) already names, or
-    lies below, gets no line here (``index`` equal to ``.claude`` is ``_context_overlap``'s line already)."""
+    lies below, gets no line here (``index`` equal to ``.claude`` is ``_context_overlap``'s line already). F-20261213-usck (the same
+    rule): nor does a configured path equal to an object a ``_plan_hooks`` line labels (``labelled``, as ``_doctor_existing`` reads it:
+    the hooks directory a link to a directory, ``architecture`` equal to ``.git/hooks``); that line runs before this one and stands."""
     f = {k: _fold(v) for k, v in paths.items()}
     seen = _reported_names(reported, _spaced([*paths.values(), *files]))
-    quiet = [k for k, v in paths.items() if _is_reported(v, seen)]
+    labels = [_fold(p) for p in labelled]
+    quiet = [k for k, v in paths.items() if _is_reported(v, seen) or f[k] in labels]
     planned_dirs = []
     for p in dirs + files:
         parts = p.split("/")
@@ -1047,12 +1050,9 @@ def _existing_lines(root: str, cfg: dict, writes: list, installs: list, judged: 
         if faulted and ln.id == "doctor.githooks.hooks-path":
             continue  # the hooks directory the path names has its line already: one fault, one line
         head = obj
-        if ln.id == "doctor.indexes":  # doctor cuts the head at the first ``: ``, and maps a head that is no path on disk to the config
-            full = max((v for v in keys if ln.reason.startswith(v + ": ")), key=len, default=None)  # a configured path that holds ``: ``
+        if ln.id == "doctor.indexes":  # an unnormalised head below a configured path (``p/``, ``p//x``, ``p/./x``, ``p/../x``) is no path on disk: doctor maps it to the config, and the line names it by its head
             cut = ln.reason.split(": ", 1)[0]
-            if full is not None and len(full) > len(cut):
-                head = full
-            elif obj == doctor.CONFIG and (cut in keys or any(cut.startswith(v + "/") for v in keys)):  # a configured path or one below it
+            if obj == doctor.CONFIG and any(cut.startswith(v + "/") for v in keys):
                 head = cut
         if ln.id in ("doctor.indexes", "doctor.registers", "doctor.extras") and (
                 head in keys or head == CI_PATH or any(head.startswith(v + "/") for v in keys)):
@@ -1197,15 +1197,24 @@ def _plan_hooks(root: str, answers: dict, conflicts: list, notes: list, extra: _
     fw = githooks.framework_dir()
     hooks = gitinfo.hooks_dir(root)
     extra.hooks_dir = hooks
+    named = _named_objects(conflicts, _spaced(extra.cfg["paths"].values()))  # the objects the steps before this one name (``_dir_plan``, managed)
+
+    def label(text: str, obj: str) -> None:
+        """F-20261213-usck (one line per object, F-20261211-y6iv; the step that runs first in ``_build`` keeps its line): ``text`` labels
+        ``obj`` (a hook file or the hooks directory) and stands unless an earlier line names that very object (equal, as ``_doctor_existing``
+        compares the labelled objects: a label names its own object only, F-20261213-uyxs, so the line of a hook file or of the hooks
+        directory below a named parent stands). The object is labelled for ``_doctor_planned`` and ``_doctor_existing`` either way."""
+        shown = _shown(root, obj)
+        if _fold(shown) not in named:
+            conflicts.append(text)
+        extra.labelled.append(shown)
     value = githooks._hooks_path(root)
     if value is not None:
-        conflicts.append("core.hooksPath is set (%s); unset it to install the hooks" % value)
-        extra.labelled.append(_shown(root, hooks))  # the line of the hooks directory (git's ``--git-path hooks``), by its setting
+        label("core.hooksPath is set (%s); unset it to install the hooks" % value, hooks)  # the hooks directory (git's ``--git-path hooks``), by its setting
         extra.hooks_refused = True
         return
     if _hooks_dir_blocked(hooks):
-        conflicts.append("%s: exists and is not a directory" % hooks)
-        extra.labelled.append(_shown(root, hooks))  # the line shows the absolute path
+        label("%s: exists and is not a directory" % hooks, hooks)  # the line shows the absolute path
         extra.hooks_refused = True
         return
     try:
@@ -1218,8 +1227,7 @@ def _plan_hooks(root: str, answers: dict, conflicts: list, notes: list, extra: _
             state = line.reason
             name = line.id.split(".", 1)[1]
             if state == "foreign":
-                conflicts.append("githooks.%s: foreign" % name)
-                extra.labelled.append(_shown(root, os.path.join(hooks, name)))
+                label("githooks.%s: foreign" % name, os.path.join(hooks, name))
                 foreign.append(name)
             elif state == "missing":
                 extra.hooks.append(name)
@@ -1324,7 +1332,7 @@ def _build(root: str, answers: dict) -> tuple:
         hooks_rel = os.path.relpath(extra.hooks_dir, root) if extra.hook_names else ""
         hook_files = [hooks_rel + "/" + n for n in extra.hook_names if not hooks_rel.startswith("..")]
         git_dirs = [d for d in (".git", ".git/hooks") if os.path.isdir(os.path.join(root, d))]
-        conflicts.extend(_doctor_planned(cfg["paths"], planned_files + hook_files, git_dirs, conflicts))  # the same, cause (b)
+        conflicts.extend(_doctor_planned(cfg["paths"], planned_files + hook_files, git_dirs, conflicts, extra.labelled))  # the same, cause (b)
         conflicts.extend(_over_long(root, cfg["paths"], extra.dirs, planned_files + hook_files
                                     + [os.path.join(extra.hooks_dir, n) for n in extra.hook_names if hooks_rel.startswith("..")]))
         if extra.migrate:
@@ -1617,7 +1625,7 @@ def _run(sub: str, ns) -> int:
             _show_plan(plan, extra)
         return 0
     if _idle(plan, extra):
-        _out("no changes\n")  # PO6, IN3; a note of D-Q5 (a) follows it, as on ``plan`` (PO7)
+        _out("no changes\n")  # PO6, IN3; the Q13 note of an initialised repository (``protect_base`` or ``migrate`` asked) follows it, as on ``plan`` (PO7)
     for n in plan.notes:
         _out("note: %s\n" % safe_text(n))
     written: list = []

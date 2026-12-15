@@ -8,20 +8,20 @@
 # descriptor is no output), the second operand `plans in faults` of the pair guard (the guard is one set test: both keys fault together or not at all),
 # the repeated message "cannot be read (%s)" of `_read_data`'s second handler (one id per distinct message: the first stands for it), `range(1, len(parts))` of
 # `_escape_fault` as `range(0, len(parts))` or `range(1, len(parts) + 1)` (the empty prefix resolves to the root, which lies inside; the whole path is outside already: the same result).
-# Since the fix of F-20261211-y6iv and -ijdr (round 1 of Task 4d.4 part B): `_named_objects` (the names a plan line holds) and `_escape_fault`'s object; ids 4d4-b-46 to -52.
+# Since the fix of F-20261211-y6iv and -ijdr (round 1 of Task 4d.4 part B): `_named_objects` (the names a plan line holds) and `_escape_fault`'s object; ids 4d4-b-46 to -52 (-46 is dropped below).
 # Since the fix of F-20261211-4a2u (round 1 part b1, review 1 F3): `_unreadable_fault`, `_directory_fault`, `_overview_fault`'s and `_context_fault`'s content judges and the
-# workflow block of `_doctor_existing`; ids 4d4-b-53 to -69. Not planted: the constants (`_REASON_MAX`, the doctor check names of `_EXISTING`), the lambda of the context row.
+# workflow block of `_doctor_existing`; ids 4d4-b-53 to -69 (-53, -67, -68 and -69 are dropped below). Not planted: the constants (`_REASON_MAX`, the doctor check names of `_EXISTING`), the lambda of the context row.
 # Since the fix of F-20261211-4a2u (round 1 part b2): `_hooks_fault` (base from `doctor._locate`, the `_dir_safe` open check), `_shown`, `_hook_entry_faults`, `_workflow_fault`
-# and the three new branches of `_doctor_existing`; ids 4d4-b-70 to -91. Not planted: `"/".join(parts) or "."` (the root itself unopenable: unreachable), the arguments of the calls.
+# and the three new branches of `_doctor_existing`; ids 4d4-b-70 to -91 (-70 is dropped below). Not planted: `"/".join(parts) or "."` (the root itself unopenable: unreachable), the arguments of the calls.
 # Since the merge of part A (b763146): `_hooks_installed` and `_ci_line` are called with doctor's reader and manifest (ids 4d4-b-74 and -75 re-pointed to the new text; the
 # arguments are no condition, :100) and `_overview_fault` refuses a link, as doctor's reader does (`<rel>: is a symlink`); ids 4d4-b-92 (the condition) and -93 (the message).
-# Since the review 5 fixes (F-20261212-4gip, -itq8, -mnwe): `_load_config` refuses a parent link and a last-component link that resolves (ids 4d4-b-97 to -101; -94 and -95
+# Since the review 5 fixes (F-20261212-4gip, -itq8, -mnwe): `_load_config` refuses a parent link and a last-component link that resolves (ids 4d4-b-97 to -101, -97 dropped below; -94 and -95
 # were two operand ids on one condition the generated ci-off matrix enumerates: -95 dropped, :84.4); `_overview_fault` refuses a symlinked parent (ids 4d4-b-102 to -105).
 M = {
     '4d4-b-1': ('gates/tools/init.py', '            if e.errno == errno.ENAMETOOLONG:\n', '            if e.errno != errno.ENAMETOOLONG:\n'),
-    # dropped 4d4-b-2: it shifted the operand of `i == len(parts) - 1` (-2); stream-common :84.2 plants only `!=` for `==` (review 1 F6, F-20261211-ijdr); 4d4-b-46 is the `!=` id
+    # dropped 4d4-b-2: it shifted the operand of `i == len(parts) - 1` (-2); stream-common :84.2 plants only `!=` for `==` (review 1 F6, F-20261211-ijdr); 4d4-b-46, its `!=` id, is dropped too (below)
     # re-pointed in the fix of F-20261211-4a2u (`_read_fault` became `_read_data`, which returns the bytes with the fault; the call of `_doctor_existing` takes `cfg`): 4d4-b-14, -15, -19, -29, -45
-    # dropped 4d4-b-3: it shifted the operand of `i == len(parts) - 1` (+0); the same rule, the same replacement 4d4-b-46
+    # dropped 4d4-b-3: it shifted the operand of `i == len(parts) - 1` (+0); the same rule; its replacement 4d4-b-46 is dropped too (below)
     # re-pointed in the fix of F-20261211-y6iv, -ijdr (their old text changed with `_walk_fault`'s `where` and the judges' `(object, reason)` result; same mutation): 4d4-b-12, -13, -26 to -32, -37 to -43
     # dropped 4d4-b-4: `last == "file"` -> `last != "file"` on `_walk_fault`'s last-component test (stream-common :84.5: F-20261210-58db, whose fix added the line, has the red-on-parent transcript mutations/4d4-b.md, red at 2f9b4e4; planted-bug-audit-2026-12-15.md; 4d4-b-5 stays on the line)
     '4d4-b-5': ('gates/tools/init.py', '        if i == len(parts) - 1 and last == "file":\n', '        if i == len(parts) - 1 or last == "file":\n'),
@@ -40,11 +40,11 @@ M = {
     '4d4-b-18': ('gates/tools/init.py', 'one directory; doctor refuses this layout (doctor.indexes)', 'one folder; doctor refuses this layout (doctor.indexes)'),
     '4d4-b-19': ('gates/tools/init.py', '        if not stat.S_ISREG(os.fstat(fd).st_mode):\n            return None, "is not a regular file"', '        if stat.S_ISREG(os.fstat(fd).st_mode):\n            return None, "is not a regular file"'),
     '4d4-b-20': ('gates/tools/init.py', '        if fd >= 0:\n            os.close(fd)', '        if True:\n            os.close(fd)'),
-    # re-pointed in the fix of F-20261211-4a2u (fix round 1 part b2: `_hooks_fault` takes its base from `doctor._locate`; the inside-or-outside test is now `_shown`'s): 4d4-b-21 to -23, -25, -45
-    # dropped 4d4-b-21: `rel == ".."` -> `rel != ".."` in `_shown` (stream-common :84.5: F-20261210-58db, whose fix added the line, has the red-on-parent transcript mutations/4d4-b.md; planted-bug-audit-2026-12-15.md)
+    # re-pointed in the fix of F-20261211-4a2u (fix round 1 part b2: `_hooks_fault` takes its base from `doctor._locate`; the inside-or-outside test is now `_shown`'s): 4d4-b-22, -23, -25, -45 (4d4-b-21 is dropped below)
+    # dropped 4d4-b-21: `rel == ".."` -> `rel != ".."` in `_shown` (stream-common :84.5: F-20261211-4a2u, whose fix round 1 part b2 (812a9b30) added the line, has the red-on-parent transcript mutations/4d4-b-fr1c.md; planted-bug-audit-2026-12-15.md)
     '4d4-b-22': ('gates/tools/init.py', 'rel.startswith(".." + os.sep) else rel', 'rel.startswith("..") else rel'),
     '4d4-b-23': ('gates/tools/init.py', '    return path if rel == ".." or rel.startswith(".." + os.sep) else rel', '    return path if rel == ".." and rel.startswith(".." + os.sep) else rel'),
-    # dropped 4d4-b-24: `githooks._hooks_path(root) is not None` is gone (a hooks path outside the root is judged when it lies in the common git directory, U2); 4d4-b-70 is the `found is None` id
+    # dropped 4d4-b-24: `githooks._hooks_path(root) is not None` is gone (a hooks path outside the root is judged when it lies in the common git directory, U2); 4d4-b-70, the `found is None` id, is dropped too (below)
     '4d4-b-25': ('gates/tools/init.py', '    if fault is None:\n        return None\n    return shown, "%s (git hooks directory)', '    if fault is not None:\n        return None\n    return shown, "%s (git hooks directory)'),
     '4d4-b-26': ('gates/tools/init.py', '    if fault is not None or not present:\n        return None if fault is None', '    if fault is None or not present:\n        return None if fault is None'),
     '4d4-b-27': ('gates/tools/init.py', '    if fault is not None or not present:\n        return None if fault is None', '    if fault is not None or present:\n        return None if fault is None'),
@@ -69,7 +69,7 @@ M = {
     # re-pointed in FR1-c child 2a1 (the call passes `writes, extra.hooks` after `extra.labelled`, so the old text is a prefix of the line; same mutation): 4d4-b-45
     '4d4-b-45': ('gates/tools/init.py', '_doctor_existing(root, cfg, version, answers, not extra.hooks_refused, conflicts, extra.labelled,', '_doctor_existing(root, cfg, version, answers, extra.hooks_refused, conflicts, extra.labelled,'),
     # F-20261211-ijdr F6 (the `!=` id of `_walk_fault`'s last-component guard) and the guards added by the fix of F-20261211-y6iv, -ijdr F5
-    # dropped 4d4-b-46: `i == len(parts) - 1` -> `!=` on the same `_walk_fault` line as 4d4-b-4 and -5 (stream-common :84.5: F-20261210-58db added the line, red-on-parent transcript mutations/4d4-b.md; F-20261211-y6iv, which re-planted this id, has mutations/4d4-b-fr1.md; planted-bug-audit-2026-12-15.md)
+    # dropped 4d4-b-46: `i == len(parts) - 1` -> `!=` on the same `_walk_fault` line as 4d4-b-5 (4d4-b-4, on the same line, is dropped too; stream-common :84.5: F-20261210-58db added the line, red-on-parent transcript mutations/4d4-b.md; F-20261211-y6iv, which re-planted this id, has mutations/4d4-b-fr1.md; planted-bug-audit-2026-12-15.md)
     '4d4-b-47': ('gates/tools/init.py', '        if pair is not None:\n', '        if pair is None:\n'),
     '4d4-b-48': ('gates/tools/init.py', '        if parent is not None:\n', '        if parent is None:\n'),
     '4d4-b-49': ('gates/tools/init.py', '        if not _within(os.path.realpath(os.path.join(root, *parts[:i])), base):\n', '        if _within(os.path.realpath(os.path.join(root, *parts[:i])), base):\n'),
@@ -94,7 +94,7 @@ M = {
     # dropped 4d4-b-67: its operand `fault[0] == CI_PATH` is gone (a parent of the workflow that is no directory is refused, F-20261211-4a2u fix round 1 part b2); 4d4-b-91 is the `fault is not None` id
     # dropped 4d4-b-69: the same operand `fault[0] == CI_PATH` (the `!=` variant); gone with it
     # dropped 4d4-b-68: the label "CI workflow" -> "CI workflows" in the workflow block (stream-common :84.5: F-20261211-4a2u, whose fix round 1 part b1 added the line, has the red-on-parent transcript mutations/4d4-b-fr1b.md; planted-bug-audit-2026-12-15.md)
-    # fix round 1 part b2 (F-20261211-4a2u: W, K1, K2, U2, D): `_hooks_fault`'s base from `doctor._locate` and its open check, `_hook_entry_faults`, `_workflow_fault`, their calls in `_doctor_existing`; ids 4d4-b-70 to -91
+    # fix round 1 part b2 (F-20261211-4a2u: W, K1, K2, U2, D): `_hooks_fault`'s base from `doctor._locate` and its open check, `_hook_entry_faults`, `_workflow_fault`, their calls in `_doctor_existing`; ids 4d4-b-70 to -91 (-70 is dropped below)
     # dropped 4d4-b-70: `if found is None:` -> `is not None` in `_hooks_fault` (stream-common :84.5: F-20261211-4a2u, whose fix round 1 part b2 added the line, has the red-on-parent transcript mutations/4d4-b-fr1c.md; planted-bug-audit-2026-12-15.md)
     '4d4-b-71': ('gates/tools/init.py', '    if fault is None and not doctor._dir_safe(base, parts):', '    if fault is not None and not doctor._dir_safe(base, parts):'),
     '4d4-b-72': ('gates/tools/init.py', '    if fault is None and not doctor._dir_safe(base, parts):', '    if fault is None and doctor._dir_safe(base, parts):'),
@@ -157,8 +157,9 @@ M = {
     '4d4-b-117': ('gates/tools/init.py', 'ln.reason == doctor.FAILED_INDEXES:', 'ln.reason != doctor.FAILED_INDEXES:'),
     '4d4-b-118': ('gates/tools/init.py', '        if (not judged and ln.id.startswith("doctor.githooks.")) or _fold(obj) in labels:', '        if (judged and ln.id.startswith("doctor.githooks.")) or _fold(obj) in labels:'),
     '4d4-b-119': ('gates/tools/init.py', '        if faulted and ln.id == "doctor.githooks.hooks-path":', '        if not faulted and ln.id == "doctor.githooks.hooks-path":'),
-    # dropped 4d4-b-120: `len(full) > len(cut)` -> `<` (stream-common :84.2: `>` -> `<` is not a boundary variant; planted-bug-audit-2026-12-15.md; its line init.py:1056 also goes dead with a5ja in child 2b)
-    '4d4-b-121': ('gates/tools/init.py', '            elif obj == doctor.CONFIG and (cut in keys', '            elif obj != doctor.CONFIG and (cut in keys'),
+    # dropped 4d4-b-120: `len(full) > len(cut)` -> `<` (stream-common :84.2: `>` -> `<` is not a boundary variant; planted-bug-audit-2026-12-15.md; its line is gone: the `full` branch of init.py `_existing_lines` was dead after the a5ja fix, 84f832e3, member b, and child 2b-2a removed it)
+    # re-pointed in FR1-c child 2b-2a (the `elif` is an `if` and the `cut in keys or` operand is removed with the dead `full` branch; same mutation): 4d4-b-121
+    '4d4-b-121': ('gates/tools/init.py', '            if obj == doctor.CONFIG and any(cut.startswith(v + "/") for v in keys):', '            if obj != doctor.CONFIG and any(cut.startswith(v + "/") for v in keys):'),
     '4d4-b-122': ('gates/tools/init.py', '            obj = where if fault is not None and where else head', '            obj = where if fault is None and where else head'),
     '4d4-b-123': ('gates/tools/init.py', '        if _fold(obj) in labels:  # the object a', '        if _fold(obj) not in labels:  # the object a'),
     '4d4-b-124': ('gates/tools/init.py', '        if _is_reported(obj, names):\n            continue\n        what, reasons, checks = grouped[obj]', '        if not _is_reported(obj, names):\n            continue\n        what, reasons, checks = grouped[obj]'),
@@ -286,7 +287,7 @@ KILL = {
 }
 # FR1-c child 2a1: no old id is dropped (planted-bug-drops.txt lists none of this table); 4d4-b-117 to -129 are new. FR1-c child 2a2-a (F-20261215-2u8j): the guards among them are -117, -118, -119, -123, -124 and -126;
 # -127 and -128 are messages, so not in GUARD. 4d4-b-121, -122, -125 and -129 are one hand-picked id each, outside GUARD (stream-common :84.1, the reading of -113 to -115 below): -121 and -122 and -129 pick the head and the
-# object a refusal line names (gates/tools/init.py `_existing_lines`, the `elif obj == doctor.CONFIG` branch, the `_walk_fault` object, the `head in keys` test), -125 strips the reason's prefix; none decides whether a state is refused.
+# object a refusal line names (gates/tools/init.py `_existing_lines`, the `if obj == doctor.CONFIG` branch, the `_walk_fault` object, the `head in keys` test), -125 strips the reason's prefix; none decides whether a state is refused.
 # 4d4-b-113 to -115 are not in GUARD (stream-common :84.1, the controller's reading of F-20261213 E2): `_spaced`'s filter (gates/tools/init.py:511) and `_mask`'s lookahead pieces (:525-526) only pick
 # the names of a conflict line's head out of its text; none of them refuses input, checks a permission, a path or safety, so each is one hand-picked id.
 # 4d4-b-47, -48 left GUARD in final review fix round 5 (F-20261213-tz95, the same reading): `_named_objects`'s pair and parent tests (gates/tools/init.py:978, :981) only pick names out of a line.

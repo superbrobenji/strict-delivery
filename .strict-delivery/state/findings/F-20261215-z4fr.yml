@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261215-z4fr
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c45-fr1c-2b-rev1.md RA2
+severity: LOW
+class: "messages of doctor.existing with no 4d.4-e id (stream-common :100, one id per distinct message): doctor.py:855 the CONFIG config-reason text, :857 the type(e).__name__ branch, :864 str(e) of the version stage, :916 the joined reasons"
+siblings: []
+cites:
+  - file: gates/tools/doctor.py
+    lines: 855-916
+    sha: 687fa3aa6dc84d11ebc67c1a2aa45c5a7e497d18
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 9450f650aa1b2622d7203903dc342066b54d1838
+    by: stream-config-47
+review_round: 1
+caused_by_change: true
+dimension: message sites of doctor.existing without a planted-bug id

@@ -193,13 +193,13 @@ class TestReview1(ti.More):
         with their states: those are refused, ``test_stale_block_is_refused``)."""
         self.assertEqual(self.cmd("apply")[0], 0)
 
-    def test_plan_no_changes_then_notes(self):  # PO6, PO7, D-Q5 (a)
+    def test_plan_no_changes_then_notes(self):  # PO6, PO7, Q13
         self.settled()
         before = snapshot(self.root)
         self.assertEqual(self.cmd("plan", protect_base=True), (0, "no changes\n" + self.NOTE_INITIALISED, ""))
         self.assertEqual(snapshot(self.root), before)
 
-    def test_apply_no_changes_then_notes(self):  # PO6, PO7, D-Q5 (a)
+    def test_apply_no_changes_then_notes(self):  # PO6, PO7, Q13
         self.settled()
         before = snapshot(self.root)
         note = self.NOTE_INITIALISED
