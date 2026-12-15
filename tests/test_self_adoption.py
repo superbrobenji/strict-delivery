@@ -702,7 +702,7 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual([st["python-version"] for st in steps(self.shard) if "python-version" in st],
                          ["${{ matrix.python-version }}"])
 
-    def test_workflow_matrix_exclude(self):  # Task CI2b.7, M1-M3, M5, M6: the 3.9 cells only off an unlabelled pull request
+    def test_workflow_matrix_exclude(self):  # Task CI2b.7, M1-M3, M5, M6: the 3.9 cells off a draft or an unlabelled pull request, the macOS cells off a draft
         # Task C-a.1 (edited on purpose; row C2): two entries in each matrix job, in this order, the same expression texts
         for job in (self.shard, self.gates):
             self.assertEqual([ln for ln in code_lines(job) if "exclude:" in ln or "- python-version:" in ln or "- os:" in ln],

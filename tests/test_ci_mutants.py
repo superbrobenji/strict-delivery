@@ -3489,13 +3489,21 @@ class InterfaceNamesTest(unittest.TestCase):  # E0
                  "from tests import ci_mutants\nmock.patch.object(ci_mutants, '%s')\n", "from tests.ci_mutants import %s\n",
                  "import tests.ci_mutants as cm\ncm.%s\n", "from tests import ci_mutants\ngetattr(ci_mutants, '%s')\n",
                  "mock.patch('tests.ci_mutants.%s')\n", '"""the writer tests.ci_mutants.%s"""\n')
+        # F-20261215-vdw3: the near paths of each exempt path under each fold of the exact-key lookup (a case fold, a parent directory,
+        # the basename alone, a prefix letter), generated as the product of the two paths and the four folds: none is exempt
+        folds = (("case", lambda d, b: d + "/" + b[0].upper() + b[1:]), ("directory", lambda d, b: d + "/sub/" + b),
+                 ("basename", lambda d, b: b), ("suffix", lambda d, b: d + "/x" + b))
+        near = [make(*rel.rsplit("/", 1)) for rel, (_, make) in itertools.product(sorted(SHARED_WRITER_USES), folds)]
+        self.assertEqual(sorted(near), sorted([  # the eight members, by hand
+            "tests/Ci_changes.py", "tests/sub/ci_changes.py", "ci_changes.py", "tests/xci_changes.py",
+            "tests/Test_ci_changes.py", "tests/sub/test_ci_changes.py", "test_ci_changes.py", "tests/xtest_ci_changes.py"]))
         for form in forms:
             text = form.replace("%s", name)
             with self.subTest(form):
                 self.assertEqual(private_uses(text, PRIVATE_NAMES), {name})  # the scan itself still sees every form of the name
                 for rel in SHARED_WRITER_USES:
                     self.assertEqual(outside_uses(rel, text), set(), rel)  # every form, in the two paths: not counted
-                for other in ("tests/test_x.py", "tests/test_ci_proofs.py", "tests/ci_proofs.py", "tests/ci_changes.py.bak"):
+                for other in ["tests/test_x.py", "tests/test_ci_proofs.py", "tests/ci_proofs.py", "tests/ci_changes.py.bak"] + near:
                     self.assertEqual(outside_uses(other, text), {name}, other)  # the same use in any other path: caught
         for other_name in ("_Refused", "_" + "git", "_" + "show"):  # any other private name, in the two paths and in the others
             for form in forms:
