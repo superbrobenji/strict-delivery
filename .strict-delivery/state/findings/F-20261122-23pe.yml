@@ -3,7 +3,7 @@ id: F-20261122-23pe
 status: open
 source: "PR-5a head full suite at 9e7e3b7 (par_suite): .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/pr5a-suite-1.out"
 severity: LOW
-class: "absolute wall-clock bounds in tests; members: tests/test_gate_context.py:1476 test_many_entries (LN13, 11.24 s not less than 10 on 3.13 under load), :1036 test_large_receipt_file_linear (RC24, < 20 s)"
+class: "absolute wall-clock bounds in tests; members: tests/test_gate_context.py:1476 test_many_entries (LN13, 11.24 s not less than 10 on 3.13 under load), :1036 test_large_receipt_file_linear (RC24, < 20 s); elapsed-time assertions found by docs-d2b-review-1.md F1 at b599c879: tests/test_hook_edit.py:835 (>= 9), :1228 (< 15), tests/test_host.py:172 (< 20), :400 (< 20), tests/test_session_store.py:368 (< 3), :809 (< 0.9), :919 (< 2), :930 (>= 2), :1006 (< 3)"
 siblings: []
 cites: []
 repro: null
