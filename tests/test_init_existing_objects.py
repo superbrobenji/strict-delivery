@@ -51,7 +51,9 @@ Fix round 1 part b2 (F-20261211-4a2u, the rest): W the CI workflow's parents wit
 ``hook-ok``, ``hook-both``; ``pair-hookentry-named``); U2 ``core.hooksPath`` inside the common git directory of a linked worktree
 (``hp-cd``); D a generated workflow ``doctor.ci`` FAILs on (``ci-off`` states ``gen-*``); PC1 ``pc1-a7c0-hooks`` and the hook files
 of 4300 and 4301 digits. A hook that is ``missing`` or ``stale`` beside a valid shim (``doctor.githooks.<name>``) and a hooks path with
-an installed shim (``doctor.githooks.hooks-path``) are not in the product: init does not judge them (reported).
+an installed shim (``doctor.githooks.hooks-path``) are not in this product: they are refused through ``doctor.existing`` (FR1-c child 2a1,
+F-20261213-bpqs; the cells are in tests/test_init_doctor_b.py, rows R4 and R5), as is a generated workflow at another pin with ci true
+(``test_generated_workflow_with_ci_true``).
 
 Fix round 2 (review 5, C58): CF ``.strict-delivery/config.yml`` and its parent in every state (``CONFIG_STATES``, F-20261212-4gip: ``init``
 read it with ``config.load``, which follows a link, while ``doctor`` refuses it), and the workflow's link-to-directory states
@@ -1336,14 +1338,17 @@ class TestMembers(Cases):
                     self.assertEqual((code, self.conflicts(out)), (1, [obj_line(CI, ["CI workflow"], reason, ["doctor.ci"])]), out)
                 self.assertEqual(snapshot(d), before)
 
-    def test_generated_workflow_with_ci_true(self):  # D, W2's neighbour: with ci true the workflow is init's own (a note), no conflict line
+    def test_generated_workflow_with_ci_true(self):  # D, W2's neighbour: with ci true a generated workflow at another pin is doctor's line (existing)
         with tempfile.TemporaryDirectory(dir=self.tmp) as d:
             root = os.path.join(d, "r")
             shutil.copytree(self.template("default"), root, symlinks=True)
             self.generated(root, "gen-oldpin")
-            code, out = self.init("plan", root, self.ans_ci)
-            self.assertEqual((code, self.conflicts(out)), (0, []), out)
-            self.assertIn("note: %s: present at version v0.0.9; run /strict-delivery:upgrade" % CI, out)
+            before = snapshot(d)
+            results = [self.init(sub, root, self.ans_ci) for sub in ("plan", "apply")]
+            for code, out in results:
+                self.assertEqual((code, self.conflicts(out)),
+                                 (1, [obj_line(CI, ["CI workflow"], GEN_REASON["gen-oldpin"], ["doctor.ci"])]), out)
+            self.assertEqual(snapshot(d), before)
 
     def test_context_cannot_be_checked(self):  # E3: an exception that is no GateError is doctor's "cannot be checked" FAIL (``_guarded``)
         want = (".strict-delivery/context.yml (paths.context): cannot be checked: ValueError: boom; doctor refuses this "

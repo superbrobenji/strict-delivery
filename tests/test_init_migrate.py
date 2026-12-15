@@ -448,20 +448,22 @@ class Mig(ti.More):
         self.assertEqual(managed.find_block(self.read(".gitignore"), managed._KIND_STYLE["gitignore-block"]).kind,
                          "gitignore-block")
 
-    def test_in_a10_workflow_holding_a_reference(self):  # IN-A10 (RB-9): a generated workflow is rewritten, init only notes it
+    def test_in_a10_workflow_holding_a_reference(self):  # IN-A10 (RB-9); FR1-c 2a2-b: a generated workflow with another body is refused
         fw = self.make_fw("tagged", version="0.1.0")
         text = templates.ci_workflow(copy.deepcopy(config.DEFAULTS), "v0.1.0", plugin.repository_slug(fw)) \
             + "# " + SPEC_OLD + "\n"
         self.assertEqual(text.count(SPEC_OLD), 1)
         self.docs(**{".github__workflows__strict-delivery.yml": text})
-        with mock.patch.object(plugin, "framework_dir", return_value=fw), \
-                mock.patch.object(init.gitinfo, "head_sha", side_effect=init.GitNotFound("no git")):
-            code, out, _ = self.mc("apply", migrate=True, ci=True)
-        self.assertEqual(code, 1, out)  # plan :4787: the workflow is stale for doctor ("FAIL doctor.ci: stale"); init only notes it
-        self.assertIn("FAIL doctor.ci: stale\n", out)
-        self.assertIn("note: %s: present at version v0.1.0; run /strict-delivery:upgrade\n" % MATRIX_CI, out)
-        self.assertEqual(self.read(MATRIX_CI), text.replace(SPEC_OLD, SPEC_NEW))
-        self.assertIn(" M %s\n" % MATRIX_CI, out)  # an unstaged edit, never staged by init
+        before = snapshot(self.root)
+        # the workflow is stale for doctor (doctor.ci: test_init_doctor_b R6), so plan and apply both refuse with the one line,
+        # exit 1, and move and rewrite nothing: the rewrite of a generated workflow is no longer reached through init
+        want = ("FAIL init.conflict: %s (CI workflow): stale; doctor refuses this repository state (doctor.ci)\n" % MATRIX_CI)
+        for sub in ("plan", "apply"):
+            with mock.patch.object(plugin, "framework_dir", return_value=fw), \
+                    mock.patch.object(init.gitinfo, "head_sha", side_effect=init.GitNotFound("no git")):
+                self.assertEqual(self.mc(sub, migrate=True, ci=True)[:2], (1, want), sub)
+            self.assertEqual(snapshot(self.root), before, sub)
+        self.assertEqual(self.read(MATRIX_CI), text)
 
     def test_in_a11_second_run_noop(self):  # IN-A11, IN-A14, IN-R2 (Q13); kills b-17
         self.docs()

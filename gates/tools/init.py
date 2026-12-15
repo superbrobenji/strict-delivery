@@ -435,7 +435,7 @@ def _dir_plan(root: str, paths: list):
     return create, conflicts
 
 
-def _plan_block(root: str, kind: str, body: str, version: str, notes: list, writes: list) -> None:
+def _plan_block(root: str, kind: str, body: str, writes: list) -> None:
     path = managed._KIND_FILE[kind]
     state = managed._inspect(root, path)
     if state[0] == "text":
@@ -444,10 +444,7 @@ def _plan_block(root: str, kind: str, body: str, version: str, notes: list, writ
         except GateError:
             found = None  # malformed: managed.plan reports it as a conflict
         if found is not None and found.kind == kind:  # another kind: managed.plan reports it as malformed
-            if found.version == version and found.body == body:
-                return
-            notes.append("%s: present at version %s; run /strict-delivery:upgrade" % (path, found.version))
-            return
+            return  # a present block is never rewritten; at another version or body ``doctor.existing`` refuses it (FR1-c 2a1)
     writes.append(managed.Write(path, body, kind))
 
 
@@ -983,7 +980,105 @@ def _named_objects(reported: list, spaced: list) -> list:
     return names
 
 
-def _doctor_existing(root: str, cfg: dict, version: str, answers: dict, hooks: bool, reported: list, labelled: list) -> list:
+def _record_kind(root: str, cfg: dict, rel: str) -> Optional[str]:
+    """The kind of the register file ``rel`` as ``gate_schema`` files it (the kind whose ``files`` items list it, or whose listing
+    faults in ``rel``); ``None`` when no kind does or the schemas cannot be read."""
+    try:
+        loaded = schema.schemas()
+        for kind in schema.KNOWN_KINDS:
+            if kind not in loaded:
+                continue
+            try:
+                found = [r for r, _ in schema.entries_of(loaded[kind], root, cfg)] + schema.expected_paths(loaded[kind], cfg)
+            except schema.LayoutError as e:
+                if e.rel == rel:
+                    return kind
+                continue
+            if rel in found:
+                return kind
+    except (GateError, OSError):
+        pass
+    return None
+
+
+_FIXED_WHAT = {"doctor.version": "framework_version", "doctor.ci": "CI workflow", "doctor.extras": "CI workflow",
+               "doctor.claude-block": "managed block", "doctor.gitignore-block": "managed block",
+               "doctor.generated-tracked": "generated file", "doctor.subagents": "settings", "doctor.input": "config",
+               "doctor.context": "context"}  # the label of an object no ``paths.<k>`` names, by doctor check (Task 4d.4 part B, child 2a)
+
+
+def _what(root: str, cfg: dict, obj: str, ln) -> str:
+    """The label of the line ``ln`` of ``doctor.existing`` about ``obj`` in the conflict line: a record by its kind, a hook by its
+    name, the fixed label of the check otherwise."""
+    if ln.id in ("doctor.registers", "doctor.indexes"):
+        kind = _record_kind(root, cfg, obj)
+        return "%s record" % kind if kind is not None else ("register" if ln.id == "doctor.registers" else "index input")
+    if ln.id == "doctor.githooks.hooks-path":
+        return "git config"
+    name = ln.id[len("doctor.githooks."):]
+    if ln.id.startswith("doctor.githooks."):
+        return "git hook" if name in githooks.NAMES and obj.rsplit("/", 1)[-1] == name else "git hooks directory"
+    return _FIXED_WHAT.get(ln.id, ln.id)
+
+
+def _existing_lines(root: str, cfg: dict, writes: list, installs: list, judged: bool, faulted: bool, out: list, reported: list,
+                    labelled: list) -> list:
+    """Q-CFG30-1 (b), Q-CFG33-1 (a) (FR1-c child 2a1): the conflict lines for the FAIL lines ``doctor.existing`` gives on the tree
+    as ``apply`` will leave it (``writes``: the files init writes; ``installs``: the hooks init installs), after every kept judge.
+    One line per object, ``"%s (%s): %s; doctor refuses this repository state (%s)"``: the label is each ``paths.<k>`` key whose
+    value is the object, else the fixed label of the doctor check; the reason is doctor's with a leading ``<object>: `` removed;
+    both and the checks are joined after a dedup. Objects go by ascending path depth; an object an earlier line names (``reported``
+    and ``out``, the lines so far), or lies below, or whose line ``_plan_hooks`` labels (``labelled``), gets none. The follow-on
+    ``generated-tracked`` line of a failing index render is dropped (its object has the ``indexes`` line), and with the hooks
+    refused (``judged`` false: ``_plan_hooks`` has its line) so are the hook lines, and the ``core.hooksPath`` line when a kept judge
+    refused the hooks directory (``faulted``). An ``indexes`` or ``extras`` read that doctor attributes to a path below a link or a
+    non-directory is the object the walk faults in, as the kept judges name it."""
+    planned = {w.path: (w.text.encode("utf-8") if w.kind == "file" else None) for w in writes}
+    grouped: dict = {}
+    keys: dict = {}
+    for key, value in cfg["paths"].items():
+        keys.setdefault(value, []).append("paths." + key)
+    labels = [_fold(p) for p in labelled]
+    for obj, ln in doctor.existing(root, planned, frozenset(installs)):
+        if ln.id == "doctor.generated-tracked" and ln.reason == doctor.FAILED_INDEXES:
+            continue
+        if (not judged and ln.id.startswith("doctor.githooks.")) or _fold(obj) in labels:
+            continue
+        if faulted and ln.id == "doctor.githooks.hooks-path":
+            continue  # the hooks directory the path names has its line already: one fault, one line
+        head = obj
+        if ln.id == "doctor.indexes":  # doctor cuts the head at the first ``: ``, and maps a head that is no path on disk to the config
+            full = max((v for v in keys if ln.reason.startswith(v + ": ")), key=len, default=None)  # a configured path that holds ``: ``
+            cut = ln.reason.split(": ", 1)[0]
+            if full is not None and len(full) > len(cut):
+                head = full
+            elif obj == doctor.CONFIG and (cut in keys or any(cut.startswith(v + "/") for v in keys)):  # a configured path or one below it
+                head = cut
+        if ln.id in ("doctor.indexes", "doctor.registers", "doctor.extras") and (
+                head in keys or head == CI_PATH or any(head.startswith(v + "/") for v in keys)):
+            present, fault, where = _walk_fault(root, head.split("/"), "file")  # the component the read faults in is the object
+            obj = where if fault is not None and where else head
+        if _fold(obj) in labels:  # the object a ``_plan_hooks`` line names by a label (7aw3): that line stands
+            continue
+        what, reasons, checks = grouped.setdefault(obj, ([], [], []))
+        what.extend(keys.get(obj) or [_what(root, cfg, obj, ln)])
+        reasons.append(ln.reason[len(head) + 2:] if ln.reason.startswith(head + ": ") else ln.reason)
+        checks.append(ln.id)
+    spaced = _spaced(cfg["paths"].values())
+    names = _named_objects(reported + out, spaced)
+    lines: list = []
+    for obj in sorted(grouped, key=lambda o: o.count("/")):  # stable: doctor's order within a depth
+        if _is_reported(obj, names):
+            continue
+        what, reasons, checks = grouped[obj]
+        lines.append("%s (%s): %s; doctor refuses this repository state (%s)" % (
+            obj, ", ".join(dict.fromkeys(what)), "; ".join(dict.fromkeys(reasons)), ", ".join(dict.fromkeys(checks))))
+        names.extend(_named_objects(lines[-1:], spaced))
+    return lines
+
+
+def _doctor_existing(root: str, cfg: dict, version: str, answers: dict, hooks: bool, reported: list, labelled: list,
+                     writes: list = (), installs: list = ()) -> list:
     """F-20261210-58db (owner answer Q-CFG21-1 (a), 2026-12-10: "init refuses up front what doctor would FAIL, with its
     matrix cells"): one conflict line for each existing object ``apply``'s doctor FAILs on although the plan accepted it. The
     objects are the hooks directory (``hooks`` true: judged here; false: ``_plan_hooks`` refused it already) and the path keys
@@ -1008,6 +1103,7 @@ def _doctor_existing(root: str, cfg: dict, version: str, answers: dict, hooks: b
     paths = cfg["paths"]
     names = _named_objects(reported, _spaced(paths.values()))
     labels = [_fold(p) for p in labelled]
+    found = None
     if hooks:
         found = _hooks_fault(root)
         if found is not None and not _is_reported(found[0], names):  # ``_dir_plan`` names ``.git`` or ``.git/hooks`` itself
@@ -1053,6 +1149,7 @@ def _doctor_existing(root: str, cfg: dict, version: str, answers: dict, hooks: b
         if same:
             out.append("%s (paths.specs) and %s (paths.plans): one directory; doctor refuses this layout (doctor.indexes)"
                        % (specs, plans))
+    out.extend(_existing_lines(root, cfg, writes, installs, hooks, found is not None, out, reported, labelled))  # Q-CFG33-1 (a): the catch-all, last
     return out
 
 
@@ -1126,8 +1223,7 @@ def _plan_hooks(root: str, answers: dict, conflicts: list, notes: list, extra: _
                 foreign.append(name)
             elif state == "missing":
                 extra.hooks.append(name)
-            else:
-                notes.append("%s: present and stale; run /strict-delivery:upgrade" % os.path.join(hooks, name))
+            # any other FAIL state (stale): no write and no note here; ``doctor.existing`` refuses it (FR1-c 2a1)
     extra.hook_names = [n for n in githooks.NAMES if n not in foreign]
     try:
         main = gitinfo.main_worktree(root)
@@ -1172,8 +1268,8 @@ def _build(root: str, answers: dict) -> tuple:
         extra.dirs, dir_conflicts = _dir_plan(root, paths)
         if extra.config_path:
             extra.dirs = [d for d in extra.dirs if d != ".strict-delivery"]
-        _plan_block(root, "claude-block", templates.claude_block_body(cfg), version, notes, writes)
-        _plan_block(root, "gitignore-block", templates.gitignore_block_body(cfg), version, notes, writes)
+        _plan_block(root, "claude-block", templates.claude_block_body(cfg), writes)
+        _plan_block(root, "gitignore-block", templates.gitignore_block_body(cfg), writes)
         if _fold(cfg["paths"]["decisions"]) == _fold(cfg["paths"]["findings"]):  # decision U-3 (a), F-20261125-38fh
             raise _input("two ignore lines are equal: %s/index.yml" % cfg["paths"]["findings"])
         if answers["ci"]:
@@ -1253,7 +1349,8 @@ def _build(root: str, answers: dict) -> tuple:
         else:
             moves = []
         # F-20261210-58db, last: it judges the existing objects against every line above, the migrate lines included (y6iv)
-        conflicts.extend(_doctor_existing(root, cfg, version, answers, not extra.hooks_refused, conflicts, extra.labelled))
+        conflicts.extend(_doctor_existing(root, cfg, version, answers, not extra.hooks_refused, conflicts, extra.labelled,
+                                          writes, extra.hooks))
         conflicts[:] = dict.fromkeys(conflicts)  # PO2 after the hook, key and move compares
         host_calls, host_error = [], None
         if initialised and (answers["protect_base"] or answers.get("migrate") is True):
