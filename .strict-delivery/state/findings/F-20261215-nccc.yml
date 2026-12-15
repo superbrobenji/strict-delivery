@@ -1,0 +1,29 @@
+schema: finding/1
+id: F-20261215-nccc
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/docs-d3-review-1.md F1; docs-d3-final-review.md F1
+severity: HIGH
+class: "D3 DIRECTIVES rows with a follow and no anchor, whose leading space placed_problem never checks, so test_misplaced_refused glued goes red on CI: members: C2 task_reviewer, C2 final_reviewer (generated over all 28 rows by both reviews)"
+siblings: []
+cites:
+  - file: tests/test_prompt_blocks.py
+    lines: 2377-2380
+    sha: 97d141f9
+  - file: tests/test_prompt_blocks.py
+    lines: 2411-2418
+    sha: 97d141f9
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: docs D3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 6594212381aee70ee06f4b12935238b253e0c486
+    by: controller-docs3
+review_round: 1
+caused_by_change: true
+dimension: directive row placement pins
