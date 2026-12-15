@@ -1,0 +1,29 @@
+schema: finding/1
+id: F-20261215-i3kk
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c43-fr1c-2a2b-rev.md RV1
+severity: LOW
+class: "stale D-Q5 (a) labels after FR1-c 2a2-b replaced the D-Q5 (a) note with the Q13 note (git grep -n D-Q5 over gates/tools/init.py and tests/test_init*.py, 3 sites): init.py:1620 comment 'a note of D-Q5 (a) follows it'; tests/test_init_reviews.py:196 and :202 method comments 'D-Q5 (a)'"
+siblings: []
+cites:
+  - file: gates/tools/init.py
+    lines: "1620"
+    sha: 687fa3aa6dc84d11ebc67c1a2aa45c5a7e497d18
+  - file: tests/test_init_reviews.py
+    lines: 196-202
+    sha: 687fa3aa6dc84d11ebc67c1a2aa45c5a7e497d18
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 687fa3aa6dc84d11ebc67c1a2aa45c5a7e497d18
+    by: stream-config-45
+review_round: 1
+caused_by_change: true
+dimension: comments naming the removed D-Q5 (a) note
