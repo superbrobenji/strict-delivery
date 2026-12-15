@@ -1,0 +1,29 @@
+schema: finding/1
+id: F-20261215-3294
+status: open
+source: hooks 20 review 4D1 U2 (.superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk20-rv4d1.md); program ledger 2026-12-12 21:3x and 2026-12-13 02:4x (docs queue)
+severity: LOW
+class: "exact types of gitinfo public functions, siblings of F-20261211-vuva (which names seven): commit_exists :177, blob_exists :198, show :217, ls_tree :235, merge_base :248, is_ancestor :256, blob_ids :351, blob_id :391 in gates/lib/gitinfo.py at b599c879 call no _need_root (a str subclass or bytes root reaches git, None raises TypeError: hk20 rv4d1 probe); search: ast walk of gitinfo.py for functions whose first parameter is root and whose body or same-module helpers call no _need_root"
+siblings: []
+cites:
+  - file: gates/lib/gitinfo.py
+    lines: 177-196
+    sha: b599c879a44f8f595bad8f529c23b653ea78c5f1
+  - file: gates/lib/gitinfo.py
+    lines: 104-112
+    sha: b599c879a44f8f595bad8f529c23b653ea78c5f1
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 1d3.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: b599c879a44f8f595bad8f529c23b653ea78c5f1
+    by: controller-docs1-d2b
+review_round: 4
+caused_by_change: false
+dimension: exact types of gitinfo public functions

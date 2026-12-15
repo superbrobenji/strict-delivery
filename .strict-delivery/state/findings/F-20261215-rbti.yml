@@ -1,0 +1,29 @@
+schema: finding/1
+id: F-20261215-rbti
+status: open
+source: CI30.4b review 1a U1 (.superpowers/sdd/2026-10-31-strict-delivery-framework/records/ci30-4b-review-1a.md); program ledger 2026-12-15 02:34 SAST (docs queue)
+severity: LOW
+class: "LINE detail grammar vs the [3:] slice of the summary parse: tests/ci_mutants.py:137 LINE accepts a detail with no space after the pipe ( \\|[ -~]*)? and :1214 cuts (m.group(3) or \"\")[3:], so a: SURVIVED |budget reads as udget and a: KILLED |x as empty (printed FAIL and listing text only); members: every verdict of LINE (KILLED, SURVIVED, SPLIT, NOT_APPLIED, TIMEOUT, ERROR; NOT_RUN also on origin/block/records-b3, same lines :165, :1361 at the ref read 2026-12-15); search: git grep -n -E \"^LINE =|\\[3:\\]|group\\(3\\)\" -- tests/ci_mutants.py (one group(3) use)"
+siblings: []
+cites:
+  - file: tests/ci_mutants.py
+    lines: "137"
+    sha: b599c879a44f8f595bad8f529c23b653ea78c5f1
+  - file: tests/ci_mutants.py
+    lines: "1214"
+    sha: b599c879a44f8f595bad8f529c23b653ea78c5f1
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: CI30.4b
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: b599c879a44f8f595bad8f529c23b653ea78c5f1
+    by: controller-docs1-d2b
+review_round: 1
+caused_by_change: false
+dimension: LINE detail grammar

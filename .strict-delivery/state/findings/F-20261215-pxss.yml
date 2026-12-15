@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261215-pxss
+status: open
+source: hooks 20 review 4D1 U1 (.superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk20-rv4d1.md); program ledger 2026-12-12 21:3x and 2026-12-13 02:4x (docs queue)
+severity: LOW
+class: "git subprocess reads without a time bound outside gitinfo._run (F-20261210-gbf7 bounded gitinfo only): gates/lib/worktrees.py:33 _git (subprocess.run, no timeout; a FIFO .git/config with no writer hangs it); search: ast scan of subprocess.run/Popen/call/check_call/check_output in gates/: gitinfo.py:67 and host.py:117 pass timeout, evidence.py:90 and tools/githooks.py:279 run the configured test command (unbounded by design)"
+siblings: []
+cites:
+  - file: gates/lib/worktrees.py
+    lines: 28-41
+    sha: b599c879a44f8f595bad8f529c23b653ea78c5f1
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3a.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: b599c879a44f8f595bad8f529c23b653ea78c5f1
+    by: controller-docs1-d2b
+review_round: 4
+caused_by_change: false
+dimension: git subprocess reads without a time bound

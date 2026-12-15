@@ -3,7 +3,7 @@ id: F-20261210-hs95
 status: open
 source: "R2.2 small re-review 2, Unrelated (residual/R2.2-review-2.md): tests/test_argparse_text.py:949 reads ROOT_NOT_TOP =\"...\" (no space after =); the same line at main 8fd7aad, so not caused by any residual change. Owner: dead-code sweep (proposed, after v0.1; program controller, 2026-12-10)."
 severity: LOW
-class: "assignment spacing in tests/test_argparse_text.py: :949 ROOT_NOT_TOP =\"...\" (the only member review 2's scan reported)"
+class: "assignment spacing NAME =value: tests/basemover_cases.py:88, tests/prose_check.py:142, tests/test_argparse_text.py:952, tests/test_ci_mutants.py:969, tests/test_gate_streams.py:1271, tests/test_githooks.py:2210, tests/test_hook_context_gate.py:576, tests/test_init_existing_objects.py:371, tests/test_init_migrate.py:1288, tests/test_init_path_matrix.py:35, gates/lib/bashpolicy.py:1457, :1910 at b599c879; search: git grep -n -E '^[[:space:]]*[A-Za-z_][A-Za-z_0-9.]* =[^ =]' -- '*.py' (widened by PR D2 from records/ci30-4b-review-1a.md U3, which found four; the review's \\s form matched only top-level names)"
 siblings: []
 cites:
   - file: tests/test_argparse_text.py
@@ -22,4 +22,4 @@ history:
     sha: 22ce51dec32005f9e0921288f48600178aac110c
     by: residual-controller-16
 caused_by_change: false
-dimension: formatting of assignments in test modules
+dimension: formatting of assignments
