@@ -4,10 +4,13 @@ name: strict-delivery
 # (.github/workflows/docs.yml runs the docs checks instead). Order matters in a paths list: the first line includes every
 # file, each line starting with ! removes the docs paths, and the next lines put back every directory that holds code, templates
 # or files that code or tests read (their *.md files are not docs), the last line removing the plans again. A push is not filtered.
+# Task C-a.1 (owner approval 2026-12-14): types adds ready_for_review to the default types, so a draft pull request turned ready runs again
+# (the run of the draft head is cancelled if it still runs: the concurrency group below is the pull request's).
 on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - '**'
       - '!README.md'
@@ -39,11 +42,15 @@ concurrency:
 
 jobs:
   # Task CI1: the full suite runs as parallel shards of the test modules (tests/ci_shards.py); the gates job below waits for all of them.
-  # Task CI2b.7 (owner answer 2026-11-28): a pull request runs the two Python 3.13 cells only; the exclude entry below drops the 3.9 cells
-  # unless the pull request carries the label full-matrix (the label is read from the event: it takes effect at the next push or reopen);
-  # a push runs all four cells (the entry's value 'none' matches no cell). The gates job has the same entry.
+  # Task CI2b.7 (owner answer 2026-11-28), Task C-a.1 (owner approval 2026-12-14): a pull request that is ready for review runs the two
+  # Python 3.13 cells (ubuntu and macOS); the first exclude entry below drops the 3.9 cells unless the pull request is ready and carries the
+  # label full-matrix (the label is read from the event: it takes effect at the next push or reopen); the second entry drops the macOS
+  # cells from a draft pull request, so a draft runs ubuntu 3.13 alone; a push runs all four cells (an entry's value 'none' matches no
+  # cell). The gates job has the same entries. Each job has a literal timeout (a hung run is stopped, not waited for): the shard job's 75
+  # minutes are tightened to 30 after Task CI30.3b.
   shard:
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
     strategy:
       fail-fast: ${{ github.event_name == 'pull_request' }}
       matrix:
@@ -51,7 +58,8 @@ jobs:
         python-version: ["3.9", "3.13"]
         shard: [1, 2, 3, 4, 5]
         exclude:
-          - python-version: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'full-matrix') && '3.9' || 'none' }}
+          - python-version: ${{ github.event_name == 'pull_request' && (github.event.pull_request.draft || !contains(github.event.pull_request.labels.*.name, 'full-matrix')) && '3.9' || 'none' }}
+          - os: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft && 'macos-15' || 'none' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -83,13 +91,15 @@ jobs:
     needs: shard
     if: always()
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, macos-15]
         python-version: ["3.9", "3.13"]
         exclude:
-          - python-version: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'full-matrix') && '3.9' || 'none' }}
+          - python-version: ${{ github.event_name == 'pull_request' && (github.event.pull_request.draft || !contains(github.event.pull_request.labels.*.name, 'full-matrix')) && '3.9' || 'none' }}
+          - os: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft && 'macos-15' || 'none' }}
     steps:
       - name: Require every shard
         env:
@@ -101,6 +111,7 @@ jobs:
   pull-request:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
