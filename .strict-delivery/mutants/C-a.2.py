@@ -3,7 +3,7 @@
 # refusal, a fall-back to suite=true or a decision that a path is included; line 84 rule 1). A guard condition of more than one operand has
 # one id per operand (a boundary variant or the dropped operand, rule 2); a guard condition of one operand has one id; the two messages the
 # tests compare have one id each. The conditions: the matcher, _matches (:91 one operand, :93 two, :95 two), the empty or special entry of
-# _form (:74, two operands), the tail and the stem of an X/** entry (:84, three), the two elifs of read_patterns (:116 and :121, two
+# _form (:74, two operands, one id each), the include decision of included (:136, one operand), the tail and the stem of an X/** entry (:84, three), the two elifs of read_patterns (:116 and :121, two
 # operands each) and its key and entry refusals (:118, :123), the git calls (:167, :170, :173, :181, :183 one operand each, :175 two) and
 # the shape of a git result (:159, four), the argv grammar of _parse (:201, :203, :205, :210, :212, one operand each), the exact-type
 # refusals of main (:223 two operands, :227 two, :231 five: env is None, env is os.environ, an exact dict, an exact str key, an exact str
@@ -11,7 +11,8 @@
 # a condition): the SPECIAL character set, the REF and COMMIT patterns, the git timeout, the loop order and `keep = not negated` of
 # included and `negated = entry.startswith("!")` of _form (dropped below). No operand of the conditions above is in the generated matrix of
 # test_matcher_generated (its entries are the accepted forms). The killer of each id, read from the test that fails under it:
-# test_matcher_generated and test_hand_cases kill the ids of _matches; the hand-written BAD list of test_unknown_pattern_runs_suite the ids
+# test_matcher_generated and test_hand_cases kill the ids of _matches and test_hand_cases ci-ca2-included-match (its row
+# `(["**"], "a/b", True)` returns False under the mutation); the hand-written BAD list of test_unknown_pattern_runs_suite the ids
 # of _form and ci-ca2-message-unsupported; test_supported_forms_and_the_generator ci-ca2-read-block-on, -read-indent-key, -read-block-paths
 # and -read-indent-entry; test_read_patterns_reads_only_the_shape_it_knows ci-ca2-read-key and ci-ca2-read-entry; test_git_failure_runs_suite
 # ci-ca2-merge-base-exit, -diff-exit, -merge-base-commit and the four ci-ca2-call-* ids; test_suite_decision ci-ca2-diff-nul,
@@ -22,19 +23,20 @@
 # dropped ci-ca2-included-order: not a condition (stream-common :84.1, line 100)
 # dropped ci-ca2-included-keep: not a condition (stream-common :84.1, line 100)
 # dropped ci-ca2-form-negation: not a condition (stream-common :84.1, line 100)
+# dropped ci-ca2-form-refusal: every kill is a kill of ci-ca2-form-empty or ci-ca2-form-special (stream-common :83, :84 rule 2)
 M = {
     'ci-ca2-matches-exact': ('tests/ci_changes.py', '    if form == "exact":\n        return path == stem\n', '    if form != "exact":\n        return path == stem\n'),
     'ci-ca2-matches-prefix-slash': ('tests/ci_changes.py', 'not path.startswith(stem + "/")', 'not path.startswith(stem)'),
     'ci-ca2-matches-prefix-form': ('tests/ci_changes.py', 'if form.startswith("X/") and', 'if form.endswith("/**") and'),
     'ci-ca2-matches-md-path': ('tests/ci_changes.py', 'not path.endswith(".md")', 'not path.endswith("md")'),
     'ci-ca2-matches-md-form': ('tests/ci_changes.py', 'if form.endswith(".md") and', 'if form.startswith("**") and'),
+    'ci-ca2-included-match': ('tests/ci_changes.py', '        if _matches(form, stem, path):\n', '        if not _matches(form, stem, path):\n'),
     'ci-ca2-merge-base-exit': ('tests/ci_changes.py', '    if code != 0:\n        raise _Fallback("git merge-base failed', '    if code < 0:\n        raise _Fallback("git merge-base failed'),
     'ci-ca2-merge-base-commit': ('tests/ci_changes.py', 'if COMMIT.fullmatch(mergebase) is None:', 'if COMMIT.match(mergebase) is None:'),
     'ci-ca2-diff-exit': ('tests/ci_changes.py', '    if code != 0:\n        raise _Fallback("git diff failed', '    if code < 0:\n        raise _Fallback("git diff failed'),
     'ci-ca2-diff-nul': ('tests/ci_changes.py', 'if out and not out.endswith(b"\\0"):', 'if not out.endswith(b"\\0"):'),
     'ci-ca2-diff-nul-end': ('tests/ci_changes.py', 'if out and not out.endswith(b"\\0"):', 'if out:'),
     'ci-ca2-message-unsupported': ('tests/ci_changes.py', '"unsupported pattern %s (it is empty', '"unsupported entry %s (it is empty'),
-    'ci-ca2-form-refusal': ('tests/ci_changes.py', '    if not body or SPECIAL_RE.search(body):\n', '    if not body and SPECIAL_RE.search(body):\n'),
     'ci-ca2-form-empty': ('tests/ci_changes.py', '    if not body or SPECIAL_RE.search(body):\n', '    if SPECIAL_RE.search(body):\n'),
     'ci-ca2-form-special': ('tests/ci_changes.py', '    if not body or SPECIAL_RE.search(body):\n', '    if not body:\n'),
     'ci-ca2-form-tail': ('tests/ci_changes.py', 'if body.endswith(tail) and stem and', 'if stem and'),
@@ -77,13 +79,13 @@ KILL = {
     'ci-ca2-matches-prefix-form': ('tests.test_ci_changes',),
     'ci-ca2-matches-md-path': ('tests.test_ci_changes',),
     'ci-ca2-matches-md-form': ('tests.test_ci_changes',),
+    'ci-ca2-included-match': ('tests.test_ci_changes',),
     'ci-ca2-merge-base-exit': ('tests.test_ci_changes',),
     'ci-ca2-merge-base-commit': ('tests.test_ci_changes',),
     'ci-ca2-diff-exit': ('tests.test_ci_changes',),
     'ci-ca2-diff-nul': ('tests.test_ci_changes',),
     'ci-ca2-diff-nul-end': ('tests.test_ci_changes',),
     'ci-ca2-message-unsupported': ('tests.test_ci_changes',),
-    'ci-ca2-form-refusal': ('tests.test_ci_changes',),
     'ci-ca2-form-empty': ('tests.test_ci_changes',),
     'ci-ca2-form-special': ('tests.test_ci_changes',),
     'ci-ca2-form-tail': ('tests.test_ci_changes',),
@@ -126,12 +128,12 @@ GUARD = (
     'ci-ca2-matches-prefix-form',
     'ci-ca2-matches-md-path',
     'ci-ca2-matches-md-form',
+    'ci-ca2-included-match',
     'ci-ca2-merge-base-exit',
     'ci-ca2-merge-base-commit',
     'ci-ca2-diff-exit',
     'ci-ca2-diff-nul',
     'ci-ca2-diff-nul-end',
-    'ci-ca2-form-refusal',
     'ci-ca2-form-empty',
     'ci-ca2-form-special',
     'ci-ca2-form-tail',
