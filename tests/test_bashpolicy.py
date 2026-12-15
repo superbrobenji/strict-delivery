@@ -5846,6 +5846,30 @@ class P2cBisectRefsTest(unittest.TestCase):
         self.assertIs(bp.is_git_write("refs", ["migrate", "--ref-format=reftable"]), True)
         self.assertEqual(bp.write_text_refusals("bash -c 'git refs migrate --ref-format=reftable'", {}, "session"), [RA_LINE % RA_NOT_GIT])
 
+    def test_D1_an_option_between_the_subcommand_and_its_word_in_a_text(self):   # P2C-14 (3b.2-F): `if tok[:1] != "-"` in _unless_indicated
+        reads = (("bisect", ("log", "visualize", "view", "terms", "help")),   # typed from the W1 table and the man pages, not read from WRITE_UNLESS
+                 ("refs", ("verify", "list", "exists")),
+                 ("svn", ("info", "log", "blame", "find-rev", "propget", "proplist", "show-externals", "show-ignore", "help")))
+        writes = (("bisect", "slow"), ("refs", "migrate"), ("svn", "dcommit"))
+        options = ("--no-x", "-q")
+        seen = 0
+        for sub, words in reads:
+            for option in options:
+                for form, _reason in P2C_FORMS:
+                    for word in words:
+                        text = p2c_text(form, "git %s %s %s HEAD" % (sub, option, word))
+                        self.assertEqual(bp.write_text_refusals(text, {}, "session"), [], text)   # D1: still read-only
+                        seen += 1
+        self.assertEqual(seen, 17 * 2 * 3)
+        seen = 0
+        for sub, word in writes:
+            for option in options:
+                for form, reason in P2C_FORMS:
+                    text = p2c_text(form, "git %s %s %s HEAD" % (sub, option, word))
+                    self.assertEqual(bp.write_text_refusals(text, {}, "session"), [RA_LINE % reason], text)   # D1c: a write word is still refused
+                    seen += 1
+        self.assertEqual(seen, 3 * 2 * 3)
+
 
 def _p2c_member(sub, word, write):
     def test(self):

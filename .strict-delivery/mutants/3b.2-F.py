@@ -229,7 +229,7 @@ M = {
     'P2C-13': ('gates/lib/bashpolicy.py', 'view[hit.end():hit.end() + 1] not in _NOT_A_COMMAND_WORD', 'view[hit.end():hit.end() + 1] in _NOT_A_COMMAND_WORD'),
     # K tests.test_bashpolicy.P2cBisectRefsTest (test_B1_custom_term_slow: `bisect --term-old=fast slow`)
     'P2C-14': ('gates/lib/bashpolicy.py', '        if tok[:1] != "-":\n            nxt = tok\n', '        if True:\n            nxt = tok\n'),
-    # K tests.test_bashpolicy.P2cNestedOptionsTest (test_N1_generated, test_N1_the_review_members)
+    # K tests.test_bashpolicy.P2cBisectRefsTest (test_D1_an_option_between_the_subcommand_and_its_word_in_a_text; the earlier K, P2cNestedOptionsTest, did not kill it)
     # dropped P2C-15: :84.1 and line 100 (constant at gates/lib/bashpolicy.py:257, not a condition or guard)
     # K tests.test_bashpolicy.P2cTargetShapeTest (test_T1_wrong_shape_*)
     'P2C-16': ('gates/lib/bashpolicy.py', '    if not _state_shape(got):', '    if False:'),
