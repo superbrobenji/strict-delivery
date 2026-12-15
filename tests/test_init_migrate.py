@@ -1309,7 +1309,9 @@ class TestFix2b(Mig):
     def faults(self, expect, ci=False, **paths):
         """``plan`` and ``apply`` print exactly the lines ``expect`` (one ``FAIL init.conflict`` line each) and leave the
         tree as it was; ``paths`` are the configured ``paths`` of an initialised repository."""
-        self.init_config(paths=paths)
+        # the config is written at the fake plugin's version (0.1.0, below): otherwise init's plan adds the doctor.version
+        # conflict (framework_version differs from the plugin), which tests/test_init.py test_ci_workflow_states pins once
+        self.init_config(framework_version="0.1.0", paths=paths)
         before = snapshot(self.root)
         fw = self.make_fw("tagged", version="0.1.0")
         for sub in ("plan", "apply"):
