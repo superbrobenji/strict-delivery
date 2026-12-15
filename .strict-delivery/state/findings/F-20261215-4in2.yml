@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261215-4in2
-status: open
+status: closed
 source: C-a.2 review 5 (records/ca-2-review-5.md, 1)
 severity: LOW
 class: "exact-key lookup of the shared-writer exemption versus near paths: the fold an extra leading directory (x/tests/ci_changes.py, ./tests/ci_changes.py, x/tests/test_ci_changes.py) is missing from the test's folds, so a rel.endswith(key) lookup survives; case, directory, basename and suffix folds are killed"
@@ -16,11 +16,16 @@ owner:
   task: C-a.2
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 6e8bae81532e
 history:
   - status: open
     sha: e915ef0778733dcbafa8f05789ce5586d9ac3910
     by: stream-records
+  - status: closed
+    sha: 6e8bae81532e
+    by: stream-records
 review_round: 5
 caused_by_change: true
 dimension: exact-key lookup of a path-scoped exemption of outside_uses versus near paths
+resolved_by: 2026-10-31-strict-delivery-framework
