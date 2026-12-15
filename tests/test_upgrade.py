@@ -451,6 +451,26 @@ class TestConfig(Base):
         with FakeConfig3(), mock.patch.dict(migrations.MIGRATIONS, {("config", 2): lambda r: dict(r, schema="config/3")}):
             self.assertEqual(self.new_text()[1], "schema: config/3\n# my comment\nframework_version: 0.1.0\nprofile: strict\n")
 
+    def test_fake_migration_unemittable_row_refused(self):  # CF9, HR-CF6: the migrated row that yamlsub.emit refuses (F-20261215-bz5p)
+        # A registered step that leaves a lone surrogate in a value. The text is the library's, gates/lib/yamlsub.py:658
+        # (EmitError "string contains a lone surrogate"), behind the config path as every step-1 refusal is (D: CF9, :93).
+        self.cfg_text("schema: config/2\nframework_version: 0.0.0\nprofile: strict\n")
+        step = {("config", 2): lambda row: dict(row, schema="config/3", base_branch="\ud800")}
+        with FakeConfig3(), mock.patch.dict(migrations.MIGRATIONS, step):
+            self.refused("FAIL upgrade.config: .strict-delivery/config.yml: string contains a lone surrogate")
+
+    def test_config_unreadable_refused(self):  # HR-CF6 (mode 000), D: :342 `<path>: cannot read (<strerror>)` (F-20261215-bz5p)
+        path = os.path.join(self.r, CFG)
+        before = snap(self.r)
+        os.chmod(path, 0)
+        self.addCleanup(os.chmod, path, 0o644)
+        if os.access(path, os.R_OK):
+            self.skipTest("the process reads a mode-000 file")
+        got = self.plan()
+        os.chmod(path, 0o644)  # snap reads every file
+        self.assertEqual(got, (1, "FAIL upgrade.config: .strict-delivery/config.yml: cannot read (Permission denied)\n", ""))
+        self.assertEqual(snap(self.r), before)
+
     def test_edited_key_zero_lines_refused(self):  # CF4
         self.cfg_text('"schema": config/1\nframework_version: 0.1.0\nprofile: strict\n')
         self.refused("FAIL upgrade.config: schema: expected exactly one line at column 0, found 0")
@@ -1133,6 +1153,19 @@ class TestFrontMatterAndMarkdown(Records):
             old = self.VALID_HEAD[:-1]  # the closing fence is the last line, no final newline
             self.put_in(top, HANDOFF, old)
             self.assertEqual(self.records_of(top).records, ((HANDOFF, old, old.replace("handoff/1", "handoff/2")),))
+
+    def test_front_matter_path_outside_the_grammar_is_a_conflict(self):  # PO6, HR-RC6, D: :342 `<path>: <reason>` (F-20261215-bz5p)
+        # A migrated front-matter file is replaced by managed.overwrite, whose check refuses a path outside managed's grammar
+        # (a `:` below the root); the refusal is the library's text, gates/lib/managed.py:40 (_PATH_MSG), behind the path as
+        # every conflict of a managed-planned path is, one FAIL upgrade.conflict line, nothing written.
+        rel = STATE + "/plans/p:1/handoff.md"
+        with FakeStep("handoff", 1):
+            top = self.fresh("fmgr")
+            self.put_in(top, rel, row_text("handoff"))
+            before = snap(top)
+            self.assertEqual(self.plan(root=top), (1, "FAIL upgrade.conflict: %s: path: must be a relative path inside the "
+                                                      "root\n" % rel, ""))
+            self.assertEqual(snap(top), before)
 
     def test_front_matter_refusals(self):
         non_utf8 = b"---\nschema: handoff/1\n---\n\xff\xfe\n"
@@ -2046,6 +2079,24 @@ class TestSharedHooks(Extras):
         want = ("remove %s\nremove %s\n" % (os.path.join(os.path.realpath(wt), ".githooks", "pre-commit"),
                                            os.path.join(common, "pre-push")) + self.note(common))
         self.assertEqual(got, (0, want, ""))
+
+    def test_upgrade_git_failure_after_the_hook_rows_is_an_input_refusal(self):  # RT5 (FAIL upgrade.input with the git reason), F-20261215-bz5p
+        # The linked worktree's note asks git for the common directory after the rows are planned; a git failure there is the
+        # one refusal line of main, with the reason shown whole, never a traceback.
+        wt = os.path.join(self.tmp, "wtf")
+        git(self.r, "worktree", "add", "-q", wt, "-b", "otherf")
+        real = upgrade.doctor._common_dir
+
+        def common_dir(root):
+            if sys._getframe(1).f_code.co_name == "_hook_notes":
+                raise GateError("git: rev-parse --git-common-dir failed (exit 128)")
+            return real(root)
+
+        before = snap(wt)
+        with mock.patch.object(upgrade.doctor, "_common_dir", common_dir):  # a plain function: its caller is frame 1
+            self.assertEqual(self.plan("--hooks", "yes", root=wt),
+                             (1, "FAIL upgrade.input: git: rev-parse --git-common-dir failed (exit 128)\n", ""))
+        self.assertEqual(snap(wt), before)
 
     def test_upgrade_hooks_note_no_main_worktree(self):  # HK14: a repository with no main worktree gets no note (F-20261215-e3s3)
         top = os.path.join(self.tmp, "sep")

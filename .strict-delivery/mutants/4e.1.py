@@ -12,7 +12,7 @@
 # `else` of `_parse`) has its own id. GUARD lists the guard ids: the 34 message ids and the 36 other hand-picked ids are not guards.
 # Not planted (line: rule, reason):
 #   r100 constants and builders: :49 :53 (the ids `upgrade.input` and `upgrade.config` are constants of UpgradeError), :273 (MIGRATE) :279 (FRONT) (id
-#     prefix and delimiter, no message), :468 (the `": "` separator inside 4e1u-123's condition), :222 (the text is config.MISSING, a message of config.py).
+#     prefix and delimiter, no message), :468 (the `": "` of the strip `str(e)[len(rel) + 2:]`, a constant of no condition since FX2a: 4e1u-123 dropped below), :222 (the text is config.MISSING, a message of config.py).
 #   r100 guard statements that are the statement of a planted condition or clause (the identical mutation, dropped): :77 :86 :88 :92 :94
 #     :103 :117 :120 :124 :132 :136 :161 :165 :176 :179 :180 :189 :196 :220 :224 :230 :232 :235 :238 :243 :248 :264 :267 :293 :295 :305 :308
 #     :311 :312 :323 :327 :333 :335 :348 :351 :358 :362 :441 :459 :491 (each is the raise or return under the condition or clause whose id is on the
@@ -27,9 +27,9 @@
 #     `_named_and_managed`, `_listed_twice`, the two-roles conflicts of `_plan_records`, all added by c320cc1d for F-20261214-yha3 (b) and (c), red at the parent:
 #     lines 22 to 26 and PF1B-1 to PF1B-6). The other four transcripts of the brief (4e1-a2br.md, 4e1-a2bc.md, 4e1-a2bf.md, 4e1-g1b.md) hold no line of 1-510.
 # Hand-picked, not guard (r84.1): the non-refusal conditions, one id each: 4e1u-011, -018, -019, -031 to -034, -037, -040, -066 to -069, -071 to -074, -077,
-# -091, -092, -098, -099, -102, -105, -108, -116, -118, -119, -123, -124, -126, -130, -132 to -135.
-# Observation for the CI run: `_emit`'s except clause (4e1u-047 and -048) is reached only when a migrated config row cannot be emitted; no test
-# patches `yamlsub.emit` for step 1, so a SURVIVED there is a candidate for dead code (stream-common :77).
+# -091, -092, -098, -099, -102, -105, -108, -116, -118, -119, -124, -126, -130, -132 to -135.
+# Observation for the CI run (closed by FX2a, below): `_emit`'s except clause (4e1u-047 and -048) is reached only when a migrated config row cannot be emitted;
+# test_fake_migration_unemittable_row_refused now makes it so (a registered step that leaves a lone surrogate), the clause is not dead code (stream-common :77).
 # Part 1a-2 (upgrade.py lines 511-937, from `_plan_blocks` to the end of the file): ids 4e1u-137 to 4e1u-220, the classification is ch/c50-g1a2-class.md
 # (174 candidates of the same generator, whose whole-file output is unchanged by the qkvh docstring edits: no line moved). The rules above apply.
 # 84 ids: 44 guard (in GUARD), 12 message, 28 hand-picked non-guard. Five message ids (4e1u-195, -196, -218, -219, -220) are refusal, conflict and note
@@ -45,7 +45,7 @@
 #   r70 duplicate message: :629 (the text of :615).
 # r84.4: :585 and :628 are one id each (the generated product test_upgrade_hooks_dirs_product of tests/test_upgrade.py enumerates the directory and the foreign
 # operands); r84.1: the other operands of the non-guard conditions :605 :744 :768 :820 :872 :888 are covered by the one hand id of the line.
-# Hand-picked, not guard (r84.1): 4e1u-140, -145, -148, -151, -153, -156, -157, -165, -166, -175, -177, -182, -185, -188, -192 to -194, -198 to -203, -205, -206, -212, -217 (-216 is a guard since FX1, below).
+# Hand-picked, not guard (r84.1): 4e1u-140, -148, -151, -153, -156, -157, -165, -166, -175, -177, -182, -185, -188, -192 to -194, -198 to -203, -205, -206, -212, -217 (-216 is a guard since FX1, below).
 # Round-3 fix FX1 (config run 52; F-20261215-e84k, -jyif, -vjee): the generator is now ch/c52-g1a-gen-fx.py and its output ch/c52-g1a-gen-fx.out (whole file: 560 candidates).
 # The 513 candidates of ch/c50-g1a-gen.out are unchanged (their sha256 4287629a...0610 holds); the new generator adds two kinds: `text` (every str expression outside a docstring
 # that holds a space, a % or ends in a newline: output formats, refusal and note texts, separators, templates; the same text again is marked dup:N: one id per distinct text,
@@ -67,8 +67,17 @@
 #   r100 not printed, or not a condition or guard statement: :167 (the line written into the config file), :303 :240 :290 :309 :345 (the tag values compared with the tag and passed as
 #     the arguments of the planted messages), :277 (a pattern), :366 `"---\n"` (the delimiter of the written file), the `"\n"` split and join separators of file text :157 :168 :302
 #     :321 :328 :366 :498 :504 :846 and the one of `FRONT + "\n"` :667 (not printed), :150 `" "` (an operand of 4e1u-033's tuple), :163 `" \t"` (the strip characters), the `": "` of
-#     :559 and :819 (dup:468, inside the conditions 4e1u-145 and -193).
+#     :559 and :819 (dup:468; :559 is the strip of `_plan_ci`, a constant of no condition since FX2a, 4e1u-145 dropped below; :819 is inside the condition 4e1u-193).
 #   r89.5 as above: :394 `" and "` and `", "` (the joiners of LISTED_TEXT, whose texts are 4e1u-225's).
+# Round-3 fix FX2a (config run 52; F-20261215-bz5p, -cdei, -a954): three dead arms of upgrade.py are removed (stream-common :77; git grep of the raises of
+# managed._inspect in gates/lib/managed.py: every ManagedError it raises is `"%s: cannot read (%s)" % (path, e.strerror)`, so the text always starts with the
+# path and `": "`; the config row of plan.writes always has a str old text, `_plan_config` returns the file's text), and the ids of the removed conditions go
+# (stream-common :76), M 239, KILL 239, GUARD 119 (neither id was a guard):
+# dropped 4e1u-123: the condition `str(e).startswith(rel + ": ")` of `_plan_records` (:468) is removed: the else arm was dead, the strip `str(e)[len(rel) + 2:]` is the only code left and
+#   tests.test_upgrade.test_record_file_unreadable asserts its result (`cannot read (Permission denied)`).
+# dropped 4e1u-145: the condition `str(e).startswith(path + ": ")` of `_plan_ci` (:559) is removed for the same reason; test_ci_unreadable_file asserts its result.
+# 4e1u-047, -048 (`_emit`'s except clause) and -053 (`_plan_config`'s) are no longer unreached: tests.test_upgrade.test_fake_migration_unemittable_row_refused and
+# test_config_unreadable_refused kill them (the observation of the 1a-1 header above is closed).
 M = {
     '4e1u-001': ('gates/tools/upgrade.py', 'USAGE = ("usage: python3', 'USAGE = ("usagX: python3'),
     '4e1u-002': ('gates/tools/upgrade.py', 'ARGV_TEXT = "upgrade: argv: must be a list of str', 'ARGV_TEXT = "upgrade: argv: must be a list of strX'),
@@ -192,7 +201,6 @@ M = {
     '4e1u-120': ('gates/tools/upgrade.py', '            listing.append((kind, sch, schema.files_of(sch, root, cfg)))\n        except schema.LayoutError as e:\n', '            listing.append((kind, sch, schema.files_of(sch, root, cfg)))\n        except KeyError as e:\n'),
     '4e1u-121': ('gates/tools/upgrade.py', '        except schema.SchemaError as e:\n            raise _input(str(e)) from None\n    conflicts', '        except KeyError as e:\n            raise _input(str(e)) from None\n    conflicts'),
     '4e1u-122': ('gates/tools/upgrade.py', '                state = managed._inspect(root, rel)\n            except managed.ManagedError as e:\n', '                state = managed._inspect(root, rel)\n            except KeyError as e:\n'),
-    '4e1u-123': ('gates/tools/upgrade.py', 'str(e)[len(rel) + 2:] if str(e).startswith(rel + ": ") else str(e)', 'str(e)[len(rel) + 2:] if not str(e).startswith(rel + ": ") else str(e)'),
     '4e1u-124': ('gates/tools/upgrade.py', '            if state[0] == "absent":\n                continue\n', '            if state[0] != "absent":\n                continue\n'),
     '4e1u-125': ('gates/tools/upgrade.py', '            if state[0] == "conflict":\n                refuse(rel, state[1])\n', '            if state[0] != "conflict":\n                refuse(rel, state[1])\n'),
     '4e1u-126': ('gates/tools/upgrade.py', '            if sch.format == "markdown":\n', '            if sch.format != "markdown":\n'),
@@ -214,7 +222,6 @@ M = {
     '4e1u-142': ('gates/tools/upgrade.py', '"ci: %s" % e', '"ci: %sX" % e'),
     '4e1u-143': ('gates/tools/upgrade.py', '        return templates.ci_workflow(cfg, pin, plugin.repository_slug(plugin.framework_dir()))\n    except GateError as e:\n', '        return templates.ci_workflow(cfg, pin, plugin.repository_slug(plugin.framework_dir()))\n    except KeyError as e:\n'),
     '4e1u-144': ('gates/tools/upgrade.py', '        state = managed._inspect(root, path)\n    except managed.ManagedError as e:\n', '        state = managed._inspect(root, path)\n    except KeyError as e:\n'),
-    '4e1u-145': ('gates/tools/upgrade.py', 'str(e)[len(path) + 2:] if str(e).startswith(path + ": ") else str(e)', 'str(e)[len(path) + 2:] if not str(e).startswith(path + ": ") else str(e)'),
     '4e1u-146': ('gates/tools/upgrade.py', '    if state[0] == "conflict":\n        return (), (), (', '    if state[0] != "conflict":\n        return (), (), ('),
     '4e1u-147': ('gates/tools/upgrade.py', '([] if ci is None else [', '([] if ci is not None else ['),
     '4e1u-148': ('gates/tools/upgrade.py', '    if state[0] == "absent":\n        return (((path, None,', '    if state[0] != "absent":\n        return (((path, None,'),
@@ -435,7 +442,6 @@ KILL = {
     '4e1u-120': ('tests.test_upgrade',),
     '4e1u-121': ('tests.test_upgrade',),
     '4e1u-122': ('tests.test_upgrade',),
-    '4e1u-123': ('tests.test_upgrade',),
     '4e1u-124': ('tests.test_upgrade',),
     '4e1u-125': ('tests.test_upgrade',),
     '4e1u-126': ('tests.test_upgrade',),
@@ -457,7 +463,6 @@ KILL = {
     '4e1u-142': ('tests.test_upgrade',),
     '4e1u-143': ('tests.test_upgrade',),
     '4e1u-144': ('tests.test_upgrade',),
-    '4e1u-145': ('tests.test_upgrade',),
     '4e1u-146': ('tests.test_upgrade',),
     '4e1u-147': ('tests.test_upgrade',),
     '4e1u-148': ('tests.test_upgrade',),

@@ -465,7 +465,7 @@ def _plan_records(root: str, cfg: dict, named: dict) -> tuple:
             try:
                 state = managed._inspect(root, rel)
             except managed.ManagedError as e:
-                refuse(rel, str(e)[len(rel) + 2:] if str(e).startswith(rel + ": ") else str(e))
+                refuse(rel, str(e)[len(rel) + 2:])  # managed._inspect's only refusal is "<rel>: cannot read (<strerror>)"
                 continue
             if state[0] == "absent":
                 continue
@@ -556,7 +556,7 @@ def _plan_ci(root: str, cfg: dict, version: str, ci: Optional[str]) -> tuple:
     try:
         state = managed._inspect(root, path)
     except managed.ManagedError as e:
-        state = ("conflict", str(e)[len(path) + 2:] if str(e).startswith(path + ": ") else str(e))
+        state = ("conflict", str(e)[len(path) + 2:])  # managed._inspect's only refusal is "<path>: cannot read (<strerror>)"
     if state[0] == "conflict":
         return (), (), ([] if ci is None else ["%s: %s" % (path, state[1])]), []
     if state[0] == "absent":
@@ -743,7 +743,7 @@ def render_plan(plan: UpgradePlan) -> str:
     notes = ["note: %s\n" % safe_text(n) for n in plan.notes]
     if not (plan.writes or plan.records or plan.removals or plan.hooks):
         return "".join(["no changes\n"] + notes)
-    out = [init._diff_text(p, "" if o is None else o, n) for p, o, n in plan.writes if p == config.CONFIG_PATH]
+    out = [init._diff_text(p, o, n) for p, o, n in plan.writes if p == config.CONFIG_PATH]  # the config row's old text is the file's text
     out += [init._diff_text(p, o, n) for p, o, n in sorted(plan.records, key=lambda r: r[0])]
     out += [init._diff_text(p, "" if o is None else o, n) for p, o, n in plan.writes if p != config.CONFIG_PATH]
     out += ["remove %s\n" % safe_text(p) for p in plan.removals]
