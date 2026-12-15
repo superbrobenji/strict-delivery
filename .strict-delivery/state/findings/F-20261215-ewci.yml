@@ -1,0 +1,30 @@
+schema: finding/1
+id: F-20261215-ewci
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/docs-d1-review-1.md F-2
+severity: LOW
+class: "added spec without a ledger entry naming it: members: docs/strict-delivery/specs/2026-11-26-v02-design-notes.md (the other three added specs and handoff.md have one)"
+siblings: []
+cites:
+  - file: docs/strict-delivery/specs/2026-11-26-v02-design-notes.md
+    lines: 1-3
+    sha: 50a795f7de5afefa154c3449b56ed6f2b2aa1e78
+repro: null
+owner:
+  kind: roadmap
+  plan: 2026-10-31-strict-delivery-framework
+pin: null
+ruling: null
+evidence:
+  - 50a795f7de5afefa154c3449b56ed6f2b2aa1e78
+history:
+  - status: open
+    sha: 50a795f7de5afefa154c3449b56ed6f2b2aa1e78
+    by: controller-docs1
+  - status: closed
+    sha: 50a795f7de5afefa154c3449b56ed6f2b2aa1e78
+    by: "controller-docs1 (Decision (controller), stream-docs-1-log.md: no change; the notes are the owner-conversation record begun at ledger :1197 and scoped at :1201, feeding the design approved at :1264)"
+review_round: 1
+caused_by_change: true
+dimension: approval cite of added docs
+resolved_by: 2026-10-31-strict-delivery-framework
