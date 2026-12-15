@@ -41,7 +41,7 @@ PASS = (0, "..\n----------------------------------------------------------------
 FAIL = (1, "F..\n----------------------------------------------------------------------\nRan 3 tests in 0.1s\n\n"
            "FAILED (failures=1)\n", False)
 HANG = (-9, "", True)
-LINE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*): (KILLED|SURVIVED|SPLIT|NOT_APPLIED|TIMEOUT|ERROR)(.*)$", re.M)
+LINE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*): (KILLED|SURVIVED|SPLIT|NOT_APPLIED|TIMEOUT|ERROR|NOT_RUN)(.*)$", re.M)  # (edited on purpose, CI30.4b part 1: NOT_RUN is a verdict)
 
 BASE_FILES = {
     ".gitignore": "__pycache__/\n",
@@ -1653,9 +1653,63 @@ class SummaryTest(Fx):
         parts = ci_mutants.split([(TABLE, i) for i in self.IDS], 2)
         out = []
         for part in parts:
-            out.append("\n".join("%s: %s | 3.9 Ran 3 tests FAILED ; 3.13 Ran 3 tests FAILED" % (i, verdicts_by_id.get(i, "KILLED"))
-                                 for _, i in part))
+            out.append("\n".join("%s: %s | %s" % (i, verdicts_by_id.get(i, "KILLED"), "budget" if verdicts_by_id.get(i) == "NOT_RUN"
+                                                  else "3.9 Ran 3 tests FAILED ; 3.13 Ran 3 tests FAILED") for _, i in part))
         return out
+
+    def encoded_summary(self, verdicts_by_id=None):
+        """The summary of the lines of ``split_lines`` with each part encoded by ``_encode_lines``, as ``run`` writes it."""
+        env = {"MUTANT_PLAN_RESULT": "success", "MUTANT_RESULT": "success"}
+        for k, text in enumerate(self.split_lines(verdicts_by_id), 1):
+            env["MUTANT_LINES_%d" % k] = ci_mutants._encode_lines(text.split("\n"))
+        return self.call(self.argv("summary", parts=2), env=env)
+
+    def test_not_run_line_grammar(self):  # CI30.4b part 1, rows 6.1-6.5 and 7.1 (K2)
+        self.assertEqual(ci_mutants.VERDICTS, ("KILLED", "SURVIVED", "SPLIT", "NOT_APPLIED", "TIMEOUT", "ERROR", "NOT_RUN"))
+        for text in ("a: NOT_RUN | budget", "a: NOT_RUN | other text", "a: NOT_RUN | ~ !}", "a: NOT_RUN"):  # 6.1, 6.2, 6.3
+            with self.subTest(text):
+                m = ci_mutants.LINE.fullmatch(text)
+                self.assertIsNotNone(m, text)
+                self.assertEqual(m.group(2), "NOT_RUN")
+        for text in ("a: NOT_RUNX | budget", "a: not_run | budget", "a: NOT RUN | budget", "a: NOT_RUN_ | budget",  # 6.4
+                     "a: NOT_RUN | \U0001e030", "a: NOT_RUN | \x7f", "a: NOT_RUN | \xe9", "a: NOT_RUN | x\ny"):  # 7.1: not printable ASCII
+            with self.subTest(text):
+                self.assertIsNone(ci_mutants.LINE.fullmatch(text), text)
+        for verdict in ci_mutants.VERDICTS:  # 6.5: every verdict with ``| budget`` (the six that were there before: as today)
+            with self.subTest(verdict):
+                self.assertIsNotNone(ci_mutants.LINE.fullmatch("a: %s | budget" % verdict), verdict)
+
+    def proofs(self, out):
+        """The ids of the PROOF lines of ``out``, in order."""
+        return [ln.split()[2] for ln in out.splitlines() if ln.startswith("PROOF ")]
+
+    def test_summary_fails_on_not_run(self):  # CI30.4b part 1, rows 5.1-5.4 and 7.1 (K2); every part is encoded by _encode_lines
+        self.setup_repo()
+        code, out, err = self.encoded_summary()  # 5.4: no NOT_RUN line; the summary is today's (the hand-written ``wire`` path)
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertEqual((code, out, err), self.summary("success", "success", self.split_lines()))
+        self.assertEqual(out.splitlines()[0], "ci_mutants: summary: 6 mutants: KILLED 6")
+        self.assertNotIn("NOT_RUN", out)
+        every = self.proofs(out)
+        self.assertEqual(every, self.IDS)
+        for label, not_run, fails in (
+                ("5.1 one NOT_RUN line", ["s3"], ["FAIL job 1: 1 NOT_RUN ids: s3"]),
+                ("5.2 NOT_RUN beside KILLED, in the second part", ["s5", "s6"], ["FAIL job 2: 2 NOT_RUN ids: s5, s6"]),
+                ("5.3 NOT_RUN in two parts", ["s1", "s3", "s5"], ["FAIL job 1: 2 NOT_RUN ids: s1, s3", "FAIL job 2: 1 NOT_RUN ids: s5"])):
+            with self.subTest(label):
+                code, out, err = self.encoded_summary({i: "NOT_RUN" for i in not_run})
+                self.assertEqual((code, err), (1, ""), out)
+                lines = out.splitlines()
+                self.assertEqual([ln for ln in lines if "NOT_RUN ids" in ln], fails)  # NOT_RUN ids named in the FAIL line, with its part and count
+                self.assertEqual([ln for ln in lines if ln.startswith("FAIL")], fails)  # nothing else fails (no unreadable line, no missing line)
+                self.assertEqual(lines[0], "ci_mutants: summary: 6 mutants: KILLED %d, NOT_RUN %d" % (6 - len(not_run), len(not_run)))
+                self.assertEqual(lines[-1], "ci_mutants: summary FAILED (%d problems)" % len(fails))
+                self.assertEqual(self.proofs(out), [i for i in every if i not in not_run])  # the KILLED ids as today; no PROOF line for a NOT_RUN id
+        code, out, err = self.summary("success", "success", ["s1: NOT_RUN | \U0001e030\ns2: KILLED | x\ns3: KILLED | x",
+                                                                self.split_lines()[1]])  # 7.1: the text is not ASCII
+        self.assertEqual((code, err), (1, ""), out)
+        self.assertIn("FAIL job 1: undecodable lines (not ASCII)", out.splitlines())
+        self.assertNotIn("NOT_RUN ids", out)
 
     def test_all_killed_and_survived_passes_and_lists_survivors(self):  # T13
         self.setup_repo()
@@ -1979,7 +2033,7 @@ class TransportTest(Fx):
 
     def test_the_summary_of_the_encoded_lines_equals_the_summary_of_the_plain_lines(self):  # CI30.T row 1: "equals today's"
         rng = random.Random(20261215)
-        cases = [dict(zip(self.IDS, self.VERDICTS))]  # every verdict once
+        cases = [dict(zip(self.IDS, self.VERDICTS[:6])), dict(zip(self.IDS, self.VERDICTS[1:]))]  # every verdict at least once (edited on purpose, CI30.4b part 1: seven verdicts, six ids)
         cases += [{i: rng.choice(self.VERDICTS) for i in self.IDS} for _ in range(12)]
         for case, verdict_of in enumerate(cases):
             blocks = ci_mutants.split([(TABLE, i) for i in self.IDS], 2)
@@ -3086,7 +3140,7 @@ class JobEnvTest(Fx):  # F-20261126-zzcq (G1: a job index outside 1..parts) and 
                     os.makedirs(os.path.dirname(path))
                 env["GITHUB_OUTPUT"] = path
                 want = 0
-            fifo ={"fifo": path, "fifo-as-parent": os.path.join(box, "holder")}.get(kind)
+            fifo = {"fifo": path, "fifo-as-parent": os.path.join(box, "holder")}.get(kind)
 
             def release():  # a reader frees a blocked writer, a writer frees a blocked reader
                 for flag in (os.O_RDONLY, os.O_WRONLY):
@@ -4590,6 +4644,22 @@ class SummaryProofLineTest(WireFx):  # row 9
             fh.write("\n".join(want) + "\n")
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(ci_proofs.main(["record", "--head", head, "--log", log], root=self.root), 0)  # (not refused)
+
+    def test_not_run_writes_no_proof_line(self):  # CI30.4b part 1, row 9.1: the part is encoded by _encode_lines, as ``run`` writes it
+        self.proofed({})
+        head = self.head
+        killed = "%s: KILLED | 3.9 Ran 3 tests FAILED ; 3.13 Ran 3 tests FAILED ; tests=%s"
+        for not_run, other, fp, test in (("i1", "i2", FP_I2, TEST_B), ("i2", "i1", FP_I1, TEST_A)):
+            with self.subTest(not_run):
+                text = ci_mutants._encode_lines(sorted(["%s: NOT_RUN | budget" % not_run, killed % (other, test)]))
+                code, out, err = self.call(self.argv("summary", mode="push"), env={
+                    "MUTANT_PLAN_RESULT": "success", "MUTANT_RESULT": "success", "MUTANT_LINES_1": text})
+                self.assertEqual((code, err), (1, ""), out)
+                lines = out.splitlines()
+                self.assertIn("FAIL job 1: 1 NOT_RUN ids: %s" % not_run, lines)  # read as a NOT_RUN line, not as an unreadable one
+                self.assertNotIn("unreadable", out)
+                self.assertEqual([ln for ln in lines if ln.startswith("PROOF")], ["PROOF CI9.py %s %s %s %s" % (other, head, fp, test)])
+                self.assertFalse([ln for ln in lines if ln.startswith("PROOF") and ln.split()[2] == not_run])  # no PROOF line names it
 
     def test_no_proof_line_for_an_id_that_is_not_killed_or_has_no_single_line(self):  # row 9
         self.proofed({})

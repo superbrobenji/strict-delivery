@@ -61,11 +61,12 @@ failed``) and then the id on its whole KILL modules, and that verdict counts (fa
 with ``targeted``, ``modules (targeted SURVIVED)`` (or SPLIT) or ``modules (targeted baseline failed)`` and so says which run
 decided; an id without recorded tests runs its whole KILL modules and has no such word::
 
-    <id>: KILLED|SURVIVED|SPLIT|NOT_APPLIED|TIMEOUT|ERROR | <detail>
+    <id>: KILLED|SURVIVED|SPLIT|NOT_APPLIED|TIMEOUT|ERROR|NOT_RUN | <detail>
 
 KILLED: both interpreters fail. SURVIVED: both pass. SPLIT: they differ. TIMEOUT: a run exceeded ``--timeout`` seconds
 (default DEFAULT_TIMEOUT). NOT_APPLIED: ``old`` occurs 0 times or 2 or more times. ERROR: a refused path, a failing
-baseline, a runner failure or a dirty tree. A KILLED line ends with `` ; tests=<ids>``: the test ids ``tests.test<x>.<Class>.<method>``
+baseline, a runner failure or a dirty tree. NOT_RUN: the id was not run (its part's time budget was spent; the detail is
+``budget``), so nothing is known of it: ``summary`` fails on it and prints no ``PROOF`` line for it. A KILLED line ends with `` ; tests=<ids>``: the test ids ``tests.test<x>.<Class>.<method>``
 of the id's KILL modules that failed on both interpreters (``ci_proofs.killing_tests`` of each interpreter's output; a test of another
 module, imported by a killing one, is left out), sorted, at most ``ci_proofs.MAX_TESTS``, or
 `` ; tests=-`` when either interpreter's failures cannot be read or no such test failed on both. The lines are also appended to the file named by the environment variable
@@ -79,8 +80,9 @@ or does not name a file is ``ERROR output: <reason>`` and exit 1, never a traceb
 (MUTANT_RESULT) and the lines of each part (MUTANT_LINES_1..MUTANT_LINES_20, each empty, meaning no lines, or the encoded text above;
 any other text is ``FAIL job k: undecodable lines (<reason>)``) from the environment. It fails unless the plan
 job is ``success`` and the matrix job is ``success`` (N > 0) or ``skipped`` (N = 0), and on a missing, duplicated, unknown
-or unreadable line, a line of an id the plan did not run, a non-empty MUTANT_LINES_k with k above N, and any NOT_APPLIED,
-TIMEOUT or ERROR; survivors, SPLIT ids, PROVEN ids and NOT_SAMPLED ids are listed and do not fail it. After that listing it
+or unreadable line, a line of an id the plan did not run, a non-empty MUTANT_LINES_k with k above N, any NOT_APPLIED,
+TIMEOUT or ERROR, and any NOT_RUN (one ``FAIL job k: <n> NOT_RUN ids: <id>, <id>`` line per part with such ids: its
+number, the count and the ids); survivors, SPLIT ids, PROVEN ids and NOT_SAMPLED ids are listed and do not fail it. After that listing it
 prints one ``PROOF <table file name> <id> <sha> <fingerprint> <tests>`` line per KILLED id (the head, the row's current
 fingerprint, the tests of its line, ``-`` when it has none; ``ci_proofs.proof_line``): THE RECORD STEP. After a run in mode
 ``full`` (label ``mutants-full``, the stream-end run), save the summary job's log and run ``python -m tests.ci_proofs record
@@ -119,7 +121,7 @@ MAX_MODULE_BYTES = 8 << 20  # the largest tests module the closure of the oracle
 PROTECTED_FILES = ("tests/ci_mutants.py", "tests/test_ci_mutants.py", "tests/ci_proofs.py", "tests/test_ci_proofs.py")  # the
 # runner, the splitter (one module), the proof records' library and their tests
 PROTECTED_DIRS = (TABLE_DIR, ci_proofs.PROOF_DIR, ".github")
-VERDICTS = ("KILLED", "SURVIVED", "SPLIT", "NOT_APPLIED", "TIMEOUT", "ERROR")
+VERDICTS = ("KILLED", "SURVIVED", "SPLIT", "NOT_APPLIED", "TIMEOUT", "ERROR", "NOT_RUN")
 MODES = ("pr", "full", "push")
 SAMPLE_PERCENT = 25  # v0.2's mutants.sample_percent default (V2-65 cut 3)
 IDS_PER_PART = 8  # the plan cuts the ids to run into parts of at most this many
@@ -139,7 +141,7 @@ TABLE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\.py")
 ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 MODULE = re.compile(r"tests\.test[A-Za-z0-9_]*")
 PATH_CHARS = re.compile(r"[A-Za-z0-9_./+@=,-]+")
-LINE = re.compile(r"([A-Za-z0-9][A-Za-z0-9._-]{0,63}): (KILLED|SURVIVED|SPLIT|NOT_APPLIED|TIMEOUT|ERROR)( \|[ -~]*)?")  # the detail is printable ASCII
+LINE = re.compile(r"([A-Za-z0-9][A-Za-z0-9._-]{0,63}): (KILLED|SURVIVED|SPLIT|NOT_APPLIED|TIMEOUT|ERROR|NOT_RUN)( \|[ -~]*)?")  # the detail is printable ASCII
 ENCODED = re.compile(r"zlib1:[A-Za-z0-9+/]*={0,2}")  # a part's lines on the wire: LINES_FORMAT and base64 text, no line break
 RAN = re.compile(r"^Ran (\d+) tests?", re.M)
 TESTS = re.compile(r"(?:^| ; )tests=([^ ;|]*)$")  # the end of a KILLED line's detail: the tests that killed the id
@@ -1277,8 +1279,8 @@ def _command_summary(opts, root, env):
             if m is None:
                 problems.append("FAIL job %d: unreadable line %s" % (k, _show(text_line)))
             else:
-                seen.setdefault(m.group(1), []).append((m.group(2), (m.group(3) or "")[3:]))
-    counts, listed, proof_lines = {}, [], []
+                seen.setdefault(m.group(1), []).append((m.group(2), (m.group(3) or "")[3:], k))
+    counts, listed, proof_lines, not_run = {}, [], [], {}
     for ident in sorted(set(seen) | set(expected)):
         got = seen.get(ident, [])
         if ident not in expected:
@@ -1288,8 +1290,10 @@ def _command_summary(opts, root, env):
         elif len(got) > 1:
             problems.append("FAIL %s: %d lines" % (ident, len(got)))
         else:
-            verdict, detail = got[0]
+            verdict, detail, part = got[0]
             counts[verdict] = counts.get(verdict, 0) + 1
+            if verdict == "NOT_RUN":  # listed per part below; the PROOF branch never takes it, so the id stays STALE
+                not_run.setdefault(part, []).append(ident)
             if verdict in ("NOT_APPLIED", "TIMEOUT", "ERROR"):
                 problems.append("FAIL %s: %s %s" % (ident, verdict, _clean(detail, 120)))
             elif verdict == "KILLED":
@@ -1297,6 +1301,8 @@ def _command_summary(opts, root, env):
             elif verdict in ("SURVIVED", "SPLIT"):
                 listed.append("%s: %s (%s) %s" % ("survivor" if verdict == "SURVIVED" else "split", ident,
                                                   expected[ident].table, _clean(detail, 120)))
+    for part in sorted(not_run):  # fail closed: a NOT_RUN id was never tried
+        problems.append("FAIL job %d: %d NOT_RUN ids: %s" % (part, len(not_run[part]), ", ".join(not_run[part])))
     if not plan.run:
         _say("ci_mutants: summary: no mutants to run (%d proven, %d not sampled)" % (len(plan.proven), len(plan.skipped)))
     else:
