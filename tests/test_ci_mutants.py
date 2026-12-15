@@ -4974,12 +4974,14 @@ class CacheMadeAfterTheChecksTest(Fx):  # row 6
 
 class RealTreePlanTest(Fx):  # row 9
     """The plan of the real repository at its head (mode push, the production ``main``), over a named subset of its real
-    tables: the 1061 rows of every table cost 90 s on 3.9 and 120 s on 3.13, about three git calls per row that the cache does
-    not remove, so row 9 plans two tables. Their rows give the two properties the count needs: a target that several rows
-    share, and two targets whose closures share an imported module (a second parse of one file shows as a path twice)."""
+    tables: the 1061 rows of every table (when this test was written; other streams trim and add rows, so the count moves) cost
+    90 s on 3.9 and 120 s on 3.13, about three git calls per row that the cache does not remove, so row 9 plans one table. Its rows
+    give the two properties the count needs: a target that several rows share, and two targets whose closures share an imported
+    module (a second parse of one file shows as a path twice). The table is the one whose rows on both targets are many enough to
+    stay at two or more when a stream trims the tables (3b.2-fix4 and 3b.2-fix5 together held one row on pre_bash.py after #75)."""
     SUBSET = {
-        "3b.2-fix4": "seven rows target gates/lib/bashpolicy.py and three gates/hooks/pre_bash.py, which imports bashpolicy.py",
-        "3b.2-fix5": "one row each on bashpolicy.py and pre_bash.py again, so a target is shared across two tables",
+        "3b.2-cover": "every row targets gates/lib/bashpolicy.py or gates/hooks/pre_bash.py, which imports bashpolicy.py: 118 and 27 "
+                      "rows at ed5fc8b2, 22 and 20 at 3eb85479 (the phase-1 id cut)",
     }
     TARGETS = ("gates/lib/bashpolicy.py", "gates/hooks/pre_bash.py")  # two targets whose closures share the next modules
     SHARED = ("gates/lib/shellscan.py", "gates/lib/gitinfo.py")  # both targets import both (checked below against the source)
