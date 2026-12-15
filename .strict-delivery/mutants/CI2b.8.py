@@ -56,27 +56,14 @@ M = {
     "ci2b8-fast-path-dev-ino": ("tests/helpers.py", "return os.stat(tmp).st_dev == os.stat(root).st_dev", "return os.stat(tmp).st_ino == os.stat(root).st_ino"),
     "ci2b8-make-repo-key-path": ("tests/helpers.py", "key = (text, os.environ.get(\"PATH\", \"\"), _umask())", "key = (text, _umask())"),
     "ci2b8-ch-key-path": ("tests/helpers.py", "full = (key, os.environ.get(\"PATH\", \"\"), _umask())", "full = (key, _umask())"),
-    "ci2b8-gitconfig-type-always": ("tests/helpers.py", "    if type(home) is not str:\n        raise TypeError", "    if True:\n        raise TypeError"),
-    "ci2b8-gitconfig-type-msg": ("tests/helpers.py", "\"home must be an exact str, got %s\"", "\"home must be exactly str, got %s\""),
     "ci2b8-gitconfig-type-class": ("tests/helpers.py", "raise TypeError(\"home must be an exact str", "raise ValueError(\"home must be an exact str"),
-    "ci2b8-gitconfig-name-msg": ("tests/helpers.py", "\"home must be an absolute path with a name of its own: %s\"", "\"home must be absolute: %s\""),
     "ci2b8-gitconfig-name-class": ("tests/helpers.py", "raise FixtureGitConfigRefused(\"home must be", "raise ValueError(\"home must be"),
-    "ci2b8-gitconfig-target-name": ("tests/helpers.py", "path = os.path.join(holder, \"gitconfig\")", "path = os.path.join(holder, \"gitconfig2\")"),
-    "ci2b8-gitconfig-no-creat": ("tests/helpers.py", "os.O_WRONLY | os.O_CREAT | os.O_EXCL", "os.O_WRONLY | os.O_EXCL"),
-    "ci2b8-gitconfig-rdonly": ("tests/helpers.py", "os.O_WRONLY | os.O_CREAT | os.O_EXCL", "os.O_RDONLY | os.O_CREAT | os.O_EXCL"),
     "ci2b8-gitconfig-mode": ("tests/helpers.py", "os.O_CLOEXEC, 0o600)", "os.O_CLOEXEC, 0o644)"),
-    "ci2b8-gitconfig-target-msg": ("tests/helpers.py", "(\"%s: %s\" % (path, e.strerror))", "(\"%s - %s\" % (path, e.strerror))"),
-    "ci2b8-gitconfig-target-class": ("tests/helpers.py", "raise FixtureGitConfigRefused(\"%s: %s\"", "raise ValueError(\"%s: %s\""),
     "ci2b8-gitconfig-text-newline": ("tests/helpers.py", "fh.write(GITCONFIG_TEXT)", "fh.write(GITCONFIG_TEXT + \"\\n\")"),
-    "ci2b8-gitconfig-text-maintenance": ("tests/helpers.py", "GITCONFIG_TEXT = \"[maintenance]\\n\\tauto = false\\n", "GITCONFIG_TEXT = \"[maintenance]\\n\\tauto = False\\n"),
-    "ci2b8-gitconfig-text-gc": ("tests/helpers.py", "[gc]\\n\\tauto = 0\\n\"", "[gc]\\n\\tauto = 00\\n\""),
     "ci2b8-setup-no-record": ("tests/helpers.py", "        _SANDBOX.append(entry)\n", "        pass\n"),
     "ci2b8-setup-ident-swapped": ("tests/helpers.py", "entry = (home, cfg, (st.st_dev, st.st_ino))", "entry = (home, cfg, (st.st_ino, st.st_dev))"),
     "ci2b8-setup-lstat-home": ("tests/helpers.py", "st = os.lstat(cfg)\n        patcher", "st = os.lstat(home)\n        patcher"),
-    "ci2b8-setup-leave-keeps": ("tests/helpers.py", "                    del _SANDBOX[i]\n", "                    pass\n"),
     "ci2b8-setup-leave-is-not": ("tests/helpers.py", "if _SANDBOX[i] is entry:", "if _SANDBOX[i] is not entry:"),
-    "ci2b8-setup-leave-range-start": ("tests/helpers.py", "range(len(_SANDBOX) - 1, -1, -1)", "range(len(_SANDBOX) - 2, -1, -1)"),
-    "ci2b8-setup-leave-range-step": ("tests/helpers.py", "range(len(_SANDBOX) - 1, -1, -1)", "range(len(_SANDBOX) - 1, -1, 1)"),
     "ci2b8-names-unsorted": ("tests/helpers.py", "if sorted(k for k in env if k.startswith(\"GIT_\")) !=", "if list(k for k in env if k.startswith(\"GIT_\")) !="),
     "ci2b8-names-prefix-git": ("tests/helpers.py", "if sorted(k for k in env if k.startswith(\"GIT_\")) !=", "if sorted(k for k in env if k.startswith(\"GIT\")) !="),
 }
@@ -105,27 +92,14 @@ KILL = {
     "ci2b8-fast-path-dev-ino": ("tests.test_helpers_fixture",),
     "ci2b8-make-repo-key-path": ("tests.test_helpers_fixture",),
     "ci2b8-ch-key-path": ("tests.test_helpers_fixture",),
-    "ci2b8-gitconfig-type-always": ("tests.test_helpers_fixture",),
-    "ci2b8-gitconfig-type-msg": ("tests.test_helpers_fixture",),
     "ci2b8-gitconfig-type-class": ("tests.test_helpers_fixture",),
-    "ci2b8-gitconfig-name-msg": ("tests.test_helpers_fixture",),
     "ci2b8-gitconfig-name-class": ("tests.test_helpers_fixture",),
-    "ci2b8-gitconfig-target-name": ("tests.test_helpers_fixture",),
-    "ci2b8-gitconfig-no-creat": ("tests.test_helpers_fixture",),
-    "ci2b8-gitconfig-rdonly": ("tests.test_helpers_fixture",),
     "ci2b8-gitconfig-mode": ("tests.test_helpers_fixture",),
-    "ci2b8-gitconfig-target-msg": ("tests.test_helpers_fixture",),
-    "ci2b8-gitconfig-target-class": ("tests.test_helpers_fixture",),
     "ci2b8-gitconfig-text-newline": ("tests.test_helpers_fixture",),
-    "ci2b8-gitconfig-text-maintenance": ("tests.test_helpers_fixture",),
-    "ci2b8-gitconfig-text-gc": ("tests.test_helpers_fixture",),
     "ci2b8-setup-no-record": ("tests.test_helpers_fixture",),
     "ci2b8-setup-ident-swapped": ("tests.test_helpers_fixture",),
     "ci2b8-setup-lstat-home": ("tests.test_helpers_fixture",),
-    "ci2b8-setup-leave-keeps": ("tests.test_helpers_fixture",),
     "ci2b8-setup-leave-is-not": ("tests.test_helpers_fixture",),
-    "ci2b8-setup-leave-range-start": ("tests.test_helpers_fixture",),
-    "ci2b8-setup-leave-range-step": ("tests.test_helpers_fixture",),
     "ci2b8-names-unsorted": ("tests.test_helpers_fixture",),
     "ci2b8-names-prefix-git": ("tests.test_helpers_fixture",),
 }
@@ -140,17 +114,7 @@ GUARD = (
     "ci2b8-fast-path-not-in-sandbox",
     "ci2b8-gitconfig-mode",
     "ci2b8-gitconfig-name-class",
-    "ci2b8-gitconfig-name-msg",
-    "ci2b8-gitconfig-no-creat",
-    "ci2b8-gitconfig-rdonly",
-    "ci2b8-gitconfig-target-class",
-    "ci2b8-gitconfig-target-msg",
-    "ci2b8-gitconfig-target-name",
-    "ci2b8-gitconfig-text-gc",
-    "ci2b8-gitconfig-text-maintenance",
-    "ci2b8-gitconfig-type-always",
     "ci2b8-gitconfig-type-class",
-    "ci2b8-gitconfig-type-msg",
     "ci2b8-global-compare",
     "ci2b8-home-compare",
     "ci2b8-home-isdir",
@@ -168,9 +132,6 @@ GUARD = (
     "ci2b8-sandbox-first-entry",
     "ci2b8-setup-ident-swapped",
     "ci2b8-setup-leave-is-not",
-    "ci2b8-setup-leave-keeps",
-    "ci2b8-setup-leave-range-start",
-    "ci2b8-setup-leave-range-step",
     "ci2b8-setup-lstat-home",
     "ci2b8-setup-no-record",
     "ci2b8-want-encoding",
@@ -180,3 +141,16 @@ GUARD = (
 # dropped ci2b8-make-repo-key-umask: V2-65 cut 1 (non-guard condition; kept ci2b8-make-repo-key-path) at tests/helpers.py:289
 # dropped ci2b8-ch-key-key: V2-65 cut 1 (non-guard condition; kept ci2b8-ch-key-path) at tests/helpers.py:329
 # dropped ci2b8-ch-key-umask: V2-65 cut 1 (non-guard condition; kept ci2b8-ch-key-path) at tests/helpers.py:329
+# dropped ci2b8-gitconfig-name-msg: proven 5eaa641b, owner 3b / V2-64
+# dropped ci2b8-gitconfig-no-creat: proven 5eaa641b, owner 3b / V2-64
+# dropped ci2b8-gitconfig-rdonly: proven 5eaa641b, owner 3b / V2-64
+# dropped ci2b8-gitconfig-target-class: proven 5eaa641b, owner 3b / V2-64
+# dropped ci2b8-gitconfig-target-msg: proven e8a238e6, owner 3b / V2-64
+# dropped ci2b8-gitconfig-target-name: proven e8a238e6, owner 3b / V2-64
+# dropped ci2b8-gitconfig-text-gc: proven 5eaa641b, owner 3b / V2-64
+# dropped ci2b8-gitconfig-text-maintenance: proven e8a238e6, owner 3b / V2-64
+# dropped ci2b8-gitconfig-type-always: proven e8a238e6, owner 3b / V2-64
+# dropped ci2b8-gitconfig-type-msg: proven 5eaa641b, owner 3b / V2-64
+# dropped ci2b8-setup-leave-keeps: proven 5eaa641b, owner 3b / V2-64
+# dropped ci2b8-setup-leave-range-start: proven 5eaa641b, owner 3b / V2-64
+# dropped ci2b8-setup-leave-range-step: proven e8a238e6, owner 3b / V2-64

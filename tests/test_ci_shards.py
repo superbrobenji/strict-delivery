@@ -536,7 +536,20 @@ class ModuleSetTest(FixtureCase):
         # BYTES_PER_SECOND and split, N=2; the same method gives main's own four lines on 31d8fa0f): loads 2993 and 2993; the seven
         # assertions above hold; test_init b (the batch's line: FR1-c grew test_init.py to weight 98), test_fixture_git_isolation b,
         # test_init_reviews a (main's line), test_init_migrate a; none dropped or loosened.
-        self.assertIn("test_init", b)
+        # Merge of origin/main 163de7e3 (#84, residual batch 4) into the phase-1 PR (#83) by the records controller 37 (edited on purpose,
+        # a cross-stream literal of stream ci, line 15): both sides' text is kept (#84's paragraph and test_init_reviews a above); the split
+        # recomputed on the merged tree with the splitter's own functions (scratch shards36.py: tests/ci_shards.py weight and split copied
+        # by ast; N=2; 3.9.6 and 3.13.18 alike): loads 2953 and 2952; the seven assertions above hold; test_init a,
+        # test_fixture_git_isolation b, test_init_reviews a, test_init_migrate b. test_init_migrate names the other shard now, the three
+        # others stay; none dropped or loosened.
+        # Merge of origin/main a115e78f (#83 records phase 1 and #84 residual batch 4) into config batch 2 (#78) by config controller 49's
+        # child C138 (edited on purpose, a cross-stream literal of stream ci, line 15): both sides' paragraphs above are kept whole (the config
+        # controller 47 merge of 31d8fa0f, and the records controller 37 merge of 163de7e3); the split recomputed on the merged tree with the
+        # splitter's own functions (scratch shards2.py: working-tree sizes, ci_shards.WEIGHTS, BYTES_PER_SECOND and split, N=2; 3.9.6 and
+        # 3.13 alike): loads 3000 and 3000 over 134 modules; the seven assertions above hold; test_init a, test_fixture_git_isolation b,
+        # test_init_reviews a, test_init_migrate a. test_init names shard a again (the batch's line was b at weight 98 on 31d8fa0f; main's
+        # was a), and test_init_migrate names shard a (the batch's line a, main's line b); the two others stay; none dropped or loosened.
+        self.assertIn("test_init", a)
         self.assertIn("test_fixture_git_isolation", b)
         self.assertIn("test_init_reviews", a)
         self.assertIn("test_init_migrate", a)
@@ -1210,7 +1223,7 @@ class CommandLineTest(unittest.TestCase):
 
 
 class SourcePinTest(unittest.TestCase):
-    def test_the_number_line_is_byte_identical(self):  # row 10: .strict-delivery/mutants/CI3.py (ci3-killed) targets this line
+    def test_the_number_line_is_byte_identical(self):  # row 10: the CI3.py id ci3-killed targeted this line; dropped at phase 1 (owner 3b / V2-64)
         with open(os.path.join(TESTS, "ci_shards.py"), encoding="utf-8") as fh:
             lines = fh.read().split("\n")
         want = ('NUMBER = re.compile(r"[1-9][0-9]{0,5}")  # at most six digits, so int() never sees long text (4300-digit limit '

@@ -1,0 +1,31 @@
+schema: finding/1
+id: F-20261215-vzj2
+status: closed
+source: P1.b review 1b (records/p1b-review-1b.md, F1)
+severity: LOW
+class: "dead name left in a touched module by the retired tests (per-module attribute-aware use count, base > 0, head 0): tests/test_init_over_long.py:15 yamlsub (import); tests/test_context_load_text.py:434 LoadRelSubclass.check (method); LoadRelSubclass.via_load (method; its only caller was check, found by fix 1's class search)"
+siblings: []
+cites:
+  - file: tests/test_init_over_long.py
+    lines: 15-15
+    sha: 3eb8547900b0a9b93d57dd555a167d8c8f2c7eca
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: P1.b
+pin: null
+ruling: null
+evidence:
+  - b14daeb3e4316e72f6bf0e95a17e24b31c6ba65f
+history:
+  - status: open
+    sha: 2c5dfe38f781c9e3319874a9bdf1fd5877431fc8
+    by: stream-records
+  - status: closed
+    sha: b14daeb3e4316e72f6bf0e95a17e24b31c6ba65f
+    by: stream-records
+review_round: 1
+caused_by_change: true
+dimension: dead name left in a touched module by the retired tests
+resolved_by: 2026-10-31-strict-delivery-framework
