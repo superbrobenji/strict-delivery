@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261215-4gic
-status: open
+status: closed
 source: PB-LINT delta review 2a (records/pblint-review-2a.md, unrelated U1; the task's own module, same at the fix's parent)
 severity: LOW
 class: "other tokenize differences between 3.9 and 3.12+ that reach _tokens (no real id at HEAD has one): f-string fields with an unterminated brace or a closer, the characters $ ? !, 0777, 1__0, 0x, 0b12, a comment-only fragment, a bare CR"
@@ -16,11 +16,17 @@ owner:
   task: PB-LINT
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 0b8481284a676278de094516113243474a91e17c
+  - 5e201ccc0377742ddf035366084b2b66337212dc
 history:
   - status: open
     sha: 7a5c7d87ba954ffbd8849a956aa036dacd124e94
     by: stream-records
+  - status: closed
+    sha: 5e201ccc0377742ddf035366084b2b66337212dc
+    by: stream-records
 review_round: 2
 caused_by_change: false
 dimension: tokenize verdicts that differ between Python 3.9 and 3.12+
+resolved_by: 2026-10-31-strict-delivery-framework
