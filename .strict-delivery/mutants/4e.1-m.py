@@ -31,6 +31,13 @@
 # Child A2b-F (F-20261214-8myv): the `try/except ManagedError` around `_recheck` in `apply`'s write loop maps a raise to `_fail(str(e),
 # written)`. It is error mapping, not a guard (:84.1), and a finding fixed with a red-on-parent transcript needs no planted bug for the
 # same line (:89.5): none planted. No old text of this table, of 6R.2-F.py or of 6R.2.py is on those lines (`git grep -n -i recheck` is empty).
+# Task 4e.1 child G part 1a-3 (F-20261214-xn2s, the `_replace` cleanup): the `if not replaced:` condition already has 4e1m-19 (its old
+# text, `        if not replaced:`, occurs once; test_identity_changed_refused and test_write_failures_clean_the_temp kill it); one id is
+# enough for it (:100). 4e1m-53 is the `except OSError: pass` guard statement of that cleanup (the clause stops matching, the
+# table's convention); its old text carries the comment line of the condition because `os.unlink(tmp, dir_fd=d)` and
+# `except OSError: pass` also occur, at the same indent, in `_write_at` (a reviewer spot mutant failed on that match). Killed by
+# test_cleanup_unlink_failure_keeps_the_identity_refusal and test_cleanup_unlink_failure_keeps_the_write_error. Not planted
+# (:100, calls and not conditions): the `finally: os.close(...)` calls of `_read_target`, `_judged` and `_replace`.
 M = {
     '4e1m-01': ('gates/lib/managed.py', '            return _absent(root, path, parts[:i])\n', '            return ("absent",)\n'),
     '4e1m-02': ('gates/lib/managed.py', '    except _NotDirectory as e:\n        return ("conflict", _PARENT % e.args[0])\n    except FileNotFoundError:\n        pass\n', '    except KeyError as e:\n        return ("conflict", _PARENT % e.args[0])\n    except FileNotFoundError:\n        pass\n'),
@@ -84,6 +91,7 @@ M = {
     '4e1m-50': ('gates/lib/managed.py', '        fd, tmp = _temp(d)\n    except OSError as e:\n', '        fd, tmp = _temp(d)\n    except KeyError as e:\n'),
     '4e1m-51': ('gates/lib/managed.py', '        except OSError as e:\n            raise _cannot(path, "write", e) from None\n    finally:\n', '        except KeyError as e:\n            raise _cannot(path, "write", e) from None\n    finally:\n'),
     '4e1m-52': ('gates/lib/managed.py', '    except ManagedError as e:\n        return _answer(e)\n', '    except KeyError as e:\n        return _answer(e)\n'),
+    '4e1m-53': ('gates/lib/managed.py', '        if not replaced:  # a refusal, an error or an interrupt: the temporary file never stays\n            try:\n                os.unlink(tmp, dir_fd=d)\n            except OSError:\n                pass\n', '        if not replaced:  # a refusal, an error or an interrupt: the temporary file never stays\n            try:\n                os.unlink(tmp, dir_fd=d)\n            except KeyError:\n                pass\n'),
 }
 KILL = {
     '4e1m-01': ('tests.test_managed_overwrite',),
@@ -138,6 +146,7 @@ KILL = {
     '4e1m-50': ('tests.test_managed_overwrite',),
     '4e1m-51': ('tests.test_managed_overwrite',),
     '4e1m-52': ('tests.test_managed_overwrite',),
+    '4e1m-53': ('tests.test_managed_overwrite',),
 }
 GUARD = (
     '4e1m-01',
@@ -185,4 +194,5 @@ GUARD = (
     '4e1m-50',
     '4e1m-51',
     '4e1m-52',
+    '4e1m-53',
 )

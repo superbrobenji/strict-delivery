@@ -224,6 +224,53 @@ class OverwriteTests(Sandbox):
         self.assertEqual(self.read("x.yml"), OLD)
         self.assertEqual(os.listdir(self.r), ["x.yml"])
 
+    def failing_cleanup(self):
+        """A ``mock.patch`` of ``os.unlink`` that raises ``EIO`` for a ``.sd-managed-`` name (the cleanup of ``_replace``) and
+        calls the real one for any other; ``calls`` lists the names it was asked to unlink."""
+        real = os.unlink
+        calls = []
+
+        def unlink(p, *a, **k):
+            if str(p).startswith(".sd-managed-"):
+                calls.append(str(p))
+                raise OSError(errno.EIO, os.strerror(errno.EIO))
+            return real(p, *a, **k)
+        return mock.patch("os.unlink", side_effect=unlink), calls
+
+    def test_cleanup_unlink_failure_keeps_the_identity_refusal(self):  # X1, X3 (F-20261214-xn2s): the cleanup's own failure
+        self.put("x.yml", OLD)
+
+        def swap():
+            os.rename(self.path("x.yml"), self.path("x.orig"))
+            self.put("x.yml", "THIRD\n")
+        patch, calls = self.failing_cleanup()
+        with patch, racing("x.yml", swap) as st:
+            self.me(ref("x.yml", NM), managed.overwrite, self.r, "x.yml", OLD, NEW)
+        self.assertTrue(st["fired"])
+        self.assertEqual(len(calls), 1)  # the cleanup tried the temporary file once, and its OSError was not raised
+        self.assertEqual([os.path.basename(t) for t in self.temps()], calls)  # the file the failed unlink left is the one it named
+        self.assertEqual(self.read("x.yml"), "THIRD\n")
+        self.assertEqual(self.read("x.orig"), OLD)
+
+    def test_cleanup_unlink_failure_keeps_the_write_error(self):  # X2, X3 (F-20261214-xn2s): the replace fails, the cleanup too
+        self.put("x.yml", OLD)
+        denied = OSError(errno.EACCES, os.strerror(errno.EACCES))
+        patch, calls = self.failing_cleanup()
+        with patch, mock.patch("os.replace", side_effect=denied):
+            self.me("x.yml: cannot write (Permission denied)", managed.overwrite, self.r, "x.yml", OLD, NEW)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(len(self.temps()), 1)
+        self.assertEqual(self.read("x.yml"), OLD)
+
+    def test_success_leaves_nothing_to_clean(self):  # X4: the replaced file is not unlinked by the cleanup
+        self.put("x.yml", OLD)
+        patch, calls = self.failing_cleanup()
+        with patch:
+            self.assertIsNone(managed.overwrite(self.r, "x.yml", OLD, NEW))
+        self.assertEqual(calls, [])
+        self.assertEqual(self.read("x.yml"), NEW)
+        self.assertEqual(self.temps(), [])
+
     def test_temp_names_all_taken(self):  # M1: 100 collisions of the temp name give a refusal and keep the target
         self.put("x.yml", OLD)
         with mock.patch("os.urandom", return_value=b"\x00" * 8):
