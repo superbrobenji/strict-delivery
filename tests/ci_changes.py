@@ -8,24 +8,24 @@ prints ``suite=true`` (fail closed: the docs suite runs).
 
     python -m tests.ci_changes --base REF --head SHA
 
-The changed set is ``git -C ROOT diff --name-only -z --no-renames <merge-base> <head>`` where the merge base is
-``git merge-base <base> <head>``. The line ``suite=true`` or ``suite=false`` is printed and appended to the file named by the
-environment variable GITHUB_OUTPUT by ``tests.ci_mutants._write_output`` (the writer and its path rows are shared). Exit codes: 0 for
-either value; 1 when the output write is refused (stderr ``ERROR output: <reason>``; the docs job still runs, its condition is
-``!= 'false'``); 2 for a refused argument (stderr ``ci_changes: refused: ...``, before anything runs).
+The changed set is ``git -C ROOT diff --name-only -z --no-renames --diff-filter=d <merge-base> <head>``, so a deleted name and the old name of a rename are
+never read (GitHub's path-filter list of them is not documented; a rename is read by its new name only), where the merge base is ``git merge-base <base> <head>``.
+The line ``suite=true`` or ``suite=false`` is printed and appended to the file named by the environment variable GITHUB_OUTPUT by ``tests.ci_mutants._write_output``
+(the writer and its path rows are shared). Exit codes: 0 for either value; 1 when the output write is refused (stderr ``ERROR output: <reason>``; the docs job
+still runs, its condition is ``!= 'false'``); 2 for a refused argument (stderr ``ci_changes: refused: ...``, before anything runs).
 
 The matcher accepts only the five forms of the paths list (SUPPORTED, each optionally ``!``-prefixed); any other entry makes
 ``read_patterns`` raise ``ValueError`` naming it, and the command falls back to ``suite=true``. The fallbacks, each with one stderr
 line ``ci_changes: suite=true because ...``: any git failure (the command cannot run, a non-zero exit, output that is not a
 commit id or not NUL-terminated), an unsupported pattern, a changed path that is not UTF-8, an unreadable strict-delivery.yml, an
-empty change list and a change list of more than 3000 paths. GitHub's workflow syntax reference (section "Git diff comparisons",
+empty change list (also a change that only deletes or moves files away) and a change list of more than 3000 paths. GitHub's workflow syntax reference (section "Git diff comparisons",
 https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax) says: "If the generated diff contains more
 than 3,000 files and the files the workflow filter matches are not in the first 3,000" the workflow does not run; so, with more
 than 3000 changed paths, strict-delivery.yml may not run although a later path is included.
 
 Input domain (row: input -> verdict -> test in tests/test_ci_changes.py):
   1 path x pattern, generated -> equals the model and the hand oracle -> test_matcher_generated
-  2 changed sets -> true, false, false, true, true -> test_suite_decision
+  2 changed sets -> true, false, false, true, true -> test_suite_decision; deleted and renamed-away names unread (D1-D8) -> RealGitTest
   2b 3000 changed paths -> unchanged; 3001 -> true and a stderr line -> test_more_than_3000_files_run_the_suite
   3 names, generated (spaces, quotes, newline, non-UTF-8, case, pathspec magic) -> exact match; non-UTF-8 true -> test_names_generated
   4 unsupported patterns -> true and a stderr line naming the entry -> test_unknown_pattern_runs_suite
@@ -162,14 +162,14 @@ def _call(git, argv):
 
 
 def _changed(root, base, head, git):
-    """The changed paths between the merge base of ``base`` and ``head`` and ``head``; _Fallback on any git failure or odd output."""
+    """The changed paths (deleted names and renamed-away old names left out: --diff-filter=d) between the merge base of ``base`` and ``head`` and ``head``; _Fallback on any git failure or odd output."""
     code, out = _call(git, ["git", "-C", root, "merge-base", base, head])
     if code != 0:
         raise _Fallback("git merge-base failed (exit %d)" % code)
     mergebase = out.rstrip(b"\n").decode("ascii", "replace")
     if COMMIT.fullmatch(mergebase) is None:
         raise _Fallback("git merge-base printed no commit id")
-    code, out = _call(git, ["git", "-C", root, "diff", "--name-only", "-z", "--no-renames", mergebase, head])
+    code, out = _call(git, ["git", "-C", root, "diff", "--name-only", "-z", "--no-renames", "--diff-filter=d", mergebase, head])
     if code != 0:
         raise _Fallback("git diff failed (exit %d)" % code)
     if out and not out.endswith(b"\0"):

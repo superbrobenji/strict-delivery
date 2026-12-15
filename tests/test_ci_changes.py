@@ -8,7 +8,8 @@ semantics that the two lists use: the patterns are read in order, a pattern star
 other pattern adds them, ``**`` matches any characters including ``/``, ``*`` any characters but ``/``; the workflow runs when at
 least one changed file is left included, and not at all when no file changed. It does NOT model ``?``, ``+``, ``[]`` (documented
 as special), a ``!`` inside a pattern, the documented cap on the files the filter reads (3,000 on github.com: a larger pull
-request whose non-matching files lie beyond it may skip the workflow) or how GitHub lists a rename (not documented). Fail closed:
+request whose non-matching files lie beyond it may skip the workflow) or how GitHub lists a rename (not documented; tests.ci_changes no
+longer reads the old name of a rename or a deleted name, --diff-filter=d, so that gap cannot cause a skip). Fail closed:
 the model refuses a pattern with ``?``, ``+``, ``[``, ``]`` or an inner ``!``, and a test pins that neither workflow has one.
 The live check of GitHub's own evaluator is the first docs-only pull request after this merges. The oracle ``is_docs`` is
 written by hand from the brief and the controller's fix-round ruling (F1) and never reads the workflows.
@@ -412,7 +413,8 @@ class MixedListsTest(unittest.TestCase):
     # P5 (fix round 1, F3): GitHub documents that the filter matches each changed path of the pull request; how it lists a RENAME
     # (both names or only the new one) is not documented, so these two tests assert only the documented part: a change list that
     # holds a docs path and a code path runs both workflows, and one that holds only docs paths runs docs.yml only. The rename
-    # question stays an open point of the pull request.
+    # listing stays undocumented, but tests.ci_changes no longer reads the old name of a rename or a deleted name (--diff-filter=d),
+    # so it cannot cause a skip of the docs suite (RealGitTest D1-D7).
     def test_a_list_holding_a_docs_path_and_a_code_path_from_different_roots_runs_both(self):  # P5
         for old, new in (("docs/a.md", "gates/a.md"), ("gates/g.py", "docs/g.py"), ("README.md", "tests/README.md"),
                          ("docs/a.md", "src/a.py"), (".superpowers/a.md", "playbook/a.md"), ("docs/a.md", "templates/a.md"),
@@ -990,7 +992,7 @@ class SuiteDecisionTest(CaseBase):
                 result = self.run_main(git)
                 self.assert_suite(result, want, None if changed else "no file changed")
                 self.assertEqual(git.calls, [["git", "-C", self.root, "merge-base", BASE, HEAD],
-                                             ["git", "-C", self.root, "diff", "--name-only", "-z", "--no-renames", MERGE_BASE, HEAD]])
+                                             ["git", "-C", self.root, "diff", "--name-only", "-z", "--no-renames", "--diff-filter=d", MERGE_BASE, HEAD]])  # D8
                 self.assertIs(ci_changes.decide(changed, MAIN), want == "true")
 
     def test_more_than_3000_files_run_the_suite(self):  # C2b: rows K.1-K.5; GitHub's path filter reads only the first 3,000 files of a pull request
@@ -1326,11 +1328,67 @@ class RealGitTest(h.GitIsolatedTestCase):
         h.commit_all(self.repo, "code")
         self.assertEqual(self.decide(), ("suite=false\n", ""))
 
-    def test_a_rename_lists_both_names(self):  # C2: --no-renames, so a move out of a code root is a change of the code root
+    def in_base(self, *files):
+        """Put each ``(rel, text)`` of ``files`` into the base: a commit on main, then the feature branch is reset to it."""
+        h.git(self.repo, "checkout", "-q", "main")
+        for rel, text in files:
+            self.put(rel, text)
+        h.commit_all(self.repo, "more base")
+        h.git(self.repo, "checkout", "-q", "-B", "feature")
+
+    # D1-D7 (fix round 6, F-ca2r-1; ca2 final review 1): GitHub's listing of a rename and of a deletion is not documented, so the
+    # changed set (--no-renames --diff-filter=d) holds only added, copied, modified, type-changed and renamed-to names, and a
+    # decision never reads the old name of a rename or a deleted name.
+    def test_a_move_out_of_a_code_root_into_docs_runs_the_suite(self):  # D1: only docs/g.py is listed, docs/** is not included
         os.makedirs(os.path.join(self.repo, "docs"))
         h.git(self.repo, "mv", "gates/g.py", "docs/g.py")
         h.commit_all(self.repo, "move")
+        self.assertEqual(self.decide(), ("suite=true\n", ""))
+
+    def test_a_move_from_docs_into_a_code_root_skips_the_suite(self):  # D2: the new name gates/a.md is included
+        self.in_base(("docs/a.md", "a\n"))
+        h.git(self.repo, "mv", "docs/a.md", "gates/a.md")
+        h.commit_all(self.repo, "move")
         self.assertEqual(self.decide(), ("suite=false\n", ""))
+
+    def test_a_deletion_in_a_code_root_runs_the_suite(self):  # D3: no listed name
+        h.git(self.repo, "rm", "-q", "gates/g.py")
+        h.commit_all(self.repo, "delete")
+        self.assertEqual(self.decide(), ("suite=true\n", "ci_changes: suite=true because no file changed\n"))
+
+    def test_a_deletion_next_to_a_modified_code_file_skips_the_suite(self):  # D4: gates/h.py is listed and included
+        self.in_base(("gates/h.py", "h\n"))
+        h.git(self.repo, "rm", "-q", "gates/g.py")
+        self.put("gates/h.py", "h2\n")
+        h.commit_all(self.repo, "delete one, modify one")
+        self.assertEqual(self.decide(), ("suite=false\n", ""))
+
+    def test_a_deletion_in_docs_runs_the_suite(self):  # D5: no listed name
+        self.in_base(("docs/x.md", "x\n"))
+        h.git(self.repo, "rm", "-q", "docs/x.md")
+        h.commit_all(self.repo, "delete")
+        self.assertEqual(self.decide(), ("suite=true\n", "ci_changes: suite=true because no file changed\n"))
+
+    def test_a_modified_code_file_skips_the_suite(self):  # D6: status M
+        self.put("gates/g.py", "g2\n")
+        h.commit_all(self.repo, "modify")
+        self.assertEqual(self.decide(), ("suite=false\n", ""))
+
+    def test_a_code_file_made_a_symlink_skips_the_suite(self):  # D6: status T (the added file is D6's A row: test_docs_only_and_code_branches)
+        link = os.path.join(self.repo, "gates", "g.link")
+        os.symlink("../README.md", link)
+        os.replace(link, os.path.join(self.repo, "gates", "g.py"))
+        h.commit_all(self.repo, "type change")
+        self.assertEqual(h.git(self.repo, "diff", "--name-status", "main", "HEAD"), "T\tgates/g.py")
+        self.assertEqual(self.decide(), ("suite=false\n", ""))
+
+    def test_a_move_with_a_content_change_out_of_a_code_root_runs_the_suite(self):  # D7: similarity under 100 %
+        self.in_base(("gates/big.py", "".join("line %d\n" % number for number in range(40))))
+        os.makedirs(os.path.join(self.repo, "docs"))
+        h.git(self.repo, "mv", "gates/big.py", "docs/big.py")
+        self.put("docs/big.py", "".join("line %d\n" % number for number in range(30)) + "changed\n")
+        h.commit_all(self.repo, "move and change")
+        self.assertEqual(self.decide(), ("suite=true\n", ""))
 
     def test_a_missing_base_and_no_shared_history_run_the_suite(self):  # C5 through a real git
         self.put("gates/x.py", "x\n")

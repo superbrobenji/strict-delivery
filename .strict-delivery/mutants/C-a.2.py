@@ -16,7 +16,10 @@
 # of _form and ci-ca2-message-unsupported; test_supported_forms_and_the_generator ci-ca2-read-block-on, -read-indent-key, -read-block-paths
 # and -read-indent-entry; test_read_patterns_reads_only_the_shape_it_knows ci-ca2-read-key and ci-ca2-read-entry; test_git_failure_runs_suite
 # ci-ca2-merge-base-exit, -diff-exit, -merge-base-commit and the four ci-ca2-call-* ids; test_suite_decision ci-ca2-diff-nul,
-# ci-ca2-diff-nul-end and ci-ca2-names-empty; test_more_than_3000_files_run_the_suite ci-ca2-changed-limit and ci-ca2-message-limit;
+# ci-ca2-diff-nul-end and ci-ca2-names-empty; test_suite_decision (the argv pin D8) and RealGitTest's deletion and move rows D1, D3 and D7
+# (fix round 6, F-ca2r-1: a deleted name and the old name of a rename are never read, so GitHub's undocumented listing of them cannot
+# decide a skip; the guard is the `--diff-filter=d` argument of the diff call, an id ci-ca2-diff-filter that drops it) kill
+# ci-ca2-diff-filter; test_more_than_3000_files_run_the_suite ci-ca2-changed-limit and ci-ca2-message-limit;
 # test_output_refusal_fails_closed ci-ca2-main-problem; test_argv_refusals the ids of _parse (ci-ca2-parse-*); of the type refusals of main,
 # test_ci_changes_pc1_and_types ci-ca2-main-argv-list, -argv-items, -root-type, -env-none, -env-environ, -env-dict, -env-key, -env-value and
 # -git-callable, test_the_default_root_is_the_repository ci-ca2-main-root-none and test_docs_only_and_code_branches ci-ca2-main-git-none.
@@ -52,6 +55,7 @@ M = {
     'ci-ca2-call-length': ('tests/ci_changes.py', 'or len(result) != 2 or', 'or len(result) == 2 or'),
     'ci-ca2-call-shape': ('tests/ci_changes.py', 'or type(result[0]) is not int or', 'or not isinstance(result[0], int) or'),
     'ci-ca2-call-bytes': ('tests/ci_changes.py', ' or type(result[1]) is not bytes:', ':'),
+    'ci-ca2-diff-filter': ('tests/ci_changes.py', '"--diff-filter=d", ', ''),
     'ci-ca2-names-empty': ('tests/ci_changes.py', '    if not names:\n', '    if names is None:\n'),
     'ci-ca2-changed-limit': ('tests/ci_changes.py', 'if len(names) > 3000:', 'if len(names) >= 3000:'),
     'ci-ca2-message-limit': ('tests/ci_changes.py', '"more than 3000 files changed (GitHub\'s', '"more than 3000 files were changed (GitHub\'s'),
@@ -101,6 +105,7 @@ KILL = {
     'ci-ca2-call-length': ('tests.test_ci_changes',),
     'ci-ca2-call-shape': ('tests.test_ci_changes',),
     'ci-ca2-call-bytes': ('tests.test_ci_changes',),
+    'ci-ca2-diff-filter': ('tests.test_ci_changes',),
     'ci-ca2-names-empty': ('tests.test_ci_changes',),
     'ci-ca2-changed-limit': ('tests.test_ci_changes',),
     'ci-ca2-message-limit': ('tests.test_ci_changes',),
@@ -149,6 +154,7 @@ GUARD = (
     'ci-ca2-call-length',
     'ci-ca2-call-shape',
     'ci-ca2-call-bytes',
+    'ci-ca2-diff-filter',
     'ci-ca2-names-empty',
     'ci-ca2-changed-limit',
     'ci-ca2-parse-unknown',
