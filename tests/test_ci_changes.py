@@ -33,6 +33,8 @@ Input-domain table (row: input -> verdict -> test):
   F3  no pattern uses ? + [ ] or an inner ! -> test_no_pattern_uses_a_character_the_model_does_not_cover
   T1-T3 (Task C-a.1) every job of both workflows has a literal timeout-minutes within its ceiling; the helper's value rows, K1 and
       K2 (K3 has no exception path) -> TimeoutPinTest
+  T1, T2 (Task CI30.4a) the pin reads every workflow file of the directory (three now: mutants.yml has plan, run and summary at
+      30 minutes), so a fourth file fails it until its jobs are in CEILING -> TimeoutPinTest
   PC1 numeric text of 4300 and 4301 digits, Unicode look-alikes (no str.lower, int() or exception group here) and BaseException-
       Group (absent on 3.9) -> PC1Test
   H1  path-reading rows (symlink, FIFO, parent swapped, outside the root): not applicable, nothing here opens a path: the
@@ -41,6 +43,7 @@ import functools
 import itertools
 import os
 import re
+import tempfile
 import unittest
 
 from tests import ci_shards
@@ -49,6 +52,8 @@ from tests import test_self_adoption as sa
 REPO = sa.REPO
 MAIN_WF = sa.WORKFLOW
 DOCS_WF = ".github/workflows/docs.yml"
+MUTANTS_WF = ".github/workflows/mutants.yml"
+WORKFLOW_DIR = ".github/workflows"
 
 # the owner's list (brief): docs paths, written by hand
 DOCS_FILES = ("README.md", "LICENSE")
@@ -562,9 +567,11 @@ class DocsJobTest(unittest.TestCase):
 
 
 # ---- Task C-a.1: every job of the two suite workflows has a literal timeout within its ceiling (C-a.2 and CI30.4a reuse these) ----
-# The ceilings are written by hand (owner D1 (a), 2026-12-14: the shard job 75 minutes now, 30 after Task CI30.3b)
+# The ceilings are written by hand (owner D1 (a), 2026-12-14: the shard job 75 minutes now, 30 after Task CI30.3b; the three jobs of
+# mutants.yml 30 minutes each, Task CI30.4a)
 CEILING = {(MAIN_WF, "shard"): 75, (MAIN_WF, "gates"): 10, (MAIN_WF, "pull-request"): 15,
-           (DOCS_WF, "docs"): 30, (DOCS_WF, "pull-request"): 15}
+           (DOCS_WF, "docs"): 30, (DOCS_WF, "pull-request"): 15,
+           (MUTANTS_WF, "plan"): 30, (MUTANTS_WF, "run"): 30, (MUTANTS_WF, "summary"): 30}
 TIMEOUT_KEY = "timeout-minutes"
 TIMEOUT_LINE = "    timeout-minutes: "  # a job's own key, at four spaces; the text after it is the raw value
 
@@ -624,20 +631,110 @@ def timeout_fixture(value, job="shard"):
     return "\n".join(lines + ["    steps:", "      - run: true", ""])
 
 
+def workflow_files(root):
+    """The workflow files under ``root``, as ``.github/workflows/<name>`` sorted: the regular files of the directory itself (not
+    of a subdirectory: GitHub reads none there) whose name ends in ``.yml`` or ``.yaml`` (GitHub reads both). The suffix is read
+    without regard to case (``re.I``), so a name that only some reader might take for a workflow (``x.YML``) is covered too (fail
+    closed)."""
+    directory = os.path.join(root, WORKFLOW_DIR)
+    return sorted("%s/%s" % (WORKFLOW_DIR, name) for name in os.listdir(directory)
+                  if re.search(r"\.ya?ml\Z", name, re.I) and os.path.isfile(os.path.join(directory, name)))
+
+
+def workflow_problems(root, ceiling):
+    """The problems of every workflow file under ``root`` against ``ceiling``: ``timeout_problems`` of each file, a file that no
+    ceiling names (even one with no job), and a path of the ceilings that has no file."""
+    problems, files = [], workflow_files(root)
+    named = {path for (path, _job) in ceiling}
+    for path in files:
+        problems.extend(timeout_problems(path, sa.read_text(os.path.join(root, path)), ceiling))
+        if path not in named:
+            problems.append("%s: workflow file has no ceiling" % ascii(path))
+    for path in sorted(named - set(files)):
+        problems.append("%s: in the ceilings but not a workflow file" % ascii(path))
+    return problems
+
+
+def sandbox(tmp, extra):
+    """Fill the directory ``tmp`` (a fresh temporary one: nothing outside it is written) with ``.github/workflows`` holding a
+    copy of every real workflow file and the files of ``extra`` ({name: text})."""
+    os.makedirs(os.path.join(tmp, WORKFLOW_DIR))
+    for path in workflow_files(REPO):
+        with open(os.path.join(tmp, path), "w", encoding="utf-8", newline="") as fh:
+            fh.write(sa.read_text(os.path.join(REPO, path)))
+    for name, text in extra.items():
+        with open(os.path.join(tmp, WORKFLOW_DIR, name), "w", encoding="utf-8", newline="") as fh:
+            fh.write(text)
+
+
 class TimeoutPinTest(unittest.TestCase):
-    def test_every_job_has_a_literal_timeout_within_its_ceiling(self):  # T1: the real files
-        for path in (MAIN_WF, DOCS_WF):
+    def test_every_job_has_a_literal_timeout_within_its_ceiling(self):  # T1: the real files, every workflow the directory holds
+        files = workflow_files(REPO)
+        self.assertEqual(files, sorted({path for (path, _job) in CEILING}))  # the files and the ceilings name the same workflows
+        self.assertEqual(workflow_problems(REPO, CEILING), [])
+        for path in files:
             with self.subTest(path):
                 text = sa.read_text(os.path.join(REPO, path))
                 self.assertEqual(timeout_problems(path, text, CEILING), [])
-                self.assertEqual(set(job_timeouts(text)), {job for (p, job) in CEILING if p == path})
+                self.assertEqual(set(job_timeouts(text)), {job for (p, job) in CEILING if p == path})  # the jobs, both ways
                 self.assertNotIn(None, job_timeouts(text).values())
+        for job in ("plan", "run", "summary"):  # CI30.4a: the three mutation jobs hold the literal 30
+            self.assertEqual(job_timeouts(sa.read_text(os.path.join(REPO, MUTANTS_WF)))[job], "30", job)
 
-    def test_the_ceilings_are_the_owner_approved_ones(self):  # T1: D1 (a), 2026-12-14, by hand
+    def test_timeout_pin_covers_new_workflow(self):  # T1, T2 (CI30.4a rows 2.1-2.3 and H): each fixture directory is its own sandbox
+        extra, name = timeout_fixture("5", job="extra"), "extra.yml"
+        path = "%s/%s" % (WORKFLOW_DIR, name)
+        with tempfile.TemporaryDirectory() as tmp:  # control: a copy of the real directory agrees with CEILING
+            sandbox(tmp, {})
+            self.assertEqual(workflow_files(tmp), workflow_files(REPO))
+            self.assertEqual(workflow_problems(tmp, CEILING), [])
+        with tempfile.TemporaryDirectory() as tmp:  # 2.1: a fourth file fails the pin, naming it, until its job is in CEILING
+            sandbox(tmp, {name: extra})
+            self.assertEqual(workflow_files(tmp), sorted(workflow_files(REPO) + [path]))
+            self.assertEqual(workflow_problems(tmp, CEILING),
+                             ["'%s': job 'extra' has no ceiling" % path, "'%s': workflow file has no ceiling" % path])
+            self.assertEqual(workflow_problems(tmp, {**CEILING, (path, "extra"): 30}), [])  # 2.2: the job is in CEILING
+            self.assertEqual(workflow_problems(tmp, {**CEILING, (path, "extra"): 4}),  # (and its ceiling is held to)
+                             ["'%s': job 'extra': timeout-minutes 5 is above the ceiling 4" % path])
+        with tempfile.TemporaryDirectory() as tmp:  # 2.1: a fourth file with no job at all is a problem too (no ceiling names it)
+            sandbox(tmp, {name: "name: fixture\n"})
+            self.assertEqual(workflow_problems(tmp, CEILING), ["'%s': workflow file has no ceiling" % path])
+        with tempfile.TemporaryDirectory() as tmp:  # a ceiling whose file is gone fails
+            sandbox(tmp, {})
+            self.assertEqual(workflow_problems(tmp, {**CEILING, (path, "extra"): 30}),
+                             ["'%s': in the ceilings but not a workflow file" % path])
+
+    def test_timeout_pin_workflow_file_rule(self):  # T1 (CI30.4a row 2.3): the rule of workflow_files, pinned by what it lists
+        # The rule: the regular files of .github/workflows itself whose name ends in .yml or .yaml (GitHub reads both), case
+        # ignored (fail closed); any other file, and a subdirectory (GitHub reads none there), is not a workflow file.
+        real = workflow_files(REPO)
+        for name in ("extra.yaml", "extra.YML", "extra.Yaml"):  # each is covered: its job has no ceiling
+            with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
+                sandbox(tmp, {name: timeout_fixture("5", job="extra")})
+                self.assertEqual(workflow_files(tmp), sorted(real + ["%s/%s" % (WORKFLOW_DIR, name)]))
+                problems = workflow_problems(tmp, CEILING)
+                self.assertEqual(len(problems), 2, problems)
+                self.assertTrue(all("%s/%s" % (WORKFLOW_DIR, name) in m for m in problems), problems)
+        for name in ("README.md", "extra.yml.bak", "yml", "extra.yml~"):  # not workflow files: ignored
+            with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
+                sandbox(tmp, {name: "no jobs here\n"})
+                self.assertEqual(workflow_files(tmp), real)
+                self.assertEqual(workflow_problems(tmp, CEILING), [])
+        with tempfile.TemporaryDirectory() as tmp:  # a subdirectory (even one named like a workflow) and a file below it
+            sandbox(tmp, {})
+            os.makedirs(os.path.join(tmp, WORKFLOW_DIR, "sub.yml"))
+            with open(os.path.join(tmp, WORKFLOW_DIR, "sub.yml", "inner.yml"), "w", encoding="utf-8") as fh:
+                fh.write(timeout_fixture("5", job="inner"))
+            self.assertEqual(workflow_files(tmp), real)
+            self.assertEqual(workflow_problems(tmp, CEILING), [])
+
+    def test_the_ceilings_are_the_owner_approved_ones(self):  # T1: D1 (a), 2026-12-14, by hand; CI30.4a: the mutants jobs, 30 each
         self.assertEqual(CEILING, {(".github/workflows/strict-delivery.yml", "shard"): 75,
                                    (".github/workflows/strict-delivery.yml", "gates"): 10,
                                    (".github/workflows/strict-delivery.yml", "pull-request"): 15,
-                                   (".github/workflows/docs.yml", "docs"): 30, (".github/workflows/docs.yml", "pull-request"): 15})
+                                   (".github/workflows/docs.yml", "docs"): 30, (".github/workflows/docs.yml", "pull-request"): 15,
+                                   (".github/workflows/mutants.yml", "plan"): 30, (".github/workflows/mutants.yml", "run"): 30,
+                                   (".github/workflows/mutants.yml", "summary"): 30})
 
     def test_timeout_pin_accepts_a_literal_within_the_ceiling(self):  # T2
         for value, ceiling in (("1", 30), ("29", 30), ("30", 30), ("75", 75), ("999", 999)):

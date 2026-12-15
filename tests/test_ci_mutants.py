@@ -2265,6 +2265,7 @@ COMMON_ENV = ("          MODE: " + MODE_EXPRESSION + "\n"
               "          PR_NUMBER: ${{ github.event.pull_request.number }}\n")
 PLAN_JOB = ("  plan:\n"
             "    runs-on: ubuntu-24.04\n"
+            "    timeout-minutes: 30\n"  # Task CI30.4a (edited on purpose): a literal timeout on the job
             "    outputs:\n"
             "      parts: ${{ steps.plan.outputs.parts }}\n"
             "      matrix: ${{ steps.plan.outputs.matrix }}\n"
@@ -2277,7 +2278,7 @@ RUN_JOB = ("  run:\n"
            "    needs: plan\n"
            "    if: needs.plan.outputs.parts != '0'\n"
            "    runs-on: ubuntu-24.04\n"
-           "    timeout-minutes: 180\n"
+           "    timeout-minutes: 30\n"  # Task CI30.4a (edited on purpose): was 180; a part stops itself at 1500 s (CI30.4b)
            "    strategy:\n"
            "      fail-fast: false\n"
            "      matrix:\n"
@@ -2297,6 +2298,7 @@ SUMMARY_JOB = ("  summary:\n"
                "    needs: [plan, run]\n"
                "    if: always()\n"
                "    runs-on: ubuntu-24.04\n"
+               "    timeout-minutes: 30\n"  # Task CI30.4a (edited on purpose): a literal timeout on the job
                "    steps:\n" + CHECKOUT + SETUP % ("", "3.13") +
                "      - env:\n" + COMMON_ENV +
                "          PARTS: ${{ needs.plan.outputs.parts }}\n"
@@ -2403,7 +2405,8 @@ class MutantsWorkflowTest(unittest.TestCase):
                 self.assertNotIn("${{", ln)
         self.assertEqual([ln for ln in self.text.split("\n") if re.search(r"run: .*\$\{\{", ln)], [])
         self.assertEqual(self.text.count("python-version: \"3.9\""), 1)  # the run job only
-        self.assertEqual(self.text.count("timeout-minutes: 180"), 1)
+        self.assertEqual(self.text.count("timeout-minutes: 30"), 3)  # Task CI30.4a (edited on purpose): was 180 once; plan, run, summary
+        self.assertEqual(self.text.count("timeout-minutes: 180"), 0)
         self.assertNotIn("timeout-minutes: 330", self.text)
 
     def test_the_mode_expression_and_its_model(self):  # T18
