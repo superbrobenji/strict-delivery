@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261215-idus
+status: open
+source: C-a PR 2 delta review 2 (records/ca-pr2-delta-review-2.md, L1)
+severity: LOW
+class: C-a.2.py :22-23 names the 5.4 rows as killers of ci-ca2-diff-nul and ci-ca2-diff-nul-end (row 2.4 kills them); :30 names E2 as a killer of ci-ca2-changed-limit-full (E2 kills ci-ca2-changed-limit); :4-5 says every distinct compared message has one id (5 message ids exist); text only, CI kills unaffected
+siblings: []
+cites:
+  - file: .strict-delivery/mutants/C-a.2.py
+    lines: 4-32
+    sha: 441545ffcfe6de750774f068e75c8c6cce93be21
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: C-a.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 441545ffcfe6de750774f068e75c8c6cce93be21
+    by: stream-records
+review_round: 8
+caused_by_change: true
+dimension: table-header statements that fix 7 rewrote
