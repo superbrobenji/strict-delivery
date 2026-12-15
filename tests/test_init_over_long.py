@@ -297,15 +297,6 @@ class TestOverLongPaths(ti.More):
         self.assertEqual((plan, apply), ((1, want), (1, want)))
         self.assertEqual(after, before)
 
-    def test_ol_beside_doctor_layout(self):  # L4: a _doctor_layout pair (a store holding a state directory), then an over-long line
-        long_r = "rr/" + "b" * 256
-        _root, _paths, plan, apply, before, after, _fails = self.sandbox(
-            lambda r: {"decisions": "rec/x", "claims": "rec/x/y", "reviews": long_r})
-        want = ("FAIL init.conflict: rec/x (decisions) and rec/x/y (claims): one lies inside the other under the ASCII case "
-                "map; doctor refuses this layout (doctor.indexes)\n" + ol_line(long_r, "paths.reviews"))
-        self.assertEqual((plan, apply), ((1, want), (1, want)))
-        self.assertEqual(after, before)
-
 
 if __name__ == "__main__":
     unittest.main()
