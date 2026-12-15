@@ -539,7 +539,10 @@ def apply(root: str, actions: list) -> list:
         raise ManagedError("apply refused: " + "; ".join(problems))
     written: list = []
     for path, new in actions:
-        reason = _recheck(root, path, new)
+        try:
+            reason = _recheck(root, path, new)
+        except ManagedError as e:  # a directory lost its read permission after the pre-check (F-20261214-8myv)
+            raise _fail(str(e), written) from None
         if reason is not None:
             raise _fail("apply refused: %s: %s" % (path, reason), written)
         try:
