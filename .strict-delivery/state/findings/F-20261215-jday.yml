@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261215-jday
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c42-4e1-a2b-inv.md FR-1 (C109, read-only investigation)
 severity: LOW
 class: "a judged text and the expected text taken from two reads: _plan_blocks takes old from a second managed._inspect (gates/tools/upgrade.py:524-525 at 9f2fe37c) after managed.plan read the file (:519) and built new from that first read, so a change between the two reads is overwritten: CLAUDE.md, .gitignore"
@@ -16,11 +16,16 @@ owner:
   task: 4e.1
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 93d5cc85
 history:
   - status: open
     sha: 9f2fe37cf8f24c2967e0d463ecdc697100bad16e
     by: stream-config-43
+  - status: closed
+    sha: 92117493b6670335f10a964fe08ab56ede051a73
+    by: "stream-config-48 (A2b-C C121 93d5cc85: CD6 reverted gives 2 failures per interpreter, CK-B13; A2b task review ch/c48-4e1-a2b-rev.md (C133): clean, CD4 and CD6 hold)"
 review_round: 1
 caused_by_change: false
 dimension: upgrade plan reads of a block file x a change between managed.plan's read and upgrade's read
+resolved_by: 2026-10-31-strict-delivery-framework

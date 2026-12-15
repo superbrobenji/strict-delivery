@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261215-jrbh
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c48-4e1-a2b-rev.md U1 (unrelated)
+severity: LOW
+class: "a present but empty CLAUDE.md or .gitignore at plan (old == \"\") is written by managed.apply, so a change between plan and write to a block-only file with another body is replaced (exit 0), while the same change to a non-empty file is refused (R39-1); parent 55ee8821 the same: CLAUDE.md, .gitignore (C133 empty_check.py). Controller decision: narrowed to R39-1 (refused on any change), in Task 4e.1 child G"
+siblings: []
+cites:
+  - file: gates/tools/upgrade.py
+    lines: 789-791
+    sha: 92117493b6670335f10a964fe08ab56ede051a73
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 92117493b6670335f10a964fe08ab56ede051a73
+    by: stream-config-48
+review_round: 1
+caused_by_change: false
+dimension: upgrade apply writer of a present but empty block file x a change between plan and write
