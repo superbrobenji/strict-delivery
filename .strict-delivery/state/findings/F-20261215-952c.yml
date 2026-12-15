@@ -1,0 +1,27 @@
+schema: finding/1
+id: F-20261215-952c
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c52-4e1-dra.md DRA-2 (C151, delta review round 3 of Task 4e.1, part G1a fix FX1)
+severity: LOW
+class: "FAIL-line ids a callee builds from a constant: gates/tools/upgrade.py:775 \"doctor\" and \"run_all\" passed to run_check (result.py name + \".input\"); the generator's id dimension is the hand list ID_CALLS = (\"UpgradeError\", \"_fail\"), not a rule over every id-making call"
+siblings: []
+cites:
+  - file: gates/tools/upgrade.py
+    lines: "775"
+    sha: 5ef4850c
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: d4768377cd683552bf9cdc2720649de65d58f408
+    by: stream-config-53
+parent: F-20261215-jyif
+review_round: 3
+caused_by_change: true
+dimension: FAIL-line ids x generator rule
