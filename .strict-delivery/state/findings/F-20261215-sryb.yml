@@ -1,0 +1,25 @@
+schema: finding/1
+id: F-20261215-sryb
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/stream-docs-2-report.md U1
+severity: LOW
+class: "history sha values checked by form alone: members: gates/lib/findings.py:199-204 (only evidence shas are resolved)"
+siblings: []
+cites:
+  - file: gates/lib/findings.py
+    lines: 199-204
+    sha: 31d8fa0f3ac25911efa370521d982a8b7492dfd1
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: v0.1.1 follow-ups (plan section "v0.1.1 rows")
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 31d8fa0f3ac25911efa370521d982a8b7492dfd1
+    by: implementer-docs-d3b
+caused_by_change: false
+dimension: record history shas checked by form only
