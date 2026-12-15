@@ -22,7 +22,7 @@
 # L22-S1: `bodies[0] == "-"` -> `bodies[0] != "-"` (the standard-input value is read as a file, any other value is refused)
 # L22-P1: `scan.cd if scan.cd is not None else p.cwd` -> `p.cwd` (the `cd` directory of the `cd <dir> &&` form is ignored)
 # L22-X1: `if problems:` -> `if False:` (the encoding, line-ending and empty checks no longer refuse)
-# L22-D1: the dispatch `group == "pr" and action == "create"` -> `action == "create"` (another group's `create` gets the lines; G4f)
+# L22-D1: the dispatch `group == "pr" and action in ("create", "new")` -> `action in ("create", "new")` (another group's `create` gets the lines; G4f)
 # L22-D2: the dispatch -> `group == "pr"` (every `gh pr <action>` gets the lines)
 # L22-W1: the loop bound `while i < len(args)` -> `<=` (not a guard: one hand-picked id for the changed loop condition, :84.1)
 # L22-M-ID: the id `hook.bash.pr-create` in `PR_CREATE` changed

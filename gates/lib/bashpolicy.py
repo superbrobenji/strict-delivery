@@ -2197,7 +2197,7 @@ def _pr_create_lines(args: list, p: Policy, scan) -> list:
 
 def gh_refusals(text: str, p: Policy) -> list:
     """The lines of the ``gh`` list (plan :3787-3791, R-GH): a text that names ``gh`` with ``api``, ``alias``, ``pr merge``,
-    ``pr create`` or ``repo sync`` is refused unless it is exactly one plain command whose program (after the ``env`` unwrapping of ``git_call``,
+    ``pr create`` (``pr new`` is gh's alias of it) or ``repo sync`` is refused unless it is exactly one plain command whose program (after the ``env`` unwrapping of ``git_call``,
     or the ``cd <dir> &&`` form) is ``gh`` by basename. Not plain, or the program is a shell (T3 row GT2, ``sh -c 'gh api x'``):
     ``FAIL hook.bash.compound`` with the scanner's reason (``the program is not gh`` for a shell); another program, or a refused
     ``env`` wrapper: ``FAIL hook.bash.not-gh`` (CD7); an option before the subcommand (decision Q16 (i) (a)): the same id. The
