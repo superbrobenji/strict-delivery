@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261215-8iti
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c49-fr1c-rev-u1.md UR-1 (unrelated)
+severity: LOW
+class: "the CI note (present at version ...; run /strict-delivery:upgrade) at init.py:1317-1319 never reaches CLI output: whenever it is emitted, the catch-all doctor conflict for the same workflow is emitted too and the plan exits 1 without printing notes (C135; the U1-e divergence shows it)"
+siblings: []
+cites:
+  - file: gates/tools/init.py
+    lines: 1317-1319
+    sha: 3474f18c
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.2-F
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 3474f18c39f846ec9e734ed39e6e6c31e61acee8
+    by: stream-config-49
+review_round: 3
+caused_by_change: false
+dimension: plan notes that a conflict always accompanies

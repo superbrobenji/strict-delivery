@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261215-mdmu
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c49-fr1c-rev-u1.md RU1-1
+severity: LOW
+class: "uninitialised-repository init tests whose asserted fault comes after the config load U1 added: test_plugin_manifest_states case 9 (repository nope) now fails earlier on the missing profiles/ directory, so the repository refusal it names is no longer reached (C135 mask39.txt); whole class: every test_init* case that asserts a refusal reached after _planned_config on an uninitialised repository"
+siblings: []
+cites:
+  - file: tests/test_init.py
+    lines: 1814-1815
+    sha: 3474f18c
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.2-F
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 3474f18c39f846ec9e734ed39e6e6c31e61acee8
+    by: stream-config-49
+review_round: 3
+caused_by_change: true
+dimension: CI-only tests whose asserted refusal U1's planned-config load now masks
