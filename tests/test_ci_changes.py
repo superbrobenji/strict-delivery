@@ -39,7 +39,8 @@ Input-domain table (row: input -> verdict -> test):
       Group (absent on 3.9) -> PC1Test
   H1  path-reading rows (symlink, FIFO, parent swapped, outside the root): the listing of the workflow directory
       (workflow_entries) refuses a symlink to a file, to a directory or to nothing, and a FIFO, named like a workflow, and lists
-      a hidden name ``.yml`` -> test_timeout_pin_workflow_file_rule
+      a hidden name ``.yml`` -> test_timeout_pin_workflow_file_rule; a workflow file whose bytes are not UTF-8 is a named
+      problem, not an unnamed UnicodeDecodeError (F-20261215-tciy) -> the same test
   H2  (F-20261215-f9pa) the real-tree readers of this module and of test_ci_shards (file_text, file_bytes, checked_listing,
       module_problems, workflow_entries) look at every part of the path below the root with ``os.lstat``: a link, a FIFO, a
       directory or a file of the wrong kind, an absent entry and a link as ``.github`` or ``.github/workflows`` are named problems,
@@ -745,7 +746,8 @@ def workflow_files(root):
 def workflow_problems(root, ceiling):
     """The problems of every workflow file under ``root`` against ``ceiling``: ``timeout_problems`` of each file, a file that no
     ceiling names (even one with no job), an entry named like a workflow that is not a regular file reached without a link (a
-    symbolic link, a FIFO or another special file: refused, naming it), a path of the ceilings that has no file, and (alone, nothing
+    symbolic link, a FIFO or another special file: refused, naming it), a file that is not UTF-8 (named; ``timeout_problems`` is
+    not run on it), a path of the ceilings that has no file, and (alone, nothing
     listed) a workflow directory or a parent of it that is a link, a file or absent (UnsafePath of ``workflow_entries``)."""
     try:
         (files, refused), problems = workflow_entries(root), []
@@ -753,7 +755,12 @@ def workflow_problems(root, ceiling):
         return [str(err)]
     named = {path for (path, _job) in ceiling}
     for path in files:
-        problems.extend(timeout_problems(path, sa.read_text(os.path.join(root, path)), ceiling))
+        try:
+            text = sa.read_text(os.path.join(root, path))
+        except UnicodeDecodeError:  # F-20261215-tciy: named, not an unnamed exception (the jobs of an unreadable file are unknown)
+            problems.append("%s: workflow file is not UTF-8" % ascii(path))
+        else:
+            problems.extend(timeout_problems(path, text, ceiling))
         if path not in named:
             problems.append("%s: workflow file has no ceiling" % ascii(path))
     for path in refused:
@@ -870,6 +877,15 @@ class TimeoutPinTest(unittest.TestCase):
             self.assertEqual(workflow_files(tmp), sorted(real + [".github/workflows/.yml"]))
             self.assertEqual(workflow_problems(tmp, CEILING), ["'.github/workflows/.yml': job 'extra' has no ceiling",
                                                                "'.github/workflows/.yml': workflow file has no ceiling"])
+        # non-UTF-8 content (0xff is no byte of UTF-8, so it fails to decode the same on 3.9 and 3.13): a listed file, a named problem
+        bad = ".github/workflows/bad.yml"
+        with self.subTest("non-UTF-8 content"), tempfile.TemporaryDirectory() as tmp:
+            sandbox(tmp, {})
+            write_file(os.path.join(tmp, bad), b"\xff\xfe jobs:\n")
+            self.assertEqual(workflow_files(tmp), sorted(real + [bad]))
+            self.assertEqual(workflow_problems(tmp, CEILING),
+                             ["'%s': workflow file is not UTF-8" % bad, "'%s': workflow file has no ceiling" % bad])
+            self.assertEqual(workflow_problems(tmp, {**CEILING, (bad, "x"): 30}), ["'%s': workflow file is not UTF-8" % bad])
 
     def test_the_ceilings_are_the_owner_approved_ones(self):  # T1: D1 (a), 2026-12-14, by hand; CI30.4a: the mutants jobs, 30 each
         self.assertEqual(CEILING, {(".github/workflows/strict-delivery.yml", "shard"): 75,
