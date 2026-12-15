@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261215-2cwr
+status: open
+source: C-a PR 1 final review (records/ca-pr1-final-review.md, A)
+severity: MEDIUM
+class: "pull_request workflows a PR's merge readiness depends on, without ready_for_review, against plan Part IV line 59 and 75 text: .github/workflows/docs.yml (no types:); strict-delivery.yml has the trigger; mutants.yml is not named by line 59"
+siblings: []
+cites:
+  - file: .github/workflows/docs.yml
+    lines: 7-9
+    sha: 765c98f3520918932270bada1b234394847e4dce
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: C-a.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 725c3d09498bcc5919832c981a0bd10834020913
+    by: stream-records
+review_round: 1
+caused_by_change: true
+dimension: pull_request workflows a PR's merge readiness depends on, without ready_for_review

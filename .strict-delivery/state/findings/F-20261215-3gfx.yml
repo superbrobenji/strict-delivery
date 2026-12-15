@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261215-3gfx
+status: open
+source: C-a PR 1 final review (records/ca-pr1-final-review.md, C)
+severity: LOW
+class: "PR body values against their records (records/ca-pr1-body.md): the line 103 bullet against plan :643-644, the ready run id 49407693425 missing, the final review missing"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: C-a.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 725c3d09498bcc5919832c981a0bd10834020913
+    by: stream-records
+review_round: 1
+caused_by_change: true
+dimension: PR body values against their records

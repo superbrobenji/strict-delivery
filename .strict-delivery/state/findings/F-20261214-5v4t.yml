@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261214-5v4t
-status: open
+status: closed
 source: C-a.2 review 3a (records/ca-2-review-3a.md, 1)
 severity: LOW
 class: "assertions on the tripwire's recorded names: tests/test_ci_changes.py:1179 compares bytes names (the writer passes names[-1], bytes) with a str; :1164 and :1173 compare with [] and hold"
@@ -16,11 +16,16 @@ owner:
   task: C-a.2
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 469bdb2e64ed
 history:
   - status: open
     sha: eb7f24451b2f8ae60adfc05b8f6db1875f8fff89
     by: stream-records
+  - status: closed
+    sha: 469bdb2e64ed
+    by: stream-records
 review_round: 3
 caused_by_change: true
 dimension: assertions on the tripwire's recorded names
+resolved_by: 2026-10-31-strict-delivery-framework
