@@ -1,7 +1,7 @@
 """Task CI3 and Task CImut T2 and T3: the planted bugs (mutants) of the committed tables, planned and run in CI.
 
     python -m tests.ci_mutants plan    --head SHA --mode pr|full|push [--base REF] [--pr N]
-    python -m tests.ci_mutants run     --head SHA --mode pr|full|push [--base REF] [--pr N] --parts N --part K --python LABEL=PATH --python LABEL=PATH [--timeout SECONDS]
+    python -m tests.ci_mutants run     --head SHA --mode pr|full|push [--base REF] [--pr N] --parts N --part K --python LABEL=PATH --python LABEL=PATH [--timeout SECONDS] [--budget SECONDS]
     python -m tests.ci_mutants summary --head SHA --mode pr|full|push [--base REF] [--pr N] --parts N
 
 THE TABLE CONVENTION. A task commits one table at ``.strict-delivery/mutants/<task-id>.py`` (the directory is TABLE_DIR; the
@@ -66,7 +66,7 @@ decided; an id without recorded tests runs its whole KILL modules and has no suc
 KILLED: both interpreters fail. SURVIVED: both pass. SPLIT: they differ. TIMEOUT: a run exceeded ``--timeout`` seconds
 (default DEFAULT_TIMEOUT). NOT_APPLIED: ``old`` occurs 0 times or 2 or more times. ERROR: a refused path, a failing
 baseline, a runner failure or a dirty tree. NOT_RUN: the id was not run (its part's time budget was spent; the detail is
-``budget``), so nothing is known of it: ``summary`` fails on it and prints no ``PROOF`` line for it. A KILLED line ends with `` ; tests=<ids>``: the test ids ``tests.test<x>.<Class>.<method>``
+``budget``, see THE BUDGET), so nothing is known of it: ``summary`` fails on it and prints no ``PROOF`` line for it. A KILLED line ends with `` ; tests=<ids>``: the test ids ``tests.test<x>.<Class>.<method>``
 of the id's KILL modules that failed on both interpreters (``ci_proofs.killing_tests`` of each interpreter's output; a test of another
 module, imported by a killing one, is left out), sorted, at most ``ci_proofs.MAX_TESTS``, or
 `` ; tests=-`` when either interpreter's failures cannot be read or no such test failed on both. The lines are also appended to the file named by the environment variable
@@ -92,12 +92,23 @@ separated by "\\n" only, and each is empty (exactly "") or one result line whose
 is printable ASCII; any other text (another line separator such as \\r or U+2028, a whitespace-only line, a character
 outside printable ASCII) is ``FAIL job k: unreadable line``.
 
+THE BUDGET. ``run --budget SECONDS`` (a ``run`` option only; 60 to 1680, default PART_BUDGET = 1500, 25 minutes) is the time a part
+may spend, counted from the start of ``main``. A test run (a baseline, or an id's run on both interpreters) starts only while the
+budget less the time since that start is more than 0; when a run cannot start, its id and every id not yet run print
+``<id>: NOT_RUN | budget`` (ids already done keep their lines), and no run starts after that. Each run's timeout is the smaller of
+``--timeout`` and the budget left. A run whose timeout was the budget left (that is at most ``--timeout``) and that timed out was
+cut by the budget: it ends the part's runs the same way, its id is ``NOT_RUN | budget`` and not TIMEOUT, so TIMEOUT keeps its
+meaning (a run whose timeout was ``--timeout``, the budget left being more, that times out is a TIMEOUT). The file of a cut id is
+put back byte for byte, as after any run. ``run`` exits 0 for a NOT_RUN line (``summary`` fails on it).
+
 Exit 0: success. Exit 1: a table, base or head refused, or an ERROR line (``ERROR <where>: <reason>`` names the table and
 id), or a ``tests`` module that the closure of the oracle reaches and cannot read and parse (``ERROR oracle <path>:
 <reason>``: a path that is not a regular file, a file with more than one hard link, a file larger than 8 MiB, an
-unreadable or unparsable one; the run is refused before anything is mutated). Exit 2: refused arguments (nothing is run). ``main(argv, root=..., execute=..., env=...)`` is the seam the tests use:
+unreadable or unparsable one; the run is refused before anything is mutated). Exit 2: refused arguments (nothing is run). ``main(argv, root=..., execute=..., env=..., clock=...)`` is the seam the tests use:
 ``execute(python_path, modules, root, timeout)`` returns ``(exit code, text, timed out)`` for one test run (``modules`` are
-test modules, or the test ids of a targeted run). POSIX only.
+test modules, or the test ids of a targeted run); ``clock()`` returns the seconds (a number) and is ``time.monotonic`` when
+``clock`` is None (the budget's start is its first reading, at the entry of ``main``; ``run`` reads it once more before each
+run, until one cannot start). POSIX only.
 """
 import ast
 import base64
@@ -109,12 +120,17 @@ import stat
 import subprocess
 import sys
 import threading
+import time
 import zlib
 
 from tests import ci_proofs
 
 TABLE_DIR = ".strict-delivery/mutants"
 DEFAULT_TIMEOUT = 900  # seconds per interpreter run: the slowest module of the suite is a few minutes on ubuntu-24.04
+PART_BUDGET = 1500  # seconds a part of ``run`` may spend before its ids are NOT_RUN (25 minutes); ``--budget`` sets it
+MIN_BUDGET = 60  # the least ``--budget``
+MAX_BUDGET = 1680  # the most ``--budget`` (28 minutes)
+NOT_RUN_LINE = "%s: NOT_RUN | budget"  # the line of an id the budget did not let run
 MAX_TABLE_BYTES = 1 << 20
 MAX_PATH_LENGTH = 300
 MAX_MODULE_BYTES = 8 << 20  # the largest tests module the closure of the oracle reads
@@ -148,9 +164,9 @@ TESTS = re.compile(r"(?:^| ; )tests=([^ ;|]*)$")  # the end of a KILLED line's d
 PROVEN_PREFIX = "PROVEN at "  # what _stale returns for a proven id, followed by the proof's sha
 JOB_ENV = re.compile(r"MUTANT_(RESULT|LINES)_(.*)", re.S)  # every name that looks like a job's result or lines
 USAGE = ("usage: python -m tests.ci_mutants (plan|run|summary) --head SHA --mode pr|full|push [--base REF] [--pr N] "
-         "[--parts N] [--part K] [--python LABEL=PATH --python LABEL=PATH] [--timeout SECONDS]")
+         "[--parts N] [--part K] [--python LABEL=PATH --python LABEL=PATH] [--timeout SECONDS] [--budget SECONDS]")
 OPTIONS = {"plan": ("--head", "--mode", "--base", "--pr"),
-           "run": ("--head", "--mode", "--base", "--pr", "--parts", "--part", "--python", "--timeout"),
+           "run": ("--head", "--mode", "--base", "--pr", "--parts", "--part", "--python", "--timeout", "--budget"),
            "summary": ("--head", "--mode", "--base", "--pr", "--parts")}
 REQUIRED = {"plan": ("--head", "--mode"), "run": ("--head", "--mode", "--parts", "--part"),
             "summary": ("--head", "--mode", "--parts")}
@@ -277,6 +293,11 @@ def _parse(argv):
             given[option] = _parts_number(command, value)
         elif option in ("--pr", "--part", "--timeout"):
             given[option] = _number(option, value)
+        elif option == "--budget":  # MIN_BUDGET to MAX_BUDGET: at most six ASCII digits are turned into a number
+            if NUMBER.fullmatch(value) is None or not MIN_BUDGET <= _to_int(value) <= MAX_BUDGET:
+                raise _Refused("--budget needs a whole number from %d to %d (ASCII digits, no sign, no leading zero), got %s"
+                               % (MIN_BUDGET, MAX_BUDGET, _show(value)))
+            given[option] = _to_int(value)
         elif option == "--mode":
             if value not in MODES:
                 raise _Refused("--mode needs pr, full or push, got %s" % _show(value))
@@ -679,7 +700,9 @@ class _Result:
 
 
 def _run_pair(execute, pythons, modules, root, timeout):
-    """Run ``modules`` on both interpreters at once; the two Results in order. An exception of execute is re-raised."""
+    """Run ``modules`` on both interpreters at once; the two Results in order. An exception of execute is re-raised; a run that
+    ends on something that is no Exception (a thread ends on it and leaves no Result) is a RuntimeError, never a missing
+    Result handed on."""
     slots = [None, None]
 
     def work(i):
@@ -696,6 +719,8 @@ def _run_pair(execute, pythons, modules, root, timeout):
     for slot in slots:
         if isinstance(slot, Exception):
             raise slot
+    if any(slot is None for slot in slots):
+        raise RuntimeError("a test run ended without a result")
     return slots
 
 
@@ -832,14 +857,18 @@ def _killers(row, results):
     return ",".join(_of_modules(sorted(set(found[0]) & set(found[1])), row.modules)[:ci_proofs.MAX_TESTS]) or "-"
 
 
-def _mutated_run(root, row, data, first, units, pythons, timeout, execute):
-    """Apply the one replacement to the file whose bytes are ``data``, run ``units`` on both interpreters at once and put the
-    bytes back: (the two Results or None, the ERROR line of a failure or '', why the file was not restored or '')."""
+def _mutated_run(root, row, data, first, units, run):
+    """Apply the one replacement to the file whose bytes are ``data``, run ``units`` on both interpreters at once (``run``,
+    the part's gate on the budget: ``_run_rows``) and put the bytes back: (the two Results or None, the ERROR line of a failure or
+    '', why the file was not restored or ''). Results None with no line: the budget did not let the run start (the file was
+    not written) or cut it; the file is back either way."""
     line, results = "", None
-    try:
+
+    def apply():
         with open_target(root, row.path, True) as fh:
             fh.write(data[:first] + row.new + data[first + len(row.old):])
-        results = _run_pair(execute, pythons, list(units), root, timeout)
+    try:
+        results = run(units, apply)
     except Exception as err:  # noqa: BLE001 - one ERROR line; the file is restored below
         line = "%s: ERROR | %s" % (row.id, err if isinstance(err, _Unsafe) else "%s: %s" % (type(err).__name__, _clean(str(err))))
         results = None
@@ -848,11 +877,13 @@ def _mutated_run(root, row, data, first, units, pythons, timeout, execute):
     return results, line, problem
 
 
-def _one_row(root, row, pythons, timeout, execute, baseline):
+def _one_row(root, row, run, baseline):
     """The finished line of one id whose path and first baseline are fine, and whether the tree is still clean. An id with
     recorded tests runs them first (``targeted``) unless their baseline failed; when that run SURVIVED or SPLIT, or their baseline
-    failed, the file is restored, ``baseline`` (the unmutated run of the KILL modules, which says why it failed or '') is
-    asked, and the id runs on its whole KILL modules (``modules``), whose verdict counts. TIMEOUT, ERROR and KILLED stand."""
+    failed, the file is restored, ``baseline`` (the unmutated run of the KILL modules, which says why it failed or '', or None
+    when the budget cut it) is asked, and the id runs on its whole KILL modules (``modules``), whose verdict counts. TIMEOUT,
+    ERROR and KILLED stand. ``run`` is the part's gate on the budget (``_run_rows``); an id it does not let run, or cuts, is
+    ``NOT_RUN | budget``."""
     try:
         with open_target(root, row.path, False) as fh:
             data = fh.read()
@@ -867,14 +898,16 @@ def _one_row(root, row, pythons, timeout, execute, baseline):
         stages, note = stages[1:], ["modules (targeted baseline failed)"]
     for stage, units in enumerate(stages):
         why = baseline(units)  # (cached: a first run was baselined before any id ran)
+        if why is None:
+            return NOT_RUN_LINE % row.id, True
         if why:
             return "%s: ERROR | baseline failed: %s" % (row.id, why), True
-        results, line, problem = _mutated_run(root, row, data, first, units, pythons, timeout, execute)
+        results, line, problem = _mutated_run(root, row, data, first, units, run)
         if problem:
             head = line + "; " if line else "%s: ERROR | " % row.id
             return "%sthe file %s was not restored: %s" % (head, row.path, problem), False
         if results is None:
-            return line, True
+            return line or NOT_RUN_LINE % row.id, True
         verdict = _verdict(results)
         if stage == 0 and len(stages) == 2:
             note = ["targeted"]
@@ -886,21 +919,48 @@ def _one_row(root, row, pythons, timeout, execute, baseline):
     return "%s: %s | %s" % (row.id, verdict, " ; ".join(detail)), True
 
 
-def _run_rows(root, rows, tracked, protected_files, pythons, timeout, execute, emit):
-    """Run ``rows``; ``emit(line)`` gets one finished line per row, in order. Returns whether any line is an ERROR."""
+def _run_rows(root, rows, tracked, protected_files, pythons, timeout, execute, emit, left):
+    """Run ``rows``; ``emit(line)`` gets one finished line per row, in order. Returns whether any line is an ERROR. ``left()``
+    is the seconds of the part's budget left (one reading of the clock): a run (a baseline or an id's) starts only while that
+    is more than 0, and its timeout is ``timeout`` or the budget left when that is less. A run that cannot start, and a run
+    that times out when its timeout was the budget left, end the part's runs for good: that id and every id not yet run is
+    ``NOT_RUN | budget``."""
     problems = {row.id: _path_problem(root, row.path, tracked, protected_files, PROTECTED_DIRS) for row in rows}
     failed, ran = {}, set()
+    cut = []  # [True] once the budget has ended the part
+
+    def run(units, apply=None):
+        """The two Results of ``units`` run on both interpreters at once, or None when the budget does not let the run start
+        (``apply``, the write of the mutation, is not called) or cuts it: a run whose timeout was the budget left (that is at most
+        ``timeout``) timed out, which says the part is out of time and nothing of ``units``."""
+        if cut:
+            return None
+        remaining = left()
+        if not remaining > 0:
+            cut.append(True)
+            return None
+        if apply is not None:
+            apply()
+        results = _run_pair(execute, pythons, list(units), root, min(timeout, remaining))
+        if remaining <= timeout and any(r.timed_out for r in results):
+            cut.append(True)
+            return None
+        return results
 
     def baseline(units):
-        """'' when ``units`` pass unmutated on both interpreters, else why not (each distinct tuple runs once)."""
+        """'' when ``units`` pass unmutated on both interpreters, else why not; None when the budget cut the run (each
+        distinct tuple runs once)."""
         if units not in ran:
-            ran.add(units)
             name = " ".join(units)
             try:
-                results = _run_pair(execute, pythons, list(units), root, timeout)
+                results = run(units)
             except Exception as err:  # noqa: BLE001
+                ran.add(units)
                 failed[units] = "%s: %s: %s" % (name, type(err).__name__, _clean(str(err)))
                 return failed[units]
+            if results is None:
+                return None
+            ran.add(units)
             bad = [r for r in results if not r.passed]
             if bad:
                 failed[units] = "%s failed on %s" % (name, " and ".join(r.detail for r in bad))
@@ -919,13 +979,15 @@ def _run_rows(root, rows, tracked, protected_files, pythons, timeout, execute, e
             line = "%s: ERROR | %s after the baseline" % (row.id, why)
         elif stopped:
             line = "%s: ERROR | not run: %s" % (row.id, stopped)
+        elif cut:
+            line = NOT_RUN_LINE % row.id
         elif problems[row.id]:
             line = "%s: ERROR | %s" % (row.id, problems[row.id])
         elif first in failed and not row.targets:  # (an id with recorded tests falls back to the KILL modules in _one_row)
             line = "%s: ERROR | baseline failed: %s" % (row.id, failed[first])
         else:
             try:
-                line, restored = _one_row(root, row, pythons, timeout, execute, baseline)
+                line, restored = _one_row(root, row, run, baseline)
             except Exception as err:  # noqa: BLE001
                 line, restored = "%s: ERROR | %s: %s" % (row.id, type(err).__name__, _clean(str(err))), True
             if restored:
@@ -1198,7 +1260,7 @@ def _command_plan(opts, root, env):
     return 0
 
 
-def _command_run(opts, root, execute, env):
+def _command_run(opts, root, execute, env, clock, start):
     plan, errors, tracked, rows = _make_plan(root, opts)
     if errors:
         return _refusals(errors)
@@ -1218,8 +1280,9 @@ def _command_run(opts, root, execute, env):
     todo = [r for r in plan.run if r.key in keys]
     _say("ci_mutants: part %d of %d: %d mutants" % (k, n, len(todo)))
     files = set(PROTECTED_FILES) | _import_closure(root, sorted({m for r in rows for m in r.modules}))
+    budget = opts.get("--budget", PART_BUDGET)
     errored = _run_rows(root, todo, tracked, {f.lower() for f in files}, opts["--python"],
-                        opts.get("--timeout", DEFAULT_TIMEOUT), execute, emit)
+                        opts.get("--timeout", DEFAULT_TIMEOUT), execute, emit, lambda: budget - (clock() - start))
     problem = _write_output(env, [("lines_%d" % k, _encode_lines(lines), False)])
     if problem:
         _say("ERROR output: " + problem)
@@ -1321,11 +1384,13 @@ def _command_summary(opts, root, env):
     return 0
 
 
-def main(argv, root=None, execute=None, env=None):
+def main(argv, root=None, execute=None, env=None, clock=None):
     """Exit code of the command; see the module docstring. Exact types only (an exact type is accepted, a subclass is
     refused): ``argv`` an exact list of exact str; ``root`` None or an exact str; ``execute`` None or a callable; ``env``
-    None, an exact dict of exact str to exact str, or ``os.environ`` itself. Any other value: exit 2 and one
-    ``ci_mutants: refused:`` line on stderr, before anything runs."""
+    None, an exact dict of exact str to exact str, or ``os.environ`` itself; ``clock`` None (time.monotonic) or a callable
+    that returns the seconds as a number. Any other value: exit 2 and one ``ci_mutants: refused:`` line on stderr, before
+    anything runs. The clock is read once here, at entry, for the start of the part's budget; ``run`` reads it once more before
+    each run, until one cannot start."""
     if type(argv) is not list or any(type(a) is not str for a in argv):
         print("ci_mutants: refused: argv must be an exact list of exact str (a subclass, a tuple or another type is refused), "
               "got type %s" % _clean(type(argv).__name__, 40), file=sys.stderr)
@@ -1338,11 +1403,17 @@ def main(argv, root=None, execute=None, env=None):
         print("ci_mutants: refused: execute must be None or a callable, got type %s" % _clean(type(execute).__name__, 40),
               file=sys.stderr)
         return 2
+    if clock is not None and not callable(clock):
+        print("ci_mutants: refused: clock must be None or a callable, got type %s" % _clean(type(clock).__name__, 40),
+              file=sys.stderr)
+        return 2
     if env is not None and env is not os.environ and not (
             type(env) is dict and all(type(k) is str and type(v) is str for k, v in env.items())):
         print("ci_mutants: refused: env must be None, os.environ itself, or an exact dict of exact str to exact str (a "
               "subclass or another mapping is refused), got type %s" % _clean(type(env).__name__, 40), file=sys.stderr)
         return 2
+    clock = time.monotonic if clock is None else clock
+    start = clock()  # the part's budget runs from here
     root = os.path.abspath(root if root is not None else os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     try:
         command, opts = _parse(argv)
@@ -1354,7 +1425,7 @@ def main(argv, root=None, execute=None, env=None):
         if command == "plan":
             return _command_plan(opts, root, env)
         if command == "run":
-            return _command_run(opts, root, execute or _run_unittest, env)
+            return _command_run(opts, root, execute or _run_unittest, env, clock, start)
         return _command_summary(opts, root, env)
     except _Stop as stop:
         _say("ERROR %s: %s" % (stop.where, stop.message))
