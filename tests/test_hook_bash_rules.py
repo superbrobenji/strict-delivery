@@ -3410,16 +3410,21 @@ class PrCreateListTest(unittest.TestCase):
                 ("parent", "link_in"): None, ("parent", "link_out"): None, ("parent", "fifo"): "missing",
                 ("parent", "nonutf8"): None,
                 ("base", "absent"): "missing", ("base", "regular"): "missing", ("base", "directory"): None,
-                ("base", "link_in"): None, ("base", "link_out"): None, ("base", "fifo"): "missing", ("base", "nonutf8"): None}
-        roles = ("target", "parent", "base")
+                ("base", "link_in"): None, ("base", "link_out"): None, ("base", "fifo"): "missing", ("base", "nonutf8"): None,
+                # cd: the directory of ``cd <absolute node> && gh pr create -F b.md`` is the join's first operand (scan.cd); the policy
+                # cwd holds no b.md, so a cell that passes read it in the node (F-20261215-849k, delta review 1b finding 1)
+                ("cd", "absent"): "missing", ("cd", "regular"): "missing", ("cd", "directory"): None,
+                ("cd", "link_in"): None, ("cd", "link_out"): None, ("cd", "fifo"): "missing", ("cd", "nonutf8"): None}
+        roles = ("target", "parent", "base", "cd")
         states = ("absent", "regular", "directory", "link_in", "link_out", "fifo", "nonutf8")
         cells = list(itertools.product(roles, states))
         self.assertEqual(sorted(cells), sorted(want))   # the expected verdicts cover the whole product, nothing else
         random.Random(20261215).shuffle(cells)
 
         def build(role, state, root, far):
-            """The files of one cell; returns (policy cwd, the value of -F). The node is the path that takes the state: the
-            target file itself, the directory ``d`` the value goes through (parent), or the policy cwd (base)."""
+            """The files of one cell; returns (policy cwd, the value of -F, the command prefix). The node is the path that takes the
+            state: the target file itself, the directory ``d`` the value goes through (parent), the policy cwd (base), or the
+            directory of the ``cd <node> &&`` prefix (cd; the policy cwd is ``root``, which holds no b.md)."""
             name = x if state == "nonutf8" else ("b.md" if role == "target" else "d")
             node = os.path.join(root, name)
             holder = role != "target"   # the node is, or reaches, a directory holding a regular b.md
@@ -3440,10 +3445,12 @@ class PrCreateListTest(unittest.TestCase):
             elif state == "fifo":
                 os.mkfifo(node)
             if role == "target":
-                return root, name
+                return root, name, ""
             if role == "parent":
-                return root, name + "/b.md"
-            return node, "b.md"
+                return root, name + "/b.md", ""
+            if role == "cd":
+                return root, "b.md", "cd '%s' && " % node
+            return node, "b.md", ""
 
         for n, (role, state) in enumerate(cells):
             with self.subTest(role=role, state=state):
@@ -3451,13 +3458,13 @@ class PrCreateListTest(unittest.TestCase):
                 os.mkdir(root)
                 os.mkdir(far)
                 try:
-                    cwd, value = build(role, state, root, far)
+                    cwd, value, prefix = build(role, state, root, far)
                 except OSError as e:
                     if e.errno != errno.EILSEQ:   # only that errno skips (as test_gate_pr_body.test_non_utf8_name)
                         raise
                     self.skipTest("APFS refuses non-UTF-8 names (EILSEQ)")
                 exp = want[(role, state)]
-                self.check("gh pr create -F '%s'" % value, [] if exp is None else [G_PR_READ % exp], row="%s/%s" % (role, state),
+                self.check("%sgh pr create -F '%s'" % (prefix, value), [] if exp is None else [G_PR_READ % exp], row="%s/%s" % (role, state),
                            bounded=(state == "fifo"), cwd=cwd)
 
     def test_pr_create_version_rows(self):   # K1-K3 (PC1: numeric text, the Unicode version, BaseExceptionGroup)
