@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261213-iuw8
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk21-rv.md U1
 severity: LOW
 class: "call forms the isolation scan's is_creation (tests/test_fixture_git_isolation.py:77-:84) does not match as a repository creation: an Attribute call helpers.git(root, init|clone, ...) (tests/test_docmove_path_matrix.py:299, tests/test_init_over_long.py:249), module-local wrappers _git (tests/basemover_cases.py:266, :275), sub (tests/test_fixture_git_isolation.py:212), rawok and raw (tests/test_helpers_fixture.py:64, :240, :535, :546, :747, :757); unrelated to the hooks batch (Task L2.1a's test); owner answer Q-HK21-1 (a), 2026-12-13"
@@ -13,11 +13,16 @@ owner:
   task: L2.1a-F
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 8bdac8b2e64233fc65beeed3ff8faa69ec27416b
 history:
   - status: open
     sha: 72419f98261b9302499f1950d908b6179bce0e0b
     by: controller-hk22
+  - status: closed
+    sha: fd5b48b060af0e0d4c35ae4a28facf6418e39d0c
+    by: controller-docs1-d2b
 review_round: 5
 caused_by_change: false
 dimension: call forms is_creation does not match
+resolved_by: 2026-10-31-strict-delivery-framework

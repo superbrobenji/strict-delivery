@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261215-mcjz
+status: open
+source: P1.b final review (records/p1b-final-review.md, A)
+severity: LOW
+class: "reference to a retired test or a cut id stated as live, in table comments left by apply_cut: L1.1.py:10-25; L2.1b.py:7, :11, :13; 3b.2-F-fix4g.py:5-7; 6R.2.py:28, :49; 4d.4.py:19, :21; R4.1.py:7, 8, 11, 14, 15, 22; 3b.2-fix4.py:25-26; 3b.2-r41.py:114, 123, 124, 160, 179, 186 (22 lines; 6wck's members are fixed or history). Registered at LOW_PLATEAU (line 78) against the follow-up: each owning table's next table commit (the PB-LINT stale-entry rule's drop commit), named in #83's body"
+siblings: []
+cites:
+  - file: .strict-delivery/mutants/L1.1.py
+    lines: 10-25
+    sha: ed1c09d3fc71195667623047c6afcf0264a3fc23
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: P1.b
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: ed1c09d3fc71195667623047c6afcf0264a3fc23
+    by: stream-records
+review_round: 3
+caused_by_change: true
+dimension: reference to a retired test or a cut id stated as live

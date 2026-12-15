@@ -1,0 +1,29 @@
+schema: finding/1
+id: F-20261215-5he6
+status: open
+source: hooks 20 review 4D3 U2 (.superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk20-rv4d3.md); program ledger 2026-12-12 21:3x and 2026-12-13 02:4x (docs queue)
+severity: LOW
+class: "signal.alarm hang guards in tests outside F-20261210-t6fa (bounds that can fail under load; elapsed-time assertions are F-20261122-23pe's members):tests/test_docmove.py:791, tests/test_docmove_path_matrix.py:506, tests/test_doctor.py:552, :1001, tests/test_doctor_bytes.py:89, tests/test_doctor_path_matrix.py:643, tests/test_gitinfo.py:1251, tests/test_index.py:2077, tests/test_init_path_matrix.py:477, tests/test_profiles.py:276, tests/test_session_store.py:839, tests/test_templates.py:468 (each arming signal.alarm call at b599c879) and tests/test_release.py:129 bounded (watched, CHILD_SECS, E2E_SECS); excluded: ITIMER_PROF CPU bounds tests/test_shellscan.py:149, tests/test_bashpolicy.py:1654; search: git grep -n -E \"signal\\.alarm|SIGALRM|setitimer\" -- tests"
+siblings: []
+cites:
+  - file: tests/test_gitinfo.py
+    lines: 1250-1258
+    sha: b599c879a44f8f595bad8f529c23b653ea78c5f1
+  - file: tests/test_doctor.py
+    lines: 551-557
+    sha: b599c879a44f8f595bad8f529c23b653ea78c5f1
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 1t.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: b599c879a44f8f595bad8f529c23b653ea78c5f1
+    by: controller-docs1-d2b
+review_round: 4
+caused_by_change: false
+dimension: signal.alarm hang guards in tests
