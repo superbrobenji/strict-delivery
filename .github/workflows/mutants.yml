@@ -49,6 +49,7 @@ on:
       - 'gates/tools/githooks.py'
       - 'gates/tools/index.py'
       - 'gates/tools/init.py'
+      - 'gates/tools/upgrade.py'
       - 'playbook/review.md'
       - 'playbook/sessions.md'
       - 'playbook/streams.md'
