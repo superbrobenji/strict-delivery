@@ -285,7 +285,7 @@ KILL = {
     '4d4-b-128': ('tests.test_init_doctor_b',),
     '4d4-b-129': ('tests.test_init_existing_objects',),
 }
-# FR1-c child 2a1: no old id is dropped (planted-bug-drops.txt lists none of this table); 4d4-b-117 to -129 are new. FR1-c child 2a2-a (F-20261215-2u8j): the guards among them are -117, -118, -119, -123, -124 and -126;
+# FR1-c child 2a1: no old id is dropped (planted-bug-drops.txt lists none of this table); 4d4-b-117 to -119 and -121 to -129 are new (-120 is dropped, see its `# dropped` line). FR1-c child 2a2-a (F-20261215-2u8j): the guards among them are -117, -118, -119, -123, -124 and -126;
 # -127 and -128 are messages, so not in GUARD. 4d4-b-121, -122, -125 and -129 are one hand-picked id each, outside GUARD (stream-common :84.1, the reading of -113 to -115 below): -121 and -122 and -129 pick the head and the
 # object a refusal line names (gates/tools/init.py `_existing_lines`, the `if obj == doctor.CONFIG` branch, the `_walk_fault` object, the `head in keys` test), -125 strips the reason's prefix; none decides whether a state is refused.
 # 4d4-b-113 to -115 are not in GUARD (stream-common :84.1, the controller's reading of F-20261213 E2): `_spaced`'s filter (gates/tools/init.py:511) and `_mask`'s lookahead pieces (:525-526) only pick
@@ -293,6 +293,9 @@ KILL = {
 # 4d4-b-47, -48 left GUARD in final review fix round 5 (F-20261213-tz95, the same reading): `_named_objects`'s pair and parent tests (gates/tools/init.py:978, :981) only pick names out of a line.
 # FR1-c child 2a2-a (planted-bug audit 2026-12-15): 4d4-b-4, -21, -46, -53, -68, -70, -97 and -116 are dropped above (:84.5), 4d4-b-120 too (:84.2); each had a finding with a red-on-parent transcript or a non-boundary operator.
 # (4d4-b-116, when it stood, was not in GUARD for the same reading): `note`'s label test (F-20261213-uyxs) decides which line names an object, not whether input is refused (exit 1 stands by the label line).
+# FR1-c child 2b-2c part 1 (U1, owner answer Q-CFG43-1 (a)): gates/tools/init.py `_planned_config` and its call in `_build` (`cfg = extra.cfg = _planned_config(root, text)`) change the config every later step reads
+# (a value source, not a condition) and add no condition and no message of their own (the loader's refusal is the loader's, `config.load_read`); no id (stream-common :84.1, :100), and the finding's red-on-parent
+# transcript mutations/fr1c-u1.md stands for the line (:89). No existing id's text changed: every `old` snippet of this table and of the other tables that target init.py occurs once at the head as before (scan, RF row).
 GUARD = (
     '4d4-b-1',
     '4d4-b-5',
