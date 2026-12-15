@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261215-7wky
-status: open
+status: closed
 source: CI30.4b review 2 (records/ci30-4b-review-2.md, A)
 severity: LOW
 class: "ids that need no test run reported after a budget cut: path-refused (:981, fixed), failed baseline (:983, fixed), dirty tree (:977, fixed), stopped (:979, fixed), old text not exactly once -> NOT_APPLIED (_one_row :890, not fixed: elif cut at :985 precedes _one_row), path changed after the check -> _Unsafe ERROR on open (:887, not fixed); owner Q-REC32-2 (a): only ids that would have run get NOT_RUN | budget; docstrings :97-100 over-claim"
@@ -16,11 +16,16 @@ owner:
   task: CI30.4b
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - b14313903732f55c7d16b729a63784fecb7076a9
 history:
   - status: open
     sha: 8cbe7823aead564b54819899aeace9a436e91a90
     by: stream-records
+  - status: closed
+    sha: b14313903732f55c7d16b729a63784fecb7076a9
+    by: stream-records
 review_round: 2
 caused_by_change: false
 dimension: ids that need no test run reported after a budget cut
+resolved_by: 2026-10-31-strict-delivery-framework

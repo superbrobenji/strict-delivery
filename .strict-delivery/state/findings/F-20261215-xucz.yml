@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261215-xucz
-status: open
+status: closed
 source: CI30.4b review 2 (records/ci30-4b-review-2.md, B)
 severity: LOW
 class: "cells of test_budget_cut_keeps_errors dropped by its filter: (fail, after, baseline) and (fail_tests, after, baseline) are buildable by ordering the kill tuples (dropped in error); (dirty, before, id) and (dirty, after, id) are not buildable (rightly dropped)"
@@ -16,11 +16,16 @@ owner:
   task: CI30.4b
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - b14313903732f55c7d16b729a63784fecb7076a9
 history:
   - status: open
     sha: 8cbe7823aead564b54819899aeace9a436e91a90
     by: stream-records
+  - status: closed
+    sha: b14313903732f55c7d16b729a63784fecb7076a9
+    by: stream-records
 review_round: 2
 caused_by_change: true
 dimension: cells of the generated product test_budget_cut_keeps_errors dropped by its filter
+resolved_by: 2026-10-31-strict-delivery-framework
