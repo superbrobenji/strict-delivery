@@ -12,7 +12,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from gates.lib import config, plugin, yamlsub
+from gates.lib import config, plugin
 from gates.tools import doctor, init
 from tests import helpers, test_init as ti, test_init_reviews as tir
 

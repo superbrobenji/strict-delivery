@@ -419,25 +419,6 @@ class LoadRelSubclass(Base):
     (RS-n). The expected values are written by hand."""
     REFUSED = "rel: a str subclass is refused, got %s"
 
-    def via_load(self, cls, data, name=REL):
-        cfg = copy.deepcopy(self.cfg)
-        cfg["paths"]["context"] = cls(name)
-        if data is not None:
-            self.put(data)
-        try:
-            return ("ok", load(self.root, cfg))
-        except GateError as e:
-            return ("err", str(e))
-        except Exception as e:
-            return (type(e).__name__, str(e))
-
-    def check(self, cls, want):
-        paths = (("valid", TAG, REL), ("schema", b"schema: context/2\n", REL), ("yaml", b"every: [a\n", REL),
-                 ("nonutf8", NON_UTF8[0], REL), ("missing", None, "nothing.yml"))
-        for label, data, name in paths:
-            with self.subTest(member=cls.__name__, path=label):
-                self.assertEqual(self.via_load(cls, data, name), want[label])
-
     def test_exact_str_reaches_load_text_unchanged(self):  # RS-x: the same object, no conversion
         self.put(TAG)
         cfg = copy.deepcopy(self.cfg)

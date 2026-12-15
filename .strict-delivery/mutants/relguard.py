@@ -6,7 +6,7 @@
 # and its cfg.paths twin, F-20261129-zkxa: `type(cfg).__name__` and `type(paths).__name__` to the `.__class__.__name__`
 # spelling, which reads the name an object's `__class__` claims; they are not RG-L-06 or RG-L-13, which take the name from
 # another object), each old text anchored once at the head of block/residual-relguard after the update from main 7c37b9f (gates/lib/context.py is the same file as at dc6dd31: main
-# did not change it). Every id is killed by tests.test_context_load_text (LoadRelSubclass: test_every_str_subclass_is_refused,
+# did not change it). Every id was killed by tests.test_context_load_text (all ids dropped at phase 1, owner 3b / V2-64; LoadRelSubclass:
 # test_every_str_subclass_is_refused_before_any_read, test_non_str_rel_is_refused_before_any_read,
 # test_generated_rel_types_refused_before_any_read, test_load_takes_exact_types; the rest of the module for the mutants that
 # break every load). No mutant weakens a guard of tests/helpers.py (none touches it).

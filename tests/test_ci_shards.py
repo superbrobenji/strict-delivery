@@ -1192,7 +1192,7 @@ class CommandLineTest(unittest.TestCase):
 
 
 class SourcePinTest(unittest.TestCase):
-    def test_the_number_line_is_byte_identical(self):  # row 10: .strict-delivery/mutants/CI3.py (ci3-killed) targets this line
+    def test_the_number_line_is_byte_identical(self):  # row 10: the CI3.py id ci3-killed targeted this line; dropped at phase 1 (owner 3b / V2-64)
         with open(os.path.join(TESTS, "ci_shards.py"), encoding="utf-8") as fh:
             lines = fh.read().split("\n")
         want = ('NUMBER = re.compile(r"[1-9][0-9]{0,5}")  # at most six digits, so int() never sees long text (4300-digit limit '
