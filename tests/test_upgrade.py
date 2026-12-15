@@ -499,6 +499,16 @@ class TestConfig(Base):
                     self.cfg_text("schema: %s\nframework_version: 0.0.0\nprofile: strict\n" % tag)
                     self.refused("FAIL upgrade.migrate..strict-delivery/config.yml: no registered migration from %s" % tag)
 
+    def test_config_zero_texts_differ_by_design(self):  # F-20261215-nvdr: plan :2001 "as gate_schema does", D: CF12
+        # rows N1, N2: config.load gives the upgrade hint for the tags gate_schema gives it for (schema._TAG: config/<n>, n from
+        # 1); config/0 has no registered step, so upgrade calls it a gap, and a hint to run upgrade would send the owner to
+        # that second refusal. Both refuse; each text is pinned, the load line without the hint.
+        self.cfg_text("schema: config/0\nframework_version: 0.0.0\nprofile: strict\n")
+        with self.assertRaises(GateError) as cm:
+            config.load(self.r)
+        self.assertEqual(str(cm.exception), ".strict-delivery/config.yml: schema: must be 'config/2'")
+        self.refused("FAIL upgrade.migrate..strict-delivery/config.yml: no registered migration from config/0")
+
     def test_config_refused_invalid(self):  # CF5, Q9 (a)
         pfx = "FAIL upgrade.config: .strict-delivery/config.yml: "
         for body, text in (("base_branch: ''\n", "base_branch: must be a non-empty string"),
@@ -684,7 +694,7 @@ class TestPlanOutput(Base):
 
     def test_plan_order(self):  # CD10: config, records (sorted by path), the other writes, removals, hooks, notes
         pl = upgrade.UpgradePlan(
-            writes=((".gitignore", "a\n", "b\n"), (CFG, "x: 1\n", "x: 2\n"), ("CLAUDE.md", "", "c\n")),
+            writes=((".gitignore", "a\n", "b\n"), (CFG, "x: 1\n", "x: 2\n"), ("CLAUDE.md", None, "c\n")),  # None: absent at the plan
             records=(("r/b.yml", "p: 1\n", "p: 2\n"), ("r/a.yml", "q: 1\n", "q: 2\n")),
             removals=(".github/workflows/strict-delivery.yml",), hooks=(".git/hooks/pre-commit", ".git/hooks/pre-push"),
             notes=("n1", "n2"))
@@ -1269,7 +1279,7 @@ class TestBlocks(Records):
                         self.assertEqual((pl.writes, pl.conflicts, pl.notes), ((), (), ()))
                         self.assertEqual(self.plan(root=top), (0, "no changes\n", ""))
                     else:
-                        self.assertEqual(pl.writes, ((path, old or "", new),))
+                        self.assertEqual(pl.writes, ((path, old, new),))  # old is None for the absent file
                         self.assertEqual((pl.conflicts, pl.removals), ((), ()))
                         self.assertTrue(self.plan(root=top)[1].startswith("--- a/%s\n+++ b/%s\n" % (path, path)))
 
@@ -1401,7 +1411,7 @@ class TestCi(Extras):
         rerendered = other.replace("v0.0.9", "v0.1.0")
         table = {
             ("absent", None): ((), (), (), ()), ("absent", "no"): ((), (), (), ()),
-            ("absent", "yes"): (((WF, "", workflow("v0.1.0")),), (), (), ()),
+            ("absent", "yes"): (((WF, None, workflow("v0.1.0")),), (), (), ()),  # None: absent at the plan
             ("managed equal", None): ((), (), (), ()), ("managed equal", "yes"): ((), (), (), ()),
             ("managed equal", "no"): ((), (WF,), (), ()),
             ("managed other pin", None): (((WF, other, rerendered),), (), (), ()),
@@ -2307,7 +2317,8 @@ class TestExtrasTypes(Extras):
         self.assertIs(type(pl.cfg), dict)
         for row in pl.writes + pl.records:
             self.assertIs(type(row), tuple)
-            self.assertEqual([type(x) for x in row], [str, str, str])
+            absent = row[0] == GITIGNORE  # the one file of this plan that is absent: its old text is None, not ""
+            self.assertEqual([type(x) for x in row], [str, type(None) if absent else str, str])
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -2892,7 +2903,7 @@ class TestCiRows(Extras):
                     self.assertEqual(pl.writes[0][2].count(pv), 1)
                     os.unlink(os.path.join(top, WF))
                     pl = self.records_of(top, "--ci", "yes")  # absent under yes: rendered at v<PV>
-                    self.assertEqual([(w[0], w[1]) for w in pl.writes], [(WF, "")])
+                    self.assertEqual([(w[0], w[1]) for w in pl.writes], [(WF, None)])
                     self.assertEqual(pl.writes[0][2].count(fetch), 1)
 
     def test_upgrade_extras_independent_conflict_all_or_nothing(self):  # CI23-a, CI23-b
@@ -2902,7 +2913,7 @@ class TestCiRows(Extras):
             for name in self.NAMES:
                 self.put_hook(top, name, "ok")
             pl = self.records_of(top, "--ci", "yes", "--hooks", "no")
-            self.assertEqual(pl.writes, ((WF, "", workflow("v0.1.0")),))
+            self.assertEqual(pl.writes, ((WF, None, workflow("v0.1.0")),))
             self.assertEqual(pl.removals, tuple(os.path.join(self.hooks(top), n) for n in self.NAMES))
             self.assertEqual(pl.conflicts, ())
         with self.subTest(case="CI23-a: conflict in the hooks extra only"):

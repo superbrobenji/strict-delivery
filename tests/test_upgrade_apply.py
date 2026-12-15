@@ -525,6 +525,22 @@ class TestWriteOrder(Apply):
         self.assertEqual(left, [])
         self.assertEqual(self.run_main("apply", "--root", top, "--hooks", "yes"), (0, "no changes\n", ""))
 
+    def test_apply_empty_block_files_are_overwritten_absent_ones_applied(self):  # E8 and E7's writer (F-20261215-jrbh, R39-1, CD5 (a))
+        for state, writer in (("empty", "overwrite"), ("absent", "apply")):
+            with self.subTest(state=state):
+                top = self.fresh("order-" + state)
+                for rel in (CLAUDE_MD, GITIGNORE):
+                    if state == "empty":
+                        put(os.path.join(top, rel), "")
+                    else:
+                        os.unlink(os.path.join(top, rel))
+                commit_all(top, state + " block files")
+                calls = []
+                with FakeChecks(), self.spy(calls):
+                    code, out, err = self.apply(root=top)
+                self.assertEqual((code, err), (0, ""), out)
+                self.assertEqual(calls, [(writer, CLAUDE_MD), (writer, GITIGNORE)])
+
     def test_apply_removals_come_after_writes(self):
         top = self.old_repo("remove-order")
         put(os.path.join(top, WF), workflow("v0.1.0"))
@@ -719,7 +735,7 @@ class TestChangedBetweenPlanAndWrite(Apply):
                     self.assertEqual(self.read(top, rel), text)
 
     def test_apply_absent_block_file_created_between_plan_and_write(self):
-        # rows B12a-c: CLAUDE.md is absent at the plan (old == ""), so managed.apply writes it and re-checks what plan would
+        # rows B12a-c: CLAUDE.md is absent at the plan (old is None), so managed.apply writes it and re-checks what plan would
         # now report: foreign text is refused; the new text or a file holding only a block is replaced (CD5 (a))
         new = claude_block()
         for name, text, want in (("foreign", "mine\n", None), ("equal", new, new),
@@ -735,6 +751,55 @@ class TestChangedBetweenPlanAndWrite(Apply):
                 else:
                     self.assertEqual(got[0], 0, got)
                     self.assertEqual(self.read(top, CLAUDE_MD), want)
+
+    def test_apply_present_empty_block_file_changed_refused(self):
+        # rows E1-E5 and H (F-20261215-jrbh; R39-1: a block file changed between plan and write is refused like every other
+        # writer, D:426 Q5 (a), OW17 D:529, OQ-M3 (a) D:674): CLAUDE.md and .gitignore are present but empty at the plan, so
+        # each is a replace target (only a file absent at the plan is created, B12). Changed to a block-only file with
+        # another body: refused and the change stays (E1, E2); unchanged: overwritten, equal to the render (E3, E4);
+        # removed: does not exist (E5); a link, a directory or a FIFO at the write moment: managed's own refusal (H)
+        def link(path, target, other):
+            put(target, "x\n")
+            os.unlink(path)
+            os.symlink(target, path)
+
+        def directory(path, target, other):
+            os.unlink(path)
+            os.mkdir(path)
+
+        def fifo(path, target, other):
+            os.unlink(path)
+            os.mkfifo(path)
+
+        cells = (("block only, other body", lambda path, target, other: put(path, other), NOT_MANAGED,
+                  lambda path, target, other: self.assertEqual(read_text(path), other)),
+                 ("unchanged", lambda path, target, other: None, None, None),
+                 ("removed", lambda path, target, other: os.unlink(path), "does not exist",
+                  lambda path, target, other: self.assertFalse(os.path.lexists(path))),
+                 ("symlink", link, "is a symlink",
+                  lambda path, target, other: self.assertEqual((os.readlink(path), read_text(target)), (target, "x\n"))),
+                 ("directory", directory, NOT_MANAGED,
+                  lambda path, target, other: self.assertTrue(os.path.isdir(path) and not os.path.islink(path))),
+                 ("FIFO", fifo, NOT_MANAGED,
+                  lambda path, target, other: self.assertTrue(stat.S_ISFIFO(os.lstat(path).st_mode))))
+        for rel, make, written in ((CLAUDE_MD, claude_block, "nothing"), (GITIGNORE, ignore_block, CLAUDE_MD)):
+            other = make("0.0.9", "other body\n")
+            for name, mutate, reason, check in cells:
+                with self.subTest(file=rel, change=name):
+                    slug = "%s-%s" % (rel.strip("."), name.replace(" ", "").replace(",", ""))
+                    top = self.fresh("pe-" + slug)
+                    put(os.path.join(top, CLAUDE_MD), "")
+                    put(os.path.join(top, GITIGNORE), "")
+                    commit_all(top, "empty block files")
+                    path, target = os.path.join(top, rel), os.path.join(self.tmp, "target-%s.txt" % slug)
+                    got, fc = self.between(top, (), lambda: mutate(path, target, other))
+                    if reason is None:
+                        self.assertEqual(got[0], 0, got)
+                        self.assertEqual((self.read(top, CLAUDE_MD), self.read(top, GITIGNORE)), (claude_block(), ignore_block()))
+                    else:
+                        self.assertEqual(got, (1, "FAIL upgrade.write: apply refused: %s: %s\nwritten: %s\n" % (rel, reason, written), ""))
+                        self.assertEqual(len(fc.calls), 2)  # no after-run
+                        check(path, target, other)
 
     def test_apply_changed_between_plan_and_write_shim_removal(self):
         top = self.fresh("cb-rm")
@@ -1257,3 +1322,25 @@ class TestPlanCheckMoment(Apply):
                     got = self.run_main(sub, "--root", top)
                 self.assertEqual(got, (1, CK_REFUSED % ("apply refused: %s: %s" % (CLAUDE_MD, NOT_MANAGED)), ""))
                 self.assertEqual((fc.calls, self.read(top, CLAUDE_MD), seen), ([], edited, [("text", claude_block("0.0.9"))]))
+
+    def test_plan_present_empty_block_file_changed_while_planning(self):  # E6, F-20261215-jrbh: CK-B13 for an empty file
+        # the file is present but empty when upgrade reads it, so it is a replace target and the plan's check pass judges it
+        for rel, make in ((CLAUDE_MD, claude_block), (GITIGNORE, ignore_block)):
+            edited = make("0.0.9", "other body\n")
+            for sub in ("plan", "apply"):
+                with self.subTest(file=rel, sub=sub):
+                    top = self.fresh("e6-%s-%s" % (rel.strip("."), sub))
+                    put(os.path.join(top, rel), "")
+                    commit_all(top, "empty block file")
+                    real, seen = managed._inspect, []
+
+                    def spy(root, path):
+                        state = real(root, path)
+                        if path == rel and not seen:  # upgrade's own read of ``old``: the file changes right after it
+                            seen.append(state)
+                            put(os.path.join(top, rel), edited)
+                        return state
+                    with mock.patch.object(managed, "_inspect", side_effect=spy), FakeChecks() as fc:
+                        got = self.run_main(sub, "--root", top)
+                    self.assertEqual(got, (1, CK_REFUSED % ("apply refused: %s: %s" % (rel, NOT_MANAGED)), ""))
+                    self.assertEqual((fc.calls, self.read(top, rel), seen), ([], edited, [("text", "")]))

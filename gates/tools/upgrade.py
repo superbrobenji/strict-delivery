@@ -57,7 +57,8 @@ def _config(reason: str) -> UpgradeError:
 class UpgradePlan:
     """What ``upgrade`` would do. Every row is a tuple, so a step adds rows without reshaping the type:
     ``writes`` are ``(path, old, new)`` files written whole, in output order after the config (step 1 puts the config
-    first; steps 3 and 4 add ``CLAUDE.md``, ``.gitignore`` and the workflow); ``records`` are ``(path, old, new)`` of step 2;
+    first; steps 3 and 4 add ``CLAUDE.md``, ``.gitignore`` and the workflow), ``old`` being the text the file held at the
+    plan, or ``None`` for a file that was absent (a present empty file is ``""``); ``records`` are ``(path, old, new)`` of step 2;
     ``removals`` are paths (steps 4 and 5); ``hooks`` are shim paths to install (step 5); ``conflicts`` and ``notes`` are
     texts. ``cfg`` is the merged config of the migrated file (what steps 2-5 read): with a conflict of step 6 it is the
     config as the file's profile loads it. A plan with a conflict writes nothing: its other rows are empty."""
@@ -525,7 +526,7 @@ def _plan_blocks(root: str, cfg: dict, version: str) -> tuple:
     out = []
     for path, new in actions:
         state = read[path]
-        out.append((path, state[1] if state[0] == "text" else "", new))
+        out.append((path, state[1] if state[0] == "text" else None, new))  # None: absent at the plan (a present empty file is "")
     notes = []
     state = read[managed._KIND_FILE["gitignore-block"]]
     if state[0] == "text":
@@ -559,7 +560,7 @@ def _plan_ci(root: str, cfg: dict, version: str, ci: Optional[str]) -> tuple:
     if state[0] == "conflict":
         return (), (), ([] if ci is None else ["%s: %s" % (path, state[1])]), []
     if state[0] == "absent":
-        return (((path, "", _ci_text(cfg, version)),) if ci == "yes" else ()), (), [], []
+        return (((path, None, _ci_text(cfg, version)),) if ci == "yes" else ()), (), [], []
     text = state[1]
     if not managed.is_generated(text):
         if ci == "yes":
@@ -653,10 +654,11 @@ def _hook_notes(root: str, rows: tuple) -> list:
 CREATE, REPLACE, STORE = "create", "replace", "store"  # ``managed.apply``, ``managed.overwrite``, ``Store.replace``
 
 
-def _file_writer(old: str) -> str:
-    """The writer of a row of ``plan.writes`` (R39-1): a file that is absent (``old == ""``) is created by
-    ``managed.apply``; every present one (the config, a block file, a workflow) is replaced by ``managed.overwrite``."""
-    return CREATE if old == "" else REPLACE
+def _file_writer(old: Optional[str]) -> str:
+    """The writer of a row of ``plan.writes`` (R39-1): a file that was absent at the plan (``old is None``) is created by
+    ``managed.apply``; every file that was present, empty (``old == ""``) or not (the config, a block file, a workflow), is
+    replaced by ``managed.overwrite`` with ``old`` as the text it expects."""
+    return CREATE if old is None else REPLACE
 
 
 def _record_writer(new: str) -> str:
@@ -741,9 +743,9 @@ def render_plan(plan: UpgradePlan) -> str:
     notes = ["note: %s\n" % safe_text(n) for n in plan.notes]
     if not (plan.writes or plan.records or plan.removals or plan.hooks):
         return "".join(["no changes\n"] + notes)
-    out = [init._diff_text(p, o, n) for p, o, n in plan.writes if p == config.CONFIG_PATH]
+    out = [init._diff_text(p, "" if o is None else o, n) for p, o, n in plan.writes if p == config.CONFIG_PATH]
     out += [init._diff_text(p, o, n) for p, o, n in sorted(plan.records, key=lambda r: r[0])]
-    out += [init._diff_text(p, o, n) for p, o, n in plan.writes if p != config.CONFIG_PATH]
+    out += [init._diff_text(p, "" if o is None else o, n) for p, o, n in plan.writes if p != config.CONFIG_PATH]
     out += ["remove %s\n" % safe_text(p) for p in plan.removals]
     out += ["hook %s\n" % safe_text(p) for p in plan.hooks]
     return "".join(out + notes)
@@ -785,10 +787,11 @@ def _put_record(root: str, cfg: dict, rel: str, old: str, new: str) -> None:
     Store(root, row["schema"].partition("/")[0], cfg).replace(row)
 
 
-def _put(root: str, path: str, old: str, new: str) -> None:
-    """A file of ``plan.writes``: a new file (``old == ""``) through ``managed.apply``; every present file (the config, a
-    block file, a workflow) through ``managed.overwrite``, which re-reads the file and refuses a change since the plan,
-    inside a managed block or outside it (Q5 (a), R39-1). ``_file_writer`` makes the choice, as the plan's check pass does."""
+def _put(root: str, path: str, old: Optional[str], new: str) -> None:
+    """A file of ``plan.writes``: a file absent at the plan (``old is None``) through ``managed.apply``; every file present
+    at the plan, empty (``old == ""``) or not (the config, a block file, a workflow), through ``managed.overwrite``, which
+    re-reads the file and refuses a change since the plan, inside a managed block or outside it (Q5 (a), R39-1).
+    ``_file_writer`` makes the choice, as the plan's check pass does."""
     if _file_writer(old) == CREATE:
         managed.apply(root, [(path, new)])
     else:
