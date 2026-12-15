@@ -79,7 +79,7 @@ class _Extra:
     hooks_dir: Optional[str] = None
     hooks_refused: bool = False  # ``_plan_hooks`` already refused the hooks directory (a conflict line of its own)
     hook_names: list = field(default_factory=list)  # every hook init plans or keeps there: missing, stale, ok
-    labelled: list = field(default_factory=list)  # F-20261213-7aw3: the object (as ``_shown`` gives it) a ``_plan_hooks`` line names by a label (the line itself is left out when an earlier line names the object: F-20261213-usck)
+    labelled: list = field(default_factory=list)  # F-20261213-7aw3: the object (as ``_shown`` gives it) a ``_plan_hooks`` line names by a label (the line itself is left out when an earlier line names the object: F-20261213-usck; a later step's line for it is left out too: F-20261215-yevn)
     context_path: Optional[str] = None
     diffs: list = field(default_factory=list)  # (path, old, new)
     actions: list = field(default_factory=list)  # (path, new) from managed.plan
@@ -663,7 +663,9 @@ def _doctor_planned(paths: dict, files: list, dirs: list, reported: list, labell
     One line per fault (F-20261125-iu7y): a configured path that an earlier conflict line (``reported``) already names, or
     lies below, gets no line here (``index`` equal to ``.claude`` is ``_context_overlap``'s line already). F-20261213-usck (the same
     rule): nor does a configured path equal to an object a ``_plan_hooks`` line labels (``labelled``, as ``_doctor_existing`` reads it:
-    the hooks directory a link to a directory, ``architecture`` equal to ``.git/hooks``); that line runs before this one and stands."""
+    the hooks directory a link to a directory, ``architecture`` equal to ``.git/hooks``); that line runs before this one and stands. The steps
+    that run after this one (``_context_overlap`` for ``index`` and ``receipts``, ``_over_long``, the migrate move lines) leave out their line
+    for such an object too (F-20261215-yevn, ``_unlabelled``)."""
     f = {k: _fold(v) for k, v in paths.items()}
     seen = _reported_names(reported, _spaced([*paths.values(), *files]))
     labels = [_fold(p) for p in labelled]
@@ -991,6 +993,18 @@ def _named_objects(reported: list, spaced: list) -> list:
     return names
 
 
+def _unlabelled(lines: list, labelled: list, spaced: list) -> list:
+    """F-20261215-yevn (the rest of F-20261213-usck's class; one line per object, F-20261211-y6iv; plan :8: "a line is dropped when the object is
+    already named"; the step that runs first in ``_build`` keeps its line): ``lines`` (what a plan step that runs after ``_plan_hooks`` gives:
+    ``_context_overlap`` for ``index`` and ``receipts``, ``_over_long``, the migrate move lines) without the lines that name an object a
+    ``_plan_hooks`` line labels (``labelled``, ``_Extra.labelled``). A line names what ``_named_objects`` reads from it (its head, both paths of a
+    pair head, and the ``P`` of ``parent P is not a directory``, as for the migrate lines); the objects are equal under ``_fold``, as
+    ``_doctor_existing`` compares a labelled object (a label names its own object only, F-20261213-uyxs: a line of a different object below the
+    labelled one stands). No line is dropped when no label was made (``git_hooks`` false, or ``_plan_hooks`` made none)."""
+    labels = [_fold(p) for p in labelled]
+    return [ln for ln in lines if not any(n in labels for n in _named_objects([ln], spaced))]
+
+
 def _record_kind(root: str, cfg: dict, rel: str) -> Optional[str]:
     """The kind of the register file ``rel`` as ``gate_schema`` files it (the kind whose ``files`` items list it, or whose listing
     faults in ``rel``); ``None`` when no kind does or the schemas cannot be read."""
@@ -1211,7 +1225,9 @@ def _plan_hooks(root: str, answers: dict, conflicts: list, notes: list, extra: _
         """F-20261213-usck (one line per object, F-20261211-y6iv; the step that runs first in ``_build`` keeps its line): ``text`` labels
         ``obj`` (a hook file or the hooks directory) and stands unless an earlier line names that very object (equal, as ``_doctor_existing``
         compares the labelled objects: a label names its own object only, F-20261213-uyxs, so the line of a hook file or of the hooks
-        directory below a named parent stands). The object is labelled for ``_doctor_planned`` and ``_doctor_existing`` either way."""
+        directory below a named parent stands). The object is labelled for the steps that run after this one either way: ``_context_overlap``
+        for ``index`` and ``receipts``, ``_doctor_planned``, ``_over_long``, the migrate move lines (F-20261215-yevn, ``_unlabelled``) and
+        ``_doctor_existing`` leave out their line for it."""
         shown = _shown(root, obj)
         if _fold(shown) not in named:
             conflicts.append(text)
@@ -1331,10 +1347,11 @@ def _build(root: str, answers: dict) -> tuple:
                 conflicts.extend(_hook_overlap(root, extra.context_path, extra.hooks_dir, extra.hook_names))
                 hooks_rel = os.path.relpath(extra.hooks_dir, root)
                 conflicts.extend(_state_overlap(paths, [hooks_rel + "/" + n for n in extra.hook_names], conflicts))
+        cfg_spaced = _spaced(cfg["paths"].values())
         for key in ("index", "receipts"):  # U-1: the two keys that only feed .gitignore are compared like the context
             value = cfg["paths"][key]
-            conflicts.extend(_context_overlap(value, paths, planned_files + ([] if overlap else [extra.context_path]),
-                                              cfg["paths"]["state"]))  # a context in conflict is no planned file
+            conflicts.extend(_unlabelled(_context_overlap(value, paths, planned_files + ([] if overlap else [extra.context_path]),
+                                                          cfg["paths"]["state"]), extra.labelled, cfg_spaced))  # a context in conflict is no planned file; F-20261215-yevn: one line per object
             if extra.hook_names:
                 conflicts.extend(_hook_overlap(root, value, extra.hooks_dir, extra.hook_names))
         conflicts.extend(_doctor_layout(cfg["paths"]))  # Q-CFG21-1 (a): a layout whose written tree doctor FAILs
@@ -1342,11 +1359,12 @@ def _build(root: str, answers: dict) -> tuple:
         hook_files = [hooks_rel + "/" + n for n in extra.hook_names if not hooks_rel.startswith("..")]
         git_dirs = [d for d in (".git", ".git/hooks") if os.path.isdir(os.path.join(root, d))]
         conflicts.extend(_doctor_planned(cfg["paths"], planned_files + hook_files, git_dirs, conflicts, extra.labelled))  # the same, cause (b)
-        conflicts.extend(_over_long(root, cfg["paths"], extra.dirs, planned_files + hook_files
-                                    + [os.path.join(extra.hooks_dir, n) for n in extra.hook_names if hooks_rel.startswith("..")]))
+        over_long = _over_long(root, cfg["paths"], extra.dirs, planned_files + hook_files
+                               + [os.path.join(extra.hooks_dir, n) for n in extra.hook_names if hooks_rel.startswith("..")])
+        conflicts.extend(_unlabelled(over_long, extra.labelled, cfg_spaced))  # F-20261215-yevn: one line per object
         if extra.migrate:
             moves = list(all_moves)
-            conflicts.extend(move_conflicts)
+            conflicts.extend(_unlabelled(move_conflicts, extra.labelled, cfg_spaced))  # F-20261215-yevn: one line per object
             notes.extend(move_notes)
             state_dirs = [cfg["paths"][k] for k in ("decisions", "findings", "claims", "plan_state", "programs")]
             changes = []

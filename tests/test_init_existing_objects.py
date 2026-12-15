@@ -156,7 +156,9 @@ OTHER_NAME = {"a: b": "a: x", "a (b)": "a (x)", "a: is a symlink": "a"}  # the s
 # would name a key equal to a linked hooks directory (``hk-link``, architecture or index). The label line is left out only for the very object
 # an earlier line names (equal, as ``_doctor_existing`` compares labelled objects): in the ``above`` cells the earlier line names the parent,
 # another object, and both lines stand. The state directories are the product of ``skey_members`` below. An object at the top level has no
-# ``above``; ``above`` and ``unrelated`` are spelled exactly. Hardening (hook
+# ``above``; ``above`` and ``unrelated`` are spelled exactly. The plan steps that run after ``_plan_hooks`` and name the object a second time
+# (``_context_overlap`` for ``index`` and ``receipts``, ``_over_long``, the migrate move lines; F-20261215-yevn) are the cells of
+# tests/test_init_label_later.py. Hardening (hook
 # file a link, directory, FIFO: still ``foreign``), the other hook states (stale, missing, a valid shim: the planned hook's line, no
 # label) and git_hooks false (``_hook_entry_faults`` judges) are controls.
 PC = ".git/hooks/pre-commit"
