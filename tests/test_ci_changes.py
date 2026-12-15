@@ -8,8 +8,9 @@ semantics that the two lists use: the patterns are read in order, a pattern star
 other pattern adds them, ``**`` matches any characters including ``/``, ``*`` any characters but ``/``; the workflow runs when at
 least one changed file is left included, and not at all when no file changed. It does NOT model ``?``, ``+``, ``[]`` (documented
 as special), a ``!`` inside a pattern, the documented cap on the files the filter reads (3,000 on github.com: a larger pull
-request whose non-matching files lie beyond it may skip the workflow) or how GitHub lists a rename (not documented; tests.ci_changes no
-longer reads the old name of a rename or a deleted name, --diff-filter=d, so that gap cannot cause a skip). Fail closed:
+request whose non-matching files lie beyond it may skip the workflow) or how GitHub lists a rename (not documented; tests.ci_changes
+reads the whole --name-status listing, deleted entries included, for its guards and then drops the D entries, so it never reads the old name
+of a rename or a deleted name and that gap cannot cause a skip). Fail closed:
 the model refuses a pattern with ``?``, ``+``, ``[``, ``]`` or an inner ``!``, and a test pins that neither workflow has one.
 The live check of GitHub's own evaluator is the first docs-only pull request after this merges. The oracle ``is_docs`` is
 written by hand from the brief and the controller's fix-round ruling (F1) and never reads the workflows.
@@ -55,11 +56,19 @@ Task C-a.2 (tests of tests/ci_changes.py; each row is run on 3.9 and 3.13 by CI;
 tuples GEN_* and NAME_* below, their member counts are asserted):
   C1  path x pattern, generated: every supported form (each optionally negated) x ALL_PATHS -> the model ``included`` above, and
       the hand oracle ``is_docs`` for the real lists -> test_matcher_generated
-  C2  changed sets (docs only, code only, mixed, empty, only the plans root) -> true, false, false, true, true -> test_suite_decision
-  C2b more than 3000 changed paths (GitHub's path filter reads only the first 3000) -> true and a stderr line; 3000 or fewer unchanged
-      -> test_more_than_3000_files_run_the_suite
+  C2  changed sets (docs only, code only, mixed, empty, only the plans root) -> true, false, false, true, true -> test_suite_decision;
+      the git argv is exactly ``diff --name-status -z --no-renames <merge-base> <head>`` (E10, the pin in test_suite_decision)
+  C2b more than 3000 entries of the listing, deleted entries counted (GitHub's path filter reads only the first 3000 files of its diff,
+      which holds the deleted ones) -> true and a stderr line; 3000 or fewer unchanged -> test_more_than_3000_files_run_the_suite
+      (seam, E3) and RealGitTest.test_deletions_that_only_push_the_listing_past_3000_run_the_suite (E1),
+      RealGitTest.test_exactly_3000_entries_with_deletions_are_not_capped (E2)
+  C2c statuses: A, M and T read, D dropped after every guard (E9) -> test_each_status_is_read_or_dropped_as_its_name_decides; a deletion
+      only -> true and "no added, modified or type-changed file" (E6) -> the same test and RealGitTest D3, D5; every other status
+      (generated: every byte string of length 0-2 over 0x01-0x7f, and the forms with a score) -> true and one stderr line (E7) ->
+      test_every_other_status_runs_the_suite; a listing not in whole pairs -> true (E8) ->
+      test_a_listing_that_is_not_whole_pairs_runs_the_suite; the NUL-termination rows are rows 5.4 of test_git_failure_runs_suite
   C3  names, generated (spaces, quotes, newline, non-UTF-8, surrogate-escaped, case variants, pathspec magic) -> exact and
-      case-sensitive; non-UTF-8 -> true -> test_names_generated
+      case-sensitive; non-UTF-8 -> true (a deleted name too, E4) -> test_names_generated, test_a_deleted_name_that_is_not_utf8_runs_the_suite
   C4  unsupported patterns and shapes of the list -> true and a stderr line naming the entry -> test_unknown_pattern_runs_suite
   C5  git failures (the git seam, and a real git) -> true -> test_git_failure_runs_suite, RealGitTest
   C6  GITHUB_OUTPUT refused (a symbolic link) -> exit 1, nothing written; the docs job still runs -> test_output_refusal_fails_closed
@@ -492,8 +501,8 @@ class MixedListsTest(unittest.TestCase):
     # P5 (fix round 1, F3): GitHub documents that the filter matches each changed path of the pull request; how it lists a RENAME
     # (both names or only the new one) is not documented, so these two tests assert only the documented part: a change list that
     # holds a docs path and a code path runs both workflows, and one that holds only docs paths runs docs.yml only. The rename
-    # listing stays undocumented, but tests.ci_changes no longer reads the old name of a rename or a deleted name (--diff-filter=d),
-    # so it cannot cause a skip of the docs suite (RealGitTest D1-D7).
+    # listing stays undocumented, but tests.ci_changes drops every deleted entry (and so the old name of a rename, which --no-renames
+    # prints as a deletion) before it decides, so it cannot cause a skip of the docs suite (RealGitTest D1-D7).
     def test_a_list_holding_a_docs_path_and_a_code_path_from_different_roots_runs_both(self):  # P5
         for old, new in (("docs/a.md", "gates/a.md"), ("gates/g.py", "docs/g.py"), ("README.md", "tests/README.md"),
                          ("docs/a.md", "src/a.py"), (".superpowers/a.md", "playbook/a.md"), ("docs/a.md", "templates/a.md"),
@@ -1261,6 +1270,18 @@ NAME_NON_UTF8 = (b"\xff", b"a\xffb.md", b"docs/\xc3(.md", b"gates/\xfe\xff.py", 
                  "docs/a\udcffb.md".encode("utf-8", "surrogateescape"), "docs/\ud800x.md".encode("utf-8", "surrogatepass"))
 
 
+# E7 generator: every status field of length 0-2 over the ASCII bytes, plus the forms git prints with a score or that look like a status, minus
+# the four statuses that are read. The filter drops byte 0x00 (a NUL ends the field, so such a listing is the shape row of E8, not a status).
+STATUS_BYTES = tuple(range(1, 128))
+STATUS_EXTRA = (b"R100", b"C075", b"M100", b"X", b"U", b"a", b"d", b"m", b"t")
+STATUS_READ = (b"A", b"D", b"M", b"T")  # the oracle of this module: the four statuses of --no-renames, written again here
+
+
+def gen_statuses():
+    members = {b""} | {bytes([one]) for one in STATUS_BYTES} | {bytes([one, two]) for one in STATUS_BYTES for two in STATUS_BYTES}
+    return sorted((members | set(STATUS_EXTRA)) - set(STATUS_READ))
+
+
 def pattern_text(form, stem):
     return {"**": "**", "X/**": stem + "/**", "**.md": "**.md", "X/**.md": stem + "/**.md", "exact": stem}[form]
 
@@ -1285,17 +1306,26 @@ class List(list):
     pass
 
 
+def listing(entries):
+    """The output of ``git diff --name-status -z --no-renames`` for ``entries``: each a name (status ``M``) or a ``(status, name)``
+    pair of str, as the NUL-terminated pairs git prints."""
+    parts = []
+    for entry in entries:
+        status, name = ("M", entry) if isinstance(entry, str) else entry
+        parts.append(status.encode("utf-8") + b"\0" + name.encode("utf-8") + b"\0")
+    return b"".join(parts)
+
+
 def git_seam(changed=(), merge_base=None, diff=None):
     """A git seam: ``merge_base`` and ``diff`` are each a result (exit code, bytes) or an exception to raise; the default answers a
-    clean merge base and the NUL-terminated names of ``changed``. ``.calls`` holds every command list it was given."""
+    clean merge base and the name-status listing of ``changed`` (see ``listing``). ``.calls`` holds every command list it was given."""
     calls = []
 
     def git(argv):
         calls.append(list(argv))
         answer = merge_base if argv[3] == "merge-base" else diff
         if answer is None:
-            answer = (0, (MERGE_BASE + "\n").encode()) if argv[3] == "merge-base" else (
-                0, b"".join(name.encode("utf-8") + b"\0" for name in changed))
+            answer = (0, (MERGE_BASE + "\n").encode()) if argv[3] == "merge-base" else (0, listing(changed))
         if isinstance(answer, BaseException):
             raise answer
         return answer
@@ -1430,21 +1460,41 @@ class SuiteDecisionTest(CaseBase):
                 result = self.run_main(git)
                 self.assert_suite(result, want, None if changed else "no file changed")
                 self.assertEqual(git.calls, [["git", "-C", self.root, "merge-base", BASE, HEAD],
-                                             ["git", "-C", self.root, "diff", "--name-only", "-z", "--no-renames", "--diff-filter=d", MERGE_BASE, HEAD]])  # D8
+                                             ["git", "-C", self.root, "diff", "--name-status", "-z", "--no-renames", MERGE_BASE, HEAD]])  # E10 (D8)
                 self.assertIs(ci_changes.decide(changed, MAIN), want == "true")
 
-    def test_more_than_3000_files_run_the_suite(self):  # C2b: rows K.1-K.5; GitHub's path filter reads only the first 3,000 files of a pull request
+    def test_each_status_is_read_or_dropped_as_its_name_decides(self):  # E9 and E6: A, M, T are read, D is dropped after the guards
+        dropped = "no added, modified or type-changed file (every changed file was deleted)"
+        for name, entries, want, why in (
+                ("E9 A on a code path", [("A", "gates/x.py")], "false", None),
+                ("E9 M on a code path", [("M", "gates/x.py")], "false", None),
+                ("E9 T on a code path", [("T", "gates/x.py")], "false", None),
+                ("E9 D on a code path next to M on a docs path (the D entry is dropped, the docs path is not included)",
+                 [("D", "gates/x.py"), ("M", "docs/a.md")], "true", None),
+                ("E9 the same, the other order", [("M", "docs/a.md"), ("D", "gates/x.py")], "true", None),
+                ("E9 D on a docs path next to M on a code path", [("D", "docs/a.md"), ("M", "gates/x.py")], "false", None),
+                ("E6 D on a code path alone", [("D", "gates/x.py")], "true", dropped),
+                ("E6 D on a docs path alone", [("D", "docs/a.md")], "true", dropped),
+                ("E6 two deletions", [("D", "gates/x.py"), ("D", "gates/y.py")], "true", dropped),
+                ("A on a docs path", [("A", "docs/a.md")], "true", None)):
+            with self.subTest(name):
+                self.assert_suite(self.run_main(git_seam(entries)), want, why)
+
+    def test_more_than_3000_files_run_the_suite(self):  # C2b/E3: rows K.1-K.7; GitHub's path filter reads only the first 3,000 files of its diff, deleted ones included
         reason = "more than 3000 files changed (GitHub's path filter reads only the first 3000)"
-        code = ["gates/f%04d.py" % number for number in range(3001)]
-        docs = ["docs/f%04d.md" % number for number in range(3001)]
+        code = [("A", "gates/f%04d.py" % number) for number in range(3001)]
+        docs = [("A", "docs/f%04d.md" % number) for number in range(3001)]
+        gone = [("D", "old/f%04d.txt" % number) for number in range(3001)]
         for name, changed, want, why in (
                 ("K.1 3000 code paths", code[:3000], "false", None),
-                ("K.2 3001 code paths", code, "true", reason),
+                ("K.2 3001 code paths (E3)", code, "true", reason),
                 ("K.3 3001 docs paths", docs, "true", reason),
                 ("K.4 2999 docs paths then one code path", docs[:2999] + code[:1], "false", None),
-                ("K.5 3000 docs paths then one code path (the case the limit hides)", docs[:3000] + code[:1], "true", reason)):
+                ("K.5 3000 docs paths then one code path (the case the limit hides)", docs[:3000] + code[:1], "true", reason),
+                ("K.6 3000 deletions then one code path (only the deletions push it past 3000)", gone[:3000] + code[:1], "true", reason),
+                ("K.7 2000 deletions, 999 docs paths, one code path: exactly 3000 entries", gone[:2000] + docs[:999] + code[:1], "false", None)):
             with self.subTest(name):
-                self.assertEqual(len(set(changed)), len(changed))
+                self.assertEqual(len({entry[1] for entry in changed}), len(changed))
                 self.assert_suite(self.run_main(git_seam(changed)), want, why)
 
     def test_the_default_root_is_the_repository(self):  # C2: root None reads this repository's strict-delivery.yml
@@ -1458,6 +1508,42 @@ class SuiteDecisionTest(CaseBase):
             fh.write("earlier=1\n")
         result = self.run_main(git_seam(["gates/x.py"]), env={"GITHUB_OUTPUT": self.output})
         self.assertEqual(result, (0, "suite=false\n", "", "earlier=1\nsuite=false\n"))
+
+
+class StatusTest(CaseBase):
+    def test_every_other_status_runs_the_suite(self):  # C2c: E7, the whole class of status fields, each next to a code path that would make it false
+        statuses = gen_statuses()
+        self.assertEqual(len(statuses), 16256)  # 1 empty + 127 of length 1 + 127 x 127 of length 2, less A D M T, plus R100 C075 M100 (the other extras are in the product)
+        self.assertEqual(len(set(statuses)), len(statuses))
+        self.assertEqual(sorted(set(STATUS_EXTRA) & set(statuses)), sorted(STATUS_EXTRA))
+        self.assertEqual(set(statuses) & set(STATUS_READ), set())
+        failures = []
+        for status in statuses:
+            out = b"M\0gates/x.py\0" + status + b"\0gates/y.py\0"
+            result = self.run_main(git_seam(diff=(0, out)), env={})
+            want = (0, "suite=true\n", "ci_changes: suite=true because git diff printed the status %s, which is not one of A, D, M or T\n"
+                    % ascii(status.decode("latin-1")), None)
+            if result != want:
+                failures.append((out, result))
+        self.assertEqual((len(failures), failures[:3]), (0, []))
+        for status in STATUS_READ:  # the contradiction: each read status is accepted in the same position (the verdict is false: gates/x.py is read)
+            out = b"M\0gates/x.py\0" + status + b"\0gates/y.py\0"
+            self.assertEqual(self.run_main(git_seam(diff=(0, out)), env={}), (0, "suite=false\n", "", None), out)
+
+    def test_a_listing_that_is_not_whole_pairs_runs_the_suite(self):  # C2c: E8, each would make the suite false if its first pair were believed
+        reason = "git diff listed a status without a path or a path without a status"
+        for name, out in (("one field", b"M\0"),
+                          ("one empty field", b"\0"),
+                          ("three fields", b"M\0gates/x.py\0docs/a.md\0"),
+                          ("a trailing status with no path", b"M\0gates/x.py\0M\0"),
+                          ("a trailing status with no path after a deletion", b"D\0docs/a.md\0M\0"),
+                          ("five fields", b"M\0gates/x.py\0A\0gates/y.py\0A\0")):
+            with self.subTest(name):
+                self.assert_suite(self.run_main(git_seam(diff=(0, out))), "true", reason)
+        # the NUL-termination rows are rows 5.4 of test_git_failure_runs_suite ("diff output is not NUL-terminated", "one name, no NUL")
+        self.assert_suite(self.run_main(git_seam(diff=(0, b"M\0gates/x.py"))), "true", "git diff output is not NUL-terminated")
+        # the contradiction: whole pairs are read
+        self.assert_suite(self.run_main(git_seam(diff=(0, b"M\0gates/x.py\0A\0gates/y.py\0"))), "false")
 
 
 class NamesTest(CaseBase):
@@ -1483,10 +1569,21 @@ class NamesTest(CaseBase):
     def test_a_name_that_is_not_utf8_runs_the_suite(self):  # C3: rows 3.4-3.5, alone and next to a name that would make it false
         reason = "a changed path is not UTF-8"
         for raw in NAME_NON_UTF8:
-            for before in (b"", b"gates/x.py\0", b"README.md\0"):
+            for before in (b"", b"M\0gates/x.py\0", b"M\0README.md\0"):
                 with self.subTest(ascii(raw), before=before):
-                    git = git_seam(diff=(0, before + raw + b"\0"))
+                    git = git_seam(diff=(0, before + b"M\0" + raw + b"\0"))
                     self.assert_suite(self.run_main(git), "true", reason)
+
+    def test_a_deleted_name_that_is_not_utf8_runs_the_suite(self):  # C3: E4, the guard runs on the whole listing, before the D entries are dropped
+        reason = "a changed path is not UTF-8"
+        for raw in NAME_NON_UTF8:
+            for name, out in (("D then M", b"D\0" + raw + b"\0M\0gates/x.py\0"),
+                              ("M then D", b"M\0gates/x.py\0D\0" + raw + b"\0"),
+                              ("D alone", b"D\0" + raw + b"\0")):
+                with self.subTest(ascii(raw), name=name):
+                    self.assert_suite(self.run_main(git_seam(diff=(0, out))), "true", reason)
+        # the contradiction: the same listing with a deleted name that is UTF-8 is read, and the code path decides
+        self.assert_suite(self.run_main(git_seam(diff=(0, b"D\0gates/\xc3\xa9.py\0M\0gates/x.py\0"))), "false")
 
 
 class UnsupportedPatternTest(CaseBase):
@@ -1542,14 +1639,15 @@ class UnsupportedPatternTest(CaseBase):
 
 class GitFailureTest(CaseBase):
     def test_git_failure_runs_suite(self):  # C5: rows 5.1-5.4 and the odd outputs; each would make the suite false if it were believed
-        names = b"gates/x.py\0"
+        names = b"M\0gates/x.py\0"
         ok = (0, (MERGE_BASE + "\n").encode())
         cases = (
             ("merge-base fails, prints a commit id", git_seam(merge_base=(128, ok[1]), diff=(0, names)), "git merge-base failed (exit 128)"),  # 5.1
             ("no shared history", git_seam(merge_base=(1, b""), diff=(0, names)), "git merge-base failed (exit 1)"),  # 5.2
             ("diff fails, prints a name", git_seam(diff=(128, names)), "git diff failed (exit 128)"),  # 5.3
-            ("diff output is not NUL-terminated", git_seam(diff=(0, b"gates/x.py\0docs/a.md")), "git diff output is not NUL-terminated"),  # 5.4
-            ("one name, no NUL", git_seam(diff=(0, b"gates/x.py")), "git diff output is not NUL-terminated"),
+            ("diff output is not NUL-terminated", git_seam(diff=(0, b"M\0gates/x.py\0A\0docs/a.md")), "git diff output is not NUL-terminated"),  # 5.4 (E8)
+            ("one name, no NUL", git_seam(diff=(0, b"M\0gates/x.py")), "git diff output is not NUL-terminated"),  # 5.4 (E8)
+            ("a status, no NUL", git_seam(diff=(0, b"M")), "git diff output is not NUL-terminated"),
             ("merge-base prints nothing", git_seam(merge_base=(0, b""), diff=(0, names)), "git merge-base printed no commit id"),
             ("merge-base prints an option", git_seam(merge_base=(0, b"--output=x\n"), diff=(0, names)), "git merge-base printed no commit id"),
             ("merge-base prints a short id", git_seam(merge_base=(0, b"abc123\n"), diff=(0, names)), "git merge-base printed no commit id"),
@@ -1557,7 +1655,7 @@ class GitFailureTest(CaseBase):
             ("git cannot start", git_seam(merge_base=OSError("no git")), "git could not run (OSError)"),
             ("git raises in diff", git_seam(diff=RuntimeError("x")), "git could not run (RuntimeError)"),
             ("a list, not a tuple", git_seam(diff=[0, names]), "git returned a result that is not (exit code, bytes)"),
-            ("text, not bytes", git_seam(diff=(0, "gates/x.py\0")), "git returned a result that is not (exit code, bytes)"),
+            ("text, not bytes", git_seam(diff=(0, "M\0gates/x.py\0")),"git returned a result that is not (exit code, bytes)"),
             ("a bool exit code", git_seam(merge_base=(True, ok[1])), "git returned a result that is not (exit code, bytes)"),
             ("three items", git_seam(diff=(0, names, b"")), "git returned a result that is not (exit code, bytes)"),
             ("None", git_seam(diff=(None, None)), "git returned a result that is not (exit code, bytes)"))
@@ -1774,9 +1872,36 @@ class RealGitTest(h.GitIsolatedTestCase):
         h.commit_all(self.repo, "more base")
         h.git(self.repo, "checkout", "-q", "-B", "feature")
 
-    # D1-D7 (fix round 6, F-ca2r-1; ca2 final review 1): GitHub's listing of a rename and of a deletion is not documented, so the
-    # changed set (--no-renames --diff-filter=d) holds only added, copied, modified, type-changed and renamed-to names, and a
-    # decision never reads the old name of a rename or a deleted name.
+    def plumb(self, files, parent=None):
+        """A commit holding ``files`` (a list of paths, each a regular file with the same one-line content), made with git plumbing in
+        the repository: no file of the work tree is written and the repository's own index is not used (a scratch index file), so a
+        listing of thousands of entries costs one ``update-index`` call. Returns the commit id."""
+        env = dict(os.environ, GIT_INDEX_FILE=os.path.join(self.tmp, "plumb-index"), GIT_AUTHOR_NAME="F", GIT_AUTHOR_EMAIL="f@example.invalid",
+                   GIT_COMMITTER_NAME="F", GIT_COMMITTER_EMAIL="f@example.invalid")
+
+        def run(*args, data=None):
+            return subprocess.run(["git", "-C", self.repo] + list(args), input=data, stdout=subprocess.PIPE, env=env, check=True).stdout.decode().strip()
+        blob = run("hash-object", "-w", "--stdin", data=b"x\n")
+        run("read-tree", "--empty")
+        run("update-index", "--add", "--index-info", data="".join("100644 %s\t%s\n" % (blob, path) for path in files).encode())
+        return run("commit-tree", run("write-tree"), "-m", "c", *(["-p", parent] if parent else []))
+
+    # E1, E2 (fix round 7, F-cadr-1; delta review 1): GitHub's diff holds the deleted files, so they count toward its 3,000-file limit.
+    def test_deletions_that_only_push_the_listing_past_3000_run_the_suite(self):  # E1: 1500 deletions + 1501 docs adds + one code add = 3002 entries
+        base = self.plumb(["gates/g.py"] + ["a-old/f%04d.txt" % number for number in range(1500)])
+        head = self.plumb(["gates/g.py", "tests/zz.py"] + ["docs/n%04d.md" % number for number in range(1501)], parent=base)
+        self.assertEqual(self.decide(base=base, head=head),
+                         ("suite=true\n", "ci_changes: suite=true because more than 3000 files changed (GitHub's path filter reads only the first 3000)\n"))
+
+    def test_exactly_3000_entries_with_deletions_are_not_capped(self):  # E2: 1000 deletions + 1999 docs adds + one code add = 3000 entries
+        base = self.plumb(["gates/g.py"] + ["a-old/f%04d.txt" % number for number in range(1000)])
+        head = self.plumb(["gates/g.py", "tests/zz.py"] + ["docs/n%04d.md" % number for number in range(1999)], parent=base)
+        self.assertEqual(h.git(self.repo, "diff", "--name-status", "--no-renames", base, head).count("\n"), 2999)  # 3000 lines: the listing is whole
+        self.assertEqual(self.decide(base=base, head=head), ("suite=false\n", ""))
+
+    # D1-D7 (fix round 6, F-ca2r-1; ca2 final review 1; the listing is the whole --name-status one since fix round 7): GitHub's listing of a
+    # rename and of a deletion is not documented, so ``decide`` reads only the added, modified and type-changed names (--no-renames
+    # prints a rename as a deletion and an addition), and a decision never reads the old name of a rename or a deleted name.
     def test_a_move_out_of_a_code_root_into_docs_runs_the_suite(self):  # D1: only docs/g.py is listed, docs/** is not included
         os.makedirs(os.path.join(self.repo, "docs"))
         h.git(self.repo, "mv", "gates/g.py", "docs/g.py")
@@ -1792,7 +1917,7 @@ class RealGitTest(h.GitIsolatedTestCase):
     def test_a_deletion_in_a_code_root_runs_the_suite(self):  # D3: no listed name
         h.git(self.repo, "rm", "-q", "gates/g.py")
         h.commit_all(self.repo, "delete")
-        self.assertEqual(self.decide(), ("suite=true\n", "ci_changes: suite=true because no file changed\n"))
+        self.assertEqual(self.decide(), ("suite=true\n", "ci_changes: suite=true because no added, modified or type-changed file (every changed file was deleted)\n"))
 
     def test_a_deletion_next_to_a_modified_code_file_skips_the_suite(self):  # D4: gates/h.py is listed and included
         self.in_base(("gates/h.py", "h\n"))
@@ -1805,7 +1930,7 @@ class RealGitTest(h.GitIsolatedTestCase):
         self.in_base(("docs/x.md", "x\n"))
         h.git(self.repo, "rm", "-q", "docs/x.md")
         h.commit_all(self.repo, "delete")
-        self.assertEqual(self.decide(), ("suite=true\n", "ci_changes: suite=true because no file changed\n"))
+        self.assertEqual(self.decide(), ("suite=true\n", "ci_changes: suite=true because no added, modified or type-changed file (every changed file was deleted)\n"))
 
     def test_a_modified_code_file_skips_the_suite(self):  # D6: status M
         self.put("gates/g.py", "g2\n")

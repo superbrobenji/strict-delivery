@@ -8,8 +8,11 @@ prints ``suite=true`` (fail closed: the docs suite runs).
 
     python -m tests.ci_changes --base REF --head SHA
 
-The changed set is ``git -C ROOT diff --name-only -z --no-renames --diff-filter=d <merge-base> <head>``, so a deleted name and the old name of a rename are
-never read (GitHub's path-filter list of them is not documented; a rename is read by its new name only), where the merge base is ``git merge-base <base> <head>``.
+The changed set is read from ``git -C ROOT diff --name-status -z --no-renames <merge-base> <head>``, where the merge base is ``git merge-base <base> <head>``.
+The listing is a NUL-terminated run of pairs, a status and a path. Every guard below runs on the whole listing, deleted entries included (GitHub's diff holds
+them, so they count toward its 3000-file limit and a deleted name must still be UTF-8); only then are the ``D`` entries dropped, so ``decide`` never reads a
+deleted name or the old name of a rename (``--no-renames`` prints it as a ``D``; GitHub's path-filter listing of them is not documented, and a rename is read
+by its new name only).
 The line ``suite=true`` or ``suite=false`` is printed and appended to the file named by the environment variable GITHUB_OUTPUT by ``tests.ci_mutants._write_output``
 (the writer and its path rows are shared). Exit codes: 0 for either value; 1 when the output write is refused (stderr ``ERROR output: <reason>``; the docs job
 still runs, its condition is ``!= 'false'``); 2 for a refused argument (stderr ``ci_changes: refused: ...``, before anything runs).
@@ -17,17 +20,21 @@ still runs, its condition is ``!= 'false'``); 2 for a refused argument (stderr `
 The matcher accepts only the five forms of the paths list (SUPPORTED, each optionally ``!``-prefixed); any other entry makes
 ``read_patterns`` raise ``ValueError`` naming it, and the command falls back to ``suite=true``. The fallbacks, each with one stderr
 line ``ci_changes: suite=true because ...``: any git failure (the command cannot run, a non-zero exit, output that is not a
-commit id or not NUL-terminated), an unsupported pattern, a changed path that is not UTF-8, an unreadable strict-delivery.yml, an
-empty change list (also a change that only deletes or moves files away) and a change list of more than 3000 paths. GitHub's workflow syntax reference (section "Git diff comparisons",
+commit id or not NUL-terminated), an unsupported pattern, a listing that is empty or not whole pairs of status and path, a status
+other than exactly A, D, M or T (git prints no R or C under --no-renames; an empty status, a lowercase one or one with a score is refused too), a changed path
+(a deleted one too) that is not UTF-8, an unreadable strict-delivery.yml, a listing of more than 3000 entries (deleted ones counted) and a listing in
+which every entry is a deletion (nothing is left for ``decide``). GitHub's workflow syntax reference (section "Git diff comparisons",
 https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax) says: "If the generated diff contains more
 than 3,000 files and the files the workflow filter matches are not in the first 3,000" the workflow does not run; so, with more
-than 3000 changed paths, strict-delivery.yml may not run although a later path is included.
+than 3000 files in the diff (deleted ones included), strict-delivery.yml may not run although a later path is included.
 
 Input domain (row: input -> verdict -> test in tests/test_ci_changes.py):
   1 path x pattern, generated -> equals the model and the hand oracle -> test_matcher_generated
   2 changed sets -> true, false, false, true, true -> test_suite_decision; deleted and renamed-away names unread (D1-D8) -> RealGitTest
-  2b 3000 changed paths -> unchanged; 3001 -> true and a stderr line -> test_more_than_3000_files_run_the_suite
+  2b 3000 entries -> unchanged; 3001, deleted entries counted -> true and a stderr line -> test_more_than_3000_files_run_the_suite, RealGitTest (E1, E2)
   3 names, generated (spaces, quotes, newline, non-UTF-8, case, pathspec magic) -> exact match; non-UTF-8 true -> test_names_generated
+  3b statuses: A, M, T read, D dropped after every guard; any other status refused (generated, E7); a listing not in whole pairs refused (E8)
+     -> test_each_status_is_read_or_dropped_as_its_name_decides, test_every_other_status_runs_the_suite, test_a_listing_that_is_not_whole_pairs_runs_the_suite
   4 unsupported patterns -> true and a stderr line naming the entry -> test_unknown_pattern_runs_suite
   5 git failures -> true -> test_git_failure_runs_suite
   6 GITHUB_OUTPUT refused -> exit 1, nothing written -> test_output_refusal_fails_closed
@@ -48,6 +55,7 @@ SPECIAL = "?+[]{}!\\"  # characters of GitHub's filter patterns this matcher doe
 SPECIAL_RE = re.compile("[" + re.escape(SPECIAL) + "]")
 REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/@+-]{0,199}")  # a ref or sha: ASCII, no leading dash, at most 200 characters
 COMMIT = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
+READ_STATUSES = (b"A", b"D", b"M", b"T")  # the statuses git prints under --no-renames (added, deleted, modified, type-changed); any other is refused
 GIT_TIMEOUT = 120
 USAGE = "usage: python -m tests.ci_changes --base REF --head SHA"
 # the errors of the git seam that fail closed: any Exception, and a BaseExceptionGroup (3.11+; the name is absent on 3.9)
@@ -162,26 +170,39 @@ def _call(git, argv):
 
 
 def _changed(root, base, head, git):
-    """The changed paths (deleted names and renamed-away old names left out: --diff-filter=d) between the merge base of ``base`` and ``head`` and ``head``; _Fallback on any git failure or odd output."""
+    """The names ``decide`` reads: the added, modified and type-changed paths between the merge base of ``base`` and ``head`` and
+    ``head``. Every guard (NUL termination, whole pairs, the status set, UTF-8, an empty listing, the 3000-entry limit) runs on the
+    whole ``--name-status -z --no-renames`` listing, deleted entries included, because GitHub's diff holds them; only then are the
+    ``D`` entries dropped (a deleted name and the old name of a rename are never read). _Fallback on any git failure or odd output."""
     code, out = _call(git, ["git", "-C", root, "merge-base", base, head])
     if code != 0:
         raise _Fallback("git merge-base failed (exit %d)" % code)
     mergebase = out.rstrip(b"\n").decode("ascii", "replace")
     if COMMIT.fullmatch(mergebase) is None:
         raise _Fallback("git merge-base printed no commit id")
-    code, out = _call(git, ["git", "-C", root, "diff", "--name-only", "-z", "--no-renames", "--diff-filter=d", mergebase, head])
+    code, out = _call(git, ["git", "-C", root, "diff", "--name-status", "-z", "--no-renames", mergebase, head])
     if code != 0:
         raise _Fallback("git diff failed (exit %d)" % code)
     if out and not out.endswith(b"\0"):
         raise _Fallback("git diff output is not NUL-terminated")
+    fields = out.split(b"\0")[:-1]
+    if not fields:
+        raise _Fallback("no file changed")
+    if len(fields) % 2 != 0:
+        raise _Fallback("git diff listed a status without a path or a path without a status")
+    entries = list(zip(fields[0::2], fields[1::2]))
+    for status, _ in entries:
+        if status not in READ_STATUSES:
+            raise _Fallback("git diff printed the status %s, which is not one of A, D, M or T" % _show(status.decode("latin-1")))
     try:
-        names = [raw.decode("utf-8") for raw in out.split(b"\0")[:-1]]
+        listed = [(status, raw.decode("utf-8")) for status, raw in entries]
     except UnicodeDecodeError:
         raise _Fallback("a changed path is not UTF-8")
-    if not names:
-        raise _Fallback("no file changed")
-    if len(names) > 3000:
+    if len(listed) > 3000:
         raise _Fallback("more than 3000 files changed (GitHub's path filter reads only the first 3000)")
+    names = [name for status, name in listed if status != b"D"]
+    if not names:
+        raise _Fallback("no added, modified or type-changed file (every changed file was deleted)")
     return names
 
 

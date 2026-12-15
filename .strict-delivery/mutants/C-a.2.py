@@ -1,13 +1,17 @@
 # CI mutant table of Task C-a.2 (the docs suite runs only when strict-delivery.yml does not; tests/ci_changes.py is not a protected path).
 # Sized by stream-common lines 84-90 and 100. The rule the table follows: every id is on a guard condition of tests/ci_changes.py (a
 # refusal, a fall-back to suite=true or a decision that a path is included; line 84 rule 1). A guard condition of more than one operand has
-# one id per operand (a boundary variant or the dropped operand, rule 2); a guard condition of one operand has one id; the two messages the
-# tests compare have one id each. The conditions: the matcher, _matches (:91 one operand, :93 two, :95 two), the empty or special entry of
-# _form (:74, two operands, one id each), the include decision of included (:136, one operand), the tail and the stem of an X/** entry (:84, three), the two elifs of read_patterns (:116 and :121, two
-# operands each) and its key and entry refusals (:118, :123), the git calls (:167, :170, :173, :181, :183 one operand each, :175 two) and
-# the shape of a git result (:159, four), the argv grammar of _parse (:201, :203, :205, :210, :212, one operand each), the exact-type
-# refusals of main (:223 two operands, :227 two, :231 five: env is None, env is os.environ, an exact dict, an exact str key, an exact str
-# value; :236 two) and the refusal report of main (:259). Not planted, by line 100 (a call, constant, argument or statement that is not
+# one id per operand (a boundary variant or the dropped operand, rule 2); a guard condition of one operand has one id; every distinct
+# message the tests compare has one id (line 100). The conditions: the matcher, _matches (:99 one operand, :101 two, :103 two), the empty or special entry of
+# _form (:82, two operands, one id each), the include decision of included (:144, one operand), the tail and the stem of an X/** entry (:92, three), the two elifs of read_patterns (:124 and :129, two
+# operands each) and its key and entry refusals (:126, :131), the git calls (:178, :181, :184, :189 one operand each, :186 two) and
+# the shape of a git result (:167, four), the changed-set guards of _changed that fix round 7 (F-cadr-1, F-cadr-2) made read the whole
+# --name-status listing: whole pairs (:191, one operand), the status set (:195, one operand, plus the READ_STATUSES constant, a guard constant: one id
+# that widens it), the UTF-8 decode of every entry, a deleted one too (:198), the 3000-entry limit (:201: its boundary and its count of the
+# full listing, two ids), the drop of the D entries (:203, two ids: the swapped operand and no drop) and the check that an entry is left after
+# the drop (:204); the argv grammar of _parse (:222, :224, :226, :231, :233, one operand each), the exact-type
+# refusals of main (:244 two operands, :248 two, :252 five: env is None, env is os.environ, an exact dict, an exact str key, an exact str
+# value; :257 two) and the refusal report of main (:280). Not planted, by line 100 (a call, constant, argument or statement that is not
 # a condition): the SPECIAL character set, the REF and COMMIT patterns, the git timeout, the loop order and `keep = not negated` of
 # included and `negated = entry.startswith("!")` of _form (dropped below). No operand of the conditions above is in the generated matrix of
 # test_matcher_generated (its entries are the accepted forms). The killer of each id, read from the test that fails under it:
@@ -15,11 +19,17 @@
 # `(["**"], "a/b", True)` returns False under the mutation); the hand-written BAD list of test_unknown_pattern_runs_suite the ids
 # of _form and ci-ca2-message-unsupported; test_supported_forms_and_the_generator ci-ca2-read-block-on, -read-indent-key, -read-block-paths
 # and -read-indent-entry; test_read_patterns_reads_only_the_shape_it_knows ci-ca2-read-key and ci-ca2-read-entry; test_git_failure_runs_suite
-# ci-ca2-merge-base-exit, -diff-exit, -merge-base-commit and the four ci-ca2-call-* ids; test_suite_decision ci-ca2-diff-nul,
-# ci-ca2-diff-nul-end and ci-ca2-names-empty; test_suite_decision (the argv pin D8) and RealGitTest's deletion and move rows D1, D3 and D7
-# (fix round 6, F-ca2r-1: a deleted name and the old name of a rename are never read, so GitHub's undocumented listing of them cannot
-# decide a skip; the guard is the `--diff-filter=d` argument of the diff call, an id ci-ca2-diff-filter that drops it) kill
-# ci-ca2-diff-filter; test_more_than_3000_files_run_the_suite ci-ca2-changed-limit and ci-ca2-message-limit;
+# ci-ca2-merge-base-exit, -diff-exit, -merge-base-commit and the four ci-ca2-call-* ids and, by its rows 5.4 (the NUL-termination rows), ci-ca2-diff-nul and
+# ci-ca2-diff-nul-end; test_suite_decision ci-ca2-names-empty (row 2.4: an empty listing
+# says "no file changed") and the argv pin E10; test_each_status_is_read_or_dropped_as_its_name_decides (E9, E6) ci-ca2-drop-deleted,
+# ci-ca2-drop-none (also RealGitTest's deletion and move rows D1, D3 and D7: fix round 6, F-ca2r-1, a deleted name and the old name of a
+# rename are never read, so GitHub's undocumented listing of them cannot decide a skip), ci-ca2-names-dropped-empty and
+# ci-ca2-message-dropped; test_a_listing_that_is_not_whole_pairs_runs_the_suite (E8) ci-ca2-pairs and ci-ca2-message-pairs;
+# test_every_other_status_runs_the_suite (E7) ci-ca2-status-set-in, ci-ca2-status-set-wide and ci-ca2-message-status;
+# test_a_deleted_name_that_is_not_utf8_runs_the_suite (E4) ci-ca2-decode-deleted; test_more_than_3000_files_run_the_suite
+# ci-ca2-changed-limit (K.1) and ci-ca2-changed-limit-full (K.6, with RealGitTest's E1 and E2) and ci-ca2-message-limit;
+# removed ci-ca2-diff-filter (fix round 7): its old text, the `--diff-filter=d` argument, is gone (the diff call has no filter now); the guard
+# it stood for, that a deleted name never reaches decide, is the drop of :203, with ci-ca2-drop-none as its id;
 # test_output_refusal_fails_closed ci-ca2-main-problem; test_argv_refusals the ids of _parse (ci-ca2-parse-*); of the type refusals of main,
 # test_ci_changes_pc1_and_types ci-ca2-main-argv-list, -argv-items, -root-type, -env-none, -env-environ, -env-dict, -env-key, -env-value and
 # -git-callable, test_the_default_root_is_the_repository ci-ca2-main-root-none and test_docs_only_and_code_branches ci-ca2-main-git-none.
@@ -55,10 +65,20 @@ M = {
     'ci-ca2-call-length': ('tests/ci_changes.py', 'or len(result) != 2 or', 'or len(result) == 2 or'),
     'ci-ca2-call-shape': ('tests/ci_changes.py', 'or type(result[0]) is not int or', 'or not isinstance(result[0], int) or'),
     'ci-ca2-call-bytes': ('tests/ci_changes.py', ' or type(result[1]) is not bytes:', ':'),
-    'ci-ca2-diff-filter': ('tests/ci_changes.py', '"--diff-filter=d", ', ''),
-    'ci-ca2-names-empty': ('tests/ci_changes.py', '    if not names:\n', '    if names is None:\n'),
-    'ci-ca2-changed-limit': ('tests/ci_changes.py', 'if len(names) > 3000:', 'if len(names) >= 3000:'),
+    'ci-ca2-names-empty': ('tests/ci_changes.py', '    if not fields:\n', '    if fields is None:\n'),
+    'ci-ca2-pairs': ('tests/ci_changes.py', 'if len(fields) % 2 != 0:', 'if len(fields) % 2 == 0:'),
+    'ci-ca2-message-pairs': ('tests/ci_changes.py', '"git diff listed a status without a path or a path without a status"', '"git diff listed a status without a path"'),
+    'ci-ca2-status-set-in': ('tests/ci_changes.py', 'if status not in READ_STATUSES:', 'if status in READ_STATUSES:'),
+    'ci-ca2-status-set-wide': ('tests/ci_changes.py', 'READ_STATUSES = (b"A", b"D", b"M", b"T")', 'READ_STATUSES = (b"A", b"D", b"M", b"T", b"R")'),
+    'ci-ca2-message-status': ('tests/ci_changes.py', '"git diff printed the status %s, which is not one of A, D, M or T"', '"git diff printed the status %s, which is not one of A, D, M, T"'),
+    'ci-ca2-decode-deleted': ('tests/ci_changes.py', 'listed = [(status, raw.decode("utf-8")) for status, raw in entries]', 'listed = [(status, raw.decode("utf-8", "replace" if status == b"D" else "strict")) for status, raw in entries]'),
+    'ci-ca2-changed-limit': ('tests/ci_changes.py', 'if len(listed) > 3000:', 'if len(listed) >= 3000:'),
+    'ci-ca2-changed-limit-full': ('tests/ci_changes.py', 'if len(listed) > 3000:', 'if len([entry for entry in listed if entry[0] != b"D"]) > 3000:'),
     'ci-ca2-message-limit': ('tests/ci_changes.py', '"more than 3000 files changed (GitHub\'s', '"more than 3000 files were changed (GitHub\'s'),
+    'ci-ca2-drop-deleted': ('tests/ci_changes.py', 'names = [name for status, name in listed if status != b"D"]', 'names = [name for status, name in listed if status == b"D"]'),
+    'ci-ca2-drop-none': ('tests/ci_changes.py', 'names = [name for status, name in listed if status != b"D"]', 'names = [name for status, name in listed]'),
+    'ci-ca2-names-dropped-empty': ('tests/ci_changes.py', '    if not names:\n', '    if names is None:\n'),
+    'ci-ca2-message-dropped': ('tests/ci_changes.py', '"no added, modified or type-changed file (every changed file was deleted)"', '"no added, modified or type-changed file"'),
     'ci-ca2-parse-unknown': ('tests/ci_changes.py', 'if name not in ("--base", "--head"):', 'if name not in ("--base", "--head", "--extra"):'),
     'ci-ca2-parse-twice': ('tests/ci_changes.py', '        if name in given:\n', '        if False:\n'),
     'ci-ca2-parse-needs-value': ('tests/ci_changes.py', 'if position + 1 >= len(argv):', 'if position + 1 > len(argv):'),
@@ -105,10 +125,20 @@ KILL = {
     'ci-ca2-call-length': ('tests.test_ci_changes',),
     'ci-ca2-call-shape': ('tests.test_ci_changes',),
     'ci-ca2-call-bytes': ('tests.test_ci_changes',),
-    'ci-ca2-diff-filter': ('tests.test_ci_changes',),
     'ci-ca2-names-empty': ('tests.test_ci_changes',),
+    'ci-ca2-pairs': ('tests.test_ci_changes',),
+    'ci-ca2-message-pairs': ('tests.test_ci_changes',),
+    'ci-ca2-status-set-in': ('tests.test_ci_changes',),
+    'ci-ca2-status-set-wide': ('tests.test_ci_changes',),
+    'ci-ca2-message-status': ('tests.test_ci_changes',),
+    'ci-ca2-decode-deleted': ('tests.test_ci_changes',),
     'ci-ca2-changed-limit': ('tests.test_ci_changes',),
+    'ci-ca2-changed-limit-full': ('tests.test_ci_changes',),
     'ci-ca2-message-limit': ('tests.test_ci_changes',),
+    'ci-ca2-drop-deleted': ('tests.test_ci_changes',),
+    'ci-ca2-drop-none': ('tests.test_ci_changes',),
+    'ci-ca2-names-dropped-empty': ('tests.test_ci_changes',),
+    'ci-ca2-message-dropped': ('tests.test_ci_changes',),
     'ci-ca2-parse-unknown': ('tests.test_ci_changes',),
     'ci-ca2-parse-twice': ('tests.test_ci_changes',),
     'ci-ca2-parse-needs-value': ('tests.test_ci_changes',),
@@ -154,9 +184,16 @@ GUARD = (
     'ci-ca2-call-length',
     'ci-ca2-call-shape',
     'ci-ca2-call-bytes',
-    'ci-ca2-diff-filter',
     'ci-ca2-names-empty',
+    'ci-ca2-pairs',
+    'ci-ca2-status-set-in',
+    'ci-ca2-status-set-wide',
+    'ci-ca2-decode-deleted',
     'ci-ca2-changed-limit',
+    'ci-ca2-changed-limit-full',
+    'ci-ca2-drop-deleted',
+    'ci-ca2-drop-none',
+    'ci-ca2-names-dropped-empty',
     'ci-ca2-parse-unknown',
     'ci-ca2-parse-twice',
     'ci-ca2-parse-needs-value',
