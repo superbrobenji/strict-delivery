@@ -31,6 +31,8 @@ Input-domain table (row: input -> verdict -> test):
   P9  exact text of both trigger blocks and of docs.yml; a push is not filtered; no paths-ignore -> TextPinsTest
   P10 docs.yml's job: the five shards, gates in shard 3, the pull-request job; the brief's modules are in the shards -> DocsJobTest
   F3  no pattern uses ? + [ ] or an inner ! -> test_no_pattern_uses_a_character_the_model_does_not_cover
+  T1-T3 (Task C-a.1) every job of both workflows has a literal timeout-minutes within its ceiling; the helper's value rows, K1 and
+      K2 (K3 has no exception path) -> TimeoutPinTest
   PC1 numeric text of 4300 and 4301 digits, Unicode look-alikes (no str.lower, int() or exception group here) and BaseException-
       Group (absent on 3.9) -> PC1Test
   H1  path-reading rows (symlink, FIFO, parent swapped, outside the root): not applicable, nothing here opens a path: the
@@ -60,6 +62,7 @@ MAIN_ON = [
     "  push:",
     "    branches: [main]",
     "  pull_request:",
+    "    types: [opened, synchronize, reopened, ready_for_review]",  # Task C-a.1 (edited on purpose): a draft turned ready runs again
     "    paths:",
     "      - '**'",
     "      - '!README.md'",
@@ -126,6 +129,7 @@ DOCS_HEAD = (
     "jobs:\n"
     "  docs:\n"
     "    runs-on: ubuntu-24.04\n"
+    "    timeout-minutes: 30\n"  # Task C-a.1 (edited on purpose; owner D1 (a) 2026-12-14): a literal timeout on the job
     "    strategy:\n"
     # Task CIfailfast (edited on purpose): was fail-fast: false, as in strict-delivery.yml's shard job
     "      fail-fast: ${{ github.event_name == 'pull_request' }}\n"
@@ -555,6 +559,130 @@ class DocsJobTest(unittest.TestCase):
         loads = [sum(weights[n] for n in shard) for shard in ci_shards.split(weights, 5)]
         self.assertEqual(len(loads), 5)
         self.assertLessEqual(loads[2] - min(loads), max(weights.values()))  # the greedy split keeps every shard within one module
+
+
+# ---- Task C-a.1: every job of the two suite workflows has a literal timeout within its ceiling (C-a.2 and CI30.4a reuse these) ----
+# The ceilings are written by hand (owner D1 (a), 2026-12-14: the shard job 75 minutes now, 30 after Task CI30.3b)
+CEILING = {(MAIN_WF, "shard"): 75, (MAIN_WF, "gates"): 10, (MAIN_WF, "pull-request"): 15,
+           (DOCS_WF, "docs"): 30, (DOCS_WF, "pull-request"): 15}
+TIMEOUT_KEY = "timeout-minutes"
+TIMEOUT_LINE = "    timeout-minutes: "  # a job's own key, at four spaces; the text after it is the raw value
+
+
+def job_names(text):
+    """The job names under ``jobs:`` (the keys at two-space indent), in order, as written."""
+    rest = text.partition("\njobs:\n")[2]
+    return re.findall(r"(?m)^  ([^\s#:][^:\n]*):[ \t]*$", rest)
+
+
+def job_timeouts(text):
+    """Job name -> the raw text after ``    timeout-minutes: `` (comments and quotes kept), or None when the job has no such line."""
+    out = {}
+    for name in job_names(text):
+        raws = [ln[len(TIMEOUT_LINE):] for ln in sa.job_text(text, name).split("\n") if ln.startswith(TIMEOUT_LINE)]
+        out[name] = raws[0] if raws else None
+    return out
+
+
+def timeout_problems(path, text, ceiling):
+    """One message per problem of the workflow ``text`` of ``path`` against ``ceiling`` (a map of (path, job) to a number of
+    minutes), each naming the job (escaped to ASCII): a job with no ceiling, a ceiling with no job, a job defined twice, a job
+    whose timeout is absent, repeated or not on its own line, a value that is not a literal ``[1-9][0-9]{0,2}`` (no expression,
+    quote, comment or sign), and a number above the ceiling. The digits are read only after the shape is checked, so a value of
+    4300 or 4301 digits is only text."""
+    problems, names = [], job_names(text)
+    want = {job: limit for (p, job), limit in ceiling.items() if p == path}
+    for job in sorted(set(n for n in names if names.count(n) > 1)):
+        problems.append("%s: job %s is defined more than once" % (ascii(path), ascii(job)))
+    for job in sorted(set(names) - set(want)):
+        problems.append("%s: job %s has no ceiling" % (ascii(path), ascii(job)))
+    for job in sorted(set(want) - set(names)):
+        problems.append("%s: job %s is in the ceilings but not in the workflow" % (ascii(path), ascii(job)))
+    raws = job_timeouts(text)
+    for job in sorted(set(names) & set(want)):
+        mentions = [ln for ln in sa.job_text(text, job).split("\n") if TIMEOUT_KEY in ln and not ln.lstrip().startswith("#")]
+        raw = raws[job]
+        if not mentions:
+            problems.append("%s: job %s has no timeout-minutes" % (ascii(path), ascii(job)))
+        elif len(mentions) > 1:
+            problems.append("%s: job %s names timeout-minutes %d times" % (ascii(path), ascii(job), len(mentions)))
+        elif raw is None:
+            problems.append("%s: job %s: timeout-minutes is not a line of its own at four spaces of indent" % (ascii(path), ascii(job)))
+        elif not re.fullmatch(r"[1-9][0-9]{0,2}", raw):
+            problems.append("%s: job %s: timeout-minutes is %s, not a literal number of one to three digits"
+                            % (ascii(path), ascii(job), ascii(raw[:20])))
+        elif int(raw) > want[job]:
+            problems.append("%s: job %s: timeout-minutes %s is above the ceiling %d" % (ascii(path), ascii(job), raw, want[job]))
+    return problems
+
+
+def timeout_fixture(value, job="shard"):
+    """A workflow text with one job whose timeout line holds ``value`` (None: no such line)."""
+    lines = ["name: fixture", "", "jobs:", "  %s:" % job, "    runs-on: ubuntu-24.04"]
+    if value is not None:
+        lines.append(TIMEOUT_LINE + value)
+    return "\n".join(lines + ["    steps:", "      - run: true", ""])
+
+
+class TimeoutPinTest(unittest.TestCase):
+    def test_every_job_has_a_literal_timeout_within_its_ceiling(self):  # T1: the real files
+        for path in (MAIN_WF, DOCS_WF):
+            with self.subTest(path):
+                text = sa.read_text(os.path.join(REPO, path))
+                self.assertEqual(timeout_problems(path, text, CEILING), [])
+                self.assertEqual(set(job_timeouts(text)), {job for (p, job) in CEILING if p == path})
+                self.assertNotIn(None, job_timeouts(text).values())
+
+    def test_the_ceilings_are_the_owner_approved_ones(self):  # T1: D1 (a), 2026-12-14, by hand
+        self.assertEqual(CEILING, {(".github/workflows/strict-delivery.yml", "shard"): 75,
+                                   (".github/workflows/strict-delivery.yml", "gates"): 10,
+                                   (".github/workflows/strict-delivery.yml", "pull-request"): 15,
+                                   (".github/workflows/docs.yml", "docs"): 30, (".github/workflows/docs.yml", "pull-request"): 15})
+
+    def test_timeout_pin_accepts_a_literal_within_the_ceiling(self):  # T2
+        for value, ceiling in (("1", 30), ("29", 30), ("30", 30), ("75", 75), ("999", 999)):
+            with self.subTest(value):
+                self.assertEqual(timeout_problems("p.yml", timeout_fixture(value), {("p.yml", "shard"): ceiling}), [])
+        self.assertEqual(job_timeouts(timeout_fixture("30")), {"shard": "30"})
+        self.assertEqual(job_timeouts(timeout_fixture(None)), {"shard": None})
+
+    def test_timeout_pin_rejects(self):  # T2 and K1: each fixture value through the helper, the problem names the job
+        for value, ceiling in ((None, 30), ("0", 30), ("031", 30), ("31", 30), ("76", 75), ("${{ 30 }}", 30), ('"30"', 30),
+                               ("30 # x", 30), ("-1", 30), ("+30", 30), ("1e1", 30), ("", 30), ("30 ", 30), ("0x1e", 30),
+                               ("٣٠", 30), ("1000", 5000), ("9" * 4300, 30), ("9" * 4301, 30)):
+            with self.subTest(value if value is None or len(value) < 40 else "%d digits" % len(value)):
+                problems = timeout_problems("p.yml", timeout_fixture(value), {("p.yml", "shard"): ceiling})
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn("'shard'", problems[0])
+                self.assertTrue(problems[0].isascii())
+                self.assertLess(len(problems[0]), 300)  # a long value is cut, not copied
+
+    def test_timeout_pin_rejects_a_job_that_is_not_in_step_with_the_ceilings(self):  # T1: both directions, a repeated key, a nested one
+        path = "p.yml"
+        self.assertEqual(len(timeout_problems(path, timeout_fixture("5", job="other"), {(path, "shard"): 30})), 2)  # no ceiling, no job
+        self.assertEqual(len(timeout_problems(path, timeout_fixture("5"), {(path, "shard"): 30, (path, "gates"): 30})), 1)  # gates: absent
+        self.assertEqual(timeout_problems(path, timeout_fixture("5"), {("q.yml", "shard"): 30}),
+                         ["'p.yml': job 'shard' has no ceiling"])  # another path's ceiling does not count
+        twice = timeout_fixture("5").replace("    steps:", "    timeout-minutes: 6\n    steps:")
+        nested = timeout_fixture(None).replace("      - run: true", "      - run: true\n        timeout-minutes: 5")
+        for name, text in (("a repeated key", twice), ("a step-level key", nested)):
+            with self.subTest(name):
+                problems = timeout_problems(path, text, {(path, "shard"): 30})
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn("'shard'", problems[0])
+        twin = timeout_fixture("5") + "  shard:\n    runs-on: x\n    timeout-minutes: 5\n"
+        self.assertTrue(any("more than once" in m for m in timeout_problems(path, twin, {(path, "shard"): 30})))
+
+    def test_timeout_pin_pc1(self):  # T3: K2 (U+1E030 in a job name: escaped in the message); K3 has no exception path here (row noted)
+        name = "sh\U0001e030ard"
+        for value in (None, "0", "99"):
+            with self.subTest(value):
+                problems = timeout_problems("p.yml", timeout_fixture(value, job=name), {("p.yml", name): 30})
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn(ascii(name), problems[0])
+                self.assertIn("\\U0001e030", problems[0])
+                self.assertTrue(problems[0].isascii())
+        self.assertEqual(timeout_problems("p.yml", timeout_fixture("5", job=name), {("p.yml", name): 30}), [])
 
 
 class PC1Test(unittest.TestCase):
