@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261215-xjng
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/docs-d2-final-review.md F2
+severity: LOW
+class: "elapsed-time assertions in tests missing from F-20261122-23pe after the cqcs widening (0beec600): members at b599c879: tests/test_breakdown_c.py:193, :281, tests/test_checkpoints_lib.py:1255, tests/test_cleanup_lib.py:798, tests/test_docmove.py:690, :702, tests/test_program_rows_d.py:444 (time.time() - t0), tests/test_session_store.py:733 (1 <= elapsed < 3); search: git grep -n -E \"(time\\.(time|monotonic|perf_counter)\\(\\) *- *[a-z_0-9]+|[a-z_0-9]+ *- *time\\.(time|monotonic|perf_counter)\\(\\))\" b599c879 -- tests, each elapsed = line read to its assert; the review search behind cqcs left out time.time(); test_bashpolicy.py:6437 is F-20261210-t6fa's"
+siblings: []
+cites:
+  - file: .strict-delivery/state/findings/F-20261122-23pe.yml
+    lines: "6"
+    sha: 1629fd012b18aefd27d8959807144dd56398adeb
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 5a.3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 1629fd012b18aefd27d8959807144dd56398adeb
+    by: controller-docs2
+review_round: 2
+caused_by_change: true
+dimension: elapsed-time assertions in tests

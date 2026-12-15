@@ -275,15 +275,20 @@ PB6_ADD = ("- The pull request's body is written to a file before `gh pr create`
 PB6_NEXT = ("- In `controller` mode the owner approves in chat, naming the pull request and its head sha, and the "
             "controller runs `gh pr merge --merge --match-head-commit` with that head sha as its argument. In `host` "
             "mode the owner merges on the host.")
+SE8_NOW = ("The git pre-push hook refuses a push to the base branch, and the PreToolUse Bash hook refuses an agent's push or "
+           "merge to it (section 4; owner directive 2026-11-01).")
+SE8_ADD = ("The PreToolUse Bash hook also refuses an agent's `gh pr create` unless its body is read from one `--body-file` on "
+           "which `check pr-body` passes (process learnings C3; owner 2026-11-24).")
 # SE-L2-3's new text begins with its old text, so its pin holds the whole new text and no old text (old is None); the
 # bullet insertions pin the neighbouring bullet and the new bullet together (SE-L2-2, the spec's section 14 sentence, is
-# stream ci's change, owner 2026-11-28)
+# stream ci's change, owner 2026-11-28); SE-L2-5 (Task L2.2) pins the sentence it follows and itself together
 L2_DOC_PINS = [
     ("SE-L2-1", MS_DOC, SE5_NOW + "\n" + SE5_ADD, None, 1),
     ("SE-L2-3", MS_DOC, SE6_NEW, None, 1),
     ("SE-L2-4", MS_DOC, SE7_NEW, SE7_OLD, 1),
     ("PB-L2-1", "playbook/review.md", PB5_NOW + "\n" + PB5_ADD, None, 1),
     ("PB-L2-2", "playbook/streams.md", PB6_ADD + "\n" + PB6_NEXT, None, 1),
+    ("SE-L2-5", MS_DOC, SE8_NOW + " " + SE8_ADD, None, 1),
 ]
 ALL_DOC_PINS = L1_DOC_PINS + L2_DOC_PINS
 FILLER = ("alpha", "bravo", "delta", "echo", "foxtrot", "golf", "hotel", "india", "kilo", "lima", "mike", "tango")

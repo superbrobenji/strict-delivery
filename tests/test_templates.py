@@ -1071,7 +1071,8 @@ class TestCiWorkflow(TplCase):
         # (pinned in tests/test_self_adoption.py and tests/test_ci_changes.py); the template has none, so the first four lines
         # (the whole template block) must still be this repository's, and the line after them opens the filter
         self.assertEqual(on_block(read(WF_PATH))[:4], [want[0], want[1], want[2] % "main", want[3]])  # drift (A1)
-        self.assertEqual(on_block(read(WF_PATH))[4:5], ["    paths:"])
+        # Task C-a.1 (edited on purpose): the types line (ready_for_review) now comes before the filter's `paths:` line
+        self.assertEqual(on_block(read(WF_PATH))[4:6], ["    types: [opened, synchronize, reopened, ready_for_review]", "    paths:"])
         self.assertEqual(on_block(wf()), on_block(read(WF_PATH))[:4])
 
     def test_ci_workflow_base_branch_refused(self):  # A1, one row per refused shape
@@ -1332,9 +1333,10 @@ class TestCiWorkflow(TplCase):
     def test_ci_workflow_pull_request_steps(self):  # CW30, CW34-CW36, A3 drift against this repository's job :41-78
         WD = "        working-directory: ${{ runner.temp }}/strict-delivery"
         repo = job_lines(read(WF_PATH), "pull-request")
-        self.assertEqual(repo[:4], ["  pull-request:", "    if: github.event_name == 'pull_request'",
-                                    "    runs-on: ubuntu-24.04", "    steps:"])
-        rsteps = split_steps(repo[4:])
+        # Task C-a.1 (edited on purpose): the job carries a literal timeout after runs-on
+        self.assertEqual(repo[:5], ["  pull-request:", "    if: github.event_name == 'pull_request'",
+                                    "    runs-on: ubuntu-24.04", "    timeout-minutes: 15", "    steps:"])
+        rsteps = split_steps(repo[5:])
         gates = job_lines(wf(), "gates")
         tsteps = split_steps(gates[gates.index("    steps:") + 1:])[6:]
         self.assertEqual(len(rsteps), 6)  # checkout, setup-python, integration, base, streams, cleanup

@@ -10,6 +10,7 @@ written by hand from the plan (P:1806-1865) and the table."""
 import contextlib
 import inspect
 import io
+import itertools
 import os
 import re
 import shutil
@@ -330,18 +331,24 @@ SUITE_UBUNTU = SUITE_BASE + " --workers 1"
 RUN_ALL = "python -m gates run_all --base origin/${{ %s }}" % BASE_EXPRESSION
 # Task CI2b.7: the exclude entry of the shard and gates matrices (owner answer 2026-11-28): the value is the Python 3.9 cell on an
 # unlabelled pull request and a string no cell has otherwise
-EXCLUDE_EXPRESSION = ("github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'full-matrix') "
-                      "&& '3.9' || 'none'")
+# Task C-a.1 (edited on purpose; owner approval 2026-12-14): the 3.9 cells are also excluded from a draft pull request (a draft
+# runs ubuntu 3.13 alone); a second entry (EXCLUDE_OS_EXPRESSION) drops the macOS cells from a draft pull request
+EXCLUDE_EXPRESSION = ("github.event_name == 'pull_request' && (github.event.pull_request.draft || "
+                      "!contains(github.event.pull_request.labels.*.name, 'full-matrix')) && '3.9' || 'none'")
+EXCLUDE_OS_EXPRESSION = "github.event_name == 'pull_request' && github.event.pull_request.draft && 'macos-15' || 'none'"
 # Task CIdocs (owner 2026-11-29): a pull request whose changed files are all docs paths does not run the workflow; a push is unfiltered.
 # The list and its twin in docs.yml are pinned and compared in tests/test_ci_changes.py.
-ON_BLOCK = ["  push:", "    branches: [main]", "  pull_request:", "    paths:", "      - '**'", "      - '!README.md'", "      - '!LICENSE'",
+# Task C-a.1 (edited on purpose): the pull_request trigger names its types, so a draft turned ready runs again (ready_for_review)
+ON_BLOCK = ["  push:", "    branches: [main]", "  pull_request:", "    types: [opened, synchronize, reopened, ready_for_review]",
+            "    paths:", "      - '**'", "      - '!README.md'", "      - '!LICENSE'",
             "      - '!docs/**'", "      - '!.strict-delivery/state/plans/**'", "      - '!.superpowers/**'", "      - '!**.md'",
             "      - 'gates/**'", "      - 'tests/**'", "      - 'skills/**'", "      - 'playbook/**'", "      - 'profiles/**'",
             # fix round 1 (controller ruling F1, edited on purpose): every other root that holds code, templates or files that code
             # or tests read is put back too, and the plans root is removed again after the .strict-delivery/ put-back
             "      - 'hooks/**'", "      - 'templates/**'", "      - '.claude-plugin/**'", "      - '.claude/**'", "      - '.github/**'",
             "      - '.strict-delivery/**'", "      - '!.strict-delivery/state/plans/**'"]
-EXCLUDE_LINES = ["        exclude:", "          - python-version: ${{ %s }}" % EXCLUDE_EXPRESSION]
+EXCLUDE_LINES = ["        exclude:", "          - python-version: ${{ %s }}" % EXCLUDE_EXPRESSION,
+                 "          - os: ${{ %s }}" % EXCLUDE_OS_EXPRESSION]  # Task C-a.1 (edited on purpose): the second entry
 
 
 # ---- the workflow is read as text: it is not a framework data file (no strict YAML subset) ----------------------
@@ -454,6 +461,7 @@ GATES_JOB = (
     "    needs: shard\n"
     "    if: always()\n"
     "    runs-on: ubuntu-24.04\n"  # Task CIdocs (edited on purpose): was ${{ matrix.os }}; the matrix stays for the check names
+    "    timeout-minutes: 10\n"  # Task C-a.1 (edited on purpose): a literal timeout on the job
     "    strategy:\n"
     "      fail-fast: false\n"
     "      matrix:\n"
@@ -461,6 +469,7 @@ GATES_JOB = (
     "        python-version: [\"3.9\", \"3.13\"]\n"
     "        exclude:\n"
     "          - python-version: ${{ " + EXCLUDE_EXPRESSION + " }}\n"
+    "          - os: ${{ " + EXCLUDE_OS_EXPRESSION + " }}\n"  # Task C-a.1 (edited on purpose): the second entry
     "    steps:\n"
     "      - name: Require every shard\n"
     "        env:\n"
@@ -473,6 +482,7 @@ GATES_JOB = (
 SHARD_JOB = (
     "  shard:\n"
     "    runs-on: ${{ matrix.os }}\n"
+    "    timeout-minutes: 75\n"  # Task C-a.1 (edited on purpose; owner D1 (a) 2026-12-14): a literal timeout on the job
     "    strategy:\n"
     # Task CIfailfast (edited on purpose; ci-workflow-review.md item 4): was fail-fast: false; a pull request cancels its other shards on the first failure
     "      fail-fast: ${{ github.event_name == 'pull_request' }}\n"
@@ -482,6 +492,7 @@ SHARD_JOB = (
     "        shard: [1, 2, 3, 4, 5]\n"
     "        exclude:\n"
     "          - python-version: ${{ " + EXCLUDE_EXPRESSION + " }}\n"
+    "          - os: ${{ " + EXCLUDE_OS_EXPRESSION + " }}\n"  # Task C-a.1 (edited on purpose): the second entry
     "    steps:\n"
     "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1\n"
     "        with:\n"
@@ -537,6 +548,126 @@ def payload(event_name, base_ref, default_branch):
                        "event": {"repository": {"default_branch": default_branch}}}}
 
 
+EXPR_TOKEN = re.compile(r"\s*('[^']*'|==|&&|\|\||[!(),]|[A-Za-z_][\w.*-]*)")
+
+
+def gh_truthy(value):
+    """GitHub's truthiness: false, 0, -0, "" and null are falsy; an array, an object and any other string are truthy."""
+    return isinstance(value, (list, dict)) or bool(value)
+
+
+def gh_lookup(context, path):
+    """A context path; ``*`` filters an array of objects (``labels.*.name`` is the list of names); a missing key is null."""
+    cur, parts = context, path.split(".")
+    for at, part in enumerate(parts):
+        if part == "*":
+            return [gh_lookup(item, ".".join(parts[at + 1:])) for item in (cur or [])]
+        if not isinstance(cur, dict) or part not in cur:
+            return None
+        cur = cur[part]
+    return cur
+
+
+def gh_expression(expr, context):
+    """A model of the part of GitHub's expression language the matrix exclude entries use (Task C-a.1, row C1): string
+    literals, context paths, ``==`` (strings compare without regard to case), ``!``, parentheses, ``contains(array, item)``
+    (an array test, without regard to case), and ``&&`` / ``||``, which return an operand: ``a && b`` is ``a`` when ``a`` is
+    falsy and ``b`` otherwise, ``a || b`` is ``a`` when ``a`` is truthy and ``b`` otherwise. Anything else raises (fail closed).
+    The live check of the real evaluator is the CI run itself."""
+    tokens, pos, expr = [], 0, expr.strip()
+    while pos < len(expr):
+        m = EXPR_TOKEN.match(expr, pos)
+        if m is None:
+            raise ValueError("the model does not cover %r at %d" % (expr, pos))
+        tokens.append(m.group(1))
+        pos = m.end()
+    at = [0]
+
+    def peek():
+        return tokens[at[0]] if at[0] < len(tokens) else None
+
+    def take(want=None):
+        tok = peek()
+        if tok is None or (want is not None and tok != want):
+            raise ValueError("expected %r, got %r in %r" % (want, tok, expr))
+        at[0] += 1
+        return tok
+
+    def parse_or():
+        left = parse_and()
+        while peek() == "||":
+            take()
+            right = parse_and()
+            left = left if gh_truthy(left) else right
+        return left
+
+    def parse_and():
+        left = parse_eq()
+        while peek() == "&&":
+            take()
+            right = parse_eq()
+            left = right if gh_truthy(left) else left
+        return left
+
+    def parse_eq():
+        left = parse_unary()
+        if peek() == "==":
+            take()
+            right = parse_unary()
+            if isinstance(left, str) and isinstance(right, str):
+                return left.lower() == right.lower()
+            return left == right
+        return left
+
+    def parse_unary():
+        if peek() == "!":
+            take()
+            return not gh_truthy(parse_unary())
+        return parse_primary()
+
+    def parse_primary():
+        tok = take()
+        if tok == "(":
+            value = parse_or()
+            take(")")
+            return value
+        if tok.startswith("'"):
+            return tok[1:-1]
+        if peek() == "(":  # a function call
+            if tok != "contains":
+                raise ValueError("the model does not cover the function %r" % tok)
+            take("(")
+            search = parse_or()
+            take(",")
+            item = parse_or()
+            take(")")
+            return isinstance(search, list) and any(str(x).lower() == str(item).lower() for x in search)
+        if not tok.startswith("github."):
+            raise ValueError("the model does not cover %r" % tok)
+        return gh_lookup(context, tok)
+
+    value = parse_or()
+    if peek() is not None:
+        raise ValueError("unread tokens in %r" % expr)
+    return value
+
+
+def kept_cells(job, event_name, draft, labels):
+    """The (os, python) cells of the matrix job ``job`` (the real text) that survive its exclude entries on this event: an entry
+    ``- key: ${{ expr }}`` removes every cell whose ``key`` equals the value of ``expr`` (the value ``none`` matches no cell)."""
+    oses_, pythons_ = flow_items(job, "os"), flow_items(job, "python-version")
+    assert len(oses_) == 1 and len(pythons_) == 1, job
+    cells = set(itertools.product([s.strip('"') for s in oses_[0]], [s.strip('"') for s in pythons_[0]]))
+    github = {"event_name": event_name, "event": {}}
+    if event_name == "pull_request":
+        github["event"] = {"pull_request": {"draft": draft, "labels": [{"name": name} for name in labels]}}
+    for key, expr in re.findall(r"(?m)^          - (python-version|os): \$\{\{ (.*) \}\}$", job):
+        value = gh_expression(expr, {"github": github})
+        index = 0 if key == "os" else 1
+        cells = {cell for cell in cells if cell[index] != value}
+    return cells
+
+
 class WorkflowTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -572,17 +703,22 @@ class WorkflowTest(unittest.TestCase):
                          ["${{ matrix.python-version }}"])
 
     def test_workflow_matrix_exclude(self):  # Task CI2b.7, M1-M3, M5, M6: the 3.9 cells only off an unlabelled pull request
-        for job in (self.shard, self.gates):  # the one entry of each matrix job, the same expression text
-            self.assertEqual([ln for ln in code_lines(job) if "exclude:" in ln or "- python-version:" in ln], EXCLUDE_LINES)
+        # Task C-a.1 (edited on purpose; row C2): two entries in each matrix job, in this order, the same expression texts
+        for job in (self.shard, self.gates):
+            self.assertEqual([ln for ln in code_lines(job) if "exclude:" in ln or "- python-version:" in ln or "- os:" in ln],
+                             EXCLUDE_LINES)
             at = code_lines(job).index(EXCLUDE_LINES[0])
-            self.assertEqual(code_lines(job)[at + 2], "    steps:")  # the entry ends the matrix block
+            self.assertEqual(code_lines(job)[at + 3], "    steps:")  # the second entry ends the matrix block
         self.assertEqual(sum("exclude:" in ln for ln in code_lines(self.text)), 2)  # no other job has one
         self.assertEqual(top_block(self.text, "on"), ON_BLOCK)  # M6: not widened (Task CIdocs, edited on purpose: the filter)
 
     def test_workflow_matrix_exclude_truth_table(self):  # Task CI2b.7, M1, M1L, M2, M3
         # A model of GitHub's documented semantics: contains() on an array tests element equality and ignores case; `&&` and
         # `||` return an operand, and a string operand is truthy. The live check of the real evaluator is the CI run itself.
-        m = re.fullmatch(r"github\.event_name == '(\w+)' && !contains\(github\.event\.pull_request\.labels\.\*\.name, '([\w-]+)'\) "
+        # Task C-a.1 (edited on purpose): the draft term sits in front of the label term; these rows are not drafts (the drafts
+        # and the os entry are in test_workflow_cells_truth_table)
+        m = re.fullmatch(r"github\.event_name == '(\w+)' && \(github\.event\.pull_request\.draft \|\| "
+                         r"!contains\(github\.event\.pull_request\.labels\.\*\.name, '([\w-]+)'\)\) "
                          r"&& '([\d.]+)' \|\| '(\w+)'", EXCLUDE_EXPRESSION)
         self.assertIsNotNone(m, EXCLUDE_EXPRESSION)
         event, label, hit, miss = m.groups()
@@ -607,6 +743,45 @@ class WorkflowTest(unittest.TestCase):
                 self.assertEqual(len(pythons_kept) * 2 * 5, 10 * kept)  # shard jobs: 2 os x pythons x 5 shards = 10 or 20
                 self.assertEqual(len(pythons_kept) * 2, 2 * kept)  # gates jobs: 2 or 4
                 self.assertIn("3.13", pythons_kept)  # the 3.13 cells are never excluded
+
+    def test_workflow_cells_truth_table(self):  # Task C-a.1, row C1: the cells each event runs, from the real exclude entries
+        ubuntu, macos = "ubuntu-24.04", "macos-15"
+        all_four = frozenset([(ubuntu, "3.9"), (ubuntu, "3.13"), (macos, "3.9"), (macos, "3.13")])
+        both_313 = frozenset([(ubuntu, "3.13"), (macos, "3.13")])
+        ubuntu_313 = frozenset([(ubuntu, "3.13")])
+        counts = {all_four: (20, 4), both_313: (10, 2), ubuntu_313: (5, 1)}  # shard jobs (5 per cell) and gates jobs, by hand
+        # the generated product: event x draft x labels = 2 x 2 x 6 = 24 cells, no filter
+        events, drafts = ("push", "pull_request"), (True, False)
+        label_lists = ((), ("full-matrix",), ("Full-Matrix",), ("full-matrix-x",), ("full",), ("a", "full-matrix"))
+        labelled = (("full-matrix",), ("Full-Matrix",), ("a", "full-matrix"))  # the label, without regard to case, among others
+        seen = 0
+        for event, draft, labels in itertools.product(events, drafts, label_lists):
+            if event == "push":  # a push runs all four cells, whatever the event payload would say
+                want = all_four
+            elif draft:  # a draft pull request runs ubuntu 3.13 alone, labelled or not
+                want = ubuntu_313
+            elif labels in labelled:
+                want = all_four
+            else:
+                want = both_313
+            for name, job, per_cell in (("shard", self.shard, 5), ("gates", self.gates, 1)):
+                with self.subTest(event=event, draft=draft, labels=labels, job=name):
+                    cells = kept_cells(job, event, draft, labels)
+                    self.assertEqual(cells, want)
+                    self.assertEqual(len(cells) * per_cell, counts[want][0 if name == "shard" else 1])
+                    self.assertIn((ubuntu, "3.13"), cells)  # 3.13 on ubuntu is never excluded
+            seen += 1
+        self.assertEqual(seen, 24)
+
+    def test_the_cells_model_refuses_what_it_does_not_cover(self):  # Task C-a.1, C1: fail closed
+        context = {"github": {"event_name": "push", "event": {}}}
+        self.assertEqual(gh_expression("github.event_name == 'push' && 'a' || 'b'", context), "a")
+        self.assertEqual(gh_expression("github.event_name == 'PUSH' && '' || 'b'", context), "b")  # '' is falsy; == ignores case
+        self.assertEqual(gh_expression("!contains(github.event.pull_request.labels.*.name, 'x')", context), True)
+        for bad in ("github.event_name == 'push' ? 'a' : 'b'", "format('a')", "env.X", "github.event_name ==", "('a'", "'a' 'b'"):
+            with self.subTest(bad):
+                with self.assertRaises(ValueError):
+                    gh_expression(bad, context)
 
     def test_workflow_runs_suite_index_run_all_in_order(self):  # W6, W11 (scoped to the matrix job, edited on purpose)
         # Task CIdocs (edited on purpose): the gates job only checks the shards; index, base branch and run_all follow the suite in

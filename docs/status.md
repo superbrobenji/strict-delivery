@@ -25,7 +25,7 @@ enabled in this repository once its Bash hook lands (see "Where v0.1 stands").
 - CI, rebuilt during the build to cut waiting:
   - the test suite split into parallel shard jobs (#40), with shard weights from measured CI times (#51);
   - mutation tests per pull request on CI, from tables in `.strict-delivery/mutants/` (#46), in 12 parallel jobs (#49), then 20 parts of up to 330 minutes each for the larger tables (#63, merged as a stopgap);
-  - pull requests run Python 3.13 only; a `full-matrix` label adds Python 3.9, and every push to `main` runs all four cells (#51);
+  - pull requests run Python 3.13 only, on Ubuntu alone while a draft (#79); a `full-matrix` label on a ready pull request adds Python 3.9, and every push to `main` runs all four cells (#51);
   - a newer push to a pull request cancels the older run (#51);
   - the test sandbox fixes git's whole environment (home, global config, no system or XDG config, no inherited `GIT_*`), so every test sees the same git (#52);
   - faster local fixtures through shared templates (#50);
@@ -169,9 +169,10 @@ Writing code and reviewing together are under 10 % of agent time, against a targ
 
 ### Done to improve it
 
-- CI: parallel shards, mutation tests on CI, Python 3.13-only pull requests with a `full-matrix`
-  label, cancelled stale runs and measured shard weights: a typical pull-request CI run went from
-  44 to 18 minutes (#40, #46, #49, #51); docs-only pull requests run a docs workflow only (#64).
+- CI: parallel shards, mutation tests on CI, Python 3.13-only pull requests (Ubuntu alone while a
+  draft, #79) with a `full-matrix` label, cancelled stale runs and measured shard weights: a typical
+  pull-request CI run went from 44 to 18 minutes (#40, #46, #49, #51); docs-only pull requests run a
+  docs workflow only (#64).
 - Local tests: up to three small test runs now run at once instead of one; the test sandbox
   fixes git's environment so fixture templates can be shared safely (#50, #52).
 - Rules adopted on 2026-11-28 and 2026-11-29:

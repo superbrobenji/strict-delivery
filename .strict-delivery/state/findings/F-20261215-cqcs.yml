@@ -1,0 +1,35 @@
+schema: finding/1
+id: F-20261215-cqcs
+status: fixed-unpinned
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/docs-d2b-review-1.md F1
+severity: LOW
+class: "record dimension wider than its class: members: F-20261215-5he6 (wall-clock bounds vs signal.alarm only); the nine elapsed-time assertions go to F-20261122-23pe"
+siblings: []
+cites:
+  - file: .strict-delivery/state/findings/F-20261215-5he6.yml
+    lines: "29"
+    sha: 961ecf1234d7b941e20d1db25becd240ca6b695d
+repro: null
+owner:
+  kind: roadmap
+  plan: 2026-10-31-strict-delivery-framework
+pin: null
+ruling: null
+evidence:
+  - 0beec600
+history:
+  - status: open
+    sha: 3646c7c29cc4bd7bb57dc96d9d8b405aa73d9aa8
+    by: controller-docs1
+  - status: planned
+    sha: 3646c7c29cc4bd7bb57dc96d9d8b405aa73d9aa8
+    by: controller-docs1
+  - status: in-progress
+    sha: 3646c7c29cc4bd7bb57dc96d9d8b405aa73d9aa8
+    by: controller-docs1
+  - status: fixed-unpinned
+    sha: 3646c7c29cc4bd7bb57dc96d9d8b405aa73d9aa8
+    by: controller-docs1 (5he6 narrowed to signal.alarm hang guards; 23pe widened with the nine assertions, each line read)
+review_round: 1
+caused_by_change: true
+dimension: record class completeness
