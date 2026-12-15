@@ -4660,6 +4660,9 @@ LISTED_TESTS = {
     "test_ci_mutants.py::SwapAfterCheckTest.test_the_regular_file_check_on_the_opened_file": "N-own-mtime",
     "test_ci_mutants.py::SwapAfterCheckTest.test_the_write_open_before_the_run_never_follows_a_swap": "N-own-mtime",
     "test_ci_mutants.py::SwapAfterCheckTest.test_the_write_open_of_the_restore_never_follows_a_swap": "N-own-mtime",
+    # from CI30.4b fix 2 (b1431390): BudgetPointsTest.cut_cell sets the mtime of src/a.py and src/b.py itself (os.utime) and
+    # compares only those two work-tree files after the run, never a path under ``.git``
+    "test_ci_mutants.py::BudgetPointsTest.test_budget_cut_keeps_errors": "N-own-mtime",
     # from PR-4d (F-20261129-w4en). test_init: M25 compares the mtime of .git/hooks/pre-commit across two applies; M28's
     # snapshot() reads every entry of the root, .git included; test_apply_after_partial_run_completes compares the mtime
     # of a work-tree file (config.yml), no .git; test_apply_status_call_form pins the call form (GIT_OPTIONAL_LOCKS in

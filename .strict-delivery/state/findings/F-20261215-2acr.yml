@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261215-2acr
+status: open
+source: C-b core final review part (ii) (records/cb-final-review-2.md, F1)
+severity: LOW
+class: "tests/test_ci_shards.py:376-377 says the old method name is kept for CImut.5.py:38's recorded killer list; #83's id cut removed that id and its proof line, so no proof names it at the head (1 hit at da171f3d, 0 at 04f43150)"
+siblings: []
+cites:
+  - file: tests/test_ci_shards.py
+    lines: 376-377
+    sha: 04f43150e723c58c290c995059cc36c69973ac88
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: CI30.4a
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 04f43150e723c58c290c995059cc36c69973ac88
+    by: stream-records
+review_round: 5
+caused_by_change: true
+dimension: comments that name a recorded killer list

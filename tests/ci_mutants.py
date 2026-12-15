@@ -1,7 +1,7 @@
 """Task CI3 and Task CImut T2 and T3: the planted bugs (mutants) of the committed tables, planned and run in CI.
 
     python -m tests.ci_mutants plan    --head SHA --mode pr|full|push [--base REF] [--pr N]
-    python -m tests.ci_mutants run     --head SHA --mode pr|full|push [--base REF] [--pr N] --parts N --part K --python LABEL=PATH --python LABEL=PATH [--timeout SECONDS]
+    python -m tests.ci_mutants run     --head SHA --mode pr|full|push [--base REF] [--pr N] --parts N --part K --python LABEL=PATH --python LABEL=PATH [--timeout SECONDS] [--budget SECONDS]
     python -m tests.ci_mutants summary --head SHA --mode pr|full|push [--base REF] [--pr N] --parts N
 
 THE TABLE CONVENTION. A task commits one table at ``.strict-delivery/mutants/<task-id>.py`` (the directory is TABLE_DIR; the
@@ -61,24 +61,28 @@ failed``) and then the id on its whole KILL modules, and that verdict counts (fa
 with ``targeted``, ``modules (targeted SURVIVED)`` (or SPLIT) or ``modules (targeted baseline failed)`` and so says which run
 decided; an id without recorded tests runs its whole KILL modules and has no such word::
 
-    <id>: KILLED|SURVIVED|SPLIT|NOT_APPLIED|TIMEOUT|ERROR | <detail>
+    <id>: KILLED|SURVIVED|SPLIT|NOT_APPLIED|TIMEOUT|ERROR|NOT_RUN | <detail>
 
 KILLED: both interpreters fail. SURVIVED: both pass. SPLIT: they differ. TIMEOUT: a run exceeded ``--timeout`` seconds
 (default DEFAULT_TIMEOUT). NOT_APPLIED: ``old`` occurs 0 times or 2 or more times. ERROR: a refused path, a failing
-baseline, a runner failure or a dirty tree. A KILLED line ends with `` ; tests=<ids>``: the test ids ``tests.test<x>.<Class>.<method>``
+baseline, a runner failure or a dirty tree. NOT_RUN: the id was not run (its part's time budget was spent; the detail is
+``budget``, see THE BUDGET), so nothing is known of it: ``summary`` fails on it and prints no ``PROOF`` line for it. A KILLED line ends with `` ; tests=<ids>``: the test ids ``tests.test<x>.<Class>.<method>``
 of the id's KILL modules that failed on both interpreters (``ci_proofs.killing_tests`` of each interpreter's output; a test of another
 module, imported by a killing one, is left out), sorted, at most ``ci_proofs.MAX_TESTS``, or
 `` ; tests=-`` when either interpreter's failures cannot be read or no such test failed on both. The lines are also appended to the file named by the environment variable
-GITHUB_OUTPUT as the multi-line output ``lines_<K>``: GITHUB_OUTPUT must be an absolute path of valid UTF-8 text that names a
+GITHUB_OUTPUT as the one-line output ``lines_<K>=zlib1:<base64>``, the lines joined by "\\n" and compressed (zlib level 9, then
+base64: the 20 parts share the 1 MiB of a job's outputs; ``_encode_lines``, ``_decode_lines``). GITHUB_OUTPUT must be an absolute path of valid UTF-8 text that names a
 regular file or a file that does not exist yet, reached without a symbolic link in any component (the file included; every
 component is opened with O_NOFOLLOW from the root, so a swap after the check is refused too); a symbolic link, a directory,
 a FIFO or another special file, a name too long, a path that is not UTF-8 text (a lone surrogate, a surrogate-escaped byte)
 or does not name a file is ``ERROR output: <reason>`` and exit 1, never a traceback. ``summary --parts N`` recomputes the plan
 (N must equal its count) and reads the plan job's result (MUTANT_PLAN_RESULT), the matrix job's aggregate result
-(MUTANT_RESULT) and the lines of each part (MUTANT_LINES_1..MUTANT_LINES_20) from the environment. It fails unless the plan
+(MUTANT_RESULT) and the lines of each part (MUTANT_LINES_1..MUTANT_LINES_20, each empty, meaning no lines, or the encoded text above;
+any other text is ``FAIL job k: undecodable lines (<reason>)``) from the environment. It fails unless the plan
 job is ``success`` and the matrix job is ``success`` (N > 0) or ``skipped`` (N = 0), and on a missing, duplicated, unknown
-or unreadable line, a line of an id the plan did not run, a non-empty MUTANT_LINES_k with k above N, and any NOT_APPLIED,
-TIMEOUT or ERROR; survivors, SPLIT ids, PROVEN ids and NOT_SAMPLED ids are listed and do not fail it. After that listing it
+or unreadable line, a line of an id the plan did not run, a non-empty MUTANT_LINES_k with k above N, any NOT_APPLIED,
+TIMEOUT or ERROR, and any NOT_RUN (one ``FAIL job k: <n> NOT_RUN ids: <id>, <id>`` line per part with such ids: its
+number, the count and the ids); survivors, SPLIT ids, PROVEN ids and NOT_SAMPLED ids are listed and do not fail it. After that listing it
 prints one ``PROOF <table file name> <id> <sha> <fingerprint> <tests>`` line per KILLED id (the head, the row's current
 fingerprint, the tests of its line, ``-`` when it has none; ``ci_proofs.proof_line``): THE RECORD STEP. After a run in mode
 ``full`` (label ``mutants-full``, the stream-end run), save the summary job's log and run ``python -m tests.ci_proofs record
@@ -88,39 +92,63 @@ separated by "\\n" only, and each is empty (exactly "") or one result line whose
 is printable ASCII; any other text (another line separator such as \\r or U+2028, a whitespace-only line, a character
 outside printable ASCII) is ``FAIL job k: unreadable line``.
 
+THE BUDGET. ``run --budget SECONDS`` (a ``run`` option only; 60 to 1680, default PART_BUDGET = 1500, 25 minutes) is the time a part
+may spend, counted from the start of ``main``. A test run (a baseline, or an id's run on both interpreters) starts only while the
+budget less the time since that start is more than 0; when a run cannot start, its id and every id not yet run that would have
+run print ``<id>: NOT_RUN | budget`` (ids already done keep their lines, and so does an id that needs no test run: an id whose
+path was refused, or that has no recorded tests and whose baseline failed, or that has recorded tests and whose baseline and
+whose KILL modules' baseline both failed before the cut (both read from the cache), stays an ERROR; an id whose old text is not in its
+file exactly once stays NOT_APPLIED; an id whose file no longer opens as the checked regular file stays an ERROR), and no run
+starts after that. Each run's timeout is the smaller of
+``--timeout`` and the budget left. A run whose timeout was the budget left (that is at most ``--timeout``) and that timed out was
+cut by the budget: it ends the part's runs the same way, its id is ``NOT_RUN | budget`` and not TIMEOUT, so TIMEOUT keeps its
+meaning (a run whose timeout was ``--timeout``, the budget left being more, that times out is a TIMEOUT). The file of a cut id is
+put back byte for byte, as after any run. ``run`` exits 0 for a NOT_RUN line, as for a TIMEOUT (``summary`` fails on it), and 1
+when any line it writes is an ERROR.
+
 Exit 0: success. Exit 1: a table, base or head refused, or an ERROR line (``ERROR <where>: <reason>`` names the table and
 id), or a ``tests`` module that the closure of the oracle reaches and cannot read and parse (``ERROR oracle <path>:
 <reason>``: a path that is not a regular file, a file with more than one hard link, a file larger than 8 MiB, an
-unreadable or unparsable one; the run is refused before anything is mutated). Exit 2: refused arguments (nothing is run). ``main(argv, root=..., execute=..., env=...)`` is the seam the tests use:
+unreadable or unparsable one; the run is refused before anything is mutated). Exit 2: refused arguments (nothing is run). ``main(argv, root=..., execute=..., env=..., clock=...)`` is the seam the tests use:
 ``execute(python_path, modules, root, timeout)`` returns ``(exit code, text, timed out)`` for one test run (``modules`` are
-test modules, or the test ids of a targeted run). POSIX only.
+test modules, or the test ids of a targeted run); ``clock()`` returns the seconds (a number) and is ``time.monotonic`` when
+``clock`` is None (the budget's start is its first reading, at the entry of ``main``; ``run`` reads it once more before each
+run, until one cannot start). POSIX only.
 """
 import ast
+import base64
 import hashlib
 import os
 import re
-import secrets
 import signal
 import stat
 import subprocess
 import sys
 import threading
+import time
+import zlib
 
 from tests import ci_proofs
 
 TABLE_DIR = ".strict-delivery/mutants"
 DEFAULT_TIMEOUT = 900  # seconds per interpreter run: the slowest module of the suite is a few minutes on ubuntu-24.04
+PART_BUDGET = 1500  # seconds a part of ``run`` may spend before its ids are NOT_RUN (25 minutes); ``--budget`` sets it
+MIN_BUDGET = 60  # the least ``--budget``
+MAX_BUDGET = 1680  # the most ``--budget`` (28 minutes)
+NOT_RUN_LINE = "%s: NOT_RUN | budget"  # the line of an id the budget did not let run
 MAX_TABLE_BYTES = 1 << 20
 MAX_PATH_LENGTH = 300
 MAX_MODULE_BYTES = 8 << 20  # the largest tests module the closure of the oracle reads
 PROTECTED_FILES = ("tests/ci_mutants.py", "tests/test_ci_mutants.py", "tests/ci_proofs.py", "tests/test_ci_proofs.py")  # the
 # runner, the splitter (one module), the proof records' library and their tests
 PROTECTED_DIRS = (TABLE_DIR, ci_proofs.PROOF_DIR, ".github")
-VERDICTS = ("KILLED", "SURVIVED", "SPLIT", "NOT_APPLIED", "TIMEOUT", "ERROR")
+VERDICTS = ("KILLED", "SURVIVED", "SPLIT", "NOT_APPLIED", "TIMEOUT", "ERROR", "NOT_RUN")
 MODES = ("pr", "full", "push")
 SAMPLE_PERCENT = 25  # v0.2's mutants.sample_percent default (V2-65 cut 3)
 IDS_PER_PART = 8  # the plan cuts the ids to run into parts of at most this many
 MAX_PARTS = 20  # and into at most this many parts
+LINES_FORMAT = "zlib1:"  # the start of a part's lines on the wire: zlib level 9, then base64 (the 20 parts share 1 MiB of job outputs)
+MAX_DECODED_BYTES = 8 << 20  # the most a part's lines may inflate to: a bomb is refused, never expanded
 
 NUMBER = re.compile(r"[1-9][0-9]{0,5}")  # at most six digits: option values are never long numeric text
 PARTS_NUMBER = re.compile(r"0|[1-9][0-9]{0,5}")  # --parts of summary may be 0 (a plan with nothing to run)
@@ -134,15 +162,16 @@ TABLE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\.py")
 ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 MODULE = re.compile(r"tests\.test[A-Za-z0-9_]*")
 PATH_CHARS = re.compile(r"[A-Za-z0-9_./+@=,-]+")
-LINE = re.compile(r"([A-Za-z0-9][A-Za-z0-9._-]{0,63}): (KILLED|SURVIVED|SPLIT|NOT_APPLIED|TIMEOUT|ERROR)( \|[ -~]*)?")  # the detail is printable ASCII
+LINE = re.compile(r"([A-Za-z0-9][A-Za-z0-9._-]{0,63}): (KILLED|SURVIVED|SPLIT|NOT_APPLIED|TIMEOUT|ERROR|NOT_RUN)( \|[ -~]*)?")  # the detail is printable ASCII
+ENCODED = re.compile(r"zlib1:[A-Za-z0-9+/]*={0,2}")  # a part's lines on the wire: LINES_FORMAT and base64 text, no line break
 RAN = re.compile(r"^Ran (\d+) tests?", re.M)
 TESTS = re.compile(r"(?:^| ; )tests=([^ ;|]*)$")  # the end of a KILLED line's detail: the tests that killed the id
 PROVEN_PREFIX = "PROVEN at "  # what _stale returns for a proven id, followed by the proof's sha
 JOB_ENV = re.compile(r"MUTANT_(RESULT|LINES)_(.*)", re.S)  # every name that looks like a job's result or lines
 USAGE = ("usage: python -m tests.ci_mutants (plan|run|summary) --head SHA --mode pr|full|push [--base REF] [--pr N] "
-         "[--parts N] [--part K] [--python LABEL=PATH --python LABEL=PATH] [--timeout SECONDS]")
+         "[--parts N] [--part K] [--python LABEL=PATH --python LABEL=PATH] [--timeout SECONDS] [--budget SECONDS]")
 OPTIONS = {"plan": ("--head", "--mode", "--base", "--pr"),
-           "run": ("--head", "--mode", "--base", "--pr", "--parts", "--part", "--python", "--timeout"),
+           "run": ("--head", "--mode", "--base", "--pr", "--parts", "--part", "--python", "--timeout", "--budget"),
            "summary": ("--head", "--mode", "--base", "--pr", "--parts")}
 REQUIRED = {"plan": ("--head", "--mode"), "run": ("--head", "--mode", "--parts", "--part"),
             "summary": ("--head", "--mode", "--parts")}
@@ -176,6 +205,52 @@ def _clean(text, limit=200):
     text = text if len(text) <= limit else text[:limit] + "..."
     text = text.encode("ascii", "backslashreplace").decode("ascii")
     return re.sub(r"[^ -~]", lambda m: "\\x%02x" % ord(m.group()), text)
+
+
+# ---- the lines of a part on the wire --------------------------------------------------------------------------------
+def _encode_lines(lines):
+    """The one-line text of the result ``lines`` of a part (each a LINE, so ASCII) that ``run`` writes to GITHUB_OUTPUT:
+    LINES_FORMAT, then the base64 of the zlib level 9 compression of the lines joined by "\\n". No list of lines gives text
+    with a line break in it (base64 has none)."""
+    return LINES_FORMAT + base64.b64encode(zlib.compress("\n".join(lines).encode("ascii"), 9)).decode("ascii")
+
+
+def _decode_lines(text):
+    """The list of lines ``text`` (an exact str, from the environment) encodes: the decoded text cut at "\\n" only. An empty
+    list of lines encodes to the text that decodes to ``[""]``. Anything else raises _Refused with the reason: ``not zlib1
+    base64 text`` (ENCODED does not match the whole text, a trailing line break included), ``base64: <error>``,
+    ``base64: not canonical`` (the base64 text is not the one ``base64.b64encode`` gives for the bytes it decodes to: extra
+    padding after a complete group, which Python 3.9 accepts and 3.13 refuses itself as ``base64: <error>``, or unused bits
+    that are not zero), ``zlib: <error>``, ``zlib: incomplete stream`` (the data ends before the end of the zlib stream, the
+    empty data included), ``zlib: trailing data`` (bytes follow the end of the stream), ``larger than 8 MiB`` (the text
+    inflates to more than MAX_DECODED_BYTES: at most that many bytes are inflated, then one more is asked for) or ``not
+    ASCII``. An exception of the zlib or base64 module that is none of these is not caught."""
+    if type(text) is not str:
+        raise _Refused("text must be an exact str (a subclass, bytes or another type is refused), got type %s"
+                       % _clean(type(text).__name__, 40))
+    if ENCODED.fullmatch(text) is None:
+        raise _Refused("not zlib1 base64 text")
+    try:
+        data = base64.b64decode(text[len(LINES_FORMAT):], validate=True)
+    except ValueError as err:  # binascii.Error
+        raise _Refused("base64: %s" % _clean(str(err), 80))
+    if base64.b64encode(data).decode("ascii") != text[len(LINES_FORMAT):]:  # one text per byte string, on 3.9 and 3.13 alike
+        raise _Refused("base64: not canonical")
+    inflater = zlib.decompressobj()
+    try:
+        inflated = inflater.decompress(data, MAX_DECODED_BYTES + 1)
+    except zlib.error as err:
+        raise _Refused("zlib: %s" % _clean(str(err), 80))
+    if len(inflated) > MAX_DECODED_BYTES or inflater.unconsumed_tail:
+        raise _Refused("larger than 8 MiB")
+    if not inflater.eof:
+        raise _Refused("zlib: incomplete stream")
+    if inflater.unused_data:
+        raise _Refused("zlib: trailing data")
+    try:
+        return inflated.decode("ascii").split("\n")
+    except UnicodeDecodeError:
+        raise _Refused("not ASCII")
 
 
 # ---- arguments ----------------------------------------------------------------------------------------------------
@@ -223,6 +298,11 @@ def _parse(argv):
             given[option] = _parts_number(command, value)
         elif option in ("--pr", "--part", "--timeout"):
             given[option] = _number(option, value)
+        elif option == "--budget":  # MIN_BUDGET to MAX_BUDGET: at most six ASCII digits are turned into a number
+            if NUMBER.fullmatch(value) is None or not MIN_BUDGET <= _to_int(value) <= MAX_BUDGET:
+                raise _Refused("--budget needs a whole number from %d to %d (ASCII digits, no sign, no leading zero), got %s"
+                               % (MIN_BUDGET, MAX_BUDGET, _show(value)))
+            given[option] = _to_int(value)
         elif option == "--mode":
             if value not in MODES:
                 raise _Refused("--mode needs pr, full or push, got %s" % _show(value))
@@ -778,14 +858,18 @@ def _killers(row, results):
     return ",".join(_of_modules(sorted(set(found[0]) & set(found[1])), row.modules)[:ci_proofs.MAX_TESTS]) or "-"
 
 
-def _mutated_run(root, row, data, first, units, pythons, timeout, execute):
-    """Apply the one replacement to the file whose bytes are ``data``, run ``units`` on both interpreters at once and put the
-    bytes back: (the two Results or None, the ERROR line of a failure or '', why the file was not restored or '')."""
+def _mutated_run(root, row, data, first, units, run):
+    """Apply the one replacement to the file whose bytes are ``data``, run ``units`` on both interpreters at once (``run``,
+    the part's gate on the budget: ``_run_rows``) and put the bytes back: (the two Results or None, the ERROR line of a failure or
+    '', why the file was not restored or ''). Results None with no line: the budget did not let the run start (the file was
+    not written) or cut it; the file is back either way."""
     line, results = "", None
-    try:
+
+    def apply():
         with open_target(root, row.path, True) as fh:
             fh.write(data[:first] + row.new + data[first + len(row.old):])
-        results = _run_pair(execute, pythons, list(units), root, timeout)
+    try:
+        results = run(units, apply)
     except Exception as err:  # noqa: BLE001 - one ERROR line; the file is restored below
         line = "%s: ERROR | %s" % (row.id, err if isinstance(err, _Unsafe) else "%s: %s" % (type(err).__name__, _clean(str(err))))
         results = None
@@ -794,11 +878,17 @@ def _mutated_run(root, row, data, first, units, pythons, timeout, execute):
     return results, line, problem
 
 
-def _one_row(root, row, pythons, timeout, execute, baseline):
-    """The finished line of one id whose path and first baseline are fine, and whether the tree is still clean. An id with
+def _one_row(root, row, run, baseline, dry):
+    """The finished line of one id whose path and first baseline are fine, and whether the tree is still clean. ``dry`` is True
+    once the budget has cut the part: nothing may run and nothing is written, so the id ends after its three checks that need no
+    run (the file opens as the checked regular file: else the ERROR line; its old text is in it exactly once: else NOT_APPLIED;
+    it has recorded tests and both their baseline and the baseline of its KILL modules failed before the cut, both read from
+    the cache: else the ``baseline failed`` ERROR line) and is ``NOT_RUN | budget`` when all pass. An id with
     recorded tests runs them first (``targeted``) unless their baseline failed; when that run SURVIVED or SPLIT, or their baseline
-    failed, the file is restored, ``baseline`` (the unmutated run of the KILL modules, which says why it failed or '') is
-    asked, and the id runs on its whole KILL modules (``modules``), whose verdict counts. TIMEOUT, ERROR and KILLED stand."""
+    failed, the file is restored, ``baseline`` (the unmutated run of the KILL modules, which says why it failed or '', or None
+    when the budget cut it) is asked, and the id runs on its whole KILL modules (``modules``), whose verdict counts. TIMEOUT,
+    ERROR and KILLED stand. ``run`` is the part's gate on the budget (``_run_rows``); an id it does not let run, or cuts, is
+    ``NOT_RUN | budget``."""
     try:
         with open_target(root, row.path, False) as fh:
             data = fh.read()
@@ -807,20 +897,26 @@ def _one_row(root, row, pythons, timeout, execute, baseline):
     first, problem = count_problem(data, row.old)
     if first < 0:
         return "%s: NOT_APPLIED | %s of old in %s" % (row.id, problem, row.path), True
+    if dry:  # the checks above need no run, nor do the two cached baselines below (``run`` is cut: none starts): else it would have run
+        if row.targets and baseline(row.targets) and baseline(tuple(row.modules)):  # both failed before the cut: as uncut, no run
+            return "%s: ERROR | baseline failed: %s" % (row.id, baseline(tuple(row.modules))), True
+        return NOT_RUN_LINE % row.id, True
     stages = [row.targets, tuple(row.modules)] if row.targets else [tuple(row.modules)]
     note = []  # which run decided, when the id has recorded tests
     if row.targets and baseline(row.targets):  # a recorded test is gone or fails unmutated: the whole KILL modules decide
         stages, note = stages[1:], ["modules (targeted baseline failed)"]
     for stage, units in enumerate(stages):
-        why = baseline(units)  # (cached: a first run was baselined before any id ran)
+        # (cached: a first run was baselined before any id ran. None: the budget cut it; ``run`` then refuses every later run, so
+        # ``_mutated_run`` below gives results None and the id is NOT_RUN)
+        why = baseline(units)
         if why:
             return "%s: ERROR | baseline failed: %s" % (row.id, why), True
-        results, line, problem = _mutated_run(root, row, data, first, units, pythons, timeout, execute)
+        results, line, problem = _mutated_run(root, row, data, first, units, run)
         if problem:
             head = line + "; " if line else "%s: ERROR | " % row.id
             return "%sthe file %s was not restored: %s" % (head, row.path, problem), False
         if results is None:
-            return line, True
+            return line or NOT_RUN_LINE % row.id, True
         verdict = _verdict(results)
         if stage == 0 and len(stages) == 2:
             note = ["targeted"]
@@ -832,21 +928,52 @@ def _one_row(root, row, pythons, timeout, execute, baseline):
     return "%s: %s | %s" % (row.id, verdict, " ; ".join(detail)), True
 
 
-def _run_rows(root, rows, tracked, protected_files, pythons, timeout, execute, emit):
-    """Run ``rows``; ``emit(line)`` gets one finished line per row, in order. Returns whether any line is an ERROR."""
+def _run_rows(root, rows, tracked, protected_files, pythons, timeout, execute, emit, left):
+    """Run ``rows``; ``emit(line)`` gets one finished line per row, in order. Returns whether any line is an ERROR. ``left()``
+    is the seconds of the part's budget left (one reading of the clock): a run (a baseline or an id's) starts only while that
+    is more than 0, and its timeout is ``timeout`` or the budget left when that is less. A run that cannot start, and a run
+    that times out when its timeout was the budget left, end the part's runs for good: that id and every id not yet run that
+    would have run is ``NOT_RUN | budget``. An id that needs no test run keeps its own line: an ERROR (the tree is dirty, the
+    part stopped, its path was refused, its baseline failed and it has no recorded tests, it has recorded tests and both their
+    baseline and the baseline of its KILL modules failed before the cut, or its file no longer opens as the
+    checked regular file) or NOT_APPLIED (its old text is not in its file exactly once); the result is True when any line is
+    an ERROR."""
     problems = {row.id: _path_problem(root, row.path, tracked, protected_files, PROTECTED_DIRS) for row in rows}
     failed, ran = {}, set()
+    cut = []  # [True] once the budget has ended the part
+
+    def run(units, apply=None):
+        """The two Results of ``units`` run on both interpreters at once, or None when the budget does not let the run start
+        (``apply``, the write of the mutation, is not called) or cuts it: a run whose timeout was the budget left (that is at most
+        ``timeout``) timed out, which says the part is out of time and nothing of ``units``."""
+        if cut:
+            return None
+        remaining = left()
+        if not remaining > 0:
+            cut.append(True)
+            return None
+        if apply is not None:
+            apply()
+        results = _run_pair(execute, pythons, list(units), root, min(timeout, remaining))
+        if remaining <= timeout and any(r.timed_out for r in results):
+            cut.append(True)
+            return None
+        return results
 
     def baseline(units):
-        """'' when ``units`` pass unmutated on both interpreters, else why not (each distinct tuple runs once)."""
+        """'' when ``units`` pass unmutated on both interpreters, else why not; None when the budget cut the run (each
+        distinct tuple runs once)."""
         if units not in ran:
-            ran.add(units)
             name = " ".join(units)
             try:
-                results = _run_pair(execute, pythons, list(units), root, timeout)
+                results = run(units)
             except Exception as err:  # noqa: BLE001
+                ran.add(units)
                 failed[units] = "%s: %s: %s" % (name, type(err).__name__, _clean(str(err)))
                 return failed[units]
+            if results is None:
+                return None
+            ran.add(units)
             bad = [r for r in results if not r.passed]
             if bad:
                 failed[units] = "%s failed on %s" % (name, " and ".join(r.detail for r in bad))
@@ -869,9 +996,14 @@ def _run_rows(root, rows, tracked, protected_files, pythons, timeout, execute, e
             line = "%s: ERROR | %s" % (row.id, problems[row.id])
         elif first in failed and not row.targets:  # (an id with recorded tests falls back to the KILL modules in _one_row)
             line = "%s: ERROR | baseline failed: %s" % (row.id, failed[first])
+        elif cut:  # after the ERROR cases: an id that needs no test run keeps its line, an id that would have run is NOT_RUN
+            try:
+                line = _one_row(root, row, run, baseline, True)[0]  # (dry: it reads the file and writes nothing)
+            except Exception as err:  # noqa: BLE001
+                line = "%s: ERROR | %s: %s" % (row.id, type(err).__name__, _clean(str(err)))
         else:
             try:
-                line, restored = _one_row(root, row, pythons, timeout, execute, baseline)
+                line, restored = _one_row(root, row, run, baseline, False)
             except Exception as err:  # noqa: BLE001
                 line, restored = "%s: ERROR | %s: %s" % (row.id, type(err).__name__, _clean(str(err))), True
             if restored:
@@ -887,9 +1019,11 @@ def _run_rows(root, rows, tracked, protected_files, pythons, timeout, execute, e
 
 
 def _write_output(env, items):
-    """Append ``items``, a list of (name, text, multiline), to the GITHUB_OUTPUT file: a multi-line output
-    ``name<<delimiter`` (the lines of a part), or the one line ``name=text`` (a number or a JSON list, never a newline);
-    the problem text, or ''.
+    """Append ``items``, a list of (name, text, False), to the GITHUB_OUTPUT file as the one line ``name=text`` each (a number,
+    a JSON list or the encoded lines of a part, never a newline); the problem text, or ''. The third value is kept for the
+    callers that pass it and must be exactly ``False``: the multi-line form ``name<<delimiter`` is gone
+    (no caller asks for it since Task CI30.T), and an item with any other third value (``True``, ``0``, ``None``, an int
+    subclass) is refused, with nothing written, as ``output item <name>: the third value must be exactly False``.
 
     GITHUB_OUTPUT missing: nothing is written (a local run; the summary fails ``no line`` for every id of the part).
     Set, it must be an absolute path (empty or relative: refused) of valid UTF-8 text (a lone surrogate or a surrogate-escaped
@@ -897,6 +1031,10 @@ def _write_output(env, items):
     another special file is refused (nothing blocks, nothing is followed), and so is a symbolic link in any parent component:
     every parent is opened as a directory with O_NOFOLLOW, one step at a time from the root (as ``open_target`` does), so a
     link swapped in after the check is refused too."""
+    for name, _text, multiline in items:
+        if multiline is not False:
+            return "output item %s: the third value must be exactly False (the multi-line form is not written), got %s" % (
+                _show(name), _show(multiline))
     path = env.get("GITHUB_OUTPUT")
     if path is None:
         return ""
@@ -910,7 +1048,6 @@ def _write_output(env, items):
     names = [name for name in raw.split(b"/") if name]
     if raw.endswith(b"/"):  # (a path of slashes only ends in one too, so ``names`` is never empty below)
         return "GITHUB_OUTPUT must name a file, got %s" % _show(path)
-    delim = "ci_mutants_" + secrets.token_hex(16)
     flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
     try:
         dfd = os.open("/", os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
@@ -928,8 +1065,8 @@ def _write_output(env, items):
         with os.fdopen(fd, "a", encoding="utf-8") as fh:  # the file object owns the descriptor from here
             if not stat.S_ISREG(os.fstat(fh.fileno()).st_mode):
                 return "GITHUB_OUTPUT is not a regular file"
-            for name, text, multiline in items:
-                fh.write("%s<<%s\n%s\n%s\n" % (name, delim, text, delim) if multiline else "%s=%s\n" % (name, text))
+            for name, text, _multiline in items:
+                fh.write("%s=%s\n" % (name, text))
     except OSError as err:
         return "cannot write GITHUB_OUTPUT (%s)" % (err.strerror or type(err).__name__)
     return ""
@@ -1016,12 +1153,13 @@ def _refusals(errors):
     return 1
 
 
-def _stale(root, head, row):
+def _stale(root, head, row, cache=None):
     """``PROVEN at <sha>`` (the sha of the proof) when ``row`` is proven at ``head``, else the one-line reason it is stale: its
     proof (read once per table) and its fingerprint go to ``ci_proofs.stale_reason``, which answers '' for a proven id. A
-    path or module that check refuses (a path with a space, say) makes the id stale, and the run then reports the refusal."""
+    path or module that check refuses (a path with a space, say) makes the id stale, and the run then reports the refusal.
+    ``cache`` is the command's one ``ci_proofs.PlanCache`` (or None: every read is made again); it changes no answer."""
     try:
-        why = ci_proofs.stale_reason(root, head, row.path, row.modules, row.proof, row.fp)
+        why = ci_proofs.stale_reason(root, head, row.path, row.modules, row.proof, row.fp, cache=cache)
     except ValueError as err:  # ci_proofs._Refused: fail closed, the id runs (or is sampled) and its path is reported there
         return "proof check refused (%s)" % _clean(str(err), 120)
     return why if why else PROVEN_PREFIX + row.proof[0]
@@ -1093,6 +1231,7 @@ def _make_plan(root, opts):
     if errors:
         return None, errors, tracked, rows
     mode, head = opts["--mode"], opts["--head"]
+    cache = ci_proofs.PlanCache()  # after the head and the tables are checked (_gather): one per command, never kept
     picked = set()
     if mode == "pr":
         by_table = {}
@@ -1105,7 +1244,7 @@ def _make_plan(root, opts):
         if mode == "full":  # the stream-end backstop: every id of every table runs on its whole KILL modules, no proof read
             entries.append((row, "RUN", "RUN full"))
             continue
-        why = _stale(root, head, row)
+        why = _stale(root, head, row, cache)
         row.targets = row.proof[2] if row.proof is not None else ()  # a stale id runs its recorded tests first
         if _proven(why):
             entries.append((row, "PROVEN", "PROVEN | at " + why[len(PROVEN_PREFIX):]))
@@ -1137,7 +1276,7 @@ def _command_plan(opts, root, env):
     return 0
 
 
-def _command_run(opts, root, execute, env):
+def _command_run(opts, root, execute, env, clock, start):
     plan, errors, tracked, rows = _make_plan(root, opts)
     if errors:
         return _refusals(errors)
@@ -1157,9 +1296,10 @@ def _command_run(opts, root, execute, env):
     todo = [r for r in plan.run if r.key in keys]
     _say("ci_mutants: part %d of %d: %d mutants" % (k, n, len(todo)))
     files = set(PROTECTED_FILES) | _import_closure(root, sorted({m for r in rows for m in r.modules}))
+    budget = opts.get("--budget", PART_BUDGET)
     errored = _run_rows(root, todo, tracked, {f.lower() for f in files}, opts["--python"],
-                        opts.get("--timeout", DEFAULT_TIMEOUT), execute, emit)
-    problem = _write_output(env, [("lines_%d" % k, "\n".join(lines), True)])
+                        opts.get("--timeout", DEFAULT_TIMEOUT), execute, emit, lambda: budget - (clock() - start))
+    problem = _write_output(env, [("lines_%d" % k, _encode_lines(lines), False)])
     if problem:
         _say("ERROR output: " + problem)
         return 1
@@ -1204,15 +1344,22 @@ def _command_summary(opts, root, env):
         if k > n and text != "":
             problems.append("FAIL job %d: lines past the plan's %d parts" % (k, n))
             continue
-        for text_line in text.split("\n"):  # the lines are cut at "\n" only
+        if text == "":  # no lines (a part that did not run: its ids fail ``no line`` below)
+            continue
+        try:
+            decoded = _decode_lines(text)
+        except _Refused as err:
+            problems.append("FAIL job %d: undecodable lines (%s)" % (k, err))
+            continue
+        for text_line in decoded:  # the lines are cut at "\n" only
             if text_line == "":
                 continue
             m = LINE.fullmatch(text_line)
             if m is None:
                 problems.append("FAIL job %d: unreadable line %s" % (k, _show(text_line)))
             else:
-                seen.setdefault(m.group(1), []).append((m.group(2), (m.group(3) or "")[3:]))
-    counts, listed, proof_lines = {}, [], []
+                seen.setdefault(m.group(1), []).append((m.group(2), (m.group(3) or "")[3:], k))
+    counts, listed, proof_lines, not_run = {}, [], [], {}
     for ident in sorted(set(seen) | set(expected)):
         got = seen.get(ident, [])
         if ident not in expected:
@@ -1222,8 +1369,10 @@ def _command_summary(opts, root, env):
         elif len(got) > 1:
             problems.append("FAIL %s: %d lines" % (ident, len(got)))
         else:
-            verdict, detail = got[0]
+            verdict, detail, part = got[0]
             counts[verdict] = counts.get(verdict, 0) + 1
+            if verdict == "NOT_RUN":  # listed per part below; the PROOF branch never takes it, so the id stays STALE
+                not_run.setdefault(part, []).append(ident)
             if verdict in ("NOT_APPLIED", "TIMEOUT", "ERROR"):
                 problems.append("FAIL %s: %s %s" % (ident, verdict, _clean(detail, 120)))
             elif verdict == "KILLED":
@@ -1231,6 +1380,8 @@ def _command_summary(opts, root, env):
             elif verdict in ("SURVIVED", "SPLIT"):
                 listed.append("%s: %s (%s) %s" % ("survivor" if verdict == "SURVIVED" else "split", ident,
                                                   expected[ident].table, _clean(detail, 120)))
+    for part in sorted(not_run):  # fail closed: a NOT_RUN id was never tried
+        problems.append("FAIL job %d: %d NOT_RUN ids: %s" % (part, len(not_run[part]), ", ".join(not_run[part])))
     if not plan.run:
         _say("ci_mutants: summary: no mutants to run (%d proven, %d not sampled)" % (len(plan.proven), len(plan.skipped)))
     else:
@@ -1249,11 +1400,13 @@ def _command_summary(opts, root, env):
     return 0
 
 
-def main(argv, root=None, execute=None, env=None):
+def main(argv, root=None, execute=None, env=None, clock=None):
     """Exit code of the command; see the module docstring. Exact types only (an exact type is accepted, a subclass is
     refused): ``argv`` an exact list of exact str; ``root`` None or an exact str; ``execute`` None or a callable; ``env``
-    None, an exact dict of exact str to exact str, or ``os.environ`` itself. Any other value: exit 2 and one
-    ``ci_mutants: refused:`` line on stderr, before anything runs."""
+    None, an exact dict of exact str to exact str, or ``os.environ`` itself; ``clock`` None (time.monotonic) or a callable
+    that returns the seconds as a number. Any other value: exit 2 and one ``ci_mutants: refused:`` line on stderr, before
+    anything runs. The clock is read once here, at entry, for the start of the part's budget; ``run`` reads it once more before
+    each run, until one cannot start."""
     if type(argv) is not list or any(type(a) is not str for a in argv):
         print("ci_mutants: refused: argv must be an exact list of exact str (a subclass, a tuple or another type is refused), "
               "got type %s" % _clean(type(argv).__name__, 40), file=sys.stderr)
@@ -1266,11 +1419,17 @@ def main(argv, root=None, execute=None, env=None):
         print("ci_mutants: refused: execute must be None or a callable, got type %s" % _clean(type(execute).__name__, 40),
               file=sys.stderr)
         return 2
+    if clock is not None and not callable(clock):
+        print("ci_mutants: refused: clock must be None or a callable, got type %s" % _clean(type(clock).__name__, 40),
+              file=sys.stderr)
+        return 2
     if env is not None and env is not os.environ and not (
             type(env) is dict and all(type(k) is str and type(v) is str for k, v in env.items())):
         print("ci_mutants: refused: env must be None, os.environ itself, or an exact dict of exact str to exact str (a "
               "subclass or another mapping is refused), got type %s" % _clean(type(env).__name__, 40), file=sys.stderr)
         return 2
+    clock = time.monotonic if clock is None else clock
+    start = clock()  # the part's budget runs from here
     root = os.path.abspath(root if root is not None else os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     try:
         command, opts = _parse(argv)
@@ -1282,7 +1441,7 @@ def main(argv, root=None, execute=None, env=None):
         if command == "plan":
             return _command_plan(opts, root, env)
         if command == "run":
-            return _command_run(opts, root, execute or _run_unittest, env)
+            return _command_run(opts, root, execute or _run_unittest, env, clock, start)
         return _command_summary(opts, root, env)
     except _Stop as stop:
         _say("ERROR %s: %s" % (stop.where, stop.message))
