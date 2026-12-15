@@ -5,11 +5,9 @@
 # the message parts of F-20261129-ppru.
 M = {
     'A1': ('scripts/release.py', '    if plugin.VERSION.match(text) is None:\n', '    if False:\n'),
-    'A2': ('scripts/release.py', '    if any(len(p) > MAX_COMPONENT_DIGITS for p in parts):\n', '    if any(len(p) > 4300 for p in parts):\n'),
     'A3': ('scripts/release.py', '    if not new_t > cur_t:\n', '    if new_t < cur_t:\n'),
     'A5': ('scripts/release.py', '    if not new_t > cur_t:\n', '    if not new_t[0] > cur_t[0]:\n'),
     'A6': ('scripts/release.py', '            if (date if arg == "--date" else root) is not None:\n', '            if False:\n'),
-    'C1': ('scripts/release.py', '    if not heads:\n', '    if False:\n'),
     'C2': ('scripts/release.py', '    if len(heads) > 1:\n', '    if len(heads) > 2:\n'),
     'C3': ('scripts/release.py', '    if not any(ln.strip() != "" for ln in lines[start + 1:end]):\n', '    if False:\n'),
     'C4': ('scripts/release.py', '        if lines[j].startswith("## ") or lines[j].startswith("# "):\n', '        if lines[j].startswith("## "):\n'),
@@ -17,19 +15,14 @@ M = {
     'D1': ('scripts/release.py', '_DATE = re.compile(r"([0-9]{4})-([0-9]{2})-([0-9]{2})\\Z")', '_DATE = re.compile(r"([0-9]{4})-([0-9]{2})-([0-9]{2})")'),
     'D2': ('scripts/release.py', '            datetime.date(int(m.group(1)), int(m.group(2)), int(m.group(3)))\n', '            pass\n'),
     'G1': ('scripts/release.py', '    dirty = gitinfo.dirty_paths(root)\n', '    dirty = __import__("subprocess").run(["git", "-C", root, "status", "--porcelain"], stdout=-1).stdout.decode().split()\n'),
-    'G2': ('scripts/release.py', '        if line == UNRELEASED:\n', '        if line.rstrip() == UNRELEASED:\n'),
     'H1': ('scripts/release.py', '        if stat.S_ISLNK(st.st_mode):\n', '        if False:\n'),
     'H2': ('scripts/release.py', '        if stat.S_ISDIR(st.st_mode):\n', '        if False:\n'),
-    'H3': ('scripts/release.py', '        if not stat.S_ISREG(st.st_mode):\n', '        if False:\n'),
     'H6': ('scripts/release.py', '    if not same:\n', '    if False:\n'),
     'H7': ('scripts/release.py', '        return b"".join(chunks).decode("utf-8")\n', '        return b"".join(chunks).decode("utf-8", "replace")\n'),
     'H8': ('scripts/release.py', 'json.loads(text[1:] if text.startswith(_BOM) else text,', 'json.loads(text,'),
-    'N1': ('scripts/release.py', '    _write_all(root, plan)\n    paths = ', '    _write_all(root, plan)\n    os.system("git -C %s tag mutant" % shlex.quote(root))\n    paths = '),
-    'N2': ('scripts/release.py', '"git tag -a %s -m %s <merge commit>"', '"git tag %s %s <merge commit>"'),
     'P1': ('scripts/release.py', '    if plugin.VERSION.match(text) is None:\n', '    if re.match(r"\\d+\\.\\d+\\.\\d+\\Z", text) is None:\n'),
     'P2': ('scripts/release.py', '    except _Refusal as e:\n        sys.stderr', '    except BaseException as e:\n        sys.stderr'),
     'P3': ('scripts/release.py', '    except GateError as e:\n        sys.stderr.write("release: %s\\n" % _safe(str(e)))\n        return 1\n', '    except Exception as e:\n        sys.stderr.write("release: %s\\n" % _safe(str(e)))\n        return 1\n'),
-    'R1-01': ('scripts/release.py', '_PRINTABLE_ASCII = re.compile(r"[\\x20-\\x7e]*")\n', '_PRINTABLE_ASCII = re.compile(r"[\\x20-\\x7e]*X")\n'),
     'R1-02': ('scripts/release.py', '        if len(literal.lstrip("-")) > plugin.MAX_DIGITS:\n', '        if len(literal.lstrip("-")) >= plugin.MAX_DIGITS:\n'),
     # R1-03, R1-09, R1-15, R1-16, R1-22 and R2-01 stay dropped (the reasons of fix round 2b: equivalent, or an extra id of a
     # message whose other id stays); R2-15 too (R2-17 stays)
@@ -39,47 +32,32 @@ M = {
     'R1-10': ('scripts/release.py', '            if key in out:\n', '            if key not in out:\n'),
     'R1-11': ('scripts/release.py', '    for what, name in (("the current branch", branch), ("base_branch", base)):\n', '    for what, name in (("the current branchX", branch), ("base_branch", base)):\n'),
     'R1-12': ('scripts/release.py', '    for what, name in (("the current branch", branch), ("base_branch", base)):\n', '    for what, name in (("the current branch", branch), ("base_branchX", base)):\n'),
-    'R1-20': ('scripts/release.py', '        if len(literal.lstrip("-")) > plugin.MAX_DIGITS:\n', '        if len(literal.lstrip("+")) > plugin.MAX_DIGITS:\n'),
-    'R1-21': ('scripts/release.py', '            raise _Refusal("%s: holds an integer of more than %d digits" % (rel, plugin.MAX_DIGITS))\n', '            raise _Refusal("%s: holds an integer of more than %d digitsX" % (rel, plugin.MAX_DIGITS))\n'),
     'R1-23': ('scripts/release.py', '                raise _Refusal(\'%s: repeated key "%s"\' % (rel, key))\n', '                raise _Refusal(\'%s: repeated key "%s"X\' % (rel, key))\n'),
     'R1-25': ('scripts/release.py', '            raise _Refusal("%s %s holds a character outside printable ASCII (U+0020-U+007E)" % (what, _shown(name)))\n', '            raise _Refusal("%s %s holds a character outside printable ASCII (U+0020-U+007E)" % (what, _shown(None)))\n'),
-    'R1-26': ('scripts/release.py', '    for what, name in (("the current branch", branch), ("base_branch", base)):\n', '    for what, name in (("the current branch", branch), ("base_branch", branch)):\n'),
     'R1-27': ('scripts/release.py', '    for what, name in (("the current branch", branch), ("base_branch", base)):\n', '    for what, name in (("the current branch", base), ("base_branch", base)):\n'),
     'R1-28': ('scripts/release.py', '        return _IntText(literal)\n', '        return int(literal)\n'),
-    'R1-29': ('scripts/release.py', '        return _IntText(literal)\n', '        return str(literal)\n'),
-    'R1-30': ('scripts/release.py', '        if _PRINTABLE_ASCII.fullmatch(name) is None:\n', '        if _PRINTABLE_ASCII.match(name) is None:\n'),
     'S1': ('scripts/release.py', '    if len(counts) == 1:\n', '    if True:\n'),
     'S10': ('scripts/release.py', "    if m is None:\n        raise _Refusal('%s: the framework_version", "    if False:\n        raise _Refusal('%s: the framework_version"),
     'S12': ('scripts/release.py', 'p.get("name") == PLUGIN_NAME]', 'p.get("name") is not None]'),
-    'S2': ('scripts/release.py', '    odd = ["%s holds %s" % (rel, v) for rel, v in versions if v != ref]\n', '    odd = ["%s holds %s" % (rel, v) for rel, v in versions]\n'),
-    'S5': ('scripts/release.py', '        if again != data:\n', '        if False:\n'),
     'S6': ('scripts/release.py', '    if block is None:\n', '    if False:\n'),
     'S9': ('scripts/release.py', '        if ln.startswith(_CONFIG_KEY):\n            lines[i]', '        if False:\n            lines[i]'),
     'T1': ('scripts/release.py', '    if dirty:\n', '    if False:\n'),
     'T2': ('scripts/release.py', '    dirty = gitinfo.dirty_paths(root)\n', '    dirty = gitinfo.unstaged_paths(root)\n'),
-    'T4': ('scripts/release.py', '    if branch == base:\n', '    if False:\n'),
     'T5': ('scripts/release.py', '    if branch is None:\n', '    if False:\n'),
     'X1': ('scripts/release.py', '    if type(argv) is not list:\n', '    if not isinstance(argv, list):\n'),
-    'X2': ('scripts/release.py', '        if type(arg) is not str:\n', '        if not isinstance(arg, str):\n'),
     'X3': ('scripts/release.py', '    for i, arg in enumerate(argv):\n        if type(arg)', '    for i, arg in enumerate([]):\n        if type(arg)'),
     # fix round 2 ids that stay (R2-05 the message, R2-12 and R2-13 the parse hooks, R2-14 is RF-D below, R2-17 the message,
     # R2-H2..R2-H7 by hand); R2-H1 is re-pointed at the comparison before each write
     'R2-05': ('scripts/release.py', '    return _Refusal("%s: holds a non-finite number" % rel)\n', '    return _Refusal("%s: holds a non-finite numberX" % rel)\n'),
     'R2-04': ('scripts/release.py', '        value = float(literal)\n', '        value = float(None)\n'),
     'R2-12': ('scripts/release.py', '                          parse_float=_parse_float(rel), parse_constant=_parse_constant(rel),\n', '                          parse_float=_parse_float(None), parse_constant=_parse_constant(rel),\n'),
-    'R2-13': ('scripts/release.py', '                          parse_float=_parse_float(rel), parse_constant=_parse_constant(rel),\n', '                          parse_float=_parse_float(rel), parse_constant=_parse_constant(None),\n'),
-    'R2-17': ('scripts/release.py', '                    raise fail("--root: %s changed during the run" % root)\n', '                    raise fail("--root: %s changed during the runX" % root)\n'),
-    'R2-H1': ('scripts/release.py', '                if _root_identity(root) != first:\n', '                if False:\n'),
     'R2-H2': ('scripts/release.py', '                          parse_float=_parse_float(rel), parse_constant=_parse_constant(rel),\n', '                          parse_float=_parse_float(rel),\n'),
     'R2-H3': ('scripts/release.py', '                          parse_float=_parse_float(rel), parse_constant=_parse_constant(rel),\n', '                          parse_constant=_parse_constant(rel),\n'),
     'R2-H4': ('scripts/release.py', '        if len(literal.lstrip("-")) > plugin.MAX_DIGITS:\n', '        if len(literal.lstrip("-")) > 640:\n'),
     'R2-H5': ('scripts/release.py', '    dirty = gitinfo.dirty_paths(root)\n    if dirty:\n        raise _Refusal("the tree is not clean: %s" % ", ".join(_safe(p) for p in dirty[:10]))\n    for what, name in (("the current branch", branch), ("base_branch", base)):\n        if _PRINTABLE_ASCII.fullmatch(name) is None:\n            raise _Refusal("%s %s holds a character outside printable ASCII (U+0020-U+007E)" % (what, _shown(name)))\n', '    for what, name in (("the current branch", branch), ("base_branch", base)):\n        if _PRINTABLE_ASCII.fullmatch(name) is None:\n            raise _Refusal("%s %s holds a character outside printable ASCII (U+0020-U+007E)" % (what, _shown(name)))\n    dirty = gitinfo.dirty_paths(root)\n    if dirty:\n        raise _Refusal("the tree is not clean: %s" % ", ".join(_safe(p) for p in dirty[:10]))\n'),
-    'R2-H6': ('scripts/release.py', '    base = cfg["base_branch"]\n    if branch == base:\n', '    base = cfg["base_branch"]\n    for what, name in (("the current branch", branch), ("base_branch", base)):\n        if _PRINTABLE_ASCII.fullmatch(name) is None:\n            raise _Refusal("%s %s holds a character outside printable ASCII (U+0020-U+007E)" % (what, _shown(name)))\n    if branch == base:\n'),
     'R2-H7': ('scripts/release.py', '    if block.kind != kind:\n', '    if block.kind != kind and False:\n'),
     # fix round 3 (F-20261129-b7rp): one id per distinct message
-    'R3-01': ('scripts/release.py', '(decimal digits, no leading zeros)', '(decimal digitsX, no leading zeros)'),
     'R3-02': ('scripts/release.py', 'a component of more than %d digits is refused', 'a component of more than %d digits is refusedX'),
-    'R3-03': ('scripts/release.py', 'is not a real date of the form YYYY-MM-DD', 'is not a real date of the form YYYY-MM-DDX'),
     'R3-04': ('scripts/release.py', 'must be a non-empty path without a NUL character', 'must be a non-empty path without a NUL characterX'),
     'R3-05': ('scripts/release.py', '_Refusal("--root: %s" % e)', '_Refusal("--root: %sX" % e)'),
     'R3-06': ('scripts/release.py', 'is not a regular file', 'is not a regular fileX'),
@@ -100,24 +78,18 @@ M = {
     'R3-16': ('scripts/release.py', '"; nothing written"', '"; nothing writtenX"'),
     'R3-19': ('scripts/release.py', '        except OSError as e:\n            raise _Refusal("%s: cannot be read (%s)" % (rel, e.strerror)) from None\n        if stat.S_ISLNK(st.st_mode):\n', '        except OSError as e:\n            raise _Refusal("%s: cannot be read (%s)X" % (rel, e.strerror)) from None\n        if stat.S_ISLNK(st.st_mode):\n'),
     'R3-20': ('scripts/release.py', '"%s: changed while it was being read"', '"%s: changed while it was being readX"'),
-    'R3-21': ('scripts/release.py', 'raise fail("%s: cannot be written (%s)" % (rel, e.strerror))', 'raise fail("%s: cannot be written (%s)X" % (rel, e.strerror))'),
     # F-20261129-6mhc: the spot mutant of review 4 (release.py:79, the index of an argv item in the TypeError reason)
     'R6-01': ('scripts/release.py', '            raise TypeError("argv[%d] must be a str, got %s" % (i, _type_name(arg)))\n', '            raise TypeError("argv[%d] must be a str, got %s" % (i + 1, _type_name(arg)))\n'),
     # Task 6R.2-F: one hand-picked id per changed condition and one per distinct new message of scripts/release.py
     'RF-A': ('scripts/release.py', '        d = managed._open_parents_at(root_fd, parts[:-1], False, True)\n', '        d = managed._open_parents_at(root_fd, parts[:-1], False, False)\n'),
-    'RF-B': ('scripts/release.py', '            managed._exact_name(d, parts[-1])\n', '            pass\n'),
-    'RF-C': ('scripts/release.py', '        if not first or (held.st_dev, held.st_ino) != first[1]:\n', '        if not first or (held.st_dev, held.st_ino) == first[1]:\n'),
     'RF-D': ('scripts/release.py', '                if _root_identity(root) != first:\n', '                if _root_identity(root) == first:\n'),
     'RF-E': ('scripts/release.py', '                managed._write_at(root_fd, rel, new, True)\n', '                managed._write_at(root_fd, rel, new, False)\n'),
     'RF-F': ('scripts/release.py', '            except managed.ManagedError as e:\n', '            except KeyError as e:\n'),
     'RF-G': ('scripts/release.py', '"--root: %s cannot be opened (%s)"', '"--root: %s cannot be opened (%s)X"'),
-    'RF-H1': ('scripts/release.py', '    if "\\r" not in text:\n', '    if False:\n'),
     'RF-H2': ('scripts/release.py', '    if text.count("\\r") == crlf and text.count("\\n") == crlf:\n', '    if text.count("\\r") == crlf or text.count("\\n") == crlf:\n'),
     'RF-H3': ('scripts/release.py', '    if "\\n" not in text:\n        return "lone CR"\n', '    if False:\n        return "lone CR"\n'),
-    'RF-I1': ('scripts/release.py', '("LF", "CRLF") if kind in ("plugin-json", "marketplace-json") else ("LF",)', '("LF",)'),
     'RF-I2': ('scripts/release.py', '    if found not in allowed:\n', '    if False:\n'),
     'RF-I3': ('scripts/release.py', '"%s: holds %s line ends; only %s are accepted"', '"%s: holds %s line ends; only %s are acceptedX"'),
-    'RF-J1': ('scripts/release.py', 're.compile(r" {0,3}#+[ \\t]*\\[?unreleased"', 're.compile(r"#+[ \\t]*\\[?unreleased"'),
     'RF-J2': ('scripts/release.py', 're.compile(r" {0,3}#+[ \\t]*\\[?unreleased"', 're.compile(r" {0,3}#+ *\\[?unreleased"'),
     'RF-J3': ('scripts/release.py', 're.compile(r" {0,3}#+[ \\t]*\\[?unreleased"', 're.compile(r" {0,3}#+[ \\t]*unreleased"'),
     'RF-K1': ('scripts/release.py', 'elif _NEAR_MISS.match(line) or (_SETEXT_TEXT', 'elif _NEAR_MISS.match(line) and (_SETEXT_TEXT'),
@@ -140,46 +112,72 @@ M = {
     # dropped W6: the changelog entry appended to the plan, a value computation that is neither a condition nor a guard statement (:84.1, line 100)
 }
 KILL = {
-    'A1': ('tests.test_release',), 'A2': ('tests.test_release',), 'A3': ('tests.test_release',),
+    'A1': ('tests.test_release',), 'A3': ('tests.test_release',),
     'A5': ('tests.test_release',), 'A6': ('tests.test_release',),
-    'C1': ('tests.test_release',), 'C2': ('tests.test_release',), 'C3': ('tests.test_release',),
+    'C2': ('tests.test_release',), 'C3': ('tests.test_release',),
     'C4': ('tests.test_release',), 'C8': ('tests.test_release',),
     'D1': ('tests.test_release',), 'D2': ('tests.test_release',),
-    'G1': ('tests.test_release',), 'G2': ('tests.test_release',), 'H1': ('tests.test_release',),
-    'H2': ('tests.test_release',), 'H3': ('tests.test_release',), 'H6': ('tests.test_release',),
+    'G1': ('tests.test_release',), 'H1': ('tests.test_release',),
+    'H2': ('tests.test_release',), 'H6': ('tests.test_release',),
     'H7': ('tests.test_release',), 'H8': ('tests.test_release',),
-    'N1': ('tests.test_release',), 'N2': ('tests.test_release',), 'P1': ('tests.test_release',),
+    'P1': ('tests.test_release',),
     'P2': ('tests.test_release',), 'P3': ('tests.test_release',),
-    'R1-01': ('tests.test_release',), 'R1-02': ('tests.test_release',), 'R1-05': ('tests.test_release',),
+    'R1-02': ('tests.test_release',), 'R1-05': ('tests.test_release',),
     'R1-06': ('tests.test_release',), 'R1-07': ('tests.test_release',), 'R1-10': ('tests.test_release',),
-    'R1-11': ('tests.test_release',), 'R1-12': ('tests.test_release',), 'R1-20': ('tests.test_release',),
-    'R1-21': ('tests.test_release',), 'R1-23': ('tests.test_release',), 'R1-25': ('tests.test_release',),
-    'R1-26': ('tests.test_release',), 'R1-27': ('tests.test_release',), 'R1-28': ('tests.test_release',),
-    'R1-29': ('tests.test_release',), 'R1-30': ('tests.test_release',),
+    'R1-11': ('tests.test_release',), 'R1-12': ('tests.test_release',),
+    'R1-23': ('tests.test_release',), 'R1-25': ('tests.test_release',),
+    'R1-27': ('tests.test_release',), 'R1-28': ('tests.test_release',),
     'S1': ('tests.test_release',), 'S10': ('tests.test_release',), 'S12': ('tests.test_release',),
-    'S2': ('tests.test_release',), 'S5': ('tests.test_release',), 'S6': ('tests.test_release',),
+    'S6': ('tests.test_release',),
     'S9': ('tests.test_release',),
     'T1': ('tests.test_release',), 'T2': ('tests.test_release',),
-    'T4': ('tests.test_release',), 'T5': ('tests.test_release',),
-    'X1': ('tests.test_release',), 'X2': ('tests.test_release',),
+    'T5': ('tests.test_release',),
+    'X1': ('tests.test_release',),
     'X3': ('tests.test_release',),
     'R2-04': ('tests.test_release',), 'R2-05': ('tests.test_release',), 'R2-12': ('tests.test_release',),
-    'R2-13': ('tests.test_release',), 'R2-17': ('tests.test_release',), 'R2-H1': ('tests.test_release',),
     'R2-H2': ('tests.test_release',), 'R2-H3': ('tests.test_release',), 'R2-H4': ('tests.test_release',),
-    'R2-H5': ('tests.test_release',), 'R2-H6': ('tests.test_release',), 'R2-H7': ('tests.test_release',),
-    'R3-01': ('tests.test_release',), 'R3-02': ('tests.test_release',), 'R3-03': ('tests.test_release',),
+    'R2-H5': ('tests.test_release',), 'R2-H7': ('tests.test_release',),
+    'R3-02': ('tests.test_release',),
     'R3-04': ('tests.test_release',), 'R3-05': ('tests.test_release',), 'R3-06': ('tests.test_release',),
     'R3-07': ('tests.test_release',), 'R3-08': ('tests.test_release',), 'R3-09': ('tests.test_release',),
     'R3-10': ('tests.test_release',), 'R3-11': ('tests.test_release',), 'R3-12': ('tests.test_release',),
     'R3-13': ('tests.test_release',), 'R3-14': ('tests.test_release',), 'R3-15': ('tests.test_release',),
     'R3-16': ('tests.test_release',), 'R3-17': ('tests.test_release',), 'R3-18': ('tests.test_release',),
-    'R3-19': ('tests.test_release',), 'R3-20': ('tests.test_release',), 'R3-21': ('tests.test_release',),
+    'R3-19': ('tests.test_release',), 'R3-20': ('tests.test_release',),
     'R6-01': ('tests.test_release',),
-    'RF-A': ('tests.test_release',), 'RF-B': ('tests.test_release',), 'RF-C': ('tests.test_release',),
+    'RF-A': ('tests.test_release',),
     'RF-D': ('tests.test_release',), 'RF-E': ('tests.test_release',), 'RF-F': ('tests.test_release',),
-    'RF-G': ('tests.test_release',), 'RF-H1': ('tests.test_release',), 'RF-H2': ('tests.test_release',),
-    'RF-H3': ('tests.test_release',), 'RF-I1': ('tests.test_release',), 'RF-I2': ('tests.test_release',),
-    'RF-I3': ('tests.test_release',), 'RF-J1': ('tests.test_release',), 'RF-J2': ('tests.test_release',),
+    'RF-G': ('tests.test_release',), 'RF-H2': ('tests.test_release',),
+    'RF-H3': ('tests.test_release',), 'RF-I2': ('tests.test_release',),
+    'RF-I3': ('tests.test_release',), 'RF-J2': ('tests.test_release',),
     'RF-J3': ('tests.test_release',), 'RF-K1': ('tests.test_release',), 'RF-K2': ('tests.test_release',),
     'RF-K3': ('tests.test_release',), 'RF-K4': ('tests.test_release',),
 }
+# dropped A2: proven e8a238e6, owner 3b / V2-64
+# dropped C1: proven e8a238e6, owner 3b / V2-64
+# dropped G2: proven e8a238e6, owner 3b / V2-64
+# dropped H3: proven e8a238e6, owner 3b / V2-64
+# dropped N1: proven e8a238e6, owner 3b / V2-64
+# dropped N2: proven e8a238e6, owner 3b / V2-64
+# dropped R1-01: proven e8a238e6, owner 3b / V2-64
+# dropped R1-20: proven e8a238e6, owner 3b / V2-64
+# dropped R1-21: proven e8a238e6, owner 3b / V2-64
+# dropped R1-26: proven e8a238e6, owner 3b / V2-64
+# dropped R1-29: proven e8a238e6, owner 3b / V2-64
+# dropped R1-30: proven e8a238e6, owner 3b / V2-64
+# dropped R2-13: proven e8a238e6, owner 3b / V2-64
+# dropped R2-17: proven e8a238e6, owner 3b / V2-64
+# dropped R2-H1: proven e8a238e6, owner 3b / V2-64
+# dropped R2-H6: proven e8a238e6, owner 3b / V2-64
+# dropped R3-01: proven e8a238e6, owner 3b / V2-64
+# dropped R3-03: proven e8a238e6, owner 3b / V2-64
+# dropped R3-21: proven e8a238e6, owner 3b / V2-64
+# dropped RF-B: proven e8a238e6, owner 3b / V2-64
+# dropped RF-C: proven e8a238e6, owner 3b / V2-64
+# dropped RF-H1: proven e8a238e6, owner 3b / V2-64
+# dropped RF-I1: proven e8a238e6, owner 3b / V2-64
+# dropped RF-J1: proven e8a238e6, owner 3b / V2-64
+# dropped S2: proven e8a238e6, owner 3b / V2-64
+# dropped S5: proven e8a238e6, owner 3b / V2-64
+# dropped T4: proven e8a238e6, owner 3b / V2-64
+# dropped X2: proven e8a238e6, owner 3b / V2-64

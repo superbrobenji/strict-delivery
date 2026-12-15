@@ -41,57 +41,9 @@
 #   bytes, so no pipe fills; the exit code is unchanged.
 # The dropped `--verify` of the probe (review 1 F-1, F-20261128-kc84) is a mutant of a test-module line too: never run; its
 # strength is shown by reading and by the two forms (v) and (vi) of test_self_adoption_base_forms.
-M = {
-    "RG-L-01": ("gates/lib/context.py", "    if type(cfg) is not dict:\n", "    if False:\n"),
-    "RG-L-02": ("gates/lib/context.py", "if type(cfg) is not dict:", "if type(cfg) is dict:"),
-    "RG-L-03": ("gates/lib/context.py", "if type(cfg) is not dict:", "if type(root) is not dict:"),
-    "RG-L-05": ("gates/lib/context.py", "\"cfg must be dict, got %s\"", "\"cfg is wrong, got %s\""),
-    "RG-L-07": ("gates/lib/context.py", "paths = cfg[\"paths\"]", "paths = cfg[\"path\"]"),
-    "RG-L-08": ("gates/lib/context.py", "    if type(paths) is not dict:\n", "    if False:\n"),
-    "RG-L-09": ("gates/lib/context.py", "type(paths) is not dict", "type(paths) is dict"),
-    "RG-L-10": ("gates/lib/context.py", "if type(paths) is not dict:", "if type(cfg) is not dict:"),
-    "RG-L-12": ("gates/lib/context.py", "\"cfg.paths must be dict, got %s\"", "\"cfg.paths is wrong, got %s\""),
-    "RG-L-14": ("gates/lib/context.py", "rel = paths[\"context\"]", "rel = paths[\"contexts\"]"),
-    "RG-L-15": ("gates/lib/context.py", "    if type(rel) is not str:\n        # exactly", "    if False:\n        # exactly"),
-    "RG-L-18": ("gates/lib/context.py", "        if issubclass(type(rel), str):\n", "        if False:\n"),
-    "RG-L-23": ("gates/lib/context.py", "\"rel: a str subclass is refused, got %s\"", "\"rel: a str subclass is wrong, got %s\""),
-    "RG-L-26": ("gates/lib/context.py", "(\"rel must be str, got %s\" % type(rel).__name__)\n    path", "(\"rel is not str, got %s\" % type(rel).__name__)\n    path"),
-    "RG-H1": ("gates/lib/context.py", "    rel = paths[\"context\"]\n    if type(rel) is not str:\n", "    rel = paths[\"context\"]\n    path = os.path.join(root, rel)\n    if type(rel) is not str:\n"),
-}
-KILL = {
-    "RG-L-01": ("tests.test_context_load_text",),
-    "RG-L-02": ("tests.test_context_load_text",),
-    "RG-L-03": ("tests.test_context_load_text",),
-    "RG-L-05": ("tests.test_context_load_text",),
-    "RG-L-07": ("tests.test_context_load_text",),
-    "RG-L-08": ("tests.test_context_load_text",),
-    "RG-L-09": ("tests.test_context_load_text",),
-    "RG-L-10": ("tests.test_context_load_text",),
-    "RG-L-12": ("tests.test_context_load_text",),
-    "RG-L-14": ("tests.test_context_load_text",),
-    "RG-L-15": ("tests.test_context_load_text",),
-    "RG-L-18": ("tests.test_context_load_text",),
-    "RG-L-23": ("tests.test_context_load_text",),
-    "RG-L-26": ("tests.test_context_load_text",),
-    "RG-H1": ("tests.test_context_load_text",),
-}
-GUARD = (
-    "RG-H1",
-    "RG-L-01",
-    "RG-L-02",
-    "RG-L-03",
-    "RG-L-05",
-    "RG-L-07",
-    "RG-L-08",
-    "RG-L-09",
-    "RG-L-10",
-    "RG-L-12",
-    "RG-L-14",
-    "RG-L-15",
-    "RG-L-18",
-    "RG-L-23",
-    "RG-L-26",
-)
+M = {}
+KILL = {}
+GUARD = ()
 # V2-65 trim (CImut T4, owner cuts 1, 2, 4 and 5 and the planted-bug drops list): 23 ids before, 15 kept, 8 dropped, 15 on a guard condition (GUARD)
 # dropped RG-L-16: V2-65 cut 4 (operand enumerated by tests.test_context_load_text.LoadRelSubclass.test_generated_rel_types_refused_before_any_read; kept RG-L-15) at gates/lib/context.py:230
 # dropped RG-L-17: V2-65 cut 4 (operand enumerated by tests.test_context_load_text.LoadRelSubclass.test_generated_rel_types_refused_before_any_read; kept RG-L-15) at gates/lib/context.py:230
@@ -101,3 +53,18 @@ GUARD = (
 # dropped RG-L-S1: V2-65 cut 5 (F-20261129-2hi6)
 # dropped RG-L-S2: V2-65 cut 5 (F-20261129-zkxa)
 # dropped RG-L-S3: V2-65 cut 5 (F-20261129-zkxa)
+# dropped RG-H1: proven e8a238e6, owner 3b / V2-64
+# dropped RG-L-01: proven 5eaa641b, owner 3b / V2-64
+# dropped RG-L-02: proven e8a238e6, owner 3b / V2-64
+# dropped RG-L-03: proven 5eaa641b, owner 3b / V2-64
+# dropped RG-L-05: proven 5eaa641b, owner 3b / V2-64
+# dropped RG-L-07: proven 5eaa641b, owner 3b / V2-64
+# dropped RG-L-08: proven 5eaa641b, owner 3b / V2-64
+# dropped RG-L-09: proven 5eaa641b, owner 3b / V2-64
+# dropped RG-L-10: proven 5eaa641b, owner 3b / V2-64
+# dropped RG-L-12: proven 5eaa641b, owner 3b / V2-64
+# dropped RG-L-14: proven 5eaa641b, owner 3b / V2-64
+# dropped RG-L-15: proven 5eaa641b, owner 3b / V2-64
+# dropped RG-L-18: proven 5eaa641b, owner 3b / V2-64
+# dropped RG-L-23: proven e8a238e6, owner 3b / V2-64
+# dropped RG-L-26: proven e8a238e6, owner 3b / V2-64

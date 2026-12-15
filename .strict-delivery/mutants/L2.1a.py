@@ -40,396 +40,202 @@
 # tests.ci_mutants' own functions); no id needed re-anchoring (the update moved no gates/ line).
 # The R1- ids on gates/ lines include the except clauses (F-20261128-v475); they remove, reorder or weaken a refusal and run only here.
 M = {
-    'S-pb14.12.const': ('gates/lib/prbody.py', 'MAX_BYTES = 1048576', 'MAX_BYTES = 1048577'),
-    'T-pb15.11.const': ('gates/lib/prbody.py', 'MARKERS = ("TBD", "TODO")', 'MARKERS = ("TBX", "TODO")'),
-    'T-pb15.18.const': ('gates/lib/prbody.py', 'MARKERS = ("TBD", "TODO")', 'MARKERS = ("TBD", "TODX")'),
-    'T-pb16.9.const': ('gates/lib/prbody.py', 'SLOTS = ("{{", "}}")', 'SLOTS = ("{x", "}}")'),
-    'T-pb16.15.const': ('gates/lib/prbody.py', 'SLOTS = ("{{", "}}")', 'SLOTS = ("{{", "}x")'),
-    'T-pb17.25.const': ('gates/lib/prbody.py', 'xyz_-")', 'xyz_")'),
-    'E-pb18.22.const': ('gates/lib/prbody.py', '\\\\x0e-\\\\x1f\\\\x7f]', '\\\\x0e-\\\\x1e\\\\x7f]'),
-    'E-pb19.7.const': ('gates/lib/prbody.py', '_BOM = b"\\xef\\xbb\\xbf"', '_BOM = b"\\xef\\xbb\\xbe"'),
-    'X-pb23.7.cmp': ('gates/lib/prbody.py', '    if type(value) is not kind:', '    if type(value) is kind:'),
-    'X-pb23.12.arg': ('gates/lib/prbody.py', 'if type(value) is not kind:', 'if type(name) is not kind:'),
-    'X-pb24.24.const': ('gates/lib/prbody.py', '"%s must be an exact %s, got %s"', '"%s must be exact %s, got %s"'),
-    'X-pb24.86.arg': ('gates/lib/prbody.py', 'type(value).__name__))', 'type(name).__name__))'),
-    'H-pb28.19.arg': ('gates/lib/prbody.py', 'code = getattr(e, "errno", None)', 'code = getattr(None, "errno", None)'),
-    'H-pb28.22.const': ('gates/lib/prbody.py', 'code = getattr(e, "errno", None)', 'code = getattr(e, "errno_", None)'),
-    'H-pb28.31.const': ('gates/lib/prbody.py', 'code = getattr(e, "errno", None)', 'code = getattr(e, "errno", errno.ENOENT)'),
-    'H-pb29.7.cmp': ('gates/lib/prbody.py', 'if code in (errno.ENOENT, errno.ENOTDIR):', 'if code not in (errno.ENOENT, errno.ENOTDIR):'),
-    'H-pb30.15.const': ('gates/lib/prbody.py', 'return "missing"', 'return "absent"'),
-    'H-pb31.7.cmp': ('gates/lib/prbody.py', 'if code == errno.ELOOP:', 'if code != errno.ELOOP:'),
-    'H-pb32.15.const': ('gates/lib/prbody.py', 'return "a symlink"', 'return "symlink"'),
-    'H-pb33.11.const': ('gates/lib/prbody.py', 'return "unreadable"', 'return "unreadable."'),
-    'X-pb39.11.const': ('gates/lib/prbody.py', '_exact("path", path, str)', '_exact("paths", path, str)'),
-    'X-pb39.19.arg': ('gates/lib/prbody.py', '_exact("path", path, str)', '_exact("path", "", str)'),
-    'X-pb39.25.arg': ('gates/lib/prbody.py', '_exact("path", path, str)', '_exact("path", path, object)'),
-    'PM-pb41.21.arg': ('gates/lib/prbody.py', 'os.open(path, os.O_RDONLY', 'os.open(path + "x", os.O_RDONLY'),
-    'H-pb41.27.arg': ('gates/lib/prbody.py', 'os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC', '0'),
-    'H-pb41.27.flag': ('gates/lib/prbody.py', 'os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC', 'os.O_WRONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC'),
-    'H-pb41.41.flag': ('gates/lib/prbody.py', 'os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC', 'os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC'),
-    'H-pb41.57.flag': ('gates/lib/prbody.py', 'os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC', 'os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC'),
-    'H-pb41.73.flag': ('gates/lib/prbody.py', 'os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC', 'os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK'),
-    'H-pb43.24.arg': ('gates/lib/prbody.py', 'raise GateError(_open_reason(e)) from None', 'raise GateError("unreadable") from None'),
-    'H-pb43.37.arg': ('gates/lib/prbody.py', 'GateError(_open_reason(e))', 'GateError(_open_reason(None))'),
-    'H-pb45.11.cond': ('gates/lib/prbody.py', 'if not stat.S_ISREG(os.fstat(fd).st_mode):', 'if False:'),
-    'PM-pb45.28.arg': ('gates/lib/prbody.py', 'S_ISREG(os.fstat(fd).st_mode)', 'S_ISREG(0o100000)'),
-    'PM-pb45.37.arg': ('gates/lib/prbody.py', 'S_ISREG(os.fstat(fd)', 'S_ISREG(os.fstat(0)'),
-    'H-pb46.28.const': ('gates/lib/prbody.py', 'raise GateError("not a regular file")', 'raise GateError("not regular")'),
-    'S-pb47.27.const': ('gates/lib/prbody.py', 'chunks, size = [], 0', 'chunks, size = [], 1'),
-    'S-pb48.14.cmp': ('gates/lib/prbody.py', 'while size <= MAX_BYTES:', 'while size < MAX_BYTES:'),
-    'H-pb49.28.arg': ('gates/lib/prbody.py', 'chunk = os.read(fd, MAX_BYTES + 1 - size)', 'chunk = os.read(fd + 1000, MAX_BYTES + 1 - size)'),
-    'S-pb49.32.arg': ('gates/lib/prbody.py', 'os.read(fd, MAX_BYTES + 1 - size)', 'os.read(fd, MAX_BYTES - size)'),
-    'S-pb49.44.const': ('gates/lib/prbody.py', 'MAX_BYTES + 1 - size', 'MAX_BYTES + 2 - size'),
-    'S-pb50.15.cond': ('gates/lib/prbody.py', '            if not chunk:', '            if chunk:'),
-    'S-pb52.26.arg': ('gates/lib/prbody.py', 'chunks.append(chunk)', 'chunks.append(b"")'),
-    'S-pb53.24.arg': ('gates/lib/prbody.py', 'size += len(chunk)', 'size += 0'),
-    'H-pb55.24.const': ('gates/lib/prbody.py', 'raise GateError("unreadable") from None', 'raise GateError("unreadable!") from None'),
-    'H-pb55.43.const': ('gates/lib/prbody.py', 'raise GateError("unreadable") from None', 'raise GateError("unreadable") from e'),
-    'PM-pb57.17.arg': ('gates/lib/prbody.py', 'os.close(fd)', 'os.close(fd + 1000)'),
-    'S-pb58.7.cmp': ('gates/lib/prbody.py', 'if size > MAX_BYTES:', 'if size >= MAX_BYTES:'),
-    'S-pb59.24.const': ('gates/lib/prbody.py', '"over %d bytes"', '"over %d byte"'),
-    'S-pb60.11.const': ('gates/lib/prbody.py', 'return b"".join(chunks)', 'return b"x".join(chunks)'),
-    'S-pb60.20.arg': ('gates/lib/prbody.py', 'b"".join(chunks)', 'b"".join([])'),
-    'E-pb65.21.const': ('gates/lib/prbody.py', 'return raw.count(b"\\n", 0, index) + 1', 'return raw.count(b"\\r", 0, index) + 1'),
-    'E-pb65.28.const': ('gates/lib/prbody.py', 'raw.count(b"\\n", 0, index)', 'raw.count(b"\\n", 1, index)'),
-    'E-pb65.31.arg': ('gates/lib/prbody.py', 'raw.count(b"\\n", 0, index)', 'raw.count(b"\\n", 0, 0)'),
-    'E-pb65.40.const': ('gates/lib/prbody.py', 'index) + 1', 'index) + 0'),
-    'X-pb71.11.const': ('gates/lib/prbody.py', '_exact("raw", raw, bytes)', '_exact("raws", raw, bytes)'),
-    'X-pb71.18.arg': ('gates/lib/prbody.py', '_exact("raw", raw, bytes)', '_exact("raw", b"", bytes)'),
-    'X-pb71.23.arg': ('gates/lib/prbody.py', '_exact("raw", raw, bytes)', '_exact("raw", raw, object)'),
-    'E-pb73.19.const': ('gates/lib/prbody.py', 'raw.decode("utf-8")', 'raw.decode("ascii")'),
-    'E-pb75.17.const': ('gates/lib/prbody.py', 'return [("encoding", "not UTF-8")]', 'return [("encodings", "not UTF-8")]'),
-    'E-pb75.29.const': ('gates/lib/prbody.py', 'return [("encoding", "not UTF-8")]', 'return [("encoding", "not utf-8")]'),
-    'E-pb76.7.cond': ('gates/lib/prbody.py', 'if raw.startswith(_BOM):', 'if False:'),
-    'E-pb76.22.arg': ('gates/lib/prbody.py', 'if raw.startswith(_BOM):', 'if raw.startswith(b""):'),
-    'E-pb77.17.const': ('gates/lib/prbody.py', 'return [("encoding", "starts with a byte order mark")]', 'return [("encodings", "starts with a byte order mark")]'),
-    'E-pb77.29.const': ('gates/lib/prbody.py', 'return [("encoding", "starts with a byte order mark")]', 'return [("encoding", "starts with a BOM")]'),
-    'E-pb78.18.const': ('gates/lib/prbody.py', 'cr = raw.find(b"\\r")', 'cr = raw.find(b"\\n")'),
-    'E-pb79.7.cmp': ('gates/lib/prbody.py', 'if cr >= 0:', 'if cr > 0:'),
-    'E-pb79.13.const': ('gates/lib/prbody.py', 'if cr >= 0:', 'if cr >= 1:'),
-    'E-pb80.17.const': ('gates/lib/prbody.py', 'return [("line-ending", "CR at line %d" % _line(raw, cr))]', 'return [("line-endings", "CR at line %d" % _line(raw, cr))]'),
-    'E-pb80.32.const': ('gates/lib/prbody.py', '"CR at line %d"', '"CR on line %d"'),
-    'E-pb80.56.arg': ('gates/lib/prbody.py', '"CR at line %d" % _line(raw, cr)', '"CR at line %d" % _line(b"", cr)'),
-    'E-pb80.61.arg': ('gates/lib/prbody.py', '"CR at line %d" % _line(raw, cr)', '"CR at line %d" % _line(raw, 0)'),
-    'E-pb81.26.arg': ('gates/lib/prbody.py', '_CONTROL.search(raw)', '_CONTROL.search(b"")'),
-    'E-pb82.7.cmp': ('gates/lib/prbody.py', 'if ctl is not None:', 'if ctl is None:'),
-    'E-pb82.18.const': ('gates/lib/prbody.py', 'if ctl is not None:', 'if ctl is not 0:'),
-    'E-pb83.17.const': ('gates/lib/prbody.py', 'return [("encoding", "control character', 'return [("encodings", "control character'),
-    'E-pb83.29.const': ('gates/lib/prbody.py', '"control character U+%04X at line %d"', '"control char U+%04X at line %d"'),
-    'E-pb83.94.arg': ('gates/lib/prbody.py', '"control character U+%04X at line %d" % (raw[ctl.start()], _line(raw, ctl.start()))', '"control character U+%04X at line %d" % (raw[ctl.start()], _line(b"", ctl.start()))'),
-    'E-pb83.99.arg': ('gates/lib/prbody.py', '_line(raw, ctl.start())', '_line(raw, 0)'),
-    'E-pb84.7.cond': ('gates/lib/prbody.py', 'if not raw.strip(b" \\t\\n"):', 'if False:'),
-    'E-pb84.21.const': ('gates/lib/prbody.py', 'raw.strip(b" \\t\\n")', 'raw.strip(b" \\n")'),
-    'E-pb85.17.const': ('gates/lib/prbody.py', 'return [("empty", "no text")]', 'return [("empties", "no text")]'),
-    'E-pb85.26.const': ('gates/lib/prbody.py', 'return [("empty", "no text")]', 'return [("empty", "no texts")]'),
-    'T-pb91.26.const': ('gates/lib/prbody.py', 'text[start - 1] if start > 0', 'text[start - 2] if start > 0'),
-    'T-pb91.32.cmp': ('gates/lib/prbody.py', 'if start > 0', 'if start >= 0'),
-    'T-pb91.40.const': ('gates/lib/prbody.py', 'if start > 0', 'if start > 1'),
-    'T-pb91.47.const': ('gates/lib/prbody.py', 'if start > 0 else ""', 'if start > 0 else "x"'),
-    'T-pb92.29.arg': ('gates/lib/prbody.py', 'text[start + len(token)] if', 'text[start + len("")] if'),
-    'T-pb92.40.cmp': ('gates/lib/prbody.py', 'if start + len(token) < len(text) else', 'if start + len(token) <= len(text) else'),
-    'T-pb92.52.arg': ('gates/lib/prbody.py', 'if start + len(token) < len(text) else', 'if start + len("") < len(text) else'),
-    'T-pb92.65.arg': ('gates/lib/prbody.py', '< len(text) else', '< len("") else'),
-    'T-pb92.76.const': ('gates/lib/prbody.py', '< len(text) else ""', '< len(text) else "x"'),
-    'T-pb93.11.and': ('gates/lib/prbody.py', 'return before not in _TOKEN_CHARS and after not in _TOKEN_CHARS', 'return True and after not in _TOKEN_CHARS'),
-    'T-pb93.11.cmp': ('gates/lib/prbody.py', 'return before not in _TOKEN_CHARS and', 'return before in _TOKEN_CHARS and'),
-    'T-pb93.42.and': ('gates/lib/prbody.py', 'return before not in _TOKEN_CHARS and after not in _TOKEN_CHARS', 'return before not in _TOKEN_CHARS and True'),
-    'T-pb93.42.cmp': ('gates/lib/prbody.py', 'and after not in _TOKEN_CHARS', 'and after in _TOKEN_CHARS'),
-    'X-pb99.11.const': ('gates/lib/prbody.py', '_exact("text", text, str)', '_exact("texts", text, str)'),
-    'X-pb99.19.arg': ('gates/lib/prbody.py', '_exact("text", text, str)', '_exact("text", "", str)'),
-    'X-pb99.25.arg': ('gates/lib/prbody.py', '_exact("text", text, str)', '_exact("text", text, object)'),
-    'T-pb102.22.arg': ('gates/lib/prbody.py', 'i = text.find(slot)\n', 'i = text.find("{{")\n'),
-    'T-pb103.14.cmp': ('gates/lib/prbody.py', '        while i >= 0:\n            found.append((i, slot))', '        while i > 0:\n            found.append((i, slot))'),
-    'T-pb103.19.const': ('gates/lib/prbody.py', '        while i >= 0:\n            found.append((i, slot))', '        while i >= 1:\n            found.append((i, slot))'),
-    'T-pb104.25.arg': ('gates/lib/prbody.py', 'found.append((i, slot))', 'found.append((i, "{{"))'),
-    'T-pb105.26.arg': ('gates/lib/prbody.py', 'i = text.find(slot, i + len(slot))', 'i = text.find("{{", i + len(slot))'),
-    'T-pb105.32.arg': ('gates/lib/prbody.py', 'i = text.find(slot, i + len(slot))', 'i = text.find(slot, i + 1)'),
-    'T-pb105.40.arg': ('gates/lib/prbody.py', 'i = text.find(slot, i + len(slot))', 'i = text.find(slot, i + len("x"))'),
-    'T-pb107.22.arg': ('gates/lib/prbody.py', 'i = text.find(marker)\n', 'i = text.find("TBD")\n'),
-    'T-pb108.14.cmp': ('gates/lib/prbody.py', '        while i >= 0:\n            if _bounded(text, i, marker):', '        while i > 0:\n            if _bounded(text, i, marker):'),
-    'T-pb108.19.const': ('gates/lib/prbody.py', '        while i >= 0:\n            if _bounded(text, i, marker):', '        while i >= 1:\n            if _bounded(text, i, marker):'),
-    'T-pb109.15.cond': ('gates/lib/prbody.py', 'if _bounded(text, i, marker):', 'if True:'),
-    'T-pb109.24.arg': ('gates/lib/prbody.py', '_bounded(text, i, marker)', '_bounded("", i, marker)'),
-    'T-pb109.30.arg': ('gates/lib/prbody.py', '_bounded(text, i, marker)', '_bounded(text, 0, marker)'),
-    'T-pb109.33.arg': ('gates/lib/prbody.py', '_bounded(text, i, marker)', '_bounded(text, i, "TBD")'),
-    'T-pb110.29.arg': ('gates/lib/prbody.py', 'found.append((i, marker))', 'found.append((i, "TBD"))'),
-    'T-pb111.26.arg': ('gates/lib/prbody.py', 'i = text.find(marker, i + 1)', 'i = text.find("TBD", i + 1)'),
-    'T-pb113.24.const': ('gates/lib/prbody.py', 'text.count("\\n", 0, i) + 1', 'text.count("\\r", 0, i) + 1'),
-    'T-pb113.30.const': ('gates/lib/prbody.py', 'text.count("\\n", 0, i) + 1', 'text.count("\\n", 1, i) + 1'),
-    'T-pb113.33.arg': ('gates/lib/prbody.py', 'text.count("\\n", 0, i) + 1', 'text.count("\\n", 0, 0) + 1'),
-    'T-pb113.38.const': ('gates/lib/prbody.py', 'text.count("\\n", 0, i) + 1', 'text.count("\\n", 0, i) + 0'),
-    'A-gp21.18.const': ('gates/gate_pr_body.py', 'p = gate_args("pr-body")', 'p = gate_args("pr-bodx")'),
-    'A-gp22.19.const': ('gates/gate_pr_body.py', 'p.add_argument("--body-file", default=None, action=_Once, help="the file holding the pull request body")', 'p.add_argument("--body-files", default=None, action=_Once, help="the file holding the pull request body")'),
-    'A-gp22.42.const': ('gates/gate_pr_body.py', 'p.add_argument("--body-file", default=None, action=_Once, help="the file holding the pull request body")', 'p.add_argument("--body-file", default="", action=_Once, help="the file holding the pull request body")'),
-    'A-gp22.55.arg': ('gates/gate_pr_body.py', 'p.add_argument("--body-file", default=None, action=_Once, help="the file holding the pull request body")', 'p.add_argument("--body-file", default=None, help="the file holding the pull request body")'),
-    'A-gp22.67.const': ('gates/gate_pr_body.py', 'p.add_argument("--body-file", default=None, action=_Once, help="the file holding the pull request body")', 'p.add_argument("--body-file", default=None, action=_Once, help="the file holding the pull request text")'),
-    'A-gp23.24.arg': ('gates/gate_pr_body.py', 'return p.parse_args(args)', 'return p.parse_args([])'),
-    'A-gp27.22.cmp': ('gates/gate_pr_body.py', 'if ns.root is not None else', 'if ns.root is None else'),
-    'A-gp27.37.const': ('gates/gate_pr_body.py', 'ns.root is not None else', 'ns.root is not "" else'),
-    'A-gp29.25.arg': ('gates/gate_pr_body.py', 'gitinfo.toplevel(root)', 'gitinfo.toplevel(".")'),
-    'A-gp33.24.const': ('gates/gate_pr_body.py', '"%s; run /strict-delivery:init"', '"%s; run init"'),
-    'A-gp38.15.arg': ('gates/gate_pr_body.py', 'ns = _args(args)', 'ns = _args([])'),
-    'A-gp40.7.cmp': ('gates/gate_pr_body.py', 'if path is None:', 'if path is not None:'),
-    'A-gp40.15.const': ('gates/gate_pr_body.py', 'if path is None:', 'if path is "":'),
-    'A-gp41.24.const': ('gates/gate_pr_body.py', '"--body-file is required"', '"--body-file required"'),
-    'A-gp42.7.cmp': ('gates/gate_pr_body.py', 'if path == "":', 'if path != "":'),
-    'A-gp42.15.const': ('gates/gate_pr_body.py', 'if path == "":', 'if path == "x":'),
-    'A-gp43.24.const': ('gates/gate_pr_body.py', '"--body-file: empty"', '"--body-file : empty"'),
-    'A-gp44.7.cmp': ('gates/gate_pr_body.py', 'if path == "-":', 'if path != "-":'),
-    'A-gp44.15.const': ('gates/gate_pr_body.py', 'if path == "-":', 'if path == "--":'),
-    'A-gp45.24.const': ('gates/gate_pr_body.py', '"--body-file -: standard input is not read"', '"--body-file -: stdin is not read"'),
-    'A-gp46.17.arg': ('gates/gate_pr_body.py', 'root = _root(ns)', 'root = _root(_args([]))'),
-    'A-gp47.16.arg': ('gates/gate_pr_body.py', 'config.load(root)', 'config.load(".")'),
-    'H-gp49.30.arg': ('gates/gate_pr_body.py', 'prbody.read_raw(path)', 'prbody.read_raw(path + "x")'),
-    'H-gp51.24.const': ('gates/gate_pr_body.py', '"--body-file %s: %s"', '"--body-file %s - %s"'),
-    'A-gp52.17.const': ('gates/gate_pr_body.py', 'res = Result("pr-body")', 'res = Result("pr-bod")'),
-    'E-gp53.36.arg': ('gates/gate_pr_body.py', 'prbody.text_problems(raw)', 'prbody.text_problems(b"x")'),
-    'E-gp54.7.cond': ('gates/gate_pr_body.py', 'if problems:', 'if False:'),
-    'E-gp55.17.const': ('gates/gate_pr_body.py', '"pr-body." + problems', '"pr-body_" + problems'),
-    'E-gp55.39.const': ('gates/gate_pr_body.py', 'res.fail("pr-body." + problems[0][0], problems[0][1])', 'res.fail("pr-body." + problems[1][0], problems[0][1])'),
-    'E-gp55.42.const': ('gates/gate_pr_body.py', 'res.fail("pr-body." + problems[0][0], problems[0][1])', 'res.fail("pr-body." + problems[0][1], problems[0][1])'),
-    'E-gp55.46.arg': ('gates/gate_pr_body.py', 'res.fail("pr-body." + problems[0][0], problems[0][1])', 'res.fail("pr-body." + problems[0][0], problems[0][0])'),
-    'E-gp55.55.const': ('gates/gate_pr_body.py', 'res.fail("pr-body." + problems[0][0], problems[0][1])', 'res.fail("pr-body." + problems[0][0], problems[1][1])'),
-    'E-gp58.47.arg': ('gates/gate_pr_body.py', 'prbody.placeholder_hits(raw.decode("utf-8"))', 'prbody.placeholder_hits("")'),
-    'E-gp58.58.const': ('gates/gate_pr_body.py', 'raw.decode("utf-8")', 'raw.decode("ascii")'),
-    'T-gp59.27.arg': ('gates/gate_pr_body.py', 'by_line.setdefault(line, []).append(token)', 'by_line.setdefault(1, []).append(token)'),
-    'T-gp59.33.arg': ('gates/gate_pr_body.py', 'by_line.setdefault(line, []).append(token)', 'by_line.setdefault(line, None).append(token)'),
-    'T-gp59.44.arg': ('gates/gate_pr_body.py', 'by_line.setdefault(line, []).append(token)', 'by_line.setdefault(line, []).append("x")'),
-    'T-gp60.23.arg': ('gates/gate_pr_body.py', 'for line in sorted(by_line):', 'for line in sorted(by_line, reverse=True):'),
-    'T-gp61.17.const': ('gates/gate_pr_body.py', '"pr-body.placeholder.%d"', '"pr-body.placeholders.%d"'),
-    'T-gp61.50.const': ('gates/gate_pr_body.py', '", ".join(by_line[line])', '"; ".join(by_line[line])'),
-    'T-gp61.60.arg': ('gates/gate_pr_body.py', '", ".join(by_line[line])', '", ".join(by_line[1])'),
-    'T-gp62.7.cond': ('gates/gate_pr_body.py', 'if not by_line:', 'if True:'),
-    'T-gp63.19.const': ('gates/gate_pr_body.py', '"pr-body.placeholders"', '"pr-body.placeholder"'),
-    'X-gp67.14.const': ('gates/gate_pr_body.py', 'def main(argv=None) -> int:', 'def main(argv=[]) -> int:'),
-    'X-gp68.7.and': ('gates/gate_pr_body.py', 'if argv is not None and (', 'if True and ('),
-    'X-gp68.7.cmp': ('gates/gate_pr_body.py', 'if argv is not None and (', 'if argv is None and ('),
-    'X-gp68.19.const': ('gates/gate_pr_body.py', 'if argv is not None and (', 'if argv is not "" and ('),
-    'X-gp68.29.and': ('gates/gate_pr_body.py', 'if argv is not None and (type(argv) is not list or any(type(a) is not str for a in argv)):', 'if argv is not None and False:'),
-    'X-gp68.29.cmp': ('gates/gate_pr_body.py', 'type(argv) is not list or', 'type(argv) is list or'),
-    'X-gp68.29.or': ('gates/gate_pr_body.py', '(type(argv) is not list or any(', '(False or any('),
-    'X-gp68.34.arg': ('gates/gate_pr_body.py', 'type(argv) is not list or', 'type(None) is not list or'),
-    'X-gp68.55.or': ('gates/gate_pr_body.py', 'or any(type(a) is not str for a in argv)', 'or False'),
-    'X-gp68.58.arg': ('gates/gate_pr_body.py', 'any(type(a) is not str for a in argv)', 'any([])'),
-    'X-gp68.59.cmp': ('gates/gate_pr_body.py', 'any(type(a) is not str for a in argv)', 'any(type(a) is str for a in argv)'),
-    'X-gp68.64.arg': ('gates/gate_pr_body.py', 'any(type(a) is not str for a in argv)', 'any(type(argv) is not str for a in argv)'),
-    'X-gp69.24.const': ('gates/gate_pr_body.py', '"argv must be None or an exact list of exact str, got %s"', '"argv must be an exact list of exact str, got %s"'),
-    'X-gp69.89.arg': ('gates/gate_pr_body.py', '% type(argv).__name__)', '% type(None).__name__)'),
-    'A-gp70.20.const': ('gates/gate_pr_body.py', 'run_gate("pr-body", check, argv)', 'run_gate("pr-bodx", check, argv)'),
-    'A-gp70.31.arg': ('gates/gate_pr_body.py', 'run_gate("pr-body", check, argv)', 'run_gate("pr-body", lambda a: check([]), argv)'),
-    'A-gp70.38.arg': ('gates/gate_pr_body.py', 'run_gate("pr-body", check, argv)', 'run_gate("pr-body", check, None)'),
     'R-gp73.3.cmp': ('gates/gate_pr_body.py', 'if __name__ == "__main__":', 'if __name__ != "__main__":'),
-    'R-gp73.15.const': ('gates/gate_pr_body.py', 'if __name__ == "__main__":', 'if __name__ == "__main_":'),
-    'R-gp74.13.arg': ('gates/gate_pr_body.py', 'sys.exit(main())', 'sys.exit(0)'),
-    'RO-gp44-46.swap': ('gates/gate_pr_body.py', '    if path == "-":\n        raise GateError("--body-file -: standard input is not read")\n    root = _root(ns)\n', '    root = _root(ns)\n    if path == "-":\n        raise GateError("--body-file -: standard input is not read")\n'),
-    'RO-gp46-47.swap': ('gates/gate_pr_body.py', '    root = _root(ns)\n    config.load(root)\n', '    config.load(ns.root if ns.root is not None else repo_root())\n    root = _root(ns)\n'),
-    'RO-gp47-51.swap': ('gates/gate_pr_body.py', '    config.load(root)\n    try:\n        raw = prbody.read_raw(path)\n    except GateError as e:\n        raise GateError("--body-file %s: %s" % (path, e)) from None\n', '    try:\n        raw = prbody.read_raw(path)\n    except GateError as e:\n        raise GateError("--body-file %s: %s" % (path, e)) from None\n    config.load(root)\n'),
-    'RO-gp53-59.swap': ('gates/gate_pr_body.py', '    problems = prbody.text_problems(raw)\n    if problems:\n        res.fail("pr-body." + problems[0][0], problems[0][1])\n        return res\n    by_line: dict = {}\n    for line, token in prbody.placeholder_hits(raw.decode("utf-8")):\n        by_line.setdefault(line, []).append(token)\n', '    by_line: dict = {}\n    for line, token in prbody.placeholder_hits(raw.decode("utf-8")):\n        by_line.setdefault(line, []).append(token)\n    problems = prbody.text_problems(raw)\n    if problems:\n        res.fail("pr-body." + problems[0][0], problems[0][1])\n        return res\n'),
-    'RO-gp58-61.swap': ('gates/gate_pr_body.py', '    for line, token in prbody.placeholder_hits(raw.decode("utf-8")):\n        by_line.setdefault(line, []).append(token)\n    for line in sorted(by_line):\n        res.fail("pr-body.placeholder.%d" % line, ", ".join(by_line[line]))\n', '    for line in sorted(by_line):\n        res.fail("pr-body.placeholder.%d" % line, ", ".join(by_line[line]))\n    for line, token in prbody.placeholder_hits(raw.decode("utf-8")):\n        by_line.setdefault(line, []).append(token)\n'),
-    'R1-H-pb42.12.exc': ('gates/lib/prbody.py', 'except (OSError, ValueError) as e:', 'except (KeyError, ValueError) as e:'),
-    'R1-H-pb42.21.exc': ('gates/lib/prbody.py', 'except (OSError, ValueError) as e:', 'except (OSError, KeyError) as e:'),
-    'R1-H-pb54.11.exc': ('gates/lib/prbody.py', 'except OSError:\n        raise GateError("unreadable") from None', 'except KeyError:\n        raise GateError("unreadable") from None'),
-    'R1-E-pb74.11.exc': ('gates/lib/prbody.py', 'except UnicodeDecodeError:', 'except KeyError:'),
-    'R1-E-pb75.8.body': ('gates/lib/prbody.py', 'return [("encoding", "not UTF-8")]', 'return []'),
-    'R1-A-gp30.11.exc': ('gates/gate_pr_body.py', 'except gitinfo.GitNotFound:', 'except KeyError:'),
-    'R1-A-gp31.8.body': ('gates/gate_pr_body.py', 'except gitinfo.GitNotFound:\n        raise\n', 'except gitinfo.GitNotFound:\n        raise GateError("x")\n'),
-    'R1-A-gp32.11.exc': ('gates/gate_pr_body.py', 'except GateError as e:\n        raise GateError("%s; run', 'except KeyError as e:\n        raise GateError("%s; run'),
-    'R1-H-gp50.11.exc': ('gates/gate_pr_body.py', 'except GateError as e:\n        raise GateError("--body-file', 'except KeyError as e:\n        raise GateError("--body-file'),
 }
 KILL = {
-    'S-pb14.12.const': ('tests.test_gate_pr_body',),
-    'T-pb15.11.const': ('tests.test_gate_pr_body',),
-    'T-pb15.18.const': ('tests.test_gate_pr_body',),
-    'T-pb16.9.const': ('tests.test_gate_pr_body',),
-    'T-pb16.15.const': ('tests.test_gate_pr_body',),
-    'T-pb17.25.const': ('tests.test_gate_pr_body',),
-    'E-pb18.22.const': ('tests.test_gate_pr_body',),
-    'E-pb19.7.const': ('tests.test_gate_pr_body',),
-    'X-pb23.7.cmp': ('tests.test_gate_pr_body',),
-    'X-pb23.12.arg': ('tests.test_gate_pr_body',),
-    'X-pb24.24.const': ('tests.test_gate_pr_body',),
-    'X-pb24.86.arg': ('tests.test_gate_pr_body',),
-    'H-pb28.19.arg': ('tests.test_gate_pr_body',),
-    'H-pb28.22.const': ('tests.test_gate_pr_body',),
-    'H-pb28.31.const': ('tests.test_gate_pr_body',),
-    'H-pb29.7.cmp': ('tests.test_gate_pr_body',),
-    'H-pb30.15.const': ('tests.test_gate_pr_body',),
-    'H-pb31.7.cmp': ('tests.test_gate_pr_body',),
-    'H-pb32.15.const': ('tests.test_gate_pr_body',),
-    'H-pb33.11.const': ('tests.test_gate_pr_body',),
-    'X-pb39.11.const': ('tests.test_gate_pr_body',),
-    'X-pb39.19.arg': ('tests.test_gate_pr_body',),
-    'X-pb39.25.arg': ('tests.test_gate_pr_body',),
-    'PM-pb41.21.arg': ('tests.test_gate_pr_body',),
-    'H-pb41.27.arg': ('tests.test_gate_pr_body',),
-    'H-pb41.27.flag': ('tests.test_gate_pr_body',),
-    'H-pb41.41.flag': ('tests.test_gate_pr_body',),
-    'H-pb41.57.flag': ('tests.test_gate_pr_body',),
-    'H-pb41.73.flag': ('tests.test_gate_pr_body',),
-    'H-pb43.24.arg': ('tests.test_gate_pr_body',),
-    'H-pb43.37.arg': ('tests.test_gate_pr_body',),
-    'H-pb45.11.cond': ('tests.test_gate_pr_body',),
-    'PM-pb45.28.arg': ('tests.test_gate_pr_body',),
-    'PM-pb45.37.arg': ('tests.test_gate_pr_body',),
-    'H-pb46.28.const': ('tests.test_gate_pr_body',),
-    'S-pb47.27.const': ('tests.test_gate_pr_body',),
-    'S-pb48.14.cmp': ('tests.test_gate_pr_body',),
-    'H-pb49.28.arg': ('tests.test_gate_pr_body',),
-    'S-pb49.32.arg': ('tests.test_gate_pr_body',),
-    'S-pb49.44.const': ('tests.test_gate_pr_body',),
-    'S-pb50.15.cond': ('tests.test_gate_pr_body',),
-    'S-pb52.26.arg': ('tests.test_gate_pr_body',),
-    'S-pb53.24.arg': ('tests.test_gate_pr_body',),
-    'H-pb55.24.const': ('tests.test_gate_pr_body',),
-    'H-pb55.43.const': ('tests.test_gate_pr_body',),
-    'PM-pb57.17.arg': ('tests.test_gate_pr_body',),
-    'S-pb58.7.cmp': ('tests.test_gate_pr_body',),
-    'S-pb59.24.const': ('tests.test_gate_pr_body',),
-    'S-pb60.11.const': ('tests.test_gate_pr_body',),
-    'S-pb60.20.arg': ('tests.test_gate_pr_body',),
-    'E-pb65.21.const': ('tests.test_gate_pr_body',),
-    'E-pb65.28.const': ('tests.test_gate_pr_body',),
-    'E-pb65.31.arg': ('tests.test_gate_pr_body',),
-    'E-pb65.40.const': ('tests.test_gate_pr_body',),
-    'X-pb71.11.const': ('tests.test_gate_pr_body',),
-    'X-pb71.18.arg': ('tests.test_gate_pr_body',),
-    'X-pb71.23.arg': ('tests.test_gate_pr_body',),
-    'E-pb73.19.const': ('tests.test_gate_pr_body',),
-    'E-pb75.17.const': ('tests.test_gate_pr_body',),
-    'E-pb75.29.const': ('tests.test_gate_pr_body',),
-    'E-pb76.7.cond': ('tests.test_gate_pr_body',),
-    'E-pb76.22.arg': ('tests.test_gate_pr_body',),
-    'E-pb77.17.const': ('tests.test_gate_pr_body',),
-    'E-pb77.29.const': ('tests.test_gate_pr_body',),
-    'E-pb78.18.const': ('tests.test_gate_pr_body',),
-    'E-pb79.7.cmp': ('tests.test_gate_pr_body',),
-    'E-pb79.13.const': ('tests.test_gate_pr_body',),
-    'E-pb80.17.const': ('tests.test_gate_pr_body',),
-    'E-pb80.32.const': ('tests.test_gate_pr_body',),
-    'E-pb80.56.arg': ('tests.test_gate_pr_body',),
-    'E-pb80.61.arg': ('tests.test_gate_pr_body',),
-    'E-pb81.26.arg': ('tests.test_gate_pr_body',),
-    'E-pb82.7.cmp': ('tests.test_gate_pr_body',),
-    'E-pb82.18.const': ('tests.test_gate_pr_body',),
-    'E-pb83.17.const': ('tests.test_gate_pr_body',),
-    'E-pb83.29.const': ('tests.test_gate_pr_body',),
-    'E-pb83.94.arg': ('tests.test_gate_pr_body',),
-    'E-pb83.99.arg': ('tests.test_gate_pr_body',),
-    'E-pb84.7.cond': ('tests.test_gate_pr_body',),
-    'E-pb84.21.const': ('tests.test_gate_pr_body',),
-    'E-pb85.17.const': ('tests.test_gate_pr_body',),
-    'E-pb85.26.const': ('tests.test_gate_pr_body',),
-    'T-pb91.26.const': ('tests.test_gate_pr_body',),
-    'T-pb91.32.cmp': ('tests.test_gate_pr_body',),
-    'T-pb91.40.const': ('tests.test_gate_pr_body',),
-    'T-pb91.47.const': ('tests.test_gate_pr_body',),
-    'T-pb92.29.arg': ('tests.test_gate_pr_body',),
-    'T-pb92.40.cmp': ('tests.test_gate_pr_body',),
-    'T-pb92.52.arg': ('tests.test_gate_pr_body',),
-    'T-pb92.65.arg': ('tests.test_gate_pr_body',),
-    'T-pb92.76.const': ('tests.test_gate_pr_body',),
-    'T-pb93.11.and': ('tests.test_gate_pr_body',),
-    'T-pb93.11.cmp': ('tests.test_gate_pr_body',),
-    'T-pb93.42.and': ('tests.test_gate_pr_body',),
-    'T-pb93.42.cmp': ('tests.test_gate_pr_body',),
-    'X-pb99.11.const': ('tests.test_gate_pr_body',),
-    'X-pb99.19.arg': ('tests.test_gate_pr_body',),
-    'X-pb99.25.arg': ('tests.test_gate_pr_body',),
-    'T-pb102.22.arg': ('tests.test_gate_pr_body',),
-    'T-pb103.14.cmp': ('tests.test_gate_pr_body',),
-    'T-pb103.19.const': ('tests.test_gate_pr_body',),
-    'T-pb104.25.arg': ('tests.test_gate_pr_body',),
-    'T-pb105.26.arg': ('tests.test_gate_pr_body',),
-    'T-pb105.32.arg': ('tests.test_gate_pr_body',),
-    'T-pb105.40.arg': ('tests.test_gate_pr_body',),
-    'T-pb107.22.arg': ('tests.test_gate_pr_body',),
-    'T-pb108.14.cmp': ('tests.test_gate_pr_body',),
-    'T-pb108.19.const': ('tests.test_gate_pr_body',),
-    'T-pb109.15.cond': ('tests.test_gate_pr_body',),
-    'T-pb109.24.arg': ('tests.test_gate_pr_body',),
-    'T-pb109.30.arg': ('tests.test_gate_pr_body',),
-    'T-pb109.33.arg': ('tests.test_gate_pr_body',),
-    'T-pb110.29.arg': ('tests.test_gate_pr_body',),
-    'T-pb111.26.arg': ('tests.test_gate_pr_body',),
-    'T-pb113.24.const': ('tests.test_gate_pr_body',),
-    'T-pb113.30.const': ('tests.test_gate_pr_body',),
-    'T-pb113.33.arg': ('tests.test_gate_pr_body',),
-    'T-pb113.38.const': ('tests.test_gate_pr_body',),
-    'A-gp21.18.const': ('tests.test_gate_pr_body',),
-    'A-gp22.19.const': ('tests.test_gate_pr_body',),
-    'A-gp22.42.const': ('tests.test_gate_pr_body',),
-    'A-gp22.55.arg': ('tests.test_gate_pr_body',),
-    'A-gp22.67.const': ('tests.test_gate_pr_body',),
-    'A-gp23.24.arg': ('tests.test_gate_pr_body',),
-    'A-gp27.22.cmp': ('tests.test_gate_pr_body',),
-    'A-gp27.37.const': ('tests.test_gate_pr_body',),
-    'A-gp29.25.arg': ('tests.test_gate_pr_body',),
-    'A-gp33.24.const': ('tests.test_gate_pr_body',),
-    'A-gp38.15.arg': ('tests.test_gate_pr_body',),
-    'A-gp40.7.cmp': ('tests.test_gate_pr_body',),
-    'A-gp40.15.const': ('tests.test_gate_pr_body',),
-    'A-gp41.24.const': ('tests.test_gate_pr_body',),
-    'A-gp42.7.cmp': ('tests.test_gate_pr_body',),
-    'A-gp42.15.const': ('tests.test_gate_pr_body',),
-    'A-gp43.24.const': ('tests.test_gate_pr_body',),
-    'A-gp44.7.cmp': ('tests.test_gate_pr_body',),
-    'A-gp44.15.const': ('tests.test_gate_pr_body',),
-    'A-gp45.24.const': ('tests.test_gate_pr_body',),
-    'A-gp46.17.arg': ('tests.test_gate_pr_body',),
-    'A-gp47.16.arg': ('tests.test_gate_pr_body',),
-    'H-gp49.30.arg': ('tests.test_gate_pr_body',),
-    'H-gp51.24.const': ('tests.test_gate_pr_body',),
-    'A-gp52.17.const': ('tests.test_gate_pr_body',),
-    'E-gp53.36.arg': ('tests.test_gate_pr_body',),
-    'E-gp54.7.cond': ('tests.test_gate_pr_body',),
-    'E-gp55.17.const': ('tests.test_gate_pr_body',),
-    'E-gp55.39.const': ('tests.test_gate_pr_body',),
-    'E-gp55.42.const': ('tests.test_gate_pr_body',),
-    'E-gp55.46.arg': ('tests.test_gate_pr_body',),
-    'E-gp55.55.const': ('tests.test_gate_pr_body',),
-    'E-gp58.47.arg': ('tests.test_gate_pr_body',),
-    'E-gp58.58.const': ('tests.test_gate_pr_body',),
-    'T-gp59.27.arg': ('tests.test_gate_pr_body',),
-    'T-gp59.33.arg': ('tests.test_gate_pr_body',),
-    'T-gp59.44.arg': ('tests.test_gate_pr_body',),
-    'T-gp60.23.arg': ('tests.test_gate_pr_body',),
-    'T-gp61.17.const': ('tests.test_gate_pr_body',),
-    'T-gp61.50.const': ('tests.test_gate_pr_body',),
-    'T-gp61.60.arg': ('tests.test_gate_pr_body',),
-    'T-gp62.7.cond': ('tests.test_gate_pr_body',),
-    'T-gp63.19.const': ('tests.test_gate_pr_body',),
-    'X-gp67.14.const': ('tests.test_gate_pr_body',),
-    'X-gp68.7.and': ('tests.test_gate_pr_body',),
-    'X-gp68.7.cmp': ('tests.test_gate_pr_body',),
-    'X-gp68.19.const': ('tests.test_gate_pr_body',),
-    'X-gp68.29.and': ('tests.test_gate_pr_body',),
-    'X-gp68.29.cmp': ('tests.test_gate_pr_body',),
-    'X-gp68.29.or': ('tests.test_gate_pr_body',),
-    'X-gp68.34.arg': ('tests.test_gate_pr_body',),
-    'X-gp68.55.or': ('tests.test_gate_pr_body',),
-    'X-gp68.58.arg': ('tests.test_gate_pr_body',),
-    'X-gp68.59.cmp': ('tests.test_gate_pr_body',),
-    'X-gp68.64.arg': ('tests.test_gate_pr_body',),
-    'X-gp69.24.const': ('tests.test_gate_pr_body',),
-    'X-gp69.89.arg': ('tests.test_gate_pr_body',),
-    'A-gp70.20.const': ('tests.test_gate_pr_body',),
-    'A-gp70.31.arg': ('tests.test_gate_pr_body',),
-    'A-gp70.38.arg': ('tests.test_gate_pr_body',),
     'R-gp73.3.cmp': ('tests.test_gate_pr_body',),
-    'R-gp73.15.const': ('tests.test_gate_pr_body',),
-    'R-gp74.13.arg': ('tests.test_gate_pr_body',),
-    'RO-gp44-46.swap': ('tests.test_gate_pr_body',),
-    'RO-gp46-47.swap': ('tests.test_gate_pr_body',),
-    'RO-gp47-51.swap': ('tests.test_gate_pr_body',),
-    'RO-gp53-59.swap': ('tests.test_gate_pr_body',),
-    'RO-gp58-61.swap': ('tests.test_gate_pr_body',),
-    'R1-H-pb42.12.exc': ('tests.test_gate_pr_body',),
-    'R1-H-pb42.21.exc': ('tests.test_gate_pr_body',),
-    'R1-H-pb54.11.exc': ('tests.test_gate_pr_body',),
-    'R1-E-pb74.11.exc': ('tests.test_gate_pr_body',),
-    'R1-E-pb75.8.body': ('tests.test_gate_pr_body',),
-    'R1-A-gp30.11.exc': ('tests.test_gate_pr_body',),
-    'R1-A-gp31.8.body': ('tests.test_gate_pr_body',),
-    'R1-A-gp32.11.exc': ('tests.test_gate_pr_body',),
-    'R1-H-gp50.11.exc': ('tests.test_gate_pr_body',),
 }
+# dropped A-gp21.18.const: proven ef85f9ef, owner 3b / V2-64
+# dropped A-gp22.19.const: proven ef85f9ef, owner 3b / V2-64
+# dropped A-gp22.42.const: proven ef85f9ef, owner 3b / V2-64
+# dropped A-gp22.55.arg: proven e8a238e6, owner 3b / V2-64
+# dropped A-gp22.67.const: proven ef85f9ef, owner 3b / V2-64
+# dropped A-gp23.24.arg: proven e8a238e6, owner 3b / V2-64
+# dropped A-gp27.22.cmp: proven ef85f9ef, owner 3b / V2-64
+# dropped A-gp27.37.const: proven ef85f9ef, owner 3b / V2-64
+# dropped A-gp29.25.arg: proven ef85f9ef, owner 3b / V2-64
+# dropped A-gp33.24.const: proven ef85f9ef, owner 3b / V2-64
+# dropped A-gp38.15.arg: proven e8a238e6, owner 3b / V2-64
+# dropped A-gp40.15.const: proven e8a238e6, owner 3b / V2-64
+# dropped A-gp40.7.cmp: proven e8a238e6, owner 3b / V2-64
+# dropped A-gp41.24.const: proven ef85f9ef, owner 3b / V2-64
+# dropped A-gp42.15.const: proven ef85f9ef, owner 3b / V2-64
+# dropped A-gp42.7.cmp: proven ef85f9ef, owner 3b / V2-64
+# dropped A-gp43.24.const: proven ef85f9ef, owner 3b / V2-64
+# dropped A-gp44.15.const: proven ef85f9ef, owner 3b / V2-64
+# dropped A-gp44.7.cmp: proven ef85f9ef, owner 3b / V2-64
+# dropped A-gp45.24.const: proven ef85f9ef, owner 3b / V2-64
+# dropped A-gp46.17.arg: proven ef85f9ef, owner 3b / V2-64
+# dropped A-gp47.16.arg: proven e8a238e6, owner 3b / V2-64
+# dropped A-gp52.17.const: proven ef85f9ef, owner 3b / V2-64
+# dropped A-gp70.20.const: proven ef85f9ef, owner 3b / V2-64
+# dropped A-gp70.31.arg: proven ef85f9ef, owner 3b / V2-64
+# dropped A-gp70.38.arg: proven ef85f9ef, owner 3b / V2-64
+# dropped E-gp53.36.arg: proven ef85f9ef, owner 3b / V2-64
+# dropped E-gp54.7.cond: proven ef85f9ef, owner 3b / V2-64
+# dropped E-gp55.17.const: proven ef85f9ef, owner 3b / V2-64
+# dropped E-gp55.39.const: proven ef85f9ef, owner 3b / V2-64
+# dropped E-gp55.42.const: proven ef85f9ef, owner 3b / V2-64
+# dropped E-gp55.46.arg: proven ef85f9ef, owner 3b / V2-64
+# dropped E-gp55.55.const: proven ef85f9ef, owner 3b / V2-64
+# dropped E-gp58.47.arg: proven e8a238e6, owner 3b / V2-64
+# dropped E-gp58.58.const: proven ef85f9ef, owner 3b / V2-64
+# dropped E-pb18.22.const: proven e8a238e6, owner 3b / V2-64
+# dropped E-pb19.7.const: proven ef85f9ef, owner 3b / V2-64
+# dropped E-pb65.21.const: proven ef85f9ef, owner 3b / V2-64
+# dropped E-pb65.28.const: proven e8a238e6, owner 3b / V2-64
+# dropped E-pb65.31.arg: proven e8a238e6, owner 3b / V2-64
+# dropped E-pb65.40.const: proven ef85f9ef, owner 3b / V2-64
+# dropped E-pb73.19.const: proven ef85f9ef, owner 3b / V2-64
+# dropped E-pb75.17.const: proven ef85f9ef, owner 3b / V2-64
+# dropped E-pb75.29.const: proven ef85f9ef, owner 3b / V2-64
+# dropped E-pb76.22.arg: proven e8a238e6, owner 3b / V2-64
+# dropped E-pb76.7.cond: proven ef85f9ef, owner 3b / V2-64
+# dropped E-pb77.17.const: proven ef85f9ef, owner 3b / V2-64
+# dropped E-pb77.29.const: proven ef85f9ef, owner 3b / V2-64
+# dropped E-pb78.18.const: proven ef85f9ef, owner 3b / V2-64
+# dropped E-pb79.13.const: proven ef85f9ef, owner 3b / V2-64
+# dropped E-pb79.7.cmp: proven ef85f9ef, owner 3b / V2-64
+# dropped E-pb80.17.const: proven ef85f9ef, owner 3b / V2-64
+# dropped E-pb80.32.const: proven ef85f9ef, owner 3b / V2-64
+# dropped E-pb80.56.arg: proven ef85f9ef, owner 3b / V2-64
+# dropped E-pb80.61.arg: proven ef85f9ef, owner 3b / V2-64
+# dropped E-pb81.26.arg: proven ef85f9ef, owner 3b / V2-64
+# dropped E-pb82.18.const: proven ef85f9ef, owner 3b / V2-64
+# dropped E-pb82.7.cmp: proven ef85f9ef, owner 3b / V2-64
+# dropped E-pb83.17.const: proven ef85f9ef, owner 3b / V2-64
+# dropped E-pb83.29.const: proven ef85f9ef, owner 3b / V2-64
+# dropped E-pb83.94.arg: proven ef85f9ef, owner 3b / V2-64
+# dropped E-pb83.99.arg: proven ef85f9ef, owner 3b / V2-64
+# dropped E-pb84.21.const: proven ef85f9ef, owner 3b / V2-64
+# dropped E-pb84.7.cond: proven e8a238e6, owner 3b / V2-64
+# dropped E-pb85.17.const: proven ef85f9ef, owner 3b / V2-64
+# dropped E-pb85.26.const: proven ef85f9ef, owner 3b / V2-64
+# dropped H-gp49.30.arg: proven ef85f9ef, owner 3b / V2-64
+# dropped H-gp51.24.const: proven ef85f9ef, owner 3b / V2-64
+# dropped H-pb28.19.arg: proven e8a238e6, owner 3b / V2-64
+# dropped H-pb28.22.const: proven ef85f9ef, owner 3b / V2-64
+# dropped H-pb28.31.const: proven ef85f9ef, owner 3b / V2-64
+# dropped H-pb29.7.cmp: proven e8a238e6, owner 3b / V2-64
+# dropped H-pb30.15.const: proven ef85f9ef, owner 3b / V2-64
+# dropped H-pb31.7.cmp: proven ef85f9ef, owner 3b / V2-64
+# dropped H-pb32.15.const: proven e8a238e6, owner 3b / V2-64
+# dropped H-pb33.11.const: proven ef85f9ef, owner 3b / V2-64
+# dropped H-pb41.27.arg: proven ef85f9ef, owner 3b / V2-64
+# dropped H-pb41.27.flag: proven e8a238e6, owner 3b / V2-64
+# dropped H-pb41.41.flag: proven e8a238e6, owner 3b / V2-64
+# dropped H-pb41.57.flag: proven e8a238e6, owner 3b / V2-64
+# dropped H-pb41.73.flag: proven e8a238e6, owner 3b / V2-64
+# dropped H-pb43.24.arg: proven ef85f9ef, owner 3b / V2-64
+# dropped H-pb43.37.arg: proven ef85f9ef, owner 3b / V2-64
+# dropped H-pb45.11.cond: proven e8a238e6, owner 3b / V2-64
+# dropped H-pb46.28.const: proven ef85f9ef, owner 3b / V2-64
+# dropped H-pb49.28.arg: proven ef85f9ef, owner 3b / V2-64
+# dropped H-pb55.24.const: proven ef85f9ef, owner 3b / V2-64
+# dropped H-pb55.43.const: proven ef85f9ef, owner 3b / V2-64
+# dropped PM-pb41.21.arg: proven e8a238e6, owner 3b / V2-64
+# dropped PM-pb45.28.arg: proven ef85f9ef, owner 3b / V2-64
+# dropped PM-pb45.37.arg: proven ef85f9ef, owner 3b / V2-64
+# dropped PM-pb57.17.arg: proven ef85f9ef, owner 3b / V2-64
+# dropped R-gp73.15.const: proven ef85f9ef, owner 3b / V2-64
+# dropped R-gp74.13.arg: proven ef85f9ef, owner 3b / V2-64
+# dropped R1-A-gp30.11.exc: proven ef85f9ef, owner 3b / V2-64
+# dropped R1-A-gp31.8.body: proven ef85f9ef, owner 3b / V2-64
+# dropped R1-A-gp32.11.exc: proven ef85f9ef, owner 3b / V2-64
+# dropped R1-E-pb74.11.exc: proven ef85f9ef, owner 3b / V2-64
+# dropped R1-E-pb75.8.body: proven e8a238e6, owner 3b / V2-64
+# dropped R1-H-gp50.11.exc: proven ef85f9ef, owner 3b / V2-64
+# dropped R1-H-pb42.12.exc: proven ef85f9ef, owner 3b / V2-64
+# dropped R1-H-pb42.21.exc: proven e8a238e6, owner 3b / V2-64
+# dropped R1-H-pb54.11.exc: proven ef85f9ef, owner 3b / V2-64
+# dropped RO-gp44-46.swap: proven ef85f9ef, owner 3b / V2-64
+# dropped RO-gp46-47.swap: proven ef85f9ef, owner 3b / V2-64
+# dropped RO-gp47-51.swap: proven ef85f9ef, owner 3b / V2-64
+# dropped RO-gp53-59.swap: proven e8a238e6, owner 3b / V2-64
+# dropped RO-gp58-61.swap: proven e8a238e6, owner 3b / V2-64
+# dropped S-pb14.12.const: proven ef85f9ef, owner 3b / V2-64
+# dropped S-pb47.27.const: proven e8a238e6, owner 3b / V2-64
+# dropped S-pb48.14.cmp: proven ef85f9ef, owner 3b / V2-64
+# dropped S-pb49.32.arg: proven ef85f9ef, owner 3b / V2-64
+# dropped S-pb49.44.const: proven ef85f9ef, owner 3b / V2-64
+# dropped S-pb50.15.cond: proven ef85f9ef, owner 3b / V2-64
+# dropped S-pb52.26.arg: proven ef85f9ef, owner 3b / V2-64
+# dropped S-pb53.24.arg: proven ef85f9ef, owner 3b / V2-64
+# dropped S-pb58.7.cmp: proven ef85f9ef, owner 3b / V2-64
+# dropped S-pb59.24.const: proven e8a238e6, owner 3b / V2-64
+# dropped S-pb60.11.const: proven ef85f9ef, owner 3b / V2-64
+# dropped S-pb60.20.arg: proven ef85f9ef, owner 3b / V2-64
+# dropped T-gp59.27.arg: proven e8a238e6, owner 3b / V2-64
+# dropped T-gp59.33.arg: proven e8a238e6, owner 3b / V2-64
+# dropped T-gp59.44.arg: proven e8a238e6, owner 3b / V2-64
+# dropped T-gp60.23.arg: proven ef85f9ef, owner 3b / V2-64
+# dropped T-gp61.17.const: proven ef85f9ef, owner 3b / V2-64
+# dropped T-gp61.50.const: proven ef85f9ef, owner 3b / V2-64
+# dropped T-gp61.60.arg: proven e8a238e6, owner 3b / V2-64
+# dropped T-gp62.7.cond: proven ef85f9ef, owner 3b / V2-64
+# dropped T-gp63.19.const: proven ef85f9ef, owner 3b / V2-64
+# dropped T-pb102.22.arg: proven ef85f9ef, owner 3b / V2-64
+# dropped T-pb103.14.cmp: proven e8a238e6, owner 3b / V2-64
+# dropped T-pb103.19.const: proven ef85f9ef, owner 3b / V2-64
+# dropped T-pb104.25.arg: proven e8a238e6, owner 3b / V2-64
+# dropped T-pb105.26.arg: proven ef85f9ef, owner 3b / V2-64
+# dropped T-pb105.32.arg: proven ef85f9ef, owner 3b / V2-64
+# dropped T-pb105.40.arg: proven e8a238e6, owner 3b / V2-64
+# dropped T-pb107.22.arg: proven ef85f9ef, owner 3b / V2-64
+# dropped T-pb108.14.cmp: proven e8a238e6, owner 3b / V2-64
+# dropped T-pb108.19.const: proven ef85f9ef, owner 3b / V2-64
+# dropped T-pb109.15.cond: proven ef85f9ef, owner 3b / V2-64
+# dropped T-pb109.24.arg: proven ef85f9ef, owner 3b / V2-64
+# dropped T-pb109.30.arg: proven e8a238e6, owner 3b / V2-64
+# dropped T-pb109.33.arg: proven ef85f9ef, owner 3b / V2-64
+# dropped T-pb110.29.arg: proven ef85f9ef, owner 3b / V2-64
+# dropped T-pb111.26.arg: proven e8a238e6, owner 3b / V2-64
+# dropped T-pb113.24.const: proven ef85f9ef, owner 3b / V2-64
+# dropped T-pb113.30.const: proven ef85f9ef, owner 3b / V2-64
+# dropped T-pb113.33.arg: proven ef85f9ef, owner 3b / V2-64
+# dropped T-pb113.38.const: proven ef85f9ef, owner 3b / V2-64
+# dropped T-pb15.11.const: proven ef85f9ef, owner 3b / V2-64
+# dropped T-pb15.18.const: proven ef85f9ef, owner 3b / V2-64
+# dropped T-pb16.15.const: proven e8a238e6, owner 3b / V2-64
+# dropped T-pb16.9.const: proven ef85f9ef, owner 3b / V2-64
+# dropped T-pb17.25.const: proven ef85f9ef, owner 3b / V2-64
+# dropped T-pb91.26.const: proven e8a238e6, owner 3b / V2-64
+# dropped T-pb91.32.cmp: proven e8a238e6, owner 3b / V2-64
+# dropped T-pb91.40.const: proven ef85f9ef, owner 3b / V2-64
+# dropped T-pb91.47.const: proven e8a238e6, owner 3b / V2-64
+# dropped T-pb92.29.arg: proven e8a238e6, owner 3b / V2-64
+# dropped T-pb92.40.cmp: proven ef85f9ef, owner 3b / V2-64
+# dropped T-pb92.52.arg: proven ef85f9ef, owner 3b / V2-64
+# dropped T-pb92.65.arg: proven ef85f9ef, owner 3b / V2-64
+# dropped T-pb92.76.const: proven ef85f9ef, owner 3b / V2-64
+# dropped T-pb93.11.and: proven ef85f9ef, owner 3b / V2-64
+# dropped T-pb93.11.cmp: proven ef85f9ef, owner 3b / V2-64
+# dropped T-pb93.42.and: proven e8a238e6, owner 3b / V2-64
+# dropped T-pb93.42.cmp: proven ef85f9ef, owner 3b / V2-64
+# dropped X-gp67.14.const: proven ef85f9ef, owner 3b / V2-64
+# dropped X-gp68.19.const: proven ef85f9ef, owner 3b / V2-64
+# dropped X-gp68.29.and: proven e8a238e6, owner 3b / V2-64
+# dropped X-gp68.29.cmp: proven e8a238e6, owner 3b / V2-64
+# dropped X-gp68.29.or: proven ef85f9ef, owner 3b / V2-64
+# dropped X-gp68.34.arg: proven ef85f9ef, owner 3b / V2-64
+# dropped X-gp68.55.or: proven ef85f9ef, owner 3b / V2-64
+# dropped X-gp68.58.arg: proven ef85f9ef, owner 3b / V2-64
+# dropped X-gp68.59.cmp: proven ef85f9ef, owner 3b / V2-64
+# dropped X-gp68.64.arg: proven ef85f9ef, owner 3b / V2-64
+# dropped X-gp68.7.and: proven e8a238e6, owner 3b / V2-64
+# dropped X-gp68.7.cmp: proven ef85f9ef, owner 3b / V2-64
+# dropped X-gp69.24.const: proven ef85f9ef, owner 3b / V2-64
+# dropped X-gp69.89.arg: proven ef85f9ef, owner 3b / V2-64
+# dropped X-pb23.12.arg: proven ef85f9ef, owner 3b / V2-64
+# dropped X-pb23.7.cmp: proven ef85f9ef, owner 3b / V2-64
+# dropped X-pb24.24.const: proven ef85f9ef, owner 3b / V2-64
+# dropped X-pb24.86.arg: proven e8a238e6, owner 3b / V2-64
+# dropped X-pb39.11.const: proven ef85f9ef, owner 3b / V2-64
+# dropped X-pb39.19.arg: proven e8a238e6, owner 3b / V2-64
+# dropped X-pb39.25.arg: proven e8a238e6, owner 3b / V2-64
+# dropped X-pb71.11.const: proven ef85f9ef, owner 3b / V2-64
+# dropped X-pb71.18.arg: proven ef85f9ef, owner 3b / V2-64
+# dropped X-pb71.23.arg: proven ef85f9ef, owner 3b / V2-64
+# dropped X-pb99.11.const: proven ef85f9ef, owner 3b / V2-64
+# dropped X-pb99.19.arg: proven ef85f9ef, owner 3b / V2-64
+# dropped X-pb99.25.arg: proven ef85f9ef, owner 3b / V2-64
