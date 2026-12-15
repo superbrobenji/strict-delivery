@@ -26,9 +26,9 @@ table that is none of those three assignments is left to the CI runner.
 
 THE LINE AND THE KIND OF AN ID. The line of an id is the 1-based line of the start of ``old`` in the target. Its kind comes from the
 ``tokenize`` tokens of ``old`` and ``new`` (an f-string is one STRING token on every interpreter; a text that does not tokenize, holds
-an ERRORTOKEN or ever closes more brackets than it has opened has no kind): a MESSAGE when both have the same token types and every
-differing token is a STRING; a comparison SWAP when the only difference is one comparison operator, ``not in`` and ``is not`` counted
-as one operator; else other.
+an ERRORTOKEN, a form of the list below or ever closes more brackets than it has opened has no kind): a MESSAGE when both have the
+same token types and every differing token is a STRING; a comparison SWAP when the only difference is one comparison operator,
+``not in`` and ``is not`` counted as one operator; else other.
 
 VERSION DIFFERENCES of ``tokenize``, each decided so that every interpreter gives one verdict (or, for the second, a stated limit):
     - a fragment that closes more brackets than it opens (``or a == b):``) raises TokenError on 3.9 and tokenizes on 3.12+; the
@@ -36,6 +36,15 @@ VERSION DIFFERENCES of ``tokenize``, each decided so that every interpreter give
       interpreter: ``_tokens`` returns None when the depth of ``(``, ``[``, ``{`` goes below 0 at any token.
     - an identifier holding a code point assigned after Unicode 13 (U+1E030 is Unicode 15.0) is an ERRORTOKEN on 3.9 and a NAME on
       3.12+; the real tables hold none, and the same code point inside a string token is a STRING on both (row K2).
+    - the other differences (F-20261215-4gic): an ``old`` or ``new`` that holds one of these forms (outside an f-string, but for
+      the last) has no kind on every interpreter: a CR that ends no CRLF (3.9 ERRORTOKEN, 3.12+ a line end); a last line that is a
+      comment (3.9 adds a NEWLINE token after it, 3.12+ does not) or blanks (3.12+ adds an NL token, 3.9 does not); an OP ``$``,
+      ``?``, ``!`` or a backtick (3.9 ERRORTOKEN); a leading-zero integer such as ``0777`` (3.12+ one NUMBER, 3.9 two); a NUMBER
+      directly followed by a NAME or a NUMBER, as in ``0x``, ``1__0``, ``0b12`` (3.9 splits it, 3.12+ raises); an f-string whose
+      replacement fields do not close (``f"{x"``, ``f"{a)}"``, ``f"{(a}"``) or that holds a ``}`` outside a field (``f"{x}}"``)
+      (3.12+ raises, 3.9 reads one STRING token). A stated limit: what stands inside a field that closes (``f"{1_}"``, a comment
+      or a quote reused in a field) is read by 3.12+ and not by 3.9, so a fragment holding such an f-string can get a kind on one
+      interpreter only; no real id is read differently.
 
 DECISIONS (owner delegation, test detail; the controller ledgered D1-D5 and the fix-round rulings R1-R4):
     - 84.1 and 70 count ids over all tables, keyed by (path, line) and by (path, line, differing STRING token text) as D3 says; the
@@ -44,7 +53,8 @@ DECISIONS (owner delegation, test detail; the controller ledgered D1-D5 and the 
       break until it names its guard ids.
     - ``<expr> is not object()`` is read as True by the parse: a ``Compare`` node with one ``is not`` operator against a bare
       ``object()`` call is replaced by ``True`` in the bytes (the outermost of nested ones; UTF-8 byte offsets); a file that does not
-      parse, and a chained comparison, is compared as it is (a missed duplicate, never a false one).
+      parse, a chained comparison and a comparison inside an f-string (3.9 gives other columns there than 3.12+, so it is never
+      normalised, on every interpreter) are compared as they are (a missed duplicate, never a false one).
 
 KNOWN_BREAKS is the data: every break at the head when this module was written, each with the stream that owns its table. The
 owning stream drops the id at its next table commit (stream-common 83) and removes its line from KNOWN_BREAKS (line 18: the
@@ -76,6 +86,11 @@ BOUNDARY_PAIRS = frozenset(frozenset(pair) for pair in ((">", ">="), ("<", "<=")
 CMP = "CMP"
 OBJECT_CALL = re.compile(r"is\s+not\s+object\s*\(\s*\)")  # the gate of ``normalise``: the parse runs only on a file that matches it
 LINE_END = re.compile(rb"\r\n|\r|\n")  # the line ends the parser counts
+BARE_CR = re.compile(r"\r(?!\n)")  # a CR that ends no CRLF: 3.9 makes it an ERRORTOKEN, 3.12+ a line end
+BLANK_LAST = re.compile(r"(?:\A|\n)[ \t\f]+\Z")  # a last line of blanks: 3.12+ adds an NL token with no text, 3.9 none
+LEADING_ZERO = re.compile(r"0[0-9_]*[1-9][0-9_]*")  # a decimal integer with a leading zero (``0777``): 3.12+ one NUMBER, 3.9 two
+FSTRING_START = getattr(tokenize, "FSTRING_START", None)  # None before 3.12, where an f-string is one STRING token
+FSTRING_END = getattr(tokenize, "FSTRING_END", None)
 EMPTY_BLOB = "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"  # the sha1 object id of an empty file (git hash-object of an empty file)
 Row = collections.namedtuple("Row", "stem ident path line kind detail guard key")
 
@@ -157,18 +172,68 @@ def parse_table(data):
     return values["M"], guard
 
 
+def _unstable(raw):
+    """Whether ``raw`` (the tokens of ``tokenize``) holds, outside an f-string, a form that 3.9 and 3.12+ read differently: an NL
+    token with no text (a last line that is a comment: 3.9 adds a NEWLINE token after it; a last line of blanks: 3.9 has no such
+    token), an OP ``$``, ``?``, ``!`` or a backtick (3.9: an ERRORTOKEN), a leading-zero integer (``0777``), or a NUMBER directly
+    followed by a NAME or a NUMBER (``0x``, ``1__0``, ``0b12``: 3.9 splits them, 3.12+ raises)."""
+    depth, prev = 0, None
+    for t in raw:
+        if t.type == FSTRING_START:
+            depth += 1
+        elif t.type == FSTRING_END:
+            depth -= 1
+        elif depth == 0:
+            if (t.type == tokenize.NL and t.string == "") or (t.type == tokenize.OP and t.string in ("$", "?", "!", "`")):
+                return True
+            if t.type == tokenize.NUMBER and LEADING_ZERO.fullmatch(t.string):
+                return True
+            if prev is not None and prev.type == tokenize.NUMBER and prev.end == t.start and t.type in (tokenize.NAME, tokenize.NUMBER):
+                return True
+            prev = t
+    return False
+
+
+def _fields_closed(token):
+    """False for an f-string STRING token whose replacement fields do not close (``{x``, ``{a)}``, ``{(a}``) or that holds a ``}``
+    outside a field (``{x}}``); True for any other token. ``{{`` and ``}}`` outside a field are literal braces; inside a field every
+    ``(``, ``[``, ``{`` opens and every ``)``, ``]``, ``}`` closes one level, as the depth rule of ``_tokens`` counts them. 3.12+
+    raises on these texts and 3.9 reads the f-string as one STRING token."""
+    prefix = re.match(r"[A-Za-z]*", token).group()
+    if "f" not in prefix.lower():
+        return True
+    body, i, depth = token[len(prefix):], 0, 0
+    while i < len(body):
+        if depth == 0:
+            if body[i:i + 2] in ("{{", "}}"):
+                i += 2
+                continue
+            if body[i] == "}":
+                return False
+            if body[i] == "{":
+                depth = 1
+        elif body[i] in "([{":
+            depth += 1
+        elif body[i] in ")]}":
+            depth -= 1
+        i += 1
+    return depth == 0
+
+
 def _tokens(text):
-    """[(type, string)] of ``text`` with each f-string as one STRING token, or None when it does not tokenize or when its tokens
-    ever close more brackets than they have opened (3.9 raises on a text that closes more than it opens, 3.12+ tokenizes it;
-    3.9 tokenizes ``) (`` and 3.13 raises: one verdict on every interpreter)."""
+    """[(type, string)] of ``text`` with each f-string as one STRING token, or None (no kind) when it does not tokenize, holds an
+    ERRORTOKEN, a bare CR, a last line of blanks or a form of ``_unstable``, holds an f-string whose fields do not close
+    (``_fields_closed``), or when its tokens ever close more brackets than they have opened (3.9 raises on a text that closes more
+    than it opens, 3.12+ tokenizes it; 3.9 tokenizes ``) (`` and 3.13 raises): one verdict on every interpreter."""
+    if BARE_CR.search(text) or BLANK_LAST.search(text):
+        return None
     try:
         raw = list(tokenize.generate_tokens(io.StringIO(text).readline))
     except (tokenize.TokenError, SyntaxError, ValueError, MemoryError, RecursionError):
         return None
-    if any(t.type == tokenize.ERRORTOKEN for t in raw):
+    if any(t.type == tokenize.ERRORTOKEN for t in raw) or _unstable(raw):
         return None
-    start_type = getattr(tokenize, "FSTRING_START", None)
-    if start_type is None:
+    if FSTRING_START is None:
         out = [(t.type, t.string) for t in raw]
     else:
         offsets = [0]
@@ -176,11 +241,11 @@ def _tokens(text):
             offsets.append(offsets[-1] + len(line))
         out, depth, begin = [], 0, None
         for t in raw:
-            if t.type == start_type:
+            if t.type == FSTRING_START:
                 if depth == 0:
                     begin = t.start
                 depth += 1
-            elif t.type == tokenize.FSTRING_END:
+            elif t.type == FSTRING_END:
                 depth -= 1
                 if depth == 0:
                     out.append((tokenize.STRING, text[offsets[begin[0] - 1] + begin[1]:offsets[t.end[0] - 1] + t.end[1]]))
@@ -188,6 +253,8 @@ def _tokens(text):
                 out.append((t.type, t.string))
     open_brackets = 0
     for typ, string in out:
+        if typ == tokenize.STRING and not _fields_closed(string):
+            return None
         if typ == tokenize.OP and string in ("(", "[", "{"):
             open_brackets += 1
         elif typ == tokenize.OP and string in (")", "]", "}"):
@@ -246,8 +313,8 @@ def _is_not_object_call(node):
 
 def normalise(data):
     """``data`` (the bytes of a mutated file) with each ``<expr> is not object()`` replaced by ``True``, found by the parse (a
-    ``Compare`` node's span in UTF-8 byte offsets; the outermost of nested ones); ``data`` itself when it does not hold the text of such
-    a comparison, is not UTF-8 or does not parse."""
+    ``Compare`` node's span in UTF-8 byte offsets; the outermost of nested ones; none inside an f-string); ``data`` itself when it
+    does not hold the text of such a comparison, is not UTF-8 or does not parse."""
     try:
         text = data.decode("utf-8")
     except UnicodeDecodeError:
@@ -261,8 +328,15 @@ def normalise(data):
     except (SyntaxError, ValueError, MemoryError, RecursionError):
         return data
     starts = [0] + [m.end() for m in LINE_END.finditer(data)]
-    spans = [(starts[n.lineno - 1] + n.col_offset, starts[n.end_lineno - 1] + n.end_col_offset)
-             for n in ast.walk(tree) if _is_not_object_call(n)]
+    found, stack = [], [tree]
+    while stack:  # every node but the subtrees of f-strings: 3.9 gives other columns there than 3.12+
+        node = stack.pop()
+        if isinstance(node, ast.JoinedStr):
+            continue
+        if _is_not_object_call(node):
+            found.append(node)
+        stack.extend(ast.iter_child_nodes(node))
+    spans = [(starts[n.lineno - 1] + n.col_offset, starts[n.end_lineno - 1] + n.end_col_offset) for n in found]
     kept, end = [], 0
     for begin, stop in sorted(spans, key=lambda span: (span[0], -span[1])):
         if begin >= end:
@@ -544,6 +618,10 @@ class RulesTest(Sandbox):
         # id "b" that sets it to ``b_new`` (the same condition made ``<expr> is not object()``); "b" is a dup of "a" when the parse
         # reads the comparison as True
         plain = "if SENTINEL:\n    pass\n"
+        # X1-X7: the file also holds a plain ``y is not object()``, so the gate regex passes and the walk runs; each row is wrong in
+        # one condition of ``_is_not_object_call`` only, so a mutant that drops that condition alone makes the row a dup
+        beside = "z = y is not object()\nif SENTINEL:\n    pass\n"
+        # Y1-Y5: a comparison inside an f-string is never normalised, on every interpreter (3.9 reports other columns there)
         cases = [  # (name, target, a_new, b_new, is a dup)
             ("name", plain, "True", "x is not object()", True),
             ("dotted name", plain, "True", "a.b is not object()", True),
@@ -560,6 +638,21 @@ class RulesTest(Sandbox):
             ("CR line ends", b"p = 1\rq = 2\rif SENTINEL:\r    pass\r", "True", "x is not object()", True),
             ("UTF-8 bytes before it", "s = 'é'; t = SENTINEL\n", "True", "x is not object()", True),
             ("nested, outermost kept", plain, "True", "(a is not object()) is not object()", True),
+            # X1: a chained comparison whose first operator is ``is not`` (``a < b is not object()`` above is refused by its first
+            # operator too, so it cannot show the length test alone)
+            ("X1 more than one operator", beside, "True", "x is not object() < b", False),
+            ("X2 is, not is not", beside, "True", "x is object()", False),
+            ("X3 no call", beside, "True", "x is not object", False),
+            ("X4 not a bare name", beside, "True", "x is not o.object()", False),
+            ("X5 another name", beside, "True", "x is not obj()", False),
+            ("X6 object(1) beside the plain one", beside, "True", "x is not object(1)", False),
+            ("X7 object(k=1) beside the plain one", beside, "True", "x is not object(k=1)", False),
+            ("Y1 f-string, triple-quoted field after text", 'a = f"""text\n{SENTINEL}"""\nb = 1\n', "True", "x is not object()", False),
+            ("Y2 f-string, indented multi-line", 'if 1:\n    a = f"""text\n{SENTINEL}"""\n    b = 1\n', "True", "x is not object()", False),
+            ("Y3 f-string, single-quoted continuation", 'a = f"text\\\n{SENTINEL}"\nb = 1\n', "True", "x is not object()", False),
+            ("Y4 two comparisons in one f-string", 'a = f"{SENTINEL} {y is not object()}"\n', "True", "x is not object()", False),
+            ("Y5 a plain comparison beside an f-string", 'a = f"{y is not object()}"\nif SENTINEL:\n    pass\n', "True", "x is not object()", True),
+            ("Y6 an f-string in the compared expression", plain, "True", 'f"""t\n{v}""" is not object()', True),
         ]
         files = {}
         for i, (name, content, a_new, b_new, is_dup) in enumerate(cases):
@@ -731,6 +824,28 @@ class RulesTest(Sandbox):
             }
             breaks, where = lint(self.build({"c.py": target, table_path("pc1-closer"): table_text(m)}))
             self.assertEqual(breaks, [("pc1-closer", "m2", "84.1"), ("pc1-closer", "s-bal", "84.2"), ("pc1-closer", "u2", "84.1")])
+        # Z1-Z4 (F-20261215-4gic): the other differences of ``tokenize`` between 3.9 and 3.12+. Each id is an off-boundary swap
+        # (== to <) of a line that ends in one of the forms below; a fragment holding one has no kind on every interpreter, so none
+        # is an 84.2 break. The forms of ``ok`` tokenize alike on both and stay swaps.
+        with self.subTest("tokenize version differences"):
+            refused = [
+                'f"{x"', 'f"{a)}"', 'f"{(a}"', 'f"{x}}"',  # Z1: an f-string field with an unterminated brace, or a closer
+                "$", "?", "!",  # Z2: characters 3.9 refuses and 3.12+ reads as operators
+                "0777", "1__0", "0x", "0b12",  # Z3: number forms the two read differently
+                "\n# c", "\n  ", "\r", "\rx",  # Z4: a last line that is a comment or blanks, a bare CR
+            ]
+            ok = ['f"{x:{y}}"', 'f"{{"', 'f"{x!r}"', "0xFF", "1_000", "00", "09.5", "1e5", "# c"]  # "# c": a comment after code
+            target, m_bad, m_ok = "", {}, {}
+            for tails, table, prefix in ((refused, m_bad, "z"), (ok, m_ok, "k")):
+                for j, tail in enumerate(tails):
+                    old = "%s%02d == w%02d %s" % (prefix, j, j, tail)
+                    target += old + "\n"
+                    table["%s%02d" % (prefix, j)] = ("v.py", old, old.replace("==", "<", 1))
+            m_bad["z-only"] = ("v.py", "# c-only", "# d-only")  # Z4: a comment-only fragment
+            target += "# c-only\n"
+            breaks, where = lint(self.build({"v.py": target, table_path("pc1-bad"): table_text(m_bad),
+                                             table_path("pc1-ok"): table_text(m_ok)}))
+            self.assertEqual(breaks, [("pc1-ok", "k%02d" % j, "84.2") for j in range(len(ok))])
 
 
 class RealTreeTest(unittest.TestCase):
