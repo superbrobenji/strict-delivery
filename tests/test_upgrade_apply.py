@@ -677,8 +677,9 @@ class TestExtrasApply(Apply):
         git(top, "worktree", "add", "-q", "-b", "wt", wt)
         self.put_shims(top)
         common = os.path.join(os.path.realpath(top), ".git", "hooks")
+        note = "note: hooks go to %s, shared by every worktree of this repository\n" % common  # HK14 (D: :210), as init
         with FakeChecks():
-            self.assertEqual(self.apply("--hooks", "no", root=wt), (0, "", ""))
+            self.assertEqual(self.apply("--hooks", "no", root=wt), (0, note, ""))
         self.assertTrue("pre-commit" not in os.listdir(common) and "pre-push" not in os.listdir(common))
 
     def test_hooks_no_removes_the_shims(self):

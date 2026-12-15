@@ -1,0 +1,31 @@
+schema: finding/1
+id: F-20261214-392q
+status: closed
+source: config run 38, task review R2 (C92) of Task 4e.1 child P, ch/c38-4e1-r2.md F1
+severity: MEDIUM
+class: "migrated-row verdict (D: MG14, plan :4874 schema.validate): a migrated yaml record is never validated with schema.validate and a migrated front-matter record never with schema.validate_front_matter (gates/tools/upgrade.py:334-358 _record_row); D: an invalid result is FAIL upgrade.migrate.<file>: <first reason>, nothing written; the config (step 1, config.load_read, Q9 (a)) does validate"
+siblings: []
+cites:
+  - file: gates/tools/upgrade.py
+    lines: 334-358
+    sha: f1a24080f57690f18b0a5b2c1849ef9f229c110f
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.1
+pin: null
+ruling: null
+evidence:
+  - e49691003eb2a1a9a6cb54626d8ccb79a1d3e6bd
+history:
+  - status: open
+    sha: f1a24080f57690f18b0a5b2c1849ef9f229c110f
+    by: stream-config-38
+  - status: closed
+    sha: 035c433bd3ea8251b035ed7f8bdd840b31d56ffe
+    by: "stream-config-41 (PF1a C97 e4969100; delta review R-a ch/c41-4e1-ra.md and ch/c41-4e1-ra2.md: red on 8726d3d, green on 45bff5f; S2, S3 KILLED)"
+review_round: 1
+caused_by_change: true
+dimension: migrated rows x schema validation
+resolved_by: 2026-10-31-strict-delivery-framework
