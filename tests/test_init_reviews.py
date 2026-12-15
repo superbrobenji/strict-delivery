@@ -1316,11 +1316,12 @@ class TestPairMatrix(ti.More):
     # --- the texts of the members the matrix found red on 118ccec (one test per shape) ------------------------------
     overlap = TestReview2.overlap
 
-    def install_hooks(self, mode=0o755):
+    def install_hooks(self, mode=0o755, only=None):
+        """Both shims at ``mode``; with ``only`` (a hook name) just that hook gets ``mode`` and the other keeps 0o755."""
         for n in ("pre-commit", "pre-push"):
             p = os.path.join(self.root, MATRIX_HOOKS, n)
             githooks._write(p, githooks.shim(n, githooks.framework_dir()))
-            os.chmod(p, mode)
+            os.chmod(p, mode if only in (None, n) else 0o755)
 
     def test_ctx_equals_installed_pre_commit_hook(self):  # R4-1 (jmqe); red on 118ccec; kills t8-h1, t8-h2
         self.install_hooks()
@@ -1335,7 +1336,9 @@ class TestPairMatrix(ti.More):
         self.overlap(".GIT/HOOKS/PRE-PUSH", SAME % ".GIT/HOOKS/PRE-PUSH")
 
     def test_ctx_equals_stale_hook(self):  # R4-1 sibling (a present hook, stale mode); red on 118ccec; kills t8-h1
-        self.install_hooks(mode=0o644)
+        # FR1-c 2a1: init's plan refuses every hook doctor FAILs, so only the configured hook is stale (mode 0o644); a stale
+        # pre-push would add its own line (``.git/hooks/pre-push (git hook): stale; ...``, doctor.githooks.pre-push)
+        self.install_hooks(mode=0o644, only="pre-commit")
         self.overlap(".git/hooks/pre-commit", SAME % ".git/hooks/pre-commit")
 
     def test_ctx_equals_foreign_hook_keeps_existing_text(self):  # pin: a foreign hook is its own conflict, one line
@@ -1575,11 +1578,20 @@ class TestPartBFindings(ti.More):
         with mock.patch.object(plugin, "framework_dir", return_value=fw), \
                 mock.patch.object(init.gitinfo, "head_sha", side_effect=init.GitNotFound("no git")):
             self.assertEqual(self.cmd("apply", ci=True)[0], 0)  # the CI workflow and the hooks now exist
-        for key, path in (("claims", "CLAUDE.md"), ("playbooks", ".gitignore"), ("programs", ".claude/settings.json"),
-                          ("findings", MATRIX_CI), ("decisions", ".git/hooks/pre-commit")):
+        # FR1-c 2a2-b: a managed block whose body names the key's new path is stale (the first apply rendered it for the default
+        # path), which doctor FAILs (test_stale_block_is_refused), so that is a second true fault: one more line, after the key's own.
+        # By hand from the block templates: claude_block_body names specs, plans, reviews, architecture and playbooks
+        # (templates/claude-block.md); gitignore_block_body names decisions, findings, index and receipts
+        # (templates/gitignore-block.txt). claims and programs are in neither block.
+        stale = "\nFAIL init.conflict: %s (managed block): stale; run /strict-delivery:upgrade; doctor refuses this repository state (%s)"
+        claude_stale = stale % ("CLAUDE.md", "doctor.claude-block")
+        gitignore_stale = stale % (".gitignore", "doctor.gitignore-block")
+        for key, path, more in (("claims", "CLAUDE.md", ""), ("playbooks", ".gitignore", claude_stale),
+                                ("programs", ".claude/settings.json", ""), ("findings", MATRIX_CI, gitignore_stale),
+                                ("decisions", ".git/hooks/pre-commit", gitignore_stale)):
             for value in (path, path + "/x"):
                 with self.subTest(key=key, value=value):
-                    self.overlap(MATRIX_DEFAULT_CTX, "%s: exists and is not a directory" % path, ci=True, **{key: value})
+                    self.overlap(MATRIX_DEFAULT_CTX, "%s: exists and is not a directory%s" % (path, more), ci=True, **{key: value})
 
     def accepted_pair(self, root, ci=False):
         fw = self.make_fw("tagged", version="0.1.0")

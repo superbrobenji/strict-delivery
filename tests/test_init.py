@@ -1517,24 +1517,37 @@ class TestConfigRows(More):
 
 class TestStateDirs(More):
     def test_dirs_existing_and_modes(self):  # DR2, DR4, DR9 prep, DR10, DR11
+        # FR1-c 2a1 (F-20261210-58db): the plan refuses every state the apply's doctor FAILs, so the test has two subjects: (a) the
+        # directories and their modes, on a decisions directory that holds nothing doctor FAILs, and (b) the refusal of a file in the
+        # decisions directory that is no record
         d = os.path.join(self.root, ".strict-delivery", "state", "decisions")
         os.makedirs(d)
-        self.write(".strict-delivery/state/decisions/keep.md", "k")
         code, out, _ = self.cmd("plan")
+        self.assertEqual(code, 0, out)
         self.assertNotIn("mkdir .strict-delivery/state/decisions/", out)
         lines = [l for l in out.split("\n") if l.startswith("mkdir ")]
         self.assertEqual(lines, ["mkdir .strict-delivery/state/findings/", "mkdir .strict-delivery/state/claims/",
                                  "mkdir .strict-delivery/state/plans/", "mkdir .strict-delivery/state/programs/",
                                  "mkdir .strict-delivery/playbooks/"])
         code, out, _ = self.cmd("apply")
-        # plan :4787: doctor FAILs the directory that holds a file which is no decision record, so apply exits 1; the file stays
-        self.assertEqual(code, 1, out)
-        self.assertIn("FAIL doctor.indexes: .strict-delivery/state/decisions/keep.md: not a regular file named <id>.yml "
-                      "(only index.yml and in-force.md are allowed besides records)\n", out)
-        self.assertEqual(self.read(".strict-delivery/state/decisions/keep.md"), "k")
+        self.assertEqual(code, 0, out)
         for rel in (".strict-delivery/state/claims", ".strict-delivery/playbooks"):
             self.assertEqual(os.stat(os.path.join(self.root, rel)).st_mode & 0o777, 0o777 & ~umask())
         self.assertEqual(self.cmd("plan")[1], "no changes\n")
+        # (b) a file of the decisions directory that is no record (the old fixture of this test). Before FR1-c 2a1 plan listed the
+        # mkdirs, apply wrote them and exited 1 on doctor's FAIL; now plan and apply print the one conflict line (by hand: init's
+        # line form, the label ``index input`` of a doctor.indexes object no record names, and doctor's reason), exit 1, write
+        # nothing, and the file stays. No other test pins this state: a grep of "not a regular file named" in test_init_doctor_b and
+        # test_init_existing_objects finds no stray file of the decisions directory.
+        self.write(".strict-delivery/state/decisions/keep.md", "k")
+        before = snapshot(self.root)
+        want = ("FAIL init.conflict: .strict-delivery/state/decisions/keep.md (index input): not a regular file named <id>.yml "
+                "(only index.yml and in-force.md are allowed besides records); "
+                "doctor refuses this repository state (doctor.indexes)\n")
+        for sub in ("plan", "apply"):
+            self.assertEqual(self.cmd(sub)[:2], (1, want), sub)
+            self.assertEqual(snapshot(self.root), before, sub)
+        self.assertEqual(self.read(".strict-delivery/state/decisions/keep.md"), "k")
 
     def test_dir_fifo_and_parent_file(self):  # DR5, DR7
         os.makedirs(os.path.join(self.root, ".strict-delivery", "state"))
