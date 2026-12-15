@@ -9,6 +9,7 @@ import json
 import os
 import random
 import re
+import shutil
 import sys
 import tempfile
 import time
@@ -3393,6 +3394,72 @@ class PrCreateListTest(unittest.TestCase):
         write(os.path.join(here, "$F"), "ok\n")
         self.check("gh pr create -F '$F'", [])   # P7b: a file literally named $F
 
+    def test_pr_create_path_matrix(self):   # PM (F-20261215-849k; stream-common :69, :79): role x state, seeded, one subTest per cell
+        # The moment dimension (a swap between check and use) has no member here: the hook reads the file once, through one
+        # descriptor (the prbody.py docstring, "a narrow promise, stated limit"); Task L2.1's test_swapped_file_is_never_judged pins it.
+        outside = tempfile.mkdtemp()   # "outside" targets: a second directory beside the class's own sandbox, never inside it
+        self.addCleanup(shutil.rmtree, outside, True)
+        x = os.fsdecode(b"x\xff")   # the non-UTF-8 component
+        # Hand-written from prbody.read_raw's contract (one os.open with O_NOFOLLOW and O_NONBLOCK: ENOENT and ENOTDIR give
+        # "missing", ELOOP "a symlink", a non-regular file "not a regular file"); None is a body that passes, every other value
+        # is the reason of the one line [G_PR_READ % reason].
+        want = {("target", "absent"): "missing", ("target", "regular"): None, ("target", "directory"): "not a regular file",
+                ("target", "link_in"): "a symlink", ("target", "link_out"): "a symlink", ("target", "fifo"): "not a regular file",
+                ("target", "nonutf8"): None,
+                ("parent", "absent"): "missing", ("parent", "regular"): "missing", ("parent", "directory"): None,
+                ("parent", "link_in"): None, ("parent", "link_out"): None, ("parent", "fifo"): "missing",
+                ("parent", "nonutf8"): None,
+                ("base", "absent"): "missing", ("base", "regular"): "missing", ("base", "directory"): None,
+                ("base", "link_in"): None, ("base", "link_out"): None, ("base", "fifo"): "missing", ("base", "nonutf8"): None}
+        roles = ("target", "parent", "base")
+        states = ("absent", "regular", "directory", "link_in", "link_out", "fifo", "nonutf8")
+        cells = list(itertools.product(roles, states))
+        self.assertEqual(sorted(cells), sorted(want))   # the expected verdicts cover the whole product, nothing else
+        random.Random(20261215).shuffle(cells)
+
+        def build(role, state, root, far):
+            """The files of one cell; returns (policy cwd, the value of -F). The node is the path that takes the state: the
+            target file itself, the directory ``d`` the value goes through (parent), or the policy cwd (base)."""
+            name = x if state == "nonutf8" else ("b.md" if role == "target" else "d")
+            node = os.path.join(root, name)
+            holder = role != "target"   # the node is, or reaches, a directory holding a regular b.md
+            if state in ("regular", "nonutf8") and not (holder and state == "nonutf8"):
+                write(node, "ok\n")
+            elif state in ("directory", "nonutf8"):
+                os.mkdir(node)
+                if holder:
+                    write(os.path.join(node, "b.md"), "ok\n")
+            elif state in ("link_in", "link_out"):
+                real = os.path.join(root if state == "link_in" else far, "real")
+                if holder:
+                    os.mkdir(real)
+                    write(os.path.join(real, "b.md"), "ok\n")
+                else:
+                    write(real, "ok\n")
+                os.symlink(real, node)
+            elif state == "fifo":
+                os.mkfifo(node)
+            if role == "target":
+                return root, name
+            if role == "parent":
+                return root, name + "/b.md"
+            return node, "b.md"
+
+        for n, (role, state) in enumerate(cells):
+            with self.subTest(role=role, state=state):
+                root, far = os.path.join(self.dir, "m%02d" % n), os.path.join(outside, "m%02d" % n)
+                os.mkdir(root)
+                os.mkdir(far)
+                try:
+                    cwd, value = build(role, state, root, far)
+                except OSError as e:
+                    if e.errno != errno.EILSEQ:   # only that errno skips (as test_gate_pr_body.test_non_utf8_name)
+                        raise
+                    self.skipTest("APFS refuses non-UTF-8 names (EILSEQ)")
+                exp = want[(role, state)]
+                self.check("gh pr create -F '%s'" % value, [] if exp is None else [G_PR_READ % exp], row="%s/%s" % (role, state),
+                           bounded=(state == "fifo"), cwd=cwd)
+
     def test_pr_create_version_rows(self):   # K1-K3 (PC1: numeric text, the Unicode version, BaseExceptionGroup)
         for digits in (4300, 4301):   # K1: numbers are text
             self.check("gh pr create --title %s -F %s" % ("9" * digits, self.ok), [])
@@ -3489,7 +3556,11 @@ class PrCreateListTest(unittest.TestCase):
                   ("T2h", b"TODO_x\n", []),
                   ("T3a", b"TODO\nok\nTBD\n", [hit(1, "TODO"), hit(3, "TBD")]),
                   ("T3b", b"TBD {{ TODO\n", [hit(1, "TBD, {{, TODO")]),
-                  ("T4", b"ok\n" * 4999 + b"TODO\n", [hit(5000, "TODO")])]
+                  ("T4", b"ok\n" * 4999 + b"TODO\n", [hit(5000, "TODO")]),
+                  # V1, V2 (F-20261215-956w; Task L2.1's test_digit_runs and test_version_dependent_code_points_pass): both interpreters
+                  ("V1a", b"9" * 4300 + b"\n", []),
+                  ("V1b", b"9" * 4301 + b"\n", []),
+                  ("V2", "Ⱟ ࡰ \U0001fae8\n".encode("utf-8"), [])]
         for row, raw, want in bodies:
             self.check("gh pr create -F " + put("body-%s.md" % row, raw), want, row=row)
 
