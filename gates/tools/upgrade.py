@@ -57,8 +57,8 @@ def _config(reason: str) -> UpgradeError:
 class UpgradePlan:
     """What ``upgrade`` would do. Every row is a tuple, so a step adds rows without reshaping the type:
     ``writes`` are ``(path, old, new)`` files written whole, in output order after the config (step 1 puts the config
-    first; steps 3 and 4 add ``CLAUDE.md``, ``.gitignore`` and the workflow), ``old`` being the text the file held at the
-    plan, or ``None`` for a file that was absent (a present empty file is ``""``); ``records`` are ``(path, old, new)`` of step 2;
+    first; steps 3 and 4 add ``CLAUDE.md``, ``.gitignore`` and the workflow), ``old`` being the text upgrade's first read of the file
+    gave, or ``None`` when that read gave no text (absent, a symlink, a FIFO, a directory, not UTF-8; a present empty file is ``""``); ``records`` are ``(path, old, new)`` of step 2;
     ``removals`` are paths (steps 4 and 5); ``hooks`` are shim paths to install (step 5); ``conflicts`` and ``notes`` are
     texts. ``cfg`` is the merged config of the migrated file (what steps 2-5 read): with a conflict of step 6 it is the
     config as the file's profile loads it. A plan with a conflict writes nothing: its other rows are empty."""
@@ -526,7 +526,7 @@ def _plan_blocks(root: str, cfg: dict, version: str) -> tuple:
     out = []
     for path, new in actions:
         state = read[path]
-        out.append((path, state[1] if state[0] == "text" else None, new))  # None: absent at the plan (a present empty file is "")
+        out.append((path, state[1] if state[0] == "text" else None, new))  # None: the first read gave no text (absent, symlink, FIFO, directory, not UTF-8)
     notes = []
     state = read[managed._KIND_FILE["gitignore-block"]]
     if state[0] == "text":
@@ -655,9 +655,9 @@ CREATE, REPLACE, STORE = "create", "replace", "store"  # ``managed.apply``, ``ma
 
 
 def _file_writer(old: Optional[str]) -> str:
-    """The writer of a row of ``plan.writes`` (R39-1): a file that was absent at the plan (``old is None``) is created by
-    ``managed.apply``; every file that was present, empty (``old == ""``) or not (the config, a block file, a workflow), is
-    replaced by ``managed.overwrite`` with ``old`` as the text it expects."""
+    """The writer of a row of ``plan.writes`` (R39-1): a file whose first read at the plan gave no text (``old is None``: absent, or a
+    symlink, a FIFO, a directory or not UTF-8 at that read) is created by ``managed.apply``; every file read as text, empty
+    (``old == ""``) or not (the config, a block file, a workflow), is replaced by ``managed.overwrite`` with ``old`` as the text it expects."""
     return CREATE if old is None else REPLACE
 
 
@@ -788,10 +788,10 @@ def _put_record(root: str, cfg: dict, rel: str, old: str, new: str) -> None:
 
 
 def _put(root: str, path: str, old: Optional[str], new: str) -> None:
-    """A file of ``plan.writes``: a file absent at the plan (``old is None``) through ``managed.apply``; every file present
-    at the plan, empty (``old == ""``) or not (the config, a block file, a workflow), through ``managed.overwrite``, which
-    re-reads the file and refuses a change since the plan, inside a managed block or outside it (Q5 (a), R39-1).
-    ``_file_writer`` makes the choice, as the plan's check pass does."""
+    """A file of ``plan.writes``: a file whose first read at the plan gave no text (``old is None``: absent, or a symlink, a FIFO,
+    a directory or not UTF-8 at that read) through ``managed.apply``; every file read as text at the plan, empty (``old == ""``) or
+    not (the config, a block file, a workflow), through ``managed.overwrite``, which re-reads the file and refuses a change since
+    the plan, inside a managed block or outside it (Q5 (a), R39-1). ``_file_writer`` makes the choice, as the plan's check pass does."""
     if _file_writer(old) == CREATE:
         managed.apply(root, [(path, new)])
     else:
