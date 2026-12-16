@@ -39,6 +39,7 @@ on:
       - 'gates/tools/githooks.py'
       - 'gates/tools/index.py'
       - 'gates/tools/init.py'
+      - 'gates/tools/upgrade.py'
       - 'playbook/review.md'
       - 'scripts/release.py'
       - 'skills/strict-delivery/prompts/controller.md'

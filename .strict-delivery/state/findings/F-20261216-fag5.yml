@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261216-fag5
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c57-4e1-rev-w01.md F-C171-3 (C171; extends F-20261216-8x5y and -vugs)
+severity: LOW
+class: "matrix cells with a hand-written compared text and no red run, because the 8x5y/vugs generator counts a test PROVEN once any pair names it: in w01, 43 RP22 swap cells (CFG S1, S4-S6; P_sd S1; REC, FMR, CTX S1, S4-S6; P_state, P_dec, P_plans, P_plandir S1, S4-S6; PJ S3, S7-S9; P_cp S1, S2, S6-S9), the 8 write cells, the 7 W0 CT controls and the 2 RP17-W W0 cells; and every cell of the same kind in tests/test_upgrade_path_matrix.py and _w23.py (members generated per compared literal, :79)"
+siblings: []
+cites:
+  - file: tests/test_upgrade_path_matrix_w01.py
+    lines: "1"
+    sha: 3c0927bb
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 9d39662aceb62adc6c09046f85a74945521ae197
+    by: stream-config-57
+review_round: 2
+caused_by_change: true
+dimension: red/green proof per compared text

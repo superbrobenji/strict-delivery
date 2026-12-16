@@ -1,0 +1,32 @@
+schema: finding/1
+id: F-20261216-amtt
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c55-4e1-g2b.md Unrelated 1 (C160, Task 4e.1 child G part G2b, row RP8)
+severity: LOW
+class: "a non-directory at a glob segment of a listed record path is skipped, not refused: P_plandir (.strict-delivery/state/plans/<plan>) as S2 regular file, S7 FIFO, S8 socket, S9 character device gives `plan` exit 0 `no changes` (gates/lib/schema.py:879-891 `_real_directories`, decision D-Q4 'any other non-directory is skipped'), while domain row RP8 (task-4e.1-domain.md :829) says LayoutError as FAIL upgrade.migrate.<path>; S4-S6 at the same slot and every state at P_state, P_dec, P_plans are refused"
+siblings: []
+cites:
+  - file: gates/lib/schema.py
+    lines: 879-891
+    sha: ad10fae2
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.1
+pin: null
+ruling: null
+evidence:
+  - "23421a10"
+  - "cc1b94fc"
+history:
+  - status: open
+    sha: ad10fae2c77f7253fd74f7a3f4d5429e2b3cec1f
+    by: stream-config-55
+  - status: closed
+    sha: f6b4f645b51b76da5c84c55b48cb7905b064c094
+    by: "stream-config-59 (owner answer Q-CFG55-1 (a): the skip is kept, RP8 is corrected to D-Q4 in the PR body; fix round 2 parts X1b 23421a10 (the 4 QC cells) and X2' cc1b94fc (the 4 P_plandir W1 twins); delta reviews round 3 ch/c58-4e1-r3-x1bp.md (C183) and ch/c58-4e1-r3-x2s.md (C187): the cells equal the hand class on both interpreters; the twins' missing red run is F-20261216-5ria, registered under the ESCALATE verdict)"
+review_round: 1
+caused_by_change: false
+dimension: glob segments x non-directory states
+resolved_by: 2026-10-31-strict-delivery-framework

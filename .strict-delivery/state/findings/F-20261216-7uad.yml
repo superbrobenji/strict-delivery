@@ -1,0 +1,32 @@
+schema: finding/1
+id: F-20261216-7uad
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c58-4e1-r3-x3a.md Unrelated (C186)
+severity: LOW
+class: "the same fixed wall alarm as F-20261216-jeg5 in other path-matrix harnesses: tests/test_doctor_path_matrix.py :626-653, tests/test_init_path_matrix.py :472-487, tests/test_docmove_path_matrix.py :505-515 (a slow cell under load may record a false hang or leak the alarm into the code under test)"
+siblings: []
+cites:
+  - file: tests/test_doctor_path_matrix.py
+    lines: 626-653
+    sha: 1e2dc96d
+  - file: tests/test_init_path_matrix.py
+    lines: 472-487
+    sha: 1e2dc96d
+  - file: tests/test_docmove_path_matrix.py
+    lines: 505-515
+    sha: 1e2dc96d
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: a45364d02254d68e296644d5d7d6cf944f39f95f
+    by: stream-config-58
+review_round: 3
+caused_by_change: false
+dimension: matrix cells x machine load

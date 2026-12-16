@@ -4124,6 +4124,10 @@ class MemberOracleTest(Base):
         every entry of the repository, ``.git`` included) and test_doctor_existing.py TestReadOnly.test_ro_snapshot_and_guards
         (the same snap, plus ``TestReadOnly.index_bytes``: the bytes of ``.git/index`` read before and after one
         ``doctor.existing`` call; the test takes no ``helpers.git`` probe between its readings, CIF1)
+     30 test_upgrade.py snap(path): mode, size, sha256 (or link target) and mtime_ns of every entry, ``.git`` included (36 tests
+        of test_upgrade.py, F-20261214-ffug)
+     31 test_upgrade_apply.py snap_safe(path): the same shape with the file bytes, an unreadable file by mode and size
+        (TestPlanCheckMoment.test_plan_check_moment_generated, F-20261214-ffug)
      Members 15-23 and 25 are checked by running the real test itself on a stat-dirty fixture (``run_real``). The complete list,
      per test with the checked non-members and their reasons, is LISTED_TESTS; ``test_member_list_is_complete`` compares
      it per test (a test that names an oracle pattern itself or through a helper of its file), not per file.
@@ -4341,6 +4345,16 @@ class MemberOracleTest(Base):
         from tests import doctor_base
         self.immune(doctor_base.snap)
 
+    # Members 30 and 31 (F-20261214-ffug): the two snapshot helpers of the upgrade tests (Task 4e.1), each read every entry of a
+    # repository, ``.git`` included (``os.walk`` with no skip), so the mtime of ``.git/index`` is part of what they compare.
+    def test_member30_upgrade_snap(self):  # tests/test_upgrade.py snap(path): mode, size, sha256 and mtime_ns, .git included
+        from tests import test_upgrade
+        self.immune(test_upgrade.snap)
+
+    def test_member31_upgrade_apply_snap_safe(self):  # tests/test_upgrade_apply.py snap_safe(path): the same shape, file bytes
+        from tests import test_upgrade_apply
+        self.immune(test_upgrade_apply.snap_safe)
+
     def run_member(self, number):
         """Members 15-23 and 25: the real test, by the table ``REAL_MEMBERS`` (module, class, test method)."""
         module, cls, name = REAL_MEMBERS[number]
@@ -4394,7 +4408,7 @@ class MemberOracleTest(Base):
             with self.subTest(key):
                 self.assertRegex(label, r"^(M\d+|N-(env|own-mtime|plain-dir|tree-without-git|exists|state-file"
                                         r"|writes-index|call-form|reads-mtime))$")
-        self.assertEqual(sorted({int(v[1:]) for v in LISTED_TESTS.values() if v.startswith("M")}), list(range(1, 30)))
+        self.assertEqual(sorted({int(v[1:]) for v in LISTED_TESTS.values() if v.startswith("M")}), list(range(1, 32)))
 
     def test_oracle_closure_has_teeth_for_every_branch(self):
         """F-20261126-eid2: every branch of the call closure of ``oracle_tests`` (which functions a test reaches by name):
@@ -4732,4 +4746,63 @@ LISTED_TESTS = {
     "test_hook_bash_actors.py::ShellAliasWriteTest.test_A5_gu_cd_but_writes_nothing": "N-tree-without-git",
     # from 6R.2-F (8c76373): test_release's snapshot() skips ``.git`` (tests/test_release.py:106-110); the K3 test compares only that snapshot
     "test_release.py::DescriptorEntry.test_exception_group_in_a_write_propagates_and_writes_nothing_after": "N-tree-without-git",
+    # Task 4e.1 (F-20261214-ffug), test_managed_overwrite: Checks.full() walks the Sandbox, a mkdtemp directory of plain
+    # directories and files; the file has no ``git`` call and no ``.git`` path (grep ``git``: ``digits`` and the file name ``.gitignore``)
+    "test_managed_overwrite.py::Checks.test_check_functions_no_read_directories": "N-plain-dir",
+    "test_managed_overwrite.py::Checks.test_check_overwrite_generated": "N-plain-dir",
+    "test_managed_overwrite.py::Checks.test_check_remove_generated": "N-plain-dir",
+    # test_upgrade: M30 is snap() (every entry, ``.git`` included, mtime_ns of ``.git/index`` among them) of a repository made by
+    # make_repo, bare_repo or ``git init`` (self.r, fresh(), the cells of TestTwoRoles through refused() and clean(), the
+    # linked worktrees and the --separate-git-dir tree of TestSharedHooks, whose ``.git`` is a file); a ``git`` call of the
+    # test (hookspath, worktree add, init) sits before its first reading, none between the two readings
+    "test_upgrade.py::TestArgv.test_argv_plan_takes_flags": "M30",
+    "test_upgrade.py::TestBlocks.test_blocks_malformed_is_a_conflict": "M30",
+    "test_upgrade.py::TestBlocks.test_plain_gitignore_notes_every_run_and_near_forms": "M30",
+    "test_upgrade.py::TestCi.test_ci_manifest_without_repository": "M30",
+    "test_upgrade.py::TestCi.test_ci_matrix": "M30",
+    "test_upgrade.py::TestCiRows.test_upgrade_ci_diff_shape": "M30",
+    "test_upgrade.py::TestConfig.test_config_hardening_states": "M30",
+    "test_upgrade.py::TestConfig.test_config_tag_line_edit_keeps_comments": "M30",
+    "test_upgrade.py::TestConfig.test_config_unreadable_refused": "M30",
+    "test_upgrade.py::TestExactTypes.test_exact_types_opts": "M30",
+    "test_upgrade.py::TestExtrasHardening.test_extras_hardening_blocks": "M30",
+    "test_upgrade.py::TestExtrasHardening.test_extras_hardening_hooks": "M30",
+    "test_upgrade.py::TestExtrasHardening.test_extras_hardening_records": "M30",
+    "test_upgrade.py::TestExtrasHardening.test_extras_hardening_workflow": "M30",
+    "test_upgrade.py::TestFrontMatterAndMarkdown.test_front_matter_current_untouched": "M30",
+    "test_upgrade.py::TestFrontMatterAndMarkdown.test_front_matter_path_outside_the_grammar_is_a_conflict": "M30",
+    "test_upgrade.py::TestHookRows.test_upgrade_hooks_directory_states": "M30",
+    "test_upgrade.py::TestHookRows.test_upgrade_hooks_framework_path_classes": "M30",
+    "test_upgrade.py::TestHookRows.test_upgrade_hooks_no_mixed_all_or_nothing": "M30",
+    "test_upgrade.py::TestHookRows.test_upgrade_hooks_stale_reinstalled": "M30",
+    "test_upgrade.py::TestHookRows.test_upgrade_hooks_yes_hookspath_conflict": "M30",
+    "test_upgrade.py::TestHooks.test_hooks_matrix": "M30",
+    "test_upgrade.py::TestPlanOutput.test_plan_writes_nothing": "M30",
+    "test_upgrade.py::TestProfile.test_profile_product": "M30",
+    "test_upgrade.py::TestRecordRows.test_upgrade_markdown_kinds_old_and_current": "M30",
+    "test_upgrade.py::TestRecordRows.test_upgrade_record_bytes_and_names": "M30",
+    "test_upgrade.py::TestRecordTags.test_gap_refused_writes_nothing": "M30",
+    "test_upgrade.py::TestRecordTags.test_tag_classes_generated": "M30",
+    "test_upgrade.py::TestRootRows.test_upgrade_framework_via_link_or_case": "M30",
+    "test_upgrade.py::TestSharedHooks.test_upgrade_git_failure_after_the_hook_rows_is_an_input_refusal": "M30",
+    "test_upgrade.py::TestSharedHooks.test_upgrade_hooks_note_no_main_worktree": "M30",
+    "test_upgrade.py::TestSharedHooks.test_upgrade_hooks_shared_worktree_note": "M30",
+    "test_upgrade.py::TestTwoRoles.test_upgrade_named_and_managed_path_characters": "M30",
+    "test_upgrade.py::TestTwoRoles.test_upgrade_named_and_managed_record_dir": "M30",
+    "test_upgrade.py::TestTwoRoles.test_upgrade_named_and_managed_record_dir_other_keys": "M30",
+    "test_upgrade.py::TestTwoRoles.test_upgrade_named_and_managed_refused": "M30",
+    # TestRoot: snap() of self.fw, a plain directory (the plugin manifest, gates and profiles; nothing runs ``git`` in it);
+    # TestBlocks.test_blocks_conflict_writes_nothing names ``writes nothing`` but takes no snapshot and compares only the plan
+    # object and the FAIL line
+    "test_upgrade.py::TestRoot.test_framework_dir_refused_as_root": "N-plain-dir",
+    "test_upgrade.py::TestRoot.test_root_framework_config_not_read": "N-plain-dir",
+    "test_upgrade.py::TestBlocks.test_blocks_conflict_writes_nothing": "N-tree-without-git",
+    # test_upgrade_apply: M31 is snap_safe() of a repository clone, before and after the production call;
+    # test_apply_writes_nothing_under_the_framework snaps only self.fw, a plain directory; TestNever compares the lstat
+    # fields and st_mtime_ns of .claude/settings.json (a work-tree file it did not set, never a path under ``.git``) and
+    # snap(self.fw) of the plain directory; its state() reads rev-parse, ``ls-files -s`` text, for-each-ref and stash list
+    # through helpers.git, the text member 6 measures
+    "test_upgrade_apply.py::TestPlanCheckMoment.test_plan_check_moment_generated": "M31",
+    "test_upgrade_apply.py::TestExtrasApply.test_apply_writes_nothing_under_the_framework": "N-plain-dir",
+    "test_upgrade_apply.py::TestNever.test_apply_never_commits_or_touches_settings": "N-reads-mtime",
 }

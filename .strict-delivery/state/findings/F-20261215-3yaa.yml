@@ -1,0 +1,32 @@
+schema: finding/1
+id: F-20261215-3yaa
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c52-4e1-drb.md F-1 (C152, delta review round 3 of Task 4e.1, part G1a fix FX2a)
+severity: LOW
+class: "literal mode restores before a mode-sensitive snapshot: tests/test_upgrade.py:464 and :470 (os.chmod(path, 0o644) then snap(self.r) == before; fails under umask 002 or 077); test_upgrade_apply.py :653 :662 compare text only, not members"
+siblings: []
+cites:
+  - file: tests/test_upgrade.py
+    lines: 464-470
+    sha: 5ef4850c
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.1
+pin: null
+ruling: null
+evidence:
+  - 0c0d88a7
+  - "29737270"
+history:
+  - status: open
+    sha: d4768377cd683552bf9cdc2720649de65d58f408
+    by: stream-config-53
+  - status: closed
+    sha: 8f9e5de7d6e964c5904379839d58410aeb3f4e89
+    by: "stream-config-55 (0c0d88a7 and 29737270 restore the recorded modes; delta review round 4 R4-A ch/c54-4e1-r4a.md runs a and b (C157) and ch/c54-4e1-r4a2.md (C159): both members hold under umask 002 and 077; the member the class statement missed, tests/test_managed_inspect_callers.py :104 and :129, is F-20261216-f7cm)"
+review_round: 3
+caused_by_change: true
+dimension: test fixture modes x process umask
+resolved_by: 2026-10-31-strict-delivery-framework

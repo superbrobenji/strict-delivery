@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261216-6c22
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c54-4e1-r4a.md U-1 (C157, unrelated, delta review round 4 of Task 4e.1)
+severity: LOW
+class: "rows of an exact UpgradePlan outside the docstring crash instead of a named refusal: gates/tools/upgrade.py :749 (records old None: init._diff_text raises an unnamed AttributeError), :748 and :750 (writes old neither str nor None); by reading, not run"
+siblings: []
+cites:
+  - file: gates/tools/upgrade.py
+    lines: 744-753
+    sha: 7738eab2
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: v0.1.1 follow-ups (plan section "v0.1.1 rows")
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 2f7c622d36c3e78306b4c10086cb2e23e9f236e9
+    by: stream-config-54
+review_round: 4
+caused_by_change: false
+dimension: UpgradePlan rows x render_plan

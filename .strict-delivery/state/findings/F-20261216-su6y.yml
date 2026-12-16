@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261216-su6y
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c58-4e1-r3-x1a.md F-C182-2 (C182, delta review round 3 of Task 4e.1, fix part X1a)
+severity: LOW
+class: "a comment e6d16a21 wrote cites a test that does not exist: tests/test_upgrade_path_matrix.py :566 at dfd340ee (:559 at c7d0be13) names `test_pm_os_error_texts`; text only"
+siblings: []
+cites:
+  - file: tests/test_upgrade_path_matrix.py
+    lines: "566"
+    sha: dfd340ee
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: a45364d02254d68e296644d5d7d6cf944f39f95f
+    by: stream-config-58
+review_round: 3
+caused_by_change: true
+dimension: matrix comments x what the tests assert

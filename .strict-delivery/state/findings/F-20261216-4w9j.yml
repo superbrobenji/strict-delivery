@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261216-4w9j
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c52-4e1-drb.md:56-58 U-1 (C152, delta review round 3 of Task 4e.1, unrelated)
+severity: LOW
+class: "dead else arms of a startswith(<path> + \": \") strip of a managed._inspect error text: gates/tools/init.py:219 (state = (\"bad\", e.reason[len(SETTINGS) + 2:] if e.reason.startswith(SETTINGS + \": \") else e.reason); every ManagedError text of _inspect starts with <SETTINGS>: ); members upgrade.py:468 and :559 removed by 5ef4850c"
+siblings: []
+cites:
+  - file: gates/tools/init.py
+    lines: "219"
+    sha: 5ef4850c
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: v0.1.1 follow-ups (plan section "v0.1.1 rows")
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 8423b056f9d8ade9639d4a6d3b8e9d884fe5ed6e
+    by: stream-config-53
+review_round: 3
+caused_by_change: false
+dimension: dead arms x managed._inspect error texts

@@ -1689,6 +1689,45 @@ class ApplyTests(FsCase):
                     [("a.yml", "1\n"), ("b.yml", "2\n"), ("c.yml", "3\n")])
         self.assertEqual(self.read("a.yml"), "1\n")
 
+    def test_apply_late_cannot_read_keeps_written_before(self):  # 8M-1a-c, 8M-2a-c (F-20261214-8myv; CD8)
+        # P:4492 "`apply`: a read-only directory (`GateError` naming the path; files written before it stay, and the report
+        # lists them)"; PD15 (task-4c.1-domain.md :417) "each with `; written before it: <p1>, <p2>` appended only when
+        # earlier actions were written". The directory loses its read permission after the pre-check, on the write
+        # loop's own re-check of the target (the AP30 pattern).
+        self.needs_unprivileged()
+        for present in (True, False):
+            for mode in (0o000, 0o300, 0o311):
+                target = "d/x.yml" if present else "d/new.yml"
+                with self.subTest(present=present, mode=oct(mode)):
+                    root = os.path.join(self.tmp, "late-%s-%o" % ("present" if present else "absent", mode))
+                    os.mkdir(root)
+                    d = os.path.join(root, "d")
+                    os.mkdir(d)
+                    if present:
+                        with open(os.path.join(d, "x.yml"), "w") as fh:
+                            fh.write(H + "\nold\n")
+                    self.addCleanup(os.chmod, d, 0o755)
+                    real = managed._recheck
+                    calls = []
+
+                    def hook(rt, path, new, d=d, mode=mode, target=target, real=real, calls=calls):
+                        if path == target:
+                            calls.append(path)
+                            if len(calls) == 2:  # the write loop's call for the target; the first is the pre-check's
+                                os.chmod(d, mode)
+                        return real(rt, path, new)
+                    with mock.patch.object(managed, "_recheck", side_effect=hook):
+                        self.me("%s: cannot read (Permission denied); written before it: ok.yml" % target, apply, root,
+                                [("ok.yml", "1\n"), (target, H + "\nnew\n")])
+                    os.chmod(d, 0o755)
+                    with open(os.path.join(root, "ok.yml")) as fh:
+                        self.assertEqual(fh.read(), "1\n")
+                    if present:
+                        with open(os.path.join(d, "x.yml")) as fh:
+                            self.assertEqual(fh.read(), H + "\nold\n")
+                    else:
+                        self.assertEqual(os.listdir(d), [])
+
     def test_apply_replace_not_through_link(self):  # AP31
         target = os.path.join(self.tmp, "victim")
         with open(target, "w") as fh:

@@ -1,0 +1,29 @@
+schema: finding/1
+id: F-20261216-zc74
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c58-4e1-r3-x1bp.md NF-1 (C183, delta review round 3 of Task 4e.1, fix part X1b pins)
+severity: LOW
+class: the 6 QD pins (tests/test_upgrade_path_matrix.py :1054, test_pm_names_on_disk) and the two `shown` literals of the gates check test (:1080) are compared only by cells APFS cannot build, so no local run can fail them; QG has a valid-UTF-8 stand-in cell, QD has none (caused by 23421a10)
+siblings: []
+cites:
+  - file: tests/test_upgrade_path_matrix.py
+    lines: "1054"
+    sha: 71f1664e
+  - file: tests/test_upgrade_path_matrix.py
+    lines: "1080"
+    sha: 71f1664e
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: a45364d02254d68e296644d5d7d6cf944f39f95f
+    by: stream-config-58
+review_round: 3
+caused_by_change: true
+dimension: red/green proof per compared text
