@@ -1,0 +1,24 @@
+schema: finding/1
+id: F-20261216-s6ch
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk31-ra.md (task review of hk30-k8mm, F1)
+severity: HIGH
+class: "readers of git's global -c in non-plain shell text whose option run is ended by a word that is not git's subcommand: multi-word command-substitution (dollar-paren) and backtick values, a spaced quoted value with a quoted -c, redirection operands, ANSI-C quoted -c, an expansion yielding a value option (bashpolicy.c_option_in_text, fail-open since 9750ac9c)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 4711703f4adb4600c58030c02bf0f5d0b1c42971
+    by: controller-hk31
+parent: F-20261216-k8mm
+review_round: 1
+caused_by_change: true
+dimension: words between the git token and its subcommand that hold a shell construct

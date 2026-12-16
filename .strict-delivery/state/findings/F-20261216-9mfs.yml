@@ -1,0 +1,24 @@
+schema: finding/1
+id: F-20261216-9mfs
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk31-ra.md (task review of hk30-k8mm, F2)
+severity: LOW
+class: "planted-bug ids of .strict-delivery/mutants/hk30-k8mm.py that are not boundary swaps (stream-common 84.2): K1, K2, K3, K5, K7, K8, K13, K14, K15, K17"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 4711703f4adb4600c58030c02bf0f5d0b1c42971
+    by: controller-hk31
+parent: F-20261216-k8mm
+review_round: 1
+caused_by_change: true
+dimension: mutation kind of each planted-bug id
