@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261216-itit
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk32-rc2.md U1 (unrelated; same on the parent)
+severity: LOW
+class: merge-like operations that stage another commit's .claude/settings.json change without MERGE_HEAD (cherry-pick -n, merge --squash, the stops of cherry-pick, revert and rebase) are left out of gate_streams' tree list as a work-tree edit
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: v0.1.1 follow-ups (plan section "v0.1.1 rows")
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 10ca930c21335c09add468348e47d592b3c023db
+    by: controller-hk32
+review_round: 2
+caused_by_change: false
+dimension: merge-like states without MERGE_HEAD

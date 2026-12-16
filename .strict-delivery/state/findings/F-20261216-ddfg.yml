@@ -1,0 +1,24 @@
+schema: finding/1
+id: F-20261216-ddfg
+status: open
+source: ".superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk32-rc2.md F2 (LOW_PLATEAU: registered, line 78)"
+severity: LOW
+class: checkpoint.worktrees root-entry newline cells compare only the lead of the refusal line where the parent compared the whole line (tests/test_gate_checkpoint.py:1232 and :1278 at c9b08bfe)
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: v0.1.1 follow-ups (plan section "v0.1.1 rows")
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 10ca930c21335c09add468348e47d592b3c023db
+    by: controller-hk32
+parent: F-20261216-3v92
+review_round: 2
+caused_by_change: true
+dimension: assertion strength of the moved root-entry pins
