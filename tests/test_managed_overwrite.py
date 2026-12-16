@@ -1036,12 +1036,13 @@ class Checks(Sandbox):
                         text = "%s: cannot read (Permission denied)" % rel
                     else:
                         text = None if present else ref(rel, "does not exist")
+                    mode0 = stat.S_IMODE(os.lstat(d).st_mode)  # the mode os.mkdir gave d under this process's umask: full() records it
                     before = self.full()
                     os.chmod(d, mode)
                     got = (self.verdict(managed.check_overwrite, self.r, rel, OLD),
                            self.verdict(managed.check_remove, self.r, rel, GENERATED),
                            self.verdict(managed.check_remove, self.r, rel, OLD))
-                    os.chmod(d, 0o755)
+                    os.chmod(d, mode0)
                     self.assertEqual(got, (text, text, text))
                     self.assertEqual(self.full(), before)  # read-only: the modes restored, nothing else differs
                     self.assertEqual(self.temps(), [])
@@ -1052,7 +1053,7 @@ class Checks(Sandbox):
                     elif text is not None:
                         self.me(text, managed.overwrite, self.r, rel, OLD, NEW)
                         self.me(text, managed.remove, self.r, rel, GENERATED)
-                    os.chmod(d, 0o755)
+                    os.chmod(d, mode0)
 
     def test_check_functions_same_types(self):  # XR16: the check refuses what the function refuses, with the same text
         self.put("x.yml", OLD)
