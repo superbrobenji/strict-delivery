@@ -33,32 +33,16 @@
 # dropped hk30-k8mm.K25: proven 088f2206, KILLED on both interpreters (mutations/hk30-k8mm-r1.md, mut1.out); lines 118 and 121
 # dropped hk30-k8mm.K26: proven 088f2206, KILLED on both interpreters (mutations/hk30-k8mm-r1.md, mut1.out); lines 118 and 121
 
-# Fix round 1b ids (hk32 implementer K1B, F-20261216-s6ch's side effect: `/` opens no construct), one per changed condition of _keeps_run_open; run locally in
-# one par_mutants call, recorded in mutations/hk30-k8mm-r1b.md, dropped there when KILLED.
-# Fix round 2 ids (hk32 implementer KR2, F-20261216-5w6c: git's global options as a closed grammar, R11): K30 the no-value test, K31 the value test, K32 the
-# unknown -> loose branch; K33 and K34 the two lines that carry an unknown option of a git word's own tokens (found by the first green run); the same call and transcript.
+# dropped hk30-k8mm.K28: proven 6913bc73, KILLED on both interpreters (mutations/hk30-k8mm-r1b.md, /private/tmp/claude-501/hk32kc.7ltwWx/hk30-k8mm.K28.out); owner Q-CB-D1 (a), lines 118 and 121
+# dropped hk30-k8mm.K29: proven 6913bc73, KILLED on both interpreters (mutations/hk30-k8mm-r1b.md, /private/tmp/claude-501/hk32kc.7ltwWx/hk30-k8mm.K29.out); owner Q-CB-D1 (a), lines 118 and 121
+# dropped hk30-k8mm.K30: proven 6913bc73, KILLED on both interpreters (mutations/hk30-k8mm-r1b.md, /private/tmp/claude-501/hk32kc.7ltwWx/hk30-k8mm.K30.out); owner Q-CB-D1 (a), lines 118 and 121
+# dropped hk30-k8mm.K31: proven 6913bc73, KILLED on both interpreters (mutations/hk30-k8mm-r1b.md, /private/tmp/claude-501/hk32kc.7ltwWx/hk30-k8mm.K31.out); owner Q-CB-D1 (a), lines 118 and 121
+# dropped hk30-k8mm.K32: proven 6913bc73, KILLED on both interpreters (mutations/hk30-k8mm-r1b.md, /private/tmp/claude-501/hk32kc.7ltwWx/hk30-k8mm.K32.out); owner Q-CB-D1 (a), lines 118 and 121
+# dropped hk30-k8mm.K33: proven 6913bc73, KILLED on both interpreters (mutations/hk30-k8mm-r1b.md, /private/tmp/claude-501/hk32kc.7ltwWx/hk30-k8mm.K33.out); owner Q-CB-D1 (a), lines 118 and 121
+# dropped hk30-k8mm.K34: proven 6913bc73, KILLED on both interpreters (mutations/hk30-k8mm-r1b.md, /private/tmp/claude-501/hk32kc.7ltwWx/hk30-k8mm.K34.out); owner Q-CB-D1 (a), lines 118 and 121
 
-M = {
-    # _keeps_run_open (R8, round 1b): the plain-word set with `/` put back to the old plain-name set
-    'hk30-k8mm.K28': ('gates/lib/bashpolicy.py', 'if all(ch in _PLAIN_WORD for ch in unit.rstrip(";|&")):', 'if all(ch in _PLAIN_NAME for ch in unit.rstrip(";|&")):'),   # a bare path is no construct
-    'hk30-k8mm.K29': ('gates/lib/bashpolicy.py', 'all(ch in _PLAIN_WORD for ch in name + value))', 'all(ch in _PLAIN_NAME for ch in name + value))'),   # an option with = and a path value is no construct
-    # _c_step (R11, round 2, F-20261216-5w6c): git's global options as three kinds; one id per changed condition
-    'hk30-k8mm.K30': ('gates/lib/bashpolicy.py', 'elif norm in _NO_VALUE_OPTIONS or (equals and name in _EQUALS_OPTIONS):', 'elif norm not in _NO_VALUE_OPTIONS or (equals and name in _EQUALS_OPTIONS):'),   # the no-value test
-    'hk30-k8mm.K31': ('gates/lib/bashpolicy.py', 'if not equals and norm in _SEPARATE_VALUE_OPTIONS:', 'if not equals and norm not in _SEPARATE_VALUE_OPTIONS:'),   # the value test
-    'hk30-k8mm.K32': ('gates/lib/bashpolicy.py', 'loose = True   # R11: an option this reader does not know', 'now_opened = True   # R11: an option this reader does not know'),   # unknown -> loose: the old reading (consumes nothing)
-    # c_option_in_text (R11 in the tokens of a git word, found by the first green run of Task 1c's tests: `GIT,--frob,log,-c,3`)
-    'hk30-k8mm.K33': ('gates/lib/bashpolicy.py', 'loose = loose or own_loose   # R11', 'loose = loose   # R11'),   # the word's unknown option does not reach the later words
-    'hk30-k8mm.K34': ('gates/lib/bashpolicy.py', 'own_opened, own_loose = _c_step(gtoks[n], own_awaiting, own_opened, own_loose)', 'own_opened, own_loose = _c_step(gtoks[n], own_awaiting, own_opened, False)'),   # the word's own tokens forget the unknown option
-}
+M = {}
 
-KILL = {
-    'hk30-k8mm.K28': ("tests.test_bashpolicy",),
-    'hk30-k8mm.K29': ("tests.test_bashpolicy",),
-    'hk30-k8mm.K30': ("tests.test_bashpolicy",),
-    'hk30-k8mm.K31': ("tests.test_bashpolicy",),
-    'hk30-k8mm.K32': ("tests.test_bashpolicy",),
-    'hk30-k8mm.K33': ("tests.test_bashpolicy",),
-    'hk30-k8mm.K34': ("tests.test_bashpolicy",),
-}
+KILL = {}
 
-GUARD = ('hk30-k8mm.K28', 'hk30-k8mm.K29', 'hk30-k8mm.K30', 'hk30-k8mm.K31', 'hk30-k8mm.K32', 'hk30-k8mm.K33', 'hk30-k8mm.K34')
+GUARD = ()
