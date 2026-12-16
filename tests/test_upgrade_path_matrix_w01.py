@@ -11,10 +11,11 @@ is printed (``<cell-id>=<outcome>``).
 
 W1 (171 cells, 19 slots x S1-S9): ``plan`` prints ``no changes``, the slot is swapped, ``apply`` re-plans first (AP26, MG24) and
 its verdict is that of the same slot and state at C (RP1-RP20 as the C tests of ``pm`` pin them: the hand text is written out
-below, never read from a run). A cell that leaves the slot in its baseline state is the control. Four cells are left out (the
-C cells they are twins of wait on an owner question): P_plandir S2, S7, S8, S9 (F-20261216-amtt). WF S4, S5, S6 run under
-``--ci yes`` (the flag RP12 pins ``is a symlink`` under), so they are not cells of F-20261216-4ham (omitted ``--ci``): they are
-swap cells of RP22."""
+below, never read from a run). A cell that leaves the slot in its baseline state is the control. Four cells are the W1 twins of
+the C cells of row QC (F-20261216-amtt; owner answer Q-CFG55-1 (a), 2026-12-16): P_plandir S2, S7, S8, S9, where the plan
+directory is a file, a FIFO, a socket or a character device: ``apply`` skips it as decision D-Q4 says (exit 0, ``no changes``),
+and no cell is left out. WF S4, S5, S6 run under ``--ci yes`` (the flag RP12 pins ``is a symlink`` under), so they are not cells
+of F-20261216-4ham (omitted ``--ci``): they are swap cells of RP22."""
 import hashlib
 import os
 import stat
@@ -25,8 +26,11 @@ from unittest import mock
 from tests import test_upgrade_path_matrix as pm
 
 WRITE_SLOTS = ("CLM", "GI", "WF", "HK1", "HK2", "P_gh", "P_wf", "P_hooks")  # S1 of these: ``apply`` creates the object again
-LEFT_OUT = ("P_plandir.S2.W1", "P_plandir.S7.W1", "P_plandir.S8.W1", "P_plandir.S9.W1")
 LINKS = ("S4", "S5", "S6")  # a symlink to inside, to outside, dangling
+# QC-W (F-20261216-amtt): the W1 twins of C177's row QC, generated from the same product (``pm.other_than_baseline``: the cells of
+# the slot in S2-S9 except its baseline) less the links (S4-S6, refused: RP8's cells): P_plandir S2, S7, S8, S9. They are not in
+# the 144 swap cells of the W1 digest (its scope is unchanged, F-20261216-xb4f).
+QC_W = tuple("%s.%s.W1" % (c.slot.ident, c.state) for c in pm.other_than_baseline(("P_plandir",)) if c.state not in LINKS)
 NONREG = ("S3", "S7", "S8", "S9")  # a directory, a FIFO, a socket, a character device
 # The flag each slot's C cells were pinned under (RP12-RP15): the workflow cells under --ci yes, the hook cells under --hooks yes.
 FLAGS = {"HK1": ("--hooks", "yes"), "HK2": ("--hooks", "yes"), "P_hooks": ("--hooks", "yes"),
@@ -50,13 +54,14 @@ def flags_of(cell):
 
 def w1_groups():
     """The 171 W1 cells in four classes that partition them: the controls (baseline state, no swap), the RP17-W cells (a
-    symlinked plugin.json or .claude-plugin: loads), the 4 cells left out, and the swap cells of RP22."""
+    symlinked plugin.json or .claude-plugin: loads), the 4 QC-W cells (the plan directory is no directory: skipped), and the
+    swap cells of RP22 (144, the cells of the W1 digest)."""
     cells = list(pm.cells_of("W1"))
     controls = [c for c in cells if c.state == c.slot.baseline]
     loads = [c for c in cells if c.slot.ident in ("PJ", "P_cp") and c.state in ("S4", "S5")]
-    left = [c for c in cells if c.ident in LEFT_OUT]
-    taken = {c.ident for c in controls + loads + left}
-    return controls, loads, left, [c for c in cells if c.ident not in taken]
+    qc = [c for c in cells if c.ident in QC_W]
+    taken = {c.ident for c in controls + loads + qc}
+    return controls, loads, qc, [c for c in cells if c.ident not in taken]
 
 
 def w1_expected(c):
@@ -66,6 +71,8 @@ def w1_expected(c):
     cfg = pm.CFG
     if s in WRITE_SLOTS and st == "S1":
         return None
+    if c.ident in QC_W:  # row QC: the glob `*/handoff.md` skips a non-directory plan directory (D-Q4, schema.py:879-881, :890-891)
+        return 0, ["no changes"]
     if s == "CFG":  # RP1 (missing), RP2 (the 4c.1 text, run 51), RP3
         if st == "S1":
             return 1, ["FAIL upgrade.config: %s: missing; run /strict-delivery:init" % cfg]
@@ -253,12 +260,12 @@ class UpgradePathMatrixW01Test(pm.CellVerdicts):
         self.assertEqual({c.moment for c in w1}, {"W1"})
         self.assertEqual(len([c for c in w0 if c.state in ("S3", "S4", "S5", "S6", "S7", "S8", "S9")]), 49)  # RP21
         self.assertEqual(len([c for c in w0 if c.state in ("S1", "S2")]), 14)  # RP21-S12
-        # the cells left out: the W1 twins of the C cells that wait on an owner question (F-20261216-amtt)
-        controls, loads, left, swaps = w1_groups()
-        self.assertEqual([c.ident for c in left], sorted(LEFT_OUT, key=lambda i: [d.ident for d in w1].index(i)))
-        self.assertEqual(len(left), 4)
-        self.assertEqual((len(controls), len(loads), len(swaps)), (19, 4, 144))
-        every = [c.ident for c in controls + loads + left + swaps]
+        # QC-W: the W1 twins of row QC (F-20261216-amtt, Q-CFG55-1 (a)), listed by id; no cell of W1 is left out
+        controls, loads, qc, swaps = w1_groups()
+        self.assertEqual(list(QC_W), ["P_plandir.S2.W1", "P_plandir.S7.W1", "P_plandir.S8.W1", "P_plandir.S9.W1"])
+        self.assertEqual([c.ident for c in qc], list(QC_W))
+        self.assertEqual((len(controls), len(loads), len(qc), len(swaps)), (19, 4, 4, 144))
+        every = [c.ident for c in controls + loads + qc + swaps]
         self.assertEqual(sorted(every), sorted(c.ident for c in w1))  # a partition: no cell twice, none lost
         self.assertEqual(len(every), 171)
         self.assertEqual(sorted(c.ident for c in controls),
@@ -306,6 +313,9 @@ class UpgradePathMatrixW01Test(pm.CellVerdicts):
         refused = [c for c in swaps if w1_expected(c) is not None]
         self.assertEqual((len(writes), len(refused)), (8, 136))
         self.run_w1(refused, w1_expected)
+        qc = w1_groups()[2]  # QC-W: the plan directory swapped to a file, a FIFO, a socket or a device is skipped (D-Q4)
+        self.assertEqual(len(qc), 4)
+        self.run_w1(qc, w1_expected)
         # an object that ``apply`` creates again (S1 of the WRITE_SLOTS): the C row is the plan that would insert it
         for c in pm.shuffled(writes):
             with self.subTest(cell=c.ident, sub="apply", write=True):
