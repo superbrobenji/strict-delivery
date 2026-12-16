@@ -4,17 +4,13 @@
 # list (W2) and its tree_paths (W2b), and the release script's clean-tree refusal. Guard conditions only (stream-common :84-90): one id
 # per changed guard condition, the boundary swap `!=` -> `==` (rule 2). No message is added or changed, so no message id; the constant
 # gitinfo.HARNESS_SETTINGS is unchanged (its id hk30-3v92.C1 was proven and dropped at c1cf5992). Refreshed older tables: 6R.2.py R2-H5
-# (the old text of the release.py line :508 changed; the id is re-pointed and run with this table's ids, see the transcript).
-M = {
-    'hk31-3v92w.M1': ('gates/gate_checkpoint.py', '    dirty = [path for path in gitinfo.dirty_paths(root) if path != gitinfo.HARNESS_SETTINGS]\n', '    dirty = [path for path in gitinfo.dirty_paths(root) if path == gitinfo.HARNESS_SETTINGS]\n'),
-    'hk31-3v92w.M2': ('gates/gate_streams.py', '                                 if x != gitinfo.HARNESS_SETTINGS]\n', '                                 if x == gitinfo.HARNESS_SETTINGS]\n'),
-    'hk31-3v92w.M3': ('gates/gate_streams.py', '            if x not in out and x != gitinfo.HARNESS_SETTINGS:\n', '            if x not in out and x == gitinfo.HARNESS_SETTINGS:\n'),
-    'hk31-3v92w.M4': ('scripts/release.py', '    dirty = [path for path in gitinfo.dirty_paths(root) if path != gitinfo.HARNESS_SETTINGS]\n', '    dirty = [path for path in gitinfo.dirty_paths(root) if path == gitinfo.HARNESS_SETTINGS]\n'),
-}
-KILL = {
-    'hk31-3v92w.M1': ('tests.test_gate_checkpoint',),
-    'hk31-3v92w.M2': ('tests.test_gate_streams',),
-    'hk31-3v92w.M3': ('tests.test_gate_streams',),
-    'hk31-3v92w.M4': ('tests.test_release',),
-}
-GUARD = ('hk31-3v92w.M1', 'hk31-3v92w.M2', 'hk31-3v92w.M3', 'hk31-3v92w.M4')
+# (the old text of the release.py line :508 changed; the id was re-pointed and run at aeefba50, KILLED on both interpreters, see the
+# transcript; it stays in 6R.2.py, not dropped: that table has a proof file, whose R2-H5 line only `tests.ci_proofs record` may rewrite).
+# All four ids were run once at aeefba50 and are dropped below (owner Q-CB-D1 (a), stream-common line 118); no id needs a CI-only module.
+M = {}
+KILL = {}
+GUARD = ()
+# dropped hk31-3v92w.M1: proven aeefba50, KILLED on both interpreters (mutations/hk31-3v92w.md); owner Q-CB-D1 (a), line 118
+# dropped hk31-3v92w.M2: proven aeefba50, KILLED on both interpreters (mutations/hk31-3v92w.md); owner Q-CB-D1 (a), line 118
+# dropped hk31-3v92w.M3: proven aeefba50, KILLED on both interpreters (mutations/hk31-3v92w.md); owner Q-CB-D1 (a), line 118
+# dropped hk31-3v92w.M4: proven aeefba50, KILLED on both interpreters (mutations/hk31-3v92w.md); owner Q-CB-D1 (a), line 118
