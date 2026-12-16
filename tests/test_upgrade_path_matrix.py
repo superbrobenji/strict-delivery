@@ -504,6 +504,32 @@ def c_hook_opens(case, ctx, cell, call, res):
         c_hook(case, ctx, cell, call, res)
 
 
+def eilseq_reason(cell):
+    """The reason of the named skip of a name cell that this file system cannot build: a name on disk that is not UTF-8 is
+    refused with ``EILSEQ`` (macOS: APFS); the ubuntu CI cells build and run it (F-20261216-25tq)."""
+    return "%s: the file system refuses a name that is not UTF-8 (EILSEQ), so the cell cannot be built here" % cell.ident
+
+
+def c_hook_names(case, ctx, cell, call, res):
+    """Moment C as ``c_hook`` for a name state. The one failure of ``set_state`` that is no verdict, ``EILSEQ`` on a name on
+    disk, is recorded as ``res["eilseq"]`` (the caller skips with ``eilseq_reason``); every other error is a failing cell."""
+    try:
+        case.set_state(cell, ctx, cell.state)
+    except OSError as e:
+        if not (e.errno == errno.EILSEQ and cell.slot.ident in ON_DISK_NAMES):
+            raise
+        res["eilseq"] = True
+        return
+    res["root0"] = tree(ctx.root)
+    res["out0"] = tree(ctx.outside)
+    call()
+
+
+def printable(text):
+    """``text`` as ASCII (a lone surrogate or a byte of a name is shown as an escape), so a printed line never fails to encode."""
+    return text.encode("ascii", "backslashreplace").decode("ascii")
+
+
 def normalised(res):
     """The printed lines with every sandbox path replaced by its tag, so two sandboxes and two interpreters compare equal."""
     text = res["out"]
@@ -665,9 +691,11 @@ class UpgradePathMatrixTest(CellVerdicts):
                                             "parent .strict-delivery is not a directory"])
 
     # ------------------------------------------------------------------------------------------------ G2b: records
-    def test_pm_record_special(self):  # row RP5 (HR-RC2, HR-RC3, MG19): C, REC and FMR S3, S7, S8, S9
-        cells = self.c_cells(("REC", "FMR"), ("S3", "S7", "S8", "S9"))
-        self.assertEqual(len(cells), 8)
+    def test_pm_record_special(self):  # row RP5 (HR-RC2, HR-RC3, MG19): C, REC, FMR and CTX S3, S7, S8, S9
+        # CTX (F-20261216-yf2s): the role table reads the file at `paths.context` "listed and read as REC" (domain :799); the
+        # row names REC and FMR only. `{path: context}` is listed by `lexists` (schema.py:836-840), so the same text applies.
+        cells = self.c_cells(("REC", "FMR", "CTX"), ("S3", "S7", "S8", "S9"))
+        self.assertEqual(len(cells), 12)
         # `files_of` lists the entry (a glob's last segment matches any type, schema.py:817-818, :865-868) and upgrade
         # refuses it with the reason of `managed._inspect` for a non-regular last component, `_NOT_MANAGED` (managed.py:38,
         # :350-351), as `upgrade.migrate.<file>` (domain :826, :342); never opened, nothing written
@@ -871,7 +899,7 @@ class UpgradePathMatrixTest(CellVerdicts):
                     # a name on disk that is not UTF-8: the one errno that skips is EILSEQ (APFS refuses the name); any other fails
                     if not (e.errno == errno.EILSEQ and c.slot.ident in ON_DISK_NAMES):
                         raise
-                    continue
+                    self.skipTest(eilseq_reason(c))
                 if c.slot.ident in CONFIG_NAME_KEYS:
                     with OPEN_IO(os.path.join(ctx.root, CFG), "rb") as fh:
                         want = b'\n  ' + CONFIG_NAME_KEYS[c.slot.ident].encode("ascii") + b': "x'
@@ -889,40 +917,35 @@ class UpgradePathMatrixTest(CellVerdicts):
                     with self.assertRaises(NameStateError):
                         self.set_state(Cell(BY_ID[ident], n, "C"), self.build(), n)
 
-    # The N1 cells of CTX, P_dec and P_plans (a `paths` value holding the raw byte 0xff) are NOT pinned here: hand text from
-    # the library, `yamlsub.load_bytes` `<shown>: not valid UTF-8` (yamlsub.py:579; `config._parsed` passes it through,
-    # config.py:389); code (upgrade.py:218-224, `_plan_config` reads through `managed._inspect`, whose conflict for bytes
-    # that do not decode is the 4c.1 text, domain :342, HR-CB6 :365): `.strict-delivery/config.yml: exists and is not
-    # framework-managed`. Reported with both quotes (c55-4e1-g2c.md, NEEDS_DECISION); same behaviour (refused, exit 1, nothing
-    # written, no traceback), another wording.
-    CONFIG_N1_UNPINNED = ("CTX.N1_non_utf8.C", "P_dec.N1_non_utf8.C", "P_plans.N1_non_utf8.C")
-    # The names on disk (REC, FMR, P_plandir) are not buildable on APFS (EILSEQ): their 6 cells are not run here.
+    # The names on disk (REC, FMR, P_plandir) are not buildable where the file system refuses non-UTF-8 names (EILSEQ, macOS):
+    # their 6 cells are recorded in test_pm_names_on_disk_recorded (named skip on EILSEQ) and stay out of the C digest.
 
     def config_name_text(self, c):
-        """The refusal of a ``paths`` value holding the escape text ``\\udcff`` (N2) on line 5 (the 5th line of the file once
-        the ``paths`` block is appended after the template's 3 keys): ``yamlsub`` ``surrogate \\u escape is not supported``
-        (yamlsub.py:120) behind the file name (yamlsub.py:583, ``load_bytes``) and with ``(line 5)`` (config.py:389);
-        ``safe_text`` doubles the backslash."""
-        self.assertEqual(c.state, NAMES[1])
+        """The refusal of a ``paths`` value that is a name state (a name held by the config), as the hand text of its state.
+        N1 (the raw byte 0xff): ``_plan_config`` reads the config through ``managed._inspect`` (upgrade.py:218-224), which
+        answers bytes that do not decode with ``_NOT_MANAGED`` (managed.py:383-386, :38), the 4c.1 text of domain :342 and
+        HR-CB6, printed as ``<path>: <reason>`` (upgrade.py:223-224); this is the wording of run 55's decision (C161 item 1,
+        the RP2 precedent of run 51), the behaviour (refused, exit 1, nothing written) is the row's. N2 (the escape text
+        ``\\udcff``) on line 5 (the 5th line of the file once the ``paths`` block is appended after the template's 3 keys):
+        ``yamlsub`` ``surrogate \\u escape is not supported`` (yamlsub.py:120) behind the file name (yamlsub.py:583,
+        ``load_bytes``) and with ``(line 5)`` (config.py:389); ``safe_text`` doubles the backslash."""
+        if c.state == NAMES[0]:
+            return ["FAIL upgrade.config: .strict-delivery/config.yml: exists and is not framework-managed"]
         return ["FAIL upgrade.config: .strict-delivery/config.yml: surrogate \\\\u escape is not supported (line 5)"]
 
-    def pinned_name_cells(self, slot_ids):
-        return [c for c in self.name_cells(slot_ids) if c.ident not in self.CONFIG_N1_UNPINNED]
-
-    def test_pm_names_records(self):  # row RP18 (HR-RC6, MG16, HR-RC7): P_dec, P_plans N2 (partial: see the report)
+    def test_pm_names_records(self):  # row RP18 (HR-RC6, MG16, HR-RC7): P_dec, P_plans N1 and N2
         # P_dec and P_plans name a directory by a `paths` value: that value is checked as text when the config is read, before
         # any directory is listed, so the refusal is the config's (the same text as CTX), not a store or schema name error.
-        # REC, FMR and P_plandir are names on disk, which this file system refuses to create (EILSEQ, test_pm_name_states);
-        # their 6 cells and the 2 N1 cells of P_dec and P_plans are not in this test (NEEDS_DECISION in the report).
-        cells = self.pinned_name_cells(("P_dec", "P_plans"))
-        self.assertEqual(len(cells), 2)
+        # REC, FMR and P_plandir are names on disk: test_pm_names_on_disk_recorded.
+        cells = self.name_cells(("P_dec", "P_plans"))
+        self.assertEqual(len(cells), 4)
         for c in shuffled(cells):
             with self.subTest(cell=c.ident):
                 self.assertEqual(self.problems(c, 1, self.config_name_text(c)), [], c.ident)
 
-    def test_pm_names_context(self):  # row RP19 (HR-RC7, E7): C, CTX N2 (N1 unpinned: see CONFIG_N1_UNPINNED)
-        cells = self.pinned_name_cells(("CTX",))
-        self.assertEqual(len(cells), 1)
+    def test_pm_names_context(self):  # row RP19 (HR-RC7, E7): C, CTX N1 and N2
+        cells = self.name_cells(("CTX",))
+        self.assertEqual(len(cells), 2)
         for c in shuffled(cells):
             with self.subTest(cell=c.ident):
                 self.assertEqual(self.problems(c, 1, self.config_name_text(c)), [], c.ident)
@@ -934,18 +957,79 @@ class UpgradePathMatrixTest(CellVerdicts):
         # `git <what> gave output that is not valid UTF-8`, as `FAIL upgrade.input`
         self.run_class(cells, 1, lambda c: ["FAIL upgrade.input: git rev-parse --git-path hooks gave output that is not valid UTF-8"])
 
+    # --------------------------------------------------------------------------------- recorded cells (no text is pinned)
+    def recorded_problems(self, res):
+        """The invariants of a recorded cell, whatever its outcome: no traceback, no hang, an exit code of a run (0 or 1),
+        nothing written (the repository and the outside tree after the call equal those after the state was set), no access
+        outside the sandbox, no read through a link."""
+        bad = []
+        if res["exc"]:
+            bad.append("a traceback escaped: " + res["exc"])
+        if res["hang"]:
+            bad.append("the run did not return")
+        if res["root1"] != res["root0"]:
+            bad.append("the repository tree changed")
+        if res["out1"] != res["out0"]:
+            bad.append("the outside tree changed")
+        if violations(res):
+            bad.append("an access outside the sandbox: %r" % (violations(res)[:3],))
+        if res["reached"]:
+            bad.append("an object a link points to was opened or stat-ed: %r" % (res["reached"][:3],))
+        if not (res["exc"] or res["hang"]) and res["code"] not in (0, 1):
+            bad.append("exit %r" % (res["code"],))
+        return bad
+
+    def record_cells(self, cells, hook=None):
+        """Every cell of ``cells`` (seeded order, ``plan``, no flag): the invariants are asserted and the outcome is printed
+        as ``<cell-id>=<outcome>`` (sorted, after the loop). A name cell the file system cannot build is a named skip."""
+        lines = []
+        for c in shuffled(cells):
+            with self.subTest(cell=c.ident):
+                res = self.result(c, hook)
+                if res.get("eilseq"):
+                    self.skipTest(eilseq_reason(c))
+                lines.append(printable("%s=%s" % (c.ident, outcome(res))))
+                self.assertEqual(self.recorded_problems(res), [], c.ident)
+        for line in sorted(lines):
+            sys.stderr.write(line + "\n")
+        return lines
+
+    def test_pm_names_on_disk_recorded(self):  # row RP18-D (F-20261216-af9u): REC, FMR, P_plandir N1 and N2 (names on disk)
+        # By reading, `upgrade` lists the file and prints no store or schema name error for a record of the current tag
+        # (c56-4e1-r3-g2c.md F-C165-1), so no text is pinned: the invariants are asserted and the outcome printed, where the
+        # file system takes the name; where it refuses it (EILSEQ) the cell is a named skip. Out of the C digest.
+        cells = [c for c in cells_of("C") if c.state in NAMES and c.slot.ident in ON_DISK_NAMES]
+        self.assertEqual(sorted(c.ident for c in cells), [
+            "FMR.N1_non_utf8.C", "FMR.N2_lone_surrogate.C", "P_plandir.N1_non_utf8.C", "P_plandir.N2_lone_surrogate.C",
+            "REC.N1_non_utf8.C", "REC.N2_lone_surrogate.C"])
+        self.record_cells(cells, c_hook_names)
+
+    # The 25 cells of Q-CFG55-1 (F-20261216-amtt, F-20261216-4ham): a non-directory at P_plandir (a glob segment, skipped by
+    # schema.py:879-891) and a foreign workflow object or parent with `--ci` omitted (dropped by upgrade.py:560-561); the rows
+    # (domain :829, HR-WF1, HR-WF4) say refused. The owner's answer is open, so nothing is pinned.
+    Q_CFG55 = (
+        "P_plandir.S2.C", "P_plandir.S7.C", "P_plandir.S8.C", "P_plandir.S9.C",
+        "WF.S3.C", "WF.S4.C", "WF.S5.C", "WF.S6.C", "WF.S7.C", "WF.S8.C", "WF.S9.C",
+        "P_gh.S2.C", "P_gh.S4.C", "P_gh.S5.C", "P_gh.S6.C", "P_gh.S7.C", "P_gh.S8.C", "P_gh.S9.C",
+        "P_wf.S2.C", "P_wf.S4.C", "P_wf.S5.C", "P_wf.S6.C", "P_wf.S7.C", "P_wf.S8.C", "P_wf.S9.C")
+
+    def test_pm_q_cfg55_recorded(self):  # row Q-CFG55: the 25 cells of Q-CFG55-1, `plan` with `--ci` omitted
+        self.assertEqual((len(self.Q_CFG55), len(set(self.Q_CFG55))), (25, 25))
+        by_id = {c.ident: c for c in cells_of("C")}
+        self.record_cells([by_id[i] for i in self.Q_CFG55])
+
     # --------------------------------------------------------------------------------------------------- G2c: the digest
     def test_pm_matrix_digest(self):  # row DG: sha256 of the sorted `cell-id=outcome` lines of the C cells this module runs
-        cells = [c for c in cells_of("C") if not (c.state in NAMES and c.slot.ident in ON_DISK_NAMES)
-                 and c.ident not in self.CONFIG_N1_UNPINNED]
-        self.assertEqual(len(cells), 176)  # 185 less the 6 names on disk and the 3 unpinned N1 cells (test_pm_names_records)
+        cells = [c for c in cells_of("C") if not (c.state in NAMES and c.slot.ident in ON_DISK_NAMES)]
+        self.assertEqual(len(cells), 179)  # 185 less the 6 names on disk (test_pm_names_on_disk_recorded)
         lines = sorted("%s=%s" % (c.ident, outcome(self.result(c))) for c in cells)
         d = hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()[:16]
         sys.stderr.write("path matrix C outcome digest %s over %d cells\n" % (d, len(cells)))
-        # The literal is the value of the first run in which every verdict test of this module was green (the cells' outcomes
-        # are the ones those tests judge; the default-flag runs of the hook cells are the unflagged `plan`): both interpreters
-        # printed `983f03f6f1e6c748 over 176 cells` (/private/tmp/claude-501/c161.0wjCss/run2.out lines 3 and 58).
-        self.assertEqual(d, "983f03f6f1e6c748")
+        # The literal is the value printed by a run in which every verdict test of this module was green (the cells' outcomes
+        # are the ones those tests judge; the default-flag runs of the hook cells are the unflagged `plan`): in that run (only
+        # this assertion and test_pm_w01_digests failed, with this literal zero) both interpreters printed `007b935d58bdece8
+        # over 179 cells` (/private/tmp/claude-501/c166.fEz9Hm/run1.out lines 3 and 168).
+        self.assertEqual(d, "007b935d58bdece8")
 
 
 if __name__ == "__main__":

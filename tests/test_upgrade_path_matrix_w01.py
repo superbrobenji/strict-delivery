@@ -11,9 +11,10 @@ is printed (``<cell-id>=<outcome>``).
 
 W1 (171 cells, 19 slots x S1-S9): ``plan`` prints ``no changes``, the slot is swapped, ``apply`` re-plans first (AP26, MG24) and
 its verdict is that of the same slot and state at C (RP1-RP20 as the C tests of ``pm`` pin them: the hand text is written out
-below, never read from a run). A cell that leaves the slot in its baseline state is the control. Seven cells are left out (the
-C cells they are twins of wait on an owner question): P_plandir S2, S7, S8, S9 (F-20261216-amtt) and WF S4, S5, S6
-(F-20261216-4ham)."""
+below, never read from a run). A cell that leaves the slot in its baseline state is the control. Four cells are left out (the
+C cells they are twins of wait on an owner question): P_plandir S2, S7, S8, S9 (F-20261216-amtt). WF S4, S5, S6 run under
+``--ci yes`` (the flag RP12 pins ``is a symlink`` under), so they are not cells of F-20261216-4ham (omitted ``--ci``): they are
+swap cells of RP22."""
 import hashlib
 import os
 import stat
@@ -24,8 +25,7 @@ from unittest import mock
 from tests import test_upgrade_path_matrix as pm
 
 WRITE_SLOTS = ("CLM", "GI", "WF", "HK1", "HK2", "P_gh", "P_wf", "P_hooks")  # S1 of these: ``apply`` creates the object again
-LEFT_OUT = ("P_plandir.S2.W1", "P_plandir.S7.W1", "P_plandir.S8.W1", "P_plandir.S9.W1",
-            "WF.S4.W1", "WF.S5.W1", "WF.S6.W1")
+LEFT_OUT = ("P_plandir.S2.W1", "P_plandir.S7.W1", "P_plandir.S8.W1", "P_plandir.S9.W1")
 LINKS = ("S4", "S5", "S6")  # a symlink to inside, to outside, dangling
 NONREG = ("S3", "S7", "S8", "S9")  # a directory, a FIFO, a socket, a character device
 # The flag each slot's C cells were pinned under (RP12-RP15): the workflow cells under --ci yes, the hook cells under --hooks yes.
@@ -33,10 +33,11 @@ FLAGS = {"HK1": ("--hooks", "yes"), "HK2": ("--hooks", "yes"), "P_hooks": ("--ho
          "WF": ("--ci", "yes"), "P_gh": ("--ci", "yes"), "P_wf": ("--ci", "yes")}
 NOT_MANAGED = "exists and is not framework-managed"
 # The literals are the values printed by the run in which every verdict test of this module was green (only the digest assertion
-# failed, with both literals zero): both interpreters printed W0 `fcb2f68e74ffe1f1` over 63 cells and W1 `05c7a4cd27541526` over the
-# 141 swap cells (/private/tmp/claude-501/c163.dz0uiP/run3.out line 192 on 3.9, line 406 on 3.13; C162's W0 value agrees).
+# failed, with the W1 literal zero): both interpreters printed W0 `fcb2f68e74ffe1f1` over 63 cells and W1 `e3a2ac6ac7c7bdd4` over
+# the 144 swap cells (the 141 of C163's `05c7a4cd27541526` and the 3 WF S4, S5, S6 cells under `--ci yes`)
+# (/private/tmp/claude-501/c166.fEz9Hm/run1.out lines 144 on 3.9, 310 on 3.13; the W0 value is C162's and C163's).
 W0_DIGEST = "fcb2f68e74ffe1f1"
-W1_DIGEST = "05c7a4cd27541526"
+W1_DIGEST = "e3a2ac6ac7c7bdd4"
 
 
 def flags_of(cell):
@@ -45,7 +46,7 @@ def flags_of(cell):
 
 def w1_groups():
     """The 171 W1 cells in four classes that partition them: the controls (baseline state, no swap), the RP17-W cells (a
-    symlinked plugin.json or .claude-plugin: loads), the 7 cells left out, and the swap cells of RP22."""
+    symlinked plugin.json or .claude-plugin: loads), the 4 cells left out, and the swap cells of RP22."""
     cells = list(pm.cells_of("W1"))
     controls = [c for c in cells if c.state == c.slot.baseline]
     loads = [c for c in cells if c.slot.ident in ("PJ", "P_cp") and c.state in ("S4", "S5")]
@@ -69,7 +70,7 @@ def w1_expected(c):
         if st == "S1":
             return 0, ["no changes"]
         return 1, ["FAIL upgrade.migrate.%s: %s" % (p, "is a symlink" if st in LINKS else NOT_MANAGED)]
-    if s in ("CLM", "GI", "WF"):  # RP10, RP11, RP12
+    if s in ("CLM", "GI", "WF"):  # RP10, RP11, RP12 (WF under `--ci yes`, FLAGS: `is a symlink` for S4-S6, F-20261216-4ham is `--ci` omitted)
         return 1, ["FAIL upgrade.conflict: %s: %s" % (p, "is a symlink" if st in LINKS else NOT_MANAGED)]
     if s in ("HK1", "HK2"):  # RP14
         return 1, ["FAIL upgrade.conflict: githooks.%s: foreign" % os.path.basename(p)]
@@ -248,11 +249,11 @@ class UpgradePathMatrixW01Test(pm.CellVerdicts):
         self.assertEqual({c.moment for c in w1}, {"W1"})
         self.assertEqual(len([c for c in w0 if c.state in ("S3", "S4", "S5", "S6", "S7", "S8", "S9")]), 49)  # RP21
         self.assertEqual(len([c for c in w0 if c.state in ("S1", "S2")]), 14)  # RP21-S12
-        # the cells left out: the W1 twins of the C cells that wait on an owner question (F-20261216-amtt, F-20261216-4ham)
+        # the cells left out: the W1 twins of the C cells that wait on an owner question (F-20261216-amtt)
         controls, loads, left, swaps = w1_groups()
         self.assertEqual([c.ident for c in left], sorted(LEFT_OUT, key=lambda i: [d.ident for d in w1].index(i)))
-        self.assertEqual(len(left), 7)
-        self.assertEqual((len(controls), len(loads), len(swaps)), (19, 4, 141))
+        self.assertEqual(len(left), 4)
+        self.assertEqual((len(controls), len(loads), len(swaps)), (19, 4, 144))
         every = [c.ident for c in controls + loads + left + swaps]
         self.assertEqual(sorted(every), sorted(c.ident for c in w1))  # a partition: no cell twice, none lost
         self.assertEqual(len(every), 171)
@@ -296,10 +297,10 @@ class UpgradePathMatrixW01Test(pm.CellVerdicts):
     # ----------------------------------------------------------------------------------------------------------- RP22
     def test_pm_swap_after_plan(self):  # row RP22 (MG24, Q5 (a), AP26): W1, the swap cells
         swaps = w1_groups()[3]
-        self.assertEqual(len(swaps), 141)
+        self.assertEqual(len(swaps), 144)
         writes = [c for c in swaps if w1_expected(c) is None]
         refused = [c for c in swaps if w1_expected(c) is not None]
-        self.assertEqual((len(writes), len(refused)), (8, 133))
+        self.assertEqual((len(writes), len(refused)), (8, 136))
         self.run_w1(refused, w1_expected)
         # an object that ``apply`` creates again (S1 of the WRITE_SLOTS): the C row is the plan that would insert it
         for c in pm.shuffled(writes):
@@ -322,9 +323,9 @@ class UpgradePathMatrixW01Test(pm.CellVerdicts):
         w0 = sorted("%s=%s" % (c.ident, pm.outcome(self.result(c, w0_hook))) for c in pm.cells_of("W0"))
         swaps = w1_groups()[3]
         w1 = sorted("%s=%s" % (c.ident, pm.outcome(self.result(c, w1_hook, "apply", flags_of(c)))) for c in swaps)
-        self.assertEqual((len(w0), len(w1)), (63, 141))
+        self.assertEqual((len(w0), len(w1)), (63, 144))
         got = tuple(hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()[:16] for lines in (w0, w1))
-        sys.stderr.write("path matrix W0 outcome digest %s over 63 cells, W1 outcome digest %s over 141 cells\n" % got)
+        sys.stderr.write("path matrix W0 outcome digest %s over 63 cells, W1 outcome digest %s over 144 cells\n" % got)
         self.assertEqual(got, (W0_DIGEST, W1_DIGEST))
 
     # ------------------------------------------------------------------------------------------------------- RP17-W
