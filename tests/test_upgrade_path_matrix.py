@@ -426,7 +426,7 @@ class MatrixCase(helpers.GitIsolatedTestCase):
     def result(self, cell, hook=None, sub="plan", flags=()):
         """``run_cell`` once per (cell, sub, flags), cached for the process (every verdict test and the digest read the same
         run; a moment's hook never changes between two calls with one cell id)."""
-        key = (cell.ident, sub, tuple(flags))
+        key = (cell.ident, sub, tuple(flags), getattr(hook, "__name__", None))
         if key not in _RESULTS:
             _RESULTS[key] = self.run_cell(cell, hook, sub, flags)
         return _RESULTS[key]
@@ -439,6 +439,29 @@ def c_hook(case, ctx, cell, call, res):
     res["root0"] = tree(ctx.root)
     res["out0"] = tree(ctx.outside)
     call()
+
+
+def c_hook_opens(case, ctx, cell, call, res):
+    """Moment C as ``c_hook``, with ``res["slot_opens"]``: every ``os.open`` of exactly the slot (its absolute path, or its
+    last component opened from a descriptor), so a verdict can say "never opened" (a FIFO or a socket would block, a link
+    or a device must not be read). The recorder sits above the harness spy and calls through to it."""
+    slot = cell.slot
+    slot_abs = os.path.join(ctx.fw if slot.tree == "fw" else ctx.root, slot.path)
+    last = os.path.basename(slot.path)
+    res["slot_opens"] = []
+    inner = os.open
+
+    def spy(path, flags_, *a, dir_fd=None, **kw):
+        try:
+            name = os.fsdecode(path)
+        except TypeError:
+            name = None
+        if name == slot_abs or (dir_fd is not None and name == last):
+            res["slot_opens"].append((name, flags_))
+        return inner(path, flags_, *a, dir_fd=dir_fd, **kw)
+
+    with mock.patch.object(os, "open", spy):
+        c_hook(case, ctx, cell, call, res)
 
 
 def normalised(res):
@@ -461,11 +484,12 @@ class CellVerdicts(MatrixCase):
     """The verdict helpers of every moment module (``class X(pm.CellVerdicts)``): ``problems`` judges one cell,
     ``run_class`` a list of cells in the seeded order."""
 
-    def problems(self, cell, code, lines, err="", untouched=True):
+    def problems(self, cell, code, lines, err="", untouched=True, flags=(), hook=None, sub="plan"):
         """Every way ``cell`` differs from its hand-written verdict ``(code, lines)``; an empty list is a pass. A cell never
         raises, never hangs, writes nothing in the repository or the outside directory (``untouched``: every C verdict of
-        this module, ``plan`` writes nothing), and no access reaches a path outside the sandbox."""
-        res = self.result(cell)
+        this module, ``plan`` writes nothing), and no access reaches a path outside the sandbox. ``flags``, ``hook`` and
+        ``sub`` pick the run (G2b: the ``--ci``/``--hooks`` cells and ``c_hook_opens``)."""
+        res = self.result(cell, hook, sub, flags)
         bad = []
         if res["exc"]:
             bad.append("a traceback escaped: " + res["exc"])
@@ -488,11 +512,24 @@ class CellVerdicts(MatrixCase):
                 bad.append("stderr %r, want %r" % (res["err"], err))
         return bad
 
-    def run_class(self, cells, code, lines_of):
-        """Every cell of ``cells`` (in seeded order) against ``code`` and ``lines_of(cell)``."""
+    def run_class(self, cells, code, lines_of, flags=(), never_opened=False):
+        """Every cell of ``cells`` (in seeded order) against ``code`` and ``lines_of(cell)``, with ``flags``;
+        ``never_opened`` also requires that nothing opened the slot itself (a FIFO, socket, directory or device is judged
+        by ``lstat`` alone)."""
+        hook = c_hook_opens if never_opened else None
         for c in shuffled(cells):
-            with self.subTest(cell=c.ident):
-                self.assertEqual(self.problems(c, code, lines_of(c)), [], c.ident)
+            with self.subTest(cell=c.ident, flags=" ".join(flags)):
+                self.assertEqual(self.problems(c, code, lines_of(c), flags=flags, hook=hook), [], c.ident)
+                if never_opened:
+                    self.assertEqual(self.result(c, hook, "plan", flags)["slot_opens"], [], c.ident)
+
+
+def new_file_diff(path, text):
+    """The plan's diff of a file that is created with ``text``: one hunk of added lines (unified diff, ``a/`` and ``b/``
+    prefixes, ``@@ -0,0 +1,<n> @@``), written here by hand."""
+    lines = text.splitlines()
+    span = "1" if len(lines) == 1 else "1,%d" % len(lines)
+    return "--- a/%s\n+++ b/%s\n@@ -0,0 +%s @@\n" % (path, path, span) + "".join("+%s\n" % line for line in lines)
 
 
 class UpgradePathMatrixTest(CellVerdicts):
@@ -549,8 +586,21 @@ class UpgradePathMatrixTest(CellVerdicts):
         self.run_class(cells, 1, lambda c: ["FAIL upgrade.config: .strict-delivery/config.yml: missing; "
                                             "run /strict-delivery:init"])
 
-    # test_pm_cfg_special (row RP2: CFG S3, S7, S8, S9) is NOT here: the four cells print `exists and is not framework-managed`
-    # where the row says `cannot read file (not a regular file)`; reported to the controller (c51-4e1-g2a.md, NEEDS_DECISION).
+    def c_cell(self, ident, state):
+        (cell,) = self.c_cells((ident,), (state,))
+        return cell
+
+    def test_pm_cfg_special(self):  # row RP2 (HR-CF2, HR-CF3): C, CFG S3, S7, S8, S9
+        cells = self.c_cells(("CFG",), ("S3", "S7", "S8", "S9"))
+        self.assertEqual(len(cells), 4)
+        # The text is the 4c.1 text of a managed-planned path (domain :342; owner delegation, run 51): `_plan_config` reads
+        # through `managed._inspect`, which answers a last component that is not a regular file with `_NOT_MANAGED`
+        # (gates/lib/managed.py:38, :350-351), before `yamlsub` is reached; nothing is written; a FIFO and a socket are never opened
+        # (an `lstat` decides), so the cell cannot block.
+        self.run_class(cells, 1, lambda c: ["FAIL upgrade.config: .strict-delivery/config.yml: "
+                                            "exists and is not framework-managed"], never_opened=True)
+        # control of the recorder: the same slot as a regular file IS opened by the reader
+        self.assertTrue(self.run_cell(self.c_cell("CFG", "S2"), c_hook_opens)["slot_opens"])
 
     def test_pm_cfg_symlink(self):  # row RP3 (HR-CF1): C, CFG S4, S5, S6; the link target (inside, outside, dangling) unchanged
         cells = self.c_cells(("CFG",), ("S4", "S5", "S6"))
@@ -571,6 +621,107 @@ class UpgradePathMatrixTest(CellVerdicts):
         # (a file, a link to a directory inside or outside, a dangling link, a FIFO, a socket, a character device)
         self.run_class(cells, 1, lambda c: ["FAIL upgrade.config: .strict-delivery/config.yml: "
                                             "parent .strict-delivery is not a directory"])
+
+    # ------------------------------------------------------------------------------------------------ G2b: records
+    def test_pm_record_special(self):  # row RP5 (HR-RC2, HR-RC3, MG19): C, REC and FMR S3, S7, S8, S9
+        cells = self.c_cells(("REC", "FMR"), ("S3", "S7", "S8", "S9"))
+        self.assertEqual(len(cells), 8)
+        # `files_of` lists the entry (a glob's last segment matches any type, schema.py:817-818, :865-868) and upgrade
+        # refuses it with the reason of `managed._inspect` for a non-regular last component, `_NOT_MANAGED` (managed.py:38,
+        # :350-351), as `upgrade.migrate.<file>` (domain :826, :342); never opened, nothing written
+        self.run_class(cells, 1, lambda c: ["FAIL upgrade.migrate.%s: exists and is not framework-managed" % c.slot.path],
+                       never_opened=True)
+
+    def test_pm_record_symlink(self):  # row RP6 (HR-RC1): C, REC, FMR, CTX S4, S5, S6; the target unchanged
+        cells = self.c_cells(("REC", "FMR", "CTX"), ("S4", "S5", "S6"))
+        self.assertEqual(len(cells), 9)
+        # the reason of `managed._inspect` for a symlinked last component (managed.py:348-349; domain :827, :353), refused
+        # before any open, never written through; ``problems`` compares the trees before and after, including the outside one
+        self.run_class(cells, 1, lambda c: ["FAIL upgrade.migrate.%s: is a symlink" % c.slot.path], never_opened=True)
+        for c in cells:  # the real object is in one of the trees (S4 inside the repository, S5 outside), so the comparison is not empty
+            with self.subTest(cell=c.ident, target="present"):
+                res = self.result(c, c_hook_opens)
+                self.assertEqual("zz-inside/" + c.slot.ident in [row[0] for row in res["root1"]], c.state == "S4", c.ident)
+                self.assertEqual(c.slot.ident in [row[0] for row in res["out1"]], c.state == "S5", c.ident)
+
+    def test_pm_record_absent(self):  # row RP7 (MG25, E9): C, REC, FMR, CTX S1
+        cells = self.c_cells(("REC", "FMR", "CTX"), ("S1",))
+        self.assertEqual([c.ident for c in cells], ["REC.S1.C", "FMR.S1.C", "CTX.S1.C"])
+        self.run_class(cells, 0, lambda c: ["no changes"])  # an absent file is not listed: no action, no line
+
+    def test_pm_record_parent(self):  # row RP8 (HR-RC4, MG19, E9): C, P_state, P_dec, P_plans, P_plandir S2, S4-S9; S1
+        parents = ("P_state", "P_dec", "P_plans", "P_plandir")
+        # P_plandir S2, S7, S8, S9 (a file, a FIFO, a socket, a character device where the plan directory is) are NOT here:
+        # `plan` exits 0 and prints `no changes` where the row says LayoutError; the glob `*/handoff.md` skips a
+        # non-directory entry (schema.py:879-891, `_real_directories`). Reported as an unrelated finding (c55-4e1-g2b.md).
+        cells = [c for c in self.c_cells(parents, ("S2", "S4", "S5", "S6", "S7", "S8", "S9"))
+                 if not (c.slot.ident == "P_plandir" and c.state in ("S2", "S7", "S8", "S9"))]
+        self.assertEqual(len(cells), 24)
+        # `LayoutError(rel, reason)` of `schema.entries_of`, printed `FAIL upgrade.migrate.<rel>: <reason>` with ``rel`` the
+        # component at fault: a symlink (schema.py:853-854, :888-889) and anything that is no directory (schema.py:855-856)
+
+        def lines(c):
+            reason = ("is a symlink; directories must be real directories" if c.state in ("S4", "S5", "S6")
+                      else "is not a directory")
+            return ["FAIL upgrade.migrate.%s: %s" % (c.slot.path, reason)]
+        self.run_class(cells, 1, lines)
+        absent = self.c_cells(parents, ("S1",))
+        self.assertEqual(len(absent), 4)
+        self.run_class(absent, 0, lambda c: ["no changes"])  # an absent directory lists nothing
+
+    # ------------------------------------------------------------------------------------------------- G2b: blocks
+    def test_pm_block_absent(self):  # row RP9 (plan :4848 "inserting a missing block", BK rows): C, CLM and GI S1
+        cells = self.c_cells(("CLM", "GI"), ("S1",))
+        self.assertEqual([c.ident for c in cells], ["CLM.S1.C", "GI.S1.C"])
+        # a new file: the whole block as one added hunk (`_diff_text`, init.py:1326-1334; domain :240 PO2); the block text is
+        # the fixture's (`tu.claude_block()`, `tu.ignore_block()`, equal to the render, domain notation GOOD_CB/GOOD_GB)
+        text = {"CLM": tu.claude_block(), "GI": tu.ignore_block()}
+        self.run_class(cells, 0, lambda c: new_file_diff(c.slot.path, text[c.slot.ident]).splitlines())
+
+    def test_pm_block_special(self):  # row RP10 (HR-CB2, HR-CB3, E5): C, CLM, GI S3, S7, S8, S9
+        cells = self.c_cells(("CLM", "GI"), ("S3", "S7", "S8", "S9"))
+        self.assertEqual(len(cells), 8)
+        # one conflict line per path (`managed.plan`, managed.py:421-423, `_NOT_MANAGED` managed.py:38), never opened
+        self.run_class(cells, 1, lambda c: ["FAIL upgrade.conflict: %s: exists and is not framework-managed" % c.slot.path],
+                       never_opened=True)
+
+    def test_pm_block_symlink(self):  # row RP11 (HR-CB1): C, CLM, GI S4, S5, S6
+        cells = self.c_cells(("CLM", "GI"), ("S4", "S5", "S6"))
+        self.assertEqual(len(cells), 6)
+        self.run_class(cells, 1, lambda c: ["FAIL upgrade.conflict: %s: is a symlink" % c.slot.path], never_opened=True)
+
+    # ---------------------------------------------------------------------------------------------- G2b: the workflow
+    def test_pm_workflow_states(self):  # row RP12 (CI14, HR-WF1, HR-WF2, HR-WF3): C, WF S1; S3, S7, S8, S9; S4, S5, S6
+        (absent,) = self.c_cells(("WF",), ("S1",))
+        created = new_file_diff(WF, tu.workflow("v" + tu.PV)).splitlines()  # the fixture workflow, equal to the render (WF_OK)
+        self.run_class([absent], 0, lambda c: created, flags=("--ci", "yes"))  # created under --ci yes
+        self.run_class([absent], 0, lambda c: ["no changes"])  # no action with the flag omitted
+        self.run_class([absent], 0, lambda c: ["no changes"], flags=("--ci", "no"))  # CI14: no action, no note
+        special = self.c_cells(("WF",), ("S3", "S7", "S8", "S9"))
+        links = self.c_cells(("WF",), ("S4", "S5", "S6"))
+        self.assertEqual((len(special), len(links)), (4, 3))
+        for flags in (("--ci", "yes"), ("--ci", "no")):  # --ci no removes nothing: the plan prints no `remove` line
+            self.run_class(special, 1, lambda c: ["FAIL upgrade.conflict: %s: exists and is not framework-managed" % WF],
+                           flags=flags, never_opened=True)
+            self.run_class(links, 1, lambda c: ["FAIL upgrade.conflict: %s: is a symlink" % WF], flags=flags,
+                           never_opened=True)
+
+    # The omitted `--ci` with a symlinked workflow (S4, S5, S6) is NOT here: HR-WF1 (domain :367) says "omitted flag: refused as
+    # a conflict `is a symlink`"; `plan` exits 0 and prints `no changes` (upgrade.py:560-561 leaves the path alone when `--ci`
+    # is omitted). Reported as an unrelated finding (c55-4e1-g2b.md).
+
+    def test_pm_workflow_parent(self):  # row RP13 (HR-WF4): C, P_gh, P_wf S2, S4-S9; S1
+        parents = ("P_gh", "P_wf")
+        cells = self.c_cells(parents, ("S2", "S4", "S5", "S6", "S7", "S8", "S9"))
+        self.assertEqual(len(cells), 14)
+        for flags in (("--ci", "yes"), ("--ci", "no")):  # a write (yes) and a removal (no) both refused, nothing outside R touched
+            self.run_class(cells, 1, lambda c: ["FAIL upgrade.conflict: %s: parent %s is not a directory" % (WF, c.slot.path)],
+                           flags=flags)
+        absent = self.c_cells(parents, ("S1",))
+        self.assertEqual(len(absent), 2)
+        created = new_file_diff(WF, tu.workflow("v" + tu.PV)).splitlines()  # the write creates the parents (managed._write create=True)
+        self.run_class(absent, 0, lambda c: created, flags=("--ci", "yes"))
+        self.run_class(absent, 0, lambda c: ["no changes"], flags=("--ci", "no"))
 
 
 if __name__ == "__main__":
