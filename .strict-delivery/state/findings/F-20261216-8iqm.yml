@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261216-8iqm
+status: open
+source: ".superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c53-surv-inv.md (C155, investigation of #86's mutants run 49613979704 survivors)"
+severity: LOW
+class: "planted-bug survivors in config tables, each to be confirmed: (R1) KILL tuples naming only a module split by 3cab3c2c (test_doctor -> test_doctor_extras, test_doctor_registers) or c42f5be0 (test_init -> test_init_migrate, test_init_over_long, test_init_reviews), 134 ids by C155's presplit.py (7 survived: d2-in-562-2 killed by test_init_migrate Mig.test_json_failure_answers_plan_apply, d3-dr-364-1 and d3-dr-376-4 by test_doctor_registers TestSubagents.test_doctor_subagents_invalid_json_and_shapes, d3-dr-548-2 and d3-dr-550-1 re-pointed on #78; 104 unsampled, confirm by one mutants-full run with the sibling modules added); (R3) equivalents d3-dr-365-2 and d3-dr-377-2 (doctor.py:522 prints only invalid JSON for every _Refused), each a dropped line under :70; d3-dr-116-1 weak test (no test of a .strict-delivery symlink to a regular file; original prints parent .strict-delivery is a symlink, mutant ... is not a directory) and its id restored (main 4d.3.py:180 drops it as proven ee8ca35f); 4d4-b-37 in F-20261213-swux; d3-dr-376-1 possibly equivalent (unverified)"
+siblings: []
+cites:
+  - file: gates/tools/doctor.py
+    lines: "522"
+    sha: 4bf4f860
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.2-F
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 8423b056f9d8ade9639d4a6d3b8e9d884fe5ed6e
+    by: stream-config-53
+review_round: 1
+caused_by_change: false
+dimension: config tables x CI survivors

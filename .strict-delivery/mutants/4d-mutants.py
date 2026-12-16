@@ -249,8 +249,8 @@ KILL = {
     'd3-dr-546-1': ('tests.test_doctor',),
     'd3-dr-546-2': ('tests.test_doctor',),
     'd3-dr-548-1': ('tests.test_doctor',),
-    'd3-dr-548-2': ('tests.test_doctor',),
-    'd3-dr-550-1': ('tests.test_doctor',),
+    'd3-dr-548-2': ('tests.test_doctor_registers',),  # killer moved by 3cab3c2c's split (TestRowsLate.test_doctor_generated_git_index_file), :76
+    'd3-dr-550-1': ('tests.test_doctor_registers',),  # the same
     'd3-dr-551-1': ('tests.test_doctor',),
     'd3-dr-552-2': ('tests.test_doctor_registers',),
     'd3-dr-554-2': ('tests.test_doctor',),
