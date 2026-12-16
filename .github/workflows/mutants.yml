@@ -1,51 +1,32 @@
 name: strict-delivery-mutants
 
-# Task CImut T2 (v0.2 V2-65 cut 3 and V2-66): the planted bugs (mutants) of .strict-delivery/mutants/*.py run in their own
-# workflow, so a pull request that touches no table and no file a table targets never starts it. A pull request runs when it
-# changes a table, a proof file, the runner or this file, or a file a table mutates (the list after the first five lines is
-# every target path of every table, one per line, sorted; a test derives it from the tables and fails when it is stale). A push
-# to main is not filtered. The plan job decides the work (tests/ci_mutants.py plan) and the number of parts; the run job is a
-# matrix of that many parts; the summary job fails closed (a plan or run that did not succeed, a missing line).
+# Owner rule 2026-12-16 (stream-common line 121): a planted bug (mutant) runs only locally, while its test is written; it proves
+# the test and is then dropped from its table, so no pull request and no push starts this workflow. It runs only when someone
+# starts it by hand (workflow_dispatch), and no label changes what it runs. The input mode picks the plan: push (the default)
+# runs every stale id of .strict-delivery/mutants/*.py; full runs every id of every table and reads no proof (against
+# origin/main, which the full-history checkout holds). The plan job decides the work (tests/ci_mutants.py plan) and the number
+# of parts; the run job is a matrix of that many parts; the summary job fails closed (a plan or run that did not succeed, a
+# missing line).
 on:
-  push:
-    branches: [main]
-  pull_request:
-    paths:
-      - '.strict-delivery/mutants/**'
-      - '.strict-delivery/mutant-proofs/**'
-      - 'tests/ci_mutants.py'
-      - 'tests/ci_proofs.py'
-      - '.github/workflows/mutants.yml'
-      - 'gates/gate_pr_body.py'
-      - 'gates/hooks/pre_agent.py'
-      - 'gates/hooks/pre_bash.py'
-      - 'gates/hooks/session_start.py'
-      - 'gates/lib/bashpolicy.py'
-      - 'gates/lib/docmove.py'
-      - 'gates/lib/drift.py'
-      - 'gates/lib/gitinfo.py'
-      - 'gates/lib/host.py'
-      - 'gates/lib/managed.py'
-      - 'gates/tools/doctor.py'
-      - 'gates/tools/githooks.py'
-      - 'gates/tools/init.py'
-      - 'scripts/release.py'
-      - 'tests/ci_changes.py'
-      - 'tests/ci_shards.py'
-      - 'tests/helpers.py'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'push: every stale id; full: every id of every table, no proof read'
+        type: choice
+        options: [push, full]
+        default: push
 
 permissions:
   contents: read
 
-# A newer push to a pull request cancels the older head's run; a push (keyed by its sha) is never cancelled.
+# One run per commit at a time; a second dispatch on the same commit waits, and no run is cancelled.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.sha }}
+  cancel-in-progress: false
 
 jobs:
-  # The plan: which ids run (mode pr: the sample and the changed guard conditions; mode full, for a pull request labelled
-  # mutants-full (read from the event: it takes effect at the next push or reopen): the stream-end run, every id of every table,
-  # no proof read; mode push: every stale id) and into how many parts.
+  # The plan: which ids run (the input mode; mode full: every id of every table, no proof read; mode push: every stale id) and
+  # into how many parts.
   plan:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -55,21 +36,19 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.13"
       - id: plan
         env:
-          MODE: ${{ github.event_name == 'push' && 'push' || (contains(github.event.pull_request.labels.*.name, 'mutants-full') && 'full' || 'pr') }}
-          BASE_REF: ${{ github.base_ref }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
+          MODE: ${{ inputs.mode }}
+          BASE_REF: main
+          HEAD_SHA: ${{ github.sha }}
         run: |
           set -- --head "$HEAD_SHA" --mode "$MODE"
           if [ "$MODE" != push ]; then set -- "$@" --base "origin/$BASE_REF"; fi
-          if [ "$MODE" = pr ]; then set -- "$@" --pr "$PR_NUMBER"; fi
           python -m tests.ci_mutants plan "$@"
 
   # The parts: one matrix leg per part of the plan; the job is skipped when the plan has nothing to run. Each leg writes its
@@ -107,7 +86,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
       - id: py39
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
@@ -119,10 +98,9 @@ jobs:
           python-version: "3.13"
       - id: run
         env:
-          MODE: ${{ github.event_name == 'push' && 'push' || (contains(github.event.pull_request.labels.*.name, 'mutants-full') && 'full' || 'pr') }}
-          BASE_REF: ${{ github.base_ref }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
+          MODE: ${{ inputs.mode }}
+          BASE_REF: main
+          HEAD_SHA: ${{ github.sha }}
           PARTS: ${{ needs.plan.outputs.parts }}
           PART: ${{ matrix.part }}
           PY39: ${{ steps.py39.outputs.python-path }}
@@ -130,7 +108,6 @@ jobs:
         run: |
           set -- --head "$HEAD_SHA" --mode "$MODE"
           if [ "$MODE" != push ]; then set -- "$@" --base "origin/$BASE_REF"; fi
-          if [ "$MODE" = pr ]; then set -- "$@" --pr "$PR_NUMBER"; fi
           python -m tests.ci_mutants run "$@" --parts "$PARTS" --part "$PART" --python "3.9=$PY39" --python "3.13=$PY313"
 
   # Always runs, so a failed, cancelled or skipped plan or part fails it (fail closed); it recomputes the plan and reads the
@@ -143,16 +120,15 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.13"
       - env:
-          MODE: ${{ github.event_name == 'push' && 'push' || (contains(github.event.pull_request.labels.*.name, 'mutants-full') && 'full' || 'pr') }}
-          BASE_REF: ${{ github.base_ref }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
+          MODE: ${{ inputs.mode }}
+          BASE_REF: main
+          HEAD_SHA: ${{ github.sha }}
           PARTS: ${{ needs.plan.outputs.parts }}
           MUTANT_PLAN_RESULT: ${{ needs.plan.result }}
           MUTANT_RESULT: ${{ needs.run.result }}
@@ -179,5 +155,4 @@ jobs:
         run: |
           set -- --head "$HEAD_SHA" --mode "$MODE"
           if [ "$MODE" != push ]; then set -- "$@" --base "origin/$BASE_REF"; fi
-          if [ "$MODE" = pr ]; then set -- "$@" --pr "$PR_NUMBER"; fi
           python -m tests.ci_mutants summary "$@" --parts "$PARTS"
