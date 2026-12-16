@@ -462,12 +462,13 @@ class TestConfig(Base):
     def test_config_unreadable_refused(self):  # HR-CF6 (mode 000), D: :342 `<path>: cannot read (<strerror>)` (F-20261215-bz5p)
         path = os.path.join(self.r, CFG)
         before = snap(self.r)
+        mode = stat.S_IMODE(os.lstat(path).st_mode)  # the fixture's mode follows the umask: restore what was recorded
         os.chmod(path, 0)
-        self.addCleanup(os.chmod, path, 0o644)
+        self.addCleanup(os.chmod, path, mode)
         if os.access(path, os.R_OK):
             self.skipTest("the process reads a mode-000 file")
         got = self.plan()
-        os.chmod(path, 0o644)  # snap reads every file
+        os.chmod(path, mode)  # snap reads every file
         self.assertEqual(got, (1, "FAIL upgrade.config: .strict-delivery/config.yml: cannot read (Permission denied)\n", ""))
         self.assertEqual(snap(self.r), before)
 
