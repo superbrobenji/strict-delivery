@@ -1595,3 +1595,427 @@ class BudgetNumbersTest(unittest.TestCase):
             for word in (".lower(", ".casefold(", ".isprintable(", ".isidentifier(", ".isalnum(", ".isdigit(", "import unicodedata",
                          "except Exception", "except BaseException", "BaseExceptionGroup"):
                 self.assertNotIn(word, src, rel)
+
+
+# ---------------------------------------------------------------- Task H1-A2: the plan file (rows P3, P3.1, P4, P4.1, P4.2, X2-X4, X6)
+# Every path and every root lies in a mkdtemp sandbox; expected values are written out by hand from the plan, never read
+# back from dispatch. The component pattern is the plan's [A-Za-z0-9._-]+ (config.PLAN_PATH_PART of Task H1-A1).
+
+import collections
+import fcntl
+import shutil
+import signal
+import stat
+import tempfile
+
+PLAN_VALID = "docs/strict-delivery/plans/p.md"
+PLAN_ENTRY = "docs/strict-delivery/plans"
+PLAN_REFUSED = "%s is not a normalised path under plan_dirs (docs/strict-delivery/plans)"
+# What the reason shows of each mutated path (written by hand): safe_text escapes, then a non-ASCII character is escaped by
+# code point, so the bytes do not depend on the interpreter's Unicode database (row X6).
+PLAN_SHOWN = {
+    "leading_slash": "/docs/strict-delivery/plans/p.md",
+    "dotdot": "docs/strict-delivery/plans/../p.md",
+    "dot": "docs/strict-delivery/plans/./p.md",
+    "empty_component": "docs/strict-delivery/plans//p.md",
+    "trailing_slash": "docs/strict-delivery/plans/p.md/",
+    "backslash": "docs/strict-delivery/plans/a\\\\b.md",
+    "control_x01": "docs/strict-delivery/plans/a\\x01b.md",
+    "control_x7f": "docs/strict-delivery/plans/a\\x7fb.md",
+    "tab": "docs/strict-delivery/plans/a\\tb.md",
+    "space": "docs/strict-delivery/plans/a b.md",
+    "e_acute": "docs/strict-delivery/plans/a\\xe9b.md",
+    "lone_surrogate": "docs/strict-delivery/plans/a\\ud800b.md",
+    "u1f7d9": "docs/strict-delivery/plans/a\\U0001f7d9b.md",
+    "nul": "docs/strict-delivery/plans/a\\x00b.md",
+    "newline": "docs/strict-delivery/plans/a\\nb.md",
+    "outside": "other/p.md",
+    "equal_entry": "docs/strict-delivery/plans",
+    "above_entry": "docs/strict-delivery",
+    "case_folded": "Docs/strict-delivery/plans/p.md",
+    "no_component_after": "docs/strict-delivery/plans/",
+    "entry_prefix_only": "docs/strict-delivery/plansX/p.md",
+}
+
+
+def plan_path_mutations(valid):
+    """``[(kind, path)]``: ``valid`` (``<entry>/<name>``) mutated once by each kind of plan row P3 (and the NUL, newline
+    and entry-prefix kinds), generated from the one valid path."""
+    head, name = valid.rsplit("/", 1)
+    out = [("leading_slash", "/" + valid), ("dotdot", head + "/../" + name), ("dot", head + "/./" + name),
+           ("empty_component", head + "//" + name), ("trailing_slash", valid + "/")]
+    for kind, ch in (("backslash", "\\"), ("control_x01", "\x01"), ("control_x7f", "\x7f"), ("tab", "\t"), ("space", " "),
+                     ("e_acute", "é"), ("lone_surrogate", "\ud800"), ("u1f7d9", "\U0001f7d9"), ("nul", "\x00"),
+                     ("newline", "\n")):
+        out.append((kind, head + "/a" + ch + "b.md"))
+    out += [("outside", "other/" + name), ("equal_entry", head), ("above_entry", head.rsplit("/", 1)[0]),
+            ("case_folded", head[0].upper() + valid[1:]), ("no_component_after", head + "/"),
+            ("entry_prefix_only", head + "X/" + name)]
+    return out
+
+
+PLAN_CHAIN = ("docs", "plans", "p.md")                 # the first directory under the root, the plan directory, the file
+PLAN_REL = "docs/plans/p.md"
+PLAN_BYTES = b"# plan\n"
+PLAN_STATES = ("absent", "file", "directory", "symlink_file_in", "symlink_dir_in", "symlink_file_out", "fifo")
+PLAN_MOMENTS = ("walk", "swap")
+# The cells of row P4 that cannot be built: none. All 3 roles x 7 states x 2 moments = 42 cells are buildable (checked by
+# test_plan_path_state_cells: the generator returns 42 and this map is empty): a symlink or FIFO is made in the sandbox with
+# os.symlink / os.mkfifo, a directory state below the file role is an empty directory, and the swap moment replaces
+# one component (renamed aside) of a complete good tree by the state. A cell filtered here would be listed with its reason.
+PLAN_UNBUILDABLE = {}
+
+
+def plan_state_cells():
+    """The full product ``(role index, state, moment)`` of row P4 minus ``PLAN_UNBUILDABLE``."""
+    return [(k, s, m) for k in range(3) for s in PLAN_STATES for m in PLAN_MOMENTS
+            if (PLAN_CHAIN[k], s, m) not in PLAN_UNBUILDABLE]
+
+
+def _plan_write(path, data):
+    with open(path, "wb") as fh:
+        fh.write(data)
+
+
+def _plan_chain(top, names, data=PLAN_BYTES):
+    """The directories ``names[:-1]`` below the existing directory ``top`` and the file ``names[-1]`` holding ``data``."""
+    cur = top
+    for n in names[:-1]:
+        cur = os.path.join(cur, n)
+        os.mkdir(cur)
+    _plan_write(os.path.join(cur, names[-1]), data)
+
+
+def _fd_path(fd):
+    """The real path an open descriptor names (macOS ``F_GETPATH``, else ``/proc``)."""
+    if hasattr(fcntl, "F_GETPATH"):
+        return os.fsdecode(fcntl.fcntl(fd, fcntl.F_GETPATH, b"\0" * 1024).split(b"\0")[0])
+    return os.readlink("/proc/self/fd/%d" % fd)
+
+
+class PlanSandbox:
+    """A mkdtemp sandbox ``base`` holding the root ``base/root`` (the plan root, with decoys inside it) and ``base/outside``
+    (a secret file the walk must never open)."""
+
+    def __init__(self, case):
+        self.base = os.path.realpath(tempfile.mkdtemp(prefix="plan"))
+        case.addCleanup(shutil.rmtree, self.base)
+        self.root = os.path.join(self.base, "root")
+        os.mkdir(self.root)
+        os.mkdir(os.path.join(self.base, "outside"))
+        self.secret = os.path.join(self.base, "outside", "secret.txt")
+        _plan_write(self.secret, b"SECRET")
+        self.target_file = os.path.join(self.root, "target.txt")
+        _plan_write(self.target_file, PLAN_BYTES)
+        self.comp = [os.path.join(self.root, *PLAN_CHAIN[:i + 1]) for i in range(3)]
+        self.target_dir = []
+        for k in range(3):
+            d = os.path.join(self.root, "real%d" % k)
+            os.mkdir(d)
+            if PLAN_CHAIN[k + 1:]:
+                _plan_chain(d, PLAN_CHAIN[k + 1:])
+            self.target_dir.append(d)
+
+    def with_plan(self, data):
+        """A complete good tree whose plan file holds ``data``; returns the file's path."""
+        _plan_chain(self.root, PLAN_CHAIN, data)
+        return self.comp[2]
+
+    def apply_state(self, k, state):
+        """Make component ``k`` (its parents exist) have ``state``."""
+        path, rest = self.comp[k], PLAN_CHAIN[k + 1:]
+        if state == "file":
+            _plan_write(path, PLAN_BYTES)
+        elif state == "directory":
+            os.mkdir(path)
+            if rest:
+                _plan_chain(path, rest)
+        elif state == "symlink_file_in":
+            os.symlink(self.target_file, path)
+        elif state == "symlink_dir_in":
+            os.symlink(self.target_dir[k], path)
+        elif state == "symlink_file_out":
+            os.symlink(self.secret, path)
+        elif state == "fifo":
+            os.mkfifo(path)
+        elif state != "absent":
+            raise AssertionError(state)
+
+
+class PlanOsWatch:
+    """Wraps ``os.open`` (recording every descriptor it returns, its real path, and running ``before(name)`` first for a
+    ``dir_fd`` open) and ``os.close`` (recording the descriptors closed); the saved real functions do the work."""
+
+    def __init__(self, before=None):
+        self.before, self.opened, self.closed, self.paths, self.calls = before, [], [], [], 0
+        self.real_open, self.real_close = os.open, os.close
+
+    def fake_open(self, path, flags, mode=0o777, *, dir_fd=None):
+        self.calls += 1
+        if self.before is not None and dir_fd is not None:
+            self.before(path)
+        fd = self.real_open(path, flags, mode, dir_fd=dir_fd)
+        self.opened.append(fd)
+        self.paths.append(_fd_path(fd))
+        return fd
+
+    def fake_close(self, fd):
+        self.closed.append(fd)
+        self.real_close(fd)
+
+    def __enter__(self):
+        self.patches = (mock.patch.object(os, "open", self.fake_open), mock.patch.object(os, "close", self.fake_close))
+        for p in self.patches:
+            p.start()
+        return self
+
+    def __exit__(self, *exc):
+        for p in self.patches:
+            p.stop()
+
+
+class PlanBlocked(Exception):
+    pass
+
+
+def _plan_alarm(seconds=30):
+    """Arm a SIGALRM that raises ``PlanBlocked`` (a cell that blocks fails); the caller disarms with ``_plan_disarm``."""
+    def fire(signum, frame):
+        raise PlanBlocked("the cell blocked for %d s" % seconds)
+    old = signal.signal(signal.SIGALRM, fire)
+    signal.alarm(seconds)
+    return old
+
+
+def _plan_disarm(old):
+    signal.alarm(0)
+    signal.signal(signal.SIGALRM, old)
+
+
+class PlanFileTest(unittest.TestCase):
+    def reason(self, component, tail):
+        return "plan %s: %s %s" % (PLAN_REL, component, tail)
+
+    def test_plan_path_form(self):                                  # P3, P3.1, X6
+        dirs = [PLAN_ENTRY]
+        self.assertEqual(dispatch.plan_path_errors(PLAN_VALID, dirs), [])
+        muts = plan_path_mutations(PLAN_VALID)
+        self.assertEqual(sorted(k for k, _ in muts), sorted(PLAN_SHOWN))     # every kind has a hand-written reason
+        for kind, path in muts:
+            with self.subTest(kind):
+                self.assertEqual(dispatch.plan_path_errors(path, dirs), [PLAN_REFUSED % ("'" + PLAN_SHOWN[kind] + "'")])
+        self.assertEqual(dispatch.plan_path_errors("d/e/p.md", ["d", "d/e"]), [])               # P3.1
+        self.assertEqual(dispatch.plan_path_errors("d/p.md", ["d", "d/e"]), [])
+        self.assertEqual(dispatch.plan_path_errors("d/e/p.md", ["d/e", "d"]), [])
+        self.assertEqual(dispatch.plan_path_errors("d/e", ["d", "d/e"]), [])                     # d/e is a file under d
+        self.assertEqual(dispatch.plan_path_errors("x.md", []),
+                         ["'x.md' is not a normalised path under plan_dirs ()"])
+        self.assertEqual(dispatch.plan_path_errors("a/b.md", ["x", "y/z"]),
+                         ["'a/b.md' is not a normalised path under plan_dirs (x, y/z)"])
+        self.assertEqual(dispatch.plan_path_errors("a/" + "b" * 70, ["x"]),
+                         ["'a/" + "b" * 58 + "...' is not a normalised path under plan_dirs (x)"])      # cut at 60
+        self.assertEqual(dispatch.plan_path_errors("a.md", ["d\x01"]),
+                         ["'a.md' is not a normalised path under plan_dirs (d\\x01)"])             # an entry is shown escaped
+        for ok in ("docs/strict-delivery/plans/a.b_c-D9.md", "docs/strict-delivery/plans/.hidden",
+                   "docs/strict-delivery/plans/sub/dir/p.md", "docs/strict-delivery/plans/...md"):
+            with self.subTest(ok):
+                self.assertEqual(dispatch.plan_path_errors(ok, dirs), [])
+
+    def test_plan_path_state_cells(self):
+        self.assertEqual(PLAN_UNBUILDABLE, {})
+        cells = plan_state_cells()
+        self.assertEqual(len(cells), 42)
+        self.assertEqual(len(set(cells)), 42)
+
+    def expected(self, k, state):
+        """``(data or None, reason or None)`` of a cell, by hand: a directory role wants a directory, the file role a
+        regular file; a symlink is never followed; a missing component cannot be read; anything else is the wrong kind."""
+        name, last = PLAN_CHAIN[k], k == 2
+        if state == ("file" if last else "directory"):
+            return PLAN_BYTES, None
+        tail = {"absent": "cannot be read (No such file or directory)",
+                "symlink_file_in": "is a symlink, never followed", "symlink_dir_in": "is a symlink, never followed",
+                "symlink_file_out": "is a symlink, never followed"}.get(state)
+        if tail is None:
+            tail = "is not a regular file" if last else "is not a directory"       # file, directory (last), fifo
+        return None, self.reason(name, tail)
+
+    def run_cell(self, k, state, moment):
+        sb = PlanSandbox(self)
+        if moment == "walk":
+            for j in range(k):
+                os.mkdir(sb.comp[j])
+            sb.apply_state(k, state)
+            watch = PlanOsWatch()
+        else:
+            _plan_chain(sb.root, PLAN_CHAIN)
+            done = []
+
+            def swap(name):
+                if name == PLAN_CHAIN[k] and not done:
+                    done.append(name)
+                    os.rename(sb.comp[k], sb.comp[k] + ".aside")
+                    sb.apply_state(k, state)
+            watch = PlanOsWatch(before=swap)
+        old = _plan_alarm()
+        try:
+            with watch:
+                got = dispatch.read_plan(sb.root, PLAN_REL, 1024)
+        finally:
+            _plan_disarm(old)
+        if moment == "swap":
+            self.assertEqual(done, [PLAN_CHAIN[k]])                  # the swap ran, before the open of that component
+        return sb, watch, got
+
+    def test_plan_path_state(self):                                  # P4
+        for k, state, moment in plan_state_cells():
+            with self.subTest(role=PLAN_CHAIN[k], state=state, moment=moment):
+                sb, watch, got = self.run_cell(k, state, moment)
+                data, why = self.expected(k, state)
+                self.assertEqual(got, (data, []) if data is not None else (None, [why]))
+                for p in watch.paths:                                # nothing outside the root is opened
+                    self.assertTrue(p == sb.root or p.startswith(sb.root + os.sep), p)
+                self.assertNotIn(sb.secret, watch.paths)
+                self.assertEqual(collections.Counter(watch.opened), collections.Counter(watch.closed))   # every fd closed
+
+    def test_plan_size_cap(self):                                    # P4.1
+        sb = PlanSandbox(self)
+        path = sb.with_plan(b"0123456789")
+        self.assertEqual(dispatch.read_plan(sb.root, PLAN_REL, 10), (b"0123456789", []))
+        big = "plan docs/plans/p.md is larger than dispatch.plan_max_bytes 10"
+        _plan_write(path, b"0123456789A")
+        reads = []
+        real_read = os.read
+
+        def counting_read(fd, n):
+            reads.append(n)
+            return real_read(fd, n)
+        with mock.patch.object(os, "read", counting_read):
+            self.assertEqual(dispatch.read_plan(sb.root, PLAN_REL, 10), (None, [big]))
+        self.assertEqual(reads, [])                                  # refused by fstat before any read
+        # a file that grows past the cap after the fstat: the wrapper appends once the file has been fstat-ed
+        _plan_write(path, b"0123456789")
+        real_fstat, grown, got = os.fstat, [], []
+
+        def growing_fstat(fd):
+            st = real_fstat(fd)
+            if stat.S_ISREG(st.st_mode) and not grown:
+                grown.append(1)
+                with open(path, "ab") as fh:
+                    fh.write(b"x" * 1000)
+            return st
+
+        def recording_read(fd, n):
+            data = real_read(fd, n)
+            got.append(len(data))
+            return data
+        with mock.patch.object(os, "fstat", growing_fstat), mock.patch.object(os, "read", recording_read):
+            self.assertEqual(dispatch.read_plan(sb.root, PLAN_REL, 10), (None, [big]))
+        self.assertEqual(grown, [1])
+        self.assertEqual(sum(got), 11)                               # max_bytes + 1 bytes were read, no more
+        _plan_write(path, b"0123456789")
+        self.assertEqual(dispatch.read_plan(sb.root, PLAN_REL, 10 ** 30), (b"0123456789", []))   # no overflow of the read size
+        self.assertEqual(dispatch.read_plan(sb.root, PLAN_REL, 0), (None, ["plan docs/plans/p.md is larger than "
+                                                                           "dispatch.plan_max_bytes 0"]))
+        _plan_write(path, b"")
+        self.assertEqual(dispatch.read_plan(sb.root, PLAN_REL, 0), (b"", []))
+        self.assertEqual(dispatch.read_plan(sb.root, PLAN_REL, -1), (None, ["plan docs/plans/p.md is larger than "
+                                                                            "dispatch.plan_max_bytes -1"]))
+        _plan_write(path, b"x" * 200000)                             # more than one read chunk
+        self.assertEqual(dispatch.read_plan(sb.root, PLAN_REL, 300000), (b"x" * 200000, []))
+
+    def test_plan_max_bytes_digits(self):
+        sb = PlanSandbox(self)
+        sb.with_plan(PLAN_BYTES)
+        for lim in INT_LIMITS:                                       # the reason prints max_bytes: never a traceback
+            with int_limit(lim):
+                for n in (10 ** 600 - 1, -(10 ** 600 - 1)):
+                    with self.subTest(limit=lim, positive=n > 0):
+                        got = dispatch.read_plan(sb.root, PLAN_REL, n)
+                        self.assertEqual(got, (PLAN_BYTES, []) if n > 0 else
+                                         (None, ["plan docs/plans/p.md is larger than dispatch.plan_max_bytes %d" % n]))
+                for i, n in enumerate((10 ** 600, -(10 ** 600), 10 ** 4400)):
+                    with self.subTest(limit=lim, huge=i):
+                        with self.assertRaises(ValueError) as cm:
+                            dispatch.read_plan(sb.root, PLAN_REL, n)
+                        self.assertEqual(str(cm.exception), "read_plan: max_bytes must have at most 600 digits")
+
+    def test_plan_not_utf8(self):                                    # P4.2
+        sb = PlanSandbox(self)
+        path = sb.with_plan(b"")
+        bad = ["plan docs/plans/p.md is not UTF-8"]
+        for name, data, want in (("0xff", b"\xff", (None, bad)), ("encoded surrogate", b"\xed\xa0\x80", (None, bad)),
+                                 ("truncated sequence", b"ab\xe2\x82", (None, bad)),
+                                 ("bom then text", b"\xef\xbb\xbfhello\n", (b"\xef\xbb\xbfhello\n", [])),
+                                 ("empty", b"", (b"", [])), ("text", "café\n".encode("utf-8"), ("café\n".encode("utf-8"), []))):
+            with self.subTest(name):
+                _plan_write(path, data)
+                self.assertEqual(dispatch.read_plan(sb.root, PLAN_REL, 100), want)
+
+    def test_plan_read_refuses_bad_rel(self):
+        sb = PlanSandbox(self)
+        sb.with_plan(PLAN_BYTES)
+        for rel in ("", "docs/../docs/plans/p.md", "/docs/plans/p.md", "docs//plans/p.md", "docs/plans/p.md/", "a\x00b",
+                    "docs/./plans/p.md", "docs/plans/a b.md", "docs/plans/\ud800.md", "docs\\plans\\p.md"):
+            with self.subTest(repr(rel)):
+                with PlanOsWatch() as watch:
+                    got = dispatch.read_plan(sb.root, rel, 100)
+                self.assertEqual(watch.calls, 0)                     # refused before any open
+                self.assertEqual(got[0], None)
+                self.assertEqual(len(got[1]), 1)
+                self.assertTrue(got[1][0].startswith("plan "), got)
+                self.assertTrue(got[1][0].endswith(" is not a normalised path of components [A-Za-z0-9._-]+ (no . and no ..)"), got)
+        self.assertEqual(dispatch.read_plan(sb.root, "docs/../x", 100),
+                         (None, ["plan 'docs/../x' is not a normalised path of components [A-Za-z0-9._-]+ (no . and no ..)"]))
+
+    def test_plan_read_root_problems(self):
+        sb = PlanSandbox(self)
+        sb.with_plan(PLAN_BYTES)
+        for name, root, tail in (("absent", os.path.join(sb.base, "nonesuch"), "cannot be read (No such file or directory)"),
+                                 ("a file", sb.target_file, "cannot be read (Not a directory)"),
+                                 ("NUL", sb.root + "\x00", "cannot be read (ValueError)"),
+                                 ("surrogate", sb.root + "\ud800", "cannot be read (UnicodeEncodeError)")):
+            with self.subTest(name):
+                self.assertEqual(dispatch.read_plan(root, PLAN_REL, 100), (None, ["plan %s: root %s" % (PLAN_REL, tail)]))
+        link = os.path.join(sb.base, "rootlink")
+        os.symlink(sb.root, link)                                    # the root itself is followed (a sandbox lies below /var -> /private/var)
+        self.assertEqual(dispatch.read_plan(link, PLAN_REL, 100), (PLAN_BYTES, []))
+
+    def test_plan_file_exact_types(self):                            # X2, X3
+        class S(str):
+            pass
+
+        class B(bytes):
+            pass
+
+        class L(list):
+            pass
+        sb = PlanSandbox(self)
+        sb.with_plan(PLAN_BYTES)
+        for call, name in ((lambda: dispatch.read_plan(S(sb.root), PLAN_REL, 100), "root"),
+                           (lambda: dispatch.read_plan(sb.root.encode(), PLAN_REL, 100), "root"),
+                           (lambda: dispatch.read_plan(None, PLAN_REL, 100), "root"),
+                           (lambda: dispatch.read_plan(sb.root, B(b"a"), 100), "rel"),
+                           (lambda: dispatch.read_plan(sb.root, PLAN_REL.encode(), 100), "rel"),
+                           (lambda: dispatch.read_plan(sb.root, S(PLAN_REL), 100), "rel"),
+                           (lambda: dispatch.read_plan(sb.root, PLAN_REL, True), "max_bytes"),
+                           (lambda: dispatch.read_plan(sb.root, PLAN_REL, "100"), "max_bytes"),
+                           (lambda: dispatch.read_plan(sb.root, PLAN_REL, 100.0), "max_bytes"),
+                           (lambda: dispatch.plan_path_errors(PLAN_VALID, (PLAN_ENTRY,)), "plan_dirs"),
+                           (lambda: dispatch.plan_path_errors(PLAN_VALID, L([PLAN_ENTRY])), "plan_dirs"),
+                           (lambda: dispatch.plan_path_errors(PLAN_VALID, [S(PLAN_ENTRY)]), "plan_dirs[0]"),
+                           (lambda: dispatch.plan_path_errors(PLAN_VALID, [PLAN_ENTRY, 5]), "plan_dirs[1]"),
+                           (lambda: dispatch.plan_path_errors(S(PLAN_VALID), [PLAN_ENTRY]), "rel"),
+                           (lambda: dispatch.plan_path_errors(None, [PLAN_ENTRY]), "rel"),
+                           (lambda: dispatch.plan_blob_id(bytearray(b"hello\n")), "data"),
+                           (lambda: dispatch.plan_blob_id("hello\n"), "data"),
+                           (lambda: dispatch.plan_blob_id(B(b"hello\n")), "data"),
+                           (lambda: dispatch.plan_blob_id(None), "data")):
+            with self.subTest(name):
+                with self.assertRaises(TypeError) as cm:
+                    call()
+                self.assertIn(": %s must be exactly " % name, str(cm.exception))
+
+    def test_plan_blob_id_known(self):                               # X4: git's own ids, by hand
+        self.assertEqual(dispatch.plan_blob_id(b""), "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391")
+        self.assertEqual(dispatch.plan_blob_id(b"hello\n"), "ce013625030ba8dba906f756967f9e9ca394464a")

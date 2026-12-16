@@ -13,6 +13,7 @@ text of unbounded length, so the verdicts are the same on every supported interp
 from __future__ import annotations
 
 import fnmatch
+import hashlib
 import os
 import re
 import stat
@@ -648,3 +649,112 @@ def program_errors(sections: dict, role: str, root: str, cfg: dict, program_live
     if programs._stream_row(program.streams, sid) is None:
         out.append(("stream", "the stream %s is not a stream of %s's streams.yml" % (_quote(sid), prog)))
     return out
+
+
+# ---------------------------------------------------------------- the plan file (plan Task H1-A2)
+
+# The plan's component pattern (config.PLAN_PATH_PART of Task H1-A1, defined here until it lands on this branch).
+_PLAN_PART = re.compile(r"[A-Za-z0-9._-]+")
+
+
+def _exact_arg(fn: str, name: str, value: object, kind: type) -> None:
+    """Exact types only: a subclass, a ``bool`` for an ``int`` and every other type is a named ``TypeError``."""
+    if type(value) is not kind:
+        raise TypeError("%s: %s must be exactly %s, not %s" % (fn, name, kind.__name__, safe_text(type(value).__name__)))
+
+
+def _plan_form_ok(rel: str) -> bool:
+    return all(_PLAN_PART.fullmatch(p) is not None and p not in (".", "..") for p in rel.split("/"))
+
+
+def _ascii_line(v: str) -> str:
+    return safe_text(v).encode("ascii", "backslashreplace").decode("ascii")
+
+
+def plan_path_errors(rel: str, plan_dirs: list) -> list:
+    """``[]`` when ``rel`` is a ``/``-separated path of components matching ``[A-Za-z0-9._-]+`` (none ``.`` or ``..``,
+    no leading ``/``) that starts with ``<entry>/`` for some entry of ``plan_dirs`` (exact, no case fold) with at least one
+    component after it; else the one reason every refused form gets."""
+    _exact_arg("plan_path_errors", "rel", rel, str)
+    _exact_arg("plan_path_errors", "plan_dirs", plan_dirs, list)
+    for i, entry in enumerate(plan_dirs):
+        _exact_arg("plan_path_errors", "plan_dirs[%d]" % i, entry, str)
+    if _plan_form_ok(rel) and any(rel.startswith(entry + "/") for entry in plan_dirs):
+        return []
+    return ["%s is not a normalised path under plan_dirs (%s)" % (_quote(rel), ", ".join(_ascii_line(e) for e in plan_dirs))]
+
+
+def _plan_open_reason(name: str, parent: int, last: bool, err: OSError) -> str:
+    """The reason the open of ``name`` inside the directory ``parent`` failed with ``err``, by an ``lstat`` of the name."""
+    try:
+        mode = os.lstat(name, dir_fd=parent).st_mode
+    except (OSError, ValueError):
+        mode = None
+    if mode is not None and stat.S_ISLNK(mode):
+        return "is a symlink, never followed"
+    if mode is not None and not last and not stat.S_ISDIR(mode):
+        return "is not a directory"
+    return "cannot be read (%s)" % (err.strerror or type(err).__name__)
+
+
+def read_plan(root: str, rel: str, max_bytes: int) -> tuple:
+    """``(data, reasons)``: the bytes of the plan file ``<root>/<rel>`` and ``[]``, or ``None`` and one reason. ``root`` is
+    opened (followed) with ``O_DIRECTORY``; every component of ``rel`` is then opened relative to its parent's descriptor
+    with ``O_NOFOLLOW | O_NONBLOCK`` (``O_DIRECTORY`` for all but the last), so a component swapped for a symlink after a
+    check is refused and nothing outside ``root`` is opened. A file larger than ``max_bytes`` is refused by ``fstat``
+    before any read and by a read of at most ``max_bytes + 1`` bytes; the bytes must decode strictly as UTF-8."""
+    _exact_arg("read_plan", "root", root, str)
+    _exact_arg("read_plan", "rel", rel, str)
+    _exact_arg("read_plan", "max_bytes", max_bytes, int)
+    if abs(max_bytes) >= 10 ** MAX_DIGITS:      # the reason prints max_bytes: at most MAX_DIGITS digits, as everywhere here
+        raise ValueError("read_plan: max_bytes must have at most %d digits" % MAX_DIGITS)
+    if not _plan_form_ok(rel):
+        return None, ["plan %s is not a normalised path of components [A-Za-z0-9._-]+ (no . and no ..)" % _quote(rel)]
+    parts = rel.split("/")
+    big = "plan %s is larger than dispatch.plan_max_bytes %d" % (rel, max_bytes)
+    fds: list = []
+    comp = "root"
+    try:
+        try:
+            fds.append(os.open(root, os.O_RDONLY | os.O_DIRECTORY))
+            for i, comp in enumerate(parts):
+                last = i == len(parts) - 1
+                flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | (0 if last else os.O_DIRECTORY)
+                try:
+                    fds.append(os.open(comp, flags, dir_fd=fds[-1]))
+                except OSError as e:
+                    return None, ["plan %s: %s %s" % (rel, comp, _plan_open_reason(comp, fds[-1], last, e))]
+                st = os.fstat(fds[-1])
+                if not last and not stat.S_ISDIR(st.st_mode):
+                    return None, ["plan %s: %s is not a directory" % (rel, comp)]
+                if last and not stat.S_ISREG(st.st_mode):
+                    return None, ["plan %s: %s is not a regular file" % (rel, comp)]
+            if st.st_size > max_bytes:
+                return None, [big]
+            chunks: list = []
+            left = max_bytes + 1
+            while left > 0:
+                chunk = os.read(fds[-1], min(left, 1 << 16))
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                left -= len(chunk)
+            data = b"".join(chunks)
+        except (OSError, ValueError) as e:      # a surrogate in the root is a UnicodeEncodeError, a ValueError
+            return None, ["plan %s: %s cannot be read (%s)" % (rel, comp, getattr(e, "strerror", None) or type(e).__name__)]
+    finally:
+        for fd in fds:
+            os.close(fd)
+    if len(data) > max_bytes:
+        return None, [big]
+    try:
+        data.decode("utf-8")
+    except UnicodeDecodeError:
+        return None, ["plan %s is not UTF-8" % rel]
+    return data, []
+
+
+def plan_blob_id(data: bytes) -> str:
+    """The git blob id of ``data`` (as ``gates/lib/receipts.py`` computes it), never a git call."""
+    _exact_arg("plan_blob_id", "data", data, bytes)
+    return hashlib.sha1(b"blob %d\0" % len(data) + data, usedforsecurity=False).hexdigest()
