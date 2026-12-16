@@ -220,6 +220,17 @@ class TestConflictsAndChecks(Apply):
             with self.assertRaises(KeyboardInterrupt):
                 self.apply(root=top)
 
+    def test_apply_config_row_without_old_text_is_created(self):  # P3 (F-20261215-pa5t): UpgradePlan docstring, `old` None = no text at the first read
+        top = self.fresh("cfg-none")
+        os.unlink(os.path.join(top, CFG))
+        commit_all(top, "no config")
+        pl = upgrade.UpgradePlan(writes=((CFG, None, "x: 1\n"),))
+        with FakeChecks() as fc, mock.patch.object(upgrade, "plan_upgrade", return_value=pl):
+            got = self.apply(root=top)
+        self.assertEqual(got, (0, "untracked: %s\n" % CFG, ""))
+        self.assertEqual(self.read(top, CFG), "x: 1\n")
+        self.assertEqual([c[0] for c in fc.calls], ["doctor", "run_all", "doctor", "run_all"])
+
     def test_apply_replans_and_cwd_unchanged(self):  # AP26, AP27
         top = self.old_repo("replan")
         self.assertEqual(self.plan(root=top)[0], 0)

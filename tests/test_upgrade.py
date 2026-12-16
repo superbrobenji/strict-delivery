@@ -731,6 +731,21 @@ class TestPlanOutput(Base):
         with mock.patch.object(upgrade, "plan_upgrade", return_value=idle):
             self.assertEqual(self.plan(), (0, "no changes\nnote: only a note\n", ""))
 
+    def test_render_plan_old_text_none_or_empty(self):  # P1-P3 (F-20261215-pa5t): UpgradePlan docstring, `old` is None when the first read gave no text
+        head = "--- a/.strict-delivery/config.yml\n+++ b/.strict-delivery/config.yml\n"
+        git_head = "--- a/.gitignore\n+++ b/.gitignore\n"
+        for name, row, want in (
+                ("config row, None", (CFG, None, "x: 1\n"), head + "@@ -0,0 +1 @@\n+x: 1\n"),  # P1
+                ("config row, empty file", (CFG, "", "x: 1\n"), head + "@@ -0,0 +1 @@\n+x: 1\n"),  # P3 (a present empty file is "")
+                ("config row, text", (CFG, "a: 1\n", "a: 2\n"), head + "@@ -1 +1 @@\n-a: 1\n+a: 2\n"),  # P2
+                ("other row, None", (".gitignore", None, "b\n"), git_head + "@@ -0,0 +1 @@\n+b\n"),  # P3
+                ("other row, empty file", (".gitignore", "", "b\n"), git_head + "@@ -0,0 +1 @@\n+b\n")):  # P3
+            pl = upgrade.UpgradePlan(writes=(row,))
+            with self.subTest(row=name):
+                self.assertEqual(upgrade.render_plan(pl), want)
+                with mock.patch.object(upgrade, "plan_upgrade", return_value=pl):
+                    self.assertEqual(self.plan(), (0, want, ""))
+
     def test_plan_conflicts_listed_whole(self):  # PO6
         pl = upgrade.UpgradePlan(writes=((CFG, "a\n", "b\n"),), conflicts=("one", "two\n"), notes=("n",))
         with mock.patch.object(upgrade, "plan_upgrade", return_value=pl):
@@ -769,6 +784,17 @@ class TestExactTypes(Base):
             with self.subTest(opts=opts):
                 self.assertIs(type(upgrade.plan_upgrade(self.r, opts)), upgrade.UpgradePlan)
         self.assertIs(type(upgrade.plan_upgrade(self.r, {"profile": "light"}).writes), tuple)
+
+    def test_render_plan_exact_type(self):  # T1-T3 (F-20261215-pa5t, owner Q-RS4-1 (A)): the form of plan_upgrade's `root` check
+        class SubPlan(upgrade.UpgradePlan):
+            pass
+        self.assertEqual(upgrade.render_plan(upgrade.UpgradePlan()), "no changes\n")  # T1
+        self.assertEqual(upgrade.render_plan(upgrade.UpgradePlan(notes=("n",))), "no changes\nnote: n\n")
+        for plan in (SubPlan(), SubPlan(notes=("n",)), (), ((CFG, None, "x: 1\n"),), None, 0, "no changes"):  # T2, T3
+            with self.subTest(plan=repr(plan)):
+                with self.assertRaises(GateError) as cm:
+                    upgrade.render_plan(plan)
+                self.assertEqual(str(cm.exception), "plan: must be exactly UpgradePlan")
 
 
 class TestVersionRows(Base):

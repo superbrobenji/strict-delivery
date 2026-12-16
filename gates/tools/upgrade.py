@@ -739,11 +739,13 @@ def plan_upgrade(root: str, opts: dict) -> UpgradePlan:
 
 def render_plan(plan: UpgradePlan) -> str:
     """The ``plan`` text (CD10): the config diff, the records (sorted by path), the other writes, the removals, the hooks,
-    the notes; ``no changes`` first when nothing is written, removed or installed."""
+    the notes; ``no changes`` first when nothing is written, removed or installed. ``plan`` is an exact ``UpgradePlan``
+    (``GateError`` otherwise, as ``plan_upgrade`` checks its arguments)."""
+    _exact("plan", plan, UpgradePlan)
     notes = ["note: %s\n" % safe_text(n) for n in plan.notes]
     if not (plan.writes or plan.records or plan.removals or plan.hooks):
         return "".join(["no changes\n"] + notes)
-    out = [init._diff_text(p, o, n) for p, o, n in plan.writes if p == config.CONFIG_PATH]  # the config row's old text is the file's text
+    out = [init._diff_text(p, "" if o is None else o, n) for p, o, n in plan.writes if p == config.CONFIG_PATH]  # UpgradePlan: old is None when the first read gave no text
     out += [init._diff_text(p, o, n) for p, o, n in sorted(plan.records, key=lambda r: r[0])]
     out += [init._diff_text(p, "" if o is None else o, n) for p, o, n in plan.writes if p != config.CONFIG_PATH]
     out += ["remove %s\n" % safe_text(p) for p in plan.removals]
