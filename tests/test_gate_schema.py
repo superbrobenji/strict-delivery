@@ -1,6 +1,8 @@
 """Tests of gates/gate_schema.py through run_gate on real fixture repositories; rows K, P, C, N, A, F, M, E."""
 import builtins
 import contextlib
+import importlib.abc
+import importlib.machinery
 import importlib.util
 import inspect
 import io
@@ -778,7 +780,7 @@ class Enabling(unittest.TestCase):
             self.assertEqual(gates_main.main(["bogus"]), 2)
         self.assertEqual(out.getvalue(), "")
         self.assertEqual(err.getvalue(), "usage: python3 -m gates check <gate> [args]\n"
-                         "gates: checkpoint, cites, claims, cleanup, context, decisions, dispatch, drift, evidence, index, pr-body, register, schema, streams\n" * 2 +"usage: python3 -m gates <command> [args]\ncommands: check, claims, context, continue, decisions, drift, findings, githook, githooks, hook, index, loopstats, program, questions, receipt, run_all\n")
+                         "gates: checkpoint, cites, claims, cleanup, context, decisions, dispatch, drift, evidence, index, pr-body, register, schema, streams\n" * 2 +"usage: python3 -m gates <command> [args]\ncommands: check, claims, context, continue, decisions, doctor, drift, findings, githook, githooks, hook, index, init, loopstats, program, questions, receipt, run_all, upgrade\n")
         out = io.StringIO()
         with contextlib.redirect_stdout(out), mock.patch("gates.producers.PRODUCER_MODULES", ()):
             self.assertEqual(gates_main.main(["check", "schema", "--root", REPO]), 0)
@@ -801,8 +803,8 @@ class Enabling(unittest.TestCase):
 
     def test_commands_literal(self):  # R2.2 row 2: Rq-5-1 (the drift row); replaces R2.1's 15-name literal
         self.assertEqual(sorted(gates_main.COMMANDS), [
-            "check", "claims", "context", "continue", "decisions", "drift", "findings", "githook", "githooks", "hook",
-            "index", "loopstats", "program", "questions", "receipt", "run_all"])
+            "check", "claims", "context", "continue", "decisions", "doctor", "drift", "findings", "githook", "githooks",
+            "hook", "index", "init", "loopstats", "program", "questions", "receipt", "run_all", "upgrade"])
         for name, fn in gates_main.COMMANDS.items():
             self.assertTrue(callable(fn), name)
 
@@ -810,7 +812,8 @@ class Enabling(unittest.TestCase):
         from gates import producers
         self.assertEqual(producers.PRODUCER_MODULES, (
             "gates.tools.index", "gates.tools.decisions_cli", "gates.tools.findings_cli", "gates.tools.claims_cli",
-            "gates.gate_checkpoint", "gates.tools.program_cli", "gates.gate_context", "gates.gate_evidence"))
+            "gates.gate_checkpoint", "gates.tools.program_cli", "gates.gate_context", "gates.gate_evidence",
+            "gates.tools.init"))   # Rq-4-2 appends init
         self.assertEqual(producers.PRODUCER_MODULES.count("gates.gate_context"), 1)
         self.assertEqual(producers.PRODUCER_MODULES.count("gates.gate_evidence"), 1)  # Rq-6-2
 
@@ -905,8 +908,9 @@ class CitesDispatchTest(GitIsolatedTestCase):
 # ---------------------------------------------------------------- Task R2.2, Rq-5-1: the index and drift registry rows
 GATE_NAMES = ("checkpoint", "cites", "claims", "cleanup", "context", "decisions", "dispatch", "drift", "evidence",
               "index", "pr-body", "register", "schema", "streams")
-COMMAND_NAMES = ("check", "claims", "context", "continue", "decisions", "drift", "findings", "githook", "githooks",
-                 "hook", "index", "loopstats", "program", "questions", "receipt", "run_all")
+COMMAND_NAMES = ("check", "claims", "context", "continue", "decisions", "doctor", "drift", "findings", "githook",
+                 "githooks", "hook", "index", "init", "loopstats", "program", "questions", "receipt", "run_all",
+                 "upgrade")
 GATES_USAGE = ("usage: python3 -m gates check <gate> [args]\ngates: checkpoint, cites, claims, cleanup, context, "
                "decisions, dispatch, drift, evidence, index, pr-body, register, schema, streams\n")
 DRIFT_USAGE = "drift: usage: python3 -m gates drift report [--program P]... [--root R]\n"
@@ -945,17 +949,17 @@ class RegistryR22(GitIsolatedTestCase):
                 else:
                     self.assertTrue(callable(importlib.import_module(module).check))
 
-    def test_command_registered(self):  # row 7: command x state, 32 cells, no filter
+    def test_command_registered(self):  # row 7: command x state, 38 cells, no filter
         states = ("key present", "callable")
         cells = list(itertools.product(COMMAND_NAMES, states))
-        self.assertEqual(len(cells), 16 * 2)
+        self.assertEqual(len(cells), 19 * 2)
         for name, state in cells:
             with self.subTest(command=name, state=state):
                 if state == "key present":
                     self.assertIn(name, gates_main.COMMANDS)
                 else:
                     self.assertTrue(callable(gates_main.COMMANDS[name]))
-        self.assertEqual(len(gates_main.COMMANDS), 16)   # the table is the whole key set
+        self.assertEqual(len(gates_main.COMMANDS), 19)   # the table is the whole key set
 
     def test_registered_modules_exist(self):  # row 11: no registry line lands before its module
         for module in ("gates.gate_index", "gates.gate_drift", "gates.tools.drift_cli"):
@@ -1068,6 +1072,229 @@ class RegistryR22(GitIsolatedTestCase):
         self.assertEqual(list(sig.parameters), ["argv"])
         self.assertEqual(sig.parameters["argv"].annotation, List[str])
         self.assertIs(sig.return_annotation, int)
+
+
+TOOL_NAMES = ("init", "doctor", "upgrade")   # Rq-4-2: the three block-4 tools, each a lazy wrapper over gates.tools.<name>
+
+
+class _Raiser(importlib.abc.MetaPathFinder, importlib.abc.Loader):
+    """A finder that finds ``module`` and raises ``exc`` when it is executed: a module that is present and breaks."""
+
+    def __init__(self, module, exc):
+        self.module, self.exc = module, exc
+
+    def find_spec(self, fullname, path=None, target=None):
+        return importlib.machinery.ModuleSpec(fullname, self) if fullname == self.module else None
+
+    def create_module(self, spec):
+        return None
+
+    def exec_module(self, module):
+        raise self.exc
+
+
+class RegistryRq42(GitIsolatedTestCase):
+    """Request Rq-4-2 (rows R1-R8): ``init``, ``doctor`` and ``upgrade`` in the registry as lazy wrappers."""
+
+    def setUp(self):
+        super().setUp()
+        self.root = make_repo(self.work)
+
+    def run_cmd(self, fn, argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = fn(list(argv))
+        return out.getvalue(), err.getvalue(), code
+
+    @contextlib.contextmanager
+    def absent(self, name):
+        """``gates.tools.<name>`` is not installed: ``None`` in ``sys.modules`` makes the import and ``find_spec`` say so."""
+        with mock.patch.dict(sys.modules, {"gates.tools." + name: None}):
+            yield
+
+    @contextlib.contextmanager
+    def broken(self, name, exc):
+        """``gates.tools.<name>`` is found and raises ``exc`` while it executes."""
+        module = "gates.tools." + name
+        finder = _Raiser(module, exc)
+        with mock.patch.dict(sys.modules):
+            sys.modules.pop(module, None)
+            sys.meta_path.insert(0, finder)
+            try:
+                yield
+            finally:
+                sys.meta_path.remove(finder)
+
+    def others(self):
+        """Commands that must work whichever block-4 tool is broken: (label, argv)."""
+        return (("check schema", ["check", "schema", "--root", self.root]), ("hook", ["hook"]),
+                ("check index", ["check", "index", "--root", self.root]))
+
+    def test_registry_routes_each_tool(self):  # R1: a usage error through each key is the tool's own exit and text
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") and k != "CLAUDE_PROJECT_DIR"}
+        env["PYTHONDONTWRITEBYTECODE"] = "1"
+        env["PYTHONPATH"] = REPO
+        for name in TOOL_NAMES:
+            with self.subTest(command=name):
+                tool = importlib.import_module("gates.tools." + name)
+                direct = self.run_cmd(tool.main, [])
+                self.assertEqual((direct[0], direct[2]), ("", 2))
+                self.assertTrue(direct[1].startswith("usage: "), direct[1])
+                self.assertEqual(self.run_cmd(gates_main.main, [name]), direct)
+                self.assertEqual(self.run_cmd(gates_main.COMMANDS[name], []), direct)
+                p = subprocess.run([sys.executable, "-m", "gates", name], cwd=REPO, env=env,
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
+                self.assertEqual((p.returncode, p.stdout, p.stderr.decode()), (2, b"", direct[1]))
+
+    def test_registry_lazy_absent_module(self):  # R2: an absent module fails that command closed, named; the rest work
+        for name in TOOL_NAMES:
+            module = "gates.tools." + name
+            with self.subTest(command=name):
+                with self.absent(name):
+                    got = self.run_cmd(gates_main.main, [name, "--root", self.root])
+                self.assertEqual(got, ("", "FAIL %s.missing: %s is not installed\n" % (name, module), 2))
+        for name in TOOL_NAMES:
+            for label, argv in self.others():
+                with self.subTest(broken=name, command=label):
+                    want = self.run_cmd(gates_main.main, argv)
+                    with self.absent(name):
+                        got = self.run_cmd(gates_main.main, argv)
+                    self.assertNotIn("Traceback", got[0] + got[1])
+                    if name == "init" and label == "check schema":
+                        # init is a producer module (R7): schema.produced_kinds names a producer that cannot be imported
+                        self.assertEqual(got[2], 1)
+                        self.assertIn("gates.tools.init", got[0] + got[1])
+                    else:
+                        self.assertEqual(got, want)
+
+    def test_registry_lazy_import_at_load(self):  # R2/R3: loading the registry, or running other commands, imports no tool
+        src = ("import sys\nfrom gates import __main__ as m\nm.main(['index', '--bogus'])\nm.main(['hook'])\n"
+               "sys.stdout.write('LOADED=%s' % [n for n in ('init', 'doctor', 'upgrade') if 'gates.tools.' + n in sys.modules])\n")
+        p = subprocess.run([sys.executable, "-c", src], cwd=REPO, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.assertTrue(p.stdout.decode().endswith("LOADED=[]"), p.stdout + p.stderr)
+        for name in TOOL_NAMES:
+            src = ("import sys\nfrom gates import __main__ as m\nm.main(['%s'])\n"
+                   "sys.stdout.write('LOADED=%%s' %% ('gates.tools.%s' in sys.modules))\n" % (name, name))
+            p = subprocess.run([sys.executable, "-c", src], cwd=REPO, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            self.assertTrue(p.stdout.decode().endswith("LOADED=True"), p.stdout + p.stderr)
+
+    def test_registry_lazy_import_error_other_commands_work(self):  # R3: a module that raises at import
+        cases = (("RuntimeError", RuntimeError("boom"), "RuntimeError"),
+                 ("SystemExit 0", SystemExit(0), "SystemExit"),
+                 ("SystemExit 3", SystemExit(3), "SystemExit"),
+                 ("ImportError of a dependency", ImportError("x", name="no_such_dependency"), "no_such_dependency"),
+                 ("ModuleNotFoundError of a dependency", ModuleNotFoundError("x", name="no_such_dependency"),
+                  "no_such_dependency"),
+                 ("ImportError with no name", ImportError("x"), "ImportError"),
+                 ("ModuleNotFoundError of the module itself, present", None, None))
+        for name in TOOL_NAMES:
+            module = "gates.tools." + name
+            for label, exc, shown in cases:
+                if exc is None:
+                    exc, shown = ModuleNotFoundError("x", name=module), module   # present but names itself: not "missing"
+                with self.subTest(command=name, raises=label):
+                    with self.broken(name, exc):
+                        got = self.run_cmd(gates_main.main, [name, "--root", self.root])
+                        self.assertEqual(got, ("", "FAIL %s.import: %s\n" % (name, shown), 2))
+                        for other_label, argv in self.others():
+                            self.assertNotIn("%s.import" % name, "".join(self.run_cmd(gates_main.main, argv)[:2]), other_label)
+        for name in TOOL_NAMES:
+            for label, argv in self.others():
+                with self.subTest(broken=name, command=label):
+                    want = self.run_cmd(gates_main.main, argv)
+                    with self.broken(name, RuntimeError("boom")):
+                        got = self.run_cmd(gates_main.main, argv)
+                    if name == "init" and label == "check schema":
+                        self.assertEqual(got[2], 1)   # the producer module that cannot be imported (R7)
+                        self.assertIn("gates.tools.init", got[0] + got[1])
+                    else:
+                        self.assertEqual(got, want)
+
+    def test_registry_import_base_exception_propagates(self):  # R3: only Exception and SystemExit are failures, as _hook's
+        for name in TOOL_NAMES:
+            with self.subTest(command=name):
+                with self.broken(name, KeyboardInterrupt()):
+                    with self.assertRaises(KeyboardInterrupt):
+                        gates_main.main([name])
+
+    def test_registry_no_callable_main(self):  # R3: a module with no main, or one that is not callable
+        for name in TOOL_NAMES:
+            module = "gates.tools." + name
+            for label, attrs in (("no main", {}), ("main is a str", {"main": "x"}), ("main is None", {"main": None})):
+                with self.subTest(command=name, case=label):
+                    fake = types.ModuleType(module)
+                    fake.__dict__.update(attrs)
+                    with mock.patch.dict(sys.modules, {module: fake}):
+                        got = self.run_cmd(gates_main.main, [name])
+                    self.assertEqual(got, ("", "FAIL %s.import: %s has no callable main\n" % (name, module), 2))
+
+    def test_registry_non_int_result(self):  # R4: anything but an int is a failure, as _hook's (None would exit 0)
+        for name in TOOL_NAMES:
+            tool = importlib.import_module("gates.tools." + name)
+            for value in (None, True, False, "0", 0.0, b"0", [0]):
+                with self.subTest(command=name, value=repr(value)):
+                    with mock.patch.object(tool, "main", return_value=value):
+                        got = self.run_cmd(gates_main.main, [name])
+                    self.assertEqual(got, ("", "FAIL %s.result: gates.tools.%s main returned %s\n"
+                                           % (name, name, type(value).__name__), 2))
+            for value in (0, 1, 2, 7, -1):
+                with self.subTest(command=name, value=value):
+                    with mock.patch.object(tool, "main", return_value=value):
+                        self.assertEqual(self.run_cmd(gates_main.main, [name]), ("", "", value))
+
+    def test_registry_passes_argv_list(self):  # R5: a list of str reaches main unchanged; main's own raise propagates
+        for name in TOOL_NAMES:
+            tool = importlib.import_module("gates.tools." + name)
+            with self.subTest(command=name):
+                with mock.patch.object(tool, "main", return_value=5) as m:
+                    self.assertEqual(gates_main.COMMANDS[name](["a", "--b", ""]), 5)
+                    self.assertEqual(gates_main.main([name, "x", "--y", "z"]), 5)
+                self.assertEqual([c[0][0] for c in m.call_args_list], [["a", "--b", ""], ["x", "--y", "z"]])
+                for call in m.call_args_list:
+                    self.assertIs(type(call[0][0]), list)
+                    self.assertTrue(all(type(a) is str for a in call[0][0]))
+                with mock.patch.object(tool, "main", side_effect=ValueError("main's own")):
+                    with self.assertRaises(ValueError):
+                        gates_main.main([name])
+
+    def test_usage_lists_new_commands(self):  # R6
+        out, err, code = self.run_cmd(gates_main.main, [])
+        self.assertEqual((out, code), ("", 2))
+        self.assertEqual(err, "usage: python3 -m gates <command> [args]\ncommands: check, claims, context, continue, "
+                              "decisions, doctor, drift, findings, githook, githooks, hook, index, init, loopstats, "
+                              "program, questions, receipt, run_all, upgrade\n")
+        for name in TOOL_NAMES:
+            self.assertIn(" " + name + ",", err.replace("\n", ","))
+
+    def test_producers_include_init(self):  # R7
+        self.assertEqual(producers.PRODUCER_MODULES.count("gates.tools.init"), 1)
+        kinds = schema.produced_kinds()
+        self.assertTrue({"claude-block", "gitignore-block"} <= kinds, kinds)
+        init_mod = importlib.import_module("gates.tools.init")
+        self.assertEqual(init_mod.PRODUCES, ("claude-block", "gitignore-block"))
+        with mock.patch("gates.producers.PRODUCER_MODULES", tuple(m for m in producers.PRODUCER_MODULES
+                                                                  if m != "gates.tools.init")):
+            self.assertFalse({"claude-block", "gitignore-block"} & schema.produced_kinds())
+
+    def test_pc1_registry_rows(self):  # R8: a 4301-digit word, no ExceptionGroup, ASCII command names
+        word = "9" * 4301
+        for name in TOOL_NAMES:
+            tool = importlib.import_module("gates.tools." + name)
+            with self.subTest(command=name):
+                with mock.patch.object(tool, "main", return_value=0) as m:
+                    self.assertEqual(gates_main.main([name, word, "1" * 4300]), 0)
+                self.assertEqual(m.call_args[0][0], [word, "1" * 4300])
+                self.assertIs(type(m.call_args[0][0][0]), str)
+                self.assertTrue(name.isascii() and name in gates_main.COMMANDS)
+                got = self.run_cmd(gates_main.main, [name, "--root", self.root, word])
+                self.assertNotIn("Traceback", got[0] + got[1])
+                self.assertNotIn("ExceptionGroup", got[0] + got[1])
+                self.assertIn(got[2], (1, 2))
+        self.assertTrue(all(k.isascii() for k in gates_main.COMMANDS))
+        with open(os.path.join(REPO, "gates", "__main__.py"), encoding="utf-8") as fh:
+            source = fh.read()
+        self.assertNotIn("ExceptionGroup", source)
+        self.assertNotIn("except*", source)
 
 
 HEAD = ["PASS schema.kinds", "PASS schema.config"]
@@ -1331,8 +1558,10 @@ FIFTEEN = ["PASS schema.kinds", "PASS schema.config", "PASS schema.decision", "P
            "PASS schema.status",
            "PASS schema.sync-log", "PASS schema.merged-log", "PASS schema.breakdown", "PASS schema.overview",
            "PASS schema.in-force", "PASS schema.decision-index", "PASS schema.finding-index",
-           "PASS schema.mutation-transcript", "PASS schema.review-report"]  # hand-written, at 3f65424; context,
-# mutation-transcript and review-report added by residual batch 1 (R2.1 context producer, R2.3 evidence producer)
+           "PASS schema.mutation-transcript", "PASS schema.review-report",
+           "PASS schema.claude-block", "PASS schema.gitignore-block"]  # hand-written, at 3f65424; context,
+# mutation-transcript and review-report added by residual batch 1 (R2.1 context producer, R2.3 evidence producer);
+# claude-block and gitignore-block added by Rq-4-2 (gates.tools.init, the last producer)
 
 
 class ManagedBlockGate(GateCase):

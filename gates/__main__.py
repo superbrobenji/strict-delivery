@@ -152,11 +152,68 @@ def _hook(args: List[str]) -> int:
     return rc
 
 
+def _tool(name: str, args: List[str]) -> int:
+    """Delegate to ``gates.tools.<name>.main(args)``, imported here, inside the call (plan Rq-4-2: "a lazy wrapper that
+    imports ``gates.tools.<name>`` inside the call ... so a broken or absent module never breaks other ``python3 -m
+    gates`` commands, hooks included"), and fail closed as ``_hook`` does: exit 2 and one stderr line ``FAIL <name>.missing``
+    when the module file is absent, ``FAIL <name>.import`` when it cannot be used (an ImportError, any other Exception or
+    a SystemExit raised by the import, an absent or non-callable ``main``) and ``FAIL <name>.result`` when ``main``
+    returns anything but an int. Anything ``main`` itself raises propagates."""
+    import importlib.util
+    module = "gates.tools." + name
+    try:
+        mod = importlib.import_module(module)
+    except ImportError as e:
+        if type(e.name) is str and e.name == module:   # the type first: no __eq__ of the caller's runs
+            try:
+                absent = importlib.util.find_spec(module) is None
+            except Exception:
+                absent = False
+            if absent:
+                sys.stderr.write("FAIL %s.missing: %s is not installed\n" % (name, module))
+                return 2
+        from gates.lib import result
+        shown = result.safe_text(e.name) if type(e.name) is str and e.name else result._type_name(e)
+        sys.stderr.write("FAIL %s.import: %s\n" % (name, shown))
+        return 2
+    except (Exception, SystemExit) as e:   # a SystemExit at import is a failure, whatever its code
+        from gates.lib import result
+        sys.stderr.write("FAIL %s.import: %s\n" % (name, result._type_name(e)))
+        return 2
+    try:
+        main_fn = mod.main
+        usable = callable(main_fn)
+    except Exception:
+        usable = False
+    if not usable:
+        sys.stderr.write("FAIL %s.import: %s has no callable main\n" % (name, module))
+        return 2
+    rc = main_fn(args)
+    if type(rc) is not int:   # None would exit 0: fail open
+        from gates.lib import result
+        sys.stderr.write("FAIL %s.result: %s main returned %s\n" % (name, module, result._type_name(rc)))
+        return 2
+    return rc
+
+
+def _init(args: List[str]) -> int:
+    return _tool("init", args)
+
+
+def _doctor(args: List[str]) -> int:
+    return _tool("doctor", args)
+
+
+def _upgrade(args: List[str]) -> int:
+    return _tool("upgrade", args)
+
+
 COMMANDS: Dict[str, Callable[[List[str]], int]] = {"check": _check, "claims": _claims, "context": _context, "continue": _continue,
-                                                   "decisions": _decisions, "drift": _drift,
+                                                   "decisions": _decisions, "doctor": _doctor, "drift": _drift,
                                                    "findings": _findings, "githook": _githook, "githooks": _githooks, "hook": _hook,
-                                                   "index": _index, "loopstats": _loopstats, "program": _program, "questions": _questions,
-                                                   "receipt": _receipt, "run_all": _run_all}
+                                                   "index": _index, "init": _init, "loopstats": _loopstats, "program": _program,
+                                                   "questions": _questions, "receipt": _receipt, "run_all": _run_all,
+                                                   "upgrade": _upgrade}
 
 
 def main(argv: List[str]) -> int:

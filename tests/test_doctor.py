@@ -103,10 +103,10 @@ class TestArgv(Base):
         for ln in out.splitlines():
             self.assertRegex(ln, r"\APASS doctor\.[a-z.-]+(: [^\t\r\x1b]*)?\Z")
 
-    def test_doctor_not_registered_yet_and_not_in_run_all(self):  # AR22, AR23
+    def test_doctor_registered_and_not_in_run_all(self):  # AR22 (Rq-4-2 registers it), AR23
         from gates import run_all
         from gates.__main__ import COMMANDS
-        self.assertNotIn("doctor", COMMANDS)
+        self.assertIn("doctor", COMMANDS)
         self.assertNotIn("doctor", run_all.PROFILE_GATES["strict"] + run_all.BASE_GATES)
         with open(os.path.join(ROOT, "gates", "tools", "doctor.py"), encoding="utf-8") as fh:
             self.assertIn('if __name__ == "__main__":', fh.read())

@@ -211,7 +211,8 @@ class Producer(Base):
     def test_producer_registry_lists_context_last(self):  # PR2 (Rq-5-2; Rq-6-2 appends gate_evidence after it)
         self.assertEqual(producers.PRODUCER_MODULES, (
             "gates.tools.index", "gates.tools.decisions_cli", "gates.tools.findings_cli", "gates.tools.claims_cli",
-            "gates.gate_checkpoint", "gates.tools.program_cli", "gates.gate_context", "gates.gate_evidence"))
+            "gates.gate_checkpoint", "gates.tools.program_cli", "gates.gate_context", "gates.gate_evidence",
+            "gates.tools.init"))   # Rq-4-2 appends init
 
     def schema_out(self, root, modules=None):
         out = io.StringIO()
@@ -222,20 +223,20 @@ class Producer(Base):
 
     def test_check_schema_unchanged_before_registration(self):  # PR3
         before = tuple(m for m in producers.PRODUCER_MODULES if m != "gates.gate_context")
-        out, code = self.schema_out(REPO, before)  # the registry without the Rq-5-2 line: the 17-line verdict
+        out, code = self.schema_out(REPO, before)  # the registry without the Rq-5-2 line: the 19-line verdict
         self.assertEqual(code, 0, out)
-        self.assertEqual(out.count("\n"), 17)   # Rq-6-2: the two evidence kinds
+        self.assertEqual(out.count("\n"), 19)   # Rq-6-2: the two evidence kinds; Rq-4-2: the two block kinds
         self.assertNotIn("schema.context", out)
         out, code = self.schema_out(REPO)  # the registry as shipped: Rq-5-2 adds the one line
         self.assertEqual(code, 0, out)
-        self.assertEqual(out.count("\n"), 18)
+        self.assertEqual(out.count("\n"), 20)
         self.assertIn("PASS schema.context\n", out)
 
     def test_repository_passes_with_context_declared(self):  # PR4
         out, code = self.schema_out(REPO, producers.PRODUCER_MODULES + ("gates.gate_context",))
         self.assertEqual(code, 0, out)
         lines = out.splitlines()
-        self.assertEqual(len(lines), 18)
+        self.assertEqual(len(lines), 20)
         self.assertEqual(lines.index("PASS schema.context"), lines.index("PASS schema.streams") + 1)
         self.assertEqual(lines[lines.index("PASS schema.context") + 1], "PASS schema.status")
 
