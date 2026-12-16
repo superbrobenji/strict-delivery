@@ -106,7 +106,7 @@ L1_UNCHANGED = {
     'controller': (
         ("first three lines", 'a29e0e608534901718ea48550daf3c8829a8f260de347920d66f6fc699cea025'),
         ('Verification method.', 'cdfe5f35952a3d355e601ffc1bce43eec51285cf5071e48bd1e4205c140a89a2'),
-        ('Dispatch discipline.', 'baf96b57f1e1cec5262afc94e805b7a918f526b74c5ca8afaf5b8f102f159759'),   # D1b: K2 (was 88a3c072...)
+        ('Dispatch discipline.', 'f73669ebc0ebec990b8da310e3494acbe61079b0ae7ad7087aa426b5f535c0f2'),   # D4 fix 1 (ifrb): K2 with the none line (was baf96b57..., D1b)
         ('Input domain.', 'aa90126efdc6e10776dbd5ebd063a8bf1fa6097ef83ffc01bd2dd1ce9398c612'),
         ('Oracle.', 'bdedce1e10d54048e7d57802d77d8c2dae874a4b0de12572d2460142d6191beb'),
         ('Rulings.', 'd4110109d4580fe23368eede84b1b9bd840fbfef3bee23e0111fcd2ee6ae77b3'),
@@ -119,7 +119,7 @@ L1_UNCHANGED = {
     'stream_controller': (
         ("first three lines", 'e5b0eafb71c6aa40f4853b576031f5dd6166301ca360324b8015a74eff57dbaf'),
         ('Verification method.', 'cdfe5f35952a3d355e601ffc1bce43eec51285cf5071e48bd1e4205c140a89a2'),
-        ('Dispatch discipline.', 'd4e9da13816ae6a90a7a38a280f27d3d2c3f8e5e3aa66a77176d367407fb46b9'),   # D1b: K2 (was a53d2641...)
+        ('Dispatch discipline.', '2452f4eb2469fa7669a173f9d1445c79f50c6502a10b36fbaa7cc0c4eda3fc09'),   # D4 fix 1 (ifrb): K2 with the none line (was d4e9da13..., D1b)
         ('Input domain.', 'aa90126efdc6e10776dbd5ebd063a8bf1fa6097ef83ffc01bd2dd1ce9398c612'),
         ('Oracle.', 'bdedce1e10d54048e7d57802d77d8c2dae874a4b0de12572d2460142d6191beb'),
         ('Rulings.', 'd4110109d4580fe23368eede84b1b9bd840fbfef3bee23e0111fcd2ee6ae77b3'),

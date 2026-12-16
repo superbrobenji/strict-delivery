@@ -1598,8 +1598,9 @@ class B13Test(unittest.TestCase):
 K2_PLAN = ("Every brief for a role in `dispatch.plan_roles` carries one line `plan: <path> sha=<blob> task=<id>` at the "
            "start of a line of `## Brief`, naming the plan task the work was planned in: write that plan with "
            "superpowers:writing-plans before the task's first child is dispatched, with its Review Focus, its Interfaces "
-           "and an input-domain table whose every row names a test, and under the strict profile `gate_dispatch` "
-           "refuses a dispatch without it.")
+           "and an input-domain table whose every row names a test (or, for a task that takes no argument and "
+           "reads no file, the line `Input domain: none (no argument, no file read)`), and under the strict "
+           "profile `gate_dispatch` refuses a dispatch without it.")
 K3_PLAN = ("Every stream controller's brief states that each brief it writes for a role in `dispatch.plan_roles` "
            "carries one line `plan: <path> sha=<blob> task=<id>`, naming a plan written with superpowers:writing-plans "
            "before the task's first child is dispatched.")
