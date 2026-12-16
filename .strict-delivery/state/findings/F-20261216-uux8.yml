@@ -1,0 +1,29 @@
+schema: finding/1
+id: F-20261216-uux8
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c58-4e1-fx2-x1b.md Unrelated findings (C177, fix round 2 part X1b of Task 4e.1; by reading and a probe)
+severity: LOW
+class: "no `python3 -m gates check` reports a plan directory whose name is not a slug or not valid text (FMR and P_plandir x N1, N2: 4 cells): gates/lib/schema.py:861-868 and gates/tools/index.py:188-205 at 71f1664e; a probe with a non-slug stand-in name passes schema, index, decisions and claims (C177's probe_gates.py); records are reported by `check decisions` and `check index` (store.py:232-233, :319-320)"
+siblings: []
+cites:
+  - file: gates/lib/schema.py
+    lines: 861-868
+    sha: 71f1664e
+  - file: gates/tools/index.py
+    lines: 188-205
+    sha: 71f1664e
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 71f1664e19a2439447c4d332929634e00fc6c1f6
+    by: stream-config-58
+review_round: 3
+caused_by_change: false
+dimension: plan directory names x gates checks
