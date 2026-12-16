@@ -1,0 +1,31 @@
+schema: finding/1
+id: F-20261215-7nea
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/stream-config-39-log.md:81 Ruling R39-1; ch/c42-4e1-a2b-inv.md item 1.2
+severity: LOW
+class: "block-file writes of upgrade apply: a present CLAUDE.md or .gitignore changed inside its managed block between plan and write is replaced by managed.apply's _accept (gates/tools/upgrade.py:732 at 9f2fe37c) instead of refused like every other writer (R39-1; Q5 (a), D:426): CLAUDE.md, .gitignore"
+siblings: []
+cites:
+  - file: gates/tools/upgrade.py
+    lines: 701-733
+    sha: 9f2fe37cf8f24c2967e0d463ecdc697100bad16e
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.1
+pin: null
+ruling: null
+evidence:
+  - 9eadcc5e
+history:
+  - status: open
+    sha: 9f2fe37cf8f24c2967e0d463ecdc697100bad16e
+    by: stream-config-43
+  - status: closed
+    sha: 92117493b6670335f10a964fe08ab56ede051a73
+    by: "stream-config-48 (A2b-R C115 9eadcc5e: B1, B5, B9, B10, B11 red at ac7f4f21; A2b task review ch/c48-4e1-a2b-rev.md (C133): exactly R39-1, no divergence from CD5 (a) or CD7)"
+review_round: 1
+caused_by_change: false
+dimension: upgrade apply writer of a present block file x a change between plan and write
+resolved_by: 2026-10-31-strict-delivery-framework

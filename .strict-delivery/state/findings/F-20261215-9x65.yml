@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261215-9x65
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c45-fr1c-2b-rev1.md RA3
+severity: LOW
+class: "tests added by FR1-c 2b-1 and 2b-1b that call the unpatched doctor.existing per row, time not measured (stream-common :103): test_index_object_head_absent_or_below_a_link (53 calls), test_index_object_configured_path_with_colon_space (6 calls)"
+siblings: []
+cites:
+  - file: tests/test_doctor_existing.py
+    lines: "876"
+    sha: 687fa3aa6dc84d11ebc67c1a2aa45c5a7e497d18
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 9450f650aa1b2622d7203903dc342066b54d1838
+    by: stream-config-47
+review_round: 1
+caused_by_change: true
+dimension: test time of unpatched doctor.existing calls

@@ -1,0 +1,38 @@
+schema: finding/1
+id: F-20261213-4bst
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c36-fr1c-rr1.md L1
+severity: LOW
+class: "H4 swap-after-check through doctor.existing (sibling of F-20261213-ge2v the round-1 class statement left out): the framework manifest plugin.json, which existing reads at gates/tools/doctor.py:856 and :893 (rd.manifest(fw)), has no cell in SWAPS (tests/test_doctor_existing.py:842-896; _lines has one in tests/test_doctor_bytes.py:157); caused by b80bf39, not by fix round 1"
+siblings: []
+cites:
+  - file: tests/test_doctor_existing.py
+    lines: 842-896
+    sha: 7763e581ce2eae6fc51fe78e488a300590d175a9
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence:
+  - "a0a11ca3"
+  - "a39af46e"
+history:
+  - status: open
+    sha: 7763e581ce2eae6fc51fe78e488a300590d175a9
+    by: stream-config-36
+  - status: planned
+    sha: 7763e581ce2eae6fc51fe78e488a300590d175a9
+    by: "stream-config-36: FR1-c child 1 loop at LOW_PLATEAU (r1 task review and r2 re-review all LOW; stream-common :78); registered to Task 4d.4, FR1-c child 2a, the next child of the same task and batch, which adds the cell or ids (Decision (controller), stream-config-36-log.md); listed in the batch PR body"
+  - status: open
+    sha: 5bc38fe15491efcd4471cedd4a38bc13f2490933
+    by: "stream-config-60 (reopened from planned: the planned child FR1-c 2b fixed it on this branch; F-20261216-qdaj)"
+  - status: closed
+    sha: 5bc38fe15491efcd4471cedd4a38bc13f2490933
+    by: "stream-config-60 (FR1-c child 2b-1 a0a11ca3 (the plugin.json cell) with transcript a39af46e; review .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c45-fr1c-2b-rev1.md :9 ('4bst has its cell'); closed for F-20261216-qdaj)"
+review_round: 2
+caused_by_change: true
+dimension: test strength of doctor.existing rows H4, H6, PC1
+resolved_by: 2026-10-31-strict-delivery-framework

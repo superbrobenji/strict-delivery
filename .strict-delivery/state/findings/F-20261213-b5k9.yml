@@ -1,0 +1,38 @@
+schema: finding/1
+id: F-20261213-b5k9
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c36-fr1c-rr1.md L2
+severity: LOW
+class: "conditions and messages b80bf39 adds with no id in .strict-delivery/mutants/4d.4-e.py (sibling of F-20261213-6avf): the _normalised path guard (doctor.py:225, the \"\", \".\", \"..\" members) and the existing registers except GateError message (str(e)); spot mutants s-norm-empty and s-reg-gateerr KILLED by tests.test_doctor_existing, so ids only; caused by b80bf39, not by fix round 1"
+siblings: []
+cites:
+  - file: gates/tools/doctor.py
+    lines: "225"
+    sha: 7763e581ce2eae6fc51fe78e488a300590d175a9
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence:
+  - "75c745bd"
+  - "a39af46e"
+history:
+  - status: open
+    sha: 7763e581ce2eae6fc51fe78e488a300590d175a9
+    by: stream-config-36
+  - status: planned
+    sha: 7763e581ce2eae6fc51fe78e488a300590d175a9
+    by: "stream-config-36: FR1-c child 1 loop at LOW_PLATEAU (r1 task review and r2 re-review all LOW; stream-common :78); registered to Task 4d.4, FR1-c child 2a, the next child of the same task and batch, which adds the cell or ids (Decision (controller), stream-config-36-log.md); listed in the batch PR body"
+  - status: open
+    sha: 5bc38fe15491efcd4471cedd4a38bc13f2490933
+    by: "stream-config-60 (reopened from planned: the planned child FR1-c 2b fixed it on this branch; F-20261216-qdaj)"
+  - status: closed
+    sha: 5bc38fe15491efcd4471cedd4a38bc13f2490933
+    by: "stream-config-60 (FR1-c child 2b-1 75c745bd (the ids of its two named members) with transcript a39af46e; review .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c45-fr1c-2b-rev1.md :9 ('b5k9's two named members have ids'); closed for F-20261216-qdaj)"
+review_round: 2
+caused_by_change: true
+dimension: conditions b80bf39 adds with no planted-bug id
+resolved_by: 2026-10-31-strict-delivery-framework

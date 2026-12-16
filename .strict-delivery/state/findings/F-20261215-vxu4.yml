@@ -1,0 +1,33 @@
+schema: finding/1
+id: F-20261215-vxu4
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c52-4e1-dra.md DRA-1 (C151, delta review round 3 of Task 4e.1, part G1a fix FX1)
+severity: LOW
+class: "printed constants the generator suppresses under a % template's arguments: gates/tools/upgrade.py :94 and :888 the joiner \", \" (the :888 written: joiner has no test), :176 :179 \"schema\", :238 \"framework_version\", :382-387 the role names, :373 FILE_KEYS; cause c52-g1a-gen-fx.py :207 below = in_str or is_str_expr(node)"
+siblings: []
+cites:
+  - file: gates/tools/upgrade.py
+    lines: "888"
+    sha: 5ef4850c
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.1
+pin: null
+ruling: null
+evidence:
+  - "7738eab2"
+  - "8423b056"
+history:
+  - status: open
+    sha: d4768377cd683552bf9cdc2720649de65d58f408
+    by: stream-config-53
+  - status: closed
+    sha: 9d39662aceb62adc6c09046f85a74945521ae197
+    by: "stream-config-57 (FX3a 7738eab2 and FX3b 8423b056; delta review round 4 R4-B ch/c54-4e1-r4b.md (C158): rule half clean; its open member F-20261216-zsab registered against the v0.1.1 follow-ups row, owner answer Q-CFG54-1 (a))"
+parent: F-20261215-e84k
+review_round: 3
+caused_by_change: true
+dimension: printed constants x generator rule
+resolved_by: 2026-10-31-strict-delivery-framework

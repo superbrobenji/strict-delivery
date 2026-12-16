@@ -1,0 +1,31 @@
+schema: finding/1
+id: F-20261216-4i4x
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c54-4e1-r4b.md R4B-3 (C158, delta review round 4 of Task 4e.1; F-20261215-h53w not closed)
+severity: LOW
+class: "table header statements stale after FX3b's two inserted lines: about 29 :NNN cites of upgrade.py at or after :742 off by two (header lines 39-40 `:746 :748` for :748 :750, lines 47 and 60-65); counts at line 12 (36 for 35), line 35 (84/44/28 for 83/45/26), line 37 (:511-937 for :511-939), line 84 (lines 1-940 for 939); lines 91-93 and line 70 vs 62 on :821"
+siblings: []
+cites:
+  - file: .strict-delivery/mutants/4e.1.py
+    lines: 1-93
+    sha: 7738eab2
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.1
+pin: null
+ruling: null
+evidence:
+  - 129ec886
+history:
+  - status: open
+    sha: 2f7c622d36c3e78306b4c10086cb2e23e9f236e9
+    by: stream-config-54
+  - status: closed
+    sha: 129ec886
+    by: "stream-config-55 (129ec886, text only under stream-common :93 (1): every upgrade.py cite of the header past :742 at the head's line, checked by script against the 5416f55d text; counts 35, 83/45/12/26, :511-939, lines 1-939; the commit-numbering paragraph replaced)"
+review_round: 4
+caused_by_change: true
+dimension: table header text x code moves
+resolved_by: 2026-10-31-strict-delivery-framework

@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261215-eeh7
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c50-4e1-a2a-rev.md RA2a-U1
+severity: LOW
+class: "assertions that pin agreement across int limits without the verdict: tests/test_upgrade_apply.py:1017 (test_pc1_apply, the 4301-digit quoted source cell: len(outcomes) == 1 only; the same before A2a)"
+siblings: []
+cites:
+  - file: tests/test_upgrade_apply.py
+    lines: "1017"
+    sha: 07f9f93c
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: v0.1.1 follow-ups (plan section "v0.1.1 rows")
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 07f9f93c6feae9e6e20e5243f5adea1a4465c0fb
+    by: stream-config-50
+review_round: 2
+caused_by_change: false
+dimension: test assertions that pin agreement but not the outcome

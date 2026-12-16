@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261216-w9hf
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c58-4e1-r3-x0.md F-C181-3 (C181, delta review round 3 of Task 4e.1, fix part X0)
+severity: LOW
+class: the 352 SG8 cells 9c1e733e added (tests/test_upgrade_apply.py test_plan_block_kind_changed_while_planning) have no red run; the transcript's "no check ran" (mutations/4e1-shge.md) is unbacked for the 32 current-render cells, which pin exit 0 where the brief's row said exit 1 (C175's SG8 decision, accepted under owner answer Q-CFG55-1 (a); its row edit is queued for the PR body)
+siblings: []
+cites:
+  - file: tests/test_upgrade_apply.py
+    lines: "1"
+    sha: 6707e889
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: v0.1.1 follow-ups (plan section "v0.1.1 rows")
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 71f1664e19a2439447c4d332929634e00fc6c1f6
+    by: stream-config-58
+review_round: 3
+caused_by_change: true
+dimension: red/green proof per compared text
