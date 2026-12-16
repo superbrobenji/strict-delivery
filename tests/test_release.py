@@ -28,6 +28,7 @@ from unittest import mock
 
 from gates.lib import config, gitinfo, managed, templates
 from tests.helpers import INT_LIMITS, GitIsolatedTestCase, commit_all, git, int_limit, watched, within
+from tests.test_githooks import harness_spellings   # F-20261216-3v92: the one generator of the 11 spellings (not a copy)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(ROOT, "scripts", "release.py")
@@ -857,6 +858,61 @@ class TreeBranchDateRows(ReleaseCase):
     def test_dirty_site_file_refused(self):  # T2
         put(self.repo, PLUGIN, PLUGIN_JSON % "0.0.0" + "\n")
         self.refused("0.1.0", repo=self.repo, exact="the tree is not clean: .claude-plugin/plugin.json")
+
+    # ---- F-20261216-3v92, class widened (owner Q-PLG-FIX, 2026-12-16): the clean-tree refusal leaves the user's
+    # .claude/settings.json alone. The exact path is written by hand here, never read from gitinfo.HARNESS_SETTINGS.
+    HARNESS = ".claude/settings.json"
+    HARNESS_CHANGED = '{"enabledPlugins": {"x@y": true}}\n'   # what /plugin enable adds
+
+    def test_release_leaves_harness_settings_alone(self):  # W3 (modified, deleted, staged states; the commit; a sibling)
+        own = SITE_PATHS | {CHANGELOG}
+        for state in ("modified", "deleted", "staged", "staged and modified"):
+            with self.subTest(state):
+                repo = self.fresh(texts={self.HARNESS: "{}\n", "a.txt": "one\n"})
+                if state == "deleted":
+                    os.remove(os.path.join(repo, *self.HARNESS.split("/")))
+                else:
+                    put(repo, self.HARNESS, self.HARNESS_CHANGED)
+                if state.startswith("staged"):
+                    git(repo, "add", "--", self.HARNESS)
+                if state == "staged and modified":
+                    put(repo, self.HARNESS, '{"enabledPlugins": {}}\n')
+                self.assertIn(self.HARNESS, git(repo, "status", "--porcelain"))
+                old = snapshot(repo)
+                code, out, err = self.run_release("0.1.0", "--date", DATE, root=repo)
+                self.assertEqual((code, err), (0, ""))   # no "the tree is not clean" refusal
+                new = snapshot(repo)
+                self.assertEqual(new.get(self.HARNESS), old.get(self.HARNESS))   # the script never touches the user's file
+                self.assertEqual(sorted(k for k in set(new) | set(old) if new.get(k) != old.get(k)), sorted(own))
+                listed = out.split("changed:\n", 1)[1].split("next commands", 1)[0].split()
+                self.assertEqual(set(listed), own)   # the printed git add names its own paths only
+                self.assertNotIn(self.HARNESS, out)
+                if not state.startswith("staged"):   # a path the user staged is theirs to commit: git takes the whole index
+                    git(repo, "add", "--", *listed)   # the script's printed `git add`, then its printed `git commit`
+                    git(repo, "commit", "-q", "-m", "release: v0.1.0")
+                    self.assertEqual(set(git(repo, "show", "--name-only", "--format=", "HEAD").split("\n")) - {""}, own)
+                    self.assertIn(self.HARNESS, git(repo, "status", "--porcelain"))   # the user's change is still theirs
+        with self.subTest("a sibling stays refused, alone"):
+            repo = self.fresh(texts={self.HARNESS: "{}\n", "a.txt": "one\n"})
+            put(repo, self.HARNESS, self.HARNESS_CHANGED)
+            put(repo, "a.txt", "two\n")
+            self.refused("0.1.0", "--date", DATE, repo=repo, exact="the tree is not clean: a.txt")
+
+    def test_harness_settings_exemption_is_exact(self):
+        """11 spellings (``harness_spellings``, defined in tests/test_githooks.py and imported) x 1 mode (the clean-tree
+        refusal); 9 buildable, one repository each, 2 at the call boundary (git never reports them). Skips: none."""
+        made = harness_spellings()
+        self.assertEqual((len(made), sum(1 for _kind, _s, buildable in made if buildable)), (11, 9))
+        for kind, spelling, buildable in made:
+            with self.subTest(kind=kind, spelling=spelling):
+                repo = self.fresh(texts={spelling: "{}\n"})
+                if buildable:
+                    put(repo, spelling, self.HARNESS_CHANGED)
+                    self.assertIn(spelling.split("/")[0], os.listdir(repo))
+                    self.refused("0.1.0", "--date", DATE, repo=repo, exact="the tree is not clean: " + spelling)
+                else:
+                    with mock.patch.object(gitinfo, "dirty_paths", return_value=[spelling]):
+                        self.refused("0.1.0", "--date", DATE, repo=repo, exact="the tree is not clean: " + spelling)
 
     def test_on_base_branch_refused(self):  # T3
         git(self.repo, "checkout", "-q", "main")

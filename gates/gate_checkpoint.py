@@ -392,7 +392,9 @@ def check(args: list) -> Result:
         if not ledger_reasons:
             _add(res, "checkpoint.agree", _agree(root, row, lines[-1]))
         _add(res, "checkpoint.head", _head(root, row))
-    dirty = gitinfo.dirty_paths(root)
+    # F-20261216-3v92, class widened (owner Q-PLG-FIX, 2026-12-16): the user's .claude/settings.json (``/plugin enable`` rewrites
+    # it) is never uncommitted work of the checkpoint; the exact path only, every other path stays listed.
+    dirty = [path for path in gitinfo.dirty_paths(root) if path != gitinfo.HARNESS_SETTINGS]
     _add(res, "checkpoint.clean", ["uncommitted paths: " + ", ".join(dirty)] if dirty else [])
     why, note = _pushed(root, cfg)
     _add(res, "checkpoint.pushed", why, note)

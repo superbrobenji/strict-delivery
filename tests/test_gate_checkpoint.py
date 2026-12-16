@@ -23,6 +23,7 @@ from gates import gate_checkpoint, producers
 from gates.lib import checkpoints, gitinfo, yamlsub
 from tests.helpers import (INT_LIMITS, TOP, GitIsolatedTestCase, check_root_forms, commit_all, git, int_limit, make_repo, minimal_config,
                            root_forms, write_record)
+from tests.test_githooks import harness_spellings   # F-20261216-3v92: the one generator of the 11 spellings (not a copy)
 from tests.tipkinds import BAD_KINDS, refusal, set_entry
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -888,6 +889,59 @@ class Clean(Fx):
         self.build()
         git(self.root, "mv", PLAN, PLAN.replace("2026", "2027"))
         self.assertEqual(line_of(self.chk()[0], "clean"), "FAIL checkpoint.clean: uncommitted paths: %s, %s" % (PLAN, PLAN.replace("2026", "2027")))
+
+    # ---- F-20261216-3v92, class widened (owner Q-PLG-FIX, 2026-12-16): checkpoint.clean leaves the user's
+    # .claude/settings.json alone. The exact path is written by hand here, never read from gitinfo.HARNESS_SETTINGS.
+    HARNESS = ".claude/settings.json"
+    HARNESS_CHANGED = '{"enabledPlugins": {"x@y": true}}\n'   # what /plugin enable adds
+
+    def fresh_root(self, name):
+        """A new repository (the fixture's own layout) in its own directory of the sandbox; ``self.root`` points at it."""
+        where = os.path.join(self.tmp, name)
+        os.mkdir(where)
+        self.root = make_repo(where)
+        self.bare = os.path.join(self.tmp, name + ".git")
+        return self.root
+
+    def test_clean_leaves_harness_settings_alone(self):  # W1 (checkpoint, sibling, deleted and staged states)
+        for state in ("modified", "deleted", "staged", "staged and modified"):
+            with self.subTest(state):
+                self.fresh_root("s " + state)   # a fresh repository per state
+                self.build(files={self.HARNESS: "{}\n", "a.txt": "one\n"})
+                if state == "deleted":
+                    os.remove(os.path.join(self.root, *self.HARNESS.split("/")))
+                else:
+                    self.put(self.HARNESS, self.HARNESS_CHANGED)
+                if state.startswith("staged"):
+                    git(self.root, "add", "--", self.HARNESS)
+                if state == "staged and modified":
+                    self.put(self.HARNESS, '{"enabledPlugins": {}}\n')
+                self.assertIn(self.HARNESS, git(self.root, "status", "--porcelain"))
+                self.assertEqual(self.chk(), (ALL, 0))   # otherwise clean: no checkpoint.clean FAIL, every other line as before
+                self.put("a.txt", "two\n")   # a sibling stays refused, alone
+                out, code = self.chk()
+                self.assertEqual(line_of(out, "clean"), "FAIL checkpoint.clean: uncommitted paths: a.txt")
+                self.assertEqual(code, 1)
+
+    def test_harness_settings_exemption_is_exact(self):
+        """11 spellings (``harness_spellings``, defined in tests/test_githooks.py and imported) x 1 mode (``checkpoint.clean``);
+        9 buildable, one repository each (macOS holds the three case members), 2 at the call boundary (git never reports
+        them). Skips: none on any OS."""
+        made = harness_spellings()
+        self.assertEqual((len(made), sum(1 for _kind, _s, buildable in made if buildable)), (11, 9))
+        for n, (kind, spelling, buildable) in enumerate(made):
+            with self.subTest(kind=kind, spelling=spelling):
+                self.fresh_root("e%d" % n)
+                self.build(files={spelling: "{}\n"}, remote=False)
+                if buildable:
+                    self.put(spelling, self.HARNESS_CHANGED)
+                    self.assertIn(spelling.split("/")[0], os.listdir(self.root))
+                    out, code = self.chk()
+                else:
+                    with mock.patch.object(gate_checkpoint.gitinfo, "dirty_paths", return_value=[spelling]):
+                        out, code = self.chk()
+                self.assertEqual(line_of(out, "clean"), "FAIL checkpoint.clean: uncommitted paths: " + spelling)
+                self.assertEqual(code, 1)
 
 
 class Pushed(Fx):

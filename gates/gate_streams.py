@@ -369,9 +369,12 @@ class _Run:
         return out
 
     def tree_paths(self) -> list:
+        """The paths of the tree being committed: the work tree and the index against HEAD (no committed path is listed).
+        F-20261216-3v92, class widened (owner Q-PLG-FIX, 2026-12-16): the user's .claude/settings.json, changed or staged in
+        the work tree, is not the stream's work; the exact path only, every other path stays judged."""
         out: list = []
         for x in gitinfo.changed_paths(self.root, "HEAD", None) + gitinfo.staged_paths(self.root):
-            if x not in out:
+            if x not in out and x != gitinfo.HARNESS_SETTINGS:
                 out.append(x)
         return out
 
@@ -388,7 +391,10 @@ class _Run:
             if type(stacked) is str and "merged:" + stacked not in self.held_for("HEAD"):
                 range_base = stacked_tip = _ref(programs.branch_of(self.name, stacked))
         if unborn:
-            commits, tree = [], gitinfo.staged_paths(self.root) + [x for x in gitinfo.dirty_paths(self.root)]
+            # F-20261216-3v92, class widened (owner Q-PLG-FIX, 2026-12-16): the user's .claude/settings.json is never the
+            # tree an unborn stream branch holds; the exact path only, every other path stays listed.
+            commits, tree = [], [x for x in gitinfo.staged_paths(self.root) + gitinfo.dirty_paths(self.root)
+                                 if x != gitinfo.HARNESS_SETTINGS]
             if tree:
                 fails.add("<unborn>", "the branch has no commit yet and the tree holds %s" % ", ".join(tree))
         else:
