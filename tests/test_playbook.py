@@ -4372,32 +4372,48 @@ D5_PINS = [
     ("E4", PLAN_DOC, "- Finding records name this row `owner.task: v0.1.1 follow-ups (plan section \"v0.1.1 rows\")`. "
      "The ids below are those records as they stood on 2026-12-16; the list grows at each merge, and the records "
      "under `.strict-delivery/state/findings/` whose `owner.task` names this row are the list.", None, 1),
-    ("E4", PLAN_DOC, "- On main at 0d48439a, 4 records: F-20261215-eze5, F-20261215-sryb, F-20261215-ut6w, "
-     "F-20261216-q25t.", None, 1),
-    ("E4", PLAN_DOC, "- On #78's head 9aa10856 (not merged), 39 more: F-20261124-gh2i, F-20261124-i4fy, "
-     "F-20261214-p5ni, F-20261215-dwpq, F-20261215-eeh7, F-20261215-fkvs, F-20261215-jrbh, F-20261215-nvdr, "
-     "F-20261215-qkvh, F-20261216-4w9j, F-20261216-5ria, F-20261216-6c22, F-20261216-7uad, F-20261216-8x5y, "
-     "F-20261216-agx8, F-20261216-byi8, F-20261216-dem3, F-20261216-f7cm, F-20261216-fag5, F-20261216-fzik, "
-     "F-20261216-i6v6, F-20261216-itsi, F-20261216-k5f9, F-20261216-knme, F-20261216-m6fr, F-20261216-peun, "
-     "F-20261216-qy7a, F-20261216-rhw5, F-20261216-rssj, F-20261216-su6y, F-20261216-t2tr, F-20261216-tsnn, "
-     "F-20261216-uux8, F-20261216-vugs, F-20261216-w9hf, F-20261216-xd56, F-20261216-yf2s, F-20261216-zc74, "
-     "F-20261216-zsab.", None, 1),
+    # Task D5.3: the record lists as on main 5ade9ef4 (#78 merged); each new text has the replaced text as old text.
+    ("E4", PLAN_DOC, "- On main at 5ade9ef4 (#78 merged), 48 records: F-20261124-gh2i, F-20261124-i4fy, "
+     "F-20261214-p5ni, F-20261215-dwpq, F-20261215-eeh7, F-20261215-eze5, F-20261215-fkvs, F-20261215-jrbh, "
+     "F-20261215-nvdr, F-20261215-qkvh, F-20261215-sryb, F-20261215-ut6w, F-20261216-4myh, F-20261216-4w9j, "
+     "F-20261216-5ria, F-20261216-6c22, F-20261216-7uad, F-20261216-8x5y, F-20261216-agx8, F-20261216-bw7e, "
+     "F-20261216-byi8, F-20261216-dem3, F-20261216-f7cm, F-20261216-fag5, F-20261216-fzik, F-20261216-i6v6, "
+     "F-20261216-itsi, F-20261216-k5f9, F-20261216-knme, F-20261216-m6fr, F-20261216-n8d2, F-20261216-peun, "
+     "F-20261216-pjin, F-20261216-q25t, F-20261216-qy7a, F-20261216-rhw5, F-20261216-rssj, F-20261216-su6y, "
+     "F-20261216-t2tr, F-20261216-tsnn, F-20261216-uux8, F-20261216-vugs, F-20261216-w5iv, F-20261216-w9hf, "
+     "F-20261216-xd56, F-20261216-yf2s, F-20261216-zc74, F-20261216-zsab.",
+     ("- On main at 0d48439a, 4 records: F-20261215-eze5, F-20261215-sryb, F-20261215-ut6w, F-20261216-q25t.",
+      "- On #78's head 9aa10856 (not merged), 39 more: F-20261124-gh2i, F-20261124-i4fy, "
+      "F-20261214-p5ni, F-20261215-dwpq, F-20261215-eeh7, F-20261215-fkvs, F-20261215-jrbh, F-20261215-nvdr, "
+      "F-20261215-qkvh, F-20261216-4w9j, F-20261216-5ria, F-20261216-6c22, F-20261216-7uad, F-20261216-8x5y, "
+      "F-20261216-agx8, F-20261216-byi8, F-20261216-dem3, F-20261216-f7cm, F-20261216-fag5, F-20261216-fzik, "
+      "F-20261216-i6v6, F-20261216-itsi, F-20261216-k5f9, F-20261216-knme, F-20261216-m6fr, F-20261216-peun, "
+      "F-20261216-qy7a, F-20261216-rhw5, F-20261216-rssj, F-20261216-su6y, F-20261216-t2tr, F-20261216-tsnn, "
+      "F-20261216-uux8, F-20261216-vugs, F-20261216-w9hf, F-20261216-xd56, F-20261216-yf2s, F-20261216-zc74, "
+      "F-20261216-zsab."), 1),
+    ("E4", PLAN_DOC, "- On #91's head 4711703f (not merged): none beyond main's.", None, 1),
+    ("E4", PLAN_DOC, "- Severity and status on main at 5ade9ef4: all LOW and open, except F-20261216-xd56 (MEDIUM, open) "
+     "and F-20261214-p5ni (LOW, planned).",
+     "- Severity and status at those heads: all LOW and open, except F-20261216-xd56 (MEDIUM, open) and F-20261214-p5ni "
+     "(LOW, planned).", 1),
     ("E4", PLAN_DOC, "#### Task v0.1.1-test-hygiene-sweep: the test-hygiene sweep", None, 1),
-    ("E4", PLAN_DOC, "- On main at 0d48439a, 10 records, all LOW and open: F-20261215-2eiw, F-20261215-ddm9, "
+    ("E4", PLAN_DOC, "- On main at 5ade9ef4, 10 records, all LOW and open: F-20261215-2eiw, F-20261215-ddm9, "
      "F-20261215-idus, F-20261215-p73q, F-20261215-v9x8, F-20261216-4j4p, F-20261216-53pd, F-20261216-mfpg, "
-     "F-20261216-ppgn, F-20261216-vbqj. #78's head 9aa10856 and #91's head 4711703f add none.", None, 1),
+     "F-20261216-ppgn, F-20261216-vbqj. #91's head 4711703f adds none.",
+     "- On main at 0d48439a, 10 records, all LOW and open: F-20261215-2eiw, F-20261215-ddm9, "
+     "F-20261215-idus, F-20261215-p73q, F-20261215-v9x8, F-20261216-4j4p, F-20261216-53pd, F-20261216-mfpg, "
+     "F-20261216-ppgn, F-20261216-vbqj. #78's head 9aa10856 and #91's head 4711703f add none.", 1),
     ("E5h", PLAN_DOC, "### Task 3b.3-G: 3b.3 follow-up: run-time spellings, the deferred generators and the open hook "
      "gaps (stream `hooks`)", None, 1),
     # Task D5.2 (the class ugj3 + 33an): E5' replaces D5.1's Carried and Order bullets, E6' its Task ugj3 section.
-    ("E5", PLAN_DOC, "- Carried (on main at 0d48439a; #78's head 9aa10856 and #91's head 4711703f add none): "
+    ("E5", PLAN_DOC, "- Carried (on main at 5ade9ef4, after #78 merged; #91's head 4711703f adds none): "
      "F-20261213-tfnh MEDIUM (relative script words after a stdin feed into a shell whose working directory changes "
      "other than by a cd word); LOW F-20261213-emnr, F-20261213-p7vn, F-20261213-xd3h, F-20261215-3tc8, "
      "F-20261215-5v77, F-20261215-a5a7. F-20261215-33an moved to Task ugj3 below (program controller, 2026-12-16).",
      "- Carried (on main at 0d48439a; #78's head 9aa10856 and #91's head 4711703f add none): "
-     "F-20261215-33an HIGH (a checked git or gh command word spelled through a run-time construct, `${..}`, `$VAR`, "
-     "`$(..)`, backticks, `$'..'`, globs or braces, passes the whole Bash hook); F-20261213-tfnh MEDIUM (relative "
-     "script words after a stdin feed into a shell whose working directory changes other than by a cd word); LOW "
-     "F-20261213-emnr, F-20261213-p7vn, F-20261213-xd3h, F-20261215-3tc8, F-20261215-5v77, F-20261215-a5a7.", 1),
+     "F-20261213-tfnh MEDIUM (relative script words after a stdin feed into a shell whose working directory changes "
+     "other than by a cd word); LOW F-20261213-emnr, F-20261213-p7vn, F-20261213-xd3h, F-20261215-3tc8, "
+     "F-20261215-5v77, F-20261215-a5a7. F-20261215-33an moved to Task ugj3 below (program controller, 2026-12-16).", 1),
     ("E5o", PLAN_DOC, "- Order: no owner answer schedules it. Its records are LOW and MEDIUM only, registered against "
      "this named task, so none of them holds the v0.1 tag (stream-common lines 11 and 78). Task ugj3 below takes "
      "F-20261215-33an (HIGH) with F-20261216-ugj3, under one rule over their class.",
@@ -4408,6 +4424,18 @@ D5_PINS = [
     ("E6h", PLAN_DOC, "### Task ugj3: the Bash hook refuses a run-time construct where it reads a git or gh word "
      "(ugj3 + 33an, stream `hooks`)",
      "### Task ugj3: the Bash hook refuses an expansion where a git option can stand (stream `hooks`)", 1),
+    ("E6", PLAN_DOC, "ugj3's record was on neither main (0d48439a, then 5ade9ef4) nor #91's head 4711703f on 2026-12-16.",
+     "ugj3's record was on neither main, #78's head 9aa10856 nor #91's head 4711703f on 2026-12-16.", 1),
+    ("E6", PLAN_DOC, "- Owner answers applied: Q-UGJ3 (a) (2026-12-16) for ugj3: fix before the tag as one small hooks "
+     "task after #91; fail closed; the refusal names the expansion and says to write the option literally. 33an joins "
+     "ugj3 by a controller class decision under the strict block's Finding class rule, inside the owner's Q-UGJ3 (a) "
+     "answer (program ledger on `block/docs-resume`, 2026-12-16 15:32 SAST: \"Decision (controller, class under the fix "
+     "rule, inside the owner's Q-UGJ3 (a) answer): 33an joins ugj3 as one class\"); the owner was told and may move "
+     "it. No owner answer to Q-33AN exists. One fail-closed rule covers the whole class (stream-common line 115).",
+     "- Owner answers applied: Q-UGJ3 (a) (2026-12-16) for ugj3: fix before the tag as one small hooks task after #91; "
+     "fail closed; the refusal names the expansion and says to write the option literally. 33an is folded in by the "
+     "program controller (2026-12-16; open-high-findings.md, Q-33AN option (a)): one fail-closed rule over the whole "
+     "class (stream-common line 115).", 1),
     ("E6", PLAN_DOC, "- Produces: for every git or gh call the hook reads, plain or not, the line `FAIL "
      "hook.bash.run-time-word: <the construct as written> stands where the hook reads a git or gh word; write the word "
      "literally; <_WAY>`, one line per construct; no other verdict changes, so a command the hook passes today with "
