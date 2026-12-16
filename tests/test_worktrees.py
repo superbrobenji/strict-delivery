@@ -23,7 +23,9 @@ CFG = {"paths": {"programs": PROGRAMS}}
 
 
 def status_row(stream, wt):
-    return "| %s | 3 | 20261101-prog/%s/main | %s | t1 | 1 | 0 | running | - | - | - |\n" % (stream, stream, wt)
+    # blockers and pending decisions hold `none` or ids (programs.status_errors; index.regenerate refuses `-` since the
+    # context gate regenerates before every commit and dispatch, F-20261216-et47)
+    return "| %s | 3 | 20261101-prog/%s/main | %s | t1 | 1 | 0 | running | none | none | - |\n" % (stream, stream, wt)
 
 
 def hand_ctx(cwd, agent_id=None, transcript_path=None, session_id="s1", root=None):

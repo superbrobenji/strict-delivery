@@ -4610,6 +4610,8 @@ LISTED_TESTS = {
     "test_decisions_cli.py::Overrides.test_ask_fixed_override_writes_nothing": "N-tree-without-git",
     "test_decisions_cli.py::PlanTests.test_ask_one_option_writes_nothing": "N-tree-without-git",
     "test_questions_cli.py::ListOutput.test_list_writes_nothing": "N-tree-without-git",
+    "test_hook_context_gate.py::RegenerateI7zq.test_context_gate_cfg_none_writes_nothing": "N-tree-without-git",
+    "test_hook_context_gate.py::RegenerateI7zq.test_context_gate_index_refusals": "N-tree-without-git",
     "test_index.py::Overview2.test_regenerate_writes_nothing_on_refusal": "N-tree-without-git",
     "test_index.py::Overview2.test_render_writes_nothing_overview_2": "N-tree-without-git",
     "test_store.py::LoadTest.test_symlinked_register_path_refused_by_create_and_writes_nothing": "N-tree-without-git",
