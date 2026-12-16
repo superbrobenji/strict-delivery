@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261216-tmjv
+status: open
+source: proven-drop PR task review 1 (records/pd-review-1.md, F2)
+severity: LOW
+class: 50 comment lines in 14 edited tables (reviewer rv3.py), among them L2.1b.py:8-12, L2.2.py:13-30, R4.1.py:7-21, R3.1.py:38 and :52, R3.2.py:69, 6R.2-F.py:3, L2.1a-RT.py:7-8, 3b.2-F-2b.py:22-23, 3b.3.py:583, 4d.3.py:51, 4d.4.py:14 and :21; descriptive ones are now wrong, history that stays true may stay
+siblings: []
+cites:
+  - file: .strict-delivery/mutants/L2.2.py
+    lines: 13-30
+    sha: ba5fa6b91569d3455a212d5e37b88fb9949597f7
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: PD-A
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 8ef70bf5c8e12a7d8114d7ee26e5ca59d20dd4d5
+    by: stream-records
+review_round: 1
+caused_by_change: true
+dimension: "stale text in tables: comment lines naming an id the drop removed (stream-common line 77)"
