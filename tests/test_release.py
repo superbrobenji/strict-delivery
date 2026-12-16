@@ -18,6 +18,7 @@ import json
 import os
 import random
 import re
+import shutil
 import stat
 import subprocess
 import sys
@@ -2450,7 +2451,7 @@ def e2e_or_skip(tc, root, body):
     body(tc, root)
 
 
-E2E_SECS = {"clone": 300, "git": 120, "release": 120, "run_all": 2400, "doctor": 600}  # seconds per E2E call
+E2E_SECS = {"clone": 300, "git": 120, "release": 120, "hooks": 120, "run_all": 2400, "doctor": 600}  # seconds per E2E call
 
 
 def e2e_run(label, cmd, cwd, secs):
@@ -2484,15 +2485,32 @@ class EndToEnd(ReleaseCase):
             os.makedirs(os.path.dirname(to), exist_ok=True)
             with open(src, "rb") as fh, open(to, "wb") as out:
                 out.write(fh.read())
-        bounded("e2e commit", lambda: commit_all(clone, "working files"), E2E_SECS["git"])
+        pre_bump = bounded("e2e commit", lambda: commit_all(clone, "working files"), E2E_SECS["git"])
         bounded("e2e git checkout", lambda: git(clone, "checkout", "-q", "-b", "release-e2e"), E2E_SECS["git"])
         run = [sys.executable, os.path.join(clone, "scripts", "release.py"), "0.1.0", "--date", DATE, "--root", clone]
         p = e2e_run("release run", run, clone, E2E_SECS["release"])
         tc.assertEqual(p.returncode, 0, p.stdout)
-        for label, cmd in (("run_all", [sys.executable, "-m", "gates", "run_all", "--root", clone]),
-                           ("doctor", [sys.executable, "-m", "gates", "doctor", "--root", clone])):
-            p = e2e_run(label, cmd, clone, E2E_SECS[label])
+        gates = [sys.executable, "-m", "gates"]
+        # Q-CFG61-3 (a), 1: a clone of a checkout has no ``main`` (the configured base branch) and a detached CI checkout
+        # has none either, so the gates that judge a range cannot resolve their base; ``run_all --base`` names the
+        # pre-bump commit, so the range judged is the one up to the bump (the bump itself is left uncommitted by the script)
+        # Q-CFG61-3 (a), 2 and 3: the plugin model: ``doctor`` runs from a framework directory that is not its target
+        # (doctor refuses a framework directory that is its own target), with ``--root`` naming the clone; the framework
+        # is the bumped tree (a copy of the clone's files), as an installed release would be, so its plugin version is
+        # the version the clone now holds; the hook shims are installed in the clone only (its own .git/hooks, never the
+        # shared repository's), by that same framework
+        framework = os.path.join(tc.work, "e2e-framework")
+        bounded("e2e framework copy", lambda: shutil.copytree(clone, framework, ignore=shutil.ignore_patterns(".git")),
+                E2E_SECS["clone"])
+        for label, cmd, cwd in (("hooks", gates + ["githooks", "install", "--root", clone], framework),
+                                ("run_all", gates + ["run_all", "--root", clone, "--base", pre_bump], clone),
+                                ("doctor", gates + ["doctor", "--root", clone], framework)):
+            p = e2e_run(label, cmd, cwd, E2E_SECS[label])
             tc.assertEqual(p.returncode, 0, p.stdout)
+        # doctor judges the hooks only when a shim is installed, so a run without the install also exits 0: the lines
+        # show the shims the install wrote are the ones doctor reads (the mutant "no githooks install" survived otherwise)
+        for hook in ("pre-commit", "pre-push"):
+            tc.assertIn(("PASS doctor.githooks.%s\n" % hook).encode("ascii"), p.stdout)
 
     def test_run_all_and_doctor_agree_after_bump(self):  # E2E (row E2E; decision: dependency skip, reason below)
         e2e_or_skip(self, ROOT, self.e2e_body)

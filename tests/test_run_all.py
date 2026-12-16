@@ -36,10 +36,11 @@ UNSET = object()
 HAS_EG = hasattr(builtins, "ExceptionGroup")
 PASS7 = "".join("PASS %s.ok\n" % g for g in SEVEN)
 VERSION_PASS = "PASS run_all.version\n"   # Task 3d.1: the last line; config framework_version "0.0.0" = the plugin's
-# the 47 lines the seven real gates give on a valid strict fixture repository, written by hand (as in O4)
+# the 49 lines the seven real gates give on a valid strict fixture repository, written by hand (as in O4)
 REAL_PASS = ("PASS schema.kinds\nPASS schema.config\nPASS schema.decision\nPASS schema.finding\nPASS schema.claim\n"
              "PASS schema.request\nPASS schema.streams\nPASS schema.context\nPASS schema.status\nPASS schema.sync-log\nPASS schema.merged-log\nPASS schema.breakdown\n"
              "PASS schema.overview\nPASS schema.in-force\nPASS schema.decision-index\nPASS schema.finding-index\nPASS schema.mutation-transcript\nPASS schema.review-report\n"
+             "PASS schema.claude-block\nPASS schema.gitignore-block\n"
              "PASS register.schema\nPASS register.store\nPASS register.base\nPASS register.transition\n"
              "PASS register.evidence\nPASS register.epic\nPASS register.report\n"
              "PASS decisions.schema\nPASS decisions.store\nPASS decisions.base\nPASS decisions.landed\n"
@@ -1305,7 +1306,7 @@ class ArgvTest(RunAllCase):
                 self.assertEqual(got, want)
         out, code = self.sub(["--root", root, "--base", "HEAD"])
         self.assertEqual(code, 0)
-        self.assertEqual(len(out.splitlines()), 48)   # the 47 real-gate lines (six more kinds, P2.2; the context kind, Rq-5-2; the two evidence kinds, Rq-6-2; the two evidence lines, Rq-6-3; the four index lines, Rq-5-3: 43 + 4) and the version line
+        self.assertEqual(len(out.splitlines()), 50)   # the 49 real-gate lines (six more kinds, P2.2; the context kind, Rq-5-2; the two evidence kinds, Rq-6-2; the two evidence lines, Rq-6-3; the four index lines, Rq-5-3: 43 + 4; the two block kinds, Rq-4-2: 47 + 2) and the version line
 
 
 class ConfigTest(RunAllCase):
@@ -1373,6 +1374,7 @@ class OutputTest(RunAllCase):
                 "PASS schema.merged-log\nPASS schema.breakdown\n"
                 "PASS schema.overview\nPASS schema.in-force\nPASS schema.decision-index\n"
                 "PASS schema.finding-index\nPASS schema.mutation-transcript\nPASS schema.review-report\n"
+                "PASS schema.claude-block\nPASS schema.gitignore-block\n"
                 "PASS register.schema\nPASS register.store\nPASS register.base\nPASS register.transition\n"
                 "PASS register.evidence\nPASS register.epic\nPASS register.report\n"
                 "PASS decisions.schema\nPASS decisions.store\nPASS decisions.base\nPASS decisions.landed\n"
@@ -1619,7 +1621,8 @@ class Pc1Test(RunAllCase):
                      "PASS schema.request\nPASS schema.streams\nPASS schema.context\nPASS schema.status\nPASS schema.sync-log\n"
                      "PASS schema.merged-log\nPASS schema.breakdown\n"
                      "PASS schema.overview\nPASS schema.in-force\nPASS schema.decision-index\n"
-                     "PASS schema.finding-index\nPASS schema.mutation-transcript\nPASS schema.review-report\n")
+                     "PASS schema.finding-index\nPASS schema.mutation-transcript\nPASS schema.review-report\n"
+                     "PASS schema.claude-block\nPASS schema.gitignore-block\n")
         cites_ok = "PASS cites.doc\nPASS cites.line\nPASS cites.anchor\nPASS cites.landed\n"
         why = "ref must not hold more than 40 hex digits in a row"
         want = (schema_ok + "FAIL register.input: %s\nFAIL decisions.input: %s\nFAIL claims.input: %s\n"

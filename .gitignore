@@ -1,7 +1,9 @@
 .superpowers/
 __pycache__/
-.strict-delivery/receipts/
+# strict-delivery:begin schema=gitignore-block/1 version=0.0.0
 .strict-delivery/state/decisions/index.yml
 .strict-delivery/state/decisions/in-force.md
 .strict-delivery/state/findings/index.yml
 docs/strict-delivery/INDEX.md
+.strict-delivery/receipts/
+# strict-delivery:end
