@@ -16,22 +16,27 @@ import ast
 import contextlib
 import errno
 import hashlib
+import importlib
+import inspect
 import io
 import json
 import os
 import random
 import re
 import shutil
-import signal
 import socket
 import stat
+import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from unittest import mock
 
 from gates import __main__ as gates_main
 from gates.lib import plugin
+from gates.lib.result import Line, Result
 from gates.lib.yamlsub import emit
 from gates.tools import githooks, upgrade
 from tests import helpers
@@ -204,6 +209,61 @@ def violations(res):
     return out
 
 
+class CellHang(BaseException):
+    """``call`` abandons a call of ``main`` that has stopped moving and raises this in the hook's thread, never in the code under
+    test. A ``BaseException``, so no ``except Exception`` of a hook turns it into a traceback."""
+
+
+CELL_STACK = 32 * 1024 * 1024  # the C stack of the thread that runs ``main``
+
+
+def stack_of(thread):
+    """``((code id, instruction), ...)`` of every frame of ``thread`` now: the same tuple twice is the same place."""
+    frame, out = sys._current_frames().get(thread.ident), []
+    while frame is not None:
+        out.append((id(frame.f_code), frame.f_lasti))
+        frame = frame.f_back
+    return tuple(out)
+
+
+def below_us():
+    """``((pid, cpu time), ...)`` of every process below this one, as ``ps`` prints them (the cpu time to the second on Linux, to
+    the hundredth on macOS): what moves while a call waits for a ``git`` child. ``None`` where ``ps`` cannot run."""
+    try:
+        ps = subprocess.Popen(["ps", "-A", "-o", "pid=", "-o", "ppid=", "-o", "time="], stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE)
+        text = ps.communicate()[0].decode("ascii", "replace")
+    except OSError:
+        return None
+    rows = {}
+    for line in text.splitlines():
+        parts = line.split()
+        if len(parts) == 3 and all(re.fullmatch("[0-9]+", p) for p in parts[:2]):
+            rows[int(parts[0])] = (int(parts[1]), parts[2])
+    mine, grew = {os.getpid()}, True
+    while grew:
+        grew = False
+        for pid, (ppid, _) in rows.items():
+            if ppid in mine and pid not in mine:
+                mine.add(pid)
+                grew = True
+    return tuple(sorted((pid, rows[pid][1]) for pid in mine if pid in rows and pid not in (os.getpid(), ps.pid)))
+
+
+def stalled(worker, finished, beat, seconds):
+    """Whether ``worker`` (the thread of one ``main`` call) has stopped moving: it has not finished, and two looks ``seconds``
+    apart show the same stack, the same count of spied accesses and the same child processes with the same cpu times. A call that
+    is slow moves (a child that works, a gate that reads files), so it is never a hang whatever the load; a call blocked in a
+    FIFO open, a wait or a child that does nothing moves nothing. The one rule for every cell of every moment (F-20261216-jeg5)."""
+    seen = None
+    while not finished.wait(seconds):
+        now = (stack_of(worker), beat[0], below_us())
+        if now == seen:
+            return True
+        seen = now
+    return False
+
+
 _RESULTS = {}
 
 
@@ -344,11 +404,14 @@ class MatrixCase(helpers.GitIsolatedTestCase):
         """The dict of what happened in ``cell``: ``code``, ``out``, ``err``, ``exc`` (a traceback that escaped, as text),
         ``hang``, ``outside`` (every access outside the sandbox), ``root0``/``root1`` and ``out0``/``out1`` (snapshots before
         and after the hook, ``root0`` after the state was set at C), ``paths`` (the tags of ``normalised``). ``root``
-        replaces the ``--root`` argument (the probe of row SB)."""
+        replaces the ``--root`` argument (the probe of row SB). ``hang`` is true when a call of ``main`` stopped moving for a whole
+        interval of ``seconds`` (``stalled``: no access the spies see, no change in its stack, no change among its child
+        processes); a slow cell is not a hang, and nothing of the harness is ever raised into ``main`` (F-20261216-jeg5)."""
         ctx = self.build()
         slot = cell.slot
         res = {"code": None, "out": "", "err": "", "exc": None, "hang": False, "outside": [], "reached": [], "calls": 0,
                "tmp": self.tmp}
+        beat = [0]  # one more for every access a spy sees
         real_open, real_lstat, real_stat = os.open, os.lstat, os.stat
         top = ctx.fw if slot.tree == "fw" else ctx.root
         slot_abs = os.path.join(top, slot.path)
@@ -386,6 +449,7 @@ class MatrixCase(helpers.GitIsolatedTestCase):
             return is_slot(path, dir_fd)
 
         def watch(kind, path, dir_fd, flags_=0):
+            beat[0] += 1  # the call moves the cell (see ``stalled``)
             if dir_fd is not None:
                 return  # a name below a descriptor the spy saw opened
             try:
@@ -439,36 +503,50 @@ class MatrixCase(helpers.GitIsolatedTestCase):
             return fd
 
         def call(sub_=sub, flags_=flags):
+            """``upgrade.main`` in a thread of its own, supervised from this one: the code under test never meets a signal, an
+            exception or a wait of the harness, so nothing of it can be caught or printed by a gate (F-20261216-jeg5). A call
+            that stops moving is abandoned and raises ``CellHang`` here, in the hook's frames (patches unwind as for any error)."""
             out, err = io.StringIO(), io.StringIO()
             res["calls"] += 1
+            box, finished = {}, threading.Event()
+
+            def go():
+                try:
+                    box["code"] = upgrade.main([sub_, "--root", root or ctx.root, *flags_])
+                except BaseException as e:  # noqa: BLE001 - raised below, where ``main``'s own exception always surfaced
+                    box["error"] = e
+                finally:
+                    finished.set()
+            size = threading.stack_size(CELL_STACK)  # a thread's C stack is smaller than the main thread's on macOS
+            try:
+                worker = threading.Thread(target=go, daemon=True)
+                worker.start()
+            finally:
+                threading.stack_size(size)
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
                 try:
-                    res["code"] = upgrade.main([sub_, "--root", root or ctx.root, *flags_])
+                    hung = stalled(worker, finished, beat, seconds)
                 finally:
                     res["out"], res["err"] = out.getvalue(), err.getvalue()
+            if hung:
+                raise CellHang("nothing moved for %s s" % seconds)
+            if "error" in box:
+                raise box["error"]
+            res["code"] = box["code"]
             return res["code"]
 
         hook = hook or c_hook
-        old = signal.getsignal(signal.SIGALRM)
-
-        def on_alarm(*_):
-            raise AssertionError("the cell did not return within %d s" % seconds)
-        signal.signal(signal.SIGALRM, on_alarm)
         with contextlib.ExitStack() as stack:
             stack.enter_context(mock.patch.object(plugin, "framework_dir", return_value=ctx.fw))
             stack.enter_context(mock.patch.object(os, "open", spy_open))
             stack.enter_context(mock.patch.object(os, "lstat", spy_lstat))
             stack.enter_context(mock.patch.object(os, "stat", spy_stat))
-            signal.alarm(seconds)
             try:
                 hook(self, ctx, cell, call, res)
-            except AssertionError:
+            except CellHang:
                 res["hang"] = True
             except Exception as e:  # noqa: BLE001 - a traceback is a failing cell, recorded
                 res["exc"] = "%s: %s" % (type(e).__name__, e)
-            finally:
-                signal.alarm(0)
-                signal.signal(signal.SIGALRM, old)
         res["root1"] = tree(ctx.root)
         res["out1"] = tree(ctx.outside)
         res.setdefault("root0", res["root1"])
@@ -537,6 +615,72 @@ def c_hook_names(case, ctx, cell, call, res):
     res["root0"] = tree(ctx.root)
     res["out0"] = tree(ctx.outside)
     call()
+
+
+def planted_gate(plant):
+    """Moment C of ``CLM.S1.C`` under ``apply`` (the block is inserted, so ``apply`` runs ``doctor.check`` and ``run_all.check``
+    before and after the write, each through ``run_check``, whose catch-all prints any exception it meets as ``FAIL
+    <gate>.input``). The second ``doctor.check`` runs ``plant(ctx, res)`` first: in the production call, where a slow gate or a
+    hang would be (row AL)."""
+    def hook(case, ctx, cell, call, res):
+        calls = []
+
+        def doctor_check(args):
+            calls.append(args)
+            if len(calls) == 2:
+                plant(ctx, res)
+            return Result("doctor", [Line("PASS", "doctor.planted", "ok")])
+
+        def run_all_check(args):
+            return Result("run_all", [Line("PASS", "run_all.planted", "ok")])
+        with mock.patch.object(upgrade.doctor, "check", doctor_check), mock.patch.object(upgrade.run_all, "check", run_all_check):
+            c_hook(case, ctx, cell, call, res)
+    return hook
+
+
+def plant_spy(ctx, res):
+    """Slow, and moving: four accesses the spy sees, half a second apart (2 s in all)."""
+    for _ in range(4):
+        time.sleep(0.5)
+        os.stat(ctx.root)
+
+
+def plant_children(ctx, res):
+    """Slow, and moving: five children one after the other, each 0.4 s (2 s in all): what a gate's ``git`` calls are."""
+    for _ in range(5):
+        subprocess.run(["sleep", "0.4"], check=True)
+
+
+def plant_wait(ctx, res):
+    """A wait that never returns and moves nothing."""
+    threading.Event().wait()
+
+
+def plant_fifo(ctx, res):
+    """A FIFO opened by name for reading: ``open(2)`` blocks until a writer comes, and none does."""
+    path = os.path.join(ctx.root, "zz-fifo")
+    os.mkfifo(path)
+    os.open(path, os.O_RDONLY)
+
+
+def plant_child(ctx, res):
+    """The production call waits for a child that does nothing for an hour; the test ends the child, and the call then ends its
+    thread with ``KeyboardInterrupt`` (no ``except Exception`` of ``run_check`` catches it)."""
+    res["child"] = subprocess.Popen(["sleep", "3600"])
+    res["child"].wait()
+    raise KeyboardInterrupt
+
+
+# Row AL, the generated product: what the second gate of the cell does (the channel through which it moves: an access the spy
+# sees, a child process, nothing; and whether it returns), each with the verdict the harness must give.
+HANG_PLANTS = (
+    ("slow_spy", plant_spy, False),
+    ("slow_children", plant_children, False),
+    ("block_wait", plant_wait, True),
+    ("block_fifo", plant_fifo, True),
+    ("block_child", plant_child, True),
+)
+ALARM_NAMES = frozenset(("alarm", "setitimer", "SIGALRM", "ITIMER_REAL", "signal"))
 
 
 def normalised(res):
@@ -686,6 +830,38 @@ class UpgradePathMatrixTest(CellVerdicts):
         self.assertEqual(order, [c.ident for c in shuffled(cells_of("C"))])  # the same seed, the same order
         self.assertNotEqual(order, [c.ident for c in cells_of("C")])  # and not the enumeration order
         self.assertEqual(sorted(order), sorted(c.ident for c in cells_of("C")))
+
+    # ------------------------------------------------------------------------------------------------------------ AL
+    def test_pm_cell_hang_rule(self):  # row AL (F-20261216-jeg5): the harness never raises into the code under test
+        """A cell is a hang when nothing it does moves for a whole interval (``seconds``), never because it is slow: a slow cell
+        keeps its verdict and its digest line (``outcome``), a cell that blocks is recorded as a hang with no text of the harness
+        in its output, and no matrix module has an alarm of its own."""
+        cell = next(c for c in cells_of("C") if c.ident == "CLM.S1.C")
+        quiet = self.run_cell(cell, planted_gate(lambda ctx, res: None), "apply")
+        want = outcome(quiet)
+        self.assertEqual((quiet["hang"], quiet["exc"], quiet["code"]), (False, None, 0), want)
+        self.assertNotIn("newly failing", quiet["out"])
+        for name, plant, hangs in HANG_PLANTS:
+            with self.subTest(plant=name):
+                res = self.run_cell(cell, planted_gate(plant), "apply", seconds=1)
+                try:
+                    text = outcome(res)
+                    if hangs:
+                        self.assertEqual((res["hang"], res["exc"], res["code"], res["out"], res["err"]), (True, None, None, "", ""), text)
+                    else:
+                        self.assertEqual(text, want)
+                    self.assertNotIn("did not return", text)
+                finally:
+                    if res.get("child"):
+                        res["child"].terminate()
+                        res["child"].wait()
+        for module in ("tests.test_upgrade_path_matrix", "tests.test_upgrade_path_matrix_w01", "tests.test_upgrade_path_matrix_w23"):
+            with self.subTest(module=module):
+                nodes = list(ast.walk(ast.parse(inspect.getsource(importlib.import_module(module)))))
+                used = {n.attr for n in nodes if isinstance(n, ast.Attribute)} | {n.id for n in nodes if isinstance(n, ast.Name)}
+                used |= {a.name.split(".")[0] for n in nodes if isinstance(n, ast.Import) for a in n.names}
+                used |= {(n.module or "").split(".")[0] for n in nodes if isinstance(n, ast.ImportFrom)}
+                self.assertEqual(sorted(used & ALARM_NAMES), [], module)
 
     # ------------------------------------------------------------------------------------------------- the rows
     def test_pm_controls(self):  # row RP27 (C): each slot in its baseline state is the unchanged repository
