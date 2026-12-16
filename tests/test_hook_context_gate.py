@@ -1763,23 +1763,24 @@ class RegenerateI7zq(Env):
                 self.assertNotIn("state", os.listdir(os.path.join(root, ".sd-moved")))
 
     def test_regenerate_root_removed_after_its_check_cannot_be_created(self):   # row: the instant after the write step's root check
-        """The root vanishes between the write step's own check and its first ``mkdir``: ``mkdir`` creates one level and never
-        the missing root above it, so the call refuses with the directory's message and the root stays absent."""
-        real_mkdir = os.mkdir
+        """The root vanishes right after the write step's own check (the first ``_require_root``), before the first directory is
+        made: ``os.mkdir`` creates one level and never the missing root above it (``os.makedirs`` would create it again), so the
+        call refuses with the directory's message and the root stays absent."""
+        real_require = index._require_root
         root = self.idx_repo()
         cfg = config.load(root)
         moved = root + ".moved"
         calls = []
 
-        def mkdir(path, *args):
-            calls.append(path)
+        def require(r):
+            real_require(r)
+            calls.append(r)
             if len(calls) == 1:
                 os.rename(root, moved)
-            return real_mkdir(path, *args)
-        with mock.patch("gates.tools.index.os.mkdir", mkdir):
+        with mock.patch("gates.tools.index._require_root", require):
             enforced, fails = pre_agent.context_gate(cfg, root, "s1", None, root, cfg)
         self.assertTrue(enforced)
-        self.assertEqual(calls[0], os.path.join(root, ".strict-delivery"))
+        self.assertEqual(calls, [root])
         self.assertEqual([ln for ln in fails if "context.index" in ln],
                          ["FAIL context.index: .strict-delivery/state/decisions: cannot create the directory (No such file or "
                           "directory)"])
