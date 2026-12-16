@@ -36,6 +36,11 @@ NONREG = ("S3", "S7", "S8", "S9")  # a directory, a FIFO, a socket, a character 
 FLAGS = {"HK1": ("--hooks", "yes"), "HK2": ("--hooks", "yes"), "P_hooks": ("--hooks", "yes"),
          "WF": ("--ci", "yes"), "P_gh": ("--ci", "yes"), "P_wf": ("--ci", "yes")}
 NOT_MANAGED = "exists and is not framework-managed"
+# The W0 cells where the window need not fire (the run never opens the slot), by id with the reason: none. The slot is a file that
+# exists in its baseline state at the start, so the library reads it by an ``os.open`` whatever the state the swap puts in place,
+# and the first run of every one of the 63 cells opened it on both interpreters (C162 run1.out: "opened in 9 of 9 cells" for each of
+# the 7 slots). A cell with no ``fired`` would compare the trees after the call with the trees ``run_cell`` defaults to (F-20261216-dasc).
+NO_WINDOW = {}
 # The literals are the values printed by the run in which every verdict test of this module was green (only the digest assertion
 # failed, with the W1 literal zero): both interpreters printed W0 `fcb2f68e74ffe1f1` over 63 cells and W1 `e3a2ac6ac7c7bdd4` over
 # the 144 swap cells (the 141 of C163's `05c7a4cd27541526` and the 3 WF S4, S5, S6 cells under `--ci yes`)
@@ -162,8 +167,12 @@ def w0_hook(case, ctx, cell, call, res):
 
 
 def w0_control(case, ctx, cell, call, res):
-    """The control of W0: the same run with no swap."""
+    """The control of W0: the same run with no swap. ``root0`` and ``out0`` are the trees before the call, so a write by ``plan``
+    (or through a link) makes ``problems`` fail the cell; without them ``run_cell`` compares the trees after the call with
+    themselves (F-20261216-dasc)."""
     res["fired"] = 0
+    res["root0"] = pm.tree(ctx.root)
+    res["out0"] = pm.tree(ctx.outside)
     call()
 
 
@@ -297,6 +306,8 @@ class UpgradePathMatrixW01Test(pm.CellVerdicts):
                 lines.append("%s=%s" % (c.ident, pm.outcome(res)))
                 fired[c.slot.ident] = fired.get(c.slot.ident, 0) + res["fired"]
                 self.assertEqual(self.window_problems(res), [], c.ident)
+            with self.subTest(cell=c.ident, check="fired"):  # the swap happened: the trees compared are those right after it
+                self.assertEqual(res["fired"], 0 if c.ident in NO_WINDOW else 1, c.ident)
         lines.sort()
         for line in lines:
             sys.stderr.write(line + "\n")
