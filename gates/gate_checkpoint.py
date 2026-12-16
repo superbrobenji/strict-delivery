@@ -364,9 +364,23 @@ def _worktree(root: str, entry: dict) -> list:
     if actual != entry["branch"]:
         out.append("branch: recorded %s, actual %s" % (entry["branch"] if entry["branch"] is not None else "null (detached)",
                                                         actual if actual is not None else "null (detached)"))
-    if entry["path"] == "." and entry["porcelain"] != "":
-        out.append("porcelain: the root entry must be the empty string")
+    if entry["path"] == "." and not _root_porcelain_ok(entry["porcelain"]):
+        out.append("porcelain: the root entry must be the empty string, %r or %r; it holds %r"
+                   % (" M " + gitinfo.HARNESS_SETTINGS, " D " + gitinfo.HARNESS_SETTINGS, entry["porcelain"]))
     return out
+
+
+def _root_porcelain_ok(text: str) -> bool:
+    """The root entry's recorded ``git status --porcelain`` is the empty string, or the one line of the user's
+    ``.claude/settings.json`` edited (`` M``) or deleted (`` D``) in the work tree, with git's one final newline allowed.
+    F-20261216-r7rh, a member of the 3v92 class (owner Q-PLG-FIX, 2026-12-16): ``checkpoint.clean`` leaves that exact path
+    out, so a handoff that records it honestly is not refused. Every other text, line, status column (staged, untracked,
+    renamed) or spelling of the path is refused as before; the entry is not compared with git's output (plan: the root entry
+    is the empty string; other entries are snapshots)."""
+    if text == "":
+        return True
+    body = text[:-1] if text.endswith("\n") else text
+    return body in (" M " + gitinfo.HARNESS_SETTINGS, " D " + gitinfo.HARNESS_SETTINGS)
 
 
 def check(args: list) -> Result:
@@ -392,7 +406,9 @@ def check(args: list) -> Result:
         if not ledger_reasons:
             _add(res, "checkpoint.agree", _agree(root, row, lines[-1]))
         _add(res, "checkpoint.head", _head(root, row))
-    dirty = gitinfo.dirty_paths(root)
+    # F-20261216-3v92, class widened (owner Q-PLG-FIX, 2026-12-16): the user's .claude/settings.json (``/plugin enable`` rewrites
+    # it) is never uncommitted work of the checkpoint; the exact path only, every other path stays listed.
+    dirty = [path for path in gitinfo.dirty_paths(root) if path != gitinfo.HARNESS_SETTINGS]
     _add(res, "checkpoint.clean", ["uncommitted paths: " + ", ".join(dirty)] if dirty else [])
     why, note = _pushed(root, cfg)
     _add(res, "checkpoint.pushed", why, note)
