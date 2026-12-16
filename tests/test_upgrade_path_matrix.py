@@ -30,6 +30,7 @@ import tempfile
 import unittest
 from unittest import mock
 
+from gates import __main__ as gates_main
 from gates.lib import plugin
 from gates.lib.yamlsub import emit
 from gates.tools import githooks, upgrade
@@ -115,6 +116,15 @@ def cells_of(moment):
 
 def all_cells():
     return [c for moment in MOMENTS for c in cells_of(moment)]
+
+
+def other_than_baseline(slot_ids):
+    """The generator of the cell lists of rows QA, QB and QC (stream-common :79): the cells of moment C of the slots
+    ``slot_ids`` in every file state S1-S9 (the name states are not of this product) except S1 (absent: the slot's own row)
+    and the slot's baseline (S2 of a file slot, S3 of a parent: the control, RP27). A row test filters the result by a
+    further explicit rule and asserts its count."""
+    return [c for c in cells_of("C") if c.slot.ident in slot_ids and c.state in STATES
+            and c.state not in ("S1", c.slot.baseline)]
 
 
 def not_reached():
@@ -527,11 +537,6 @@ def c_hook_names(case, ctx, cell, call, res):
     call()
 
 
-def printable(text):
-    """``text`` as ASCII (a lone surrogate or a byte of a name is shown as an escape), so a printed line never fails to encode."""
-    return text.encode("ascii", "backslashreplace").decode("ascii")
-
-
 def normalised(res):
     """The printed lines with every sandbox path replaced by its tag, so two sandboxes and two interpreters compare equal."""
     text = res["out"]
@@ -615,13 +620,16 @@ class CellVerdicts(MatrixCase):
                 bad.append("stderr %r, want %r" % (res["err"], err))
         return bad
 
-    def run_class(self, cells, code, lines_of, flags=(), never_opened=False, sub="plan", follow=False):
+    def run_class(self, cells, code, lines_of, flags=(), never_opened=False, sub="plan", follow=False, hook=None):
         """Every cell of ``cells`` (in seeded order) against ``code`` and ``lines_of(cell)``, with ``flags``;
         ``never_opened`` also requires that nothing opened the slot itself (a FIFO, socket, directory or device is judged
-        by ``lstat`` alone). ``sub`` is ``plan`` or ``apply``; ``follow``: see ``problems``."""
-        hook = c_hook_opens if never_opened else None
+        by ``lstat`` alone). ``sub`` is ``plan`` or ``apply``; ``follow``: see ``problems``; ``hook``: another moment hook
+        (``c_hook_names`` for a name on disk). A cell the file system cannot build (``res["eilseq"]``) is a named skip."""
+        hook = c_hook_opens if never_opened else hook
         for c in shuffled(cells):
             with self.subTest(cell=c.ident, flags=" ".join(flags), sub=sub):
+                if self.result(c, hook, sub, flags).get("eilseq"):
+                    self.skipTest(eilseq_reason(c))
                 self.assertEqual(self.problems(c, code, lines_of(c), flags=flags, hook=hook, sub=sub, follow=follow), [], c.ident)
                 if never_opened:
                     self.assertEqual(self.result(c, hook, sub, flags)["slot_opens"], [], c.ident)
@@ -756,11 +764,17 @@ class UpgradePathMatrixTest(CellVerdicts):
 
     def test_pm_record_parent(self):  # row RP8 (HR-RC4, MG19, E9): C, P_state, P_dec, P_plans, P_plandir S2, S4-S9; S1
         parents = ("P_state", "P_dec", "P_plans", "P_plandir")
-        # P_plandir S2, S7, S8, S9 (a file, a FIFO, a socket, a character device where the plan directory is) are NOT here:
-        # `plan` exits 0 and prints `no changes` where the row says LayoutError; the glob `*/handoff.md` skips a
-        # non-directory entry (schema.py:879-891, `_real_directories`). Reported as an unrelated finding (c55-4e1-g2b.md).
-        cells = [c for c in self.c_cells(parents, ("S2", "S4", "S5", "S6", "S7", "S8", "S9"))
-                 if not (c.slot.ident == "P_plandir" and c.state in ("S2", "S7", "S8", "S9"))]
+        every = other_than_baseline(parents)
+        self.assertEqual(len(every), 28)
+        # QC (F-20261216-amtt; owner answer Q-CFG55-1 (a), 2026-12-16: the shipped behaviour stands, RP8 is corrected to D-Q4):
+        # P_plandir S2, S7, S8, S9 (a file, a FIFO, a socket, a character device where the plan directory is) are skipped: the
+        # glob `*/handoff.md` skips an entry of its non-last segment that is no directory (decision D-Q4, schema.py:879-881,
+        # :890-891 `_real_directories`), so `plan` exits 0 and prints `no changes` (a symlink, S4-S6, is refused: RP8's cells).
+        skipped = [c for c in other_than_baseline(("P_plandir",)) if c.state not in ("S4", "S5", "S6")]
+        self.assertEqual(sorted(c.ident for c in skipped), ["P_plandir.S2.C", "P_plandir.S7.C", "P_plandir.S8.C", "P_plandir.S9.C"])
+        self.run_class(skipped, 0, lambda c: ["no changes"])
+        skipped_ids = {c.ident for c in skipped}
+        cells = [c for c in every if c.ident not in skipped_ids]
         self.assertEqual(len(cells), 24)
         # `LayoutError(rel, reason)` of `schema.entries_of`, printed `FAIL upgrade.migrate.<rel>: <reason>` with ``rel`` the
         # component at fault: a symlink (schema.py:853-854, :888-889) and anything that is no directory (schema.py:855-856)
@@ -810,10 +824,15 @@ class UpgradePathMatrixTest(CellVerdicts):
                            flags=flags, never_opened=True)
             self.run_class(links, 1, lambda c: ["FAIL upgrade.conflict: %s: is a symlink" % WF], flags=flags,
                            never_opened=True)
-
-    # The omitted `--ci` with a symlinked workflow (S4, S5, S6) is NOT here: HR-WF1 (domain :367) says "omitted flag: refused as
-    # a conflict `is a symlink`"; `plan` exits 0 and prints `no changes` (upgrade.py:576-577 leaves the path alone when `--ci`
-    # is omitted). Reported as an unrelated finding (c55-4e1-g2b.md).
+        # QA (F-20261216-4ham; owner answer Q-CFG55-1 (a), 2026-12-16: the shipped behaviour stands and HR-WF1 is corrected to
+        # CI8 "omitted, foreign: untouched, byte-identical; no note"): with `--ci` omitted a workflow that is no text file (a
+        # directory, a link, a FIFO, a socket, a character device) is left alone: `plan` exits 0 and prints `no changes`
+        # (upgrade.py:576-577 drops the conflict of a path when `--ci` is omitted); nothing is written, never opened.
+        qa = other_than_baseline(("WF", "P_gh", "P_wf"))
+        self.assertEqual(len(qa), 21)  # 7 + 7 + 7: WF S3-S9; P_gh and P_wf S2, S4-S9 (test_pm_workflow_parent runs the 14)
+        self.assertEqual(sorted(c.ident for c in special + links), sorted(c.ident for c in qa if c.slot.ident == "WF"))
+        self.run_class(special, 0, lambda c: ["no changes"], never_opened=True)
+        self.run_class(links, 0, lambda c: ["no changes"], never_opened=True)
 
     def test_pm_workflow_parent(self):  # row RP13 (HR-WF4): C, P_gh, P_wf S2, S4-S9; S1
         parents = ("P_gh", "P_wf")
@@ -822,6 +841,12 @@ class UpgradePathMatrixTest(CellVerdicts):
         for flags in (("--ci", "yes"), ("--ci", "no")):  # a write (yes) and a removal (no) both refused, nothing outside R touched
             self.run_class(cells, 1, lambda c: ["FAIL upgrade.conflict: %s: parent %s is not a directory" % (WF, c.slot.path)],
                            flags=flags)
+        # QA (F-20261216-4ham; owner answer Q-CFG55-1 (a): HR-WF4 is corrected, one rule with the workflow itself, CI8): with
+        # `--ci` omitted a parent of the workflow that is no directory leaves the workflow alone: `no changes`, exit 0, nothing
+        # written (upgrade.py:576-577 drops the conflict when `--ci` is omitted). The 14 cells are the generator's, less WF's 7.
+        qa = other_than_baseline(("WF", "P_gh", "P_wf"))
+        self.assertEqual(sorted(c.ident for c in cells), sorted(c.ident for c in qa if c.slot.ident in parents))
+        self.run_class(cells, 0, lambda c: ["no changes"])
         absent = self.c_cells(parents, ("S1",))
         self.assertEqual(len(absent), 2)
         created = new_file_diff(WF, tu.workflow("v" + tu.PV)).splitlines()  # the write creates the parents (managed._write create=True)
@@ -882,6 +907,15 @@ class UpgradePathMatrixTest(CellVerdicts):
             for sub in ("plan", "apply"):
                 self.run_class(bad, 1, lambda c: ["FAIL upgrade.conflict: <R>/.git/hooks: exists and is not a directory"],
                                flags=flags, sub=sub)
+        # QB (F-20261216-ty7u; owner answer Q-CFG55-1 (a), 2026-12-16: the shipped behaviour stands and HR-HK4 is corrected, one
+        # rule with QA): with `--hooks` omitted no shim counts as installed in a hooks directory that is no directory, so
+        # nothing is planned: `no changes`, exit 0, nothing written (upgrade.py:618-628: `states` holds the safe directories
+        # only, so `installed` is false, and the conflict `exists and is not a directory` of :627-628 is reached only for
+        # `--hooks yes` or an installed shim; `--hooks no` has its own conflict, :637-639).
+        qb = other_than_baseline(("P_hooks",))
+        self.assertEqual(len(qb), 7)
+        self.assertEqual(sorted(c.ident for c in qb), sorted(c.ident for c in bad))
+        self.run_class(bad, 0, lambda c: ["no changes"])
 
     # -------------------------------------------------------------------------------------------- G2c: the framework
     def test_pm_plugin_states(self):  # row RP16 (HR-FW1, CI18): C, PJ S1, S3, S6, S7, S8, S9; P_cp S1, S2, S6, S7, S8, S9
@@ -916,6 +950,19 @@ class UpgradePathMatrixTest(CellVerdicts):
     def name_cells(self, slot_ids):
         return [c for c in cells_of("C") if c.slot.ident in slot_ids and c.state in NAMES]
 
+    def build_name_cell(self, c):
+        """A fresh context with the name state of ``c`` set. A name on disk that is not UTF-8 is refused by some file systems
+        (APFS: ``EILSEQ``): the one errno that skips is that one, for a slot of ``ON_DISK_NAMES``, with ``eilseq_reason``; any
+        other error fails the cell."""
+        ctx = self.build()
+        try:
+            self.set_state(c, ctx, c.state)
+        except OSError as e:
+            if not (e.errno == errno.EILSEQ and c.slot.ident in ON_DISK_NAMES):
+                raise
+            self.skipTest(eilseq_reason(c))
+        return ctx
+
     def test_pm_name_states(self):  # row NS: the N1/N2 setter
         cells = [c for c in cells_of("C") if c.state in NAMES]
         self.assertEqual(len(cells), 14)
@@ -927,14 +974,7 @@ class UpgradePathMatrixTest(CellVerdicts):
         self.assertEqual(set(not_reached()) & {c.ident for c in cells}, set())
         for c in cells:
             with self.subTest(cell=c.ident):
-                ctx = self.build()
-                try:
-                    self.set_state(c, ctx, c.state)
-                except OSError as e:
-                    # a name on disk that is not UTF-8: the one errno that skips is EILSEQ (APFS refuses the name); any other fails
-                    if not (e.errno == errno.EILSEQ and c.slot.ident in ON_DISK_NAMES):
-                        raise
-                    self.skipTest(eilseq_reason(c))
+                ctx = self.build_name_cell(c)
                 if c.slot.ident in CONFIG_NAME_KEYS:
                     with OPEN_IO(os.path.join(ctx.root, CFG), "rb") as fh:
                         want = b'\n  ' + CONFIG_NAME_KEYS[c.slot.ident].encode("ascii") + b': "x'
@@ -953,7 +993,7 @@ class UpgradePathMatrixTest(CellVerdicts):
                         self.set_state(Cell(BY_ID[ident], n, "C"), self.build(), n)
 
     # The names on disk (REC, FMR, P_plandir) are not buildable where the file system refuses non-UTF-8 names (EILSEQ, macOS):
-    # their 6 cells are recorded in test_pm_names_on_disk_recorded (named skip on EILSEQ) and stay out of the C digest.
+    # their 6 cells are pinned in test_pm_names_on_disk (named skip on EILSEQ) and stay out of the C digest.
 
     def config_name_text(self, c):
         """The refusal of a ``paths`` value that is a name state (a name held by the config), as the hand text of its state.
@@ -971,7 +1011,7 @@ class UpgradePathMatrixTest(CellVerdicts):
     def test_pm_names_records(self):  # row RP18 (HR-RC6, MG16, HR-RC7): P_dec, P_plans N1 and N2
         # P_dec and P_plans name a directory by a `paths` value: that value is checked as text when the config is read, before
         # any directory is listed, so the refusal is the config's (the same text as CTX), not a store or schema name error.
-        # REC, FMR and P_plandir are names on disk: test_pm_names_on_disk_recorded.
+        # REC, FMR and P_plandir are names on disk: test_pm_names_on_disk.
         cells = self.name_cells(("P_dec", "P_plans"))
         self.assertEqual(len(cells), 4)
         for c in shuffled(cells):
@@ -992,60 +1032,72 @@ class UpgradePathMatrixTest(CellVerdicts):
         # `git <what> gave output that is not valid UTF-8`, as `FAIL upgrade.input`
         self.run_class(cells, 1, lambda c: ["FAIL upgrade.input: git rev-parse --git-path hooks gave output that is not valid UTF-8"])
 
-    # --------------------------------------------------------------------------- recorded cells (no text is asserted)
-    def recorded_problems(self, res):
-        """The invariants of a recorded cell, whatever its outcome: no traceback, no hang, an exit code of a run (0 or 1),
-        nothing written (the repository and the outside tree after the call equal those after the state was set), no access
-        outside the sandbox, no read through a link."""
-        bad = []
-        if res["exc"]:
-            bad.append("a traceback escaped: " + res["exc"])
-        if res["hang"]:
-            bad.append("the run did not return")
-        if res["root1"] != res["root0"]:
-            bad.append("the repository tree changed")
-        if res["out1"] != res["out0"]:
-            bad.append("the outside tree changed")
-        if violations(res):
-            bad.append("an access outside the sandbox: %r" % (violations(res)[:3],))
-        if res["reached"]:
-            bad.append("an object a link points to was opened or stat-ed: %r" % (res["reached"][:3],))
-        if not (res["exc"] or res["hang"]) and res["code"] not in (0, 1):
-            bad.append("exit %r" % (res["code"],))
-        return bad
-
-    def record_cells(self, cells, hook=None):
-        """Every cell of ``cells`` (seeded order, ``plan``, no flag): the invariants are asserted and the outcome is printed
-        as ``<cell-id>=<outcome>`` (sorted, after the loop). A name cell the file system cannot build is a named skip."""
-        lines = []
-        for c in shuffled(cells):
-            with self.subTest(cell=c.ident):
-                res = self.result(c, hook)
-                if res.get("eilseq"):
-                    self.skipTest(eilseq_reason(c))
-                lines.append(printable("%s=%s" % (c.ident, outcome(res))))
-                self.assertEqual(self.recorded_problems(res), [], c.ident)
-        for line in sorted(lines):
-            sys.stderr.write(line + "\n")
-        return lines
-
-    def test_pm_names_on_disk_recorded(self):  # row RP18-D (F-20261216-af9u): REC, FMR, P_plandir N1 and N2 (names on disk)
-        # By reading, `upgrade` lists the file and prints no store or schema name error for a record of the current tag
-        # (c56-4e1-r3-g2c.md F-C165-1), so no text is pinned: the invariants are asserted and the outcome printed, where the
-        # file system takes the name; where it refuses it (EILSEQ) the cell is a named skip. Out of the C digest.
+    # ------------------------------------------------------------------------------- the names on disk (QD, QG)
+    def test_pm_names_on_disk(self):  # row RP18-D (QD, F-20261216-af9u): REC, FMR, P_plandir N1 and N2 (names on disk)
+        # QD (owner answer Q-CFG55-1 (a), 2026-12-16: the shipped behaviour stands and RP18 is corrected): `upgrade` does not
+        # report a record or plan directory name: a current-tag record gives no migration row (`_record_row` returns None,
+        # upgrade.py:347-348) and `upgrade` never calls `store_errors`, so `plan` exits 0 and prints `no changes`, nothing
+        # written (the invariants of ``problems``: no traceback, no hang, no write, no access outside the sandbox). Where the
+        # file system refuses the name (EILSEQ, macOS) the cell is a named skip (``run_class``); the ubuntu CI cells run them.
+        # Out of the C digest, which holds the cells this machine can build.
         cells = [c for c in cells_of("C") if c.state in NAMES and c.slot.ident in ON_DISK_NAMES]
         self.assertEqual(sorted(c.ident for c in cells), [
             "FMR.N1_non_utf8.C", "FMR.N2_lone_surrogate.C", "P_plandir.N1_non_utf8.C", "P_plandir.N2_lone_surrogate.C",
             "REC.N1_non_utf8.C", "REC.N2_lone_surrogate.C"])
-        self.record_cells(cells, c_hook_names)
+        self.run_class(cells, 0, lambda c: ["no changes"], hook=c_hook_names)
 
-    def test_pm_eilseq_skips_named(self):  # row T5 (F-20261216-t5vy): the two skip sites x the 6 on-disk name cells
-        # The two sites (`test_pm_name_states`, `record_cells` through `test_pm_names_on_disk_recorded`) are run under a
-        # `unittest.TestResult` on a file system that refuses every name that is not UTF-8 (``os.rename`` raises ``EILSEQ`` as
-        # APFS does, whatever this machine's file system is), so a silent `continue` in place of either skip shows as 0 skips.
+    def gates_check(self, gate, root):
+        """``python3 -m gates check <gate> --root <root>`` in process: ``(exit code, the lines that are not PASS)``; nothing
+        on stderr."""
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = gates_main.main(["check", gate, "--root", root])
+        self.assertEqual(err.getvalue(), "")
+        return code, [ln for ln in out.getvalue().splitlines() if not ln.startswith("PASS ")]
+
+    def test_pm_names_on_disk_gates_check(self):  # row QG (F-20261216-af9u): a record name on disk x `gates check`
+        # The 6 on-disk name cells x the checks of `python3 -m gates check` that read the store and the plan directories
+        # (task-4e.1 child G, fix round 2 part X1b). By reading (gates/lib/store.py:34-35, :122-124, :222-233; gates/lib/schema.py:
+        # 861-868; gates/tools/index.py:40-52, :176-205) a record that is listed and whose file name differs from its id is
+        # reported by the store (`decisions` and `index`), and no check reports a plan directory whose name is not a slug: the
+        # glob `*/handoff.md` matches any name, and `_tree_handoffs` keys the handoff by the folder name. So the 2 REC cells are
+        # pinned here and the 4 cells of FMR and P_plandir (the same rename of the plan directory) are an unrelated finding,
+        # pinned nowhere. The hand lines: `decisions.<category>.<suffix>` (gate_decisions.py:104-106, store_errors suffix
+        # `name.<file>`: store.py:232-233; base_errors suffix `deleted.<id>`: store.py:319-320, because the cell renames the
+        # committed record); `index.render` (gate_index.py:61, tools/index.py:49-51); `safe_text` shows a byte that is no
+        # UTF-8 as `\udcXX` (result.py:33-55). On macOS the 2 cells are named skips; the third cell has a name that is
+        # valid UTF-8 (`...k3f9X.yml`, shown as is) and runs everywhere, so the hand lines are compared with the real checks here.
+        recs = [c for c in cells_of("C") if c.state in NAMES and c.slot.ident == "REC"]
+        self.assertEqual(sorted(c.ident for c in recs), ["REC.N1_non_utf8.C", "REC.N2_lone_surrogate.C"])
+        shown = {NAMES[0]: "\\udce9", NAMES[1]: "\\udcff"}
+        directory = ".strict-delivery/state/decisions"
+        record = "DEC-20261031-k3f9"
+
+        def check(root, mark):
+            reason = "file name %s%s.yml differs from the record id %s" % (record, mark, record)
+            self.assertEqual(self.gates_check("decisions", root), (1, [
+                "FAIL decisions.store.name.%s/%s%s.yml: %s" % (directory, record, mark, reason),
+                "FAIL decisions.base.deleted.%s: %s/%s.yml exists on main; records on the base branch are never deleted"
+                % (record, directory, record)]))
+            self.assertEqual(self.gates_check("index", root), (1, [
+                "FAIL index.render: %s/%s%s.yml: %s" % (directory, record, mark, reason)]))
+        for c in shuffled(recs):
+            with self.subTest(cell=c.ident):
+                check(self.build_name_cell(c).root, shown[c.state])
+        with self.subTest(cell="stand-in"):
+            ctx = self.build()
+            os.rename(os.path.join(ctx.root, DEC), os.path.join(ctx.root, directory, record + "X.yml"))
+            check(ctx.root, "X")
+
+    def test_pm_eilseq_skips_named(self):  # row T5 (F-20261216-t5vy): the three skip sites x the on-disk name cells
+        # The three sites (`test_pm_name_states` and `test_pm_names_on_disk_gates_check` through ``build_name_cell``,
+        # `test_pm_names_on_disk` through ``run_class``) are run under a `unittest.TestResult` on a file system that refuses
+        # every name that is not UTF-8 (``os.rename`` raises ``EILSEQ`` as APFS does, whatever this machine's file system is),
+        # so a silent `continue` in place of any skip shows as too few skips.
         cells = [c for c in cells_of("C") if c.state in NAMES and c.slot.ident in ON_DISK_NAMES]
         self.assertEqual(len(cells), 6)
-        want = sorted(eilseq_reason(c) for c in cells)
+        sites = {"test_pm_name_states": cells, "test_pm_names_on_disk": cells,
+                 "test_pm_names_on_disk_gates_check": [c for c in cells if c.slot.ident == "REC"]}
         real_rename = os.rename
 
         def refusing(src, dst, *a, **kw):
@@ -1058,36 +1110,20 @@ class UpgradePathMatrixTest(CellVerdicts):
             if refused:
                 raise OSError(errno.EILSEQ, os.strerror(errno.EILSEQ), os.fsdecode(dst))
             return real_rename(src, dst, *a, **kw)
-        for site in ("test_pm_name_states", "test_pm_names_on_disk_recorded"):
+        for site, skipped in sites.items():
             with self.subTest(site=site):
                 with mock.patch.dict(_RESULTS, clear=True), mock.patch.object(os, "rename", refusing):
                     result = unittest.TestResult()
                     type(self)(site).run(result)
                 self.assertEqual((result.errors, result.failures), ([], []))
-                self.assertEqual(sorted(reason for _, reason in result.skipped), want)
+                self.assertEqual(sorted(reason for _, reason in result.skipped), sorted(eilseq_reason(c) for c in skipped))
         for c in cells:  # the reason names the cell and the errno
             self.assertTrue(eilseq_reason(c).startswith(c.ident + ": ") and "(EILSEQ)" in eilseq_reason(c), c.ident)
-
-    # The 25 cells of Q-CFG55-1 (F-20261216-amtt, F-20261216-4ham): a non-directory at P_plandir (a glob segment, skipped by
-    # schema.py:879-891) and a foreign workflow object or parent with `--ci` omitted (dropped by upgrade.py:576-577); the rows
-    # (domain :829, HR-WF1, HR-WF4) say refused. The owner's answer is open, so no text is asserted for them here: the
-    # invariants of `recorded_problems` are, and the observed outcome of each (`0|no changes|err=|hang=0|exc=None`) is inside the
-    # C digest (`test_pm_matrix_digest` pins all 179 cells that are not names on disk), so an answer that changes the code re-pins it.
-    Q_CFG55 = (
-        "P_plandir.S2.C", "P_plandir.S7.C", "P_plandir.S8.C", "P_plandir.S9.C",
-        "WF.S3.C", "WF.S4.C", "WF.S5.C", "WF.S6.C", "WF.S7.C", "WF.S8.C", "WF.S9.C",
-        "P_gh.S2.C", "P_gh.S4.C", "P_gh.S5.C", "P_gh.S6.C", "P_gh.S7.C", "P_gh.S8.C", "P_gh.S9.C",
-        "P_wf.S2.C", "P_wf.S4.C", "P_wf.S5.C", "P_wf.S6.C", "P_wf.S7.C", "P_wf.S8.C", "P_wf.S9.C")
-
-    def test_pm_q_cfg55_recorded(self):  # row Q-CFG55: the 25 cells of Q-CFG55-1, `plan` with `--ci` omitted
-        self.assertEqual((len(self.Q_CFG55), len(set(self.Q_CFG55))), (25, 25))
-        by_id = {c.ident: c for c in cells_of("C")}
-        self.record_cells([by_id[i] for i in self.Q_CFG55])
 
     # --------------------------------------------------------------------------------------------------- G2c: the digest
     def test_pm_matrix_digest(self):  # row DG: sha256 of the sorted `cell-id=outcome` lines of the C cells this module runs
         cells = [c for c in cells_of("C") if not (c.state in NAMES and c.slot.ident in ON_DISK_NAMES)]
-        self.assertEqual(len(cells), 179)  # 185 less the 6 names on disk (test_pm_names_on_disk_recorded)
+        self.assertEqual(len(cells), 179)  # 185 less the 6 names on disk (test_pm_names_on_disk)
         lines = sorted("%s=%s" % (c.ident, outcome(self.result(c))) for c in cells)
         d = hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()[:16]
         sys.stderr.write("path matrix C outcome digest %s over %d cells\n" % (d, len(cells)))
@@ -1096,7 +1132,9 @@ class UpgradePathMatrixTest(CellVerdicts):
         # this assertion and test_pm_w01_digests failed, with this literal zero) both interpreters printed `007b935d58bdece8
         # over 179 cells` (/private/tmp/claude-501/c166.fEz9Hm/run1.out lines 3 and 168). `outcome` replaces every operating-system
         # error text by a token (F-20261216-xb4f); no C outcome holds one, so the value did not change (`007b935d58bdece8` again, both
-        # interpreters: /private/tmp/claude-501/c176.8CNXhX/run1.out lines 3 and 185).
+        # interpreters: /private/tmp/claude-501/c176.8CNXhX/run1.out lines 3 and 185). The 21 + 7 + 4 cells of QA, QB and QC
+        # (Q-CFG55-1) print `0|no changes|err=|hang=0|exc=None`, each pinned by its own row test and inside this digest, whose
+        # cell set did not change in part X1b.
         self.assertEqual(d, "007b935d58bdece8")
 
     # ------------------------------------------------------------------------------ operating-system error texts (xb4f)
