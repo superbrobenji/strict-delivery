@@ -13,17 +13,17 @@
 # re-pointed (:76): d2-in-626-2 now mutates init.py:791 (old text `"index"` occurs twice at the head (init.py:620 and :791); the id's line 626 of the scratch build is :791 (`for key in ("index", "receipts")`)); then dropped under :84.1 and :100 (its dropped line below).
 # RESTORED (F-20261210-hs7g, task review C34 of 9b6587f, run 28 child C35; stream-common :100, controller decision D-F1; scripts ch/c28-scripts/c28_classify.py and c28_restore.py): 5 of the ids cut above are guard statements under :100 and are back in M, KILL and GUARD, rows byte for byte as before the cut (the counts of the CUT comment are before this restore). (d) exit-code constant: d3-dr-591-1 d3-dr-601-1 d3-dr-604-1 d3-dr-607-1 d3-dr-607-2.
 M = {
-    'd2-dm-24-3': ('gates/lib/docmove.py', '"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._/-"', "'XBCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._/-'"),
-    'd2-dm-26-2': ('gates/lib/docmove.py', '"path: must be a relative path inside the root"', "'Xath: must be a relative path inside the root'"),
-    'd2-dm-27-2': ('gates/lib/docmove.py', '"%s: a state record names a moved path (%s); resolve it by hand before the migration"', "'Xs: a state record names a moved path (%s); resolve it by hand before the migration'"),
-    'd2-ho-21-1': ('gates/lib/host.py', '600', '601'),
+    # dropped d2-dm-24-3: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped d2-dm-26-2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped d2-dm-27-2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped d2-ho-21-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     'd2-ho-27-2': ('gates/lib/host.py', 'r"([A-Za-z0-9-]+)/([A-Za-z0-9._-]+)"', "'X[A-Za-z0-9-]+)/([A-Za-z0-9._-]+)'"),
-    'd2-ho-28-2': ('gates/lib/host.py', 'r"gh: .* \\(HTTP 404\\)"', "'Xh: .* \\\\(HTTP 404\\\\)'"),
-    'd2-ho-29-2': ('gates/lib/host.py', 'r"[A-Za-z0-9._/-]+"', "'XA-Za-z0-9._/-]+'"),
-    'd2-ho-30-2': ('gates/lib/host.py', '"branch: must hold only A-Z a-z 0-9 . _ / - with no empty, . or .. segment and no leading -"', "'Xranch: must hold only A-Z a-z 0-9 . _ / - with no empty, . or .. segment and no leading -'"),
+    # dropped d2-ho-28-2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped d2-ho-29-2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped d2-ho-30-2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     'd2-in-560-3': ('gates/tools/init.py', '    if ("migrate" in answers) != bool(all_moves):  # P:4132: ``migrate`` is asked exactly when documents are tracked', '    if ("migrate" not in answers) != bool(all_moves):  # P:4132: ``migrate`` is asked exactly when documents are tracked'),
     'd2-in-561-2': ('gates/tools/init.py', '"migrate: no superpowers documents are tracked"', "'Xigrate: no superpowers documents are tracked'"),
-    'd2-in-561-5': ('gates/tools/init.py', '        reason = ("migrate: no superpowers documents are tracked" if "migrate" in answers', '        reason = ("migrate: no superpowers documents are tracked" if "migrate" not in answers'),
+    # dropped d2-in-561-5: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     'd2-in-562-2': ('gates/tools/init.py', '"migrate: required key is missing (superpowers documents are tracked)"', "'Xigrate: required key is missing (superpowers documents are tracked)'"),
     'd2-in-571-4': ('gates/tools/init.py', '        extra.migrate = answers.get("migrate") is True and not initialised  # Q13: no migration on an initialised repository', '        extra.migrate = answers.get("migrate") is not True and not initialised  # Q13: no migration on an initialised repository'),
     'd2-in-643-1': ('gates/tools/init.py', '                if not move_conflicts:  # a name ``plan_moves`` refused, ``rewrites`` refuses too: that is reported alone', '                if move_conflicts:  # a name ``plan_moves`` refused, ``rewrites`` refuses too: that is reported alone'),
@@ -40,28 +40,28 @@ M = {
     'd3-dr-38-2': ('gates/tools/doctor.py', '"O_NOFOLLOW"', "'X_NOFOLLOW'"),
     'd3-dr-39-2': ('gates/tools/doctor.py', '"O_NONBLOCK"', "'X_NONBLOCK'"),
     'd3-dr-40-2': ('gates/tools/doctor.py', '"O_DIRECTORY"', "'X_DIRECTORY'"),
-    'd3-dr-158-1': ('gates/tools/doctor.py', '    if sys.version_info >= (3, 9):', '    if sys.version_info < (3, 9):'),
-    'd3-dr-268-2': ('gates/tools/doctor.py', '        if self.error is not None or self.text is None:', '        if self.error is None or self.text is None:'),
-    'd3-dr-269-3': ('gates/tools/doctor.py', '            self.kind = "error" if self.error is not None else "absent"', '            self.kind = "error" if self.error is None else "absent"'),
-    'd3-dr-275-1': ('gates/tools/doctor.py', '    if ci.kind == "error":', '    if ci.kind != "error":'),
-    'd3-dr-278-1': ('gates/tools/doctor.py', '    if not hooks and ci.kind != "managed":', '    if hooks and ci.kind != "managed":'),
+    # dropped d3-dr-158-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped d3-dr-268-2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped d3-dr-269-3: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped d3-dr-275-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped d3-dr-278-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     'd3-dr-279-6': ('gates/tools/doctor.py', '        return _pass("extras", NEITHER + ("; " + project if ci.kind == "project" else ""))', '        return _pass("extras", NEITHER + ("; " + project if ci.kind != "project" else ""))'),
-    'd3-dr-286-1': ('gates/tools/doctor.py', '    if not _hooks_dir_safe(root, gitinfo.hooks_dir(root)):', '    if _hooks_dir_safe(root, gitinfo.hooks_dir(root)):'),
-    'd3-dr-299-1': ('gates/tools/doctor.py', '    if value is not None:', '    if value is None:'),
+    # dropped d3-dr-286-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped d3-dr-299-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     'd3-dr-300-4': ('gates/tools/doctor.py', '"core.hooksPath is set (%s); unset it to install the hooks"', "'Xore.hooksPath is set (%s); unset it to install the hooks'"),
-    'd3-dr-307-1': ('gates/tools/doctor.py', '    if found != expected:', '    if found == expected:'),
-    'd3-dr-308-4': ('gates/tools/doctor.py', '"pin %s differs from %s"', "'Xin %s differs from %s'"),
+    # dropped d3-dr-307-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped d3-dr-308-4: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     'd3-dr-308-6': ('gates/tools/doctor.py', '"not found"', "'Xot found'"),
-    'd3-dr-308-7': ('gates/tools/doctor.py', '        return _fail("ci", "pin %s differs from %s" % ("not found" if found is None else found, expected))', '        return _fail("ci", "pin %s differs from %s" % ("not found" if found is not None else found, expected))'),
-    'd3-dr-309-1': ('gates/tools/doctor.py', '    if templates.ci_workflow(cfg, expected, plugin.repository_slug_in(manifest)) != text:', '    if templates.ci_workflow(cfg, expected, plugin.repository_slug_in(manifest)) == text:'),
-    'd3-dr-320-1': ('gates/tools/doctor.py', '        return _fail(id_, "%s: %s" % (rel, e))\n    if text is None:', '        return _fail(id_, "%s: %s" % (rel, e))\n    if text is not None:'),
+    # dropped d3-dr-308-7: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped d3-dr-309-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped d3-dr-320-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     'd3-dr-325-2': ('gates/tools/doctor.py', '        return _fail(id_, "malformed: %s" % e)', "        return _fail(id_, 'Xalformed: %s' % e)"),
-    'd3-dr-326-1': ('gates/tools/doctor.py', '    if block is None:', '    if block is not None:'),
-    'd3-dr-331-1': ('gates/tools/doctor.py', '    if block.version != pv:', '    if block.version == pv:'),
+    # dropped d3-dr-326-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped d3-dr-331-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     'd3-dr-332-2': ('gates/tools/doctor.py', '"version %s differs from the plugin %s"', "'Xersion %s differs from the plugin %s'"),
     'd3-dr-336-2': ('gates/tools/doctor.py', '"cannot render the block: %s"', "'Xannot render the block: %s'"),
-    'd3-dr-337-1': ('gates/tools/doctor.py', '    if block.body != body:', '    if block.body == body:'),
-    'd3-dr-348-2': ('gates/tools/doctor.py', '        if ln.status == "FAIL" and ln.id not in ids:', '        if ln.status != "FAIL" and ln.id not in ids:'),
+    # dropped d3-dr-337-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped d3-dr-348-2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     'd3-dr-364-1': ('gates/tools/doctor.py', '        if k in out:', '        if k not in out:'),
     'd3-dr-365-2': ('gates/tools/doctor.py', '"duplicate key"', "'Xuplicate key'"),
     'd3-dr-376-1': ('gates/tools/doctor.py', 'value != value', 'False'),
@@ -71,49 +71,49 @@ M = {
     'd3-dr-376-6': ('gates/tools/doctor.py', '"inf"', "'Xnf'"),
     'd3-dr-376-8': ('gates/tools/doctor.py', '"-inf"', "'Xinf'"),
     'd3-dr-377-2': ('gates/tools/doctor.py', '"not finite"', "'Xot finite'"),
-    'd3-dr-387-1': ('gates/tools/doctor.py', '        raise GateError("%s: %s" % (SETTINGS, e)) from None\n    if text is None:', '        raise GateError("%s: %s" % (SETTINGS, e)) from None\n    if text is not None:'),
+    # dropped d3-dr-387-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     'd3-dr-390-1': ('gates/tools/doctor.py', '        if text.startswith("\\ufeff"):', '        if text.endswith("\\ufeff"):'),
-    'd3-dr-390-3': ('gates/tools/doctor.py', '"\\ufeff"', "'X'"),
-    'd3-dr-395-2': ('gates/tools/doctor.py', '"%s: invalid JSON"', "'Xs: invalid JSON'"),
-    'd3-dr-396-2': ('gates/tools/doctor.py', '    if type(data) is not dict:', '    if type(data) is dict:'),
+    # dropped d3-dr-390-3: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped d3-dr-395-2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped d3-dr-396-2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     'd3-dr-397-2': ('gates/tools/doctor.py', '"%s: the top level must be an object"', "'Xs: the top level must be an object'"),
-    'd3-dr-402-2': ('gates/tools/doctor.py', '    if type(value) is not str:', '    if type(value) is str:'),
+    # dropped d3-dr-402-2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     'd3-dr-404-1': ('gates/tools/doctor.py', '<=', '<'),
-    'd3-dr-410-2': ('gates/tools/doctor.py', '    if type(env) is not dict:', '    if type(env) is dict:'),
-    'd3-dr-411-2': ('gates/tools/doctor.py', '"%s: env must be an object"', "'Xs: env must be an object'"),
-    'd3-dr-414-1': ('gates/tools/doctor.py', '        if name not in env:', '        if name in env:'),
-    'd3-dr-420-4': ('gates/tools/doctor.py', '"%s: %s=%s must be a decimal integer of at least 1"', "'Xs: %s=%s must be a decimal integer of at least 1'"),
+    # dropped d3-dr-410-2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped d3-dr-411-2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped d3-dr-414-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped d3-dr-420-4: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     'd3-dr-430-4': ('gates/tools/doctor.py', '"cannot read the origin remote: %s"', "'Xannot read the origin remote: %s'"),
-    'd3-dr-431-1': ('gates/tools/doctor.py', '    if slug is None:', '    if slug is not None:'),
+    # dropped d3-dr-431-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     'd3-dr-432-4': ('gates/tools/doctor.py', '"not checked: no GitHub remote"', "'Xot checked: no GitHub remote'"),
-    'd3-dr-438-4': ('gates/tools/doctor.py', '"cannot read %s: %s"', "'Xannot read %s: %s'"),
-    'd3-dr-439-1': ('gates/tools/doctor.py', '    if missing is None:', '    if missing is not None:'),
+    # dropped d3-dr-438-4: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped d3-dr-439-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     'd3-dr-440-4': ('gates/tools/doctor.py', '"cannot read %s: unexpected host answer"', "'Xannot read %s: unexpected host answer'"),
-    'd3-dr-441-1': ('gates/tools/doctor.py', '    if not state["protected"] and not missing:', '    if state["protected"] and not missing:'),
-    'd3-dr-442-2': ('gates/tools/doctor.py', '"branch %s is not protected"', "'Xranch %s is not protected'"),
-    'd3-dr-445-4': ('gates/tools/doctor.py', '"%s %s is protected"', "'Xs %s is protected'"),
-    'd3-dr-450-11': ('gates/tools/doctor.py', '    return type(state) is dict and sorted(state) == sorted(keys) and all(type(state[k]) is bool for k in keys)', '    return type(state) is dict and sorted(state) == sorted(keys) and all(type(state[k]) is not bool for k in keys)'),
-    'd3-dr-464-2': ('gates/tools/doctor.py', '    lines.extend(out if type(out) is list else [out])', '    lines.extend(out if type(out) is not list else [out])'),
-    'd3-dr-471-3': ('gates/tools/doctor.py', '    if type(root) is not str or root == "":', '    if type(root) is str or root == "":'),
+    # dropped d3-dr-441-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped d3-dr-442-2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped d3-dr-445-4: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped d3-dr-450-11: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped d3-dr-464-2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped d3-dr-471-3: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     'd3-dr-472-4': ('gates/tools/doctor.py', '"--root must not be empty"', "'X-root must not be empty'"),
     'd3-dr-474-2': ('gates/tools/doctor.py', '    if "\\x00" in root:', '    if \'X\' in root:'),
-    'd3-dr-474-3': ('gates/tools/doctor.py', '    if "\\x00" in root:', '    if "\\x00" not in root:'),
-    'd3-dr-475-4': ('gates/tools/doctor.py', '"--root holds a NUL character"', "'X-root holds a NUL character'"),
-    'd3-dr-500-3': ('gates/tools/doctor.py', '        if cfg["framework_version"] == pv:', '        if cfg["framework_version"] != pv:'),
-    'd3-dr-503-4': ('gates/tools/doctor.py', '"framework_version %s differs from the plugin %s; run /strict-delivery:upgrade"', "'Xramework_version %s differs from the plugin %s; run /strict-delivery:upgrade'"),
+    # dropped d3-dr-474-3: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped d3-dr-475-4: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped d3-dr-500-3: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped d3-dr-503-4: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     'd3-dr-514-2': ('gates/tools/doctor.py', '        installed = found is not None and _hooks_installed(rd, root)', '        installed = found is None and _hooks_installed(rd, root)'),
     'd3-dr-519-1': ('gates/tools/doctor.py', '        unsafe = found is not None and not _dir_safe(found[0], found[1])', '        unsafe = True and not _dir_safe(found[0], found[1])'),
     'd3-dr-519-2': ('gates/tools/doctor.py', '        unsafe = found is not None and not _dir_safe(found[0], found[1])', '        unsafe = found is None and not _dir_safe(found[0], found[1])'),
     'd3-dr-519-3': ('gates/tools/doctor.py', '        unsafe = found is not None and not _dir_safe(found[0], found[1])', '        unsafe = found is not object() and not _dir_safe(found[0], found[1])'),
-    'd3-dr-519-4': ('gates/tools/doctor.py', '        unsafe = found is not None and not _dir_safe(found[0], found[1])', '        unsafe = found is not None and _dir_safe(found[0], found[1])'),
-    'd3-dr-519-5': ('gates/tools/doctor.py', 'not _dir_safe(found[0], found[1])', 'True'),
-    'd3-dr-519-6': ('gates/tools/doctor.py', '        unsafe = found is not None and not _dir_safe(found[0], found[1])', '        unsafe = found is not None and not _dir_safe(found[1], found[1])'),
-    'd3-dr-519-7': ('gates/tools/doctor.py', '        unsafe = found is not None and not _dir_safe(found[0], found[1])', '        unsafe = found is not None and not _dir_safe(found[0], found[2])'),
+    # dropped d3-dr-519-4: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped d3-dr-519-5: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped d3-dr-519-6: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped d3-dr-519-7: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     'd3-dr-522-4': ('gates/tools/doctor.py', '        lines.append(_fail("extras", "cannot be checked: %s" % _why(e)))', '        lines.append(_fail("extras", \'Xannot be checked: %s\' % _why(e)))'),
     'd3-dr-523-1': ('gates/tools/doctor.py', '    if installed or unsafe:', '    if False or unsafe:'),
-    'd3-dr-525-1': ('gates/tools/doctor.py', '    if ci.kind == "managed":', '    if ci.kind != "managed":'),
+    # dropped d3-dr-525-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     'd3-dr-526-1': ('gates/tools/doctor.py', '    if ci.kind == "managed":\n        if pv is None:', '    if ci.kind == "managed":\n        if pv is not None:'),
-    'd3-dr-532-1': ('gates/tools/doctor.py', '                                    ("gitignore-block", ".gitignore", managed.HASH, templates.gitignore_block_body)):\n        if pv is None:', '                                    ("gitignore-block", ".gitignore", managed.HASH, templates.gitignore_block_body)):\n        if pv is not None:'),
+    # dropped d3-dr-532-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     'd3-dr-542-3': ('gates/tools/doctor.py', '    ok = _guarded(lines, "indexes", _indexes) is not None', '    ok = _guarded(lines, "indexes", _indexes) is None'),
     'd3-dr-545-2': ('gates/tools/doctor.py', '"GIT_INDEX_FILE"', "'XIT_INDEX_FILE'"),
     'd3-dr-546-1': ('gates/tools/doctor.py', '        if idx is not None:', '        if idx is None:'),
@@ -143,17 +143,9 @@ M = {
     'd3-dr-610-1': ('gates/tools/doctor.py', 'if __name__ == "__main__":', 'if __name__ != "__main__":'),
 }
 KILL = {
-    'd2-dm-24-3': ('tests.test_docmove',),
-    'd2-dm-26-2': ('tests.test_docmove',),
-    'd2-dm-27-2': ('tests.test_docmove',),
-    'd2-ho-21-1': ('tests.test_host',),
     'd2-ho-27-2': ('tests.test_host',),
-    'd2-ho-28-2': ('tests.test_host',),
-    'd2-ho-29-2': ('tests.test_host',),
-    'd2-ho-30-2': ('tests.test_host',),
     'd2-in-560-3': ('tests.test_init',),
     'd2-in-561-2': ('tests.test_init',),
-    'd2-in-561-5': ('tests.test_init',),
     'd2-in-562-2': ('tests.test_init',),
     'd2-in-571-4': ('tests.test_init',),
     'd2-in-643-1': ('tests.test_init',),
@@ -170,28 +162,12 @@ KILL = {
     'd3-dr-38-2': ('tests.test_doctor',),
     'd3-dr-39-2': ('tests.test_doctor',),
     'd3-dr-40-2': ('tests.test_doctor',),
-    'd3-dr-158-1': ('tests.test_doctor',),
-    'd3-dr-268-2': ('tests.test_doctor_extras',),
-    'd3-dr-269-3': ('tests.test_doctor_extras',),
-    'd3-dr-275-1': ('tests.test_doctor_extras',),
-    'd3-dr-278-1': ('tests.test_doctor_extras',),
     'd3-dr-279-6': ('tests.test_doctor_extras',),
-    'd3-dr-286-1': ('tests.test_doctor_extras',),
-    'd3-dr-299-1': ('tests.test_doctor_extras',),
     'd3-dr-300-4': ('tests.test_doctor_extras',),
-    'd3-dr-307-1': ('tests.test_doctor_extras',),
-    'd3-dr-308-4': ('tests.test_doctor_extras',),
     'd3-dr-308-6': ('tests.test_doctor_extras',),
-    'd3-dr-308-7': ('tests.test_doctor_extras',),
-    'd3-dr-309-1': ('tests.test_doctor_extras',),
-    'd3-dr-320-1': ('tests.test_doctor_extras',),
     'd3-dr-325-2': ('tests.test_doctor_extras',),
-    'd3-dr-326-1': ('tests.test_doctor_extras',),
-    'd3-dr-331-1': ('tests.test_doctor_extras',),
     'd3-dr-332-2': ('tests.test_doctor_extras',),
     'd3-dr-336-2': ('tests.test_doctor_extras',),
-    'd3-dr-337-1': ('tests.test_doctor_extras',),
-    'd3-dr-348-2': ('tests.test_doctor_registers',),
     'd3-dr-364-1': ('tests.test_doctor',),
     'd3-dr-365-2': ('tests.test_doctor',),
     'd3-dr-376-1': ('tests.test_doctor',),
@@ -201,49 +177,21 @@ KILL = {
     'd3-dr-376-6': ('tests.test_doctor',),
     'd3-dr-376-8': ('tests.test_doctor',),
     'd3-dr-377-2': ('tests.test_doctor',),
-    'd3-dr-387-1': ('tests.test_doctor_registers',),
     'd3-dr-390-1': ('tests.test_doctor_registers',),
-    'd3-dr-390-3': ('tests.test_doctor_registers',),
-    'd3-dr-395-2': ('tests.test_doctor_registers',),
-    'd3-dr-396-2': ('tests.test_doctor_registers',),
     'd3-dr-397-2': ('tests.test_doctor_registers',),
-    'd3-dr-402-2': ('tests.test_doctor_registers',),
     'd3-dr-404-1': ('tests.test_doctor_registers',),
-    'd3-dr-410-2': ('tests.test_doctor_registers',),
-    'd3-dr-411-2': ('tests.test_doctor_registers',),
-    'd3-dr-414-1': ('tests.test_doctor_registers',),
-    'd3-dr-420-4': ('tests.test_doctor_registers',),
     'd3-dr-430-4': ('tests.test_doctor_registers',),
-    'd3-dr-431-1': ('tests.test_doctor_registers',),
     'd3-dr-432-4': ('tests.test_doctor_registers',),
-    'd3-dr-438-4': ('tests.test_doctor_registers',),
-    'd3-dr-439-1': ('tests.test_doctor_registers',),
     'd3-dr-440-4': ('tests.test_doctor_registers',),
-    'd3-dr-441-1': ('tests.test_doctor_registers',),
-    'd3-dr-442-2': ('tests.test_doctor_registers',),
-    'd3-dr-445-4': ('tests.test_doctor_registers',),
-    'd3-dr-450-11': ('tests.test_doctor_registers',),
-    'd3-dr-464-2': ('tests.test_doctor',),
-    'd3-dr-471-3': ('tests.test_doctor',),
     'd3-dr-472-4': ('tests.test_doctor',),
     'd3-dr-474-2': ('tests.test_doctor',),
-    'd3-dr-474-3': ('tests.test_doctor',),
-    'd3-dr-475-4': ('tests.test_doctor',),
-    'd3-dr-500-3': ('tests.test_doctor',),
-    'd3-dr-503-4': ('tests.test_doctor',),
     'd3-dr-514-2': ('tests.test_doctor',),
     'd3-dr-519-1': ('tests.test_doctor',),
     'd3-dr-519-2': ('tests.test_doctor',),
     'd3-dr-519-3': ('tests.test_doctor',),
-    'd3-dr-519-4': ('tests.test_doctor',),
-    'd3-dr-519-5': ('tests.test_doctor',),
-    'd3-dr-519-6': ('tests.test_doctor',),
-    'd3-dr-519-7': ('tests.test_doctor',),
     'd3-dr-522-4': ('tests.test_doctor',),
     'd3-dr-523-1': ('tests.test_doctor',),
-    'd3-dr-525-1': ('tests.test_doctor',),
     'd3-dr-526-1': ('tests.test_doctor',),
-    'd3-dr-532-1': ('tests.test_doctor',),
     'd3-dr-542-3': ('tests.test_doctor',),
     'd3-dr-545-2': ('tests.test_doctor',),
     'd3-dr-546-1': ('tests.test_doctor',),
@@ -273,14 +221,10 @@ KILL = {
     'd3-dr-610-1': ('tests.test_doctor',),
 }
 GUARD = (
-    'd2-dm-24-3',
-    'd2-ho-21-1',
     'd2-ho-27-2',
-    'd2-ho-29-2',
     'd3-dr-38-2',
     'd3-dr-39-2',
     'd3-dr-40-2',
-    'd3-dr-286-1',
     'd3-dr-364-1',
     'd3-dr-376-1',
     'd3-dr-376-2',
@@ -289,16 +233,10 @@ GUARD = (
     'd3-dr-376-6',
     'd3-dr-376-8',
     'd3-dr-390-1',
-    'd3-dr-390-3',
     'd3-dr-474-2',
-    'd3-dr-474-3',
     'd3-dr-519-1',
     'd3-dr-519-2',
     'd3-dr-519-3',
-    'd3-dr-519-4',
-    'd3-dr-519-5',
-    'd3-dr-519-6',
-    'd3-dr-519-7',
     'd3-dr-545-2',
     'd3-dr-546-1',
     'd3-dr-546-2',

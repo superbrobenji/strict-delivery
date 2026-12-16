@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261216-vbqj
+status: open
+source: "duplicate-test investigation from the code (records/dup-tests-from-code.md section 8 U3, unrelated); owner row: v0.1.1 test-hygiene sweep (owner Q-DUP-1 (b), 2026-12-16)"
+severity: LOW
+class: tests/test_helpers_fixture.py:4158, :4161 and :4182 (MemberOracleTest members 4, 5 and 10) are byte-identical bodies on the shared oracle index_state(root)[0], so the per-member split adds no check; the cut of 5 and 10 is in the 19-cut record
+siblings: []
+cites:
+  - file: tests/test_helpers_fixture.py
+    lines: 4158-4182
+    sha: 55de1359b034460e39280bd18e53f68ddeda655a
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: v0.1.1-test-hygiene-sweep
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: ba5fa6b91569d3455a212d5e37b88fb9949597f7
+    by: stream-records
+review_round: 1
+caused_by_change: false
+dimension: per-member tests whose bodies are byte-identical

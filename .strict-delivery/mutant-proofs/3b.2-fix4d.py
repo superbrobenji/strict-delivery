@@ -1,6 +1,6 @@
 # Proofs of .strict-delivery/mutants/3b.2-fix4d.py: written by python -m tests.ci_proofs record; do not edit by hand.
 PROOF = {
-    "MD4-12": ("5eaa641bc529b36761dd1485df0655ca6299dd55", "6a207ef12beb647e", ("tests.test_bashpolicy.ExactTypesRound4dTest.test_policy_state_access_arity",)),
+    "MD4-12": ("55de1359b034460e39280bd18e53f68ddeda655a", "6a207ef12beb647e", ("tests.test_bashpolicy.ExactTypesRound4dTest.test_policy_state_access_arity",)),
     "MD4-21": ("7717261caa64696305e972e441c3b6c8ffe79177", "f5846f9f21ee039b", ("tests.test_bashpolicy.ExactTypesRound4dTest.test_git_call_fields_exact_types",)),
     "MD4-38": ("5eaa641bc529b36761dd1485df0655ca6299dd55", "4df0f6d3eff9d1a7", ("tests.test_bashpolicy.ExactTypesRound4dTest.test_shell_alias_texts_exact_types",)),
     "MD4-42": ("4b1fadb584a52d43d680b1f8ac8ee392f9d32ebb", "0ae29ddbe5d0aa97", ("tests.test_bashpolicy.ExactTypesRound4dTest.test_expansion_c_option_exact_types",)),

@@ -115,10 +115,10 @@ M = {
     'N118': ('gates/lib/bashpolicy.py', '    if remote and ((call.sub == "pull"', '    if ((call.sub == "pull"'),
     'N119': ('gates/lib/bashpolicy.py', '    if not _on_base(p):\n        return []\n', '    if _on_base(p):\n        return []\n'),
     'N120': ('gates/lib/bashpolicy.py', '    except GateError as e:\n        return ["FAIL hook.bash.base.checked-out: %s; %s" % (safe_text(e), _WAY)]\n', '    except GateError:\n        return []\n'),
-    'N121': ('gates/lib/bashpolicy.py', '    line = "FAIL hook.bash.base.checked-out: %s is checked out; work on a branch and open a pull request" % safe_text(p.base)\n', '    line = "FAIL hook.bash.base.checked-out: %s is checked out; work on a branch and open a pull-request" % safe_text(p.base)\n'),
+    # dropped N121: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # --- base_update_refusals (plan :3786; decisions Q11 (b), GP4, GP5)
     'N29': ('gates/lib/bashpolicy.py', '        if not is_git_write("branch", args):\n            return False\n', '        if False:\n            return False\n'),
-    'N122': ('gates/lib/bashpolicy.py', '    return word == base or word == "refs/heads/" + base\n', '    return word == base\n'),
+    # dropped N122: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped N123: cut 1 (the `refs/heads/` operand of the condition N122 covers)
     'N30': ('gates/lib/bashpolicy.py', '        letter = "B" if sub == "checkout" else "C"\n', '        letter = "b" if sub == "checkout" else "C"\n'),
     'N31': ('gates/lib/bashpolicy.py', '        letter = "B" if sub == "checkout" else "C"\n', '        letter = "B" if sub == "checkout" else "c"\n'),
@@ -214,10 +214,10 @@ M = {
     'N246': ('gates/lib/bashpolicy.py', '    if p.agent_key == "session":\n        return []\n    sub, args = call.sub, call.args\n', '    if False:\n        return []\n    sub, args = call.sub, call.args\n'),
     # dropped N250: :84.1 and line 100 (constant at gates/lib/bashpolicy.py:1725, not a condition or guard)
     'N252': ('gates/lib/bashpolicy.py', '    if sub in ("update-ref", "tag"):\n', '    if sub in ("tag",):\n'),
-    'N253': ('gates/lib/bashpolicy.py', '    if sub in ("update-ref", "tag"):\n', '    if sub in ("update-ref",):\n'),
+    # dropped N253: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     'N254': ('gates/lib/bashpolicy.py', '        refused = args[:1] == ["add"] and not _group_branch_ok(role, r, args)\n', '        refused = not _group_branch_ok(role, r, args)\n'),
-    'N256': ('gates/lib/bashpolicy.py', '        refused = len(_plain_words(args, _REBASE_VALUES)) >= 2\n', '        refused = len(_plain_words(args, _REBASE_VALUES)) >= 3\n'),
-    'N257': ('gates/lib/bashpolicy.py', '        refused = _plain_words(args)[:1] == ["branch"]\n', '        refused = _plain_words(args)[:1] == ["pop"]\n'),
+    # dropped N256: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped N257: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     'N258': ('gates/lib/bashpolicy.py', '        refused = len(_plain_words(args)) >= 2 or "-d" in args or "--delete" in args\n', '        refused = len(_plain_words(args)) >= 3 or "-d" in args or "--delete" in args\n'),
     'N259': ('gates/lib/bashpolicy.py', '        refused = len(_plain_words(args)) >= 2 or "-d" in args or "--delete" in args\n', '        refused = len(_plain_words(args)) >= 2 or "--delete" in args\n'),
     # dropped N260: cut 1 (`--delete`: the same condition as N259, `-d`)
@@ -265,7 +265,7 @@ M = {
     'F2-5': ('gates/lib/bashpolicy.py', 'or _fold(ref) == "heads/" + _fold(base))', 'or ref == "heads/" + base)'),
     'F2-8': ('gates/lib/bashpolicy.py', 'or args[1][:1] == "-" or args[2] != p.base:', 'or args[1][:1] == "-":'),
     # dropped F2-9: :84.2 (`!=` -> `<` is a non-boundary comparison variant); F2-9b is its boundary variant
-    'F2-9b': ('gates/lib/bashpolicy.py', 'if len(args) != 3 or args[0] != "--ff-only"', 'if len(args) == 3 or args[0] != "--ff-only"'),
+    # dropped F2-9b: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # K tests.test_bashpolicy.Fix2MoversTest (test_f1_ff_only_pulls_under_rebase_update_refs)
     # re-pointed by narrowing round A: the `update` operand
     # dropped F2-16: :84.1 and line 100 (constant at gates/lib/bashpolicy.py:1389, not a condition or guard)
@@ -406,13 +406,13 @@ M = {
     'GA-17b': ('gates/lib/bashpolicy.py', '    if len(endpoints) != 1:\n', '    if len(endpoints) == 1:\n'),
     # K tests.test_hook_bash_rules.GhApiTest (test_ga14_other_options)
     'GA-18': ('gates/lib/bashpolicy.py', '    graphql = path == "graphql"\n', '    graphql = path != "graphql"\n'),
-    'GA-19': ('gates/lib/bashpolicy.py', '        return "a field option is refused outside graphql" if fields else None\n', '        return None\n'),
+    # dropped GA-19: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     'GA-20': ('gates/lib/bashpolicy.py', '            if name not in _API_RAW:\n', '            if False:\n'),
-    'GA-21': ('gates/lib/bashpolicy.py', '        if not eq:\n', '        if False:\n'),
+    # dropped GA-21: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped GA-22: :84.2 (`!=` -> `<` is a non-boundary comparison variant); GA-22b is its boundary variant
-    'GA-22b': ('gates/lib/bashpolicy.py', '    if len(queries) != 1:\n', '    if len(queries) == 1:\n'),
+    # dropped GA-22b: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # K tests.test_hook_bash_rules.GhApiTest (test_ga12_query_source, test_ga13_graphql_beyond_the_query)
-    'GA-23': ('gates/lib/bashpolicy.py', 'token in ("mutation", "mergepullrequest")', 'token in ("mergepullrequest",)'),
+    # dropped GA-23: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     'GA-24': ('gates/lib/bashpolicy.py', 'token in ("mutation", "mergepullrequest")', 'token in ("mutation",)'),
     'GA-25': ('gates/lib/bashpolicy.py', '_API_TOKEN = re.compile(r"[A-Za-z0-9_]+")', '_API_TOKEN = re.compile(r"[A-Za-z0-9]+")'),
     # fix round 4 group B (generated over the changed lines, line 79): GA-26..GA-35 the guard conditions of the gh api code without
@@ -465,8 +465,7 @@ KILL = {
     'N25': ('tests.test_bashpolicy',), 'N26': ('tests.test_bashpolicy',),
     'N28': ('tests.test_bashpolicy',), 'N117': ('tests.test_bashpolicy',),
     'N118': ('tests.test_bashpolicy',), 'N119': ('tests.test_bashpolicy',), 'N120': ('tests.test_bashpolicy',),
-    'N121': ('tests.test_bashpolicy',),
-    'N29': ('tests.test_bashpolicy',), 'N122': ('tests.test_bashpolicy',), 
+    'N29': ('tests.test_bashpolicy',),
     'N30': ('tests.test_bashpolicy',), 'N31': ('tests.test_bashpolicy',), 'N124': ('tests.test_bashpolicy',),
     'N125': ('tests.test_bashpolicy',), 'N126': ('tests.test_bashpolicy',), 'N32': ('tests.test_bashpolicy',),
     'N127': ('tests.test_bashpolicy',), 'N128': ('tests.test_bashpolicy',), 'N33': ('tests.test_bashpolicy',),
@@ -508,8 +507,8 @@ KILL = {
     'N233': ('tests.test_bashpolicy',),
     'N240': ('tests.test_bashpolicy',), 'N242': ('tests.test_bashpolicy',),
     'N246': ('tests.test_bashpolicy',),
-    'N252': ('tests.test_bashpolicy',), 'N253': ('tests.test_bashpolicy',),
-    'N254': ('tests.test_bashpolicy',), 'N256': ('tests.test_bashpolicy',), 'N257': ('tests.test_bashpolicy',),
+    'N252': ('tests.test_bashpolicy',),
+    'N254': ('tests.test_bashpolicy',),
     'N258': ('tests.test_bashpolicy',), 'N259': ('tests.test_bashpolicy',), 
     'N261': ('tests.test_bashpolicy',),
     'F1-1': ('tests.test_bashpolicy',),
@@ -526,7 +525,7 @@ KILL = {
     'N174': ('tests.test_bashpolicy',),
     'N262': ('tests.test_bashpolicy',),
     'F2-5': ('tests.test_bashpolicy',),
-    'F2-8': ('tests.test_bashpolicy',), 'F2-9b': ('tests.test_bashpolicy',),
+    'F2-8': ('tests.test_bashpolicy',),
     'F2-18': ('tests.test_bashpolicy',),
     'F2-22': ('tests.test_bashpolicy',),
     'NA-1': ('tests.test_bashpolicy',), 'NA-2': ('tests.test_bashpolicy',), 'NA-3': ('tests.test_bashpolicy',),
@@ -569,8 +568,8 @@ KILL = {
     'GA-11': ('tests.test_hook_bash_rules',),
     'GA-14': ('tests.test_hook_bash_rules',),
     'GA-16': ('tests.test_hook_bash_rules',), 'GA-17b': ('tests.test_hook_bash_rules',), 'GA-18': ('tests.test_hook_bash_rules',),
-    'GA-19': ('tests.test_hook_bash_rules',), 'GA-20': ('tests.test_hook_bash_rules',), 'GA-21': ('tests.test_hook_bash_rules',),
-    'GA-22b': ('tests.test_hook_bash_rules',), 'GA-23': ('tests.test_hook_bash_rules',), 'GA-24': ('tests.test_hook_bash_rules',),
+    'GA-20': ('tests.test_hook_bash_rules',),
+    'GA-24': ('tests.test_hook_bash_rules',),
     'GA-25': ('tests.test_hook_bash_rules',),
     'GA-26': ('tests.test_hook_bash_rules',), 'GA-27': ('tests.test_hook_bash_rules',), 'GA-28': ('tests.test_hook_bash_rules',),
     'GA-29': ('tests.test_hook_bash_rules',), 'GA-30': ('tests.test_hook_bash_rules',), 'GA-31': ('tests.test_hook_bash_rules',),
@@ -581,21 +580,21 @@ KILL = {
 }
 
 # The ids that sit on a guard condition (a refusal, permission, path or safety check; stream-common line 92). The others
-# are message strings and values handed on (23 ids, plus F1-2, F1-6 and F1-8 of fix round 1): N101, N102, N113, N116, N121, N134, N137, N141, N143, N143b, N144, N147, N148, N151, N158, N159, N161, N162, N181, N20, N21, N96, N97.
+# are message strings and values handed on (22 ids, plus F1-2, F1-6 and F1-8 of fix round 1): N101, N102, N113, N116, N134, N137, N141, N143, N143b, N144, N147, N148, N151, N158, N159, N161, N162, N181, N20, N21, N96, N97.
 GUARD = (
     'N74', 'B3-N2', 'N76', 'N77', 'B3-N3', 'N4', 'N78', 'N10', 'N79', 'N80', 'N5', 'N6', 'N7', 'N8', 'N9', 'N84',
     'N85', 'N87', 'N88', 'N12', 'N13', 'N14', 'N15', 'N89', 'N90', 'N91', 'N92', 'N93', 'N95', 'N145', 'N149',
     'N150', 'N153', 'N154', 'N160', 'N19', 'N98', 'N100', 'N103', 'N104', 'N105', 'N106', 'N107', 'N108', 'N109', 'N110',
     'N112', 'N114', 'N115', 'N23f', 'N25', 'N26',
-    'N28', 'N117', 'N118', 'N119', 'N120', 'N29', 'N122', 'N30', 'N31', 'N124', 'N125', 'N126', 'N32', 'N127',
+    'N28', 'N117', 'N118', 'N119', 'N120', 'N29', 'N30', 'N31', 'N124', 'N125', 'N126', 'N32', 'N127',
     'N128', 'N33', 'N129', 'N130', 'N136', 'N72b', 'N72c', 'N72d', 'N72e', 'N140', 'N16', 'N17', 'N18',
     'N142', 'N163', 'N165', 'N166', 'N168', 'N170', 'N172', 'N175', 'N177', 'N178', 'N182', 'N185', 'N187',
     'N190', 'N191', 'N192', 'N195', 'N197', 'N201', 'N206', 'N207', 'N209',
     'N211', 'N220', 'N221', 'N222', 'N227', 'N231',
-    'N233', 'N240', 'N242', 'N246', 'N252', 'N253',
-    'N254', 'N256', 'N257', 'N258', 'N259', 'N261',
+    'N233', 'N240', 'N242', 'N246', 'N252',
+    'N254', 'N258', 'N259', 'N261',
     'F1-1', 'F1-3', 'F1-5', 'F1-10', 'F1-15', 'F1-28', 'F1-29b',
-    'F2-5', 'F2-8', 'F2-9b',
+    'F2-5', 'F2-8',
     'F2-18', 'F2-22',
     'NA-1', 'NA-2', 'NA-3', 'NA-4', 'NA-5', 'NA-6', 'NA-10', 'NA-11', 'NA-12',
     'NB-1', 'NB-2', 'NB-4', 'NB-5',
@@ -610,7 +609,7 @@ GUARD = (
     'GM-30', 'GM-31',
     # part 1c-B: every GA id sits on a guard condition (GA-26..GA-39: fix round 4 group B)
     'GA-26', 'GA-27', 'GA-28', 'GA-29', 'GA-30', 'GA-31', 'GA-32', 'GA-33', 'GA-34', 'GA-35', 'GA-36', 'GA-37', 'GA-38', 'GA-39',
-    'GA-1', 'GA-2', 'GA-4', 'GA-5', 'GA-6', 'GA-7', 'GA-8', 'GA-9', 'GA-11', 'GA-14', 'GA-16', 'GA-17b', 'GA-18', 'GA-19', 'GA-20', 'GA-21', 'GA-22b', 'GA-23', 'GA-24', 'GA-25',
+    'GA-1', 'GA-2', 'GA-4', 'GA-5', 'GA-6', 'GA-7', 'GA-8', 'GA-9', 'GA-11', 'GA-14', 'GA-16', 'GA-17b', 'GA-18', 'GA-20', 'GA-24', 'GA-25',
     # fix round 5 (F-20261212-7hkt): both except clauses are refusal conditions
     'LS-1', 'LS-2',
 )
