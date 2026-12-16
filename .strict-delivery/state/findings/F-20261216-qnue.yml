@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261216-qnue
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/docs-d4-final-review.md F6; docs-d4-review-D1a.md F4
+severity: LOW
+class: "changed pins with no recorded red run in the implementer reports: members: D1b test_skill, test_prompt_blocks, test_prompt_learnings pins; D1a PINS SD-R4 and SD-R10 (closed by the reviewers' red runs)"
+siblings: []
+cites:
+  - file: tests/test_playbook.py
+    lines: "77"
+    sha: 5f619e3ae8d29ba55a0f1e1056b44790d7b5c264
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: D1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 5f619e3ae8d29ba55a0f1e1056b44790d7b5c264
+    by: controller-docs-d4
+review_round: 1
+caused_by_change: true
+dimension: red-run record per changed pin

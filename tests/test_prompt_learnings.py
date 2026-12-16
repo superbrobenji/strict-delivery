@@ -106,7 +106,7 @@ L1_UNCHANGED = {
     'controller': (
         ("first three lines", 'a29e0e608534901718ea48550daf3c8829a8f260de347920d66f6fc699cea025'),
         ('Verification method.', 'cdfe5f35952a3d355e601ffc1bce43eec51285cf5071e48bd1e4205c140a89a2'),
-        ('Dispatch discipline.', '88a3c0723e5ae3baf5c8b51649a8fb5c745c76e122c655e0cef984997904d4bb'),
+        ('Dispatch discipline.', 'f73669ebc0ebec990b8da310e3494acbe61079b0ae7ad7087aa426b5f535c0f2'),   # D4 fix 1 (ifrb): K2 with the none line (was baf96b57..., D1b)
         ('Input domain.', 'aa90126efdc6e10776dbd5ebd063a8bf1fa6097ef83ffc01bd2dd1ce9398c612'),
         ('Oracle.', 'bdedce1e10d54048e7d57802d77d8c2dae874a4b0de12572d2460142d6191beb'),
         ('Rulings.', 'd4110109d4580fe23368eede84b1b9bd840fbfef3bee23e0111fcd2ee6ae77b3'),
@@ -119,7 +119,7 @@ L1_UNCHANGED = {
     'stream_controller': (
         ("first three lines", 'e5b0eafb71c6aa40f4853b576031f5dd6166301ca360324b8015a74eff57dbaf'),
         ('Verification method.', 'cdfe5f35952a3d355e601ffc1bce43eec51285cf5071e48bd1e4205c140a89a2'),
-        ('Dispatch discipline.', 'a53d2641dc064c9db480ae08676ffac042dc76e3cfdd9c440823c87d300d1930'),
+        ('Dispatch discipline.', '2452f4eb2469fa7669a173f9d1445c79f50c6502a10b36fbaa7cc0c4eda3fc09'),   # D4 fix 1 (ifrb): K2 with the none line (was d4e9da13..., D1b)
         ('Input domain.', 'aa90126efdc6e10776dbd5ebd063a8bf1fa6097ef83ffc01bd2dd1ce9398c612'),
         ('Oracle.', 'bdedce1e10d54048e7d57802d77d8c2dae874a4b0de12572d2460142d6191beb'),
         ('Rulings.', 'd4110109d4580fe23368eede84b1b9bd840fbfef3bee23e0111fcd2ee6ae77b3'),
@@ -171,7 +171,7 @@ L1_UNCHANGED = {
     'program_controller': (       # its "Owner-only decisions." paragraph is edited from merged:records (F2)
         ("first three lines", 'd170dd1a78322108e0a9a2197f08f1dc2931e8b1cdcfcb59f44aaebdcd7ec284'),
         ('Verification method.', 'cdfe5f35952a3d355e601ffc1bce43eec51285cf5071e48bd1e4205c140a89a2'),
-        ('Dispatch discipline.', '249234fbe03de3acd8c4034c48ae49af6b02033603e4d4e370c5e526250d14c9'),
+        ('Dispatch discipline.', '014e3743c11f3d3c26e8927c0e46f2d6ef6ccd2bb066bc52e72d9fcd7e87eac8'),   # D1b: K3 (was 249234fb...)
         ('Sync.', '40b99ad82e5454b65664c8dadb473e15c146997d0e1732ac7a8e962743ea5081'),
         ('Merge relay.', '48bc6e37f950a76e88635f6d97ffa3828f3b48a3e9c6df1a03fcc48fafeaebeb'),
         ('Continuation.', 'f41686f6e73c8aafd2a03404fcd5c1f1faf14d30708fef3d54f6f805f598d8e5'),

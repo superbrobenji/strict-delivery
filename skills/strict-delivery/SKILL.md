@@ -82,6 +82,8 @@ Each kind of change has its superpowers skill: a new rule, feature or format wit
 
 A controller that has not invoked the skill for the change in its current context dispatches no writer for it.
 
+Under the strict profile `gate_dispatch` refuses a writer, reviewer or fix-round dispatch whose brief names no plan of the required form on its `plan:` line (`dispatch.plan`, spec section 10).
+
 ## Pipeline and gates
 
 Every change, any size, is a register row before work starts.
