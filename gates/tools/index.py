@@ -536,10 +536,15 @@ def _write(root: str, rel: str, text: str) -> None:
                 pass
 
 
-def regenerate(root: str, cfg: dict) -> list:
+def regenerate(root: str, cfg: dict, guard: Optional[Callable[[], None]] = None) -> list:
     """Render, check every target, create missing parents, write the four files; return their paths in order.
-    A refusal before the first write writes nothing; a write failure leaves the files already replaced."""
+    A refusal before the first write writes nothing; a write failure leaves the files already replaced. ``guard`` (a
+    caller that needs a last check, F-20261216-xtyi): called with no argument once the files are rendered (the slow step) and
+    before the targets are checked and the first directory is created; a ``GateError`` of it is a refusal before the first
+    write, and its text is the refusal's."""
     files = render(root, cfg)
+    if guard is not None:
+        guard()
     for rel in files:
         _check_target(root, rel)
     for rel in files:
