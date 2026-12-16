@@ -1,0 +1,33 @@
+schema: finding/1
+id: F-20261216-262t
+status: fixed-unpinned
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/docs-d5-delta-review-1a.md F-C
+severity: LOW
+class: "design check conditions restated in a plan row: members: Task R1's Produces line joins the proof-line and transcript conditions of `proven` with and, where design section 4.3 says either ... or"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: D5
+pin: null
+ruling: null
+evidence:
+  - 4fbbbd4e6c9dc377405bc4c30be1e5339bcff62c
+history:
+  - status: open
+    sha: 41dd040df885ab48957ebea7b8a8c502083ab716
+    by: controller-docs-5
+  - status: planned
+    sha: 4fbbbd4e6c9dc377405bc4c30be1e5339bcff62c
+    by: controller-docs-5
+  - status: in-progress
+    sha: 4fbbbd4e6c9dc377405bc4c30be1e5339bcff62c
+    by: controller-docs-5
+  - status: fixed-unpinned
+    sha: 4fbbbd4e6c9dc377405bc4c30be1e5339bcff62c
+    by: controller-docs-5
+review_round: 2
+caused_by_change: false
+dimension: design check conditions restated in a plan row

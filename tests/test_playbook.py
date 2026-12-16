@@ -4170,7 +4170,7 @@ FE_STREAMS_HEADING = "## Streams before the programs block"
 # FE_P1B_START up to, not including, the line FE_STREAMS_HEADING, as sha256 of its bytes (computed by hashlib, checked
 # again with `shasum -a 256` on a scratch copy of that byte range). A change to the section changes the digest.
 FE_P1B_START = "## Framework enforcement"
-FE_P1B_SHA256 = "6dab64c1634b23d3fcdd23b6053b10b4695cbfac40a3d9d77ff9bf4e766f11f5"
+FE_P1B_SHA256 = "949ac62729b4ad0cd6a4aa4304edc2b8b35ac40abe38f92698874023debfcbea"
 
 
 def fe_norm(text):
@@ -4334,6 +4334,453 @@ class FrameworkEnforcementTextTest(unittest.TestCase):
                 if old is not None:
                     restored = old if isinstance(old, str) else " ".join(old)
                     self.assertTrue(fe_problems(fe_norm(text) + " " + restored, new, old, n, FE_CTX.get(pid)))
+
+
+# Docs PR D5 (task D5.1, docs-d5-plan.md): the v0.1 plan rows owed before the tag; the shape of FE_PINS.
+D5_PINS = [
+    ("E1", PLAN_DOC, "Q-FE-3 (a): D1 before the v0.1 tag (merged as #93, 0d48439a), R1-R3 (stream `records`) after #78 "
+     "and #91 merge, and H0, H2 and D2 in v0.2 (v0.2 design V2-71 and V2-72); Q-FE-3 (a) also put H1 before the tag, "
+     "and Q-H1-SCOPE (c) (2026-12-16) replaces that: H1 is the first task after the v0.1 tag. Q-FE-1 (a): a STALE id "
+     "whose recorded killing tests still exist counts as proved and is dropped. Q-FE-2 (b): the ids never proven are "
+     "dropped unproven, and so is a STALE id whose recorded killing test is absent (Task R1's row R1-3).",
+     ("D1 and H1 before the v0.1 tag, R1-R3",
+      "R1-R3 get their task sections from stream `records` before dispatch.",
+      "Q-FE-2 (b): the ids never proven are dropped unproven."), 1),
+    ("E1", PLAN_DOC, "R1-R3's sections below (docs PR D5, from the design's sections 4.3, 4.4 and 5) are the contract "
+     "that stream `records`' own plans start from.", None, 1),
+    ("E2", PLAN_DOC, "- Order: the first task after the v0.1 tag (owner Q-H1-SCOPE (c), 2026-12-16; D1 merged as #93); "
+     "its built parts on `block/hooks-h1-a2` and in the worktree `h1-a1` are kept.",
+     "- Order: after D1 merges, before the v0.1 tag.", 1),
+    ("E3", PLAN_DOC, "### Task R1: the `proven` and `new-table` checks; drop the proved ids (stream `records`)", None, 1),
+    # Task D5.5 (fix round 2, delta review 1: F-20261216-926e, -5cmi, -262t, D-1): each new text replaces the line the
+    # old text quotes (D5.4's text, or D5.1's where the line was not changed in D5.4).
+    ("E3", PLAN_DOC, "- Owner answers applied: Q-FE-1 (a) (2026-12-16): STALE ids whose recorded killers still exist count "
+     "as proved and are dropped, with no run; for a STALE id whose recorded killing test is absent, the program "
+     "controller's ruling in row R1-3 (2026-12-16), from the owner's direction quoted there; Q-FE-3 (a): after #78 and "
+     "#91 merge; stream-common lines 118 (Q-CB-N1 (a)) and 121.",
+     ("- Owner answers applied: Q-FE-1 (a) (2026-12-16): STALE ids whose recorded killers still exist count as proved "
+      "and are dropped, with no run; Q-FE-3 (a): after #78 and #91 merge; stream-common lines 118 (Q-CB-N1 (a)) and "
+      "121.",
+      "for a STALE id whose recorded killing test is absent, the owner's direction of row R1-3;"), 1),
+    ("E3", PLAN_DOC, "- Order: after #78 and #91 merge (both change tables and proof files that R1 rewrites, and `proven` "
+     "would fail on their ids). R1 and R2 are one task with one plan, one review and one pull request: `proven` fails "
+     "on row R1-3's ids until R2 drops them, so R1 alone would end red (controller decision: design section 5, order "
+     "item 4, puts R1 before R2, and one task keeps R1's head green). Records runs no local tests (stream-common line "
+     "111); CI runs the touched modules.",
+     ("- Order: after #78 and #91 merge (both change tables and proof files that R1 rewrites, and `proven` would fail "
+      "on their ids). R1 and R2 may be built as one task, with one plan, one review and one pull request. Records runs "
+      "no local tests (stream-common line 111); CI runs the touched modules.",
+      "(controller decision; design section 5, order item 4)"), 1),
+    ("E3", PLAN_DOC, "- Counts (design section 4.4, measured at 1e343f0a): 1012 ids in 41 tables; 8 PROVEN by the strict "
+     "rule, 548 STALE with a proof record, 456 with none. R1 recounts at its own base, after #78 and #91 merge, with "
+     "the same rule, splits the STALE ids into those whose recorded killing tests are all present (row R1-2) and the "
+     "rest (row R1-3), and drops by the recount.",
+     "- Counts (design section 4.4, measured at 1e343f0a): 1012 ids in 41 tables; 8 PROVEN by the strict rule, 548 "
+     "STALE with a proof record, 456 with none. R1 recounts at its own base, after #78 and #91 merge, with the same "
+     "rule, and drops by the recount.", 1),
+    ("E3", PLAN_DOC, "- Estimate: R1 and R2 together about 1.25M (design section 5: R1 933k plus R2 about 490k under Q2 "
+     "(b), less the one task review and re-review of about 172k they now share; line-110 rates, not measured).",
+     "- Estimate: 933k (design section 5; line-110 rates, not measured).", 1),
+    # Task D5.4 (fix round 1, review 1): the R1 and R2 texts after F-20261216-w7sx and -vupp; the old texts are D5.1's
+    # (and, from D5.5, D5.4's).
+    ("E3", PLAN_DOC, "- Produces: two checks in `tests/test_mutant_tables.py`, beside 84.1, 70, 84.2, dup, guard and "
+     "unclassified: `proven` fails on every id still in a table's M that has either a line in its proof file or a "
+     "KILLED transcript under `<plan_state>/<plan>/mutations/` that names it (design section 4.3; whether `proven` "
+     "reads the transcripts is the builder's choice, design section 6), with the line "
+     "`proven: <table> <id>: drop it (proof at <sha>)`; `new-table` fails on a table file added after the cut-over "
+     "commit. Each dropped id leaves one `# dropped: proven <sha> tests=<ids>` line, and its proof entry is removed "
+     "with it.",
+     ("(and, if R1's plan so chooses, a KILLED transcript under `<plan_state>/<plan>/mutations/` that names it)",
+      "that has a line in its proof file (and a KILLED transcript under `<plan_state>/<plan>/mutations/` that names "
+      "it, design section 4.3; whether"), 1),
+    ("E3", PLAN_DOC, "| R1-3 | id with a proof line, STALE, a recorded killing test absent at the head | one id | "
+     "`proven` FAIL; it has no live proof, so R2 drops it unproven with the 456, its line naming the absent test "
+     "(owner, 2026-12-16: \"planted bug runs should only happen while writing the tests. then used to prove the test. "
+     "then removed. it should ideally never see a pr\", and \"remember to remove the planted bug tests once the test "
+     "is proven to cath them like you should be doing for all planted bug tests\"; stream-common line 121; Q-FE-2 "
+     "(b); program controller, 2026-12-16). R1 does not drop it | test_proven_fails_on_stale_id_without_killer |",
+     ("| R1-3 | id with a proof line, STALE, a recorded killing test absent at the head | one id | `proven` FAIL; the "
+      "generator drops it as unproven, naming the absent test (R2's reason) | test_drop_generator_killer_absent |",
+      "owner question Q-D5-1, open",
+      "it has no live proof and is not kept as data: R2 drops it unproven with the 456"), 1),
+    # Task D5.6 (the last narrowing round: F-20261216-7gq9, -jg5n): R1-4 is narrowed to the id no transcript names, row
+    # R1-4b is the transcript condition and row R1-7b the proof entry of a dropped id (the two new rows have no old text).
+    ("E3", PLAN_DOC, "| R1-4 | id with no proof line and no KILLED transcript naming it | one id | `proven` PASS; left "
+     "for R2 | test_proven_passes_without_proof |",
+     "| R1-4 | id with no proof line | one id | `proven` PASS; left for R2 | test_proven_passes_without_proof |", 1),
+    ("E3", PLAN_DOC, "| R1-4b | id with no proof line, named by a KILLED transcript under "
+     "`<plan_state>/<plan>/mutations/` (when R1's plan reads transcripts, design section 6) | one id | `proven` FAIL; "
+     "dropped as R1-1, its line citing the transcript's sha | test_proven_fails_on_transcript_id |", None, 1),
+    ("E3", PLAN_DOC, "| R1-7b | the proof entry of a dropped id | each id R1 or R2 drops | its entry is gone from its "
+     "proof file; no other entry changes | test_drop_removes_proof_entry |", None, 1),
+    ("E3", PLAN_DOC, "| R1-8 | the real tree at the head of the R1 and R2 task | the recount | `proven` and `new-table` "
+     "PASS; every id of R1-1 and R1-2 dropped by R1's part and every id of R1-3 by R2's | test_proven_real_tree |",
+     ("| R1-8 | the real tree at R1's head | the recount | `proven` and `new-table` PASS; every id of R1-1 to R1-3 "
+      "dropped | test_proven_real_tree |",
+      "until Q-D5-1 is answered",
+      "| R1-8 | the real tree at R1's head | the recount | `proven` and `new-table` PASS except on R1-3's ids, which "
+      "R2 drops; every id of R1-1 and R1-2 dropped | test_proven_real_tree |"), 1),
+    ("E3", PLAN_DOC, "### Task R2: drop the ids without a live proof (stream `records`)",
+     "### Task R2: drop the never-proven ids (stream `records`)", 1),
+    ("E3", PLAN_DOC, "- Owner answers applied: Q-FE-2 (b) (2026-12-16): the 456 ids never proven are dropped unproven; "
+     "their tests' strength stays unmeasured. Row R1-3's ids (a proof line whose recorded killing test is absent) are "
+     "dropped the same way, by the program controller's ruling in row R1-3, from the owner's direction quoted there.",
+     ("- Owner answers applied: Q-FE-2 (b) (2026-12-16): the 456 ids never proven are dropped unproven; their tests' "
+      "strength stays unmeasured. - Order:",
+      "by the owner's direction quoted in row R1-3."), 1),
+    ("E3", PLAN_DOC, "- Order: one task and one pull request with R1 (R1's Order line).",
+     "- Order: with R1 (one task) or right after it.", 1),
+    ("E3", PLAN_DOC, "- Estimate: inside R1's (one task).",
+     "- Estimate: about 490k (design section 5, under Q2 (b)).", 1),
+    ("E3", PLAN_DOC, "- Produces: every id with no proof record, and every id of row R1-3 (a proof line whose recorded "
+     "killing test is absent at the head), leaves its table's M as one `# dropped: unproven at R-PB cut-over` line, "
+     "R1-3's ids naming the absent test; after R1 and R2 no id is left in any table's M, since every id is in one of "
+     "the three sets of R1's recount or in row R1-3.",
+     ("- Produces: every id with no proof record leaves its table's M as one `# dropped: unproven at "
+      "R-PB cut-over` line; after R1 and R2 no id is left in any table's M, since every id is in one of the three sets "
+      "of R1's recount.",
+      "and so, under Q-D5-1 (a)"), 1),
+    ("E3", PLAN_DOC, "- Files: the tables `.strict-delivery/mutants/*.py`, and the proof files "
+     "`.strict-delivery/mutant-proofs/*.py` (each R1-3 id's proof entry is removed with its id).",
+     "- Files: the tables `.strict-delivery/mutants/*.py`.", 1),
+    ("E3", PLAN_DOC, "| R2-2 | id of row R1-3 (proof line, a killing test absent) | one id | dropped with R2's reason, "
+     "naming the absent test (row R1-3's owner direction) | test_drop_generator_killer_absent |",
+     ("| R2-2 | id of row R1-3 (proof line, a killing test absent) | one id | the same reason, naming the absent test "
+      "| test_drop_generator_killer_absent |",
+      "as Q-D5-1's answer says"), 1),
+    ("E3", PLAN_DOC, "| R2-3 | the real tree after R1 and R2 | every table | no M key left; `proven`, `new-table` and the "
+     "existing checks PASS | test_tables_empty_after_cutover |",
+     "under Q-D5-1 (b): only R1-3's ids", 1),
+    ("E3", PLAN_DOC, "### Task R3: retire the CI planted-bug tooling (stream `records`)", None, 1),
+    ("E3", PLAN_DOC, "- Produces: no CI planted-bug tooling: `.github/workflows/mutants.yml`, `tests/ci_mutants.py`, "
+     "`tests/test_ci_mutants.py`, `tests/ci_proofs.py`, `tests/test_ci_proofs.py` and "
+     "`.strict-delivery/mutant-proofs/` are deleted; the mutants pins in `tests/ci_changes.py` and "
+     "`tests/test_ci_changes.py` and the workflow's target-path list go with the workflow; every part of "
+     "`tests/test_mutant_tables.py` left dead by the removal of `tests/ci_proofs.py` is removed and `new-table` is "
+     "kept (stream-common line 77).", None, 1),
+    ("E4", PLAN_DOC, "#### Task v0.1.1 follow-ups: the registered follow-up findings", None, 1),
+    ("E4", PLAN_DOC, "- Finding records name this row `owner.task: v0.1.1 follow-ups (plan section \"v0.1.1 rows\")`. "
+     "The ids below are those records as they stood on 2026-12-16; the list grows at each merge, and the records "
+     "under `.strict-delivery/state/findings/` whose `owner.task` names this row are the list.", None, 1),
+    # Task D5.3: the record lists as on main 5ade9ef4 (#78 merged); each new text has the replaced text as old text.
+    ("E4", PLAN_DOC, "- On main at 5ade9ef4 (#78 merged), 48 records: F-20261124-gh2i, F-20261124-i4fy, "
+     "F-20261214-p5ni, F-20261215-dwpq, F-20261215-eeh7, F-20261215-eze5, F-20261215-fkvs, F-20261215-jrbh, "
+     "F-20261215-nvdr, F-20261215-qkvh, F-20261215-sryb, F-20261215-ut6w, F-20261216-4myh, F-20261216-4w9j, "
+     "F-20261216-5ria, F-20261216-6c22, F-20261216-7uad, F-20261216-8x5y, F-20261216-agx8, F-20261216-bw7e, "
+     "F-20261216-byi8, F-20261216-dem3, F-20261216-f7cm, F-20261216-fag5, F-20261216-fzik, F-20261216-i6v6, "
+     "F-20261216-itsi, F-20261216-k5f9, F-20261216-knme, F-20261216-m6fr, F-20261216-n8d2, F-20261216-peun, "
+     "F-20261216-pjin, F-20261216-q25t, F-20261216-qy7a, F-20261216-rhw5, F-20261216-rssj, F-20261216-su6y, "
+     "F-20261216-t2tr, F-20261216-tsnn, F-20261216-uux8, F-20261216-vugs, F-20261216-w5iv, F-20261216-w9hf, "
+     "F-20261216-xd56, F-20261216-yf2s, F-20261216-zc74, F-20261216-zsab.",
+     ("- On main at 0d48439a, 4 records: F-20261215-eze5, F-20261215-sryb, F-20261215-ut6w, F-20261216-q25t.",
+      "- On #78's head 9aa10856 (not merged), 39 more: F-20261124-gh2i, F-20261124-i4fy, "
+      "F-20261214-p5ni, F-20261215-dwpq, F-20261215-eeh7, F-20261215-fkvs, F-20261215-jrbh, F-20261215-nvdr, "
+      "F-20261215-qkvh, F-20261216-4w9j, F-20261216-5ria, F-20261216-6c22, F-20261216-7uad, F-20261216-8x5y, "
+      "F-20261216-agx8, F-20261216-byi8, F-20261216-dem3, F-20261216-f7cm, F-20261216-fag5, F-20261216-fzik, "
+      "F-20261216-i6v6, F-20261216-itsi, F-20261216-k5f9, F-20261216-knme, F-20261216-m6fr, F-20261216-peun, "
+      "F-20261216-qy7a, F-20261216-rhw5, F-20261216-rssj, F-20261216-su6y, F-20261216-t2tr, F-20261216-tsnn, "
+      "F-20261216-uux8, F-20261216-vugs, F-20261216-w9hf, F-20261216-xd56, F-20261216-yf2s, F-20261216-zc74, "
+      "F-20261216-zsab."), 1),
+    ("E4", PLAN_DOC, "- On #91's head 4711703f (not merged): none beyond main's.", None, 1),
+    ("E4", PLAN_DOC, "- Severity and status on main at 5ade9ef4: all LOW and open, except F-20261216-xd56 (MEDIUM, open) "
+     "and F-20261214-p5ni (LOW, planned).",
+     "- Severity and status at those heads: all LOW and open, except F-20261216-xd56 (MEDIUM, open) and F-20261214-p5ni "
+     "(LOW, planned).", 1),
+    ("E4", PLAN_DOC, "#### Task v0.1.1-test-hygiene-sweep: the test-hygiene sweep", None, 1),
+    ("E4", PLAN_DOC, "- On main at 5ade9ef4, 10 records, all LOW and open: F-20261215-2eiw, F-20261215-ddm9, "
+     "F-20261215-idus, F-20261215-p73q, F-20261215-v9x8, F-20261216-4j4p, F-20261216-53pd, F-20261216-mfpg, "
+     "F-20261216-ppgn, F-20261216-vbqj. #91's head 4711703f adds none.",
+     "- On main at 0d48439a, 10 records, all LOW and open: F-20261215-2eiw, F-20261215-ddm9, "
+     "F-20261215-idus, F-20261215-p73q, F-20261215-v9x8, F-20261216-4j4p, F-20261216-53pd, F-20261216-mfpg, "
+     "F-20261216-ppgn, F-20261216-vbqj. #78's head 9aa10856 and #91's head 4711703f add none.", 1),
+    ("E5h", PLAN_DOC, "### Task 3b.3-G: 3b.3 follow-up: run-time spellings, the deferred generators and the open hook "
+     "gaps (stream `hooks`)", None, 1),
+    # Task D5.2 (the class ugj3 + 33an): E5' replaces D5.1's Carried and Order bullets, E6' its Task ugj3 section.
+    ("E5", PLAN_DOC, "- Carried (on main at 5ade9ef4, after #78 merged; #91's head 4711703f adds none): "
+     "F-20261213-tfnh MEDIUM (relative script words after a stdin feed into a shell whose working directory changes "
+     "other than by a cd word); LOW F-20261213-emnr, F-20261213-p7vn, F-20261213-xd3h, F-20261215-3tc8, "
+     "F-20261215-5v77, F-20261215-a5a7. F-20261215-33an moved to Task ugj3 below (program controller, 2026-12-16).",
+     "- Carried (on main at 0d48439a; #78's head 9aa10856 and #91's head 4711703f add none): "
+     "F-20261213-tfnh MEDIUM (relative script words after a stdin feed into a shell whose working directory changes "
+     "other than by a cd word); LOW F-20261213-emnr, F-20261213-p7vn, F-20261213-xd3h, F-20261215-3tc8, "
+     "F-20261215-5v77, F-20261215-a5a7. F-20261215-33an moved to Task ugj3 below (program controller, 2026-12-16).", 1),
+    ("E5o", PLAN_DOC, "- Order: no owner answer schedules it. Its records are LOW and MEDIUM only, registered against "
+     "this named task, so none of them holds the v0.1 tag (stream-common lines 11 and 78). Task ugj3 below takes "
+     "F-20261215-33an (HIGH) with F-20261216-ugj3, under one rule over their class.",
+     "- Order: no owner answer schedules it. 33an is an open HIGH, so before the v0.1 tag it needs closing evidence, a "
+     "fix or an owner ruling (stream-common line 11); that question is the program controller's "
+     "(v01-remaining-work.md section 1, G3). Task ugj3 below is a separate class: an expansion in git's option run, "
+     "not a command word.", 1),
+    ("E6h", PLAN_DOC, "### Task ugj3: the Bash hook refuses a run-time construct in a word it reads to refuse a command "
+     "(ugj3 + 33an, stream `hooks`)",
+     "### Task ugj3: the Bash hook refuses a run-time construct where it reads a git or gh word "
+     "(ugj3 + 33an, stream `hooks`)", 1),
+    ("E6", PLAN_DOC, "ugj3's record was on neither main (0d48439a, then 5ade9ef4) nor #91's head 4711703f on 2026-12-16.",
+     "ugj3's record was on neither main, #78's head 9aa10856 nor #91's head 4711703f on 2026-12-16.", 1),
+    ("E6", PLAN_DOC, "- Owner answers applied: Q-UGJ3 (a) (2026-12-16) for ugj3: fix before the tag as one small hooks "
+     "task after #91; fail closed; the refusal names the expansion and says to write the option literally. 33an joins "
+     "ugj3 by a controller class decision under the strict block's Finding class rule, inside the owner's Q-UGJ3 (a) "
+     "answer (program ledger on `block/docs-resume`, 2026-12-16 15:32 SAST: \"Decision (controller, class under the fix "
+     "rule, inside the owner's Q-UGJ3 (a) answer): 33an joins ugj3 as one class\"); the owner may move it (program "
+     "controller, 2026-12-16). No owner answer to Q-33AN exists. One fail-closed rule covers the whole class "
+     "(stream-common line 115).",
+     ("- Owner answers applied: Q-UGJ3 (a) (2026-12-16) for ugj3: fix before the tag as one small hooks task after #91; "
+      "fail closed; the refusal names the expansion and says to write the option literally. 33an is folded in by the "
+      "program controller (2026-12-16; open-high-findings.md, Q-33AN option (a)): one fail-closed rule over the whole "
+      "class (stream-common line 115).",
+      "; the owner was told and may move it."), 1),
+    # Task D5.4 (fix round 1, review 1: F-20261216-ikgj, -r9uq): the Class, Rule, Estimate and Produces bullets and rows
+    # U1, U2 and U8; each has D5.2's (or D5.3's) text as old text.
+    ("E6", PLAN_DOC, "- Class: a word that is not plain (any shell expansion, glob or substitution) in a position the "
+     "hook reads to refuse a command passes the hook. Members: F-20261216-ugj3 (HIGH, not caused by #91: an option in git's option run, `C=-c; git $C "
+     "core.pager=x log` and a `$(printf ...)` that prints `-c`); F-20261215-33an (HIGH: a command word, `gh pr "
+     "mer${X:-g}e 1 --admin`, `gh ap* -X PUT repos/o/r/pulls/1/merge`, `gh pr creat${X:-e} -b x`, `gh pr $(printf "
+     "cre)ate -b x`, `gh pr $'cr\\x65ate' -b x`, `gh pr cr* -b x`, `gh repo sy*`, `gh al*as set x y`, `git "
+     "pu${X:-s}h origin main` and `git $(printf pu)sh origin main`; open-high-findings.md, section F-20261215-33an); "
+     "and F-20261216-ikgj (review 1 of docs PR D5: a `git config` key word, `git config core.hooks$K x`, `git config "
+     "--add core.hooks$K x`, `git config core.hooks* x`, `git config --get $K`; an `env` operand, `env $A git log`; an "
+     "`export` name, `export H$X=/tmp`). Each exits 0 where its plain form exits 2. The width is owner Q-D5-2 (a), "
+     "2026-12-16: every word the hook reads to refuse a command (F-20261216-ikgj's members), beyond the program "
+     "controller's narrower class, a run-time construct in a git or gh command word or option position (ugj3 and "
+     "33an). ugj3's record was on neither main (0d48439a, then 5ade9ef4) nor #91's head 4711703f on "
+     "2026-12-16.",
+     ("- Class: an expansion, glob or substitution that can produce a refused git or gh word passes the hook. Members: "
+      "F-20261216-ugj3 (HIGH, not caused by #91: an option in git's option run, `C=-c; git $C core.pager=x log` and a "
+      "`$(printf ...)` that prints `-c`) and F-20261215-33an (HIGH: a command word, `gh pr mer${X:-g}e 1 --admin`, "
+      "`gh ap* -X PUT repos/o/r/pulls/1/merge`, `gh pr creat${X:-e} -b x`, `gh pr $(printf cre)ate -b x`, `gh pr "
+      "$'cr\\x65ate' -b x`, `gh pr cr* -b x`, `gh repo sy*`, `gh al*as set x y`, `git pu${X:-s}h origin main` and `git "
+      "$(printf pu)sh origin main` exit 0 where their plain forms exit 2; open-high-findings.md, section "
+      "F-20261215-33an). ugj3's record was on neither main (0d48439a, then 5ade9ef4) nor #91's head 4711703f on "
+      "2026-12-16.",
+      "The class is the program controller's, widened to every word the hook reads by a controller decision under "
+      "stream-common lines 12 and 115 after that review; the owner may narrow it.",
+      "The width is pending owner question Q-D5-2 (2026-12-16)",
+      "- Class: an expansion, glob or substitution in a word the hook reads to refuse a command passes the hook."), 1),
+    ("E6", PLAN_DOC, "- Rule (the width of owner Q-D5-2 (a), 2026-12-16; one rule over the shell's grammar, "
+     "stream-common line 115): a word in a reader position that is not plain is refused. A word is plain when the "
+     "shell passes it to the program unchanged: no `$` form, no command or process substitution, no backtick, no "
+     "glob, no brace expansion, no tilde expansion; `shellscan`'s plain test decides, failing closed on a word it "
+     "cannot read. The reader positions are every word the hook reads to decide a refusal: the program word after "
+     "every prefix and wrapper the hook unwraps (`env`, `command`, `exec`, `nohup`, `time`, `nice`, `timeout`, "
+     "`xargs`, `sudo`, `stdbuf`, `setsid`, `!`, an assignment prefix) and in path form (`/usr/bin/git`); git's option "
+     "run (the words after `git` up to and including the subcommand word, option arguments included); gh's group and "
+     "action words (for example `pr` and `merge`, `api`, `repo` and `sync`, `alias` and `set`); the key word of `git "
+     "config` in each form; the operands of an `env` wrapper; assignment and `export` names; and every word "
+     "`text_refusals` reads (`gates/lib/bashpolicy.py:247-273`). The one exception: a home tilde (`~`, `~/<path>`, "
+     "`~<user>/<path>`) or a double-quoted construct that is the whole argument of `-C` or of a `_VALUE_OPTIONS` "
+     "option. The task's own plan generates the reader positions, the prefixes and the construct forms from the code "
+     "(stream-common lines 79 and 115), never by hand. The rule holds in every actor's view, nested views included "
+     "(`_nested_views`).",
+     ("- Rule (the width of owner Q-D5-2 (a), 2026-12-16): a word that is not plain because of a run-time construct "
+      "is refused wherever the hook reads that word to decide a refusal.",
+      "The readers are the program word itself (a construct that can yield `git` or `gh`:",
+      "The task's own plan lists the readers from the code, the bypass readers at bashpolicy.py:257,",
+      "- Rule: when a command's program word, after the `env` unwrap `git_call` already does, is `git` or `gh` by "
+      "basename, a word that is not plain because of a run-time construct where the hook reads a checked word is "
+      "refused. For git the checked words are git's option run: the words after `git` up to and including the "
+      "subcommand word, and the argument of `-C` or of a `_VALUE_OPTIONS` option when the construct is unquoted (word "
+      "splitting can make an option of it). For gh they are the group and action words (for example `pr` and `merge`, "
+      "`api`, `repo` and `sync`, `alias` and `set`). The rule holds in every actor's view, nested views included "
+      "(`_nested_views`).",
+      "- Rule: a word that is not plain", "- Rule (the wide width, pending owner question Q-D5-2",
+      "The readers are git's option run ("), 1),
+    ("E6", PLAN_DOC, "- Estimate: guess, not an estimate: under 0.5M for ugj3 (Q-UGJ3) plus about 0.4M for 33an folded "
+     "in (open-high-findings.md, section F-20261215-33an, item 4), plus the readers F-20261216-ikgj adds, priced by the "
+     "hooks stream after its class search.",
+     "- Estimate: guess, not an estimate: under 0.5M for ugj3 (Q-UGJ3) plus about 0.4M for 33an folded in "
+     "(open-high-findings.md, section F-20261215-33an, item 4).", 1),
+    ("E6", PLAN_DOC, "- Produces: for every command the hook reads, plain or not, the line `FAIL "
+     "hook.bash.run-time-word: <the construct as written> stands in a word the hook reads to refuse a command; write "
+     "the word literally; <_WAY>`, one line per construct; no other verdict changes, so a command the hook passes "
+     "today with no construct in a word a reader inspects still passes.",
+     "- Produces: for every git or gh call the hook reads, plain or not, the line `FAIL "
+     "hook.bash.run-time-word: <the construct as written> stands where the hook reads a git or gh word; write the word "
+     "literally; <_WAY>`, one line per construct; no other verdict changes, so a command the hook passes today with "
+     "no construct in a checked word still passes.", 1),
+    ("E6", PLAN_DOC, "| U1 | construct form | every construct that makes a word not plain under `shellscan`'s plain test, "
+     "generated from that test's grammar: every `$` form (`$NAME`, `${..}` with each operator, positional and special "
+     "parameters such as `$1`, `$@`, `$_`, `$0`), `$(..)`, backticks, `$((..))`, `$'..'`, `$\"..\"`, process "
+     "substitution (`<(..)`, `>(..)`), globs (`*`, `?`, `[..]`), brace expansion, and every tilde form (`~`, `~user`, "
+     "`~+`, `~-`, `~N`, `~+N`, `~-N`) | refused in every position of U2, except U2's exception | "
+     "test_runtime_word_matrix (seeded, generated from the plain test's grammar x U2 x U3) |",
+     ("| U1 | construct form | `$NAME`, `${NAME}`, `${NAME:-w}` and every other `${..}` operator, `$1`, "
+      "`$@`, `$*`, `$(..)`, backticks, `$((..))`, `$'..'`, `$\"..\"`, a glob (`*`, `?`, `[..]`), a brace expansion "
+      "(`{a,b}`), `~+` and `~-` (they expand to `$PWD` and `$OLDPWD`) | refused in every position of U2 | "
+      "test_runtime_word_matrix (seeded, generated as U1 x U2 x U3) |",
+      "| U1 | construct form | `$NAME`, `${NAME}`, `${NAME:-w}` and every other `${..}` operator, `$1`, "
+      "`$@`, `$*`, `$(..)`, backticks, `$((..))`, `$'..'`, `$\"..\"`, a glob (`*`, `?`, `[..]`), a brace expansion "
+      "(`{a,b}`), a tilde, a process substitution (`<(..)`, `>(..)`) | refused in every position of U2 | "
+      "test_runtime_word_matrix (seeded, generated as U1 x U2 x U3) |",
+      "a brace expansion (`{a,b}`) | refused in every position of U2"), 1),
+    ("E6", PLAN_DOC, "| U2 | position | every reader position of the Rule, generated from the code: the program word "
+     "after each unwrapped prefix and wrapper and in path form (`g${X:-it}`, `g*`, `$G`, `command $G`, `sudo g*`, "
+     "`/usr/bin/$G`); git's option run (the first word after `git`, after a no-argument global option, after `-C "
+     "<dir>`, joined to a long option, part of a word); the argument of `-C` or of a value option; the key word of "
+     "`git config` (`git config core.hooks$K x`, `--add`, `--get $K`); gh's group and action words (`mer${X:-g}e`, "
+     "`ap*`); an `env` operand; an assignment or `export` name; each word `text_refusals` reads | refused, except a "
+     "home tilde or a double-quoted construct that is the whole argument of `-C` or of a value option | "
+     "test_runtime_word_matrix, test_runtime_word_readers (generated from the reader list) |",
+     ("| U2 | position | the program word (`g${X:-it}`, `g*`, `$G`). git: the first word after `git`; "
+      "after a no-argument global option "
+      "(`--no-pager`, `-p`, `--bare`); after `-C <dir>`; joined to a long option (`--git-dir=$D`); part of a word "
+      "(`-$X`, `pu${X:-s}h`); the argument of `-C` or of a value option; the key word of `git config` (`git config "
+      "core.hooks$K x`, `--add core.hooks$K x`, `--get $K`). gh: the group word; the action word; part of either "
+      "(`mer${X:-g}e`, `ap*`). Other readers: an `env` operand (`env $A git log`); an assignment or `export` name "
+      "(`export H$X=/tmp`); each word `text_refusals` reads | refused, except a double-quoted construct that is the "
+      "whole argument of `-C` or of a value option (one word, never an option) | test_runtime_word_matrix, "
+      "test_runtime_word_readers (generated from the reader list) |",
+      "| U2 | position | git: the first word after `git`; after a no-argument global option (`--no-pager`, `-p`, "
+      "`--bare`); after `-C <dir>`; joined to a long option (`--git-dir=$D`); part of a word (`-$X`, `pu${X:-s}h`); the "
+      "argument of `-C` or of a value option. gh: the group word; the action word; part of either (`mer${X:-g}e`, "
+      "`ap*`) | refused, except a double-quoted construct that is the whole argument of `-C` or of a value option (one "
+      "word, never an option) | test_runtime_word_matrix |",
+      "| U2 | position | git: the first word after `git`;"), 1),
+    ("E6", PLAN_DOC, "| U8 | words no reader inspects, and U2's exception | `echo $X`, `ls *`, `printf $'x'`, `cat "
+     "<(true)`; `git -C ~/p log`, `git -C \"$D\" log` | verdict as today | "
+     "test_runtime_word_other_programs_unchanged, test_runtime_word_path_forms_unchanged |",
+     ("| U8 | other programs and path forms | `echo $X`, `ls *`, `printf $'x'`; a tilde that names a home "
+      "(`~`, `~user`, `git -C ~/p log`, `git ~ log`) and a process substitution (`<(..)`, `>(..)`, `git -C <(true) "
+      "log`): each yields a path or a file descriptor, never a word a reader refuses. `~+` and `~-` are not here: they "
+      "expand to `$PWD` and `$OLDPWD` and are refused as U1's `$NAME` (`OLDPWD=-c; git ~- core.pager=x log`) | verdict "
+      "as today | test_runtime_word_other_programs_unchanged, test_runtime_word_path_forms_unchanged, "
+      "test_runtime_word_tilde_variable_refused |",
+      "| U8 | other programs |`echo $X`, `ls *`, `printf $'x'` | verdict as today | "
+      "test_runtime_word_other_programs_unchanged |",
+      "| U8 | other programs and path forms | `echo $X`, `ls *`, `printf $'x'`; a tilde or a process substitution "
+      "anywhere (`git -C ~/p log`, `git ~ log`, `git -C <(true) log`): each yields a path or a file descriptor, never "
+      "a word a reader refuses | verdict as today | test_runtime_word_other_programs_unchanged, "
+      "test_runtime_word_path_forms_unchanged |"), 1),
+    ("E7a", PLAN_DOC, "Registration after the tag (owner, 2026-12-16, Q-PROG-REG: \"the plan is to migrate the "
+     "framework dev over to the plugin and framework after v0.1 tag so we can register after v0.1\"): v0.1 ships with "
+     "program `20261110-v01` unregistered; the manual equivalents below hold through the release, Task 6R.3's Step 6 "
+     "writes its closing records into this plan's ledger, and registration with `program create` comes with the "
+     "post-tag migration of the framework's own development onto the plugin.", None, 1),
+    ("E7b", PLAN_DOC, "  - Program `20261110-v01` is unregistered at the tag (owner Q-PROG-REG, 2026-12-16): these "
+     "closing records go into this plan's ledger, "
+     "`.strict-delivery/state/plans/2026-10-31-strict-delivery-framework/ledger.md`, and no `program close` runs; "
+     "registration comes with the post-tag migration (the \"Before registration\" bullet of the program part).",
+     None, 1),
+    ("E8", PLAN_DOC, "Start condition before the tag (owner answer Q-R51 (a), 2026-12-16): the owner restarts one "
+     "session at a quiet point before the v0.1 tag; the ledger then holds the enablement line (Q-PLG-3) and that "
+     "session's SessionStart output, which Step 1 needs, Q-HOOK-2 is checked in the same restart, and R5.1 lands as "
+     "its own pull request.", None, 1),
+    ("E9", PLAN_DOC, "- Batch (stream-common line 82): config, with 4e.1 and 4d-mutants (4d.2-F moved to config batch "
+     "3, owner Q-CFG51-1 (a), 2026-12-16); depends on #59 (PR-4d).", "config, with 4e.1, 4d.2-F and 4d-mutants", 1),
+    ("E9", PLAN_DOC, "- Batch (stream-common line 82): config batch 3, its own pull request after #78 (config batch 2) "
+     "merges; it does not gate the v0.1 tag (owner Q-CFG51-1 (a), 2026-12-16; the question's note: batch 3 runs after "
+     "the tag unless the owner says otherwise).", "config (same batch as 4d.4); depends on 4e.1.", 1),
+]
+D5_CTX = {
+    "E5h": ("- Steps: review 1b64f68 first (task review tier2), then the rest; table run on CI.", None),
+    "E6h": ("Task ugj3 below takes F-20261215-33an (HIGH) with F-20261216-ugj3, under one rule over their class.", None),
+    "E7a": (None, "Until then the manual equivalents below apply:"),
+    "E7b": ("  - The cleanup PR follows Q-Pplan-9 (a).", None),
+    "E8": (None, "**Files:** - Delete: `.claude/skills/strict-delivery-repo/SKILL.md`"),
+}
+
+# Task D5.4 (F-20261216-4xpk): two plan byte ranges as sha256 (hashlib, checked again with `shasum -a 256` on a scratch
+# copy of each range), each from the line that starts with its start text up to, not including, the line that starts
+# with its end text.
+D5_SEC_PINS = [
+    ("3b3G", "### Task 3b.3-G:", "## Stream `tools`",
+     "1d48b8a4236aae108897aadf691604bf84776b4dd5ebb0aa4a0cd6af3ee2a97f"),
+    ("V011", "#### Task v0.1.1 follow-ups:", "## Stream `ci`",
+     "516ed1c1f9693abad724be613bde55b47100dba02909fed2923ec773122507f9"),
+]
+
+
+def d5_range(data, start_text, end_text):
+    """The bytes from the line starting start_text up to the line starting end_text (exclusive); each occurs once."""
+    start_mark, end_mark = ("\n" + start_text).encode("utf-8"), ("\n" + end_text).encode("utf-8")
+    if data.count(start_mark) != 1 or data.count(end_mark) != 1:
+        raise ValueError("range marker lines occur %d and %d times, not once" % (data.count(start_mark),
+                                                                                 data.count(end_mark)))
+    start, end = data.index(start_mark) + 1, data.index(end_mark) + 1
+    if end <= start:
+        raise ValueError("range end line is not after its start line")
+    return data[start:end]
+
+
+class PlanD5TextTest(unittest.TestCase):
+    def d5_check(self, pid):
+        pins = [p for p in D5_PINS if p[0] == pid]
+        self.assertTrue(pins, pid)
+        for _, rel, new, old, n in pins:
+            with self.subTest(pid=pid, rel=rel, new=(new or old)[:40]):
+                self.assertEqual(fe_problems(read(rel), new, old, n, D5_CTX.get(pid)), [])
+
+    def test_d5_E1(self):
+        self.d5_check("E1")
+
+    def test_d5_E2(self):
+        self.d5_check("E2")
+
+    def test_d5_E3(self):
+        self.d5_check("E3")
+        t = fe_norm(read(PLAN_DOC))
+        at = [t.find(fe_norm(p[2])) for p in D5_PINS if p[0] == "E3"]
+        self.assertEqual(at, sorted(at))
+        self.assertNotIn(-1, at)
+        self.assertLess(at[-1], t.find(FE_STREAMS_HEADING))
+        lines = read(PLAN_DOC).split("\n")                    # F-20261216-7gq9, -jg5n: each new row is directly after
+        for new_row, before, after in (("| R1-4b |", "| R1-4 |", "| R1-5 |"), ("| R1-7b |", "| R1-7 |", "| R1-8 |")):
+            with self.subTest(row=new_row):
+                where = [i for i, line in enumerate(lines) if line.startswith(new_row)]
+                self.assertEqual(len(where), 1)
+                self.assertTrue(lines[where[0] - 1].startswith(before))
+                self.assertTrue(lines[where[0] + 1].startswith(after))
+
+    def test_d5_E4(self):
+        self.d5_check("E4")
+
+    def test_d5_E5h(self):
+        self.d5_check("E5h")
+
+    def test_d5_E5(self):
+        self.d5_check("E5")
+
+    def test_d5_E5o(self):
+        self.d5_check("E5o")
+
+    def test_d5_E6h(self):
+        self.d5_check("E6h")
+
+    def test_d5_E6(self):
+        self.d5_check("E6")
+
+    def test_d5_E7a(self):
+        self.d5_check("E7a")
+
+    def test_d5_E7b(self):
+        self.d5_check("E7b")
+
+    def test_d5_E8(self):
+        self.d5_check("E8")
+
+    def test_d5_E9(self):
+        self.d5_check("E9")
+
+    def test_d5_section_digests(self):                                        # F-20261216-4xpk
+        with open(os.path.join(pc.REPO_ROOT, PLAN_DOC), "rb") as f:
+            data = f.read()
+        for pid, start_text, end_text, digest in D5_SEC_PINS:
+            with self.subTest(pid=pid):
+                body = d5_range(data, start_text, end_text)
+                self.assertEqual(hashlib.sha256(body).hexdigest(), digest)
+                at = data.index(body)
+                for offset in (100, len(body) // 2, len(body) - 100):         # one byte inside each part, off the markers
+                    changed = data[:at + offset] + bytes([data[at + offset] ^ 1]) + data[at + offset + 1:]
+                    self.assertNotEqual(hashlib.sha256(d5_range(changed, start_text, end_text)).hexdigest(), digest)
+
+    def test_d5_every_pin_fails_without_its_new_text_and_with_its_old_text_restored(self):
+        for pid, rel, new, old, n in D5_PINS:
+            with self.subTest(pid=pid, new=(new or old)[:40]):
+                text = read(rel)
+                if new is not None:
+                    self.assertTrue(fe_problems(text.replace(new, ""), new, old, n, D5_CTX.get(pid)))
+                if old is not None:
+                    restored = old if isinstance(old, str) else " ".join(old)
+                    self.assertTrue(fe_problems(fe_norm(text) + " " + restored, new, old, n, D5_CTX.get(pid)))
 
 
 if __name__ == "__main__":

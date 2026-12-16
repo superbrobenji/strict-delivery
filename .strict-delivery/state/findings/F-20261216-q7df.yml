@@ -1,0 +1,22 @@
+schema: finding/1
+id: F-20261216-q7df
+status: open
+source: v0.1 remaining-work investigation (.superpowers/sdd/2026-10-31-strict-delivery-framework/v01-remaining-work.md, Unrelated findings); registered by docs stream controller 5 against Task 4e.2 (program controller brief, 2026-12-16)
+severity: LOW
+class: "shipped refusal and note texts that tell the user to run a /strict-delivery: slash command while commands/ is absent at 0d48439a and at 5ade9ef4 (git ls-tree lists no commands/ path; lines as at 5ade9ef4, after #78); they become true when Task 4e.2 ships commands/init.md, doctor.md and upgrade.md, so no code edit: /strict-delivery:init at gates/gate_checkpoint.py:46, gates/gate_cites.py:25, gates/gate_claims.py:38, gates/gate_cleanup.py:46, gates/gate_context.py:57, gates/gate_decisions.py:32, gates/gate_drift.py:40, gates/gate_index.py:24, gates/gate_pr_body.py:33, gates/gate_schema.py:24, gates/gate_schema.py:41, gates/gate_streams.py:54, gates/lib/config.py:16, gates/lib/context.py:238, gates/lib/result.py:1288, gates/tools/doctor.py:326, gates/tools/index.py:564, scripts/release.py:297; /strict-delivery:doctor at gates/hooks/session_start.py:35, gates/tools/init.py:123, :126, :131; /strict-delivery:upgrade at gates/lib/config.py:235, gates/lib/managed.py:168, gates/lib/schema.py:668, :778, gates/run_all.py:85, gates/tools/doctor.py:41, :661, gates/tools/init.py:123, :126, :131, :1318, scripts/release.py:299 (docstrings at gates/lib/context.py:221, gates/tools/doctor.py:315, gates/tools/init.py:826 and gates/run_all.py:74 describe the same texts; found by git grep -F /strict-delivery: over gates, scripts, hooks, templates, skills, .claude-plugin)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 0d48439a7fffbe6006ac326174976e749abed070
+    by: controller-docs-5
+caused_by_change: false
+dimension: shipped messages naming a slash command that commands/ does not ship
