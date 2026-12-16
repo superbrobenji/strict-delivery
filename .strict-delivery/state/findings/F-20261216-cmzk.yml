@@ -1,0 +1,29 @@
+schema: finding/1
+id: F-20261216-cmzk
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c61-a-fx1-rev1.md N2 (C210, delta review of 4e.2 fix round 1, review round 2)
+severity: LOW
+class: "phrase-presence pins of command-file rules x condition inversions that keep the words: the owner's-word and refusal sentences of commands/init.md, upgrade.md and doctor.md are pinned by phrases being present, so an inversion that keeps them survives (C210: upgrade.md:11 `holds nothing else`, upgrade.md:25 `owner's word is optional. Do not stop`); a text check cannot judge meaning; members: every rule sentence the command tests pin by phrase (hidz, hz7e, isq6, kw6v pins)"
+siblings: []
+cites:
+  - file: commands/upgrade.md
+    lines: "11"
+    sha: aa444d8f
+  - file: commands/upgrade.md
+    lines: "25"
+    sha: aa444d8f
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: v0.1.1 follow-ups (plan section "v0.1.1 rows")
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 92c7de8a9ed90c603f4b01466f4b15eb770d4ce0
+    by: stream-config-61
+review_round: 2
+caused_by_change: false
+dimension: phrase-presence pins of command-file rules x condition inversions

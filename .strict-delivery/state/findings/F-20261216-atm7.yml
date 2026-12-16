@@ -1,0 +1,29 @@
+schema: finding/1
+id: F-20261216-atm7
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c61-c1-rev.md F1 (C207, task review of Rq-4-2, review round 1)
+severity: HIGH
+class: "repository-creation scan of gates/ x the new registry lines: gates/__main__.py:200 `return _tool(\"init\", args)` (at 1d8f07b5, request Rq-4-2, landing at the end of Task 4e.3) matches tests/test_fixture_git_isolation.py:2459's pattern for a repository creation, so test_grandchild_creations_are_a_listed_limit (:2472) fails on both interpreters; on the parent 5ade9ef4 no gates/ or scripts/ line holds `\"init\",`; members: every line Rq-4-2 adds to gates/ that the scan's patterns match (C207 found only this one)"
+siblings: []
+cites:
+  - file: gates/__main__.py
+    lines: "200"
+    sha: 1d8f07b5
+  - file: tests/test_fixture_git_isolation.py
+    lines: "2459"
+    sha: 1d8f07b5
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 92c7de8a9ed90c603f4b01466f4b15eb770d4ce0
+    by: stream-config-61
+review_round: 1
+caused_by_change: true
+dimension: repository-creation scan of gates/ x the new registry lines
