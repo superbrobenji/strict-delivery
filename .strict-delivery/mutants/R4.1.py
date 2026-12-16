@@ -34,64 +34,41 @@
 # dropped R41-FE-18: small_signals' records argument, a call argument, not a condition (:84.1, line 100)
 # dropped R41-KY-7: safe_text's argument in the unknown-key message, a call argument, not a condition (:84.1, line 100)
 M = {
-    "R41-EX-2": ("gates/lib/dispatch.py", "    if type(value) is not kind:\n", "    if not isinstance(value, kind):\n"),
-    "R41-EX-C1": ("gates/lib/dispatch.py", "    _exact(\"line\", line, dict)\n", "    pass\n"),
-    "R41-EX-C2": ("gates/lib/dispatch.py", "    _exact(\"findings_ids\", findings_ids, list)\n", "    pass\n"),
-    "R41-EX-C3": ("gates/lib/dispatch.py", "    _exact(\"root\", root, str)\n", "    pass\n"),
-    "R41-EX-C4": ("gates/lib/dispatch.py", "    _exact(\"cfg\", cfg, dict)\n", "    pass\n"),
-    "R41-EX-C7": ("gates/lib/dispatch.py", "    _exact('line[\"plan\"]', line[\"plan\"], str)\n", "    pass\n"),
-    "R41-EX-C8": ("gates/lib/dispatch.py", "    _exact('line[\"task\"]', line[\"task\"], str)\n", "    pass\n"),
-    "R41-NI-1": ("gates/lib/dispatch.py", "if len(text) > MAX_DIGITS or", "if len(text) >= MAX_DIGITS or"),
-    "R41-NI-2": ("gates/lib/dispatch.py", "MAX_DIGITS or _ID_TEXT.fullmatch(text) is None:", "MAX_DIGITS and _ID_TEXT.fullmatch(text) is None:"),
-    "R41-NI-3": ("gates/lib/dispatch.py", "_ID_TEXT.fullmatch(text) is None:", "_ID_TEXT.fullmatch(text) is not None:"),
-    "R41-NI-4": ("gates/lib/dispatch.py", "_ID_TEXT = re.compile(r\"[1-9][0-9]*\")", "_ID_TEXT = re.compile(r\"[0-9][0-9]*\")"),
-    "R41-NI-6": ("gates/lib/dispatch.py", "is not a decimal id of 1 to %d digits'", "is not a decimal id of %d digits'"),
-    "R41-NI-8": ("gates/lib/dispatch.py", "        _exact('line[\"narrowed\"][%d]' % i, text, str)\n", "        pass\n"),
-    "R41-NI-9": ("gates/lib/dispatch.py", "    narrowed = _narrowed_ids(line[\"narrowed\"])\n", "    narrowed = []\n"),
-    "R41-FE-1": ("gates/lib/dispatch.py", "if 1 <= line[\"round\"] <= 4:\n        try:", "if 1 < line[\"round\"] <= 4:\n        try:"),
-    "R41-FE-2": ("gates/lib/dispatch.py", "if 1 <= line[\"round\"] <= 4:\n        try:", "if 0 <= line[\"round\"] <= 4:\n        try:"),
-    "R41-FE-3": ("gates/lib/dispatch.py", "if 1 <= line[\"round\"] <= 4:\n        try:", "if 1 <= line[\"round\"] < 4:\n        try:"),
-    "R41-FE-5": ("gates/lib/dispatch.py", "if signals[\"rule_n\"]:", "if not signals[\"rule_n\"]:"),
-    "R41-FE-7": ("gates/lib/dispatch.py", "if signals[\"converging\"] is False:", "if signals[\"converging\"] is None:"),
-    "R41-FE-8": ("gates/lib/dispatch.py", "if signals[\"ev_below_one\"] is False:", "if signals[\"ev_below_one\"] is not False:"),
-    "R41-FE-9": ("gates/lib/dispatch.py", "if signals[\"ev_below_one\"] is False:", "if signals[\"ev_below_one\"] is None:"),
-    "R41-FE-10": ("gates/lib/dispatch.py", "            return out + [\"signals: %s\" % e]\n", "            return out\n"),
-    "R41-FE-13": ("gates/lib/dispatch.py", "out.append(\"rule T not converging\")", "out.append(\"rule T does not converge\")"),
-    "R41-FE-14": ("gates/lib/dispatch.py", "out.append(\"expected next-round cost not below one round\")", "out.append(\"expected next-round cost is not below one round\")"),
-    "R41-GD-1": ("gates/gate_dispatch.py", "    if line is not None:            # read once", "    if line is None:            # read once"),
-    "R41-GD-2": ("gates/gate_dispatch.py", "                  and not small_reasons):", "                  and True):"),
-    "R41-GD-3": ("gates/gate_dispatch.py", "_line(res, \"dispatch.small\", small_reasons)", "_line(res, \"dispatch.small\", [])"),
-    "R41-KY-1": ("gates/lib/dispatch.py", "        if key not in line:\n", "        if key in line:\n"),
-    "R41-KY-2": ("gates/lib/dispatch.py", "        if key not in _KEYS:\n", "        if key in _KEYS:\n"),
-    "R41-KY-3": ("gates/lib/dispatch.py", "    for key in _KEYS:\n        if key not in line:\n", "    for key in _KEYS[1:]:\n        if key not in line:\n"),
-    "R41-KY-4": ("gates/lib/dispatch.py", "\"small_errors: line lacks key %s\"", "\"small_errors: line lacks the key %s\""),
+    # dropped R41-EX-2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped R41-EX-C1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped R41-EX-C2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped R41-EX-C3: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped R41-EX-C4: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped R41-EX-C7: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped R41-EX-C8: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped R41-NI-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped R41-NI-2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped R41-NI-3: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped R41-NI-4: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped R41-NI-6: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped R41-NI-8: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped R41-NI-9: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped R41-FE-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped R41-FE-2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped R41-FE-3: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped R41-FE-5: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped R41-FE-7: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped R41-FE-8: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped R41-FE-9: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped R41-FE-10: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped R41-FE-13: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped R41-FE-14: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped R41-GD-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped R41-GD-2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped R41-GD-3: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped R41-KY-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped R41-KY-2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped R41-KY-3: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped R41-KY-4: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
 }
 KILL = {
-    "R41-EX-2": ("tests.test_dispatch_lib",),
-    "R41-EX-C1": ("tests.test_dispatch_lib",), "R41-EX-C2": ("tests.test_dispatch_lib",),
-    "R41-EX-C3": ("tests.test_dispatch_lib",), "R41-EX-C4": ("tests.test_dispatch_lib",),
-    "R41-EX-C7": ("tests.test_dispatch_lib",), "R41-EX-C8": ("tests.test_dispatch_lib",),
-    "R41-NI-1": ("tests.test_dispatch_lib",), "R41-NI-2": ("tests.test_dispatch_lib",), "R41-NI-3": ("tests.test_dispatch_lib",),
-    "R41-NI-4": ("tests.test_dispatch_lib",), "R41-NI-6": ("tests.test_dispatch_lib",),
-    "R41-NI-8": ("tests.test_dispatch_lib",), "R41-NI-9": ("tests.test_dispatch_lib",),
-    "R41-FE-1": ("tests.test_gate_dispatch",), "R41-FE-2": ("tests.test_dispatch_lib",),
-    "R41-FE-3": ("tests.test_gate_dispatch",),
-    "R41-FE-5": ("tests.test_dispatch_lib", "tests.test_gate_dispatch"),
-    "R41-FE-7": ("tests.test_dispatch_lib", "tests.test_gate_dispatch"), "R41-FE-8": ("tests.test_dispatch_lib", "tests.test_gate_dispatch"),
-    "R41-FE-9": ("tests.test_dispatch_lib", "tests.test_gate_dispatch"), "R41-FE-10": ("tests.test_dispatch_lib", "tests.test_gate_dispatch"),
-    "R41-FE-13": ("tests.test_dispatch_lib", "tests.test_gate_dispatch"), "R41-FE-14": ("tests.test_dispatch_lib", "tests.test_gate_dispatch"),
-    "R41-GD-1": ("tests.test_gate_dispatch",), "R41-GD-2": ("tests.test_gate_dispatch",), "R41-GD-3": ("tests.test_gate_dispatch",),
-    "R41-KY-1": ("tests.test_dispatch_lib",), "R41-KY-2": ("tests.test_dispatch_lib",), "R41-KY-3": ("tests.test_dispatch_lib",),
-    "R41-KY-4": ("tests.test_dispatch_lib",),
 }
 GUARD = (
-    "R41-EX-2",
-    "R41-EX-C1", "R41-EX-C2", "R41-EX-C3", "R41-EX-C4", "R41-EX-C7", "R41-EX-C8",
-    "R41-NI-1", "R41-NI-2", "R41-NI-3", "R41-NI-4", "R41-NI-6", "R41-NI-8", "R41-NI-9",
-    "R41-FE-1", "R41-FE-2", "R41-FE-3", "R41-FE-5", "R41-FE-7", "R41-FE-8", "R41-FE-9",
-    "R41-FE-10", "R41-FE-13", "R41-FE-14",
-    "R41-GD-1", "R41-GD-2", "R41-GD-3",
-    "R41-KY-1", "R41-KY-2", "R41-KY-3", "R41-KY-4",
 )
 # dropped R41-EX-1: proven e8a238e6, owner 3b / V2-64
 # dropped R41-EX-3: proven e8a238e6, owner 3b / V2-64

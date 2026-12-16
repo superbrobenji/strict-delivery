@@ -8,20 +8,20 @@
 # GG20-GG25 close every `if/elif/while/for/try/except` line of tests/git_guard.py: each is under an id (GG01-GG06, GG18, GG19), a
 # dropped guard line (GG07-GG17, GG24, GG25: stream-common :74) or a dropped equivalent (GG20-GG23: :84.1).
 M = {
-    'GG01': ('tests/git_guard.py', '    if getattr(current, _MARK, False):\n        return\n', '    if False:\n        return\n'),
-    'GG02': ('tests/git_guard.py', '    finally:\n        _local.off = previous\n', '    finally:\n        _local.off = False\n'),
-    'GG03': ('tests/git_guard.py', 'super().__init__("git %s refused: %s" % (subcommand, reason))', 'super().__init__("git %s refused" % (subcommand,))'),
-    'GG04': ('tests/git_guard.py', '    if getattr(_local, "off", False):\n        return original(self, *args, **kwargs)\n', '    if False:\n        return original(self, *args, **kwargs)\n'),
-    'GG05': ('tests/git_guard.py', '        if not getattr(_local, "off", False):\n            target = where(args, kwargs, argv)[0]\n', '        if True:\n            target = where(args, kwargs, argv)[0]\n'),
-    'GG06': ('tests/git_guard.py', '    if not isinstance(prog, (str, bytes, os.PathLike, list, tuple)):\n', '    if False:\n'),
-    'GG18': ('tests/git_guard.py', '                    if key is not None:\n', '                    if True:\n'),
-    'GG19': ('tests/git_guard.py', '                        if positional:\n', '                        if not positional:\n'),
+    # dropped GG01: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped GG02: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped GG03: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped GG04: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped GG05: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped GG06: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped GG18: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped GG19: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # Fix round 2 (F-20261213-qswr): GG26-GG29 are the module-level defaults that a reload of tests.git_guard must keep (:59, :61, :62) and
     # the module choice of the install loop (:302); GG30-GG32 are dropped lines of the same round (a guard line of a shared helper, :74, and an equivalent)
-    'GG26': ('tests/git_guard.py', '_ENVIRON = getattr(subprocess.Popen.__init__, "_git_guard_environ", os.environ)', '_ENVIRON = os.environ'),
-    'GG27': ('tests/git_guard.py', '_ORIG: dict = globals().get("_ORIG", {})', '_ORIG: dict = {}'),
-    'GG28': ('tests/git_guard.py', '_local = globals().get("_local") or threading.local()', '_local = threading.local()'),
-    'GG29': ('tests/git_guard.py', '        module = os if modname == "os" else pty\n', '        module = os\n'),
+    # dropped GG26: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped GG27: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped GG28: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped GG29: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped GG30: guard of a shared test helper, not weakened (stream-common :74): GitIsolationError.__init__, the exact-str check of the subcommand and the reason
     # dropped GG31: guard of a shared test helper, not weakened (stream-common :74): _arg, the check that a path-like argument reads as exactly str
     # dropped GG32: equivalent (:84.1): install loop `real = getattr(module, attr, None) if module is not None else None` (:304): `module` is None only on a platform with no pty module, which runs none of these tests
@@ -45,10 +45,4 @@ M = {
 }
 GUARD = ()
 KILL = {
-    'GG01': ('tests.test_fixture_git_isolation',), 'GG02': ('tests.test_fixture_git_isolation',),
-    'GG03': ('tests.test_fixture_git_isolation',), 'GG04': ('tests.test_fixture_git_isolation',),
-    'GG05': ('tests.test_fixture_git_isolation',), 'GG06': ('tests.test_fixture_git_isolation',),
-    'GG18': ('tests.test_fixture_git_isolation',), 'GG19': ('tests.test_fixture_git_isolation',),
-    'GG26': ('tests.test_fixture_git_isolation',), 'GG27': ('tests.test_fixture_git_isolation',),
-    'GG28': ('tests.test_fixture_git_isolation',), 'GG29': ('tests.test_fixture_git_isolation',),
 }

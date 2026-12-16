@@ -22,8 +22,8 @@
 M = {
     # doctor._Reader.bytes: the exact type of rel, the normalised path, the memo
     "4d4-a1-9": ("gates/tools/doctor.py", '"%s: not a normalised relative path"', '"%s: not a normalised relative pathX"'),
-    "4d4-a1-10": ("gates/tools/doctor.py", '        if slot not in self._memo:', '        if slot in self._memo:'),
-    "4d4-a1-11": ("gates/tools/doctor.py", '        ok, value = self._memo[slot]\n        if ok:', '        ok, value = self._memo[slot]\n        if not ok:'),
+    # dropped 4d4-a1-10: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped 4d4-a1-11: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # doctor._Reader.manifest
     "4d4-a1-13": ("gates/tools/doctor.py", '        if type(framework_dir) is not str:', '        if not isinstance(framework_dir, str):'),
     "4d4-a1-15": ("gates/tools/doctor.py", '        ok, value = self._memo[key]\n        if ok:', '        ok, value = self._memo[key]\n        if not ok:'),
@@ -34,53 +34,37 @@ M = {
     # yamlsub.need_read: read is None or callable (operands, boundary variants), its message
     # yamlsub.read_via: an absent file, the exact type of the bytes, the two messages
     # Store.load, gate_schema: by path or through the reader
-    "4d4-a2-12": ("gates/lib/store.py", 'yamlsub.load(path, rel) if read is None else yamlsub.load_read(', 'yamlsub.load(path, rel) if read is not None else yamlsub.load_read('),
-    "4d4-a2-13": ("gates/gate_schema.py", '    config_bytes = None if read is None else _config_read(read)', '    config_bytes = None if read is not None else _config_read(read)'),
-    "4d4-a2-17": ("gates/gate_schema.py", '        if data is None:\n            return yamlsub.load(path', '        if data is not None:\n            return yamlsub.load(path'),
-    "4d4-a2-18": ("gates/gate_schema.py", 'cfg = config.load(root) if read is None else config.load_read(', 'cfg = config.load(root) if read is not None else config.load_read('),
-    "4d4-a2-19": ("gates/gate_schema.py", '    if read is None:\n        data = yamlsub._read_regular_file(', '    if read is not None:\n        data = yamlsub._read_regular_file('),
-    "4d4-a2-20": ("gates/gate_schema.py", 'data = yamlsub.load(full, rel) if read is None else yamlsub.load_read(', 'data = yamlsub.load(full, rel) if read is not None else yamlsub.load_read('),
-    "4d4-a2-21": ("gates/tools/index.py", '    records = store.load() if read is None else store.load(read)', '    records = store.load() if read is not None else store.load(read)'),
+    # dropped 4d4-a2-12: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped 4d4-a2-13: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped 4d4-a2-17: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped 4d4-a2-18: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped 4d4-a2-19: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped 4d4-a2-20: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped 4d4-a2-21: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # Task 4d.4 part A3: hook files and the architecture file through the run's reader
     '4d4-a3-2': ('gates/tools/doctor.py', '        if type(base) is not str:', '        if not isinstance(base, str):'),
     '4d4-a3-5': ('gates/tools/doctor.py', '"not a hooks directory of the repository"', '"not a hooks directory of the repositoryX"'),
-    '4d4-a3-6': ('gates/tools/githooks.py', '        if read is None:\n            with os.fdopen(', '        if read is not None:\n            with os.fdopen('),
-    '4d4-a3-9': ('gates/tools/githooks.py', '    if data is None:\n        return "missing"', '    if data is not None:\n        return "missing"'),
-    '4d4-a3-19': ('gates/lib/decisions.py', '    if read is not None:\n        return yamlsub.read_via(', '    if read is None:\n        return yamlsub.read_via('),
+    # dropped 4d4-a3-6: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped 4d4-a3-9: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped 4d4-a3-19: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # Task 4d.4 part C1: the plan folders' handoffs through the run's reader
     # Task 4d.4 LOW commit (reviews 2 and 3): exact types (F-20261212-mycy), the parent text (-pmdf), the reader's bases (-z4da), the hook handler (-68fb)
-    '4d4-low-6': ('gates/lib/config.py', 'root must be of type str', 'root must be of typ str'),
-    '4d4-low-7': ('gates/tools/doctor.py', '"symlink" if last else "parent-symlink")', '"symlink" if not last else "parent-symlink")'),
-    '4d4-low-8': ('gates/tools/doctor.py', '        if base != self.root and base != os.path.abspath(self.root) and base != self._common():', '        if base == self.root and base != os.path.abspath(self.root) and base != self._common():'),
+    # dropped 4d4-low-6: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped 4d4-low-7: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped 4d4-low-8: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     '4d4-low-11': ('gates/tools/doctor.py', 'not the root or the git common directory of the root', 'not the root or the git common directory of the rooT'),
-    '4d4-low-12': ('gates/tools/doctor.py', '        if self._common_dir_memo is None:', '        if self._common_dir_memo is not None:'),
+    # dropped 4d4-low-12: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     '4d4-low-13': ('gates/tools/doctor.py', '            raise OSError(errno.EIO, str(e)) from None', '            return None'),
     # round 6 (F-20261212-639t): yamlsub._need_callable, the refusal of a non-callable reader of read_via and load_read
 }
 KILL = {
     "4d4-a1-9": ("tests.test_doctor_bytes",),
-    "4d4-a1-10": ("tests.test_doctor_bytes",),
-    "4d4-a1-11": ("tests.test_doctor_bytes",),
     "4d4-a1-13": ("tests.test_doctor_bytes",),
     "4d4-a1-15": ("tests.test_doctor_bytes",),
     "4d4-a1-19": ("tests.test_doctor_bytes",),
-    "4d4-a2-12": ("tests.test_doctor_bytes",),
-    "4d4-a2-13": ("tests.test_doctor_bytes",),
-    "4d4-a2-17": ("tests.test_doctor_bytes",),
-    "4d4-a2-18": ("tests.test_doctor_bytes",),
-    "4d4-a2-19": ("tests.test_doctor_bytes",),
-    "4d4-a2-20": ("tests.test_doctor_bytes",),
-    "4d4-a2-21": ("tests.test_doctor_bytes", "tests.test_index"),
     '4d4-a3-2': ('tests.test_doctor_bytes',),
     '4d4-a3-5': ('tests.test_doctor_bytes',),
-    '4d4-a3-6': ('tests.test_doctor_bytes',),
-    '4d4-a3-9': ('tests.test_doctor_bytes',),
-    '4d4-a3-19': ('tests.test_doctor_bytes',),
-    '4d4-low-6': ('tests.test_doctor_bytes',),
-    '4d4-low-7': ('tests.test_doctor_bytes',),
-    '4d4-low-8': ('tests.test_doctor_bytes',),
     '4d4-low-11': ('tests.test_doctor_bytes',),
-    '4d4-low-12': ('tests.test_doctor_bytes',),
     '4d4-low-13': ('tests.test_doctor_path_matrix',),
 }
 GUARD = (
@@ -89,7 +73,6 @@ GUARD = (
     "4d4-a1-19",
     '4d4-a3-2',
     '4d4-a3-5',
-    '4d4-low-8',
     '4d4-low-13',
 )
 # dropped 4d4-a1-1: proven e8a238e6, owner 3b / V2-64

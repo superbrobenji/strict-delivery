@@ -50,8 +50,8 @@
 # CUT (stream-common :84.1 and :100, owner 2026-12-10 "cut them"; script ch/c27-scripts/c27_trim.py, run 27 child C33): 87 ids before, 57 kept, 30 dropped: every id whose unit is a call, constant or argument statement that is not a condition, not a guard statement and not a message. Kept per target file: doctor.py 57 of 87. Conditions, guard statements and message ids keep their ids.
 # RESTORED (F-20261210-hs7g, task review C34 of 9b6587f, run 28 child C35; stream-common :100, controller decision D-F1; scripts ch/c28-scripts/c28_classify.py and c28_restore.py): 3 of the ids cut above are guard statements under :100 and are back in M, KILL and GUARD, rows byte for byte as before the cut (the counts of the CUT comment are before this restore). (a) path-walk bound: d3-dr-113-1 d3-dr-114-3; a condition, one hand-picked id (D-255; not in GUARD): d3-dr-255-1.
 M = {
-    'd3-dr-59-2': ('gates/tools/doctor.py', '"is not valid UTF-8"', "'Xs not valid UTF-8'"),
-    'd3-dr-72-2': ('gates/tools/doctor.py', '    except OSError as e:\n        raise _Unreadable("cannot be read (%s)" % (e.strerror or type(e).__name__)) from None\n    try:', "    except OSError as e:\n        raise _Unreadable('Xannot be read (%s)' % (e.strerror or type(e).__name__)) from None\n    try:"),
+    # dropped d3-dr-59-2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped d3-dr-72-2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     'd3-dr-72-3': ('gates/tools/doctor.py', '    except OSError as e:\n        raise _Unreadable("cannot be read (%s)" % (e.strerror or type(e).__name__)) from None\n    try:', '    except OSError as e:\n        raise _Unreadable("cannot be read (%s)" % (False or type(e).__name__)) from None\n    try:'),
     'd3-dr-82-3': ('gates/tools/doctor.py', '                raise _Unreadable("cannot be read (%s)" % (e.strerror or type(e).__name__)) from None', '                raise _Unreadable("cannot be read (%s)" % (False or type(e).__name__)) from None'),
     'd3-dr-84-2': ('gates/tools/doctor.py', '                raise _Unreadable("is a symlink" if last else "parent %s is a symlink" % shown,\n', '                raise _Unreadable(\'Xs a symlink\' if last else "parent %s is a symlink" % shown,\n'),
@@ -61,12 +61,10 @@ M = {
     'd3-dr-113-1': ('gates/tools/doctor.py', '    for i in range(len(parts) - 1):', '    for i in range(len(parts) - 2):'),
     'd3-dr-114-3': ('gates/tools/doctor.py', '    for i in range(len(parts) - 1):\n        shown = "/".join(parts[:i + 1])', '    for i in range(len(parts) - 1):\n        shown = "/".join(parts[:i + 2])'),
     'd3-dr-132-1': ('gates/tools/doctor.py', '            link = False', '            link = True'),
-    'd3-dr-191-2': ('gates/tools/doctor.py', '    common = gitinfo._run(root, "rev-parse --git-common-dir", ["rev-parse", "--git-common-dir"])', '    common = gitinfo._run(root, \'Xev-parse --git-common-dir\', ["rev-parse", "--git-common-dir"])'),
-    'd3-dr-255-1': ('gates/tools/doctor.py', '    return any(_has_header(rd, root, d, n) for d in dirs for n in githooks.NAMES)', '    return all(_has_header(rd, root, d, n) for d in dirs for n in githooks.NAMES)'),
+    # dropped d3-dr-191-2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped d3-dr-255-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
 }
 KILL = {
-    'd3-dr-59-2': ('tests.test_doctor', 'tests.test_doctor_extras'),
-    'd3-dr-72-2': ('tests.test_doctor', 'tests.test_doctor_survivors'),
     'd3-dr-72-3': ('tests.test_doctor', 'tests.test_doctor_survivors'),
     'd3-dr-82-3': ('tests.test_doctor', 'tests.test_doctor_survivors'),
     'd3-dr-84-2': ('tests.test_doctor',),
@@ -76,8 +74,6 @@ KILL = {
     'd3-dr-113-1': ('tests.test_doctor',),
     'd3-dr-114-3': ('tests.test_doctor',),
     'd3-dr-132-1': ('tests.test_doctor', 'tests.test_doctor_survivors'),
-    'd3-dr-191-2': ('tests.test_doctor', 'tests.test_doctor_survivors'),
-    'd3-dr-255-1': ('tests.test_doctor_extras',),
 }
 GUARD = (
     'd3-dr-113-1',

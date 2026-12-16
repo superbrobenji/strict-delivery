@@ -9,40 +9,40 @@
 # gates/hooks/session_start.py and are killed by tests.test_hook_session_start. GUARD lists the ids that sit on a refusal,
 # the never-block catch or a path or input check.
 M = {
-    'PR-exact-isinstance': ('gates/hooks/post_read.py', '    if type(ctx) is not HookContext:\n', '    if not isinstance(ctx, HookContext):\n'),
-    'PR-exact-off': ('gates/hooks/post_read.py', '    if type(ctx) is not HookContext:\n', '    if False:\n'),
-    'PR-exact-msg': ('gates/hooks/post_read.py', '"ctx must be HookContext, got %s"', '"ctx must be a HookContext, got %s"'),
-    'PR-config-off': ('gates/hooks/post_read.py', '    if ctx.cfg is None:\n', '    if False:\n'),
-    'PR-config-return': ('gates/hooks/post_read.py', '        _report("config", ctx.cfg_error)\n        return Outcome()\n', '        _report("config", ctx.cfg_error)\n'),
-    'PR-input-isinstance': ('gates/hooks/post_read.py', '    if type(path) is not str:\n', '    if not isinstance(path, str):\n'),
-    'PR-input-off': ('gates/hooks/post_read.py', '    if type(path) is not str:\n', '    if False:\n'),
-    'PR-input-dict': ('gates/hooks/post_read.py', 'path = tool_input.get("file_path") if type(tool_input) is dict else None', 'path = tool_input.get("file_path")'),
+    # dropped PR-exact-isinstance: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped PR-exact-off: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped PR-exact-msg: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped PR-config-off: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped PR-config-return: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped PR-input-isinstance: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped PR-input-off: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped PR-input-dict: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped PR-input-label: the check name of the one input message, which PR-input-msg already mutates (duplicate message, line 70) (:84.1, line 100)
-    'PR-input-return': ('gates/hooks/post_read.py', 'must be a string")\n        return Outcome()\n', 'must be a string")\n'),
+    # dropped PR-input-return: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped PR-record-args: swaps the arguments of the receipts.record call; an argument, not a condition (:84.1, line 100)
     # dropped PR-record-agent: replaces an argument of the receipts.record call; an argument, not a condition (:84.1, line 100)
     # dropped PR-record-removed: removes the receipts.record call statement; a call, not a condition (:84.1, line 100)
-    'PR-catch-base': ('gates/hooks/post_read.py', '    except Exception as e:\n', '    except BaseException as e:\n'),
-    'PR-catch-escape': ('gates/hooks/post_read.py', '_report("record", safe_text(e) if', '_report("record", str(e) if'),
+    # dropped PR-catch-base: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped PR-catch-escape: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped PR-line-stream: swaps the stream of the one sys.stderr.write call; a call, not a condition (:84.1, line 100)
-    'SS-exact-isinstance': ('gates/hooks/session_start.py', '    if type(ctx) is not HookContext:\n', '    if not isinstance(ctx, HookContext):\n'),
-    'SS-exact-msg': ('gates/hooks/session_start.py', '"ctx must be HookContext, got %s"', '"ctx must be a HookContext, got %s"'),
-    'SS-handoff-reads-guard': ('gates/hooks/session_start.py', '        if not reasons:\n            try:\n                found =', '        if False:\n            try:\n                found ='),
+    # dropped SS-exact-isinstance: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped SS-exact-msg: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped SS-handoff-reads-guard: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped SS-handoff-reads-abs: replaces the path argument of the context.handoff_reads call; an argument, not a condition (:84.1, line 100)
-    'SS-handoff-reads-text': ('gates/hooks/session_start.py', 'reasons.append(str(e))', 'reasons.append("")'),
+    # dropped SS-handoff-reads-text: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped SS-handoff-reads-extend: removes the reads.extend(found) call statement; a call, not a condition (:84.1, line 100)
     # removed SS-reads-passed: its line (the _context_lines call) gained the counts argument (line 76); the id was a call argument, not a condition (line 100, :84.1)
     # removed SS-lines-wired: its line (the _context_lines call) gained the counts argument (line 76); the id was a call statement, not a condition (line 100, :84.1)
-    'SS-ctx-load-catch': ('gates/hooks/session_start.py', '    except GateError as e:\n        return ["FAIL hook.session-start.context: " + why(e)]', '    except ZeroDivisionError as e:\n        return ["FAIL hook.session-start.context: " + why(e)]'),
-    'SS-ctx-load-label': ('gates/hooks/session_start.py', '"FAIL hook.session-start.context: "', '"FAIL hook.session-start.context-file: "'),
+    # dropped SS-ctx-load-catch: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped SS-ctx-load-label: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # re-pointed SS-no-kinds-every (line 76): its return value became `out` (the handoff lines, F1)
-    'SS-no-kinds-every': ('gates/hooks/session_start.py', '        if not row.get("every"):\n            return out\n', '        if False:\n            return out\n'),
+    # dropped SS-no-kinds-every: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped SS-every-name: replaces the constant "every" in names = ["every"]; a constant, not a condition (:84.1, line 100)
     # dropped SS-kinds-order: reorders the names comprehension (its filter is unchanged); not a condition (:84.1, line 100)
-    'SS-every-kind': ('gates/hooks/session_start.py', 'kind = "plan" if name == "every" else name', 'kind = name'),
-    'SS-heading': ('gates/hooks/session_start.py', 'out.append("context %s:" % name)', 'out.append("context %s" % name)'),
-    'SS-fail-prefix': ('gates/hooks/session_start.py', '"FAIL hook.session-start.context.%s: " % name', '"FAIL hook.session-start.context: "'),
-    'SS-extras-all': ('gates/hooks/session_start.py', 'reads if name in context.HANDOFFS else []', 'reads'),
+    # dropped SS-every-kind: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped SS-heading: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped SS-fail-prefix: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped SS-extras-all: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped SS-extras-none: the other end of the one condition `name in context.HANDOFFS`, whose id SS-extras-all stays (one id per non-guard condition, line 70 and :84.1)
     # dropped SS-values-empty: replaces the values argument {} of the context.required call; an argument, not a condition (:84.1, line 100)
     'SS-required-catch': ('gates/hooks/session_start.py', '        except Exception as e:\n            out.append(fail + why(e))\n            continue', '        except GateError as e:\n            out.append(fail + why(e))\n            continue'),
@@ -65,32 +65,10 @@ M = {
     'SS-np-count': ('gates/hooks/session_start.py', 'for rel, n in counts if n > 0]', 'for rel, n in counts if n >= 0]'),
     # round 2 (mrjt): re-pointed, the message says `not added` since controller 23 (a read an `every` or non-taking entry prints is printed)
     'SS-np-msg': ('gates/hooks/session_start.py', '%d required reads not added', '%d required reads dropped'),
-    'SS-blob-catch': ('gates/hooks/session_start.py', 'except GateError as e:   # the library texts do not all name the file (review 1 F7)', 'except ZeroDivisionError as e:   # the library texts do not all name the file (review 1 F7)'),
-    'SS-blob-msg': ('gates/hooks/session_start.py', 'raise GateError("%s: %s" % (path, e)) from None', 'raise GateError("%s %s" % (path, e)) from None'),
+    # dropped SS-blob-catch: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped SS-blob-msg: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
 }
 KILL = {
-    'PR-exact-isinstance': ('tests.test_hook_entry',),
-    'PR-exact-off': ('tests.test_hook_entry',),
-    'PR-exact-msg': ('tests.test_hook_entry',),
-    'PR-config-off': ('tests.test_hook_entry',),
-    'PR-config-return': ('tests.test_hook_entry',),
-    'PR-input-isinstance': ('tests.test_hook_entry',),
-    'PR-input-off': ('tests.test_hook_entry',),
-    'PR-input-dict': ('tests.test_hook_entry',),
-    'PR-input-return': ('tests.test_hook_entry',),
-    'PR-catch-base': ('tests.test_hook_entry',),
-    'PR-catch-escape': ('tests.test_hook_entry',),
-    'SS-exact-isinstance': ('tests.test_hook_session_start',),
-    'SS-exact-msg': ('tests.test_hook_session_start',),
-    'SS-handoff-reads-guard': ('tests.test_hook_session_start',),
-    'SS-handoff-reads-text': ('tests.test_hook_session_start',),
-    'SS-ctx-load-catch': ('tests.test_hook_session_start',),
-    'SS-ctx-load-label': ('tests.test_hook_session_start',),
-    'SS-no-kinds-every': ('tests.test_hook_session_start',),
-    'SS-every-kind': ('tests.test_hook_session_start',),
-    'SS-heading': ('tests.test_hook_session_start',),
-    'SS-fail-prefix': ('tests.test_hook_session_start',),
-    'SS-extras-all': ('tests.test_hook_session_start',),
     'SS-required-catch': ('tests.test_hook_session_start',),
     'SS-required-catch-base': ('tests.test_hook_session_start',),
     'SS-unresolved-off': ('tests.test_hook_session_start',),
@@ -105,28 +83,8 @@ KILL = {
     'SS-np-any': ('tests.test_hook_session_start',),
     'SS-np-count': ('tests.test_hook_session_start',),
     'SS-np-msg': ('tests.test_hook_session_start',),
-    'SS-blob-catch': ('tests.test_hook_session_start',),
-    'SS-blob-msg': ('tests.test_hook_session_start',),
 }
 GUARD = (
-    'PR-exact-isinstance',
-    'PR-exact-off',
-    'PR-exact-msg',
-    'PR-config-off',
-    'PR-config-return',
-    'PR-input-isinstance',
-    'PR-input-off',
-    'PR-input-dict',
-    'PR-input-return',
-    'PR-catch-base',
-    'PR-catch-escape',
-    'SS-exact-isinstance',
-    'SS-exact-msg',
-    'SS-handoff-reads-text',
-    'SS-ctx-load-catch',
-    'SS-ctx-load-label',
-    'SS-no-kinds-every',
-    'SS-fail-prefix',
     'SS-required-catch',
     'SS-required-catch-base',
     'SS-unresolved-off',
@@ -140,8 +98,6 @@ GUARD = (
     'SS-np-any',
     'SS-np-count',
     'SS-np-msg',
-    'SS-blob-catch',
-    'SS-blob-msg',
 )
 # dropped PR-catch-gateerror: proven e8a238e6, owner 3b / V2-64
 # dropped PR-catch-label: proven e8a238e6, owner 3b / V2-64
