@@ -212,19 +212,15 @@ class OptionWriteHookTest(HookCase):
         os.mkdir(self.X)
         make_repo(self.X)
 
-    def same(self, split, plain, extra="", **kw):
+    def same(self, split, plain, **kw):
         """Revision 2 (RULE-A replaces ruling R2-7's target): the plain form keeps its target verdict (a refusal for the
-        subagent at cwd R); ``split`` is refused outright: ``extra`` (A9: the ``-c`` line of ruling N1 for an option ``-c``,
-        first by CDP2), then the compound write line with the scanner's reason."""
+        subagent at cwd R); ``split`` is refused outright with the compound write line with the scanner's reason alone (A9, as
+        read by F-20261216-k8mm, Q-PLG-FIX (a) 2026-12-16, plan :3335: a ``-c`` after the subcommand, ``branch -c x y`` or
+        ``switch -c y``, is the subcommand's own option, not git's global ``-c``: no ruling-N1 line)."""
         a, b = self.B(split, **kw), self.B(plain, **kw)
         self.refused(b, "target")
-        self.assertEqual((a.returncode, a.stdout, a.stderr), (2, "", extra + WLINE % shellscan.scan(split).reason), split)
+        self.assertEqual((a.returncode, a.stdout, a.stderr), (2, "", WLINE % shellscan.scan(split).reason), split)
         return a
-
-    @staticmethod
-    def c_line_for(opt):
-        """A9: a text holding the whole token ``-c`` after ``git`` (``branch -c x y``, ``switch -c y``) also gets ruling N1's line."""
-        return C_LINE if "-c" in opt.split(" ") else ""
 
     def test_non_plain_write_options_judged_as_the_plain_form(self):
         outside = "FAIL hook.bash.target: %s is not a worktree this caller may write in (allowed: %s); " % (self.R, self.W)
@@ -234,8 +230,8 @@ class OptionWriteHookTest(HookCase):
                     continue   # the text holds the token -C: see test_capital_c_option_is_read_as_the_global_option
                 plain = "git %s %s" % (sub, opt)
                 with self.subTest(command=plain):
-                    r = self.same(plain + "; ls", plain, self.c_line_for(opt), agent=self.agent_w)
-                    self.assertEqual(r.stderr, self.c_line_for(opt) + WLINE % "operator ;")
+                    r = self.same(plain + "; ls", plain, agent=self.agent_w)
+                    self.assertEqual(r.stderr, WLINE % "operator ;")
                     self.assertNotIn(outside, r.stderr)   # revision 2: no target step for the text
 
     @staticmethod
@@ -261,7 +257,7 @@ class OptionWriteHookTest(HookCase):
                     self.refused(p, "target")
                     self.assertIn("FAIL hook.bash.target: %s is not a worktree this caller may write in" % self.X, p.stderr)
                     for split, reason in ((plain + "; ls", "operator ;"), ("ls && " + plain, "operator &&")):
-                        want = (2, "", self.c_line_for(opt) + WLINE % reason)   # revision 2: refused outright, -c first
+                        want = (2, "", WLINE % reason)   # revision 2: refused outright (no -c line: F-20261216-k8mm)
                         s = self.B(split, agent=self.agent_w)
                         self.assertEqual((s.returncode, s.stdout, s.stderr), want, split)
                         s = self.B(split)   # the main session: the same refusal
@@ -273,17 +269,17 @@ class OptionWriteHookTest(HookCase):
                 with self.subTest(sub=sub, opt=opt):
                     self.passes(self.B("git %s %s" % (sub, opt)))
                     r = self.B("git %s %s; ls" % (sub, opt))
-                    # A9: `switch -c y; ls` holds the token -c after git: ruling N1's line first (CDP2)
-                    self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", self.c_line_for(opt) + WLINE % "operator ;"))
+                    # A9: `switch -c y; ls` holds `-c` after the subcommand: no ruling-N1 line (F-20261216-k8mm)
+                    self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", WLINE % "operator ;"))
 
     def test_forms_of_the_text(self):   # the sub and the option read through quotes, in either position of the text
         for command in ("ls && git checkout -B y", "git branch -\"D\" x; ls", "git bra\"\"nch -D x; ls",
                         "git 'branch' --del x; ls", "git branch -D x | cat", "(git switch -c z); ls", "ls; git switch --force-create z",
                         "git chec\\kout -b y; ls", "ls\ngit branch -f q HEAD"):
             with self.subTest(command=command):
-                r = self.B(command, agent=self.agent_w)   # revision 2 (R2-7 replaced): refused outright, -c first (N1)
-                c_line = C_LINE if " -c " in command else ""
-                self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", c_line + WLINE % shellscan.scan(command).reason))
+                r = self.B(command, agent=self.agent_w)   # revision 2 (R2-7 replaced): refused outright; `(git switch -c z); ls`
+                # holds `-c` after the subcommand, not git's global option: no -c line (F-20261216-k8mm)
+                self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", WLINE % shellscan.scan(command).reason))
                 self.assertNotIn("%s is not a worktree this caller may write in (allowed: %s)" % (self.R, self.W), r.stderr)
 
     def test_non_write_options_still_pass(self):   # pin P-d: the plain forms pass; the text forms are refused (RULE-A)
@@ -304,10 +300,10 @@ class OptionWriteHookTest(HookCase):
             with self.subTest(command=command):
                 r = self.B(command, agent=self.agent_w)
                 self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", WLINE % "operator ;"), command)
-        # A9 (ruling N1, stated cost): `-c` of another command after a `git` token reads as git's global `-c`: refused,
-        # and the text holds `branch`: the compound write line follows (CDP2)
+        # A9 (ruling N1) as read by F-20261216-k8mm (Q-PLG-FIX (a) 2026-12-16): `-c` of another command after a `git` command
+        # is not git's global `-c` (no stated cost any more); the text holds `branch`: the compound write line only
         r = self.B("git branch --list && ls -c x", agent=self.agent_w)
-        self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", C_LINE + WLINE % "operator &&"))
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", WLINE % "operator &&"))
 
 
 class RefusedEnvWriteTest(HookCase):
@@ -335,11 +331,10 @@ class RefusedEnvWriteTest(HookCase):
                 for actor, cwd, kw in self.actors():
                     with self.subTest(command=command, actor=actor):
                         r = self.B(command, cwd=cwd, **kw)
-                        # A9: `switch -c y` holds the token -c after git: ruling N1's line, then the compound write line
-                        # (revision 2, CDP2: env line, -c line, compound line)
+                        # A9, as read by F-20261216-k8mm: `switch -c y` holds `-c` after the subcommand, not git's global
+                        # option: the env line, then the compound write line (no -c line)
                         self.assertEqual((r.returncode, r.stdout, r.stderr),
-                                         (2, "", line + self.WAY + (C_LINE if write == "switch -c y" else "")
-                                          + WLINE % "the program is not git"))
+                                         (2, "", line + self.WAY + WLINE % "the program is not git"))
 
     def test_the_target_lines_follow_the_env_line(self):   # revision 2: the compound write line follows it, no target step
         for wrapper, line in self.WRAPPERS:
@@ -573,8 +568,13 @@ class GlobalCOptionTest(ActorCase):
     def test_A7_other_program_nice(self):
         self.refused_c("nice git -c a=b log")
 
-    def test_A7_stated_cost_a_c_option_of_another_command_after_git(self):
-        self.refused_c("git log; wc -c f")
+    def test_A7_a_c_option_of_another_command_after_git_is_not_the_global_option(self):   # was the stated cost of ruling N1
+        # F-20261216-k8mm (Q-PLG-FIX (a) 2026-12-16, plan :3335): git's global `-c` is read only before the subcommand
+        for command in ("git log; wc -c f", "echo git; ls -c x", "git grep -c foo; ls"):
+            for actor in self.actors():
+                with self.subTest(command=command, actor=actor[0]):
+                    r = self.run_actor(command, actor)
+                    self.assertNotIn("global-option.-c", r.stderr, command)
 
     def test_A7_shell_alias_body(self):   # `gc = !git -c a=b status`: the -c line, after the lines it gets today (the cwd target)
         for actor in self.actors():
@@ -612,7 +612,8 @@ class GlobalCOptionTest(ActorCase):
                     self.assertEqual(r.stderr.count(C_LINE), 1, r.stderr)
 
     def test_A8_other_options_named_c(self):   # `-c` after the subcommand is the subcommand's own option: plain forms unchanged
-        for command in ("git log -c", "git commit -c HEAD -m m", "git diff --cc", "git -C %s status" % self.W):
+        for command in ("git log -c", "git commit -c HEAD -m m", "git diff --cc", "git -C %s status" % self.W,
+                        "git grep -c -E x HEAD -- .; echo rc=$?", "git diff --stat | cut -c1-120 | head -5"):   # F-20261216-k8mm
             with self.subTest(command=command):
                 for actor in self.actors():
                     r = self.run_actor(command, actor)
@@ -729,7 +730,7 @@ class RuleAHookTest(ActorCase):
                                 ("git co -b y; ls", "operator ;"), ("git branch ';' -D x; ls", "operator ;"),
                                 ("git checkout '&' -b y; ls", "operator ;"), ("git branch $'-D' x; ls", "expansion")):
             self.refused_all(command, reason)
-        self.refused_all("git sw -c z; ls", "operator ;", first=C_LINE)   # H5: `-c` after git (ruling N1) first, CDP2
+        self.refused_all("git sw -c z; ls", "operator ;")   # H5: `-c` after the subcommand `sw`: no ruling-N1 line (F-20261216-k8mm)
 
     def test_H_inherited_git_dir(self):   # H10-H12 and F23, P3, P12: the inherited line, then the compound write line
         for command, reason in (("git reset --hard; ls", "operator ;"), ("bash -c 'git reset --hard'", NOT_GIT),
@@ -757,7 +758,7 @@ class RuleAHookTest(ActorCase):
                                 ("git branch -D x; ls", "operator ;"), ("git reset --hard; ls", "operator ;"),
                                 ("git branch --list; ls", "operator ;")):
             self.refused_all(command, reason)
-        self.refused_all("git branch --list && ls -c x", "operator &&", first=C_LINE)   # F3 (ruling N1's stated cost)
+        self.refused_all("git branch --list && ls -c x", "operator &&")   # F3: no stated cost any more (F-20261216-k8mm)
 
     def test_F_no_indicator_unchanged(self):   # F10, F11, F25, F30: PASS
         for command in ("git status; git log -1", "git log --oneline | head -5", "git log -1 | cat", "ls; git status"):

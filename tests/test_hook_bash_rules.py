@@ -25,7 +25,7 @@ from gates.tools import githooks
 from tests import hookrun
 from tests import test_bashpolicy as gl
 from tests.helpers import git, make_repo, minimal_config, within
-from tests.hook_bash_support import (ActorCase, C_LINE, cpu_seconds, FW, HOOK_BOUND, HookCase, N_FLAG_LINE, NOT_GIT, WAY,
+from tests.hook_bash_support import (ActorCase, cpu_seconds, FW, HOOK_BOUND, HookCase, N_FLAG_LINE, NOT_GIT, WAY,
     WLINE, write)
 
 
@@ -160,7 +160,7 @@ class G2AliasHookGeneratedTest(GeneratedHookCase):
         for i, body in enumerate(G2_H_BODIES + ('!git -c a=b reset', '!gi""t tag t')):
             git(self.R, "config", "alias.b", body)
             cfg["b"] = body
-            want = ([gl.O_CLINE] if "-c" in body else []) + [gl.O_WLINE % gl.O_NOT_GIT]
+            want = ([gl.O_CLINE] if gl.o_c_after_git(body[1:]) else []) + [gl.O_WLINE % gl.O_NOT_GIT]   # the `!` body's text (k8mm)
             classes.add(g2_h_class("git b", dict(cfg), "b"))
             self.check_lines(self.answer("git b", actors[i % 3]), (2, want), "body %r" % body, bad)
             calls += 1
@@ -485,6 +485,16 @@ class PlainScanNoProgramWordCOptionHookTest(HookCase):
         r = self.B("LANG='git -c a=b push'")
         self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", Z6CZ_C + "\n" + Z6CZ_W + "\n"))
 
+    def test_c_line_reported_forms_pass(self):   # F-20261216-k8mm: -c after the subcommand and in another program is not git's global -c
+        for command in ("git grep -c -E x HEAD -- .; echo rc=$?", "git diff --stat | cut -c1-120 | head -5",
+                        "git diff --stat | cut -c 1-120 | head -5"):
+            with self.subTest(command=command):
+                self.assertNotIn(Z6CZ_C, self.handle(command))
+                r = self.B(command)
+                self.assertNotIn("global-option.-c", r.stderr)
+        r = self.B("git log; git -c a=b x")   # control: a second git word with `-c` before its subcommand keeps the line
+        self.assertIn(Z6CZ_C, r.stderr)
+
     def test_D3c_controls(self):
         for command, want in (("LANG='git a=b push'", [Z6CZ_W]),   # no -c
                               ("LANG=x", []),   # no git
@@ -544,7 +554,8 @@ class R41NestedOperandHookTest(ActorCase):
                    lambda actor: "FAIL hook.bash.not-git: env option -S is refused; " + WAY + "\n" + WLINE % NOT_GIT)
 
     def test_unstated_a_and_b(self):   # accepted by controller 9, pinned as they are
-        self.exact("bash -c 'gi\"\"t -c a=b push'", lambda actor: WLINE % NOT_GIT)   # (a): no N1 -c line
+        # (a) was: no N1 -c line. F-20261216-k8mm R3' reads the split `gi""t` as a git word: `git -c a=b push`, the -c line first
+        self.exact("bash -c 'gi\"\"t -c a=b push'", lambda actor: Z6CZ_C + "\n" + WLINE % NOT_GIT)
         git(self.R, "config", "alias.zc", "!bash -c 'git co\"\"mmit -m m'")
         self.exact("git zc", lambda actor: WLINE % NOT_GIT)   # (b): the RULE-A line, not decision R2-2's alias line
 
@@ -692,9 +703,9 @@ class WcProgramsRunningAStringHookTest(ActorCase):
 
 def _r6_prefix_test(prefix):
     def test(self):
-        c_line = C_LINE if "-c" in prefix else ""
         for x, shell in zip(gl.R6_XS * 2, ("bash",) * 3 + ("sh",) * 3):   # the three feeding texts, bash and sh
-            self.exact("%s | %s %s" % (x, prefix, shell), lambda actor: c_line + R6_LINE)
+            # F-20261216-k8mm: `ionice -c 3` is no global -c of the git word of `x` (`ionice` ends its run): no N1 line
+            self.exact("%s | %s %s" % (x, prefix, shell), lambda actor: R6_LINE)
     return test
 
 
