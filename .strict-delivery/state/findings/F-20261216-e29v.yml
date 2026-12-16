@@ -1,0 +1,24 @@
+schema: finding/1
+id: F-20261216-e29v
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk32-rk3.md F1
+severity: HIGH
+class: "readers of git's global -c over the tokens of a comma-glued git word (R7): the tokens come from _runs, so a value option's value holding `/`, `.` or `=` is split, its first piece is consumed as the value and a later plain piece ends the run before the real -c (gates/lib/bashpolicy.py:884-892 at fc5dc0ae): {GIT,git},{-p,--bare,--paginate},{-C,--git-dir},--git-dir=/x,-c,3 (12 texts, True at 59d1c58a, False at fc5dc0ae; hook path `IFS=, ; x='git,-p,-C,--git-dir=/x,-c,core.pager=x,log'; $x`); and, the same at the parent, `git,-C,/a/b,-c,x=y,log`, `git,--git-dir,/a/b,-c,x=y,log`"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 7e4705d3e7b4e3b93db727abc0ed2fb346e1b0b6
+    by: controller-hk32
+parent: F-20261216-k8mm
+review_round: 3
+caused_by_change: true
+dimension: a value option's value inside a comma-glued git word
