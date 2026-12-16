@@ -152,13 +152,9 @@ M = {
     'N17': ('gates/hooks/pre_bash.py', 'ln.status == "FAIL" and ln.id == "githooks.pre-push" for ln in status.lines)\n        except GateError:\n            healthy = False\n        if healthy:\n            return Result("hook.bash.gates", [])\n        return githooks.pre_push_result', 'ln.status == "FAIL" and ln.id == "githooks.pre-commit" for ln in status.lines)\n        except GateError:\n            healthy = False\n        if healthy:\n            return Result("hook.bash.gates", [])\n        return githooks.pre_push_result'),
     'N18': ('gates/hooks/pre_bash.py', '        if healthy:\n            return Result("hook.bash.gates", [])\n        return githooks.pre_push_result', '        if not healthy:\n            return Result("hook.bash.gates", [])\n        return githooks.pre_push_result'),
     'N142': ('gates/hooks/pre_bash.py', '            healthy = not any(ln.status == "FAIL" and ln.id == "githooks.pre-push" for ln in status.lines)\n        except GateError:\n            healthy = False\n        if healthy:\n            return Result("hook.bash.gates", [])\n        return githooks.pre_push_result', '            healthy = not any(ln.status == "FAIL" and ln.id == "githooks.pre-push" for ln in status.lines)\n        except GateError:\n            healthy = True\n        if healthy:\n            return Result("hook.bash.gates", [])\n        return githooks.pre_push_result'),
-    # re-pointed N143 (merge of main df22e07: Task R3.2 split the commit's target return; a commit returns its root with the context lines)
-    'N143': ('gates/hooks/pre_bash.py', '        return lines + _context_lines(ctx, target, warns, p0.state_access), root\n', '        return lines + _context_lines(ctx, target, warns, p0.state_access), None\n'),
-    # new N143b (MF-3, F-20261213-7mps): the other half of the split N143 return, the commit-word text whose subcommand is not `commit`
-    # (`git push origin main:main commit`, `git branch -f main commit`); root -> None drops the base, push-source and update lines of the lists
-    'N143b': ('gates/hooks/pre_bash.py', '    return lines, root\n', '    return lines, None\n'),
-    # re-pointed N144 (merge: fix round 8 removed the dead `if call is not None` arm of this call, F-20261205-43fb)
-    'N144': ('gates/hooks/pre_bash.py', '        root, fails = target_root(scan, call.argv_C, p0)\n        return lines + fails, root\n', '        root, fails = target_root(scan, call.argv_C, p0)\n        return lines + fails, None\n'),
+    # dropped N143: :84.1 and line 100 (a return value `root` -> None, not a condition or guard)
+    # dropped N143b: :84.1 and line 100 (a return value `root` -> None, not a condition or guard)
+    # dropped N144: :84.1 and line 100 (a return value `root` -> None, not a condition or guard)
     # --- part 1b: the ref list. Text and the words it reads (REF_WORDS, LIST_SUBS), the character classes of a group name
     'N161': ('gates/lib/bashpolicy.py', 'REF_LINE = "FAIL hook.bash.ref: this agent works only on %s; " + _WAY', 'REF_LINE = "FAIL hook.bash.ref: this agent works on %s; " + _WAY'),
     'N162': ('gates/lib/bashpolicy.py', 'and none is recorded; " + _WAY', 'and none recorded; " + _WAY'),
@@ -248,6 +244,9 @@ M = {
     'F1-10': ('gates/lib/bashpolicy.py', '    if type(tops) is not frozenset or any(type(top) is not str for top in tops):\n', '    if any(type(top) is not str for top in tops):\n'),
     'F1-15': ('gates/lib/bashpolicy.py', '        return on_base and "--no-deref" not in args and any(', '        return on_base and any('),
     'F1-28': ('gates/lib/bashpolicy.py', 'not in ("false", "no", "off", "0")', 'not in ("false", "no", "off")'),
+    # dropped F1-29: :84.2 (`==` -> `>=` is a non-boundary comparison variant); F1-29b is its boundary variant
+    'F1-29b': ('gates/lib/bashpolicy.py', '(on_base and renames and len(words) == 1)', '(on_base and renames and len(words) != 1)'),
+    # K tests.test_bashpolicy.Fix1BaseMoversTest (test_u1_generated_class_seeded)
     'N169': ('gates/lib/bashpolicy.py', '_G_FIRST = frozenset("abcdefghijklmnopqrstuvwxyz0123456789")', '_G_FIRST = frozenset("abcdefghijklmnopqrstuvwxy0123456789")'),
     'N171': ('gates/lib/bashpolicy.py', '_BRANCH_FILTERS = frozenset(("--contains", "--no-contains",', '_BRANCH_FILTERS = frozenset(("--contains",'),
     'N173': ('gates/lib/bashpolicy.py', '_BRANCH_LISTING = frozenset(("--list", "--show-current", "--contains", "--no-contains",', '_BRANCH_LISTING = frozenset(("--list", "--show-current", "--contains",'),
@@ -265,11 +264,17 @@ M = {
     # dropped F2-4: :84.1 and line 100 (call at gates/lib/bashpolicy.py:1330, not a condition or guard)
     'F2-5': ('gates/lib/bashpolicy.py', 'or _fold(ref) == "heads/" + _fold(base))', 'or ref == "heads/" + base)'),
     'F2-8': ('gates/lib/bashpolicy.py', 'or args[1][:1] == "-" or args[2] != p.base:', 'or args[1][:1] == "-":'),
+    # dropped F2-9: :84.2 (`!=` -> `<` is a non-boundary comparison variant); F2-9b is its boundary variant
+    'F2-9b': ('gates/lib/bashpolicy.py', 'if len(args) != 3 or args[0] != "--ff-only"', 'if len(args) == 3 or args[0] != "--ff-only"'),
+    # K tests.test_bashpolicy.Fix2MoversTest (test_f1_ff_only_pulls_under_rebase_update_refs)
+    # re-pointed by narrowing round A: the `update` operand
     # dropped F2-16: :84.1 and line 100 (constant at gates/lib/bashpolicy.py:1389, not a condition or guard)
     'F2-18': ('gates/lib/bashpolicy.py', 'names.append(tracked if tracked else "origin")', 'names.append("origin")'),
     # dropped F2-20: :84.1 and line 100 (call at gates/lib/bashpolicy.py:1401, not a condition or guard)
     'F2-22': ('gates/lib/bashpolicy.py', '    if fold.startswith(("refs/heads/", "heads/")):\n        return True\n', '    if False:\n        return True\n'),
+    # re-pointed by narrowing round A (`_options` follows now)
     # dropped F2-31: equivalent: "remote" is in REF_WORDS (through WRITE_ACTIONS), so LIST_SUBS is the same frozenset without the explicit entry (probe, both interpreters: LIST_SUBS == frozenset(PUSH_WORDS + BASE_WORDS + UPDATE_WORDS + REF_WORDS) is True)
+    # re-pointed by narrowing round A
     # dropped F2-G1: :84.1 and line 100 (argument at gates/lib/gitinfo.py:544, not a condition or guard)
     # dropped F2-G2: :84.1 and line 100 (constant at gates/lib/gitinfo.py:549, not a condition or guard)
     # --- narrowing round A (F-20261210-jtu6 `remote prune`, -fbra `remote add -f --mirror`, -84kc `fetch.all`): ids NA-n, one per
@@ -394,13 +399,19 @@ M = {
     'GA-8': ('gates/lib/bashpolicy.py', 'any(seg in (".", "..") for seg in path.split("/"))', 'any(seg in ("..",) for seg in path.split("/"))'),
     'GA-9': ('gates/lib/bashpolicy.py', 'any(seg in (".", "..") for seg in path.split("/"))', 'any(seg in (".",) for seg in path.split("/"))'),
     'GA-11': ('gates/lib/bashpolicy.py', '        if name in _API_FLAGS:\n            if value is not None:\n', '        if name in _API_FLAGS:\n            if False:\n'),
+    # re-pointed at the merge (hooks 19): the gm side's deeper `if i >= len(args):` lines hold this text
     'GA-14': ('gates/lib/bashpolicy.py', '    if len(methods) > 1:\n', '    if len(methods) > 2:\n'),
     'GA-16': ('gates/lib/bashpolicy.py', '    if methods and graphql:\n', '    if False:\n'),
+    # dropped GA-17: :84.2 (`!=` -> `<` is a non-boundary comparison variant); GA-17b is its boundary variant
+    'GA-17b': ('gates/lib/bashpolicy.py', '    if len(endpoints) != 1:\n', '    if len(endpoints) == 1:\n'),
+    # K tests.test_hook_bash_rules.GhApiTest (test_ga14_other_options)
     'GA-18': ('gates/lib/bashpolicy.py', '    graphql = path == "graphql"\n', '    graphql = path != "graphql"\n'),
     'GA-19': ('gates/lib/bashpolicy.py', '        return "a field option is refused outside graphql" if fields else None\n', '        return None\n'),
     'GA-20': ('gates/lib/bashpolicy.py', '            if name not in _API_RAW:\n', '            if False:\n'),
     'GA-21': ('gates/lib/bashpolicy.py', '        if not eq:\n', '        if False:\n'),
-    'GA-22': ('gates/lib/bashpolicy.py', '    if len(queries) != 1:\n', '    if len(queries) < 1:\n'),
+    # dropped GA-22: :84.2 (`!=` -> `<` is a non-boundary comparison variant); GA-22b is its boundary variant
+    'GA-22b': ('gates/lib/bashpolicy.py', '    if len(queries) != 1:\n', '    if len(queries) == 1:\n'),
+    # K tests.test_hook_bash_rules.GhApiTest (test_ga12_query_source, test_ga13_graphql_beyond_the_query)
     'GA-23': ('gates/lib/bashpolicy.py', 'token in ("mutation", "mergepullrequest")', 'token in ("mergepullrequest",)'),
     'GA-24': ('gates/lib/bashpolicy.py', 'token in ("mutation", "mergepullrequest")', 'token in ("mutation",)'),
     'GA-25': ('gates/lib/bashpolicy.py', '_API_TOKEN = re.compile(r"[A-Za-z0-9_]+")', '_API_TOKEN = re.compile(r"[A-Za-z0-9]+")'),
@@ -466,8 +477,7 @@ KILL = {
     'N72b': ('tests.test_hook_bash_rules',), 'N72c': ('tests.test_hook_bash_rules',),
     'N72d': ('tests.test_hook_bash_rules',), 'N72e': ('tests.test_hook_bash_rules',), 'N140': ('tests.test_hook_bash_rules',),
     'N16': ('tests.test_hook_bash_rules',), 'N141': ('tests.test_hook_bash_rules',), 'N17': ('tests.test_hook_bash_rules',),
-    'N18': ('tests.test_hook_bash_rules',), 'N142': ('tests.test_hook_bash_rules',), 'N143': ('tests.test_hook_bash_rules',),
-    'N143b': ('tests.test_hook_bash_rules',), 'N144': ('tests.test_hook_bash_rules',),
+    'N18': ('tests.test_hook_bash_rules',), 'N142': ('tests.test_hook_bash_rules',),
     # part 1a continuation: killed by tests.test_bashpolicy Rows3b3Test (test_bypass_words_add_nothing_here,
     # test_deletion_without_a_ref) and PushRefspecLessTest.test_updates_of_a_refspec_less_push (N147)
     'N145': ('tests.test_bashpolicy',), 'N147': ('tests.test_bashpolicy',),
@@ -509,13 +519,14 @@ KILL = {
     'F1-10': ('tests.test_bashpolicy',),
     'F1-15': ('tests.test_bashpolicy',),
     'F1-28': ('tests.test_bashpolicy',),
+    'F1-29b': ('tests.test_bashpolicy',),
     'N169': ('tests.test_bashpolicy',),
     'N171': ('tests.test_bashpolicy',),
     'N173': ('tests.test_bashpolicy',),
     'N174': ('tests.test_bashpolicy',),
     'N262': ('tests.test_bashpolicy',),
     'F2-5': ('tests.test_bashpolicy',),
-    'F2-8': ('tests.test_bashpolicy',),
+    'F2-8': ('tests.test_bashpolicy',), 'F2-9b': ('tests.test_bashpolicy',),
     'F2-18': ('tests.test_bashpolicy',),
     'F2-22': ('tests.test_bashpolicy',),
     'NA-1': ('tests.test_bashpolicy',), 'NA-2': ('tests.test_bashpolicy',), 'NA-3': ('tests.test_bashpolicy',),
@@ -557,9 +568,9 @@ KILL = {
     'GA-7': ('tests.test_hook_bash_rules',), 'GA-8': ('tests.test_hook_bash_rules',), 'GA-9': ('tests.test_hook_bash_rules',),
     'GA-11': ('tests.test_hook_bash_rules',),
     'GA-14': ('tests.test_hook_bash_rules',),
-    'GA-16': ('tests.test_hook_bash_rules',), 'GA-18': ('tests.test_hook_bash_rules',),
+    'GA-16': ('tests.test_hook_bash_rules',), 'GA-17b': ('tests.test_hook_bash_rules',), 'GA-18': ('tests.test_hook_bash_rules',),
     'GA-19': ('tests.test_hook_bash_rules',), 'GA-20': ('tests.test_hook_bash_rules',), 'GA-21': ('tests.test_hook_bash_rules',),
-    'GA-22': ('tests.test_hook_bash_rules',), 'GA-23': ('tests.test_hook_bash_rules',), 'GA-24': ('tests.test_hook_bash_rules',),
+    'GA-22b': ('tests.test_hook_bash_rules',), 'GA-23': ('tests.test_hook_bash_rules',), 'GA-24': ('tests.test_hook_bash_rules',),
     'GA-25': ('tests.test_hook_bash_rules',),
     'GA-26': ('tests.test_hook_bash_rules',), 'GA-27': ('tests.test_hook_bash_rules',), 'GA-28': ('tests.test_hook_bash_rules',),
     'GA-29': ('tests.test_hook_bash_rules',), 'GA-30': ('tests.test_hook_bash_rules',), 'GA-31': ('tests.test_hook_bash_rules',),
@@ -583,8 +594,8 @@ GUARD = (
     'N211', 'N220', 'N221', 'N222', 'N227', 'N231',
     'N233', 'N240', 'N242', 'N246', 'N252', 'N253',
     'N254', 'N256', 'N257', 'N258', 'N259', 'N261',
-    'F1-1', 'F1-3', 'F1-5', 'F1-10', 'F1-15', 'F1-28',
-    'F2-5', 'F2-8',
+    'F1-1', 'F1-3', 'F1-5', 'F1-10', 'F1-15', 'F1-28', 'F1-29b',
+    'F2-5', 'F2-8', 'F2-9b',
     'F2-18', 'F2-22',
     'NA-1', 'NA-2', 'NA-3', 'NA-4', 'NA-5', 'NA-6', 'NA-10', 'NA-11', 'NA-12',
     'NB-1', 'NB-2', 'NB-4', 'NB-5',
@@ -599,7 +610,7 @@ GUARD = (
     'GM-30', 'GM-31',
     # part 1c-B: every GA id sits on a guard condition (GA-26..GA-39: fix round 4 group B)
     'GA-26', 'GA-27', 'GA-28', 'GA-29', 'GA-30', 'GA-31', 'GA-32', 'GA-33', 'GA-34', 'GA-35', 'GA-36', 'GA-37', 'GA-38', 'GA-39',
-    'GA-1', 'GA-2', 'GA-4', 'GA-5', 'GA-6', 'GA-7', 'GA-8', 'GA-9', 'GA-11', 'GA-14', 'GA-16', 'GA-18', 'GA-19', 'GA-20', 'GA-21', 'GA-22', 'GA-23', 'GA-24', 'GA-25',
+    'GA-1', 'GA-2', 'GA-4', 'GA-5', 'GA-6', 'GA-7', 'GA-8', 'GA-9', 'GA-11', 'GA-14', 'GA-16', 'GA-17b', 'GA-18', 'GA-19', 'GA-20', 'GA-21', 'GA-22b', 'GA-23', 'GA-24', 'GA-25',
     # fix round 5 (F-20261212-7hkt): both except clauses are refusal conditions
     'LS-1', 'LS-2',
 )
@@ -621,7 +632,6 @@ GUARD = (
 # dropped F1-25: proven 7717261c, owner 3b / V2-64
 # dropped F1-26: proven 7717261c, owner 3b / V2-64
 # dropped F1-27: proven 7717261c, owner 3b / V2-64
-# dropped F1-29: proven 7717261c, owner 3b / V2-64
 # dropped F1-30: proven 7717261c, owner 3b / V2-64
 # dropped F1-31: proven 7717261c, owner 3b / V2-64
 # dropped F1-32: proven 7717261c, owner 3b / V2-64
@@ -649,13 +659,11 @@ GUARD = (
 # dropped F2-32: proven 7717261c, owner 3b / V2-64
 # dropped F2-33: proven 7717261c, owner 3b / V2-64
 # dropped F2-6: proven 7717261c, owner 3b / V2-64
-# dropped F2-9: proven 7717261c, owner 3b / V2-64
 # dropped F2-G3: proven 7717261c, owner 3b / V2-64
 # dropped GA-10: proven 7717261c, owner 3b / V2-64
 # dropped GA-12: proven 7717261c, owner 3b / V2-64
 # dropped GA-13: proven 7717261c, owner 3b / V2-64
 # dropped GA-15: proven 7717261c, owner 3b / V2-64
-# dropped GA-17: proven 7717261c, owner 3b / V2-64
 # dropped N193: proven 7717261c, owner 3b / V2-64
 # dropped N196: proven 7717261c, owner 3b / V2-64
 # dropped N20: proven 7717261c, owner 3b / V2-64

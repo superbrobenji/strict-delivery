@@ -433,8 +433,6 @@ def lint(root):
 
 # Every break at the head the module was written at (block/records-lint on ed1c09d3), each with the stream that owns its table.
 KNOWN_BREAKS = (
-    ("3b.2-F", "P2C-7", "84.1"),  # hooks: gates/lib/bashpolicy.py:551, a second id on a non-guard condition
-    ("3b.3", "GA-22", "84.2"),  # bash: gates/lib/bashpolicy.py:2019, != to <
     ("3b.3", "GM-5", "70"),  # bash: gates/lib/bashpolicy.py:2054, a second id on one message token
     ("3b.3", "N262", "70"),  # bash: gates/lib/bashpolicy.py:1771, a second id on one message token
     ("4d-mutants", "d3-dr-158-1", "84.2"),  # config: gates/tools/doctor.py:258, >= to <

@@ -55,6 +55,7 @@ M = {
     # bashpolicy.py:370 nonguard: comprehension filter of the alias names
     # bashpolicy.py:371 nonguard: alias worklist loop
     # bashpolicy.py:373 nonguard: alias cycle bookkeeping
+    # re-pointed (hooks 19, line 76): part 1c-B's `_merge_args_reason` adds a second `if name in seen:` at this indent
     # bashpolicy.py:377 guard: alias words reached from a git token
     'CV-B377-1': ('gates/lib/bashpolicy.py', '            if expansion.startswith("!"):\n', '            if expansion.startswith("!x"):\n'),
     # bashpolicy.py:378 ported: ch/hk2-3b2-mutants-task.py M39
@@ -244,7 +245,7 @@ KILL = {
     'CV-P153-2': ('tests.test_hook_bash', 'tests.test_hook_bash_actors'),
     'CV-P153-3': ('tests.test_hook_bash', 'tests.test_hook_bash_actors'),
     'CV-P159-1': ('tests.test_hook_bash', 'tests.test_hook_bash_actors'),
-    'CV-P168-1': ('tests.test_hook_bash',),
+    'CV-P168-1': ('tests.test_hook_bash_rules',),   # d0a51133 moved test_input_line_for_a_tool_input_that_is_not_a_dict to test_hook_bash_rules
     'CV-task-M41': ('tests.test_hook_bash',),
     'CV-P179-1': ('tests.test_hook_bash', 'tests.test_hook_bash_rules'),
 }
