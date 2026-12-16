@@ -512,7 +512,10 @@ def _plan_blocks(root: str, cfg: dict, version: str) -> tuple:
     """Step 3 (plan :4848): ``(writes, conflicts, notes)`` of the two managed blocks, each re-rendered at ``version`` or
     inserted when absent (``managed.plan``); with any conflict, no write. Each file is read once, before ``managed.plan``
     reads it (F-20261215-jday): the ``old`` text of a row is the text the check pass later compares, so a change between
-    the two reads is a conflict there and never a silent overwrite."""
+    the two reads is a conflict there and never a silent overwrite. A row whose first read gave no text is never a write
+    either (F-20261215-shge, R39-1): a conflict state at the first read (a symlink, a FIFO, a directory, not UTF-8) is the
+    conflict ``managed.plan`` gives for it, whatever the second read found; an absent file is read once more after
+    ``managed.plan``, and one that is present by then is a conflict, as ``managed.apply``'s create would write over it."""
     try:
         bodies = {"claude-block": templates.claude_block_body(cfg), "gitignore-block": templates.gitignore_block_body(cfg)}
     except GateError as e:
@@ -523,10 +526,23 @@ def _plan_blocks(root: str, cfg: dict, version: str) -> tuple:
         actions, conflicts = managed.plan(root, writes, version)
     except managed.ManagedError as e:
         return (), [str(e)], []
-    out = []
+    out, refused = [], []
     for path, new in actions:
         state = read[path]
-        out.append((path, state[1] if state[0] == "text" else None, new))  # None: the first read gave no text (absent, symlink, FIFO, directory, not UTF-8)
+        if state[0] == "conflict":  # R39-1: a file that was not text at the first read is never created over, whatever it is now
+            refused.append("%s: %s" % (path, state[1]))
+            continue
+        if state[0] == "absent":  # managed.apply's create accepts a block-only or block-appended file at the write: look again
+            try:
+                again = managed._inspect(root, path)
+            except managed.ManagedError as e:
+                return (), [str(e)], []
+            if again[0] != "absent":  # whatever is there now (text, or a kind that is not text) exists and is not the framework's
+                refused.append("%s: %s" % (path, managed._NOT_MANAGED))
+                continue
+        out.append((path, state[1] if state[0] == "text" else None, new))  # None: absent at both reads
+    if refused:
+        out, conflicts = [], list(conflicts) + refused
     notes = []
     state = read[managed._KIND_FILE["gitignore-block"]]
     if state[0] == "text":
@@ -655,8 +671,8 @@ CREATE, REPLACE, STORE = "create", "replace", "store"  # ``managed.apply``, ``ma
 
 
 def _file_writer(old: Optional[str]) -> str:
-    """The writer of a row of ``plan.writes`` (R39-1): a file whose first read at the plan gave no text (``old is None``: absent, or a
-    symlink, a FIFO, a directory or not UTF-8 at that read) is created by ``managed.apply``; every file read as text, empty
+    """The writer of a row of ``plan.writes`` (R39-1): a file absent at the plan (``old is None``; a block file that was not text at
+    the first read is a conflict of ``_plan_blocks``, F-20261215-shge, no row) is created by ``managed.apply``; every file read as text, empty
     (``old == ""``) or not (the config, a block file, a workflow), is replaced by ``managed.overwrite`` with ``old`` as the text it expects."""
     return CREATE if old is None else REPLACE
 
@@ -790,8 +806,8 @@ def _put_record(root: str, cfg: dict, rel: str, old: str, new: str) -> None:
 
 
 def _put(root: str, path: str, old: Optional[str], new: str) -> None:
-    """A file of ``plan.writes``: a file whose first read at the plan gave no text (``old is None``: absent, or a symlink, a FIFO,
-    a directory or not UTF-8 at that read) through ``managed.apply``; every file read as text at the plan, empty (``old == ""``) or
+    """A file of ``plan.writes``: a file absent at the plan (``old is None``; a block file that was not text at the first read is a
+    conflict of ``_plan_blocks``, F-20261215-shge) through ``managed.apply``; every file read as text at the plan, empty (``old == ""``) or
     not (the config, a block file, a workflow), through ``managed.overwrite``, which re-reads the file and refuses a change since
     the plan, inside a managed block or outside it (Q5 (a), R39-1). ``_file_writer`` makes the choice, as the plan's check pass does."""
     if _file_writer(old) == CREATE:

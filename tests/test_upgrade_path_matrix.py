@@ -777,7 +777,7 @@ class UpgradePathMatrixTest(CellVerdicts):
                            never_opened=True)
 
     # The omitted `--ci` with a symlinked workflow (S4, S5, S6) is NOT here: HR-WF1 (domain :367) says "omitted flag: refused as
-    # a conflict `is a symlink`"; `plan` exits 0 and prints `no changes` (upgrade.py:560-561 leaves the path alone when `--ci`
+    # a conflict `is a symlink`"; `plan` exits 0 and prints `no changes` (upgrade.py:576-577 leaves the path alone when `--ci`
     # is omitted). Reported as an unrelated finding (c55-4e1-g2b.md).
 
     def test_pm_workflow_parent(self):  # row RP13 (HR-WF4): C, P_gh, P_wf S2, S4-S9; S1
@@ -1005,7 +1005,7 @@ class UpgradePathMatrixTest(CellVerdicts):
         self.record_cells(cells, c_hook_names)
 
     # The 25 cells of Q-CFG55-1 (F-20261216-amtt, F-20261216-4ham): a non-directory at P_plandir (a glob segment, skipped by
-    # schema.py:879-891) and a foreign workflow object or parent with `--ci` omitted (dropped by upgrade.py:560-561); the rows
+    # schema.py:879-891) and a foreign workflow object or parent with `--ci` omitted (dropped by upgrade.py:576-577); the rows
     # (domain :829, HR-WF1, HR-WF4) say refused. The owner's answer is open, so nothing is pinned.
     Q_CFG55 = (
         "P_plandir.S2.C", "P_plandir.S7.C", "P_plandir.S8.C", "P_plandir.S9.C",

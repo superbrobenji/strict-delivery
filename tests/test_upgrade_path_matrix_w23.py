@@ -12,7 +12,7 @@ the second ``os.stat`` of the slot's name inside ``managed.remove`` (the identit
 first runs ``plan`` and asserts that it names exactly that write or removal, so the window has teeth. Expected texts are written by
 hand from the domain rows (task-4e.1-domain.md :844-847) and the managed.py messages at their source lines (``_NOT_MANAGED``
 managed.py:38; ``_ABSENT``, ``_PARENT``, ``_refused`` :664-670; ``_cannot`` :673-675; ``_replace`` :763-791; ``_unlink`` :794-802;
-``_still`` :731-741), printed by upgrade as ``FAIL upgrade.write: <text>`` and ``written: nothing`` (upgrade.py:889-890 text
+``_still`` :731-741), printed by upgrade as ``FAIL upgrade.write: <text>`` and ``written: nothing`` (upgrade.py:905-906 text
 shape); never read from a run of the code under test."""
 import contextlib
 import hashlib
@@ -34,7 +34,7 @@ NOT_MANAGED = "exists and is not framework-managed"  # managed.py:38
 ABSENT = "does not exist"  # managed.py:664
 DIRECTORY = "Is a directory"  # EISDIR strerror: ``os.replace`` of a file over a directory (domain :541 P-M4)
 # W3, P_hooks (RP26 read so for this slot: decision of controller C56, run 56, owner delegation on wording, stream-config-56-log.md
-# :21): a shim is removed with the hooks directory itself as ``root`` (upgrade.py:670-675), so a swapped hooks directory is refused
+# :21): a shim is removed with the hooks directory itself as ``root`` (upgrade.py:686-691), so a swapped hooks directory is refused
 # by the root checks, not as ``parent <p> is not a directory``. The behaviour is the row's (exit 1, ``written: nothing``, nothing
 # unlinked, the outside tree equal); the two texts are written by hand from their managed.py source lines.
 ROOT_NOT_DIR = "root: not a directory"  # managed.py:208-209 (_check_root: ``root == "" or not os.path.isdir(root)``): S2, S6-S9
@@ -253,7 +253,7 @@ def refused(path, reason):
 
 # W2 targets of a slot's write, as the path the writer is called with (a managed.py refusal names it).
 CHILD = {"CFG": pm.CFG, "CLM": "CLAUDE.md", "GI": ".gitignore", "WF": pm.WF, "P_sd": pm.CFG, "P_gh": pm.WF, "P_wf": pm.WF}
-# W3: the path ``managed.remove`` is called with (upgrade.py:670-675: a shim is removed from its own directory, by name).
+# W3: the path ``managed.remove`` is called with (upgrade.py:686-691: a shim is removed from its own directory, by name).
 REMOVED = {"WF": pm.WF, "HK1": "pre-commit", "HK2": "pre-push", "P_gh": pm.WF, "P_wf": pm.WF, "P_hooks": "pre-commit"}
 FILE_SLOTS_W2, PARENTS_W2 = ("CFG", "CLM", "GI", "WF"), ("P_sd", "P_gh", "P_wf")
 RECORDED_W2 = ("REC", "HK1", "HK2", "P_hooks", "P_state", "P_dec")

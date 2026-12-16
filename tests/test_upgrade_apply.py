@@ -13,6 +13,7 @@ import itertools
 import os
 import random
 import shutil
+import socket
 import stat
 import subprocess
 import unittest
@@ -23,7 +24,7 @@ from gates.lib import config, gitinfo, managed, migrations, schema, yamlsub
 from gates.lib.result import Line, Result, run_check
 from gates.lib.store import Store
 from gates.tools import doctor, githooks, upgrade
-from tests.helpers import INT_LIMITS, commit_all, git, int_limit, make_repo, minimal_config, root_forms, within
+from tests.helpers import INT_LIMITS, commit_all, git, int_limit, make_repo, minimal_config, root_forms, watched, within
 from tests.test_upgrade import (CFG, CLAUDE_MD, CURRENT, DEC_DIR, FOREIGN, GITIGNORE, GI_BODY, HANDOFF, ID_D, NEW, NOTE_FOREIGN,
                                 OLD, PV, USAGE, WF, FakeStep, Extras, claude_block, ignore_block, put, read_text, snap, workflow)
 
@@ -1397,3 +1398,189 @@ class TestPlanCheckMoment(Apply):
                         got = self.run_main(sub, "--root", top)
                     self.assertEqual(got, (1, CK_REFUSED % ("apply refused: %s: %s" % (rel, NOT_MANAGED)), ""))
                     self.assertEqual((fc.calls, self.read(top, rel), seen), ([], edited, [("text", "")]))
+
+    BLOCK_FILES = ((CLAUDE_MD, claude_block), (GITIGNORE, ignore_block))  # the two files of ``_plan_blocks`` and their renders
+
+    def other_block_file(self, rel):
+        return [(r, make) for r, make in self.BLOCK_FILES if r != rel][0]
+
+    def test_plan_block_kind_changed_while_planning(self):  # SG1-SG3, SG5, F-20261215-shge: CK-B13 for a first read that gave no text
+        # R39-1: a block file that is a link, a FIFO, a socket, a character device, a directory or not UTF-8 at upgrade's first read
+        # and a text file (a stale block) at managed.plan's read is a conflict with the first read's text, never a CREATE over the text
+        fake_chr = os.stat_result((stat.S_IFCHR | 0o600, 1, 1, 1, 0, 0, 0, 0, 0, 0))  # S9 of the path matrix: a lstat result, no root
+        links = ("link inside", "link outside", "dangling link")
+        kinds = links + ("FIFO", "socket", "character device", "directory", "not UTF-8")
+        real, real_lstat = managed._inspect, os.lstat
+        for (rel, make), kind, second, sub in itertools.product(self.BLOCK_FILES, kinds, ("text", "absent"), ("plan", "apply")):
+            with self.subTest(file=rel, first=kind, second=second, sub=sub):
+                slug = "shge-%s-%s-%s-%s" % (rel.strip("."), kind.replace(" ", ""), second, sub)
+                top, stale = self.fresh(slug), make("0.0.9")
+                path, (other, other_make) = os.path.join(top, rel), self.other_block_file(rel)
+                put(path, stale)
+                commit_all(top, "stale block")
+                target = before = None
+                if kind in ("link inside", "link outside"):
+                    target = os.path.join(top if kind == "link inside" else self.tmp, slug + "-target.txt")
+                    put(target, "x\n")
+                    os.chmod(target, 0o640)
+                    before = (self.read_bytes(target), stat.S_IMODE(os.stat(target).st_mode))
+                    os.unlink(path)
+                    os.symlink(target, path)
+                elif kind == "dangling link":
+                    os.unlink(path)
+                    os.symlink(slug + "-no-such-target", path)
+                elif kind == "FIFO":
+                    os.unlink(path)
+                    os.mkfifo(path)
+                elif kind == "socket":
+                    os.unlink(path)
+                    here = os.getcwd()
+                    os.chdir(top)
+                    try:
+                        sock = socket.socket(socket.AF_UNIX)
+                        self.addCleanup(sock.close)
+                        sock.bind(rel)
+                    finally:
+                        os.chdir(here)
+                elif kind == "directory":
+                    os.unlink(path)
+                    os.mkdir(path)
+                elif kind == "not UTF-8":
+                    put(path, b"\xff\xfe\n")
+                reason = "is a symlink" if kind in links else NOT_MANAGED
+                seen, armed = [], []
+
+                def lstat(p, *a, **kw):
+                    if armed and os.path.basename(p) == rel and os.path.realpath(os.path.dirname(p)) == os.path.realpath(top):
+                        return fake_chr  # the character device: only upgrade's own first read sees it
+                    return real_lstat(p, *a, **kw)
+
+                def spy(root, name):
+                    if name != rel or seen:
+                        return real(root, name)
+                    if kind == "character device":
+                        armed.append(True)
+                    try:
+                        state = real(root, name)
+                    finally:
+                        armed.clear()
+                    seen.append(state)  # upgrade's own read of ``old``: the file becomes a text file with a stale block (or is removed) right after it
+                    if os.path.isdir(path) and not os.path.islink(path):
+                        os.rmdir(path)
+                    else:
+                        os.unlink(path)
+                    if second == "text":
+                        put(path, stale)
+                    return state
+                with mock.patch.object(managed, "_inspect", side_effect=spy), mock.patch.object(os, "lstat", side_effect=lstat), \
+                        FakeChecks() as fc:
+                    ran, got = watched(lambda: self.run_main(sub, "--root", top))  # a FIFO opened by name would hang here
+                self.assertEqual(ran, "ok", got)
+                self.assertEqual(got, (1, CK_REFUSED % ("%s: %s" % (rel, reason)), ""))
+                self.assertEqual((seen, fc.calls, self.read(top, other)), ([("conflict", reason)], [], other_make()))
+                if second == "text":
+                    self.assertEqual(self.read(top, rel), stale)
+                else:  # the first read's conflict is refused although the file is gone by the second: nothing is created
+                    self.assertFalse(os.path.lexists(path))
+                if target is not None:
+                    self.assertEqual((self.read_bytes(target), stat.S_IMODE(os.stat(target).st_mode)), before)
+        for (rel, make), sub in itertools.product(self.BLOCK_FILES, ("plan", "apply")):  # SG5: no swap, the stale block is replaced
+            with self.subTest(control=rel, sub=sub):
+                top = self.fresh("shge-ctl-%s-%s" % (rel.strip("."), sub))
+                put(os.path.join(top, rel), make("0.0.9"))
+                commit_all(top, "stale block")
+                with FakeChecks():
+                    got = self.run_main(sub, "--root", top)
+                self.assertEqual((got[0], got[2]), (0, ""), got)
+                self.assertEqual(self.read(top, rel), make("0.0.9") if sub == "plan" else make())
+
+    def test_plan_block_appeared_while_planning(self):  # SG4, SG5, F-20261215-shge: CK-B13 for a block file absent at the first read
+        # absent at upgrade's first read and a text file at managed.plan's read: managed.apply's create would write the text file
+        # (its re-check accepts a block-only or block-appended file), so it is a conflict here, as the replace of a text file is
+        texts = (("foreign text", lambda make: "mine\n", False), ("stale block", lambda make: make("0.0.9"), False),
+                 ("empty file", lambda make: "", False), ("current block", lambda make: make(), True))
+        real = managed._inspect
+        for (rel, make), (name, text, same), sub in itertools.product(self.BLOCK_FILES, texts, ("plan", "apply")):
+            with self.subTest(file=rel, second=name, sub=sub):
+                top = self.fresh("shge-abs-%s-%s-%s" % (rel.strip("."), name.replace(" ", ""), sub))
+                path, (other, other_make) = os.path.join(top, rel), self.other_block_file(rel)
+                os.unlink(path)
+                commit_all(top, "no block file")
+                seen = []
+
+                def spy(root, p):
+                    state = real(root, p)
+                    if p == rel and not seen:  # upgrade's own read of ``old``: the file appears right after it
+                        seen.append(state)
+                        put(path, text(make))
+                    return state
+                with mock.patch.object(managed, "_inspect", side_effect=spy), FakeChecks() as fc:
+                    got = self.run_main(sub, "--root", top)
+                self.assertEqual((seen, self.read(top, rel), self.read(top, other)), ([("absent",)], text(make), other_make()))
+                if same:  # the file is already the render: no row, nothing to write or refuse
+                    self.assertEqual((got[0], got[2]), (0, ""), got)
+                else:
+                    self.assertEqual(got, (1, CK_REFUSED % ("%s: %s" % (rel, NOT_MANAGED)), ""))
+                    self.assertEqual(fc.calls, [])
+        for (rel, make), sub in itertools.product(self.BLOCK_FILES, ("plan", "apply")):  # SG5: no swap, the absent file is created
+            with self.subTest(control=rel, sub=sub):
+                top = self.fresh("shge-actl-%s-%s" % (rel.strip("."), sub))
+                os.unlink(os.path.join(top, rel))
+                commit_all(top, "no block file")
+                with FakeChecks():
+                    got = self.run_main(sub, "--root", top)
+                self.assertEqual((got[0], got[2]), (0, ""), got)
+                self.assertEqual(os.path.lexists(os.path.join(top, rel)), sub == "apply")
+                if sub == "apply":
+                    self.assertEqual(self.read(top, rel), make())
+
+    def test_plan_block_third_read_unreadable(self):  # SG4-E, F-20261215-shge: the re-read of an absent block file after managed.plan fails
+        # the ManagedError arm of the third read in _plan_blocks gives ``(), [str(e)], []`` as the first read's arm does: refused, nothing written
+        real, real_plan = managed._inspect, managed.plan
+        for (rel, make), sub in itertools.product(self.BLOCK_FILES, ("plan", "apply")):
+            with self.subTest(file=rel, sub=sub):
+                top = self.fresh("shge-third-%s-%s" % (rel.strip("."), sub))
+                path, (other, other_make) = os.path.join(top, rel), self.other_block_file(rel)
+                os.unlink(path)
+                commit_all(top, "no block file")
+                planned, reads, text = [], [], "%s: cannot read (Permission denied)" % rel
+
+                def spy(root, p):
+                    if p == rel:
+                        reads.append(bool(planned))
+                        if planned:  # the read after managed.plan returned: only _plan_blocks's third read
+                            raise managed.ManagedError(text)
+                    return real(root, p)
+
+                def plan_spy(*a, **kw):
+                    done = real_plan(*a, **kw)
+                    planned.append(True)
+                    return done
+                with mock.patch.object(managed, "_inspect", side_effect=spy), mock.patch.object(managed, "plan", side_effect=plan_spy), \
+                        FakeChecks() as fc:
+                    got = self.run_main(sub, "--root", top)
+                self.assertEqual(got, (1, CK_REFUSED % text, ""))
+                self.assertEqual((reads[0], reads[-1], reads.count(True)), (False, True, 1))
+                self.assertEqual((fc.calls, os.path.lexists(path), self.read(top, other)), ([], False, other_make()))
+
+    def test_plan_block_root_swapped_while_planning(self):  # HR, F-20261215-shge: a block file has no parent below the root, the root is the parent
+        # not this finding's class (the file is read as text at both reads): what upgrade does when the root becomes a symlink between them
+        real = managed._inspect
+        for sub in ("plan", "apply"):
+            with self.subTest(sub=sub):
+                top = self.fresh("shge-root-" + sub)
+                put(os.path.join(top, CLAUDE_MD), claude_block("0.0.9"))
+                commit_all(top, "old block")
+                moved, seen = top + "-moved", []
+
+                def spy(root, path):
+                    state = real(root, path)
+                    if path == CLAUDE_MD and not seen:  # upgrade's own read of ``old``: the root becomes a symlink to the moved tree
+                        seen.append(state)
+                        os.rename(top, moved)
+                        os.symlink(moved, top)
+                    return state
+                with mock.patch.object(managed, "_inspect", side_effect=spy), FakeChecks() as fc:
+                    got = self.run_main(sub, "--root", top)
+                self.assertEqual((got, fc.calls, seen), ((1, CK_REFUSED % "root: is a symbolic link or not a directory", ""), [], [("text", claude_block("0.0.9"))]))
+                self.assertEqual(self.read(moved, CLAUDE_MD), claude_block("0.0.9"))

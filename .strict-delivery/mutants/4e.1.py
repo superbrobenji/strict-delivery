@@ -30,21 +30,22 @@
 # -091, -092, -098, -099, -102, -105, -108, -116, -118, -119, -124, -126, -130, -132 to -135.
 # Observation for the CI run (closed by FX2a, below): `_emit`'s except clause (4e1u-047 and -048) is reached only when a migrated config row cannot be emitted;
 # test_fake_migration_unemittable_row_refused now makes it so (a registered step that leaves a lone surrogate), the clause is not dead code (stream-common :77).
-# Part 1a-2 (upgrade.py lines 511-939, from `_plan_blocks` to the end of the file): ids 4e1u-137 to 4e1u-220, the classification is ch/c50-g1a2-class.md
+# Part 1a-2 (upgrade.py lines 511-955, from `_plan_blocks` to the end of the file): ids 4e1u-137 to 4e1u-220, the classification is ch/c50-g1a2-class.md
 # (174 candidates of the same generator, whose whole-file output is unchanged by the qkvh docstring edits: no line moved). The rules above apply.
 # 83 ids: 45 guard (in GUARD), 12 message, 26 hand-picked non-guard. Five message ids (4e1u-195, -196, -218, -219, -220) are refusal, conflict and note
 # texts the generator does not list (an `append` to `texts`, or a text inside a returned list): added by reading the code (one id per distinct message, r100).
-# Not planted in :511-939 (line: rule, reason):
+# Not planted in :511-955 (line: rule, reason):
 #   r89.5 fixed with a red-on-parent transcript: F-20261215-jrbh (mutations/4e1-g1b.md lines 2-7, commit 2a200961, red at the parent dc62f3ee, and its planted G1B-1 is
-#     the condition of :661): :529 :563 (the `None` of an absent file; the condition of :529 is on the changed line) :661 (`_file_writer`) :748 :750 (`render_plan` prints
-#     None as the empty old text); F-20261214-yha3 (mutations/4e1-upgrade.md lines 4 and 20-21, commit c320cc1d, red at the parent 96879be, PF1B-7 and PF1B-8 are planted
-#     there): :640 :644 :646 :650 (`_hook_notes`) and :724 (the two-roles refusal of `plan_upgrade`).
-#   r100 guard statements that are the statement of a planted condition or clause (the identical mutation, dropped): :519 :547 :617 :632 :718 (each is the raise or
+#     the condition of :677): :543 :579 (the `None` of an absent file; the condition of :543 is on the changed line) :677 (`_file_writer`) :764 :766 (`render_plan` prints
+#     None as the empty old text); F-20261215-shge (mutations/4e1-shge.md, commit of config run 56, red at the parent 2a19f308: the conflict arm :532-:534, the re-read of an absent
+#     file :535-:542 and the refusal :544-:545 of `_plan_blocks`, whose conditions have no id); F-20261214-yha3 (mutations/4e1-upgrade.md lines 4 and 20-21, commit c320cc1d, red at the parent 96879be, PF1B-7 and PF1B-8 are planted
+#     there): :656 :660 :662 :666 (`_hook_notes`) and :740 (the two-roles refusal of `plan_upgrade`).
+#   r100 guard statements that are the statement of a planted condition or clause (the identical mutation, dropped): :522 :563 :633 :648 :734 (each is the raise or
 #     return under the condition or clause whose id is on the same or the previous line; the message of each is its own id).
-#   r100 constants: :762 :763 (WRITE_ID and DIFF_ID are the ids of the FAIL lines, as :49 and :53), :826 (`"; "`, the separator of the joined texts, as :468).
-#   r70 duplicate message: :629 (the text of :615).
-# r84.4: :585 and :628 are one id each (the generated product test_upgrade_hooks_dirs_product of tests/test_upgrade.py enumerates the directory and the foreign
-# operands); r84.1: the other operands of the non-guard conditions :605 :746 :770 :822 :874 :890 are covered by the one hand id of the line.
+#   r100 constants: :778 :779 (WRITE_ID and DIFF_ID are the ids of the FAIL lines, as :49 and :53), :842 (`"; "`, the separator of the joined texts, as :468).
+#   r70 duplicate message: :645 (the text of :631).
+# r84.4: :601 and :644 are one id each (the generated product test_upgrade_hooks_dirs_product of tests/test_upgrade.py enumerates the directory and the foreign
+# operands); r84.1: the other operands of the non-guard conditions :621 :762 :786 :838 :890 :906 are covered by the one hand id of the line.
 # Hand-picked, not guard (r84.1): 4e1u-140, -148, -151, -153, -156, -157, -165, -166, -175, -177, -182, -185, -188, -192 to -194, -198 to -203, -205, -206, -212, -217 (-216 is a guard since FX1, below).
 # Round-3 fix FX1 (config run 52; F-20261215-e84k, -jyif, -vjee): the generator is now ch/c52-g1a-gen-fx.py and its output ch/c52-g1a-gen-fx.out (whole file: 560 candidates).
 # The 513 candidates of ch/c50-g1a-gen.out are unchanged (their sha256 4287629a...0610 holds); the new generator adds two kinds: `text` (every str expression outside a docstring
@@ -52,22 +53,22 @@
 # r70) and `id text` (the first argument of UpgradeError(...) and _fail(...), the id of a FAIL line): 47 new candidates, 42 text and 5 id text. Ids 4e1u-221 to 4e1u-241 are
 # added (21 ids; M and KILL 241, GUARD 119); no id of 001-220 is changed or dropped. GUARD gains: 4e1u-216 (`sub == "apply"` decides whether anything is written: Decision
 # (controller), run 51); the two guard operands `m is None` of :175 and :307, 4e1u-240 and -241 (r84.4 does not reach them: the generated tag matrix test_tag_classes_generated
-# of tests/test_upgrade.py :986 builds no config kind, `buildable` :942, and no markdown kind, KINDS :925; a scratch script found every other r84.4 operand, :285 :292 of the tag matrix and :585
-# :628 of the hooks product test_upgrade_hooks_dirs_product :1869, taking both values over its cells); and the ids of the guard statements and guard constants that are FAIL-line ids (r100: :49 :53 :180 -> 4e1u-221,
-# -222, -223; WRITE_ID and DIFF_ID -> 4e1u-233, -234; :930 -> 4e1u-239). Message and output-format ids are not guards.
+# of tests/test_upgrade.py :986 builds no config kind, `buildable` :942, and no markdown kind, KINDS :925; a scratch script found every other r84.4 operand, :285 :292 of the tag matrix and :601
+# :644 of the hooks product test_upgrade_hooks_dirs_product :1869, taking both values over its cells); and the ids of the guard statements and guard constants that are FAIL-line ids (r100: :49 :53 :180 -> 4e1u-221,
+# -222, -223; WRITE_ID and DIFF_ID -> 4e1u-233, -234; :946 -> 4e1u-239). Message and output-format ids are not guards.
 # The 47 new candidates, each with its id or its reason (r70 duplicate, r100 not printed or not a condition or guard statement, r89.5 as above):
-#   planted: :49 4e1u-221, :53 -222, :180 -223 (the FAIL-line ids upgrade.input, upgrade.config, upgrade.migrate.), :649 -226 (the note: r89.5 would allow none, one id per distinct
-#     message, r70), :689 -227 (ask's refusal text), :745 -228 (`note: %s\n`), :747 -229 (`no changes\n`), :751 -230, :752 -231, :758 -232 (`FAIL %s: %s\n`), :851 -235 (the `"\n"` that ends
-#     a printed diff line; the generator's dup:157 mark is the text alone: :157 splits file text), :866 -236, :890 -237, :899 -238 (the FAIL line of the diff, another template than
-#     :758), :930 -239 (upgrade.conflict); already planted (the generator now lists them as text): :561 -218, :567 -219, :569 -220, :823 -195, :825 -196.
+#   planted: :49 4e1u-221, :53 -222, :180 -223 (the FAIL-line ids upgrade.input, upgrade.config, upgrade.migrate.), :665 -226 (the note: r89.5 would allow none, one id per distinct
+#     message, r70), :705 -227 (ask's refusal text), :761 -228 (`note: %s\n`), :763 -229 (`no changes\n`), :767 -230, :768 -231, :774 -232 (`FAIL %s: %s\n`), :867 -235 (the `"\n"` that ends
+#     a printed diff line; the generator's dup:157 mark is the text alone: :157 splits file text), :882 -236, :906 -237, :915 -238 (the FAIL line of the diff, another template than
+#     :774), :946 -239 (upgrade.conflict); already planted (the generator now lists them as text): :577 -218, :583 -219, :585 -220, :839 -195, :841 -196.
 #   old candidates the review class names, now planted (one id per distinct message): :374 NAMED_TEXT -224 and :375 LISTED_TEXT -225 (listed r89.5 above: the red-on-parent transcript
-#     names the texts, an id is added all the same), :762 WRITE_ID -233 and :763 DIFF_ID -234 (listed r100 above, the ids of the FAIL lines).
-#   r70 duplicate of a planted text: :927 (`_fail("upgrade.input", ...)`: the text of :49, -221), :273 MIGRATE (the text `upgrade.migrate.` of :180, -223; listed r100 above), :892 (dup:745,
-#     -228), :628 (dup:615, -163).
+#     names the texts, an id is added all the same), :778 WRITE_ID -233 and :779 DIFF_ID -234 (listed r100 above, the ids of the FAIL lines).
+#   r70 duplicate of a planted text: :943 (`_fail("upgrade.input", ...)`: the text of :49, -221), :273 MIGRATE (the text `upgrade.migrate.` of :180, -223; listed r100 above), :908 (dup:761,
+#     -228), :644 (dup:631, -163).
 #   r100 not printed, or not a condition or guard statement: :167 (the line written into the config file), :303 :240 :290 :309 :345 (the tag values compared with the tag and passed as
 #     the arguments of the planted messages), :277 (a pattern), :366 `"---\n"` (the delimiter of the written file), the `"\n"` split and join separators of file text :157 :168 :302
-#     :321 :328 :366 :498 :504 :848 and the one of `FRONT + "\n"` :667 (not printed), :150 `" "` (an operand of 4e1u-033's tuple), :163 `" \t"` (the strip characters), the `": "` of
-#     :559 and :821 (since FX2a the :468 and :559 `": "` strips are gone, as 4e1u-123 and -145 below; the one left is the `": "` of the condition `ln.reason.startswith(p + ": ")`, now :821,
+#     :321 :328 :366 :498 :504 :864 and the one of `FRONT + "\n"` :683 (not printed), :150 `" "` (an operand of 4e1u-033's tuple), :163 `" \t"` (the strip characters), the `": "` of
+#     :575 and :837 (since FX2a the :468 and :575 `": "` strips are gone, as 4e1u-123 and -145 below; the one left is the `": "` of the condition `ln.reason.startswith(p + ": ")`, now :837,
 #     a comparison constant inside the condition 4e1u-193; its row in the generator's output is classed `comparison constant`, not a duplicate).
 #   r89.5 as above: :394 `" and "` and `", "` (the joiners of LISTED_TEXT, whose texts are 4e1u-225's).
 # Round-3 fix FX2a (config run 52; F-20261215-bz5p, -cdei, -a954): three dead arms of upgrade.py are removed (stream-common :77; git grep of the raises of
@@ -76,11 +77,11 @@
 # (stream-common :76), M 239, KILL 239, GUARD 119 (neither id was a guard):
 # dropped 4e1u-123: the condition `str(e).startswith(rel + ": ")` of `_plan_records` (:468) is removed: the else arm was dead, the strip `str(e)[len(rel) + 2:]` is the only code left and
 #   tests.test_upgrade.test_record_file_unreadable asserts its result (`cannot read (Permission denied)`).
-# dropped 4e1u-145: the condition `str(e).startswith(path + ": ")` of `_plan_ci` (:559) is removed for the same reason; test_ci_unreadable_file asserts its result.
+# dropped 4e1u-145: the condition `str(e).startswith(path + ": ")` of `_plan_ci` (:575) is removed for the same reason; test_ci_unreadable_file asserts its result.
 # 4e1u-047, -048 (`_emit`'s except clause) and -053 (`_plan_config`'s) are no longer unreached: tests.test_upgrade.test_fake_migration_unemittable_row_refused and
 # test_config_unreadable_refused kill them (the observation of the 1a-1 header above is closed).
 # Round-3 fix FX3a (config run 53; F-20261215-vxu4, -952c, -h53w): the generator is now ch/c53-g1a-gen-fx3.py and its output ch/c53-g1a-gen-fx3.out, a total classification of
-# gates/tools/upgrade.py (lines 1-939): every str constant outside a docstring (316), every condition (if, elif, while, ifexp test, comprehension if, and/or operand, comparison operator,
+# gates/tools/upgrade.py (lines 1-955): every str constant outside a docstring (316), every condition (if, elif, while, ifexp test, comprehension if, and/or operand, comparison operator,
 # except clause: 101 + 23 + 18 + 84 + 144 + 29 = 399 rows, `and`/`or` operands and comparisons counted as the file's ast holds them) and every call of a FAIL-id builder (9) is one row, 724 in all, and
 # each row is an `id NNN` of this table (the id's changed region lies in the row's node, or the node in the region) or a reason of the closed list printed in the output's header (docstring,
 # duplicate text of id N, dict key, comparison constant, git argument, codec name, r100 argument, r84.1, r84.2 equivalent, r84.4 enumerated by a generated matrix, r89.5 reading, id flows
@@ -88,10 +89,13 @@
 # reading result.py and upgrade.py (the callee list is printed: UpgradeError, _fail, run_check, _input_fail, _own_result, run_gate, Line, Result.fail, Result.passed), not a hand list: DRA-2.
 # Counts per class: id 382, r100 argument 81, comparison constant 67, r89.5 reading 47, docstring 46, r84.1 36, dict key 29, git argument 14, duplicate text of id 6, r84.4 6, r84.2 equivalent 4,
 # codec name 4, id flows from callers 2 (UNCLASSIFIED 0); the sha256 of the printed rows is 67839f5a...6ec3, identical on /usr/bin/python3 (3.9) and /opt/homebrew/bin/python3.13 (ids 244 and 245
-# are the only new ids: the check names `"doctor"` and `"run_all"` of `_checks`, in GUARD, KILL tests.test_upgrade_apply). FX3b (a3e83dd0) added two lines to upgrade.py between :741 and :744 (a docstring
-# sentence and `_exact("plan", plan, UpgradePlan)` at :744): every `:NNN` of upgrade.py in this header is the line at the head of this commit (the cites below :741 did not
-# move; config run 55 moved every older cite past :742 by two, each checked by script against the old line's text; the generator's rows carry the same lines; ids 242 and 243 are the two FX3b ids). The printed members of DRA-1 and
-# their asserting tests are in the output (r100 argument rows): `", "` :94 test_exact_types_opts, `", "` :890 test_apply_write_failure_lists_two_written_paths, `"schema"` :176/:179 and
+# are the only new ids: the check names `"doctor"` and `"run_all"` of `_checks`, in GUARD, KILL tests.test_upgrade_apply). FX3b (a3e83dd0) added two lines to upgrade.py between :757 and :760 (a docstring
+# sentence and `_exact("plan", plan, UpgradePlan)` at :760): every `:NNN` of upgrade.py in this header is the line at the head of this commit (the cites below :757 did not
+# move for FX3b; config run 55 moved every older cite past :758 by two, each checked by script against the old line's text; the generator's rows carry the same lines; ids 242 and 243 are the two FX3b ids).
+# Config run 56 (F-20261215-shge, mutations/4e1-shge.md) added 16 lines to `_plan_blocks` (3 in its docstring at :515-:518, 13 in its rows at :529-:545): every cite of upgrade.py past :515 in this
+# header moved by script, by 3 up to :528 and by 16 after it, each checked against the old line's text; the printed rows of the generator (ch/c53-g1a-gen-fx3.out) keep the lines of the parent
+# 2a19f308 and are not regenerated. The printed members of DRA-1 and
+# their asserting tests are in the output (r100 argument rows): `", "` :94 test_exact_types_opts, `", "` :906 test_apply_write_failure_lists_two_written_paths, `"schema"` :176/:179 and
 # `"framework_version"` :238 test_config_refused_tag_classes, test_config_refused_invalid, test_config_framework_version_empty, the role names of :382-387 and FILE_KEYS :373 (the roles
 # `claude-block`, `gitignore-block`, `hook` and the three-role joiner `", "` of :394 have NO asserting test: reported to the controller as a proposed task, not planted here).
 M = {
@@ -334,7 +338,7 @@ M = {
     '4e1u-239': ('gates/tools/upgrade.py', '_fail("upgrade.conflict", list(plan.conflicts))', '_fail("upgrade.conflictX", list(plan.conflicts))'),
     '4e1u-240': ('gates/tools/upgrade.py', '    if m is None or m.group(1) != "config":\n', '    if m is not None or m.group(1) != "config":\n'),
     '4e1u-241': ('gates/tools/upgrade.py', '    if m is None or m.group(1) != kind:\n        return "first line: expected', '    if m is not None or m.group(1) != kind:\n        return "first line: expected'),
-    # Round-3 fix FX3b (config run 53, F-20261215-pa5t): 4e1u-242 is the restored arm of the config row of render_plan (:748), not a guard (it picks the old text
+    # Round-3 fix FX3b (config run 53, F-20261215-pa5t): 4e1u-242 is the restored arm of the config row of render_plan (:764), not a guard (it picks the old text
     # of a diff: no refusal, permission or safety check); 4e1u-243 is the new exact-type refusal of render_plan's `plan` (the guard statement; its message is the one of 4e1u-006).
     '4e1u-242': ('gates/tools/upgrade.py', 'init._diff_text(p, "" if o is None else o, n) for p, o, n in plan.writes if p == config.CONFIG_PATH]', 'init._diff_text(p, "" if o is not None else o, n) for p, o, n in plan.writes if p == config.CONFIG_PATH]'),
     '4e1u-243': ('gates/tools/upgrade.py', '    _exact("plan", plan, UpgradePlan)\n    notes = [', '    notes = ['),
