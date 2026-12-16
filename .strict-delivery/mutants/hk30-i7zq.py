@@ -7,16 +7,10 @@
 # (:100), and the finding has a red-on-parent transcript (:84.5; mutations/hk30-i7zq.md). The refreshed older tables
 # (.strict-delivery/mutants/R3.2.py names pre_agent.py's `result.render(False)...` return line, R32-A8) still apply: their old
 # text occurs once in the changed file.
-M = {
-    "I7ZQ-1": ("gates/hooks/pre_agent.py",
-               "    except GateError as e:\n        lines.append",
-               "    except ValueError as e:\n        lines.append"),
-    "I7ZQ-2": ("gates/hooks/pre_agent.py",
-               '"FAIL context.index: %s" % safe_text(e)',
-               '"FAIL context.indexX: %s" % safe_text(e)'),
-}
-KILL = {
-    "I7ZQ-1": ("tests.test_hook_context_gate",),
-    "I7ZQ-2": ("tests.test_hook_context_gate",),
-}
-GUARD = ("I7ZQ-1",)
+# Both ids were run once at 3c642407 (par_mutants, tests.test_hook_context_gate.RegenerateI7zq) and are dropped in the commit that
+# records the run (stream-common :118; owner Q-CB-D1 (a): "remove the planted bug tests once the test is proven to catch them").
+M = {}
+KILL = {}
+GUARD = ()
+# dropped I7ZQ-1: proven 3c642407, KILLED on both interpreters (mutations/hk30-i7zq.md); owner Q-CB-D1 (a), line 118
+# dropped I7ZQ-2: proven 3c642407, KILLED on both interpreters (mutations/hk30-i7zq.md); owner Q-CB-D1 (a), line 118
