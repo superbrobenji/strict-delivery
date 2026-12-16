@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261216-isq6
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c61-a-rev.md F3 (C204, task review of 4e.2, review round 1)
+severity: MEDIUM
+class: "commands/upgrade.md :9-11 puts the owner's typed $ARGUMENTS before Claude, who composes the shell line; it says pass only the three flags with their values but has no rule to stop and show the owner anything else (for example `--hooks yes; rm -rf ~`), and no test pins the restriction; a loosened `pass whatever the owner typed` mutant survives; members: every command file that reads $ARGUMENTS or other typed text (upgrade.md; check init.md, doctor.md)"
+siblings: []
+cites:
+  - file: commands/upgrade.md
+    lines: 9-11
+    sha: 5dc1d403
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: bb6260f8250780a711a5ddd35656cfcf0df3f458
+    by: stream-config-61
+review_round: 1
+caused_by_change: true
+dimension: typed command arguments x the shell line
