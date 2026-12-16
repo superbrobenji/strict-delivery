@@ -1,0 +1,24 @@
+schema: finding/1
+id: F-20261216-zwj9
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk31-rc.md F3
+severity: LOW
+class: "RegenerateI7zq rows tested only through context_gate or the Bash hook, not the Agent dispatch path: stale, current, refusal, target-root"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: ec0a5b338b7a3947831331b11b58c2ff54d84059
+    by: controller-hk31
+parent: F-20261216-i7zq
+review_round: 1
+caused_by_change: true
+dimension: hook entry path per input-domain row

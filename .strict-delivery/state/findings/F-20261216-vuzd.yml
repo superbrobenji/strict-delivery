@@ -1,0 +1,24 @@
+schema: finding/1
+id: F-20261216-vuzd
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk31-rc.md F1
+severity: LOW
+class: context_gate rows with no test where the target cfg differs from the hook root's cfg (mutant RC-5, index.regenerate(root, receipts_cfg), survives the RegenerateI7zq tests)
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: ec0a5b338b7a3947831331b11b58c2ff54d84059
+    by: controller-hk31
+parent: F-20261216-i7zq
+review_round: 1
+caused_by_change: true
+dimension: cfg passed to index.regenerate
