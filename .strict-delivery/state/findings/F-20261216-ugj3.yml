@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261216-ugj3
+status: open
+source: ".superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk32-rk2.md U1 (unrelated: the same at a381e006, whose reader equals origin/main's)"
+severity: HIGH
+class: "readers of git's global -c that do not count an expansion that may yield -c itself: `C=-c; git $C core.pager=x log` and `git $(printf '-%s' c) core.pager=x log` pass the Bash hook (gates/lib/bashpolicy.py c_option_in_text; the same on origin/main); plan :3335 'fail closed where the words cannot tell'"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: v0.1.1 follow-ups (plan section "v0.1.1 rows")
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 2168b61d24841e1c70a79bf8c9ad9dacee5ad9f1
+    by: controller-hk32
+review_round: 2
+caused_by_change: false
+dimension: expansions in the option positions of git's run
