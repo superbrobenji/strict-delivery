@@ -1,0 +1,21 @@
+schema: finding/1
+id: F-20261216-i7zq
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/owner-questions-pending.md:188 (Q-PLG-4, refusals 2 and 3, 2026-12-15 18:45)
+severity: MEDIUM
+class: "the hooks' context gate reads generated files that nothing regenerated at the target root: pre_agent.context_gate called by pre_bash._context_lines (commit) and pre_agent._context (dispatch); generated files in-force.md, decisions index.yml, findings index.yml, INDEX.md"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: R3.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 55de1359b034460e39280bd18e53f68ddeda655a
+    by: controller-hk30
+dimension: generated files absent or stale at the context gate's target root

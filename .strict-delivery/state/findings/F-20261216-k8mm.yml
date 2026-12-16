@@ -1,0 +1,21 @@
+schema: finding/1
+id: F-20261216-k8mm
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/owner-questions-pending.md:186 (two docs 3 refusals, 2026-12-15 18:45-18:52)
+severity: MEDIUM
+class: "readers of git's global -c in shell text that is not one plain git command: bashpolicy.c_option_in_text, called by pre_bash._c_option, write_text_refusals and shell_alias_texts bodies; false positives on -c after the subcommand (git grep -c), in another program (cut -c, wc -c) and after a control operator"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 55de1359b034460e39280bd18e53f68ddeda655a
+    by: controller-hk30
+dimension: position of a -c token relative to a git token and its subcommand
