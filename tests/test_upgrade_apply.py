@@ -32,6 +32,13 @@ OLD_PLAIN = "schema: config/1\nframework_version: 0.0.0\nprofile: strict\n"
 STATE = ".strict-delivery/state"
 NOT_MANAGED = "exists and is not framework-managed"
 ROOT_EUID = hasattr(os, "geteuid") and os.geteuid() == 0
+# HE-A (F-20261216-xb4f): the operating system's own text of an error a refusal embeds, never a literal: EACCES (13) and ENOSPC (28)
+# are the same number on Linux and macOS, their text is whatever this system gives, so no per-platform map is needed
+PERM_DENIED = os.strerror(errno.EACCES)
+NO_SPACE = os.strerror(errno.ENOSPC)
+CANNOT_READ = "%s: cannot read (" + PERM_DENIED + ")"
+CANNOT_WRITE = "%s: cannot write (" + PERM_DENIED + ")"
+CANNOT_REMOVE = "%s: cannot remove (" + PERM_DENIED + ")"
 
 
 def dec_text(status, tag="decision/1", did=ID_D, landed="CLAUDE.md", extra=""):
@@ -622,7 +629,7 @@ class TestWriteFailure(Apply):
         commit_all(top, "dec")
         self.assertIsNone(managed.check_overwrite(top, CFG, OLD))
         self.no_write(top, ".strict-delivery")
-        self.check(top, (), "%s: cannot write (Permission denied)" % CFG, dec_path())
+        self.check(top, (), CANNOT_WRITE %CFG, dec_path())
         self.assertEqual(self.read(top, dec_path()), dec_text("open", tag="decision/2"))  # no rollback of the record
         self.assertEqual(self.read(top, CFG), OLD)
 
@@ -633,7 +640,7 @@ class TestWriteFailure(Apply):
         put(os.path.join(top, dec_path(second)), dec_text("open", did=second))
         commit_all(top, "two decisions")
         self.no_write(top, ".strict-delivery")
-        self.check(top, (), "%s: cannot write (Permission denied)" % CFG,
+        self.check(top, (), CANNOT_WRITE %CFG,
                    ".strict-delivery/state/decisions/DEC-20261111-abcd.yml, .strict-delivery/state/decisions/DEC-20261111-bbbb.yml")
         self.assertEqual(self.read(top, CFG), OLD)  # the config was not reached
 
@@ -642,27 +649,27 @@ class TestWriteFailure(Apply):
         put(os.path.join(top, WF), workflow("v0.1.0"))
         commit_all(top, "wf")
         self.no_write(top, ".github/workflows")
-        self.check(top, ("--ci", "no"), "%s: cannot remove (Permission denied)" % WF, CFG)
+        self.check(top, ("--ci", "no"), CANNOT_REMOVE % WF, CFG)
 
     def test_apply_write_failure_store_replace(self):
         top = self.old_repo("wf-store")
         put(os.path.join(top, dec_path()), dec_text("open"))
         commit_all(top, "dec")
         self.no_write(top, DEC_DIR)
-        self.check(top, (), "%s: cannot write (Permission denied)" % dec_path(), "nothing")
+        self.check(top, (), CANNOT_WRITE %dec_path(), "nothing")
         self.assertEqual(self.read(top, CFG), OLD)  # the config was not reached
 
     def test_apply_write_failure_managed_apply_new_workflow(self):
         top = self.fresh("wf-apply")
         os.makedirs(os.path.join(top, ".github"))
         self.no_write(top, ".github")
-        self.check(top, ("--ci", "yes"), "%s: cannot write (Permission denied)" % WF, "nothing")
+        self.check(top, ("--ci", "yes"), CANNOT_WRITE %WF, "nothing")
 
     def test_apply_write_failure_githooks_install(self):
         top = self.fresh("wf-hooks")
         self.no_write(top, ".git/hooks")
         hooks = self.hooks(top)
-        self.check(top, ("--hooks", "yes"), "%s/pre-commit: cannot write (Permission denied)" % hooks, "nothing")
+        self.check(top, ("--hooks", "yes"), CANNOT_WRITE % (hooks + "/pre-commit"), "nothing")
 
     def test_apply_write_failure_second_shim_lists_the_first(self):
         top = self.fresh("wf-hooks2")
@@ -670,11 +677,11 @@ class TestWriteFailure(Apply):
 
         def second_fails(path, data):
             if path.endswith("pre-push"):
-                raise OSError(errno.ENOSPC, "No space left on device")
+                raise OSError(errno.ENOSPC, NO_SPACE)
             return real(path, data)
         hooks = self.hooks(top)
         with mock.patch.object(githooks, "_write", side_effect=second_fails):
-            self.check(top, ("--hooks", "yes"), "%s/pre-push: cannot write (No space left on device)" % hooks, hooks + "/pre-commit")
+            self.check(top, ("--hooks", "yes"), "%s/pre-push: cannot write (%s)" % (hooks, NO_SPACE), hooks + "/pre-commit")
 
     def test_apply_write_failure_current_shim_rewritten_by_install(self):  # install rewrites a shim that is already current
         top = self.fresh("wf-hooks3")
@@ -683,10 +690,10 @@ class TestWriteFailure(Apply):
 
         def first_fails(path, data):
             if path.endswith("pre-commit"):
-                raise OSError(errno.ENOSPC, "No space left on device")
+                raise OSError(errno.ENOSPC, NO_SPACE)
             return real(path, data)
         with mock.patch.object(githooks, "_write", side_effect=first_fails):
-            self.check(top, ("--hooks", "yes"), "%s/pre-commit: cannot write (No space left on device)" % self.hooks(top), "nothing")
+            self.check(top, ("--hooks", "yes"), "%s/pre-commit: cannot write (%s)" % (self.hooks(top), NO_SPACE), "nothing")
 
     def test_apply_write_failure_front_matter_record(self):
         top = self.old_repo("wf-fm")
@@ -694,7 +701,7 @@ class TestWriteFailure(Apply):
         commit_all(top, "handoff")
         self.no_write(top, os.path.dirname(HANDOFF))
         with FakeStep("handoff", 1):
-            self.check(top, (), "%s: cannot write (Permission denied)" % HANDOFF, "nothing")
+            self.check(top, (), CANNOT_WRITE %HANDOFF, "nothing")
 
     def test_apply_write_failure_cannot_read_lists_written(self):  # 8M-4 (CD12; AP17 D:273): CLAUDE.md is an overwrite target
         if ROOT_EUID:
@@ -710,7 +717,7 @@ class TestWriteFailure(Apply):
                 os.chmod(path, 0o000)
         with FakeChecks(on_call=lose_read) as fc:
             got = self.apply(root=top)
-        self.assertEqual(got, (1, "FAIL upgrade.write: CLAUDE.md: cannot read (Permission denied)\nwritten: %s\n" % CFG, ""))
+        self.assertEqual(got, (1, "FAIL upgrade.write: %s\nwritten: %s\n" % (CANNOT_READ % CLAUDE_MD, CFG), ""))
         self.assertEqual([c[0] for c in fc.calls], ["doctor", "run_all"])  # the before-run only: no after-run
         os.chmod(path, 0o644)
         self.assertEqual(self.read(top, CFG), NEW)  # the config was written before the refusal and stays (no rollback)
@@ -1196,7 +1203,7 @@ class TestPlanCheckMoment(Apply):
         HR-CF4 :619, HR-WF4 :623, OQ-M1 (b) :665)."""
         label = self.SPEC[kind][0]
         if state == "0o000":
-            return "%s: cannot read (Permission denied)" % label
+            return CANNOT_READ % label
         if state == "parent link":
             return "apply refused: %s: parent %s is not a directory" % (label, self.SPEC[kind][3])
         return "apply refused: %s: %s" % (label, self.REASON[state])
@@ -1404,86 +1411,189 @@ class TestPlanCheckMoment(Apply):
     def other_block_file(self, rel):
         return [(r, make) for r, make in self.BLOCK_FILES if r != rel][0]
 
-    def test_plan_block_kind_changed_while_planning(self):  # SG1-SG3, SG5, F-20261215-shge: CK-B13 for a first read that gave no text
-        # R39-1: a block file that is a link, a FIFO, a socket, a character device, a directory or not UTF-8 at upgrade's first read
-        # and a text file (a stale block) at managed.plan's read is a conflict with the first read's text, never a CREATE over the text
-        fake_chr = os.stat_result((stat.S_IFCHR | 0o600, 1, 1, 1, 0, 0, 0, 0, 0, 0))  # S9 of the path matrix: a lstat result, no root
-        links = ("link inside", "link outside", "dangling link")
-        kinds = links + ("FIFO", "socket", "character device", "directory", "not UTF-8")
-        real, real_lstat = managed._inspect, os.lstat
-        for (rel, make), kind, second, sub in itertools.product(self.BLOCK_FILES, kinds, ("text", "absent"), ("plan", "apply")):
-            with self.subTest(file=rel, first=kind, second=second, sub=sub):
-                slug = "shge-%s-%s-%s-%s" % (rel.strip("."), kind.replace(" ", ""), second, sub)
-                top, stale = self.fresh(slug), make("0.0.9")
-                path, (other, other_make) = os.path.join(top, rel), self.other_block_file(rel)
-                put(path, stale)
-                commit_all(top, "stale block")
-                target = before = None
-                if kind in ("link inside", "link outside"):
-                    target = os.path.join(top if kind == "link inside" else self.tmp, slug + "-target.txt")
-                    put(target, "x\n")
-                    os.chmod(target, 0o640)
-                    before = (self.read_bytes(target), stat.S_IMODE(os.stat(target).st_mode))
-                    os.unlink(path)
-                    os.symlink(target, path)
-                elif kind == "dangling link":
-                    os.unlink(path)
-                    os.symlink(slug + "-no-such-target", path)
-                elif kind == "FIFO":
-                    os.unlink(path)
-                    os.mkfifo(path)
-                elif kind == "socket":
-                    os.unlink(path)
-                    here = os.getcwd()
-                    os.chdir(top)
-                    try:
-                        sock = socket.socket(socket.AF_UNIX)
-                        self.addCleanup(sock.close)
-                        sock.bind(rel)
-                    finally:
-                        os.chdir(here)
-                elif kind == "directory":
-                    os.unlink(path)
-                    os.mkdir(path)
-                elif kind == "not UTF-8":
-                    put(path, b"\xff\xfe\n")
-                reason = "is a symlink" if kind in links else NOT_MANAGED
-                seen, armed = [], []
+    # The states of a block file at one of upgrade's three reads of it (SG1-SG8): the file's own states are generated, never listed by hand.
+    LINKS = ("link inside", "link outside", "dangling link")
+    NON_TEXT = LINKS + ("FIFO", "socket", "character device", "directory", "not UTF-8")  # eight states that are not text (SG1-SG3)
+    TEXTS = ("foreign text", "stale block", "empty file", "current block")  # four texts; the last is the render itself (no action)
+    FAKE_CHR = os.stat_result((stat.S_IFCHR | 0o600, 1, 1, 1, 0, 0, 0, 0, 0, 0))  # S9 of the path matrix: a lstat result, no root
 
-                def lstat(p, *a, **kw):
-                    if armed and os.path.basename(p) == rel and os.path.realpath(os.path.dirname(p)) == os.path.realpath(top):
-                        return fake_chr  # the character device: only upgrade's own first read sees it
-                    return real_lstat(p, *a, **kw)
+    def block_template(self, rel, make, absent):
+        """The repository with ``rel`` stale (or absent) and committed, built once and copied for each cell."""
+        key = ("block", rel, absent)
+        if key not in self.template:
+            top = self.fresh("tpl-%s-%s" % (rel.strip("."), "absent" if absent else "stale"))
+            if absent:
+                os.unlink(os.path.join(top, rel))
+            else:
+                put(os.path.join(top, rel), make("0.0.9"))
+            commit_all(top, "block file " + ("absent" if absent else "stale"))
+            self.template[key] = top
+        return self.template[key]
 
-                def spy(root, name):
-                    if name != rel or seen:
-                        return real(root, name)
-                    if kind == "character device":
-                        armed.append(True)
-                    try:
-                        state = real(root, name)
-                    finally:
-                        armed.clear()
-                    seen.append(state)  # upgrade's own read of ``old``: the file becomes a text file with a stale block (or is removed) right after it
-                    if os.path.isdir(path) and not os.path.islink(path):
-                        os.rmdir(path)
-                    else:
-                        os.unlink(path)
-                    if second == "text":
-                        put(path, stale)
-                    return state
-                with mock.patch.object(managed, "_inspect", side_effect=spy), mock.patch.object(os, "lstat", side_effect=lstat), \
-                        FakeChecks() as fc:
-                    ran, got = watched(lambda: self.run_main(sub, "--root", top))  # a FIFO opened by name would hang here
-                self.assertEqual(ran, "ok", got)
-                self.assertEqual(got, (1, CK_REFUSED % ("%s: %s" % (rel, reason)), ""))
-                self.assertEqual((seen, fc.calls, self.read(top, other)), ([("conflict", reason)], [], other_make()))
-                if second == "text":
-                    self.assertEqual(self.read(top, rel), stale)
-                else:  # the first read's conflict is refused although the file is gone by the second: nothing is created
-                    self.assertFalse(os.path.lexists(path))
-                if target is not None:
-                    self.assertEqual((self.read_bytes(target), stat.S_IMODE(os.stat(target).st_mode)), before)
+    def set_state(self, name, top, rel, make, tag, targets):
+        """Make the block file ``rel`` of ``top`` the state ``name``; ``targets`` collects each file a link points at."""
+        path = os.path.join(top, rel)
+        if os.path.isdir(path) and not os.path.islink(path):
+            os.rmdir(path)
+        elif os.path.lexists(path):
+            os.unlink(path)
+        if name in ("link inside", "link outside"):
+            target = os.path.join(top if name == "link inside" else self.tmp, "%s-%d-target.txt" % (tag, len(targets)))
+            put(target, "x\n")
+            os.chmod(target, 0o640)
+            targets.append((target, self.read_bytes(target), stat.S_IMODE(os.stat(target).st_mode)))
+            os.symlink(target, path)
+        elif name == "dangling link":
+            os.symlink("%s-no-such-target" % tag, path)
+        elif name == "FIFO":
+            os.mkfifo(path)
+        elif name == "socket":
+            here = os.getcwd()
+            os.chdir(top)
+            try:
+                sock = socket.socket(socket.AF_UNIX)
+                self.addCleanup(sock.close)
+                sock.bind(rel)
+            finally:
+                os.chdir(here)
+        elif name == "directory":
+            os.mkdir(path)
+        elif name == "not UTF-8":
+            put(path, b"\xff\xfe\n")
+        elif name in ("character device", "stale block"):  # the device is lstat's answer; a text file is what a missed patch reads
+            put(path, make("0.0.9"))
+        elif name == "foreign text":
+            put(path, "mine\n")
+        elif name == "empty file":
+            put(path, "")
+        elif name == "current block":
+            put(path, make())
+        else:
+            self.assertEqual(name, "absent")
+
+    def probe(self, path):
+        """What ``path`` is, by lstat alone (a FIFO is never opened): the state the test compares before and after the run."""
+        try:
+            st = os.lstat(path)
+        except FileNotFoundError:
+            return ("absent",)
+        if stat.S_ISLNK(st.st_mode):
+            return ("link", os.readlink(path))
+        if stat.S_ISREG(st.st_mode):
+            return ("file", self.read_bytes(path))
+        return ("special", stat.S_IFMT(st.st_mode))
+
+    def block_reads(self, sub, rel, make, first, second, third, tag):
+        """Run upgrade ``sub`` on a repository whose block file ``rel`` is the state ``first`` at upgrade's own read of it,
+        ``second`` from the moment that read returned (managed.plan's read) and ``third`` from the moment managed.plan returned
+        (None: no change, upgrade makes no third read of a file that was not absent). Returns ``(top, got, fc, reads, probes,
+        targets)``: ``reads`` lists ``(after managed.plan, state the file was in, what _inspect gave)`` for each read of ``rel``,
+        ``probes`` what the file was after each change, ``targets`` the files a link points at with their bytes and mode."""
+        real, real_plan, real_lstat = managed._inspect, managed.plan, os.lstat
+        top = os.path.join(self.tmp, tag)
+        shutil.copytree(self.block_template(rel, make, first == "absent"), top, symlinks=True)
+        path, targets, cur, reads, planned, armed, probes = os.path.join(top, rel), [], [first], [], [], [], []
+
+        def inject(name):
+            cur[0] = name
+            self.set_state(name, top, rel, make, tag, targets)
+            probes.append(self.probe(path))
+
+        def lstat(p, *a, **kw):
+            if armed and os.path.basename(p) == rel and os.path.realpath(os.path.dirname(p)) == os.path.realpath(top):
+                return self.FAKE_CHR  # the character device: only the reads of the state "character device" see it
+            return real_lstat(p, *a, **kw)
+
+        def spy(root, name):
+            if name != rel:
+                return real(root, name)
+            if cur[0] == "character device":
+                armed.append(True)
+            try:
+                state = real(root, name)
+            finally:
+                armed.clear()
+            reads.append((bool(planned), cur[0], state))
+            if len(reads) == 1:  # upgrade's own read of ``old``: the file changes right after it
+                inject(second)
+            return state
+
+        def plan_spy(*a, **kw):
+            done = real_plan(*a, **kw)
+            planned.append(True)
+            if third is not None and len(planned) == 1:  # _plan_blocks's own call: the file changes right after it
+                inject(third)
+            return done
+        self.set_state(first, top, rel, make, tag, targets)
+        probes.append(self.probe(path))
+        with mock.patch.object(managed, "_inspect", side_effect=spy), mock.patch.object(managed, "plan", side_effect=plan_spy), \
+                mock.patch.object(os, "lstat", side_effect=lstat), FakeChecks() as fc:
+            ran, got = watched(lambda: self.run_main(sub, "--root", top))  # a FIFO opened by name would hang here
+        self.assertEqual(ran, "ok", got)
+        return top, got, fc, reads, probes, targets
+
+    def reason_of(self, name):
+        """The text ``managed._inspect`` gives for the non-text state ``name``."""
+        return "is a symlink" if name in self.LINKS else NOT_MANAGED
+
+    def assert_nothing_written(self, top, rel, probes, targets):
+        """The block file is what the last change left it, a link's target is untouched, the other block file is current."""
+        other, other_make = self.other_block_file(rel)
+        self.assertEqual(self.probe(os.path.join(top, rel)), probes[-1])
+        self.assertEqual(self.read(top, other), other_make())
+        for target, data, mode in targets:
+            self.assertEqual((self.read_bytes(target), stat.S_IMODE(os.stat(target).st_mode)), (data, mode))
+
+    def test_plan_block_kind_changed_while_planning(self):  # SG1-SG3, SG5, SG8, F-20261215-shge: CK-B13 for a first read that gave no text
+        # R39-1: a block file that is not text at upgrade's first read (the eight NON_TEXT states) is never created over, whatever
+        # managed.plan's read finds: the generated product is first (8) x second (the four TEXTS, absent and the eight NON_TEXT
+        # states) x the two block files x plan and apply, no filter (every cell is buildable: the character device is lstat's answer).
+        # Expected: a second read that gives an action (foreign text, a stale block, an empty file, absent) is a conflict with the
+        # first read's text; the current render gives no action, so no row and exit 0 (the text first read behaves the same); a
+        # second read that is itself not text is managed.plan's own conflict, with the second read's text. Nothing is written.
+        seconds = self.TEXTS + ("absent",) + self.NON_TEXT
+        cells = list(itertools.product(self.BLOCK_FILES, self.NON_TEXT, seconds, ("plan", "apply")))
+        self.assertEqual(len(cells), 2 * 8 * 13 * 2)
+        for (rel, make), first, second, sub in cells:
+            with self.subTest(file=rel, first=first, second=second, sub=sub):
+                tag = "sg8-%s-%s-%s-%s" % (rel.strip("."), first.replace(" ", ""), second.replace(" ", ""), sub)
+                top, got, fc, reads, probes, targets = self.block_reads(sub, rel, make, first, second, None, tag)
+                self.assertEqual(reads[0], (False, first, ("conflict", self.reason_of(first))))
+                if second == "current block":  # no action: no row, nothing to refuse (the file is read again by no later step)
+                    self.assertEqual((got[0], got[2]), (0, ""), got)
+                else:
+                    reason = self.reason_of(second if second in self.NON_TEXT else first)
+                    self.assertEqual(got, (1, CK_REFUSED % ("%s: %s" % (rel, reason)), ""))
+                    self.assertEqual(fc.calls, [])
+                self.assert_nothing_written(top, rel, probes, targets)
+
+    def test_plan_block_third_read_kind(self):  # SG7, F-20261216-33i7: a block file absent at the first read, not absent at the third
+        # R39-1 (managed.apply's create accepts a block-only or block-appended file at the write): a block file that is absent at
+        # upgrade's first read and present at the read after managed.plan, in any state, exists and is not framework-managed:
+        # refused, the third read's text is always that one (not "is a symlink"). The generated product is second (the four
+        # TEXTS and absent) x third (the eight NON_TEXT states) x the two block files x plan and apply, with this explicit filter.
+        seconds = self.TEXTS + ("absent",)
+
+        def unbuildable(second, third):  # the reason a member of the product has no cell, or None
+            if second == "current block":
+                return "managed.plan gives no action for the current render, so upgrade makes no third read (SG4's current block cell)"
+            return None
+        cells = list(itertools.product(self.BLOCK_FILES, seconds, self.NON_TEXT, ("plan", "apply")))
+        self.assertEqual(len(cells), 2 * 5 * 8 * 2)
+        dropped = [c for c in cells if unbuildable(c[1], c[2])]
+        self.assertEqual(len(dropped), 2 * 1 * 8 * 2)
+        for (rel, make), second, third, sub in cells:
+            if unbuildable(second, third):
+                continue
+            with self.subTest(file=rel, second=second, third=third, sub=sub):
+                tag = "sg7-%s-%s-%s-%s" % (rel.strip("."), second.replace(" ", ""), third.replace(" ", ""), sub)
+                top, got, fc, reads, probes, targets = self.block_reads(sub, rel, make, "absent", second, third, tag)
+                self.assertEqual(got, (1, CK_REFUSED % ("%s: %s" % (rel, NOT_MANAGED)), ""))
+                after = [r for r in reads if r[0]]  # the reads after managed.plan returned: _plan_blocks's third read, once
+                self.assertEqual((reads[0], after, fc.calls), ((False, "absent", ("absent",)), [(True, third, ("conflict", self.reason_of(third)))], []))
+                self.assert_nothing_written(top, rel, probes, targets)
+
+    def test_plan_block_stale_block_without_swap_is_replaced(self):  # SG5, F-20261215-shge: the control of the kind tests
         for (rel, make), sub in itertools.product(self.BLOCK_FILES, ("plan", "apply")):  # SG5: no swap, the stale block is replaced
             with self.subTest(control=rel, sub=sub):
                 top = self.fresh("shge-ctl-%s-%s" % (rel.strip("."), sub))
@@ -1543,7 +1653,7 @@ class TestPlanCheckMoment(Apply):
                 path, (other, other_make) = os.path.join(top, rel), self.other_block_file(rel)
                 os.unlink(path)
                 commit_all(top, "no block file")
-                planned, reads, text = [], [], "%s: cannot read (Permission denied)" % rel
+                planned, reads, text = [], [], CANNOT_READ % rel
 
                 def spy(root, p):
                     if p == rel:
