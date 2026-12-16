@@ -40,11 +40,14 @@ PLUGIN_CD = 'cd "${CLAUDE_PLUGIN_ROOT}" && ' + GATES
 WORD = re.compile(r"[a-z]+", re.ASCII)
 FLAG = re.compile(r"(?<![\w-])--[a-z][a-z-]*", re.ASCII)
 ANGLE_SET = re.compile(r"<([a-z]+(?:\|[a-z]+)+)>", re.ASCII)
-SHIPPED_DIRS = ("gates", "scripts", "hooks", "templates", "skills", ".claude-plugin")  # row A12
-# F-20261216-6s7y: besides the shipped trees, every tracked *.md outside the history directories (the plan and spec history,
-# and the process records and transcripts under .strict-delivery/, which quote old command text) is read for a command name
+# F-20261216-6s7y (row A12, S1): every tracked text file outside the history directories (the plan and spec history, and the
+# process records and transcripts under .strict-delivery/, which quote old command text) is read for a command name; no list
+# of file kinds or trees decides what is read
 HISTORY_DIRS = ("docs/strict-delivery/plans/", "docs/strict-delivery/specs/", ".strict-delivery/")
-SITE =re.compile(r"/strict-delivery:([A-Za-z][A-Za-z0-9_-]*)", re.ASCII)
+TEXT_SUFFIXES = (".md", ".py", ".yml", ".yaml", ".json", ".txt", ".sh", ".toml", ".cfg", ".ini")  # never allowed to be skipped as binary
+SITE = re.compile(r"/strict-delivery:([A-Za-z][A-Za-z0-9_-]*)", re.ASCII)
+# F-20261216-isq6 (N1): Claude Code expands $1, $2, ... and $ARGUMENTS (also with braces) from the owner's typed text
+PLACEHOLDER = re.compile(r"\$\{?(?:[0-9]|ARGUMENTS)", re.ASCII)
 WORKFLOW = ".github/workflows/strict-delivery.yml"
 NOTE = re.compile(r"note: \.gitignore:[0-9]+: (.*) duplicates a block entry", re.ASCII)
 WORDS_OF_OWNER = "owner's word"
@@ -113,6 +116,37 @@ def usage_flag_values():
     """F-20261216-isq6: ``{flag: [values]}`` of the flags with a value list that ``upgrade``'s own USAGE line shows, read at call time."""
     return {m.group(1): m.group(2).split("|")
             for m in re.finditer(r"\[(--[a-z]+) ([a-z]+(?:\|[a-z]+)+)\]", upgrade.USAGE, re.ASCII)}
+
+
+def fenced_lines(text):
+    """F-20261216-isq6 (N1): every line inside a code fence of ``text`` (the fence lines themselves left out): the lines Claude
+    runs. A fence not closed by the end of the text raises, so a half fence cannot hide lines."""
+    out, inside = [], False
+    for line in text.split("\n"):
+        if line.startswith("```"):
+            inside = not inside
+        elif inside:
+            out.append(line)
+    if inside:
+        raise AssertionError("a code fence is not closed")
+    return out
+
+
+def tracked_text(root):
+    """F-20261216-6s7y (S1): ``({path: text}, [binary paths])`` of every tracked file of ``root`` outside the history
+    directories. A file is text when its bytes decode as UTF-8; any other is binary and is only listed."""
+    texts, binary = {}, []
+    for rel in git(root, "ls-files", "-z").split("\0"):
+        path = os.path.join(root, *rel.split("/"))
+        if rel == "" or rel.startswith(HISTORY_DIRS) or not os.path.isfile(path):
+            continue
+        with open(path, "rb") as fh:
+            raw = fh.read()
+        try:
+            texts[rel] = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            binary.append(rel)
+    return texts, binary
 
 
 def gates_lines(text):
@@ -348,6 +382,10 @@ class CommandFilesTest(GitIsolatedTestCase):
                 text = command_text(name)
                 for line in gates_lines(text):  # a command line holds no placeholder: only the plugin root and the repository root
                     self.assertNotIn("$", line.replace("${CLAUDE_PLUGIN_ROOT}", "").replace("$OLDPWD", ""), line)
+                fenced = fenced_lines(text)  # N1: every line of every fence, whatever it runs (the mktemp line included)
+                self.assertTrue(fenced, "commands/%s.md: no fenced line found: the extractor is blind" % name)
+                for line in fenced:
+                    self.assertIsNone(PLACEHOLDER.search(line), "commands/%s.md: a fenced line holds a typed-text placeholder: %s" % (name, line))
                 if name != "upgrade":  # these take no typed text: any is shown whole and nothing runs
                     self.assertNotIn("$ARGUMENTS", text)
                     for phrase in ("takes no arguments", "run nothing", "the typed text whole"):
@@ -404,24 +442,42 @@ class CommandFilesTest(GitIsolatedTestCase):
                 self.assertRegex(found[0], wanted, "init.md: the %s default is not stated as the questions output gives it" % label)
         self.assertIn(q["default_profile"], [p["name"] for p in q["profiles"]])  # the profile default names a profile the tool lists
         text = command_text("init")
+        # J1: the base branch default. The questions output carries no such key: it is read from the output the day it holds one,
+        # and otherwise it is the config default, the branch init leaves out of the config it writes
+        default_branch = q["base_branch"] if "base_branch" in q else config.DEFAULTS["base_branch"]
+        with self.subTest(default="base_branch value"):
+            self.assertEqual(default_branch, "main")
+        with self.subTest(default="base_branch in item 8"):
+            self.assertEqual(len(protect), 1)
+            self.assertRegex(protect[0], r"for the base branch \(default `%s`\)" % re.escape(default_branch), "init.md: the base branch default")
+        # J2: what is written when the owner keeps the offered default: the write rule follows the default the tool offers
+        with self.subTest(default="protection write rule"):
+            write_rule = re.findall(r"Write `protect_base: true`[^.]*\.", protect[0])
+            self.assertEqual(len(write_rule), 1, protect[0])
+            if defaults["protect_base"]:
+                self.assertEqual(write_rule[0], "Write `protect_base: true` when the owner keeps the default or says yes, and `protect_base: false` on a no.")
+            else:
+                self.assertEqual(write_rule[0], "Write `protect_base: true` only when the owner says yes.")
+            self.assertEqual(len(re.findall(r"protect_base", protect[0])), 2 if defaults["protect_base"] else 1, protect[0])
         block = text.split("schema: init-answers/1", 1)[1].split("```", 1)[0]  # the answers template's keys of the defaults
         template = dict(m.groups() for m in re.finditer(r"^([a-z_]+): (\S+)$", block, re.M | re.ASCII))
         self.assertEqual((template["profile"], template["git_hooks"], template["ci"], template["merge_mode"], template["protect_base"]),
                          (q["default_profile"], str(defaults["git_hooks"]).lower(), str(defaults["ci"]).lower(),
                           defaults["merge_mode"], str(defaults["protect_base"]).lower()))
+        with self.subTest(default="base_branch in the template"):  # J1
+            self.assertEqual(template["base_branch"], default_branch, "init.md: the answers template's base_branch")
         for tier in re.findall(r"^    (tier[0-9]): ", block, re.M | re.ASCII):
             self.assertIn(tier, q["models"], tier)
 
     def test_every_named_command_ships(self):  # A12 (F-20261216-q7df, F-20261216-6s7y): generated from the tree, never a hand list
-        shipped = [rel for rel in git(REPO, "ls-files", "-z", "--", *SHIPPED_DIRS).split("\0") if rel != ""]
-        markdown = [rel for rel in git(REPO, "ls-files", "-z", "--", "*.md").split("\0") if rel != "" and not rel.startswith(HISTORY_DIRS)]
-        names = sorted(set(shipped) | set(markdown))
-        self.assertIn("README.md", names)  # the extractor reads the top level text, not only the shipped trees
+        texts, binary = tracked_text(REPO)  # S1: every tracked text file outside the history directories, whatever its kind
+        for rel in ("README.md", "profiles/light.yml", "gates/gate_index.py", "templates/claude-block.md", ".gitignore"):
+            self.assertIn(rel, texts, rel + ": the scan does not read it")  # the top level, a yml, code, a template, a dotfile
+        for rel in binary:
+            self.assertFalse(rel.endswith(TEXT_SUFFIXES), rel + ": a text file that is not UTF-8 would hide its sites")
         sites = []
-        for rel in names:
-            with open(os.path.join(REPO, rel), "rb") as fh:
-                text = fh.read().decode("utf-8", "replace")
-            for m in SITE.finditer(text):
+        for rel in sorted(texts):
+            for m in SITE.finditer(texts[rel]):
                 sites.append((rel, m.group(1)))
         found = {name for _rel, name in sites}
         self.assertTrue(sites, "no /strict-delivery:<name> token found: the extractor is blind")
