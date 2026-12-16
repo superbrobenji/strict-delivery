@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261214-ffug
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/stream-config-38-log.md 20:42 (CI on 92e02a6, job 151807125873)
 severity: LOW
 class: "tests the batch adds that name an oracle pattern (tests/test_helpers_fixture.py ORACLE_PATTERNS, drift_fx.snapshot) and are missing from LISTED_TESTS, so MemberOracleTest.test_member_list_is_complete fails: on block/config-b2, test_doctor_existing.py::TestReadOnly.test_ro_snapshot_and_guards (the full set by unlisted_oracle_tests at 5d9ef9d, ch/c39-cif1.md L1); on the unmerged batch branches, 3 tests of test_managed_overwrite.py::Checks (4e1-m) and 20 of test_upgrade.py (4e1-p, 4e1-a), which their own children classify before they merge (ch/c39-cif1.md L4)"
@@ -16,11 +16,17 @@ owner:
   task: 4d.4
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - "edb0a96e"
+  - "bbc7b300"
 history:
   - status: open
     sha: edb0a96e725299f4087d87b645e656043cdcc2c2
     by: stream-config-39
+  - status: closed
+    sha: 59b9774b55d958ea4cf591d8f36676a2aaa7f573
+    by: "stream-config-59 (CIF1 edb0a96e classified test_ro_snapshot_and_guards as M29; the 4e.1 merge bbc7b300 (C190, ch/c59-b2-4e1a-b.md) adds members M30 (tests/test_upgrade.py snap) and M31 (tests/test_upgrade_apply.py snap_safe) with their member tests, raises the exact-labels range to 1-31 and labels the 45 4e.1 tests by checked reason; tests.test_helpers_fixture Ran 470 tests OK on both interpreters at bbc7b300 and 206 OK at 59b9774b (C191's R6); the finder's cross-file gap C190 found is its own record)"
 review_round: 3
 caused_by_change: true
 dimension: tests the batch adds that name an oracle pattern and are missing from LISTED_TESTS
+resolved_by: 2026-10-31-strict-delivery-framework
