@@ -19,5 +19,5 @@ history:
     sha: 10ca930c21335c09add468348e47d592b3c023db
     by: controller-hk32
 review_round: 2
-caused_by_change: false
+caused_by_change: true
 dimension: merge-like states without MERGE_HEAD

@@ -19,5 +19,5 @@ history:
     sha: 7ba7144b455c26a1633d3d38b87a20fa88005137
     by: controller-hk32
 review_round: 2
-caused_by_change: false
+caused_by_change: true
 dimension: moment the target root's identity is taken

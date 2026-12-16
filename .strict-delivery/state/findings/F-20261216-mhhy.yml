@@ -1,0 +1,24 @@
+schema: finding/1
+id: F-20261216-mhhy
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk33-fr-s.md FS-2 (final review FR-S)
+severity: LOW
+class: plan :2832 says the tree being committed is judged 'less .claude/settings.json' with no exception, while gate_streams.py:387 judges it in a merge (D1) and :377 also lists staged_paths; 713354b0 updated :2541 and :2555 but not :2832; folded into FS-1's round
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: dffe9a218d0a8f75f63da91a08bf1c895282566f
+    by: controller-hk33
+parent: F-20261216-3v92
+review_round: 3
+caused_by_change: true
+dimension: plan text describing the streams tree filter

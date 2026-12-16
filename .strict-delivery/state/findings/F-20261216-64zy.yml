@@ -3,14 +3,14 @@ id: F-20261216-64zy
 status: open
 source: "draft CI run 49757557321 on 4711703f, shard 4 (stream-hooks-31-log.md): MemberOracleTest.test_member_list_is_complete"
 severity: LOW
-class: "new oracle tests missing from tests/test_helpers_fixture.py's member list: RegenerateI7zq.test_context_gate_cfg_none_writes_nothing, test_context_gate_index_refusals"
+class: "new oracle tests missing from tests/test_helpers_fixture.py's member list: RegenerateI7zq.test_context_gate_cfg_none_writes_nothing, test_context_gate_index_refusals, test_context_gate_vanished_root_writes_nothing (ic7f), test_regenerate_vanished_root_at_write_writes_nothing"
 siblings: []
 cites: []
 repro: null
 owner:
   kind: plan
   plan: 2026-10-31-strict-delivery-framework
-  task: 3b.2
+  task: R3.2
 pin: null
 ruling: null
 evidence: []

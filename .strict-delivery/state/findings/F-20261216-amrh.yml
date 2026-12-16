@@ -10,7 +10,7 @@ repro: null
 owner:
   kind: plan
   plan: 2026-10-31-strict-delivery-framework
-  task: v0.1.1 follow-ups (plan section "v0.1.1 rows")
+  task: 3b.2
 pin: null
 ruling: null
 evidence: []

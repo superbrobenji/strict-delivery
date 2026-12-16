@@ -3,14 +3,14 @@ id: F-20261216-kviw
 status: open
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk32-ra2.md F2 window A (member of F-20261216-xtyi's class)
 severity: MEDIUM
-class: "writes by index.regenerate that re-create a target root which vanished after context_gate's guard: makedirs (gates/tools/index.py:554 at 7033c0a4) creates the missing root and its parents before writing the generated files"
+class: "writes by index.regenerate that re-create a target root which vanished after context_gate's guard: makedirs (gates/tools/index.py:554 at 7033c0a4) creates the missing root and its parents before writing the generated files; the same write step serves index.main/regenerate, session_start, decisions_cli and findings_cli (pre-existing on origin/main 5ade9ef4:549); the context_gate member is caused by #91"
 siblings: []
 cites: []
 repro: null
 owner:
   kind: plan
   plan: 2026-10-31-strict-delivery-framework
-  task: 3b.2
+  task: R3.2
 pin: null
 ruling: null
 evidence: []
