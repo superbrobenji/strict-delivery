@@ -1,0 +1,32 @@
+schema: finding/1
+id: F-20261216-sr76
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c61-b-rev.md finding 1 (C203, task review of 4e.3, review round 1)
+severity: MEDIUM
+class: "exact-type rows (stream-common :63): repo_fixtures.answers(proposals), answers(migrate), answers_text(data) raise TypeError for a non-exact type (tests/repo_fixtures.py :184, :186, :202 at 53885004) and no test passes a bad value, a str subclass or a bool subclass, so the guards are unpinned"
+siblings: []
+cites:
+  - file: tests/repo_fixtures.py
+    lines: "184"
+    sha: "53885004"
+  - file: tests/repo_fixtures.py
+    lines: "186"
+    sha: "53885004"
+  - file: tests/repo_fixtures.py
+    lines: "202"
+    sha: "53885004"
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: bd7a72da4032a297d0d72a939132f24bb7a48fec
+    by: stream-config-61
+review_round: 1
+caused_by_change: true
+dimension: exact-type rows of repo_fixtures' public functions

@@ -1,0 +1,29 @@
+schema: finding/1
+id: F-20261216-fzpk
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c61-b-rev.md finding 2 (C203, task review of 4e.3, review round 1)
+severity: LOW
+class: "untouched-state assertions that skip a store: test_collision_writes_nothing (tree_hash, tests/test_init_e2e.py :113, skips .git, so a hook or config written before the conflict check goes unseen) and test_fixture_runs_stay_in_temp (tracked_hashes, tests/test_init_e2e.py :131, sees tracked files only, so a new untracked file in the checkout goes unseen)"
+siblings: []
+cites:
+  - file: tests/test_init_e2e.py
+    lines: "113"
+    sha: "53885004"
+  - file: tests/test_init_e2e.py
+    lines: "131"
+    sha: "53885004"
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: bd7a72da4032a297d0d72a939132f24bb7a48fec
+    by: stream-config-61
+review_round: 1
+caused_by_change: true
+dimension: untouched-state assertions that skip a store
