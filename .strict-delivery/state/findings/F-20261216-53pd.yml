@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261216-53pd
+status: open
+source: "duplicate-test investigation from the code (records/dup-tests-from-code.md section 2, 19 cuts); owner row: v0.1.1 test-hygiene sweep (owner Q-DUP-1 (b), 2026-12-16)"
+severity: LOW
+class: "19 cuts, each cut -> keeper (completeness > directness > cost); [plan] = named in a plan Step-1 listing, the keeper takes over that line: test_argparse_text TestParserUnit.test_type_not_callable :547 -> test_invalid_type_value_type_error :533; test_detect RootTests.test_empty_dir_proposes_nothing :60 [plan :7554] -> PyprojectTests.test_file_kinds :1291; test_detect ToolchainTests.test_absent :1032 -> PyprojectTests.test_file_kinds; test_gate_context Receipts.test_one_matching_row_passes :935 -> Args.test_all_read_passes :343; test_helpers_fixture MemberOracleTest.test_member5_gitinfo_commit_paths_index_bytes :4161 -> test_member4_gitinfo_dirty_paths_index_bytes :4158; test_helpers_fixture MemberOracleTest.test_member10_gate_streams_real_index_bytes :4182 -> test_member4 (CI2 proof :22-24 names it: re-record); test_drift_lib Estimate.test_over_estimate_equal :3095 -> test_over_estimate :3099; test_drift_lib Fresh.test_base_no_upstream_passes :827 -> test_base_no_remote_passes :831; test_gate_claims SchemaTests.test_S2_clean :332 -> RepositoryTests.test_G8_base_is_head :274; test_profiles MergeTest.test_standard_policy_applied :660 -> test_profile_selects_preset :652; test_profiles MergeTest.test_strict_policy_applied :657 -> test_block_check_is_4a3s :828; test_profiles OverridesTest.test_override_decision_valid :1105 -> test_override_decision_not_looked_up :1133; test_run_all ProfileTest.test_light_runs_profile_gates_in_order :463 -> EvidenceProfileTest.test_light_profile_does_not_call_evidence :231; test_self_adoption WorkflowTest.test_workflow_permissions :850 -> test_pr_job_runner :962; test_evidence_lib TranscriptErrors.test_valid_transcript :519 [plan :5830] -> test_exactly_one_each :522; test_hook_bash CommitTest.test_gates_hooks_missing_runs_gates :170 -> test_lone_commit_on_clean_tree_runs_gates :81 (production line unverified); test_decisions_cli MintWrite.test_E6_validate_before_write :717 -> PlanTests.test_ask_grant_fields :182 (production line unverified); test_continue_cli TestPrompt.test_findings_section :1281 -> TestHandoff.test_findings_in_flight_domain :676; test_gate_dispatch SmallSignalsTest.test_small_refused_when_rule_n_fires :2128 [plan :6543] -> test_small_tier_follows_reasons :2244. CI-failure check partial (failures.json read to :1313); CPU saved not measured"
+siblings: []
+cites:
+  - file: tests/test_profiles.py
+    lines: "1105"
+    sha: 55de1359b034460e39280bd18e53f68ddeda655a
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: v0.1.1-test-hygiene-sweep
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: ba5fa6b91569d3455a212d5e37b88fb9949597f7
+    by: stream-records
+review_round: 1
+caused_by_change: false
+dimension: tests with the same production condition, the same inputs and the same assertion as a kept test (stream-common line 118), found by an ast generator over 11,456 methods and confirmed by reading
