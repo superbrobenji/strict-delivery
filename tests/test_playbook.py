@@ -74,7 +74,8 @@ PINS = {
     "SD-R2": (["by contradiction", "both commands"], ["checked one way"]),
     "SD-R3": (["Owner-only", "halts", "only the work that depends on the answer"], ["never assumes"]),
     "SD-R4": (["Report before plan", "planned in full", "stream breakdown", "dependency edges",
-               "superpowers:brainstorming", "dispatches no writer", "`program create`"], ["nobody approved"]),
+               "superpowers:brainstorming", "dispatches no writer", "`program create`",
+               "checks the plan at dispatch"], ["nobody approved"]),
     "SD-R5": (["Zero bugs", "cosmetic item", "marks it cosmetic", "unrelated bug"],
               ["defect shipped", "only a LOW registered under LOW_PLATEAU, or a finding registered against a named "
                                  "task when a binding verdict stops the loop, may wait"]),     # F-B2F1RR-1, D4
@@ -82,7 +83,8 @@ PINS = {
     "SD-R7": (["epic"], ["siblings"]),
     "SD-R8": (["process defect"], ["lets the defects in"]),
     "SD-R9": (["re-run every gate", "`git merge-tree`", "polluted"], ["author's checkout"]),
-    "SD-R10": (["mutation transcript", "one mutant per changed condition", "surviving mutant"], ["no mutant fails"]),
+    "SD-R10": (["mutation transcript", "one mutant per changed condition", "surviving mutant",
+                "run only locally"], ["no mutant fails"]),
     "SD-R11": (["One block per agent context", "`gate_checkpoint` counts", "Continuation is automatic",
                 "inherited memory", "rewrites the handoff", "handoff is complete", "safe to clear",
                 "usage-limit stop (a 429 or a limit message) is the exception", "the resume command"], ["written handoff"]),
@@ -3987,6 +3989,299 @@ class FixRoundVTest(unittest.TestCase):
         k2_start = float(re.search(r"6K\.2 ([0-9.]+) \+ 2\.0", rows["PR-6K"][1]).group(1))
         # 1 (6K.2 group) + 2 (PR-5b's end) + 2 (PR-5c's R) is 5 while the three overlap; the group starts when R ends
         self.assertGreaterEqual(k2_start, r_5c_end)
+
+
+# Framework enforcement text (docs stream, PR D4, task D1a; owner Q-FW-ENF (a), Q-FE-3 (a), 2026-12-16): each changed
+# text is pinned as (id, file, new text, old text(s) that must be gone or None, how often the new text occurs). The
+# texts are typed from the plan, never read back from the edited files; both sides are compared after
+# " ".join(text.split()). FE_CTX names the text a new text must directly follow and/or precede (None: not pinned).
+V02_DOC = "docs/strict-delivery/specs/2026-11-26-v02-design.md"
+FE_PINS = [
+    ("S1", MS_DOC, "- `dispatch.plan_roles`, `dispatch.plan_dirs` and `dispatch.plan_max_bytes` (optional; defaults in "
+     "section 10, \"Plan line\").", None, 1),
+    ("S2", MS_DOC, "`gate_dispatch` checks the plan at dispatch (`dispatch.plan`, section 10); that the skill was "
+     "invoked is checked only through its stand-ins (section 10).", None, 1),
+    ("S3", MS_DOC, "The mutants run only locally, while the test is written; the transcript is the record; the mutant "
+     "is dropped in the same commit and is never committed for a later run; no CI job runs mutants (owner Q-FW-ENF "
+     "(a), 2026-12-16).", None, 1),
+    ("S4", MS_DOC, "Plan line (owner answers Q-FW-ENF (a) and Q-FE-3 (a), 2026-12-16). A dispatch of a role listed in "
+     "config `dispatch.plan_roles` (default `implementer`, `implementer_transcription`, `drafter`, `task_reviewer`, "
+     "`final_reviewer`, `final_verifier`; a project role only when listed) carries exactly one line `plan: <path> "
+     "sha=<sha> task=<id>` at the start of a line of `## Brief`, naming the plan, written with "
+     "superpowers:writing-plans, and the task the work was planned in; `plan_writer`, `plan_reviewer`, `investigator` "
+     "and the audit roles need none, and a dispatch of any role that carries such a line has it checked the same "
+     "way. `gate_dispatch`'s line `dispatch.plan` runs these checks in order and prints each failure as one `FAIL "
+     "dispatch.plan: <reason>` line: (1) the line count: none, or two or more, fails; (2) the token shape: the keys "
+     "`sha=` and `task=`, in that order and no other key, the sha exactly 40 lowercase hex digits, and a non-empty "
+     "task id; (3) the path: relative and normalised (no `..` or empty component, no backslash, no control "
+     "character) and under one entry of `dispatch.plan_dirs` (default `[paths.plans]`); (4) the path state: a "
+     "regular file, with no symlink as the file or as any component, not a directory or FIFO, at most "
+     "`dispatch.plan_max_bytes` bytes (default 4194304) and UTF-8, and nothing is followed or blocked on; (5) the "
+     "git blob id of the file's bytes, computed in Python, equals the sha, else the reason is `plan changed since "
+     "the brief` with both ids; (6) the plan form: the writing-plans header line `> **For agentic workers:** "
+     "REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development` and a `## Review Focus` section holding at "
+     "least one non-empty line before the next `## ` heading or `---` line; (7) exactly one `### Task <id>:` "
+     "heading for the named task; (8) that task's section holds `**Interfaces:**` and either an input-domain table "
+     "whose header is exactly `| # | dimension | values | expected verdict | test |` with at least one row, or the "
+     "line `Input domain: none (no argument, no file read)`, and every row's test cell names a test (it is not "
+     "empty, `-`, `TBD` or `none`); (9) in a fix round, every finding id of `## Findings` occurs in that task's "
+     "section. The markers are the framework's own, never the installed writing-plans template's, so a plan from a "
+     "writing-plans version without a Review Focus section (6.2.0) fails closed until one is added. Under the "
+     "strict profile a failure refuses the dispatch, and the refusal names the way out: write the plan with "
+     "superpowers:writing-plans under `dispatch.plan_dirs` and name it as `plan: <path> sha=<blob> task=<id>`; "
+     "under standard each failure prints as `warning: FAIL dispatch.plan: <reason>` and the dispatch goes ahead; "
+     "under light the line is not checked; a profile that is not exactly one of the three refuses. The one escape "
+     "is the line `plan: none decision=<id>`, admitted only when `<id>` is an answered owner decision of class "
+     "`rule-override` (the `dispatch.decisions` line already refuses an open id). The keys' defaults live in the "
+     "framework's config defaults, so `init` writes no new key, and `doctor` prints `WARN dispatch.plan: no plan "
+     "file under plan_dirs` under strict when the directories hold no file. The gate sees the prompt, not the "
+     "dispatcher's history: it cannot check that writing-plans, subagent-driven-development or the strict-delivery "
+     "skills were invoked in the dispatcher's current context, or that a reviewer used the Review Focus; the plan "
+     "form is the stand-in, and the review checks the rest. A record of each Skill tool call per dispatcher, "
+     "checked at dispatch, is v0.2 work (v0.2 design V2-71).", None, 1),
+    ("S5", MS_DOC, "| plan line at dispatch (`dispatch.plan`) | no | warns | refuses |", None, 1),
+    ("S6", MS_DOC, "The transcript records the commit it ran on and every runtime the project supports. A mutant the "
+     "test does not catch is a finding on the test, or an argued equivalent, before the commit.", None, 1),
+    ("V1", V02_DOC, "| Mutation tests locally | <= 3 % (planted bugs run only while their test is written, V2-64) |",
+     "| Mutation tests locally | <= 3 % (after CI3) |", 1),
+    ("V2", V02_DOC, "Revision 2026-12-16 (owner Q-FW-ENF (a), applied by the framework-enforcement design section "
+     "4.1): a planted bug runs only locally while its test is written, proves the test with a transcript, and is "
+     "dropped in the same commit; no CI job runs planted bugs. Sections 9.1 and 9.2 and the items V2-57, V2-60, "
+     "V2-61, V2-64, V2-65, V2-66, V2-69 and V2-70 are revised in place. The rest of this spec's CI mutation text is "
+     "withdrawn, and the v0.2 plan's spec-edit list rewrites it: section 9.3's `mutation job` row (no profile has "
+     "one); section 9.5's `mutants` job kind, `python3 -m gates mutants`, its result record and the mixed-kind edge "
+     "case; section 9.6's mutation job names; section 11's mutation entries for v0.1 section 5, section 12 and "
+     "Appendix A; and section 13.2's OQ-3 and BQ-10 call, where v0.1 section 13a's local transcript stands.",
+     None, 1),
+    ("V3", V02_DOC, "### 9.1 V2-50: no mutation job; planted bugs are proved locally",
+     "### 9.1 V2-50: mutation tests per pull request", 1),
+    ("V4", V02_DOC, "Decided (revised 2026-12-16, owner Q-FW-ENF (a)): init's CI template runs no mutation job; a "
+     "planted bug is proved locally with a transcript and dropped (V2-64). Mutation transcripts stay at task level, "
+     "as v0.1 section 13a states them (inventory V2-50).",
+     ("runs a mutation job running every planted-bug table", "The mutant runner ships in the framework.",
+      "Task-level mutation transcripts move to pull-request level"), 1),
+    ("V5", V02_DOC, "Retired (2026-12-16, owner Q-FW-ENF (a)): the CI3 table format (`tests/ci_mutants.py`) and its "
+     "per-pull-request run go with the mutation job; no table outlives its commit (V2-60).",
+     "only tables the PR adds or changes run;", 1),
+    ("V6", V02_DOC, "Retired with it: the table format's builder's choices (a stack-neutral table, a record kind, a "
+     "`paths` key, validation before a run); the killing tests of a local transcript are still test ids run through "
+     "`commands.test_one` (v0.1 section 13a).",
+     "Builder's choice: how the format is made stack-neutral for target projects", 1),
+    ("V7", V02_DOC, "planted bugs never run in CI (section 9.1); reviewers may run at most 5 local spot mutants",
+     "mutation results are read from CI; reviewers may run at most 5 local spot mutants", 1),
+    ("V8", V02_DOC, "planted bugs are generated per operand in the local proof run",
+     "mutant tables are generated per operand", 1),
+    ("V9", V02_DOC, "- V2-60, refresh old mutant tables (owner 2026-11-28, \"Refresh when code changes\"): retired "
+     "2026-12-16 (owner Q-FW-ENF (a)): no table outlives its commit, so no table is left to refresh. In its place: a "
+     "change to a guard condition proves its changed or new test locally (V2-64).",
+     "the refreshed table runs in that change's CI", 1),
+    ("V10", V02_DOC, "stale comments and docstrings)",
+     "stale comments and docstrings; the mutant ids of removed lines, per V2-60)", 1),
+    ("V11", V02_DOC, "- Revised 2026-12-16 (owner Q-FW-ENF (a): \"where it's only used to prove tests while they are "
+     "created. then dropped\"): a planted bug exists only while its test is written: it is applied in a scratch "
+     "copy, the test runs on every supported runtime, the three-run transcript is committed with the test, and the "
+     "bug is dropped; there is no coverage map, no dependency check, no proof file and no stream-end full run.",
+     ("from a recorded coverage map", "is run only when one of the files it depends on has changed",
+      "Every planted bug of a stream runs once in full at the stream's end"), 1),
+    ("V11", V02_DOC, "- Extends V2-50; replaces V2-60; stage F.", "- Extends V2-50 and V2-60; stage F.", 1),
+    ("V12", V02_DOC, "3. Deleted 2026-12-16 (owner Q-FW-ENF (a)): no sampling, since planted bugs never run in CI.",
+     "`mutants.sample_percent`", 1),
+    ("V13", V02_DOC, "(strict keeps guard conditions per operand)",
+     "(strict keeps guard conditions per operand; light may sample lower)", 1),
+    ("V14", V02_DOC, "a review checks the transcript's MUTANT lines against these rules, since no table is left to "
+     "lint (revised 2026-12-16, owner Q-FW-ENF (a)); items 1, 2, 4 and 5 and this revision are rules for the local "
+     "proof run.",
+     "a table-lint test checks tables against these rules; framework: the same lint as a V2-65 gate with a class "
+     "tag per GUARD entry.", 1),
+    ("V15", V02_DOC, None,
+     "- a mutation workflow that runs only when a mutant table or a file it targets changes;", 0),
+    ("V16", V02_DOC, "(mutation transcripts with complete killing-test lists,", "(proofs with complete killing-test "
+     "lists,", 1),
+    ("V16", V02_DOC, "is removed once that proof is recorded (V2-64), and is never run again.",
+     "is removed once that proof is recorded (V2-64), running again only when its test or target changes.", 1),
+    ("V17", V02_DOC, "per push and at the PR head.", "per push, at the PR head and on the mutation run.", 1),
+    ("V18", V02_DOC, "- V2-71, skill receipts at dispatch (owner Q-FE-4 (a) and Q-FE-3 (a), 2026-12-16; "
+     "framework-enforcement design section 3.3 item 2, tasks H0 and H2): after a measurement shows that a "
+     "PostToolUse hook sees each Skill tool call in the main session and in subagents, and which `tool_input` key "
+     "names the skill (H0), a hook records each invoked skill per dispatcher in the session store, cleared when the "
+     "context compacts, and `pre_agent` refuses a dispatch of a role in `dispatch.plan_roles` whose dispatcher's "
+     "record lacks a skill of `dispatch.plan_skills` (default `strict-delivery` and "
+     "`superpowers:subagent-driven-development`) (H2). Extends v0.1 section 10, \"Plan line\"; stage placed by the "
+     "breakdown.", None, 1),
+    ("V18", V02_DOC, "- V2-72, a transcript for a planted bug with no finding (owner Q-FE-3 (a), 2026-12-16; "
+     "framework-enforcement design section 4.5, task D2): `mutation-transcript/1`'s required `FINDING` line gains a "
+     "`PLANTED <task> <id>` alternative for a planted bug that proves a new test, and the transcript records the "
+     "head sha the run used and one failing RUN 2 per supported runtime. Builder's choice: the `PLANTED` line's "
+     "grammar. Stage F, with V2-64.", None, 1),
+    ("V19", V02_DOC, "| V2-50 | no mutation job; local proof of planted bugs | Stage F | 9.1 |",
+     "| V2-50 | mutation tests per PR on CI | Stage F | 9.1 |", 1),
+    ("U1a", PD_DOC, "`program create` refuses (through `breakdown_errors` in `gates/lib/breakdown.py`) a breakdown "
+     "whose parallel groups overlap", "`gate_plan` refuses a plan whose parallel groups overlap", 1),
+    ("U1b", SR_DOC, "`gate_streams` and `program create` (`gates/lib/breakdown.py`) overlap checks",
+     "`gate_streams`/`gate_plan` overlap checks", 1),
+    ("R1", "playbook/rules.md", "`gate_dispatch` checks the plan at dispatch (`dispatch.plan`); that the skill was "
+     "invoked is checked only through its stand-ins.", None, 1),
+    ("R2", "playbook/rules.md", "The mutants run only locally, while the test is written; the transcript is the "
+     "record; the mutant is dropped in the same commit and is never committed for a later run; no CI job runs "
+     "mutants.", None, 1),
+    ("R3", "playbook/sessions.md", "Under the strict profile `gate_dispatch` refuses a writer, reviewer or fix-round "
+     "dispatch whose brief names no plan of the required form on its `plan:` line (`dispatch.plan`).", None, 1),
+    ("P1", PLAN_DOC, "## Framework enforcement (streams `docs` and `hooks`; owner Q-FW-ENF (a), Q-FE-1 (a), Q-FE-2 "
+     "(b), Q-FE-3 (a), Q-FE-4 (a), 2026-12-16)", None, 1),
+    ("P1", PLAN_DOC, "### Task D1: R-PLAN and R-PB framework text (stream `docs`, PR D4)", None, 1),
+    ("P1", PLAN_DOC, "### Task H1: the `dispatch.plan` line (stream `hooks`)", None, 1),
+]
+# (text the new text directly follows, text it directly precedes); None is not pinned. The R1 and R2 "after" texts are
+# the next cell of the SD-R4 and SD-R10 rows, so the sentence closes the rule cell of its own row.
+FE_CTX = {
+    "S1": ("- `block.max_tasks`, `rulings.max_per_block`, `dispatch.max_prompt_chars`, budgets per role.", None),
+    "S2": ("(owner answer Q-PCR-5 (a), 2026-11-02).", "When a program starts"),
+    "S4": ("never downloaded or external code.", "Lifecycle:"),
+    "S5": ("| dispatch grammar + model tiers | no | yes | yes |", None),
+    "S6": ("never the tool.", None),
+    "R1": (None, "| Code written against an unseen plan or an outline builds what nobody approved. |"),
+    "R2": (None, "| A test that no mutant fails does not show that the fix is needed. |"),
+}
+FE_STREAMS_HEADING = "## Streams before the programs block"
+
+
+def fe_norm(text):
+    return " ".join(text.split())
+
+
+def fe_problems(text, new, old, n, ctx=None):
+    """The new text (when there is one) occurs n times, directly between its context texts, and no old text is left."""
+    t = fe_norm(text)
+    out = []
+    if new is not None:
+        if t.count(fe_norm(new)) != n:
+            out.append("new text %d times, not %d" % (t.count(fe_norm(new)), n))
+        if ctx is not None:
+            probe = fe_norm(" ".join(x for x in (ctx[0], new, ctx[1]) if x))
+            if t.count(probe) != 1:
+                out.append("new text not directly between its context texts (%d times)" % t.count(probe))
+    olds = () if old is None else ((old,) if isinstance(old, str) else old)
+    for o in olds:
+        if fe_norm(o) in t:
+            out.append("old text present: " + o[:50])
+    return out
+
+
+class FrameworkEnforcementTextTest(unittest.TestCase):
+    def fe_check(self, pid):
+        pins = [p for p in FE_PINS if p[0] == pid]
+        self.assertTrue(pins, pid)
+        for _, rel, new, old, n in pins:
+            with self.subTest(pid=pid, rel=rel, new=(new or old)[:40]):
+                self.assertEqual(fe_problems(read(rel), new, old, n, FE_CTX.get(pid)), [])
+
+    def test_fe_S1(self):
+        self.fe_check("S1")
+
+    def test_fe_S2(self):
+        self.fe_check("S2")
+
+    def test_fe_S3(self):
+        self.fe_check("S3")
+
+    def test_fe_S4(self):
+        self.fe_check("S4")
+
+    def test_fe_S5(self):
+        self.fe_check("S5")
+
+    def test_fe_S6(self):
+        self.fe_check("S6")
+
+    def test_fe_V1(self):
+        self.fe_check("V1")
+
+    def test_fe_V2(self):
+        self.fe_check("V2")
+
+    def test_fe_V3(self):
+        self.fe_check("V3")
+
+    def test_fe_V4(self):
+        self.fe_check("V4")
+
+    def test_fe_V5(self):
+        self.fe_check("V5")
+
+    def test_fe_V6(self):
+        self.fe_check("V6")
+
+    def test_fe_V7(self):
+        self.fe_check("V7")
+
+    def test_fe_V8(self):
+        self.fe_check("V8")
+
+    def test_fe_V9(self):
+        self.fe_check("V9")
+
+    def test_fe_V10(self):
+        self.fe_check("V10")
+
+    def test_fe_V11(self):
+        self.fe_check("V11")
+
+    def test_fe_V12(self):
+        self.fe_check("V12")
+
+    def test_fe_V13(self):
+        self.fe_check("V13")
+
+    def test_fe_V14(self):
+        self.fe_check("V14")
+
+    def test_fe_V15(self):
+        self.fe_check("V15")
+
+    def test_fe_V16(self):
+        self.fe_check("V16")
+
+    def test_fe_V17(self):
+        self.fe_check("V17")
+
+    def test_fe_V18(self):
+        self.fe_check("V18")
+
+    def test_fe_V19(self):
+        self.fe_check("V19")
+
+    def test_fe_U1a(self):
+        self.fe_check("U1a")
+
+    def test_fe_U1b(self):
+        self.fe_check("U1b")
+
+    def test_fe_R1(self):
+        self.fe_check("R1")
+
+    def test_fe_R2(self):
+        self.fe_check("R2")
+
+    def test_fe_R3(self):
+        self.fe_check("R3")
+
+    def test_fe_P1(self):
+        self.fe_check("P1")
+        t = fe_norm(read(PLAN_DOC))
+        at = [t.find(fe_norm(p[2])) for p in FE_PINS if p[0] == "P1"]
+        self.assertEqual(at, sorted(at))
+        self.assertNotIn(-1, at)
+        self.assertLess(at[-1], t.find(FE_STREAMS_HEADING))
+
+    def test_fe_every_pin_fails_without_its_new_text_and_with_its_old_text_restored(self):
+        for pid, rel, new, old, n in FE_PINS:
+            with self.subTest(pid=pid, new=(new or old)[:40]):
+                text = read(rel)
+                if new is not None:
+                    self.assertTrue(fe_problems(text.replace(new, ""), new, old, n, FE_CTX.get(pid)))
+                if old is not None:
+                    restored = old if isinstance(old, str) else " ".join(old)
+                    self.assertTrue(fe_problems(fe_norm(text) + " " + restored, new, old, n, FE_CTX.get(pid)))
 
 
 if __name__ == "__main__":

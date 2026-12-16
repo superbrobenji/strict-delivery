@@ -6779,6 +6779,45 @@ Owner answers applied: `L:1464 "Wave 2 (cheaper fixtures in the heavy modules, b
 
 ---
 
+## Framework enforcement (streams `docs` and `hooks`; owner Q-FW-ENF (a), Q-FE-1 (a), Q-FE-2 (b), Q-FE-3 (a), Q-FE-4 (a), 2026-12-16)
+
+Owner answers applied: Q-FW-ENF (a) ("this should already be enforced by the framework. same with the planted bug rules"); Q-FE-3 (a): D1 and H1 before the v0.1 tag, R1-R3 (stream `records`) after #78 and #91 merge, and H0, H2 and D2 in v0.2 (v0.2 design V2-71 and V2-72). The design is `.superpowers/sdd/2026-10-31-strict-delivery-framework/framework-enforcement-design.md`. Each task is planned in full with superpowers:writing-plans before its first child is dispatched; R1-R3 get their task sections from stream `records` before dispatch.
+
+### Task D1: R-PLAN and R-PB framework text (stream `docs`, PR D4)
+
+**Interfaces:**
+- Consumes: none.
+- Produces: the spec's section 10 paragraph "Plan line" (task H1's contract), the keys `dispatch.plan_roles`, `dispatch.plan_dirs` and `dispatch.plan_max_bytes`, the plan sentences of nine strict blocks and SKILL.md "Change kinds", and the v0.2 design's R-PB revision; every dispatcher's strict blocks change at the merge.
+- Files: the framework spec (sections 6, 8, 10, 12, 13a), the v0.2 design (sections 3, 9, 13.0 and the item index), `skills/strict-delivery/SKILL.md`, nine blocks in `skills/strict-delivery/prompts/` (`controller`, `stream_controller`, `program_controller`, `implementer`, `implementer_transcription`, `drafter`, `task_reviewer`, `final_reviewer`, `final_verifier`), `playbook/rules.md`, `playbook/sessions.md`, the programs design :89 and the session-resume design :348 (U1, F-20261216-hcfu), this section; tests `tests/test_playbook.py`, `tests/test_skill.py`, `tests/test_prompt_blocks.py`, `tests/test_prompt_learnings.py`.
+
+Input domain: none (no argument, no file read)
+
+Each changed text has its own pin, red on the parent, listed in the docs stream's D4 task plan, which `.superpowers/sdd/2026-10-31-strict-delivery-framework/stream-docs-4-report.md` names.
+
+### Task H1: the `dispatch.plan` line (stream `hooks`)
+
+**Interfaces:**
+- Consumes: the spec's section 10 paragraph "Plan line" (Task D1); the one-line Brief pattern of `program:` and `stream:` in `gates/lib/dispatch.py`; the blob id of `receipts.record`; the path walk of `project_block_errors`.
+- Produces: `gate_dispatch`'s line `dispatch.plan`; the keys `dispatch.plan_roles`, `dispatch.plan_dirs` and `dispatch.plan_max_bytes` with their defaults in `gates/lib/config.py` and `gates/schemas/config.yml`; this repository adds `.superpowers/sdd` to `dispatch.plan_dirs`.
+- Files: `gates/lib/dispatch.py`, `gates/gate_dispatch.py`, `gates/lib/config.py`, `gates/schemas/config.yml`, `tests/test_dispatch_lib.py`, `tests/test_gate_dispatch.py`; no change to `gates/hooks/pre_agent.py` or `gates/tools/init.py`; `doctor`'s `WARN dispatch.plan` line waits for #78 (`gates/tools/doctor.py`).
+- Order: after D1 merges, before the v0.1 tag. The hooks stream plans it in full with superpowers:writing-plans, one row per value (stream-common line 113), before dispatch.
+
+| # | dimension | values | expected verdict | test |
+|---|---|---|---|---|
+| P1 | line count, plan role | 0 lines; 1; 2 or more | FAIL "holds no line 'plan: <path> sha=<sha> task=<id>'"; next check; FAIL "holds 2 'plan: ' lines" | test_plan_line_missing, test_plan_line_one, test_plan_line_two |
+| P1b | line count, other role | 0; 1 | PASS; checked as for a plan role | test_plan_line_other_role_absent, test_plan_line_other_role_checked |
+| P2 | token shape | keys out of order; unknown key; sha not 40 lowercase hex (7-39 hex, 64 hex, uppercase); task empty | FAIL naming the key | test_plan_token_shape (generated, one case per value) |
+| P3 | path form | absolute; `..` component; backslash; control character; empty component; under no `dispatch.plan_dirs` entry | FAIL "not a normalised path under plan_dirs" | test_plan_path_form (generated over the mutation kinds of `_project_prompt`) |
+| P4 | path state | absent; directory; symlink (the file or a component); FIFO; over `dispatch.plan_max_bytes`; not UTF-8 | FAIL; nothing followed or blocked on | test_plan_path_state (generated path matrix: role x state) |
+| P5 | sha | blob id of the bytes equals sha=; differs | PASS; FAIL "plan changed since the brief" with both ids | test_plan_sha_match, test_plan_sha_stale |
+| P6 | plan form | header line present or absent; `## Review Focus` with a non-empty line, empty, or absent | PASS only with both; else FAIL naming the part | test_plan_header_missing, test_plan_review_focus_missing, test_plan_review_focus_empty |
+| P7 | task heading | `### Task <id>:` 0; 1; 2 or more times | FAIL; next check; FAIL | test_plan_task_absent, test_plan_task_one, test_plan_task_two |
+| P8 | task parts | `**Interfaces:**` present or absent; the table header exact with at least 1 row, or the none line; a row whose test cell is empty, `-`, `TBD` or `none` | PASS only with Interfaces and a table (or the none line) whose every row names a test; else FAIL naming the row | test_plan_task_parts (one case per value) |
+| P9 | fix round | every `## Findings` id in the task section; one or more absent | PASS; FAIL naming the absent ids | test_plan_fix_ids_present, test_plan_fix_id_absent |
+| P10 | profile | strict; standard; light; not exactly one of them | refuse; warn; no line; refuse | test_plan_profile_strict, test_plan_profile_standard, test_plan_profile_light, test_plan_profile_unknown |
+| P10b | escape | `plan: none decision=<id>` answered `rule-override`; open; another class | PASS; FAIL; FAIL | test_plan_none_answered, test_plan_none_open, test_plan_none_wrong_class |
+| P11 | interpreters | every row on 3.9 and 3.13 | same verdicts | the two-interpreter run |
+
 ## Streams before the programs block
 
 Owner decision 2026-10-31: two streams run beside stream A (block 1 in order, then block 2) before the programs tooling exists. The session controller coordinates them by hand. Design §1 states the aim these rules serve here: "Every file and every piece of work has exactly one owner within an effort." Design §6 states the core rule: "When stream A needs a change in a file stream B owns, A never edits it." Until `gate_streams` lands (programs block, P2), a person or agent enforces both, using the checks below. Nothing is left to memory.
