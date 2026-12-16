@@ -844,22 +844,25 @@ def c_option_in_text(text: str) -> bool:
     a run (R3): the words after it. In a run a word starting with ``-`` is an option; ``-C``, an option of ``_VALUE_OPTIONS``
     and an option outside ``_OK_OPTIONS`` with no ``=`` consume the next word as their value; the first word that is neither
     an option nor a consumed value and holds only ASCII letters, digits, ``.``, ``_`` and ``-`` (git's subcommand, or a program
-    a shell runs next) ends the run, while a word with any other character may be half of a split value and does not (R4). The
-    text holds ``-c`` when an option or a consumed value of some run has ``-c`` as its first token (R5: ``-c``, ``-c=x``; every
-    git word is read). So ``git grep -c x``, ``git log; wc -c f`` and ``cut -c1-3`` are not refused, ``git -C x -c a=b log``,
-    ``git -C -c a=b log`` and ``git --frob log -c`` are. One pass over the words per view (R6): the open runs are kept as two
-    flags (some run awaits a value; some run is open), never one scan per git word. The tokens after a ``git`` token inside
-    its own word are the first words of its run (R7, decision of 2026-12-16: ``LANG=git,-c,a=b,push`` holds ``-c``, and
-    ``git;ls -c x`` does not, since ``ls`` ends the run). The ``git`` tokens of a word (and the tokens after them, R7) are read
-    with the word's quote characters and backslashes dropped (R3'), so that ``gi""t -C '/a b' -c a=b log``, whose raw view
-    holds no ``git`` token and whose quote-removed view splits the value ``/a b`` into two words, still holds ``-c`` (the old
-    reading held it; fail closed). Linear."""
+    a shell runs next) ends the run, while a word with any other character may be half of a split value and does not (R4).
+    R8 (F-20261216-s6ch, fail closed over every construct the word split can cut: a quote, a backslash, ``$``, a backtick, a
+    redirection, ``/``, ``=``, a non-ASCII character): once a run holds such a word (``_keeps_run_open``), a plain name no longer
+    ends it, the run stays open to the end of the view. The text holds ``-c`` when an option or a consumed value of some run has
+    ``-c`` or ``--config-env`` (R10, plan :3335) as its first token, read with ``'``, ``"`` and ``\\`` dropped and a ``$`` before a
+    quote dropped (R9: ``"-c"``, ``$'-c'``, ``\\-c``); R5: ``-c``, ``-c=x``; every git word is read. So ``git grep -c x``,
+    ``git log; wc -c f`` and ``cut -c1-3`` are not refused, ``git -C x -c a=b log``, ``git -C -c a=b log``, ``git --frob log
+    -c`` and ``git -C "$r" grep -c x`` are. One pass over the words per view (R6): the open runs are kept as three flags (some
+    run awaits a value; some run is open; some run is open to the end), never one scan per git word. The tokens after a ``git``
+    token inside its own word are the first words of its run (R7, decision of 2026-12-16: ``LANG=git,-c,a=b,push`` holds
+    ``-c``, and ``git;ls -c x`` does not, since ``ls`` ends the run). The ``git`` tokens of a word (and the tokens after them,
+    R7) are read with the word's quote characters and backslashes dropped (R3'), so that ``gi""t -C '/a b' -c a=b log``, whose
+    raw view holds no ``git`` token and whose quote-removed view splits the value ``/a b`` into two words, still holds ``-c``
+    (the old reading held it; fail closed). Linear."""
     shellscan._check_str(text, "text")
     for view in (text, " ".join(shellscan.scan(text).words)):
-        awaiting = opened = False   # some open run awaits a value; some open run awaits its next word
+        awaiting = opened = loose = False   # some open run awaits a value; some open run awaits its next word; a run is open to the end (R8)
         for word in _WORD_RE.findall(view):
-            toks = _runs(word)
-            hit, now_awaiting, now_opened = _c_step(word, bool(toks) and toks[0] == "-c", awaiting, opened)
+            hit, now_awaiting, now_opened, loose = _c_step(word, awaiting, opened, loose)
             if hit:
                 return True
             gtoks = _runs(word.translate(_QUOTE_CHARS))   # R3': the git tokens are read with quotes and backslashes dropped
@@ -868,7 +871,7 @@ def c_option_in_text(text: str) -> bool:
                 own_awaiting = own_opened = False
                 for n in range(first_git, len(gtoks)):
                     if n > first_git:
-                        hit, own_awaiting, own_opened = _c_step(gtoks[n], gtoks[n] == "-c", own_awaiting, own_opened)
+                        hit, own_awaiting, own_opened, _ = _c_step(gtoks[n], own_awaiting, own_opened, False)
                         if hit:
                             return True
                     if _fold(gtoks[n]) == "git":
@@ -879,27 +882,45 @@ def c_option_in_text(text: str) -> bool:
     return False
 
 
-def _c_step(unit: str, first_c: bool, awaiting: bool, opened: bool) -> tuple:
+def _keeps_run_open(unit: str) -> bool:
+    """R8: whether ``unit`` holds a character outside the plain-name set (a quote, a backslash, ``$``, a backtick, ``<``, ``>``,
+    ``/``, ``=``, a non-ASCII character, ...: it may be half of a value that the word split cut), but for two words that hold no
+    shell construct and keep the run as before: a plain name with trailing ``;``, ``|`` or ``&`` (the command ends there, so
+    ``git log; wc -c f`` stays unrefused), and an option whose name and value after its first ``=`` are plain
+    (``--git-dir=x``)."""
+    if all(ch in _PLAIN_NAME for ch in unit.rstrip(";|&")):   # a plain name, with or without trailing control characters
+        return False
+    name, equals, value = unit.partition("=")
+    return not (unit[0] == "-" and equals and all(ch in _PLAIN_NAME for ch in name + value))
+
+
+def _c_step(unit: str, awaiting: bool, opened: bool, loose: bool) -> tuple:
     """One word of ``c_option_in_text``'s pass (or one token that follows a ``git`` token inside its word), given the state of
-    the open runs: ``awaiting`` (some run awaits an option's value), ``opened`` (some run awaits its next word). Returns
-    ``(hit, awaiting, opened)`` for the next word; ``hit`` is True when ``unit`` is an option or a consumed value with ``-c``
-    as its first token (``first_c``)."""
+    the open runs: ``awaiting`` (some run awaits an option's value), ``opened`` (some run awaits its next word), ``loose`` (some
+    run is open to the end of the view, R8: it holds a word ``_keeps_run_open``, so a plain name no longer ends it). Returns
+    ``(hit, awaiting, opened, loose)`` for the next word; ``hit`` is True when ``unit`` is an option or a consumed value that
+    has ``-c`` or ``--config-env`` as its first token with ``'``, ``"`` and ``\\`` dropped and a ``$`` before a quote dropped
+    (R5, R9, R10)."""
+    norm = (unit[1:] if unit[:2] in ("$'", '$"') else unit).translate(_QUOTE_CHARS)
+    first_c = _runs(norm)[:1] in (["-c"], ["--config-env"])
     now_awaiting = now_opened = False
+    if (awaiting or opened) and _keeps_run_open(unit):
+        loose = True
     if awaiting:   # the unit is a consumed value
         if first_c:
-            return True, False, False
+            return True, False, False, loose
         now_opened = True
     if opened:
-        if unit[0] == "-":
+        if norm[:1] == "-":
             if first_c:
-                return True, False, False
-            if unit == "-C" or unit in _VALUE_OPTIONS or (unit not in _OK_OPTIONS and "=" not in unit):
+                return True, False, False, loose
+            if norm not in _OK_OPTIONS and "=" not in norm:
                 now_awaiting = True
             else:
                 now_opened = True
         elif not all(ch in _PLAIN_NAME for ch in unit):   # maybe the second half of a split value
             now_opened = True
-    return False, now_awaiting, now_opened
+    return False, now_awaiting, now_opened or loose, loose
 
 
 def expansion_c_option(call: GitCall) -> bool:

@@ -1858,9 +1858,53 @@ class GlobalCRuleTest(unittest.TestCase):
                      "git --frob log -c", "git -p log -c 3",   # an unknown option consumes the next word: fail closed
                      "LANG=git,-c,a=b,push", "git;-c a=b log", "git,-C,x,-c", "git,git,-c",   # R7: the tokens after the git token of its word
                      "GIT,-p,log,-c,3",
-                     "gi\"\"t -C '/a b' -c a=b log", "g\\it -C /a\\ b -c a=b log"):   # R3': a split spelling, a value with a space
+                     "gi\"\"t -C '/a b' -c a=b log", "g\\it -C /a\\ b -c a=b log",   # R3': a split spelling, a value with a space
+                     "git 'x' -\\c y", "git -C 'a b' log -c", "gi\"\"t -C 'a b' log -c",   # R8, R9: a construct opens the run to the end
+                     "git log;wc -c f"):   # R8: `log;wc` is not a plain name with only a trailing control character
             with self.subTest(text=text):
                 self.assertIs(bp.c_option_in_text(text), True)
+
+    def test_c_option_in_text_construct_keeps_run_open(self):   # F-20261216-s6ch (R8): the class, one text per member
+        for text in (
+                'git -C "$(git rev-parse --show-toplevel)" -c core.pager=x log',   # the review's five reproducers: a multi-word
+                "git -C 'a b' \"-c\" a=b log",                                      # substitution value, a spaced value and a
+                "git > out.txt -c a=b log",                                          # quoted -c, a redirection operand, an
+                "git $'-c' a=b log",                                                 # ANSI-C quoted -c, and a backtick value
+                "git -C `echo a b` -c a=b status",
+                'git -C $(git rev-parse --show-toplevel) -c a=b status', "git -C 'a b' -\\c a=b log",   # the rest of the review's list
+                "git \"-C\" 'a b' \"-c\" a=b log", "git >> out -c a=b log", "git 2> err -c a=b log", "git < in -c a=b log",
+                "git $O a -c a=b log", "git --git-dir 'a b' \"-c\" x=y log", "git>out.txt -c a=b log", "git &> out -c a=b log",
+                'git -C "$r" grep -c foo', "git -C /abs/repo log -c", "git -C a=b log -c", "git a=b log -c",   # the consequences: a
+                "git -C é log -c", "git -C a{b log -c", "git -C a*b log -c", "git -C a?b log -c",   # construct before the
+                "git $x log -c", "git -C a\\b log -c", "git -C a(b log -c", "git -C a[b log -c"):   # subcommand, -c later
+            with self.subTest(text=text):
+                self.assertIs(bp.c_option_in_text(text), True)
+        for text in ("git log; wc -c f", "git log| wc -c f", "git log& wc -c f", "git -C a; log -c a=b", "git log -c", "git grep -c x f",
+                     "git diff --stat | cut -c 1-120 | head -5", "git --git-dir=x log -c", "git --no-pager log -c",
+                     "git grep -c -E x HEAD -- .; echo rc=$?"):   # no construct before the subcommand: the exceptions and the reported forms
+            with self.subTest(text=text):
+                self.assertIs(bp.c_option_in_text(text), False)
+
+    def test_c_option_in_text_quoted_c(self):   # F-20261216-s6ch (R9): a quoted, escaped or ANSI-C spelling of -c in an open run
+        for head in ("git ", "git --no-pager ", "git -C x ", "git -C 'a b' ", "ls; git ", 'git -C "$(git rev-parse --show-toplevel)" '):
+            for spelling in ('"-c"', "'-c'", "$'-c'", '$"-c"', "\\-c", '"-c"=x', "-\\c", '-"c"', "'-'c"):
+                text = head + spelling + " a=b log"
+                with self.subTest(text=text):
+                    self.assertIs(bp.c_option_in_text(text), True)
+        for text in ('git log "-c"', "git log \\-c", "git log $'-c'", "git log; ls '-c'"):   # after the subcommand: a plain name ends the run
+            with self.subTest(text=text):
+                self.assertIs(bp.c_option_in_text(text), False)
+
+    def test_c_option_in_text_config_env(self):   # F-20261216-s6ch folded in (R10): git's --config-env, plan :3335
+        for text in ("git --config-env=a=b log", "git --config-env a=b log", "git -C 'a b' --config-env a=b log",
+                     'git -C "$(git rev-parse --show-toplevel)" --config-env=a=b log', "git --no-pager --config-env=a=b log",
+                     "git --config-env", "git -C x --config-env a=b log", "bash -c 'git --config-env a=b log'",
+                     'git "--config-env" a=b log', "git --config-env=a=b", "git log; git --config-env a=b x"):
+            with self.subTest(text=text):
+                self.assertIs(bp.c_option_in_text(text), True)
+        for text in ("git log --config-env a=b", "git log --config-env=a=b", "git --config-envx log", "git log; ls --config-env a=b"):
+            with self.subTest(text=text):
+                self.assertIs(bp.c_option_in_text(text), False)
 
     def test_c_option_in_text_false(self):   # A8: no git word, `-c` not in a git option run, or not the whole token `-c`
         for text in ("bash -c 'ls'", "wc -c f", "ls; wc -c f", "git commit -m m", "git -C x status", "git log --cc",
@@ -1871,17 +1915,17 @@ class GlobalCRuleTest(unittest.TestCase):
                      "cut -c 1-3 f", "wc -c f; git status", "git log; wc -c f", "echo git; ls -c x",   # -c in another program
                      "git -C x log -c", "git --git-dir=x log -c", "git --git-dir x log -c",   # value options, -c after the sub
                      "git --no-pager log -c", "git -P log -c",   # known options without a value
-                     "git -C 'a b' log -c",   # the run ends at the plain name `log`
-                     "git 'x' -\\c y",   # the quoted subcommand `x` ends the run in the second view
                      "git diff --stat | cut -c 1-120 | head -5",   # the reported form with the spaced `cut -c`
                      "git;ls -c x", "git,log,-c", "git,-C,x,log,-c",   # R7: `ls` and `log` are plain names that end the run
-                     "gi\"\"t -C 'a b' log -c",   # R3': the split spelling is a git word; `log` ends its run
-                     "git log; python3.13 -c 'pass'"):   # R4: a program name with a dot is a plain name and ends the run
+                     "git log; python3.13 -c 'pass'",   # R4: a program name with a dot is a plain name and ends the run
+                     "git log| wc -c f", "git log& wc -c f", "git -C a; log -c a=b", "git grep -c x f"):   # R8's exception: a plain name and
+                                                                                                        # trailing ; | & is no construct
             with self.subTest(text=text):
                 self.assertIs(bp.c_option_in_text(text), False)
 
     def test_c_option_in_text_linear(self):   # C4-1: one pass, no slice per token (hk30-k8mm R6: and no scan per git word)
-        for unit, want in (("git ", False), ("-c ", False), ("a ", False), ("git -c ", True), ("-x$(git ", False)):
+        for unit, want in (("git ", False), ("-c ", False), ("a ", False), ("git -c ", True), ("-x$(git ", False),
+                           ('git -C "a ', False)):   # F-20261216-s6ch (R8): the new flag is one bool per view, no scan per word
             out = bounded(lambda: bp.c_option_in_text(unit * 100000), 30, "the -c scan is not linear")
             self.assertIs(out, want, unit)
 
@@ -1895,7 +1939,7 @@ class GlobalCRuleTest(unittest.TestCase):
             text = "git -C a%sb -c a=b log" % space
             with self.subTest(space=ascii(space)):
                 self.assertIs(bp.c_option_in_text(text), True)
-        self.assertIs(bp.c_option_in_text("git -C a b log -c"), False)   # one value word `a<nbsp>b`; `log` ends the run
+        self.assertIs(bp.c_option_in_text("git -C a b log -c"), True)   # R8: the non-ASCII value `a<nbsp>b` opens the run to the end, so `log` does not end it
 
     def test_c_option_in_text_long_digits(self):   # PC1: no integer conversion of a long digit run (4300 and 4301 digits)
         for digits in (4300, 4301):
@@ -1904,46 +1948,81 @@ class GlobalCRuleTest(unittest.TestCase):
                 self.assertIs(bp.c_option_in_text("git log -c a=" + "7" * digits), False)
 
     def test_c_option_in_text_generated(self):
-        """The product of 9 prefixes x 5 git spellings x 2 glues (a space, or a comma: R7's tokens of the git word) x 10 option
-        sets x 6 `-c` placements x 4 subcommands (21600 texts), 1200 dropped by the filter (a shell cannot parse them: 240
-        hold a single quote inside ``bash -c '...'``, 960 hold a double quote of the git spelling inside ``sh -c "..."``),
-        20400 run, a subTest for each text that differs. The expected value is a hand-written function of the labels only
-        (R4's fail-closed reading): True iff the placement is before the subcommand or the ``-C`` value, or the options hold
-        an unknown option (``-p``, ``--frob``) and a ``-c`` follows the subcommand in the same git command; the glue does not
-        change it."""
-        prefixes = (("", ""), ("ls; ", ""), ("ls | ", ""), ("ls && ", ""), ("(", ")"), ("$(", ")"), ("bash -c '", "'"),
-                    ('sh -c "', '"'), ("ls\n", ""))
-        spellings = ("git", "GIT", "/usr/bin/git", '"git"', 'gi""t')
-        options = ("", "-C x ", "-C /tmp/log ", "-C '/a b' ", "-C /a\\ b ", "--git-dir x ", "--git-dir=x ", "--no-pager ", "-p ",
-                   "--frob ")
-        placements = (("none", "", ""), ("before", "-c a=b ", ""), ("after", "", " -c 3"), ("later-cut", "", "; cut -c1-120"),
-                      ("later-wc", "", " | wc -c"), ("c-value", "-C -c ", ""))
-        subs = ("grep", "log", "status", "zz-alias")
-        glues = (" ", ",")   # R7: `git,-c,a=b,push` is one word whose tokens after `git` are the first words of its run
-        total = dropped = 0
+        """Two products, each text run on the code and compared with a hand-written function of its labels only (never the
+        code or ``o_c_after_git``). Product 1: 9 prefixes x 5 git spellings x 2 glues (a space, or a comma: R7's tokens of the git
+        word) x 10 option sets x 10 `-c` placements (six plain ones and four quoted or escaped spellings, R9) x 4 subcommands.
+        Product 2 (F-20261216-s6ch, R8): 4 prefixes x 3 git spellings x 3 positions of a construct (the ``-C`` value, the word
+        right after ``git``, the word after ``--no-pager``) x 2 shapes (``a<c>b`` and ``a<c>``) x 31 characters (every ASCII
+        punctuation character outside the plain-name set, ``é`` and ``Ꟁ``) x 6 placements x 2 subcommands. The filter drops what
+        a shell cannot read as the text says: a single quote inside ``bash -c '...'``, a double quote inside ``sh -c "..."``,
+        and a trailing backslash (it joins the next word). Sizes (asserted below): product 1 36000 texts, 2960 dropped, 33040
+        run; product 2 26784 texts, 648 dropped, 26136 run (59176 run in all; the product of the k8mm round was 21600). Expected: True iff the
+        placement is before the subcommand or the ``-C`` value, or a word of the option run holds a character outside the
+        plain-name set (R8: the run stays open, so a ``-c`` after a plain name, ``after`` and ``later-wc``, is in it) or an
+        unknown option (``-p``, ``--frob``) and ``after``. R8's exceptions (no construct): ``--git-dir=x`` and a plain name with
+        only trailing ``;``, ``|`` or ``&`` (product 2: the ``a<c>`` shape with those three characters)."""
+        import string
+        quote_of = {"bash -c '": "'", 'sh -c "': '"'}
         why = {}
         bad = []
-        for (head, closer), git, glue, opt, (label, before, after), sub in itertools.product(
-                prefixes, spellings, glues, options, placements, subs):
-            total += 1
-            text = head + git + glue + opt + before + sub + after + closer
-            if head == "bash -c '" and "'" in text[len(head):-1]:
-                why["a single quote inside bash -c '...'"] = why.get("a single quote inside bash -c '...'", 0) + 1
-                dropped += 1
-                continue
-            if head == 'sh -c "' and '"' in git:
-                why['a double quote of the spelling inside sh -c "..."'] = why.get('a double quote of the spelling inside sh -c "..."', 0) + 1
-                dropped += 1
-                continue
-            want = label in ("before", "c-value") or (label == "after" and opt.strip() in ("-p", "--frob"))
+
+        def check(text, want):
             got = bp.c_option_in_text(text)
             if got is not want:   # one subTest per mismatching text, GEN_SHOW of them shown (the module's convention)
                 if len(bad) < GEN_SHOW:
                     with self.subTest(text=text, want=want):
                         self.assertIs(got, want)
                 bad.append(text)
-        self.assertEqual((total, dropped), (21600, 1200), why)
-        self.assertEqual(len(bad), 0, "%d of %d texts differ from the oracle" % (len(bad), total - dropped))
+
+        def dropped_by_filter(head, body):
+            if head in quote_of and quote_of[head] in body:
+                return "a closing quote of %s inside the operand" % head
+            return None
+
+        prefixes = (("", ""), ("ls; ", ""), ("ls | ", ""), ("ls && ", ""), ("(", ")"), ("$(", ")"), ("bash -c '", "'"),
+                    ('sh -c "', '"'), ("ls\n", ""))
+        spellings = ("git", "GIT", "/usr/bin/git", '"git"', 'gi""t')
+        options = (("", False, False), ("-C x ", False, False), ("-C /tmp/log ", True, False), ("-C '/a b' ", True, False),
+                   ("-C /a\\ b ", True, False), ("--git-dir x ", False, False), ("--git-dir=x ", False, False),
+                   ("--no-pager ", False, False), ("-p ", False, True), ("--frob ", False, True))   # (text, opens the run, unknown option)
+        placements = (("none", "", ""), ("before", "-c a=b ", ""), ("after", "", " -c 3"), ("later-cut", "", "; cut -c1-120"),
+                      ("later-wc", "", " | wc -c"), ("c-value", "-C -c ", ""),
+                      ("before", '"-c" a=b ', ""), ("before", "'-c' a=b ", ""), ("before", "$'-c' a=b ", ""),
+                      ("before", "\\-c a=b ", ""))   # R9: the quoted, ANSI-C and escaped spellings of -c, in an open run
+        subs = ("grep", "log", "status", "zz-alias")
+        glues = (" ", ",")   # R7: `git,-c,a=b,push` is one word whose tokens after `git` are the first words of its run
+        total1 = dropped1 = 0
+        for (head, closer), git, glue, (opt, opens, unknown), (label, before, after), sub in itertools.product(
+                prefixes, spellings, glues, options, placements, subs):
+            total1 += 1
+            text = head + git + glue + opt + before + sub + after + closer
+            reason = dropped_by_filter(head, text[len(head):-1])
+            if reason:
+                why[reason] = why.get(reason, 0) + 1
+                dropped1 += 1
+                continue
+            check(text, label in ("before", "c-value") or (label in ("after", "later-wc") and opens) or (label == "after" and unknown))
+        total2 = dropped2 = 0
+        chars = tuple(c for c in string.punctuation if c not in "._-") + ("é", "Ꟁ")
+        positions = (("value", "-C %s "), ("first", "%s "), ("sub", "--no-pager %s "))
+        shapes = (("mid", "a%sb"), ("tail", "a%s"))
+        prefixes2 = (("", ""), ("ls; ", ""), ("$(", ")"), ("bash -c '", "'"))
+        for (head, closer), git, (_p, pos), (shape, form), ch, (label, before, after), sub in itertools.product(
+                prefixes2, ("git", '"git"', "/usr/bin/git"), positions, shapes, chars, placements[:6], ("grep", "log")):
+            total2 += 1
+            word = form % ch
+            text = head + git + " " + pos % word + before + sub + after + closer
+            reason = dropped_by_filter(head, text[len(head):-1]) or ("a trailing backslash joins the next word" if shape == "tail" and ch == "\\" else None)
+            if reason:
+                why[reason] = why.get(reason, 0) + 1
+                dropped2 += 1
+                continue
+            opens = not (shape == "tail" and ch in ";|&")   # R8's exception
+            check(text, label in ("before", "c-value") or (label in ("after", "later-wc") and opens))
+        self.assertEqual((total1, dropped1, total2, dropped2), (36000, 2960, 26784, 648), why)
+        self.assertEqual(why, {"a closing quote of bash -c ' inside the operand": 1336,
+                               'a closing quote of sh -c " inside the operand': 1840, "a trailing backslash joins the next word": 432})
+        self.assertEqual(len(bad), 0, "%d of %d texts differ from the oracle" % (len(bad), total1 + total2 - dropped1 - dropped2))
 
     def test_expansion_c_option(self):   # A6: a -c among the leading options of the alias expansion (after alias resolution)
         def call(aliases, name="a"):
@@ -2232,28 +2311,44 @@ def o_ascii_words(view):   # R2: words split on unescaped ASCII space, tab and n
     return words + ([cur] if cur else [])
 
 
-def o_first_is_c(word):   # R5: `-c` is the first token of the word
-    return o_tokens(word)[:1] == ["-c"]
+def o_norm(word):   # R9: `'`, `"` and `\` dropped, and a `$` before a quote (`$'-c'`, `$"-c"`) dropped
+    return re.sub(r"[\"'\\]", "", re.sub(r"^\$(?=[\"'])", "", word))
 
 
-def o_run_holds_c(rest):   # R4, R5: the option run whose words are `rest`, read on its own (one run per git token)
+def o_first_is_c(word):   # R5, R9, R10: `-c` or `--config-env` is the first token of the normalised word
+    return o_tokens(o_norm(word))[:1] in (["-c"], ["--config-env"])
+
+
+def o_opens(word):   # R8: a word with a character outside the plain-name set keeps its run open, but for two exceptions
+    plain = r"[A-Za-z0-9._-]*"
+    return not (re.fullmatch(plain, word)                # a plain name
+                or re.fullmatch(plain + "[;|&]+", word)   # a plain name and trailing `;`, `|` or `&`: the command ends there
+                or re.fullmatch("-" + plain + "=" + plain, word))   # an option with `=` and a plain value
+
+
+def o_run_holds_c(rest):   # R4, R5, R8-R10: the option run whose words are `rest`, read on its own (one run per git token)
+    open_to_the_end = False
     n = 0
     while n < len(rest):
         word = rest[n]
-        if word[0] == "-":
+        open_to_the_end = open_to_the_end or o_opens(word)
+        norm = o_norm(word)
+        if norm[:1] == "-":
             if o_first_is_c(word):
                 return True
-            if word == "-C" or word in O_VALUE_OPTIONS or (word not in O_OK_OPTIONS and "=" not in word):
-                if n + 1 < len(rest) and o_first_is_c(rest[n + 1]):   # the consumed value
-                    return True
+            if norm not in O_OK_OPTIONS and "=" not in norm:   # consumes the next word (every option outside the two, no `=`)
+                if n + 1 < len(rest):
+                    if o_first_is_c(rest[n + 1]):   # the consumed value
+                        return True
+                    open_to_the_end = open_to_the_end or o_opens(rest[n + 1])
                 n += 1
-        elif all(ch in O_PLAIN_NAME for ch in word):
+        elif not open_to_the_end and all(ch in O_PLAIN_NAME for ch in word):
             return False
         n += 1
     return False
 
 
-def o_c_after_git(text):   # ruling N1 as read by Q-PLG-FIX (a) 2026-12-16 and plan :3335: git's global -c, R1-R5 and R7 of hk30-k8mm
+def o_c_after_git(text):   # ruling N1 as read by Q-PLG-FIX (a) 2026-12-16 and plan :3335: git's global -c, R1-R5, R7-R10 of hk30-k8mm and hk31-kfix
     for v in o_views(text):
         words = o_ascii_words(v)
         for at, word in enumerate(words):
@@ -4623,7 +4718,9 @@ class R41NestedOperandTest(unittest.TestCase):
                            ("sudo -u; bash; git log", [RA_LINE % "operator ;"]),
                            ("echo 'git log' | bash -o pipefail x", []), ("echo git | sh -c", []),
                            ("echo git | bash x -e", []), ("echo git | bash -s -e x", [RA_LINE % "operator |"]),
-                           ("echo 'git log' | bash; bash -c ls", [RA_LINE % "operator |"]),   # F-20261216-k8mm: no global -c (was N1's)
+                           # F-20261216-s6ch (R8): `log'` closes the string the git word `'git` opened, a quote outside the plain-name set,
+                           # so the raw view's run stays open and `bash -c` is read as git's global -c (k8mm had cut it; fail closed)
+                           ("echo 'git log' | bash; bash -c ls", [RA_C_LINE, RA_LINE % "operator |"]),
                            ("echo 'GIT log' | bash", [RA_LINE % "operator |"]),
                            ("echo 'git log' | ${SHELL}", [RA_LINE % "operator |"]), ("echo git | $x", []),
                            ("echo 'git log' | bash --norc", [RA_LINE % "operator |"]),
@@ -4845,7 +4942,7 @@ class R6StdinShellTest(unittest.TestCase):
         self.check("echo git | bash bash", [R6_OPERATOR])   # the second word is a shell word with no operand after it
         self.check("bash -c 'git status' sh", [RA_LINE % RA_NOT_GIT])   # the $0 idiom: the last `sh` is a shell word
         self.check("echo git | bash -c bash", [R6_OPERATOR])   # F-20261216-k8mm: the `-c` of `bash` is no global -c (was N1's line)
-        self.check("echo 'git log' | nice bash -c 'wc -l' sh", [R6_OPERATOR])
+        self.check("echo 'git log' | nice bash -c 'wc -l' sh", [RA_C_LINE, R6_OPERATOR])   # F-20261216-s6ch (R8): `log'` keeps the raw run open
         self.check("sh -c 'git status' sh x", [RA_LINE % RA_NOT_GIT])   # D1: each word after `-c` is a text (`sh` alone)
 
     def test_V1_digits(self):   # a prefix word of 4300 and 4301 digits: no int() conversion, same verdict on both
@@ -5471,8 +5568,10 @@ def _r6_prefix_test(prefix):
     def test(self):
         for x in R6_XS:
             for shell in ("bash", "sh"):
-                # F-20261216-k8mm: `ionice -c 3` is no global -c of the git word of `x` (`ionice` ends its run): no N1 line
-                self.check("%s | %s %s" % (x, prefix, shell), [R6_OPERATOR])
+                # F-20261216-k8mm: `ionice -c 3` is no global -c of `git log` (`log` ends its run): no N1 line. F-20261216-s6ch (R8): a
+                # quoted feed (`'git p""ush'`) has a quote after its subcommand, so the raw run stays open and the `-c` is read (fail closed)
+                c_line = [RA_C_LINE] if "-c" in prefix.split() and "'" in x else []
+                self.check("%s | %s %s" % (x, prefix, shell), c_line + [R6_OPERATOR])
     return test
 
 
@@ -5542,7 +5641,10 @@ class P2aSplitCommitTest(unittest.TestCase):
             command = " ".join(word for word in (prefix, shell) if word)
             piped = "%s %s%s%s | %s" % (feed, quote, content, quote, command)
             text = "%s ; %s" % (piped, _p2a_refuser(refuser)) if order == "before" else "%s ; %s" % (_p2a_refuser(refuser), piped)
-            want = [RA_LINE % shellscan.scan(text).reason]
+            # F-20261216-s6ch (R8): `commit'` closes the quote the git word opened, so the raw run stays open to the end and a `-c`
+            # after it (the `bash -c` and `sh -c` refusers placed after the piped text) is read as git's global -c (fail closed)
+            c_line = [RA_C_LINE] if order == "before" and refuser != "d9 eval" else []
+            want = c_line + [RA_LINE % shellscan.scan(text).reason]
             got = bp.write_text_refusals(text, {}, "session")
             if got != want:
                 bad.append("seed=%d text=%r want=%r got=%r" % (P2A_SEED, text, want, got))
@@ -5550,7 +5652,8 @@ class P2aSplitCommitTest(unittest.TestCase):
 
     def test_P1_reproducer(self):
         text = "echo 'gi\"\"t commit' | bash ; bash -c $'echo a\\tb'"
-        self.assertEqual(bp.write_text_refusals(text, {}, "session"), [RA_LINE % "operator |"])
+        # F-20261216-s6ch (R8): the `-c` of `bash -c` after the quote-closing `commit'` is read as git's global -c: the line first
+        self.assertEqual(bp.write_text_refusals(text, {}, "session"), [RA_C_LINE, RA_LINE % "operator |"])
         self.assertEqual(bp.effective_words(text, {}), {"commit"})   # the effective words still read the feed (N7)
 
     def test_P1_own_commit_word_keeps_its_early_return(self):   # a `commit` the text's own words name hides the RULE-A line
@@ -6567,9 +6670,10 @@ class ScCdStdinTest(unittest.TestCase):
             self.check(text % P2A_FEED, [RA_LINE % reason])
 
     def test_SC2_a_cd_at_another_level_of_the_text(self):   # a nested text's words count for the whole text, and the other way round
-        # F-20261216-k8mm: the `-c` of `sh -c` is no global -c of the git word of the feed (`sh` ends its run): no N1 line
-        self.check("cd /dev && %s | sh -c 'bash stdin'" % P2A_FEED, [R6_OPERATOR])
-        self.check("%s | sh -c 'cd /dev && bash stdin'" % P2A_FEED, [R6_OPERATOR])
+        # F-20261216-k8mm: the `-c` of `sh -c` is no global -c of the git word of the feed when `sh` ends its run. F-20261216-s6ch (R8): the
+        # quoted feed `'git p""ush'` has a quote after its subcommand, the raw run stays open and the `-c` of `sh -c` is read (fail closed)
+        self.check("cd /dev && %s | sh -c 'bash stdin'" % P2A_FEED, [RA_C_LINE, R6_OPERATOR])
+        self.check("%s | sh -c 'cd /dev && bash stdin'" % P2A_FEED, [RA_C_LINE, R6_OPERATOR])
         self.check("%s | (eval 'cd /dev'; bash stdin)" % P2A_FEED, [R6_OPERATOR])
 
     def test_SC3_an_absolute_script_word_keeps_its_verdict(self):   # each verdict as at 8f88763 (probe p_sc.py, both interpreters)
