@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261216-cp5i
+status: open
+source: ".superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c59-b2-fr-c.md F2 (C195, batch final review of #78, part FR-C)"
+severity: LOW
+class: the comment line 59b9774b added to .strict-delivery/mutants/4e.1.py :80 says GUARD 119; the table has 122; text only
+siblings: []
+cites:
+  - file: .strict-delivery/mutants/4e.1.py
+    lines: "80"
+    sha: 9aa10856
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 9aa1085663c0d0170a7ca30dded717fc6f427899
+    by: stream-config-59
+review_round: 1
+caused_by_change: true
+dimension: table header counts x the table

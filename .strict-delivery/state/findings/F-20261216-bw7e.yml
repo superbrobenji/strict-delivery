@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261216-bw7e
+status: open
+source: ".superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c59-b2-fr-c.md F3 (C195, batch final review of #78, part FR-C)"
+severity: LOW
+class: the hand-text scan test_pm_no_hand_os_error_text (caused by e6d16a21) covers only tests/test_upgrade_path_matrix.py, not _w01.py and _w23.py; tests/test_upgrade_path_matrix_w23.py :35 pins the hand text `DIRECTORY = "Is a directory"` (EISDIR, the same text on glibc and macOS, so no CI risk today); a member of F-20261216-xb4f's class the scan misses
+siblings: []
+cites:
+  - file: tests/test_upgrade_path_matrix_w23.py
+    lines: "35"
+    sha: 9aa10856
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 9aa1085663c0d0170a7ca30dded717fc6f427899
+    by: stream-config-59
+review_round: 1
+caused_by_change: true
+dimension: pinned digests x platform error texts

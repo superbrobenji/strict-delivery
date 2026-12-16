@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261216-qdaj
+status: open
+source: ".superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c59-b2-fr-a.md A1 (C193, batch final review of #78, part FR-A)"
+severity: LOW
+class: "records whose fixes are on this branch are still open or planned at the tip 9aa10856: F-20261210-58db, F-20261211-4a2u, F-20261213-bpqs, -usck, F-20261214-a5ja (MEDIUM, change-caused), F-20261213-4bst and -b5k9 (planned); review ch/c45-fr1c-2b-rev1.md :9 says a5ja, 4bst and b5k9 are fixed; each closes with its evidence or states why it stays open"
+siblings: []
+cites:
+  - file: .strict-delivery/state/findings/F-20261214-a5ja.yml
+    lines: "1"
+    sha: 9aa10856
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 9aa1085663c0d0170a7ca30dded717fc6f427899
+    by: stream-config-59
+review_round: 1
+caused_by_change: true
+dimension: finding records x the fixes on this branch
