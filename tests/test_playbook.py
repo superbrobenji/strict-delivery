@@ -4477,11 +4477,10 @@ D5_PINS = [
      "pu${X:-s}h origin main` and `git $(printf pu)sh origin main`; open-high-findings.md, section F-20261215-33an); "
      "and F-20261216-ikgj (review 1 of docs PR D5: a `git config` key word, `git config core.hooks$K x`, `git config "
      "--add core.hooks$K x`, `git config core.hooks* x`, `git config --get $K`; an `env` operand, `env $A git log`; an "
-     "`export` name, `export H$X=/tmp`). Each exits 0 where its plain form exits 2. The width is pending owner "
-     "question Q-D5-2 (2026-12-16): the narrow width is the program controller's class, a run-time construct in a git "
-     "or gh command word or option position (ugj3 and 33an); the wide width, written below, adds every word the hook "
-     "reads to refuse a command (F-20261216-ikgj's members). The hooks stream plans the wide width and builds only "
-     "what the answer keeps. ugj3's record was on neither main (0d48439a, then 5ade9ef4) nor #91's head 4711703f on "
+     "`export` name, `export H$X=/tmp`). Each exits 0 where its plain form exits 2. The width is owner Q-D5-2 (a), "
+     "2026-12-16: every word the hook reads to refuse a command (F-20261216-ikgj's members), beyond the program "
+     "controller's narrower class, a run-time construct in a git or gh command word or option position (ugj3 and "
+     "33an). ugj3's record was on neither main (0d48439a, then 5ade9ef4) nor #91's head 4711703f on "
      "2026-12-16.",
      ("- Class: an expansion, glob or substitution that can produce a refused git or gh word passes the hook. Members: "
       "F-20261216-ugj3 (HIGH, not caused by #91: an option in git's option run, `C=-c; git $C core.pager=x log` and a "
@@ -4492,9 +4491,10 @@ D5_PINS = [
       "F-20261215-33an). ugj3's record was on neither main (0d48439a, then 5ade9ef4) nor #91's head 4711703f on "
       "2026-12-16.",
       "The class is the program controller's, widened to every word the hook reads by a controller decision under "
-      "stream-common lines 12 and 115 after that review; the owner may narrow it."), 1),
-    ("E6", PLAN_DOC, "- Rule (the wide width, pending owner question Q-D5-2; the narrow width keeps only the first two "
-     "readers below): a word that is not plain because of a run-time construct is refused wherever the hook "
+      "stream-common lines 12 and 115 after that review; the owner may narrow it.",
+      "The width is pending owner question Q-D5-2 (2026-12-16)"), 1),
+    ("E6", PLAN_DOC, "- Rule (the width of owner Q-D5-2 (a), 2026-12-16): a word that is not plain because of a "
+     "run-time construct is refused wherever the hook "
      "reads that word to decide a refusal. The readers are git's option run (the words after `git` up to and "
      "including the subcommand word, and the argument of `-C` or of a `_VALUE_OPTIONS` option when the construct is "
      "unquoted, since word splitting can make an option of it); gh's group and action words (for example `pr` and "
@@ -4512,7 +4512,7 @@ D5_PINS = [
       "splitting can make an option of it). For gh they are the group and action words (for example `pr` and `merge`, "
       "`api`, `repo` and `sync`, `alias` and `set`). The rule holds in every actor's view, nested views included "
       "(`_nested_views`).",
-      "- Rule: a word that is not plain"), 1),
+      "- Rule: a word that is not plain", "- Rule (the wide width, pending owner question Q-D5-2"), 1),
     ("E6", PLAN_DOC, "- Estimate: guess, not an estimate: under 0.5M for ugj3 (Q-UGJ3) plus about 0.4M for 33an folded "
      "in (open-high-findings.md, section F-20261215-33an, item 4), plus the readers F-20261216-ikgj adds, priced by the "
      "hooks stream after its class search.",
@@ -4585,7 +4585,7 @@ D5_CTX = {
 # with its end text.
 D5_SEC_PINS = [
     ("3b3G", "### Task 3b.3-G:", "## Stream `tools`",
-     "2117351fe4478bfa3e30f718430ac30e8a3146247c9e59b7ee2d9b18da3d6ea1"),
+     "3c0b6cf314c201302526eedee91b3177c1caba011d980e9c0f6a7ea0f72950f3"),
     ("V011", "#### Task v0.1.1 follow-ups:", "## Stream `ci`",
      "516ed1c1f9693abad724be613bde55b47100dba02909fed2923ec773122507f9"),
 ]
