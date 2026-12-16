@@ -199,7 +199,7 @@ M = {
     # context gate reads the same policy); the mutant still judges the commit with the hook root's policy, the same test kills it.
     # Re-pointed by MF-2 (F-20261213-83zn, :76): the line now passes the call's one state-access callable, `p0.state_access`; the mutant is unchanged
     # pre_bash.py:168 message: FAIL hook.bash.input: command must be a string; %s
-    'CV-P168-1': ('gates/hooks/pre_bash.py', '    if type(ctx.tool_input) is not dict:   # row ET34: the input line, never an exception\n        return Outcome(deny=["FAIL hook.bash.input: command must be a string; %s" % _WAY])\n', '    if type(ctx.tool_input) is not dict:   # row ET34: the input line, never an exception\n        return Outcome(deny=["FAIL hook.bashx.input: command must be a string; %s" % _WAY])\n'),
+    # dropped CV-P168-1: proven 1e343f0a, KILLED on both interpreters (mutations/hk31-6cxg.md); owner Q-CB-D1 (a), line 118
     # pre_bash.py:170 ported: ch/hk2-3b2-mutants-task.py M41
     'CV-task-M41': ('gates/hooks/pre_bash.py', 'if type(command) is not str:', 'if False:'),
     # pre_bash.py:179 message: FAIL hook.bash.git: %s; %s
@@ -242,7 +242,6 @@ KILL = {
     'CV-P153-2': ('tests.test_hook_bash', 'tests.test_hook_bash_actors'),
     'CV-P153-3': ('tests.test_hook_bash', 'tests.test_hook_bash_actors'),
     'CV-P159-1': ('tests.test_hook_bash', 'tests.test_hook_bash_actors'),
-    'CV-P168-1': ('tests.test_hook_bash_rules',),   # d0a51133 moved test_input_line_for_a_tool_input_that_is_not_a_dict to test_hook_bash_rules
     'CV-task-M41': ('tests.test_hook_bash',),
     'CV-P179-1': ('tests.test_hook_bash', 'tests.test_hook_bash_rules'),
 }
