@@ -1,3 +1,4 @@
+<!-- schema: ledger/1 -->
 # Ledger: docs/strict-delivery/plans/2026-10-31-strict-delivery-framework.md
 
 Bootstrap (spec §16): no gates in this repository; judgment rules applied by hand. Commit gate until gates land: unittest on python3 (3.9.6) and python3.13, clean tree.
