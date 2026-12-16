@@ -111,6 +111,11 @@ class Sandbox(unittest.TestCase):
     def restore(self, p):
         self.addCleanup(os.chmod, p, 0o755)
 
+    def returned(self, got, path):
+        """OW20, RM15 (CD-M2: ``-> str``): a call that succeeds returns exactly the ``path`` argument, a ``str``."""
+        self.assertIs(type(got), str)
+        self.assertEqual(got, path)
+
 
 @contextlib.contextmanager
 def racing(name, action):
@@ -140,10 +145,65 @@ def call(fn, *a):
 class OverwriteTests(Sandbox):
     def test_equal_expected_writes(self):  # M1: equal
         self.put("a/x.yml", OLD, 0o644)
-        self.assertIsNone(managed.overwrite(self.r, "a/x.yml", OLD, NEW))
+        self.returned(managed.overwrite(self.r, "a/x.yml", OLD, NEW), "a/x.yml")  # OW4: the path is returned
         self.assertEqual(self.read("a/x.yml"), NEW)
         self.assertEqual(self.temps(), [])
         self.assertEqual(sorted(os.listdir(self.path("a"))), ["x.yml"])
+
+    def test_overwrite_returns_path(self):  # OW20: exactly the ``path`` argument, whatever its spelling
+        for rel in ("x.yml", "a b", "-x", "a/b/c.yml"):
+            with self.subTest(path=rel):
+                self.put(rel, OLD)
+                self.returned(managed.overwrite(self.r, rel, OLD, NEW), rel)
+                self.assertEqual(self.read(rel), NEW)
+
+    def test_overwrite_noop_when_equal(self):  # OW7, OW7b, OW7c (CD-M3): new == expected writes nothing, every check still runs
+        self.put("x.yml", OLD, 0o640)
+        old_ns = 1_000_000_000_000_000_000  # a fixed old time: a rewrite sets the mtime to now
+        os.utime(self.path("x.yml"), ns=(old_ns, old_ns))
+        before, st = self.snap(), os.lstat(self.path("x.yml"))
+        got = managed.overwrite(self.r, "x.yml", OLD, OLD)  # OW7: file equals both
+        now = os.lstat(self.path("x.yml"))
+        self.assertEqual((now.st_ino, now.st_dev, now.st_mtime_ns, now.st_mode), (st.st_ino, st.st_dev, old_ns, st.st_mode))
+        self.assertEqual(self.snap(), before)
+        self.assertEqual(self.temps(), [])
+        self.returned(got, "x.yml")
+        with self.subTest(case="OW7b: the file differs"):
+            self.put("y.yml", "other\n")
+            before = self.snap()
+            self.me(ref("y.yml", NM), managed.overwrite, self.r, "y.yml", OLD, OLD)
+            self.assertEqual(self.snap(), before)
+            self.assertEqual(self.temps(), [])
+        with self.subTest(case="OW7c: absent"):
+            self.me(ref("z.yml", "does not exist"), managed.overwrite, self.r, "z.yml", OLD, OLD)
+            self.me(ref("n/z.yml", "does not exist"), managed.overwrite, self.r, "n/z.yml", OLD, OLD)
+            self.assertFalse(os.path.lexists(self.path("n")))
+        with self.subTest(case="OW7c: symlink"):
+            os.symlink(self.path("x.yml"), self.path("l.yml"))
+            self.me(ref("l.yml", "is a symlink"), managed.overwrite, self.r, "l.yml", OLD, OLD)
+        with self.subTest(case="OW7c: directory"):
+            os.mkdir(self.path("d.yml"))
+            self.me(ref("d.yml", NM), managed.overwrite, self.r, "d.yml", OLD, OLD)
+        with self.subTest(case="OW7c: FIFO"):
+            os.mkfifo(self.path("f.yml"))
+            err = call(managed.overwrite, self.r, "f.yml", OLD, OLD)
+            self.assertIs(type(err), ManagedError)
+            self.assertEqual(str(err), ref("f.yml", NM))
+        with self.subTest(case="OW7c: a parent a symlink"):
+            os.symlink(self.out, self.path("p"))
+            self.me(ref("p/x.yml", "parent p is not a directory"), managed.overwrite, self.r, "p/x.yml", OLD, OLD)
+        with self.subTest(case="OW7c: the identity check (HM-O4a form): the name denotes another file at the end"):
+            self.put("i.yml", OLD)
+
+            def swap():
+                os.rename(self.path("i.yml"), self.path("i.orig"))
+                self.put("i.yml", "THIRD\n")
+            with racing("i.yml", swap) as fired:
+                self.me(ref("i.yml", NM), managed.overwrite, self.r, "i.yml", OLD, OLD)
+            self.assertTrue(fired["fired"])
+            self.assertEqual(self.read("i.yml"), "THIRD\n")
+            self.assertEqual(self.read("i.orig"), OLD)
+        self.assertEqual(self.temps(), [])
 
     def test_expected_differs_refused(self):  # M1: differs (one byte, newline, CRLF, BOM, case, prefix both ways, empty)
         cases = [("old\n", "olc\n"), ("old\n", "old"), ("old", "old\n"), ("a\nb\n", "a\r\nb\n"), ("a\n", "﻿a\n"),
@@ -266,7 +326,7 @@ class OverwriteTests(Sandbox):
         self.put("x.yml", OLD)
         patch, calls = self.failing_cleanup()
         with patch:
-            self.assertIsNone(managed.overwrite(self.r, "x.yml", OLD, NEW))
+            self.returned(managed.overwrite(self.r, "x.yml", OLD, NEW), "x.yml")
         self.assertEqual(calls, [])
         self.assertEqual(self.read("x.yml"), NEW)
         self.assertEqual(self.temps(), [])
@@ -305,9 +365,16 @@ class RemoveTests(Sandbox):
     def test_exact_text_removed(self):  # M2: exact text equal
         self.put("a/x.yml", "hand\n")
         self.put("a/y.yml", "sibling\n")
-        self.assertIsNone(managed.remove(self.r, "a/x.yml", "hand\n"))
+        self.returned(managed.remove(self.r, "a/x.yml", "hand\n"), "a/x.yml")  # RM3: the path is returned
         self.assertEqual(sorted(os.listdir(self.path("a"))), ["y.yml"])  # only the file: its parent and siblings stay
         self.assertEqual(self.read("a/y.yml"), "sibling\n")
+
+    def test_remove_returns_path(self):  # RM15: exactly the ``path`` argument, for an exact and a GENERATED match
+        for rel, match in (("x.yml", OLD), ("a b", GENERATED), ("a/b/c.yml", GENERATED), ("-x", "")):
+            with self.subTest(path=rel, generated=match is GENERATED):
+                self.put(rel, "" if match == "" else OLD)
+                self.returned(managed.remove(self.r, rel, match), rel)
+                self.assertFalse(os.path.lexists(self.path(rel)))
 
     def test_exact_text_differs_refused(self):  # M2: exact text differs (a header file too: a stale shim needs GENERATED)
         for have, want in (("hand\n", "hand"), ("hand\n", "Hand\n"), (OLD, "old\n"), ("hand\n", "")):
@@ -493,10 +560,10 @@ class RootAndTypes(Sandbox):
         for v in bad_text + [object(), type(GENERATED)]:
             self.me("match: must be a string or managed.GENERATED", managed.remove, self.r, "x.yml", v)
         self.assertEqual(self.read("x.yml"), OLD)
-        self.assertIsNone(managed.overwrite(self.r, "x.yml", OLD, NEW))  # the exact types are accepted
-        self.assertIsNone(managed.remove(self.r, "x.yml", NEW))
+        self.returned(managed.overwrite(self.r, "x.yml", OLD, NEW), "x.yml")  # the exact types are accepted
+        self.returned(managed.remove(self.r, "x.yml", NEW), "x.yml")
         self.put("x.yml", OLD)
-        self.assertIsNone(managed.remove(self.r, "x.yml", GENERATED))
+        self.returned(managed.remove(self.r, "x.yml", GENERATED), "x.yml")
 
     def test_lone_surrogate_text_refused(self):  # M1/M2: text that is not encodable as UTF-8 is refused before any read
         self.put("x.yml", OLD)
@@ -950,7 +1017,7 @@ class Checks(Sandbox):
         self.assertEqual(self.full(), before, name)
         self.assertEqual(self.temps(), [], name)
         if expected_text is None:
-            self.assertIsNone(function(*fargs), name)
+            self.returned(function(*fargs), fargs[1])  # the writer returns the path (OW20, RM15)
         else:
             self.me(expected_text, function, *fargs)
 

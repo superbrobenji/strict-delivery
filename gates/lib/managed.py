@@ -817,7 +817,12 @@ def _equals(expected: str):
 
 
 def _overwrite_at(root_fd: int, path: str, expected: str, new: str) -> None:
-    _judged(root_fd, path, _equals(expected), lambda d, name, st: _replace(d, name, path, st, new))
+    """OW7 (CD-M3): when ``new == expected`` the file, which equals both, is not written; the walk, the compare and
+    the identity check (``_still``) run as they do before a replace."""
+    if new == expected:
+        _judged(root_fd, path, _equals(expected), lambda d, name, st: _still(d, name, path, st))
+    else:
+        _judged(root_fd, path, _equals(expected), lambda d, name, st: _replace(d, name, path, st, new))
 
 
 def _root_path(root: object, path: object) -> None:
@@ -826,8 +831,9 @@ def _root_path(root: object, path: object) -> None:
     _check_path(path)
 
 
-def overwrite(root: str, path: str, expected: str, new: str) -> None:
-    """Replace the regular file ``path`` below ``root`` with ``new`` when its bytes are exactly ``expected`` (UTF-8). Every
+def overwrite(root: str, path: str, expected: str, new: str) -> str:
+    """Replace the regular file ``path`` below ``root`` with ``new`` when its bytes are exactly ``expected`` (UTF-8), and
+    return exactly the ``path`` argument (OW20, CD-M2); when ``new == expected`` nothing is written (OW7). Every
     component is reached through descriptors (no symlink is followed, nothing is created); the target is looked at by name
     and read from its own descriptor, a temporary file is written in the parent's directory with the target's mode, and
     just before ``os.replace`` the name is checked to still denote the file read (same ``st_dev`` and ``st_ino``). Refused
@@ -840,6 +846,7 @@ def overwrite(root: str, path: str, expected: str, new: str) -> None:
     _encodable(path, expected)
     _encodable(path, new)
     _on_root(root, path, _overwrite_at, path, expected, new)
+    return path
 
 
 def _matches(data: bytes, match) -> bool:
@@ -868,14 +875,16 @@ def _check_match(path: object, match: object) -> None:
         _encodable(path, match)
 
 
-def remove(root: str, path: str, match) -> None:
-    """Remove the regular file ``path`` below ``root`` when ``match`` holds: ``match`` is the exact text of the file
+def remove(root: str, path: str, match) -> str:
+    """Remove the regular file ``path`` below ``root`` when ``match`` holds and return exactly the ``path`` argument (RM15,
+    CD-M2): ``match`` is the exact text of the file
     (``str``, UTF-8) or ``GENERATED`` (the file decodes as UTF-8 and ``is_generated`` holds; undecodable bytes are not
     managed). The walk, the checks and the refusals are ``overwrite``'s; the unlink is ``os.unlink(name, dir_fd=...)``
     after the same identity check, and only the file is removed (no parent, no sibling)."""
     _root_path(root, path)
     _check_match(path, match)
     _on_root(root, path, _remove_at, path, match)
+    return path
 
 
 _MUST = ": must be "
