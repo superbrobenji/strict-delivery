@@ -322,6 +322,10 @@ M = {
     # of a diff: no refusal, permission or safety check); 4e1u-243 is the new exact-type refusal of render_plan's `plan` (the guard statement; its message is the one of 4e1u-006).
     '4e1u-242': ('gates/tools/upgrade.py', 'init._diff_text(p, "" if o is None else o, n) for p, o, n in plan.writes if p == config.CONFIG_PATH]', 'init._diff_text(p, "" if o is not None else o, n) for p, o, n in plan.writes if p == config.CONFIG_PATH]'),
     '4e1u-243': ('gates/tools/upgrade.py', '    _exact("plan", plan, UpgradePlan)\n    notes = [', '    notes = ['),
+    # Round-3 fix FX3a (config run 53, F-20261215-952c): the FAIL-id rule over the calls finds `run_check(name, ...)` in `_checks`: its `name` makes the ids `<name>.input` and
+    # `<name>.empty` of a check that cannot run. Both names are guard constants that are FAIL-line ids (:100), so both ids are in GUARD; one id per string token (lint rule 70).
+    '4e1u-244': ('gates/tools/upgrade.py', '(("doctor", doctor.check), ("run_all", run_all.check))', '(("doctorX", doctor.check), ("run_all", run_all.check))'),
+    '4e1u-245': ('gates/tools/upgrade.py', '(("doctor", doctor.check), ("run_all", run_all.check))', '(("doctor", doctor.check), ("run_allX", run_all.check))'),
 }
 KILL = {
     '4e1u-001': ('tests.test_upgrade',),
@@ -565,6 +569,8 @@ KILL = {
     '4e1u-241': ('tests.test_upgrade',),
     '4e1u-242': ('tests.test_upgrade',),
     '4e1u-243': ('tests.test_upgrade',),
+    '4e1u-244': ('tests.test_upgrade_apply',),
+    '4e1u-245': ('tests.test_upgrade_apply',),
 }
 GUARD = (
     '4e1u-005', '4e1u-007', '4e1u-009', '4e1u-012', '4e1u-014', '4e1u-016', '4e1u-017', '4e1u-020', '4e1u-021', '4e1u-022',
@@ -580,5 +586,5 @@ GUARD = (
     '4e1u-184', '4e1u-189', '4e1u-190', '4e1u-191', '4e1u-197', '4e1u-204', '4e1u-207', '4e1u-208', '4e1u-209', '4e1u-210',
     '4e1u-211', '4e1u-213', '4e1u-214', '4e1u-215',
     '4e1u-216', '4e1u-221', '4e1u-222', '4e1u-223', '4e1u-233', '4e1u-234', '4e1u-239', '4e1u-240', '4e1u-241',
-    '4e1u-243',
+    '4e1u-243', '4e1u-244', '4e1u-245',
 )
