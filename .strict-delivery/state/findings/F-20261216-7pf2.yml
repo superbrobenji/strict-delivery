@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261216-7pf2
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk31-w-impl.md and ch/hk31-rw.md (unrelated; pre-existing); registered by stream hooks 32 (Decision (controller))
+severity: LOW
+class: "gates/gate_streams.py (unborn-branch tree list, :391-396 at b003d806): a path that is both staged and in the work tree is listed twice in the refusal message; an impossible porcelain name raises IndexError, which fails closed as streams.input but names no path"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: v0.1.1 follow-ups (plan section "v0.1.1 rows")
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 5482e8628e806e10753491aa583fa75280a53184
+    by: controller-hk32
+review_round: 1
+caused_by_change: false
+dimension: "gate_streams unborn tree list: duplicate and malformed names"
