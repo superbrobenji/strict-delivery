@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261216-zsab
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c54-4e1-r4b.md R4B-1 (C158, delta review round 4 of Task 4e.1, part G1a fix FX3a; open member of F-20261215-vxu4)
+severity: LOW
+class: "printed constants classified r100 argument with no asserting test: gates/tools/upgrade.py :382 \"claude-block\", :383 \"gitignore-block\", :387 \"hook\" (LISTED_TEXT role names), :394 the three-role joiner \", \" and the true arm of `len(names) > 2` (a three-name case is reachable with paths.decisions = paths.findings = .strict-delivery, by reading)"
+siblings: []
+cites:
+  - file: gates/tools/upgrade.py
+    lines: 382-394
+    sha: 7738eab2
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 2f7c622d36c3e78306b4c10086cb2e23e9f236e9
+    by: stream-config-54
+review_round: 4
+caused_by_change: true
+dimension: printed constants x asserting tests

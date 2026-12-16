@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261216-rssj
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c54-4e1-r4b.md R4B-2 (C158, delta review round 4 of Task 4e.1, part G1a fix FX3a)
+severity: LOW
+class: "the generator's closed reason list is checked by name only: git argument, r100 argument, r89.5 reading, r84.2 equivalent, r84.4 and id flows from callers come from line-keyed hand tables (HAND, HANDC of ch/c53-g1a-gen-fx3.py) with free-text notes nothing checks; the (273, None) key is stale; the :520 note 'not printed' is false (the kind is written into the block's begin marker, tests/test_upgrade.py :2678); the builder rule reads only result.py and upgrade.py"
+siblings: []
+cites:
+  - file: .strict-delivery/mutants/4e.1.py
+    lines: 82-93
+    sha: 7738eab2
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 2f7c622d36c3e78306b4c10086cb2e23e9f236e9
+    by: stream-config-54
+review_round: 4
+caused_by_change: true
+dimension: generator reason list x checked predicate

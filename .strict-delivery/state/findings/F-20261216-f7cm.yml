@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261216-f7cm
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c54-4e1-r4a2.md N-2 (C159, delta review round 4 of Task 4e.1; member missing from F-20261215-3yaa's class statement)
+severity: LOW
+class: "literal mode restore before a mode-sensitive compare, member missing from 3yaa's class statement: tests/test_managed_inspect_callers.py :104 and :129 (`os.chmod(target, 0o755)` then `tree(root) == before` :131; tree records S_IMODE); red under umask 002 on both interpreters (6 subTests, 493 vs 509), green at the default umask; defect from b09eebda; the round's searches lacked the tokens `tree(` and `snapshot(`"
+siblings: []
+cites:
+  - file: tests/test_managed_inspect_callers.py
+    lines: 104-131
+    sha: 7738eab2
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 2f7c622d36c3e78306b4c10086cb2e23e9f236e9
+    by: stream-config-54
+review_round: 4
+caused_by_change: false
+dimension: test mode restores x umask
