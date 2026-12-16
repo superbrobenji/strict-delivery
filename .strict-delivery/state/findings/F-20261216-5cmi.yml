@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261216-5cmi
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/docs-d5-delta-review-1a.md F-B
+severity: LOW
+class: "R1/R2 lines describing ids by proof state not moved with R1-3: members: the R2 heading (never-proven only), R2 Owner answers (Q-FE-2 (b) only), R1 Owner answers (Q-FE-1 (a) only), R1 Counts, R2 Files (no proof files; an R1-3 id's proof entry is not said to go with it)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: D5
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 41dd040df885ab48957ebea7b8a8c502083ab716
+    by: controller-docs-5
+review_round: 2
+caused_by_change: true
+dimension: R1/R2 lines describing ids by proof state

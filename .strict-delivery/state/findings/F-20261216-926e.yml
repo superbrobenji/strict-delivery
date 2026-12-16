@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261216-926e
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/docs-d5-delta-review-1a.md F-A
+severity: MEDIUM
+class: "owner-answer coverage: ids by proof state in plan Tasks R1/R2: members: R1-8 (`proven` PASS except on R1-3's ids), R1 Order and R2 Order (R1 may ship alone), R1-3 (R1 does not drop them): R1 built alone ends red"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: D5
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 41dd040df885ab48957ebea7b8a8c502083ab716
+    by: controller-docs-5
+review_round: 2
+caused_by_change: true
+dimension: R1/R2 task boundary for the ids R2 drops
