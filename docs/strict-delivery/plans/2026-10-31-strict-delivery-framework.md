@@ -6716,10 +6716,10 @@ Common rows, not repeated per task, for every row added on 2026-11-29 (this stre
 - Produces: mutation jobs 4 to 12, timeout 90 (`L:1442 "Merged #49 (CIcap, mutation jobs 4 to 12, timeout 90)"`).
 - Steps: COMPLETE.
 
-### Task CIcap2: CI mutation capacity for PR-bash and PR-4d
+### Task CIcap2: CI mutation capacity for PR-bash and PR-4d — RETIRED (merged #63 as a stopgap; its 20 fixed jobs were removed by CImut, #72; R-PB, owner Q-FW-ENF (a), 2026-12-16: CI runs no planted-bug job)
 
 - Files: `.github/workflows/strict-delivery.yml`, `tests/test_ci_mutants.py`, `tests/test_self_adoption.py` (as CIcap; to settle in the task).
-- Batch (stream-common line 82): its own pull request (open; program controller, 2026-11-29).
+- Batch (stream-common line 82): its own pull request, merged as #63; retired, no step is open.
 - Owner answers applied: none direct; program controller decisions under Q-CFG19-1: `L:1591 "option (a), CIcap2: parts 12 to 20"`, corrected `L:1593 "(B) 20 parts at 240 min"`, then `L:1603 "CIcap2 timeout 330 min, not 240"` (2026-11-29). The weight-aware split stays in wave 2 (same line).
 - Consumes: `tests/ci_mutants.py` `split` (CI3). Produces: 20 mutation parts, job timeout 330 min (under GitHub's 360), the measured per-id rates in the PR body.
 - Input domain: parts value 20 against the job matrix and `split(ids, parts)`; timeout literal; ids per part for the 427-id and 1,000-id tables (no empty part, every id once); K1-K3.

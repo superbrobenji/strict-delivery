@@ -4140,6 +4140,15 @@ FE_PINS = [
      "(`SD_R4_ENFORCER`).", None, 1),
     ("P1", PLAN_DOC, "| P1 | line count, plan role | 0 lines; 1; 2 or more | FAIL \"holds no line 'plan: <path> "
      "sha=<blob> task=<id>'\"; next check; FAIL \"holds 2 'plan: ' lines\" |", "sha=<sha>", 1),
+    # D4 fix 1, FX2b (F-20261216-qmzn, -we3m): the two status texts that still named CI mutation runs. The old heading
+    # is a prefix of the new one, so the old text is pinned with the line that followed it.
+    ("Q1", PLAN_DOC, "### Task CIcap2: CI mutation capacity for PR-bash and PR-4d — RETIRED (merged #63 as a "
+     "stopgap; its 20 fixed jobs were removed by CImut, #72; R-PB, owner Q-FW-ENF (a), 2026-12-16: CI runs no "
+     "planted-bug job)", "and PR-4d\n\n- Files: `.github/workflows/strict-delivery.yml`", 1),
+    ("Q1", PLAN_DOC, "- Batch (stream-common line 82): its own pull request, merged as #63; retired, no step is open.",
+     "- Batch (stream-common line 82): its own pull request (open; program controller, 2026-11-29).", 1),
+    ("Q2", "README.md", "and the CI pipeline (parallel shards, docs-only runs). CI runs no planted bugs: each is proved "
+     "locally while its test is written, then dropped.", "parallel shards, mutation tests, docs-only runs", 1),
 ]
 # (text the new text directly follows, text it directly precedes); None is not pinned. The R1 and R2 "after" texts are
 # the next cell of the SD-R4 and SD-R10 rows, so the sentence closes the rule cell of its own row.
@@ -4305,6 +4314,12 @@ class FrameworkEnforcementTextTest(unittest.TestCase):
         start = data.index(("\n" + FE_P1B_START).encode("ascii")) + 1
         changed = data[:start + 100] + bytes([data[start + 100] ^ 1]) + data[start + 101:]    # one byte of the section
         self.assertNotEqual(fe_section_digest(changed), FE_P1B_SHA256)
+
+    def test_fe_Q1(self):
+        self.fe_check("Q1")
+
+    def test_fe_Q2(self):
+        self.fe_check("Q2")
 
     def test_fe_every_pin_fails_without_its_new_text_and_with_its_old_text_restored(self):
         for pid, rel, new, old, n in FE_PINS:
