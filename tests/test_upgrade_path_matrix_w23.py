@@ -48,7 +48,10 @@ W2_ID, W3_ID = "W2", "W3"
 # per-row proof (a failing module's output is kept; the digest does not depend on the expected texts)
 # (/private/tmp/claude-501/c167.aQasNe/run1.out line 19 on 3.9, line 2990 on 3.13); the green run (run2.out lines 1-2: `Ran 7 tests; OK`
 # on both) passed test_pm_w23_digests with this literal, every verdict test green.
-W2_DIGEST = "3b340b256ea5b4e8"
+# F-20261216-xb4f: `pm.outcome` replaces an operating-system error text by a token (W2 holds `Is a directory`), so the W2 value changed
+# from `3b340b256ea5b4e8` to `3db2f5767ea25975`, printed on both interpreters by /private/tmp/claude-501/c176.8CNXhX/run2.out (lines 18
+# and 294); W3 holds none (`4d4ff8eaee0a18f1` again on 3.13, line 295).
+W2_DIGEST = "3db2f5767ea25975"
 W3_DIGEST = "4d4ff8eaee0a18f1"
 
 

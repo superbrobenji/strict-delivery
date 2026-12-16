@@ -36,7 +36,11 @@ NOT_MANAGED = "exists and is not framework-managed"
 # failed, with the W1 literal zero): both interpreters printed W0 `fcb2f68e74ffe1f1` over 63 cells and W1 `e3a2ac6ac7c7bdd4` over
 # the 144 swap cells (the 141 of C163's `05c7a4cd27541526` and the 3 WF S4, S5, S6 cells under `--ci yes`)
 # (/private/tmp/claude-501/c166.fEz9Hm/run1.out lines 144 on 3.9, 310 on 3.13; the W0 value is C162's and C163's).
-W0_DIGEST = "fcb2f68e74ffe1f1"
+# F-20261216-xb4f: `pm.outcome` replaces an operating-system error text by a token (the W0 socket cells CFG, REC, FMR, CTX S8 held
+# `Operation not supported on socket`, macOS's text; Linux's is `No such device or address`), so the W0 value changed from
+# `fcb2f68e74ffe1f1` to the one both interpreters printed (/private/tmp/claude-501/c176.8CNXhX/run1.out lines 135 and 319);
+# W1 holds no such text (`e3a2ac6ac7c7bdd4` again, lines 160 and 344).
+W0_DIGEST = "5321c0b529d65ec0"
 W1_DIGEST = "e3a2ac6ac7c7bdd4"
 
 

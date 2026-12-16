@@ -12,6 +12,7 @@ test's own sandbox (``self.tmp``): the repository copy, the framework copy and t
 made inside it for each cell, and an ``os.open``/``os.stat``/``os.lstat`` spy records every access to a path outside it. The
 expected verdicts are written by hand below from the rows of the domain table (task-4e.1-domain.md :788-850) quoted at each
 test; nothing is read from ``upgrade`` to build them."""
+import ast
 import contextlib
 import errno
 import hashlib
@@ -19,6 +20,7 @@ import io
 import json
 import os
 import random
+import re
 import shutil
 import signal
 import socket
@@ -538,12 +540,45 @@ def normalised(res):
     return text.splitlines()
 
 
+STRERROR_TOKEN = "<os-error-text>"
+
+
+def strerror_mask(texts):
+    """A function that replaces every text of ``texts`` in a line by ``STRERROR_TOKEN``, the longest text first (so
+    ``Operation not supported on socket`` is one token, not ``Operation not supported`` and a rest)."""
+    pattern = re.compile("|".join(re.escape(t) for t in sorted(set(texts), key=lambda t: (-len(t), t))))
+    return lambda line: pattern.sub(STRERROR_TOKEN, line)
+
+
+# The one rule of F-20261216-xb4f (a difference class, stream-common :115: macOS and Linux word the same errno differently, and
+# open(2) of a socket is EOPNOTSUPP on macOS and ENXIO on Linux): every ``os.strerror(n)`` text of this machine, n over
+# ``errno.errorcode``, is one fixed token in an outcome line. ``outcome`` applies it, and every digest of the three matrix
+# modules (C, W0-W3) is a hash of outcome lines, so all of them inherit it.
+mask_strerror = strerror_mask(os.strerror(n) for n in errno.errorcode)
+# The texts of the one errno that differs by platform in these cells, by hand from the man pages (open(2) on a socket):
+# macOS EOPNOTSUPP, Linux ENXIO. ``test_pm_os_error_texts`` pins the map against this machine's ``os.strerror``.
+OPEN_SOCKET_TEXT = {"darwin": "Operation not supported on socket", "linux": "No such device or address"}
+
+
+def os_error_texts_in(source, texts):
+    """``(line, text)`` for every string constant of ``source`` (a docstring is no compared literal and is left out) that holds
+    one of ``texts``, except the two values of ``OPEN_SOCKET_TEXT`` (the hand-written map of the one errno that differs)."""
+    tree = ast.parse(source)
+    docstrings = {id(n.body[0].value) for n in ast.walk(tree)
+                  if isinstance(n, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and n.body
+                  and isinstance(n.body[0], ast.Expr) and isinstance(n.body[0].value, ast.Constant)}
+    return [(n.lineno, t) for n in ast.walk(tree)
+            if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in docstrings
+            and n.value not in OPEN_SOCKET_TEXT.values() for t in texts if t in n.value]
+
+
 def outcome(res):
-    """The part of a run that must be the same on both interpreters: exit code, lines, stderr, the flags."""
+    """The part of a run that must be the same on both interpreters and both operating systems: exit code, lines, stderr, the
+    flags; an operating-system error text in it is ``STRERROR_TOKEN`` (``mask_strerror``)."""
     err = res["err"]
     for path, tag in sorted(res["paths"], key=lambda x: -len(x[0])):
         err = err.replace(path, tag)
-    return "%s|%s|err=%s|hang=%d|exc=%s" % (res["code"], "/".join(normalised(res)), err, res["hang"], res["exc"])
+    return mask_strerror("%s|%s|err=%s|hang=%d|exc=%s" % (res["code"], "/".join(normalised(res)), err, res["hang"], res["exc"]))
 
 
 class CellVerdicts(MatrixCase):
@@ -907,7 +942,7 @@ class UpgradePathMatrixTest(CellVerdicts):
                 elif c.slot.ident == "P_hooks":
                     with OPEN_IO(os.path.join(ctx.root, ".git", "config"), "rb") as fh:
                         self.assertIn(b"\thooksPath = x" + (b"\xff" if c.state == NAMES[0] else b"\xed\xb3\xbf") + b"\n", fh.read())
-                else:  # a name on disk (where the file system takes it): the bad name is in the listing, the old one is gone
+                else:  # a name on disk (where the file system takes it): some name in the listing holds the byte 0xff or 0xe9
                     top = os.path.dirname(os.path.join(ctx.root, DEC if c.slot.ident == "REC" else PLANDIR))
                     names = os.listdir(os.fsencode(top))
                     self.assertTrue(any(b"\xff" in n or b"\xe9" in n for n in names), names)
@@ -957,7 +992,7 @@ class UpgradePathMatrixTest(CellVerdicts):
         # `git <what> gave output that is not valid UTF-8`, as `FAIL upgrade.input`
         self.run_class(cells, 1, lambda c: ["FAIL upgrade.input: git rev-parse --git-path hooks gave output that is not valid UTF-8"])
 
-    # --------------------------------------------------------------------------------- recorded cells (no text is pinned)
+    # --------------------------------------------------------------------------- recorded cells (no text is asserted)
     def recorded_problems(self, res):
         """The invariants of a recorded cell, whatever its outcome: no traceback, no hang, an exit code of a run (0 or 1),
         nothing written (the repository and the outside tree after the call equal those after the state was set), no access
@@ -1004,9 +1039,40 @@ class UpgradePathMatrixTest(CellVerdicts):
             "REC.N1_non_utf8.C", "REC.N2_lone_surrogate.C"])
         self.record_cells(cells, c_hook_names)
 
+    def test_pm_eilseq_skips_named(self):  # row T5 (F-20261216-t5vy): the two skip sites x the 6 on-disk name cells
+        # The two sites (`test_pm_name_states`, `record_cells` through `test_pm_names_on_disk_recorded`) are run under a
+        # `unittest.TestResult` on a file system that refuses every name that is not UTF-8 (``os.rename`` raises ``EILSEQ`` as
+        # APFS does, whatever this machine's file system is), so a silent `continue` in place of either skip shows as 0 skips.
+        cells = [c for c in cells_of("C") if c.state in NAMES and c.slot.ident in ON_DISK_NAMES]
+        self.assertEqual(len(cells), 6)
+        want = sorted(eilseq_reason(c) for c in cells)
+        real_rename = os.rename
+
+        def refusing(src, dst, *a, **kw):
+            try:
+                os.fsencode(dst).decode("utf-8")
+            except UnicodeDecodeError:
+                refused = True
+            else:
+                refused = False
+            if refused:
+                raise OSError(errno.EILSEQ, os.strerror(errno.EILSEQ), os.fsdecode(dst))
+            return real_rename(src, dst, *a, **kw)
+        for site in ("test_pm_name_states", "test_pm_names_on_disk_recorded"):
+            with self.subTest(site=site):
+                with mock.patch.dict(_RESULTS, clear=True), mock.patch.object(os, "rename", refusing):
+                    result = unittest.TestResult()
+                    type(self)(site).run(result)
+                self.assertEqual((result.errors, result.failures), ([], []))
+                self.assertEqual(sorted(reason for _, reason in result.skipped), want)
+        for c in cells:  # the reason names the cell and the errno
+            self.assertTrue(eilseq_reason(c).startswith(c.ident + ": ") and "(EILSEQ)" in eilseq_reason(c), c.ident)
+
     # The 25 cells of Q-CFG55-1 (F-20261216-amtt, F-20261216-4ham): a non-directory at P_plandir (a glob segment, skipped by
     # schema.py:879-891) and a foreign workflow object or parent with `--ci` omitted (dropped by upgrade.py:576-577); the rows
-    # (domain :829, HR-WF1, HR-WF4) say refused. The owner's answer is open, so nothing is pinned.
+    # (domain :829, HR-WF1, HR-WF4) say refused. The owner's answer is open, so no text is asserted for them here: the
+    # invariants of `recorded_problems` are, and the observed outcome of each (`0|no changes|err=|hang=0|exc=None`) is inside the
+    # C digest (`test_pm_matrix_digest` pins all 179 cells that are not names on disk), so an answer that changes the code re-pins it.
     Q_CFG55 = (
         "P_plandir.S2.C", "P_plandir.S7.C", "P_plandir.S8.C", "P_plandir.S9.C",
         "WF.S3.C", "WF.S4.C", "WF.S5.C", "WF.S6.C", "WF.S7.C", "WF.S8.C", "WF.S9.C",
@@ -1028,8 +1094,59 @@ class UpgradePathMatrixTest(CellVerdicts):
         # The literal is the value printed by a run in which every verdict test of this module was green (the cells' outcomes
         # are the ones those tests judge; the default-flag runs of the hook cells are the unflagged `plan`): in that run (only
         # this assertion and test_pm_w01_digests failed, with this literal zero) both interpreters printed `007b935d58bdece8
-        # over 179 cells` (/private/tmp/claude-501/c166.fEz9Hm/run1.out lines 3 and 168).
+        # over 179 cells` (/private/tmp/claude-501/c166.fEz9Hm/run1.out lines 3 and 168). `outcome` replaces every operating-system
+        # error text by a token (F-20261216-xb4f); no C outcome holds one, so the value did not change (`007b935d58bdece8` again, both
+        # interpreters: /private/tmp/claude-501/c176.8CNXhX/run1.out lines 3 and 185).
         self.assertEqual(d, "007b935d58bdece8")
+
+    # ------------------------------------------------------------------------------ operating-system error texts (xb4f)
+    def test_pm_digest_masks_os_error_text(self):  # row DG-E: every errno text x 3 places an outcome holds it
+        # An outcome that holds ``os.strerror(n)`` hashes the same as one that holds the token (the rule of ``outcome``), for n
+        # over every errno of this machine and a text in a printed line, in stderr and in a traceback line.
+        shapes = {
+            "out": (lambda t, n: {"out": "FAIL upgrade.x: cannot read (%s)\n" % t, "err": "", "exc": None},
+                    lambda n: "1|FAIL upgrade.x: cannot read (<os-error-text>)|err=|hang=0|exc=None"),
+            "err": (lambda t, n: {"out": "", "err": "%s\n" % t, "exc": None},
+                    lambda n: "1||err=<os-error-text>\n|hang=0|exc=None"),
+            "exc": (lambda t, n: {"out": "", "err": "", "exc": "OSError: [Errno %d] %s: 'p'" % (n, t)},
+                    lambda n: "1||err=|hang=0|exc=OSError: [Errno %d] <os-error-text>: 'p'" % n),
+        }
+        cells = [(name, n, shape) for n in sorted(errno.errorcode) for name, shape in sorted(shapes.items())]
+        self.assertEqual(len(cells), 3 * len(errno.errorcode))
+        for name, n, (build_res, want) in cells:
+            with self.subTest(errno=errno.errorcode[n], place=name):
+                res = dict(build_res(os.strerror(n), n), code=1, hang=False, paths=[])
+                self.assertEqual(outcome(res), want(n))
+                other = dict(build_res("some other text", n), code=1, hang=False, paths=[])  # a text that is no errno text stays
+                self.assertIn("some other text", outcome(other))
+
+    def test_pm_digest_same_on_both_platforms(self):  # row DG-E: the macOS line and the Linux line of the one cell
+        # W0 CFG.S8 (a socket swapped in): managed.py:367 prints ``cannot read (<strerror>)``, the text of macOS's EOPNOTSUPP or
+        # Linux's ENXIO. Each machine masks the texts of its own table; the two lines hash alike after the token, and not before.
+        line = "W0 CFG.S8.W0=1|FAIL upgrade.config: .strict-delivery/config.yml: cannot read (%s)|err=|hang=0|exc=None"
+
+        def sha(text):
+            return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+        mac, linux = OPEN_SOCKET_TEXT["darwin"], OPEN_SOCKET_TEXT["linux"]
+        self.assertNotEqual(sha(line % mac), sha(line % linux))
+        self.assertEqual(sha(strerror_mask([mac])(line % mac)), sha(strerror_mask([linux])(line % linux)))
+        prefix = mac.rsplit(" on ", 1)[0]  # a shorter text that is the start of the longer one (ENOTSUP's)
+        self.assertNotEqual(prefix, mac)
+        self.assertEqual(strerror_mask([prefix, mac])(line % mac), line % "<os-error-text>")  # the longest first
+        key = "darwin" if sys.platform == "darwin" else "linux" if sys.platform.startswith("linux") else None
+        if key is None:
+            self.skipTest("no hand-written text of open(2) on a socket for %s" % sys.platform)
+        # the hand-written map against this machine: macOS EOPNOTSUPP, Linux ENXIO
+        self.assertEqual(OPEN_SOCKET_TEXT[key], os.strerror(errno.EOPNOTSUPP if key == "darwin" else errno.ENXIO))
+        self.assertEqual(mask_strerror(line % OPEN_SOCKET_TEXT[key]), line % "<os-error-text>")
+
+    def test_pm_no_hand_os_error_text(self):  # row HE: no string of this module holds an operating-system error text
+        texts = sorted({os.strerror(n) for n in errno.errorcode})
+        planted = "X = 'cannot read (%s)'\n" % os.strerror(errno.EACCES)  # the scan finds a text, and no docstring text
+        self.assertEqual(os_error_texts_in(planted, texts), [(1, os.strerror(errno.EACCES))])
+        self.assertEqual(os_error_texts_in('"""%s"""\n' % os.strerror(errno.EACCES), texts), [])
+        with OPEN_IO(__file__, "rb") as fh:
+            self.assertEqual(os_error_texts_in(fh.read().decode("utf-8"), texts), [])
 
 
 if __name__ == "__main__":
