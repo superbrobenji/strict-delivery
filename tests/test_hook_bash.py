@@ -515,10 +515,15 @@ STATUS_HEADER = ("| stream | block | branch | worktree | next task | estimate | 
 PROG = "20261101-prog"
 PROGRAMS = ".strict-delivery/state/programs"
 UNSTAGED_TAIL = "tracked file has unstaged changes; stage it or stash it, so the gates read the tree being committed"
+# the strict refusal line that follows the context gate's own lines on a commit (hand-typed from pre_bash._CONTEXT)
+CONTEXT_REFUSED = ("FAIL hook.bash.context: the session's required reads are missing, stale or could not be checked; read the "
+                   "files named above and commit again; run it with the ! prefix if you must, or ask the owner")
 
 
 def status_row(stream, wt):
-    return "| %s | 3 | %s/%s/main | %s | t1 | 1 | 0 | running | - | - | - |\n" % (stream, PROG, stream, wt)
+    # blockers and pending decisions hold `none` or ids (programs.status_errors; index.regenerate refuses `-` since the
+    # context gate regenerates before every commit and dispatch, F-20261216-et47)
+    return "| %s | 3 | %s/%s/main | %s | t1 | 1 | 0 | running | none | none | - |\n" % (stream, PROG, stream, wt)
 
 
 class ProgramTest(HookCase):
@@ -529,6 +534,8 @@ class ProgramTest(HookCase):
         self.IW, self.SW, self.UW = (os.path.join(self.work, n) for n in ("IW", "SW", "UW"))
         git(self.R, "worktree", "add", "-q", "-b", PROG + "/integration", self.IW, "main")
         write(os.path.join(self.IW, PROGRAMS, PROG, "streams.yml"), "schema: streams/1\n")
+        for name, schema in (("sync-log.md", "sync-log/1"), ("merged.md", "merged-log/1")):   # F-20261216-et47: a program holds all four
+            write(os.path.join(self.IW, PROGRAMS, PROG, name), "<!-- schema: %s -->\n" % schema)
         self.status(STATUS_HEADER + (rows if rows is not None else status_row("s1", self.SW)))
         git(self.R, "worktree", "add", "-q", "-b", PROG + "/s1/main", self.SW, "main")
         git(self.R, "worktree", "add", "-q", "-b", "other", self.UW, "main")
@@ -1109,7 +1116,13 @@ class GatesTest(HookCase):
         bad = ("FAIL hook.bash.gates: schema.decision..strict-delivery/state/decisions/DEC-20261031-k3f9.yml: schema: "
                "expected decision/2, got decision/999; run /strict-delivery:upgrade")
         self.assertEqual(r.stderr.splitlines().count(bad), 1)
-        self.assertTrue(all(ln.startswith("FAIL hook.bash.gates: ") for ln in r.stderr.splitlines()))
+        # F-20261216-et47: the record is planted invalid on purpose, so the gates refuse it; index.regenerate (the context gate
+        # runs it before every commit) refuses the same record, so the hook's output ends with the context.index line and the
+        # context refusal line, after the gates' lines
+        self.assertEqual(r.stderr.splitlines()[-2:], [
+            "FAIL context.index: .strict-delivery/state/decisions/DEC-20261031-k3f9.yml: schema: expected decision/2, "
+            "got decision/999; run /strict-delivery:upgrade", CONTEXT_REFUSED])
+        self.assertTrue(all(ln.startswith("FAIL hook.bash.gates: ") for ln in r.stderr.splitlines()[:-2]))
         self.assertFalse(self.gates_ran())   # fail fast: commands.test not run
 
     def test_run_gates_raises(self):   # CR13 (GateError: the second git diff, the gates' own, fails)
@@ -1135,7 +1148,13 @@ class GatesTest(HookCase):
         git(self.R, "add", "-A")
         r = self.B("git commit -m m")
         self.refused(r, "gates")
-        self.assertTrue(all(ln.startswith("FAIL hook.bash.gates: ") for ln in r.stderr.splitlines()))
+        # F-20261216-et47: as in test_gates_run_all_failure_kept, the planted record is invalid on purpose; the two lines the
+        # context gate adds follow the gates' lines (the index line names the record and the schema text it holds)
+        lines = r.stderr.splitlines()
+        self.assertEqual(lines[-1], CONTEXT_REFUSED)
+        self.assertTrue(lines[-2].startswith("FAIL context.index: .strict-delivery/state/decisions/DEC-20261031-k3f9.yml: "
+                                             "schema: expected decision/2, got decision/99999999"), lines[-2][:200])
+        self.assertTrue(all(ln.startswith("FAIL hook.bash.gates: ") for ln in lines[:-2]))
 
     def test_status_error_runs_gates(self):   # CR14
         notdir = os.path.join(self.tmp, "hooks-file")

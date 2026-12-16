@@ -16,7 +16,7 @@ from gates import __main__ as gates_main
 from gates import gate_decisions, gate_schema, producers
 from gates.lib import config, decisions, ids, schema
 from gates.lib.store import Store
-from gates.tools import decisions_cli
+from gates.tools import decisions_cli, index
 from tests.helpers import E128, TOP, GitIsolatedTestCase, commit_all, git, make_repo, minimal_config, write_record
 from tests.test_fold_table import FORTY
 from tests.tipkinds import BAD_KINDS, refusal, set_entry
@@ -708,6 +708,23 @@ class MintWrite(Base):
         code, out, err = self.cli("withdraw", DB, "--reason", "r")
         self.assertEqual((code, out), (1, DB + "\n"))
         self.assertEqual(self.rec(DB)["status"], "withdrawn")
+
+    def test_E10_F13_root_gone_at_the_write(self):   # F-20261216-kviw: the index write step never creates a vanished root
+        self.put(dec(DA, "open"))
+        real_check, calls, root = index._check_target, [], self.root
+
+        def check(r, rel):
+            real_check(r, rel)
+            calls.append(rel)
+            if len(calls) == 4:       # every target of the four generated files is checked, nothing is created yet
+                os.rename(root, root + ".moved")
+        with mock.patch("gates.tools.index._check_target", check):
+            code, out, err = self.cli("decide", DA, "--answer", "a")
+        self.assertEqual((code, out), (1, DA + "\n"))
+        self.assertEqual(err, "decisions decide: %s written; indexes not regenerated: %s: the target root is not an existing "
+                              "directory when the files are written; run python3 -m gates index\n" % (DA, root))
+        self.assertFalse(os.path.lexists(root))
+        self.assertFalse(os.path.exists(os.path.join(root + ".moved", DEC, "index.yml")))
 
     def test_E12_E13_candidate_line_escaping(self):  # D-8
         self.put(dec(DA, topics=["t"], question="first\nsecond"), dec(DB, topics=["t"], question="café\tx"))

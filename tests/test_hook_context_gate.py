@@ -22,7 +22,7 @@ from unittest import mock
 from gates.hooks import pre_agent, pre_bash
 from gates.lib import config, dispatch, receipts, session, shellscan
 from gates.lib.bashpolicy import git_call
-from gates.lib.hookio import HookContext
+from gates.lib.hookio import HookContext, Outcome
 from gates.lib.result import Result
 from gates.tools import githooks, index
 from tests.helpers import GitIsolatedTestCase, commit_all, git, make_repo, minimal_config, write_record
@@ -1437,7 +1437,8 @@ class RegenerateI7zq(Env):
     typed by hand from the gate's own line forms.
 
     PC1 rows (4300/4301-digit text, a Unicode-version code point, BaseExceptionGroup): not applicable. The change adds no
-    parse and no ``except`` clause but ``except GateError``; every message is ``safe_text`` of a ``GateError``."""
+    parse; the one ``except`` clause of ``context_gate`` is ``except Exception`` (r8by: an interrupt and ``SystemExit`` propagate,
+    every other exception is one ``FAIL context.index:`` line); every message is ``safe_text`` of that exception."""
 
     def idx_repo(self, profile="strict"):
         return self.new_repo(self.uid("i7"), profile, {"schema": "context/1", "every": [E("{paths.decisions}/in-force.md")]})
@@ -1589,4 +1590,305 @@ class RegenerateI7zq(Env):
             pre_agent.context_gate(None, root, "s1", None, root, cfg)
         self.assertEqual(str(cm.exception), PROFILE_TEXT)
         self.absent(root, ".strict-delivery/state", "docs/strict-delivery")
+
+    # ------------------------------------------------------------------------------------------ fix round 1 (F-20261216-xtyi, r8by, vuzd, zwj9)
+    def make_state(self, root, state, other):
+        """Change what ``root`` is: the repository moves aside and ``state`` takes its place. Returns the paths whose trees must
+        not change afterwards (the moved repository, ``other`` or the new top level)."""
+        if state == "its .git removed alone":   # the same directory (same inode), no .git entry in it any more (F-20261216-59tm)
+            os.rename(os.path.join(root, ".git"), root + ".git-moved")
+            return [root, other]
+        if state == "its .git replaced by another repository's":   # the same directory (same inode), another repository inside
+            os.rename(os.path.join(root, ".git"), root + ".git-moved")
+            os.rename(os.path.join(other, ".git"), os.path.join(root, ".git"))
+            return [root, other]
+        moved = root + ".moved"
+        os.rename(root, moved)
+        if state == "removed":
+            return [moved, other]
+        if state == "replaced by a regular file":
+            with open(root, "wb") as fh:
+                fh.write(b"not a directory\n")
+            return [moved, other]
+        if state == "replaced by a symlink to another directory":
+            os.symlink(other, root)
+            return [moved, other]
+        os.rename(other, root)                    # replaced by another repository's top level
+        return [moved, root]
+
+    ROOT_STATES = ("removed", "replaced by a regular file", "replaced by a symlink to another directory",
+                   "replaced by another repository's top level", "its .git replaced by another repository's",
+                   "its .git removed alone")
+    GONE = "FAIL context.index: %s: the target root is gone or changed"
+
+    def test_context_gate_vanished_root_writes_nothing(self):   # rows: target root removed or replaced between the checks and the write
+        """Each state is made while ``index.regenerate`` runs (``index.render`` is the call that takes the time: it reads the whole
+        register through git), after the hook has resolved the root and before the first write. Nothing is written anywhere and
+        the context gate says it in one ``context.index`` line; strict refuses and standard warns, on both hook paths."""
+        self.assertEqual(len(self.ROOT_STATES), 6)   # the table's four, a repository swapped inside the same directory, and its .git removed alone
+        real_render = index.render
+        for state in self.ROOT_STATES:
+            for branch in BRANCHES:
+                for profile in ("strict", "standard"):
+                    with self.subTest(state=state, branch=branch, profile=profile):
+                        root = self.idx_repo(profile)
+                        other = self.idx_repo(profile)
+                        cfg = config.load(root)
+                        ctx = self.ctx_of(branch, root, cfg=cfg)
+                        watched = []
+
+                        def render(r, c, read=None):
+                            files = real_render(r, c, read)
+                            watched.extend(self.make_state(root, state, other))
+                            return files
+                        with mock.patch("gates.tools.index.render", render):
+                            # each hook's one call to the gate; `handle` goes on to read the dispatch's worktree, the policy and
+                            # the lists at the changed root (a GateError of its own that no profile softens, and it drops the
+                            # lines gathered: outside this finding, and it fails closed)
+                            if branch == "agent":
+                                refuse, warn = pre_agent._context(ctx, None)
+                            else:
+                                access, warn = pre_bash._state_access(ctx), []
+                                pol = pre_bash._policy(ctx, root, {}, access)
+                                refuse = pre_bash._context_lines(ctx, pol, warn, access)
+                            out = Outcome(deny=refuse + warn) if refuse else Outcome(context=warn)
+                        self.assertEqual(len(watched), 2)
+                        kind, lines = out_view(out)
+                        gone = self.GONE % root
+                        self.assertEqual([ln for ln in lines if "context.index" in ln],
+                                         [gone] if profile == "strict" else [WARN + gone])
+                        self.assertEqual(kind, "deny" if profile == "strict" else "allow")
+                        if state == "removed":
+                            self.assertFalse(os.path.lexists(root))
+                        elif state == "replaced by a regular file":
+                            self.assertEqual(self.slurp(os.path.dirname(root), os.path.basename(root)), b"not a directory\n")
+                        for top in watched:
+                            self.absent(top, *GENERATED)
+                            self.assertFalse(os.path.exists(os.path.join(top, ".strict-delivery", "state")), top)
+
+    # ------------------------------------------------------------------------------------------ fix round 2 (F-20261216-kviw)
+    AT_WRITE = "FAIL context.index: %s: the target root is not an existing directory when the files are written"
+    WRITE_STATES = ("removed", "replaced by a regular file", "replaced by a symlink to another directory")
+
+    def hook_out(self, branch, ctx, root):
+        """The one call each hook path makes to the gate (see ``test_context_gate_vanished_root_writes_nothing``)."""
+        warn = []
+        if branch == "agent":
+            refuse, warn = pre_agent._context(ctx, None)
+        else:
+            access = pre_bash._state_access(ctx)
+            pol = pre_bash._policy(ctx, root, {}, access)
+            refuse = pre_bash._context_lines(ctx, pol, warn, access)
+        return Outcome(deny=refuse + warn) if refuse else Outcome(context=warn)
+
+    def test_regenerate_vanished_root_at_write_writes_nothing(self):   # rows: root at the write; control; both hook paths
+        """The root changes after ``index.regenerate`` has checked every target (the instant after ``_check_target``'s last call:
+        the guard of ``context_gate`` has passed, no directory is created yet). The write step creates nothing at or above the
+        root: one ``context.index`` line with the write step's own message, and the root stays what it became. The control state
+        leaves the root intact, with its generated parents absent: they are created below it and the four files are written."""
+        real_check = index._check_target
+        for state in (None,) + self.WRITE_STATES:
+            for branch in BRANCHES:
+                for profile in ("strict", "standard"):
+                    with self.subTest(state=state, branch=branch, profile=profile):
+                        root = self.idx_repo(profile)
+                        other = self.idx_repo(profile)
+                        cfg = config.load(root)
+                        ctx = self.ctx_of(branch, root, cfg=cfg)
+                        self.absent(root, ".strict-delivery/state", "docs/strict-delivery")
+                        calls, watched = [], []
+
+                        def check(r, rel):
+                            real_check(r, rel)
+                            calls.append(rel)
+                            if len(calls) == len(GENERATED) and state is not None:
+                                watched.extend(self.make_state(root, state, other))
+                        with mock.patch("gates.tools.index._check_target", check):
+                            out = self.hook_out(branch, ctx, root)
+                        self.assertEqual(calls, list(GENERATED))   # the guard passed and every target was checked first
+                        kind, lines = out_view(out)
+                        index_lines = [ln for ln in lines if "context.index" in ln]
+                        if state is None:
+                            self.assertEqual(index_lines, [])
+                            for rel in GENERATED:
+                                self.assertTrue(os.path.isfile(os.path.join(root, *rel.split("/"))), rel)
+                            continue
+                        gone = self.AT_WRITE % root
+                        self.assertEqual(index_lines, [gone] if profile == "strict" else [WARN + gone])
+                        self.assertEqual(kind, "deny" if profile == "strict" else "allow")
+                        if state == "removed":
+                            self.assertFalse(os.path.lexists(root))
+                        elif state == "replaced by a regular file":
+                            self.assertEqual(self.slurp(os.path.dirname(root), os.path.basename(root)), b"not a directory\n")
+                        else:
+                            self.assertEqual(os.readlink(root), other)
+                        self.assertEqual(len(watched), 2)
+                        for top in watched:
+                            self.absent(top, *GENERATED)
+                            self.assertFalse(os.path.exists(os.path.join(top, ".strict-delivery", "state")), top)
+
+    def test_regenerate_parent_component_swapped_at_write_refused(self):   # row: a parent component a symlink, or not a directory
+        """A real ``.strict-delivery`` directory is swapped, after the targets are checked, for a link to a directory outside the
+        root or for a regular file: the write step refuses it with ``_check_target``'s own message (that check's early states
+        are ``test_context_gate_index_refusals``) and nothing is written below the link."""
+        real_check = index._check_target
+        states = {"a symlink to a directory outside": ".strict-delivery: is a symlink; generated files are written only under real "
+                                                      "directories",
+                  "a regular file": ".strict-delivery: is not a directory"}
+        for state, reason in states.items():
+            with self.subTest(state=state):
+                root = self.idx_repo()
+                cfg = config.load(root)
+                elsewhere = os.path.join(self.tmp, self.uid("elsewhere"))
+                os.mkdir(elsewhere)
+                self.assertTrue(os.path.isdir(os.path.join(root, ".strict-delivery")))   # holds config.yml; no state/ yet
+                calls = []
+
+                def check(r, rel):
+                    real_check(r, rel)
+                    calls.append(rel)
+                    if len(calls) == len(GENERATED):
+                        os.rename(os.path.join(root, ".strict-delivery"), os.path.join(root, ".sd-moved"))
+                        if state == "a regular file":
+                            with open(os.path.join(root, ".strict-delivery"), "wb") as fh:
+                                fh.write(b"x")
+                        else:
+                            os.symlink(elsewhere, os.path.join(root, ".strict-delivery"))
+                with mock.patch("gates.tools.index._check_target", check):
+                    enforced, fails = pre_agent.context_gate(cfg, root, "s1", None, root, cfg)
+                self.assertTrue(enforced)
+                self.assertEqual(len(calls), len(GENERATED))
+                self.assertEqual([ln for ln in fails if "context.index" in ln], ["FAIL context.index: " + reason])
+                self.assertEqual(os.listdir(elsewhere), [])
+                self.assertNotIn("state", os.listdir(os.path.join(root, ".sd-moved")))
+
+    def test_regenerate_root_removed_after_its_check_cannot_be_created(self):   # row: the instant after the write step's root check
+        """The root vanishes right after the write step's own check (the first ``_require_root``), before the first directory is
+        made: ``os.mkdir`` creates one level and never the missing root above it (``os.makedirs`` would create it again), so the
+        call refuses with the directory's message and the root stays absent."""
+        real_require = index._require_root
+        root = self.idx_repo()
+        cfg = config.load(root)
+        moved = root + ".moved"
+        calls = []
+
+        def require(r):
+            real_require(r)
+            calls.append(r)
+            if len(calls) == 1:
+                os.rename(root, moved)
+        with mock.patch("gates.tools.index._require_root", require):
+            enforced, fails = pre_agent.context_gate(cfg, root, "s1", None, root, cfg)
+        self.assertTrue(enforced)
+        self.assertEqual(calls, [root])
+        self.assertEqual([ln for ln in fails if "context.index" in ln],
+                         ["FAIL context.index: .strict-delivery/state/decisions: cannot create the directory (No such file or "
+                          "directory)"])
+        self.assertFalse(os.path.lexists(root))
+        self.absent(moved, ".strict-delivery/state", "docs/strict-delivery")
+
+    def test_context_gate_root_gone_at_entry(self):   # rows: the same states, already in place when the gate is called
+        """Replaced by another repository's top level cannot be told at entry: it is a real top level, and the gate holds no
+        earlier identity of the root; that state is the mid-call test's (the identity is the one taken at entry)."""
+        for state in self.ROOT_STATES[:3]:
+            with self.subTest(state=state):
+                root = self.idx_repo()
+                other = self.idx_repo()
+                cfg = config.load(root)
+                watched = self.make_state(root, state, other)
+                enforced, fails = pre_agent.context_gate(cfg, root, "s1", None, root, cfg)
+                self.assertTrue(enforced)
+                self.assertEqual(fails[0], self.GONE % root)
+                self.assertEqual(len([ln for ln in fails if "context.index" in ln]), 1)
+                for top in watched:
+                    self.absent(top, *GENERATED)
+
+    def test_context_gate_non_gateerror_follows_profile(self):   # rows: exception types of regenerate, each profile and hook path
+        errors = (("GateError", pre_agent.GateError("g text"), "g text"),
+                  ("OSError", OSError("os text"), "os text"),
+                  ("ValueError", ValueError("value text"), "value text"),
+                  ("UnicodeDecodeError", UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte"),
+                   "'utf-8' codec can't decode byte 0xff in position 0: invalid start byte"))
+        for name, exc, text in errors:
+            for branch in BRANCHES:
+                for profile in PROFILES:
+                    with self.subTest(error=name, branch=branch, profile=profile):
+                        root = self.idx_repo(profile)
+                        ctx = self.ctx_of(branch, root)
+                        with mock.patch("gates.tools.index.regenerate", side_effect=exc):
+                            out = self.handle(branch, ctx)
+                        want = oracle(profile, ["FAIL context.index: " + text,
+                                                "FAIL context.file.%s/%s: not a readable regular file now" % (root, IN_FORCE)],
+                                      [], self.way(branch))
+                        self.assertEqual(out_view(out), want)
+        for branch in BRANCHES:                    # an interrupt is not an input problem: it propagates, on every profile
+            for profile in PROFILES:
+                with self.subTest(error="KeyboardInterrupt", branch=branch, profile=profile):
+                    root = self.idx_repo(profile)
+                    with mock.patch("gates.tools.index.regenerate", side_effect=KeyboardInterrupt):
+                        with self.assertRaises(KeyboardInterrupt):
+                            self.handle(branch, self.ctx_of(branch, root))
+
+    def test_context_gate_target_cfg_not_hook_cfg(self):   # row: the target's cfg names other paths than the hook root's
+        R = self.idx_repo()
+        paths = {"decisions": "reg/d", "findings": "reg/f", "index": "out/deep/IDX.md"}
+        W = self.new_repo(self.uid("i7-cfg"), "strict", {"schema": "context/1", "every": [E("{paths.decisions}/in-force.md")]},
+                          {"paths": paths})
+        rcfg, wcfg = config.load(R), config.load(W)
+        self.assertEqual(wcfg["paths"]["decisions"], "reg/d")
+        self.assertNotEqual(rcfg["paths"]["decisions"], wcfg["paths"]["decisions"])
+        enforced, fails = pre_agent.context_gate(wcfg, W, "s1", None, R, rcfg)    # judged at W, from a hook rooted at R
+        self.assertEqual((enforced, fails), (True, [self.fail_read(W, "reg/d/in-force.md")]))
+        for rel in ("reg/d/index.yml", "reg/f/index.yml", "reg/d/in-force.md", "out/deep/IDX.md"):
+            self.assertTrue(os.path.isfile(os.path.join(W, *rel.split("/"))), rel)
+        self.absent(W, ".strict-delivery/state", "docs/strict-delivery")     # nothing at the hook root's paths
+        self.absent(R, ".strict-delivery/state", "docs/strict-delivery", "reg", "out")
+
+    # ------------------------------------------------------------------------------------------ the Agent dispatch path
+    def test_dispatch_regenerates_stale_in_force(self):   # row: stale file, Agent path
+        root = self.idx_repo()
+        self.put(root, IN_FORCE, IN_FORCE_EMPTY.encode("utf-8"))
+        self.read(root, "s1", IN_FORCE)
+        write_record(root, DECD + "/%s.yml" % DEC_ID, decision_row())
+        new = IN_FORCE_EMPTY + "| %s | ids | rule text | CLAUDE.md |\n" % DEC_ID
+        p = self.agent_hook(root, "s1")
+        want = ("FAIL context.read.%s/%s: read at %s, now %s: read it again"
+                % (root, IN_FORCE, SHA(IN_FORCE_EMPTY.encode("utf-8")), SHA(new.encode("utf-8"))))
+        self.assertEqual((p.returncode, p.stdout, p.stderr), (2, "", want + "\n" + AGENT_CTX + "\n"))
+        self.assertEqual(self.slurp(root, IN_FORCE), new.encode("utf-8"))
+
+    def test_dispatch_keeps_current_in_force(self):   # row: current file, Agent path
+        root = self.idx_repo()
+        text = index.render(root, config.load(root))[IN_FORCE]
+        path = self.put(root, IN_FORCE, text.encode("utf-8"))
+        os.chmod(path, 0o600)
+        self.read(root, "s1", IN_FORCE)
+        p = self.agent_hook(root, "s1")
+        self.assertEqual((p.returncode, p.stdout, p.stderr), (0, "", ""))
+        self.assertEqual(self.slurp(root, IN_FORCE), text.encode("utf-8"))
+        self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
+
+    def test_dispatch_index_failure_line(self):   # row: refusal (bad record), each profile, Agent path
+        for profile in PROFILES:
+            with self.subTest(profile=profile):
+                root = self.idx_repo(profile)
+                self.put(root, DECD + "/%s.yml" % DEC_ID, b"schema: decision/2\nid: %s\n" % DEC_ID.encode("ascii"))
+                p = self.agent_hook(root, "s1")
+                line = "FAIL context.index: %s/%s.yml: status: required key is missing" % (DECD, DEC_ID)
+                want = oracle(profile, [line, "FAIL context.file.%s/%s: not a readable regular file now" % (root, IN_FORCE)], [],
+                              AGENT_CTX)
+                self.assertEqual(seen_view(p), want)
+                self.absent(root, *GENERATED)
+
+    def test_dispatch_regenerates_at_the_target_root(self):   # row: target root, Agent path (the hook's own root is a linked worktree)
+        R = self.idx_repo()
+        W = os.path.join(self.work, "i7-AW")
+        git(R, "worktree", "add", "-q", "-b", "wb-i7-agent", W)
+        W = os.path.realpath(W)
+        p = self.agent_hook(W, "s1")
+        self.assertEqual((p.returncode, p.stdout), (2, ""))
+        self.assertEqual(p.stderr, self.fail_read(W, IN_FORCE) + "\n" + AGENT_CTX + "\n")
+        for rel in GENERATED:
+            self.assertTrue(os.path.isfile(os.path.join(W, *rel.split("/"))), rel)
+        self.absent(R, ".strict-delivery/state", "docs/strict-delivery")
 
