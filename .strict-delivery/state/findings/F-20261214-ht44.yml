@@ -1,0 +1,31 @@
+schema: finding/1
+id: F-20261214-ht44
+status: closed
+source: C-a.2 review 3b (records/ca-2-review-3b.md, 2)
+severity: LOW
+class: "guard conditions of tests/ci_changes.py without a planted id against the table header's claim: the exact-type refusals of main :223, :227, :231, :236 and the single-operand refusals :170, :201, :203, :205, :210, :212"
+siblings: []
+cites:
+  - file: .strict-delivery/mutants/C-a.2.py
+    lines: 1-13
+    sha: eb7f24451b2f8ae60adfc05b8f6db1875f8fff89
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: C-a.2
+pin: null
+ruling: null
+evidence:
+  - 725c3d09498b
+history:
+  - status: open
+    sha: eb7f24451b2f8ae60adfc05b8f6db1875f8fff89
+    by: stream-records
+  - status: closed
+    sha: 725c3d09498b
+    by: stream-records
+review_round: 3
+caused_by_change: true
+dimension: guard conditions of tests/ci_changes.py without a planted id
+resolved_by: 2026-10-31-strict-delivery-framework

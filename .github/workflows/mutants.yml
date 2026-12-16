@@ -43,6 +43,7 @@ on:
       - 'scripts/release.py'
       - 'skills/strict-delivery/prompts/controller.md'
       - 'skills/strict-delivery/prompts/stream_controller.md'
+      - 'tests/ci_changes.py'
       - 'tests/ci_shards.py'
       - 'tests/git_guard.py'
       - 'tests/helpers.py'

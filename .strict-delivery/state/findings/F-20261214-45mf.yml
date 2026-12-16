@@ -1,0 +1,31 @@
+schema: finding/1
+id: F-20261214-45mf
+status: closed
+source: C-a.2 review 3b (records/ca-2-review-3b.md, 3)
+severity: LOW
+class: "table header killer names: read-key and read-entry are killed by test_read_patterns_reads_only_the_shape_it_knows, diff-nul-end by test_suite_decision, not the tests the header names"
+siblings: []
+cites:
+  - file: .strict-delivery/mutants/C-a.2.py
+    lines: 1-13
+    sha: eb7f24451b2f8ae60adfc05b8f6db1875f8fff89
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: C-a.2
+pin: null
+ruling: null
+evidence:
+  - 725c3d09498b
+history:
+  - status: open
+    sha: eb7f24451b2f8ae60adfc05b8f6db1875f8fff89
+    by: stream-records
+  - status: closed
+    sha: 725c3d09498b
+    by: stream-records
+review_round: 3
+caused_by_change: true
+dimension: table header killer names
+resolved_by: 2026-10-31-strict-delivery-framework
