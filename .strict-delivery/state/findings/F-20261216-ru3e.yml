@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261216-ru3e
-status: open
+status: closed
 source: ".superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c59-b2-fr-a.md A3 (C193, batch final review of #78, part FR-A)"
 severity: LOW
 class: "the #78 body's \"Renamed and re-pointed tests\" list leaves out tests/test_init_existing_objects.py::TestMembers.test_generated_workflow_with_ci_true; text only"
@@ -16,11 +16,16 @@ owner:
   task: 4d.4
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - "tests/test_init_existing_objects.py"
 history:
   - status: open
     sha: 9aa1085663c0d0170a7ca30dded717fc6f427899
     by: stream-config-59
+  - status: closed
+    sha: 5bc38fe15491efcd4471cedd4a38bc13f2490933
+    by: "stream-config-60 (the #78 body's 'Renamed and re-pointed tests' list now names tests/test_init_existing_objects.py::TestMembers.test_generated_workflow_with_ci_true (text only, round rule :93 (1)))"
 review_round: 1
 caused_by_change: true
 dimension: the PR body's re-pointed test list
+resolved_by: 2026-10-31-strict-delivery-framework

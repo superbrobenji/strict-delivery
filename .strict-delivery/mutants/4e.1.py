@@ -77,7 +77,7 @@
 # (stream-common :76), M 239, KILL 239, GUARD 119 (neither id was a guard):
 # dropped 4e1u-123: the condition `str(e).startswith(rel + ": ")` of `_plan_records` (:468) is removed: the else arm was dead, the strip `str(e)[len(rel) + 2:]` is the only code left and
 #   tests.test_upgrade.test_record_file_unreadable asserts its result (`cannot read (Permission denied)`).
-# Merge of origin/main 1e343f0a (config batch 2, #78; tests/test_mutant_tables.py arrived with it): ids 4e1u-067, -068 and -237 are dropped, 4e1u-184 is re-pointed (M and KILL 240, GUARD 119):
+# Merge of origin/main 1e343f0a (config batch 2, #78; tests/test_mutant_tables.py arrived with it): ids 4e1u-067, -068 and -237 are dropped, 4e1u-184 is re-pointed (M and KILL 240, GUARD 122; F-20261216-cp5i):
 # dropped 4e1u-067: second id on the non-guard line gates/tools/upgrade.py :244 (the lint keeps the first, 4e1u-066, the swap of the condition `!=` that decides `reemit`; this id and 4e1u-068 swap a comprehension filter, a per-operand id of a non-guard condition) (:84.1, :100)
 # dropped 4e1u-068: third id on the non-guard line gates/tools/upgrade.py :244, the row-side comprehension filter, same reason as 4e1u-067 (:84.1, :100)
 # dropped 4e1u-237: second id on the non-guard line gates/tools/upgrade.py :906 (the lint keeps the first, 4e1u-205, the `or NONE_WRITTEN` operand of the line's one condition); the template `"written: %s\n"` is a constant of no condition on a line that already holds an id (:84.1, :100)

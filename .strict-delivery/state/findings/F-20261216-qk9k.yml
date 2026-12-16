@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261216-qk9k
-status: open
+status: closed
 source: ".superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c59-b2-fr-c.md F1 (C195, batch final review of #78, part FR-C)"
 severity: MEDIUM
 class: "merge 59b9774b took main's proven drops for 66 ids whose proof does not cover the merged tree (tests/ci_proofs.py's own rule calls them STALE at the tip: managed.py from 4e.1 and doctor.py from FR1-c changed since main's proof): 42 in .strict-delivery/mutants/4d-mutants.py and 24 in tables that auto-merged (4d-mutants-docmove 3, 4d-mutants-host 1, 4d.3 4, 4d.4 16); two of them, d3-dr-503-4 (:104) and d3-dr-519-5 (:110, a GUARD id), fail even the merge's own keep rule at 4d-mutants.py :15; the full list is in the report"
@@ -19,11 +19,16 @@ owner:
   task: 4d.4
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - "5bc38fe1"
 history:
   - status: open
     sha: 9aa1085663c0d0170a7ca30dded717fc6f427899
     by: stream-config-59
+  - status: closed
+    sha: 5bc38fe15491efcd4471cedd4a38bc13f2490933
+    by: "stream-config-60 (resolved by owner rule (stream-common :121, Q-FE-1 (a)): a planted bug is proven while its test is written and then dropped; the 66 ids stay dropped and are not restored or re-run (program controller's ruling, config 60 brief); this branch's own tests of the changed target lines are proven by their local transcripts (stream-common :118))"
 review_round: 1
 caused_by_change: true
 dimension: planted-bug drops x proofs that cover the merged tree
+resolved_by: 2026-10-31-strict-delivery-framework

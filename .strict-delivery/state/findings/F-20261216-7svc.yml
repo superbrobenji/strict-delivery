@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261216-7svc
-status: open
+status: closed
 source: ".superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c59-b2-fr-b.md B4 (C194, batch final review of #78, part FR-B)"
 severity: LOW
 class: "the code diverges from domain rows OW7, OW20, RM15 and CD-M2/CD-M3 (gates/lib/managed.py :811, :829, :871 at 9aa10856, blame 651ebd87): `overwrite` with equal old and new texts rewrites the file (the inode changes) where the rows say no write, and both functions return None where the rows say the path; not reachable from upgrade today"
@@ -22,11 +22,16 @@ owner:
   task: 4e.1
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - "976475b6"
 history:
   - status: open
     sha: 9aa1085663c0d0170a7ca30dded717fc6f427899
     by: stream-config-59
+  - status: closed
+    sha: 5bc38fe15491efcd4471cedd4a38bc13f2490933
+    by: "stream-config-60 (976475b6: managed.overwrite writes nothing for equal texts, overwrite and remove return the path (OW7, OW20, RM15); delta review .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c60-fx2-rev.md (C199))"
 review_round: 1
 caused_by_change: true
 dimension: managed.overwrite and managed.remove x the domain rows
+resolved_by: 2026-10-31-strict-delivery-framework

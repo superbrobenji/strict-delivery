@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261216-5agu
-status: open
+status: closed
 source: ".superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c59-b2-fr-a.md A2 (C193, batch final review of #78, part FR-A)"
 severity: LOW
 class: the CI workflow note at gates/tools/init.py :1316-1319 (9aa10856) can no longer reach the CLI, made dead by 5db5e47 and 6e4fd6c9 (FR1-c 2a1), while F-20261215-8iti records it as not caused; stream-common :77 asks the same PR to remove what it leaves dead (or the record's blame is corrected)
@@ -16,11 +16,16 @@ owner:
   task: 4d.4
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - "5bc38fe1:.strict-delivery/state/findings/F-20261215-8iti.yml"
 history:
   - status: open
     sha: 9aa1085663c0d0170a7ca30dded717fc6f427899
     by: stream-config-59
+  - status: closed
+    sha: 5bc38fe15491efcd4471cedd4a38bc13f2490933
+    by: "stream-config-60 (closed into F-20261215-8iti, whose blame is corrected to caused by 5db5e47 (FR1-c 2a1) in the same commit; the dead CI note at gates/tools/init.py :1316-1319 is removed by 8iti's task 4d.2-F, config batch 3 (program controller's ruling: text and records, round rule :93 (1)))"
 review_round: 1
 caused_by_change: true
 dimension: notes FR1-c left dead
+resolved_by: 2026-10-31-strict-delivery-framework
