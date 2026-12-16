@@ -726,10 +726,10 @@ class TestPlanOutput(Base):
                 "--- a/CLAUDE.md\n+++ b/CLAUDE.md\n@@ -0,0 +1 @@\n+c\n"
                 "remove .github/workflows/strict-delivery.yml\nhook .git/hooks/pre-commit\nhook .git/hooks/pre-push\n"
                 "note: n1\nnote: n2\n")
-        with mock.patch.object(upgrade, "plan_upgrade", return_value=pl):
+        with mock.patch.object(upgrade, "_plan_at", return_value=pl):  # main plans through _plan_at (qft5)
             self.assertEqual(self.plan(), (0, want, ""))
         idle = upgrade.UpgradePlan(notes=("only a note",))
-        with mock.patch.object(upgrade, "plan_upgrade", return_value=idle):
+        with mock.patch.object(upgrade, "_plan_at", return_value=idle):
             self.assertEqual(self.plan(), (0, "no changes\nnote: only a note\n", ""))
 
     def test_render_plan_old_text_none_or_empty(self):  # P1-P3 (F-20261215-pa5t): UpgradePlan docstring, `old` is None when the file was absent at the first read
@@ -744,12 +744,12 @@ class TestPlanOutput(Base):
             pl = upgrade.UpgradePlan(writes=(row,))
             with self.subTest(row=name):
                 self.assertEqual(upgrade.render_plan(pl), want)
-                with mock.patch.object(upgrade, "plan_upgrade", return_value=pl):
+                with mock.patch.object(upgrade, "_plan_at", return_value=pl):
                     self.assertEqual(self.plan(), (0, want, ""))
 
     def test_plan_conflicts_listed_whole(self):  # PO6
         pl = upgrade.UpgradePlan(writes=((CFG, "a\n", "b\n"),), conflicts=("one", "two\n"), notes=("n",))
-        with mock.patch.object(upgrade, "plan_upgrade", return_value=pl):
+        with mock.patch.object(upgrade, "_plan_at", return_value=pl):
             self.assertEqual(self.plan(), (1, "FAIL upgrade.conflict: one\nFAIL upgrade.conflict: two\\n\n", ""))
 
     def test_plan_dataclass_is_frozen(self):

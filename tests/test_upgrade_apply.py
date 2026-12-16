@@ -23,7 +23,7 @@ from gates import gate_decisions, run_all
 from gates.lib import config, gitinfo, managed, migrations, schema, yamlsub
 from gates.lib.result import Line, Result, run_check
 from gates.lib.store import Store
-from gates.tools import doctor, githooks, upgrade
+from gates.tools import doctor, githooks, init, upgrade
 from tests.helpers import INT_LIMITS, commit_all, git, int_limit, make_repo, minimal_config, root_forms, watched, within
 from tests.test_upgrade import (CFG, CLAUDE_MD, CURRENT, DEC_DIR, FOREIGN, GITIGNORE, GI_BODY, HANDOFF, ID_D, NEW, NOTE_FOREIGN,
                                 OLD, PV, USAGE, WF, FakeStep, Extras, claude_block, ignore_block, put, read_text, snap, workflow)
@@ -233,7 +233,7 @@ class TestConflictsAndChecks(Apply):
         os.unlink(os.path.join(top, CFG))
         commit_all(top, "no config")
         pl = upgrade.UpgradePlan(writes=((CFG, None, "x: 1\n"),))
-        with FakeChecks() as fc, mock.patch.object(upgrade, "plan_upgrade", return_value=pl):
+        with FakeChecks() as fc, mock.patch.object(upgrade, "_plan_at", return_value=pl):  # main plans through _plan_at (qft5)
             got = self.apply(root=top)
         self.assertEqual(got, (0, "untracked: %s\n" % CFG, ""))
         self.assertEqual(self.read(top, CFG), "x: 1\n")
@@ -903,6 +903,240 @@ class TestChangedBetweenPlanAndWrite(Apply):
         got, fc = self.between(top, (), lambda: put(os.path.join(top, HANDOFF), old + "more\n"), (FakeStep("handoff", 1),))
         self.refused(got, fc, HANDOFF)
         self.assertEqual(self.read(top, HANDOFF), old + "more\n")
+
+
+class TestRootResolvedOnce(Apply):
+    """F-20261216-qft5 (rows R1-R4, config run 60): ``apply`` resolves ``--root`` once per run and gives that one value to the
+    plan, the checks, the writes and the diff, as ``init`` does (init.py :1629, :1636). The link is repointed inside the plan
+    and inside the first check run (``FakeChecks.on_call``), before the first write; every test runs through ``upgrade.main``."""
+
+    KINDS = (("workflow", ("--ci", "yes")), ("config", ()))  # R1: a workflow is created; R2: the config is overwritten
+
+    def repo(self, kind, name):
+        return self.fresh(name) if kind == "workflow" else self.old_repo(name)  # old_repo: the old config, one config write
+
+    def test_apply_root_resolved_once_link_repointed(self):  # R1, R2
+        # Two moments. "plan": inside the plan, after the first resolution of the root (the wrapped ``_plan_ci`` is step 4 of the
+        # plan; the repoint falls between the two resolutions of the parent, upgrade.py :730 and :937). "check": inside the first
+        # check run, after both resolutions of the parent (measured: the parent already passes that moment, so only "plan" is red there).
+        for moment in ("plan", "check"):
+            for kind, flags in self.KINDS:
+                with self.subTest(moment=moment, kind=kind):
+                    tag = "%s-%s" % (moment, kind)
+                    a, b, c = (self.repo(kind, "%s-%s" % (n, tag)) for n in ("rra", "rrb", "rrc"))  # A planned, B the new target, C the control
+                    link, control = os.path.join(self.tmp, "link-" + tag), os.path.join(self.tmp, "ctl-" + tag)
+                    os.symlink(a, link)
+                    os.symlink(c, control)
+                    with FakeChecks():
+                        want = self.apply(*flags, root=control)  # the run with no repoint
+
+                    def repoint():
+                        os.unlink(link)
+                        os.symlink(b, link)
+                    real_ci = upgrade._plan_ci
+
+                    def ci_then_repoint(*args, **kwargs):
+                        answer = real_ci(*args, **kwargs)
+                        repoint()
+                        return answer
+                    before_b = snap(b)
+                    with contextlib.ExitStack() as stack:
+                        if moment == "plan":
+                            stack.enter_context(mock.patch.object(upgrade, "_plan_ci", side_effect=ci_then_repoint))
+                        fc = stack.enter_context(FakeChecks(
+                            on_call=lambda name, n: repoint() if moment == "check" and (name, n) == ("doctor", 0) else None))
+                        got = self.apply(*flags, root=link)
+                    self.assertEqual(os.readlink(link), b)  # the repoint happened inside the run
+                    self.assertEqual(got, want)
+                    self.assertEqual(got[0], 0, got)
+                    self.assertEqual(snap(b), before_b)  # B: nothing written
+                    self.assertEqual([c[1] for c in fc.calls], [["--root=" + a]] * 4)  # the checks ran for A, before and after
+                    if kind == "workflow":
+                        self.assertEqual(got[1], "untracked: %s\n" % WF)
+                        self.assertEqual(self.read(a, WF), self.read(c, WF))
+                        self.assertNotEqual(self.read(a, WF), "")  # the workflow, not an empty file
+                    else:
+                        self.assertEqual(self.read(a, CFG), NEW)
+                        self.assertEqual(self.read(b, CFG), OLD)
+
+    def test_apply_root_resolved_once_controls(self):  # R3: a real directory and a link that is not repointed
+        for kind, flags in self.KINDS:
+            for form in ("real", "link"):
+                with self.subTest(kind=kind, form=form):
+                    top = self.repo(kind, "r3-%s-%s" % (kind, form))
+                    root = top
+                    if form == "link":
+                        root = os.path.join(self.tmp, "r3link-" + kind)
+                        os.symlink(top, root)
+                    with FakeChecks() as fc:
+                        code, out, err = self.apply(*flags, root=root)
+                    self.assertEqual((code, err), (0, ""), out)
+                    self.assertEqual([c[1] for c in fc.calls], [["--root=" + top]] * 4)
+                    if kind == "workflow":
+                        self.assertEqual(out, "untracked: %s\n" % WF)
+                        self.assertNotEqual(self.read(top, WF), "")
+                    else:
+                        self.assertTrue(out.startswith("diff --git a/%s b/%s\n" % (CFG, CFG)), out)
+                        self.assertEqual(self.read(top, CFG), NEW)
+
+    def test_apply_root_resolved_once_count(self):  # R4 (and R5: the plan subcommand resolves once too)
+        for kind, flags in self.KINDS + (("idle", ()),):
+            with self.subTest(kind=kind):
+                top = self.fresh("r4-idle") if kind == "idle" else self.repo(kind, "r4-" + kind)
+                with FakeChecks(), mock.patch.object(init, "_check_root", wraps=init._check_root) as spy:
+                    code, out, err = self.apply(*flags, root=top)
+                self.assertEqual((code, err), (0, ""), out)
+                self.assertEqual(spy.call_count, 1)
+        top = self.repo("config", "r4-plan")
+        with mock.patch.object(init, "_check_root", wraps=init._check_root) as spy:
+            self.assertEqual(self.plan(root=top)[0], 0)
+        self.assertEqual(spy.call_count, 1)
+
+
+class TestHooksDirRechecked(Apply):
+    """F-20261216-zys3 (rows H1-H13, config run 60; D: HR-HK4 "upgrade does the same re-check before each write and each
+    removal"): the shims are written and removed only when the hooks directory is, at that moment, reached through real
+    directories from its base (``doctor._locate`` and ``doctor._dir_safe``). The state change is made inside the first check
+    run, after the plan. Every cell runs through ``upgrade.main``; the tree outside the repository (and the directory a link
+    points to) is compared before and after, and nothing is created beside the repository."""
+
+    SEED = 20261216
+    ROLES = ("hooks", "git")  # what changes: ``.git/hooks`` itself, or its parent ``.git``
+    STATES = ("real", "absent", "link-in", "link-out", "file", "fifo")
+    OPS = ("yes", "no")  # ``--hooks yes`` installs the shims, ``--hooks no`` removes them
+    FILTERED = {  # (role, state): why no cell is built for it (one reason each, both operations)
+        ("git", "real"): "the same tree as the (hooks, real) control: neither role changes anything, so it repeats those two cells"}
+    GIT_FAILS = "FAIL upgrade.write: git rev-parse --git-common-dir failed (exit 128)\nwritten: nothing\n"
+
+    def cells(self):
+        every = list(itertools.product(self.ROLES, self.STATES, self.OPS))
+        cells = [c for c in every if (c[0], c[1]) not in self.FILTERED]
+        random.Random(self.SEED).shuffle(cells)
+        return every, cells
+
+    def build(self, role, state, op, name):
+        """``(top, cell, mutate, watch)``: the repository ``top`` in the sandbox ``cell`` (beside ``out``); ``mutate()`` brings
+        the role to the state; ``watch`` lists the directories that must be equal before and after (taken after ``mutate``)."""
+        cell = os.path.join(self.tmp, name)
+        os.mkdir(cell)
+        top = self.fresh(name + "/repo")
+        if op == "no":
+            self.put_shims(top)  # after the commit of fresh(): a shim in place would run the gates on that commit
+        real = os.path.realpath(top)
+        git_dir, hooks, out = os.path.join(real, ".git"), os.path.join(real, ".git", "hooks"), os.path.join(cell, "out")
+        put(os.path.join(out, "keep.txt"), "keep\n")
+        watch = [out]
+
+        def shims(directory):  # the directory a link points to holds the shims when they are to be removed
+            for n in githooks.NAMES:
+                put(os.path.join(directory, n), githooks.shim(n, githooks.framework_dir()))
+                os.chmod(os.path.join(directory, n), 0o755)
+
+        def mutate():
+            if role == "hooks":
+                if state == "real":
+                    return
+                os.rename(hooks, hooks + ".moved")
+                if state in ("link-in", "link-out"):
+                    target = os.path.join(real if state == "link-in" else out, "hooks-target")
+                    put(os.path.join(target, "keep.sample"), "keep\n")
+                    if op == "no":
+                        shims(target)
+                    if state == "link-in":
+                        watch.append(target)
+                    os.symlink(target, hooks)
+                elif state == "file":
+                    put(hooks, "not a directory\n")
+                elif state == "fifo":
+                    os.mkfifo(hooks)
+                return
+            moved = os.path.join(real if state == "link-in" else out, "git-moved")  # the whole .git, where git still finds it
+            os.rename(git_dir, moved)
+            if state == "link-in":
+                watch.append(moved)
+            if state in ("link-in", "link-out"):
+                os.symlink(moved, git_dir)
+            elif state == "file":
+                put(git_dir, "gitdir: %s\n" % moved)
+            elif state == "fifo":
+                os.mkfifo(git_dir)
+        return top, cell, mutate, watch
+
+    def expected(self, role, state, op, real):
+        """``(code, out, err)`` of the cell: the plan's own conflict text for a directory that is not one (D: CD17), the
+        outcome ``githooks.install`` and ``managed.remove`` give today for an absent directory, git's own failure line for
+        a repository git no longer finds."""
+        if state == "real" or (role == "hooks" and state == "absent" and op == "yes"):
+            return (0, "", "")
+        if role == "hooks" and state == "absent":
+            return (1, "FAIL upgrade.write: root: not a directory\nwritten: nothing\n", "")  # managed._check_root of the removal
+        if role == "git" and state in ("absent", "fifo"):
+            return (1, self.GIT_FAILS, "")
+        return (1, "FAIL upgrade.write: %s: exists and is not a directory\nwritten: nothing\n" % os.path.join(real, ".git", "hooks"), "")
+
+    def test_apply_hooks_dir_rechecked_product(self):  # H1-H12
+        every, cells = self.cells()
+        self.assertEqual(len(every), 24)
+        self.assertEqual(len(cells), 22)
+        self.assertEqual(sorted(set(c[:2] for c in every) - set(c[:2] for c in cells)), sorted(self.FILTERED))
+        for i, (role, state, op) in enumerate(cells):
+            with self.subTest(role=role, state=state, op=op):
+                top, cell, mutate, watch = self.build(role, state, op, "h%02d" % i)
+                real = os.path.realpath(top)
+                seen = {}
+
+                def on_call(name, n):
+                    if (name, n) == ("doctor", 0):
+                        mutate()
+                        seen.update((d, snap(d)) for d in watch)
+                with FakeChecks(on_call=on_call) as fc:
+                    got = within(lambda: self.apply("--hooks", op, root=top))
+                want = self.expected(role, state, op, real)
+                self.assertEqual(got, want)
+                self.assertEqual({d: snap(d) for d in watch}, seen)  # nothing written, created or removed outside the repository
+                self.assertEqual(sorted(os.listdir(cell)), ["out", "repo"])
+                self.assertEqual(len(fc.calls), 4 if want[0] == 0 else 2)  # a refusal runs no after-run
+                hooks = os.path.join(real, ".git", "hooks")
+                if want[0] == 0 and op == "yes":
+                    for n in githooks.NAMES:
+                        self.assertEqual(self.read_bytes(os.path.join(hooks, n)), githooks.shim(n, githooks.framework_dir()))
+                if want[0] == 0 and op == "no":
+                    self.assertFalse(any(n in os.listdir(hooks) for n in githooks.NAMES))
+
+    def test_apply_hooks_dir_recheck_linked_worktree(self):  # H13: the hooks of a linked worktree are in the common directory
+        for op in ("yes", "no"):
+            for state in ("control", "link-out"):
+                with self.subTest(op=op, state=state):
+                    tag = "%s-%s" % (op, state)
+                    main = self.fresh("wm-" + tag)
+                    wt = os.path.join(self.tmp, "wl-" + tag)
+                    git(main, "worktree", "add", "-q", "-b", "wb-" + tag, wt)
+                    if op == "no":
+                        self.put_shims(main)
+                    common = self.hooks(main)
+                    out = os.path.join(self.tmp, "wo-" + tag)
+                    put(os.path.join(out, "keep.sample"), "keep\n")
+                    if op == "no":
+                        for n in githooks.NAMES:
+                            put(os.path.join(out, n), githooks.shim(n, githooks.framework_dir()))
+                    seen = {}
+
+                    def on_call(name, n):
+                        if (name, n) == ("doctor", 0):
+                            if state == "link-out":
+                                os.rename(common, common + ".moved")
+                                os.symlink(out, common)
+                            seen["out"] = snap(out)
+                    with FakeChecks(on_call=on_call):
+                        got = self.apply("--hooks", op, root=wt)
+                    self.assertEqual(snap(out), seen["out"])
+                    if state == "control":
+                        note = "note: hooks go to %s, shared by every worktree of this repository\n" % common
+                        self.assertEqual(got, (0, note, ""))
+                        for n in githooks.NAMES:
+                            self.assertEqual(os.path.exists(os.path.join(common, n)), op == "yes")
+                    else:
+                        self.assertEqual(got, (1, "FAIL upgrade.write: %s: exists and is not a directory\nwritten: nothing\n" % common, ""))
 
 
 class TestExtrasApply(Apply):

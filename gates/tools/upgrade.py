@@ -727,7 +727,12 @@ def plan_upgrade(root: str, opts: dict) -> UpgradePlan:
     refusal ``apply`` would give is a conflict too (OQ-M8 (a); D: PO6, ``plan`` and ``apply`` print the same conflicts)."""
     _exact("root", root, str)
     opts = _check_opts(opts)
-    real = _root(root)
+    return _plan_at(_root(root), opts)
+
+
+def _plan_at(real: str, opts: dict) -> UpgradePlan:
+    """Steps 1 to 6 of ``plan_upgrade`` for ``real``, the root already resolved (``_root``) and ``opts`` already checked:
+    ``main`` resolves the root once per run (qft5) and gives that one value to the plan and to ``_apply``."""
     try:
         version = plugin.version(plugin.framework_dir())
     except GateError as e:
@@ -816,8 +821,22 @@ def _put(root: str, path: str, old: Optional[str], new: str) -> None:
         managed.overwrite(root, path, old, new)
 
 
+def _recheck_hooks_dir(root: str, directory: str) -> None:
+    """HR-HK4 (D: "upgrade does the same re-check before each write and each removal", zys3): ``directory`` must, now, still be
+    reached through real directories from its base, the root or the git common directory (``doctor._locate``, ``doctor._dir_safe``:
+    each component opened from the one before with ``O_NOFOLLOW``). A hooks directory or its parent turned into a link, a file
+    or any other object after the plan's check is the plan's own conflict text. An absent directory is not refused here
+    (``githooks.install`` creates it, ``managed.remove`` refuses it)."""
+    where = doctor._locate(root, directory)
+    if where is None or not doctor._dir_safe(where[0], where[1]):
+        raise GateError("%s: exists and is not a directory" % directory)
+
+
 def _drop(root: str, path: str) -> None:
-    """A removal: the workflow below the root, or a shim, which is removed from its own directory (``_removal_target``)."""
+    """A removal: the workflow below the root, or a shim, which is removed from its own directory (``_removal_target``), after
+    the re-check of that directory (``_recheck_hooks_dir``)."""
+    if os.path.isabs(path):
+        _recheck_hooks_dir(root, os.path.dirname(path))
     base, name = _removal_target(root, path)
     managed.remove(base, name, managed.GENERATED)
 
@@ -826,6 +845,7 @@ def _install(root: str, hooks: tuple, written: list) -> None:
     """``githooks.install`` (it writes both shims); a line it returns is a refusal. The shims that are current after a
     failure are listed as written."""
     fw = githooks.framework_dir()
+    _recheck_hooks_dir(root, os.path.dirname(hooks[0]))  # HR-HK4: before the first write of a shim
     lines = githooks.install(root, fw)
     if not lines:
         written.extend(hooks)
@@ -933,8 +953,8 @@ def main(argv: list) -> int:
         return 2
     sub, root, opts = parsed
     try:
-        plan = plan_upgrade(root, opts)
-        real = _root(root) if sub == "apply" else root
+        real = _root(root)  # once per run: the plan, the checks, the writes and the diff all see this one value (qft5)
+        plan = _plan_at(real, opts)
     except UpgradeError as e:
         for ident, reason in e.lines:
             _fail(ident, [reason])

@@ -82,6 +82,7 @@
 # dropped 4e1u-068: third id on the non-guard line gates/tools/upgrade.py :244, the row-side comprehension filter, same reason as 4e1u-067 (:84.1, :100)
 # dropped 4e1u-237: second id on the non-guard line gates/tools/upgrade.py :906 (the lint keeps the first, 4e1u-205, the `or NONE_WRITTEN` operand of the line's one condition); the template `"written: %s\n"` is a constant of no condition on a line that already holds an id (:84.1, :100)
 # 4e1u-184 (`if refused:` of `plan_upgrade`, :750, the refusals of `_refusals`, PO6) is re-pointed: its old text `    if refused:\n` also occurs at :544 (`_plan_blocks`, whose refusal is r89.5, F-20261215-shge), so it now holds the return under the condition too (same line :750, same mutation `if False:`).
+# 4e1u-212 is re-pointed (config run 60, F-20261216-qft5, mutations/4e1-b2fr-fx1.md): the condition `if sub == "apply"` of `real = _root(root) if sub == "apply" else root` in `main` is removed, `main` resolves the root once for both subcommands (`real = _root(root)  # once per run`) and gives that value to `_plan_at` and `_apply`; the mutation is the same bug, the root left unresolved (`real = root`), killed by test_apply_root_forms as before.
 # dropped 4e1u-145: the condition `str(e).startswith(path + ": ")` of `_plan_ci` (:575) is removed for the same reason; test_ci_unreadable_file asserts its result.
 # 4e1u-047, -048 (`_emit`'s except clause) and -053 (`_plan_config`'s) are no longer unreached: tests.test_upgrade.test_fake_migration_unemittable_row_refused and
 # test_config_unreadable_refused kill them (the observation of the 1a-1 header above is closed).
@@ -311,7 +312,7 @@ M = {
     '4e1u-209': ('gates/tools/upgrade.py', 'if type(argv) is not list or any(type(a) is not str for a in argv):', 'if type(argv) is list or any(type(a) is not str for a in argv):'),
     '4e1u-210': ('gates/tools/upgrade.py', 'if type(argv) is not list or any(type(a) is not str for a in argv):', 'if type(argv) is not list or any(type(a) is str for a in argv):'),
     '4e1u-211': ('gates/tools/upgrade.py', '    if parsed is None:\n', '    if parsed is not None:\n'),
-    '4e1u-212': ('gates/tools/upgrade.py', 'real = _root(root) if sub == "apply" else root', 'real = _root(root) if sub != "apply" else root'),
+    '4e1u-212': ('gates/tools/upgrade.py', 'real = _root(root)  # once per run', 'real = root  # once per run'),
     '4e1u-213': ('gates/tools/upgrade.py', '    except UpgradeError as e:\n', '    except KeyError as e:\n'),
     '4e1u-214': ('gates/tools/upgrade.py', '    except GateError as e:\n        _fail("upgrade.input", [str(e)])\n', '    except KeyError as e:\n        _fail("upgrade.input", [str(e)])\n'),
     '4e1u-215': ('gates/tools/upgrade.py', '    if plan.conflicts:\n        _fail(', '    if False:\n        _fail('),
