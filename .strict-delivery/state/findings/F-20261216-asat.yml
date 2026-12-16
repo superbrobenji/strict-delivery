@@ -1,0 +1,24 @@
+schema: finding/1
+id: F-20261216-asat
+status: open
+source: ".superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk33-rd.md F1, the cells origin/main refuses (program controller's ruling 2026-12-16: #91's regression, R13 in Task 1e)"
+severity: HIGH
+class: "readers of git's global -c that end git's option run at a plain piece of a value that _runs cut inside a comma-glued git word, so a -c or --config-env in a LATER separate word is missed: git,-C,/a/b -c x log, git,--git-dir=/a/b -c x log, git,--work-tree=/a.b,-C a -c x log, git,-C,/a/b --config-env=a=b log, with every no-value lead; run as git through IFS=' ,' ; x='...'; $x; 76200 of RD's 10401120 cells are refused by origin/main 5ade9ef4 and accepted at dffe9a21 (gates/lib/bashpolicy.py:888-901)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 8061716cb54a5f61fa4726dd03be4a49b2c52f34
+    by: controller-hk33
+parent: F-20261216-e29v
+review_round: 4
+caused_by_change: true
+dimension: the run state after a comma-glued git word with a cut value

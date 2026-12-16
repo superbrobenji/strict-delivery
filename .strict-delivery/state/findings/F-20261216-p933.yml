@@ -1,0 +1,24 @@
+schema: finding/1
+id: F-20261216-p933
+status: open
+source: ".superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk33-rd.md F1, the cells origin/main also accepts (program controller's ruling 2026-12-16: Task ugj3)"
+severity: HIGH
+class: "the RD F1 cells that origin/main accepts too (150960 - 76200 of RD's product at dffe9a21): a comma-glued git word run through an unquoted expansion as the command word; closed by owner Q-D5-2 (a)'s rule in Task ugj3 (a word in any position the hook reads to refuse a command is refused unless it is plain)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: ugj3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 8061716cb54a5f61fa4726dd03be4a49b2c52f34
+    by: controller-hk33
+parent: F-20261216-e29v
+review_round: 4
+caused_by_change: false
+dimension: IFS word splitting of an expansion used as the command word
