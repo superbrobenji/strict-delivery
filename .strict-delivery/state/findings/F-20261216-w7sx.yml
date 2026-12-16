@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261216-w7sx
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/docs-d5-review-1.md F1
+severity: MEDIUM
+class: "owner-answer coverage: ids by proof state in plan Tasks R1/R2: members: a STALE id with a proof line whose recorded killing test is absent at the head (rows R1-3, R1-8, R2-2 and R2's Produces line; no owner answer covers it: Q-FE-1 (a) covers STALE with killers present, Q-FE-2 (b) the never-proven ids; the rows also disagree on whether R1 or R2 drops it and share one test name)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: D5
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: f5b3fecb8947df4cc1d03d2eb6d449df981fadf0
+    by: controller-docs-5
+review_round: 1
+caused_by_change: true
+dimension: owner-answer coverage of the R1/R2 drop rule

@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261216-r9uq
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/docs-d5-review-1.md F4
+severity: LOW
+class: "refusal outside the class: forms that expand to a path or a file descriptor, never to a word that can be an option or a checked word: members: tilde, `<(..)`, `>(..)` in Task ugj3's U1 (refused in every U2 position, the argument of -C included; `git -C ~/p log` exits 0 today)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: D5
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: f5b3fecb8947df4cc1d03d2eb6d449df981fadf0
+    by: controller-docs-5
+review_round: 1
+caused_by_change: true
+dimension: refusal outside the class in Task ugj3's table
