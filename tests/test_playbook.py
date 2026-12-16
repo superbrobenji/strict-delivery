@@ -4170,7 +4170,7 @@ FE_STREAMS_HEADING = "## Streams before the programs block"
 # FE_P1B_START up to, not including, the line FE_STREAMS_HEADING, as sha256 of its bytes (computed by hashlib, checked
 # again with `shasum -a 256` on a scratch copy of that byte range). A change to the section changes the digest.
 FE_P1B_START = "## Framework enforcement"
-FE_P1B_SHA256 = "6dab64c1634b23d3fcdd23b6053b10b4695cbfac40a3d9d77ff9bf4e766f11f5"
+FE_P1B_SHA256 = "c6510c2cc0188b78c2543e6f20418c465adee9e6043b71cf1adc4ba9a976e899"
 
 
 def fe_norm(text):
@@ -4334,6 +4334,157 @@ class FrameworkEnforcementTextTest(unittest.TestCase):
                 if old is not None:
                     restored = old if isinstance(old, str) else " ".join(old)
                     self.assertTrue(fe_problems(fe_norm(text) + " " + restored, new, old, n, FE_CTX.get(pid)))
+
+
+# Docs PR D5 (task D5.1, docs-d5-plan.md): the v0.1 plan rows owed before the tag; the shape of FE_PINS.
+D5_PINS = [
+    ("E1", PLAN_DOC, "Q-FE-3 (a): D1 before the v0.1 tag (merged as #93, 0d48439a), R1-R3 (stream `records`) after #78 "
+     "and #91 merge, and H0, H2 and D2 in v0.2 (v0.2 design V2-71 and V2-72); Q-FE-3 (a) also put H1 before the tag, "
+     "and Q-H1-SCOPE (c) (2026-12-16) replaces that: H1 is the first task after the v0.1 tag. Q-FE-1 (a): a STALE id "
+     "whose recorded killing tests still exist counts as proved and is dropped. Q-FE-2 (b): the ids never proven are "
+     "dropped unproven.",
+     ("D1 and H1 before the v0.1 tag, R1-R3",
+      "R1-R3 get their task sections from stream `records` before dispatch."), 1),
+    ("E1", PLAN_DOC, "R1-R3's sections below (docs PR D5, from the design's sections 4.3, 4.4 and 5) are the contract "
+     "that stream `records`' own plans start from.", None, 1),
+    ("E2", PLAN_DOC, "- Order: the first task after the v0.1 tag (owner Q-H1-SCOPE (c), 2026-12-16; D1 merged as #93); "
+     "its built parts on `block/hooks-h1-a2` and in the worktree `h1-a1` are kept.",
+     "- Order: after D1 merges, before the v0.1 tag.", 1),
+    ("E3", PLAN_DOC, "### Task R1: the `proven` and `new-table` checks; drop the proved ids (stream `records`)", None, 1),
+    ("E3", PLAN_DOC, "- Produces: two checks in `tests/test_mutant_tables.py`, beside 84.1, 70, 84.2, dup, guard and "
+     "unclassified: `proven` fails on every id still in a table's M that has a line in its proof file (and, if R1's "
+     "plan so chooses, a KILLED transcript under `<plan_state>/<plan>/mutations/` that names it), with the line "
+     "`proven: <table> <id>: drop it (proof at <sha>)`; `new-table` fails on a table file added after the cut-over "
+     "commit. Each dropped id leaves one `# dropped: proven <sha> tests=<ids>` line, and its proof entry is removed "
+     "with it.", None, 1),
+    ("E3", PLAN_DOC, "### Task R2: drop the never-proven ids (stream `records`)", None, 1),
+    ("E3", PLAN_DOC, "- Produces: every id with no proof record leaves its table's M as one `# dropped: unproven at "
+     "R-PB cut-over` line; after R1 and R2 no id is left in any table's M, since every id is in one of the three sets "
+     "of R1's recount.", None, 1),
+    ("E3", PLAN_DOC, "### Task R3: retire the CI planted-bug tooling (stream `records`)", None, 1),
+    ("E3", PLAN_DOC, "- Produces: no CI planted-bug tooling: `.github/workflows/mutants.yml`, `tests/ci_mutants.py`, "
+     "`tests/test_ci_mutants.py`, `tests/ci_proofs.py`, `tests/test_ci_proofs.py` and "
+     "`.strict-delivery/mutant-proofs/` are deleted; the mutants pins in `tests/ci_changes.py` and "
+     "`tests/test_ci_changes.py` and the workflow's target-path list go with the workflow; every part of "
+     "`tests/test_mutant_tables.py` left dead by the removal of `tests/ci_proofs.py` is removed and `new-table` is "
+     "kept (stream-common line 77).", None, 1),
+    ("E4", PLAN_DOC, "#### Task v0.1.1 follow-ups: the registered follow-up findings", None, 1),
+    ("E4", PLAN_DOC, "- Finding records name this row `owner.task: v0.1.1 follow-ups (plan section \"v0.1.1 rows\")`. "
+     "The ids below are those records as they stood on 2026-12-16; the list grows at each merge, and the records "
+     "under `.strict-delivery/state/findings/` whose `owner.task` names this row are the list.", None, 1),
+    ("E4", PLAN_DOC, "- On main at 0d48439a, 4 records: F-20261215-eze5, F-20261215-sryb, F-20261215-ut6w, "
+     "F-20261216-q25t.", None, 1),
+    ("E4", PLAN_DOC, "- On #78's head 9aa10856 (not merged), 39 more: F-20261124-gh2i, F-20261124-i4fy, "
+     "F-20261214-p5ni, F-20261215-dwpq, F-20261215-eeh7, F-20261215-fkvs, F-20261215-jrbh, F-20261215-nvdr, "
+     "F-20261215-qkvh, F-20261216-4w9j, F-20261216-5ria, F-20261216-6c22, F-20261216-7uad, F-20261216-8x5y, "
+     "F-20261216-agx8, F-20261216-byi8, F-20261216-dem3, F-20261216-f7cm, F-20261216-fag5, F-20261216-fzik, "
+     "F-20261216-i6v6, F-20261216-itsi, F-20261216-k5f9, F-20261216-knme, F-20261216-m6fr, F-20261216-peun, "
+     "F-20261216-qy7a, F-20261216-rhw5, F-20261216-rssj, F-20261216-su6y, F-20261216-t2tr, F-20261216-tsnn, "
+     "F-20261216-uux8, F-20261216-vugs, F-20261216-w9hf, F-20261216-xd56, F-20261216-yf2s, F-20261216-zc74, "
+     "F-20261216-zsab.", None, 1),
+    ("E4", PLAN_DOC, "#### Task v0.1.1-test-hygiene-sweep: the test-hygiene sweep", None, 1),
+    ("E4", PLAN_DOC, "- On main at 0d48439a, 10 records, all LOW and open: F-20261215-2eiw, F-20261215-ddm9, "
+     "F-20261215-idus, F-20261215-p73q, F-20261215-v9x8, F-20261216-4j4p, F-20261216-53pd, F-20261216-mfpg, "
+     "F-20261216-ppgn, F-20261216-vbqj. #78's head 9aa10856 and #91's head 4711703f add none.", None, 1),
+    ("E5h", PLAN_DOC, "### Task 3b.3-G: 3b.3 follow-up: run-time spellings, the deferred generators and the open hook "
+     "gaps (stream `hooks`)", None, 1),
+    ("E5", PLAN_DOC, "- Carried (on main at 0d48439a; #78's head 9aa10856 and #91's head 4711703f add none): "
+     "F-20261215-33an HIGH (a checked git or gh command word spelled through a run-time construct, `${..}`, `$VAR`, "
+     "`$(..)`, backticks, `$'..'`, globs or braces, passes the whole Bash hook); F-20261213-tfnh MEDIUM (relative "
+     "script words after a stdin feed into a shell whose working directory changes other than by a cd word); LOW "
+     "F-20261213-emnr, F-20261213-p7vn, F-20261213-xd3h, F-20261215-3tc8, F-20261215-5v77, F-20261215-a5a7.", None, 1),
+    ("E6", PLAN_DOC, "### Task ugj3: the Bash hook refuses an expansion where a git option can stand (stream `hooks`)",
+     None, 1),
+    ("E6", PLAN_DOC, "- Produces: for every git call the hook reads, plain or not, the line `FAIL "
+     "hook.bash.global-option.expansion: <the expansion as written> stands where a git option can; write the option "
+     "literally; <_WAY>`, one line per expansion; no other verdict changes, so a command the hook passes today with "
+     "no expansion in git's option run still passes.", None, 1),
+    ("E6", PLAN_DOC, "| U1 | expansion form | `$NAME`, `${NAME}`, `${NAME:-w}` and every other `${..}` operator, `$1`, "
+     "`$@`, `$*`, `$(..)`, backticks, `$((..))`, `$'..'`, `$\"..\"` | refused in every position of U2 | "
+     "test_ugj3_expansion_matrix (seeded, generated as U1 x U2 x U3) |", None, 1),
+    ("E7a", PLAN_DOC, "Registration after the tag (owner, 2026-12-16, Q-PROG-REG: \"the plan is to migrate the "
+     "framework dev over to the plugin and framework after v0.1 tag so we can register after v0.1\"): v0.1 ships with "
+     "program `20261110-v01` unregistered; the manual equivalents below hold through the release, Task 6R.3's Step 6 "
+     "writes its closing records into this plan's ledger, and registration with `program create` comes with the "
+     "post-tag migration of the framework's own development onto the plugin.", None, 1),
+    ("E7b", PLAN_DOC, "  - Program `20261110-v01` is unregistered at the tag (owner Q-PROG-REG, 2026-12-16): these "
+     "closing records go into this plan's ledger, "
+     "`.strict-delivery/state/plans/2026-10-31-strict-delivery-framework/ledger.md`, and no `program close` runs; "
+     "registration comes with the post-tag migration (the \"Before registration\" bullet of the program part).",
+     None, 1),
+    ("E8", PLAN_DOC, "Start condition before the tag (owner answer Q-R51 (a), 2026-12-16): the owner restarts one "
+     "session at a quiet point before the v0.1 tag; the ledger then holds the enablement line (Q-PLG-3) and that "
+     "session's SessionStart output, which Step 1 needs, Q-HOOK-2 is checked in the same restart, and R5.1 lands as "
+     "its own pull request.", None, 1),
+    ("E9", PLAN_DOC, "- Batch (stream-common line 82): config, with 4e.1 and 4d-mutants (4d.2-F moved to config batch "
+     "3, owner Q-CFG51-1 (a), 2026-12-16); depends on #59 (PR-4d).", "config, with 4e.1, 4d.2-F and 4d-mutants", 1),
+    ("E9", PLAN_DOC, "- Batch (stream-common line 82): config batch 3, its own pull request after #78 (config batch 2) "
+     "merges; it does not gate the v0.1 tag (owner Q-CFG51-1 (a), 2026-12-16; the question's note: batch 3 runs after "
+     "the tag unless the owner says otherwise).", "config (same batch as 4d.4); depends on 4e.1.", 1),
+]
+D5_CTX = {
+    "E5h": ("- Steps: review 1b64f68 first (task review tier2), then the rest; table run on CI.", None),
+    "E7a": (None, "Until then the manual equivalents below apply:"),
+    "E7b": ("  - The cleanup PR follows Q-Pplan-9 (a).", None),
+    "E8": (None, "**Files:** - Delete: `.claude/skills/strict-delivery-repo/SKILL.md`"),
+}
+
+
+class PlanD5TextTest(unittest.TestCase):
+    def d5_check(self, pid):
+        pins = [p for p in D5_PINS if p[0] == pid]
+        self.assertTrue(pins, pid)
+        for _, rel, new, old, n in pins:
+            with self.subTest(pid=pid, rel=rel, new=(new or old)[:40]):
+                self.assertEqual(fe_problems(read(rel), new, old, n, D5_CTX.get(pid)), [])
+
+    def test_d5_E1(self):
+        self.d5_check("E1")
+
+    def test_d5_E2(self):
+        self.d5_check("E2")
+
+    def test_d5_E3(self):
+        self.d5_check("E3")
+        t = fe_norm(read(PLAN_DOC))
+        at = [t.find(fe_norm(p[2])) for p in D5_PINS if p[0] == "E3"]
+        self.assertEqual(at, sorted(at))
+        self.assertNotIn(-1, at)
+        self.assertLess(at[-1], t.find(FE_STREAMS_HEADING))
+
+    def test_d5_E4(self):
+        self.d5_check("E4")
+
+    def test_d5_E5h(self):
+        self.d5_check("E5h")
+
+    def test_d5_E5(self):
+        self.d5_check("E5")
+
+    def test_d5_E6(self):
+        self.d5_check("E6")
+
+    def test_d5_E7a(self):
+        self.d5_check("E7a")
+
+    def test_d5_E7b(self):
+        self.d5_check("E7b")
+
+    def test_d5_E8(self):
+        self.d5_check("E8")
+
+    def test_d5_E9(self):
+        self.d5_check("E9")
+
+    def test_d5_every_pin_fails_without_its_new_text_and_with_its_old_text_restored(self):
+        for pid, rel, new, old, n in D5_PINS:
+            with self.subTest(pid=pid, new=(new or old)[:40]):
+                text = read(rel)
+                if new is not None:
+                    self.assertTrue(fe_problems(text.replace(new, ""), new, old, n, D5_CTX.get(pid)))
+                if old is not None:
+                    restored = old if isinstance(old, str) else " ".join(old)
+                    self.assertTrue(fe_problems(fe_norm(text) + " " + restored, new, old, n, D5_CTX.get(pid)))
 
 
 if __name__ == "__main__":

@@ -3260,7 +3260,7 @@ The program of blocks 3-6 runs as seven streams, each ending in one pull request
   - The registry files go to `package`, then `config`, from PR-P3 (Q-SPD-2 (a): `config` from `merged:package`).
   - Every other path stays stream a's until PR-P3 merges, then the program's `residual`'s.
   - Hunk-scoped windows in two shared files while stream a's writers are still live: `package` may write only `COMMANDS["hook"]` in `gates/__main__.py` and `run_all.version` (function, call, and its tests in `tests/test_run_all.py`); `config` may add only new test methods in `tests/test_config.py`. Whoever merges second resolves textual conflicts in its own hunks at its update, before its review. The controller's hand check before each merge lists every shared-file hunk with its owner.
-- Before registration (owner L:795: the program part starts now as ordinary streams on worktrees from `main`, registered with the programs tool after P1-P4 merge; owner 2026-11-14 "work full width", superseding the earlier wait for PR-2c3). Program name `20261110-v01`; stream branches `20261110-v01/<stream>/main` and group branches `20261110-v01/<stream>/<group>`; worktrees `/Users/benji/projects/personal/strict-delivery-worktrees/20261110-v01/<stream>/main` and `/<group>`. Decision (owner delegation 2026-11-09): program name `20261110-v01`; branches `20261110-v01/<stream>/main` and `/<group>`; worktrees under `/Users/benji/projects/personal/strict-delivery-worktrees/20261110-v01/` -- this matches programs design §4.1 and Task P2.1's `program_problem` (`<YYYYMMDD>-<slug>`), so registration adopts the existing branches and worktrees unchanged -- cost if wrong: renaming branches before `create` (about 0.5 h, no reviewed sha lost, since a rename keeps commits). Decision (owner delegation 2026-11-09): single-task groups (package, residual, loopstats) run without a sub-controller; the stream controller dispatches into the group worktree -- this saves 1 agent each in the tight waves -- cost if wrong: a later sub-controller (no rework). Decision (owner delegation 2026-11-09): two tasks that run in parallel inside one group each get a sibling worktree `<group>-<task>` (task id without the dot) beside the group's, on a branch of the same name, merged into the group branch by the sub-controller -- programs design §4.1 allows "their own grandchild worktree per task", and a sibling avoids an unclean nested folder -- cost if wrong: naming only. Stream workspaces are `.strict-delivery/state/plans/2026-11-10-v01-<stream>/`; nothing is written under the program folder before `program create` (Task P2.2's `create` refuses a name whose folder exists in the working tree, at `HEAD` or at the tip of `base_branch`). The registration needs: (1) the answered `program-create` decision and the version-site `stream-ownership` decision of Q-F80W-13 (a); (2) the stream plan files and `breakdown.yml` (`breakdown/1`) with `done:` listing every finished task, and its `max_concurrent` at or under the effective limit (`dispatch.limits_of`: config `limits` and the Claude Code value); (3) `streams.yml` whose `owns` equals the breakdown's `paths` for each stream, with every window actually used before registration; (4) no program folder on `main` or on the branch; (5) each program pull request merged before registration carries a change under its stream's plan workspace `<paths.plan_state>/<plan>/`, or its `MERGED` line never counts (Task P3.1's `plan.<pr>` check; programs design §5: a `MERGED` line counts only when the merge's own diff changes a path under that folder); each such pull request's `MERGED` line is re-entered in P1.2's form with `program merged <program> --line` after `create`; (6) the integration worktree `.../20261110-v01/integration` and `worktrees: ../strict-delivery-worktrees` in `streams.yml`; (7) after `create`, `program_live` is true and every dispatch is gated with the program lines once P4.3's `required` applies. Until then the manual equivalents below apply:
+- Before registration (owner L:795: the program part starts now as ordinary streams on worktrees from `main`, registered with the programs tool after P1-P4 merge; owner 2026-11-14 "work full width", superseding the earlier wait for PR-2c3). Program name `20261110-v01`; stream branches `20261110-v01/<stream>/main` and group branches `20261110-v01/<stream>/<group>`; worktrees `/Users/benji/projects/personal/strict-delivery-worktrees/20261110-v01/<stream>/main` and `/<group>`. Decision (owner delegation 2026-11-09): program name `20261110-v01`; branches `20261110-v01/<stream>/main` and `/<group>`; worktrees under `/Users/benji/projects/personal/strict-delivery-worktrees/20261110-v01/` -- this matches programs design §4.1 and Task P2.1's `program_problem` (`<YYYYMMDD>-<slug>`), so registration adopts the existing branches and worktrees unchanged -- cost if wrong: renaming branches before `create` (about 0.5 h, no reviewed sha lost, since a rename keeps commits). Decision (owner delegation 2026-11-09): single-task groups (package, residual, loopstats) run without a sub-controller; the stream controller dispatches into the group worktree -- this saves 1 agent each in the tight waves -- cost if wrong: a later sub-controller (no rework). Decision (owner delegation 2026-11-09): two tasks that run in parallel inside one group each get a sibling worktree `<group>-<task>` (task id without the dot) beside the group's, on a branch of the same name, merged into the group branch by the sub-controller -- programs design §4.1 allows "their own grandchild worktree per task", and a sibling avoids an unclean nested folder -- cost if wrong: naming only. Stream workspaces are `.strict-delivery/state/plans/2026-11-10-v01-<stream>/`; nothing is written under the program folder before `program create` (Task P2.2's `create` refuses a name whose folder exists in the working tree, at `HEAD` or at the tip of `base_branch`). The registration needs: (1) the answered `program-create` decision and the version-site `stream-ownership` decision of Q-F80W-13 (a); (2) the stream plan files and `breakdown.yml` (`breakdown/1`) with `done:` listing every finished task, and its `max_concurrent` at or under the effective limit (`dispatch.limits_of`: config `limits` and the Claude Code value); (3) `streams.yml` whose `owns` equals the breakdown's `paths` for each stream, with every window actually used before registration; (4) no program folder on `main` or on the branch; (5) each program pull request merged before registration carries a change under its stream's plan workspace `<paths.plan_state>/<plan>/`, or its `MERGED` line never counts (Task P3.1's `plan.<pr>` check; programs design §5: a `MERGED` line counts only when the merge's own diff changes a path under that folder); each such pull request's `MERGED` line is re-entered in P1.2's form with `program merged <program> --line` after `create`; (6) the integration worktree `.../20261110-v01/integration` and `worktrees: ../strict-delivery-worktrees` in `streams.yml`; (7) after `create`, `program_live` is true and every dispatch is gated with the program lines once P4.3's `required` applies. Registration after the tag (owner, 2026-12-16, Q-PROG-REG: "the plan is to migrate the framework dev over to the plugin and framework after v0.1 tag so we can register after v0.1"): v0.1 ships with program `20261110-v01` unregistered; the manual equivalents below hold through the release, Task 6R.3's Step 6 writes its closing records into this plan's ledger, and registration with `program create` comes with the post-tag migration of the framework's own development onto the plugin. Until then the manual equivalents below apply:
   - branches and worktrees: created by hand with `git worktree add -b <branch> <path> origin/main` by each stream controller;
   - `merged:<stream>` events: the program controller reads `gh pr view <n> --json state,mergeCommit`, writes the `MERGED` line in the program ledger and the stream's ledger, and tells each waiting stream to update from `main`; Decision (owner delegation 2026-11-09): a stream stops at a wait (`BLOCKED: waiting <PR>`) and is re-dispatched fresh when the pull request merges, rather than idling -- an idle controller burns its budget, and continuation from the handoff is the rule (programs design §4.4) -- cost if wrong: about 100k opus tokens per resume;
   - program state files: none; each stream keeps `ledger.md` and `handoff.md` in its workspace;
@@ -3855,6 +3855,39 @@ Owner answers applied: `L:1607 "Ship 3b.2 now, 3b.3 later"` and `L:1607 "Go, 250
 - Consumes: `bashpolicy.Policy`, `GitCall`, `effective_words`, RULE-A `write_text_refusals` (3b.2 on #58). Produces: the four fixes reviewed and pinned; symbolic-ref naming in non-plain text refused with the Q-HK5-1 line; the index-write fact either removed or a stated limit (to settle in the task: no spec sentence says the hook writes nothing, so a behaviour change here is an owner question if the fix changes a verdict).
 - Input domain: RULE-A generators G1-G5 (seed 20261126) extended by the symbolic-ref word; U-1/U-2 stdin-fed shells x prefix (refused unless on the short allow list); `.git/index` stat state {clean, stat-dirty} x `GIT_OPTIONAL_LOCKS` {unset, 0} -> index bytes unchanged or stated; K1-K3.
 - Steps: review 1b64f68 first (task review tier2), then the rest; table run on CI.
+
+### Task 3b.3-G: 3b.3 follow-up: run-time spellings, the deferred generators and the open hook gaps (stream `hooks`)
+
+- Finding records name this task `owner.task: 3b.3-G`; the plan had no heading for it until docs PR D5. The list grows at each merge, and the records whose `owner.task` is `3b.3-G` are the list.
+- Owner answers applied: Q-HK19-1 (a) (2026-12-13: the seeded generators H1-H8 of Task 3b.3 part 2 are deferred here, record p7vn); Q-HK20-1 (a) (2026-12-13: tfnh's class is folded here, about 150k plus a delta review; emnr is in the same class); the program controller's registrations of 2026-12-13 (emnr, xd3h) and 2026-12-15 (33an, 3tc8, a5a7); 5v77 from the PR #86 final review.
+- Carried (on main at 0d48439a; #78's head 9aa10856 and #91's head 4711703f add none): F-20261215-33an HIGH (a checked git or gh command word spelled through a run-time construct, `${..}`, `$VAR`, `$(..)`, backticks, `$'..'`, globs or braces, passes the whole Bash hook); F-20261213-tfnh MEDIUM (relative script words after a stdin feed into a shell whose working directory changes other than by a cd word); LOW F-20261213-emnr, F-20261213-p7vn, F-20261213-xd3h, F-20261215-3tc8, F-20261215-5v77, F-20261215-a5a7.
+- Files: `gates/lib/bashpolicy.py`, `gates/hooks/pre_bash.py` and their test modules (to settle in the task's own plan).
+- Input domain: one row per record's class, from its `class:` line, written as a generated product in the task's own plan (stream-common lines 79, 113 and 115).
+- Order: no owner answer schedules it. 33an is an open HIGH, so before the v0.1 tag it needs closing evidence, a fix or an owner ruling (stream-common line 11); that question is the program controller's (v01-remaining-work.md section 1, G3). Task ugj3 below is a separate class: an expansion in git's option run, not a command word.
+
+### Task ugj3: the Bash hook refuses an expansion where a git option can stand (stream `hooks`)
+
+- Owner answers applied: Q-UGJ3 (a) (2026-12-16): fix before the tag as one small hooks task after #91; fail closed; the refusal names the expansion and says to write the option literally. Guess, not an estimate: under 0.5M.
+- Finding F-20261216-ugj3 (HIGH, not caused by #91, on main's code): `C=-c; git $C core.pager=x log` and a `$(printf ...)` that prints `-c` pass the hook inside git's option run, a fail-open in the guard against setting git config (for example a pager or a hooks path) through a command. Its record was on neither main, #78's head 9aa10856 nor #91's head 4711703f on 2026-12-16.
+- Order: before the v0.1 tag, after #91 merges (#91 changes the `-c` reading in `gates/lib/bashpolicy.py`). The hooks stream plans it in full with superpowers:writing-plans, one row per value (stream-common line 113), before dispatch.
+
+**Interfaces:**
+- Consumes: `bashpolicy.git_call(scan, aliases)`, its option loop (`gates/lib/bashpolicy.py:674-696` at 0d48439a) and its `hook.bash.global-option.<option>` lines; `bashpolicy.c_option_in_text(text)` (:832-842) and `bashpolicy.write_text_refusals(text, aliases, agent_key)` (:924-951), which read a text that is not one plain git command; `shellscan.scan`; #91's changes to these functions as merged.
+- Produces: for every git call the hook reads, plain or not, the line `FAIL hook.bash.global-option.expansion: <the expansion as written> stands where a git option can; write the option literally; <_WAY>`, one line per expansion; no other verdict changes, so a command the hook passes today with no expansion in git's option run still passes.
+- Git's option run: the words after `git` up to and including the subcommand word, where an expansion can yield an option; an unquoted expansion in the argument of `-C` or of a `_VALUE_OPTIONS` option counts too, since word splitting can make an option of it.
+- Files: `gates/lib/bashpolicy.py`, `gates/hooks/pre_bash.py` if the wiring needs it; tests in `tests/test_bashpolicy.py` and `tests/test_hook_bash_rules.py`.
+
+| # | dimension | values | expected verdict | test |
+|---|---|---|---|---|
+| U1 | expansion form | `$NAME`, `${NAME}`, `${NAME:-w}` and every other `${..}` operator, `$1`, `$@`, `$*`, `$(..)`, backticks, `$((..))`, `$'..'`, `$".."` | refused in every position of U2 | test_ugj3_expansion_matrix (seeded, generated as U1 x U2 x U3) |
+| U2 | option position | the first word after `git` (the subcommand position); after a no-argument global option (`--no-pager`, `-p`, `--bare`); after `-C <dir>`; joined to a long option (`--git-dir=$D`); part of a word (`-$X`, `x$X`); the argument of `-C` or of a `_VALUE_OPTIONS` option | refused, except a double-quoted expansion that is the whole argument of `-C` or of a value option (one word, never an option) | test_ugj3_expansion_matrix |
+| U3 | quoting | unquoted; double-quoted; single-quoted (no expansion) | unquoted and double-quoted as U2; single-quoted is no expansion, verdict as today | test_ugj3_expansion_matrix, test_ugj3_single_quoted_literal |
+| U4 | after the subcommand | `git log $X`, `git grep -c $P`, `git commit -m "$M"` | not refused by this rule; verdict as today, #91's `git grep -c` reading kept | test_ugj3_after_subcommand_unchanged |
+| U5 | command shape | one plain git command; a compound text (`C=-c; git $C core.pager=x log`); a `$(printf ...)` that prints `-c`; a stdin-fed or `sh -c` text the hook already reads; an env wrapper (`env git $C log`) | refused in each, the owner's two reproducers first | test_ugj3_reproducers, test_ugj3_shapes |
+| U6 | the refusal | the FAIL line | names the expansion as written (through `safe_text`), says to write the option literally, ends with `_WAY`; one line per expansion | test_ugj3_refusal_text |
+| U7 | outside this class | globs, braces, tilde, process substitution `<(..)` in git's option run | verdict as today; globs and braces are F-20261215-33an's class (Task 3b.3-G) | test_ugj3_out_of_class_unchanged |
+| U8 | PC1 rows K1-K3 (stream-common line 6) | numeric text of 4300 and 4301 digits; the Unicode version behind `str.lower`; `BaseExceptionGroup` | the same verdict on 3.9 and 3.13 | test_ugj3_pc1_rows |
+| U9 | interpreters | every row on 3.9 and 3.13 | the same verdicts | the two-interpreter run |
 
 ---
 
@@ -4837,7 +4870,7 @@ Owner exception (2026-11-29): this block holds 4 tasks, one over the strict prof
 ### Task 4d.4: git hooks and doctor judge files from bytes
 
 - Files: `gates/tools/githooks.py`, `gates/tools/doctor.py`, `gates/lib/config.py` (`load` as doctor reads it), `gates/gate_schema.py`, `gates/tools/index.py` (`_architecture`), the plugin version reader, `tests/test_githooks.py`, `tests/test_doctor.py` and the doctor path matrix module (names to settle in the task).
-- Batch (stream-common line 82): config, with 4e.1, 4d.2-F and 4d-mutants; depends on #59 (PR-4d).
+- Batch (stream-common line 82): config, with 4e.1 and 4d-mutants (4d.2-F moved to config batch 3, owner Q-CFG51-1 (a), 2026-12-16); depends on #59 (PR-4d).
 - Owner answers applied: `L:1412 "config's proposed task"` (Add it, 2026-11-28); Q-CFG20-1 (a) `L:1460 "Widen the hook-bytes task"` (2026-11-28); id `L:1462 "Task ids assigned for my docs PR"`; deferrals `L:1521 "Leave open, named"` (2026-11-29).
 - Carried (16 records, owner.task 4d.4 on `block/config-4d`): parent F-20261128-76jn; ten cells under Q-CFG20-1 (a): F7.S4.C p7wd, F7.S5.C 9feb, F7.S5.W qyzm, F9.S5.W e4r3, F10.S5.W 4sxa, P5.S5.W juqw, P6.S5.W echc, P7.S5.W rtdk, P8.S5.W wptd, P9.S5.W vguu; three FIFO-hang cells F6.S7.W p7tw, F8.S7.W 3q2h, F10.S7.W 498m (`L:1549 "3 FIFO-hang cells F6/F8/F10.S7.W by controller decision"`); LOW ck53 (doctor.context rows untested through doctor.main), 4hj9 (doctor reads one file twice); and as input C8's verdicts `L:1615 "its 26 FIXED-by-reading verdicts go to 4d.4 as input"`.
 - Consumes: the descriptor reads of `managed.py` (4c.1) and `tipread` style judged-bytes reads; `doctor.main`. Produces: every doctor and githooks judgement made from bytes read once through one descriptor (no follow of a symlink to an outside object, no block on a FIFO, one read per file per run); the FS7 vs Amendment P/H4 divergence settled by the owner answer (`L:1460 "the FS7 vs Amendment P/H4 divergence"`).
@@ -4936,7 +4969,7 @@ The `run_all.version` extension is request Rq-4-3, raised at this task's start a
 ### Task 4d.2-F: 4d.2 LOW follow-up (block 4e, after Task 4e.1)
 
 - Files: `gates/lib/docmove.py`, `gates/tools/init.py`, `tests/test_docmove.py`, `tests/test_docmove_path_matrix.py`, `tests/test_init.py`.
-- Batch (stream-common line 82): config (same batch as 4d.4); depends on 4e.1.
+- Batch (stream-common line 82): config batch 3, its own pull request after #78 (config batch 2) merges; it does not gate the v0.1 tag (owner Q-CFG51-1 (a), 2026-12-16; the question's note: batch 3 runs after the tag unless the owner says otherwise).
 - Owner answers applied: Q-CFG19-2 (a), answered at L:1412, option text `L:1400 "a small follow-up task 4d.2-F in block 4e after 4e.1"` (2026-11-28).
 - Carried (owner.task 4d.2-F on `block/config-4d`): exvv (descriptor closes at docmove.py:182, :193, :227 without id or test), hc6p (conflict-line path cut at the first ": ", init.py:487, :612), pne4 (`_is_reported` first argument without an id), mh4m (always-true or always-false test code at test_docmove.py:343 and test_docmove_path_matrix.py:912).
 - Consumes: `docmove._open_holder`, `docmove._read_text`, `init` conflict lines. Produces: descriptor counts pinned (no leak per call); conflict paths with ": " kept whole (one FAIL line per path); ids for every operand named; the two dead test conditions removed (line 77).
@@ -6376,6 +6409,7 @@ Starts only when every other stream of the program has merged into `main` (inclu
   - the `MERGED` line with `final=yes`;
   - `Tag: <name> object=<sha> commit=<merge sha> pushed=<yes|no> words=<the owner's words verbatim>`, one line per tag, a prose line and not a `ledger/1` keyword.
   - The cleanup PR follows Q-Pplan-9 (a).
+  - Program `20261110-v01` is unregistered at the tag (owner Q-PROG-REG, 2026-12-16): these closing records go into this plan's ledger, `.strict-delivery/state/plans/2026-10-31-strict-delivery-framework/ledger.md`, and no `program close` runs; registration comes with the post-tag migration (the "Before registration" bullet of the program part).
 
 ### Block 6 gaps and divergences
 
@@ -6564,6 +6598,8 @@ Owner answer Q-BD-4 (a) (2026-11-02): stream A's residual ownership becomes a pr
 
 Runs at the enable point of owner answer Q-PLG-1 (a) (the (3d) hook-timing line, P:3112; Block 3 end, P:3808-3809): after PR-hooks has merged and every live branch has updated from `main` (owner answer Q-PLP-4 (a), L:800, amending the earlier "first block-3 merge after which `main` holds Tasks 3a.2 and 3d.1"; R5 is then the first program merge after the enablement, amending Q-BRV-3 (a)), once the controller has ledgered the owner's enablement and the next session's SessionStart output (MS:715; session-resume design §5; Task 1c0.2). Owner answer Q-BRV-1 (a): its own sub-block and pull request.
 
+Start condition before the tag (owner answer Q-R51 (a), 2026-12-16): the owner restarts one session at a quiet point before the v0.1 tag; the ledger then holds the enablement line (Q-PLG-3) and that session's SessionStart output, which Step 1 needs, Q-HOOK-2 is checked in the same restart, and R5.1 lands as its own pull request.
+
 **Files:**
 - Delete: `.claude/skills/strict-delivery-repo/SKILL.md` (the directory `.claude/skills/strict-delivery-repo/`)
 - Test: none tracked (a deletion; the checks of Steps 1 and 2)
@@ -6678,6 +6714,23 @@ Part B (the scan). Every row runs on 3.9 and 3.13.
 - Task L2.1a-RT-f: the ESCALATE leftovers F-20261213-pexh, -856x, -3wim, -iprk and the is_creation form gap (owner Q-HK21-1 (a) `L:2048`, Q-RS27-2 (a) `L:2098`).
 - Task residual-glue-sweep: F-20261213-egyw, 39 required-phrase substring checks (owner Q-RS27-1 (a) `L:2098 "egyw follow-up row after the tag"`).
 
+#### Task v0.1.1 follow-ups: the registered follow-up findings
+
+- Finding records name this row `owner.task: v0.1.1 follow-ups (plan section "v0.1.1 rows")`. The ids below are those records as they stood on 2026-12-16; the list grows at each merge, and the records under `.strict-delivery/state/findings/` whose `owner.task` names this row are the list.
+- Owner answers applied: Q-CFG54-1 (a) (tsnn, zsab, rssj, f7cm); Q-CFG58-2 (a) (the ESCALATE leftovers of Task 4e.1's fix round 2); the program controller's rule for unrelated LOWs (6c22, 4w9j, q25t).
+- On main at 0d48439a, 4 records: F-20261215-eze5, F-20261215-sryb, F-20261215-ut6w, F-20261216-q25t.
+- On #78's head 9aa10856 (not merged), 39 more: F-20261124-gh2i, F-20261124-i4fy, F-20261214-p5ni, F-20261215-dwpq, F-20261215-eeh7, F-20261215-fkvs, F-20261215-jrbh, F-20261215-nvdr, F-20261215-qkvh, F-20261216-4w9j, F-20261216-5ria, F-20261216-6c22, F-20261216-7uad, F-20261216-8x5y, F-20261216-agx8, F-20261216-byi8, F-20261216-dem3, F-20261216-f7cm, F-20261216-fag5, F-20261216-fzik, F-20261216-i6v6, F-20261216-itsi, F-20261216-k5f9, F-20261216-knme, F-20261216-m6fr, F-20261216-peun, F-20261216-qy7a, F-20261216-rhw5, F-20261216-rssj, F-20261216-su6y, F-20261216-t2tr, F-20261216-tsnn, F-20261216-uux8, F-20261216-vugs, F-20261216-w9hf, F-20261216-xd56, F-20261216-yf2s, F-20261216-zc74, F-20261216-zsab.
+- On #91's head 4711703f (not merged): none beyond main's.
+- Severity and status at those heads: all LOW and open, except F-20261216-xd56 (MEDIUM, open) and F-20261214-p5ni (LOW, planned).
+- Input domain: one row per record's class, from its `class:` line, written in this row's own plan before dispatch (as Task CI3-F).
+
+#### Task v0.1.1-test-hygiene-sweep: the test-hygiene sweep
+
+- Finding records name this row `owner.task: v0.1.1-test-hygiene-sweep`. The ids below are those records as they stood on 2026-12-16; the list grows at each merge, and the records whose `owner.task` names this row are the list.
+- Owner answers applied: Q-CA2-ESC (a) (2026-12-16: idus, 2eiw, ddm9, the C-a.2 ESCALATE leftovers); Q-DUP-1 (b) (2026-12-16: the 19 duplicate or subsumed tests of `records/dup-tests-from-code.md` section 2, record 53pd, and its unrelated U1-U3, records mfpg, 4j4p, vbqj); the program controller's rule for unrelated LOWs (p73q, v9x8, ppgn).
+- On main at 0d48439a, 10 records, all LOW and open: F-20261215-2eiw, F-20261215-ddm9, F-20261215-idus, F-20261215-p73q, F-20261215-v9x8, F-20261216-4j4p, F-20261216-53pd, F-20261216-mfpg, F-20261216-ppgn, F-20261216-vbqj. #78's head 9aa10856 and #91's head 4711703f add none.
+- Input domain: one row per record's class, from its `class:` line, written in this row's own plan before dispatch (as Task CI3-F).
+
 ---
 
 ## Stream `ci` (branches `block/ci-*`; owner 2026-11-24)
@@ -6781,7 +6834,7 @@ Owner answers applied: `L:1464 "Wave 2 (cheaper fixtures in the heavy modules, b
 
 ## Framework enforcement (streams `docs` and `hooks`; owner Q-FW-ENF (a), Q-FE-1 (a), Q-FE-2 (b), Q-FE-3 (a), Q-FE-4 (a), 2026-12-16)
 
-Owner answers applied: Q-FW-ENF (a) ("this should already be enforced by the framework. same with the planted bug rules"); Q-FE-3 (a): D1 and H1 before the v0.1 tag, R1-R3 (stream `records`) after #78 and #91 merge, and H0, H2 and D2 in v0.2 (v0.2 design V2-71 and V2-72). The design is `.superpowers/sdd/2026-10-31-strict-delivery-framework/framework-enforcement-design.md`. Each task is planned in full with superpowers:writing-plans before its first child is dispatched; R1-R3 get their task sections from stream `records` before dispatch.
+Owner answers applied: Q-FW-ENF (a) ("this should already be enforced by the framework. same with the planted bug rules"); Q-FE-3 (a): D1 before the v0.1 tag (merged as #93, 0d48439a), R1-R3 (stream `records`) after #78 and #91 merge, and H0, H2 and D2 in v0.2 (v0.2 design V2-71 and V2-72); Q-FE-3 (a) also put H1 before the tag, and Q-H1-SCOPE (c) (2026-12-16) replaces that: H1 is the first task after the v0.1 tag. Q-FE-1 (a): a STALE id whose recorded killing tests still exist counts as proved and is dropped. Q-FE-2 (b): the ids never proven are dropped unproven. The design is `.superpowers/sdd/2026-10-31-strict-delivery-framework/framework-enforcement-design.md`. Each task is planned in full with superpowers:writing-plans before its first child is dispatched; R1-R3's sections below (docs PR D5, from the design's sections 4.3, 4.4 and 5) are the contract that stream `records`' own plans start from.
 
 ### Task D1: R-PLAN and R-PB framework text (stream `docs`, PR D4)
 
@@ -6800,7 +6853,7 @@ Each changed text has its own pin, red on the parent, listed in the docs stream'
 - Consumes: the spec's section 10 paragraph "Plan line" (Task D1); the one-line Brief pattern of `program:` and `stream:` in `gates/lib/dispatch.py`; the blob id of `receipts.record`; the path walk of `project_block_errors`.
 - Produces: `gate_dispatch`'s line `dispatch.plan`; the keys `dispatch.plan_roles`, `dispatch.plan_dirs` and `dispatch.plan_max_bytes` with their defaults in `gates/lib/config.py` and `gates/schemas/config.yml`; this repository adds `.superpowers/sdd` to `dispatch.plan_dirs`.
 - Files: `gates/lib/dispatch.py`, `gates/gate_dispatch.py`, `gates/lib/config.py`, `gates/schemas/config.yml`, `tests/test_dispatch_lib.py`, `tests/test_gate_dispatch.py`; no change to `gates/hooks/pre_agent.py` or `gates/tools/init.py`; `doctor`'s `WARN dispatch.plan` line waits for #78 (`gates/tools/doctor.py`). When the line lands, H1 also names `gate_dispatch` (`dispatch.plan`) in SD-R4's `enforced by` cell of `playbook/rules.md` and in spec section 8's sentence on SD-R4's enforcer (spec :510), with their pins in `tests/test_playbook.py` (`SD_R4_ENFORCER`).
-- Order: after D1 merges, before the v0.1 tag. The hooks stream plans it in full with superpowers:writing-plans, one row per value (stream-common line 113), before dispatch.
+- Order: the first task after the v0.1 tag (owner Q-H1-SCOPE (c), 2026-12-16; D1 merged as #93); its built parts on `block/hooks-h1-a2` and in the worktree `h1-a1` are kept. The hooks stream plans it in full with superpowers:writing-plans, one row per value (stream-common line 113), before dispatch.
 
 | # | dimension | values | expected verdict | test |
 |---|---|---|---|---|
@@ -6817,6 +6870,71 @@ Each changed text has its own pin, red on the parent, listed in the docs stream'
 | P10 | profile | strict; standard; light; not exactly one of them | refuse; warn; no line; refuse | test_plan_profile_strict, test_plan_profile_standard, test_plan_profile_light, test_plan_profile_unknown |
 | P10b | escape | `plan: none decision=<id>` answered `rule-override`; open; another class | PASS; FAIL; FAIL | test_plan_none_answered, test_plan_none_open, test_plan_none_wrong_class |
 | P11 | interpreters | every row on 3.9 and 3.13 | same verdicts | the two-interpreter run |
+
+### Task R1: the `proven` and `new-table` checks; drop the proved ids (stream `records`)
+
+These are the design's R1-R3 (framework-enforcement-design.md section 5), not the residual sub-blocks R1-R3 or their Tasks R1.1-R3.2.
+
+- Owner answers applied: Q-FE-1 (a) (2026-12-16): STALE ids whose recorded killers still exist count as proved and are dropped, with no run; Q-FE-3 (a): after #78 and #91 merge; stream-common lines 118 (Q-CB-N1 (a)) and 121.
+- Order: after #78 and #91 merge (both change tables and proof files that R1 rewrites, and `proven` would fail on their ids). R1 and R2 may be built as one task, with one plan, one review and one pull request. Records runs no local tests (stream-common line 111); CI runs the touched modules.
+- Counts (design section 4.4, measured at 1e343f0a): 1012 ids in 41 tables; 8 PROVEN by the strict rule, 548 STALE with a proof record, 456 with none. R1 recounts at its own base, after #78 and #91 merge, with the same rule, and drops by the recount.
+- Estimate: 933k (design section 5; line-110 rates, not measured).
+
+**Interfaces:**
+- Consumes: `tests/ci_proofs.py` `load_proofs(root, table_rel, kill)` (:368 at 0d48439a) and `stale_reason(root, head, path, modules, proof, current_fingerprint, cache=None)` (:663); the table index of `tests/test_mutant_tables.py`; the proof files under `.strict-delivery/mutant-proofs/`.
+- Produces: two checks in `tests/test_mutant_tables.py`, beside 84.1, 70, 84.2, dup, guard and unclassified: `proven` fails on every id still in a table's M that has a line in its proof file (and, if R1's plan so chooses, a KILLED transcript under `<plan_state>/<plan>/mutations/` that names it), with the line `proven: <table> <id>: drop it (proof at <sha>)`; `new-table` fails on a table file added after the cut-over commit. Each dropped id leaves one `# dropped: proven <sha> tests=<ids>` line, and its proof entry is removed with it.
+- Files: `tests/test_mutant_tables.py`, the tables `.strict-delivery/mutants/*.py`, the proof files `.strict-delivery/mutant-proofs/*.py`; the drop generator stays in the builder's scratch (stream-common line 79).
+
+| # | dimension | values | expected verdict | test |
+|---|---|---|---|---|
+| R1-1 | id with a proof line, PROVEN by the strict rule | one id | `proven` FAIL with its line; after the drop, PASS and one `# dropped: proven <sha> tests=<ids>` line | test_proven_fails_on_proven_id |
+| R1-2 | id with a proof line, STALE, every recorded killing test present at the head | one id | as R1-1 (Q-FE-1 (a)) | test_proven_fails_on_stale_id_with_killers |
+| R1-3 | id with a proof line, STALE, a recorded killing test absent at the head | one id | `proven` FAIL; the generator drops it as unproven, naming the absent test (R2's reason) | test_drop_generator_killer_absent |
+| R1-4 | id with no proof line | one id | `proven` PASS; left for R2 | test_proven_passes_without_proof |
+| R1-5 | `new-table` | a table present at the cut-over commit; added after it; renamed after it | PASS; FAIL; FAIL | test_new_table_present, test_new_table_added, test_new_table_renamed |
+| R1-6 | table or proof path state | symlink, directory, FIFO, non-UTF-8 name, outside the root (stream-common lines 49 and 69) | refused by name; nothing followed or blocked on | test_proven_path_states (generated path matrix) |
+| R1-7 | drop line form | each removed id | exactly one `# dropped:` line per id; the M key gone; the table's GUARD literal names no removed id | test_drop_line_form |
+| R1-8 | the real tree at R1's head | the recount | `proven` and `new-table` PASS; every id of R1-1 to R1-3 dropped | test_proven_real_tree |
+| R1-9 | PC1 rows K1-K3 (stream-common line 6) | numeric text of 4300 and 4301 digits; the Unicode version behind `str.lower`; `BaseExceptionGroup` | the same verdict on 3.9 and 3.13 | test_proven_pc1_rows |
+| R1-10 | interpreters | every row on 3.9 and 3.13 | the same verdicts | the two-interpreter CI run |
+
+### Task R2: drop the never-proven ids (stream `records`)
+
+- Owner answers applied: Q-FE-2 (b) (2026-12-16): the 456 ids never proven are dropped unproven; their tests' strength stays unmeasured.
+- Order: with R1 (one task) or right after it.
+- Estimate: about 490k (design section 5, under Q2 (b)).
+
+**Interfaces:**
+- Consumes: R1's `proven` check and its drop generator.
+- Produces: every id with no proof record leaves its table's M as one `# dropped: unproven at R-PB cut-over` line; after R1 and R2 no id is left in any table's M, since every id is in one of the three sets of R1's recount.
+- Files: the tables `.strict-delivery/mutants/*.py`.
+
+| # | dimension | values | expected verdict | test |
+|---|---|---|---|---|
+| R2-1 | id with no proof record | one id | dropped with `# dropped: unproven at R-PB cut-over` | test_drop_generator_unproven |
+| R2-2 | id of row R1-3 (proof line, a killing test absent) | one id | the same reason, naming the absent test | test_drop_generator_killer_absent |
+| R2-3 | the real tree after R1 and R2 | every table | no M key left; `proven`, `new-table` and the existing checks PASS | test_tables_empty_after_cutover |
+| R2-4 | interpreters | every row on 3.9 and 3.13 | the same verdicts | the two-interpreter CI run |
+
+### Task R3: retire the CI planted-bug tooling (stream `records`)
+
+- Owner answers applied: Q-FE-2 (b) (so no slim local runner is kept, design section 4.4); Q-FE-3 (a); stream-common line 121 (planted bugs never reach CI).
+- Order: after R1 and R2 merge.
+- Estimate: 870k (design section 5).
+- Before the deletion, R3's plan lists every local tool outside the repository that imports a module it deletes (for example `_program/par_mutants.py`); such a tool is a request to the program controller, never an edit.
+
+**Interfaces:**
+- Consumes: the tables emptied by R1 and R2.
+- Produces: no CI planted-bug tooling: `.github/workflows/mutants.yml`, `tests/ci_mutants.py`, `tests/test_ci_mutants.py`, `tests/ci_proofs.py`, `tests/test_ci_proofs.py` and `.strict-delivery/mutant-proofs/` are deleted; the mutants pins in `tests/ci_changes.py` and `tests/test_ci_changes.py` and the workflow's target-path list go with the workflow; every part of `tests/test_mutant_tables.py` left dead by the removal of `tests/ci_proofs.py` is removed and `new-table` is kept (stream-common line 77).
+- Files: the six paths above, `tests/ci_changes.py`, `tests/test_ci_changes.py`, `tests/ci_shards.py` and `tests/test_ci_shards.py` where they name a removed module, `tests/test_mutant_tables.py`.
+
+| # | dimension | values | expected verdict | test |
+|---|---|---|---|---|
+| R3-1 | each of the six paths | present at the base | absent at the head | test_no_ci_mutation_tooling |
+| R3-2 | a reference to a removed name (import, workflow step, shard weight, test literal) | `git grep` over tracked files | none left; each retired test named in the PR body with a one-line reason (line 77) | test_no_ci_mutation_tooling |
+| R3-3 | `tests/test_mutant_tables.py` after the proof files are gone | its proof-file reads | removed; `new-table` still fails on an added table | test_new_table_added |
+| R3-4 | the CI suite on the head | the ubuntu 3.13 cells (stream-common line 59) | green with the modules gone | the ready CI run |
+| R3-5 | interpreters | every row on 3.9 and 3.13 | the same verdicts | the two-interpreter CI run |
 
 ## Streams before the programs block
 
