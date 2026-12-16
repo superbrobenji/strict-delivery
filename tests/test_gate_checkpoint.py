@@ -1228,8 +1228,89 @@ class Worktrees(Fx):
                 self.push()
                 out, _ = self.chk()
                 self.assertEqual(line_of(out, "worktrees").startswith("PASS"), ok, out)
-                if not ok:
-                    self.assertEqual(line_of(out, "worktrees"), "FAIL checkpoint.worktrees: .: porcelain: the root entry must be the empty string")
+                if not ok:   # the refusal names what the entry holds (fix round 1 of 3v92w, F-20261216-r7rh: the line used to end at "string")
+                    if "\n" in porcelain:   # a newline is escaped by the output once more: only the lead is compared
+                        self.assertTrue(line_of(out, "worktrees").startswith(self.ROOT_REFUSED.split("%s")[0]), out)
+                    else:
+                        self.assertEqual(line_of(out, "worktrees"), self.ROOT_REFUSED % repr(porcelain))
+
+    # ---- F-20261216-r7rh, a member of the widened 3v92 class (controller ruling, owner Q-PLG-FIX, 2026-12-16): the root entry's
+    # recorded ``git status --porcelain`` may hold the work-tree edit of the user's .claude/settings.json, alone, and nothing else.
+    # The exact path is written by hand here, never read from gitinfo.HARNESS_SETTINGS.
+    HARNESS = ".claude/settings.json"
+    HARNESS_CHANGED = '{"enabledPlugins": {"x@y": true}}\n'   # what /plugin enable adds
+    ROOT_REFUSED = ("FAIL checkpoint.worktrees: .: porcelain: the root entry must be the empty string, "
+                    "' M .claude/settings.json' or ' D .claude/settings.json'; it holds %s")
+
+    def root_porcelain(self, porcelain, state=None, push=True):
+        """The ``checkpoint.worktrees`` line when the handoff's root entry records ``porcelain`` and the work tree is in
+        ``state`` (None, ``modified`` or ``deleted``; the handoff is committed first, then the tree changes, then restored)."""
+        self.rewrite(worktrees=[{"path": ".", "branch": "block/p1", "head": self.h7, "porcelain": porcelain}])
+        if push:
+            self.push()
+        if state == "deleted":
+            os.remove(os.path.join(self.root, *self.HARNESS.split("/")))
+        elif state == "modified":
+            self.put(self.HARNESS, self.HARNESS_CHANGED)
+        out, code = self.chk()
+        git(self.root, "checkout", "-q", "--", self.HARNESS)
+        return line_of(out, "worktrees"), out, code
+
+    def test_worktrees_root_porcelain_allows_harness_settings(self):  # r7rh: the root entry, member by member
+        self.build(files={self.HARNESS: "{}\n", "a.txt": "one\n"})
+        H = self.HARNESS
+        for porcelain, state in ((" M " + H, "modified"), (" M " + H + "\n", "modified"), (" D " + H, "deleted"),
+                                 (" D " + H + "\n", "deleted"), ("", None), ("", "modified")):
+            with self.subTest(porcelain=porcelain, state=state):   # accepted; checkpoint.clean passes with the file changed
+                line, out, code = self.root_porcelain(porcelain, state)
+                self.assertEqual(line, "PASS checkpoint.worktrees", out)
+                if state is not None:
+                    self.assertEqual(line_of(out, "clean"), "PASS checkpoint.clean")
+                    self.assertEqual((out, code), (ALL, 0))
+        refused = ("M  " + H, "?? " + H, " M .claude/Settings.json", " M a.txt", " M " + H + "\n M a.txt",
+                   " M a.txt\n M " + H, "\n", " ", " M " + H + "\n\n", "\n M " + H, " M " + H + "\n M " + H, " M " + H + "\r\n",
+                   " M " + H + " ", " M " + H + "\n D " + H, "R  a.txt -> " + H)
+        for porcelain in refused:   # every other line, status or spelling: refused as today, by name, with what the entry holds
+            with self.subTest(porcelain=porcelain):
+                line, out, code = self.root_porcelain(porcelain, "modified")
+                self.assertTrue(line.startswith("FAIL checkpoint.worktrees: .: porcelain: the root entry must be the empty string, "), out)
+                self.assertEqual(code, 1)
+                if "\n" not in porcelain and "\r" not in porcelain:
+                    self.assertEqual(line, self.ROOT_REFUSED % repr(porcelain))
+        with self.subTest("the exact line beside ` M a.txt` names a.txt"):
+            line, out, code = self.root_porcelain(" M " + H + "\n M a.txt\n", "modified")
+            self.assertIn("a.txt", line)
+            self.assertEqual(code, 1)
+
+    def test_worktrees_root_porcelain_status_product(self):  # r7rh: both columns over every status letter: only ` M` and ` D` are accepted
+        self.build(files={self.HARNESS: "{}\n"})
+        letters = " MADRCUT?!"
+        for x in letters:
+            for y in letters:
+                porcelain = "%s%s %s\n" % (x, y, self.HARNESS)
+                with self.subTest(status=x + y):
+                    line, out, code = self.root_porcelain(porcelain, push=False)
+                    if x + y in (" M", " D"):
+                        self.assertEqual(line, "PASS checkpoint.worktrees", out)
+                    else:
+                        self.assertTrue(line.startswith("FAIL checkpoint.worktrees: .: porcelain: the root entry must be the empty string, "), out)
+
+    def test_worktrees_root_porcelain_exemption_is_exact(self):  # r7rh: the 11 harness_spellings (tests/test_githooks.py, imported) x status ` M`, ` D`
+        self.build(files={self.HARNESS: "{}\n"})
+        made = harness_spellings()
+        self.assertEqual(len(made), 11)
+        for kind, spelling, _buildable in made:
+            for status in (" M ", " D "):
+                with self.subTest(kind=kind, spelling=spelling, status=status):
+                    line, out, code = self.root_porcelain(status + spelling + "\n", push=False)
+                    self.assertTrue(line.startswith("FAIL checkpoint.worktrees: .: porcelain: the root entry must be the empty string, "), out)
+                    self.assertEqual(code, 1)
+
+    def test_other_entry_porcelain_not_compared_harness_line(self):  # r7rh: a sibling entry is a snapshot and stays uncompared
+        self.build(files={self.HARNESS: "{}\n"})
+        self.sib()
+        out = self.wt({"path": "../w", "branch": "wb", "head": self.c1[:7], "porcelain": " M " + self.HARNESS + "\n M a.txt\n"})
+        self.assertEqual(line_of(out, "worktrees"), "PASS checkpoint.worktrees")
 
     def test_worktree_branch_differs(self):  # WT4
         self.build()

@@ -600,6 +600,89 @@ class Records(Fx):
             self.assertIn("FAIL streams.owned.%s:" % p, out)
 
 
+class HarnessMerge(Fx):
+    """Fix round 1 of hk31-3v92w (D1, F-20261216-7uu9; controller rulings 2026-12-16): the streams gate leaves the user's
+    .claude/settings.json out of the tree being committed (and of an unborn branch's tree list) on every kind, stream, group,
+    integration and records, only when no merge is in progress; in a merge the staged path is judged as before (fail closed).
+    The exact path is written by hand here, never read from gitinfo.HARNESS_SETTINGS."""
+    HARNESS = ".claude/settings.json"
+    CHANGED = '{"enabledPlugins": {"x@y": true}}\n'   # what /plugin enable adds
+    KINDS = (("stream", SA), ("group", NAME + "/a/g1"), ("integration", INT), ("records", REC))
+
+    def cell(self, n, name, side):
+        """A fresh program repository (the exact path tracked on main), HEAD on branch ``name``; ``side`` is a branch of main
+        that changes the exact path, or None."""
+        where = os.path.join(self.tmp, "c%d" % n)
+        os.mkdir(where)
+        self.base_repo(where)
+        self.put(self.HARNESS, "{}\n")
+        commit_all(self.root, "settings on main")
+        self.program()
+        if side is not None:
+            git(self.root, "checkout", "-q", "-b", side, "main")
+            self.commit({self.HARNESS: self.CHANGED})
+        git(self.root, "checkout", "-q", "-B", name, INT if name == INT else "main")
+
+    def test_tree_judges_harness_settings_in_a_merge(self):  # D1, 7uu9: merge state (merge, none) x kind (stream, group, integration, records)
+        n = 0
+        for kind, name in self.KINDS:
+            side = SA if kind == "integration" else "other/x"   # integration merges a stream branch (the plan's combined merge)
+            for state in ("none: modified", "none: staged", "merge in progress: staged"):
+                with self.subTest(kind=kind, state=state):
+                    n += 1
+                    self.cell(n, name, side if state.startswith("merge") else None)
+                    if state.startswith("merge"):
+                        git(self.root, "merge", "-q", "--no-ff", "--no-commit", side)
+                        self.assertTrue(os.path.exists(os.path.join(self.root, ".git", "MERGE_HEAD")))
+                    else:
+                        self.put(self.HARNESS, self.CHANGED)
+                        if state.endswith("staged"):
+                            git(self.root, "add", "--", self.HARNESS)
+                    self.assertIn(self.HARNESS, git(self.root, "status", "--porcelain"))
+                    out, code = self.run_gate()
+                    if state.startswith("merge"):   # judged as today: refused, by name
+                        self.assertIn("FAIL streams.owned.%s:" % self.HARNESS, out)
+                        self.assertNotIn("PASS streams.owned\n", out)
+                        self.assertEqual(code, 1)
+                    else:                            # the work tree's own edit outside a merge: left alone, on all four kinds
+                        self.assertIn("PASS streams.owned\n", out)
+                        self.assertNotIn(self.HARNESS, out)
+                        self.assertEqual(code, 0)
+
+    def test_tree_beside_harness_settings_is_still_judged_on_every_kind(self):  # 7uu9: a sibling path is judged alone, on all four kinds
+        for n, (kind, name) in enumerate(self.KINDS):
+            with self.subTest(kind=kind):
+                self.cell(n, name, None)
+                self.put("a.txt", "one\n")
+                git(self.root, "add", "--", "a.txt")
+                self.put(self.HARNESS, self.CHANGED)
+                out, code = self.run_gate()
+                self.assertIn("FAIL streams.owned.a.txt:", out)
+                self.assertNotIn("streams.owned." + self.HARNESS, out)
+                self.assertEqual(code, 1)
+
+    def test_unborn_list_judges_harness_settings_in_a_merge(self):  # D1: the same rule on the unborn branch's tree list
+        for n, state in enumerate(("none", "merge in progress")):
+            with self.subTest(state):
+                self.cell(n, "main", None)
+                git(self.root, "checkout", "-q", "--orphan", SA)
+                git(self.root, "read-tree", "--empty")
+                with open(os.path.join(self.root, ".git", "info", "exclude"), "a", encoding="utf-8") as fh:
+                    fh.write("*\n")
+                self.put(self.HARNESS, "{}\n")
+                git(self.root, "add", "-f", "--", self.HARNESS)
+                if state == "merge in progress":   # git cannot start a merge on an unborn branch: the marker is written by hand
+                    self.put(".git/MERGE_HEAD", git(self.root, "rev-parse", "main") + "\n")
+                self.assertIn(self.HARNESS, git(self.root, "status", "--porcelain"))
+                out, code = self.run_gate()
+                if state == "none":
+                    self.assertIn("PASS streams.owned\n", out)
+                    self.assertEqual(code, 0)
+                else:
+                    self.assertIn("FAIL streams.owned.<unborn>: the branch has no commit yet and the tree holds %s" % self.HARNESS, out)
+                    self.assertEqual(code, 1)
+
+
 def W(path, a=None, b=None):
     d = {"path": path}
     if a:
