@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261216-5ria
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c58-4e1-r3-x2s.md F-C187-1 (C187, delta review round 3 of Task 4e.1, fix part X2')
+severity: LOW
+class: "the 4 QC-W pins (P_plandir S2, S7, S8, S9 at W1, tests/test_upgrade_path_matrix_w01.py, cc1b94fc) have no red run: no run shows a wrong verdict failing them (caused by cc1b94fc)"
+siblings: []
+cites:
+  - file: tests/test_upgrade_path_matrix_w01.py
+    lines: "1"
+    sha: a45364d0
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 376923f995e30a3ad1452af2279aff2316f6994b
+    by: stream-config-58
+review_round: 3
+caused_by_change: true
+dimension: red/green proof per compared text
