@@ -58,7 +58,7 @@ class UpgradePlan:
     """What ``upgrade`` would do. Every row is a tuple, so a step adds rows without reshaping the type:
     ``writes`` are ``(path, old, new)`` files written whole, in output order after the config (step 1 puts the config
     first; steps 3 and 4 add ``CLAUDE.md``, ``.gitignore`` and the workflow), ``old`` being the text upgrade's first read of the file
-    gave, or ``None`` when that read gave no text (absent, a symlink, a FIFO, a directory, not UTF-8; a present empty file is ``""``); ``records`` are ``(path, old, new)`` of step 2;
+    gave, or ``None`` when that file was absent at that read (a file that is there but not text is a conflict, never a row; a present empty file is ``""``); ``records`` are ``(path, old, new)`` of step 2;
     ``removals`` are paths (steps 4 and 5); ``hooks`` are shim paths to install (step 5); ``conflicts`` and ``notes`` are
     texts. ``cfg`` is the merged config of the migrated file (what steps 2-5 read): with a conflict of step 6 it is the
     config as the file's profile loads it. A plan with a conflict writes nothing: its other rows are empty."""
@@ -513,8 +513,8 @@ def _plan_blocks(root: str, cfg: dict, version: str) -> tuple:
     inserted when absent (``managed.plan``); with any conflict, no write. Each file is read once, before ``managed.plan``
     reads it (F-20261215-jday): the ``old`` text of a row is the text the check pass later compares, so a change between
     the two reads is a conflict there and never a silent overwrite. A row whose first read gave no text is never a write
-    either (F-20261215-shge, R39-1): a conflict state at the first read (a symlink, a FIFO, a directory, not UTF-8) is the
-    conflict ``managed.plan`` gives for it, whatever the second read found; an absent file is read once more after
+    either (F-20261215-shge, R39-1): a conflict state at the first read (a symlink, a FIFO, a directory, not UTF-8) is refused
+    with the first read's text when the second read gave an action (``managed.plan`` is silent when it is the current render, and gives its own conflict for a second read that is not text); an absent file is read once more after
     ``managed.plan``, and one that is present by then is a conflict, as ``managed.apply``'s create would write over it."""
     try:
         bodies = {"claude-block": templates.claude_block_body(cfg), "gitignore-block": templates.gitignore_block_body(cfg)}
@@ -761,7 +761,7 @@ def render_plan(plan: UpgradePlan) -> str:
     notes = ["note: %s\n" % safe_text(n) for n in plan.notes]
     if not (plan.writes or plan.records or plan.removals or plan.hooks):
         return "".join(["no changes\n"] + notes)
-    out = [init._diff_text(p, "" if o is None else o, n) for p, o, n in plan.writes if p == config.CONFIG_PATH]  # UpgradePlan: old is None when the first read gave no text
+    out = [init._diff_text(p, "" if o is None else o, n) for p, o, n in plan.writes if p == config.CONFIG_PATH]  # UpgradePlan: old is None only when the file was absent at the first read
     out += [init._diff_text(p, o, n) for p, o, n in sorted(plan.records, key=lambda r: r[0])]
     out += [init._diff_text(p, "" if o is None else o, n) for p, o, n in plan.writes if p != config.CONFIG_PATH]
     out += ["remove %s\n" % safe_text(p) for p in plan.removals]

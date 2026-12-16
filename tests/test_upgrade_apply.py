@@ -221,7 +221,7 @@ class TestConflictsAndChecks(Apply):
             with self.assertRaises(KeyboardInterrupt):
                 self.apply(root=top)
 
-    def test_apply_config_row_without_old_text_is_created(self):  # P3 (F-20261215-pa5t): UpgradePlan docstring, `old` None = no text at the first read
+    def test_apply_config_row_without_old_text_is_created(self):  # P3 (F-20261215-pa5t): UpgradePlan docstring, `old` None = the file was absent at the first read
         top = self.fresh("cfg-none")
         os.unlink(os.path.join(top, CFG))
         commit_all(top, "no config")
@@ -808,8 +808,8 @@ class TestChangedBetweenPlanAndWrite(Apply):
     def test_apply_present_empty_block_file_changed_refused(self):
         # rows E1-E5 and H (F-20261215-jrbh; R39-1: a block file changed between plan and write is refused like every other
         # writer, D:426 Q5 (a), OW17 D:529, OQ-M3 (a) D:674): CLAUDE.md and .gitignore are present but empty at the plan, so
-        # each is a replace target (only a file whose first read gave no text is created: absent, a link, a FIFO, a directory
-        # or not UTF-8, B12; a present empty file is ""). Changed to a block-only file with
+        # each is a replace target (only a file absent at the first read, and again at the third, is created, B12; a file
+        # there but not text at the first read is a conflict, SG1-SG3; a present empty file is ""). Changed to a block-only file with
         # another body: refused and the change stays (E1, E2); unchanged: overwritten, equal to the render (E3, E4);
         # removed: does not exist (E5); a link, a directory or a FIFO at the write moment: managed's own refusal (H)
         def link(path, target, other):

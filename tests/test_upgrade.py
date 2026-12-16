@@ -732,7 +732,7 @@ class TestPlanOutput(Base):
         with mock.patch.object(upgrade, "plan_upgrade", return_value=idle):
             self.assertEqual(self.plan(), (0, "no changes\nnote: only a note\n", ""))
 
-    def test_render_plan_old_text_none_or_empty(self):  # P1-P3 (F-20261215-pa5t): UpgradePlan docstring, `old` is None when the first read gave no text
+    def test_render_plan_old_text_none_or_empty(self):  # P1-P3 (F-20261215-pa5t): UpgradePlan docstring, `old` is None when the file was absent at the first read
         head = "--- a/.strict-delivery/config.yml\n+++ b/.strict-delivery/config.yml\n"
         git_head = "--- a/.gitignore\n+++ b/.gitignore\n"
         for name, row, want in (
