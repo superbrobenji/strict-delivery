@@ -215,6 +215,8 @@ class MatrixCase(helpers.GitIsolatedTestCase):
     C: it sets the state and calls ``plan``. A moment hook (W0 to W3) sets nothing before the call: it wraps the call with its
     own patches, or runs ``call("plan")``, swaps through ``case.set_state(cell, ctx, state)`` and runs ``call("apply")``."""
 
+    maxDiff = None  # a failing cell prints its whole expected and actual lines (the per-literal red runs read them)
+
     def setUp(self):
         super().setUp()
         self.fw = os.path.join(self.tmp, "fw")
@@ -765,13 +767,16 @@ class UpgradePathMatrixTest(CellVerdicts):
     def test_pm_record_parent(self):  # row RP8 (HR-RC4, MG19, E9): C, P_state, P_dec, P_plans, P_plandir S2, S4-S9; S1
         parents = ("P_state", "P_dec", "P_plans", "P_plandir")
         every = other_than_baseline(parents)
-        self.assertEqual(len(every), 28)
+        with self.subTest(check="every-count"):
+            self.assertEqual(len(every), 28)
         # QC (F-20261216-amtt; owner answer Q-CFG55-1 (a), 2026-12-16: the shipped behaviour stands, RP8 is corrected to D-Q4):
         # P_plandir S2, S7, S8, S9 (a file, a FIFO, a socket, a character device where the plan directory is) are skipped: the
         # glob `*/handoff.md` skips an entry of its non-last segment that is no directory (decision D-Q4, schema.py:879-881,
         # :890-891 `_real_directories`), so `plan` exits 0 and prints `no changes` (a symlink, S4-S6, is refused: RP8's cells).
         skipped = [c for c in other_than_baseline(("P_plandir",)) if c.state not in ("S4", "S5", "S6")]
-        self.assertEqual(sorted(c.ident for c in skipped), ["P_plandir.S2.C", "P_plandir.S7.C", "P_plandir.S8.C", "P_plandir.S9.C"])
+        with self.subTest(check="qc-ids"):
+            self.assertEqual(sorted(c.ident for c in skipped),
+                             ["P_plandir.S2.C", "P_plandir.S7.C", "P_plandir.S8.C", "P_plandir.S9.C"])
         self.run_class(skipped, 0, lambda c: ["no changes"])
         skipped_ids = {c.ident for c in skipped}
         cells = [c for c in every if c.ident not in skipped_ids]
@@ -829,7 +834,8 @@ class UpgradePathMatrixTest(CellVerdicts):
         # directory, a link, a FIFO, a socket, a character device) is left alone: `plan` exits 0 and prints `no changes`
         # (upgrade.py:576-577 drops the conflict of a path when `--ci` is omitted); nothing is written, never opened.
         qa = other_than_baseline(("WF", "P_gh", "P_wf"))
-        self.assertEqual(len(qa), 21)  # 7 + 7 + 7: WF S3-S9; P_gh and P_wf S2, S4-S9 (test_pm_workflow_parent runs the 14)
+        with self.subTest(check="qa-count"):
+            self.assertEqual(len(qa), 21)  # 7 + 7 + 7: WF S3-S9; P_gh and P_wf S2, S4-S9 (test_pm_workflow_parent runs the 14)
         self.assertEqual(sorted(c.ident for c in special + links), sorted(c.ident for c in qa if c.slot.ident == "WF"))
         self.run_class(special, 0, lambda c: ["no changes"], never_opened=True)
         self.run_class(links, 0, lambda c: ["no changes"], never_opened=True)
@@ -913,7 +919,8 @@ class UpgradePathMatrixTest(CellVerdicts):
         # only, so `installed` is false, and the conflict `exists and is not a directory` of :627-628 is reached only for
         # `--hooks yes` or an installed shim; `--hooks no` has its own conflict, :637-639).
         qb = other_than_baseline(("P_hooks",))
-        self.assertEqual(len(qb), 7)
+        with self.subTest(check="qb-count"):
+            self.assertEqual(len(qb), 7)
         self.assertEqual(sorted(c.ident for c in qb), sorted(c.ident for c in bad))
         self.run_class(bad, 0, lambda c: ["no changes"])
 
@@ -1068,19 +1075,22 @@ class UpgradePathMatrixTest(CellVerdicts):
         # UTF-8 as `\udcXX` (result.py:33-55). On macOS the 2 cells are named skips; the third cell has a name that is
         # valid UTF-8 (`...k3f9X.yml`, shown as is) and runs everywhere, so the hand lines are compared with the real checks here.
         recs = [c for c in cells_of("C") if c.state in NAMES and c.slot.ident == "REC"]
-        self.assertEqual(sorted(c.ident for c in recs), ["REC.N1_non_utf8.C", "REC.N2_lone_surrogate.C"])
+        with self.subTest(check="rec-ids"):
+            self.assertEqual(sorted(c.ident for c in recs), ["REC.N1_non_utf8.C", "REC.N2_lone_surrogate.C"])
         shown = {NAMES[0]: "\\udce9", NAMES[1]: "\\udcff"}
         directory = ".strict-delivery/state/decisions"
         record = "DEC-20261031-k3f9"
 
         def check(root, mark):
             reason = "file name %s%s.yml differs from the record id %s" % (record, mark, record)
-            self.assertEqual(self.gates_check("decisions", root), (1, [
-                "FAIL decisions.store.name.%s/%s%s.yml: %s" % (directory, record, mark, reason),
-                "FAIL decisions.base.deleted.%s: %s/%s.yml exists on main; records on the base branch are never deleted"
-                % (record, directory, record)]))
-            self.assertEqual(self.gates_check("index", root), (1, [
-                "FAIL index.render: %s/%s%s.yml: %s" % (directory, record, mark, reason)]))
+            with self.subTest(gate="decisions"):
+                self.assertEqual(self.gates_check("decisions", root), (1, [
+                    "FAIL decisions.store.name.%s/%s%s.yml: %s" % (directory, record, mark, reason),
+                    "FAIL decisions.base.deleted.%s: %s/%s.yml exists on main; records on the base branch are never deleted"
+                    % (record, directory, record)]))
+            with self.subTest(gate="index"):
+                self.assertEqual(self.gates_check("index", root), (1, [
+                    "FAIL index.render: %s/%s%s.yml: %s" % (directory, record, mark, reason)]))
         for c in shuffled(recs):
             with self.subTest(cell=c.ident):
                 check(self.build_name_cell(c).root, shown[c.state])
