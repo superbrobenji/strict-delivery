@@ -245,13 +245,13 @@ KILL = {
     'd3-dr-526-1': ('tests.test_doctor',),
     'd3-dr-532-1': ('tests.test_doctor',),
     'd3-dr-542-3': ('tests.test_doctor',),
-    'd3-dr-545-2': ('tests.test_doctor',),
+    'd3-dr-545-2': ('tests.test_doctor_registers',),  # the same (main run 49659709935 survivor; #78 moves the GIT_INDEX_FILE block), :76
     'd3-dr-546-1': ('tests.test_doctor',),
     'd3-dr-546-2': ('tests.test_doctor',),
-    'd3-dr-548-1': ('tests.test_doctor',),
+    'd3-dr-548-1': ('tests.test_doctor_registers',),  # the same (main run 49659709935 survivor), :76
     'd3-dr-548-2': ('tests.test_doctor_registers',),  # killer moved by 3cab3c2c's split (TestRowsLate.test_doctor_generated_git_index_file), :76
     'd3-dr-550-1': ('tests.test_doctor_registers',),  # the same
-    'd3-dr-551-1': ('tests.test_doctor',),
+    'd3-dr-551-1': ('tests.test_doctor_registers',),  # the same (main run 49659709935 survivor), :76
     'd3-dr-552-2': ('tests.test_doctor_registers',),
     'd3-dr-554-2': ('tests.test_doctor',),
     'd3-dr-561-4': ('tests.test_doctor_registers',),
