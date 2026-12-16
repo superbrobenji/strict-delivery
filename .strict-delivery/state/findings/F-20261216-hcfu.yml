@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261216-hcfu
-status: open
+status: fixed-unpinned
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/framework-enforcement-design.md U1
 severity: LOW
 class: "spec text naming a gate that does not exist (gate_plan): members: docs/strict-delivery/specs/2026-10-31-programs-and-streams-design.md:89, docs/strict-delivery/specs/2026-11-02-session-resume-and-questions-design.md:348"
@@ -19,10 +19,20 @@ owner:
   task: D1
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 655ba6f2
 history:
   - status: open
     sha: 1e343f0a1c0a412d0d62aeea8edbc9441ca7a320
     by: controller-docs-d4
+  - status: planned
+    sha: 655ba6f2c476ceace7749d72eda48701792e76f6
+    by: implementer-d1a
+  - status: in-progress
+    sha: 655ba6f2c476ceace7749d72eda48701792e76f6
+    by: implementer-d1a
+  - status: fixed-unpinned
+    sha: 655ba6f2c476ceace7749d72eda48701792e76f6
+    by: implementer-d1a
 caused_by_change: false
 dimension: gate names in spec text
