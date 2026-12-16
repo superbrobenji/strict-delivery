@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261216-8cc6
-status: open
+status: fixed-unpinned
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/docs-d5-delta-review-1b.md B1
 severity: MEDIUM
 class: "construct forms that expand to a variable's value, moved by fix round 1 to verdict as today: members: `~+` ($PWD) and `~-` ($OLDPWD) in Task ugj3's U8 (`OLDPWD=-c; git ~- core.pager=x log` exits 0 where `git -c core.pager=x log` exits 2)"
@@ -13,10 +13,20 @@ owner:
   task: D5
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 4fbbbd4e6c9dc377405bc4c30be1e5339bcff62c
 history:
   - status: open
     sha: 41dd040df885ab48957ebea7b8a8c502083ab716
+    by: controller-docs-5
+  - status: planned
+    sha: 4fbbbd4e6c9dc377405bc4c30be1e5339bcff62c
+    by: controller-docs-5
+  - status: in-progress
+    sha: 4fbbbd4e6c9dc377405bc4c30be1e5339bcff62c
+    by: controller-docs-5
+  - status: fixed-unpinned
+    sha: 4fbbbd4e6c9dc377405bc4c30be1e5339bcff62c
     by: controller-docs-5
 review_round: 2
 caused_by_change: true
