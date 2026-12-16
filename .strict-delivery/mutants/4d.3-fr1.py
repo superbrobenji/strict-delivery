@@ -76,17 +76,21 @@ M = {
     'd3-fr1-41': ('gates/tools/init.py', '.rsplit("/", 1)[0] == f["claims"] and "claims" not in quiet:', '.rsplit("/", 1)[0] != f["claims"] and "claims" not in quiet:'),
     'd3-fr1-42': ('gates/tools/init.py', 'for i in range(1, len(parts) + (1 if p in dirs else 0)):', 'for i in range(1, len(parts) + 0):'),
     'd3-fr1-43': ('gates/tools/init.py', '(1 if p in dirs else 0)', '(1 if p not in dirs else 0)'),
-    'd3-fr1-44': ('gates/tools/init.py', 'conflicts.extend(_doctor_planned(cfg["paths"], planned_files + hook_files, git_dirs, conflicts))', 'conflicts.extend([])'),
+    # re-pointed in FR1-c child 2b-2b (F-20261213-usck, stream-common :76: `_doctor_planned` takes `extra.labelled`, so the call text changed; same mutation): d3-fr1-44, -48, -56, -57
+    # No id for the new skip condition `or f[k] in labels` of `quiet` (:84.1, :89): it attributes an object to the line that names it first, it refuses nothing; the red-on-parent transcript mutations/fr1c-usck.md proves it.
+    'd3-fr1-44': ('gates/tools/init.py', 'conflicts.extend(_doctor_planned(cfg["paths"], planned_files + hook_files, git_dirs, conflicts, extra.labelled))', 'conflicts.extend([])'),
     'd3-fr1-45': ('gates/tools/init.py', 'if os.path.isdir(os.path.join(root, d))]', 'if not os.path.isdir(os.path.join(root, d))]'),
     'd3-fr1-46': ('gates/tools/init.py', '(".git", ".git/hooks") if', '(".git/hooks",) if'),
     'd3-fr1-47': ('gates/tools/init.py', 'for n in extra.hook_names if not hooks_rel.startswith("..")]', 'for n in extra.hook_names if hooks_rel.startswith("..")]'),
+    'd3-fr1-48': ('gates/tools/init.py', 'planned_files + hook_files, git_dirs, conflicts, extra.labelled))', 'planned_files, git_dirs, conflicts, extra.labelled))'),
     'd3-fr1-49': ('gates/tools/init.py', '"planned directory", _SAME, check)', '"planned directorX", _SAME, check)'),
     'd3-fr1-50': ('gates/tools/init.py', '"planned file", _SAME, "doctor.registers")', '"planned filX", _SAME, "doctor.registers")'),
     'd3-fr1-51': ('gates/tools/init.py', 'out.append("%s (%s) and %s (%s): %s under the ASCII case map; doctor refuses this layout (%s)"', 'out.append("%s (%s) and %s (%s): %s under the ASCII case map; Xoctor refuses this layout (%s)"'),
     'd3-fr1-52': ('gates/tools/init.py', '            if f[key] == _fold(d) and key not in quiet:', '            if f[key] == _fold(d) and key in quiet:'),
     'd3-fr1-53': ('gates/tools/init.py', '        if f["reviews"] == _fold(p) and "reviews" not in quiet:', '        if f["reviews"] == _fold(p) and "reviews" in quiet:'),
     'd3-fr1-55': ('gates/tools/init.py', '== f["claims"] and "claims" not in quiet:', '== f["claims"] and "claims" in quiet:'),
-    'd3-fr1-57': ('gates/tools/init.py', 'git_dirs, conflicts))', 'git_dirs, []))'),
+    'd3-fr1-56': ('gates/tools/init.py', '    quiet = [k for k, v in paths.items() if _is_reported(v, seen) or f[k] in labels]', '    quiet = []'),
+    'd3-fr1-57': ('gates/tools/init.py', 'git_dirs, conflicts, extra.labelled))', 'git_dirs, [], extra.labelled))'),
     'd3-fr1-58': ('gates/tools/init.py', '        if not res.ok() and written:', '        if not res.ok() or written:'),
     'd3-fr1-62': ('gates/tools/init.py', '    except GateError as e:\n        if non_ascii:', '    except GateError as e:\n        if not non_ascii:'),
     'd3-fr1-65': ('gates/tools/init.py', '            if d not in planned_dirs:', '            if d in planned_dirs:'),
@@ -94,10 +98,12 @@ M = {
     'd3-fr1-80': ('gates/tools/init.py', 'if max(len(c) for c in os.fsencode(path).split(b"/")) > _NAME_MAX:', 'if max(len(c) for c in os.fsencode(path).split(b"/")) >= _NAME_MAX:'),
     'd3-fr1-81': ('gates/tools/init.py', '_NAME_MAX = 255  #', '_NAME_MAX = 256  #'),
     'd3-fr1-82': ('gates/tools/init.py', 'elif len(os.fsencode(os.path.join(root, path))) > _JOINED_MAX:', 'elif len(os.fsencode(os.path.join(root, path))) >= _JOINED_MAX:'),
-    'd3-fr1-84': ('gates/tools/init.py', '        conflicts.extend(_over_long(root, cfg["paths"], extra.dirs, planned_files + hook_files\n                                    + [os.path.join(extra.hooks_dir, n) for n in extra.hook_names if hooks_rel.startswith("..")]))', '        conflicts.extend([])'),
+    # re-pointed in FR1-c child 2b-2c part 2 (F-20261215-yevn, stream-common :76: `_build` keeps the `_over_long` lines in `over_long` and extends `conflicts` with `_unlabelled(over_long, ...)`, so the old text is gone; same mutation, no over-long line): d3-fr1-84; d3-fr1-90 (its old text ended in `]))`, now `])`)
+    # No id for the new function `_unlabelled`, its three calls and its comparison (:84.1, :89, :100): it attributes an object to the line that names it first, it refuses nothing; the red-on-parent transcript mutations/fr1c-yevn.md proves it (119 cells red at d49af71d, the same 119 with `_unlabelled` returning its input).
+    'd3-fr1-84': ('gates/tools/init.py', '        over_long = _over_long(root, cfg["paths"], extra.dirs, planned_files + hook_files\n                               + [os.path.join(extra.hooks_dir, n) for n in extra.hook_names if hooks_rel.startswith("..")])', '        over_long = []'),
     'd3-fr1-85': ('gates/tools/init.py', 'fault = "a component holds more than 255 bytes"', 'fault = "X component holds more than 255 bytes"'),
     'd3-fr1-88': ('gates/tools/init.py', '            if p not in named:', '            if p in named:'),
-    'd3-fr1-90': ('gates/tools/init.py', 'for n in extra.hook_names if hooks_rel.startswith("..")]))', 'for n in extra.hook_names if not hooks_rel.startswith("..")]))'),
+    'd3-fr1-90': ('gates/tools/init.py', 'for n in extra.hook_names if hooks_rel.startswith("..")])', 'for n in extra.hook_names if not hooks_rel.startswith("..")])'),
     'd3-fr1-92': ('gates/tools/init.py', 'elif len(os.fsencode(os.path.join(root, path))) > _JOINED_MAX:', 'elif len(os.fsencode(path)) > _JOINED_MAX:'),
 }
 # dropped d3-fr1-66: equivalent: `if True:` for d3-fr1-65's `if d not in planned_dirs:` lets a repeated planned directory into the list twice; _doctor_planned then
@@ -150,12 +156,14 @@ KILL = {
     'd3-fr1-45': ('tests.test_init_key_pairs_planned',),
     'd3-fr1-46': ('tests.test_init_planned_guards',),
     'd3-fr1-47': ('tests.test_init_key_pairs_planned',),
+    'd3-fr1-48': ('tests.test_init_key_pairs_planned',),
     'd3-fr1-49': ('tests.test_init_key_pairs_planned',),
     'd3-fr1-50': ('tests.test_init_key_pairs_planned',),
     'd3-fr1-51': ('tests.test_init_key_pairs_planned',),
     'd3-fr1-52': ('tests.test_init_key_pairs_planned',),
     'd3-fr1-53': ('tests.test_init_key_pairs_planned',),
     'd3-fr1-55': ('tests.test_init_key_pairs_planned',),
+    'd3-fr1-56': ('tests.test_init_planned_guards', 'tests.test_init_reviews'),
     'd3-fr1-57': ('tests.test_init_planned_guards', 'tests.test_init_reviews'),
     'd3-fr1-58': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
     'd3-fr1-62': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
@@ -214,9 +222,11 @@ GUARD = (
     'd3-fr1-45',
     'd3-fr1-46',
     'd3-fr1-47',
+    'd3-fr1-48',
     'd3-fr1-52',
     'd3-fr1-53',
     'd3-fr1-55',
+    'd3-fr1-56',
     'd3-fr1-57',
     'd3-fr1-58',
     'd3-fr1-62',
@@ -246,9 +256,7 @@ GUARD = (
 # dropped d3-fr1-16: proven e8a238e6, owner 3b / V2-64
 # dropped d3-fr1-28: proven e8a238e6, owner 3b / V2-64
 # dropped d3-fr1-29: proven e8a238e6, owner 3b / V2-64
-# dropped d3-fr1-48: proven e8a238e6, owner 3b / V2-64
 # dropped d3-fr1-54: proven e8a238e6, owner 3b / V2-64
-# dropped d3-fr1-56: proven e8a238e6, owner 3b / V2-64
 # dropped d3-fr1-59: proven e8a238e6, owner 3b / V2-64
 # dropped d3-fr1-61: proven e8a238e6, owner 3b / V2-64
 # dropped d3-fr1-63: proven e8a238e6, owner 3b / V2-64
@@ -263,3 +271,4 @@ GUARD = (
 # dropped d3-fr1-91: proven ee8ca35f, owner 3b / V2-64
 # dropped d3-ia-11: proven ee8ca35f, owner 3b / V2-64
 # dropped d3-ia-9: proven ee8ca35f, owner 3b / V2-64
+# Kept (not dropped; merge of origin/main a115e78f into config batch 2 (#78), config controller 49 child C138): d3-fr1-48 and d3-fr1-56 keep their M entry, KILL row and GUARD entry; main's `# dropped` lines for them (proven e8a238e6, owner 3b / V2-64) are removed: FR1-c 2b-2b (F-20261213-usck) changed their target lines on the branch after the proof at e8a238e6, so the proof does not cover the lines (fail closed)

@@ -12,6 +12,7 @@
 # re-pointed (:76): d2-in-625-3 now mutates init.py:790 (init.py renamed `extra.hooks` to `extra.hook_names`: the same line (init.py:790) with the new attribute name); then dropped under :84.1 and :100 (its dropped line below).
 # re-pointed (:76): d2-in-626-2 now mutates init.py:791 (old text `"index"` occurs twice at the head (init.py:620 and :791); the id's line 626 of the scratch build is :791 (`for key in ("index", "receipts")`)); then dropped under :84.1 and :100 (its dropped line below).
 # RESTORED (F-20261210-hs7g, task review C34 of 9b6587f, run 28 child C35; stream-common :100, controller decision D-F1; scripts ch/c28-scripts/c28_classify.py and c28_restore.py): 5 of the ids cut above are guard statements under :100 and are back in M, KILL and GUARD, rows byte for byte as before the cut (the counts of the CUT comment are before this restore). (d) exit-code constant: d3-dr-591-1 d3-dr-601-1 d3-dr-604-1 d3-dr-607-1 d3-dr-607-2.
+# KEPT against main's drops (merge of origin/main 1e343f0a): d3-dr-348-2 d3-dr-500-3 d3-dr-519-4 d3-dr-519-6 d3-dr-519-7 d3-dr-532-1 stay in M, KILL and GUARD (GUARD where they were): the target line changed on the branch (FR1-c re-point) after main's proof 55de1359, so that proof does not cover them (fail closed).
 M = {
     # dropped d2-dm-24-3: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped d2-dm-26-2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
@@ -61,7 +62,7 @@ M = {
     'd3-dr-332-2': ('gates/tools/doctor.py', '"version %s differs from the plugin %s"', "'Xersion %s differs from the plugin %s'"),
     'd3-dr-336-2': ('gates/tools/doctor.py', '"cannot render the block: %s"', "'Xannot render the block: %s'"),
     # dropped d3-dr-337-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
-    # dropped d3-dr-348-2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    'd3-dr-348-2': ('gates/tools/doctor.py', '        if ln.status != "FAIL":\n            continue\n        parts = ln.id.split', '        if ln.status == "FAIL":\n            continue\n        parts = ln.id.split'),  # re-pointed (FR1-c child 1): the FAIL filter moved into _register_fails, shared by _registers and existing; the same mutation, the filter inverted
     'd3-dr-364-1': ('gates/tools/doctor.py', '        if k in out:', '        if k not in out:'),
     'd3-dr-365-2': ('gates/tools/doctor.py', '"duplicate key"', "'Xuplicate key'"),
     'd3-dr-376-1': ('gates/tools/doctor.py', 'value != value', 'False'),
@@ -99,31 +100,31 @@ M = {
     'd3-dr-474-2': ('gates/tools/doctor.py', '    if "\\x00" in root:', '    if \'X\' in root:'),
     # dropped d3-dr-474-3: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped d3-dr-475-4: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
-    # dropped d3-dr-500-3: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    'd3-dr-500-3': ('gates/tools/doctor.py', '    if cfg["framework_version"] == pv:', '    if cfg["framework_version"] != pv:'),  # re-pointed (FR1-c child 1): the comparison moved into _version_line
     # dropped d3-dr-503-4: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
-    'd3-dr-514-2': ('gates/tools/doctor.py', '        installed = found is not None and _hooks_installed(rd, root)', '        installed = found is None and _hooks_installed(rd, root)'),
-    'd3-dr-519-1': ('gates/tools/doctor.py', '        unsafe = found is not None and not _dir_safe(found[0], found[1])', '        unsafe = True and not _dir_safe(found[0], found[1])'),
-    'd3-dr-519-2': ('gates/tools/doctor.py', '        unsafe = found is not None and not _dir_safe(found[0], found[1])', '        unsafe = found is None and not _dir_safe(found[0], found[1])'),
-    'd3-dr-519-3': ('gates/tools/doctor.py', '        unsafe = found is not None and not _dir_safe(found[0], found[1])', '        unsafe = found is not object() and not _dir_safe(found[0], found[1])'),
-    # dropped d3-dr-519-4: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    'd3-dr-514-2': ('gates/tools/doctor.py', '    installed = found is not None and (extra_installed or _hooks_installed(rd, root))', '    installed = found is None and (extra_installed or _hooks_installed(rd, root))'),  # re-pointed (FR1-c child 1): the line moved into _hooks_state; fix round 1 (K2) split that into _hooks_found, which holds this line unchanged
+    'd3-dr-519-1': ('gates/tools/doctor.py', '    unsafe = found is not None and not _dir_safe(found[0], found[1])', '    unsafe = True and not _dir_safe(found[0], found[1])'),  # 519-1 to 519-4, 519-6, 519-7 re-pointed (FR1-c child 1): the line moved into _hooks_state, one indent level less; fix round 1 (K2) moved it into _hooks_unsafe, text unchanged
+    'd3-dr-519-2': ('gates/tools/doctor.py', '    unsafe = found is not None and not _dir_safe(found[0], found[1])', '    unsafe = found is None and not _dir_safe(found[0], found[1])'),
+    'd3-dr-519-3': ('gates/tools/doctor.py', '    unsafe = found is not None and not _dir_safe(found[0], found[1])', '    unsafe = found is not object() and not _dir_safe(found[0], found[1])'),
+    'd3-dr-519-4': ('gates/tools/doctor.py', '    unsafe = found is not None and not _dir_safe(found[0], found[1])', '    unsafe = found is not None and _dir_safe(found[0], found[1])'),
     # dropped d3-dr-519-5: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
-    # dropped d3-dr-519-6: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
-    # dropped d3-dr-519-7: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    'd3-dr-519-6': ('gates/tools/doctor.py', '    unsafe = found is not None and not _dir_safe(found[0], found[1])', '    unsafe = found is not None and not _dir_safe(found[1], found[1])'),
+    'd3-dr-519-7': ('gates/tools/doctor.py', '    unsafe = found is not None and not _dir_safe(found[0], found[1])', '    unsafe = found is not None and not _dir_safe(found[0], found[2])'),
     'd3-dr-522-4': ('gates/tools/doctor.py', '        lines.append(_fail("extras", "cannot be checked: %s" % _why(e)))', '        lines.append(_fail("extras", \'Xannot be checked: %s\' % _why(e)))'),
     'd3-dr-523-1': ('gates/tools/doctor.py', '    if installed or unsafe:', '    if False or unsafe:'),
     # dropped d3-dr-525-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     'd3-dr-526-1': ('gates/tools/doctor.py', '    if ci.kind == "managed":\n        if pv is None:', '    if ci.kind == "managed":\n        if pv is not None:'),
-    # dropped d3-dr-532-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    'd3-dr-532-1': ('gates/tools/doctor.py', '    for id_, rel, style, render in _blocks():\n        if pv is None:', '    for id_, rel, style, render in _blocks():\n        if pv is not None:'),  # re-pointed (FR1-c child 1): the tuple of the two blocks moved into _blocks()
     'd3-dr-542-3': ('gates/tools/doctor.py', '    ok = _guarded(lines, "indexes", _indexes) is not None', '    ok = _guarded(lines, "indexes", _indexes) is None'),
     'd3-dr-545-2': ('gates/tools/doctor.py', '"GIT_INDEX_FILE"', "'XIT_INDEX_FILE'"),
-    'd3-dr-546-1': ('gates/tools/doctor.py', '        if idx is not None:', '        if idx is None:'),
-    'd3-dr-546-2': ('gates/tools/doctor.py', '        if idx is not None:', '        if idx is not object():'),
-    'd3-dr-548-1': ('gates/tools/doctor.py', '                regular = stat.S_ISREG(os.lstat(os.path.join(root, idx)).st_mode)', '                regular = stat.S_ISREG(os.stat(os.path.join(root, idx)).st_mode)'),
+    'd3-dr-546-1': ('gates/tools/doctor.py', '    if idx is not None:', '    if idx is None:'),  # 546-1 to 551-1 re-pointed (FR1-c child 1): the closure _tracked became the function _tracked_hits, one indent level less
+    'd3-dr-546-2': ('gates/tools/doctor.py', '    if idx is not None:', '    if idx is not object():'),
+    'd3-dr-548-1': ('gates/tools/doctor.py', '            regular = stat.S_ISREG(os.lstat(os.path.join(root, idx)).st_mode)', '            regular = stat.S_ISREG(os.stat(os.path.join(root, idx)).st_mode)'),
     'd3-dr-548-2': ('gates/tools/doctor.py', ', idx', ''),
-    'd3-dr-550-1': ('gates/tools/doctor.py', '                regular = False', '                regular = True'),
-    'd3-dr-551-1': ('gates/tools/doctor.py', '            if not regular:', '            if regular:'),
+    'd3-dr-550-1': ('gates/tools/doctor.py', '            regular = False', '            regular = True'),
+    'd3-dr-551-1': ('gates/tools/doctor.py', '        if not regular:', '        if regular:'),
     'd3-dr-552-2': ('gates/tools/doctor.py', '"cannot be checked: GIT_INDEX_FILE %s is not a regular file"', "'Xannot be checked: GIT_INDEX_FILE %s is not a regular file'"),
-    'd3-dr-554-2': ('gates/tools/doctor.py', '        hit = sorted(k for k in rendered if k in tracked)', '        hit = sorted(k for k in rendered if k not in tracked)'),
+    'd3-dr-554-2': ('gates/tools/doctor.py', '    return sorted(k for k in rendered if k in tracked)', '    return sorted(k for k in rendered if k not in tracked)'),  # re-pointed (FR1-c child 1): the hit list is _tracked_hits' return
     'd3-dr-561-4': ('gates/tools/doctor.py', '"merge.mode is %s"', "'Xerge.mode is %s'"),
     'd3-dr-568-3': ('gates/tools/doctor.py', '    if type(args) is not list or any(type(a) is not str for a in args):', '    if type(args) is list or any(type(a) is not str for a in args):'),
     'd3-dr-569-2': ('gates/tools/doctor.py', '"args: must be a list of str"', "'Xrgs: must be a list of str'"),
@@ -168,6 +169,7 @@ KILL = {
     'd3-dr-325-2': ('tests.test_doctor_extras',),
     'd3-dr-332-2': ('tests.test_doctor_extras',),
     'd3-dr-336-2': ('tests.test_doctor_extras',),
+    'd3-dr-348-2': ('tests.test_doctor_registers',),
     'd3-dr-364-1': ('tests.test_doctor',),
     'd3-dr-365-2': ('tests.test_doctor',),
     'd3-dr-376-1': ('tests.test_doctor',),
@@ -185,21 +187,26 @@ KILL = {
     'd3-dr-440-4': ('tests.test_doctor_registers',),
     'd3-dr-472-4': ('tests.test_doctor',),
     'd3-dr-474-2': ('tests.test_doctor',),
+    'd3-dr-500-3': ('tests.test_doctor',),
     'd3-dr-514-2': ('tests.test_doctor',),
     'd3-dr-519-1': ('tests.test_doctor',),
     'd3-dr-519-2': ('tests.test_doctor',),
     'd3-dr-519-3': ('tests.test_doctor',),
+    'd3-dr-519-4': ('tests.test_doctor',),
+    'd3-dr-519-6': ('tests.test_doctor',),
+    'd3-dr-519-7': ('tests.test_doctor',),
     'd3-dr-522-4': ('tests.test_doctor',),
     'd3-dr-523-1': ('tests.test_doctor',),
     'd3-dr-526-1': ('tests.test_doctor',),
+    'd3-dr-532-1': ('tests.test_doctor',),
     'd3-dr-542-3': ('tests.test_doctor',),
-    'd3-dr-545-2': ('tests.test_doctor',),
+    'd3-dr-545-2': ('tests.test_doctor_registers',),  # the same (main run 49659709935 survivor; #78 moves the GIT_INDEX_FILE block), :76
     'd3-dr-546-1': ('tests.test_doctor',),
     'd3-dr-546-2': ('tests.test_doctor',),
-    'd3-dr-548-1': ('tests.test_doctor',),
-    'd3-dr-548-2': ('tests.test_doctor',),
-    'd3-dr-550-1': ('tests.test_doctor',),
-    'd3-dr-551-1': ('tests.test_doctor',),
+    'd3-dr-548-1': ('tests.test_doctor_registers',),  # the same (main run 49659709935 survivor), :76
+    'd3-dr-548-2': ('tests.test_doctor_registers',),  # killer moved by 3cab3c2c's split (TestRowsLate.test_doctor_generated_git_index_file), :76
+    'd3-dr-550-1': ('tests.test_doctor_registers',),  # the same
+    'd3-dr-551-1': ('tests.test_doctor_registers',),  # the same (main run 49659709935 survivor), :76
     'd3-dr-552-2': ('tests.test_doctor_registers',),
     'd3-dr-554-2': ('tests.test_doctor',),
     'd3-dr-561-4': ('tests.test_doctor_registers',),
@@ -237,6 +244,9 @@ GUARD = (
     'd3-dr-519-1',
     'd3-dr-519-2',
     'd3-dr-519-3',
+    'd3-dr-519-4',
+    'd3-dr-519-6',
+    'd3-dr-519-7',
     'd3-dr-545-2',
     'd3-dr-546-1',
     'd3-dr-546-2',

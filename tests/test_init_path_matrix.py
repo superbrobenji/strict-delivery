@@ -32,6 +32,11 @@ TEXT = "see %s\n" % OLD_SPEC
 # FR-1 part B (class (ii), a fixture artefact): ``init apply`` now ends with doctor, whose registers check reads every file of
 # the decisions directory; the holder there was ``id: D-1`` (no schema), a record doctor FAILs. It is a valid decision record now.
 HOLDER_RECORD = ".strict-delivery/state/decisions/DEC-20261031-k3f9.yml"
+# FR1-c child 2a1 (Q-CFG30-1 (b)): the tracked decision record that is no regular file is doctor's refusal at the plan (doctor.registers and
+# doctor.indexes), where the plan accepted it with a note (its apply then FAILed in doctor). By hand, from gate_schema and index._records.
+HOLDER_LINE = (HOLDER_RECORD + " (decision record): is not a regular file (a directory, symlink or other entry is never followed); "
+               "not a regular file named <id>.yml (only index.yml and in-force.md are allowed besides records); "
+               "doctor refuses this repository state (doctor.registers, doctor.indexes)")
 TRACKED ={OLD_PLAN: "see docs/superpowers/specs/a.md\n", OLD_SPEC: "spec a\n", "README.md": TEXT,
            "docs/guide/g.md": TEXT, ".github/workflows/other.yml": TEXT,
            HOLDER_RECORD: yamlsub.emit(
@@ -246,7 +251,7 @@ NAMED_CELLS = {
     ("HP-gh", "S5"): ["FAIL init.conflict: " + CI_LINE % (".github", ".github is a symlink; directories must be real directories")],
     ("HP-ghwf", "S5"): ["FAIL init.conflict: " + CI_LINE % (".github/workflows", ".github/workflows is a symlink; "
                                                               "directories must be real directories")],
-    ("H-state", "S5"): ["note: %s: not a regular file; not read" % HOLDER_RECORD],
+    ("H-state", "S5"): ["FAIL init.conflict: " + HOLDER_LINE],
 }
 NAMED_PARENT_S2 = {  # the same parents, replaced by a regular file, at C1 only
     "SP-plansx": NAMED_CELLS[("SP-plansx", "S5")], "TP-ds": NAMED_CELLS[("TP-ds", "S5")],
@@ -551,6 +556,9 @@ class MatrixCase(helpers.GitIsolatedTestCase):
             expect_notes = oracle.not_read()
             if slot.ident in CI_PARENT and state in CI_PARENT_REFUSED and moment != "C3":  # F-20261211-4a2u: plan refuses it
                 lines = lines + [ci_parent_line(slot.ident, state)]
+                expect_notes = []
+            if slot.ident == "H-state" and state in NOT_REAL and moment != "C3":  # FR1-c 2a1: doctor.existing refuses the record
+                lines = lines + [HOLDER_LINE]
                 expect_notes = []
         if lines:
             if moment == "C3":

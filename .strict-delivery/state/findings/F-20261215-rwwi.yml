@@ -1,0 +1,32 @@
+schema: finding/1
+id: F-20261215-rwwi
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c44-b2-fix3.md (CI run 49536596146, shard ubuntu 3.13 1)
+severity: LOW
+class: "CI-only init tests whose fixture holds, besides the fault the test asserts, a state that a doctor check FAILs, made stale by FR1-c 2a1/2a2-b (init plan carries every doctor.existing FAIL as a conflict); enumerated from CI with every shard read (runs 49536596146 shards 1-4, 49532240354 shard 5): test_init TestStateDirs.test_dirs_existing_and_modes (a non-record file in the decisions dir), test_init_reviews TestPairMatrix.test_ctx_equals_stale_hook (both hooks stale), TestPartBFindings.test_iu7y_one_line_per_fault (a block naming the changed path goes stale); the version member is F-20261215-9rqj"
+siblings: []
+cites:
+  - file: tests/test_init.py
+    lines: 1518-1537
+    sha: 4fa50f9a91c5cea435f32f05a94c87b23d0e1ff2
+  - file: tests/test_init_reviews.py
+    lines: 1319-1339
+    sha: 4fa50f9a91c5cea435f32f05a94c87b23d0e1ff2
+  - file: tests/test_init_reviews.py
+    lines: 1570-1582
+    sha: 4fa50f9a91c5cea435f32f05a94c87b23d0e1ff2
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 125053d65d34607187ff6012f09a9e69fd246757
+    by: stream-config-44
+review_round: 2
+caused_by_change: true
+dimension: fixture states doctor FAILs besides the asserted fault in CI-only init tests

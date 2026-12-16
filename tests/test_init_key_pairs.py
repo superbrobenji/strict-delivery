@@ -126,8 +126,10 @@ class KeyPairFixture(ti.More):
 
     def sandbox(self, paths, force=False, raw=None):
         """Run ``plan`` and ``apply`` on a fresh copy of the ``missing`` layout holding ``paths``; ``(plan, apply, tree before,
-        tree after, doctor FAIL lines or None)``. ``force`` switches the doctor refusal off (the tree init would write);
-        ``raw`` is the config text to write instead of ``paths``."""
+        tree after, doctor FAIL lines or None)``. ``force`` switches the doctor refusal off (the tree init would write): ``True``
+        switches off the hand judge ``_doctor_layout`` and the catch-all ``doctor.existing`` (FR1-c 2a1: plan runs it after the kept
+        judges, and it refuses the equal specs/plans cell too); ``"hand"`` switches off the hand judge only, so the catch-all
+        stands (F-20261215-ejbf); ``raw`` is the config text to write instead of ``paths``."""
         with tempfile.TemporaryDirectory(dir=self.tmp) as d:  # its own cleanup removes the copy
             root = os.path.join(d, "r")
             shutil.copytree(self.lay["missing"], root, symlinks=True)
@@ -144,7 +146,9 @@ class KeyPairFixture(ti.More):
                 st.enter_context(mock.patch.object(init.gitinfo, "head_sha", side_effect=init.GitNotFound("no git")))
                 if force:
                     st.enter_context(mock.patch.object(init, "_doctor_layout", return_value=[]))
-                plan = self.run_init("plan", "--root", root, "--answers", self.ans[False])[:2]
+                if force is True:  # not "hand": the catch-all is the judge that test_refused_cells_refused_at_plan_by_existing shows
+                    st.enter_context(mock.patch.object(init.doctor, "existing", return_value=[]))
+                plan =self.run_init("plan", "--root", root, "--answers", self.ans[False])[:2]
                 apply = self.run_init("apply", "--root", root, "--answers", self.ans[False])[:2]
                 fails = None
                 if apply[0] == 0 or force:  # FR-1 part B: a forced apply of a doctor-FAIL tree exits 1 (plan :4787)
@@ -241,3 +245,19 @@ class TestKeyPairMatrix(KeyPairFixture):
                     self.assertEqual(fails, [], (cell, fails))  # a case-sensitive file system: doctor passes, init refuses
                 n += 1
         self.assertEqual(n, REFUSED_CELLS)
+
+    def test_refused_cells_refused_at_plan_by_existing(self):
+        """F-20261215-ejbf: with only the hand judge off (``force="hand"``) the catch-all ``doctor.existing`` still refuses, at plan,
+        the one cell of the 53 whose state is on disk as the config alone: ``specs`` = ``plans`` (exact). The line is doctor's own
+        text (``index.py``: "cfg: paths.plans and paths.specs must be different directories", the check ``doctor.indexes``) under the
+        key labels, written by hand; plan and apply both exit 1 with it and write nothing. The other 52 cells stay plan 0 (the hand
+        judge is their only refuser), so the test above shows apply's doctor FAIL for them."""
+        want = ("pp/q (paths.specs, paths.plans): cfg: paths.plans and paths.specs must be different directories; "
+                "doctor refuses this repository state (doctor.indexes)")
+        plan, apply, before, after, fails = self.sandbox({"specs": BASE, "plans": BASE}, force="hand")
+        self.assertEqual((plan[0], apply[0]), (1, 1), (plan, apply))
+        for out in (plan[1], apply[1]):
+            got = [ln[len("FAIL init.conflict: "):] for ln in out.splitlines() if ln.startswith("FAIL init.conflict: ")]
+            self.assertEqual(got, [want], out)
+        self.assertEqual(after, before)  # the plan wrote nothing and neither did the apply
+        self.assertIn(IND, [fid for fid, _reason in fails], fails)  # and doctor FAILs the same state with the same check

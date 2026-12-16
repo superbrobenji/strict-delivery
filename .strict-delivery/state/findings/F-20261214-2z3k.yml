@@ -1,0 +1,31 @@
+schema: finding/1
+id: F-20261214-2z3k
+status: closed
+source: config run 38, task review R2 (C92) of Task 4e.1 child P, ch/c38-4e1-r2.md F6
+severity: MEDIUM
+class: "read of a path after an lstat or a separate check: upgrade.py:519 githooks._state(path, shim) without read= (lstat, then open with no O_NOFOLLOW; doctor.py:455 passes read=_hook_read, the descriptor walk), for the shims in both hooks directories; upgrade.py:506 _dir_safe then _state as two steps"
+siblings: []
+cites:
+  - file: gates/tools/upgrade.py
+    lines: 500-525
+    sha: f1a24080f57690f18b0a5b2c1849ef9f229c110f
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.1
+pin: null
+ruling: null
+evidence:
+  - 2fa8d8b61a125cf255a3c8552d7177f04b153050
+history:
+  - status: open
+    sha: f1a24080f57690f18b0a5b2c1849ef9f229c110f
+    by: stream-config-38
+  - status: closed
+    sha: 035c433bd3ea8251b035ed7f8bdd840b31d56ffe
+    by: "stream-config-41 (PF2c C101: shims read through doctor._hook_read; test_upgrade_hooks_shim_read_by_descriptor red on 64c753ec 14 per interpreter; delta review R-b ch/c41-4e1-rb.md: RESOLVED, no read by path left)"
+review_round: 1
+caused_by_change: true
+dimension: hook shim reads x descriptor walk
+resolved_by: 2026-10-31-strict-delivery-framework

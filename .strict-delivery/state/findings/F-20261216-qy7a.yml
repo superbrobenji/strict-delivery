@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261216-qy7a
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c58-4e1-r3-x0.md F-C181-1 (C181, delta review round 3 of Task 4e.1, fix part X0)
+severity: LOW
+class: "cells of the full three-read product after an absent first read that no test generates (siblings of F-20261216-33i7): second read not text (32), second absent x third text (16), second text x third absent (12), second text x third another text (36), 96 in all over CLAUDE.md, .gitignore x plan, apply; the second-text-then-third-absent members build a create row from a text the third read no longer sees (gates/tools/upgrade.py :540-543)"
+siblings: []
+cites:
+  - file: gates/tools/upgrade.py
+    lines: 540-543
+    sha: c7d0be13
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: v0.1.1 follow-ups (plan section "v0.1.1 rows")
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 71f1664e19a2439447c4d332929634e00fc6c1f6
+    by: stream-config-58
+review_round: 3
+caused_by_change: true
+dimension: block file states across upgrade's three reads

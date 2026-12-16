@@ -1,0 +1,29 @@
+schema: finding/1
+id: F-20261216-xd56
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c58-4e1-r3-x3a.md F-C186-1 (C186, delta review round 3 of Task 4e.1, fix part X3a)
+severity: MEDIUM
+class: "the cell hang rule (tests/test_upgrade_path_matrix.py `run_cell` :505-536, `stalled` :253-266 at 1e2dc96d) has no ceiling: a moving livelock is never a hang (an 8 s moving worker at seconds=1 returned only when done); members: `Thread.start()` runs before `redirect_stdout` (immediate prints escape), an abandoned worker reaches the next cell's module-global spies, hooks that block outside `call` are unbounded (caused by 9f1c7af8)"
+siblings: []
+cites:
+  - file: tests/test_upgrade_path_matrix.py
+    lines: 505-536
+    sha: 1e2dc96d
+  - file: tests/test_upgrade_path_matrix.py
+    lines: 253-266
+    sha: 1e2dc96d
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: v0.1.1 follow-ups (plan section "v0.1.1 rows")
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: a45364d02254d68e296644d5d7d6cf944f39f95f
+    by: stream-config-58
+review_round: 3
+caused_by_change: true
+dimension: matrix cells x machine load

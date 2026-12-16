@@ -1,0 +1,29 @@
+schema: finding/1
+id: F-20261215-dwpq
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c48-4e1-a2b-rev.md RA2b-1
+severity: LOW
+class: "docstrings that say old == \"\" means an absent file, false for a present but empty CLAUDE.md or .gitignore (the parent text was accurate): gates/tools/upgrade.py _file_writer (:656-658) and _put (:789-791) at 92117493 (C133 empty_check.py). Text only (stream-common :93 (1)); planned to Task 4e.1 child G next commit"
+siblings: []
+cites:
+  - file: gates/tools/upgrade.py
+    lines: 656-658
+    sha: 92117493b6670335f10a964fe08ab56ede051a73
+  - file: gates/tools/upgrade.py
+    lines: 789-791
+    sha: 92117493b6670335f10a964fe08ab56ede051a73
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: v0.1.1 follow-ups (plan section "v0.1.1 rows")
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 92117493b6670335f10a964fe08ab56ede051a73
+    by: stream-config-48
+review_round: 1
+caused_by_change: true
+dimension: writer docstrings that read old == "" as an absent file

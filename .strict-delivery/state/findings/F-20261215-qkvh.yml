@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261215-qkvh
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c49-4e1-g1b-rev.md RG1b-1
+severity: LOW
+class: "text only: the docstrings at gates/tools/upgrade.py :60-61, :529, :658-660 and :791-794 say old None means absent at plan; the code gives None for any first read that is not text (a symlink, FIFO or directory at upgrade's first read), so the text must state that rule (C139 RACE cell, c139.hlz7AW/g1b_check.py out313.txt :65)"
+siblings: []
+cites:
+  - file: gates/tools/upgrade.py
+    lines: 658-660
+    sha: bc476f35
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: v0.1.1 follow-ups (plan section "v0.1.1 rows")
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: bc476f35d51ad3f01b007fc3c80d8fe64ce456ac
+    by: stream-config-49
+review_round: 2
+caused_by_change: true
+dimension: docstrings that state what old is None means
