@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261216-j49u
-status: open
+status: fixed-unpinned
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/docs-d4-review-D1a.md F1
 severity: MEDIUM
 class: "stale plan-heading count pin: members: tests/test_breakdown.py:270 (110, the plan now has 112)"
@@ -16,11 +16,21 @@ owner:
   task: D1
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - faeefb29
 history:
   - status: open
     sha: 5f619e3ae8d29ba55a0f1e1056b44790d7b5c264
     by: controller-docs-d4
+  - status: planned
+    sha: faeefb298d3016d608d608a49544ed82f841a3f3
+    by: implementer-FX1
+  - status: in-progress
+    sha: faeefb298d3016d608d608a49544ed82f841a3f3
+    by: implementer-FX1
+  - status: fixed-unpinned
+    sha: faeefb298d3016d608d608a49544ed82f841a3f3
+    by: implementer-FX1
 review_round: 1
 caused_by_change: true
 dimension: test pins on the plan's heading count
