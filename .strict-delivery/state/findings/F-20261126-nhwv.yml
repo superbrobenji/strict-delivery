@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261126-nhwv
-status: open
+status: closed
 source: "PR #44 CI run 45789924667, shard 4 on all four runners (F-CI-1)"
 severity: HIGH
 class: "tests that run a base-needing gate on the real repository with the default base, in a checkout without a local base branch (the CI shard job; workflow strict-delivery.yml creates the local base only in the gates job): tests/test_gate_evidence.py:1576 Versions.test_self_adoption_has_evidence_lines (row X6; its skip 'Rq-6-3 not on this branch' ends with cd19edd); search for further members in tests/test_run_all.py and tests/test_self_adoption.py REPO runs owed in the fix"
@@ -19,11 +19,17 @@ owner:
   task: residual-batch-1
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 6a4e28a47f94a7268dce98fe02f3001a9713a1af
+  - 6f95fd6cf186a93c36ae79009c2230bee3ab44f7:tests/test_gate_evidence.py
 history:
   - status: open
     sha: 5f3de08c6b23926bb7d0474a133cb15daa1e84bd
     by: stream-residual
+  - status: closed
+    sha: 4450515bed71db8eb89e375befaa7d45c50e82a4
+    by: controller-docs-5
 review_round: 4
 caused_by_change: true
 dimension: "CI checkout: base ref absent"
+resolved_by: 2026-10-31-strict-delivery-framework
