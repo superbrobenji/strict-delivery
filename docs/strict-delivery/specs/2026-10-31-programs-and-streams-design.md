@@ -86,7 +86,7 @@ A stream is not one agent at a time. It runs as a tree of worktrees:
 
 - The stream plan marks which task groups run in parallel. Groups running at the same time own
   disjoint file sets. Each level's set is a subset of its parent's: program, then stream, then
-  group, then task. `gate_plan` refuses a plan whose parallel groups overlap: a task in two groups, or a group holding two tasks joined by a path of edges. It also refuses two non-residual streams whose owned paths overlap while their windows intersect, comparing paths as section 12 compares owned paths; two windows on one path are disjoint when they are chained (one's `until` is the other's `from`) or ordered by the breakdown's edges (owner answer Q-F80-1 (a)).
+  group, then task. `program create` refuses (through `breakdown_errors` in `gates/lib/breakdown.py`) a breakdown whose parallel groups overlap: a task in two groups, or a group holding two tasks joined by a path of edges. It also refuses two non-residual streams whose owned paths overlap while their windows intersect, comparing paths as section 12 compares owned paths; two windows on one path are disjoint when they are chained (one's `until` is the other's `from`) or ordered by the breakdown's edges (owner answer Q-F80-1 (a)).
 - Worktree paths mirror branch paths in nested folders. The stream worktree sits at
   `<stream>/main`, beside its groups, not above them: a group worktree nested inside the stream
   worktree shows there as an untracked folder and leaves it unclean. Ids match `[a-z0-9][a-z0-9-]*`, so dashes

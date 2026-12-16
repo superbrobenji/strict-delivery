@@ -67,7 +67,8 @@ PINS = {
     "Verification method": ["by contradiction", "no executable check", "input-domain table", "`playbook/review.md`",
                             "Input domains", "known version differences",                           # G3
                             "never samples an open grammar"],                                       # U-4 (B4)
-    "Change kinds": ["superpowers:brainstorming", "dispatches no writer"],
+    "Change kinds": ["superpowers:brainstorming", "dispatches no writer",
+                     "`dispatch.plan`"],                                                            # G5 (D1b, R-PLAN)
     "Pipeline and gates": ["register row", "final verifier", "`python3 -m gates run_all`", "owner's approval",
                            "where the profile enables it (strict), one top-tier final verifier per stream",  # F-B23R-1; 5.2
                            "binding Rules N and T verdict", "only narrows or corrects",                  # design 5.4, 5.3
@@ -252,13 +253,17 @@ NO_LIVE_CHILD = ("A controller never ends its turn while a child or a background
                  "inside its turn, in the foreground, and returns only after every child has handed back.")
 FINISHED = ("A child has finished only when its handback arrives, never because its report file already holds a "
             "status line.")
+PLAN_LINE = ("Under the strict profile `gate_dispatch` refuses a writer, reviewer or fix-round dispatch whose brief names "
+             "no plan of the required form on its `plan:` line (`dispatch.plan`, spec section 10).")   # K1 (D1b, R-PLAN)
 DIRECTIVES = (   # (id, section, the line they follow (its start), the lines that follow it, one line each)
     ("G1", "Decision classes", "A controller rules only inside an approved plan,", (SMALL_POINT, OWNER_KEEPS)),
     ("G2", "Roles and tiers", "Every dispatch carries its role's prompt block", (EXPLICIT_MODEL,)),
     ("G3", "Verification method", "The input-domain method, stated in full", (VERSION_ROWS,)),
     ("G4", "Continuation", "Before a controller ledgers a child's result", (NO_LIVE_CHILD, FINISHED)),
+    ("G5", "Change kinds", "A controller that has not invoked the skill for the change", (PLAN_LINE,)),   # D1b: K1
 )
 DIRECTIVE_TOKENS = (("Decision classes", "owner delegation"), ("Decision classes", "when unsure"),
+                    ("Change kinds", "gate_dispatch"), ("Change kinds", "dispatch.plan"),
                     ("Roles and tiers", "never inherits"), ("Verification method", "version differences"),
                     ("Continuation", "handed back"), ("Continuation", "handback"))
 
@@ -459,6 +464,8 @@ TEXT_MUTANTS = (   # (row, old, new, check that refuses it); each applied once t
     ("G2", "never inherits its dispatcher's model", "may inherit its dispatcher's model", "pins"),
     ("G3", "known version differences", "known differences", "pins"),
     ("G4", "its handback arrives", "its report arrives", "pins"),
+    ("G5", "`dispatch.plan`", "`dispatch.plans`", "pins"),                              # D1b: the plan-line sentence is pinned
+    ("G5", "`gate_dispatch` refuses", "`gate_dispatch` allows", "directives"),         # D1b: and held whole by the line check
     ("G4", "never ends its turn while a child", "may end its turn while a child", "pins"),
     # process v2 (design 5.1-5.7): each new rule, broken back to the old one or negated
     ("5.6", "only the work that depends on the answer waits", "that path halts", "pins"),

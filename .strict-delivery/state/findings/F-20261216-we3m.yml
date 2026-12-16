@@ -1,0 +1,36 @@
+schema: finding/1
+id: F-20261216-we3m
+status: fixed-unpinned
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/docs-d4-final-review.md U-2
+severity: LOW
+class: "stale status text naming CI mutation tests: members: README.md:9-18"
+siblings: []
+cites:
+  - file: README.md
+    lines: "9"
+    sha: 5f619e3ae8d29ba55a0f1e1056b44790d7b5c264
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: D1
+pin: null
+ruling: null
+evidence:
+  - c1a722ff
+history:
+  - status: open
+    sha: 5f619e3ae8d29ba55a0f1e1056b44790d7b5c264
+    by: controller-docs-d4
+  - status: planned
+    sha: c1a722ff7c460c31ea68b09c2628ab1a2d98adfc
+    by: implementer-fx2
+  - status: in-progress
+    sha: c1a722ff7c460c31ea68b09c2628ab1a2d98adfc
+    by: implementer-fx2
+  - status: fixed-unpinned
+    sha: c1a722ff7c460c31ea68b09c2628ab1a2d98adfc
+    by: implementer-fx2
+review_round: 1
+caused_by_change: false
+dimension: stale status text

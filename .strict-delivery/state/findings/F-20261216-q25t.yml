@@ -1,0 +1,29 @@
+schema: finding/1
+id: F-20261216-q25t
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/docs-d4-delta-review-1.md unrelated
+severity: LOW
+class: "block sentence requires an input-domain table of every task where the spec limits it to tasks with an argument or a file read: members: skills/strict-delivery/prompts/controller.md:9, skills/strict-delivery/prompts/stream_controller.md:9 (Dispatch no task whose brief lacks the table) against docs/strict-delivery/specs/2026-10-31-strict-delivery-framework-design.md:506"
+siblings: []
+cites:
+  - file: skills/strict-delivery/prompts/controller.md
+    lines: "9"
+    sha: 17a052927fc7760e9fad1c158de4392fd4577258
+  - file: skills/strict-delivery/prompts/stream_controller.md
+    lines: "9"
+    sha: 17a052927fc7760e9fad1c158de4392fd4577258
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: v0.1.1 follow-ups (plan section "v0.1.1 rows")
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 17a052927fc7760e9fad1c158de4392fd4577258
+    by: controller-docs-d4
+review_round: 2
+caused_by_change: false
+dimension: input-domain table requirement in the blocks
