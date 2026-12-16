@@ -1857,7 +1857,7 @@ class GlobalCRuleTest(unittest.TestCase):
                      "git -C -c a=b log",   # a consumed -c counts: fail closed
                      "git --frob log -c", "git --frob=x log -c",   # an unknown option keeps the run open (R11): fail closed
                      "LANG=git,-c,a=b,push", "git;-c a=b log", "git,-C,x,-c", "git,git,-c",   # R7: the tokens after the git token of its word
-                     "GIT,--frob,log,-c,3",   # Task 1c: moved from `GIT,-p,log,-c,3` (`-p` is a no-value option: see the False list)
+                     "GIT,--frob,log,-c,3", "GIT,-p,log,-c,3",   # Task 1c: moved from `GIT,-p,log,-c,3` to False (`-p` is a no-value option); Task 1d: back to True (R7': a -c token of the git word is a hit whatever the run state)
                      "gi\"\"t -C '/a b' -c a=b log", "g\\it -C /a\\ b -c a=b log",   # R3': a split spelling, a value with a space
                      "git 'x' -\\c y", "git -C 'a b' log -c", "gi\"\"t -C 'a b' log -c",   # R8, R9: a construct opens the run to the end
                      "git log;wc -c f"):   # R8: `log;wc` is not a plain name with only a trailing control character
@@ -2031,6 +2031,31 @@ class GlobalCRuleTest(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertIs(bp.c_option_in_text(text), True)
 
+    def test_c_option_in_text_glued_c_token(self):
+        """F-20261216-e29v (Task 1d, R7', hooks 32): inside one comma-glued word, every token after a ``git`` token that reads as
+        ``-c`` or ``--config-env`` is a hit, whatever the run state (a value option's value cut at ``/``, ``.`` or ``=`` into
+        several tokens, or a plain name before it, does not hide it); the tokens of later words keep their run state (R7's
+        decision: ``git;ls -c x`` stays False). RK3's 12 caused texts (2 git spellings x 3 no-value leads x 2 value options, each
+        with the value ``--git-dir=/x``), the pre-existing members, the glued spellings, the controls: all hand-written."""
+        caused = ["%s,%s,%s,--git-dir=/x,-c,3" % (git, lead, opt) for git in ("GIT", "git") for lead in ("-p", "--bare", "--paginate")
+                  for opt in ("-C", "--git-dir")]
+        self.assertEqual(len(caused), 12)
+        members = ["git,-C,/a/b,-c,x=y,log", "git,--git-dir,/a/b,-c,x=y,log", "git,-C,a.b,-c,x=y,log", "git,-C,a=b,-c,x=y,log",
+                   "LANG=git,-C,/a/b,-c,x=y,log", "git,--git-dir=/a/b,-c,x=y,log", "git,--work-tree=/a.b,-c,x=y,log",
+                   "git,--namespace,a/b,-c,x=y,log", "git,-p,-C,/a/b,-c,x=y,log", "git,--no-pager,-C,/a/b,-c,x=y,log",
+                   "git,-P,-C,/a/b,-c,x=y,log", "git,-C,/a,-c,x=y,log"]   # the not-caused members of RK3's F1 and U1
+        spellings = ['git,"-c",x=y,log', "git,'-c',x=y,log", "git,--config-env,a=b,log", "git,--config-env=a=b,log", 'git,-C,/a/b,"-c",x=y,log',
+                     "git,-C,/a/b,'-c',x=y,log", "git,-C,/a/b,--config-env,a=b,log", "git,-C,/a/b,--config-env=a=b,log",
+                     "git,-C,/a/b,\\-c,x=y,log"]
+        moved = ["git,log,-c", "git,-C,x,log,-c", "git,log,-c,x", "git,-C,/a/b,log,-c", "GIT,-p,log,-c,3"]   # moved from the False list: `-c` after the subcommand in the glued word
+        for text in caused + members + spellings + moved:
+            with self.subTest(text=text):
+                self.assertIs(bp.c_option_in_text(text), True)
+        for text in ("ls,-c,x", "cut,-c,1-3", "-c,git,x", "git,x-c", "git,-C,/a/b,log", "git,--git-dir=/x,log", "git;ls -c x", "git,log;ls -c x",
+                     "git,-C,/a/b log -c", "ls,-c,git"):   # no git token before the `-c`; no `-c` token; R7's decision kept (a later word)
+            with self.subTest(text=text):
+                self.assertIs(bp.c_option_in_text(text), False)
+
     def test_c_option_in_text_quoted_c(self):   # F-20261216-s6ch (R9): a quoted, escaped or ANSI-C spelling of -c in an open run
         for head in ("git ", "git --no-pager ", "git -C x ", "git -C 'a b' ", "ls; git ", 'git -C "$(git rev-parse --show-toplevel)" '):
             for spelling in ('"-c"', "'-c'", "$'-c'", '$"-c"', "\\-c", '"-c"=x', "-\\c", '-"c"', "'-'c"):
@@ -2061,9 +2086,10 @@ class GlobalCRuleTest(unittest.TestCase):
                      "cut -c 1-3 f", "wc -c f; git status", "git log; wc -c f", "echo git; ls -c x",   # -c in another program
                      "git -C x log -c", "git --git-dir=x log -c", "git --git-dir x log -c",   # value options, -c after the sub
                      "git --no-pager log -c", "git -P log -c",   # known options without a value
-                     "git -p log -c 3", "GIT,-p,log,-c,3", "git --bare log -c",   # Task 1c (R11): moved from the True list: `-p` takes no value, `log` ends the run
+                     "git -p log -c 3", "git --bare log -c",   # Task 1c (R11): moved from the True list: `-p` takes no value, `log` ends the run
+                     "GIT,-p;log -c 3",   # Task 1d: the glued `GIT,-p,log,-c,3` moved to the True list (R7': a -c token of the git word); here `-c` is a later word
                      "git diff --stat | cut -c 1-120 | head -5",   # the reported form with the spaced `cut -c`
-                     "git;ls -c x", "git,log,-c", "git,-C,x,log,-c",   # R7: `ls` and `log` are plain names that end the run
+                     "git;ls -c x", "git,log;ls -c x",   # R7 kept: the `-c` is a later word, `ls` and `log` are plain names that end the run
                      "git log; python3.13 -c 'pass'",   # R4: a program name with a dot is a plain name and ends the run
                      "git log| wc -c f", "git log& wc -c f", "git -C a; log -c a=b", "git grep -c x f"):   # R8's exception: a plain name and
                                                                                                         # trailing ; | & is no construct
@@ -2115,7 +2141,17 @@ class GlobalCRuleTest(unittest.TestCase):
         one of the two options is unknown, and ``before`` is always True. R8's exceptions (no construct): ``--git-dir=x``, a plain name with
         only trailing ``;``, ``|`` or ``&`` (product 2: the ``a<c>`` shape with those three characters), and ``/`` (Task 1b: it
         opens no shell construct, so of the 31 characters ``/`` is a non-trigger in both shapes and at every position, and
-        the other 30 are triggers (but for ``;|&`` in the ``a<c>`` shape); product 1's ``-C /tmp/log`` is no opener either)."""
+        the other 30 are triggers (but for ``;|&`` in the ``a<c>`` shape); product 1's ``-C /tmp/log`` is no opener either).
+        Product 4 (Task 1d, R7', F-20261216-e29v, the glued dimension; no filter): 4 prefixes (none, ``LANG=``, ``ls | ``, ``$(...)``)
+        x 5 git spellings (``git``, ``GIT``, ``/usr/bin/git``, ``"git"``, ``gi""t``: the raw and the quote-removed reading of the
+        word) x 5 leads (none; ``-p,``, ``--bare,``, ``--paginate,``; ``-C,/x,``) x 8 value options (``-C``, ``--git-dir``,
+        ``--work-tree``, ``--namespace``, ``--super-prefix``, ``--attr-source``, ``-c``, ``--config-env``) x 127 cells = 101600
+        texts, run under ``bounded``'s 30 CPU seconds. A cell is a value shape x a position of the ``-c`` token: the value as its
+        own comma piece, as two pieces, in the ``=`` form (3 forms x 5 values: ``a``, ``/a/b``, ``a.b``, ``a=b``, ``--git-dir=/x``
+        x 7 positions: right after the value, after a plain name, last, ``--config-env=a=b``, ``"-c"``, ``'-c'``, none) = 105,
+        the empty value x 7 positions = 7, the value in the next word x 5 values x 3 positions (``-c`` word, ``--config-env=a=b``
+        word, none) = 15. Expected, from the labels only: True iff a ``-c`` or ``--config-env`` token follows the git token in
+        the glued word, or the option is itself one of the two (so ``git,log,-c`` is True: R7' reads it whatever the run state)."""
         import string
         quote_of = {"bash -c '": "'", 'sh -c "': '"'}
         why = {}
@@ -2194,7 +2230,35 @@ class GlobalCRuleTest(unittest.TestCase):
                 check(text, label == "before" or "unknown" in (k1, k2))
         bounded(run3, 30, "the arity product did not end within its time bound")
         self.assertEqual((len(kinds), len(count3)), (35, 19600))
-        self.assertEqual(len(bad), 0, "%d of %d texts differ from the oracle" % (len(bad), total1 + total2 - dropped1 - dropped2 + len(count3)))
+        # Product 4 (Task 1d, R7', F-20261216-e29v): the glued dimension. One word holds a git token, the tokens after it, and a
+        # value option's value in each shape; expected is a function of the labels only: True iff a ``-c`` or ``--config-env``
+        # token follows the git token in the word (a placement other than ``none``) or the option itself is one of the two.
+        git_spellings = ("git", "GIT", "/usr/bin/git", '"git"', 'gi""t')
+        prefixes4 = (("", ""), ("LANG=", ""), ("ls | ", ""), ("$(", ")"))
+        leads4 = ("", "-p,", "--bare,", "--paginate,", "-C,/x,")   # none, three no-value options, a path-prefixed run
+        options4 = ("-C", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--attr-source", "-c", "--config-env")
+        values4 = ("a", "/a/b", "a.b", "a=b", "--git-dir=/x")   # plain, `/`, `.`, `=`, and the option-shaped value of RK3's texts
+        forms4 = (("piece", lambda o, v: o + "," + v), ("two-pieces", lambda o, v: o + "," + v + "," + v),
+                  ("equals", lambda o, v: o + "=" + v))   # the value in the glued word: its own piece, two pieces, the `=` form
+        glued_after = (("direct", ",-c,x,log"), ("after-name", ",log,-c,x"), ("last", ",log,-c"), ("config-env", ",--config-env=a=b,log"),
+                       ("dq", ',"-c",x,log'), ("sq", ",'-c',x,log"), ("none", ",log"))   # the glued word goes on after the value
+        sep_after = (("direct", " -c x log"), ("config-env", " --config-env=a=b log"), ("none", " log"))   # the value in the next word
+        count4 = []
+
+        def cells4(opt):
+            out = [(form(opt, val), after, label) for (_name, form), val in itertools.product(forms4, values4) for label, after in glued_after]
+            out += [(opt + ",", after, label) for label, after in glued_after]   # the empty value: the option is followed by a comma
+            out += [(opt + " " + val, after, label) for val in values4 for label, after in sep_after]   # a separate-word value
+            return out
+
+        def run4():
+            for (head, closer), git, lead, opt in itertools.product(prefixes4, git_spellings, leads4, options4):
+                for body, after, label in cells4(opt):
+                    count4.append(1)
+                    check(head + git + "," + lead + body + after + closer, label != "none" or opt in ("-c", "--config-env"))
+        bounded(run4, 30, "the glued product did not end within its time bound")
+        self.assertEqual(len(count4), 101600)
+        self.assertEqual(len(bad), 0, "%d of %d texts differ from the oracle" % (len(bad), total1 + total2 - dropped1 - dropped2 + len(count3) + len(count4)))
 
     def test_expansion_c_option(self):   # A6: a -c among the leading options of the alias expansion (after alias resolution)
         def call(aliases, name="a"):
@@ -2538,6 +2602,9 @@ def o_c_after_git(text):   # ruling N1 as read by Q-PLG-FIX (a) 2026-12-16 and p
             for k, token in enumerate(tokens):
                 # R3: a git token opens a run; its words are R7 (the tokens after it in the same word), then the words after the word
                 if o_fold(token) == "git" and o_run_holds_c(tokens[k + 1:] + words[at + 1:]):
+                    return True
+                # R7' (F-20261216-e29v): every later token of the same word that reads as -c or --config-env is a hit, whatever the run state
+                if o_fold(token) == "git" and any(t in ("-c", "--config-env") for t in tokens[k + 1:]):
                     return True
     return False
 

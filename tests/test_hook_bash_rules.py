@@ -530,6 +530,18 @@ class PlainScanNoProgramWordCOptionHookTest(HookCase):
                 self.assertEqual(self.handle(command), [])
                 self.assertNotIn("global-option.-c", self.B(command).stderr)
 
+    def test_glued_c_token(self):   # F-20261216-e29v (Task 1d, R7'): a -c token inside a comma-glued git word is read whatever the run state
+        for command in ("IFS=, ; x='git,-p,-C,--git-dir=/x,-c,core.pager=x,log'; $x", "IFS=, ; x='git,-C,/a/b,-c,core.pager=x,log'; $x"):
+            with self.subTest(command=command):
+                self.assertIn(Z6CZ_C, self.handle(command))   # through pre_bash.handle: the -c refusal line
+                r = self.B(command)   # and through the hook entry: the refusal line on stderr, exit 2
+                self.assertEqual(r.returncode, 2)
+                self.assertIn(Z6CZ_C, r.stderr)
+        for command in ("IFS=, ; x='git,-p,-C,--git-dir=/x,log'; $x", "IFS=, ; x='git,-C,/a/b,log,x'; $x"):   # no -c token: no -c line
+            with self.subTest(command=command):
+                self.assertNotIn(Z6CZ_C, self.handle(command))
+                self.assertNotIn("global-option.-c", self.B(command).stderr)
+
     def test_D3c_controls(self):
         for command, want in (("LANG='git a=b push'", [Z6CZ_W]),   # no -c
                               ("LANG=x", []),   # no git

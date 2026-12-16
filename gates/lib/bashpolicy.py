@@ -870,7 +870,11 @@ def c_option_in_text(text: str) -> bool:
     run awaits a value; some run is open; some run is open to the end), never one scan per git word. The tokens after a ``git``
     token inside its own word are the first words of its run (R7, decision of 2026-12-16: ``LANG=git,-c,a=b,push`` holds
     ``-c``, and ``git;ls -c x`` does not, since ``ls`` ends the run; an unknown option among those tokens keeps the run open to the end of
-    the view too, R11). The ``git`` tokens of a word (and the tokens after them,
+    the view too, R11). R7' (F-20261216-e29v, hooks 32): those tokens come from ``_runs``, which also cuts a value at ``/``, ``.``
+    and ``=``, so the run state of the tokens cannot be trusted to line up with git's words (``git,-C,/a/b,-c,x=y,log``,
+    ``GIT,-p,-C,--git-dir=/x,-c,3``); so every token after a ``git`` token in its own word that reads as ``-c`` or
+    ``--config-env`` is a hit whatever the run state (fail closed: ``git,log,-c`` holds ``-c`` too), while the words after the
+    word keep their run state (``git;ls -c x`` stays unrefused). The ``git`` tokens of a word (and the tokens after them,
     R7) are read with the word's quote characters and backslashes dropped (R3'), so that ``gi""t -C '/a b' -c a=b log``, whose
     raw view holds no ``git`` token and whose quote-removed view splits the value ``/a b`` into two words, still holds ``-c``
     (the old reading held it; fail closed). Linear."""
@@ -887,9 +891,9 @@ def c_option_in_text(text: str) -> bool:
                 own_awaiting = own_opened = own_loose = False
                 for n in range(first_git, len(gtoks)):
                     if n > first_git:
-                        hit, own_awaiting, own_opened, own_loose = _c_step(gtoks[n], own_awaiting, own_opened, own_loose)
-                        if hit:
+                        if gtoks[n] in ("-c", "--config-env"):   # R7': a -c token after a git token of its own word is a hit, whatever the run state
                             return True
+                        _hit, own_awaiting, own_opened, own_loose = _c_step(gtoks[n], own_awaiting, own_opened, own_loose)   # R7': only the run state of the later tokens (the hit is read above)
                     if _fold(gtoks[n]) == "git":
                         own_opened = True
                 now_awaiting = now_awaiting or own_awaiting

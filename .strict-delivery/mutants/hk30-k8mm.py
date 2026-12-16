@@ -41,8 +41,14 @@
 # dropped hk30-k8mm.K33: proven 6913bc73, KILLED on both interpreters (mutations/hk30-k8mm-r1b.md, /private/tmp/claude-501/hk32kc.7ltwWx/hk30-k8mm.K33.out); owner Q-CB-D1 (a), lines 118 and 121
 # dropped hk30-k8mm.K34: proven 6913bc73, KILLED on both interpreters (mutations/hk30-k8mm-r1b.md, /private/tmp/claude-501/hk32kc.7ltwWx/hk30-k8mm.K34.out); owner Q-CB-D1 (a), lines 118 and 121
 
-M = {}
+# Fix round 1d id (hk32 implementer K3, F-20261216-e29v: R7', a -c token inside a comma-glued git word is a hit whatever the run state): K35 the new condition.
+M = {
+    # c_option_in_text (R7', round 1d): the tokens after a git token in its own word
+    'hk30-k8mm.K35': ('gates/lib/bashpolicy.py', 'if gtoks[n] in ("-c", "--config-env"):', 'if gtoks[n] not in ("-c", "--config-env"):'),   # the -c token test of the glued word
+}
 
-KILL = {}
+KILL = {
+    'hk30-k8mm.K35': ("tests.test_bashpolicy",),
+}
 
-GUARD = ()
+GUARD = ('hk30-k8mm.K35',)
