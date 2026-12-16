@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261205-ebuj
-status: open
+status: closed
 source: CImut final review (CImut-final-review.md) F1
 severity: HIGH
 class: "interpreter identity taken from a fixed path: tests/test_ci_proofs.py:24 (assertion :252)"
@@ -13,11 +13,17 @@ owner:
   task: CImut-T1
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 4a4d1d9c0e4037256b84eb0c0ed3f54f4f8a48f7
+  - 39261e460a92ec6ec84b71b41d1d008bc5fc706b:.strict-delivery/state/plans/2026-10-31-strict-delivery-framework/mutations/F-20261205-ebuj.md
 history:
   - status: open
     sha: 7c81f67e5cdffe45c33cf00ddb06a8c66abb2e87
     by: stream-ci-CImut-controller
+  - status: closed
+    sha: 4450515bed71db8eb89e375befaa7d45c50e82a4
+    by: controller-docs-5
 review_round: 1
 caused_by_change: true
 dimension: interpreter identity
+resolved_by: 2026-10-31-strict-delivery-framework

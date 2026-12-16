@@ -1,0 +1,33 @@
+schema: finding/1
+id: F-20261216-rfh8
+status: fixed-unpinned
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/docs-d5-delta-review-1b.md B2
+severity: LOW
+class: "construct form x position where the hook reads a word to refuse: members missing from F-20261216-ikgj's class statement: the program word itself (`g${X:-it} push origin main`, `g* push origin main`, `$G push origin main` exit 0 where `git push origin main` exits 2); not in Task ugj3's Rule reader list or U2"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: D5
+pin: null
+ruling: null
+evidence:
+  - 4fbbbd4e6c9dc377405bc4c30be1e5339bcff62c
+history:
+  - status: open
+    sha: 41dd040df885ab48957ebea7b8a8c502083ab716
+    by: controller-docs-5
+  - status: planned
+    sha: 4fbbbd4e6c9dc377405bc4c30be1e5339bcff62c
+    by: controller-docs-5
+  - status: in-progress
+    sha: 4fbbbd4e6c9dc377405bc4c30be1e5339bcff62c
+    by: controller-docs-5
+  - status: fixed-unpinned
+    sha: 4fbbbd4e6c9dc377405bc4c30be1e5339bcff62c
+    by: controller-docs-5
+review_round: 2
+caused_by_change: false
+dimension: construct form x position where the hook reads a word to refuse

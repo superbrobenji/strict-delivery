@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261125-gbq9
-status: open
+status: closed
 source: R2.3 implementer report (residual/R2.3-impl.md, F-R23-1)
 severity: HIGH
 class: "F1 make_repo writes .strict-delivery/context.yml: tests/test_schema_lib.py Files test_F1_path_items, test_F5_symlinked_path_item_is_listed; tests/test_context_lib.py Load (7 tests); fixed narrowly in R2.3 commit 9647380 outside a fix round"
@@ -16,11 +16,17 @@ owner:
   task: R2.1
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 9647380b151d95dd3b843c412d799addf121b853
+  - 0d48439a7fffbe6006ac326174976e749abed070:tests/test_schema_lib.py
 history:
   - status: open
     sha: 1df729587a5fe7a8c20b9a63c67a01cd9badf355
     by: stream-residual
+  - status: closed
+    sha: 4450515bed71db8eb89e375befaa7d45c50e82a4
+    by: controller-docs-5
 parent: F-20261125-gn7w
 caused_by_change: true
 dimension: F1
+resolved_by: 2026-10-31-strict-delivery-framework
