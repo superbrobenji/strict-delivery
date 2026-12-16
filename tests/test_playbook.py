@@ -4388,20 +4388,41 @@ D5_PINS = [
      "F-20261216-ppgn, F-20261216-vbqj. #78's head 9aa10856 and #91's head 4711703f add none.", None, 1),
     ("E5h", PLAN_DOC, "### Task 3b.3-G: 3b.3 follow-up: run-time spellings, the deferred generators and the open hook "
      "gaps (stream `hooks`)", None, 1),
+    # Task D5.2 (the class ugj3 + 33an): E5' replaces D5.1's Carried and Order bullets, E6' its Task ugj3 section.
     ("E5", PLAN_DOC, "- Carried (on main at 0d48439a; #78's head 9aa10856 and #91's head 4711703f add none): "
+     "F-20261213-tfnh MEDIUM (relative script words after a stdin feed into a shell whose working directory changes "
+     "other than by a cd word); LOW F-20261213-emnr, F-20261213-p7vn, F-20261213-xd3h, F-20261215-3tc8, "
+     "F-20261215-5v77, F-20261215-a5a7. F-20261215-33an moved to Task ugj3 below (program controller, 2026-12-16).",
+     "- Carried (on main at 0d48439a; #78's head 9aa10856 and #91's head 4711703f add none): "
      "F-20261215-33an HIGH (a checked git or gh command word spelled through a run-time construct, `${..}`, `$VAR`, "
      "`$(..)`, backticks, `$'..'`, globs or braces, passes the whole Bash hook); F-20261213-tfnh MEDIUM (relative "
      "script words after a stdin feed into a shell whose working directory changes other than by a cd word); LOW "
-     "F-20261213-emnr, F-20261213-p7vn, F-20261213-xd3h, F-20261215-3tc8, F-20261215-5v77, F-20261215-a5a7.", None, 1),
-    ("E6", PLAN_DOC, "### Task ugj3: the Bash hook refuses an expansion where a git option can stand (stream `hooks`)",
-     None, 1),
-    ("E6", PLAN_DOC, "- Produces: for every git call the hook reads, plain or not, the line `FAIL "
+     "F-20261213-emnr, F-20261213-p7vn, F-20261213-xd3h, F-20261215-3tc8, F-20261215-5v77, F-20261215-a5a7.", 1),
+    ("E5o", PLAN_DOC, "- Order: no owner answer schedules it. Its records are LOW and MEDIUM only, registered against "
+     "this named task, so none of them holds the v0.1 tag (stream-common lines 11 and 78). Task ugj3 below takes "
+     "F-20261215-33an (HIGH) with F-20261216-ugj3, under one rule over their class.",
+     "- Order: no owner answer schedules it. 33an is an open HIGH, so before the v0.1 tag it needs closing evidence, a "
+     "fix or an owner ruling (stream-common line 11); that question is the program controller's "
+     "(v01-remaining-work.md section 1, G3). Task ugj3 below is a separate class: an expansion in git's option run, "
+     "not a command word.", 1),
+    ("E6h", PLAN_DOC, "### Task ugj3: the Bash hook refuses a run-time construct where it reads a git or gh word "
+     "(ugj3 + 33an, stream `hooks`)",
+     "### Task ugj3: the Bash hook refuses an expansion where a git option can stand (stream `hooks`)", 1),
+    ("E6", PLAN_DOC, "- Produces: for every git or gh call the hook reads, plain or not, the line `FAIL "
+     "hook.bash.run-time-word: <the construct as written> stands where the hook reads a git or gh word; write the word "
+     "literally; <_WAY>`, one line per construct; no other verdict changes, so a command the hook passes today with "
+     "no construct in a checked word still passes.",
+     "- Produces: for every git call the hook reads, plain or not, the line `FAIL "
      "hook.bash.global-option.expansion: <the expansion as written> stands where a git option can; write the option "
      "literally; <_WAY>`, one line per expansion; no other verdict changes, so a command the hook passes today with "
-     "no expansion in git's option run still passes.", None, 1),
-    ("E6", PLAN_DOC, "| U1 | expansion form | `$NAME`, `${NAME}`, `${NAME:-w}` and every other `${..}` operator, `$1`, "
+     "no expansion in git's option run still passes.", 1),
+    ("E6", PLAN_DOC, "| U1 | construct form | `$NAME`, `${NAME}`, `${NAME:-w}` and every other `${..}` operator, `$1`, "
+     "`$@`, `$*`, `$(..)`, backticks, `$((..))`, `$'..'`, `$\"..\"`, a glob (`*`, `?`, `[..]`), a brace expansion "
+     "(`{a,b}`), a tilde, a process substitution (`<(..)`, `>(..)`) | refused in every position of U2 | "
+     "test_runtime_word_matrix (seeded, generated as U1 x U2 x U3) |",
+     "| U1 | expansion form | `$NAME`, `${NAME}`, `${NAME:-w}` and every other `${..}` operator, `$1`, "
      "`$@`, `$*`, `$(..)`, backticks, `$((..))`, `$'..'`, `$\"..\"` | refused in every position of U2 | "
-     "test_ugj3_expansion_matrix (seeded, generated as U1 x U2 x U3) |", None, 1),
+     "test_ugj3_expansion_matrix (seeded, generated as U1 x U2 x U3) |", 1),
     ("E7a", PLAN_DOC, "Registration after the tag (owner, 2026-12-16, Q-PROG-REG: \"the plan is to migrate the "
      "framework dev over to the plugin and framework after v0.1 tag so we can register after v0.1\"): v0.1 ships with "
      "program `20261110-v01` unregistered; the manual equivalents below hold through the release, Task 6R.3's Step 6 "
@@ -4424,6 +4445,7 @@ D5_PINS = [
 ]
 D5_CTX = {
     "E5h": ("- Steps: review 1b64f68 first (task review tier2), then the rest; table run on CI.", None),
+    "E6h": ("Task ugj3 below takes F-20261215-33an (HIGH) with F-20261216-ugj3, under one rule over their class.", None),
     "E7a": (None, "Until then the manual equivalents below apply:"),
     "E7b": ("  - The cleanup PR follows Q-Pplan-9 (a).", None),
     "E8": (None, "**Files:** - Delete: `.claude/skills/strict-delivery-repo/SKILL.md`"),
@@ -4460,6 +4482,12 @@ class PlanD5TextTest(unittest.TestCase):
 
     def test_d5_E5(self):
         self.d5_check("E5")
+
+    def test_d5_E5o(self):
+        self.d5_check("E5o")
+
+    def test_d5_E6h(self):
+        self.d5_check("E6h")
 
     def test_d5_E6(self):
         self.d5_check("E6")
