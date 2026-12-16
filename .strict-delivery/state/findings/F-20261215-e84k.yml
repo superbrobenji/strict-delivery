@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261215-e84k
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c51-4e1-g1a2-rev.md RG1a2-1 (C145, task review round 2 of Task 4e.1, part G1a-2)
 severity: MEDIUM
 class: "printed-texts: texts upgrade prints (refusal, note and output texts) that carry no planted-bug id, because the table generator (ch/c50-g1a-gen.py) visits a text only under a raise, a refusal return, a REFUSERS call or an append on four names (stream-common :70, :79, :100 one id per distinct message): gates/tools/upgrade.py :649, :689, :743 (dup :890), :745, :749, :750, :756 (:897 same template), :864, :888 at 54e1a5a8, plus every member the fixed generator emits over :1-937 (C145 names :167, :303, :374, :375 for :1-510); sibling record RG1a1-2 (FAIL-line ids) is the same class"
@@ -28,11 +28,16 @@ owner:
   task: 4e.1
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - "7738eab2"
 history:
   - status: open
     sha: 0b345812fa4aa58d78123e3e198345914dc4bb48
     by: stream-config-52
+  - status: closed
+    sha: 9d39662aceb62adc6c09046f85a74945521ae197
+    by: "stream-config-57 (its children F-20261215-vxu4 and -jyif closed; FX3a 7738eab2; the open members registered against the v0.1.1 follow-ups row, owner answer Q-CFG54-1 (a))"
 review_round: 2
 caused_by_change: true
 dimension: texts upgrade prints x planted-bug ids
+resolved_by: 2026-10-31-strict-delivery-framework

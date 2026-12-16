@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261215-h53w
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c52-4e1-dra.md DRA-4 (C151, delta review round 3 of Task 4e.1, part G1a fix FX1)
 severity: LOW
 class: "table header claims that no longer match the table or the code: .strict-delivery/mutants/4e.1.py :6-8 (tag matrix claim contradicting :53-56), :69-70 (the dup:468 note after FX2a), the header's :NNN test-file line numbers (those of af4e1e30)"
@@ -16,11 +16,17 @@ owner:
   task: 4e.1
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - "7738eab2"
+  - "129ec886"
 history:
   - status: open
     sha: d4768377cd683552bf9cdc2720649de65d58f408
     by: stream-config-53
+  - status: closed
+    sha: 9d39662aceb62adc6c09046f85a74945521ae197
+    by: "stream-config-57 (FX3a 7738eab2 and the header text commit 129ec886; delta review round 4 R4-B ch/c54-4e1-r4b.md (C158) clean on h53w; the round's open LOWs registered against the v0.1.1 follow-ups row, owner answer Q-CFG54-1 (a))"
 review_round: 3
 caused_by_change: true
 dimension: table header text x regeneration
+resolved_by: 2026-10-31-strict-delivery-framework

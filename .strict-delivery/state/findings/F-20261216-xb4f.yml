@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261216-xb4f
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c57-4e1-rev-w01.md F-C171-1 (C171, task review of Task 4e.1 part G2d with the later w01 lines)
+severity: MEDIUM
+class: "a pinned outcome digest that embeds an operating-system error text (strerror), which differs between macOS and Linux: tests/test_upgrade_path_matrix_w01.py :39 W0_DIGEST fcb2f68e74ffe1f1 over CFG, REC, FMR, CTX S8 at W0 (`cannot read (Operation not supported on socket)`, gates/lib/managed.py:367; Linux gives ENXIO, so test_pm_w01_digests cannot pass on the ubuntu CI cell; caused by 0101f895), and every other pinned digest of the three matrix modules (C, W1, W2, W3) whose cells print such a text; a difference class (:115): closed by one rule over every strerror text, not by members"
+siblings: []
+cites:
+  - file: tests/test_upgrade_path_matrix_w01.py
+    lines: "39"
+    sha: 0101f895
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 9d39662aceb62adc6c09046f85a74945521ae197
+    by: stream-config-57
+review_round: 2
+caused_by_change: true
+dimension: pinned digests x platform error texts

@@ -1,0 +1,29 @@
+schema: finding/1
+id: F-20261216-7rvp
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c57-4e1-r2-fxa.md C173-2 and U2 (C173, delta review round 2 of Task 4e.1, fix part A)
+severity: LOW
+class: "comments in the C module that state more than the code asserts: tests/test_upgrade_path_matrix.py :1009 (\"nothing is pinned\" for the 25 Q-CFG55 cells, while the C digest pins their `no changes` outcome) and :910 (\"the old one is gone\", stronger than the assertion)"
+siblings: []
+cites:
+  - file: tests/test_upgrade_path_matrix.py
+    lines: "1009"
+    sha: 3c0927bb
+  - file: tests/test_upgrade_path_matrix.py
+    lines: "910"
+    sha: 3c0927bb
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 9d39662aceb62adc6c09046f85a74945521ae197
+    by: stream-config-57
+review_round: 2
+caused_by_change: true
+dimension: matrix comments x what the tests assert

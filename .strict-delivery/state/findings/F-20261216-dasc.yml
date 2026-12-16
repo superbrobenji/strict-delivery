@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261216-dasc
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c57-4e1-rev-w01.md F-C171-2 (C171, task review of Task 4e.1 part G2d)
+severity: LOW
+class: "vacuous checks in the W0 cells: tests/test_upgrade_path_matrix_w01.py :153 `w0_control` never sets root0 or out0, so the 7 W0 controls' \"plan wrote nothing\" compares a snapshot with itself; `fired` is printed but not asserted for 61 W0 cells (caused by bc3104dc; the members and the search are in the report)"
+siblings: []
+cites:
+  - file: tests/test_upgrade_path_matrix_w01.py
+    lines: "153"
+    sha: bc3104dc
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 9d39662aceb62adc6c09046f85a74945521ae197
+    by: stream-config-57
+review_round: 2
+caused_by_change: true
+dimension: matrix assertions that cannot fail
