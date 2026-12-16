@@ -4,8 +4,8 @@
 # Rules (stream-common): r84.1 per-operand ids only on guard conditions (refusal, permission, path and safety checks), one hand-picked
 # id for every other condition; r84.2 boundary variants only (`>`/`>=`, `<`/`<=`, `==`/`!=`, `in`/`not in`, `is`/`is not`; for `!=` the
 # variant is `==` only); r84.4 one id per condition where an existing generated test matrix enumerates the operand (the tag matrix
-# test_tag_classes_generated of tests/test_upgrade.py :939 enumerates the tag classes of `_tag_error`, `_tag_reason`, `_markdown_reason`,
-# `_newer`); r89.5 no id on a line whose finding was fixed with a red-on-parent transcript; r100 no id for a call, constant or argument
+# test_tag_classes_generated of tests/test_upgrade.py :986 enumerates the tag classes of `_tag_reason` and `_newer` only: its KINDS (:925) hold no markdown kind
+# and `buildable` (:942) drops the config kind, so `_tag_error` and `_markdown_reason` are not enumerated, see the FX1 paragraph below); r89.5 no id on a line whose finding was fixed with a red-on-parent transcript; r100 no id for a call, constant or argument
 # that is not a condition or guard statement, one id per distinct message (duplicates dropped); an `if` or `except` that guards a refusal
 # is one id (its test negated or neutralised, or the clause stops matching: the table's convention of 4e.1-m.py), and that id is also the
 # guard statement's (the same mutation, so a second id is dropped as identical); a guard statement with no condition of its own (the
@@ -52,8 +52,8 @@
 # r70) and `id text` (the first argument of UpgradeError(...) and _fail(...), the id of a FAIL line): 47 new candidates, 42 text and 5 id text. Ids 4e1u-221 to 4e1u-241 are
 # added (21 ids; M and KILL 241, GUARD 119); no id of 001-220 is changed or dropped. GUARD gains: 4e1u-216 (`sub == "apply"` decides whether anything is written: Decision
 # (controller), run 51); the two guard operands `m is None` of :175 and :307, 4e1u-240 and -241 (r84.4 does not reach them: the generated tag matrix test_tag_classes_generated
-# of tests/test_upgrade.py :939 builds no config kind, :895, and no markdown kind, :878; a scratch script found every other r84.4 operand, :285 :292 of the tag matrix and :585
-# :628 of the hooks product :1809, taking both values over its cells); and the ids of the guard statements and guard constants that are FAIL-line ids (r100: :49 :53 :180 -> 4e1u-221,
+# of tests/test_upgrade.py :986 builds no config kind, `buildable` :942, and no markdown kind, KINDS :925; a scratch script found every other r84.4 operand, :285 :292 of the tag matrix and :585
+# :628 of the hooks product test_upgrade_hooks_dirs_product :1869, taking both values over its cells); and the ids of the guard statements and guard constants that are FAIL-line ids (r100: :49 :53 :180 -> 4e1u-221,
 # -222, -223; WRITE_ID and DIFF_ID -> 4e1u-233, -234; :928 -> 4e1u-239). Message and output-format ids are not guards.
 # The 47 new candidates, each with its id or its reason (r70 duplicate, r100 not printed or not a condition or guard statement, r89.5 as above):
 #   planted: :49 4e1u-221, :53 -222, :180 -223 (the FAIL-line ids upgrade.input, upgrade.config, upgrade.migrate.), :649 -226 (the note: r89.5 would allow none, one id per distinct
@@ -67,7 +67,8 @@
 #   r100 not printed, or not a condition or guard statement: :167 (the line written into the config file), :303 :240 :290 :309 :345 (the tag values compared with the tag and passed as
 #     the arguments of the planted messages), :277 (a pattern), :366 `"---\n"` (the delimiter of the written file), the `"\n"` split and join separators of file text :157 :168 :302
 #     :321 :328 :366 :498 :504 :846 and the one of `FRONT + "\n"` :667 (not printed), :150 `" "` (an operand of 4e1u-033's tuple), :163 `" \t"` (the strip characters), the `": "` of
-#     :559 and :819 (dup:468; :559 is the strip of `_plan_ci`, a constant of no condition since FX2a, 4e1u-145 dropped below; :819 is inside the condition 4e1u-193).
+#     :559 and :821 (since FX2a the :468 and :559 `": "` strips are gone, as 4e1u-123 and -145 below; the one left is the `": "` of the condition `ln.reason.startswith(p + ": ")`, now :821,
+#     a comparison constant inside the condition 4e1u-193; its row in the generator's output is classed `comparison constant`, not a duplicate).
 #   r89.5 as above: :394 `" and "` and `", "` (the joiners of LISTED_TEXT, whose texts are 4e1u-225's).
 # Round-3 fix FX2a (config run 52; F-20261215-bz5p, -cdei, -a954): three dead arms of upgrade.py are removed (stream-common :77; git grep of the raises of
 # managed._inspect in gates/lib/managed.py: every ManagedError it raises is `"%s: cannot read (%s)" % (path, e.strerror)`, so the text always starts with the
@@ -78,6 +79,21 @@
 # dropped 4e1u-145: the condition `str(e).startswith(path + ": ")` of `_plan_ci` (:559) is removed for the same reason; test_ci_unreadable_file asserts its result.
 # 4e1u-047, -048 (`_emit`'s except clause) and -053 (`_plan_config`'s) are no longer unreached: tests.test_upgrade.test_fake_migration_unemittable_row_refused and
 # test_config_unreadable_refused kill them (the observation of the 1a-1 header above is closed).
+# Round-3 fix FX3a (config run 53; F-20261215-vxu4, -952c, -h53w): the generator is now ch/c53-g1a-gen-fx3.py and its output ch/c53-g1a-gen-fx3.out, a total classification of
+# gates/tools/upgrade.py (lines 1-940): every str constant outside a docstring (316), every condition (if, elif, while, ifexp test, comprehension if, and/or operand, comparison operator,
+# except clause: 101 + 23 + 18 + 84 + 144 + 29 = 399 rows, `and`/`or` operands and comparisons counted as the file's ast holds them) and every call of a FAIL-id builder (9) is one row, 724 in all, and
+# each row is an `id NNN` of this table (the id's changed region lies in the row's node, or the node in the region) or a reason of the closed list printed in the output's header (docstring,
+# duplicate text of id N, dict key, comparison constant, git argument, codec name, r100 argument, r84.1, r84.2 equivalent, r84.4 enumerated by a generated matrix, r89.5 reading, id flows
+# from callers); no row is suppressed by where it stands (a constant below a `%` template's arguments, in a tuple, in a loop's literal is its own row: DRA-1). The FAIL-id rule is derived by
+# reading result.py and upgrade.py (the callee list is printed: UpgradeError, _fail, run_check, _input_fail, _own_result, run_gate, Line, Result.fail, Result.passed), not a hand list: DRA-2.
+# Counts per class: id 382, r100 argument 81, comparison constant 67, r89.5 reading 47, docstring 46, r84.1 36, dict key 29, git argument 14, duplicate text of id 6, r84.4 6, r84.2 equivalent 4,
+# codec name 4, id flows from callers 2 (UNCLASSIFIED 0); the sha256 of the printed rows is 67839f5a...6ec3, identical on /usr/bin/python3 (3.9) and /opt/homebrew/bin/python3.13 (ids 244 and 245
+# are the only new ids: the check names `"doctor"` and `"run_all"` of `_checks`, in GUARD, KILL tests.test_upgrade_apply). FX3b (a3e83dd0) added two lines to upgrade.py between :741 and :744 (a docstring
+# sentence and `_exact("plan", plan, UpgradePlan)` at :744): every `:NNN` of upgrade.py in this header that is above :741 is unchanged, and a `:NNN` of this header below it is the line at
+# the head of the commit that wrote it (the rows of the output carry the lines of the head the generator ran on, 4e.1.py ids 242 and 243 are the two FX3b ids). The printed members of DRA-1 and
+# their asserting tests are in the output (r100 argument rows): `", "` :94 test_exact_types_opts, `", "` :890 test_apply_write_failure_lists_two_written_paths, `"schema"` :176/:179 and
+# `"framework_version"` :238 test_config_refused_tag_classes, test_config_refused_invalid, test_config_framework_version_empty, the role names of :382-387 and FILE_KEYS :373 (the roles
+# `claude-block`, `gitignore-block`, `hook` and the three-role joiner `", "` of :394 have NO asserting test: reported to the controller as a proposed task, not planted here).
 M = {
     '4e1u-001': ('gates/tools/upgrade.py', 'USAGE = ("usage: python3', 'USAGE = ("usagX: python3'),
     '4e1u-002': ('gates/tools/upgrade.py', 'ARGV_TEXT = "upgrade: argv: must be a list of str', 'ARGV_TEXT = "upgrade: argv: must be a list of strX'),
