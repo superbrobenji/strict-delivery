@@ -6716,10 +6716,10 @@ Common rows, not repeated per task, for every row added on 2026-11-29 (this stre
 - Produces: mutation jobs 4 to 12, timeout 90 (`L:1442 "Merged #49 (CIcap, mutation jobs 4 to 12, timeout 90)"`).
 - Steps: COMPLETE.
 
-### Task CIcap2: CI mutation capacity for PR-bash and PR-4d
+### Task CIcap2: CI mutation capacity for PR-bash and PR-4d — RETIRED (merged #63 as a stopgap; its 20 fixed jobs were removed by CImut, #72; R-PB, owner Q-FW-ENF (a), 2026-12-16: CI runs no planted-bug job)
 
 - Files: `.github/workflows/strict-delivery.yml`, `tests/test_ci_mutants.py`, `tests/test_self_adoption.py` (as CIcap; to settle in the task).
-- Batch (stream-common line 82): its own pull request (open; program controller, 2026-11-29).
+- Batch (stream-common line 82): its own pull request, merged as #63; retired, no step is open.
 - Owner answers applied: none direct; program controller decisions under Q-CFG19-1: `L:1591 "option (a), CIcap2: parts 12 to 20"`, corrected `L:1593 "(B) 20 parts at 240 min"`, then `L:1603 "CIcap2 timeout 330 min, not 240"` (2026-11-29). The weight-aware split stays in wave 2 (same line).
 - Consumes: `tests/ci_mutants.py` `split` (CI3). Produces: 20 mutation parts, job timeout 330 min (under GitHub's 360), the measured per-id rates in the PR body.
 - Input domain: parts value 20 against the job matrix and `split(ids, parts)`; timeout literal; ids per part for the 427-id and 1,000-id tables (no empty part, every id once); K1-K3.
@@ -6799,12 +6799,12 @@ Each changed text has its own pin, red on the parent, listed in the docs stream'
 **Interfaces:**
 - Consumes: the spec's section 10 paragraph "Plan line" (Task D1); the one-line Brief pattern of `program:` and `stream:` in `gates/lib/dispatch.py`; the blob id of `receipts.record`; the path walk of `project_block_errors`.
 - Produces: `gate_dispatch`'s line `dispatch.plan`; the keys `dispatch.plan_roles`, `dispatch.plan_dirs` and `dispatch.plan_max_bytes` with their defaults in `gates/lib/config.py` and `gates/schemas/config.yml`; this repository adds `.superpowers/sdd` to `dispatch.plan_dirs`.
-- Files: `gates/lib/dispatch.py`, `gates/gate_dispatch.py`, `gates/lib/config.py`, `gates/schemas/config.yml`, `tests/test_dispatch_lib.py`, `tests/test_gate_dispatch.py`; no change to `gates/hooks/pre_agent.py` or `gates/tools/init.py`; `doctor`'s `WARN dispatch.plan` line waits for #78 (`gates/tools/doctor.py`).
+- Files: `gates/lib/dispatch.py`, `gates/gate_dispatch.py`, `gates/lib/config.py`, `gates/schemas/config.yml`, `tests/test_dispatch_lib.py`, `tests/test_gate_dispatch.py`; no change to `gates/hooks/pre_agent.py` or `gates/tools/init.py`; `doctor`'s `WARN dispatch.plan` line waits for #78 (`gates/tools/doctor.py`). When the line lands, H1 also names `gate_dispatch` (`dispatch.plan`) in SD-R4's `enforced by` cell of `playbook/rules.md` and in spec section 8's sentence on SD-R4's enforcer (spec :510), with their pins in `tests/test_playbook.py` (`SD_R4_ENFORCER`).
 - Order: after D1 merges, before the v0.1 tag. The hooks stream plans it in full with superpowers:writing-plans, one row per value (stream-common line 113), before dispatch.
 
 | # | dimension | values | expected verdict | test |
 |---|---|---|---|---|
-| P1 | line count, plan role | 0 lines; 1; 2 or more | FAIL "holds no line 'plan: <path> sha=<sha> task=<id>'"; next check; FAIL "holds 2 'plan: ' lines" | test_plan_line_missing, test_plan_line_one, test_plan_line_two |
+| P1 | line count, plan role | 0 lines; 1; 2 or more | FAIL "holds no line 'plan: <path> sha=<blob> task=<id>'"; next check; FAIL "holds 2 'plan: ' lines" | test_plan_line_missing, test_plan_line_one, test_plan_line_two |
 | P1b | line count, other role | 0; 1 | PASS; checked as for a plan role | test_plan_line_other_role_absent, test_plan_line_other_role_checked |
 | P2 | token shape | keys out of order; unknown key; sha not 40 lowercase hex (7-39 hex, 64 hex, uppercase); task empty | FAIL naming the key | test_plan_token_shape (generated, one case per value) |
 | P3 | path form | absolute; `..` component; backslash; control character; empty component; under no `dispatch.plan_dirs` entry | FAIL "not a normalised path under plan_dirs" | test_plan_path_form (generated over the mutation kinds of `_project_prompt`) |

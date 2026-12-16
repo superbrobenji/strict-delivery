@@ -4,6 +4,7 @@ first_table_header, rules_problems). Every expected value below (header, ids, sp
 derivation table of `profiles` and `enforced by`, `source`, the fixed set) is a literal from the plan and spec, never
 read back from the file or the helpers. Bad samples are built from GOOD, a well-formed sample written here, by one
 change each, and assert their exact problem kinds."""
+import hashlib
 import os
 import random
 import re
@@ -4052,11 +4053,13 @@ FE_PINS = [
      "4.1): a planted bug runs only locally while its test is written, proves the test with a transcript, and is "
      "dropped in the same commit; no CI job runs planted bugs. Sections 9.1 and 9.2 and the items V2-57, V2-60, "
      "V2-61, V2-64, V2-65, V2-66, V2-69 and V2-70 are revised in place. The rest of this spec's CI mutation text is "
-     "withdrawn, and the v0.2 plan's spec-edit list rewrites it: section 9.3's `mutation job` row (no profile has "
-     "one); section 9.5's `mutants` job kind, `python3 -m gates mutants`, its result record and the mixed-kind edge "
-     "case; section 9.6's mutation job names; section 11's mutation entries for v0.1 section 5, section 12 and "
-     "Appendix A; and section 13.2's OQ-3 and BQ-10 call, where v0.1 section 13a's local transcript stands.",
-     None, 1),
+     "withdrawn, and the v0.2 plan's spec-edit list rewrites it: section 7.5's `gates mutants` among the commands "
+     "`gates timeuse` recognises; section 9.3's `mutation job` row (no profile has one) and the builder's choices "
+     "that bound its cells; section 9.5's `mutants` job kind, `python3 -m gates mutants`, its result record and the "
+     "mixed-kind edge case; section 9.6's mutation job names; section 11's mutation entries for v0.1 section 5, "
+     "section 12 and Appendix A; and section 13.2's OQ-3 and BQ-10 call, where v0.1 section 13a's local transcript "
+     "stands.",
+     "row (no profile has one); section 9.5's `mutants` job kind", 1),
     ("V3", V02_DOC, "### 9.1 V2-50: no mutation job; planted bugs are proved locally",
      "### 9.1 V2-50: mutation tests per pull request", 1),
     ("V4", V02_DOC, "Decided (revised 2026-12-16, owner Q-FW-ENF (a)): init's CI template runs no mutation job; a "
@@ -4115,8 +4118,9 @@ FE_PINS = [
     ("V18", V02_DOC, "- V2-72, a transcript for a planted bug with no finding (owner Q-FE-3 (a), 2026-12-16; "
      "framework-enforcement design section 4.5, task D2): `mutation-transcript/1`'s required `FINDING` line gains a "
      "`PLANTED <task> <id>` alternative for a planted bug that proves a new test, and the transcript records the "
-     "head sha the run used and one failing RUN 2 per supported runtime. Builder's choice: the `PLANTED` line's "
-     "grammar. Stage F, with V2-64.", None, 1),
+     "head sha the run used, one failing RUN 2 per supported runtime, and the runner output file it was checked "
+     "against. Builder's choice: the `PLANTED` line's grammar. Stage F, with V2-64.",
+     "head sha the run used and one failing RUN 2 per supported runtime.", 1),
     ("V19", V02_DOC, "| V2-50 | no mutation job; local proof of planted bugs | Stage F | 9.1 |",
      "| V2-50 | mutation tests per PR on CI | Stage F | 9.1 |", 1),
     ("U1a", PD_DOC, "`program create` refuses (through `breakdown_errors` in `gates/lib/breakdown.py`) a breakdown "
@@ -4134,6 +4138,21 @@ FE_PINS = [
      "(b), Q-FE-3 (a), Q-FE-4 (a), 2026-12-16)", None, 1),
     ("P1", PLAN_DOC, "### Task D1: R-PLAN and R-PB framework text (stream `docs`, PR D4)", None, 1),
     ("P1", PLAN_DOC, "### Task H1: the `dispatch.plan` line (stream `hooks`)", None, 1),
+    ("P1", PLAN_DOC, "`doctor`'s `WARN dispatch.plan` line waits for #78 (`gates/tools/doctor.py`). When the line "
+     "lands, H1 also names `gate_dispatch` (`dispatch.plan`) in SD-R4's `enforced by` cell of `playbook/rules.md` and "
+     "in spec section 8's sentence on SD-R4's enforcer (spec :510), with their pins in `tests/test_playbook.py` "
+     "(`SD_R4_ENFORCER`).", None, 1),
+    ("P1", PLAN_DOC, "| P1 | line count, plan role | 0 lines; 1; 2 or more | FAIL \"holds no line 'plan: <path> "
+     "sha=<blob> task=<id>'\"; next check; FAIL \"holds 2 'plan: ' lines\" |", "sha=<sha>", 1),
+    # D4 fix 1, FX2b (F-20261216-qmzn, -we3m): the two status texts that still named CI mutation runs. The old heading
+    # is a prefix of the new one, so the old text is pinned with the line that followed it.
+    ("Q1", PLAN_DOC, "### Task CIcap2: CI mutation capacity for PR-bash and PR-4d — RETIRED (merged #63 as a "
+     "stopgap; its 20 fixed jobs were removed by CImut, #72; R-PB, owner Q-FW-ENF (a), 2026-12-16: CI runs no "
+     "planted-bug job)", "and PR-4d\n\n- Files: `.github/workflows/strict-delivery.yml`", 1),
+    ("Q1", PLAN_DOC, "- Batch (stream-common line 82): its own pull request, merged as #63; retired, no step is open.",
+     "- Batch (stream-common line 82): its own pull request (open; program controller, 2026-11-29).", 1),
+    ("Q2", "README.md", "and the CI pipeline (parallel shards, docs-only runs). CI runs no planted bugs: each is proved "
+     "locally while its test is written, then dropped.", "parallel shards, mutation tests, docs-only runs", 1),
 ]
 # (text the new text directly follows, text it directly precedes); None is not pinned. The R1 and R2 "after" texts are
 # the next cell of the SD-R4 and SD-R10 rows, so the sentence closes the rule cell of its own row.
@@ -4147,10 +4166,25 @@ FE_CTX = {
     "R2": (None, "| A test that no mutant fails does not show that the fix is needed. |"),
 }
 FE_STREAMS_HEADING = "## Streams before the programs block"
+# P1b (D4 fix 1, F-20261216-udat): the plan's "Framework enforcement" section body, from the line that starts
+# FE_P1B_START up to, not including, the line FE_STREAMS_HEADING, as sha256 of its bytes (computed by hashlib, checked
+# again with `shasum -a 256` on a scratch copy of that byte range). A change to the section changes the digest.
+FE_P1B_START = "## Framework enforcement"
+FE_P1B_SHA256 = "6dab64c1634b23d3fcdd23b6053b10b4695cbfac40a3d9d77ff9bf4e766f11f5"
 
 
 def fe_norm(text):
     return " ".join(text.split())
+
+
+def fe_section_digest(data):
+    """sha256 hex of the bytes from the line starting FE_P1B_START up to the line FE_STREAMS_HEADING (exclusive)."""
+    start_mark, end_mark = ("\n" + FE_P1B_START).encode("ascii"), ("\n" + FE_STREAMS_HEADING).encode("ascii")
+    if data.count(start_mark) != 1 or data.count(end_mark) != 1:
+        raise ValueError("section marker lines occur %d and %d times, not once" % (data.count(start_mark),
+                                                                                   data.count(end_mark)))
+    start, end = data.index(start_mark) + 1, data.index(end_mark) + 1
+    return hashlib.sha256(data[start:end]).hexdigest()
 
 
 def fe_problems(text, new, old, n, ctx=None):
@@ -4276,6 +4310,20 @@ class FrameworkEnforcementTextTest(unittest.TestCase):
         self.assertEqual(at, sorted(at))
         self.assertNotIn(-1, at)
         self.assertLess(at[-1], t.find(FE_STREAMS_HEADING))
+
+    def test_fe_P1b(self):                                                    # F-20261216-udat: the section body
+        with open(os.path.join(pc.REPO_ROOT, PLAN_DOC), "rb") as f:
+            data = f.read()
+        self.assertEqual(fe_section_digest(data), FE_P1B_SHA256)
+        start = data.index(("\n" + FE_P1B_START).encode("ascii")) + 1
+        changed = data[:start + 100] + bytes([data[start + 100] ^ 1]) + data[start + 101:]    # one byte of the section
+        self.assertNotEqual(fe_section_digest(changed), FE_P1B_SHA256)
+
+    def test_fe_Q1(self):
+        self.fe_check("Q1")
+
+    def test_fe_Q2(self):
+        self.fe_check("Q2")
 
     def test_fe_every_pin_fails_without_its_new_text_and_with_its_old_text_restored(self):
         for pid, rel, new, old, n in FE_PINS:
