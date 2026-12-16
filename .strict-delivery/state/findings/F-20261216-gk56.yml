@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261216-gk56
-status: open
+status: fixed-unpinned
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/docs-d5-delta-review-2C.md F-4
 severity: LOW
 class: "R1/R2 one-task decision against their estimates and cites: members: R1 Estimate and R2 Estimate (two reviews priced), the cite of design section 5 item 4 (an order, not a single task)"
@@ -13,11 +13,21 @@ owner:
   task: D5
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 4baf2611af41374c5758a6a0c7cb8c44e0a49d4e
 history:
   - status: open
     sha: dcee7f5c606dc24a23c4d82705cab22055cf67ff
     by: controller-docs-5
+  - status: planned
+    sha: 4baf2611af41374c5758a6a0c7cb8c44e0a49d4e
+    by: implementer-d5-fix3
+  - status: in-progress
+    sha: 4baf2611af41374c5758a6a0c7cb8c44e0a49d4e
+    by: implementer-d5-fix3
+  - status: fixed-unpinned
+    sha: 4baf2611af41374c5758a6a0c7cb8c44e0a49d4e
+    by: implementer-d5-fix3
 review_round: 3
 caused_by_change: true
 dimension: R1/R2 one-task decision against their estimates
