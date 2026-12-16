@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261216-ty7u
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c57-4e1-r2-fxa.md U1 (C173; unrelated row-vs-code divergence, by reading)
 severity: LOW
 class: with `--hooks` omitted, P_hooks S2, S4-S9 (7 cells) never reach the `exists and is not a directory` conflict (gates/tools/upgrade.py:604-633 at 2a19f308), so they print `no changes`, while HR-HK4 says conflict; by reading, not run; a sibling of Q-CFG55-1's class (25 + 6 cells, now 32 + 6)
@@ -16,11 +16,17 @@ owner:
   task: 4e.1
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - "23421a10"
+  - "71f1664e"
 history:
   - status: open
     sha: 9d39662aceb62adc6c09046f85a74945521ae197
     by: stream-config-57
+  - status: closed
+    sha: f6b4f645b51b76da5c84c55b48cb7905b064c094
+    by: "stream-config-59 (owner answer Q-CFG55-1 (a): the shipped `no changes` is kept, HR-HK4 is corrected in the PR body; fix round 2 part X1b 23421a10 pins the QB cells; delta review round 3 ch/c58-4e1-r3-x1bp.md (C183): the 7 QB cells equal the hand class on both interpreters)"
 review_round: 2
 caused_by_change: false
 dimension: omitted --hooks x foreign hook-directory states
+resolved_by: 2026-10-31-strict-delivery-framework

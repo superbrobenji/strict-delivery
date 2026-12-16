@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261216-jeg5
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/stream-config-58-log.md 08:54 (controller C58, from C176's w23 run run2.out, fix round 2 of Task 4e.1)
 severity: LOW
 class: "the cell harness's fixed wall alarm (tests/test_upgrade_path_matrix.py `run_cell`, `seconds=10` at :331, the SIGALRM handler at :440-459, caused by 972e4c6a) x every cell of the five matrix digests (C, W0, W1, W2, W3) x machine load: a cell slower than 10 s gets the alarm's AssertionError raised inside upgrade, where a gate's catch-all prints it into the outcome (C176's run2.out: 10 cells on 3.9 at load 21, for example `FAIL index.input: AssertionError: the cell did not return within 10 s`), so its verdict and the digest change with the load; closed by one rule in `run_cell` (:115)"
@@ -19,11 +19,17 @@ owner:
   task: 4e.1
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - "9f1c7af8"
+  - "1e2dc96d"
 history:
   - status: open
     sha: 71f1664e19a2439447c4d332929634e00fc6c1f6
     by: stream-config-58
+  - status: closed
+    sha: f6b4f645b51b76da5c84c55b48cb7905b064c094
+    by: "stream-config-59 (fix round 2 part X3a 9f1c7af8 and 1e2dc96d; delta review round 3 ch/c58-4e1-r3-x3a.md (C186): the alarm is gone from pm, w01 and w23, red on parent and green on both interpreters; its new findings F-20261216-xd56, -byi8 and -fzik are registered under the ESCALATE verdict)"
 review_round: 3
 caused_by_change: true
 dimension: matrix cells x machine load
+resolved_by: 2026-10-31-strict-delivery-framework

@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261216-25tq
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c56-4e1-r3-g2c.md F-C165-2 (C165, R3 review of part G2c)
 severity: LOW
 class: "the EILSEQ skip of the on-disk name cells is a silent `continue` (tests/test_upgrade_path_matrix.py:871-874), so the run shows skipped=0 and names no reason; members: test_pm_name_states, and every other test that skips the 6 on-disk name cells (REC, FMR, P_plandir x N1/N2) without skipTest"
@@ -16,11 +16,17 @@ owner:
   task: 4e.1
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - "07746f22"
+  - "e6d16a21"
 history:
   - status: open
     sha: 0101f89580e903d755abbf25aa56b80fc61f13ff
     by: stream-config-56
+  - status: closed
+    sha: f6b4f645b51b76da5c84c55b48cb7905b064c094
+    by: "stream-config-59 (fix part A 07746f22 names the skips; delta review round 2 ch/c57-4e1-r2-fxa.md (C173) found the named skip unchecked, which became F-20261216-t5vy; fix round 2 part X1a e6d16a21 checks it, closed by delta review round 3 ch/c58-4e1-r3-x1a.md (C182))"
 review_round: 1
 caused_by_change: true
 dimension: skips of the name-state cells
+resolved_by: 2026-10-31-strict-delivery-framework

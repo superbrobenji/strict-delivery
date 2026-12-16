@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261216-t5vy
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c57-4e1-r2-fxa.md C173-1 (C173, delta review round 2 of Task 4e.1, fix part A)
 severity: LOW
 class: "named EILSEQ skips that no check proves named: tests/test_upgrade_path_matrix.py :902 and :990 `skipTest(eilseq_reason(c))` (the only two skip sites); a `continue` in either place still passes every test (caused by 07746f22; a check exists: patch os.rename to raise EILSEQ, run both sites under a TestResult and assert 6 named skips)"
@@ -19,11 +19,17 @@ owner:
   task: 4e.1
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - "e6d16a21"
+  - "c7d0be13"
 history:
   - status: open
     sha: 9d39662aceb62adc6c09046f85a74945521ae197
     by: stream-config-57
+  - status: closed
+    sha: f6b4f645b51b76da5c84c55b48cb7905b064c094
+    by: "stream-config-59 (fix round 2 part X1a e6d16a21 and c7d0be13; delta review round 3 ch/c58-4e1-r3-x1a.md (C182): test_pm_eilseq_skips_named is red with `continue` at both skip sites on both interpreters; its sibling, the unchecked errno guard, is F-20261216-t2tr, registered under the ESCALATE verdict)"
 review_round: 2
 caused_by_change: true
 dimension: skips of the name-state cells
+resolved_by: 2026-10-31-strict-delivery-framework

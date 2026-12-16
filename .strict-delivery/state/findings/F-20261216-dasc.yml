@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261216-dasc
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c57-4e1-rev-w01.md F-C171-2 (C171, task review of Task 4e.1 part G2d)
 severity: LOW
 class: "vacuous checks in the W0 cells: tests/test_upgrade_path_matrix_w01.py :153 `w0_control` never sets root0 or out0, so the 7 W0 controls' \"plan wrote nothing\" compares a snapshot with itself; `fired` is printed but not asserted for 61 W0 cells (caused by bc3104dc; the members and the search are in the report)"
@@ -16,11 +16,17 @@ owner:
   task: 4e.1
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - "5a4d40db"
+  - "a45364d0"
 history:
   - status: open
     sha: 9d39662aceb62adc6c09046f85a74945521ae197
     by: stream-config-57
+  - status: closed
+    sha: f6b4f645b51b76da5c84c55b48cb7905b064c094
+    by: "stream-config-59 (fix round 2 part X2' 5a4d40db and a45364d0; delta review round 3 ch/c58-4e1-r3-x2s.md (C187): the root0 and `fired` halves are closed, the 70 extra red failures being exactly the 7 controls and the 63 `fired` cells; the `out0` half, which has no red run, continues as F-20261216-itsi, registered under the ESCALATE verdict)"
 review_round: 2
 caused_by_change: true
 dimension: matrix assertions that cannot fail
+resolved_by: 2026-10-31-strict-delivery-framework

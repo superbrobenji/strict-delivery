@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261215-shge
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c49-4e1-g1b-rev.md U1 (unrelated)
 severity: LOW
 class: a CLAUDE.md or .gitignore that is a symlink, FIFO or directory at upgrade's first read and a text file at its second read gets old None and is written by managed.apply (CREATE), not refused as R39-1 requires of a file present at plan; identical at dc62f3ee and bc476f35 (C139 RACE cell, c139.hlz7AW/g1b_check.py out313.txt :65); a narrow window
@@ -16,11 +16,16 @@ owner:
   task: 4e.1
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - "9d39662a"
 history:
   - status: open
     sha: bc476f35d51ad3f01b007fc3c80d8fe64ce456ac
     by: stream-config-49
+  - status: closed
+    sha: f6b4f645b51b76da5c84c55b48cb7905b064c094
+    by: "stream-config-59 (fix B1 9d39662a: a block file that is not text at upgrade's first read is a conflict, and an absent first read gets a third read; delta review round 2 ch/c57-4e1-r2-shge.md (C174): every new branch fails closed and the generators equal the hand product; its round-2 findings F-20261216-ag6a and -33i7 are closed in round 3, and their round-3 members k5f9, qy7a and w9hf are registered under the ESCALATE verdict)"
 review_round: 2
 caused_by_change: false
 dimension: a block file whose kind changes between upgrade's two reads
+resolved_by: 2026-10-31-strict-delivery-framework

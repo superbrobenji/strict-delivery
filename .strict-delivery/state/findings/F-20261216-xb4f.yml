@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261216-xb4f
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c57-4e1-rev-w01.md F-C171-1 (C171, task review of Task 4e.1 part G2d with the later w01 lines)
 severity: MEDIUM
 class: "a pinned outcome digest that embeds an operating-system error text (strerror), which differs between macOS and Linux: tests/test_upgrade_path_matrix_w01.py :39 W0_DIGEST fcb2f68e74ffe1f1 over CFG, REC, FMR, CTX S8 at W0 (`cannot read (Operation not supported on socket)`, gates/lib/managed.py:367; Linux gives ENXIO, so test_pm_w01_digests cannot pass on the ubuntu CI cell; caused by 0101f895), and every other pinned digest of the three matrix modules (C, W1, W2, W3) whose cells print such a text; a difference class (:115): closed by one rule over every strerror text, not by members"
@@ -16,11 +16,18 @@ owner:
   task: 4e.1
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - "9c1e733e"
+  - "e6d16a21"
+  - "9f1c7af8"
 history:
   - status: open
     sha: 9d39662aceb62adc6c09046f85a74945521ae197
     by: stream-config-57
+  - status: closed
+    sha: f6b4f645b51b76da5c84c55b48cb7905b064c094
+    by: "stream-config-59 (fix round 2: X0 9c1e733e builds the test_upgrade_apply texts from os.strerror, X1a e6d16a21 puts one rule in pm.outcome and re-pins W0 and W2, X3a's green w23 run at 9f1c7af8 confirms W2 and W3; delta reviews round 3 ch/c58-4e1-r3-x0.md (C181), ch/c58-4e1-r3-x1a.md (C182) and ch/c58-4e1-r3-x3a.md (C186) close every part reviewed; the one member the rule misses, the mask built from errno.errorcode, is F-20261216-peun, registered under the ESCALATE verdict; the first ubuntu run of the matrix modules is the draft run of #78's next head)"
 review_round: 2
 caused_by_change: true
 dimension: pinned digests x platform error texts
+resolved_by: 2026-10-31-strict-delivery-framework
