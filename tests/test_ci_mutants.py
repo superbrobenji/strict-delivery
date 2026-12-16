@@ -2441,24 +2441,29 @@ class RealRunTest(Fx):
 
 # ---- T14: the workflows, as text ----------------------------------------------------------------------------------
 MUTANTS_WF = ".github/workflows/mutants.yml"
-FIXED_PATHS = [".strict-delivery/mutants/**", ".strict-delivery/mutant-proofs/**", "tests/ci_mutants.py", "tests/ci_proofs.py",
-               ".github/workflows/mutants.yml"]
+# (edited on purpose, records 40: manual dispatch only, stream-common :121) the constants below pin the manual-dispatch workflow:
+# ON_BLOCK is new (the one trigger), FIXED_PATHS is gone (no path list), CHECKOUT, MODE_EXPRESSION, ARGS and COMMON_ENV lost the
+# pull_request event, the label and PR_NUMBER
+ON_BLOCK = ["  workflow_dispatch:",
+            "    inputs:",
+            "      mode:",
+            "        description: 'push: every stale id; full: every id of every table, no proof read'",
+            "        type: choice",
+            "        options: [push, full]",
+            "        default: push"]
 CHECKOUT = ("      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1\n"
             "        with:\n"
-            "          ref: ${{ github.event.pull_request.head.sha || github.sha }}\n"
+            "          ref: ${{ github.sha }}\n"
             "          fetch-depth: 0\n")
 SETUP = ("      - %suses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0\n"
          "        with:\n"
          "          python-version: \"%s\"\n")
-MODE_EXPRESSION = ("${{ github.event_name == 'push' && 'push' || (contains(github.event.pull_request.labels.*.name, "
-                   "'mutants-full') && 'full' || 'pr') }}")
+MODE_EXPRESSION = "${{ inputs.mode }}"
 ARGS = ("          set -- --head \"$HEAD_SHA\" --mode \"$MODE\"\n"
-        "          if [ \"$MODE\" != push ]; then set -- \"$@\" --base \"origin/$BASE_REF\"; fi\n"
-        "          if [ \"$MODE\" = pr ]; then set -- \"$@\" --pr \"$PR_NUMBER\"; fi\n")
+        "          if [ \"$MODE\" != push ]; then set -- \"$@\" --base \"origin/$BASE_REF\"; fi\n")
 COMMON_ENV = ("          MODE: " + MODE_EXPRESSION + "\n"
-              "          BASE_REF: ${{ github.base_ref }}\n"
-              "          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}\n"
-              "          PR_NUMBER: ${{ github.event.pull_request.number }}\n")
+              "          BASE_REF: main\n"
+              "          HEAD_SHA: ${{ github.sha }}\n")
 PLAN_JOB = ("  plan:\n"
             "    runs-on: ubuntu-24.04\n"
             "    timeout-minutes: 30\n"  # Task CI30.4a (edited on purpose): a literal timeout on the job
@@ -2505,25 +2510,6 @@ SUMMARY_JOB = ("  summary:\n"
                "          python -m tests.ci_mutants summary \"$@\" --parts \"$PARTS\"\n")
 
 
-def derived_targets(root):
-    """The sorted target paths of every table at ``root``, read with the runner's own parser (a refused table fails)."""
-    tracked = ci_mutants._tracked_files(root)
-    paths, errors = ci_mutants._table_paths(tracked)
-    found = set()
-    for rel in paths:
-        rows, errs = ci_mutants._load_table(root, rel, tracked)
-        errors.extend(errs)
-        found.update(row.path for row in rows)
-    assert not errors, errors
-    return sorted(found)
-
-
-def mode_of(event_name, labels):
-    """The mode the workflows pick (hand-written from the brief): push on a push, full on a pull request labelled
-    mutants-full, else pr."""
-    return "push" if event_name == "push" else "full" if "mutants-full" in labels else "pr"
-
-
 class MutantsWorkflowTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -2532,26 +2518,18 @@ class MutantsWorkflowTest(unittest.TestCase):
     def job(self, name):
         return sa.job_text(self.text, name)
 
-    def test_triggers_the_path_list_is_the_fixed_five_and_every_table_target(self):  # T17
-        want = (["  push:", "    branches: [main]", "  pull_request:", "    paths:"]
-                + ["      - '%s'" % p for p in FIXED_PATHS + derived_targets(REPO)])
-        self.assertEqual(sa.top_block(self.text, "on"), want)
-        listed = [ln[len("      - '"):-1] for ln in want[4:]]
-        self.assertEqual(listed[:5], FIXED_PATHS)
-        self.assertEqual(listed[5:], sorted(set(listed[5:])))  # sorted, one per line, none twice
-        self.assertNotIn("paths", "\n".join(sa.top_block(self.text, "on")[:3]))  # the push trigger is not filtered
+    def test_the_only_trigger_is_a_manual_dispatch(self):  # T17 (edited on purpose, records 40: manual dispatch only, stream-common :121; was test_triggers_the_path_list_is_the_fixed_five_and_every_table_target)
+        self.assertEqual(sa.top_block(self.text, "on"), ON_BLOCK)
+        for ln in sa.code_lines(self.text):  # no push, no pull request, no path filter anywhere in the code lines
+            self.assertNotIn(ln, ("  push:", "  pull_request:"))
+            self.assertFalse(ln.startswith("    paths:"), ln)
 
-    def test_every_table_target_is_in_the_list_and_nothing_else(self):  # T17
-        listed = [ln.strip()[3:-1] for ln in sa.top_block(self.text, "on")[4:]]
-        self.assertEqual(listed[5:], derived_targets(REPO))
-        self.assertGreater(len(listed), 5)
-
-    def test_name_permissions_and_concurrency(self):  # T17, T19
+    def test_name_permissions_and_concurrency(self):  # T17, T19 (edited on purpose, records 40: manual dispatch only, stream-common :121)
         self.assertEqual(self.text.split("\n", 1)[0], "name: strict-delivery-mutants")
         self.assertEqual(sa.top_block(self.text, "permissions"), ["  contents: read"])
         self.assertEqual(sa.top_block(self.text, "concurrency"), [
-            "  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}",
-            "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}"])
+            "  group: ${{ github.workflow }}-${{ github.sha }}",
+            "  cancel-in-progress: false"])
         self.assertEqual(self.text.split("\n").count("concurrency:"), 1)
         self.assertEqual(sum("concurrency:" in ln for ln in sa.code_lines(self.text)), 1)
         for name in ("plan", "run", "summary"):
@@ -2570,7 +2548,7 @@ class MutantsWorkflowTest(unittest.TestCase):
     def test_the_summary_job_byte_for_byte(self):  # T18
         self.assertEqual(self.job("summary"), SUMMARY_JOB)
 
-    def test_the_whole_file_is_the_parts_and_comments_only(self):  # T18: nothing hides between the pinned parts
+    def test_the_whole_file_is_the_parts_and_comments_only(self):  # T18: nothing hides between the pinned parts (edited on purpose, records 40: manual dispatch only, stream-common :121)
         code = "\n".join(sa.code_lines(self.text))
         for job in (PLAN_JOB, RUN_JOB, SUMMARY_JOB):
             self.assertEqual(code.count("\n".join(sa.code_lines(job)).rstrip("\n")), 1)
@@ -2578,11 +2556,10 @@ class MutantsWorkflowTest(unittest.TestCase):
         for job in (PLAN_JOB, RUN_JOB, SUMMARY_JOB):
             rest = rest.replace("\n".join(sa.code_lines(job)).rstrip("\n"), "")
         left = [ln for ln in rest.split("\n") if ln.strip() and not ln.startswith("#")]
-        want = (["name: strict-delivery-mutants", "on:", "  push:", "    branches: [main]", "  pull_request:", "    paths:"]
-                + ["      - '%s'" % p for p in FIXED_PATHS + derived_targets(REPO)]
+        want = (["name: strict-delivery-mutants", "on:"] + ON_BLOCK
                 + ["permissions:", "  contents: read", "concurrency:",
-                   "  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}",
-                   "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}", "jobs:"])
+                   "  group: ${{ github.workflow }}-${{ github.sha }}",
+                   "  cancel-in-progress: false", "jobs:"])
         self.assertEqual(left, want)
 
     def test_actions_are_the_two_pinned_ones_and_values_reach_scripts_through_env(self):  # T18
@@ -2605,13 +2582,10 @@ class MutantsWorkflowTest(unittest.TestCase):
         self.assertEqual(self.text.count("timeout-minutes: 180"), 0)
         self.assertNotIn("timeout-minutes: 330", self.text)
 
-    def test_the_mode_expression_and_its_model(self):  # T18
-        self.assertEqual(self.text.count("MODE: " + MODE_EXPRESSION + "\n"), 3)
-        self.assertEqual(mode_of("push", []), "push")
-        self.assertEqual(mode_of("push", ["mutants-full"]), "push")
-        self.assertEqual(mode_of("pull_request", ["mutants-full", "x"]), "full")
-        self.assertEqual(mode_of("pull_request", ["x"]), "pr")
-        self.assertEqual(mode_of("pull_request", []), "pr")
+    def test_the_mode_is_the_dispatch_input(self):  # T18 (edited on purpose, records 40: manual dispatch only, stream-common :121; was test_the_mode_expression_and_its_model, the hand model mode_of is retired)
+        self.assertEqual(self.text.count("MODE: ${{ inputs.mode }}\n"), 3)
+        for gone in ("github.event", "pull_request", "labels", "mutants-full", "PR_NUMBER", "--pr"):
+            self.assertNotIn(gone, self.text, gone)
         self.assertEqual(self.text.count("python -m tests.ci_mutants"), 3)
 
     def test_the_ascii_file_names_no_exception_group(self):  # K3 (PC1)
@@ -2626,24 +2600,6 @@ class MutantsWorkflowTest(unittest.TestCase):
         self.assertEqual(re.findall(r"(?m)^      (lines_\d+): ", self.job("run")), ["lines_%d" % k for k in range(1, 21)])
         self.assertEqual(re.findall(r"(?m)^          (MUTANT_LINES_\d+): ", self.job("summary")),
                          ["MUTANT_LINES_%d" % k for k in range(1, 21)])
-
-
-class StaleTargetListTest(Fx):
-    def test_a_table_that_gains_a_target_fails_the_derived_list_test(self):  # T17: the comparison is red on a stale list
-        self.repo({TABLE: SIMPLE})
-        listed = ["src/a.py", "src/b.py"]  # the list a workflow would hold for SIMPLE
-        self.assertEqual(derived_targets(self.root), listed)
-        grown = table(dict(SIMPLE_M, i3=("src/c.py", "x", "y")), dict(SIMPLE_KILL, i3=("tests.test_a",)))
-        self.put(TABLE, grown)
-        self.put("src/c.py", "x\n")
-        commit_all(self.root, "gain a target")
-        self.assertEqual(derived_targets(self.root), ["src/a.py", "src/b.py", "src/c.py"])
-        self.assertNotEqual(derived_targets(self.root), listed)  # a list that lacks src/c.py no longer equals the derived one
-
-    def test_two_tables_with_one_target_list_it_once(self):  # T17
-        other = table({"o1": ("src/a.py", "a + b", "a * b")}, {"o1": ("tests.test_a",)})
-        self.repo({TABLE: SIMPLE, ".strict-delivery/mutants/CI8.py": other})
-        self.assertEqual(derived_targets(self.root), ["src/a.py", "src/b.py"])
 
 
 class StrictDeliveryWorkflowTest(unittest.TestCase):
@@ -3970,9 +3926,8 @@ PRIVATE_NAMES = {"_" + name for name in INTERNAL_NAMES} | ADDED_PRIVATE
 PRIVATE_USES_HERE = {"_Refused": "the named error of split, open_target and count_problem: a test pins the class, not a "
                                  "TypeError or ValueError raised by something else",
                      "_import_closure": "named as a string in ADDED_PRIVATE, the hand-written expected set of E0 (not called)",
-                     "_tracked_files": "T17: the derived target list reads every table with the runner's own parser",
-                     "_table_paths": "T17: the same (the table files of the head)",
-                     "_load_table": "T17: the same (the rows of one table, each with its target path)",
+                     "_table_paths": "row 9 (RealTreePlanTest): the test narrows the table files of the head to one real table",  # (edited on purpose, records 40: the T17 derived target list is retired, and with it the entry _tracked_files; these two stay: RealTreePlanTest uses them)
+                     "_load_table": "row 9 (RealTreePlanTest): the same (the rows of one real table, to choose the one with the fewest)",
                      "_stale": "Task CImut T2: the seam of the proof records; a test replaces it to model a PROVEN id, and a test pins its docstring",
                      "_regular_problem":"F5: a test pins the text of this function's docstring (the link-count clause); a "
                                          "docstring cannot be read through a public name",
@@ -5089,13 +5044,17 @@ class WireDocsTest(unittest.TestCase):  # rows 11, 0c
         self.assertTrue("(every id in this version: the proof records are task CImut T3's)" not in doc)
         self.assertTrue("until then no id has a proof" not in self.flat(ci_mutants._stale.__doc__))
 
-    def test_contributing_names_the_record_step_and_the_workflow_trigger(self):  # row 11
+    def test_contributing_names_the_manual_workflow_and_the_proof_rule(self):  # row 11 (edited on purpose, records 40: manual dispatch only, stream-common :121; was test_contributing_names_the_record_step_and_the_workflow_trigger)
         text = self.flat(repo_text("CONTRIBUTING.md"))
-        for needle in ("mutants-full", "python -m tests.ci_proofs record --head <sha> --log <saved summary log>",
-                       "mutation workflow runs only when a table, a proof, a runner file or a table target changes",
+        for needle in ("CI does not run the mutation tables", "on a pull request or a push",
+                       "is run locally while its test is written, proves the test, and is then dropped from its table",
+                       "runs only when someone starts it by hand, in mode `push` (every stale bug) or mode `full` (every bug of every table",
                        "is proven once a proof is recorded", "`tests/__init__.py`", "not an ancestor of the head or is unknown to git",
                        "deletes that bug's line from the proof file", "or no longer pass"):
             self.assertTrue(needle in text, needle)
+        for gone in ("mutants-full", "a push to main always runs it", "the stream-end run", "python -m tests.ci_proofs record",
+                     "mutation workflow runs only when a table, a proof, a runner file or a table target changes"):
+            self.assertTrue(gone not in text, gone)
         for stale in ("only the tables the pull request adds or changes", "that a pull request adds or changes"):
             self.assertTrue(stale not in text, stale)
             self.assertTrue(stale not in self.flat(ci_mutants.__doc__), stale)
@@ -5123,8 +5082,9 @@ class WireDocsTest(unittest.TestCase):  # rows 11, 0c
                           "every bug of the tables it adds or changes", "for a changed table"):
                 self.assertTrue(stale not in text, (name, stale))
         self.assertTrue("every id of every table runs on its whole KILL modules; no proof is read" in docs["tests/ci_mutants.py"])
-        self.assertTrue("runs every bug of every table, whatever its proof says: the stream-end run" in docs["CONTRIBUTING.md"])
-        self.assertTrue("the stream-end run, every id of every table, no proof read; mode push: every stale id)"
+        # (edited on purpose, records 40: manual dispatch only, stream-common :121) the two needles below named the stream-end run
+        self.assertTrue("mode `full` (every bug of every table, whatever its proof says)" in docs["CONTRIBUTING.md"])
+        self.assertTrue("mode full: every id of every table, no proof read; mode push: every stale id)"
                         in docs[".github/workflows/mutants.yml"])
         self.assertTrue("every id without a proof" not in docs[".github/workflows/mutants.yml"])
 
