@@ -530,6 +530,18 @@ class PlainScanNoProgramWordCOptionHookTest(HookCase):
                 self.assertEqual(self.handle(command), [])
                 self.assertNotIn("global-option.-c", self.B(command).stderr)
 
+    def test_glued_c_token(self):   # F-20261216-e29v (Task 1d, R7'): a -c token inside a comma-glued git word is read whatever the run state
+        for command in ("IFS=, ; x='git,-p,-C,--git-dir=/x,-c,core.pager=x,log'; $x", "IFS=, ; x='git,-C,/a/b,-c,core.pager=x,log'; $x"):
+            with self.subTest(command=command):
+                self.assertIn(Z6CZ_C, self.handle(command))   # through pre_bash.handle: the -c refusal line
+                r = self.B(command)   # and through the hook entry: the refusal line on stderr, exit 2
+                self.assertEqual(r.returncode, 2)
+                self.assertIn(Z6CZ_C, r.stderr)
+        for command in ("IFS=, ; x='git,-p,-C,--git-dir=/x,log'; $x", "IFS=, ; x='git,-C,/a/b,log,x'; $x"):   # no -c token: no -c line
+            with self.subTest(command=command):
+                self.assertNotIn(Z6CZ_C, self.handle(command))
+                self.assertNotIn("global-option.-c", self.B(command).stderr)
+
     def test_D3c_controls(self):
         for command, want in (("LANG='git a=b push'", [Z6CZ_W]),   # no -c
                               ("LANG=x", []),   # no git
@@ -1601,7 +1613,11 @@ class P2aAnchorsTest(ActorCase):
                 self.passes(self.run_actor(command, actor), command)
 
     def test_P1_split_commit_feed_keeps_the_rule_a_line(self):
-        self.exact("echo 'gi\"\"t commit' | bash ; bash -c $'echo a\\tb'", lambda actor: R6_LINE)
+        # Moved pin (F-20261216-s6ch, k8mm R8; plan :3335 "fail closed where the words cannot tell"): the quoted `gi""t` token
+        # opens a git option run and `commit'` holds a quote, so the run stays open to the end of the view and bash's own `-c`
+        # in the later `bash -c` counts as git's global option. The hook now prints the -c refusal (its line comes first) and
+        # keeps the rule-A compound line it printed before; nothing is removed from the expected output.
+        self.exact("echo 'gi\"\"t commit' | bash ; bash -c $'echo a\\tb'", lambda actor: Z6CZ_C + "\n" + R6_LINE)
 
     def test_K1_dev_stdin(self):
         self.exact("%s | bash /dev/stdin" % P2A_FEED, lambda actor: R6_LINE)
