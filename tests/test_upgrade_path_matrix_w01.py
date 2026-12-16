@@ -32,6 +32,11 @@ NONREG = ("S3", "S7", "S8", "S9")  # a directory, a FIFO, a socket, a character 
 FLAGS = {"HK1": ("--hooks", "yes"), "HK2": ("--hooks", "yes"), "P_hooks": ("--hooks", "yes"),
          "WF": ("--ci", "yes"), "P_gh": ("--ci", "yes"), "P_wf": ("--ci", "yes")}
 NOT_MANAGED = "exists and is not framework-managed"
+# The literals are the values printed by the run in which every verdict test of this module was green (only the digest assertion
+# failed, with both literals zero): both interpreters printed W0 `fcb2f68e74ffe1f1` over 63 cells and W1 `05c7a4cd27541526` over the
+# 141 swap cells (/private/tmp/claude-501/c163.dz0uiP/run3.out line 192 on 3.9, line 406 on 3.13; C162's W0 value agrees).
+W0_DIGEST = "fcb2f68e74ffe1f1"
+W1_DIGEST = "05c7a4cd27541526"
 
 
 def flags_of(cell):
@@ -311,6 +316,16 @@ class UpgradePathMatrixW01Test(pm.CellVerdicts):
         every = sorted("%s=%s" % (c.ident, pm.outcome(self.result(c, w1_hook, "apply", flags_of(c)))) for c in swaps)
         sys.stderr.write("path matrix W1 outcome digest %s over %d cells\n" % (
             hashlib.sha256("\n".join(every).encode("utf-8")).hexdigest()[:16], len(every)))
+
+    # --------------------------------------------------------------------------------------------------------- DG
+    def test_pm_w01_digests(self):  # row DG (G2e): the W0 and W1 outcome digests, pinned (sha256 of the sorted `cell-id=outcome` lines)
+        w0 = sorted("%s=%s" % (c.ident, pm.outcome(self.result(c, w0_hook))) for c in pm.cells_of("W0"))
+        swaps = w1_groups()[3]
+        w1 = sorted("%s=%s" % (c.ident, pm.outcome(self.result(c, w1_hook, "apply", flags_of(c)))) for c in swaps)
+        self.assertEqual((len(w0), len(w1)), (63, 141))
+        got = tuple(hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()[:16] for lines in (w0, w1))
+        sys.stderr.write("path matrix W0 outcome digest %s over 63 cells, W1 outcome digest %s over 141 cells\n" % got)
+        self.assertEqual(got, (W0_DIGEST, W1_DIGEST))
 
     # ------------------------------------------------------------------------------------------------------- RP17-W
     def test_pm_plugin_symlink_windows(self):  # row RP17-W (OQ-R7 (a), domain :982): W0 PJ S4, S5; W1 PJ, P_cp S4, S5
