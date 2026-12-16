@@ -1594,6 +1594,45 @@ class B13Test(unittest.TestCase):
                         self.assertTrue(any(p.startswith(role + ".md: forbidden " + name) for p in got), got)
 
 
+# D1b (D4; Q-FW-ENF (a), stream-common line 122): the plan line, typed by hand from the plan's sentences K2-K7
+K2_PLAN = ("Every brief for a role in `dispatch.plan_roles` carries one line `plan: <path> sha=<blob> task=<id>` at the "
+           "start of a line of `## Brief`, naming the plan task the work was planned in: write that plan with "
+           "superpowers:writing-plans before the task's first child is dispatched, with its Review Focus, its Interfaces "
+           "and an input-domain table whose every row names a test (or, for a task that takes no argument and "
+           "reads no file, the line `Input domain: none (no argument, no file read)`), and under the strict "
+           "profile `gate_dispatch` refuses a dispatch without it.")
+K3_PLAN = ("Every stream controller's brief states that each brief it writes for a role in `dispatch.plan_roles` "
+           "carries one line `plan: <path> sha=<blob> task=<id>`, naming a plan written with superpowers:writing-plans "
+           "before the task's first child is dispatched.")
+K4_PLAN = ("Use superpowers:test-driven-development, and build only what the plan task your brief's `plan:` line names "
+           "states.")
+K5_PLAN = "Transcribe only what the plan task your brief's `plan:` line names states."
+K6_PLAN = "Draft only what the plan task your brief's `plan:` line names asks for."
+K7_PLAN = ("The Review Focus of the plan your brief's `plan:` line names is your checklist, never its limit: read the "
+           "plan at that sha, and report one verdict per Review Focus line.")
+# the neighbours of K2-K7 (typed by hand from the blocks at the base): the headings sentence K2 follows, the fork
+# sentence K2 and K3 precede, and the old first sentence of each paragraph K4-K7 precede
+HEADINGS_SENTENCE = ("Give every dispatch the headings `## Role`, `## Brief`, `## Findings`, `## Claims`, `## Budget: "
+                     "tokens=<n> minutes=<n>`, `## Model`, `## Report`, `## Strict block` and `## Task`, in that order; "
+                     "the strict block is the role's prompt block, byte for byte.")
+FORK_SENTENCE = "A fork dispatch is refused: dispatch a fresh agent with that grammar instead."
+OLD_FIRST = {
+    "implementer": ("Test first, through the production call path (the real file, or a script's main() on a fixture; "
+                    "never an extracted helper); watch the test fail for the stated reason; then write the minimal "
+                    "code."),
+    "implementer_transcription": "The brief carries complete code.",
+    "drafter": ("You write only the draft file the dispatch names, and you leave no tracked file modified, created, "
+                "staged or deleted."),
+    "task_reviewer": ("Execute every claim in the implementer's report and the brief yourself: for each one run its "
+                      "direct command and its contradiction command, and compare your output with the report's "
+                      "excerpt."),
+    "final_reviewer": ("Execute every claim in the task reports and the brief yourself: for each one run its direct "
+                       "command and its contradiction command, and compare your output with the report's excerpt."),
+    "final_verifier": ("You run at the top tier, which only the roles in `top_tier_roles` use (by default the final "
+                       "verifier and the exception reviewer): `tier4`, or the configured `top_tier_fallback` when the "
+                       "project sets no `tier4`."),
+}
+
 # Key rule pins (owner Q-B13r-1 (b), narrowed by the re-review: dispatch rules, defect routing, the fork rule).
 # EXACT_PARAGRAPHS: role -> [(label, every sentence of the paragraph, verbatim)]; the paragraph is exactly them.
 EXACT_PARAGRAPHS = {
@@ -1603,6 +1642,7 @@ EXACT_PARAGRAPHS = {
             "Dispatch only inside the role and model map.",
             "You dispatch workers, and you may dispatch a sub-controller when the stream controller judges it better, within the configured depth and concurrency limits; workers never dispatch.",
             "Give every dispatch the headings `## Role`, `## Brief`, `## Findings`, `## Claims`, `## Budget: tokens=<n> minutes=<n>`, `## Model`, `## Report`, `## Strict block` and `## Task`, in that order; the strict block is the role's prompt block, byte for byte.",
+            K2_PLAN,   # D1b
             "A fork dispatch is refused: dispatch a fresh agent with that grammar instead.",
             "Choose each model by tier from `models.tiers`, never below the role's minimum tier, and give the top tier only to the roles in `top_tier_roles` (by default the final verifier and the exception reviewer).",
             "Name tiers in every brief and report, never a model, except under `## Model`, which names the model that `models.tiers` maps the chosen tier to.",   # U-2 (B4)
@@ -1915,7 +1955,7 @@ SINGLE_SENTENCES["plan_reviewer"] = [SINGLE_SENTENCES["task_reviewer"][0], _PLAN
 
 # Task P4.3 (D-Q6, D-Q7): the two program blocks. The sentences shared with the controller block are the controller's.
 _CTRL_EXACT = dict(EXACT_PARAGRAPHS["controller"])
-_CTRL_DISPATCH = _CTRL_EXACT["Dispatch discipline."]          # label, role map, dispatch, headings, fork, tiers x2, model
+_CTRL_DISPATCH = _CTRL_EXACT["Dispatch discipline."]          # label, role map, dispatch, headings, K2, fork, tiers x2, model
 TREE_STREAM = ("In the default tree the session acts as the program controller, you run at level 1, sub-controllers at "
                "level 2 and workers at level 3; the depth limit decides when a separate `program_controller` or nested "
                "sub-controllers are used.")
@@ -1938,8 +1978,8 @@ EXACT_PARAGRAPHS["stream_controller"] = [
     )),
 ]
 EXACT_PARAGRAPHS["program_controller"] = [
-    ("Dispatch discipline.", _CTRL_DISPATCH[:2] + (PROGRAM_DISPATCHES, TREE_PROGRAM, _CTRL_DISPATCH[3], BRIEF_LINES)
-     + _CTRL_DISPATCH[4:]),
+    ("Dispatch discipline.", _CTRL_DISPATCH[:2] + (PROGRAM_DISPATCHES, TREE_PROGRAM, _CTRL_DISPATCH[3], BRIEF_LINES,
+                                                   K3_PLAN) + _CTRL_DISPATCH[5:]),     # D1b: K3, not K2
 ]
 SINGLE_SENTENCES["stream_controller"] = [SINGLE_SENTENCES["controller"][0], SINGLE_SENTENCES["controller"][-1]]
 SINGLE_SENTENCES["program_controller"] = [SINGLE_SENTENCES["controller"][0], SINGLE_SENTENCES["controller"][-1]]
@@ -2396,7 +2436,17 @@ DIRECTIVES = (   # (id, role, label, sentences in order, the anchor they follow 
           for r in pc.SPEC_ROLES)
     + (("C2", "implementer", "Build.", (DIFF_CLASS,), DIFF_ANCHOR_IMPL, DIFF_FOLLOW_IMPL),
        ("C2", "task_reviewer", "Method.", (DIFF_CLASS,), DIFF_ANCHOR_TASK_REVIEW, DIFF_FOLLOW_REVIEW),
-       ("C2", "final_reviewer", "Method.", (DIFF_CLASS,), DIFF_ANCHOR_FINAL_REVIEW, DIFF_FOLLOW_REVIEW)))
+       ("C2", "final_reviewer", "Method.", (DIFF_CLASS,), DIFF_ANCHOR_FINAL_REVIEW, DIFF_FOLLOW_REVIEW))) + (
+    # D1b: R-PLAN (Q-FW-ENF (a)): K2 after the headings sentence, K3 after the brief-lines sentence, K4-K7 first in the paragraph
+    ("D1", "controller", "Dispatch discipline.", (K2_PLAN,), HEADINGS_SENTENCE, FORK_SENTENCE),
+    ("D1", "stream_controller", "Dispatch discipline.", (K2_PLAN,), HEADINGS_SENTENCE, FORK_SENTENCE),
+    ("D1", "program_controller", "Dispatch discipline.", (K3_PLAN,), BRIEF_LINES, FORK_SENTENCE),
+    ("D1", "implementer", "Build.", (K4_PLAN,), None, OLD_FIRST["implementer"]),
+    ("D1", "implementer_transcription", "Transcription.", (K5_PLAN,), None, OLD_FIRST["implementer_transcription"]),
+    ("D1", "drafter", "Draft only.", (K6_PLAN,), None, OLD_FIRST["drafter"]),
+    ("D1", "task_reviewer", "Method.", (K7_PLAN,), None, OLD_FIRST["task_reviewer"]),
+    ("D1", "final_reviewer", "Method.", (K7_PLAN,), None, OLD_FIRST["final_reviewer"]),
+    ("D1", "final_verifier", "Adversarial scope.", (K7_PLAN,), None, OLD_FIRST["final_verifier"]))
 DIRECTIVE_TOKENS = (   # (role, label, whole token): case-sensitive whole tokens of the new sentences
     ("controller", "Rulings.", "Decision (owner delegation): what -- why -- cost if wrong"),
     ("controller", "Dispatch discipline.", "never inherits"),
@@ -2417,7 +2467,15 @@ DIRECTIVE_TOKENS = (   # (role, label, whole token): case-sensitive whole tokens
     # D3: Q-PROC-NOOP (a): the pre-call check in every role; Q-PROC-DIFF (a): the difference-class rule in three
 ) + tuple((r, "Background work.", t) for r in pc.SPEC_ROLES for t in ("no-op", "discard")) + tuple(
     (r, label, t) for r, label in (("implementer", "Build."), ("task_reviewer", "Method."), ("final_reviewer", "Method."))
-    for t in ("fails closed", "second member"))
+    for t in ("fails closed", "second member")) + (
+    # D1b: R-PLAN: the plan line in the nine blocks that dispatch or read a plan task
+    tuple((r, "Dispatch discipline.", t) for r in ("controller", "stream_controller", "program_controller")
+          for t in ("superpowers:writing-plans", "plan:"))
+    + (("implementer", "Build.", "superpowers:test-driven-development"), ("implementer", "Build.", "plan:"),
+       ("implementer_transcription", "Transcription.", "plan:"), ("drafter", "Draft only.", "plan:"))
+    + tuple((r, label, t) for r, label in (("task_reviewer", "Method."), ("final_reviewer", "Method."),
+                                           ("final_verifier", "Adversarial scope."))
+            for t in ("Review Focus", "plan:")))
 DIRECTIVE_HARMLESS = (   # (role, label, old, new): an unpinned word elsewhere in the same paragraph; every check passes
     ("controller", "Input domain.", "Dispatch no task", "Send no task"),
     ("controller", "Rulings.", "Rule at most", "Rule no more than"),
@@ -2449,7 +2507,15 @@ def directive_problems(role, text):
             continue
         if placed_problem(p, sentences, anchor, follow, text):
             out.append("%s %s: %r not in place" % (ident, label, sentences[0][:40]))
+        elif first_row(anchor, follow) and not p.startswith(label + " " + " ".join(sentences) + " " + follow):
+            out.append("%s %s: %r not the first sentence" % (ident, label, sentences[0][:40]))   # D1b: K4-K7
     return out
+
+
+def first_row(anchor, follow):
+    """D1b: a row with no anchor and a follow (K4-K7) is the first sentence after the label; placed_problem checks the
+    chain and its follow, this adds that nothing stands between the label and the chain."""
+    return anchor is None and follow is not None
 
 
 def token_problems(role, text):
@@ -2522,9 +2588,15 @@ class OwnerDirectiveBlockTest(unittest.TestCase):
         for ident, role, label, sentences, anchor, follow in DIRECTIVES:
             t = disk(role)
             chain = " ".join(sentences)
-            with self.subTest(id=ident, role=role, case="first"):
-                bad = in_para(t, label, lambda p: p.replace(" " + chain, "").replace(label, label + " " + chain, 1))
-                self.assertTrue(directive_problems(role, bad))
+            if first_row(anchor, follow):                      # D1b: it is first already; a sentence before it is refused
+                with self.subTest(id=ident, role=role, case="not first"):
+                    bad = in_para(t, label, lambda p: p.replace(label + " " + chain, label + " Zzz. " + chain, 1))
+                    got = directive_problems(role, bad)
+                    self.assertTrue(got and "not the first sentence" in got[0], got)
+            else:
+                with self.subTest(id=ident, role=role, case="first"):
+                    bad = in_para(t, label, lambda p: p.replace(" " + chain, "").replace(label, label + " " + chain, 1))
+                    self.assertTrue(directive_problems(role, bad))
             with self.subTest(id=ident, role=role, case="glued"):
                 bad = in_para(t, label, lambda p: p.replace(" " + chain, chain))
                 self.assertTrue(directive_problems(role, bad))
@@ -2540,7 +2612,7 @@ class OwnerDirectiveBlockTest(unittest.TestCase):
                 with self.subTest(id=ident, role=role, case="before the anchor"):
                     bad = in_para(t, label, lambda p: p.replace(anchor + " " + chain, chain + " " + anchor))
                     self.assertTrue(directive_problems(role, bad))
-            else:
+            elif not follow:
                 with self.subTest(id=ident, role=role, case="not last"):
                     bad = in_para(t, label, lambda p: p + " Zzz.")
                     self.assertTrue(directive_problems(role, bad))
@@ -2623,7 +2695,7 @@ class OwnerDirectiveBlockTest(unittest.TestCase):
 
     def test_dispatch_discipline_pin_carries_the_model_sentence(self):   # row 11
         pinned = dict(EXACT_PARAGRAPHS["controller"])["Dispatch discipline."]
-        self.assertEqual(len(pinned), 8)
+        self.assertEqual(len(pinned), 9)                        # D1b: K2 joined
         self.assertEqual(pinned[-1], EXPLICIT_MODEL)
         t = disk("controller")
         self.assertEqual(key_problems("controller", t), [])
@@ -2881,7 +2953,7 @@ SYNC_OLD = (
 SYNC_UNCHANGED = (
     ("first three lines", "d170dd1a78322108e0a9a2197f08f1dc2931e8b1cdcfcb59f44aaebdcd7ec284"),
     ("Verification method.", "cdfe5f35952a3d355e601ffc1bce43eec51285cf5071e48bd1e4205c140a89a2"),
-    ("Dispatch discipline.", "249234fbe03de3acd8c4034c48ae49af6b02033603e4d4e370c5e526250d14c9"),
+    ("Dispatch discipline.", "014e3743c11f3d3c26e8927c0e46f2d6ef6ccd2bb066bc52e72d9fcd7e87eac8"),   # D1b: K3 (was 249234fb...)
     ("Merge relay.", "48bc6e37f950a76e88635f6d97ffa3828f3b48a3e9c6df1a03fcc48fafeaebeb"),
     ("Owner-only decisions.", "c1a4235f2f6d0c3cfb1482b4db6d5ea67151cd261190cb957e07f96aebf8f4df"),
     ("Continuation.", "f41686f6e73c8aafd2a03404fcd5c1f1faf14d30708fef3d54f6f805f598d8e5"),

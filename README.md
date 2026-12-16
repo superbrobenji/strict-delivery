@@ -12,7 +12,7 @@ streams.
   plugin will be enabled in this repository once its Bash hook (#58) lands.
 - Merged: the gates engine and `run_all`, the record tools, the base playbook, the skill and the
   agent prompt blocks, programs of parallel streams, context and drift checks, most Claude Code
-  hooks, plugin packaging, and the CI pipeline (parallel shards, mutation tests, docs-only runs).
+  hooks, plugin packaging, and the CI pipeline (parallel shards, docs-only runs). CI runs no planted bugs: each is proved locally while its test is written, then dropped.
 - Open: five streams (config, hooks, records, residual, ci), all paused until the weekly usage
   limit resets on 2026-12-03. After it: CImut (cheaper planted-bug runs), then the streams one at
   a time.
