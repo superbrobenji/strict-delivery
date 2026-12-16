@@ -1,0 +1,29 @@
+schema: finding/1
+id: F-20261216-dem3
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c59-b2-4e1a-b.md Unrelated findings (C190, the merge of Task 4e.1 into config batch 2; unrelated)
+severity: LOW
+class: "oracle-pattern tests the member oracle's finder misses x helpers imported from another test module: tests/test_helpers_fixture.py `oracle_tests` follows a helper by name only inside the test's own file, so the tests of tests/test_upgrade_apply.py that call `snap` imported from tests.test_upgrade (:191-197, :260-277, :975-979, :1082-1086, :1287 at bbc7b300) are invisible to MemberOracleTest.test_member_list_is_complete; no label is false today (they take member M30's measurement), but a future cross-file helper with a `.git` oracle would go unlisted"
+siblings: []
+cites:
+  - file: tests/test_helpers_fixture.py
+    lines: 4084-4132
+    sha: bbc7b300
+  - file: tests/test_upgrade_apply.py
+    lines: 191-197
+    sha: bbc7b300
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: v0.1.1 follow-ups (plan section "v0.1.1 rows")
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 59b9774b55d958ea4cf591d8f36676a2aaa7f573
+    by: stream-config-59
+review_round: 1
+caused_by_change: false
+dimension: oracle-pattern tests the finder misses x helpers imported from another test module

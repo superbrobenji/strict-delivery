@@ -1,0 +1,29 @@
+schema: finding/1
+id: F-20261216-w5iv
+status: open
+source: ".superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c60-fx1-rev.md N1 (C198, delta review of FX-1 of #78, review round 2)"
+severity: LOW
+class: the hooks re-check of upgrade apply (`_recheck_hooks_dir`, gates/tools/upgrade.py :824-832 at c9d32bad) walks from its base, the root or the git common directory, and `doctor._dir_safe` opens that base without O_NOFOLLOW (gates/tools/doctor.py :361), so a linked worktree's common directory (or its `.git` file) swapped for a link after the plan is followed; the plan's own check does the same and HR-HK7 puts the common directory outside the root by design (the trust base, as HM-O4f for the root), so nothing is newly accepted; no test covers the cell
+siblings: []
+cites:
+  - file: gates/tools/doctor.py
+    lines: "361"
+    sha: c9d32bad
+  - file: tests/test_upgrade_apply.py
+    lines: 1109-1139
+    sha: c9d32bad
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: v0.1.1 follow-ups (plan section "v0.1.1 rows")
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 5bc38fe15491efcd4471cedd4a38bc13f2490933
+    by: stream-config-60
+review_round: 2
+caused_by_change: false
+dimension: upgrade apply hooks re-check x the linked worktree's common directory as the base

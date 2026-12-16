@@ -1,0 +1,31 @@
+schema: finding/1
+id: F-20261213-cr2c
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c36-fr1c-doc-rev.md K2
+severity: LOW
+class: "_lines byte parity under a raise inside an extracted block: _hooks_state (the only extraction with sequential assignments in one try): its tuple is assigned only on return (doctor.py:751), so when _dir_safe raises after installed is computed, _lines skips the githooks stage f3090ca ran (f3090ca doctor.py:644-654): the parent prints FAIL doctor.githooks cannot be checked, the head does not (C82 probe divA.py)"
+siblings: []
+cites:
+  - file: gates/tools/doctor.py
+    lines: 683-697
+    sha: b80bf391aa0342066fa238146aed59c1d2505c52
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence:
+  - af5c20db795e6b5f0ba4b7bcb17d31a6d05626c3
+history:
+  - status: open
+    sha: b80bf391aa0342066fa238146aed59c1d2505c52
+    by: stream-config-36
+  - status: closed
+    sha: af5c20db795e6b5f0ba4b7bcb17d31a6d05626c3
+    by: "stream-config-36 (fix round 1, ch/c36-fr1c-fx1.md; re-review ch/c36-fr1c-rr1.md RESOLVED): _hooks_state split into _hooks_found and _hooks_unsafe, called in _lines' own try, so _lines prints the extras and githooks cannot-be-checked lines as f3090ca did; TestParity red at 7aa7fb7, green at f3090ca and at the fix; existing unchanged"
+review_round: 1
+caused_by_change: true
+dimension: _lines byte parity under a raise inside an extracted block
+resolved_by: 2026-10-31-strict-delivery-framework

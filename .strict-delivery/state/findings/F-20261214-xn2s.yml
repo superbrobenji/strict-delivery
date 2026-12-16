@@ -1,0 +1,44 @@
+schema: finding/1
+id: F-20261214-xn2s
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c39-4e1-mdr.md F1
+severity: LOW
+class: "conditions child M adds with no planted-bug id (a member p5ni left out): managed.py:787-788, the cleanup `except OSError: pass` of `_replace`; no test pins it either (the reviewer spot mutant did not apply: its old text matched twice)"
+siblings: []
+cites:
+  - file: gates/lib/managed.py
+    lines: 787-788
+    sha: 55e4d3985bf596f85761f4d95e5e2b068917d688
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.1
+pin: null
+ruling: null
+evidence:
+  - cc4a03de
+history:
+  - status: open
+    sha: 55e4d3985bf596f85761f4d95e5e2b068917d688
+    by: stream-config-39
+  - status: planned
+    sha: 55e4d3985bf596f85761f4d95e5e2b068917d688
+    by: "stream-config-39: loop 4e.1-M at LOW_PLATEAU (r1 and r2 all LOW; :78); registered to Task 4e.1 child G, which writes the 4e.1 tables (an id and its killing test for managed.py:787); listed in the batch PR body"
+  - status: in-progress
+    sha: 0b345812fa4aa58d78123e3e198345914dc4bb48
+    by: "stream-config-52: G part 1a-3 (C143) built the fix, cc4a03de"
+  - status: planned
+    sha: d620fb0b2cae20fa467b542ca2380a4a6135ea14
+    by: "stream-config-53: fix cc4a03de built; delta review R-C pending at the time of the move"
+  - status: open
+    sha: d620fb0b2cae20fa467b542ca2380a4a6135ea14
+    by: "stream-config-53: route to closed (pinned needs a docs/strict-delivery/reviews report this repo does not keep; C52 decision)"
+  - status: closed
+    sha: d620fb0b2cae20fa467b542ca2380a4a6135ea14
+    by: "stream-config-53 (G part 1a-3 C143 cc4a03de: 4e1m-53 plus three tests; delta review R-C ch/c53-4e1-drc.md (C153): clean, 4e1m-53 KILLED on both interpreters, class search 41 guard lines, 6 without an id each with a header reason)"
+parent: F-20261214-p5ni
+review_round: 2
+caused_by_change: true
+dimension: guard clauses child M adds x planted-bug ids
+resolved_by: 2026-10-31-strict-delivery-framework

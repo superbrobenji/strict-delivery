@@ -1,0 +1,29 @@
+schema: finding/1
+id: F-20261216-k5f9
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c58-4e1-r3-x0.md F-C181-2 (C181, delta review round 3 of Task 4e.1, fix part X0)
+severity: LOW
+class: "a text of F-20261216-ag6a's class that 522661a2 left: gates/tools/upgrade.py :515 \"A row whose first read gave no text is never a write\" is false for an absent file (:543 gives a CREATE row), and the same words at tests/test_upgrade_apply.py :1547"
+siblings: []
+cites:
+  - file: gates/tools/upgrade.py
+    lines: "515"
+    sha: c7d0be13
+  - file: tests/test_upgrade_apply.py
+    lines: "1547"
+    sha: c7d0be13
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: v0.1.1 follow-ups (plan section "v0.1.1 rows")
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 71f1664e19a2439447c4d332929634e00fc6c1f6
+    by: stream-config-58
+review_round: 3
+caused_by_change: true
+dimension: texts x the shge narrowing

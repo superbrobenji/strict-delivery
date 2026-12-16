@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261215-bm9g
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c47-fr1c-2b-rev2b.md RC2
+severity: LOW
+class: "planned-path shapes of the generic _doctor_planned skip x a labelled object (core.hooksPath at that object): cells exist for architecture equal .claude and reviews equal CLAUDE.md only; missing: decisions equal .claude, findings equal .claude, architecture below CLAUDE.md/x, reviews below CLAUDE.md/x, claims equal .github/workflows with ci true (each probed by C131: head drops the line, exit 1). Whole class: a key equal to a planned directory (architecture, decisions, findings, index), reviews equal to or below a planned file, architecture below a planned file, claims holding a planned .yml"
+siblings: []
+cites:
+  - file: gates/tools/init.py
+    lines: 662-663
+    sha: 9450f650aa1b2622d7203903dc342066b54d1838
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.2-F
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: fdd4f8e7118fd90cf19d8da0c8d922b032d3bb94
+    by: stream-config-48
+review_round: 2
+caused_by_change: true
+dimension: planned-path shapes reached by the _doctor_planned labelled skip

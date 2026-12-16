@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261215-p224
+status: open
+source: C136 handback (config 49), RRC1-1; report ch/c49-fr1c-rev-rc1.md held unread under Q-DEN-C49
+severity: LOW
+class: "one line per object after _plan_hooks (F-20261215-yevn's class): rewrite_conflicts (init.py:1373) is not filtered by _unlabelled. Reproducer: an uninitialised repository with a tracked state record .strict-delivery/state/decisions/D1.yml naming a moved spec, migrate true, core.hooksPath equal to that file: plan prints the label and D1.yml: a state record names a moved path (identical at d49af71d and 3474f18c)"
+siblings: []
+cites:
+  - file: gates/tools/init.py
+    lines: "1373"
+    sha: 3474f18c
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.2-F
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 3474f18c39f846ec9e734ed39e6e6c31e61acee8
+    by: stream-config-49
+review_round: 3
+caused_by_change: false
+dimension: plan steps after _plan_hooks not filtered by _unlabelled

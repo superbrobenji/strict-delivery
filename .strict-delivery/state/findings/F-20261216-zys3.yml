@@ -1,0 +1,37 @@
+schema: finding/1
+id: F-20261216-zys3
+status: closed
+source: ".superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c59-b2-fr-b.md B2/B3 (C194, batch final review of #78, part FR-B)"
+severity: LOW
+class: "upgrade apply writes and removes the hook shims through a joined hooks-directory path with no re-check after the plan (gates/tools/upgrade.py :825-829 writes, :686-691 and :819-822 removals at 9aa10856; blame 168cd962, 93d5cc85): `.git/hooks` made a link after the plan puts both shims outside (pre-commit, pre-push; exit 0), `.git` made a link removes shims outside; init re-checks before each hook write (gates/tools/init.py :1569); domain HR-HK4 (:377) asks for the re-check while RP25 (:846) records the window as accepted (both quoted in the report)"
+siblings: []
+cites:
+  - file: gates/tools/upgrade.py
+    lines: 825-829
+    sha: 9aa10856
+  - file: gates/tools/upgrade.py
+    lines: 686-691
+    sha: 9aa10856
+  - file: gates/tools/upgrade.py
+    lines: 819-822
+    sha: 9aa10856
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.1
+pin: null
+ruling: null
+evidence:
+  - "c9d32bad"
+history:
+  - status: open
+    sha: 9aa1085663c0d0170a7ca30dded717fc6f427899
+    by: stream-config-59
+  - status: closed
+    sha: 5bc38fe15491efcd4471cedd4a38bc13f2490933
+    by: "stream-config-60 (c9d32bad: _recheck_hooks_dir before each shim write and removal (HR-HK4); delta review .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c60-fx1-rev.md (C198): RESOLVED for install and removal x .git/hooks and .git and the linked worktree's common hooks; its untested base member is F-20261216-w5iv)"
+review_round: 1
+caused_by_change: true
+dimension: upgrade apply hook writes x a swapped hooks directory
+resolved_by: 2026-10-31-strict-delivery-framework

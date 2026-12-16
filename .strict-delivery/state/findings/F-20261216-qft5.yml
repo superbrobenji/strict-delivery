@@ -1,0 +1,34 @@
+schema: finding/1
+id: F-20261216-qft5
+status: closed
+source: ".superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c59-b2-fr-b.md B1 (C194, batch final review of #78, part FR-B)"
+severity: LOW
+class: "`upgrade apply` resolves `--root` twice (gates/tools/upgrade.py :730 and :936-937 at 9aa10856, blame 168cd962): a --root symlink repointed between the two resolutions writes the plan made for repository A into repository B (exit 0); members: every path upgrade derives from the root after the plan (blocks, workflow, hooks, records, config); init resolves once (gates/tools/init.py :1629)"
+siblings: []
+cites:
+  - file: gates/tools/upgrade.py
+    lines: "730"
+    sha: 9aa10856
+  - file: gates/tools/upgrade.py
+    lines: 936-937
+    sha: 9aa10856
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.1
+pin: null
+ruling: null
+evidence:
+  - "c9d32bad"
+history:
+  - status: open
+    sha: 9aa1085663c0d0170a7ca30dded717fc6f427899
+    by: stream-config-59
+  - status: closed
+    sha: 5bc38fe15491efcd4471cedd4a38bc13f2490933
+    by: "stream-config-60 (c9d32bad: upgrade apply resolves --root once per run (main -> _plan_at, _apply); delta review .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c60-fx1-rev.md (C198): RESOLVED, red on the parent, green on the fix)"
+review_round: 1
+caused_by_change: true
+dimension: upgrade apply x the --root resolution
+resolved_by: 2026-10-31-strict-delivery-framework

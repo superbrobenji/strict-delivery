@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261215-3bj7
+status: open
+source: C136 handback (config 49), RRC1-3; report ch/c49-fr1c-rev-rc1.md held unread under Q-DEN-C49
+severity: LOW
+class: "tests/test_init_label_later.py generator has one kind per set; not generated: .gitignore, settings.json, config.yml, the CI workflow, .github, .github/workflows, .strict-delivery, .strict-delivery/state, .git, .git/hooks (C136's 80-cell probe found all correct)"
+siblings: []
+cites:
+  - file: tests/test_init_label_later.py
+    lines: "1"
+    sha: 3474f18c
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.2-F
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 3474f18c39f846ec9e734ed39e6e6c31e61acee8
+    by: stream-config-49
+review_round: 3
+caused_by_change: true
+dimension: planned-object kinds a hooksPath can equal or contain

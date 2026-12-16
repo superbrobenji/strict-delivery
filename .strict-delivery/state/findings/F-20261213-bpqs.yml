@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261213-bpqs
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c35-fx4.md U2
 severity: MEDIUM
 class: "member of F-20261210-58db's class (plan exits 0, apply exits 1; pre-existing on origin/main e08c796): git_hooks true with a stale shim (mode 0644) at .git/hooks/pre-commit or pre-push: init notes 'present and stale' and plans nothing, doctor FAILs at apply (tests/test_init_existing_objects.py:53-54 names it out of the product)"
@@ -13,12 +13,18 @@ owner:
   task: 4d.4
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - "5db5e47"
+  - "dcc5343"
 history:
   - status: open
     sha: 930a02756d9e698bd40107c8d7d9f98e15d0178f
     by: stream-config-35
+  - status: closed
+    sha: 5bc38fe15491efcd4471cedd4a38bc13f2490933
+    by: "stream-config-60 (FR1-c child 2a1 5db5e47 with transcript dcc5343; task review .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c42-fr1c-2a1-rev.md; closed for F-20261216-qdaj)"
 parent: F-20261210-58db
 review_round: 4
 caused_by_change: false
 dimension: repository state doctor reads that init plan does not judge
+resolved_by: 2026-10-31-strict-delivery-framework

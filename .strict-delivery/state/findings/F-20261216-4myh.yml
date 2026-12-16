@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261216-4myh
+status: open
+source: ".superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c59-b2-fr-b.md B2 class statement and Seams (C194, batch final review of #78, part FR-B; unrelated member)"
+severity: LOW
+class: "init apply's re-check before each hook write (`_hooks_dir_blocked`, gates/tools/init.py :1569-1570 at 9aa10856; on main d7da35a4 at :1436) looks at the hooks directory's last component only (lstat), so a `.git` swapped for a link to a directory outside the root after the plan is followed and the shims are written there (`os.makedirs` and `githooks._write` by path, :1572-1576); upgrade apply re-checks the whole walk from its base since c9d32bad (`_recheck_hooks_dir`, zys3); pre-existing on main, not caused by #78"
+siblings: []
+cites:
+  - file: gates/tools/init.py
+    lines: 1569-1576
+    sha: 9aa10856
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: v0.1.1 follow-ups (plan section "v0.1.1 rows")
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 5bc38fe15491efcd4471cedd4a38bc13f2490933
+    by: stream-config-60
+review_round: 1
+caused_by_change: false
+dimension: init apply hook writes x a swapped .git

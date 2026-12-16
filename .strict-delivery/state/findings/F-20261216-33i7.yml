@@ -1,0 +1,32 @@
+schema: finding/1
+id: F-20261216-33i7
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c57-4e1-r2-shge.md F2 (C174, delta review round 2 of Task 4e.1, fix part B1)
+severity: LOW
+class: "cells the shge tests do not generate: an absent first read whose third read is a symlink, FIFO, socket, device, directory or not UTF-8 (so `again[0] != \"absent\"`, gates/tools/upgrade.py :540, is unpinned: a mutant `== \"text\"` survives by reading), and a non-text first read with a foreign, empty, current-render or non-text second read; members are the full product file x first read x second read (x third read after an absent first read), generated (:79)"
+siblings: []
+cites:
+  - file: gates/tools/upgrade.py
+    lines: "540"
+    sha: 9d39662a
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.1
+pin: null
+ruling: null
+evidence:
+  - "9c1e733e"
+  - "6707e889"
+history:
+  - status: open
+    sha: 77be05377f00aba7fc273df4ec4eab42ee26703a
+    by: stream-config-57
+  - status: closed
+    sha: f6b4f645b51b76da5c84c55b48cb7905b064c094
+    by: "stream-config-59 (fix round 2 part X0 9c1e733e and 6707e889; delta review round 3 ch/c58-4e1-r3-x0.md (C181): SG7 128 and SG8 416 cells equal the hand products on both interpreters and the transcript counts reproduce; the 96 sibling cells no test generates are F-20261216-qy7a and the SG8 cells' missing red run is F-20261216-w9hf, both registered under the ESCALATE verdict)"
+review_round: 2
+caused_by_change: true
+dimension: block file states across upgrade's three reads
+resolved_by: 2026-10-31-strict-delivery-framework

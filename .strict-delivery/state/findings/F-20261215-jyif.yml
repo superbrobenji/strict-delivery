@@ -1,0 +1,41 @@
+schema: finding/1
+id: F-20261215-jyif
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c51-4e1-g1a1-rev.md RG1a1-2 (C144, task review round 2 of Task 4e.1, part G1a-1)
+severity: LOW
+class: "printed-texts (same class as F-20261215-e84k): FAIL-line ids printed as FAIL <id>: <reason> that carry no planted-bug id, dropped by the generator filter (no space or %): gates/tools/upgrade.py :49 \"upgrade.input\", :53 \"upgrade.config\", :180 \"upgrade.migrate.\", :273 MIGRATE, :760 WRITE_ID, :761 DIFF_ID, :925 and every other literal id of a _fail call in main, at 54e1a5a8"
+siblings: []
+cites:
+  - file: gates/tools/upgrade.py
+    lines: 49-53
+    sha: 54e1a5a8
+  - file: gates/tools/upgrade.py
+    lines: "180"
+    sha: 54e1a5a8
+  - file: gates/tools/upgrade.py
+    lines: "273"
+    sha: 54e1a5a8
+  - file: gates/tools/upgrade.py
+    lines: 760-761
+    sha: 54e1a5a8
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.1
+pin: null
+ruling: null
+evidence:
+  - "7738eab2"
+history:
+  - status: open
+    sha: 0b345812fa4aa58d78123e3e198345914dc4bb48
+    by: stream-config-52
+  - status: closed
+    sha: 9d39662aceb62adc6c09046f85a74945521ae197
+    by: "stream-config-57 (FX3a 7738eab2, the FAIL-id classification; its child F-20261215-952c closed in run 55; the round's open LOWs registered against the v0.1.1 follow-ups row, owner answer Q-CFG54-1 (a))"
+parent: F-20261215-e84k
+review_round: 2
+caused_by_change: true
+dimension: texts upgrade prints x planted-bug ids
+resolved_by: 2026-10-31-strict-delivery-framework

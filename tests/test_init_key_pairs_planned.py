@@ -139,7 +139,8 @@ class TestKeyPairPlanned(tkp.KeyPairFixture):
                     "schema": "config/2", "framework_version": FW_VERSION, "profile": "standard",
                     "commands": ti.answers()["commands"], "paths": {row: value}})
                 before = ti.snapshot(root)
-                with mock.patch.object(init, "_doctor_planned", return_value=[]):
+                with mock.patch.object(init, "_doctor_planned", return_value=[]), \
+                        mock.patch.object(init.doctor, "existing", return_value=[]):  # FR1-c 2a1: only this module's rule is off; the catch-all's too
                     plan = self.matrix_main(fw, ans, "plan", root, ci)
                     apply = self.matrix_main(fw, ans, "apply", root, ci)
                 if value.lower() == ".strict-delivery":  # refused by the state-directory checks even with this rule off

@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261215-bzgx
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c43-fr1c-2a2a-drev.md RD2
+severity: LOW
+class: "transcript text a run does not bear out (:108): mutations/fr1c-init.md quotes skipped=0 for tests.test_init_doctor_b_f while stating test_h6_non_utf8_record_name skips on macOS (par_suite.py:189 read only the last line, since fixed); members: the esme entry's TEST lines"
+siblings: []
+cites:
+  - file: .strict-delivery/state/plans/2026-10-31-strict-delivery-framework/mutations/fr1c-init.md
+    lines: 1-200
+    sha: ee34f004ca29bf6682ef4669d399035c39692b2a
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 689de29e3e57da381c48e0678147a237805df039
+    by: stream-config-43
+review_round: 2
+caused_by_change: true
+dimension: mutation-transcript sentences against their runner output

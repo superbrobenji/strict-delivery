@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261216-fzik
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c58-4e1-r3-x3a.md F-C186-3 (C186, delta review round 3 of Task 4e.1, fix part X3a)
+severity: LOW
+class: "HANG_PLANTS (tests/test_upgrade_path_matrix.py :676 at 1e2dc96d) is a hand tuple, not a generated product: missing stack-only motion, a cpu-bound child that returns, an idle child that returns; the stack and cpu-time clauses of `stalled` can be dropped with every plant green (by reading); the module list is typed, ALARM_NAMES a 5-name list; 0.5 s margins at seconds=1 (caused by 9f1c7af8)"
+siblings: []
+cites:
+  - file: tests/test_upgrade_path_matrix.py
+    lines: "676"
+    sha: 1e2dc96d
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: v0.1.1 follow-ups (plan section "v0.1.1 rows")
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: a45364d02254d68e296644d5d7d6cf944f39f95f
+    by: stream-config-58
+review_round: 3
+caused_by_change: true
+dimension: generated case lists x the hang rule

@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261210-58db
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c26-r6.md (C28 unrelated finding; minimized in stream-config-26-log 13:14)
 severity: MEDIUM
 class: "existing objects that doctor reads at apply but init's plan does not judge (plan exits 0, apply exits 1): .git/hooks a regular file, FIFO or dangling symlink with git_hooks false (doctor.githooks foreign); paths.architecture naming an existing FIFO or dangling symlink (doctor.indexes); the other file-read paths keys, generated in the task (owner answer (a), 2026-12-10)"
@@ -13,11 +13,17 @@ owner:
   task: 4d.4
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - "5db5e47"
+  - "dcc5343"
 history:
   - status: open
     sha: b75fbc8b66801116f4afa9f9800562c258a8fdec
     by: stream-config-27
+  - status: closed
+    sha: 5bc38fe15491efcd4471cedd4a38bc13f2490933
+    by: "stream-config-60 (FR1-c child 2a1 5db5e47 (plan runs doctor.existing, so plan refuses the objects apply's doctor FAILs) with transcript dcc5343; task review .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c42-fr1c-2a1-rev.md; closed for F-20261216-qdaj)"
 review_round: 6
 caused_by_change: false
 dimension: repository state doctor reads that init plan does not judge
+resolved_by: 2026-10-31-strict-delivery-framework

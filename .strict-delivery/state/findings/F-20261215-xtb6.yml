@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261215-xtb6
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c43-fr1c-2a2a-drev.md RD1
+severity: LOW
+class: "comments of .strict-delivery/mutants/4d.4-b.py made wrong by 2a2-a's drops: :44 cites F-20261210-58db for 4d4-b-21's line, added by 812a9b30 (4a2u part b2, transcript 4d4-b-fr1c.md); :22, :24 and :47 name dropped 4d4-b-46 and -70 as surviving ids"
+siblings: []
+cites:
+  - file: .strict-delivery/mutants/4d.4-b.py
+    lines: 20-50
+    sha: ee34f004ca29bf6682ef4669d399035c39692b2a
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 689de29e3e57da381c48e0678147a237805df039
+    by: stream-config-43
+review_round: 2
+caused_by_change: true
+dimension: table comments of 4d.4-b.py after the 2a2-a drops
