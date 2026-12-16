@@ -6,7 +6,10 @@ its ``gh pr merge`` rule also reads ``merge.mode`` of the loaded config, P:3789,
 the directory's top level, decision Q16 (iii) (b)).
 
 It reads only ``tool_input["command"]``, prints nothing but the context gate's warnings on a commit (Task R3.2), writes
-nothing in the repository (the session store is the only write, entered once for a subagent), and builds a
+nothing in the repository (the session store is the only write, entered once for a subagent) except the generated,
+git-ignored files that ``index.regenerate`` writes at the commit's target root before the context gate (spec :236-237: "The
+SessionStart hook, ``python3 -m gates index`` and CI (when installed) regenerate the generated files before use"; owner
+Q-PLG-FIX (a), 2026-12-16; F-20261216-i7zq), and builds a
 ``bashpolicy.Policy`` first for the hook's own root, then for the target root that ``bashpolicy.target_root`` returns
 (decision CD2). Stated limit (owner answer 2026-11-29):
 ``ssh host '<git write>'`` runs on another host and is outside the hook's scope. Standard library only."""

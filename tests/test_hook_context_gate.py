@@ -24,7 +24,7 @@ from gates.lib import config, dispatch, receipts, session, shellscan
 from gates.lib.bashpolicy import git_call
 from gates.lib.hookio import HookContext
 from gates.lib.result import Result
-from gates.tools import githooks
+from gates.tools import githooks, index
 from tests.helpers import GitIsolatedTestCase, commit_all, git, make_repo, minimal_config, write_record
 from tests.hookrun import FW, payload, run_hook
 
@@ -973,22 +973,27 @@ class PathG4(Env):
         inner = shared + "/inner"
         # arrangement -> (the paths config, the files that exist, the lines the gate gives, typed by hand: a path read in
         # twice by the same name is one line, two different files are two lines in the order of `every`)
+        # F-20261216-i7zq: the nested arrangement makes index.regenerate refuse (the decisions directory holds a directory,
+        # the plan folder), so the gate's lines are preceded by that one `context.index` line (index's own text, typed by hand)
+        nested_index = ("FAIL context.index: %s: not a regular file named <id>.yml (only index.yml and in-force.md are allowed "
+                        "besides records)" % inner)
         arrangements = {
-            "equal": ({"decisions": shared, "plan_state": shared}, [shared + "/in-force.md"], [shared + "/in-force.md"]),
+            "equal": ({"decisions": shared, "plan_state": shared}, [shared + "/in-force.md"], [shared + "/in-force.md"], []),
             "nested": ({"decisions": shared, "plan_state": inner}, [shared + "/in-force.md", inner + "/in-force.md"],
-                       [shared + "/in-force.md", inner + "/in-force.md"]),
+                       [shared + "/in-force.md", inner + "/in-force.md"], [nested_index]),
         }
         ctx = {"schema": "context/1", "every": [E("{paths.decisions}/in-force.md"), E("{paths.plan_state}/in-force.md")]}
         for branch in BRANCHES:
-            for name, (paths, files, lines) in arrangements.items():
+            for name, (paths, files, lines, index_lines) in arrangements.items():
                 with self.subTest(branch=branch, arrangement=name):
                     root = self.new_repo(self.uid("ov"), "light", ctx, {"paths": paths})
                     for rel in files:
                         self.put(root, rel, b"x\n")
                     # light: gate_dispatch does not run, so the shared directory is not read as decisions
                     got = seen_view(self.hook(branch, root, self.uid("ov")))
-                    self.assertEqual(got, ("allow", [WARN + "FAIL context.read.%s/%s: not read in this session" % (root, rel)
-                                                     for rel in lines]))
+                    self.assertEqual(got, ("allow", [WARN + ln for ln in index_lines]
+                                           + [WARN + "FAIL context.read.%s/%s: not read in this session" % (root, rel)
+                                              for rel in lines]))
 
 
 # ---------------------------------------------------------------------------------------------- G5
@@ -1400,4 +1405,188 @@ class Misc(Env):
         self.assertEqual(kind, "deny")
         self.assertIn(self.fail_read(root, "docs/a.md"), lines)
         self.assertEqual(lines[-1], AGENT_CTX)
+
+
+# ---------------------------------------------------------------------------------------------- F-20261216-i7zq
+
+DECD = ".strict-delivery/state/decisions"
+IN_FORCE = DECD + "/in-force.md"
+GENERATED = (DECD + "/index.yml", ".strict-delivery/state/findings/index.yml", IN_FORCE, "docs/strict-delivery/INDEX.md")
+IN_FORCE_EMPTY = ("<!-- schema: in-force/1 -->\n# In-force decisions (generated; do not edit)\n\n"
+                  "| id | topics | rule | landed_in |\n|---|---|---|---|\n")
+DEC_ID = "DEC-20261031-a2b3"
+
+
+def decision_row(**over):
+    """A valid answered, lasting decision record (spec section 5's decision/2 fields), as tests/test_index.py's ``lasting``."""
+    row = {"schema": "decision/2", "id": DEC_ID, "status": "answered", "class": "scope", "question": "Keep X?",
+           "options": [{"label": "yes", "cost": "none"}, {"label": "no", "cost": "some"}], "asked_at": "a1b2c3d",
+           "asked_by": "agent", "topics": ["ids"], "applies_to": [], "checked_against": [], "effect": "lasting",
+           "answer": "Yes", "answered_at": {"at": "a1b2c3d", "by": "who@example.invalid"}, "rule": "rule text",
+           "landed_in": ["CLAUDE.md"]}
+    row.update(over)
+    return row
+
+
+class RegenerateI7zq(Env):
+    """F-20261216-i7zq: the context gate regenerates the generated files at its target root before it reads them (spec
+    spec :235-237: "The SessionStart hook, ``python3 -m gates index`` and CI (when installed) regenerate the generated files
+    before use"; owner Q-PLG-FIX (a), 2026-12-16, "the plan's form"; plan :3334, ruling (3a): "``in-force.md``, regenerated
+    first"). Every case runs a context.yml that names ``{paths.decisions}/in-force.md``, in a repository with no decisions
+    directory (a linked worktree, or a plugin enabled mid-session, that no SessionStart reached). The expected lines are
+    typed by hand from the gate's own line forms.
+
+    PC1 rows (4300/4301-digit text, a Unicode-version code point, BaseExceptionGroup): not applicable. The change adds no
+    parse and no ``except`` clause but ``except GateError``; every message is ``safe_text`` of a ``GateError``."""
+
+    def idx_repo(self, profile="strict"):
+        return self.new_repo(self.uid("i7"), profile, {"schema": "context/1", "every": [E("{paths.decisions}/in-force.md")]})
+
+    def absent(self, root, *rels):
+        for rel in rels:
+            self.assertFalse(os.path.lexists(os.path.join(root, *rel.split("/"))), rel)
+
+    def slurp(self, root, rel):
+        with open(os.path.join(root, *rel.split("/")), "rb") as fh:
+            return fh.read()
+
+    def test_commit_regenerates_absent_in_force(self):   # row: reported form, the Bash commit path
+        root = self.idx_repo()
+        self.absent(root, ".strict-delivery/state")
+        p = self.bash_hook(root, "s1", "git commit -m m")
+        self.assertEqual((p.returncode, p.stdout), (2, ""))
+        self.assertEqual(p.stderr, self.fail_read(root, IN_FORCE) + "\n" + BASH_CTX + "\n")   # no context.file. line
+        self.assertEqual(self.slurp(root, IN_FORCE), IN_FORCE_EMPTY.encode("utf-8"))
+        for rel in GENERATED:
+            self.assertTrue(os.path.isfile(os.path.join(root, *rel.split("/"))), rel)
+
+    def test_dispatch_regenerates_absent_in_force(self):   # row: reported form, the Agent dispatch path
+        root = self.idx_repo()
+        self.absent(root, ".strict-delivery/state")
+        p = self.agent_hook(root, "s1")
+        self.assertEqual((p.returncode, p.stdout), (2, ""))
+        self.assertEqual(p.stderr, self.fail_read(root, IN_FORCE) + "\n" + AGENT_CTX + "\n")
+        self.assertEqual(self.slurp(root, IN_FORCE), IN_FORCE_EMPTY.encode("utf-8"))
+
+    def test_commit_passes_after_reading_regenerated_in_force(self):   # row: read after regenerate
+        root = self.idx_repo()
+        p = self.bash_hook(root, "s1", "git commit -m m")
+        self.assertEqual((p.returncode, p.stderr), (2, self.fail_read(root, IN_FORCE) + "\n" + BASH_CTX + "\n"))
+        self.read(root, "s1", IN_FORCE)
+        p = self.bash_hook(root, "s1", "git commit -m m")
+        self.assertEqual((p.returncode, p.stdout, p.stderr), (0, "", ""))
+
+    def test_context_gate_keeps_current_in_force(self):   # row: current file, read by the session
+        root = self.idx_repo()
+        cfg = config.load(root)
+        text = index.render(root, cfg)[IN_FORCE]
+        path = self.put(root, IN_FORCE, text.encode("utf-8"))
+        os.chmod(path, 0o600)
+        self.read(root, "s1", IN_FORCE)
+        self.assertEqual(pre_agent.context_gate(cfg, root, "s1", None, root, cfg), (True, []))
+        self.assertEqual(self.slurp(root, IN_FORCE), text.encode("utf-8"))
+        self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
+
+    def test_context_gate_regenerates_stale_in_force(self):   # row: stale file
+        root = self.idx_repo()
+        cfg = config.load(root)
+        self.put(root, IN_FORCE, IN_FORCE_EMPTY.encode("utf-8"))
+        self.read(root, "s1", IN_FORCE)
+        write_record(root, DECD + "/%s.yml" % DEC_ID, decision_row())   # answered after the session read in-force.md
+        new = IN_FORCE_EMPTY + "| %s | ids | rule text | CLAUDE.md |\n" % DEC_ID
+        want = ["FAIL context.read.%s/%s: read at %s, now %s: read it again"
+                % (root, IN_FORCE, SHA(IN_FORCE_EMPTY.encode("utf-8")), SHA(new.encode("utf-8")))]
+        self.assertEqual(pre_agent.context_gate(cfg, root, "s1", None, root, cfg), (True, want))
+        self.assertEqual(self.slurp(root, IN_FORCE), new.encode("utf-8"))
+
+    def test_context_gate_regenerates_at_the_target_root(self):   # row: target root
+        R = self.idx_repo()
+        W = os.path.join(self.work, "i7-W")
+        git(R, "worktree", "add", "-q", "-b", "wb-i7", W)
+        W = os.path.realpath(W)
+        fields = self.subagent(W, "s1", "implementer")             # a caller bound to W may commit there
+        p = self.bash_hook(R, "s1", "git -C %s commit -m m" % W, fields=fields)   # judged at W, from a hook rooted at R
+        self.assertEqual((p.returncode, p.stdout), (2, ""))
+        self.assertEqual(p.stderr, self.fail_read(W, IN_FORCE) + "\n" + BASH_CTX + "\n")
+        for rel in GENERATED:
+            self.assertTrue(os.path.isfile(os.path.join(W, *rel.split("/"))), rel)
+        self.absent(R, ".strict-delivery/state", "docs/strict-delivery")   # nothing under the hook root
+
+    def test_context_gate_index_failure_line(self):   # rows: refusal, bad record; profiles
+        for profile in PROFILES:
+            with self.subTest(profile=profile):
+                root = self.idx_repo(profile)
+                self.put(root, DECD + "/%s.yml" % DEC_ID, b"schema: decision/2\nid: %s\n" % DEC_ID.encode("ascii"))
+                p = self.bash_hook(root, "s1", "git commit -m m")
+                line = "FAIL context.index: %s/%s.yml: status: required key is missing" % (DECD, DEC_ID)
+                want = oracle(profile, [line, "FAIL context.file.%s/%s: not a readable regular file now" % (root, IN_FORCE)], [],
+                              BASH_CTX)
+                self.assertEqual(seen_view(p), want)
+                self.absent(root, *GENERATED)   # index's own rule: a refusal before the first write writes nothing
+
+    def test_context_gate_index_refusals(self):   # rows: target states that index's _check_target and Store refuse
+        """Each state gives one ``context.index`` line (index's own text, typed by hand) and no write. The full product of path
+        role x file state x moment is index's own generated matrix (tests/test_index.py: test_W1_parent_directories_created,
+        test_W2_symlinked_parent_of_index_refused, test_W2_output_symlink_replaced_not_followed, test_W3_output_is_a_fifo,
+        test_W3_parent_is_a_regular_file, test_W3_read_only_parent, test_W6_unreadable_target_refused,
+        test_regenerate_writes_nothing_on_refusal); here each refusal is shown through the context gate."""
+        states = {"in-force.md is a directory": "%s: is a directory" % IN_FORCE,
+                  "in-force.md is a FIFO": "%s: is not a regular file" % IN_FORCE,
+                  "the decisions directory is a symlink": "%s: is a symlink; register paths must be real directories (register "
+                                                          "directory %s)" % (DECD, DECD),
+                  "a parent component is a regular file": ".strict-delivery/state: is not a directory (register directory %s)"
+                                                          % DECD}
+        for state, reason in states.items():
+            with self.subTest(state=state):
+                root = self.idx_repo()
+                cfg = config.load(root)
+                elsewhere = os.path.join(self.tmp, self.uid("elsewhere"))
+                os.mkdir(elsewhere)
+                if state == "in-force.md is a directory":
+                    os.makedirs(os.path.join(root, *IN_FORCE.split("/")))
+                elif state == "in-force.md is a FIFO":
+                    os.makedirs(os.path.join(root, *DECD.split("/")))
+                    os.mkfifo(os.path.join(root, *IN_FORCE.split("/")))
+                elif state == "the decisions directory is a symlink":
+                    os.makedirs(os.path.join(root, ".strict-delivery", "state"))
+                    os.symlink(elsewhere, os.path.join(root, *DECD.split("/")))
+                else:
+                    self.put(root, ".strict-delivery/state", b"x")
+                enforced, fails = pre_agent.context_gate(cfg, root, "s1", None, root, cfg)
+                self.assertTrue(enforced)
+                shown = os.path.join(elsewhere, "in-force.md") if "symlink" in state else os.path.join(root, *IN_FORCE.split("/"))
+                self.assertEqual(fails, ["FAIL context.index: " + reason, "FAIL context.file.%s: not a readable regular file now"
+                                         % shown])
+                self.assertEqual(os.listdir(elsewhere), [])
+                self.absent(root, *GENERATED[:2], GENERATED[3])
+
+    def test_context_gate_index_writes(self):   # rows: target states that write (a symlink is replaced, W2; absent parents)
+        root = self.idx_repo()
+        cfg = config.load(root)
+        elsewhere = os.path.join(self.tmp, "kept.md")
+        with open(elsewhere, "wb") as fh:
+            fh.write(b"keep\n")
+        os.makedirs(os.path.join(root, *DECD.split("/")))
+        os.symlink(elsewhere, os.path.join(root, *IN_FORCE.split("/")))
+        self.assertEqual(pre_agent.context_gate(cfg, root, "s1", None, root, cfg), (True, [self.fail_read(root, IN_FORCE)]))
+        self.assertFalse(os.path.islink(os.path.join(root, *IN_FORCE.split("/"))))
+        self.assertEqual(self.slurp(root, IN_FORCE), IN_FORCE_EMPTY.encode("utf-8"))
+        with open(elsewhere, "rb") as fh:
+            self.assertEqual(fh.read(), b"keep\n")      # the link's target is untouched
+        self.read(root, "s1", IN_FORCE)
+        self.assertEqual(pre_agent.context_gate(cfg, root, "s1", None, root, cfg), (True, []))   # the gate reads the regular file
+        other = self.idx_repo()                          # absent parents are created
+        ocfg = config.load(other)
+        self.absent(other, ".strict-delivery/state", "docs/strict-delivery")
+        self.assertEqual(pre_agent.context_gate(ocfg, other, "s1", None, other, ocfg), (True, [self.fail_read(other, IN_FORCE)]))
+        for rel in GENERATED:
+            self.assertTrue(os.path.isfile(os.path.join(other, *rel.split("/"))), rel)
+
+    def test_context_gate_cfg_none_writes_nothing(self):   # row: cfg None; the ValueError of context.enforced, no regenerate
+        root = self.idx_repo()
+        cfg = config.load(root)
+        with self.assertRaises(ValueError) as cm:
+            pre_agent.context_gate(None, root, "s1", None, root, cfg)
+        self.assertEqual(str(cm.exception), PROFILE_TEXT)
+        self.absent(root, ".strict-delivery/state", "docs/strict-delivery")
 

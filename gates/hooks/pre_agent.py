@@ -8,7 +8,9 @@ prints the ``PASS dispatch.in-force.*`` lines and, under light and standard, the
 every path that reaches the context gate). The two input refusals that return before it, ``hook.agent.config`` (no loaded
 config, so the gate cannot run) and ``hook.agent.prompt`` (no usable prompt, before any session read), print their one
 line only, as pre_bash's config refusal does (R32-B1). Every hook-originated FAIL line ends with its way out (Ruling R2,
-spec section 4); the gate's own lines pass through verbatim. Standard library only."""
+spec section 4); the gate's own lines pass through verbatim. The one write the hook makes in the repository is the
+generated, git-ignored files that ``context_gate`` has ``index.regenerate`` write before the context gate (spec :235-237;
+owner Q-PLG-FIX (a), 2026-12-16; F-20261216-i7zq). Standard library only."""
 from __future__ import annotations
 
 import json
@@ -20,6 +22,7 @@ from gates import gate_context, gate_dispatch
 from gates.lib import context, dispatch, programs, session, shellscan, transcript, worktrees
 from gates.lib.hookio import HookContext, Outcome
 from gates.lib.result import GateError, run_check, safe_text
+from gates.tools import index
 
 WAY_OUT = "; the human can disable the plugin with /plugin until a fix merges, and !-prefixed commands still run"
 _IN_FORCE = "PASS dispatch.in-force."
@@ -36,7 +39,16 @@ def context_gate(cfg: Optional[dict], root: str, session_id: str, role: Optional
     only (``--role`` is given only for a role in ``dispatch.ROLES``; the main session and an unknown dispatcher have none,
     D-R32-R). ``fails`` are the gate's ``FAIL`` lines verbatim. A ``ValueError`` of ``context.enforced`` (the profile
     cannot be read) is the caller's to refuse: it fails closed (D-Q1 (b)). A gate that raises is a ``FAIL context.input``
-    line, as ``run_check`` makes it; an interrupt propagates. Exact types (owner Q-RS4-1 (A), stream-common :63): ``cfg`` is
+    line, as ``run_check`` makes it; an interrupt propagates.
+
+    Before the gate, after the type checks and ``context.enforced`` (a ``cfg`` of ``None`` writes nothing), the call runs
+    ``index.regenerate(root, cfg)`` at its target ``root`` with its target ``cfg``: the generated, git-ignored files
+    (``in-force.md``, the two ``index.yml``, ``INDEX.md``) are the gate's required reads, and nothing else wrote them at a root
+    that no SessionStart reached (F-20261216-i7zq; spec :235-237: "The SessionStart hook, ``python3 -m gates index`` and CI
+    (when installed) regenerate the generated files before use"; plan :3334, ruling (3a): "``in-force.md``, regenerated
+    first"; owner Q-PLG-FIX (a), 2026-12-16, "the plan's form"). A ``GateError`` of it is one line ``FAIL context.index:
+    <reason>`` placed before the gate's own lines in ``fails``; the gate still runs, and the caller's handling (strict
+    refuses, light and standard warn) is unchanged. SessionStart is unchanged; nothing else regenerates. Exact types (owner Q-RS4-1 (A), stream-common :63): ``cfg`` is
     exactly a ``dict`` or ``None`` (``None`` is then the ``ValueError`` of ``context.enforced``), ``root`` and ``session_id``
     exactly ``str``, ``role`` exactly ``str`` or ``None``; any other type, a subclass included, is a ``TypeError``.
 
@@ -56,11 +68,16 @@ def context_gate(cfg: Optional[dict], root: str, session_id: str, role: Optional
     if receipts_cfg is not None and type(receipts_cfg) is not dict:
         raise TypeError("context_gate: receipts_cfg must be dict or None, not %s" % type(receipts_cfg).__name__)
     enforced = context.enforced(cfg)
+    lines = []
+    try:
+        index.regenerate(root, cfg)
+    except GateError as e:
+        lines.append("FAIL context.index: %s" % safe_text(e))
     args = ["--root", root, "--session", session_id]
     if role in dispatch.ROLES:
         args += ["--role", role]
     result = run_check("context", lambda a: gate_context.check(a, (receipts_root, receipts_cfg)), args)
-    return enforced, [ln for ln in result.render(False).split("\n") if ln.startswith("FAIL ")]
+    return enforced, lines + [ln for ln in result.render(False).split("\n") if ln.startswith("FAIL ")]
 
 
 def _context(ctx: HookContext, role: Optional[str]) -> tuple:
