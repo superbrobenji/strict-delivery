@@ -495,6 +495,41 @@ class PlainScanNoProgramWordCOptionHookTest(HookCase):
         r = self.B("git log; git -c a=b x")   # control: a second git word with `-c` before its subcommand keeps the line
         self.assertIn(Z6CZ_C, r.stderr)
 
+    def test_construct_keeps_run_open(self):   # F-20261216-s6ch: a shell construct before the subcommand does not hide git's global -c
+        for command in ('git -C "$(git rev-parse --show-toplevel)" -c core.pager=x log', "git > out.txt -c core.pager=x log",
+                        "git -C 'a b' \"-c\" core.pager=x log", "git $'-c' core.pager=x log"):
+            with self.subTest(command=command):
+                self.assertIn(Z6CZ_C, self.handle(command))   # through pre_bash.handle
+                r = self.B(command)   # and through the hook entry: the refusal line on stderr, exit 2
+                self.assertEqual(r.returncode, 2)
+                self.assertIn(Z6CZ_C, r.stderr)
+        self.assertEqual(self.handle('git -C "$(git rev-parse --show-toplevel)" -c core.pager=x log'), [Z6CZ_C])   # the only line
+
+    def test_path_value_ends_normally(self):   # F-20261216-s6ch's side effect (Task 1b): a path value is no construct
+        for command in ("git -C /abs/repo grep -c foo | head", "git --git-dir=/abs/.git grep -c foo"):
+            with self.subTest(command=command):
+                self.assertEqual(self.handle(command), [])   # through pre_bash.handle: allowed
+                r = self.B(command)   # and through the hook entry: no -c line
+                self.assertNotIn("global-option.-c", r.stderr)
+        for command in ("git -C /abs -c a=b log", "git --git-dir=/a/.git -c a=b log"):
+            with self.subTest(command=command):
+                self.assertIn(Z6CZ_C, self.handle(command))   # the -c after a path value is still refused
+                r = self.B(command)
+                self.assertEqual(r.returncode, 2)
+                self.assertIn(Z6CZ_C, r.stderr)
+
+    def test_no_value_option_then_value_option(self):   # F-20261216-5w6c (Task 1c, R11): a no-value option consumes nothing
+        for command in ("git -p -C a -c core.pager=x log | cat", "git -C /x -p -C a -c core.pager=x log | cat"):
+            with self.subTest(command=command):
+                self.assertEqual(self.handle(command), [Z6CZ_C])   # through pre_bash.handle: the -c line, the only one
+                r = self.B(command)   # and through the hook entry: the refusal line on stderr, exit 2
+                self.assertEqual(r.returncode, 2)
+                self.assertIn(Z6CZ_C, r.stderr)
+        for command in ("git -p log", "git --bare status", "git -p -C a log | cat"):   # no -c anywhere: allowed
+            with self.subTest(command=command):
+                self.assertEqual(self.handle(command), [])
+                self.assertNotIn("global-option.-c", self.B(command).stderr)
+
     def test_D3c_controls(self):
         for command, want in (("LANG='git a=b push'", [Z6CZ_W]),   # no -c
                               ("LANG=x", []),   # no git
@@ -704,8 +739,10 @@ class WcProgramsRunningAStringHookTest(ActorCase):
 def _r6_prefix_test(prefix):
     def test(self):
         for x, shell in zip(gl.R6_XS * 2, ("bash",) * 3 + ("sh",) * 3):   # the three feeding texts, bash and sh
-            # F-20261216-k8mm: `ionice -c 3` is no global -c of the git word of `x` (`ionice` ends its run): no N1 line
-            self.exact("%s | %s %s" % (x, prefix, shell), lambda actor: R6_LINE)
+            # F-20261216-k8mm: `ionice -c 3` is no global -c of `git log` (`log` ends its run): no N1 line. F-20261216-s6ch (R8): a
+            # quoted feed (`'git p""ush'`) has a quote after its subcommand, so the raw run stays open and the `-c` is read (fail closed)
+            c_line = Z6CZ_C + "\n" if "-c" in prefix.split() and "'" in x else ""
+            self.exact("%s | %s %s" % (x, prefix, shell), lambda actor: c_line + R6_LINE)
     return test
 
 
