@@ -625,6 +625,17 @@ class TestWriteFailure(Apply):
         self.assertEqual(self.read(top, dec_path()), dec_text("open", tag="decision/2"))  # no rollback of the record
         self.assertEqual(self.read(top, CFG), OLD)
 
+    def test_apply_write_failure_lists_two_written_paths(self):  # W1 (F-20261215-vxu4): the joiner of `written: <p1>, <p2>`, in _write_plan's order
+        top = self.old_repo("wf-two")
+        second = "DEC-20261111-bbbb"
+        put(os.path.join(top, dec_path()), dec_text("open"))
+        put(os.path.join(top, dec_path(second)), dec_text("open", did=second))
+        commit_all(top, "two decisions")
+        self.no_write(top, ".strict-delivery")
+        self.check(top, (), "%s: cannot write (Permission denied)" % CFG,
+                   ".strict-delivery/state/decisions/DEC-20261111-abcd.yml, .strict-delivery/state/decisions/DEC-20261111-bbbb.yml")
+        self.assertEqual(self.read(top, CFG), OLD)  # the config was not reached
+
     def test_apply_write_failure_remove(self):
         top = self.old_repo("wf-rm")
         put(os.path.join(top, WF), workflow("v0.1.0"))
