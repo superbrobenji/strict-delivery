@@ -3,30 +3,15 @@
 # cost not below one round") decide whether a small re-review is allowed, so the conditions this task adds are guard
 # conditions (owner's fewer-planted-bugs cuts, stream-common :84-90 and :92): per-operand ids on each condition, comparisons by
 # their boundary variants only (`is not` for `is`, `>=` for `>`, `<` for `<=`), one id per distinct reason message; every
-# other changed line has one hand-picked id. Ids by changed line:
-#   gates/lib/dispatch.py `_exact` (the exact-type refusal, owner Q-RS4-1 (A), D-EXACT): R41-EX-1 (the comparison), R41-EX-2
-#   (`isinstance`: a subclass and a bool for an int are accepted), R41-EX-3 (the TypeError message), R41-EX-C1..C8 (each of the
-#   eight calls removed: line, findings_ids, root, cfg, round, narrowed, plan, task);
-#   `_narrowed_ids`: R41-NI-1 (`>=` for the 600-digit cap), R41-NI-2 (`and` for `or`), R41-NI-3 (the match test), R41-NI-4 and
-#   R41-NI-5 (the regex `[1-9][0-9]*` loses its first-digit rule or its tail), R41-NI-6 (the ValueError message), R41-NI-8
-#   (the item type call removed), R41-NI-9 (small_errors takes no narrowing at all);
-#   `_finding_errors` (conditions 6-8): R41-FE-1..4 (the chained round test `1 <= round <= 4`: `1 <`, `0 <=`, `< 4`, `<= 5`),
-#   R41-FE-5 (Rule N), R41-FE-6 and R41-FE-7 (Rule T: `is not False`, `is None`), R41-FE-8 and R41-FE-9 (the escape-cost
-#   value: `is not False`, `is None`), R41-FE-10 (a GateError of the signals adds no reason), R41-FE-11 to R41-FE-14 (the four
-#   distinct messages: `signals: `, `rule N fired`, `rule T not converging`, `expected next-round cost not below one round`);
-#   gates/gate_dispatch.py: R41-GD-1 (the one reading of the signals is not made), R41-GD-2 (the tier line no longer reads the
-#   reasons), R41-GD-3 (the small line prints no reasons); GD-1 and GD-3 decide admission and refusal of the small tier, so they
-#   are guard ids (review 1 F2, fix round 1).
-# Fix round 1 (review 1 F1, U1): `_line_keys` (small_errors refuses a line whose keys are not small_line's seven): R41-KY-1 and
-#   R41-KY-2 (the two key-set tests, boundary variant `in` for `not in`), R41-KY-3 (the first key is not checked), R41-KY-4 and
-#   R41-KY-5 (the two distinct messages), R41-KY-6 (the call removed).
+# other changed line has one hand-picked id. The ids covered `_exact`, `_narrowed_ids`, `_finding_errors` and `_line_keys` of
+# gates/lib/dispatch.py and gates/gate_dispatch.py. Every id this table held was dropped as proven (the `# dropped` lines below
+# record each one); M and KILL are empty.
 # Dropped as equivalent: `type(value)` for `value.__class__` in `_exact` (the same class for every value; no test can tell them
 # apart). The order of the three reason appends is not an id: the generated cells assert the reasons as one joined list in the
 # plan's order, so a swap fails them without a planted bug. Lines inside the test modules are not mutated (owner Q-RS9-1; stream-common :74): the strength of the new tests is shown by
 # their red run on the parent commit (report).
 # Line 100 (owner 2026-12-10, "cut them"; residual controller 21): a call, constant or argument that is neither a condition
-# nor a guard statement carries no planted bug of its own. The `_exact`, `_narrowed_ids` and `_line_keys` calls stay
-# (EX-C1..C8, NI-8, NI-9, KY-6): each is a refusal guard statement. GD-3 stays as a guard (review 1 F2).
+# nor a guard statement carries no planted bug of its own.
 # dropped R41-NI-7: the int() conversion of an accepted id, a value computation, not a condition (:84.1, line 100)
 # dropped R41-FE-15: small_signals' plan and task arguments, call arguments, not a condition (:84.1, line 100)
 # dropped R41-FE-16: small_signals' round argument, a call argument, not a condition (:84.1, line 100)

@@ -1,6 +1,6 @@
 # Task 6R.2-F (descriptor-rooted managed writes): the changed and added conditions of gates/lib/managed.py, planted per
 # operand on the guard conditions (refusal, path and platform checks: owner rule 1 of 2026-11-29) and one id per distinct
-# message; GUARD lists the guard ids (the three message ids F03, F20 and F26 are not guards; F37 is the ASCII case table).
+# message; GUARD lists the guard ids (the message ids and the ASCII case table were dropped as proven).
 # The lines of scripts/release.py this task changes are in 6R.2.py.
 M = {
     'F01': ('gates/lib/managed.py', '    if type(value) is not kind:\n', '    if False:\n'),

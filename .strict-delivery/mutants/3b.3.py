@@ -580,7 +580,7 @@ KILL = {
 }
 
 # The ids that sit on a guard condition (a refusal, permission, path or safety check; stream-common line 92). The others
-# are message strings and values handed on (23 ids, plus F1-2, F1-6 and F1-8 of fix round 1): N101, N102, N113, N116, N121, N134, N137, N141, N143, N143b, N144, N147, N148, N151, N158, N159, N161, N162, N181, N20, N21, N96, N97.
+# are message strings and values handed on (22 ids, plus F1-2, F1-6 and F1-8 of fix round 1): N101, N102, N113, N116, N134, N137, N141, N143, N143b, N144, N147, N148, N151, N158, N159, N161, N162, N181, N20, N21, N96, N97.
 GUARD = (
     'N74', 'B3-N2', 'N76', 'N77', 'B3-N3', 'N4', 'N78', 'N10', 'N79', 'N80', 'N5', 'N6', 'N7', 'N8', 'N9', 'N84',
     'N85', 'N87', 'N88', 'N12', 'N13', 'N14', 'N15', 'N89', 'N90', 'N91', 'N92', 'N93', 'N95', 'N145', 'N149',

@@ -49,7 +49,7 @@ M = {
     'SS-required-catch-base': ('gates/hooks/session_start.py', '        except Exception as e:\n            out.append(fail + why(e))\n            continue', '        except BaseException as e:\n            out.append(fail + why(e))\n            continue'),
     'SS-unresolved-off': ('gates/hooks/session_start.py', '            if resolved is None:\n', '            if False:\n'),
     'SS-unresolved-text': ('gates/hooks/session_start.py', '"%sunresolved %s: needs {%s}"', '"%sunresolved %s: needs (%s)"'),
-    # F5: the catch of that stat (F-20261210-q7cz); no id on the gitinfo.blob_ids call or the os.path.realpath call of session_start.py (calls, not conditions: :84.1, line 100; the blob_ids call is wrapped by SS-blob-catch and SS-blob-msg)
+    # F5: the catch of that stat (F-20261210-q7cz); no id on the gitinfo.blob_ids call or the os.path.realpath call of session_start.py (calls, not conditions: :84.1, line 100)
     'SS-read-stat-catch': ('gates/hooks/session_start.py', '    except OSError:\n        regular = False\n', '    except ZeroDivisionError:\n        regular = False\n'),
     'SS-read-regular-off': ('gates/hooks/session_start.py', '    if not regular:\n', '    if False:\n'),
     'SS-read-symlink-off': ('gates/hooks/session_start.py', 'if stat.S_ISLNK(os.lstat(path).st_mode):', 'if False:'),

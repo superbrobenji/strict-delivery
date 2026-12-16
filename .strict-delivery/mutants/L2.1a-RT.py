@@ -1,12 +1,7 @@
 # CI mutant table of Task L2.1a-RT part A (the run-time git isolation guard, tests/git_guard.py; findings F-20261209-gp7c,
 # F-20261210-6xrc, F-20261210-84ix). tests/git_guard.py is a shared test helper: it is mutated, but never its guards or refusals
-# (stream-common :74). Kept: one hand-picked id per non-guard condition (:84.1): the install-once check, the restore of
-# ``unguarded()``, its off switch in the Popen wrapper and in the other-spawn wrapper, the one-shot read of an iterator argv, and
-# the error message (one id, :70). Calls, constants and arguments carry none (:84.1, :100). Every kept id is a non-guard condition,
-# so GUARD is empty. The test modules' own lines are never mutated (Q-RS9-1).
-# Fix round 1 (F-20261213-aq99): GG18 and GG19 (where the checked env goes: `key is not None`, `positional`) and the dropped lines
-# GG20-GG25 close every `if/elif/while/for/try/except` line of tests/git_guard.py: each is under an id (GG01-GG06, GG18, GG19), a
-# dropped guard line (GG07-GG17, GG24, GG25: stream-common :74) or a dropped equivalent (GG20-GG23: :84.1).
+# (stream-common :74). Calls, constants and arguments carry no id (:84.1, :100). The test modules' own lines are never mutated
+# (Q-RS9-1). Every id this table held was dropped as proven (the `# dropped` lines record each one); M and KILL are empty, and GUARD is empty.
 M = {
     # dropped GG01: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped GG02: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
@@ -16,8 +11,6 @@ M = {
     # dropped GG06: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped GG18: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped GG19: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
-    # Fix round 2 (F-20261213-qswr): GG26-GG29 are the module-level defaults that a reload of tests.git_guard must keep (:59, :61, :62) and
-    # the module choice of the install loop (:302); GG30-GG32 are dropped lines of the same round (a guard line of a shared helper, :74, and an equivalent)
     # dropped GG26: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped GG27: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped GG28: proven 55de1359, stream-common :118 (Q-CB-N1 (a))

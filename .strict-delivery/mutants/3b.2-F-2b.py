@@ -19,8 +19,7 @@
 #   pre_bash.py :148 if not (is_commit or is_write) -> F2b.G9;  :94 `if name in ctx.env` -> hk5-fix3a.F2 (3b.2.py; its mutation changes it)
 #   messages :461 env option -> F2b.G12; :466 env operand -> F2b.G13; :608 target comprehension -> hk3-fb.D2 (3b.2.py);
 #   :747 the -c line -> F2b.G10; :821 the commit compound line -> F2b.G11; :845 the gates line -> hk3-fb.D4 and hk3-fb.D5 (3b.2.py)
-# The input checks of F-20261210-aqtb: _check_aliases in effective_words -> F2b.CA1; _check_framework at install -> F2b.CF1 and at
-# status_result -> F2b.CF2.
+# The input checks of F-20261210-aqtb: _check_aliases in effective_words -> F2b.CA1 (the ids of _check_framework were dropped as proven).
 # dropped F2b.CS1 equivalent: shellscan._check_str(text, "text") in text_refusals; with only `text` bad (bytes, None, int, list, a str subclass) the next use of text (_nested_views, shellscan.scan) raises the same TypeError("text must be str, not <type>"); probe on both interpreters: 0 of 10 cases differ
 # dropped F2b.CS2 equivalent: shellscan._check_str(text, "text") in effective_words, the same probe (0 of 5 cases differ)
 # dropped F2b.CS3 equivalent: shellscan._check_str(text, "text") in c_option_in_text (the tuple of views calls shellscan.scan(text) first), 0 of 5 cases differ

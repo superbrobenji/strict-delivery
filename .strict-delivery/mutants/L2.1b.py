@@ -4,13 +4,8 @@
 # the five cuts: the prompt, spec and playbook lines L2.1b adds or changes are not risky code, so the table keeps hand-picked ids
 # only: one per new sentence or doc edit (the sentence or edit deleted); the per-token ids are dropped under line 100 (below).
 # No id sits on a line of a test module (tests/test_*.py, Q-RS9-1). GUARD is empty: no id sits on a refusal,
-# permission, path or safety condition of code. Every killer is tests.test_prompt_learnings. Ids and what each plants:
-# L2b-C3-ctl-sentence, L2b-C3-sc-sentence: PR_BODY deleted from controller.md and from stream_controller.md
-# L2b-SE-L2-1: the spec section 8a bullet "Test fixtures" deleted
-# L2b-SE-L2-3: the spec section 11 clause on the body file deleted
-# L2b-SE-L2-4: `pr-body` taken out of the spec section 13 list of gates in no list
-# L2b-PB-L2-1: the playbook/review.md bullet "Test fixtures" deleted
-# L2b-PB-L2-2: the playbook/streams.md "Pull-request flow" bullet on the body file deleted
+# permission, path or safety condition of code. Every killer was tests.test_prompt_learnings.
+# Every id this table held was dropped as proven (the `# dropped` lines record each one); M and KILL are empty.
 # Line 100 (owner 2026-12-10, "cut them"; residual controller 21, decision kept by the program controller): each sentence or
 # doc edit keeps its one id, as a message keeps one (line 70); a second id on a token of the same sentence is dropped.
 # dropped L2b-C3-ctl-tok-check: the token `check pr-body` in controller.md, a second id on the PR_BODY sentence (:84.1, line 100)

@@ -66,11 +66,10 @@ M = {
     # such texts, all plain=False), so `call` is never None there and `True and ...` runs the same lines.
     # R32-B16: the `call.sub is None` operand dropped (a `!` alias gets no context gate again: the 5fct hole).
     'R32-B16': ('gates/hooks/pre_bash.py', '(call.sub is None or call.sub == "commit"):', '(call.sub == "commit"):'),
-    # R32-B17: the `call.sub is None` operand forced True (every call is gated: log, show, config and the other subcommands too).
     # dropped R32-B17: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # R32-B18: the `call.sub == "commit"` operand dropped (a commit and `ci` get no context gate).
     'R32-B18': ('gates/hooks/pre_bash.py', '(call.sub is None or call.sub == "commit"):', '(call.sub is None):'),
-    # Dropped as equivalent: `call.sub == "commit"` forced True behaves as B17 (every call is gated), `call.sub is None` forced
+    # Dropped as equivalent: `call.sub == "commit"` forced True behaves as the dropped B17 (every call is gated), `call.sub is None` forced
     # False behaves as B16, `call.sub == "commit"` forced False behaves as B18; each is the same text change as the id it equals.
 }
 KILL = {
