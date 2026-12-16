@@ -11,6 +11,7 @@ repository as initialised (it then requires every answer to equal that config an
 import ast
 import contextlib
 import hashlib
+import inspect
 import io
 import json
 import os
@@ -24,7 +25,7 @@ from gates import run_all
 from gates.lib import detect, managed, plugin
 from gates.tools import decisions_cli, doctor, index, init
 from tests import helpers, hookrun, repo_fixtures
-from tests.helpers import GitIsolatedTestCase, git
+from tests.helpers import git
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LAYOUT_NAMES = ("node", "rust", "go", "python", "c_make", "empty", "monorepo")
@@ -34,10 +35,32 @@ DECISIONS_DIR = ".strict-delivery/state/decisions"
 GENERATED_INDEX = "docs/strict-delivery/INDEX.md"
 AGENT = {"agent_id": "a1", "agent_type": "implementer"}
 GIT_DIR_NAME = ".git"
+GIT_INDEX_NAME = "index"
+# Every public function of tests/repo_fixtures.py, each with a test of its exact-type rule (stream-common :63): the roots
+# of the builders in test_builders_exact_str_root, the other two in test_answers_exact_types and
+# test_answers_text_exact_types. A new public function fails test_public_functions_are_all_pinned until it has a row.
+ANSWER_FUNCTIONS = ("answers", "answers_text")
+PUBLIC_FUNCTIONS = LAYOUT_NAMES + ("fresh_repo", "superpowers", "colliding") + ANSWER_FUNCTIONS
 
 
 class Str(str):
     pass
+
+
+class DictSub(dict):
+    pass
+
+
+class BoolLike(object):
+    """Truthy, and equal to True, but not a bool (``bool`` cannot be subclassed)."""
+
+    def __bool__(self):
+        return True
+
+    def __eq__(self, other):
+        return other is True
+
+    __hash__ = None
 
 
 def call(main, argv):
@@ -111,12 +134,21 @@ def porcelain(root):
 
 
 def tree_hash(root):
-    """A hash of every directory and file below ``root`` (name, mode, bytes), the git directory itself left out."""
+    """A hash of every directory and file below ``root`` (name, mode, bytes), the git directory included (a hook, a
+    config or a ref written there changes it; F-20261216-fzpk). One path is left out: the index file of the git directory
+    (``GIT_DIR_NAME``/``GIT_INDEX_NAME``). A plain ``git status`` rewrites it to refresh its stat cache without any
+    write by the command under test (measured: a plain status of a stat-dirty repository changes that file and no other
+    file under the git directory; ``rev-parse`` and ``ls-files -s`` change none, and neither does a status with optional
+    locks off, which is how ``helpers.git`` runs git). Its content is hashed instead, as the text of ``git ls-files -s`` (modes, blob ids, stages,
+    paths; no stat data), so a staged or unstaged-from-index change still moves the hash."""
     digest = hashlib.sha256()
+    skipped = os.path.join(root, GIT_DIR_NAME, GIT_INDEX_NAME)
     for base, dirs, files in os.walk(root):
-        dirs[:] = sorted(d for d in dirs if d != GIT_DIR_NAME)
+        dirs.sort()
         for name in dirs + sorted(files):
             path = os.path.join(base, name)
+            if path == skipped:
+                continue
             mode = os.lstat(path).st_mode
             digest.update(("%s\0%o\0" % (os.path.relpath(path, root), mode)).encode("utf-8"))
             if stat.S_ISLNK(mode):
@@ -125,31 +157,34 @@ def tree_hash(root):
                 with open(path, "rb") as fh:
                     digest.update(fh.read())
             digest.update(b"\0")
+    digest.update(("staged\0" + git(root, "ls-files", "-s")).encode("utf-8", "surrogateescape"))
     return digest.hexdigest()
 
 
-def tracked_hashes(top):
-    """``{path: sha256}`` of every file git tracks in ``top`` (the checkout), read without writing anything."""
+def checkout_hashes(top):
+    """``{path: sha256}`` of every file git tracks in ``top`` (the checkout) and of every untracked file that is not
+    ignored (``ls-files --others --exclude-standard``), read without writing anything (F-20261216-fzpk). A path that is
+    not a regular file or a link (a tracked file deleted, a directory) maps to ``-``."""
     out = {}
-    for rel in git(top, "ls-files", "-z").split("\0"):
-        if rel == "":
-            continue
-        path = os.path.join(top, rel)
-        if os.path.islink(path):
-            out[rel] = hashlib.sha256(os.readlink(path).encode("utf-8", "surrogateescape")).hexdigest()
-        else:
-            with open(path, "rb") as fh:
-                out[rel] = hashlib.sha256(fh.read()).hexdigest()
+    for flags in ((), ("--others", "--exclude-standard")):
+        for rel in git(top, "ls-files", "-z", *flags).split("\0"):
+            if rel == "":
+                continue
+            path = os.path.join(top, rel)
+            if os.path.islink(path):
+                out[rel] = hashlib.sha256(os.readlink(path).encode("utf-8", "surrogateescape")).hexdigest()
+            elif os.path.isfile(path):
+                with open(path, "rb") as fh:
+                    out[rel] = hashlib.sha256(fh.read()).hexdigest()
+            else:
+                out[rel] = "-"
     return out
 
 
-class InitE2ETest(GitIsolatedTestCase):
-    def new_dir(self):
-        return tempfile.mkdtemp(dir=self.tmp)
-
-    def fresh(self):
-        return repo_fixtures.fresh_repo(self.new_dir())
-
+class InitE2ETest(repo_fixtures.FreshRepoCase):
+    # new_dir and fresh come from FreshRepoCase: its fresh_repo call is the one creation the isolation scan accepts
+    # (F-20261216-wx5j); this module creates a repository nowhere else (helpers.cached_history in green_copy is a
+    # creation inside this class, which is a GitIsolatedTestCase)
     def answers_file(self, data):
         path = os.path.join(self.new_dir(), "answers.yml")
         with open(path, "w", encoding="ascii") as fh:
@@ -378,7 +413,7 @@ class InitE2ETest(GitIsolatedTestCase):
 
     # ---- B23: isolation ----
     def test_fixture_runs_stay_in_temp(self):
-        before = tracked_hashes(REPO)
+        before = checkout_hashes(REPO)
         root = self.fresh()
         expected = repo_fixtures.LAYOUTS["node"](root)
         results = flow(root, self.answers_file(repo_fixtures.answers(expected)))
@@ -388,7 +423,61 @@ class InitE2ETest(GitIsolatedTestCase):
             self.assertTrue(os.path.realpath(path).startswith(top + os.sep), path)
         self.assertEqual(os.environ["GIT_CONFIG_NOSYSTEM"], "1")
         self.assertFalse(os.path.realpath(root).startswith(os.path.realpath(REPO) + os.sep), root)
-        self.assertEqual(tracked_hashes(REPO), before)
+        self.assertEqual(checkout_hashes(REPO), before)
+
+    def test_checkout_hashes_see_untracked_and_changed_files(self):
+        """X7 (F-20261216-fzpk): a new untracked file of a checkout, and a changed tracked file, change the result. The
+        checkout of this repository is never written: the checks run on a fixture repository."""
+        root = self.fresh()
+        self.assertEqual(checkout_hashes(root), {})
+        with open(os.path.join(root, "new.txt"), "w", encoding="ascii") as fh:
+            fh.write("untracked\n")
+        untracked = checkout_hashes(root)
+        self.assertEqual(sorted(untracked), ["new.txt"])
+        helpers.commit_all(root, "track new.txt")
+        tracked = checkout_hashes(root)
+        self.assertEqual(tracked, untracked)  # the same bytes are the same hash, tracked or not
+        with open(os.path.join(root, "new.txt"), "w", encoding="ascii") as fh:
+            fh.write("changed\n")
+        self.assertNotEqual(checkout_hashes(root), tracked)
+        with open(os.path.join(root, ".gitignore"), "w", encoding="ascii") as fh:
+            fh.write("ignored.txt\n")
+        before = checkout_hashes(root)
+        with open(os.path.join(root, "ignored.txt"), "w", encoding="ascii") as fh:
+            fh.write("ignored\n")
+        self.assertEqual(checkout_hashes(root), before)  # an ignored file is not part of the state
+
+    def test_tree_hash_covers_the_git_directory_but_not_the_stat_cache(self):
+        """X6 (F-20261216-fzpk): a file written under the git directory changes the hash; so does a change of what the index
+        holds; the stat cache refresh of a plain ``git status`` does not (and it really happens in this test)."""
+        root = self.fresh()
+        with open(os.path.join(root, "a.txt"), "w", encoding="ascii") as fh:
+            fh.write("a\n")
+        helpers.commit_all(root, "add a.txt")
+        before = tree_hash(root)
+        hooks = os.path.join(root, GIT_DIR_NAME, "hooks")
+        os.makedirs(hooks, exist_ok=True)
+        with open(os.path.join(hooks, "pre-commit"), "w", encoding="ascii") as fh:
+            fh.write("#!/bin/sh\nexit 0\n")
+        hooked = tree_hash(root)
+        self.assertNotEqual(hooked, before, "a hook written under the git directory is not seen")
+        os.remove(os.path.join(hooks, "pre-commit"))
+        before = tree_hash(root)  # the hooks directory may be new, so the hash of the cleaned tree is the new baseline
+        # the stat cache: a tracked file made stat-dirty with equal bytes, then a plain status (the sandbox sets no
+        # option that stops git from rewriting its index file, as the production tools' own reads do)
+        os.utime(os.path.join(root, "a.txt"), (1, 1))
+        index_file = os.path.join(root, GIT_DIR_NAME, GIT_INDEX_NAME)
+        with open(index_file, "rb") as fh:
+            index_before = fh.read()
+        subprocess.run(["git", "-C", root, "status", "--porcelain"], env=dict(os.environ), stdin=subprocess.DEVNULL,
+                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=True)
+        with open(index_file, "rb") as fh:
+            self.assertNotEqual(fh.read(), index_before, "the plain status did not refresh the stat cache")
+        self.assertEqual(tree_hash(root), before)
+        # what the index holds: dropping a path from the index writes no object and leaves the work tree as it is, so only
+        # the text of ``ls-files -s`` in the hash can see it
+        git(root, "rm", "--cached", "-q", "--", "a.txt")
+        self.assertNotEqual(tree_hash(root), before, "a change of what the index holds is not seen")
 
     # ---- B25-B27: the shared PC1 rows ----
     def test_pc1_numeric_script_text(self):
@@ -434,10 +523,19 @@ class InitE2ETest(GitIsolatedTestCase):
                     self.assertFalse([n for n in ast.walk(ast.parse(text)) if isinstance(n, try_star)])
 
     # ---- B28: exact-type roots ----
+    def public_functions(self):
+        """The names of the functions repo_fixtures defines and does not start with an underscore (a generated list)."""
+        return sorted(name for name, obj in vars(repo_fixtures).items()
+                      if inspect.isfunction(obj) and obj.__module__ == repo_fixtures.__name__ and not name.startswith("_"))
+
+    def test_public_functions_are_all_pinned(self):
+        """X5 (F-20261216-sr76): every public function of repo_fixtures has an exact-type row; a new one fails here."""
+        self.assertEqual(self.public_functions(), sorted(PUBLIC_FUNCTIONS))
+
     def test_builders_exact_str_root(self):
-        builders = list(repo_fixtures.LAYOUTS.items()) + [("superpowers", repo_fixtures.superpowers),
-                                                          ("colliding", repo_fixtures.colliding),
-                                                          ("fresh_repo", repo_fixtures.fresh_repo)]
+        builders = [(name, getattr(repo_fixtures, name)) for name in self.public_functions() if name not in ANSWER_FUNCTIONS]
+        self.assertEqual(sorted(name for name, _build in builders),
+                         sorted(list(repo_fixtures.LAYOUTS) + ["superpowers", "colliding", "fresh_repo"]))
         for name, build in builders:
             for kind in ("bytes", "str subclass", "None", "int", "list"):
                 with self.subTest(builder=name, root=kind):
@@ -446,6 +544,28 @@ class InitE2ETest(GitIsolatedTestCase):
                     with self.assertRaises(TypeError):
                         build(bad)
                     self.assertEqual(os.listdir(d), [])
+
+    def test_answers_exact_types(self):
+        """X2, X3 (F-20261216-sr76): ``answers`` refuses a ``proposals`` that is not exactly a dict (the guard on
+        repo_fixtures.py ``type(proposals) is not dict``) and a ``migrate`` that is not exactly a bool (``type(migrate)
+        is not bool``), each with a TypeError, a subclass and an unrelated type alike."""
+        self.assertEqual(repo_fixtures.answers({})["schema"], "init-answers/1")  # the valid call passes both guards
+        self.assertEqual(repo_fixtures.answers({}, migrate=True)["migrate"], True)
+        for kind, bad in (("dict subclass", DictSub()), ("list", []), ("None", None), ("tuple", ())):
+            with self.subTest(proposals=kind), self.assertRaises(TypeError):
+                repo_fixtures.answers(bad)
+        for kind, bad in (("int 1", 1), ("int 0", 0), ("None", None), ("str", "True"), ("bool-like object", BoolLike())):
+            with self.subTest(migrate=kind), self.assertRaises(TypeError):
+                repo_fixtures.answers({}, migrate=bad)
+
+    def test_answers_text_exact_types(self):
+        """X4 (F-20261216-sr76): ``answers_text`` refuses a ``data`` that is not exactly a dict (``type(data) is not
+        dict``), with a TypeError, a subclass and an unrelated type alike."""
+        self.assertIn("schema:", repo_fixtures.answers_text({"schema": "init-answers/1"}))  # the valid call passes
+        for kind, bad in (("dict subclass", DictSub(schema="init-answers/1")), ("str", "schema: init-answers/1"),
+                          ("list", []), ("None", None)):
+            with self.subTest(data=kind), self.assertRaises(TypeError):
+                repo_fixtures.answers_text(bad)
 
 
 if __name__ == "__main__":
