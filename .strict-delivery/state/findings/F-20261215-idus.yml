@@ -1,7 +1,7 @@
 schema: finding/1
 id: F-20261215-idus
 status: open
-source: C-a PR 2 delta review 2 (records/ca-pr2-delta-review-2.md, L1)
+source: "C-a PR 2 delta review 2 (records/ca-pr2-delta-review-2.md, L1); owner row: v0.1.1 test-hygiene sweep (owner Q-CA2-ESC (a), 2026-12-16)"
 severity: LOW
 class: C-a.2.py :22-23 names the 5.4 rows as killers of ci-ca2-diff-nul and ci-ca2-diff-nul-end (row 2.4 kills them); :30 names E2 as a killer of ci-ca2-changed-limit-full (E2 kills ci-ca2-changed-limit); :4-5 says every distinct compared message has one id (5 message ids exist); text only, CI kills unaffected
 siblings: []
@@ -13,7 +13,7 @@ repro: null
 owner:
   kind: plan
   plan: 2026-10-31-strict-delivery-framework
-  task: C-a.2
+  task: v0.1.1-test-hygiene-sweep
 pin: null
 ruling: null
 evidence: []
