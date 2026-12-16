@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261216-4xpk
-status: open
+status: fixed-unpinned
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/docs-d5-review-1.md F5
 severity: LOW
 class: "sentences of the new plan sections with no pin (tests/test_playbook.py D5_PINS holds headings, Produces lines, row U1, id lines and owner sentences only): members: Task ugj3's Class, Cause, Owner answers, Rule, Also, Order, Estimate, Consumes, Files bullets and rows U2-U10; Task 3b.3-G's Owner answers, Files, Input domain; the v0.1.1 rows' Owner answers and severity lines (R1-R3 are inside the digest-pinned Framework enforcement section)"
@@ -13,11 +13,21 @@ owner:
   task: D5
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 9e0d671b68f1344b69145b78380750a2c30bfd09
 history:
   - status: open
     sha: f5b3fecb8947df4cc1d03d2eb6d449df981fadf0
     by: controller-docs-5
+  - status: planned
+    sha: 9e0d671b68f1344b69145b78380750a2c30bfd09
+    by: implementer-d5-fix1
+  - status: in-progress
+    sha: 9e0d671b68f1344b69145b78380750a2c30bfd09
+    by: implementer-d5-fix1
+  - status: fixed-unpinned
+    sha: 9e0d671b68f1344b69145b78380750a2c30bfd09
+    by: implementer-d5-fix1
 review_round: 1
 caused_by_change: true
 dimension: sentences of the new plan sections with no pin

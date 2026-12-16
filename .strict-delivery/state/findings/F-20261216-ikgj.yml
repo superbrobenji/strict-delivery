@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261216-ikgj
-status: open
+status: fixed-unpinned
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/docs-d5-review-1.md F3
 severity: MEDIUM
 class: "construct form x position where the hook reads a word to refuse: members found by probes at bcf2214a (exit 0 where the plain form exits 2): git config key words (`git config core.hooks$K x`, `git config --add core.hooks$K x`, `git config \"core.hooks$K\" x`, `git config core.hooks* x`, `git config core.hooks{Path,x} y`, `git config --get $K`), env operands (`env $A git log`), assignment and export names (`export H$X=/tmp`); the readers to enumerate: text_refusals (gates/lib/bashpolicy.py:247-273: no-verify, hooks path, git config names, the HOME move, decide/withdraw) and the bypass readers at bashpolicy.py:257, :260, :264, :267, :976, :981, :1036, :1186; Task ugj3's Rule, U2 and U4 exempt them"
@@ -13,11 +13,21 @@ owner:
   task: D5
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 9e0d671b68f1344b69145b78380750a2c30bfd09
 history:
   - status: open
     sha: f5b3fecb8947df4cc1d03d2eb6d449df981fadf0
     by: controller-docs-5
+  - status: planned
+    sha: 9e0d671b68f1344b69145b78380750a2c30bfd09
+    by: implementer-d5-fix1
+  - status: in-progress
+    sha: 9e0d671b68f1344b69145b78380750a2c30bfd09
+    by: implementer-d5-fix1
+  - status: fixed-unpinned
+    sha: 9e0d671b68f1344b69145b78380750a2c30bfd09
+    by: implementer-d5-fix1
 review_round: 1
 caused_by_change: true
 dimension: construct form x word the hook reads to refuse a command
