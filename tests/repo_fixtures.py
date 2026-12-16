@@ -12,6 +12,7 @@ propose are absent (``test_one`` is never proposed: owner DC-2).
 """
 import copy
 import os
+import tempfile
 
 from gates.lib import config, yamlsub
 from tests import helpers
@@ -144,12 +145,29 @@ def fresh_repo(root):
     ``helpers.make_repo`` commits ``.strict-delivery/config.yml``, so ``init`` reads its repository as initialised: it
     then requires every answer to equal that config and offers no migration (init.py: ``_validated``, ``_build``). The
     end-to-end flow starts from the state a real adopter has, so the config and the context file are removed again and
-    that removal is committed. Returns ``root``."""
+    that removal is committed. Returns ``root``.
+
+    This function creates a repository, so it runs only inside a ``helpers.GitIsolatedTestCase`` (the isolated HOME and
+    ``GIT_CONFIG_*`` of the fixture git configuration), or inside a ``helpers.cached_history`` build that such a test
+    runs. The isolation scan of ``tests/test_fixture_git_isolation.py`` (F-20261216-wx5j) finds the creation here and
+    accepts it at its call site in ``FreshRepoCase.fresh`` below, a ``GitIsolatedTestCase``; a test class that needs a
+    fresh repository derives from ``FreshRepoCase``."""
     _need_root(root)
     helpers.make_repo(root)
     helpers.git(root, "rm", "-r", "-q", "--", ".strict-delivery")
     helpers.commit_all(root, "fixture: no framework files")
     return root
+
+
+class FreshRepoCase(helpers.GitIsolatedTestCase):
+    """Base class of the tests that build fixture repositories: ``new_dir`` is a new directory under the test's sandbox
+    (``self.tmp``), ``fresh`` a ``fresh_repo`` in one. The class has no test of its own."""
+
+    def new_dir(self):
+        return tempfile.mkdtemp(dir=self.tmp)
+
+    def fresh(self):
+        return fresh_repo(self.new_dir())
 
 
 def superpowers(root):
