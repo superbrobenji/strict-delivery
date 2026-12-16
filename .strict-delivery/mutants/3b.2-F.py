@@ -61,7 +61,7 @@ M = {
     # K tests.test_bashpolicy.R7FdRedirectTest (test_U2_expansion_form6: `$_`)
     'R7-69': ('gates/lib/bashpolicy.py', '    if _no_operand(word, ahead):   # row U2\n        return False, operand, forced\n', '    if not _no_operand(word, ahead):   # row U2\n        return False, operand, forced\n'),
     # K tests.test_bashpolicy.R7FdRedirectTest (test_U2_expansion_form0)
-    'R7-71': ('gates/lib/bashpolicy.py', '    if _no_operand(word, ahead):   # row U2\n        return False, operand, forced\n', '    if _no_operand(word, ""):   # row U2\n        return False, operand, forced\n'),
+    # dropped R7-71: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # K tests.test_bashpolicy.R7FdRedirectTest (test_U2_generated_fd_forms)
     'R7-72': ('gates/lib/bashpolicy.py', '    if _no_operand(word, ahead):   # row U2\n        return False, operand, forced\n', '    if _no_operand(word, ahead):   # row U2\n        return False, True, forced\n'),
     # K tests.test_bashpolicy.R7FdRedirectTest (test_U2_expansion_form0)
@@ -315,7 +315,7 @@ KILL = {
     'R7-20': ('tests.test_bashpolicy',),
     'R7-21': ('tests.test_bashpolicy',), 'R7-24': ('tests.test_bashpolicy',), 
     'R7-37': ('tests.test_bashpolicy',), 'R7-38': ('tests.test_bashpolicy',), 'R7-40': ('tests.test_bashpolicy',),
-    'R7-69': ('tests.test_bashpolicy',), 'R7-71': ('tests.test_bashpolicy',), 'R7-72': ('tests.test_bashpolicy',),
+    'R7-69': ('tests.test_bashpolicy',), 'R7-72': ('tests.test_bashpolicy',),
     'R7-82': ('tests.test_bashpolicy',), 'R7-84': ('tests.test_bashpolicy',),
     'R7-87': ('tests.test_bashpolicy',), 'R7-89': ('tests.test_bashpolicy',), 'R7-90': ('tests.test_bashpolicy',), 'R7-93': ('tests.test_bashpolicy',),
     'R7-95': ('tests.test_bashpolicy',),
@@ -388,7 +388,6 @@ GUARD = (
     'R7-20',
     'R7-21',
     'R7-40',
-    'R7-71',
     'R7-72',
     'R7-84',
     'R7-87',

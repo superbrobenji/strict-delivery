@@ -7,10 +7,10 @@
 
 M = {
     # ---- gates/gate_context.py: the no-kind call (D-R32-K, Q-RS18-1 (A))
-    'R32-C1': ('gates/gate_context.py', '    if ns.kind is None:   # D-R32-K', '    if False:   # D-R32-K'),
-    'R32-C3': ('gates/gate_context.py', '    if ns.kind is not None:\n        try:', '    if False:\n        try:'),
-    'R32-C4': ('gates/gate_context.py', '        if kind is None:   # Q-RS18-1 (A)', '        if False:   # Q-RS18-1 (A)'),
-    'R32-C5': ('gates/gate_context.py', 'raise GateError("--%s needs --kind" % flag)', 'raise GateError("--%s needs --kinds" % flag)'),
+    # dropped R32-C1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped R32-C3: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped R32-C4: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped R32-C5: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # ---- gates/hooks/pre_agent.py
     'R32-A1': ('gates/hooks/pre_agent.py', '    if type(ctx) is not HookContext:', '    if not isinstance(ctx, HookContext):'),
     'R32-A2': ('gates/hooks/pre_agent.py', '    if type(ctx) is not HookContext:', '    if False:'),
@@ -36,19 +36,19 @@ M = {
     # and no id (:100).
     'R32-A24': ('gates/hooks/pre_agent.py', '    shellscan._check_str(receipts_root, "context_gate: receipts_root")', '    pass'),
     'R32-A25': ('gates/hooks/pre_agent.py', '    if receipts_cfg is not None and type(receipts_cfg) is not dict:', '    if False:'),
-    'R32-F1': ('gates/gate_context.py', '    if receipts_at is not None:\n        _check_receipts_at(receipts_at)', '    if False:\n        _check_receipts_at(receipts_at)'),
-    'R32-F2': ('gates/gate_context.py', '    if type(receipts_at) is not tuple:', '    if not isinstance(receipts_at, tuple):'),
-    'R32-F3': ('gates/gate_context.py', '    if len(receipts_at) != 2:', '    if len(receipts_at) > 2:'),
-    'R32-F4': ('gates/gate_context.py', '    if type(receipts_at[0]) is not str:', '    if not isinstance(receipts_at[0], str):'),
-    'R32-F6': ('gates/gate_context.py', '    if receipts_cfg is None:\n        raise GateError("receipts root', '    if False:\n        raise GateError("receipts root'),
+    # dropped R32-F1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped R32-F2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped R32-F3: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped R32-F4: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped R32-F6: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # ---- gates/hooks/pre_bash.py
     'R32-B1': ('gates/hooks/pre_bash.py', '    if pol.cfg is None:\n        return []', '    if False:\n        return []'),
     # B2 re-pointed (fix round 1, F-20261210-xpds): the record is read from the commit refusals' state access, `access()[2]`, no longer a second `_state_access(ctx)()` call
     'R32-B3': ('gates/hooks/pre_bash.py', 'role = record[0] if record is not None else None', 'role = record[0] if True else None'),
-    'R32-B4': ('gates/hooks/pre_bash.py', '    except ValueError as e:\n        return ["FAIL hook.bash.context:', '    except KeyError as e:\n        return ["FAIL hook.bash.context:'),
+    # dropped R32-B4: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     'R32-B5': ('gates/hooks/pre_bash.py', '    if not fails:\n        return []', '    if False:\n        return []'),
-    'R32-B6': ('gates/hooks/pre_bash.py', '    if enforced:\n        return fails + [_CONTEXT]', '    if not enforced:\n        return fails + [_CONTEXT]'),
-    'R32-B8': ('gates/hooks/pre_bash.py', '    if deny:\n        return Outcome(deny=deny + warns)', '    if False:\n        return Outcome(deny=deny + warns)'),
+    # dropped R32-B6: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped R32-B8: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     'R32-B10': ('gates/hooks/pre_bash.py', '"FAIL hook.bash.context: %s; %s" % (safe_text(e), _WAY)', '"FAIL hook.bash.contextX: %s; %s" % (safe_text(e), _WAY)'),
     # fix round 1, Bash side (F-20261210-82nd, -xpds): the commit classifier of the context gate and the one-entry state access.
     # No id on the `call is not None` operand of B11's condition (recorded as R32-B15 in the round 2 comment below).
@@ -58,7 +58,7 @@ M = {
     'R32-B11': ('gates/hooks/pre_bash.py', '    if call is not None and (call.sub is None or call.sub == "commit"):', '    if call is not None:'),
     'R32-B12': ('gates/hooks/pre_bash.py', 'or call.sub == "commit"):', 'or call.sub != "commit"):'),
     'R32-B13': ('gates/hooks/pre_bash.py', '        if not kept:\n            kept.append(read())', '        if True:\n            kept.append(read())'),
-    'R32-B14': ('gates/hooks/pre_bash.py', '        if not kept:\n            kept.append(read())', '        if False:\n            kept.append(read())'),
+    # dropped R32-B14: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # Fix round 2 (F-20261211-5fct), one id per operand of the new guard `call is not None and (call.sub is None or call.sub ==
     # "commit")` (boundary variants only, stream-common :84-:90):
     # R32-B15 (`call is not None` forced True) is dropped as equivalent: a text that reaches the plain branch is plain, and every
@@ -66,18 +66,13 @@ M = {
     # such texts, all plain=False), so `call` is never None there and `True and ...` runs the same lines.
     # R32-B16: the `call.sub is None` operand dropped (a `!` alias gets no context gate again: the 5fct hole).
     'R32-B16': ('gates/hooks/pre_bash.py', '(call.sub is None or call.sub == "commit"):', '(call.sub == "commit"):'),
-    # R32-B17: the `call.sub is None` operand forced True (every call is gated: log, show, config and the other subcommands too).
-    'R32-B17': ('gates/hooks/pre_bash.py', '(call.sub is None or call.sub == "commit"):', '(True or call.sub == "commit"):'),
+    # dropped R32-B17: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # R32-B18: the `call.sub == "commit"` operand dropped (a commit and `ci` get no context gate).
     'R32-B18': ('gates/hooks/pre_bash.py', '(call.sub is None or call.sub == "commit"):', '(call.sub is None):'),
-    # Dropped as equivalent: `call.sub == "commit"` forced True behaves as B17 (every call is gated), `call.sub is None` forced
+    # Dropped as equivalent: `call.sub == "commit"` forced True behaves as the dropped B17 (every call is gated), `call.sub is None` forced
     # False behaves as B16, `call.sub == "commit"` forced False behaves as B18; each is the same text change as the id it equals.
 }
 KILL = {
-    'R32-C1': ('tests.test_gate_context',),
-    'R32-C3': ('tests.test_gate_context',),
-    'R32-C4': ('tests.test_gate_context',),
-    'R32-C5': ('tests.test_gate_context',),
     'R32-A1': ('tests.test_hook_context_gate',),
     'R32-A2': ('tests.test_hook_context_gate',),
     'R32-A3': ('tests.test_hook_context_gate',),
@@ -97,33 +92,22 @@ KILL = {
     'R32-A22': ('tests.test_hook_context_gate',),
     'R32-B1': ('tests.test_hook_context_gate',),
     'R32-B3': ('tests.test_hook_context_gate',),
-    'R32-B4': ('tests.test_hook_context_gate',),
     'R32-B5': ('tests.test_hook_context_gate',),
-    'R32-B6': ('tests.test_hook_context_gate',),
-    'R32-B8': ('tests.test_hook_context_gate',),
     'R32-B10': ('tests.test_hook_context_gate',),
     'R32-B11': ('tests.test_hook_context_gate',),
     'R32-B12': ('tests.test_hook_context_gate',),
     'R32-B13': ('tests.test_hook_context_gate',),
-    'R32-B14': ('tests.test_hook_context_gate',),
     'R32-B16': ('tests.test_hook_context_gate',),
-    'R32-B17': ('tests.test_hook_context_gate',),
     'R32-B18': ('tests.test_hook_context_gate',),
     'R32-A24': ('tests.test_hook_context_gate',),
     'R32-A25': ('tests.test_hook_context_gate',),
-    'R32-F1': ('tests.test_gate_context',),
-    'R32-F2': ('tests.test_gate_context',),
-    'R32-F3': ('tests.test_gate_context',),
-    'R32-F4': ('tests.test_gate_context',),
-    'R32-F6': ('tests.test_gate_context',),
 }
 GUARD = (
-    'R32-C1', 'R32-C3', 'R32-C4',
     'R32-A1', 'R32-A2', 'R32-A3', 'R32-A6', 'R32-A7', 'R32-A8', 'R32-A10',
     'R32-A15', 'R32-A16', 'R32-A17', 'R32-A19', 'R32-A20', 'R32-A21', 'R32-A22',
-    'R32-B1', 'R32-B3', 'R32-B4', 'R32-B5', 'R32-B6', 'R32-B8', 'R32-B11', 'R32-B12', 'R32-B13', 'R32-B14',
-    'R32-B16', 'R32-B17', 'R32-B18',
-    'R32-A24', 'R32-A25', 'R32-F1', 'R32-F2', 'R32-F3', 'R32-F4', 'R32-F6',
+    'R32-B1', 'R32-B3', 'R32-B5', 'R32-B11', 'R32-B12', 'R32-B13',
+    'R32-B16', 'R32-B18',
+    'R32-A24', 'R32-A25',
 )
 # dropped R32-A14: proven e8a238e6, owner 3b / V2-64
 # dropped R32-A18: proven e8a238e6, owner 3b / V2-64

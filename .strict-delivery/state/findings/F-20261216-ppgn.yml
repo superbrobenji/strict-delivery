@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261216-ppgn
+status: open
+source: "proven-drop PR delta review 2 (records/pd-review-2.md, unrelated U1); owner row: v0.1.1 test-hygiene sweep (program controller rule for unrelated LOWs)"
+severity: LOW
+class: ".strict-delivery/mutants/3b.3.py:583 GUARD-header comment names N143, N143b, N144, N181, N20, N21, F1-2 and F1-6, none in M (each has a # dropped record from an earlier round); search beyond 3b.3 not run (sweep row: generate over every table)"
+siblings: []
+cites:
+  - file: .strict-delivery/mutants/3b.3.py
+    lines: "583"
+    sha: 8b094396db6d0094dcc500f15d71b116fec982af
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: v0.1.1-test-hygiene-sweep
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 8b094396db6d0094dcc500f15d71b116fec982af
+    by: stream-records
+review_round: 2
+caused_by_change: false
+dimension: "stale text in tables: comment lines naming an id the table no longer holds, from earlier rounds"

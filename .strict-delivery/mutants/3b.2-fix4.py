@@ -10,7 +10,7 @@ M = {
     'M4-3': ('gates/lib/bashpolicy.py', '        while n < len(words) and words[n].startswith("-"):\n            n += 2 if words[n] in _VALUE_OPTIONS else 1\n', '        while n < len(words) and (words[n].startswith("-") or words[n] == ""):\n            n += 2 if words[n] in _VALUE_OPTIONS else 1\n'),
     # re-pointed (Task 3b.3): `_judged` returns `(lines, root)`
     'M4-4': ('gates/hooks/pre_bash.py', '    if not (is_commit or is_write):\n        return [], None\n', '    if not (is_commit or is_write):\n        return _inherited_lines(ctx), None\n'),
-    'M4-5': ('gates/lib/bashpolicy.py', 'WRITE_TEXT_WORDS = GIT_WRITES + ("branch", "checkout", "switch", "fetch")\n', 'WRITE_TEXT_WORDS = GIT_WRITES + ("branch", "checkout", "switch", "fetch", "status")\n'),
+    # dropped M4-5: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # M4-7 removed (stream-common line 76, controller 10): its line moved into _nested_views with R4-1 (3fb7e60), where
     # 3b.2-r41.py's R41-50 plants the same bug (the raw view replaced by the quote-removed one).
     'M4-8': ('gates/lib/bashpolicy.py', '    if not any(shellscan.token_in(view, "git", True) for view in views):\n', '    if not any(shellscan.token_in(view, "git", True) or shellscan.token_in(view, "g") for view in views):\n'),
@@ -28,7 +28,6 @@ KILL = {
     'M4-2': ('tests.test_bashpolicy',),
     'M4-3': ('tests.test_hook_bash', 'tests.test_hook_bash_rules'),
     'M4-4': ('tests.test_hook_bash', 'tests.test_hook_bash_actors', 'tests.test_hook_bash_rules'),
-    'M4-5': ('tests.test_hook_bash', 'tests.test_hook_bash_actors', 'tests.test_hook_bash_rules'),
     'M4-8': ('tests.test_hook_bash', 'tests.test_hook_bash_actors'),
     'M4-11': ('tests.test_bashpolicy',),
 }
@@ -37,7 +36,6 @@ GUARD = (
     'M4-2',
     'M4-3',
     'M4-4',
-    'M4-5',
     'M4-8',
 )
 # V2-65 trim (hk12-trim, owner cuts 1, 2, 4 and 5 and the planted-bug drops list): 11 ids before, 11 kept, 0 dropped, 11 on a guard condition (GUARD)

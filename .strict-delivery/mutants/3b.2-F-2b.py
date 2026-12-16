@@ -19,8 +19,7 @@
 #   pre_bash.py :148 if not (is_commit or is_write) -> F2b.G9;  :94 `if name in ctx.env` -> hk5-fix3a.F2 (3b.2.py; its mutation changes it)
 #   messages :461 env option -> F2b.G12; :466 env operand -> F2b.G13; :608 target comprehension -> hk3-fb.D2 (3b.2.py);
 #   :747 the -c line -> F2b.G10; :821 the commit compound line -> F2b.G11; :845 the gates line -> hk3-fb.D4 and hk3-fb.D5 (3b.2.py)
-# The input checks of F-20261210-aqtb: _check_aliases in effective_words -> F2b.CA1; _check_framework at install -> F2b.CF1 and at
-# status_result -> F2b.CF2.
+# The input checks of F-20261210-aqtb: _check_aliases in effective_words -> F2b.CA1 (the ids of _check_framework were dropped as proven).
 # dropped F2b.CS1 equivalent: shellscan._check_str(text, "text") in text_refusals; with only `text` bad (bytes, None, int, list, a str subclass) the next use of text (_nested_views, shellscan.scan) raises the same TypeError("text must be str, not <type>"); probe on both interpreters: 0 of 10 cases differ
 # dropped F2b.CS2 equivalent: shellscan._check_str(text, "text") in effective_words, the same probe (0 of 5 cases differ)
 # dropped F2b.CS3 equivalent: shellscan._check_str(text, "text") in c_option_in_text (the tuple of views calls shellscan.scan(text) first), 0 of 5 cases differ
@@ -28,10 +27,8 @@
 M = {'F2b.CA1': ('gates/lib/bashpolicy.py',
              '    _check_aliases(aliases)\n    return _effective_words(text, aliases, True)\n',
              '    return _effective_words(text, aliases, True)\n'),
- 'F2b.CF1': ('gates/tools/githooks.py',
-             '    _check_framework(framework)\n    hooks = gitinfo.hooks_dir(root)\n    fails',
-             '    hooks = gitinfo.hooks_dir(root)\n    fails'),
- 'F2b.CF2': ('gates/tools/githooks.py', '    _check_framework(framework)\n    gitinfo._need_root(root)', '    gitinfo._need_root(root)'),
+ # dropped F2b.CF1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+ # dropped F2b.CF2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
  'F2b.B1': ('gates/lib/bashpolicy.py', '        elif word.startswith("-") and len(word) > 1:\n', '        elif True and len(word) > 1:\n'),
  'F2b.B2': ('gates/lib/bashpolicy.py', '        shell = value.startswith("!")\n', '        shell = False\n'),
  'F2b.G1': ('gates/lib/bashpolicy.py', '            n += 2 if words[n] in _VALUE_OPTIONS else 1\n', '            n += 1\n'),
@@ -66,8 +63,6 @@ M = {'F2b.CA1': ('gates/lib/bashpolicy.py',
              '"FAIL hook.bash.not-git: env operand %s is refused; %s" % (safe_text(name), _WAY))',
              '"FAIL hook.bash.not-git: env operand %s is refused; %s" % ("", _WAY))')}
 KILL = {'F2b.CA1': ('tests.test_bashpolicy',),
- 'F2b.CF1': ('tests.test_githooks',),
- 'F2b.CF2': ('tests.test_bashpolicy',),
  'F2b.B1': ('tests.test_bashpolicy',),
  'F2b.B2': ('tests.test_bashpolicy',),
  'F2b.G1': ('tests.test_bashpolicy',),
@@ -79,7 +74,7 @@ KILL = {'F2b.CA1': ('tests.test_bashpolicy',),
  'F2b.G11': ('tests.test_bashpolicy',),
  'F2b.G12': ('tests.test_bashpolicy',),
  'F2b.G13': ('tests.test_bashpolicy',)}
-GUARD = ('F2b.CA1', 'F2b.CF1', 'F2b.CF2', 'F2b.B1', 'F2b.B2', 'F2b.G1', 'F2b.G3', 'F2b.G4', 'F2b.G6', 'F2b.G7', 'F2b.G9')
+GUARD = ('F2b.CA1', 'F2b.B1', 'F2b.B2', 'F2b.G1', 'F2b.G3', 'F2b.G4', 'F2b.G6', 'F2b.G7', 'F2b.G9')
 # dropped F2b.G10: proven 7717261c, owner 3b / V2-64
 # dropped F2b.G2: proven 7717261c, owner 3b / V2-64
 # dropped F2b.G5: proven 7717261c, owner 3b / V2-64

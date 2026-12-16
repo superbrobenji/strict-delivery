@@ -6,27 +6,27 @@
 M = {
     'A1': ('scripts/release.py', '    if plugin.VERSION.match(text) is None:\n', '    if False:\n'),
     'A3': ('scripts/release.py', '    if not new_t > cur_t:\n', '    if new_t < cur_t:\n'),
-    'A5': ('scripts/release.py', '    if not new_t > cur_t:\n', '    if not new_t[0] > cur_t[0]:\n'),
-    'A6': ('scripts/release.py', '            if (date if arg == "--date" else root) is not None:\n', '            if False:\n'),
-    'C2': ('scripts/release.py', '    if len(heads) > 1:\n', '    if len(heads) > 2:\n'),
-    'C3': ('scripts/release.py', '    if not any(ln.strip() != "" for ln in lines[start + 1:end]):\n', '    if False:\n'),
-    'C4': ('scripts/release.py', '        if lines[j].startswith("## ") or lines[j].startswith("# "):\n', '        if lines[j].startswith("## "):\n'),
-    'C8': ('scripts/release.py', '        if line == UNRELEASED:\n', '        if line.strip() == UNRELEASED:\n'),
-    'D1': ('scripts/release.py', '_DATE = re.compile(r"([0-9]{4})-([0-9]{2})-([0-9]{2})\\Z")', '_DATE = re.compile(r"([0-9]{4})-([0-9]{2})-([0-9]{2})")'),
-    'D2': ('scripts/release.py', '            datetime.date(int(m.group(1)), int(m.group(2)), int(m.group(3)))\n', '            pass\n'),
-    'G1': ('scripts/release.py', '    dirty = gitinfo.dirty_paths(root)\n', '    dirty = __import__("subprocess").run(["git", "-C", root, "status", "--porcelain"], stdout=-1).stdout.decode().split()\n'),
-    'H1': ('scripts/release.py', '        if stat.S_ISLNK(st.st_mode):\n', '        if False:\n'),
-    'H2': ('scripts/release.py', '        if stat.S_ISDIR(st.st_mode):\n', '        if False:\n'),
-    'H6': ('scripts/release.py', '    if not same:\n', '    if False:\n'),
-    'H7': ('scripts/release.py', '        return b"".join(chunks).decode("utf-8")\n', '        return b"".join(chunks).decode("utf-8", "replace")\n'),
-    'H8': ('scripts/release.py', 'json.loads(text[1:] if text.startswith(_BOM) else text,', 'json.loads(text,'),
-    'P1': ('scripts/release.py', '    if plugin.VERSION.match(text) is None:\n', '    if re.match(r"\\d+\\.\\d+\\.\\d+\\Z", text) is None:\n'),
-    'P2': ('scripts/release.py', '    except _Refusal as e:\n        sys.stderr', '    except BaseException as e:\n        sys.stderr'),
-    'P3': ('scripts/release.py', '    except GateError as e:\n        sys.stderr.write("release: %s\\n" % _safe(str(e)))\n        return 1\n', '    except Exception as e:\n        sys.stderr.write("release: %s\\n" % _safe(str(e)))\n        return 1\n'),
-    'R1-02': ('scripts/release.py', '        if len(literal.lstrip("-")) > plugin.MAX_DIGITS:\n', '        if len(literal.lstrip("-")) >= plugin.MAX_DIGITS:\n'),
+    # dropped A5: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped A6: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped C2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped C3: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped C4: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped C8: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped D1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped D2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped G1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped H1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped H2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped H6: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped H7: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped H8: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped P1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped P2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped P3: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped R1-02: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # R1-03, R1-09, R1-15, R1-16, R1-22 and R2-01 stay dropped (the reasons of fix round 2b: equivalent, or an extra id of a
     # message whose other id stays); R2-15 too (R2-17 stays)
-    'R1-05': ('scripts/release.py', '        data = json.loads(text[1:] if text.startswith(_BOM) else text, parse_int=_parse_int(rel),\n', '        data = json.loads(text[1:] if text.startswith(_BOM) else text, parse_int=None,\n'),
+    # dropped R1-05: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     'R1-06': ('scripts/release.py', '                          object_pairs_hook=_no_repeated_key(rel))\n', '                          object_pairs_hook=None)\n'),
     'R1-07': ('scripts/release.py', '        if _PRINTABLE_ASCII.fullmatch(name) is None:\n', '        if _PRINTABLE_ASCII.fullmatch(name) is not None:\n'),
     'R1-10': ('scripts/release.py', '            if key in out:\n', '            if key not in out:\n'),
@@ -36,14 +36,14 @@ M = {
     'R1-25': ('scripts/release.py', '            raise _Refusal("%s %s holds a character outside printable ASCII (U+0020-U+007E)" % (what, _shown(name)))\n', '            raise _Refusal("%s %s holds a character outside printable ASCII (U+0020-U+007E)" % (what, _shown(None)))\n'),
     'R1-27': ('scripts/release.py', '    for what, name in (("the current branch", branch), ("base_branch", base)):\n', '    for what, name in (("the current branch", base), ("base_branch", base)):\n'),
     'R1-28': ('scripts/release.py', '        return _IntText(literal)\n', '        return int(literal)\n'),
-    'S1': ('scripts/release.py', '    if len(counts) == 1:\n', '    if True:\n'),
-    'S10': ('scripts/release.py', "    if m is None:\n        raise _Refusal('%s: the framework_version", "    if False:\n        raise _Refusal('%s: the framework_version"),
-    'S12': ('scripts/release.py', 'p.get("name") == PLUGIN_NAME]', 'p.get("name") is not None]'),
-    'S6': ('scripts/release.py', '    if block is None:\n', '    if False:\n'),
-    'S9': ('scripts/release.py', '        if ln.startswith(_CONFIG_KEY):\n            lines[i]', '        if False:\n            lines[i]'),
-    'T1': ('scripts/release.py', '    if dirty:\n', '    if False:\n'),
-    'T2': ('scripts/release.py', '    dirty = gitinfo.dirty_paths(root)\n', '    dirty = gitinfo.unstaged_paths(root)\n'),
-    'T5': ('scripts/release.py', '    if branch is None:\n', '    if False:\n'),
+    # dropped S1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped S10: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped S12: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped S6: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped S9: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped T1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped T2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped T5: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     'X1': ('scripts/release.py', '    if type(argv) is not list:\n', '    if not isinstance(argv, list):\n'),
     'X3': ('scripts/release.py', '    for i, arg in enumerate(argv):\n        if type(arg)', '    for i, arg in enumerate([]):\n        if type(arg)'),
     # fix round 2 ids that stay (R2-05 the message, R2-12 and R2-13 the parse hooks, R2-14 is RF-D below, R2-17 the message,
@@ -89,13 +89,13 @@ M = {
     'RF-H2': ('scripts/release.py', '    if text.count("\\r") == crlf and text.count("\\n") == crlf:\n', '    if text.count("\\r") == crlf or text.count("\\n") == crlf:\n'),
     'RF-H3': ('scripts/release.py', '    if "\\n" not in text:\n        return "lone CR"\n', '    if False:\n        return "lone CR"\n'),
     'RF-I2': ('scripts/release.py', '    if found not in allowed:\n', '    if False:\n'),
-    'RF-I3': ('scripts/release.py', '"%s: holds %s line ends; only %s are accepted"', '"%s: holds %s line ends; only %s are acceptedX"'),
-    'RF-J2': ('scripts/release.py', 're.compile(r" {0,3}#+[ \\t]*\\[?unreleased"', 're.compile(r" {0,3}#+ *\\[?unreleased"'),
-    'RF-J3': ('scripts/release.py', 're.compile(r" {0,3}#+[ \\t]*\\[?unreleased"', 're.compile(r" {0,3}#+[ \\t]*unreleased"'),
-    'RF-K1': ('scripts/release.py', 'elif _NEAR_MISS.match(line) or (_SETEXT_TEXT', 'elif _NEAR_MISS.match(line) and (_SETEXT_TEXT'),
-    'RF-K2': ('scripts/release.py', '_SETEXT_RULE = re.compile(r" {0,3}(?:=+|-+)[ \\t]*")', '_SETEXT_RULE = re.compile(r" {0,3}(?:=+)[ \\t]*")'),
-    'RF-K3': ('scripts/release.py', '_SETEXT_RULE = re.compile(r" {0,3}(?:=+|-+)[ \\t]*")', '_SETEXT_RULE = re.compile(r"(?:=+|-+)[ \\t]*")'),
-    'RF-K4': ('scripts/release.py', '_SETEXT_TEXT = re.compile(r" {0,3}\\[?unreleased\\]?[ \\t]*", re.ASCII | re.IGNORECASE)', '_SETEXT_TEXT = re.compile(r" {0,3}unreleased[ \\t]*", re.ASCII | re.IGNORECASE)'),
+    # dropped RF-I3: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped RF-J2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped RF-J3: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped RF-K1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped RF-K2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped RF-K3: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped RF-K4: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped, rule 1 (a per-operand id on a condition that is not a guard; the id of the same condition that stays is named):
     # dropped R1-04 (R1-05 stays), R1-08 (R1-02 stays), R1-13 and R1-14 (R1-07 stays), R1-17 and R1-24 (H8 stays), R1-18 and R1-19 (R1-06 stays), R2-03 and R2-07 (R2-12 stays), R2-06 (R2-04 stays), W2 W3 W4 W5 (W1 stays)
     # dropped, rule 2 (a comparison variant that is not the boundary variant): S3, S4, S11 (`!=` and `<`/`>` of a count that the boundary id S1 and the tests of S2 cover), R2-11
@@ -113,25 +113,10 @@ M = {
 }
 KILL = {
     'A1': ('tests.test_release',), 'A3': ('tests.test_release',),
-    'A5': ('tests.test_release',), 'A6': ('tests.test_release',),
-    'C2': ('tests.test_release',), 'C3': ('tests.test_release',),
-    'C4': ('tests.test_release',), 'C8': ('tests.test_release',),
-    'D1': ('tests.test_release',), 'D2': ('tests.test_release',),
-    'G1': ('tests.test_release',), 'H1': ('tests.test_release',),
-    'H2': ('tests.test_release',), 'H6': ('tests.test_release',),
-    'H7': ('tests.test_release',), 'H8': ('tests.test_release',),
-    'P1': ('tests.test_release',),
-    'P2': ('tests.test_release',), 'P3': ('tests.test_release',),
-    'R1-02': ('tests.test_release',), 'R1-05': ('tests.test_release',),
     'R1-06': ('tests.test_release',), 'R1-07': ('tests.test_release',), 'R1-10': ('tests.test_release',),
     'R1-11': ('tests.test_release',), 'R1-12': ('tests.test_release',),
     'R1-23': ('tests.test_release',), 'R1-25': ('tests.test_release',),
     'R1-27': ('tests.test_release',), 'R1-28': ('tests.test_release',),
-    'S1': ('tests.test_release',), 'S10': ('tests.test_release',), 'S12': ('tests.test_release',),
-    'S6': ('tests.test_release',),
-    'S9': ('tests.test_release',),
-    'T1': ('tests.test_release',), 'T2': ('tests.test_release',),
-    'T5': ('tests.test_release',),
     'X1': ('tests.test_release',),
     'X3': ('tests.test_release',),
     'R2-04': ('tests.test_release',), 'R2-05': ('tests.test_release',), 'R2-12': ('tests.test_release',),
@@ -149,9 +134,6 @@ KILL = {
     'RF-D': ('tests.test_release',), 'RF-E': ('tests.test_release',), 'RF-F': ('tests.test_release',),
     'RF-G': ('tests.test_release',), 'RF-H2': ('tests.test_release',),
     'RF-H3': ('tests.test_release',), 'RF-I2': ('tests.test_release',),
-    'RF-I3': ('tests.test_release',), 'RF-J2': ('tests.test_release',),
-    'RF-J3': ('tests.test_release',), 'RF-K1': ('tests.test_release',), 'RF-K2': ('tests.test_release',),
-    'RF-K3': ('tests.test_release',), 'RF-K4': ('tests.test_release',),
 }
 # dropped A2: proven e8a238e6, owner 3b / V2-64
 # dropped C1: proven e8a238e6, owner 3b / V2-64
