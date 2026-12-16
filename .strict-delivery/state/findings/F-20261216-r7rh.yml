@@ -1,0 +1,24 @@
+schema: finding/1
+id: F-20261216-r7rh
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk31-rw.md F1
+severity: MEDIUM
+class: "checks that refuse because the working tree's .claude/settings.json differs, beyond the seven built: gate_checkpoint.py:367 checkpoint.worktrees refuses a handoff whose root porcelain records ' M .claude/settings.json' ('the root entry must be the empty string') while checkpoint.clean passes"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 8066553ab24e9a4eca2e0724dff387379ef9f0ae
+    by: controller-hk31
+parent: F-20261216-3v92
+review_round: 1
+caused_by_change: false
+dimension: handoff porcelain entries checked by checkpoint.worktrees

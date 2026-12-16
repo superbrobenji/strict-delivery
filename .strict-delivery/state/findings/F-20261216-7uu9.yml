@@ -1,0 +1,24 @@
+schema: finding/1
+id: F-20261216-7uu9
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk31-rw.md F2
+severity: LOW
+class: gate_streams tree_paths and the unborn list leave .claude/settings.json out on the integration (no merge) and records kinds too, beyond the brief's stream or group; and on merges of stream, group and records branches once D1 is built
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 8066553ab24e9a4eca2e0724dff387379ef9f0ae
+    by: controller-hk31
+parent: F-20261216-3v92
+review_round: 1
+caused_by_change: true
+dimension: branch kinds and merge state where the streams filter applies
