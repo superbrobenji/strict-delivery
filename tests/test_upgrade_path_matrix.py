@@ -54,6 +54,10 @@ PLUGIN = ".claude-plugin/plugin.json"
 OPEN_IO = io.open  # bound at import: a patched ``builtins.open`` never changes a snapshot
 
 
+class NameStateError(ValueError):
+    """``set_state`` was asked for a name state (N1, N2) of a slot whose name is fixed."""
+
+
 class Slot:
     """``kind``: ``file`` or ``dir`` (its baseline state is S2 / S3); ``tree``: ``repo`` or ``fw`` (the framework copy);
     ``variable``: the name can be a name state (N1, N2) at moment C."""
@@ -76,6 +80,9 @@ SLOTS = [
     Slot("P_hooks", ".git/hooks", "dir", variable=True), Slot("P_cp", ".claude-plugin", "dir", tree="fw"),
 ]
 BY_ID = {s.ident: s for s in SLOTS}
+NAME_SLOTS = frozenset(s.ident for s in SLOTS if s.variable)  # the 7 slots of domain :812
+CONFIG_NAME_KEYS = {"CTX": "context", "P_dec": "decisions", "P_plans": "plan_state"}  # a name that is a ``paths`` value
+ON_DISK_NAMES = ("REC", "FMR", "P_plandir")  # a name on disk: not buildable where the file system refuses non-UTF-8 names
 # Which slot gets which moment (domain :814).
 MOMENT_SLOTS = {
     "C": tuple(s.ident for s in SLOTS),
@@ -235,6 +242,8 @@ class MatrixCase(helpers.GitIsolatedTestCase):
         replaced is moved aside inside the cell's own directory, S4 and S5 move the real object to the inside / outside
         directory and link to it, S9 is a ``lstat``/``stat`` result of ``S_IFCHR`` (no root needed, ``ctx.chr``)."""
         slot = cell.slot
+        if state in NAMES:
+            return self.set_name_state(cell, ctx, state)
         p = os.path.join(ctx.fw if slot.tree == "fw" else ctx.root, slot.path)
         if state == "S9":
             ctx.chr = p
@@ -265,6 +274,37 @@ class MatrixCase(helpers.GitIsolatedTestCase):
                 sock.bind(os.path.basename(p))
             finally:
                 os.chdir(here)
+
+    def set_name_state(self, cell, ctx, state):
+        """The name states N1 (a name that is not UTF-8) and N2 (a lone surrogate) of the 7 slots with a variable name
+        (domain :812); any other slot raises ``NameStateError``. Three ways, by where the name lives:
+        ``paths.<key>`` of the config (CTX, P_dec, P_plans): N1 is the raw byte 0xff inside a double-quoted value, N2 the
+        escape text ``\\udcff`` (a surrogate escape; the same two values as tests/test_doctor_path_matrix.py ``name_state``);
+        ``core.hooksPath`` of the repository's ``.git/config`` (P_hooks): the raw byte 0xff, or the three bytes of a surrogate
+        written as UTF-8 (``\\xed\\xb3\\xbf``); a name on disk (REC, FMR, P_plandir): the record file or the plan directory is
+        renamed to a name with the byte 0xe9 (N1, a bytes path) or the surrogate escape ``\\udcff`` (N2, a ``str`` path).
+        The last way raises ``OSError`` ``EILSEQ`` where the file system refuses a name that is not UTF-8 (macOS: APFS)."""
+        slot = cell.slot
+        if slot.ident not in NAME_SLOTS or state not in NAMES:
+            raise NameStateError("slot %s has no name state %s: only %s have a variable name" % (
+                slot.ident, state, ", ".join(sorted(NAME_SLOTS))))
+        n1 = state == NAMES[0]
+        if slot.ident in CONFIG_NAME_KEYS:
+            value = b"x\xff" if n1 else b"x\\udcff"
+            with OPEN_IO(os.path.join(ctx.root, CFG), "ab") as fh:
+                fh.write(b'paths:\n  ' + CONFIG_NAME_KEYS[slot.ident].encode("ascii") + b': "' + value + b'"\n')
+        elif slot.ident == "P_hooks":
+            with OPEN_IO(os.path.join(ctx.root, ".git", "config"), "ab") as fh:
+                fh.write(b"[core]\n\thooksPath = " + (b"x\xff" if n1 else b"x\xed\xb3\xbf") + b"\n")
+        else:
+            old = os.path.join(ctx.root, DEC if slot.ident == "REC" else PLANDIR)
+            top = os.path.dirname(old)
+            base = os.path.basename(old)
+            stem, ext = (base[:-4], base[-4:]) if slot.ident == "REC" else (base, "")
+            if n1:
+                os.rename(os.fsencode(old), os.path.join(os.fsencode(top), stem.encode("ascii") + b"\xe9" + ext.encode("ascii")))
+            else:
+                os.rename(old, os.path.join(top, stem + "\udcff" + ext))
 
     def build(self):
         class Ctx:
@@ -484,11 +524,13 @@ class CellVerdicts(MatrixCase):
     """The verdict helpers of every moment module (``class X(pm.CellVerdicts)``): ``problems`` judges one cell,
     ``run_class`` a list of cells in the seeded order."""
 
-    def problems(self, cell, code, lines, err="", untouched=True, flags=(), hook=None, sub="plan"):
+    def problems(self, cell, code, lines, err="", untouched=True, flags=(), hook=None, sub="plan", follow=False):
         """Every way ``cell`` differs from its hand-written verdict ``(code, lines)``; an empty list is a pass. A cell never
         raises, never hangs, writes nothing in the repository or the outside directory (``untouched``: every C verdict of
         this module, ``plan`` writes nothing), and no access reaches a path outside the sandbox. ``flags``, ``hook`` and
-        ``sub`` pick the run (G2b: the ``--ci``/``--hooks`` cells and ``c_hook_opens``)."""
+        ``sub`` pick the run (G2b: the ``--ci``/``--hooks`` cells and ``c_hook_opens``). ``follow``: the verdict is that the
+        run reads through a link (G2c, RP17: a symlinked ``plugin.json`` is followed), so an open or stat that lands on the
+        link's target is not a violation."""
         res = self.result(cell, hook, sub, flags)
         bad = []
         if res["exc"]:
@@ -501,7 +543,7 @@ class CellVerdicts(MatrixCase):
             bad.append("the outside tree changed")
         if violations(res):
             bad.append("an access outside the sandbox: %r" % (violations(res)[:3],))
-        if res["reached"]:
+        if res["reached"] and not follow:
             bad.append("an object a link points to was opened or stat-ed: %r" % (res["reached"][:3],))
         if not (res["exc"] or res["hang"]):
             if res["code"] != code:
@@ -512,16 +554,16 @@ class CellVerdicts(MatrixCase):
                 bad.append("stderr %r, want %r" % (res["err"], err))
         return bad
 
-    def run_class(self, cells, code, lines_of, flags=(), never_opened=False):
+    def run_class(self, cells, code, lines_of, flags=(), never_opened=False, sub="plan", follow=False):
         """Every cell of ``cells`` (in seeded order) against ``code`` and ``lines_of(cell)``, with ``flags``;
         ``never_opened`` also requires that nothing opened the slot itself (a FIFO, socket, directory or device is judged
-        by ``lstat`` alone)."""
+        by ``lstat`` alone). ``sub`` is ``plan`` or ``apply``; ``follow``: see ``problems``."""
         hook = c_hook_opens if never_opened else None
         for c in shuffled(cells):
-            with self.subTest(cell=c.ident, flags=" ".join(flags)):
-                self.assertEqual(self.problems(c, code, lines_of(c), flags=flags, hook=hook), [], c.ident)
+            with self.subTest(cell=c.ident, flags=" ".join(flags), sub=sub):
+                self.assertEqual(self.problems(c, code, lines_of(c), flags=flags, hook=hook, sub=sub, follow=follow), [], c.ident)
                 if never_opened:
-                    self.assertEqual(self.result(c, hook, "plan", flags)["slot_opens"], [], c.ident)
+                    self.assertEqual(self.result(c, hook, sub, flags)["slot_opens"], [], c.ident)
 
 
 def new_file_diff(path, text):
@@ -722,6 +764,188 @@ class UpgradePathMatrixTest(CellVerdicts):
         created = new_file_diff(WF, tu.workflow("v" + tu.PV)).splitlines()  # the write creates the parents (managed._write create=True)
         self.run_class(absent, 0, lambda c: created, flags=("--ci", "yes"))
         self.run_class(absent, 0, lambda c: ["no changes"], flags=("--ci", "no"))
+
+    # ------------------------------------------------------------------------------------------------ G2c: the hooks
+    def hook_lines(self, cell, kind, other=False):
+        """The hand-written plan line of the hook shim slot of ``cell`` (``other``: the other one of the two names), as
+        ``hook <path>`` (an install, CD8 and HK4) or ``remove <path>`` (HK9), the path the repository's own ``.git/hooks``."""
+        name = os.path.basename(cell.slot.path)
+        if other:
+            name = {"pre-commit": "pre-push", "pre-push": "pre-commit"}[name]
+        return ["%s <R>/.git/hooks/%s" % (kind, name)]
+
+    def test_pm_hook_states(self):  # row RP14 (HR-HK1, HR-HK2, HR-HK3, HK10, E6): C, HK1, HK2 S1; S3; S4, S5, S6; S7, S8, S9
+        absent = self.c_cells(("HK1", "HK2"), ("S1",))
+        foreign = self.c_cells(("HK1", "HK2"), ("S3", "S4", "S5", "S6", "S7", "S8", "S9"))
+        self.assertEqual((len(absent), len(foreign)), (2, 14))
+        # S1: one shim is absent and the other is current. `--hooks yes` writes the absent one (one `hook <path>` line, HK4,
+        # HK6); omitted, the current one counts as installed, so the absent one is completed (HK4); `--hooks no` removes the
+        # shim that is there (HK9: one `remove <path>` line); with both absent HK12 says no action, which no cell here is.
+        self.run_class(absent, 0, lambda c: self.hook_lines(c, "hook"), flags=("--hooks", "yes"))
+        self.run_class(absent, 0, lambda c: self.hook_lines(c, "hook"))
+        self.run_class(absent, 0, lambda c: self.hook_lines(c, "remove", other=True), flags=("--hooks", "no"))
+        # a directory, a link (inside, outside, dangling), a FIFO, a socket, a character device: `githooks._state` answers
+        # `foreign` for a last component that is no regular file (githooks.py:81-82), the conflict is the `install` text
+        # `githooks.<name>: foreign` (githooks.py:143; HK7, HK10) as `upgrade.conflict` (PO6), nothing written, nothing
+        # removed, the link target unchanged (``problems`` compares the trees, the outside one included), the other shim stays
+        for flags in (("--hooks", "yes"), ("--hooks", "no")):
+            for sub in ("plan", "apply"):
+                self.run_class(foreign, 1, lambda c: ["FAIL upgrade.conflict: githooks.%s: foreign" % os.path.basename(c.slot.path)],
+                               flags=flags, sub=sub)
+        for c in foreign:  # the real object is in one of the trees (S4 inside the repository, S5 outside), so the comparison is not empty
+            with self.subTest(cell=c.ident, target="present"):
+                res = self.result(c, None, "plan", ("--hooks", "yes"))
+                self.assertEqual("zz-inside/" + c.slot.ident in [row[0] for row in res["root1"]], c.state == "S4", c.ident)
+                self.assertEqual(c.slot.ident in [row[0] for row in res["out1"]], c.state == "S5", c.ident)
+
+    def test_pm_hooks_dir_states(self):  # row RP15 (HK15, CD17, HR-HK4, HR-HK7): C, P_hooks S1; S2, S4, S5, S6, S7, S8, S9
+        (absent,) = self.c_cells(("P_hooks",), ("S1",))
+        bad = self.c_cells(("P_hooks",), ("S2", "S4", "S5", "S6", "S7", "S8", "S9"))
+        self.assertEqual(len(bad), 7)
+        # S1: the hooks directory is created by the install (`os.makedirs`, githooks.py:149; HK15): the plan names both shims
+        both = ["hook <R>/.git/hooks/pre-commit", "hook <R>/.git/hooks/pre-push"]
+        self.run_class([absent], 0, lambda c: both, flags=("--hooks", "yes"))
+        self.run_class([absent], 0, lambda c: ["no changes"])  # omitted: nothing installed, no action
+        self.run_class([absent], 0, lambda c: ["no changes"], flags=("--hooks", "no"))  # HK12
+        res = self.run_cell(absent, None, "apply", ("--hooks", "yes"))
+        self.assertEqual((res["exc"], res["hang"], res["code"]), (None, False, 0), res["out"])
+        shims = {row[0]: row[1] for row in res["root1"] if row[0].startswith(".git/hooks/pre-")}
+        self.assertEqual(sorted(shims), [".git/hooks/pre-commit", ".git/hooks/pre-push"])  # created below the new directory
+        self.assertEqual({stat.S_IMODE(m) for m in shims.values()}, {0o755})
+        # a hooks directory that is a file, a link (inside, outside, dangling), a FIFO, a socket, a character device
+        # (HK15, CD17, HR-HK4): the conflict `<dir>: exists and is not a directory`, `--hooks yes` and `--hooks no`, nothing
+        # written or removed
+        for flags in (("--hooks", "yes"), ("--hooks", "no")):
+            for sub in ("plan", "apply"):
+                self.run_class(bad, 1, lambda c: ["FAIL upgrade.conflict: <R>/.git/hooks: exists and is not a directory"],
+                               flags=flags, sub=sub)
+
+    # -------------------------------------------------------------------------------------------- G2c: the framework
+    def test_pm_plugin_states(self):  # row RP16 (HR-FW1, CI18): C, PJ S1, S3, S6, S7, S8, S9; P_cp S1, S2, S6, S7, S8, S9
+        pj = self.c_cells(("PJ",), ("S1", "S3", "S6", "S7", "S8", "S9"))
+        cp = self.c_cells(("P_cp",), ("S1", "S2", "S6", "S7", "S8", "S9"))
+        self.assertEqual((len(pj), len(cp)), (6, 6))
+        # plugin.py:83-90: `os.stat` follows the path; a last component that is no regular file is `is not a regular file`;
+        # an `OSError` from the `stat` (absent, dangling: ENOENT; below a file, FIFO, socket or device: ENOTDIR) is
+        # `cannot be read (<type name of the error>)`; GateError `<MANIFEST>: <reason>` as `upgrade.input`
+        refused = {"S3": "is not a regular file", "S7": "is not a regular file", "S8": "is not a regular file",
+                   "S9": "is not a regular file", "S1": "cannot be read (FileNotFoundError)",
+                   "S6": "cannot be read (FileNotFoundError)", "S2": "cannot be read (NotADirectoryError)"}
+
+        def lines(c):
+            reason = refused[c.state]
+            if c.slot.ident == "P_cp" and c.state in ("S7", "S8", "S9"):
+                reason = "cannot be read (NotADirectoryError)"  # `<file-like object>/plugin.json`: ENOTDIR
+            return ["FAIL upgrade.input: .claude-plugin/plugin.json: " + reason]
+        self.run_class(pj + cp, 1, lines)
+
+    def test_pm_plugin_symlink(self):  # row RP17 (OQ-R7 (a), domain :982): C, PJ S4, S5; P_cp S4, S5
+        cells = self.c_cells(("PJ", "P_cp"), ("S4", "S5"))
+        self.assertEqual(len(cells), 4)
+        # `plugin.py` follows a symlinked `plugin.json` and a symlinked `.claude-plugin` (plugin.py:72, :83): the plan is the
+        # control's `no changes`; the link is followed, so an access that lands on its target is the verdict, not a violation
+        self.run_class(cells, 0, lambda c: ["no changes"], follow=True)
+        for c in cells:
+            with self.subTest(cell=c.ident, followed=True):
+                self.assertTrue(self.result(c)["reached"], c.ident)  # the spy saw the read go through the link
+
+    # ----------------------------------------------------------------------------------------------- G2c: name states
+    def name_cells(self, slot_ids):
+        return [c for c in cells_of("C") if c.slot.ident in slot_ids and c.state in NAMES]
+
+    def test_pm_name_states(self):  # row NS: the N1/N2 setter
+        cells = [c for c in cells_of("C") if c.state in NAMES]
+        self.assertEqual(len(cells), 14)
+        self.assertEqual({c.slot.ident for c in cells}, set(NAME_SLOTS))
+        self.assertEqual(sorted(c.ident for c in cells),
+                         sorted("%s.%s.C" % (s, n) for s in NAME_SLOTS for n in NAMES))  # 7 slots x 2
+        self.assertEqual(len(not_reached()), 24)  # the 12 fixed-name slots x 2 stay in `not_reached()`
+        self.assertEqual(sorted(not_reached()), sorted("%s.%s.C" % (s.ident, n) for s in SLOTS if not s.variable for n in NAMES))
+        self.assertEqual(set(not_reached()) & {c.ident for c in cells}, set())
+        for c in cells:
+            with self.subTest(cell=c.ident):
+                ctx = self.build()
+                try:
+                    self.set_state(c, ctx, c.state)
+                except OSError as e:
+                    # a name on disk that is not UTF-8: the one errno that skips is EILSEQ (APFS refuses the name); any other fails
+                    if not (e.errno == errno.EILSEQ and c.slot.ident in ON_DISK_NAMES):
+                        raise
+                    continue
+                if c.slot.ident in CONFIG_NAME_KEYS:
+                    with OPEN_IO(os.path.join(ctx.root, CFG), "rb") as fh:
+                        want = b'\n  ' + CONFIG_NAME_KEYS[c.slot.ident].encode("ascii") + b': "x'
+                        self.assertIn(want + (b"\xff" if c.state == NAMES[0] else b"\\udcff") + b'"\n', fh.read())
+                elif c.slot.ident == "P_hooks":
+                    with OPEN_IO(os.path.join(ctx.root, ".git", "config"), "rb") as fh:
+                        self.assertIn(b"\thooksPath = x" + (b"\xff" if c.state == NAMES[0] else b"\xed\xb3\xbf") + b"\n", fh.read())
+                else:  # a name on disk (where the file system takes it): the bad name is in the listing, the old one is gone
+                    top = os.path.dirname(os.path.join(ctx.root, DEC if c.slot.ident == "REC" else PLANDIR))
+                    names = os.listdir(os.fsencode(top))
+                    self.assertTrue(any(b"\xff" in n or b"\xe9" in n for n in names), names)
+        for ident in sorted(s.ident for s in SLOTS if not s.variable):  # any other slot: a named error
+            for n in NAMES:
+                with self.subTest(slot=ident, name=n):
+                    with self.assertRaises(NameStateError):
+                        self.set_state(Cell(BY_ID[ident], n, "C"), self.build(), n)
+
+    # The N1 cells of CTX, P_dec and P_plans (a `paths` value holding the raw byte 0xff) are NOT pinned here: hand text from
+    # the library, `yamlsub.load_bytes` `<shown>: not valid UTF-8` (yamlsub.py:579; `config._parsed` passes it through,
+    # config.py:389); code (upgrade.py:218-224, `_plan_config` reads through `managed._inspect`, whose conflict for bytes
+    # that do not decode is the 4c.1 text, domain :342, HR-CB6 :365): `.strict-delivery/config.yml: exists and is not
+    # framework-managed`. Reported with both quotes (c55-4e1-g2c.md, NEEDS_DECISION); same behaviour (refused, exit 1, nothing
+    # written, no traceback), another wording.
+    CONFIG_N1_UNPINNED = ("CTX.N1_non_utf8.C", "P_dec.N1_non_utf8.C", "P_plans.N1_non_utf8.C")
+    # The names on disk (REC, FMR, P_plandir) are not buildable on APFS (EILSEQ): their 6 cells are not run here.
+
+    def config_name_text(self, c):
+        """The refusal of a ``paths`` value holding the escape text ``\\udcff`` (N2) on line 5 (the 5th line of the file once
+        the ``paths`` block is appended after the template's 3 keys): ``yamlsub`` ``surrogate \\u escape is not supported``
+        (yamlsub.py:120) behind the file name (yamlsub.py:583, ``load_bytes``) and with ``(line 5)`` (config.py:389);
+        ``safe_text`` doubles the backslash."""
+        self.assertEqual(c.state, NAMES[1])
+        return ["FAIL upgrade.config: .strict-delivery/config.yml: surrogate \\\\u escape is not supported (line 5)"]
+
+    def pinned_name_cells(self, slot_ids):
+        return [c for c in self.name_cells(slot_ids) if c.ident not in self.CONFIG_N1_UNPINNED]
+
+    def test_pm_names_records(self):  # row RP18 (HR-RC6, MG16, HR-RC7): P_dec, P_plans N2 (partial: see the report)
+        # P_dec and P_plans name a directory by a `paths` value: that value is checked as text when the config is read, before
+        # any directory is listed, so the refusal is the config's (the same text as CTX), not a store or schema name error.
+        # REC, FMR and P_plandir are names on disk, which this file system refuses to create (EILSEQ, test_pm_name_states);
+        # their 6 cells and the 2 N1 cells of P_dec and P_plans are not in this test (NEEDS_DECISION in the report).
+        cells = self.pinned_name_cells(("P_dec", "P_plans"))
+        self.assertEqual(len(cells), 2)
+        for c in shuffled(cells):
+            with self.subTest(cell=c.ident):
+                self.assertEqual(self.problems(c, 1, self.config_name_text(c)), [], c.ident)
+
+    def test_pm_names_context(self):  # row RP19 (HR-RC7, E7): C, CTX N2 (N1 unpinned: see CONFIG_N1_UNPINNED)
+        cells = self.pinned_name_cells(("CTX",))
+        self.assertEqual(len(cells), 1)
+        for c in shuffled(cells):
+            with self.subTest(cell=c.ident):
+                self.assertEqual(self.problems(c, 1, self.config_name_text(c)), [], c.ident)
+
+    def test_pm_names_hooks_path(self):  # row RP20 (OQ-R6 (a), domain :981): C, P_hooks N1, N2 (the `core.hooksPath` value)
+        cells = self.name_cells(("P_hooks",))
+        self.assertEqual(len(cells), 2)
+        # `gitinfo.hooks_dir` reads `git rev-parse --git-path hooks` through `_text` (gitinfo.py:457, :80): the text as it stands,
+        # `git <what> gave output that is not valid UTF-8`, as `FAIL upgrade.input`
+        self.run_class(cells, 1, lambda c: ["FAIL upgrade.input: git rev-parse --git-path hooks gave output that is not valid UTF-8"])
+
+    # --------------------------------------------------------------------------------------------------- G2c: the digest
+    def test_pm_matrix_digest(self):  # row DG: sha256 of the sorted `cell-id=outcome` lines of the C cells this module runs
+        cells = [c for c in cells_of("C") if not (c.state in NAMES and c.slot.ident in ON_DISK_NAMES)
+                 and c.ident not in self.CONFIG_N1_UNPINNED]
+        self.assertEqual(len(cells), 176)  # 185 less the 6 names on disk and the 3 unpinned N1 cells (test_pm_names_records)
+        lines = sorted("%s=%s" % (c.ident, outcome(self.result(c))) for c in cells)
+        d = hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()[:16]
+        sys.stderr.write("path matrix C outcome digest %s over %d cells\n" % (d, len(cells)))
+        # The literal is the value of the first run in which every verdict test of this module was green (the cells' outcomes
+        # are the ones those tests judge; the default-flag runs of the hook cells are the unflagged `plan`): both interpreters
+        # printed `983f03f6f1e6c748 over 176 cells` (/private/tmp/claude-501/c161.0wjCss/run2.out lines 3 and 58).
+        self.assertEqual(d, "983f03f6f1e6c748")
 
 
 if __name__ == "__main__":
