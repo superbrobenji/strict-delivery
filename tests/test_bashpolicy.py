@@ -1874,7 +1874,7 @@ class GlobalCRuleTest(unittest.TestCase):
                 'git -C $(git rev-parse --show-toplevel) -c a=b status', "git -C 'a b' -\\c a=b log",   # the rest of the review's list
                 "git \"-C\" 'a b' \"-c\" a=b log", "git >> out -c a=b log", "git 2> err -c a=b log", "git < in -c a=b log",
                 "git $O a -c a=b log", "git --git-dir 'a b' \"-c\" x=y log", "git>out.txt -c a=b log", "git &> out -c a=b log",
-                'git -C "$r" grep -c foo', "git -C /abs/repo log -c", "git -C a=b log -c", "git a=b log -c",   # the consequences: a
+                'git -C "$r" grep -c foo', "git -C a=b log -c", "git a=b log -c",   # the consequences: a
                 "git -C é log -c", "git -C a{b log -c", "git -C a*b log -c", "git -C a?b log -c",   # construct before the
                 "git $x log -c", "git -C a\\b log -c", "git -C a(b log -c", "git -C a[b log -c"):   # subcommand, -c later
             with self.subTest(text=text):
@@ -1884,6 +1884,78 @@ class GlobalCRuleTest(unittest.TestCase):
                      "git grep -c -E x HEAD -- .; echo rc=$?"):   # no construct before the subcommand: the exceptions and the reported forms
             with self.subTest(text=text):
                 self.assertIs(bp.c_option_in_text(text), False)
+
+    PATH_VALUES = ("/", "//", "./x", "../x", "/a/b/", "/a.b/c_d-e/9", "/abs/repo", "/a/.git", "a/b", "a/b/")   # Task 1b: plain-name characters and `/` only
+    PATH_TAILS = ("grep -c foo", "grep -c foo | head", "log -c")   # after the subcommand: its own -c, with or without a pipe
+
+    @classmethod
+    def path_spellings(cls):
+        """The option texts of Task 1b, generated: every value option of ``_VALUE_OPTIONS`` but ``-c`` and ``--config-env`` (read
+        as ``-c``) plus ``-C`` (6 options) in the separate-word form, and those 6 plus the unknown ``--exec-path`` (7) in the ``=``
+        form, each with every member of PATH_VALUES (10): 60 + 70 = 130 spellings."""
+        opts = tuple(o for o in bp._VALUE_OPTIONS if o not in ("-c", "--config-env")) + ("-C",)
+        return (tuple(o + " " + v for o in opts for v in cls.PATH_VALUES)
+                + tuple(o + "=" + v for o in opts + ("--exec-path",) for v in cls.PATH_VALUES))
+
+    def test_c_option_in_text_path_value_ends_normally(self):
+        """F-20261216-s6ch, the side effect (Task 1b, hooks 32): ``/`` opens no shell construct, so a value made only of plain-name
+        characters and ``/`` is no piece of a split value, and the subcommand after it ends git's option run: its own ``-c`` is
+        not git's. Product: 130 spellings (``path_spellings``: 6 options separate, 7 options with ``=``, 10 path shapes each) x 3
+        tails x 2 git words (``git``, ``/usr/bin/git``) x 2 prefixes (none, ``ls | ``) = 1560 texts, all False; no filter."""
+        for text in ("git -C /abs/repo grep -c foo | head",   # the reported form
+                     "git --git-dir=/abs/.git grep -c foo",
+                     "git -C /abs/repo log -c"):   # a pin moved from the construct test (it held only through `/`)
+            with self.subTest(text=text):
+                self.assertIs(bp.c_option_in_text(text), False)
+        spellings = self.path_spellings()
+        self.assertEqual(len(spellings), 130)
+        seen = 0
+        for spelling in spellings:
+            bad = []
+            for prefix, git, tail in itertools.product(("", "ls | "), ("git", "/usr/bin/git"), self.PATH_TAILS):
+                text = prefix + git + " " + spelling + " " + tail
+                seen += 1
+                if bp.c_option_in_text(text) is not False:
+                    bad.append(text)
+            with self.subTest(spelling=spelling):
+                self.assertEqual(bad, [])
+        self.assertEqual(seen, 1560)
+
+    def test_c_option_in_text_path_neighbours_stay_open(self):
+        """The converse (Task 1b): a path value that holds any other construct character still keeps the run open to the end of
+        the view (R8 unchanged for them): a quote, a backslash, a dollar, a backtick, ``*``, ``~``, braces, a non-ASCII character
+        (the division slash U+2215, the fullwidth solidus U+FF0F), a control character, ``=``, ``;``, ``|``, ``&`` inside the
+        word, and a redirection. 14 values x 3 forms (``-C v -c a=b log``, ``-C v grep -c foo``, ``--git-dir=v grep -c foo``)
+        + 2 redirection texts = 44 texts, all True."""
+        values = ('/a/"b c"', "/a/$x", "/a/*", "/a/b\\ c", "~/x", "/a/{b,c}", "/a/`x`", "/a/b∕c", "/a/b／c",
+                  "/a/b\x01c", "/a/b=c", "/a/b;c", "/a/b|c", "/a/b&c")
+        texts = []
+        for value in values:
+            texts += ["git -C %s -c a=b log" % value, "git -C %s grep -c foo" % value, "git --git-dir=%s grep -c foo" % value]
+        texts += ["git -C /a > o -c a=b log", "git -C /a > o grep -c foo"]
+        self.assertEqual(len(texts), 44)
+        for text in texts:
+            with self.subTest(text=text):
+                self.assertIs(bp.c_option_in_text(text), True)
+
+    def test_c_option_in_text_path_value_then_c(self):
+        """A global ``-c`` or ``--config-env`` after a path value is still read (Task 1b): 130 spellings x 3 spellings of the
+        option (``-c a=b log``, ``--config-env a=b log``, ``--config-env=a=b log``) x 2 git words = 780 texts, all True,
+        and the three texts of the plan row."""
+        for text in ("git -C /abs -c a=b log", "git --git-dir=/a/.git -c a=b log", "git -C /abs --config-env=a=b log"):
+            with self.subTest(text=text):
+                self.assertIs(bp.c_option_in_text(text), True)
+        seen = 0
+        for spelling in self.path_spellings():
+            bad = []
+            for git, tail in itertools.product(("git", "/usr/bin/git"), ("-c a=b log", "--config-env a=b log", "--config-env=a=b log")):
+                text = git + " " + spelling + " " + tail
+                seen += 1
+                if bp.c_option_in_text(text) is not True:
+                    bad.append(text)
+            with self.subTest(spelling=spelling):
+                self.assertEqual(bad, [])
+        self.assertEqual(seen, 780)
 
     def test_c_option_in_text_quoted_c(self):   # F-20261216-s6ch (R9): a quoted, escaped or ANSI-C spelling of -c in an open run
         for head in ("git ", "git --no-pager ", "git -C x ", "git -C 'a b' ", "ls; git ", 'git -C "$(git rev-parse --show-toplevel)" '):
@@ -1959,8 +2031,10 @@ class GlobalCRuleTest(unittest.TestCase):
         run; product 2 26784 texts, 648 dropped, 26136 run (59176 run in all; the product of the k8mm round was 21600). Expected: True iff the
         placement is before the subcommand or the ``-C`` value, or a word of the option run holds a character outside the
         plain-name set (R8: the run stays open, so a ``-c`` after a plain name, ``after`` and ``later-wc``, is in it) or an
-        unknown option (``-p``, ``--frob``) and ``after``. R8's exceptions (no construct): ``--git-dir=x`` and a plain name with
-        only trailing ``;``, ``|`` or ``&`` (product 2: the ``a<c>`` shape with those three characters)."""
+        unknown option (``-p``, ``--frob``) and ``after``. R8's exceptions (no construct): ``--git-dir=x``, a plain name with
+        only trailing ``;``, ``|`` or ``&`` (product 2: the ``a<c>`` shape with those three characters), and ``/`` (Task 1b: it
+        opens no shell construct, so of the 31 characters ``/`` is a non-trigger in both shapes and at every position, and
+        the other 30 are triggers (but for ``;|&`` in the ``a<c>`` shape); product 1's ``-C /tmp/log`` is no opener either)."""
         import string
         quote_of = {"bash -c '": "'", 'sh -c "': '"'}
         why = {}
@@ -1982,7 +2056,7 @@ class GlobalCRuleTest(unittest.TestCase):
         prefixes = (("", ""), ("ls; ", ""), ("ls | ", ""), ("ls && ", ""), ("(", ")"), ("$(", ")"), ("bash -c '", "'"),
                     ('sh -c "', '"'), ("ls\n", ""))
         spellings = ("git", "GIT", "/usr/bin/git", '"git"', 'gi""t')
-        options = (("", False, False), ("-C x ", False, False), ("-C /tmp/log ", True, False), ("-C '/a b' ", True, False),
+        options = (("", False, False), ("-C x ", False, False), ("-C /tmp/log ", False, False), ("-C '/a b' ", True, False),   # Task 1b: `/` opens nothing
                    ("-C /a\\ b ", True, False), ("--git-dir x ", False, False), ("--git-dir=x ", False, False),
                    ("--no-pager ", False, False), ("-p ", False, True), ("--frob ", False, True))   # (text, opens the run, unknown option)
         placements = (("none", "", ""), ("before", "-c a=b ", ""), ("after", "", " -c 3"), ("later-cut", "", "; cut -c1-120"),
@@ -2017,7 +2091,7 @@ class GlobalCRuleTest(unittest.TestCase):
                 why[reason] = why.get(reason, 0) + 1
                 dropped2 += 1
                 continue
-            opens = not (shape == "tail" and ch in ";|&")   # R8's exception
+            opens = ch != "/" and not (shape == "tail" and ch in ";|&")   # `/` opens no construct (Task 1b); R8's exception
             check(text, label in ("before", "c-value") or (label in ("after", "later-wc") and opens))
         self.assertEqual((total1, dropped1, total2, dropped2), (36000, 2960, 26784, 648), why)
         self.assertEqual(why, {"a closing quote of bash -c ' inside the operand": 1336,
@@ -2319,9 +2393,9 @@ def o_first_is_c(word):   # R5, R9, R10: `-c` or `--config-env` is the first tok
     return o_tokens(o_norm(word))[:1] in (["-c"], ["--config-env"])
 
 
-def o_opens(word):   # R8: a word with a character outside the plain-name set keeps its run open, but for two exceptions
-    plain = r"[A-Za-z0-9._-]*"
-    return not (re.fullmatch(plain, word)                # a plain name
+def o_opens(word):   # R8: a word with a character outside the plain-name set and `/` keeps its run open, but for two exceptions
+    plain = r"[A-Za-z0-9._/-]*"                          # Task 1b: `/` opens no shell construct (no quote, escape, expansion, redirection)
+    return not (re.fullmatch(plain, word)                # a plain name or path
                 or re.fullmatch(plain + "[;|&]+", word)   # a plain name and trailing `;`, `|` or `&`: the command ends there
                 or re.fullmatch("-" + plain + "=" + plain, word))   # an option with `=` and a plain value
 

@@ -831,6 +831,7 @@ def shell_alias_texts(call: GitCall, aliases: dict) -> list:
 
 _WORD_RE = re.compile(r"(?:\\[ \t\n]|[^ \t\n])+")   # R2: a word ends at an unescaped ASCII space, tab or newline only
 _PLAIN_NAME = frozenset(_ASCII_ALNUM | {".", "_", "-"})   # R4: the characters of git's subcommand or of a program name
+_PLAIN_WORD = _PLAIN_NAME | {"/"}   # R8 only: `/` opens no shell construct (quote, escape, expansion, substitution, redirection, glob), so a path is no piece of a split value
 _QUOTE_CHARS = str.maketrans("", "", "'\"\\")   # R3': dropped from a word before its git tokens are read (see c_option_in_text)
 
 
@@ -846,8 +847,9 @@ def c_option_in_text(text: str) -> bool:
     an option nor a consumed value and holds only ASCII letters, digits, ``.``, ``_`` and ``-`` (git's subcommand, or a program
     a shell runs next) ends the run, while a word with any other character may be half of a split value and does not (R4).
     R8 (F-20261216-s6ch, fail closed over every construct the word split can cut: a quote, a backslash, ``$``, a backtick, a
-    redirection, ``/``, ``=``, a non-ASCII character): once a run holds such a word (``_keeps_run_open``), a plain name no longer
-    ends it, the run stays open to the end of the view. The text holds ``-c`` when an option or a consumed value of some run has
+    redirection, ``=``, a non-ASCII character; not ``/``, which opens no construct, so a path value such as ``-C /abs/repo``
+    does not open the run: hooks 32): once a run holds such a word (``_keeps_run_open``), a plain name no longer ends it, the run
+    stays open to the end of the view. The text holds ``-c`` when an option or a consumed value of some run has
     ``-c`` or ``--config-env`` (R10, plan :3335) as its first token, read with ``'``, ``"`` and ``\\`` dropped and a ``$`` before a
     quote dropped (R9: ``"-c"``, ``$'-c'``, ``\\-c``); R5: ``-c``, ``-c=x``; every git word is read. So ``git grep -c x``,
     ``git log; wc -c f`` and ``cut -c1-3`` are not refused, ``git -C x -c a=b log``, ``git -C -c a=b log``, ``git --frob log
@@ -883,15 +885,16 @@ def c_option_in_text(text: str) -> bool:
 
 
 def _keeps_run_open(unit: str) -> bool:
-    """R8: whether ``unit`` holds a character outside the plain-name set (a quote, a backslash, ``$``, a backtick, ``<``, ``>``,
-    ``/``, ``=``, a non-ASCII character, ...: it may be half of a value that the word split cut), but for two words that hold no
-    shell construct and keep the run as before: a plain name with trailing ``;``, ``|`` or ``&`` (the command ends there, so
-    ``git log; wc -c f`` stays unrefused), and an option whose name and value after its first ``=`` are plain
-    (``--git-dir=x``)."""
-    if all(ch in _PLAIN_NAME for ch in unit.rstrip(";|&")):   # a plain name, with or without trailing control characters
+    """R8: whether ``unit`` holds a character outside the plain-word set (``_PLAIN_NAME`` and ``/``: a quote, a backslash, ``$``,
+    a backtick, ``<``, ``>``, ``=``, a non-ASCII character, ...: it may be half of a value that the word split cut), but for
+    two words that hold no shell construct and keep the run as before: a plain word (a name or a path) with trailing ``;``,
+    ``|`` or ``&`` (the command ends there, so ``git log; wc -c f`` stays unrefused), and an option whose name and value after
+    its first ``=`` are plain words (``--git-dir=x``, ``--git-dir=/a/.git``). ``/`` is no trigger (hooks 32, F-20261216-s6ch's
+    side effect): ``git -C /abs/repo grep -c foo`` ends the run at ``grep``, as ``git -C absrepo grep -c foo`` does."""
+    if all(ch in _PLAIN_WORD for ch in unit.rstrip(";|&")):   # a plain word, with or without trailing control characters
         return False
     name, equals, value = unit.partition("=")
-    return not (unit[0] == "-" and equals and all(ch in _PLAIN_NAME for ch in name + value))
+    return not (unit[0] == "-" and equals and all(ch in _PLAIN_WORD for ch in name + value))
 
 
 def _c_step(unit: str, awaiting: bool, opened: bool, loose: bool) -> tuple:

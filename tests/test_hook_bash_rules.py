@@ -505,6 +505,19 @@ class PlainScanNoProgramWordCOptionHookTest(HookCase):
                 self.assertIn(Z6CZ_C, r.stderr)
         self.assertEqual(self.handle('git -C "$(git rev-parse --show-toplevel)" -c core.pager=x log'), [Z6CZ_C])   # the only line
 
+    def test_path_value_ends_normally(self):   # F-20261216-s6ch's side effect (Task 1b): a path value is no construct
+        for command in ("git -C /abs/repo grep -c foo | head", "git --git-dir=/abs/.git grep -c foo"):
+            with self.subTest(command=command):
+                self.assertEqual(self.handle(command), [])   # through pre_bash.handle: allowed
+                r = self.B(command)   # and through the hook entry: no -c line
+                self.assertNotIn("global-option.-c", r.stderr)
+        for command in ("git -C /abs -c a=b log", "git --git-dir=/a/.git -c a=b log"):
+            with self.subTest(command=command):
+                self.assertIn(Z6CZ_C, self.handle(command))   # the -c after a path value is still refused
+                r = self.B(command)
+                self.assertEqual(r.returncode, 2)
+                self.assertIn(Z6CZ_C, r.stderr)
+
     def test_D3c_controls(self):
         for command, want in (("LANG='git a=b push'", [Z6CZ_W]),   # no -c
                               ("LANG=x", []),   # no git

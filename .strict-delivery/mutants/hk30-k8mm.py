@@ -33,8 +33,18 @@
 # dropped hk30-k8mm.K25: proven 088f2206, KILLED on both interpreters (mutations/hk30-k8mm-r1.md, mut1.out); lines 118 and 121
 # dropped hk30-k8mm.K26: proven 088f2206, KILLED on both interpreters (mutations/hk30-k8mm-r1.md, mut1.out); lines 118 and 121
 
-M = {}
+# Fix round 1b ids (hk32 implementer K1B, F-20261216-s6ch's side effect: `/` opens no construct), one per changed condition of _keeps_run_open; run locally in
+# one par_mutants call, recorded in mutations/hk30-k8mm-r1b.md, dropped there when KILLED.
 
-KILL = {}
+M = {
+    # _keeps_run_open (R8, round 1b): the plain-word set with `/` put back to the old plain-name set
+    'hk30-k8mm.K28': ('gates/lib/bashpolicy.py', 'if all(ch in _PLAIN_WORD for ch in unit.rstrip(";|&")):', 'if all(ch in _PLAIN_NAME for ch in unit.rstrip(";|&")):'),   # a bare path is no construct
+    'hk30-k8mm.K29': ('gates/lib/bashpolicy.py', 'all(ch in _PLAIN_WORD for ch in name + value))', 'all(ch in _PLAIN_NAME for ch in name + value))'),   # an option with = and a path value is no construct
+}
 
-GUARD = ()
+KILL = {
+    'hk30-k8mm.K28': ("tests.test_bashpolicy",),
+    'hk30-k8mm.K29': ("tests.test_bashpolicy",),
+}
+
+GUARD = ('hk30-k8mm.K28', 'hk30-k8mm.K29')
