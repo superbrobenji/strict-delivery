@@ -4810,4 +4810,8 @@ LISTED_TESTS = {
     "test_upgrade_apply.py::TestPlanCheckMoment.test_plan_check_moment_generated": "M31",
     "test_upgrade_apply.py::TestExtrasApply.test_apply_writes_nothing_under_the_framework": "N-plain-dir",
     "test_upgrade_apply.py::TestNever.test_apply_never_commits_or_touches_settings": "N-reads-mtime",
+    # test_init_e2e (Task 4e.3): the name of test_collision_writes_nothing says "writes nothing"; its tree_hash walk leaves
+    # the git directory out (``dirs[:] = ... if d != GIT_DIR_NAME``) and its other reading is ``git status --porcelain``
+    # through helpers.git, which never rewrites the index; it compares no bytes or mtimes of a path under ``.git``
+    "test_init_e2e.py::InitE2ETest.test_collision_writes_nothing": "N-tree-without-git",
 }
