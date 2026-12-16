@@ -1,0 +1,31 @@
+schema: finding/1
+id: F-20261215-my2b
+status: closed
+source: PB-LINT review 1 (records/pblint-review-1.md, F2; controller point C1)
+severity: MEDIUM
+class: "lint input source against the commit gate: D1 reads HEAD's objects, so dropping an id and its KNOWN_BREAKS line in one commit is red at pre-commit and the two-commit workaround leaves HEAD red after commit 1 for every owning stream; reading the index (ls-files -s plus cat-file blob, as tests/ci_mutants.py:273) keeps D1's purpose"
+siblings: []
+cites:
+  - file: tests/test_mutant_tables.py
+    lines: 1-532
+    sha: 2115e9adc46715e6de8dbf5d5587e44a90ccb376
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: PB-LINT
+pin: null
+ruling: null
+evidence:
+  - 7a5c7d87ba954ffbd8849a956aa036dacd124e94
+history:
+  - status: open
+    sha: 2115e9adc46715e6de8dbf5d5587e44a90ccb376
+    by: stream-records
+  - status: closed
+    sha: 7a5c7d87ba954ffbd8849a956aa036dacd124e94
+    by: stream-records
+review_round: 1
+caused_by_change: true
+dimension: lint input source against the commit gate
+resolved_by: 2026-10-31-strict-delivery-framework

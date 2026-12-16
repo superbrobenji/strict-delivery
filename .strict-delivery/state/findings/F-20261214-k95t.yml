@@ -1,0 +1,31 @@
+schema: finding/1
+id: F-20261214-k95t
+status: closed
+source: CI30.1 review 1 (records/ci30-1-review-1.md, A)
+severity: LOW
+class: "build-round artifacts: records/ci30-1-impl.md, mutations/CI30.1.md (mutation-transcript/1)"
+siblings: []
+cites:
+  - file: tests/ci_proofs.py
+    lines: 574-623
+    sha: a78ca75c45a1306e251a59ce794264135bb62c24
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: CI30.1
+pin: null
+ruling: null
+evidence:
+  - 9bcba9bd8f7c
+history:
+  - status: open
+    sha: 24d2af4f1aeb16abc6b5ffcb5f31f6d178c32fbc
+    by: stream-records
+  - status: closed
+    sha: 9bcba9bd8f7c
+    by: stream-records
+review_round: 1
+caused_by_change: true
+dimension: build-round artifacts
+resolved_by: 2026-10-31-strict-delivery-framework

@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261215-dgqt
-status: open
+status: fixed-unpinned
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/docs-d2-final-review.md F4
 severity: LOW
 class: "history sha values in the changed records that no ref reaches: members: F-20261215-gxvd.yml, -cqcs.yml, -yjqd.yml lines 22, 25, 28, 31 each (12 entries) name 3646c7c29cc4bd7bb57dc96d9d8b405aa73d9aa8, the D2b merge before its message amend (git merge-base --is-ancestor 3646c7c2 1629fd01 rc 1); the branch merge is e17d0c26 (same tree 234a124f); the other 12 changed records hold no such sha (shas_check.py over all 15)"
@@ -22,11 +22,21 @@ owner:
   task: docs D3 (next docs PR; carries the program ledger to main)
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - c82e82f32762d9697cd9fe389c136fc22f5e855a
 history:
   - status: open
     sha: 1629fd012b18aefd27d8959807144dd56398adeb
     by: controller-docs2
+  - status: planned
+    sha: c82e82f32762d9697cd9fe389c136fc22f5e855a
+    by: implementer-docs-d3b
+  - status: in-progress
+    sha: c82e82f32762d9697cd9fe389c136fc22f5e855a
+    by: implementer-docs-d3b
+  - status: fixed-unpinned
+    sha: c82e82f32762d9697cd9fe389c136fc22f5e855a
+    by: implementer-docs-d3b
 review_round: 2
 caused_by_change: true
 dimension: record history shas that no ref reaches

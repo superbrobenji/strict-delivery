@@ -1,0 +1,31 @@
+schema: finding/1
+id: F-20261216-vzhh
+status: closed
+source: proven-drop PR task review 1 (records/pd-review-1.md, F1)
+severity: HIGH
+class: "tests/test_mutant_tables.py KNOWN_BREAKS entries whose break the drop removed, members from the reviewer's lint diff (rv5.py gone list): 4d-mutants:d3-dr-158-1 (84.2) :438, 4d-mutants:d3-dr-526-1 (84.1) :440, 6R.2:RF-K3 (70) :444, R3.2:R32-F3 (84.2) :446; RealTreeTest.test_known_breaks_are_still_breaks passes on 55de1359 and fails on ba5fa6b9"
+siblings: []
+cites:
+  - file: tests/test_mutant_tables.py
+    lines: 435-447
+    sha: ba5fa6b91569d3455a212d5e37b88fb9949597f7
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: PD-A
+pin: null
+ruling: null
+evidence:
+  - 8b094396db6d
+history:
+  - status: open
+    sha: 8ef70bf5c8e12a7d8114d7ee26e5ca59d20dd4d5
+    by: stream-records
+  - status: closed
+    sha: 8b094396db6d
+    by: stream-records
+review_round: 1
+caused_by_change: true
+dimension: lint-break register vs the real tables after the drop
+resolved_by: 2026-10-31-strict-delivery-framework

@@ -1,0 +1,28 @@
+schema: finding/1
+id: F-20261215-nwgd
+status: closed
+source: C-a PR 2 final review (records/ca-pr2-final-review.md, 2)
+severity: LOW
+class: "records/ca-pr2-draft-body.md against the head: the #79 sentence, the review state, the table counts (33/31 against 47/45 at 6289e0f2), the retired test name (the BAD count of 41 stands: an ast count at 13effb41 gives 41 entries, 41 distinct, against the review's 42), the run ids, the mutants sentence and the commit list"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: C-a.2
+pin: null
+ruling: null
+evidence:
+  - d32d694e285c
+history:
+  - status: open
+    sha: d32d694e285cf4b1cc6c0bffa3fcc396e849cc96
+    by: stream-records
+  - status: closed
+    sha: d32d694e285c
+    by: stream-records
+review_round: 6
+caused_by_change: true
+dimension: PR body values against their records
+resolved_by: 2026-10-31-strict-delivery-framework

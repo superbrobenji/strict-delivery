@@ -1,0 +1,31 @@
+schema: finding/1
+id: F-20261215-b494
+status: closed
+source: C-a PR 2 final review (records/ca-pr2-final-review.md, 1)
+severity: MEDIUM
+class: "the old name of a rename (status R, old side, which --no-renames shows as D) and a plain deletion (status D): tests/ci_changes.py:172 read both, so a move out of a code root printed suite=false (pinned at tests/test_ci_changes.py:1329-1333) while GitHub may list only the new name; search git grep -n -i renam -- tests/ci_changes.py tests/test_ci_changes.py docs/ .github/ playbook/: one production call site (:172)"
+siblings: []
+cites:
+  - file: tests/ci_changes.py
+    lines: "172"
+    sha: 6289e0f2cb7626237d1ed8344e3a4b1a460243e7
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: C-a.2
+pin: null
+ruling: null
+evidence:
+  - 13effb413ec6
+history:
+  - status: open
+    sha: d32d694e285cf4b1cc6c0bffa3fcc396e849cc96
+    by: stream-records
+  - status: closed
+    sha: 13effb413ec6
+    by: stream-records
+review_round: 6
+caused_by_change: true
+dimension: changed-path kinds whose presence in GitHub's path-filter list is not documented
+resolved_by: 2026-10-31-strict-delivery-framework

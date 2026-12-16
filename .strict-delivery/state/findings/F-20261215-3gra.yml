@@ -1,0 +1,31 @@
+schema: finding/1
+id: F-20261215-3gra
+status: closed
+source: PB-LINT fix round 2 (records/pblint-fix-2.md, unrelated U1; the task's own module, same at the fix's parent)
+severity: LOW
+class: "tokenize inside a replacement field of an f-string that closes (3.9 one STRING token, 3.12+ reads the field): a number form 3.12+ refuses (f\"{1_}\", f\"{0x}\"), a comment in a field, a newline in a single-quoted field"
+siblings: []
+cites:
+  - file: tests/test_mutant_tables.py
+    lines: 1-874
+    sha: 0b8481284a676278de094516113243474a91e17c
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: PB-LINT
+pin: null
+ruling: null
+evidence:
+  - 5e201ccc0377742ddf035366084b2b66337212dc
+history:
+  - status: open
+    sha: 0b8481284a676278de094516113243474a91e17c
+    by: stream-records
+  - status: closed
+    sha: 5e201ccc0377742ddf035366084b2b66337212dc
+    by: stream-records
+review_round: 2
+caused_by_change: false
+dimension: tokenize verdicts that differ between Python 3.9 and 3.12+
+resolved_by: 2026-10-31-strict-delivery-framework

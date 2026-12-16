@@ -1,0 +1,31 @@
+schema: finding/1
+id: F-20261214-t7b9
+status: closed
+source: CI30.1 review 2b (records/ci30-1-review-2b.md, finding 2)
+severity: LOW
+class: "line-69 path states of row 4: non-UTF-8 name (target, killing module, imported module)"
+siblings: []
+cites:
+  - file: tests/test_ci_proofs.py
+    lines: 1269-1300
+    sha: 24d2af4f1aeb16abc6b5ffcb5f31f6d178c32fbc
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: CI30.1
+pin: null
+ruling: null
+evidence:
+  - adaa283dc185d6ded58768a9ba585553d7e8fa4f
+history:
+  - status: open
+    sha: 24d2af4f1aeb16abc6b5ffcb5f31f6d178c32fbc
+    by: stream-records
+  - status: closed
+    sha: adaa283dc185d6ded58768a9ba585553d7e8fa4f
+    by: stream-records
+review_round: 2
+caused_by_change: false
+dimension: line-69 path states of row 4
+resolved_by: 2026-10-31-strict-delivery-framework

@@ -1,0 +1,31 @@
+schema: finding/1
+id: F-20261215-gxf4
+status: closed
+source: C-a PR 2 delta final review (records/ca-pr2-delta-review.md, 2)
+severity: LOW
+class: the no-file-changed message (tests/ci_changes.py:182, pinned by D3 and D5), the cap message (:184), the module docstring (:21-22), test_ci_changes.py docstring row C2b (:59)
+siblings: []
+cites:
+  - file: tests/ci_changes.py
+    lines: 181-184
+    sha: 459145975404ba0b1c8e6e8d6b401f93598f6baa
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: C-a.2
+pin: null
+ruling: null
+evidence:
+  - 904e281bf024
+history:
+  - status: open
+    sha: 904e281bf02498d0e06d589605819cf33679c59a
+    by: stream-records
+  - status: closed
+    sha: 904e281bf024
+    by: stream-records
+review_round: 7
+caused_by_change: true
+dimension: texts whose meaning the --diff-filter=d narrowing changed
+resolved_by: 2026-10-31-strict-delivery-framework

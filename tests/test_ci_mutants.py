@@ -6,8 +6,11 @@ mutant tables. The test runs the runner would start are replaced by a recorded f
 ``RealRunTest``, which runs the real ``unittest`` of this interpreter on a tiny fixture. Expected values are written by
 hand from the table; T6 is a generated cross product (stream-common "Pair matrix" rule)."""
 import ast
+import base64
+import builtins
 import collections
 import contextlib
+import errno
 import hashlib
 import io
 import itertools
@@ -15,14 +18,15 @@ import os
 import pathlib
 import random
 import re
+import socket
 import stat
 import subprocess
 import sys
 import threading
-import time
 import tokenize
 import types
 import unittest
+import zlib
 from unittest import mock
 
 from tests import ci_mutants
@@ -39,7 +43,204 @@ PASS = (0, "..\n----------------------------------------------------------------
 FAIL = (1, "F..\n----------------------------------------------------------------------\nRan 3 tests in 0.1s\n\n"
            "FAILED (failures=1)\n", False)
 HANG = (-9, "", True)
-LINE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*): (KILLED|SURVIVED|SPLIT|NOT_APPLIED|TIMEOUT|ERROR)(.*)$", re.M)
+LINE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*): (KILLED|SURVIVED|SPLIT|NOT_APPLIED|TIMEOUT|ERROR|NOT_RUN)(.*)$", re.M)  # (edited on purpose, CI30.4b part 1: NOT_RUN is a verdict)
+
+class UnsafeEntry(AssertionError):
+    """An entry of a real directory that a repository reader refuses (F-20261215-f9pa): the test fails and the message names it."""
+
+
+def _entry_parts(rel):
+    """The components of the repository path ``rel`` ("/" between them, below the root). UnsafeEntry for an empty, "." or ".."
+    component and for a name that is not valid UTF-8 (a name of bytes that do not decode: ``os.listdir`` hands it back with a
+    lone surrogate in it)."""
+    parts = rel.split("/")
+    for part in parts:
+        if part in ("", ".", ".."):
+            raise UnsafeEntry("%s: the path has an empty, '.' or '..' component" % ascii(rel))
+        try:
+            part.encode("utf-8")
+        except UnicodeEncodeError:
+            raise UnsafeEntry("%s: the name %s is not valid UTF-8" % (ascii(rel), ascii(part)))
+    return parts
+
+
+def _kind(mode):
+    return ("a symbolic link" if stat.S_ISLNK(mode) else "a directory" if stat.S_ISDIR(mode)
+            else "a special file (a FIFO, socket or device)")
+
+
+def _real_directory(root, rel):
+    """The path of ``root``/``rel`` once every component of ``rel`` is known (``os.lstat``, nothing followed) to be a real
+    directory: a symbolic link, to a directory or not, is refused naming it (UnsafeEntry). A component that is another kind of
+    file is a NotADirectoryError, an absent one a FileNotFoundError (what the plain path gave). ``root`` itself is not checked."""
+    path, walked = root, []
+    for part in _entry_parts(rel):
+        path = os.path.join(path, part)
+        walked.append(part)
+        mode = os.lstat(path).st_mode
+        if stat.S_ISLNK(mode):
+            raise UnsafeEntry("%s: %s is a symbolic link" % (ascii(rel), ascii("/".join(walked))))
+        if not stat.S_ISDIR(mode):
+            raise NotADirectoryError(errno.ENOTDIR, os.strerror(errno.ENOTDIR), path)
+    return path
+
+
+def repo_text(rel, root=REPO):
+    """The text (UTF-8) of the regular file ``rel`` below ``root`` (the repository), read by a test of the real tree
+    (F-20261215-f9pa). Nothing is followed and nothing blocks: every parent component below ``root`` is a real directory, the
+    last one is looked at with ``os.lstat`` and must be a regular file (a symbolic link to a file, to a directory or broken, a
+    FIFO, a socket or a device is UnsafeEntry naming ``rel``), and is opened with O_NOFOLLOW and O_NONBLOCK and checked again
+    on the opened file. A name that is not valid UTF-8 and content that is not valid UTF-8 are UnsafeEntry too."""
+    parts = _entry_parts(rel)
+    path = os.path.join(_real_directory(root, "/".join(parts[:-1])) if len(parts) > 1 else root, parts[-1])
+    mode = os.lstat(path).st_mode
+    if not stat.S_ISREG(mode):
+        raise UnsafeEntry("%s: %s, not a regular file" % (ascii(rel), _kind(mode)))
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+    with os.fdopen(fd, "rb") as fh:
+        if not stat.S_ISREG(os.fstat(fh.fileno()).st_mode):
+            raise UnsafeEntry("%s: not a regular file when opened (swapped after the check)" % ascii(rel))
+        data = fh.read()
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        raise UnsafeEntry("%s: the content is not valid UTF-8" % ascii(rel))
+
+
+def repo_texts(rel_dir, root=REPO, recursive=False, suffix=""):
+    """[(rel, text)] of the regular files whose name ends with ``suffix`` in the directory ``rel_dir`` below ``root`` (and below
+    its directories when ``recursive``), in the order of a sorted walk; read by a test of the real tree (F-20261215-f9pa). The
+    directory and every parent component below ``root`` is a real directory, and every entry of every scanned directory
+    is looked at with ``os.lstat`` whatever its name: a symbolic link (to a file, to a directory or broken), a FIFO, a socket, a
+    device and a name that is not valid UTF-8 are UnsafeEntry naming the entry; a real directory is entered only when
+    ``recursive``; a file is read by ``repo_text``."""
+    found = []
+
+    def scan(rel, path):
+        for name in sorted(os.listdir(path)):
+            child = rel + "/" + name
+            _entry_parts(child)
+            mode = os.lstat(os.path.join(path, name)).st_mode
+            if stat.S_ISDIR(mode):
+                if recursive:
+                    scan(child, os.path.join(path, name))
+            elif not stat.S_ISREG(mode):
+                raise UnsafeEntry("%s: %s, not a regular file or directory" % (ascii(child), _kind(mode)))
+            elif name.endswith(suffix):
+                found.append((child, repo_text(child, root)))
+    scan(rel_dir, _real_directory(root, rel_dir))
+    return found
+
+
+class RepoReaderTest(GitIsolatedTestCase):
+    """F-20261215-f9pa, rows A3a-A3g: the reader that the tests of the real tree call (``repo_text``, ``repo_texts``), run on a
+    sandbox root made in the test's own mkdtemp directory (no repository is made, so no git is run). Every refusal is an
+    UnsafeEntry whose message names the entry."""
+
+    def setUp(self):
+        super().setUp()
+        self.root = os.path.join(self.tmp, "reader")
+        os.mkdir(self.root)
+
+    def put(self, rel, data=b"x\n"):
+        path = os.path.join(self.root, *rel.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as fh:
+            fh.write(data)
+
+    def link(self, rel, target):  # a symbolic link ``rel`` whose text is ``target``
+        path = os.path.join(self.root, *rel.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        os.symlink(target, path)
+
+    def refused(self, label, name, call, *args, **kw):
+        with self.subTest(label):
+            with self.assertRaises(UnsafeEntry) as caught:
+                call(*args, root=self.root, **kw)
+            self.assertIn(name, str(caught.exception), label)  # the message names the entry
+
+    def test_a_regular_file_is_read(self):  # A3a
+        self.put("reg/ok.txt", b"ok\n")
+        self.put("reg/top.py", b"t\n")
+        self.put("reg/sub/in.py", b"i\n")
+        self.put("reg/sub/deeper/z.txt", b"z\n")
+        self.assertEqual(repo_text("reg/ok.txt", self.root), "ok\n")
+        self.assertEqual(repo_texts("reg", self.root), [("reg/ok.txt", "ok\n"), ("reg/top.py", "t\n")])  # a directory is entered only when recursive
+        self.assertEqual(repo_texts("reg", self.root, recursive=True), [
+            ("reg/ok.txt", "ok\n"), ("reg/sub/deeper/z.txt", "z\n"), ("reg/sub/in.py", "i\n"), ("reg/top.py", "t\n")])
+        self.assertEqual(repo_texts("reg", self.root, suffix=".py"), [("reg/top.py", "t\n")])
+        self.assertEqual(repo_texts("reg", self.root, recursive=True, suffix=".py"), [("reg/sub/in.py", "i\n"), ("reg/top.py", "t\n")])
+        os.symlink(self.root, os.path.join(self.tmp, "rootlink"))  # the root itself may be reached through a link (a /tmp that is one)
+        self.assertEqual(repo_text("reg/ok.txt", os.path.join(self.tmp, "rootlink")), "ok\n")
+
+    def test_a_symbolic_link_is_refused_to_a_file_to_a_directory_and_broken(self):  # A3b, A3c, A3d
+        self.put("flink/real.txt")
+        self.link("flink/link.txt", "real.txt")
+        self.put("dlink/real/in.txt")
+        self.link("dlink/linkdir", "real")
+        self.link("broken/gone", "nowhere.txt")
+        for label, rel, name in (("file", "flink", "flink/link.txt"), ("directory", "dlink", "dlink/linkdir"),
+                                 ("broken", "broken", "broken/gone")):
+            self.refused(label + " listed", name, repo_texts, rel)
+            self.refused(label + " listed with a suffix that does not match its name", name, repo_texts, rel, suffix=".py")
+            self.refused(label + " listed recursively", name, repo_texts, rel, recursive=True)
+            self.refused(label + " read", name, repo_text, name)
+        self.refused("a file below a link to a directory", "dlink/linkdir", repo_text, "dlink/linkdir/in.txt")
+
+    def test_a_fifo_is_refused_without_opening_it(self):  # A3e
+        os.makedirs(os.path.join(self.root, "pipes"))
+        os.mkfifo(os.path.join(self.root, "pipes", "fifo"))
+        with mock.patch.object(os, "open", wraps=os.open) as seam:
+            self.refused("listed", "pipes/fifo", repo_texts, "pipes")
+            self.refused("read", "pipes/fifo", repo_text, "pipes/fifo")
+        self.assertEqual(seam.call_args_list, [])  # a blocking open of a FIFO is never tried
+        with self.subTest("a socket"):  # the same branch: neither a regular file nor a directory
+            os.makedirs(os.path.join(self.root, "socks"))
+            sock = socket.socket(socket.AF_UNIX)
+            try:
+                try:
+                    sock.bind(os.path.join(self.root, "socks", "s"))
+                except OSError as err:
+                    self.skipTest("this system refuses the socket file here (%s)" % err)
+                self.refused("listed", "socks/s", repo_texts, "socks")
+                self.refused("read", "socks/s", repo_text, "socks/s")
+            finally:
+                sock.close()
+
+    def test_a_scanned_directory_or_a_parent_that_is_a_link_is_refused(self):  # A3f
+        self.put("real/sub/f.txt")
+        self.link("linkroot", "real")
+        self.link("real/lsub", "sub")
+        self.assertEqual(repo_texts("real/sub", self.root), [("real/sub/f.txt", "x\n")])  # the control: the same files by their own path
+        self.refused("the directory is a link", "linkroot", repo_texts, "linkroot")
+        self.refused("a parent of the directory is a link", "linkroot", repo_texts, "linkroot/sub")
+        self.refused("a parent of the file is a link", "linkroot", repo_text, "linkroot/sub/f.txt")
+        self.refused("the directory is a link below the first component", "real/lsub", repo_texts, "real/lsub")
+        self.refused("a parent of the file is a link below the first component", "real/lsub", repo_text, "real/lsub/f.txt")
+
+    def test_a_name_that_is_not_utf8_is_refused(self):  # A3g
+        with self.subTest("a name of bytes"):
+            folder = os.path.join(os.fsencode(self.root), b"bytes")
+            os.mkdir(folder)
+            try:
+                with open(os.path.join(folder, b"bad\xff.txt"), "wb") as fh:
+                    fh.write(b"x\n")
+            except OSError as err:
+                self.skipTest("this file system refuses a name that is not valid UTF-8 (%s)" % err.strerror)
+            self.refused("listed", "bad", repo_texts, "bytes")
+            with self.assertRaises(UnsafeEntry) as caught:
+                repo_texts("bytes", root=self.root)
+            self.assertIn("not valid UTF-8", str(caught.exception))
+        with self.subTest("a path of a lone surrogate"):  # the path form of the same name, which no system has to create
+            self.refused("read", "bad", repo_text, "bytes/bad\udcff.txt")
+        self.put("content/bin.txt", b"\xff\xfe\n")
+        self.refused("content that is not UTF-8", "content/bin.txt", repo_text, "content/bin.txt")
+
+    def test_a_path_that_leaves_the_root_is_refused(self):
+        for rel in ("../x", "a/../x", "/etc/passwd", "a//b", "./a"):
+            self.refused(rel, rel, repo_text, rel)
+            self.refused("directory " + rel, rel, repo_texts, rel)
+
 
 BASE_FILES = {
     ".gitignore": "__pycache__/\n",
@@ -80,6 +281,24 @@ def lines_of(out):
 
 def verdicts(out):
     return {k: v[0] for k, v in lines_of(out).items()}
+
+
+def wire(text):
+    """The job-output form of the lines ``text`` (joined by "\\n"), written by hand from the plan (Task CI30.T), not through
+    ci_mutants: ``zlib1:`` and the base64 of the zlib level 9 compression. "" stays "" (a part with no output). Non-ASCII text
+    is compressed as UTF-8 (the summary refuses it)."""
+    return "" if text == "" else "zlib1:" + base64.b64encode(zlib.compress(text.encode("utf-8"), 9)).decode("ascii")
+
+
+def unwire(text):
+    """The list of lines of ``text`` in the job-output form: the hand-written inverse of ``wire``."""
+    assert text.startswith("zlib1:"), text
+    return zlib.decompress(base64.b64decode(text[len("zlib1:"):], validate=True)).decode("ascii").split("\n")
+
+
+def wire_env(env):
+    """A copy of the summary environment ``env`` whose MUTANT_LINES_* values (the plain text of the lines) are in the job-output form."""
+    return {name: wire(text) if name.startswith("MUTANT_LINES_") else text for name, text in env.items()}
 
 
 class Fake:
@@ -161,11 +380,11 @@ class Fx(GitIsolatedTestCase):
             out += ["--part", str(part)] + PYTHONS
         return out + list(extra)
 
-    def call(self, argv, execute=None, env=None):
+    def call(self, argv, execute=None, env=None, clock=None):
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
                 mock.patch.object(ci_mutants, "IDS_PER_PART", self.ipp):
-            code = ci_mutants.main(argv, root=self.root, execute=execute, env=env if env is not None else {})
+            code = ci_mutants.main(argv, root=self.root, execute=execute, env=env if env is not None else {}, clock=clock)
         return code, out.getvalue(), err.getvalue()
 
     def go(self, fake=None, **kw):
@@ -1621,7 +1840,7 @@ class SummaryTest(Fx):
             env["MUTANT_RESULT"] = run
         for k, text in enumerate(lines, 1):
             if text is not None:
-                env["MUTANT_LINES_%d" % k] = text
+                env["MUTANT_LINES_%d" % k] = wire(text)  # (edited on purpose, CI30.T: the lines are in the job-output form)
         return env
 
     def summary(self, plan, run, lines, parts=2, **kw):
@@ -1633,9 +1852,63 @@ class SummaryTest(Fx):
         parts = ci_mutants.split([(TABLE, i) for i in self.IDS], 2)
         out = []
         for part in parts:
-            out.append("\n".join("%s: %s | 3.9 Ran 3 tests FAILED ; 3.13 Ran 3 tests FAILED" % (i, verdicts_by_id.get(i, "KILLED"))
-                                 for _, i in part))
+            out.append("\n".join("%s: %s | %s" % (i, verdicts_by_id.get(i, "KILLED"), "budget" if verdicts_by_id.get(i) == "NOT_RUN"
+                                                  else "3.9 Ran 3 tests FAILED ; 3.13 Ran 3 tests FAILED") for _, i in part))
         return out
+
+    def encoded_summary(self, verdicts_by_id=None):
+        """The summary of the lines of ``split_lines`` with each part encoded by ``_encode_lines``, as ``run`` writes it."""
+        env = {"MUTANT_PLAN_RESULT": "success", "MUTANT_RESULT": "success"}
+        for k, text in enumerate(self.split_lines(verdicts_by_id), 1):
+            env["MUTANT_LINES_%d" % k] = ci_mutants._encode_lines(text.split("\n"))
+        return self.call(self.argv("summary", parts=2), env=env)
+
+    def test_not_run_line_grammar(self):  # CI30.4b part 1, rows 6.1-6.5 and 7.1 (K2)
+        self.assertEqual(ci_mutants.VERDICTS, ("KILLED", "SURVIVED", "SPLIT", "NOT_APPLIED", "TIMEOUT", "ERROR", "NOT_RUN"))
+        for text in ("a: NOT_RUN | budget", "a: NOT_RUN | other text", "a: NOT_RUN | ~ !}", "a: NOT_RUN"):  # 6.1, 6.2, 6.3
+            with self.subTest(text):
+                m = ci_mutants.LINE.fullmatch(text)
+                self.assertIsNotNone(m, text)
+                self.assertEqual(m.group(2), "NOT_RUN")
+        for text in ("a: NOT_RUNX | budget", "a: not_run | budget", "a: NOT RUN | budget", "a: NOT_RUN_ | budget",  # 6.4
+                     "a: NOT_RUN | \U0001e030", "a: NOT_RUN | \x7f", "a: NOT_RUN | \xe9", "a: NOT_RUN | x\ny"):  # 7.1: not printable ASCII
+            with self.subTest(text):
+                self.assertIsNone(ci_mutants.LINE.fullmatch(text), text)
+        for verdict in ci_mutants.VERDICTS:  # 6.5: every verdict with ``| budget`` (the six that were there before: as today)
+            with self.subTest(verdict):
+                self.assertIsNotNone(ci_mutants.LINE.fullmatch("a: %s | budget" % verdict), verdict)
+
+    def proofs(self, out):
+        """The ids of the PROOF lines of ``out``, in order."""
+        return [ln.split()[2] for ln in out.splitlines() if ln.startswith("PROOF ")]
+
+    def test_summary_fails_on_not_run(self):  # CI30.4b part 1, rows 5.1-5.4 and 7.1 (K2); every part is encoded by _encode_lines
+        self.setup_repo()
+        code, out, err = self.encoded_summary()  # 5.4: no NOT_RUN line; the summary is today's (the hand-written ``wire`` path)
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertEqual((code, out, err), self.summary("success", "success", self.split_lines()))
+        self.assertEqual(out.splitlines()[0], "ci_mutants: summary: 6 mutants: KILLED 6")
+        self.assertNotIn("NOT_RUN", out)
+        every = self.proofs(out)
+        self.assertEqual(every, self.IDS)
+        for label, not_run, fails in (
+                ("5.1 one NOT_RUN line", ["s3"], ["FAIL job 1: 1 NOT_RUN ids: s3"]),
+                ("5.2 NOT_RUN beside KILLED, in the second part", ["s5", "s6"], ["FAIL job 2: 2 NOT_RUN ids: s5, s6"]),
+                ("5.3 NOT_RUN in two parts", ["s1", "s3", "s5"], ["FAIL job 1: 2 NOT_RUN ids: s1, s3", "FAIL job 2: 1 NOT_RUN ids: s5"])):
+            with self.subTest(label):
+                code, out, err = self.encoded_summary({i: "NOT_RUN" for i in not_run})
+                self.assertEqual((code, err), (1, ""), out)
+                lines = out.splitlines()
+                self.assertEqual([ln for ln in lines if "NOT_RUN ids" in ln], fails)  # NOT_RUN ids named in the FAIL line, with its part and count
+                self.assertEqual([ln for ln in lines if ln.startswith("FAIL")], fails)  # nothing else fails (no unreadable line, no missing line)
+                self.assertEqual(lines[0], "ci_mutants: summary: 6 mutants: KILLED %d, NOT_RUN %d" % (6 - len(not_run), len(not_run)))
+                self.assertEqual(lines[-1], "ci_mutants: summary FAILED (%d problems)" % len(fails))
+                self.assertEqual(self.proofs(out), [i for i in every if i not in not_run])  # the KILLED ids as today; no PROOF line for a NOT_RUN id
+        code, out, err = self.summary("success", "success", ["s1: NOT_RUN | \U0001e030\ns2: KILLED | x\ns3: KILLED | x",
+                                                                self.split_lines()[1]])  # 7.1: the text is not ASCII
+        self.assertEqual((code, err), (1, ""), out)
+        self.assertIn("FAIL job 1: undecodable lines (not ASCII)", out.splitlines())
+        self.assertNotIn("NOT_RUN ids", out)
 
     def test_all_killed_and_survived_passes_and_lists_survivors(self):  # T13
         self.setup_repo()
@@ -1757,7 +2030,7 @@ class SummaryTest(Fx):
         self.setup_repo()
         proven = {"s1", "s2"}
         pr = dict(mode="pr")
-        with mock.patch.object(ci_mutants, "_stale", lambda root, head, row: PROVEN_AT if row.id in proven else "no proof"):
+        with mock.patch.object(ci_mutants, "_stale", lambda root, head, row, cache=None: PROVEN_AT if row.id in proven else "no proof"):
             code, out = self.call(self.argv("plan", **pr))[:2]
             ran = [ln.split()[1] for ln in out.splitlines() if " RUN " in ln]
             skipped = [ln.split()[1] for ln in out.splitlines() if ln.endswith("NOT_SAMPLED")]
@@ -1802,23 +2075,25 @@ class SummaryTest(Fx):
 
 # ---- GITHUB_OUTPUT ------------------------------------------------------------------------------------------------
 class OutputFileTest(Fx):
-    def test_lines_are_written_as_a_multiline_output(self):  # T13: the summary reads them back through the job output
+    def test_run_writes_one_encoded_line(self):  # CI30.T row 5 (replaces test_lines_are_written_as_a_multiline_output)
         self.repo()
         path = os.path.join(self.tmp, "github_output")
         fake = Fake(self.root, killed_by_mutation)
         code, out, err = self.call(self.argv(), execute=fake, env={"GITHUB_OUTPUT": path})
         with open(path, encoding="utf-8") as fh:
             text = fh.read()
-        m = re.fullmatch(r"lines_1<<(ci_mutants_[0-9a-f]{32})\n(.*)\n\1\n", text, re.S)
+        m = re.fullmatch(r"lines_1=(zlib1:[A-Za-z0-9+/]*={0,2})\n", text)  # exactly one line, and no ``<<`` delimiter
         self.assertIsNotNone(m, text)
-        self.assertEqual(verdicts(m.group(2)), {"i1": "KILLED", "i2": "KILLED"})
-        self.assertEqual(sorted(m.group(2).splitlines()), sorted(ln for ln in out.splitlines() if LINE.match(ln)))
+        self.assertNotIn("<<", text)
+        decoded = "\n".join(unwire(m.group(1)))
+        self.assertEqual(verdicts(decoded), {"i1": "KILLED", "i2": "KILLED"})
+        self.assertEqual(sorted(decoded.splitlines()), sorted(ln for ln in out.splitlines() if LINE.match(ln)))  # the log keeps them
         # the summary accepts exactly that text
-        env = {"MUTANT_PLAN_RESULT": "success", "MUTANT_RESULT": "success", "MUTANT_LINES_1": m.group(2)}
+        env = {"MUTANT_PLAN_RESULT": "success", "MUTANT_RESULT": "success", "MUTANT_LINES_1": m.group(1)}
         code, out2, err = self.call(self.argv("summary"), env=env)
         self.assertEqual(code, 0, out2)
 
-    def test_each_part_writes_its_own_key(self):  # T13 row 13
+    def test_each_part_writes_its_own_key(self):  # T13 row 13 (edited on purpose, CI30.T: the one-line form)
         self.repo()
         self.ipp = 1
         for k in (1, 2):
@@ -1827,7 +2102,31 @@ class OutputFileTest(Fx):
             self.assertEqual(code, 0, out)
             with open(path, encoding="utf-8") as fh:
                 text = fh.read()
-            self.assertRegex(text, r"\Alines_%d<<ci_mutants_[0-9a-f]{32}\ni%d: SURVIVED \|[^\n]*\nci_mutants_[0-9a-f]{32}\n\Z" % (k, k))
+            m = re.fullmatch(r"lines_%d=(zlib1:[A-Za-z0-9+/]*={0,2})\n" % k, text)
+            self.assertIsNotNone(m, text)
+            got = unwire(m.group(1))
+            self.assertEqual(len(got), 1, got)
+            self.assertRegex(got[0], r"\Ai%d: SURVIVED \|[^\n]*\Z" % k)
+
+    def test_the_writer_refuses_an_item_whose_third_value_is_not_exactly_false(self):  # CI30.T part 2, rows W.1 and W.2
+        class Zero(int):  # (bool cannot be subclassed: an int subclass equal to 0 is the nearest member)
+            pass
+        path = os.path.join(self.tmp, "github_output")
+        env = {"GITHUB_OUTPUT": path}
+        for label, value, shown in (("True (the removed multi-line form)", True, "True"), ("0", 0, "0"), ("1", 1, "1"),
+                                    ("None", None, "None"), ("an int subclass equal to 0", Zero(0), "0"), ("0.0", 0.0, "0.0"),
+                                    ("an empty str", "", "''"), ("the str False", "False", "'False'"), ("an empty tuple", (), "()")):
+            for where, items in (("only item", [("lines_1", "x", value)]), ("second item", [("a", "1", False), ("b", "2", value)])):
+                with self.subTest((label, where)):
+                    got = ci_mutants._write_output(env, items)
+                    self.assertEqual(got, "output item %r: the third value must be exactly False (the multi-line form is not written), got %s"
+                                     % (items[-1][0], shown))
+                    self.assertFalse(os.path.exists(path))  # nothing written: not even the first, valid item
+        got = ci_mutants._write_output({}, [("a", "1", True)])  # refused too when there is no GITHUB_OUTPUT (a caller's bug is not hidden)
+        self.assertRegex(got, r"\Aoutput item 'a': the third value must be exactly False")
+        self.assertEqual(ci_mutants._write_output(env, [("a", "1", False), ("b", "x=y", False)]), "")  # control: exactly False
+        with open(path, encoding="utf-8") as fh:
+            self.assertEqual(fh.read(), "a=1\nb=x=y\n")  # one line each, no delimiter form
 
     def test_an_unwritable_output_file_is_an_error(self):  # T10 fail closed
         self.repo()
@@ -1837,6 +2136,284 @@ class OutputFileTest(Fx):
         code, out, err = self.call(self.argv("plan"), env={"GITHUB_OUTPUT": os.path.join(self.tmp, "nodir", "x")})
         self.assertEqual(code, 1, out)
         self.assertRegex(out, r"(?m)^ERROR output: ")
+
+
+# ---- Task CI30.T: the lines of a part reach the summary compressed (zlib + base64) ------------------------------------
+def real_table_rows():
+    """[(id, KILL modules)] of every table of this repository, read as text with ast (the literal assignments M and KILL)."""
+    rows = []
+    for _, text in repo_texts(ci_mutants.TABLE_DIR, suffix=".py"):
+        found = {}
+        for node in ast.parse(text).body:
+            if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name) \
+                    and node.targets[0].id in ("M", "KILL"):
+                found[node.targets[0].id] = ast.literal_eval(node.value)
+        for ident in sorted(found.get("M", {})):
+            rows.append((ident, tuple(found.get("KILL", {}).get(ident, ()))))
+    return rows
+
+
+def module_test_ids(module, cache):
+    """The ids ``tests.test<x>.<Class>.<method>`` of the test methods of a KILL module, read as text with ast ([] when the
+    module file is not there or holds a non-ASCII name)."""
+    if module not in cache:
+        ids = []
+        try:
+            tree = ast.parse(repo_text("/".join(module.split(".")) + ".py"))
+        except OSError:
+            tree = ast.Module(body=[], type_ignores=[])
+        for node in tree.body:
+            if isinstance(node, ast.ClassDef):
+                ids += ["%s.%s.%s" % (module, node.name, sub.name) for sub in node.body
+                        if isinstance(sub, ast.FunctionDef) and sub.name.startswith("test")]
+        cache[module] = [t for t in ids if t.isascii()]
+    return cache[module]
+
+
+class SeamStop(BaseException):
+    """What a seam raises to show an exception that is not an Exception (like the group type of 3.11) is not swallowed."""
+
+
+class TransportTest(Fx):
+    IDS = ["s%d" % i for i in range(1, 7)]
+    ipp = 3  # six ids, three per part: two parts
+    PLAIN = "3.9 Ran 3 tests FAILED ; 3.13 Ran 3 tests FAILED"
+    TESTS = "tests.test_a.T.test_add"
+    DETAILS = (None, "plain", "tests")  # no detail at all, a detail without ``tests=``, a detail with it
+    VERDICTS = ci_mutants.VERDICTS
+
+    def setUp(self):
+        super().setUp()
+        self.repo({TABLE: table({i: ("src/a.py", "a + b", "a - b") for i in self.IDS}, {i: ("tests.test_a",) for i in self.IDS})})
+
+    def line(self, ident, verdict, detail):
+        return "%s: %s" % (ident, verdict) + {None: "", "plain": " | " + self.PLAIN, "tests": " | %s ; tests=%s" % (self.PLAIN, self.TESTS)}[detail]
+
+    def plain_parts(self, pairs=None):
+        """The plain text of the lines of the two parts: {id: verdict} (default every id KILLED), the ids of a part together."""
+        pairs = pairs or {}
+        return ["\n".join(self.line(i, pairs.get(i, "KILLED"), "plain") for _, i in part)
+                for part in ci_mutants.split([(TABLE, i) for i in self.IDS], 2)]
+
+    def summary(self, values, extra=None):
+        env = {"MUTANT_PLAN_RESULT": "success", "MUTANT_RESULT": "success"}
+        env.update({"MUTANT_LINES_%d" % k: v for k, v in enumerate(values, 1) if v is not None})
+        env.update(extra or {})
+        return self.call(self.argv("summary", parts=2), env=env)
+
+    def test_lines_round_trip_generated(self):  # CI30.T row 1 (rows 1.1-1.11), seeded
+        seed = 20261214
+        rng = random.Random(seed)
+        # 0, 1 and 160 lines (the plan's bound: IDS_PER_PART 8 x MAX_PARTS 20, the constants of tests/ci_mutants.py) are members
+        sizes = [0, 1, 2, 3, 6, 8, 9, 159, 160] + [rng.randint(0, 160) for _ in range(30)]
+        seen_verdicts, seen_details = set(), set()
+        for case, size in enumerate(sizes):
+            lines = []
+            for i in range(size):
+                verdict = self.VERDICTS[(i + case) % len(self.VERDICTS)] if case % 2 == 0 else rng.choice(self.VERDICTS)
+                detail = self.DETAILS[(i + case) % 3] if case % 3 == 0 else rng.choice(self.DETAILS)
+                seen_verdicts.add(verdict)
+                seen_details.add(detail)
+                lines.append(self.line("g%d" % i, verdict, detail))
+            why = "seed=%d case=%d size=%d" % (seed, case, size)
+            for line in lines:
+                self.assertIsNotNone(ci_mutants.LINE.fullmatch(line), (why, line))
+            encoded = ci_mutants._encode_lines(lines)
+            self.assertIsNotNone(ci_mutants.ENCODED.fullmatch(encoded), why)
+            self.assertNotIn("\n", encoded, why)
+            self.assertEqual(ci_mutants._decode_lines(encoded), lines if lines else [""], why)  # 0 lines: the plan's [""]
+            self.assertEqual(unwire(encoded), lines if lines else [""], why)  # the hand-written inverse agrees
+            self.assertEqual(encoded, wire("\n".join(lines)) if lines else "zlib1:eNoDAAAAAAE=", why)  # (that literal: zlib of b"")
+        self.assertEqual(seen_verdicts, set(self.VERDICTS))
+        self.assertEqual(seen_details, set(self.DETAILS))
+
+    def test_the_summary_of_the_encoded_lines_equals_the_summary_of_the_plain_lines(self):  # CI30.T row 1: "equals today's"
+        rng = random.Random(20261215)
+        cases = [dict(zip(self.IDS, self.VERDICTS[:6])), dict(zip(self.IDS, self.VERDICTS[1:]))]  # every verdict at least once (edited on purpose, CI30.4b part 1: seven verdicts, six ids)
+        cases += [{i: rng.choice(self.VERDICTS) for i in self.IDS} for _ in range(12)]
+        for case, verdict_of in enumerate(cases):
+            blocks = ci_mutants.split([(TABLE, i) for i in self.IDS], 2)
+            plain = ["\n".join(self.line(i, verdict_of[i], rng.choice(self.DETAILS)) for _, i in block) for block in blocks]
+            got = self.summary([wire(t) for t in plain])
+            # today's summary cut the text of a job at "\n" and read the lines: the same text through a decoder that only cuts
+            with mock.patch.object(ci_mutants, "_decode_lines", lambda text: text.split("\n")):
+                want = self.summary(plain)
+            self.assertEqual(got, want, (case, plain))
+            self.assertIn("ci_mutants: summary: 6 mutants: ", got[1])
+
+    def test_an_encoded_empty_list_is_no_line_for_every_id(self):  # CI30.T row 1.1 through the summary
+        code, out, err = self.summary([ci_mutants._encode_lines([]), wire("\n".join(self.plain_parts()[1:]))])
+        self.assertEqual((code, err), (1, ""), out)
+        for ident in self.IDS[:3]:
+            self.assertIn("FAIL %s: no line" % ident, out.splitlines())
+        self.assertNotIn("undecodable", out)
+
+    def test_encoded_part_fits_the_shared_budget(self):  # CI30.T row 2: the real tables' ids and tests, seeded
+        rows = real_table_rows()
+        self.assertGreaterEqual(len(rows), 160)
+        rng = random.Random(20261214)
+        cache = {}
+
+        def line_of(ident, modules):
+            pool = sorted(t for m in modules for t in module_test_ids(m, cache))
+            chosen = sorted(rng.sample(pool, min(len(pool), rng.randint(1, ci_proofs.MAX_TESTS))))
+            return "%s: KILLED | 3.9 Ran %d tests FAILED ; 3.13 Ran %d tests FAILED ; tests=%s" % (
+                ident, rng.randint(1, 3000), rng.randint(1, 3000), ",".join(chosen) or "-")
+        lines = [line_of(ident, modules) for ident, modules in rng.sample(rows, 160)]
+        for line in lines:
+            self.assertIsNotNone(ci_mutants.LINE.fullmatch(line), line)
+        encoded = ci_mutants._encode_lines(lines)
+        self.assertLessEqual(len(encoded), (1 << 20) // 40, "160 lines encode to %d characters" % len(encoded))
+        # and the whole run of the tables as they are: at most MAX_PARTS parts together stay below the shared 1 MiB
+        every = {ident: line_of(ident, modules) for ident, modules in rows}
+        blocks = ci_mutants.split([(TABLE, i) for i in every], ci_mutants.MAX_PARTS)
+        sizes = [len(ci_mutants._encode_lines([every[i] for _, i in block])) for block in blocks]
+        self.assertLessEqual(sum(sizes), 1 << 20, sizes)
+
+    def stream(self, residue):
+        """The zlib level 9 stream of one result line (a detail of 0 to 63 x's) whose length is ``residue`` mod 3: its base64 text has
+        no padding sign of its own for 0, ``==`` for 1 and ``=`` for 2."""
+        for pad in range(64):
+            raw = zlib.compress(("s1: KILLED | " + "x" * pad).encode("ascii"), 9)
+            if len(raw) % 3 == residue:
+                return raw
+        self.fail("no stream length is %d mod 3" % residue)
+
+    def test_summary_refuses_undecodable_lines(self):  # CI30.T row 3 (rows 3.1-3.6, and the rest of the whole-text rule)
+        good = wire("\n".join(self.plain_parts()[:1]))
+        bomb = lambda n: "zlib1:" + base64.b64encode(zlib.compress(b"a" * n, 9)).decode("ascii")  # noqa: E731
+        text = lambda data: "zlib1:" + base64.b64encode(data).decode("ascii")  # noqa: E731
+        full = zlib.compress("\n".join(self.plain_parts()[:1]).encode("ascii"), 9)
+        self.assertEqual(wire("\n".join(self.plain_parts()[:1])), text(full))  # the stream of the good text, which the cuts below start from
+        # the unused bits of the last base64 character are zero in the text b64encode gives; one more makes the same bytes a second text
+        alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+        slack = []
+        for residue in (1, 2):  # ``==`` (four unused bits) and ``=`` (two): QQ== and QR==
+            plain = text(self.stream(residue))
+            at = len(plain.rstrip("=")) - 1
+            slack.append(plain[:at] + alphabet[alphabet.index(plain[at]) + 1] + plain[at + 1:])
+            self.assertEqual(base64.b64decode(slack[-1][len("zlib1:"):]), self.stream(residue))  # the same bytes as the canonical text
+        extra_pad = "base64: (not canonical|Excess padding not allowed)"  # 3.9 reaches the canonical check, 3.13 refuses the sign itself
+        members = [
+            ("Z.1 a stream cut 4 bytes before its end (truncated)", text(full[:-4]), "zlib: incomplete stream"),
+            ("Z.1 a stream cut in half", text(full[:len(full) // 2]), "zlib: incomplete stream"),
+            ("Z.2 a stream followed by abc (trailing data)", text(full + b"abc"), "zlib: trailing data"),
+            ("Z.2 a stream followed by one zero byte", text(full + b"\0"), "zlib: trailing data"),
+            ("Z.3 the empty payload", "zlib1:", "zlib: incomplete stream"),
+            ("B.1 one padding sign after a complete group", text(self.stream(0)) + "=", extra_pad),
+            ("B.1 two padding signs after a complete group", text(self.stream(0)) + "==", extra_pad),
+            ("B.2 unused bits that are not zero (two padding signs)", slack[0], "base64: not canonical"),
+            ("B.2 unused bits that are not zero (one padding sign)", slack[1], "base64: not canonical"),
+            ("3.1 plain text lines (the old format)", self.plain_parts()[0], "not zlib1 base64 text"),
+            ("3.2 bad base64: one data character", "zlib1:A", "base64: .+"),
+            ("3.2 bad base64: a missing pad", "zlib1:AAA", "base64: .+"),
+            ("3.3 base64 of bytes that are no zlib stream", "zlib1:" + base64.b64encode(b"hello world").decode("ascii"), "zlib: .+"),
+            ("3.4 a zlib bomb, one byte over 8 MiB", bomb((8 << 20) + 1), "larger than 8 MiB"),
+            ("3.4 a zlib bomb of 32 MiB", bomb(4 * (8 << 20)), "larger than 8 MiB"),
+            ("3.5 non-ASCII decompressed bytes", wire("s1: KILLED | caf\xe9"), "not ASCII"),
+            ("3.6 a trailing line break", good + "\n", "not zlib1 base64 text"),
+            ("a leading space", " " + good, "not zlib1 base64 text"),
+            ("a line break inside", good[:12] + "\n" + good[12:], "not zlib1 base64 text"),
+            ("no prefix", good[len("zlib1:"):], "not zlib1 base64 text"),
+            ("an upper-case prefix", "ZLIB1:" + good[len("zlib1:"):], "not zlib1 base64 text"),
+            ("a padding sign inside", "zlib1:AA=A", "not zlib1 base64 text"),
+            ("three padding signs", "zlib1:AAAA===", "not zlib1 base64 text"),
+            ("a character outside the alphabet", "zlib1:AAA*", "not zlib1 base64 text"),
+            ("the prefix of another format", "zlib2:" + good[len("zlib1:"):], "not zlib1 base64 text"),
+        ]
+        for label, bad, reason in members:
+            for k in (1, 2):
+                with self.subTest((label, k)):
+                    values = [good, wire(self.plain_parts()[1])]
+                    values[k - 1] = bad
+                    code, out, err = self.summary(values)
+                    self.assertEqual((code, err), (1, ""), (label, out))
+                    self.assertRegex(out, r"(?m)^FAIL job %d: undecodable lines \(%s\)$" % (k, reason), (label, out))
+                    other = ("s4", "s5", "s6") if k == 1 else ("s1", "s2", "s3")  # the other part is still read
+                    for ident in other:
+                        self.assertNotIn("FAIL %s: no line" % ident, out.splitlines(), label)
+                    self.assertIn("ci_mutants: summary FAILED", out)
+
+    def test_the_decoded_size_limit_is_exact(self):  # CI30.T row 3.4: 8 MiB itself is decoded, one byte more is refused
+        job = lambda n: "zlib1:" + base64.b64encode(zlib.compress(b"a" * n, 9)).decode("ascii")  # noqa: E731
+        code, out, err = self.summary([job(8 << 20), wire(self.plain_parts()[1])])
+        self.assertEqual((code, err), (1, ""), out)  # the 8 MiB line is read, and is no result line
+        self.assertRegex(out, r"(?m)^FAIL job 1: unreadable line ")
+        self.assertNotIn("undecodable", out)
+        code, out, err = self.summary([job((8 << 20) + 1), wire(self.plain_parts()[1])])
+        self.assertRegex(out, r"(?m)^FAIL job 1: undecodable lines \(larger than 8 MiB\)$")
+        self.assertNotIn("unreadable line", out)
+
+    def test_padding_after_a_complete_group_is_refused_on_both_interpreters(self):  # CI30.T row 3.2 / B.1, a version difference
+        text = "zlib1:" + base64.b64encode(self.stream(0)).decode("ascii")  # a stream whose length is a multiple of 3: no padding of its own
+        self.assertFalse(text.endswith("="))
+        # base64.b64decode(validate=True) accepts the extra sign on 3.9 (the canonical check refuses it) and refuses it itself from
+        # binascii's strict mode on 3.13: the same refusal of the text, the reason of the interpreter's own check
+        reason = "base64: Excess padding not allowed" if sys.version_info >= (3, 13) else "base64: not canonical"
+        code, out, err = self.summary([text + "=", wire(self.plain_parts()[1])])
+        self.assertEqual((code, err), (1, ""), out)
+        self.assertRegex(out, r"(?m)^FAIL job 1: undecodable lines \(%s\)$" % re.escape(reason))
+        code, out, err = self.summary([text, wire(self.plain_parts()[1])])  # without the extra sign it is read: the line is a result line
+        self.assertNotIn("undecodable", out)
+
+    def test_summary_empty_and_extra_parts(self):  # CI30.T row 4
+        a, b = self.plain_parts()
+        for label, first in (("empty", ""), ("missing", None)):  # 4.1: no lines for k <= N: every id of the part has no line
+            with self.subTest(label):
+                code, out, err = self.summary([first, wire(b)])
+                self.assertEqual((code, err), (1, ""), out)
+                lines = out.splitlines()
+                for ident in ("s1", "s2", "s3"):
+                    self.assertIn("FAIL %s: no line" % ident, lines)
+                for ident in ("s4", "s5", "s6"):
+                    self.assertNotIn("FAIL %s: no line" % ident, lines)
+                self.assertNotIn("undecodable", out)
+        for label, value in (("a valid encoding", wire(a)), ("text that is no encoding", "x"), ("the old format", a),
+                             ("a bomb", "zlib1:" + base64.b64encode(zlib.compress(b"a" * ((8 << 20) + 1), 9)).decode("ascii"))):
+            for k in (3, 4, 20):  # 4.2: any value for k > N is past the plan's parts, and is not decoded
+                with self.subTest((label, k)):
+                    values = [wire(a), wire(b)] + [""] * (k - 3) + [value]
+                    code, out, err = self.summary(values)
+                    self.assertEqual((code, err), (1, ""), out)
+                    self.assertRegex(out, r"(?m)^FAIL job %d: lines past the plan's 2 parts$" % k)
+                    self.assertIn("ci_mutants: summary FAILED (1 problems)", out)
+                    self.assertNotIn("undecodable", out)
+        code, out, err = self.summary([wire(a), wire(b), ""])  # an empty value above N is fine
+        self.assertEqual((code, err), (0, ""), out)
+
+    def test_transport_pc1_rows(self):  # CI30.T row 6: K1 (4300 and 4301 digits), K2 (U+1E030), K3 (the group type)
+        good = wire(self.plain_parts()[1])
+        for label, bad, reason in (("6.1 K1: 4301 base64 digits", "zlib1:" + "A" * 4301, "base64: .+"),
+                                   ("6.2 K1: 4300 base64 digits", "zlib1:" + "A" * 4300, "zlib: .+"),
+                                   ("6.3 K2: U+1E030 after the prefix", "zlib1:\U0001e030", "not zlib1 base64 text"),
+                                   ("6.3 K2: U+1E030 inside the digits", "zlib1:AAAA\U0001e030AAAA", "not zlib1 base64 text"),
+                                   ("6.3 K2: U+1E030 as the prefix", "\U0001e030", "not zlib1 base64 text")):
+            with self.subTest(label):
+                code, out, err = self.summary([bad, good])
+                self.assertEqual((code, err), (1, ""), out)
+                self.assertRegex(out, r"(?m)^FAIL job 1: undecodable lines \(%s\)$" % reason, out)
+        # 6.4 K3: an exception that is not an Exception, raised by the zlib seam, is not caught as a refusal and ends main()
+        group = getattr(builtins, "Base" + "Exception" + "Group", None)  # absent on 3.9: that member is the plain BaseException below
+        members = [SeamStop("seam")] + ([group("seam", [SeamStop("inner")])] if group is not None else [])
+        for exc in members:
+            with self.subTest(type(exc).__name__):
+                with mock.patch.object(ci_mutants.zlib, "decompressobj", side_effect=exc):
+                    with self.assertRaises(type(exc)) as caught:
+                        self.summary([good, good])
+                self.assertIs(caught.exception, exc)
+
+    def test_decode_exact_type(self):  # CI30.T row 7: the summary passes an exact str from the environment; nothing else is decoded
+        text = wire("s1: KILLED")
+        self.assertEqual(ci_mutants._decode_lines(text), ["s1: KILLED"])  # control: the exact str
+        for label, value in (("7.1 a str subclass", StrSub(text)), ("7.2 bytes", text.encode("ascii")), ("7.2 None", None),
+                             ("an int", 1), ("a list", [text]), ("an empty str subclass", StrSub(""))):
+            with self.subTest(label):
+                with self.assertRaises(ci_mutants._Refused) as caught:
+                    ci_mutants._decode_lines(value)
+                self.assertIn("exact str", str(caught.exception))
+        with self.assertRaises(ci_mutants._Refused) as caught:  # the empty exact str is no encoding either
+            ci_mutants._decode_lines("")
+        self.assertEqual(str(caught.exception), "not zlib1 base64 text")
 
 
 # ---- the real runner on a real fixture ----------------------------------------------------------------------------
@@ -1884,6 +2461,7 @@ COMMON_ENV = ("          MODE: " + MODE_EXPRESSION + "\n"
               "          PR_NUMBER: ${{ github.event.pull_request.number }}\n")
 PLAN_JOB = ("  plan:\n"
             "    runs-on: ubuntu-24.04\n"
+            "    timeout-minutes: 30\n"  # Task CI30.4a (edited on purpose): a literal timeout on the job
             "    outputs:\n"
             "      parts: ${{ steps.plan.outputs.parts }}\n"
             "      matrix: ${{ steps.plan.outputs.matrix }}\n"
@@ -1896,7 +2474,7 @@ RUN_JOB = ("  run:\n"
            "    needs: plan\n"
            "    if: needs.plan.outputs.parts != '0'\n"
            "    runs-on: ubuntu-24.04\n"
-           "    timeout-minutes: 180\n"
+           "    timeout-minutes: 30\n"  # Task CI30.4a (edited on purpose): was 180; a part stops itself at 1500 s (CI30.4b)
            "    strategy:\n"
            "      fail-fast: false\n"
            "      matrix:\n"
@@ -1916,6 +2494,7 @@ SUMMARY_JOB = ("  summary:\n"
                "    needs: [plan, run]\n"
                "    if: always()\n"
                "    runs-on: ubuntu-24.04\n"
+               "    timeout-minutes: 30\n"  # Task CI30.4a (edited on purpose): a literal timeout on the job
                "    steps:\n" + CHECKOUT + SETUP % ("", "3.13") +
                "      - env:\n" + COMMON_ENV +
                "          PARTS: ${{ needs.plan.outputs.parts }}\n"
@@ -1948,7 +2527,7 @@ def mode_of(event_name, labels):
 class MutantsWorkflowTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.text = sa.read_text(os.path.join(REPO, MUTANTS_WF))
+        cls.text = repo_text(MUTANTS_WF)
 
     def job(self, name):
         return sa.job_text(self.text, name)
@@ -2022,7 +2601,8 @@ class MutantsWorkflowTest(unittest.TestCase):
                 self.assertNotIn("${{", ln)
         self.assertEqual([ln for ln in self.text.split("\n") if re.search(r"run: .*\$\{\{", ln)], [])
         self.assertEqual(self.text.count("python-version: \"3.9\""), 1)  # the run job only
-        self.assertEqual(self.text.count("timeout-minutes: 180"), 1)
+        self.assertEqual(self.text.count("timeout-minutes: 30"), 3)  # Task CI30.4a (edited on purpose): was 180 once; plan, run, summary
+        self.assertEqual(self.text.count("timeout-minutes: 180"), 0)
         self.assertNotIn("timeout-minutes: 330", self.text)
 
     def test_the_mode_expression_and_its_model(self):  # T18
@@ -2037,7 +2617,7 @@ class MutantsWorkflowTest(unittest.TestCase):
     def test_the_ascii_file_names_no_exception_group(self):  # K3 (PC1)
         self.text.encode("ascii")
         self.assertNotIn("Exception" + "Group", self.text)
-        src = sa.read_text(os.path.join(REPO, "tests/ci_mutants.py"))
+        src = repo_text("tests/ci_mutants.py")
         self.assertNotIn("Exception" + "Group", src)
         self.assertIsNone(re.search(r"\bexcept\s*\*", src))  # row 0c: no ``except*`` (3.11+ syntax) in the runner
 
@@ -2069,7 +2649,7 @@ class StaleTargetListTest(Fx):
 class StrictDeliveryWorkflowTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.text = sa.read_text(os.path.join(REPO, sa.WORKFLOW))
+        cls.text = repo_text(sa.WORKFLOW)
 
     def test_the_mutation_jobs_are_gone_and_the_rest_is_as_it_was(self):  # T20
         names = re.findall(r"(?m)^  ([a-z][a-z0-9-]*):$", self.text.split("\njobs:\n", 1)[1])
@@ -2088,10 +2668,10 @@ class StrictDeliveryWorkflowTest(unittest.TestCase):
 
     def test_no_exception_group_in_the_files(self):  # K3 (PC1)
         for rel in ("tests/ci_mutants.py", "tests/test_ci_mutants.py", sa.WORKFLOW, MUTANTS_WF):
-            self.assertNotIn("Exception" + "Group", sa.read_text(os.path.join(REPO, rel)), rel)
+            self.assertNotIn("Exception" + "Group", repo_text(rel), rel)
 
     def test_runner_sources_read_numbers_as_text_only(self):  # K1: no int() of table text
-        src = sa.read_text(os.path.join(REPO, "tests/ci_mutants.py"))
+        src = repo_text("tests/ci_mutants.py")
         self.assertEqual(len(re.findall(r"\bint\(", src)), 1)  # the one int() of a short run of ASCII digits (_to_int)
 
 
@@ -2117,10 +2697,10 @@ class TwentyPartsTest(Fx):
                     self.assertEqual((code, err), (0, ""), (k, out))
                     with open(path, encoding="utf-8") as fh:
                         text = fh.read()
-                    m_out = re.fullmatch(r"lines_%d<<(ci_mutants_[0-9a-f]{32})\n(.*)\n\1\n" % k, text, re.S)
+                    m_out = re.fullmatch(r"lines_%d=(zlib1:[A-Za-z0-9+/]*={0,2})\n" % k, text)  # (edited on purpose, CI30.T)
                     self.assertIsNotNone(m_out, text)
                     self.assertTrue(verdicts(out), (k, out))  # every part holds at least one id
-                    env["MUTANT_LINES_%d" % k] = m_out.group(2)
+                    env["MUTANT_LINES_%d" % k] = m_out.group(1)
                     ran.extend(verdicts(out))
                     self.assertEqual(self.status(), "")
                 self.assertEqual(sorted(ran), ids)  # the parts together run every id once
@@ -2412,7 +2992,7 @@ class JobEnvTest(Fx):  # F-20261126-zzcq (G1: a job index outside 1..parts) and 
 
     def summary(self, parts, env):
         self.ipp = -(-len(self.IDS) // parts)  # the ids per part that make the plan hold ``parts`` parts
-        return self.call(self.argv("summary", parts=parts), env=env)
+        return self.call(self.argv("summary", parts=parts), env=wire_env(env))  # (edited on purpose, CI30.T: the job-output form)
 
     def test_the_valid_environment_passes(self):  # G1 control
         self.setup_repo()
@@ -2568,7 +3148,10 @@ class JobEnvTest(Fx):  # F-20261126-zzcq (G1: a job index outside 1..parts) and 
             code, out, err = self.summary(parts, env)
             why = "seed=%d case=%d parts=%d k=%d %s\n%s" % (seed, n, parts, k, label, out)
             self.assertEqual(code, 1, why)
-            self.assertRegex(out, r"(?m)^FAIL (job %d: unreadable line|s\d: no line)" % k, why)
+            if char.isascii():
+                self.assertRegex(out, r"(?m)^FAIL (job %d: unreadable line|s\d: no line)" % k, why)
+            else:  # (edited on purpose, CI30.T: the transport refuses non-ASCII text before any line is read)
+                self.assertRegex(out, r"(?m)^FAIL job %d: undecodable lines \(not ASCII\)$" % k, why)
             self.assertEqual(err, "", why)
         for n in range(20):  # the valid environment and the empty lines of "\n" stay accepted (control)
             parts = rng.choice([1, 2, 3])
@@ -2576,6 +3159,53 @@ class JobEnvTest(Fx):  # F-20261126-zzcq (G1: a job index outside 1..parts) and 
             k = rng.randint(1, parts)
             env["MUTANT_LINES_%d" % k] = "\n" * rng.randint(1, 3) + env["MUTANT_LINES_%d" % k].replace("\n", "\n" * rng.randint(1, 3)) + "\n"
             self.assertEqual(self.summary(parts, env)[0], 0, "seed=%d control %d" % (seed, n))
+
+    @contextlib.contextmanager
+    def creates_only_in(self, box, swap=None):
+        """F-20261214-642g, a tripwire on ``os.open`` as ``tests.ci_mutants`` calls it. The writer opens ``/`` and creates the output with ``dir_fd``, so a relative path is never
+        resolved against the working directory: an open that creates a file (``O_CREAT``) in a directory that is not ``box`` or
+        one of its subdirectories (compared by device and inode: ``/dev/fd/N`` is not portable) raises AssertionError before
+        anything is created. The real open is called for every other open, and for a create that is let through.
+        ``swap``, when given, is called once, just before the first open of ``/``: the moment between the check of the path and
+        its use (H1; it is the first open of the writer: the runner opens its own files by path under the repository root).
+        Yields (the names of the creating opens let through, a list that holds one item once ``swap`` has run)."""
+        real_open, let_through, fired = os.open, [], []
+
+        def guarded(path, flags, mode=0o777, *, dir_fd=None):
+            if swap is not None and path == "/" and not fired:
+                fired.append(1)
+                swap()
+            if dir_fd is not None and flags & os.O_CREAT:
+                inside = {(st.st_dev, st.st_ino) for st in [os.stat(box)] + [
+                    os.stat(os.path.join(top, name)) for top, names, _ in os.walk(box) for name in names]}
+                here = os.fstat(dir_fd)
+                if (here.st_dev, here.st_ino) not in inside:
+                    raise AssertionError("an open would create %r outside the sandbox %s" % (path, box))
+                let_through.append(path)
+            return real_open(path, flags, mode, dir_fd=dir_fd)
+        with mock.patch.object(ci_mutants.os, "open", guarded):
+            yield let_through, fired
+
+    def test_the_output_matrix_tripwire_refuses_a_create_outside_the_sandbox(self):  # F-20261214-642g: the seam above works
+        box, other = os.path.join(self.tmp, "box"), os.path.join(self.tmp, "other")
+        os.makedirs(os.path.join(box, "sub", "deeper"))
+        os.mkdir(other)
+        outside = os.path.join(other, "out.txt")  # a sibling of the box: where a create through a broken sandbox would land, not ``/``
+        with self.creates_only_in(box) as (let_through, fired):
+            with self.assertRaises(AssertionError):
+                ci_mutants._write_output({"GITHUB_OUTPUT": outside}, [("suite", "true", False)])
+        self.assertEqual((let_through, fired), ([], []))
+        self.assertFalse(os.path.exists(outside))  # raised before the file was created
+        for inside in (os.path.join(box, "x.txt"), os.path.join(box, "sub", "deeper", "y.txt")):  # the box and a subdirectory
+            with self.creates_only_in(box) as (let_through, fired):
+                self.assertEqual(ci_mutants._write_output({"GITHUB_OUTPUT": inside}, [("suite", "true", False)]), "")
+            self.assertEqual(let_through, [os.fsencode(os.path.basename(inside))])  # (the writer passes each name as bytes)
+            with open(inside, encoding="utf-8") as fh:
+                self.assertEqual(fh.read(), "suite=true\n")
+        calls = []  # the swap runs once, before the first open of ``/``, and the write after it is let through
+        with self.creates_only_in(box, lambda: calls.append(os.path.exists(os.path.join(box, "z.txt")))) as (let_through, fired):
+            self.assertEqual(ci_mutants._write_output({"GITHUB_OUTPUT": os.path.join(box, "z.txt")}, [("a", "1", False)]), "")
+        self.assertEqual((calls, fired, len(let_through)), ([False], [1], 1))
 
     def bounded(self, fn, release, what):
         """``fn()`` run in a thread joined with a timeout. On timeout ``release()`` frees the thread (it is called until the
@@ -2709,8 +3339,6 @@ class JobEnvTest(Fx):  # F-20261126-zzcq (G1: a job index outside 1..parts) and 
                     os.makedirs(os.path.dirname(path))
                 env["GITHUB_OUTPUT"] = path
                 want = 0
-            before = os.getcwd()
-            os.chdir(box)  # a relative GITHUB_OUTPUT (and "../x") resolves inside this case's sandbox even if it is accepted
             fifo = {"fifo": path, "fifo-as-parent": os.path.join(box, "holder")}.get(kind)
 
             def release():  # a reader frees a blocked writer, a writer frees a blocked reader
@@ -2719,23 +3347,18 @@ class JobEnvTest(Fx):  # F-20261126-zzcq (G1: a job index outside 1..parts) and 
                         fds.append(os.open(fifo, flag | os.O_NONBLOCK))
                     except OSError:
                         pass
-            fired = []
-
-            def hook(nbytes, real_hex=ci_mutants.secrets.token_hex):
-                fired.append(1)
-                swap()
-                return real_hex(nbytes)
-            try:
-                with mock.patch.object(ci_mutants.secrets, "token_hex", hook) if swap else contextlib.nullcontext():
-                    code, out, err = self.bounded(lambda: self.call(self.argv(), execute=Fake(self.root), env=env), release,
-                                                  "seed=%d case=%d kind=%s: O_NONBLOCK is missing from the open of GITHUB_OUTPUT"
-                                                  % (seed, n, kind))
-            finally:
-                os.chdir(before)
+            with self.creates_only_in(box, swap) as (let_through, fired):  # (edited on purpose, F-20261214-642g and CI30.T part 2)
+                code, out, err = self.bounded(lambda: self.call(self.argv(), execute=Fake(self.root), env=env), release,
+                                              "seed=%d case=%d kind=%s: O_NONBLOCK is missing from the open of GITHUB_OUTPUT"
+                                              % (seed, n, kind))
             why = "seed=%d case=%d kind=%s path=%r\n%s" % (seed, n, kind, env.get("GITHUB_OUTPUT"), out)
             self.assertEqual(code, want, why)
             self.assertEqual(err, "", why)
             self.assertEqual(bool(fired), swap is not None, why)  # the swap ran after the runner had checked the path
+            if kind in ("missing", "empty", "relative", "nul", "lone-surrogate", "surrogate-escaped", "no-file-name"):
+                self.assertEqual(let_through, [], why)  # refused (or nothing to write) before any file was opened for creation
+            if kind in ("new-file", "nested-new-file", "existing-file", "write-only-file", "escaped-utf8-alias"):
+                self.assertEqual(len(let_through), 1, why)  # the one create of the output file, inside the sandbox
             if want:
                 self.assertRegex(out, r"(?m)^ERROR output: ", why)
             if kind in ("lone-surrogate", "surrogate-escaped"):  # the same refusal on every platform, not an open that fails
@@ -2758,8 +3381,9 @@ class JobEnvTest(Fx):  # F-20261126-zzcq (G1: a job index outside 1..parts) and 
                 os.chmod(path, 0o600)
                 with open(path, "rb") as fh:
                     text = fh.read().decode("utf-8")
-                self.assertTrue(text.startswith("BEFORE\n" if kind in ("existing-file", "write-only-file") else "lines_1<<ci_mutants_"), why)
-                self.assertIn("i1: SURVIVED", text, why)
+                self.assertTrue(text.startswith("BEFORE\nlines_1=zlib1:" if kind in ("existing-file", "write-only-file")
+                                                else "lines_1=zlib1:"), why)  # (edited on purpose, CI30.T: was "lines_1<<ci_mutants_")
+                self.assertIn("i1: SURVIVED", "\n".join(unwire(re.search(r"(?m)^lines_1=(zlib1:[^\n]*)$", text).group(1))), why)
             if kind == "relative":
                 self.assertEqual(self.status(), "", why)  # nothing was written below the repository root either
             self.assertEqual(self.status(), "", why)
@@ -2779,7 +3403,7 @@ class DocstringTest(unittest.TestCase):  # F-20261126-pwu6: the docs of the path
                       "same order, on both interpreters)", doc)
         stale = re.compile(r"(every|each|per|one)[ -](killing )?" + "mod" + "ule", re.I)  # (the word is split: this file is scanned)
         for rel in ("tests/ci_mutants.py", "tests/test_ci_mutants.py"):
-            source = sa.read_text(os.path.join(REPO, rel))
+            source = repo_text(rel)
             texts = [t.string for t in tokenize.generate_tokens(io.StringIO(source).readline) if t.type == tokenize.COMMENT]
             tree = ast.parse(source)
             texts += [ast.get_docstring(n) or "" for n in ast.walk(tree)
@@ -3089,7 +3713,7 @@ class PlanModesTest(Fx):  # rows 6, 8, 9, 10, 16
 
     def stale(self, proven):
         return mock.patch.object(ci_mutants, "_stale",
-                                 lambda root, head, row: PROVEN_AT if row.id in proven else "no proof")
+                                 lambda root, head, row, cache=None: PROVEN_AT if row.id in proven else "no proof")
 
     def test_mode_pr_runs_the_sample_of_each_table_and_prints_the_seed(self):  # rows 6, 8
         self.twelve(guard="()")
@@ -3263,10 +3887,11 @@ class PartsTest(Fx):  # rows 11, 12, 13
             code, out, err = self.call(self.argv(parts=2, part=k), execute=Fake(self.root), env={"GITHUB_OUTPUT": path})
             with open(path, encoding="utf-8") as fh:
                 text = fh.read()
-            m = re.fullmatch(r"lines_%d<<(ci_mutants_[0-9a-f]{32})\n(.*)\n\1\n" % k, text, re.S)
+            m = re.fullmatch(r"lines_%d=(zlib1:[A-Za-z0-9+/]*={0,2})\n" % k, text)  # (edited on purpose, CI30.T)
             self.assertIsNotNone(m, text)
-            self.assertEqual(len(m.group(2).splitlines()), 5 if k == 1 else 4)  # 9 ids: blocks of 5 and 4
-            self.assertEqual(sorted(verdicts(m.group(2))), sorted(verdicts(out)))
+            got = unwire(m.group(1))
+            self.assertEqual(len(got), 5 if k == 1 else 4)  # 9 ids: blocks of 5 and 4
+            self.assertEqual(sorted(verdicts("\n".join(got))), sorted(verdicts(out)))
 
     def test_the_part_count_of_summary_must_equal_the_plans(self):  # row 14
         self.ids(9)
@@ -3338,7 +3963,7 @@ INTERNAL_NAMES = ("Refused Stop show clean number parse git tracked_files tree_p
                   "command_plan").split()
 # Private functions added after the rename by the final-review fixes (F-20261126-5nhg: the import closure of the oracle).
 ADDED_PRIVATE = {"_import_closure", "_" + "parse_module", "_" + "verdict", "_" + "killers", "_" + "mutated_run",
-                 "_" + "proof_line", "_" + "of_modules"}  # (the last five: CImut T3; built, so that this file's own scan does not find them)  # (the second, F-20261126-7bbd, is built: PRIVATE_USES_HERE stays as it was)
+                 "_" + "proof_line", "_" + "of_modules", "_" + "encode_lines", "_" + "decode_lines"}  # (edited on purpose, CI30.T: the last two are new, 50 in all)  # (the five before them: CImut T3; built, so that this file's own scan does not find them)  # (the second, F-20261126-7bbd, is built: PRIVATE_USES_HERE stays as it was)
 PRIVATE_NAMES = {"_" + name for name in INTERNAL_NAMES} | ADDED_PRIVATE
 # The private names of ci_mutants that this test module itself uses, each with the reason (E0: "nothing outside the module
 # uses a private name" has this one exception, because the tests name the refusal class of E2-E4).
@@ -3350,7 +3975,11 @@ PRIVATE_USES_HERE = {"_Refused": "the named error of split, open_target and coun
                      "_load_table": "T17: the same (the rows of one table, each with its target path)",
                      "_stale": "Task CImut T2: the seam of the proof records; a test replaces it to model a PROVEN id, and a test pins its docstring",
                      "_regular_problem":"F5: a test pins the text of this function's docstring (the link-count clause); a "
-                                         "docstring cannot be read through a public name"}
+                                         "docstring cannot be read through a public name",
+                     "_encode_lines": "CI30.T row 1 and 2: the round trip and the size of the encoded lines of a part",
+                     "_decode_lines": "CI30.T row 1 and 7: the round trip, and the exact-type refusal (the summary only ever passes a str)",
+                     "_write_output": "CI30.T part 2 W.1/W.2 and F-20261214-642g: the writer's refusal of a third value that is not exactly "
+                                      "False cannot be reached through main() (no command passes one), and the tripwire seam is tested on it"}
 
 
 # A private name that a file outside the module uses on another module's own object: {path: {alias of that module: names}}.
@@ -3360,10 +3989,57 @@ PRIVATE_USES_HERE = {"_Refused": "the named error of split, open_target and coun
 # caught (F-20261205-6bwj).
 OTHER_MODULES_PRIVATE = {"tests/test_ci_proofs.py": {"cp": {"_Refused", "_" + "git"}}}
 
+# A private name of ci_mutants that a file outside the module may use, in any form: {path: {name: reason}} (the name is built, so
+# that this file's own scan does not find it). Task C-a.2 (plan: the command prints and writes its output through the shared
+# writer, ``the writer and its path rows are shared``): tests/ci_changes.py calls it and tests/test_ci_changes.py tests that call
+# (its path and type rows stay with the writer's own tests in this file). The exemption is for the one name in those two paths:
+# the same name in another path, and any other private name in these two, are still caught (F-20261214-ewjf).
+_SHARED_WRITER = "_" + "write_output"
+SHARED_WRITER_USES = {
+    "tests/ci_changes.py": {_SHARED_WRITER: "the plan's shared writer: main appends suite=<value> to GITHUB_OUTPUT through it"},
+    "tests/test_ci_changes.py": {_SHARED_WRITER: "the plan's shared writer: its tripwire test calls it and the module docstring names it"},
+}
+
+# The near paths of an exact-key exemption map (F-20261215-4in2, F-20261215-p46n; stream-common lines 79 and 113): the product of the
+# map's keys and these folds, so that no hand-written list can miss a kind of lookup mutation. Each fold is one respelling of a key
+# ``d/b`` (directory ``d``, basename ``b``) that a lookup folded away from the exact key could still find: a case fold, the basename
+# alone, ``rel.endswith(key)`` (a leading directory: ``x/``, ``./``, ``/``), ``key.endswith(rel)`` (the basename), ``rel.startswith(key)``
+# (a suffix after the key), ``key.startswith(rel)`` and a substring (a prefix of the key), a normpath (``./``, ``/./``, ``//``), a
+# sub directory, and a letter before the basename (``rel.endswith(basename)``). Every member is a different string from every key.
+PATH_FOLDS = (
+    ("case-basename", lambda d, b: d + "/" + b[0].upper() + b[1:]),
+    ("case-whole", lambda d, b: (d + "/" + b).upper()),
+    ("basename", lambda d, b: b),
+    ("sub-directory", lambda d, b: d + "/sub/" + b),
+    ("leading-directory", lambda d, b: "x/" + d + "/" + b),
+    ("leading-dot", lambda d, b: "./" + d + "/" + b),
+    ("absolute", lambda d, b: "/" + d + "/" + b),
+    ("inner-dot", lambda d, b: d + "/./" + b),
+    ("double-slash", lambda d, b: d + "//" + b),
+    ("letter-before-basename", lambda d, b: d + "/x" + b),
+    ("suffix-after-key", lambda d, b: d + "/" + b + ".bak"),
+    ("key-without-extension", lambda d, b: d + "/" + b.rsplit(".", 1)[0]),
+    ("directory-only", lambda d, b: d),
+)
+
+
+def near_paths(keys):
+    """[(key, fold name, near path)]: every key of ``keys`` under every fold of PATH_FOLDS. The filter drops a member that is
+    one of the keys (unbuildable as a near path: it is that key, or another key), an empty path (the directory of a key with none)
+    and a path that the key already has from another fold."""
+    keys = sorted(keys)
+    members = []
+    for key, (name, make) in itertools.product(keys, PATH_FOLDS):
+        directory, _, base = key.rpartition("/")
+        path = make(directory, base)
+        if path and path not in keys and path not in [p for k, _, p in members if k == key]:
+            members.append((key, name, path))
+    return members
+
 
 def outside_uses(rel, text):
     """The private names of ci_mutants that the file ``rel`` (its ``text``) uses and may not."""
-    return private_uses(text, PRIVATE_NAMES, owned=OTHER_MODULES_PRIVATE.get(rel))
+    return private_uses(text, PRIVATE_NAMES, owned=OTHER_MODULES_PRIVATE.get(rel)) - set(SHARED_WRITER_USES.get(rel, ()))
 
 
 def private_uses(text, names, python=True, owned=None):
@@ -3398,7 +4074,7 @@ def private_uses(text, names, python=True, owned=None):
 class InterfaceNamesTest(unittest.TestCase):  # E0
     def module_names(self):
         """(public, private, all) names of the module-level functions and classes, from an ast scan of the file."""
-        tree = ast.parse(sa.read_text(os.path.join(REPO, "tests/ci_mutants.py")))
+        tree = ast.parse(repo_text("tests/ci_mutants.py"))
         names = [n.name for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))]
         return ({n for n in names if not n.startswith("_")}, {n for n in names if n.startswith("_")}, names)
 
@@ -3407,7 +4083,7 @@ class InterfaceNamesTest(unittest.TestCase):  # E0
         self.assertEqual(public, PUBLIC_NAMES)
         self.assertEqual(len(names), len(set(names)))  # no name defined twice
         self.assertEqual(len(INTERNAL_NAMES), 41)
-        self.assertEqual(len(PRIVATE_NAMES), 48)
+        self.assertEqual(len(PRIVATE_NAMES), 50)  # (edited on purpose, CI30.T: was 48; _encode_lines and _decode_lines are new)
 
     def test_the_generated_private_list_equals_the_expected_set(self):  # E0
         self.assertEqual(self.module_names()[1], PRIVATE_NAMES)
@@ -3437,18 +4113,14 @@ class InterfaceNamesTest(unittest.TestCase):  # E0
 
     def test_no_file_outside_the_module_uses_a_private_name(self):  # E0: tests/*.py and .github/
         checked = []
-        for name in sorted(os.listdir(os.path.join(REPO, "tests"))):
-            rel = "tests/" + name
-            if not name.endswith(".py") or rel in ("tests/ci_mutants.py", "tests/test_ci_mutants.py"):
+        for rel, text in repo_texts("tests", suffix=".py"):  # (F-20261215-f9pa: no link, FIFO or other special file is read)
+            if rel in ("tests/ci_mutants.py", "tests/test_ci_mutants.py"):
                 continue
             checked.append(rel)
-            got = outside_uses(rel, sa.read_text(os.path.join(REPO, rel)))
-            self.assertEqual(got, set(), rel)
-        for top, _, files in os.walk(os.path.join(REPO, ".github")):
-            for name in sorted(files):
-                path = os.path.join(top, name)
-                checked.append(os.path.relpath(path, REPO))
-                self.assertEqual(private_uses(sa.read_text(path), PRIVATE_NAMES, python=False), set(), path)
+            self.assertEqual(outside_uses(rel, text), set(), rel)
+        for rel, text in repo_texts(".github", recursive=True):
+            checked.append(rel)
+            self.assertEqual(private_uses(text, PRIVATE_NAMES, python=False), set(), rel)
         self.assertIn(sa.WORKFLOW, checked)
         self.assertIn("tests/test_self_adoption.py", checked)
 
@@ -3468,8 +4140,81 @@ class InterfaceNamesTest(unittest.TestCase):  # E0
             with self.subTest(("another file", name)):  # the exemption belongs to the one path
                 self.assertEqual(outside_uses("tests/test_x.py", own.replace("%s", name)), {name})
 
+    def test_no_near_path_of_the_ci_proofs_path_owns_its_private_names(self):  # F-20261215-p46n
+        # the exact-key lookup of OTHER_MODULES_PRIVATE against every near path (PATH_FOLDS x its keys): each use through the alias that
+        # the key owns is still reported in a near path, though not in the key
+        own = ("from tests import ci_proofs as ALIAS\nfrom tests import ci_mutants\nreal = ALIAS.NAME\n"
+               "mock.patch.object(ALIAS, 'NAME', real)\nself.assertRaises(ALIAS.NAME, f)\nx = getattr(ALIAS, 'NAME')\n")
+        members = near_paths(OTHER_MODULES_PRIVATE)
+        self.assertEqual({key for key, _, _ in members}, set(OTHER_MODULES_PRIVATE))
+        for key, aliases in sorted(OTHER_MODULES_PRIVATE.items()):
+            for alias, names in sorted(aliases.items()):
+                self.assertEqual(names, {"_Refused", "_" + "git"})  # (cp._Refused and cp._git: the two names the reports of 6bwj name)
+                for name in sorted(names):
+                    text = own.replace("ALIAS", alias).replace("NAME", name)
+                    with self.subTest((key, alias, name, "the key")):
+                        self.assertEqual(outside_uses(key, text), set())  # the exact key owns the name
+                    for _, fold, path in [m for m in members if m[0] == key]:
+                        with self.subTest((key, alias, name, fold, path)):
+                            self.assertEqual(outside_uses(path, text), {name}, path)  # a near path does not
+
+    def test_the_near_path_generator_builds_every_fold_for_every_key(self):  # F-20261215-4in2, F-20261215-p46n: the generator, checked
+        for owner in (OTHER_MODULES_PRIVATE, SHARED_WRITER_USES):
+            members = near_paths(owner)
+            self.assertEqual(len(members), len(owner) * len(PATH_FOLDS))  # none of the real keys filters a member
+            self.assertEqual({fold for _, fold, _ in members}, {name for name, _ in PATH_FOLDS})
+            self.assertEqual(len(PATH_FOLDS), len({name for name, _ in PATH_FOLDS}))
+            for key, fold, path in members:
+                self.assertNotIn(path, owner, (key, fold))  # a different string from every key
+                self.assertNotEqual(path, "", (key, fold))
+            self.assertEqual(len({(key, path) for key, _, path in members}), len(members))
+        # the filter: a fold that gives another key, or the same path twice for one key, is dropped
+        got = near_paths(["tests/x.py", "x.py"])
+        self.assertNotIn("x.py", [path for key, fold, path in got if key == "tests/x.py"])  # its basename fold is the other key
+        self.assertEqual([m for m in got if m[0] == "tests/x.py" and m[1] == "basename"], [])
+        self.assertIn(("tests/x.py", "sub-directory", "tests/sub/x.py"), got)
+        self.assertEqual([m for m in got if m[0] == "x.py" and m[1] == "basename"], [])  # its own basename is itself
+        self.assertEqual([m for m in got if m[0] == "x.py" and m[1] == "directory-only"], [])  # its directory is empty: no path
+        self.assertEqual([m for m in got if m[0] == "x.py" and m[1] == "double-slash"], [])  # "//x.py" is the absolute fold's path already
+        self.assertEqual(len([m for m in got if m[0] == "x.py"]), len(PATH_FOLDS) - 3)
+        self.assertEqual(len([m for m in got if m[0] == "tests/x.py"]), len(PATH_FOLDS) - 1)
+        self.assertEqual(near_paths([]), [])
+
+    def test_the_shared_writer_is_exempt_in_its_two_paths_only_and_no_other_private_name_is(self):  # F-20261214-ewjf
+        name = _SHARED_WRITER
+        self.assertEqual(sorted(SHARED_WRITER_USES), ["tests/ci_changes.py", "tests/test_ci_changes.py"])  # the two paths, by hand
+        for rel in SHARED_WRITER_USES:
+            self.assertEqual(set(SHARED_WRITER_USES[rel]), {name}, rel)
+            self.assertTrue(SHARED_WRITER_USES[rel][name], rel)  # each with its reason
+        forms = ("from tests import ci_mutants\nci_mutants.%s(1)\n", "from tests import ci_mutants\nci_mutants . %s\n",
+                 "from tests import ci_mutants\nmock.patch.object(ci_mutants, '%s')\n", "from tests.ci_mutants import %s\n",
+                 "import tests.ci_mutants as cm\ncm.%s\n", "from tests import ci_mutants\ngetattr(ci_mutants, '%s')\n",
+                 "mock.patch('tests.ci_mutants.%s')\n", '"""the writer tests.ci_mutants.%s"""\n')
+        # F-20261215-vdw3, F-20261215-4in2: the near paths of each exempt path under each fold of the exact-key lookup, generated as
+        # the product of the two paths and PATH_FOLDS (a case fold, a leading directory, the basename, a suffix, ...): none is exempt
+        near = [path for _, _, path in near_paths(SHARED_WRITER_USES)]
+        self.assertEqual(len(near), len(SHARED_WRITER_USES) * len(PATH_FOLDS))
+        for form in forms:
+            text = form.replace("%s", name)
+            with self.subTest(form):
+                self.assertEqual(private_uses(text, PRIVATE_NAMES), {name})  # the scan itself still sees every form of the name
+                for rel in SHARED_WRITER_USES:
+                    self.assertEqual(outside_uses(rel, text), set(), rel)  # every form, in the two paths: not counted
+                for other in ["tests/test_x.py", "tests/test_ci_proofs.py", "tests/ci_proofs.py", "tests/ci_changes.py.bak"] + near:
+                    self.assertEqual(outside_uses(other, text), {name}, other)  # the same use in any other path: caught
+        for other_name in ("_Refused", "_" + "git", "_" + "show"):  # any other private name, in the two paths and in the others
+            for form in forms:
+                text = form.replace("%s", other_name)
+                for rel in list(SHARED_WRITER_USES) + ["tests/test_x.py"]:
+                    with self.subTest((rel, other_name, form)):
+                        self.assertEqual(outside_uses(rel, text), {other_name})
+            both = "from tests import ci_mutants\nci_mutants.%s(1)\nci_mutants.%s(2)\n" % (name, other_name)
+            for rel in SHARED_WRITER_USES:
+                with self.subTest((rel, other_name, "both")):
+                    self.assertEqual(outside_uses(rel, both), {other_name})  # the writer is dropped, the other name stays
+
     def test_this_test_module_uses_only_the_listed_private_names(self):  # E0
-        got = private_uses(sa.read_text(os.path.abspath(__file__)), PRIVATE_NAMES)
+        got = private_uses(repo_text("tests/test_ci_mutants.py"), PRIVATE_NAMES)
         self.assertEqual(got, set(PRIVATE_USES_HERE))
 
     def test_the_refusal_class_is_a_value_error(self):  # E2-E4: the named error
@@ -3540,6 +4285,33 @@ class MainTypesTest(Fx):  # E1
         for label, execute in (("str", "run"), ("int", 1), ("a tuple", (1, 2)), ("a dict", {})):
             with self.subTest(label):
                 self.refused(label, "execute must be", execute=execute)
+
+    def test_main_clock_seam_types(self):  # CI30.4b part 2, rows 8.1-8.5
+        self.repo()
+        self.passed_the_guards("8.1 None", clock=None)
+        self.passed_the_guards("8.2 a function", clock=lambda: 0.0)
+        self.passed_the_guards("8.3 an instance with __call__", clock=CallableClock())
+        for label, clock in (("8.4 an int", 5), ("8.5 a str", "time"), ("a float", 1.5), ("a bool", True), ("a tuple", (1,)),
+                             ("a dict", {}), ("an object that is not callable", object())):
+            with self.subTest(label):
+                self.refused(label, "clock must be", clock=clock)  # nothing ran, nothing was mutated, one line, exit 2
+                self.refused("plan " + label, "clock must be", argv=self.argv("plan"), clock=clock)  # whatever the command
+        code, out, err, fake = self.attempt(["frobnicate"], clock=7)  # the guard runs before the arguments are read
+        self.assertEqual((code, out), (2, ""))
+        self.assertTrue(err.startswith(self.PREFIX + "clock must be "), err)
+        # 8.1: None is time.monotonic (read at the call, not bound at import): its first reading starts the budget, a later one
+        # ends it, so every id is NOT_RUN and the interpreters never run
+        readings = []
+
+        def monotonic():
+            readings.append(1)
+            return 0.0 if len(readings) == 1 else 5000.0
+        with mock.patch.object(ci_mutants.time, "monotonic", monotonic):
+            code, out, err, fake = self.attempt(clock=None)
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertEqual(verdicts(out), {"i1": "NOT_RUN", "i2": "NOT_RUN"}, out)
+        self.assertEqual(fake.calls, [])
+        self.assertGreaterEqual(len(readings), 2)
 
     def test_env(self):  # E1
         self.repo()
@@ -3825,7 +4597,7 @@ class ProvenTest(WireFx):  # rows 1, 12
         code, out, err, fake = self.run_all(killed_by_mutation)
         line = [ln for ln in out.splitlines() if ln.startswith("i2: ")]
         code, out, err = self.call(self.argv("summary", mode="push"), env={
-            "MUTANT_PLAN_RESULT": "success", "MUTANT_RESULT": "success", "MUTANT_LINES_1": "\n".join(line)})
+            "MUTANT_PLAN_RESULT": "success", "MUTANT_RESULT": "success", "MUTANT_LINES_1": wire("\n".join(line))})
         self.assertEqual(code, 0, out)
         self.assertIn("proven: i1 (%s) PROVEN | at %s" % (TABLE, self.proof_sha), out.splitlines())
         self.assertIn("ci_mutants: summary: 1 mutants: KILLED 1", out)
@@ -4176,7 +4948,7 @@ class SummaryProofLineTest(WireFx):  # row 9
     def summary(self, line_texts, **kw):
         lines = "\n".join(line_texts)
         return self.call(self.argv("summary", mode="push", **kw), env={
-            "MUTANT_PLAN_RESULT": "success", "MUTANT_RESULT": "success", "MUTANT_LINES_1": lines})
+            "MUTANT_PLAN_RESULT": "success", "MUTANT_RESULT": "success", "MUTANT_LINES_1": wire(lines)})
 
     def test_one_proof_line_per_killed_id_after_the_listing(self):  # row 9
         self.proofed({}, tables={TABLE: SIMPLE})
@@ -4215,6 +4987,22 @@ class SummaryProofLineTest(WireFx):  # row 9
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(ci_proofs.main(["record", "--head", head, "--log", log], root=self.root), 0)  # (not refused)
 
+    def test_not_run_writes_no_proof_line(self):  # CI30.4b part 1, row 9.1: the part is encoded by _encode_lines, as ``run`` writes it
+        self.proofed({})
+        head = self.head
+        killed = "%s: KILLED | 3.9 Ran 3 tests FAILED ; 3.13 Ran 3 tests FAILED ; tests=%s"
+        for not_run, other, fp, test in (("i1", "i2", FP_I2, TEST_B), ("i2", "i1", FP_I1, TEST_A)):
+            with self.subTest(not_run):
+                text = ci_mutants._encode_lines(sorted(["%s: NOT_RUN | budget" % not_run, killed % (other, test)]))
+                code, out, err = self.call(self.argv("summary", mode="push"), env={
+                    "MUTANT_PLAN_RESULT": "success", "MUTANT_RESULT": "success", "MUTANT_LINES_1": text})
+                self.assertEqual((code, err), (1, ""), out)
+                lines = out.splitlines()
+                self.assertIn("FAIL job 1: 1 NOT_RUN ids: %s" % not_run, lines)  # read as a NOT_RUN line, not as an unreadable one
+                self.assertNotIn("unreadable", out)
+                self.assertEqual([ln for ln in lines if ln.startswith("PROOF")], ["PROOF CI9.py %s %s %s %s" % (other, head, fp, test)])
+                self.assertFalse([ln for ln in lines if ln.startswith("PROOF") and ln.split()[2] == not_run])  # no PROOF line names it
+
     def test_no_proof_line_for_an_id_that_is_not_killed_or_has_no_single_line(self):  # row 9
         self.proofed({})
         code, out, err = self.summary(["i1: SURVIVED | x", "i2: KILLED | x ; tests=" + TEST_B, "i2: KILLED | x ; tests=" + TEST_B])
@@ -4242,7 +5030,7 @@ class RoundTripTest(WireFx):  # row 9, the end-to-end run of the brief (item 6)
         self.assertEqual((code, verdicts(out)), (0, {"i1": "KILLED", "i2": "KILLED", "i3": "SURVIVED"}), out)
         job_lines = "\n".join(ln for ln in out.splitlines() if LINE.match(ln))
         code, out, err = self.call(self.argv("summary", mode="full"), env={
-            "MUTANT_PLAN_RESULT": "success", "MUTANT_RESULT": "success", "MUTANT_LINES_1": job_lines})
+            "MUTANT_PLAN_RESULT": "success", "MUTANT_RESULT": "success", "MUTANT_LINES_1": wire(job_lines)})
         self.assertEqual(code, 0, out)
         log = os.path.join(self.tmp, "summary.log")
         with open(log, "w") as fh:
@@ -4302,7 +5090,7 @@ class WireDocsTest(unittest.TestCase):  # rows 11, 0c
         self.assertTrue("until then no id has a proof" not in self.flat(ci_mutants._stale.__doc__))
 
     def test_contributing_names_the_record_step_and_the_workflow_trigger(self):  # row 11
-        text = self.flat(sa.read_text(os.path.join(REPO, "CONTRIBUTING.md")))
+        text = self.flat(repo_text("CONTRIBUTING.md"))
         for needle in ("mutants-full", "python -m tests.ci_proofs record --head <sha> --log <saved summary log>",
                        "mutation workflow runs only when a table, a proof, a runner file or a table target changes",
                        "is proven once a proof is recorded", "`tests/__init__.py`", "not an ancestor of the head or is unknown to git",
@@ -4315,8 +5103,8 @@ class WireDocsTest(unittest.TestCase):  # rows 11, 0c
     def test_the_dependency_set_and_mode_full_are_stated_as_the_code_has_them(self):  # F-20261205-ww5q, CImut Q1 (docs rows)
         docs = {"tests/ci_mutants.py": self.flat(ci_mutants.__doc__),
                 "tests/ci_proofs.py": self.flat(ci_proofs.__doc__),
-                "CONTRIBUTING.md": self.flat(sa.read_text(os.path.join(REPO, "CONTRIBUTING.md"))),
-                ".github/workflows/mutants.yml": self.flat(re.sub(r"(?m)^\s*#\s?", "", sa.read_text(os.path.join(REPO, ".github/workflows/mutants.yml"))))}
+                "CONTRIBUTING.md": self.flat(repo_text("CONTRIBUTING.md")),
+                ".github/workflows/mutants.yml": self.flat(re.sub(r"(?m)^\s*#\s?", "", repo_text(".github/workflows/mutants.yml")))}
         for name in ("tests/ci_mutants.py", "CONTRIBUTING.md"):  # the wrong statement: a killing module's imports, all of them
             for wrong in ("killing modules and what those import", "killing test modules and what those import"):
                 self.assertTrue(wrong not in docs[name], (name, wrong))
@@ -4341,9 +5129,750 @@ class WireDocsTest(unittest.TestCase):  # rows 11, 0c
         self.assertTrue("every id without a proof" not in docs[".github/workflows/mutants.yml"])
 
     def test_no_except_star_in_the_module(self):  # row 0c: absent on 3.9 (the name is pinned by StrictDeliveryWorkflowTest, K3)
-        source = sa.read_text(os.path.join(REPO, "tests/ci_mutants.py"))
+        source = repo_text("tests/ci_mutants.py")
         self.assertIsNone(re.search(r"except\s*\*", source))
         self.assertFalse([n for n in ast.walk(ast.parse(source)) if type(n).__name__ == "TryStar"])
+
+
+# ---- Task CI30.1: the plan reads each file once -------------------------------------------------------------------------
+class CountedPlanCache:
+    """Context manager: every PlanCache made inside is kept in ``made`` (the class stays the real one, so the exact-type guard
+    of ``stale_reason`` still accepts it)."""
+
+    def __init__(self):
+        self.made = []
+
+    def __enter__(self):
+        real, made = ci_proofs.PlanCache.__init__, self.made
+
+        def init(cache):
+            made.append(cache)
+            real(cache)
+        self.patch = mock.patch.object(ci_proofs.PlanCache, "__init__", init)
+        self.patch.start()
+        return self
+
+    def __exit__(self, *exc):
+        self.patch.stop()
+        return False
+
+
+class CachedPlanTest(WireFx):  # rows 2, 3: the plan of a cached run equals the plan of an uncached run
+    """The oracle is the uncached plan: ``ci_proofs.PlanCache`` is replaced by a function that answers None, so ``_make_plan``
+    hands every ``_stale`` call no cache (today's path). The plan is the product of table layouts (one table of nine ids, or one
+    table per target) x six assignments of the six proof states to the nine ids x the modes pr, full and push; the ids are
+    every pair of 3 targets x 3 KILL tuples. The six assignments of a layout are a Latin square: assignment j gives id i the
+    state S[(i + j) % 6], S being the states under one seeded permutation of that layout, so every id meets every state in
+    each layout (the test checks the set it built against the product of the literal dimensions)."""
+    TARGETS = ("src/t1.py", "src/t2.py", "src/t3.py")
+    KILLS = (("tests.test_a",), ("tests.test_b",), ("tests.test_a", "tests.test_b"))
+    STATES = ("none", "fingerprint changed", "sha unknown", "not an ancestor", "dependency changed", "PROVEN")
+    FILES = {"src/shared.py": "S = 1\n", "tests/helper_a.py": "H = 1\n",
+             "src/t1.py": "from src import shared\nVALUE = 1\n", "src/t2.py": "from src import shared\nVALUE = 1\n",
+             "src/t3.py": "from src import shared\nVALUE = 1\n",
+             "tests/test_a.py": "from tests import helper_a\n" + BASE_FILES["tests/test_a.py"]}
+    CHANGE = {"tests/helper_a.py": "H = 2\n", "src/t1.py": "from src import shared\nVALUE = 1\n# changed\n"}
+    SEED = 20261210
+
+    def rows(self):
+        """[(id, target, KILL tuple)] in the order of the product."""
+        return [("g%d%d" % (t + 1, k + 1), self.TARGETS[t], self.KILLS[k]) for t in range(3) for k in range(3)]
+
+    def tables_of(self, layout):
+        rows = self.rows()
+        groups = {TABLE: rows} if layout == "one table" else {
+            ".strict-delivery/mutants/CI9%s.py" % "abc"[t]: [r for r in rows if r[1] == self.TARGETS[t]] for t in range(3)}
+        return {name: table({i: (target, "VALUE = 1", "VALUE = 2") for i, target, kill in group},
+                            {i: kill for i, target, kill in group}) for name, group in groups.items()}, groups
+
+    def build_repo(self, layout, states):
+        tables, groups = self.tables_of(layout)
+        self.repo(tables, base_extra=self.FILES, head_extra=self.CHANGE)
+        c1 = self.head
+        c0 = git(self.root, "rev-parse", "main")
+        git(self.root, "checkout", "-q", "-b", "side", "main")
+        self.put("docs/side.txt", "side\n")
+        side = commit_all(self.root, "side")
+        git(self.root, "checkout", "-q", "feature")
+        shas = {"fingerprint changed": c1, "sha unknown": "d" * 40, "not an ancestor": side, "dependency changed": c0, "PROVEN": c1}
+        for name, group in groups.items():
+            entries = []
+            for ident, target, kill in group:
+                state = states[ident]
+                self.built.add((layout, ident, state))
+                if state != "none":
+                    fp = "0" * 16 if state == "fingerprint changed" else ci_proofs.fingerprint(target, "VALUE = 1", "VALUE = 2", kill)
+                    entries.append('    "%s": ("%s", "%s", ()),\n' % (ident, shas[state], fp))
+            if entries:
+                self.put(".strict-delivery/mutant-proofs/" + os.path.basename(name), "PROOF = {\n" + "".join(entries) + "}\n")
+        self.head = commit_all(self.root, "proofs")
+
+    def plan_run(self, mode, cached):
+        target = os.path.join(self.tmp, "output%d" % next(COUNTER))
+        with CountedPlanCache() as counted:
+            if cached:
+                code, out, err = self.call(self.argv("plan", mode=mode), env={"GITHUB_OUTPUT": target})
+            else:
+                with mock.patch.object(ci_proofs, "PlanCache", create=True, new=lambda: None):
+                    code, out, err = self.call(self.argv("plan", mode=mode), env={"GITHUB_OUTPUT": target})
+        with open(target, "rb") as fh:
+            return (code, out, err, fh.read()), len(counted.made)
+
+    def test_cached_plan_equals_uncached_generated(self):  # rows 2, 3
+        rng = random.Random(self.SEED)
+        seen = set()
+        self.built = set()  # (layout, id, state) of every repo the test built
+        for layout in ("one table", "one table per target"):
+            order = list(self.STATES)
+            rng.shuffle(order)  # one seeded permutation per layout: it relabels the states and keeps the Latin square
+            for k in range(len(order)):
+                states = [order[(i + k) % len(order)] for i in range(9)]  # id i meets order[(i + k) % 6]
+                with self.subTest(layout=layout, k=k):
+                    self.build_repo(layout, {r[0]: s for r, s in zip(self.rows(), states)})
+                    for mode in ("pr", "full", "push"):
+                        plain, plain_made = self.plan_run(mode, cached=False)
+                        cached, cached_made = self.plan_run(mode, cached=True)
+                        self.assertEqual((plain[0], plain[2]), (0, ""), (mode, plain[1]))
+                        self.assertEqual(cached, plain, mode)  # stdout, stderr, the exit code and GITHUB_OUTPUT, byte for byte
+                        self.assertEqual((plain_made, cached_made), (0, 1))  # the cached plan did use a PlanCache
+                        if mode == "push":
+                            seen.update(plan_lines(cached[1]).values())
+        full = set(itertools.product(("one table", "one table per target"),  # the product, written from its dimensions
+                                     ("g11", "g12", "g13", "g21", "g22", "g23", "g31", "g32", "g33"),
+                                     ("none", "fingerprint changed", "sha unknown", "not an ancestor", "dependency changed", "PROVEN")))
+        self.assertEqual(len(full), 108)
+        self.assertEqual(self.built, full)  # every id met every state in each layout
+        for fragment in ("RUN stale (no proof recorded)", "RUN stale (the row changed (fingerprint ", "is unknown to git)",
+                         "is not an ancestor of the head)", "RUN stale (tests/helper_a.py changed since the proof at ",
+                         "RUN stale (src/t1.py changed since the proof at ", "PROVEN | at "):
+            self.assertTrue(any(fragment in text for text in seen), fragment)  # every proof state reached the comparison
+
+    def test_every_stale_call_of_a_command_gets_the_one_cache(self):  # the interface of Task CI30.1
+        self.proofed({"i1": (FP_I1, ())})
+        firsts = []
+        for _ in range(2):
+            with mock.patch.object(ci_proofs, "stale_reason", wraps=ci_proofs.stale_reason) as seam:
+                code, out, err = self.call(self.argv("plan", mode="push"))
+            self.assertEqual((code, err), (0, ""), out)
+            caches = [c.kwargs.get("cache") for c in seam.call_args_list]
+            self.assertEqual(len(caches), 2)  # one call per id, i1 and i2
+            self.assertTrue(all(type(c) is ci_proofs.PlanCache for c in caches), caches)
+            self.assertIs(caches[0], caches[1])
+            firsts.append(caches[0])
+        self.assertIsNot(firsts[0], firsts[1])  # one cache per command, never kept between two
+
+
+class CacheMadeAfterTheChecksTest(Fx):  # row 6
+    def test_cache_made_after_head_check(self):  # row 6
+        with CountedPlanCache() as counted:
+            self.repo({TABLE: SIMPLE})
+            for mode in ("pr", "push", "full"):
+                counted.made.clear()
+                code, out, err = self.call(self.argv("plan", mode=mode))
+                self.assertEqual((code, err, len(counted.made)), (0, "", 1), mode)  # one cache per command
+            counted.made.clear()
+            code, out, err, fake = self.go(mode="push")
+            self.assertEqual((code, len(counted.made)), (0, 1), out)  # run makes its own plan: one cache
+            counted.made.clear()
+            git(self.root, "checkout", "-q", "main")  # the head is not the checked-out commit: refused before any cache
+            code, out, err = self.call(self.argv("plan", mode="push", head=self.head))
+            self.assertEqual((code, counted.made), (1, []), out)
+            self.assertIn("ERROR head", out)
+            self.repo({TABLE: "M = {\n"})  # a table that is refused: no cache either
+            code, out, err = self.call(self.argv("plan", mode="push"))
+            self.assertEqual((code, counted.made), (1, []), out)
+            self.assertIn("ERROR table", out)
+
+
+class SandboxPlanTest(WireFx):  # row 9
+    """The plan of a sandbox tree, written by hand in the test's own mkdtemp sandbox (mode push, the production ``main``), parses
+    each file once. The tree carries the two properties the plan's cache is for, and no other stream can trim them (the plan of
+    the real tables used to be the premise of row 9: 145 rows, and every trim by another stream broke it): two targets T1 and T2
+    that two rows each share, whose closures share two imported modules S1 and S2 (a second parse of one of them shows as a
+    path twice), and a third module S3 that only S1 imports, so that it is reached through one more step of the closure. Every
+    row is proven by its proof (the proof sha is the commit before the proof file), so every row reads both closures."""
+    T1, T2 = "src/t1.py", "src/t2.py"
+    FILES = {
+        "src/t1.py": "from src import s1, s2\nVALUE = 1\nOTHER = 10\n",
+        "src/t2.py": "from src import s1, s2\nVALUE = 1\nOTHER = 10\n",
+        "src/s1.py": "from src import s3\nS = 1\n",  # the third module is imported by S1 alone
+        "src/s2.py": "S = 2\n",
+        "src/s3.py": "S = 3\n",
+    }
+    ROWS = {"i1": ("src/t1.py", "VALUE = 1", "VALUE = 2"), "i2": ("src/t1.py", "OTHER = 10", "OTHER = 11"),
+            "i3": ("src/t2.py", "VALUE = 1", "VALUE = 2"), "i4": ("src/t2.py", "OTHER = 10", "OTHER = 11")}
+
+    def test_plan_on_sandbox_tree_parses_each_file_once(self):  # row 9: a count, not a time
+        kill = {ident: ("tests.test_a",) for ident in self.ROWS}
+        self.repo({TABLE: table(self.ROWS, kill)}, base_extra=self.FILES)
+        self.commit_proof({ident: (ci_proofs.fingerprint(path, old, new, kill[ident]), ())
+                           for ident, (path, old, new) in self.ROWS.items()})
+        self.assertEqual(dict(collections.Counter(path for path, _, _ in self.ROWS.values())), {self.T1: 2, self.T2: 2})  # rows share a target
+        for target in (self.T1, self.T2):  # the hand oracle: each target imports S1 and S2, and not S3
+            self.assertIn("from src import s1, s2\n", self.FILES[target])
+            self.assertNotIn("s3", self.FILES[target])
+        self.assertIn("from src import s3\n", self.FILES["src/s1.py"])
+        with mock.patch.object(ci_proofs, "_imports", wraps=ci_proofs._imports) as seam:
+            code, out, err = self.call(self.argv("plan", mode="push"))
+        self.assertEqual((code, err), (0, ""), out)
+        parsed = [c.args[1] for c in seam.call_args_list]
+        # Row 9's bound (the controller's ruling, records stream 30; ci30-plan.md :50, :62; v02-design.md :693): every path the
+        # plan parses is parsed once and is a tracked .py file.
+        self.assertEqual(len(parsed), len(set(parsed)), sorted(p for p in set(parsed) if parsed.count(p) > 1))  # no file twice
+        tracked_py = {p for p in git(self.root, "ls-files", "-z").split("\0") if p.endswith(".py")}
+        self.assertEqual(set(parsed) - tracked_py, set())
+        for path in (self.T1, self.T2, "src/s1.py", "src/s2.py", "src/s3.py"):  # the targets, the shared modules and the third one
+            self.assertEqual(parsed.count(path), 1, path)
+        lines = plan_lines(out)
+        self.assertEqual(sorted(lines), sorted(self.ROWS), out)  # every row was planned, one line each
+        self.assertEqual(set(lines.values()), {"PROVEN | at " + self.proof_sha}, out)  # and every closure was read to its end
+
+
+class RealTreePlanTest(Fx):  # row 9
+    """The plan of the real repository at its head (mode push, the production ``main``) over one real table parses each file
+    once. The table is chosen when the test runs: the real table with the fewest rows, at least one, ties broken by path, so the
+    plan costs its three git calls per row for a few rows and no premise names a table or counts rows (other streams trim and add
+    rows and tables; a named table or a count then breaks this test, as it broke CI run 49500185959). It is a smoke test of the
+    production call path on the real tree: the properties the cache is for (a target several rows share, two closures that share
+    a module) are tested on the sandbox tree of ``SandboxPlanTest``."""
+
+    def test_plan_on_real_tree_parses_each_file_once(self):  # row 9: a count, not a time
+        head = git(REPO, "rev-parse", "HEAD")
+        seen = {}
+        real_table_paths, real_orphans = ci_mutants._table_paths, ci_proofs.orphans
+
+        def narrowed(tracked):  # only the chosen real table is read; a table error of the real function is kept
+            paths, errors = real_table_paths(tracked)
+            if not seen:
+                counts = {}
+                for rel in paths:
+                    rows = ci_mutants._load_table(REPO, rel, tracked)[0]
+                    if rows:
+                        counts[rel] = len(rows)
+                seen.update(all=paths, counts=counts, chosen=min(counts, key=lambda rel: (counts[rel], rel)) if counts else None)
+            return [seen["chosen"]] if seen["chosen"] is not None else [], errors
+
+        def orphans(root, rels):  # the real check, against every real table: the other tables' proof files are no orphans
+            return real_orphans(root, seen["all"])
+
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
+                mock.patch.object(ci_mutants, "_table_paths", narrowed), mock.patch.object(ci_proofs, "orphans", orphans), \
+                mock.patch.object(ci_proofs, "_imports", wraps=ci_proofs._imports) as seam:
+            code = ci_mutants.main(["plan", "--head", head, "--mode", "push"], root=REPO, env={})
+        self.assertEqual((code, err.getvalue()), (0, ""), out.getvalue()[:2000])
+        chosen, counts = seen["chosen"], seen["counts"]
+        self.assertIsNotNone(chosen, "no real table has a row")
+        self.assertEqual(sorted(p for p in counts if (counts[p], p) < (counts[chosen], chosen)), [])  # the fewest rows, then the path
+        parsed = [c.args[1] for c in seam.call_args_list]
+        # Row 9's bound (the controller's ruling, records stream 30; ci30-plan.md :50, :62; v02-design.md :693): every path the
+        # plan parses is parsed once and is a tracked .py file.
+        self.assertEqual(len(parsed), len(set(parsed)), sorted(p for p in set(parsed) if parsed.count(p) > 1))  # no file twice
+        tracked_py = {p for p in git(REPO, "ls-files", "-z").split("\0") if p.endswith(".py")}
+        self.assertEqual(set(parsed) - tracked_py, set())
+        lines = [ln for ln in out.getvalue().splitlines() if ln.startswith("  %s " % chosen)]
+        self.assertEqual(len(lines), counts[chosen], out.getvalue()[:2000])  # every row of the table was planned
+
+
+# ---- Task CI30.4b part 2: a part stops at its budget ---------------------------------------------------------------------
+class StepClock:
+    """The clock seam of the budget tests. Reading 0 is the one at the entry of ``main`` (the start of the budget); reading k is
+    the k-th after it, and the runner reads the clock once before each test run, a baseline or an id's, until one cannot start.
+    ``at`` is {k: seconds}; every other reading is ``base``. ``readings`` counts the calls."""
+
+    def __init__(self, at=None, base=0):
+        self.at, self.base, self.readings = dict(at or {}), base, 0
+
+    def __call__(self):
+        k = self.readings
+        self.readings += 1
+        return self.at.get(k, self.base)
+
+
+class CallableClock:
+    """A clock that is an instance with __call__ and no function."""
+
+    def __call__(self):
+        return 0.0
+
+
+class BudgetTest(Fx):
+    """Rows 1, 3, 4 and 7 of Task CI30.4b part 2 (the table is test-ci-redesign-plan.md's ci30-plan :193-204 and the brief's
+    row-to-test list); ``SIMPLE`` has two ids with two baselines (test_a, test_b), so a part makes four runs when none is cut."""
+    PASS_ALL = staticmethod(lambda py, mods, mutated: PASS)
+    HANG_MUTATED = staticmethod(lambda py, mods, mutated: HANG if mutated else PASS)
+
+    def go_budget(self, policy, budget=None, clock=None, extra=(), env=None):
+        """One ``run`` of the part on a Fake with ``policy``: (code, out, err, fake)."""
+        fake = Fake(self.root, policy)
+        argv = self.argv(extra=(["--budget", str(budget)] if budget is not None else []) + list(extra))
+        code, out, err = self.call(argv, execute=fake, clock=clock or StepClock(), env=env)
+        return code, out, err, fake
+
+    def test_budget_option(self):  # rows 1.1-1.10
+        self.repo()
+        refusal = "ci_mutants: refused: --budget needs a whole number from 60 to 1680 (ASCII digits, no sign, no leading zero), got "
+        for label, text in (("1.1", "59"), ("1.4", "1681"), ("1.5", "01"), ("1.6 K1", "9" * 4300), ("1.7 K1", "9" * 4301),
+                            ("1.8", "١٢٠"), ("zero", "0"), ("minus", "-60"), ("plus", "+60"), ("space", " 60"),
+                            ("trailing space", "60 "), ("newline", "60\n"), ("exponent", "6e1"), ("float", "60.0"), ("empty", ""),
+                            ("a seven-digit number", "1000000")):
+            with self.subTest(label):
+                code, out, err, fake = self.go_budget(self.PASS_ALL, budget=text)
+                self.assertEqual((code, out), (2, ""), err)
+                self.assertTrue(err.startswith(refusal), err)
+                self.assertEqual(err.count("\n"), 1, err)
+                self.assertEqual(fake.calls, [], label)  # refused before anything runs
+                self.assertEqual(self.status(), "", label)
+        # 1.2 and 1.3: accepted, and the value is the budget (the timeout of every run is the budget left, or --timeout when less)
+        for label, text, spent, want in (("1.2", "60", 0, 60), ("1.3", "1680", 1000, 680)):
+            with self.subTest(label):
+                code, out, err, fake = self.go_budget(self.PASS_ALL, budget=text, clock=StepClock({0: 0}, base=spent))
+                self.assertEqual((code, err), (0, ""), out)
+                self.assertEqual(verdicts(out), {"i1": "SURVIVED", "i2": "SURVIVED"}, out)
+                self.assertEqual({c[3] for c in fake.calls}, {want})
+        # 1.9: no --budget: PART_BUDGET, 1500: a clock at 1499 s still starts the runs (1 s left), at 1500 s none starts
+        self.assertEqual(ci_mutants.PART_BUDGET, 1500)
+        code, out, err, fake = self.go_budget(self.PASS_ALL, clock=StepClock({0: 0}, base=1499))
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertEqual(verdicts(out), {"i1": "SURVIVED", "i2": "SURVIVED"}, out)
+        self.assertEqual({c[3] for c in fake.calls}, {1})
+        code, out, err, fake = self.go_budget(self.PASS_ALL, clock=StepClock({0: 0}, base=1500))
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertEqual(verdicts(out), {"i1": "NOT_RUN", "i2": "NOT_RUN"}, out)
+        self.assertEqual(fake.calls, [])
+        # 1.10: --budget is an option of run only: plan and summary refuse it as any option that is not theirs
+        self.assertEqual([c for c in ci_mutants.OPTIONS if "--budget" in ci_mutants.OPTIONS[c]], ["run"])
+        self.assertIn("[--budget SECONDS]", ci_mutants.USAGE)
+        for cmd in ("plan", "summary"):
+            with self.subTest(cmd):
+                code, out, err = self.call(self.argv(cmd, extra=["--budget", "120"]))
+                self.assertEqual((code, out), (2, ""), err)
+                self.assertTrue(err.startswith("ci_mutants: refused: unknown argument '--budget'; "), err)
+        code, out, err, fake = self.go_budget(self.PASS_ALL, budget=100, extra=["--budget", "100"])  # given twice
+        self.assertEqual((code, out), (2, ""), err)
+        self.assertTrue(err.startswith("ci_mutants: refused: --budget given twice; "), err)
+        self.assertEqual(fake.calls, [])
+
+    def test_budget_caps_run_timeout(self):  # rows 3.1-3.5 (and the boundaries around them)
+        self.repo()
+        for label, budget, spent, extra, want in (
+                ("3.1 remaining 100, --timeout 900", 100, 0, (), 100), ("3.2 remaining 1000, --timeout 900", 1680, 680, (), 900),
+                ("3.3 remaining 900, --timeout 900", 1500, 600, (), 900), ("remaining 1 starts a run", 100, 99, (), 1),
+                ("remaining 100, --timeout 7", 100, 0, ("--timeout", "7"), 7)):
+            with self.subTest(label):
+                code, out, err, fake = self.go_budget(self.PASS_ALL, budget=budget, clock=StepClock({0: 0}, base=spent), extra=extra)
+                self.assertEqual((code, err), (0, ""), out)
+                self.assertEqual(verdicts(out), {"i1": "SURVIVED", "i2": "SURVIVED"}, out)
+                self.assertEqual(len(fake.calls), 8)  # two baselines and two ids, each on both interpreters
+                self.assertEqual({c[3] for c in fake.calls}, {want}, label)  # the timeout of every run
+        # 3.4: the run whose timeout is the budget left times out: NOT_RUN, not TIMEOUT, and the part ends there
+        path = os.path.join(self.tmp, "github_output")
+        code, out, err, fake = self.go_budget(self.HANG_MUTATED, budget=100, env={"GITHUB_OUTPUT": path})
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertEqual(verdicts(out), {"i1": "NOT_RUN", "i2": "NOT_RUN"}, out)
+        self.assertEqual([ln for ln in out.splitlines() if LINE.match(ln)], ["i1: NOT_RUN | budget", "i2: NOT_RUN | budget"])
+        self.assertEqual(len(fake.calls), 6)  # four baseline runs and i1's pair: i2 never starts
+        self.assertEqual({c[3] for c in fake.calls}, {100})
+        self.assertEqual(self.status(), "")
+        with open(path, encoding="utf-8") as fh:  # the lines on the wire carry them, and the summary fails on them
+            text = fh.read()
+        m = re.fullmatch(r"lines_1=(zlib1:[A-Za-z0-9+/]*={0,2})\n", text)
+        self.assertIsNotNone(m, text)
+        self.assertEqual(unwire(m.group(1)), ["i1: NOT_RUN | budget", "i2: NOT_RUN | budget"])
+        env = {"MUTANT_PLAN_RESULT": "success", "MUTANT_RESULT": "success", "MUTANT_LINES_1": m.group(1)}
+        code, out2, err2 = self.call(self.argv("summary"), env=env)
+        self.assertEqual(code, 1, out2)
+        self.assertIn("FAIL job 1: 2 NOT_RUN ids: i1, i2", out2.splitlines())
+        # the boundary: a run whose timeout is the budget left, that is exactly --timeout, is cut by the budget too
+        code, out, err, fake = self.go_budget(self.HANG_MUTATED, budget=1500, clock=StepClock({0: 0}, base=600))
+        self.assertEqual(verdicts(out), {"i1": "NOT_RUN", "i2": "NOT_RUN"}, out)
+        self.assertEqual({c[3] for c in fake.calls}, {900})
+        # one interpreter timing out is enough
+        code, out, err, fake = self.go_budget(lambda py, mods, mutated: HANG if mutated and py == PY313 else PASS, budget=100)
+        self.assertEqual(verdicts(out), {"i1": "NOT_RUN", "i2": "NOT_RUN"}, out)
+        # 3.5: a run whose timeout is --timeout, the budget left being more, that times out is a TIMEOUT as today
+        for label, budget, spent, extra, want in (("3.5 remaining 901, --timeout 900", 1500, 599, (), 900),
+                                                  ("remaining 100, --timeout 50", 100, 0, ("--timeout", "50"), 50)):
+            with self.subTest(label):
+                code, out, err, fake = self.go_budget(self.HANG_MUTATED, budget=budget, clock=StepClock({0: 0}, base=spent), extra=extra)
+                self.assertEqual((code, err), (0, ""), out)
+                self.assertEqual(verdicts(out), {"i1": "TIMEOUT", "i2": "TIMEOUT"}, out)  # i2 still runs: the budget is not spent
+                self.assertEqual({c[3] for c in fake.calls}, {want}, label)
+                self.assertEqual(len(fake.calls), 8)
+
+    def test_budget_cut_restores_file(self):  # rows 4.1 and 4.2: a mkdtemp sandbox repository (every Fx test has one)
+        rel, body = "src/raw.py", b"k = 1\r\nraw = \xff\xfe\r\n"
+        rows = {"i1": (rel, "k = 1", "k = 2"), "i2": (rel, "raw = ", "RAW = ")}
+        self.repo({TABLE: table(rows, {"i1": ("tests.test_a",), "i2": ("tests.test_a",)})}, base_extra={rel: body})
+        before = hashlib.sha256(self.read(rel)).hexdigest()
+        seen = []
+
+        def cut_mutated(py, mods, mutated):  # 4.1: the mutated run times out with the budget left as its timeout
+            seen.append(self.read(rel))
+            return HANG if mutated else PASS
+        fake = Fake(self.root, cut_mutated, watch=[rel])
+        code, out, err = self.call(self.argv(extra=["--budget", "100"]), execute=fake, clock=StepClock())
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertEqual(verdicts(out), {"i1": "NOT_RUN", "i2": "NOT_RUN"}, out)
+        self.assertIn(b"k = 2\r\nraw = \xff\xfe\r\n", seen)  # the file really was mutated while the cut run ran
+        self.assertEqual(len(fake.mutated_calls()), 2)
+        self.assertEqual(self.read(rel), body)  # back, byte for byte
+        self.assertEqual(hashlib.sha256(self.read(rel)).hexdigest(), before)
+        self.assertEqual(self.status(), "")
+        # 4.2: a cut baseline: no file was mutated, nothing to restore, the tree is clean and every id is NOT_RUN
+        fake = Fake(self.root, lambda py, mods, mutated: PASS if mutated else HANG, watch=[rel])
+        code, out, err = self.call(self.argv(extra=["--budget", "100"]), execute=fake, clock=StepClock())
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertEqual(verdicts(out), {"i1": "NOT_RUN", "i2": "NOT_RUN"}, out)
+        self.assertEqual(fake.mutated_calls(), [])
+        self.assertEqual(len(fake.calls), 2)  # the one baseline, on both interpreters
+        self.assertEqual(self.read(rel), body)
+        self.assertEqual(self.status(), "")
+        # a run the budget does not let start never writes the mutation
+        fake = Fake(self.root, lambda py, mods, mutated: PASS, watch=[rel])
+        code, out, err = self.call(self.argv(extra=["--budget", "100"]), execute=fake, clock=StepClock({2: 100}))
+        self.assertEqual(verdicts(out), {"i1": "NOT_RUN", "i2": "NOT_RUN"}, out)  # reading 1: the baseline, 2: i1's run
+        self.assertEqual((len(fake.calls), fake.mutated_calls()), (2, []))
+        self.assertEqual(self.read(rel), body)
+        self.assertEqual(self.status(), "")
+
+    def test_budget_pc1_rows(self):  # row 7.1 (K3): what execute raises that is no Exception: today's behaviour, no catch-all
+        # Today (Q-REC32-1 (a), plan :430 "propagates out of main() as today"): _run_pair catches Exception only, so the thread
+        # of the run ends on the exception (threading.excepthook gets it) and leaves no Result: _run_pair hands on [None, None].
+        # Baseline path: ``bad = [r for r in results if not r.passed]`` (outside baseline's try) raises an AttributeError that
+        # nothing of _run_rows or main() catches: it escapes main() (a traceback, exit 1 of the interpreter), no line, no output.
+        # Mutated path: _verdict raises the same kind of AttributeError in _one_row, which the one ``except Exception`` of _run_rows
+        # around _one_row turns into the ERROR line of the id (exit 1); _mutated_run's ``finally`` has put the file back.
+        # (The budget left, 1500 s, is more than --timeout, 900 s: ``run`` itself does not read ``timed_out`` of a Result here.)
+        # Budget left at or below --timeout (F-20261215-89mt, owner Q-REC32-1 (a) "as today": no production change, pinned as it
+        # is): ``run`` reads ``timed_out`` of the two Results right after ``_run_pair`` (``remaining <= timeout and any(r.timed_out
+        # ...)``), so the AttributeError is raised inside ``run``, before ``_verdict`` could. Baseline path: ``baseline()``'s one
+        # ``except Exception`` around ``run`` keeps it as the reason the unit failed, and each id gets its own line ``iK: ERROR |
+        # baseline failed: <its KILL module>: AttributeError: ...``; nothing is mutated, the part goes on to the end (exit 1).
+        # Mutated path: ``_mutated_run``'s ``except Exception`` (the mutation was written, its ``finally`` puts the file back)
+        # gives the line ``iK: ERROR | AttributeError: ...``, the same text as the ``_run_rows`` handler gives above (exit 1).
+        # (--budget 900 is the boundary: remaining equals --timeout, and ``<=`` holds.)
+        self.repo()
+        group = getattr(builtins, "Base" + "Exception" + "Group", None)  # absent on 3.9
+        for label, make in (("a BaseException that is no group", lambda: SeamStop("seam")),
+                            ("a thread that ends on SystemExit", lambda: SystemExit(3)),
+                            ("the group type", lambda: group("seam", [SeamStop("inner")]))):
+            with self.subTest(label):
+                if group is None and label == "the group type":
+                    self.skipTest("the group type of PC1 row K3 does not exist on this interpreter (new in Python 3.11)")
+                for phase in ("baseline", "mutated"):
+                    self.pc1_phase(label + ", " + phase, make(), phase)
+                for budget in (100, ci_mutants.DEFAULT_TIMEOUT):  # the budget left is at or below --timeout
+                    for phase in ("baseline", "mutated"):
+                        self.pc1_phase("%s, %s, budget %d" % (label, phase, budget), make(), phase, budget)
+
+    def pc1_phase(self, label, exc, phase, budget=None):
+        """One run of the SIMPLE part whose ``execute`` raises ``exc`` in every unmutated run (phase ``baseline``) or in every
+        mutated run (phase ``mutated``), on both interpreters. ``budget`` None: the default budget (1500 s, more than --timeout);
+        else --budget of that many seconds (at or below --timeout, 900 s: the case of F-20261215-89mt)."""
+        seen = []
+
+        def policy(py, mods, mutated):
+            if mutated == (phase == "mutated"):
+                raise exc
+            return PASS
+        fake = Fake(self.root, policy)
+        path = os.path.join(self.tmp, "github_output_%d" % next(COUNTER))
+        argv = self.argv(extra=[] if budget is None else ["--budget", str(budget)])
+        if phase == "baseline" and budget is None:
+            out, err = io.StringIO(), io.StringIO()
+            with mock.patch.object(threading, "excepthook", seen.append), contextlib.redirect_stdout(out), \
+                    contextlib.redirect_stderr(err), mock.patch.object(ci_mutants, "IDS_PER_PART", self.ipp):
+                with self.assertRaises(AttributeError) as caught:  # not exc: exc only ended its thread
+                    ci_mutants.main(argv, root=self.root, execute=fake, env={"GITHUB_OUTPUT": path}, clock=StepClock())
+            self.assertEqual(str(caught.exception), "'NoneType' object has no attribute 'passed'", label)
+            self.assertEqual([m.group(0) for m in LINE.finditer(out.getvalue())], [], label)  # no result line at all
+            self.assertEqual(err.getvalue(), "", label)
+            self.assertFalse(os.path.exists(path), label)  # no ``lines_1`` output
+            self.assertEqual(len(seen), 2, label)  # the first baseline's two runs; main() ended before the second tuple
+            self.assertEqual(len(fake.calls), 2, label)
+            self.assertEqual(fake.mutated_calls(), [], label)
+        else:
+            with mock.patch.object(threading, "excepthook", seen.append):
+                code, out, err = self.call(argv, execute=fake, clock=StepClock(), env={"GITHUB_OUTPUT": path})
+            error = "AttributeError: 'NoneType' object has no attribute 'timed_out'"
+            if phase == "baseline":  # (a budget at or below --timeout only) each id has the line of the baseline of its KILL module
+                want = ["i1: ERROR | baseline failed: tests.test_a: " + error, "i2: ERROR | baseline failed: tests.test_b: " + error]
+                calls, mutated_calls = 4, 0  # the two baselines, each on both interpreters; no id ran, nothing was mutated
+            else:
+                want = ["i1: ERROR | " + error, "i2: ERROR | " + error]
+                calls, mutated_calls = 8, 4  # two baselines and two ids, each on both interpreters
+            self.assertEqual((code, err), (1, ""), (label, out))
+            self.assertEqual([m.group(0) for m in LINE.finditer(out)], want, label)
+            with open(path, encoding="utf-8") as fh:  # the part wrote its lines: the ERROR lines are what the summary reads
+                m = re.fullmatch(r"lines_1=(zlib1:[A-Za-z0-9+/]*={0,2})\n", fh.read())
+            self.assertIsNotNone(m, label)
+            self.assertEqual(unwire(m.group(1)), want, label)
+            self.assertEqual(len(seen), 4, label)  # four threads end on exc: two pairs of runs (the two baselines, or i1's and i2's)
+            self.assertEqual(len(fake.calls), calls, label)
+            self.assertEqual(len(fake.mutated_calls()), mutated_calls, label)
+        self.assertEqual({a.exc_type for a in seen}, {type(exc)}, label)
+        self.assertEqual(self.status(), "", label)
+        self.assertEqual(self.read("src/a.py"), BASE_FILES["src/a.py"].encode(), label)
+        self.assertEqual(self.read("src/b.py"), BASE_FILES["src/b.py"].encode(), label)
+
+
+class BudgetPointsTest(WireFx):
+    """Row 2: where the budget runs out. The product is point x number of ids x the id the point falls on (nothing is sampled:
+    the whole product runs). The filter: a ``baseline`` point comes before every id, so it falls on id 1 only (every id is then
+    NOT_RUN); ``id`` points are reached in the plain part (ids with no recorded tests, one baseline); ``fallback`` points need an
+    id with recorded tests whose targeted run SURVIVED, so they are reached in the targeted part only, where each id has its own
+    KILL tuple (a fallback baseline runs once per tuple). The runner reads the clock once before each run: the plain part's run k
+    is reading k (1 the baseline, 1 + j the run of id j), the targeted part's id j has its recorded tests at 3j - 1, its
+    fallback baseline at 3j and its whole-module run at 3j + 1. ``over`` is a reading past the budget, ``at`` a reading exactly at
+    it (nothing left), ``during`` a run that times out when its timeout is the budget left."""
+    BUDGET = 100
+    IDS = ("g1", "g2", "g3", "g4")
+    OLD_NEW = {"g1": ("a + b", "a - b"), "g2": ("VERSION = 1", "VERSION = 2"), "g3": ("return a", "return 0 + a"),
+               "g4": ("def add", "def sum")}
+    MARK = {"g1": b"a - b", "g2": b"VERSION = 2", "g3": b"return 0 + a", "g4": b"def sum"}  # what src/a.py holds when it is mutated
+    MODULES = {"g1": ("tests.test_a",), "g2": ("tests.test_a", "tests.test_c"), "g3": ("tests.test_c", "tests.test_a"),
+               "g4": ("tests.test_a", "tests.test_b")}  # four distinct KILL tuples
+    FPS = {"g1": "5d6a52b8a1524f34", "g2": "02fb279a411be17b", "g3": "40acbcd113a94e7c", "g4": "e86c37c7e26878c2"}
+    PLAIN_POINTS = ("baseline-over", "baseline-at", "baseline-during", "id-over", "id-at", "id-during")
+    TARGETED_POINTS = ("fallback-over", "fallback-at", "fallback-during")
+    KILLED = "%s: KILLED | 3.9 Ran 3 tests FAILED ; 3.13 Ran 3 tests FAILED ; tests=-"
+    KILLED_FALLBACK = "%s: KILLED | modules (targeted SURVIVED) ; 3.9 Ran 3 tests FAILED ; 3.13 Ran 3 tests FAILED ; tests=-"
+    NOT_RUN = "%s: NOT_RUN | budget"
+
+    def build(self, scenario, n):
+        rows = {i: ("src/a.py",) + self.OLD_NEW[i] for i in self.IDS[:n]}
+        if scenario == "plain":
+            self.repo({TABLE: table(rows, {i: ("tests.test_a",) for i in rows})})
+        else:  # every id is STALE (src/a.py changed after the proofs) and has the recorded test TEST_A
+            self.proofed({i: (self.FPS[i], (TEST_A,)) for i in rows}, change=A_CHANGE,
+                         tables={TABLE: table(rows, {i: self.MODULES[i] for i in rows})})
+        self.original = self.read("src/a.py")
+
+    def test_budget_points(self):  # row 2, generated; every expected line is written from the rule, not from a run
+        cells = 0
+        for scenario, points in (("plain", self.PLAIN_POINTS), ("targeted", self.TARGETED_POINTS)):
+            for n in (1, 2, 3, 4):
+                self.build(scenario, n)
+                for point in points:
+                    for j in range(1, n + 1):
+                        if point.startswith("baseline") and j != 1:
+                            continue  # the filter: a baseline point falls before id 1
+                        cells += 1
+                        with self.subTest(scenario=scenario, point=point, n=n, j=j):
+                            self.cell(scenario, point, n, j)
+        self.assertEqual(cells, 4 * 3 + 10 * 3 + 10 * 3)  # 72: 12 baseline cells, 30 id cells, 30 fallback cells
+
+    def cell(self, scenario, point, n, j):
+        ids, targeted = self.IDS[:n], scenario == "targeted"
+        kind = point.split("-")[1]
+        index = 1 if point.startswith("baseline") else 1 + j if point.startswith("id") else 3 * j
+        at = {index: {"over": self.BUDGET + 5, "at": self.BUDGET}[kind]} if kind in ("over", "at") else {}
+        fallback_modules = self.MODULES[ids[j - 1]]
+
+        def policy(py, mods, mutated):
+            if not mutated:
+                return HANG if point == "baseline-during" or (point == "fallback-during" and mods == fallback_modules) else PASS
+            if point == "id-during" and self.MARK[ids[j - 1]] in self.read("src/a.py"):
+                return HANG
+            return PASS if mods == (TEST_A,) else FAIL  # the recorded test survives, the whole modules kill
+        fake, clock = Fake(self.root, policy), StepClock(at)
+        argv = self.argv(mode="push" if targeted else "full", extra=["--budget", str(self.BUDGET)])
+        code, out, err = self.call(argv, execute=fake, clock=clock)
+        done = self.KILLED_FALLBACK if targeted else self.KILLED
+        want = [done % i for i in ids[:j - 1]] + [self.NOT_RUN % i for i in ids[j - 1:]]
+        self.assertEqual([m.group(0) for m in LINE.finditer(out)], want, out)
+        self.assertEqual((code, err), (0, ""), out)  # a NOT_RUN line is no ERROR: the summary fails on it, the run does not
+        calls = {"baseline-over": 0, "baseline-at": 0, "baseline-during": 2, "id-over": 2 + 2 * (j - 1), "id-at": 2 + 2 * (j - 1),
+                 "id-during": 2 + 2 * j, "fallback-over": 4 + 6 * (j - 1), "fallback-at": 4 + 6 * (j - 1),
+                 "fallback-during": 6 + 6 * (j - 1)}[point]
+        self.assertEqual(len(fake.calls), calls)  # nothing starts after the cut, and no run of the cut id mutates its file
+        self.assertEqual({c[3] for c in fake.calls}, {self.BUDGET} if calls else set())  # the budget left, 100 s, is the timeout
+        reads = 2 if point.startswith("baseline") else 2 + j if point.startswith("id") else 3 * j + 1
+        self.assertEqual(clock.readings, reads)  # the entry of main, each run's start, and none once the budget is spent
+        self.assertEqual(self.read("src/a.py"), self.original)
+        self.assertEqual(self.status(), "")
+
+    # ---- F-20261215-wypp (Q-REC32-2 (a)): after a cut, an id that needs no test run keeps its own line ----------------------
+    ERROR_PATH = "%s: ERROR | path 'src/missing.py' is not a tracked regular file"
+    ERROR_FAILED = "%s: ERROR | baseline failed: tests.test_a failed on 3.9 Ran 3 tests FAILED and 3.13 Ran 3 tests FAILED"
+    ERROR_FAILED_G3 = ("%s: ERROR | baseline failed: tests.test_c tests.test_a failed on 3.9 Ran 3 tests FAILED and "
+                       "3.13 Ran 3 tests FAILED")  # F-20261215-bpn6: the KILL tuple of g3 (MODULES) fails unmutated
+    ERROR_DIRTY = "%s: ERROR | the tree is not clean (1 entries, first: ?? litter.txt) after the baseline"
+    KILLED_TARGETED_FAILED = ("%s: KILLED | modules (targeted baseline failed) ; 3.9 Ran 3 tests FAILED ; "
+                              "3.13 Ran 3 tests FAILED ; tests=-")
+    # F-20261215-7wky: the two no-run verdicts of _one_row (its old text is not in the file exactly once; its path no longer opens)
+    NOT_APPLIED_0 = "%s: NOT_APPLIED | 0 matches of old in src/a.py"
+    NOT_APPLIED_2 = "%s: NOT_APPLIED | 2 or more matches of old in src/b.py"
+    ERROR_UNSAFE = "%s: ERROR | path 'src/b.py' changed after the check (it has more than one hard link)"
+
+    def test_budget_cut_keeps_errors(self):  # F-20261215-wypp, 7wky, xucz, bpn6: generated, the whole product, nothing sampled
+        """The rule: once the budget has cut the part, an id that would have run is ``NOT_RUN | budget``; an id that needs no test
+        run keeps its own line (its path is refused, or the baseline of its first run failed, or the tree is dirty: ERROR; its old
+        text is not in its file exactly once: NOT_APPLIED; its file no longer opens as the checked regular file: ERROR; it has
+        recorded tests and both their baseline and the baseline of its KILL modules failed before the cut: ERROR, from the cache); ids done
+        before the cut keep their lines; ``run`` exits 1 when any line is an ERROR and 0 when there is none (NOT_RUN and
+        NOT_APPLIED are no ERROR).
+        The product is the problem of one id x its position (before or after the cut point in the order of the part) x where the
+        cut falls (``baseline``: the second baseline of the part's up-front baselines is refused by the clock; ``id``: the mutated
+        run of id g2 times out with the budget left as its timeout). Three ids, g1 g2 g3; the id with the problem (the probe) is g1
+        before the cut point and g3 after it; g2 is the id the cut falls on in the ``id`` cuts. In the ``baseline`` cuts the three
+        ids have three distinct first runs, ordered so that the probe's is the first to be baselined (test_a, then the others:
+        the baselines run in sorted order, the first runs and the second is refused), so a failing baseline of the probe is
+        buildable after the cut point as well. Problems: ``none`` (the probe would run), ``path`` (its path is no tracked file),
+        ``fail`` (the baseline of its KILL modules fails, it has no recorded tests), ``fail_tests`` (its recorded test fails
+        unmutated, so it falls back to its KILL modules and would run), ``fail_both`` (its recorded test fails unmutated and so
+        does its KILL tuple: in the ``baseline`` cuts that tuple was never baselined (the cut falls before it), so the id would
+        still have run: NOT_RUN; in the ``id`` cuts the KILL tuple is also the first run of the sibling id g3 (probe g1) or g1
+        (probe g3), which has no recorded tests, so it was baselined up front and failed: the probe ends in the cached ERROR
+        after the cut as before it, and so does the sibling), ``absent`` (its old text is not in its file: 0 matches),
+        ``twice`` (its old text is in its file twice: 2 or more matches), ``unsafe`` (its file gets a second hard link after the
+        path check, while the first baseline runs: the open refuses it), ``dirty`` (the tree is dirty after the up-front
+        baselines: a baseline run writes litter.txt; that is a problem of the whole part, not of one id, so every id is an ERROR
+        whatever its position). The one filter, the cells that cannot be built: ``dirty`` x ``id`` (the dirty tree ends every id
+        before any id runs, so no id can be cut): 9 x 2 x 2 - 2 = 34 cells. The expected lines and exit codes below are written
+        by hand from the rule."""
+        K, N, P, F, D, T = (self.KILLED, self.NOT_RUN, self.ERROR_PATH, self.ERROR_FAILED, self.ERROR_DIRTY,
+                            self.KILLED_TARGETED_FAILED)
+        F3 = self.ERROR_FAILED_G3
+        A, B, U = self.NOT_APPLIED_0, self.NOT_APPLIED_2, self.ERROR_UNSAFE
+        want = {  # (problem, position, cut): ((line of g1, of g2, of g3), exit code of run)
+            ("none", "before", "baseline"): ((N, N, N), 0), ("none", "after", "baseline"): ((N, N, N), 0),
+            ("path", "before", "baseline"): ((P, N, N), 1), ("path", "after", "baseline"): ((N, N, P), 1),
+            ("fail", "before", "baseline"): ((F, N, N), 1), ("fail", "after", "baseline"): ((N, N, F), 1),
+            ("fail_tests", "before", "baseline"): ((N, N, N), 0), ("fail_tests", "after", "baseline"): ((N, N, N), 0),
+            ("fail_both", "before", "baseline"): ((N, N, N), 0), ("fail_both", "after", "baseline"): ((N, N, N), 0),
+            ("absent", "before", "baseline"): ((A, N, N), 0), ("absent", "after", "baseline"): ((N, N, A), 0),
+            ("twice", "before", "baseline"): ((B, N, N), 0), ("twice", "after", "baseline"): ((N, N, B), 0),
+            ("unsafe", "before", "baseline"): ((U, N, N), 1), ("unsafe", "after", "baseline"): ((N, N, U), 1),
+            ("dirty", "before", "baseline"): ((D, D, D), 1), ("dirty", "after", "baseline"): ((D, D, D), 1),
+            ("none", "before", "id"): ((K, N, N), 0), ("none", "after", "id"): ((K, N, N), 0),
+            ("path", "before", "id"): ((P, N, N), 1), ("path", "after", "id"): ((K, N, P), 1),
+            ("fail", "before", "id"): ((F, N, N), 1), ("fail", "after", "id"): ((K, N, F), 1),
+            ("fail_tests", "before", "id"): ((T, N, N), 0), ("fail_tests", "after", "id"): ((K, N, N), 0),
+            ("fail_both", "before", "id"): ((F, N, F), 1), ("fail_both", "after", "id"): ((F3, N, F3), 1),
+            ("absent", "before", "id"): ((A, N, N), 0), ("absent", "after", "id"): ((K, N, A), 0),
+            ("twice", "before", "id"): ((B, N, N), 0), ("twice", "after", "id"): ((K, N, B), 0),
+            ("unsafe", "before", "id"): ((U, N, N), 1), ("unsafe", "after", "id"): ((K, N, U), 1),
+        }
+        seen = []
+        for problem, position, cut in itertools.product(("none", "path", "fail", "fail_tests", "fail_both", "absent", "twice", "unsafe",
+                                                         "dirty"),
+                                                        ("before", "after"), ("baseline", "id")):
+            if problem == "dirty" and cut == "id":
+                continue  # the one filter, see the docstring
+            seen.append((problem, position, cut))
+            lines, code = want[(problem, position, cut)]
+            with self.subTest(problem=problem, position=position, cut=cut):
+                self.cut_cell(problem, position, cut, [t % i for t, i in zip(lines, ("g1", "g2", "g3"))], code)
+        self.assertEqual(sorted(seen), sorted(want))
+        self.assertEqual(len(seen), 34)
+
+    def cut_cell(self, problem, position, cut, want, code):
+        probe = "g1" if position == "before" else "g3"
+        targeted = problem in ("fail_tests", "fail_both")
+        rows = {i: ("src/a.py",) + self.OLD_NEW[i] for i in ("g1", "g2", "g3")}
+        if problem == "path":
+            rows[probe] = ("src/missing.py",) + self.OLD_NEW[probe]
+        elif problem == "absent":
+            rows[probe] = ("src/a.py", "NOT IN THE FILE", "x")  # 0 matches
+        elif problem == "twice":
+            rows[probe] = ("src/b.py", "o", "x")  # src/b.py is "X = 'one'\nY = 'two'\n": two o, so 2 or more matches
+        elif problem == "unsafe":
+            rows[probe] = ("src/b.py", "'two'", "'three'")  # (one match; the open of the file is what fails)
+        if cut == "baseline":  # three distinct first runs: the probe's is baselined first, the second is refused by the clock
+            kill = ({"g1": ("tests.test_a",), "g2": ("tests.test_b",), "g3": ("tests.test_c",)} if position == "before"
+                    else {"g1": ("tests.test_b",), "g2": ("tests.test_c",), "g3": ("tests.test_a",)})
+        else:  # one first run for every id but a ``fail`` probe, whose KILL modules fail unmutated
+            kill = {i: ("tests.test_b",) for i in rows}
+            if problem == "fail":
+                kill[probe] = ("tests.test_a",)
+        if targeted:
+            kill[probe] = self.MODULES[probe]  # the fingerprint of FPS is that of the row with these modules
+            if problem == "fail_both" and cut == "id":  # the sibling (no recorded tests) shares the tuple: baselined up front
+                kill["g3" if position == "before" else "g1"] = self.MODULES[probe]
+            self.proofed({probe: (self.FPS[probe], (TEST_A,))}, change=A_CHANGE, tables={TABLE: table(rows, kill)})
+        else:
+            self.repo({TABLE: table(rows, kill)})
+        original = self.read("src/a.py")
+        old_ns = 10 ** 18  # an old mtime: any write to a file changes it
+        for rel in ("src/a.py", "src/b.py"):
+            os.utime(os.path.join(self.root, rel), ns=(old_ns, old_ns))
+
+        def policy(py, mods, mutated):
+            if not mutated:
+                if problem == "dirty":
+                    self.put("litter.txt", "x")  # a baseline run leaves a file behind: the tree is dirty after the baselines
+                if problem == "unsafe":  # the path check is past: the probe's file gets a second hard link (in .git: tree clean)
+                    try:
+                        os.link(os.path.join(self.root, "src/b.py"), os.path.join(self.root, ".git", "b-link"))
+                    except FileExistsError:
+                        pass  # the other interpreter's thread made it first (the two runs of a baseline are concurrent)
+                if ((problem == "fail" and mods == ("tests.test_a",)) or (targeted and mods == (TEST_A,))
+                        or (problem == "fail_both" and mods == self.MODULES[probe])):
+                    return FAIL
+                return PASS
+            if self.MARK["g2"] in self.read("src/a.py"):  # the run of g2 times out: the budget left was its timeout
+                return HANG
+            return FAIL  # every other id is killed
+        fake = Fake(self.root, policy)
+        clock = StepClock({2: self.BUDGET + 5} if cut == "baseline" else {})  # reading 2: the second baseline is past the budget
+        argv = self.argv(mode="push" if targeted else "full", extra=["--budget", str(self.BUDGET)])
+        got_code, out, err = self.call(argv, execute=fake, clock=clock)
+        self.assertEqual([m.group(0) for m in LINE.finditer(out)], want, out)
+        self.assertEqual((got_code, err), (code, ""), out)
+        if cut == "baseline":
+            self.assertEqual(len(fake.calls), 2)  # the first baseline on both interpreters; nothing starts after the cut
+            self.assertEqual(clock.readings, 3)  # the entry of main, the first baseline, the refused one
+            for rel in ("src/a.py", "src/b.py"):  # no id ran: a cut id's file is read, never written (not even its own bytes back)
+                self.assertEqual(os.stat(os.path.join(self.root, rel)).st_mtime_ns, old_ns, rel)
+        self.assertEqual(self.read("src/a.py"), original)
+        self.assertEqual(self.read("src/b.py"), BASE_FILES["src/b.py"].encode())  # no cell writes the probe's file either
+        self.assertEqual(self.status().split(), ["??", "litter.txt"] if problem == "dirty" else [])
+
+    def test_budget_cut_two_baselines(self):  # F-20261215-wypp and se4j: the up-front baselines of two distinct first runs
+        self.repo()  # SIMPLE: i1 runs tests.test_a, i2 runs tests.test_b: two distinct first runs, baselined in that order
+        argv = self.argv(extra=["--budget", str(self.BUDGET)])
+        # the first fails and the second is refused by the clock: i1 keeps its ERROR line, i2 is NOT_RUN, exit 1
+        fake = Fake(self.root, lambda py, mods, mutated: FAIL if mods == ("tests.test_a",) else PASS)
+        clock = StepClock({2: self.BUDGET + 5})
+        code, out, err = self.call(argv, execute=fake, clock=clock)
+        self.assertEqual([m.group(0) for m in LINE.finditer(out)],
+                         [self.ERROR_FAILED % "i1", self.NOT_RUN % "i2"], out)
+        self.assertEqual((code, err), (1, ""), out)
+        self.assertEqual(len(fake.calls), 2)  # the first baseline only
+        self.assertEqual(clock.readings, 3)
+        # the first is refused by the clock: every id is NOT_RUN and the second never starts (the part ends there), exit 0
+        fake = Fake(self.root, lambda py, mods, mutated: PASS)
+        clock = StepClock({1: self.BUDGET + 5})
+        code, out, err = self.call(argv, execute=fake, clock=clock)
+        self.assertEqual([m.group(0) for m in LINE.finditer(out)], [self.NOT_RUN % "i1", self.NOT_RUN % "i2"], out)
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertEqual(fake.calls, [])  # no run of any kind: execute is not called again after the cut
+        self.assertEqual(clock.readings, 2)  # the entry of main and the first baseline: the clock is not read again
+        self.assertEqual(self.status(), "")
+
+    def test_budget_cut_stopped_stays_error(self):  # F-20261215-wypp: the ``stopped`` case, read from _run_rows
+        # An id that ends in a dirty tree stops the part: its own line is the ERROR of the tree (even when its run was the one
+        # the budget cut, so its NOT_RUN is replaced) and every later id is ``ERROR | not run: ...``, never NOT_RUN: ``stopped``
+        # comes before the cut in _run_rows. The verdict of the stopped case after a cut is ERROR, and run exits 1.
+        self.build("plain", 3)
+
+        def policy(py, mods, mutated):
+            if not mutated:
+                return PASS
+            if self.MARK["g2"] in self.read("src/a.py"):
+                self.put("litter.txt", "x")  # g2's run leaves a file behind and times out
+                return HANG
+            return FAIL
+        fake, clock = Fake(self.root, policy), StepClock()
+        code, out, err = self.call(self.argv(extra=["--budget", str(self.BUDGET)]), execute=fake, clock=clock)
+        self.assertEqual([m.group(0) for m in LINE.finditer(out)],
+                         [self.KILLED % "g1", "g2: ERROR | the tree is not clean (1 entries, first: ?? litter.txt) after this id",
+                          "g3: ERROR | not run: the tree is not clean after g2"], out)
+        self.assertEqual((code, err), (1, ""), out)
+        self.assertEqual(self.read("src/a.py"), self.original)
+        self.assertEqual(self.status().split(), ["??", "litter.txt"])
 
 
 # the sha256 of the pull-request job's text on origin/main at 22b9cb2 (the job Task CI3 leaves unchanged)

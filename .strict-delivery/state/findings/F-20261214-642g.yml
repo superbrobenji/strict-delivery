@@ -1,0 +1,31 @@
+schema: finding/1
+id: F-20261214-642g
+status: closed
+source: C-a.2 review 2b (records/ca-2-review-2b.md, unrelated); assigned to CI30.T, which re-seams this test
+severity: LOW
+class: "guard tests passing a path outside their sandbox: the GITHUB_OUTPUT path matrix of tests/test_ci_mutants.py (os.chdir(box) at :2994 claims a relative path resolves in the sandbox; _write_output opens / with dir_fd, so an accepted relative path lands in /)"
+siblings: []
+cites:
+  - file: tests/test_ci_mutants.py
+    lines: 2990-3016
+    sha: 4dfa1c6df0c8c6fd014549ffb0ff757165d0eee2
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: CI30.T
+pin: null
+ruling: null
+evidence:
+  - f544c21dba93b54b08655c0a94aeb7a1aa0bfbdf
+history:
+  - status: open
+    sha: 4dfa1c6df0c8c6fd014549ffb0ff757165d0eee2
+    by: stream-records
+  - status: closed
+    sha: f544c21dba93b54b08655c0a94aeb7a1aa0bfbdf
+    by: stream-records
+review_round: 2
+caused_by_change: false
+dimension: guard tests passing a path outside their sandbox
+resolved_by: 2026-10-31-strict-delivery-framework

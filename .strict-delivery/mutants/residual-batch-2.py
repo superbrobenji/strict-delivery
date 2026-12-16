@@ -3,16 +3,16 @@
 # arguments carry none (:84.1, :100). Every kept id is a non-guard condition, so GUARD is empty. The helper's own guard
 # conditions (its refusals and skips) are never weakened; each is listed as a dropped id.
 M = {
-    'RS01': ('tests/root_swap.py', '        dns[:] = [d for d in dns if d != ".git"]\n', '        dns[:] = [d for d in dns if d == ".git"]\n'),
-    'RS03': ('tests/root_swap.py', '            elif os.path.isfile(p):\n', '            elif not os.path.isfile(p):\n'),
-    'RS05': ('tests/root_swap.py', '        if self.kind == "symlink-in":\n', '        if self.kind != "symlink-in":\n'),
-    'RS06': ('tests/root_swap.py', '        elif self.kind == "symlink-out":\n', '        elif self.kind != "symlink-out":\n'),
-    'RS07': ('tests/root_swap.py', '        elif self.kind == "file":\n', '        elif self.kind != "file":\n'),
-    'RS08': ('tests/root_swap.py', '        if self.peer is not None:\n', '        if self.peer is None:\n'),
-    'RS10': ('tests/root_swap.py', '        if not self.inside:\n', '        if self.inside:\n'),
-    'RS12': ('tests/root_swap.py', '            if WRITE_AT[moment] > FIXTURE_WRITES[caller]:\n', '            if WRITE_AT[moment] >= FIXTURE_WRITES[caller]:\n'),
-    'RS13': ('tests/root_swap.py', 'if c[0] == caller and (c[0], c[1]) not in PINNED]', 'if c[0] == caller and (c[0], c[1]) in PINNED]'),
-    'RS27': ('tests/root_swap.py', 'dir_fd, short or unbuildable(kind)))', 'dir_fd, short and unbuildable(kind)))'),
+    # dropped RS01: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped RS03: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped RS05: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped RS06: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped RS07: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped RS08: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped RS10: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped RS12: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped RS13: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped RS27: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped RS14: guard of a shared test helper, not weakened (stream-common :74): _str, the exact-type check of every public parameter
     # dropped RS15: guard of a shared test helper, not weakened (stream-common :74): _below, the strict containment of a path in the sandbox
     # dropped RS16: guard of a shared test helper, not weakened (stream-common :74): unbuildable, the os.mkfifo reason
@@ -29,11 +29,6 @@ M = {
 }
 GUARD = ()
 KILL = {
-    'RS01': ('tests.test_managed',), 'RS03': ('tests.test_managed',),
-    'RS05': ('tests.test_managed',), 'RS06': ('tests.test_managed',),
-    'RS07': ('tests.test_managed',), 'RS08': ('tests.test_managed',),
-    'RS10': ('tests.test_managed',), 'RS12': ('tests.test_managed',),
-    'RS13': ('tests.test_managed',), 'RS27': ('tests.test_managed',),
 }
 # dropped RS02: proven e8a238e6, owner 3b / V2-64
 # dropped RS04: proven e8a238e6, owner 3b / V2-64

@@ -1,0 +1,31 @@
+schema: finding/1
+id: F-20261215-tqtc
+status: closed
+source: C-a PR 1 final review (records/ca-pr1-final-review.md, B)
+severity: LOW
+class: "comments that state the cell rule's events: .github/workflows/strict-delivery.yml:47 (the label takes effect at the next push or reopen; the ready event now reads it too), tests/test_self_adoption.py:705 (3.9 cells only off an unlabelled pull request; a draft drops them too)"
+siblings: []
+cites:
+  - file: .github/workflows/strict-delivery.yml
+    lines: 44-50
+    sha: 765c98f3520918932270bada1b234394847e4dce
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: C-a.1
+pin: null
+ruling: null
+evidence:
+  - 83d7b80947d3
+history:
+  - status: open
+    sha: 725c3d09498bcc5919832c981a0bd10834020913
+    by: stream-records
+  - status: closed
+    sha: 83d7b80947d3
+    by: stream-records
+review_round: 1
+caused_by_change: true
+dimension: comments that state the cell rule's events
+resolved_by: 2026-10-31-strict-delivery-framework

@@ -38,6 +38,12 @@ ASCII identifier path makes every file one). The ids are then PROVEN only when n
 A table or a proof file under ``.strict-delivery`` is data, not code: it is no ``.py`` file of that set. A module that cannot
 be read or parsed (also under such a prefix) makes the id STALE (dependency unknown).
 
+Many rows of one command: ``stale_reason(..., cache=PlanCache())`` gives the answer it gives without a cache and reads
+less. A ``PlanCache`` holds, for one root and head (``stale_reason`` binds it at its first call and refuses another), the
+tracked set, the tree problem and ``git rev-parse HEAD`` once each, each file's import list once and each closure once per
+(roots tuple, only_tests); a refusal (unreadable, oversized or unparsable file) is kept as an answer too, so every row that
+reaches the file sees it. It lives for one command and is never written to disk; ``cache=None`` reads all again per row.
+
 To drop a stale proof a person deletes its line from the proof file (or the file): a deleted line only means no proof, so the
 id is STALE ("no proof recorded") and runs again; ``record`` refuses a proof file that names an id which is not in the table.
 An id outside the id grammar (``[A-Za-z0-9][A-Za-z0-9._-]{0,63}``) in a proof file, a table (M or KILL) or a log line is refused.
@@ -550,12 +556,85 @@ def _imports(tree, rel):
     return [n for n in names if n], wide
 
 
-def _closure(root, roots, tracked, only_tests):
+def _file_imports(root, rel):
+    """(names, wide) of ``_imports`` for the tracked file ``rel``: read (never followed, at most MAX_MODULE_BYTES) and parsed;
+    _Unsafe with the finished reason ``<rel> <why>`` when it cannot be."""
+    try:
+        got = _read_file(root, rel.split("/"), MAX_MODULE_BYTES)
+        tree = ast.parse(got[0]) if got else None
+    except _Unsafe as unsafe:
+        raise _Unsafe("%s %s" % (rel, unsafe))
+    except (SyntaxError, ValueError, MemoryError, RecursionError):
+        raise _Unsafe("%s cannot be parsed" % rel)
+    if tree is None:
+        raise _Unsafe("%s cannot be read" % rel)
+    return _imports(tree, rel)
+
+
+class PlanCache:
+    """The reads of one command about one root and one head, kept so that the second row does not repeat them: the tracked
+    set (``git ls-files``), the tree problem (``git status``) and ``git rev-parse HEAD``, each once; each file's import list
+    (``_file_imports``) once; each closure once per (roots tuple, only_tests). A refusal (_Unsafe) is kept like an answer, so
+    every row that reaches an unreadable file sees the same reason. ``stale_reason`` binds the cache to the root and head of
+    its first call and refuses another (_Refused). It lives for one command and is never written to disk; ``stale_reason``
+    without it (``cache=None``) reads everything again for every row. A file changed after the first row's read keeps the
+    first answer for the later rows (the uncached path reads it again); the tree problem is read at the first row that
+    reaches it and kept, so a change after it is not seen (on CI the checkout does not change during a plan). It has no
+    public method (``stale_reason`` is its one caller) and takes no parameter."""
+
+    def __init__(self):
+        self._bound = None
+        self._memo = {}
+
+    def _bind(self, root, head):
+        """Serve ``root`` at ``head`` from now on; _Refused when the cache was made for another root or head."""
+        if self._bound is None:
+            self._bound = (root, head)
+        elif self._bound != (root, head):
+            raise _Refused("cache was made for another root or head (a PlanCache serves one root and one head), got %s at %s" % (
+                _clean(root, 80), _clean(head, 80)))
+
+    def _once(self, key, make):
+        """The answer of ``make()`` for ``key``, made once; an _Unsafe it raises is kept and raised again, with its message."""
+        if key not in self._memo:
+            try:
+                self._memo[key] = (True, make())
+            except _Unsafe as unsafe:
+                self._memo[key] = (False, str(unsafe))
+        ok, value = self._memo[key]
+        if not ok:
+            raise _Unsafe(value)
+        return value
+
+    def _tracked_set(self):
+        return self._once(("tracked",), lambda: frozenset(_tracked(self._bound[0])))
+
+    def _head_output(self):
+        """(exit code, stdout) of ``git rev-parse HEAD``."""
+        return self._once(("head",), lambda: _git(self._bound[0], "rev-parse", "HEAD"))
+
+    def _tree_status(self):
+        return self._once(("tree",), lambda: _tree_problem(self._bound[0]))
+
+    def _imports_of(self, rel):
+        return self._once(("file", rel), lambda: _file_imports(self._bound[0], rel))
+
+    def _closure_of(self, roots, only_tests):
+        """``_closure`` of the tuple ``roots``, made once per (roots, only_tests)."""
+        return self._once(("closure", roots, only_tests),
+                          lambda: _closure(self._bound[0], list(roots), self._tracked_set(), only_tests, self._imports_of))
+
+
+def _closure(root, roots, tracked, only_tests, imports=None):
     """(paths, wide): the paths that ``roots`` (tracked paths) depend on: themselves, their packages' ``__init__.py`` and,
     for a ``.py`` file, every module it imports, transitively (only under ``tests/`` when ``only_tests``); ``wide`` the path
     prefixes of ``_imports`` (the tracked ``.py`` files under a prefix other than "" are followed too). The files an import
     could name are all listed, tracked or not: a dependency deleted later, or a repository file that comes to shadow a
-    standard module, then shows in the diff."""
+    standard module, then shows in the diff. ``imports`` is None (each file is read and parsed here) or the function of a
+    PlanCache that gives the (names, wide) of a file."""
+    if imports is None:
+        def imports(rel):
+            return _file_imports(root, rel)
     seen, listed, wide, todo = set(), set(), set(), list(roots)
     while todo:
         rel = todo.pop()
@@ -568,16 +647,7 @@ def _closure(root, roots, tracked, only_tests):
         todo.extend(init for init in ("/".join(parts[:i]) + "/__init__.py" for i in range(1, len(parts))) if init in tracked)
         if not rel.endswith(".py"):
             continue
-        try:
-            got = _read_file(root, parts, MAX_MODULE_BYTES)
-            tree = ast.parse(got[0]) if got else None
-        except _Unsafe as unsafe:
-            raise _Unsafe("%s %s" % (rel, unsafe))
-        except (SyntaxError, ValueError, MemoryError, RecursionError):
-            raise _Unsafe("%s cannot be parsed" % rel)
-        if tree is None:
-            raise _Unsafe("%s cannot be read" % rel)
-        names, spread = _imports(tree, rel)
+        names, spread = imports(rel)
         for prefix in sorted(spread - wide):
             todo.extend(f for f in sorted(tracked) if prefix and f.startswith(prefix) and _code(f))
         wide |= spread
@@ -590,15 +660,19 @@ def _closure(root, roots, tracked, only_tests):
     return seen | listed, wide
 
 
-def stale_reason(root, head, path, modules, proof, current_fingerprint):
+def stale_reason(root, head, path, modules, proof, current_fingerprint, cache=None):
     """"" when the id is PROVEN at ``head``, else the one-line reason it is STALE (see the module docstring). ``path`` is the
     target, ``modules`` the KILL tuple, ``proof`` None or the (sha, fingerprint, tests) tuple, ``current_fingerprint`` the
-    row's. Exact types only (_Refused otherwise)."""
+    row's, ``cache`` None (every read is made again) or an exact PlanCache of one command (the reads of the earlier rows are
+    reused; the answer is the same). Exact types only (_Refused otherwise)."""
     _exact("root", root, str)
     _exact("head", head, str)
     _exact("path", path, str)
     _exact("modules", modules, tuple, str)
     _exact("current_fingerprint", current_fingerprint, str)
+    if cache is not None and type(cache) is not PlanCache:
+        raise _Refused("cache must be None or an exact PlanCache (a subclass or another type is refused), got type %s" % (
+            _clean(type(cache).__name__, 40)))
     if SHA.fullmatch(head) is None:
         raise _Refused("head must be 40 or 64 lowercase hex digits, got %s" % _clean(head, 80))
     if PATH_CHARS.fullmatch(path) is None or any(p in ("", ".", "..") or p.startswith("-") for p in path.split("/")):
@@ -612,6 +686,8 @@ def stale_reason(root, head, path, modules, proof, current_fingerprint):
         _exact("proof tests", proof[2], tuple, str)
         if SHA.fullmatch(proof[0]) is None or FP.fullmatch(proof[1]) is None or _tests_problem(proof[2], None):
             raise _Refused("proof must hold a sha, a fingerprint and tests of the grammar")
+    if cache is not None:
+        cache._bind(root, head)
     if proof is None:
         return "no proof recorded"
     sha = proof[0]
@@ -627,19 +703,24 @@ def stale_reason(root, head, path, modules, proof, current_fingerprint):
         return "the proof sha %s is not an ancestor of the head" % sha[:12]
     if code != 0:
         return "git failed (merge-base, exit %d)" % code
+    roots = [m.replace(".", "/") + ".py" for m in modules]
     try:
-        tracked = _tracked(root)
-        deps, wide = _closure(root, [path], tracked, False)
-        more, spread = _closure(root, [m.replace(".", "/") + ".py" for m in modules], tracked, True)
+        if cache is None:
+            tracked = _tracked(root)
+            deps, wide = _closure(root, [path], tracked, False)
+            more, spread = _closure(root, roots, tracked, True)
+        else:
+            deps, wide = cache._closure_of((path,), False)
+            more, spread = cache._closure_of(tuple(roots), True)
     except _Unsafe as unsafe:
         return "dependency unknown: %s" % _clean(str(unsafe), 160)
     deps, wide = deps | more, wide | spread
-    code, out = _git(root, "rev-parse", "HEAD")
+    code, out = _git(root, "rev-parse", "HEAD") if cache is None else cache._head_output()
     if code != 0:
         return "git failed (rev-parse HEAD, exit %d)" % code
     if out.decode("ascii", "replace").strip() != head:
         return "the head %s is not checked out (HEAD is %s)" % (head[:12], _clean(out.decode("ascii", "replace").strip()[:12], 12))
-    problem = _tree_problem(root)
+    problem = _tree_problem(root) if cache is None else cache._tree_status()
     if problem:
         return problem
     pathspec = ["--"] + ([] if "" in wide else sorted(deps) + list(FIXED_DEPS) + sorted(wide))  # "--": a file may be named like a revision

@@ -55,6 +55,7 @@ M = {
     # bashpolicy.py:370 nonguard: comprehension filter of the alias names
     # bashpolicy.py:371 nonguard: alias worklist loop
     # bashpolicy.py:373 nonguard: alias cycle bookkeeping
+    # re-pointed (hooks 19, line 76): part 1c-B's `_merge_args_reason` adds a second `if name in seen:` at this indent
     # bashpolicy.py:377 guard: alias words reached from a git token
     'CV-B377-1': ('gates/lib/bashpolicy.py', '            if expansion.startswith("!"):\n', '            if expansion.startswith("!x"):\n'),
     # bashpolicy.py:378 ported: ch/hk2-3b2-mutants-task.py M39
@@ -146,7 +147,7 @@ M = {
     # bashpolicy.py:832 message: FAIL hook.bash.bypass.n-flag: git commit -n skips the hooks;
     # bashpolicy.py:835 guard: commit_refusals steps
     # bashpolicy.py:837 ported: ch/hk2-3b2-mutants-task.py M23
-    'CV-task-M23': ('gates/lib/bashpolicy.py', 'if p.cfg_error is not None:\n        out.append("FAIL hook.bash.config: %s; no commit runs', 'if False:\n        out.append("FAIL hook.bash.config: %s; no commit runs'),
+    # dropped CV-task-M23: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # bashpolicy.py:838 message: FAIL hook.bash.config: %s; no commit runs until the config l
     'CV-B838-1': ('gates/lib/bashpolicy.py', '        out.append("FAIL hook.bash.config: %s; no commit runs until the config loads; fix the config file, or %s"\n', '        out.append("FAIL hook.bashx.config: %s; no commit runs until the config loads; fix the config file, or %s"\n'),
     # bashpolicy.py:840 guard: commit_refusals steps
@@ -160,7 +161,7 @@ M = {
     # pre_bash.py:21 message: FAIL hook.bash.global-option.-c: git option -c before the su
     'CV-P21-1': ('gates/hooks/pre_bash.py', '_C_OPTION = "FAIL hook.bash.global-option.-c: git option -c before the subcommand is refused; %s" % _WAY  # bashpolicy.py:386\'s format\n', '_C_OPTION = "FAIL hook.bashx.global-option.-c: git option -c before the subcommand is refused; %s" % _WAY  # bashpolicy.py:386\'s format\n'),
     # pre_bash.py:28 ported: ch/hk2-3b2-mutants-task.py M35
-    'CV-task-M35': ('gates/hooks/pre_bash.py', '        if ctx.agent_id is None:\n            tops, fails = worktrees.allowed(ctx, ctx.root, ctx.cfg, None)', '        if True:\n            tops, fails = worktrees.allowed(ctx, ctx.root, ctx.cfg, None)'),
+    # dropped CV-task-M35: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # pre_bash.py:35 nonguard: conditional expressions and bookkeeping of the hook
     'CV-P35-1': ('gates/hooks/pre_bash.py', '                record = session.lookup(state, session.prompt_sha(prompt)) if prompt is not None else None\n', '                record = session.lookup(state, session.prompt_sha(prompt)) if not (prompt is not None) else None\n'),
     # pre_bash.py:44 guard: hook entry: actor, target, gates and input checks
@@ -170,7 +171,7 @@ M = {
     # pre_bash.py:62 ported: ch/hk2-3b2-mutants-task.py M30
     # dropped CV-task-M30: dup-mutation of hk4-all.R26
     # pre_bash.py:65 ported: ch/hk2-3b2-mutants-task.py M29
-    'CV-task-M29': ('gates/hooks/pre_bash.py', '        if healthy:\n            return Result("hook.bash.gates", [])\n        return githooks.pre_commit_result(root)\n', '        if False:\n            return Result("hook.bash.gates", [])\n        return githooks.pre_commit_result(root)\n'),
+    # dropped CV-task-M29: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # pre_bash.py:73 guard: hook entry: actor, target, gates and input checks
     # pre_bash.py:112 nonguard: conditional expressions and bookkeeping of the hook
     'CV-P112-1': ('gates/hooks/pre_bash.py', '    call = git_call(scan, aliases) if scan.plain else None\n', '    call = git_call(scan, aliases) if not (scan.plain) else None\n'),
@@ -225,13 +226,10 @@ KILL = {
     'CV-B749-1': ('tests.test_bashpolicy',),
     'CV-B766-1': ('tests.test_bashpolicy',),
     'CV-B825-1': ('tests.test_bashpolicy',),
-    'CV-task-M23': ('tests.test_bashpolicy',),
     'CV-B838-1': ('tests.test_bashpolicy',),
     'CV-P21-1': ('tests.test_hook_bash', 'tests.test_hook_bash_actors', 'tests.test_hook_bash_rules'),
-    'CV-task-M35': ('tests.test_hook_bash', 'tests.test_hook_bash_actors'),
     'CV-P35-1': ('tests.test_hook_bash',),
     'CV-P44-1': ('tests.test_bashpolicy', 'tests.test_hook_bash'),
-    'CV-task-M29': ('tests.test_hook_bash', 'tests.test_hook_bash_actors'),
     'CV-P112-1': ('tests.test_hook_bash', 'tests.test_hook_bash_rules'),
     'CV-P115-1': ('tests.test_hook_bash',),
     'CV-P146-1': ('tests.test_hook_bash', 'tests.test_hook_bash_actors'),
@@ -244,7 +242,7 @@ KILL = {
     'CV-P153-2': ('tests.test_hook_bash', 'tests.test_hook_bash_actors'),
     'CV-P153-3': ('tests.test_hook_bash', 'tests.test_hook_bash_actors'),
     'CV-P159-1': ('tests.test_hook_bash', 'tests.test_hook_bash_actors'),
-    'CV-P168-1': ('tests.test_hook_bash',),
+    'CV-P168-1': ('tests.test_hook_bash_rules',),   # d0a51133 moved test_input_line_for_a_tool_input_that_is_not_a_dict to test_hook_bash_rules
     'CV-task-M41': ('tests.test_hook_bash',),
     'CV-P179-1': ('tests.test_hook_bash', 'tests.test_hook_bash_rules'),
 }
@@ -268,10 +266,7 @@ GUARD = (
     'CV-task-M1',
     'CV-task-M11',
     'CV-task-M12',
-    'CV-task-M23',
-    'CV-task-M29',
     'CV-task-M3',
-    'CV-task-M35',
     'CV-task-M41',
     'CV-task-M7',
 )

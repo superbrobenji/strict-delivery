@@ -1,0 +1,31 @@
+schema: finding/1
+id: F-20261215-pfmq
+status: closed
+source: "task review ch/hk28-tr.md T1 (hooks controller 28, PR #86)"
+severity: LOW
+class: "transcript sentences that their own runs do not bear out (stream-common line 108): hk27-z6cz.txt:2 said red.out ran at 86e3172c, but the test class it fails first exists in 96962479 (git show 86e3172c:tests/test_hook_bash_rules.py | grep -c PlainScan = 0); hk27-z6cz.txt:5 names no sha and is right once :2 is corrected"
+siblings: []
+cites:
+  - file: .strict-delivery/state/plans/2026-11-10-v01-hooks/mutations/hk27-z6cz.txt
+    lines: "2"
+    sha: ef2824258235d432a8f81537365c5c04f46e12db
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2-F-75fu
+pin: null
+ruling: null
+evidence:
+  - 8f181a7d85d57e9a182d82de05726e9a2dcc5b0f
+history:
+  - status: open
+    sha: 0620a1823b72822dd608297038d6e3de3f99225f
+    by: stream-hooks
+  - status: closed
+    sha: 8f181a7d85d57e9a182d82de05726e9a2dcc5b0f
+    by: controller-hk28
+review_round: 1
+caused_by_change: true
+dimension: mutation-transcript sentences versus the runs they cite
+resolved_by: 2026-10-31-strict-delivery-framework
