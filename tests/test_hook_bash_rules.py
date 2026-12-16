@@ -518,6 +518,18 @@ class PlainScanNoProgramWordCOptionHookTest(HookCase):
                 self.assertEqual(r.returncode, 2)
                 self.assertIn(Z6CZ_C, r.stderr)
 
+    def test_no_value_option_then_value_option(self):   # F-20261216-5w6c (Task 1c, R11): a no-value option consumes nothing
+        for command in ("git -p -C a -c core.pager=x log | cat", "git -C /x -p -C a -c core.pager=x log | cat"):
+            with self.subTest(command=command):
+                self.assertEqual(self.handle(command), [Z6CZ_C])   # through pre_bash.handle: the -c line, the only one
+                r = self.B(command)   # and through the hook entry: the refusal line on stderr, exit 2
+                self.assertEqual(r.returncode, 2)
+                self.assertIn(Z6CZ_C, r.stderr)
+        for command in ("git -p log", "git --bare status", "git -p -C a log | cat"):   # no -c anywhere: allowed
+            with self.subTest(command=command):
+                self.assertEqual(self.handle(command), [])
+                self.assertNotIn("global-option.-c", self.B(command).stderr)
+
     def test_D3c_controls(self):
         for command, want in (("LANG='git a=b push'", [Z6CZ_W]),   # no -c
                               ("LANG=x", []),   # no git
