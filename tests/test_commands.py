@@ -17,6 +17,7 @@ A source that cannot be cloned or rehearsed fails the class with a named reason:
 import contextlib
 import hashlib
 import io
+import json
 import os
 import re
 import subprocess
@@ -27,7 +28,7 @@ import unittest
 from gates.lib import config, schema
 from gates.lib.managed import HASH, HTML, find_block
 from gates.tools import doctor, init, upgrade
-from tests.helpers import INT_LIMITS, GitIsolatedTestCase, fixture_gitconfig, git, int_limit
+from tests.helpers import INT_LIMITS, GitIsolatedTestCase, fixture_gitconfig, git, int_limit, make_repo
 from tests.prose_check import forbidden_hits
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -40,10 +41,28 @@ WORD = re.compile(r"[a-z]+", re.ASCII)
 FLAG = re.compile(r"(?<![\w-])--[a-z][a-z-]*", re.ASCII)
 ANGLE_SET = re.compile(r"<([a-z]+(?:\|[a-z]+)+)>", re.ASCII)
 SHIPPED_DIRS = ("gates", "scripts", "hooks", "templates", "skills", ".claude-plugin")  # row A12
-SITE = re.compile(r"/strict-delivery:([A-Za-z][A-Za-z0-9_-]*)", re.ASCII)
+# F-20261216-6s7y: besides the shipped trees, every tracked *.md outside the history directories (the plan and spec history,
+# and the process records and transcripts under .strict-delivery/, which quote old command text) is read for a command name
+HISTORY_DIRS = ("docs/strict-delivery/plans/", "docs/strict-delivery/specs/", ".strict-delivery/")
+SITE =re.compile(r"/strict-delivery:([A-Za-z][A-Za-z0-9_-]*)", re.ASCII)
 WORKFLOW = ".github/workflows/strict-delivery.yml"
 NOTE = re.compile(r"note: \.gitignore:[0-9]+: (.*) duplicates a block entry", re.ASCII)
 WORDS_OF_OWNER = "owner's word"
+# F-20261216-hz7e: the eleven items of the batch (P:4966), each as the regular expressions one line of the ask list must all
+# match; exactly one line of the ask list matches each item, so dropping that line fails that item
+BATCH_ITEMS = (
+    ("each slot's command with its source", (r"proposal", r"\bsource\b", r"`test`", r"`lint`", r"`build`")),
+    ("test_one always", (r"`test_one`", r"always asked", r"never proposed")),
+    ("profile", (r"The profile", r"`light`", r"`standard`", r"`strict`", r"`default_profile`")),
+    ("model map with its profile default", (r"model map", r"each tier", r"`models`", r"chosen profile")),
+    ("hooks", (r"git hooks",)),
+    ("CI", (r"\bCI\b", r"GitHub Actions")),
+    ("subagent depth", (r"\bdepth\b", r"\.claude/settings\.json")),
+    ("subagent concurrency", (r"\bconcurrency\b", r"subagent")),
+    ("merge.mode", (r"`merge\.mode`", r"`host`", r"`controller`")),
+    ("base-branch protection", (r"base-branch protection", r"administrators", r"merge commits", r"`protect_base: true`")),
+    ("migration", (r"migration", r"`superpowers_docs`", r"`migrate: true`")),
+)
 
 
 def read(rel):
@@ -59,6 +78,41 @@ def command_files():
     """Every file of commands/, by name, so a file this task did not name is checked as well."""
     base = os.path.join(REPO, COMMANDS_DIR)
     return sorted(n for n in os.listdir(base) if os.path.isfile(os.path.join(base, n)))
+
+
+def governing_sentences(lines, idx):
+    """F-20261216-hidz: the prose that immediately governs the command line ``lines[idx]``: the code fence line and the
+    blank lines above it are skipped, then the contiguous paragraph above is returned as one text, without any heading
+    line (a heading is never the sentence that governs a command)."""
+    i = idx - 1
+    if i >= 0 and lines[i].startswith("```"):
+        i -= 1
+    while i >= 0 and lines[i] == "":
+        i -= 1
+    out = []
+    while i >= 0 and lines[i] != "":
+        out.append(lines[i])
+        i -= 1
+    out.reverse()
+    return " ".join(ln for ln in out if not ln.startswith("#"))
+
+
+def ask_items(name):
+    """F-20261216-hz7e: ``(section, items)`` of the file's batch: the lines of the section headed ``## Step 2`` up to the next
+    ``## `` heading, and those of them that are numbered items. Nothing outside that section is part of the ask list."""
+    lines = command_text(name).split("\n")
+    starts = [i for i, ln in enumerate(lines) if ln.startswith("## Step 2")]
+    if len(starts) != 1:
+        raise AssertionError("commands/%s.md: %d lines open '## Step 2'" % (name, len(starts)))
+    end = next((i for i in range(starts[0] + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
+    section = lines[starts[0]:end]
+    return section, [ln for ln in section if re.match(r"[0-9]+\. ", ln)]
+
+
+def usage_flag_values():
+    """F-20261216-isq6: ``{flag: [values]}`` of the flags with a value list that ``upgrade``'s own USAGE line shows, read at call time."""
+    return {m.group(1): m.group(2).split("|")
+            for m in re.finditer(r"\[(--[a-z]+) ([a-z]+(?:\|[a-z]+)+)\]", upgrade.USAGE, re.ASCII)}
 
 
 def gates_lines(text):
@@ -229,14 +283,29 @@ class CommandFilesTest(GitIsolatedTestCase):
         between = "\n".join(lines[p:a])
         self.assertIn("whole", between, "init.md: plan output is not shown whole")
         self.assertIn(WORDS_OF_OWNER, between, "init.md: apply is not tied to the owner's word")
+        self.assert_word_gate("init", lines, a)  # Y1
         self.assertEqual(text.count("mktemp"), len(re.findall(r"mktemp -d", text)), "init.md: every mktemp is the -d form")
+
+    def assert_word_gate(self, name, lines, apply_idx):
+        """F-20261216-hidz: the sentences that immediately govern the apply command line (never a heading) state the
+        owner's word as the only condition and the stop without it."""
+        governing = governing_sentences(lines, apply_idx)
+        self.assertIn(WORDS_OF_OWNER, governing, "%s.md: the sentences above the apply line do not state the owner's word: %r" % (name, governing))
+        self.assertRegex(governing, r"only after", "%s.md: apply is not conditional (only after ...): %r" % (name, governing))
+        self.assertRegex(governing, r"[Ss]top", "%s.md: no stop without the owner's word: %r" % (name, governing))
 
     def test_commands_never_commit(self):  # A9
         for name in command_files():
             text = read("%s/%s" % (COMMANDS_DIR, name))
             for word in ("git commit", "git add", "git push", "git stash", "git reset", "rm -"):
                 self.assertNotIn(word, text, "%s: names %r" % (name, word))
-        self.assertIn("never commit", command_text("init").lower())
+        for name in NAMES:  # F-20261216-kw6v, Y7: each file states it, and every sentence naming a commit is one of the two allowed forms
+            with self.subTest(file=name):
+                text = command_text(name)
+                self.assertRegex(text, r"Never commit[^.\n]*\bowner\b[^.\n]*\bcommits?\b", "%s.md: no 'Never commit ... the owner commits' sentence" % name)
+                for sentence in re.split(r"(?<=[.!?])\s+|\n", text):
+                    if re.search(r"(?<!merge )\bcommit", sentence, re.I | re.ASCII):  # "merge commits" is the protection item's method
+                        self.assertRegex(sentence, r"\bNever commit\b|\bowner commits\b", "%s.md: a sentence names a commit: %r" % (name, sentence))
 
     def test_upgrade_command_applies_only_on_word(self):  # A10
         lines = command_text("upgrade").split("\n")
@@ -250,36 +319,106 @@ class CommandFilesTest(GitIsolatedTestCase):
         body = lines[lines.index("---", 1) + 1:]  # below the front matter
         self.assertNotIn(WORDS_OF_OWNER, "\n".join(body[:plan[0] - (len(lines) - len(body))]),
                          "upgrade.md: the owner's word is named before the plan runs")
+        self.assert_word_gate("upgrade", lines, apply[0])  # Y2
         for flag in ("--profile", "--hooks", "--ci"):  # the owner's flags reach both runs
             self.assertIn(flag, "\n".join(lines))
+
+    def test_upgrade_command_restricts_arguments(self):  # F-20261216-isq6, Y4, Y5: accepted tokens read from upgrade's own USAGE
+        accepted = usage_flag_values()
+        self.assertEqual(sorted(accepted), sorted(set(upgrade.FLAGS) - {"--root"}), "upgrade.USAGE and upgrade.FLAGS disagree")
+        text = command_text("upgrade")
+        rules = [" ".join(p.split()) for p in text.split("\n\n") if all("`%s`" % flag in p for flag in accepted)]
+        self.assertEqual(len(rules), 1, "upgrade.md: %d paragraphs name every accepted flag" % len(rules))
+        rule = rules[0]
+        clauses = [c.strip() for c in re.split(r"[;.]", rule)]
+        for flag, values in sorted(accepted.items()):  # Y4: each flag with exactly its values, no more
+            mine = [c for c in clauses if c.startswith("`%s`" % flag)]
+            self.assertEqual(len(mine), 1, "upgrade.md: %d clauses open with %s" % (len(mine), flag))
+            self.assertEqual(sorted(re.findall(r"`([a-z]+)`", mine[0], re.ASCII)), sorted(values), "upgrade.md: the values of %s" % flag)
+        for phrase in ("at most once", "run nothing", "the typed text whole", "ask", "yourself",  # Y5: the refusal, in the same paragraph
+                       "another flag", "another value", "a repeated flag", "a shell character", "a second command", "backtick"):
+            self.assertIn(phrase, rule, "upgrade.md: the argument rule lacks %r" % phrase)
+        for char in (";", "&", "|", "$"):
+            self.assertIn("`%s`" % char, rule, "upgrade.md: the argument rule does not name the shell character %s" % char)
+        self.assertNotIn("whatever the owner typed", text.lower())
+
+    def test_commands_typed_text_never_reaches_shell(self):  # F-20261216-isq6, Y6
+        for name in NAMES:
+            with self.subTest(file=name):
+                text = command_text(name)
+                for line in gates_lines(text):  # a command line holds no placeholder: only the plugin root and the repository root
+                    self.assertNotIn("$", line.replace("${CLAUDE_PLUGIN_ROOT}", "").replace("$OLDPWD", ""), line)
+                if name != "upgrade":  # these take no typed text: any is shown whole and nothing runs
+                    self.assertNotIn("$ARGUMENTS", text)
+                    for phrase in ("takes no arguments", "run nothing", "the typed text whole"):
+                        self.assertIn(phrase, text, "%s.md: typed text is not refused (%r)" % (name, phrase))
+        self.assertEqual(len(re.findall(r"\$ARGUMENTS", command_text("upgrade"))), 1)
 
     def test_doctor_command_shows_lines_whole(self):
         text = command_text("doctor")
         self.assertEqual(len(gates_lines(text)), 1)
         self.assertIn("whole", text)
 
-    def test_init_command_asks_every_item(self):  # A11
+    def test_init_command_asks_every_item(self):  # A11, F-20261216-hz7e, Y3: the ask list only, one subTest per item
         lines = command_text("init").split("\n")
         q = [i for i, line in enumerate(lines) if GATES in line and parse_line(line)[1] == "questions"][0]
         p = [i for i, line in enumerate(lines) if GATES in line and parse_line(line)[1] == "plan"][0]
-        batch = lines[q:p]
-        joined = "\n".join(batch)
-        self.assertIn("one batch", joined)
-        for item in ("proposal", "source", "test_one", "profile", "model", "depth", "concurrency", ".claude/settings.json",
-                     "merge.mode", "host", "controller", "protection", "migration"):
-            self.assertIn(item, joined, "init.md: the batch does not name %r" % item)
-        self.assertTrue(any(re.search(r"hooks.*default yes", line) for line in batch), "init.md: git hooks (default yes)")
-        self.assertTrue(any(re.search(r"\bCI\b.*default no", line) for line in batch), "init.md: CI (default no)")
-        self.assertTrue(any("test_one" in line and "always" in line for line in batch), "init.md: test_one is always asked")
-        for slot in ("test", "lint", "build"):
-            self.assertTrue(any(re.search(r"\b%s\b" % slot, line) for line in batch), "init.md: slot %s" % slot)
+        section, items = ask_items("init")
+        self.assertTrue(q < lines.index(section[0]) < p, "init.md: the batch is not between the questions and the plan")
+        self.assertIn("one batch", "\n".join(section))
+        for label, patterns in BATCH_ITEMS:
+            with self.subTest(item=label):
+                hits = [ln for ln in items if all(re.search(pat, ln) for pat in patterns)]
+                self.assertEqual(len(hits), 1, "init.md: %d numbered items of the ask list state %r (need exactly 1): %s" % (len(hits), label, hits))
 
-    def test_every_named_command_ships(self):  # A12 (F-20261216-q7df): generated from the tree, never a hand list
-        names = sorted(git(REPO, "ls-files", "-z", "--", *SHIPPED_DIRS).split("\0"))
+    def questions_json(self):
+        """``init questions --json`` on a fresh temporary repository, through the tool's own ``main``."""
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = init.main(["questions", "--json", "--root", make_repo(self.work)])
+        self.assertEqual(code, 0, err.getvalue())
+        return json.loads(out.getvalue())
+
+    def test_init_command_defaults_match_questions(self):  # F-20261216-j26s, Y8: the defaults come from the tool's output, never a copy
+        q = self.questions_json()
+        defaults = q["defaults"]
+        self.assertEqual(sorted(defaults), ["ci", "git_hooks", "merge_mode", "protect_base"])
+        for key in ("git_hooks", "ci", "protect_base"):
+            self.assertIs(type(defaults[key]), bool, key)
+
+        def yn(flag):
+            return "yes" if flag else "no"
+        _section, items = ask_items("init")
+        hooks, ci, merge, protect, profile, models = (
+            [ln for ln in items if all(re.search(pat, ln) for pat in dict(BATCH_ITEMS)[label])]
+            for label in ("hooks", "CI", "merge.mode", "base-branch protection", "profile", "model map with its profile default"))
+        for label, found, wanted in (
+                ("hooks", hooks, r"git hooks \(default %s\)" % yn(defaults["git_hooks"])),
+                ("CI", ci, r"\bCI \(default %s\)" % yn(defaults["ci"])),
+                ("merge.mode", merge, r"default `%s`" % defaults["merge_mode"]),
+                ("protection", protect, r"protection offer \(default %s\)" % yn(defaults["protect_base"])),
+                ("profile", profile, r"`default_profile`"),
+                ("model map", models, r"tiers in `models`")):
+            with self.subTest(default=label):
+                self.assertEqual(len(found), 1, label)
+                self.assertRegex(found[0], wanted, "init.md: the %s default is not stated as the questions output gives it" % label)
+        self.assertIn(q["default_profile"], [p["name"] for p in q["profiles"]])  # the profile default names a profile the tool lists
+        text = command_text("init")
+        block = text.split("schema: init-answers/1", 1)[1].split("```", 1)[0]  # the answers template's keys of the defaults
+        template = dict(m.groups() for m in re.finditer(r"^([a-z_]+): (\S+)$", block, re.M | re.ASCII))
+        self.assertEqual((template["profile"], template["git_hooks"], template["ci"], template["merge_mode"], template["protect_base"]),
+                         (q["default_profile"], str(defaults["git_hooks"]).lower(), str(defaults["ci"]).lower(),
+                          defaults["merge_mode"], str(defaults["protect_base"]).lower()))
+        for tier in re.findall(r"^    (tier[0-9]): ", block, re.M | re.ASCII):
+            self.assertIn(tier, q["models"], tier)
+
+    def test_every_named_command_ships(self):  # A12 (F-20261216-q7df, F-20261216-6s7y): generated from the tree, never a hand list
+        shipped = [rel for rel in git(REPO, "ls-files", "-z", "--", *SHIPPED_DIRS).split("\0") if rel != ""]
+        markdown = [rel for rel in git(REPO, "ls-files", "-z", "--", "*.md").split("\0") if rel != "" and not rel.startswith(HISTORY_DIRS)]
+        names = sorted(set(shipped) | set(markdown))
+        self.assertIn("README.md", names)  # the extractor reads the top level text, not only the shipped trees
         sites = []
         for rel in names:
-            if rel == "":
-                continue
             with open(os.path.join(REPO, rel), "rb") as fh:
                 text = fh.read().decode("utf-8", "replace")
             for m in SITE.finditer(text):

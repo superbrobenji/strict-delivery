@@ -6,6 +6,8 @@ description: Set up strict-delivery in this repository (one batch of questions, 
 
 Set up the strict-delivery process in the repository this session works in. Never commit: the owner reviews what this writes and commits it.
 
+This command takes no arguments: if the owner typed any text after the command, run nothing, show the owner the typed text whole, and ask.
+
 Run every command below with the shell in the repository's top level, the directory that holds `.git`. Each command line changes into the plugin directory and hands the repository back as `--root "$OLDPWD"`. If a command refuses because the root is the framework's own directory, change back to the repository's top level and run it again.
 
 ## Step 1: read the questions
@@ -26,8 +28,8 @@ Ask everything below in one batch, one numbered item each, with the default stat
 4. The model map: one model for each tier, defaulting to the tiers in `models` and to what the chosen profile's `defaults` set. Never invent a model name: only the owner's answers are written.
 5. The two extras: local git hooks (default yes) and the GitHub Actions workflow, CI (default no). Both can be added or removed later with `/strict-delivery:upgrade`.
 6. The subagent limits, offered and written to `.claude/settings.json`: the depth and the concurrency. Show the current values from `subagents.current`. When the owner gives neither, write `subagents: {}`.
-7. `merge.mode`: `host` (default) or `controller`.
-8. The base-branch protection offer, for the base branch (default `main`): a pull request required for everyone including administrators, and merge commits as the only merge method. Write `protect_base: true` only when the owner says yes. Never edit the host settings by hand.
+7. `merge.mode`: `host` or `controller`, default `host`.
+8. The base-branch protection offer (default yes), for the base branch (default `main`): a pull request required for everyone including administrators, and merge commits as the only merge method. Write `protect_base: true` when the owner keeps the default or says yes, and `protect_base: false` on a no. Never edit the host settings by hand.
 9. The migration, only when `superpowers_docs` lists documents: show each source and its target, and ask whether to move them. Write `migrate: true` only on a yes, and leave the key out otherwise.
 
 ## Step 3: write the answers file
@@ -59,7 +61,7 @@ merge_mode: host
 subagents:
   depth: <integer, or leave the line out>
   concurrent: <integer, or leave the line out>
-protect_base: false
+protect_base: true
 base_branch: main
 migrate: true
 ```

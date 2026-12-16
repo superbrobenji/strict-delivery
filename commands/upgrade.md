@@ -8,7 +8,7 @@ Bring the strict-delivery files of this repository, its config version, records,
 
 The owner's flags, as typed after the command: $ARGUMENTS
 
-Pass only these flags, each with its one value, and the same flags to the plan and to the apply: `--profile` (`light`, `standard` or `strict`), `--hooks` (`yes` or `no`) and `--ci` (`yes` or `no`). Add them after `--root "$OLDPWD"`. When the owner gave none, add none.
+Accept only these tokens, each at most once. `--profile` followed by one of `light`, `standard` or `strict`; `--hooks` followed by `yes` or `no`; `--ci` followed by `yes` or `no`. If the typed text holds anything else (another flag, another value, a repeated flag, a shell character such as `;`, `&`, `|`, `$` or a backtick, or a second command), run nothing, show the owner the typed text whole, and ask. Never put the typed text itself on a command line: write each accepted flag and its value yourself, the same flags on the plan and on the apply, after `--root "$OLDPWD"`. When the owner gave none, add none.
 
 Run every command with the shell in the repository's top level, the directory that holds `.git`. Each command line changes into the plugin directory and hands the repository back as `--root "$OLDPWD"`. If a command refuses because the root is the framework's own directory, change back to the repository's top level and run it again.
 
