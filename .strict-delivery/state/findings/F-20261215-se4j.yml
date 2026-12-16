@@ -1,0 +1,31 @@
+schema: finding/1
+id: F-20261215-se4j
+status: closed
+source: CI30.4b review 1b (records/ci30-4b-review-1b.md, C)
+severity: MEDIUM
+class: "changed guard conditions of CI30.4b part 2 without a planted id or a killing test: tests/ci_mutants.py :297 (NUMBER operand), :722, :900 (equivalent, dead logic), :910, :934 (if cut: in run, survives every test: each test table has one first-baseline tuple), :941, :970, :982, :1415"
+siblings: []
+cites:
+  - file: tests/ci_mutants.py
+    lines: 290-300
+    sha: 616d44572c9ff5fd1e0d37667f0b6d29e13fc233
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: CI30.4b
+pin: null
+ruling: null
+evidence:
+  - 8cbe7823aead564b54819899aeace9a436e91a90
+history:
+  - status: open
+    sha: 616d44572c9ff5fd1e0d37667f0b6d29e13fc233
+    by: stream-records
+  - status: closed
+    sha: 8cbe7823aead564b54819899aeace9a436e91a90
+    by: stream-records
+review_round: 1
+caused_by_change: true
+dimension: changed guard conditions of CI30.4b part 2 without a planted id or a killing test
+resolved_by: 2026-10-31-strict-delivery-framework

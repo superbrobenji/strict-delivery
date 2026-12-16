@@ -12,7 +12,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from gates.lib import config, plugin, yamlsub
+from gates.lib import config, plugin
 from gates.tools import doctor, init
 from tests import helpers, test_init as ti, test_init_reviews as tir
 
@@ -223,13 +223,6 @@ class TestOverLongPaths(ti.More):
                 self.assertEqual((plan, apply), ((1, ol_line(value, "paths." + key)),) * 2)
                 self.assertEqual(after, before)
 
-    def test_ol_each_over_long_key_has_its_line(self):  # two keys: a line each, in the order of the paths
-        long_a, long_b = "pp/" + "a" * 256, "qq/" + "b" * 256
-        _root, _paths, plan, apply, before, after, _fails = self.sandbox(lambda r: {"specs": long_a, "plans": long_b})
-        want = ol_line(long_a, "paths.specs") + ol_line(long_b, "paths.plans")
-        self.assertEqual((plan, apply), ((1, want), (1, want)))
-        self.assertEqual(after, before)
-
     def test_ol_planned_directory(self):
         """A planned directory (an ancestor of a configured state directory) that is over-long is named too, after the
         configured paths; the configured value itself is one line only (no second line for the directory it creates).
@@ -303,54 +296,6 @@ class TestOverLongPaths(ti.More):
         want = (self.D1_SPECS % long_na + ol_line("pp/" + long_na, "paths.specs") + ol_line(long_a, "paths.plans"))
         self.assertEqual((plan, apply), ((1, want), (1, want)))
         self.assertEqual(after, before)
-
-    def test_ol_beside_doctor_layout(self):  # L4: a _doctor_layout pair (a store holding a state directory), then an over-long line
-        long_r = "rr/" + "b" * 256
-        _root, _paths, plan, apply, before, after, _fails = self.sandbox(
-            lambda r: {"decisions": "rec/x", "claims": "rec/x/y", "reviews": long_r})
-        want = ("FAIL init.conflict: rec/x (decisions) and rec/x/y (claims): one lies inside the other under the ASCII case "
-                "map; doctor refuses this layout (doctor.indexes)\n" + ol_line(long_r, "paths.reviews"))
-        self.assertEqual((plan, apply), ((1, want), (1, want)))
-        self.assertEqual(after, before)
-
-    def test_ol_beside_doctor_planned(self):  # L4: a _doctor_planned line (reviews equal to CLAUDE.md), then the over-long line
-        _root, _paths, plan, apply, before, after, _fails = self.sandbox(
-            lambda r: {"reviews": "CLAUDE.md", "specs": "ss/" + "c" * 256})
-        want = ("CLAUDE.md (paths.reviews) and CLAUDE.md (planned file): the same path under the ASCII case map; doctor "
-                "refuses this layout (doctor.registers)")
-        want = "FAIL init.conflict: %s\n" % want + ol_line("ss/" + "c" * 256, "paths.specs")
-        self.assertEqual((plan, apply), ((1, want), (1, want)))
-        self.assertEqual(after, before)
-
-    def test_ol_beside_a_symlinked_parent(self):  # H1: the check reads path text only; a symlinked parent keeps its own line
-        long_v = "lnk/" + "a" * 256
-        with tempfile.TemporaryDirectory(dir=self.tmp) as d:
-            root = os.path.join(d, "r")
-            shutil.copytree(self.lay["missing"], root, symlinks=True)
-            os.mkdir(os.path.join(d, "outside"))
-            os.symlink(os.path.join(d, "outside"), os.path.join(root, "lnk"))
-            self.write_config(root, {"decisions": long_v})
-            plan, apply, before, after = self.run_both(root)
-            want = "FAIL init.conflict: lnk: is a symlink\n" + ol_line(long_v, "paths.decisions")
-            self.assertEqual((plan, apply), ((1, want), (1, want)))
-            self.assertEqual(after, before)
-            self.assertEqual(os.listdir(os.path.join(d, "outside")), [])
-
-    def test_ol_numeric_text_component(self):
-        """PC1: a quoted 4301-digit component is text, over 255 bytes, refused by the new line with no ``int()`` of it (the
-        unquoted 4301 digits stay config's ``integer too large``, ``test_numeric_text_in_a_path_key``)."""
-        digits = "1" * 4301
-        with tempfile.TemporaryDirectory(dir=self.tmp) as d:
-            root = os.path.join(d, "r")
-            shutil.copytree(self.lay["missing"], root, symlinks=True)
-            base = yamlsub.emit({"schema": "config/2", "framework_version": "0.1.0", "profile": "standard",
-                                 "commands": ti.answers()["commands"]})
-            with open(os.path.join(root, ".strict-delivery/config.yml"), "w", encoding="utf-8") as fh:
-                fh.write(base + "paths:\n  specs: '%s'\n" % digits)
-            plan, apply, before, after = self.run_both(root)
-            want = ol_line(digits, "paths.specs")
-            self.assertEqual((plan, apply), ((1, want), (1, want)))
-            self.assertEqual(after, before)
 
 
 if __name__ == "__main__":

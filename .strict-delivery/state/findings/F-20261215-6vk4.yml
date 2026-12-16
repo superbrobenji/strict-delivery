@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261215-6vk4
+status: open
+source: C-b core final review part (ii) (records/cb-final-review-2.md, U2)
+severity: LOW
+class: test_member_list_is_complete (tests/test_helpers_fixture.py:4387) checks only that every matched test is listed, not that every LISTED_TESTS key (:4572) is a matched test; the one extra key (test_hook_entry M2) is a real hand-listed member, and no key is stale today
+siblings: []
+cites:
+  - file: tests/test_helpers_fixture.py
+    lines: 4387-4400
+    sha: 04f43150e723c58c290c995059cc36c69973ac88
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: CI30.4a
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 04f43150e723c58c290c995059cc36c69973ac88
+    by: stream-records
+review_round: 5
+caused_by_change: false
+dimension: directions checked by test_member_list_is_complete

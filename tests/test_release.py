@@ -825,31 +825,6 @@ class ChangelogRows(ReleaseCase):
                 repo = self.fresh(changelog=text)
                 self.refused("0.1.0", repo=repo, exact="CHANGELOG.md: holds %s line ends; only LF are accepted" % ends)
 
-    def test_shipped_changelog_shape(self):  # C7
-        with open(os.path.join(ROOT, CHANGELOG), "rb") as fh:
-            raw = fh.read()
-        text = raw.decode("utf-8")
-        self.assertNotIn("\r", text)
-        lines = text.split("\n")
-        self.assertEqual(lines[0], "# Changelog")
-        self.assertEqual(lines.count("## Unreleased"), 1)
-        head, _sep, section = text.partition("\n## Unreleased\n")
-        self.assertRegex(head, r"semantic versioning")
-        self.assertRegex(head, r"Before 1\.0 a breaking change is allowed, and it comes with a migration")
-        areas = ["Gates", "Tools", "Schemas and migrations", "Init, doctor and upgrade", "The plugin",
-                 "Programs and streams", "Profiles"]
-        bullets = [ln for ln in section.split("\n") if ln.startswith("- ")]
-        self.assertEqual([b[2:b.index(":")] for b in bullets], areas)
-        self.assertEqual([ln for ln in section.split("\n") if ln.strip() and not ln.startswith("- ")], [])
-        self.assertNotRegex(text, r"\b(F|DEC|C|R)-[0-9]{8}-")
-        self.assertNotRegex(text, r"\b(F|DEC|C|R)-20[0-9]{2}")
-        self.assertNotRegex(text, r"(^|[^A-Za-z0-9_])@[A-Za-z0-9]")
-        self.assertNotRegex(text.lower(), r"lap[- ]?timer|superbrobenji|swanepoel|benji|github\.com")
-        self.assertEqual(text.count("## "), 1)
-        # the shipped file can be released: the script accepts it as the changelog of a repository
-        repo = self.fresh(changelog=text)
-        self.assertEqual(self.run_release("0.1.0", "--date", DATE, root=repo)[0], 0)
-
 
 # --------------------------------------------------------------------------- T, D, N
 

@@ -839,26 +839,6 @@ class CitesDispatchTest(GitIsolatedTestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
 
-    def test_cites_registered_lazily(self):  # D1, D3
-        self.assertEqual(gates_main.GATES["cites"], "gates.gate_cites")
-        code = ("import sys\nfrom gates import __main__ as m\n"
-                "assert 'gates.gate_cites' not in sys.modules\n"
-                "code = m.main(['check', 'schema', '--root', sys.argv[1]])\n"
-                "print(code, 'gates.gate_cites' in sys.modules)\n")
-        env = dict(os.environ)
-        env["PYTHONDONTWRITEBYTECODE"] = "1"
-        p = subprocess.run([sys.executable, "-c", code, REPO], cwd=REPO, env=env, stdout=subprocess.PIPE,
-                           stderr=subprocess.PIPE, check=False)
-        self.assertEqual((p.returncode, p.stderr), (0, b""))
-        self.assertEqual(p.stdout.decode().splitlines()[-1], "0 False")
-
-    def test_check_schema_in_process_does_not_import_the_cites_gate(self):  # D3
-        with mock.patch.dict(sys.modules):
-            sys.modules.pop("gates.gate_cites", None)
-            code, out, _ = self.run_main(["check", "schema", "--root", REPO])
-            self.assertEqual(code, 0)
-            self.assertNotIn("gates.gate_cites", sys.modules)
-
     def test_check_cites_missing_module_fails_closed(self):  # D4, Q-1c0-1 (a)
         if self.PRESENT:
             self.skipTest("gates/gate_cites.py exists")

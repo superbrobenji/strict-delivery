@@ -1,0 +1,31 @@
+schema: finding/1
+id: F-20261215-6zuh
+status: closed
+source: PB-LINT delta review 3a (records/pblint-review-3a.md, A)
+severity: LOW
+class: "the row comment of test_rule_dup_same_effect: tests/test_mutant_tables.py:612 at b26d72bb said Y1-Y5 are never normalised (Y5 is a control that expects a dup; Y6 not named)"
+siblings: []
+cites:
+  - file: tests/test_mutant_tables.py
+    lines: 1-924
+    sha: 95003984de7aa9d9f1b6d4ce044219d491aadf33
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: PB-LINT
+pin: null
+ruling: null
+evidence:
+  - 95003984de7aa9d9f1b6d4ce044219d491aadf33
+history:
+  - status: open
+    sha: 95003984de7aa9d9f1b6d4ce044219d491aadf33
+    by: stream-records
+  - status: closed
+    sha: 95003984de7aa9d9f1b6d4ce044219d491aadf33
+    by: stream-records
+review_round: 3
+caused_by_change: true
+dimension: comments that state the rows of the f-string normalisation
+resolved_by: 2026-10-31-strict-delivery-framework

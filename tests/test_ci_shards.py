@@ -17,6 +17,7 @@ import unittest
 from unittest import mock
 
 from tests import ci_shards
+from tests import test_ci_changes as chg  # F-20261215-f9pa: its file_text, file_bytes and checked_listing are the real-tree readers here
 from tests import test_self_adoption as sa
 from tests.helpers import within
 
@@ -48,7 +49,7 @@ HEAD_MODULES = frozenset([
 
 def real_modules():
     """The module names at the top of tests/, by a hand-written filter (M1's second oracle)."""
-    return sorted(n[:-3] for n in os.listdir(TESTS) if re.fullmatch(r"test[A-Za-z0-9_]*\.py", n))
+    return sorted(n[:-3] for n in chg.checked_listing(REPO, "tests") if re.fullmatch(r"test[A-Za-z0-9_]*\.py", n))
 
 
 def sized(size):
@@ -344,191 +345,48 @@ class ModuleSetTest(FixtureCase):
         self.assertEqual([self.shard_of(2, k)[0] for k in (1, 2)],
                          [["test_migrations", "test_playbook_drift"], ["test_nested_selection", "test_transcript"]])
 
-    def test_real_tree_split_is_the_hand_computed_greedy_split(self):  # M7 on the real tree, N=2: the two heavy modules apart
-        a, b = (self.shard_of(2, k, TESTS)[0] for k in (1, 2))
-        # Task 3b.3 merged with Task 3b.2-F part 2a (the literal was stale: a module outside the table weighs file size // 1500, and
-        # test_bashpolicy.py (409961 bytes, 273) and test_hook_bash.py (230483 bytes, 153) grew with the merge): 376 gate_checkpoint,
-        # the heaviest module of the table, opens shard 1; 359 self_adoption goes to the empty shard 2; 273 bashpolicy to the lighter
-        # (359 against 376): shard 2 (632); 258 gate_streams to the lighter (376 against 632): shard 1 (634); 227 drift_lib to the
-        # lighter (634 against 632): shard 2 (859); 215 questions_cli to the lighter (634 against 859): shard 1 (849); 208
-        # gate_streams_rows to the lighter (849 against 859): shard 1 (1057), the one assertion that moved (it was shard 2 before
-        # the merge); then 176 gate_cleanup shard 2 (1035).
-        # Task 3b.3 batch (tests/test_hook_bash.py, 230483 bytes, weight 153, split by class into test_hook_bash.py 86622 bytes,
-        # 57; test_hook_bash_actors.py 48416 bytes, 32; test_hook_bash_rules.py 88534 bytes, 59; tests/hook_bash_support.py is no
-        # test module: ci_shards lists only test*.py; test_bashpolicy.py is 410172 bytes, still 273): the three new modules weigh
-        # less than 176, so the seven assertions below hold as before and none moved. The steps go on to the new modules: 127
-        # githooks to the lighter (1035 against 1057): shard 2 (1162); 125 ci_mutants shard 1 (1182); 123 helpers_fixture shard 2
-        # (1285); 110 gitinfo shard 1 (1292); 103 index shard 2 (1388); 103 run_all shard 1 (1395); 97 argparse_text shard 2 (1485);
-        # 92 ci_proofs (139K bytes, outside the table) shard 1 (1487); 83 findings_cli shard 2 (1568); 83 gate_evidence shard 1
-        # (1570); 79 release (outside the table) shard 2 (1647); 75 shellscan shard 1 (1645); 74 cleanup_lib shard 1 (1719); 66
-        # gate_drift_rows shard 2 (1713); 66 hook_agent shard 2 (1779); 64 gate_register shard 1 (1783); 64 programs_lib shard 2
-        # (1843); 61 decisions_cli shard 1 (1844); 59 hook_bash_rules shard 2 (1902); 57 hook_bash shard 1 (1901); 57 tipread shard 1
-        # (1958); 56 gate_dispatch shard 2 (1958); 53 gate_claims shard 1 (2011); 53 hook_edit shard 2 (2011); 51 gate_decisions
-        # shard 1 (2062); 46 claims_cli shard 2 (2057); 44 gate_drift shard 2 (2101); 39 program_rows shard 1 (2101); 34 drift_cli
-        # shard 1 (2135); 32 hook_bash_actors shard 2 (2133)
-        # Task 3b.3 fix round 2 (F-20261210-yk69, -c9e9, -s3k4, -qdry, -imfa): test_bashpolicy.py grew to 430497 bytes (286) and
-        # test_hook_bash_rules.py to 92455 (61); tests/basemover_cases.py is no test module. Walked by hand, heaviest first, to the
-        # lighter shard (a tie to shard 1): 376 gate_checkpoint shard 1 (376); 359 self_adoption shard 2 (359); 287 bashpolicy (the
-        # file is 431615 bytes) to the lighter (359 against 376): shard 2 (646); 258 gate_streams shard 1 (634); 227 drift_lib to the
-        # lighter (634 against 646): shard 1 (861), the first assertion that moved (it was shard 2); 215 questions_cli shard 2 (861),
-        # moved; 208 gate_streams_rows to the lighter (861 against 861, a tie to shard 1): shard 1 (1069), as before; then 176
-        # gate_cleanup shard 2 (1037). The seven assertions keep their modules; two name the other shard now (nothing dropped or
-        # loosened).
-        self.assertIn("test_gate_checkpoint", a)
-        self.assertIn("test_self_adoption", b)
-        self.assertIn("test_bashpolicy", b)
-        self.assertIn("test_gate_streams", a)
-        self.assertIn("test_drift_lib", a)
-        self.assertIn("test_questions_cli", b)
-        self.assertIn("test_gate_streams_rows", a)
-        # FR-1 round 3 (F-20261206-uv6i; edited on purpose, a cross-stream literal of stream ci, Task CImut.T5): tests/test_init.py was split by
-        # class, and test_init (137900 bytes), test_init_reviews (97817) and test_init_migrate (83574) are not in the table, so each weighs its size
-        # // 1500 (91, 65, 55); the table is a measurement of two named CI runs and takes no entry for them. The walk goes on from 1317 against 1290
-        # (97 argparse_text to shard 1): 92 ci_proofs to shard 2 (1317 against 1290); 91 test_init to shard 1 (1317 against 1382); 83 findings_cli
-        # to 2, 83 gate_evidence to 1, 79 release to 2, 75 shellscan to 1, 74 cleanup_lib to 2, 66 docmove to 1, 66 gate_drift_rows to 2, 66 hook_agent
-        # to 1 (1698 against 1684); 65 test_init_reviews to shard 2 (1698 against 1684); 64 gate_register to 1, 64 programs_lib to 2, 61 decisions_cli
-        # to 1, 57 tipread to 2, 56 gate_dispatch to 1 (1879 against 1870); 55 test_init_migrate to shard 2 (1879 against 1870)
-        # Merge of origin/main fdb1f20 (#59 config FR-1) into the 3b.3 batch, which also holds Task 3b.2-F part 2c: both sides moved
-        # the walk, so the literal is recomputed once for the merged tree (the two walks above name the two parent trees). The head
-        # tree's weights: test_bashpolicy.py 466641 bytes (311); outside the table, ci_proofs 92, release 79, hook_bash 58 (87576
-        # bytes), hook_bash_rules 63 (95513), hook_bash_actors 32 (48416), and from main init 91 (137831), init_reviews 65, init_migrate
-        # 55, docmove 66 (100460), doctor 41 (62985). Walked by hand, heaviest first, to the lighter shard (a tie to shard 1): 376
-        # gate_checkpoint shard 1 (376); 359 self_adoption shard 2 (359); 311 bashpolicy to the lighter (359 against 376): shard 2
-        # (670); 258 gate_streams shard 1 (634); 227 drift_lib to the lighter (634 against 670): shard 1 (861); 215 questions_cli
-        # shard 2 (885); 208 gate_streams_rows to the lighter (861 against 885): shard 1 (1069); 176 gate_cleanup shard 2 (1061);
-        # 127 githooks shard 2 (1188); 125 ci_mutants shard 1 (1194); 123 helpers_fixture shard 2 (1311); 110 gitinfo shard 1
-        # (1304); 103 index shard 1 (1407); 103 run_all shard 2 (1414); 97 argparse_text shard 1 (1504); 92 ci_proofs shard 2 (1506);
-        # 91 init shard 1 (1595); 83 findings_cli shard 2 (1589); 83 gate_evidence shard 2 (1672); 79 release shard 1 (1674); 75
-        # shellscan shard 2 (1747); 74 cleanup_lib shard 1 (1748); 66 docmove shard 2 (1813); 66 gate_drift_rows shard 1 (1814); 66
-        # hook_agent shard 2 (1879); 65 init_reviews to the lighter (1814 against 1879): shard 1 (1879);
-        # 64 gate_register, a tie (1879 against 1879) to shard 1 (1943); 64 programs_lib shard 2 (1943); 63 hook_bash_rules, a tie
-        # (1943 against 1943) to shard 1 (2006); 61 decisions_cli shard 2 (2004); 58 hook_bash shard 2 (2062); 57 tipread shard 1 (2063); 56 gate_dispatch
-        # shard 2 (2118); 55 init_migrate to the lighter (2063 against 2118): shard 1 (2118). The seven
-        # assertions above keep the shards they had at 8fa72b1; of main's three, test_init stays in shard 1 and test_init_reviews and
-        # test_init_migrate, which main's walk put in shard 2, are in shard 1 now (the only assertions that moved; none dropped or
-        # loosened).
-        # Task 3b.3 narrowing round A (F-20261210-jtu6, -fbra, -84kc): test_bashpolicy.py grew to 486112 bytes (324) and
-        # test_hook_bash_rules.py to 97572 (65); every other weight is as above. Walked by hand, heaviest first, to the lighter
-        # shard (a tie to shard 1): 376 gate_checkpoint shard 1 (376); 359 self_adoption shard 2 (359); 324 bashpolicy to the lighter
-        # (359 against 376): shard 2 (683); 258 gate_streams shard 1 (634); 227 drift_lib to the lighter (634 against 683): shard 1
-        # (861); 215 questions_cli shard 2 (898); 208 gate_streams_rows to the lighter (861 against 898): shard 1 (1069); 176
-        # gate_cleanup shard 2 (1074); 127 githooks shard 1 (1196); 125 ci_mutants shard 2 (1199); 123 helpers_fixture shard 1 (1319);
-        # 110 gitinfo shard 2 (1309); 103 index shard 2 (1412); 103 run_all shard 1 (1422); 97 argparse_text shard 2 (1509); 92
-        # ci_proofs shard 1 (1514); 91 init to the lighter (1509 against 1514): shard 2 (1600); 83 findings_cli shard 1 (1597); 83
-        # gate_evidence shard 1 (1680); 79 release shard 2 (1679); 75 shellscan shard 2 (1754); 74 cleanup_lib shard 1 (1754); 66
-        # docmove, a tie, shard 1 (1820); 66 gate_drift_rows shard 2 (1820); 66 hook_agent, a tie, shard 1 (1886); 65 init_reviews
-        # shard 2 (1885); 65 hook_bash_rules shard 2 (1950); 64 gate_register shard 1 (1950); 64 programs_lib, a tie, shard 1 (2014);
-        # 61 decisions_cli shard 2 (2011); 58 hook_bash shard 2 (2069); 57 tipread shard 1 (2071); 56 gate_dispatch shard 2 (2125); 55
-        # init_migrate shard 1 (2126). The seven assertions above keep their shards; of main's three, test_init and test_init_reviews
-        # moved to shard 2 and test_init_migrate stays in shard 1 (the assertions name them now; none dropped or loosened).
-        # Task 3b.3 narrowing round B (F-20261210-gey3 and the new tests of delta review 3A F-D): test_bashpolicy.py grew to 492732 bytes
-        # (328); every other weight is as above. Walked by hand, heaviest first, to the lighter shard (a tie to shard 1): 376
-        # gate_checkpoint shard 1 (376); 359 self_adoption shard 2 (359); 328 bashpolicy to the lighter (359 against 376): shard 2 (687);
-        # 258 gate_streams shard 1 (634); 227 drift_lib to the lighter (634 against 687): shard 1 (861); 215 questions_cli shard 2 (902);
-        # 208 gate_streams_rows to the lighter (861 against 902): shard 1 (1069); 176 gate_cleanup shard 2 (1078); 127 githooks shard 1
-        # (1196); 125 ci_mutants shard 2 (1203); 123 helpers_fixture shard 1 (1319); 110 gitinfo shard 2 (1313); 103 index shard 2
-        # (1416); 103 run_all shard 1 (1422); 97 argparse_text shard 2 (1513); 92 ci_proofs shard 1 (1514); 91 init shard 2 (1604); 83
-        # findings_cli shard 1 (1597); 83 gate_evidence shard 1 (1680); 79 release shard 2 (1683); 75 shellscan shard 1 (1755); 74
-        # cleanup_lib shard 2 (1757); 66 docmove shard 1 (1821); 66 gate_drift_rows shard 2 (1823); 66 hook_agent shard 1 (1887); 65
-        # hook_bash_rules shard 2 (1888); 65 init_reviews shard 1 (1952); 64 gate_register shard 2 (1952); 64 programs_lib shard 1 (2016);
-        # 61 decisions_cli shard 2 (2013); 58 hook_bash shard 2 (2071); 57 tipread shard 1 (2073); 56 gate_dispatch shard 2 (2127); 55
-        # init_migrate shard 1 (2128). One assertion moved: test_init_reviews names shard 1 now (it was shard 2); the other nine keep
-        # their shards (none dropped or loosened).
-        # Task 3b.2-F narrowing (killing tests, hk18/kill) and Task 3b.3 part 1c-A (hk18/gh-a) merged: test_bashpolicy.py and
-        # test_hook_bash_rules.py both grew (497670 bytes, 331; 129021 bytes, 86), so neither side's hand walk holds on the merged
-        # tree (the kill side had test_init a, test_init_reviews a, test_init_migrate b; the gh side b, b, a). The split was
-        # recomputed on the merged tree with the splitter's own functions (tests/ci_shards.py list_modules, weight, split; N=2) by
-        # the hooks controller 18 (scratch shards.py, output in stream-hooks-18-log.md): loads 2735 and 2734; the seven assertions
-        # above hold; the three below are its result, the same three assertion lines as both sides (none dropped or loosened).
-        # Task 3b.3 part 1c-B (hk19/gm and hk19/ga) and Task 3b.2-F narrowing eq with the wc8r pins (hk19/eq), merged by the hooks
-        # controller 19: each side walked its own tree (gm: b, a, a; ga: b, a, b; eq: a, a, b for test_init, test_init_reviews,
-        # test_init_migrate). On the merged tree test_bashpolicy.py is 520356 bytes (346) and test_hook_bash_rules.py 182313 (121); the
-        # split was recomputed there with the splitter's own functions (tests/ci_shards.py list_modules, weight, split; N=2; scratch
-        # shards.py, output in stream-hooks-19-log.md): loads 2760 and 2759; the seven assertions above hold; the three below are its
-        # result (test_init b, test_init_reviews b, test_init_migrate b), the same three assertion lines (none dropped or loosened).
-        # Fix round 4, groups B and S merged (hk20/fxb test_hook_bash_rules.py, hk20/fxs test_bashpolicy.py): the split recomputed on
-        # the merged tree with the splitter's own functions (scratch shards.py, N=2; stream-hooks-20-log.md): loads 2766 and
-        # 2766; the seven assertions above hold; test_init b, test_init_reviews a, test_init_migrate a: two assertion lines name the
-        # other shard now (S moved test_init_reviews, the merge moves test_init_migrate), none dropped or loosened.
-        # Fix round 5 (F-20261212-7hkt, hk21/sur): test_bashpolicy.py is 532560 bytes (355) and test_hook_bash_rules.py 198873 (132);
-        # the split recomputed with the splitter's own functions (scratch shards.py, N=2): the seven assertions above hold,
-        # test_init b, test_init_reviews a, test_init_migrate b: the last assertion names the other shard, none dropped or loosened.
-        # Final-review fix round 1 (hk22-fr F1-F5), children hk22/fa, hk22/fb and hk22/fc merged: test_bashpolicy.py is 544538 bytes
-        # (363) and test_hook_bash_rules.py 214606 (143); the split recomputed on the merged tree with the splitter's own functions
-        # (scratch shards.py, N=2): loads 2779 and 2779; the seven assertions above hold; test_init b, test_init_reviews a,
-        # test_init_migrate b. No assertion line names another shard than before (the merge of fa and fb alone, at loads 2777 and
-        # 2777, gave test_init_migrate a; fc's additions move it back); none dropped or loosened.
-        # Final-review fix round 2 (hk22-rv1 RV1-1 to RV1-4, child hk22/fd): test_bashpolicy.py is 553799 bytes (369) and
-        # test_hook_bash_rules.py 218120 (145); the split recomputed with the splitter's own functions (scratch shards.py, N=2):
-        # loads 2783 and 2783; the seven assertions above hold; test_init b, test_init_reviews a, test_init_migrate a: the last
-        # assertion names the other shard again (as at 2777 and 2777), none dropped or loosened.
-        # Narrowing round of the final loop (F-20261213-aqp2 and -rr4v, child hk23/fe): test_bashpolicy.py is 558150 bytes (372) and
-        # test_hook_bash_rules.py 221057 (147); the split recomputed with the splitter's own functions (scratch shards.py, N=2):
-        # loads 2786 and 2785; the seven assertions above hold; test_init b, test_init_reviews a, test_init_migrate b: the last
-        # assertion names the other shard again (as in fix round 5), none dropped or loosened.
-        # Residual batch 2 round 4 (F-20261213-vuae; edited on purpose, a cross-stream literal of stream ci): the narrowing round grew test_init
-        # (144487 bytes, 96), test_init_migrate (88299, 58) and test_docmove (105811, 70); test_bashpolicy (179), test_hook_bash (117) and
-        # test_release (99) are also off the table and weigh their size; test_managed and test_ci_shards are in the table (2 each), so their growth
-        # moves nothing. The walk after 208 gate_streams_rows to shard 2 (818 against 825) is, shard and then the two loads, lighter against heavier:
-        # 179 bashpolicy to 1 (818 against 825); 176 gate_cleanup to 2 (825 against 997); 127 githooks to 1 (997 against 1001); 125 ci_mutants to 2
-        # (1001 against 1124); 123 helpers_fixture to 1 (1124 against 1126); 117 hook_bash to 2 (1126 against 1247); 110 gitinfo to 2 (1243 against
-        # 1247); 103 index to 1 (1247 against 1353); 103 run_all to 1 (1350 against 1353); 99 release to 2 (1353 against 1453); 97 argparse_text to 2
-        # (1452 against 1453); 96 test_init to 1 (1453 against 1549); 92 ci_proofs to 1 (1549 against 1549, a tie goes to shard 1); 83 findings_cli
-        # to 2 (1549 against 1641); 83 gate_evidence to 2 (1632 against 1641)
-        # Residual batch 3, L2.1a-RT part B (F-20261213-fzis; edited on purpose, a cross-stream literal of stream ci): test_fixture_git_isolation is
-        # off the table and grew from 82176 to 114733 bytes (weight 54 to 76), so 76 fixture_git_isolation goes to 1 (1641 against 1715) and the
-        # rest of the walk moves, each step shard and then the two loads, lighter against heavier: 75 shellscan to 2 (1715 against 1717); 74
-        # cleanup_lib to 1 (1717 against 1790); 70 docmove to 2 (1790 against 1791); 66 gate_drift_rows to 1 (1791 against 1860); 66 hook_agent to
-        # 1 (1857 against 1860); 65 test_init_reviews to shard 2 (1860 against 1923; it was shard 1); 64 gate_register to 1 (1923 against 1925);
-        # 64 programs_lib to 2 (1925 against 1987); 61 decisions_cli to 1 (1987 against 1989); 58 test_init_migrate to shard 2 (1989 against 2048)
-        # Residual batch 3, L2.1a-RT fix round 2 (F-20261213-wadx; edited on purpose, a cross-stream literal of stream ci; the comment only, no
-        # assertion changed): test_fixture_git_isolation grew from 114733 to 144815 bytes (weight 76 to 96), so the walk after 97 argparse_text to
-        # 2 (1452 against 1453) is, shard and then the two loads, lighter against heavier: 96 fixture_git_isolation to 1 (1453 against 1549); 96
-        # test_init to 1 (1549 against 1549, a tie goes to shard 1); 92 ci_proofs to 2 (1549 against 1645); 83 findings_cli to 2 (1641 against
-        # 1645); 83 gate_evidence to 1 (1645 against 1724); 75 shellscan to 2 (1724 against 1728); 74 cleanup_lib to 1 (1728 against 1799); 70
-        # docmove to 2 (1799 against 1802); 66 gate_drift_rows to 1 (1802 against 1869); 66 hook_agent to 1 (1868 against 1869); 65
-        # test_init_reviews to 2 (1869 against 1934); 64 gate_register to 1 (1934 against 1934, a tie); 64 programs_lib to 2 (1934 against 1998);
-        # 61 decisions_cli to 1 (1998 against 1998, a tie); 58 test_init_migrate to 2 (1998 against 2059); the final loads are 2709 and 2708
-        # Residual batch 3, L2.1a-RT fix round 2 (F-20261213-fyiu; edited on purpose, a cross-stream literal of stream ci): the scan of the
-        # creating helpers grew test_fixture_git_isolation from 144815 to 153693 bytes (weight 96 to 102), so it moves up the walk, in front of
-        # 99 release, and the walk from 103 run_all to 1 (1453 against 1353) is, shard and then the two loads: 102 fixture_git_isolation to 2
-        # (1453 against 1455); 99 release to 1 (1552 against 1455); 97 argparse_text to 2 (1552 against 1552); 96 test_init to 1 (1648 against
-        # 1552, a tie goes to shard 1); 92 ci_proofs to 2 (1648 against 1644); 83 findings_cli to 2 (1648 against 1727); 83 gate_evidence to 1
-        # (1731 against 1727); 75 shellscan to 2 (1731 against 1802); 74 cleanup_lib to 1 (1805 against 1802); 70 docmove to 2 (1805 against 1872);
-        # 66 gate_drift_rows to 1 (1871 against 1872); 66 hook_agent to 1 (1937 against 1872); 65 test_init_reviews to 2 (1937 against 1937); 64
-        # gate_register to 1 (2001 against 1937, a tie); 64 programs_lib to 2 (2001 against 2001); 61 decisions_cli to 1 (2062 against 2001, a
-        # tie); 58 test_init_migrate to 2 (2062 against 2059); the final loads are 2712 and 2711. Only the shard of fixture_git_isolation changed
-        # (1 to 2); test_init, test_init_reviews and test_init_migrate stay where they were
-        # Merge of origin/main df22e07 (#73, residual batch 2) into the 3b.3 batch by the hooks controller 23: both sides moved the walk, so
-        # the split was recomputed on the merged tree with the splitter's own functions (scratch shards.py, N=2): loads 2830 and 2830; the
-        # seven assertions above hold; test_init b, test_init_reviews b, test_init_migrate b: test_init_reviews names the other shard
-        # now, none dropped or loosened.
-        # Merge loop fix round 1 (F-20261213-382q, 83zn, 7mps; hooks controller 23, implementer hk23g; edited on purpose, a cross-stream
-        # literal of stream ci): the new tests grew test_hook_bash_rules.py (222215 bytes, 148); the split recomputed with the splitter's own
-        # functions (scratch shards.py, N=2): loads 2832 and 2831; the seven assertions above hold; test_init b, test_init_reviews b,
-        # test_init_migrate a: the last assertion names the other shard, none dropped or loosened.
-        # Merge of origin/main 56b9687 (#76, config batch) into the 3b.3 batch by the hooks controller 24 (edited on purpose, a
-        # cross-stream literal of stream ci): main grew test_init.py (145292 bytes) and the table's other modules; the split
-        # recomputed on the merged tree with the splitter's own functions (scratch shards.py, N=2): loads 2909 and 2909; the seven
-        # assertions above hold; test_init b, test_init_reviews b, test_init_migrate b: the last assertion names the other shard
-        # again (as at the df22e07 merge), none dropped or loosened.
-        # Merge of origin/main 7bd0f5f (#77, residual batch 3) into the 3b.3 batch by the hooks controller 24 (edited on purpose, a
-        # cross-stream literal of stream ci): the conflict was the two sides' paragraphs and assertions; the comments of both sides are kept
-        # (main's walk above, the batch's paragraphs before this one), and the split was recomputed on the merged tree with the splitter's
-        # own functions (scratch shards.py, N=2) over the eleven modules both sides assert: the seven assertions above hold; test_init a,
-        # test_fixture_git_isolation b, test_init_reviews b, test_init_migrate a. Main's four assertions are kept as they were but
-        # test_init_migrate, which names the other shard on the merged tree; none dropped or loosened.
-        # Residual batch 4, Task L2.2 fix round 2 (F-20261215-4tqc, the CI run 49515498157, shard 5; edited on purpose, a cross-stream literal of
-        # stream ci): the growth of test_hook_bash_rules.py moved the weight, 242780 bytes (161) at 29ff9b85 and 243518 (162) with the cd-form
-        # cells of the path matrix; the split recomputed with the splitter's own functions (tests/ci_shards.py list_modules, weight, split; N=2;
-        # scratch shards.py): loads 2955 and 2954 (2954 and 2954 at weight 161); the seven assertions above hold; test_init a,
-        # test_fixture_git_isolation b, test_init_reviews a, test_init_migrate a. At weight 161 the split gave test_init_reviews a and
-        # test_init_migrate b, which the old lines (b and a) did not match, and the CI run was red. test_init_reviews names the other shard
-        # now, the three others stay; none dropped or loosened.
-        self.assertIn("test_init", a)
-        self.assertIn("test_fixture_git_isolation", b)
-        self.assertIn("test_init_reviews", a)
-        self.assertIn("test_init_migrate", a)
+    def test_fixture_split_is_the_hand_computed_greedy_split(self):  # M7, B1a-B1d: eight fixture modules, N = 2 and N = 3
+        # Task C-b named item 2: the split of the real tree moved with every stream that grew a test module (#78, #75, #81, #84), so
+        # the greedy rule is pinned here on modules whose weights are fixed. None is in WEIGHTS, so each weighs its file size // 1500
+        # (the constant test_new_module_gets_the_size_weight pins); a file of exactly 1500 * w bytes weighs w, whole-number arithmetic,
+        # the same on every interpreter. Weights: huge 12, big 10, a 7, b 7, c 5, d 4, e 1, f 1. The walk is heaviest first, ties of
+        # weight by name (a before b, e before f): huge, big, a, b, c, d, e, f; each goes to the lightest shard so far, a tie of loads
+        # to the lower shard number. After each step the loads are in brackets.
+        # N = 2: huge to 1 (0 against 0, a tie) [12, 0]; big to 2 [12, 10], the two heavy modules apart; a to 2 (10 against 12)
+        # [12, 17]; b to 1 (12 against 17: shard 1, the heavier after big, takes it again) [19, 17]; c to 2 (17 against 19) [19, 22]; d
+        # to 1 (19 against 22) [23, 22]; e to 2 (22 against 23) [23, 23]; f to 1 (23 against 23, a tie) [24, 23].
+        # N = 3: huge to 1 [12, 0, 0]; big to 2 (0 against 0, a tie: 2, not 3) [12, 10, 0]; a to 3 [12, 10, 7]; b to 3 (7 against 10
+        # and 12) [12, 10, 14]; c to 2 (10) [12, 15, 14]; d to 1 (12) [16, 15, 14]; e to 3 (14) [16, 15, 15]; f to 2 (15 against 15, a
+        # tie: 2, not 3) [16, 16, 15].
+        weights = {"test_fx_huge": 12, "test_fx_big": 10, "test_fx_a": 7, "test_fx_b": 7, "test_fx_c": 5, "test_fx_d": 4,
+                   "test_fx_e": 1, "test_fx_f": 1}
+        self.tree({name + ".py": sized(1500 * w) for name, w in weights.items()})
+        want = {2: [["test_fx_b", "test_fx_d", "test_fx_f", "test_fx_huge"], ["test_fx_a", "test_fx_big", "test_fx_c", "test_fx_e"]],
+                3: [["test_fx_d", "test_fx_huge"], ["test_fx_big", "test_fx_c", "test_fx_f"], ["test_fx_a", "test_fx_b", "test_fx_e"]]}
+        heads = {2: ["ci_shards: shard 1 of 2: 4 modules, weight 24", "ci_shards: shard 2 of 2: 4 modules, weight 23"],
+                 3: ["ci_shards: shard 1 of 3: 2 modules, weight 16", "ci_shards: shard 2 of 3: 3 modules, weight 16",
+                     "ci_shards: shard 3 of 3: 3 modules, weight 15"]}
+        for count in (2, 3):
+            with self.subTest(count):
+                got = [self.shard_of(count, k) for k in range(1, count + 1)]
+                self.assertEqual([shard for shard, _ in got], want[count])
+                self.assertEqual([out.splitlines()[0] for _, out in got], heads[count])
+
+    def test_real_tree_split_is_the_hand_computed_greedy_split(self):  # M7 on the real tree, B2a-B2c
+        # The name is kept for the recorded proofs (.strict-delivery/mutant-proofs/CImut.5.py:38 lists this method as a killer of
+        # cimut5-parse-default-workers); the check is count-free now: no module, shard number or load is a literal, so a stream that
+        # grows a test module moves nothing here. The hand-computed walk is test_fixture_split_is_the_hand_computed_greedy_split.
+        names = ci_shards.list_modules(TESTS)
+        weights = {name: ci_shards.weight(TESTS, name) for name in names}
+        for count in (2, 5):
+            with self.subTest(count):
+                shards = [self.shard_of(count, k, TESTS)[0] for k in range(1, count + 1)]
+                self.assertEqual(sorted(m for shard in shards for m in shard), names)  # each module in exactly one shard
+                self.assertTrue(all(shards))  # no shard is empty
+                loads = [sum(weights[m] for m in shard) for shard in shards]
+                # Greedy bound: each module goes to the lightest shard, so a placement never opens a spread above the weight just
+                # placed, and loads only grow: the spread of max and min load stays within the heaviest module's weight.
+                self.assertLessEqual(max(loads) - min(loads), max(weights.values()))
 
 
 class WeightTableTest(FixtureCase):
@@ -558,8 +416,7 @@ class WeightTableTest(FixtureCase):
         self.assertEqual(sorted(HEAD_MODULES - set(real_modules())), [])  # and each still has its file
 
     def test_the_comment_names_the_runs_and_the_size_rule_constant(self):  # row 8: the method and the runs are written above the table
-        with open(os.path.join(TESTS, "ci_shards.py"), encoding="utf-8") as fh:
-            source = fh.read()
+        source = chg.file_text(REPO, "tests/ci_shards.py")
         head = source.split("WEIGHTS = {")[0]
         for run_id in ("46325468288", "46318328619"):
             self.assertIn(run_id, head)
@@ -688,8 +545,7 @@ class OutcomeTest(FixtureCase):
         word = "Exception" + "Group"
         star = "except" + "*"  # Task CImut.T5 (row 0c): the `except` form of exception groups is a syntax error before 3.11
         for rel in ("tests/ci_shards.py", "tests/test_ci_shards.py"):
-            with open(os.path.join(REPO, rel), encoding="utf-8") as fh:
-                text = fh.read()
+            text = chg.file_text(REPO, rel)
             self.assertNotIn(word, text, rel)  # the base class of exception groups ends in the same word
             self.assertNotIn(star, text, rel)
             self.assertIsNone(re.search(r"except\s*\*", text), rel)
@@ -1199,9 +1055,8 @@ class CommandLineTest(unittest.TestCase):
 
 
 class SourcePinTest(unittest.TestCase):
-    def test_the_number_line_is_byte_identical(self):  # row 10: .strict-delivery/mutants/CI3.py (ci3-killed) targets this line
-        with open(os.path.join(TESTS, "ci_shards.py"), encoding="utf-8") as fh:
-            lines = fh.read().split("\n")
+    def test_the_number_line_is_byte_identical(self):  # row 10: the CI3.py id ci3-killed targeted this line; dropped at phase 1 (owner 3b / V2-64)
+        lines = chg.file_text(REPO, "tests/ci_shards.py").split("\n")
         want = ('NUMBER = re.compile(r"[1-9][0-9]{0,5}")  # at most six digits, so int() never sees long text (4300-digit limit '
                 'of 3.11+)')
         self.assertEqual(lines.count(want), 1)
@@ -1211,7 +1066,7 @@ class SourcePinTest(unittest.TestCase):
 class WorkflowTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.text = sa.read_text(os.path.join(REPO, sa.WORKFLOW))
+        cls.text = chg.file_text(REPO, sa.WORKFLOW)
         cls.gates = sa.job_text(cls.text, "gates")
         cls.shard = sa.job_text(cls.text, "shard")
 

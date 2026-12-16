@@ -6,10 +6,7 @@
 # The other conditions of jgqm (docmove.py, doctor.py) belong to other parts of Task 4d-mutants.
 M = {
     '4dm-ho-234-1': ('gates/lib/host.py', '    if state["protected"]:\n        return []', '    if not state["protected"]:\n        return []'),
-    '4dm-ho-234-2': ('gates/lib/host.py', '    if state["protected"]:\n        return []', '    if False:\n        return []'),
-    '4dm-ho-234-3': ('gates/lib/host.py', '    if state["protected"]:\n        return []', '    if True:\n        return []'),
     '4dm-ho-253-1': ('gates/lib/host.py', '    if state["squash"]:\n        out.append("squash merge allowed")', '    if not state["squash"]:\n        out.append("squash merge allowed")'),
-    '4dm-ho-255-1': ('gates/lib/host.py', '    if state["rebase"]:\n        out.append("rebase merge allowed")', '    if not state["rebase"]:\n        out.append("rebase merge allowed")'),
     '4dm-in-795-1': ('gates/tools/init.py', '            if extra.hook_names:\n                conflicts.extend(_hook_overlap(root, value, extra.hooks_dir, extra.hook_names))', '            if not extra.hook_names:\n                conflicts.extend(_hook_overlap(root, value, extra.hooks_dir, extra.hook_names))'),
     '4dm-in-795-2': ('gates/tools/init.py', '            if extra.hook_names:\n                conflicts.extend(_hook_overlap(root, value, extra.hooks_dir, extra.hook_names))', '            if False:\n                conflicts.extend(_hook_overlap(root, value, extra.hooks_dir, extra.hook_names))'),
     '4dm-in-795-3': ('gates/tools/init.py', '            if extra.hook_names:\n                conflicts.extend(_hook_overlap(root, value, extra.hooks_dir, extra.hook_names))', '            if True:\n                conflicts.extend(_hook_overlap(root, value, extra.hooks_dir, extra.hook_names))'),
@@ -17,10 +14,7 @@ M = {
 }
 KILL = {
     '4dm-ho-234-1': ('tests.test_host_survivors',),
-    '4dm-ho-234-2': ('tests.test_host_survivors',),
-    '4dm-ho-234-3': ('tests.test_host_survivors',),
     '4dm-ho-253-1': ('tests.test_host_survivors',),
-    '4dm-ho-255-1': ('tests.test_host_survivors',),
     '4dm-in-795-1': ('tests.test_init_host_step',),
     '4dm-in-795-2': ('tests.test_init_host_step',),
     '4dm-in-795-3': ('tests.test_init_host_step',),
@@ -28,9 +22,10 @@ KILL = {
 }
 GUARD = (
     '4dm-ho-234-1',
-    '4dm-ho-234-2',
-    '4dm-ho-234-3',
     '4dm-in-795-1',
     '4dm-in-795-2',
     '4dm-in-795-3',
 )
+# dropped 4dm-ho-234-2: proven e8a238e6, owner 3b / V2-64
+# dropped 4dm-ho-234-3: proven e8a238e6, owner 3b / V2-64
+# dropped 4dm-ho-255-1: proven e8a238e6, owner 3b / V2-64

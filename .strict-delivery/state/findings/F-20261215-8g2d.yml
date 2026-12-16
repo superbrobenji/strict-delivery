@@ -1,0 +1,31 @@
+schema: finding/1
+id: F-20261215-8g2d
+status: closed
+source: C-b core final review part (i) (records/cb-final-review-1.md, F1)
+severity: LOW
+class: "the base64 refusal (tests/ci_mutants.py:235-236, except ValueError -> base64: %s) and the zlib refusal (:242-243, except zlib.error -> zlib: %s) have no id in the scratch CI30.T transcript table; search raise _Refused in _decode_lines: :229, :232, :236, :238, :243, :245, :247, :249, :253, all others with a condition id"
+siblings: []
+cites:
+  - file: tests/ci_mutants.py
+    lines: 229-253
+    sha: 04f43150e723c58c290c995059cc36c69973ac88
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: CI30.T
+pin: null
+ruling: null
+evidence:
+  - 9bcba9bd8f7c
+history:
+  - status: open
+    sha: 04f43150e723c58c290c995059cc36c69973ac88
+    by: stream-records
+  - status: closed
+    sha: 9bcba9bd8f7c
+    by: stream-records
+review_round: 5
+caused_by_change: true
+dimension: refusal statements of _decode_lines with no planted id (line 100)
+resolved_by: 2026-10-31-strict-delivery-framework
