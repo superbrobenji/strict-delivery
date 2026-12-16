@@ -33,13 +33,23 @@ FAKE_CHR = os.stat_result((stat.S_IFCHR | 0o600, 1, 1, 1, 0, 0, 0, 0, 0, 0))  # 
 NOT_MANAGED = "exists and is not framework-managed"  # managed.py:38
 ABSENT = "does not exist"  # managed.py:664
 DIRECTORY = "Is a directory"  # EISDIR strerror: ``os.replace`` of a file over a directory (domain :541 P-M4)
+# W3, P_hooks (RP26 read so for this slot: decision of controller C56, run 56, owner delegation on wording, stream-config-56-log.md
+# :21): a shim is removed with the hooks directory itself as ``root`` (upgrade.py:670-675), so a swapped hooks directory is refused
+# by the root checks, not as ``parent <p> is not a directory``. The behaviour is the row's (exit 1, ``written: nothing``, nothing
+# unlinked, the outside tree equal); the two texts are written by hand from their managed.py source lines.
+ROOT_NOT_DIR = "root: not a directory"  # managed.py:208-209 (_check_root: ``root == "" or not os.path.isdir(root)``): S2, S6-S9
+ROOT_LINK = "root: is a symbolic link or not a directory"  # managed.py:597-598 (_at_root: O_NOFOLLOW gives ELOOP or ENOTDIR): S4, S5
 W2_ID, W3_ID = "W2", "W3"
-# The literals are the values printed by the run in which every verdict test of this module was green (only the two digest
-# assertions failed, with these literals zero): both interpreters printed W2 `3b340b256ea5b4e8` over 117 cells and W3
-# `ca085d869bdc863c` over 47 cells (/private/tmp/claude-501/c163.dz0uiP/run3.out lines 18-19 on 3.9, 231-232 on 3.13). The W3 digest
-# leaves out the 7 cells of LEFT_OUT (NEEDS_DECISION).
+# The W2 literal is the value printed by the run in which every verdict test of this module was green (only the two digest
+# assertions failed, with these literals zero): both interpreters printed W2 `3b340b256ea5b4e8` over 117 cells
+# (/private/tmp/claude-501/c163.dz0uiP/run3.out lines 18-19 on 3.9, 231-232 on 3.13); no W2 cell changed since (the red run of
+# C167 printed the same W2 value again). The W3 literal is the value printed over all 54 W3 cells (the 47 of C163 and the 7
+# P_hooks cells, pinned by hand texts): `4d4ff8eaee0a18f1` over 54 cells on both interpreters, printed by the red run of the
+# per-row proof (a failing module's output is kept; the digest does not depend on the expected texts)
+# (/private/tmp/claude-501/c167.aQasNe/run1.out line 19 on 3.9, line 2990 on 3.13); the green run (run2.out lines 1-2: `Ran 7 tests; OK`
+# on both) passed test_pm_w23_digests with this literal, every verdict test green.
 W2_DIGEST = "3b340b256ea5b4e8"
-W3_DIGEST = "ca085d869bdc863c"
+W3_DIGEST = "4d4ff8eaee0a18f1"
 
 
 def edit(ctx, rel, fn):
@@ -251,11 +261,6 @@ RECORDED_W2 = ("REC", "HK1", "HK2", "P_hooks", "P_state", "P_dec")
 # below ``paths.state``), whose check-then-write window is the accepted one of HR-RC4/MG24, not a descriptor writer that
 # refuses with ``parent <p> is not a directory`` (RP24 lists P_state, P_dec beside the descriptor parents P_sd, P_gh, P_wf).
 LAST_ONLY = ("REC", "HK1", "HK2")  # a swap of the slot's own name: ``os.replace`` over it never follows it
-# W3, P_hooks S2, S4-S9: NOT run (NEEDS_DECISION, c56-4e1-g2e.md). RP26 says `parent <p> is not a directory`; the code, whose root
-# for a shim is the hooks directory itself (upgrade.py:670-675), refuses at the root: `FAIL upgrade.write: root: not a directory`
-# (managed.py:208; S2, S6-S9) and `root: is a symbolic link or not a directory` (managed.py:598; S4, S5): the behaviour is the
-# row's (refused, nothing unlinked), the wording is not one of the texts of the row. Both quotes are in the report.
-LEFT_OUT = tuple("P_hooks.%s.W3" % s for s in ("S2", "S4", "S5", "S6", "S7", "S8", "S9"))
 
 
 def w2_file_want(c):
@@ -275,6 +280,14 @@ def parent_want(c, names):
     if c.state in ("S1", "S3"):
         return None
     return 1, refused(names[c.slot.ident], "parent %s is not a directory" % c.slot.path)  # managed.py:666, :685
+
+
+def hooks_root_want(c):
+    """RP26 for P_hooks (the decision cited at ROOT_NOT_DIR): ``None`` for S1 (the hooks directory gone) and S3 (the baseline: no
+    object changes), which no row text settles."""
+    if c.state in ("S1", "S3"):
+        return None
+    return 1, ["FAIL upgrade.write: " + (ROOT_LINK if c.state in ("S4", "S5") else ROOT_NOT_DIR), "written: nothing"]
 
 
 def w3_file_want(c):
@@ -325,9 +338,11 @@ class UpgradePathMatrixW23Test(pm.CellVerdicts):
             bad.append("a temporary file is left: %r" % (res["tmp_left"],))
         return bad
 
-    def run_w(self, cells, want, outside_same=True, no_temp=True):
+    def run_w(self, cells, want, outside_same=True, no_temp=True, follow_states=()):
         """``cells`` in seeded order: ``apply`` after the swap against ``want(cell)`` = ``(code, lines)``, or the invariants
-        and a printed outcome where ``want`` gives ``None``. Returns the printed lines."""
+        and a printed outcome where ``want`` gives ``None``. Returns the printed lines. ``follow_states``: the states in which
+        the code's own root check follows the swapped link (``os.path.isdir(root)``, managed.py:208), so the spy sees a
+        following ``stat`` land on the link's target; the cell then still requires that nothing was opened."""
         printed = []
         for c in pm.shuffled(cells):
             flags = flags_of(c)
@@ -339,7 +354,11 @@ class UpgradePathMatrixW23Test(pm.CellVerdicts):
                     printed.append("%s=%s" % (c.ident, pm.outcome(self.result_of(c))))
                 else:
                     code, lines = w
-                    bad += self.problems(c, code, lines, flags=flags, hook=w23_hook, sub="apply")
+                    bad += self.problems(c, code, lines, flags=flags, hook=w23_hook, sub="apply", follow=c.state in follow_states)
+                    if c.state in follow_states:
+                        opened = [r for r in self.result_of(c)["reached"] if r[0] != "stat"]
+                        if opened:
+                            bad.append("a link target was opened: %r" % (opened[:3],))
                     if self.result_of(c)["fired"] != 1:
                         bad.append("the window fired %r times" % (self.result_of(c)["fired"],))
                     if no_temp and self.result_of(c)["tmp_left"]:
@@ -365,11 +384,14 @@ class UpgradePathMatrixW23Test(pm.CellVerdicts):
         self.assertEqual(len(every), 117)
         self.assertEqual(sorted(s for s in SPEC if s[1] == "W2"), sorted((s, "W2") for s in pm.MOMENT_SLOTS["W2"]))
         self.assertEqual(sorted(s for s in SPEC if s[1] == "W3"), sorted((s, "W3") for s in pm.MOMENT_SLOTS["W3"]))
-        rp26 = self.cells("W3", pm.MOMENT_SLOTS["W3"])
-        self.assertEqual(sorted(c.ident for c in rp26), sorted(c.ident for c in w3))  # RP26 holds the 54 W3 cells
-        self.assertEqual(len(LEFT_OUT), 7)
-        self.assertEqual(set(LEFT_OUT) - {c.ident for c in w3}, set())  # each left-out id is a W3 cell, listed once
-        self.assertEqual(len(set(LEFT_OUT)), 7)
+        # every W3 cell is in exactly one set of RP26: the file slots (WF, HK1, HK2), the descriptor parents (P_gh, P_wf) and P_hooks
+        # (whose root texts are ROOT_NOT_DIR and ROOT_LINK); none is left out
+        files3, parents3, hooks3 = (self.cells("W3", s) for s in (("WF", "HK1", "HK2"), ("P_gh", "P_wf"), ("P_hooks",)))
+        every3 = [c.ident for c in files3 + parents3 + hooks3]
+        self.assertEqual((len(files3), len(parents3), len(hooks3)), (27, 18, 9))
+        self.assertEqual(sorted(every3), sorted(c.ident for c in w3))  # a partition: no cell twice, none left out
+        self.assertEqual(len(every3), 54)
+        self.assertEqual(len(self.cells("W3", pm.MOMENT_SLOTS["W3"])), 54)  # the six slots of RP26 hold all of them
 
     # ---------------------------------------------------------------------------------------------------------- CT
     def test_pm_w23_controls(self):  # row CT: each slot in its pre-state, no swap: ``apply`` changes exactly that slot
@@ -456,19 +478,22 @@ class UpgradePathMatrixW23Test(pm.CellVerdicts):
     # ----------------------------------------------------------------------------------------------------- RP26
     def test_pm_remove_swap(self):  # row RP26 (OQ-M3 (a), OQ-M4 (ii), HM-R4a-e, CI22, HK18): W3, 54 cells
         files_ = self.cells("W3", ("WF", "HK1", "HK2"))
-        parents = self.cells("W3", ("P_gh", "P_wf", "P_hooks"))
-        self.assertEqual((len(files_), len(parents)), (27, 27))
-        parents = [c for c in parents if c.ident not in LEFT_OUT]
-        self.assertEqual(len(parents), 20)
+        parents = self.cells("W3", ("P_gh", "P_wf"))
+        hooks = self.cells("W3", ("P_hooks",))
+        self.assertEqual((len(files_), len(parents), len(hooks)), (27, 18, 9))
         self.run_w(files_, w3_file_want)  # S1 gone; S2 foreign, S3-S9: refused, the foreign object stays (root1 == root0)
         printed = self.run_w(parents, lambda c: parent_want(c, REMOVED))
+        self.assertEqual(len(printed), 4)  # S1 and S3 of P_gh and P_wf: no row text
+        # P_hooks S2, S4-S9 (7 cells): the root texts (ROOT_NOT_DIR, ROOT_LINK), exit 1, ``written: nothing``, nothing unlinked, the
+        # outside tree equal (``problems``); S4, S5: the code's ``os.path.isdir(root)`` follows the link (a ``stat``, not an open)
+        printed += self.run_w(hooks, hooks_root_want, follow_states=("S4", "S5"))
         self.assertEqual(len(printed), 6)  # S1 and S3 of the three parents: no row text
         for line in printed:
             sys.stderr.write(line + "\n")
 
     # ------------------------------------------------------------------------------------------------------- DG
     def digest_of(self, moment):
-        cells = [c for c in pm.cells_of(moment) if c.ident not in LEFT_OUT]
+        cells = list(pm.cells_of(moment))
         lines = sorted("%s=%s" % (c.ident, pm.outcome(self.result_of(c))) for c in cells)
         return hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()[:16], len(lines)
 
@@ -477,7 +502,7 @@ class UpgradePathMatrixW23Test(pm.CellVerdicts):
         w3, n3 = self.digest_of("W3")
         sys.stderr.write("path matrix W2 outcome digest %s over %d cells\n" % (w2, n2))
         sys.stderr.write("path matrix W3 outcome digest %s over %d cells\n" % (w3, n3))
-        self.assertEqual((n2, n3), (117, 47))  # W3 less the 7 cells of LEFT_OUT
+        self.assertEqual((n2, n3), (117, 54))
         self.assertEqual((w2, w3), (W2_DIGEST, W3_DIGEST))
 
 
