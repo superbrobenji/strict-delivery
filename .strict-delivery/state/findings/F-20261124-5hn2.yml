@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261124-5hn2
-status: open
+status: closed
 source: 5b.2 task review 1 (records/5b.2-review-1.md, F1; found by the controller at the 98669eb merge gate)
 severity: HIGH
 class: "source-tree pins: a test that enumerates source files or sites must list the new gate: tests/test_argparse_text.py parser-site list (gates/gate_index.py gate_args); other pinned lists checked clean"
@@ -16,11 +16,17 @@ owner:
   task: 5b.2
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 9c78be56b5b7c413ccddb27cb204d5dc946e9e95
+  - 0d48439a7fffbe6006ac326174976e749abed070:tests/test_argparse_text.py
 history:
   - status: open
     sha: 98669ebd39f4d9c529b9b651ee4905ae5ddc07c7
     by: stream-records
+  - status: closed
+    sha: 4450515bed71db8eb89e375befaa7d45c50e82a4
+    by: controller-docs-5
 review_round: 1
 caused_by_change: true
 dimension: source-tree pins
+resolved_by: 2026-10-31-strict-delivery-framework

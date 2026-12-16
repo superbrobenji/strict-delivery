@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261124-57w5
-status: open
+status: closed
 source: 5b.1 task review 1 (records/5b.1-review-1.md; controller check while recording)
 severity: HIGH
 class: "repository state files render loads: every tracked handoff.md, program and status file index.render reads (framework handoff.md spec as a str; framework-b handoff.md without block)"
@@ -16,11 +16,17 @@ owner:
   task: 5b.1
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - f4ef878579dff8604ad874b6a4340216d4265a10
+  - 0d48439a7fffbe6006ac326174976e749abed070:tests/test_index.py
 history:
   - status: open
     sha: f4ef878579dff8604ad874b6a4340216d4265a10
     by: stream-records
+  - status: closed
+    sha: 4450515bed71db8eb89e375befaa7d45c50e82a4
+    by: controller-docs-5
 review_round: 1
 caused_by_change: true
 dimension: repository state files render loads
+resolved_by: 2026-10-31-strict-delivery-framework
