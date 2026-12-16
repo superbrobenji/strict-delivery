@@ -1,7 +1,7 @@
 schema: finding/1
 id: F-20261215-2eiw
 status: open
-source: C-a PR 2 delta review 2 (records/ca-pr2-delta-review-2.md, L2)
+source: "C-a PR 2 delta review 2 (records/ca-pr2-delta-review-2.md, L2); owner row: v0.1.1 test-hygiene sweep (owner Q-CA2-ESC (a), 2026-12-16)"
 severity: LOW
 class: "tests/test_ci_changes.py:1275 STATUS_BYTES = range(1, 128): 0x80-0xff at length 1 (128 members) and the length-2 strings holding one are absent with no stated reason, so the latin-1 rendering of a status (tests/ci_changes.py:196) is never reached; the verdict stays suite=true for them (the closed set at :195 refuses them)"
 siblings: []
@@ -13,7 +13,7 @@ repro: null
 owner:
   kind: plan
   plan: 2026-10-31-strict-delivery-framework
-  task: C-a.2
+  task: v0.1.1-test-hygiene-sweep
 pin: null
 ruling: null
 evidence: []

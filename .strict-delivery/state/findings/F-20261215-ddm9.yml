@@ -1,7 +1,7 @@
 schema: finding/1
 id: F-20261215-ddm9
 status: open
-source: C-a PR 2 delta review 2 (records/ca-pr2-delta-review-2.md, L3)
+source: "C-a PR 2 delta review 2 (records/ca-pr2-delta-review-2.md, L3); owner row: v0.1.1 test-hygiene sweep (owner Q-CA2-ESC (a), 2026-12-16)"
 severity: LOW
 class: "tests/test_ci_changes.py :1905 (D1, only docs/g.py is listed), :1917 (D3, no listed name), :1929 (D5, no listed name): since fix 7 the listing is the whole --name-status one; D4 :1922 stays true; text only"
 siblings: []
@@ -13,7 +13,7 @@ repro: null
 owner:
   kind: plan
   plan: 2026-10-31-strict-delivery-framework
-  task: C-a.2
+  task: v0.1.1-test-hygiene-sweep
 pin: null
 ruling: null
 evidence: []
