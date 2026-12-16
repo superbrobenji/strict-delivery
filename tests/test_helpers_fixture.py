@@ -4754,6 +4754,8 @@ LISTED_TESTS = {
     "test_managed_overwrite.py::Checks.test_check_functions_no_read_directories": "N-plain-dir",
     "test_managed_overwrite.py::Checks.test_check_overwrite_generated": "N-plain-dir",
     "test_managed_overwrite.py::Checks.test_check_remove_generated": "N-plain-dir",
+    # 976475b6 (F-20261216-7svc, OW7): snap() of the same Sandbox, and the mtime it compares is one it set itself (os.utime)
+    "test_managed_overwrite.py::OverwriteTests.test_overwrite_noop_when_equal": "N-plain-dir",
     # test_upgrade: M30 is snap() (every entry, ``.git`` included, mtime_ns of ``.git/index`` among them) of a repository made by
     # make_repo, bare_repo or ``git init`` (self.r, fresh(), the cells of TestTwoRoles through refused() and clean(), the
     # linked worktrees and the --separate-git-dir tree of TestSharedHooks, whose ``.git`` is a file); a ``git`` call of the
