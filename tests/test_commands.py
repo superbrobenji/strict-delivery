@@ -1,0 +1,505 @@
+"""Task 4e.2: the slash command files commands/init.md, commands/doctor.md and commands/upgrade.md, and the rehearsal of
+this repository's adoption in a disposable clone (input-domain table rows A1-A23; plan P:4946-5006, program plan
+c61-b4-plan.md Task 4e.2).
+
+The command files are markdown. They run the framework in the form measured by M-B4-1 (program ledger L:934):
+``cd "${CLAUDE_PLUGIN_ROOT}" && python3 -m gates <cmd> <sub> ... --root "$OLDPWD"``. The tests read the files as text and
+check each line's subcommands and flags against each tool's own ``main`` and usage text (``gates.tools.<name>``), never
+against ``gates.__main__.COMMANDS`` (Rq-4-2 lands later in the batch).
+
+The rehearsal clones this checkout once per class (``setUpClass``) into a temporary directory under a sandbox git
+environment and runs the real command line ``python3 -m gates.tools.upgrade apply --root <clone> --hooks yes --ci no`` as a
+subprocess, with this checkout as the working directory and as the framework (the form Rq-4-2 makes ``python3 -m gates
+upgrade``): the subprocess runs the ``__main__`` guard and the whole production path, and keeps stdout and stderr apart.
+Every rehearsal assertion is relational (block present; notes == plain lines & block lines; workflow bytes equal to the
+checkout's), so it holds before and after this repository adopts itself (Rq-4-5), on a shallow or detached CI checkout.
+A source that cannot be cloned or rehearsed fails the class with a named reason: nothing here is ever skipped."""
+import contextlib
+import hashlib
+import io
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+
+from gates.lib import config, schema
+from gates.lib.managed import HASH, HTML, find_block
+from gates.tools import doctor, init, upgrade
+from tests.helpers import INT_LIMITS, GitIsolatedTestCase, fixture_gitconfig, git, int_limit
+from tests.prose_check import forbidden_hits
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+COMMANDS_DIR = "commands"
+NAMES = ("init", "doctor", "upgrade")
+GATES = "python3 -m gates"
+ROOT_FLAG = '--root "$OLDPWD"'
+PLUGIN_CD = 'cd "${CLAUDE_PLUGIN_ROOT}" && ' + GATES
+WORD = re.compile(r"[a-z]+", re.ASCII)
+FLAG = re.compile(r"(?<![\w-])--[a-z][a-z-]*", re.ASCII)
+ANGLE_SET = re.compile(r"<([a-z]+(?:\|[a-z]+)+)>", re.ASCII)
+SHIPPED_DIRS = ("gates", "scripts", "hooks", "templates", "skills", ".claude-plugin")  # row A12
+SITE = re.compile(r"/strict-delivery:([A-Za-z][A-Za-z0-9_-]*)", re.ASCII)
+WORKFLOW = ".github/workflows/strict-delivery.yml"
+NOTE = re.compile(r"note: \.gitignore:[0-9]+: (.*) duplicates a block entry", re.ASCII)
+WORDS_OF_OWNER = "owner's word"
+
+
+def read(rel):
+    with open(os.path.join(REPO, *rel.split("/")), "rb") as fh:
+        return fh.read().decode("utf-8")
+
+
+def command_text(name):
+    return read("%s/%s.md" % (COMMANDS_DIR, name))
+
+
+def command_files():
+    """Every file of commands/, by name, so a file this task did not name is checked as well."""
+    base = os.path.join(REPO, COMMANDS_DIR)
+    return sorted(n for n in os.listdir(base) if os.path.isfile(os.path.join(base, n)))
+
+
+def gates_lines(text):
+    """Every line holding ``python3 -m gates``: the command lines of a file (prose never names the form)."""
+    return [line for line in text.split("\n") if GATES in line]
+
+
+def parse_line(line):
+    """``(command, subcommand, flags, tail)`` of one command line. A subcommand is a word of ASCII lowercase letters
+    right after the command; any other token (a flag, a digit string of any length) is no subcommand and nothing is
+    converted to a number."""
+    tail = line.split(GATES, 1)[1].split()
+    command = tail[0] if tail else None
+    sub = tail[1] if len(tail) > 1 and WORD.fullmatch(tail[1]) else None
+    return command, sub, FLAG.findall(line), tail
+
+
+def usage_of(call):
+    """The stderr text ``call`` writes (a tool's ``main`` with an argument list that makes it print its usage)."""
+    err, out = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stderr(err), contextlib.redirect_stdout(out):
+        code = call()
+    return code, err.getvalue()
+
+
+def cli_sets():
+    """Row A4: ``{name: (subcommands, flags)}`` read from each tool's own usage output at call time, not copied."""
+    out = {}
+    for name, call in (("init", lambda: init.main(["--help"])), ("upgrade", lambda: upgrade.main(["--help"])),
+                       ("doctor", lambda: doctor.main([]))):  # doctor has no subcommand: its usage is a missing --root
+        code, text = usage_of(call)
+        if code != 2 or not text.startswith("usage: python3 -m gates"):
+            raise AssertionError("%s: usage not printed as expected: exit %r, text %r" % (name, code, text))
+        found = ANGLE_SET.findall(text)
+        subs = set(found[0].split("|")) if found else set()
+        out[name] = (subs, set(FLAG.findall(text)))
+    return out
+
+
+def tracked_hashes(root, env=None):
+    """``{path: digest}`` of every tracked file of ``root`` (a link by its target; a missing path as such)."""
+    p = subprocess.run(["git", "-C", root, "ls-files", "-z"], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                       stderr=subprocess.PIPE, timeout=300)
+    if p.returncode != 0:
+        raise RuntimeError("git ls-files failed in %s: %s" % (root, decode(p.stderr)))
+    names = decode(p.stdout).split("\0")
+    out = {}
+    for rel in names:
+        if rel == "":
+            continue
+        path = os.path.join(root, rel)
+        if os.path.islink(path):
+            out[rel] = "link:" + os.readlink(path)
+        elif os.path.isfile(path):
+            with open(path, "rb") as fh:
+                out[rel] = hashlib.sha256(fh.read()).hexdigest()
+        else:
+            out[rel] = "missing"
+    return out
+
+
+def decode(raw):
+    return raw.decode("utf-8", "replace")
+
+
+class CommandFilesTest(GitIsolatedTestCase):
+    """Rows A1-A12 and A21-A23: the three files, read as text."""
+
+    def test_command_files_exist(self):
+        for name in NAMES:
+            self.assertTrue(os.path.isfile(os.path.join(REPO, COMMANDS_DIR, name + ".md")), "commands/%s.md is absent" % name)
+
+    def test_commands_have_front_matter(self):  # the format Claude Code reads for a plugin command: a ``description:`` line
+        for name in NAMES:
+            lines = command_text(name).split("\n")
+            self.assertEqual(lines[0], "---", name)
+            self.assertIn("---", lines[1:], name + ": the front matter is not closed")
+            head = lines[1:lines.index("---", 1)]
+            fields = {}
+            for line in head:
+                key, sep, value = line.partition(": ")
+                self.assertEqual(sep, ": ", "%s: front matter line %r is not 'key: value'" % (name, line))
+                fields[key] = value
+            self.assertTrue(fields.get("description", "").strip(), name + ": no description")
+
+    def test_commands_name_real_subcommands(self):  # A1, A2, A3
+        sets = cli_sets()
+        for name in NAMES:
+            text = command_text(name)
+            lines = gates_lines(text)
+            self.assertTrue(lines, "commands/%s.md holds no command line" % name)
+            subs, flags = sets[name]
+            used = set()
+            for line in lines:
+                command, sub, line_flags, tail = parse_line(line)
+                self.assertEqual(command, name, "commands/%s.md: line names command %r: %s" % (name, command, line))
+                if subs:
+                    self.assertIn(sub, subs, "commands/%s.md: %r is no subcommand of %s: %s" % (name, sub, name, line))
+                    used.add(sub)
+                else:  # doctor: no subcommand; the first token after the command is a flag
+                    self.assertIsNone(sub, line)
+                    self.assertTrue(len(tail) > 1 and tail[1].startswith("--"), line)
+                self.assertTrue(set(line_flags) <= flags, "%s: flags %s outside %s" % (line, line_flags, sorted(flags)))
+                if name == "init":  # init's own rule: --answers on plan and apply, never on questions
+                    self.assertEqual("--answers" in line_flags, sub != "questions", line)
+            self.assertEqual(used, subs, "commands/%s.md names %s, the tool accepts %s" % (name, sorted(used), sorted(subs)))
+            self.assertTrue(set(FLAG.findall(text)) <= flags, "commands/%s.md: a flag in the prose outside %s" % (name, sorted(flags)))
+
+    def test_subcommand_sets_match_cli_usage(self):  # A4
+        sets = cli_sets()
+        self.assertEqual({k: sorted(v[0]) for k, v in sets.items()},
+                         {"init": sorted(("questions", "plan", "apply")), "upgrade": ["apply", "plan"], "doctor": []})
+        self.assertEqual(sets["upgrade"][1], set(upgrade.FLAGS))
+        self.assertEqual(sets["doctor"][1], {"--root", "--json"})
+        self.assertEqual(sets["init"][1], {"--root", "--answers", "--json"})
+        # the usage text is true: each listed subcommand reaches the tool's root check (exit 1), a made-up one is a usage error (2)
+        bare = os.path.join(self.tmp, "bare")  # an empty directory that is no repository: every tool refuses it, writing nothing
+        os.mkdir(bare)
+        answers = os.path.join(self.tmp, "answers.yml")
+        with open(answers, "w", encoding="utf-8") as fh:
+            fh.write("schema: init-answers/1\n")
+        for sub in sorted(sets["init"][0]) + ["bogus"]:
+            argv = [sub, "--root", bare] + ([] if sub == "questions" else ["--answers", answers])
+            self.assertEqual(usage_of(lambda: init.main(argv))[0], 2 if sub == "bogus" else 1, "init " + sub)
+        for sub in sorted(sets["upgrade"][0]) + ["bogus"]:
+            self.assertEqual(usage_of(lambda: upgrade.main([sub, "--root", bare]))[0], 2 if sub == "bogus" else 1, "upgrade " + sub)
+        for flag, value in (("--profile", "standard"), ("--hooks", "yes"), ("--ci", "no")):
+            self.assertIn(flag, sets["upgrade"][1])
+            self.assertEqual(usage_of(lambda: upgrade.main(["plan", "--root", bare, flag, value]))[0], 1, flag)
+        self.assertEqual(usage_of(lambda: doctor.main(["--root", bare, "--json"]))[0], 1)
+        self.assertEqual(usage_of(lambda: doctor.main(["--root", bare, "--bogus"]))[0], 2)
+
+    def test_command_lines_pass_root(self):  # A5
+        for name in NAMES:
+            for line in gates_lines(command_text(name)):
+                self.assertEqual(line.count(ROOT_FLAG), 1, "commands/%s.md: needs %s once: %s" % (name, ROOT_FLAG, line))
+
+    def test_command_lines_use_plugin_root(self):  # A6
+        for name in NAMES:
+            for line in gates_lines(command_text(name)):
+                self.assertTrue(line.startswith(PLUGIN_CD + " "), "commands/%s.md: must start with %s: %s" % (name, PLUGIN_CD, line))
+
+    def test_commands_free_of_forbidden_strings(self):  # A7
+        for name in command_files():
+            self.assertEqual(forbidden_hits(read("%s/%s" % (COMMANDS_DIR, name))), [], name)
+
+    def test_commands_ascii_only(self):  # A8 (and A22: no Unicode-version-dependent character at all)
+        for name in command_files():
+            with open(os.path.join(REPO, COMMANDS_DIR, name), "rb") as fh:
+                raw = fh.read()
+            bad = [i for i, b in enumerate(raw) if b > 127 or (b < 32 and b not in (10,))]
+            self.assertEqual(bad, [], "%s: byte offsets outside printable ASCII and newline" % name)
+
+    def test_init_command_steps_in_order(self):  # A9
+        text = command_text("init")
+        lines = text.split("\n")
+
+        def at(sub):
+            hits = [i for i, line in enumerate(lines) if GATES in line and parse_line(line)[1] == sub]
+            self.assertEqual(len(hits), 1, "init.md: %d lines run init %s" % (len(hits), sub))
+            return hits[0]
+        q, p, a = at("questions"), at("plan"), at("apply")
+        self.assertTrue(q < p < a, "init.md: questions, plan, apply out of order: %s" % [q, p, a])
+        self.assertIn("--json", lines[q])
+        before_plan = "\n".join(lines[q:p])
+        self.assertIn("mktemp -d", before_plan, "init.md: the answers file is not made in a fresh mktemp -d before init plan")
+        self.assertIn("Write tool", before_plan)
+        between = "\n".join(lines[p:a])
+        self.assertIn("whole", between, "init.md: plan output is not shown whole")
+        self.assertIn(WORDS_OF_OWNER, between, "init.md: apply is not tied to the owner's word")
+        self.assertEqual(text.count("mktemp"), len(re.findall(r"mktemp -d", text)), "init.md: every mktemp is the -d form")
+
+    def test_commands_never_commit(self):  # A9
+        for name in command_files():
+            text = read("%s/%s" % (COMMANDS_DIR, name))
+            for word in ("git commit", "git add", "git push", "git stash", "git reset", "rm -"):
+                self.assertNotIn(word, text, "%s: names %r" % (name, word))
+        self.assertIn("never commit", command_text("init").lower())
+
+    def test_upgrade_command_applies_only_on_word(self):  # A10
+        lines = command_text("upgrade").split("\n")
+        plan = [i for i, line in enumerate(lines) if GATES in line and parse_line(line)[1] == "plan"]
+        apply = [i for i, line in enumerate(lines) if GATES in line and parse_line(line)[1] == "apply"]
+        self.assertEqual((len(plan), len(apply)), (1, 1))
+        self.assertLess(plan[0], apply[0])
+        between = "\n".join(lines[plan[0]:apply[0]])
+        self.assertIn(WORDS_OF_OWNER, between)
+        self.assertIn("whole", between)
+        body = lines[lines.index("---", 1) + 1:]  # below the front matter
+        self.assertNotIn(WORDS_OF_OWNER, "\n".join(body[:plan[0] - (len(lines) - len(body))]),
+                         "upgrade.md: the owner's word is named before the plan runs")
+        for flag in ("--profile", "--hooks", "--ci"):  # the owner's flags reach both runs
+            self.assertIn(flag, "\n".join(lines))
+
+    def test_doctor_command_shows_lines_whole(self):
+        text = command_text("doctor")
+        self.assertEqual(len(gates_lines(text)), 1)
+        self.assertIn("whole", text)
+
+    def test_init_command_asks_every_item(self):  # A11
+        lines = command_text("init").split("\n")
+        q = [i for i, line in enumerate(lines) if GATES in line and parse_line(line)[1] == "questions"][0]
+        p = [i for i, line in enumerate(lines) if GATES in line and parse_line(line)[1] == "plan"][0]
+        batch = lines[q:p]
+        joined = "\n".join(batch)
+        self.assertIn("one batch", joined)
+        for item in ("proposal", "source", "test_one", "profile", "model", "depth", "concurrency", ".claude/settings.json",
+                     "merge.mode", "host", "controller", "protection", "migration"):
+            self.assertIn(item, joined, "init.md: the batch does not name %r" % item)
+        self.assertTrue(any(re.search(r"hooks.*default yes", line) for line in batch), "init.md: git hooks (default yes)")
+        self.assertTrue(any(re.search(r"\bCI\b.*default no", line) for line in batch), "init.md: CI (default no)")
+        self.assertTrue(any("test_one" in line and "always" in line for line in batch), "init.md: test_one is always asked")
+        for slot in ("test", "lint", "build"):
+            self.assertTrue(any(re.search(r"\b%s\b" % slot, line) for line in batch), "init.md: slot %s" % slot)
+
+    def test_every_named_command_ships(self):  # A12 (F-20261216-q7df): generated from the tree, never a hand list
+        names = sorted(git(REPO, "ls-files", "-z", "--", *SHIPPED_DIRS).split("\0"))
+        sites = []
+        for rel in names:
+            if rel == "":
+                continue
+            with open(os.path.join(REPO, rel), "rb") as fh:
+                text = fh.read().decode("utf-8", "replace")
+            for m in SITE.finditer(text):
+                sites.append((rel, m.group(1)))
+        found = {name for _rel, name in sites}
+        self.assertTrue(sites, "no /strict-delivery:<name> token found: the extractor is blind")
+        self.assertTrue(set(NAMES) <= found, "tokens found for %s; expected at least %s" % (sorted(found), list(NAMES)))
+        for rel, name in sites:
+            self.assertTrue(os.path.isfile(os.path.join(REPO, COMMANDS_DIR, name + ".md")),
+                            "%s names /strict-delivery:%s but commands/%s.md does not exist" % (rel, name, name))
+
+    def test_pc1_numeric_word(self):  # A21: a digit word of 4300 and of 4301 digits is no subcommand and nothing converts it
+        for digits in (4300, 4301):
+            word = "9" * digits
+            for limit in INT_LIMITS:
+                with int_limit(limit):
+                    line = '%s init %s --root "$OLDPWD"' % (PLUGIN_CD, word)
+                    command, sub, flags, tail = parse_line(line)
+                    self.assertEqual((command, sub, flags), ("init", None, ["--root"]), (digits, limit))
+                    self.assertEqual(tail[1], word)
+        sub = parse_line('%s init %s --root "$OLDPWD"' % (PLUGIN_CD, "9" * 4301))[1]
+        self.assertNotIn(sub, cli_sets()["init"][0])  # so test_commands_name_real_subcommands refuses such a line
+
+    def test_pc1_no_exception_group(self):  # A23: the module names neither the exception group types nor an except-star clause
+        with open(os.path.abspath(__file__), encoding="utf-8") as fh:
+            source = fh.read()
+        self.assertNotIn("Exception" + "Group", source)
+        self.assertNotIn("except" + "*", source)
+
+
+class RehearsalTest(GitIsolatedTestCase):
+    """Rows A13-A20: one clone of this checkout per class, adopted by the real ``upgrade apply``; the facts of every step
+    are recorded in ``setUpClass`` and the tests assert on them, so no test depends on another one's order."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        td = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(td.cleanup)
+        cls.tmp_class = os.path.realpath(td.name)
+        home = os.path.join(cls.tmp_class, "home")
+        os.mkdir(home)
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") and k not in ("CLAUDE_PROJECT_DIR", "XDG_CONFIG_HOME")}
+        env.update({"HOME": home, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": fixture_gitconfig(home), "LC_ALL": "C",
+                    "PYTHONDONTWRITEBYTECODE": "1", "GIT_AUTHOR_NAME": "Fixture", "GIT_AUTHOR_EMAIL": "fixture@example.invalid",
+                    "GIT_COMMITTER_NAME": "Fixture", "GIT_COMMITTER_EMAIL": "fixture@example.invalid"})
+        cls.env = env
+        cls.source = {
+            "shallow": cls.out(["git", "-C", REPO, "rev-parse", "--is-shallow-repository"], REPO).strip(),
+            "head": cls.out(["git", "-C", REPO, "rev-parse", "HEAD"], REPO).strip(),
+            "branch": cls.out(["git", "-C", REPO, "symbolic-ref", "-q", "--short", "HEAD"], REPO, ok=(0, 1)).strip(),
+        }
+        cls.before = tracked_hashes(REPO, env)
+        cls.clone = os.path.join(cls.tmp_class, "clone")
+        # a shallow source cannot be cloned through the local-copy shortcut ("source repository is shallow"): --no-local
+        # reads it through the transport, as a CI checkout (fetch-depth 1) needs
+        argv = ["git", "clone", "-q"] + (["--no-local"] if cls.source["shallow"] == "true" else []) + [REPO, cls.clone]
+        cls.out(argv, cls.tmp_class)
+        with open(os.path.join(cls.clone, WORKFLOW), "rb") as fh:
+            cls.workflow_before = fh.read()
+        p = subprocess.run(["git", "-C", REPO, "show", "HEAD:" + WORKFLOW], env=env, stdin=subprocess.DEVNULL,
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=300)
+        cls.committed_workflow = p.stdout if p.returncode == 0 else None
+        with open(os.path.join(cls.clone, ".gitignore"), encoding="utf-8") as fh:
+            cls.gitignore_before = fh.read()
+        cls.tagged = cls.tag_legacy_records()
+        flags = ["--hooks", "yes", "--ci", "no"]
+        cls.apply =cls.run_tool("upgrade", ["apply", "--root", cls.clone] + flags)
+        cls.gitignore_after = cls.read_clone(".gitignore")
+        cls.claude_after = cls.read_clone("CLAUDE.md")
+        cls.plan2 = cls.run_tool("upgrade", ["plan", "--root", cls.clone] + flags)
+        block = find_block(cls.gitignore_after, HASH)
+        if block is None:
+            raise RuntimeError("rehearsal: the clone's .gitignore holds no block after upgrade apply (source shallow=%s, head %s): "
+                               "exit %d, stdout %r, stderr %r" % ((cls.source["shallow"], cls.source["head"]) + cls.apply))
+        entries = cls.entries_of(block)
+        lines = cls.gitignore_after.split("\n")
+        kept = [ln for i, ln in enumerate(lines) if block.begin <= i <= block.end or ln == "" or ln not in entries]
+        cls.removed = [ln for i, ln in enumerate(lines)
+                       if not (block.begin <= i <= block.end) and ln != "" and ln in entries]
+        with open(os.path.join(cls.clone, ".gitignore"), "w", encoding="utf-8", newline="") as fh:
+            fh.write("\n".join(kept))
+        cls.doctor = cls.run_tool("doctor", ["--root", cls.clone])
+
+    @classmethod
+    def out(cls, argv, cwd, ok=(0,)):
+        p = subprocess.run(argv, cwd=cwd, env=cls.env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                           stderr=subprocess.PIPE, timeout=300)
+        if p.returncode not in ok:
+            raise RuntimeError("rehearsal cannot start (source shallow=%s, head %s): %s failed with exit %d: %s"
+                               % (getattr(cls, "source", {}).get("shallow"), getattr(cls, "source", {}).get("head"),
+                                  " ".join(argv), p.returncode, decode(p.stderr)))
+        return decode(p.stdout)
+
+    @classmethod
+    def tag_legacy_records(cls):
+        """The rehearsal's one prerequisite, done in the clone only: ``upgrade apply`` refuses every markdown record its
+        schemas list whose first line is not the kind's tag (``upgrade.migrate.<file>: first line: expected ...``); this
+        repository's own ``ledger.md`` files were written before the ``ledger/1`` tag existed, so the tag line is put
+        above each such file, which changes nothing else of it. The files are listed by the production readers
+        (``schema.files_of``), never by a name here. Returns the relative paths tagged (empty once none lacks its tag)."""
+        cfg = config.load(cls.clone)
+        tagged = []
+        for _kind, sch in sorted(schema.schemas().items()):
+            if sch.format != "markdown" or not sch.files:
+                continue
+            for rel in schema.files_of(sch, cls.clone, cfg):
+                text = cls.read_clone(rel)
+                if text.split("\n")[0] != sch.first_line:
+                    with open(os.path.join(cls.clone, *rel.split("/")), "w", encoding="utf-8", newline="") as fh:
+                        fh.write(sch.first_line + "\n" + text)
+                    tagged.append(rel)
+        return tagged
+
+    @classmethod
+    def run_tool(cls, tool, args):
+        """``(exit, stdout, stderr)`` of ``python3 -m gates.tools.<tool> <args>`` with this checkout as cwd and framework."""
+        p = subprocess.run([sys.executable, "-m", "gates.tools." + tool] + args, cwd=REPO, env=cls.env,
+                           stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=600)
+        return p.returncode, decode(p.stdout), decode(p.stderr)
+
+    @classmethod
+    def read_clone(cls, rel):
+        with open(os.path.join(cls.clone, rel), encoding="utf-8") as fh:
+            return fh.read()
+
+    @staticmethod
+    def entries_of(block):
+        return {line for line in block.body.split("\n") if line != ""}
+
+    def shown(self, result):
+        return "exit %d\nstdout:\n%s\nstderr:\n%s" % result
+
+    def test_rehearsal_writes_both_blocks(self):  # A13, A14
+        self.assertEqual(self.apply[0], 0, "upgrade apply on the clone:\n" + self.shown(self.apply))
+        claude = find_block(self.claude_after, HTML)
+        ignore = find_block(self.gitignore_after, HASH)
+        self.assertIsNotNone(claude, "CLAUDE.md holds no html-style block after upgrade apply")
+        self.assertEqual(claude.kind, "claude-block")
+        self.assertIsNotNone(ignore, ".gitignore holds no hash-style block after upgrade apply")
+        self.assertEqual(ignore.kind, "gitignore-block")
+        self.assertEqual(self.gitignore_after.count("strict-delivery:begin"), 1)
+        self.assertEqual(self.claude_after.count("strict-delivery:begin"), 1)
+
+    def test_rehearsal_block_entries_ignored(self):  # A14
+        block = find_block(self.gitignore_after, HASH)
+        entries = sorted(self.entries_of(block))
+        self.assertTrue(entries)
+        for entry in entries:  # --no-index: ignored by the rules, whether or not a path is tracked in the clone
+            p = subprocess.run(["git", "-C", self.clone, "check-ignore", "--no-index", "-q", "--", entry], env=self.env,
+                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            self.assertEqual(p.returncode, 0, "git check-ignore does not hold for block entry %r: %s" % (entry, decode(p.stderr)))
+
+    def test_rehearsal_notes_list_duplicates(self):  # A15
+        block = find_block(self.gitignore_after, HASH)
+        entries = self.entries_of(block)
+        lines = self.gitignore_after.split("\n")
+        plain = [ln for i, ln in enumerate(lines) if not (block.begin <= i <= block.end) and ln != ""]
+        expected = sorted(ln for ln in plain if ln in entries)
+        noted = sorted(m.group(1) for m in (NOTE.fullmatch(ln) for ln in self.apply[1].split("\n")) if m)
+        self.assertEqual(noted, expected, "notes of upgrade apply:\n" + self.apply[1])
+        self.assertEqual(sorted(self.removed), expected)
+        for kept in (".superpowers/", "__pycache__/"):  # not framework entries: never a duplicate note
+            self.assertNotIn(kept, noted)
+
+    def test_rehearsal_workflow_untouched(self):  # A16 (Q-B4plan-7 (a))
+        self.assertEqual(self.apply[0], 0, self.shown(self.apply))
+        self.assertEqual(self.read_bytes(os.path.join(self.clone, WORKFLOW)), self.workflow_before)  # the bytes the clone had before apply
+        self.assertEqual(self.read_bytes(os.path.join(self.clone, WORKFLOW)), self.committed_workflow)  # and the checkout's committed ones
+
+    @staticmethod
+    def read_bytes(path):
+        with open(path, "rb") as fh:
+            return fh.read()
+
+    def test_rehearsal_second_plan_idle(self):  # A17
+        code, out, err = self.plan2
+        self.assertEqual(code, 0, self.shown(self.plan2))
+        self.assertTrue(out.startswith("no changes\n"), "a second upgrade plan:\n" + self.shown(self.plan2))
+        self.assertEqual(err, "")
+
+    def test_rehearsal_doctor_after_dedup(self):  # A18
+        code, out, err = self.doctor
+        lines = out.split("\n")
+        self.assertEqual(lines[-1], "", self.shown(self.doctor))
+        lines = lines[:-1]
+        self.assertTrue(lines, self.shown(self.doctor))
+        self.assertEqual(err, "")
+        protection = [ln for ln in lines if ln.startswith("PASS doctor.protection")]
+        self.assertEqual(protection, ["PASS doctor.protection: not checked: no GitHub remote"], self.shown(self.doctor))
+        for ln in lines:
+            self.assertTrue(ln.startswith("PASS "), "doctor on the clone after the duplicates are removed:\n" + self.shown(self.doctor))
+        self.assertEqual(code, 0)
+
+    def test_rehearsal_prerequisite_only_tags(self):  # the one step before apply: a tag line above a record that lacks it
+        sets = {rel: sch.first_line for _k, sch in schema.schemas().items() if sch.format == "markdown" and sch.files
+                for rel in schema.files_of(sch, self.clone, config.load(self.clone))}
+        for rel in self.tagged:
+            committed = self.out(["git", "-C", self.clone, "show", "HEAD:" + rel], self.clone)
+            self.assertEqual(self.read_clone(rel), sets[rel] + "\n" + committed, rel)
+        for rel, tag in sets.items():
+            self.assertEqual(self.read_clone(rel).split("\n")[0], tag, rel)
+
+    def test_rehearsal_leaves_checkout_alone(self):  # A19
+        self.assertEqual(tracked_hashes(REPO), self.before)
+
+    def test_rehearsal_clone_source(self):  # A20: a shallow or detached checkout is cloned and rehearsed, or the class fails by name
+        self.assertIn(self.source["shallow"], ("true", "false"))
+        self.assertEqual(self.cls_out("rev-parse", "HEAD"), self.source["head"], "the clone is not of the checkout's HEAD")
+        self.assertNotEqual(os.path.realpath(self.clone), os.path.realpath(REPO))
+        self.assertEqual(self.apply[0], 0, "the clone (source shallow=%s, branch=%r, head %s) was not adopted:\n%s"
+                         % (self.source["shallow"], self.source["branch"], self.source["head"], self.shown(self.apply)))
+        with open(os.path.abspath(__file__), encoding="utf-8") as fh:
+            source = fh.read()
+        for word in ("skip" + "Test", "skip" + "If", "skip" + "Unless", "unittest." + "skip", "expected" + "Failure"):
+            self.assertNotIn(word, source, "this module never skips: a rehearsal that cannot run fails with its reason")
+
+    def cls_out(self, *args):
+        return self.out(["git", "-C", self.clone] + list(args), self.clone).strip()
+
+
+if __name__ == "__main__":
+    unittest.main()
