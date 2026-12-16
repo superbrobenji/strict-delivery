@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261215-cdei
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c51-4e1-g1a2-rev.md RG1a2-2 (C145, task review round 2 of Task 4e.1, part G1a-2)
 severity: LOW
 class: "r89.5-excused lines whose changed code the transcript does not run: gates/tools/upgrade.py :746 (the None arm of \"\" if o is None else o on the config row: plan_upgrade never gives the config row None, :221-222, and no test passes one), at 54e1a5a8; members checked and covered: :661, :748"
@@ -16,11 +16,16 @@ owner:
   task: 4e.1
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - a3e83dd0
 history:
   - status: open
     sha: 0b345812fa4aa58d78123e3e198345914dc4bb48
     by: stream-config-52
+  - status: closed
+    sha: 8f9e5de7d6e964c5904379839d58410aeb3f4e89
+    by: "stream-config-55 (FX3b a3e83dd0: test_render_plan_old_text_none_or_empty row 'config row, None' runs the :748 None arm, mutations/4e1-fx3.md line 10; delta review round 4 R4-A ch/c54-4e1-r4a.md item 1 (C157) and ch/c54-4e1-r4a2.md (C159): clean)"
 review_round: 2
 caused_by_change: true
 dimension: r89.5 readings x transcript runs
+resolved_by: 2026-10-31-strict-delivery-framework

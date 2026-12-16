@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261215-pa5t
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c52-4e1-drb.md F-2 (C152, delta review round 3 of Task 4e.1, part G1a fix FX2a)
 severity: LOW
 class: "public-function contract values a fix makes crash: gates/tools/upgrade.py:746 render_plan with a config row whose old text is None (documented by the UpgradePlan docstring :59-61) printed a diff at af4e1e30 and raises AttributeError at 5ef4850c (a fix-rule :9 break); upgrade.py:740 render_plan(plan) has no exact-type refusal (:63, not caused)"
@@ -16,11 +16,16 @@ owner:
   task: 4e.1
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - a3e83dd0
 history:
   - status: open
     sha: d4768377cd683552bf9cdc2720649de65d58f408
     by: stream-config-53
+  - status: closed
+    sha: 8f9e5de7d6e964c5904379839d58410aeb3f4e89
+    by: "stream-config-55 (FX3b a3e83dd0: the config row's None arm restored, render_plan exact type; delta review round 4 R4-A ch/c54-4e1-r4a.md item 1 (C157) and ch/c54-4e1-r4a2.md (C159): clean)"
 review_round: 3
 caused_by_change: true
 dimension: public function contracts x fix removals
+resolved_by: 2026-10-31-strict-delivery-framework
