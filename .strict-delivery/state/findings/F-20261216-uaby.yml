@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261216-uaby
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk32-ra2.md F2 window B; registered by stream hooks 32 (Decision (controller))
+severity: LOW
+class: "pre_agent.context_gate takes the target root's identity at its own entry, not where the hook resolved the root (pre_agent.py:113 at 7033c0a4): a root replaced by another repository's top level between the hook's resolution and the gate's entry is not seen; closing it passes the hook's identity through hookio and pre_bash"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: v0.1.1 follow-ups (plan section "v0.1.1 rows")
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 7ba7144b455c26a1633d3d38b87a20fa88005137
+    by: controller-hk32
+review_round: 2
+caused_by_change: false
+dimension: moment the target root's identity is taken

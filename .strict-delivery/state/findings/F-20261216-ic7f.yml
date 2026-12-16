@@ -1,0 +1,24 @@
+schema: finding/1
+id: F-20261216-ic7f
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk32-rb2.md F1
+severity: LOW
+class: "new oracle tests missing from tests/test_helpers_fixture.py's member list once hk31-t2a and hk31-t2b merge: RegenerateI7zq.test_context_gate_vanished_root_writes_nothing (N-tree-without-git)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 7ba7144b455c26a1633d3d38b87a20fa88005137
+    by: controller-hk32
+parent: F-20261216-i7zq
+review_round: 2
+caused_by_change: true
+dimension: oracle member list

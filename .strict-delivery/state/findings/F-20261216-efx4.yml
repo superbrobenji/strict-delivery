@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261216-efx4
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk32-ra2.md U1 (unrelated); registered by stream hooks 32 (Decision (controller))
+severity: LOW
+class: "callers of index.regenerate or index.render that catch GateError only, so any other exception escapes their reporting: gates/tools/decisions_cli.py:143, gates/tools/findings_cli.py:297, gates/tools/index.py:584 (siblings of F-20261216-r8by outside the context gate)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: v0.1.1 follow-ups (plan section "v0.1.1 rows")
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 7ba7144b455c26a1633d3d38b87a20fa88005137
+    by: controller-hk32
+review_round: 2
+caused_by_change: false
+dimension: exception types caught around index.regenerate
