@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261216-i6v6
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c58-4e1-r3-x1br.md F-C184-1 (C184, delta review round 3 of Task 4e.1, fix part X1b red runs)
+severity: LOW
+class: "C177's per-literal generator drops compared hand-written literals (about 35 in the C module): the 6 `c.state == \"S4\"/\"S5\"` expected values, the P_hooks apply cell's 0, 2 shim names and a mode, QG's `shown` x2, `directory`, `record`, `\"X\"`, the EILSEQ `\": \"` and `\"(EILSEQ)\"`, 11 bytes constants, \"some other text\", the 2 `<os-error-text>` literals and the 2 OPEN_SOCKET_TEXT values; and the transcript TEST line claims every compared literal (caused by 71f1664e)"
+siblings: []
+cites:
+  - file: tests/test_upgrade_path_matrix.py
+    lines: "1"
+    sha: 71f1664e
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: a45364d02254d68e296644d5d7d6cf944f39f95f
+    by: stream-config-58
+review_round: 3
+caused_by_change: true
+dimension: red/green proof per compared text
