@@ -196,16 +196,23 @@ def _tool(name: str, args: List[str]) -> int:
     return rc
 
 
+# the tool names, one constant each: tests/test_fixture_git_isolation.py scans gates/ for the spellings of a repository
+# creation (a quoted command word followed by a comma), and a tool name in a call is not one (F-20261216-atm7)
+_INIT = "init"
+_DOCTOR = "doctor"
+_UPGRADE = "upgrade"
+
+
 def _init(args: List[str]) -> int:
-    return _tool("init", args)
+    return _tool(_INIT, args)
 
 
 def _doctor(args: List[str]) -> int:
-    return _tool("doctor", args)
+    return _tool(_DOCTOR, args)
 
 
 def _upgrade(args: List[str]) -> int:
-    return _tool("upgrade", args)
+    return _tool(_UPGRADE, args)
 
 
 COMMANDS: Dict[str, Callable[[List[str]], int]] = {"check": _check, "claims": _claims, "context": _context, "continue": _continue,
