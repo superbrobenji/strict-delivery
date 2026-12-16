@@ -1110,6 +1110,8 @@ def commit_refusals(text: str, p: Policy, run_gates: Callable, stop: bool = Fals
     except GateError as e:
         return ["FAIL hook.bash.gates: %s; %s" % (safe_text(e), _BANG)]
     paths = list(dict.fromkeys(paths))  # an unmerged path is listed twice by git diff: one line per path (CD10)
+    # F-20261216-3v92 (owner Q-PLG-FIX, 2026-12-16): the user's .claude/settings.json is never a reason to refuse a commit
+    paths = [path for path in paths if path != gitinfo.HARNESS_SETTINGS]
     if paths:
         return ["FAIL hook.bash.unstaged: %s: %s" % (safe_text(path), UNSTAGED_REASON) for path in paths]
     try:

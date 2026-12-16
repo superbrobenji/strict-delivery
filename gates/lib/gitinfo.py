@@ -447,6 +447,18 @@ def config_value(root: str, key: str) -> Optional[str]:
     return text[:-1] if text.endswith("\0") else text
 
 
+# The user's harness configuration, read live by Claude Code (and by doctor) and rewritten by Claude Code itself (for
+# example ``/plugin enable`` adds ``enabledPlugins``). F-20261216-3v92, owner answer Q-PLG-FIX (2026-12-16): "the plugin
+# should never overrite .claude/settings.json. it should only append to it. we never want to override configs of users.
+# this was established in the plan" (plan: ``init`` creates it when absent and never rewrites it, Q-B4plan-1 (a); an
+# upgrade never touches it). The four checks that refuse a commit or a push because the work tree differs from the index
+# or HEAD leave exactly this repository-relative path out of their lists, compared with ``==`` to git's own decoded name
+# (no case fold, no normpath, no basename): ``bashpolicy.commit_refusals`` (``hook.bash.unstaged``) and ``githooks``
+# ``githook.unstaged``, ``githook.dirty`` and ``githook.flagged``. ``unstaged_paths`` and ``flagged_paths`` keep git's
+# full list (``claims_cli`` records a blob of the path a claim names: that path must be staged and unflagged whatever it is).
+HARNESS_SETTINGS = ".claude/settings.json"
+
+
 @_empty_root_not_top
 def unstaged_paths(root: str) -> list:
     """The tracked paths whose work-tree content differs from the index git is using (``GIT_INDEX_FILE`` inherited;

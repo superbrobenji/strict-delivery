@@ -327,14 +327,20 @@ def _base_lines(base: str, updates: list) -> list:
 
 def _flagged_lines(root: str) -> list:
     """One ``githook.flagged`` FAIL line per tracked path flagged assume-unchanged or skip-worktree (Q-G1-3 (a)):
-    ``git diff`` cannot show a change to such a path, so the gates would read a tree the commit does not hold."""
-    return [Line("FAIL", "githook.flagged", "%s: %s" % (path, FLAGGED)) for path in gitinfo.flagged_paths(root)]
+    ``git diff`` cannot show a change to such a path, so the gates would read a tree the commit does not hold. Not for
+    ``gitinfo.HARNESS_SETTINGS`` (the user's ``.claude/settings.json``): the plugin never asks the user to clear a flag on
+    it (F-20261216-3v92, owner answer Q-PLG-FIX, 2026-12-16)."""
+    return [Line("FAIL", "githook.flagged", "%s: %s" % (path, FLAGGED)) for path in gitinfo.flagged_paths(root)
+            if path != gitinfo.HARNESS_SETTINGS]
 
 
 def _pre_commit_core(root: str, emit, capture: bool) -> bool:
     """The pre-commit checks; ``emit(Result)`` receives each block of lines in the order ``main`` prints them (so
-    ``main`` prints before the test command runs); True when every line passes."""
-    unstaged = [Line("FAIL", "githook.unstaged", "%s: %s" % (path, UNSTAGED)) for path in gitinfo.unstaged_paths(root)]
+    ``main`` prints before the test command runs); True when every line passes. ``gitinfo.HARNESS_SETTINGS`` (the user's
+    ``.claude/settings.json``) is never an unstaged path here: the plugin never asks the user to stage or stash it
+    (F-20261216-3v92, owner answer Q-PLG-FIX, 2026-12-16)."""
+    unstaged = [Line("FAIL", "githook.unstaged", "%s: %s" % (path, UNSTAGED)) for path in gitinfo.unstaged_paths(root)
+                if path != gitinfo.HARNESS_SETTINGS]
     lines = _flagged_lines(root) + unstaged  # D-14: the flagged lines, then the unstaged lines, then no gate
     if lines:
         emit(Result("githook", lines))
@@ -385,6 +391,7 @@ def _pre_push_core(root: str, head: str, updates: list) -> Result:
     base = config.load(root)["base_branch"]
     changed = _staged_paths(root)
     changed += [p for p in gitinfo.unstaged_paths(root) if p not in changed]
+    changed = [p for p in changed if p != gitinfo.HARNESS_SETTINGS]  # F-20261216-3v92, owner Q-PLG-FIX: the user's file
     lines = _flagged_lines(root)  # D-14: the flagged lines, then the dirty lines, then the push-sha lines
     lines += [Line("FAIL", "githook.dirty", "%s: tracked file has a change; commit it before pushing" % p)
               for p in changed]

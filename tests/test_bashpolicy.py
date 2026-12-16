@@ -1439,6 +1439,144 @@ class UnstagedNonUtf8Test(Repo):
         self.assertEqual(len(out), 1)
         self.assertTrue(out[0].startswith("FAIL hook.bash.gates: ") and out[0].endswith("; " + BANG), out)
 
+    def test_unstaged_fallback_leaves_harness_settings_alone(self):  # F-20261216-3v92, M1 through the bytes read (row HR6's fixture)
+        d = self.repo()
+        os.mkdir(os.path.join(d, ".claude"))
+        with open(os.path.join(d, ".claude", "settings.json"), "w", encoding="utf-8") as fh:
+            fh.write("{}\n")
+        commit_all(d, "settings")
+        with open(os.path.join(d, ".claude", "settings.json"), "w", encoding="utf-8") as fh:
+            fh.write('{"enabledPlugins": {"x@y": true}}\n')
+        self.add_bad_name(d, b"bad\xffname.txt")
+        with self.assertRaises(GateError):   # the decoding read fails on the name: the fallback below is the path under test
+            gitinfo.unstaged_paths(d)
+        rec = Recorder()
+        out = bp.commit_refusals("git commit -m m", pol(root=d, cwd=d), rec)
+        self.assertEqual(out, [self.unstaged("bad\\udcffname.txt")])   # the non-UTF-8 line only
+        self.assertEqual(rec.calls, [])
+
+
+# ---- F-20261216-3v92 (owner answer Q-PLG-FIX, 2026-12-16): the unstaged step leaves the user's .claude/settings.json alone
+def harness_spellings():
+    """Every spelling that is not the exact path ``.claude/settings.json``, generated as the product of the lookup's mutation
+    kinds (stream-common :72, :79, :113): case, basename, an extra leading directory, endswith, startswith and normpath.
+    ``(kind, spelling, buildable)``: ``buildable`` is False for a spelling git cannot hold in an index
+    (``os.path.normpath(spelling) != spelling``: git refuses ``./`` and ``//`` names, so git never reports them and the
+    producer's list is replaced at the call boundary for them). The exact path is written by hand, never read from
+    ``gitinfo.HARNESS_SETTINGS``."""
+    exact, d, b = ".claude/settings.json", ".claude", "settings.json"
+    made = (("case: directory", ".Claude/" + b), ("case: base", d + "/Settings.json"), ("case: all", exact.upper()),
+            ("basename: alone", b), ("basename: in another directory", "x/" + b),
+            ("extra leading directory", "sub/" + exact), ("endswith: longer base", exact + ".bak"),
+            ("endswith: other base", d + "/settings.local.json"), ("startswith: longer directory", "x" + exact),
+            ("normpath: dot segment", "./" + exact), ("normpath: double slash", d + "//" + b))
+    return [(kind, s, os.path.normpath(s) == s) for kind, s in made]
+
+
+class HarnessSettingsTest(Repo):
+    """F-20261216-3v92, member M1 (``hook.bash.unstaged``): ``commit_refusals`` leaves the exact repository-relative path
+    ``.claude/settings.json`` (the user's harness configuration, which Claude Code itself rewrites, for example on
+    ``/plugin enable``) out of its unstaged list and judges every other path as before. Owner answer Q-PLG-FIX (2026-12-16):
+    "the plugin should never overrite .claude/settings.json. it should only append to it"."""
+    EXACT = ".claude/settings.json"
+    CHANGED = '{"enabledPlugins": {"x@y": true}}\n'
+
+    def put(self, d, rel, text):
+        path = os.path.join(d, *rel.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(text)
+
+    def tracked(self, d, rel):
+        self.put(d, rel, "{}\n")
+        commit_all(d, "track " + rel)
+
+    def line(self, path):
+        return "FAIL hook.bash.unstaged: %s: tracked file has unstaged changes; stage it or stash it, so the gates read " \
+               "the tree being committed" % path
+
+    def refusals(self, d, rec=None):
+        rec = rec or Recorder()
+        return bp.commit_refusals("git commit -m m", pol(root=d, cwd=d), rec), rec
+
+    def test_unstaged_leaves_harness_settings_alone(self):   # the reported form and the sibling row
+        d = self.repo()
+        self.tracked(d, self.EXACT)
+        self.put(d, self.EXACT, self.CHANGED)   # what /plugin enable does: nothing else changed
+        self.assertIn(self.EXACT, git(d, "status", "--porcelain"))
+        out, rec = self.refusals(d, Recorder([("githook.test", "commands.test exited 3")]))
+        self.assertEqual(out, ["FAIL hook.bash.gates: githook.test: commands.test exited 3"])   # judged by the later steps
+        self.assertEqual(rec.calls, [d])
+        out, rec = self.refusals(d)
+        self.assertEqual((out, rec.calls), ([], [d]))
+        self.put(d, "a.txt", "two\n")   # a sibling path stays refused, alone
+        out, rec = self.refusals(d)
+        self.assertEqual((out, rec.calls), ([self.line("a.txt")], []))
+
+    def test_harness_settings_exemption_is_exact(self):
+        """11 spellings (``harness_spellings``) x 1 mode (the unstaged step); 9 buildable, 2 at the call boundary. Skips: none
+        on any OS: each buildable spelling is its own tracked path in its own repository, so a case-insensitive file system
+        (macOS) holds the three case members and the exact path is never built beside them."""
+        made = harness_spellings()
+        self.assertEqual((len(made), sum(1 for _kind, _s, buildable in made if buildable)), (11, 9))
+        for n, (kind, spelling, buildable) in enumerate(made):
+            with self.subTest(kind=kind, spelling=spelling):
+                d = self.repo("e%d" % n)
+                if buildable:
+                    self.tracked(d, spelling)
+                    self.put(d, spelling, self.CHANGED)
+                    self.assertIn(spelling.split("/")[0], os.listdir(d))
+                    out, rec = self.refusals(d)
+                else:
+                    with mock.patch.object(gitinfo, "unstaged_paths", return_value=[spelling]):
+                        out, rec = self.refusals(d)
+                self.assertEqual((out, rec.calls), ([self.line(spelling)], []))
+
+    def test_harness_settings_file_states(self):
+        with self.subTest("a symlink whose target changed"):
+            d = self.repo("link")
+            os.mkdir(os.path.join(d, ".claude"))
+            link = os.path.join(d, ".claude", "settings.json")
+            os.symlink("../a.txt", link)
+            commit_all(d, "link")
+            os.unlink(link)
+            os.symlink("../b.txt", link)
+            self.assertIn(self.EXACT, git(d, "status", "--porcelain"))
+            out, rec = self.refusals(d)
+            self.assertEqual((out, rec.calls), ([], [d]))
+            self.put(d, "a.txt", "two\n")
+            out, rec = self.refusals(d)
+            self.assertEqual((out, rec.calls), ([self.line("a.txt")], []))
+        with self.subTest(".claude is a symlink to a directory: git reports the link, not the file"):
+            d = self.repo("dirlink")
+            os.mkdir(os.path.join(d, "c1"))
+            os.symlink("c1", os.path.join(d, ".claude"))
+            commit_all(d, "dirlink")
+            os.unlink(os.path.join(d, ".claude"))
+            os.symlink("c2", os.path.join(d, ".claude"))
+            out, rec = self.refusals(d)
+            self.assertEqual((out, rec.calls), ([self.line(".claude")], []))
+        with self.subTest("deleted in the work tree"):
+            d = self.repo("deleted")
+            self.tracked(d, self.EXACT)
+            os.unlink(os.path.join(d, ".claude", "settings.json"))
+            self.assertIn(self.EXACT, git(d, "status", "--porcelain"))
+            out, rec = self.refusals(d)
+            self.assertEqual((out, rec.calls), ([], [d]))
+        with self.subTest("unmerged (a merge conflict on it)"):
+            d = self.repo("merge")
+            self.tracked(d, self.EXACT)
+            git(d, "checkout", "-q", "-b", "other")
+            self.put(d, self.EXACT, '{"o": 1}\n')
+            git(d, "commit", "-q", "-a", "-m", "o")
+            git(d, "checkout", "-q", "main")
+            self.put(d, self.EXACT, '{"m": 1}\n')
+            git(d, "commit", "-q", "-a", "-m", "m")
+            git(d, "merge", "other", check=False)
+            self.assertIn("UU " + self.EXACT, git(d, "status", "--porcelain"))
+            out, rec = self.refusals(d)
+            self.assertEqual((out, rec.calls), ([], [d]))
+
 
 class WayOutTailTest(Repo):
     """R1-7 (F-20261125-rmrd), ruling R2: every hook-originated ``FAIL hook.bash.*`` line of bashpolicy ends with its

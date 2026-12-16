@@ -199,6 +199,27 @@ class TestStep1(Base):
         self.assertEqual(self.read(".claude/settings.json"), SETTINGS_ORIGINAL)
         self.assertEqual(snapshot(self.root), before)
 
+    def test_init_settings_never_rewritten(self):  # plan :8333 (Q-B4plan-1 (a)), F-20261216-3v92: other members, byte-identical
+        original = '{"enabledPlugins": {"x@y": true}}\n'   # what Claude Code's /plugin enable writes; no env members
+        self.write(".claude/settings.json", original)
+        before = snapshot(self.root)
+        for sub in ("plan", "apply"):
+            with self.subTest(sub):
+                code, out, _ = self.cmd(sub)
+                self.assertEqual(code, 1)
+                self.assertIn('.claude/settings.json: add "env"."%s": "5"' % ENV_D, out)
+                self.assertIn('.claude/settings.json: add "env"."%s": "30"' % ENV_C, out)
+                self.assertEqual(self.read(".claude/settings.json"), original)
+                self.assertEqual(snapshot(self.root), before)
+        wanted = '{"enabledPlugins": {"x@y": true}, "env": {"%s": "5", "%s": "30"}}\n' % (ENV_D, ENV_C)   # the wanted values
+        self.write(".claude/settings.json", wanted)
+        code, out, _ = self.cmd("plan", git_hooks=False)
+        self.assertEqual(code, 0)
+        self.assertNotIn(".claude/settings.json", out)
+        self.assertEqual(self.read(".claude/settings.json"), wanted)
+        self.cmd("apply", git_hooks=False)
+        self.assertEqual(self.read(".claude/settings.json"), wanted)
+
     def test_second_apply_is_noop(self):  # IN3, PO6, ID1
         self.assertEqual(self.cmd("apply")[0], 0)
         before = snapshot(self.root)
