@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261216-223i
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/docs-d4-final-review.md F5
+severity: LOW
+class: "rule row whose text names a gate its enforced-by cell omits, with no task owning the update: members: playbook/rules.md:10 (SD-R4), docs/strict-delivery/specs/2026-10-31-strict-delivery-framework-design.md:510"
+siblings: []
+cites:
+  - file: playbook/rules.md
+    lines: "10"
+    sha: 5f619e3ae8d29ba55a0f1e1056b44790d7b5c264
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: D1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 5f619e3ae8d29ba55a0f1e1056b44790d7b5c264
+    by: controller-docs-d4
+review_round: 1
+caused_by_change: true
+dimension: rule rows enforced-by cell

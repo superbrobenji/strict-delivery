@@ -1,0 +1,29 @@
+schema: finding/1
+id: F-20261216-ifrb
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/docs-d4-final-review.md F4
+severity: LOW
+class: "plan-line block sentence requires a table where the spec admits the none line: members: skills/strict-delivery/prompts/controller.md:7, skills/strict-delivery/prompts/stream_controller.md:7"
+siblings: []
+cites:
+  - file: skills/strict-delivery/prompts/controller.md
+    lines: "7"
+    sha: 5f619e3ae8d29ba55a0f1e1056b44790d7b5c264
+  - file: skills/strict-delivery/prompts/stream_controller.md
+    lines: "7"
+    sha: 5f619e3ae8d29ba55a0f1e1056b44790d7b5c264
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: D1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 5f619e3ae8d29ba55a0f1e1056b44790d7b5c264
+    by: controller-docs-d4
+review_round: 1
+caused_by_change: true
+dimension: input-domain none line admission
