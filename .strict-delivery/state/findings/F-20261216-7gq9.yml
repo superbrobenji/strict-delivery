@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261216-7gq9
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/docs-d5-delta-review-2C.md F-1
+severity: LOW
+class: "R1 rows against R1 Produces' two proven conditions: members: R1-4 (no proof line: `proven` PASS) conflicts with an id named by a KILLED transcript and no proof line; no R1 row covers the transcript condition"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: D5
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: dcee7f5c606dc24a23c4d82705cab22055cf67ff
+    by: controller-docs-5
+review_round: 3
+caused_by_change: true
+dimension: R1 rows against R1 Produces' proven conditions

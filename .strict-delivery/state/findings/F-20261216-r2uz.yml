@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261216-r2uz
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/docs-d5-delta-review-2D.md F1
+severity: MEDIUM
+class: "construct forms that expand to a variable's value, listed by member instead of one rule (line 115): members: `~N`, `~+N`, `~-N` (directory stack), `$_`, `$0`, besides `~+`, `~-`"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: D5
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: dcee7f5c606dc24a23c4d82705cab22055cf67ff
+    by: controller-docs-5
+review_round: 3
+caused_by_change: false
+dimension: construct forms that expand to a variable's value
