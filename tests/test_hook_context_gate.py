@@ -1437,7 +1437,8 @@ class RegenerateI7zq(Env):
     typed by hand from the gate's own line forms.
 
     PC1 rows (4300/4301-digit text, a Unicode-version code point, BaseExceptionGroup): not applicable. The change adds no
-    parse and no ``except`` clause but ``except GateError``; every message is ``safe_text`` of a ``GateError``."""
+    parse; the one ``except`` clause of ``context_gate`` is ``except Exception`` (r8by: an interrupt and ``SystemExit`` propagate,
+    every other exception is one ``FAIL context.index:`` line); every message is ``safe_text`` of that exception."""
 
     def idx_repo(self, profile="strict"):
         return self.new_repo(self.uid("i7"), profile, {"schema": "context/1", "every": [E("{paths.decisions}/in-force.md")]})
@@ -1591,23 +1592,12 @@ class RegenerateI7zq(Env):
         self.absent(root, ".strict-delivery/state", "docs/strict-delivery")
 
     # ------------------------------------------------------------------------------------------ fix round 1 (F-20261216-xtyi, r8by, vuzd, zwj9)
-    def tree(self, top):
-        """The sorted relative paths and file contents under ``top``, ``.git`` left out (git may refresh its own files)."""
-        found = []
-        for dirpath, dirnames, filenames in os.walk(top):
-            dirnames[:] = sorted(d for d in dirnames if d != ".git")
-            for name in sorted(dirnames) + sorted(filenames):
-                path = os.path.join(dirpath, name)
-                body = b""
-                if os.path.isfile(path) and not os.path.islink(path):
-                    with open(path, "rb") as fh:
-                        body = fh.read()
-                found.append((os.path.relpath(path, top), os.path.islink(path), body))
-        return found
-
     def make_state(self, root, state, other):
         """Change what ``root`` is: the repository moves aside and ``state`` takes its place. Returns the paths whose trees must
         not change afterwards (the moved repository, ``other`` or the new top level)."""
+        if state == "its .git removed alone":   # the same directory (same inode), no .git entry in it any more (F-20261216-59tm)
+            os.rename(os.path.join(root, ".git"), root + ".git-moved")
+            return [root, other]
         if state == "its .git replaced by another repository's":   # the same directory (same inode), another repository inside
             os.rename(os.path.join(root, ".git"), root + ".git-moved")
             os.rename(os.path.join(other, ".git"), os.path.join(root, ".git"))
@@ -1627,14 +1617,15 @@ class RegenerateI7zq(Env):
         return [moved, root]
 
     ROOT_STATES = ("removed", "replaced by a regular file", "replaced by a symlink to another directory",
-                   "replaced by another repository's top level", "its .git replaced by another repository's")
+                   "replaced by another repository's top level", "its .git replaced by another repository's",
+                   "its .git removed alone")
     GONE = "FAIL context.index: %s: the target root is gone or changed"
 
     def test_context_gate_vanished_root_writes_nothing(self):   # rows: target root removed or replaced between the checks and the write
         """Each state is made while ``index.regenerate`` runs (``index.render`` is the call that takes the time: it reads the whole
         register through git), after the hook has resolved the root and before the first write. Nothing is written anywhere and
         the context gate says it in one ``context.index`` line; strict refuses and standard warns, on both hook paths."""
-        self.assertEqual(len(self.ROOT_STATES), 5)   # the table's four, and a repository swapped inside the same directory
+        self.assertEqual(len(self.ROOT_STATES), 6)   # the table's four, a repository swapped inside the same directory, and its .git removed alone
         real_render = index.render
         for state in self.ROOT_STATES:
             for branch in BRANCHES:
@@ -1674,6 +1665,126 @@ class RegenerateI7zq(Env):
                         for top in watched:
                             self.absent(top, *GENERATED)
                             self.assertFalse(os.path.exists(os.path.join(top, ".strict-delivery", "state")), top)
+
+    # ------------------------------------------------------------------------------------------ fix round 2 (F-20261216-kviw)
+    AT_WRITE = "FAIL context.index: %s: the target root is not an existing directory when the files are written"
+    WRITE_STATES = ("removed", "replaced by a regular file", "replaced by a symlink to another directory")
+
+    def hook_out(self, branch, ctx, root):
+        """The one call each hook path makes to the gate (see ``test_context_gate_vanished_root_writes_nothing``)."""
+        warn = []
+        if branch == "agent":
+            refuse, warn = pre_agent._context(ctx, None)
+        else:
+            access = pre_bash._state_access(ctx)
+            pol = pre_bash._policy(ctx, root, {}, access)
+            refuse = pre_bash._context_lines(ctx, pol, warn, access)
+        return Outcome(deny=refuse + warn) if refuse else Outcome(context=warn)
+
+    def test_regenerate_vanished_root_at_write_writes_nothing(self):   # rows: root at the write; control; both hook paths
+        """The root changes after ``index.regenerate`` has checked every target (the instant after ``_check_target``'s last call:
+        the guard of ``context_gate`` has passed, no directory is created yet). The write step creates nothing at or above the
+        root: one ``context.index`` line with the write step's own message, and the root stays what it became. The control state
+        leaves the root intact, with its generated parents absent: they are created below it and the four files are written."""
+        real_check = index._check_target
+        for state in (None,) + self.WRITE_STATES:
+            for branch in BRANCHES:
+                for profile in ("strict", "standard"):
+                    with self.subTest(state=state, branch=branch, profile=profile):
+                        root = self.idx_repo(profile)
+                        other = self.idx_repo(profile)
+                        cfg = config.load(root)
+                        ctx = self.ctx_of(branch, root, cfg=cfg)
+                        self.absent(root, ".strict-delivery/state", "docs/strict-delivery")
+                        calls, watched = [], []
+
+                        def check(r, rel):
+                            real_check(r, rel)
+                            calls.append(rel)
+                            if len(calls) == len(GENERATED) and state is not None:
+                                watched.extend(self.make_state(root, state, other))
+                        with mock.patch("gates.tools.index._check_target", check):
+                            out = self.hook_out(branch, ctx, root)
+                        self.assertEqual(calls, list(GENERATED))   # the guard passed and every target was checked first
+                        kind, lines = out_view(out)
+                        index_lines = [ln for ln in lines if "context.index" in ln]
+                        if state is None:
+                            self.assertEqual(index_lines, [])
+                            for rel in GENERATED:
+                                self.assertTrue(os.path.isfile(os.path.join(root, *rel.split("/"))), rel)
+                            continue
+                        gone = self.AT_WRITE % root
+                        self.assertEqual(index_lines, [gone] if profile == "strict" else [WARN + gone])
+                        self.assertEqual(kind, "deny" if profile == "strict" else "allow")
+                        if state == "removed":
+                            self.assertFalse(os.path.lexists(root))
+                        elif state == "replaced by a regular file":
+                            self.assertEqual(self.slurp(os.path.dirname(root), os.path.basename(root)), b"not a directory\n")
+                        else:
+                            self.assertEqual(os.readlink(root), other)
+                        self.assertEqual(len(watched), 2)
+                        for top in watched:
+                            self.absent(top, *GENERATED)
+                            self.assertFalse(os.path.exists(os.path.join(top, ".strict-delivery", "state")), top)
+
+    def test_regenerate_parent_component_swapped_at_write_refused(self):   # row: a parent component a symlink, or not a directory
+        """A real ``.strict-delivery`` directory is swapped, after the targets are checked, for a link to a directory outside the
+        root or for a regular file: the write step refuses it with ``_check_target``'s own message (that check's early states
+        are ``test_context_gate_index_refusals``) and nothing is written below the link."""
+        real_check = index._check_target
+        states = {"a symlink to a directory outside": ".strict-delivery: is a symlink; generated files are written only under real "
+                                                      "directories",
+                  "a regular file": ".strict-delivery: is not a directory"}
+        for state, reason in states.items():
+            with self.subTest(state=state):
+                root = self.idx_repo()
+                cfg = config.load(root)
+                elsewhere = os.path.join(self.tmp, self.uid("elsewhere"))
+                os.mkdir(elsewhere)
+                self.assertTrue(os.path.isdir(os.path.join(root, ".strict-delivery")))   # holds config.yml; no state/ yet
+                calls = []
+
+                def check(r, rel):
+                    real_check(r, rel)
+                    calls.append(rel)
+                    if len(calls) == len(GENERATED):
+                        os.rename(os.path.join(root, ".strict-delivery"), os.path.join(root, ".sd-moved"))
+                        if state == "a regular file":
+                            with open(os.path.join(root, ".strict-delivery"), "wb") as fh:
+                                fh.write(b"x")
+                        else:
+                            os.symlink(elsewhere, os.path.join(root, ".strict-delivery"))
+                with mock.patch("gates.tools.index._check_target", check):
+                    enforced, fails = pre_agent.context_gate(cfg, root, "s1", None, root, cfg)
+                self.assertTrue(enforced)
+                self.assertEqual(len(calls), len(GENERATED))
+                self.assertEqual([ln for ln in fails if "context.index" in ln], ["FAIL context.index: " + reason])
+                self.assertEqual(os.listdir(elsewhere), [])
+                self.assertNotIn("state", os.listdir(os.path.join(root, ".sd-moved")))
+
+    def test_regenerate_root_removed_after_its_check_cannot_be_created(self):   # row: the instant after the write step's root check
+        """The root vanishes between the write step's own check and its first ``mkdir``: ``mkdir`` creates one level and never
+        the missing root above it, so the call refuses with the directory's message and the root stays absent."""
+        real_mkdir = os.mkdir
+        root = self.idx_repo()
+        cfg = config.load(root)
+        moved = root + ".moved"
+        calls = []
+
+        def mkdir(path, *args):
+            calls.append(path)
+            if len(calls) == 1:
+                os.rename(root, moved)
+            return real_mkdir(path, *args)
+        with mock.patch("gates.tools.index.os.mkdir", mkdir):
+            enforced, fails = pre_agent.context_gate(cfg, root, "s1", None, root, cfg)
+        self.assertTrue(enforced)
+        self.assertEqual(calls[0], os.path.join(root, ".strict-delivery"))
+        self.assertEqual([ln for ln in fails if "context.index" in ln],
+                         ["FAIL context.index: .strict-delivery/state/decisions: cannot create the directory (No such file or "
+                          "directory)"])
+        self.assertFalse(os.path.lexists(root))
+        self.absent(moved, ".strict-delivery/state", "docs/strict-delivery")
 
     def test_context_gate_root_gone_at_entry(self):   # rows: the same states, already in place when the gate is called
         """Replaced by another repository's top level cannot be told at entry: it is a real top level, and the gate holds no

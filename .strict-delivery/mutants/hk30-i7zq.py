@@ -14,6 +14,9 @@
 # framework wiring file outside this round's files), I7ZQ-7 the
 # `except Exception` clause, I7ZQ-8 the new message, I7ZQ-9 the review's RC-5 (the target root with the hook root's config),
 # I7ZQ-10 the guard compared with a fresh identity (never refuses).
+# Fix round 2 (F-20261216-kviw, 59tm): I7ZQ-20 the `.git` `except OSError` branch of `_root_identity` (59tm). The round's other
+# ids (I7ZQ-11..19, the write step's conditions and messages in gates/tools/index.py) are run from a local table only: index.py is
+# not a target path of .github/workflows/mutants.yml, and tests/test_ci_mutants.py derives that path list from the committed tables.
 M = {
     "I7ZQ-3": ("gates/hooks/pre_agent.py",
                "st = os.lstat(root)",
@@ -39,6 +42,9 @@ M = {
     "I7ZQ-10": ("gates/hooks/pre_agent.py",
                 "guard=lambda: _same_root(root, seen)",
                 "guard=lambda: _same_root(root, _root_identity(root))"),
+    "I7ZQ-20": ("gates/hooks/pre_agent.py",
+                "    except OSError:\n        return (st.st_dev, st.st_ino, None)",
+                "    except FileExistsError:\n        return (st.st_dev, st.st_ino, None)"),
 }
 KILL = {
     "I7ZQ-3": ("tests.test_hook_context_gate",),
@@ -49,7 +55,8 @@ KILL = {
     "I7ZQ-8": ("tests.test_hook_context_gate",),
     "I7ZQ-9": ("tests.test_hook_context_gate",),
     "I7ZQ-10": ("tests.test_hook_context_gate",),
+    "I7ZQ-20": ("tests.test_hook_context_gate",),
 }
-GUARD = ("I7ZQ-3", "I7ZQ-4", "I7ZQ-5", "I7ZQ-6", "I7ZQ-7", "I7ZQ-10")
+GUARD = ("I7ZQ-3", "I7ZQ-4", "I7ZQ-5", "I7ZQ-6", "I7ZQ-7", "I7ZQ-10", "I7ZQ-20")
 # dropped I7ZQ-1: proven 3c642407, KILLED on both interpreters (mutations/hk30-i7zq.md); owner Q-CB-D1 (a), line 118
 # dropped I7ZQ-2: proven 3c642407, KILLED on both interpreters (mutations/hk30-i7zq.md); owner Q-CB-D1 (a), line 118

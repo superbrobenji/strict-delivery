@@ -464,6 +464,14 @@ def render(root: str, cfg: dict, read: Optional[Callable[[str], Optional[bytes]]
     }
 
 
+def _require_real_directory(sub: str, mode: int) -> None:
+    """``sub`` (a parent of a generated file, relative to the root) whose ``lstat`` mode is ``mode`` is a real directory."""
+    if stat.S_ISLNK(mode):
+        raise GateError("%s: is a symlink; generated files are written only under real directories" % sub)
+    if not stat.S_ISDIR(mode):
+        raise GateError("%s: is not a directory" % sub)
+
+
 def _check_target(root: str, rel: str) -> None:
     """Every existing parent of ``rel`` is a real directory; ``rel`` is absent, a regular file or a symlink."""
     parts = rel.split("/")
@@ -475,10 +483,7 @@ def _check_target(root: str, rel: str) -> None:
             return
         except OSError as e:
             raise GateError("%s: cannot read (%s)" % (sub, _why(e))) from None
-        if stat.S_ISLNK(mode):
-            raise GateError("%s: is a symlink; generated files are written only under real directories" % sub)
-        if not stat.S_ISDIR(mode):
-            raise GateError("%s: is not a directory" % sub)
+        _require_real_directory(sub, mode)
     try:
         mode = os.lstat(os.path.join(root, *parts)).st_mode
     except FileNotFoundError:
@@ -489,6 +494,39 @@ def _check_target(root: str, rel: str) -> None:
         raise GateError("%s: is a directory" % rel)
     if not stat.S_ISREG(mode) and not stat.S_ISLNK(mode):  # a symlink is replaced (W2); owner Q-1c3-RR1 (a)
         raise GateError("%s: is not a regular file" % rel)
+
+
+_ROOT_AT_WRITE = "%s: the target root is not an existing directory when the files are written"
+
+
+def _require_root(root: str) -> None:
+    """The target root exists as a directory and is not a symlink (``lstat``, never ``stat``) when the files are written
+    (F-20261216-kviw): the write step creates nothing at or above the root, and a root that vanished or was replaced after the
+    targets were checked is refused, not created again or written through."""
+    try:
+        root_mode = os.lstat(root).st_mode
+    except OSError:
+        root_mode = 0   # gone or unreadable: no file type, so not a directory
+    if not stat.S_ISDIR(root_mode):
+        raise GateError(_ROOT_AT_WRITE % root)
+
+
+def _make_parents(root: str, parent: str) -> None:
+    """Create the missing components of ``parent`` below ``root``, one ``os.mkdir`` each (never ``os.makedirs``: it would create
+    a missing ``root`` and its parents); a component that exists must be a real directory, as ``_check_target`` demands."""
+    parts = parent.split("/")
+    for i in range(len(parts)):
+        sub = "/".join(parts[:i + 1])
+        try:
+            os.mkdir(os.path.join(root, *parts[:i + 1]))
+        except FileExistsError:
+            try:
+                mode = os.lstat(os.path.join(root, *parts[:i + 1])).st_mode
+            except OSError as e:
+                raise GateError("%s: cannot read (%s)" % (sub, _why(e))) from None
+            _require_real_directory(sub, mode)
+        except OSError as e:
+            raise GateError("%s: cannot create the directory (%s)" % (parent, _why(e))) from None
 
 
 def _write(root: str, rel: str, text: str) -> None:
@@ -541,7 +579,11 @@ def regenerate(root: str, cfg: dict, guard: Optional[Callable[[], None]] = None)
     A refusal before the first write writes nothing; a write failure leaves the files already replaced. ``guard`` (a
     caller that needs a last check, F-20261216-xtyi): called with no argument once the files are rendered (the slow step) and
     before the targets are checked and the first directory is created; a ``GateError`` of it is a refusal before the first
-    write, and its text is the refusal's."""
+    write, and its text is the refusal's. The write step never creates ``root`` or anything above it (F-20261216-kviw, whoever
+    the caller: ``gates index``, the SessionStart hook, the context gate, the decisions and findings tools): ``root`` must be an
+    existing directory, not a symlink, before each file's directories are made and before each write, and the missing
+    directories are made one level at a time below it. Stated limit: a root swapped for another real directory in the
+    instants between that check and a write is not seen (the writes go through paths, not a held descriptor)."""
     files = render(root, cfg)
     if guard is not None:
         guard()
@@ -550,11 +592,10 @@ def regenerate(root: str, cfg: dict, guard: Optional[Callable[[], None]] = None)
     for rel in files:
         parent = posixpath.dirname(rel)
         if parent:
-            try:
-                os.makedirs(os.path.join(root, *parent.split("/")), exist_ok=True)
-            except OSError as e:
-                raise GateError("%s: cannot create the directory (%s)" % (parent, _why(e))) from None
+            _require_root(root)
+            _make_parents(root, parent)
     for rel, text in files.items():
+        _require_root(root)
         _write(root, rel, text)
     return list(files)
 

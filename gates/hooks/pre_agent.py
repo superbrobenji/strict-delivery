@@ -61,8 +61,11 @@ def _same_root(root: str, seen: tuple) -> None:
     still the directory ``_root_identity`` saw at the start of the call (the render reads the register through git, so the
     window is real); a root that is gone, replaced by a file or a link, or by another repository's top level (another inode) is
     the ``GateError`` ``_ROOT_GONE`` and nothing is written. Stated limit: a change in the instants between this check and the
-    writes themselves is not seen (the writes go through paths, not a held descriptor), and a replaced root that gets the same
-    inode for itself and for its ``.git`` entry is not seen either."""
+    writes themselves is not seen (the writes go through paths, not a held descriptor; ``index.regenerate``'s write step itself
+    never creates the root or anything above it, F-20261216-kviw), and a replaced root that gets the same inode for itself and
+    for its ``.git`` entry is not seen either. Stated limit (registered, F-20261216-uaby): ``seen`` is the identity at the entry
+    of ``context_gate``, not at the instant the hook resolved the root, so a root replaced by another repository's top level
+    between the hook's resolution and that entry is not seen."""
     if _root_identity(root) != seen:
         raise GateError(_ROOT_GONE % root)
 
