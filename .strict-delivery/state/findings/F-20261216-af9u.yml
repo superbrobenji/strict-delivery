@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261216-af9u
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c56-4e1-r3-g2c.md F-C165-1 (C165, R3 review of part G2c; unrelated row-vs-code divergence)
+severity: LOW
+class: "a record or plan directory whose name on disk is not valid text (N1 non-UTF-8, N2 lone surrogate) at REC, FMR, P_plandir is, by reading, not refused by upgrade: upgrade.py does not call `store_errors`, and `_record_row` returns None for a current-tag record (gates/tools/upgrade.py:347-348), so the cells likely print `no changes`, while RP18 (task-4e.1-domain.md :839) says refused with the store/schema name error; macOS refuses the names (EILSEQ), so the first observation is the ubuntu CI cell; a member of Q-CFG55-1's row-vs-shipped-code class"
+siblings: []
+cites:
+  - file: gates/tools/upgrade.py
+    lines: 347-348
+    sha: 0101f895
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.1
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 0101f89580e903d755abbf25aa56b80fc61f13ff
+    by: stream-config-56
+review_round: 1
+caused_by_change: false
+dimension: on-disk record names that are not text

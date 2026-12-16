@@ -3,7 +3,7 @@ id: F-20261216-4ham
 status: open
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c55-4e1-g2b.md Unrelated 2 (C160, Task 4e.1 child G part G2b, row RP12)
 severity: LOW
-class: "a foreign workflow object with --ci omitted is left alone, not refused: WF S4, S5, S6 (symlink) and, by probe, S3, S7, S8, S9 give `plan` exit 0 `no changes` (gates/tools/upgrade.py:550-561, 'left alone when --ci is omitted'), while HR-WF1 (task-4e.1-domain.md :367) says 'omitted flag: refused as a conflict is a symlink'; CI8 (omitted plus foreign: untouched) says the opposite"
+class: "a foreign workflow object with --ci omitted is left alone, not refused: WF S4, S5, S6 (symlink) and, by probe, S3, S7, S8, S9 give `plan` exit 0 `no changes` (gates/tools/upgrade.py:550-561, 'left alone when --ci is omitted'), while HR-WF1 (task-4e.1-domain.md :367) says 'omitted flag: refused as a conflict is a symlink'; CI8 (omitted plus foreign: untouched) says the opposite; members (C164, ch/c56-4e1-r3-g2b.md C164-2, by reading :560-561, which drops every conflict when --ci is omitted): WF S3-S9 (7) and the parents P_gh, P_wf at S2, S4-S9 (14), 21 cells"
 siblings: []
 cites:
   - file: gates/tools/upgrade.py
