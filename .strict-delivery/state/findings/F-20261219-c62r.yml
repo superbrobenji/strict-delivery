@@ -1,0 +1,31 @@
+schema: finding/1
+id: F-20261219-c62r
+status: closed
+source: ".superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c62-final-rev.md (final review of config batch 4)"
+severity: MEDIUM
+class: "closed-finding records missing evidence entries: members: F-20261216-wx5j, -sr76, -fzpk, -hidz, -hz7e, -kw6v, -atm7, -isq6, -j26s, -6s7y, -2ibm, -q7df (every finding that run 62's records commit c3a82a0d closed carried `evidence: []`, failing register.evidence.<id>: `a closed finding needs at least one entry`)"
+siblings: []
+cites:
+  - file: gates/lib/findings.py
+    lines: 205-206
+    sha: c3a82a0d
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: Rq-4-3
+pin: null
+ruling: null
+evidence:
+  - f0d40e5916103cb1289bae088f575966884b3786
+history:
+  - status: open
+    sha: c3a82a0d9186bea525daf83959d394d352725df8
+    by: stream-config-62
+  - status: closed
+    sha: f0d40e5916103cb1289bae088f575966884b3786
+    by: stream-config-62
+resolved_by: 2026-10-31-strict-delivery-framework
+review_round: 1
+caused_by_change: true
+dimension: evidence list of closed finding records x the 12 records closed in one commit
