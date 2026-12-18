@@ -28,7 +28,7 @@ from gates import run_all
 from gates.lib import config, gitinfo
 from gates.lib.result import GateError, Line, Result
 from gates.tools import githooks
-from tests.helpers import (E128, TOP, GitIsolatedTestCase, check_root_forms, commit_all, git, make_repo,
+from tests.helpers import (E128, TOP, GitIsolatedTestCase, add_claude_block, check_root_forms, commit_all, git, make_repo,
                            minimal_config, root_forms, write_record)
 
 FRAMEWORK = os.path.realpath(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -98,6 +98,7 @@ class HookCase(GitIsolatedTestCase):
         with open(os.path.join(d, ".git", "info", "exclude"), "a", encoding="utf-8") as fh:   # Rq-5-3: run_all runs the index gate, which needs its four generated files ignored (spec 5)
             fh.write("docs/strict-delivery/INDEX.md\n.strict-delivery/state/decisions/index.yml\n"
                      ".strict-delivery/state/decisions/in-force.md\n.strict-delivery/state/findings/index.yml\n")
+        add_claude_block(d)   # Rq-4-3: run_all.version needs the CLAUDE.md block (committed with the files below)
         for name in files:
             write_file(d, name)
         commit_all(d, "files")

@@ -21,8 +21,8 @@ from gates import gate_context, gate_schema, producers, run_all
 from gates.lib import config, context, dispatch, migrations, receipts, schema
 from gates.lib.result import GateError, ParseEntryRefused, run_gate, safe_text
 from gates.tools import context_cli
-from tests.helpers import (GitIsolatedTestCase, INT_LIMITS, commit_all, git, int_limit, make_repo, minimal_config, within,
-                           write_record)
+from tests.helpers import (GitIsolatedTestCase, INT_LIMITS, add_claude_block, commit_all, git, int_limit, make_repo,
+                           minimal_config, within, write_record)
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CTX_TAG = "context/%d" % migrations.current_version("context")  # fixtures take the tag from the schema (plan P:32)
@@ -309,6 +309,7 @@ class Producer(Base):
         out, code = self.schema_out(self.fx)
         self.assertEqual(code, 0, out)
         self.assertNotIn("receipt", out)
+        add_claude_block(self.fx)
         out, code = self.run_all_out()
         self.assertNotIn("receipts", out)
         self.assertNotIn("FAIL run_all", out)
