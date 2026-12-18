@@ -3694,10 +3694,11 @@ class LeaveHarnessSettingsOut(GitIsolatedTestCase):
         class L(list):
             pass
         for bad in (None, b".", 5, S(self.root), ""):
-            with self.subTest(root=repr(bad)):
-                with self.assertRaises(GateError) as e:
-                    gitinfo.leave_harness_settings_out(bad, [self.H])
-                self.assertEqual(str(e.exception), "root must be a string")
+            for paths in ([self.H], [], ["a.txt"]):   # the root is checked whether or not the name is in the list
+                with self.subTest(root=repr(bad), paths=paths):
+                    with self.assertRaises(GateError) as e:
+                        gitinfo.leave_harness_settings_out(bad, paths)
+                    self.assertEqual(str(e.exception), "root must be a string")
         for bad in (None, (self.H,), L([self.H]), {self.H}, iter([self.H]), self.H):
             with self.subTest(paths=type(bad).__name__):
                 with self.assertRaises(GateError) as e:
