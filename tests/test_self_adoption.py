@@ -345,7 +345,7 @@ ON_BLOCK = ["  push:", "    branches: [main]", "  pull_request:", "    types: [o
             "      - 'gates/**'", "      - 'tests/**'", "      - 'skills/**'", "      - 'playbook/**'", "      - 'profiles/**'",
             # fix round 1 (controller ruling F1, edited on purpose): every other root that holds code, templates or files that code
             # or tests read is put back too, and the plans root is removed again after the .strict-delivery/ put-back
-            "      - 'hooks/**'", "      - 'templates/**'", "      - '.claude-plugin/**'", "      - '.claude/**'", "      - '.github/**'",
+            "      - 'hooks/**'", "      - 'commands/**'", "      - 'templates/**'", "      - '.claude-plugin/**'", "      - '.claude/**'", "      - '.github/**'",
             "      - '.strict-delivery/**'", "      - '!.strict-delivery/state/plans/**'"]
 EXCLUDE_LINES = ["        exclude:", "          - python-version: ${{ %s }}" % EXCLUDE_EXPRESSION,
                  "          - os: ${{ %s }}" % EXCLUDE_OS_EXPRESSION]  # Task C-a.1 (edited on purpose): the second entry

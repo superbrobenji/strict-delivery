@@ -26,7 +26,7 @@ import tempfile
 import unittest
 
 from gates.lib import config, schema
-from gates.lib.managed import HASH, HTML, find_block
+from gates.lib.managed import HASH, HTML, find_block, is_generated
 from gates.tools import doctor, init, upgrade
 from tests.helpers import INT_LIMITS, GitIsolatedTestCase, fixture_gitconfig, git, int_limit, make_repo
 from tests.prose_check import forbidden_hits
@@ -40,11 +40,14 @@ PLUGIN_CD = 'cd "${CLAUDE_PLUGIN_ROOT}" && ' + GATES
 WORD = re.compile(r"[a-z]+", re.ASCII)
 FLAG = re.compile(r"(?<![\w-])--[a-z][a-z-]*", re.ASCII)
 ANGLE_SET = re.compile(r"<([a-z]+(?:\|[a-z]+)+)>", re.ASCII)
-SHIPPED_DIRS = ("gates", "scripts", "hooks", "templates", "skills", ".claude-plugin")  # row A12
-# F-20261216-6s7y: besides the shipped trees, every tracked *.md outside the history directories (the plan and spec history,
-# and the process records and transcripts under .strict-delivery/, which quote old command text) is read for a command name
+# F-20261216-6s7y (row A12, S1): every tracked text file outside the history directories (the plan and spec history, and the
+# process records and transcripts under .strict-delivery/, which quote old command text) is read for a command name; no list
+# of file kinds or trees decides what is read
 HISTORY_DIRS = ("docs/strict-delivery/plans/", "docs/strict-delivery/specs/", ".strict-delivery/")
-SITE =re.compile(r"/strict-delivery:([A-Za-z][A-Za-z0-9_-]*)", re.ASCII)
+TEXT_SUFFIXES = (".md", ".py", ".yml", ".yaml", ".json", ".txt", ".sh", ".toml", ".cfg", ".ini")  # never allowed to be skipped as binary
+SITE = re.compile(r"/strict-delivery:([A-Za-z][A-Za-z0-9_-]*)", re.ASCII)
+# F-20261216-isq6 (N1): Claude Code expands $1, $2, ... and $ARGUMENTS (also with braces) from the owner's typed text
+PLACEHOLDER = re.compile(r"\$\{?(?:[0-9]|ARGUMENTS)", re.ASCII)
 WORKFLOW = ".github/workflows/strict-delivery.yml"
 NOTE = re.compile(r"note: \.gitignore:[0-9]+: (.*) duplicates a block entry", re.ASCII)
 WORDS_OF_OWNER = "owner's word"
@@ -113,6 +116,37 @@ def usage_flag_values():
     """F-20261216-isq6: ``{flag: [values]}`` of the flags with a value list that ``upgrade``'s own USAGE line shows, read at call time."""
     return {m.group(1): m.group(2).split("|")
             for m in re.finditer(r"\[(--[a-z]+) ([a-z]+(?:\|[a-z]+)+)\]", upgrade.USAGE, re.ASCII)}
+
+
+def fenced_lines(text):
+    """F-20261216-isq6 (N1): every line inside a code fence of ``text`` (the fence lines themselves left out): the lines Claude
+    runs. A fence not closed by the end of the text raises, so a half fence cannot hide lines."""
+    out, inside = [], False
+    for line in text.split("\n"):
+        if line.startswith("```"):
+            inside = not inside
+        elif inside:
+            out.append(line)
+    if inside:
+        raise AssertionError("a code fence is not closed")
+    return out
+
+
+def tracked_text(root):
+    """F-20261216-6s7y (S1): ``({path: text}, [binary paths])`` of every tracked file of ``root`` outside the history
+    directories. A file is text when its bytes decode as UTF-8; any other is binary and is only listed."""
+    texts, binary = {}, []
+    for rel in git(root, "ls-files", "-z").split("\0"):
+        path = os.path.join(root, *rel.split("/"))
+        if rel == "" or rel.startswith(HISTORY_DIRS) or not os.path.isfile(path):
+            continue
+        with open(path, "rb") as fh:
+            raw = fh.read()
+        try:
+            texts[rel] = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            binary.append(rel)
+    return texts, binary
 
 
 def gates_lines(text):
@@ -348,6 +382,10 @@ class CommandFilesTest(GitIsolatedTestCase):
                 text = command_text(name)
                 for line in gates_lines(text):  # a command line holds no placeholder: only the plugin root and the repository root
                     self.assertNotIn("$", line.replace("${CLAUDE_PLUGIN_ROOT}", "").replace("$OLDPWD", ""), line)
+                fenced = fenced_lines(text)  # N1: every line of every fence, whatever it runs (the mktemp line included)
+                self.assertTrue(fenced, "commands/%s.md: no fenced line found: the extractor is blind" % name)
+                for line in fenced:
+                    self.assertIsNone(PLACEHOLDER.search(line), "commands/%s.md: a fenced line holds a typed-text placeholder: %s" % (name, line))
                 if name != "upgrade":  # these take no typed text: any is shown whole and nothing runs
                     self.assertNotIn("$ARGUMENTS", text)
                     for phrase in ("takes no arguments", "run nothing", "the typed text whole"):
@@ -404,24 +442,42 @@ class CommandFilesTest(GitIsolatedTestCase):
                 self.assertRegex(found[0], wanted, "init.md: the %s default is not stated as the questions output gives it" % label)
         self.assertIn(q["default_profile"], [p["name"] for p in q["profiles"]])  # the profile default names a profile the tool lists
         text = command_text("init")
+        # J1: the base branch default. The questions output carries no such key: it is read from the output the day it holds one,
+        # and otherwise it is the config default, the branch init leaves out of the config it writes
+        default_branch = q["base_branch"] if "base_branch" in q else config.DEFAULTS["base_branch"]
+        with self.subTest(default="base_branch value"):
+            self.assertEqual(default_branch, "main")
+        with self.subTest(default="base_branch in item 8"):
+            self.assertEqual(len(protect), 1)
+            self.assertRegex(protect[0], r"for the base branch \(default `%s`\)" % re.escape(default_branch), "init.md: the base branch default")
+        # J2: what is written when the owner keeps the offered default: the write rule follows the default the tool offers
+        with self.subTest(default="protection write rule"):
+            write_rule = re.findall(r"Write `protect_base: true`[^.]*\.", protect[0])
+            self.assertEqual(len(write_rule), 1, protect[0])
+            if defaults["protect_base"]:
+                self.assertEqual(write_rule[0], "Write `protect_base: true` when the owner keeps the default or says yes, and `protect_base: false` on a no.")
+            else:
+                self.assertEqual(write_rule[0], "Write `protect_base: true` only when the owner says yes.")
+            self.assertEqual(len(re.findall(r"protect_base", protect[0])), 2 if defaults["protect_base"] else 1, protect[0])
         block = text.split("schema: init-answers/1", 1)[1].split("```", 1)[0]  # the answers template's keys of the defaults
         template = dict(m.groups() for m in re.finditer(r"^([a-z_]+): (\S+)$", block, re.M | re.ASCII))
         self.assertEqual((template["profile"], template["git_hooks"], template["ci"], template["merge_mode"], template["protect_base"]),
                          (q["default_profile"], str(defaults["git_hooks"]).lower(), str(defaults["ci"]).lower(),
                           defaults["merge_mode"], str(defaults["protect_base"]).lower()))
+        with self.subTest(default="base_branch in the template"):  # J1
+            self.assertEqual(template["base_branch"], default_branch, "init.md: the answers template's base_branch")
         for tier in re.findall(r"^    (tier[0-9]): ", block, re.M | re.ASCII):
             self.assertIn(tier, q["models"], tier)
 
     def test_every_named_command_ships(self):  # A12 (F-20261216-q7df, F-20261216-6s7y): generated from the tree, never a hand list
-        shipped = [rel for rel in git(REPO, "ls-files", "-z", "--", *SHIPPED_DIRS).split("\0") if rel != ""]
-        markdown = [rel for rel in git(REPO, "ls-files", "-z", "--", "*.md").split("\0") if rel != "" and not rel.startswith(HISTORY_DIRS)]
-        names = sorted(set(shipped) | set(markdown))
-        self.assertIn("README.md", names)  # the extractor reads the top level text, not only the shipped trees
+        texts, binary = tracked_text(REPO)  # S1: every tracked text file outside the history directories, whatever its kind
+        for rel in ("README.md", "profiles/light.yml", "gates/gate_index.py", "templates/claude-block.md", ".gitignore"):
+            self.assertIn(rel, texts, rel + ": the scan does not read it")  # the top level, a yml, code, a template, a dotfile
+        for rel in binary:
+            self.assertFalse(rel.endswith(TEXT_SUFFIXES), rel + ": a text file that is not UTF-8 would hide its sites")
         sites = []
-        for rel in names:
-            with open(os.path.join(REPO, rel), "rb") as fh:
-                text = fh.read().decode("utf-8", "replace")
-            for m in SITE.finditer(text):
+        for rel in sorted(texts):
+            for m in SITE.finditer(texts[rel]):
                 sites.append((rel, m.group(1)))
         found = {name for _rel, name in sites}
         self.assertTrue(sites, "no /strict-delivery:<name> token found: the extractor is blind")
@@ -447,6 +503,52 @@ class CommandFilesTest(GitIsolatedTestCase):
             source = fh.read()
         self.assertNotIn("Exception" + "Group", source)
         self.assertNotIn("except" + "*", source)
+
+
+class AdoptionTest(GitIsolatedTestCase):
+    """Rows G5-G9 (Request Rq-4-5, rows D1-D5): this checkout's own adoption, read from the checkout (never a clone)."""
+
+    def test_claude_md_block_matches_plugin_version(self):  # G5, D1
+        text = read("CLAUDE.md")
+        self.assertEqual(text.count("strict-delivery:begin"), 1, "CLAUDE.md: not exactly one begin marker")
+        self.assertEqual(text.count("strict-delivery:end"), 1, "CLAUDE.md: not exactly one end marker")
+        block = find_block(text, HTML)
+        self.assertIsNotNone(block, "CLAUDE.md holds no html-style block")
+        self.assertEqual(block.kind, "claude-block")
+        version = json.loads(read(".claude-plugin/plugin.json"))["version"]
+        self.assertEqual(block.version, version, "CLAUDE.md block version differs from .claude-plugin/plugin.json")
+
+    def test_gitignore_block_without_duplicates(self):  # G6, D2
+        text = read(".gitignore")
+        self.assertEqual(text.count("strict-delivery:begin"), 1, ".gitignore: not exactly one begin marker")
+        self.assertEqual(text.count("strict-delivery:end"), 1, ".gitignore: not exactly one end marker")
+        block = find_block(text, HASH)
+        self.assertIsNotNone(block, ".gitignore holds no hash-style block")
+        self.assertEqual(block.kind, "gitignore-block")
+        entries = RehearsalTest.entries_of(block)
+        self.assertTrue(entries)
+        lines = text.split("\n")
+        plain = [ln for i, ln in enumerate(lines) if not (block.begin <= i <= block.end) and ln != ""]
+        self.assertEqual([ln for ln in plain if ln in entries], [], ".gitignore: a plain line duplicates a block entry")
+        for kept in (".superpowers/", "__pycache__/"):  # not framework entries: kept as plain lines
+            self.assertIn(kept, plain)
+            self.assertNotIn(kept, entries)
+
+    def test_workflow_not_managed(self):  # G7, D3: this repository's own workflow has no generated header, so upgrade leaves it
+        self.assertFalse(is_generated(read(WORKFLOW)), WORKFLOW + " carries the generated header: the framework would manage it")
+
+    def test_claude_md_has_no_interim_text(self):  # G8, D4
+        text = read("CLAUDE.md")
+        for phrase in ("Interim process text", "until the framework delivers it", "# This repository", "Invoke two skills, in this order"):
+            self.assertNotIn(phrase, text, "CLAUDE.md still holds the interim text: " + phrase)
+
+    def test_ledgers_carry_schema_tag(self):  # G9: every tracked ledger starts with the ledger kind's tag (upgrade apply refuses one without)
+        tag = schema.schemas()["ledger"].first_line
+        ledgers = [rel for rel in git(REPO, "ls-files", "-z").split("\0") if rel.split("/")[-1] == "ledger.md"]
+        self.assertTrue(ledgers, "no tracked ledger.md found: the scan is blind")
+        for rel in ledgers:
+            with self.subTest(ledger=rel):
+                self.assertEqual(read(rel).split("\n")[0], tag, rel)
 
 
 class RehearsalTest(GitIsolatedTestCase):
@@ -484,9 +586,8 @@ class RehearsalTest(GitIsolatedTestCase):
         cls.committed_workflow = p.stdout if p.returncode == 0 else None
         with open(os.path.join(cls.clone, ".gitignore"), encoding="utf-8") as fh:
             cls.gitignore_before = fh.read()
-        cls.tagged = cls.tag_legacy_records()
         flags = ["--hooks", "yes", "--ci", "no"]
-        cls.apply =cls.run_tool("upgrade", ["apply", "--root", cls.clone] + flags)
+        cls.apply = cls.run_tool("upgrade", ["apply", "--root", cls.clone] + flags)
         cls.gitignore_after = cls.read_clone(".gitignore")
         cls.claude_after = cls.read_clone("CLAUDE.md")
         cls.plan2 = cls.run_tool("upgrade", ["plan", "--root", cls.clone] + flags)
@@ -512,26 +613,6 @@ class RehearsalTest(GitIsolatedTestCase):
                                % (getattr(cls, "source", {}).get("shallow"), getattr(cls, "source", {}).get("head"),
                                   " ".join(argv), p.returncode, decode(p.stderr)))
         return decode(p.stdout)
-
-    @classmethod
-    def tag_legacy_records(cls):
-        """The rehearsal's one prerequisite, done in the clone only: ``upgrade apply`` refuses every markdown record its
-        schemas list whose first line is not the kind's tag (``upgrade.migrate.<file>: first line: expected ...``); this
-        repository's own ``ledger.md`` files were written before the ``ledger/1`` tag existed, so the tag line is put
-        above each such file, which changes nothing else of it. The files are listed by the production readers
-        (``schema.files_of``), never by a name here. Returns the relative paths tagged (empty once none lacks its tag)."""
-        cfg = config.load(cls.clone)
-        tagged = []
-        for _kind, sch in sorted(schema.schemas().items()):
-            if sch.format != "markdown" or not sch.files:
-                continue
-            for rel in schema.files_of(sch, cls.clone, cfg):
-                text = cls.read_clone(rel)
-                if text.split("\n")[0] != sch.first_line:
-                    with open(os.path.join(cls.clone, *rel.split("/")), "w", encoding="utf-8", newline="") as fh:
-                        fh.write(sch.first_line + "\n" + text)
-                    tagged.append(rel)
-        return tagged
 
     @classmethod
     def run_tool(cls, tool, args):
@@ -612,15 +693,6 @@ class RehearsalTest(GitIsolatedTestCase):
         for ln in lines:
             self.assertTrue(ln.startswith("PASS "), "doctor on the clone after the duplicates are removed:\n" + self.shown(self.doctor))
         self.assertEqual(code, 0)
-
-    def test_rehearsal_prerequisite_only_tags(self):  # the one step before apply: a tag line above a record that lacks it
-        sets = {rel: sch.first_line for _k, sch in schema.schemas().items() if sch.format == "markdown" and sch.files
-                for rel in schema.files_of(sch, self.clone, config.load(self.clone))}
-        for rel in self.tagged:
-            committed = self.out(["git", "-C", self.clone, "show", "HEAD:" + rel], self.clone)
-            self.assertEqual(self.read_clone(rel), sets[rel] + "\n" + committed, rel)
-        for rel, tag in sets.items():
-            self.assertEqual(self.read_clone(rel).split("\n")[0], tag, rel)
 
     def test_rehearsal_leaves_checkout_alone(self):  # A19
         self.assertEqual(tracked_hashes(REPO), self.before)
