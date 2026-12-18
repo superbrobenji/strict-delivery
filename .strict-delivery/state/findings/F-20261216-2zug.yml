@@ -3,14 +3,14 @@ id: F-20261216-2zug
 status: open
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk33-fr-s.md FS-5 (final review FR-S)
 severity: LOW
-class: two copies of the spelling generator, tests/test_bashpolicy.py:1460 and tests/test_githooks.py:1337, both added by this PR (line 79 asks for one generator); folded into FS-1's round
+class: two copies of the spelling generator, tests/test_bashpolicy.py:1460 and tests/test_githooks.py:1337, both added by this PR (line 79 asks for one generator); registered (program controller 2026-12-16, since tests/test_bashpolicy.py is Task 1e's file)
 siblings: []
 cites: []
 repro: null
 owner:
   kind: plan
   plan: 2026-10-31-strict-delivery-framework
-  task: 3b.2
+  task: v0.1.1 follow-ups (plan section "v0.1.1 rows")
 pin: null
 ruling: null
 evidence: []
