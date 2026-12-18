@@ -843,6 +843,7 @@ _WORD_RE = re.compile(r"(?:\\[ \t\n]|[^ \t\n])+")   # R2: a word ends at an unes
 _PLAIN_NAME = frozenset(_ASCII_ALNUM | {".", "_", "-"})   # R4: the characters of git's subcommand or of a program name
 _PLAIN_WORD = _PLAIN_NAME | {"/"}   # R8 only: `/` opens no shell construct (quote, escape, expansion, substitution, redirection, glob), so a path is no piece of a split value
 _QUOTE_CHARS = str.maketrans("", "", "'\"\\")   # R3': dropped from a word before its git tokens are read (see c_option_in_text)
+_CONSTRUCT_CHARS = str.maketrans("", "", "'\"\\$")   # R12: dropped from a construct word before its tokens are read (see _c_step)
 
 
 def c_option_in_text(text: str) -> bool:
@@ -877,7 +878,17 @@ def c_option_in_text(text: str) -> bool:
     word keep their run state (``git;ls -c x`` stays unrefused). The ``git`` tokens of a word (and the tokens after them,
     R7) are read with the word's quote characters and backslashes dropped (R3'), so that ``gi""t -C '/a b' -c a=b log``, whose
     raw view holds no ``git`` token and whose quote-removed view splits the value ``/a b`` into two words, still holds ``-c``
-    (the old reading held it; fail closed). Linear."""
+    (the old reading held it; fail closed). R12 (F-20261216-8ivh, final review FR-K F1, hooks 33; closes F-20261216-amrh): in an open
+    run (awaiting, opened or loose), a word that holds any character outside ``_PLAIN_WORD`` (a construct: a brace list, a quote,
+    ``$``, a backslash, a glob, a comma) is a hit when any token of ``_runs`` over the word, read with ``'``, ``"``, ``\\`` and
+    ``$`` dropped, is ``-c`` or ``--config-env`` (a ``--config-env=...`` token included): the shell expands ``{-c,core.pager=x}``
+    or ``""$'-c'`` into git's own ``-c``, and ``git -p,-c,x,log`` holds the token in a later comma-glued word. Words made only of
+    ``_PLAIN_WORD`` characters, the run's end, R1-R11 and R7' are unchanged. R13 (F-20261216-asat, delta review RD F1, hooks 33;
+    closes F-20261216-wgfn): a word that holds a ``git`` token, a further token after it and, after the ``git`` token, a character
+    that ``_runs`` cuts a value at (outside ``[0-9A-Za-z_-]``, but for the word's own glue character, the first one after the
+    ``git`` token, and ``;``, ``|``, ``&`` and a newline: ``_glued_cut``) leaves the run open to the end of the view (``loose``),
+    so a ``-c`` or ``--config-env`` in a later separate word is read: ``git,-C,/a/b -c x log`` (the piece ``b`` of the cut value
+    ended the run before). ``git,log -c x``, ``git,-C,ab log -c x``, ``git;ls -c x`` and ``git,log;ls -c x`` keep their verdicts. Linear."""
     shellscan._check_str(text, "text")
     for view in (text, " ".join(shellscan.scan(text).words)):
         awaiting = opened = loose = False   # some open run awaits a value; some open run awaits its next word; a run is open to the end (R8)
@@ -899,7 +910,35 @@ def c_option_in_text(text: str) -> bool:
                 now_awaiting = now_awaiting or own_awaiting
                 now_opened = now_opened or own_opened
                 loose = loose or own_loose   # R11: an unknown option among the word's own tokens keeps the run open to the end of the view
+                if _glued_cut(word.translate(_QUOTE_CHARS)):   # R13: a cut piece of a value in the glued word
+                    loose = now_opened = True
             awaiting, opened = now_awaiting, now_opened
+    return False
+
+
+def _glued_cut(text: str) -> bool:
+    """R13 (F-20261216-asat, final-review delta RD F1, hooks 33): whether ``text`` (a word, quotes and backslashes dropped) holds
+    a ``git`` token (ASCII fold; the first one), a further token after it, and after the ``git`` token a character outside
+    ``[0-9A-Za-z_-]`` that is neither the glue (the first character after the ``git`` token: the comma of ``IFS=,``) nor one of
+    the command separators ``;``, ``|``, ``&`` and a newline. Such a character is a place where ``_runs`` cuts a value
+    (``/``, ``.``, ``=``, ``<``, ``$``, ``~``, a non-ASCII character), so a later piece of the value ends the run before the
+    real ``-c`` of a later word (``git,-C,/a/b -c x log``); the caller then keeps the run open to the end of the view. The
+    separators keep R7's decision (``git;ls -c x`` and ``git,log;ls -c x`` stay False). Linear."""
+    n = len(text)
+    i = 0
+    while i < n:
+        if text[i] not in _TOKEN:
+            i += 1
+            continue
+        j = i
+        while j < n and text[j] in _TOKEN:
+            j += 1
+        if _fold(text[i:j]) == "git":
+            rest = text[j:]
+            if not any(ch in _TOKEN for ch in rest):
+                return False   # no further token: nothing after the git token to cut
+            return any(ch not in _TOKEN and ch != rest[0] and ch not in ";|&\n" for ch in rest)
+        i = j
     return False
 
 
@@ -925,7 +964,12 @@ def _c_step(unit: str, awaiting: bool, opened: bool, loose: bool) -> tuple:
     (R5, R9, R10). R11 (F-20261216-5w6c): an option word is read as one of three kinds from git's own grammar: a value in the
     next word (``_SEPARATE_VALUE_OPTIONS``), no value or a long option with its ``=`` value (``_NO_VALUE_OPTIONS``,
     ``_EQUALS_OPTIONS``: consume nothing, so the word after them is read as an option or the subcommand), or unknown (it sets
-    ``loose``: the run stays open to the end of the view)."""
+    ``loose``: the run stays open to the end of the view). R12 (F-20261216-8ivh): in an open run (``awaiting``, ``opened`` or
+    ``loose``) a ``unit`` with a character outside ``_PLAIN_WORD`` is a hit when a token of ``_runs`` over it, with ``'``, ``"``,
+    ``\\`` and ``$`` dropped, is ``-c`` or ``--config-env``."""
+    if (awaiting or opened or loose) and any(ch not in _PLAIN_WORD for ch in unit) and any(
+            tok in ("-c", "--config-env") for tok in _runs(unit.translate(_CONSTRUCT_CHARS))):
+        return True, False, False, loose   # R12: a construct word of an open run that holds a -c or --config-env token (the shell may hand it to git whole)
     norm = (unit[1:] if unit[:2] in ("$'", '$"') else unit).translate(_QUOTE_CHARS)
     first_c = _runs(norm)[:1] in (["-c"], ["--config-env"])
     now_awaiting = now_opened = False
