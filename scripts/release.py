@@ -502,10 +502,12 @@ def _run(argv: list) -> None:
     if branch == base:
         raise _Refusal("the current branch %s is the base branch %s; check out a release branch"
                        % (_safe(repr(branch)), _safe(repr(base))))
-    # F-20261216-3v92, class widened (owner Q-PLG-FIX, 2026-12-16): the user's .claude/settings.json is never a reason to
-    # refuse a release (it is not a release path: the printed ``git add`` names the sites and the changelog only); the
-    # exact path only, every other path stays refused.
-    dirty = [path for path in gitinfo.dirty_paths(root) if path != gitinfo.HARNESS_SETTINGS]
+    # F-20261216-3v92, class widened (owner Q-PLG-FIX, 2026-12-16): the user's .claude/settings.json is no reason to refuse a
+    # release when it is the work tree's own unstaged, deleted or untracked edit (it is not a release path: the printed
+    # ``git add`` names the sites and the changelog only); a staged change is refused, merge or not, because the printed
+    # ``git commit`` takes the whole index (F-20261216-g832, owner Q-FRS-1 (a), 2026-12-16); the exact path only, every other
+    # path stays refused.
+    dirty = gitinfo.leave_harness_settings_out(root, gitinfo.dirty_paths(root))
     if dirty:
         raise _Refusal("the tree is not clean: %s" % ", ".join(_safe(p) for p in dirty[:10]))
     for what, name in (("the current branch", branch), ("base_branch", base)):

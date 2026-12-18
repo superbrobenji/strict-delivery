@@ -551,7 +551,7 @@ The base playbook also states these methods and conventions. They are playbook t
   and none of them is tracked (a tracked generated file fails); the gate renders in memory, writes nothing, and fails a generated path that is not git-ignored.
 - `gate_checkpoint`: handoff front matter matches its schema (plan, spec, branch, head, base,
   ledger, resume line, block, next task, findings in flight, open decisions, rulings, grant,
-  live subagents), the block's own worktree is clean (other streams' worktrees may be dirty), apart from `.claude/settings.json`,
+  live subagents), the block's own worktree is clean (other streams' worktrees may be dirty), apart from the work tree's own unstaged, deleted or untracked edit of `.claude/settings.json` (a staged change of it is judged, merge or not; owner Q-FRS-1 (a), 2026-12-16),
   the continuation handoff is present, and the ledger carries the `CHECKPOINT` line; its last `CHECKPOINT` line records the suite and gates green; the handoff's resume fields (live agents with their background jobs, worktrees, required reads, skills, `ledger_from`, `batch_cut`) match their schema, `ledger_from` follows that `CHECKPOINT` line, each required read exists within its line range, and each recorded worktree head is an ancestor of that worktree's `HEAD` on the recorded branch.
 - `gate_cleanup` (after a merge and at a program's close; covers plain plans and programs): the
   merged plan's or closed program's per-effort files are gone from the tree, and every lasting

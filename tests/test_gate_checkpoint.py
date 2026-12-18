@@ -23,6 +23,7 @@ from gates import gate_checkpoint, producers
 from gates.lib import checkpoints, gitinfo, yamlsub
 from tests.helpers import (INT_LIMITS, TOP, GitIsolatedTestCase, check_root_forms, commit_all, git, int_limit, make_repo, minimal_config,
                            root_forms, write_record)
+from tests import harness_cells
 from tests.test_githooks import harness_spellings   # F-20261216-3v92: the one generator of the 11 spellings (not a copy)
 from tests.tipkinds import BAD_KINDS, refusal, set_entry
 
@@ -903,36 +904,60 @@ class Clean(Fx):
         self.bare = os.path.join(self.tmp, name + ".git")
         return self.root
 
-    def test_clean_leaves_harness_settings_alone(self):  # W1 (checkpoint, sibling, deleted and staged states)
-        for state in ("modified", "deleted", "staged", "staged and modified"):
+    def test_clean_leaves_harness_settings_alone(self):  # W1 (checkpoint: the work tree's own modified, deleted and untracked edit)
+        # owner Q-FRS-1 (a), 2026-12-16: left out only when it is the work tree's own unstaged, deleted or untracked edit; the
+        # staged states of the 3v92w round moved to test_staged_harness_settings_judged (F-20261216-g832).
+        for state in ("modified", "deleted", "untracked"):
             with self.subTest(state):
                 self.fresh_root("s " + state)   # a fresh repository per state
-                self.build(files={self.HARNESS: "{}\n", "a.txt": "one\n"})
+                self.build(files={"a.txt": "one\n"} if state == "untracked" else {self.HARNESS: "{}\n", "a.txt": "one\n"})
                 if state == "deleted":
                     os.remove(os.path.join(self.root, *self.HARNESS.split("/")))
                 else:
                     self.put(self.HARNESS, self.HARNESS_CHANGED)
-                if state.startswith("staged"):
-                    git(self.root, "add", "--", self.HARNESS)
-                if state == "staged and modified":
-                    self.put(self.HARNESS, '{"enabledPlugins": {}}\n')
-                self.assertIn(self.HARNESS, git(self.root, "status", "--porcelain"))
+                self.assertIn(self.HARNESS, git(self.root, "status", "--porcelain", "--untracked-files=all"))
                 self.assertEqual(self.chk(), (ALL, 0))   # otherwise clean: no checkpoint.clean FAIL, every other line as before
                 self.put("a.txt", "two\n")   # a sibling stays refused, alone
                 out, code = self.chk()
                 self.assertEqual(line_of(out, "clean"), "FAIL checkpoint.clean: uncommitted paths: a.txt")
                 self.assertEqual(code, 1)
 
+    def test_staged_harness_settings_judged(self):  # F-20261216-g832 (owner Q-FRS-1 (a)): a staged change is judged, merge or not
+        want = "FAIL checkpoint.clean: uncommitted paths: .claude/settings.json"
+        for state in ("staged", "staged and modified"):
+            with self.subTest(state):
+                self.fresh_root("j " + state)
+                self.build(files={self.HARNESS: "{}\n", "a.txt": "one\n"}, remote=False)
+                self.put(self.HARNESS, self.HARNESS_CHANGED)
+                git(self.root, "add", "--", self.HARNESS)
+                if state == "staged and modified":
+                    self.put(self.HARNESS, '{"enabledPlugins": {}}\n')
+                out, code = self.chk()
+                self.assertEqual((line_of(out, "clean"), code), (want, 1))
+        with self.subTest("a merge in progress whose only change is the staged settings.json"):
+            self.fresh_root("j merge")
+            self.build(files={self.HARNESS: "{}\n", "a.txt": "one\n"}, remote=False)
+            git(self.root, "checkout", "-q", "-b", "side")
+            self.put(self.HARNESS, self.HARNESS_CHANGED)
+            commit_all(self.root, "side")
+            git(self.root, "checkout", "-q", "block/p1")
+            git(self.root, "merge", "--no-commit", "--no-ff", "side")
+            self.assertTrue(os.path.exists(os.path.join(self.root, ".git", "MERGE_HEAD")))
+            self.assertEqual(git(self.root, "status", "--porcelain"), "M  .claude/settings.json")
+            out, code = self.chk()
+            self.assertEqual((line_of(out, "clean"), code), (want, 1))
+
     def test_harness_settings_exemption_is_exact(self):
-        """11 spellings (``harness_spellings``, defined in tests/test_githooks.py and imported) x 1 mode (``checkpoint.clean``);
-        9 buildable, one repository each (macOS holds the three case members), 2 at the call boundary (git never reports
+        """17 spellings (``harness_spellings``, defined in tests/test_githooks.py and imported, plus the six members
+        ``harness_cells.EXTRA_SPELLINGS`` adds: encodings, pathspec magic, a trailing slash) x 1 mode (``checkpoint.clean``);
+        13 buildable, one repository each (macOS holds the three case members), 4 at the call boundary (git never reports
         them). Skips: none on any OS."""
-        made = harness_spellings()
-        self.assertEqual((len(made), sum(1 for _kind, _s, buildable in made if buildable)), (11, 9))
+        made = harness_spellings() + list(harness_cells.EXTRA_SPELLINGS)
+        self.assertEqual((len(made), sum(1 for _kind, _s, buildable in made if buildable)), (17, 13))
         for n, (kind, spelling, buildable) in enumerate(made):
             with self.subTest(kind=kind, spelling=spelling):
                 self.fresh_root("e%d" % n)
-                self.build(files={spelling: "{}\n"}, remote=False)
+                self.build(files={spelling: "{}\n"} if buildable else {}, remote=False)
                 if buildable:
                     self.put(spelling, self.HARNESS_CHANGED)
                     self.assertIn(spelling.split("/")[0], os.listdir(self.root))
@@ -940,8 +965,67 @@ class Clean(Fx):
                 else:
                     with mock.patch.object(gate_checkpoint.gitinfo, "dirty_paths", return_value=[spelling]):
                         out, code = self.chk()
-                self.assertEqual(line_of(out, "clean"), "FAIL checkpoint.clean: uncommitted paths: " + spelling)
+                self.assertEqual(line_of(out, "clean"), "FAIL checkpoint.clean: uncommitted paths: " + harness_cells.shown(spelling, "checkpoint"))
                 self.assertEqual(code, 1)
+
+
+class HarnessCells(Fx):
+    """F-20261216-g832 (owner Q-FRS-1 (a), 2026-12-16; plan Task 3b table, row "generated product"): the product index state
+    x work-tree state x merge state of ``tests/harness_cells.py`` (7 x 7 x 5 = 245 cells, 45 filtered as unbuildable and named
+    there, 200 run), each built by git into a copy of a base repository, for ``checkpoint.clean`` and ``checkpoint.worktrees``'
+    root entry in one ``chk`` call per cell. The expected value is written from the owner's sentence ("left out only when it is
+    the work tree's own unstaged, deleted or untracked edit; a staged change is judged everywhere"), never from the code:
+    ``checkpoint.clean`` lists the exact name exactly when a staged change of it exists (``harness_cells.is_staged``); the root
+    entry, whose recorded text is git's own ``status --porcelain`` lines for the exact name, is accepted exactly when no staged
+    change exists, except the ` T` cells (a symlink over the tracked file, ``none`` x ``symlink``, 5 cells; git reports a FIFO
+    over it as ` M`), which the plan's exact accepted set ("", ` M`, ` D`, ``??``) refuses (reported to the controller as a decision).
+    Skips: none."""
+
+    def bases(self):
+        out = {}
+        for key, files in (("head", {harness_cells.HARNESS: "{}\n", "a.txt": "one\n"}), ("absent", {"a.txt": "one\n"})):
+            where = os.path.join(self.tmp, "base-" + key)
+            os.mkdir(where)
+            self.root = make_repo(where)
+            self.build(files=files, remote=False)
+            out[key] = (self.root, dict(self.row))
+        return out
+
+    def test_clean_and_root_entry_product(self):
+        bases = self.bases()
+        cells = harness_cells.cells()
+        self.assertEqual(len(cells), 200)
+        wrong = []
+        for n, (index, work, merge) in enumerate(cells):
+            src, row = bases[harness_cells.base_for(index)]
+            dst = os.path.join(self.tmp, "cell%d" % n)
+            harness_cells.make_cell(src, dst, index, work, merge)
+            self.root = dst
+            lines = harness_cells.status_of_name(dst)
+            staged = harness_cells.is_staged(index)
+            t_cell = index == "none" and work == "symlink"
+            if staged:   # the recorded text proves the cell: an index column other than blank or ?
+                if not any(l[0] not in " ?" for l in lines):
+                    wrong.append((index, work, merge, "not staged in git's own status", lines))
+            elif t_cell:
+                if lines != [" T " + harness_cells.HARNESS]:
+                    wrong.append((index, work, merge, "not a type change in git's own status", lines))
+            elif not all(l[:2] in (" M", " D", "??") for l in lines):
+                wrong.append((index, work, merge, "unexpected status", lines))
+            r = dict(row)
+            r["worktrees"] = [{"path": ".", "branch": "block/p1", "head": row["head"], "porcelain": "".join(l + "\n" for l in lines)}]
+            self.put(HANDOFF, "---\n" + yamlsub.emit(r) + "---\nbody\n")
+            out, _code = self.chk()
+            clean = line_of(out, "clean") or out
+            listed = clean.split("uncommitted paths: ", 1)[1].split(", ") if "uncommitted paths: " in clean else []
+            if (harness_cells.HARNESS in listed) != staged:
+                wrong.append((index, work, merge, "checkpoint.clean", clean))
+            wt = line_of(out, "worktrees") or out
+            if wt != "PASS checkpoint.worktrees" and not wt.startswith("FAIL checkpoint.worktrees: .: porcelain: the root entry must be"):
+                wrong.append((index, work, merge, "checkpoint.worktrees: another reason", wt))
+            elif (wt == "PASS checkpoint.worktrees") != (not staged and not t_cell):
+                wrong.append((index, work, merge, "checkpoint.worktrees root entry", wt, lines))
+        self.assertEqual(wrong, [])
 
 
 class Pushed(Fx):
@@ -1240,7 +1324,7 @@ class Worktrees(Fx):
     HARNESS = ".claude/settings.json"
     HARNESS_CHANGED = '{"enabledPlugins": {"x@y": true}}\n'   # what /plugin enable adds
     ROOT_REFUSED = ("FAIL checkpoint.worktrees: .: porcelain: the root entry must be the empty string, "
-                    "' M .claude/settings.json' or ' D .claude/settings.json'; it holds %s")
+                    "' M .claude/settings.json', ' D .claude/settings.json' or '?? .claude/settings.json'; it holds %s")
 
     def root_porcelain(self, porcelain, state=None, push=True):
         """The ``checkpoint.worktrees`` line when the handoff's root entry records ``porcelain`` and the work tree is in
@@ -1260,14 +1344,15 @@ class Worktrees(Fx):
         self.build(files={self.HARNESS: "{}\n", "a.txt": "one\n"})
         H = self.HARNESS
         for porcelain, state in ((" M " + H, "modified"), (" M " + H + "\n", "modified"), (" D " + H, "deleted"),
-                                 (" D " + H + "\n", "deleted"), ("", None), ("", "modified")):
+                                 (" D " + H + "\n", "deleted"), ("", None), ("", "modified"),
+                                 ("?? " + H, None), ("?? " + H + "\n", None)):   # owner Q-FRS-1 (a): untracked is the work tree's own edit
             with self.subTest(porcelain=porcelain, state=state):   # accepted; checkpoint.clean passes with the file changed
                 line, out, code = self.root_porcelain(porcelain, state)
                 self.assertEqual(line, "PASS checkpoint.worktrees", out)
                 if state is not None:
                     self.assertEqual(line_of(out, "clean"), "PASS checkpoint.clean")
                     self.assertEqual((out, code), (ALL, 0))
-        refused = ("M  " + H, "?? " + H, " M .claude/Settings.json", " M a.txt", " M " + H + "\n M a.txt",
+        refused = ("M  " + H, " M .claude/Settings.json", "?? .claude/Settings.json", " T " + H, "?? " + H + "\n?? " + H, " M a.txt", " M " + H + "\n M a.txt",
                    " M a.txt\n M " + H, "\n", " ", " M " + H + "\n\n", "\n M " + H, " M " + H + "\n M " + H, " M " + H + "\r\n",
                    " M " + H + " ", " M " + H + "\n D " + H, "R  a.txt -> " + H)
         for porcelain in refused:   # every other line, status or spelling: refused as today, by name, with what the entry holds
@@ -1290,17 +1375,18 @@ class Worktrees(Fx):
                 porcelain = "%s%s %s\n" % (x, y, self.HARNESS)
                 with self.subTest(status=x + y):
                     line, out, code = self.root_porcelain(porcelain, push=False)
-                    if x + y in (" M", " D"):
+                    if x + y in (" M", " D", "??"):   # owner Q-FRS-1 (a): ` M`, ` D` and `??`; every other column pair is refused
                         self.assertEqual(line, "PASS checkpoint.worktrees", out)
                     else:
                         self.assertTrue(line.startswith("FAIL checkpoint.worktrees: .: porcelain: the root entry must be the empty string, "), out)
 
-    def test_worktrees_root_porcelain_exemption_is_exact(self):  # r7rh: the 11 harness_spellings (tests/test_githooks.py, imported) x status ` M`, ` D`
+    def test_worktrees_root_porcelain_exemption_is_exact(self):  # r7rh: the 11 harness_spellings (tests/test_githooks.py, imported) and the 6 harness_cells.EXTRA_SPELLINGS x status ` M`, ` D`, `??`
         self.build(files={self.HARNESS: "{}\n"})
-        made = harness_spellings()
-        self.assertEqual(len(made), 11)
+        # the lone-surrogate member cannot be written into the handoff file (UTF-8 text): 16 of the 17 run, none skipped by an OS
+        made = [m for m in harness_spellings() + list(harness_cells.EXTRA_SPELLINGS) if "\udcff" not in m[1]]
+        self.assertEqual(len(made), 16)
         for kind, spelling, _buildable in made:
-            for status in (" M ", " D "):
+            for status in (" M ", " D ", "?? "):
                 with self.subTest(kind=kind, spelling=spelling, status=status):
                     line, out, code = self.root_porcelain(status + spelling + "\n", push=False)
                     self.assertTrue(line.startswith("FAIL checkpoint.worktrees: .: porcelain: the root entry must be the empty string, "), out)
