@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261216-hidz
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c61-a-rev.md F1 (C204, task review of 4e.2, review round 1)
 severity: MEDIUM
 class: "the apply-only-on-the-owner's-word rule of commands/init.md and commands/upgrade.md is pinned only by the phrase appearing between the plan and apply lines, which the step heading satisfies: a mutant replacing the apply sentences with `Run the next command.` survives test_init_command_steps_in_order (tests/test_commands.py :229-231) and test_upgrade_command_applies_only_on_word (:247-249); members: init.md apply step, upgrade.md apply step"
@@ -19,11 +19,16 @@ owner:
   task: 4e.2
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - aa444d8f0e7d093950b67cd1bca6f6bb1fcc2517
 history:
   - status: open
     sha: bb6260f8250780a711a5ddd35656cfcf0df3f458
     by: stream-config-61
+  - status: closed
+    sha: eb228933
+    by: stream-config-62
+resolved_by: 2026-10-31-strict-delivery-framework
 review_round: 1
 caused_by_change: true
 dimension: owner's-word gate x its pin

@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261216-kw6v
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c61-a-rev.md F4 (C204, task review of 4e.2, review round 1)
 severity: LOW
 class: "never-commit is pinned only by literal `git commit` / `git add` strings and the words `never commit` in init.md: dropping it from upgrade.md or doctor.md, or init.md step 6 rewritten as `Commit the changed files`, survives; members: init.md, upgrade.md, doctor.md"
@@ -16,11 +16,16 @@ owner:
   task: 4e.2
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - aa444d8f0e7d093950b67cd1bca6f6bb1fcc2517
 history:
   - status: open
     sha: bb6260f8250780a711a5ddd35656cfcf0df3f458
     by: stream-config-61
+  - status: closed
+    sha: eb228933
+    by: stream-config-62
+resolved_by: 2026-10-31-strict-delivery-framework
 review_round: 1
 caused_by_change: true
 dimension: never-commit rule x its pin
