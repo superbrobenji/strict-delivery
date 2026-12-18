@@ -38,3 +38,12 @@ GUARD = ()
 # dropped hk31-3v92w.S7: proven 8ab790c9, KILLED on both interpreters (mutations/hk31-3v92w-r2.md, /tmp/hk34.x1HUrt/mut-r2/hk31-3v92w.S7.out); owner Q-CB-D1 (a), lines 118 and 121
 # dropped hk31-3v92w.S8: proven 8ab790c9, KILLED on both interpreters (mutations/hk31-3v92w-r2.md, /tmp/hk34.x1HUrt/mut-r2/hk31-3v92w.S8.out); owner Q-CB-D1 (a), lines 118 and 121
 # dropped hk31-3v92w.S9: proven 8ab790c9, KILLED on both interpreters (mutations/hk31-3v92w-r2.md, /tmp/hk34.x1HUrt/mut-r2/hk31-3v92w.S9.out); owner Q-CB-D1 (a), lines 118 and 121
+# Fix round 2 part 2 (g832 class part 2, owner Q-FRS-1 (a), 2026-12-16): eight planted bugs T1-T8, one per changed guard condition or call of 585263d7 (gate_streams tree call, unborn call, the removed merge check, githooks flagged and dirty calls, the helper's staged test that every check calls, and two EXTRA_SPELLINGS members), run once at 585263d7 (tree b2a03b5c) from a scratch table, all KILLED on both interpreters and dropped here in the same commit (hooks 34, S3b-2).
+# dropped hk31-3v92w.T1: proven 585263d7, KILLED on both interpreters (mutations/hk31-3v92w-r2b.md, /tmp/hk34.x1HUrt/mut-r2b/hk31-3v92w.T1.out); owner Q-CB-D1 (a), lines 118 and 121
+# dropped hk31-3v92w.T2: proven 585263d7, KILLED on both interpreters (mutations/hk31-3v92w-r2b.md, /tmp/hk34.x1HUrt/mut-r2b/hk31-3v92w.T2.out); owner Q-CB-D1 (a), lines 118 and 121
+# dropped hk31-3v92w.T3: proven 585263d7, KILLED on both interpreters (mutations/hk31-3v92w-r2b.md, /tmp/hk34.x1HUrt/mut-r2b/hk31-3v92w.T3.out); owner Q-CB-D1 (a), lines 118 and 121
+# dropped hk31-3v92w.T4: proven 585263d7, KILLED on both interpreters (mutations/hk31-3v92w-r2b.md, /tmp/hk34.x1HUrt/mut-r2b/hk31-3v92w.T4.out); owner Q-CB-D1 (a), lines 118 and 121
+# dropped hk31-3v92w.T5: proven 585263d7, KILLED on both interpreters (mutations/hk31-3v92w-r2b.md, /tmp/hk34.x1HUrt/mut-r2b/hk31-3v92w.T5.out); owner Q-CB-D1 (a), lines 118 and 121
+# dropped hk31-3v92w.T6: proven 585263d7, KILLED on both interpreters (mutations/hk31-3v92w-r2b.md, /tmp/hk34.x1HUrt/mut-r2b/hk31-3v92w.T6.out); owner Q-CB-D1 (a), lines 118 and 121
+# dropped hk31-3v92w.T7: proven 585263d7, KILLED on both interpreters (mutations/hk31-3v92w-r2b.md, /tmp/hk34.x1HUrt/mut-r2b/hk31-3v92w.T7.out); owner Q-CB-D1 (a), lines 118 and 121
+# dropped hk31-3v92w.T8: proven 585263d7, KILLED on both interpreters (mutations/hk31-3v92w-r2b.md, /tmp/hk34.x1HUrt/mut-r2b/hk31-3v92w.T8.out); owner Q-CB-D1 (a), lines 118 and 121
