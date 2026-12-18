@@ -456,7 +456,27 @@ def config_value(root: str, key: str) -> Optional[str]:
 # (no case fold, no normpath, no basename): ``bashpolicy.commit_refusals`` (``hook.bash.unstaged``) and ``githooks``
 # ``githook.unstaged``, ``githook.dirty`` and ``githook.flagged``. ``unstaged_paths`` and ``flagged_paths`` keep git's
 # full list (``claims_cli`` records a blob of the path a claim names: that path must be staged and unflagged whatever it is).
+# Owner Q-FRS-1 (a), 2026-12-16: the name is left out only when it is the work tree's own unstaged, deleted or untracked edit; the
+# checks that read dirty paths (``checkpoint.clean``, release's clean check) call ``leave_harness_settings_out``, which judges it
+# whenever a staged change of it exists, merge or not.
 HARNESS_SETTINGS = ".claude/settings.json"
+
+
+def leave_harness_settings_out(root: str, paths: list) -> list:
+    """``paths`` without the exact name ``HARNESS_SETTINGS`` when no staged change of that name exists, else ``paths`` as
+    given (a new list either way). Owner Q-FRS-1 (a), 2026-12-16 (F-20261216-g832): ``.claude/settings.json`` is left out
+    only when it is the work tree's own unstaged, deleted or untracked edit, in every check that reads dirty paths,
+    merge or not; a staged change (``staged_paths``: an add, modify, delete or rename against HEAD, an unborn HEAD read as
+    the empty tree) is judged everywhere, so a commit never takes the user's file along. One rule for every state of the
+    index and of a merge, with or without ``MERGE_HEAD`` (cherry-pick -n, merge --squash, a sequencer stop). The name is
+    compared with ``==`` to git's decoded name. A git error is a ``GateError`` (a refusal), never an exemption; ``root``
+    is an exact ``str`` and ``paths`` an exact ``list`` (``GateError`` otherwise)."""
+    _need_root(root)
+    if type(paths) is not list:
+        raise GateError("paths must be a list")
+    if HARNESS_SETTINGS in paths and HARNESS_SETTINGS not in staged_paths(root):
+        return [p for p in paths if p != HARNESS_SETTINGS]
+    return list(paths)
 
 
 @_empty_root_not_top

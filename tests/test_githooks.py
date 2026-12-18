@@ -28,6 +28,7 @@ from gates import run_all
 from gates.lib import config, gitinfo
 from gates.lib.result import GateError, Line, Result
 from gates.tools import githooks
+from tests import harness_cells
 from tests.helpers import (E128, TOP, GitIsolatedTestCase, check_root_forms, commit_all, git, make_repo,
                            minimal_config, root_forms, write_record)
 
@@ -1399,21 +1400,22 @@ class HarnessSettingsTest(HookCase):
             called = self.fake_gates()
             write_file(d, HARNESS, HARNESS_CHANGED)
             self.assert_passes(self.pre_push(d), called, "unstaged")
-        with self.subTest("staged, not committed"):
+        with self.subTest("staged, not committed: judged (owner Q-FRS-1 (a), 2026-12-16)"):
             d = self.repo(files=("a.txt", "b.txt", HARNESS))
             called = self.fake_gates()
             write_file(d, HARNESS, HARNESS_CHANGED)
             git(d, "add", HARNESS)
             self.assertEqual(git(d, "diff", "--cached", "--name-only"), HARNESS)
-            self.assert_passes(self.pre_push(d), called, "staged")
-        with self.subTest("staged and unstaged, with b.txt unstaged: one line, for b.txt only"):
+            self.assertEqual(self.pre_push(d), (1, DIRTY % HARNESS, ""))
+            self.assertEqual(called, [])
+        with self.subTest("staged and unstaged, with b.txt unstaged: a line for each, settings.json judged"):
             d = self.repo(files=("a.txt", "b.txt", HARNESS))
             called = self.fake_gates()
             write_file(d, HARNESS, HARNESS_CHANGED)
             git(d, "add", HARNESS)
             write_file(d, HARNESS, '{"enabledPlugins": {}}\n')
             write_file(d, "b.txt", "two\n")
-            self.assertEqual(self.pre_push(d), (1, DIRTY % "b.txt", ""))
+            self.assertEqual(self.pre_push(d), (1, (DIRTY % HARNESS) + (DIRTY % "b.txt"), ""))
             self.assertEqual(called, [])
 
     def test_flagged_leaves_harness_settings_alone(self):   # M4, pre-commit and pre-push
@@ -1430,44 +1432,58 @@ class HarnessSettingsTest(HookCase):
                 self.assertEqual(self.pre_commit(d), (1, flagged_line("a.txt"), ""))
                 self.assertEqual(self.pre_push(d), (1, flagged_line("a.txt"), ""))
                 self.assertEqual(called, [])
+        for kind, flags in FLAG_KINDS:   # owner Q-FRS-1 (a): a staged change of the path is judged, flagged too (githook.flagged)
+            with self.subTest("staged and " + kind):
+                d = self.repo(files=("a.txt", "b.txt", HARNESS))
+                called = self.fake_gates()
+                write_file(d, HARNESS, HARNESS_CHANGED)
+                git(d, "add", HARNESS)
+                git(d, "update-index", *flags, HARNESS)
+                self.assertEqual(self.pre_commit(d), (1, flagged_line(HARNESS), ""))
+                rc, out, err = self.pre_push(d)
+                self.assertEqual((rc, err), (1, ""))
+                self.assertEqual(out, flagged_line(HARNESS) + DIRTY % HARNESS)
+                self.assertEqual(called, [])
 
     def test_harness_settings_exemption_is_exact(self):
-        """11 spellings (``harness_spellings``) x 7 modes = 77 cells: pre-commit unstaged (M2); pre-push unstaged and pre-push
-        staged (M3); pre-commit and pre-push each with the assume-unchanged and the skip-worktree flag (M4). 9 spellings
-        are built as their own tracked path, one repository each; the 2 normpath spellings are replaced at the producers'
+        """17 spellings (``harness_spellings`` plus the six ``harness_cells.EXTRA_SPELLINGS``) x 7 modes = 119 cells:
+        pre-commit unstaged (M2); pre-push unstaged and pre-push staged (M3); pre-commit and pre-push each with the
+        assume-unchanged and the skip-worktree flag (M4). 13 spellings are built as their own tracked path, one repository
+        each; the 4 others (two normpath spellings, the lone surrogate, the trailing slash) are replaced at the producers'
         call boundary (git never reports them). Skips: none on any OS (macOS, case-insensitive: each case member sits in a
         repository that does not hold the exact path, so the file system holds every member)."""
-        made = harness_spellings()
-        self.assertEqual((len(made), sum(1 for _kind, _s, buildable in made if buildable)), (11, 9))
+        made = harness_spellings() + list(harness_cells.EXTRA_SPELLINGS)
+        self.assertEqual((len(made), sum(1 for _kind, _s, buildable in made if buildable)), (17, 13))
         called = self.fake_gates()
         for kind, spelling, buildable in made:
             with self.subTest(kind=kind, spelling=spelling):
+                shown = harness_cells.shown(spelling, "checkpoint")
                 if buildable:
                     d = self.repo(files=("a.txt", spelling))
                     self.assertIn(spelling.split("/")[0], os.listdir(d))
                     write_file(d, spelling, HARNESS_CHANGED)
-                    cells = [("pre-commit unstaged", self.pre_commit(d), unstaged_line(spelling)),
-                             ("pre-push unstaged", self.pre_push(d), DIRTY % spelling)]
-                    git(d, "add", "--", spelling)
-                    cells.append(("pre-push staged", self.pre_push(d), DIRTY % spelling))
+                    cells = [("pre-commit unstaged", self.pre_commit(d), unstaged_line(shown)),
+                             ("pre-push unstaged", self.pre_push(d), DIRTY % shown)]
+                    git(d, "--literal-pathspecs", "add", "--", spelling)
+                    cells.append(("pre-push staged", self.pre_push(d), DIRTY % shown))
                     commit_all(d, "change")
                     for flag in ("--assume-unchanged", "--skip-worktree"):
-                        git(d, "update-index", flag, "--", spelling)
-                        cells.append(("pre-commit " + flag, self.pre_commit(d), flagged_line(spelling)))
-                        cells.append(("pre-push " + flag, self.pre_push(d), flagged_line(spelling)))
-                        git(d, "update-index", "--no-" + flag[2:], "--", spelling)
+                        git(d, "--literal-pathspecs", "update-index", flag, "--", spelling)
+                        cells.append(("pre-commit " + flag, self.pre_commit(d), flagged_line(shown)))
+                        cells.append(("pre-push " + flag, self.pre_push(d), flagged_line(shown)))
+                        git(d, "--literal-pathspecs", "update-index", "--no-" + flag[2:], "--", spelling)
                 else:
                     d = self.repo(files=("a.txt",))
                     cells = []
                     with mock.patch.object(gitinfo, "unstaged_paths", return_value=[spelling]):
-                        cells.append(("pre-commit unstaged", self.pre_commit(d), unstaged_line(spelling)))
-                        cells.append(("pre-push unstaged", self.pre_push(d), DIRTY % spelling))
+                        cells.append(("pre-commit unstaged", self.pre_commit(d), unstaged_line(shown)))
+                        cells.append(("pre-push unstaged", self.pre_push(d), DIRTY % shown))
                     with mock.patch.object(githooks, "_staged_paths", return_value=[spelling]):
-                        cells.append(("pre-push staged", self.pre_push(d), DIRTY % spelling))
+                        cells.append(("pre-push staged", self.pre_push(d), DIRTY % shown))
                     with mock.patch.object(gitinfo, "flagged_paths", return_value=[spelling]):
                         for flag in ("--assume-unchanged", "--skip-worktree"):
-                            cells.append(("pre-commit " + flag, self.pre_commit(d), flagged_line(spelling)))
-                            cells.append(("pre-push " + flag, self.pre_push(d), flagged_line(spelling)))
+                            cells.append(("pre-commit " + flag, self.pre_commit(d), flagged_line(shown)))
+                            cells.append(("pre-push " + flag, self.pre_push(d), flagged_line(shown)))
                 self.assertEqual(len(cells), 7)
                 for label, got, want in cells:
                     with self.subTest(mode=label):
@@ -1501,14 +1517,18 @@ class HarnessSettingsTest(HookCase):
             self.assertIn("UU " + HARNESS, git(d, "status", "--porcelain"))
 
         called = self.fake_gates()
-        for label, setup in (("a symlink whose target changed", link_state), ("deleted in the work tree", deleted_state),
-                             ("unmerged", unmerged_state)):
+        for label, setup in (("a symlink whose target changed", link_state), ("deleted in the work tree", deleted_state)):
             with self.subTest(label):
                 d = self.repo()
                 setup(d)
                 self.assertIn(HARNESS, git(d, "status", "--porcelain"))
                 self.assert_passes(self.pre_commit(d), called, label)
                 self.assert_passes(self.pre_push(d), called, label)
+        with self.subTest("unmerged: a staged change of the path (the rule reads the index), judged, owner Q-FRS-1 (a)"):
+            d = self.repo()
+            unmerged_state(d)
+            self.assertEqual(self.pre_push(d), (1, DIRTY % HARNESS, ""))
+            self.assertEqual(called, [])
         with self.subTest(".claude is a symlink to a directory: git reports the link, refused as today"):
             d = self.repo()
             os.mkdir(os.path.join(d, "c1"))
@@ -3108,6 +3128,58 @@ FSMON_SAMPLES = (
     ("git call after the subtest block", _OK[0], _BLOCK + '        with self.subTest("next"):\n            git(d, "status")\n', []),
     ("env shape in the allowed subtest block", _OK[0], _BLOCK + '            env = {"GIT_CONFIG_KEY_0": "core.fsmonitor", "GIT_CONFIG_VALUE_0": "1"}\n', []),
 )
+
+
+class CellHooks(HookCase):
+    """The generated product of plan Task 3b (``tests/harness_cells.py``; F-20261216-g832, owner Q-FRS-1 (a), 2026-12-16) for
+    the two githook checks: a repository whose tracked file ``a.txt`` is the base (the exact path tracked, or absent), built
+    into every cell (7 x 7 x 5 = 245, 45 filtered, 200 run) by git. The expected value is the owner's sentence: the exact
+    name is judged exactly when a staged change of it exists (``harness_cells.is_staged``), merge or not."""
+
+    def bases(self):
+        out = {}
+        for key, files in (("head", ("a.txt", HARNESS)), ("absent", ("a.txt",))):
+            out[key] = self.repo(files=files)
+        return out
+
+    def run_product(self, who):
+        bases = self.bases()
+        cells = harness_cells.cells()
+        self.assertEqual(len(cells), 200)
+        called = self.fake_gates()
+        wrong = []
+        for n, (index, work, merge) in enumerate(cells):
+            dst = os.path.join(self.tmp, "cell%d" % n)
+            harness_cells.make_cell(bases[harness_cells.base_for(index)], dst, index, work, merge)
+            rc, out, err = self.pre_push(dst) if who == "dirty" else self.pre_commit(dst)
+            hit = (DIRTY % HARNESS) in out if who == "dirty" else ("FAIL githook.flagged: %s: " % HARNESS) in out
+            want = harness_cells.is_staged(index) if who == "dirty" else False
+            if hit != want or err:
+                wrong.append((index, work, merge, who, out, err))
+        self.assertEqual(wrong, [])
+        return called
+
+    def pre_commit(self, d):
+        return self.hook(["pre-commit", "--root", d])
+
+    def pre_push(self, d):
+        return self.hook(["pre-push", "--root", d, "origin", "url"], self.push_line("refs/heads/main", self.head(d)))
+
+
+class Dirty(CellHooks):
+    """``githook.dirty`` (pre-push): the exact path is named exactly when a staged change of it exists. Skips: none."""
+
+    def test_dirty_product(self):
+        self.run_product("dirty")
+
+
+class Flagged(CellHooks):
+    """``githook.flagged`` (pre-commit): the product holds no cell with a staged change and a flag at once (its index states
+    are exclusive), so no cell names the exact path; the staged-and-flagged state is
+    ``HarnessSettingsTest.test_flagged_leaves_harness_settings_alone``. Skips: none."""
+
+    def test_flagged_product(self):
+        self.run_product("flagged")
 
 
 if __name__ == "__main__":
