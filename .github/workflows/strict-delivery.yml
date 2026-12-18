@@ -25,6 +25,7 @@ on:
       - 'playbook/**'
       - 'profiles/**'
       - 'hooks/**'
+      - 'commands/**'
       - 'templates/**'
       - '.claude-plugin/**'
       - '.claude/**'

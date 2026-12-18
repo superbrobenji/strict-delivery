@@ -26,7 +26,7 @@ import tempfile
 import unittest
 
 from gates.lib import config, schema
-from gates.lib.managed import HASH, HTML, find_block
+from gates.lib.managed import HASH, HTML, find_block, is_generated
 from gates.tools import doctor, init, upgrade
 from tests.helpers import INT_LIMITS, GitIsolatedTestCase, fixture_gitconfig, git, int_limit, make_repo
 from tests.prose_check import forbidden_hits
@@ -505,6 +505,52 @@ class CommandFilesTest(GitIsolatedTestCase):
         self.assertNotIn("except" + "*", source)
 
 
+class AdoptionTest(GitIsolatedTestCase):
+    """Rows G5-G9 (Request Rq-4-5, rows D1-D5): this checkout's own adoption, read from the checkout (never a clone)."""
+
+    def test_claude_md_block_matches_plugin_version(self):  # G5, D1
+        text = read("CLAUDE.md")
+        self.assertEqual(text.count("strict-delivery:begin"), 1, "CLAUDE.md: not exactly one begin marker")
+        self.assertEqual(text.count("strict-delivery:end"), 1, "CLAUDE.md: not exactly one end marker")
+        block = find_block(text, HTML)
+        self.assertIsNotNone(block, "CLAUDE.md holds no html-style block")
+        self.assertEqual(block.kind, "claude-block")
+        version = json.loads(read(".claude-plugin/plugin.json"))["version"]
+        self.assertEqual(block.version, version, "CLAUDE.md block version differs from .claude-plugin/plugin.json")
+
+    def test_gitignore_block_without_duplicates(self):  # G6, D2
+        text = read(".gitignore")
+        self.assertEqual(text.count("strict-delivery:begin"), 1, ".gitignore: not exactly one begin marker")
+        self.assertEqual(text.count("strict-delivery:end"), 1, ".gitignore: not exactly one end marker")
+        block = find_block(text, HASH)
+        self.assertIsNotNone(block, ".gitignore holds no hash-style block")
+        self.assertEqual(block.kind, "gitignore-block")
+        entries = RehearsalTest.entries_of(block)
+        self.assertTrue(entries)
+        lines = text.split("\n")
+        plain = [ln for i, ln in enumerate(lines) if not (block.begin <= i <= block.end) and ln != ""]
+        self.assertEqual([ln for ln in plain if ln in entries], [], ".gitignore: a plain line duplicates a block entry")
+        for kept in (".superpowers/", "__pycache__/"):  # not framework entries: kept as plain lines
+            self.assertIn(kept, plain)
+            self.assertNotIn(kept, entries)
+
+    def test_workflow_not_managed(self):  # G7, D3: this repository's own workflow has no generated header, so upgrade leaves it
+        self.assertFalse(is_generated(read(WORKFLOW)), WORKFLOW + " carries the generated header: the framework would manage it")
+
+    def test_claude_md_has_no_interim_text(self):  # G8, D4
+        text = read("CLAUDE.md")
+        for phrase in ("Interim process text", "until the framework delivers it", "# This repository", "Invoke two skills, in this order"):
+            self.assertNotIn(phrase, text, "CLAUDE.md still holds the interim text: " + phrase)
+
+    def test_ledgers_carry_schema_tag(self):  # G9: every tracked ledger starts with the ledger kind's tag (upgrade apply refuses one without)
+        tag = schema.schemas()["ledger"].first_line
+        ledgers = [rel for rel in git(REPO, "ls-files", "-z").split("\0") if rel.split("/")[-1] == "ledger.md"]
+        self.assertTrue(ledgers, "no tracked ledger.md found: the scan is blind")
+        for rel in ledgers:
+            with self.subTest(ledger=rel):
+                self.assertEqual(read(rel).split("\n")[0], tag, rel)
+
+
 class RehearsalTest(GitIsolatedTestCase):
     """Rows A13-A20: one clone of this checkout per class, adopted by the real ``upgrade apply``; the facts of every step
     are recorded in ``setUpClass`` and the tests assert on them, so no test depends on another one's order."""
@@ -540,9 +586,8 @@ class RehearsalTest(GitIsolatedTestCase):
         cls.committed_workflow = p.stdout if p.returncode == 0 else None
         with open(os.path.join(cls.clone, ".gitignore"), encoding="utf-8") as fh:
             cls.gitignore_before = fh.read()
-        cls.tagged = cls.tag_legacy_records()
         flags = ["--hooks", "yes", "--ci", "no"]
-        cls.apply =cls.run_tool("upgrade", ["apply", "--root", cls.clone] + flags)
+        cls.apply = cls.run_tool("upgrade", ["apply", "--root", cls.clone] + flags)
         cls.gitignore_after = cls.read_clone(".gitignore")
         cls.claude_after = cls.read_clone("CLAUDE.md")
         cls.plan2 = cls.run_tool("upgrade", ["plan", "--root", cls.clone] + flags)
@@ -568,26 +613,6 @@ class RehearsalTest(GitIsolatedTestCase):
                                % (getattr(cls, "source", {}).get("shallow"), getattr(cls, "source", {}).get("head"),
                                   " ".join(argv), p.returncode, decode(p.stderr)))
         return decode(p.stdout)
-
-    @classmethod
-    def tag_legacy_records(cls):
-        """The rehearsal's one prerequisite, done in the clone only: ``upgrade apply`` refuses every markdown record its
-        schemas list whose first line is not the kind's tag (``upgrade.migrate.<file>: first line: expected ...``); this
-        repository's own ``ledger.md`` files were written before the ``ledger/1`` tag existed, so the tag line is put
-        above each such file, which changes nothing else of it. The files are listed by the production readers
-        (``schema.files_of``), never by a name here. Returns the relative paths tagged (empty once none lacks its tag)."""
-        cfg = config.load(cls.clone)
-        tagged = []
-        for _kind, sch in sorted(schema.schemas().items()):
-            if sch.format != "markdown" or not sch.files:
-                continue
-            for rel in schema.files_of(sch, cls.clone, cfg):
-                text = cls.read_clone(rel)
-                if text.split("\n")[0] != sch.first_line:
-                    with open(os.path.join(cls.clone, *rel.split("/")), "w", encoding="utf-8", newline="") as fh:
-                        fh.write(sch.first_line + "\n" + text)
-                    tagged.append(rel)
-        return tagged
 
     @classmethod
     def run_tool(cls, tool, args):
@@ -668,15 +693,6 @@ class RehearsalTest(GitIsolatedTestCase):
         for ln in lines:
             self.assertTrue(ln.startswith("PASS "), "doctor on the clone after the duplicates are removed:\n" + self.shown(self.doctor))
         self.assertEqual(code, 0)
-
-    def test_rehearsal_prerequisite_only_tags(self):  # the one step before apply: a tag line above a record that lacks it
-        sets = {rel: sch.first_line for _k, sch in schema.schemas().items() if sch.format == "markdown" and sch.files
-                for rel in schema.files_of(sch, self.clone, config.load(self.clone))}
-        for rel in self.tagged:
-            committed = self.out(["git", "-C", self.clone, "show", "HEAD:" + rel], self.clone)
-            self.assertEqual(self.read_clone(rel), sets[rel] + "\n" + committed, rel)
-        for rel, tag in sets.items():
-            self.assertEqual(self.read_clone(rel).split("\n")[0], tag, rel)
 
     def test_rehearsal_leaves_checkout_alone(self):  # A19
         self.assertEqual(tracked_hashes(REPO), self.before)

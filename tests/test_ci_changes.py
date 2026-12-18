@@ -176,8 +176,10 @@ DOCS_FILES = ("README.md", "LICENSE")
 DOCS_ROOTS = ("docs/", ".strict-delivery/state/plans/", ".superpowers/")
 # Fix round 1 (controller ruling F1, 2026-11-29, fail closed): every root that holds code, templates or files that code or tests read
 # runs the full workflow, its *.md files included; only .strict-delivery/state/plans/ inside .strict-delivery/ is docs
-CODE_ROOTS = ("gates/", "tests/", "skills/", "playbook/", "profiles/", "hooks/", "templates/", ".claude-plugin/", ".claude/", ".github/",
-              ".strict-delivery/")
+# Request Rq-4-2 fix round 1 follow-up (C200's report, edited on purpose): commands/ holds the slash command files, which
+# tests/test_commands.py reads, so a pull request that changes only commands/*.md runs the code workflow (a twelfth code root)
+CODE_ROOTS = ("gates/", "tests/", "skills/", "playbook/", "profiles/", "hooks/", "commands/", "templates/", ".claude-plugin/", ".claude/",
+              ".github/", ".strict-delivery/")
 
 MAIN_ON = [
     "  push:",
@@ -198,6 +200,7 @@ MAIN_ON = [
     "      - 'playbook/**'",
     "      - 'profiles/**'",
     "      - 'hooks/**'",
+    "      - 'commands/**'",
     "      - 'templates/**'",
     "      - '.claude-plugin/**'",
     "      - '.claude/**'",
@@ -220,6 +223,7 @@ DOCS_ON = [
     "      - '!playbook/**.md'",
     "      - '!profiles/**.md'",
     "      - '!hooks/**.md'",
+    "      - '!commands/**.md'",
     "      - '!templates/**.md'",
     "      - '!.claude-plugin/**.md'",
     "      - '!.claude/**.md'",
@@ -318,7 +322,7 @@ DOCS_HEAD = (
 
 def is_docs(path):
     """The rule by hand (brief, as ruled in fix round 1): README.md, LICENSE, anything under a docs root (docs/, .superpowers/ and
-    .strict-delivery/state/plans/, which wins over the code root .strict-delivery/), any other *.md outside the eleven code roots."""
+    .strict-delivery/state/plans/, which wins over the code root .strict-delivery/), any other *.md outside the twelve code roots (commands/ among them)."""
     if path in DOCS_FILES or path.startswith(DOCS_ROOTS):
         return True
     return path.endswith(".md") and not path.startswith(CODE_ROOTS)
@@ -546,7 +550,9 @@ class NearMissTest(unittest.TestCase):
     def test_every_code_root_runs_the_full_workflow_even_for_an_md(self):  # F1 (controller ruling): fail closed
         for path in ("templates/claude-block.md", ".claude/skills/strict-delivery-repo/SKILL.md"):  # the two tracked files named by F1
             self.assertEqual((runs(MAIN, [path]), runs(DOCS, [path])), (True, False), path)
-        self.assertEqual(len(CODE_ROOTS), 11)
+        self.assertEqual(len(CODE_ROOTS), 12)
+        for path in ("commands/init.md", "commands/doctor.md", "commands/upgrade.md", "commands/x.md"):  # G2, G3: a change of only a command file
+            self.assertEqual((runs(MAIN, [path]), runs(DOCS, [path])), (True, False), path)
         for root in CODE_ROOTS:  # each root, each of an *.md, a nested *.md, SKILL.md, README.md and a non-md
             for tail in ("x.md", "a/b/x.md", "SKILL.md", "README.md", "x.py", "x.json"):
                 with self.subTest(root + tail):
@@ -583,8 +589,8 @@ class ListsAgreeTest(unittest.TestCase):
         docs = file_text(REPO, DOCS_WF)
         self.assertEqual(patterns_of(main), MAIN)
         self.assertEqual(patterns_of(docs), DOCS)
-        self.assertEqual(len(MAIN), 19)  # include all, six removals, eleven put-backs, the plans removal
-        self.assertEqual(len(DOCS), 18)  # six additions, eleven removals, the plans addition
+        self.assertEqual(len(MAIN), 20)  # include all, six removals, twelve put-backs, the plans removal
+        self.assertEqual(len(DOCS), 19)  # six additions, twelve removals, the plans addition
 
     def test_what_main_removes_is_what_docs_adds(self):
         removed = [p[1:] for p in MAIN if p.startswith("!")]
@@ -603,8 +609,8 @@ class ListsAgreeTest(unittest.TestCase):
     def test_the_order_of_main_is_include_all_remove_docs_put_back(self):
         self.assertEqual(MAIN[0], "**")
         kinds = ["-" if p.startswith("!") else "+" for p in MAIN]
-        # include all, remove the six docs patterns, put back the eleven code roots, remove the plans root again (order matters)
-        self.assertEqual("".join(kinds), "+" + "-" * 6 + "+" * 11 + "-")
+        # include all, remove the six docs patterns, put back the twelve code roots, remove the plans root again (order matters)
+        self.assertEqual("".join(kinds), "+" + "-" * 6 + "+" * 12 + "-")
         self.assertEqual(MAIN[-1], "!.strict-delivery/state/plans/**")
         self.assertEqual(MAIN.index(".strict-delivery/**") + 1, len(MAIN) - 1)  # directly after the put-back it narrows
 
@@ -1411,7 +1417,7 @@ class MatcherTest(unittest.TestCase):
         self.assertEqual([form for form, _ in GEN_FORMS], list(ci_changes.SUPPORTED))  # the generator has every form, in order
         self.assertEqual(len(gen_patterns()), 34)
         self.assertEqual(len(set(gen_patterns())), 34)
-        self.assertEqual((len(ALL_PATHS), len(self.PATHS)), (1185, 1203))  # the 1185 paths of the model's tests and 18 more
+        self.assertEqual((len(ALL_PATHS), len(self.PATHS)), (1245, 1263))  # the 1245 paths of the model's tests (1185 before commands/ became a code root: its three directory forms x 20 names) and 18 more
         self.assertEqual(ci_changes.read_patterns("on:\n" + "\n".join(MAIN_ON) + "\n"), MAIN)  # every entry of both real lists is a supported form
         self.assertEqual(ci_changes.read_patterns("on:\n" + "\n".join(DOCS_ON) + "\n"), DOCS)
         self.assertEqual(ci_changes.read_patterns(REAL_MAIN_TEXT), MAIN)  # and the real file is read as the pinned list
