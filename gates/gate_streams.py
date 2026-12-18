@@ -371,22 +371,13 @@ class _Run:
     def tree_paths(self) -> list:
         """The paths of the tree being committed: the work tree and the index against HEAD (no committed path is listed).
         F-20261216-3v92, class widened (owner Q-PLG-FIX, 2026-12-16): the user's .claude/settings.json, changed or staged in
-        the work tree, is not the stream's work (outside a merge, see ``leave_settings_out``); the exact path only, every other
-        path stays judged."""
+        the work tree, is not the stream's work unless a staged change of it exists (owner Q-FRS-1 (a), 2026-12-16, one rule in
+        ``gitinfo.leave_harness_settings_out``, merge or not); the exact path only, every other path stays judged."""
         out: list = []
         for x in gitinfo.changed_paths(self.root, "HEAD", None) + gitinfo.staged_paths(self.root):
             if x not in out:
                 out.append(x)
-        return self.leave_settings_out(out)
-
-    def leave_settings_out(self, paths: list) -> list:
-        """``paths`` without the user's .claude/settings.json, only when no merge is in progress (fix round 1 of 3v92w, D1 and
-        F-20261216-7uu9, controller rulings of 2026-12-16): the work tree's own edit of that exact path, outside a merge, is not
-        the branch's work on any kind (stream, group, integration, records); in a merge the staged path is judged as before
-        (fail closed; ``merge_head`` is read only when the path is listed)."""
-        if gitinfo.HARNESS_SETTINGS not in paths or gitinfo.merge_head(self.root) is not None:
-            return paths
-        return [x for x in paths if x != gitinfo.HARNESS_SETTINGS]
+        return gitinfo.leave_harness_settings_out(self.root, out)
 
     def owned_lines(self, res: Result) -> None:
         if self.kind not in ("stream", "group", "integration", "records"):
@@ -401,10 +392,10 @@ class _Run:
             if type(stacked) is str and "merged:" + stacked not in self.held_for("HEAD"):
                 range_base = stacked_tip = _ref(programs.branch_of(self.name, stacked))
         if unborn:
-            # F-20261216-3v92, class widened (owner Q-PLG-FIX, 2026-12-16): the user's .claude/settings.json is never the
-            # tree an unborn stream branch holds, unless a merge is in progress (D1); the exact path only, every other path
-            # stays listed.
-            commits, tree = [], self.leave_settings_out(gitinfo.staged_paths(self.root) + gitinfo.dirty_paths(self.root))
+            # F-20261216-3v92, class widened (owner Q-PLG-FIX, 2026-12-16): the user's .claude/settings.json is not the tree an
+            # unborn stream branch holds unless a staged change of it exists (owner Q-FRS-1 (a), 2026-12-16: the one helper);
+            # the exact path only, every other path stays listed.
+            commits, tree = [], gitinfo.leave_harness_settings_out(self.root, gitinfo.staged_paths(self.root) + gitinfo.dirty_paths(self.root))
             if tree:
                 fails.add("<unborn>", "the branch has no commit yet and the tree holds %s" % ", ".join(tree))
         else:

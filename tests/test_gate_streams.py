@@ -14,6 +14,7 @@ from unittest import mock
 from gates import __main__ as entry
 from gates.lib import config, gitinfo, yamlsub
 from tests.helpers import E128, GitIsolatedTestCase, commit_all, git, make_repo, minimal_config, root_forms
+from tests import harness_cells
 from tests.test_githooks import harness_spellings   # F-20261216-3v92: the one generator of the 11 spellings (not a copy)
 from tests.tipkinds import BAD_KINDS, refusal, set_entry
 from tests.test_programs_lib import (BDX, MERGED_HEAD, NAME, PG, PS, SEP, STATUS_TEXT, ckpt, ledger, mline, row, stream)
@@ -289,7 +290,12 @@ class Owned(Fx):
                     self.put(self.HARNESS, '{"enabledPlugins": {}}\n')
                 self.assertIn(self.HARNESS, git(self.root, "status", "--porcelain"))
                 out, code = self.run_gate()
-                self.assertIn("PASS streams.owned\n", out)
+                if state.startswith("staged"):   # owner Q-FRS-1 (a), 2026-12-16: a staged change is judged, by name
+                    self.assertIn("FAIL streams.owned.%s:" % self.HARNESS, out)
+                    self.assertNotIn("PASS streams.owned\n", out)
+                    self.assertEqual(code, 1)
+                    continue
+                self.assertIn("PASS streams.owned\n", out)   # the work tree's own edit or deletion: left alone
                 self.assertNotIn(self.HARNESS, out)
                 self.assertEqual(code, 0)
                 self.put("a.txt", "two\n")   # a sibling beside it is still judged, alone
@@ -306,17 +312,19 @@ class Owned(Fx):
             self.assertEqual(code, 1)
 
     def test_harness_settings_exemption_is_exact(self):
-        """11 spellings (``harness_spellings``, defined in tests/test_githooks.py and imported) x 1 mode (the tree being
-        committed of a stream branch); 9 buildable, one repository each (macOS holds the three case members), 2 at the call
+        """17 spellings (``harness_spellings``, defined in tests/test_githooks.py and imported, plus the six members
+        ``harness_cells.EXTRA_SPELLINGS`` adds: encodings, pathspec magic, a trailing slash) x 1 mode (the tree being
+        committed of a stream branch); 13 buildable, one repository each (macOS holds the three case members), 4 at the call
         boundary (git never reports them). Skips: none."""
-        made = harness_spellings()
-        self.assertEqual((len(made), sum(1 for _kind, _s, buildable in made if buildable)), (11, 9))
+        made = harness_spellings() + list(harness_cells.EXTRA_SPELLINGS)
+        self.assertEqual((len(made), sum(1 for _kind, _s, buildable in made if buildable)), (17, 13))
         for n, (kind, spelling, buildable) in enumerate(made):
             with self.subTest(kind=kind, spelling=spelling):
                 where = os.path.join(self.tmp, "e%d" % n)
                 os.mkdir(where)
                 self.base_repo(where)
-                self.put(spelling, "{}\n")
+                if buildable:
+                    self.put(spelling, "{}\n")
                 commit_all(self.root, "spelling on main")
                 self.program()
                 self.stream({"a-owned.py": "a2\n"})
@@ -324,7 +332,7 @@ class Owned(Fx):
                     self.put(spelling, self.CHANGED)
                     self.assertIn(spelling.split("/")[0], os.listdir(self.root))
                     out, code = self.run_gate()
-                    self.assertIn("FAIL streams.owned.%s:" % spelling, out)
+                    self.assertIn("FAIL streams.owned.%s:" % harness_cells.shown(spelling, "checkpoint"), out)
                 else:   # the gate refuses the impossible name as it does today (a ``streams.input`` FAIL), never a PASS
                     with mock.patch.object(gitinfo, "changed_paths", return_value=[spelling]), \
                             mock.patch.object(gitinfo, "staged_paths", return_value=[]):
@@ -603,15 +611,16 @@ class Records(Fx):
 class HarnessMerge(Fx):
     """Fix round 1 of hk31-3v92w (D1, F-20261216-7uu9; controller rulings 2026-12-16): the streams gate leaves the user's
     .claude/settings.json out of the tree being committed (and of an unborn branch's tree list) on every kind, stream, group,
-    integration and records, only when no merge is in progress; in a merge the staged path is judged as before (fail closed).
+    integration and records, unless a staged change of it exists (owner Q-FRS-1 (a), 2026-12-16: one rule,
+    ``gitinfo.leave_harness_settings_out``, merge or not; D1's MERGE_HEAD carve-out is gone).
     The exact path is written by hand here, never read from gitinfo.HARNESS_SETTINGS."""
     HARNESS = ".claude/settings.json"
     CHANGED = '{"enabledPlugins": {"x@y": true}}\n'   # what /plugin enable adds
     KINDS = (("stream", SA), ("group", NAME + "/a/g1"), ("integration", INT), ("records", REC))
 
-    def cell(self, n, name, side):
+    def cell(self, n, name, side, side_path=None):
         """A fresh program repository (the exact path tracked on main), HEAD on branch ``name``; ``side`` is a branch of main
-        that changes the exact path, or None."""
+        that changes ``side_path`` (default: the exact path), or None."""
         where = os.path.join(self.tmp, "c%d" % n)
         os.mkdir(where)
         self.base_repo(where)
@@ -620,34 +629,51 @@ class HarnessMerge(Fx):
         self.program()
         if side is not None:
             git(self.root, "checkout", "-q", "-b", side, "main")
-            self.commit({self.HARNESS: self.CHANGED})
+            self.commit({side_path or self.HARNESS: self.CHANGED})
         git(self.root, "checkout", "-q", "-B", name, INT if name == INT else "main")
 
-    def test_tree_judges_harness_settings_in_a_merge(self):  # D1, 7uu9: merge state (merge, none) x kind (stream, group, integration, records)
+    STATES = ("none: modified", "none: staged", "merge in progress: staged", "cherry-pick -n: staged", "merge --squash: staged",
+              "merge in progress: work tree only")
+
+    def test_tree_judges_harness_settings_in_a_merge(self):  # D1 removed (owner Q-FRS-1 (a)), 7uu9, itit: 6 states x 4 kinds
+        """The owner's rule only, no merge carve-out: a staged change of the exact path is judged (refused by name) in every
+        state, merge or not, on all four kinds; the work tree's own edit is left out, in a merge too (moved pins: 7uu9's and
+        D1's "merge in progress: staged" cell was accepted by MERGE_HEAD, it is judged by the staged-vs-work-tree rule now;
+        "none: modified" and "none: staged" were left alone by W2b, "none: staged" is judged now)."""
         n = 0
         for kind, name in self.KINDS:
             side = SA if kind == "integration" else "other/x"   # integration merges a stream branch (the plan's combined merge)
-            for state in ("none: modified", "none: staged", "merge in progress: staged"):
+            for state in self.STATES:
                 with self.subTest(kind=kind, state=state):
                     n += 1
-                    self.cell(n, name, side if state.startswith("merge") else None)
-                    if state.startswith("merge"):
+                    merge_like = state not in ("none: modified", "none: staged")
+                    work_only = state.endswith("work tree only")
+                    self.cell(n, name, side if merge_like else None, "s.txt" if work_only else None)
+                    if state.startswith("merge in progress"):
                         git(self.root, "merge", "-q", "--no-ff", "--no-commit", side)
                         self.assertTrue(os.path.exists(os.path.join(self.root, ".git", "MERGE_HEAD")))
+                    elif state.startswith("cherry-pick"):
+                        git(self.root, "cherry-pick", "-n", side)
+                    elif state.startswith("merge --squash"):
+                        git(self.root, "merge", "--squash", side)
+                        self.assertFalse(os.path.exists(os.path.join(self.root, ".git", "MERGE_HEAD")))
                     else:
                         self.put(self.HARNESS, self.CHANGED)
                         if state.endswith("staged"):
                             git(self.root, "add", "--", self.HARNESS)
+                    if work_only:
+                        self.put(self.HARNESS, self.CHANGED)
                     self.assertIn(self.HARNESS, git(self.root, "status", "--porcelain"))
                     out, code = self.run_gate()
-                    if state.startswith("merge"):   # judged as today: refused, by name
+                    if state.endswith("staged"):   # judged, by name, merge or not
                         self.assertIn("FAIL streams.owned.%s:" % self.HARNESS, out)
                         self.assertNotIn("PASS streams.owned\n", out)
                         self.assertEqual(code, 1)
-                    else:                            # the work tree's own edit outside a merge: left alone, on all four kinds
-                        self.assertIn("PASS streams.owned\n", out)
-                        self.assertNotIn(self.HARNESS, out)
-                        self.assertEqual(code, 0)
+                    else:                            # the work tree's own edit: left alone, in a merge too
+                        self.assertNotIn("streams.owned." + self.HARNESS, out)
+                        if not work_only:
+                            self.assertIn("PASS streams.owned\n", out)
+                            self.assertEqual(code, 0)
 
     def test_tree_beside_harness_settings_is_still_judged_on_every_kind(self):  # 7uu9: a sibling path is judged alone, on all four kinds
         for n, (kind, name) in enumerate(self.KINDS):
@@ -661,7 +687,9 @@ class HarnessMerge(Fx):
                 self.assertNotIn("streams.owned." + self.HARNESS, out)
                 self.assertEqual(code, 1)
 
-    def test_unborn_list_judges_harness_settings_in_a_merge(self):  # D1: the same rule on the unborn branch's tree list
+    def test_unborn_list_judges_staged_harness_settings(self):  # D1 removed, Q-FRS-1 (a): staged is judged with and without MERGE_HEAD
+        """A staged change on an unborn branch is judged in both states (moved pin: the "none" cell was left alone by D1's
+        carve-out; the rule reads the index against the empty tree now); a work-tree-only edit is left out in both."""
         for n, state in enumerate(("none", "merge in progress")):
             with self.subTest(state):
                 self.cell(n, "main", None)
@@ -675,12 +703,12 @@ class HarnessMerge(Fx):
                     self.put(".git/MERGE_HEAD", git(self.root, "rev-parse", "main") + "\n")
                 self.assertIn(self.HARNESS, git(self.root, "status", "--porcelain"))
                 out, code = self.run_gate()
-                if state == "none":
-                    self.assertIn("PASS streams.owned\n", out)
-                    self.assertEqual(code, 0)
-                else:
-                    self.assertIn("FAIL streams.owned.<unborn>: the branch has no commit yet and the tree holds %s" % self.HARNESS, out)
-                    self.assertEqual(code, 1)
+                self.assertIn("FAIL streams.owned.<unborn>: the branch has no commit yet and the tree holds %s" % self.HARNESS, out)
+                self.assertEqual(code, 1)
+                git(self.root, "read-tree", "--empty")   # the same path, now only in the work tree: left out
+                out, code = self.run_gate()
+                self.assertIn("PASS streams.owned\n", out)
+                self.assertEqual(code, 0)
 
 
 def W(path, a=None, b=None):
@@ -1148,12 +1176,13 @@ class Rows(Fx):
                     os.remove(os.path.join(self.root, *self.HARNESS.split("/")))
                 self.assertIn(self.HARNESS, git(self.root, "status", "--porcelain"))
                 out, code = self.run_gate()
-                self.assertIn("PASS streams.owned\n", out)
-                self.assertEqual((self.tree_held(out), code), (None, 0))
-                self.put("a.txt", "one\n")   # a sibling stays refused, alone
+                # owner Q-FRS-1 (a), 2026-12-16: a staged change is judged on an unborn branch (the rule reads the index
+                # against the empty tree), merge or not: moved from "left out" (W2) to "judged"
+                self.assertEqual((self.tree_held(out), code), ([self.HARNESS], 1))
+                self.put("a.txt", "one\n")   # a sibling is judged beside it
                 git(self.root, "add", "-f", "--", "a.txt")
                 out, code = self.run_gate()
-                self.assertEqual((self.tree_held(out), code), (["a.txt"], 1))
+                self.assertEqual((self.tree_held(out), code), ([self.HARNESS, "a.txt"], 1))
         with self.subTest("untracked and modified in the work tree, not staged"):
             self.clear_tree(".claude")
             self.clear_tree("a.txt")
@@ -1166,11 +1195,12 @@ class Rows(Fx):
             self.assertEqual((self.tree_held(out), code), (None, 0))
 
     def test_harness_settings_exemption_is_exact(self):
-        """11 spellings (``harness_spellings``, defined in tests/test_githooks.py and imported) x 1 mode (the unborn branch's
-        tree list, staged and modified); 9 buildable (each staged on the one unborn branch, the previous one removed first:
-        macOS holds the three case members one at a time), 2 at the call boundary (git never reports them). Skips: none."""
-        made = harness_spellings()
-        self.assertEqual((len(made), sum(1 for _kind, _s, buildable in made if buildable)), (11, 9))
+        """17 spellings (``harness_spellings``, defined in tests/test_githooks.py and imported, plus the six members
+        ``harness_cells.EXTRA_SPELLINGS`` adds) x 1 mode (the unborn branch's tree list, staged and modified); 13 buildable
+        (each staged on the one unborn branch, the previous one removed first: macOS holds the three case members one at a
+        time), 4 at the call boundary (git never reports them). Skips: none."""
+        made = harness_spellings() + list(harness_cells.EXTRA_SPELLINGS)
+        self.assertEqual((len(made), sum(1 for _kind, _s, buildable in made if buildable)), (17, 13))
         self.unborn()
         tops = sorted({os.path.normpath(s).split("/")[0] for _kind, s, _buildable in made})
         for kind, spelling, buildable in made:
@@ -1179,7 +1209,7 @@ class Rows(Fx):
                     self.clear_tree(top)
                 if buildable:
                     self.put(spelling, "{}\n")
-                    git(self.root, "add", "-f", "--", spelling)
+                    git(self.root, "--literal-pathspecs", "add", "-f", "--", spelling)
                     self.put(spelling, '{"enabledPlugins": {"x@y": true}}\n')
                     self.assertIn(spelling.split("/")[0], os.listdir(self.root))
                     out, code = self.run_gate()
@@ -1187,7 +1217,7 @@ class Rows(Fx):
                     with mock.patch.object(gitinfo, "staged_paths", return_value=[spelling]), \
                             mock.patch.object(gitinfo, "dirty_paths", return_value=[spelling]):
                         out, code = self.run_gate()
-                self.assertEqual((self.tree_held(out), code), ([spelling], 1))
+                self.assertEqual((self.tree_held(out), code), ([harness_cells.shown(spelling, "checkpoint")], 1))
 
     def test_leading_dash_branch_equals_form(self):  # AV6 (D-Q4 (b)): `--branch=-x` reaches the gate's own check
         out, code = self.run_gate("--branch=-x")
@@ -1887,6 +1917,70 @@ class TipKinds(Fx):
                 self.program(merged=MERGED_HEAD + mline(1, head, m, "a", "a1") + "\n")
                 out = self.run_gate()[0]
                 self.assertIn("pr 1: ledger %s at main: %s" % (self.LED, refusal("refs/heads/main", self.LED)), out)
+
+
+class CellFx(Fx):
+    """The generated product of plan Task 3b (``tests/harness_cells.py``; F-20261216-g832, owner Q-FRS-1 (a), 2026-12-16) for
+    the streams gate: a program repository (the exact path tracked on the base branch, or absent), built into every cell by git.
+    The expected value is the owner's sentence, never the code: the exact name is judged exactly when a staged change of it
+    exists (``harness_cells.is_staged``), merge or not."""
+
+    def bases(self):
+        out = {}
+        for key, files in (("head", {harness_cells.HARNESS: "{}\n"}), ("absent", {})):
+            where = os.path.join(self.tmp, "base-" + key)
+            os.mkdir(where)
+            self.base_repo(where)
+            if files:
+                self.commit(files, "settings on main")
+            self.program()
+            self.branch(SA)   # HEAD on the stream branch SA, one owned commit
+            self.commit({"a-owned.py": "a2\n"}, "c")
+            out[key] = self.root
+        return out
+
+
+class Tree(CellFx):
+    """``streams tree`` (``tree_paths``: the tree a stream branch commits), 200 cells, kind ``stream``: the gate's
+    ``streams.owned.<path>`` line names the exact path exactly when a staged change of it exists. Skips: none."""
+
+    def test_tree_product(self):
+        bases = self.bases()
+        cells = harness_cells.cells()
+        self.assertEqual(len(cells), 200)
+        wrong = []
+        for n, (index, work, merge) in enumerate(cells):
+            dst = os.path.join(self.tmp, "cell%d" % n)
+            harness_cells.make_cell(bases[harness_cells.base_for(index)], dst, index, work, merge)
+            out, _code = self.run_gate(root=dst)
+            judged = any(l.startswith("FAIL streams.owned.%s:" % harness_cells.HARNESS) for l in out.splitlines())
+            if judged != harness_cells.is_staged(index):
+                wrong.append((index, work, merge, out))
+        self.assertEqual(wrong, [])
+
+
+class Unborn(CellFx):
+    """``streams unborn`` (the orphan branch's tree list), merge state ``none`` (a branch with no commit has none): the
+    index read against the empty tree, so the exact path is judged exactly when the index holds an entry for it
+    (``harness_cells.HAS_ENTRY``), 40 of the 200 cells. Skips: none."""
+
+    def test_unborn_product(self):
+        bases = self.bases()
+        cells = [c for c in harness_cells.cells() if c[2] == "none"]
+        self.assertEqual(len(cells), 40)
+        wrong = []
+        for n, (index, work, merge) in enumerate(cells):
+            dst = os.path.join(self.tmp, "cell%d" % n)
+            harness_cells.make_cell(bases[harness_cells.base_for(index)], dst, index, work, merge)
+            git(dst, "update-ref", "-d", "refs/heads/" + SA)   # keeps the index and the work tree: HEAD is unborn on SA
+            out, _code = self.run_gate(root=dst)
+            held = None
+            for line in out.splitlines():
+                if line.startswith("FAIL streams.owned.<unborn>: the branch has no commit yet and the tree holds "):
+                    held = line.split("the tree holds ", 1)[1].split(", ")
+            if (held is not None and harness_cells.HARNESS in held) != (index in harness_cells.HAS_ENTRY):
+                wrong.append((index, work, merge, out))
+        self.assertEqual(wrong, [])
 
 
 if __name__ == "__main__":
