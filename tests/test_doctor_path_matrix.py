@@ -214,12 +214,14 @@ def expected_c(cell, base):
     """The lines of a cell at moment C; ``base`` is the control run. ``None``: the cell has its own assertion (names)."""
     s, st, sid = cell.slot, cell.state, cell.slot.ident
     out = list(base)
-    if sid == "F1":  # FS2, CB2, CB13
-        return put_line(out, "doctor.claude-block", "FAIL doctor.claude-block: missing" if st == "S1" else
-                        "FAIL doctor.claude-block: CLAUDE.md: " + FILE_REASON[st])
-    if sid == "F2":  # FS3, GI2, GI9
-        return put_line(out, "doctor.gitignore-block", "FAIL doctor.gitignore-block: missing" if st == "S1" else
-                        "FAIL doctor.gitignore-block: .gitignore: " + FILE_REASON[st])
+    if sid == "F1":  # FS2, CB2, CB13; 2ibm (P:4115, P:4786): `claude-block` is a produced kind, so `registers` lists the id too
+        out = put_line(out, "doctor.claude-block", "FAIL doctor.claude-block: missing" if st == "S1" else
+                       "FAIL doctor.claude-block: CLAUDE.md: " + FILE_REASON[st])
+        return out if st == "S1" else put_line(out, "doctor.registers", "FAIL doctor.registers: schema.claude-block.CLAUDE.md")
+    if sid == "F2":  # FS3, GI2, GI9; 2ibm: `gitignore-block` is a produced kind, so `registers` lists the id too
+        out = put_line(out, "doctor.gitignore-block", "FAIL doctor.gitignore-block: missing" if st == "S1" else
+                       "FAIL doctor.gitignore-block: .gitignore: " + FILE_REASON[st])
+        return out if st == "S1" else put_line(out, "doctor.registers", "FAIL doctor.registers: schema.gitignore-block..gitignore")
     if sid == "F3":  # FS1 (S1: PASS unset, SA1), SA16
         return put_line(out, "doctor.subagents", DEPTH_UNSET if st == "S1" else
                         "FAIL doctor.subagents: %s: %s" % (SETTINGS, FILE_REASON[st]))
@@ -333,10 +335,12 @@ def expected_w(cell, base):
             return out
         word = "is a symlink" if cell.state in ("S4", "S5", "S6") else "is not a directory"
         return indexes_failed(out, "%s: %s" % (cell.slot.path, word))
-    if sid == "F1":
-        return put_line(out, "doctor.claude-block", ("oneof", "FAIL doctor.claude-block: CLAUDE.md: ", why))
-    if sid == "F2":
-        return put_line(out, "doctor.gitignore-block", ("oneof", "FAIL doctor.gitignore-block: .gitignore: ", why))
+    if sid == "F1":  # 2ibm: `registers` lists `schema.claude-block.CLAUDE.md` as at moment C (S1: swapped to absent, no record)
+        out = put_line(out, "doctor.claude-block", ("oneof", "FAIL doctor.claude-block: CLAUDE.md: ", why))
+        return out if cell.state == "S1" else put_line(out, "doctor.registers", "FAIL doctor.registers: schema.claude-block.CLAUDE.md")
+    if sid == "F2":  # 2ibm: the same for `schema.gitignore-block..gitignore`
+        out = put_line(out, "doctor.gitignore-block", ("oneof", "FAIL doctor.gitignore-block: .gitignore: ", why))
+        return out if cell.state == "S1" else put_line(out, "doctor.registers", "FAIL doctor.registers: schema.gitignore-block..gitignore")
     if sid in ("F3", "P1"):
         return put_line(out, "doctor.subagents", ("oneof", "FAIL doctor.subagents: %s: " % SETTINGS, why))
     return put_line(install_ci(out, "x"), "doctor.extras", ("oneof", "FAIL doctor.extras: %s: " % WF, why))

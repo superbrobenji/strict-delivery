@@ -62,7 +62,8 @@ LIT = {("decision", "invalid"): "schema: expected decision/2, got (missing)",
        ("handoff", "invalid"): "front matter: first line must be '---'",
        ("handoff", "fifo"): "cannot be read as a UTF-8 regular file (not a regular file)"}
 BLK_LIT = {"older": "version 0.0.9 differs from the plugin 0.1.0", "other-body": "stale; run /strict-delivery:upgrade",
-           "invalid": "malformed: schema: expected claude-block/1, got claude-block/2; run /strict-delivery:upgrade"}
+           "invalid": "malformed: schema: expected claude-block/1, got claude-block/2; run /strict-delivery:upgrade; "
+                      "schema: expected claude-block/1, got claude-block/2; run /strict-delivery:upgrade"}  # 2ibm: the schema line shows twice
 REC_STATES = ("invalid", "wrong-tag", "link-file-in", "fifo", "dir", "nonutf8")
 HOOK_STATES = ("missing", "stale-bytes", "stale-mode")
 BLOCKS = (("CLAUDE.md", "claude-block"), (".gitignore", "gitignore-block"))
@@ -244,10 +245,13 @@ def b_cells():
     # R3
     for rel, kind in BLOCKS:
         for state in BLOCK_STATES:
+            # 2ibm (P:4115, P:4786): an invalid block is a produced kind, so `doctor.registers` re-reports it; the object names the record
+            what, checks = (("managed block, %s record" % kind, ("doctor." + kind, "doctor.registers")) if state == "invalid"
+                            else ("managed block", ("doctor." + kind,)))
             for init_ in (True, False):
                 out.append(cell("R3", "blk-%s-%s-%s" % (kind, state, "init" if init_ else "uninit"),
                                 lambda t, d, root, rel=rel, kind=kind, state=state: t.put(root, rel, t.block_text(rel, kind, state)),
-                                "off", (rel, "managed block", ("doctor." + kind,)) + ((BLK_LIT[state],) if kind == "claude-block" else ()),
+                                "off", (rel, what, checks) + ((BLK_LIT[state],) if kind == "claude-block" else ()),
                                 init_))
         for state in BLOCK_FILE_STATES:  # H1-H3: managed's own line names the file; ours adds none
             out.append(cell("R3", "blkfile-%s-%s" % (kind, state),
