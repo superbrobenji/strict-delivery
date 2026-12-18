@@ -42,6 +42,8 @@
 # dropped hk30-k8mm.K34: proven 6913bc73, KILLED on both interpreters (mutations/hk30-k8mm-r1b.md, /private/tmp/claude-501/hk32kc.7ltwWx/hk30-k8mm.K34.out); owner Q-CB-D1 (a), lines 118 and 121
 
 # dropped hk30-k8mm.K35: proven b05bd76c, KILLED on both interpreters (mutations/hk30-k8mm-r1d.md, /private/tmp/claude-501/hk32k3.eQUKzT/hk30-k8mm.K35.out); owner Q-CB-D1 (a), lines 118 and 121
+# dropped hk30-k8mm.K36: proven 25ec3d80, KILLED on both interpreters (mutations/hk30-k8mm-r1e.md, /tmp/hk34.x1HUrt/mut-r1e/hk30-k8mm.K36.out); owner Q-CB-D1 (a), lines 118 and 121
+# dropped hk30-k8mm.K37: proven 25ec3d80, KILLED on both interpreters (mutations/hk30-k8mm-r1e.md, /tmp/hk34.x1HUrt/mut-r1e/hk30-k8mm.K37.out); owner Q-CB-D1 (a), lines 118 and 121
 
 M = {}
 

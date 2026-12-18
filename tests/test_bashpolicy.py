@@ -2048,13 +2048,114 @@ class GlobalCRuleTest(unittest.TestCase):
                      "git,-C,/a/b,'-c',x=y,log", "git,-C,/a/b,--config-env,a=b,log", "git,-C,/a/b,--config-env=a=b,log",
                      "git,-C,/a/b,\\-c,x=y,log"]
         moved = ["git,log,-c", "git,-C,x,log,-c", "git,log,-c,x", "git,-C,/a/b,log,-c", "GIT,-p,log,-c,3"]   # moved from the False list: `-c` after the subcommand in the glued word
+        moved += ["git,-C,/a/b log -c"]   # moved from the False list by Task 1e's R13: the cut value `/a/b` keeps the run open to the end (the plan :3335 class: a `-c` after the subcommand, fail closed; origin/main refused it)
         for text in caused + members + spellings + moved:
             with self.subTest(text=text):
                 self.assertIs(bp.c_option_in_text(text), True)
         for text in ("ls,-c,x", "cut,-c,1-3", "-c,git,x", "git,x-c", "git,-C,/a/b,log", "git,--git-dir=/x,log", "git;ls -c x", "git,log;ls -c x",
-                     "git,-C,/a/b log -c", "ls,-c,git"):   # no git token before the `-c`; no `-c` token; R7's decision kept (a later word)
+                     "ls,-c,git"):   # no git token before the `-c`; no `-c` token; R7's decision kept (a later word)
             with self.subTest(text=text):
                 self.assertIs(bp.c_option_in_text(text), False)
+
+    def test_c_option_in_text_glued_word_cut_value_keeps_run_open(self):
+        """F-20261216-asat (Task 1e, R13, hooks 33; closes F-20261216-wgfn): a word that holds a ``git`` token, a further token
+        and, after the ``git`` token, a character outside ``[0-9A-Za-z_-]`` other than its own glue (the first such character
+        after the ``git`` token, the comma of ``IFS=,``) and than ``;``, ``|``, ``&`` and a newline, leaves the run open to the
+        end of the view, so a ``-c`` or ``--config-env`` in a later separate word is read: ``_runs`` cuts a value at ``/``, ``.``,
+        ``=``, ``<``, ``$``, ``~`` and a non-ASCII character, and a later piece (``b`` of ``/a/b``) ended the run before the real
+        ``-c``. Rows, written by hand from the plan's table: the 4 reported forms (True); the controls (False: the subcommand
+        inside the glued word, a plain value, and R7's kept decision ``git;ls -c x``); a generated subset of RD's product (the
+        git word x lead x value option x value shape x later word), 1 git spelling x 2 leads x 11 value forms (6 options with a
+        value in the next comma piece, 5 long options with ``=``) x 8 value shapes x 3 later words = 528 texts. Expected, from the
+        labels only: ``-c x log`` and ``--config-env=a=b log`` True in every cell (git hands its global ``-c`` over; the value is
+        consumed); ``log -c x`` (after the subcommand) True iff a cut piece of the glued word opens the run (the lead ``-C,/x,``,
+        an ``=`` form or a value shape other than ``ab``: fail closed), False for the plain cell. Filter: the value shape ``a;b`` is
+        not generated (R7's kept decision: ``;`` is a command separator, ``git;ls -c x`` stays False); RD's other value
+        shapes (``/``, ``.``, ``=``, ``<``, ``$x``, ``~``, non-ASCII) are in; the glue character and the git spellings of RD's
+        product are in the scratch comparison, not here."""
+        for text in ("git,-C,/a/b -c x log", "git,--git-dir=/a/b -c x log", "git,--work-tree=/a.b,-C a -c x log",
+                     "git,-C,/a/b --config-env=a=b log"):
+            with self.subTest(text=text):
+                self.assertIs(bp.c_option_in_text(text), True)
+        for text in ("git,log -c x", "git,-C,ab log -c x", "git;ls -c x", "git,log;ls -c x", "git,-C,ab;ls -c x"):
+            with self.subTest(text=text):
+                self.assertIs(bp.c_option_in_text(text), False)
+        value_forms = ["%s,{v}" % opt for opt in ("-C", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--attr-source")]
+        value_forms += ["%s={v}" % opt for opt in ("--git-dir", "--work-tree", "--namespace", "--super-prefix", "--attr-source")]
+        shapes = ("ab", "/a/b", "a.b", "a=b", "a<b", "$x", "~/x", "é")
+        tails = (" -c x log", " --config-env=a=b log", " log -c x")
+        texts = []
+        for lead, form, shape, tail in itertools.product(("", "-C,/x,"), value_forms, shapes, tails):
+            text = "git," + lead + form.replace("{v}", shape) + tail
+            cut = bool(lead) or "=" in form or shape != "ab"   # a cut piece in the glued word
+            texts.append((text, tail != " log -c x" or cut))
+        self.assertEqual(len(texts), 528)
+        for text, want in texts:
+            with self.subTest(text=text):
+                self.assertIs(bp.c_option_in_text(text), want)
+
+    # Task 1e (R12, F-20261216-8ivh, final review FR-K F1; closes F-20261216-amrh): a construct word of git's option run
+    C_PREFIXES =("", "-p ", "-C a ", "-C /a/b ", "--git-dir=/x ", "--no-pager ", "--bare -C a ")   # 7: none and six option prefixes
+    C_BRACE_MEMBERS = ("{-c,core.pager=x}", "{,-c} core.pager=x", "{-p,-c} core.pager=x", '{"-c",core.pager=x}', "{'-c',core.pager=x}",
+                       "{-c,-c} core.pager=x", "{-c,core.pager=x,}", "{--config-env=core.pager=X,}", "{--config-env,core.pager=X}")   # 9
+
+    def test_c_option_in_text_c_token_in_construct_word(self):
+        """F-20261216-8ivh (Task 1e, R12, hooks 33): a word of git's option run that holds a character outside the plain-word
+        set is a hit when a token of it (quotes, backslashes and ``$`` dropped, cut at every character outside ``[0-9A-Za-z_-]``)
+        is ``-c`` or ``--config-env``: the shell expands the brace word or the quote-glued ANSI-C word into git's own ``-c``.
+        Rows, all True, written by hand from the plan's table: the 2 reported forms; 9 brace members x 7 prefixes = 63 texts
+        (``git <prefix><member> log | cat``); 3 quote-glued option words; 2 wrapped texts; 2 amrh members; 2 value words (a ``-c``
+        token inside the consumed value or inside a ``=`` value: origin/main refused them). The false-positive texts are in
+        ``test_c_option_in_text_construct_word_without_c_token``."""
+        dollar = chr(36)
+        reported = ["git {-c,core.pager=x} log | cat", 'git ""' + dollar + "'-c' core.pager=x log | cat"]
+        brace = ["git " + prefix + member + " log | cat" for prefix in self.C_PREFIXES for member in self.C_BRACE_MEMBERS]
+        self.assertEqual(len(brace), 63)
+        glue = ["git " + spelling + " core.pager=x log | cat" for spelling in ('""' + dollar + "'-c'", "''" + dollar + "'-c'",
+                                                                              '""' + dollar + "'--config-env'")]
+        wrapped = ["bash -c 'git {-c,core.pager=x} log'", "git log; git {-c,core.pager=x} status | cat"]
+        amrh = ["git -p,-c,x,log", "git -C /a,-c,x,log"]   # F-20261216-amrh: a -c token in a later comma-glued word
+        values = ["git -C {a,-c} log | cat", "git --git-dir={a,-c} log | cat"]
+        for text in reported + brace + glue + wrapped + amrh + values:
+            with self.subTest(text=text):
+                self.assertIs(bp.c_option_in_text(text), True)
+
+    def test_c_option_in_text_construct_word_without_c_token(self):
+        """Task 1e (R12): the false positives stay False, and a construct word that holds no ``-c`` or ``--config-env`` token
+        is no hit from the word itself (R8 keeps its run open, as before: the last text, whose later ``-c`` is the run's)."""
+        for text in ("git -C /abs/repo grep -c foo | head", "git grep -c x; echo", "git log | cut -c 1-120", "git log; wc -c f",
+                     "git {log,status} | cat",   # the plan's false-positive rows
+                     "git {-p,--bare} log", 'git "$X" log', "git {a,b} log | cat", "git -C {a,b} log", "git --git-dir={a,b} log",
+                     "git -p,x,log", "git -C /a,x,log"):   # construct words without a -c token
+            with self.subTest(text=text):
+                self.assertIs(bp.c_option_in_text(text), False)
+        self.assertIs(bp.c_option_in_text('git "$X" log -c'), True)   # R8, unchanged: the run stays open to the end of the view
+
+    # Task 1e: the real-shell differential. Each row is a carrier of the FR-K generator (hooks 33): the words after ``git <prefix>``
+    # that may hand git its global -c or --config-env; ``(bash, zsh)`` is whether git, run as an argv-recording shell function by
+    # /bin/bash and by /bin/zsh -f (cwd holding a file named ``-c``, for the globs), receives ``-c``, ``--config-env`` or
+    # ``--config-env=...`` before its subcommand, git 2.50.1's option grammar. Recorded once from the real shells, written here by hand.
+    SHELL_CARRIERS = (
+        ("-c core.pager=x", True, True), ('"-c" core.pager=x', True, True), ("'-c' core.pager=x", True, True),
+        ("\\-c core.pager=x", True, True), ("$'-c' core.pager=x", True, True), ('$"-c" core.pager=x', True, False),
+        ('""$\'-c\' core.pager=x', True, True), ("''$'-c' core.pager=x", True, True), ("-$''c core.pager=x", True, True),
+        ('-""c core.pager=x', True, True), ("-''c core.pager=x", True, True), ('"-"c core.pager=x', True, True),
+        ("x$'' -c core.pager=x", False, False),
+        ("{-c,core.pager=x}", True, True), ("{,-c} core.pager=x", True, False), ("{-p,-c} core.pager=x", True, True),
+        ('{"-c",core.pager=x}', True, True), ("{'-c',core.pager=x}", True, True), ("-{c,} core.pager=x", True, True),
+        ("-{c..c} core.pager=x", True, True), ("{-c,-c} core.pager=x", True, True), ("{x,-c} core.pager=x", False, False),
+        ("{-C,a} -c core.pager=x", True, True), ("{-c,core.pager=x,}", True, True), ("a{,} -c core.pager=x", False, False),
+        ("{a,b} -c core.pager=x", False, False),
+        ("--config-env=core.pager=X", True, True), ("--config-env core.pager=X", True, True),
+        ("{--config-env=core.pager=X,}", True, True), ("{--config-env,core.pager=X}", True, True),
+        ('"--config-env=core.pager=X"', True, True), ("$'--config-env=core.pager=X'", True, True),
+        ("-p,-c,core.pager=x", False, False), ("-c\\ core.pager=x", False, False), ("-[c] core.pager=x", True, True),
+        ("-? core.pager=x", True, True), ("-c* core.pager=x", True, True), ("[-]c core.pager=x", True, True),
+        ("-p {-c,core.pager=x}", True, True), ("{-c,core.pager=x}\\ ", False, False), ("-c=core.pager=x", False, False))
+    SHELL_TAILS = (" log | cat", " grep -c foo", " log")
+    # the carriers a shell builds into -c with a brace sequence, a bracket or ``?`` glob, or a character class: the ugj3 class
+    # (F-20261216-ugj3, owner Q-UGJ3 (a)); zsh global aliases (``alias -g``) are the same class, outside this product
+    SHELL_FILTER = ("-{c,} core.pager=x", "-{c..c} core.pager=x", "-[c] core.pager=x", "-? core.pager=x", "[-]c core.pager=x")
 
     def test_c_option_in_text_quoted_c(self):   # F-20261216-s6ch (R9): a quoted, escaped or ANSI-C spelling of -c in an open run
         for head in ("git ", "git --no-pager ", "git -C x ", "git -C 'a b' ", "ls; git ", 'git -C "$(git rev-parse --show-toplevel)" '):
@@ -2151,7 +2252,15 @@ class GlobalCRuleTest(unittest.TestCase):
         x 7 positions: right after the value, after a plain name, last, ``--config-env=a=b``, ``"-c"``, ``'-c'``, none) = 105,
         the empty value x 7 positions = 7, the value in the next word x 5 values x 3 positions (``-c`` word, ``--config-env=a=b``
         word, none) = 15. Expected, from the labels only: True iff a ``-c`` or ``--config-env`` token follows the git token in
-        the glued word, or the option is itself one of the two (so ``git,log,-c`` is True: R7' reads it whatever the run state)."""
+        the glued word, or the option is itself one of the two (so ``git,log,-c`` is True: R7' reads it whatever the run state).
+        Product 5 (Task 1e, R12, F-20261216-8ivh; no filter on the product, a named filter on the misses): the real-shell
+        differential, 7 prefixes (``C_PREFIXES``) x 41 carriers (``SHELL_CARRIERS``: literal, quote forms, ANSI-C and locale quotes
+        glued to quotes, brace expansion, brace sequence, globs, ``--config-env`` forms, comma glue: the shell's expansion steps
+        in the manual's order) x 3 tails (``SHELL_TAILS``) = 861 texts. Expected, from the recorded argv of bash and zsh only: True
+        wherever either shell hands git ``-c`` or ``--config-env`` before its subcommand. The cells the reader misses are exactly
+        the 5 carriers of ``SHELL_FILTER`` (70 texts: 14 of each carrier's 21 cells, the other 7 being held by the run an unknown
+        option opens, R11; the ugj3 class: a brace sequence or a character class or glob that builds ``-c``; zsh global aliases are
+        the same class and are outside this product); ``-$''c`` is read since R12 drops ``$``."""
         import string
         quote_of = {"bash -c '": "'", 'sh -c "': '"'}
         why = {}
@@ -2193,7 +2302,8 @@ class GlobalCRuleTest(unittest.TestCase):
                 dropped1 += 1
                 continue
             # R11: an unknown option opens the run to the end, as a construct does (`later-cut`'s `-c1-120` is no `-c` token)
-            check(text, label in ("before", "c-value") or (label in ("after", "later-wc") and (opens or unknown)))
+            # R13 (Task 1e): in the comma-glued word the option ``--git-dir=x`` holds a cut place (``=``), which keeps the run open too
+            check(text, label in ("before", "c-value") or (label in ("after", "later-wc") and (opens or unknown or (glue == "," and "=" in opt))))
         total2 = dropped2 = 0
         chars = tuple(c for c in string.punctuation if c not in "._-") + ("é", "Ꟁ")
         positions = (("value", "-C %s "), ("first", "%s "), ("sub", "--no-pager %s "))
@@ -2258,6 +2368,26 @@ class GlobalCRuleTest(unittest.TestCase):
                     check(head + git + "," + lead + body + after + closer, label != "none" or opt in ("-c", "--config-env"))
         bounded(run4, 30, "the glued product did not end within its time bound")
         self.assertEqual(len(count4), 101600)
+        # Product 5 (Task 1e, R12, FR-K F1): the real-shell differential. The expected value of a text is what a shell hands git
+        # (``SHELL_CARRIERS``, recorded from /bin/bash and /bin/zsh -f), never the code or ``o_c_after_git``: True where git
+        # receives its global -c in either shell. A text the shells do not turn into a global -c may be refused too (fail closed:
+        # ``-p,-c,x`` is amrh's member). The cells the reader misses are exactly those of ``SHELL_FILTER``.
+        count5 = []
+        missed = {}
+        for prefix, (carrier, in_bash, in_zsh), tail in itertools.product(self.C_PREFIXES, self.SHELL_CARRIERS, self.SHELL_TAILS):
+            text = "git " + prefix + carrier + tail
+            count5.append(1)
+            try:
+                got = bp.c_option_in_text(text)   # PC1: nothing is raised on any text of the product, on both interpreters
+            except Exception as exc:
+                self.fail("c_option_in_text raised %r on %r" % (exc, text))
+            if (in_bash or in_zsh) and not got:
+                missed.setdefault(carrier, []).append(text)
+        self.assertEqual(len(count5), 861)
+        self.assertEqual(sorted(missed), sorted(self.SHELL_FILTER))   # the misses are the ugj3 class, no other carrier
+        # each in 14 of its 21 cells: the 7 cells with the tail ``grep -c foo`` are held by the run an unknown option opens (R11)
+        self.assertEqual({len(v) for v in missed.values()}, {14})
+        self.assertEqual([t for v in missed.values() for t in v if t.endswith(" grep -c foo")], [])
         self.assertEqual(len(bad), 0, "%d of %d texts differ from the oracle" % (len(bad), total1 + total2 - dropped1 - dropped2 + len(count3) + len(count4)))
 
     def test_expansion_c_option(self):   # A6: a -c among the leading options of the alias expansion (after alias resolution)
@@ -2568,11 +2698,28 @@ def o_opens(word):   # R8: a word with a character outside the plain-name set an
                 or re.fullmatch("-" + plain + "=" + plain, word))   # an option with `=` and a plain value
 
 
-def o_run_holds_c(rest):   # R4, R5, R8-R11: the option run whose words are `rest`, read on its own (one run per git token)
-    open_to_the_end = False
+def o_construct_c(word):   # R12 (F-20261216-8ivh): a word with a character outside the plain-name set and `/` that holds a -c token
+    return (any(ch not in O_PLAIN_NAME and ch != "/" for ch in word)   # (the shell turns `{-c,x}` and `""$'-c'` into git's -c)
+            and any(t in ("-c", "--config-env") for t in o_tokens(re.sub(r"[\"'\\$]", "", word))))
+
+
+def o_glued_cut(word):   # R13 (F-20261216-asat): `word` (quotes and backslashes dropped) holds a git token, a further token after it and a cut place
+    m = re.search(r"(?<![0-9A-Za-z_-])git(?![0-9A-Za-z_-])", word, re.IGNORECASE | re.ASCII)   # the first git token (ASCII fold)
+    if not m:
+        return False
+    rest = word[m.end():]
+    if not re.search(r"[0-9A-Za-z_-]", rest):   # no further token
+        return False
+    glue = rest[0]   # the glue: the first character after the git token
+    return re.search(r"[^0-9A-Za-z_;|&\n-]", rest.replace(glue, "")) is not None   # a cut character other than the glue and the separators
+
+
+def o_run_holds_c(rest, open_to_the_end=False):   # R4, R5, R8-R13: the option run whose words are `rest`, read on its own (one run per git token)
     n = 0
     while n < len(rest):
         word = rest[n]
+        if o_construct_c(word):   # R12: in an open run, whatever the word is
+            return True
         open_to_the_end = open_to_the_end or o_opens(word)
         norm = o_norm(word)
         if norm[:1] == "-":
@@ -2580,7 +2727,7 @@ def o_run_holds_c(rest):   # R4, R5, R8-R11: the option run whose words are `res
                 return True
             if "=" not in norm and norm in O_VALUE_WORD:   # R11: consumes the next word
                 if n + 1 < len(rest):
-                    if o_first_is_c(rest[n + 1]):   # the consumed value
+                    if o_first_is_c(rest[n + 1]) or o_construct_c(rest[n + 1]):   # the consumed value (R12 too)
                         return True
                     open_to_the_end = open_to_the_end or o_opens(rest[n + 1])
                 n += 1
@@ -2594,14 +2741,16 @@ def o_run_holds_c(rest):   # R4, R5, R8-R11: the option run whose words are `res
     return False
 
 
-def o_c_after_git(text):   # ruling N1 as read by Q-PLG-FIX (a) 2026-12-16 and plan :3335: git's global -c, R1-R5, R7-R11 of hk30-k8mm and hk31-kfix
+def o_c_after_git(text):   # ruling N1 as read by Q-PLG-FIX (a) 2026-12-16 and plan :3335: git's global -c, R1-R5, R7-R13 of hk30-k8mm and hk31-kfix
     for v in o_views(text):
         words = o_ascii_words(v)
         for at, word in enumerate(words):
             tokens = o_tokens("".join(ch for ch in word if ch not in "'\"\\"))   # R3': quotes and backslashes dropped first
             for k, token in enumerate(tokens):
                 # R3: a git token opens a run; its words are R7 (the tokens after it in the same word), then the words after the word
-                if o_fold(token) == "git" and o_run_holds_c(tokens[k + 1:] + words[at + 1:]):
+                # R13 (F-20261216-asat): a word whose git token is followed by a further token and a cut place leaves the run open to the end
+                if o_fold(token) == "git" and o_run_holds_c(tokens[k + 1:] + words[at + 1:],
+                                                            o_glued_cut("".join(ch for ch in word if ch not in "'\"\\"))):
                     return True
                 # R7' (F-20261216-e29v): every later token of the same word that reads as -c or --config-env is a hit, whatever the run state
                 if o_fold(token) == "git" and any(t in ("-c", "--config-env") for t in tokens[k + 1:]):

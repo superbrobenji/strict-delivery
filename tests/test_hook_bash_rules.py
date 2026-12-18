@@ -542,6 +542,20 @@ class PlainScanNoProgramWordCOptionHookTest(HookCase):
                 self.assertNotIn(Z6CZ_C, self.handle(command))
                 self.assertNotIn("global-option.-c", self.B(command).stderr)
 
+    def test_c_token_in_construct_word(self):   # F-20261216-8ivh (Task 1e, R12): a -c token inside a construct word of git's option run;
+        # F-20261216-asat (R13): a -c in a separate word after a comma-glued git word whose value is cut (IFS holds a comma and a space)
+        for command in ("git {-c,core.pager=x} log | cat", 'git ""' + chr(36) + "'-c' core.pager=x log | cat",
+                        "IFS=' ,' ; x='git,-C,/a/b -c core.pager=x log'; $x"):
+            with self.subTest(command=command):
+                self.assertIn(Z6CZ_C, self.handle(command))   # through pre_bash.handle: the -c refusal line
+                r = self.B(command)   # and through the hook entry: the refusal line on stderr, exit 2
+                self.assertEqual(r.returncode, 2)
+                self.assertIn(Z6CZ_C, r.stderr)
+        for command in ("git {log,status} | cat", "git -C /abs/repo grep -c foo | head"):   # no -c token in the construct word: no -c line
+            with self.subTest(command=command):
+                self.assertNotIn(Z6CZ_C, self.handle(command))
+                self.assertNotIn("global-option.-c", self.B(command).stderr)
+
     def test_D3c_controls(self):
         for command, want in (("LANG='git a=b push'", [Z6CZ_W]),   # no -c
                               ("LANG=x", []),   # no git
