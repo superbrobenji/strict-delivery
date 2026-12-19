@@ -433,7 +433,6 @@ def lint(root):
 
 # Every break at the head the module was written at (block/records-lint on ed1c09d3), each with the stream that owns its table.
 KNOWN_BREAKS = (
-    ("3b.3", "GM-5", "70"),  # bash: gates/lib/bashpolicy.py:2054, a second id on one message token
     ("4d.3-fr1", "d3-fr1-71", "84.2"),  # config: gates/tools/init.py:596, == to <=
     ("6R.2", "", "guard"),  # residual: the table has no GUARD literal
     ("L2.1a", "", "guard"),  # residual: the table has no GUARD literal
