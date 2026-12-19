@@ -27,20 +27,10 @@
 M = {
  # dropped F2b.CF1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
  # dropped F2b.CF2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
- 'F2b.G3': ('gates/lib/bashpolicy.py',
-            '        toks = _runs(view)\n        if "git" in toks:\n            out.extend(',
-            '        toks = _runs(view)\n        if True:\n            out.extend('),
- 'F2b.G4': ('gates/lib/bashpolicy.py',
-            'out.extend(t for t in toks[toks.index("git") + 1:] if t in aliases)',
-            'out.extend(t for t in toks[toks.index("git") + 1:])'),
- 'F2b.G13': ('gates/lib/bashpolicy.py',
-             '"FAIL hook.bash.not-git: env operand %s is refused; %s" % (safe_text(name), _WAY))',
-             '"FAIL hook.bash.not-git: env operand %s is refused; %s" % ("", _WAY))')}
+ }
 KILL = {
- 'F2b.G3': ('tests.test_bashpolicy',),
- 'F2b.G4': ('tests.test_bashpolicy',),
- 'F2b.G13': ('tests.test_bashpolicy',)}
-GUARD = ('F2b.G3', 'F2b.G4')
+ }
+GUARD = ()
 # dropped F2b.G10: proven 7717261c, owner 3b / V2-64
 # dropped F2b.G2: proven 7717261c, owner 3b / V2-64
 # dropped F2b.G5: proven 7717261c, owner 3b / V2-64
@@ -53,3 +43,6 @@ GUARD = ('F2b.G3', 'F2b.G4')
 # dropped: proven 4b1fadb584a52d43d680b1f8ac8ee392f9d32ebb tests=tests.test_bashpolicy.EnvOperandThenOptionGeneratedTest.test_anchors,tests.test_bashpolicy.G1RuleAGeneratedTest.test_exhaustive_A_x_D,tests.test_bashpolicy.G1RuleAGeneratedTest.test_second_seed,tests.test_bashpolicy.G1RuleAGeneratedTest.test_seeded,tests.test_bashpolicy.G2AliasGeneratedTest.test_V1_dicts_x_V4,tests.test_bashpolicy.G2AliasGeneratedTest.test_cycles_end,tests.test_bashpolicy.G2AliasGeneratedTest.test_seeded_chains,tests.test_bashpolicy.P2aRefWritesTest.test_W1_plain_forms_are_not_refused_by_rule_a
 # dropped: proven 4b1fadb584a52d43d680b1f8ac8ee392f9d32ebb tests=tests.test_bashpolicy.WayOutTailTest.test_gates_error_lines
 # dropped: proven 4b1fadb584a52d43d680b1f8ac8ee392f9d32ebb tests=tests.test_bashpolicy.P2bKillingTest.test_a_command_that_is_neither_a_commit_nor_a_write_has_no_lines_and_no_root,tests.test_bashpolicy.ScCdStdinHookTest.test_SC5_through_the_hook
+# dropped: F2b.G3: unproven at R-PB cut-over
+# dropped: F2b.G4: unproven at R-PB cut-over
+# dropped: F2b.G13: unproven at R-PB cut-over

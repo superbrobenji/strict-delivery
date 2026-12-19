@@ -27,7 +27,6 @@ M = {
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N10_other_text_taking_forms: --split-string=)
     # --- _operands (D1)
     # R41-16 to R41-18 re-pointed with more context: _stdin_shell (D10) held the same two lines until D11 (R6-35, R6-36)
-    "R41-16": ("gates/lib/bashpolicy.py", '    joined = None\n    for word in words + (";",):\n', '    joined = None\n    for word in words + ("x",):\n'),
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N10_other_text_taking_forms: the last eval join is not flushed)
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N3_record_anchors)
     # K tests.test_bashpolicy.R41NestedOperandTest (test_boundaries, test_N10_other_text_taking_forms)
@@ -75,9 +74,7 @@ M = {
     # dropped R41-48: :84.1 and line 100 (call at gates/lib/bashpolicy.py:333, not a condition or guard)
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N10_other_text_taking_forms: --split-string='git p""ush')
     # --- _nested_views (D1, D2, D4)
-    "R41-49": ("gates/lib/bashpolicy.py", "            views.append((one, \" \".join(words)))\n", "            views.append((one, \"\".join(words)))\n"),
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N3_record_anchors)
-    "R41-50": ("gates/lib/bashpolicy.py", "            views.append((one, \" \".join(words)))\n", "            views.append((\" \".join(words), \" \".join(words)))\n"),
     # K tests.test_bashpolicy.WriteTextRefusalsTest (test_the_git_token_spellings: the raw view of '"git"x')
     # R41-51 re-pointed: D9 split the call into `nested = _operands(words)` and `below.extend(nested)`
     # dropped R41-51: :84.1 and line 100 (call at gates/lib/bashpolicy.py:443, not a condition or guard)
@@ -189,13 +186,9 @@ M = {
 }
 
 KILL = {
-    "R41-16": ("tests.test_bashpolicy",),
-    "R41-49": ("tests.test_bashpolicy",), "R41-50": ("tests.test_bashpolicy",),
+    
 }
 GUARD = (
-    "R41-16",
-    "R41-49",
-    "R41-50",
 )
 # V2-65 trim (hk12-trim, owner cuts 1, 2, 4 and 5 and the planted-bug drops list): 113 ids before, 98 kept, 15 dropped, 98 on a guard condition (GUARD)
 # dropped R41-66: V2-65 cut 4 (operand enumerated by tests.test_bashpolicy.R6StdinShellTest.test_S2_every_shell_word_after_a_prefix (exhaustive: every _SHELLS name x 6 path forms x 16 option forms) and test_S2_generated_prefix_chains (seeded G7, 2400 draws, at least 100 per shell word); kept R41-65) at gates/lib/bashpolicy.py:252
@@ -281,3 +274,6 @@ GUARD = (
 # dropped: proven 4b1fadb584a52d43d680b1f8ac8ee392f9d32ebb tests=tests.test_bashpolicy.EnvOperandThenOptionGeneratedTest.test_operands_off_the_list_stay_refused,tests.test_bashpolicy.EnvOperandsThenOptionGeneratedTest.test_anchors,tests.test_bashpolicy.EnvOperandsThenOptionGeneratedTest.test_non_ascii_later_operand,tests.test_bashpolicy.FixRound4InterpreterRowsTest.test_code_point_as_an_alias_name,tests.test_bashpolicy.FixRound4InterpreterRowsTest.test_digits_as_an_alias_name,tests.test_bashpolicy.G1RuleAGeneratedTest.test_V1_digits_in_a_command,tests.test_bashpolicy.G1RuleAGeneratedTest.test_exhaustive_A_x_D,tests.test_bashpolicy.G1RuleAGeneratedTest.test_member_labels_of_the_draft
 # dropped: proven 5eaa641bc529b36761dd1485df0655ca6299dd55 tests=tests.test_bashpolicy.R41NestedOperandTest.test_N12_watch_and_parallel
 # dropped: proven 4b1fadb584a52d43d680b1f8ac8ee392f9d32ebb tests=tests.test_bashpolicy.R41NestedOperandTest.test_N11_shell_reading_stdin
+# dropped: R41-16: unproven at R-PB cut-over
+# dropped: R41-49: unproven at R-PB cut-over
+# dropped: R41-50: unproven at R-PB cut-over

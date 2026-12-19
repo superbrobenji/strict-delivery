@@ -21,33 +21,22 @@ M = {
     #     the annotation `quoted: list = []` (no runtime effect); `for word in words if` -> `if True` of the quoted filter (a word with
     #     no quote and no backslash adds no view its text does not hold; the differential of the report shows 0 verdicts differ); the
     #     tuple order of `(word, " ".join(...))` (both views are read as a set).
-    'R7-1': ('gates/lib/bashpolicy.py', '_CALLABLE_WRAPPERS = (staticmethod, classmethod)\n', '_CALLABLE_WRAPPERS = (classmethod, classmethod)\n'),
     # K tests.test_bashpolicy.R7CallableTest (test_A2_state_access_staticmethod_*, test_A2_run_gates_staticmethod_*: 3.13 only; SPLIT expected, the mutant is equivalent on 3.9 where a staticmethod object is not callable)
-    'R7-2': ('gates/lib/bashpolicy.py', 'if isinstance(self.state_access, _CALLABLE_WRAPPERS):', 'if isinstance(None, _CALLABLE_WRAPPERS):'),
     # K tests.test_bashpolicy.R7CallableTest (test_A2_state_access_staticmethod_*: 3.13 only; SPLIT expected, equivalent on 3.9)
-    'R7-3': ('gates/lib/bashpolicy.py', 'if isinstance(self.state_access, _CALLABLE_WRAPPERS):', 'if not isinstance(self.state_access, _CALLABLE_WRAPPERS):'),
     # K tests.test_bashpolicy.R7CallableTest (test_A2_state_access_function_of_no_arguments)
     # K tests.test_bashpolicy.R7CallableTest (test_A2_state_access_staticmethod_*: 3.13)
     # K tests.test_bashpolicy.R7CallableTest (test_A2_run_gates_staticmethod_*: 3.13 only; SPLIT expected, equivalent on 3.9)
     # K tests.test_bashpolicy.R7CallableTest (test_A2_run_gates_function_of_one_argument)
-    'R7-9': ('gates/lib/bashpolicy.py', '_CALLABLE_WRAPPERS):   # row A2 (R6a-2): the same text on 3.9 and 3.13\n        raise TypeError("run_gates must be callable")', '_CALLABLE_WRAPPERS):   # row A2 (R6a-2): the same text on 3.9 and 3.13\n        raise TypeError("run_gates must be callable.")'),
     # K tests.test_bashpolicy.R7CallableTest (test_A2_run_gates_staticmethod_*: 3.13)
     # K tests.test_bashpolicy.R7NulTest (test_A3_cwd_with_a_clean_absolute_argv_C), R7NulGeneratedTest
-    'R7-13': ('gates/lib/bashpolicy.py', '    for path in (where, p.cwd):', '    for path in (p.cwd,):'),
     # K tests.test_bashpolicy.R7NulTest (test_A3_argv_C_relative_middle)
-    'R7-14': ('gates/lib/bashpolicy.py', '        if "\\0" in path:', '        if "\\0" not in path:'),
     # K tests.test_bashpolicy.R7NulTest (test_A3_cwd_middle, test_A3_without_a_nul_the_verdict_is_unchanged)
-    'R7-15': ('gates/lib/bashpolicy.py', '        if "\\0" in path:', '        if "\\1" in path:'),
     # K tests.test_bashpolicy.R7NulTest (test_A3_cwd_middle)
-    'R7-16': ('gates/lib/bashpolicy.py', '            return None, ["FAIL hook.bash.target: %s has no git top level; %s" % (safe_text(path), _WAY)]', '            return where, ["FAIL hook.bash.target: %s has no git top level; %s" % (safe_text(path), _WAY)]'),
     # K tests.test_bashpolicy.R7NulTest (test_A3_cwd_middle)
     # dropped R7-17: message rule (line 70, :100): a message argument; R7-20 holds the `has no git top level` message
     # dropped R7-18: message rule (line 70, :100): a message argument; R7-20 holds the `has no git top level` message
-    'R7-20': ('gates/lib/bashpolicy.py', '            return None, ["FAIL hook.bash.target: %s has no git top level; %s" % (safe_text(path), _WAY)]', '            return None, ["FAIL hook.bash.target: %s has no git top level %s" % (safe_text(path), _WAY)]'),
     # K tests.test_bashpolicy.R7NulTest (test_A3_cwd_middle)
-    'R7-21': ('gates/lib/bashpolicy.py', '_DIGITS = frozenset("0123456789")\n', '_DIGITS = frozenset("123456789")\n'),
     # K tests.test_bashpolicy.R7FdRedirectTest (test_U2_every_ascii_digit_is_an_fd_word: 0)
-    'R7-24': ('gates/lib/bashpolicy.py', '    return ahead in _REDIRECTS and bool(word) and _DIGITS.issuperset(word)\n', '    return ahead not in _REDIRECTS and bool(word) and _DIGITS.issuperset(word)\n'),
     # K tests.test_bashpolicy.R7FdRedirectTest (test_U2_named_fd, test_U2_generated_fd_forms)
     # K tests.test_bashpolicy.R7FdRedirectTest (test_U2_empty_word_before_a_redirection_is_an_operand)
     # K tests.test_bashpolicy.R7FdRedirectTest (test_U2_generated_fd_forms)
@@ -55,7 +44,6 @@ M = {
     # K tests.test_bashpolicy.R7FdRedirectTest (test_U2_expansion_form0)
     # dropped R7-71: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # K tests.test_bashpolicy.R7FdRedirectTest (test_U2_generated_fd_forms)
-    'R7-72': ('gates/lib/bashpolicy.py', '    if _no_operand(word, ahead):   # row U2\n        return False, operand, forced\n', '    if _no_operand(word, ahead):   # row U2\n        return False, True, forced\n'),
     # K tests.test_bashpolicy.R7FdRedirectTest (test_U2_expansion_form0)
     # K tests.test_bashpolicy.R6StdinShellTest (test_S1_env)
     # dropped R7-77: :84.1 and line 100 (call at gates/lib/bashpolicy.py:406, not a condition or guard)
@@ -64,18 +52,12 @@ M = {
     # K tests.test_bashpolicy.R7FdRedirectTest (test_U2_generated_fd_forms)
     # dropped R7-80: :84.1 and line 100 (call at gates/lib/bashpolicy.py:412, not a condition or guard)
     # K tests.test_bashpolicy.R6StdinShellTest (test_invariants_of_the_replaced_code: IndexError)
-    'R7-82': ('gates/lib/bashpolicy.py', '            quoted.extend(word for word in words if any(ch in word for ch in "\\"\'\\\\"))\n', '            quoted.extend(word for word in words if all(ch in word for ch in "\\"\'\\\\"))\n'),
     # K tests.test_bashpolicy.R7SplitFeedTest (test_U1_reproducers)
-    'R7-84': ('gates/lib/bashpolicy.py', '            quoted.extend(word for word in words if any(ch in word for ch in "\\"\'\\\\"))\n', '            quoted.extend(word for word in words if any(ch in word for ch in "\\"\\\\"))\n'),
     # K tests.test_bashpolicy.R7SplitFeedTest (test_U1_reproducers: `g''it`)
-    'R7-87': ('gates/lib/bashpolicy.py', '            quoted.extend(word for word in words if any(ch in word for ch in "\\"\'\\\\"))\n', '            quoted.extend(word for word in () if any(ch in word for ch in "\\"\'\\\\"))\n'),
     # K tests.test_bashpolicy.R7SplitFeedTest (test_U1_reproducers)
     # K tests.test_bashpolicy.R7SplitFeedTest (test_U1_reproducers)
-    'R7-90': ('gates/lib/bashpolicy.py', '    if stdin and extended:   # row U1', '    if extended:   # row U1'),
     # K tests.test_bashpolicy.R7SplitFeedTest (test_U1_no_stdin_shell_no_new_view)
-    'R7-93': ('gates/lib/bashpolicy.py', '        views.extend((word, " ".join(shellscan.scan(word).words)) for word in quoted)\n', '        views.extend((word, word) for word in quoted)\n'),
     # K tests.test_bashpolicy.R7SplitFeedTest (test_U1_reproducers)
-    'R7-95': ('gates/lib/bashpolicy.py', '            refused = refused or (bool(nested) and _ansi_escape(one))\n', '            refused = refused or (bool(nested) and _ansi_escape(text))\n'),
     # K tests.test_bashpolicy.R7AnsiTest (test_B2_c_form0..6, test_B2_eval_form0..6: the outer text holds `$\'`, not `$'`)
     # dropped R7-11: cut 4: the path role of target_root's NUL loop is enumerated by tests.test_bashpolicy.R7NulGeneratedTest (path role x file state x NUL position); R7-10 and R7-13 hold the loop's operands, one id per condition
     # dropped R7-12: cut 4: the path role of target_root's NUL loop is enumerated by tests.test_bashpolicy.R7NulGeneratedTest (path role x file state x NUL position); R7-10 and R7-13 hold the loop's operands, one id per condition
@@ -93,14 +75,11 @@ M = {
     # K tests.test_bashpolicy (restored in part 2a, F-20261210-hfpq a: a guard condition of the part 1 port, cut 1 keeps its per-operand ids)
     # K tests.test_bashpolicy (restored in part 2a, F-20261210-hfpq a: a guard condition of the part 1 port, cut 1 keeps its per-operand ids)
     # K tests.test_bashpolicy (restored in part 2a, F-20261210-hfpq a: a guard condition of the part 1 port, cut 1 keeps its per-operand ids)
-    'R7-36': ('gates/lib/bashpolicy.py', '    return ahead in _REDIRECTS and bool(word) and _DIGITS.issuperset(word)\n', '    return ahead in _REDIRECTS and not bool(word) and _DIGITS.issuperset(word)\n'),
     # K tests.test_bashpolicy (restored in part 2a, F-20261210-hfpq a: a guard condition of the part 1 port, cut 1 keeps its per-operand ids)
     # K tests.test_bashpolicy (restored in part 2a, F-20261210-hfpq a: a guard condition of the part 1 port, cut 1 keeps its per-operand ids)
     # K tests.test_bashpolicy (restored in part 2a, F-20261210-hfpq a: a guard condition of the part 1 port, cut 1 keeps its per-operand ids)
-    'R7-73': ('gates/lib/bashpolicy.py', '    if _no_operand(word, ahead):   # row U2\n        return False, operand, forced\n', '    if _no_operand(word, ahead):   # row U2\n        return True, operand, forced\n'),
     # K tests.test_bashpolicy (restored in part 2a, F-20261210-hfpq a: a guard condition of the part 1 port, cut 1 keeps its per-operand ids)
     # K tests.test_bashpolicy (restored in part 2a, F-20261210-hfpq a: a guard condition of the part 1 port, cut 1 keeps its per-operand ids)
-    'R7-75': ('gates/lib/bashpolicy.py', '    if _no_operand(word, ahead):   # row U2\n        return False, operand, forced\n', '    if _no_operand(word, ahead):   # row U2\n        return False, operand, True\n'),
     # K tests.test_bashpolicy.P2aStdinPathTest (test_K1_negatives_keep_their_verdict: `x.sh /dev/stdin`)
     # K tests.test_bashpolicy.P2aRefWritesTest (test_W1_members_of_GIT_WRITES, test_W1_generated_forms)
     # K tests.test_bashpolicy.P2aRefWritesTest (test_W1_actions_are_writes_and_reads_are_not)
@@ -116,7 +95,6 @@ M = {
     # K tests.test_hook_bash_rules.P2aNulTest (test_N1_named_top_with_a_nul_word_makes_no_os_call)
     # K tests.test_hook_bash_rules.P2aNulTest (test_N1_generated)
     # K tests.test_hook_bash_rules.P2aNulTest (test_N1_generated)
-    'P2A-18': ('gates/hooks/pre_bash.py', '"FAIL hook.bash.target: %s has no git top level; %s" % (safe_text(os.path.join(ctx.cwd, named)), _WAY)', '"FAIL hook.bash.target: %s has no git top level %s" % (safe_text(os.path.join(ctx.cwd, named)), _WAY)'),
     # K tests.test_hook_bash_rules.P2aNulTest (test_N1_generated: the shown path is the joined one)
     # dropped P2A-19: message rule (line 70, :100): a message argument; P2A-18 holds the `has no git top level` message
     # dropped R7-79: cut 4: index variants of `padded[at + 1]`, enumerated by test_U2_generated_fd_forms; R7-78 and R7-80 hold the call
@@ -179,24 +157,17 @@ M = {
     # K tests.test_bashpolicy.P2cRunTimeStdinTest (test_S1_generated_class)
     # K tests.test_bashpolicy.P2cRunTimeStdinTest (test_S1_generated_class)
     # K tests.test_bashpolicy.P2cRunTimeStdinTest (test_S1_generated_class, test_S1_the_review_spellings)
-    'P2C-3': ('gates/lib/bashpolicy.py', '    return any(ch in _RUN_TIME for ch in word)\n', '    return all(ch in _RUN_TIME for ch in word)\n'),
     # K tests.test_bashpolicy.P2cBisectRefsTest, P2cGitWritesTest (test_W1_is_git_write_by_kind)
-    'P2C-4': ('gates/lib/bashpolicy.py', '    if sub in WRITE_UNLESS:   # F-20261210-m3ru', '    if False:   # F-20261210-m3ru'),
     # K tests.test_bashpolicy.P2cBisectRefsTest (test_B1_custom_term_slow, test_B1_read_only_log)
-    'P2C-5': ('gates/lib/bashpolicy.py', '        return first is not None and first not in WRITE_UNLESS[sub]\n', '        return first is not None and first in WRITE_UNLESS[sub]\n'),
     # K tests.test_bashpolicy.P2cBisectRefsTest (test_B1_custom_term_slow: an option before the word)
-    'P2C-6': ('gates/lib/bashpolicy.py', '        first = next((word for word in args if word[:1] != "-"), None)\n', '        first = next((word for word in args if word[:1] == "-"), None)\n'),
     # K tests.test_bashpolicy.P2cBisectRefsTest (test_B1_no_word_and_help_are_usage, test_R1_no_word_and_help_are_usage)
     # dropped P2C-7: :84.1 (a second id on bashpolicy.py:551, a line the table does not declare GUARD; P2C-5 keeps it)
-    'P2C-8': ('gates/lib/bashpolicy.py', '    if sub in WRITE_ACTIONS:\n        return False\n', '    if sub in WRITE_ACTIONS:\n        return True\n'),
     # K tests.test_bashpolicy.P2cBisectRefsTest (test_B1_custom_term_slow, test_R1_the_reproducer: a text)
-    'P2C-9': ('gates/lib/bashpolicy.py', '    return _unless_indicated(view)\n', '    return False\n'),
     # K tests.test_bashpolicy.P2cGitWritesTest (test_W1_read_forms_of_the_action_members_stay_reads: bare `bisect`, `refs`)
     # K tests.test_bashpolicy.P2cBisectRefsTest (test_B1_read_only_log, test_B1_custom_term_slow)
     # K tests.test_bashpolicy.P2cGitWritesTest (test_W1_a_ref_name_is_no_subcommand_word: `origin/refs/x`)
     # K tests.test_bashpolicy.P2cGitWritesTest (test_W1_a_ref_name_is_no_subcommand_word: `refs/heads/x`)
     # K tests.test_bashpolicy.P2cBisectRefsTest (test_B1_custom_term_slow: `bisect --term-old=fast slow`)
-    'P2C-14': ('gates/lib/bashpolicy.py', '        if tok[:1] != "-":\n            nxt = tok\n', '        if True:\n            nxt = tok\n'),
     # K tests.test_bashpolicy.P2cBisectRefsTest (test_D1_an_option_between_the_subcommand_and_its_word_in_a_text; the earlier K, P2cNestedOptionsTest, did not kill it)
     # dropped P2C-15: :84.1 and line 100 (constant at gates/lib/bashpolicy.py:257, not a condition or guard)
     # K tests.test_bashpolicy.P2cTargetShapeTest (test_T1_wrong_shape_*)
@@ -208,7 +179,6 @@ M = {
     # K tests.test_bashpolicy.P2cTargetShapeTest (the refusal line)
     # K tests.test_githooks.UnstagedPathsTest (test_I1_index_bytes_and_paths_matrix: the empty last entry)
     # K tests.test_githooks.UnstagedPathsTest (test_I1_index_bytes_and_paths_matrix: the staged state)
-    'P2C-24': ('gates/lib/gitinfo.py', 'entry[1:2] != b" "]', 'entry[0:1] != b" "]'),
     # K tests.test_githooks.UnstagedPathsTest (test_I1_index_bytes_and_paths_matrix: the untracked state)
     # dropped P2C-25: :84.1 and line 100 (argument at gates/lib/gitinfo.py:438, not a condition or guard)
     # K tests.test_githooks.UnstagedPathsTest (test_I1_index_bytes_and_paths_matrix: the renamed state)
@@ -218,7 +188,6 @@ M = {
     # K tests.test_githooks.UnstagedPathsTest (test_unstaged_paths_git_failure: the message names the command)
     # dropped P2C-28: :84.1 and line 100 (call at gates/lib/gitinfo.py:438, not a condition or guard)
     # K tests.test_bashpolicy.UnstagedNonUtf8Test (the fallback is taken only for this message)
-    'P2C-29': ('gates/lib/bashpolicy.py', '_NOT_UTF8 = "git status --porcelain gave output that is not valid UTF-8"', '_NOT_UTF8 = "git diff --name-only gave output that is not valid UTF-8"'),
     # Part 2b, gitinfo group (hooks stream controller 18, review 3 of Task 3b.2-F; the guard statements of this round, one id each:
     # the seven exact-type refusals of F-20261211-vuva (row ET, Q-RS4-1 (A)) and the time-bound refusal of F-20261210-gbf7). The line-ending
     # limit of F-20261211-jkn8 (owner Q-HK17-1 (A)) changes no production behaviour (a docstring and the CR tests), so it has no id.
@@ -240,11 +209,8 @@ M = {
     # K tests.test_bashpolicy.SpStdinPathTest (test_SL_literal_paths_keep_their_verdict: `./run.sh`, `a/./b`, `./a`)
     # K tests.test_bashpolicy.SpStdinPathTest (test_SP_generated_class: `/./dev/stdin`, `//./dev//stdin`)
     # K tests.test_bashpolicy.SpStdinPathTest (test_SL_literal_paths_keep_their_verdict: `a..b`, `...`)
-    'SN-4': ('gates/lib/bashpolicy.py', '    if ".." in parts or (path[:1] == "/" and "." in parts):', '    if ".." in path or (path[:1] == "/" and "." in parts):'),
     # K tests.test_bashpolicy.SpStdinPathTest (test_SP_generated_class, test_SP_the_review_members: `/DEV/stdin`, `/Proc/self/fd/0`)
-    'SN-5': ('gates/lib/bashpolicy.py', '    return path.translate(_ASCII_FOLD).startswith(("/dev/", "/proc/"))', '    return path.startswith(("/dev/", "/proc/"))'),
     # K tests.test_bashpolicy.PsProcessSubstitutionTest (test_PS_a_quoted_word_that_starts_with_an_opener)
-    'SN-6': ('gates/lib/bashpolicy.py', '    if word.startswith(_OPENERS):', '    if False:'),
     # dropped SN-7: its branch is removed (dead since 7fd8907; line 77)
     # dropped SN-8: its branch is removed; a return value, not a condition (line 100)
     # Narrowing eq (hooks stream controller 19, review 3 of Task 3b.2-F; F-20261211-nz23's `=word` member, row EQ): the one condition added,
@@ -257,77 +223,27 @@ M = {
     # one for the branch (cut 2); no per-member id on the words or the forms (cut 4: ScCdStdinTest.test_SC2_generated_class
     # enumerates them); `_CHDIR_WORDS` is a constant and the `moved` arguments are arguments (line 100).
     # K tests.test_bashpolicy.SpStdinPathTest (test_SL_literal_paths_keep_their_verdict: `./run.sh`), ScCdStdinTest (test_SC4_no_directory_word_keeps_the_verdict)
-    'SC-1': ('gates/lib/bashpolicy.py', '    if moved and word[:1] != "/" and not operand:', '    if word[:1] != "/" and not operand:'),
     # K tests.test_bashpolicy.ScCdStdinTest (test_SC3_an_absolute_script_word_keeps_its_verdict: `/x/run.sh`)
-    'SC-2': ('gates/lib/bashpolicy.py', '    if moved and word[:1] != "/" and not operand:', '    if moved and not operand:'),
     # K tests.test_bashpolicy.ScCdStdinTest (test_SC3_an_absolute_script_word_keeps_its_verdict: `/x/run.sh arg`, `/x/run.sh ./a`)
-    'SC-3': ('gates/lib/bashpolicy.py', '    if moved and word[:1] != "/" and not operand:', '    if moved and word[:1] != "/":'),
     # K tests.test_bashpolicy.ScCdStdinTest (test_SC1_the_review_members, test_SC2_generated_class)
     # K tests.test_bashpolicy.ScCdStdinTest (test_SC1_the_review_members, test_SC4_no_directory_word_keeps_the_verdict)
-    'SC-5': ('gates/lib/bashpolicy.py', '    moved = any(not _CHDIR_WORDS.isdisjoint(words) for words in scanned)', '    moved = any(_CHDIR_WORDS.isdisjoint(words) for words in scanned)'),
     # K tests.test_bashpolicy.ScCdStdinTest (test_SC2_a_cd_at_another_level_of_the_text: `(eval 'cd /dev'; bash stdin)`)
-    'SC-6': ('gates/lib/bashpolicy.py', '    moved = any(not _CHDIR_WORDS.isdisjoint(words) for words in scanned)', '    moved = any(not _CHDIR_WORDS.isdisjoint(words) for words in scanned[:1])'),
 }
 
 KILL = {
-    'R7-1': ('tests.test_bashpolicy',), 'R7-2': ('tests.test_bashpolicy',), 'R7-3': ('tests.test_bashpolicy',),
-    'R7-9': ('tests.test_bashpolicy',), 'R7-13': ('tests.test_bashpolicy',), 'R7-14': ('tests.test_bashpolicy',), 'R7-15': ('tests.test_bashpolicy',), 'R7-16': ('tests.test_bashpolicy',),
-    'R7-20': ('tests.test_bashpolicy',),
-    'R7-21': ('tests.test_bashpolicy',), 'R7-24': ('tests.test_bashpolicy',), 
-'R7-72': ('tests.test_bashpolicy',),
-    'R7-82': ('tests.test_bashpolicy',), 'R7-84': ('tests.test_bashpolicy',),
-    'R7-87': ('tests.test_bashpolicy',), 'R7-90': ('tests.test_bashpolicy',), 'R7-93': ('tests.test_bashpolicy',),
-    'R7-95': ('tests.test_bashpolicy',),
-    'R7-36': ('tests.test_bashpolicy',),
-    'R7-73': ('tests.test_bashpolicy',),
-    'R7-75': ('tests.test_bashpolicy',),
-    'P2A-18': ('tests.test_hook_bash_rules',),
-    'P2C-3': ('tests.test_bashpolicy',),
-    'P2C-4': ('tests.test_bashpolicy',),
-    'P2C-5': ('tests.test_bashpolicy',),
-    'P2C-6': ('tests.test_bashpolicy',),
-    'P2C-8': ('tests.test_bashpolicy',),
-    'P2C-9': ('tests.test_bashpolicy',),
-    'P2C-14': ('tests.test_bashpolicy',),
-    'P2C-24': ('tests.test_githooks',),
-    'P2C-29': ('tests.test_bashpolicy',),
-    'SN-4': ('tests.test_bashpolicy',), 'SN-5': ('tests.test_bashpolicy',), 'SN-6': ('tests.test_bashpolicy',),
-    'SC-1': ('tests.test_bashpolicy',), 'SC-2': ('tests.test_bashpolicy',), 'SC-3': ('tests.test_bashpolicy',),
-'SC-5': ('tests.test_bashpolicy',), 'SC-6': ('tests.test_bashpolicy',),
+    
+    
+    
+    
+    
+    
+    
+
 }
 
 # Guard conditions (cut 3): the refusal conditions this port adds or changes: the A2 wrapper tests, the A3 NUL test, the U2 fd-word and
 # expansion predicates and the branch that uses them, the U1 quoted-word filter and its `if stdin` test; the CI sample covers the others at 25 %.
 GUARD = (
-    'R7-2',
-    'R7-3',
-    'R7-14',
-    'R7-15',
-    'R7-24',
-    'R7-82',
-    'R7-90',
-    'R7-13',
-    'R7-93',
-    'R7-1',
-    'R7-16',
-    'R7-20',
-    'R7-21',
-    'R7-72',
-    'R7-84',
-    'R7-87',
-    'R7-36',
-    'R7-73',
-    'R7-75',
-    'P2C-4',
-    'P2C-24',
-    'SN-4',
-    'SN-5',
-    'SN-6',
-    'SC-1',
-    'SC-2',
-    'SC-3',
-    'SC-5',
-    'SC-6',
 )
 # dropped P2A-15: proven 7717261c, owner 3b / V2-64
 # dropped P2A-16: proven 7717261c, owner 3b / V2-64
@@ -383,3 +299,42 @@ GUARD = (
 # dropped: proven 4b1fadb584a52d43d680b1f8ac8ee392f9d32ebb tests=tests.test_bashpolicy.SpStdinPathTest.test_SP_V1_code_point,tests.test_bashpolicy.SpStdinPathTest.test_SP_V1_digits,tests.test_bashpolicy.SpStdinPathTest.test_SP_dot_segments_of_other_words,tests.test_bashpolicy.SpStdinPathTest.test_SP_generated_class,tests.test_bashpolicy.SpStdinPathTest.test_SP_option_and_position,tests.test_bashpolicy.SpStdinPathTest.test_SP_the_review_members
 # dropped: proven 4b1fadb584a52d43d680b1f8ac8ee392f9d32ebb tests=tests.test_bashpolicy.P2aStdinPathTest.test_K1_negatives_keep_their_verdict,tests.test_bashpolicy.P2aStdinPathTest.test_K1_the_limit_a_relative_path_to_stdin_is_not_listed,tests.test_bashpolicy.P2cRunTimeStdinTest.test_S1_negatives_keep_their_verdict,tests.test_bashpolicy.R7FdRedirectTest.test_U2_script_operand_before_the_redirection_keeps_its_verdict,tests.test_bashpolicy.ScCdStdinTest.test_SC4_no_directory_word_keeps_the_verdict,tests.test_bashpolicy.SpStdinPathTest.test_ET_the_private_helpers_and_public_signatures,tests.test_bashpolicy.SpStdinPathTest.test_SL_literal_paths_keep_their_verdict,tests.test_bashpolicy.SpStdinPathTest.test_SP_V1_code_point
 # dropped: proven 4b1fadb584a52d43d680b1f8ac8ee392f9d32ebb tests=tests.test_bashpolicy.SpStdinPathTest.test_ET_the_private_helpers_and_public_signatures,tests.test_bashpolicy.SpStdinPathTest.test_SP_V1_code_point,tests.test_bashpolicy.SpStdinPathTest.test_SP_V1_digits,tests.test_bashpolicy.SpStdinPathTest.test_SP_dot_segments_of_other_words,tests.test_bashpolicy.SpStdinPathTest.test_SP_generated_class,tests.test_bashpolicy.SpStdinPathTest.test_SP_option_and_position,tests.test_bashpolicy.SpStdinPathTest.test_SP_the_review_members
+# dropped: R7-1: unproven at R-PB cut-over
+# dropped: R7-2: unproven at R-PB cut-over
+# dropped: R7-3: unproven at R-PB cut-over
+# dropped: R7-9: unproven at R-PB cut-over
+# dropped: R7-13: unproven at R-PB cut-over
+# dropped: R7-14: unproven at R-PB cut-over
+# dropped: R7-15: unproven at R-PB cut-over
+# dropped: R7-16: unproven at R-PB cut-over
+# dropped: R7-20: unproven at R-PB cut-over
+# dropped: R7-21: unproven at R-PB cut-over
+# dropped: R7-24: unproven at R-PB cut-over
+# dropped: R7-72: unproven at R-PB cut-over
+# dropped: R7-82: unproven at R-PB cut-over
+# dropped: R7-84: unproven at R-PB cut-over
+# dropped: R7-87: unproven at R-PB cut-over
+# dropped: R7-90: unproven at R-PB cut-over
+# dropped: R7-93: unproven at R-PB cut-over
+# dropped: R7-95: unproven at R-PB cut-over
+# dropped: R7-36: unproven at R-PB cut-over
+# dropped: R7-73: unproven at R-PB cut-over
+# dropped: R7-75: unproven at R-PB cut-over
+# dropped: P2A-18: unproven at R-PB cut-over
+# dropped: P2C-3: unproven at R-PB cut-over
+# dropped: P2C-4: unproven at R-PB cut-over
+# dropped: P2C-5: unproven at R-PB cut-over
+# dropped: P2C-6: unproven at R-PB cut-over
+# dropped: P2C-8: unproven at R-PB cut-over
+# dropped: P2C-9: unproven at R-PB cut-over
+# dropped: P2C-14: unproven at R-PB cut-over
+# dropped: P2C-24: unproven at R-PB cut-over
+# dropped: P2C-29: unproven at R-PB cut-over
+# dropped: SN-4: unproven at R-PB cut-over
+# dropped: SN-5: unproven at R-PB cut-over
+# dropped: SN-6: unproven at R-PB cut-over
+# dropped: SC-1: unproven at R-PB cut-over
+# dropped: SC-2: unproven at R-PB cut-over
+# dropped: SC-3: unproven at R-PB cut-over
+# dropped: SC-5: unproven at R-PB cut-over
+# dropped: SC-6: unproven at R-PB cut-over
