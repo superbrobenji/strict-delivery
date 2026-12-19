@@ -13,7 +13,7 @@ from gates.lib import gitinfo
 from gates.lib.result import GateError, GitNotFound, safe_text
 from gates.tools import githooks
 from tests import helpers
-from tests.helpers import GitIsolatedTestCase, git, make_repo, minimal_config, commit_all
+from tests.helpers import GitIsolatedTestCase, add_claude_block, git, make_repo, minimal_config, commit_all
 
 SRC = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FRAMEWORK = githooks.framework_dir()
@@ -45,6 +45,7 @@ class Repo(GitIsolatedTestCase):
             cfg["commands"] = commands
         make_repo(d, cfg)
         ignore_generated_index(d)
+        add_claude_block(d)   # Rq-4-3: run_all.version needs the CLAUDE.md block (committed with "files" below)
         with open(os.path.join(d, "a.txt"), "w", encoding="utf-8") as fh:
             fh.write("one\n")
         commit_all(d, "files")

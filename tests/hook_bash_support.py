@@ -9,7 +9,7 @@ import subprocess
 
 from gates.lib import session
 from tests import hookrun
-from tests.helpers import GitIsolatedTestCase, commit_all, git, make_repo, minimal_config
+from tests.helpers import GitIsolatedTestCase, add_claude_block, commit_all, git, make_repo, minimal_config
 
 
 FW = hookrun.FW
@@ -60,6 +60,7 @@ class HookCase(GitIsolatedTestCase):
         cfg["commands"] = {"test": "echo ran >> %s" % self.marker}
         make_repo(self.R, cfg)
         ignore_generated_index(self.R)
+        add_claude_block(self.R)   # Rq-4-3: run_all.version needs the CLAUDE.md block (committed with "a" below)
         write(os.path.join(self.R, "a.txt"), "one\n")
         commit_all(self.R, "a")
         git(self.R, "checkout", "-q", "-b", "feat")

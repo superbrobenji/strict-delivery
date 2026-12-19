@@ -4128,6 +4128,8 @@ class MemberOracleTest(Base):
         of test_upgrade.py, F-20261214-ffug)
      31 test_upgrade_apply.py snap_safe(path): the same shape with the file bytes, an unreadable file by mode and size
         (TestPlanCheckMoment.test_plan_check_moment_generated, F-20261214-ffug)
+     32 test_init_e2e.py tree_hash(root): name, mode and bytes of every entry, ``.git`` included except its index file, plus
+        the text of ``ls-files -s`` (content-level; InitE2ETest.test_collision_writes_nothing, F-20261216-fzpk)
      Members 15-23 and 25 are checked by running the real test itself on a stat-dirty fixture (``run_real``). The complete list,
      per test with the checked non-members and their reasons, is LISTED_TESTS; ``test_member_list_is_complete`` compares
      it per test (a test that names an oracle pattern itself or through a helper of its file), not per file.
@@ -4355,6 +4357,14 @@ class MemberOracleTest(Base):
         from tests import test_upgrade_apply
         self.immune(test_upgrade_apply.snap_safe)
 
+    # Member 32 (F-20261216-fzpk): the snapshot of test_collision_writes_nothing reads every entry of the repository, the git
+    # directory included, except the index file, which it replaces by the text of ``ls-files -s`` (a content-level member,
+    # checked as members 26 and 27 are: immune to the probes, and it sees a change of what the index holds).
+    def test_member32_init_e2e_tree_hash(self):  # tests/test_init_e2e.py tree_hash(root)
+        from tests import test_init_e2e
+        self.immune(test_init_e2e.tree_hash, teeth=False)
+        self.index_teeth(test_init_e2e.tree_hash)
+
     def run_member(self, number):
         """Members 15-23 and 25: the real test, by the table ``REAL_MEMBERS`` (module, class, test method)."""
         module, cls, name = REAL_MEMBERS[number]
@@ -4408,7 +4418,7 @@ class MemberOracleTest(Base):
             with self.subTest(key):
                 self.assertRegex(label, r"^(M\d+|N-(env|own-mtime|plain-dir|tree-without-git|exists|state-file"
                                         r"|writes-index|call-form|reads-mtime))$")
-        self.assertEqual(sorted({int(v[1:]) for v in LISTED_TESTS.values() if v.startswith("M")}), list(range(1, 32)))
+        self.assertEqual(sorted({int(v[1:]) for v in LISTED_TESTS.values() if v.startswith("M")}), list(range(1, 33)))
 
     def test_oracle_closure_has_teeth_for_every_branch(self):
         """F-20261126-eid2: every branch of the call closure of ``oracle_tests`` (which functions a test reaches by name):
@@ -4814,4 +4824,7 @@ LISTED_TESTS = {
     "test_upgrade_apply.py::TestPlanCheckMoment.test_plan_check_moment_generated": "M31",
     "test_upgrade_apply.py::TestExtrasApply.test_apply_writes_nothing_under_the_framework": "N-plain-dir",
     "test_upgrade_apply.py::TestNever.test_apply_never_commits_or_touches_settings": "N-reads-mtime",
+    # test_init_e2e (Task 4e.3, F-20261216-fzpk): test_collision_writes_nothing compares tree_hash, which reads every entry
+    # of the repository, the git directory included, except the index file (replaced by the text of ``ls-files -s``): member 32
+    "test_init_e2e.py::InitE2ETest.test_collision_writes_nothing": "M32",
 }

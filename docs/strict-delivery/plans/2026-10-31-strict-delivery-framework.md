@@ -5067,7 +5067,7 @@ May run in parallel with Task 4e.2 (disjoint files) once Task 4e.1 is committed,
     - The expected proposals are written as literals from Task C1.2's table, never computed by `detect`.
   - `repo_fixtures.superpowers(root)` (two tracked documents and a referencing README) and `repo_fixtures.colliding(root)` (the same plus an existing `docs/strict-delivery/specs/<same name>`).
   - The end-to-end flow per layout:
-    1. `make_repo`;
+    1. `repo_fixtures.fresh_repo` (`make_repo`, then the committed config removed, so `init` reads an uninitialised repository; decision (owner delegation) 2026-12-16, review C203);
     2. builder;
     3. `init questions --json` proposals equal the literals;
     4. an answers file with every required key (F-B4p-12):
@@ -6258,7 +6258,7 @@ Starts only when every other stream of the program has merged into `main` (inclu
 
 **Interfaces:**
 - Consumes:
-  - block 4: `init` (non-interactive, answers file, profile) and `tests/repo_fixtures.py`, read and not changed. One fixture is used, the python one, because §14 says "the same fixture repository".
+  - block 4: `init` (non-interactive, answers file, profile) and `tests/repo_fixtures.py`, read and not changed. It builds its fixture with `repo_fixtures.fresh_repo` (an uninitialised repository) and writes the answers file with `repo_fixtures.answers_text` (the YAML emitter cannot write `subagents: {}`); decision (owner delegation) 2026-12-16, review C203. One fixture is used, the python one, because §14 says "the same fixture repository".
   - block 3: `python3 -m gates hook <event>`, and `run_all.version`.
   - block 5: `context.enforced`, `gate_context`.
   - this block: `gate_checkpoint`, `gate_evidence`.

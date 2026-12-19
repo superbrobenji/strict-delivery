@@ -25,8 +25,8 @@ from gates.lib.result import GateError, Line, Result
 from gates.tools import githooks
 from tests import hookrun
 from tests.test_plugin_manifest import NOT_FINITE, NOT_FINITE_BODIES, V2_ROWS
-from tests.helpers import (E128, TOP, GitIsolatedTestCase, check_root_forms, commit_all, git, make_repo,
-                           minimal_config, root_forms, write_record)
+from tests.helpers import (E128, TOP, GitIsolatedTestCase, add_claude_block, check_root_forms, commit_all, git,
+                           make_repo, minimal_config, root_forms, watched, write_record)
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SEVEN = ("schema", "register", "decisions", "claims", "cites", "evidence", "index")   # the gates of standard and strict (Rq-5-3)
@@ -36,10 +36,11 @@ UNSET = object()
 HAS_EG = hasattr(builtins, "ExceptionGroup")
 PASS7 = "".join("PASS %s.ok\n" % g for g in SEVEN)
 VERSION_PASS = "PASS run_all.version\n"   # Task 3d.1: the last line; config framework_version "0.0.0" = the plugin's
-# the 47 lines the seven real gates give on a valid strict fixture repository, written by hand (as in O4)
+# the 49 lines the seven real gates give on a valid strict fixture repository, written by hand (as in O4)
 REAL_PASS = ("PASS schema.kinds\nPASS schema.config\nPASS schema.decision\nPASS schema.finding\nPASS schema.claim\n"
              "PASS schema.request\nPASS schema.streams\nPASS schema.context\nPASS schema.status\nPASS schema.sync-log\nPASS schema.merged-log\nPASS schema.breakdown\n"
              "PASS schema.overview\nPASS schema.in-force\nPASS schema.decision-index\nPASS schema.finding-index\nPASS schema.mutation-transcript\nPASS schema.review-report\n"
+             "PASS schema.claude-block\nPASS schema.gitignore-block\n"
              "PASS register.schema\nPASS register.store\nPASS register.base\nPASS register.transition\n"
              "PASS register.evidence\nPASS register.epic\nPASS register.report\n"
              "PASS decisions.schema\nPASS decisions.store\nPASS decisions.base\nPASS decisions.landed\n"
@@ -83,10 +84,31 @@ class RunAllCase(GitIsolatedTestCase):
         self._dirs = itertools.count()
 
     # ---- fixtures
-    def fixture(self, profile="strict", config=None):
+    def fixture(self, profile="strict", config=None, block=True):
+        """A repository the real gates pass on. ``block``: it holds the CLAUDE.md managed block at the version of the
+        plugin installed now, committed (Rq-4-3: ``run_all.version`` fails without it; the stale-pin class of the plan)."""
         d = os.path.join(self.tmp, "repo%d" % next(self._dirs))
         os.mkdir(d)
-        return ignore_generated(make_repo(d, config if config is not None else dict(minimal_config(), profile=profile)))
+        root = make_repo(d, config if config is not None else dict(minimal_config(), profile=profile))
+        if block:
+            add_claude_block(root, commit=True)
+        return ignore_generated(root)
+
+    def plugin_dir(self, body, name="fw"):
+        """A framework directory whose plugin.json is ``body`` (bytes, or an object dumped as JSON; None: no file);
+        ``plugin.framework_dir`` is patched to it for the rest of the test."""
+        d = os.path.join(self.tmp, name + str(next(self._dirs)))
+        os.makedirs(os.path.join(d, ".claude-plugin"))
+        # Task 4a.2: config.load reads <framework>/profiles/<p>.yml, so a framework fixture carries the real profiles
+        shutil.copytree(os.path.join(REPO, "profiles"), os.path.join(d, "profiles"))
+        if body is not None:
+            data = body if isinstance(body, bytes) else json.dumps(body).encode("utf-8")
+            with open(os.path.join(d, ".claude-plugin", "plugin.json"), "wb") as fh:
+                fh.write(data)
+        patcher = mock.patch.object(plugin, "framework_dir", return_value=d)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return d
 
     # ---- patching of dict entries, restored after the test (only the keys touched, never a whole sys.modules)
     def put(self, d, key, value):
@@ -374,7 +396,7 @@ class IndexThroughGithooksTest(RunAllCase):
         cfg = dict(minimal_config(), profile=profile)
         if profile == "strict":
             cfg["commands"] = {"test": "echo ran >> " + marker}
-        make_repo(root, cfg)
+        add_claude_block(make_repo(root, cfg), commit=True)   # Rq-4-3: run_all.version needs the block (the stale-pin class)
         git(root, "checkout", "-q", "-b", "feat")
         with open(os.path.join(root, ".git", "info", "exclude"), "a", encoding="utf-8") as fh:
             fh.write("".join(p + "\n" for p in INDEX_ORDER if p not in missing))
@@ -1005,7 +1027,7 @@ class BaseTest(RunAllCase):
         os.mkdir(parent)
         repo = os.path.join(parent, value)
         os.mkdir(repo)
-        ignore_generated(make_repo(repo, dict(minimal_config(), profile="strict")))
+        ignore_generated(add_claude_block(make_repo(repo, dict(minimal_config(), profile="strict")), commit=True))
         cwd = os.getcwd()
         self.addCleanup(os.chdir, cwd)
         os.chdir(parent)
@@ -1238,10 +1260,11 @@ class ArgvTest(RunAllCase):
 
     def test_root_forms(self):  # A5
         self.all_pass()
-        top = make_repo(self.work)
+        top = add_claude_block(make_repo(self.work), commit=True)   # committed: the worktree form checks it out
         forms = root_forms(self.tmp, top)
         nested = [p for n, p, v in forms if n == "nested"][0]
         write_record(nested, CONFIG, minimal_config())
+        add_claude_block(nested)
         for name, path, verdict in forms:
             with self.subTest(form=name):
                 del self.seen[:]
@@ -1305,7 +1328,7 @@ class ArgvTest(RunAllCase):
                 self.assertEqual(got, want)
         out, code = self.sub(["--root", root, "--base", "HEAD"])
         self.assertEqual(code, 0)
-        self.assertEqual(len(out.splitlines()), 48)   # the 47 real-gate lines (six more kinds, P2.2; the context kind, Rq-5-2; the two evidence kinds, Rq-6-2; the two evidence lines, Rq-6-3; the four index lines, Rq-5-3: 43 + 4) and the version line
+        self.assertEqual(len(out.splitlines()), 50)   # the 49 real-gate lines (six more kinds, P2.2; the context kind, Rq-5-2; the two evidence kinds, Rq-6-2; the two evidence lines, Rq-6-3; the four index lines, Rq-5-3: 43 + 4; the two block kinds, Rq-4-2: 47 + 2) and the version line
 
 
 class ConfigTest(RunAllCase):
@@ -1373,6 +1396,7 @@ class OutputTest(RunAllCase):
                 "PASS schema.merged-log\nPASS schema.breakdown\n"
                 "PASS schema.overview\nPASS schema.in-force\nPASS schema.decision-index\n"
                 "PASS schema.finding-index\nPASS schema.mutation-transcript\nPASS schema.review-report\n"
+                "PASS schema.claude-block\nPASS schema.gitignore-block\n"
                 "PASS register.schema\nPASS register.store\nPASS register.base\nPASS register.transition\n"
                 "PASS register.evidence\nPASS register.epic\nPASS register.report\n"
                 "PASS decisions.schema\nPASS decisions.store\nPASS decisions.base\nPASS decisions.landed\n"
@@ -1392,22 +1416,6 @@ class VersionLineTest(RunAllCase):
     MISMATCH = ("FAIL run_all.version: framework_version 0.1.0 does not match the plugin version 0.0.0; "
                 "run /strict-delivery:upgrade\n")
     PM = ".claude-plugin/plugin.json"
-
-    def plugin_dir(self, body, name="fw"):
-        """A framework directory whose plugin.json is ``body`` (bytes, or an object dumped as JSON; None: no file);
-        ``plugin.framework_dir`` is patched to it for the rest of the test."""
-        d = os.path.join(self.tmp, name + str(next(self._dirs)))
-        os.makedirs(os.path.join(d, ".claude-plugin"))
-        # Task 4a.2: config.load reads <framework>/profiles/<p>.yml, so a framework fixture carries the real profiles
-        shutil.copytree(os.path.join(REPO, "profiles"), os.path.join(d, "profiles"))
-        if body is not None:
-            data = body if isinstance(body, bytes) else json.dumps(body).encode("utf-8")
-            with open(os.path.join(d, ".claude-plugin", "plugin.json"), "wb") as fh:
-                fh.write(data)
-        patcher = mock.patch.object(plugin, "framework_dir", return_value=d)
-        patcher.start()
-        self.addCleanup(patcher.stop)
-        return d
 
     def test_version_line_passes_when_equal(self):  # A1; Q-B2plan-24 (a)
         self.all_pass()
@@ -1610,6 +1618,347 @@ class VersionLineTest(RunAllCase):
                                       "not of the form X.Y.Z\n")
 
 
+class VersionBlockTest(RunAllCase):
+    """Request Rq-4-3, rows T1-T19 (plan P:4153): ``run_all.version`` also requires the CLAUDE.md managed block at the
+    plugin's version and, when ``.github/workflows/strict-delivery.yml`` is framework-managed (its generated header), its
+    pin. Fake gates run (``all_pass``), so the last line is the only variable; every expected text is written by hand."""
+    MISSING = "FAIL run_all.version: CLAUDE.md managed block missing; run /strict-delivery:init\n"
+    NOT_READ = "FAIL run_all.version: CLAUDE.md cannot be read: %s\n"
+    WF = ".github/workflows/strict-delivery.yml"
+    WF_NOT_READ = "FAIL run_all.version: .github/workflows/strict-delivery.yml cannot be read: %s\n"
+    NOT_MANAGED = "exists and is not framework-managed"
+    PASS_LINE = "PASS run_all.version\n"
+    HAND = "<!-- strict-delivery:begin schema=claude-block/1 version=%s -->\nbody\n<!-- strict-delivery:end -->\n"
+    SHA = "0123456789abcdef0123456789abcdef01234567"
+
+    def setUp(self):
+        super().setUp()
+        self.all_pass()
+
+    # ---- helpers
+    def write(self, root, rel, data):
+        path = os.path.join(root, *rel.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as fh:
+            fh.write(data if isinstance(data, bytes) else data.encode("utf-8"))
+        return path
+
+    def bare(self, root_text=None, **kw):
+        """A fixture repository with no CLAUDE.md (``root_text``: then a CLAUDE.md holding it)."""
+        root = self.fixture(block=False, **kw)
+        if root_text is not None:
+            self.write(root, "CLAUDE.md", root_text)
+        return root
+
+    def line(self, root):
+        """``(the version line, exit code)`` of run_all on ``root``; the seven fake gates' lines come first."""
+        out, code = self.run_main(["--root", root])
+        self.assertTrue(out.startswith(PASS7), out)
+        return out[len(PASS7):], code
+
+    def managed_workflow(self, pin, base="main"):
+        from gates.lib import templates
+        return templates.ci_workflow({"base_branch": base}, pin, "o/n")
+
+    def v01(self):
+        """The installed plugin is version 0.1.0 from here on; returns the config of a repository at that version."""
+        self.plugin_dir({"version": "0.1.0", "repository": "https://github.com/o/n"})
+        return dict(minimal_config(), framework_version="0.1.0")
+
+    # ---- T1-T5: the block
+    def test_version_claude_md_absent(self):  # T1
+        root = self.bare()
+        self.assertFalse(os.path.lexists(os.path.join(root, "CLAUDE.md")))
+        self.assertEqual(self.line(root), (self.MISSING, 1))
+        out, code = self.run_main(["--json", "--root", root])
+        self.assertEqual(json.loads(out)["lines"][-1], {"status": "FAIL", "id": "run_all.version",
+                                                         "reason": "CLAUDE.md managed block missing; run /strict-delivery:init"})
+
+    def test_version_block_missing(self):  # T2
+        for label, text in (("plain text", "# Notes\n\nno block here\n"), ("empty", ""),
+                            ("a marker-free html comment", "<!-- strict-delivery is great -->\n")):
+            with self.subTest(label):
+                self.assertEqual(self.line(self.bare(text)), (self.MISSING, 1))
+
+    def test_version_block_matches(self):  # T3
+        self.assertEqual(self.line(self.fixture()), (self.PASS_LINE, 0))
+        with self.subTest("text around the block"):
+            root = self.bare("# Mine\n\n" + self.HAND % "0.0.0" + "\ntail\n")
+            self.assertEqual(self.line(root), (self.PASS_LINE, 0))
+        with self.subTest("another plugin version, the block written at it"):
+            root = self.fixture(config=self.v01())
+            with open(os.path.join(root, "CLAUDE.md"), encoding="utf-8") as fh:
+                self.assertIn("version=0.1.0 -->", fh.read())
+            self.assertEqual(self.line(root), (self.PASS_LINE, 0))
+
+    def test_version_block_differs(self):  # T4
+        for version in ("0.0.1", "0.1.0", "1.0.0", "10.0.0"):
+            with self.subTest(version=version):
+                root = self.bare(self.HAND % version)
+                self.assertEqual(self.line(root), (
+                    "FAIL run_all.version: CLAUDE.md managed block version %s does not match the plugin version 0.0.0; "
+                    "run /strict-delivery:upgrade\n" % version, 1))
+        with self.subTest("framework_version is judged first, as before"):
+            root = self.bare(self.HAND % "0.0.1", config=dict(minimal_config(), framework_version="0.1.0"))
+            self.assertEqual(self.line(root), (VersionLineTest.MISMATCH, 1))
+        with self.subTest("the plugin moved on"):
+            self.v01()
+            root2 = self.fixture(config=dict(minimal_config(), framework_version="0.1.0"), block=False)
+            add_claude_block(root2, version="0.0.0", commit=True)
+            self.assertEqual(self.line(root2), (
+                "FAIL run_all.version: CLAUDE.md managed block version 0.0.0 does not match the plugin version 0.1.0; "
+                "run /strict-delivery:upgrade\n", 1))
+
+    def test_version_block_malformed(self):  # T5
+        good = self.HAND % "0.0.0"
+        rows = (
+            ("two blocks", good + good, "CLAUDE.md: block: more than one begin marker"),
+            ("no end marker", good.split("\n")[0] + "\nbody\n", "CLAUDE.md: block: no end marker"),
+            ("end only", "<!-- strict-delivery:end -->\n", "CLAUDE.md: block: end marker before begin marker: line 1"),
+            ("end before begin", "<!-- strict-delivery:end -->\n" + good,
+             "CLAUDE.md: block: end marker before begin marker: line 1"),
+            ("begin without a version", "<!-- strict-delivery:begin schema=claude-block/1 -->\nx\n<!-- strict-delivery:end -->\n",
+             "CLAUDE.md: block: begin marker malformed: line 1"),
+            ("end marker with a tail", good.replace("end -->", "end x -->"),
+             "CLAUDE.md: block: end marker malformed: line 3"),
+            ("two ends", good + "<!-- strict-delivery:end -->\n", "CLAUDE.md: block: more than one end marker"),
+        )
+        for label, text, why in rows:
+            with self.subTest(label):
+                self.assertEqual(self.line(self.bare(text)), ("FAIL run_all.version: %s\n" % why, 1))
+
+    def test_version_block_numeric_4301(self):  # T17
+        for digits in (4300, 4301):
+            # a leading zero is not X.Y.Z; a 4301-digit major is X.Y.Z, so it is a mismatch; neither converts to int
+            for label, version, tail in (("leading zero", "0" + "1" * digits + ".0.0", "is not of the form X.Y.Z"),
+                                         ("well formed", "1" * digits + ".0.0", "does not match the plugin version 0.0.0")):
+                with self.subTest(digits=digits, kind=label):
+                    root = self.bare(self.HAND % version)
+                    got, code = self.line(root)
+                    self.assertEqual(code, 1)
+                    self.assertEqual(got, "FAIL run_all.version: CLAUDE.md managed block version %s %s; run "
+                                          "/strict-delivery:upgrade\n"
+                                     % (version, tail))
+
+    def test_version_block_non_ascii_digits(self):  # T18: the begin marker takes ASCII digits only, on every interpreter
+        for label, digit in (("arabic-indic one", "١"), ("fullwidth zero", "０"), ("devanagari two", "२")):
+            with self.subTest(label):
+                root = self.bare(self.HAND % ("0.0." + digit))
+                self.assertEqual(self.line(root), ("FAIL run_all.version: CLAUDE.md: block: begin marker malformed: "
+                                                   "line 1\n", 1))
+        with self.subTest("leading zero is ASCII but not X.Y.Z"):
+            self.assertEqual(self.line(self.bare(self.HAND % "00.0.0")), (
+                "FAIL run_all.version: CLAUDE.md managed block version 00.0.0 is not of the form X.Y.Z; "
+                "run /strict-delivery:upgrade\n", 1))
+
+    # ---- T6-T10, T14: paths, as one generated matrix; the named tests run its slices
+    def path_states(self):
+        return ("absent", "regular", "directory", "symlink-inside", "symlink-outside", "fifo", "non-utf8-content",
+                "non-utf8-name")
+
+    def make_state(self, role, state, root):
+        """Put ``state`` at the path of ``role`` in the repository ``root``; returns ``(root to run on, skip reason)``."""
+        rel = {"claude": "CLAUDE.md", "workflow": self.WF, "root": None}[role]
+        good = {"claude": self.HAND % "0.1.0", "workflow": self.managed_workflow("v0.1.0")}.get(role)
+        if role == "root":
+            return self.make_root_state(state, root)
+        path = os.path.join(root, *rel.split("/"))
+        if state == "absent":
+            pass
+        elif state == "regular":
+            self.write(root, rel, good)
+        elif state == "directory":
+            os.makedirs(path)
+        elif state == "symlink-inside":
+            self.write(root, "real-target.txt", good)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            os.symlink(os.path.join(root, "real-target.txt"), path)
+        elif state == "symlink-outside":
+            outside = os.path.join(self.tmp, "outside%d.txt" % next(self._dirs))
+            self.write(self.tmp, os.path.basename(outside), good)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            os.symlink(outside, path)
+        elif state == "fifo":
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            os.mkfifo(path)
+        elif state == "non-utf8-content":
+            self.write(root, rel, b"\xff\xfe\x80\n" + good.encode("utf-8"))
+        elif state == "non-utf8-name":
+            self.write(root, rel, good)
+            odd = os.path.join(os.fsencode(os.path.dirname(path)), os.fsencode(os.path.basename(path)) + b"\xff")
+            try:
+                with open(odd, "wb") as fh:
+                    fh.write(b"x")
+            except OSError as e:
+                return root, "this file system refuses a name that is not UTF-8 (%s)" % type(e).__name__
+        return root, None
+
+    def make_root_state(self, state, root):
+        if state == "absent":
+            return os.path.join(self.tmp, "no-such-root"), None
+        if state == "regular":
+            return self.write(self.tmp, "root-file%d" % next(self._dirs), b"x"), None
+        if state == "directory":
+            return root, None
+        if state in ("symlink-inside", "symlink-outside"):
+            link = os.path.join(root if state == "symlink-inside" else self.tmp, "rootlink%d" % next(self._dirs))
+            os.symlink(root, link)
+            return link, None
+        if state == "fifo":
+            path = os.path.join(self.tmp, "rootfifo%d" % next(self._dirs))
+            os.mkfifo(path)
+            return path, None
+        odd = os.path.join(os.fsencode(self.tmp), b"odd%d\xff" % next(self._dirs))
+        try:
+            os.mkdir(odd)
+        except OSError as e:
+            return root, "this file system refuses a name that is not UTF-8 (%s)" % type(e).__name__
+        copy = os.path.join(odd, b"repo")
+        shutil.copytree(os.fsencode(root), copy, symlinks=True)
+        return os.fsdecode(copy), None
+
+    def expected(self, role, state):
+        """The (version line, exit code) by hand; ``None`` for a row whose verdict is run_all's own input failure."""
+        if role == "claude":
+            return {"absent": (self.MISSING, 1), "regular": (self.PASS_LINE, 0),
+                    "directory": (self.NOT_READ % self.NOT_MANAGED, 1),
+                    "symlink-inside": (self.NOT_READ % "is a symlink", 1),
+                    "symlink-outside": (self.NOT_READ % "is a symlink", 1),
+                    "fifo": (self.NOT_READ % self.NOT_MANAGED, 1),
+                    "non-utf8-content": (self.NOT_READ % self.NOT_MANAGED, 1),
+                    "non-utf8-name": (self.PASS_LINE, 0)}[state]
+        if role == "workflow":
+            return {"absent": (self.PASS_LINE, 0), "regular": (self.PASS_LINE, 0),
+                    "directory": (self.WF_NOT_READ % self.NOT_MANAGED, 1),
+                    "symlink-inside": (self.WF_NOT_READ % "is a symlink", 1),
+                    "symlink-outside": (self.WF_NOT_READ % "is a symlink", 1),
+                    "fifo": (self.WF_NOT_READ % self.NOT_MANAGED, 1),
+                    "non-utf8-content": (self.WF_NOT_READ % self.NOT_MANAGED, 1),
+                    "non-utf8-name": (self.PASS_LINE, 0)}[state]
+        # root/non-utf8-name has no version line: git's toplevel is not UTF-8, which is run_all's own input failure
+        return {"directory": (self.PASS_LINE, 0), "symlink-inside": (self.PASS_LINE, 0),
+                "symlink-outside": (self.PASS_LINE, 0)}.get(state)
+
+    def run_rows(self, rows, seed=20261216):
+        """Every ``(role, state)`` row on a fresh repository, in the order of a seeded shuffle; a FIFO is opened by a
+        watched call, so a blocked read fails by name and never hangs."""
+        import random
+        rows = sorted(rows)
+        random.Random(seed).shuffle(rows)
+        cfg = self.v01()
+        for role, state in rows:
+            with self.subTest("%s/%s" % (role, state)):
+                root = self.fixture(config=cfg, block=role != "claude")
+                run_root, why = self.make_state(role, state, root)
+                if why is not None:
+                    self.skipTest(why)
+                status, value = watched(lambda: self.run_main(["--root", run_root]), 20)
+                self.assertEqual(status, "ok", value)
+                out, code = value
+                want = self.expected(role, state)
+                if want is None:   # run_all's own root rule: an input failure, no version line
+                    self.assertEqual(code, 1)
+                    self.assertTrue(out.startswith("FAIL run_all.input: "), out)
+                    self.assertEqual(out.count("\n"), 1)
+                    self.assertNotIn("run_all.version", out)
+                else:
+                    self.assertEqual((out, code), (PASS7 + want[0], want[1]))
+
+    def test_version_path_matrix(self):  # the generated rows: role x state
+        self.run_rows([(r, s) for r in ("claude", "workflow", "root") for s in self.path_states()])
+
+    def test_version_claude_md_symlink(self):  # T6
+        self.run_rows([("claude", "symlink-inside"), ("claude", "symlink-outside")])
+
+    def test_version_claude_md_directory(self):  # T7
+        self.run_rows([("claude", "directory")])
+
+    def test_version_claude_md_fifo(self):  # T8: lstat first; a FIFO is never opened for reading
+        self.run_rows([("claude", "fifo")])
+
+    def test_version_claude_md_not_utf8(self):  # T9
+        self.run_rows([("claude", "non-utf8-content"), ("claude", "non-utf8-name")])
+
+    def test_version_parent_symlink(self):  # T10: the root is read as run_all reads it; a swapped parent fails closed
+        self.run_rows([("root", "symlink-inside"), ("root", "symlink-outside"), ("root", "absent"), ("root", "regular"),
+                       ("root", "fifo")])
+        cfg = self.v01()
+        with self.subTest(".github a symlink to a real directory"):
+            root = self.fixture(config=cfg)
+            real = os.path.join(self.tmp, "realgithub")
+            self.write(self.tmp, "realgithub/workflows/strict-delivery.yml", self.managed_workflow("v0.1.0"))
+            os.symlink(real, os.path.join(root, ".github"))
+            self.assertEqual(self.line(root), (self.WF_NOT_READ % "parent .github is not a directory", 1))
+        with self.subTest(".github/workflows a file"):
+            root = self.fixture(config=cfg)
+            self.write(root, ".github/workflows", b"x")
+            self.assertEqual(self.line(root), (self.WF_NOT_READ % "parent .github/workflows is not a directory", 1))
+        with self.subTest("a relative root and a trailing slash"):
+            root = self.fixture(config=cfg)
+            cwd = os.getcwd()
+            self.addCleanup(os.chdir, cwd)
+            os.chdir(root)
+            for given in (".", root + "/"):
+                self.assertEqual(self.run_main(["--root", given]), (PASS7 + self.PASS_LINE, 0))
+
+    # ---- T11-T14: the workflow
+    def test_version_workflow_pin_matches(self):  # T11
+        cfg = self.v01()
+        root = self.fixture(config=cfg)
+        self.write(root, self.WF, self.managed_workflow("v0.1.0"))
+        self.assertEqual(self.line(root), (self.PASS_LINE, 0))
+
+    def test_version_workflow_pin_matches_commit(self):  # T11: a 0.0.0 plugin pins the framework's commit
+        root = self.fixture()
+        self.write(root, self.WF, self.managed_workflow(git(REPO, "rev-parse", "HEAD")))
+        self.assertEqual(self.line(root), (self.PASS_LINE, 0))
+
+    def test_version_workflow_pin_differs(self):  # T12
+        cfg = self.v01()
+        gen = "# strict-delivery: generated by strict-delivery; do not edit\nname: x\n"
+        rows = (("another tag", self.managed_workflow("v0.0.9"), "v0.0.9"),
+                ("a commit", self.managed_workflow(self.SHA), self.SHA),
+                ("no fetch line", gen, "none"))
+        for label, text, found in rows:
+            with self.subTest(label):
+                root = self.fixture(config=cfg)
+                self.write(root, self.WF, text)
+                self.assertEqual(self.line(root), (
+                    "FAIL run_all.version: .github/workflows/strict-delivery.yml pin %s does not match the plugin's pin "
+                    "v0.1.0; run /strict-delivery:upgrade\n" % found, 1))
+        with self.subTest("prerelease plugin, the framework is no git checkout"):
+            self.plugin_dir({"version": "0.0.0"})
+            root = self.fixture()
+            self.write(root, self.WF, self.managed_workflow(self.SHA))
+            self.assertEqual(self.line(root), (
+                "FAIL run_all.version: .github/workflows/strict-delivery.yml: no release tag and no framework commit to pin\n", 1))
+
+    def test_version_workflow_unmanaged(self):  # T13
+        cfg = self.v01()
+        rows = (("absent", None), ("a project workflow", "name: ci\non: push\n"),
+                ("the marker not on line 1", "name: ci\n# strict-delivery: generated by x; do not edit\n"),
+                ("a different header", "# strict-delivery: written by x; do not edit\nname: ci\n"),
+                ("empty", ""))
+        for label, text in rows:
+            with self.subTest(label):
+                root = self.fixture(config=cfg)
+                if text is not None:
+                    self.write(root, self.WF, text)
+                self.assertEqual(self.line(root), (self.PASS_LINE, 0))
+
+    def test_version_workflow_special_files(self):  # T14
+        self.run_rows([("workflow", s) for s in ("symlink-inside", "symlink-outside", "directory", "fifo",
+                                                 "non-utf8-content", "non-utf8-name")])
+
+    # ---- T19
+    def test_pc1_no_exception_group_run_all(self):  # T19
+        import re
+        with open(run_all.__file__, encoding="utf-8") as fh:
+            src = fh.read()
+        self.assertNotIn("ExceptionGroup", src)
+        self.assertIsNone(re.search(r"except\s*\*", src))
+
+
 class Pc1Test(RunAllCase):
     """PC1 skeleton rows S1-S7 (owner Q-D30C2-1 (A+)); each runs on both interpreters."""
 
@@ -1619,7 +1968,8 @@ class Pc1Test(RunAllCase):
                      "PASS schema.request\nPASS schema.streams\nPASS schema.context\nPASS schema.status\nPASS schema.sync-log\n"
                      "PASS schema.merged-log\nPASS schema.breakdown\n"
                      "PASS schema.overview\nPASS schema.in-force\nPASS schema.decision-index\n"
-                     "PASS schema.finding-index\nPASS schema.mutation-transcript\nPASS schema.review-report\n")
+                     "PASS schema.finding-index\nPASS schema.mutation-transcript\nPASS schema.review-report\n"
+                     "PASS schema.claude-block\nPASS schema.gitignore-block\n")
         cites_ok = "PASS cites.doc\nPASS cites.line\nPASS cites.anchor\nPASS cites.landed\n"
         why = "ref must not hold more than 40 hex digits in a row"
         want = (schema_ok + "FAIL register.input: %s\nFAIL decisions.input: %s\nFAIL claims.input: %s\n"
@@ -1704,7 +2054,7 @@ class Pc1Test(RunAllCase):
         self.fake("decisions", lambda args: Result("decisions", [Line("FAIL", "decisions.echo", args[-1])]))
         root = os.path.join(self.tmp, "root" + ch)
         os.mkdir(root)
-        make_repo(root, minimal_config())
+        add_claude_block(make_repo(root, minimal_config()), commit=True)
         out, code = self.run_main(["--root", root, "--base", ch])
         self.assertEqual(out, "FAIL schema.%s: r%s\nPASS register.ok\nFAIL decisions.echo: %s\nPASS claims.ok\n"
                               "PASS cites.ok\nPASS evidence.ok\nPASS index.ok\nPASS run_all.version\n" % (esc, esc, "--base=" + esc))

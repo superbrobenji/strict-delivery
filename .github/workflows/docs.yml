@@ -23,6 +23,7 @@ on:
       - '!playbook/**.md'
       - '!profiles/**.md'
       - '!hooks/**.md'
+      - '!commands/**.md'
       - '!templates/**.md'
       - '!.claude-plugin/**.md'
       - '!.claude/**.md'

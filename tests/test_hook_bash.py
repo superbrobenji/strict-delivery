@@ -17,7 +17,7 @@ from gates.lib import shellscan
 from gates.lib.yamlsub import emit
 from gates.tools import githooks
 from tests import hookrun
-from tests.helpers import commit_all, git, make_repo, minimal_config
+from tests.helpers import add_claude_block, commit_all, git, make_repo, minimal_config
 from tests.hook_bash_support import ALIAS_LINE, cpu_seconds, FW, HookCase, ignore_generated_index, WAY, WLINE, write
 
 
@@ -1066,6 +1066,7 @@ class TreeStateTest(HookCase):
         os.mkdir(U)
         git(U, "init", "-q", "-b", "main")
         ignore_generated_index(U)
+        add_claude_block(U)   # Rq-4-3: in the working tree only (never staged): the version line then passes, as before
         cfg = dict(minimal_config())
         cfg["commands"] = {"test": "echo ran >> %s" % self.marker}
         write(os.path.join(U, ".strict-delivery", "config.yml"), emit(cfg))

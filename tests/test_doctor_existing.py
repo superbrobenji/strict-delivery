@@ -326,7 +326,10 @@ class TestE3(Ex):
         if state == "schema-invalid":
             text = text.replace("%s/1" % id_, "%s/9" % id_)
         self.write(rel, text)
-        self.assertEqual(self.ex(), [(rel, fail(id_, reason))], (key, state))
+        want = [(rel, fail(id_, reason))]
+        if state == "schema-invalid":  # 2ibm (P:4115, P:4786): a produced kind, so `doctor.registers` lists the same schema fault
+            want.append((rel, fail("registers", reason[len("malformed: "):])))
+        self.assertEqual(self.ex(), want, (key, state))
         self.assertEqual(self.ex(planned={rel: None}), [], (key, state, "planned"))
 
 

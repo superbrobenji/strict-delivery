@@ -14,6 +14,7 @@ EXPECTED = [
     "tests.test_run_all.BaseTest.test_absent_base_ref_real_gates",
     "tests.test_run_all.BaseTest.test_dash_leading_base_forwarded_as_one_token",
     "tests.test_run_all.BaseTest.test_dash_leading_root_forwarded_as_one_token",
+    "tests.test_run_all.VersionBlockTest.test_version_workflow_pin_matches_commit",
     "tests.test_run_all.VersionLineTest.test_real_repo_passes_with_the_version_line_last",
     "tests.test_self_adoption.ConfigTest.test_config_only_four_keys_added",
     "tests.test_self_adoption.CopyTest.test_hooks_in_a_disposable_clone",
