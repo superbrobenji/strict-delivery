@@ -1,3 +1,4 @@
+<!-- schema: ledger/1 -->
 # Stream hooks ledger (program 20261110-v01, plan 2026-10-31-strict-delivery-framework, sub-block 3b)
 
 Stream started 2026-11-14 before registration (owner L:795; owner 2026-11-14 "work full width", plan revision 6). Branches `20261110-v01/hooks/main` and group `20261110-v01/hooks/3b`, both cut from origin/main 81f9027; worktrees `../strict-delivery-worktrees/20261110-v01/hooks/{main,3b}`. Stream branch fast-forwarded to origin/main f3ec748 (plan revision 6; Task 3b.1 section unchanged).

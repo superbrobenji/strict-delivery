@@ -1,3 +1,4 @@
+<!-- schema: ledger/1 -->
 # Stream runtime ledger (program 20261110-v01, plan 2026-10-31-strict-delivery-framework, sub-block 3a)
 
 Stream started 2026-11-14 before registration (owner L:795 "Start the program part now"; owner 2026-11-14 "work full width", plan revision 6). Branches `20261110-v01/runtime/main` and group `20261110-v01/runtime/3a`, both cut from origin/main 81f9027; worktrees `../strict-delivery-worktrees/20261110-v01/runtime/{main,3a}`. Stream branch fast-forwarded to origin/main f3ec748 (plan revision 6; Task 3a.1 section unchanged).

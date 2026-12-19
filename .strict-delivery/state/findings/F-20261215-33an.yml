@@ -1,0 +1,24 @@
+schema: finding/1
+id: F-20261215-33an
+status: open
+source: L2.2 final review 1 F1, U1, U2 (residual/b4-fr1.md); program controller ruling 2026-12-15
+severity: HIGH
+class: "a checked command word (git or gh subcommand words) spelled through a run-time construct passes the whole Bash hook, the stated limit of docs/architecture.md :84-85 (host branch protection is the backstop): gh pr create via gh pr creat${X:-e} -b x, gh pr $(printf cre)ate -b x, gh pr $'cr\\x65ate' -b x, gh pr cr* -b x; gh api via gh ap* -X PUT repos/o/r/pulls/1/merge; gh pr merge via gh pr mer${X:-g}e 1 --admin; gh repo sync via gh repo sy*; gh alias via gh al*as set x y; git push via git pu${X:-s}h origin main and git $(printf pu)sh origin main (main session); constructs: ${..}, $VAR, $(..), backticks, $'..', globs, braces; the triggers _gh_named and the git word reads run before the scanner's plain check"
+siblings: []
+cites:
+  - file: docs/architecture.md
+    lines: 84-85
+    sha: 7bec56136eb24119708968101d3e5fcf0395466d
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: ugj3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: dc9c3b2468e5d54819352b65bd26d5c6feb8b0f7
+    by: controller-residual-29
+dimension: command words built at run time

@@ -1,0 +1,31 @@
+schema: finding/1
+id: F-20261215-wypp
+status: closed
+source: CI30.4b review 1b (records/ci30-4b-review-1b.md, B)
+severity: MEDIUM
+class: "precedence of NOT_RUN over other verdicts after a budget cut: tests/ci_mutants.py:982 elif cut turns later path-refused and failed-baseline ERROR lines into NOT_RUN and run exits 0; no CI30.4b row or plan sentence names it (Part IV line 92: every id it did not reach prints NOT_RUN | budget); a dirty-tree ERROR still wins; no test pins the order; owner question"
+siblings: []
+cites:
+  - file: tests/ci_mutants.py
+    lines: 976-986
+    sha: 616d44572c9ff5fd1e0d37667f0b6d29e13fc233
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: CI30.4b
+pin: null
+ruling: null
+evidence:
+  - 8cbe7823aead564b54819899aeace9a436e91a90
+history:
+  - status: open
+    sha: 616d44572c9ff5fd1e0d37667f0b6d29e13fc233
+    by: stream-records
+  - status: closed
+    sha: 8cbe7823aead564b54819899aeace9a436e91a90
+    by: stream-records
+review_round: 1
+caused_by_change: true
+dimension: precedence of NOT_RUN over other verdicts after a budget cut
+resolved_by: 2026-10-31-strict-delivery-framework

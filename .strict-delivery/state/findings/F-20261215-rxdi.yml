@@ -1,0 +1,36 @@
+schema: finding/1
+id: F-20261215-rxdi
+status: fixed-unpinned
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/docs-d2-final-review.md F5
+severity: LOW
+class: "count text in review records: members: F-20261215-gxvd.yml:6 says the other nine ids in the D2a text resolve; there are ten (2eebf4ef, ed5fc8b2, df22e07, 7bd0f5f, 2ef42ef, 21a6eee, 2555260, 1ae7fca, 79d40da, c025108; git grep -o -w in the plan at 1629fd01); cqcs and yjqd hold no counts"
+siblings: []
+cites:
+  - file: .strict-delivery/state/findings/F-20261215-gxvd.yml
+    lines: "6"
+    sha: 1629fd012b18aefd27d8959807144dd56398adeb
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: docs D3 (next docs PR; carries the program ledger to main)
+pin: null
+ruling: null
+evidence:
+  - c82e82f32762d9697cd9fe389c136fc22f5e855a
+history:
+  - status: open
+    sha: 1629fd012b18aefd27d8959807144dd56398adeb
+    by: controller-docs2
+  - status: planned
+    sha: c82e82f32762d9697cd9fe389c136fc22f5e855a
+    by: implementer-docs-d3b
+  - status: in-progress
+    sha: c82e82f32762d9697cd9fe389c136fc22f5e855a
+    by: implementer-docs-d3b
+  - status: fixed-unpinned
+    sha: c82e82f32762d9697cd9fe389c136fc22f5e855a
+    by: implementer-docs-d3b
+review_round: 2
+caused_by_change: true
+dimension: count text in review records

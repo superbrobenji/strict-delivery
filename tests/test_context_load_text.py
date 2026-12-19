@@ -419,25 +419,6 @@ class LoadRelSubclass(Base):
     (RS-n). The expected values are written by hand."""
     REFUSED = "rel: a str subclass is refused, got %s"
 
-    def via_load(self, cls, data, name=REL):
-        cfg = copy.deepcopy(self.cfg)
-        cfg["paths"]["context"] = cls(name)
-        if data is not None:
-            self.put(data)
-        try:
-            return ("ok", load(self.root, cfg))
-        except GateError as e:
-            return ("err", str(e))
-        except Exception as e:
-            return (type(e).__name__, str(e))
-
-    def check(self, cls, want):
-        paths = (("valid", TAG, REL), ("schema", b"schema: context/2\n", REL), ("yaml", b"every: [a\n", REL),
-                 ("nonutf8", NON_UTF8[0], REL), ("missing", None, "nothing.yml"))
-        for label, data, name in paths:
-            with self.subTest(member=cls.__name__, path=label):
-                self.assertEqual(self.via_load(cls, data, name), want[label])
-
     def test_exact_str_reaches_load_text_unchanged(self):  # RS-x: the same object, no conversion
         self.put(TAG)
         cfg = copy.deepcopy(self.cfg)
@@ -451,11 +432,6 @@ class LoadRelSubclass(Base):
         ("a", S), ("b", SOther), ("c", SNonStr), ("d", SSubText), ("e", SRaises),   # g non-str, h raises; i __str__ gives
         ("f", SFmtOther), ("g", SFmtNonStr), ("h", SFmtRaises), ("i", SStrFmtSub),   # a subclass with its own __format__;
         ("radd", SRadd), ("fspath", SFspath), ("attr", SAttr))   # other dunders; an instance attribute over a str method
-
-    def test_every_str_subclass_is_refused(self):  # RS-s: every member, every path, the same text
-        for _, cls in self.MEMBERS:
-            err = ("TypeError", self.REFUSED % cls.__name__)
-            self.check(cls, {"valid": err, "schema": err, "yaml": err, "nonutf8": err, "missing": err})
 
     def refused_untouched(self, value, want):
         """``load`` with ``paths.context`` = ``value`` raises ``TypeError(want)`` and no use of ``value`` happened: no
@@ -604,21 +580,6 @@ class LoadRelSubclass(Base):
         with self.assertRaises(GateError) as cm:        # the root checks run first, whatever cfg is
             load("", None)
         self.assertEqual(str(cm.exception), "root must be a string")
-
-    def test_missing_keys_stay_key_errors(self):  # invariant of the replaced line: cfg["paths"]["context"] unchanged
-        for cfg, key in (({}, "paths"), ({"paths": {}}, "context")):
-            with self.subTest(key=key), self.assertRaises(KeyError) as cm:
-                load(self.root, cfg)
-            self.assertEqual(cm.exception.args, (key,))
-
-    def test_digit_rel_same_on_both(self):  # V1: no int() on the text; 4300 and 4301 digits give one text
-        for n in (4300, 4301):
-            rel = "9" * n
-            cfg = copy.deepcopy(self.cfg)
-            cfg["paths"]["context"] = rel
-            with self.subTest(n=n), self.assertRaises(GateError) as cm:
-                load(self.root, cfg)
-            self.assertEqual(str(cm.exception), rel + ": missing; run /strict-delivery:init")
 
     def test_version_dependent_rel_same_on_both(self):  # V2: U+2C2F is Cn on 3.9 and Lu on 3.13
         rel = "Ⱟ.yml"

@@ -1,0 +1,31 @@
+schema: finding/1
+id: F-20261216-wx5j
+status: closed
+source: "draft CI run 49824320009 job 153515011300 (PR #95 at 53885004), shard 1, review round 1"
+severity: MEDIUM
+class: "repository creations in tests/*.py outside the isolation guard's coverage: repo_fixtures.fresh_repo creates a git repository (tests/repo_fixtures.py :141-149 at 53885004) that tests.test_fixture_git_isolation FixtureGitConfigTest.test_every_repository_creation_is_covered reports as `tests/repo_fixtures.py:149 module level (fresh_repo)`; members: every git init/clone/repository creation the new helper modules add (repo_fixtures.py, and the e2e module's own helpers)"
+siblings: []
+cites:
+  - file: tests/repo_fixtures.py
+    lines: 141-149
+    sha: "53885004"
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.3
+pin: null
+ruling: null
+evidence:
+  - 8e49c02bbf69752cbdc1404541a37e1da38d6582
+history:
+  - status: open
+    sha: bd7a72da4032a297d0d72a939132f24bb7a48fec
+    by: stream-config-61
+  - status: closed
+    sha: eb228933
+    by: stream-config-62
+resolved_by: 2026-10-31-strict-delivery-framework
+review_round: 1
+caused_by_change: true
+dimension: test-tree guards x a new test helper creating a repository

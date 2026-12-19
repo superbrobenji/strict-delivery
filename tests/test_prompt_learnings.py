@@ -106,27 +106,27 @@ L1_UNCHANGED = {
     'controller': (
         ("first three lines", 'a29e0e608534901718ea48550daf3c8829a8f260de347920d66f6fc699cea025'),
         ('Verification method.', 'cdfe5f35952a3d355e601ffc1bce43eec51285cf5071e48bd1e4205c140a89a2'),
-        ('Dispatch discipline.', '88a3c0723e5ae3baf5c8b51649a8fb5c745c76e122c655e0cef984997904d4bb'),
+        ('Dispatch discipline.', 'f73669ebc0ebec990b8da310e3494acbe61079b0ae7ad7087aa426b5f535c0f2'),   # D4 fix 1 (ifrb): K2 with the none line (was baf96b57..., D1b)
         ('Input domain.', 'aa90126efdc6e10776dbd5ebd063a8bf1fa6097ef83ffc01bd2dd1ce9398c612'),
         ('Oracle.', 'bdedce1e10d54048e7d57802d77d8c2dae874a4b0de12572d2460142d6191beb'),
         ('Rulings.', 'd4110109d4580fe23368eede84b1b9bd840fbfef3bee23e0111fcd2ee6ae77b3'),
         ('Finding class.', '66d28797419b25a59f80ab35dc4d2870a1bd5bd2f49d28f92f79a200c8c1604e'),
         ('Zero bugs.', '5a6303a00548443cb0a9baaf5c8b8c0d81baacf1ae283c8161d1451c60a06b55'),
         ('Budget.', 'e7ba7cf9490b69535c51f75708ae6be6aa6fbad3cc4929c14666e1d59cb566c6'),
-        ('Background work.', '824eb10242c361649d3d1666517fa658637c35ad64851bf59969c5827fdf7293'),
+        ('Background work.', '3f2d545c49b850cf25c299321724f4833dbeb3e777983f60ceff30217caefce0'),   # D3: Q-PROC-NOOP (a)
         ('Report contract.', 'dc7bc77da8add1d4f587f8a58afa9d3704b80204b827c050d096e2827e16f7cd'),
     ),
     'stream_controller': (
         ("first three lines", 'e5b0eafb71c6aa40f4853b576031f5dd6166301ca360324b8015a74eff57dbaf'),
         ('Verification method.', 'cdfe5f35952a3d355e601ffc1bce43eec51285cf5071e48bd1e4205c140a89a2'),
-        ('Dispatch discipline.', 'a53d2641dc064c9db480ae08676ffac042dc76e3cfdd9c440823c87d300d1930'),
+        ('Dispatch discipline.', '2452f4eb2469fa7669a173f9d1445c79f50c6502a10b36fbaa7cc0c4eda3fc09'),   # D4 fix 1 (ifrb): K2 with the none line (was d4e9da13..., D1b)
         ('Input domain.', 'aa90126efdc6e10776dbd5ebd063a8bf1fa6097ef83ffc01bd2dd1ce9398c612'),
         ('Oracle.', 'bdedce1e10d54048e7d57802d77d8c2dae874a4b0de12572d2460142d6191beb'),
         ('Rulings.', 'd4110109d4580fe23368eede84b1b9bd840fbfef3bee23e0111fcd2ee6ae77b3'),
         ('Finding class.', '66d28797419b25a59f80ab35dc4d2870a1bd5bd2f49d28f92f79a200c8c1604e'),
         ('Zero bugs.', 'fb9bb7b99d5393f05356aa645fa9df253dcb49cc116a20d836b7bb00e135b80f'),
         ('Budget.', 'e7ba7cf9490b69535c51f75708ae6be6aa6fbad3cc4929c14666e1d59cb566c6'),
-        ('Background work.', '7b806027a546591d490568e32e4f1c96437ec9c2a45855dfadde189b69d17c74'),
+        ('Background work.', '7579b8ae93f027525cde521bc13ccc624284a5d15b787fda5434d423b607569a'),   # D3: Q-PROC-NOOP (a)
         ('Report contract.', '191b2e2da3b9a49c28feeffc2d5a5e7808e3d6600ea3e3030853ab67d1179730'),
     ),
     'final_reviewer': (
@@ -139,7 +139,7 @@ L1_UNCHANGED = {
         ('No subagents.', 'ff5dbd4120af31ad1dac544195acfa7ee15e6159aa1f59e89adea252a83d6771'),
         ('Owner-only decisions.', 'da8450b08a114a475935f18c88e79ab55182e177bde7eace26a1394d42137dd6'),
         ('Budget.', 'add9c756a7a13ef11ccb1273ca8efd88ed2cbdfecb17de2ce581fe06a5e2a28e'),
-        ('Background work.', 'e2a0224ff6f220b574a08d491c427637d3b7d6ada3508128409f79f47de93192'),
+        ('Background work.', 'a8502db5ed9c434c87fab671f5294e743c537078aaad621820e20679a23fa4f1'),   # D3: Q-PROC-NOOP (a)
         ('Report contract.', 'c93fd7394fc51b2bf903fa020c7d04f18fc343a9c56e64a40b041860fd91a389'),
     ),
     'task_reviewer': (
@@ -152,7 +152,7 @@ L1_UNCHANGED = {
         ('No subagents.', 'ff5dbd4120af31ad1dac544195acfa7ee15e6159aa1f59e89adea252a83d6771'),
         ('Owner-only decisions.', 'da8450b08a114a475935f18c88e79ab55182e177bde7eace26a1394d42137dd6'),
         ('Budget.', 'add9c756a7a13ef11ccb1273ca8efd88ed2cbdfecb17de2ce581fe06a5e2a28e'),
-        ('Background work.', 'e2a0224ff6f220b574a08d491c427637d3b7d6ada3508128409f79f47de93192'),
+        ('Background work.', 'a8502db5ed9c434c87fab671f5294e743c537078aaad621820e20679a23fa4f1'),   # D3: Q-PROC-NOOP (a)
         ('Report contract.', 'c93fd7394fc51b2bf903fa020c7d04f18fc343a9c56e64a40b041860fd91a389'),
     ),
     'implementer': (
@@ -165,18 +165,18 @@ L1_UNCHANGED = {
         ('No subagents.', 'ff5dbd4120af31ad1dac544195acfa7ee15e6159aa1f59e89adea252a83d6771'),
         ('Owner-only decisions.', '23cf7caeb1da22e6c96c3158e7bbeaf7429e0c3fbfa0bfc6070e1143957b520c'),
         ('Budget.', 'c4fd61d7bde9453b49a1576ce558f18c947114a74f3d6e8f4b4b43a7a6ee8687'),
-        ('Background work.', 'e2a0224ff6f220b574a08d491c427637d3b7d6ada3508128409f79f47de93192'),
+        ('Background work.', 'a8502db5ed9c434c87fab671f5294e743c537078aaad621820e20679a23fa4f1'),   # D3: Q-PROC-NOOP (a)
         ('Report contract.', 'ef86f7b70c5928beb829b93da59b9d59015192ecb9fa97228df839ab1cc7a9f9'),
     ),
     'program_controller': (       # its "Owner-only decisions." paragraph is edited from merged:records (F2)
         ("first three lines", 'd170dd1a78322108e0a9a2197f08f1dc2931e8b1cdcfcb59f44aaebdcd7ec284'),
         ('Verification method.', 'cdfe5f35952a3d355e601ffc1bce43eec51285cf5071e48bd1e4205c140a89a2'),
-        ('Dispatch discipline.', '249234fbe03de3acd8c4034c48ae49af6b02033603e4d4e370c5e526250d14c9'),
+        ('Dispatch discipline.', '014e3743c11f3d3c26e8927c0e46f2d6ef6ccd2bb066bc52e72d9fcd7e87eac8'),   # D1b: K3 (was 249234fb...)
         ('Sync.', '40b99ad82e5454b65664c8dadb473e15c146997d0e1732ac7a8e962743ea5081'),
         ('Merge relay.', '48bc6e37f950a76e88635f6d97ffa3828f3b48a3e9c6df1a03fcc48fafeaebeb'),
         ('Continuation.', 'f41686f6e73c8aafd2a03404fcd5c1f1faf14d30708fef3d54f6f805f598d8e5'),
         ('Budget.', 'e7ba7cf9490b69535c51f75708ae6be6aa6fbad3cc4929c14666e1d59cb566c6'),
-        ('Background work.', '7b806027a546591d490568e32e4f1c96437ec9c2a45855dfadde189b69d17c74'),
+        ('Background work.', '7579b8ae93f027525cde521bc13ccc624284a5d15b787fda5434d423b607569a'),   # D3: Q-PROC-NOOP (a)
         ('Report contract.', '42ed636bfe503c4ef9e596474c2ea5ab4a9a89bb2e09ce587a8249225a1eb4d7'),
     ),
 }
@@ -275,15 +275,20 @@ PB6_ADD = ("- The pull request's body is written to a file before `gh pr create`
 PB6_NEXT = ("- In `controller` mode the owner approves in chat, naming the pull request and its head sha, and the "
             "controller runs `gh pr merge --merge --match-head-commit` with that head sha as its argument. In `host` "
             "mode the owner merges on the host.")
+SE8_NOW = ("The git pre-push hook refuses a push to the base branch, and the PreToolUse Bash hook refuses an agent's push or "
+           "merge to it (section 4; owner directive 2026-11-01).")
+SE8_ADD = ("The PreToolUse Bash hook also refuses an agent's `gh pr create` unless its body is read from one `--body-file` on "
+           "which `check pr-body` passes (process learnings C3; owner 2026-11-24).")
 # SE-L2-3's new text begins with its old text, so its pin holds the whole new text and no old text (old is None); the
 # bullet insertions pin the neighbouring bullet and the new bullet together (SE-L2-2, the spec's section 14 sentence, is
-# stream ci's change, owner 2026-11-28)
+# stream ci's change, owner 2026-11-28); SE-L2-5 (Task L2.2) pins the sentence it follows and itself together
 L2_DOC_PINS = [
     ("SE-L2-1", MS_DOC, SE5_NOW + "\n" + SE5_ADD, None, 1),
     ("SE-L2-3", MS_DOC, SE6_NEW, None, 1),
     ("SE-L2-4", MS_DOC, SE7_NEW, SE7_OLD, 1),
     ("PB-L2-1", "playbook/review.md", PB5_NOW + "\n" + PB5_ADD, None, 1),
     ("PB-L2-2", "playbook/streams.md", PB6_ADD + "\n" + PB6_NEXT, None, 1),
+    ("SE-L2-5", MS_DOC, SE8_NOW + " " + SE8_ADD, None, 1),
 ]
 ALL_DOC_PINS = L1_DOC_PINS + L2_DOC_PINS
 FILLER = ("alpha", "bravo", "delta", "echo", "foxtrot", "golf", "hotel", "india", "kilo", "lima", "mike", "tango")

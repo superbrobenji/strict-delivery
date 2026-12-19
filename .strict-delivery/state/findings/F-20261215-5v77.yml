@@ -1,0 +1,29 @@
+schema: finding/1
+id: F-20261215-5v77
+status: open
+source: "final review ch/hk28-fr.md F1 (hooks controller 28, PR #86); confirmed by the controller's probe f1probe.py at ef282425 and at ed5fc8b2 (same result, not caused by the change)"
+severity: LOW
+class: "an env wrapper with only allowed assignment operands and no program word is read as a plain git command (git_call returns a GitCall with no program), so _c_option (pre_bash.py:137) and write_text_refusals (bashpolicy.py:939) take the plain-git branch and the text gets no -c and no compound line, while the bare form is refused: 5 wrapper forms x 8 allowed names (GIT_INDEX_FILE, GIT_DIR, GIT_WORK_TREE, GIT_COMMON_DIR, GIT_OBJECT_DIRECTORY, LANG, LC_ALL, TZ) x with or without -c x push or status = 160 members, 120 of them miss lines the bare form gets; reproducer env LANG='git -c a=b push' (no refusal on 3.9 and 3.13); the command runs no git, so no bypass at run time"
+siblings: []
+cites:
+  - file: gates/hooks/pre_bash.py
+    lines: "137"
+    sha: ef2824258235d432a8f81537365c5c04f46e12db
+  - file: gates/lib/bashpolicy.py
+    lines: "939"
+    sha: ef2824258235d432a8f81537365c5c04f46e12db
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.3-G
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: ef2824258235d432a8f81537365c5c04f46e12db
+    by: stream-hooks
+review_round: 1
+caused_by_change: false
+dimension: env-wrapped plain scans with no program word versus the bare form (wrapper x name x -c x write word)

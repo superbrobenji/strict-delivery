@@ -1,0 +1,34 @@
+schema: finding/1
+id: F-20261215-z6cz
+status: fixed-unpinned
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/stream-hooks-27-log.md MB23
+severity: LOW
+class: "pre_bash._c_option returns False for a plain scan whose argv is empty (call is None), while write_text_refusals' RULE-A result holds the -c line: members = allowed assignment name (GIT_INDEX_FILE, GIT_DIR, GIT_WORK_TREE, GIT_COMMON_DIR, GIT_OBJECT_DIRECTORY, LANG, LC_ALL, TZ) x value spelling (single-quoted, double-quoted, unquoted with commas) x prefix (none, cd <abs> &&) x word (push: RULE-A branch, the -c line is dropped; status: the -c line of line 206 is not added); reproducer LANG='git -c a=b push' (gates/hooks/pre_bash.py:136-140, :200-201)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2
+pin: null
+ruling: null
+evidence:
+  - 96962479bf59b774a1c5872cadbf3c581a3ee360
+  - 96962479bf59b774a1c5872cadbf3c581a3ee360:gates/hooks/pre_bash.py
+  - ee1a789b9cd19adf22e55b5d32cf76a8ed16995a:.strict-delivery/state/plans/2026-11-10-v01-hooks/mutations/hk27-z6cz.txt
+history:
+  - status: open
+    sha: ed5fc8b2663e6eef2430a0701ab0df368c276370
+    by: controller-hk27
+  - status: planned
+    sha: ee1a789b9cd19adf22e55b5d32cf76a8ed16995a
+    by: implementer-hk27
+  - status: in-progress
+    sha: ee1a789b9cd19adf22e55b5d32cf76a8ed16995a
+    by: implementer-hk27
+  - status: fixed-unpinned
+    sha: ee1a789b9cd19adf22e55b5d32cf76a8ed16995a
+    by: implementer-hk27
+caused_by_change: false
+dimension: pre_bash._c_option on a plain scan with no program word (allowed assignments only)

@@ -1,0 +1,31 @@
+schema: finding/1
+id: F-20261216-6s7y
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c61-a-rev.md Unrelated (README.md:46) (C204, task review of 4e.2, review round 1)
+severity: LOW
+class: "test_every_named_command_ships (q7df's pin) generates sites from gates, scripts, hooks, templates, skills and .claude-plugin only; README.md:46 names /strict-delivery:init outside them, so a shipped README naming an unshipped command would pass; members: README.md and any other tracked top-level or docs text naming /strict-delivery:"
+siblings: []
+cites:
+  - file: README.md
+    lines: "46"
+    sha: 5dc1d403
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.2
+pin: null
+ruling: null
+evidence:
+  - bcd6f951
+history:
+  - status: open
+    sha: bb6260f8250780a711a5ddd35656cfcf0df3f458
+    by: stream-config-61
+  - status: closed
+    sha: eb228933
+    by: stream-config-62
+resolved_by: 2026-10-31-strict-delivery-framework
+review_round: 1
+caused_by_change: true
+dimension: slash-command name sites x the generator's trees

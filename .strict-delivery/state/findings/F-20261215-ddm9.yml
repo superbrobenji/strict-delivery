@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261215-ddm9
+status: open
+source: "C-a PR 2 delta review 2 (records/ca-pr2-delta-review-2.md, L3); owner row: v0.1.1 test-hygiene sweep (owner Q-CA2-ESC (a), 2026-12-16)"
+severity: LOW
+class: "tests/test_ci_changes.py :1905 (D1, only docs/g.py is listed), :1917 (D3, no listed name), :1929 (D5, no listed name): since fix 7 the listing is the whole --name-status one; D4 :1922 stays true; text only"
+siblings: []
+cites:
+  - file: tests/test_ci_changes.py
+    lines: 1905-1929
+    sha: 441545ffcfe6de750774f068e75c8c6cce93be21
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: v0.1.1-test-hygiene-sweep
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 441545ffcfe6de750774f068e75c8c6cce93be21
+    by: stream-records
+review_round: 8
+caused_by_change: true
+dimension: per-row RealGitTest comments that use listed for the filtered set

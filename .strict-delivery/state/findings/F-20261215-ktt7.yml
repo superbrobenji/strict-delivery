@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261215-ktt7
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c47-fr1c-2b-rev2b.md RC3
+severity: LOW
+class: "second-key cells beside a dropped label (row S: extra.labelled kept when the label line is dropped; a mutant that appends only when the line is printed survives all 184 sampled cells, probe_mut.py; hand fixture S1 hk-link, context .git/hooks/x, architecture .git/hooks shows it): context below with architecture or index equal, for hk-link, hk-dangling, pc, hp-dir and hp-file"
+siblings: []
+cites:
+  - file: gates/tools/init.py
+    lines: 1202-1210
+    sha: 9450f650aa1b2622d7203903dc342066b54d1838
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.2-F
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: fdd4f8e7118fd90cf19d8da0c8d922b032d3bb94
+    by: stream-config-48
+review_round: 2
+caused_by_change: true
+dimension: second-key cells beside a dropped label line

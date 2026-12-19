@@ -1,0 +1,24 @@
+schema: finding/1
+id: F-20261219-umsk
+status: open
+source: "c62 final verifier (c62-final-ver.md), Unrelated finding U1"
+severity: LOW
+class: "umask-propagation into os.makedirs parent-component modes x test teardown chmod: tests/test_managed_inspect_callers.py:88-129 InspectCallers.test_absent_target_below_search_only_directory fails on umask 0o002 only, pre-existing in main, 6 subtest rows (site init.py:1186 CI_PATH grandparent and docmove.py:146 target grandparent x modes 0o100, 0o300, 0o311)"
+siblings: []
+cites:
+  - file: tests/test_managed_inspect_callers.py
+    lines: 88-129
+    sha: 50117ee5
+repro: "cd b4 worktree && umask 002 && par_suite.py --modules tests.test_managed_inspect_callers (red); umask 022 same (green)"
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: Rq-7
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 50117ee51a92bb24242fdf7e4c1ce882f3666ad8
+    by: stream-config-62
+dimension: umask x makedirs parent-component mode

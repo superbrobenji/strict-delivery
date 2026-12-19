@@ -1,0 +1,31 @@
+schema: finding/1
+id: F-20261214-33tu
+status: closed
+source: C-a.2 review 2a (records/ca-2-review-2a.md, 4); program controller's doc quote
+severity: LOW
+class: "change-set size past GitHub's path-filter limit: the bound is 3,000 (GitHub workflow-syntax docs, Git diff comparisons), not 300: ci_changes.py:21, :181-182, test_ci_changes.py:48 and the K rows"
+siblings: []
+cites:
+  - file: tests/ci_changes.py
+    lines: 178-183
+    sha: f213ba24ff5182bdf5af52b8e07b1f1420d76dca
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: C-a.2
+pin: null
+ruling: null
+evidence:
+  - d95b827ac5ac5743fb0b96dae5188ca5d3b67eb9
+history:
+  - status: open
+    sha: f213ba24ff5182bdf5af52b8e07b1f1420d76dca
+    by: stream-records
+  - status: closed
+    sha: d95b827ac5ac5743fb0b96dae5188ca5d3b67eb9
+    by: stream-records
+review_round: 2
+caused_by_change: true
+dimension: change-set size past GitHub's path-filter limit
+resolved_by: 2026-10-31-strict-delivery-framework

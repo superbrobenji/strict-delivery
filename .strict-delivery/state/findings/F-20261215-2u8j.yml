@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261215-2u8j
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c42-fr1c-2a1-rev.md RF2
+severity: LOW
+class: "mutant ids of 4d.4-b.py in GUARD whose condition only picks a name or text of a refusal line (init.py:1053-1068 at dcc5343), against the table's own :84.1 reading for -113..-115 and -47/-48: 4d4-b-120, -121, -122, -125, -129"
+siblings: []
+cites:
+  - file: .strict-delivery/mutants/4d.4-b.py
+    lines: 1-400
+    sha: dcc5343a20a667782901aae4b73171788e6a1574
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: c56141a7fa01109fb061a11afef5e2fa7173b26f
+    by: stream-config-42
+review_round: 1
+caused_by_change: true
+dimension: GUARD membership of 4d.4-b mutant ids

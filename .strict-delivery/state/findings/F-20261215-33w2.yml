@@ -1,0 +1,31 @@
+schema: finding/1
+id: F-20261215-33w2
+status: closed
+source: PB-LINT review 1 (records/pblint-review-1.md, F4)
+severity: LOW
+class: "operand of the object() normalisation in the dup rule: only a dotted name before 'is not object()' is normalised, where D3 says any <expr>"
+siblings: []
+cites:
+  - file: tests/test_mutant_tables.py
+    lines: 1-532
+    sha: 2115e9adc46715e6de8dbf5d5587e44a90ccb376
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: PB-LINT
+pin: null
+ruling: null
+evidence:
+  - 7a5c7d87ba954ffbd8849a956aa036dacd124e94
+history:
+  - status: open
+    sha: 2115e9adc46715e6de8dbf5d5587e44a90ccb376
+    by: stream-records
+  - status: closed
+    sha: 7a5c7d87ba954ffbd8849a956aa036dacd124e94
+    by: stream-records
+review_round: 1
+caused_by_change: true
+dimension: operand of the object() normalisation
+resolved_by: 2026-10-31-strict-delivery-framework

@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261216-mfpg
+status: open
+source: "duplicate-test investigation from the code (records/dup-tests-from-code.md section 8 U1, unrelated); owner row: v0.1.1 test-hygiene sweep (owner Q-DUP-1 (b), 2026-12-16)"
+severity: LOW
+class: tests/test_argparse_text.py:547 test_type_not_callable passes type=int, which is callable; no non-callable type= input is checked (read :547-548 against :533-534)
+siblings: []
+cites:
+  - file: tests/test_argparse_text.py
+    lines: 547-548
+    sha: 55de1359b034460e39280bd18e53f68ddeda655a
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: v0.1.1-test-hygiene-sweep
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: ba5fa6b91569d3455a212d5e37b88fb9949597f7
+    by: stream-records
+review_round: 1
+caused_by_change: false
+dimension: test names that state an input the body does not build

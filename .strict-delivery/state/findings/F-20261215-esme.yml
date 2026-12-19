@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261215-esme
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c42-fr1c-2a1-rev.md RF3
+severity: LOW
+class: "hardening rows of the FR1-c 2a1 table (brief :96-115, H1-H7) with no test through init plan/apply: H4 (an object swapped after the check), H6 (non-UTF-8 names; unbuildable on macOS APFS, EILSEQ, so a Linux-only cell with an explicit filter for CI)"
+siblings: []
+cites:
+  - file: tests/test_init_doctor_b.py
+    lines: 1-440
+    sha: dcc5343a20a667782901aae4b73171788e6a1574
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: c56141a7fa01109fb061a11afef5e2fa7173b26f
+    by: stream-config-42
+review_round: 1
+caused_by_change: true
+dimension: hardening rows of the 2a1 table at the init plan layer

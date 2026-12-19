@@ -21,266 +21,122 @@
 # index.py and doctor.py in .strict-delivery/mutants/: only 4d4-a2-21 and 4d4-a3-20, both still matching once).
 M = {
     # doctor._Reader.bytes: the exact type of rel, the normalised path, the memo
-    "4d4-a1-1": ("gates/tools/doctor.py", '        if type(rel) is not str:', '        if type(rel) is str:'),
-    "4d4-a1-2": ("gates/tools/doctor.py", '        if type(rel) is not str:', '        if not isinstance(rel, str):'),
-    "4d4-a1-3": ("gates/tools/doctor.py", '"the path to read must be a str"', '"the path to read must be a strX"'),
-    "4d4-a1-4": ("gates/tools/doctor.py", '        if "\\x00" in rel or any(p in ("", ".", "..") for p in parts):', '        if False or any(p in ("", ".", "..") for p in parts):'),
-    "4d4-a1-5": ("gates/tools/doctor.py", '        if "\\x00" in rel or any(p in ("", ".", "..") for p in parts):', '        if "\\x00" in rel or any(p in (".", "..") for p in parts):'),
-    "4d4-a1-6": ("gates/tools/doctor.py", '        if "\\x00" in rel or any(p in ("", ".", "..") for p in parts):', '        if "\\x00" in rel or any(p in ("", "..") for p in parts):'),
-    "4d4-a1-7": ("gates/tools/doctor.py", '        if "\\x00" in rel or any(p in ("", ".", "..") for p in parts):', '        if "\\x00" in rel or any(p in ("", ".") for p in parts):'),
-    "4d4-a1-8": ("gates/tools/doctor.py", '        if "\\x00" in rel or any(p in ("", ".", "..") for p in parts):', '        if "\\x00" in rel and any(p in ("", ".", "..") for p in parts):'),
     "4d4-a1-9": ("gates/tools/doctor.py", '"%s: not a normalised relative path"', '"%s: not a normalised relative pathX"'),
-    "4d4-a1-10": ("gates/tools/doctor.py", '        if slot not in self._memo:', '        if slot in self._memo:'),
-    "4d4-a1-11": ("gates/tools/doctor.py", '        ok, value = self._memo[slot]\n        if ok:', '        ok, value = self._memo[slot]\n        if not ok:'),
+    # dropped 4d4-a1-10: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped 4d4-a1-11: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # doctor._Reader.manifest
-    "4d4-a1-12": ("gates/tools/doctor.py", '        if type(framework_dir) is not str:', '        if type(framework_dir) is str:'),
     "4d4-a1-13": ("gates/tools/doctor.py", '        if type(framework_dir) is not str:', '        if not isinstance(framework_dir, str):'),
-    "4d4-a1-14": ("gates/tools/doctor.py", '        if key not in self._memo:', '        if key in self._memo:'),
     "4d4-a1-15": ("gates/tools/doctor.py", '        ok, value = self._memo[key]\n        if ok:', '        ok, value = self._memo[key]\n        if not ok:'),
     # doctor._config_reason: the texts of the config read at the check
-    "4d4-a1-16": ("gates/tools/doctor.py", '    if e.late:', '    if not e.late:'),
-    "4d4-a1-17": ("gates/tools/doctor.py", '    if e.kind == "notregular":', '    if e.kind != "notregular":'),
-    "4d4-a1-18": ("gates/tools/doctor.py", '    if e.kind == "symlink":', '    if e.kind != "symlink":'),
     "4d4-a1-19": ("gates/tools/doctor.py", '"cannot read file (not a regular file)"', '"cannot read file (not a regular file)X"'),
-    "4d4-a1-20": ("gates/tools/doctor.py", '            return "cannot read file (%s)" % (err.strerror or type(err).__name__)', '            return "cannot read file (%s)X" % (err.strerror or type(err).__name__)'),
     # config.load_read
-    "4d4-a1-21": ("gates/lib/config.py", '    if not callable(read):', '    if callable(read):'),
-    "4d4-a1-22": ("gates/lib/config.py", '"%s: the reader must be callable"', '"%s: the reader must be callableX"'),
-    "4d4-a1-23": ("gates/lib/config.py", '    if raw is None:', '    if raw is not None:'),
-    "4d4-a1-24": ("gates/lib/config.py", '    if type(raw) is not bytes:', '    if type(raw) is bytes:'),
-    "4d4-a1-25": ("gates/lib/config.py", '    if type(raw) is not bytes:', '    if not isinstance(raw, bytes):'),
-    "4d4-a1-26": ("gates/lib/config.py", '"%s: the bytes read must be of type bytes"', '"%s: the bytes read must be of type bytesX"'),
     # plugin.manifest: the descriptor is a regular file; plugin._require_dict
-    "4d4-a1-27": ("gates/lib/plugin.py", '            if not stat.S_ISREG(os.fstat(fh.fileno()).st_mode):', '            if stat.S_ISREG(os.fstat(fh.fileno()).st_mode):'),
-    "4d4-a1-28": ("gates/lib/plugin.py", '            if not stat.S_ISREG(os.fstat(fh.fileno()).st_mode):', '            if not stat.S_ISDIR(os.fstat(fh.fileno()).st_mode):'),
-    "4d4-a1-29": ("gates/lib/plugin.py", '                raise refuse("is not a regular file")\n            raw = fh.read()', '                raise refuse("is not a regular fileX")\n            raw = fh.read()'),
-    "4d4-a1-30": ("gates/lib/plugin.py", '    if type(data) is not dict:\n        raise GateError("%s: the parsed manifest', '    if type(data) is dict:\n        raise GateError("%s: the parsed manifest'),
-    "4d4-a1-31": ("gates/lib/plugin.py", '    if type(data) is not dict:\n        raise GateError("%s: the parsed manifest', '    if not isinstance(data, dict):\n        raise GateError("%s: the parsed manifest'),
-    "4d4-a1-32": ("gates/lib/plugin.py", '"%s: the parsed manifest must be a dict"', '"%s: the parsed manifest must be a dictX"'),
     # yamlsub.need_read: read is None or callable (operands, boundary variants), its message
-    "4d4-a2-1": ("gates/lib/yamlsub.py", '    if read is not None and not callable(read):', '    if read is None and not callable(read):'),
-    "4d4-a2-2": ("gates/lib/yamlsub.py", '    if read is not None and not callable(read):', '    if not callable(read):'),
-    "4d4-a2-3": ("gates/lib/yamlsub.py", '    if read is not None and not callable(read):', '    if read is not None and callable(read):'),
-    "4d4-a2-4": ("gates/lib/yamlsub.py", '    if read is not None and not callable(read):', '    if read is not None:'),
-    "4d4-a2-5": ("gates/lib/yamlsub.py", '    if read is not None and not callable(read):', '    if read is not None or not callable(read):'),
-    "4d4-a2-6": ("gates/lib/yamlsub.py", '"read must be callable or None, got %s"', '"read must be callable or None, got %sX"'),
     # yamlsub.read_via: an absent file, the exact type of the bytes, the two messages
-    "4d4-a2-7": ("gates/lib/yamlsub.py", '    if data is None:\n        raise YamlError(0, f"{shown}: cannot read file', '    if data is not None:\n        raise YamlError(0, f"{shown}: cannot read file'),
-    "4d4-a2-8": ("gates/lib/yamlsub.py", '    if type(data) is not bytes:\n        raise YamlError(0, f"{shown}: the bytes read', '    if type(data) is bytes:\n        raise YamlError(0, f"{shown}: the bytes read'),
-    "4d4-a2-9": ("gates/lib/yamlsub.py", '    if type(data) is not bytes:\n        raise YamlError(0, f"{shown}: the bytes read', '    if not isinstance(data, bytes):\n        raise YamlError(0, f"{shown}: the bytes read'),
-    "4d4-a2-10": ("gates/lib/yamlsub.py", 'cannot read file ({os.strerror(errno.ENOENT)})")', 'cannot read file ({os.strerror(errno.ENOENT)})X")'),
-    "4d4-a2-11": ("gates/lib/yamlsub.py", '{shown}: the bytes read must be of type bytes")', '{shown}: the bytes read must be of type bytesX")'),
     # Store.load, gate_schema: by path or through the reader
-    "4d4-a2-12": ("gates/lib/store.py", 'yamlsub.load(path, rel) if read is None else yamlsub.load_read(', 'yamlsub.load(path, rel) if read is not None else yamlsub.load_read('),
-    "4d4-a2-13": ("gates/gate_schema.py", '    config_bytes = None if read is None else _config_read(read)', '    config_bytes = None if read is not None else _config_read(read)'),
-    "4d4-a2-14": ("gates/gate_schema.py", '    if data is None and not os.path.lexists(path):', '    if data is not None and not os.path.lexists(path):'),
-    "4d4-a2-15": ("gates/gate_schema.py", '    if data is None and not os.path.lexists(path):', '    if data is None and os.path.lexists(path):'),
-    "4d4-a2-16": ("gates/gate_schema.py", '    if data is None and not os.path.lexists(path):', '    if data is None or not os.path.lexists(path):'),
-    "4d4-a2-17": ("gates/gate_schema.py", '        if data is None:\n            return yamlsub.load(path', '        if data is not None:\n            return yamlsub.load(path'),
-    "4d4-a2-18": ("gates/gate_schema.py", 'cfg = config.load(root) if read is None else config.load_read(', 'cfg = config.load(root) if read is not None else config.load_read('),
-    "4d4-a2-19": ("gates/gate_schema.py", '    if read is None:\n        data = yamlsub._read_regular_file(', '    if read is not None:\n        data = yamlsub._read_regular_file('),
-    "4d4-a2-20": ("gates/gate_schema.py", 'data = yamlsub.load(full, rel) if read is None else yamlsub.load_read(', 'data = yamlsub.load(full, rel) if read is not None else yamlsub.load_read('),
-    "4d4-a2-21": ("gates/tools/index.py", '    records = store.load() if read is None else store.load(read)', '    records = store.load() if read is not None else store.load(read)'),
+    # dropped 4d4-a2-12: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped 4d4-a2-13: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped 4d4-a2-17: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped 4d4-a2-18: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped 4d4-a2-19: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped 4d4-a2-20: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped 4d4-a2-21: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # Task 4d.4 part A3: hook files and the architecture file through the run's reader
-    '4d4-a3-1': ('gates/tools/doctor.py', '        if type(base) is not str:', '        if type(base) is str:'),
     '4d4-a3-2': ('gates/tools/doctor.py', '        if type(base) is not str:', '        if not isinstance(base, str):'),
-    '4d4-a3-3': ('gates/tools/doctor.py', '"the base to read from must be a str"', '"the base to read from must be a strX"'),
-    '4d4-a3-4': ('gates/tools/doctor.py', '        if where is None:\n            raise OSError(', '        if where is not None:\n            raise OSError('),
     '4d4-a3-5': ('gates/tools/doctor.py', '"not a hooks directory of the repository"', '"not a hooks directory of the repositoryX"'),
-    '4d4-a3-6': ('gates/tools/githooks.py', '        if read is None:\n            with os.fdopen(', '        if read is not None:\n            with os.fdopen('),
-    '4d4-a3-7': ('gates/tools/githooks.py', '                if not stat.S_ISREG(os.fstat(fh.fileno()).st_mode):\n                    return "foreign"', '                if stat.S_ISREG(os.fstat(fh.fileno()).st_mode):\n                    return "foreign"'),
-    '4d4-a3-8': ('gates/tools/githooks.py', '                if not stat.S_ISREG(os.fstat(fh.fileno()).st_mode):\n                    return "foreign"', '                if not stat.S_ISDIR(os.fstat(fh.fileno()).st_mode):\n                    return "foreign"'),
-    '4d4-a3-9': ('gates/tools/githooks.py', '    if data is None:\n        return "missing"', '    if data is not None:\n        return "missing"'),
-    '4d4-a3-10': ('gates/tools/githooks.py', '    if type(data) is not bytes:\n        raise GateError("the hook bytes', '    if type(data) is bytes:\n        raise GateError("the hook bytes'),
-    '4d4-a3-11': ('gates/tools/githooks.py', '    if type(data) is not bytes:\n        raise GateError("the hook bytes', '    if not isinstance(data, bytes):\n        raise GateError("the hook bytes'),
-    '4d4-a3-12': ('gates/tools/githooks.py', '"the hook bytes read must be of type bytes"', '"the hook bytes read must be of type bytesX"'),
-    '4d4-a3-13': ('gates/tools/githooks.py', '    if read is not None and not callable(read):\n        raise GateError("the hook reader', '    if read is None and not callable(read):\n        raise GateError("the hook reader'),
-    '4d4-a3-14': ('gates/tools/githooks.py', '    if read is not None and not callable(read):\n        raise GateError("the hook reader', '    if not callable(read):\n        raise GateError("the hook reader'),
-    '4d4-a3-15': ('gates/tools/githooks.py', '    if read is not None and not callable(read):\n        raise GateError("the hook reader', '    if read is not None and callable(read):\n        raise GateError("the hook reader'),
-    '4d4-a3-16': ('gates/tools/githooks.py', '    if read is not None and not callable(read):\n        raise GateError("the hook reader', '    if read is not None:\n        raise GateError("the hook reader'),
-    '4d4-a3-17': ('gates/tools/githooks.py', '    if read is not None and not callable(read):\n        raise GateError("the hook reader', '    if read is not None or not callable(read):\n        raise GateError("the hook reader'),
-    '4d4-a3-18': ('gates/tools/githooks.py', '"the hook reader must be callable or None"', '"the hook reader must be callable or NoneX"'),
-    '4d4-a3-19': ('gates/lib/decisions.py', '    if read is not None:\n        return yamlsub.read_via(', '    if read is None:\n        return yamlsub.read_via('),
-    '4d4-a3-20': ('gates/tools/index.py', '    except yamlsub.YamlError as e:\n        raise GateError("%s: cannot be read as a UTF-8', '    except yamlsub.EmitError as e:\n        raise GateError("%s: cannot be read as a UTF-8'),
+    # dropped 4d4-a3-6: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped 4d4-a3-9: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped 4d4-a3-19: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # Task 4d.4 part C1: the plan folders' handoffs through the run's reader
-    '4d4-c1-1': ('gates/tools/index.py', '        except yamlsub.YamlError as e:\n            raise GateError("%s: cannot be read as a UTF-8', '        except yamlsub.EmitError as e:\n            raise GateError("%s: cannot be read as a UTF-8'),
     # Task 4d.4 LOW commit (reviews 2 and 3): exact types (F-20261212-mycy), the parent text (-pmdf), the reader's bases (-z4da), the hook handler (-68fb)
-    '4d4-low-1': ('gates/lib/yamlsub.py', '    if type(value) is not want:', '    if type(value) is want:'),
-    '4d4-low-2': ('gates/lib/yamlsub.py', '    if type(value) is not want:', '    if not isinstance(value, want):'),
-    '4d4-low-3': ('gates/lib/yamlsub.py', '{param} must be of type {want.__name__}', '{param} must be of typ {want.__name__}'),
-    '4d4-low-4': ('gates/lib/config.py', 'if type(root) is not str:', 'if type(root) is str:'),
-    '4d4-low-5': ('gates/lib/config.py', 'if type(root) is not str:', 'if not isinstance(root, str):'),
-    '4d4-low-6': ('gates/lib/config.py', 'root must be of type str', 'root must be of typ str'),
-    '4d4-low-7': ('gates/tools/doctor.py', '"symlink" if last else "parent-symlink")', '"symlink" if not last else "parent-symlink")'),
-    '4d4-low-8': ('gates/tools/doctor.py', '        if base != self.root and base != os.path.abspath(self.root) and base != self._common():', '        if base == self.root and base != os.path.abspath(self.root) and base != self._common():'),
-    '4d4-low-9': ('gates/tools/doctor.py', '        if base != self.root and base != os.path.abspath(self.root) and base != self._common():', '        if base != self.root and base == os.path.abspath(self.root) and base != self._common():'),
-    '4d4-low-10': ('gates/tools/doctor.py', '        if base != self.root and base != os.path.abspath(self.root) and base != self._common():', '        if base != self.root and base != os.path.abspath(self.root) and base == self._common():'),
+    # dropped 4d4-low-6: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped 4d4-low-7: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
+    # dropped 4d4-low-8: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     '4d4-low-11': ('gates/tools/doctor.py', 'not the root or the git common directory of the root', 'not the root or the git common directory of the rooT'),
-    '4d4-low-12': ('gates/tools/doctor.py', '        if self._common_dir_memo is None:', '        if self._common_dir_memo is not None:'),
+    # dropped 4d4-low-12: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     '4d4-low-13': ('gates/tools/doctor.py', '            raise OSError(errno.EIO, str(e)) from None', '            return None'),
     # round 6 (F-20261212-639t): yamlsub._need_callable, the refusal of a non-callable reader of read_via and load_read
-    '4d4-low-14': ('gates/lib/yamlsub.py', '    if not callable(read):', '    if callable(read):'),
-    '4d4-low-15': ('gates/lib/yamlsub.py', 'read must be callable, got {type(read).__name__}")', 'read must be callable, got {type(read).__name__}X")'),
 }
 KILL = {
-    "4d4-a1-1": ("tests.test_doctor_bytes",),
-    "4d4-a1-2": ("tests.test_doctor_bytes",),
-    "4d4-a1-3": ("tests.test_doctor_bytes",),
-    "4d4-a1-4": ("tests.test_doctor_bytes",),
-    "4d4-a1-5": ("tests.test_doctor_bytes",),
-    "4d4-a1-6": ("tests.test_doctor_bytes",),
-    "4d4-a1-7": ("tests.test_doctor_bytes",),
-    "4d4-a1-8": ("tests.test_doctor_bytes",),
     "4d4-a1-9": ("tests.test_doctor_bytes",),
-    "4d4-a1-10": ("tests.test_doctor_bytes",),
-    "4d4-a1-11": ("tests.test_doctor_bytes",),
-    "4d4-a1-12": ("tests.test_doctor_bytes",),
     "4d4-a1-13": ("tests.test_doctor_bytes",),
-    "4d4-a1-14": ("tests.test_doctor_bytes",),
     "4d4-a1-15": ("tests.test_doctor_bytes",),
-    "4d4-a1-16": ("tests.test_doctor_bytes",),
-    "4d4-a1-17": ("tests.test_doctor_bytes",),
-    "4d4-a1-18": ("tests.test_doctor_bytes",),
     "4d4-a1-19": ("tests.test_doctor_bytes",),
-    "4d4-a1-20": ("tests.test_doctor_bytes",),
-    "4d4-a1-21": ("tests.test_doctor_bytes",),
-    "4d4-a1-22": ("tests.test_doctor_bytes",),
-    "4d4-a1-23": ("tests.test_doctor_bytes",),
-    "4d4-a1-24": ("tests.test_doctor_bytes",),
-    "4d4-a1-25": ("tests.test_doctor_bytes",),
-    "4d4-a1-26": ("tests.test_doctor_bytes",),
-    "4d4-a1-27": ("tests.test_doctor_bytes",),
-    "4d4-a1-28": ("tests.test_doctor_bytes",),
-    "4d4-a1-29": ("tests.test_doctor_bytes",),
-    "4d4-a1-30": ("tests.test_doctor_bytes",),
-    "4d4-a1-31": ("tests.test_doctor_bytes",),
-    "4d4-a1-32": ("tests.test_doctor_bytes",),
-    "4d4-a2-1": ("tests.test_doctor_bytes",),
-    "4d4-a2-2": ("tests.test_doctor_bytes",),
-    "4d4-a2-3": ("tests.test_doctor_bytes",),
-    "4d4-a2-4": ("tests.test_doctor_bytes",),
-    "4d4-a2-5": ("tests.test_doctor_bytes",),
-    "4d4-a2-6": ("tests.test_doctor_bytes",),
-    "4d4-a2-7": ("tests.test_doctor_bytes",),
-    "4d4-a2-8": ("tests.test_doctor_bytes",),
-    "4d4-a2-9": ("tests.test_doctor_bytes",),
-    "4d4-a2-10": ("tests.test_doctor_bytes",),
-    "4d4-a2-11": ("tests.test_doctor_bytes",),
-    "4d4-a2-12": ("tests.test_doctor_bytes",),
-    "4d4-a2-13": ("tests.test_doctor_bytes",),
-    "4d4-a2-14": ("tests.test_doctor_bytes", "tests.test_gate_schema"),
-    "4d4-a2-15": ("tests.test_doctor_bytes", "tests.test_gate_schema"),
-    "4d4-a2-16": ("tests.test_doctor_bytes",),
-    "4d4-a2-17": ("tests.test_doctor_bytes",),
-    "4d4-a2-18": ("tests.test_doctor_bytes",),
-    "4d4-a2-19": ("tests.test_doctor_bytes",),
-    "4d4-a2-20": ("tests.test_doctor_bytes",),
-    "4d4-a2-21": ("tests.test_doctor_bytes", "tests.test_index"),
-    '4d4-a3-1': ('tests.test_doctor_bytes',),
     '4d4-a3-2': ('tests.test_doctor_bytes',),
-    '4d4-a3-3': ('tests.test_doctor_bytes',),
-    '4d4-a3-4': ('tests.test_doctor_bytes',),
     '4d4-a3-5': ('tests.test_doctor_bytes',),
-    '4d4-a3-6': ('tests.test_doctor_bytes',),
-    '4d4-a3-7': ('tests.test_doctor_bytes',),
-    '4d4-a3-8': ('tests.test_doctor_bytes',),
-    '4d4-a3-9': ('tests.test_doctor_bytes',),
-    '4d4-a3-10': ('tests.test_doctor_bytes',),
-    '4d4-a3-11': ('tests.test_doctor_bytes',),
-    '4d4-a3-12': ('tests.test_doctor_bytes',),
-    '4d4-a3-13': ('tests.test_doctor_bytes',),
-    '4d4-a3-14': ('tests.test_doctor_bytes',),
-    '4d4-a3-15': ('tests.test_doctor_bytes',),
-    '4d4-a3-16': ('tests.test_doctor_bytes',),
-    '4d4-a3-17': ('tests.test_doctor_bytes',),
-    '4d4-a3-18': ('tests.test_doctor_bytes',),
-    '4d4-a3-19': ('tests.test_doctor_bytes',),
-    '4d4-a3-20': ('tests.test_doctor_bytes',),
-    '4d4-c1-1': ('tests.test_doctor_bytes',),
-    '4d4-low-1': ('tests.test_doctor_bytes',),
-    '4d4-low-2': ('tests.test_doctor_bytes',),
-    '4d4-low-3': ('tests.test_doctor_bytes',),
-    '4d4-low-4': ('tests.test_doctor_bytes',),
-    '4d4-low-5': ('tests.test_doctor_bytes',),
-    '4d4-low-6': ('tests.test_doctor_bytes',),
-    '4d4-low-7': ('tests.test_doctor_bytes',),
-    '4d4-low-8': ('tests.test_doctor_bytes',),
-    '4d4-low-9': ('tests.test_doctor_bytes',),
-    '4d4-low-10': ('tests.test_doctor_bytes',),
     '4d4-low-11': ('tests.test_doctor_bytes',),
-    '4d4-low-12': ('tests.test_doctor_bytes',),
     '4d4-low-13': ('tests.test_doctor_path_matrix',),
-    '4d4-low-14': ('tests.test_doctor_bytes',),
-    '4d4-low-15': ('tests.test_doctor_bytes',),
 }
 GUARD = (
-    "4d4-a1-1",
-    "4d4-a1-2",
-    "4d4-a1-3",
-    "4d4-a1-4",
-    "4d4-a1-5",
-    "4d4-a1-6",
-    "4d4-a1-7",
-    "4d4-a1-8",
     "4d4-a1-9",
-    "4d4-a1-12",
     "4d4-a1-13",
-    "4d4-a1-16",
-    "4d4-a1-17",
-    "4d4-a1-18",
     "4d4-a1-19",
-    "4d4-a1-20",
-    "4d4-a1-21",
-    "4d4-a1-22",
-    "4d4-a1-23",
-    "4d4-a1-24",
-    "4d4-a1-25",
-    "4d4-a1-26",
-    "4d4-a1-27",
-    "4d4-a1-28",
-    "4d4-a1-29",
-    "4d4-a1-30",
-    "4d4-a1-31",
-    "4d4-a1-32",
-    "4d4-a2-1",
-    "4d4-a2-2",
-    "4d4-a2-3",
-    "4d4-a2-4",
-    "4d4-a2-5",
-    "4d4-a2-6",
-    "4d4-a2-7",
-    "4d4-a2-8",
-    "4d4-a2-9",
-    "4d4-a2-10",
-    "4d4-a2-11",
-    "4d4-a2-14",
-    "4d4-a2-15",
-    "4d4-a2-16",
-    '4d4-a3-1',
     '4d4-a3-2',
-    '4d4-a3-3',
-    '4d4-a3-4',
     '4d4-a3-5',
-    '4d4-a3-7',
-    '4d4-a3-8',
-    '4d4-a3-10',
-    '4d4-a3-11',
-    '4d4-a3-12',
-    '4d4-a3-13',
-    '4d4-a3-14',
-    '4d4-a3-15',
-    '4d4-a3-16',
-    '4d4-a3-17',
-    '4d4-a3-18',
-    '4d4-a3-20',
-    '4d4-c1-1',
-    '4d4-low-1',
-    '4d4-low-2',
-    '4d4-low-4',
-    '4d4-low-5',
-    '4d4-low-8',
-    '4d4-low-9',
-    '4d4-low-10',
     '4d4-low-13',
-    '4d4-low-14',
 )
+# dropped 4d4-a1-1: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a1-12: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a1-14: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a1-16: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a1-17: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a1-18: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a1-2: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a1-20: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a1-21: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a1-22: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a1-23: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a1-24: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a1-25: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a1-26: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a1-27: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a1-28: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a1-29: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a1-3: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a1-30: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a1-31: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a1-32: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a1-4: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a1-5: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a1-6: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a1-7: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a1-8: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a2-1: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a2-10: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a2-11: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a2-14: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a2-15: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a2-16: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a2-2: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a2-3: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a2-4: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a2-5: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a2-6: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a2-7: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a2-8: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a2-9: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a3-1: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a3-10: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a3-11: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a3-12: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a3-13: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a3-14: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a3-15: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a3-16: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a3-17: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a3-18: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a3-20: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a3-3: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a3-4: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a3-7: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-a3-8: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-c1-1: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-low-1: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-low-10: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-low-14: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-low-15: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-low-2: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-low-3: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-low-4: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-low-5: proven e8a238e6, owner 3b / V2-64
+# dropped 4d4-low-9: proven e8a238e6, owner 3b / V2-64

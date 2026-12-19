@@ -1,0 +1,32 @@
+schema: finding/1
+id: F-20261216-af9u
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c56-4e1-r3-g2c.md F-C165-1 (C165, R3 review of part G2c; unrelated row-vs-code divergence)
+severity: LOW
+class: "a record or plan directory whose name on disk is not valid text (N1 non-UTF-8, N2 lone surrogate) at REC, FMR, P_plandir is, by reading, not refused by upgrade: upgrade.py does not call `store_errors`, and `_record_row` returns None for a current-tag record (gates/tools/upgrade.py:347-348), so the cells likely print `no changes`, while RP18 (task-4e.1-domain.md :839) says refused with the store/schema name error; macOS refuses the names (EILSEQ), so the first observation is the ubuntu CI cell; a member of Q-CFG55-1's row-vs-shipped-code class"
+siblings: []
+cites:
+  - file: gates/tools/upgrade.py
+    lines: 347-348
+    sha: 0101f895
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.1
+pin: null
+ruling: null
+evidence:
+  - "23421a10"
+  - "71f1664e"
+history:
+  - status: open
+    sha: 0101f89580e903d755abbf25aa56b80fc61f13ff
+    by: stream-config-56
+  - status: closed
+    sha: f6b4f645b51b76da5c84c55b48cb7905b064c094
+    by: "stream-config-59 (owner answer Q-CFG55-1 (a): upgrade does not report record names, RP18 is corrected in the PR body; fix round 2 part X1b 23421a10 pins the 6 QD cells and adds the gates check test QG; delta review round 3 ch/c58-4e1-r3-x1bp.md (C183): closed in code; the pins compared only in cells APFS cannot build are F-20261216-zc74, and the names no check reports are F-20261216-uux8, both registered)"
+review_round: 1
+caused_by_change: false
+dimension: on-disk record names that are not text
+resolved_by: 2026-10-31-strict-delivery-framework

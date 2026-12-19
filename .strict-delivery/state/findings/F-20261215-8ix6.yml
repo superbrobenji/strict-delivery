@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261215-8ix6
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c47-fr1c-2b-rev2b.md RC4
+severity: LOW
+class: "CI-only fixtures at a labelled object (stream-common :116): the tests of test_init, test_init_reviews, test_init_migrate, test_init_doctor_b and test_init_existing_objects that set core.hooksPath, a blocked hooks directory or a foreign hook, whether or not they cite a conflict text; C127 pin_search.py kept only tests whose function holds a citing string and read literals inside the function only (module constants and helper-built fixtures missed). C131 read the fixtures and found no stale pin, so no edit is owed; the proof over the class is what is missing"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.2-F
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: fdd4f8e7118fd90cf19d8da0c8d922b032d3bb94
+    by: stream-config-48
+review_round: 2
+caused_by_change: true
+dimension: CI-only pin search over fixture states, not citing strings

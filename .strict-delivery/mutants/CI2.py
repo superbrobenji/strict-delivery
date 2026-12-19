@@ -76,24 +76,12 @@ M = {
     "ci2-ch-always-slow": ("tests/helpers.py", "if not _fast_path_ok(dest, root):\n        return dest, build(dest)", "if True:\n        return dest, build(dest)"),
     "ci2-ch-build-in-dest": ("tests/helpers.py", "hit = (built, build(built))", "hit = (built, build(dest))"),
     "ci2-ch-build-msg-actual": ("tests/helpers.py", "% type(build).__name__)", "% build)"),
-    "ci2-ch-build-raise-class": ("tests/helpers.py", "raise TypeError(\"cached_history: build must be callable", "raise ValueError(\"cached_history: build must be callable"),
-    "ci2-ch-copy-file-follows": ("tests/helpers.py", "shutil.copy2(src, dst, follow_symlinks=False)", "shutil.copy2(src, dst, follow_symlinks=True)"),
     "ci2-ch-copy-file-times": ("tests/helpers.py", "shutil.copy2(src, dst, follow_symlinks=False)", "shutil.copy(src, dst, follow_symlinks=False)"),
-    "ci2-ch-copy-first-name-only": ("tests/helpers.py", "for name in os.listdir(hit[0]):", "for name in os.listdir(hit[0])[:1]:"),
-    "ci2-ch-copy-isdir-always": ("tests/helpers.py", "if os.path.isdir(src) and not os.path.islink(src):", "if True and not os.path.islink(src):"),
     "ci2-ch-copy-symlinks": ("tests/helpers.py", "shutil.copytree(src, dst, symlinks=True)", "shutil.copytree(src, dst, symlinks=False)"),
     "ci2-ch-dest-name": ("tests/helpers.py", "_exact(\"cached_history\", \"dest\", dest, str)", "_exact(\"cached_history\", \"des\", dest, str)"),
     "ci2-ch-facts-shared": ("tests/helpers.py", "copy.deepcopy(hit[1])", "hit[1]"),
-    "ci2-ch-histories-get": ("tests/helpers.py", "_HISTORIES.get(full)", "_HISTORIES.get(key)"),
-    "ci2-ch-histories-stored": ("tests/helpers.py", "            _HISTORIES[full] = hit\n", "            pass\n"),
-    "ci2-ch-hit-check": ("tests/helpers.py", "if hit is None:", "if True:"),
     "ci2-ch-key-msg-actual": ("tests/helpers.py", "% type(key).__name__)", "% key)"),
-    "ci2-ch-key-raise-class": ("tests/helpers.py", "raise TypeError(\"cached_history: key must be built", "raise ValueError(\"cached_history: key must be built"),
-    "ci2-ch-mkdtemp-dir": ("tests/helpers.py", "tempfile.mkdtemp(prefix=\"h\", dir=_private_root(_HISTORY_ROOT, \"sd-fixture-history-\"))", "tempfile.mkdtemp(prefix=\"h\")"),
-    "ci2-ch-overlap-always": ("tests/helpers.py", "        if _overlaps(real, rroot):\n", "        if True:\n"),
     "ci2-ch-overlap-raise-class": ("tests/helpers.py", "raise ValueError(\"cached_history: %s overlaps", "raise RuntimeError(\"cached_history: %s overlaps"),
-    "ci2-ch-slow-facts": ("tests/helpers.py", "        return dest, build(dest)\n", "        return dest, None\n"),
-    "ci2-exact-raises-valueerror": ("tests/helpers.py", "raise TypeError(\"%s: %s must be exactly", "raise ValueError(\"%s: %s must be exactly"),
     "ci2-fast-path-dev-always-slow": ("tests/helpers.py", "return os.stat(tmp).st_dev == os.stat(root).st_dev", "return False"),
     "ci2-fast-path-dir-always-slow": ("tests/helpers.py", "if os.path.islink(tmp) or not os.path.isdir(tmp) or os.listdir(tmp):", "if True:"),
     "ci2-fast-path-oserror-class": ("tests/helpers.py", "        return os.stat(tmp).st_dev == os.stat(root).st_dev\n    except OSError:\n        return False\n", "        return os.stat(tmp).st_dev == os.stat(root).st_dev\n    except KeyError:\n        return False\n"),
@@ -108,62 +96,34 @@ M = {
     "ci2-git-optional-locks-removed": ("tests/helpers.py", "    full_env[\"GIT_OPTIONAL_LOCKS\"] = \"0\"\n", ""),
     "ci2-git-optional-locks-value": ("tests/helpers.py", "full_env[\"GIT_OPTIONAL_LOCKS\"] = \"0\"", "full_env[\"GIT_OPTIONAL_LOCKS\"] = \"1\""),
     "ci2-git-root-name": ("tests/helpers.py", "_exact(\"git\", \"root\", root, str)", "_exact(\"git\", \"roo\", root, str)"),
-    "ci2-history-root-initial": ("tests/helpers.py", "_HISTORY_ROOT: list = []", "_HISTORY_ROOT: list = [None]"),
     "ci2-history-root-prefix": ("tests/helpers.py", "os.path.realpath(_private_root(_HISTORY_ROOT, \"sd-fixture-history-\"))", "os.path.realpath(_private_root(_HISTORY_ROOT, \"sd-fixture-histor-\"))"),
-    "ci2-key-ok-str-dropped": ("tests/helpers.py", "type(key) in (str, int, type(None))", "type(key) in (int, type(None))"),
-    "ci2-key-ok-tuple-only-empty": ("tests/helpers.py", "type(key) is tuple and all(_key_ok(k) for k in key)", "type(key) is tuple and not key and all(_key_ok(k) for k in key)"),
     "ci2-make-repo-always-slow": ("tests/helpers.py", "if not _fast_path_ok(tmp, root):\n        return _make_repo_slow(tmp, config)", "if True:\n        return _make_repo_slow(tmp, config)"),
     "ci2-make-repo-config-name": ("tests/helpers.py", "_exact(\"make_repo\", \"config\", config, dict)", "_exact(\"make_repo\", \"confi\", config, dict)"),
-    "ci2-make-repo-copy-names": ("tests/helpers.py", "for name in os.listdir(tpl):", "for name in [\".git\"]:"),
-    "ci2-make-repo-overlap-always": ("tests/helpers.py", "if _overlaps(os.path.realpath(tmp), os.path.realpath(root)):", "if True:"),
     "ci2-make-repo-overlap-raise-class": ("tests/helpers.py", "raise ValueError(\"make_repo: %s overlaps", "raise RuntimeError(\"make_repo: %s overlaps"),
     "ci2-make-repo-returns-template": ("tests/helpers.py", "        shutil.copytree(os.path.join(tpl, name), os.path.join(tmp, name), symlinks=True)\n    return tmp\n", "        shutil.copytree(os.path.join(tpl, name), os.path.join(tmp, name), symlinks=True)\n    return tpl\n"),
     "ci2-make-repo-slow-config": ("tests/helpers.py", "return _make_repo_slow(tmp, config)", "return _make_repo_slow(tmp, None)"),
-    "ci2-make-repo-template-check": ("tests/helpers.py", "if tpl is None:", "if True:"),
-    "ci2-make-repo-template-config": ("tests/helpers.py", "_make_repo_slow(tpl, config)", "_make_repo_slow(tpl, None)"),
-    "ci2-make-repo-template-get": ("tests/helpers.py", "_TEMPLATES.get(key)", "_TEMPLATES.get(None)"),
     "ci2-make-repo-template-stored": ("tests/helpers.py", "            _TEMPLATES[key] = tpl\n", "            pass\n"),
     "ci2-make-repo-text-none-case": ("tests/helpers.py", "emit(config if config is not None else minimal_config())", "emit(config if config is None else minimal_config())"),
     "ci2-make-repo-tmp-name": ("tests/helpers.py", "_exact(\"make_repo\", \"tmp\", tmp, str)", "_exact(\"make_repo\", \"tm\", tmp, str)"),
     "ci2-overlaps-above-prefix": ("tests/helpers.py", "root.startswith(real + os.sep)", "root.startswith(real)"),
     "ci2-overlaps-below-prefix": ("tests/helpers.py", "real.startswith(root + os.sep)", "real.startswith(root)"),
-    "ci2-private-root-atexit-dropped": ("tests/helpers.py", "        atexit.register(_remove)\n", "        pass\n"),
     "ci2-private-root-chmod-dir": ("tests/helpers.py", "os.chmod(os.path.dirname(path), 0o700)", "os.chmod(os.path.dirname(path), 0o500)"),
-    "ci2-private-root-first-call": ("tests/helpers.py", "    if not holder:\n", "    if holder:\n"),
-    "ci2-private-root-holder-append": ("tests/helpers.py", "        holder.append(root)\n", "        pass\n"),
-    "ci2-private-root-prefix-arg": ("tests/helpers.py", "tempfile.mkdtemp(prefix=prefix)", "tempfile.mkdtemp()"),
     "ci2-private-root-realpath-dropped": ("tests/helpers.py", "root = os.path.realpath(tempfile.mkdtemp(prefix=prefix))", "root = tempfile.mkdtemp(prefix=prefix)"),
-    "ci2-private-root-rmtree-onerror": ("tests/helpers.py", "shutil.rmtree(root, onerror=_writable)", "shutil.rmtree(root, ignore_errors=True)"),
     "ci2-template-lock-null": ("tests/helpers.py", "_TEMPLATE_LOCK = threading.Lock()", "_TEMPLATE_LOCK = contextlib.nullcontext()"),
-    "ci2-template-root-holder": ("tests/helpers.py", "_private_root(_TEMPLATE_ROOT, \"sd-fixture-template-\")", "_private_root(_HISTORY_ROOT, \"sd-fixture-template-\")"),
-    "ci2-template-root-initial": ("tests/helpers.py", "_TEMPLATE_ROOT: list = []", "_TEMPLATE_ROOT: list = [None]"),
     "ci2-template-root-prefix": ("tests/helpers.py", "_private_root(_TEMPLATE_ROOT, \"sd-fixture-template-\")", "_private_root(_TEMPLATE_ROOT, \"sd-fixture-templat-\")"),
     "ci2-umask-lock-null": ("tests/helpers.py", "_UMASK_LOCK = threading.Lock()", "_UMASK_LOCK = contextlib.nullcontext()"),
-    "ci2-umask-restore-dropped": ("tests/helpers.py", "        os.umask(old)\n", "        pass\n"),
     "ci2-umask-returns-constant": ("tests/helpers.py", "        os.umask(old)\n    return old\n", "        os.umask(old)\n    return 0o022\n"),
 }
 KILL = {
     "ci2-ch-always-slow": ("tests.test_helpers_fixture",),
     "ci2-ch-build-in-dest": ("tests.test_helpers_fixture",),
     "ci2-ch-build-msg-actual": ("tests.test_helpers_fixture",),
-    "ci2-ch-build-raise-class": ("tests.test_helpers_fixture",),
-    "ci2-ch-copy-file-follows": ("tests.test_helpers_fixture",),
     "ci2-ch-copy-file-times": ("tests.test_helpers_fixture",),
-    "ci2-ch-copy-first-name-only": ("tests.test_helpers_fixture",),
-    "ci2-ch-copy-isdir-always": ("tests.test_helpers_fixture",),
     "ci2-ch-copy-symlinks": ("tests.test_helpers_fixture",),
     "ci2-ch-dest-name": ("tests.test_helpers_fixture",),
     "ci2-ch-facts-shared": ("tests.test_helpers_fixture",),
-    "ci2-ch-histories-get": ("tests.test_helpers_fixture",),
-    "ci2-ch-histories-stored": ("tests.test_helpers_fixture",),
-    "ci2-ch-hit-check": ("tests.test_helpers_fixture",),
     "ci2-ch-key-msg-actual": ("tests.test_helpers_fixture",),
-    "ci2-ch-key-raise-class": ("tests.test_helpers_fixture",),
-    "ci2-ch-mkdtemp-dir": ("tests.test_helpers_fixture",),
-    "ci2-ch-overlap-always": ("tests.test_helpers_fixture",),
     "ci2-ch-overlap-raise-class": ("tests.test_helpers_fixture",),
-    "ci2-ch-slow-facts": ("tests.test_helpers_fixture",),
-    "ci2-exact-raises-valueerror": ("tests.test_helpers_fixture",),
     "ci2-fast-path-dev-always-slow": ("tests.test_helpers_fixture",),
     "ci2-fast-path-dir-always-slow": ("tests.test_helpers_fixture",),
     "ci2-fast-path-oserror-class": ("tests.test_helpers_fixture",),
@@ -178,55 +138,32 @@ KILL = {
     "ci2-git-optional-locks-removed": ("tests.test_helpers_fixture",),
     "ci2-git-optional-locks-value": ("tests.test_helpers_fixture",),
     "ci2-git-root-name": ("tests.test_helpers_fixture",),
-    "ci2-history-root-initial": ("tests.test_helpers_fixture",),
     "ci2-history-root-prefix": ("tests.test_helpers_fixture",),
-    "ci2-key-ok-str-dropped": ("tests.test_helpers_fixture",),
-    "ci2-key-ok-tuple-only-empty": ("tests.test_helpers_fixture",),
     "ci2-make-repo-always-slow": ("tests.test_helpers_fixture",),
     "ci2-make-repo-config-name": ("tests.test_helpers_fixture",),
-    "ci2-make-repo-copy-names": ("tests.test_helpers_fixture",),
-    "ci2-make-repo-overlap-always": ("tests.test_helpers_fixture",),
     "ci2-make-repo-overlap-raise-class": ("tests.test_helpers_fixture",),
     "ci2-make-repo-returns-template": ("tests.test_helpers_fixture",),
     "ci2-make-repo-slow-config": ("tests.test_helpers_fixture",),
-    "ci2-make-repo-template-check": ("tests.test_helpers_fixture",),
-    "ci2-make-repo-template-config": ("tests.test_helpers_fixture",),
-    "ci2-make-repo-template-get": ("tests.test_helpers_fixture",),
     "ci2-make-repo-template-stored": ("tests.test_helpers_fixture",),
     "ci2-make-repo-text-none-case": ("tests.test_helpers_fixture",),
     "ci2-make-repo-tmp-name": ("tests.test_helpers_fixture",),
     "ci2-overlaps-above-prefix": ("tests.test_helpers_fixture",),
     "ci2-overlaps-below-prefix": ("tests.test_helpers_fixture",),
-    "ci2-private-root-atexit-dropped": ("tests.test_helpers_fixture",),
     "ci2-private-root-chmod-dir": ("tests.test_helpers_fixture",),
-    "ci2-private-root-first-call": ("tests.test_helpers_fixture",),
-    "ci2-private-root-holder-append": ("tests.test_helpers_fixture",),
-    "ci2-private-root-prefix-arg": ("tests.test_helpers_fixture",),
     "ci2-private-root-realpath-dropped": ("tests.test_helpers_fixture",),
-    "ci2-private-root-rmtree-onerror": ("tests.test_helpers_fixture",),
     "ci2-template-lock-null": ("tests.test_helpers_fixture",),
-    "ci2-template-root-holder": ("tests.test_helpers_fixture",),
-    "ci2-template-root-initial": ("tests.test_helpers_fixture",),
     "ci2-template-root-prefix": ("tests.test_helpers_fixture",),
     "ci2-umask-lock-null": ("tests.test_helpers_fixture",),
-    "ci2-umask-restore-dropped": ("tests.test_helpers_fixture",),
     "ci2-umask-returns-constant": ("tests.test_helpers_fixture",),
 }
 GUARD = (
     "ci2-ch-always-slow",
     "ci2-ch-build-in-dest",
     "ci2-ch-build-msg-actual",
-    "ci2-ch-build-raise-class",
-    "ci2-ch-copy-file-follows",
-    "ci2-ch-copy-isdir-always",
     "ci2-ch-copy-symlinks",
     "ci2-ch-dest-name",
     "ci2-ch-key-msg-actual",
-    "ci2-ch-key-raise-class",
-    "ci2-ch-mkdtemp-dir",
-    "ci2-ch-overlap-always",
     "ci2-ch-overlap-raise-class",
-    "ci2-exact-raises-valueerror",
     "ci2-fast-path-dev-always-slow",
     "ci2-fast-path-dir-always-slow",
     "ci2-fast-path-oserror-class",
@@ -241,11 +178,8 @@ GUARD = (
     "ci2-git-optional-locks-removed",
     "ci2-git-optional-locks-value",
     "ci2-git-root-name",
-    "ci2-key-ok-str-dropped",
-    "ci2-key-ok-tuple-only-empty",
     "ci2-make-repo-always-slow",
     "ci2-make-repo-config-name",
-    "ci2-make-repo-overlap-always",
     "ci2-make-repo-overlap-raise-class",
     "ci2-make-repo-returns-template",
     "ci2-make-repo-tmp-name",
@@ -253,8 +187,6 @@ GUARD = (
     "ci2-overlaps-below-prefix",
     "ci2-private-root-chmod-dir",
     "ci2-private-root-realpath-dropped",
-    "ci2-template-root-holder",
-    "ci2-umask-restore-dropped",
     "ci2-umask-returns-constant",
 )
 # V2-65 trim (CImut T4, owner cuts 1, 2, 4 and 5 and the planted-bug drops list): 75 ids before, 68 kept, 7 dropped, 43 on a guard condition (GUARD)
@@ -265,3 +197,31 @@ GUARD = (
 # dropped ci2-make-repo-template-name-reused: V2-65 cut 5 (F-20261128-n9fa)
 # dropped ci2-make-repo-text-default: V2-65 cut 1 (non-guard condition; kept ci2-make-repo-text-none-case) at tests/helpers.py:283
 # dropped ci2-overlaps-eq-le: V2-65 cut 2 (non-boundary comparison ==-><=)
+# dropped ci2-ch-build-raise-class: proven 5eaa641b, owner 3b / V2-64
+# dropped ci2-ch-copy-file-follows: proven 5eaa641b, owner 3b / V2-64
+# dropped ci2-ch-copy-first-name-only: proven e8a238e6, owner 3b / V2-64
+# dropped ci2-ch-copy-isdir-always: proven 5eaa641b, owner 3b / V2-64
+# dropped ci2-ch-histories-get: proven 5eaa641b, owner 3b / V2-64
+# dropped ci2-ch-histories-stored: proven 5eaa641b, owner 3b / V2-64
+# dropped ci2-ch-hit-check: proven 5eaa641b, owner 3b / V2-64
+# dropped ci2-ch-key-raise-class: proven e8a238e6, owner 3b / V2-64
+# dropped ci2-ch-mkdtemp-dir: proven 5eaa641b, owner 3b / V2-64
+# dropped ci2-ch-overlap-always: proven e8a238e6, owner 3b / V2-64
+# dropped ci2-ch-slow-facts: proven 5eaa641b, owner 3b / V2-64
+# dropped ci2-exact-raises-valueerror: proven 5eaa641b, owner 3b / V2-64
+# dropped ci2-history-root-initial: proven 5eaa641b, owner 3b / V2-64
+# dropped ci2-key-ok-str-dropped: proven e8a238e6, owner 3b / V2-64
+# dropped ci2-key-ok-tuple-only-empty: proven 5eaa641b, owner 3b / V2-64
+# dropped ci2-make-repo-copy-names: proven 5eaa641b, owner 3b / V2-64
+# dropped ci2-make-repo-overlap-always: proven 5eaa641b, owner 3b / V2-64
+# dropped ci2-make-repo-template-check: proven 5eaa641b, owner 3b / V2-64
+# dropped ci2-make-repo-template-config: proven e8a238e6, owner 3b / V2-64
+# dropped ci2-make-repo-template-get: proven 5eaa641b, owner 3b / V2-64
+# dropped ci2-private-root-atexit-dropped: proven 5eaa641b, owner 3b / V2-64
+# dropped ci2-private-root-first-call: proven 5eaa641b, owner 3b / V2-64
+# dropped ci2-private-root-holder-append: proven 5eaa641b, owner 3b / V2-64
+# dropped ci2-private-root-prefix-arg: proven 5eaa641b, owner 3b / V2-64
+# dropped ci2-private-root-rmtree-onerror: proven 5eaa641b, owner 3b / V2-64
+# dropped ci2-template-root-holder: proven e8a238e6, owner 3b / V2-64
+# dropped ci2-template-root-initial: proven e8a238e6, owner 3b / V2-64
+# dropped ci2-umask-restore-dropped: proven 5eaa641b, owner 3b / V2-64

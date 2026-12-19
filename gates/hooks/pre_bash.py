@@ -1,6 +1,6 @@
 """PreToolUse Bash handler (Task 3b.2): the text refusals, the git-write target check and the refusals of a git commit; (Task 3b.3)
 the push, base and ref lists for a plain git command, and the ``gh`` list (``gh_refusals``: a text that names ``gh`` with ``api``,
-``alias``, ``pr merge`` or ``repo sync``; no git or state read but in the cd form of a passing ``gh pr merge``, and a failing
+``alias``, ``pr merge``, ``pr create`` (``pr new`` is gh's alias of it) or ``repo sync``; no git or state read but in the cd form of a passing ``gh pr merge``, and a failing
 git there is a refusal, so a failing git never hides a gh line; its ``gh api`` rule reads the words of the call (ruling (3b));
 its ``gh pr merge`` rule also reads ``merge.mode`` of the loaded config, P:3789, and in the ``cd <dir> &&`` form the config of
 the directory's top level, decision Q16 (iii) (b)).
@@ -132,11 +132,12 @@ def _inherited_lines(ctx: HookContext) -> list:
 def _c_option(scan, call, other_program: bool, command: str, aliases: dict) -> bool:
     """Ruling N1 (F-20261126-2z9y): whether ``git -c`` is in play. A plain git command: its global options (before the
     subcommand, after alias resolution) hold ``-c``, or a ``!`` body it reaches holds a whole token ``-c`` after ``git``. Any
-    other text (not plain, or a program that is not git): a whole token ``-c`` after a ``git`` token, either view."""
-    if scan.plain and not other_program:
-        return call is not None and (any(ln.startswith("FAIL hook.bash.global-option.-c:") for ln in call.lines)
-                                     or expansion_c_option(call)
-                                     or any(c_option_in_text(t) for t in shell_alias_texts(call, aliases)))
+    other text (not plain, a program that is not git, or a plain scan with no program word, ``git_call`` None, such as
+    ``LANG='git -c a=b push'``; F-20261215-z6cz): a whole token ``-c`` after a ``git`` token, either view."""
+    if scan.plain and call is not None and not other_program:
+        return (any(ln.startswith("FAIL hook.bash.global-option.-c:") for ln in call.lines)
+                or expansion_c_option(call)
+                or any(c_option_in_text(t) for t in shell_alias_texts(call, aliases)))
     return c_option_in_text(command)
 
 

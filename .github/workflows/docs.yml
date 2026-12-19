@@ -4,6 +4,10 @@ name: strict-delivery-docs
 # (the same five shards as strict-delivery.yml, so no list of test modules can drift) and the pull-request job. The list below is the
 # one strict-delivery.yml removes from its own pull_request filter (a test pins that the two agree); a pull request that changes both
 # docs and code runs both workflows. A push is never filtered here: it has no trigger.
+# Task C-a.2 (owner approval 2026-12-14): the suite (the job docs) runs only when strict-delivery.yml does not run for the pull request:
+# the job changes decides (python -m tests.ci_changes prints suite=false only when it is certain that strict-delivery.yml runs), and the
+# condition of the job docs is fail closed (!= 'false': a changes job that failed or printed nothing still runs the suite). The gates run
+# in a job of their own, docs-gates, which always runs.
 on:
   pull_request:
     paths:
@@ -19,6 +23,7 @@ on:
       - '!playbook/**.md'
       - '!profiles/**.md'
       - '!hooks/**.md'
+      - '!commands/**.md'
       - '!templates/**.md'
       - '!.claude-plugin/**.md'
       - '!.claude/**.md'
@@ -34,7 +39,27 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      suite: ${{ steps.c.outputs.suite }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.13"
+      - id: c
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python -m tests.ci_changes --base "origin/$BASE_REF" --head "$HEAD_SHA"
+
   docs:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.suite != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -49,18 +74,26 @@ jobs:
         with:
           python-version: "3.13"
       - run: python -m tests.ci_shards --shards 5 --index ${{ matrix.shard }} --workers 1
-      # the gates run in the lightest shard, as in strict-delivery.yml
+
+  # the gates of a docs pull request: they run whether or not the suite does
+  docs-gates:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.13"
       - name: Index the generated files
-        if: ${{ !cancelled() && matrix.shard == 3 }}
         run: python -m gates index
       - name: Create the local base branch
-        if: ${{ !cancelled() && matrix.shard == 3 }}
         env:
           BASE_REF: ${{ github.base_ref }}
         run: |
           git rev-parse --verify --quiet "refs/heads/$BASE_REF" > /dev/null || git branch "$BASE_REF" "origin/$BASE_REF"
       - name: Run the gates
-        if: ${{ !cancelled() && matrix.shard == 3 }}
         run: python -m gates run_all --base origin/${{ github.base_ref }}
 
   # Task P3.1: a pull request is also checked at its head sha, with every integration branch of a program present.

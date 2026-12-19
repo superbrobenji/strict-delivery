@@ -25,6 +25,7 @@ on:
       - 'playbook/**'
       - 'profiles/**'
       - 'hooks/**'
+      - 'commands/**'
       - 'templates/**'
       - '.claude-plugin/**'
       - '.claude/**'
@@ -44,10 +45,10 @@ jobs:
   # Task CI1: the full suite runs as parallel shards of the test modules (tests/ci_shards.py); the gates job below waits for all of them.
   # Task CI2b.7 (owner answer 2026-11-28), Task C-a.1 (owner approval 2026-12-14): a pull request that is ready for review runs the two
   # Python 3.13 cells (ubuntu and macOS); the first exclude entry below drops the 3.9 cells unless the pull request is ready and carries the
-  # label full-matrix (the label is read from the event: it takes effect at the next push or reopen); the second entry drops the macOS
-  # cells from a draft pull request, so a draft runs ubuntu 3.13 alone; a push runs all four cells (an entry's value 'none' matches no
-  # cell). The gates job has the same entries. Each job has a literal timeout (a hung run is stopped, not waited for): the shard job's 75
-  # minutes are tightened to 30 after Task CI30.3b.
+  # label full-matrix (the label is read from the event: it takes effect at the ready event, the next push or a reopen); the second entry
+  # drops the macOS cells from a draft pull request, so a draft runs ubuntu 3.13 alone; a push runs all four cells (an entry's value 'none'
+  # matches no cell). The gates job has the same entries. Each job has a literal timeout (a hung run is stopped, not waited for): the shard
+  # job's 75 minutes are tightened to 30 after Task CI30.3b.
   shard:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75

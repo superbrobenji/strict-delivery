@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261216-rhw5
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c58-4e1-r3-x1bp.md U-1 (C183; unrelated, by reading)
+severity: LOW
+class: HK1 and HK2 S3-S9 (14 cells) with `--hooks` omitted print a conflict at exit 1, because the baseline sibling shim counts as installed, while HR-HK1 (task-4e.1-domain.md :374) says omitted means not installed and nothing written; pinned only by the C digest; by reading, one probe needed
+siblings: []
+cites:
+  - file: gates/tools/upgrade.py
+    lines: 604-633
+    sha: 71f1664e
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: v0.1.1 follow-ups (plan section "v0.1.1 rows")
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: a45364d02254d68e296644d5d7d6cf944f39f95f
+    by: stream-config-58
+review_round: 3
+caused_by_change: false
+dimension: omitted --hooks x foreign hook-directory states

@@ -1,0 +1,31 @@
+schema: finding/1
+id: F-20261215-p46n
+status: closed
+source: C-a.2 review 5 (records/ca-2-review-5.md, 2)
+severity: LOW
+class: "exact-key lookup of a path-scoped exemption of outside_uses versus near paths: OTHER_MODULES_PRIVATE.get(rel) (tests/test_ci_mutants.py:3361, :3377) has only tests/test_x.py as another path; near paths of tests/test_ci_proofs.py (Test_ci_proofs.py, sub/, basename, xtest_, x/tests/, .bak) are untested, so a folded lookup survives (from F-20261205-6bwj)"
+siblings: []
+cites:
+  - file: tests/test_ci_mutants.py
+    lines: 3361-3380
+    sha: e915ef0778733dcbafa8f05789ce5586d9ac3910
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: C-a.2
+pin: null
+ruling: null
+evidence:
+  - 6e8bae81532e
+history:
+  - status: open
+    sha: e915ef0778733dcbafa8f05789ce5586d9ac3910
+    by: stream-records
+  - status: closed
+    sha: 6e8bae81532e
+    by: stream-records
+review_round: 5
+caused_by_change: false
+dimension: exact-key lookup of a path-scoped exemption of outside_uses versus near paths
+resolved_by: 2026-10-31-strict-delivery-framework

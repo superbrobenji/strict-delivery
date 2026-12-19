@@ -1,12 +1,11 @@
 # Proofs of .strict-delivery/mutants/6R.2-F.py: written by python -m tests.ci_proofs record; do not edit by hand.
 PROOF = {
-    "F04": ("e8a238e6d1f77c9cab9f29ae95f19e9bb41b6931", "6b8885820cb9de70", ("tests.test_managed.DescriptorTests.test_exact_types",)),
-    "F05": ("e8a238e6d1f77c9cab9f29ae95f19e9bb41b6931", "ccbc4392983ce260", ("tests.test_managed.DescriptorTests.test_exact_types",)),
-    "F06": ("e8a238e6d1f77c9cab9f29ae95f19e9bb41b6931", "75e7943e9246fb54", ("tests.test_managed.DescriptorTests.test_exact_types",)),
-    "F18": ("e8a238e6d1f77c9cab9f29ae95f19e9bb41b6931", "1a12d48ec848ca41", ("tests.test_managed.DescriptorTests.test_platform_without_dir_fd_is_refused_by_name",)),
-    "F22": ("e8a238e6d1f77c9cab9f29ae95f19e9bb41b6931", "5cb525e55b7eb27a", ("tests.test_managed.DescriptorTests.test_write_refuses_a_root_that_is_not_a_directory_not_through_a_link",)),
-    "F24": ("e8a238e6d1f77c9cab9f29ae95f19e9bb41b6931", "09b3a19b85534c5b", ("tests.test_managed.DescriptorTests.test_write_refuses_a_root_that_is_not_a_directory_not_through_a_link",)),
-    "F33": ("e8a238e6d1f77c9cab9f29ae95f19e9bb41b6931", "11cdfcc3bcd9f992", ("tests.test_managed.DescriptorTests.test_exact_names_refuse_a_case_variant",)),
-    "F34": ("e8a238e6d1f77c9cab9f29ae95f19e9bb41b6931", "9d5647da904b1727", ("tests.test_managed.DescriptorTests.test_exact_names_refuse_a_case_variant",)),
-    "F37": ("e8a238e6d1f77c9cab9f29ae95f19e9bb41b6931", "b0ae7aa42738489c", ("tests.test_managed.DescriptorTests.test_exact_names_refuse_a_case_variant", "tests.test_managed.DescriptorTests.test_write_at_exact_refuses_a_variant_target_and_a_listed_variant_parent")),
+    "F01": ("55de1359b034460e39280bd18e53f68ddeda655a", "39e81ceb70873e3e", ("tests.test_managed.DescriptorTests.test_exact_types",)),
+    "F14": ("55de1359b034460e39280bd18e53f68ddeda655a", "f34f9c53edd39178", ("tests.test_managed.ApplyTests.test_apply_accepts_plan_output_other_style_lines", "tests.test_managed.ApplyTests.test_apply_big_text", "tests.test_managed.ApplyTests.test_apply_block_final_newline_rule", "tests.test_managed.ApplyTests.test_apply_block_outside_kept", "tests.test_managed.ApplyTests.test_apply_closes_descriptors", "tests.test_managed.ApplyTests.test_apply_crash_leaves_no_partial", "tests.test_managed.ApplyTests.test_apply_existing_mode_read_through_descriptor", "tests.test_managed.ApplyTests.test_apply_fsyncs")),
+    "F15": ("55de1359b034460e39280bd18e53f68ddeda655a", "c64837be0efc25bb", ("tests.test_managed.DescriptorTests.test_platform_without_dir_fd_is_refused_by_name",)),
+    "F17": ("55de1359b034460e39280bd18e53f68ddeda655a", "1efc382d32522dbb", ("tests.test_managed.ApplyTests.test_apply_accepts_plan_output_other_style_lines", "tests.test_managed.ApplyTests.test_apply_big_text", "tests.test_managed.ApplyTests.test_apply_block_final_newline_rule", "tests.test_managed.ApplyTests.test_apply_block_outside_kept", "tests.test_managed.ApplyTests.test_apply_closes_descriptors", "tests.test_managed.ApplyTests.test_apply_crash_leaves_no_partial", "tests.test_managed.ApplyTests.test_apply_existing_mode_read_through_descriptor", "tests.test_managed.ApplyTests.test_apply_fsyncs")),
+    "F21": ("55de1359b034460e39280bd18e53f68ddeda655a", "82e7b76449aa72f7", ("tests.test_managed.DescriptorTests.test_write_refuses_a_root_that_is_not_a_directory_not_through_a_link", "tests.test_managed.PlanTests.test_plan_symlinked_root")),
+    "F30": ("55de1359b034460e39280bd18e53f68ddeda655a", "2395d68231f45ef5", ("tests.test_docmove.RootRefusalTest.test_m1_root_refused_at_the_write", "tests.test_docmove.RootRefusalTest.test_x1_root_refused_at_a_later_write")),
+    "F35": ("55de1359b034460e39280bd18e53f68ddeda655a", "d41f8d7ffdb8a5bd", ("tests.test_managed.DescriptorTests.test_write_at_exact_refuses_a_variant_target_and_a_listed_variant_parent",)),
+    "F41": ("f769e1f18a8675a44ec06410095f8594b7bf1f2d", "c613d266aa9b5378", ("tests.test_managed.ApplyTests.test_apply_existing_mode_read_through_descriptor", "tests.test_managed.ApplyTests.test_plan_absent_parent_not_created_under_race")),
 }

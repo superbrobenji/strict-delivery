@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261215-guqi
+status: open
+source: PB-LINT delta review 3b (records/pblint-review-3b.md, F2)
+severity: LOW
+class: "R7 lists forms, not the whole difference (line 115): non-ASCII non-identifier characters outside strings (a U+20AC b == y, U+00A0, U+FEFF; 12368 code points swept), the same after a NUMBER (1 then U+00B2), NUL in a string, mixed tab and space indentation, post-Unicode-13 identifiers; no real id"
+siblings: []
+cites:
+  - file: tests/test_mutant_tables.py
+    lines: 1-924
+    sha: 95003984de7aa9d9f1b6d4ce044219d491aadf33
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: PB-LINT
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 95003984de7aa9d9f1b6d4ce044219d491aadf33
+    by: stream-records
+review_round: 3
+caused_by_change: false
+dimension: tokenize verdicts that differ between Python 3.9 and 3.12+

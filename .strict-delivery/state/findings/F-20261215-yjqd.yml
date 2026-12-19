@@ -1,0 +1,35 @@
+schema: finding/1
+id: F-20261215-yjqd
+status: fixed-unpinned
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/docs-d2b-review-1.md F2
+severity: LOW
+class: "record history text misstating a source count: members: F-20261215-ugsj review-2 count (271 by a wider alias search vs 269 by compare plus 2 by reading over a wider file set)"
+siblings: []
+cites:
+  - file: .strict-delivery/state/findings/F-20261215-ugsj.yml
+    lines: "32"
+    sha: 961ecf1234d7b941e20d1db25becd240ca6b695d
+repro: null
+owner:
+  kind: roadmap
+  plan: 2026-10-31-strict-delivery-framework
+pin: null
+ruling: null
+evidence:
+  - 0beec600
+history:
+  - status: open
+    sha: e17d0c26d64e58f45521ef956a13ac79d87655ec
+    by: controller-docs1
+  - status: planned
+    sha: e17d0c26d64e58f45521ef956a13ac79d87655ec
+    by: controller-docs1
+  - status: in-progress
+    sha: e17d0c26d64e58f45521ef956a13ac79d87655ec
+    by: controller-docs1
+  - status: fixed-unpinned
+    sha: e17d0c26d64e58f45521ef956a13ac79d87655ec
+    by: "controller-docs1 (ugsj text: 269 by compare over a wider file set, 2 cleared by reading)"
+review_round: 1
+caused_by_change: true
+dimension: record class completeness

@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261216-n8d2
+status: open
+source: ".superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c60-fx1-rev.md N2 (C198, delta review of FX-1 of #78, review round 2)"
+severity: LOW
+class: "task-4e.1-domain.md HR-HK4 (:377) names the tests test_upgrade_hooks_dir_symlink_conflict and test_upgrade_hooks_dir_swap_rechecked, which no test module defines; the re-check is pinned by tests/test_upgrade_apply.py test_apply_hooks_dir_rechecked_product and test_apply_hooks_dir_recheck_linked_worktree (c9d32bad); a row edit for the plan owner, listed in the #78 body; text only"
+siblings: []
+cites:
+  - file: tests/test_upgrade_apply.py
+    lines: "1"
+    sha: c9d32bad
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: v0.1.1 follow-ups (plan section "v0.1.1 rows")
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 5bc38fe15491efcd4471cedd4a38bc13f2490933
+    by: stream-config-60
+review_round: 2
+caused_by_change: false
+dimension: domain table test column x the tests that exist

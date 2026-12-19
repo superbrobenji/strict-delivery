@@ -1,0 +1,31 @@
+schema: finding/1
+id: F-20261213-ge2v
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c36-fr1c-doc-rev.md K1
+severity: LOW
+class: "test strength of the doctor.existing input-domain rows: H4 swap-after-check tested through existing for CLAUDE.md only (missing CONFIG, context, WORKFLOW, hook files, settings.json, record files; tests/test_doctor_existing.py:795-809); PC1 record cells (4300/4301 digits, U+1FAE0 name) pin the id set, not the reason; H6 an invalid-UTF-8 name is never asserted on any interpreter (EILSEQ on macOS, created but not asserted on Linux)"
+siblings: []
+cites:
+  - file: tests/test_doctor_existing.py
+    lines: 795-809
+    sha: b80bf391aa0342066fa238146aed59c1d2505c52
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4d.4
+pin: null
+ruling: null
+evidence:
+  - af5c20db795e6b5f0ba4b7bcb17d31a6d05626c3
+history:
+  - status: open
+    sha: b80bf391aa0342066fa238146aed59c1d2505c52
+    by: stream-config-36
+  - status: closed
+    sha: af5c20db795e6b5f0ba4b7bcb17d31a6d05626c3
+    by: "stream-config-36 (fix round 1, ch/c36-fr1c-fx1.md; re-review ch/c36-fr1c-rr1.md RESOLVED): 8 generated H4 swap cells through existing (config, context, workflow, CLAUDE.md, .gitignore, hook, settings, handoff record), red under a planted no-NOFOLLOW fault on both interpreters; PC1 record cells pin reasons; H6 skips with an EILSEQ reason where the name is refused and asserts the name's own object where it is accepted; sibling plugin.json registered as F-20261213-4bst"
+review_round: 1
+caused_by_change: true
+dimension: test strength of doctor.existing rows H4, H6, PC1
+resolved_by: 2026-10-31-strict-delivery-framework

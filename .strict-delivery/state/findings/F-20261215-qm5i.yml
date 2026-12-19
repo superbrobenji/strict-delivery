@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261215-qm5i
+status: open
+source: PB-LINT final review (records/pblint-final-review.md, F1)
+severity: LOW
+class: "normalise (tests/test_mutant_tables.py:309-314) parses a mutated file with ast.parse, whose grammar differs on 3.9 and 3.12+: a file with 3.10+ grammar (match, except*, the type statement, PEP 701 quote reuse) gives a dup verdict on 3.13 and none on 3.9; feature_version=(3,9) does not cover PEP 701; no real id today (guqi's dimension in ast)"
+siblings: []
+cites:
+  - file: tests/test_mutant_tables.py
+    lines: 309-314
+    sha: a8d00b80bf2eae83dfc71eb38524b95e61b0a52c
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: PB-LINT
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: a8d00b80bf2eae83dfc71eb38524b95e61b0a52c
+    by: stream-records
+review_round: 4
+caused_by_change: true
+dimension: ast verdicts that differ between Python 3.9 and 3.12+

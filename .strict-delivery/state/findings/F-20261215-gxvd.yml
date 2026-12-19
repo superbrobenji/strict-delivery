@@ -1,0 +1,35 @@
+schema: finding/1
+id: F-20261215-gxvd
+status: fixed-unpinned
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/docs-d2a-review-1.md F1
+severity: LOW
+class: "commit ids in added plan text that do not resolve: members: plan :6677 67d71ea (twice); the other ten ids in the D2a text resolve"
+siblings: []
+cites:
+  - file: docs/strict-delivery/plans/2026-10-31-strict-delivery-framework.md
+    lines: "6677"
+    sha: a306bfb5ade669cbc4542c45b4ea7d1bee85b783
+repro: null
+owner:
+  kind: roadmap
+  plan: 2026-10-31-strict-delivery-framework
+pin: null
+ruling: null
+evidence:
+  - f7a5269e3
+history:
+  - status: open
+    sha: e17d0c26d64e58f45521ef956a13ac79d87655ec
+    by: controller-docs1
+  - status: planned
+    sha: e17d0c26d64e58f45521ef956a13ac79d87655ec
+    by: controller-docs1
+  - status: in-progress
+    sha: e17d0c26d64e58f45521ef956a13ac79d87655ec
+    by: controller-docs1
+  - status: fixed-unpinned
+    sha: e17d0c26d64e58f45521ef956a13ac79d87655ec
+    by: controller-docs1 (67d71eea, which resolves and is an ancestor of b599c879)
+review_round: 1
+caused_by_change: true
+dimension: commit id cites

@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261216-yf2s
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c56-4e1-r3-g2b.md C164-1 (C164, R3 review of part G2b)
+severity: LOW
+class: "CTX S3, S7, S8, S9 at C have no hand verdict in any test: RP5 (task-4e.1-domain.md :826) names REC and FMR only while the role table reads CTX as REC (:799) and RP6, RP7 include CTX; members CTX.S3.C, CTX.S7.C, CTX.S8.C, CTX.S9.C"
+siblings: []
+cites:
+  - file: tests/test_upgrade_path_matrix.py
+    lines: "668"
+    sha: 0101f895
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: v0.1.1 follow-ups (plan section "v0.1.1 rows")
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 0101f89580e903d755abbf25aa56b80fc61f13ff
+    by: stream-config-56
+review_round: 1
+caused_by_change: true
+dimension: C cells of a record slot x non-regular states

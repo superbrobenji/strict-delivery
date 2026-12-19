@@ -185,37 +185,49 @@ class TestReview1(ti.More):
         self.assertTrue(os.path.exists(os.path.join(self.root, "CLAUDE.md")))
 
     # --- R1-7 (rda6): notes after no changes -------------------------------------------------------------------
-    def stale_block(self):
-        self.assertEqual(self.cmd("apply")[0], 0)
-        text = self.read("CLAUDE.md")
-        version = plugin.version(plugin.framework_dir())
-        self.assertIn(version, text)
-        self.write("CLAUDE.md", text.replace(version, "90.0.0"))
-        return "note: CLAUDE.md: present at version 90.0.0; run /strict-delivery:upgrade\n"
+    NOTE_INITIALISED = "note: initialised repository: document migration and branch protection are not offered\n"
 
-    def test_plan_no_changes_then_notes(self):  # PO6, PO7, D-Q5 (a)
-        note = self.stale_block()
+    def settled(self):
+        """FR1-c 2a2-b: an initialised repository whose second run changes nothing; ``protect_base`` true then adds the one note
+        of an initialised repository (Q13), which stays whatever doctor says (the notes of a stale block and of a stale hook went
+        with their states: those are refused, ``test_stale_block_is_refused``)."""
+        self.assertEqual(self.cmd("apply")[0], 0)
+
+    def test_plan_no_changes_then_notes(self):  # PO6, PO7, Q13
+        self.settled()
         before = snapshot(self.root)
-        self.assertEqual(self.cmd("plan"), (0, "no changes\n" + note, ""))
+        self.assertEqual(self.cmd("plan", protect_base=True), (0, "no changes\n" + self.NOTE_INITIALISED, ""))
         self.assertEqual(snapshot(self.root), before)
 
-    def test_apply_no_changes_then_notes(self):  # PO6, PO7, D-Q5 (a)
-        note = self.stale_block()
+    def test_apply_no_changes_then_notes(self):  # PO6, PO7, Q13
+        self.settled()
         before = snapshot(self.root)
-        code, out, _ = self.cmd("apply")
-        # plan :4787 ("exits 1 when any doctor line FAILs"): the stale block is a FAIL line of doctor's, the exit is 1
-        self.assertEqual(code, 1)
-        self.assertIn("FAIL doctor.claude-block: version 90.0.0 differs from the plugin %s\n"
-                      % plugin.version(plugin.framework_dir()), out)
+        note = self.NOTE_INITIALISED
+        code, out, _ = self.cmd("apply", protect_base=True)
+        self.assertEqual(code, 0, out)  # the written tree is the one the first apply left: every doctor check passes
         self.assertTrue(out.startswith("no changes\n" + note + "?? "), out)
         self.assertEqual(out.count("note:"), 1)
+        self.assertNotIn("FAIL doctor.", out)
         self.assertEqual(snapshot(self.root), before)
         # F-20261206-yjxq (plan :4799 "The written files stay either way, and the report says so"): nothing was written
-        # by this run, so the report does not say "files were written"; doctor's lines and the exit are as before
+        # by this run, so the report does not say "files were written"
         lines = out.splitlines()
         at = next(n for n, line in enumerate(lines) if line.startswith(("PASS doctor.", "FAIL doctor.")))
         self.assertEqual(lines[:at], ["no changes", note.rstrip("\n")] + STATUS_FRESH)
         self.assertNotIn(NOTE_WRITTEN, lines)
+
+    def test_stale_block_is_refused(self):  # FR1-c 2a2-b: PO6/PO7's former state, now a conflict (doctor.claude-block: R3)
+        self.settled()
+        text = self.read("CLAUDE.md")
+        version = plugin.version(plugin.framework_dir())
+        self.assertIn(version, text)
+        self.write("CLAUDE.md", text.replace(version, "90.0.0"))
+        before = snapshot(self.root)
+        want = ("FAIL init.conflict: CLAUDE.md (managed block): version 90.0.0 differs from the plugin %s; "
+                "doctor refuses this repository state (doctor.claude-block)\n" % version)
+        for sub in ("plan", "apply"):
+            self.assertEqual(self.cmd(sub)[:2], (1, want), sub)
+            self.assertEqual(snapshot(self.root), before, sub)
 
     def test_second_run_prints_exactly_no_changes(self):  # PO6, IN3: no note, nothing else
         self.assertEqual(self.cmd("apply")[0], 0)
@@ -448,31 +460,26 @@ class TestSurvivors(ti.More):
         self.put_answers(a)
         self.assertEqual(self.run_init("plan", "--root", self.root, "--answers", self.ans)[0], 0)
 
-    # --- D-Q5 (a): a block present at this version with another body is left alone, with a note -----------------
-    def test_block_same_version_other_body_is_a_note(self):  # D-Q5 (a); kills s-a18 (CLAUDE.md)
+    # --- D-Q5 (a), changed by Q-CFG33-2 (i) (FR1-c 2a2-b): a block present at this version with another body is refused ------
+    def test_block_same_version_other_body_is_refused(self):  # D-Q5 (a), Q-CFG33-2 (i); test_init_doctor_b R3 is the matrix cell
         self.assertEqual(self.cmd("apply")[0], 0)
         self.write("CLAUDE.md", self.read("CLAUDE.md").replace("- Plans:", "- My plans:"))
         before = snapshot(self.root)
-        for sub in ("plan", "apply"):
-            code, out, _ = self.cmd(sub)
-            # plan :4787: apply exits 1 when any doctor line FAILs (the block differs from the plugin's: "stale")
-            self.assertEqual(code, 0 if sub == "plan" else 1, sub)
-            self.assertEqual("FAIL doctor.claude-block: stale; run /strict-delivery:upgrade\n" in out, sub == "apply", out)
-            self.assertTrue(out.startswith("no changes\nnote: CLAUDE.md: present at version 0.0.0; "
-                                           "run /strict-delivery:upgrade\n"), (sub, out))
+        want = ("FAIL init.conflict: CLAUDE.md (managed block): stale; run /strict-delivery:upgrade; "
+                "doctor refuses this repository state (doctor.claude-block)\n")
+        for sub in ("plan", "apply"):  # one line and exit 1 on both, nothing written, no note beside it
+            self.assertEqual(self.cmd(sub)[:2], (1, want), sub)
             self.assertEqual(snapshot(self.root), before, sub)
         self.assertIn("- My plans:", self.read("CLAUDE.md"))
 
-    def test_gitignore_block_same_version_other_body_is_a_note(self):  # D-Q5 (a); kills s-a18 (.gitignore)
+    def test_gitignore_block_same_version_other_body_is_refused(self):  # D-Q5 (a), Q-CFG33-2 (i); R3
         self.assertEqual(self.cmd("apply")[0], 0)
         self.write(".gitignore", self.read(".gitignore").replace("/in-force.md", "/mine.md"))
         before = snapshot(self.root)
+        want = ("FAIL init.conflict: .gitignore (managed block): stale; run /strict-delivery:upgrade; "
+                "doctor refuses this repository state (doctor.gitignore-block)\n")
         for sub in ("plan", "apply"):
-            code, out, _ = self.cmd(sub)
-            self.assertEqual(code, 0 if sub == "plan" else 1, sub)  # plan :4787, as in the CLAUDE.md test above
-            self.assertEqual("FAIL doctor.gitignore-block: stale; run /strict-delivery:upgrade\n" in out, sub == "apply", out)
-            self.assertTrue(out.startswith("no changes\nnote: .gitignore: present at version 0.0.0; "
-                                           "run /strict-delivery:upgrade\n"), (sub, out))
+            self.assertEqual(self.cmd(sub)[:2], (1, want), sub)
             self.assertEqual(snapshot(self.root), before, sub)
 
     # --- CD13: the direct-call argument checks -------------------------------------------------------------------
@@ -669,7 +676,9 @@ class TestReview2(ti.More):
 
     def overlap(self, ctx, expect, ci=False, **paths):
         """``plan`` and ``apply`` print exactly the one conflict ``expect`` and leave the tree as it was."""
-        self.init_config(paths=dict(paths, context=ctx))
+        # the config is written at the fake plugin's version (0.1.0, below): otherwise init's plan adds the doctor.version
+        # conflict (framework_version differs from the plugin), which tests/test_init.py test_ci_workflow_states pins once
+        self.init_config(framework_version="0.1.0", paths=dict(paths, context=ctx))
         before = snapshot(self.root)
         fw = self.make_fw("tagged", version="0.1.0")
         for sub in ("plan", "apply"):
@@ -1307,11 +1316,12 @@ class TestPairMatrix(ti.More):
     # --- the texts of the members the matrix found red on 118ccec (one test per shape) ------------------------------
     overlap = TestReview2.overlap
 
-    def install_hooks(self, mode=0o755):
+    def install_hooks(self, mode=0o755, only=None):
+        """Both shims at ``mode``; with ``only`` (a hook name) just that hook gets ``mode`` and the other keeps 0o755."""
         for n in ("pre-commit", "pre-push"):
             p = os.path.join(self.root, MATRIX_HOOKS, n)
             githooks._write(p, githooks.shim(n, githooks.framework_dir()))
-            os.chmod(p, mode)
+            os.chmod(p, mode if only in (None, n) else 0o755)
 
     def test_ctx_equals_installed_pre_commit_hook(self):  # R4-1 (jmqe); red on 118ccec; kills t8-h1, t8-h2
         self.install_hooks()
@@ -1326,7 +1336,9 @@ class TestPairMatrix(ti.More):
         self.overlap(".GIT/HOOKS/PRE-PUSH", SAME % ".GIT/HOOKS/PRE-PUSH")
 
     def test_ctx_equals_stale_hook(self):  # R4-1 sibling (a present hook, stale mode); red on 118ccec; kills t8-h1
-        self.install_hooks(mode=0o644)
+        # FR1-c 2a1: init's plan refuses every hook doctor FAILs, so only the configured hook is stale (mode 0o644); a stale
+        # pre-push would add its own line (``.git/hooks/pre-push (git hook): stale; ...``, doctor.githooks.pre-push)
+        self.install_hooks(mode=0o644, only="pre-commit")
         self.overlap(".git/hooks/pre-commit", SAME % ".git/hooks/pre-commit")
 
     def test_ctx_equals_foreign_hook_keeps_existing_text(self):  # pin: a foreign hook is its own conflict, one line
@@ -1566,11 +1578,20 @@ class TestPartBFindings(ti.More):
         with mock.patch.object(plugin, "framework_dir", return_value=fw), \
                 mock.patch.object(init.gitinfo, "head_sha", side_effect=init.GitNotFound("no git")):
             self.assertEqual(self.cmd("apply", ci=True)[0], 0)  # the CI workflow and the hooks now exist
-        for key, path in (("claims", "CLAUDE.md"), ("playbooks", ".gitignore"), ("programs", ".claude/settings.json"),
-                          ("findings", MATRIX_CI), ("decisions", ".git/hooks/pre-commit")):
+        # FR1-c 2a2-b: a managed block whose body names the key's new path is stale (the first apply rendered it for the default
+        # path), which doctor FAILs (test_stale_block_is_refused), so that is a second true fault: one more line, after the key's own.
+        # By hand from the block templates: claude_block_body names specs, plans, reviews, architecture and playbooks
+        # (templates/claude-block.md); gitignore_block_body names decisions, findings, index and receipts
+        # (templates/gitignore-block.txt). claims and programs are in neither block.
+        stale = "\nFAIL init.conflict: %s (managed block): stale; run /strict-delivery:upgrade; doctor refuses this repository state (%s)"
+        claude_stale = stale % ("CLAUDE.md", "doctor.claude-block")
+        gitignore_stale = stale % (".gitignore", "doctor.gitignore-block")
+        for key, path, more in (("claims", "CLAUDE.md", ""), ("playbooks", ".gitignore", claude_stale),
+                                ("programs", ".claude/settings.json", ""), ("findings", MATRIX_CI, gitignore_stale),
+                                ("decisions", ".git/hooks/pre-commit", gitignore_stale)):
             for value in (path, path + "/x"):
                 with self.subTest(key=key, value=value):
-                    self.overlap(MATRIX_DEFAULT_CTX, "%s: exists and is not a directory" % path, ci=True, **{key: value})
+                    self.overlap(MATRIX_DEFAULT_CTX, "%s: exists and is not a directory%s" % (path, more), ci=True, **{key: value})
 
     def accepted_pair(self, root, ci=False):
         fw = self.make_fw("tagged", version="0.1.0")

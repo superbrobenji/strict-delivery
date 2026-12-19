@@ -1,3 +1,4 @@
+<!-- schema: ledger/1 -->
 # Stream b ledger (plan 2026-10-31-strict-delivery-framework, block sb2)
 
 Block B2 started 2026-11-09: `block/sb2` cut from `main` 13ca17e (owner answer Q-DOCS-1 (e)), worktree `../strict-delivery-worktrees/b/sb2`.

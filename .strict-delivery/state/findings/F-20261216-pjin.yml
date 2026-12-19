@@ -1,0 +1,26 @@
+schema: finding/1
+id: F-20261216-pjin
+status: open
+source: ".superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c60-fx1-rev.md U1 (C198, delta review of FX-1 of #78; unrelated)"
+severity: LOW
+class: "`upgrade apply --hooks no` with the hooks directory removed after the plan prints `FAIL upgrade.write: root: not a directory`: managed's `_check_root` text names a root the user never gave, because the shim is removed with the hooks directory as managed's root (gates/tools/upgrade.py :841 at c9d32bad -> gates/lib/managed.py `_check_root`); the only call with a base other than the repository root; pinned as it is by the new cell (hooks, absent, no)"
+siblings: []
+cites:
+  - file: gates/tools/upgrade.py
+    lines: "841"
+    sha: c9d32bad
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: v0.1.1 follow-ups (plan section "v0.1.1 rows")
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 5bc38fe15491efcd4471cedd4a38bc13f2490933
+    by: stream-config-60
+review_round: 2
+caused_by_change: false
+dimension: managed refusal wording x a removal base that is not a directory

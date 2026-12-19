@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261211-4a2u
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c29-review-1.md F3, U1, U2
 severity: MEDIUM
 class: "members of 58db's class the part-B product leaves out (plan 0, apply 1 at 2f9b4e4 and 7c3ecea): (a) mode-000 directories: paths.reviews, specs, plans, the state directories decisions, findings, claims, plan_state, programs, and .git/hooks with git_hooks false; (b) .git/hooks/pre-commit or pre-push a regular file, FIFO, dangling link, directory or non-UTF-8 file with git_hooks false while the other hook is a valid shim (10); (c) .github/workflows/strict-delivery.yml with ci false as a directory, FIFO, dangling link, link inside or outside, non-UTF-8 or mode 000 (7); U1 schema-invalid content of an existing context.yml or docs/strict-delivery/INDEX.md; U2 core.hooksPath inside the common git directory of a linked worktree (FIFO, file, link) with git_hooks false"
@@ -13,12 +13,18 @@ owner:
   task: 4d.4
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - "5db5e47"
+  - "dcc5343"
 history:
   - status: open
     sha: 7c3ecea2f24371a40d0fb193ceda7bf017887410
     by: stream-config-29
+  - status: closed
+    sha: 5bc38fe15491efcd4471cedd4a38bc13f2490933
+    by: "stream-config-60 (FR1-c child 2a1 5db5e47 with transcript dcc5343; task review .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/c42-fr1c-2a1-rev.md; closed for F-20261216-qdaj)"
 parent: F-20261210-58db
 review_round: 1
 caused_by_change: false
 dimension: repository state doctor reads that init plan does not judge
+resolved_by: 2026-10-31-strict-delivery-framework
