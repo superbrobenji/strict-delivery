@@ -6889,6 +6889,7 @@ These are the design's R1-R3 (framework-enforcement-design.md section 5), not th
 - Consumes: `tests/ci_proofs.py` `load_proofs(root, table_rel, kill)` (:368 at 0d48439a) and `stale_reason(root, head, path, modules, proof, current_fingerprint, cache=None)` (:663); the table index of `tests/test_mutant_tables.py`; the proof files under `.strict-delivery/mutant-proofs/`.
 - Produces: two checks in `tests/test_mutant_tables.py`, beside 84.1, 70, 84.2, dup, guard and unclassified: `proven` fails on every id still in a table's M that has either a line in its proof file or a KILLED transcript under `<plan_state>/<plan>/mutations/` that names it (design section 4.3; whether `proven` reads the transcripts is the builder's choice, design section 6), with the line `proven: <table> <id>: drop it (proof at <sha>)`; `new-table` fails on a table file added after the cut-over commit. Each dropped id leaves one `# dropped: proven <sha> tests=<ids>` line, and its proof entry is removed with it.
 - Files: `tests/test_mutant_tables.py`, the tables `.strict-delivery/mutants/*.py`, the proof files `.strict-delivery/mutant-proofs/*.py`; the drop generator stays in the builder's scratch (stream-common line 79).
+- Recount footnote (2026-12-19, R2): recount 2026-12-19 b6933a0b: 836 never-proven ids (design 456; owner Q-R2-REPRICE (a))
 
 | # | dimension | values | expected verdict | test |
 |---|---|---|---|---|
