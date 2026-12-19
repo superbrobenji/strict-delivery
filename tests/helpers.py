@@ -357,6 +357,29 @@ def commit_all(root: str, msg: str) -> str:
     return git(root, "rev-parse", "HEAD")
 
 
+def add_claude_block(root: str, version: Optional[str] = None, commit: bool = False) -> str:
+    """Give the fixture repository ``root`` the CLAUDE.md managed block as ``init`` writes it (Rq-4-3: ``run_all.version``
+    fails on a repository without it): the production renderer's body for the default paths, at ``version`` (default: the
+    version of the plugin ``plugin.framework_dir()`` names now). ``CLAUDE.md`` must not exist (created exclusively);
+    ``commit`` stages and commits just that file. Returns ``root``. Row E: ``root`` is exactly ``str``, ``version`` is ``None``
+    or exactly ``str``, ``commit`` is exactly ``bool``."""
+    _exact("add_claude_block", "root", root, str)
+    if version is not None:
+        _exact("add_claude_block", "version", version, str)
+    _exact("add_claude_block", "commit", commit, bool)
+    from gates.lib import config, managed, plugin, templates
+    if version is None:
+        version = plugin.version(plugin.framework_dir())
+    body = templates.claude_block_body({"paths": config.DEFAULTS["paths"]})
+    text = managed.put_block(None, managed.HTML, "claude-block", version, body)
+    with open(os.path.join(root, "CLAUDE.md"), "x", encoding="utf-8") as fh:
+        fh.write(text)
+    if commit:
+        git(root, "add", "CLAUDE.md")
+        git(root, "commit", "-q", "-m", "claude block")
+    return root
+
+
 def write_record(root: str, rel: str, row: dict) -> str:
     path = os.path.join(root, rel)
     os.makedirs(os.path.dirname(path), exist_ok=True)

@@ -20,8 +20,8 @@ from gates import gate_claims, producers
 from gates.lib import claims, config, gitinfo, ids, migrations, yamlsub
 from gates.lib.result import GateError
 from gates.tools import claims_cli, githooks
-from tests.helpers import E128, TOP, GitIsolatedTestCase, commit_all, git, make_repo, minimal_config, root_forms, \
-    write_record
+from tests.helpers import E128, TOP, GitIsolatedTestCase, add_claude_block, commit_all, git, make_repo, minimal_config, \
+    root_forms, write_record
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CLAIMS = ".strict-delivery/state/claims"
@@ -709,6 +709,7 @@ class AddEffectTests(Base):
         code, out, err = self.sub("check", "claims")
         for cat in ("schema", "store", "document", "stale", "base"):
             self.assertIn("PASS claims." + cat, out)
+        add_claude_block(self.root, commit=True)
         ignore_generated_index(self.root)
         code, out, err = self.sub("run_all")
         self.assertEqual(code, 0, out + err)
@@ -892,6 +893,7 @@ class VerifyTests(Base):
         os.symlink(sys.executable, os.path.join(bin_dir, "python3"))
         write_record(self.root, ".strict-delivery/config.yml", dict(minimal_config(), commands={"test": "true"}))
         commit_all(self.root, "config with a test command")
+        add_claude_block(self.root, commit=True)
         ignore_generated_index(self.root)
         self.assertEqual(githooks.install(self.root, REPO), [])
         self.edit_and_stage()

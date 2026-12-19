@@ -1,11 +1,23 @@
-# This repository
+<!-- strict-delivery:begin schema=claude-block/1 version=0.0.0 -->
+## strict-delivery
 
-Interim process text until the framework delivers it.
+This repository follows the strict-delivery process. Invoke the `strict-delivery` skill at the start of every session, after a compaction and before every change of any size.
 
-- Invoke two skills, in this order: the user-level `strict-delivery` skill, then this repository's `strict-delivery-repo` skill (`.claude/skills/strict-delivery-repo/SKILL.md`).
-- This repository's paths replace the paths the user-level skill names, which belong to another repository.
-- The plan: `docs/strict-delivery/plans/2026-10-31-strict-delivery-framework.md`.
-- The specs: `docs/strict-delivery/specs/2026-10-31-strict-delivery-framework-design.md` and `docs/strict-delivery/specs/2026-10-31-programs-and-streams-design.md`.
-- The session-resume design: `docs/strict-delivery/specs/2026-11-02-session-resume-and-questions-design.md`.
-- The ledger: `.strict-delivery/state/plans/2026-10-31-strict-delivery-framework/ledger.md`.
-- Precedence, highest first: this file; the two skills and this repository's prompt blocks (`skills/strict-delivery/prompts/`); the plan; superpowers skills, unmodified.
+Document locations. These override superpowers' default save paths:
+
+- Specs: `docs/strict-delivery/specs`
+- Plans: `docs/strict-delivery/plans`
+- Reviews: `docs/strict-delivery/reviews`
+- Architecture: `docs/strict-delivery/architecture.md`
+- Project playbooks: `.strict-delivery/playbooks`
+
+The base playbook of the strict-delivery plugin is read in place from the plugin; the project playbooks add to it and never replace it.
+
+Precedence, highest first. Where two layers disagree, the higher layer wins:
+
+1. This CLAUDE.md: the managed block and the project text.
+2. The strict-delivery skill and its prompt blocks.
+3. The project playbook.
+4. The base playbook of the strict-delivery plugin.
+5. superpowers, unmodified.
+<!-- strict-delivery:end -->

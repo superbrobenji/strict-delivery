@@ -1,0 +1,34 @@
+schema: finding/1
+id: F-20261216-2ibm
+status: closed
+source: "CI run 49861993125 job 153649011265 (PR #95 at 0aa4e9b4), shard 1, review round 2 of Rq-4-2"
+severity: MEDIUM
+class: "checker-verdict pins x gates.tools.init in PRODUCER_MODULES (Rq-4-2, P:4115; stream-common :116): produced_kinds now holds claude-block and gitignore-block, so check schema and doctor.registers validate CLAUDE.md and .gitignore; members from run 49861993125 shard 1 (job 153649011265): tests/test_schema_lib.py:787 Producers.test_P1_union (the literal set lacks the two kinds); tests/test_doctor_path_matrix.py 28 cells F1/F2 x S3-S9 x C/W (test_pm_matrix_failing_cells_are_the_open_cells :885, test_pm_matrix_file_states and test_pm_matrix_swap_after_lstat via run_class :769: an extra `FAIL doctor.registers: schema.claude-block.CLAUDE.md`); shards 2, 3, 5 were cancelled and are to be read before the fix (members may grow)"
+siblings: []
+cites:
+  - file: tests/test_schema_lib.py
+    lines: "787"
+    sha: 0aa4e9b4
+  - file: tests/test_doctor_path_matrix.py
+    lines: "885"
+    sha: 0aa4e9b4
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 4e.3
+pin: null
+ruling: null
+evidence:
+  - 64a390e95facd9a3ffb6cbb9edd79cfefda8cc43
+history:
+  - status: open
+    sha: 0aa4e9b4f358c0159a9d1b7adf986451e50b584a
+    by: stream-config-61
+  - status: closed
+    sha: eb228933
+    by: stream-config-62
+resolved_by: 2026-10-31-strict-delivery-framework
+review_round: 2
+caused_by_change: true
+dimension: checker-verdict pins x the producer modules
