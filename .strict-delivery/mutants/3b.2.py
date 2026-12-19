@@ -6,9 +6,9 @@
 # or to an id of 3b.2-fix4.py, 3b.2-fix4d.py, 3b.2-fix5.py or 3b.2-r41.py is dropped (listed below); an id whose text
 # is gone is listed below. KILL: the path's own test module (bashpolicy: tests.test_bashpolicy, pre_bash: tests.test_hook_bash
 # and the split modules tests.test_hook_bash_actors and tests.test_hook_bash_rules that hold a recorded killing test of the id,
-# read in .strict-delivery/mutant-proofs/3b.2.py when the Task 3b.3 batch split tests/test_hook_bash.py by class; the base
+# read in the retired proof files when the Task 3b.3 batch split tests/test_hook_bash.py by class; the base
 # module stays in every such KILL because the recorded tests of the proof keep the module name tests.test_hook_bash and
-# ci_proofs refuses a proof whose test is in no KILL module; gitinfo: tests.test_gitinfo, githooks: tests.test_githooks),
+# the retired proof runner refuses a proof whose test is in no KILL module; gitinfo: tests.test_gitinfo, githooks: tests.test_githooks),
 # except hk5-fix3a.G3 and hk5-fix3a.Y1 (fix round 7b, R6c-3: only hook tests kill them) and, by the re-run of
 # the CI survivors on the importing modules (R6c-2, par_mutants at 086faa2): hk3-fb.E2, hk6-fix3d.MD2..MD9 and hk6-fix3d.MD37..MD39
 # (tests.test_bashpolicy; MD37..MD39 survive on tests.test_hook_entry), hk3-fp.FP18 and hk4-fix3.P16 (hook tests); a CI

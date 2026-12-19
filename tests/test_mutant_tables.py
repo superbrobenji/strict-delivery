@@ -22,7 +22,7 @@ index, that is in conflict (a stage other than 0) or whose blob ``git cat-file``
 is not UTF-8, does not parse with ``ast``, binds M, KILL or GUARD twice, holds a dict key twice, or whose M is not an exact dict of
 id to an exact 3-tuple of exact str (path, old, new) or whose GUARD is not an exact tuple of exact str (a subclass cannot be written
 in a literal, so the exact-type refusal is reached only through the shapes above); and an id whose ``old`` is empty or does not occur
-exactly once in its target's bytes (overlapping occurrences count, as in ``tests/ci_mutants.py``: its NOT_APPLIED). A statement of a
+exactly once in its target's bytes (overlapping occurrences count, as in ``the retired CI mutation runner``: its NOT_APPLIED). A statement of a
 table that is none of those three assignments is left to the CI runner.
 
 THE LINE AND THE KIND OF AN ID. The line of an id is the 1-based line of the start of ``old`` in the target. Its kind comes from the
@@ -885,6 +885,31 @@ class RulesTest(Sandbox):
             self.assertEqual([b for b in breaks if b[0] == "pc1-fmsg"], [("pc1-fmsg", "w7-%02d-b" % j, "70") for j in range(40)])
             self.assertEqual(where[("pc1-fbad", "w1", "unclassified")], "f.py:1 holds an f-string with a brace: unclassified on every "
                              "interpreter (3.9 and 3.12+ tokenize f-string fields differently)")
+
+
+class NewTableTest(Sandbox):
+    """Task R3 (R3-1): the lint still refuses a table added after the CI planted-bug tooling was retired."""
+
+    def test_an_added_table_with_a_break_is_a_new_break(self):  # R3-1: the new-table check, mirror of RealTreeTest
+        files = {"t.py": "A = alpha + beta\n"}
+        # two non-guard ids on one line of the target: the 84.1 break, in a table no entry of KNOWN_BREAKS names
+        files[table_path("r3-added")] = table_text({"a-one": ("t.py", "alpha", "zeta"), "b-two": ("t.py", "beta", "eta")})
+        root = self.build(files)
+        breaks, _where = lint(root)
+        self.assertEqual([b for b in breaks if b not in KNOWN_BREAKS], [("r3-added", "b-two", "84.1")])
+
+
+class NoCiMutationToolingTest(unittest.TestCase):
+    """Task R3 (R3-2): no tracked file outside the allowlist names a retired CI planted-bug module, workflow or proof directory."""
+    NAMES = ("ci" + "_mutants", "ci" + "_proofs", "mutant" + "-proofs", "mutants" + r"\.yml")
+    ALLOWLIST = (":!docs", ":!.strict-delivery/state", ":!tests/test_playbook.py", ":!tests/test_mutant_tables.py")
+
+    def test_no_ci_mutation_tooling(self):
+        for name in self.NAMES:
+            proc = subprocess.run(["git", "grep", "-l", "-E", name, "--", "."] + list(self.ALLOWLIST), cwd=REPO,
+                                  capture_output=True, text=True, check=False)
+            self.assertEqual(proc.returncode, 1, "%s: %s" % (name, proc.stdout + proc.stderr))
+            self.assertEqual(proc.stdout, "")
 
 
 class RealTreeTest(unittest.TestCase):

@@ -1,0 +1,28 @@
+schema: finding/1
+id: F-20261219-knh7
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/records-r3-r40/task-reviewer-report.md F2
+severity: LOW
+class: "substituted-name prose from mechanical ci_mutants -> 'the retired CI mutation runner' rewrite: tests/test_ci_shards.py:29,412; tests/test_init_fifo_open.py:7; tests/test_mutant_tables.py:25; tests/test_self_adoption.py:846,954,958; .strict-delivery/mutants/{3b.2-F-2b.py:3, 3b.2-F-fix4g.py:3, 3b.2-fix4.py:1, 3b.2-fix5.py:2, 3b.2.py:9,11, 3b.3.py:2, 4d.4.py:6, L1.1.py:2, L2.1a.py:40, L2.1b.py:3, L2.2.py:2, R2.2.py:2, R3.1.py:2, R3.2.py:1, R4.1.py:2, hk30-3v92.py:1, hk30-i7zq.py:2,6, hk31-3v92w.py:2,8,20, relguard.py:2}"
+siblings: []
+cites:
+  - file: tests/test_ci_shards.py
+    lines: "29"
+    sha: 18c39153
+  - file: .strict-delivery/mutants/4d.4.py
+    lines: "6"
+    sha: 18c39153
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: R3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 18c39153401ece607999a637228e8e4e39d91e31
+    by: stream-records-40
+caused_by_change: true
+dimension: mechanical name substitution in prose

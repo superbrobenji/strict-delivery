@@ -1,6 +1,6 @@
 # Task 3b.2-F narrowing, part 2b (killing-test group; stream bash, hooks controller 18, implementer hk18-p1): the planted bugs of the
 # input checks, bool nodes and message nodes that no table of Task 3b.2 held (F-20261210-aqtb, F-20261205-ezmy, F-20261205-zgmy).
-# CImut format (tests/ci_mutants.py docstring): M, KILL and GUARD (every id on a condition or a refusal; the four message ids are
+# CImut format (the retired CI mutation runner docstring): M, KILL and GUARD (every id on a condition or a refusal; the four message ids are
 # not guard ids). The old text of each id occurs once at 8ef7cbf and differs from its new text; every id is unique across the
 # tables.
 # Node -> id map of F-20261205-zgmy (bashpolicy.py lines of 1bc094b -> text; the ids are of this table unless named):

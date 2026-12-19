@@ -1,4 +1,4 @@
-# Task R3.2 (gate_context in PreToolUse Agent and in the gated commit), CI3 format (tests/ci_mutants.py on main).
+# Task R3.2 (gate_context in PreToolUse Agent and in the gated commit), CI3 format (the retired CI mutation runner on main).
 # Built to stream-common :84-92 and :100 (owner 2026-12-10): an id only on a condition or guard this change adds or changes
 # (boundary variants for a comparison, one id for a single-operand guard) plus one id per distinct message; no id on a call,
 # argument or constant that is not a condition (the argument list passed to gate_context.check, --root and --role values,

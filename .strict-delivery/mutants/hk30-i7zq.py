@@ -1,9 +1,9 @@
 # Mutant table of finding F-20261216-i7zq (the context gate regenerates the generated files before use; hooks stream, task
-# hk30-i7zq) in the CI3 format (tests/ci_mutants.py; stream-common :73). gates/hooks/pre_agent.py `context_gate` runs
+# hk30-i7zq) in the CI3 format (the retired CI mutation runner; stream-common :73). gates/hooks/pre_agent.py `context_gate` runs
 # index.regenerate at the target root before the gate and turns an exception of it into one `FAIL context.index: <reason>` line.
 # Every id of the finding's rounds 0 to 2 was proven (mutations/hk30-i7zq.md, mutations/hk30-i7zq-r1.md) and is dropped below
 # (stream-common :118, :121); the planted bugs of gates/tools/index.py (I7ZQ-11 to I7ZQ-19) ran from a local table only, as
-# gates/tools/index.py is not a target path of .github/workflows/mutants.yml.
+# gates/tools/index.py is not a target path of the retired mutation workflow.
 M = {}
 KILL = {}
 GUARD = ()

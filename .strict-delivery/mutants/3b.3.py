@@ -1,5 +1,5 @@
 # Task 3b.3 parts 1, 1a, 1b (push list, base-checked-out list, base-update list, wiring, the bound agent's ref list), CI3
-# format (tests/ci_mutants.py on main). Ids N1..N73 of task-3b.3-domain.md line 401 are kept where their text exists
+# format (the retired CI mutation runner on main). Ids N1..N73 of task-3b.3-domain.md line 401 are kept where their text exists
 # (N1-N10, N12-N15, N17-N19, N21, N23 (BASE_WORDS, one per word), N24-N28, N30-N33, N72 for the lists); N74..N160 are
 # operands of the part 1 and 1a code; N161.. are the part 1b ref list (`ref_refusals` and its helpers). "tb" =
 # tests/test_bashpolicy.py, "th" = the 3b.3 hook classes (Lists3b3HookTest, Rows3b3HookTest, RefHookTest), now in

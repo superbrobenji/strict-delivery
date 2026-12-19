@@ -38,7 +38,7 @@ import unittest
 # sums match each job's "Ran N tests in X s" within 1 s. A module at 0 s weighs 1 (see weight()).
 WEIGHTS = {
     "test_argparse_text": 97, "test_batch": 0, "test_breakdown": 0, "test_breakdown_c": 4, "test_breakdown_d": 0,
-    "test_checkpoints_lib": 17, "test_ci_changes": 1, "test_ci_mutants": 125, "test_ci_shards": 2, "test_cites_lib": 6,
+    "test_checkpoints_lib": 17, "test_ci_changes": 1, "test_ci_shards": 2, "test_cites_lib": 6,
     "test_cites_perf": 6, "test_claims_cli": 46, "test_claims_lib": 28, "test_cleanup_lib": 74, "test_config": 11,
     "test_context_cli": 5, "test_context_lib": 5, "test_context_load_text": 5, "test_context_registry": 2,
     "test_continue_cli": 26, "test_decisions_cli": 61, "test_decisions_lib": 4, "test_detect": 1, "test_dispatch_lib": 30,

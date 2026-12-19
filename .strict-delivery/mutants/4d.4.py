@@ -3,7 +3,7 @@
 # a type check, a path check), with boundary variants only (an exact-type check also gets the `isinstance` boundary: a subclass
 # must be refused); one hand-picked id for every other condition; one id per distinct new message (the changed end of the text,
 # so a test that matches the message by its start does not hide it). Calls, constants and arguments that are not conditions
-# get no id (:100). Run by CI (tests.ci_mutants), never by hand.
+# get no id (:100). Run by CI (the retired CI mutation runner), never by hand.
 # Part A2 (ids 4d4-a2-*; the optional `read=` reader of gate_schema.check, index.render and Store.load, and the yamlsub helpers
 # need_read, read_via and load_read): the same rules. The `read is None` selectors (by path or through the reader) are conditions
 # that are not guards: one id each. doctor.py's A2 lines (the reader handed on, `_lib_read`) add no condition.

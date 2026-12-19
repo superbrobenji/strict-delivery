@@ -843,7 +843,7 @@ class WorkflowTest(unittest.TestCase):
                 self.assertIn("uses: %s@%s  # %s\n" % (repo, sha, tag), scope)
         # no other action anywhere (CI1 W6: six in all); Task CIdocs (edited on purpose): four, the gates job's two moved to the
         # shard job's steps (none new); Task CImut T2 (edited on purpose): the mutation jobs moved to
-        # .github/workflows/mutants.yml (pinned in tests/test_ci_mutants.py), so this file holds the four alone
+        # the retired mutation workflow (pinned in the retired mutation-runner tests), so this file holds the four alone
         self.assertEqual(len(uses(self.text)), 4)
         self.assertNotIn("mutants-", self.text)
 
@@ -951,11 +951,11 @@ class WorkflowTest(unittest.TestCase):
     def test_pr_job_only_on_pull_request(self):  # WF8: github.head_ref is empty on a push, and --branch "" is refused
         self.assertIn("    if: github.event_name == 'pull_request'", code_lines(self.pr()))
         # Task CI1: and the gates job's `if: always()`; Task CI3 (edited on purpose): and one `if` in each of the mutation
-        # jobs and the summary job's, each pinned byte for byte in tests/test_ci_mutants.py; Task CIcap (edited on purpose):
+        # jobs and the summary job's, each pinned byte for byte in the retired mutation-runner tests; Task CIcap (edited on purpose):
         # twelve mutation jobs instead of four; Task CIcap2 (edited on purpose): twenty mutation jobs instead of twelve
         # Task CIdocs (edited on purpose): the gates job's base-branch `if` moved to the shard job, which has three (index, base
         # branch, run_all), pinned in test_workflow_runs_suite_index_run_all_in_order
-        # Task CImut T2 (edited on purpose): the mutation jobs' twenty-one `if` lines moved to .github/workflows/mutants.yml
+        # Task CImut T2 (edited on purpose): the mutation jobs' twenty-one `if` lines moved to the retired mutation workflow
         self.assertEqual(sum("if:" in ln for ln in code_lines(self.text)), 2 + 3)
         self.assertEqual(code_lines(self.gates).count("        if: github.event_name == 'pull_request'"), 0)  # FR-P3-1: not here
 

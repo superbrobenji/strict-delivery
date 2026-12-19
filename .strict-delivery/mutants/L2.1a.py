@@ -37,7 +37,7 @@
 # is not UTF-8), RO-gp58-61 the placeholder scan with the fail loop. Each reorders a refusal, so each runs only here (CI), never
 # locally; each is killed by tests.test_gate_pr_body test_input_order_with_two_faults or a placeholder test.
 # Anchored at the merge head of the update from main 7c37b9f: every old text occurs exactly once there (read-only check with
-# tests.ci_mutants' own functions); no id needed re-anchoring (the update moved no gates/ line).
+# the retired CI mutation runner' own functions); no id needed re-anchoring (the update moved no gates/ line).
 # The R1- ids on gates/ lines include the except clauses (F-20261128-v475); they remove, reorder or weaken a refusal and run only here.
 M = {
 }

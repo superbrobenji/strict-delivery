@@ -1,5 +1,5 @@
 # Mutant table of Task R4.1 (Rq-6-5: the small re-review reads Rules N and T and the escape-cost value) in the CI3 format
-# (tests/ci_mutants.py; stream-common :73). The new reasons ("rule N fired", "rule T not converging", "expected next-round
+# (the retired CI mutation runner; stream-common :73). The new reasons ("rule N fired", "rule T not converging", "expected next-round
 # cost not below one round") decide whether a small re-review is allowed, so the conditions this task adds are guard
 # conditions (owner's fewer-planted-bugs cuts, stream-common :84-90 and :92): per-operand ids on each condition, comparisons by
 # their boundary variants only (`is not` for `is`, `>=` for `>`, `<` for `<=`), one id per distinct reason message; every
