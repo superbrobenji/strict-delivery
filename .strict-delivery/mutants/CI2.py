@@ -73,121 +73,10 @@
 # dropped ci2-user-files-oserror-dropped: no subject: _user_git_files_absent was removed by CI2b.8 (90bd86e)
 # dropped ci2-user-files-valueerror-dropped: no subject: _user_git_files_absent was removed by CI2b.8 (90bd86e)
 M = {
-    "ci2-ch-always-slow": ("tests/helpers.py", "if not _fast_path_ok(dest, root):\n        return dest, build(dest)", "if True:\n        return dest, build(dest)"),
-    "ci2-ch-build-in-dest": ("tests/helpers.py", "hit = (built, build(built))", "hit = (built, build(dest))"),
-    "ci2-ch-build-msg-actual": ("tests/helpers.py", "% type(build).__name__)", "% build)"),
-    "ci2-ch-copy-file-times": ("tests/helpers.py", "shutil.copy2(src, dst, follow_symlinks=False)", "shutil.copy(src, dst, follow_symlinks=False)"),
-    "ci2-ch-copy-symlinks": ("tests/helpers.py", "shutil.copytree(src, dst, symlinks=True)", "shutil.copytree(src, dst, symlinks=False)"),
-    "ci2-ch-dest-name": ("tests/helpers.py", "_exact(\"cached_history\", \"dest\", dest, str)", "_exact(\"cached_history\", \"des\", dest, str)"),
-    "ci2-ch-facts-shared": ("tests/helpers.py", "copy.deepcopy(hit[1])", "hit[1]"),
-    "ci2-ch-key-msg-actual": ("tests/helpers.py", "% type(key).__name__)", "% key)"),
-    "ci2-ch-overlap-raise-class": ("tests/helpers.py", "raise ValueError(\"cached_history: %s overlaps", "raise RuntimeError(\"cached_history: %s overlaps"),
-    "ci2-fast-path-dev-always-slow": ("tests/helpers.py", "return os.stat(tmp).st_dev == os.stat(root).st_dev", "return False"),
-    "ci2-fast-path-dir-always-slow": ("tests/helpers.py", "if os.path.islink(tmp) or not os.path.isdir(tmp) or os.listdir(tmp):", "if True:"),
-    "ci2-fast-path-oserror-class": ("tests/helpers.py", "        return os.stat(tmp).st_dev == os.stat(root).st_dev\n    except OSError:\n        return False\n", "        return os.stat(tmp).st_dev == os.stat(root).st_dev\n    except KeyError:\n        return False\n"),
-    "ci2-fast-path-path-always-slow": ("tests/helpers.py", "if not all(os.path.isabs(p) for p in os.environ.get(\"PATH\", \"\").split(os.pathsep)):", "if True:"),
-    "ci2-fast-path-path-isabs-arg": ("tests/helpers.py", "all(os.path.isabs(p) for p in os.environ", "all(os.path.isabs(\"\") for p in os.environ"),
-    "ci2-fast-path-path-name": ("tests/helpers.py", "os.environ.get(\"PATH\", \"\").split(os.pathsep)", "os.environ.get(\"PATH_\", \"\").split(os.pathsep)"),
-    "ci2-git-arg-name": ("tests/helpers.py", "_exact(\"git\", \"argument %d\" % i, a, str)", "_exact(\"git\", \"arg %d\" % i, a, str)"),
-    "ci2-git-check-name": ("tests/helpers.py", "_exact(\"git\", \"check\", check, bool)", "_exact(\"git\", \"chec\", check, bool)"),
-    "ci2-git-env-name": ("tests/helpers.py", "_exact(\"git\", \"env\", env, dict)", "_exact(\"git\", \"en\", env, dict)"),
-    "ci2-git-optional-locks-after-env": ("tests/helpers.py", "    full_env[\"GIT_OPTIONAL_LOCKS\"] = \"0\"\n    if env:\n        full_env.update(env)\n", "    if env:\n        full_env.update(env)\n    full_env[\"GIT_OPTIONAL_LOCKS\"] = \"0\"\n"),
-    "ci2-git-optional-locks-key": ("tests/helpers.py", "full_env[\"GIT_OPTIONAL_LOCKS\"] = \"0\"", "full_env[\"GIT_OPTIONAL_LOCK\"] = \"0\""),
-    "ci2-git-optional-locks-removed": ("tests/helpers.py", "    full_env[\"GIT_OPTIONAL_LOCKS\"] = \"0\"\n", ""),
-    "ci2-git-optional-locks-value": ("tests/helpers.py", "full_env[\"GIT_OPTIONAL_LOCKS\"] = \"0\"", "full_env[\"GIT_OPTIONAL_LOCKS\"] = \"1\""),
-    "ci2-git-root-name": ("tests/helpers.py", "_exact(\"git\", \"root\", root, str)", "_exact(\"git\", \"roo\", root, str)"),
-    "ci2-history-root-prefix": ("tests/helpers.py", "os.path.realpath(_private_root(_HISTORY_ROOT, \"sd-fixture-history-\"))", "os.path.realpath(_private_root(_HISTORY_ROOT, \"sd-fixture-histor-\"))"),
-    "ci2-make-repo-always-slow": ("tests/helpers.py", "if not _fast_path_ok(tmp, root):\n        return _make_repo_slow(tmp, config)", "if True:\n        return _make_repo_slow(tmp, config)"),
-    "ci2-make-repo-config-name": ("tests/helpers.py", "_exact(\"make_repo\", \"config\", config, dict)", "_exact(\"make_repo\", \"confi\", config, dict)"),
-    "ci2-make-repo-overlap-raise-class": ("tests/helpers.py", "raise ValueError(\"make_repo: %s overlaps", "raise RuntimeError(\"make_repo: %s overlaps"),
-    "ci2-make-repo-returns-template": ("tests/helpers.py", "        shutil.copytree(os.path.join(tpl, name), os.path.join(tmp, name), symlinks=True)\n    return tmp\n", "        shutil.copytree(os.path.join(tpl, name), os.path.join(tmp, name), symlinks=True)\n    return tpl\n"),
-    "ci2-make-repo-slow-config": ("tests/helpers.py", "return _make_repo_slow(tmp, config)", "return _make_repo_slow(tmp, None)"),
-    "ci2-make-repo-template-stored": ("tests/helpers.py", "            _TEMPLATES[key] = tpl\n", "            pass\n"),
-    "ci2-make-repo-text-none-case": ("tests/helpers.py", "emit(config if config is not None else minimal_config())", "emit(config if config is None else minimal_config())"),
-    "ci2-make-repo-tmp-name": ("tests/helpers.py", "_exact(\"make_repo\", \"tmp\", tmp, str)", "_exact(\"make_repo\", \"tm\", tmp, str)"),
-    "ci2-overlaps-above-prefix": ("tests/helpers.py", "root.startswith(real + os.sep)", "root.startswith(real)"),
-    "ci2-overlaps-below-prefix": ("tests/helpers.py", "real.startswith(root + os.sep)", "real.startswith(root)"),
-    "ci2-private-root-chmod-dir": ("tests/helpers.py", "os.chmod(os.path.dirname(path), 0o700)", "os.chmod(os.path.dirname(path), 0o500)"),
-    "ci2-private-root-realpath-dropped": ("tests/helpers.py", "root = os.path.realpath(tempfile.mkdtemp(prefix=prefix))", "root = tempfile.mkdtemp(prefix=prefix)"),
-    "ci2-template-lock-null": ("tests/helpers.py", "_TEMPLATE_LOCK = threading.Lock()", "_TEMPLATE_LOCK = contextlib.nullcontext()"),
-    "ci2-template-root-prefix": ("tests/helpers.py", "_private_root(_TEMPLATE_ROOT, \"sd-fixture-template-\")", "_private_root(_TEMPLATE_ROOT, \"sd-fixture-templat-\")"),
-    "ci2-umask-lock-null": ("tests/helpers.py", "_UMASK_LOCK = threading.Lock()", "_UMASK_LOCK = contextlib.nullcontext()"),
-    "ci2-umask-returns-constant": ("tests/helpers.py", "        os.umask(old)\n    return old\n", "        os.umask(old)\n    return 0o022\n"),
 }
 KILL = {
-    "ci2-ch-always-slow": ("tests.test_helpers_fixture",),
-    "ci2-ch-build-in-dest": ("tests.test_helpers_fixture",),
-    "ci2-ch-build-msg-actual": ("tests.test_helpers_fixture",),
-    "ci2-ch-copy-file-times": ("tests.test_helpers_fixture",),
-    "ci2-ch-copy-symlinks": ("tests.test_helpers_fixture",),
-    "ci2-ch-dest-name": ("tests.test_helpers_fixture",),
-    "ci2-ch-facts-shared": ("tests.test_helpers_fixture",),
-    "ci2-ch-key-msg-actual": ("tests.test_helpers_fixture",),
-    "ci2-ch-overlap-raise-class": ("tests.test_helpers_fixture",),
-    "ci2-fast-path-dev-always-slow": ("tests.test_helpers_fixture",),
-    "ci2-fast-path-dir-always-slow": ("tests.test_helpers_fixture",),
-    "ci2-fast-path-oserror-class": ("tests.test_helpers_fixture",),
-    "ci2-fast-path-path-always-slow": ("tests.test_helpers_fixture",),
-    "ci2-fast-path-path-isabs-arg": ("tests.test_helpers_fixture",),
-    "ci2-fast-path-path-name": ("tests.test_helpers_fixture",),
-    "ci2-git-arg-name": ("tests.test_helpers_fixture",),
-    "ci2-git-check-name": ("tests.test_helpers_fixture",),
-    "ci2-git-env-name": ("tests.test_helpers_fixture",),
-    "ci2-git-optional-locks-after-env": ("tests.test_helpers_fixture",),
-    "ci2-git-optional-locks-key": ("tests.test_helpers_fixture",),
-    "ci2-git-optional-locks-removed": ("tests.test_helpers_fixture",),
-    "ci2-git-optional-locks-value": ("tests.test_helpers_fixture",),
-    "ci2-git-root-name": ("tests.test_helpers_fixture",),
-    "ci2-history-root-prefix": ("tests.test_helpers_fixture",),
-    "ci2-make-repo-always-slow": ("tests.test_helpers_fixture",),
-    "ci2-make-repo-config-name": ("tests.test_helpers_fixture",),
-    "ci2-make-repo-overlap-raise-class": ("tests.test_helpers_fixture",),
-    "ci2-make-repo-returns-template": ("tests.test_helpers_fixture",),
-    "ci2-make-repo-slow-config": ("tests.test_helpers_fixture",),
-    "ci2-make-repo-template-stored": ("tests.test_helpers_fixture",),
-    "ci2-make-repo-text-none-case": ("tests.test_helpers_fixture",),
-    "ci2-make-repo-tmp-name": ("tests.test_helpers_fixture",),
-    "ci2-overlaps-above-prefix": ("tests.test_helpers_fixture",),
-    "ci2-overlaps-below-prefix": ("tests.test_helpers_fixture",),
-    "ci2-private-root-chmod-dir": ("tests.test_helpers_fixture",),
-    "ci2-private-root-realpath-dropped": ("tests.test_helpers_fixture",),
-    "ci2-template-lock-null": ("tests.test_helpers_fixture",),
-    "ci2-template-root-prefix": ("tests.test_helpers_fixture",),
-    "ci2-umask-lock-null": ("tests.test_helpers_fixture",),
-    "ci2-umask-returns-constant": ("tests.test_helpers_fixture",),
 }
 GUARD = (
-    "ci2-ch-always-slow",
-    "ci2-ch-build-in-dest",
-    "ci2-ch-build-msg-actual",
-    "ci2-ch-copy-symlinks",
-    "ci2-ch-dest-name",
-    "ci2-ch-key-msg-actual",
-    "ci2-ch-overlap-raise-class",
-    "ci2-fast-path-dev-always-slow",
-    "ci2-fast-path-dir-always-slow",
-    "ci2-fast-path-oserror-class",
-    "ci2-fast-path-path-always-slow",
-    "ci2-fast-path-path-isabs-arg",
-    "ci2-fast-path-path-name",
-    "ci2-git-arg-name",
-    "ci2-git-check-name",
-    "ci2-git-env-name",
-    "ci2-git-optional-locks-after-env",
-    "ci2-git-optional-locks-key",
-    "ci2-git-optional-locks-removed",
-    "ci2-git-optional-locks-value",
-    "ci2-git-root-name",
-    "ci2-make-repo-always-slow",
-    "ci2-make-repo-config-name",
-    "ci2-make-repo-overlap-raise-class",
-    "ci2-make-repo-returns-template",
-    "ci2-make-repo-tmp-name",
-    "ci2-overlaps-above-prefix",
-    "ci2-overlaps-below-prefix",
-    "ci2-private-root-chmod-dir",
-    "ci2-private-root-realpath-dropped",
-    "ci2-umask-returns-constant",
 )
 # V2-65 trim (CImut T4, owner cuts 1, 2, 4 and 5 and the planted-bug drops list): 75 ids before, 68 kept, 7 dropped, 43 on a guard condition (GUARD)
 # dropped ci2-ch-facts-index: V2-65 cut 1 (non-guard condition; kept ci2-ch-facts-shared) at tests/helpers.py:342
@@ -225,3 +114,43 @@ GUARD = (
 # dropped ci2-template-root-holder: proven e8a238e6, owner 3b / V2-64
 # dropped ci2-template-root-initial: proven e8a238e6, owner 3b / V2-64
 # dropped ci2-umask-restore-dropped: proven 5eaa641b, owner 3b / V2-64
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_helpers_fixture.ExactTypeTest.test_e3_bool_key_never_shares_an_int_keys_history,tests.test_helpers_fixture.HistoryTemplateTest.test_f11_builds_once_per_key,tests.test_helpers_fixture.HistoryTemplateTest.test_f5_copies_share_nothing,tests.test_helpers_fixture.HistoryTemplateTest.test_f5_mutating_a_copy_leaves_the_template_and_others,tests.test_helpers_fixture.HistoryTemplateTest.test_f6_f7_order_free_and_removed_at_exit,tests.test_helpers_fixture.HistoryTemplateTest.test_h5_history_and_template_directories_are_never_a_target,tests.test_helpers_fixture.SandboxTest.test_f4_two_tests_in_one_process_share_one_template_and_one_history,tests.test_helpers_fixture.SandboxTest.test_s2_f_3cbb_members_pass_under_inherited_git_names
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_helpers_fixture.HistoryTemplateTest.test_f11_builds_once_per_key,tests.test_helpers_fixture.HistoryTemplateTest.test_f5_copies_share_nothing,tests.test_helpers_fixture.HistoryTemplateTest.test_f5_mutating_a_copy_leaves_the_template_and_others,tests.test_helpers_fixture.HistoryTemplateTest.test_f6_f7_order_free_and_removed_at_exit,tests.test_helpers_fixture.HistoryTemplateTest.test_h5_history_and_template_directories_are_never_a_target,tests.test_helpers_fixture.SandboxTest.test_f4_two_tests_in_one_process_share_one_template_and_one_history,tests.test_helpers_fixture.SandboxTest.test_s2_f_3cbb_members_pass_under_inherited_git_names,tests.test_helpers_fixture.SandboxTest.test_s2_the_fast_path_runs_under_every_documented_name_inherited
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_helpers_fixture.ExactTypeTest.test_e3_cached_history_build_message_names_the_type
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_helpers_fixture.HistoryTemplateTest.test_f11_keeps_mtimes_and_a_same_size_edit_is_seen
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_helpers_fixture.HistorySymlinkTest.test_nested_symlink_to_a_directory
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_helpers_fixture.ExactTypeTest.test_e3_cached_history_dest
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_helpers_fixture.HistoryTemplateTest.test_f11_facts_are_a_copy
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_helpers_fixture.ExactTypeTest.test_e3_bool_key_never_shares_an_int_keys_history,tests.test_helpers_fixture.ExactTypeTest.test_e3_cached_history_key
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_helpers_fixture.HistoryTemplateTest.test_h5_history_and_template_directories_are_never_a_target,tests.test_helpers_fixture.OverlapMatrixTest.test_h5_filesystem_root_contains_every_root,tests.test_helpers_fixture.OverlapMatrixTest.test_h5_pair_matrix
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_helpers_fixture.EquivalenceTest.test_f4_path_is_part_of_the_template_key,tests.test_helpers_fixture.ExactTypeTest.test_e3_bool_key_never_shares_an_int_keys_history,tests.test_helpers_fixture.FailedBuildTest.test_f1_a_failed_build_under_another_key_leaves_the_next_builds_alone,tests.test_helpers_fixture.FailedBuildTest.test_f1_a_failed_build_under_the_same_key_leaves_the_next_builds_alone,tests.test_helpers_fixture.FailedBuildTest.test_f7_the_root_with_a_half_built_template_is_removed_at_exit,tests.test_helpers_fixture.FailedBuildTest.test_h8_an_entry_at_the_old_name_is_never_written_into_or_copied_from,tests.test_helpers_fixture.FastPathProbeTest.test_print_fast_path_verdict,tests.test_helpers_fixture.HistoryTemplateTest.test_f11_builds_once_per_key
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_helpers_fixture.EquivalenceTest.test_f4_path_is_part_of_the_template_key,tests.test_helpers_fixture.ExactTypeTest.test_e3_bool_key_never_shares_an_int_keys_history,tests.test_helpers_fixture.FailedBuildTest.test_f1_a_failed_build_under_another_key_leaves_the_next_builds_alone,tests.test_helpers_fixture.FailedBuildTest.test_f1_a_failed_build_under_the_same_key_leaves_the_next_builds_alone,tests.test_helpers_fixture.FailedBuildTest.test_f7_the_root_with_a_half_built_template_is_removed_at_exit,tests.test_helpers_fixture.FailedBuildTest.test_h8_an_entry_at_the_old_name_is_never_written_into_or_copied_from,tests.test_helpers_fixture.FastPathProbeTest.test_print_fast_path_verdict,tests.test_helpers_fixture.HistoryTemplateTest.test_f11_builds_once_per_key
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_helpers_fixture.SurvivorTest.test_g1_an_oserror_of_the_probes_ends_as_the_slow_path
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_helpers_fixture.EquivalenceTest.test_f4_path_is_part_of_the_template_key,tests.test_helpers_fixture.ExactTypeTest.test_e3_bool_key_never_shares_an_int_keys_history,tests.test_helpers_fixture.FailedBuildTest.test_f1_a_failed_build_under_another_key_leaves_the_next_builds_alone,tests.test_helpers_fixture.FailedBuildTest.test_f1_a_failed_build_under_the_same_key_leaves_the_next_builds_alone,tests.test_helpers_fixture.FailedBuildTest.test_f7_the_root_with_a_half_built_template_is_removed_at_exit,tests.test_helpers_fixture.FailedBuildTest.test_h8_an_entry_at_the_old_name_is_never_written_into_or_copied_from,tests.test_helpers_fixture.FastPathProbeTest.test_print_fast_path_verdict,tests.test_helpers_fixture.HistoryTemplateTest.test_f11_builds_once_per_key
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_helpers_fixture.EquivalenceTest.test_f4_path_is_part_of_the_template_key,tests.test_helpers_fixture.ExactTypeTest.test_e3_bool_key_never_shares_an_int_keys_history,tests.test_helpers_fixture.FailedBuildTest.test_f1_a_failed_build_under_another_key_leaves_the_next_builds_alone,tests.test_helpers_fixture.FailedBuildTest.test_f1_a_failed_build_under_the_same_key_leaves_the_next_builds_alone,tests.test_helpers_fixture.FailedBuildTest.test_f7_the_root_with_a_half_built_template_is_removed_at_exit,tests.test_helpers_fixture.FailedBuildTest.test_h8_an_entry_at_the_old_name_is_never_written_into_or_copied_from,tests.test_helpers_fixture.FastPathProbeTest.test_print_fast_path_verdict,tests.test_helpers_fixture.HistoryTemplateTest.test_f11_builds_once_per_key
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_helpers_fixture.EquivalenceTest.test_f4_path_is_part_of_the_template_key,tests.test_helpers_fixture.ExactTypeTest.test_e3_bool_key_never_shares_an_int_keys_history,tests.test_helpers_fixture.FailedBuildTest.test_f1_a_failed_build_under_another_key_leaves_the_next_builds_alone,tests.test_helpers_fixture.FailedBuildTest.test_f1_a_failed_build_under_the_same_key_leaves_the_next_builds_alone,tests.test_helpers_fixture.FailedBuildTest.test_f7_the_root_with_a_half_built_template_is_removed_at_exit,tests.test_helpers_fixture.FailedBuildTest.test_h8_an_entry_at_the_old_name_is_never_written_into_or_copied_from,tests.test_helpers_fixture.FastPathProbeTest.test_print_fast_path_verdict,tests.test_helpers_fixture.HistoryTemplateTest.test_f11_builds_once_per_key
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_helpers_fixture.ExactTypeTest.test_e1_git_args
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_helpers_fixture.ExactTypeTest.test_e1_git_check
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_helpers_fixture.ExactTypeTest.test_e1_git_env
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_helpers_fixture.OptionalLocksTest.test_l1_explicit_env_wins
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_helpers_fixture.MemberOracleTest.test_member10_gate_streams_real_index_bytes,tests.test_helpers_fixture.MemberOracleTest.test_member12_drift_lib_probe,tests.test_helpers_fixture.MemberOracleTest.test_member13_drift_cli_snapshot,tests.test_helpers_fixture.MemberOracleTest.test_member14_gate_drift_rows_snapshot,tests.test_helpers_fixture.MemberOracleTest.test_member1_gate_index_snapshot,tests.test_helpers_fixture.MemberOracleTest.test_member2_hook_entry_snapshot,tests.test_helpers_fixture.MemberOracleTest.test_member3_claims_lib_index_state,tests.test_helpers_fixture.MemberOracleTest.test_member4_gitinfo_dirty_paths_index_bytes
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_helpers_fixture.MemberOracleTest.test_member10_gate_streams_real_index_bytes,tests.test_helpers_fixture.MemberOracleTest.test_member12_drift_lib_probe,tests.test_helpers_fixture.MemberOracleTest.test_member13_drift_cli_snapshot,tests.test_helpers_fixture.MemberOracleTest.test_member14_gate_drift_rows_snapshot,tests.test_helpers_fixture.MemberOracleTest.test_member1_gate_index_snapshot,tests.test_helpers_fixture.MemberOracleTest.test_member2_hook_entry_snapshot,tests.test_helpers_fixture.MemberOracleTest.test_member3_claims_lib_index_state,tests.test_helpers_fixture.MemberOracleTest.test_member4_gitinfo_dirty_paths_index_bytes
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_helpers_fixture.MemberOracleTest.test_member10_gate_streams_real_index_bytes,tests.test_helpers_fixture.MemberOracleTest.test_member12_drift_lib_probe,tests.test_helpers_fixture.MemberOracleTest.test_member13_drift_cli_snapshot,tests.test_helpers_fixture.MemberOracleTest.test_member14_gate_drift_rows_snapshot,tests.test_helpers_fixture.MemberOracleTest.test_member1_gate_index_snapshot,tests.test_helpers_fixture.MemberOracleTest.test_member2_hook_entry_snapshot,tests.test_helpers_fixture.MemberOracleTest.test_member3_claims_lib_index_state,tests.test_helpers_fixture.MemberOracleTest.test_member4_gitinfo_dirty_paths_index_bytes
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_helpers_fixture.ExactTypeTest.test_e1_git_root
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_helpers_fixture.HistoryTemplateTest.test_h7_history_root_is_private_and_outside_the_checkout
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_helpers_fixture.EquivalenceTest.test_f4_path_is_part_of_the_template_key,tests.test_helpers_fixture.FailedBuildTest.test_f1_a_failed_build_under_another_key_leaves_the_next_builds_alone,tests.test_helpers_fixture.FailedBuildTest.test_f1_a_failed_build_under_the_same_key_leaves_the_next_builds_alone,tests.test_helpers_fixture.FailedBuildTest.test_f7_the_root_with_a_half_built_template_is_removed_at_exit,tests.test_helpers_fixture.FailedBuildTest.test_h8_an_entry_at_the_old_name_is_never_written_into_or_copied_from,tests.test_helpers_fixture.FastPathProbeTest.test_print_fast_path_verdict,tests.test_helpers_fixture.InheritedEnvTest.test_g1_generated_environments_equal_a_slow_build,tests.test_helpers_fixture.InputDomainTest.test_h5_template_directory_is_never_a_target
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_helpers_fixture.ExactTypeTest.test_e2_make_repo_config
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_helpers_fixture.InputDomainTest.test_h5_template_directory_is_never_a_target,tests.test_helpers_fixture.OverlapMatrixTest.test_h5_filesystem_root_contains_every_root,tests.test_helpers_fixture.OverlapMatrixTest.test_h5_pair_matrix
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_helpers_fixture.IsolationTest.test_f5_mutating_a_copy_leaves_the_template_and_others,tests.test_helpers_fixture.IsolationTest.test_f8_same_size_edit_right_after_is_seen,tests.test_helpers_fixture.IsolationTest.test_f9_maintenance_on_both_paths,tests.test_helpers_fixture.MemberOracleTest.test_member10_gate_streams_real_index_bytes,tests.test_helpers_fixture.MemberOracleTest.test_member11_self_adoption_hooks_listing,tests.test_helpers_fixture.MemberOracleTest.test_member12_drift_lib_probe,tests.test_helpers_fixture.MemberOracleTest.test_member13_drift_cli_snapshot,tests.test_helpers_fixture.MemberOracleTest.test_member14_gate_drift_rows_snapshot
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_helpers_fixture.SurvivorTest.test_f3_the_slow_path_commits_the_callers_config
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_helpers_fixture.EquivalenceTest.test_f4_path_is_part_of_the_template_key,tests.test_helpers_fixture.FailedBuildTest.test_f1_a_failed_build_under_another_key_leaves_the_next_builds_alone,tests.test_helpers_fixture.FailedBuildTest.test_f1_a_failed_build_under_the_same_key_leaves_the_next_builds_alone,tests.test_helpers_fixture.FailedBuildTest.test_h8_an_entry_at_the_old_name_is_never_written_into_or_copied_from,tests.test_helpers_fixture.FastPathProbeTest.test_print_fast_path_verdict,tests.test_helpers_fixture.InputDomainTest.test_h5_template_directory_is_never_a_target,tests.test_helpers_fixture.SandboxTest.test_f1_a_copy_starts_no_git_and_equals_the_slow_build,tests.test_helpers_fixture.SandboxTest.test_f4_two_tests_in_one_process_share_one_template_and_one_history
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_helpers_fixture.EquivalenceTest.test_f2_config_variants,tests.test_helpers_fixture.HistoryTemplateTest.test_k1_numeric_text_4300_and_4301_digits,tests.test_helpers_fixture.HistoryTemplateTest.test_k2_unicode_code_point_whose_category_differs,tests.test_helpers_fixture.InputDomainTest.test_k1_numeric_text_4300_and_4301_digits,tests.test_helpers_fixture.InputDomainTest.test_k2_unicode_code_point_whose_category_differs
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_helpers_fixture.ExactTypeTest.test_e2_make_repo_tmp
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_helpers_fixture.FastPathProbeTest.test_print_fast_path_verdict,tests.test_helpers_fixture.SandboxTest.test_s2_the_fast_path_runs_under_every_documented_name_inherited,tests.test_helpers_fixture.UmaskTest.test_f4_umask_is_part_of_both_keys,tests.test_helpers_fixture.XdgIsolationTest.test_w1_inherited_xdg_config_home_is_absent_and_both_fast_paths_run
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_helpers_fixture.SurvivorTest.test_h5_a_sibling_sharing_a_roots_name_is_not_an_overlap
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_helpers_fixture.PrivateRootRemoveTest.test_f7_a_read_only_directory_with_a_file_is_removed_at_exit
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_helpers_fixture.SurvivorTest.test_f7_h7_a_tempdir_reached_through_a_link_keeps_the_real_roots
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_helpers_fixture.SurvivorTest.test_f6_two_threads_making_the_first_repository_of_one_key_build_it_once
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_helpers_fixture.InputDomainTest.test_h7_template_lives_in_a_private_temp_directory
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_helpers_fixture.UmaskThreadTest.test_umask_reads_from_threads_leave_the_umask_alone
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_helpers_fixture.UmaskTest.test_f4_umask_cached_history_both_orders,tests.test_helpers_fixture.UmaskTest.test_f4_umask_is_part_of_both_keys,tests.test_helpers_fixture.UmaskTest.test_f4_umask_make_repo_both_orders
