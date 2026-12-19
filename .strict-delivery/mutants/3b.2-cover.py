@@ -32,39 +32,33 @@ M = {
     # bashpolicy.py:179 nonguard: character before a name in the home scan
     # bashpolicy.py:192 guard: text refusals
     # bashpolicy.py:209 ported: ch/hk2-3b2-mutants-task.py M1
-    'CV-task-M1': ('gates/lib/bashpolicy.py', 'if any(t.startswith("--no-v") for v in nested for t in _runs(v)):', 'if any(t == "--no-verify" for v in nested for t in _runs(v)):'),
     # bashpolicy.py:210 message: FAIL hook.bash.bypass.no-verify: --no-verify and its abbrevi
     # bashpolicy.py:212 ported: ch/hk2-3b2-mutants-task.py M2
     # bashpolicy.py:213 message: FAIL hook.bash.bypass.hooks-path: core.hooksPath is refused;
     # bashpolicy.py:215 ported: ch/hk2-3b2-mutants-task.py M3
-    'CV-task-M3': ('gates/lib/bashpolicy.py', '"git_config_" in v', '"git_config" in v'),
     # bashpolicy.py:215 ported: ch/hk2-3b2-mutants-task.py M4
     # bashpolicy.py:216 message: FAIL hook.bash.bypass.git-config-env: GIT_CONFIG_* and --con
     # bashpolicy.py:218 guard: text refusals
     # bashpolicy.py:219 message: FAIL hook.bash.bypass.home: moving HOME or XDG_CONFIG_HOME i
     # bashpolicy.py:221 ported: ch/hk2-3b2-mutants-task.py M7
-    'CV-task-M7': ('gates/lib/bashpolicy.py', 'any(t in ("decide", "withdraw") for t in _runs(v))', 'any(t in ("decide",) for t in _runs(v))'),
     # bashpolicy.py:221 ported: ch/hk2-3b2-mutants-task.py M8
     # bashpolicy.py:223 message: FAIL hook.bash.decide: decisions decide and withdraw come on
     # bashpolicy.py:229 guard: exact-type refusal of the alias map
     # bashpolicy.py:232 guard: exact-type refusal of the alias map
     # bashpolicy.py:238 guard: commit, push and merge words that decide the commit refusals
     # bashpolicy.py:366 guard: alias words reached from a git token
-    'CV-B366-1': ('gates/lib/bashpolicy.py', '        toks = _runs(_fold(raw))\n        if "git" not in toks:\n', '        toks = _runs(_fold(raw))\n        if "git" in toks:\n'),
     # dropped CV-B366-2: cut 4 (tests.test_bashpolicy.G2AliasGeneratedTest enumerates the operands of this condition; CV-B366-1 stays)
     # bashpolicy.py:370 nonguard: comprehension filter of the alias names
     # bashpolicy.py:371 nonguard: alias worklist loop
     # bashpolicy.py:373 nonguard: alias cycle bookkeeping
     # re-pointed (hooks 19, line 76): part 1c-B's `_merge_args_reason` adds a second `if name in seen:` at this indent
     # bashpolicy.py:377 guard: alias words reached from a git token
-    'CV-B377-1': ('gates/lib/bashpolicy.py', '            if expansion.startswith("!"):\n', '            if expansion.startswith("!x"):\n'),
     # bashpolicy.py:378 ported: ch/hk2-3b2-mutants-task.py M39
     # dropped CV-task-M39: :84.1 and line 100 (call at gates/lib/bashpolicy.py:480, not a condition or guard)
     # bashpolicy.py:405 guard: is_git_write: the write decision
     # bashpolicy.py:407 ported: ch/hk2-3b2-mutants-task.py M37
     # bashpolicy.py:411 guard: is_git_write: the write decision
     # bashpolicy.py:413 guard: is_git_write: the write decision
-    'CV-B413-1': ('gates/lib/bashpolicy.py', '            if name and any(long.startswith(name) for long in longs):\n', '            if True and any(long.startswith(name) for long in longs):\n'),
     # bashpolicy.py:415 guard: is_git_write: the write decision
     # bashpolicy.py:454 matrix: tests.test_bashpolicy.G3GrammarGeneratedTest.test_G3c_env_unwrap (13 x 13 x 3)
     # bashpolicy.py:458 matrix: tests.test_bashpolicy.G3GrammarGeneratedTest.test_G3c_env_unwrap (13 x 13 x 3)
@@ -81,13 +75,9 @@ M = {
     # bashpolicy.py:518 matrix: tests.test_bashpolicy.G3GrammarGeneratedTest.test_G3e_assignments_and_G3f_program_word (G3E_NAMES x 4, G3F_PROGRAMS)
     # bashpolicy.py:520 matrix: tests.test_bashpolicy.G3GrammarGeneratedTest.test_G3e_assignments_and_G3f_program_word (G3E_NAMES x 4, G3F_PROGRAMS)
     # bashpolicy.py:522 matrix: tests.test_bashpolicy.G3GrammarGeneratedTest.test_G3e_assignments_and_G3f_program_word (G3E_NAMES x 4, G3F_PROGRAMS)
-    'CV-B522-1': ('gates/lib/bashpolicy.py', '        if not program:\n', '        if not (not program):\n'),
     # bashpolicy.py:524 ported: ch/hk2-3b2-mutants-task.py M11
-    'CV-task-M11': ('gates/lib/bashpolicy.py', 'if _basename(program[0]) != "git":', 'if False:'),
     # bashpolicy.py:524 ported: ch/hk2-3b2-mutants-task.py M12
-    'CV-task-M12': ('gates/lib/bashpolicy.py', 'if _basename(program[0]) != "git":', 'if "git" not in program[0]:'),
     # bashpolicy.py:525 message: FAIL hook.bash.not-git: the program is not git; %s
-    'CV-B525-1': ('gates/lib/bashpolicy.py', '        lines.append("FAIL hook.bash.not-git: the program is not git; %s" % _WAY)\n', '        lines.append("FAIL hook.bashx.not-git: the program is not git; %s" % _WAY)\n'),
     # bashpolicy.py:531 matrix: tests.test_bashpolicy.G3GrammarGeneratedTest.test_G3a_global_options (every member and 3000 seeded sequences)
     # bashpolicy.py:533 matrix: tests.test_bashpolicy.G3GrammarGeneratedTest.test_G3a_global_options (every member and 3000 seeded sequences)
     # bashpolicy.py:534 ported: ch/hk2-3b2-mutants-task.py M18
@@ -96,18 +86,14 @@ M = {
     # bashpolicy.py:537 matrix: tests.test_bashpolicy.G3GrammarGeneratedTest.test_G3a_global_options (every member and 3000 seeded sequences)
     # bashpolicy.py:538 message: FAIL hook.bash.target: -C names more than one directory; %s
     # bashpolicy.py:539 matrix: tests.test_bashpolicy.G3GrammarGeneratedTest.test_G3a_global_options (every member and 3000 seeded sequences)
-    'CV-B539-1': ('gates/lib/bashpolicy.py', '            if n + 1 < len(words) and argv_C is None and not seen_option:\n', '            if n + 1 <= len(words) and argv_C is None and not seen_option:\n'),
     # bashpolicy.py:543 matrix: tests.test_bashpolicy.G3GrammarGeneratedTest.test_G3a_global_options (every member and 3000 seeded sequences)
     # bashpolicy.py:544 message: FAIL hook.bash.global-option.%s: git option %s before the su
     # bashpolicy.py:546 matrix: tests.test_bashpolicy.G3GrammarGeneratedTest.test_G3a_global_options (every member and 3000 seeded sequences)
-    'CV-B546-1': ('gates/lib/bashpolicy.py', '            if word in _VALUE_OPTIONS:\n', '            if word not in _VALUE_OPTIONS:\n'),
     # bashpolicy.py:550 matrix: tests.test_bashpolicy.G3GrammarGeneratedTest.test_G3a_global_options (every member and 3000 seeded sequences)
     # bashpolicy.py:553 nonguard: expansion words of a call with a subcommand
-    'CV-B553-1': ('gates/lib/bashpolicy.py', '    expansion = args[:len(args) - len(words[n + 1:])] if sub is not None else []\n', '    expansion = args[:len(args) - len(words[n + 1:])] if sub is None else []\n'),
     # bashpolicy.py:564 matrix: tests.test_bashpolicy.G3GrammarGeneratedTest.test_G3d_n_clusters (1110 x 5 = 5550 cases)
     # bashpolicy.py:567 matrix: tests.test_bashpolicy.G3GrammarGeneratedTest.test_G3d_n_clusters (1110 x 5 = 5550 cases)
     # bashpolicy.py:569 matrix: tests.test_bashpolicy.G3GrammarGeneratedTest.test_G3d_n_clusters (1110 x 5 = 5550 cases)
-    'CV-B569-1': ('gates/lib/bashpolicy.py', '            if "=" not in word and name and any(v.startswith(name) for v in _N_LONG_VALUES):\n', '            if "=" in word and name and any(v.startswith(name) for v in _N_LONG_VALUES):\n'),
     # bashpolicy.py:573 matrix: tests.test_bashpolicy.G3GrammarGeneratedTest.test_G3d_n_clusters (1110 x 5 = 5550 cases)
     # bashpolicy.py:575 ported: ch/hk2-3b2-mutants-task.py M21
     # bashpolicy.py:576 matrix: tests.test_bashpolicy.G3GrammarGeneratedTest.test_G3d_n_clusters (1110 x 5 = 5550 cases)
@@ -116,23 +102,18 @@ M = {
     # dropped CV-B593-2: cut 4 (tests.test_bashpolicy.G3GrammarGeneratedTest.test_G3b_target_matrix enumerates the operands of this condition; CV-B593-3 stays)
     # dropped CV-B593-4: cut 4 (tests.test_bashpolicy.G3GrammarGeneratedTest.test_G3b_target_matrix enumerates the operands of this condition; CV-B593-3 stays)
     # bashpolicy.py:594 message: FAIL hook.bash.target: -C and cd both name a directory; use 
-    'CV-B594-1': ('gates/lib/bashpolicy.py', '        return None, ["FAIL hook.bash.target: -C and cd both name a directory; use one; %s" % _WAY]\n', '        return None, ["FAIL hook.bashx.target: -C and cd both name a directory; use one; %s" % _WAY]\n'),
     # bashpolicy.py:597 message: FAIL hook.bash.target: an empty directory has no git top lev
     # bashpolicy.py:598 ported: ch/hk2-3b2-mutants-task.py M34
     # bashpolicy.py:602 message: FAIL hook.bash.target: %s has no git top level; %s
     # bashpolicy.py:604 ported: ch/hk2-3b2-mutants-task.py M32
     # bashpolicy.py:606 message: FAIL hook.bash.target: %s is not a worktree this caller may 
-    'CV-B606-1': ('gates/lib/bashpolicy.py', '    fails = ["FAIL hook.bash.target: %s is not a worktree this caller may write in (allowed: %s); %s"\n', '    fails = ["FAIL hook.bashx.target: %s is not a worktree this caller may write in (allowed: %s); %s"\n'),
     # bashpolicy.py:632 nonguard: alias worklist loop
     # bashpolicy.py:634 nonguard: alias cycle bookkeeping
     # bashpolicy.py:638 guard: alias text reached through a ! value
-    'CV-B638-1': ('gates/lib/bashpolicy.py', '        value = aliases[name]\n        if value.startswith("!"):\n', '        value = aliases[name]\n        if value.startswith("!x"):\n'),
     # bashpolicy.py:687 guard: -c option among the leading options of an alias expansion
     # bashpolicy.py:749 message: FAIL hook.bash.compound: a git write runs as its own command
-    'CV-B749-1': ('gates/lib/bashpolicy.py', '    return lines + ["FAIL hook.bash.compound: a git write runs as its own command (%s); %s" % (reason, _WAY)]\n', '    return lines + ["FAIL hook.bashx.compound: a git write runs as its own command (%s); %s" % (reason, _WAY)]\n'),
     # bashpolicy.py:762 nonguard: duplicate line filter of the alias lines
     # bashpolicy.py:766 nonguard: alias body text
-    'CV-B766-1': ('gates/lib/bashpolicy.py', '        body = value[1:] if shell else value\n', '        body = value[1:] if not (shell) else value\n'),
     # bashpolicy.py:772 message: FAIL hook.bash.bypass.no-verify: an alias holds --no-verify;
     # bashpolicy.py:777 message: FAIL hook.bash.bypass.n-flag: git commit -n skips the hooks;
     # bashpolicy.py:778 message: FAIL hook.bash.alias: a git alias that runs a shell command 
@@ -140,7 +121,6 @@ M = {
     # bashpolicy.py:820 ported: ch/hk2-3b2-mutants-task.py M10
     # bashpolicy.py:824 ported: ch/hk2-3b2-mutants-task.py M16
     # bashpolicy.py:825 message: FAIL hook.bash.target: the hook inherited %s; %s
-    'CV-B825-1': ('gates/lib/bashpolicy.py', '            out.append("FAIL hook.bash.target: the hook inherited %s; %s" % (name, _WAY))\n', '            out.append("FAIL hook.bashx.target: the hook inherited %s; %s" % (name, _WAY))\n'),
     # bashpolicy.py:827 guard: commit_refusals steps
     # bashpolicy.py:830 guard: commit_refusals steps
     # bashpolicy.py:831 guard: commit_refusals steps
@@ -149,7 +129,6 @@ M = {
     # bashpolicy.py:837 ported: ch/hk2-3b2-mutants-task.py M23
     # dropped CV-task-M23: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # bashpolicy.py:838 message: FAIL hook.bash.config: %s; no commit runs until the config l
-    'CV-B838-1': ('gates/lib/bashpolicy.py', '        out.append("FAIL hook.bash.config: %s; no commit runs until the config loads; fix the config file, or %s"\n', '        out.append("FAIL hook.bashx.config: %s; no commit runs until the config loads; fix the config file, or %s"\n'),
     # bashpolicy.py:840 guard: commit_refusals steps
     # bashpolicy.py:847 guard: commit_refusals steps
     # bashpolicy.py:848 message: FAIL hook.bash.unstaged: %s: %s
@@ -159,13 +138,10 @@ M = {
     # bashpolicy.py:856 ported: ch/hk2-3b2-mutants-task.py M31
     # dropped CV-task-M31: dup-mutation of hk3-fb.E3
     # pre_bash.py:21 message: FAIL hook.bash.global-option.-c: git option -c before the su
-    'CV-P21-1': ('gates/hooks/pre_bash.py', '_C_OPTION = "FAIL hook.bash.global-option.-c: git option -c before the subcommand is refused; %s" % _WAY  # bashpolicy.py:386\'s format\n', '_C_OPTION = "FAIL hook.bashx.global-option.-c: git option -c before the subcommand is refused; %s" % _WAY  # bashpolicy.py:386\'s format\n'),
     # pre_bash.py:28 ported: ch/hk2-3b2-mutants-task.py M35
     # dropped CV-task-M35: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # pre_bash.py:35 nonguard: conditional expressions and bookkeeping of the hook
-    'CV-P35-1': ('gates/hooks/pre_bash.py', '                record = session.lookup(state, session.prompt_sha(prompt)) if prompt is not None else None\n', '                record = session.lookup(state, session.prompt_sha(prompt)) if not (prompt is not None) else None\n'),
     # pre_bash.py:44 guard: hook entry: actor, target, gates and input checks
-    'CV-P44-1': ('gates/hooks/pre_bash.py', '    if root == ctx.root:\n', '    if root != ctx.root:\n'),
     # pre_bash.py:52 nonguard: conditional expressions and bookkeeping of the hook
     # pre_bash.py:54 guard: hook entry: actor, target, gates and input checks
     # pre_bash.py:62 ported: ch/hk2-3b2-mutants-task.py M30
@@ -174,25 +150,13 @@ M = {
     # dropped CV-task-M29: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # pre_bash.py:73 guard: hook entry: actor, target, gates and input checks
     # pre_bash.py:112 nonguard: conditional expressions and bookkeeping of the hook
-    'CV-P112-1': ('gates/hooks/pre_bash.py', '    call = git_call(scan, aliases) if scan.plain else None\n', '    call = git_call(scan, aliases) if not (scan.plain) else None\n'),
     # pre_bash.py:114 nonguard: conditional expressions and bookkeeping of the hook
     # pre_bash.py:115 guard: hook entry: actor, target, gates and input checks
-    'CV-P115-1': ('gates/hooks/pre_bash.py', '        named = call.argv_C if call.argv_C is not None else scan.cd\n', '        named = call.argv_C if call.argv_C is None else scan.cd\n'),
     # pre_bash.py:146 guard: hook entry: actor, target, gates and input checks
-    'CV-P146-1': ('gates/hooks/pre_bash.py', '    is_commit = "commit" in words\n', '    is_commit = "commit" not in words\n'),
-    'CV-P146-2': ('gates/hooks/pre_bash.py', '    is_commit = "commit" in words\n', '    is_commit = "commitx" in words\n'),
     # pre_bash.py:147 guard: hook entry: actor, target, gates and input checks
-    'CV-P147-2': ('gates/hooks/pre_bash.py', '    is_write = scan.plain and call is not None and call.sub is not None and is_git_write(call.sub, call.args)\n', '    is_write = scan.plain and True and call.sub is not None and is_git_write(call.sub, call.args)\n'),
-    'CV-P147-3': ('gates/hooks/pre_bash.py', '    is_write = scan.plain and call is not None and call.sub is not None and is_git_write(call.sub, call.args)\n', '    is_write = scan.plain and call is not None and True and is_git_write(call.sub, call.args)\n'),
-    'CV-P147-4': ('gates/hooks/pre_bash.py', '    is_write = scan.plain and call is not None and call.sub is not None and is_git_write(call.sub, call.args)\n', '    is_write = scan.plain and call is not None and call.sub is not None and True\n'),
-    'CV-P147-5': ('gates/hooks/pre_bash.py', '    is_write = scan.plain and call is not None and call.sub is not None and is_git_write(call.sub, call.args)\n', '    is_write = scan.plain and call is None and call.sub is not None and is_git_write(call.sub, call.args)\n'),
-    'CV-P147-6': ('gates/hooks/pre_bash.py', '    is_write = scan.plain and call is not None and call.sub is not None and is_git_write(call.sub, call.args)\n', '    is_write = scan.plain and call is not None and call.sub is None and is_git_write(call.sub, call.args)\n'),
     # pre_bash.py:153 guard: hook entry: actor, target, gates and input checks
-    'CV-P153-2': ('gates/hooks/pre_bash.py', '    if is_write and not is_commit:\n', '    if is_write and True:\n'),
-    'CV-P153-3': ('gates/hooks/pre_bash.py', '    if is_write and not is_commit:\n', '    if is_write and is_commit:\n'),
     # pre_bash.py:158 nonguard: conditional expressions and bookkeeping of the hook
     # pre_bash.py:159 guard: hook entry: actor, target, gates and input checks
-    'CV-P159-1': ('gates/hooks/pre_bash.py', '    if root is None:\n        return fails + commit_refusals(', '    if root is not None:\n        return fails + commit_refusals('),
     # pre_bash.py:160 ported: ch/hk2-3b2-mutants-task.py M43
     # pre_bash.py:161 ported: ch/hk2-3b2-mutants-task.py M42
     # Re-pointed by R3.2 (:76): the target policy is now bound to `target` on the line above its commit_refusals call (the
@@ -201,73 +165,11 @@ M = {
     # pre_bash.py:168 message: FAIL hook.bash.input: command must be a string; %s
     # dropped CV-P168-1: proven 1e343f0a, KILLED on both interpreters (mutations/hk31-6cxg.md); owner Q-CB-D1 (a), line 118
     # pre_bash.py:170 ported: ch/hk2-3b2-mutants-task.py M41
-    'CV-task-M41': ('gates/hooks/pre_bash.py', 'if type(command) is not str:', 'if False:'),
     # pre_bash.py:179 message: FAIL hook.bash.git: %s; %s
-    'CV-P179-1': ('gates/hooks/pre_bash.py', '            deny.append("FAIL hook.bash.git: %s; %s" % (safe_text(e), _WAY))\n', '            deny.append("FAIL hook.bashx.git: %s; %s" % (safe_text(e), _WAY))\n'),
 }
 KILL = {
-    'CV-task-M1': ('tests.test_bashpolicy',),
-    'CV-task-M3': ('tests.test_bashpolicy',),
-    'CV-task-M7': ('tests.test_bashpolicy',),
-    'CV-B366-1': ('tests.test_bashpolicy',),
-    'CV-B377-1': ('tests.test_bashpolicy',),
-    'CV-B413-1': ('tests.test_bashpolicy',),
-    'CV-B522-1': ('tests.test_bashpolicy',),
-    'CV-task-M11': ('tests.test_bashpolicy',),
-    'CV-task-M12': ('tests.test_bashpolicy',),
-    'CV-B525-1': ('tests.test_bashpolicy',),
-    'CV-B539-1': ('tests.test_bashpolicy',),
-    'CV-B546-1': ('tests.test_bashpolicy',),
-    'CV-B553-1': ('tests.test_bashpolicy',),
-    'CV-B569-1': ('tests.test_bashpolicy',),
-    'CV-B594-1': ('tests.test_bashpolicy',),
-    'CV-B606-1': ('tests.test_bashpolicy',),
-    'CV-B638-1': ('tests.test_bashpolicy',),
-    'CV-B749-1': ('tests.test_bashpolicy',),
-    'CV-B766-1': ('tests.test_bashpolicy',),
-    'CV-B825-1': ('tests.test_bashpolicy',),
-    'CV-B838-1': ('tests.test_bashpolicy',),
-    'CV-P21-1': ('tests.test_hook_bash', 'tests.test_hook_bash_actors', 'tests.test_hook_bash_rules'),
-    'CV-P35-1': ('tests.test_hook_bash',),
-    'CV-P44-1': ('tests.test_bashpolicy', 'tests.test_hook_bash'),
-    'CV-P112-1': ('tests.test_hook_bash', 'tests.test_hook_bash_rules'),
-    'CV-P115-1': ('tests.test_hook_bash',),
-    'CV-P146-1': ('tests.test_hook_bash', 'tests.test_hook_bash_actors'),
-    'CV-P146-2': ('tests.test_hook_bash', 'tests.test_hook_bash_actors'),
-    'CV-P147-2': ('tests.test_hook_bash',),
-    'CV-P147-3': ('tests.test_hook_bash', 'tests.test_hook_bash_actors'),
-    'CV-P147-4': ('tests.test_hook_bash', 'tests.test_hook_bash_rules'),
-    'CV-P147-5': ('tests.test_hook_bash', 'tests.test_hook_bash_rules'),
-    'CV-P147-6': ('tests.test_hook_bash', 'tests.test_hook_bash_actors'),
-    'CV-P153-2': ('tests.test_hook_bash', 'tests.test_hook_bash_actors'),
-    'CV-P153-3': ('tests.test_hook_bash', 'tests.test_hook_bash_actors'),
-    'CV-P159-1': ('tests.test_hook_bash', 'tests.test_hook_bash_actors'),
-    'CV-task-M41': ('tests.test_hook_bash',),
-    'CV-P179-1': ('tests.test_hook_bash', 'tests.test_hook_bash_rules'),
 }
 GUARD = (
-    'CV-B366-1',
-    'CV-B377-1',
-    'CV-B413-1',
-    'CV-B638-1',
-    'CV-P115-1',
-    'CV-P146-1',
-    'CV-P146-2',
-    'CV-P147-2',
-    'CV-P147-3',
-    'CV-P147-4',
-    'CV-P147-5',
-    'CV-P147-6',
-    'CV-P153-2',
-    'CV-P153-3',
-    'CV-P159-1',
-    'CV-P44-1',
-    'CV-task-M1',
-    'CV-task-M11',
-    'CV-task-M12',
-    'CV-task-M3',
-    'CV-task-M41',
-    'CV-task-M7',
 )
 # dropped CV-B149-1: proven 5eaa641b, owner 3b / V2-64
 # dropped CV-B151-1: proven 5eaa641b, owner 3b / V2-64
@@ -372,3 +274,41 @@ GUARD = (
 # dropped CV-task-M42: proven 7717261c, owner 3b / V2-64
 # dropped CV-task-M43: proven 7717261c, owner 3b / V2-64
 # dropped CV-task-M8: proven 5eaa641b, owner 3b / V2-64
+# dropped: proven 4b1fadb584a52d43d680b1f8ac8ee392f9d32ebb tests=tests.test_bashpolicy.AliasExpansionTest.test_alias_line_once_per_alias_and_not_doubled_with_the_command_text,tests.test_bashpolicy.AliasExpansionTest.test_plain_alias_decide_is_for_agents_only,tests.test_bashpolicy.AliasExpansionTest.test_plain_alias_members,tests.test_bashpolicy.AliasExpansionTest.test_shell_alias_members,tests.test_bashpolicy.AliasExpansionTest.test_shell_alias_through_an_alias_cycle_ends,tests.test_bashpolicy.AliasExpansionTest.test_shell_alias_through_an_alias_is_read_by_the_text_checks,tests.test_bashpolicy.AliasExpansionTest.test_shell_alias_through_an_alias_keeps_the_n_flag_and_is_refused,tests.test_bashpolicy.AliasExpansionTest.test_shell_alias_through_an_alias_without_commit_is_unchanged
+# dropped: proven 5eaa641bc529b36761dd1485df0655ca6299dd55 tests=tests.test_bashpolicy.AliasExpansionTest.test_shell_alias_through_an_alias_without_commit_is_unchanged,tests.test_bashpolicy.AliasExpansionTest.test_shell_alias_without_a_commit_word_keeps_the_gates,tests.test_bashpolicy.EffectiveWordsTest.test_alias_cycles_end,tests.test_bashpolicy.EffectiveWordsTest.test_aliases,tests.test_bashpolicy.G2AliasGeneratedTest.test_cycles_end,tests.test_bashpolicy.G2AliasGeneratedTest.test_seeded_chains
+# dropped: proven 5eaa641bc529b36761dd1485df0655ca6299dd55 tests=tests.test_bashpolicy.GitWriteTest.test_members_and_options
+# dropped: proven 5eaa641bc529b36761dd1485df0655ca6299dd55 tests=tests.test_bashpolicy.CommitRefusalsTest.test_not_git_and_env,tests.test_bashpolicy.EnvOperandThenOptionGeneratedTest.test_anchors,tests.test_bashpolicy.EnvOperandThenOptionGeneratedTest.test_exhaustive_names_x_subcommands,tests.test_bashpolicy.EnvOperandThenOptionGeneratedTest.test_operands_off_the_list_stay_refused,tests.test_bashpolicy.EnvOperandThenOptionGeneratedTest.test_seeded,tests.test_bashpolicy.EnvOperandsThenOptionGeneratedTest.test_anchors,tests.test_bashpolicy.EnvOperandsThenOptionGeneratedTest.test_exhaustive_counts_positions_names,tests.test_bashpolicy.EnvOperandsThenOptionGeneratedTest.test_option_after_an_operand
+# dropped: proven 5eaa641bc529b36761dd1485df0655ca6299dd55 tests=tests.test_bashpolicy.CommitRefusalsTest.test_not_git_and_env,tests.test_bashpolicy.G1RuleAGeneratedTest.test_exhaustive_A_x_D,tests.test_bashpolicy.G1RuleAGeneratedTest.test_second_seed,tests.test_bashpolicy.G1RuleAGeneratedTest.test_seeded,tests.test_bashpolicy.G2AliasGeneratedTest.test_V1_dicts_x_V4,tests.test_bashpolicy.G2AliasGeneratedTest.test_cycles_end,tests.test_bashpolicy.G2AliasGeneratedTest.test_seeded_chains,tests.test_bashpolicy.G2NonTokenAliasNameGeneratedTest.test_anchors
+# dropped: proven 5eaa641bc529b36761dd1485df0655ca6299dd55 tests=tests.test_bashpolicy.CRefusalTextsTest.test_c_without_directory_is_the_first_line_only
+# dropped: proven 4b1fadb584a52d43d680b1f8ac8ee392f9d32ebb tests=tests.test_bashpolicy.CommitRefusalsTest.test_global_options,tests.test_bashpolicy.G3GrammarGeneratedTest.test_G3a_global_options
+# dropped: proven 5eaa641bc529b36761dd1485df0655ca6299dd55 tests=tests.test_bashpolicy.ExactTypesRound4dTest.test_git_call_construction_sites
+# dropped: proven 7717261caa64696305e972e441c3b6c8ffe79177 tests=tests.test_bashpolicy.CommitRefusalsTest.test_n_flag
+# dropped: proven 7717261caa64696305e972e441c3b6c8ffe79177 tests=tests.test_bashpolicy.CRefusalTextsTest.test_c_and_cd_both_name_a_directory
+# dropped: proven 5eaa641bc529b36761dd1485df0655ca6299dd55 tests=tests.test_bashpolicy.GitWritesMembersTest.test_each_member_gets_the_target_check,tests.test_bashpolicy.HandleShapeTest.test_assignment_and_c,tests.test_bashpolicy.TargetRealpathTest.test_symlinked_parent_and_link_with_real_git,tests.test_bashpolicy.TargetRootTest.test_target_root,tests.test_bashpolicy.WayOutTailTest.test_target_not_allowed_lines
+# dropped: proven 5eaa641bc529b36761dd1485df0655ca6299dd55 tests=tests.test_bashpolicy.GlobalCRuleTest.test_shell_alias_texts,tests.test_bashpolicy.GlobalCRuleTest.test_shell_alias_texts_cycles_end
+# dropped: proven 5eaa641bc529b36761dd1485df0655ca6299dd55 tests=tests.test_bashpolicy.EnvOperandThenOptionGeneratedTest.test_operands_off_the_list_stay_refused,tests.test_bashpolicy.EnvOperandsThenOptionGeneratedTest.test_anchors,tests.test_bashpolicy.EnvOperandsThenOptionGeneratedTest.test_non_ascii_later_operand,tests.test_bashpolicy.FixRound4InterpreterRowsTest.test_code_point_as_an_alias_name,tests.test_bashpolicy.FixRound4InterpreterRowsTest.test_digits_as_an_alias_name,tests.test_bashpolicy.FixRound4InterpreterRowsTest.test_digits_as_an_env_value,tests.test_bashpolicy.G1RuleAGeneratedTest.test_V1_digits_in_a_command,tests.test_bashpolicy.G1RuleAGeneratedTest.test_exhaustive_A_x_D
+# dropped: proven 7717261caa64696305e972e441c3b6c8ffe79177 tests=tests.test_bashpolicy.AliasExpansionTest.test_plain_alias_members
+# dropped: proven 4b1fadb584a52d43d680b1f8ac8ee392f9d32ebb tests=tests.test_bashpolicy.CommitRefusalsTest.test_assignments_and_inherited
+# dropped: proven 7717261caa64696305e972e441c3b6c8ffe79177 tests=tests.test_bashpolicy.CommitRefusalsTest.test_config_error,tests.test_bashpolicy.WayOutTailTest.test_config_line
+# dropped: proven 4b1fadb584a52d43d680b1f8ac8ee392f9d32ebb tests=tests.test_hook_bash.CommitShapeTest.test_transcript_digits_binding,tests.test_hook_bash.ConfigTest.test_target_config_used,tests.test_hook_bash.CrossProductTest.test_every_cell,tests.test_hook_bash.ErrorPathTest.test_aliases_of_target_root_unreadable,tests.test_hook_bash.ErrorPathTest.test_empty_git_subcommand,tests.test_hook_bash.GatesAndWritesTest.test_other_write_refusals_of_global_options_and_env,tests.test_hook_bash.InheritedClassesTest.test_LG4_22_agent,tests.test_hook_bash.InheritedClassesTest.test_LG4_22_session
+# dropped: proven 7717261caa64696305e972e441c3b6c8ffe79177 tests=tests.test_hook_bash.ErrorPathTest.test_aliases_of_target_root_unreadable
+# dropped: proven 5eaa641bc529b36761dd1485df0655ca6299dd55 tests=tests.test_hook_bash.AliasChainHookTest.test_shell_alias_through_an_alias_R2_2,tests.test_hook_bash.AliasChainHookTest.test_shell_alias_with_a_split_commit_word_or_alias_name_R2_3,tests.test_hook_bash.AliasChainHookTest.test_split_commit_alias_R2_3_dirty_tree,tests.test_hook_bash.AliasChainHookTest.test_split_commit_alias_R2_3_n_flag,tests.test_hook_bash.CommandShapeTest.test_nul_and_non_ascii,tests.test_hook_bash.CommandShapeTest.test_refusal_order,tests.test_hook_bash.CommandShapeTest.test_very_long,tests.test_hook_bash.CommitShapeTest.test_allowed_assignments
+# dropped: proven 5eaa641bc529b36761dd1485df0655ca6299dd55 tests=tests.test_hook_bash.AliasChainHookTest.test_shell_alias_through_an_alias_R2_2,tests.test_hook_bash.AliasChainHookTest.test_shell_alias_with_a_split_commit_word_or_alias_name_R2_3,tests.test_hook_bash.AliasChainHookTest.test_split_commit_alias_R2_3_dirty_tree,tests.test_hook_bash.AliasChainHookTest.test_split_commit_alias_R2_3_n_flag,tests.test_hook_bash.CommandShapeTest.test_nul_and_non_ascii,tests.test_hook_bash.CommandShapeTest.test_refusal_order,tests.test_hook_bash.CommandShapeTest.test_very_long,tests.test_hook_bash.CommitShapeTest.test_allowed_assignments
+# dropped: proven 7717261caa64696305e972e441c3b6c8ffe79177 tests=tests.test_hook_bash.CommandShapeTest.test_empty_and_whitespace_pass
+# dropped: proven 5eaa641bc529b36761dd1485df0655ca6299dd55 tests=tests.test_hook_bash.AliasChainHookTest.test_shell_alias_through_an_alias_R2_2,tests.test_hook_bash.AliasChainHookTest.test_shell_alias_with_a_split_commit_word_or_alias_name_R2_3,tests.test_hook_bash.CommandShapeTest.test_description_not_scanned,tests.test_hook_bash.CommandShapeTest.test_pass_prints_nothing,tests.test_hook_bash.CommandShapeTest.test_very_long,tests.test_hook_bash.CommitShapeTest.test_digit_limit_hook_json,tests.test_hook_bash.CommitShapeTest.test_handler_module_wired,tests.test_hook_bash.CommitTest.test_alias_resolved
+# dropped: proven 5eaa641bc529b36761dd1485df0655ca6299dd55 tests=tests.test_hook_bash.EmptyAliasSubcommandHookTest.test_alias_and_args_plain,tests.test_hook_bash.EmptyAliasSubcommandHookTest.test_alias_plain,tests.test_hook_bash.EmptyAliasSubcommandHookTest.test_chain_plain,tests.test_hook_bash.EmptyAliasSubcommandHookTest.test_dash_C_plain,tests.test_hook_bash.EmptyAliasSubcommandHookTest.test_no_pager_plain,tests.test_hook_bash.EnvOperandThenOptionHookTest.test_V1_digits_as_an_env_value,tests.test_hook_bash.EnvOperandThenOptionHookTest.test_allowed_names_judged_as_git,tests.test_hook_bash.ErrorPathTest.test_empty_git_subcommand
+# dropped: proven 5eaa641bc529b36761dd1485df0655ca6299dd55 tests=tests.test_hook_bash.CommandShapeTest.test_empty_and_whitespace_pass,tests.test_hook_bash.CrossProductTest.test_every_cell,tests.test_hook_bash.EmptyAliasSubcommandHookTest.test_alias_and_args_plain,tests.test_hook_bash.EmptyAliasSubcommandHookTest.test_alias_plain,tests.test_hook_bash.EmptyAliasSubcommandHookTest.test_chain_plain,tests.test_hook_bash.EmptyAliasSubcommandHookTest.test_dash_C_plain,tests.test_hook_bash.EmptyAliasSubcommandHookTest.test_no_pager_plain,tests.test_hook_bash.EnvOperandThenOptionHookTest.test_V1_digits_as_an_env_value
+# dropped: proven 5eaa641bc529b36761dd1485df0655ca6299dd55 tests=tests.test_hook_bash.AliasChainHookTest.test_shell_alias_through_an_alias_R2_2,tests.test_hook_bash.AliasChainHookTest.test_shell_alias_with_a_split_commit_word_or_alias_name_R2_3,tests.test_hook_bash.CommandShapeTest.test_description_not_scanned,tests.test_hook_bash.CommandShapeTest.test_pass_prints_nothing,tests.test_hook_bash.CommandShapeTest.test_very_long,tests.test_hook_bash.CommitShapeTest.test_digit_limit_hook_json,tests.test_hook_bash.CommitShapeTest.test_handler_module_wired,tests.test_hook_bash.CommitTest.test_alias_resolved
+# dropped: proven 5eaa641bc529b36761dd1485df0655ca6299dd55 tests=tests.test_hook_bash.AliasChainHookTest.test_split_commit_alias_R2_3_dirty_tree,tests.test_hook_bash.AliasChainHookTest.test_split_commit_alias_R2_3_n_flag,tests.test_hook_bash.CommandShapeTest.test_very_long,tests.test_hook_bash.CommitShapeTest.test_allowed_assignments,tests.test_hook_bash.CommitShapeTest.test_command_non_ascii,tests.test_hook_bash.CommitShapeTest.test_commit_plain_whitespace,tests.test_hook_bash.CommitShapeTest.test_raising_handler_stand_in,tests.test_hook_bash.CommitShapeTest.test_subdirectory_cwd
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_hook_bash.CommandShapeTest.test_very_long,tests.test_hook_bash.CommitShapeTest.test_allowed_assignments,tests.test_hook_bash.CommitShapeTest.test_command_non_ascii,tests.test_hook_bash.CommitShapeTest.test_commit_plain_whitespace,tests.test_hook_bash.CommitShapeTest.test_raising_handler_stand_in,tests.test_hook_bash.CommitShapeTest.test_subdirectory_cwd,tests.test_hook_bash.CommitShapeTest.test_unicode_paths_identical_bytes,tests.test_hook_bash.CommitShapeTest.test_wrappers
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_hook_bash.CommandShapeTest.test_very_long,tests.test_hook_bash.CommitShapeTest.test_allowed_assignments,tests.test_hook_bash.CommitShapeTest.test_command_non_ascii,tests.test_hook_bash.CommitShapeTest.test_commit_plain_whitespace,tests.test_hook_bash.CommitShapeTest.test_raising_handler_stand_in,tests.test_hook_bash.CommitShapeTest.test_subdirectory_cwd,tests.test_hook_bash.CommitShapeTest.test_transcript_digits_binding,tests.test_hook_bash.CommitShapeTest.test_unicode_paths_identical_bytes
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_hook_bash.CommitShapeTest.test_git_error_refuses_commit,tests.test_hook_bash.ErrorPathTest.test_aliases_of_cwd_root_unreadable,tests.test_hook_bash.ErrorPathTest.test_aliases_of_target_root_unreadable,tests.test_hook_bash.ErrorPathTest.test_current_branch_unreadable,tests.test_hook_bash.ErrorPathTest.test_empty_git_subcommand,tests.test_hook_bash.ErrorPathTest.test_git_token_read_quote_removed,tests.test_hook_bash.ErrorPathTest.test_other_text_refusals_still_listed,tests.test_hook_bash_rules.EmptyAliasSubcommandHookTest.test_alias_and_args_plain
+# dropped: proven 5eaa641bc529b36761dd1485df0655ca6299dd55 tests=tests.test_hook_bash.G1RuleAHookGeneratedTest.test_seeded_hook_calls,tests.test_hook_bash.G2AliasHookGeneratedTest.test_seeded_hook_calls,tests.test_hook_bash.G3GrammarHookGeneratedTest.test_seeded_hook_calls,tests.test_hook_bash.GlobalCOptionTest.test_A6_after_dash_C,tests.test_hook_bash.GlobalCOptionTest.test_A6_after_no_pager,tests.test_hook_bash.GlobalCOptionTest.test_A6_alias_chain_to_an_expansion_starting_with_the_option,tests.test_hook_bash.GlobalCOptionTest.test_A6_alias_expansion_starting_with_the_option,tests.test_hook_bash.GlobalCOptionTest.test_A6_color_option_on_a_read
+# dropped: proven 5eaa641bc529b36761dd1485df0655ca6299dd55 tests=tests.test_hook_bash.CommitShapeTest.test_transcript_digits_binding,tests.test_hook_bash.TargetTest.test_unbound_subagent_refused_every_write
+# dropped: proven 4b1fadb584a52d43d680b1f8ac8ee392f9d32ebb tests=tests.test_hook_bash.ConfigTest.test_target_config_used
+# dropped: proven 7717261caa64696305e972e441c3b6c8ffe79177 tests=tests.test_bashpolicy.G4TextTokenGeneratedTest.test_exhaustive_stratum,tests.test_bashpolicy.G4TextTokenGeneratedTest.test_seeded,tests.test_bashpolicy.TextRefusalsTest.test_no_verify_forms,tests.test_bashpolicy.TextRefusalsTest.test_no_verify_unicode
+# dropped: proven 4b1fadb584a52d43d680b1f8ac8ee392f9d32ebb tests=tests.test_bashpolicy.CommitRefusalsTest.test_not_git_and_env,tests.test_bashpolicy.G1RuleAGeneratedTest.test_exhaustive_A_x_D,tests.test_bashpolicy.G1RuleAGeneratedTest.test_second_seed,tests.test_bashpolicy.G1RuleAGeneratedTest.test_seeded,tests.test_bashpolicy.G2AliasGeneratedTest.test_V1_dicts_x_V4,tests.test_bashpolicy.G2AliasGeneratedTest.test_cycles_end,tests.test_bashpolicy.G2AliasGeneratedTest.test_seeded_chains,tests.test_bashpolicy.G2NonTokenAliasNameGeneratedTest.test_anchors
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_bashpolicy.CommitRefusalsTest.test_not_git_and_env,tests.test_bashpolicy.G3GrammarGeneratedTest.test_G3e_assignments_and_G3f_program_word
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_bashpolicy.G4TextTokenGeneratedTest.test_exhaustive_stratum,tests.test_bashpolicy.G4TextTokenGeneratedTest.test_seeded,tests.test_bashpolicy.TextRefusalsTest.test_git_config_env,tests.test_bashpolicy.VersionDigitsTest.test_checks_ascii_fold_only
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_hook_bash.CommandShapeTest.test_command_absent_and_not_str
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_bashpolicy.G4TextTokenGeneratedTest.test_exhaustive_stratum,tests.test_bashpolicy.G4TextTokenGeneratedTest.test_seeded,tests.test_bashpolicy.TextRefusalsTest.test_decide_agent_only
