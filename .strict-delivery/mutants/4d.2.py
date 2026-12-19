@@ -340,19 +340,7 @@ M = {
     'd2-ho-162-2': ('gates/lib/host.py', '"a number that is not finite is not allowed"', "'X number that is not finite is not allowed'"),
     'd2-ho-266-10': ('gates/lib/host.py', 'type(a) is not str', 'not isinstance(a, str)'),
     'd2-ho-266-5': ('gates/lib/host.py', '    if type(argv) is not list or len(argv) < 2 or any(type(a) is not str for a in argv) or argv[:2] != ["gh", "api"]:', '    if type(argv) is not list or len(argv) <= 2 or any(type(a) is not str for a in argv) or argv[:2] != ["gh", "api"]:'),
-    'in-492-3': ('gates/tools/init.py', '    return any(_fold(path) == n or _fold(path).startswith(n + "/") for n in names)', '    return any(_fold(path) != n or _fold(path).startswith(n + "/") for n in names)'),
     # re-pointed in the final review fix round 1 (A3/U1): the head of an overlap line is cut by `_head_of(c, spaced)`, not `c.split(": ", 1)[0]` (same mutation: the filter's `not` removed)
-    'in-612-1': ('gates/tools/init.py', '            dir_conflicts = dir_conflicts + [c for c in overlap if not _is_reported(_head_of(c, spaced), names)]', '            dir_conflicts = dir_conflicts + [c for c in overlap if _is_reported(_head_of(c, spaced), names)]'),
-    'd2-in-685-1': ('gates/tools/init.py', '    if slug is None:', '    if slug is not None:'),
-    'd2-in-686-2': ('gates/tools/init.py', '"no GitHub remote recognised; branch protection is not offered"', "'Xo GitHub remote recognised; branch protection is not offered'"),
-    'd2-in-693-2': ('gates/tools/init.py', '"protected"', "'Xrotected'"),
-    'd2-in-694-2': ('gates/tools/init.py', '"protection of %s on %s: %s"', "'Xrotection of %s on %s: %s'"),
-    'd2-in-719-4': ('gates/tools/init.py', '                                                  "a/" + (path if old_path is None else old_path), "b/" + path,', '                                                  "a/" + (path if old_path is not None else old_path), "b/" + path,'),
-    'd2-in-732-1': ('gates/tools/init.py', '    return not (extra.actions or extra.dirs or extra.hooks or plan.moves or extra.rewrite_diffs or plan.host_calls)', '    return (extra.actions or extra.dirs or extra.hooks or plan.moves or extra.rewrite_diffs or plan.host_calls)'),
-    'd2-in-738-3': ('gates/tools/init.py', '    if argv[2:4] == ["-X", "PUT"]:', '    if argv[2:4] != ["-X", "PUT"]:'),
-    'd2-in-865-2': ('gates/tools/init.py', '            if conflicts or rconf:', '            if conflicts or False:'),
-    'd2-in-871-1': ('gates/tools/init.py', '            return False\n    if plan.host_error is not None:', '            return False\n    if plan.host_error is None:'),
-    'd2-in-904-1': ('gates/tools/init.py', '        if plan.host_error is not None:  # Q12: ``plan`` cannot offer protection; nothing is written', '        if plan.host_error is None:  # Q12: ``plan`` cannot offer protection; nothing is written'),
     'd2-in-906-1': ('gates/tools/init.py', '            return 1', '            return 2'),
 }
 KILL = {
@@ -386,49 +374,9 @@ KILL = {
     'd2-ho-162-2': ('tests.test_host_survivors',),
     'd2-ho-266-10': ('tests.test_host_survivors',),
     'd2-ho-266-5': ('tests.test_host_survivors',),
-    'in-492-3': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
-    'in-612-1': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
-    'd2-in-685-1': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
-    'd2-in-686-2': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
-    'd2-in-693-2': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
-    'd2-in-694-2': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
-    'd2-in-719-4': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
-    'd2-in-732-1': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
-    'd2-in-738-3': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
-    'd2-in-865-2': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
-    'd2-in-871-1': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
-    'd2-in-904-1': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
     'd2-in-906-1': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
 }
-GUARD = (
-    'd2-dm-41-13',
-    'd2-dm-41-9',
-    'd2-dm-58-4',
-    'd2-dm-58-8',
-    'd2-dm-59-6',
-    'd2-dm-73-2',
-    'd2-dm-104-10',
-    'dm-123-1',
-    'dm-126-1',
-    'fa2-190-1',
-    'dm-173-1',
-    'fa2-211-1',
-    'fa2-h-5',
-    'd2-dm-230-2',
-    'd2-dm-352-3',
-    'd2-dm-352-7',
-    'fa2-h-8',
-    'd2-dm-440-4',
-    'd2-ho-47-3',
-    'd2-ho-154-1',
-    'd2-ho-154-3',
-    'd2-ho-161-6',
-    'd2-ho-161-8',
-    'd2-ho-266-10',
-    'd2-ho-266-5',
-    'd2-in-865-2',
-    'd2-in-906-1',
-)
+GUARD = ('d2-dm-41-13', 'd2-dm-41-9', 'd2-dm-58-4', 'd2-dm-58-8', 'd2-dm-59-6', 'd2-dm-73-2', 'd2-dm-104-10', 'dm-123-1', 'dm-126-1', 'fa2-190-1', 'dm-173-1', 'fa2-211-1', 'fa2-h-5', 'd2-dm-230-2', 'd2-dm-352-3', 'd2-dm-352-7', 'fa2-h-8', 'd2-dm-440-4', 'd2-ho-47-3', 'd2-ho-154-1', 'd2-ho-154-3', 'd2-ho-161-6', 'd2-ho-161-8', 'd2-ho-266-10', 'd2-ho-266-5', 'd2-in-906-1')
 # dropped fa2-36-1: :84.1 not a guard condition: one id kept (fa2-36-10) at gates/lib/docmove.py:36 _cfg_text
 # dropped fa2-36-11: :84.1 not a guard condition: one id kept (fa2-36-10) at gates/lib/docmove.py:36 _cfg_text
 # dropped fa2-36-12: :84.1 not a guard condition: one id kept (fa2-36-10) at gates/lib/docmove.py:36 _cfg_text
@@ -1226,3 +1174,15 @@ GUARD = (
 # dropped fa2-h-2: proven e8a238e6, owner 3b / V2-64
 # dropped fa2-h-3: proven ee8ca35f, owner 3b / V2-64
 # dropped fa2-h-4: proven ee8ca35f, owner 3b / V2-64
+# dropped: proven ee8ca35f3c8d7a7fcf1e2481c50b160fcc2177ea tests=tests.test_init.TestAnswerValues.test_booleans,tests.test_init_migrate.Mig.test_gh_missing_fails_closed,tests.test_init_migrate.Mig.test_in_a11_second_run_noop,tests.test_init_migrate.Mig.test_in_a12_migrate_failure_exit_1,tests.test_init_migrate.Mig.test_in_a5_put_runs_with_body_on_stdin,tests.test_init_migrate.Mig.test_in_a6_patch_runs,tests.test_init_migrate.Mig.test_in_a7_nothing_to_do,tests.test_init_migrate.Mig.test_in_a8_protected_missing_note
+# dropped: proven ee8ca35f3c8d7a7fcf1e2481c50b160fcc2177ea tests=tests.test_init_migrate.Mig.test_in_n1_no_remote_note,tests.test_init_migrate.Mig.test_in_n4_other_host,tests.test_init_migrate.Mig.test_in_n5_other_remote_name_only,tests.test_init_migrate.Mig.test_in_n6_token_not_printed,tests.test_init_migrate.Mig.test_in_n7_ssh_scheme_url,tests.test_init_migrate.TestFix2b.test_in_n1_no_remote_note,tests.test_init_migrate.TestFix2b.test_in_n4_other_host,tests.test_init_migrate.TestFix2b.test_in_n5_other_remote_name_only
+# dropped: proven ee8ca35f3c8d7a7fcf1e2481c50b160fcc2177ea tests=tests.test_init_migrate.Mig.test_in_a11_second_run_noop,tests.test_init_migrate.Mig.test_in_a12_migrate_failure_exit_1,tests.test_init_migrate.Mig.test_in_a5_put_runs_with_body_on_stdin,tests.test_init_migrate.Mig.test_in_a6_patch_runs,tests.test_init_migrate.Mig.test_in_a7_nothing_to_do,tests.test_init_migrate.Mig.test_in_a8_protected_missing_note,tests.test_init_migrate.Mig.test_in_h3_put_fails,tests.test_init_migrate.Mig.test_in_h4_patch_fails_after_put
+# dropped: proven ee8ca35f3c8d7a7fcf1e2481c50b160fcc2177ea tests=tests.test_init_migrate.Mig.test_in_a8_protected_missing_note,tests.test_init_migrate.TestFix2b.test_in_a8_protected_missing_note
+# dropped: proven e8a238e6d1f77c9cab9f29ae95f19e9bb41b6931 tests=tests.test_init.TestAnswerValues.test_base_branch,tests.test_init.TestAnswerValues.test_booleans,tests.test_init.TestAnswerValues.test_commands_shape_and_types,tests.test_init.TestAnswerValues.test_merge_mode,tests.test_init.TestAnswerValues.test_migrate_and_key_order,tests.test_init.TestAnswerValues.test_models_shape_and_values,tests.test_init.TestAnswerValues.test_profile_values,tests.test_init.TestAnswerValues.test_subagent_integers
+# dropped: proven ee8ca35f3c8d7a7fcf1e2481c50b160fcc2177ea tests=tests.test_init.TestCiRows.test_ci_pin_states,tests.test_init.TestCiRows.test_ci_repository_slug,tests.test_init.TestCiRows.test_ci_workflow_states,tests.test_init.TestConfigRows.test_version_numerals_verbatim,tests.test_init.TestHookRows.test_hooks_stale_shim,tests.test_init.TestHookRows.test_plan_prints_hooks,tests.test_init.TestMainRows.test_module_form_does_work,tests.test_init.TestPieces.test_blocks_keep_text
+# dropped: proven e8a238e6d1f77c9cab9f29ae95f19e9bb41b6931 tests=tests.test_init_migrate.Mig.test_in_p4_plan_host_calls_verbatim,tests.test_init_migrate.TestFix2b.test_in_p4_plan_host_calls_verbatim
+# dropped: proven ee8ca35f3c8d7a7fcf1e2481c50b160fcc2177ea tests=tests.test_init_migrate.Mig.test_apply_recompute_state_record_conflict,tests.test_init_migrate.TestFix2b.test_apply_recompute_state_record_conflict
+# dropped: proven ee8ca35f3c8d7a7fcf1e2481c50b160fcc2177ea tests=tests.test_init.TestAnswers.test_accepted_texts_kept,tests.test_init.TestAnswers.test_null_maps_mean_empty,tests.test_init.TestAnswersFile.test_answers_path_forms,tests.test_init.TestAnswersFile.test_apply_rereads_answers,tests.test_init.TestBlocks.test_blocks_malformed_variants,tests.test_init.TestBlocks.test_blocks_markers_and_bodies,tests.test_init.TestBlocks.test_blocks_text_states,tests.test_init.TestCiRows.test_ci_pin_states
+# dropped: proven e8a238e6d1f77c9cab9f29ae95f19e9bb41b6931 tests=tests.test_init.TestAnswerValues.test_base_branch,tests.test_init.TestAnswerValues.test_booleans,tests.test_init.TestAnswerValues.test_commands_shape_and_types,tests.test_init.TestAnswerValues.test_merge_mode,tests.test_init.TestAnswerValues.test_migrate_and_key_order,tests.test_init.TestAnswerValues.test_models_shape_and_values,tests.test_init.TestAnswerValues.test_profile_values,tests.test_init.TestAnswerValues.test_subagent_integers
+# dropped: proven ee8ca35f3c8d7a7fcf1e2481c50b160fcc2177ea tests=tests.test_init_migrate.TestFix2b.test_r2b1_is_reported_folds_the_path_equal,tests.test_init_migrate.TestFix2b.test_r2b1_reported_names_are_folded_equal,tests.test_init_migrate.TestFix2b.test_r2b1_string_prefix_is_not_a_reported_path_context_site,tests.test_init_migrate.TestFix2b.test_r2b1_string_prefix_is_not_a_reported_path_state_site,tests.test_init_reviews.TestD1ListsEveryConflict.test_d1_lines_then_the_other_sources_in_build_order,tests.test_init_reviews.TestD1ListsEveryConflict.test_d1_with_doctor_planned,tests.test_init_reviews.TestPairMatrix.test_pair_matrix,tests.test_init_reviews.TestPairMatrix.test_state_equals_installed_hook_keeps_existing_text
+# dropped: proven e8a238e6d1f77c9cab9f29ae95f19e9bb41b6931 tests=tests.test_init_migrate.TestFix2b.test_r2b1_is_reported_folds_the_path_below,tests.test_init_migrate.TestFix2b.test_r2b1_is_reported_folds_the_path_equal,tests.test_init_migrate.TestFix2b.test_r2b1_reported_names_are_folded_below,tests.test_init_migrate.TestFix2b.test_r2b1_reported_names_are_folded_equal,tests.test_init_migrate.TestFix2b.test_r2b1_string_prefix_is_not_a_reported_path_context_site,tests.test_init_migrate.TestFix2b.test_r2b1_upper_case_state_value_with_an_existing_context_file,tests.test_init_reviews.TestD1ListsEveryConflict.test_d1_with_context_overlap,tests.test_init_reviews.TestPairMatrix.test_pair_matrix

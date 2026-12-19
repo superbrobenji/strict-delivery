@@ -54,9 +54,6 @@ M = {
     # dropped d3-dr-72-2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     'd3-dr-72-3': ('gates/tools/doctor.py', '    except OSError as e:\n        raise _Unreadable("cannot be read (%s)" % (e.strerror or type(e).__name__)) from None\n    try:', '    except OSError as e:\n        raise _Unreadable("cannot be read (%s)" % (False or type(e).__name__)) from None\n    try:'),
     'd3-dr-82-3': ('gates/tools/doctor.py', '                raise _Unreadable("cannot be read (%s)" % (e.strerror or type(e).__name__)) from None', '                raise _Unreadable("cannot be read (%s)" % (False or type(e).__name__)) from None'),
-    'd3-dr-84-2': ('gates/tools/doctor.py', '                raise _Unreadable("is a symlink" if last else "parent %s is a symlink" % shown,\n', '                raise _Unreadable(\'Xs a symlink\' if last else "parent %s is a symlink" % shown,\n'),
-    'd3-dr-84-4': ('gates/tools/doctor.py', '                raise _Unreadable("is a symlink" if last else "parent %s is a symlink" % shown,\n', '                raise _Unreadable("is a symlink" if last else \'Xarent %s is a symlink\' % shown,\n'),
-    'd3-dr-86-2': ('gates/tools/doctor.py', '                raise _Unreadable("is not a regular file", "notregular")', '                raise _Unreadable(\'Xs not a regular file\', "notregular")'),
     'd3-dr-88-2': ('gates/tools/doctor.py', '                raise _Unreadable("parent %s is not a directory" % shown)', "                raise _Unreadable('Xarent %s is not a directory' % shown)"),
     'd3-dr-113-1': ('gates/tools/doctor.py', '    for i in range(len(parts) - 1):', '    for i in range(len(parts) - 2):'),
     'd3-dr-114-3': ('gates/tools/doctor.py', '    for i in range(len(parts) - 1):\n        shown = "/".join(parts[:i + 1])', '    for i in range(len(parts) - 1):\n        shown = "/".join(parts[:i + 2])'),
@@ -67,9 +64,6 @@ M = {
 KILL = {
     'd3-dr-72-3': ('tests.test_doctor', 'tests.test_doctor_survivors'),
     'd3-dr-82-3': ('tests.test_doctor', 'tests.test_doctor_survivors'),
-    'd3-dr-84-2': ('tests.test_doctor',),
-    'd3-dr-84-4': ('tests.test_doctor',),
-    'd3-dr-86-2': ('tests.test_doctor',),
     'd3-dr-88-2': ('tests.test_doctor', 'tests.test_doctor_extras'),
     'd3-dr-113-1': ('tests.test_doctor',),
     'd3-dr-114-3': ('tests.test_doctor',),
@@ -212,3 +206,6 @@ GUARD = (
 # dropped d3-dr-89-2: proven e8a238e6, owner 3b / V2-64
 # dropped d3-dr-91-1: proven ee8ca35f, owner 3b / V2-64
 # dropped d3-dr-96-1: proven ee8ca35f, owner 3b / V2-64
+# dropped: proven ee8ca35f3c8d7a7fcf1e2481c50b160fcc2177ea tests=tests.test_doctor.TestContext.test_cx2_context_file_states
+# dropped: proven ee8ca35f3c8d7a7fcf1e2481c50b160fcc2177ea tests=tests.test_doctor.TestHardening.test_h4_parent_symlinks_refused
+# dropped: proven ee8ca35f3c8d7a7fcf1e2481c50b160fcc2177ea tests=tests.test_doctor.TestContext.test_cx2_context_file_states

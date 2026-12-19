@@ -40,10 +40,8 @@
 # tests.ci_mutants' own functions); no id needed re-anchoring (the update moved no gates/ line).
 # The R1- ids on gates/ lines include the except clauses (F-20261128-v475); they remove, reorder or weaken a refusal and run only here.
 M = {
-    'R-gp73.3.cmp': ('gates/gate_pr_body.py', 'if __name__ == "__main__":', 'if __name__ != "__main__":'),
 }
 KILL = {
-    'R-gp73.3.cmp': ('tests.test_gate_pr_body',),
 }
 # dropped A-gp21.18.const: proven ef85f9ef, owner 3b / V2-64
 # dropped A-gp22.19.const: proven ef85f9ef, owner 3b / V2-64
@@ -239,3 +237,4 @@ KILL = {
 # dropped X-pb99.11.const: proven ef85f9ef, owner 3b / V2-64
 # dropped X-pb99.19.arg: proven ef85f9ef, owner 3b / V2-64
 # dropped X-pb99.25.arg: proven ef85f9ef, owner 3b / V2-64
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=

@@ -1,31 +1,8 @@
 M = {
-    "5c.4-M3": ("gates/lib/drift.py", 'if prunable or not os.path.isdir(path):', 'if not os.path.isdir(path):'),
-    "5c.4-M9": ("gates/lib/drift.py", 'if prunable or not os.path.isdir(path):\n            continue\n', 'if prunable or not os.path.isdir(path):\n            return None\n'),
-    "5c.4-own-none": ("gates/lib/drift.py", 'if own is None or not _same_dir(own, common):', 'if not _same_dir(own, common):'),
-    "5c.4-own-rstrip": ("gates/lib/drift.py", 'return text[:-1] if text.endswith("\\n") else text', 'return text.rstrip("\\n")'),
-    "5c.4-G-text-const": ("gates/lib/drift.py", 'names %s, not refs/remotes/%s/%s, so no update', 'named %s, not refs/remotes/%s/%s, so no update'),
-    "5c.4-G-flag-eoo": ("gates/lib/drift.py", '"--end-of-options", "%s/%s" % (remote, bb)]', '"%s/%s" % (remote, bb)]'),
-    "5c.4-Z-guard": ("gates/lib/drift.py", 'if remote is None or remote == ".":', 'if remote == ".":'),
-    "5c.4-own-msg-run": ("gates/lib/drift.py", 'p = gitinfo._run(path, "rev-parse " + what, ["rev-parse", "--path-format=absolute", what], ok=ok)', 'p = gitinfo._run(path, "rev-parse", ["rev-parse", "--path-format=absolute", what], ok=ok)'),
 }
 KILL = {
-    "5c.4-M3": ("tests.test_drift_lib",),
-    "5c.4-M9": ("tests.test_drift_lib",),
-    "5c.4-own-none": ("tests.test_drift_lib",),
-    "5c.4-own-rstrip": ("tests.test_drift_lib",),
-    "5c.4-G-text-const": ("tests.test_drift_lib",),
-    "5c.4-G-flag-eoo": ("tests.test_drift_lib",),
-    "5c.4-Z-guard": ("tests.test_drift_lib",),
-    "5c.4-own-msg-run": ("tests.test_drift_lib",),
 }
-GUARD = (
-    "5c.4-G-flag-eoo",
-    "5c.4-M3",
-    "5c.4-M9",
-    "5c.4-Z-guard",
-    "5c.4-own-none",
-    "5c.4-own-rstrip",
-)
+GUARD = ()
 # dropped 5c.4-head-rc-drop (`p.returncode == 0 and` removed in _is_checkout): equivalent, exit 1 or 128 of `symbolic-ref -q HEAD` prints nothing on stdout and "" != refs/heads/<bb>
 # dropped 5c.4-own-else (`else text` of _own_path): equivalent, git always ends the printed path with a line end
 # dropped 5c.4-is-checkout-branch (`_is_checkout(path, branch, common)` for bb): equivalent, `branch != bb: continue` precedes, so branch == bb
@@ -116,3 +93,11 @@ GUARD = (
 # dropped 5c.4-top-none: proven 78ff3181, owner 3b / V2-64
 # dropped 5c.4-top-not: proven 78ff3181, owner 3b / V2-64
 # dropped 5c.4-top-or: proven e8a238e6, owner 3b / V2-64
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_drift_lib.Fresh.test_base_new_calls_shape
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_drift_lib.Fresh.test_base_short_name_generated,tests.test_drift_lib.Fresh.test_base_short_name_shadowed
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_drift_lib.Fresh.test_base_worktree_entry_states
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_drift_lib.Fresh.test_base_two_base_entries
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_drift_lib.Fresh.test_base_remote_names
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_drift_lib.Fresh.test_base_rev_parse_messages
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_drift_lib.Fresh.test_base_worktree_unexaminable
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_drift_lib.Fresh.test_base_worktree_name_forms,tests.test_drift_lib.Fresh.test_base_worktree_name_generated

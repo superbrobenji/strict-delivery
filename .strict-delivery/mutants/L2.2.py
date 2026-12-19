@@ -37,9 +37,7 @@ M = {
     # dropped L22-C1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped L22-S1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     'L22-P1': ('gates/lib/bashpolicy.py', 'os.path.join(scan.cd if scan.cd is not None else p.cwd, bodies[0])', 'os.path.join(p.cwd, bodies[0])'),
-    'L22-X1': ('gates/lib/bashpolicy.py', '    problems = prbody.text_problems(raw)\n    if problems:\n', '    problems = prbody.text_problems(raw)\n    if False:\n'),
     # re-pointed (fix 1): the dispatch condition is now `group == "pr" and action in ("create", "new")` (F-20261215-s5tb), so the old text no longer occurs
-    'L22-D1': ('gates/lib/bashpolicy.py', '    if group == "pr" and action in ("create", "new"):', '    if action in ("create", "new"):'),
     # re-pointed (fix 1): as L22-D1
     'L22-D2': ('gates/lib/bashpolicy.py', '    if group == "pr" and action in ("create", "new"):', '    if group == "pr":'),
     # dropped L22-W1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
@@ -60,8 +58,6 @@ KILL = {
     'L22-G5': ('tests.test_hook_bash_rules',),
     'L22-G6': ('tests.test_hook_bash_rules',),
     'L22-P1': ('tests.test_hook_bash_rules',),
-    'L22-X1': ('tests.test_hook_bash_rules',),
-    'L22-D1': ('tests.test_hook_bash_rules',),
     'L22-D2': ('tests.test_hook_bash_rules',),
     'L22-M-ID': ('tests.test_hook_bash_rules',),
     'L22-M-GRAMMAR': ('tests.test_hook_bash_rules',),
@@ -71,4 +67,6 @@ KILL = {
     'L22-M-TEXT': ('tests.test_hook_bash_rules',),
     'L22-M-HIT': ('tests.test_hook_bash_rules',),
 }
-GUARD = ('L22-G1', 'L22-G2', 'L22-G3', 'L22-G4', 'L22-G5', 'L22-G6', 'L22-P1', 'L22-X1', 'L22-D1', 'L22-D2')
+GUARD = ('L22-G1', 'L22-G2', 'L22-G3', 'L22-G4', 'L22-G5', 'L22-G6', 'L22-P1', 'L22-D2')
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_hook_bash_rules.PrCreateListTest.test_pr_create_shapes,tests.test_hook_bash_rules.PrCreateListTest.test_pr_new_is_pr_create
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_hook_bash_rules.PrCreateListTest.test_pr_create_body_file_rows

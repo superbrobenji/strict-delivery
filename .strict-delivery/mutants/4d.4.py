@@ -21,14 +21,10 @@
 # index.py and doctor.py in .strict-delivery/mutants/: only 4d4-a2-21 and 4d4-a3-20, both still matching once).
 M = {
     # doctor._Reader.bytes: the exact type of rel, the normalised path, the memo
-    "4d4-a1-9": ("gates/tools/doctor.py", '"%s: not a normalised relative path"', '"%s: not a normalised relative pathX"'),
     # dropped 4d4-a1-10: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped 4d4-a1-11: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # doctor._Reader.manifest
-    "4d4-a1-13": ("gates/tools/doctor.py", '        if type(framework_dir) is not str:', '        if not isinstance(framework_dir, str):'),
-    "4d4-a1-15": ("gates/tools/doctor.py", '        ok, value = self._memo[key]\n        if ok:', '        ok, value = self._memo[key]\n        if not ok:'),
     # doctor._config_reason: the texts of the config read at the check
-    "4d4-a1-19": ("gates/tools/doctor.py", '"cannot read file (not a regular file)"', '"cannot read file (not a regular file)X"'),
     # config.load_read
     # plugin.manifest: the descriptor is a regular file; plugin._require_dict
     # yamlsub.need_read: read is None or callable (operands, boundary variants), its message
@@ -42,8 +38,6 @@ M = {
     # dropped 4d4-a2-20: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped 4d4-a2-21: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # Task 4d.4 part A3: hook files and the architecture file through the run's reader
-    '4d4-a3-2': ('gates/tools/doctor.py', '        if type(base) is not str:', '        if not isinstance(base, str):'),
-    '4d4-a3-5': ('gates/tools/doctor.py', '"not a hooks directory of the repository"', '"not a hooks directory of the repositoryX"'),
     # dropped 4d4-a3-6: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped 4d4-a3-9: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped 4d4-a3-19: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
@@ -52,29 +46,12 @@ M = {
     # dropped 4d4-low-6: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped 4d4-low-7: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped 4d4-low-8: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
-    '4d4-low-11': ('gates/tools/doctor.py', 'not the root or the git common directory of the root', 'not the root or the git common directory of the rooT'),
     # dropped 4d4-low-12: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
-    '4d4-low-13': ('gates/tools/doctor.py', '            raise OSError(errno.EIO, str(e)) from None', '            return None'),
     # round 6 (F-20261212-639t): yamlsub._need_callable, the refusal of a non-callable reader of read_via and load_read
 }
 KILL = {
-    "4d4-a1-9": ("tests.test_doctor_bytes",),
-    "4d4-a1-13": ("tests.test_doctor_bytes",),
-    "4d4-a1-15": ("tests.test_doctor_bytes",),
-    "4d4-a1-19": ("tests.test_doctor_bytes",),
-    '4d4-a3-2': ('tests.test_doctor_bytes',),
-    '4d4-a3-5': ('tests.test_doctor_bytes',),
-    '4d4-low-11': ('tests.test_doctor_bytes',),
-    '4d4-low-13': ('tests.test_doctor_path_matrix',),
 }
-GUARD = (
-    "4d4-a1-9",
-    "4d4-a1-13",
-    "4d4-a1-19",
-    '4d4-a3-2',
-    '4d4-a3-5',
-    '4d4-low-13',
-)
+GUARD = ()
 # dropped 4d4-a1-1: proven e8a238e6, owner 3b / V2-64
 # dropped 4d4-a1-12: proven e8a238e6, owner 3b / V2-64
 # dropped 4d4-a1-14: proven e8a238e6, owner 3b / V2-64
@@ -140,3 +117,11 @@ GUARD = (
 # dropped 4d4-low-4: proven e8a238e6, owner 3b / V2-64
 # dropped 4d4-low-5: proven e8a238e6, owner 3b / V2-64
 # dropped 4d4-low-9: proven e8a238e6, owner 3b / V2-64
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_doctor_bytes.DoctorBytesTest.test_f4_a_str_subclass_framework_dir_goes_to_the_plugin_each_time_and_an_exact_str_is_read_once
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_doctor_bytes.DoctorBytesTest.test_a1_fifo_swapped_into_plugin_json_after_the_check_does_not_block,tests.test_doctor_bytes.DoctorBytesTest.test_a1_plugin_json_fifo_present_before_the_run_is_refused_by_the_stat,tests.test_doctor_bytes.DoctorBytesTest.test_a1_plugin_json_opened_once_per_run,tests.test_doctor_bytes.DoctorBytesTest.test_a1_reader_manifest_read_once_and_refusal_remembered,tests.test_doctor_bytes.DoctorBytesTest.test_a1_symlinked_plugin_json_is_still_followed,tests.test_doctor_bytes.DoctorBytesTest.test_a2_record_integers_of_4300_and_4301_digits_give_one_verdict,tests.test_doctor_bytes.DoctorBytesTest.test_a2_record_name_holding_u_a7c0_gives_one_verdict_and_is_opened_once,tests.test_doctor_bytes.DoctorBytesTest.test_c1_a_plan_folder_name_of_invalid_utf8_bytes_gives_one_verdict
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_doctor_bytes.DoctorBytesTest.test_a1_config_states_at_the_check
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_doctor_bytes.DoctorBytesTest.test_a1_reader_refuses_paths_that_are_not_normalised
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_doctor_bytes.DoctorBytesTest.test_a3_reader_at_reads_below_a_base_once_and_refuses_what_is_not_a_path
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_doctor_bytes.DoctorBytesTest.test_a3_the_hooks_reader_refuses_a_directory_that_is_neither_below_the_root_nor_the_common_dir
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_doctor_bytes.DoctorBytesTest.test_z4da_the_reader_takes_only_the_root_or_the_common_dir_as_a_base
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_doctor_path_matrix.DoctorPathMatrixTest.test_pm_matrix_failing_cells_are_the_open_cells,tests.test_doctor_path_matrix.DoctorPathMatrixTest.test_pm_matrix_windows_recorded
