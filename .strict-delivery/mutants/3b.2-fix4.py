@@ -1,4 +1,4 @@
-# Task 3b.2 fix round 4 (review 4: R4-2 to R4-5; a test-only round), CI3 format (tests/ci_mutants.py on main).
+# Task 3b.2 fix round 4 (review 4: R4-2 to R4-5; a test-only round), CI3 format (the retired CI mutation runner on main).
 # Converted by the hooks stream controller 8 from the implementer's par_mutants table ch/hk7-3b2-fix4-mutants.py
 # (the killing test classes per id are named there). M4-1..M4-3: one per pin of rows F4-1..F4-3 (R4-2, R4-3, R4-5).
 # M4-4..M4-12: row F4-4 (R4-4), one per row with no red evidence in review 4: A2, A5, A8, A12 (hook level), B8, B9,

@@ -1,5 +1,5 @@
 # L1.1 mutant table (Task L1.1: delta final review, class-complete findings, the fold rule, the denial rule). CI table
-# format: exactly the two literal assignments M and KILL (tests/ci_mutants.py _literal_assignments); every killer is
+# format: exactly the two literal assignments M and KILL (the retired CI mutation runner _literal_assignments); every killer is
 # tests.test_prompt_learnings. Stream-common :70 as narrowed by the owner on 2026-11-28 and :72: the prompt, spec and
 # playbook sentences L1.1 changes are not risky code, so this table keeps one hand-picked mutant per changed sentence
 # (16 sentence texts, the A2 pair and the two DELTA_FR sentences each counted as two: DELTA_CTRL, DELTA_FR x2, A2_FIND,

@@ -13,8 +13,8 @@ The listing is a NUL-terminated run of pairs, a status and a path. Every guard b
 them, so they count toward its 3000-file limit and a deleted name must still be UTF-8); only then are the ``D`` entries dropped, so ``decide`` never reads a
 deleted name or the old name of a rename (``--no-renames`` prints it as a ``D``; GitHub's path-filter listing of them is not documented, and a rename is read
 by its new name only).
-The line ``suite=true`` or ``suite=false`` is printed and appended to the file named by the environment variable GITHUB_OUTPUT by ``tests.ci_mutants._write_output``
-(the writer and its path rows are shared). Exit codes: 0 for either value; 1 when the output write is refused (stderr ``ERROR output: <reason>``; the docs job
+The line ``suite=true`` or ``suite=false`` is printed and appended to the file named by the environment variable GITHUB_OUTPUT by ``_write_output`` below
+(its path rows are in tests/test_ci_changes.py). Exit codes: 0 for either value; 1 when the output write is refused (stderr ``ERROR output: <reason>``; the docs job
 still runs, its condition is ``!= 'false'``); 2 for a refused argument (stderr ``ci_changes: refused: ...``, before anything runs).
 
 The matcher accepts only the five forms of the paths list (SUPPORTED, each optionally ``!``-prefixed); any other entry makes
@@ -39,15 +39,14 @@ Input domain (row: input -> verdict -> test in tests/test_ci_changes.py):
   5 git failures -> true -> test_git_failure_runs_suite
   6 GITHUB_OUTPUT refused -> exit 1, nothing written -> test_output_refusal_fails_closed
   7 exact types and K1-K3 -> exit 2, 2, refused, literal, true -> test_ci_changes_pc1_and_types
-  H1 hardening rows: the one path read from input is GITHUB_OUTPUT (row 6; the shared writer's own rows are tests.test_ci_mutants').
+  H1 hardening rows: the one path read from input is GITHUB_OUTPUT (row 6; the writer's own rows are in tests.test_ci_changes).
      The other paths are read from the repository itself (strict-delivery.yml) or are names inside git's own output, never opened."""
 import builtins
 import os
 import re
+import stat
 import subprocess
 import sys
-
-from tests import ci_mutants
 
 WORKFLOW = ".github/workflows/strict-delivery.yml"
 SUPPORTED = ("**", "X/**", "**.md", "X/**.md", "exact")
@@ -73,6 +72,69 @@ class _Fallback(Exception):
 def _show(text):
     """``text`` cut to 60 characters and escaped to ASCII, so a long or odd value is never copied whole."""
     return ascii(text[:60]) + ("..." if len(text) > 60 else "")
+
+
+def _show_output(value):
+    """A bounded ASCII form of untrusted text for a message: a str is quoted and escaped once; any other value (an id or a key
+    that is not a str) is its ``ascii()`` form, bounded."""
+    if type(value) is not str:
+        value = ascii(value)
+        return value if len(value) <= 80 else value[:80] + "..."
+    return ascii(value if len(value) <= 80 else value[:80] + "...")
+
+
+def _write_output(env, items):
+    """Append ``items``, a list of (name, text, False), to the GITHUB_OUTPUT file as the one line ``name=text`` each (a number,
+    a JSON list or the encoded lines of a part, never a newline); the problem text, or ''. The third value is kept for the
+    callers that pass it and must be exactly ``False``: the multi-line form ``name<<delimiter`` is gone
+    (no caller asks for it since Task CI30.T), and an item with any other third value (``True``, ``0``, ``None``, an int
+    subclass) is refused, with nothing written, as ``output item <name>: the third value must be exactly False``.
+
+    GITHUB_OUTPUT missing: nothing is written (a local run; the summary fails ``no line`` for every id of the part).
+    Set, it must be an absolute path (empty or relative: refused) of valid UTF-8 text (a lone surrogate or a surrogate-escaped
+    byte: refused) that names a regular file, or a file that does not exist yet; a symbolic link, a directory, a FIFO or
+    another special file is refused (nothing blocks, nothing is followed), and so is a symbolic link in any parent component:
+    every parent is opened as a directory with O_NOFOLLOW, one step at a time from the root (as ``open_target`` does), so a
+    link swapped in after the check is refused too."""
+    for name, _text, multiline in items:
+        if multiline is not False:
+            return "output item %s: the third value must be exactly False (the multi-line form is not written), got %s" % (
+                _show_output(name), _show_output(multiline))
+    path = env.get("GITHUB_OUTPUT")
+    if path is None:
+        return ""
+    if "\0" in path or not os.path.isabs(path):
+        return "GITHUB_OUTPUT must be an absolute path, got %s" % _show_output(path)
+    try:
+        raw = os.fsencode(path)
+        raw.decode("utf-8")
+    except ValueError:  # UnicodeEncodeError (a lone surrogate) and UnicodeDecodeError (a surrogate-escaped byte)
+        return "GITHUB_OUTPUT must be valid UTF-8 text (a lone surrogate or a byte that is not UTF-8 is refused), got %s" % _show_output(path)
+    names = [name for name in raw.split(b"/") if name]
+    if raw.endswith(b"/"):  # (a path of slashes only ends in one too, so ``names`` is never empty below)
+        return "GITHUB_OUTPUT must name a file, got %s" % _show_output(path)
+    flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    try:
+        dfd = os.open("/", os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+        try:
+            for name in names[:-1]:
+                nfd = os.open(name, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0), dir_fd=dfd)
+                os.close(dfd)
+                dfd = nfd
+            fd = os.open(names[-1], flags, 0o666, dir_fd=dfd)
+        finally:
+            os.close(dfd)
+    except OSError as err:
+        return "cannot write GITHUB_OUTPUT (%s)" % (err.strerror or type(err).__name__)
+    try:
+        with os.fdopen(fd, "a", encoding="utf-8") as fh:  # the file object owns the descriptor from here
+            if not stat.S_ISREG(os.fstat(fh.fileno()).st_mode):
+                return "GITHUB_OUTPUT is not a regular file"
+            for name, text, _multiline in items:
+                fh.write("%s=%s\n" % (name, text))
+    except OSError as err:
+        return "cannot write GITHUB_OUTPUT (%s)" % (err.strerror or type(err).__name__)
+    return ""
 
 
 def _form(entry):
@@ -276,7 +338,7 @@ def main(argv, root=None, env=None, git=None):
         print("ci_changes: suite=true because %s" % err, file=sys.stderr)
     line = "suite=%s" % ("true" if suite else "false")
     print(line)
-    problem = ci_mutants._write_output(env, [("suite", "true" if suite else "false", False)])
+    problem = _write_output(env, [("suite", "true" if suite else "false", False)])
     if problem:
         print("ERROR output: %s" % problem, file=sys.stderr)
         return 1

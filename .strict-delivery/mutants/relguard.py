@@ -1,5 +1,5 @@
 # Mutant table of the residual task "load rel guard follow-up" (F-20261126-57gh, F-20261126-8g9c, F-20261126-beii) in the
-# CI3 format (tests/ci_mutants.py; stream-common :73). gates/lib/context.py `load` reads files and parses config: risky
+# CI3 format (the retired CI mutation runner; stream-common :73). gates/lib/context.py `load` reads files and parses config: risky
 # code, so one mutant per operand (stream-common :70, narrowed 2026-11-28). The ids are residual/relguard-mutants.py's
 # RG-L-01..27 and RG-H1 (the review's hand mutant: the join above the guard) and RG-L-S1 (review 2's spot mutant S1,
 # F-20261129-2hi6: `issubclass(type(rel), str)` to `isinstance(rel, str)`) and RG-L-S2, RG-L-S3 (review 3's spot mutant M6

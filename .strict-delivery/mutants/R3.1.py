@@ -1,5 +1,5 @@
 # R3.1 mutant table (Task R3.1: the PostToolUse Read handler writes read receipts; the SessionStart handler prints the
-# required reads). CI table format: exactly the literal assignments M, KILL and GUARD (tests/ci_mutants.py
+# required reads). CI table format: exactly the literal assignments M, KILL and GUARD (the retired CI mutation runner
 # _literal_assignments). Stream-common :84-90 and :92 as narrowed by the owner's delegation (controller 13): both handlers
 # read paths or write the receipts file, so this is risky code: per-operand ids only on the guard conditions the task adds
 # (a refusal, the never-block catch, a path or input check), each comparison by its boundary variants only, one id per

@@ -1,4 +1,4 @@
-# Task hk30-3v92 (F-20261216-3v92, owner answer Q-PLG-FIX, 2026-12-16), CI table in the CI3 format (tests/ci_mutants.py; stream-common :73).
+# Task hk30-3v92 (F-20261216-3v92, owner answer Q-PLG-FIX, 2026-12-16), CI table in the CI3 format (the retired CI mutation runner; stream-common :73).
 # The four checks that refuse a commit or push because the work tree differs from the index or HEAD leave the exact path
 # `.claude/settings.json` (gitinfo.HARNESS_SETTINGS) out of their lists. Guard conditions only (stream-common :84-90): one id per
 # changed guard condition, the boundary swap `!=` -> `==` (rule 2), plus one id for the guard constant (line :100). No message is

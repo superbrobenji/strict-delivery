@@ -36,8 +36,7 @@ Input-domain table (row: input -> verdict -> test):
   F3  no pattern uses ? + [ ] or an inner ! -> test_no_pattern_uses_a_character_the_model_does_not_cover
   T1-T3 (Task C-a.1) every job of both workflows has a literal timeout-minutes within its ceiling; the helper's value rows, K1 and
       K2 (K3 has no exception path) -> TimeoutPinTest
-  T1, T2 (Task CI30.4a) the pin reads every workflow file of the directory (three now: mutants.yml has plan, run and summary at
-      30 minutes), so a fourth file fails it until its jobs are in CEILING -> TimeoutPinTest
+  T1, T2 (Task CI30.4a) the pin reads every workflow file of the directory (two now, after plan R3 retired the mutation workflow), so a third file fails it until its jobs are in CEILING -> TimeoutPinTest
   PC1 numeric text of 4300 and 4301 digits, Unicode look-alikes (no str.lower, int() or exception group here) and BaseException-
       Group (absent on 3.9) -> PC1Test
   H1  path-reading rows (symlink, FIFO, parent swapped, outside the root): the listing of the workflow directory
@@ -77,8 +76,8 @@ tuples GEN_* and NAME_* below, their member counts are asserted):
   C7  exact types and K1-K3 -> exit 2, refused, literal, true -> test_ci_changes_pc1_and_types
   C8  wiring of docs.yml -> DocsJobTest, TextPinsTest
   C9  timeouts of the two new jobs -> TimeoutPinTest
-  The shared writer ci_mutants._write_output has its own path and type rows in tests/test_ci_mutants.py (the line-69 matrix for
-  GITHUB_OUTPUT); row C6 is the one row that proves this command refuses and reports its refusal."""
+  The writer ci_changes._write_output (ported from the retired mutation runner, plan R3) is exercised by row C6;
+  row C6 is the one row that proves this command refuses and reports its refusal."""
 import ast
 import builtins
 import contextlib
@@ -95,7 +94,6 @@ import unittest
 from unittest import mock
 
 from tests import ci_changes
-from tests import ci_mutants
 from tests import ci_shards
 from tests import helpers as h
 from tests import test_self_adoption as sa
@@ -103,7 +101,6 @@ from tests import test_self_adoption as sa
 REPO = sa.REPO
 MAIN_WF = sa.WORKFLOW
 DOCS_WF = ".github/workflows/docs.yml"
-MUTANTS_WF = ".github/workflows/mutants.yml"
 WORKFLOW_DIR = ".github/workflows"
 
 # F-20261215-f9pa (stream-common line 49): a test that reads a real directory looks at every entry below the root with os.lstat,
@@ -742,10 +739,9 @@ class DocsJobTest(unittest.TestCase):
 
 # ---- Task C-a.1: every job of the two suite workflows has a literal timeout within its ceiling (C-a.2 and CI30.4a reuse these) ----
 # The ceilings are written by hand (owner D1 (a), 2026-12-14: the shard job 75 minutes now, 30 after Task CI30.3b; the three jobs of
-# mutants.yml 30 minutes each, Task CI30.4a)
+# the mutation workflow retired by plan R3)
 CEILING = {(MAIN_WF, "shard"): 75, (MAIN_WF, "gates"): 10, (MAIN_WF, "pull-request"): 15,
-           (DOCS_WF, "changes"): 10, (DOCS_WF, "docs"): 30, (DOCS_WF, "docs-gates"): 15, (DOCS_WF, "pull-request"): 15,  # C-a.2: two jobs
-           (MUTANTS_WF, "plan"): 30, (MUTANTS_WF, "run"): 30, (MUTANTS_WF, "summary"): 30}
+           (DOCS_WF, "changes"): 10, (DOCS_WF, "docs"): 30, (DOCS_WF, "docs-gates"): 15, (DOCS_WF, "pull-request"): 15,}  # C-a.2: two jobs
 TIMEOUT_KEY = "timeout-minutes"
 TIMEOUT_LINE = "    timeout-minutes: "  # a job's own key, at four spaces; the text after it is the raw value
 
@@ -892,8 +888,6 @@ class TimeoutPinTest(unittest.TestCase):
                 self.assertEqual(timeout_problems(path, text, CEILING), [])
                 self.assertEqual(set(job_timeouts(text)), {job for (p, job) in CEILING if p == path})  # the jobs, both ways
                 self.assertNotIn(None, job_timeouts(text).values())
-        for job in ("plan", "run", "summary"):  # CI30.4a: the three mutation jobs hold the literal 30
-            self.assertEqual(job_timeouts(file_text(REPO, MUTANTS_WF))[job], "30", job)
 
     def test_timeout_pin_covers_new_workflow(self):  # T1, T2 (CI30.4a rows 2.1-2.3 and H): each fixture directory is its own sandbox
         extra, name = timeout_fixture("5", job="extra"), "extra.yml"
@@ -986,15 +980,13 @@ class TimeoutPinTest(unittest.TestCase):
                              ["'%s': workflow file is not UTF-8" % bad, "'%s': workflow file has no ceiling" % bad])
             self.assertEqual(workflow_problems(tmp, {**CEILING, (bad, "x"): 30}), ["'%s': workflow file is not UTF-8" % bad])
 
-    def test_the_ceilings_are_the_owner_approved_ones(self):  # T1: D1 (a), 2026-12-14, by hand; CI30.4a: the mutants jobs, 30 each
+    def test_the_ceilings_are_the_owner_approved_ones(self):  # T1: D1 (a), 2026-12-14, by hand; the mutants jobs left with plan R3
         self.assertEqual(CEILING, {(".github/workflows/strict-delivery.yml", "shard"): 75,
                                    (".github/workflows/strict-delivery.yml", "gates"): 10,
                                    (".github/workflows/strict-delivery.yml", "pull-request"): 15,
                                    # Task C-a.2 (edited on purpose): the two jobs it adds to docs.yml, by hand (plan C-a.2)
                                    (".github/workflows/docs.yml", "changes"): 10, (".github/workflows/docs.yml", "docs-gates"): 15,
-                                   (".github/workflows/docs.yml", "docs"): 30, (".github/workflows/docs.yml", "pull-request"): 15,
-                                   (".github/workflows/mutants.yml", "plan"): 30, (".github/workflows/mutants.yml", "run"): 30,
-                                   (".github/workflows/mutants.yml", "summary"): 30})
+                                   (".github/workflows/docs.yml", "docs"): 30, (".github/workflows/docs.yml", "pull-request"): 15})
 
     def test_timeout_pin_accepts_a_literal_within_the_ceiling(self):  # T2
         for value, ceiling in (("1", 30), ("29", 30), ("30", 30), ("75", 75), ("999", 999)):
@@ -1374,7 +1366,7 @@ class CaseBase(unittest.TestCase):
 
     @contextlib.contextmanager
     def creates_only_in_the_sandbox(self):
-        """A tripwire on ``os.open`` as ``tests.ci_mutants`` calls it (the shared writer opens ``/`` and creates the output with
+        """A tripwire on ``os.open`` as ``tests.ci_changes`` calls it (the writer opens ``/`` and creates the output with
         ``dir_fd``, so a relative path is never resolved against the working directory): an open that creates a file
         (``O_CREAT``) in a directory that is not ``self.tmp`` or one of its subdirectories raises AssertionError before anything is
         created. The directories are compared by device and inode (``/dev/fd/N`` is not portable). Yields the names of the
@@ -1390,7 +1382,7 @@ class CaseBase(unittest.TestCase):
                     raise AssertionError("an open would create %r outside the sandbox %s" % (path, self.tmp))
                 let_through.append(path)
             return real_open(path, flags, mode, dir_fd=dir_fd)
-        with mock.patch.object(ci_mutants.os, "open", guarded):
+        with mock.patch.object(ci_changes.os, "open", guarded):
             yield let_through
 
     def assert_suite(self, result, suite, reason=None):
@@ -1713,13 +1705,13 @@ class OutputRefusalTest(CaseBase):
         outside = os.path.join(os.path.realpath(other.name), "out.txt")
         with self.creates_only_in_the_sandbox() as let_through:
             with self.assertRaises(AssertionError):
-                ci_mutants._write_output({"GITHUB_OUTPUT": outside}, [("suite", "true", False)])
+                ci_changes._write_output({"GITHUB_OUTPUT": outside}, [("suite", "true", False)])
         self.assertEqual(let_through, [])
         self.assertFalse(os.path.exists(outside))  # raised before the file was created
         os.makedirs(os.path.join(self.tmp, "sub", "deeper"))
         for inside in (os.path.join(self.tmp, "x.txt"), os.path.join(self.tmp, "sub", "deeper", "y.txt")):  # the sandbox and a subdirectory
             with self.creates_only_in_the_sandbox() as let_through:
-                self.assertEqual(ci_mutants._write_output({"GITHUB_OUTPUT": inside}, [("suite", "true", False)]), "")
+                self.assertEqual(ci_changes._write_output({"GITHUB_OUTPUT": inside}, [("suite", "true", False)]), "")
             self.assertEqual(let_through, [os.fsencode(os.path.basename(inside))])  # the writer passes the name as bytes (os.fsencode of the path)
             with open(inside, encoding="utf-8") as fh:
                 self.assertEqual(fh.read(), "suite=true\n")

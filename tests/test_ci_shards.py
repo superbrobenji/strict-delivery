@@ -26,10 +26,10 @@ TESTS = os.path.join(REPO, "tests")
 PASSING = "import unittest\n\n\nclass T(unittest.TestCase):\n    def test_a(self):\n        self.assertTrue(True)\n"
 COUNTER = itertools.count()
 NESTED = "CISHARDS_TEST_NESTED"  # set in the child of a real command-line test (see CommandLineTest.cli)
-# the 93 files tests/test*.py at 94fe5e3 (the start of Task CImut.T5), hand-copied from ls
+# the 92 files tests/test*.py at 94fe5e3 (the start of Task CImut.T5), hand-copied from ls, less test_the retired CI mutation runner (plan R3)
 HEAD_MODULES = frozenset([
     "test_argparse_text", "test_batch", "test_breakdown_c", "test_breakdown_d", "test_breakdown", "test_checkpoints_lib",
-    "test_ci_changes", "test_ci_mutants", "test_ci_shards", "test_cites_lib", "test_cites_perf", "test_claims_cli",
+    "test_ci_changes", "test_ci_shards", "test_cites_lib", "test_cites_perf", "test_claims_cli",
     "test_claims_lib", "test_cleanup_lib", "test_config", "test_context_cli", "test_context_lib", "test_context_load_text",
     "test_context_registry", "test_continue_cli", "test_decisions_cli", "test_decisions_lib", "test_detect",
     "test_dispatch_lib", "test_docs_links", "test_drift_cli", "test_drift_lib", "test_evidence_lib", "test_findings_cli",
@@ -373,8 +373,8 @@ class ModuleSetTest(FixtureCase):
                 self.assertEqual([out.splitlines()[0] for _, out in got], heads[count])
 
     def test_real_tree_split_is_the_hand_computed_greedy_split(self):  # M7 on the real tree, B2a-B2c
-        # The name is kept for the recorded proofs (.strict-delivery/mutant-proofs/CImut.5.py:38 lists this method as a killer of
-        # cimut5-parse-default-workers); the check is count-free now: no module, shard number or load is a literal, so a stream that
+        # The name is kept from when recorded proofs named it (the proof files are retired, plan R3);
+        # the check is count-free now: no module, shard number or load is a literal, so a stream that
         # grows a test module moves nothing here. The hand-computed walk is test_fixture_split_is_the_hand_computed_greedy_split.
         names = ci_shards.list_modules(TESTS)
         weights = {name: ci_shards.weight(TESTS, name) for name in names}
@@ -404,13 +404,13 @@ class WeightTableTest(FixtureCase):
     def test_table_holds_the_measured_means(self):  # W5: hand-copied from the measurement report, the three heaviest and three light
         w = ci_shards.WEIGHTS
         self.assertEqual((w["test_gate_checkpoint"], w["test_self_adoption"], w["test_gate_streams"]), (376, 359, 258))
-        self.assertEqual((w["test_ci_mutants"], w["test_drift_lib"], w["test_program_rows"]), (125, 227, 39))
+        self.assertEqual((w["test_drift_lib"], w["test_program_rows"]), (227, 39))
         self.assertEqual((w["test_migrations"], w["test_nested_selection"], w["test_batch"]), (0, 0, 0))
         self.assertEqual((w["test_prompt_learnings"], w["test_ci_changes"], w["test_docs_links"]), (12, 1, 0))  # the modules the old table lacked
-        self.assertEqual(len(w), 93)  # every module of the tree at the measured runs
+        self.assertEqual(len(w), 92)  # every module of the tree at the measured runs
 
-    def test_every_module_of_the_task_head_has_a_weight(self):  # row 8: the 93 tests/test*.py of 94fe5e3, hand-copied from ls
-        self.assertEqual(len(HEAD_MODULES), 93)
+    def test_every_module_of_the_task_head_has_a_weight(self):  # row 8: the 92 tests/test*.py of 94fe5e3 (less test_the retired CI mutation runner, plan R3), hand-copied from ls
+        self.assertEqual(len(HEAD_MODULES), 92)
         self.assertEqual(sorted(HEAD_MODULES - set(ci_shards.WEIGHTS)), [])
         self.assertEqual(sorted(set(ci_shards.WEIGHTS) - HEAD_MODULES), [])
         self.assertEqual(sorted(HEAD_MODULES - set(real_modules())), [])  # and each still has its file

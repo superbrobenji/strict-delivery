@@ -1,6 +1,6 @@
 # L2.1b mutant table (Task L2.1b: the PR_BODY sentence in controller.md and stream_controller.md, spec edits SE-L2-1, SE-L2-3 and
 # SE-L2-4, playbook edits PB-L2-1 and PB-L2-2; process learnings B5, C3). CI table format: the literal assignments M, KILL and
-# GUARD (tests/ci_mutants.py). Stream-common :70 as narrowed by the owner on 2026-11-28 and :72, and the planted-bug table under
+# GUARD (the retired CI mutation runner). Stream-common :70 as narrowed by the owner on 2026-11-28 and :72, and the planted-bug table under
 # the five cuts: the prompt, spec and playbook lines L2.1b adds or changes are not risky code, so the table keeps hand-picked ids
 # only: one per new sentence or doc edit (the sentence or edit deleted); the per-token ids are dropped under line 100 (below).
 # No id sits on a line of a test module (tests/test_*.py, Q-RS9-1). GUARD is empty: no id sits on a refusal,

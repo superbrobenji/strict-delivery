@@ -4,7 +4,7 @@
 ``paths.index`` is a refused object and not a hang. The test records the flag of the open of ``INDEX.md`` and adds ``O_NONBLOCK`` itself,
 so it never blocks, whatever ``init`` passes. It lives in a module of its own: against the mutant that drops the flag, every FIFO member
 of ``tests.test_init_existing_objects`` blocks in the open until the runner's time limit (a TIMEOUT, which fails the mutant summary of
-``tests/ci_mutants.py``), while this module fails on its assertion in a second. The module holds no other test, and imports the fixtures
+``the retired CI mutation runner``), while this module fails on its assertion in a second. The module holds no other test, and imports the fixtures
 of ``tests.test_init_existing_objects.Cases``, a base class with no test method of its own, so no test of that module runs twice."""
 import os
 import tempfile
