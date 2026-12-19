@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261216-g832
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk33-fr-s.md FS-1 (final review FR-S)
 severity: MEDIUM
 class: "a staged .claude/settings.json is left out where the plan's Review Focus 4 says it must be judged: checkpoint.clean (gates/gate_checkpoint.py:411) passes a merge whose only change is a staged settings.json; release's clean check (scripts/release.py:508) passes in a merge and, outside a merge, its printed git commit takes a staged settings.json into the release commit; githook.dirty (gates/tools/githooks.py:394) leaves a staged one out in a merge; F-20261216-itit's merge-like states without MERGE_HEAD (cherry-pick -n, merge --squash, sequencer stops); origin/main refuses each (FR-S probes P1, P3, P4 on both interpreters); the fix's shape waits on owner Q-FRS-1"
@@ -13,12 +13,17 @@ owner:
   task: 3b.2
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 8ab790c9
 history:
   - status: open
     sha: dffe9a218d0a8f75f63da91a08bf1c895282566f
     by: controller-hk33
+  - status: closed
+    sha: d0a34e392732e066b4bdb625759a2a7e03f305a5
+    by: hooks35 records commit (PR 91); fix 8ab790c9; report hk33-s3b1c-impl.md,hk33-dr-3b.md; test tests.test_gate_streams.HarnessMerge; transcript hk31-3v92w-r2.md
 parent: F-20261216-3v92
 review_round: 3
 caused_by_change: true
 dimension: merge and index state x settings filter
+resolved_by: 2026-10-31-strict-delivery-framework

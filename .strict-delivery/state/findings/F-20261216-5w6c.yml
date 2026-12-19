@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261216-5w6c
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk32-rk2.md F1
 severity: HIGH
 class: "readers of git's global -c that guess an option's arity: c_option_in_text treats every option outside _OK_OPTIONS without `=` as taking a value (gates/lib/bashpolicy.py:920-923 at 59d1c58a; oracle tests/test_bashpolicy.py:2413-2418), so a no-value option (-p, --paginate, --bare, --no-replace-objects, --literal-pathspecs, ...) swallows a following -C or --git-dir as its value and that option's real value ends the run: `git -p -C a -c core.pager=x log | cat` passes (108 of 108 texts of 18 no-value x 6 value options; 896 of 39274 in an exhaustive option-grammar check); caused by 9750ac9c (True at a381e006); 59d1c58a adds 16 path-prefixed members (`git -C /x -p -C a -c core.pager=x log | cat`, refused at ae0bdad0, passed at 59d1c58a)"
@@ -13,12 +13,17 @@ owner:
   task: 3b.2
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 6913bc73
 history:
   - status: open
     sha: 2168b61d24841e1c70a79bf8c9ad9dacee5ad9f1
     by: controller-hk32
+  - status: closed
+    sha: d0a34e392732e066b4bdb625759a2a7e03f305a5
+    by: hooks35 records commit (PR 91); fix 6913bc73; report hk33-k4c-impl.md; test tests.test_bashpolicy.GlobalCRuleTest; transcript hk30-k8mm-r1b.md
 parent: F-20261216-k8mm
 review_round: 2
 caused_by_change: true
 dimension: arity of git's global options in the option run
+resolved_by: 2026-10-31-strict-delivery-framework

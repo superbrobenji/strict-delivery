@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261216-amrh
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk32-k3-impl.md (unrelated); for Task ugj3 (program controller's Decision on zyci, the same class)
 severity: HIGH
 class: "readers of git's global -c that do not read a -c token inside a later comma-glued word of git's run (a word without a git token): `git -p,-c,x,log`, `git -C /a,-c,x,log` give False at 2aaeeaa2, while under an IFS that holds a comma (`IFS=' ,'; x='git -C /a,-c,x,log'; $x`) git reads that -c; the same before #91; a member of the expansion class of F-20261216-ugj3 (an IFS split of an expansion)"
@@ -13,11 +13,16 @@ owner:
   task: 3b.2
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 25ec3d80
 history:
   - status: open
     sha: e3be912fc2e3507008717ea7158e20d80a800716
     by: controller-hk32
+  - status: closed
+    sha: d0a34e392732e066b4bdb625759a2a7e03f305a5
+    by: hooks35 records commit (PR 91); fix 25ec3d80; report hk33-k4c-impl.md,hk33-dr-1e.md; test tests.test_bashpolicy.GlobalCRuleTest; transcript hk30-k8mm-r1e.md
 review_round: 4
 caused_by_change: false
 dimension: comma-glued words without a git token in git's run
+resolved_by: 2026-10-31-strict-delivery-framework

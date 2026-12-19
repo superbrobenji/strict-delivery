@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261216-wgfn
-status: open
+status: closed
 source: ".superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk33-rd.md F1 (LOW part: git itself stops)"
 severity: LOW
 class: "the reader ends git's option run at a cut value's plain piece before an unknown option that R11 says keeps the run open (git,-C=/a/b -c x log, git,--work-tree=/a.b,--frob, -c x log: 103020 cells refused on origin/main, accepted at dffe9a21) and before a consumed -c (git,--work-tree=/a.b,-C -c: 720 cells); git exits on the unknown option, so no exposure; expected closed by Task 1e's R13 (the run stays loose after the cut)"
@@ -13,12 +13,17 @@ owner:
   task: 3b.2
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 25ec3d80
 history:
   - status: open
     sha: 8061716cb54a5f61fa4726dd03be4a49b2c52f34
     by: controller-hk33
+  - status: closed
+    sha: d0a34e392732e066b4bdb625759a2a7e03f305a5
+    by: hooks35 records commit (PR 91); fix 25ec3d80; report hk33-k4c-impl.md,hk33-dr-1e.md; test tests.test_hook_bash_rules.PlainScanNoProgramWordCOptionHookTest; transcript hk30-k8mm-r1e.md
 parent: F-20261216-e29v
 review_round: 4
 caused_by_change: true
 dimension: an unknown option after a cut value in a comma-glued git word
+resolved_by: 2026-10-31-strict-delivery-framework

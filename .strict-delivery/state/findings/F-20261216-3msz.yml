@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261216-3msz
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk31-ra.md (task review of hk30-k8mm, F3)
 severity: LOW
 class: "dead operands left by 9750ac9c in bashpolicy._c_step's value-option condition: unit == -C, unit in _VALUE_OPTIONS (stream-common line 77)"
@@ -13,12 +13,17 @@ owner:
   task: 3b.2
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 088f2206
 history:
   - status: open
     sha: 4711703f4adb4600c58030c02bf0f5d0b1c42971
     by: controller-hk31
+  - status: closed
+    sha: d0a34e392732e066b4bdb625759a2a7e03f305a5
+    by: hooks35 records commit (PR 91); fix 088f2206; report hk33-k4c-impl.md; test tests.test_bashpolicy.GlobalCRuleTest; transcript hk30-k8mm-r1.md
 parent: F-20261216-k8mm
 review_round: 1
 caused_by_change: true
 dimension: operands of _c_step's value-option condition
+resolved_by: 2026-10-31-strict-delivery-framework

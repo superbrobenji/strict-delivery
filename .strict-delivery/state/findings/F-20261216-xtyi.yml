@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261216-xtyi
-status: open
+status: closed
 source: "draft CI run 49757557321 on 4711703f, shard 4 (stream-hooks-31-log.md): Worktrees.test_worktree_vanishes_before_record"
 severity: MEDIUM
 class: "writes by pre_agent.context_gate's index.regenerate outside an existing target root: a target root that vanished or was replaced between the hook's checks and the regenerate call (directories re-created under it)"
@@ -13,12 +13,17 @@ owner:
   task: R3.2
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 7033c0a4
 history:
   - status: open
     sha: ec0a5b338b7a3947831331b11b58c2ff54d84059
     by: controller-hk31
+  - status: closed
+    sha: d0a34e392732e066b4bdb625759a2a7e03f305a5
+    by: hooks35 records commit (PR 91); fix 7033c0a4; report hk33-fr-i.md; test tests.test_hook_context_gate.RegenerateI7zq; transcript hk30-i7zq-r1.md
 parent: F-20261216-i7zq
 review_round: 1
 caused_by_change: true
 dimension: state of the target root at the regenerate call
+resolved_by: 2026-10-31-strict-delivery-framework

@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261216-6cxg
-status: open
+status: closed
 source: "mutants run 49659709935 on f769e1f1 (main), summary: CV-P168-1 SURVIVED"
 severity: LOW
 class: "planted bug CV-P168-1 in .strict-delivery/mutants/3b.2-cover.py (pre_bash.py non-dict tool_input hook.bash.input line id) survived on both interpreters: weak test, wrong KILL module, stale recorded killer, or equivalent"
@@ -13,9 +13,14 @@ owner:
   task: 3b.2
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 4f728e83
 history:
   - status: open
     sha: 55de1359b034460e39280bd18e53f68ddeda655a
     by: controller-hk30
+  - status: closed
+    sha: d0a34e392732e066b4bdb625759a2a7e03f305a5
+    by: hooks35 records commit (PR 91); fix 4f728e83; report hk31-6cxg.md; test tests.test_hook_bash_rules.ExactTypesHookTest; transcript hk31-6cxg.md
 dimension: planted bugs surviving main's mutants run
+resolved_by: 2026-10-31-strict-delivery-framework

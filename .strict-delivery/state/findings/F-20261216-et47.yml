@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261216-et47
-status: open
+status: closed
 source: "draft CI run 49757557321 on 4711703f, shard 4 (stream-hooks-31-log.md): six tests.test_hook_agent tests"
 severity: LOW
 class: "hook test fixtures whose records index.regenerate refuses, read by the Bash commit and Agent dispatch paths since 3c642407 (line 116): programs status rows holding '-' (test_hook_agent FinalReview, Fix1 x2, More, Worktrees x2), and every other such fixture in the modules of shards 1 and 3"
@@ -13,12 +13,17 @@ owner:
   task: R3.2
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - adec7e47
 history:
   - status: open
     sha: ec0a5b338b7a3947831331b11b58c2ff54d84059
     by: controller-hk31
+  - status: closed
+    sha: d0a34e392732e066b4bdb625759a2a7e03f305a5
+    by: hooks35 records commit (PR 91); fix adec7e47; report hk33-fr-i.md; test tests.test_hook_bash.GatesTest; transcript hk30-i7zq-r1.md
 parent: F-20261216-i7zq
 review_round: 1
 caused_by_change: true
 dimension: fixture records read by the context gate
+resolved_by: 2026-10-31-strict-delivery-framework

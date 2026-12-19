@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261216-59tm
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk32-ra2.md F1
 severity: LOW
 class: "context_gate's identity branches with no test: the `.git` `except OSError` branch (gates/hooks/pre_agent.py:52-55 at 7033c0a4): no test removes only the target root's .git while index.render runs"
@@ -13,12 +13,17 @@ owner:
   task: R3.2
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 76deba80
 history:
   - status: open
     sha: 7ba7144b455c26a1633d3d38b87a20fa88005137
     by: controller-hk32
+  - status: closed
+    sha: d0a34e392732e066b4bdb625759a2a7e03f305a5
+    by: hooks35 records commit (PR 91); fix 76deba80; report hk33-fr-i.md; test tests.test_hook_context_gate.RegenerateI7zq; transcript hk30-i7zq-r1.md
 parent: F-20261216-i7zq
 review_round: 2
 caused_by_change: true
 dimension: "target root state at regenerate: .git removed alone"
+resolved_by: 2026-10-31-strict-delivery-framework

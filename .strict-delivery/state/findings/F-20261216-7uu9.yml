@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261216-7uu9
-status: open
+status: closed
 source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk31-rw.md F2
 severity: LOW
 class: gate_streams tree_paths and the unborn list leave .claude/settings.json out on the integration (no merge) and records kinds too, beyond the brief's stream or group; and on merges of stream, group and records branches once D1 is built
@@ -13,12 +13,17 @@ owner:
   task: 3b.2
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - c9b08bfe
 history:
   - status: open
     sha: 8066553ab24e9a4eca2e0724dff387379ef9f0ae
     by: controller-hk31
+  - status: closed
+    sha: d0a34e392732e066b4bdb625759a2a7e03f305a5
+    by: hooks35 records commit (PR 91); fix c9b08bfe; report hk33-s3b1c-impl.md,hk33-dr-3b.md; test tests.test_gate_streams.HarnessMerge; transcript hk31-3v92w-r2.md
 parent: F-20261216-3v92
 review_round: 1
 caused_by_change: true
 dimension: branch kinds and merge state where the streams filter applies
+resolved_by: 2026-10-31-strict-delivery-framework
