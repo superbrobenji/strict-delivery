@@ -5,15 +5,13 @@
 # assertion: its strength is shown on a scratch copy of the test module (transcript 3b.2-fix5.txt), not by a mutant here.
 
 M = {
-    'M5-1': ('gates/lib/bashpolicy.py', '        if word == "-i":\n', '        if word == "-i" and len(operands) < 2:\n'),
     # dropped M5-2: :84.1 and line 100 (assignment at gates/hooks/pre_bash.py:198, not a condition or guard)
 }
 KILL = {
-    'M5-1': ('tests.test_bashpolicy',),
 }
 GUARD = (
-    'M5-1',
 )
 # Re-pointed M5-2 (F-20261205-43fb, stream-common line 76): its old text was the dead not-git filter of pre_bash._judged, removed
 # as dead code (line 77); it now mutates the line that replaced it (`lines = list(call.lines)`): the same test kills it.
 # V2-65 trim (hk12-trim, owner cuts 1, 2, 4 and 5 and the planted-bug drops list): 2 ids before, 2 kept, 0 dropped, 2 on a guard condition (GUARD)
+# dropped: proven 4b1fadb584a52d43d680b1f8ac8ee392f9d32ebb tests=tests.test_bashpolicy.EnvOperandsThenOptionGeneratedTest.test_anchors,tests.test_bashpolicy.EnvOperandsThenOptionGeneratedTest.test_exhaustive_counts_positions_names,tests.test_bashpolicy.EnvOperandsThenOptionGeneratedTest.test_option_after_an_operand,tests.test_bashpolicy.EnvOperandsThenOptionGeneratedTest.test_refused_later_operand,tests.test_bashpolicy.EnvOperandsThenOptionGeneratedTest.test_seeded_values

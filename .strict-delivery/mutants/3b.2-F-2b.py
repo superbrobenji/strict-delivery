@@ -24,57 +24,32 @@
 # dropped F2b.CS2 equivalent: shellscan._check_str(text, "text") in effective_words, the same probe (0 of 5 cases differ)
 # dropped F2b.CS3 equivalent: shellscan._check_str(text, "text") in c_option_in_text (the tuple of views calls shellscan.scan(text) first), 0 of 5 cases differ
 # dropped F2b.CS4 equivalent: shellscan._check_str(text, "text") in commit_refusals (effective_words, reached after the Policy, run_gates and stop checks, raises the same error), 0 of 5 cases differ
-M = {'F2b.CA1': ('gates/lib/bashpolicy.py',
-             '    _check_aliases(aliases)\n    return _effective_words(text, aliases, True)\n',
-             '    return _effective_words(text, aliases, True)\n'),
+M = {
  # dropped F2b.CF1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
  # dropped F2b.CF2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
- 'F2b.B1': ('gates/lib/bashpolicy.py', '        elif word.startswith("-") and len(word) > 1:\n', '        elif True and len(word) > 1:\n'),
- 'F2b.B2': ('gates/lib/bashpolicy.py', '        shell = value.startswith("!")\n', '        shell = False\n'),
- 'F2b.G1': ('gates/lib/bashpolicy.py', '            n += 2 if words[n] in _VALUE_OPTIONS else 1\n', '            n += 1\n'),
  'F2b.G3': ('gates/lib/bashpolicy.py',
             '        toks = _runs(view)\n        if "git" in toks:\n            out.extend(',
             '        toks = _runs(view)\n        if True:\n            out.extend('),
  'F2b.G4': ('gates/lib/bashpolicy.py',
             'out.extend(t for t in toks[toks.index("git") + 1:] if t in aliases)',
             'out.extend(t for t in toks[toks.index("git") + 1:])'),
- 'F2b.G6': ('gates/lib/bashpolicy.py',
-            '    call = git_call(scan, aliases) if scan.plain else None\n    if scan.plain and call is not None and not any(',
-            '    call = git_call(scan, aliases) if not scan.plain else None\n    if scan.plain and call is not None and not any('),
- 'F2b.G7': ('gates/lib/bashpolicy.py',
-            '        result = run_gates(p.root)\n'
-            '    except GateError as e:\n'
-            '        return ["FAIL hook.bash.gates: %s; %s" % (safe_text(e), _BANG)]\n'
-            '    if not isinstance(result, Result):\n',
-            '        result = run_gates(p.root)\n'
-            '    except GateError as e:\n'
-            '        return ["FAIL hook.bash.gates: %s; %s" % (safe_text(e), _BANG)]\n'
-            '    if False:\n'),
- 'F2b.G9': ('gates/hooks/pre_bash.py',
-            '    if not (is_commit or is_write):\n        return [], None\n    run = _run_gates(ctx)',
-            '    if False:\n        return [], None\n    run = _run_gates(ctx)'),
- 'F2b.G11': ('gates/lib/bashpolicy.py',
-             '"FAIL hook.bash.compound: git commit runs as its own command (%s); %s" % (safe_text(scan.reason), _WAY)]',
-             '"FAIL hook.bash.compound: git commit runs as its own command (%s); %s" % ("", _WAY)]'),
- 'F2b.G12': ('gates/lib/bashpolicy.py',
-             '"FAIL hook.bash.not-git: env option %s is refused; %s" % (safe_text(_option_word(word)), _WAY))',
-             '"FAIL hook.bash.not-git: env option %s is refused; %s" % ("", _WAY))'),
  'F2b.G13': ('gates/lib/bashpolicy.py',
              '"FAIL hook.bash.not-git: env operand %s is refused; %s" % (safe_text(name), _WAY))',
              '"FAIL hook.bash.not-git: env operand %s is refused; %s" % ("", _WAY))')}
-KILL = {'F2b.CA1': ('tests.test_bashpolicy',),
- 'F2b.B1': ('tests.test_bashpolicy',),
- 'F2b.B2': ('tests.test_bashpolicy',),
- 'F2b.G1': ('tests.test_bashpolicy',),
+KILL = {
  'F2b.G3': ('tests.test_bashpolicy',),
  'F2b.G4': ('tests.test_bashpolicy',),
- 'F2b.G6': ('tests.test_bashpolicy',),
- 'F2b.G7': ('tests.test_bashpolicy',),
- 'F2b.G9': ('tests.test_bashpolicy',),
- 'F2b.G11': ('tests.test_bashpolicy',),
- 'F2b.G12': ('tests.test_bashpolicy',),
  'F2b.G13': ('tests.test_bashpolicy',)}
-GUARD = ('F2b.CA1', 'F2b.B1', 'F2b.B2', 'F2b.G1', 'F2b.G3', 'F2b.G4', 'F2b.G6', 'F2b.G7', 'F2b.G9')
+GUARD = ('F2b.G3', 'F2b.G4')
 # dropped F2b.G10: proven 7717261c, owner 3b / V2-64
 # dropped F2b.G2: proven 7717261c, owner 3b / V2-64
 # dropped F2b.G5: proven 7717261c, owner 3b / V2-64
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_bashpolicy.P2bKillingTest.test_n_flag_reads_only_words_that_start_with_a_dash
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_bashpolicy.AliasExpansionTest.test_shell_alias_members,tests.test_bashpolicy.AliasExpansionTest.test_shell_alias_through_an_alias_cycle_ends,tests.test_bashpolicy.AliasExpansionTest.test_shell_alias_through_an_alias_is_read_by_the_text_checks,tests.test_bashpolicy.AliasExpansionTest.test_shell_alias_through_an_alias_keeps_the_n_flag_and_is_refused,tests.test_bashpolicy.AliasExpansionTest.test_shell_alias_with_a_commit_word_is_refused_on_a_clean_tree,tests.test_bashpolicy.AliasExpansionTest.test_shell_alias_with_a_split_commit_word_or_alias_name
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_bashpolicy.EffectiveWordsTest.test_bad_aliases,tests.test_bashpolicy.ExactTypesFunctionsTest.test_exact_types_yes_row_pins,tests.test_bashpolicy.ExactTypesRound4dTest.test_policy_aliases_reader_relation,tests.test_bashpolicy.V1Round4dTest.test_v1_effective_words
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_bashpolicy.P2bKillingTest.test_a_value_option_of_an_alias_expansion_skips_its_value
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_bashpolicy.CommitRefusalsTest.test_compound,tests.test_bashpolicy.WcProgramsRunningAStringTest.test_WC_generated_git_members
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_bashpolicy.EnvOperandsThenOptionGeneratedTest.test_anchors,tests.test_bashpolicy.EnvOperandsThenOptionGeneratedTest.test_option_after_an_operand
+# dropped: proven 4b1fadb584a52d43d680b1f8ac8ee392f9d32ebb tests=tests.test_bashpolicy.EnvOperandThenOptionGeneratedTest.test_anchors,tests.test_bashpolicy.G1RuleAGeneratedTest.test_exhaustive_A_x_D,tests.test_bashpolicy.G1RuleAGeneratedTest.test_second_seed,tests.test_bashpolicy.G1RuleAGeneratedTest.test_seeded,tests.test_bashpolicy.G2AliasGeneratedTest.test_V1_dicts_x_V4,tests.test_bashpolicy.G2AliasGeneratedTest.test_cycles_end,tests.test_bashpolicy.G2AliasGeneratedTest.test_seeded_chains,tests.test_bashpolicy.P2aRefWritesTest.test_W1_plain_forms_are_not_refused_by_rule_a
+# dropped: proven 4b1fadb584a52d43d680b1f8ac8ee392f9d32ebb tests=tests.test_bashpolicy.WayOutTailTest.test_gates_error_lines
+# dropped: proven 4b1fadb584a52d43d680b1f8ac8ee392f9d32ebb tests=tests.test_bashpolicy.P2bKillingTest.test_a_command_that_is_neither_a_commit_nor_a_write_has_no_lines_and_no_root,tests.test_bashpolicy.ScCdStdinHookTest.test_SC5_through_the_hook

@@ -15,20 +15,10 @@ M = {
     # dropped cimut5-ran-singular: stream-common 84 rule 1 (one regex, one condition: kept ran-line-start)
     # dropped cimut5-ran-digits: stream-common 84 rule 1 (one regex, one condition: kept ran-line-start)
     # dropped cimut5-main-workers-two: stream-common 84 rule 2 (a comparison keeps only its boundary variant (!= for ==): kept main-workers-one)
-    'cimut5-workers-env-copy': ('tests/ci_shards.py', 'env = dict(os.environ)\n', 'env = dict()\n'),
-    'cimut5-workers-env-value': ('tests/ci_shards.py', 'env["PYTHONDONTWRITEBYTECODE"] = "1"', 'env["PYTHONDONTWRITEBYTECODE"] = "0"'),
-    'cimut5-workers-module': ('tests/ci_shards.py', '["%s.%s" % (package, name) for name in group]', '["%s.%s" % (package, name) for name in group[:1]]'),
-    'cimut5-main-workers-one': ('tests/ci_shards.py', '    if workers == 1:\n', '    if workers != 1:\n'),
-    'cimut5-main-workers-min': ('tests/ci_shards.py', 'min(workers, len(mine))', 'max(workers, len(mine))'),
     # equivalent, not run: cimut5-main-workers-le: parse() returns at least 1, so `<= 1` and `== 1` select the same runs
     # equivalent, not run: cimut5-failure-exit-gt: a negative code returned two lines above, so `> 0` and `!= 0` select the same codes
 }
 KILL = {
-    'cimut5-workers-env-copy': ('tests.test_ci_shards',),
-    'cimut5-workers-env-value': ('tests.test_ci_shards',),
-    'cimut5-workers-module': ('tests.test_ci_shards',),
-    'cimut5-main-workers-one': ('tests.test_ci_shards',),
-    'cimut5-main-workers-min': ('tests.test_ci_shards',),
 }
 GUARD = ()
 # dropped cimut5-bytes-per-second: proven 5eaa641b, owner 3b / V2-64
@@ -104,3 +94,8 @@ GUARD = ()
 # dropped cimut5-workers-start-message: proven 5eaa641b, owner 3b / V2-64
 # dropped cimut5-workers-stderr: proven 5eaa641b, owner 3b / V2-64
 # dropped cimut5-workers-verdict-stream: proven e8a238e6, owner 3b / V2-64
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=

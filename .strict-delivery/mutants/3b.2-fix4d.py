@@ -12,7 +12,6 @@ M = {
     # K tests.test_bashpolicy.ExactTypesRound4dTest (test_policy_agent_key_non_empty, test_policy_agent_key_reader_relation)
     # K tests.test_bashpolicy.ExactTypesRound4dTest (test_policy_agent_key_non_empty)
     # K tests.test_bashpolicy.ExactTypesRound4dTest, tests.test_bashpolicy.ExactTypesPolicyTest (every pol())
-    "MD4-6": ("gates/lib/bashpolicy.py", '"Policy.agent_key must be a non-empty str"', '"Policy.agent_key must be a str"'),
     # K tests.test_bashpolicy.ExactTypesRound4dTest (test_policy_agent_key_non_empty)
     # --- R4d-3: Policy.state_access a Python function or method binding no arguments (ET25, ruling)
     # K tests.test_bashpolicy.ExactTypesRound4dTest (test_policy_state_access_arity)
@@ -20,7 +19,6 @@ M = {
     # K tests.test_bashpolicy.ExactTypesRound4dTest (test_policy_state_access_arity)
     # K tests.test_bashpolicy.ExactTypesRound4dTest (a bound method of a Python function refused)
     # K tests.test_bashpolicy.ExactTypesRound4dTest (a function has no __func__: AttributeError at every pol())
-    "MD4-12": ("gates/lib/bashpolicy.py", "    if type(target) is not types.FunctionType:\n", "    if not callable(target):\n"),
     # K tests.test_bashpolicy.ExactTypesRound4dTest (the class _Call0, a callable object of no arguments, MethodType(len, 1) accepted)
     # K tests.test_bashpolicy.ExactTypesRound4dTest, tests.test_bashpolicy.ExactTypesPolicyTest (every pol() refused). The isinstance
     # relaxation is equivalent (types.FunctionType cannot be subclassed), so it has no entry.
@@ -35,7 +33,6 @@ M = {
     # K tests.test_bashpolicy.ExactTypesRound4dTest, tests.test_bashpolicy.ExactTypesPolicyTest (every pol())
     # K tests.test_bashpolicy.ExactTypesRound4dTest (dict, a callable object accepted)
     # --- R4d-1: GitCall.__post_init__ (row F4d-1c)
-    "MD4-21": ("gates/lib/bashpolicy.py", 'for name in ("lines", "args", "expansion_words", "expansions"):', 'for name in ("args", "expansion_words", "expansions"):'),
     # K tests.test_bashpolicy.ExactTypesRound4dTest (test_git_call_fields_exact_types, field lines)
     # K tests.test_bashpolicy.ExactTypesRound4dTest (field args)
     "MD4-23": ("gates/lib/bashpolicy.py", 'for name in ("lines", "args", "expansion_words", "expansions"):', 'for name in ("lines", "args", "expansions"):'),
@@ -57,12 +54,10 @@ M = {
     # K tests.test_bashpolicy.ExactTypesRound4dTest (0, 1, None, "yes", [] accepted); isinstance is equivalent (bool has no subclass), no entry
     # K tests.test_bashpolicy.ExactTypesRound4dTest (message)
     # --- R4d-1: shell_alias_texts (F4d-1a) and expansion_c_option (F4d-1b)
-    "MD4-38": ("gates/lib/bashpolicy.py", "    if type(call) is not GitCall:   # row F4d-1a (R4d-1)", "    if False:   # row F4d-1a (R4d-1)"),
     # K tests.test_bashpolicy.ExactTypesRound4dTest (test_shell_alias_texts_exact_types)
     # K tests.test_bashpolicy.ExactTypesRound4dTest (the _GitCallSub case)
     # K tests.test_bashpolicy.ExactTypesRound4dTest (_DictSub, mappingproxy, a str-subclass key accepted)
     # K tests.test_bashpolicy.ExactTypesRound4dTest (message)
-    "MD4-42": ("gates/lib/bashpolicy.py", "    if type(call) is not GitCall:   # row F4d-1b (R4d-1)", "    if False:   # row F4d-1b (R4d-1)"),
     # K tests.test_bashpolicy.ExactTypesRound4dTest (test_expansion_c_option_exact_types)
     # K tests.test_bashpolicy.ExactTypesRound4dTest (the _GitCallSub case)
     # K tests.test_bashpolicy.ExactTypesRound4dTest (message)
@@ -80,11 +75,9 @@ M = {
     # K tests.test_bashpolicy.RunGatesRound4dTest (test_run_gates_refused: __wrapped__ of one parameter on a function of none)
     # K tests.test_bashpolicy.RunGatesRound4dTest (test_run_gates_refused: _partialmethod of *a on 3.9, _partialmethod of three on 3.13)
     # K tests.test_bashpolicy.RunGatesRound4dTest (test_run_gates_refused: __partialmethod__ of *a on 3.13, of three on 3.9)
-    "MD4-49": ("gates/lib/bashpolicy.py", "    func = run.__func__ if type(run) is types.MethodType else run\n", "    func = run\n"),
     # K tests.test_bashpolicy.RunGatesRound4dTest (test_run_gates_accepted: bound method refused)
     # K tests.test_bashpolicy.RunGatesRound4dTest (test_run_gates_accepted: a function has no __func__, raw AttributeError)
     # K tests.test_bashpolicy.RunGatesRound4dTest (test_run_gates_accepted: bound method refused)
-    "MD4-52": ("gates/lib/bashpolicy.py", "    if type(func) is not types.FunctionType or any(", "    if False or any("),
     # K tests.test_bashpolicy.RunGatesRound4dTest (test_run_gates_refused: callable object and partial accepted; print on 3.13)
     # K tests.test_bashpolicy.RunGatesRound4dTest (test_run_gates_refused: callable object of one argument accepted)
     # K tests.test_bashpolicy.RunGatesRound4dTest, tests.test_bashpolicy.CommitRefusalsTest (every accepted run_gates refused)
@@ -112,7 +105,6 @@ M = {
     # reach state_access; StateAccessV1Test kills each of them on both interpreters (members __signature__ = None,
     # function __wrapped__ = a no-argument lambda, _partialmethod = 1, __partialmethod__ = 1: each accepted on both without it).
     # dropped hasattr(target, name) -> hasattr(fn, name) in _function_of_no_arguments: fn is target, or a bound method that forwards the four attribute reads to target
-    "MD4-69": ("gates/lib/bashpolicy.py", "    if any(hasattr(target, name) for name in _SIGNATURE_SOURCES):   # row U1", "    if False:   # row U1"),
     # K tests.test_bashpolicy.StateAccessV1Test (test_state_access_signature_sources_refused: 12 members on 3.9, 15 on 3.13 accepted)
     # K tests.test_bashpolicy.StateAccessV1Test (test_state_access_plain_shapes_accepted), tests.test_bashpolicy.ExactTypesRound4dTest (every plain state_access refused)
     # K tests.test_bashpolicy.StateAccessV1Test (test_state_access_signature_sources_refused: each member carries one attribute only)
@@ -140,40 +132,24 @@ M = {
     # K test_git_call_fields_exact_types: every accepted env_refused raises (type(False) is bool, which is not int)
 }
 KILL = {
-    "MD4-6": ("tests.test_bashpolicy",),
-    "MD4-12": ("tests.test_bashpolicy",),
     "MD4-14": ("tests.test_bashpolicy",),
     "MD4-15": ("tests.test_bashpolicy",),
     "MD4-16": ("tests.test_bashpolicy",),
-    "MD4-21": ("tests.test_bashpolicy",),
     "MD4-23": ("tests.test_bashpolicy",),
     "MD4-24": ("tests.test_bashpolicy",),
     "MD4-31": ("tests.test_bashpolicy",),
-    "MD4-38": ("tests.test_bashpolicy",),
-    "MD4-42": ("tests.test_bashpolicy",),
-    "MD4-49": ("tests.test_bashpolicy",),
-    "MD4-52": ("tests.test_bashpolicy",),
     "MD4-58": ("tests.test_bashpolicy",),
     "MD4-59": ("tests.test_bashpolicy",),
-    "MD4-69": ("tests.test_bashpolicy",),
 }
 GUARD = (
-    "MD4-12",
     "MD4-14",
     "MD4-15",
     "MD4-16",
-    "MD4-21",
     "MD4-23",
     "MD4-24",
     "MD4-31",
-    "MD4-38",
-    "MD4-42",
-    "MD4-49",
-    "MD4-52",
     "MD4-58",
     "MD4-59",
-    "MD4-6",
-    "MD4-69",
 )
 # V2-65 trim (hk12-trim, owner cuts 1, 2, 4 and 5 and the planted-bug drops list): 86 ids before, 86 kept, 0 dropped, 86 on a guard condition (GUARD)
 # dropped MD4-10: proven 5eaa641b, owner 3b / V2-64
@@ -244,3 +220,11 @@ GUARD = (
 # dropped MD4-85: proven 5eaa641b, owner 3b / V2-64
 # dropped MD4-86: proven 5eaa641b, owner 3b / V2-64
 # dropped MD4-9: proven 5eaa641b, owner 3b / V2-64
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_bashpolicy.ExactTypesRound4dTest.test_policy_state_access_arity
+# dropped: proven 7717261caa64696305e972e441c3b6c8ffe79177 tests=tests.test_bashpolicy.ExactTypesRound4dTest.test_git_call_fields_exact_types
+# dropped: proven 5eaa641bc529b36761dd1485df0655ca6299dd55 tests=tests.test_bashpolicy.ExactTypesRound4dTest.test_shell_alias_texts_exact_types
+# dropped: proven 4b1fadb584a52d43d680b1f8ac8ee392f9d32ebb tests=tests.test_bashpolicy.ExactTypesRound4dTest.test_expansion_c_option_exact_types
+# dropped: proven 5eaa641bc529b36761dd1485df0655ca6299dd55 tests=tests.test_bashpolicy.RunGatesRound4dTest.test_run_gates_accepted
+# dropped: proven 4b1fadb584a52d43d680b1f8ac8ee392f9d32ebb tests=tests.test_bashpolicy.RunGatesRound4dTest.test_run_gates_refused
+# dropped: proven 5eaa641bc529b36761dd1485df0655ca6299dd55 tests=tests.test_bashpolicy.ExactTypesRound4dTest.test_policy_agent_key_non_empty
+# dropped: proven 5eaa641bc529b36761dd1485df0655ca6299dd55 tests=tests.test_bashpolicy.StateAccessV1Test.test_state_access_signature_sources_refused

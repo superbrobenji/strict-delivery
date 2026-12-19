@@ -4,8 +4,6 @@
 # this task changes in scripts/release.py (gates/lib/managed.py has 6R.2-F.py); the R3-16, R3-19, R3-20 and R3-21 ids are
 # the message parts of F-20261129-ppru.
 M = {
-    'A1': ('scripts/release.py', '    if plugin.VERSION.match(text) is None:\n', '    if False:\n'),
-    'A3': ('scripts/release.py', '    if not new_t > cur_t:\n', '    if new_t < cur_t:\n'),
     # dropped A5: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped A6: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped C2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
@@ -28,14 +26,6 @@ M = {
     # message whose other id stays); R2-15 too (R2-17 stays)
     # dropped R1-05: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     'R1-06': ('scripts/release.py', '                          object_pairs_hook=_no_repeated_key(rel))\n', '                          object_pairs_hook=None)\n'),
-    'R1-07': ('scripts/release.py', '        if _PRINTABLE_ASCII.fullmatch(name) is None:\n', '        if _PRINTABLE_ASCII.fullmatch(name) is not None:\n'),
-    'R1-10': ('scripts/release.py', '            if key in out:\n', '            if key not in out:\n'),
-    'R1-11': ('scripts/release.py', '    for what, name in (("the current branch", branch), ("base_branch", base)):\n', '    for what, name in (("the current branchX", branch), ("base_branch", base)):\n'),
-    'R1-12': ('scripts/release.py', '    for what, name in (("the current branch", branch), ("base_branch", base)):\n', '    for what, name in (("the current branch", branch), ("base_branchX", base)):\n'),
-    'R1-23': ('scripts/release.py', '                raise _Refusal(\'%s: repeated key "%s"\' % (rel, key))\n', '                raise _Refusal(\'%s: repeated key "%s"X\' % (rel, key))\n'),
-    'R1-25': ('scripts/release.py', '            raise _Refusal("%s %s holds a character outside printable ASCII (U+0020-U+007E)" % (what, _shown(name)))\n', '            raise _Refusal("%s %s holds a character outside printable ASCII (U+0020-U+007E)" % (what, _shown(None)))\n'),
-    'R1-27': ('scripts/release.py', '    for what, name in (("the current branch", branch), ("base_branch", base)):\n', '    for what, name in (("the current branch", base), ("base_branch", base)):\n'),
-    'R1-28': ('scripts/release.py', '        return _IntText(literal)\n', '        return int(literal)\n'),
     # dropped S1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped S10: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped S12: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
@@ -48,18 +38,7 @@ M = {
     'X3': ('scripts/release.py', '    for i, arg in enumerate(argv):\n        if type(arg)', '    for i, arg in enumerate([]):\n        if type(arg)'),
     # fix round 2 ids that stay (R2-05 the message, R2-12 and R2-13 the parse hooks, R2-14 is RF-D below, R2-17 the message,
     # R2-H2..R2-H7 by hand); R2-H1 is re-pointed at the comparison before each write
-    'R2-05': ('scripts/release.py', '    return _Refusal("%s: holds a non-finite number" % rel)\n', '    return _Refusal("%s: holds a non-finite numberX" % rel)\n'),
-    'R2-04': ('scripts/release.py', '        value = float(literal)\n', '        value = float(None)\n'),
-    'R2-12': ('scripts/release.py', '                          parse_float=_parse_float(rel), parse_constant=_parse_constant(rel),\n', '                          parse_float=_parse_float(None), parse_constant=_parse_constant(rel),\n'),
-    'R2-H2': ('scripts/release.py', '                          parse_float=_parse_float(rel), parse_constant=_parse_constant(rel),\n', '                          parse_float=_parse_float(rel),\n'),
-    'R2-H3': ('scripts/release.py', '                          parse_float=_parse_float(rel), parse_constant=_parse_constant(rel),\n', '                          parse_constant=_parse_constant(rel),\n'),
-    'R2-H4': ('scripts/release.py', '        if len(literal.lstrip("-")) > plugin.MAX_DIGITS:\n', '        if len(literal.lstrip("-")) > 640:\n'),
-    'R2-H5': ('scripts/release.py', '    dirty = gitinfo.leave_harness_settings_out(root, gitinfo.dirty_paths(root))\n    if dirty:\n        raise _Refusal("the tree is not clean: %s" % ", ".join(_safe(p) for p in dirty[:10]))\n    for what, name in (("the current branch", branch), ("base_branch", base)):\n        if _PRINTABLE_ASCII.fullmatch(name) is None:\n            raise _Refusal("%s %s holds a character outside printable ASCII (U+0020-U+007E)" % (what, _shown(name)))\n', '    for what, name in (("the current branch", branch), ("base_branch", base)):\n        if _PRINTABLE_ASCII.fullmatch(name) is None:\n            raise _Refusal("%s %s holds a character outside printable ASCII (U+0020-U+007E)" % (what, _shown(name)))\n    dirty = gitinfo.leave_harness_settings_out(root, gitinfo.dirty_paths(root))\n    if dirty:\n        raise _Refusal("the tree is not clean: %s" % ", ".join(_safe(p) for p in dirty[:10]))\n'),
-    'R2-H7': ('scripts/release.py', '    if block.kind != kind:\n', '    if block.kind != kind and False:\n'),
     # fix round 3 (F-20261129-b7rp): one id per distinct message
-    'R3-02': ('scripts/release.py', 'a component of more than %d digits is refused', 'a component of more than %d digits is refusedX'),
-    'R3-04': ('scripts/release.py', 'must be a non-empty path without a NUL character', 'must be a non-empty path without a NUL characterX'),
-    'R3-05': ('scripts/release.py', '_Refusal("--root: %s" % e)', '_Refusal("--root: %sX" % e)'),
     'R3-06': ('scripts/release.py', 'is not a regular file', 'is not a regular fileX'),
     'R3-07': ('scripts/release.py', '"%s needs a value; %s"', '"%s needs a valueX; %s"'),
     'R3-08': ('scripts/release.py', '"%s is given twice"', '"%s is given twiceX"'),
@@ -112,18 +91,10 @@ M = {
     # dropped W6: the changelog entry appended to the plan, a value computation that is neither a condition nor a guard statement (:84.1, line 100)
 }
 KILL = {
-    'A1': ('tests.test_release',), 'A3': ('tests.test_release',),
-    'R1-06': ('tests.test_release',), 'R1-07': ('tests.test_release',), 'R1-10': ('tests.test_release',),
-    'R1-11': ('tests.test_release',), 'R1-12': ('tests.test_release',),
-    'R1-23': ('tests.test_release',), 'R1-25': ('tests.test_release',),
-    'R1-27': ('tests.test_release',), 'R1-28': ('tests.test_release',),
+    'R1-06': ('tests.test_release',), 
     'X1': ('tests.test_release',),
     'X3': ('tests.test_release',),
-    'R2-04': ('tests.test_release',), 'R2-05': ('tests.test_release',), 'R2-12': ('tests.test_release',),
-    'R2-H2': ('tests.test_release',), 'R2-H3': ('tests.test_release',), 'R2-H4': ('tests.test_release',),
-    'R2-H5': ('tests.test_release',), 'R2-H7': ('tests.test_release',),
-    'R3-02': ('tests.test_release',),
-    'R3-04': ('tests.test_release',), 'R3-05': ('tests.test_release',), 'R3-06': ('tests.test_release',),
+    'R3-06': ('tests.test_release',),
     'R3-07': ('tests.test_release',), 'R3-08': ('tests.test_release',), 'R3-09': ('tests.test_release',),
     'R3-10': ('tests.test_release',), 'R3-11': ('tests.test_release',), 'R3-12': ('tests.test_release',),
     'R3-13': ('tests.test_release',), 'R3-14': ('tests.test_release',), 'R3-15': ('tests.test_release',),
@@ -163,3 +134,24 @@ KILL = {
 # dropped S5: proven e8a238e6, owner 3b / V2-64
 # dropped T4: proven e8a238e6, owner 3b / V2-64
 # dropped X2: proven e8a238e6, owner 3b / V2-64
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_release.HardeningRows.test_non_ascii_digits_refused,tests.test_release.VersionRows.test_bad_version_refused,tests.test_release.VersionRows.test_runs_as_a_script
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_release.VersionRows.test_not_greater_refused,tests.test_release.VersionRows.test_second_run_with_the_same_version_refused
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_release.ChangelogRows.test_changelog_rolled,tests.test_release.ChangelogRows.test_lines_that_are_not_near_misses_are_ignored,tests.test_release.ChangelogRows.test_unreleased_last_section,tests.test_release.DescriptorEntry.test_platform_without_dir_fd_is_refused_by_name,tests.test_release.DescriptorEntry.test_release_opens_the_root_descriptor_once_for_the_writes,tests.test_release.GeneratedChangelogs.test_generated_changelogs,tests.test_release.HardeningRows.test_base_exception_propagates,tests.test_release.HardeningRows.test_generated_environments_start_no_fsmonitor_daemon
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_release.ChangelogRows.test_changelog_rolled,tests.test_release.ChangelogRows.test_empty_unreleased_refused,tests.test_release.ChangelogRows.test_lines_that_are_not_near_misses_are_ignored,tests.test_release.ChangelogRows.test_near_miss_refused_with_the_line_number,tests.test_release.ChangelogRows.test_no_unreleased_refused,tests.test_release.ChangelogRows.test_two_unreleased_refused,tests.test_release.ChangelogRows.test_unreleased_last_section,tests.test_release.DescriptorEntry.test_platform_without_dir_fd_is_refused_by_name
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_release.TreeBranchDateRows.test_branch_names_printable_ascii_refused,tests.test_release.TreeBranchDateRows.test_branch_names_printable_ascii_refused_in_process
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_release.TreeBranchDateRows.test_branch_names_printable_ascii_refused,tests.test_release.TreeBranchDateRows.test_branch_names_printable_ascii_refused_in_process
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_release.SiteRows.test_json_key_repeated_refused,tests.test_release.SiteRows.test_json_repeated_key_refused
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_release.TreeBranchDateRows.test_branch_names_printable_ascii_refused,tests.test_release.TreeBranchDateRows.test_branch_names_printable_ascii_refused_in_process
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_release.TreeBranchDateRows.test_branch_names_printable_ascii_refused,tests.test_release.TreeBranchDateRows.test_branch_names_printable_ascii_refused_in_process
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_release.SiteRows.test_json_huge_integer_in_a_child_process,tests.test_release.SiteRows.test_json_huge_integer_in_process,tests.test_release.SiteRows.test_json_integer_band_under_a_lowered_limit
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_release.SiteRows.test_json_finite_numbers_accepted,tests.test_release.SiteRows.test_json_non_finite_numbers_refused
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_release.SiteRows.test_json_non_finite_numbers_refused
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_release.SiteRows.test_json_non_finite_numbers_refused
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_release.SiteRows.test_json_non_finite_numbers_refused
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_release.SiteRows.test_json_non_finite_numbers_refused
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_release.SiteRows.test_json_huge_integer_in_a_child_process,tests.test_release.SiteRows.test_json_huge_integer_in_process,tests.test_release.SiteRows.test_json_integer_band_under_a_lowered_limit
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_release.TreeBranchDateRows.test_refusal_order_after_base
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_release.SiteRows.test_malformed_or_foreign_block_refused
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_release.HardeningRows.test_huge_component
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_release.HardeningRows.test_outside_root_refused
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_release.HardeningRows.test_outside_root_refused,tests.test_release.HardeningRows.test_root_not_toplevel_refused,tests.test_release.HardeningRows.test_toplevel_not_utf8_refused,tests.test_release.PathMatrix.test_generated_path_matrix

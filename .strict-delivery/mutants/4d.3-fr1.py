@@ -41,7 +41,6 @@ M = {
     'd3-fr1-6': ('gates/tools/init.py', '    if f["context"] == f["reviews"]:', '    if f["context"] != f["reviews"]:'),
     'd3-fr1-8': ('gates/tools/init.py', '    if paths["specs"] == paths["plans"]:', '    if paths["specs"] != paths["plans"]:'),
     'd3-fr1-10': ('gates/tools/init.py', '_SAME = "the same path"', '_SAME = "Xhe same path"'),
-    'd3-fr1-12': ('gates/tools/init.py', '        out.append("%s (%s) and %s (%s): %s%s; doctor refuses this layout (%s)"', '        out.append("%s (%s) and %s (%s): %s%s; Xoctor refuses this layout (%s)"'),
     'd3-fr1-17': ('gates/tools/init.py', 'return any(c < " " or c > "~" for c in value)', 'return any(c <= " " or c > "~" for c in value)'),
     'd3-fr1-18': ('gates/tools/init.py', 'return any(c < " " or c > "~" for c in value)', 'return any(c < " " or c >= "~" for c in value)'),
     'd3-fr1-19': ('gates/tools/init.py', 'return any(c < " " or c > "~" for c in value)', 'return any(c < " " and c > "~" for c in value)'),
@@ -50,19 +49,10 @@ M = {
     'd3-fr1-22': ('gates/tools/init.py', '        managed._check_path(bad[0][1])  # raises ManagedError', '        pass  # raises ManagedError'),
     'd3-fr1-23': ('gates/tools/init.py', '        non_ascii = _ascii_paths(cfg["paths"])  # D1', '        non_ascii = _ascii_paths({})  # D1'),
     'd3-fr1-24': ('gates/tools/init.py', 'conflicts = non_ascii + config_c + dir_conflicts', 'conflicts = config_c + dir_conflicts'),
-    'd3-fr1-25': ('gates/tools/init.py', 'return InitPlan(writes=[], conflicts=lines, settings=None', 'return InitPlan(writes=[], conflicts=[], settings=None'),
     'd3-fr1-26': ('gates/tools/init.py', 'holds a character outside ASCII space to \'~\'; init compares configured paths "', 'Xolds a character outside ASCII space to \'~\'; init compares configured paths "'),
     'd3-fr1-71': ('gates/tools/init.py', '    if len(bad) == 1 and bad[0][0] == "context":', '    if len(bad) <= 1 and bad[0][0] == "context":'),
     'd3-fr1-73': ('gates/tools/init.py', '    if len(bad) == 1 and bad[0][0] == "context":', '    if len(bad) == 2 and bad[0][0] == "context":'),
     'd3-fr1-75': ('gates/tools/init.py', '        elif not _outside_ascii(extra.context_path) and managed._inspect', '        elif not _outside_ascii(extra.context_path) or managed._inspect'),
-    'd3-ia-1': ('gates/tools/init.py', '    if ns.json:  # IA12', '    if not ns.json:  # IA12'),
-    'd3-ia-8': ('gates/tools/init.py', '        if not res.ok() and written:', '        if res.ok() and written:'),
-    'd3-ia-10': ('gates/tools/init.py', '        if not res.ok() and written:', '        if True:'),
-    'd3-ia-14': ('gates/tools/init.py', '    return 0 if ok and res.ok() else 1', '    return 0 if ok or res.ok() else 1'),
-    'd3-ia-15': ('gates/tools/init.py', '    return 0 if ok and res.ok() else 1', '    return 0 if res.ok() else 1'),
-    'd3-ia-16': ('gates/tools/init.py', '    return 0 if ok and res.ok() else 1', '    return 0 if ok else 1'),
-    'd3-ia-17': ('gates/tools/init.py', '    return 0 if ok and res.ok() else 1', '    return 1 if ok and res.ok() else 1'),
-    'd3-ia-22': ('gates/tools/init.py', '    return 0 if ok and res.ok() else 1', '    return 0 if ok and res.ok() else 2'),
     'd3-fr1-30': ('gates/tools/init.py', '("architecture", "doctor.indexes"), ("decisions", "doctor.indexes"),', '("architecture", "doctor.indexes"),'),
     'd3-fr1-31': ('gates/tools/init.py', '                       ("findings", "doctor.indexes"), ("index", "doctor.registers")):', '                       ("index", "doctor.registers")):'),
     'd3-fr1-32': ('gates/tools/init.py', '                       ("findings", "doctor.indexes"), ("index", "doctor.registers")):', '                       ("findings", "doctor.indexes")):'),
@@ -103,8 +93,6 @@ M = {
     'd3-fr1-84': ('gates/tools/init.py', '        over_long = _over_long(root, cfg["paths"], extra.dirs, planned_files + hook_files\n                               + [os.path.join(extra.hooks_dir, n) for n in extra.hook_names if hooks_rel.startswith("..")])', '        over_long = []'),
     'd3-fr1-85': ('gates/tools/init.py', 'fault = "a component holds more than 255 bytes"', 'fault = "X component holds more than 255 bytes"'),
     'd3-fr1-88': ('gates/tools/init.py', '            if p not in named:', '            if p in named:'),
-    'd3-fr1-90': ('gates/tools/init.py', 'for n in extra.hook_names if hooks_rel.startswith("..")])', 'for n in extra.hook_names if not hooks_rel.startswith("..")])'),
-    'd3-fr1-92': ('gates/tools/init.py', 'elif len(os.fsencode(os.path.join(root, path))) > _JOINED_MAX:', 'elif len(os.fsencode(path)) > _JOINED_MAX:'),
 }
 # dropped d3-fr1-66: equivalent: `if True:` for d3-fr1-65's `if d not in planned_dirs:` lets a repeated planned directory into the list twice; _doctor_planned then
 # repeats the same line, and _build's `conflicts[:] = dict.fromkeys(conflicts)` (PO2) removes a repeated line, so no test can tell; the `in` variant is the one id of the condition
@@ -117,7 +105,6 @@ KILL = {
     'd3-fr1-6': ('tests.test_init_key_pairs_ascii', 'tests.test_init_key_pairs_matrix_a', 'tests.test_init_key_pairs_matrix_b', 'tests.test_init_key_pairs_matrix_c', 'tests.test_init_key_pairs_planned'),
     'd3-fr1-8': ('tests.test_init_key_pairs_ascii', 'tests.test_init_key_pairs_matrix_a', 'tests.test_init_key_pairs_matrix_b', 'tests.test_init_key_pairs_matrix_c', 'tests.test_init_key_pairs_planned'),
     'd3-fr1-10': ('tests.test_init_key_pairs_matrix_a', 'tests.test_init_key_pairs_matrix_b', 'tests.test_init_key_pairs_matrix_c', 'tests.test_init_key_pairs_planned'),
-    'd3-fr1-12': ('tests.test_init_key_pairs_matrix_a', 'tests.test_init_key_pairs_matrix_b', 'tests.test_init_key_pairs_matrix_c'),
     'd3-fr1-17': ('tests.test_init_key_pairs_ascii',),
     'd3-fr1-18': ('tests.test_init_key_pairs_ascii',),
     'd3-fr1-19': ('tests.test_init_key_pairs_ascii',),
@@ -126,19 +113,10 @@ KILL = {
     'd3-fr1-22': ('tests.test_init_key_pairs_ascii',),
     'd3-fr1-23': ('tests.test_init_key_pairs_ascii',),
     'd3-fr1-24': ('tests.test_init_key_pairs_ascii',),
-    'd3-fr1-25': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
     'd3-fr1-26': ('tests.test_init_key_pairs_ascii',),
     'd3-fr1-71': ('tests.test_init_key_pairs', 'tests.test_init_key_pairs_ascii', 'tests.test_init_key_pairs_matrix_a', 'tests.test_init_key_pairs_matrix_b', 'tests.test_init_key_pairs_matrix_c', 'tests.test_init_key_pairs_planned'),
     'd3-fr1-73': ('tests.test_init_key_pairs_ascii',),
     'd3-fr1-75': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
-    'd3-ia-1': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
-    'd3-ia-8': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
-    'd3-ia-10': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
-    'd3-ia-14': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
-    'd3-ia-15': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
-    'd3-ia-16': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
-    'd3-ia-17': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
-    'd3-ia-22': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
     'd3-fr1-30': ('tests.test_init_key_pairs_planned',),
     'd3-fr1-31': ('tests.test_init_key_pairs_planned',),
     'd3-fr1-32': ('tests.test_init_key_pairs_planned',),
@@ -175,68 +153,8 @@ KILL = {
     'd3-fr1-84': ('tests.test_init_over_long',),
     'd3-fr1-85': ('tests.test_init_over_long',),
     'd3-fr1-88': ('tests.test_init_over_long',),
-    'd3-fr1-90': ('tests.test_init_over_long',),
-    'd3-fr1-92': ('tests.test_init_over_long',),
 }
-GUARD = (
-    'd3-fr1-2',
-    'd3-fr1-3',
-    'd3-fr1-4',
-    'd3-fr1-5',
-    'd3-fr1-6',
-    'd3-fr1-8',
-    'd3-fr1-17',
-    'd3-fr1-18',
-    'd3-fr1-19',
-    'd3-fr1-20',
-    'd3-fr1-21',
-    'd3-fr1-22',
-    'd3-fr1-71',
-    'd3-fr1-73',
-    'd3-fr1-75',
-    'd3-fr1-23',
-    'd3-fr1-24',
-    'd3-fr1-25',
-    'd3-ia-1',
-    'd3-ia-8',
-    'd3-ia-10',
-    'd3-ia-14',
-    'd3-ia-15',
-    'd3-ia-16',
-    'd3-ia-17',
-    'd3-ia-22',
-    'd3-fr1-30',
-    'd3-fr1-31',
-    'd3-fr1-32',
-    'd3-fr1-34',
-    'd3-fr1-35',
-    'd3-fr1-36',
-    'd3-fr1-37',
-    'd3-fr1-38',
-    'd3-fr1-39',
-    'd3-fr1-40',
-    'd3-fr1-41',
-    'd3-fr1-42',
-    'd3-fr1-43',
-    'd3-fr1-44',
-    'd3-fr1-45',
-    'd3-fr1-46',
-    'd3-fr1-47',
-    'd3-fr1-48',
-    'd3-fr1-52',
-    'd3-fr1-53',
-    'd3-fr1-55',
-    'd3-fr1-56',
-    'd3-fr1-57',
-    'd3-fr1-58',
-    'd3-fr1-62',
-    'd3-fr1-80',
-    'd3-fr1-81',
-    'd3-fr1-82',
-    'd3-fr1-84',
-    'd3-fr1-90',
-    'd3-fr1-92',
-)
+GUARD = ('d3-fr1-2', 'd3-fr1-3', 'd3-fr1-4', 'd3-fr1-5', 'd3-fr1-6', 'd3-fr1-8', 'd3-fr1-17', 'd3-fr1-18', 'd3-fr1-19', 'd3-fr1-20', 'd3-fr1-21', 'd3-fr1-22', 'd3-fr1-71', 'd3-fr1-73', 'd3-fr1-75', 'd3-fr1-23', 'd3-fr1-24', 'd3-fr1-30', 'd3-fr1-31', 'd3-fr1-32', 'd3-fr1-34', 'd3-fr1-35', 'd3-fr1-36', 'd3-fr1-37', 'd3-fr1-38', 'd3-fr1-39', 'd3-fr1-40', 'd3-fr1-41', 'd3-fr1-42', 'd3-fr1-43', 'd3-fr1-44', 'd3-fr1-45', 'd3-fr1-46', 'd3-fr1-47', 'd3-fr1-48', 'd3-fr1-52', 'd3-fr1-53', 'd3-fr1-55', 'd3-fr1-56', 'd3-fr1-57', 'd3-fr1-58', 'd3-fr1-62', 'd3-fr1-80', 'd3-fr1-81', 'd3-fr1-82', 'd3-fr1-84')
 # dropped d3-fr1-14: :84.1 and :100: constant statement, not a condition or a guard (_doctor_layout:583)
 # dropped d3-fr1-15: :84.1 and :100: constant statement, not a condition or a guard (_doctor_layout:575)
 # dropped d3-fr1-27: :70: duplicate message of d3-fr1-26 (the `%` argument order of the message of `_ascii_paths`:543, whose text d3-fr1-26 keeps; D-27 of F-20261210-hs7g, the argument order is no message of its own)
@@ -272,3 +190,15 @@ GUARD = (
 # dropped d3-ia-11: proven ee8ca35f, owner 3b / V2-64
 # dropped d3-ia-9: proven ee8ca35f, owner 3b / V2-64
 # Kept (not dropped; merge of origin/main a115e78f into config batch 2 (#78), config controller 49 child C138): d3-fr1-48 and d3-fr1-56 keep their M entry, KILL row and GUARD entry; main's `# dropped` lines for them (proven e8a238e6, owner 3b / V2-64) are removed: FR1-c 2b-2b (F-20261213-usck) changed their target lines on the branch after the proof at e8a238e6, so the proof does not cover the lines (fail closed)
+# dropped: proven e8a238e6d1f77c9cab9f29ae95f19e9bb41b6931 tests=tests.test_init_key_pairs_matrix_a.TestKeyPairMatrixShardA.test_key_pair_matrix,tests.test_init_key_pairs_matrix_b.TestKeyPairMatrixShardB.test_key_pair_matrix,tests.test_init_key_pairs_matrix_c.TestKeyPairMatrixShardC.test_key_pair_matrix
+# dropped: proven ee8ca35f3c8d7a7fcf1e2481c50b160fcc2177ea tests=tests.test_init_reviews.TestD1ListsEveryConflict.test_d1_with_a_raising_later_source_keeps_its_lines,tests.test_init_reviews.TestD1ListsEveryConflict.test_d1_with_an_error_of_a_later_source_keeps_its_lines
+# dropped: proven ee8ca35f3c8d7a7fcf1e2481c50b160fcc2177ea tests=tests.test_init_over_long.TestOverLongPaths.test_ol_hook_files
+# dropped: proven ee8ca35f3c8d7a7fcf1e2481c50b160fcc2177ea tests=tests.test_init_over_long.TestOverLongPaths.test_ol_matrix,tests.test_init_over_long.TestOverLongPaths.test_ol_planned_file_inside_a_configured_directory,tests.test_init_over_long.TestOverLongPaths.test_ol_probe_shapes
+# dropped: proven ee8ca35f3c8d7a7fcf1e2481c50b160fcc2177ea tests=tests.test_init.TestPlanApplyRows.test_apply_prints_status_exactly,tests.test_init.TestStateDirs.test_dirs_existing_and_modes,tests.test_init_migrate.Mig.test_apply_recompute_state_record_conflict,tests.test_init_migrate.Mig.test_apply_recomputes_moves_after_writes_target,tests.test_init_migrate.Mig.test_fresh_init_doctor_green,tests.test_init_migrate.Mig.test_in_a10_workflow_holding_a_reference,tests.test_init_migrate.Mig.test_in_a4_no_host_call_when_false,tests.test_init_migrate.Mig.test_in_a8_protected_missing_note
+# dropped: proven ee8ca35f3c8d7a7fcf1e2481c50b160fcc2177ea tests=tests.test_init.TestPlanApplyRows.test_apply_prints_status_exactly,tests.test_init_migrate.Mig.test_apply_recomputes_moves_after_writes_target,tests.test_init_migrate.Mig.test_fresh_init_doctor_green,tests.test_init_migrate.Mig.test_green_apply_prints_no_written_note,tests.test_init_migrate.Mig.test_init_apply_doctor_after_moves_and_host_calls,tests.test_init_migrate.Mig.test_init_apply_ends_with_doctor,tests.test_init_migrate.Mig.test_init_apply_exit_1_when_init_failed_and_doctor_passes,tests.test_init_migrate.Mig.test_init_apply_exit_follows_doctor
+# dropped: proven ee8ca35f3c8d7a7fcf1e2481c50b160fcc2177ea tests=tests.test_init.TestStateDirs.test_dirs_existing_and_modes,tests.test_init_migrate.Mig.test_apply_recomputes_moves_after_writes_target,tests.test_init_migrate.Mig.test_in_a10_workflow_holding_a_reference,tests.test_init_migrate.Mig.test_in_a4_no_host_call_when_false,tests.test_init_migrate.Mig.test_in_a8_protected_missing_note,tests.test_init_migrate.Mig.test_in_h4_patch_fails_after_put,tests.test_init_migrate.Mig.test_in_h5_files_stay,tests.test_init_migrate.Mig.test_init_apply_doctor_fail_exit_1_files_stay
+# dropped: proven e8a238e6d1f77c9cab9f29ae95f19e9bb41b6931 tests=tests.test_init_migrate.Mig.test_apply_recomputes_moves_after_writes_target,tests.test_init_migrate.Mig.test_init_apply_exit_1_when_init_failed_and_doctor_passes,tests.test_init_migrate.Mig.test_init_apply_json_exit_follows_init_and_doctor,tests.test_init_migrate.Mig.test_json_failure_migrate_apply,tests.test_init_migrate.TestFix2b.test_apply_recomputes_moves_after_writes_target,tests.test_init_migrate.TestFix2b.test_init_apply_exit_1_when_init_failed_and_doctor_passes,tests.test_init_migrate.TestFix2b.test_init_apply_json_exit_follows_init_and_doctor,tests.test_init_migrate.TestFix2b.test_json_failure_migrate_apply
+# dropped: proven ee8ca35f3c8d7a7fcf1e2481c50b160fcc2177ea tests=tests.test_init.TestStateDirs.test_dirs_existing_and_modes,tests.test_init_migrate.Mig.test_in_a10_workflow_holding_a_reference,tests.test_init_migrate.Mig.test_in_a4_no_host_call_when_false,tests.test_init_migrate.Mig.test_in_a8_protected_missing_note,tests.test_init_migrate.Mig.test_in_h4_patch_fails_after_put,tests.test_init_migrate.Mig.test_in_h5_files_stay,tests.test_init_migrate.Mig.test_init_apply_doctor_fail_exit_1_files_stay,tests.test_init_migrate.Mig.test_init_apply_doctor_lines_equal_doctor_main
+# dropped: proven ee8ca35f3c8d7a7fcf1e2481c50b160fcc2177ea tests=tests.test_init.TestAnswers.test_accepted_texts_kept,tests.test_init.TestAnswers.test_null_maps_mean_empty,tests.test_init.TestAnswersFile.test_answers_path_forms,tests.test_init.TestAnswersFile.test_apply_rereads_answers,tests.test_init.TestBlocks.test_blocks_malformed_variants,tests.test_init.TestBlocks.test_blocks_markers_and_bodies,tests.test_init.TestBlocks.test_blocks_text_states,tests.test_init.TestCiRows.test_ci_pin_states
+# dropped: proven ee8ca35f3c8d7a7fcf1e2481c50b160fcc2177ea tests=tests.test_init.TestStateDirs.test_dirs_existing_and_modes,tests.test_init_migrate.Mig.test_apply_recompute_reports_the_move_conflict_alone,tests.test_init_migrate.Mig.test_apply_recompute_state_record_conflict,tests.test_init_migrate.Mig.test_apply_recomputes_moves_after_writes_target,tests.test_init_migrate.Mig.test_gh_missing_fails_closed,tests.test_init_migrate.Mig.test_in_a10_workflow_holding_a_reference,tests.test_init_migrate.Mig.test_in_a12_migrate_failure_exit_1,tests.test_init_migrate.Mig.test_in_a4_no_host_call_when_false
+# dropped: proven ee8ca35f3c8d7a7fcf1e2481c50b160fcc2177ea tests=tests.test_init.TestPlanApplyRows.test_apply_prints_status_exactly,tests.test_init_migrate.Mig.test_apply_recompute_state_record_conflict,tests.test_init_migrate.Mig.test_apply_recomputes_moves_after_writes_target,tests.test_init_migrate.Mig.test_fresh_init_doctor_green,tests.test_init_migrate.Mig.test_green_apply_prints_no_written_note,tests.test_init_migrate.Mig.test_init_apply_doctor_after_moves_and_host_calls,tests.test_init_migrate.Mig.test_init_apply_doctor_fail_exit_1_files_stay,tests.test_init_migrate.Mig.test_init_apply_doctor_raises

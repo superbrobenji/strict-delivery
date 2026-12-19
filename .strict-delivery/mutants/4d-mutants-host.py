@@ -8,19 +8,13 @@ M = {
     # dropped 4dm-ho-234-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped 4dm-ho-253-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped 4dm-in-795-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
-    '4dm-in-795-2': ('gates/tools/init.py', '            if extra.hook_names:\n                conflicts.extend(_hook_overlap(root, value, extra.hooks_dir, extra.hook_names))', '            if False:\n                conflicts.extend(_hook_overlap(root, value, extra.hooks_dir, extra.hook_names))'),
-    '4dm-in-795-3': ('gates/tools/init.py', '            if extra.hook_names:\n                conflicts.extend(_hook_overlap(root, value, extra.hooks_dir, extra.hook_names))', '            if True:\n                conflicts.extend(_hook_overlap(root, value, extra.hooks_dir, extra.hook_names))'),
-    '4dm-in-1036-1': ('gates/tools/init.py', '    if plan.moves:\n        try:', '    if not plan.moves:\n        try:'),
 }
 KILL = {
-    '4dm-in-795-2': ('tests.test_init_host_step',),
-    '4dm-in-795-3': ('tests.test_init_host_step',),
-    '4dm-in-1036-1': ('tests.test_init_host_step',),
 }
-GUARD = (
-    '4dm-in-795-2',
-    '4dm-in-795-3',
-)
+GUARD = ()
 # dropped 4dm-ho-234-2: proven e8a238e6, owner 3b / V2-64
 # dropped 4dm-ho-234-3: proven e8a238e6, owner 3b / V2-64
 # dropped 4dm-ho-255-1: proven e8a238e6, owner 3b / V2-64
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_init_host_step.Conditions.test_moves_not_run_when_migrate_is_false,tests.test_init_host_step.Conditions.test_moves_run_when_planned
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_init_host_step.Conditions.test_hook_overlap_for_index_when_hooks_are_planned
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_init_host_step.Conditions.test_no_hook_overlap_when_no_hooks_are_planned
