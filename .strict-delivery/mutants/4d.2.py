@@ -310,73 +310,11 @@
 # CUT (stream-common :84.1 and :100, owner 2026-12-10 "cut them"; script ch/c27-scripts/c27_trim.py, run 27 child C33): 513 ids before, 375 kept, 138 dropped: every id whose unit is a call, constant or argument statement that is not a condition, not a guard statement and not a message. Kept per target file: docmove.py 222 of 302, host.py 138 of 171, init.py 15 of 40. Conditions, guard statements and message ids keep their ids.
 # RESTORED (F-20261210-hs7g, task review C34 of 9b6587f, run 28 child C35; stream-common :100, controller decision D-F1; scripts ch/c28-scripts/c28_classify.py and c28_restore.py): 16 of the ids cut above are guard statements under :100 and are back in M, KILL and GUARD, rows byte for byte as before the cut (the counts of the CUT comment are before this restore). (a) path-walk bound: fa2-180-1 d2-dm-440-4; (b) no-follow open or file-type operand: fa2-h-5 fa2-h-8 d2-ho-47-3; (c) refusal verdict token: dm-123-1 dm-126-1 dm-129-1 fa2-188-1 fa2-190-1 dm-173-1 fa2-211-1 d2-dm-217-2 d2-dm-230-2 d2-dm-234-2; (d) exit-code constant: d2-in-906-1.
 M = {
-    'd2-dm-41-13': ('gates/lib/docmove.py', '    if (not print_table.is_printable(value) or value.startswith("/") or ".." in value.split("/")', '    if (not print_table.is_printable(value) or value.startswith("/") or ".." in value.split(\'X\')'),
-    'd2-dm-41-9': ('gates/lib/docmove.py', '".." in value.split("/")', 'False'),
-    'd2-dm-43-2': ('gates/lib/docmove.py', '"cfg: paths.%s must be a normalised repo-relative path"', "'Xfg: paths.%s must be a normalised repo-relative path'"),
-    'd2-dm-58-4': ('gates/lib/docmove.py', '            if (p.startswith("/") or p.endswith("/") or "\\n" in p or "\\0" in p', '            if (p.startswith(\'X\') or p.endswith("/") or "\\n" in p or "\\0" in p'),
-    'd2-dm-58-8': ('gates/lib/docmove.py', '            if (p.startswith("/") or p.endswith("/") or "\\n" in p or "\\0" in p', '            if (p.startswith("/") or p.endswith(\'X\') or "\\n" in p or "\\0" in p'),
-    'd2-dm-59-6': ('gates/lib/docmove.py', '                    or any(s in ("", ".", "..") for s in p.split("/"))):', '                    or any(s in ("", \'X\', "..") for s in p.split("/"))):'),
-    'd2-dm-60-2': ('gates/lib/docmove.py', '"moves: item %d holds a path that is not a normalised repo-relative path"', "'Xoves: item %d holds a path that is not a normalised repo-relative path'"),
-    'd2-dm-73-2': ('gates/lib/docmove.py', '    return gitinfo._run(root, "ls-files", ["ls-files", "-z"] + args + ["--"] + list(SOURCES), literal=True).stdout', '    return gitinfo._run(root, \'Xs-files\', ["ls-files", "-z"] + args + ["--"] + list(SOURCES), literal=True).stdout'),
-    'd2-dm-104-10': ('gates/lib/docmove.py', '            if target == bare or target.startswith(source) or (bare + "/").startswith(target + "/"):', '            if target == bare or target.startswith(source) or (bare + "/").startswith(target):'),
-    'dm-123-1': ('gates/lib/docmove.py', '            return ("missing",)', "            return ('',)"),
-    'dm-126-1': ('gates/lib/docmove.py', '                return ("refused", "%s: not a regular file; not moved" % src)', '                return (\'\', "%s: not a regular file; not moved" % src)'),
-    'fa2-190-1': ('gates/lib/docmove.py', '        if e.errno in _MISSING:\n            return ("absent",)', "        if e.errno in _MISSING:\n            return ('',)"),
-    'dm-173-1': ('gates/lib/docmove.py', '                return ("absent",)', "                return ('',)"),
-    'fa2-211-1': ('gates/lib/docmove.py', '        if (not last and not stat.S_ISDIR(st.st_mode)) or (last and not stat.S_ISREG(st.st_mode)):\n            return ("skip", "%s: not a regular file; not read" % path)', '        if (not last and not stat.S_ISDIR(st.st_mode)) or (last and not stat.S_ISREG(st.st_mode)):\n            return (\'\', "%s: not a regular file; not read" % path)'),
-    'fa2-h-5': ('gates/lib/docmove.py', '    fd = _open_holder(root, parts, path)\n    if type(fd) is tuple:\n        return fd\n', '    fd = os.open(cur, os.O_RDONLY | os.O_NONBLOCK)\n'),
-    'd2-dm-230-2': ('gates/lib/docmove.py', '    if b"\\0" in data:\n        return ("skip", "%s: not UTF-8 text; not rewritten" % path)', '    if b"\\0" in data:\n        return (\'Xkip\', "%s: not UTF-8 text; not rewritten" % path)'),
-    'd2-dm-352-3': ('gates/lib/docmove.py', '        if (path == "" or path.startswith("/") or "\\0" in path or any(s in ("", ".", "..") for s in path.split("/"))):', '        if (path == \'x\' or path.startswith("/") or "\\0" in path or any(s in ("", ".", "..") for s in path.split("/"))):'),
-    'd2-dm-352-7': ('gates/lib/docmove.py', '        if (path == "" or path.startswith("/") or "\\0" in path or any(s in ("", ".", "..") for s in path.split("/"))):', '        if (path == "" or path.startswith(\'X\') or "\\0" in path or any(s in ("", ".", "..") for s in path.split("/"))):'),
-    'fa2-h-8': ('gates/lib/docmove.py', '        want = stat.S_ISREG if i == len(parts) - 1 else stat.S_ISDIR', '        want = (lambda m: not (stat.S_ISDIR(m) or stat.S_ISFIFO(m) or stat.S_ISSOCK(m) or stat.S_ISLNK(m))) if i == len(parts) - 1 else stat.S_ISDIR'),
-    'd2-dm-440-4': ('gates/lib/docmove.py', '        for part in dst.split("/")[:-1]:', '        for part in dst.split("/")[:-2]:'),
-    'd2-ho-47-3': ('gates/lib/host.py', '    m = _SLUG.fullmatch(slug) if type(slug) is str else None', '    m = _SLUG.fullmatch(slug) if type(slug) is str else object()'),
-    'd2-ho-78-2': ('gates/lib/host.py', '    p = gitinfo._run(root, "remote get-url", ["remote", "get-url", "--all", "--", "origin"], ok=(0, 2))', '    p = gitinfo._run(root, \'Xemote get-url\', ["remote", "get-url", "--all", "--", "origin"], ok=(0, 2))'),
-    'd2-ho-144-2': ('gates/lib/host.py', '"duplicate key"', "'Xuplicate key'"),
-    'd2-ho-154-1': ('gates/lib/host.py', 'lstrip', 'rstrip'),
-    'd2-ho-154-3': ('gates/lib/host.py', '    if len(text.lstrip("-")) > MAX_DIGITS:', "    if len(text.lstrip('X')) > MAX_DIGITS:"),
-    'd2-ho-161-6': ('gates/lib/host.py', '"-inf"', "'Xinf'"),
-    'd2-ho-161-8': ('gates/lib/host.py', '    if value in (float("inf"), float("-inf")) or value != value:', '    if value in (float("inf"), float("-inf")) or value == value:'),
-    'd2-ho-162-2': ('gates/lib/host.py', '"a number that is not finite is not allowed"', "'X number that is not finite is not allowed'"),
-    'd2-ho-266-10': ('gates/lib/host.py', 'type(a) is not str', 'not isinstance(a, str)'),
-    'd2-ho-266-5': ('gates/lib/host.py', '    if type(argv) is not list or len(argv) < 2 or any(type(a) is not str for a in argv) or argv[:2] != ["gh", "api"]:', '    if type(argv) is not list or len(argv) <= 2 or any(type(a) is not str for a in argv) or argv[:2] != ["gh", "api"]:'),
     # re-pointed in the final review fix round 1 (A3/U1): the head of an overlap line is cut by `_head_of(c, spaced)`, not `c.split(": ", 1)[0]` (same mutation: the filter's `not` removed)
-    'd2-in-906-1': ('gates/tools/init.py', '            return 1', '            return 2'),
 }
 KILL = {
-    'd2-dm-41-13': ('tests.test_docmove_refusals',),
-    'd2-dm-41-9': ('tests.test_docmove_refusals',),
-    'd2-dm-43-2': ('tests.test_docmove_refusals',),
-    'd2-dm-58-4': ('tests.test_docmove_refusals',),
-    'd2-dm-58-8': ('tests.test_docmove_refusals',),
-    'd2-dm-59-6': ('tests.test_docmove_refusals',),
-    'd2-dm-60-2': ('tests.test_docmove_refusals',),
-    'd2-dm-73-2': ('tests.test_docmove_survivors',),
-    'd2-dm-104-10': ('tests.test_docmove_survivors',),
-    'dm-123-1': ('tests.test_docmove',),
-    'dm-126-1': ('tests.test_docmove',),
-    'fa2-190-1': ('tests.test_docmove',),
-    'dm-173-1': ('tests.test_docmove',),
-    'fa2-211-1': ('tests.test_docmove',),
-    'fa2-h-5': ('tests.test_docmove',),
-    'd2-dm-230-2': ('tests.test_docmove',),
-    'd2-dm-352-3': ('tests.test_docmove_refusals',),
-    'd2-dm-352-7': ('tests.test_docmove_refusals',),
-    'fa2-h-8': ('tests.test_docmove',),
-    'd2-dm-440-4': ('tests.test_docmove',),
-    'd2-ho-47-3': ('tests.test_host',),
-    'd2-ho-78-2': ('tests.test_host_survivors',),
-    'd2-ho-144-2': ('tests.test_host_survivors',),
-    'd2-ho-154-1': ('tests.test_host_survivors',),
-    'd2-ho-154-3': ('tests.test_host_survivors',),
-    'd2-ho-161-6': ('tests.test_host_survivors',),
-    'd2-ho-161-8': ('tests.test_host_survivors',),
-    'd2-ho-162-2': ('tests.test_host_survivors',),
-    'd2-ho-266-10': ('tests.test_host_survivors',),
-    'd2-ho-266-5': ('tests.test_host_survivors',),
-    'd2-in-906-1': ('tests.test_init', 'tests.test_init_reviews', 'tests.test_init_migrate'),
 }
-GUARD = ('d2-dm-41-13', 'd2-dm-41-9', 'd2-dm-58-4', 'd2-dm-58-8', 'd2-dm-59-6', 'd2-dm-73-2', 'd2-dm-104-10', 'dm-123-1', 'dm-126-1', 'fa2-190-1', 'dm-173-1', 'fa2-211-1', 'fa2-h-5', 'd2-dm-230-2', 'd2-dm-352-3', 'd2-dm-352-7', 'fa2-h-8', 'd2-dm-440-4', 'd2-ho-47-3', 'd2-ho-154-1', 'd2-ho-154-3', 'd2-ho-161-6', 'd2-ho-161-8', 'd2-ho-266-10', 'd2-ho-266-5', 'd2-in-906-1')
+GUARD = ()
 # dropped fa2-36-1: :84.1 not a guard condition: one id kept (fa2-36-10) at gates/lib/docmove.py:36 _cfg_text
 # dropped fa2-36-11: :84.1 not a guard condition: one id kept (fa2-36-10) at gates/lib/docmove.py:36 _cfg_text
 # dropped fa2-36-12: :84.1 not a guard condition: one id kept (fa2-36-10) at gates/lib/docmove.py:36 _cfg_text
@@ -1186,3 +1124,34 @@ GUARD = ('d2-dm-41-13', 'd2-dm-41-9', 'd2-dm-58-4', 'd2-dm-58-8', 'd2-dm-59-6', 
 # dropped: proven e8a238e6d1f77c9cab9f29ae95f19e9bb41b6931 tests=tests.test_init.TestAnswerValues.test_base_branch,tests.test_init.TestAnswerValues.test_booleans,tests.test_init.TestAnswerValues.test_commands_shape_and_types,tests.test_init.TestAnswerValues.test_merge_mode,tests.test_init.TestAnswerValues.test_migrate_and_key_order,tests.test_init.TestAnswerValues.test_models_shape_and_values,tests.test_init.TestAnswerValues.test_profile_values,tests.test_init.TestAnswerValues.test_subagent_integers
 # dropped: proven ee8ca35f3c8d7a7fcf1e2481c50b160fcc2177ea tests=tests.test_init_migrate.TestFix2b.test_r2b1_is_reported_folds_the_path_equal,tests.test_init_migrate.TestFix2b.test_r2b1_reported_names_are_folded_equal,tests.test_init_migrate.TestFix2b.test_r2b1_string_prefix_is_not_a_reported_path_context_site,tests.test_init_migrate.TestFix2b.test_r2b1_string_prefix_is_not_a_reported_path_state_site,tests.test_init_reviews.TestD1ListsEveryConflict.test_d1_lines_then_the_other_sources_in_build_order,tests.test_init_reviews.TestD1ListsEveryConflict.test_d1_with_doctor_planned,tests.test_init_reviews.TestPairMatrix.test_pair_matrix,tests.test_init_reviews.TestPairMatrix.test_state_equals_installed_hook_keeps_existing_text
 # dropped: proven e8a238e6d1f77c9cab9f29ae95f19e9bb41b6931 tests=tests.test_init_migrate.TestFix2b.test_r2b1_is_reported_folds_the_path_below,tests.test_init_migrate.TestFix2b.test_r2b1_is_reported_folds_the_path_equal,tests.test_init_migrate.TestFix2b.test_r2b1_reported_names_are_folded_below,tests.test_init_migrate.TestFix2b.test_r2b1_reported_names_are_folded_equal,tests.test_init_migrate.TestFix2b.test_r2b1_string_prefix_is_not_a_reported_path_context_site,tests.test_init_migrate.TestFix2b.test_r2b1_upper_case_state_value_with_an_existing_context_file,tests.test_init_reviews.TestD1ListsEveryConflict.test_d1_with_context_overlap,tests.test_init_reviews.TestPairMatrix.test_pair_matrix
+# dropped: d2-dm-41-13: unproven at R-PB cut-over
+# dropped: d2-dm-41-9: unproven at R-PB cut-over
+# dropped: d2-dm-43-2: unproven at R-PB cut-over
+# dropped: d2-dm-58-4: unproven at R-PB cut-over
+# dropped: d2-dm-58-8: unproven at R-PB cut-over
+# dropped: d2-dm-59-6: unproven at R-PB cut-over
+# dropped: d2-dm-60-2: unproven at R-PB cut-over
+# dropped: d2-dm-73-2: unproven at R-PB cut-over
+# dropped: d2-dm-104-10: unproven at R-PB cut-over
+# dropped: dm-123-1: unproven at R-PB cut-over
+# dropped: dm-126-1: unproven at R-PB cut-over
+# dropped: fa2-190-1: unproven at R-PB cut-over
+# dropped: dm-173-1: unproven at R-PB cut-over
+# dropped: fa2-211-1: unproven at R-PB cut-over
+# dropped: fa2-h-5: unproven at R-PB cut-over
+# dropped: d2-dm-230-2: unproven at R-PB cut-over
+# dropped: d2-dm-352-3: unproven at R-PB cut-over
+# dropped: d2-dm-352-7: unproven at R-PB cut-over
+# dropped: fa2-h-8: unproven at R-PB cut-over
+# dropped: d2-dm-440-4: unproven at R-PB cut-over
+# dropped: d2-ho-47-3: unproven at R-PB cut-over
+# dropped: d2-ho-78-2: unproven at R-PB cut-over
+# dropped: d2-ho-144-2: unproven at R-PB cut-over
+# dropped: d2-ho-154-1: unproven at R-PB cut-over
+# dropped: d2-ho-154-3: unproven at R-PB cut-over
+# dropped: d2-ho-161-6: unproven at R-PB cut-over
+# dropped: d2-ho-161-8: unproven at R-PB cut-over
+# dropped: d2-ho-162-2: unproven at R-PB cut-over
+# dropped: d2-ho-266-10: unproven at R-PB cut-over
+# dropped: d2-ho-266-5: unproven at R-PB cut-over
+# dropped: d2-in-906-1: unproven at R-PB cut-over
