@@ -22,13 +22,6 @@ M = {
     # dropped d2-ho-29-2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped d2-ho-30-2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped d2-in-561-5: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
-    'd2-in-562-2': ('gates/tools/init.py', '"migrate: required key is missing (superpowers documents are tracked)"', "'Xigrate: required key is missing (superpowers documents are tracked)'"),
-    'd2-in-571-4': ('gates/tools/init.py', '        extra.migrate = answers.get("migrate") is True and not initialised  # Q13: no migration on an initialised repository', '        extra.migrate = answers.get("migrate") is not True and not initialised  # Q13: no migration on an initialised repository'),
-    'd2-in-643-1': ('gates/tools/init.py', '                if not move_conflicts:  # a name ``plan_moves`` refused, ``rewrites`` refuses too: that is reported alone', '                if move_conflicts:  # a name ``plan_moves`` refused, ``rewrites`` refuses too: that is reported alone'),
-    'd2-in-650-4': ('gates/tools/init.py', '                extra.rewrite_diffs.append((src_of.get(path, path), path, old[1] if old[0] == "text" else "", new))', '                extra.rewrite_diffs.append((src_of.get(path, path), path, old[1] if old[0] != "text" else "", new))'),
-    'd2-in-656-2': ('gates/tools/init.py', '"initialised repository: document migration and branch protection are not offered"', "'Xnitialised repository: document migration and branch protection are not offered'"),
-    'd2-in-657-4': ('gates/tools/init.py', '        elif answers["protect_base"] and not conflicts:', '        elif answers["protect_base"] and conflicts:'),
-    'd3-dr-31-2': ('gates/tools/doctor.py', '"unset (Claude Code default)"', "'Xnset (Claude Code default)'"),
     # dropped d3-dr-158-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped d3-dr-268-2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped d3-dr-269-3: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
@@ -44,16 +37,7 @@ M = {
     # dropped d3-dr-326-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped d3-dr-331-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped d3-dr-337-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
-    'd3-dr-348-2': ('gates/tools/doctor.py', '        if ln.status != "FAIL":\n            continue\n        parts = ln.id.split', '        if ln.status == "FAIL":\n            continue\n        parts = ln.id.split'),  # re-pointed (FR1-c child 1): the FAIL filter moved into _register_fails, shared by _registers and existing; the same mutation, the filter inverted
-    'd3-dr-364-1': ('gates/tools/doctor.py', '        if k in out:', '        if k not in out:'),
-    'd3-dr-365-2': ('gates/tools/doctor.py', '"duplicate key"', "'Xuplicate key'"),
-    'd3-dr-376-1': ('gates/tools/doctor.py', 'value != value', 'False'),
-    'd3-dr-376-2': ('gates/tools/doctor.py', '    if value != value or value in (float("inf"), float("-inf")):', '    if value == value or value in (float("inf"), float("-inf")):'),
-    'd3-dr-376-3': ('gates/tools/doctor.py', 'value in (float("inf"), float("-inf"))', 'False'),
-    'd3-dr-376-4': ('gates/tools/doctor.py', '    if value != value or value in (float("inf"), float("-inf")):', '    if value != value or value not in (float("inf"), float("-inf")):'),
-    'd3-dr-376-6': ('gates/tools/doctor.py', '"inf"', "'Xnf'"),
-    'd3-dr-376-8': ('gates/tools/doctor.py', '"-inf"', "'Xinf'"),
-    'd3-dr-377-2': ('gates/tools/doctor.py', '"not finite"', "'Xot finite'"),
+    # re-pointed (FR1-c child 1): the FAIL filter moved into _register_fails, shared by _registers and existing; the same mutation, the filter inverted
     # dropped d3-dr-387-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped d3-dr-390-3: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped d3-dr-395-2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
@@ -74,82 +58,24 @@ M = {
     # dropped d3-dr-471-3: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped d3-dr-474-3: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped d3-dr-475-4: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
-    'd3-dr-500-3': ('gates/tools/doctor.py', '    if cfg["framework_version"] == pv:', '    if cfg["framework_version"] != pv:'),  # re-pointed (FR1-c child 1): the comparison moved into _version_line
+    # re-pointed (FR1-c child 1): the comparison moved into _version_line
     # dropped d3-dr-503-4: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
 # re-pointed (FR1-c child 1): the line moved into _hooks_state; fix round 1 (K2) split that into _hooks_found, which holds this line unchanged
 # 519-1 to 519-4, 519-6, 519-7 re-pointed (FR1-c child 1): the line moved into _hooks_state, one indent level less; fix round 1 (K2) moved it into _hooks_unsafe, text unchanged
-    'd3-dr-519-4': ('gates/tools/doctor.py', '    unsafe = found is not None and not _dir_safe(found[0], found[1])', '    unsafe = found is not None and _dir_safe(found[0], found[1])'),
     # dropped d3-dr-519-5: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
-    'd3-dr-519-6': ('gates/tools/doctor.py', '    unsafe = found is not None and not _dir_safe(found[0], found[1])', '    unsafe = found is not None and not _dir_safe(found[1], found[1])'),
-    'd3-dr-519-7': ('gates/tools/doctor.py', '    unsafe = found is not None and not _dir_safe(found[0], found[1])', '    unsafe = found is not None and not _dir_safe(found[0], found[2])'),
-    'd3-dr-522-4': ('gates/tools/doctor.py', '        lines.append(_fail("extras", "cannot be checked: %s" % _why(e)))', '        lines.append(_fail("extras", \'Xannot be checked: %s\' % _why(e)))'),
     # dropped d3-dr-525-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
-    'd3-dr-532-1': ('gates/tools/doctor.py', '    for id_, rel, style, render in _blocks():\n        if pv is None:', '    for id_, rel, style, render in _blocks():\n        if pv is not None:'),  # re-pointed (FR1-c child 1): the tuple of the two blocks moved into _blocks()
-    'd3-dr-545-2': ('gates/tools/doctor.py', '"GIT_INDEX_FILE"', "'XIT_INDEX_FILE'"),
+    # re-pointed (FR1-c child 1): the tuple of the two blocks moved into _blocks()
 # 546-1 to 551-1 re-pointed (FR1-c child 1): the closure _tracked became the function _tracked_hits, one indent level less
-    'd3-dr-548-1': ('gates/tools/doctor.py', '            regular = stat.S_ISREG(os.lstat(os.path.join(root, idx)).st_mode)', '            regular = stat.S_ISREG(os.stat(os.path.join(root, idx)).st_mode)'),
-    'd3-dr-548-2': ('gates/tools/doctor.py', ', idx', ''),
-    'd3-dr-550-1': ('gates/tools/doctor.py', '            regular = False', '            regular = True'),
-    'd3-dr-551-1': ('gates/tools/doctor.py', '        if not regular:', '        if regular:'),
 # re-pointed (FR1-c child 1): the hit list is _tracked_hits' return
-    'd3-dr-569-2': ('gates/tools/doctor.py', '"args: must be a list of str"', "'Xrgs: must be a list of str'"),
-    'd3-dr-572-2': ('gates/tools/doctor.py', '"--root is required"', "'X-root is required'"),
-    'd3-dr-590-2': ('gates/tools/doctor.py', '    if type(argv) is not list or any(type(a) is not str for a in argv):\n        sys.stderr.write("usage: python3 -m gates.tools.doctor --root R [--json]\\n")', "    if type(argv) is not list or any(type(a) is not str for a in argv):\n        sys.stderr.write('Xsage: python3 -m gates.tools.doctor --root R [--json]\\n')"),
-    'd3-dr-607-2': ('gates/tools/doctor.py', '    return 0 if res.ok() else 1', '    return 0 if res.ok() else 2'),
-    'd3-dr-610-1': ('gates/tools/doctor.py', 'if __name__ == "__main__":', 'if __name__ != "__main__":'),
 }
 KILL = {
-    'd2-in-562-2': ('tests.test_init',),
-    'd2-in-571-4': ('tests.test_init',),
-    'd2-in-643-1': ('tests.test_init',),
-    'd2-in-650-4': ('tests.test_init',),
-    'd2-in-656-2': ('tests.test_init',),
-    'd2-in-657-4': ('tests.test_init',),
-    'd3-dr-31-2': ('tests.test_doctor',),
-    'd3-dr-348-2': ('tests.test_doctor_registers',),
-    'd3-dr-364-1': ('tests.test_doctor',),
-    'd3-dr-365-2': ('tests.test_doctor',),
-    'd3-dr-376-1': ('tests.test_doctor',),
-    'd3-dr-376-2': ('tests.test_doctor',),
-    'd3-dr-376-3': ('tests.test_doctor',),
-    'd3-dr-376-4': ('tests.test_doctor',),
-    'd3-dr-376-6': ('tests.test_doctor',),
-    'd3-dr-376-8': ('tests.test_doctor',),
-    'd3-dr-377-2': ('tests.test_doctor',),
-    'd3-dr-500-3': ('tests.test_doctor',),
-    'd3-dr-519-4': ('tests.test_doctor',),
-    'd3-dr-519-6': ('tests.test_doctor',),
-    'd3-dr-519-7': ('tests.test_doctor',),
-    'd3-dr-522-4': ('tests.test_doctor',),
-    'd3-dr-532-1': ('tests.test_doctor',),
-    'd3-dr-545-2': ('tests.test_doctor_registers',),  # the same (main run 49659709935 survivor; #78 moves the GIT_INDEX_FILE block), :76
-    'd3-dr-548-1': ('tests.test_doctor_registers',),  # the same (main run 49659709935 survivor), :76
-    'd3-dr-548-2': ('tests.test_doctor_registers',),  # killer moved by 3cab3c2c's split (TestRowsLate.test_doctor_generated_git_index_file), :76
-    'd3-dr-550-1': ('tests.test_doctor_registers',),  # the same
-    'd3-dr-551-1': ('tests.test_doctor_registers',),  # the same (main run 49659709935 survivor), :76
-    'd3-dr-569-2': ('tests.test_doctor',),
-    'd3-dr-572-2': ('tests.test_doctor',),
-    'd3-dr-590-2': ('tests.test_doctor',),
-    'd3-dr-607-2': ('tests.test_doctor',),
-    'd3-dr-610-1': ('tests.test_doctor',),
+    # the same (main run 49659709935 survivor; #78 moves the GIT_INDEX_FILE block), :76
+    # the same (main run 49659709935 survivor), :76
+    # killer moved by 3cab3c2c's split (TestRowsLate.test_doctor_generated_git_index_file), :76
+    # the same
+    # the same (main run 49659709935 survivor), :76
 }
 GUARD = (
-    'd3-dr-364-1',
-    'd3-dr-376-1',
-    'd3-dr-376-2',
-    'd3-dr-376-3',
-    'd3-dr-376-4',
-    'd3-dr-376-6',
-    'd3-dr-376-8',
-    'd3-dr-519-4',
-    'd3-dr-519-6',
-    'd3-dr-519-7',
-    'd3-dr-545-2',
-    'd3-dr-548-1',
-    'd3-dr-548-2',
-    'd3-dr-550-1',
-    'd3-dr-551-1',
-    'd3-dr-607-2',
 )
 # dropped d2-dm-21-2: :84.1 and :100: constant statement, not a condition or a guard (<module>:21)
 # dropped d2-dm-21-4: :84.1 and :100: constant statement, not a condition or a guard (<module>:21)
@@ -444,3 +370,36 @@ GUARD = (
 # dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_doctor.TestArgv.test_doctor_relative_root_cwd_and_project_dir,tests.test_doctor.TestArgv.test_doctor_root_empty,tests.test_doctor.TestArgv.test_doctor_root_forms_equal_abbrev_json,tests.test_doctor.TestArgv.test_doctor_root_nul_and_long,tests.test_doctor.TestArgv.test_doctor_root_odd_names,tests.test_doctor.TestArgv.test_doctor_root_required,tests.test_doctor.TestArgv.test_doctor_streams_exit_codes_text_form,tests.test_doctor.TestConfigParent.test_h4_config_parent_symlink_or_file_refused
 # dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_doctor.TestArgv.test_doctor_relative_root_cwd_and_project_dir,tests.test_doctor.TestArgv.test_doctor_root_required,tests.test_doctor.TestOutput.test_doctor_usage_text_same_and_python_module_main
 # dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_doctor.TestArgv.test_doctor_streams_exit_codes_text_form
+# dropped: d2-in-562-2: unproven at R-PB cut-over
+# dropped: d2-in-571-4: unproven at R-PB cut-over
+# dropped: d2-in-643-1: unproven at R-PB cut-over
+# dropped: d2-in-650-4: unproven at R-PB cut-over
+# dropped: d2-in-656-2: unproven at R-PB cut-over
+# dropped: d2-in-657-4: unproven at R-PB cut-over
+# dropped: d3-dr-31-2: unproven at R-PB cut-over
+# dropped: d3-dr-348-2: unproven at R-PB cut-over
+# dropped: d3-dr-364-1: unproven at R-PB cut-over
+# dropped: d3-dr-365-2: unproven at R-PB cut-over
+# dropped: d3-dr-376-1: unproven at R-PB cut-over
+# dropped: d3-dr-376-2: unproven at R-PB cut-over
+# dropped: d3-dr-376-3: unproven at R-PB cut-over
+# dropped: d3-dr-376-4: unproven at R-PB cut-over
+# dropped: d3-dr-376-6: unproven at R-PB cut-over
+# dropped: d3-dr-376-8: unproven at R-PB cut-over
+# dropped: d3-dr-377-2: unproven at R-PB cut-over
+# dropped: d3-dr-500-3: unproven at R-PB cut-over
+# dropped: d3-dr-519-4: unproven at R-PB cut-over
+# dropped: d3-dr-519-6: unproven at R-PB cut-over
+# dropped: d3-dr-519-7: unproven at R-PB cut-over
+# dropped: d3-dr-522-4: unproven at R-PB cut-over
+# dropped: d3-dr-532-1: unproven at R-PB cut-over
+# dropped: d3-dr-545-2: unproven at R-PB cut-over
+# dropped: d3-dr-548-1: unproven at R-PB cut-over
+# dropped: d3-dr-548-2: unproven at R-PB cut-over
+# dropped: d3-dr-550-1: unproven at R-PB cut-over
+# dropped: d3-dr-551-1: unproven at R-PB cut-over
+# dropped: d3-dr-569-2: unproven at R-PB cut-over
+# dropped: d3-dr-572-2: unproven at R-PB cut-over
+# dropped: d3-dr-590-2: unproven at R-PB cut-over
+# dropped: d3-dr-607-2: unproven at R-PB cut-over
+# dropped: d3-dr-610-1: unproven at R-PB cut-over

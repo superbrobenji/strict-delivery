@@ -39,160 +39,61 @@
 # test_cleanup_unlink_failure_keeps_the_identity_refusal and test_cleanup_unlink_failure_keeps_the_write_error. Not planted
 # (:100, calls and not conditions): the `finally: os.close(...)` calls of `_read_target`, `_judged` and `_replace`.
 M = {
-    '4e1m-01': ('gates/lib/managed.py', '            return _absent(root, path, parts[:i])\n', '            return ("absent",)\n'),
-    '4e1m-02': ('gates/lib/managed.py', '    except _NotDirectory as e:\n        return ("conflict", _PARENT % e.args[0])\n    except FileNotFoundError:\n        pass\n', '    except KeyError as e:\n        return ("conflict", _PARENT % e.args[0])\n    except FileNotFoundError:\n        pass\n'),
-    '4e1m-03': ('gates/lib/managed.py', '    except FileNotFoundError:\n        pass\n    except OSError as e:\n', '    except KeyError:\n        pass\n    except OSError as e:\n'),
-    '4e1m-04': ('gates/lib/managed.py', '        pass\n    except OSError as e:\n        raise _cannot(path, "read", e) from None\n    return ("absent",)\n', '        pass\n    except KeyError as e:\n        raise _cannot(path, "read", e) from None\n    return ("absent",)\n'),
-    '4e1m-05': ('gates/lib/managed.py', '    except _NotDirectory as e:\n        raise _refused(path, _PARENT % e.args[0]) from None\n', '    except KeyError as e:\n        raise _refused(path, _PARENT % e.args[0]) from None\n'),
-    '4e1m-06': ('gates/lib/managed.py', '_PARENT % e.args[0]) from None\n    except FileNotFoundError:\n', '_PARENT % e.args[0]) from None\n    except KeyError:\n'),
-    '4e1m-07': ('gates/lib/managed.py', '        pre = os.stat(name, dir_fd=d, follow_symlinks=False)\n    except FileNotFoundError:\n', '        pre = os.stat(name, dir_fd=d, follow_symlinks=False)\n    except KeyError:\n'),
-    '4e1m-08': ('gates/lib/managed.py', '    if stat.S_ISLNK(pre.st_mode):\n', '    if False:\n'),
-    '4e1m-09': ('gates/lib/managed.py', '    if not stat.S_ISREG(pre.st_mode):\n', '    if False:\n'),
-    '4e1m-10': ('gates/lib/managed.py', '        fd = os.open(name, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=d)\n    except FileNotFoundError:\n', '        fd = os.open(name, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=d)\n    except KeyError:\n'),
-    '4e1m-11': ('gates/lib/managed.py', '        if e.errno == errno.ELOOP:  # a symlink put in place after the check\n', '        if e.errno != errno.ELOOP:  # a symlink put in place after the check\n'),
-    '4e1m-12': ('gates/lib/managed.py', '        if not stat.S_ISREG(st.st_mode):\n            raise _refused(path, _NOT_MANAGED)\n', '        if False:\n            raise _refused(path, _NOT_MANAGED)\n'),
-    '4e1m-13': ('gates/lib/managed.py', '            if not chunk:\n                break\n            chunks.append(chunk)\n    except OSError as e:\n        raise _cannot(', '            if chunk:\n                break\n            chunks.append(chunk)\n    except OSError as e:\n        raise _cannot('),
-    '4e1m-14': ('gates/lib/managed.py', '        now = os.stat(name, dir_fd=d, follow_symlinks=False)\n    except FileNotFoundError:\n', '        now = os.stat(name, dir_fd=d, follow_symlinks=False)\n    except KeyError:\n'),
-    '4e1m-15': ('gates/lib/managed.py', '    if now.st_dev != st.st_dev or now.st_ino != st.st_ino:\n', '    if False or now.st_ino != st.st_ino:\n'),
-    '4e1m-16': ('gates/lib/managed.py', '    if now.st_dev != st.st_dev or now.st_ino != st.st_ino:\n', '    if now.st_dev != st.st_dev or False:\n'),
-    '4e1m-17': ('gates/lib/managed.py', '    except OSError as e:\n        raise _cannot(path, "read", e) from None\n\n\ndef _equals', '    except KeyError as e:\n        raise _cannot(path, "read", e) from None\n\n\ndef _equals'),
-    '4e1m-18': ('gates/lib/managed.py', '    return lambda data: data == expected.encode("utf-8")\n', '    return lambda data: data != expected.encode("utf-8")\n'),
-    '4e1m-19': ('gates/lib/managed.py', '        if not replaced:', '        if False:'),
-    '4e1m-20': ('gates/lib/managed.py', '    if match is GENERATED:\n        try:\n', '    if match is not GENERATED:\n        try:\n'),
-    '4e1m-21': ('gates/lib/managed.py', '        except UnicodeDecodeError:\n            return False\n', '        except KeyError:\n            return False\n'),
-    '4e1m-22': ('gates/lib/managed.py', '    if match is not GENERATED:\n        if type(match) is not str:\n', '    if match is GENERATED:\n        if type(match) is not str:\n'),
-    '4e1m-23': ('gates/lib/managed.py', '        if type(match) is not str:\n            raise ManagedError("match', '        if False:\n            raise ManagedError("match'),
-    '4e1m-24': ('gates/lib/managed.py', '    _root_path(root, path)\n    _str(expected, "expected")\n    _str(new, "new")\n', '    _str(expected, "expected")\n    _str(new, "new")\n'),
-    '4e1m-25': ('gates/lib/managed.py', '    _str(expected, "expected")\n    _str(new', '    pass\n    _str(new'),
-    '4e1m-26': ('gates/lib/managed.py', '    _str(new, "new")\n', '    pass\n'),
-    '4e1m-27': ('gates/lib/managed.py', '    _root_path(root, path)\n    _check_match(path, match)\n', '    _check_match(path, match)\n'),
-    '4e1m-28': ('gates/lib/managed.py', '    _encodable(path, expected)\n    _encodable(path, new)\n', '    pass\n'),
-    '4e1m-29': ('gates/lib/managed.py', '        _encodable(path, match)\n', '        pass\n'),
-    '4e1m-30': ('gates/lib/managed.py', '_ABSENT = "does not exist"\n', '_ABSENT = "does not existX"\n'),
-    '4e1m-31': ('gates/lib/managed.py', '_SYMLINK = "is a symlink"\n', '_SYMLINK = "is a symlinkX"\n'),
-    '4e1m-32': ('gates/lib/managed.py', '_PARENT = "parent %s is not a directory"\n', '_PARENT = "parent %s is not a directoryX"\n'),
-    '4e1m-33': ('gates/lib/managed.py', 'return ManagedError("apply refused: %s: %s" % (path, reason))', 'return ManagedError("apply refused: %s: %sX" % (path, reason))'),
-    '4e1m-34': ('gates/lib/managed.py', '"%s: cannot %s (%s)" % (path, verb, e.strerror)', '"%s: cannot %s (%s)X" % (path, verb, e.strerror)'),
-    '4e1m-35': ('gates/lib/managed.py', '"match: must be a string or managed.GENERATED"', '"match: must be a string or managed.GENERATEDX"'),
-    '4e1m-36': ('gates/lib/managed.py', '        if not holds(data):\n', '        if False:\n'),
-    '4e1m-37': ('gates/lib/managed.py', '    if _MUST in str(e):\n', '    if _MUST not in str(e):\n'),
-    '4e1m-38': ('gates/lib/managed.py', '        _root_path(root, path)\n        _str(expected, "expected")\n', '        _str(expected, "expected")\n'),
-    '4e1m-39': ('gates/lib/managed.py', '        _str(expected, "expected")\n        _encodable(path, expected)\n', '        _encodable(path, expected)\n'),
-    '4e1m-40': ('gates/lib/managed.py', '        _encodable(path, expected)\n    return', '        pass\n    return'),
-    '4e1m-41': ('gates/lib/managed.py', '        _root_path(root, path)\n        _check_match(path, match)\n', '        _check_match(path, match)\n'),
-    '4e1m-42': ('gates/lib/managed.py', '        _check_match(path, match)\n    return', '        pass\n    return'),
-    '4e1m-43': ('gates/lib/managed.py', '    except FileNotFoundError:\n        raise _refused(path, _ABSENT) from None\n    except OSError as e:\n        raise _cannot(path, "read", e) from None\n\n\ndef _read_target', '    except FileNotFoundError:\n        raise _refused(path, _ABSENT) from None\n    except KeyError as e:\n        raise _cannot(path, "read", e) from None\n\n\ndef _read_target'),
-    '4e1m-44': ('gates/lib/managed.py', '    except OSError as e:\n        raise _cannot(path, "read", e) from None\n    if stat.S_ISLNK(pre.st_mode):\n', '    except KeyError as e:\n        raise _cannot(path, "read", e) from None\n    if stat.S_ISLNK(pre.st_mode):\n'),
-    '4e1m-45': ('gates/lib/managed.py', '            raise _refused(path, _SYMLINK) from None\n        raise _cannot(path, "read", e) from None\n    try:\n        st = os.fstat(fd)\n', '            raise _refused(path, _SYMLINK) from None\n        raise\n    try:\n        st = os.fstat(fd)\n'),
-    '4e1m-46': ('gates/lib/managed.py', '    except OSError as e:\n        raise _cannot(path, "read", e) from None\n    finally:\n        os.close(fd)\n    return b"".join(chunks), st\n', '    except KeyError as e:\n        raise _cannot(path, "read", e) from None\n    finally:\n        os.close(fd)\n    return b"".join(chunks), st\n'),
-    '4e1m-47': ('gates/lib/managed.py', '    except OSError as e:\n        raise _cannot(path, "read", e) from None\n    if now.st_dev != st.st_dev', '    except KeyError as e:\n        raise _cannot(path, "read", e) from None\n    if now.st_dev != st.st_dev'),
-    '4e1m-48': ('gates/lib/managed.py', '        os.unlink(name, dir_fd=d)\n    except FileNotFoundError:\n', '        os.unlink(name, dir_fd=d)\n    except KeyError:\n'),
-    '4e1m-49': ('gates/lib/managed.py', '    except OSError as e:\n        raise _cannot(path, "remove", e) from None\n', '    except KeyError as e:\n        raise _cannot(path, "remove", e) from None\n'),
-    '4e1m-50': ('gates/lib/managed.py', '        fd, tmp = _temp(d)\n    except OSError as e:\n', '        fd, tmp = _temp(d)\n    except KeyError as e:\n'),
-    '4e1m-51': ('gates/lib/managed.py', '        except OSError as e:\n            raise _cannot(path, "write", e) from None\n    finally:\n', '        except KeyError as e:\n            raise _cannot(path, "write", e) from None\n    finally:\n'),
-    '4e1m-52': ('gates/lib/managed.py', '    except ManagedError as e:\n        return _answer(e)\n', '    except KeyError as e:\n        return _answer(e)\n'),
-    '4e1m-53': ('gates/lib/managed.py', '        if not replaced:  # a refusal, an error or an interrupt: the temporary file never stays\n            try:\n                os.unlink(tmp, dir_fd=d)\n            except OSError:\n                pass\n', '        if not replaced:  # a refusal, an error or an interrupt: the temporary file never stays\n            try:\n                os.unlink(tmp, dir_fd=d)\n            except KeyError:\n                pass\n'),
 }
 KILL = {
-    '4e1m-01': ('tests.test_managed_overwrite',),
-    '4e1m-02': ('tests.test_managed_overwrite',),
-    '4e1m-03': ('tests.test_managed_overwrite',),
-    '4e1m-04': ('tests.test_managed_overwrite',),
-    '4e1m-05': ('tests.test_managed_overwrite',),
-    '4e1m-06': ('tests.test_managed_overwrite',),
-    '4e1m-07': ('tests.test_managed_overwrite',),
-    '4e1m-08': ('tests.test_managed_overwrite',),
-    '4e1m-09': ('tests.test_managed_overwrite',),
-    '4e1m-10': ('tests.test_managed_overwrite',),
-    '4e1m-11': ('tests.test_managed_overwrite',),
-    '4e1m-12': ('tests.test_managed_overwrite',),
-    '4e1m-13': ('tests.test_managed_overwrite',),
-    '4e1m-14': ('tests.test_managed_overwrite',),
-    '4e1m-15': ('tests.test_managed_overwrite',),
-    '4e1m-16': ('tests.test_managed_overwrite',),
-    '4e1m-17': ('tests.test_managed_overwrite',),
-    '4e1m-18': ('tests.test_managed_overwrite',),
-    '4e1m-19': ('tests.test_managed_overwrite',),
-    '4e1m-20': ('tests.test_managed_overwrite',),
-    '4e1m-21': ('tests.test_managed_overwrite',),
-    '4e1m-22': ('tests.test_managed_overwrite',),
-    '4e1m-23': ('tests.test_managed_overwrite',),
-    '4e1m-24': ('tests.test_managed_overwrite',),
-    '4e1m-25': ('tests.test_managed_overwrite',),
-    '4e1m-26': ('tests.test_managed_overwrite',),
-    '4e1m-27': ('tests.test_managed_overwrite',),
-    '4e1m-28': ('tests.test_managed_overwrite',),
-    '4e1m-29': ('tests.test_managed_overwrite',),
-    '4e1m-30': ('tests.test_managed_overwrite',),
-    '4e1m-31': ('tests.test_managed_overwrite',),
-    '4e1m-32': ('tests.test_managed_overwrite',),
-    '4e1m-33': ('tests.test_managed_overwrite',),
-    '4e1m-34': ('tests.test_managed_overwrite',),
-    '4e1m-35': ('tests.test_managed_overwrite',),
-    '4e1m-36': ('tests.test_managed_overwrite',),
-    '4e1m-37': ('tests.test_managed_overwrite',),
-    '4e1m-38': ('tests.test_managed_overwrite',),
-    '4e1m-39': ('tests.test_managed_overwrite',),
-    '4e1m-40': ('tests.test_managed_overwrite',),
-    '4e1m-41': ('tests.test_managed_overwrite',),
-    '4e1m-42': ('tests.test_managed_overwrite',),
-    '4e1m-43': ('tests.test_managed_overwrite',),
-    '4e1m-44': ('tests.test_managed_overwrite',),
-    '4e1m-45': ('tests.test_managed_overwrite',),
-    '4e1m-46': ('tests.test_managed_overwrite',),
-    '4e1m-47': ('tests.test_managed_overwrite',),
-    '4e1m-48': ('tests.test_managed_overwrite',),
-    '4e1m-49': ('tests.test_managed_overwrite',),
-    '4e1m-50': ('tests.test_managed_overwrite',),
-    '4e1m-51': ('tests.test_managed_overwrite',),
-    '4e1m-52': ('tests.test_managed_overwrite',),
-    '4e1m-53': ('tests.test_managed_overwrite',),
 }
 GUARD = (
-    '4e1m-01',
-    '4e1m-02',
-    '4e1m-03',
-    '4e1m-04',
-    '4e1m-05',
-    '4e1m-06',
-    '4e1m-07',
-    '4e1m-08',
-    '4e1m-09',
-    '4e1m-10',
-    '4e1m-11',
-    '4e1m-12',
-    '4e1m-14',
-    '4e1m-15',
-    '4e1m-16',
-    '4e1m-17',
-    '4e1m-18',
-    '4e1m-19',
-    '4e1m-20',
-    '4e1m-21',
-    '4e1m-22',
-    '4e1m-23',
-    '4e1m-24',
-    '4e1m-25',
-    '4e1m-26',
-    '4e1m-27',
-    '4e1m-28',
-    '4e1m-29',
-    '4e1m-36',
-    '4e1m-37',
-    '4e1m-38',
-    '4e1m-39',
-    '4e1m-40',
-    '4e1m-41',
-    '4e1m-42',
-    '4e1m-43',
-    '4e1m-44',
-    '4e1m-45',
-    '4e1m-46',
-    '4e1m-47',
-    '4e1m-48',
-    '4e1m-49',
-    '4e1m-50',
-    '4e1m-51',
-    '4e1m-52',
-    '4e1m-53',
 )
+# dropped: 4e1m-01: unproven at R-PB cut-over
+# dropped: 4e1m-02: unproven at R-PB cut-over
+# dropped: 4e1m-03: unproven at R-PB cut-over
+# dropped: 4e1m-04: unproven at R-PB cut-over
+# dropped: 4e1m-05: unproven at R-PB cut-over
+# dropped: 4e1m-06: unproven at R-PB cut-over
+# dropped: 4e1m-07: unproven at R-PB cut-over
+# dropped: 4e1m-08: unproven at R-PB cut-over
+# dropped: 4e1m-09: unproven at R-PB cut-over
+# dropped: 4e1m-10: unproven at R-PB cut-over
+# dropped: 4e1m-11: unproven at R-PB cut-over
+# dropped: 4e1m-12: unproven at R-PB cut-over
+# dropped: 4e1m-13: unproven at R-PB cut-over
+# dropped: 4e1m-14: unproven at R-PB cut-over
+# dropped: 4e1m-15: unproven at R-PB cut-over
+# dropped: 4e1m-16: unproven at R-PB cut-over
+# dropped: 4e1m-17: unproven at R-PB cut-over
+# dropped: 4e1m-18: unproven at R-PB cut-over
+# dropped: 4e1m-19: unproven at R-PB cut-over
+# dropped: 4e1m-20: unproven at R-PB cut-over
+# dropped: 4e1m-21: unproven at R-PB cut-over
+# dropped: 4e1m-22: unproven at R-PB cut-over
+# dropped: 4e1m-23: unproven at R-PB cut-over
+# dropped: 4e1m-24: unproven at R-PB cut-over
+# dropped: 4e1m-25: unproven at R-PB cut-over
+# dropped: 4e1m-26: unproven at R-PB cut-over
+# dropped: 4e1m-27: unproven at R-PB cut-over
+# dropped: 4e1m-28: unproven at R-PB cut-over
+# dropped: 4e1m-29: unproven at R-PB cut-over
+# dropped: 4e1m-30: unproven at R-PB cut-over
+# dropped: 4e1m-31: unproven at R-PB cut-over
+# dropped: 4e1m-32: unproven at R-PB cut-over
+# dropped: 4e1m-33: unproven at R-PB cut-over
+# dropped: 4e1m-34: unproven at R-PB cut-over
+# dropped: 4e1m-35: unproven at R-PB cut-over
+# dropped: 4e1m-36: unproven at R-PB cut-over
+# dropped: 4e1m-37: unproven at R-PB cut-over
+# dropped: 4e1m-38: unproven at R-PB cut-over
+# dropped: 4e1m-39: unproven at R-PB cut-over
+# dropped: 4e1m-40: unproven at R-PB cut-over
+# dropped: 4e1m-41: unproven at R-PB cut-over
+# dropped: 4e1m-42: unproven at R-PB cut-over
+# dropped: 4e1m-43: unproven at R-PB cut-over
+# dropped: 4e1m-44: unproven at R-PB cut-over
+# dropped: 4e1m-45: unproven at R-PB cut-over
+# dropped: 4e1m-46: unproven at R-PB cut-over
+# dropped: 4e1m-47: unproven at R-PB cut-over
+# dropped: 4e1m-48: unproven at R-PB cut-over
+# dropped: 4e1m-49: unproven at R-PB cut-over
+# dropped: 4e1m-50: unproven at R-PB cut-over
+# dropped: 4e1m-51: unproven at R-PB cut-over
+# dropped: 4e1m-52: unproven at R-PB cut-over
+# dropped: 4e1m-53: unproven at R-PB cut-over

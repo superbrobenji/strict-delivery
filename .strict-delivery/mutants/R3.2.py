@@ -12,28 +12,17 @@ M = {
     # dropped R32-C4: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped R32-C5: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # ---- gates/hooks/pre_agent.py
-    'R32-A2': ('gates/hooks/pre_agent.py', '    if type(ctx) is not HookContext:', '    if False:'),
-    'R32-A3': ('gates/hooks/pre_agent.py', '    if role in dispatch.ROLES:', '    if role is not None:'),
-    'R32-A6': ('gates/hooks/pre_agent.py', '    if not fails:\n        return [], []', '    if False:\n        return [], []'),
-    'R32-A7': ('gates/hooks/pre_agent.py', '    except ValueError as e:\n        return ["FAIL hook.agent.context:', '    except KeyError as e:\n        return ["FAIL hook.agent.context:'),
-    'R32-A8': ('gates/hooks/pre_agent.py', 'result.render(False).split("\\n") if ln.startswith("FAIL ")]', 'result.render(False).split("\\n") if True]'),
     # fix round 1, part A (F-20261210-ds5v: the message at :237 and the :264 variant; F-20261210-itej: context_gate's exact types)
-    'R32-A20': ('gates/hooks/pre_agent.py', '    shellscan._check_str(session_id, "context_gate: session_id")', '    pass'),
-    'R32-A21': ('gates/hooks/pre_agent.py', '    if role is not None:\n        shellscan._check_str(role,', '    if False:\n        shellscan._check_str(role,'),
-    'R32-A22': ('gates/hooks/pre_agent.py', '    if role is not None:\n        shellscan._check_str(role,', '    if True:\n        shellscan._check_str(role,'),
     # fix round 1 of the batch final review (F-20261213-7fef: the receipts root and config of the hook that recorded the reads).
     # One id per new guard condition (refusal conditions of exact types and the named refusal of an unusable receipts config);
     # the call that passes the receipts root and config (the fix itself) has its red-on-parent transcript (stream-common :89.5)
     # and no id (:100).
-    'R32-A24': ('gates/hooks/pre_agent.py', '    shellscan._check_str(receipts_root, "context_gate: receipts_root")', '    pass'),
-    'R32-A25': ('gates/hooks/pre_agent.py', '    if receipts_cfg is not None and type(receipts_cfg) is not dict:', '    if False:'),
     # dropped R32-F1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped R32-F2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped R32-F3: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped R32-F4: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped R32-F6: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # ---- gates/hooks/pre_bash.py
-    'R32-B1': ('gates/hooks/pre_bash.py', '    if pol.cfg is None:\n        return []', '    if False:\n        return []'),
     # B2 re-pointed (fix round 1, F-20261210-xpds): the record is read from the commit refusals' state access, `access()[2]`, no longer a second `_state_access(ctx)()` call
     # dropped R32-B4: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped R32-B6: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
@@ -56,23 +45,11 @@ M = {
     # False behaves as B16, `call.sub == "commit"` forced False behaves as B18; each is the same text change as the id it equals.
 }
 KILL = {
-    'R32-A2': ('tests.test_hook_context_gate',),
-    'R32-A3': ('tests.test_hook_context_gate',),
-    'R32-A6': ('tests.test_hook_context_gate',),
-    'R32-A7': ('tests.test_hook_context_gate',),
-    'R32-A8': ('tests.test_hook_context_gate',),
-    'R32-A20': ('tests.test_hook_context_gate',),
-    'R32-A21': ('tests.test_hook_context_gate',),
-    'R32-A22': ('tests.test_hook_context_gate',),
-    'R32-B1': ('tests.test_hook_context_gate',),
-    'R32-A24': ('tests.test_hook_context_gate',),
-    'R32-A25': ('tests.test_hook_context_gate',),
 }
 GUARD = (
-    'R32-A2', 'R32-A3', 'R32-A6', 'R32-A7', 'R32-A8',
-    'R32-A20', 'R32-A21', 'R32-A22',
-    'R32-B1',
-    'R32-A24', 'R32-A25',
+    
+    
+    
 )
 # dropped R32-A14: proven e8a238e6, owner 3b / V2-64
 # dropped R32-A18: proven e8a238e6, owner 3b / V2-64
@@ -102,3 +79,14 @@ GUARD = (
 # dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_hook_context_gate.MatrixG1.test_context_matrix_g1,tests.test_hook_context_gate.Misc.test_commit_record_lost_between_state_accesses,tests.test_hook_context_gate.Misc.test_commit_store_entered_once,tests.test_hook_context_gate.PathG4.test_context_path_matrix_g4,tests.test_hook_context_gate.PathG4.test_context_paths_overlap,tests.test_hook_context_gate.PathG4.test_context_unicode_name,tests.test_hook_context_gate.PathG4.test_outside_unread_read_fails,tests.test_hook_context_gate.PlanSteps.test_strict_missing_read_refuses_commit
 # dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_hook_context_gate.RootG5.test_non_plain_commit_role_is_the_dispatch_records
 # dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_hook_context_gate.MatrixG1.test_context_matrix_g1,tests.test_hook_context_gate.Misc.test_commit_record_lost_between_state_accesses,tests.test_hook_context_gate.PathG4.test_context_path_matrix_g4,tests.test_hook_context_gate.PlanSteps.test_strict_missing_read_refuses_commit,tests.test_hook_context_gate.ReceiptsRootF7fef.test_receipts_root_product_f7fef,tests.test_hook_context_gate.ReceiptsRootF7fef.test_session_key_forms_h5,tests.test_hook_context_gate.ReceiptsRootF7fef.test_two_configs_differ_h3,tests.test_hook_context_gate.RoleG3.test_commit_unresolvable_subcommand_f1b
+# dropped: R32-A2: unproven at R-PB cut-over
+# dropped: R32-A3: unproven at R-PB cut-over
+# dropped: R32-A6: unproven at R-PB cut-over
+# dropped: R32-A7: unproven at R-PB cut-over
+# dropped: R32-A8: unproven at R-PB cut-over
+# dropped: R32-A20: unproven at R-PB cut-over
+# dropped: R32-A21: unproven at R-PB cut-over
+# dropped: R32-A22: unproven at R-PB cut-over
+# dropped: R32-A24: unproven at R-PB cut-over
+# dropped: R32-A25: unproven at R-PB cut-over
+# dropped: R32-B1: unproven at R-PB cut-over

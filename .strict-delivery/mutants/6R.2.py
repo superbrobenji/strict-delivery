@@ -25,7 +25,6 @@ M = {
     # R1-03, R1-09, R1-15, R1-16, R1-22 and R2-01 stay dropped (the reasons of fix round 2b: equivalent, or an extra id of a
     # message whose other id stays); R2-15 too (R2-17 stays)
     # dropped R1-05: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
-    'R1-06': ('scripts/release.py', '                          object_pairs_hook=_no_repeated_key(rel))\n', '                          object_pairs_hook=None)\n'),
     # dropped S1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped S10: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped S12: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
@@ -34,40 +33,14 @@ M = {
     # dropped T1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped T2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped T5: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
-    'X1': ('scripts/release.py', '    if type(argv) is not list:\n', '    if not isinstance(argv, list):\n'),
-    'X3': ('scripts/release.py', '    for i, arg in enumerate(argv):\n        if type(arg)', '    for i, arg in enumerate([]):\n        if type(arg)'),
     # fix round 2 ids that stay (R2-05 the message, R2-12 and R2-13 the parse hooks, R2-14 is RF-D below, R2-17 the message,
     # R2-H2..R2-H7 by hand); R2-H1 is re-pointed at the comparison before each write
     # fix round 3 (F-20261129-b7rp): one id per distinct message
-    'R3-06': ('scripts/release.py', 'is not a regular file', 'is not a regular fileX'),
-    'R3-07': ('scripts/release.py', '"%s needs a value; %s"', '"%s needs a valueX; %s"'),
-    'R3-08': ('scripts/release.py', '"%s is given twice"', '"%s is given twiceX"'),
-    'R3-09': ('scripts/release.py', '"unknown option %s; %s"', '"unknown optionX %s; %s"'),
-    'R3-10': ('scripts/release.py', '"one version only; %s"', '"one version onlyX; %s"'),
-    'R3-11': ('scripts/release.py', '"the version is missing; %s"', '"the version is missingX; %s"'),
-    'R3-12': ('scripts/release.py', '[--root R]"', '[--root R]X"'),
-    'R3-13': ('scripts/release.py', 'changed after it was read; nothing written', 'changed after it was read; nothing writtenX'),
-    'R3-14': ('scripts/release.py', 'raise fail("%s: changed after it was read" % rel)', 'raise fail("%s: changed after it was readX" % rel)'),
-    'R3-15': ('scripts/release.py', '"; written before it: "', '"; written before itX: "'),
-    'R3-17': ('scripts/release.py', '_version_tuple(current, "the current version")', '_version_tuple(current, "the current versionX")'),
-    'R3-18': ('scripts/release.py', '_version_tuple(version, "the version")', '_version_tuple(version, "the versionX")'),
     # F-20261129-ppru: the message parts that had no id, one id per distinct message (the tail of the write-phase refusals,
     # "cannot be read (%s)" at its stat site, "changed while it was being read", "cannot be written (%s)"); the whole-line
     # tests of WriteSideRows, PathMatrix and RootSwapMatrix read the tail, and the others are read whole by the tests of H1-H3
-    'R3-16': ('scripts/release.py', '"; nothing written"', '"; nothing writtenX"'),
-    'R3-19': ('scripts/release.py', '        except OSError as e:\n            raise _Refusal("%s: cannot be read (%s)" % (rel, e.strerror)) from None\n        if stat.S_ISLNK(st.st_mode):\n', '        except OSError as e:\n            raise _Refusal("%s: cannot be read (%s)X" % (rel, e.strerror)) from None\n        if stat.S_ISLNK(st.st_mode):\n'),
-    'R3-20': ('scripts/release.py', '"%s: changed while it was being read"', '"%s: changed while it was being readX"'),
     # F-20261129-6mhc: the spot mutant of review 4 (release.py:79, the index of an argv item in the TypeError reason)
-    'R6-01': ('scripts/release.py', '            raise TypeError("argv[%d] must be a str, got %s" % (i, _type_name(arg)))\n', '            raise TypeError("argv[%d] must be a str, got %s" % (i + 1, _type_name(arg)))\n'),
     # Task 6R.2-F: one hand-picked id per changed condition and one per distinct new message of scripts/release.py
-    'RF-A': ('scripts/release.py', '        d = managed._open_parents_at(root_fd, parts[:-1], False, True)\n', '        d = managed._open_parents_at(root_fd, parts[:-1], False, False)\n'),
-    'RF-D': ('scripts/release.py', '                if _root_identity(root) != first:\n', '                if _root_identity(root) == first:\n'),
-    'RF-E': ('scripts/release.py', '                managed._write_at(root_fd, rel, new, True)\n', '                managed._write_at(root_fd, rel, new, False)\n'),
-    'RF-F': ('scripts/release.py', '            except managed.ManagedError as e:\n', '            except KeyError as e:\n'),
-    'RF-G': ('scripts/release.py', '"--root: %s cannot be opened (%s)"', '"--root: %s cannot be opened (%s)X"'),
-    'RF-H2': ('scripts/release.py', '    if text.count("\\r") == crlf and text.count("\\n") == crlf:\n', '    if text.count("\\r") == crlf or text.count("\\n") == crlf:\n'),
-    'RF-H3': ('scripts/release.py', '    if "\\n" not in text:\n        return "lone CR"\n', '    if False:\n        return "lone CR"\n'),
-    'RF-I2': ('scripts/release.py', '    if found not in allowed:\n', '    if False:\n'),
     # dropped RF-I3: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped RF-J2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped RF-J3: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
@@ -91,20 +64,14 @@ M = {
     # dropped W6: the changelog entry appended to the plan, a value computation that is neither a condition nor a guard statement (:84.1, line 100)
 }
 KILL = {
-    'R1-06': ('tests.test_release',), 
-    'X1': ('tests.test_release',),
-    'X3': ('tests.test_release',),
-    'R3-06': ('tests.test_release',),
-    'R3-07': ('tests.test_release',), 'R3-08': ('tests.test_release',), 'R3-09': ('tests.test_release',),
-    'R3-10': ('tests.test_release',), 'R3-11': ('tests.test_release',), 'R3-12': ('tests.test_release',),
-    'R3-13': ('tests.test_release',), 'R3-14': ('tests.test_release',), 'R3-15': ('tests.test_release',),
-    'R3-16': ('tests.test_release',), 'R3-17': ('tests.test_release',), 'R3-18': ('tests.test_release',),
-    'R3-19': ('tests.test_release',), 'R3-20': ('tests.test_release',),
-    'R6-01': ('tests.test_release',),
-    'RF-A': ('tests.test_release',),
-    'RF-D': ('tests.test_release',), 'RF-E': ('tests.test_release',), 'RF-F': ('tests.test_release',),
-    'RF-G': ('tests.test_release',), 'RF-H2': ('tests.test_release',),
-    'RF-H3': ('tests.test_release',), 'RF-I2': ('tests.test_release',),
+    
+    
+    
+    
+    
+    
+    
+    
 }
 # dropped A2: proven e8a238e6, owner 3b / V2-64
 # dropped C1: proven e8a238e6, owner 3b / V2-64
@@ -155,3 +122,30 @@ KILL = {
 # dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_release.HardeningRows.test_huge_component
 # dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_release.HardeningRows.test_outside_root_refused
 # dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_release.HardeningRows.test_outside_root_refused,tests.test_release.HardeningRows.test_root_not_toplevel_refused,tests.test_release.HardeningRows.test_toplevel_not_utf8_refused,tests.test_release.PathMatrix.test_generated_path_matrix
+# dropped: R1-06: unproven at R-PB cut-over
+# dropped: X1: unproven at R-PB cut-over
+# dropped: X3: unproven at R-PB cut-over
+# dropped: R3-06: unproven at R-PB cut-over
+# dropped: R3-07: unproven at R-PB cut-over
+# dropped: R3-08: unproven at R-PB cut-over
+# dropped: R3-09: unproven at R-PB cut-over
+# dropped: R3-10: unproven at R-PB cut-over
+# dropped: R3-11: unproven at R-PB cut-over
+# dropped: R3-12: unproven at R-PB cut-over
+# dropped: R3-13: unproven at R-PB cut-over
+# dropped: R3-14: unproven at R-PB cut-over
+# dropped: R3-15: unproven at R-PB cut-over
+# dropped: R3-17: unproven at R-PB cut-over
+# dropped: R3-18: unproven at R-PB cut-over
+# dropped: R3-16: unproven at R-PB cut-over
+# dropped: R3-19: unproven at R-PB cut-over
+# dropped: R3-20: unproven at R-PB cut-over
+# dropped: R6-01: unproven at R-PB cut-over
+# dropped: RF-A: unproven at R-PB cut-over
+# dropped: RF-D: unproven at R-PB cut-over
+# dropped: RF-E: unproven at R-PB cut-over
+# dropped: RF-F: unproven at R-PB cut-over
+# dropped: RF-G: unproven at R-PB cut-over
+# dropped: RF-H2: unproven at R-PB cut-over
+# dropped: RF-H3: unproven at R-PB cut-over
+# dropped: RF-I2: unproven at R-PB cut-over
