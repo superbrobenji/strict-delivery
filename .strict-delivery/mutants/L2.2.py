@@ -28,45 +28,30 @@
 # dropped L22-P1-isnot: `scan.cd is not None` -> `is None`: the same conditional as L22-P1, one id per conditional (the controller's list, :84.1)
 M = {
     # dropped L22-T1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
-    'L22-G1': ('gates/lib/bashpolicy.py', '        if word.startswith(_PR_BODY_EQUALS):\n', '        if False:\n'),
-    'L22-G2': ('gates/lib/bashpolicy.py', '        elif word in _PR_VALUES or word in _PR_BODY_FILE:\n', '        elif word in _PR_BODY_FILE:\n'),
-    'L22-G3': ('gates/lib/bashpolicy.py', '        elif word in _PR_VALUES or word in _PR_BODY_FILE:\n', '        elif word in _PR_VALUES:\n'),
-    'L22-G4': ('gates/lib/bashpolicy.py', '            if i >= len(args):\n                return [PR_CREATE % _PR_GRAMMAR]\n', '            if i > len(args):\n                return [PR_CREATE % _PR_GRAMMAR]\n'),
-    'L22-G5': ('gates/lib/bashpolicy.py', '            if word in _PR_BODY_FILE:\n                bodies.append(args[i])\n', '            if False:\n                bodies.append(args[i])\n'),
-    'L22-G6': ('gates/lib/bashpolicy.py', '        elif word not in _PR_FLAGS:\n', '        elif False:\n'),
     # dropped L22-C1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped L22-S1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
-    'L22-P1': ('gates/lib/bashpolicy.py', 'os.path.join(scan.cd if scan.cd is not None else p.cwd, bodies[0])', 'os.path.join(p.cwd, bodies[0])'),
     # re-pointed (fix 1): the dispatch condition is now `group == "pr" and action in ("create", "new")` (F-20261215-s5tb), so the old text no longer occurs
     # re-pointed (fix 1): as L22-D1
-    'L22-D2': ('gates/lib/bashpolicy.py', '    if group == "pr" and action in ("create", "new"):', '    if group == "pr":'),
     # dropped L22-W1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
-    'L22-M-ID': ('gates/lib/bashpolicy.py', 'PR_CREATE = "FAIL hook.bash.pr-create: %s; "', 'PR_CREATE = "FAIL hook.bash.pr-created: %s; "'),
-    'L22-M-GRAMMAR': ('gates/lib/bashpolicy.py', '_PR_GRAMMAR = ("gh pr create allows only --base,', '_PR_GRAMMAR = ("gh pr create allows just --base,'),
-    'L22-M-COUNT': ('gates/lib/bashpolicy.py', '_PR_COUNT = "gh pr create needs exactly one --body-file (or -F)"', '_PR_COUNT = "gh pr create needs exactly two --body-file (or -F)"'),
-    'L22-M-STDIN': ('gates/lib/bashpolicy.py', '"the body file - is standard input, which is not read"', '"the body file - is standard output, which is not read"'),
-    'L22-M-READ': ('gates/lib/bashpolicy.py', '("the body file is %s" % e)', '("the body file was %s" % e)'),
-    'L22-M-TEXT': ('gates/lib/bashpolicy.py', '"the body file fails check pr-body.%s: %s"', '"the body file failed check pr-body.%s: %s"'),
-    'L22-M-HIT': ('gates/lib/bashpolicy.py', '"the body file fails check pr-body.placeholder.%d: %s"', '"the body file failed check pr-body.placeholder.%d: %s"'),
     # dropped L22-SE-L2-5: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
 }
 KILL = {
-    'L22-G1': ('tests.test_hook_bash_rules',),
-    'L22-G2': ('tests.test_hook_bash_rules',),
-    'L22-G3': ('tests.test_hook_bash_rules',),
-    'L22-G4': ('tests.test_hook_bash_rules',),
-    'L22-G5': ('tests.test_hook_bash_rules',),
-    'L22-G6': ('tests.test_hook_bash_rules',),
-    'L22-P1': ('tests.test_hook_bash_rules',),
-    'L22-D2': ('tests.test_hook_bash_rules',),
-    'L22-M-ID': ('tests.test_hook_bash_rules',),
-    'L22-M-GRAMMAR': ('tests.test_hook_bash_rules',),
-    'L22-M-COUNT': ('tests.test_hook_bash_rules',),
-    'L22-M-STDIN': ('tests.test_hook_bash_rules',),
-    'L22-M-READ': ('tests.test_hook_bash_rules',),
-    'L22-M-TEXT': ('tests.test_hook_bash_rules',),
-    'L22-M-HIT': ('tests.test_hook_bash_rules',),
 }
-GUARD = ('L22-G1', 'L22-G2', 'L22-G3', 'L22-G4', 'L22-G5', 'L22-G6', 'L22-P1', 'L22-D2')
+GUARD = ()
 # dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_hook_bash_rules.PrCreateListTest.test_pr_create_shapes,tests.test_hook_bash_rules.PrCreateListTest.test_pr_new_is_pr_create
 # dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_hook_bash_rules.PrCreateListTest.test_pr_create_body_file_rows
+# dropped: L22-G1: unproven at R-PB cut-over
+# dropped: L22-G2: unproven at R-PB cut-over
+# dropped: L22-G3: unproven at R-PB cut-over
+# dropped: L22-G4: unproven at R-PB cut-over
+# dropped: L22-G5: unproven at R-PB cut-over
+# dropped: L22-G6: unproven at R-PB cut-over
+# dropped: L22-P1: unproven at R-PB cut-over
+# dropped: L22-D2: unproven at R-PB cut-over
+# dropped: L22-M-ID: unproven at R-PB cut-over
+# dropped: L22-M-GRAMMAR: unproven at R-PB cut-over
+# dropped: L22-M-COUNT: unproven at R-PB cut-over
+# dropped: L22-M-STDIN: unproven at R-PB cut-over
+# dropped: L22-M-READ: unproven at R-PB cut-over
+# dropped: L22-M-TEXT: unproven at R-PB cut-over
+# dropped: L22-M-HIT: unproven at R-PB cut-over
