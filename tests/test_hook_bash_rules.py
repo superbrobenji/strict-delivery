@@ -455,7 +455,7 @@ class ExactTypesHookTest(HookCase):
 Z6CZ_NAMES = ("GIT_INDEX_FILE", "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "LANG", "LC_ALL", "TZ")
 Z6CZ_SPELLINGS = ("'git -c %s %s'", '"git -c %s %s"', "git,-c,%s,%s")   # the value of the assignment: quoted or comma-joined words
 Z6CZ_C = "FAIL hook.bash.global-option.-c: git option -c before the subcommand is refused; " + WAY
-Z6CZ_W = "FAIL hook.bash.compound: a git write runs as its own command (the program is not git); " + WAY
+Z6CZ_W = "FAIL hook.bash.compound: a git write runs as its own command (the program is not git; run the pipe/redirect in a separate command after the git write); " + WAY
 
 
 class PlainScanNoProgramWordCOptionHookTest(HookCase):

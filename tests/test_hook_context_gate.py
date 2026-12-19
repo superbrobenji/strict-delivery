@@ -219,7 +219,8 @@ class Env(GitIsolatedTestCase):
         if not other:
             return []
         if branch == "agent":
-            return ["FAIL hook.agent.worktree: /nonexistent-r32 is not the top level of a worktree of this repository" + WAY]
+            return ["FAIL hook.agent.worktree: /nonexistent-r32 is not the top level of a worktree of this repository "
+                    "(the first line of '## Task' must read 'worktree: <absolute path>')" + WAY]
         return [N_FLAG]
 
     def way(self, branch):
@@ -1411,6 +1412,7 @@ class Misc(Env):
 
 DECD = ".strict-delivery/state/decisions"
 IN_FORCE = DECD + "/in-force.md"
+REGEN = "; run 'python3 -m gates index' to regenerate"      # D-2
 GENERATED = (DECD + "/index.yml", ".strict-delivery/state/findings/index.yml", IN_FORCE, "docs/strict-delivery/INDEX.md")
 IN_FORCE_EMPTY = ("<!-- schema: in-force/1 -->\n# In-force decisions (generated; do not edit)\n\n"
                   "| id | topics | rule | landed_in |\n|---|---|---|---|\n")
@@ -1520,7 +1522,7 @@ class RegenerateI7zq(Env):
                 self.put(root, DECD + "/%s.yml" % DEC_ID, b"schema: decision/2\nid: %s\n" % DEC_ID.encode("ascii"))
                 p = self.bash_hook(root, "s1", "git commit -m m")
                 line = "FAIL context.index: %s/%s.yml: status: required key is missing" % (DECD, DEC_ID)
-                want = oracle(profile, [line, "FAIL context.file.%s/%s: not a readable regular file now" % (root, IN_FORCE)], [],
+                want = oracle(profile, [line, "FAIL context.file.%s/%s: not a readable regular file now" % (root, IN_FORCE) + REGEN], [],
                               BASH_CTX)
                 self.assertEqual(seen_view(p), want)
                 self.absent(root, *GENERATED)   # index's own rule: a refusal before the first write writes nothing
@@ -1557,7 +1559,7 @@ class RegenerateI7zq(Env):
                 self.assertTrue(enforced)
                 shown = os.path.join(elsewhere, "in-force.md") if "symlink" in state else os.path.join(root, *IN_FORCE.split("/"))
                 self.assertEqual(fails, ["FAIL context.index: " + reason, "FAIL context.file.%s: not a readable regular file now"
-                                         % shown])
+                                         % shown + REGEN])
                 self.assertEqual(os.listdir(elsewhere), [])
                 self.absent(root, *GENERATED[:2], GENERATED[3])
 
@@ -1818,7 +1820,7 @@ class RegenerateI7zq(Env):
                         with mock.patch("gates.tools.index.regenerate", side_effect=exc):
                             out = self.handle(branch, ctx)
                         want = oracle(profile, ["FAIL context.index: " + text,
-                                                "FAIL context.file.%s/%s: not a readable regular file now" % (root, IN_FORCE)],
+                                                "FAIL context.file.%s/%s: not a readable regular file now" % (root, IN_FORCE) + REGEN],
                                       [], self.way(branch))
                         self.assertEqual(out_view(out), want)
         for branch in BRANCHES:                    # an interrupt is not an input problem: it propagates, on every profile
@@ -1875,7 +1877,7 @@ class RegenerateI7zq(Env):
                 self.put(root, DECD + "/%s.yml" % DEC_ID, b"schema: decision/2\nid: %s\n" % DEC_ID.encode("ascii"))
                 p = self.agent_hook(root, "s1")
                 line = "FAIL context.index: %s/%s.yml: status: required key is missing" % (DECD, DEC_ID)
-                want = oracle(profile, [line, "FAIL context.file.%s/%s: not a readable regular file now" % (root, IN_FORCE)], [],
+                want = oracle(profile, [line, "FAIL context.file.%s/%s: not a readable regular file now" % (root, IN_FORCE) + REGEN], [],
                               AGENT_CTX)
                 self.assertEqual(seen_view(p), want)
                 self.absent(root, *GENERATED)

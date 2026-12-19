@@ -185,7 +185,8 @@ class TestRoot(Base):
         os.symlink(sym, chain)
         rel = os.path.join(self.tmp, "rel")
         os.symlink("fw", rel)
-        text = "FAIL doctor.input: %s is the framework's own directory; pass the target repository's top level"
+        text = ("FAIL doctor.input: %s is the framework's own directory; pass the target repository's top level with "
+                "--root <path>, or run /strict-delivery:doctor from a consumer repository")
         for path in (fw, fw + "/", fw + "/.", fw + "/gates/..", fw + "//", fw + "/gates", fw + "/nonexistent/x",
                      sym, symsub, chain, rel):
             with self.subTest(path=path):
@@ -224,7 +225,8 @@ class TestRoot(Base):
             code, out, _ = self.run_doctor("--root", ROOT)
             after = snap(ROOT, skip_pycache=True)
         self.assertEqual(code, 1)
-        self.assertIn("is the framework's own directory", out)
+        self.assertIn("is the framework's own directory; pass the target repository's top level with --root <path>, "
+                      "or run /strict-delivery:doctor from a consumer repository", out)      # D-5
         self.assertEqual(before, after)
 
 

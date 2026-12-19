@@ -713,6 +713,15 @@ class CommitRefusalsTest(Repo):
                             (text, out))
             self.assertEqual(rec.calls, [])
 
+    def test_tmpdir_assignment_prefix(self):  # F-2
+        out, rec = self.run_lines("TMPDIR=/home/benji/claude-tmp git commit -m hi")
+        self.assertNotIn("hook.bash.compound", "".join(out))
+        out, _ = self.run_lines("TMPDIR=/home/benji/claude-tmp git commit -m hi && git push")
+        self.assertEqual(len(out), 1, out)
+        self.assertTrue(out[0].startswith("FAIL hook.bash.compound: git commit runs as its own command (operator &&)"), out)
+        out, _ = self.run_lines("git commit -m hi && git push")
+        self.assertTrue(out[0].startswith("FAIL hook.bash.compound: git commit runs as its own command (operator &&)"), out)
+
     def test_not_git_and_env(self):  # CP1-CP8, CP13-CP14
         for text in ("echo git commit", "grep \"git commit\" docs", "nohup git commit", "xargs git commit",
                      "sudo git commit", "GIT commit -m m", "/usr/bin/GIT commit", "git.exe commit",
@@ -2419,7 +2428,7 @@ class GlobalCRuleTest(unittest.TestCase):
 # ---- fix round 3, part B (hooks stream controller 6; table revision 2): RULE-A as ``write_text_refusals`` (CDP4), its
 # exact types (ET37-ET39), the batch-1 survivor P19. Expected lines are written by hand from the table (draft section 0).
 RA_WAY = "run it with the ! prefix if you must, or ask the owner"
-RA_LINE = "FAIL hook.bash.compound: a git write runs as its own command (%s); " + RA_WAY
+RA_LINE = "FAIL hook.bash.compound: a git write runs as its own command (%s; run the pipe/redirect in a separate command after the git write); " + RA_WAY
 RA_C_LINE = "FAIL hook.bash.global-option.-c: git option -c before the subcommand is refused; " + RA_WAY
 RA_NOT_GIT = "the program is not git"
 # the 13 GIT_WRITES names of ruling (3b), branch, checkout and switch, fetch (owner answer Q-HK5-4 (a)), an alias name
@@ -2618,7 +2627,7 @@ GEN_STATED_LIMIT = ("stated limit (plan P:3792; owner answers Q-HK4-1 (a), Q-HK5
 # ---- G-ORACLE BEGIN
 O_WAY = "run it with the ! prefix if you must, or ask the owner"
 O_BANG = "the human can run the command with the ! prefix"
-O_WLINE = "FAIL hook.bash.compound: a git write runs as its own command (%s); " + O_WAY
+O_WLINE = "FAIL hook.bash.compound: a git write runs as its own command (%s; run the pipe/redirect in a separate command after the git write); " + O_WAY
 O_CLINE = "FAIL hook.bash.global-option.-c: git option -c before the subcommand is refused; " + O_WAY
 O_NOT_GIT = "the program is not git"
 O_WRITES = ("commit", "push", "merge", "pull", "rebase", "cherry-pick", "revert", "am", "reset", "update-ref", "tag",
@@ -7441,7 +7450,7 @@ class Round9SurvivorTest(unittest.TestCase):
 # functions with a hand-built Policy on a real scratch repository. Part 2 (generators H1-H8) appends after this block.
 L_BASE = "FAIL hook.bash.base.push: main is protected; open a pull request"
 L_SRC = "FAIL hook.bash.push-source: push another branch from a checkout of it"
-L_COMPOUND = "FAIL hook.bash.compound: a git write runs as its own command (%s); " + WAY
+L_COMPOUND = "FAIL hook.bash.compound: a git write runs as its own command (%s; run the pipe/redirect in a separate command after the git write); " + WAY
 L_OUT = "FAIL hook.bash.base.checked-out: main is checked out; work on a branch and open a pull request"
 L_UPD = "FAIL hook.bash.base.update: main is protected; do not move it locally, merge a pull request"
 

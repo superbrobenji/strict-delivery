@@ -1105,7 +1105,7 @@ def write_text_refusals(text: str, aliases: dict, agent_key: str) -> list:
     if any(c_option_in_text(t) for t in texts):
         lines.append("FAIL hook.bash.global-option.-c: git option -c before the subcommand is refused; %s" % _WAY)
     reason = safe_text(scan.reason) if not scan.plain else _NOT_GIT
-    return lines + ["FAIL hook.bash.compound: a git write runs as its own command (%s); %s" % (reason, _WAY)]
+    return lines + [_COMPOUND_WRITE % reason]
 
 
 def _alias_lines(call: GitCall, p: Policy, out: list) -> list:
@@ -1227,7 +1227,8 @@ UPDATE_WORDS = ("branch", "checkout", "switch", "update-ref", "fetch", "pull", "
 REF_WORDS = GIT_WRITES + ("branch", "checkout", "switch", "fetch") + tuple(dict.fromkeys(tuple(WRITE_ACTIONS) + tuple(WRITE_UNLESS)))
 # F-20261210-c9e9: `git remote update` fetches, so `remote` is a list word when the text also names `update` (``_update_words``)
 LIST_SUBS = frozenset(PUSH_WORDS + BASE_WORDS + UPDATE_WORDS + REF_WORDS + ("remote",))
-_COMPOUND_WRITE = "FAIL hook.bash.compound: a git write runs as its own command (%s); " + _WAY   # the one shared line
+_COMPOUND_WRITE = ("FAIL hook.bash.compound: a git write runs as its own command (%s; run the pipe/redirect in a separate "
+                   "command after the git write); " + _WAY)   # the one shared line
 _PUSH_LONG = frozenset(("--force", "--force-if-includes", "--dry-run", "--set-upstream", "--tags", "--follow-tags",
                         "--atomic", "--thin", "--no-thin", "--progress", "--porcelain", "--force-with-lease", "--signed"))
 _PUSH_LONG_VALUE = frozenset(("--force-with-lease", "--signed", "--recurse-submodules"))
