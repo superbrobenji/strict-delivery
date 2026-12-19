@@ -6717,6 +6717,8 @@ Part B (the scan). Every row runs on 3.9 and 3.13.
 - Task 5a.2-f: receipts directory TOCTOU hardening (owner `L:938`): built; open findings after the tag. Built and merged (67d71eea, merge 79d40da, into main by c025108). Open after the tag: F-20261122-3ckx MEDIUM (FIFO tests fail by name, never hang) and F-20261124-ndkg LOW (`gates/lib/receipts.py:134` `dir` branch with no killing test); F-20261121-vhs6's record is closed against 67d71eea.
 - Task L2.1a-RT-f: the ESCALATE leftovers F-20261213-pexh, -856x, -3wim, -iprk and the is_creation form gap (owner Q-HK21-1 (a) `L:2048`, Q-RS27-2 (a) `L:2098`).
 - Task residual-glue-sweep: F-20261213-egyw, 39 required-phrase substring checks (owner Q-RS27-1 (a) `L:2098 "egyw follow-up row after the tag"`).
+- Task 3b.4: reference-transaction base-ref guard (F-20261210-xuaj); moved to v0.1.1 by owner `L:1984 "yes move them"` 2026-12-10, "local base-branch moves are covered by the host's branch rules where set".
+- Task 5c.4-G: drift_lib buildable filter (F-20261210-e8n4, F-20261210-ghmh, F-20261210-gz54); moved to v0.1.1 by owner `L:1984 "yes move them"` 2026-12-10, "15 drift_lib cells filtered".
 
 #### Task v0.1.1 follow-ups: the registered follow-up findings
 
