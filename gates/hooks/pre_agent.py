@@ -8,11 +8,14 @@ prints the ``PASS dispatch.in-force.*`` lines and, under light and standard, the
 every path that reaches the context gate). The two input refusals that return before it, ``hook.agent.config`` (no loaded
 config, so the gate cannot run) and ``hook.agent.prompt`` (no usable prompt, before any session read), print their one
 line only, as pre_bash's config refusal does (R32-B1). Every hook-originated FAIL line ends with its way out (Ruling R2,
-spec section 4); the gate's own lines pass through verbatim. Standard library only."""
+spec section 4); the gate's own lines pass through verbatim. The one write the hook makes in the repository is the
+generated, git-ignored files that ``context_gate`` has ``index.regenerate`` write before the context gate (spec :235-237;
+owner Q-PLG-FIX (a), 2026-12-16; F-20261216-i7zq). Standard library only."""
 from __future__ import annotations
 
 import json
 import os
+import stat
 import tempfile
 from typing import Optional
 
@@ -20,6 +23,7 @@ from gates import gate_context, gate_dispatch
 from gates.lib import context, dispatch, programs, session, shellscan, transcript, worktrees
 from gates.lib.hookio import HookContext, Outcome
 from gates.lib.result import GateError, run_check, safe_text
+from gates.tools import index
 
 WAY_OUT = "; the human can disable the plugin with /plugin until a fix merges, and !-prefixed commands still run"
 _IN_FORCE = "PASS dispatch.in-force."
@@ -29,6 +33,43 @@ _CONTEXT = ("FAIL hook.agent.context: the session's required reads are missing, 
             "read the files named above and dispatch again" + WAY_OUT)
 
 
+_ROOT_GONE = "%s: the target root is gone or changed"
+
+
+def _root_identity(root: str) -> tuple:
+    """``(dev, inode)`` of ``root`` and of its ``.git`` entry (``None`` when it has none), for a ``root`` that is an existing
+    directory and not a symbolic link; any other state is the ``GateError`` ``_ROOT_GONE`` (F-20261216-xtyi: ``regenerate``
+    creates the missing parents of the generated files, so a root that vanished would be created again, and one replaced by a
+    link or another repository would take the writes). ``lstat``, never ``stat``: a root that is a link to another directory is
+    refused, as ``index._check_target`` refuses a link among the parents below the root. That the root is the git top level is
+    ``index.render``'s check (``gitinfo._require_toplevel``)."""
+    try:
+        st = os.lstat(root)
+    except OSError:
+        raise GateError(_ROOT_GONE % root) from None
+    if not stat.S_ISDIR(st.st_mode):
+        raise GateError(_ROOT_GONE % root)
+    try:
+        git_entry = os.lstat(os.path.join(root, ".git"))
+    except OSError:
+        return (st.st_dev, st.st_ino, None)
+    return (st.st_dev, st.st_ino, (git_entry.st_dev, git_entry.st_ino))
+
+
+def _same_root(root: str, seen: tuple) -> None:
+    """The guard ``index.regenerate`` runs after it has rendered, before it checks the targets and writes: ``root`` is
+    still the directory ``_root_identity`` saw at the start of the call (the render reads the register through git, so the
+    window is real); a root that is gone, replaced by a file or a link, or by another repository's top level (another inode) is
+    the ``GateError`` ``_ROOT_GONE`` and nothing is written. Stated limit: a change in the instants between this check and the
+    writes themselves is not seen (the writes go through paths, not a held descriptor; ``index.regenerate``'s write step itself
+    never creates the root or anything above it, F-20261216-kviw), and a replaced root that gets the same inode for itself and
+    for its ``.git`` entry is not seen either. Stated limit (registered, F-20261216-uaby): ``seen`` is the identity at the entry
+    of ``context_gate``, not at the instant the hook resolved the root, so a root replaced by another repository's top level
+    between the hook's resolution and that entry is not seen."""
+    if _root_identity(root) != seen:
+        raise GateError(_ROOT_GONE % root)
+
+
 def context_gate(cfg: Optional[dict], root: str, session_id: str, role: Optional[str], receipts_root: str,
                  receipts_cfg: Optional[dict]) -> tuple:
     """``(enforced, fails)`` of ``gate_context`` for the session ``session_id`` at ``root`` (Task R3.2; owner answer
@@ -36,7 +77,21 @@ def context_gate(cfg: Optional[dict], root: str, session_id: str, role: Optional
     only (``--role`` is given only for a role in ``dispatch.ROLES``; the main session and an unknown dispatcher have none,
     D-R32-R). ``fails`` are the gate's ``FAIL`` lines verbatim. A ``ValueError`` of ``context.enforced`` (the profile
     cannot be read) is the caller's to refuse: it fails closed (D-Q1 (b)). A gate that raises is a ``FAIL context.input``
-    line, as ``run_check`` makes it; an interrupt propagates. Exact types (owner Q-RS4-1 (A), stream-common :63): ``cfg`` is
+    line, as ``run_check`` makes it; an interrupt propagates.
+
+    Before the gate, after the type checks and ``context.enforced`` (a ``cfg`` of ``None`` writes nothing), the call runs
+    ``index.regenerate(root, cfg)`` at its target ``root`` with its target ``cfg``: the generated, git-ignored files
+    (``in-force.md``, the two ``index.yml``, ``INDEX.md``) are the gate's required reads, and nothing else wrote them at a root
+    that no SessionStart reached (F-20261216-i7zq; spec :235-237: "The SessionStart hook, ``python3 -m gates index`` and CI
+    (when installed) regenerate the generated files before use"; plan :3334, ruling (3a): "``in-force.md``, regenerated
+    first"; owner Q-PLG-FIX (a), 2026-12-16, "the plan's form"). An ``Exception`` of it (a ``GateError`` or any other; an interrupt
+    or ``SystemExit`` propagates, F-20261216-r8by) is one line ``FAIL context.index: <reason>`` placed before the gate's own
+    lines in ``fails``; the gate still runs, and the caller's handling (strict refuses, light and standard warn) is unchanged.
+    The call writes only under a ``root`` that is an existing directory, not a link, at the start and again once the files are
+    rendered, before any check of the targets or write (``_root_identity``, ``_same_root`` through the ``guard`` of
+    ``index.regenerate``); otherwise nothing is
+    written and the line is ``FAIL context.index: <root>: the target root is gone or changed`` (F-20261216-xtyi).
+    SessionStart is unchanged; nothing else regenerates. Exact types (owner Q-RS4-1 (A), stream-common :63): ``cfg`` is
     exactly a ``dict`` or ``None`` (``None`` is then the ``ValueError`` of ``context.enforced``), ``root`` and ``session_id``
     exactly ``str``, ``role`` exactly ``str`` or ``None``; any other type, a subclass included, is a ``TypeError``.
 
@@ -56,11 +111,17 @@ def context_gate(cfg: Optional[dict], root: str, session_id: str, role: Optional
     if receipts_cfg is not None and type(receipts_cfg) is not dict:
         raise TypeError("context_gate: receipts_cfg must be dict or None, not %s" % type(receipts_cfg).__name__)
     enforced = context.enforced(cfg)
+    lines = []
+    try:
+        seen = _root_identity(root)
+        index.regenerate(root, cfg, guard=lambda: _same_root(root, seen))
+    except Exception as e:   # never a bare except: an interrupt or SystemExit propagates (r8by; as session_start.py and gate_index.py)
+        lines.append("FAIL context.index: %s" % safe_text(e))
     args = ["--root", root, "--session", session_id]
     if role in dispatch.ROLES:
         args += ["--role", role]
     result = run_check("context", lambda a: gate_context.check(a, (receipts_root, receipts_cfg)), args)
-    return enforced, [ln for ln in result.render(False).split("\n") if ln.startswith("FAIL ")]
+    return enforced, lines + [ln for ln in result.render(False).split("\n") if ln.startswith("FAIL ")]
 
 
 def _context(ctx: HookContext, role: Optional[str]) -> tuple:

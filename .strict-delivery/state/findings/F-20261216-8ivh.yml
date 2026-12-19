@@ -1,0 +1,29 @@
+schema: finding/1
+id: F-20261216-8ivh
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk33-fr-k.md F1 (final review FR-K, k8mm round 4)
+severity: HIGH
+class: "readers of git's global -c that do not read a -c or --config-env token held inside a construct word of git's option run (since 9750ac9c a word is a hit only when its quote-removed text starts with -c; R9 drops the dollar sign before a quote only at the word's start; gates/lib/bashpolicy.py:929-941 at dffe9a21): brace lists {-c,core.pager=x}, {,-c}, {-p,-c}, {\"-c\",...}, {'-c',...}, {-c,-c}, {-c,core.pager=x,}, {--config-env=...,}, after any prefix (-p, -C a, -C /a/b, --git-dir=/x, --no-pager, --bare -C a); quote-glued ANSI-C quotes \"\"$'-c', ''$'-c'; the same inside bash -c and after an earlier git command and in ! alias bodies; F-20261216-amrh's members (git -p,-c,x,log); refused on origin/main 5ade9ef4, passing at dffe9a21 (probe_f1.py, both trees)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2
+pin: null
+ruling: null
+evidence:
+  - 25ec3d80
+history:
+  - status: open
+    sha: dffe9a218d0a8f75f63da91a08bf1c895282566f
+    by: controller-hk33
+  - status: closed
+    sha: d0a34e392732e066b4bdb625759a2a7e03f305a5
+    by: hooks35 records commit (PR 91); fix 25ec3d80; report hk33-k4c-impl.md,hk33-dr-1e.md; test tests.test_bashpolicy.GlobalCRuleTest; transcript hk30-k8mm-r1e.md
+parent: F-20261216-k8mm
+review_round: 4
+caused_by_change: true
+dimension: a -c or --config-env token inside a construct word of git's option run
+resolved_by: 2026-10-31-strict-delivery-framework

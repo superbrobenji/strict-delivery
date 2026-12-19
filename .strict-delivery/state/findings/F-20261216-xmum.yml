@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261216-xmum
+status: open
+source: ".superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk33-fr-k.md U3 (unrelated: over-refusal only)"
+severity: LOW
+class: "the -c reader keeps reading git's options after --version or --help, where git stops: git --version -c a=b log is refused; over-refusal only (fail closed); needs a docstring line in c_option_in_text, not a fix"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: v0.1.1 follow-ups (plan section "v0.1.1 rows")
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: dffe9a218d0a8f75f63da91a08bf1c895282566f
+    by: controller-hk33
+review_round: 4
+caused_by_change: false
+dimension: options after --version or --help in git's option run

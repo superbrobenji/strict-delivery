@@ -1119,6 +1119,121 @@ class Writing(Base):
         self.build()
         self.assertEqual(index.regenerate(self.work, self.cfg), ORDER)
 
+    AT_WRITE = "%s: the target root is not an existing directory when the files are written"
+
+    def swap_root_after_checks(self, state, other):
+        """A ``_check_target`` that, after its last call (every target is then checked, nothing is created), makes ``self.work``
+        what ``state`` says; returns the patch and the list of paths whose trees must stay empty of generated files."""
+        real_check, calls, watched = index._check_target, [], []
+        work = self.work
+
+        def check(root, rel):
+            real_check(root, rel)
+            calls.append(rel)
+            if len(calls) == len(ORDER):
+                moved = work + ".moved"
+                os.rename(work, moved)
+                watched.extend([moved, other])
+                if state == "replaced by a regular file":
+                    with open(work, "wb") as fh:
+                        fh.write(b"not a directory\n")
+                elif state == "replaced by a symlink to another directory":
+                    os.symlink(other, work)
+        return mock.patch("gates.tools.index._check_target", check), calls, watched
+
+    def test_W7_root_gone_at_the_write_regenerate_and_main(self):   # F-20261216-kviw: callers regenerate and `gates index`
+        """The write step requires the target root to be an existing directory (not a link) and never creates it or anything
+        above it, whoever calls: ``regenerate`` raises the one message, ``main`` (``python3 -m gates index``) prints it with
+        status 1 and writes nothing to stdout."""
+        for state in ("removed", "replaced by a regular file", "replaced by a symlink to another directory"):
+            for caller in ("regenerate", "main"):
+                with self.subTest(state=state, caller=caller):
+                    root = self.build()
+                    other = os.path.join(self.tmp, "other%d" % self.n)
+                    os.mkdir(other)
+                    patch, calls, watched = self.swap_root_after_checks(state, other)
+                    with patch:
+                        if caller == "regenerate":
+                            self.refused(self.AT_WRITE % root, lambda: index.regenerate(root, self.cfg))
+                        else:
+                            out, err, code = run_main(["--root", root])
+                            self.assertEqual((out, err, code), ("", "index: %s\n" % (self.AT_WRITE % root), 1))
+                    self.assertEqual(len(calls), len(ORDER))
+                    if state == "removed":
+                        self.assertFalse(os.path.lexists(root))
+                    elif state == "replaced by a regular file":
+                        self.assertTrue(os.path.isfile(root) and not os.path.islink(root))
+                    else:
+                        self.assertEqual(os.readlink(root), other)
+                    for top in watched:
+                        for rel in ORDER:
+                            self.assertFalse(os.path.lexists(os.path.join(top, *rel.split("/"))), rel)
+                        self.assertFalse(os.path.exists(os.path.join(top, ".strict-delivery", "state")), top)
+
+    def test_W7_root_swapped_between_the_directories_and_the_writes(self):   # F-20261216-kviw: the check before each write
+        """The root changes after every file's directories are made and before the first write: removed, or replaced by a link
+        to its own former self (the writes would succeed through it); the write step refuses and writes no file."""
+        for state in ("removed", "replaced by a symlink to its former self"):
+            with self.subTest(state=state):
+                root = self.build()
+                real_parents, calls = index._make_parents, []
+                moved = root + ".moved"
+
+                def parents(r, parent):
+                    real_parents(r, parent)
+                    calls.append(parent)
+                    if len(calls) == len(ORDER):
+                        os.rename(root, moved)
+                        if state != "removed":
+                            os.symlink(moved, root)
+                with mock.patch("gates.tools.index._make_parents", parents):
+                    self.refused(self.AT_WRITE % root, lambda: index.regenerate(root, self.cfg))
+                self.assertEqual(len(calls), len(ORDER))
+                for rel in ORDER:
+                    self.assertFalse(os.path.lexists(os.path.join(moved, *rel.split("/"))), rel)
+
+    def test_W7_existing_component_unreadable_at_the_write_refused(self):   # F-20261216-kviw: lstat of a component that exists
+        root = self.build()
+        os.mkdir(os.path.join(root, "docs"))
+        real, checked = os.lstat, []
+
+        def lstat(p, *a, **kw):
+            if checked and p.endswith("/docs"):   # only once the targets are checked: ``render`` reads below docs/ as well
+                raise OSError(13, "Permission denied")
+            return real(p, *a, **kw)
+        with mock.patch("gates.tools.index._check_target", lambda r, rel: checked.append(rel)), \
+                mock.patch("gates.tools.index.os.lstat", lstat):
+            self.refused("docs: cannot read (Permission denied)", lambda: index.regenerate(root, self.cfg))
+        for rel in ORDER:
+            self.assertFalse(os.path.lexists(os.path.join(root, *rel.split("/"))), rel)
+
+    def test_W7_component_swapped_at_the_write_refused(self):   # F-20261216-kviw: an existing parent swapped after the checks
+        for state, reason in (("a symlink", "docs: is a symlink; generated files are written only under real directories"),
+                              ("a regular file", "docs: is not a directory")):
+            with self.subTest(state=state):
+                root = self.build()
+                os.mkdir(os.path.join(root, "docs"))
+                elsewhere = os.path.join(self.tmp, "elsewhere%d" % self.n)
+                os.mkdir(elsewhere)
+                real_check, calls = index._check_target, []
+
+                def check(r, rel):
+                    real_check(r, rel)
+                    calls.append(rel)
+                    if len(calls) == len(ORDER):
+                        os.rename(os.path.join(root, "docs"), os.path.join(root, "docs.moved"))
+                        if state == "a symlink":
+                            os.symlink(elsewhere, os.path.join(root, "docs"))
+                        else:
+                            with open(os.path.join(root, "docs"), "wb") as fh:
+                                fh.write(b"x")
+                with mock.patch("gates.tools.index._check_target", check):
+                    self.refused(reason, lambda: index.regenerate(root, self.cfg))
+                self.assertEqual(os.listdir(elsewhere), [])
+                self.assertEqual(os.listdir(os.path.join(root, "docs.moved")), [])
+                for rel in ORDER:
+                    self.assertFalse(os.path.lexists(os.path.join(root, *rel.split("/"))), rel)
+
 
 # ---------------------------------------------------------------- I: repository integration
 

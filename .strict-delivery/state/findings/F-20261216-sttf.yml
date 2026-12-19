@@ -1,0 +1,24 @@
+schema: finding/1
+id: F-20261216-sttf
+status: open
+source: ".superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk32-ra3.md F1 (i7zq r3 LOW_PLATEAU: registered, line 78)"
+severity: LOW
+class: "write-step branches of index.regenerate added by the round 2 fix with no test that fails when the branch is wrong: _require_root's `except OSError` (gates/tools/index.py:508 at 4860dd76; narrowed by hand to FileNotFoundError, 40 tests stay green on both interpreters)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: v0.1.1 follow-ups (plan section "v0.1.1 rows")
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 7e4705d3e7b4e3b93db727abc0ed2fb346e1b0b6
+    by: controller-hk32
+parent: F-20261216-i7zq
+review_round: 3
+caused_by_change: true
+dimension: lstat errors of the target root other than FileNotFoundError

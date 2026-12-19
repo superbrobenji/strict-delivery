@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261216-m4xm
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk33-fr-i.md F4 and hk33-fr-s.md FS-4 (final review FR-I, FR-S)
+severity: LOW
+class: "hk31-pr91-fix-plan.md Task 1 (:32-50), Task 2 (:152-168 before Task 1e was added) and Task 3 (:170-185 then) carry Files, Interfaces and Steps but no input-domain table (strict block: a missing table is a finding; stream-common line 3: a missing table blocks dispatch); the children's ad-hoc tables missed FR-I F2, F3 and FR-S FS-3"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: v0.1.1 follow-ups (plan section "v0.1.1 rows")
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: dffe9a218d0a8f75f63da91a08bf1c895282566f
+    by: controller-hk33
+review_round: 4
+caused_by_change: true
+dimension: tasks of the PR's fix plan without an input-domain table

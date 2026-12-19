@@ -1,0 +1,24 @@
+schema: finding/1
+id: F-20261216-f4m6
+status: open
+source: ".superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk32-rc2.md F1 (LOW_PLATEAU: registered, line 78)"
+severity: LOW
+class: "gate_streams' merge_head refusal branch with no pin (gates/gate_streams.py:387 at c9b08bfe; tests/test_gate_streams.py:603-685): a spot mutant that swallows the GateError survives HarnessMerge on both interpreters; cells missing for a corrupt, octopus, not-a-commit or unreadable MERGE_HEAD marker and for a merge with an unstaged edit"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: v0.1.1 follow-ups (plan section "v0.1.1 rows")
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 10ca930c21335c09add468348e47d592b3c023db
+    by: controller-hk32
+parent: F-20261216-3v92
+review_round: 2
+caused_by_change: true
+dimension: MERGE_HEAD marker states read by the streams filter

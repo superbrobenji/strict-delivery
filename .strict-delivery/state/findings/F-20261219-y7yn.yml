@@ -1,0 +1,22 @@
+schema: finding/1
+id: F-20261219-y7yn
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk33-s3b2-impl.md F1
+severity: LOW
+class: self-filters in two unstaged readers that duplicate the owner rule's HARNESS_SETTINGS exemption (githooks.py githook.unstaged body; bashpolicy.py hook.bash.unstaged body); behaviour correct, filter is redundant and makes drift between the two paths likely
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: v0.1.1 follow-ups (plan section "v0.1.1 rows")
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: d0a34e392732e066b4bdb625759a2a7e03f305a5
+    by: hooks35
+caused_by_change: false
+dimension: redundant self-filter of HARNESS_SETTINGS in unstaged readers

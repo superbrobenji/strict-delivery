@@ -365,6 +365,30 @@ class IndexTest(Base):
                 lines, _ = self.go(patch={"gates.tools.index.regenerate": [kind, msg]})
                 self.assertEqual(lines, [header(), "FAIL hook.session-start.index: " + want, load_line(), SKILL_LINE])
 
+    def test_regenerate_root_gone_at_the_write(self):   # F-20261216-kviw: the index write step never creates a vanished root
+        """The hook's repository root moves away once ``index.regenerate`` has checked every target (a ``sitecustomize`` of the hook
+        process wraps ``_check_target``): the line is the write step's own, the exit status stays 0, and the root is not created."""
+        with open(os.path.join(self.fx, "sitecustomize.py"), "w", encoding="utf-8") as fh:
+            fh.write("import os\n"
+                     "import gates.tools.index as ix\n"
+                     "real, calls = ix._check_target, []\n"
+                     "def check(root, rel):\n"
+                     "    real(root, rel)\n"
+                     "    calls.append(rel)\n"
+                     "    if len(calls) == 4:\n"
+                     "        os.rename(root, root + '.moved')\n"
+                     "ix._check_target = check\n")
+        env = self.env()
+        env["PYTHONPATH"] = self.fx + os.pathsep + FW
+        p = run_hook("SessionStart", payload("SessionStart", self.repo), env, FW)
+        self.assertEqual((p.returncode, p.stderr), (0, ""), p.stdout)
+        gone = [ln for ln in out_lines(p) if ln.startswith("FAIL hook.session-start.index: ")]
+        self.assertEqual(len(gone), 1, p.stdout)
+        self.assertTrue(gone[0].endswith(": the target root is not an existing directory when the files are written"), gone[0])
+        self.assertNotIn("regenerate: PASS", out_lines(p))
+        self.assertFalse(os.path.lexists(self.repo))
+        self.assertFalse(os.path.exists(os.path.join(self.repo + ".moved", *IN_FORCE.split("/"))))
+
 
 class HandoffTest(Base):
     def test_handoff_lines(self):   # S9

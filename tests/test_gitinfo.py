@@ -3580,5 +3580,132 @@ class P32AstTests(unittest.TestCase):
         self.assertIn("2.50.1", gitinfo.upstream_of.__doc__)
 
 
+class LeaveHarnessSettingsOut(GitIsolatedTestCase):
+    """``gitinfo.leave_harness_settings_out(root, paths)`` (plan Task 3b; F-20261216-g832, owner Q-FRS-1 (a), 2026-12-16): the
+    exact name ``.claude/settings.json`` (typed by hand below) is left out of ``paths`` unless a staged change of it exists
+    (``staged_paths``: add, modify, delete or rename against HEAD, an unborn HEAD read as the empty tree); every spelling but
+    the exact name stays; a git error is a refusal with a named line; exact ``str`` root and exact ``list`` paths only."""
+    H = ".claude/settings.json"
+    # the spellings that are not the exact name: the 11 of tests/test_githooks.harness_spellings plus the six of
+    # tests.harness_cells.EXTRA_SPELLINGS, written out here so a change of the generator cannot move the oracle
+    SPELLINGS = [".Claude/settings.json", ".claude/Settings.json", ".CLAUDE/SETTINGS.JSON", "settings.json", "x/settings.json",
+                 "sub/.claude/settings.json", ".claude/settings.json.bak", ".claude/settings.local.json", "x.claude/settings.json",
+                 "./.claude/settings.json", ".claude//settings.json", ".claude/settings\udcff.json", ".claude/settings.jsÿon",
+                 ".claude/settings.js‍on", ":(literal).claude/settings.json", ":/.claude/settings.json", ".claude/settings.json/"]
+
+    def setUp(self):
+        super().setUp()
+        self.root = make_repo(self.work, minimal_config())
+
+    def put(self, rel, text="x\n"):
+        path = os.path.join(self.root, *rel.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(text)
+
+    def test_left_out_when_not_staged(self):
+        self.put(self.H, "{}\n")
+        commit_all(self.root, "settings")
+        self.put(self.H, "changed\n")   # the work tree's own edit: unstaged
+        paths = ["a.txt", self.H, "b.txt"]
+        self.assertEqual(gitinfo.leave_harness_settings_out(self.root, paths), ["a.txt", "b.txt"])
+        self.assertEqual(paths, ["a.txt", self.H, "b.txt"])   # the argument is never changed
+        self.assertEqual(gitinfo.leave_harness_settings_out(self.root, [self.H]), [])
+        self.assertEqual(gitinfo.leave_harness_settings_out(self.root, [self.H, self.H, "c"]), ["c"])
+
+    def test_judged_when_staged_each_kind(self):  # add, modify, delete, rename (both sides), staged and then modified again
+        for kind in ("add", "modify", "delete", "rename to", "rename from", "modify then edit"):
+            with self.subTest(kind):
+                root = os.path.join(self.tmp, "k " + kind)
+                os.mkdir(root)
+                self.root = make_repo(root, minimal_config())
+                if kind != "add" and kind != "rename to":
+                    self.put(self.H, "line one\nline two\nline three\n")
+                    self.put("other.txt", "line one\nline two\nline three\nline four\n")
+                    commit_all(self.root, "base")
+                if kind == "add":
+                    self.put(self.H, "new\n")
+                elif kind in ("modify", "modify then edit"):
+                    self.put(self.H, "staged\n")
+                elif kind == "delete":
+                    git(self.root, "rm", "-q", "--", self.H)
+                elif kind == "rename from":
+                    git(self.root, "mv", self.H, "renamed.json")
+                elif kind == "rename to":
+                    self.put("old.json", "line one\nline two\nline three\n")
+                    commit_all(self.root, "old")
+                    os.makedirs(os.path.join(self.root, ".claude"))
+                    git(self.root, "mv", "old.json", self.H)
+                if kind in ("add", "modify", "modify then edit"):
+                    git(self.root, "add", "--", self.H)
+                if kind == "modify then edit":
+                    self.put(self.H, "edited again\n")
+                self.assertIn(self.H, gitinfo.staged_paths(self.root))
+                paths = ["a.txt", self.H]
+                self.assertEqual(gitinfo.leave_harness_settings_out(self.root, paths), ["a.txt", self.H])
+
+    def test_unborn_head_reads_the_empty_tree(self):
+        d = os.path.join(self.tmp, "unborn")
+        os.mkdir(d)
+        git(d, "init", "-q", "-b", "main")
+        path = os.path.join(d, ".claude", "settings.json")
+        os.makedirs(os.path.dirname(path))
+        with open(path, "w") as fh:
+            fh.write("{}\n")
+        self.assertEqual(gitinfo.leave_harness_settings_out(d, [self.H, "q"]), ["q"])   # untracked: the work tree's own edit
+        git(d, "add", "--", self.H)
+        self.assertEqual(gitinfo.leave_harness_settings_out(d, [self.H, "q"]), [self.H, "q"])   # staged against the empty tree
+
+    def test_in_a_merge_a_staged_change_is_judged(self):
+        self.put(self.H, "{}\n")
+        commit_all(self.root, "settings")
+        git(self.root, "checkout", "-q", "-b", "side")
+        self.put(self.H, "side\n")
+        commit_all(self.root, "side")
+        git(self.root, "checkout", "-q", "main")
+        git(self.root, "merge", "--no-commit", "--no-ff", "side")
+        self.assertIsNotNone(gitinfo.merge_head(self.root))
+        self.assertEqual(gitinfo.leave_harness_settings_out(self.root, [self.H]), [self.H])
+
+    def test_every_other_spelling_is_judged(self):  # the exact name only: a staged change of another name does not matter either
+        self.put("keep.txt")
+        git(self.root, "add", "--", "keep.txt")
+        self.assertEqual(len(self.SPELLINGS), 17)
+        for spelling in self.SPELLINGS:
+            with self.subTest(spelling=spelling):
+                self.assertEqual(gitinfo.leave_harness_settings_out(self.root, [spelling, self.H]), [spelling])
+                self.assertEqual(gitinfo.leave_harness_settings_out(self.root, [spelling]), [spelling])
+
+    def test_git_error_is_a_refusal_never_an_exemption(self):
+        boom = GateError("git diff --cached failed (exit 128)")
+        with mock.patch.object(gitinfo, "staged_paths", side_effect=boom):
+            with self.assertRaises(GateError) as e:
+                gitinfo.leave_harness_settings_out(self.root, [self.H])
+        self.assertEqual(str(e.exception), "git diff --cached failed (exit 128)")
+        broken = os.path.join(self.tmp, "broken")   # not a repository: the real call refuses too
+        os.mkdir(broken)
+        with self.assertRaises(GateError):
+            gitinfo.leave_harness_settings_out(broken, [self.H])
+
+    def test_leave_harness_settings_out_exact_types(self):  # PC1 / exact-type row: exact str root, exact list paths
+        class S(str):
+            pass
+
+        class L(list):
+            pass
+        for bad in (None, b".", 5, S(self.root), ""):
+            for paths in ([self.H], [], ["a.txt"]):   # the root is checked whether or not the name is in the list
+                with self.subTest(root=repr(bad), paths=paths):
+                    with self.assertRaises(GateError) as e:
+                        gitinfo.leave_harness_settings_out(bad, paths)
+                    self.assertEqual(str(e.exception), "root must be a string")
+        for bad in (None, (self.H,), L([self.H]), {self.H}, iter([self.H]), self.H):
+            with self.subTest(paths=type(bad).__name__):
+                with self.assertRaises(GateError) as e:
+                    gitinfo.leave_harness_settings_out(self.root, bad)
+                self.assertEqual(str(e.exception), "paths must be a list")
+        self.assertIsInstance(gitinfo.leave_harness_settings_out(self.root, []), list)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,22 @@
+schema: finding/1
+id: F-20261219-uaxm
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk33-dr-1e.md F1
+severity: LOW
+class: test pins for wgfn hand forms (2 cells) that behave correctly at b087b6c8 but are not asserted by any PlainScanNoProgramWordCOptionHookTest row (git,-C=/a/b -c x log and git,--work-tree=/a.b,-C -c, both True); the production path is bashpolicy.c_option_in_text via pre_bash._c_option
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: v0.1.1 follow-ups (plan section "v0.1.1 rows")
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: d0a34e392732e066b4bdb625759a2a7e03f305a5
+    by: hooks35
+caused_by_change: false
+dimension: test-pin gap for hand-form wgfn cells
