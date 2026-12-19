@@ -12,14 +12,10 @@ M = {
     # --- _after_shell: the skipped word (a redirection's target or an option value)
     # K tests.test_bashpolicy.R6StdinShellTest (test_invariants_of_the_replaced_code, test_V1_digits)
     # R6-2 to R6-6 re-pointed with more context (fix round 7a): the U2 branch added a second `return False, operand, forced`
-    "R6-2": ("gates/lib/bashpolicy.py", "    if skip:\n        return False, operand, forced\n", "    if skip:\n        return True, operand, forced\n"),
     # K tests.test_bashpolicy.R6StdinShellTest (test_invariants_of_the_replaced_code: `bash > g x`)
-    "R6-3": ("gates/lib/bashpolicy.py", "    if skip:\n        return False, operand, forced\n", "    if skip:\n        return False, True, forced\n"),
     # K tests.test_bashpolicy.R6StdinShellTest (test_invariants_of_the_replaced_code: `bash > g`; test_S5_option_with_a_value)
     # K tests.test_bashpolicy.R6StdinShellTest (test_invariants_of_the_replaced_code: `bash x > g`)
-    "R6-5": ("gates/lib/bashpolicy.py", "    if skip:\n        return False, operand, forced\n", "    if skip:\n        return False, operand, True\n"),
     # K tests.test_bashpolicy.R6StdinShellTest (test_invariants_of_the_replaced_code: `bash x > g`)
-    "R6-6": ("gates/lib/bashpolicy.py", "    if skip:\n        return False, operand, forced\n", "    if skip:\n        return False, operand, False\n"),
     # K tests.test_bashpolicy.R6StdinShellTest (test_invariants_of_the_replaced_code: `bash -s x > g`)
     # --- _after_shell: a redirection
     # K tests.test_bashpolicy.R6StdinShellTest (test_invariants_of_the_replaced_code, test_V1_digits)
@@ -66,7 +62,6 @@ M = {
     # R6-35 and R6-36 re-pointed (fix round 7a): the loop is now `padded = words + (";",)` and `enumerate(padded)`
     # K tests.test_bashpolicy.R6StdinShellTest (test_S1_<prefix>: the last command of the text is not judged)
     # K tests.test_bashpolicy.R6StdinShellTest (test_S1_<prefix>)
-    "R6-37": ("gates/lib/bashpolicy.py", "            if any(forced or not operand for _skip, operand, forced in states):\n", "            if all(forced or not operand for _skip, operand, forced in states):\n"),
     # K tests.test_bashpolicy.R6StdinShellTest (test_unstated_shell_word_as_an_argument: `bash bash`, two states at the end)
     # K tests.test_bashpolicy.R6StdinShellTest (test_S1_<prefix>, test_S5_dash_s: `bash -s x`)
     # K tests.test_bashpolicy.R6StdinShellTest (test_S1_<prefix>: `nice -n 5 bash` has no operand)
@@ -95,12 +90,10 @@ M = {
     # K tests.test_bashpolicy.R6StdinShellTest (test_invariants_of_the_replaced_code, test_V1_digits: `bash script.sh`)
     # dropped R6-56: :84.1 and line 100 (call at gates/lib/bashpolicy.py:414, not a condition or guard)
     # K tests.test_bashpolicy.R6StdinShellTest (test_S1_<prefix>)
-    "R6-57": ("gates/lib/bashpolicy.py", "                states.add((False, False, False))\n    return False\n", "                states.add((False, False, False))\n    return True\n"),
     # K tests.test_bashpolicy.R6StdinShellTest (test_invariants_of_the_replaced_code, test_V1_code_point: every negative)
     # R6-58 re-pointed (fix round 4, group S, F-20261212-sxiu): the call also passes `moved`
     # K tests.test_bashpolicy.R6StdinShellTest (test_S1_<prefix>: the shell word itself would step as an operand)
     # --- _shell_word and its call (the assignment rule)
-    "R6-59": ("gates/lib/bashpolicy.py", "            if _shell_word(word):\n", "            if not _shell_word(word):\n"),
     # K tests.test_bashpolicy.R6StdinShellTest (test_invariants_of_the_replaced_code, test_V1_code_point: the negatives)
     # K tests.test_bashpolicy.R6StdinShellTest (test_S1_<prefix>)
     # dropped R6-61: :84.1 and line 100 (call at gates/lib/bashpolicy.py:394, not a condition or guard)
@@ -112,36 +105,16 @@ M = {
     # K tests.test_bashpolicy.R6StdinShellTest (test_S1_<prefix>)
     # K tests.test_bashpolicy.R6StdinShellTest (test_invariants_of_the_replaced_code: `/tmp/a=b/bash`, `A=/bin/bash`)
     # K tests.test_bashpolicy.R6StdinShellTest (test_invariants_of_the_replaced_code: `/tmp/a=b/bash`, `A=/bin/bash`)
-    "R6-68": ("gates/lib/bashpolicy.py", '"/" not in name) and (_basename', '"/" not in name) or (_basename'),
     # K tests.test_bashpolicy.R6StdinShellTest (test_invariants_of_the_replaced_code: `A=/bin/bash; git log`)
     # K tests.test_bashpolicy.R6StdinShellTest (test_S2_every_shell_word_after_a_prefix: `/bin/bash`; test_V1_code_point)
-    "R6-70": ("gates/lib/bashpolicy.py", "(_basename(word) in _SHELLS or word in _SHELL_VARIABLES)\n", "(_basename(word) not in _SHELLS or word in _SHELL_VARIABLES)\n"),
     # K tests.test_bashpolicy.R6StdinShellTest (test_invariants_of_the_replaced_code, test_V1_code_point: the negatives)
     # K tests.test_bashpolicy.R6StdinShellTest (test_S1_<prefix>)
-    "R6-72": ("gates/lib/bashpolicy.py", "(_basename(word) in _SHELLS or word in _SHELL_VARIABLES)\n", "(_basename(word) in _SHELLS or word not in _SHELL_VARIABLES)\n"),
     # K tests.test_bashpolicy.R6StdinShellTest (test_invariants_of_the_replaced_code: `$x` is no shell)
 }
 
 KILL = {
-    "R6-2": ("tests.test_bashpolicy",), "R6-3": ("tests.test_bashpolicy",),
-    "R6-5": ("tests.test_bashpolicy",), "R6-6": ("tests.test_bashpolicy",),
-    "R6-37": ("tests.test_bashpolicy",),
-    "R6-57": ("tests.test_bashpolicy",),
-    "R6-59": ("tests.test_bashpolicy",),
-    "R6-68": ("tests.test_bashpolicy",),
-    "R6-70": ("tests.test_bashpolicy",), "R6-72": ("tests.test_bashpolicy",),
 }
 GUARD = (
-    "R6-2",
-    "R6-3",
-    "R6-37",
-    "R6-5",
-    "R6-57",
-    "R6-59",
-    "R6-6",
-    "R6-68",
-    "R6-70",
-    "R6-72",
 )
 # V2-65 trim (hk12-trim, owner cuts 1, 2, 4 and 5 and the planted-bug drops list): 68 ids before, 68 kept, 0 dropped, 68 on a guard condition (GUARD)
 # dropped R6-1: proven 5eaa641b, owner 3b / V2-64
@@ -181,3 +154,13 @@ GUARD = (
 # dropped R6-69: proven 5eaa641b, owner 3b / V2-64
 # dropped R6-7: proven 5eaa641b, owner 3b / V2-64
 # dropped R6-71: proven 5eaa641b, owner 3b / V2-64
+# dropped: proven 4b1fadb584a52d43d680b1f8ac8ee392f9d32ebb tests=tests.test_bashpolicy.R41NestedOperandTest.test_D10_state_resets,tests.test_bashpolicy.R41NestedOperandTest.test_G6_seeded,tests.test_bashpolicy.R6StdinShellTest.test_invariants_of_the_replaced_code
+# dropped: proven 5eaa641bc529b36761dd1485df0655ca6299dd55 tests=tests.test_bashpolicy.R41NestedOperandTest.test_N11_shell_reading_stdin,tests.test_bashpolicy.R6StdinShellTest.test_S2_every_shell_word_after_a_prefix,tests.test_bashpolicy.R6StdinShellTest.test_S2_generated_prefix_chains,tests.test_bashpolicy.R6StdinShellTest.test_S5_option_with_a_value,tests.test_bashpolicy.R6StdinShellTest.test_S5_rcfile,tests.test_bashpolicy.R6StdinShellTest.test_invariants_of_the_replaced_code
+# dropped: proven 4b1fadb584a52d43d680b1f8ac8ee392f9d32ebb tests=tests.test_bashpolicy.EnvOperandThenOptionGeneratedTest.test_operands_off_the_list_stay_refused,tests.test_bashpolicy.EnvOperandsThenOptionGeneratedTest.test_anchors,tests.test_bashpolicy.EnvOperandsThenOptionGeneratedTest.test_non_ascii_later_operand,tests.test_bashpolicy.FixRound4InterpreterRowsTest.test_code_point_as_an_alias_name,tests.test_bashpolicy.FixRound4InterpreterRowsTest.test_digits_as_an_alias_name,tests.test_bashpolicy.G1RuleAGeneratedTest.test_V1_digits_in_a_command,tests.test_bashpolicy.G1RuleAGeneratedTest.test_exhaustive_A_x_D,tests.test_bashpolicy.G1RuleAGeneratedTest.test_member_labels_of_the_draft
+# dropped: proven 5eaa641bc529b36761dd1485df0655ca6299dd55 tests=tests.test_bashpolicy.R41NestedOperandTest.test_D10_state_resets,tests.test_bashpolicy.R41NestedOperandTest.test_G6_seeded,tests.test_bashpolicy.R6StdinShellTest.test_invariants_of_the_replaced_code
+# dropped: proven 5eaa641bc529b36761dd1485df0655ca6299dd55 tests=tests.test_bashpolicy.EnvOperandThenOptionGeneratedTest.test_operands_off_the_list_stay_refused,tests.test_bashpolicy.EnvOperandsThenOptionGeneratedTest.test_anchors,tests.test_bashpolicy.EnvOperandsThenOptionGeneratedTest.test_non_ascii_later_operand,tests.test_bashpolicy.FixRound4InterpreterRowsTest.test_code_point_as_an_alias_name,tests.test_bashpolicy.FixRound4InterpreterRowsTest.test_digits_as_an_alias_name,tests.test_bashpolicy.G1RuleAGeneratedTest.test_V1_digits_in_a_command,tests.test_bashpolicy.G1RuleAGeneratedTest.test_exhaustive_A_x_D,tests.test_bashpolicy.G1RuleAGeneratedTest.test_member_labels_of_the_draft
+# dropped: proven 4b1fadb584a52d43d680b1f8ac8ee392f9d32ebb tests=tests.test_bashpolicy.EnvOperandThenOptionGeneratedTest.test_operands_off_the_list_stay_refused,tests.test_bashpolicy.EnvOperandsThenOptionGeneratedTest.test_anchors,tests.test_bashpolicy.EnvOperandsThenOptionGeneratedTest.test_non_ascii_later_operand,tests.test_bashpolicy.FixRound4InterpreterRowsTest.test_code_point_as_an_alias_name,tests.test_bashpolicy.FixRound4InterpreterRowsTest.test_digits_as_an_alias_name,tests.test_bashpolicy.G1RuleAGeneratedTest.test_V1_digits_in_a_command,tests.test_bashpolicy.G1RuleAGeneratedTest.test_exhaustive_A_x_D,tests.test_bashpolicy.G1RuleAGeneratedTest.test_member_labels_of_the_draft
+# dropped: proven 5eaa641bc529b36761dd1485df0655ca6299dd55 tests=tests.test_bashpolicy.R6StdinShellTest.test_invariants_of_the_replaced_code
+# dropped: proven 4b1fadb584a52d43d680b1f8ac8ee392f9d32ebb tests=tests.test_bashpolicy.EnvOperandThenOptionGeneratedTest.test_operands_off_the_list_stay_refused,tests.test_bashpolicy.EnvOperandsThenOptionGeneratedTest.test_anchors,tests.test_bashpolicy.EnvOperandsThenOptionGeneratedTest.test_non_ascii_later_operand,tests.test_bashpolicy.FixRound4InterpreterRowsTest.test_code_point_as_an_alias_name,tests.test_bashpolicy.FixRound4InterpreterRowsTest.test_digits_as_an_alias_name,tests.test_bashpolicy.G1RuleAGeneratedTest.test_V1_digits_in_a_command,tests.test_bashpolicy.G1RuleAGeneratedTest.test_exhaustive_A_x_D,tests.test_bashpolicy.G1RuleAGeneratedTest.test_member_labels_of_the_draft
+# dropped: proven 5eaa641bc529b36761dd1485df0655ca6299dd55 tests=tests.test_bashpolicy.EnvOperandThenOptionGeneratedTest.test_operands_off_the_list_stay_refused,tests.test_bashpolicy.EnvOperandsThenOptionGeneratedTest.test_anchors,tests.test_bashpolicy.EnvOperandsThenOptionGeneratedTest.test_non_ascii_later_operand,tests.test_bashpolicy.FixRound4InterpreterRowsTest.test_code_point_as_an_alias_name,tests.test_bashpolicy.FixRound4InterpreterRowsTest.test_digits_as_an_alias_name,tests.test_bashpolicy.G1RuleAGeneratedTest.test_V1_digits_in_a_command,tests.test_bashpolicy.G1RuleAGeneratedTest.test_exhaustive_A_x_D,tests.test_bashpolicy.G1RuleAGeneratedTest.test_member_labels_of_the_draft
+# dropped: proven 5eaa641bc529b36761dd1485df0655ca6299dd55 tests=tests.test_bashpolicy.EnvOperandThenOptionGeneratedTest.test_operands_off_the_list_stay_refused,tests.test_bashpolicy.EnvOperandsThenOptionGeneratedTest.test_anchors,tests.test_bashpolicy.EnvOperandsThenOptionGeneratedTest.test_non_ascii_later_operand,tests.test_bashpolicy.FixRound4InterpreterRowsTest.test_code_point_as_an_alias_name,tests.test_bashpolicy.FixRound4InterpreterRowsTest.test_digits_as_an_alias_name,tests.test_bashpolicy.G1RuleAGeneratedTest.test_V1_digits_in_a_command,tests.test_bashpolicy.G1RuleAGeneratedTest.test_exhaustive_A_x_D,tests.test_bashpolicy.G1RuleAGeneratedTest.test_member_labels_of_the_draft
