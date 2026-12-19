@@ -1,6 +1,6 @@
 schema: finding/1
 id: F-20261219-gq65
-status: open
+status: fixed-unpinned
 source: CI run 50474301496 shard (ubuntu-24.04, 3.13, 2)
 severity: LOW
 class: "stale KNOWN_BREAKS entry: tests/test_mutant_tables.py:436 ('3b.3','GM-5','70') still listed after R1 dropped that mutant id; RealTreeTest.test_known_breaks_are_still_breaks fails"
@@ -16,10 +16,20 @@ owner:
   task: R1-fix1
 pin: null
 ruling: null
-evidence: []
+evidence:
+  - 007c190e615691d23c8dc6b13f66460fb4fc128f
 history:
   - status: open
     sha: 502a6c4cb63cdd60e7a1cf21d9a90cc6528dcbbb
+    by: stream-records-r1-fix1
+  - status: planned
+    sha: 007c190e615691d23c8dc6b13f66460fb4fc128f
+    by: stream-records-r1-fix1
+  - status: in-progress
+    sha: 007c190e615691d23c8dc6b13f66460fb4fc128f
+    by: stream-records-r1-fix1
+  - status: fixed-unpinned
+    sha: 007c190e615691d23c8dc6b13f66460fb4fc128f
     by: stream-records-r1-fix1
 review_round: 1
 caused_by_change: true
