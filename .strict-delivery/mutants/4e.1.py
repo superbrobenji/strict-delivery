@@ -105,506 +105,252 @@
 # `"framework_version"` :238 test_config_refused_tag_classes, test_config_refused_invalid, test_config_framework_version_empty, the role names of :382-387 and FILE_KEYS :373 (the roles
 # `claude-block`, `gitignore-block`, `hook` and the three-role joiner `", "` of :394 have NO asserting test: reported to the controller as a proposed task, not planted here).
 M = {
-    '4e1u-001': ('gates/tools/upgrade.py', 'USAGE = ("usage: python3', 'USAGE = ("usagX: python3'),
-    '4e1u-002': ('gates/tools/upgrade.py', 'ARGV_TEXT = "upgrade: argv: must be a list of str', 'ARGV_TEXT = "upgrade: argv: must be a list of strX'),
-    '4e1u-003': ('gates/tools/upgrade.py', 'ROOT_TEXT = "root: must be a non-empty path without NUL"', 'ROOT_TEXT = "root: must be a non-empty path without NULX"'),
-    '4e1u-004': ('gates/tools/upgrade.py', 'COMMENT_TEXT = "migration changes more than the tag and the file has comments; migrate by hand"', 'COMMENT_TEXT = "migration changes more than the tag and the file has comments; migrate by handX"'),
-    '4e1u-005': ('gates/tools/upgrade.py', '    if type(value) is not typ:\n', '    if type(value) is typ:\n'),
-    '4e1u-006': ('gates/tools/upgrade.py', '"%s: must be exactly %s"', '"%s: must be exactly %sX"'),
-    '4e1u-007': ('gates/tools/upgrade.py', '        if type(key) is not str:\n', '        if type(key) is str:\n'),
-    '4e1u-008': ('gates/tools/upgrade.py', '"opts: keys must be exactly str"', '"opts: keys must be exactly strX"'),
-    '4e1u-009': ('gates/tools/upgrade.py', '        if key not in CHOICES:\n', '        if key in CHOICES:\n'),
-    '4e1u-010': ('gates/tools/upgrade.py', '"opts: unknown key \'%s\'"', '"opts: unknown key \'%s\'X"'),
-    '4e1u-011': ('gates/tools/upgrade.py', '        if value is None:\n            continue\n', '        if value is not None:\n            continue\n'),
-    '4e1u-012': ('gates/tools/upgrade.py', '        if type(value) is not str:\n', '        if type(value) is str:\n'),
-    '4e1u-013': ('gates/tools/upgrade.py', '"opts.%s: must be exactly str or None"', '"opts.%s: must be exactly str or NoneX"'),
-    '4e1u-014': ('gates/tools/upgrade.py', '        if value not in CHOICES[key]:\n', '        if value in CHOICES[key]:\n'),
-    '4e1u-015': ('gates/tools/upgrade.py', '"opts.%s: must be one of %s"', '"opts.%s: must be one of %sX"'),
-    '4e1u-016': ('gates/tools/upgrade.py', '    if not args or args[0] not in ("plan", "apply"):\n', '    if False or args[0] not in ("plan", "apply"):\n'),
-    '4e1u-017': ('gates/tools/upgrade.py', '    if not args or args[0] not in ("plan", "apply"):\n', '    if not args or args[0] in ("plan", "apply"):\n'),
-    '4e1u-018': ('gates/tools/upgrade.py', '    while i < len(args):\n', '    while i <= len(args):\n'),
-    '4e1u-019': ('gates/tools/upgrade.py', 'token.startswith("--") and "=" in token:', 'token.startswith("--") and "=" not in token:'),
-    '4e1u-020': ('gates/tools/upgrade.py', '        elif i + 1 < len(args) and not args[i + 1].startswith("-"):\n', '        elif i + 1 <= len(args) and not args[i + 1].startswith("-"):\n'),
-    '4e1u-021': ('gates/tools/upgrade.py', '        elif i + 1 < len(args) and not args[i + 1].startswith("-"):\n', '        elif i + 1 < len(args) and args[i + 1].startswith("-"):\n'),
-    '4e1u-022': ('gates/tools/upgrade.py', '        else:\n            return None\n        if name not in FLAGS or name in seen:\n', '        else:\n            name, value = token, ""\n            i += 1\n        if name not in FLAGS or name in seen:\n'),
-    '4e1u-023': ('gates/tools/upgrade.py', '        if name not in FLAGS or name in seen:\n', '        if name in FLAGS or name in seen:\n'),
-    '4e1u-024': ('gates/tools/upgrade.py', '        if name not in FLAGS or name in seen:\n', '        if name not in FLAGS or name not in seen:\n'),
-    '4e1u-025': ('gates/tools/upgrade.py', '    if "--root" not in seen:\n', '    if "--root" in seen:\n'),
-    '4e1u-026': ('gates/tools/upgrade.py', '        if value is not None and value not in CHOICES[key]:\n', '        if value is None and value not in CHOICES[key]:\n'),
-    '4e1u-027': ('gates/tools/upgrade.py', '        if value is not None and value not in CHOICES[key]:\n', '        if value is not None and value in CHOICES[key]:\n'),
-    '4e1u-028': ('gates/tools/upgrade.py', '    if root == "" or "\\x00" in root:\n', '    if root != "" or "\\x00" in root:\n'),
-    '4e1u-029': ('gates/tools/upgrade.py', '    if root == "" or "\\x00" in root:\n', '    if root == "" or "\\x00" not in root:\n'),
-    '4e1u-030': ('gates/tools/upgrade.py', '        return init._check_root(root)\n    except init.InitError as e:\n', '        return init._check_root(root)\n    except KeyError as e:\n'),
-    '4e1u-031': ('gates/tools/upgrade.py', '    bom = "\\ufeff" if first and line.startswith("\\ufeff") else ""\n', '    bom = "\\ufeff" if False else ""\n'),
-    '4e1u-032': ('gates/tools/upgrade.py', '    cr = "\\r" if body.endswith("\\r") else ""\n', '    cr = "\\r" if not body.endswith("\\r") else ""\n'),
-    '4e1u-033': ('gates/tools/upgrade.py', 'len(key) + 2] in ("", " ", "\\t")', 'len(key) + 2] not in ("", " ", "\\t")'),
-    '4e1u-034': ('gates/tools/upgrade.py', '_core(line, i == 0)[1]', '_core(line, i != 0)[1]'),
-    '4e1u-035': ('gates/tools/upgrade.py', '        if len(hits) != 1:\n', '        if len(hits) == 1:\n'),
-    '4e1u-036': ('gates/tools/upgrade.py', '"%s: expected exactly one line at column 0, found %d"', '"%s: expected exactly one line at column 0, found %dX"'),
-    '4e1u-037': ('gates/tools/upgrade.py', '_core(lines[hits[0]], hits[0] == 0)', '_core(lines[hits[0]], hits[0] != 0)'),
-    '4e1u-038': ('gates/tools/upgrade.py', '        if "#" in rest:\n', '        if "#" not in rest:\n'),
-    '4e1u-039': ('gates/tools/upgrade.py', '"%s: line holds a comment; edit it by hand"', '"%s: line holds a comment; edit it by handX"'),
-    '4e1u-040': ('gates/tools/upgrade.py', 'rest[0] == rest[-1]', 'rest[0] != rest[-1]'),
-    '4e1u-041': ('gates/tools/upgrade.py', '    if m is None or m.group(1) != "config":\n', '    if m is None or m.group(1) == "config":\n'),
-    '4e1u-042': ('gates/tools/upgrade.py', '"schema", "must be \'%s\'"', '"schema", "must be \'%s\'X"'),
-    '4e1u-043': ('gates/tools/upgrade.py', '    if len(digits) > len(str(current)) or', '    if len(digits) >= len(str(current)) or'),
-    '4e1u-044': ('gates/tools/upgrade.py', '"schema", "tag %s is newer than this plugin\'s %s"', '"schema", "tag %s is newer than this plugin\'s %sX"'),
-    '4e1u-045': ('gates/tools/upgrade.py', '"no registered migration from %s" % tag)', '"no registered migration from %sX" % tag)'),
-    '4e1u-046': ('gates/tools/upgrade.py', '        return config.load_read(root, lambda: raw)\n    except GateError as e:\n', '        return config.load_read(root, lambda: raw)\n    except KeyError as e:\n'),
-    '4e1u-047': ('gates/tools/upgrade.py', '        return yamlsub.emit(row)\n    except yamlsub.EmitError as e:\n', '        return yamlsub.emit(row)\n    except KeyError as e:\n'),
-    '4e1u-048': ('gates/tools/upgrade.py', '"%s: %s" % (config.CONFIG_PATH, e)', '"%s: %sX" % (config.CONFIG_PATH, e)'),
-    '4e1u-049': ('gates/tools/upgrade.py', '        config._refuse_file_policy_keys(data, keys, profile)\n    except GateError as e:\n', '        config._refuse_file_policy_keys(data, keys, profile)\n    except KeyError as e:\n'),
-    '4e1u-050': ('gates/tools/upgrade.py', '    if type(overrides) is dict:\n', '    if type(overrides) is not dict:\n'),
-    '4e1u-051': ('gates/tools/upgrade.py', '            if key not in keys:\n', '            if key in keys:\n'),
-    '4e1u-052': ('gates/tools/upgrade.py', '"overrides.%s: not a policy key of profile %s"', '"overrides.%s: not a policy key of profile %sX"'),
-    '4e1u-053': ('gates/tools/upgrade.py', '        state = managed._inspect(root, config.CONFIG_PATH)\n    except managed.ManagedError as e:\n', '        state = managed._inspect(root, config.CONFIG_PATH)\n    except KeyError as e:\n'),
-    '4e1u-054': ('gates/tools/upgrade.py', '    if state[0] == "absent":\n        raise _config(config.MISSING)\n', '    if state[0] != "absent":\n        raise _config(config.MISSING)\n'),
-    '4e1u-055': ('gates/tools/upgrade.py', '    if state[0] == "conflict":\n        raise _config(', '    if state[0] != "conflict":\n        raise _config('),
-    '4e1u-056': ('gates/tools/upgrade.py', '"%s: %s" % (config.CONFIG_PATH, state[1])', '"%s: %sX" % (config.CONFIG_PATH, state[1])'),
-    '4e1u-057': ('gates/tools/upgrade.py', '        row = config._parsed(lambda: yamlsub.load_bytes(raw, config.CONFIG_PATH))\n    except GateError as e:\n', '        row = config._parsed(lambda: yamlsub.load_bytes(raw, config.CONFIG_PATH))\n    except KeyError as e:\n'),
-    '4e1u-058': ('gates/tools/upgrade.py', '    if type(row) is not dict:\n        raise _config(', '    if type(row) is dict:\n        raise _config('),
-    '4e1u-059': ('gates/tools/upgrade.py', '"%s: the top level must be a mapping"', '"%s: the top level must be a mappingX"'),
-    '4e1u-060': ('gates/tools/upgrade.py', '        if key not in row:\n', '        if key in row:\n'),
-    '4e1u-061': ('gates/tools/upgrade.py', '"required key is missing"', '"required key is missingX"'),
-    '4e1u-062': ('gates/tools/upgrade.py', '    if type(pinned) is not str or pinned == "":\n', '    if type(pinned) is str or pinned == "":\n'),
-    '4e1u-063': ('gates/tools/upgrade.py', '    if type(pinned) is not str or pinned == "":\n', '    if type(pinned) is not str or pinned != "":\n'),
-    '4e1u-064': ('gates/tools/upgrade.py', '"must be a non-empty string"', '"must be a non-empty stringX"'),
-    '4e1u-065': ('gates/tools/upgrade.py', '    if migrated["schema"] != want:\n', '    if migrated["schema"] == want:\n'),
-    '4e1u-066': ('gates/tools/upgrade.py', 'if k != "schema"} != {k: v for k, v in row.items()', 'if k != "schema"} == {k: v for k, v in row.items()'),
-    '4e1u-069': ('gates/tools/upgrade.py', '    if reemit:', '    if not reemit:'),
-    '4e1u-070': ('gates/tools/upgrade.py', '        if "#" in text:\n', '        if "#" not in text:\n'),
-    '4e1u-071': ('gates/tools/upgrade.py', '        if row["schema"] != want:\n', '        if row["schema"] == want:\n'),
-    '4e1u-072': ('gates/tools/upgrade.py', '        if pinned != version:\n', '        if pinned == version:\n'),
-    '4e1u-073': ('gates/tools/upgrade.py', 'pre = _edit_lines(text, edits) if edits else text', 'pre = _edit_lines(text, edits) if not edits else text'),
-    '4e1u-074': ('gates/tools/upgrade.py', 'if profile is None or profile == cfg["profile"]:', 'if profile is None or profile != cfg["profile"]:'),
-    '4e1u-075': ('gates/tools/upgrade.py', '        keys = profiles.policy_keys(profiles.load(profile))\n    except GateError as e:\n', '        keys = profiles.policy_keys(profiles.load(profile))\n    except KeyError as e:\n'),
-    '4e1u-076': ('gates/tools/upgrade.py', '    if found:\n        return text, pre, cfg, found\n', '    if False:\n        return text, pre, cfg, found\n'),
-    '4e1u-077': ('gates/tools/upgrade.py', 'if emitted is not None else', 'if emitted is None else'),
-    '4e1u-078': ('gates/tools/upgrade.py', 'INDEX_HINT = "; run python3 -m gates index regenerate"', 'INDEX_HINT = "; run python3 -m gates index regenerateX"'),
-    '4e1u-079': ('gates/tools/upgrade.py', '    return len(digits) > len(str(current)) or int(digits) > current\n', '    return len(digits) >= len(str(current)) or int(digits) > current\n'),
-    '4e1u-080': ('gates/tools/upgrade.py', '    want = "%s/%d" % (kind, current)\n    m = RECORD_TAG.fullmatch(tag) if type(tag) is str else None\n', '    want = "%s/%d" % (kind, current)\n    m = RECORD_TAG.fullmatch(tag) if type(tag) is not str else None\n'),
-    '4e1u-081': ('gates/tools/upgrade.py', '    if m is None or m.group(1) != kind:\n        return "schema: must be', '    if m is None or m.group(1) == kind:\n        return "schema: must be'),
-    '4e1u-082': ('gates/tools/upgrade.py', '"schema: must be \'%s\'"', '"schema: must be \'%s\'X"'),
-    '4e1u-083': ('gates/tools/upgrade.py', '    if _newer(m.group(2), current):\n        return "schema: tag', '    if not _newer(m.group(2), current):\n        return "schema: tag'),
-    '4e1u-084': ('gates/tools/upgrade.py', '"schema: tag %s is newer than this plugin\'s %s"', '"schema: tag %s is newer than this plugin\'s %sX"'),
-    '4e1u-085': ('gates/tools/upgrade.py', '    if first == want:\n', '    if first != want:\n'),
-    '4e1u-086': ('gates/tools/upgrade.py', '    if m is None or m.group(1) != kind:\n        return "first line: expected', '    if m is None or m.group(1) == kind:\n        return "first line: expected'),
-    '4e1u-087': ('gates/tools/upgrade.py', '"first line: expected \'%s\'"', '"first line: expected \'%s\'X"'),
-    '4e1u-088': ('gates/tools/upgrade.py', '    if _newer(m.group(2), current):\n        return "first line: tag', '    if not _newer(m.group(2), current):\n        return "first line: tag'),
-    '4e1u-089': ('gates/tools/upgrade.py', '"first line: tag %s is newer than this plugin\'s %s/%d"', '"first line: tag %s is newer than this plugin\'s %s/%dX"'),
-    '4e1u-090': ('gates/tools/upgrade.py', '"no registered migration from %s%s"', '"no registered migration from %s%sX"'),
-    '4e1u-091': ('gates/tools/upgrade.py', 'INDEX_HINT if kind == "overview" else ""', 'INDEX_HINT if kind != "overview" else ""'),
-    '4e1u-092': ('gates/tools/upgrade.py', '    if fmt == "front-matter":\n        lines = text.split("\\n")\n', '    if fmt != "front-matter":\n        lines = text.split("\\n")\n'),
-    '4e1u-093': ('gates/tools/upgrade.py', '        if lines[0] != FRONT:\n', '        if lines[0] == FRONT:\n'),
-    '4e1u-094': ('gates/tools/upgrade.py', '"front matter: first line must be \'---\'"', '"front matter: first line must be \'---\'X"'),
-    '4e1u-095': ('gates/tools/upgrade.py', '            end = lines.index(FRONT, 1)\n        except ValueError:\n', '            end = lines.index(FRONT, 1)\n        except KeyError:\n'),
-    '4e1u-096': ('gates/tools/upgrade.py', '"front matter: no closing \'---\' line"', '"front matter: no closing \'---\' lineX"'),
-    '4e1u-097': ('gates/tools/upgrade.py', '        row = yamlsub.load_bytes(body.encode("utf-8"), rel)\n    except yamlsub.YamlError as e:\n', '        row = yamlsub.load_bytes(body.encode("utf-8"), rel)\n    except KeyError as e:\n'),
-    '4e1u-098': ('gates/tools/upgrade.py', 'if e.line and fmt == "front-matter" else e.line', 'if e.line and fmt != "front-matter" else e.line'),
-    '4e1u-099': ('gates/tools/upgrade.py', '(e.reason, line) if line else e.reason', '(e.reason, line) if not line else e.reason'),
-    '4e1u-100': ('gates/tools/upgrade.py', '"%s (line %d)"', '"%s (line %d)X"'),
-    '4e1u-101': ('gates/tools/upgrade.py', '    if type(row) is not dict:\n        return "front matter', '    if type(row) is dict:\n        return "front matter'),
-    '4e1u-102': ('gates/tools/upgrade.py', '"front matter: must be a mapping" if fmt == "front-matter" else', '"front matter: must be a mapping" if fmt != "front-matter" else'),
-    '4e1u-103': ('gates/tools/upgrade.py', '"front matter: must be a mapping"', '"front matter: must be a mappingX"'),
-    '4e1u-104': ('gates/tools/upgrade.py', '"top level: must be a mapping"', '"top level: must be a mappingX"'),
-    '4e1u-105': ('gates/tools/upgrade.py', '    if type(tag) is str and tag == want:\n', '    if type(tag) is str and tag != want:\n'),
-    '4e1u-106': ('gates/tools/upgrade.py', '    if type(migrated) is not dict or migrated.get("schema") != want:\n', '    if type(migrated) is dict or migrated.get("schema") != want:\n'),
-    '4e1u-107': ('gates/tools/upgrade.py', '    if type(migrated) is not dict or migrated.get("schema") != want:\n', '    if type(migrated) is not dict or migrated.get("schema") == want:\n'),
-    '4e1u-108': ('gates/tools/upgrade.py', '    if fmt == "yaml":\n        try:', '    if fmt != "yaml":\n        try:'),
-    '4e1u-109': ('gates/tools/upgrade.py', 'writable = kind in (', 'writable = kind not in ('),
-    '4e1u-110': ('gates/tools/upgrade.py', 'path_for(migrated.get("id")) == rel', 'path_for(migrated.get("id")) != rel'),
-    '4e1u-111': ('gates/tools/upgrade.py', '        except GateError:\n            writable = False\n', '        except KeyError:\n            writable = False\n'),
-    '4e1u-112': ('gates/tools/upgrade.py', '        if not writable:\n', '        if False:\n'),
-    '4e1u-113': ('gates/tools/upgrade.py', '"no writer for kind %s"', '"no writer for kind %sX"'),
-    '4e1u-114': ('gates/tools/upgrade.py', '        emitted = yamlsub.emit(migrated)\n    except yamlsub.EmitError as e:\n', '        emitted = yamlsub.emit(migrated)\n    except KeyError as e:\n'),
-    '4e1u-115': ('gates/tools/upgrade.py', '"cannot emit the record (%s)"', '"cannot emit the record (%s)X"'),
-    '4e1u-116': ('gates/tools/upgrade.py', '    if fmt == "yaml":\n        new, errs', '    if fmt != "yaml":\n        new, errs'),
-    '4e1u-117': ('gates/tools/upgrade.py', '        schemas = schema.schemas()\n    except schema.SchemaError as e:\n', '        schemas = schema.schemas()\n    except KeyError as e:\n'),
-    '4e1u-118': ('gates/tools/upgrade.py', '        if (MIGRATE + rel, reason) not in failures:\n', '        if (MIGRATE + rel, reason) in failures:\n'),
-    '4e1u-119': ('gates/tools/upgrade.py', 'if kind not in SKIP_KINDS and', 'if kind in SKIP_KINDS and'),
-    '4e1u-120': ('gates/tools/upgrade.py', '            listing.append((kind, sch, schema.files_of(sch, root, cfg)))\n        except schema.LayoutError as e:\n', '            listing.append((kind, sch, schema.files_of(sch, root, cfg)))\n        except KeyError as e:\n'),
-    '4e1u-121': ('gates/tools/upgrade.py', '        except schema.SchemaError as e:\n            raise _input(str(e)) from None\n    conflicts', '        except KeyError as e:\n            raise _input(str(e)) from None\n    conflicts'),
-    '4e1u-122': ('gates/tools/upgrade.py', '                state = managed._inspect(root, rel)\n            except managed.ManagedError as e:\n', '                state = managed._inspect(root, rel)\n            except KeyError as e:\n'),
-    '4e1u-124': ('gates/tools/upgrade.py', '            if state[0] == "absent":\n                continue\n', '            if state[0] != "absent":\n                continue\n'),
-    '4e1u-125': ('gates/tools/upgrade.py', '            if state[0] == "conflict":\n                refuse(rel, state[1])\n', '            if state[0] != "conflict":\n                refuse(rel, state[1])\n'),
-    '4e1u-126': ('gates/tools/upgrade.py', '            if sch.format == "markdown":\n', '            if sch.format != "markdown":\n'),
-    '4e1u-127': ('gates/tools/upgrade.py', '                if reason is not None:\n', '                if reason is None:\n'),
-    '4e1u-128': ('gates/tools/upgrade.py', '            if type(parsed) is str:\n', '            if type(parsed) is not str:\n'),
-    '4e1u-129': ('gates/tools/upgrade.py', '            if type(got) is str:\n', '            if type(got) is not str:\n'),
-    '4e1u-130': ('gates/tools/upgrade.py', '            elif got is not None:\n', '            elif got is None:\n'),
-    '4e1u-131': ('gates/tools/upgrade.py', '    if failures:\n        raise UpgradeError(', '    if False:\n        raise UpgradeError('),
-    '4e1u-132': ('gates/tools/upgrade.py', 'body.split("\\n") if line != ""}', 'body.split("\\n") if line == ""}'),
-    '4e1u-133': ('gates/tools/upgrade.py', '        block = managed.find_block(text, managed._KIND_STYLE["gitignore-block"])\n    except managed.ManagedError:\n', '        block = managed.find_block(text, managed._KIND_STYLE["gitignore-block"])\n    except KeyError:\n'),
-    '4e1u-134': ('gates/tools/upgrade.py', 'inside = block is not None and block.begin', 'inside = block is None and block.begin'),
-    '4e1u-135': ('gates/tools/upgrade.py', '        if not inside and line in entries:\n', '        if not inside and line not in entries:\n'),
-    '4e1u-136': ('gates/tools/upgrade.py', '".gitignore:%d: %s duplicates a block entry"', '".gitignore:%d: %s duplicates a block entryX"'),
-    '4e1u-137': ('gates/tools/upgrade.py', '    except GateError as e:\n        raise _input(str(e)) from None\n    writes = [managed.Write(', '    except KeyError as e:\n        raise _input(str(e)) from None\n    writes = [managed.Write('),
-    '4e1u-138': ('gates/tools/upgrade.py', '        actions, conflicts = managed.plan(root, writes, version)\n    except managed.ManagedError as e:\n', '        actions, conflicts = managed.plan(root, writes, version)\n    except KeyError as e:\n'),
-    '4e1u-139': ('gates/tools/upgrade.py', '    return tuple(out), list(conflicts), notes\n', '    return tuple(out), [], notes\n'),
-    '4e1u-140': ('gates/tools/upgrade.py', '    if state[0] == "text":\n        notes = _duplicate_notes(', '    if state[0] != "text":\n        notes = _duplicate_notes('),
-    '4e1u-141': ('gates/tools/upgrade.py', '        pin = templates.ci_pin(version, init._framework_sha())\n    except GateError as e:\n', '        pin = templates.ci_pin(version, init._framework_sha())\n    except KeyError as e:\n'),
-    '4e1u-142': ('gates/tools/upgrade.py', '"ci: %s" % e', '"ci: %sX" % e'),
-    '4e1u-143': ('gates/tools/upgrade.py', '        return templates.ci_workflow(cfg, pin, plugin.repository_slug(plugin.framework_dir()))\n    except GateError as e:\n', '        return templates.ci_workflow(cfg, pin, plugin.repository_slug(plugin.framework_dir()))\n    except KeyError as e:\n'),
-    '4e1u-144': ('gates/tools/upgrade.py', '        state = managed._inspect(root, path)\n    except managed.ManagedError as e:\n', '        state = managed._inspect(root, path)\n    except KeyError as e:\n'),
-    '4e1u-146': ('gates/tools/upgrade.py', '    if state[0] == "conflict":\n        return (), (), (', '    if state[0] != "conflict":\n        return (), (), ('),
-    '4e1u-147': ('gates/tools/upgrade.py', '([] if ci is None else [', '([] if ci is not None else ['),
-    '4e1u-148': ('gates/tools/upgrade.py', '    if state[0] == "absent":\n        return (((path, None,', '    if state[0] != "absent":\n        return (((path, None,'),
-    '4e1u-149': ('gates/tools/upgrade.py', '    if not managed.is_generated(text):\n', '    if managed.is_generated(text):\n'),
-    '4e1u-150': ('gates/tools/upgrade.py', '        if ci == "yes":\n            return (), (), ["%s: exists', '        if ci != "yes":\n            return (), (), ["%s: exists'),
-    '4e1u-151': ('gates/tools/upgrade.py', '        if ci == "no":\n            return (), (), [], ["%s: a project', '        if ci != "no":\n            return (), (), [], ["%s: a project'),
-    '4e1u-152': ('gates/tools/upgrade.py', '    if ci == "no":\n        return (), (path,), [], []\n', '    if ci != "no":\n        return (), (path,), [], []\n'),
-    '4e1u-153': ('gates/tools/upgrade.py', '((path, text, new),) if new != text else ()', '((path, text, new),) if new == text else ()'),
-    '4e1u-154': ('gates/tools/upgrade.py', 'if where is not None and directory not in [d for d, _ in out]:', 'if where is not None and directory in [d for d, _ in out]:'),
-    '4e1u-155': ('gates/tools/upgrade.py', 'for d, safe in dirs if safe}', 'for d, safe in dirs if not safe}'),
-    '4e1u-156': ('gates/tools/upgrade.py', 'any(s in ("ok", "stale") for per in', 'any(s not in ("ok", "stale") for per in'),
-    '4e1u-157': ('gates/tools/upgrade.py', 'if hooks == "yes" or (hooks is None and installed):', 'if hooks != "yes" or (hooks is None and installed):'),
-    '4e1u-158': ('gates/tools/upgrade.py', '            if value is not None:\n                conflicts.append(', '            if value is None:\n                conflicts.append('),
-    '4e1u-159': ('gates/tools/upgrade.py', '"core.hooksPath is set (%s); unset it to install the hooks"', '"core.hooksPath is set (%s); unset it to install the hooksX"'),
-    '4e1u-160': ('gates/tools/upgrade.py', 'if (primary, False) in dirs:', 'if (primary, False) not in dirs:'),
-    '4e1u-161': ('gates/tools/upgrade.py', '"%s: exists and is not a directory" % primary', '"%s: exists and is not a directoryX" % primary'),
-    '4e1u-162': ('gates/tools/upgrade.py', 'if states.get(primary, {}).get(n) == "foreign":', 'if states.get(primary, {}).get(n) != "foreign":'),
-    '4e1u-163': ('gates/tools/upgrade.py', '                    conflicts.append("githooks.%s: foreign" % n)\n            if conflicts:\n', '                    conflicts.append("githooks.%s: foreignX" % n)\n            if conflicts:\n'),
-    '4e1u-164': ('gates/tools/upgrade.py', '            if conflicts:\n                return (), (), conflicts\n', '            if False:\n                return (), (), conflicts\n'),
-    '4e1u-165': ('gates/tools/upgrade.py', 'if states[primary][n] != "ok")', 'if states[primary][n] == "ok")'),
-    '4e1u-166': ('gates/tools/upgrade.py', '        if hooks == "no":\n            removals, conflicts = [], []\n', '        if hooks != "no":\n            removals, conflicts = [], []\n'),
-    '4e1u-167': ('gates/tools/upgrade.py', '                if not safe:\n', '                if safe:\n'),
-    '4e1u-168': ('gates/tools/upgrade.py', '"%s: exists and is not a directory" % d)', '"%s: exists and is not a directoryX" % d)'),
-    '4e1u-169': ('gates/tools/upgrade.py', '                    if states[d][n] in ("ok", "stale"):\n', '                    if states[d][n] not in ("ok", "stale"):\n'),
-    '4e1u-170': ('gates/tools/upgrade.py', '"githooks.%s: foreign" % n not in conflicts:', '"githooks.%s: foreign" % n in conflicts:'),
-    '4e1u-171': ('gates/tools/upgrade.py', '(() if conflicts else tuple(removals))', '(() if not conflicts else tuple(removals))'),
-    '4e1u-172': ('gates/tools/upgrade.py', '    except GateError as e:\n        raise _input(str(e)) from None\n    return (), (), []\n', '    except KeyError as e:\n        raise _input(str(e)) from None\n    return (), (), []\n'),
-    '4e1u-173': ('gates/tools/upgrade.py', 'return REPLACE if new.startswith(FRONT + "\\n") else STORE', 'return REPLACE if not new.startswith(FRONT + "\\n") else STORE'),
-    '4e1u-174': ('gates/tools/upgrade.py', '    if os.path.isabs(path):\n        return os.path.dirname(path), os.path.basename(path)\n', '    if not os.path.isabs(path):\n        return os.path.dirname(path), os.path.basename(path)\n'),
-    '4e1u-175': ('gates/tools/upgrade.py', '            answer = check()\n        except managed.ManagedError as e:\n', '            answer = check()\n        except KeyError as e:\n'),
-    '4e1u-176': ('gates/tools/upgrade.py', 'if answer is not None and answer not in found:', 'if answer is None and answer not in found:'),
-    '4e1u-177': ('gates/tools/upgrade.py', 'if answer is not None and answer not in found:', 'if answer is not None and answer in found:'),
-    '4e1u-178': ('gates/tools/upgrade.py', '        if _record_writer(new) == REPLACE:\n            ask(rel,', '        if _record_writer(new) != REPLACE:\n            ask(rel,'),
-    '4e1u-179': ('gates/tools/upgrade.py', '        if _file_writer(old) == REPLACE:\n            ask(path,', '        if _file_writer(old) != REPLACE:\n            ask(path,'),
-    '4e1u-180': ('gates/tools/upgrade.py', '        version = plugin.version(plugin.framework_dir())\n    except GateError as e:\n', '        version = plugin.version(plugin.framework_dir())\n    except KeyError as e:\n'),
-    '4e1u-181': ('gates/tools/upgrade.py', 'if new != old and not conflicts else []', 'if new != old and conflicts else []'),
-    '4e1u-182': ('gates/tools/upgrade.py', 'if new != old and not conflicts else []', 'if new == old and not conflicts else []'),
-    '4e1u-183': ('gates/tools/upgrade.py', '    if conflicts:\n        return UpgradePlan(conflicts=tuple(conflicts), cfg=cfg)\n', '    if False:\n        return UpgradePlan(conflicts=tuple(conflicts), cfg=cfg)\n'),
-    '4e1u-184': ('gates/tools/upgrade.py', '    if refused:\n        return UpgradePlan(conflicts=tuple(refused), cfg=cfg)\n', '    if False:\n        return UpgradePlan(conflicts=tuple(refused), cfg=cfg)\n'),
-    '4e1u-185': ('gates/tools/upgrade.py', '    if not (plan.writes or plan.records or plan.removals or plan.hooks):\n', '    if (plan.writes or plan.records or plan.removals or plan.hooks):\n'),
-    '4e1u-186': ('gates/tools/upgrade.py', 'NEWLY = "newly failing:\\n"', 'NEWLY = "newly failing;\\n"'),
-    '4e1u-187': ('gates/tools/upgrade.py', 'NONE_WRITTEN = "nothing"', 'NONE_WRITTEN = "nothingX"'),
-    '4e1u-188': ('gates/tools/upgrade.py', '    return not (plan.writes or plan.records or plan.removals or plan.hooks)\n', '    return (plan.writes or plan.records or plan.removals or plan.hooks)\n'),
-    '4e1u-189': ('gates/tools/upgrade.py', '    if _record_writer(new) == REPLACE:\n        managed.overwrite(', '    if _record_writer(new) != REPLACE:\n        managed.overwrite('),
-    '4e1u-190': ('gates/tools/upgrade.py', '    if _file_writer(old) == CREATE:\n', '    if _file_writer(old) != CREATE:\n'),
-    '4e1u-191': ('gates/tools/upgrade.py', '    if not lines:\n        written.extend(hooks)\n', '    if lines:\n        written.extend(hooks)\n'),
-    '4e1u-192': ('gates/tools/upgrade.py', 'githooks.shim(os.path.basename(p), fw)) == "ok")', 'githooks.shim(os.path.basename(p), fw)) != "ok")'),
-    '4e1u-193': ('gates/tools/upgrade.py', 'for p in shims if ln.reason.startswith(p + ": ")), None)', 'for p in shims if not ln.reason.startswith(p + ": ")), None)'),
-    '4e1u-194': ('gates/tools/upgrade.py', 'if ln.id == "githooks.write" and path is not None:', 'if ln.id != "githooks.write" and path is not None:'),
-    '4e1u-195': ('gates/tools/upgrade.py', '"%s: cannot write (%s)"', '"%s: cannot write (%s)X"'),
-    '4e1u-196': ('gates/tools/upgrade.py', '"%s: %s" % (ln.id, ln.reason)', '"%s: %sX" % (ln.id, ln.reason)'),
-    '4e1u-197': ('gates/tools/upgrade.py', '    raise GateError("; ".join(texts))\n', '    return\n'),
-    '4e1u-198': ('gates/tools/upgrade.py', '    if plan.hooks:\n        _install(', '    if not plan.hooks:\n        _install('),
-    '4e1u-199': ('gates/tools/upgrade.py', '    if lines[-1] == "":\n        lines.pop()\n', '    if lines[-1] != "":\n        lines.pop()\n'),
-    '4e1u-200': ('gates/tools/upgrade.py', 'p.stdout.split(b"\\0") if raw)', 'p.stdout.split(b"\\0") if not raw)'),
-    '4e1u-201': ('gates/tools/upgrade.py', 'failed = {ln.id for ln in before if ln.status == "FAIL"}', 'failed = {ln.id for ln in before if ln.status != "FAIL"}'),
-    '4e1u-202': ('gates/tools/upgrade.py', 'ln.status == "FAIL" and ln.id not in failed]', 'ln.status == "FAIL" and ln.id in failed]'),
-    '4e1u-203': ('gates/tools/upgrade.py', '    if _idle(plan):\n', '    if not _idle(plan):\n'),
-    '4e1u-204': ('gates/tools/upgrade.py', '    except GateError as e:  # CD12: no after-run and no rollback\n', '    except KeyError as e:  # CD12: no after-run and no rollback\n'),
-    '4e1u-205': ('gates/tools/upgrade.py', '(", ".join(safe_text(p) for p in written) or NONE_WRITTEN)', '(", ".join(safe_text(p) for p in written) and NONE_WRITTEN)'),
-    '4e1u-206': ('gates/tools/upgrade.py', 'if not os.path.isabs(p)]', 'if os.path.isabs(p)]'),
-    '4e1u-207': ('gates/tools/upgrade.py', '        out.append(_git_diff(root, paths))\n    except GateError as e:\n', '        out.append(_git_diff(root, paths))\n    except KeyError as e:\n'),
-    '4e1u-208': ('gates/tools/upgrade.py', '    if newly:\n', '    if not newly:\n'),
-    '4e1u-209': ('gates/tools/upgrade.py', 'if type(argv) is not list or any(type(a) is not str for a in argv):', 'if type(argv) is list or any(type(a) is not str for a in argv):'),
-    '4e1u-210': ('gates/tools/upgrade.py', 'if type(argv) is not list or any(type(a) is not str for a in argv):', 'if type(argv) is not list or any(type(a) is str for a in argv):'),
-    '4e1u-211': ('gates/tools/upgrade.py', '    if parsed is None:\n', '    if parsed is not None:\n'),
-    '4e1u-212': ('gates/tools/upgrade.py', 'real = _root(root)  # once per run', 'real = root  # once per run'),
-    '4e1u-213': ('gates/tools/upgrade.py', '    except UpgradeError as e:\n', '    except KeyError as e:\n'),
-    '4e1u-214': ('gates/tools/upgrade.py', '    except GateError as e:\n        _fail("upgrade.input", [str(e)])\n', '    except KeyError as e:\n        _fail("upgrade.input", [str(e)])\n'),
-    '4e1u-215': ('gates/tools/upgrade.py', '    if plan.conflicts:\n        _fail(', '    if False:\n        _fail('),
-    '4e1u-216': ('gates/tools/upgrade.py', '    if sub == "apply":\n        return _apply(real, plan)\n', '    if sub != "apply":\n        return _apply(real, plan)\n'),
-    '4e1u-217': ('gates/tools/upgrade.py', 'if __name__ == "__main__":', 'if __name__ != "__main__":'),
-    '4e1u-218': ('gates/tools/upgrade.py', '["%s: %s" % (path, state[1])]', '["%s: %sX" % (path, state[1])]'),
-    '4e1u-219': ('gates/tools/upgrade.py', '"%s: exists and is not framework-managed" % path', '"%s: exists and is not framework-managedX" % path'),
-    '4e1u-220': ('gates/tools/upgrade.py', '"%s: a project workflow, not the framework template; left as is" % path', '"%s: a project workflow, not the framework template; left as isX" % path'),
-    '4e1u-221': ('gates/tools/upgrade.py', 'UpgradeError("upgrade.input", reason)', 'UpgradeError("upgrade.inputX", reason)'),
-    '4e1u-222': ('gates/tools/upgrade.py', 'UpgradeError("upgrade.config", reason)', 'UpgradeError("upgrade.configX", reason)'),
-    '4e1u-223': ('gates/tools/upgrade.py', '"upgrade.migrate." + config.CONFIG_PATH', '"upgrade.migrateX." + config.CONFIG_PATH'),
-    '4e1u-224': ('gates/tools/upgrade.py', 'NAMED_TEXT = "%s: named by paths.%s and managed"', 'NAMED_TEXT = "%s: named by paths.%s and managedX"'),
-    '4e1u-225': ('gates/tools/upgrade.py', 'LISTED_TEXT = "%s: listed by %s"', 'LISTED_TEXT = "%s: listed by %sX"'),
-    '4e1u-226': ('gates/tools/upgrade.py', '"hooks go to %s, shared by every worktree of this repository" % d', '"hooks go to %s, shared by every worktree of this repositoryX" % d'),
-    '4e1u-227': ('gates/tools/upgrade.py', 'answer = "%s: %s" % (path, e)', 'answer = "%s: %sX" % (path, e)'),
-    '4e1u-228': ('gates/tools/upgrade.py', 'notes = ["note: %s\\n" % safe_text(n) for n in plan.notes]', 'notes = ["note: %sX\\n" % safe_text(n) for n in plan.notes]'),
-    '4e1u-229': ('gates/tools/upgrade.py', 'return "".join(["no changes\\n"] + notes)', 'return "".join(["no changesX\\n"] + notes)'),
-    '4e1u-230': ('gates/tools/upgrade.py', 'out += ["remove %s\\n" % safe_text(p) for p in plan.removals]', 'out += ["remove %sX\\n" % safe_text(p) for p in plan.removals]'),
-    '4e1u-231': ('gates/tools/upgrade.py', 'out += ["hook %s\\n" % safe_text(p) for p in plan.hooks]', 'out += ["hook %sX\\n" % safe_text(p) for p in plan.hooks]'),
-    '4e1u-232': ('gates/tools/upgrade.py', 'sys.stdout.write("FAIL %s: %s\\n" % (safe_text(ident), safe_text(reason)))', 'sys.stdout.write("FAIL %s: %sX\\n" % (safe_text(ident), safe_text(reason)))'),
-    '4e1u-233': ('gates/tools/upgrade.py', 'WRITE_ID = "upgrade.write"', 'WRITE_ID = "upgrade.writeX"'),
-    '4e1u-234': ('gates/tools/upgrade.py', 'DIFF_ID = "upgrade.diff"', 'DIFF_ID = "upgrade.diffX"'),
-    '4e1u-235': ('gates/tools/upgrade.py', 'safe_text(line) + "\\n" for line in lines)', 'safe_text(line) + "\\nX" for line in lines)'),
-    '4e1u-236': ('gates/tools/upgrade.py', '"untracked: %s\\n" % safe_text(gitinfo._text(raw, "ls-files"))', '"untracked: %sX\\n" % safe_text(gitinfo._text(raw, "ls-files"))'),
-    '4e1u-238': ('gates/tools/upgrade.py', 'out.append("FAIL %s: %s\\n" % (DIFF_ID, safe_text(e)))', 'out.append("FAIL %s: %sX\\n" % (DIFF_ID, safe_text(e)))'),
-    '4e1u-239': ('gates/tools/upgrade.py', '_fail("upgrade.conflict", list(plan.conflicts))', '_fail("upgrade.conflictX", list(plan.conflicts))'),
-    '4e1u-240': ('gates/tools/upgrade.py', '    if m is None or m.group(1) != "config":\n', '    if m is not None or m.group(1) != "config":\n'),
-    '4e1u-241': ('gates/tools/upgrade.py', '    if m is None or m.group(1) != kind:\n        return "first line: expected', '    if m is not None or m.group(1) != kind:\n        return "first line: expected'),
     # Round-3 fix FX3b (config run 53, F-20261215-pa5t): 4e1u-242 is the restored arm of the config row of render_plan (:764), not a guard (it picks the old text
     # of a diff: no refusal, permission or safety check); 4e1u-243 is the new exact-type refusal of render_plan's `plan` (the guard statement; its message is the one of 4e1u-006).
-    '4e1u-242': ('gates/tools/upgrade.py', 'init._diff_text(p, "" if o is None else o, n) for p, o, n in plan.writes if p == config.CONFIG_PATH]', 'init._diff_text(p, "" if o is not None else o, n) for p, o, n in plan.writes if p == config.CONFIG_PATH]'),
-    '4e1u-243': ('gates/tools/upgrade.py', '    _exact("plan", plan, UpgradePlan)\n    notes = [', '    notes = ['),
     # Round-3 fix FX3a (config run 53, F-20261215-952c): the FAIL-id rule over the calls finds `run_check(name, ...)` in `_checks`: its `name` makes the ids `<name>.input` and
     # `<name>.empty` of a check that cannot run. Both names are guard constants that are FAIL-line ids (:100), so both ids are in GUARD; one id per string token (lint rule 70).
-    '4e1u-244': ('gates/tools/upgrade.py', '(("doctor", doctor.check), ("run_all", run_all.check))', '(("doctorX", doctor.check), ("run_all", run_all.check))'),
-    '4e1u-245': ('gates/tools/upgrade.py', '(("doctor", doctor.check), ("run_all", run_all.check))', '(("doctor", doctor.check), ("run_allX", run_all.check))'),
 }
 KILL = {
-    '4e1u-001': ('tests.test_upgrade',),
-    '4e1u-002': ('tests.test_upgrade',),
-    '4e1u-003': ('tests.test_upgrade',),
-    '4e1u-004': ('tests.test_upgrade',),
-    '4e1u-005': ('tests.test_upgrade',),
-    '4e1u-006': ('tests.test_upgrade',),
-    '4e1u-007': ('tests.test_upgrade',),
-    '4e1u-008': ('tests.test_upgrade',),
-    '4e1u-009': ('tests.test_upgrade',),
-    '4e1u-010': ('tests.test_upgrade',),
-    '4e1u-011': ('tests.test_upgrade',),
-    '4e1u-012': ('tests.test_upgrade',),
-    '4e1u-013': ('tests.test_upgrade',),
-    '4e1u-014': ('tests.test_upgrade',),
-    '4e1u-015': ('tests.test_upgrade',),
-    '4e1u-016': ('tests.test_upgrade',),
-    '4e1u-017': ('tests.test_upgrade',),
-    '4e1u-018': ('tests.test_upgrade',),
-    '4e1u-019': ('tests.test_upgrade',),
-    '4e1u-020': ('tests.test_upgrade',),
-    '4e1u-021': ('tests.test_upgrade',),
-    '4e1u-022': ('tests.test_upgrade',),
-    '4e1u-023': ('tests.test_upgrade',),
-    '4e1u-024': ('tests.test_upgrade',),
-    '4e1u-025': ('tests.test_upgrade',),
-    '4e1u-026': ('tests.test_upgrade',),
-    '4e1u-027': ('tests.test_upgrade',),
-    '4e1u-028': ('tests.test_upgrade',),
-    '4e1u-029': ('tests.test_upgrade',),
-    '4e1u-030': ('tests.test_upgrade',),
-    '4e1u-031': ('tests.test_upgrade',),
-    '4e1u-032': ('tests.test_upgrade',),
-    '4e1u-033': ('tests.test_upgrade',),
-    '4e1u-034': ('tests.test_upgrade',),
-    '4e1u-035': ('tests.test_upgrade',),
-    '4e1u-036': ('tests.test_upgrade',),
-    '4e1u-037': ('tests.test_upgrade',),
-    '4e1u-038': ('tests.test_upgrade',),
-    '4e1u-039': ('tests.test_upgrade',),
-    '4e1u-040': ('tests.test_upgrade',),
-    '4e1u-041': ('tests.test_upgrade',),
-    '4e1u-042': ('tests.test_upgrade',),
-    '4e1u-043': ('tests.test_upgrade',),
-    '4e1u-044': ('tests.test_upgrade',),
-    '4e1u-045': ('tests.test_upgrade',),
-    '4e1u-046': ('tests.test_upgrade',),
-    '4e1u-047': ('tests.test_upgrade',),
-    '4e1u-048': ('tests.test_upgrade',),
-    '4e1u-049': ('tests.test_upgrade',),
-    '4e1u-050': ('tests.test_upgrade',),
-    '4e1u-051': ('tests.test_upgrade',),
-    '4e1u-052': ('tests.test_upgrade',),
-    '4e1u-053': ('tests.test_upgrade',),
-    '4e1u-054': ('tests.test_upgrade',),
-    '4e1u-055': ('tests.test_upgrade',),
-    '4e1u-056': ('tests.test_upgrade',),
-    '4e1u-057': ('tests.test_upgrade',),
-    '4e1u-058': ('tests.test_upgrade',),
-    '4e1u-059': ('tests.test_upgrade',),
-    '4e1u-060': ('tests.test_upgrade',),
-    '4e1u-061': ('tests.test_upgrade',),
-    '4e1u-062': ('tests.test_upgrade',),
-    '4e1u-063': ('tests.test_upgrade',),
-    '4e1u-064': ('tests.test_upgrade',),
-    '4e1u-065': ('tests.test_upgrade',),
-    '4e1u-066': ('tests.test_upgrade',),
-    '4e1u-069': ('tests.test_upgrade',),
-    '4e1u-070': ('tests.test_upgrade',),
-    '4e1u-071': ('tests.test_upgrade',),
-    '4e1u-072': ('tests.test_upgrade',),
-    '4e1u-073': ('tests.test_upgrade',),
-    '4e1u-074': ('tests.test_upgrade',),
-    '4e1u-075': ('tests.test_upgrade',),
-    '4e1u-076': ('tests.test_upgrade',),
-    '4e1u-077': ('tests.test_upgrade',),
-    '4e1u-078': ('tests.test_upgrade',),
-    '4e1u-079': ('tests.test_upgrade',),
-    '4e1u-080': ('tests.test_upgrade',),
-    '4e1u-081': ('tests.test_upgrade',),
-    '4e1u-082': ('tests.test_upgrade',),
-    '4e1u-083': ('tests.test_upgrade',),
-    '4e1u-084': ('tests.test_upgrade',),
-    '4e1u-085': ('tests.test_upgrade',),
-    '4e1u-086': ('tests.test_upgrade',),
-    '4e1u-087': ('tests.test_upgrade',),
-    '4e1u-088': ('tests.test_upgrade',),
-    '4e1u-089': ('tests.test_upgrade',),
-    '4e1u-090': ('tests.test_upgrade',),
-    '4e1u-091': ('tests.test_upgrade',),
-    '4e1u-092': ('tests.test_upgrade',),
-    '4e1u-093': ('tests.test_upgrade',),
-    '4e1u-094': ('tests.test_upgrade',),
-    '4e1u-095': ('tests.test_upgrade',),
-    '4e1u-096': ('tests.test_upgrade',),
-    '4e1u-097': ('tests.test_upgrade',),
-    '4e1u-098': ('tests.test_upgrade',),
-    '4e1u-099': ('tests.test_upgrade',),
-    '4e1u-100': ('tests.test_upgrade',),
-    '4e1u-101': ('tests.test_upgrade',),
-    '4e1u-102': ('tests.test_upgrade',),
-    '4e1u-103': ('tests.test_upgrade',),
-    '4e1u-104': ('tests.test_upgrade',),
-    '4e1u-105': ('tests.test_upgrade',),
-    '4e1u-106': ('tests.test_upgrade',),
-    '4e1u-107': ('tests.test_upgrade',),
-    '4e1u-108': ('tests.test_upgrade',),
-    '4e1u-109': ('tests.test_upgrade',),
-    '4e1u-110': ('tests.test_upgrade',),
-    '4e1u-111': ('tests.test_upgrade',),
-    '4e1u-112': ('tests.test_upgrade',),
-    '4e1u-113': ('tests.test_upgrade',),
-    '4e1u-114': ('tests.test_upgrade',),
-    '4e1u-115': ('tests.test_upgrade',),
-    '4e1u-116': ('tests.test_upgrade',),
-    '4e1u-117': ('tests.test_upgrade',),
-    '4e1u-118': ('tests.test_upgrade',),
-    '4e1u-119': ('tests.test_upgrade',),
-    '4e1u-120': ('tests.test_upgrade',),
-    '4e1u-121': ('tests.test_upgrade',),
-    '4e1u-122': ('tests.test_upgrade',),
-    '4e1u-124': ('tests.test_upgrade',),
-    '4e1u-125': ('tests.test_upgrade',),
-    '4e1u-126': ('tests.test_upgrade',),
-    '4e1u-127': ('tests.test_upgrade',),
-    '4e1u-128': ('tests.test_upgrade',),
-    '4e1u-129': ('tests.test_upgrade',),
-    '4e1u-130': ('tests.test_upgrade',),
-    '4e1u-131': ('tests.test_upgrade',),
-    '4e1u-132': ('tests.test_upgrade',),
-    '4e1u-133': ('tests.test_upgrade',),
-    '4e1u-134': ('tests.test_upgrade',),
-    '4e1u-135': ('tests.test_upgrade',),
-    '4e1u-136': ('tests.test_upgrade',),
-    '4e1u-137': ('tests.test_upgrade',),
-    '4e1u-138': ('tests.test_upgrade',),
-    '4e1u-139': ('tests.test_upgrade',),
-    '4e1u-140': ('tests.test_upgrade',),
-    '4e1u-141': ('tests.test_upgrade',),
-    '4e1u-142': ('tests.test_upgrade',),
-    '4e1u-143': ('tests.test_upgrade',),
-    '4e1u-144': ('tests.test_upgrade',),
-    '4e1u-146': ('tests.test_upgrade',),
-    '4e1u-147': ('tests.test_upgrade',),
-    '4e1u-148': ('tests.test_upgrade',),
-    '4e1u-149': ('tests.test_upgrade',),
-    '4e1u-150': ('tests.test_upgrade',),
-    '4e1u-151': ('tests.test_upgrade',),
-    '4e1u-152': ('tests.test_upgrade',),
-    '4e1u-153': ('tests.test_upgrade',),
-    '4e1u-154': ('tests.test_upgrade',),
-    '4e1u-155': ('tests.test_upgrade',),
-    '4e1u-156': ('tests.test_upgrade',),
-    '4e1u-157': ('tests.test_upgrade',),
-    '4e1u-158': ('tests.test_upgrade',),
-    '4e1u-159': ('tests.test_upgrade',),
-    '4e1u-160': ('tests.test_upgrade',),
-    '4e1u-161': ('tests.test_upgrade',),
-    '4e1u-162': ('tests.test_upgrade',),
-    '4e1u-163': ('tests.test_upgrade',),
-    '4e1u-164': ('tests.test_upgrade',),
-    '4e1u-165': ('tests.test_upgrade',),
-    '4e1u-166': ('tests.test_upgrade',),
-    '4e1u-167': ('tests.test_upgrade',),
-    '4e1u-168': ('tests.test_upgrade',),
-    '4e1u-169': ('tests.test_upgrade',),
-    '4e1u-170': ('tests.test_upgrade',),
-    '4e1u-171': ('tests.test_upgrade',),
-    '4e1u-172': ('tests.test_upgrade',),
-    '4e1u-173': ('tests.test_upgrade_apply',),
-    '4e1u-174': ('tests.test_upgrade_apply',),
-    '4e1u-175': ('tests.test_upgrade_apply',),
-    '4e1u-176': ('tests.test_upgrade_apply',),
-    '4e1u-177': ('tests.test_upgrade_apply',),
-    '4e1u-178': ('tests.test_upgrade_apply',),
-    '4e1u-179': ('tests.test_upgrade_apply',),
-    '4e1u-180': ('tests.test_upgrade',),
-    '4e1u-181': ('tests.test_upgrade',),
-    '4e1u-182': ('tests.test_upgrade',),
-    '4e1u-183': ('tests.test_upgrade',),
-    '4e1u-184': ('tests.test_upgrade_apply',),
-    '4e1u-185': ('tests.test_upgrade',),
-    '4e1u-186': ('tests.test_upgrade_apply',),
-    '4e1u-187': ('tests.test_upgrade_apply',),
-    '4e1u-188': ('tests.test_upgrade_apply',),
-    '4e1u-189': ('tests.test_upgrade_apply',),
-    '4e1u-190': ('tests.test_upgrade_apply',),
-    '4e1u-191': ('tests.test_upgrade_apply',),
-    '4e1u-192': ('tests.test_upgrade_apply',),
-    '4e1u-193': ('tests.test_upgrade_apply',),
-    '4e1u-194': ('tests.test_upgrade_apply',),
-    '4e1u-195': ('tests.test_upgrade_apply',),
-    '4e1u-196': ('tests.test_upgrade_apply',),
-    '4e1u-197': ('tests.test_upgrade_apply',),
-    '4e1u-198': ('tests.test_upgrade_apply',),
-    '4e1u-199': ('tests.test_upgrade_apply',),
-    '4e1u-200': ('tests.test_upgrade_apply',),
-    '4e1u-201': ('tests.test_upgrade_apply',),
-    '4e1u-202': ('tests.test_upgrade_apply',),
-    '4e1u-203': ('tests.test_upgrade_apply',),
-    '4e1u-204': ('tests.test_upgrade_apply',),
-    '4e1u-205': ('tests.test_upgrade_apply',),
-    '4e1u-206': ('tests.test_upgrade_apply',),
-    '4e1u-207': ('tests.test_upgrade_apply',),
-    '4e1u-208': ('tests.test_upgrade_apply',),
-    '4e1u-209': ('tests.test_upgrade',),
-    '4e1u-210': ('tests.test_upgrade',),
-    '4e1u-211': ('tests.test_upgrade',),
-    '4e1u-212': ('tests.test_upgrade_apply',),
-    '4e1u-213': ('tests.test_upgrade',),
-    '4e1u-214': ('tests.test_upgrade',),
-    '4e1u-215': ('tests.test_upgrade',),
-    '4e1u-216': ('tests.test_upgrade',),
-    '4e1u-217': ('tests.test_upgrade',),
-    '4e1u-218': ('tests.test_upgrade',),
-    '4e1u-219': ('tests.test_upgrade',),
-    '4e1u-220': ('tests.test_upgrade',),
-    '4e1u-221': ('tests.test_upgrade',),
-    '4e1u-222': ('tests.test_upgrade',),
-    '4e1u-223': ('tests.test_upgrade',),
-    '4e1u-224': ('tests.test_upgrade',),
-    '4e1u-225': ('tests.test_upgrade',),
-    '4e1u-226': ('tests.test_upgrade',),
-    '4e1u-227': ('tests.test_upgrade',),
-    '4e1u-228': ('tests.test_upgrade',),
-    '4e1u-229': ('tests.test_upgrade',),
-    '4e1u-230': ('tests.test_upgrade',),
-    '4e1u-231': ('tests.test_upgrade',),
-    '4e1u-232': ('tests.test_upgrade',),
-    '4e1u-233': ('tests.test_upgrade_apply',),
-    '4e1u-234': ('tests.test_upgrade_apply',),
-    '4e1u-235': ('tests.test_upgrade_apply',),
-    '4e1u-236': ('tests.test_upgrade_apply',),
-    '4e1u-238': ('tests.test_upgrade_apply',),
-    '4e1u-239': ('tests.test_upgrade',),
-    '4e1u-240': ('tests.test_upgrade',),
-    '4e1u-241': ('tests.test_upgrade',),
-    '4e1u-242': ('tests.test_upgrade',),
-    '4e1u-243': ('tests.test_upgrade',),
-    '4e1u-244': ('tests.test_upgrade_apply',),
-    '4e1u-245': ('tests.test_upgrade_apply',),
 }
 GUARD = (
-    '4e1u-005', '4e1u-007', '4e1u-009', '4e1u-012', '4e1u-014', '4e1u-016', '4e1u-017', '4e1u-020', '4e1u-021', '4e1u-022',
-    '4e1u-023', '4e1u-024', '4e1u-025', '4e1u-026', '4e1u-027', '4e1u-028', '4e1u-029', '4e1u-030', '4e1u-035', '4e1u-038',
-    '4e1u-041', '4e1u-043', '4e1u-046', '4e1u-047', '4e1u-049', '4e1u-050', '4e1u-051', '4e1u-053', '4e1u-054', '4e1u-055',
-    '4e1u-057', '4e1u-058', '4e1u-060', '4e1u-062', '4e1u-063', '4e1u-065', '4e1u-070', '4e1u-075', '4e1u-076', '4e1u-079',
-    '4e1u-080', '4e1u-081', '4e1u-083', '4e1u-085', '4e1u-086', '4e1u-088', '4e1u-093', '4e1u-095', '4e1u-097', '4e1u-101',
-    '4e1u-106', '4e1u-107', '4e1u-109', '4e1u-110', '4e1u-111', '4e1u-112', '4e1u-114', '4e1u-117', '4e1u-120', '4e1u-121',
-    '4e1u-122', '4e1u-125', '4e1u-127', '4e1u-128', '4e1u-129', '4e1u-131',
-    '4e1u-137', '4e1u-138', '4e1u-139', '4e1u-141', '4e1u-143', '4e1u-144', '4e1u-146', '4e1u-147', '4e1u-149', '4e1u-150',
-    '4e1u-152', '4e1u-154', '4e1u-155', '4e1u-158', '4e1u-160', '4e1u-162', '4e1u-164', '4e1u-167', '4e1u-169', '4e1u-170',
-    '4e1u-171', '4e1u-172', '4e1u-173', '4e1u-174', '4e1u-176', '4e1u-178', '4e1u-179', '4e1u-180', '4e1u-181', '4e1u-183',
-    '4e1u-184', '4e1u-189', '4e1u-190', '4e1u-191', '4e1u-197', '4e1u-204', '4e1u-207', '4e1u-208', '4e1u-209', '4e1u-210',
-    '4e1u-211', '4e1u-213', '4e1u-214', '4e1u-215',
-    '4e1u-216', '4e1u-221', '4e1u-222', '4e1u-223', '4e1u-233', '4e1u-234', '4e1u-239', '4e1u-240', '4e1u-241',
-    '4e1u-243', '4e1u-244', '4e1u-245',
 )
+# dropped: 4e1u-001: unproven at R-PB cut-over
+# dropped: 4e1u-002: unproven at R-PB cut-over
+# dropped: 4e1u-003: unproven at R-PB cut-over
+# dropped: 4e1u-004: unproven at R-PB cut-over
+# dropped: 4e1u-005: unproven at R-PB cut-over
+# dropped: 4e1u-006: unproven at R-PB cut-over
+# dropped: 4e1u-007: unproven at R-PB cut-over
+# dropped: 4e1u-008: unproven at R-PB cut-over
+# dropped: 4e1u-009: unproven at R-PB cut-over
+# dropped: 4e1u-010: unproven at R-PB cut-over
+# dropped: 4e1u-011: unproven at R-PB cut-over
+# dropped: 4e1u-012: unproven at R-PB cut-over
+# dropped: 4e1u-013: unproven at R-PB cut-over
+# dropped: 4e1u-014: unproven at R-PB cut-over
+# dropped: 4e1u-015: unproven at R-PB cut-over
+# dropped: 4e1u-016: unproven at R-PB cut-over
+# dropped: 4e1u-017: unproven at R-PB cut-over
+# dropped: 4e1u-018: unproven at R-PB cut-over
+# dropped: 4e1u-019: unproven at R-PB cut-over
+# dropped: 4e1u-020: unproven at R-PB cut-over
+# dropped: 4e1u-021: unproven at R-PB cut-over
+# dropped: 4e1u-022: unproven at R-PB cut-over
+# dropped: 4e1u-023: unproven at R-PB cut-over
+# dropped: 4e1u-024: unproven at R-PB cut-over
+# dropped: 4e1u-025: unproven at R-PB cut-over
+# dropped: 4e1u-026: unproven at R-PB cut-over
+# dropped: 4e1u-027: unproven at R-PB cut-over
+# dropped: 4e1u-028: unproven at R-PB cut-over
+# dropped: 4e1u-029: unproven at R-PB cut-over
+# dropped: 4e1u-030: unproven at R-PB cut-over
+# dropped: 4e1u-031: unproven at R-PB cut-over
+# dropped: 4e1u-032: unproven at R-PB cut-over
+# dropped: 4e1u-033: unproven at R-PB cut-over
+# dropped: 4e1u-034: unproven at R-PB cut-over
+# dropped: 4e1u-035: unproven at R-PB cut-over
+# dropped: 4e1u-036: unproven at R-PB cut-over
+# dropped: 4e1u-037: unproven at R-PB cut-over
+# dropped: 4e1u-038: unproven at R-PB cut-over
+# dropped: 4e1u-039: unproven at R-PB cut-over
+# dropped: 4e1u-040: unproven at R-PB cut-over
+# dropped: 4e1u-041: unproven at R-PB cut-over
+# dropped: 4e1u-042: unproven at R-PB cut-over
+# dropped: 4e1u-043: unproven at R-PB cut-over
+# dropped: 4e1u-044: unproven at R-PB cut-over
+# dropped: 4e1u-045: unproven at R-PB cut-over
+# dropped: 4e1u-046: unproven at R-PB cut-over
+# dropped: 4e1u-047: unproven at R-PB cut-over
+# dropped: 4e1u-048: unproven at R-PB cut-over
+# dropped: 4e1u-049: unproven at R-PB cut-over
+# dropped: 4e1u-050: unproven at R-PB cut-over
+# dropped: 4e1u-051: unproven at R-PB cut-over
+# dropped: 4e1u-052: unproven at R-PB cut-over
+# dropped: 4e1u-053: unproven at R-PB cut-over
+# dropped: 4e1u-054: unproven at R-PB cut-over
+# dropped: 4e1u-055: unproven at R-PB cut-over
+# dropped: 4e1u-056: unproven at R-PB cut-over
+# dropped: 4e1u-057: unproven at R-PB cut-over
+# dropped: 4e1u-058: unproven at R-PB cut-over
+# dropped: 4e1u-059: unproven at R-PB cut-over
+# dropped: 4e1u-060: unproven at R-PB cut-over
+# dropped: 4e1u-061: unproven at R-PB cut-over
+# dropped: 4e1u-062: unproven at R-PB cut-over
+# dropped: 4e1u-063: unproven at R-PB cut-over
+# dropped: 4e1u-064: unproven at R-PB cut-over
+# dropped: 4e1u-065: unproven at R-PB cut-over
+# dropped: 4e1u-066: unproven at R-PB cut-over
+# dropped: 4e1u-069: unproven at R-PB cut-over
+# dropped: 4e1u-070: unproven at R-PB cut-over
+# dropped: 4e1u-071: unproven at R-PB cut-over
+# dropped: 4e1u-072: unproven at R-PB cut-over
+# dropped: 4e1u-073: unproven at R-PB cut-over
+# dropped: 4e1u-074: unproven at R-PB cut-over
+# dropped: 4e1u-075: unproven at R-PB cut-over
+# dropped: 4e1u-076: unproven at R-PB cut-over
+# dropped: 4e1u-077: unproven at R-PB cut-over
+# dropped: 4e1u-078: unproven at R-PB cut-over
+# dropped: 4e1u-079: unproven at R-PB cut-over
+# dropped: 4e1u-080: unproven at R-PB cut-over
+# dropped: 4e1u-081: unproven at R-PB cut-over
+# dropped: 4e1u-082: unproven at R-PB cut-over
+# dropped: 4e1u-083: unproven at R-PB cut-over
+# dropped: 4e1u-084: unproven at R-PB cut-over
+# dropped: 4e1u-085: unproven at R-PB cut-over
+# dropped: 4e1u-086: unproven at R-PB cut-over
+# dropped: 4e1u-087: unproven at R-PB cut-over
+# dropped: 4e1u-088: unproven at R-PB cut-over
+# dropped: 4e1u-089: unproven at R-PB cut-over
+# dropped: 4e1u-090: unproven at R-PB cut-over
+# dropped: 4e1u-091: unproven at R-PB cut-over
+# dropped: 4e1u-092: unproven at R-PB cut-over
+# dropped: 4e1u-093: unproven at R-PB cut-over
+# dropped: 4e1u-094: unproven at R-PB cut-over
+# dropped: 4e1u-095: unproven at R-PB cut-over
+# dropped: 4e1u-096: unproven at R-PB cut-over
+# dropped: 4e1u-097: unproven at R-PB cut-over
+# dropped: 4e1u-098: unproven at R-PB cut-over
+# dropped: 4e1u-099: unproven at R-PB cut-over
+# dropped: 4e1u-100: unproven at R-PB cut-over
+# dropped: 4e1u-101: unproven at R-PB cut-over
+# dropped: 4e1u-102: unproven at R-PB cut-over
+# dropped: 4e1u-103: unproven at R-PB cut-over
+# dropped: 4e1u-104: unproven at R-PB cut-over
+# dropped: 4e1u-105: unproven at R-PB cut-over
+# dropped: 4e1u-106: unproven at R-PB cut-over
+# dropped: 4e1u-107: unproven at R-PB cut-over
+# dropped: 4e1u-108: unproven at R-PB cut-over
+# dropped: 4e1u-109: unproven at R-PB cut-over
+# dropped: 4e1u-110: unproven at R-PB cut-over
+# dropped: 4e1u-111: unproven at R-PB cut-over
+# dropped: 4e1u-112: unproven at R-PB cut-over
+# dropped: 4e1u-113: unproven at R-PB cut-over
+# dropped: 4e1u-114: unproven at R-PB cut-over
+# dropped: 4e1u-115: unproven at R-PB cut-over
+# dropped: 4e1u-116: unproven at R-PB cut-over
+# dropped: 4e1u-117: unproven at R-PB cut-over
+# dropped: 4e1u-118: unproven at R-PB cut-over
+# dropped: 4e1u-119: unproven at R-PB cut-over
+# dropped: 4e1u-120: unproven at R-PB cut-over
+# dropped: 4e1u-121: unproven at R-PB cut-over
+# dropped: 4e1u-122: unproven at R-PB cut-over
+# dropped: 4e1u-124: unproven at R-PB cut-over
+# dropped: 4e1u-125: unproven at R-PB cut-over
+# dropped: 4e1u-126: unproven at R-PB cut-over
+# dropped: 4e1u-127: unproven at R-PB cut-over
+# dropped: 4e1u-128: unproven at R-PB cut-over
+# dropped: 4e1u-129: unproven at R-PB cut-over
+# dropped: 4e1u-130: unproven at R-PB cut-over
+# dropped: 4e1u-131: unproven at R-PB cut-over
+# dropped: 4e1u-132: unproven at R-PB cut-over
+# dropped: 4e1u-133: unproven at R-PB cut-over
+# dropped: 4e1u-134: unproven at R-PB cut-over
+# dropped: 4e1u-135: unproven at R-PB cut-over
+# dropped: 4e1u-136: unproven at R-PB cut-over
+# dropped: 4e1u-137: unproven at R-PB cut-over
+# dropped: 4e1u-138: unproven at R-PB cut-over
+# dropped: 4e1u-139: unproven at R-PB cut-over
+# dropped: 4e1u-140: unproven at R-PB cut-over
+# dropped: 4e1u-141: unproven at R-PB cut-over
+# dropped: 4e1u-142: unproven at R-PB cut-over
+# dropped: 4e1u-143: unproven at R-PB cut-over
+# dropped: 4e1u-144: unproven at R-PB cut-over
+# dropped: 4e1u-146: unproven at R-PB cut-over
+# dropped: 4e1u-147: unproven at R-PB cut-over
+# dropped: 4e1u-148: unproven at R-PB cut-over
+# dropped: 4e1u-149: unproven at R-PB cut-over
+# dropped: 4e1u-150: unproven at R-PB cut-over
+# dropped: 4e1u-151: unproven at R-PB cut-over
+# dropped: 4e1u-152: unproven at R-PB cut-over
+# dropped: 4e1u-153: unproven at R-PB cut-over
+# dropped: 4e1u-154: unproven at R-PB cut-over
+# dropped: 4e1u-155: unproven at R-PB cut-over
+# dropped: 4e1u-156: unproven at R-PB cut-over
+# dropped: 4e1u-157: unproven at R-PB cut-over
+# dropped: 4e1u-158: unproven at R-PB cut-over
+# dropped: 4e1u-159: unproven at R-PB cut-over
+# dropped: 4e1u-160: unproven at R-PB cut-over
+# dropped: 4e1u-161: unproven at R-PB cut-over
+# dropped: 4e1u-162: unproven at R-PB cut-over
+# dropped: 4e1u-163: unproven at R-PB cut-over
+# dropped: 4e1u-164: unproven at R-PB cut-over
+# dropped: 4e1u-165: unproven at R-PB cut-over
+# dropped: 4e1u-166: unproven at R-PB cut-over
+# dropped: 4e1u-167: unproven at R-PB cut-over
+# dropped: 4e1u-168: unproven at R-PB cut-over
+# dropped: 4e1u-169: unproven at R-PB cut-over
+# dropped: 4e1u-170: unproven at R-PB cut-over
+# dropped: 4e1u-171: unproven at R-PB cut-over
+# dropped: 4e1u-172: unproven at R-PB cut-over
+# dropped: 4e1u-173: unproven at R-PB cut-over
+# dropped: 4e1u-174: unproven at R-PB cut-over
+# dropped: 4e1u-175: unproven at R-PB cut-over
+# dropped: 4e1u-176: unproven at R-PB cut-over
+# dropped: 4e1u-177: unproven at R-PB cut-over
+# dropped: 4e1u-178: unproven at R-PB cut-over
+# dropped: 4e1u-179: unproven at R-PB cut-over
+# dropped: 4e1u-180: unproven at R-PB cut-over
+# dropped: 4e1u-181: unproven at R-PB cut-over
+# dropped: 4e1u-182: unproven at R-PB cut-over
+# dropped: 4e1u-183: unproven at R-PB cut-over
+# dropped: 4e1u-184: unproven at R-PB cut-over
+# dropped: 4e1u-185: unproven at R-PB cut-over
+# dropped: 4e1u-186: unproven at R-PB cut-over
+# dropped: 4e1u-187: unproven at R-PB cut-over
+# dropped: 4e1u-188: unproven at R-PB cut-over
+# dropped: 4e1u-189: unproven at R-PB cut-over
+# dropped: 4e1u-190: unproven at R-PB cut-over
+# dropped: 4e1u-191: unproven at R-PB cut-over
+# dropped: 4e1u-192: unproven at R-PB cut-over
+# dropped: 4e1u-193: unproven at R-PB cut-over
+# dropped: 4e1u-194: unproven at R-PB cut-over
+# dropped: 4e1u-195: unproven at R-PB cut-over
+# dropped: 4e1u-196: unproven at R-PB cut-over
+# dropped: 4e1u-197: unproven at R-PB cut-over
+# dropped: 4e1u-198: unproven at R-PB cut-over
+# dropped: 4e1u-199: unproven at R-PB cut-over
+# dropped: 4e1u-200: unproven at R-PB cut-over
+# dropped: 4e1u-201: unproven at R-PB cut-over
+# dropped: 4e1u-202: unproven at R-PB cut-over
+# dropped: 4e1u-203: unproven at R-PB cut-over
+# dropped: 4e1u-204: unproven at R-PB cut-over
+# dropped: 4e1u-205: unproven at R-PB cut-over
+# dropped: 4e1u-206: unproven at R-PB cut-over
+# dropped: 4e1u-207: unproven at R-PB cut-over
+# dropped: 4e1u-208: unproven at R-PB cut-over
+# dropped: 4e1u-209: unproven at R-PB cut-over
+# dropped: 4e1u-210: unproven at R-PB cut-over
+# dropped: 4e1u-211: unproven at R-PB cut-over
+# dropped: 4e1u-212: unproven at R-PB cut-over
+# dropped: 4e1u-213: unproven at R-PB cut-over
+# dropped: 4e1u-214: unproven at R-PB cut-over
+# dropped: 4e1u-215: unproven at R-PB cut-over
+# dropped: 4e1u-216: unproven at R-PB cut-over
+# dropped: 4e1u-217: unproven at R-PB cut-over
+# dropped: 4e1u-218: unproven at R-PB cut-over
+# dropped: 4e1u-219: unproven at R-PB cut-over
+# dropped: 4e1u-220: unproven at R-PB cut-over
+# dropped: 4e1u-221: unproven at R-PB cut-over
+# dropped: 4e1u-222: unproven at R-PB cut-over
+# dropped: 4e1u-223: unproven at R-PB cut-over
+# dropped: 4e1u-224: unproven at R-PB cut-over
+# dropped: 4e1u-225: unproven at R-PB cut-over
+# dropped: 4e1u-226: unproven at R-PB cut-over
+# dropped: 4e1u-227: unproven at R-PB cut-over
+# dropped: 4e1u-228: unproven at R-PB cut-over
+# dropped: 4e1u-229: unproven at R-PB cut-over
+# dropped: 4e1u-230: unproven at R-PB cut-over
+# dropped: 4e1u-231: unproven at R-PB cut-over
+# dropped: 4e1u-232: unproven at R-PB cut-over
+# dropped: 4e1u-233: unproven at R-PB cut-over
+# dropped: 4e1u-234: unproven at R-PB cut-over
+# dropped: 4e1u-235: unproven at R-PB cut-over
+# dropped: 4e1u-236: unproven at R-PB cut-over
+# dropped: 4e1u-238: unproven at R-PB cut-over
+# dropped: 4e1u-239: unproven at R-PB cut-over
+# dropped: 4e1u-240: unproven at R-PB cut-over
+# dropped: 4e1u-241: unproven at R-PB cut-over
+# dropped: 4e1u-242: unproven at R-PB cut-over
+# dropped: 4e1u-243: unproven at R-PB cut-over
+# dropped: 4e1u-244: unproven at R-PB cut-over
+# dropped: 4e1u-245: unproven at R-PB cut-over

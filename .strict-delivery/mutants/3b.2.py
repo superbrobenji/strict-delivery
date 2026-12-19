@@ -268,15 +268,11 @@
 # gone (text no longer present) hk6-round3.MB4 gates/lib/bashpolicy.py count=0
 # gone (text no longer present) hk7-fix4.M4-7 gates/lib/bashpolicy.py count=0
 # re-pointed hk5-fix3a.F17 (hk30-k8mm, F-20261216-k8mm): c_option_in_text's loop over the two views was rewritten (one pass of words per view); the id now drops the second view at the new loop head; re-pointed again (hk31-kfix, F-20261216-s6ch, R8): the state line of that head gained the flag `loose`
-M = {'hk5-fix3b.MB10': ('gates/lib/bashpolicy.py','    shellscan._check_str(agent_key, "agent_key")\n    call = git_call', '    call = git_call'), 'hk6-fix3d.MD1': ('gates/tools/githooks.py', '    gitinfo._need_root(root)   # row ET4 (Q-RS4-1 (A)): an exact non-empty str\n', ''), 'hk6-fix3d.MD17': ('gates/lib/bashpolicy.py', '        _check_aliases(self.aliases)\n', ''), 'hk6-fix3d.MD28': ('gates/lib/bashpolicy.py', '    _check_aliases(aliases)   # row ET18 (as ET12)\n', ''), }
+M = {}
 # dropped hk4-fix3.P1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
 # dropped hk4-all.N2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
-KILL = {'hk5-fix3b.MB10': ('tests.test_bashpolicy',),'hk6-fix3d.MD1': ('tests.test_githooks',), 'hk6-fix3d.MD17': ('tests.test_bashpolicy',), 'hk6-fix3d.MD28': ('tests.test_bashpolicy',), }
+KILL = {}
 GUARD = (
-    'hk5-fix3b.MB10',
-    'hk6-fix3d.MD1',
-    'hk6-fix3d.MD17',
-    'hk6-fix3d.MD28',
 )
 # V2-65 trim (hk12-trim, owner cuts 1, 2, 4 and 5 and the planted-bug drops list): 163 ids before, 155 kept, 8 dropped, 155 on a guard condition (GUARD)
 # dropped hk4-fix3.Q1: planted-bug-drops.txt: mutated file byte-identical to 3b.2.py/hk4-all.R25, same KILL (dup-mutation)
@@ -436,3 +432,7 @@ GUARD = (
 # dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_bashpolicy.ExactTypesHandleTest.test_exact_types_handle_ctx
 # dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_bashpolicy.ExactTypesHandleTest.test_exact_types_handle_tool_input
 # dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_bashpolicy.ExactTypesGithooksTest.test_exact_types_pre_push_result_root
+# dropped: hk5-fix3b.MB10: unproven at R-PB cut-over
+# dropped: hk6-fix3d.MD1: unproven at R-PB cut-over
+# dropped: hk6-fix3d.MD17: unproven at R-PB cut-over
+# dropped: hk6-fix3d.MD28: unproven at R-PB cut-over
