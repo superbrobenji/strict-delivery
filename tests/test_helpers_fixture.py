@@ -4632,6 +4632,9 @@ LISTED_TESTS = {
     "test_claims_lib.py::StagedBlobIdTests.test_repository_without_index_file": "N-exists",
     "test_claims_cli.py::VerifyTests.test_verify_idempotent": "N-reads-mtime",
     "test_claims_cli.py::AddFlagTests.test_add_without_contradiction_writes_nothing": "N-tree-without-git",
+    # F-1 fix (Q-DOGFOOD-F1 (A), 2026-12-20): a verdict check that --help on a gate CLI leaves stdout untouched
+    # (the help text is on stderr, no FAIL line is emitted); no snapshot, no .git read.
+    "test_result.py::RunGateTest.test_run_gate_help_writes_nothing_to_stdout": "N-tree-without-git",
     "test_decisions_cli.py::Batch.test_batch_writes_nothing": "N-tree-without-git",
     "test_decisions_cli.py::Overrides.test_ask_fixed_override_writes_nothing": "N-tree-without-git",
     "test_decisions_cli.py::PlanTests.test_ask_one_option_writes_nothing": "N-tree-without-git",

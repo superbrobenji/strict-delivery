@@ -722,12 +722,16 @@ class Args(GateCase):
             self.assertEqual(self.lines(), (["FAIL schema.input: git not found on PATH; install git"], 1))
 
     def test_A4_other_arguments(self):
-        for args in (["--root", self.root, "--bogus"], ["--root", self.root, "extra"], ["--help"],
+        for args in (["--root", self.root, "--bogus"], ["--root", self.root, "extra"],
                      ["--root", self.root, "--root", self.root], ["--root", "a", "--root", "b"], ["--root", "--root"]):
             got, code = self.lines(args)
             self.assertEqual(code, 1, args)
             self.assertEqual(len(got), 1, args)
             self.assertTrue(got[0].startswith("FAIL schema.input: "), got)
+        # Q-DOGFOOD-F1 (A), 2026-12-20: --help/-h on a gate CLI exits 0 with no FAIL line (help text on stderr).
+        for argv in (["--help"], ["-h"]):
+            got, code = self.lines(argv)
+            self.assertEqual((got, code), ([], 0), argv)
         self.assertEqual(self.lines(["--root", self.root, "--root", self.root])[0],
                          ["FAIL schema.input: invalid arguments: --root given more than once"])
         self.assertEqual(self.lines(["--root", self.root, "--bogus"])[0],
