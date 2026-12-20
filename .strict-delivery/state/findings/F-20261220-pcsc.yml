@@ -1,0 +1,38 @@
+schema: finding/1
+id: F-20261220-pcsc
+status: open
+source: stream-program-create-report.md (block/program-create stream_controller, 2026-12-20); owner Q-PC-SCOPE (B)
+severity: LOW
+class: "spec-vs-tree-divergence: naming conventions: program 20261031-strict-delivery-framework exists as a live program (branch 20261031-strict-delivery-framework/integration local) but the 3 current streams use block/<slug> branches in <group>/<name> worktrees, not the spec's <p>/<s>/main branches in <worktrees>/<p>/<s>/main; streams.yml has absolute worktrees and each stream shares the program plan and plan-state dir"
+siblings: []
+cites:
+  - file: docs/strict-delivery/specs/2026-10-31-programs-and-streams-design.md
+    lines: 201-201
+    sha: ec41fbf3
+  - file: docs/strict-delivery/specs/2026-10-31-programs-and-streams-design.md
+    lines: 258-274
+    sha: ec41fbf3
+  - file: gates/lib/programs.py
+    lines: 85-129
+    sha: ec41fbf3
+  - file: gates/lib/programs.py
+    lines: 511-595
+    sha: ec41fbf3
+  - file: gates/lib/programs.py
+    lines: 814-870
+    sha: ec41fbf3
+repro: "with the 20261031-strict-delivery-framework/integration branch at 231ff340 as a local branch, run TMPDIR=/home/benji/claude-tmp /home/benji/.pyenv/versions/3.9.25/bin/python3 -m gates run_all in the repo; expect FAIL streams.map.20261031-strict-delivery-framework and FAIL streams.status.20261031-strict-delivery-framework among otherwise-PASS gate lines"
+owner:
+  kind: roadmap
+  plan: 2026-10-31-strict-delivery-framework
+pin: null
+ruling: "owner Q-PC-SCOPE (B), 2026-12-20: tolerate the 2 FAILs via test edits for v0.1 pre-tag; do not rename or move any worktree in this stream (block/f1-help-contract and block/docs-resume-reconcile each have running verifiers); reconcile post-tag by either renaming the current branches/worktrees to spec naming, or amending the programs-and-streams spec to allow the current convention"
+evidence:
+  - name: FAIL streams.map body (byte-for-byte)
+    text: "FAIL streams.map.20261031-strict-delivery-framework: .strict-delivery/state/plans/2026-10-31-strict-delivery-framework/breakdown.yml is missing at the tip of 20261031-strict-delivery-framework/integration; streams.0.plan: equals the program plan; streams.1.plan: the same plan as stream f1-help-contract; streams.1.plan: equals the program plan; streams.2.plan: the same plan as stream f1-help-contract; streams.2.plan: equals the program plan; worktrees: '/home/benji/projects/personal/strict-delivery-worktrees/20261110-v01' must be a relative path (an absolute path carries a home directory); owns: .strict-delivery/state/programs/20261031-strict-delivery-framework (stream program-create): overlaps the program records (program folder, decisions, findings, the program plan); owns: .strict-delivery/state/plans/2026-10-31-strict-delivery-framework/ (stream f1-help-contract) overlaps .strict-delivery/state/plans/2026-10-31-strict-delivery-framework/ (stream docs-resume-reconcile); owns: .strict-delivery/state/plans/2026-10-31-strict-delivery-framework/ (stream f1-help-contract) overlaps .strict-delivery/state/plans/2026-10-31-strict-delivery-framework/ (stream program-create); owns: .strict-delivery/state/plans/2026-10-31-strict-delivery-framework/ (stream docs-resume-reconcile) overlaps .strict-delivery/state/plans/2026-10-31-strict-delivery-framework/ (stream program-create)"
+  - name: FAIL streams.status body (byte-for-byte)
+    text: "FAIL streams.status.20261031-strict-delivery-framework: stream f1-help-contract: branch 'block/f1-help-contract' must be 20261031-strict-delivery-framework/f1-help-contract/main; stream f1-help-contract: worktree '/home/benji/projects/personal/strict-delivery-worktrees/20261110-v01/dogfood/f1-fix' must be /home/benji/projects/personal/strict-delivery-worktrees/20261110-v01/20261031-strict-delivery-framework/f1-help-contract/main; stream docs-resume-reconcile: branch 'block/docs-resume-reconcile' must be 20261031-strict-delivery-framework/docs-resume-reconcile/main; stream docs-resume-reconcile: worktree '/home/benji/projects/personal/strict-delivery-worktrees/20261110-v01/docs/resume-reconcile' must be /home/benji/projects/personal/strict-delivery-worktrees/20261110-v01/20261031-strict-delivery-framework/docs-resume-reconcile/main; stream program-create: branch 'block/program-create' must be 20261031-strict-delivery-framework/program-create/main; stream program-create: worktree '/home/benji/projects/personal/strict-delivery-worktrees/20261110-v01/program/create' must be /home/benji/projects/personal/strict-delivery-worktrees/20261110-v01/20261031-strict-delivery-framework/program-create/main"
+caused_by_change: true
+dimension: "spec-vs-tree-divergence"
+history:
+  - status: open
