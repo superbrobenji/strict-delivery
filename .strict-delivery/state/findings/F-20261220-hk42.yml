@@ -1,0 +1,27 @@
+schema: finding/1
+id: F-20261220-hk42
+status: open
+source: stream-program-create-report.md (block/program-create stream_controller, 2026-12-20); unrelated to the program-create stream's diff
+severity: LOW
+class: "test environment leakage: tests/test_hook_bash.py::InheritedClassesTest::test_LG4_22_agent and test_LG4_22_session expect FAIL hook.bash.not-git first but observe FAIL hook.bash.bypass.home first when run as part of a multi-module unittest run on 3.9.25 and 3.13.18; passes in isolation; HOME or XDG_CONFIG_HOME state leaks from an earlier test in the run"
+siblings: []
+cites:
+  - file: tests/test_hook_bash.py
+    lines: "1555-1560"
+    sha: ec41fbf3
+  - file: gates/lib/bashpolicy.py
+    lines: "all"
+    sha: ec41fbf3
+repro: "/home/benji/.pyenv/versions/3.9.25/bin/python3 /home/benji/claude-tmp/run_touched_tests.py from /home/benji/projects/personal/strict-delivery-worktrees/20261110-v01/program/create (loading tests.test_worktrees, tests.test_checkpoints_lib, tests.test_gate_checkpoint, tests.test_hook_agent, tests.test_hook_bash); test_LG4_22_agent and _session fail. In isolation (/home/benji/.pyenv/versions/3.9.25/bin/python3 /home/benji/claude-tmp/run_one_test.py tests.test_hook_bash.InheritedClassesTest.test_LG4_22_agent) each passes"
+owner:
+  kind: roadmap
+  plan: 2026-10-31-strict-delivery-framework
+pin: null
+ruling: null
+evidence: []
+caused_by_change: false
+dimension: "test environment leakage"
+history:
+  - status: open
+    sha: 2a81f670
+    by: block/program-create stream_controller 2026-12-20
