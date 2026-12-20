@@ -7,58 +7,53 @@ specs:
   - docs/strict-delivery/specs/2026-10-31-programs-and-streams-design.md
   - docs/strict-delivery/specs/2026-11-02-session-resume-and-questions-design.md
 branch: block/docs-resume
-head: TBD_SET_AT_COMMIT
-base: main at 89574d70
+head: ca67811be36a4ffb7c4e217d63e82cc422479ad0
+base: main at 42ce0d4e
 ledger: .strict-delivery/state/plans/2026-10-31-strict-delivery-framework/ledger.md
 ledger_from: 2378
 block_detail: program controller; no single block; coordinates hooks + config + docs + records + residual + release streams
-next_task: hold until live subagents hand back; on hooks 36 DONE run `gh pr merge 91 --merge --admin --match-head-commit <new-head>` under Q-MERGE-95 (a) grant; on config 64 handback ledger + dispatch config 65 per the report's resume prompt; then dispatch docs 5 (D2 owed plan text) and records 37 (investigator against main 89574d70 then R1-R3 plan rows via superpowers:writing-plans).
+next_task: "config stream-end retry verifier ab1228ee6651fceae still foreground-waiting on serialised whole-suite runs (TMPDIR=/home/benji/claude-tmp); records 40 R3 stream_controller re-dispatched after records-40-brief caveman-stub incident; owner directive 2026-12-19 realignment per realign-audit-20261219.md sequence A-G mostly applied; remaining: docs-resume reconciliation PR + records stream-end adversarial final_verifier + v0.1 tag."
 findings_in_flight:
   - F-20261219-cmzk LOW v0.1.1 follow-ups (config)
   - F-20261219-umsk LOW Rq-7 investigation, umask 0o002 teardown, pre-existing in main (config)
   - G3 open HIGHs on main (9): w4im P3.2, 57w5 5b.1, 5hn2 5b.2, gbq9 + gn7w R2.1, nhwv residual-batch-1, ebuj + s5i8 CImut-T1, 33an 3b.3-G (per v01-remaining-work.md)
-open_decisions: []
+open_decisions: []  # owner-questions-pending.md ## Open head: every Q-id listed there is marked ANSWERED (Q-DOCS-RESUME-RECONCILE (a), Q-R2-REPRICE (a), Q-TMP-INODES (a), Q-STREAM-END-RETRY (3), Q-ENV-1 (a), Q-MERGE-95 (a)); none open as of 2026-12-19. Q-DOCS-RESUME-RECONCILE (a) action pending: reconciliation PR late in v0.1.
 rulings: []
 grant:
   - Q-MERGE-95 (a) 2026-12-19 owner "merge them": --admin merge for PR #95 (used, 89574d70) and PR #91 (pending rebase after hooks 36 DONE). Per-PR grant.
 live_subagents:
-  - agent: a2c6dd1099b8f4180
-    task: hooks 36 rebase block/hooks-plg on main 89574d70 + conflict resolve + gate green + force-with-lease push + re-ready; no `gh pr merge` from this stream
-    worktree: /home/benji/projects/personal/strict-delivery-worktrees/20261110-v01/hooks/plg-main
-    transcript: /tmp/claude-1000/-home-benji-projects-personal-strict-delivery/78e38614-16b8-4663-896c-34ac55cb2df5/tasks/a2c6dd1099b8f4180.output
+  - agent: ab1228ee6651fceae
+    task: config stream-end retry final_verifier (serialised 3.9 then 3.13 whole-suite, TMPDIR=/home/benji/claude-tmp); budget 400k/180 min
+    worktree: /home/benji/projects/personal/strict-delivery-worktrees/_carry/config/stream-end-main
+    transcript: (not recorded)
     last_record: (not re-read; harness notifies on handback)
     background_job_ids: []
-  - agent: a3e42431a24138f5c
-    task: config 64 — read v01-remaining-work.md against main 89574d70, decide stream-end (final_verifier over everything config delivered + PR-config) or batch-5-proposal (new batch plan via superpowers:writing-plans)
-    worktree: /home/benji/projects/personal/strict-delivery-worktrees/20261110-v01/config/b4
-    transcript: /tmp/claude-1000/-home-benji-projects-personal-strict-delivery/78e38614-16b8-4663-896c-34ac55cb2df5/tasks/a3e42431a24138f5c.output
+  - agent: (id not known to this worker; program controller fills)
+    task: records 40 R3 stream_controller (re-dispatched after records-40-brief caveman-stub incident)
+    worktree: /home/benji/projects/personal/strict-delivery-worktrees/20261110-v01/records/r40
+    transcript: (not recorded)
     last_record: (not re-read)
+    background_job_ids: []
+  - agent: (this bookkeeping worker, short-running; gone at handback)
+    task: realign apply A-G (cost-actuals backfill, handoff rewrite, wtclean/tmpclean)
+    worktree: /home/benji/projects/personal/strict-delivery
+    transcript: (not recorded)
+    last_record: n/a
     background_job_ids: []
 worktrees:
   - path: /home/benji/projects/personal/strict-delivery
     branch: block/docs-resume
-    head: TBD_SET_AT_COMMIT
-    porcelain: (set by B7 before this commit)
-  - path: /home/benji/projects/personal/strict-delivery-worktrees/20261110-v01/hooks/plg-main
-    branch: block/hooks-plg
-    head: f99136ec3919c40db5ddcb7e2be8cb298f43c39e (pre-rebase; hooks 36 will advance)
+    head: ca67811be36a4ffb7c4e217d63e82cc422479ad0
+    porcelain: " M .strict-delivery/state/plans/2026-10-31-strict-delivery-framework/ledger.md (plus this handoff and report; uncommitted)"
+  - path: /home/benji/projects/personal/strict-delivery-worktrees/_carry/config/stream-end-main
+    branch: (detached)
+    head: 89574d70 (config stream-end verifier worktree; in use by ab1228ee6651fceae)
     porcelain: ""
-  - path: /home/benji/projects/personal/strict-delivery-worktrees/20261110-v01/config/b4
-    branch: block/config-b4
-    head: 03e984e4bbc620ace2e9bfadd518e40aed5459d8 (now merged into main as 89574d70; worktree kept for config 64 stream-end work; wtclean will remove after config 64 handback)
+  - path: /home/benji/projects/personal/strict-delivery-worktrees/20261110-v01/records/r40
+    branch: block/records-r3
+    head: d4ef437d
     porcelain: ""
-  - path: /home/benji/projects/personal/strict-delivery-worktrees/20261110-v01/hooks/hk33-kfix
-    branch: hk33-kfix
-    head: b087b6c856597f44c69487d8c03fd8b2f695f47f
-    porcelain: ""
-  - path: /home/benji/projects/personal/strict-delivery-worktrees/20261110-v01/hooks/hk33-s3b
-    branch: hk33-s3b
-    head: 75f8bc53050649ceca1ab984dba877ae77520690
-    porcelain: ""
-  - path: /home/benji/projects/personal/strict-delivery-worktrees/20261110-v01/hooks/hk33-s3b2
-    branch: hk33-s3b2
-    head: 96a9d79b46b3859724cfe3da6a1ddb40d1f085f3
-    porcelain: ""
+  # 2026-12-19 wtclean --apply removed 25 merged worktrees (hooks/plg-main, config/b4, hk33-kfix/s3b/s3b2 and others listed in its dry run); rows dropped as stale.
 required_reads:
   - path: .superpowers/sdd/2026-10-31-strict-delivery-framework/v01-remaining-work.md
     why: v0.1 remaining work. Note the baseline is origin/main 0d48439a; PR #94 (86f45033) + PR #95 (89574d70) have since landed — re-derive state against main 89574d70 before dispatching (C3 commands/, C4 4e.3 files, C5 Rq-4-2/-3/-5 all now on main).
