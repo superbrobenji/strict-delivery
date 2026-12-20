@@ -575,8 +575,10 @@ class TestArgv(CitesCase):
     def test_unknown_flag_and_help(self):  # A5
         out, code = self.run_gate("--root", self.root, "--bogus")
         self.assertEqual(out, "FAIL cites.input: invalid arguments: unrecognized arguments: --bogus\n")
-        out, code = self.run_gate("--help")
-        self.assertEqual(out, "FAIL cites.input: help requested; no gate was run\n")
+        for argv in (["--help"], ["-h"]):  # Q-DOGFOOD-F1 (A), 2026-12-20: --help exits 0, no FAIL line
+            with self.subTest(argv=argv):
+                out, code = self.run_gate(*argv)
+                self.assertEqual((out, code), ("", 0))
 
     def test_root_not_a_repo_and_missing(self):  # A2
         empty = os.path.join(self.tmp, "empty")

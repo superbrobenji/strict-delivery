@@ -1297,11 +1297,13 @@ class ArgvTest(RunAllCase):
                 self.expect(["--root", root, extra],
                             input_fail("invalid arguments: unrecognized arguments: %s" % extra), 1, [])
 
-    def test_help_runs_nothing(self):  # A8
+    def test_help_runs_nothing(self):  # A8; Q-DOGFOOD-F1 (A), 2026-12-20: --help exits 0, no FAIL, no gate ran.
         self.all_pass()
         for flag in ("--help", "-h"):
             with self.subTest(flag=flag):
-                self.expect([flag], input_fail("help requested; no gate was run"), 1, [])
+                out, got = self.run_main([flag])
+                self.assertEqual((out, got), ("", 0))
+                self.assertEqual(self.called(), [])
 
     def test_command_registered(self):  # A9
         self.assertNotIn("run_all", gates_main.GATES)

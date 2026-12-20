@@ -514,7 +514,11 @@ class Args(Base):
         self.assertEqual(self.run_g(["--sess", S, "--ki", "plan", "--root", self.fx]), ("PASS context.reads\n", 0))
         self.assertEqual(self.run_g(["--session=" + S, "--kind", "plan", "--root", self.fx]), ("PASS context.reads\n", 0))
         self.one_input(self.args("--ro", "x"), "invalid arguments: ambiguous option: --ro could match --root, --role")
-        self.one_input(["-h"], "help requested; no gate was run")
+        # Q-DOGFOOD-F1 (A), 2026-12-20: --help/-h exits 0, stdout empty, no FAIL.
+        for flag in ("-h", "--help"):
+            with self.subTest(flag=flag):
+                out, code = self.run_g([flag])
+                self.assertEqual((out, code), ("", 0))
         self.one_input(["--session"], "invalid arguments: argument --session: expected one argument")
 
     def test_argv_types(self):  # AR22

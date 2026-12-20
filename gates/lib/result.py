@@ -19,6 +19,11 @@ class GateError(Exception):
     """A problem with a gate's input or environment; the message is the FAIL reason."""
 
 
+class HelpRequested(GateError):
+    """``--help`` or ``-h`` was given: ``_GateParser.exit(0)`` raises this, ``run_gate`` catches it and
+    exits 0 with no FAIL line, so help is non-failing (owner answer Q-DOGFOOD-F1 (A), 2026-12-20)."""
+
+
 class GitNotFound(GateError):
     """git is not on PATH (no repository hint can help)."""
 
@@ -822,7 +827,7 @@ class _GateParser(argparse.ArgumentParser):
         if message:
             sys.stderr.write(message)
         if status == 0:
-            raise GateError("help requested; no gate was run")
+            raise HelpRequested("help requested; no gate was run")
         raise GateError("invalid arguments (exit status %d)" % status)
 
     def error(self, message: str):
@@ -1196,9 +1201,12 @@ def _reason_text(e: BaseException, text) -> str:
 
 def run_check(name: str, check, args: list) -> Result:
     """Run ``check(args)``; anything but a non-empty Result becomes a FAIL line. Every reason and id that leaves
-    is an exact ``str`` (F-1c0fin2-1, owner Q-1C0FIN2-R2 (a))."""
+    is an exact ``str`` (F-1c0fin2-1, owner Q-1C0FIN2-R2 (a)). A ``HelpRequested`` propagates: ``run_gate``
+    catches it to exit 0 with no FAIL (owner answer Q-DOGFOOD-F1 (A), 2026-12-20)."""
     try:
         result = check(args)
+    except HelpRequested:
+        raise
     except GateError as e:
         return _input_fail(name, _reason_text(e, lambda x: _own_str_or(x, BaseException, _args_text)))
     except SystemExit as e:
@@ -1262,12 +1270,17 @@ def _input_fail(name: str, reason: str) -> Result:
 
 
 def run_gate(name: str, check, argv: Optional[list] = None) -> int:
-    """Run a gate: ``--json`` counts only as ``argv[0]``; print the lines; exit code 0 only when ok."""
+    """Run a gate: ``--json`` counts only as ``argv[0]``; print the lines; exit code 0 only when ok. A
+    ``HelpRequested`` from the parser's ``--help``/``-h`` returns 0 with no FAIL line (the help text has
+    already been written to stderr by ``_GateParser.print_help``; owner answer Q-DOGFOOD-F1 (A), 2026-12-20)."""
     args = list(sys.argv[1:] if argv is None else argv)
     as_json = args[:1] == ["--json"]
     if as_json:
         args = args[1:]
-    result = run_check(name, check, args)
+    try:
+        result = run_check(name, check, args)
+    except HelpRequested:
+        return 0
     sys.stdout.write(result.render(as_json))
     return 0 if result.ok() else 1
 

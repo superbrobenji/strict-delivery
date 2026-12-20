@@ -308,10 +308,11 @@ class Arguments(Fx):
             out, _ = run_main(["check", "checkpoint", "--plan", SLUG])
         self.assertEqual(out, ALL)
 
-    def test_help_is_not_run(self):  # AV8
+    def test_help_is_not_run(self):  # AV8; Q-DOGFOOD-F1 (A), 2026-12-20: --help exits 0, no FAIL, no gate ran.
         for flag in ("--help", "-h"):
-            out, code = run_main(["check", "checkpoint", flag])
-            self.assertEqual(out, "FAIL checkpoint.input: help requested; no gate was run\n")
+            with self.subTest(flag=flag):
+                out, code = run_main(["check", "checkpoint", flag])
+                self.assertEqual((out, code), ("", 0))
 
     def test_unknown_arguments(self):  # AV9
         self.build()

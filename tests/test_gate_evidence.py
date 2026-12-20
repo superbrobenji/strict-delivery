@@ -866,9 +866,11 @@ class Argv(Base):
         self.assertEqual(set(data["lines"][0]), {"status", "id", "reason"})
         out, code = run_argv(["--root", self.work, "--json"])
         self.input_fail(out, code, "unrecognized arguments: --json")
-        for argv in (["--help"], ["--root", self.work, "--help"]):
-            out, code = run_argv(argv)
-            self.input_fail(out, code, "help requested; no gate was run")
+        # Q-DOGFOOD-F1 (A), 2026-12-20: --help exits 0 on a gate CLI, stdout empty, no FAIL line.
+        for argv in (["--help"], ["--root", self.work, "--help"], ["-h"]):
+            with self.subTest(argv=argv):
+                out, code = run_argv(argv)
+                self.assertEqual((out, code), ("", 0))
 
     def test_light_base_resolution(self):
         """Rows: A11 (D-2-Q1 (b): a light run resolves the base too)."""

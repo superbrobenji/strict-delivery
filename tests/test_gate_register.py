@@ -269,8 +269,9 @@ class ArgvTests(Base):  # A1-A4
         root = self.build()
         for argv in (["--foo"], ["extra"]):
             self.input_fail(*run_argv(["--root", root] + argv), "invalid arguments:")
-        for h in ("-h", "--help"):
-            self.input_fail(*run_argv([h]), "help requested; no gate was run")
+        for h in ("-h", "--help"):  # Q-DOGFOOD-F1 (A), 2026-12-20: --help exits 0, no FAIL line
+            out, code = run_argv([h])
+            self.assertEqual((out, code), ("", 0))
 
     def test_a1_main_reads_sys_argv(self):  # A1 (1c.1 A9)
         root = self.build()
