@@ -206,6 +206,16 @@ class RunGateTest(unittest.TestCase):
             gate_args("x").parse_args(["--bogus"])
         self.assertNotIsInstance(e.exception, HelpRequested)
 
+    def test_parser_exit_direct_nonzero_raises_gate_error_not_help(self):
+        # A mutation making the status != 0 branch of _GateParser.exit raise HelpRequested must fail this
+        # (the argparse-driven path goes through error(), so exit(nonzero) is pinned here directly).
+        p = gate_args("x")
+        with contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(GateError) as e:
+                p.exit(2, "m\n")
+        self.assertNotIsInstance(e.exception, HelpRequested)
+        self.assertEqual(str(e.exception), "invalid arguments (exit status 2)")
+
     def test_run_check_propagates_help_requested(self):
         # A mutation that catches HelpRequested inside run_check and converts it to FAIL must fail this.
         with self.assertRaises(HelpRequested):
