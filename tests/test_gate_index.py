@@ -199,7 +199,6 @@ class CleanAndArgs(IndexCase):
         cases = [(["--root", self.root, "--root", self.root], "--root given more than once"),
                  (["--bogus"], "unrecognized arguments: --bogus"),
                  (["--root", self.root, "extra"], "unrecognized arguments: extra"),
-                 (["--help"], "help requested; no gate was run"),
                  (["--root"], "expected one argument"),
                  (["--root", ""], "root must be the repository top level")]
         for argv, text in cases:
@@ -210,6 +209,11 @@ class CleanAndArgs(IndexCase):
                 self.assertIn(text, out)
                 self.assertEqual(len(out.splitlines()), 1)
                 self.assertEqual(code, 1)
+        for argv in (["--help"], ["-h"]):  # Q-DOGFOOD-F1 (A), 2026-12-20: --help exits 0, no FAIL line
+            with self.subTest(argv=argv):
+                with contextlib.redirect_stderr(io.StringIO()):
+                    out, code = self.run_gate(*argv)
+                self.assertEqual((out, code), ("", 0))
 
     def test_claude_project_dir(self):  # A9
         with mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": self.root}):

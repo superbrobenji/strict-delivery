@@ -194,12 +194,15 @@ class Arguments(Gate):
 
     def test_argv_refusals(self):  # A14
         for argv, fragment in ((["--bogus"], "invalid arguments: unrecognized arguments: --bogus"),
-                               (["report"], "invalid arguments: unrecognized arguments: report"),
-                               (["-h"], "help requested; no gate was run")):
+                               (["report"], "invalid arguments: unrecognized arguments: report")):
             with self.subTest(argv=argv):
                 out, code = self.g(*argv)
                 self.one_input_fail(out, fragment)
                 self.assertEqual(code, 1)
+        for argv in (["--help"], ["-h"]):  # Q-DOGFOOD-F1 (A), 2026-12-20: --help exits 0, no FAIL line
+            with self.subTest(argv=argv):
+                out, code = self.g(*argv)
+                self.assertEqual((out, code), ("", 0))
 
     def test_claude_project_dir(self):  # A15
         self.insync()

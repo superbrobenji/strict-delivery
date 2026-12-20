@@ -201,7 +201,7 @@ class ArgvTests(Gx):
 
     def test_repeated_and_unknown_flags(self):  # AV12
         for argv in (["--root", self.root, "--root", self.root, "--plan", "a"], ["--plan", "a", "--plan", "b"],
-                     ["--bogus"], ["-h"], ["--help"], ["--plan", "a", "--bogus"],
+                     ["--bogus"], ["--plan", "a", "--bogus"],
                      ["--program", "20261101-x", "--program", "20261101-y", "--decision", "DEC-20261031-k3f9"],
                      ["--program", "20261101-x", "--decision", "DEC-20261031-k3f9", "--decision", "DEC-20261031-m4n5"],
                      ["--p", "a"],    # AV12 (amended 2026-11-22): --p matches --plan and --program: ambiguous, refused
@@ -210,6 +210,11 @@ class ArgvTests(Gx):
                 code, out = self.run_in_process(argv if "--root" in argv else argv + ["--root", self.root])
                 self.assertEqual(code, 1)
                 self.assertTrue(out.startswith("FAIL cleanup.input:"), out)
+        # Q-DOGFOOD-F1 (A), 2026-12-20: --help/-h on a gate CLI exits 0 with no FAIL line.
+        for argv in (["-h"], ["--help"]):
+            with self.subTest(argv=argv):
+                code, out = self.run_in_process(argv + ["--root", self.root])
+                self.assertEqual((code, out), (0, ""), argv)
         for accepted in (["--plan=a"], ["--pl", "a"]):  # an abbreviation is the shared parser's own behaviour (E8)
             self.assertEqual(self.g(*accepted), (1, "FAIL cleanup.merge: plan a has no final merge on the base branch\n"))
 

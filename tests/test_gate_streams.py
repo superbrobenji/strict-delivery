@@ -1018,10 +1018,15 @@ class Rows(Fx):
         out = buf.getvalue()
         self.assertEqual(out.count("\n"), 1)
         self.assertTrue(out.startswith('{"gate": "streams", "ok": true, "lines": ['), out)
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out):
-            entry.main(["check", "streams", "--root", self.root, "--help"])
-        self.assertTrue(out.getvalue().startswith("FAIL streams.input: help requested"), out.getvalue())
+        # Q-DOGFOOD-F1 (A), 2026-12-20: --help exits 0 with no stdout; help text goes to stderr.
+        for argv in (["--help"], ["-h"]):
+            with self.subTest(argv=argv):
+                out = io.StringIO()
+                err = io.StringIO()
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    code = entry.main(["check", "streams", "--root", self.root] + argv)
+                self.assertEqual((code, out.getvalue()), (0, ""), argv)
+                self.assertIn("usage:", err.getvalue())
 
     def test_no_forbidden_names_in_new_code(self):  # AV15, V3
         for rel in ("gates/gate_streams.py", "gates/lib/gitinfo.py"):

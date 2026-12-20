@@ -169,7 +169,10 @@ class ArgvTests(GateCase):
     def test_A13_unknown_flag_and_help(self):
         self.assertEqual(run(self.root, "--x"),
                          ("FAIL claims.input: invalid arguments: unrecognized arguments: --x\n", 1))
-        self.assertEqual(run(self.root, "-h"), ("FAIL claims.input: help requested; no gate was run\n", 1))
+        # Q-DOGFOOD-F1 (A), 2026-12-20: --help/-h exits 0, stdout empty, no FAIL.
+        for flag in ("-h", "--help"):
+            with self.subTest(flag=flag):
+                self.assertEqual(run(self.root, flag), ("", 0))
 
     def test_A14_main_none_reads_sys_argv(self):
         with mock.patch.object(sys, "argv", ["gate_claims", "--root", self.root]):

@@ -14,8 +14,8 @@ from unittest import mock
 from gates import __main__ as gates_main
 from gates import producers
 from gates.lib import config, decisions, findings
-from gates.lib.result import (GateError, GitNotFound, Line, Result, _raw, gate_args, repo_root, run_check,
-                              run_gate, safe_text)
+from gates.lib.result import (GateError, GitNotFound, HelpRequested, Line, Result, _raw, gate_args, repo_root,
+                              run_check, run_gate, safe_text)
 from gates.lib.store import Record, Store, store_errors
 from tests.helpers import GitIsolatedTestCase, make_repo
 
@@ -180,11 +180,53 @@ class RunGateTest(unittest.TestCase):
             self.assertEqual((code, out), (1, want), argv)
         self.assertEqual(run("x", one_pass, ["--root", "a"])[0], 0)
 
-    def test_help_is_input_fail_and_goes_to_stderr(self):
+    def test_help_exits_zero_and_goes_to_stderr(self):
+        # Owner Q-DOGFOOD-F1 (A), 2026-12-20: --help is non-failing on a gate CLI; exit 0, no FAIL line.
+        for argv in (["--help"], ["-h"]):
+            with self.subTest(argv=argv):
+                code, out, err = run("x", one_pass, argv)
+                self.assertEqual((code, out), (0, ""))
+                self.assertIn("usage: x", err)
+                self.assertIn("--root", err)
+
+    def test_help_requested_is_gate_error_subclass(self):
+        # A mutation that drops the HelpRequested subclass (back to a bare GateError) must fail this.
+        self.assertTrue(issubclass(HelpRequested, GateError))
+        self.assertIsNot(HelpRequested, GateError)
+
+    def test_parser_exit_zero_raises_help_requested(self):
+        # A mutation that raises bare GateError on exit(0) must fail this.
+        with self.assertRaises(HelpRequested) as e:
+            gate_args("x").parse_args(["--help"])
+        self.assertEqual(str(e.exception), "help requested; no gate was run")
+
+    def test_parser_exit_nonzero_still_raises_gate_error_not_help(self):
+        # An error exit (nonzero) must stay a bare GateError so run_check still emits FAIL.
+        with self.assertRaises(GateError) as e:
+            gate_args("x").parse_args(["--bogus"])
+        self.assertNotIsInstance(e.exception, HelpRequested)
+
+    def test_parser_exit_direct_nonzero_raises_gate_error_not_help(self):
+        # A mutation making the status != 0 branch of _GateParser.exit raise HelpRequested must fail this
+        # (the argparse-driven path goes through error(), so exit(nonzero) is pinned here directly).
+        p = gate_args("x")
+        with contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(GateError) as e:
+                p.exit(2, "m\n")
+        self.assertNotIsInstance(e.exception, HelpRequested)
+        self.assertEqual(str(e.exception), "invalid arguments (exit status 2)")
+
+    def test_run_check_propagates_help_requested(self):
+        # A mutation that catches HelpRequested inside run_check and converts it to FAIL must fail this.
+        with self.assertRaises(HelpRequested):
+            run_check("x", one_pass, ["--help"])
+
+    def test_run_gate_help_writes_nothing_to_stdout(self):
+        # A mutation that still writes the FAIL line or help text to stdout must fail this.
         code, out, err = run("x", one_pass, ["--help"])
-        self.assertEqual((code, out), (1, "FAIL x.input: help requested; no gate was run\n"))
-        self.assertIn("usage: x", err)
-        self.assertIn("--root", err)
+        self.assertEqual(out, "")
+        self.assertEqual(code, 0)
+        self.assertNotIn("FAIL", err)
 
     def test_unknown_flag_and_missing_value(self):
         for argv in (["--bogus"], ["--root"], ["stray"]):

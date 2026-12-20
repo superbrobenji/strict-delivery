@@ -156,9 +156,11 @@ class PrBodyGateTest(SubGate):
         code, out = self.run_args("--json", "--root", self.root, "--body-file", self.body)
         self.assertEqual((code, json.loads(out)), (1, {"gate": "pr-body", "ok": False, "lines": [
             {"status": "FAIL", "id": "pr-body.placeholder.1", "reason": "{{, }}"}]}))
-        self.assertEqual(self.run_args("--help"), (1, "FAIL pr-body.input: help requested; no gate was run\n"))
-        self.assertEqual(self.run_args("-h"), (1, "FAIL pr-body.input: help requested; no gate was run\n"))
+        # Q-DOGFOOD-F1 (A), 2026-12-20: --help/-h exits 0, stdout empty, no FAIL; help text goes to stderr.
+        self.assertEqual(self.run_args("--help"), (0, ""))
+        self.assertEqual(self.run_args("-h"), (0, ""))
         code, out, err = self.run_full("--help")  # the usage goes to stderr: the program name and each option's help
+        self.assertEqual((code, out), (0, ""))
         self.assertIn("usage: pr-body [-h] [--root ROOT] [--body-file BODY_FILE]", err)
         self.assertIn("--body-file BODY_FILE\n                        the file holding the pull request body", err)
         self.assertEqual(self.run_args("--root", self.root, "--body-file", self.body, "--json"),
@@ -433,12 +435,14 @@ class ExactTypesTest(GitIsolatedTestCase):
                 with self.assertRaises(TypeError) as cm:
                     gate_pr_body.main(bad)
                 self.assertEqual(str(cm.exception), "argv must be None or an exact list of exact str, got %s" % name)
-        with mock.patch.object(sys, "argv", ["x", "--help"]), contextlib.redirect_stdout(io.StringIO()) as out:
-            self.assertEqual(gate_pr_body.main(None), 1)
-        self.assertEqual(out.getvalue(), "FAIL pr-body.input: help requested; no gate was run\n")
-        with contextlib.redirect_stdout(io.StringIO()) as out:
-            self.assertEqual(gate_pr_body.main(["--help"]), 1)
-        self.assertEqual(out.getvalue(), "FAIL pr-body.input: help requested; no gate was run\n")
+        # Q-DOGFOOD-F1 (A), 2026-12-20: --help on the gate exits 0 with no stdout (help text is on stderr).
+        with mock.patch.object(sys, "argv", ["x", "--help"]), \
+                contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(gate_pr_body.main(None), 0)
+        self.assertEqual(out.getvalue(), "")
+        with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(gate_pr_body.main(["--help"]), 0)
+        self.assertEqual(out.getvalue(), "")
 
     def test_short_reads_are_joined_and_sized(self):  # S1 at the library: the file arrives in pieces
         body = os.path.join(self.tmp, "b.md")

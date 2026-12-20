@@ -381,8 +381,9 @@ class TestEveryParser(CommandLineCase):
         self.expect_cases(cases)
 
     def help_golden(self, p):
-        """`-h` itself: the stdout and exit code every help-giving argument must reproduce."""
-        return (p.rc(), ("FAIL %s.input: help requested; no gate was run\n" % p.gate).encode() if p.gate else b"")
+        """`-h` itself: the stdout and exit code every help-giving argument must reproduce. Q-DOGFOOD-F1 (A),
+        2026-12-20: a gate CLI's --help exits 0 with no FAIL on stdout; a tool still exits 2 with empty stdout."""
+        return (0 if p.gate else p.rc(), b"")
 
     def test_single_dash_combination(self):  # M6, E3
         errors = [("-ha", "'a'"), ("-hha", "'a'"), ("-h a", "' a'"), ("-ha=b", "'a=b'"), ("-hh=a", "'=a'"),
@@ -1232,9 +1233,11 @@ class TestRefusals(unittest.TestCase):
                 self.assertFalse([o for a in p._actions for o in a.option_strings if "=" in o])
                 self.assertEqual(p._mutually_exclusive_groups, [])
                 self.assertEqual(len(p._action_groups), 2)
-        for p in PARSERS:  # each builds and parses through its command with no refusal (the help is a GateError)
+        # Q-DOGFOOD-F1 (A), 2026-12-20: a gate CLI's --help exits 0 (HelpRequested caught in run_gate); a tool's
+        # --help still exits 2 (init.main/doctor.main catch HelpRequested as a GateError subclass and return 2).
+        for p in PARSERS:
             with self.subTest(p.key), contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
-                self.assertEqual(main(p.words + ["--help"]), p.rc())
+                self.assertEqual(main(p.words + ["--help"]), 0 if p.gate else p.rc())
 
 
 class Record:
