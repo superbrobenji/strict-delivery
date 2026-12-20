@@ -208,6 +208,18 @@ def role_of(body: str, roles: tuple = ROLES) -> str:
     raise ValueError("## Role is empty")
 
 
+def _block_diff(body: str, want: str, path: str) -> str:
+    """The refusal text for a body that is not ``want``: the first differing offset (0-based) and the character each side
+    holds there (``^EOF`` where a side has ended), so the dispatcher sees where the block drifted."""
+    offset = 0
+    while offset < len(body) and offset < len(want) and body[offset] == want[offset]:
+        offset += 1
+    got = safe_text(body[offset]) if offset < len(body) else "^EOF"
+    exp = safe_text(want[offset]) if offset < len(want) else "^EOF"
+    return ("## Strict block is not the block %s byte for byte (first diff at offset %d: got '%s', expected '%s')"
+            % (path, offset, got, exp))
+
+
 def block_errors(body: str, role: str, prompts_dir: str) -> list:
     """The body must equal ``"\\n" + <prompts_dir>/<role>.md + "\\n"`` byte for byte."""
     path = os.path.join(prompts_dir, role + ".md")
@@ -221,7 +233,7 @@ def block_errors(body: str, role: str, prompts_dir: str) -> list:
     except UnicodeDecodeError:
         return ["strict block file %s is not valid UTF-8" % path]
     if body != want:
-        return ["## Strict block is not the block %s byte for byte (blank line, the file, blank line)" % path]
+        return [_block_diff(body, want, path)]
     return []
 
 
@@ -281,7 +293,8 @@ def project_block_errors(body: str, role: str, cfg: dict, root: str) -> list:
             return ["strict block file %s is not a regular file" % rel]
         limit = len(body.encode("utf-8", "surrogatepass"))
         if st.st_size > limit:
-            return ["## Strict block is not the block %s byte for byte (blank line, the file, blank line)" % rel]
+            return ["## Strict block is not the block %s byte for byte (the file is longer than the body, which ends at "
+                    "offset %d)" % (rel, len(body))]
         with os.fdopen(fd, "rb", closefd=False) as fh:
             raw = fh.read(limit + 1)
     except OSError as e:
@@ -293,7 +306,7 @@ def project_block_errors(body: str, role: str, cfg: dict, root: str) -> list:
     except UnicodeDecodeError:
         return ["strict block file %s is not valid UTF-8" % rel]
     if body != want:
-        return ["## Strict block is not the block %s byte for byte (blank line, the file, blank line)" % rel]
+        return [_block_diff(body, want, rel)]
     return []
 
 

@@ -158,12 +158,27 @@ def _status_cells(root: str, cfg: dict, name: str, known: set, tops: set, fails:
         tops.add(real)
 
 
-def _session(ctx, root: str, cfg: dict) -> tuple:
+def _dispatched(root: str, state: Optional[dict], tops: set) -> None:
+    """Add the worktree of every dispatch recorded in ``state`` that is an existing worktree path of this repository;
+    a stale or malformed record is skipped silently."""
+    if type(state) is not dict or type(state.get("dispatches")) is not list:
+        return
+    for entry in state["dispatches"]:
+        wt = entry.get("worktree") if type(entry) is dict else None
+        if type(wt) is not str or wt == "" or not os.path.isabs(wt) or not os.path.isdir(wt):
+            continue
+        real = os.path.realpath(wt)
+        if same_repository(root, real):
+            tops.add(real)
+
+
+def _session(ctx, root: str, cfg: dict, state: Optional[dict] = None) -> tuple:
     fails: list = []
     try:
         tops = {os.path.realpath(gitinfo.toplevel(ctx.cwd))}
     except GateError as e:
         return frozenset(), ["the session's working directory has no git top level (%s)" % safe_text(e)]
+    _dispatched(root, state, tops)
     try:
         names = programs.live_programs(root, cfg)
     except GateError as e:
@@ -192,4 +207,4 @@ def allowed(ctx, root: str, cfg: dict, state: Optional[dict]) -> tuple:
     a worktree of this repository and the worktree holding ``<program>/integration``."""
     if ctx.agent_id is not None:
         return _subagent(ctx, state)
-    return _session(ctx, root, cfg)
+    return _session(ctx, root, cfg, state)

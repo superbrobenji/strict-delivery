@@ -20,6 +20,8 @@ from tests.test_dispatch_lib import NAME, add_program
 from tests.test_worktrees import HEADER, PROGRAMS, status_row
 
 MODELS = {2: "sonnet", 3: "opus"}
+TOPHINT = " (the first line of '## Task' must read 'worktree: <absolute path>')"      # D-6
+NOT_ONE = "is not one of the dispatcher's worktrees (the first line of '## Task' must read 'worktree: <absolute path>' naming one of "
 WAY = "; the human can disable the plugin with /plugin until a fix merges, and !-prefixed commands still run"
 PROMPTS = os.path.join(FW, "skills", "strict-delivery", "prompts")
 
@@ -589,22 +591,25 @@ class Worktrees(Base):
 
     def test_worker_without_line_live(self):   # WT2 WT3 WT4
         self.program()
-        want = (  "", ["hook.agent.worktree: a worker in a live program names its worktree"])
+        want = (  "", ["hook.agent.worktree: a worker in a live program names its worktree" + TOPHINT])
         self.assertEqual(self.wo(real_prompt("implementer")), want)
         for role in ("stream_controller", "controller", "program_controller"):
             self.assertEqual(self.wo(real_prompt(role, "opus")), ("", []), role)
         self.assertEqual(self.wo(real_prompt("implementer").replace("## Role\nimplementer", "## Role\nbogus")), want)
         p = self.hk(tin(real_prompt("implementer")))
         self.assertEqual(p.returncode, 2)
-        self.assertIn("FAIL hook.agent.worktree: a worker in a live program names its worktree" + WAY, p.stderr)
+        self.assertIn("FAIL hook.agent.worktree: a worker in a live program names its worktree" + TOPHINT + WAY, p.stderr)
         self.assertEqual(self.recs(), [])
 
     def test_worktree_not_allowed_refused(self):   # WT8 WT9
         sib = self.add_wt("sib", "-b", "feature")
-        want = ("", ["hook.agent.worktree: %s is not one of the dispatcher's worktrees" % sib])
-        self.assertEqual(self.wo(self.line(sib)), want)
+        got = self.wo(self.line(sib))
+        self.assertEqual((got[0], len(got[1])), ("", 1))
+        self.assertTrue(got[1][0].startswith("hook.agent.worktree: %s " % sib + NOT_ONE), got)
+        self.assertTrue(got[1][0].endswith(")"), got)
         self.program()
-        self.assertEqual(self.wo(self.line(sib)), want)
+        got = self.wo(self.line(sib))
+        self.assertTrue(got[1][0].startswith("hook.agent.worktree: %s " % sib + NOT_ONE), got)
 
     def test_group_worktree_from_stream_bound(self):   # WT10 WT12 WT13 WT14 WT15 WT16
         self.program()
@@ -658,7 +663,7 @@ class Worktrees(Base):
 
     def test_missing_subdir_and_other_repository(self):   # WT22 WT23 WT24 WT28 WT29
         refused = lambda p: ("", ["hook.agent.worktree: %s is not the top level of a worktree of this repository"
-                                  % pre_agent.safe_text(p)])
+                                  % pre_agent.safe_text(p) + TOPHINT])
         other = os.path.join(self.tmp, "otherrepo")
         os.makedirs(other)
         make_repo(other)
@@ -714,7 +719,7 @@ class Worktrees(Base):
         self.sub("a1", "PP")
         got = pre_agent.worktree_of(self.hand(agent_id="a1"), self.line(self.R), None, {"dispatches": []})
         self.assertEqual(got[0], "")
-        self.assertEqual(got[1][0], "hook.agent.worktree: %s is not one of the dispatcher's worktrees" % self.R)
+        self.assertTrue(got[1][0].startswith("hook.agent.worktree: %s " % self.R + NOT_ONE), got)
 
     def test_allowed_fails_do_not_deny_a_valid_line(self):   # WT37 (Q4)
         self.program()
@@ -772,7 +777,8 @@ class Worktrees(Base):
         sib = self.add_wt("sib3", "-b", "fy")
         p = self.hk(tin(self.line(sib)))
         self.assertEqual(p.returncode, 2)
-        self.assertEqual(p.stderr, "FAIL hook.agent.worktree: %s is not one of the dispatcher's worktrees%s\n" % (sib, WAY))
+        self.assertTrue(p.stderr.startswith("FAIL hook.agent.worktree: %s " % sib + NOT_ONE), p.stderr)
+        self.assertTrue(p.stderr.endswith(")%s\n" % WAY), p.stderr)
         self.assertEqual(self.recs(), [])
         p = self.hk(tin(self.line(sib), model="opus"))     # gate FAIL first, then the worktree line
         lines = p.stderr.split("\n")[:-1]
@@ -805,7 +811,7 @@ class Worktrees(Base):
         os.makedirs(d)
         for p in (self.main_t, d):
             got = self.hz_wo(p)
-            self.assertEqual(got, ("", ["hook.agent.worktree: %s is not the top level of a worktree of this repository" % p]))
+            self.assertEqual(got, ("", ["hook.agent.worktree: %s is not the top level of a worktree of this repository" % p + TOPHINT]))
 
     def test_hardening_fifo_paths(self):   # HZ3
         fifo = os.path.join(self.tmp, "ff")
@@ -862,9 +868,9 @@ class Worktrees(Base):
         for n in ("sp ace", "caf\u00e9"):
             w = self.add_wt(n, "-b", "u" + str(len(n)))
             self.assertEqual(self.wo(self.line(w), self.hand(), None)[0], "")   # not allowed for session, but resolved
-            self.assertEqual(self.wo(self.line(w))[1][0], "hook.agent.worktree: %s is not one of the dispatcher's worktrees" % w)
+            self.assertTrue(self.wo(self.line(w))[1][0].startswith("hook.agent.worktree: %s " % w + NOT_ONE))
         for bad in ("/x\0y", "/x\ud800y", self.R + " ", self.R + "\r"):
-            self.assertTrue(self.hz_wo(bad)[1][0].endswith("is not the top level of a worktree of this repository"), bad)
+            self.assertTrue(self.hz_wo(bad)[1][0].endswith("is not the top level of a worktree of this repository" + TOPHINT), bad)
 
     def test_hardening_outside_root(self):   # HZ7
         other = os.path.join(self.tmp, "orepo")
@@ -1230,7 +1236,7 @@ class More(Base):
         env = self.env_with(PATH=fake + os.pathsep + self.env["PATH"])
         p = self.hk(tin(real_prompt("implementer", task="t\nworktree: %s" % self.R)), env=env)
         self.assertEqual(p.returncode, 2)
-        self.assertIn("FAIL hook.agent.worktree: %s is not the top level of a worktree of this repository" % self.R, p.stderr)
+        self.assertIn("FAIL hook.agent.worktree: %s is not the top level of a worktree of this repository" % self.R + TOPHINT, p.stderr)
         p = self.hk(tin(real_prompt("implementer", brief="n")), env=env)
         self.assertEqual(p.returncode, 2)
         self.assertTrue(p.stderr.startswith("FAIL hook.PreToolUse: "), p.stderr)
@@ -1244,7 +1250,7 @@ class More(Base):
         self.assertEqual(self.recs()[-1]["sha"], __import__("hashlib").sha256(pr.encode("utf-8")).hexdigest())
         p = self.hk(tin(real_prompt("implementer", task="t\nworktree: /x\U0001fae0")))
         self.assertEqual(p.stderr, "FAIL hook.agent.worktree: /x\\U0001fae0 is not the top level of a worktree of this "
-                                   "repository" + WAY + "\n")
+                                   "repository" + TOPHINT + WAY + "\n")
         p = self.hk(tin(real_prompt("implementer"), subagent_type="FⰯ"))
         self.assertEqual(p.returncode, 0, p.stderr)       # only ASCII lower: not the fork spelling
 
@@ -1341,7 +1347,9 @@ class Fix1(Base):
                    "detached": self.add_wt("wd", "--detach")}
         for name, w in targets.items():
             with self.subTest(name):
-                self.assertEqual(verdict(w), ("", ["hook.agent.worktree: %s is not one of the dispatcher's worktrees" % w]))
+                got = verdict(w)
+                self.assertEqual((got[0], len(got[1])), ("", 1))
+                self.assertTrue(got[1][0].startswith("hook.agent.worktree: %s " % w + NOT_ONE), got)
         with self.subTest("WT16 record of another program, target in this one"):
             self.assertEqual(verdict(okwt, "20261102-y/s1/main")[0], "")
         with self.subTest("WT16 program differs only"):
@@ -1365,22 +1373,25 @@ class Fix1(Base):
         dup = real(dup)
         self.assertEqual(pre_agent.worktrees.bound_branch(dup), NAME + "/s1/main")
         self.assertEqual(self.group_verdict(self.stream_wt, NAME + "/s1/main"), (self.stream_wt, []))   # control
-        self.assertEqual(self.group_verdict(dup, NAME + "/s1/main"),
-                         ("", ["hook.agent.worktree: %s is not one of the dispatcher's worktrees" % dup]))
+        got = self.group_verdict(dup, NAME + "/s1/main")
+        self.assertEqual((got[0], len(got[1])), ("", 1))
+        self.assertTrue(got[1][0].startswith("hook.agent.worktree: %s " % dup + NOT_ONE), got)
 
     def test_group_rule_group_record_binds_no_sibling_group(self):   # yje7 X4: mine[0] == "stream"
         self.program()
         grp = self.add_wt("g1", "-b", NAME + "/s1/g1")
         sib = self.add_wt("g2", "-b", NAME + "/s1/g2")
         self.assertEqual(self.group_verdict(grp, NAME + "/s1/g1", grp), (grp, []))      # its own recorded worktree
-        self.assertEqual(self.group_verdict(sib, NAME + "/s1/g1", grp),
-                         ("", ["hook.agent.worktree: %s is not one of the dispatcher's worktrees" % sib]))
+        got = self.group_verdict(sib, NAME + "/s1/g1", grp)
+        self.assertEqual((got[0], len(got[1])), ("", 1))
+        self.assertTrue(got[1][0].startswith("hook.agent.worktree: %s " % sib + NOT_ONE), got)
 
     def test_group_rule_malformed_branch_refused(self):   # yje7 X5: the ValueError branch
         self.program()
         bad = self.add_wt("badg", "-b", NAME + "/s1/G9")                  # program-like name, invalid group id
         self.assertEqual(self.group_verdict(bad, NAME + "/s1/main"),
-                         ("", ["hook.agent.worktree: %s is not one of the dispatcher's worktrees" % bad]))
+                         ("", ["hook.agent.worktree: %s is not one of the dispatcher's worktrees (the first line of "
+                               "'## Task' must read 'worktree: <absolute path>' naming one of %s)" % (bad, self.stream_wt)]))
         ok = self.add_wt("okg2", "-b", NAME + "/s1/g1")
         self.assertEqual(self.group_verdict(ok, NAME + "/s1/main"), (ok, []))      # control
         self.assertEqual(self.group_verdict(ok, NAME + "/s1/G9")[0], "")           # malformed recorded branch
@@ -1419,7 +1430,7 @@ class Fix1(Base):
         os.rename(self.stream_wt, self.stream_wt + "-moved")       # swapped after the check
         p = self.hk(tin(mk("two"), model="opus"))                # the same line is judged on the state now
         self.assertEqual(p.returncode, 2)
-        self.assertIn("hook.agent.worktree: %s is not the top level of a worktree of this repository" % self.stream_wt,
+        self.assertIn("hook.agent.worktree: %s is not the top level of a worktree of this repository" % self.stream_wt + TOPHINT,
                       p.stderr)
         self.assertEqual([r["worktree"] for r in self.recs()], [self.stream_wt])    # the first record kept its checked path
 
@@ -1677,7 +1688,8 @@ class FinalReview(Base):
 
     def test_write_failure_on_exit_keeps_every_fail_line(self):   # HS6 (Q5 (a), plan P:3918, F-20261125-yxau)
         sib = self.add_wt("sibw", "-b", "fw")
-        wt_line = "FAIL hook.agent.worktree: %s is not one of the dispatcher's worktrees%s" % (sib, WAY)
+        wt_line = ("FAIL hook.agent.worktree: %s is not one of the dispatcher's worktrees (the first line of '## Task' "
+                   "must read 'worktree: <absolute path>' naming one of %s)%s" % (sib, self.R, WAY))
         gate = ["FAIL dispatch.model: the dispatch call passes no model",
                 "FAIL dispatch.tier: not checked: dispatch.model failed",
                 "FAIL dispatch.top-tier: not checked: dispatch.tier failed"]
@@ -1745,8 +1757,8 @@ class FinalReview(Base):
             with self.subTest(worktree=w):
                 p = self.hk(tin(self.line(w, extra="n%s" % w)), agent_id="a1")
                 self.assertEqual(p.returncode, 2)
-                self.assertEqual(p.stderr, "FAIL hook.agent.worktree: %s is not one of the dispatcher's worktrees%s\n"
-                                 % (w, WAY))
+                self.assertTrue(p.stderr.startswith("FAIL hook.agent.worktree: %s " % w + NOT_ONE), p.stderr)
+                self.assertTrue(p.stderr.endswith(")%s\n" % WAY), p.stderr)
         self.assertEqual([r["worktree"] for r in self.recs()], [self.stream_wt, own])
 
 

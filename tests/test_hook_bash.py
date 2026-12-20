@@ -1414,7 +1414,7 @@ LG_WAY = "run it with the ! prefix if you must, or ask the owner"
 LG_BANG = "the human can run the command with the ! prefix"
 # revision 2 (RULE-A, Q-HK5-1 (a)): the one-plain-command target line is gone; a write in text that is not one plain git
 # command gets the compound write line with the scanner's reason, or `the program is not git`, for both actors
-LG_W = "FAIL hook.bash.compound: a git write runs as its own command (%s); " + LG_WAY
+LG_W = "FAIL hook.bash.compound: a git write runs as its own command (%s; run the pipe/redirect in a separate command after the git write); " + LG_WAY
 LG_W_NOT_GIT = LG_W % "the program is not git"
 LG_NOT_GIT = "FAIL hook.bash.not-git: the program is not git; " + LG_WAY
 LG_ENV_S = "FAIL hook.bash.not-git: env option -S is refused; " + LG_WAY

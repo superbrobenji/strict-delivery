@@ -807,7 +807,7 @@ class ProgramLinesTest(GateCase):
         out, code = self.lines(self.stream_dispatch(live=False))
         self.assertEqual(code, 1)
         self.assertIn("FAIL dispatch.dispatcher: session may not dispatch stream_controller (program_live false; "
-                      "allowed: none)", out)
+                      "allowed: none); register a program first with 'python3 -m gates program create <name>'", out)
         self.assertTrue(any(ln.startswith("FAIL dispatch.program: ") for ln in out), out)
         self.assertTrue(any(ln.startswith("FAIL dispatch.stream: ") for ln in out), out)
 
@@ -1087,7 +1087,7 @@ FRAMEWORK_IDS = ["program_controller", "stream_controller", "controller", "imple
                  "audit_verifier", "investigator", "plan_writer", "plan_reviewer", "drafter"]
 TIERS4 = {"tiers": {"tier1": "haiku", "tier2": "sonnet", "tier3": "opus", "tier4": "fable"}}
 BUDGET_HEAD = "## Budget: tokens=1000 minutes=10"
-BLOCK_ERR = "FAIL dispatch.block: ## Strict block is not the block p.md byte for byte (blank line, the file, blank line)"
+BLOCK_ERR = "FAIL dispatch.block: ## Strict block is not the block p.md byte for byte ("
 
 
 def with_budget(text, tokens, minutes):
@@ -1368,14 +1368,33 @@ class ProjectPromptTest(ProjectCase):
                            ("framework block", block("implementer")), ("extra newline", good + "\n"),
                            ("empty", "")):
             with self.subTest(name):
-                self.assertEqual(self.only(self.blk(body), "block"), BLOCK_ERR)
+                self.assertTrue(self.only(self.blk(body), "block").startswith(BLOCK_ERR))
         self.write_prompt("p.md", "")
         self.assertEqual(self.only(self.blk(""), "block"), "PASS dispatch.block")
         self.write_prompt("p.md", good.rstrip("\n"))
-        self.assertEqual(self.only(self.blk(good), "block"), BLOCK_ERR)
+        self.assertTrue(self.only(self.blk(good), "block").startswith(BLOCK_ERR))
         self.write_prompt("p.md", good.replace("\n", "\r\n"))
         self.assertEqual(self.only(self.blk(good.replace("\n", "\r\n")), "block"), "PASS dispatch.block")
-        self.assertEqual(self.only(self.blk(good), "block"), BLOCK_ERR)
+        self.assertTrue(self.only(self.blk(good), "block").startswith(BLOCK_ERR))
+
+    def test_block_diff_offset_names_both_characters(self):          # D-4: the first differing offset and the two characters
+        good = block("doc_writer")
+        self.assertEqual(self.only(self.blk(good.replace("body", "bodx")), "block"),
+                         "FAIL dispatch.block: ## Strict block is not the block p.md byte for byte "
+                         "(first diff at offset 32: got 'x', expected 'y')")
+
+    def test_block_diff_body_ends_first(self):                       # D-4: a length mismatch, the body is shorter
+        good = block("doc_writer")
+        self.assertEqual(self.only(self.blk(good.rstrip("\n")), "block"),
+                         "FAIL dispatch.block: ## Strict block is not the block p.md byte for byte "
+                         "(first diff at offset 48: got '^EOF', expected '\\\\n')")
+
+    def test_block_diff_file_longer_than_body(self):                 # D-4: the file outruns the body
+        good = block("doc_writer")
+        self.write_prompt("p.md", good + "more" * 20)
+        self.assertEqual(self.only(self.blk(good), "block"),
+                         "FAIL dispatch.block: ## Strict block is not the block p.md byte for byte "
+                         "(the file is longer than the body, which ends at offset %d)" % (len(good) + 2))      # the body is "\n" + block + "\n"
 
     def test_project_prompt_symlink_fails_block(self):             # PP6-PP9
         os.rename(os.path.join(self.root, "p.md"), os.path.join(self.root, "real.md"))
@@ -1453,7 +1472,7 @@ class ProjectPromptTest(ProjectCase):
         path = self.write_prompt("p.md", b"")
         os.truncate(path, 2 * 1024 ** 3)
         with mock.patch.object(os, "fdopen", side_effect=AssertionError("read")):
-            self.assertEqual(self.only(self.proj(), "block"), BLOCK_ERR)
+            self.assertTrue(self.only(self.proj(), "block").startswith(BLOCK_ERR))
 
     def test_project_prompt_swap_to_symlink_refused(self):         # PP18, V4
         os.rename(os.path.join(self.root, "p.md"), os.path.join(self.root, "real.md"))
@@ -1469,7 +1488,7 @@ class ProjectPromptTest(ProjectCase):
 
     def test_project_prompt_read_from_working_tree(self):          # PP19
         self.write_prompt("p.md", block("doc_writer") + "edited")
-        self.assertEqual(self.only(self.proj(), "block"), BLOCK_ERR)
+        self.assertTrue(self.only(self.proj(), "block").startswith(BLOCK_ERR))
         self.write_prompt("p.md", "other")
         self.assertEqual(self.only(self.blk("other"), "block"), "PASS dispatch.block")
         git(self.root, "checkout", "--", "p.md")

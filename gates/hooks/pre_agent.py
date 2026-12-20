@@ -216,7 +216,8 @@ def _in_group(ctx: HookContext, dispatcher_: Optional[dict], state: Optional[dic
 
 def _bind(ctx: HookContext, text: str, dispatcher_: Optional[dict], state: Optional[dict]) -> tuple:
     shown = safe_text(text)
-    refused = ["hook.agent.worktree: %s is not the top level of a worktree of this repository" % shown]
+    refused = ["hook.agent.worktree: %s is not the top level of a worktree of this repository (the first line of '## Task' "
+               "must read 'worktree: <absolute path>')" % shown]
     try:
         text.encode("utf-8")
     except UnicodeEncodeError:
@@ -233,7 +234,10 @@ def _bind(ctx: HookContext, text: str, dispatcher_: Optional[dict], state: Optio
     tops, notes = worktrees.allowed(ctx, ctx.root, ctx.cfg, state)
     if real in tops or _in_group(ctx, dispatcher_, state, branch):
         return real, branch or "", []
-    fails = ["hook.agent.worktree: %s is not one of the dispatcher's worktrees" % shown]
+    named = sorted(tops)[:3]
+    listed = ", ".join(safe_text(t) for t in named) + (", ..." if len(tops) > 3 else "")
+    fails = ["hook.agent.worktree: %s is not one of the dispatcher's worktrees (the first line of '## Task' must read "
+             "'worktree: <absolute path>' naming one of %s)" % (shown, listed)]
     return "", None, fails + ["hook.agent.worktree: %s" % safe_text(n) for n in notes]
 
 
@@ -256,7 +260,8 @@ def _worktree(ctx: HookContext, prompt: str, dispatcher: Optional[dict], state: 
     if live is None or live:
         role = _role(prompt)
         if role is None or role not in dispatch.CONTROLLER_ROLES:
-            return "", None, ["hook.agent.worktree: a worker in a live program names its worktree"]
+            return "", None, ["hook.agent.worktree: a worker in a live program names its worktree (the first line of '## Task' "
+                             "must read 'worktree: <absolute path>')"]
         return "", None, []
     main = os.path.realpath(ctx.root)
     tops, _ = worktrees.allowed(ctx, ctx.root, ctx.cfg, state)

@@ -292,8 +292,12 @@ def check(args: list) -> Result:
         if did != "session" and did not in dispatch.CONTROLLER_ROLES:
             res.fail("dispatch.dispatcher", "%s is a worker role, and a worker dispatches no agent" % did)
         elif did not in dispatch.dispatchers_for(live, role):
-            res.fail("dispatch.dispatcher", "%s may not dispatch %s (program_live %s; allowed: %s)"
-                     % (did, role, "true" if live else "false", ", ".join(dispatch.dispatchers_for(live, role)) or "none"))
+            allowed = dispatch.dispatchers_for(live, role)
+            hint = ""
+            if not live and "program_controller" in dispatch.dispatchers_for(True, role):
+                hint = "; register a program first with 'python3 -m gates program create <name>'"
+            res.fail("dispatch.dispatcher", "%s may not dispatch %s (program_live %s; allowed: %s)%s"
+                     % (did, role, "true" if live else "false", ", ".join(allowed) or "none", hint))
         else:
             res.passed("dispatch.dispatcher")
         perrors = dispatch.program_errors(sections, role, root, cfg, live)    # a GateError of git is dispatch.input

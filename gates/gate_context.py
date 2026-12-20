@@ -163,7 +163,10 @@ def check(args: list, receipts_at: Optional[tuple] = None) -> Result:
                 try:
                     now = receipts.content_sha(path)
                 except GateError:
-                    verdict[path] = ("context.file." + path, "not a readable regular file now")
+                    base = "not a readable regular file now"
+                    if path.endswith("in-force.md") or path.endswith("/index.yml") or posixpath.basename(path) == "INDEX.md":
+                        base += "; run 'python3 -m gates index' to regenerate"
+                    verdict[path] = ("context.file." + path, base)
                 else:
                     shas = by_path.get(path, [])
                     if now in shas:

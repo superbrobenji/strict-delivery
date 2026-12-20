@@ -1189,6 +1189,17 @@ class Files(Base):
         os.remove(self.rd + "/" + S + ".yml")
         self.assertEqual(self.go(), (want, 1))  # RF3: never read, never existed
 
+    def test_missing_generated_file_names_the_index_command(self):  # D-2
+        for rel in ("docs/decisions/in-force.md", "docs/decisions/index.yml", "docs/INDEX.md"):
+            with self.subTest(rel):
+                self.put(rel)
+                self.ctx(kinds={"plan": [E(rel)]})
+                path = self.real + "/" + rel
+                self.rows((path, NEW))
+                os.remove(self.fx + "/" + rel)
+                self.assertEqual(self.go(), ("FAIL context.file.%s: not a readable regular file now; "
+                                             "run 'python3 -m gates index' to regenerate\n" % path, 1))
+
     def test_directory_fails_file(self):  # RF4 M17
         os.remove(self.fx + "/docs/x.md")
         os.mkdir(self.fx + "/docs/x.md")

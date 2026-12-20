@@ -88,8 +88,9 @@ class AllowedSubagent(Fixture):
             st2 = new_state((session.prompt_sha("MAIN session prompt"), "worker", 3, "session", wt, "feature"))
             tops, fails = worktrees.allowed(self.sub_ctx(), self.main, CFG, st2)
             self.assertEqual((tops, len(fails)), (frozenset(), 1))
-        with self.subTest("W3 session, cwd the checkout"):
-            self.assertEqual(worktrees.allowed(hand_ctx(self.main), self.main, CFG, st), (frozenset({real(self.main)}), []))
+        with self.subTest("W3 session, cwd the checkout (F-4: plus the worktree of its own recorded dispatch)"):
+            self.assertEqual(worktrees.allowed(hand_ctx(self.main), self.main, CFG, st),
+                             (frozenset({real(self.main), real(wt)}), []))
         with self.subTest("W3 session, cwd a subdirectory"):
             sub = os.path.join(self.main, "a", "b")
             os.makedirs(sub)
@@ -169,6 +170,29 @@ class AllowedSession(Fixture):
         with self.subTest("cwd the integration worktree: its own top level and the stream's, not the main checkout"):
             tops, fails = worktrees.allowed(hand_ctx(self.int_wt), self.int_wt, CFG, None)
             self.assertEqual((tops, fails), (frozenset({real(self.int_wt), real(self.status_wt)}), []))
+
+    def test_session_gets_its_own_dispatched_worktrees(self):   # F-4
+        wt = self.add_wt("wt-disp", "-b", "disp")
+        other = os.path.join(self.work, "other-repo")
+        os.mkdir(other)
+        make_repo(other)
+        plain = os.path.join(self.work, "plain-dir")
+        os.mkdir(plain)
+        base = frozenset({real(self.main)})
+        ctx = hand_ctx(self.main)
+        st = new_state((session.prompt_sha("p1"), "worker", 3, "session", wt, "disp"))
+        self.assertEqual(worktrees.allowed(ctx, self.main, CFG, st), (base | {real(wt)}, []))
+        with self.subTest("no state: base set"):
+            self.assertEqual(worktrees.allowed(ctx, self.main, CFG, None), (base, []))
+        for label, path in (("missing", os.path.join(self.work, "never-made")), ("other repository", other),
+                            ("not a repository", plain), ("relative", "wt-disp"), ("empty", "")):
+            with self.subTest(label):
+                bad = new_state((session.prompt_sha("p2"), "worker", 3, "session", path, "x"))
+                self.assertEqual(worktrees.allowed(ctx, self.main, CFG, bad), (base, []))
+        with self.subTest("non-string worktree in a hand-built entry"):
+            bad = new_state()
+            bad["dispatches"] = [{"worktree": 5}, "x", {}]
+            self.assertEqual(worktrees.allowed(ctx, self.main, CFG, bad), (base, []))
 
     def test_subagent_with_live_program_gets_only_its_own(self):   # W1 with a live program
         self.make_program()
