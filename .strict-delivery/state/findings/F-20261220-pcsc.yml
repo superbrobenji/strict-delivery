@@ -1,0 +1,36 @@
+schema: finding/1
+id: F-20261220-pcsc
+status: open
+source: stream-program-create-report.md (block/program-create stream_controller, 2026-12-20); owner Q-PC-SCOPE (B)
+severity: LOW
+class: "spec-vs-tree-divergence: naming conventions: program 20261031-strict-delivery-framework exists as a live program (branch 20261031-strict-delivery-framework/integration local) but the 3 current streams use block/<slug> branches in <group>/<name> worktrees, not the spec's <p>/<s>/main branches in <worktrees>/<p>/<s>/main; streams.yml has absolute worktrees and each stream shares the program plan and plan-state dir"
+siblings: []
+cites:
+  - file: docs/strict-delivery/specs/2026-10-31-programs-and-streams-design.md
+    lines: "201"
+    sha: ec41fbf3
+  - file: docs/strict-delivery/specs/2026-10-31-programs-and-streams-design.md
+    lines: "258-274"
+    sha: ec41fbf3
+  - file: gates/lib/programs.py
+    lines: "85-129"
+    sha: ec41fbf3
+  - file: gates/lib/programs.py
+    lines: "511-595"
+    sha: ec41fbf3
+  - file: gates/lib/programs.py
+    lines: "814-870"
+    sha: ec41fbf3
+repro: "with the 20261031-strict-delivery-framework/integration branch at 231ff340 as a local branch, run TMPDIR=/home/benji/claude-tmp /home/benji/.pyenv/versions/3.9.25/bin/python3 -m gates run_all in the repo; expect FAIL streams.map.20261031-strict-delivery-framework and FAIL streams.status.20261031-strict-delivery-framework among otherwise-PASS gate lines"
+owner:
+  kind: roadmap
+  plan: 2026-10-31-strict-delivery-framework
+pin: null
+ruling: null
+evidence: []
+caused_by_change: true
+dimension: "spec-vs-tree-divergence"
+history:
+  - status: open
+    sha: 2a81f670
+    by: block/program-create stream_controller 2026-12-20

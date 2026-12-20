@@ -171,6 +171,16 @@ class AllowedSession(Fixture):
             tops, fails = worktrees.allowed(hand_ctx(self.int_wt), self.int_wt, CFG, None)
             self.assertEqual((tops, fails), (frozenset({real(self.int_wt), real(self.status_wt)}), []))
 
+    def test_session_with_live_program_multi_stream_rows(self):   # W4 (program-create: three stream worktrees on one page)
+        # A status page with three valid stream rows adds all three worktrees to the session's allowed set
+        # (the shape of the 2026-10-31-strict-delivery-framework program's status page for plugin re-enable).
+        self.make_program()
+        s2 = self.add_wt("stream2", "-b", PROG + "/s2/main")
+        s3 = self.add_wt("stream3", "-b", PROG + "/s3/main")
+        self.write_status(self.int_wt, status_row("s1", self.status_wt) + status_row("s2", s2) + status_row("s3", s3))
+        want = frozenset({real(self.main), real(self.int_wt), real(self.status_wt), real(s2), real(s3)})
+        self.assertEqual(worktrees.allowed(hand_ctx(self.main), self.main, CFG, None), (want, []))
+
     def test_session_gets_its_own_dispatched_worktrees(self):   # F-4
         wt = self.add_wt("wt-disp", "-b", "disp")
         other = os.path.join(self.work, "other-repo")
