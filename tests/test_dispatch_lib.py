@@ -279,6 +279,17 @@ class BlockTest(unittest.TestCase):
         self.assertEqual(block_errors("\n" + self.text + "\n", "implementer", self.d), [])
         self.assertTrue(block_errors("\n" + self.text + " \n", "implementer", self.d))
 
+    def test_block_diff_names_offset_and_characters(self):          # D-4
+        t = self.text
+        pre = "FAIL " if False else ""
+        head = "## Strict block is not the block %s byte for byte " % os.path.join(self.d, "implementer.md")
+        self.assertEqual(block_errors("\n" + t.replace("body", "bodz") + "\n", "implementer", self.d),
+                         [head + "(first diff at offset 33: got 'z', expected 'y')"])
+        self.assertEqual(block_errors("\n" + t, "implementer", self.d),     # the body ends first
+                         [head + "(first diff at offset 35: got '^EOF', expected '\\n')"])
+        self.assertEqual(block_errors("\n" + t + "\nX", "implementer", self.d),    # the file ends first
+                         [head + "(first diff at offset 36: got 'X', expected '^EOF')"])
+
     def test_block_variants(self):                                  # H8
         t = self.text
         for name, body in (("trailing space", "\n" + t.replace("body", "body ") + "\n"), ("no final empty line", "\n" + t),

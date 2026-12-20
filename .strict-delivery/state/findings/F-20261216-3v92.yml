@@ -1,0 +1,21 @@
+schema: finding/1
+id: F-20261216-3v92
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/owner-questions-pending.md:188 (Q-PLG-4, refusal 1, 2026-12-15 18:45)
+severity: MEDIUM
+class: "checks that refuse a commit or push because the working tree's .claude/settings.json differs from the index or HEAD: hook.bash.unstaged (bashpolicy.commit_refusals), githook.unstaged (githooks._pre_commit_core), githook.dirty (githooks._pre_push_core, staged and unstaged), githook.flagged (githooks._flagged_lines, pre-commit and pre-push); widened by the program controller's class ruling (stream-hooks-31-log.md :25): checkpoint.clean, checkpoint.worktrees' root entry, the gate_streams tree list and unborn list, release's clean check"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: 3b.2
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 55de1359b034460e39280bd18e53f68ddeda655a
+    by: controller-hk30
+dimension: refusals on the user's harness settings file .claude/settings.json

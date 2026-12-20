@@ -191,4 +191,4 @@ class ActorCase(HookCase):
 # from draft sections 0-2; the `<reason>` of a looped form is the scanner's (shellscan, 3b.1's grammar: draft 3.2's oracle).
 # Parts C (generators) and D (exact types of other functions) append their own blocks after this one.
 NOT_GIT = "the program is not git"
-WLINE = "FAIL hook.bash.compound: a git write runs as its own command (%s); " + WAY + "\n"
+WLINE = "FAIL hook.bash.compound: a git write runs as its own command (%s; run the pipe/redirect in a separate command after the git write); " + WAY + "\n"

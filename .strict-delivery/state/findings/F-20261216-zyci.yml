@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261216-zyci
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk32-rk3.md U2 (unrelated)
+severity: MEDIUM
+class: expansion_c_option (gates/lib/bashpolicy.py:962 at fc5dc0ae) reads only -c in a plain alias value, not --config-env, which git applies from an alias the same way
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: ugj3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 7e4705d3e7b4e3b93db727abc0ed2fb346e1b0b6
+    by: controller-hk32
+review_round: 3
+caused_by_change: false
+dimension: git global config options in alias values

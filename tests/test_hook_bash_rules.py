@@ -25,7 +25,7 @@ from gates.tools import githooks
 from tests import hookrun
 from tests import test_bashpolicy as gl
 from tests.helpers import git, make_repo, minimal_config, within
-from tests.hook_bash_support import (ActorCase, C_LINE, cpu_seconds, FW, HOOK_BOUND, HookCase, N_FLAG_LINE, NOT_GIT, WAY,
+from tests.hook_bash_support import (ActorCase, cpu_seconds, FW, HOOK_BOUND, HookCase, N_FLAG_LINE, NOT_GIT, WAY,
     WLINE, write)
 
 
@@ -160,7 +160,7 @@ class G2AliasHookGeneratedTest(GeneratedHookCase):
         for i, body in enumerate(G2_H_BODIES + ('!git -c a=b reset', '!gi""t tag t')):
             git(self.R, "config", "alias.b", body)
             cfg["b"] = body
-            want = ([gl.O_CLINE] if "-c" in body else []) + [gl.O_WLINE % gl.O_NOT_GIT]
+            want = ([gl.O_CLINE] if gl.o_c_after_git(body[1:]) else []) + [gl.O_WLINE % gl.O_NOT_GIT]   # the `!` body's text (k8mm)
             classes.add(g2_h_class("git b", dict(cfg), "b"))
             self.check_lines(self.answer("git b", actors[i % 3]), (2, want), "body %r" % body, bad)
             calls += 1
@@ -455,7 +455,7 @@ class ExactTypesHookTest(HookCase):
 Z6CZ_NAMES = ("GIT_INDEX_FILE", "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "LANG", "LC_ALL", "TZ")
 Z6CZ_SPELLINGS = ("'git -c %s %s'", '"git -c %s %s"', "git,-c,%s,%s")   # the value of the assignment: quoted or comma-joined words
 Z6CZ_C = "FAIL hook.bash.global-option.-c: git option -c before the subcommand is refused; " + WAY
-Z6CZ_W = "FAIL hook.bash.compound: a git write runs as its own command (the program is not git); " + WAY
+Z6CZ_W = "FAIL hook.bash.compound: a git write runs as its own command (the program is not git; run the pipe/redirect in a separate command after the git write); " + WAY
 
 
 class PlainScanNoProgramWordCOptionHookTest(HookCase):
@@ -484,6 +484,77 @@ class PlainScanNoProgramWordCOptionHookTest(HookCase):
     def test_D3h_through_the_hook_entry(self):
         r = self.B("LANG='git -c a=b push'")
         self.assertEqual((r.returncode, r.stdout, r.stderr), (2, "", Z6CZ_C + "\n" + Z6CZ_W + "\n"))
+
+    def test_c_line_reported_forms_pass(self):   # F-20261216-k8mm: -c after the subcommand and in another program is not git's global -c
+        for command in ("git grep -c -E x HEAD -- .; echo rc=$?", "git diff --stat | cut -c1-120 | head -5",
+                        "git diff --stat | cut -c 1-120 | head -5"):
+            with self.subTest(command=command):
+                self.assertNotIn(Z6CZ_C, self.handle(command))
+                r = self.B(command)
+                self.assertNotIn("global-option.-c", r.stderr)
+        r = self.B("git log; git -c a=b x")   # control: a second git word with `-c` before its subcommand keeps the line
+        self.assertIn(Z6CZ_C, r.stderr)
+
+    def test_construct_keeps_run_open(self):   # F-20261216-s6ch: a shell construct before the subcommand does not hide git's global -c
+        for command in ('git -C "$(git rev-parse --show-toplevel)" -c core.pager=x log', "git > out.txt -c core.pager=x log",
+                        "git -C 'a b' \"-c\" core.pager=x log", "git $'-c' core.pager=x log"):
+            with self.subTest(command=command):
+                self.assertIn(Z6CZ_C, self.handle(command))   # through pre_bash.handle
+                r = self.B(command)   # and through the hook entry: the refusal line on stderr, exit 2
+                self.assertEqual(r.returncode, 2)
+                self.assertIn(Z6CZ_C, r.stderr)
+        self.assertEqual(self.handle('git -C "$(git rev-parse --show-toplevel)" -c core.pager=x log'), [Z6CZ_C])   # the only line
+
+    def test_path_value_ends_normally(self):   # F-20261216-s6ch's side effect (Task 1b): a path value is no construct
+        for command in ("git -C /abs/repo grep -c foo | head", "git --git-dir=/abs/.git grep -c foo"):
+            with self.subTest(command=command):
+                self.assertEqual(self.handle(command), [])   # through pre_bash.handle: allowed
+                r = self.B(command)   # and through the hook entry: no -c line
+                self.assertNotIn("global-option.-c", r.stderr)
+        for command in ("git -C /abs -c a=b log", "git --git-dir=/a/.git -c a=b log"):
+            with self.subTest(command=command):
+                self.assertIn(Z6CZ_C, self.handle(command))   # the -c after a path value is still refused
+                r = self.B(command)
+                self.assertEqual(r.returncode, 2)
+                self.assertIn(Z6CZ_C, r.stderr)
+
+    def test_no_value_option_then_value_option(self):   # F-20261216-5w6c (Task 1c, R11): a no-value option consumes nothing
+        for command in ("git -p -C a -c core.pager=x log | cat", "git -C /x -p -C a -c core.pager=x log | cat"):
+            with self.subTest(command=command):
+                self.assertEqual(self.handle(command), [Z6CZ_C])   # through pre_bash.handle: the -c line, the only one
+                r = self.B(command)   # and through the hook entry: the refusal line on stderr, exit 2
+                self.assertEqual(r.returncode, 2)
+                self.assertIn(Z6CZ_C, r.stderr)
+        for command in ("git -p log", "git --bare status", "git -p -C a log | cat"):   # no -c anywhere: allowed
+            with self.subTest(command=command):
+                self.assertEqual(self.handle(command), [])
+                self.assertNotIn("global-option.-c", self.B(command).stderr)
+
+    def test_glued_c_token(self):   # F-20261216-e29v (Task 1d, R7'): a -c token inside a comma-glued git word is read whatever the run state
+        for command in ("IFS=, ; x='git,-p,-C,--git-dir=/x,-c,core.pager=x,log'; $x", "IFS=, ; x='git,-C,/a/b,-c,core.pager=x,log'; $x"):
+            with self.subTest(command=command):
+                self.assertIn(Z6CZ_C, self.handle(command))   # through pre_bash.handle: the -c refusal line
+                r = self.B(command)   # and through the hook entry: the refusal line on stderr, exit 2
+                self.assertEqual(r.returncode, 2)
+                self.assertIn(Z6CZ_C, r.stderr)
+        for command in ("IFS=, ; x='git,-p,-C,--git-dir=/x,log'; $x", "IFS=, ; x='git,-C,/a/b,log,x'; $x"):   # no -c token: no -c line
+            with self.subTest(command=command):
+                self.assertNotIn(Z6CZ_C, self.handle(command))
+                self.assertNotIn("global-option.-c", self.B(command).stderr)
+
+    def test_c_token_in_construct_word(self):   # F-20261216-8ivh (Task 1e, R12): a -c token inside a construct word of git's option run;
+        # F-20261216-asat (R13): a -c in a separate word after a comma-glued git word whose value is cut (IFS holds a comma and a space)
+        for command in ("git {-c,core.pager=x} log | cat", 'git ""' + chr(36) + "'-c' core.pager=x log | cat",
+                        "IFS=' ,' ; x='git,-C,/a/b -c core.pager=x log'; $x"):
+            with self.subTest(command=command):
+                self.assertIn(Z6CZ_C, self.handle(command))   # through pre_bash.handle: the -c refusal line
+                r = self.B(command)   # and through the hook entry: the refusal line on stderr, exit 2
+                self.assertEqual(r.returncode, 2)
+                self.assertIn(Z6CZ_C, r.stderr)
+        for command in ("git {log,status} | cat", "git -C /abs/repo grep -c foo | head"):   # no -c token in the construct word: no -c line
+            with self.subTest(command=command):
+                self.assertNotIn(Z6CZ_C, self.handle(command))
+                self.assertNotIn("global-option.-c", self.B(command).stderr)
 
     def test_D3c_controls(self):
         for command, want in (("LANG='git a=b push'", [Z6CZ_W]),   # no -c
@@ -544,7 +615,8 @@ class R41NestedOperandHookTest(ActorCase):
                    lambda actor: "FAIL hook.bash.not-git: env option -S is refused; " + WAY + "\n" + WLINE % NOT_GIT)
 
     def test_unstated_a_and_b(self):   # accepted by controller 9, pinned as they are
-        self.exact("bash -c 'gi\"\"t -c a=b push'", lambda actor: WLINE % NOT_GIT)   # (a): no N1 -c line
+        # (a) was: no N1 -c line. F-20261216-k8mm R3' reads the split `gi""t` as a git word: `git -c a=b push`, the -c line first
+        self.exact("bash -c 'gi\"\"t -c a=b push'", lambda actor: Z6CZ_C + "\n" + WLINE % NOT_GIT)
         git(self.R, "config", "alias.zc", "!bash -c 'git co\"\"mmit -m m'")
         self.exact("git zc", lambda actor: WLINE % NOT_GIT)   # (b): the RULE-A line, not decision R2-2's alias line
 
@@ -692,8 +764,10 @@ class WcProgramsRunningAStringHookTest(ActorCase):
 
 def _r6_prefix_test(prefix):
     def test(self):
-        c_line = C_LINE if "-c" in prefix else ""
         for x, shell in zip(gl.R6_XS * 2, ("bash",) * 3 + ("sh",) * 3):   # the three feeding texts, bash and sh
+            # F-20261216-k8mm: `ionice -c 3` is no global -c of `git log` (`log` ends its run): no N1 line. F-20261216-s6ch (R8): a
+            # quoted feed (`'git p""ush'`) has a quote after its subcommand, so the raw run stays open and the `-c` is read (fail closed)
+            c_line = Z6CZ_C + "\n" if "-c" in prefix.split() and "'" in x else ""
             self.exact("%s | %s %s" % (x, prefix, shell), lambda actor: c_line + R6_LINE)
     return test
 
@@ -1553,7 +1627,11 @@ class P2aAnchorsTest(ActorCase):
                 self.passes(self.run_actor(command, actor), command)
 
     def test_P1_split_commit_feed_keeps_the_rule_a_line(self):
-        self.exact("echo 'gi\"\"t commit' | bash ; bash -c $'echo a\\tb'", lambda actor: R6_LINE)
+        # Moved pin (F-20261216-s6ch, k8mm R8; plan :3335 "fail closed where the words cannot tell"): the quoted `gi""t` token
+        # opens a git option run and `commit'` holds a quote, so the run stays open to the end of the view and bash's own `-c`
+        # in the later `bash -c` counts as git's global option. The hook now prints the -c refusal (its line comes first) and
+        # keeps the rule-A compound line it printed before; nothing is removed from the expected output.
+        self.exact("echo 'gi\"\"t commit' | bash ; bash -c $'echo a\\tb'", lambda actor: Z6CZ_C + "\n" + R6_LINE)
 
     def test_K1_dev_stdin(self):
         self.exact("%s | bash /dev/stdin" % P2A_FEED, lambda actor: R6_LINE)

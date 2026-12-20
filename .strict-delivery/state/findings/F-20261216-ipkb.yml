@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261216-ipkb
+status: open
+source: ".superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk33-fr-k.md U1 (zsh global alias; unrelated: the same on origin/main)"
+severity: HIGH
+class: "readers of git's global -c that do not see a zsh global alias: alias -g CC='-c core.pager=x' then git CC log hands git -c in zsh -f (the Bash tool's shell, stream-common line 23); the two-line text passes pre_bash.handle at dffe9a21 and on origin/main; a separate mechanism from expansions: Task ugj3's plan raises it if its one rule does not cover it"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: ugj3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: dffe9a218d0a8f75f63da91a08bf1c895282566f
+    by: controller-hk33
+review_round: 4
+caused_by_change: false
+dimension: zsh global aliases in git's option run

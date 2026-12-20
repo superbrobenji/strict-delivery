@@ -1,0 +1,24 @@
+schema: finding/1
+id: F-20261216-ehp9
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk33-fr-i.md F2 (final review FR-I)
+severity: LOW
+class: "no generated path matrix (stream-common line 69) and missing hardening rows (line 49) for pre_agent._root_identity, _same_root and index._require_root, _make_parents (pre_agent.py:42-70, index.py:467-529): FIFO as the root and as a parent at the write; a component swapped for a symlink to inside the root; non-UTF-8 or control characters in the root's name; a configured path outside the root; the moment at the check for the write step's components; the docstring at tests/test_hook_context_gate.py:1529-1533 claims a generated matrix in tests/test_index.py that does not exist"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: v0.1.1 follow-ups (plan section "v0.1.1 rows")
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: dffe9a218d0a8f75f63da91a08bf1c895282566f
+    by: controller-hk33
+parent: F-20261216-i7zq
+review_round: 4
+caused_by_change: true
+dimension: path role x file state x moment for the context gate's root checks and index's parent creation

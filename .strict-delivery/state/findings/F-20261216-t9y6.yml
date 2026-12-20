@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261216-t9y6
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk31-rc.md (not covered; unrelated to hk30-i7zq); registered by stream hooks 32 (Decision (controller))
+severity: LOW
+class: "readers of in-force.md that do not regenerate it first: `python3 -m gates check context` and gates/context_cli.py read the committed in-force.md as it is, while spec :235-237 names SessionStart, `gates index` and CI as the regenerators; a stale in-force.md is judged as current by those two readers"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: v0.1.1 follow-ups (plan section "v0.1.1 rows")
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 5482e8628e806e10753491aa583fa75280a53184
+    by: controller-hk32
+review_round: 1
+caused_by_change: false
+dimension: in-force.md readers without regeneration

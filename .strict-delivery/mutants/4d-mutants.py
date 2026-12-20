@@ -18,247 +18,64 @@ M = {
     # dropped d2-dm-26-2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped d2-dm-27-2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped d2-ho-21-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
-    'd2-ho-27-2': ('gates/lib/host.py', 'r"([A-Za-z0-9-]+)/([A-Za-z0-9._-]+)"', "'X[A-Za-z0-9-]+)/([A-Za-z0-9._-]+)'"),
     # dropped d2-ho-28-2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped d2-ho-29-2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped d2-ho-30-2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
-    'd2-in-560-3': ('gates/tools/init.py', '    if ("migrate" in answers) != bool(all_moves):  # P:4132: ``migrate`` is asked exactly when documents are tracked', '    if ("migrate" not in answers) != bool(all_moves):  # P:4132: ``migrate`` is asked exactly when documents are tracked'),
-    'd2-in-561-2': ('gates/tools/init.py', '"migrate: no superpowers documents are tracked"', "'Xigrate: no superpowers documents are tracked'"),
     # dropped d2-in-561-5: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
-    'd2-in-562-2': ('gates/tools/init.py', '"migrate: required key is missing (superpowers documents are tracked)"', "'Xigrate: required key is missing (superpowers documents are tracked)'"),
-    'd2-in-571-4': ('gates/tools/init.py', '        extra.migrate = answers.get("migrate") is True and not initialised  # Q13: no migration on an initialised repository', '        extra.migrate = answers.get("migrate") is not True and not initialised  # Q13: no migration on an initialised repository'),
-    'd2-in-643-1': ('gates/tools/init.py', '                if not move_conflicts:  # a name ``plan_moves`` refused, ``rewrites`` refuses too: that is reported alone', '                if move_conflicts:  # a name ``plan_moves`` refused, ``rewrites`` refuses too: that is reported alone'),
-    'd2-in-650-4': ('gates/tools/init.py', '                extra.rewrite_diffs.append((src_of.get(path, path), path, old[1] if old[0] == "text" else "", new))', '                extra.rewrite_diffs.append((src_of.get(path, path), path, old[1] if old[0] != "text" else "", new))'),
-    'd2-in-655-9': ('gates/tools/init.py', '        if initialised and (answers["protect_base"] or answers.get("migrate") is True):', '        if initialised and (answers["protect_base"] or answers.get("migrate") is not True):'),
-    'd2-in-656-2': ('gates/tools/init.py', '"initialised repository: document migration and branch protection are not offered"', "'Xnitialised repository: document migration and branch protection are not offered'"),
-    'd2-in-657-4': ('gates/tools/init.py', '        elif answers["protect_base"] and not conflicts:', '        elif answers["protect_base"] and conflicts:'),
-    'd3-dr-31-2': ('gates/tools/doctor.py', '"unset (Claude Code default)"', "'Xnset (Claude Code default)'"),
-    'd3-dr-32-2': ('gates/tools/doctor.py', '"neither extra installed: this repository is gated only inside Claude sessions"', "'Xeither extra installed: this repository is gated only inside Claude sessions'"),
-    'd3-dr-33-2': ('gates/tools/doctor.py', '"%s is the framework\'s own directory; pass the target repository\'s top level"', "''"),
-    'd3-dr-34-2': ('gates/tools/doctor.py', '"not checked: doctor.version failed"', "'Xot checked: doctor.version failed'"),
-    'd3-dr-35-2': ('gates/tools/doctor.py', '"not checked: doctor.indexes failed"', "'Xot checked: doctor.indexes failed'"),
-    'd3-dr-36-2': ('gates/tools/doctor.py', '"stale; run /strict-delivery:upgrade"', "'Xtale; run /strict-delivery:upgrade'"),
-    'd3-dr-38-2': ('gates/tools/doctor.py', '"O_NOFOLLOW"', "'X_NOFOLLOW'"),
-    'd3-dr-39-2': ('gates/tools/doctor.py', '"O_NONBLOCK"', "'X_NONBLOCK'"),
-    'd3-dr-40-2': ('gates/tools/doctor.py', '"O_DIRECTORY"', "'X_DIRECTORY'"),
     # dropped d3-dr-158-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped d3-dr-268-2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped d3-dr-269-3: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped d3-dr-275-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped d3-dr-278-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
-    'd3-dr-279-6': ('gates/tools/doctor.py', '        return _pass("extras", NEITHER + ("; " + project if ci.kind == "project" else ""))', '        return _pass("extras", NEITHER + ("; " + project if ci.kind != "project" else ""))'),
     # dropped d3-dr-286-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped d3-dr-299-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
-    'd3-dr-300-4': ('gates/tools/doctor.py', '"core.hooksPath is set (%s); unset it to install the hooks"', "'Xore.hooksPath is set (%s); unset it to install the hooks'"),
     # dropped d3-dr-307-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped d3-dr-308-4: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
-    'd3-dr-308-6': ('gates/tools/doctor.py', '"not found"', "'Xot found'"),
     # dropped d3-dr-308-7: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped d3-dr-309-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped d3-dr-320-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
-    'd3-dr-325-2': ('gates/tools/doctor.py', '        return _fail(id_, "malformed: %s" % e)', "        return _fail(id_, 'Xalformed: %s' % e)"),
     # dropped d3-dr-326-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped d3-dr-331-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
-    'd3-dr-332-2': ('gates/tools/doctor.py', '"version %s differs from the plugin %s"', "'Xersion %s differs from the plugin %s'"),
-    'd3-dr-336-2': ('gates/tools/doctor.py', '"cannot render the block: %s"', "'Xannot render the block: %s'"),
     # dropped d3-dr-337-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
-    'd3-dr-348-2': ('gates/tools/doctor.py', '        if ln.status != "FAIL":\n            continue\n        parts = ln.id.split', '        if ln.status == "FAIL":\n            continue\n        parts = ln.id.split'),  # re-pointed (FR1-c child 1): the FAIL filter moved into _register_fails, shared by _registers and existing; the same mutation, the filter inverted
-    'd3-dr-364-1': ('gates/tools/doctor.py', '        if k in out:', '        if k not in out:'),
-    'd3-dr-365-2': ('gates/tools/doctor.py', '"duplicate key"', "'Xuplicate key'"),
-    'd3-dr-376-1': ('gates/tools/doctor.py', 'value != value', 'False'),
-    'd3-dr-376-2': ('gates/tools/doctor.py', '    if value != value or value in (float("inf"), float("-inf")):', '    if value == value or value in (float("inf"), float("-inf")):'),
-    'd3-dr-376-3': ('gates/tools/doctor.py', 'value in (float("inf"), float("-inf"))', 'False'),
-    'd3-dr-376-4': ('gates/tools/doctor.py', '    if value != value or value in (float("inf"), float("-inf")):', '    if value != value or value not in (float("inf"), float("-inf")):'),
-    'd3-dr-376-6': ('gates/tools/doctor.py', '"inf"', "'Xnf'"),
-    'd3-dr-376-8': ('gates/tools/doctor.py', '"-inf"', "'Xinf'"),
-    'd3-dr-377-2': ('gates/tools/doctor.py', '"not finite"', "'Xot finite'"),
+    # re-pointed (FR1-c child 1): the FAIL filter moved into _register_fails, shared by _registers and existing; the same mutation, the filter inverted
     # dropped d3-dr-387-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
-    'd3-dr-390-1': ('gates/tools/doctor.py', '        if text.startswith("\\ufeff"):', '        if text.endswith("\\ufeff"):'),
     # dropped d3-dr-390-3: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped d3-dr-395-2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped d3-dr-396-2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
-    'd3-dr-397-2': ('gates/tools/doctor.py', '"%s: the top level must be an object"', "'Xs: the top level must be an object'"),
     # dropped d3-dr-402-2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
-    'd3-dr-404-1': ('gates/tools/doctor.py', '<=', '<'),
     # dropped d3-dr-410-2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped d3-dr-411-2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped d3-dr-414-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped d3-dr-420-4: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
-    'd3-dr-430-4': ('gates/tools/doctor.py', '"cannot read the origin remote: %s"', "'Xannot read the origin remote: %s'"),
     # dropped d3-dr-431-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
-    'd3-dr-432-4': ('gates/tools/doctor.py', '"not checked: no GitHub remote"', "'Xot checked: no GitHub remote'"),
     # dropped d3-dr-438-4: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped d3-dr-439-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
-    'd3-dr-440-4': ('gates/tools/doctor.py', '"cannot read %s: unexpected host answer"', "'Xannot read %s: unexpected host answer'"),
     # dropped d3-dr-441-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped d3-dr-442-2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped d3-dr-445-4: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped d3-dr-450-11: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped d3-dr-464-2: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped d3-dr-471-3: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
-    'd3-dr-472-4': ('gates/tools/doctor.py', '"--root must not be empty"', "'X-root must not be empty'"),
-    'd3-dr-474-2': ('gates/tools/doctor.py', '    if "\\x00" in root:', '    if \'X\' in root:'),
     # dropped d3-dr-474-3: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped d3-dr-475-4: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
-    'd3-dr-500-3': ('gates/tools/doctor.py', '    if cfg["framework_version"] == pv:', '    if cfg["framework_version"] != pv:'),  # re-pointed (FR1-c child 1): the comparison moved into _version_line
+    # re-pointed (FR1-c child 1): the comparison moved into _version_line
     # dropped d3-dr-503-4: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
-    'd3-dr-514-2': ('gates/tools/doctor.py', '    installed = found is not None and (extra_installed or _hooks_installed(rd, root))', '    installed = found is None and (extra_installed or _hooks_installed(rd, root))'),  # re-pointed (FR1-c child 1): the line moved into _hooks_state; fix round 1 (K2) split that into _hooks_found, which holds this line unchanged
-    'd3-dr-519-1': ('gates/tools/doctor.py', '    unsafe = found is not None and not _dir_safe(found[0], found[1])', '    unsafe = True and not _dir_safe(found[0], found[1])'),  # 519-1 to 519-4, 519-6, 519-7 re-pointed (FR1-c child 1): the line moved into _hooks_state, one indent level less; fix round 1 (K2) moved it into _hooks_unsafe, text unchanged
-    'd3-dr-519-2': ('gates/tools/doctor.py', '    unsafe = found is not None and not _dir_safe(found[0], found[1])', '    unsafe = found is None and not _dir_safe(found[0], found[1])'),
-    'd3-dr-519-3': ('gates/tools/doctor.py', '    unsafe = found is not None and not _dir_safe(found[0], found[1])', '    unsafe = found is not object() and not _dir_safe(found[0], found[1])'),
-    'd3-dr-519-4': ('gates/tools/doctor.py', '    unsafe = found is not None and not _dir_safe(found[0], found[1])', '    unsafe = found is not None and _dir_safe(found[0], found[1])'),
+# re-pointed (FR1-c child 1): the line moved into _hooks_state; fix round 1 (K2) split that into _hooks_found, which holds this line unchanged
+# 519-1 to 519-4, 519-6, 519-7 re-pointed (FR1-c child 1): the line moved into _hooks_state, one indent level less; fix round 1 (K2) moved it into _hooks_unsafe, text unchanged
     # dropped d3-dr-519-5: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
-    'd3-dr-519-6': ('gates/tools/doctor.py', '    unsafe = found is not None and not _dir_safe(found[0], found[1])', '    unsafe = found is not None and not _dir_safe(found[1], found[1])'),
-    'd3-dr-519-7': ('gates/tools/doctor.py', '    unsafe = found is not None and not _dir_safe(found[0], found[1])', '    unsafe = found is not None and not _dir_safe(found[0], found[2])'),
-    'd3-dr-522-4': ('gates/tools/doctor.py', '        lines.append(_fail("extras", "cannot be checked: %s" % _why(e)))', '        lines.append(_fail("extras", \'Xannot be checked: %s\' % _why(e)))'),
-    'd3-dr-523-1': ('gates/tools/doctor.py', '    if installed or unsafe:', '    if False or unsafe:'),
     # dropped d3-dr-525-1: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
-    'd3-dr-526-1': ('gates/tools/doctor.py', '    if ci.kind == "managed":\n        if pv is None:', '    if ci.kind == "managed":\n        if pv is not None:'),
-    'd3-dr-532-1': ('gates/tools/doctor.py', '    for id_, rel, style, render in _blocks():\n        if pv is None:', '    for id_, rel, style, render in _blocks():\n        if pv is not None:'),  # re-pointed (FR1-c child 1): the tuple of the two blocks moved into _blocks()
-    'd3-dr-542-3': ('gates/tools/doctor.py', '    ok = _guarded(lines, "indexes", _indexes) is not None', '    ok = _guarded(lines, "indexes", _indexes) is None'),
-    'd3-dr-545-2': ('gates/tools/doctor.py', '"GIT_INDEX_FILE"', "'XIT_INDEX_FILE'"),
-    'd3-dr-546-1': ('gates/tools/doctor.py', '    if idx is not None:', '    if idx is None:'),  # 546-1 to 551-1 re-pointed (FR1-c child 1): the closure _tracked became the function _tracked_hits, one indent level less
-    'd3-dr-546-2': ('gates/tools/doctor.py', '    if idx is not None:', '    if idx is not object():'),
-    'd3-dr-548-1': ('gates/tools/doctor.py', '            regular = stat.S_ISREG(os.lstat(os.path.join(root, idx)).st_mode)', '            regular = stat.S_ISREG(os.stat(os.path.join(root, idx)).st_mode)'),
-    'd3-dr-548-2': ('gates/tools/doctor.py', ', idx', ''),
-    'd3-dr-550-1': ('gates/tools/doctor.py', '            regular = False', '            regular = True'),
-    'd3-dr-551-1': ('gates/tools/doctor.py', '        if not regular:', '        if regular:'),
-    'd3-dr-552-2': ('gates/tools/doctor.py', '"cannot be checked: GIT_INDEX_FILE %s is not a regular file"', "'Xannot be checked: GIT_INDEX_FILE %s is not a regular file'"),
-    'd3-dr-554-2': ('gates/tools/doctor.py', '    return sorted(k for k in rendered if k in tracked)', '    return sorted(k for k in rendered if k not in tracked)'),  # re-pointed (FR1-c child 1): the hit list is _tracked_hits' return
-    'd3-dr-561-4': ('gates/tools/doctor.py', '"merge.mode is %s"', "'Xerge.mode is %s'"),
-    'd3-dr-568-3': ('gates/tools/doctor.py', '    if type(args) is not list or any(type(a) is not str for a in args):', '    if type(args) is list or any(type(a) is not str for a in args):'),
-    'd3-dr-569-2': ('gates/tools/doctor.py', '"args: must be a list of str"', "'Xrgs: must be a list of str'"),
-    'd3-dr-571-1': ('gates/tools/doctor.py', '    ns = gate_args("doctor").parse_args(args)\n    if ns.root is None:', '    ns = gate_args("doctor").parse_args(args)\n    if ns.root is not None:'),
-    'd3-dr-572-2': ('gates/tools/doctor.py', '"--root is required"', "'X-root is required'"),
-    'd3-dr-580-1': ('gates/tools/doctor.py', '        if ln.status == "PASS":', '        if ln.status != "PASS":'),
-    'd3-dr-589-3': ('gates/tools/doctor.py', '    if type(argv) is not list or any(type(a) is not str for a in argv):', '    if type(argv) is list or any(type(a) is not str for a in argv):'),
-    'd3-dr-590-2': ('gates/tools/doctor.py', '    if type(argv) is not list or any(type(a) is not str for a in argv):\n        sys.stderr.write("usage: python3 -m gates.tools.doctor --root R [--json]\\n")', "    if type(argv) is not list or any(type(a) is not str for a in argv):\n        sys.stderr.write('Xsage: python3 -m gates.tools.doctor --root R [--json]\\n')"),
-    'd3-dr-591-1': ('gates/tools/doctor.py', '        sys.stderr.write("usage: python3 -m gates.tools.doctor --root R [--json]\\n")\n        return 2\n    args = list(argv)', '        sys.stderr.write("usage: python3 -m gates.tools.doctor --root R [--json]\\n")\n        return 3\n    args = list(argv)'),
-    'd3-dr-594-2': ('gates/tools/doctor.py', '    if args[:1] == ["--json"]:', '    if args[:1] != ["--json"]:'),
-    'd3-dr-596-2': ('gates/tools/doctor.py', '    elif args[-1:] == ["--json"]:', '    elif args[-1:] != ["--json"]:'),
-    'd3-dr-601-1': ('gates/tools/doctor.py', '        return 2  # the parser has written the usage or help to stderr', '        return 3  # the parser has written the usage or help to stderr'),
-    'd3-dr-602-1': ('gates/tools/doctor.py', '        return 2  # the parser has written the usage or help to stderr\n    if ns.root is None:', '        return 2  # the parser has written the usage or help to stderr\n    if ns.root is not None:'),
-    'd3-dr-604-1': ('gates/tools/doctor.py', '        sys.stderr.write("usage: python3 -m gates.tools.doctor --root R [--json]\\n")\n        return 2\n    res = run_check("doctor", check, args)', '        sys.stderr.write("usage: python3 -m gates.tools.doctor --root R [--json]\\n")\n        return 3\n    res = run_check("doctor", check, args)'),
-    'd3-dr-607-1': ('gates/tools/doctor.py', '    return 0 if res.ok() else 1', '    return 1 if res.ok() else 1'),
-    'd3-dr-607-2': ('gates/tools/doctor.py', '    return 0 if res.ok() else 1', '    return 0 if res.ok() else 2'),
-    'd3-dr-610-1': ('gates/tools/doctor.py', 'if __name__ == "__main__":', 'if __name__ != "__main__":'),
+    # re-pointed (FR1-c child 1): the tuple of the two blocks moved into _blocks()
+# 546-1 to 551-1 re-pointed (FR1-c child 1): the closure _tracked became the function _tracked_hits, one indent level less
+# re-pointed (FR1-c child 1): the hit list is _tracked_hits' return
 }
 KILL = {
-    'd2-ho-27-2': ('tests.test_host',),
-    'd2-in-560-3': ('tests.test_init',),
-    'd2-in-561-2': ('tests.test_init',),
-    'd2-in-562-2': ('tests.test_init',),
-    'd2-in-571-4': ('tests.test_init',),
-    'd2-in-643-1': ('tests.test_init',),
-    'd2-in-650-4': ('tests.test_init',),
-    'd2-in-655-9': ('tests.test_init',),
-    'd2-in-656-2': ('tests.test_init',),
-    'd2-in-657-4': ('tests.test_init',),
-    'd3-dr-31-2': ('tests.test_doctor',),
-    'd3-dr-32-2': ('tests.test_doctor',),
-    'd3-dr-33-2': ('tests.test_doctor',),
-    'd3-dr-34-2': ('tests.test_doctor',),
-    'd3-dr-35-2': ('tests.test_doctor_registers',),
-    'd3-dr-36-2': ('tests.test_doctor_extras',),
-    'd3-dr-38-2': ('tests.test_doctor',),
-    'd3-dr-39-2': ('tests.test_doctor',),
-    'd3-dr-40-2': ('tests.test_doctor',),
-    'd3-dr-279-6': ('tests.test_doctor_extras',),
-    'd3-dr-300-4': ('tests.test_doctor_extras',),
-    'd3-dr-308-6': ('tests.test_doctor_extras',),
-    'd3-dr-325-2': ('tests.test_doctor_extras',),
-    'd3-dr-332-2': ('tests.test_doctor_extras',),
-    'd3-dr-336-2': ('tests.test_doctor_extras',),
-    'd3-dr-348-2': ('tests.test_doctor_registers',),
-    'd3-dr-364-1': ('tests.test_doctor',),
-    'd3-dr-365-2': ('tests.test_doctor',),
-    'd3-dr-376-1': ('tests.test_doctor',),
-    'd3-dr-376-2': ('tests.test_doctor',),
-    'd3-dr-376-3': ('tests.test_doctor',),
-    'd3-dr-376-4': ('tests.test_doctor',),
-    'd3-dr-376-6': ('tests.test_doctor',),
-    'd3-dr-376-8': ('tests.test_doctor',),
-    'd3-dr-377-2': ('tests.test_doctor',),
-    'd3-dr-390-1': ('tests.test_doctor_registers',),
-    'd3-dr-397-2': ('tests.test_doctor_registers',),
-    'd3-dr-404-1': ('tests.test_doctor_registers',),
-    'd3-dr-430-4': ('tests.test_doctor_registers',),
-    'd3-dr-432-4': ('tests.test_doctor_registers',),
-    'd3-dr-440-4': ('tests.test_doctor_registers',),
-    'd3-dr-472-4': ('tests.test_doctor',),
-    'd3-dr-474-2': ('tests.test_doctor',),
-    'd3-dr-500-3': ('tests.test_doctor',),
-    'd3-dr-514-2': ('tests.test_doctor',),
-    'd3-dr-519-1': ('tests.test_doctor',),
-    'd3-dr-519-2': ('tests.test_doctor',),
-    'd3-dr-519-3': ('tests.test_doctor',),
-    'd3-dr-519-4': ('tests.test_doctor',),
-    'd3-dr-519-6': ('tests.test_doctor',),
-    'd3-dr-519-7': ('tests.test_doctor',),
-    'd3-dr-522-4': ('tests.test_doctor',),
-    'd3-dr-523-1': ('tests.test_doctor',),
-    'd3-dr-526-1': ('tests.test_doctor',),
-    'd3-dr-532-1': ('tests.test_doctor',),
-    'd3-dr-542-3': ('tests.test_doctor',),
-    'd3-dr-545-2': ('tests.test_doctor_registers',),  # the same (main run 49659709935 survivor; #78 moves the GIT_INDEX_FILE block), :76
-    'd3-dr-546-1': ('tests.test_doctor',),
-    'd3-dr-546-2': ('tests.test_doctor',),
-    'd3-dr-548-1': ('tests.test_doctor_registers',),  # the same (main run 49659709935 survivor), :76
-    'd3-dr-548-2': ('tests.test_doctor_registers',),  # killer moved by 3cab3c2c's split (TestRowsLate.test_doctor_generated_git_index_file), :76
-    'd3-dr-550-1': ('tests.test_doctor_registers',),  # the same
-    'd3-dr-551-1': ('tests.test_doctor_registers',),  # the same (main run 49659709935 survivor), :76
-    'd3-dr-552-2': ('tests.test_doctor_registers',),
-    'd3-dr-554-2': ('tests.test_doctor',),
-    'd3-dr-561-4': ('tests.test_doctor_registers',),
-    'd3-dr-568-3': ('tests.test_doctor',),
-    'd3-dr-569-2': ('tests.test_doctor',),
-    'd3-dr-571-1': ('tests.test_doctor',),
-    'd3-dr-572-2': ('tests.test_doctor',),
-    'd3-dr-580-1': ('tests.test_doctor',),
-    'd3-dr-589-3': ('tests.test_doctor',),
-    'd3-dr-590-2': ('tests.test_doctor',),
-    'd3-dr-591-1': ('tests.test_doctor',),
-    'd3-dr-594-2': ('tests.test_doctor',),
-    'd3-dr-596-2': ('tests.test_doctor',),
-    'd3-dr-601-1': ('tests.test_doctor',),
-    'd3-dr-602-1': ('tests.test_doctor',),
-    'd3-dr-604-1': ('tests.test_doctor',),
-    'd3-dr-607-1': ('tests.test_doctor',),
-    'd3-dr-607-2': ('tests.test_doctor',),
-    'd3-dr-610-1': ('tests.test_doctor',),
+    # the same (main run 49659709935 survivor; #78 moves the GIT_INDEX_FILE block), :76
+    # the same (main run 49659709935 survivor), :76
+    # killer moved by 3cab3c2c's split (TestRowsLate.test_doctor_generated_git_index_file), :76
+    # the same
+    # the same (main run 49659709935 survivor), :76
 }
 GUARD = (
-    'd2-ho-27-2',
-    'd3-dr-38-2',
-    'd3-dr-39-2',
-    'd3-dr-40-2',
-    'd3-dr-364-1',
-    'd3-dr-376-1',
-    'd3-dr-376-2',
-    'd3-dr-376-3',
-    'd3-dr-376-4',
-    'd3-dr-376-6',
-    'd3-dr-376-8',
-    'd3-dr-390-1',
-    'd3-dr-474-2',
-    'd3-dr-519-1',
-    'd3-dr-519-2',
-    'd3-dr-519-3',
-    'd3-dr-519-4',
-    'd3-dr-519-6',
-    'd3-dr-519-7',
-    'd3-dr-545-2',
-    'd3-dr-546-1',
-    'd3-dr-546-2',
-    'd3-dr-548-1',
-    'd3-dr-548-2',
-    'd3-dr-550-1',
-    'd3-dr-551-1',
-    'd3-dr-591-1',
-    'd3-dr-601-1',
-    'd3-dr-604-1',
-    'd3-dr-607-1',
-    'd3-dr-607-2',
 )
 # dropped d2-dm-21-2: :84.1 and :100: constant statement, not a condition or a guard (<module>:21)
 # dropped d2-dm-21-4: :84.1 and :100: constant statement, not a condition or a guard (<module>:21)
@@ -504,3 +321,85 @@ GUARD = (
 # dropped d3-dr-606-1: :84.1 and :100: constant statement, not a condition or a guard (main:606)
 # dropped d3-dr-610-3: :84.1 not a guard condition: one id kept (d3-dr-610-1) at gates/tools/doctor.py:610 <module>
 # dropped d3-dr-611-1: :84.1 and :100: constant statement, not a condition or a guard (<module>:611)
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_init.RootRefusalTest.test_m1_root_refused_at_the_write,tests.test_init.RootRefusalTest.test_x1_root_refused_at_a_later_write,tests.test_init.TestAnswerValues.test_base_branch,tests.test_init.TestAnswerValues.test_booleans,tests.test_init.TestAnswerValues.test_command_texts_round_trip,tests.test_init.TestAnswerValues.test_commands_shape_and_types,tests.test_init.TestAnswerValues.test_merge_mode,tests.test_init.TestAnswerValues.test_migrate_and_key_order
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_init.TestAnswerValues.test_migrate_and_key_order,tests.test_init.TestAnswers.test_values
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_init.TestCiRows.test_ci_workflow_states,tests.test_init.TestPieces.test_blocks_keep_text,tests.test_init.TestPlanApplyRows.test_apply_prints_status_exactly,tests.test_init.TestStateDirs.test_dirs_existing_and_modes,tests.test_init.TestStep1.test_second_apply_is_noop
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_doctor_extras.TestExtras.test_doctor_extras_foreign_and_stale_hooks,tests.test_doctor_extras.TestExtras.test_doctor_extras_project_workflow_named
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_doctor_extras.TestExtras.test_doctor_hooks_path_bypass_and_set
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_doctor_extras.TestExtras.test_ci_pin_mismatch
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_doctor.TestArgv.test_doctor_root_forms_equal_abbrev_json,tests.test_doctor.TestHooksDirParents.test_h4_default_hooks_directory_symlinked_is_foreign,tests.test_doctor.TestHooksDirParents.test_h4_git_directory_symlinked_is_foreign,tests.test_doctor.TestHooksDirParents.test_h4_hooks_path_absolute_through_a_link_is_foreign,tests.test_doctor.TestHooksDirParents.test_h4_hooks_path_through_a_symlinked_parent_not_installed,tests.test_doctor.TestHooksDirParents.test_h4_symlinked_hooks_directory_lines_are_foreign,tests.test_doctor.TestHooksDirParents.test_h7_hooks_path_outside_the_root_not_installed,tests.test_doctor.TestHooksDirParents.test_hooks_header_must_be_a_complete_line_two
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_doctor_extras.TestBlocks.test_blocks_current_missing_malformed,tests.test_doctor_extras.TestBlocks.test_blocks_stale_when_body_differs_only_at_its_end,tests.test_doctor_extras.TestBlocks.test_blocks_version_text_extension_differs
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_doctor.TestRoot.test_doctor_framework_dir_refused,tests.test_doctor.TestRoot.test_doctor_framework_symlinked_both_ways,tests.test_doctor.TestRoot.test_doctor_real_framework_dir_refused
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_doctor_extras.TestBlocks.test_blocks_schema_tag_version_stale,tests.test_doctor_extras.TestBlocks.test_blocks_version_text_extension_differs
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_doctor_extras.TestBlocks.test_blocks_file_states_and_render_refused
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_doctor.TestPythonInputVersion.test_doctor_version_equal_different_absent
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_doctor_registers.TestRegisters.test_doctor_registers
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_doctor_extras.TestBlocks.test_blocks_schema_tag_version_stale,tests.test_doctor_extras.TestBlocks.test_blocks_stale_when_body_differs_at_its_start,tests.test_doctor_extras.TestBlocks.test_blocks_stale_when_body_differs_only_at_its_end,tests.test_doctor_extras.TestBlocks.test_stale_block_fails_naming_upgrade
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_doctor.TestHooksDirParents.test_h4_default_hooks_directory_symlinked_is_foreign,tests.test_doctor.TestHooksDirParents.test_h4_git_directory_symlinked_is_foreign,tests.test_doctor.TestHooksDirParents.test_h4_hooks_path_absolute_through_a_link_is_foreign,tests.test_doctor.TestHooksDirParents.test_h4_hooks_path_through_a_symlinked_parent_not_installed,tests.test_doctor.TestHooksDirParents.test_linked_worktree_common_hooks_symlinked_is_foreign,tests.test_doctor.TestSwapAfterCheck.test_final_component_swapped_to_a_symlink_refused,tests.test_doctor.TestSwapAfterCheck.test_hook_shim_swapped_after_check_not_read,tests.test_doctor.TestSwapAfterCheck.test_parent_swapped_to_a_symlink_refused
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_doctor.TestSwapAfterCheck.test_final_component_swapped_to_a_fifo_never_blocks,tests.test_doctor.TestSwapAfterCheck.test_hook_shim_swapped_after_check_not_read
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_doctor_registers.TestSubagents.test_doctor_subagents_bom_refused_by_the_reader_itself
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_doctor_registers.TestSubagents.test_doctor_subagents_invalid_json_and_shapes
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_doctor.TestHooksDirParents.test_r21_unusable_hooks_directory_hooks_are_foreign_safe_one_is_missing,tests.test_doctor.TestHooksDirParents.test_r4_1_hooks_path_a_regular_file_default_empty
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_doctor_registers.TestSubagents.test_doctor_subagents_shown_value_cut_at_64
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_doctor_registers.TestProtection.test_doctor_protection_cannot_read
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_doctor_registers.TestProtection.test_no_github_remote_protection_not_checked
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_doctor_registers.TestProtection.test_doctor_protection_matrix
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_doctor.TestArgv.test_doctor_root_empty
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_doctor.TestArgv.test_doctor_root_nul_and_long
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_doctor.TestHardening.test_h6_hook_bytes,tests.test_doctor.TestHooksDirParents.test_h4_base_of_the_hooks_walk_unopenable_is_foreign,tests.test_doctor.TestHooksDirParents.test_h4_symlinked_hooks_directory_lines_are_foreign,tests.test_doctor.TestHooksDirParents.test_h7_hooks_path_outside_the_root_not_installed,tests.test_doctor.TestHooksDirParents.test_hooks_path_absent_directory_lines_are_missing,tests.test_doctor.TestHooksDirParents.test_q_rc14_3_outside_empty_directory,tests.test_doctor.TestHooksDirParents.test_q_rc14_3_outside_holding_the_shims,tests.test_doctor.TestHooksDirParents.test_q_rc14_3_outside_parent_of_the_root
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_doctor.TestHooksDirParents.test_h4_symlinked_hooks_directory_lines_are_foreign,tests.test_doctor.TestHooksDirParents.test_h7_hooks_path_outside_the_root_not_installed,tests.test_doctor.TestHooksDirParents.test_q_rc14_2_outside_the_root_empty_or_through_a_link_not_installed,tests.test_doctor.TestHooksDirParents.test_q_rc14_3_outside_empty_directory,tests.test_doctor.TestHooksDirParents.test_q_rc14_3_outside_holding_the_shims,tests.test_doctor.TestHooksDirParents.test_q_rc14_3_outside_parent_of_the_root,tests.test_doctor.TestHooksDirParents.test_q_rc14_3_outside_through_a_link,tests.test_doctor.TestHooksDirParents.test_q_rc14_3_outside_through_a_link_and_sub
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_doctor.TestHooksDirParents.test_h4_default_hooks_directory_symlinked_is_foreign,tests.test_doctor.TestHooksDirParents.test_h4_git_directory_symlinked_is_foreign,tests.test_doctor.TestHooksDirParents.test_h4_hooks_path_absolute_through_a_link_is_foreign,tests.test_doctor.TestHooksDirParents.test_h4_hooks_path_through_a_symlinked_parent_not_installed,tests.test_doctor.TestHooksDirParents.test_h4_symlinked_hooks_directory_lines_are_foreign,tests.test_doctor.TestHooksDirParents.test_h7_hooks_path_outside_the_root_not_installed,tests.test_doctor.TestHooksDirParents.test_linked_worktree_common_hooks_symlinked_is_foreign,tests.test_doctor.TestHooksDirParents.test_q_rc14_2_outside_the_root_empty_or_through_a_link_not_installed
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_doctor.TestHooksDirParents.test_h4_symlinked_hooks_directory_lines_are_foreign,tests.test_doctor.TestHooksDirParents.test_h7_hooks_path_outside_the_root_not_installed,tests.test_doctor.TestHooksDirParents.test_q_rc14_2_outside_the_root_empty_or_through_a_link_not_installed,tests.test_doctor.TestHooksDirParents.test_q_rc14_3_outside_empty_directory,tests.test_doctor.TestHooksDirParents.test_q_rc14_3_outside_holding_the_shims,tests.test_doctor.TestHooksDirParents.test_q_rc14_3_outside_parent_of_the_root,tests.test_doctor.TestHooksDirParents.test_q_rc14_3_outside_through_a_link,tests.test_doctor.TestHooksDirParents.test_q_rc14_3_outside_through_a_link_and_sub
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_doctor.TestHardening.test_h6_hook_bytes,tests.test_doctor.TestHooksDirParents.test_h7_hooks_path_outside_the_root_not_installed,tests.test_doctor.TestHooksDirParents.test_hooks_path_absent_directory_lines_are_missing,tests.test_doctor.TestHooksDirParents.test_r21_unusable_hooks_directory_hooks_are_foreign_safe_one_is_missing,tests.test_doctor.TestRoot.test_doctor_linked_worktree
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_doctor.TestPythonInputVersion.test_doctor_numeric_text_4300_4301
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_doctor.TestArgv.test_doctor_streams_exit_codes_text_form
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_doctor.TestArgv.test_doctor_streams_exit_codes_text_form
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_doctor.TestArgv.test_doctor_streams_exit_codes_text_form
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_doctor_registers.TestRowsLate.test_doctor_generated_git_index_file,tests.test_doctor_registers.TestRowsLate.test_doctor_generated_git_index_file_not_regular,tests.test_doctor_registers.TestRowsLate.test_doctor_generated_git_index_file_relative
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_doctor.TestArgv.test_doctor_streams_exit_codes_text_form
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_doctor_registers.TestSubagents.test_doctor_merge_mode
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_doctor.TestArgv.test_doctor_check_contract,tests.test_doctor.TestArgv.test_doctor_root_empty,tests.test_doctor.TestArgv.test_doctor_root_forms_equal_abbrev_json,tests.test_doctor.TestArgv.test_doctor_root_nul_and_long,tests.test_doctor.TestArgv.test_doctor_root_odd_names,tests.test_doctor.TestArgv.test_doctor_streams_exit_codes_text_form,tests.test_doctor.TestConfigParent.test_h4_config_parent_symlink_or_file_refused,tests.test_doctor.TestContext.test_a2wx_context_file_is_opened_once
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_doctor.TestArgv.test_doctor_check_contract,tests.test_doctor.TestArgv.test_doctor_root_empty,tests.test_doctor.TestArgv.test_doctor_root_forms_equal_abbrev_json,tests.test_doctor.TestArgv.test_doctor_root_nul_and_long,tests.test_doctor.TestArgv.test_doctor_root_odd_names,tests.test_doctor.TestArgv.test_doctor_streams_exit_codes_text_form,tests.test_doctor.TestConfigParent.test_h4_config_parent_symlink_or_file_refused,tests.test_doctor.TestContext.test_a2wx_context_file_is_opened_once
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_doctor.TestArgv.test_doctor_root_empty,tests.test_doctor.TestArgv.test_doctor_root_nul_and_long,tests.test_doctor.TestArgv.test_doctor_root_odd_names,tests.test_doctor.TestArgv.test_doctor_streams_exit_codes_text_form,tests.test_doctor.TestConfigParent.test_h4_config_parent_symlink_or_file_refused,tests.test_doctor.TestContext.test_a2wx_context_file_is_opened_once,tests.test_doctor.TestContext.test_a2wx_context_swapped_after_the_read_judges_the_bytes_read,tests.test_doctor.TestContext.test_cx1_context_missing
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_doctor.TestArgv.test_doctor_argv_types,tests.test_doctor.TestArgv.test_doctor_root_empty,tests.test_doctor.TestArgv.test_doctor_root_forms_equal_abbrev_json,tests.test_doctor.TestArgv.test_doctor_root_nul_and_long,tests.test_doctor.TestArgv.test_doctor_root_odd_names,tests.test_doctor.TestArgv.test_doctor_streams_exit_codes_text_form,tests.test_doctor.TestConfigParent.test_h4_config_parent_symlink_or_file_refused,tests.test_doctor.TestContext.test_a2wx_context_file_is_opened_once
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_doctor.TestArgv.test_doctor_argv_types
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_doctor.TestArgv.test_doctor_relative_root_cwd_and_project_dir,tests.test_doctor.TestArgv.test_doctor_root_empty,tests.test_doctor.TestArgv.test_doctor_root_forms_equal_abbrev_json,tests.test_doctor.TestArgv.test_doctor_root_nul_and_long,tests.test_doctor.TestArgv.test_doctor_root_odd_names,tests.test_doctor.TestArgv.test_doctor_root_required,tests.test_doctor.TestArgv.test_doctor_streams_exit_codes_text_form,tests.test_doctor.TestConfigParent.test_h4_config_parent_symlink_or_file_refused
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_doctor.TestArgv.test_doctor_root_empty,tests.test_doctor.TestArgv.test_doctor_root_forms_equal_abbrev_json,tests.test_doctor.TestArgv.test_doctor_root_nul_and_long,tests.test_doctor.TestArgv.test_doctor_root_odd_names,tests.test_doctor.TestArgv.test_doctor_root_required,tests.test_doctor.TestArgv.test_doctor_streams_exit_codes_text_form,tests.test_doctor.TestConfigParent.test_h4_config_parent_symlink_or_file_refused,tests.test_doctor.TestContext.test_a2wx_context_file_is_opened_once
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_doctor.TestArgv.test_doctor_root_required
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_doctor.TestArgv.test_doctor_relative_root_cwd_and_project_dir,tests.test_doctor.TestArgv.test_doctor_root_empty,tests.test_doctor.TestArgv.test_doctor_root_forms_equal_abbrev_json,tests.test_doctor.TestArgv.test_doctor_root_nul_and_long,tests.test_doctor.TestArgv.test_doctor_root_odd_names,tests.test_doctor.TestArgv.test_doctor_root_required,tests.test_doctor.TestArgv.test_doctor_streams_exit_codes_text_form,tests.test_doctor.TestConfigParent.test_h4_config_parent_symlink_or_file_refused
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_doctor.TestArgv.test_doctor_relative_root_cwd_and_project_dir,tests.test_doctor.TestArgv.test_doctor_root_required,tests.test_doctor.TestOutput.test_doctor_usage_text_same_and_python_module_main
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_doctor.TestArgv.test_doctor_streams_exit_codes_text_form
+# dropped: d2-in-562-2: unproven at R-PB cut-over
+# dropped: d2-in-571-4: unproven at R-PB cut-over
+# dropped: d2-in-643-1: unproven at R-PB cut-over
+# dropped: d2-in-650-4: unproven at R-PB cut-over
+# dropped: d2-in-656-2: unproven at R-PB cut-over
+# dropped: d2-in-657-4: unproven at R-PB cut-over
+# dropped: d3-dr-31-2: unproven at R-PB cut-over
+# dropped: d3-dr-348-2: unproven at R-PB cut-over
+# dropped: d3-dr-364-1: unproven at R-PB cut-over
+# dropped: d3-dr-365-2: unproven at R-PB cut-over
+# dropped: d3-dr-376-1: unproven at R-PB cut-over
+# dropped: d3-dr-376-2: unproven at R-PB cut-over
+# dropped: d3-dr-376-3: unproven at R-PB cut-over
+# dropped: d3-dr-376-4: unproven at R-PB cut-over
+# dropped: d3-dr-376-6: unproven at R-PB cut-over
+# dropped: d3-dr-376-8: unproven at R-PB cut-over
+# dropped: d3-dr-377-2: unproven at R-PB cut-over
+# dropped: d3-dr-500-3: unproven at R-PB cut-over
+# dropped: d3-dr-519-4: unproven at R-PB cut-over
+# dropped: d3-dr-519-6: unproven at R-PB cut-over
+# dropped: d3-dr-519-7: unproven at R-PB cut-over
+# dropped: d3-dr-522-4: unproven at R-PB cut-over
+# dropped: d3-dr-532-1: unproven at R-PB cut-over
+# dropped: d3-dr-545-2: unproven at R-PB cut-over
+# dropped: d3-dr-548-1: unproven at R-PB cut-over
+# dropped: d3-dr-548-2: unproven at R-PB cut-over
+# dropped: d3-dr-550-1: unproven at R-PB cut-over
+# dropped: d3-dr-551-1: unproven at R-PB cut-over
+# dropped: d3-dr-569-2: unproven at R-PB cut-over
+# dropped: d3-dr-572-2: unproven at R-PB cut-over
+# dropped: d3-dr-590-2: unproven at R-PB cut-over
+# dropped: d3-dr-607-2: unproven at R-PB cut-over
+# dropped: d3-dr-610-1: unproven at R-PB cut-over

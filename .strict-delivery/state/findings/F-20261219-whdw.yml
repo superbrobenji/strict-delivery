@@ -1,0 +1,25 @@
+schema: finding/1
+id: F-20261219-whdw
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/records-r3-r40/task-reviewer-report.md F1
+severity: LOW
+class: "comment-orphaning on partial deletion of multi-line comment blocks: tests/test_helpers_fixture.py:4681"
+siblings: []
+cites:
+  - file: tests/test_helpers_fixture.py
+    lines: "4681"
+    sha: 18c39153
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: R3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 18c39153401ece607999a637228e8e4e39d91e31
+    by: stream-records-40
+caused_by_change: true
+dimension: partial comment deletion

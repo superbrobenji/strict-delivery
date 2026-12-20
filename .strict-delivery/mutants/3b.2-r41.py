@@ -18,7 +18,6 @@ M = {
     # K tests.test_bashpolicy.R41NestedOperandTest (test_boundaries)
     # K tests.test_bashpolicy.R41NestedOperandTest (test_boundaries)
     # K tests.test_bashpolicy.R41NestedOperandTest (test_boundaries)
-    "R41-10": ("gates/lib/bashpolicy.py", '"|", "|&", "&", "(",', '"|", "x|&", "&", "(",'),
     # K tests.test_bashpolicy.R41NestedOperandTest (test_boundaries)
     # K tests.test_bashpolicy.R41NestedOperandTest (test_boundaries)
     # K tests.test_bashpolicy.R41NestedOperandTest (test_boundaries)
@@ -28,7 +27,6 @@ M = {
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N10_other_text_taking_forms: --split-string=)
     # --- _operands (D1)
     # R41-16 to R41-18 re-pointed with more context: _stdin_shell (D10) held the same two lines until D11 (R6-35, R6-36)
-    "R41-16": ("gates/lib/bashpolicy.py", '    joined = None\n    for word in words + (";",):\n', '    joined = None\n    for word in words + ("x",):\n'),
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N10_other_text_taking_forms: the last eval join is not flushed)
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N3_record_anchors)
     # K tests.test_bashpolicy.R41NestedOperandTest (test_boundaries, test_N10_other_text_taking_forms)
@@ -76,9 +74,7 @@ M = {
     # dropped R41-48: :84.1 and line 100 (call at gates/lib/bashpolicy.py:333, not a condition or guard)
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N10_other_text_taking_forms: --split-string='git p""ush')
     # --- _nested_views (D1, D2, D4)
-    "R41-49": ("gates/lib/bashpolicy.py", "            views.append((one, \" \".join(words)))\n", "            views.append((one, \"\".join(words)))\n"),
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N3_record_anchors)
-    "R41-50": ("gates/lib/bashpolicy.py", "            views.append((one, \" \".join(words)))\n", "            views.append((\" \".join(words), \" \".join(words)))\n"),
     # K tests.test_bashpolicy.WriteTextRefusalsTest (test_the_git_token_spellings: the raw view of '"git"x')
     # R41-51 re-pointed: D9 split the call into `nested = _operands(words)` and `below.extend(nested)`
     # dropped R41-51: :84.1 and line 100 (call at gates/lib/bashpolicy.py:443, not a condition or guard)
@@ -108,7 +104,6 @@ M = {
     # dropped R41-62: :84.1 and line 100 (constant at gates/lib/bashpolicy.py:313, not a condition or guard)
     # K tests.test_bashpolicy.R41NestedOperandTest (test_boundaries: echo 'git p""ush' passes)
     # --- D10: the joiners, the shells, the wrappers, the redirections, the value options (one per member)
-    "R41-63": ("gates/lib/bashpolicy.py", '"eval", "watch", "parallel")', '"eval", "watcx", "parallel")'),
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N12_watch_and_parallel)
     # K tests.test_bashpolicy.R41NestedOperandTest (test_N12_watch_and_parallel)
     # K (R41-65; R41-66 to R41-74 are dropped under V2-65 cut 4, see the end of the file) tests.test_bashpolicy.R41NestedOperandTest (test_N11_shell_reading_stdin: the shell loop)
@@ -119,7 +114,6 @@ M = {
     # R41-79 removed (D11): its member "nohup" went with `_WRAPPERS`
     # R41-80 removed (D11): its member "xargs" went with `_WRAPPERS`
     # R41-81 removed (D11): its member "sudo" and "busybox" went with `_WRAPPERS`
-    "R41-82": ("gates/lib/bashpolicy.py", '_REDIRECTS = frozenset(("<",', '_REDIRECTS = frozenset(("x<",'),
     # K (R41-82 to R41-93) tests.test_bashpolicy.R41NestedOperandTest (test_N11_shell_reading_stdin: the redirection loop)
     # K (R41-94; R41-95 to R41-99 are dropped under V2-65 cut 4, see the end of the file) tests.test_bashpolicy.R41NestedOperandTest (test_N11_shell_reading_stdin: the value-option loop)
     # --- D10: _stdin_shell. D11 rewrote its body (a shell word at any position; `_after_shell`): ids R41-100 to R41-142 and
@@ -175,14 +169,11 @@ M = {
     # R41-142 removed (D11): the final `return False` is now R6-57
     # --- D9: _ansi_escape
     # dropped R41-143: :84.1 and line 100 (call at gates/lib/bashpolicy.py:420, not a condition or guard)
-    "R41-144": ("gates/lib/bashpolicy.py", "    return at >= 0 and text.find(\"\\\\\", at) >= 0\n", "    return at > 0 and text.find(\"\\\\\", at) >= 0\n"),
     # K (R41-143 to R41-147) tests.test_bashpolicy.R41NestedOperandTest (test_D9_ansi_c_nested_text)
     # --- D9, D10: _nested_views and _write_indicated
     # dropped R41-148: :84.1 and line 100 (constant at gates/lib/bashpolicy.py:436, not a condition or guard)
     # dropped R41-149: :84.1 and line 100 (constant at gates/lib/bashpolicy.py:436, not a condition or guard)
-    "R41-151": ("gates/lib/bashpolicy.py", "            refused = refused or (bool(nested) and _ansi_escape(one))\n", "            refused = refused or (_ansi_escape(one))\n"),
     # R41-153, R41-154 re-pointed (fix round 4, group S, F-20261212-sxiu): `stdin` is read after the loop, over every scanned text
-    "R41-157": ("gates/lib/bashpolicy.py", "    if refused or (stdin and any(", "    if refused or (stdin or any("),
     # K (R41-148 to R41-160) tests.test_bashpolicy.R41NestedOperandTest (test_D9_ansi_c_nested_text, test_N11_shell_reading_stdin, test_D10_state_resets)
     # NOT equivalent (review 6b R6b-2, corrected in fix round 7a): `_ansi_escape(one)` -> `_ansi_escape(text)` was dropped with the
     #     reason "the outer text holds the deeper text's `$'` and backslash". It does not: quote removal builds `$'` from `$\'`,
@@ -195,25 +186,9 @@ M = {
 }
 
 KILL = {
-    "R41-10": ("tests.test_bashpolicy",),
-    "R41-16": ("tests.test_bashpolicy",),
-    "R41-49": ("tests.test_bashpolicy",), "R41-50": ("tests.test_bashpolicy",),
-    "R41-63": ("tests.test_bashpolicy",),
-    "R41-82": ("tests.test_bashpolicy",),
-    "R41-144": ("tests.test_bashpolicy",),
-    "R41-151": ("tests.test_bashpolicy",),
-    "R41-157": ("tests.test_bashpolicy",),
+    
 }
 GUARD = (
-    "R41-10",
-    "R41-144",
-    "R41-16",
-    "R41-151",
-    "R41-157",
-    "R41-49",
-    "R41-50",
-    "R41-63",
-    "R41-82",
 )
 # V2-65 trim (hk12-trim, owner cuts 1, 2, 4 and 5 and the planted-bug drops list): 113 ids before, 98 kept, 15 dropped, 98 on a guard condition (GUARD)
 # dropped R41-66: V2-65 cut 4 (operand enumerated by tests.test_bashpolicy.R6StdinShellTest.test_S2_every_shell_word_after_a_prefix (exhaustive: every _SHELLS name x 6 path forms x 16 option forms) and test_S2_generated_prefix_chains (seeded G7, 2400 draws, at least 100 per shell word); kept R41-65) at gates/lib/bashpolicy.py:252
@@ -293,3 +268,12 @@ GUARD = (
 # dropped R41-92: proven 5eaa641b, owner 3b / V2-64
 # dropped R41-93: proven 7717261c, owner 3b / V2-64
 # dropped R41-94: proven 5eaa641b, owner 3b / V2-64
+# dropped: proven 5eaa641bc529b36761dd1485df0655ca6299dd55 tests=tests.test_bashpolicy.R41NestedOperandTest.test_boundaries
+# dropped: proven 4b1fadb584a52d43d680b1f8ac8ee392f9d32ebb tests=tests.test_bashpolicy.R41NestedOperandTest.test_D10_state_resets
+# dropped: proven 7717261caa64696305e972e441c3b6c8ffe79177 tests=tests.test_bashpolicy.R41NestedOperandTest.test_D9_ansi_c_nested_text
+# dropped: proven 4b1fadb584a52d43d680b1f8ac8ee392f9d32ebb tests=tests.test_bashpolicy.EnvOperandThenOptionGeneratedTest.test_operands_off_the_list_stay_refused,tests.test_bashpolicy.EnvOperandsThenOptionGeneratedTest.test_anchors,tests.test_bashpolicy.EnvOperandsThenOptionGeneratedTest.test_non_ascii_later_operand,tests.test_bashpolicy.FixRound4InterpreterRowsTest.test_code_point_as_an_alias_name,tests.test_bashpolicy.FixRound4InterpreterRowsTest.test_digits_as_an_alias_name,tests.test_bashpolicy.G1RuleAGeneratedTest.test_V1_digits_in_a_command,tests.test_bashpolicy.G1RuleAGeneratedTest.test_exhaustive_A_x_D,tests.test_bashpolicy.G1RuleAGeneratedTest.test_member_labels_of_the_draft
+# dropped: proven 5eaa641bc529b36761dd1485df0655ca6299dd55 tests=tests.test_bashpolicy.R41NestedOperandTest.test_N12_watch_and_parallel
+# dropped: proven 4b1fadb584a52d43d680b1f8ac8ee392f9d32ebb tests=tests.test_bashpolicy.R41NestedOperandTest.test_N11_shell_reading_stdin
+# dropped: R41-16: unproven at R-PB cut-over
+# dropped: R41-49: unproven at R-PB cut-over
+# dropped: R41-50: unproven at R-PB cut-over

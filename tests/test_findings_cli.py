@@ -15,7 +15,7 @@ from gates import __main__ as gates_main
 from gates import gate_register, gate_schema, producers
 from gates.lib import config, decisions, findings, ids
 from gates.lib.store import Store
-from gates.tools import findings_cli
+from gates.tools import findings_cli, index
 from tests.helpers import GitIsolatedTestCase, commit_all, git, make_repo, minimal_config, write_record
 
 FTAG = "finding/%d" % findings._schema().version  # Global Constraints "Test fixtures"
@@ -577,6 +577,23 @@ class TestNew(Base):
         self.assertEqual(self.fids(), [f])
         self.assertEqual(err, "findings new: %s written; indexes not regenerated: %s/index.yml: is a directory; "
                               "run python3 -m gates index\n" % (f, FDIR))
+
+    def test_n18_root_gone_at_the_write(self):   # F-20261216-kviw: the index write step never creates a vanished root
+        real_check, calls, root = index._check_target, [], self.root
+
+        def check(r, rel):
+            real_check(r, rel)
+            calls.append(rel)
+            if len(calls) == 4:       # every target of the four generated files is checked, nothing is created yet
+                os.rename(root, root + ".moved")
+        with mock.patch("gates.tools.index._check_target", check):
+            code, out, err = self.cli("new", *self.new_args())
+        f = out.strip()
+        self.assertEqual(code, 1)
+        self.assertEqual(err, "findings new: %s written; indexes not regenerated: %s: the target root is not an existing "
+                              "directory when the files are written; run python3 -m gates index\n" % (f, root))
+        self.assertFalse(os.path.lexists(root))
+        self.assertFalse(os.path.exists(os.path.join(root + ".moved", FDIR, "index.yml")))
 
     def test_n19_output_and_regenerate(self):
         code, out, err = self.cli("new", *self.new_args())

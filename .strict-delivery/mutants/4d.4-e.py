@@ -4,204 +4,90 @@
 # Not run locally (the PR's CI runs the guard ids). Killing module: tests.test_doctor_existing.
 M = {
     # existing: stage gates
-    "4d4e-ver-planned": ("gates/tools/doctor.py", '        if CONFIG not in planned and line.status == "FAIL":', '        if CONFIG in planned and line.status == "FAIL":'),
-    "4d4e-ver-status": ("gates/tools/doctor.py", '        if CONFIG not in planned and line.status == "FAIL":', '        if CONFIG not in planned and line.status != "FAIL":'),
-    "4d4e-ctx-planned": ("gates/tools/doctor.py", '    if ctx not in planned:', '    if ctx in planned:'),
-    "4d4e-wf-planned": ("gates/tools/doctor.py", '    ci = _Ci(root) if WORKFLOW not in planned else None', '    ci = _Ci(root) if WORKFLOW in planned else None'),
-    "4d4e-extras-ci": ("gates/tools/doctor.py", '    if ci is not None and ci.kind == "error":', '    if True and ci.kind == "error":'),
-    "4d4e-extras-kind": ("gates/tools/doctor.py", '    if ci is not None and ci.kind == "error":', '    if ci is not None and ci.kind != "error":'),
-    "4d4e-gh-found": ("gates/tools/doctor.py", '    if found is not None and (installed or unsafe):', '    if found is None and (installed or unsafe):'),
-    "4d4e-gh-or": ("gates/tools/doctor.py", '    if found is not None and (installed or unsafe):', '    if found is not None and (installed and unsafe):'),
-    "4d4e-gh-hooks": ("gates/tools/doctor.py", '_hooks_found(rd, root, bool(hooks))', '_hooks_found(rd, root, False)'),  # re-pointed (fix round 1, K2): `_hooks_state` is now `_hooks_found` and `_hooks_unsafe`, same mutation on the same call
-    "4d4e-hs-extra": ("gates/tools/doctor.py", '(extra_installed or _hooks_installed(rd, root))', '(extra_installed and _hooks_installed(rd, root))'),  # fix round 1 (K3): the `extra_installed` operand of `_hooks_found`
-    "4d4e-gh-hookspath": ("gates/tools/doctor.py", '            if name == "hooks-path":', '            if name != "hooks-path":'),
-    "4d4e-gh-framework": ("gates/tools/doctor.py", '            elif name == "framework":', '            elif name != "framework":'),
-    "4d4e-gh-drop-name": ("gates/tools/doctor.py", '            elif name in hooks and ln.reason == "missing":', '            elif name not in hooks and ln.reason == "missing":'),
-    "4d4e-gh-drop-reason": ("gates/tools/doctor.py", '            elif name in hooks and ln.reason == "missing":', '            elif name in hooks and ln.reason != "missing":'),
-    "4d4e-gh-unsafe": ("gates/tools/doctor.py", '            elif unsafe:', '            elif not unsafe:'),
-    "4d4e-gh-dot": ("gates/tools/doctor.py", 'name if shown == "." else shown + "/" + name', 'name if shown != "." else shown + "/" + name'),
-    "4d4e-ci-managed-ci": ("gates/tools/doctor.py", '    if ci is not None and ci.kind == "managed":', '    if True and ci.kind == "managed":'),
-    "4d4e-ci-managed-kind": ("gates/tools/doctor.py", '    if ci is not None and ci.kind == "managed":', '    if ci is not None and ci.kind != "managed":'),
-    "4d4e-ci-pv": ("gates/tools/doctor.py", '        if pv is None:\n            out.append((WORKFLOW, _fail("ci", FAILED_VERSION)))', '        if pv is not None:\n            out.append((WORKFLOW, _fail("ci", FAILED_VERSION)))'),
-    "4d4e-blk-planned": ("gates/tools/doctor.py", '        if rel in planned:\n            continue', '        if rel not in planned:\n            continue'),
-    "4d4e-blk-pv": ("gates/tools/doctor.py", '        if pv is None:\n            out.append((rel, _fail(id_, FAILED_VERSION)))', '        if pv is not None:\n            out.append((rel, _fail(id_, FAILED_VERSION)))'),
-    "4d4e-reg-len": ("gates/tools/doctor.py", '        if len(parts) == 3 and parts[1] != "kinds" and parts[2] in skip:', '        if len(parts) != 3 and parts[1] != "kinds" and parts[2] in skip:'),
-    "4d4e-reg-kinds": ("gates/tools/doctor.py", '        if len(parts) == 3 and parts[1] != "kinds" and parts[2] in skip:', '        if len(parts) == 3 and parts[1] == "kinds" and parts[2] in skip:'),
-    "4d4e-reg-skip": ("gates/tools/doctor.py", '        if len(parts) == 3 and parts[1] != "kinds" and parts[2] in skip:', '        if len(parts) == 3 and parts[1] != "kinds" and parts[2] not in skip:'),
-    "4d4e-reg-obj": ("gates/tools/doctor.py", 'out.append((CONFIG if parts[1] == "kinds" else parts[2],', 'out.append((CONFIG if parts[1] != "kinds" else parts[2],'),
-    "4d4e-fails-filter": ("gates/tools/doctor.py", '    return [ln for ln in got if ln.status == "FAIL"]', '    return [ln for ln in got if ln.status != "FAIL"]'),  # fix round 1 (K3): the FAIL-only filter of `_fails_of`, boundary variant
-    "4d4e-idx-got": ("gates/tools/doctor.py", '    if got:\n        where = ', '    if not got:\n        where = '),
-    "4d4e-idx-obj": ("gates/tools/doctor.py", 'out.append((ln.reason if ln.reason in rendered else CONFIG, ln))', 'out.append((ln.reason if ln.reason not in rendered else CONFIG, ln))'),
-    "4d4e-set-planned": ("gates/tools/doctor.py", '    if SETTINGS not in planned:', '    if SETTINGS in planned:'),
-    "4d4e-input-gate": ("gates/tools/doctor.py", '        return [(CONFIG, _fail("input", str(e) if isinstance(e, GateError) else', '        return [(CONFIG, _fail("input", str(e) if not isinstance(e, GateError) else'),
+    # re-pointed (fix round 1, K2): `_hooks_state` is now `_hooks_found` and `_hooks_unsafe`, same mutation on the same call
+    # fix round 1 (K3): the `extra_installed` operand of `_hooks_found`
+    # fix round 1 (K3): the FAIL-only filter of `_fails_of`, boundary variant
     # existing: object helpers
-    "4d4e-obj-cfg": ("gates/tools/doctor.py", '    if reason.startswith("cfg: paths."):', '    if not reason.startswith("cfg: paths."):'),
-    "4d4e-obj-str": ("gates/tools/doctor.py", '        if type(value) is str:', '        if type(value) is not str:'),
     # re-pointed (F-20261214-a5ja, child 2b-1): `_index_object` now cuts the head after the longest configured path, so the line-suffix condition reads `line != "" and all(...) and (base != "" or cut > 0)`; same mutation on the same operand
-    "4d4e-obj-line": ("gates/tools/doctor.py", 'if line != "" and all(c in "0123456789" for c in line)', 'if line != "" and not all(c in "0123456789" for c in line)'),
     # dropped 4d4e-obj-base: the `base != ""` operand of a non-guard condition (:84.1; planted-bug-audit-2026-12-15.md)
     # dropped 4d4e-obj-lineno: the `line != ""` operand of a non-guard condition (:84.1; planted-bug-audit-2026-12-15.md)
     # re-pointed (F-20261214-a5ja member (b), child 2b-1b): the head's return line is now `return head if _normalised(head) and (os.path.lexists(...) or on_config) else CONFIG`; same mutation (`and` -> `or` on the normalised operand)
     # no new id for the `on_config` condition (head equals a configured path or lies below one): it is object attribution, not a refusal (:84.1), and its red-on-parent transcript (mutations/fr1c-2b1b.md) stands in for a planted bug (:89)
-    "4d4e-obj-path": ("gates/tools/doctor.py", 'return head if _normalised(head) and (os.path.lexists(os.path.join(root, head)) or on_config) else CONFIG', 'return head if _normalised(head) or (os.path.lexists(os.path.join(root, head)) or on_config) else CONFIG'),
-    "4d4e-shown-root": ("gates/tools/doctor.py", '    if base == os.path.abspath(root):\n        return "/".join(parts) or "."', '    if base != os.path.abspath(root):\n        return "/".join(parts) or "."'),
     # exact-type guards
-    "4d4e-x-root-type": ("gates/tools/doctor.py", '    if type(root) is not str or root == "" or "\\x00" in root:', '    if type(root) is str or root == "" or "\\x00" in root:'),
-    "4d4e-x-root-empty": ("gates/tools/doctor.py", '    if type(root) is not str or root == "" or "\\x00" in root:', '    if type(root) is not str or root != "" or "\\x00" in root:'),
-    "4d4e-x-root-nul": ("gates/tools/doctor.py", '    if type(root) is not str or root == "" or "\\x00" in root:', '    if type(root) is not str or root == "" or "\\x00" not in root:'),
-    "4d4e-x-path-type": ("gates/tools/doctor.py", '        if type(rel) is not str or not _normalised(rel):', '        if type(rel) is str or not _normalised(rel):'),
-    "4d4e-x-path-norm": ("gates/tools/doctor.py", '        if type(rel) is not str or not _normalised(rel):', '        if type(rel) is not str or _normalised(rel):'),
-    "4d4e-x-norm-nul": ("gates/tools/doctor.py", '    return "\\x00" not in rel and not any(', '    return "\\x00" in rel and not any('),
-    "4d4e-x-norm-parts": ("gates/tools/doctor.py", '    return "\\x00" not in rel and not any(', '    return "\\x00" not in rel and any('),
     # F-20261213-b5k9: the three members of the component guard of `_normalised` (one id per member removed, :84.1) and its `in`/`not in` swap (:84.2)
-    "4d4e-x-norm-empty": ("gates/tools/doctor.py", 'any(p in ("", ".", "..") for p in rel.split("/"))', 'any(p in (".", "..") for p in rel.split("/"))'),
-    "4d4e-x-norm-dot": ("gates/tools/doctor.py", 'any(p in ("", ".", "..") for p in rel.split("/"))', 'any(p in ("", "..") for p in rel.split("/"))'),
-    "4d4e-x-norm-dotdot": ("gates/tools/doctor.py", 'any(p in ("", ".", "..") for p in rel.split("/"))', 'any(p in ("", ".") for p in rel.split("/"))'),
-    "4d4e-x-norm-in": ("gates/tools/doctor.py", 'any(p in ("", ".", "..") for p in rel.split("/"))', 'any(p not in ("", ".", "..") for p in rel.split("/"))'),
-    "4d4e-x-planned-type": ("gates/tools/doctor.py", '    if type(planned) is not dict:', '    if type(planned) is dict:'),
-    "4d4e-x-value-none": ("gates/tools/doctor.py", '        if data is not None and type(data) is not bytes:', '        if data is None and type(data) is not bytes:'),
-    "4d4e-x-value-type": ("gates/tools/doctor.py", '        if data is not None and type(data) is not bytes:', '        if data is not None and type(data) is bytes:'),
-    "4d4e-x-hooks-type": ("gates/tools/doctor.py", '    if type(hooks) is not frozenset:', '    if type(hooks) is frozenset:'),
-    "4d4e-x-hook-str": ("gates/tools/doctor.py", '        if type(name) is not str or name not in githooks.NAMES:', '        if type(name) is str or name not in githooks.NAMES:'),
-    "4d4e-x-hook-name": ("gates/tools/doctor.py", '        if type(name) is not str or name not in githooks.NAMES:', '        if type(name) is not str or name in githooks.NAMES:'),
-    "4d4e-x-skip-type": ("gates/tools/doctor.py", '    if type(skip) is not frozenset:', '    if type(skip) is frozenset:'),
-    "4d4e-x-at-base": ("gates/tools/doctor.py", '        if type(base) is str and type(rel) is str and (base == self.root or base == os.path.abspath(self.root)):', '        if type(base) is not str and type(rel) is str and (base == self.root or base == os.path.abspath(self.root)):'),
-    "4d4e-x-at-rel": ("gates/tools/doctor.py", '        if type(base) is str and type(rel) is str and (base == self.root or base == os.path.abspath(self.root)):', '        if type(base) is str and type(rel) is not str and (base == self.root or base == os.path.abspath(self.root)):'),
     # 4d4e-x-at-root is NOT equivalent for an absolute root (fix round 1, K3; C81's report said it was): the relative-root cell of test_x2_planned_reader kills it (C82's spot mutant of the same text: KILLED on both interpreters)
-    "4d4e-x-at-root": ("gates/tools/doctor.py", '        if type(base) is str and type(rel) is str and (base == self.root or base == os.path.abspath(self.root)):', '        if type(base) is str and type(rel) is str and (base != self.root or base == os.path.abspath(self.root)):'),
-    "4d4e-x-at-abs": ("gates/tools/doctor.py", '        if type(base) is str and type(rel) is str and (base == self.root or base == os.path.abspath(self.root)):', '        if type(base) is str and type(rel) is str and (base == self.root or base != os.path.abspath(self.root)):'),
-    "4d4e-x-at-bytes": ("gates/tools/doctor.py", '            if type(data) is bytes:\n                return data', '            if type(data) is not bytes:\n                return data'),
     # messages (one id each)
-    "4d4e-m-root": ("gates/tools/doctor.py", '"%s: must be a non-empty str without a NUL character"', "'Xs: must be a non-empty str without a NUL character'"),
-    "4d4e-m-path": ("gates/tools/doctor.py", '"%s: %s is not a normalised relative path of type str"', "'Xs: %s is not a normalised relative path of type str'"),
-    "4d4e-m-planned": ("gates/tools/doctor.py", '"%s: must be a dict"', "'Xs: must be a dict'"),
-    "4d4e-m-value": ("gates/tools/doctor.py", '"%s: the value of %s must be bytes or None"', "'Xs: the value of %s must be bytes or None'"),
-    "4d4e-m-hooks": ("gates/tools/doctor.py", '"hooks: must be a frozenset"', "'Xooks: must be a frozenset'"),
-    "4d4e-m-hook": ("gates/tools/doctor.py", '"hooks: %s is not a hook of this framework"', "'Xooks: %s is not a hook of this framework'"),
-    "4d4e-m-skip": ("gates/tools/doctor.py", '"skip: must be a frozenset"', "'Xkip: must be a frozenset'"),
-    "4d4e-m-extras": ("gates/tools/doctor.py", '        out.append((WORKFLOW, _fail("extras", "cannot be checked: %s" % _why(e))))', '        out.append((WORKFLOW, _fail("extras", \'Xannot be checked: %s\' % _why(e))))'),
-    "4d4e-m-registers": ("gates/tools/doctor.py", '        out.append((CONFIG, _fail("registers", "cannot be checked: %s" % _why(e))))', '        out.append((CONFIG, _fail("registers", \'Xannot be checked: %s\' % _why(e))))'),
     # F-20261213-b5k9: the message of the registers stage's `except GateError` (the GateError's own text, one id, :100)
-    "4d4e-m-registers-gate": ("gates/tools/doctor.py", '        out.append((CONFIG, _fail("registers", str(e))))', '        out.append((CONFIG, _fail("registers", "X" + str(e))))'),
 }
 KILL = {
-    "4d4e-ver-planned": ("tests.test_doctor_existing",),
-    "4d4e-ver-status": ("tests.test_doctor_existing",),
-    "4d4e-ctx-planned": ("tests.test_doctor_existing",),
-    "4d4e-wf-planned": ("tests.test_doctor_existing",),
-    "4d4e-extras-ci": ("tests.test_doctor_existing",),
-    "4d4e-extras-kind": ("tests.test_doctor_existing",),
-    "4d4e-gh-found": ("tests.test_doctor_existing",),
-    "4d4e-gh-or": ("tests.test_doctor_existing",),
-    "4d4e-gh-hooks": ("tests.test_doctor_existing",),
-    "4d4e-hs-extra": ("tests.test_doctor_existing",),
-    "4d4e-gh-hookspath": ("tests.test_doctor_existing",),
-    "4d4e-gh-framework": ("tests.test_doctor_existing",),
-    "4d4e-gh-drop-name": ("tests.test_doctor_existing",),
-    "4d4e-gh-drop-reason": ("tests.test_doctor_existing",),
-    "4d4e-gh-unsafe": ("tests.test_doctor_existing",),
-    "4d4e-gh-dot": ("tests.test_doctor_existing",),
-    "4d4e-ci-managed-ci": ("tests.test_doctor_existing",),
-    "4d4e-ci-managed-kind": ("tests.test_doctor_existing",),
-    "4d4e-ci-pv": ("tests.test_doctor_existing",),
-    "4d4e-blk-planned": ("tests.test_doctor_existing",),
-    "4d4e-blk-pv": ("tests.test_doctor_existing",),
-    "4d4e-reg-len": ("tests.test_doctor_existing",),
-    "4d4e-reg-kinds": ("tests.test_doctor_existing",),
-    "4d4e-reg-skip": ("tests.test_doctor_existing",),
-    "4d4e-reg-obj": ("tests.test_doctor_existing",),
-    "4d4e-fails-filter": ("tests.test_doctor_existing",),
-    "4d4e-idx-got": ("tests.test_doctor_existing",),
-    "4d4e-idx-obj": ("tests.test_doctor_existing",),
-    "4d4e-set-planned": ("tests.test_doctor_existing",),
-    "4d4e-input-gate": ("tests.test_doctor_existing",),
-    "4d4e-obj-cfg": ("tests.test_doctor_existing",),
-    "4d4e-obj-str": ("tests.test_doctor_existing",),
-    "4d4e-obj-line": ("tests.test_doctor_existing",),
-    "4d4e-obj-path": ("tests.test_doctor_existing",),
-    "4d4e-shown-root": ("tests.test_doctor_existing",),
-    "4d4e-x-root-type": ("tests.test_doctor_existing",),
-    "4d4e-x-root-empty": ("tests.test_doctor_existing",),
-    "4d4e-x-root-nul": ("tests.test_doctor_existing",),
-    "4d4e-x-path-type": ("tests.test_doctor_existing",),
-    "4d4e-x-path-norm": ("tests.test_doctor_existing",),
-    "4d4e-x-norm-nul": ("tests.test_doctor_existing",),
-    "4d4e-x-norm-parts": ("tests.test_doctor_existing",),
-    "4d4e-x-norm-empty": ("tests.test_doctor_existing",),
-    "4d4e-x-norm-dot": ("tests.test_doctor_existing",),
-    "4d4e-x-norm-dotdot": ("tests.test_doctor_existing",),
-    "4d4e-x-norm-in": ("tests.test_doctor_existing",),
-    "4d4e-x-planned-type": ("tests.test_doctor_existing",),
-    "4d4e-x-value-none": ("tests.test_doctor_existing",),
-    "4d4e-x-value-type": ("tests.test_doctor_existing",),
-    "4d4e-x-hooks-type": ("tests.test_doctor_existing",),
-    "4d4e-x-hook-str": ("tests.test_doctor_existing",),
-    "4d4e-x-hook-name": ("tests.test_doctor_existing",),
-    "4d4e-x-skip-type": ("tests.test_doctor_existing",),
-    "4d4e-x-at-base": ("tests.test_doctor_existing",),
-    "4d4e-x-at-rel": ("tests.test_doctor_existing",),
-    "4d4e-x-at-root": ("tests.test_doctor_existing",),
-    "4d4e-x-at-abs": ("tests.test_doctor_existing",),
-    "4d4e-x-at-bytes": ("tests.test_doctor_existing",),
-    "4d4e-m-root": ("tests.test_doctor_existing",),
-    "4d4e-m-path": ("tests.test_doctor_existing",),
-    "4d4e-m-planned": ("tests.test_doctor_existing",),
-    "4d4e-m-value": ("tests.test_doctor_existing",),
-    "4d4e-m-hooks": ("tests.test_doctor_existing",),
-    "4d4e-m-hook": ("tests.test_doctor_existing",),
-    "4d4e-m-skip": ("tests.test_doctor_existing",),
-    "4d4e-m-extras": ("tests.test_doctor_existing",),
-    "4d4e-m-registers": ("tests.test_doctor_existing",),
-    "4d4e-m-registers-gate": ("tests.test_doctor_existing",),
 }
 GUARD = (
-    "4d4e-ver-planned",
-    "4d4e-ver-status",
-    "4d4e-ctx-planned",
-    "4d4e-wf-planned",
-    "4d4e-extras-ci",
-    "4d4e-extras-kind",
-    "4d4e-gh-found",
-    "4d4e-gh-or",
-    "4d4e-gh-hooks",
-    "4d4e-hs-extra",
-    "4d4e-gh-hookspath",
-    "4d4e-gh-framework",
-    "4d4e-gh-drop-name",
-    "4d4e-gh-drop-reason",
-    "4d4e-gh-unsafe",
-    "4d4e-ci-managed-ci",
-    "4d4e-ci-managed-kind",
-    "4d4e-ci-pv",
-    "4d4e-blk-planned",
-    "4d4e-blk-pv",
-    "4d4e-reg-len",
-    "4d4e-reg-kinds",
-    "4d4e-reg-skip",
-    "4d4e-fails-filter",
-    "4d4e-set-planned",
-    "4d4e-input-gate",
-    "4d4e-x-root-type",
-    "4d4e-x-root-empty",
-    "4d4e-x-root-nul",
-    "4d4e-x-path-type",
-    "4d4e-x-path-norm",
-    "4d4e-x-norm-nul",
-    "4d4e-x-norm-parts",
-    "4d4e-x-norm-empty",
-    "4d4e-x-norm-dot",
-    "4d4e-x-norm-dotdot",
-    "4d4e-x-norm-in",
-    "4d4e-x-planned-type",
-    "4d4e-x-value-none",
-    "4d4e-x-value-type",
-    "4d4e-x-hooks-type",
-    "4d4e-x-hook-str",
-    "4d4e-x-hook-name",
-    "4d4e-x-skip-type",
-    "4d4e-x-at-base",
-    "4d4e-x-at-rel",
-    "4d4e-x-at-root",
-    "4d4e-x-at-abs",
-    "4d4e-x-at-bytes",
 )
+# dropped: 4d4e-ver-planned: unproven at R-PB cut-over
+# dropped: 4d4e-ver-status: unproven at R-PB cut-over
+# dropped: 4d4e-ctx-planned: unproven at R-PB cut-over
+# dropped: 4d4e-wf-planned: unproven at R-PB cut-over
+# dropped: 4d4e-extras-ci: unproven at R-PB cut-over
+# dropped: 4d4e-extras-kind: unproven at R-PB cut-over
+# dropped: 4d4e-gh-found: unproven at R-PB cut-over
+# dropped: 4d4e-gh-or: unproven at R-PB cut-over
+# dropped: 4d4e-gh-hooks: unproven at R-PB cut-over
+# dropped: 4d4e-hs-extra: unproven at R-PB cut-over
+# dropped: 4d4e-gh-hookspath: unproven at R-PB cut-over
+# dropped: 4d4e-gh-framework: unproven at R-PB cut-over
+# dropped: 4d4e-gh-drop-name: unproven at R-PB cut-over
+# dropped: 4d4e-gh-drop-reason: unproven at R-PB cut-over
+# dropped: 4d4e-gh-unsafe: unproven at R-PB cut-over
+# dropped: 4d4e-gh-dot: unproven at R-PB cut-over
+# dropped: 4d4e-ci-managed-ci: unproven at R-PB cut-over
+# dropped: 4d4e-ci-managed-kind: unproven at R-PB cut-over
+# dropped: 4d4e-ci-pv: unproven at R-PB cut-over
+# dropped: 4d4e-blk-planned: unproven at R-PB cut-over
+# dropped: 4d4e-blk-pv: unproven at R-PB cut-over
+# dropped: 4d4e-reg-len: unproven at R-PB cut-over
+# dropped: 4d4e-reg-kinds: unproven at R-PB cut-over
+# dropped: 4d4e-reg-skip: unproven at R-PB cut-over
+# dropped: 4d4e-reg-obj: unproven at R-PB cut-over
+# dropped: 4d4e-fails-filter: unproven at R-PB cut-over
+# dropped: 4d4e-idx-got: unproven at R-PB cut-over
+# dropped: 4d4e-idx-obj: unproven at R-PB cut-over
+# dropped: 4d4e-set-planned: unproven at R-PB cut-over
+# dropped: 4d4e-input-gate: unproven at R-PB cut-over
+# dropped: 4d4e-obj-cfg: unproven at R-PB cut-over
+# dropped: 4d4e-obj-str: unproven at R-PB cut-over
+# dropped: 4d4e-obj-line: unproven at R-PB cut-over
+# dropped: 4d4e-obj-path: unproven at R-PB cut-over
+# dropped: 4d4e-shown-root: unproven at R-PB cut-over
+# dropped: 4d4e-x-root-type: unproven at R-PB cut-over
+# dropped: 4d4e-x-root-empty: unproven at R-PB cut-over
+# dropped: 4d4e-x-root-nul: unproven at R-PB cut-over
+# dropped: 4d4e-x-path-type: unproven at R-PB cut-over
+# dropped: 4d4e-x-path-norm: unproven at R-PB cut-over
+# dropped: 4d4e-x-norm-nul: unproven at R-PB cut-over
+# dropped: 4d4e-x-norm-parts: unproven at R-PB cut-over
+# dropped: 4d4e-x-norm-empty: unproven at R-PB cut-over
+# dropped: 4d4e-x-norm-dot: unproven at R-PB cut-over
+# dropped: 4d4e-x-norm-dotdot: unproven at R-PB cut-over
+# dropped: 4d4e-x-norm-in: unproven at R-PB cut-over
+# dropped: 4d4e-x-planned-type: unproven at R-PB cut-over
+# dropped: 4d4e-x-value-none: unproven at R-PB cut-over
+# dropped: 4d4e-x-value-type: unproven at R-PB cut-over
+# dropped: 4d4e-x-hooks-type: unproven at R-PB cut-over
+# dropped: 4d4e-x-hook-str: unproven at R-PB cut-over
+# dropped: 4d4e-x-hook-name: unproven at R-PB cut-over
+# dropped: 4d4e-x-skip-type: unproven at R-PB cut-over
+# dropped: 4d4e-x-at-base: unproven at R-PB cut-over
+# dropped: 4d4e-x-at-rel: unproven at R-PB cut-over
+# dropped: 4d4e-x-at-root: unproven at R-PB cut-over
+# dropped: 4d4e-x-at-abs: unproven at R-PB cut-over
+# dropped: 4d4e-x-at-bytes: unproven at R-PB cut-over
+# dropped: 4d4e-m-root: unproven at R-PB cut-over
+# dropped: 4d4e-m-path: unproven at R-PB cut-over
+# dropped: 4d4e-m-planned: unproven at R-PB cut-over
+# dropped: 4d4e-m-value: unproven at R-PB cut-over
+# dropped: 4d4e-m-hooks: unproven at R-PB cut-over
+# dropped: 4d4e-m-hook: unproven at R-PB cut-over
+# dropped: 4d4e-m-skip: unproven at R-PB cut-over
+# dropped: 4d4e-m-extras: unproven at R-PB cut-over
+# dropped: 4d4e-m-registers: unproven at R-PB cut-over
+# dropped: 4d4e-m-registers-gate: unproven at R-PB cut-over

@@ -1,0 +1,24 @@
+schema: finding/1
+id: F-20261216-fn9m
+status: open
+source: ".superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk33-rd.md F2 (program controller's ruling 2026-12-16: Task ugj3)"
+severity: HIGH
+class: "readers of git's global -c over a glued git word whose glue is a token character (_, a letter, a digit): _runs keeps the word one token, so no git token and no -c token is found: git_-c_core.pager=x_log, git0-c0x0log, gitZ-CZaZ-cZxZlog, git_-C_/a_-c_x_log and the separate-word forms; run as git through IFS=_ ; x='...'; $x; 166560 of 341280 cells per glue at dffe9a21, False on origin/main too for most; closed by Q-D5-2 (a)'s rule in Task ugj3"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: ugj3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 8061716cb54a5f61fa4726dd03be4a49b2c52f34
+    by: controller-hk33
+parent: F-20261216-e29v
+review_round: 4
+caused_by_change: false
+dimension: token-character glue in an expansion used as the command word

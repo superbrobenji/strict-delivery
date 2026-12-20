@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261216-7v5u
+status: open
+source: ".superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk33-fr-k.md U2 (unrelated: the same on origin/main)"
+severity: HIGH
+class: "the Bash hook's git-word detection does not fold an ANSI-C or locale quote glued inside the program word: g$''it, g$'i't, g$\"\"it (bash): g$''it -c core.pager=x log | cat, g$''it push origin HEAD:main, g$''it commit -m x and g$''it reset --hard pass the whole hook, while gi''t forms are refused; F-20261215-33an's class (a command word built at run time)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: ugj3
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: dffe9a218d0a8f75f63da91a08bf1c895282566f
+    by: controller-hk33
+review_round: 4
+caused_by_change: false
+dimension: the program word git spelled with a glued ANSI-C or locale quote

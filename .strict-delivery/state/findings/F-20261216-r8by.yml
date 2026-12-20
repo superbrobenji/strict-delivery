@@ -1,0 +1,29 @@
+schema: finding/1
+id: F-20261216-r8by
+status: closed
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk31-rc.md F2
+severity: LOW
+class: "exceptions other than GateError from index.regenerate in pre_agent.context_gate: they escape the profile handling, so light and standard refuse instead of warn (session_start.py:285 and gate_index.py:63 catch Exception)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: R3.2
+pin: null
+ruling: null
+evidence:
+  - 7033c0a4
+history:
+  - status: open
+    sha: ec0a5b338b7a3947831331b11b58c2ff54d84059
+    by: controller-hk31
+  - status: closed
+    sha: d0a34e392732e066b4bdb625759a2a7e03f305a5
+    by: hooks35 records commit (PR 91); fix 7033c0a4; report hk33-fr-i.md; test tests.test_hook_context_gate.RegenerateI7zq; transcript hk30-i7zq-r1.md
+parent: F-20261216-i7zq
+review_round: 1
+caused_by_change: true
+dimension: exception types raised by index.regenerate
+resolved_by: 2026-10-31-strict-delivery-framework

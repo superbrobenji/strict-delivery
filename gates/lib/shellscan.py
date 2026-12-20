@@ -38,7 +38,7 @@ _PROGRAM = _NAME_REST | frozenset("./-")  # the characters of the program word
 _GLOB = frozenset("*?[")
 # Leading assignments allowed: the five that Task 3b.2 refuses by their own ids, and three that change no program or path.
 _ALLOW = frozenset(("GIT_INDEX_FILE", "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "LANG",
-                    "LC_ALL", "TZ"))
+                    "LC_ALL", "TZ", "TMPDIR"))
 _OPS = frozenset(("&&", "||", ";;", "|&", "&>", "<<", "<>", "<&", ">>", ">&", ">|", "&>>", "<<<", "<<-", ";", "|", "&",
                   "<", ">", "(", ")"))
 _OP_REASON = {";": "operator ;", ";;": "operator ;", "&&": "operator &&", "||": "operator ||", "|": "operator |",

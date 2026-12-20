@@ -1,0 +1,23 @@
+schema: finding/1
+id: F-20261216-eziw
+status: open
+source: program controller message 2026-12-16 (#93 run 49788252968 shard 2); checked by stream hooks 32
+severity: LOW
+class: "test fixtures whose verdict depends on scheduling because a feeder thread serves a FIFO to every reader: tests/test_bashpolicy.py Fix2MoversTest.test_h_config_path_matrix's fifo cell with the helper _feed_fifo (lines as of 8ed37fb4: :8694-8698, :8786-8793; :9139 for _feed_fifo at dffe9a21) (Fix2MoversTest.test_h_config_path_matrix, kind='fifo', expected []): base_update_refusals' git reads open .git/config while the feeder writes; likely mechanism (read, not reproduced): two readers that open the FIFO during one write share its data, or a reader closes early, so one reads a cut or empty config and the cell is refused (`FAIL hook.bash.base.update: main is protected...`); seen on #93 run 49788252968 job 153388856550 at 03e18a5a, passing on 17a05292's run; the only _feed_fifo user in tests/ (git grep of `_feed_fifo(` and `mkfifo(`)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: v0.1.1-test-hygiene-sweep
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: 8ed37fb47979a8a6a77d08c7a7ffb895af29db23
+    by: controller-hk32
+review_round: 1
+caused_by_change: false
+dimension: FIFO fixtures served by a feeder thread to concurrent readers

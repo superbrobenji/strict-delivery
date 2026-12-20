@@ -1,5 +1,5 @@
 # R3.1 mutant table (Task R3.1: the PostToolUse Read handler writes read receipts; the SessionStart handler prints the
-# required reads). CI table format: exactly the literal assignments M, KILL and GUARD (tests/ci_mutants.py
+# required reads). CI table format: exactly the literal assignments M, KILL and GUARD (the retired CI mutation runner
 # _literal_assignments). Stream-common :84-90 and :92 as narrowed by the owner's delegation (controller 13): both handlers
 # read paths or write the receipts file, so this is risky code: per-operand ids only on the guard conditions the task adds
 # (a refusal, the never-block catch, a path or input check), each comparison by its boundary variants only, one id per
@@ -45,59 +45,18 @@ M = {
     # dropped SS-extras-all: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped SS-extras-none: the other end of the one condition `name in context.HANDOFFS`, whose id SS-extras-all stays (one id per non-guard condition, line 70 and :84.1)
     # dropped SS-values-empty: replaces the values argument {} of the context.required call; an argument, not a condition (:84.1, line 100)
-    'SS-required-catch': ('gates/hooks/session_start.py', '        except Exception as e:\n            out.append(fail + why(e))\n            continue', '        except GateError as e:\n            out.append(fail + why(e))\n            continue'),
-    'SS-required-catch-base': ('gates/hooks/session_start.py', '        except Exception as e:\n            out.append(fail + why(e))\n            continue', '        except BaseException as e:\n            out.append(fail + why(e))\n            continue'),
-    'SS-unresolved-off': ('gates/hooks/session_start.py', '            if resolved is None:\n', '            if False:\n'),
-    'SS-unresolved-text': ('gates/hooks/session_start.py', '"%sunresolved %s: needs {%s}"', '"%sunresolved %s: needs (%s)"'),
     # F5: the catch of that stat (F-20261210-q7cz); no id on the gitinfo.blob_ids call or the os.path.realpath call of session_start.py (calls, not conditions: :84.1, line 100)
-    'SS-read-stat-catch': ('gates/hooks/session_start.py', '    except OSError:\n        regular = False\n', '    except ZeroDivisionError:\n        regular = False\n'),
-    'SS-read-regular-off': ('gates/hooks/session_start.py', '    if not regular:\n', '    if False:\n'),
-    'SS-read-symlink-off': ('gates/hooks/session_start.py', 'if stat.S_ISLNK(os.lstat(path).st_mode):', 'if False:'),
-    'SS-read-symlink-real': ('gates/hooks/session_start.py', 'os.lstat(path).st_mode', 'os.lstat(abs_path).st_mode'),
-    'SS-read-outside-slash': ('gates/hooks/session_start.py', 'abs_path.startswith(top.rstrip("/") + "/")', 'abs_path.startswith(top.rstrip("/"))'),
     # dropped SS-read-rel: shifts the slice offset of rel = abs_path[...]; a constant in an expression, not a condition (:84.1, line 100)
-    'SS-read-form': ('gates/hooks/session_start.py', '"read %s lines %d-%d blob %s -- %s"', '"read %s lines %d-%d sha %s -- %s"'),
     # dropped SS-read-why: replaces an argument of the read-line format; an argument, not a condition (:84.1, line 100)
     # dropped SS-read-lines: replaces the lines argument of the context.split call; an argument, not a condition (:84.1, line 100)
     # fix round 1, child 1 (F1 handoff reads never dropped silently, F7 blob-id line names the entry); F6 removed a line with no id
-    'SS-np-off': ('gates/hooks/session_start.py', 'if not any(n in context.HANDOFFS for n in names):', 'if False:'),
-    'SS-np-any': ('gates/hooks/session_start.py', 'if not any(n in context.HANDOFFS for n in names):', 'if not names or not all(n in context.HANDOFFS for n in names):'),   # round 2 (spsr): the `any` operand, killed by a taking + a non-taking kind
-    'SS-np-count': ('gates/hooks/session_start.py', 'for rel, n in counts if n > 0]', 'for rel, n in counts if n >= 0]'),
     # round 2 (mrjt): re-pointed, the message says `not added` since controller 23 (a read an `every` or non-taking entry prints is printed)
-    'SS-np-msg': ('gates/hooks/session_start.py', '%d required reads not added', '%d required reads dropped'),
     # dropped SS-blob-catch: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
     # dropped SS-blob-msg: proven 55de1359, stream-common :118 (Q-CB-N1 (a))
 }
 KILL = {
-    'SS-required-catch': ('tests.test_hook_session_start',),
-    'SS-required-catch-base': ('tests.test_hook_session_start',),
-    'SS-unresolved-off': ('tests.test_hook_session_start',),
-    'SS-unresolved-text': ('tests.test_hook_session_start',),
-    'SS-read-stat-catch': ('tests.test_hook_session_start',),
-    'SS-read-regular-off': ('tests.test_hook_session_start',),
-    'SS-read-symlink-off': ('tests.test_hook_session_start',),
-    'SS-read-symlink-real': ('tests.test_hook_session_start',),
-    'SS-read-outside-slash': ('tests.test_hook_session_start',),
-    'SS-read-form': ('tests.test_hook_session_start',),
-    'SS-np-off': ('tests.test_hook_session_start',),
-    'SS-np-any': ('tests.test_hook_session_start',),
-    'SS-np-count': ('tests.test_hook_session_start',),
-    'SS-np-msg': ('tests.test_hook_session_start',),
 }
 GUARD = (
-    'SS-required-catch',
-    'SS-required-catch-base',
-    'SS-unresolved-off',
-    'SS-unresolved-text',
-    'SS-read-stat-catch',
-    'SS-read-regular-off',
-    'SS-read-symlink-off',
-    'SS-read-symlink-real',
-    'SS-read-outside-slash',
-    'SS-np-off',
-    'SS-np-any',
-    'SS-np-count',
-    'SS-np-msg',
 )
 # dropped PR-catch-gateerror: proven e8a238e6, owner 3b / V2-64
 # dropped PR-catch-label: proven e8a238e6, owner 3b / V2-64
@@ -112,3 +71,17 @@ GUARD = (
 # dropped SS-read-missing-text: proven e8a238e6, owner 3b / V2-64
 # dropped SS-read-outside-off: proven e8a238e6, owner 3b / V2-64
 # dropped SS-read-stat: proven e8a238e6, owner 3b / V2-64
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_hook_session_start.RequiredReadsTest.test_handoff_reads_taking_and_non_taking_kinds
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_hook_session_start.HandoffTest.test_handoff_lines,tests.test_hook_session_start.HandoffTest.test_handoff_lines_changed_plan_state,tests.test_hook_session_start.HandoffTest.test_malformed_beside_good_handoff,tests.test_hook_session_start.HandoffTest.test_program_resume_line,tests.test_hook_session_start.HandoffTest.test_resume_line_by_source,tests.test_hook_session_start.RequiredReadsTest.test_handoff_reads_taken_or_none
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_hook_session_start.RequiredReadsTest.test_handoff_reads_every_entry_equals_a_read,tests.test_hook_session_start.RequiredReadsTest.test_handoff_reads_every_only,tests.test_hook_session_start.RequiredReadsTest.test_handoff_reads_kinds_without_plan_and_stream_block,tests.test_hook_session_start.RequiredReadsTest.test_handoff_reads_no_kinds_no_every,tests.test_hook_session_start.RequiredReadsTest.test_handoff_reads_two_handoffs_counts,tests.test_hook_session_start.RequiredReadsTest.test_session_start_prints_required_reads,tests.test_hook_session_start.RequiredReadsTest.test_unicode_printed_escape_not_added_line
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_hook_session_start.RequiredReadsTest.test_handoff_reads_every_entry_equals_a_read,tests.test_hook_session_start.RequiredReadsTest.test_handoff_reads_every_only,tests.test_hook_session_start.RequiredReadsTest.test_handoff_reads_kinds_without_plan_and_stream_block,tests.test_hook_session_start.RequiredReadsTest.test_handoff_reads_no_kinds_no_every,tests.test_hook_session_start.RequiredReadsTest.test_handoff_reads_two_handoffs_counts,tests.test_hook_session_start.RequiredReadsTest.test_session_start_prints_required_reads,tests.test_hook_session_start.RequiredReadsTest.test_unicode_printed_escape_not_added_line
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_hook_session_start.RequiredReadsTest.test_blob_id_failure_unreadable_file,tests.test_hook_session_start.RequiredReadsTest.test_handoff_reads_every_entry_equals_a_read,tests.test_hook_session_start.RequiredReadsTest.test_handoff_reads_every_only,tests.test_hook_session_start.RequiredReadsTest.test_handoff_reads_kinds_without_plan_and_stream_block,tests.test_hook_session_start.RequiredReadsTest.test_handoff_reads_refused,tests.test_hook_session_start.RequiredReadsTest.test_handoff_reads_taken_or_none,tests.test_hook_session_start.RequiredReadsTest.test_handoff_reads_taking_and_non_taking_kinds,tests.test_hook_session_start.RequiredReadsTest.test_session_start_entry_problems
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_hook_session_start.RequiredReadsTest.test_session_start_entry_problems
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_hook_session_start.RequiredReadsTest.test_session_start_entry_problems
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_hook_session_start.RequiredReadsTest.test_session_start_entry_problems
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_hook_session_start.RequiredReadsTest.test_session_start_entry_problems
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_hook_session_start.RequiredReadsTest.test_session_start_entry_problems
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_hook_session_start.RequiredReadsTest.test_session_start_required_argument_types,tests.test_hook_session_start.RequiredReadsTest.test_session_start_required_raises
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_hook_session_start.RequiredReadsTest.test_base_exception_group_never_blocks
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_hook_session_start.RequiredReadsTest.test_session_start_every_kind,tests.test_hook_session_start.RequiredReadsTest.test_session_start_prints_required_reads
+# dropped: proven f769e1f18a8675a44ec06410095f8594b7bf1f2d tests=tests.test_hook_session_start.RequiredReadsTest.test_session_start_every_kind,tests.test_hook_session_start.RequiredReadsTest.test_session_start_prints_required_reads

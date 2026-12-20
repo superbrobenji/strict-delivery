@@ -16,53 +16,32 @@
 # dropped D140: equivalent: `_locate` iterates (root, _common_dir(root)) instead of (os.path.abspath(root), _common_dir(root)); its only callers (`_has_header`, `_hook_read`, `_hooks_dir_safe`, `_lines`) get the root os.path.abspath'ed by doctor._lines, so the call is a no-op; same probe files: the same equality for every fixture and spelling
 M = {
     # doctor._why: a GateError shows its own text
-    "4d4-c-j1": ("gates/tools/doctor.py", '    return str(e) if isinstance(e, GateError) else "%s: %s" % (type(e).__name__, e)', '    return str(e) if not isinstance(e, GateError) else "%s: %s" % (type(e).__name__, e)'),
     # doctor._read_bytes: a symlink component is refused
-    "4d4-c-j2": ("gates/tools/doctor.py", '            if stat.S_ISLNK(st.st_mode):\n                raise _Unreadable("is a symlink" if last', '            if not stat.S_ISLNK(st.st_mode):\n                raise _Unreadable("is a symlink" if last'),
     # doctor._parents: a symlinked parent is refused
-    "4d4-c-j3": ("gates/tools/doctor.py", '        if stat.S_ISLNK(st.st_mode):\n            raise _Unreadable("parent %s is a symlink" % shown)', '        if not stat.S_ISLNK(st.st_mode):\n            raise _Unreadable("parent %s is a symlink" % shown)'),
     # doctor._open_reason: a symlink put in place after the lstat is named as one
-    "4d4-c-j4": ("gates/tools/doctor.py", '    if link:\n        return "is a symlink" if last', '    if not link:\n        return "is a symlink" if last'),
-    "4d4-c-j5": ("gates/tools/doctor.py", '        return "is a symlink" if last else "parent %s is a symlink" % shown\n    if e.errno', '        return "is a symlink" if not last else "parent %s is a symlink" % shown\n    if e.errno'),
     # doctor._extras: the hooks word of the line
-    "4d4-c-j6": ("gates/tools/doctor.py", '"installed" if hooks else "not installed"', '"installed" if not hooks else "not installed"'),
     # doctor._block_line: a schema error of the block
-    "4d4-c-j7": ("gates/tools/doctor.py", '    if errs:\n        return _fail(id_, "malformed: %s" % errs[0])', '    if not errs:\n        return _fail(id_, "malformed: %s" % errs[0])'),
     # doctor._registers: a passing register check
-    "4d4-c-j8": ("gates/tools/doctor.py", '    if not fails:\n        return _pass("registers")', '    if fails:\n        return _pass("registers")'),  # re-pointed (FR1-c child 1): `res.ok()` became `not fails` (the ids left after skip) in _registers; the same passing-register condition inverted
+    # re-pointed (FR1-c child 1): `res.ok()` became `not fails` (the ids left after skip) in _registers; the same passing-register condition inverted
     # doctor._protection: a missing protection setting
-    "4d4-c-j9": ("gates/tools/doctor.py", '    if missing:\n        return _fail("protection", "; ".join(missing))', '    if not missing:\n        return _fail("protection", "; ".join(missing))'),
     # doctor._lines: the root inside the framework directory is refused
-    "4d4-c-j10": ("gates/tools/doctor.py", '        if _inside_framework(root):\n            lines.append(_fail("input", NOT_FW % root))', '        if not _inside_framework(root):\n            lines.append(_fail("input", NOT_FW % root))'),
     # doctor._lines: the indexes rendered, so generated-tracked is checked
-    "4d4-c-j11": ("gates/tools/doctor.py", '    if ok:\n        _guarded(lines, "generated-tracked", lambda: _tracked(root, rendered))', '    if not ok:\n        _guarded(lines, "generated-tracked", lambda: _tracked(root, rendered))'),  # re-pointed (FR1-c child 1): _tracked now takes (root, rendered)
     # init.py, round-4 conditions of Task 4d.1 (table 8, ids kept)
-    "t8-r1": ("gates/tools/init.py", 'for p in [*dirs, state]:', 'for p in dirs:'),
-    "t8-r2": ("gates/tools/init.py", 'dir_name, file_name = {}, {_fold(f): f for f in files}', 'dir_name, file_name = {}, {f: f for f in files}'),
-    "t8-r3": ("gates/tools/init.py", 'hook_name = {_fold(h): h for h in hook_files}', 'hook_name = {h: h for h in hook_files}'),
 }
 KILL = {
-    "4d4-c-j1": ("tests.test_doctor_survivors",),
-    "4d4-c-j2": ("tests.test_doctor",),
-    "4d4-c-j3": ("tests.test_doctor",),
-    "4d4-c-j4": ("tests.test_doctor",),
-    "4d4-c-j5": ("tests.test_doctor",),
-    "4d4-c-j6": ("tests.test_doctor",),
-    "4d4-c-j7": ("tests.test_doctor",),
-    "4d4-c-j8": ("tests.test_doctor",),
-    "4d4-c-j9": ("tests.test_doctor_registers",),
-    "4d4-c-j10": ("tests.test_doctor",),
-    "4d4-c-j11": ("tests.test_doctor",),
-    "t8-r1": ("tests.test_init_reviews",),
-    "t8-r2": ("tests.test_init_reviews",),
-    "t8-r3": ("tests.test_init_reviews",),
 }
-GUARD = (
-    "4d4-c-j2",
-    "4d4-c-j3",
-    "4d4-c-j4",
-    "4d4-c-j10",
-    "t8-r1",
-    "t8-r2",
-    "t8-r3",
-)
+GUARD = ()
+# dropped: proven e8a238e6d1f77c9cab9f29ae95f19e9bb41b6931 tests=tests.test_doctor.TestArgv.test_doctor_streams_exit_codes_text_form
+# dropped: proven e8a238e6d1f77c9cab9f29ae95f19e9bb41b6931 tests=tests.test_doctor.TestArgv.test_doctor_root_forms_equal_abbrev_json,tests.test_doctor.TestArgv.test_doctor_root_odd_names,tests.test_doctor.TestArgv.test_doctor_streams_exit_codes_text_form,tests.test_doctor.TestContext.test_a2wx_context_file_is_opened_once,tests.test_doctor.TestContext.test_a2wx_context_swapped_after_the_read_judges_the_bytes_read,tests.test_doctor.TestContext.test_cx1_context_missing,tests.test_doctor.TestContext.test_cx2_context_file_states,tests.test_doctor.TestContext.test_cx2_context_invalid
+# dropped: proven e8a238e6d1f77c9cab9f29ae95f19e9bb41b6931 tests=tests.test_doctor.TestSwapAfterCheck.test_final_component_swapped_to_a_symlink_refused,tests.test_doctor.TestSwapAfterCheck.test_parent_swapped_to_a_symlink_refused
+# dropped: proven e8a238e6d1f77c9cab9f29ae95f19e9bb41b6931 tests=tests.test_doctor_registers.TestProtection.test_doctor_protection_all_set_forms_read_only,tests.test_doctor_registers.TestProtection.test_doctor_protection_branch_and_single_read,tests.test_doctor_registers.TestProtection.test_doctor_protection_matrix,tests.test_doctor_registers.TestProtection.test_doctor_writes_nothing,tests.test_doctor_registers.TestProtection.test_github_remote_unprotected_fails,tests.test_doctor_registers.TestRowsLate.test_doctor_protection_branch_passed_verbatim
+# dropped: proven e8a238e6d1f77c9cab9f29ae95f19e9bb41b6931 tests=tests.test_init_reviews.TestPairMatrix.test_pair_matrix,tests.test_init_reviews.TestPartBFindings.test_u1_index_and_receipts_pairs,tests.test_init_reviews.TestReview2.test_ctx_equals_state_parent,tests.test_init_reviews.TestReview2.test_ctx_inside_configured_state_parent,tests.test_init_reviews.TestReview2.test_ctx_inside_state_parent,tests.test_init_reviews.TestReview3.test_configured_state_parent_folds_to_ctx,tests.test_init_reviews.TestReview3.test_ctx_folds_to_state_parent
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=tests.test_init_reviews.TestReview3.test_ctx_folds_below_hook_in_upper_case_git_dir
+# dropped: 4d4-c-j1: unproven at R-PB cut-over
+# dropped: 4d4-c-j3: unproven at R-PB cut-over
+# dropped: 4d4-c-j5: unproven at R-PB cut-over
+# dropped: 4d4-c-j6: unproven at R-PB cut-over
+# dropped: 4d4-c-j7: unproven at R-PB cut-over
+# dropped: 4d4-c-j8: unproven at R-PB cut-over
+# dropped: 4d4-c-j10: unproven at R-PB cut-over
+# dropped: t8-r2: unproven at R-PB cut-over

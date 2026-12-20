@@ -37,13 +37,11 @@
 # is not UTF-8), RO-gp58-61 the placeholder scan with the fail loop. Each reorders a refusal, so each runs only here (CI), never
 # locally; each is killed by tests.test_gate_pr_body test_input_order_with_two_faults or a placeholder test.
 # Anchored at the merge head of the update from main 7c37b9f: every old text occurs exactly once there (read-only check with
-# tests.ci_mutants' own functions); no id needed re-anchoring (the update moved no gates/ line).
+# the retired CI mutation runner' own functions); no id needed re-anchoring (the update moved no gates/ line).
 # The R1- ids on gates/ lines include the except clauses (F-20261128-v475); they remove, reorder or weaken a refusal and run only here.
 M = {
-    'R-gp73.3.cmp': ('gates/gate_pr_body.py', 'if __name__ == "__main__":', 'if __name__ != "__main__":'),
 }
 KILL = {
-    'R-gp73.3.cmp': ('tests.test_gate_pr_body',),
 }
 # dropped A-gp21.18.const: proven ef85f9ef, owner 3b / V2-64
 # dropped A-gp22.19.const: proven ef85f9ef, owner 3b / V2-64
@@ -239,3 +237,4 @@ KILL = {
 # dropped X-pb99.11.const: proven ef85f9ef, owner 3b / V2-64
 # dropped X-pb99.19.arg: proven ef85f9ef, owner 3b / V2-64
 # dropped X-pb99.25.arg: proven ef85f9ef, owner 3b / V2-64
+# dropped: proven 55de1359b034460e39280bd18e53f68ddeda655a tests=

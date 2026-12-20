@@ -1,0 +1,24 @@
+schema: finding/1
+id: F-20261216-t7q4
+status: open
+source: .superpowers/sdd/2026-10-31-strict-delivery-framework/ch/hk33-fr-s.md FS-6 (final review FR-S)
+severity: LOW
+class: ".strict-delivery/mutants/6R.2.py R2-H5 was re-pointed and KILLED on both interpreters at aeefba50 but stays in the table because its proof file lists it and only ci_proofs record may write that file (owner Q-CB-D1 (a), stream-common lines 118, 121: removed once proven)"
+siblings: []
+cites: []
+repro: null
+owner:
+  kind: plan
+  plan: 2026-10-31-strict-delivery-framework
+  task: v0.1.1 follow-ups (plan section "v0.1.1 rows")
+pin: null
+ruling: null
+evidence: []
+history:
+  - status: open
+    sha: dffe9a218d0a8f75f63da91a08bf1c895282566f
+    by: controller-hk33
+parent: F-20261216-3v92
+review_round: 3
+caused_by_change: true
+dimension: proven planted-bug ids kept in a table
