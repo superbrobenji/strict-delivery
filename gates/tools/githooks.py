@@ -272,6 +272,11 @@ def _run_commands_test(root: str, cfg: dict, capture: bool = False) -> Line:
     else:
         return Line("FAIL", "githook.test", TEST_TYPE)
     env = {k: v for k, v in os.environ.items() if k not in gitinfo.CLEARED_ENV and k != "GIT_INDEX_FILE"}
+    shims = os.path.join(os.path.expanduser("~"), ".pyenv", "shims")   # F-20261221-pyenv: what `pyenv init` puts first
+    if os.path.isfile(os.path.join(root, ".python-version")) and os.path.isdir(shims):
+        parts = env.get("PATH", "").split(os.pathsep) if env.get("PATH") else []
+        if not parts or parts[0] != shims:
+            env["PATH"] = os.pathsep.join([shims] + parts)
     sink = {"stdout": subprocess.PIPE, "stderr": subprocess.STDOUT} if capture else {}
     if not capture:
         sys.stdout.flush()  # run_all's lines come before the command's output
