@@ -921,6 +921,49 @@ GUARDS = GUARD_39 + " && " + GUARD_313
 needs_both = unittest.skipUnless(os.path.exists(PY39) and os.path.exists(PY313), "needs %s and %s" % (PY39, PY313))
 
 
+class PyenvShimsTest(HookCase):
+    """F-20261221-pyenv: the hook's commands.test run finds the pyenv shims of HOME when the repository root holds a
+    `.python-version`, as a shell with `pyenv init` does; the hook runs through its production path (a subprocess)."""
+
+    def run_hook(self, version_file=True, shims=True, path_shims_first=False):
+        home = os.path.join(self.tmp, "home%d" % next(self._repos))
+        shimdir = os.path.join(home, ".pyenv", "shims")
+        os.makedirs(shimdir)
+        if shims:
+            put(os.path.join(shimdir, "sdprobe"), "#!/bin/sh\nexit 0\n")
+            os.chmod(os.path.join(shimdir, "sdprobe"), 0o755)
+        d = self.repo(profile="strict", commands={"test": "sdprobe"})
+        if version_file:
+            put(os.path.join(d, ".python-version"), "3.9.25\n")
+            git(d, "add", ".python-version")
+            git(d, "commit", "-q", "-m", "version", env=self.env())
+        env = self.env(HOME=home)
+        env["PATH"] = os.pathsep.join(([shimdir] if path_shims_first else []) + ["/usr/bin", "/bin"])
+        p = subprocess.run([sys.executable, "-m", "gates", "githook", "pre-commit", "--root", d], cwd=FRAMEWORK,
+                           env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        return p.returncode, p.stdout.decode("utf-8", "replace")
+
+    def test_shims_found_with_python_version_file(self):  # C4
+        rc, out = self.run_hook()
+        self.assertEqual(rc, 0, out)
+        self.assertIn("PASS githook.test\n", out)
+
+    def test_shims_not_added_without_python_version_file(self):  # bounded: guarded on the file
+        rc, out = self.run_hook(version_file=False)
+        self.assertNotEqual(rc, 0, out)
+        self.assertIn("FAIL githook.test: commands.test exited 127\n", out)
+
+    def test_missing_shims_dir_changes_nothing(self):  # fails closed: no shim, no pass
+        rc, out = self.run_hook(shims=False)
+        self.assertNotEqual(rc, 0, out)
+        self.assertIn("FAIL githook.test: commands.test exited 127\n", out)
+
+    def test_shims_already_on_path_is_a_no_op(self):  # C5
+        rc, out = self.run_hook(path_shims_first=True)
+        self.assertEqual(rc, 0, out)
+        self.assertIn("PASS githook.test\n", out)
+
+
 class InterpreterGuardTest(HookCase):
     """Rows F1a-F1d (PR-2b-rest final review F-1): `commands.test` of the repository opens with a guard per
     interpreter, so a `python3` that is not 3.9 (or a `python3.13` that is not 3.13) fails the commit gate instead of

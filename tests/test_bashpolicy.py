@@ -530,7 +530,10 @@ class TextRefusalsTest(unittest.TestCase):
 
     def test_home_reads_allowed(self):  # TX31, TX33, TX37
         for t in ("echo $HOME", "cd \"$HOME\"", "ls ${HOME}/x", "echo ~", "printf %s HOME", "MYHOME=x", "HOME_DIR=x",
-                  "HOMEBREW_PREFIX=x", "XDG_CONFIG_HOME2=x", "XDG_CONFIG_DIRS=x", "cd", "cd ~", "pushd ~/x"):
+                  "HOMEBREW_PREFIX=x", "XDG_CONFIG_HOME2=x", "XDG_CONFIG_DIRS=x", "cd", "cd ~", "pushd ~/x",
+                  # F-20261221-zerofail: a path component named home is a value, not the name of a moved variable
+                  "export GIT_DIR=/home/u/x", "export A=/home", "export A=x/home/y",
+                  "unset /home/u", "declare -x P=/home/u/a/xdg_config_home/b", "env A=/home/u ls", "read /home/u"):
             self.assertNotIn("hook.bash.bypass.home", ids(bp.text_refusals(t)), t)
 
     def test_decide_agent_only(self):  # TX38-TX47
@@ -3483,7 +3486,9 @@ def o_home_moved(v):   # TX26-TX37: an assignment, a binder or `env -u` / `print
     if re.search(r"(?<![0-9a-z_$-])(home|xdg_config_home)\+?=", v):
         return True
     for seg in re.split(r"[;&|\n()]", v):
-        toks = o_tokens(seg)
+        # F-20261221-zerofail: a token that touches a "/" is a path component, not a name
+        toks = ["/" if (m.start() > 0 and seg[m.start() - 1] == "/") or seg[m.end():m.end() + 1] == "/" else m.group()
+                for m in re.finditer(r"[0-9A-Za-z_-]+", seg)]
         for i, t in enumerate(toks):
             later = toks[i + 1:]
             if t in G4_BINDERS and any(x in names for x in later):

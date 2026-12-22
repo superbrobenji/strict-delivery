@@ -4170,7 +4170,7 @@ FE_STREAMS_HEADING = "## Streams before the programs block"
 # FE_P1B_START up to, not including, the line FE_STREAMS_HEADING, as sha256 of its bytes (computed by hashlib, checked
 # again with `shasum -a 256` on a scratch copy of that byte range). A change to the section changes the digest.
 FE_P1B_START = "## Framework enforcement"
-FE_P1B_SHA256 = "949ac62729b4ad0cd6a4aa4304edc2b8b35ac40abe38f92698874023debfcbea"
+FE_P1B_SHA256 = "05b2bd06e1a5299cb61de7e6a19ea2d9dfc9933ea76f4206c38037cd3c13496a"   # d605af8d: the R2 recount footnote (owner Q-R2-REPRICE (a)) added to Task R2's lines
 
 
 def fe_norm(text):
