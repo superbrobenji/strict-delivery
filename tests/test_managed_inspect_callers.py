@@ -87,7 +87,9 @@ class InspectCallers(ti.More):
             self.write_in(root, SPEC, "spec\n")
         for rel in directories:
             os.makedirs(os.path.join(root, rel), exist_ok=True)
-            os.chmod(os.path.join(root, rel), 0o755)
+            parts = rel.split("/")   # F-20261221-zerofail: every directory makedirs made, not only the leaf, so a umask of 002 leaves no 0o775 parent for the restore to 0o755 to change
+            for k in range(1, len(parts) + 1):
+                os.chmod(os.path.join(root, *parts[:k]), 0o755)
         helpers.commit_all(root, "c")
         return root
 

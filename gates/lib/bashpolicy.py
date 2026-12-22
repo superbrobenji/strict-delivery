@@ -212,17 +212,33 @@ def _runs(text: str) -> list:
     return out
 
 
+def _path_runs(text: str) -> list:
+    """Like ``_runs``, but a run that touches a ``/`` (a component of a path, as in the value ``/home/u``) is the one-character
+    token ``/``: it keeps its place and names no variable (F-20261221-zerofail)."""
+    out = []
+    start = -1
+    for at in range(len(text) + 1):
+        inside = at < len(text) and text[at] in _TOKEN
+        if inside and start < 0:
+            start = at
+        elif not inside and start >= 0:
+            path = (start > 0 and text[start - 1] == "/") or text.startswith("/", at)
+            out.append("/" if path else text[start:at])
+            start = -1
+    return out
+
+
 def _segments(view: str) -> list:
-    """The token lists of the simple commands of one folded view (cut at ``; & | newline ( )``)."""
+    """The token lists of the simple commands of one folded view (cut at ``; & | newline ( )``), path components apart."""
     out = []
     cur = []
     for ch in view:
         if ch in _SEPARATORS:
-            out.append(_runs("".join(cur)))
+            out.append(_path_runs("".join(cur)))
             cur = []
         else:
             cur.append(ch)
-    out.append(_runs("".join(cur)))
+    out.append(_path_runs("".join(cur)))
     return out
 
 
